@@ -1,5 +1,6 @@
 package dev.fugu.playerux;
 
+import dev.fugu.playerux.PetWireCodec.BackAccessoryEntry;
 import dev.fugu.playerux.PetWireCodec.GearSlotEntry;
 import dev.fugu.playerux.PetWireCodec.HudPetEntry;
 import dev.fugu.playerux.PetWireCodec.PetAction;
@@ -10,12 +11,14 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Level;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
@@ -25,7 +28,9 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRegisterChannelEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -36,6 +41,7 @@ import org.bukkit.plugin.messaging.PluginMessageListener;
  * {@code fugu:pet_c2s} ({@code FPA1}), and {@code fugu:pet_hud_s2c} ({@code FPH1}).
  */
 public final class PetCompanionBridge implements Listener, PluginMessageListener {
+    public static final String CHANNEL_BACK_S2C = PetWireCodec.BACK_S2C_CHANNEL;
     static final double RATE_BUCKET_CAPACITY = 8.0;
     static final double VIEW_REFILL_MS = 120.0;
     static final double ACTION_REFILL_MS = 150.0;
@@ -68,8 +74,11 @@ public final class PetCompanionBridge implements Listener, PluginMessageListener
     private final Map<UUID, SessionState> sessions = new ConcurrentHashMap<>();
     private final Map<UUID, RateBucket> rateBuckets = new ConcurrentHashMap<>();
     private final Map<UUID, PetHudSnapshot> lastHudSent = new ConcurrentHashMap<>();
+    private final Set<UUID> worldsWithActiveBack = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> backDirtyWorlds = ConcurrentHashMap.newKeySet();
     private final AtomicLong generationCounter = new AtomicLong(1L);
     private int hudTaskId = -1;
+    private int backSyncCounter = 0;
 
     public PetCompanionBridge(
             JavaPlugin plugin,
@@ -94,13 +103,16 @@ public final class PetCompanionBridge implements Listener, PluginMessageListener
         var messenger = plugin.getServer().getMessenger();
         messenger.registerOutgoingPluginChannel(plugin, PetWireCodec.S2C_CHANNEL);
         messenger.registerOutgoingPluginChannel(plugin, PetWireCodec.HUD_S2C_CHANNEL);
+        messenger.registerOutgoingPluginChannel(plugin, CHANNEL_BACK_S2C);
         messenger.registerIncomingPluginChannel(plugin, PetWireCodec.C2S_CHANNEL, this);
+        rpgService.visuals().setBackAccessoryListener(this::broadcastBackAccessories);
         if (hudTaskId < 0 && plugin.isEnabled()) {
             hudTaskId = Bukkit.getScheduler().runTaskTimer(plugin, this::tickHud, 10L, 10L).getTaskId();
         }
     }
 
     public void stop() {
+        rpgService.visuals().setBackAccessoryListener(null);
         if (hudTaskId >= 0) {
             Bukkit.getScheduler().cancelTask(hudTaskId);
             hudTaskId = -1;
@@ -108,10 +120,13 @@ public final class PetCompanionBridge implements Listener, PluginMessageListener
         var messenger = plugin.getServer().getMessenger();
         messenger.unregisterOutgoingPluginChannel(plugin, PetWireCodec.S2C_CHANNEL);
         messenger.unregisterOutgoingPluginChannel(plugin, PetWireCodec.HUD_S2C_CHANNEL);
+        messenger.unregisterOutgoingPluginChannel(plugin, CHANNEL_BACK_S2C);
         messenger.unregisterIncomingPluginChannel(plugin, PetWireCodec.C2S_CHANNEL, this);
         sessions.clear();
         rateBuckets.clear();
         lastHudSent.clear();
+        worldsWithActiveBack.clear();
+        backDirtyWorlds.clear();
     }
 
     public boolean isCompanionCapable(Player player) {
@@ -188,6 +203,86 @@ public final class PetCompanionBridge implements Listener, PluginMessageListener
                 sendHud(player, hud);
             }
         }
+        backSyncCounter++;
+        if ((backSyncCounter % 4) == 0) {
+            syncBackAccessoriesPeriodic();
+        }
+    }
+
+    public void broadcastBackAccessories(World world) {
+        if (world == null || !plugin.isEnabled()) {
+            return;
+        }
+        broadcastBackAccessories(world, rpgService.visuals().buildBackAccessoryEntries(world));
+    }
+
+    private void broadcastBackAccessories(World world, List<BackAccessoryEntry> entries) {
+        if (world == null || !plugin.isEnabled()) {
+            return;
+        }
+        if (entries.isEmpty()) {
+            worldsWithActiveBack.remove(world.getUID());
+        } else {
+            worldsWithActiveBack.add(world.getUID());
+        }
+        backDirtyWorlds.remove(world.getUID());
+        byte[] bytes;
+        try {
+            bytes = PetWireCodec.encodeBackAccessoryS2C(entries);
+        } catch (RuntimeException ex) {
+            plugin.getLogger().log(Level.WARNING, "pet_back_s2c encode failed", ex);
+            return;
+        }
+        for (Player player : world.getPlayers()) {
+            if (player.isOnline() && player.getListeningPluginChannels().contains(CHANNEL_BACK_S2C)) {
+                try {
+                    player.sendPluginMessage(plugin, CHANNEL_BACK_S2C, bytes);
+                } catch (Exception ex) {
+                    plugin.getLogger().log(Level.FINE, "pet_back_s2c send failed", ex);
+                }
+            }
+        }
+    }
+
+    private void syncBackAccessoriesPeriodic() {
+        for (World world : Bukkit.getWorlds()) {
+            UUID worldId = world.getUID();
+            List<BackAccessoryEntry> entries = rpgService.visuals().buildBackAccessoryEntries(world);
+            if (!entries.isEmpty() || worldsWithActiveBack.contains(worldId) || backDirtyWorlds.remove(worldId)) {
+                broadcastBackAccessories(world, entries);
+            }
+        }
+    }
+
+    private void sendBackAccessoriesTo(Player player) {
+        if (player == null || !player.isOnline() || !plugin.isEnabled()) {
+            return;
+        }
+        if (!player.getListeningPluginChannels().contains(CHANNEL_BACK_S2C)) {
+            return;
+        }
+        World world = player.getWorld();
+        List<BackAccessoryEntry> entries = rpgService.visuals().buildBackAccessoryEntries(world);
+        try {
+            byte[] bytes = PetWireCodec.encodeBackAccessoryS2C(entries);
+            player.sendPluginMessage(plugin, CHANNEL_BACK_S2C, bytes);
+        } catch (Exception ex) {
+            plugin.getLogger().log(Level.FINE, "pet_back_s2c sync to player failed", ex);
+        }
+    }
+
+    private void scheduleBackAccessorySyncForPlayer(Player player) {
+        if (player == null || !plugin.isEnabled()) {
+            return;
+        }
+        sendBackAccessoriesTo(player);
+        UUID playerId = player.getUniqueId();
+        PluginTasks.runLater(plugin, () -> {
+            Player online = Bukkit.getPlayer(playerId);
+            if (online != null && online.isOnline()) {
+                sendBackAccessoriesTo(online);
+            }
+        }, 10L);
     }
 
     private void sendHud(Player player, PetHudSnapshot hud) {
@@ -320,13 +415,30 @@ public final class PetCompanionBridge implements Listener, PluginMessageListener
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
+    public void onPlayerJoin(PlayerJoinEvent event) {
+        scheduleBackAccessorySyncForPlayer(event.getPlayer());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onRegisterChannel(PlayerRegisterChannelEvent event) {
+        if (CHANNEL_BACK_S2C.equals(event.getChannel())) {
+            sendBackAccessoriesTo(event.getPlayer());
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
     public void onChangedWorld(PlayerChangedWorldEvent event) {
         lastHudSent.remove(event.getPlayer().getUniqueId());
+        if (event.getFrom() != null) {
+            backDirtyWorlds.add(event.getFrom().getUID());
+        }
+        scheduleBackAccessorySyncForPlayer(event.getPlayer());
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onRespawn(PlayerRespawnEvent event) {
         lastHudSent.remove(event.getPlayer().getUniqueId());
+        scheduleBackAccessorySyncForPlayer(event.getPlayer());
     }
 
     @Override

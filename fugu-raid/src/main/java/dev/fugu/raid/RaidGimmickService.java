@@ -79,6 +79,7 @@ public final class RaidGimmickService implements Listener {
     private volatile RaidRunService runService;
     private volatile RaidDownedService downedService;
     private volatile RaidDecorDisplayService decorService;
+    private volatile RaidEncounterService encounterService;
     private volatile World activeWorld;
     private volatile String activeRunId;
     private volatile RaidTier activeTier;
@@ -119,6 +120,10 @@ public final class RaidGimmickService implements Listener {
 
     public void bindDecorService(RaidDecorDisplayService decorService) {
         this.decorService = decorService;
+    }
+
+    public void bindEncounterService(RaidEncounterService encounterService) {
+        this.encounterService = encounterService;
     }
 
     public RaidDecorPlan.GimmickVisualSnapshot visualSnapshot() {
@@ -466,6 +471,7 @@ public final class RaidGimmickService implements Listener {
                     case TIER_1 -> 1;
                     case TIER_2 -> 2;
                     case TIER_3 -> 3;
+                    case TIER_4 -> 4;
                 };
         for (RaidChestSpec chestSpec : plan.chests()) {
             BlockPos pos = new BlockPos(chestSpec.x(), chestSpec.y(), chestSpec.z());
@@ -779,8 +785,19 @@ public final class RaidGimmickService implements Listener {
             event.setCancelled(true);
             return;
         }
-        if (runService != null && block.getState(false) instanceof Chest chest) {
-            runService.onFirstChestOpened(chest, BlockPos.of(block));
+        if (block.getState(false) instanceof Chest chest) {
+            BlockPos pos = BlockPos.of(block);
+            RaidEncounterService enc = this.encounterService;
+            if (enc != null && enc.handleGoldenChestOpen(player, chest, pos)) {
+                if (runService != null) {
+                    runService.markChestOpenedWithoutBonus(chest.getWorld(), pos);
+                }
+                event.setCancelled(true);
+                return;
+            }
+            if (runService != null) {
+                runService.onFirstChestOpened(chest, pos);
+            }
         }
     }
 
@@ -934,6 +951,13 @@ public final class RaidGimmickService implements Listener {
     }
 
     private static RaidMobArchetype[] ambushPoolFor(RaidTier tier) {
+        if (tier == RaidTier.TIER_4) {
+            return new RaidMobArchetype[] {
+                RaidMobArchetype.ABYSS_VOID_STALKER,
+                RaidMobArchetype.ABYSS_SHARD_ARCHER,
+                RaidMobArchetype.ABYSS_RIFT_ZEALOT
+            };
+        }
         if (tier == RaidTier.TIER_3) {
             return new RaidMobArchetype[] {
                 RaidMobArchetype.VAULT_VINDICATOR,

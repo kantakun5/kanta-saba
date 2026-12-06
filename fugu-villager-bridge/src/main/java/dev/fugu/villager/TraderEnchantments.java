@@ -5,6 +5,7 @@ import io.papermc.paper.persistence.PersistentDataContainerView;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -74,6 +75,12 @@ final class TraderEnchantments {
     static final int RAID_ARTIFACT_MIN_TIER = 1;
     static final int RAID_ARTIFACT_MAX_TIER = 4;
     static final long MAX_RAID_ARTIFACT_UNIT_MINOR = 1_000_000_000_000L;
+
+    static final NamespacedKey CRAFT_AFFIX_V = NamespacedKey.fromString("fugucrafting:affix_v");
+    static final NamespacedKey CRAFT_AFFIX_RARITY =
+            NamespacedKey.fromString("fugucrafting:affix_rarity");
+    static final NamespacedKey CRAFT_AFFIX_BODY =
+            NamespacedKey.fromString("fugucrafting:affix_body");
 
     private TraderEnchantments() {}
 
@@ -248,6 +255,186 @@ final class TraderEnchantments {
             // ignore non-string fallback
         }
         return "present";
+    }
+
+    static boolean hasCraftAffix(ItemStack stack) {
+        if (stack == null || isAir(stack.getType()) || !stack.hasItemMeta()) {
+            return false;
+        }
+        ItemMeta meta = stack.getItemMeta();
+        return meta != null && hasCraftAffix(meta.getPersistentDataContainer());
+    }
+
+    static boolean hasCraftAffix(PersistentDataContainerView pdc) {
+        if (pdc == null) {
+            return false;
+        }
+        if (!craftAffixRarity(pdc).isEmpty() || !craftAffixBody(pdc).isEmpty()) {
+            return true;
+        }
+        if (CRAFT_AFFIX_V != null) {
+            try {
+                if (pdc.has(CRAFT_AFFIX_V, PersistentDataType.INTEGER)) {
+                    Integer v = pdc.get(CRAFT_AFFIX_V, PersistentDataType.INTEGER);
+                    return v != null && v > 0;
+                }
+            } catch (IllegalArgumentException ignored) {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    static String craftAffixRarity(ItemStack stack) {
+        if (stack == null || isAir(stack.getType()) || !stack.hasItemMeta()) {
+            return "";
+        }
+        ItemMeta meta = stack.getItemMeta();
+        return meta == null ? "" : craftAffixRarity(meta.getPersistentDataContainer());
+    }
+
+    static String craftAffixRarity(PersistentDataContainerView pdc) {
+        if (pdc == null || CRAFT_AFFIX_RARITY == null) {
+            return "";
+        }
+        try {
+            if (!pdc.has(CRAFT_AFFIX_RARITY, PersistentDataType.STRING)) {
+                return "";
+            }
+            return normalizeCraftAffixRarity(
+                    pdc.get(CRAFT_AFFIX_RARITY, PersistentDataType.STRING));
+        } catch (IllegalArgumentException ex) {
+            return "";
+        }
+    }
+
+    static String normalizeCraftAffixRarity(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "";
+        }
+        String norm = raw.trim().toUpperCase(Locale.ROOT);
+        return switch (norm) {
+            case "COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY" -> norm;
+            default -> "";
+        };
+    }
+
+    static String craftAffixBody(ItemStack stack) {
+        if (stack == null || isAir(stack.getType()) || !stack.hasItemMeta()) {
+            return "";
+        }
+        ItemMeta meta = stack.getItemMeta();
+        return meta == null ? "" : craftAffixBody(meta.getPersistentDataContainer());
+    }
+
+    static String craftAffixBody(PersistentDataContainerView pdc) {
+        if (pdc == null || CRAFT_AFFIX_BODY == null) {
+            return "";
+        }
+        try {
+            if (!pdc.has(CRAFT_AFFIX_BODY, PersistentDataType.STRING)) {
+                return "";
+            }
+            String raw = pdc.get(CRAFT_AFFIX_BODY, PersistentDataType.STRING);
+            return raw == null ? "" : raw.trim();
+        } catch (IllegalArgumentException ex) {
+            return "";
+        }
+    }
+
+    static String craftAffixRarityJa(String rarity) {
+        return switch (normalizeCraftAffixRarity(rarity)) {
+            case "COMMON" -> "コモン";
+            case "UNCOMMON" -> "アンコモン";
+            case "RARE" -> "レア";
+            case "EPIC" -> "エピック";
+            case "LEGENDARY" -> "レジェンダリー";
+            default -> "";
+        };
+    }
+
+    static String craftAffixSummaryLine(ItemStack stack) {
+        if (stack == null || isAir(stack.getType()) || !stack.hasItemMeta()) {
+            return "";
+        }
+        ItemMeta meta = stack.getItemMeta();
+        return meta == null ? "" : craftAffixSummaryLine(meta.getPersistentDataContainer());
+    }
+
+    static String craftAffixSummaryLine(PersistentDataContainerView pdc) {
+        String rarity = craftAffixRarity(pdc);
+        if (rarity.isEmpty()) {
+            return "";
+        }
+        String rarityJa = craftAffixRarityJa(rarity);
+        String formattedBody = formatCraftAffixBody(craftAffixBody(pdc));
+        if (formattedBody.isEmpty()) {
+            return "付加効果[" + rarityJa + "]";
+        }
+        return "付加効果[" + rarityJa + "]: " + formattedBody;
+    }
+
+    private static String formatCraftAffixBody(String body) {
+        if (body == null || body.isBlank()) {
+            return "";
+        }
+        StringBuilder out = new StringBuilder();
+        for (String rawPart : body.split(",")) {
+            String part = rawPart.trim();
+            if (part.isEmpty()) {
+                continue;
+            }
+            if (!out.isEmpty()) {
+                out.append(", ");
+            }
+            int eq = part.indexOf('=');
+            if (eq > 0 && eq < part.length() - 1) {
+                String key = part.substring(0, eq).trim().toLowerCase(Locale.ROOT);
+                String val = part.substring(eq + 1).trim();
+                String label = craftAffixKindJa(key);
+                if (!label.isEmpty() && isSignedInt(val)) {
+                    out.append(label).append(val).append('%');
+                    continue;
+                }
+            }
+            out.append(part);
+        }
+        return out.toString();
+    }
+
+    private static String craftAffixKindJa(String key) {
+        return switch (key) {
+            case "attack" -> "攻撃+";
+            case "mining" -> "掘削+";
+            case "durability" -> "耐久+";
+            case "move" -> "移動+";
+            case "fall" -> "落下耐性 ";
+            case "luck" -> "幸運+";
+            case "health" -> "最大体力+";
+            case "defense" -> "防御+";
+            case "knockback" -> "ノックバック耐性 ";
+            case "haste" -> "攻撃速度+";
+            case "crit" -> "会心+";
+            case "reach" -> "採掘リーチ+";
+            default -> "";
+        };
+    }
+
+    private static boolean isSignedInt(String text) {
+        if (text == null || text.isEmpty()) {
+            return false;
+        }
+        int start = (text.charAt(0) == '+' || text.charAt(0) == '-') ? 1 : 0;
+        if (start >= text.length()) {
+            return false;
+        }
+        for (int i = start; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c < '0' || c > '9') {
+                return false;
+            }
+        }
+        return true;
     }
 
     static Map<String, Integer> effectiveEnchants(ItemStack stack) {

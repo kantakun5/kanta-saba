@@ -1,13 +1,56 @@
 package dev.fugu.signshop;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.ToIntFunction;
+import java.util.function.ToLongFunction;
 
 /** Public browse/search formatting for sign shops. */
 public final class ShopBrowser {
     public record Entry(ShopRecord shop, int stock) {}
+
+    public enum FilterMode {
+        ALL("すべて"),
+        SELL("販売のみ"),
+        BUY("買取のみ"),
+        IN_STOCK("在庫あり");
+
+        private final String label;
+
+        FilterMode(String label) {
+            this.label = label;
+        }
+
+        public String label() {
+            return label;
+        }
+    }
+
+    public enum SortMode {
+        DEFAULT("登録順"),
+        PRICE_ASC("安い順"),
+        PRICE_DESC("高い順");
+
+        private final String label;
+
+        SortMode(String label) {
+            this.label = label;
+        }
+
+        public String label() {
+            return label;
+        }
+
+        public SortMode next() {
+            return switch (this) {
+                case DEFAULT -> PRICE_ASC;
+                case PRICE_ASC -> PRICE_DESC;
+                case PRICE_DESC -> DEFAULT;
+            };
+        }
+    }
 
     private ShopBrowser() {}
 
@@ -101,5 +144,71 @@ public final class ShopBrowser {
             return "";
         }
         return value.trim().toLowerCase(Locale.ROOT).replace("_", "").replace(" ", "");
+    }
+
+    public static List<Entry> filterAndSort(
+            List<Entry> entries,
+            FilterMode filter,
+            SortMode sort,
+            String query,
+            ToLongFunction<ShopRecord> priceFn) {
+        if (entries == null || entries.isEmpty()) {
+            return List.of();
+        }
+        FilterMode effectiveFilter = filter == null ? FilterMode.ALL : filter;
+        SortMode effectiveSort = sort == null ? SortMode.DEFAULT : sort;
+        String normalizedQuery = normalize(query);
+        ToLongFunction<ShopRecord> effectivePriceFn =
+                priceFn != null ? priceFn : ShopRecord::unitPriceMinor;
+
+        List<Entry> filtered = new ArrayList<>(entries.size());
+        for (Entry entry : entries) {
+            if (entry == null || entry.shop() == null) {
+                continue;
+            }
+            ShopRecord shop = entry.shop();
+            boolean passFilter =
+                    switch (effectiveFilter) {
+                        case ALL -> true;
+                        case SELL -> shop.mode() == ShopMode.SELL;
+                        case BUY -> shop.mode() == ShopMode.BUY;
+                        case IN_STOCK -> entry.stock() > 0;
+                    };
+            if (!passFilter) {
+                continue;
+            }
+            if (!normalizedQuery.isEmpty()) {
+                String itemName = ItemNames.japanese(shop.template());
+                String materialName =
+                        shop.template() == null ? "" : shop.template().getType().name();
+                if (!matches(
+                        itemName,
+                        materialName,
+                        shop.ownerName(),
+                        shop.mode().label(),
+                        normalizedQuery)) {
+                    continue;
+                }
+            }
+            filtered.add(entry);
+        }
+        if (effectiveSort == SortMode.DEFAULT || filtered.size() <= 1) {
+            return List.copyOf(filtered);
+        }
+        record PricedEntry(Entry entry, long price) {}
+        List<PricedEntry> priced = new ArrayList<>(filtered.size());
+        for (Entry entry : filtered) {
+            priced.add(new PricedEntry(entry, effectivePriceFn.applyAsLong(entry.shop())));
+        }
+        Comparator<PricedEntry> comparator =
+                effectiveSort == SortMode.PRICE_ASC
+                        ? Comparator.comparingLong(PricedEntry::price)
+                        : Comparator.comparingLong(PricedEntry::price).reversed();
+        priced.sort(comparator);
+        List<Entry> sorted = new ArrayList<>(priced.size());
+        for (PricedEntry pe : priced) {
+            sorted.add(pe.entry());
+        }
+        return List.copyOf(sorted);
     }
 }

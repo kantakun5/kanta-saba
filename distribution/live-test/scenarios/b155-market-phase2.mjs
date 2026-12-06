@@ -357,8 +357,8 @@ export async function run(ctx) {
       const divCmd = await command(bot2, "/kabu dividend", (t) => t.includes("次回見込") || t.includes("日次配当"));
       ctx.note(divCmd);
 
-      // Pick a fresh test day key beyond any existing dividend_payouts
-      const maxRow = mQuery("SELECT MAX(day_key) AS d FROM dividend_payouts")[0];
+      // Pick a fresh test day key beyond any existing daily dividend_payouts (ignore #E- special keys)
+      const maxRow = mQuery("SELECT MAX(day_key) AS d FROM dividend_payouts WHERE day_key NOT LIKE '%#%'")[0];
       const baseDay = maxRow && maxRow.d ? String(maxRow.d) : "2026-12-06";
       const testDay = nextIsoDate(baseDay, 1);
 

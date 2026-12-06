@@ -46,7 +46,9 @@ public final class CompanionHudPublisher implements Listener, PluginMessageListe
     private final Set<UUID> companionClients = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Long> lastBalanceMinor = new ConcurrentHashMap<>();
     private final Map<UUID, CachedBalance> balanceCache = new ConcurrentHashMap<>();
+    private final Set<UUID> moneyHidden = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Boolean> statsHidden = new ConcurrentHashMap<>();
+    private final Set<UUID> perfHidden = ConcurrentHashMap.newKeySet();
     private final Map<UUID, DamageNumbers.Hit> lastOutgoingHit = new ConcurrentHashMap<>();
     private final EquipPanelDeliveryCache lastEquipPanel = new EquipPanelDeliveryCache();
     private final MoneySidebarHud sidebar;
@@ -123,6 +125,9 @@ public final class CompanionHudPublisher implements Listener, PluginMessageListe
         }
         lastBalanceMinor.clear();
         balanceCache.clear();
+        moneyHidden.clear();
+        statsHidden.clear();
+        perfHidden.clear();
         lastEquipPanel.clear();
         companionClients.clear();
         plugin.getServer().getMessenger().unregisterOutgoingPluginChannel(plugin, stateChannel);
@@ -138,16 +143,51 @@ public final class CompanionHudPublisher implements Listener, PluginMessageListe
         }
     }
 
+    public boolean isMoneyVisible(UUID playerId) {
+        return playerId != null && !moneyHidden.contains(playerId);
+    }
+
+    public boolean isStatsVisible(UUID playerId) {
+        return playerId != null && !Boolean.TRUE.equals(statsHidden.get(playerId));
+    }
+
+    public boolean isPerfVisible(UUID playerId) {
+        return playerId != null && !perfHidden.contains(playerId);
+    }
+
+    public double currentTps() {
+        double[] tps = Bukkit.getServer().getTPS();
+        return tps.length > 0 ? tps[0] : 20.0d;
+    }
+
+    public double currentMspt() {
+        return Bukkit.getServer().getAverageTickTime();
+    }
+
     public void sendHudToggle(Player player, String noticeType) {
+        UUID id = player.getUniqueId();
         if ("hud_money_toggle".equals(noticeType)) {
-            boolean nowHidden = sidebar.toggleHidden(player.getUniqueId());
+            boolean nowHidden = sidebar.toggleHidden(id);
             if (nowHidden) {
-                sidebar.removeDisplay(player.getUniqueId());
+                moneyHidden.add(id);
+                sidebar.removeDisplay(id);
+            } else {
+                moneyHidden.remove(id);
             }
         }
         if ("hud_stats_toggle".equals(noticeType)) {
-            boolean hidden = Boolean.TRUE.equals(statsHidden.get(player.getUniqueId()));
-            statsHidden.put(player.getUniqueId(), !hidden);
+            boolean hidden = Boolean.TRUE.equals(statsHidden.get(id));
+            statsHidden.put(id, !hidden);
+        }
+        if ("hud_perf_toggle".equals(noticeType)) {
+            if (!player.isOp()) {
+                return;
+            }
+            if (perfHidden.contains(id)) {
+                perfHidden.remove(id);
+            } else {
+                perfHidden.add(id);
+            }
         }
         sendPluginBytes(player, noticeChannel, NoticeS2C.plain(noticeType, "").encode());
     }
@@ -196,7 +236,9 @@ public final class CompanionHudPublisher implements Listener, PluginMessageListe
         UUID id = event.getPlayer().getUniqueId();
         lastBalanceMinor.remove(id);
         balanceCache.remove(id);
+        moneyHidden.remove(id);
         statsHidden.remove(id);
+        perfHidden.remove(id);
         lastOutgoingHit.remove(id);
         lastEquipPanel.invalidate(id);
         companionClients.remove(id);

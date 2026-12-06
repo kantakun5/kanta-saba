@@ -38,6 +38,17 @@ public enum RaidBossArchetype {
             Material.NETHERITE_BOOTS,
             Material.NETHERITE_AXE,
             false,
+            false),
+    VOID_SOVEREIGN(
+            RaidTier.TIER_4,
+            EntityType.WITHER_SKELETON,
+            RaidTier.TIER_4.bossName(),
+            Material.NETHERITE_HELMET,
+            Material.NETHERITE_CHESTPLATE,
+            Material.NETHERITE_LEGGINGS,
+            Material.NETHERITE_BOOTS,
+            Material.NETHERITE_SWORD,
+            false,
             false);
 
     private final RaidTier tier;
@@ -126,6 +137,7 @@ public enum RaidBossArchetype {
             case TIER_1 -> IRON_WARDEN;
             case TIER_2 -> ARCH_LICH;
             case TIER_3 -> FORGE_TITAN;
+            case TIER_4 -> VOID_SOVEREIGN;
         };
     }
 

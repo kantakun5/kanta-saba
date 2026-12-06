@@ -200,6 +200,42 @@ class TradeSettlementAndStorageTest {
     }
 
     @Test
+    void zeroTaxSettlementTransfersFullAmountWithZeroTreasuryAndZeroSink() {
+        Logger logger = Logger.getLogger("TradeZeroTaxTest");
+        FakeCurrencyService currency = new FakeCurrencyService();
+        UUID left = UUID.randomUUID();
+        UUID right = UUID.randomUUID();
+        currency.balances.put(left, 10_000L);
+        currency.balances.put(right, 5_000L);
+        currency.balances.put(TREASURY, 0L);
+
+        TradePersistence persistence = new TradePersistence(temp.toFile(), logger);
+        TradeEconomy economy =
+                new TradeEconomy(
+                        logger, "fugu_coin", 2, 50, TREASURY, () -> Optional.of(currency), () -> Optional.of(CTX));
+        AtomicReference<TradeLogic.SettlePlan> capturedPlan = new AtomicReference<>();
+        TradeSettlementEngine engine =
+                new TradeSettlementEngine(
+                        economy, Runnable::run, Runnable::run, logger, port(persistence, new AtomicReference<>(), null, capturedPlan));
+
+        TradeSession session = new TradeSession(UUID.randomUUID(), left, "L", right, "R");
+        session.setCoins(left, 10_000L);
+        session.setCoins(right, 0L);
+        session.beginSettleAttempt(TradeLogic.DEFAULT_TAX_PERCENT, CTX.controlEpoch());
+        persistence.save(session);
+
+        assertTrue(engine.run(session, CTX, false).join());
+        assertNotNull(capturedPlan.get());
+        assertEquals(0L, capturedPlan.get().leftTax());
+        assertEquals(10_000L, capturedPlan.get().leftNet());
+        assertEquals(0L, currency.balances.get(left));
+        assertEquals(15_000L, currency.balances.get(right));
+        assertEquals(0L, currency.balances.get(TREASURY));
+        assertEquals(0, currency.sinkCalls);
+        assertTrue(currency.openHolds.isEmpty());
+    }
+
+    @Test
     void partialCapturePreservesStateAndResumesWithoutDoubleCharge() {
         Logger logger = Logger.getLogger("TradeTest");
         UUID left = UUID.randomUUID();

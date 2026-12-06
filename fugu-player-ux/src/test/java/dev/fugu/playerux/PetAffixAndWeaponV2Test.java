@@ -79,34 +79,58 @@ class PetAffixAndWeaponV2Test {
     }
 
     @Test
-    void allayAxolotlContractBackpackAndTreatRulesMatchSpec() {
+    void allSevenSpeciesContractBackpackAndTreatRulesMatchSpec() {
         assertTrue(PetSpecies.canHaveGear(EntityType.ALLAY, false));
         assertTrue(PetSpecies.canHaveGear(EntityType.AXOLOTL, false));
+        assertTrue(PetSpecies.canHaveGear(EntityType.TROPICAL_FISH, false));
         assertTrue(PetSpecies.isContractPet(EntityType.ALLAY));
         assertTrue(PetSpecies.isContractPet(EntityType.AXOLOTL));
+        assertTrue(PetSpecies.isContractPet(EntityType.TROPICAL_FISH));
         assertFalse(PetSpecies.isContractPet(EntityType.WOLF));
 
+        assertTrue(PetSpecies.isSupportedPet(EntityType.TROPICAL_FISH));
         assertTrue(PetSpecies.canHoldWeapon(EntityType.WOLF));
         assertTrue(PetSpecies.canHoldWeapon(EntityType.FOX));
         assertTrue(PetSpecies.canHoldWeapon(EntityType.CAT));
         assertTrue(PetSpecies.canHoldWeapon(EntityType.AXOLOTL));
         assertFalse(PetSpecies.canHoldWeapon(EntityType.PARROT));
         assertFalse(PetSpecies.canHoldWeapon(EntityType.ALLAY));
+        assertFalse(PetSpecies.canHoldWeapon(EntityType.TROPICAL_FISH));
 
-        assertTrue(PetSpecies.isBackpackEligible(EntityType.WOLF));
-        assertTrue(PetSpecies.isBackpackEligible(EntityType.CAT));
-        assertTrue(PetSpecies.isBackpackEligible(EntityType.PARROT));
-        assertTrue(PetSpecies.isBackpackEligible(EntityType.FOX));
-        assertFalse(PetSpecies.isBackpackEligible(EntityType.ALLAY));
-        assertFalse(PetSpecies.isBackpackEligible(EntityType.AXOLOTL));
+        for (EntityType supported : java.util.List.of(
+                EntityType.WOLF,
+                EntityType.CAT,
+                EntityType.PARROT,
+                EntityType.FOX,
+                EntityType.ALLAY,
+                EntityType.AXOLOTL,
+                EntityType.TROPICAL_FISH)) {
+            assertTrue(PetSpecies.isSupportedPet(supported));
+            assertTrue(PetSpecies.isBackpackEligible(supported));
+        }
+        assertFalse(PetSpecies.isBackpackEligible(EntityType.ZOMBIE));
+        assertFalse(PetSpecies.isBackpackEligible(null));
 
         assertEquals("アレイ", PetSpecies.speciesDisplayName(EntityType.ALLAY));
         assertEquals("ウーパールーパー", PetSpecies.speciesDisplayName(EntityType.AXOLOTL));
+        assertEquals("熱帯魚", PetSpecies.speciesDisplayName(EntityType.TROPICAL_FISH));
         assertEquals(Material.WOLF_SPAWN_EGG, PetSpecies.speciesIconMaterial(EntityType.WOLF));
         assertEquals(Material.ALLAY_SPAWN_EGG, PetSpecies.speciesIconMaterial(EntityType.ALLAY));
+        assertEquals(Material.TROPICAL_FISH_BUCKET, PetSpecies.speciesIconMaterial(EntityType.TROPICAL_FISH));
+        assertEquals("コンブ / シーピクルス", PetSpecies.treatHint(EntityType.TROPICAL_FISH));
         assertTrue(PetSpecies.isTreatMaterial(EntityType.ALLAY, Material.AMETHYST_SHARD));
         assertTrue(PetSpecies.isTreatMaterial(EntityType.AXOLOTL, Material.TROPICAL_FISH));
         assertTrue(PetSpecies.isTreatMaterial(EntityType.AXOLOTL, Material.TROPICAL_FISH_BUCKET));
+        assertTrue(PetSpecies.isTreatMaterial(EntityType.TROPICAL_FISH, Material.KELP));
+        assertTrue(PetSpecies.isTreatMaterial(EntityType.TROPICAL_FISH, Material.DRIED_KELP));
+        assertTrue(PetSpecies.isTreatMaterial(EntityType.TROPICAL_FISH, Material.SEA_PICKLE));
+        assertTrue(PetSpecies.isTreatMaterial(EntityType.TROPICAL_FISH, Material.SEAGRASS));
+        assertFalse(PetSpecies.isTreatMaterial(EntityType.TROPICAL_FISH, Material.NAME_TAG));
+        assertTrue(PetSpecies.isContractTameMaterial(EntityType.TROPICAL_FISH, Material.SEA_PICKLE));
+        assertTrue(PetSpecies.isContractTameMaterial(EntityType.TROPICAL_FISH, Material.KELP));
+        assertTrue(PetSpecies.isContractTameMaterial(EntityType.TROPICAL_FISH, Material.DRIED_KELP));
+        assertTrue(PetSpecies.isContractTameMaterial(EntityType.TROPICAL_FISH, Material.SEAGRASS));
+        assertTrue(PetSpecies.isContractTameMaterial(EntityType.TROPICAL_FISH, Material.NAME_TAG));
         assertFalse(PetSpecies.isTreatMaterial(EntityType.ALLAY, Material.BONE));
         assertFalse(PetSpecies.treatHint(EntityType.FOX).isBlank());
 

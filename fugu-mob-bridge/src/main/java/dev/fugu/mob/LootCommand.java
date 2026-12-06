@@ -63,6 +63,7 @@ public final class LootCommand implements CommandExecutor, TabCompleter {
         }
         String sub = args[0].toLowerCase(Locale.ROOT);
         return switch (sub) {
+            case "classic" -> handleOpenOrClaim(sender, true);
             case "status" -> handleStatus(sender);
             case "claim" -> handleClaim(sender);
             case "demo" -> handleDemo(sender, args);
@@ -76,12 +77,20 @@ public final class LootCommand implements CommandExecutor, TabCompleter {
     }
 
     private boolean handleOpenOrClaim(CommandSender sender) {
+        return handleOpenOrClaim(sender, false);
+    }
+
+    private boolean handleOpenOrClaim(CommandSender sender, boolean forceClassic) {
         if (!(sender instanceof Player player)) {
             sender.sendMessage("§e[Loot] §7進行中セッション数: §f" + komaService.activeSessionCount());
             sendHelp(sender);
             return true;
         }
-        if (komaService.openForPlayer(player)) {
+        boolean opened =
+                forceClassic
+                        ? komaService.openClassicForPlayer(player)
+                        : komaService.openForPlayer(player);
+        if (opened) {
             return true;
         }
         int pending = pendingStore.pendingCount(player.getUniqueId());
@@ -376,7 +385,8 @@ public final class LootCommand implements CommandExecutor, TabCompleter {
 
     private static void sendHelp(CommandSender sender) {
         sender.sendMessage("§6=== /loot コマンド ===");
-        sender.sendMessage("§e/loot §7— 参加中のコマバトルGUIを開く／保留受取");
+        sender.sendMessage("§e/loot §7— 参加中のコマバトルUIを開く／保留受取");
+        sender.sendMessage("§e/loot classic §7— 従来版54枠チェストGUIでコマバトルを開く");
         sender.sendMessage("§e/loot status §7— 進行状況と保留件数を確認");
         sender.sendMessage("§e/loot claim §7— 未受取の報酬アイテムを受け取る");
         if (sender.hasPermission(ADMIN_PERM)) {
@@ -393,7 +403,7 @@ public final class LootCommand implements CommandExecutor, TabCompleter {
             @NotNull String alias,
             @NotNull String[] args) {
         if (args.length == 1) {
-            List<String> subs = new ArrayList<>(List.of("status", "claim"));
+            List<String> subs = new ArrayList<>(List.of("classic", "status", "claim"));
             if (sender.hasPermission(ADMIN_PERM)) {
                 subs.add("demo");
                 subs.add("spawnpack");

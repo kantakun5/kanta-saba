@@ -50,6 +50,7 @@ $env:GRADLE_USER_HOME='C:\gradle-home-fugu'
 詳細は [2026-12-06-B-166-visual-qa.md](2026-12-06-B-166-visual-qa.md) を参照。
 
 - 240 色 Minecraft `MapPalette` 量子化後の再構築 PNG **全 8 枚**（`1x1` 株/為替、`2x2` ローソク足/折れ線、`4x4` 株/為替、`6x2` 横長、`2x6` 縦長為替）すべて **PASS（P0: 0 / P1: 0）**。
+- 実 Minecraft 26.2 OpenGL クライアント撮影 **全 7 枚**（`docs/audits/2026-12-06-B-166-evidence-shots/real-client/*.png`）も独立マルチモーダル監査（call `bcall_01a2497d-61d4-730b-acea-d33be44c2b33`）で **7 / 7 PASS（P0: 0 / P1: 0）**、ユーザー承認済み・KantaLab ライブ反映済み。
 - 全 5 サイズで為替コンプライアンス 4 要件（公表値明示・遊び用価格分離・出所表記・免責全文）および非ネオン石枠＋木目＋羊皮紙造形を確認。
 
 ---

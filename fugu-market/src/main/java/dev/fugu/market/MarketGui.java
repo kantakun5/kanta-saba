@@ -22,13 +22,19 @@ public final class MarketGui {
     static final int[] LIST_SLOTS = {10, 11, 12, 13, 14, 19, 20, 21, 22, 23, 15};
     static final int[] SUB_SLOTS = {10, 11, 12, 13, 14, 15, 16};
     static final int[] NEWS_SLOTS = {10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25};
+    static final int[] PERK_SLOTS = {10, 11, 12, 13, 19, 20, 21, 22};
+    static final int[] RANK_CROWN_SLOTS = {28, 29, 30, 31, 37, 38, 39, 40};
+    static final int LIST_PERKS = 45;
+    static final int LIST_RANK = 46;
     static final int LIST_NEWS = 47;
     static final int LIST_PORTFOLIO = 48;
     static final int LIST_PENDING = 49;
     static final int LIST_HISTORY = 50;
     static final int LIST_NOTIFY = 51;
+    static final int LIST_EARNINGS = 52;
     static final int NEWS_BACK = 27;
     static final int NEWS_TOGGLE = 35;
+    static final int RANK_BACK = 45;
     static final int DETAIL_ICON = 4;
     static final int BUY_CUSTOM = 10;
     static final int BUY_100 = 11;
@@ -54,6 +60,7 @@ public final class MarketGui {
         holder.inventory = inventory;
         fillFrame(inventory, 54);
         long cap = profitCap(player);
+        MarketRanking.Snapshot ranking = broker.rankingSnapshot();
         inventory.setItem(
                 4,
                 item(Material.BOOK, MarketTexts.listHint(), List.of(MarketTexts.help3(), MarketTexts.profitCapStatus(cap))));
@@ -62,7 +69,7 @@ public final class MarketGui {
             if (i >= LIST_SLOTS.length) {
                 break;
             }
-            inventory.setItem(LIST_SLOTS[i], instrumentIcon(player, def, cap));
+            inventory.setItem(LIST_SLOTS[i], instrumentIcon(player, def, cap, ranking));
             i++;
         }
         List<MarketBook.Pos> positions = broker.book().positionsOf(player.getUniqueId());
@@ -118,6 +125,72 @@ public final class MarketGui {
                         notifyOn ? Material.BELL : Material.GRAY_DYE,
                         MarketTexts.newsNotifyLabel(notifyOn),
                         List.of("クリックで市場NEWS速報を切替", "（既定は OFF）")));
+
+        long now = System.currentTimeMillis();
+        String dayKey = MarketDay.dayKey(now);
+        MarketRules rules = broker.rules();
+        java.util.Set<String> claimedToday = java.util.Set.of();
+        int totalStamps = 0;
+        try {
+            claimedToday = broker.store().listPerkClaimsForPlayerOnDay(player.getUniqueId(), dayKey);
+            totalStamps = broker.store().countPerkClaimsForPlayer(player.getUniqueId());
+        } catch (IOException ignored) {
+        }
+        int claimableCount = 0;
+        for (MarketPerks.PerkDef perk : MarketPerks.all()) {
+            MarketPerks.Eligibility ev =
+                    MarketPerks.evaluate(
+                            player.getUniqueId(),
+                            perk.instrumentId(),
+                            broker.book(),
+                            rules,
+                            ranking,
+                            claimedToday.contains(perk.instrumentId()),
+                            now);
+            if (ev.eligible()) {
+                claimableCount++;
+            }
+        }
+        inventory.setItem(
+                LIST_PERKS,
+                item(
+                        claimableCount > 0 ? Material.GOLDEN_APPLE : Material.APPLE,
+                        "株主優待",
+                        List.of(
+                                "本日受取可能  " + claimableCount + "社",
+                                "累計優待スタンプ  " + totalStamps + "回",
+                                "クリックで優待メニューを開く")));
+
+        MarketRanking.InvestorEntry me = ranking.investorOf(player.getUniqueId());
+        List<String> rankLore = new ArrayList<>();
+        if (me != null) {
+            rankLore.add("あなたの順位  #" + me.rank() + " / " + ranking.investors().size() + "名");
+            rankLore.add("筆頭株主冠  " + me.topHolderCount() + "社");
+        } else {
+            rankLore.add("登録投資家  " + ranking.investors().size() + "名");
+        }
+        rankLore.add("クリックで筆頭株主＆番付を確認");
+        inventory.setItem(LIST_RANK, item(Material.GOLDEN_HELMET, MarketTexts.rankingTitle(), rankLore));
+
+        MarketEarnings.State es = broker.book().earningsState();
+        List<String> earnLore = new ArrayList<>();
+        if (!rules.earningsEnabled()) {
+            earnLore.add("定期決算は現在停止中です");
+        } else if (es.hasActivePreview()) {
+            MarketCatalog.Def pDef = MarketCatalog.find(es.previewInstrument);
+            String pName = pDef == null ? es.previewInstrument : pDef.name();
+            String oLabel = es.previewOutlook == null ? "堅調観測" : es.previewOutlook.label();
+            earnLore.add("★ 決算予告中: " + pName + "（" + oLabel + "）");
+            earnLore.add("確定まであと " + es.previewTicksLeft + " tick");
+        } else {
+            String nextId = MarketEarnings.nextScheduledInstrument(es);
+            MarketCatalog.Def nDef = MarketCatalog.find(nextId);
+            earnLore.add("次回予定: " + (nDef == null ? nextId : nDef.name()));
+            int waitTicks = es.ticksUntilNextPreview < 0 ? MarketEarnings.initialWaitTicks(rules) : es.ticksUntilNextPreview;
+            earnLore.add("予告まであと約 " + waitTicks + " tick");
+        }
+        earnLore.add("クリックで決算実績を確認");
+        inventory.setItem(LIST_EARNINGS, item(Material.FILLED_MAP, MarketTexts.earningsTitle(), earnLore));
         player.openInventory(inventory);
     }
 
@@ -353,6 +426,7 @@ public final class MarketGui {
                 case MOVE -> entry.deltaBps() >= 0 ? Material.LIME_DYE : Material.RED_DYE;
                 case FX -> Material.GOLD_INGOT;
                 case DIVIDEND -> Material.EMERALD;
+                case EARNINGS -> Material.GOLD_BLOCK;
                 case REGIME -> Material.COMPASS;
                 case BULLETIN -> Material.PAPER;
             };
@@ -378,6 +452,176 @@ public final class MarketGui {
         player.openInventory(inventory);
     }
 
+    public void openPerks(Player player) {
+        Holder holder = new Holder(View.PERKS);
+        Inventory inventory = Bukkit.createInventory(holder, 36, title(MarketTexts.perksTitle()));
+        holder.inventory = inventory;
+        fillFrame(inventory, 36);
+        long now = System.currentTimeMillis();
+        String dayKey = MarketDay.dayKey(now);
+        MarketRules rules = broker.rules();
+        MarketRanking.Snapshot ranking = broker.rankingSnapshot();
+        java.util.Set<String> claimedToday = java.util.Set.of();
+        int totalStamps = 0;
+        try {
+            claimedToday = broker.store().listPerkClaimsForPlayerOnDay(player.getUniqueId(), dayKey);
+            totalStamps = broker.store().countPerkClaimsForPlayer(player.getUniqueId());
+        } catch (IOException ignored) {
+        }
+        List<MarketPerks.PerkDef> defs = MarketPerks.all();
+        int claimable = 0;
+        for (int i = 0; i < defs.size() && i < PERK_SLOTS.length; i++) {
+            MarketPerks.PerkDef perk = defs.get(i);
+            boolean claimed = claimedToday.contains(perk.instrumentId());
+            MarketPerks.Eligibility ev =
+                    MarketPerks.evaluate(player.getUniqueId(), perk.instrumentId(), broker.book(), rules, ranking, claimed, now);
+            if (ev.eligible()) {
+                claimable++;
+            }
+            MarketPerks.Tier previewTier =
+                    ev.tier() != MarketPerks.Tier.NONE ? ev.tier() : MarketPerks.Tier.STANDARD;
+            List<String> lore = new ArrayList<>();
+            lore.add(perk.themeNote());
+            lore.add("一般株主（" + MarketMath.formatMinor(rules.perkTier1Minor()) + "〜）: " + perk.summarizeEffects(MarketPerks.Tier.STANDARD));
+            lore.add("大株主（" + MarketMath.formatMinor(rules.perkTier2Minor()) + "〜 / 筆頭）: " + perk.summarizeEffects(MarketPerks.Tier.MAJOR));
+            MarketRanking.TopHolderEntry crown = ranking.topHolderOf(perk.instrumentId());
+            if (crown != null) {
+                lore.add("👑 筆頭株主: " + broker.playerDisplayName(crown.player()));
+            }
+            if (ev.eligible()) {
+                lore.add("▶ クリックで発動（" + ev.tier().label() + " / " + perk.summarizeEffects(previewTier) + "）");
+            } else {
+                lore.add("状態: " + MarketTexts.perkRefuse(ev, rules));
+            }
+            Material mat = ev.eligible() ? icon(perk.instrumentId()) : (claimed ? Material.LIME_DYE : Material.GRAY_DYE);
+            String cardTitle = perk.companyName() + "「" + perk.perkTitle() + "」" + (ev.topHolder() ? " [👑筆頭]" : "");
+            int slot = PERK_SLOTS[i];
+            holder.slotInstruments.put(slot, perk.instrumentId());
+            inventory.setItem(slot, item(mat, cardTitle, lore));
+        }
+        inventory.setItem(
+                4,
+                item(
+                        Material.GOLDEN_APPLE,
+                        MarketTexts.perksTitle(),
+                        List.of(
+                                "本日受取可能: " + claimable + "社 / 累計スタンプ: " + totalStamps + "回",
+                                "継続保有 " + rules.perkMinHoldHours() + "時間以上（レイド内不可）",
+                                "※ アイテムではなく実用バフを直接付与します")));
+        inventory.setItem(NEWS_BACK, item(Material.ARROW, MarketTexts.back(), List.of()));
+        player.openInventory(inventory);
+    }
+
+    public void openRanking(Player player) {
+        Holder holder = new Holder(View.RANKING);
+        Inventory inventory = Bukkit.createInventory(holder, 54, title(MarketTexts.rankingTitle()));
+        holder.inventory = inventory;
+        fillFrame(inventory, 54);
+        MarketRanking.Snapshot ranking = broker.rankingSnapshot();
+        List<MarketRanking.InvestorEntry> top = ranking.investors();
+        for (int i = 0; i < top.size() && i < SUB_SLOTS.length; i++) {
+            MarketRanking.InvestorEntry e = top.get(i);
+            String pName = broker.playerDisplayName(e.player());
+            Material mat = switch (e.rank()) {
+                case 1 -> Material.GOLD_BLOCK;
+                case 2 -> Material.IRON_BLOCK;
+                case 3 -> Material.COPPER_BLOCK;
+                default -> Material.EMERALD;
+            };
+            List<String> lore = new ArrayList<>();
+            lore.add("総評価額  " + MarketMath.formatMinor(e.totalValuationMinor()));
+            lore.add("総元本  " + MarketMath.formatMinor(e.totalCostMinor()) + "（" + MarketMath.formatSignedMinor(e.totalPnlMinor()) + "）");
+            lore.add("保有銘柄  " + e.positionCount() + "銘柄 / 筆頭冠 " + e.topHolderCount() + "社");
+            inventory.setItem(SUB_SLOTS[i], item(mat, "#" + e.rank() + " " + pName, lore));
+        }
+        if (top.isEmpty()) {
+            inventory.setItem(13, item(Material.BARRIER, "まだ保有中の投資家がいません", List.of()));
+        }
+        List<MarketCatalog.Def> stocks = MarketCatalog.fictionDefs();
+        for (int i = 0; i < stocks.size() && i < RANK_CROWN_SLOTS.length; i++) {
+            MarketCatalog.Def def = stocks.get(i);
+            MarketRanking.TopHolderEntry crown = ranking.topHolderOf(def.id());
+            List<String> lore = new ArrayList<>();
+            if (crown != null) {
+                lore.add("👑 筆頭株主: " + broker.playerDisplayName(crown.player()));
+                lore.add("保有評価額  " + MarketMath.formatMinor(crown.valuationMinor()));
+                lore.add("優待が自動で Tier 2（上位18分）へ昇格");
+            } else {
+                lore.add("👑 筆頭株主: まだ空席");
+                lore.add("基準額 " + MarketMath.formatMinor(broker.rules().perkTier1Minor()) + " 以上で認定");
+            }
+            lore.add("クリックでこの銘柄の売買画面へ");
+            int slot = RANK_CROWN_SLOTS[i];
+            holder.slotInstruments.put(slot, def.id());
+            inventory.setItem(slot, item(icon(def.id()), def.name() + " 筆頭株主", lore));
+        }
+        MarketRanking.InvestorEntry me = ranking.investorOf(player.getUniqueId());
+        List<String> myLore = new ArrayList<>();
+        if (me != null) {
+            myLore.add("あなたの順位  #" + me.rank() + " / " + top.size() + "名");
+            myLore.add("総評価額  " + MarketMath.formatMinor(me.totalValuationMinor()) + "（" + MarketMath.formatSignedMinor(me.totalPnlMinor()) + "）");
+            myLore.add("筆頭株主冠  " + me.topHolderCount() + "社");
+        } else {
+            myLore.add("まだ保有銘柄がありません");
+        }
+        inventory.setItem(4, item(Material.GOLDEN_HELMET, MarketTexts.rankingTitle(), myLore));
+        inventory.setItem(RANK_BACK, item(Material.ARROW, MarketTexts.back(), List.of()));
+        player.openInventory(inventory);
+    }
+
+    public void openEarnings(Player player) {
+        Holder holder = new Holder(View.EARNINGS);
+        Inventory inventory = Bukkit.createInventory(holder, 36, title(MarketTexts.earningsTitle()));
+        holder.inventory = inventory;
+        fillFrame(inventory, 36);
+        MarketRules rules = broker.rules();
+        MarketEarnings.State es = broker.book().earningsState();
+        List<String> topLore = new ArrayList<>();
+        if (!rules.earningsEnabled()) {
+            topLore.add("定期決算は現在停止中です");
+        } else if (es.hasActivePreview()) {
+            MarketCatalog.Def pDef = MarketCatalog.find(es.previewInstrument);
+            String pName = pDef == null ? es.previewInstrument : pDef.name();
+            String oLabel = es.previewOutlook == null ? "堅調観測" : es.previewOutlook.label();
+            topLore.add("★ 決算予告中: " + pName + "（" + oLabel + "）");
+            topLore.add("決算確定まであと " + es.previewTicksLeft + " tick");
+            topLore.add("好決算時は特別配当あり（継続保有 " + rules.dividendMinHoldHours() + "時間以上対象）");
+        } else {
+            String nextId = MarketEarnings.nextScheduledInstrument(es);
+            MarketCatalog.Def nDef = MarketCatalog.find(nextId);
+            int waitTicks = es.ticksUntilNextPreview < 0 ? MarketEarnings.initialWaitTicks(rules) : es.ticksUntilNextPreview;
+            topLore.add("次回決算予定: " + (nDef == null ? nextId : nDef.name()));
+            topLore.add("予告発表まであと約 " + waitTicks + " tick（全8社ローテーション）");
+        }
+        inventory.setItem(4, item(Material.FILLED_MAP, MarketTexts.earningsTitle(), topLore));
+        List<MarketEarnings.HistoryRecord> hist = List.of();
+        try {
+            hist = broker.store().listRecentEarnings(NEWS_SLOTS.length);
+        } catch (IOException ignored) {
+        }
+        for (int i = 0; i < hist.size() && i < NEWS_SLOTS.length; i++) {
+            MarketEarnings.HistoryRecord rec = hist.get(i);
+            List<String> lore = new ArrayList<>();
+            lore.add(FxSchedule.formatJstShort(rec.announcedAtMs()) + " JST / 事前: " + rec.outlook().label());
+            lore.add(rec.detail());
+            if (rec.specialDividendPlayers() > 0 && rec.specialDividendMinor() > 0L) {
+                lore.add("特別配当支給: " + rec.specialDividendPlayers() + "名・計 " + MarketMath.formatMinor(rec.specialDividendMinor()));
+            }
+            Material mat = switch (rec.grade()) {
+                case BEAT_BIG -> Material.GOLD_BLOCK;
+                case BEAT -> Material.EMERALD;
+                case INLINE -> Material.PAPER;
+                case MISS -> Material.REDSTONE;
+            };
+            inventory.setItem(NEWS_SLOTS[i], item(mat, rec.headline(), lore));
+        }
+        if (hist.isEmpty()) {
+            inventory.setItem(13, item(Material.BARRIER, "まだ決算発表の履歴がありません", List.of()));
+        }
+        inventory.setItem(NEWS_BACK, item(Material.ARROW, MarketTexts.back(), List.of()));
+        player.openInventory(inventory);
+    }
+
     private long previewProceeds(Player player, MarketBook.Inst inst, long amountMinor) {
         MarketBook.Pos pos = broker.book().positions.get(MarketBook.key(player.getUniqueId(), inst.id));
         if (pos == null || pos.costMinor < amountMinor || inst.index <= 0) {
@@ -396,9 +640,15 @@ public final class MarketGui {
     }
 
     private ItemStack instrumentIcon(Player player, MarketCatalog.Def def, long profitCapMinor) {
+        return instrumentIcon(player, def, profitCapMinor, broker.rankingSnapshot());
+    }
+
+    private ItemStack instrumentIcon(
+            Player player, MarketCatalog.Def def, long profitCapMinor, MarketRanking.Snapshot ranking) {
         MarketBook.Inst inst = broker.book().instrument(def.id());
         List<String> lore = new ArrayList<>();
-        long base = broker.rules().baseUnitMinor();
+        MarketRules rules = broker.rules();
+        long base = rules.baseUnitMinor();
         long unit = inst == null ? 0L : MarketMath.unitMinor(base, inst.index);
         lore.add(MarketTexts.playPrice(unit));
         if (def.kind() == MarketCatalog.Kind.FICTION) {
@@ -406,6 +656,15 @@ public final class MarketGui {
             String sr = MarketTexts.sectorAndRegime(def.sector(), broker.book().regime());
             if (!sr.isBlank()) {
                 lore.add(sr);
+            }
+            MarketRanking.TopHolderEntry crown = ranking == null ? null : ranking.topHolderOf(def.id());
+            if (crown != null) {
+                lore.add("👑 筆頭株主  " + broker.playerDisplayName(crown.player()));
+            }
+            MarketEarnings.State es = broker.book().earningsState();
+            if (rules.earningsEnabled() && es.hasActivePreview() && def.id().equals(es.previewInstrument)) {
+                String oLabel = es.previewOutlook == null ? "堅調観測" : es.previewOutlook.label();
+                lore.add("★ 決算予告中（" + oLabel + " / あと" + es.previewTicksLeft + " tick）");
             }
         } else if (inst != null && inst.admin) {
             lore.add(MarketTexts.adminLabel());
@@ -497,7 +756,10 @@ public final class MarketGui {
         PORTFOLIO,
         PENDING,
         HISTORY,
-        NEWS
+        NEWS,
+        PERKS,
+        RANKING,
+        EARNINGS
     }
 
     static final class Holder implements InventoryHolder {

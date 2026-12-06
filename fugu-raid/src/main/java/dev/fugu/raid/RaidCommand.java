@@ -27,6 +27,7 @@ public final class RaidCommand implements CommandExecutor, TabCompleter {
     private final RaidLobbyService lobbyService;
     private final RaidLobbyGui lobbyGui;
     private volatile RaidStatsStore statsStore;
+    private volatile RaidEncounterService encounterService;
 
     public RaidCommand(RaidWorldService world) {
         this(world, null, null, null, null);
@@ -56,6 +57,10 @@ public final class RaidCommand implements CommandExecutor, TabCompleter {
 
     public void bindStatsStore(RaidStatsStore statsStore) {
         this.statsStore = statsStore;
+    }
+
+    public void bindEncounterService(RaidEncounterService encounterService) {
+        this.encounterService = encounterService;
     }
 
     static boolean hasTestSeedPermission(boolean hasSeed, boolean isAdmin) {
@@ -253,11 +258,13 @@ public final class RaidCommand implements CommandExecutor, TabCompleter {
                         for (String line : world.mapLines(null)) {
                             player.sendMessage("§7" + line);
                         }
+                        sendEncounterMapLines(player, null);
                     }
                     case FloorFilterResult.Selected(int floorIndex) -> {
                         for (String line : world.mapLines(floorIndex)) {
                             player.sendMessage("§7" + line);
                         }
+                        sendEncounterMapLines(player, floorIndex);
                     }
                     case FloorFilterResult.Invalid() ->
                             player.sendMessage("§e階層は 1〜" + floors + " の数字で指定");
@@ -296,7 +303,7 @@ public final class RaidCommand implements CommandExecutor, TabCompleter {
         }
         StartParseResult parsed = parseStartArgs(args);
         if (!parsed.valid()) {
-            player.sendMessage("§e使い方: /raid start [tier1|tier2|tier3] [seed]");
+            player.sendMessage("§e使い方: /raid start [tier1|tier2|tier3|tier4] [seed]");
             return;
         }
         if (parsed.seed() != null && !player.hasPermission("fugu.raid.admin")) {
@@ -494,6 +501,50 @@ public final class RaidCommand implements CommandExecutor, TabCompleter {
         return null;
     }
 
+    private void sendEncounterMapLines(Player player, Integer floorFilter) {
+        RaidEncounterService enc = this.encounterService;
+        if (enc == null || player == null) {
+            return;
+        }
+        RaidCell pCell = enc.peddlerCell();
+        org.bukkit.Location pLoc = enc.peddlerLocation();
+        if (pCell != null
+                && pLoc != null
+                && (floorFilter == null || floorFilter == pCell.floor())) {
+            player.sendMessage(
+                    "§7peddler="
+                            + pLoc.getBlockX()
+                            + ","
+                            + pLoc.getBlockY()
+                            + ","
+                            + pLoc.getBlockZ()
+                            + " floor="
+                            + pCell.floor());
+        }
+        for (RaidEncounterService.GoldenChestState gs : enc.goldenChests().values()) {
+            if (gs == null || gs.pos() == null) {
+                continue;
+            }
+            int gf = gs.cell() != null ? gs.cell().floor() : -1;
+            if (floorFilter != null && gf != floorFilter) {
+                continue;
+            }
+            player.sendMessage(
+                    "§7golden_chest="
+                            + gs.pos().x()
+                            + ","
+                            + gs.pos().y()
+                            + ","
+                            + gs.pos().z()
+                            + " floor="
+                            + gf
+                            + " mimic="
+                            + gs.isMimic()
+                            + " opened="
+                            + gs.isOpened());
+        }
+    }
+
     private void sendStatus(CommandSender sender) {
         String statusLine = world.status();
         if (!statusLine.contains("templates=")) {
@@ -653,7 +704,7 @@ public final class RaidCommand implements CommandExecutor, TabCompleter {
         if (args.length == 2 && "start".equalsIgnoreCase(args[0])) {
             String prefix = args[1] == null ? "" : args[1].toLowerCase(Locale.ROOT);
             List<String> out = new ArrayList<>();
-            for (String option : List.of("tier1", "tier2", "tier3")) {
+            for (String option : List.of("tier1", "tier2", "tier3", "tier4")) {
                 if (option.startsWith(prefix)) {
                     out.add(option);
                 }

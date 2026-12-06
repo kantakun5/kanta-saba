@@ -8,6 +8,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import net.kyori.adventure.text.Component;
@@ -21,7 +22,19 @@ import org.bukkit.plugin.java.JavaPlugin;
 final class RerollService {
     static final long MIN_CONFIRM_DELAY_MS = 300L;
 
+    static final String TONE_INFO = "info";
+    static final String TONE_OK = "ok";
+    static final String TONE_WARN = "warn";
+    static final String TONE_DANGER = "danger";
+
     record ConfirmState(int playerSlot, RerollMode mode, long createdAtMs, long expiresAtMs) {}
+
+    record RerollFeedback(
+            boolean success,
+            boolean confirmPrompted,
+            boolean refunded,
+            String message,
+            String tone) {}
 
     enum CandidateStatus {
         OK,
@@ -72,6 +85,30 @@ final class RerollService {
         if (player == null || mode == null || !plugin.isEnabled()) {
             return;
         }
+        attemptRerollWithOutcome(
+                player,
+                playerSlot,
+                mode,
+                refreshGui == null
+                        ? null
+                        : feedback -> {
+                            if (player.isOnline() && shouldRefreshGui(feedback)) {
+                                refreshGui.run();
+                            }
+                        });
+    }
+
+    void attemptRerollWithOutcome(
+            Player player,
+            int playerSlot,
+            RerollMode mode,
+            Consumer<RerollFeedback> onComplete) {
+        if (player == null || mode == null || !plugin.isEnabled()) {
+            complete(
+                    onComplete,
+                    new RerollFeedback(false, false, false, "現在リロール機能は利用できません", TONE_WARN));
+            return;
+        }
         UUID playerId = player.getUniqueId();
         int storageSize = player.getInventory().getStorageContents().length;
         ItemStack target =
@@ -92,7 +129,11 @@ final class RerollService {
                         amount,
                         before);
         if (status != CandidateStatus.OK) {
-            player.sendMessage(Component.text(validationMessage(status), validationColor(status)));
+            String message = validationMessage(status);
+            player.sendMessage(Component.text(message, validationColor(status)));
+            complete(
+                    onComplete,
+                    new RerollFeedback(false, false, false, message, TONE_WARN));
             return;
         }
 
@@ -101,27 +142,31 @@ final class RerollService {
         ConfirmDecision confirm =
                 evaluateConfirm(existingConfirm, playerSlot, mode, before.rarity(), nowMs);
         if (confirm == ConfirmDecision.PROMPT_CONFIRM) {
+            String prompt = highRarityConfirmPrompt(before.rarity(), config.confirmHighRaritySeconds());
             if (isConfirmDebounced(existingConfirm, playerSlot, mode, nowMs)) {
+                complete(
+                        onComplete,
+                        new RerollFeedback(false, true, false, prompt, TONE_DANGER));
                 return;
             }
             confirmStates.put(
                     playerId,
                     nextConfirmState(playerSlot, mode, nowMs, config.confirmHighRaritySeconds()));
-            player.sendMessage(
-                    Component.text(
-                            highRarityConfirmPrompt(before.rarity(), config.confirmHighRaritySeconds()),
-                            NamedTextColor.RED));
+            player.sendMessage(Component.text(prompt, NamedTextColor.RED));
             player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.7f, 0.8f);
-            if (refreshGui != null) {
-                refreshGui.run();
-            }
+            complete(
+                    onComplete,
+                    new RerollFeedback(false, true, false, prompt, TONE_DANGER));
             return;
         }
         confirmStates.remove(playerId);
 
         if (!inFlight.add(playerId)) {
-            player.sendMessage(
-                    Component.text(validationMessage(CandidateStatus.IN_FLIGHT), NamedTextColor.YELLOW));
+            String message = validationMessage(CandidateStatus.IN_FLIGHT);
+            player.sendMessage(Component.text(message, NamedTextColor.YELLOW));
+            complete(
+                    onComplete,
+                    new RerollFeedback(false, false, false, message, TONE_WARN));
             return;
         }
 
@@ -141,32 +186,53 @@ final class RerollService {
                     reason,
                     idemSuffix,
                     outcome -> {
+                        RerollFeedback feedback;
                         try {
-                            handleChargeOutcome(
-                                    player,
-                                    playerId,
-                                    playerSlot,
-                                    mode,
-                                    gear,
-                                    level,
-                                    snapshot,
-                                    before,
-                                    rerollsBefore,
-                                    costMinor,
-                                    idemSuffix,
-                                    outcome,
-                                    refreshGui);
+                            feedback =
+                                    handleChargeOutcome(
+                                            player,
+                                            playerId,
+                                            playerSlot,
+                                            mode,
+                                            gear,
+                                            level,
+                                            snapshot,
+                                            before,
+                                            rerollsBefore,
+                                            costMinor,
+                                            idemSuffix,
+                                            outcome);
+                        } catch (Throwable t) {
+                            plugin.getLogger()
+                                    .log(
+                                            Level.WARNING,
+                                            "Unexpected error in crafting reroll callback for " + playerId,
+                                            t);
+                            feedback =
+                                    new RerollFeedback(
+                                            false,
+                                            false,
+                                            false,
+                                            "リロール処理中にエラーが発生しました",
+                                            TONE_DANGER);
                         } finally {
                             inFlight.remove(playerId);
                         }
+                        complete(onComplete, feedback);
                     });
-        } catch (RuntimeException ex) {
+        } catch (Throwable ex) {
             inFlight.remove(playerId);
-            player.sendMessage(Component.text("リロール処理の開始に失敗しました", NamedTextColor.RED));
+            plugin.getLogger()
+                    .log(Level.WARNING, "Failed to start crafting reroll charge for " + playerId, ex);
+            String message = "リロール処理の開始に失敗しました";
+            player.sendMessage(Component.text(message, NamedTextColor.RED));
+            complete(
+                    onComplete,
+                    new RerollFeedback(false, false, false, message, TONE_DANGER));
         }
     }
 
-    private void handleChargeOutcome(
+    private RerollFeedback handleChargeOutcome(
             Player player,
             UUID playerId,
             int playerSlot,
@@ -178,19 +244,13 @@ final class RerollService {
             int rerollsBefore,
             long costMinor,
             String idemSuffix,
-            CraftEconomyClient.ChargeOutcome outcome,
-            Runnable refreshGui) {
+            CraftEconomyClient.ChargeOutcome outcome) {
         if (outcome != CraftEconomyClient.ChargeOutcome.CHARGED) {
+            String message = chargeFailureMessage(outcome, costMinor, config.currencyScale());
             if (player.isOnline()) {
-                player.sendMessage(
-                        Component.text(
-                                chargeFailureMessage(outcome, costMinor, config.currencyScale()),
-                                NamedTextColor.RED));
-                if (refreshGui != null) {
-                    refreshGui.run();
-                }
+                player.sendMessage(Component.text(message, NamedTextColor.RED));
             }
-            return;
+            return new RerollFeedback(false, false, false, message, TONE_DANGER);
         }
 
         ItemStack live =
@@ -202,18 +262,14 @@ final class RerollService {
         if (!player.isOnline() || !matchesSnapshot(snapshot, live)) {
             economy.refundSinkAsync(
                     playerId, costMinor, "craft_reroll_refund", "refund-" + idemSuffix);
+            String message = "対象装備が移動または変更されたためリロールを中断し、コインを返金しました";
             if (player.isOnline()) {
-                player.sendMessage(
-                        Component.text(
-                                "対象装備が移動または変更されたためリロールを中断し、コインを返金しました",
-                                NamedTextColor.YELLOW));
-                if (refreshGui != null) {
-                    refreshGui.run();
-                }
+                player.sendMessage(Component.text(message, NamedTextColor.YELLOW));
             }
-            return;
+            return new RerollFeedback(false, false, true, message, TONE_WARN);
         }
 
+        String[] resultMessage = new String[1];
         boolean applied =
                 runPostChargeApply(
                         () -> {
@@ -232,32 +288,43 @@ final class RerollService {
                                             || rolled.rarity() == Rarity.LEGENDARY)) {
                                 CraftLife.note(player, rolled.rarity());
                             }
-                            player.sendMessage(
-                                    Component.text(
-                                            formatResultMessage(
-                                                    mode,
-                                                    before,
-                                                    rolled,
-                                                    costMinor,
-                                                    config.currencyScale()),
-                                            NamedTextColor.GREEN));
-                            if (refreshGui != null) {
-                                refreshGui.run();
-                            }
+                            String message =
+                                    formatResultMessage(
+                                            mode,
+                                            before,
+                                            rolled,
+                                            costMinor,
+                                            config.currencyScale());
+                            resultMessage[0] = message;
+                            player.sendMessage(Component.text(message, NamedTextColor.GREEN));
                         },
                         economy,
                         playerId,
                         costMinor,
                         idemSuffix,
                         plugin.getLogger());
-        if (!applied && player.isOnline()) {
-            player.sendMessage(
-                    Component.text(
-                            "リロール結果の反映中にエラーが発生したため、コインを返金しました",
-                            NamedTextColor.YELLOW));
-            if (refreshGui != null) {
-                refreshGui.run();
-            }
+        if (applied) {
+            String message = resultMessage[0] == null ? "付け直しが完了しました" : resultMessage[0];
+            return new RerollFeedback(true, false, false, message, TONE_OK);
+        }
+        String failMessage = "リロール結果の反映中にエラーが発生したため、コインを返金しました";
+        if (player.isOnline()) {
+            player.sendMessage(Component.text(failMessage, NamedTextColor.YELLOW));
+        }
+        return new RerollFeedback(false, false, true, failMessage, TONE_WARN);
+    }
+
+    private static boolean shouldRefreshGui(RerollFeedback feedback) {
+        return feedback != null
+                && (feedback.success()
+                        || feedback.confirmPrompted()
+                        || feedback.refunded()
+                        || TONE_DANGER.equals(feedback.tone()));
+    }
+
+    private static void complete(Consumer<RerollFeedback> onComplete, RerollFeedback feedback) {
+        if (onComplete != null) {
+            onComplete.accept(feedback);
         }
     }
 

@@ -2,6 +2,7 @@ package dev.fugu.crafting;
 
 import dev.fugu.api.hub.HubPanelProvider;
 import org.bukkit.Bukkit;
+import org.bukkit.event.HandlerList;
 import org.bukkit.plugin.ServicePriority;
 
 /**
@@ -14,10 +15,22 @@ final class CraftingHubPanelBridge {
     static Runnable register(
             FuguCraftingPlugin plugin,
             CraftTables tables,
+            RerollConfig rerollConfig,
+            AffixItems items,
             PlayerCraftProgress progress,
+            CraftEconomy economy,
+            RerollService rerollService,
             CraftGui craftGui) {
         CraftingHubPanelProvider provider =
-                new CraftingHubPanelProvider(plugin, tables, progress, craftGui);
+                new CraftingHubPanelProvider(
+                        plugin,
+                        tables,
+                        rerollConfig,
+                        items,
+                        progress,
+                        economy,
+                        rerollService,
+                        craftGui);
         plugin.getServer().getPluginManager().registerEvents(provider, plugin);
         Bukkit.getServicesManager()
                 .register(HubPanelProvider.class, provider, plugin, ServicePriority.Normal);
@@ -27,6 +40,7 @@ final class CraftingHubPanelBridge {
             } catch (LinkageError ignored) {
                 // FuguCore API unavailable during shutdown.
             }
+            HandlerList.unregisterAll(provider);
             provider.clearState();
         };
     }

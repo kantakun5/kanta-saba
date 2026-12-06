@@ -7,6 +7,23 @@ sell-shift-qty: 16
 # 闇市エンチャント査定設定: 1つあたり round(base * sqrt(level)) ふぐコイン、合計上限 cap-major
 enchant-bonus-base: 45
 enchant-bonus-cap-major: 2000
+# 闇市クラフト付加効果（Craft Affix v2）査定設定: 基礎売却額に対する bps 加算、上限 cap-major（ふぐコイン）
+# 木/石装備・クロスボウおよび基礎売却額が min-base-major 未満の低価格品は転売ループ防止のためボーナス対象外
+craft-affix-bonus:
+  enabled: true
+  min-base-major: 10.0
+  bps:
+    COMMON: 0
+    UNCOMMON: 400
+    RARE: 1000
+    EPIC: 2000
+    LEGENDARY: 4000
+  cap-major:
+    COMMON: 0
+    UNCOMMON: 40
+    RARE: 150
+    EPIC: 500
+    LEGENDARY: 1200
 # バックパック既定買値（major、空バッグ買取=sell-rate-bps基準と共有）
 bags:
   prices:
@@ -21,6 +38,7 @@ haggle:
   max-discount-bps: 1000
   max-markup-bps: 300
   min-oracle-buy-bps: 9200
+  min-basic-oracle-buy-bps: 10600
   min-fixed-buy-bps: 8500
   cooldown-ms: 2500
   max-input-chars: 120

@@ -48,6 +48,7 @@ import org.bukkit.entity.Shulker;
 import org.bukkit.entity.Sittable;
 import org.bukkit.entity.Slime;
 import org.bukkit.entity.Tameable;
+import org.bukkit.entity.TropicalFish;
 import org.bukkit.entity.Wolf;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -58,8 +59,10 @@ import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.entity.EntityRemoveEvent;
 import org.bukkit.event.entity.EntityTameEvent;
 import org.bukkit.event.entity.EntityTargetLivingEntityEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.world.ChunkUnloadEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.EquipmentSlotGroup;
@@ -71,7 +74,7 @@ import org.bukkit.potion.PotionEffectType;
 import org.bukkit.projectiles.ProjectileSource;
 
 /**
- * Core B-169 runtime RPG service: contract taming, Bond Lv1-20, 6-species passives, behavior AI,
+ * Core B-169/B-183 runtime RPG service: contract taming, Bond Lv1-20, 7-species passives, behavior AI,
  * B-160 combat affixes, Soul Sanctuary & shard revive, remote call, treat feeding, and TP follow.
  */
 public final class PetRpgService implements Listener {
@@ -93,6 +96,7 @@ public final class PetRpgService implements Listener {
     private final Map<UUID, Long> axolotlRegenCooldownUntil = new ConcurrentHashMap<>();
     private final Map<UUID, Long> parrotLastHealAt = new ConcurrentHashMap<>();
     private final Map<UUID, Long> allayLastAbsorbAt = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> tropicalFishLastHealAt = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> lastPetDamager = new ConcurrentHashMap<>();
     private final Map<UUID, Long> lastPetDamagedAt = new ConcurrentHashMap<>();
     private final Set<UUID> deathProcessed = ConcurrentHashMap.newKeySet();
@@ -165,6 +169,10 @@ public final class PetRpgService implements Listener {
     }
 
     public void start() {
+        visualService.setBackpackDismountListener(ownerId -> {
+            registryStore.saveAsync();
+            notifyOwnerUpdated(ownerId);
+        });
         syncLoadedPets();
         if (rpgTaskId < 0 && plugin.isEnabled()) {
             rpgTaskId = Bukkit.getScheduler().runTaskTimer(plugin, this::tickRpg, 10L, 10L).getTaskId();
@@ -176,6 +184,7 @@ public final class PetRpgService implements Listener {
     }
 
     public void shutdown() {
+        visualService.setBackpackDismountListener(null);
         if (rpgTaskId >= 0) {
             Bukkit.getScheduler().cancelTask(rpgTaskId);
             rpgTaskId = -1;
@@ -498,7 +507,7 @@ public final class PetRpgService implements Listener {
             return new ActionResult(false, "リュックに載せられるペットが見つかりません");
         }
         if (!PetSpecies.isBackpackEligible(record.species())) {
-            return new ActionResult(false, "リュック対応はおすわり系（狼・猫・オウム・狐）のみです");
+            return new ActionResult(false, "このペットはリュックに対応していません");
         }
         Entity pet = Bukkit.getEntity(petId);
         if (pet == null || !pet.isValid() || pet.isDead() || !isNear(owner, pet)) {
@@ -1010,6 +1019,13 @@ public final class PetRpgService implements Listener {
         grantBondXp(ownerId, pet, record, 10);
     }
 
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onBackpackPetDamage(EntityDamageEvent event) {
+        if (visualService.isInBackpack(event.getEntity())) {
+            event.setCancelled(true);
+        }
+    }
+
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onEntityDamaged(EntityDamageEvent event) {
         if (!settings.enabled()) {
@@ -1129,7 +1145,12 @@ public final class PetRpgService implements Listener {
                 loc.getY(),
                 loc.getZ());
         record.setName(displayNameOf(pet));
-        record.replaceAppearance(PetRecord.captureAppearance(pet));
+        boolean wasDemo = "true".equalsIgnoreCase(record.appearance().get("demo"));
+        Map<String, String> capturedAppearance = PetRecord.captureAppearance(pet);
+        if (wasDemo) {
+            capturedAppearance.put("demo", "true");
+        }
+        record.replaceAppearance(capturedAppearance);
         record.setSoulGearItems(preserved);
         registryStore.saveSync();
 
@@ -1150,18 +1171,28 @@ public final class PetRpgService implements Listener {
         if (event.getCause() == EntityRemoveEvent.Cause.DEATH) {
             deathProcessed.remove(id);
         }
+        if (visualService.isTeleportingBackpackPet(id)) {
+            return;
+        }
         if (entity instanceof Wolf) {
             visualService.removeWolfDisplay(id);
         }
         if (visualService.isInBackpack(entity)) {
-            visualService.stopBackpackByPet(id);
+            visualService.stopBackpackByPet(id, entity);
         }
     }
 
     @EventHandler
     public void onEntityAdd(EntityAddToWorldEvent event) {
         Entity entity = event.getEntity();
-        if (visualService.isWeaponDisplay(entity)) {
+        if (visualService.isWeaponDisplay(entity) || visualService.isBackpackDisplay(entity)) {
+            if (visualService.isBackpackDisplay(entity)) {
+                String rawPetId = entity.getPersistentDataContainer().get(keys.petId, PersistentDataType.STRING);
+                UUID petId = parseUuid(rawPetId);
+                if (visualService.isSpawningBackpackPet(petId)) {
+                    return;
+                }
+            }
             visualService.sweepOrphanedDisplays(entity.getWorld());
             return;
         }
@@ -1188,9 +1219,29 @@ public final class PetRpgService implements Listener {
         }
     }
 
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPlayerTeleport(PlayerTeleportEvent event) {
+        Player player = event.getPlayer();
+        Location to = event.getTo();
+        if (to != null && to.getWorld() != null && visualService.backpackPetOf(player.getUniqueId()) != null) {
+            visualService.teleportBackpackOnPlayerMove(player, to);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPlayerDeath(PlayerDeathEvent event) {
+        Player player = event.getEntity();
+        if (visualService.stopBackpack(player)) {
+            registryStore.saveAsync();
+            notifyOwnerUpdated(player.getUniqueId());
+        }
+    }
+
     @EventHandler
     public void onPlayerQuit(PlayerQuitEvent event) {
-        visualService.stopBackpack(event.getPlayer());
+        if (visualService.stopBackpack(event.getPlayer())) {
+            registryStore.saveAsync();
+        }
     }
 
     private void tickRpg() {
@@ -1270,6 +1321,8 @@ public final class PetRpgService implements Listener {
         if (pet instanceof Axolotl axolotl) {
             // Axolotl dehydration protection on land
             axolotl.setRemainingAir(axolotl.getMaximumAir());
+        } else if (pet instanceof TropicalFish fish) {
+            fish.setRemainingAir(fish.getMaximumAir());
         }
         int rank = PetRpgMath.passiveRank(record.bondLevel());
         if (rank <= 0) {
@@ -1311,6 +1364,26 @@ public final class PetRpgService implements Listener {
                         && owner.getLocation().distanceSquared(pet.getLocation()) <= 256.0d
                         && isInWaterOrRain(owner)) {
                     owner.addPotionEffect(new PotionEffect(PotionEffectType.WATER_BREATHING, 60, 0, true, false, true));
+                }
+            }
+            case TROPICAL_FISH -> {
+                double radius = PetRpgMath.tropicalFishHealRadius();
+                if (owner.getWorld().equals(pet.getWorld())
+                        && owner.getLocation().distanceSquared(pet.getLocation()) <= radius * radius) {
+                    if (isInWaterOrRain(owner) || visualService.isInBackpack(pet)) {
+                        owner.addPotionEffect(new PotionEffect(
+                                PotionEffectType.WATER_BREATHING,
+                                PetRpgMath.tropicalFishWaterBreathingTicks(),
+                                0,
+                                true,
+                                false,
+                                true));
+                    }
+                    long last = tropicalFishLastHealAt.getOrDefault(pet.getUniqueId(), 0L);
+                    if (now - last >= PetRpgMath.tropicalFishHealIntervalMs()) {
+                        tropicalFishLastHealAt.put(pet.getUniqueId(), now);
+                        healEntity(owner, PetRpgMath.tropicalFishHealAmount(rank));
+                    }
                 }
             }
             default -> {}
@@ -1466,12 +1539,7 @@ public final class PetRpgService implements Listener {
             return false;
         }
         EntityType type = entity.getType();
-        if (type == EntityType.ALLAY && hand.getType() != Material.AMETHYST_SHARD) {
-            return false;
-        }
-        if (type == EntityType.AXOLOTL
-                && hand.getType() != Material.TROPICAL_FISH
-                && hand.getType() != Material.TROPICAL_FISH_BUCKET) {
+        if (!PetSpecies.isContractTameMaterial(type, hand.getType())) {
             return false;
         }
         if (!player.hasPermission("fugu.pet.use")) {

@@ -23,6 +23,8 @@ public final class RaidArtifactItems {
             Objects.requireNonNull(NamespacedKey.fromString("fugu_raid:artifact_id"));
     public static final NamespacedKey ARTIFACT_TIER_KEY =
             Objects.requireNonNull(NamespacedKey.fromString("fugu_raid:artifact_tier"));
+    public static final NamespacedKey ARTIFACT_DISPLAY_TIER_KEY =
+            Objects.requireNonNull(NamespacedKey.fromString("fugu_raid:artifact_display_tier"));
     public static final NamespacedKey ARTIFACT_VALUE_MINOR_KEY =
             Objects.requireNonNull(NamespacedKey.fromString("fugu_raid:artifact_value_minor"));
 
@@ -56,8 +58,11 @@ public final class RaidArtifactItems {
             meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES);
             meta.setEnchantmentGlintOverride(true);
             PersistentDataContainer pdc = meta.getPersistentDataContainer();
+            // TraderEnchantments enforces artifact_tier in 1..4; clamp wire tier while storing true tier 1..5 in display_tier.
+            int compatTier = Math.max(1, Math.min(4, spec.tier()));
             pdc.set(ARTIFACT_ID_KEY, PersistentDataType.STRING, spec.id());
-            pdc.set(ARTIFACT_TIER_KEY, PersistentDataType.INTEGER, spec.tier());
+            pdc.set(ARTIFACT_TIER_KEY, PersistentDataType.INTEGER, compatTier);
+            pdc.set(ARTIFACT_DISPLAY_TIER_KEY, PersistentDataType.INTEGER, spec.tier());
             pdc.set(ARTIFACT_VALUE_MINOR_KEY, PersistentDataType.LONG, rolled.valueMinor());
             stack.setItemMeta(meta);
         }
@@ -89,7 +94,7 @@ public final class RaidArtifactItems {
                 || id.isBlank()
                 || tier == null
                 || tier < 1
-                || tier > 4
+                || tier > 5
                 || minor == null
                 || minor <= 0L
                 || minor > RaidArtifactCatalog.MAX_UNIT_MINOR) {
@@ -113,14 +118,33 @@ public final class RaidArtifactItems {
         return readAnyArtifactValueMinor(stack);
     }
 
+    /**
+     * Returns unit value in minor units ONLY if the item is an unextracted artifact belonging to
+     * {@code activeRunId} (eligible for in-run Wandering Peddler barter).
+     */
+    public static long readCurrentRunArtifactValueMinor(ItemStack stack, String activeRunId) {
+        if (activeRunId == null || activeRunId.isBlank()) {
+            return 0L;
+        }
+        if (!RaidLootTag.isCurrentRunLoot(stack, activeRunId)
+                || RaidTacticalItems.isTacticalItem(stack)
+                || RaidGimmickService.isRaidKey(stack)
+                || RaidSealedTomeItems.isSealedTome(stack)) {
+            return 0L;
+        }
+        return readAnyArtifactValueMinor(stack);
+    }
+
     public static int readArtifactTier(ItemStack stack) {
         if (stack == null || !stack.hasItemMeta()) {
             return 0;
         }
-        Integer t =
-                stack.getItemMeta()
-                        .getPersistentDataContainer()
-                        .get(ARTIFACT_TIER_KEY, PersistentDataType.INTEGER);
+        PersistentDataContainer pdc = stack.getItemMeta().getPersistentDataContainer();
+        Integer displayTier = pdc.get(ARTIFACT_DISPLAY_TIER_KEY, PersistentDataType.INTEGER);
+        if (displayTier != null && displayTier >= 1 && displayTier <= 5) {
+            return displayTier;
+        }
+        Integer t = pdc.get(ARTIFACT_TIER_KEY, PersistentDataType.INTEGER);
         return t == null ? 0 : t;
     }
 
@@ -135,6 +159,7 @@ public final class RaidArtifactItems {
 
     private static NamedTextColor colorForTier(int tier) {
         return switch (tier) {
+            case 5 -> NamedTextColor.DARK_PURPLE;
             case 4 -> NamedTextColor.GOLD;
             case 3 -> NamedTextColor.LIGHT_PURPLE;
             case 2 -> NamedTextColor.AQUA;
@@ -144,6 +169,7 @@ public final class RaidArtifactItems {
 
     private static String tierLabel(int tier) {
         return switch (tier) {
+            case 5 -> "Tier V (深淵級遺物)";
             case 4 -> "Tier IV (神話級遺物)";
             case 3 -> "Tier III (深層金庫遺物)";
             case 2 -> "Tier II (古書庫遺物)";

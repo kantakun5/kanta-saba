@@ -79,8 +79,8 @@ final class RaidRoomCatalogTest {
     @Test
     void catalogRegistersAllThirtyNineUniqueThemedTemplates() {
         List<RaidRoomTemplate> all = RaidRoomCatalog.allTemplates();
-        assertEquals(39, RaidRoomCatalog.CATALOG_SIZE);
-        assertEquals(39, all.size(), "catalog must contain exactly 39 templates");
+        assertEquals(53, RaidRoomCatalog.CATALOG_SIZE);
+        assertEquals(53, all.size(), "catalog must contain exactly 53 templates");
         assertThrows(UnsupportedOperationException.class, () -> all.add(all.get(0)));
 
         Set<String> ids = new HashSet<>();
@@ -104,7 +104,7 @@ final class RaidRoomCatalogTest {
                 assertEquals(0, template.chestCount(), template.id());
             }
         }
-        assertEquals(39, ids.size(), "all 39 template IDs must be unique");
+        assertEquals(53, ids.size(), "all 53 template IDs must be unique");
         assertNull(RaidRoomCatalog.byId(null));
         assertNull(RaidRoomCatalog.byId("UNKNOWN_TEMPLATE"));
         assertThrows(
@@ -113,10 +113,12 @@ final class RaidRoomCatalogTest {
 
         assertEquals(13, byTheme.get(RaidFloorTheme.FACILITY));
         assertEquals(13, byTheme.get(RaidFloorTheme.ARCHIVE));
-        assertEquals(13, byTheme.get(RaidFloorTheme.VAULT_FORGE));
+        assertEquals(14, byTheme.get(RaidFloorTheme.VAULT_FORGE));
+        assertEquals(13, byTheme.get(RaidFloorTheme.ABYSS_SANCTUM));
         assertEquals(13, RaidRoomCatalog.templatesForTheme(RaidFloorTheme.FACILITY).size());
         assertEquals(13, RaidRoomCatalog.templatesForTheme(RaidFloorTheme.ARCHIVE).size());
-        assertEquals(13, RaidRoomCatalog.templatesForTheme(RaidFloorTheme.VAULT_FORGE).size());
+        assertEquals(14, RaidRoomCatalog.templatesForTheme(RaidFloorTheme.VAULT_FORGE).size());
+        assertEquals(13, RaidRoomCatalog.templatesForTheme(RaidFloorTheme.ABYSS_SANCTUM).size());
         for (RaidFloorTheme theme : RaidFloorTheme.values()) {
             assertEquals(
                     1,
@@ -175,7 +177,7 @@ final class RaidRoomCatalogTest {
 
     @Test
     void exhaustiveGeometryAcrossAllTemplateSizeAndConnectionCombinations() throws Exception {
-        assertEquals(202_176, EXHAUSTIVE_ROOM_COUNT);
+        assertEquals(274_752, EXHAUSTIVE_ROOM_COUNT);
         List<RaidRoomTemplate> templates = RaidRoomCatalog.allTemplates();
         int workers = Math.max(1, Math.min(8, Runtime.getRuntime().availableProcessors()));
         ExecutorService pool = Executors.newFixedThreadPool(workers);
@@ -230,9 +232,9 @@ final class RaidRoomCatalogTest {
                 totalVerified += unwrap(future);
             }
             assertEquals(
-                    202_176,
+                    EXHAUSTIVE_ROOM_COUNT,
                     totalVerified,
-                    "must verify all 39 x 18 x 18 x 16 = 202,176 rooms");
+                    "must verify all 53 x 18 x 18 x 16 = 274,752 rooms");
         } finally {
             pool.shutdownNow();
         }
@@ -289,7 +291,7 @@ final class RaidRoomCatalogTest {
             for (Future<Integer> future : futures) {
                 total += unwrap(future);
             }
-            assertEquals(39 * boundarySizes.length * boundarySizes.length * 16, total);
+            assertEquals(RaidRoomCatalog.CATALOG_SIZE * boundarySizes.length * boundarySizes.length * 16, total);
         } finally {
             pool.shutdownNow();
         }

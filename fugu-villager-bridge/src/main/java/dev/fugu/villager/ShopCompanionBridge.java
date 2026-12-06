@@ -599,7 +599,7 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
                                     stack.getType().name(),
                                     stack.getAmount(),
                                     app,
-                                    TraderEnchantments.summaryLines(stack, 6),
+                                    buildSellSummaryLines(stack),
                                     TraderEnchantments.hasAnyCurse(stack)));
                 }
             } else {
@@ -907,6 +907,18 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
                 && Objects.equals(requestTraderId, sessionTraderId);
     }
 
+    static List<String> buildSellSummaryLines(ItemStack stack) {
+        List<String> base = TraderEnchantments.summaryLines(stack, 6);
+        String affixLine = TraderEnchantments.craftAffixSummaryLine(stack);
+        if (affixLine.isEmpty()) {
+            return base;
+        }
+        List<String> combined = new ArrayList<>(base.size() + 1);
+        combined.addAll(base);
+        combined.add(affixLine);
+        return List.copyOf(combined);
+    }
+
     static String slotFingerprint(ItemStack stack) {
         if (stack == null || InventoryFit.isAir(stack.getType()) || stack.getAmount() < 1) {
             return "";
@@ -919,7 +931,9 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
                 TraderEnchantments.hasAnyCurse(stack),
                 TraderEnchantments.raidArtifactValueMinor(stack),
                 displayNameForStack(stack),
-                TraderEnchantments.bagInstanceId(stack));
+                TraderEnchantments.bagInstanceId(stack),
+                TraderEnchantments.craftAffixRarity(stack),
+                TraderEnchantments.craftAffixBody(stack));
     }
 
     static String computeSlotFingerprint(
@@ -937,6 +951,8 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
                 cursed,
                 raidArtifactValueMinor,
                 "",
+                "",
+                "",
                 "");
     }
 
@@ -949,7 +965,31 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
             long raidArtifactValueMinor,
             String displayName,
             String bagInstanceId) {
-        StringBuilder sb = new StringBuilder(128);
+        return computeSlotFingerprint(
+                materialName,
+                effectiveEnchants,
+                gachaPrize,
+                traderBought,
+                cursed,
+                raidArtifactValueMinor,
+                displayName,
+                bagInstanceId,
+                "",
+                "");
+    }
+
+    static String computeSlotFingerprint(
+            String materialName,
+            Map<String, Integer> effectiveEnchants,
+            boolean gachaPrize,
+            boolean traderBought,
+            boolean cursed,
+            long raidArtifactValueMinor,
+            String displayName,
+            String bagInstanceId,
+            String craftAffixRarity,
+            String craftAffixBody) {
+        StringBuilder sb = new StringBuilder(160);
         sb.append(materialName == null ? "" : materialName).append('|');
         if (effectiveEnchants != null && !effectiveEnchants.isEmpty()) {
             TreeMap<String, Integer> sorted = new TreeMap<>(effectiveEnchants);
@@ -964,6 +1004,8 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
         }
         String safeName = displayName == null ? "" : displayName;
         String safeBagId = bagInstanceId == null ? "" : bagInstanceId;
+        String safeAffixRarity = craftAffixRarity == null ? "" : craftAffixRarity;
+        String safeAffixBody = craftAffixBody == null ? "" : craftAffixBody;
         sb.append('|')
                 .append(gachaPrize ? 1 : 0)
                 .append('|')
@@ -979,7 +1021,15 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
                 .append('|')
                 .append(safeBagId.length())
                 .append(':')
-                .append(safeBagId);
+                .append(safeBagId)
+                .append('|')
+                .append(safeAffixRarity.length())
+                .append(':')
+                .append(safeAffixRarity)
+                .append('|')
+                .append(safeAffixBody.length())
+                .append(':')
+                .append(safeAffixBody);
         return sb.toString();
     }
 
@@ -1026,6 +1076,8 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
             TraderSellService.SlotAppraisal app,
             List<String> enchantSummary,
             boolean cursed) {
+        long totalBonusMinor =
+                VillagerPricing.safeAdd(app.enchantBonusMinor(), app.affixBonusMinor());
         return new SellEntry(
                 slot,
                 displayName,
@@ -1033,7 +1085,7 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
                 count,
                 app.unitSellMinor(),
                 app.baseMinor(),
-                app.enchantBonusMinor(),
+                totalBonusMinor,
                 app.gachaPrize(),
                 app.sellable(),
                 app.rejectReason(),

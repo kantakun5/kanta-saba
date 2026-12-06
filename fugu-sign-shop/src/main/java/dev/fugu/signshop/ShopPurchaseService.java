@@ -76,9 +76,18 @@ public final class ShopPurchaseService {
     private final Executor mainExecutor;
     private final Executor asyncExecutor;
     private final Supplier<Optional<OperationService>> operationSupplier;
+    private final ShopSalesLedger salesLedger;
+    static final int MAX_BULK_QUANTITY = 16;
+
+    private record TradeOpts(int quantity, boolean remote, Runnable onSettled) {
+        static final TradeOpts LOCAL_ONE = new TradeOpts(1, false, null);
+    }
+
     private final Map<String, Long> lastClickMs = new ConcurrentHashMap<>();
     private final Map<UUID, Boolean> inFlight = new ConcurrentHashMap<>();
     private final Set<UUID> shopInFlight = ConcurrentHashMap.newKeySet();
+    private final Map<UUID, TradeOpts> activeTradeOpts = new ConcurrentHashMap<>();
+    private final Map<UUID, Integer> postReserveStock = new ConcurrentHashMap<>();
 
     public ShopPurchaseService(
             SignShopPlugin plugin,
@@ -86,6 +95,16 @@ public final class ShopPurchaseService {
             CurrencyId currencyId,
             long debounceMs,
             ShopPricing pricing) {
+        this(plugin, store, currencyId, debounceMs, pricing, null);
+    }
+
+    public ShopPurchaseService(
+            SignShopPlugin plugin,
+            ShopStore store,
+            CurrencyId currencyId,
+            long debounceMs,
+            ShopPricing pricing,
+            ShopSalesLedger salesLedger) {
         this(
                 plugin,
                 store,
@@ -104,7 +123,8 @@ public final class ShopPurchaseService {
                 task -> Bukkit.getScheduler().runTask(plugin, task),
                 new ShopPendingStore(plugin.getDataFolder(), plugin.getLogger()),
                 task -> Bukkit.getScheduler().runTaskAsynchronously(plugin, task),
-                ShopPurchaseService::defaultOperationService);
+                ShopPurchaseService::defaultOperationService,
+                salesLedger);
     }
 
     ShopPurchaseService(
@@ -131,7 +151,8 @@ public final class ShopPurchaseService {
                 mainExecutor,
                 null,
                 ForkJoinPool.commonPool(),
-                ShopPurchaseService::defaultOperationService);
+                ShopPurchaseService::defaultOperationService,
+                null);
     }
 
     ShopPurchaseService(
@@ -148,6 +169,38 @@ public final class ShopPurchaseService {
             ShopPendingStore pendingStore,
             Executor asyncExecutor,
             Supplier<Optional<OperationService>> operationSupplier) {
+        this(
+                plugin,
+                store,
+                currencyId,
+                debounceMs,
+                pricing,
+                taxPercent,
+                treasurySharePercent,
+                treasuryId,
+                logger,
+                mainExecutor,
+                pendingStore,
+                asyncExecutor,
+                operationSupplier,
+                null);
+    }
+
+    ShopPurchaseService(
+            SignShopPlugin plugin,
+            ShopStore store,
+            CurrencyId currencyId,
+            long debounceMs,
+            ShopPricing pricing,
+            int taxPercent,
+            int treasurySharePercent,
+            UUID treasuryId,
+            Logger logger,
+            Executor mainExecutor,
+            ShopPendingStore pendingStore,
+            Executor asyncExecutor,
+            Supplier<Optional<OperationService>> operationSupplier,
+            ShopSalesLedger salesLedger) {
         this.plugin = plugin;
         this.store = store;
         this.currencyId = currencyId;
@@ -164,6 +217,7 @@ public final class ShopPurchaseService {
                 operationSupplier != null
                         ? operationSupplier
                         : ShopPurchaseService::defaultOperationService;
+        this.salesLedger = salesLedger;
     }
 
     private static Optional<OperationService> defaultOperationService() {
@@ -185,7 +239,30 @@ public final class ShopPurchaseService {
     }
 
     public void tryTrade(Player player, ShopRecord shop) {
-        if (player == null || !player.isOnline()) {
+        tryTradeInternal(player, shop, 1, false, null);
+    }
+
+    /**
+     * Remote trade from {@code /menu} or {@link ShopBrowserGui} (uniform 2% tax, unloaded-chunk
+     * safe, mail fallback when player inventory is full, optional bulk up to 16 for non-high-risk
+     * items).
+     */
+    public void tryTradeRemote(
+            Player player, ShopRecord shop, int requestedQty, Runnable onSettled) {
+        int safeQty = clampQuantity(requestedQty, shop != null ? shop.template() : null);
+        tryTradeInternal(player, shop, safeQty, true, onSettled);
+    }
+
+    static int clampQuantity(int requestedQty, ItemStack template) {
+        if (requestedQty <= 1 || ItemNames.isHighRisk(template)) {
+            return 1;
+        }
+        return Math.min(MAX_BULK_QUANTITY, requestedQty);
+    }
+
+    private void tryTradeInternal(
+            Player player, ShopRecord shop, int requestedQty, boolean remote, Runnable onSettled) {
+        if (player == null || !player.isOnline() || shop == null) {
             return;
         }
         if (player.isDead()) {
@@ -222,6 +299,7 @@ public final class ShopPurchaseService {
             player.sendMessage("この店は現在取引処理中です");
             return;
         }
+        activeTradeOpts.put(shopId, new TradeOpts(Math.max(1, requestedQty), remote, onSettled));
         boolean handed = false;
         try {
             RegisteredServiceProvider<CurrencyService> currencyRsp =
@@ -301,7 +379,7 @@ public final class ShopPurchaseService {
         return startSellToPlayer(player, shop, currency, ctx, now);
     }
 
-    /** Shop SELL: player buys 1 from chest. Buyer pays the displayed price; owner receives net. */
+    /** Shop SELL: player buys qty from chest. Buyer pays total price; owner receives net. */
     private boolean startSellToPlayer(
             Player buyer, ShopRecord shop, CurrencyService currency, ControlContext ctx, long now) {
         Block chestBlock = resolveChest(shop);
@@ -311,21 +389,26 @@ public final class ShopPurchaseService {
             return false;
         }
         ItemStack template = shop.template();
-        if (ChestStock.countSimilar(inv, template) < 1) {
+        int available = ChestStock.countSimilar(inv, template);
+        if (available < 1) {
             buyer.sendMessage("在庫がありません");
             return false;
         }
+        TradeOpts opts = activeTradeOpts.getOrDefault(shop.shopId(), TradeOpts.LOCAL_ONE);
+        int qty = Math.max(1, Math.min(opts.quantity(), available));
+        activeTradeOpts.put(shop.shopId(), new TradeOpts(qty, opts.remote(), opts.onSettled()));
         return beginPricedTrade(buyer, shop, currency, ctx, now, true);
     }
 
     /**
-     * Shop BUY (買取): player sells 1 item to chest. Owner pays the displayed price; the player
+     * Shop BUY (買取): player sells qty item(s) to chest. Owner pays total price; the player
      * receives net.
      */
     private boolean startBuyFromPlayer(
             Player seller, ShopRecord shop, CurrencyService currency, ControlContext ctx, long now) {
         ItemStack template = shop.template();
-        if (ChestStock.countSimilar(seller.getInventory(), template) < 1) {
+        int have = ChestStock.countSimilar(seller.getInventory(), template);
+        if (have < 1) {
             seller.sendMessage("売却するアイテムを持っていません");
             return false;
         }
@@ -334,10 +417,14 @@ public final class ShopPurchaseService {
             seller.sendMessage("店のチェストが見つかりません");
             return false;
         }
-        if (!ChestStock.canAddOne(chestInv, template)) {
+        int free = ChestStock.freeSpaceFor(chestInv, template);
+        if (free < 1) {
             seller.sendMessage("店のチェストに空きがありません");
             return false;
         }
+        TradeOpts opts = activeTradeOpts.getOrDefault(shop.shopId(), TradeOpts.LOCAL_ONE);
+        int qty = Math.max(1, Math.min(opts.quantity(), Math.min(have, free)));
+        activeTradeOpts.put(shop.shopId(), new TradeOpts(qty, opts.remote(), opts.onSettled()));
         return beginPricedTrade(seller, shop, currency, ctx, now, false);
     }
 
@@ -357,14 +444,45 @@ public final class ShopPurchaseService {
             return false;
         }
         ShopPricing.Quote quote = pricing.quoteFor(shop);
-        long price = quote.amountMinor();
-        if (price <= 0 || price > ShopPriceParser.MAX_PRICE_MINOR) {
+        long unitPrice = quote.amountMinor();
+        if (unitPrice <= 0 || unitPrice > ShopPriceParser.MAX_PRICE_MINOR) {
             actor.sendMessage("価格が不正です");
             return false;
         }
+        TradeOpts opts = activeTradeOpts.getOrDefault(shop.shopId(), TradeOpts.LOCAL_ONE);
+        int qty = Math.max(1, opts.quantity());
+        UUID payer = shopSellsItem ? actor.getUniqueId() : shop.ownerId();
+        UUID payee = shopSellsItem ? shop.ownerId() : actor.getUniqueId();
+        String shortfall = shopSellsItem ? "残高が足りません" : "店主の残高が足りません";
+        if (qty > 1) {
+            CurrencyService.BalanceResult balRes =
+                    currency.getBalance(
+                            new CurrencyService.BalanceRequest(
+                                    new PlayerId(payer.toString()), currencyId, ctx));
+            if (balRes.errorCode() != FuguErrorCode.OK || balRes.balance().isEmpty()) {
+                actor.sendMessage("残高を確認できません");
+                return false;
+            }
+            long bal = Math.max(0L, balRes.balance().get().amountMinor());
+            long maxAffordable = bal / unitPrice;
+            long maxCap = ShopPriceParser.MAX_PRICE_MINOR / unitPrice;
+            long clamped = Math.min(qty, Math.min(maxAffordable, maxCap));
+            if (clamped < 1L) {
+                actor.sendMessage(shortfall);
+                return false;
+            }
+            qty = (int) clamped;
+            activeTradeOpts.put(shop.shopId(), new TradeOpts(qty, opts.remote(), opts.onSettled()));
+        }
+        final long price;
         final long tax;
         final long net;
         try {
+            price = Math.multiplyExact(unitPrice, qty);
+            if (price <= 0 || price > ShopPriceParser.MAX_PRICE_MINOR) {
+                actor.sendMessage("価格が不正です");
+                return false;
+            }
             tax = ShopTax.taxMinor(price, taxPercent);
             net = Math.subtractExact(price, tax);
         } catch (ArithmeticException ex) {
@@ -375,10 +493,7 @@ public final class ShopPurchaseService {
             actor.sendMessage("価格が不正です");
             return false;
         }
-        UUID payer = shopSellsItem ? actor.getUniqueId() : shop.ownerId();
-        UUID payee = shopSellsItem ? shop.ownerId() : actor.getUniqueId();
-        String shortfall = shopSellsItem ? "残高が足りません" : "店主の残高が足りません";
-        if (!payerCanCover(actor, currency, ctx, payer, price, shortfall)) {
+        if (qty == 1 && !payerCanCover(actor, currency, ctx, payer, price, shortfall)) {
             return false;
         }
         boolean existedInStore = store != null && store.byId(shop.shopId()).isPresent();
@@ -392,11 +507,15 @@ public final class ShopPurchaseService {
                         + now;
         String reason = shopSellsItem ? "sign_shop_sell" : "sign_shop_buy";
         String quoteMeta = shop.shopId() + ":" + quote.source() + ":" + quote.oracleVersion();
+        String totalDisplay = qty == 1 ? pricing.format(quote) : fmt(price);
         actor.sendMessage(
-                (shopSellsItem ? "購入中… " : "買取中… ")
+                (opts.remote() ? "[遠隔] " : "")
+                        + (shopSellsItem ? "購入中… " : "買取中… ")
                         + ItemNames.japanese(template)
-                        + " ×1 @ "
-                        + pricing.format(quote)
+                        + " ×"
+                        + qty
+                        + " @ "
+                        + totalDisplay
                         + " ("
                         + quote.source()
                         + ")");
@@ -722,11 +841,33 @@ public final class ShopPurchaseService {
 
     private Reserved reserveItem(Player actor, ShopRecord shop, boolean shopSellsItem) {
         Inventory chestInv = ChestStock.inventoryOf(resolveChest(shop));
-        return reserveFromInventories(actor, chestInv, shop.template(), shopSellsItem);
+        TradeOpts opts = activeTradeOpts.getOrDefault(shop.shopId(), TradeOpts.LOCAL_ONE);
+        Reserved reserved =
+                reserveFromInventories(
+                        actor, chestInv, shop.template(), shopSellsItem, opts.quantity(), opts.remote());
+        if (reserved != null && chestInv != null) {
+            int afterStock =
+                    shopSellsItem
+                            ? ChestStock.countSimilar(chestInv, shop.template())
+                            : Math.max(0, ChestStock.freeSpaceFor(chestInv, shop.template()) - reserved.quantity());
+            postReserveStock.put(shop.shopId(), afterStock);
+        }
+        return reserved;
     }
 
     Reserved reserveFromInventories(
             Player actor, Inventory chestInv, ItemStack template, boolean shopSellsItem) {
+        return reserveFromInventories(actor, chestInv, template, shopSellsItem, 1, false);
+    }
+
+    Reserved reserveFromInventories(
+            Player actor,
+            Inventory chestInv,
+            ItemStack template,
+            boolean shopSellsItem,
+            int quantity,
+            boolean allowMailOverflow) {
+        int qty = Math.max(1, quantity);
         String reject = rejectForMode(template, shopSellsItem);
         if (reject != null) {
             actor.sendMessage(reject);
@@ -737,45 +878,70 @@ public final class ShopPurchaseService {
                 actor.sendMessage("店のチェストが見つかりません");
                 return null;
             }
-            ItemStack pulled = ChestStock.removeOneMatching(chestInv, template);
-            if (pulled == null) {
-                actor.sendMessage("在庫が足りませんでした");
-                return null;
+            java.util.List<ItemStack> pulledList = new java.util.ArrayList<>(qty);
+            for (int i = 0; i < qty; i++) {
+                ItemStack pulled = ChestStock.removeOneMatching(chestInv, template);
+                if (pulled == null) {
+                    for (ItemStack back : pulledList) {
+                        ChestStock.addOne(chestInv, back);
+                    }
+                    actor.sendMessage("在庫が足りませんでした");
+                    return null;
+                }
+                String pulledReject = safeRejectReason(pulled);
+                if (pulledReject != null) {
+                    ChestStock.addOne(chestInv, pulled);
+                    for (ItemStack back : pulledList) {
+                        ChestStock.addOne(chestInv, back);
+                    }
+                    actor.sendMessage(pulledReject);
+                    return null;
+                }
+                pulledList.add(pulled);
             }
-            String pulledReject = safeRejectReason(pulled);
-            if (pulledReject != null) {
-                ChestStock.addOne(chestInv, pulled);
-                actor.sendMessage(pulledReject);
-                return null;
-            }
-            if (ChestStock.freeSpaceFor(actor.getInventory(), pulled) < 1) {
-                ChestStock.addOne(chestInv, pulled);
+            if (!allowMailOverflow
+                    && ChestStock.freeSpaceFor(actor.getInventory(), pulledList.get(0)) < qty) {
+                for (ItemStack back : pulledList) {
+                    ChestStock.addOne(chestInv, back);
+                }
                 actor.sendMessage("インベントリがいっぱいです");
                 return null;
             }
-            return new Reserved(pulled, true);
+            return Reserved.of(pulledList, true);
         }
-        if (chestInv == null || !ChestStock.canAddOne(chestInv, template)) {
+        if (chestInv == null || ChestStock.freeSpaceFor(chestInv, template) < qty) {
             actor.sendMessage("店のチェストに入りませんでした");
             return null;
         }
-        ItemStack pulled = ChestStock.removeOneMatching(actor.getInventory(), template);
-        if (pulled == null) {
-            actor.sendMessage("アイテムが足りませんでした");
-            return null;
+        java.util.List<ItemStack> pulledList = new java.util.ArrayList<>(qty);
+        for (int i = 0; i < qty; i++) {
+            ItemStack pulled = ChestStock.removeOneMatching(actor.getInventory(), template);
+            if (pulled == null) {
+                for (ItemStack back : pulledList) {
+                    refundPulledToActor(actor, back, "buy-short");
+                }
+                actor.sendMessage("アイテムが足りませんでした");
+                return null;
+            }
+            String pulledReject = rejectForMode(pulled, false);
+            if (pulledReject != null) {
+                refundPulledToActor(actor, pulled, "buy-reject");
+                for (ItemStack back : pulledList) {
+                    refundPulledToActor(actor, back, "buy-reject");
+                }
+                actor.sendMessage(pulledReject);
+                return null;
+            }
+            pulledList.add(pulled);
         }
-        String pulledReject = rejectForMode(pulled, false);
-        if (pulledReject != null) {
-            refundPulledToActor(actor, pulled, "buy-reject");
-            actor.sendMessage(pulledReject);
-            return null;
-        }
-        if (!ChestStock.canAddOne(chestInv, pulled)) {
-            refundPulledToActor(actor, pulled, "buy-chest-full");
+        if (ChestStock.freeSpaceFor(chestInv, pulledList.get(0)) < qty) {
+            for (ItemStack back : pulledList) {
+                refundPulledToActor(actor, back, "buy-chest-full");
+            }
             actor.sendMessage("店のチェストに入りませんでした");
             return null;
         }
-        return new Reserved(pulled, false);
+        return Reserved.of(pulledList, false);
     }
 
     private void refundPulledToActor(Player actor, ItemStack pulled, String reason) {
@@ -1164,7 +1330,7 @@ public final class ShopPurchaseService {
                                 + actor.getUniqueId());
             }
             guard.delivered();
-            finish(actor, shop, shopSellsItem, price, tax);
+            finish(actor, shop, shopSellsItem, Math.max(1, reserved.quantity()), price, tax);
         } catch (RuntimeException ex) {
             logger().log(Level.SEVERE, "sign-shop settlement failed after capture", ex);
             if (guard.stage() != SettlementGuard.Stage.DELIVERED) {
@@ -1176,13 +1342,21 @@ public final class ShopPurchaseService {
 
     private void preservePaidItemOnPostCaptureError(
             Player actor, ShopRecord shop, Reserved reserved, ControlContext ctx, String idem) {
-        if (reserved == null || reserved.item() == null) {
+        if (reserved == null || reserved.items().isEmpty()) {
             return;
         }
-        ItemStack one = reserved.item().clone();
-        one.setAmount(1);
         UUID recipient = reserved.fromChest() ? actor.getUniqueId() : shop.ownerId();
-        mailOrDrop(recipient, ctx, null, one, idem + "-postcap-recover", false);
+        int idx = 0;
+        for (ItemStack raw : reserved.items()) {
+            if (raw == null) {
+                continue;
+            }
+            ItemStack one = raw.clone();
+            one.setAmount(1);
+            String suffix = idx == 0 ? "-postcap-recover" : "-postcap-recover-" + idx;
+            mailOrDrop(recipient, ctx, null, one, idem + suffix, false);
+            idx++;
+        }
     }
 
     boolean deliverReserved(Player actor, ShopRecord shop, Reserved reserved) {
@@ -1191,45 +1365,54 @@ public final class ShopPurchaseService {
 
     boolean deliverReserved(
             Player actor, ShopRecord shop, Reserved reserved, ControlContext ctx, String idem) {
-        ItemStack one = reserved.item() == null ? null : reserved.item().clone();
-        if (one != null) {
-            one.setAmount(1);
-        }
-        if (reserved.fromChest()) {
-            if (one == null) {
+        List<ItemStack> batch = reserved == null ? List.of() : reserved.items();
+        if (reserved != null && reserved.fromChest()) {
+            if (batch.isEmpty()) {
                 return false;
             }
             if (actor == null || !actor.isOnline() || actor.isDead()) {
-                MailOutcome out =
-                        mailOrDrop(
-                                actor == null ? null : actor.getUniqueId(),
-                                ctx,
-                                null,
-                                one,
-                                idem + "-deliver-off",
-                                false);
-                return out != MailOutcome.WITHHELD;
-            }
-            Map<Integer, ItemStack> leftover = actor.getInventory().addItem(one);
-            if (leftover.isEmpty()) {
-                return true;
+                boolean allOk = true;
+                int idx = 0;
+                for (ItemStack raw : batch) {
+                    ItemStack one = raw.clone();
+                    one.setAmount(1);
+                    String suffix = idx == 0 ? "-deliver-off" : "-deliver-off-" + idx;
+                    MailOutcome out =
+                            mailOrDrop(
+                                    actor == null ? null : actor.getUniqueId(),
+                                    ctx,
+                                    null,
+                                    one,
+                                    idem + suffix,
+                                    false);
+                    if (out == MailOutcome.WITHHELD) {
+                        allOk = false;
+                    }
+                    idx++;
+                }
+                return allOk;
             }
             int mailed = 0;
             int dropped = 0;
             int idx = 0;
-            for (ItemStack extra : leftover.values()) {
-                MailOutcome out =
-                        mailOrDrop(
-                                actor.getUniqueId(),
-                                ctx,
-                                actor.getLocation(),
-                                extra,
-                                idem + "-deliver-full-" + (idx++),
-                                true);
-                if (out == MailOutcome.MAILED) {
-                    mailed++;
-                } else if (out == MailOutcome.DROPPED) {
-                    dropped++;
+            for (ItemStack raw : batch) {
+                ItemStack one = raw.clone();
+                one.setAmount(1);
+                Map<Integer, ItemStack> leftover = actor.getInventory().addItem(one);
+                for (ItemStack extra : leftover.values()) {
+                    MailOutcome out =
+                            mailOrDrop(
+                                    actor.getUniqueId(),
+                                    ctx,
+                                    actor.getLocation(),
+                                    extra,
+                                    idem + "-deliver-full-" + (idx++),
+                                    true);
+                    if (out == MailOutcome.MAILED) {
+                        mailed++;
+                    } else if (out == MailOutcome.DROPPED) {
+                        dropped++;
+                    }
                 }
             }
             if (mailed > 0) {
@@ -1241,11 +1424,28 @@ public final class ShopPurchaseService {
             return true;
         }
         Inventory chest = ChestStock.inventoryOf(resolveChest(shop));
-        if (ChestStock.addOne(chest, one)) {
-            return true;
+        if (batch.isEmpty()) {
+            return handleBuyChestFull(shop, null, ctx, idem);
         }
-        // The shop bought the item and the player was already paid. Never drop it at the chest.
-        return handleBuyChestFull(shop, one, ctx, idem);
+        boolean allOk = true;
+        int idx = 0;
+        for (ItemStack raw : batch) {
+            ItemStack one = raw == null ? null : raw.clone();
+            if (one != null) {
+                one.setAmount(1);
+            }
+            if (ChestStock.addOne(chest, one)) {
+                idx++;
+                continue;
+            }
+            // The shop bought the item and the player was already paid. Never drop it at the chest.
+            String itemIdem = idx == 0 ? idem : idem + "-u" + idx;
+            if (!handleBuyChestFull(shop, one, ctx, itemIdem)) {
+                allOk = false;
+            }
+            idx++;
+        }
+        return allOk;
     }
 
     boolean handleBuyChestFull(ShopRecord shop, ItemStack one) {
@@ -1296,49 +1496,66 @@ public final class ShopPurchaseService {
 
     private void returnReserved(
             Player actor, ShopRecord shop, Reserved reserved, ControlContext ctx, String idem) {
-        if (reserved == null || reserved.item() == null) {
+        if (reserved == null || reserved.items().isEmpty()) {
             return;
         }
-        ItemStack one = reserved.item().clone();
-        one.setAmount(1);
         if (reserved.fromChest()) {
             Inventory chest = ChestStock.inventoryOf(resolveChest(shop));
-            if (!ChestStock.addOne(chest, one)) {
-                mailOrDrop(
-                        shop.ownerId(),
-                        ctx,
-                        null,
-                        one,
-                        idem + "-ret-chest",
-                        false);
+            int idx = 0;
+            for (ItemStack raw : reserved.items()) {
+                if (raw == null) {
+                    continue;
+                }
+                ItemStack one = raw.clone();
+                one.setAmount(1);
+                if (!ChestStock.addOne(chest, one)) {
+                    String suffix = idx == 0 ? "-ret-chest" : "-ret-chest-" + idx;
+                    mailOrDrop(shop.ownerId(), ctx, null, one, idem + suffix, false);
+                }
+                idx++;
             }
             return;
         }
         if (actor != null && actor.isOnline() && !actor.isDead()) {
-            Map<Integer, ItemStack> leftover = actor.getInventory().addItem(one.clone());
             int idx = 0;
-            for (ItemStack extra : leftover.values()) {
-                MailOutcome out =
-                        mailOrDrop(
-                                actor.getUniqueId(),
-                                ctx,
-                                actor.getLocation(),
-                                extra,
-                                idem + "-ret-actor-" + (idx++),
-                                true);
-                if (out == MailOutcome.MAILED) {
-                    actor.sendMessage("返却アイテムを郵便に送りました: /fugu claim");
+            int mailed = 0;
+            for (ItemStack raw : reserved.items()) {
+                if (raw == null) {
+                    continue;
                 }
+                ItemStack one = raw.clone();
+                one.setAmount(1);
+                Map<Integer, ItemStack> leftover = actor.getInventory().addItem(one);
+                for (ItemStack extra : leftover.values()) {
+                    MailOutcome out =
+                            mailOrDrop(
+                                    actor.getUniqueId(),
+                                    ctx,
+                                    actor.getLocation(),
+                                    extra,
+                                    idem + "-ret-actor-" + (idx++),
+                                    true);
+                    if (out == MailOutcome.MAILED) {
+                        mailed++;
+                    }
+                }
+            }
+            if (mailed > 0) {
+                actor.sendMessage("返却アイテムを郵便に送りました: /fugu claim");
             }
             return;
         }
-        mailOrDrop(
-                actor == null ? null : actor.getUniqueId(),
-                ctx,
-                null,
-                one,
-                idem + "-ret-off",
-                false);
+        int idx = 0;
+        for (ItemStack raw : reserved.items()) {
+            if (raw == null) {
+                continue;
+            }
+            ItemStack one = raw.clone();
+            one.setAmount(1);
+            String suffix = idx == 0 ? "-ret-off" : "-ret-off-" + idx;
+            mailOrDrop(actor == null ? null : actor.getUniqueId(), ctx, null, one, idem + suffix, false);
+            idx++;
+        }
     }
 
     private static boolean isAir(Material material) {
@@ -1706,7 +1923,13 @@ public final class ShopPurchaseService {
     }
 
     private void finish(
-            Player actor, ShopRecord shop, boolean shopSellsItem, long price, long tax) {
+            Player actor,
+            ShopRecord shop,
+            boolean shopSellsItem,
+            int quantity,
+            long price,
+            long tax) {
+        int qty = Math.max(1, quantity);
         String item = ItemNames.japanese(shop.template());
         String paid = fmt(price);
         String taxText = fmt(tax);
@@ -1714,9 +1937,9 @@ public final class ShopPurchaseService {
         String direction = shopSellsItem ? "buy" : "sell";
         if (actor.isOnline()) {
             if (shopSellsItem) {
-                actor.sendMessage(ShopTexts.bought(item, 1, paid));
+                actor.sendMessage(ShopTexts.bought(item, qty, paid));
             } else {
-                actor.sendMessage(ShopTexts.sold(item, 1, netText, taxText, taxPercent));
+                actor.sendMessage(ShopTexts.sold(item, qty, netText, taxText, taxPercent));
                 actor.sendMessage(ShopTexts.taxDestination());
             }
         }
@@ -1724,8 +1947,22 @@ public final class ShopPurchaseService {
             tellOwner(
                     shop,
                     actor.getUniqueId(),
-                    ShopTexts.ownerSold(item, 1, netText, taxText, taxPercent));
+                    ShopTexts.ownerSold(item, qty, netText, taxText, taxPercent));
             tellOwner(shop, actor.getUniqueId(), ShopTexts.taxDestination());
+        }
+        int resolvedStock =
+                ShopVisuals.stockIfLoaded(shop)
+                        .orElseGet(
+                                () -> {
+                                    Integer captured = postReserveStock.get(shop.shopId());
+                                    if (captured != null) {
+                                        return captured;
+                                    }
+                                    return Math.max(0, shop.cachedStock() - qty);
+                                });
+        ShopVisuals.recordStock(shop.shopId(), resolvedStock);
+        if (store != null) {
+            store.updateCachedStock(shop.shopId(), resolvedStock, true);
         }
         repaintSign(shop);
         if (plugin != null) {
@@ -1737,12 +1974,57 @@ public final class ShopPurchaseService {
                         true,
                         direction,
                         ShopPricing.targetId(shop.template()),
-                        1,
+                        qty,
                         price,
                         shop.pricingMode(),
                         oracleUnitMinor);
         if (plugin != null) {
             logged.ifPresent(row -> ItemTradeLogHook.record(plugin, row));
+        }
+        recordSaleLedger(actor, shop, shopSellsItem, item, qty, price, tax);
+    }
+
+    private void recordSaleLedger(
+            Player actor,
+            ShopRecord shop,
+            boolean shopSellsItem,
+            String itemNameJa,
+            int quantity,
+            long price,
+            long tax) {
+        if (salesLedger == null || actor == null || shop == null) {
+            return;
+        }
+        try {
+            Player owner = Bukkit.getServer() == null ? null : Bukkit.getPlayer(shop.ownerId());
+            boolean online = owner != null && owner.isOnline();
+            String actorName =
+                    actor.getName() != null ? actor.getName() : actor.getUniqueId().toString();
+            String material = shop.template() != null ? shop.template().getType().name() : "AIR";
+            ShopMode mode = shopSellsItem ? ShopMode.SELL : ShopMode.BUY;
+            long netMinor = Math.max(0L, price - tax);
+            salesLedger.record(
+                    new ShopSalesLedger.SaleRecord(
+                            UUID.randomUUID().toString(),
+                            shop.shopId(),
+                            shop.ownerId(),
+                            shop.ownerName(),
+                            actor.getUniqueId(),
+                            actorName,
+                            mode,
+                            material,
+                            itemNameJa,
+                            Math.max(1, quantity),
+                            price,
+                            tax,
+                            netMinor,
+                            System.currentTimeMillis(),
+                            !online));
+        } catch (RuntimeException ex) {
+            logger().log(
+                    Level.WARNING,
+                    "sign-shop sales ledger record failed shop=" + shop.shopId(),
+                    ex);
         }
     }
 
@@ -1996,7 +2278,20 @@ public final class ShopPurchaseService {
         }
     }
 
-    record Reserved(ItemStack item, boolean fromChest) {}
+    record Reserved(ItemStack item, List<ItemStack> items, boolean fromChest) {
+        Reserved(ItemStack item, boolean fromChest) {
+            this(item, item == null ? List.of() : List.of(item), fromChest);
+        }
+
+        static Reserved of(List<ItemStack> items, boolean fromChest) {
+            List<ItemStack> copy = items == null ? List.of() : List.copyOf(items);
+            return new Reserved(copy.isEmpty() ? null : copy.get(0), copy, fromChest);
+        }
+
+        int quantity() {
+            return items != null && !items.isEmpty() ? items.size() : (item != null ? 1 : 0);
+        }
+    }
 
     private static boolean okHold(CurrencyService.PostingResult result) {
         return result != null
@@ -2051,11 +2346,20 @@ public final class ShopPurchaseService {
     }
 
     void releaseLocks(UUID actorId, UUID shopId) {
+        TradeOpts opts = shopId != null ? activeTradeOpts.remove(shopId) : null;
         if (actorId != null) {
             inFlight.remove(actorId);
         }
         if (shopId != null) {
             shopInFlight.remove(shopId);
+            postReserveStock.remove(shopId);
+        }
+        if (opts != null && opts.onSettled() != null) {
+            try {
+                opts.onSettled().run();
+            } catch (RuntimeException ex) {
+                logger().log(Level.FINE, "sign-shop onSettled callback failed", ex);
+            }
         }
     }
 
@@ -2151,7 +2455,18 @@ public final class ShopPurchaseService {
     }
 
     private static Block resolveChest(ShopRecord shop) {
-        var loc = shop.chestLocation();
-        return loc == null ? null : loc.getBlock();
+        var loc = shop == null ? null : shop.chestLocation();
+        if (loc == null || loc.getWorld() == null) {
+            return null;
+        }
+        int cx = loc.getBlockX() >> 4;
+        int cz = loc.getBlockZ() >> 4;
+        if (!loc.getWorld().isChunkLoaded(cx, cz)) {
+            // Main-thread safe load for existing shop chunk during remote /menu purchase (never generate).
+            if (!loc.getWorld().loadChunk(cx, cz, false)) {
+                return null;
+            }
+        }
+        return loc.getBlock();
     }
 }

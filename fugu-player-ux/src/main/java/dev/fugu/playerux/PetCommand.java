@@ -13,6 +13,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
+import org.bukkit.DyeColor;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -23,12 +24,14 @@ import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Allay;
+import org.bukkit.entity.Axolotl;
 import org.bukkit.entity.Cat;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.TropicalFish;
 import org.bukkit.entity.Wolf;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -212,7 +215,7 @@ public final class PetCommand implements CommandExecutor, TabCompleter {
         }
         if (args.length < 2) {
             sender.sendMessage(PetGearTexts.plain(
-                    "/pet admin shard [player] [amount] | /pet admin xp <amount> | demo | clear-demo",
+                    "/pet admin shard [player] [amount] | /pet admin xp <amount> | demo | demo-backpacks | clear-demo",
                     NamedTextColor.YELLOW));
             return true;
         }
@@ -288,6 +291,14 @@ public final class PetCommand implements CommandExecutor, TabCompleter {
             setupDemo(player);
             return true;
         }
+        if ("demo-backpacks".equals(action)) {
+            if (!(sender instanceof Player player)) {
+                sender.sendMessage(texts.playersOnly());
+                return true;
+            }
+            setupDemoBackpacks(player);
+            return true;
+        }
         if ("clear-demo".equals(action)) {
             if (!(sender instanceof Player player)) {
                 sender.sendMessage(texts.playersOnly());
@@ -300,7 +311,7 @@ public final class PetCommand implements CommandExecutor, TabCompleter {
             return true;
         }
         sender.sendMessage(PetGearTexts.plain(
-                "/pet admin shard [player] [amount] | /pet admin xp <amount> | demo | clear-demo",
+                "/pet admin shard [player] [amount] | /pet admin xp <amount> | demo | demo-backpacks | clear-demo",
                 NamedTextColor.YELLOW));
         return true;
     }
@@ -321,7 +332,7 @@ public final class PetCommand implements CommandExecutor, TabCompleter {
                 return prefixMatch(List.of("on", "off"), args[1]);
             }
             if ("admin".equals(sub) && sender.hasPermission("fugu.pet.admin")) {
-                return prefixMatch(List.of("shard", "xp", "demo", "clear-demo"), args[1]);
+                return prefixMatch(List.of("shard", "xp", "demo", "demo-backpacks", "clear-demo"), args[1]);
             }
             if ("call".equals(sub) && sender instanceof Player p && rpgService != null) {
                 List<String> names = rpgService.registry().petsOf(p.getUniqueId()).stream()
@@ -455,10 +466,59 @@ public final class PetCommand implements CommandExecutor, TabCompleter {
                 NamedTextColor.GOLD));
     }
 
+    private void setupDemoBackpacks(Player player) {
+        setupDemo(player);
+        UUID ownerId = player.getUniqueId();
+        Location base = player.getLocation();
+        World world = base.getWorld();
+        if (world == null) {
+            return;
+        }
+
+        // 5. Contracted Axolotl "ウパ" (LUCY, Bond Lv 10, XP 80)
+        Location axoLoc = base.clone().add(2.0d, 0.0d, -1.0d);
+        Axolotl axo = world.spawn(axoLoc, Axolotl.class, a -> {
+            a.getPersistentDataContainer().set(keys.petOwner, PersistentDataType.STRING, ownerId.toString());
+            a.setVariant(Axolotl.Variant.LUCY);
+            a.setRemoveWhenFarAway(false);
+            a.customName(Component.text("ウパ"));
+            a.setCustomNameVisible(true);
+            a.addScoreboardTag(DEMO_TAG);
+        });
+        PetRecord upa = registerDemoRecord(axo, ownerId, "ウパ", 10, 80, false);
+        rpgService.syncEntityAttributes(axo, upa, new ItemStack[PetGearSlot.values().length]);
+        setFullHealth(axo, upa);
+
+        // 6. Contracted TropicalFish "ニモ" (ORANGE/WHITE STRIPEY, Bond Lv 7, XP 40)
+        Location fishLoc = base.clone().add(-2.0d, 0.5d, -1.0d);
+        TropicalFish fish = world.spawn(fishLoc, TropicalFish.class, f -> {
+            f.getPersistentDataContainer().set(keys.petOwner, PersistentDataType.STRING, ownerId.toString());
+            f.setBodyColor(DyeColor.ORANGE);
+            f.setPatternColor(DyeColor.WHITE);
+            f.setPattern(TropicalFish.Pattern.STRIPEY);
+            f.setRemoveWhenFarAway(false);
+            f.customName(Component.text("ニモ"));
+            f.setCustomNameVisible(true);
+            f.addScoreboardTag(DEMO_TAG);
+        });
+        PetRecord nimo = registerDemoRecord(fish, ownerId, "ニモ", 7, 40, false);
+        rpgService.syncEntityAttributes(fish, nimo, new ItemStack[PetGearSlot.values().length]);
+        setFullHealth(fish, nimo);
+
+        rpgService.registry().saveSync();
+        if (bridge != null) {
+            bridge.notifyOwnerUpdated(ownerId);
+            bridge.pushHudNow(player);
+        }
+        player.sendMessage(PetGearTexts.plain(
+                "水棲バックパック検証ペットを追加配置しました（ウパ Lv10 / ニモ Lv7）",
+                NamedTextColor.AQUA));
+    }
+
     private int clearDemo(Player player) {
         UUID ownerId = player.getUniqueId();
         rpgService.registry().setClassicPreferred(ownerId, false);
-        int removed = 0;
+        Set<UUID> removedUniqueIds = new HashSet<>();
         Set<UUID> toRemoveIds = new HashSet<>();
 
         for (World world : Bukkit.getWorlds()) {
@@ -468,7 +528,7 @@ public final class PetCommand implements CommandExecutor, TabCompleter {
                 if (taggedDemo && (ownerId.equals(resolvedOwner) || resolvedOwner == null)) {
                     toRemoveIds.add(entity.getUniqueId());
                     removeDemoEntity(entity);
-                    removed++;
+                    removedUniqueIds.add(entity.getUniqueId());
                 }
             }
         }
@@ -484,7 +544,7 @@ public final class PetCommand implements CommandExecutor, TabCompleter {
                 }
                 rpgService.registry().removePet(rec.petId());
                 trackedDemoIds.remove(rec.petId());
-                removed++;
+                removedUniqueIds.add(rec.petId());
             }
         }
         for (UUID id : toRemoveIds) {
@@ -508,7 +568,7 @@ public final class PetCommand implements CommandExecutor, TabCompleter {
             bridge.notifyOwnerUpdated(ownerId);
             bridge.pushHudNow(player);
         }
-        return removed;
+        return removedUniqueIds.size();
     }
 
     private PetRecord registerDemoRecord(

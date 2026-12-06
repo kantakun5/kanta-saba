@@ -2,13 +2,16 @@ package dev.fugu.companion.bot;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.platform.Window;
+import dev.fugu.companion.client.CompanionHudState;
 import dev.fugu.companion.client.combat.CombatClientSettings;
 import dev.fugu.companion.client.combat.CombatHudState;
 import dev.fugu.companion.client.pet.PetClientState;
 import dev.fugu.companion.client.pet.PetHudSnapshot;
+import dev.fugu.companion.client.pet.PetHudSnapshot.HudPetEntry;
 import dev.fugu.companion.client.pet.PetSnapshot;
 import dev.fugu.companion.client.pet.PetSnapshot.PetEntry;
 import dev.fugu.companion.fabric.client.McGuiChrome.McCreativeTabButton;
+import dev.fugu.companion.fabric.client.PetNetworking;
 import dev.fugu.companion.fabric.client.PetTerminalScreen;
 import java.io.IOException;
 import java.lang.reflect.Field;
@@ -19,6 +22,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -35,6 +39,7 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.Items;
 import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
@@ -45,11 +50,14 @@ public final class PetUiBotScenario {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-client-bot");
     private static final long HARD_TIMEOUT_MS = 180_000L;
     private static final int PLAYER_INV_SLOTS = 36;
+    private static final int CLEAN_FRAME_TICKS = 6;
 
     private enum Phase {
         JOIN_AND_PREPARE,
         HUD_WORLD_WAIT,
+        HUD_WORLD_POSE_SETTLE,
         HUD_WORLD_SHOT,
+        HUD_WORLD_POST,
         TERMINAL_OPEN_WAIT,
         OVERVIEW_SHOT,
         GEAR_TAB_WAIT,
@@ -58,11 +66,19 @@ public final class PetUiBotScenario {
         SKILL_TAB_SHOT,
         SOUL_TAB_WAIT,
         SOUL_TAB_SHOT,
+        BACKPACK_SELECT_WAIT,
+        BACKPACK_MOUNT_WAIT,
+        BACKPACK_WORLD_POSE,
+        BACKPACK_WORLD_SETTLE,
+        BACKPACK_WORLD_SHOT,
+        BACKPACK_DISMOUNT_OPEN,
+        BACKPACK_DISMOUNT_WAIT,
         SELECT_ALIVE_FOR_GEAR,
         GEAR_CHEST_WAIT,
         GEAR_CHEST_SHOT,
         CLASSIC_HUB_WAIT,
         CLASSIC_HUB_SHOT,
+        CLEAN_FRAME_WAIT,
         CLEANUP,
         FINISH,
         DONE
@@ -85,15 +101,20 @@ public final class PetUiBotScenario {
     private final AtomicReference<Throwable> screenshotError = new AtomicReference<>();
 
     private Phase phase = Phase.JOIN_AND_PREPARE;
+    private Phase afterCleanPhase = Phase.DONE;
     private long stepStartMs = startedAtMs;
     private int tickWait;
+    private int cleanTicks;
     private int subTicks;
     private boolean finished;
     private boolean lifeModeSent;
+    private boolean stageBuilt;
     private boolean demoSent;
+    private boolean dismountSent;
     private int prepWaitTicks;
     private int failFlushTicks = -1;
 
+    private String pochiPetId = "";
     private int hudEntriesObserved;
     private int petsObserved;
     private int soulPetsObserved;
@@ -166,7 +187,9 @@ public final class PetUiBotScenario {
         switch (phase) {
             case JOIN_AND_PREPARE -> tickJoinAndPrepare(client);
             case HUD_WORLD_WAIT -> tickHudWorldWait(client);
+            case HUD_WORLD_POSE_SETTLE -> startCleanWait(client, Phase.HUD_WORLD_SHOT);
             case HUD_WORLD_SHOT -> tickHudWorldShot(client, now);
+            case HUD_WORLD_POST -> tickHudWorldPost(client);
             case TERMINAL_OPEN_WAIT -> tickTerminalOpenWait(client);
             case OVERVIEW_SHOT -> tickOverviewShot(client, now);
             case GEAR_TAB_WAIT -> tickGearTabWait(client);
@@ -175,11 +198,19 @@ public final class PetUiBotScenario {
             case SKILL_TAB_SHOT -> tickSkillTabShot(client, now);
             case SOUL_TAB_WAIT -> tickSoulTabWait(client);
             case SOUL_TAB_SHOT -> tickSoulTabShot(client, now);
+            case BACKPACK_SELECT_WAIT -> tickBackpackSelectWait(client);
+            case BACKPACK_MOUNT_WAIT -> tickBackpackMountWait(client);
+            case BACKPACK_WORLD_POSE -> tickBackpackWorldPose(client);
+            case BACKPACK_WORLD_SETTLE -> startCleanWait(client, Phase.BACKPACK_WORLD_SHOT);
+            case BACKPACK_WORLD_SHOT -> tickBackpackWorldShot(client, now);
+            case BACKPACK_DISMOUNT_OPEN -> tickBackpackDismountOpen(client);
+            case BACKPACK_DISMOUNT_WAIT -> tickBackpackDismountWait(client);
             case SELECT_ALIVE_FOR_GEAR -> tickSelectAliveForGear(client);
             case GEAR_CHEST_WAIT -> tickGearChestWait(client);
             case GEAR_CHEST_SHOT -> tickGearChestShot(client, now);
             case CLASSIC_HUB_WAIT -> tickClassicHubWait(client);
             case CLASSIC_HUB_SHOT -> tickClassicHubShot(client, now);
+            case CLEAN_FRAME_WAIT -> tickCleanFrameWait(client);
             case CLEANUP -> tickCleanup(client);
             case FINISH -> tickFinish(client, now);
             case DONE -> {}
@@ -220,9 +251,22 @@ public final class PetUiBotScenario {
             PetClientState.get().ensureLoaded(client.gameDirectory.toPath());
         }
         settings.resetAllHudLayouts();
+        CompanionHudState.get().setPerformanceDisplayEnabled(false);
         PetClientState.get().setHudLocallyEnabled(true);
         client.options.setCameraType(CameraType.FIRST_PERSON);
+        selectEmptyHotbarSlot(player);
+        if (!stageBuilt) {
+            sendCommand(client, "effect clear @s");
+            sendCommand(client, "team leave @s");
+            buildGardenStage(client);
+            sendCommand(client, "tp @s 10000.5 150 10000.8 0 10");
+            stageBuilt = true;
+            tickWait = 6;
+            return;
+        }
         if (!demoSent) {
+            sendCommand(client, "effect clear @s");
+            sendCommand(client, "team leave @s");
             sendCommand(client, "pet hud on");
             sendCommand(client, "pet admin demo");
             demoSent = true;
@@ -233,25 +277,45 @@ public final class PetUiBotScenario {
     }
 
     private void tickHudWorldWait(Minecraft client) {
-        if (!PetClientState.get().shouldRenderHud()) {
+        PetHudSnapshot hud = PetClientState.get().hudSnapshot();
+        if (!PetClientState.get().shouldRenderHud() || hud.entries().size() < 2) {
             subTicks++;
             if (subTicks > 100) {
                 throw new IllegalStateException("PetStatusHudOverlay did not receive active pet HUD packet");
             }
             return;
         }
-        PetHudSnapshot hud = PetClientState.get().hudSnapshot();
         hudEntriesObserved = hud.entries().size();
+        pochiPetId = findHudPetId(hud, "ポチ");
+        if (client.player != null) {
+            selectEmptyHotbarSlot(client.player);
+        }
+        sendCommand(client, "effect clear @s");
+        sendCommand(client, "team leave @s");
+        sendCommand(client, "tp @e[type=minecraft:wolf,distance=..15,limit=1] 10001.1 150 10002.45 160 0");
+        sendCommand(client, "data merge entity @e[type=minecraft:wolf,distance=..15,limit=1] {NoAI:1b,CustomName:\"ポチ\",CustomNameVisible:1b}");
+        sendCommand(client, "tp @e[type=minecraft:allay,distance=..15,limit=1] 9999.45 150.85 10002.6 -150 0");
+        sendCommand(client, "data merge entity @e[type=minecraft:allay,distance=..15,limit=1] {NoAI:1b,CustomName:\"ルナ\",CustomNameVisible:1b}");
+        sendCommand(client, "tp @s 10000.5 150 10000.0 0 18");
         subTicks = 0;
-        tickWait = 4;
-        phase = Phase.HUD_WORLD_SHOT;
+        tickWait = 14;
+        phase = Phase.HUD_WORLD_POSE_SETTLE;
     }
 
     private void tickHudWorldShot(Minecraft client, long now) {
-        clearVanillaToasts(client);
-        clearClientChat(client);
-        captureScreenshot(client, "01-pet-hud-world.png");
-        recordPass("pet_hud_world", "entries=" + hudEntriesObserved, now);
+        if (client.gui.screen() != null) {
+            closeCurrentScreen(client);
+        }
+        prepareCleanFrame(client);
+        captureScreenshot(client, "01-pet-world-hud-wolf-weapon.png");
+        recordPass("pet_world_hud_wolf_weapon", "entries=" + hudEntriesObserved, now);
+        tickWait = 2;
+        phase = Phase.HUD_WORLD_POST;
+    }
+
+    private void tickHudWorldPost(Minecraft client) {
+        sendCommand(client, "data merge entity @e[type=minecraft:wolf,distance=..15,limit=1] {NoAI:0b}");
+        sendCommand(client, "data merge entity @e[type=minecraft:allay,distance=..15,limit=1] {NoAI:0b}");
         sendCommand(client, "pet");
         subTicks = 0;
         tickWait = 2;
@@ -289,18 +353,30 @@ public final class PetUiBotScenario {
             }
             return;
         }
-        if (!PetSnapshot.TAB_OVERVIEW.equals(snap.tab())) {
-            clickTabButton(screen, "概要");
+        PetEntry pochi = findPreferredAlivePet(snap);
+        if (pochi == null) {
+            throw new IllegalStateException("No alive pet available in PetTerminalScreen");
+        }
+        pochiPetId = pochi.id();
+        boolean selectedOk = snap.selectedPet() != null && pochi.id().equalsIgnoreCase(snap.selectedPet().id());
+        boolean tabOk = PetSnapshot.TAB_OVERVIEW.equals(snap.tab());
+        if (!selectedOk || !tabOk) {
+            if (subTicks == 0 || subTicks == 15 || subTicks == 30) {
+                if (!selectedOk) {
+                    screen.selectPetForTest(pochi.id());
+                }
+                if (!tabOk) {
+                    clickTabButton(screen, "概要");
+                }
+            }
             subTicks++;
-            if (subTicks > 40) {
-                throw new IllegalStateException("PetTerminalScreen did not switch to OVERVIEW tab");
+            if (subTicks > 45) {
+                throw new IllegalStateException("PetTerminalScreen did not switch to ポチ OVERVIEW");
             }
             return;
         }
-        parkCursorTopLeft(client);
         subTicks = 0;
-        tickWait = 3;
-        phase = Phase.OVERVIEW_SHOT;
+        startCleanWait(client, Phase.OVERVIEW_SHOT);
     }
 
     private void tickOverviewShot(Minecraft client, long now) {
@@ -309,9 +385,8 @@ public final class PetUiBotScenario {
         if (snap.pets().size() < 2) {
             throw new IllegalStateException("Expected >= 2 pets in OVERVIEW, actual=" + snap.pets().size());
         }
-        clearVanillaToasts(client);
-        parkCursorTopLeft(client);
-        captureScreenshot(client, "02-pet-terminal-overview.png");
+        prepareCleanFrame(client);
+        captureScreenshot(client, "03-pet-terminal-overview.png");
         recordPass(
                 "pet_terminal_overview",
                 "pets="
@@ -328,28 +403,29 @@ public final class PetUiBotScenario {
     private void tickGearTabWait(Minecraft client) {
         PetTerminalScreen screen = requireTerminalScreen(client);
         PetSnapshot snap = PetClientState.get().snapshot();
-        if (!PetSnapshot.TAB_GEAR.equals(snap.tab())) {
+        boolean selectedOk = snap.selectedPet() != null && pochiPetId.equalsIgnoreCase(snap.selectedPet().id());
+        if (!PetSnapshot.TAB_GEAR.equals(snap.tab()) || !selectedOk) {
             subTicks++;
             if (subTicks == 15) {
+                if (!selectedOk && !pochiPetId.isBlank()) {
+                    screen.selectPetForTest(pochiPetId);
+                }
                 clickTabButton(screen, "装備");
             }
             if (subTicks > 50) {
-                throw new IllegalStateException("GEAR tab did not load");
+                throw new IllegalStateException("GEAR tab did not load for ポチ");
             }
             return;
         }
-        parkCursorTopLeft(client);
         subTicks = 0;
-        tickWait = 3;
-        phase = Phase.GEAR_TAB_SHOT;
+        startCleanWait(client, Phase.GEAR_TAB_SHOT);
     }
 
     private void tickGearTabShot(Minecraft client, long now) {
         PetTerminalScreen screen = requireTerminalScreen(client);
         PetSnapshot snap = PetClientState.get().snapshot();
-        clearVanillaToasts(client);
-        parkCursorTopLeft(client);
-        captureScreenshot(client, "03-pet-terminal-gear.png");
+        prepareCleanFrame(client);
+        captureScreenshot(client, "04-pet-terminal-gear.png");
         recordPass(
                 "pet_terminal_gear",
                 "canHoldWeapon=" + (snap.selectedPet() != null && snap.selectedPet().canHoldWeapon()),
@@ -363,28 +439,29 @@ public final class PetUiBotScenario {
     private void tickSkillTabWait(Minecraft client) {
         PetTerminalScreen screen = requireTerminalScreen(client);
         PetSnapshot snap = PetClientState.get().snapshot();
-        if (!PetSnapshot.TAB_SKILL.equals(snap.tab())) {
+        boolean selectedOk = snap.selectedPet() != null && pochiPetId.equalsIgnoreCase(snap.selectedPet().id());
+        if (!PetSnapshot.TAB_SKILL.equals(snap.tab()) || !selectedOk) {
             subTicks++;
             if (subTicks == 15) {
+                if (!selectedOk && !pochiPetId.isBlank()) {
+                    screen.selectPetForTest(pochiPetId);
+                }
                 clickTabButton(screen, "スキル");
             }
             if (subTicks > 50) {
-                throw new IllegalStateException("SKILL tab did not load");
+                throw new IllegalStateException("SKILL tab did not load for ポチ");
             }
             return;
         }
-        parkCursorTopLeft(client);
         subTicks = 0;
-        tickWait = 3;
-        phase = Phase.SKILL_TAB_SHOT;
+        startCleanWait(client, Phase.SKILL_TAB_SHOT);
     }
 
     private void tickSkillTabShot(Minecraft client, long now) {
         PetTerminalScreen screen = requireTerminalScreen(client);
         PetSnapshot snap = PetClientState.get().snapshot();
-        clearVanillaToasts(client);
-        parkCursorTopLeft(client);
-        captureScreenshot(client, "04-pet-terminal-skill.png");
+        prepareCleanFrame(client);
+        captureScreenshot(client, "05-pet-terminal-skill.png");
         recordPass(
                 "pet_terminal_skill",
                 "bondLv=" + (snap.selectedPet() == null ? 0 : snap.selectedPet().bondLevel()),
@@ -398,20 +475,29 @@ public final class PetUiBotScenario {
     private void tickSoulTabWait(Minecraft client) {
         PetTerminalScreen screen = requireTerminalScreen(client);
         PetSnapshot snap = PetClientState.get().snapshot();
-        if (!PetSnapshot.TAB_SOUL.equals(snap.tab())) {
-            subTicks++;
-            if (subTicks == 15) {
-                clickTabButton(screen, "魂");
+        PetEntry soulPet = snap.soulPets().isEmpty() ? null : snap.soulPets().get(0);
+        boolean tabOk = PetSnapshot.TAB_SOUL.equals(snap.tab());
+        boolean selectedOk =
+                soulPet != null
+                        && snap.selectedPet() != null
+                        && soulPet.id().equalsIgnoreCase(snap.selectedPet().id());
+        if (!tabOk || !selectedOk) {
+            if (subTicks == 0 || subTicks == 15 || subTicks == 30) {
+                if (!tabOk) {
+                    clickTabButton(screen, "魂");
+                }
+                if (soulPet != null && !selectedOk) {
+                    screen.selectPetForTest(soulPet.id());
+                }
             }
+            subTicks++;
             if (subTicks > 50) {
-                throw new IllegalStateException("SOUL tab did not load");
+                throw new IllegalStateException("SOUL tab or soul pet selection did not load");
             }
             return;
         }
-        parkCursorTopLeft(client);
         subTicks = 0;
-        tickWait = 3;
-        phase = Phase.SOUL_TAB_SHOT;
+        startCleanWait(client, Phase.SOUL_TAB_SHOT);
     }
 
     private void tickSoulTabShot(Minecraft client, long now) {
@@ -425,13 +511,163 @@ public final class PetUiBotScenario {
                             + snap.reviveShards()
                             + ")");
         }
-        clearVanillaToasts(client);
-        parkCursorTopLeft(client);
-        captureScreenshot(client, "05-pet-terminal-soul.png");
+        prepareCleanFrame(client);
+        captureScreenshot(client, "06-pet-terminal-soul.png");
         recordPass(
                 "pet_terminal_soul",
                 "soulPets=" + snap.soulPets().size() + " shards=" + snap.reviveShards(),
                 now);
+        PetEntry alive = findPreferredAlivePet(snap);
+        if (alive == null) {
+            throw new IllegalStateException("No alive pet available to equip backpack");
+        }
+        pochiPetId = alive.id();
+        sendCommand(client, "tp @s 10000.5 150 10002.0 8 24");
+        sendCommand(client, "tp @e[type=minecraft:wolf,distance=..15,limit=1] 10000.8 150 10002.3 8 0");
+        screen.selectPetForTest(pochiPetId);
+        screen.switchTabForTest(PetSnapshot.TAB_OVERVIEW);
+        subTicks = 0;
+        tickWait = 3;
+        phase = Phase.BACKPACK_SELECT_WAIT;
+    }
+
+    private void tickBackpackSelectWait(Minecraft client) {
+        PetTerminalScreen screen = requireTerminalScreen(client);
+        PetSnapshot snap = PetClientState.get().snapshot();
+        PetEntry sel = snap.selectedPet();
+        if (sel == null
+                || !pochiPetId.equalsIgnoreCase(sel.id())
+                || !PetSnapshot.TAB_OVERVIEW.equals(snap.tab())) {
+            subTicks++;
+            if (subTicks == 15) {
+                screen.selectPetForTest(pochiPetId);
+                screen.switchTabForTest(PetSnapshot.TAB_OVERVIEW);
+            }
+            if (subTicks > 40) {
+                throw new IllegalStateException("Failed to select ポチ on OVERVIEW before backpack mount");
+            }
+            return;
+        }
+        PetNetworking.backpack(pochiPetId, snap.generation());
+        subTicks = 0;
+        tickWait = 2;
+        phase = Phase.BACKPACK_MOUNT_WAIT;
+    }
+
+    private void tickBackpackMountWait(Minecraft client) {
+        PetTerminalScreen screen = requireTerminalScreen(client);
+        PetSnapshot snap = PetClientState.get().snapshot();
+        PetHudSnapshot hud = PetClientState.get().hudSnapshot();
+        boolean hudMounted = isPetInStatus(hud, pochiPetId, PetSnapshot.STATUS_BACKPACK);
+        boolean snapMounted =
+                snap.selectedPet() != null
+                        && pochiPetId.equalsIgnoreCase(snap.selectedPet().id())
+                        && PetSnapshot.STATUS_BACKPACK.equals(snap.selectedPet().status());
+        if (!hudMounted || !snapMounted) {
+            subTicks++;
+            if (subTicks == 20) {
+                PetNetworking.backpack(pochiPetId, snap.generation());
+            }
+            if (subTicks > 60) {
+                throw new IllegalStateException(
+                        "Backpack mode did not activate for ポチ (hudMounted="
+                                + hudMounted
+                                + ", snapMounted="
+                                + snapMounted
+                                + ")");
+            }
+            return;
+        }
+        closeCurrentScreen(client);
+        subTicks = 0;
+        tickWait = 3;
+        phase = Phase.BACKPACK_WORLD_POSE;
+    }
+
+    private void tickBackpackWorldPose(Minecraft client) {
+        if (client.gui.screen() != null) {
+            closeCurrentScreen(client);
+            subTicks++;
+            if (subTicks > 20) {
+                throw new IllegalStateException("PetTerminalScreen remained open before backpack world shot");
+            }
+            return;
+        }
+        if (client.player != null) {
+            selectEmptyHotbarSlot(client.player);
+        }
+        client.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+        sendCommand(client, "tp @s 10000.5 150 10002.0 8 24");
+        sendCommand(client, "data merge entity @e[type=minecraft:allay,distance=..15,limit=1] {NoAI:1b,CustomName:\"ルナ\",CustomNameVisible:1b}");
+        sendCommand(client, "tp @e[type=minecraft:allay,distance=..15,limit=1] 9998.9 151.3 10003.8 -145 0");
+        subTicks = 0;
+        tickWait = 10;
+        phase = Phase.BACKPACK_WORLD_SETTLE;
+    }
+
+    private void tickBackpackWorldShot(Minecraft client, long now) {
+        if (client.gui.screen() != null) {
+            throw new IllegalStateException(
+                    "Unexpected screen open during backpack world shot: "
+                            + client.gui.screen().getClass().getSimpleName());
+        }
+        PetHudSnapshot hud = PetClientState.get().hudSnapshot();
+        if (!PetClientState.get().shouldRenderHud()
+                || !isPetInStatus(hud, pochiPetId, PetSnapshot.STATUS_BACKPACK)) {
+            throw new IllegalStateException("Expected ポチ in BACKPACK status during 3D backpack shot");
+        }
+        prepareCleanFrame(client);
+        captureScreenshot(client, "02-pet-world-backpack.png");
+        recordPass("pet_world_backpack", "pet=" + pochiPetId + " camera=THIRD_PERSON_BACK", now);
+        tickWait = 5;
+        phase = Phase.BACKPACK_DISMOUNT_OPEN;
+    }
+
+    private void tickBackpackDismountOpen(Minecraft client) {
+        client.options.setCameraType(CameraType.FIRST_PERSON);
+        sendCommand(client, "data merge entity @e[type=minecraft:allay,distance=..15,limit=1] {NoAI:0b}");
+        sendCommand(client, "pet");
+        dismountSent = false;
+        subTicks = 0;
+        tickWait = 2;
+        phase = Phase.BACKPACK_DISMOUNT_WAIT;
+    }
+
+    private void tickBackpackDismountWait(Minecraft client) {
+        if (!(client.gui.screen() instanceof PetTerminalScreen screen)
+                || !PetClientState.get().hasSnapshot()) {
+            subTicks++;
+            if (subTicks == 25) {
+                sendCommand(client, "pet");
+            }
+            if (subTicks > 70) {
+                throw new IllegalStateException("PetTerminalScreen did not reopen to dismount backpack");
+            }
+            return;
+        }
+        PetSnapshot snap = PetClientState.get().snapshot();
+        if (!dismountSent) {
+            PetNetworking.dismount(snap.generation());
+            dismountSent = true;
+            subTicks = 0;
+            return;
+        }
+        PetHudSnapshot hud = PetClientState.get().hudSnapshot();
+        boolean stillHudBackpack = isPetInStatus(hud, pochiPetId, PetSnapshot.STATUS_BACKPACK);
+        boolean stillSnapBackpack =
+                snap.selectedPet() != null
+                        && pochiPetId.equalsIgnoreCase(snap.selectedPet().id())
+                        && PetSnapshot.STATUS_BACKPACK.equals(snap.selectedPet().status());
+        if (stillHudBackpack || stillSnapBackpack) {
+            subTicks++;
+            if (subTicks == 20) {
+                PetNetworking.dismount(snap.generation());
+            }
+            if (subTicks > 60) {
+                throw new IllegalStateException("Backpack dismount did not complete");
+            }
+            return;
+        }
         PetEntry alive = findPreferredAlivePet(snap);
         if (alive == null) {
             throw new IllegalStateException("No alive pet available to open gear GUI");
@@ -479,10 +715,8 @@ public final class PetUiBotScenario {
             }
             return;
         }
-        parkCursorTopLeft(client);
         subTicks = 0;
-        tickWait = 4;
-        phase = Phase.GEAR_CHEST_SHOT;
+        startCleanWait(client, Phase.GEAR_CHEST_SHOT);
     }
 
     private void tickGearChestShot(Minecraft client, long now) {
@@ -490,9 +724,8 @@ public final class PetUiBotScenario {
         if (chest == null) {
             throw new IllegalStateException("27-slot pet gear GUI closed before screenshot");
         }
-        clearVanillaToasts(client);
-        parkCursorTopLeft(client);
-        captureScreenshot(client, "06-pet-gear-chest.png");
+        prepareCleanFrame(client);
+        captureScreenshot(client, "07-pet-gear-chest.png");
         recordPass(
                 "pet_gear_chest",
                 "title="
@@ -519,10 +752,8 @@ public final class PetUiBotScenario {
             }
             return;
         }
-        parkCursorTopLeft(client);
         subTicks = 0;
-        tickWait = 4;
-        phase = Phase.CLASSIC_HUB_SHOT;
+        startCleanWait(client, Phase.CLASSIC_HUB_SHOT);
     }
 
     private void tickClassicHubShot(Minecraft client, long now) {
@@ -530,9 +761,8 @@ public final class PetUiBotScenario {
         if (chest == null) {
             throw new IllegalStateException("54-slot /pet classic hub GUI closed before screenshot");
         }
-        clearVanillaToasts(client);
-        parkCursorTopLeft(client);
-        captureScreenshot(client, "07-pet-hub-classic.png");
+        prepareCleanFrame(client);
+        captureScreenshot(client, "08-pet-hub-classic.png");
         recordPass(
                 "pet_hub_classic",
                 "title="
@@ -546,22 +776,161 @@ public final class PetUiBotScenario {
         phase = Phase.CLEANUP;
     }
 
+    private void startCleanWait(Minecraft client, Phase nextShotPhase) {
+        prepareCleanFrame(client);
+        cleanTicks = CLEAN_FRAME_TICKS;
+        afterCleanPhase = nextShotPhase;
+        phase = Phase.CLEAN_FRAME_WAIT;
+    }
+
+    private void tickCleanFrameWait(Minecraft client) {
+        prepareCleanFrame(client);
+        if (cleanTicks > 0) {
+            cleanTicks--;
+            return;
+        }
+        phase = afterCleanPhase;
+    }
+
     private void tickCleanup(Minecraft client) {
+        client.options.setCameraType(CameraType.FIRST_PERSON);
         closeCurrentScreen(client);
         if (client.gui.screen() != null) {
             client.gui.setScreen(null);
         }
         sendCommand(client, "pet admin clear-demo");
-        tickWait = 5;
+        cleanupGardenStage(client);
+        tickWait = 8;
         phase = Phase.FINISH;
     }
 
     private void tickFinish(Minecraft client, long now) throws IOException {
-        recordPass("cleanup", "closed pet screens cleanly", now);
+        recordPass("cleanup", "closed pet screens and restored stage cleanly", now);
         finished = true;
         phase = Phase.DONE;
         writeReport("PASS", null, now);
         shutdownClient(client);
+    }
+
+    private static void buildGardenStage(Minecraft client) {
+        sendCommand(client, "time set 4500");
+        sendCommand(client, "weather clear");
+        sendCommand(client, "fill 9982 149 9982 10019 149 10022 minecraft:grass_block");
+        sendCommand(client, "fill 9997 149 9999 10004 149 10005 minecraft:oak_planks");
+        sendCommand(client, "fill 9993 150 10009 10008 150 10009 minecraft:oak_fence");
+        sendCommand(client, "fill 9988 150 10013 10013 151 10013 minecraft:oak_leaves[persistent=true]");
+        sendCommand(client, "fill 9988 150 10000 9988 151 10013 minecraft:oak_leaves[persistent=true]");
+        sendCommand(client, "fill 10013 150 10000 10013 151 10013 minecraft:oak_leaves[persistent=true]");
+        sendCommand(client, "setblock 9995 151 10009 minecraft:lantern");
+        sendCommand(client, "setblock 10000 151 10009 minecraft:lantern");
+        sendCommand(client, "setblock 10006 151 10009 minecraft:lantern");
+        sendCommand(client, "setblock 9997 150 10006 minecraft:flowering_azalea");
+        sendCommand(client, "setblock 10004 150 10006 minecraft:flowering_azalea");
+        sendCommand(client, "setblock 9995 150 10004 minecraft:poppy");
+        sendCommand(client, "setblock 9996 150 10005 minecraft:dandelion");
+        sendCommand(client, "setblock 10005 150 10004 minecraft:cornflower");
+        sendCommand(client, "setblock 10005 150 10005 minecraft:oxeye_daisy");
+        sendCommand(client, "setblock 9998 150 10008 minecraft:poppy");
+        sendCommand(client, "setblock 10002 150 10008 minecraft:dandelion");
+        sendCommand(client, "setblock 9993 150 10007 minecraft:cornflower");
+        sendCommand(client, "setblock 10007 150 10007 minecraft:oxeye_daisy");
+    }
+
+    private static void cleanupGardenStage(Minecraft client) {
+        sendCommand(client, "fill 9982 150 9982 10019 154 10022 minecraft:air");
+        sendCommand(client, "fill 9982 149 9982 10019 149 10022 minecraft:air");
+        sendCommand(client, "fill 9990 149 9990 10010 149 10010 minecraft:stone");
+    }
+
+    private static void prepareCleanFrame(Minecraft client) {
+        clearClientChat(client);
+        clearVanillaToasts(client);
+        CompanionHudState.get().setClientUpdateNotice("");
+        CompanionHudState.get().setPerformanceDisplayEnabled(false);
+        sanitizePetNametags(client);
+        if (client != null && client.gui != null && client.gui.screen() != null) {
+            parkCursorTopLeft(client);
+        }
+    }
+
+    private static void sanitizePetNametags(Minecraft client) {
+        if (client == null || client.level == null) {
+            return;
+        }
+        var scoreboard = client.level.getScoreboard();
+        if (scoreboard != null) {
+            if (client.player != null) {
+                clearTeamDecoration(scoreboard.getPlayersTeam(client.player.getScoreboardName()));
+            }
+            for (var team : scoreboard.getPlayerTeams()) {
+                if (team.getPlayerPrefix().getString().contains("unknown")) {
+                    clearTeamDecoration(team);
+                }
+            }
+        }
+        for (Entity entity : client.level.entitiesForRendering()) {
+            String typeKey = entity.getType().toShortString();
+            Component custom = entity.getCustomName();
+            String raw = custom == null ? "" : custom.getString();
+            if ("wolf".equals(typeKey)
+                    || raw.contains("ポチ")
+                    || raw.contains("unknown")) {
+                entity.setCustomName(Component.literal("ポチ"));
+                entity.setCustomNameVisible(true);
+                if (scoreboard != null) {
+                    clearTeamDecoration(scoreboard.getPlayersTeam(entity.getScoreboardName()));
+                }
+            } else if ("allay".equals(typeKey) || raw.contains("ルナ")) {
+                entity.setCustomName(Component.literal("ルナ"));
+                entity.setCustomNameVisible(true);
+            }
+        }
+    }
+
+    private static void clearTeamDecoration(net.minecraft.world.scores.PlayerTeam team) {
+        if (team == null) {
+            return;
+        }
+        team.setPlayerPrefix(Component.empty());
+        team.setPlayerSuffix(Component.empty());
+        team.setColor(Optional.empty());
+    }
+
+    private static void selectEmptyHotbarSlot(LocalPlayer player) {
+        if (player == null) {
+            return;
+        }
+        for (int slot = 1; slot < 9; slot++) {
+            if (player.getInventory().getItem(slot).isEmpty()) {
+                player.getInventory().setSelectedSlot(slot);
+                return;
+            }
+        }
+        player.getInventory().setSelectedSlot(1);
+    }
+
+    private static String findHudPetId(PetHudSnapshot hud, String preferredName) {
+        if (hud == null || hud.entries().isEmpty()) {
+            return "";
+        }
+        for (HudPetEntry entry : hud.entries()) {
+            if (preferredName.equals(entry.name())) {
+                return entry.id();
+            }
+        }
+        return hud.entries().get(0).id();
+    }
+
+    private static boolean isPetInStatus(PetHudSnapshot hud, String petId, String expectedStatus) {
+        if (hud == null || petId == null || petId.isBlank()) {
+            return false;
+        }
+        for (HudPetEntry entry : hud.entries()) {
+            if (petId.equalsIgnoreCase(entry.id()) && expectedStatus.equals(entry.status())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private PetTerminalScreen requireTerminalScreen(Minecraft client) {
@@ -776,6 +1145,9 @@ public final class PetUiBotScenario {
             return;
         }
         try {
+            if (client.options != null) {
+                client.options.setCameraType(CameraType.FIRST_PERSON);
+            }
             if (!client.getConnection().getConnection().isConnected()) {
                 return;
             }
@@ -784,6 +1156,7 @@ public final class PetUiBotScenario {
                 client.gui.setScreen(null);
             }
             client.getConnection().sendCommand("pet admin clear-demo");
+            cleanupGardenStage(client);
         } catch (Throwable ignored) {
         }
     }

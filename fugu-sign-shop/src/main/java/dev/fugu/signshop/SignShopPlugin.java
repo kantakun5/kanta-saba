@@ -2,8 +2,12 @@ package dev.fugu.signshop;
 
 import dev.fugu.contracts.ids.CurrencyId;
 import java.io.File;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -17,9 +21,33 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNull;
 
 public final class SignShopPlugin extends JavaPlugin {
+    private static final ZoneId JST = ZoneId.of("Asia/Tokyo");
+    private static final DateTimeFormatter SALES_TIME_FMT =
+            DateTimeFormatter.ofPattern("MM/dd HH:mm");
+    private static final List<String> SUBCOMMANDS =
+            List.of(
+                    "create",
+                    "manage",
+                    "mode",
+                    "change",
+                    "remove",
+                    "info",
+                    "list",
+                    "browse",
+                    "search",
+                    "sales",
+                    "gui",
+                    "refresh");
+    private static final String USAGE_TEXT =
+            "/fugushop <gui|create|manage|mode|change|remove|info|list|browse|search|sales|refresh>";
+
     private ShopStore store;
     private ShopPricing pricing;
+    private ShopSalesLedger salesLedger;
     private ShopNotifier notifier;
+    private ShopPurchaseService purchases;
+    private ShopBrowserGui browserGui;
+    private ShopQuickCreateGui quickCreateGui;
     private int currencyScale;
     private int taxPercent;
 
@@ -37,7 +65,9 @@ public final class SignShopPlugin extends JavaPlugin {
 
         store = new ShopStore(new File(getDataFolder(), "shops.yml"), getLogger());
         store.load();
-        notifier = new ShopNotifier(this, store);
+        salesLedger =
+                new ShopSalesLedger(new File(getDataFolder(), "sales-ledger.yml"), getLogger());
+        notifier = new ShopNotifier(this, store, salesLedger, pricing);
         if (store.readOnly()) {
             getLogger()
                     .severe(
@@ -45,12 +75,20 @@ public final class SignShopPlugin extends JavaPlugin {
                                     + "Fix or restore shops.yml (backup: shops.yml.bak), then restart.");
         }
 
-        ShopPurchaseService purchases =
-                new ShopPurchaseService(this, store, currencyId, debounceMs, pricing);
+        purchases =
+                new ShopPurchaseService(this, store, currencyId, debounceMs, pricing, salesLedger);
+        browserGui = new ShopBrowserGui(store, pricing, salesLedger);
+        quickCreateGui = new ShopQuickCreateGui(store, pricing, salesLedger, taxPercent);
         getServer()
                 .getPluginManager()
                 .registerEvents(new ShopListener(this, store, purchases), this);
         getServer().getPluginManager().registerEvents(notifier, this);
+        getServer()
+                .getPluginManager()
+                .registerEvents(new ShopBrowserGuiListener(this, browserGui), this);
+        getServer()
+                .getPluginManager()
+                .registerEvents(new ShopQuickCreateGuiListener(this, quickCreateGui), this);
 
         getServer().getScheduler().runTask(this, this::refreshAllVisuals);
         // Keep ORACLE shop signs in sync when catalog changes (light poll, loaded chunks only).
@@ -98,8 +136,20 @@ public final class SignShopPlugin extends JavaPlugin {
         return pricing;
     }
 
+    public ShopSalesLedger salesLedger() {
+        return salesLedger;
+    }
+
     public ShopNotifier notifier() {
         return notifier;
+    }
+
+    public ShopPurchaseService purchases() {
+        return purchases;
+    }
+
+    public ShopQuickCreateGui quickCreateGui() {
+        return quickCreateGui;
     }
 
     public int currencyScale() {
@@ -149,9 +199,34 @@ public final class SignShopPlugin extends JavaPlugin {
             getLogger().warning("Failed to persist removal of shop " + shop.shopId());
             return false;
         }
+        loadShopChunks(shop);
         ShopVisuals.teardown(shop);
         ShopVisuals.evictStockCache(shop.shopId());
         return true;
+    }
+
+    private static void loadShopChunks(ShopRecord shop) {
+        if (shop == null) {
+            return;
+        }
+        var chestLoc = shop.chestLocation();
+        if (chestLoc != null && chestLoc.getWorld() != null) {
+            int cx = chestLoc.getBlockX() >> 4;
+            int cz = chestLoc.getBlockZ() >> 4;
+            if (!chestLoc.getWorld().isChunkLoaded(cx, cz)) {
+                chestLoc.getWorld().loadChunk(cx, cz, false);
+            }
+        }
+        if (shop.hasDistinctSign()) {
+            var signLoc = shop.signLocation();
+            if (signLoc != null && signLoc.getWorld() != null) {
+                int sx = signLoc.getBlockX() >> 4;
+                int sz = signLoc.getBlockZ() >> 4;
+                if (!signLoc.getWorld().isChunkLoaded(sx, sz)) {
+                    signLoc.getWorld().loadChunk(sx, sz, false);
+                }
+            }
+        }
     }
 
     public void refreshAllVisuals() {
@@ -210,11 +285,12 @@ public final class SignShopPlugin extends JavaPlugin {
             return true;
         }
         if (args.length == 0) {
-            player.sendMessage("/fugushop <create|mode|change|remove|info|list|browse|search|refresh>");
+            openGui(player, args);
             return true;
         }
-        switch (args[0].toLowerCase()) {
+        switch (args[0].toLowerCase(Locale.ROOT)) {
             case "create" -> create(player, args);
+            case "manage", "管理" -> manageLooking(player);
             case "mode", "モード" -> changeMode(player, args);
             case "change", "変更" -> changeOffer(player, args);
             case "remove" -> removeLooking(player);
@@ -222,14 +298,65 @@ public final class SignShopPlugin extends JavaPlugin {
             case "list" -> listOwn(player);
             case "browse", "一覧" -> browse(player, args);
             case "search", "検索" -> search(player, args);
+            case "sales", "売上", "履歴" -> sales(player, args);
+            case "gui", "menu", "画面" -> openGui(player, args);
+            case "help", "?" -> player.sendMessage(USAGE_TEXT);
             case "refresh" -> {
                 refreshAllVisuals();
                 notifier.refreshAll();
                 player.sendMessage("看板と商品表示を再配置しました");
             }
-            default -> player.sendMessage("/fugushop <create|mode|change|remove|info|list|browse|search|refresh>");
+            default -> player.sendMessage(USAGE_TEXT);
         }
         return true;
+    }
+
+    @Override
+    public List<String> onTabComplete(
+            @NotNull CommandSender sender,
+            @NotNull Command command,
+            @NotNull String alias,
+            @NotNull String[] args) {
+        if (!command.getName().equalsIgnoreCase("fugushop")) {
+            return List.of();
+        }
+        return tabCompleteArgs(args);
+    }
+
+    static List<String> tabCompleteArgs(String[] args) {
+        if (args == null || args.length == 0) {
+            return SUBCOMMANDS;
+        }
+        if (args.length == 1) {
+            return filterPrefix(SUBCOMMANDS, args[0]);
+        }
+        String sub = args[0].toLowerCase(Locale.ROOT);
+        if (args.length == 2) {
+            return switch (sub) {
+                case "create", "change", "変更" ->
+                        filterPrefix(List.of("oracle", "10", "100"), args[1]);
+                case "mode", "モード" ->
+                        filterPrefix(List.of("販売", "買取", "sell", "buy"), args[1]);
+                case "sales", "売上", "履歴" -> filterPrefix(List.of("5", "10", "25"), args[1]);
+                case "browse", "一覧" -> filterPrefix(List.of("1", "2"), args[1]);
+                default -> List.of();
+            };
+        }
+        if (args.length == 3 && "create".equals(sub)) {
+            return filterPrefix(List.of("販売", "買取", "sell", "buy"), args[2]);
+        }
+        return List.of();
+    }
+
+    private static List<String> filterPrefix(List<String> candidates, String prefix) {
+        String p = prefix == null ? "" : prefix.toLowerCase(Locale.ROOT);
+        List<String> out = new ArrayList<>();
+        for (String c : candidates) {
+            if (c.toLowerCase(Locale.ROOT).startsWith(p)) {
+                out.add(c);
+            }
+        }
+        return out;
     }
 
     private OptionalShop lookingShop(Player player) {
@@ -384,7 +511,7 @@ public final class SignShopPlugin extends JavaPlugin {
             return;
         }
         if (args.length < 2) {
-            player.sendMessage("使い方: /fugushop create <価格|oracle> [販売|買取]");
+            openQuickCreateLooking(player);
             return;
         }
         final PricingMode pricingMode;
@@ -430,7 +557,16 @@ public final class SignShopPlugin extends JavaPlugin {
         ItemStack template = hand.clone();
         template.setAmount(1);
 
-        Block signBlock = ShopVisuals.placeWallSign(target, ShopVisuals.preferredFace(player));
+        ShopVisuals.SignSpot signSpot = findAvailableSignSpot(target, ShopVisuals.preferredFace(player));
+        if (signSpot == null) {
+            player.sendMessage("チェストの周囲に看板を置く空きがありません");
+            return;
+        }
+        if (!canPlaceShopSign(player, target, signSpot.block())) {
+            player.sendMessage("保護エリア内のため、ここには看板店を作成できません");
+            return;
+        }
+        Block signBlock = ShopVisuals.placeWallSignAt(signSpot);
         if (signBlock == null) {
             player.sendMessage("チェストの周囲に看板を置く空きがありません");
             return;
@@ -455,6 +591,8 @@ public final class SignShopPlugin extends JavaPlugin {
                         null,
                         null,
                         false);
+        int initialStock = ShopVisuals.stockIfLoaded(record).orElse(0);
+        record = record.withCachedStock(initialStock);
         ShopVisuals.paintSign(signBlock, record, pricing);
         ShopVisuals.FloatingVisuals floating = ShopVisuals.spawnFloating(record, pricing);
         if (floating != null) {
@@ -615,6 +753,396 @@ public final class SignShopPlugin extends JavaPlugin {
         if (entries.size() > limit) {
             player.sendMessage("残りは /fugushop browse で確認してください");
         }
+    }
+
+    private void sales(Player player, String[] args) {
+        int limit = 10;
+        if (args.length >= 2) {
+            try {
+                limit = Integer.parseInt(args[1]);
+            } catch (NumberFormatException ex) {
+                player.sendMessage("件数が不正です: " + args[1]);
+                return;
+            }
+        }
+        showSales(player, limit);
+    }
+
+    void showSales(Player player, int requestedLimit) {
+        if (salesLedger == null) {
+            player.sendMessage("看板店の取引履歴はまだありません");
+            return;
+        }
+        int limit = Math.max(1, Math.min(25, requestedLimit));
+        ShopSalesLedger.OwnerTotals totals = salesLedger.totalsForOwner(player.getUniqueId());
+        List<ShopSalesLedger.SaleRecord> recent =
+                salesLedger.recentForOwner(player.getUniqueId(), limit);
+        int scale = pricing != null ? pricing.scale() : currencyScale;
+        for (String line : buildSalesLines(totals, recent, scale)) {
+            player.sendMessage(line);
+        }
+    }
+
+    static List<String> buildSalesLines(
+            ShopSalesLedger.OwnerTotals totals,
+            List<ShopSalesLedger.SaleRecord> recent,
+            int scale) {
+        if (totals == null || totals.totalTrades() == 0) {
+            return List.of("看板店の取引履歴はまだありません");
+        }
+        List<String> lines = new ArrayList<>();
+        lines.add(
+                "看板店 売上・買取履歴（累計: 販売 "
+                        + totals.sellCount()
+                        + "件 +"
+                        + ShopPriceParser.formatMinor(totals.sellNetMinor(), scale)
+                        + " コイン / 買取 "
+                        + totals.buyCount()
+                        + "件 -"
+                        + ShopPriceParser.formatMinor(totals.buyGrossMinor(), scale)
+                        + " コイン）");
+        if (recent != null) {
+            for (ShopSalesLedger.SaleRecord rec : recent) {
+                String time =
+                        Instant.ofEpochMilli(rec.timestampMs()).atZone(JST).format(SALES_TIME_FMT);
+                if (rec.mode() == ShopMode.SELL) {
+                    lines.add(
+                            "["
+                                    + time
+                                    + "] [販売] "
+                                    + rec.itemNameJa()
+                                    + " \u00d7"
+                                    + rec.quantity()
+                                    + " +"
+                                    + ShopPriceParser.formatMinor(rec.netMinor(), scale)
+                                    + " コイン（税 "
+                                    + ShopPriceParser.formatMinor(rec.taxMinor(), scale)
+                                    + "） — 購入: "
+                                    + rec.actorName());
+                } else {
+                    lines.add(
+                            "["
+                                    + time
+                                    + "] [買取] "
+                                    + rec.itemNameJa()
+                                    + " \u00d7"
+                                    + rec.quantity()
+                                    + " -"
+                                    + ShopPriceParser.formatMinor(rec.grossMinor(), scale)
+                                    + " コイン — 売却: "
+                                    + rec.actorName());
+                }
+            }
+        }
+        return lines;
+    }
+
+    private void openQuickCreateLooking(Player player) {
+        if (quickCreateGui == null) {
+            player.sendMessage("使い方: /fugushop create <価格|oracle> [販売|買取]");
+            return;
+        }
+        ItemStack hand = player.getInventory().getItemInMainHand();
+        if (hand == null || hand.getType() == Material.AIR) {
+            player.sendMessage("対象アイテムを手に持ってください（または /fugushop create <価格|oracle> [販売|買取]）");
+            return;
+        }
+        String reject = ShopItemRules.rejectReason(hand);
+        if (reject != null) {
+            player.sendMessage(reject);
+            return;
+        }
+        Block target = player.getTargetBlockExact(5);
+        if (target == null || !ChestStock.isAllowedShopContainer(target.getState())) {
+            player.sendMessage("チェストまたは樽（タル）を見て実行してください（Shift+左クリックでも起動できます）");
+            return;
+        }
+        if (store.byChestBlock(target).isPresent()) {
+            player.sendMessage("このチェストには既に店があります");
+            return;
+        }
+        quickCreateGui.openCreate(player, target, hand);
+    }
+
+    private void manageLooking(Player player) {
+        if (player.isDead()) {
+            player.sendMessage("死亡中は操作できません");
+            return;
+        }
+        if (quickCreateGui == null) {
+            player.sendMessage("管理GUIが利用できません");
+            return;
+        }
+        OptionalShop looked = lookingShop(player);
+        if (looked.isEmpty()) {
+            player.sendMessage(looked.error());
+            return;
+        }
+        ShopRecord record = looked.shop();
+        if (!record.ownerId().equals(player.getUniqueId())
+                && !player.hasPermission("fugu.signshop.admin")) {
+            player.sendMessage("自分の店だけ管理できます");
+            return;
+        }
+        quickCreateGui.openManage(player, record);
+    }
+
+    boolean createShopFromGui(Player player, ShopQuickCreateGui.SessionState state) {
+        if (player == null || state == null || player.isDead()) {
+            return false;
+        }
+        if (!player.hasPermission("fugu.signshop.use")) {
+            player.sendMessage("看板店を作成する権限がありません");
+            return false;
+        }
+        if (store.readOnly()) {
+            player.sendMessage("店データが読み取り専用のため作成できません");
+            return false;
+        }
+        if (state.template == null || ItemNames.isAir(state.template.getType())) {
+            player.sendMessage("対象アイテムが無効です");
+            return false;
+        }
+        String reject = ShopItemRules.rejectReason(state.template);
+        if (reject != null) {
+            player.sendMessage(reject);
+            return false;
+        }
+        org.bukkit.World world = getServer().getWorld(state.worldName);
+        if (world == null || !world.equals(player.getWorld())) {
+            player.sendMessage("対象のチェストから離れすぎています");
+            return false;
+        }
+        if (!world.isChunkLoaded(state.chestX >> 4, state.chestZ >> 4)) {
+            player.sendMessage("対象のチェストから離れすぎています");
+            return false;
+        }
+        Block target = world.getBlockAt(state.chestX, state.chestY, state.chestZ);
+        if (player.getLocation().distanceSquared(target.getLocation().add(0.5, 0.5, 0.5)) > 36.0) {
+            player.sendMessage("対象のチェストの近く（6ブロック以内）で出店してください");
+            return false;
+        }
+        if (!ChestStock.isAllowedShopContainer(target.getState())) {
+            player.sendMessage("チェストまたは樽（タル）が見つかりません");
+            return false;
+        }
+        if (store.byChestBlock(target).isPresent()) {
+            player.sendMessage("このチェストには既に店があります");
+            return false;
+        }
+        ShopVisuals.SignSpot signSpot = findAvailableSignSpot(target, ShopVisuals.preferredFace(player));
+        if (signSpot == null) {
+            player.sendMessage("チェストの周囲に看板を置く空きがありません");
+            return false;
+        }
+        if (!canPlaceShopSign(player, target, signSpot.block())) {
+            player.sendMessage("保護エリア内のため、ここには看板店を作成できません");
+            return false;
+        }
+        Block signBlock = ShopVisuals.placeWallSignAt(signSpot);
+        if (signBlock == null) {
+            player.sendMessage("チェストの周囲に看板を置く空きがありません");
+            return false;
+        }
+        long minor = state.pricingMode == PricingMode.ORACLE ? 0L : state.manualPriceMinor;
+        ItemStack template = state.template.clone();
+        template.setAmount(1);
+        ShopRecord record =
+                new ShopRecord(
+                        UUID.randomUUID(),
+                        player.getUniqueId(),
+                        player.getName(),
+                        world.getName(),
+                        target.getX(),
+                        target.getY(),
+                        target.getZ(),
+                        signBlock.getX(),
+                        signBlock.getY(),
+                        signBlock.getZ(),
+                        template,
+                        minor,
+                        state.shopMode,
+                        state.pricingMode,
+                        null,
+                        null,
+                        false,
+                        0);
+        int initialStock = ShopVisuals.stockIfLoaded(record).orElse(0);
+        record = record.withCachedStock(initialStock);
+        ShopVisuals.paintSign(signBlock, record, pricing);
+        ShopVisuals.FloatingVisuals floating = ShopVisuals.spawnFloating(record, pricing);
+        if (floating != null) {
+            record =
+                    record.withFloatingEntities(
+                            floating.item().getUniqueId(), floating.priceLabel().getUniqueId());
+        }
+        if (!store.put(record)) {
+            ShopVisuals.teardown(record);
+            player.sendMessage("保存できませんでした。店データを確認してください");
+            return false;
+        }
+        ShopPricing.Quote q = pricing.quoteFor(record);
+        player.sendMessage(
+                "店を作成しました（"
+                        + record.mode().label()
+                        + " / "
+                        + record.pricingMode().name()
+                        + "）。現地でも /menu（遠隔）でも売買OK（一律税"
+                        + taxPercent
+                        + "%）。 価格="
+                        + pricing.format(q)
+                        + " ("
+                        + q.source()
+                        + ") 商品="
+                        + ItemNames.japanese(template));
+        return true;
+    }
+
+    boolean updateShopFromGui(Player player, ShopQuickCreateGui.SessionState state) {
+        if (player == null || state == null || state.existingShopId == null || player.isDead()) {
+            return false;
+        }
+        if (store.readOnly()) {
+            player.sendMessage("店データが読み取り専用のため変更できません");
+            return false;
+        }
+        var opt = store.byId(state.existingShopId);
+        if (opt.isEmpty()) {
+            player.sendMessage("対象の看板店が見つかりません");
+            return false;
+        }
+        ShopRecord current = opt.get();
+        if (!current.ownerId().equals(player.getUniqueId())
+                && !player.hasPermission("fugu.signshop.admin")) {
+            player.sendMessage("自分の店だけ変更できます");
+            return false;
+        }
+        if (state.template == null || ItemNames.isAir(state.template.getType())) {
+            player.sendMessage("対象アイテムが無効です");
+            return false;
+        }
+        String reject = ShopItemRules.rejectReason(state.template);
+        if (reject != null) {
+            player.sendMessage(reject);
+            return false;
+        }
+        long minor = state.pricingMode == PricingMode.ORACLE ? 0L : state.manualPriceMinor;
+        ShopRecord updated =
+                current.withMode(state.shopMode).withOffer(state.template, minor, state.pricingMode);
+        loadShopChunks(updated);
+        int stock = ShopVisuals.stockIfLoaded(updated).orElse(0);
+        updated = updated.withCachedStock(stock);
+        ShopVisuals.recordStock(updated.shopId(), stock);
+        if (!store.put(updated)) {
+            player.sendMessage("保存できませんでした。店データを確認してください");
+            return false;
+        }
+        if (ShopVisuals.isChunkLoaded(updated.chestLocation())) {
+            refreshVisuals(updated);
+        }
+        ShopPricing.Quote q = pricing.quoteFor(updated);
+        player.sendMessage(
+                "看板店を更新しました: "
+                        + ItemNames.japanese(updated.template())
+                        + " @ "
+                        + pricing.format(q)
+                        + " ("
+                        + q.source()
+                        + ")（"
+                        + updated.mode().label()
+                        + "）");
+        return true;
+    }
+
+    boolean deleteShopFromGui(Player player, UUID shopId) {
+        if (player == null || shopId == null || player.isDead()) {
+            return false;
+        }
+        if (store.readOnly()) {
+            player.sendMessage("店データが読み取り専用のため削除できません");
+            return false;
+        }
+        var opt = store.byId(shopId);
+        if (opt.isEmpty()) {
+            player.sendMessage("対象の看板店が見つかりません");
+            return false;
+        }
+        ShopRecord record = opt.get();
+        if (!record.ownerId().equals(player.getUniqueId())
+                && !player.hasPermission("fugu.signshop.admin")) {
+            player.sendMessage("自分の店だけ削除できます");
+            return false;
+        }
+        if (!destroyShop(record)) {
+            player.sendMessage("店データを削除できませんでした");
+            return false;
+        }
+        player.sendMessage("看板店を削除しました（チェスト内のアイテムはそのまま残っています）");
+        return true;
+    }
+
+    private ShopVisuals.SignSpot findAvailableSignSpot(Block chest, org.bukkit.block.BlockFace preferred) {
+        org.bukkit.block.BlockFace[] order = {
+            preferred,
+            preferred.getOppositeFace(),
+            preferred == org.bukkit.block.BlockFace.NORTH
+                    ? org.bukkit.block.BlockFace.EAST
+                    : preferred == org.bukkit.block.BlockFace.EAST
+                            ? org.bukkit.block.BlockFace.SOUTH
+                            : preferred == org.bukkit.block.BlockFace.SOUTH
+                                    ? org.bukkit.block.BlockFace.WEST
+                                    : org.bukkit.block.BlockFace.NORTH,
+            preferred == org.bukkit.block.BlockFace.NORTH
+                    ? org.bukkit.block.BlockFace.WEST
+                    : preferred == org.bukkit.block.BlockFace.EAST
+                            ? org.bukkit.block.BlockFace.NORTH
+                            : preferred == org.bukkit.block.BlockFace.SOUTH
+                                    ? org.bukkit.block.BlockFace.EAST
+                                    : org.bukkit.block.BlockFace.SOUTH
+        };
+        for (org.bukkit.block.BlockFace face : order) {
+            Block candidate = chest.getRelative(face);
+            if (!candidate.getType().isAir()) {
+                continue;
+            }
+            if (store.bySign(
+                            candidate.getWorld().getName(),
+                            candidate.getX(),
+                            candidate.getY(),
+                            candidate.getZ())
+                    .isPresent()) {
+                continue;
+            }
+            return new ShopVisuals.SignSpot(candidate, face);
+        }
+        return null;
+    }
+
+    private boolean canPlaceShopSign(Player player, Block chest, Block signSpot) {
+        if (getServer() == null || getServer().getPluginManager() == null) {
+            return true;
+        }
+        org.bukkit.event.block.BlockPlaceEvent placeEvent =
+                new org.bukkit.event.block.BlockPlaceEvent(
+                        signSpot,
+                        signSpot.getState(),
+                        chest,
+                        new ItemStack(Material.OAK_SIGN),
+                        player,
+                        true,
+                        org.bukkit.inventory.EquipmentSlot.HAND);
+        getServer().getPluginManager().callEvent(placeEvent);
+        return !placeEvent.isCancelled() && placeEvent.canBuild();
+    }
+
+    private void openGui(Player player, String[] args) {
+        if (browserGui == null) {
+            player.sendMessage("看板店ブラウザーが利用できません");
+            return;
+        }
+        String query = args != null && args.length >= 2 ? join(args, 1) : "";
+        browserGui.open(
+                player, ShopBrowser.FilterMode.ALL, ShopBrowser.SortMode.DEFAULT, query, 0);
     }
 
     private static String join(String[] args, int from) {

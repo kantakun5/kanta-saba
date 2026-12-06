@@ -11,6 +11,7 @@
     "ChatThumbMixin",
     "ChatMessagesAccessor",
     "ChatScreenMixin",
+    "EntityRenderDispatcherMixin",
     "ItemInHandRendererMixin",
     "MinecraftCombatInputMixin",
     "PlayerModelMixin",

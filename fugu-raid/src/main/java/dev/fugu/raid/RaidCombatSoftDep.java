@@ -118,6 +118,7 @@ public final class RaidCombatSoftDep {
             case TIER_1 -> 250L;
             case TIER_2 -> 500L;
             case TIER_3 -> 1_000L;
+            case TIER_4 -> 1_800L;
         };
     }
 
@@ -129,6 +130,7 @@ public final class RaidCombatSoftDep {
             case TIER_1 -> 1;
             case TIER_2 -> 2;
             case TIER_3 -> 4;
+            case TIER_4 -> 6;
         };
     }
 

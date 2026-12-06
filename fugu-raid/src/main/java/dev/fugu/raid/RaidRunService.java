@@ -91,16 +91,20 @@ public final class RaidRunService {
 
     private final Map<UUID, Long> secondaryGateWarnUntilNanos = new ConcurrentHashMap<>();
     private final Set<RaidGimmickService.BlockPos> openedChestPositions = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> raidPositiveBuffedPlayers = ConcurrentHashMap.newKeySet();
     private final Set<UUID> activeJoinInFlight = ConcurrentHashMap.newKeySet();
     private final ConcurrentHashMap<UUID, List<PendingBossTome>> pendingBossTomesByPlayer =
             new ConcurrentHashMap<>();
     private volatile Runnable tacticalCooldownClearHook;
+    private volatile java.util.function.Consumer<UUID> tacticalPlayerClearHook;
     private volatile RaidMobService mobService;
     private volatile RaidBossService bossService;
     private volatile RaidHudBridge hudBridge;
     private volatile RaidGimmickService gimmickService;
     private volatile RaidDownedService downedService;
     private volatile RaidDecorDisplayService decorService;
+    private volatile RaidEncounterService encounterService;
+    private volatile RaidMvpTracker mvpTracker;
     private volatile RaidStatsStore statsStore;
     private volatile RaidEntryBillingService entryBillingService;
     private volatile RaidCombatSoftDep combatSoftDep;
@@ -250,8 +254,27 @@ public final class RaidRunService {
         this.statsStore = statsStore;
     }
 
+    public void bindEncounterService(RaidEncounterService encounterService) {
+        this.encounterService = encounterService;
+        if (encounterService != null) {
+            encounterService.bindRunService(this);
+        }
+    }
+
+    public void bindMvpTracker(RaidMvpTracker mvpTracker) {
+        this.mvpTracker = mvpTracker;
+    }
+
     public void bindTacticalCooldownClearHook(Runnable hook) {
         this.tacticalCooldownClearHook = hook;
+    }
+
+    public void bindTacticalPlayerClearHook(java.util.function.Consumer<UUID> hook) {
+        this.tacticalPlayerClearHook = hook;
+    }
+
+    public boolean isChestOpened(RaidGimmickService.BlockPos pos) {
+        return pos != null && openedChestPositions.contains(pos);
     }
 
     long minorPerCoin() {
@@ -317,18 +340,39 @@ public final class RaidRunService {
         }
     }
 
+    void markChestOpenedWithoutBonus(World world, RaidGimmickService.BlockPos pos) {
+        if (pos == null || !isRunActive()) {
+            return;
+        }
+        if (!openedChestPositions.add(pos)) {
+            return;
+        }
+        RaidDecorDisplayService decor = this.decorService;
+        if (decor != null) {
+            decor.onChestOpened(world, pos);
+        }
+    }
+
+    void markRaidPositiveBuffed(UUID playerId) {
+        if (playerId != null) {
+            raidPositiveBuffedPlayers.add(playerId);
+        }
+    }
+
     void onBossDefeated(RaidTier bossTier, List<UUID> contributors) {
         String runId = session.runId();
         if (runId == null || runId.isBlank() || contributors == null || contributors.isEmpty()) {
             return;
         }
         RaidTier effective = bossTier != null ? bossTier : (session.tier() != null ? session.tier() : RaidTier.TIER_1);
+        // RaidSkillRollMath clamps sealed tome tier to 1..3; Tier 4 Abyss boss awards 2x Tier 3 Boss Tomes.
         int tierNum =
                 switch (effective) {
                     case TIER_1 -> 1;
                     case TIER_2 -> 2;
-                    case TIER_3 -> 3;
+                    case TIER_3, TIER_4 -> 3;
                 };
+        int tomeCount = effective == RaidTier.TIER_4 ? 2 : 1;
         for (UUID contributorId : contributors) {
             if (contributorId == null || !session.isParticipant(contributorId)) {
                 continue;
@@ -338,12 +382,18 @@ public final class RaidRunService {
                 statsStore.recordBossKill(contributorId, p != null ? p.getName() : RaidLobbyService.resolvePlayerName(contributorId));
             }
             if (p != null && p.isOnline()) {
-                ItemStack tome = RaidSealedTomeItems.createSealedTome(runId, tierNum, true);
-                Map<Integer, ItemStack> leftover = p.getInventory() != null ? p.getInventory().addItem(tome) : Map.of(0, tome);
-                if (!leftover.isEmpty()) {
-                    holdBossTomeOverflowInRun(p, contributorId, runId, leftover);
-                } else {
-                    p.sendMessage("§6[ボス討伐報酬] §e秘伝スキル封印書（ボス産）[Tier " + tierNum + "] を獲得しました！");
+                int directGranted = 0;
+                for (int i = 0; i < tomeCount; i++) {
+                    ItemStack tome = RaidSealedTomeItems.createSealedTome(runId, tierNum, true);
+                    Map<Integer, ItemStack> leftover = p.getInventory() != null ? p.getInventory().addItem(tome) : Map.of(0, tome);
+                    if (!leftover.isEmpty()) {
+                        holdBossTomeOverflowInRun(p, contributorId, runId, leftover);
+                    } else {
+                        directGranted++;
+                    }
+                }
+                if (directGranted > 0) {
+                    p.sendMessage("§6[ボス討伐報酬] §e秘伝スキル封印書（ボス産）[Tier " + tierNum + "] x" + directGranted + " を獲得しました！");
                 }
             }
         }
@@ -352,7 +402,8 @@ public final class RaidRunService {
     public double lootBonusMultiplier() {
         double bonus =
                 RaidMutator.bonusMultiplier(activeMutators)
-                        + (gimmickService != null ? gimmickService.lootBonusMultiplier() : 0.0);
+                        + (gimmickService != null ? gimmickService.lootBonusMultiplier() : 0.0)
+                        + (encounterService != null ? encounterService.lootBonusMultiplier() : 0.0);
         return RaidArtifactCatalog.clampEconomyMultiplier(Math.round((1.0 + bonus) * 100.0) / 100.0);
     }
 
@@ -934,6 +985,7 @@ public final class RaidRunService {
         try {
             pendingBossTomesByPlayer.remove(uuid);
             clearPlayerDownedState(player);
+            clearPlayerTacticalState(player);
             clearRaidStatusEffects(player);
             cancelLiftCharge(uuid);
             extractionTracker.reset(uuid);
@@ -1000,28 +1052,36 @@ public final class RaidRunService {
         stopMobDrops();
         purgeWorldOwnedEntities(world, false);
         RaidTier tier = session.tier();
-        int durationSec = tier != null ? tier.durationSeconds() : config.runDurationSeconds();
-        if (!session.activate(System.nanoTime(), durationSec)) {
+        RaidTier effectiveTier = tier != null ? tier : RaidTier.TIER_1;
+        this.activeRunSeed = seed;
+        this.activeMutators = RaidMutator.selectForRun(effectiveTier, seed);
+        int baseDurationSec = tier != null ? tier.durationSeconds() : config.runDurationSeconds();
+        int durationSec = RaidMutator.effectiveDurationSeconds(baseDurationSec, activeMutators);
+        long runStartNanos = System.nanoTime();
+        if (!session.activate(runStartNanos, durationSec)) {
+            this.activeMutators = List.of();
             return false;
         }
         extractionTracker.clear();
+        if (mvpTracker != null) {
+            mvpTracker.reset();
+        }
 
         int extractCount = plan == null ? 0 : plan.extractPoints().size();
         int partySize = Math.max(1, starters.size());
-        RaidTier effectiveTier = tier != null ? tier : RaidTier.TIER_1;
-        long runStartNanos = System.nanoTime();
-        this.activeRunSeed = seed;
-        this.activeMutators = RaidMutator.selectForRun(effectiveTier, seed);
         resetDefenseAndMutatorTimers(runStartNanos);
+        boolean frenzy = activeMutators.contains(RaidMutator.FRENZY);
+        boolean eliteSurge = activeMutators.contains(RaidMutator.ELITE_SURGE);
+        boolean bloodMoon = activeMutators.contains(RaidMutator.BLOOD_MOON);
+        boolean glassCannon = RaidMutator.hasGlassCannon(activeMutators);
+        boolean treasureFever = RaidMutator.hasTreasureFever(activeMutators);
         int spawnedMobs = 0;
         RaidMobService mobs = this.mobService;
         if (mobs != null
                 && config.mobsEnabled()
                 && plan != null
                 && plan.layout().floorCount() >= 2) {
-            boolean frenzy = activeMutators.contains(RaidMutator.FRENZY);
-            boolean eliteSurge = activeMutators.contains(RaidMutator.ELITE_SURGE);
-            mobs.setRunMutators(frenzy, eliteSurge);
+            mobs.setRunMutators(frenzy, eliteSurge, bloodMoon, glassCannon);
             spawnedMobs =
                     mobs.spawnPlannedMobs(
                             world,
@@ -1032,14 +1092,18 @@ public final class RaidRunService {
                             effectiveTier,
                             partySize,
                             frenzy,
-                            eliteSurge);
+                            eliteSurge,
+                            bloodMoon,
+                            glassCannon);
         }
         RaidBossService bosses = this.bossService;
         if (bosses != null
                 && config.mobsEnabled()
                 && plan != null
                 && plan.layout().floorCount() >= 2) {
-            bosses.spawnBossForRun(world, plan, session.runId(), effectiveTier, partySize);
+            bosses.setRunMutators(frenzy, bloodMoon, glassCannon);
+            bosses.spawnBossForRun(
+                    world, plan, session.runId(), effectiveTier, partySize, bloodMoon, glassCannon);
         }
         this.openedChestPositions.clear();
         double baseLootMult = lootBonusMultiplier();
@@ -1059,10 +1123,29 @@ public final class RaidRunService {
         }
         if (config.customTreasureEnabled() && plan != null && plan.layout().floorCount() >= 2) {
             RaidWave4LootPopulator.populateRunChests(
-                    world, plan, session.runId(), effectiveTier, seed, baseLootMult, gimmicks);
+                    world,
+                    plan,
+                    session.runId(),
+                    effectiveTier,
+                    seed,
+                    baseLootMult,
+                    gimmicks,
+                    treasureFever);
             if (gimmicks != null) {
                 gimmicks.ensureGuaranteedKeyPresent(world, plan, session.runId(), effectiveTier);
             }
+        }
+        RaidEncounterService encounters = this.encounterService;
+        if (encounters != null && plan != null && plan.layout().floorCount() >= 2) {
+            encounters.startRun(
+                    world,
+                    plan,
+                    session.runId(),
+                    effectiveTier,
+                    partySize,
+                    seed,
+                    gimmicks,
+                    activeMutators);
         }
         plugin.getLogger()
                 .info(
@@ -1253,6 +1336,7 @@ public final class RaidRunService {
                     effectiveRunId)) {
                 player.closeInventory();
             }
+            clearPlayerTacticalState(player);
             resetStatusAfterCancelledDeath(player);
             recoverGroundSelfDrops(
                     null, uuid, (runId != null && !runId.isBlank()) ? runId : null, back, true);
@@ -1312,6 +1396,7 @@ public final class RaidRunService {
         }
         UUID uuid = player.getUniqueId();
         clearPlayerDownedState(player);
+        clearPlayerTacticalState(player);
         clearRaidStatusEffects(player);
         cancelLiftCharge(uuid);
         pendingBossTomesByPlayer.remove(uuid);
@@ -1401,6 +1486,7 @@ public final class RaidRunService {
                             }
                             if (!session.isParticipant(uuid)) {
                                 clearPlayerDownedState(online);
+                                clearPlayerTacticalState(online);
                                 clearRaidStatusEffects(online);
                                 stripNonParticipantOnRecovery(online);
                                 sendHudInactive(online);
@@ -1438,7 +1524,6 @@ public final class RaidRunService {
         stopTickTask();
         clearAllBossBars();
         stopHudAndSendInactive();
-        clearWave3RunServices();
 
         RaidRunSession.FinishingSnapshot finishing = session.tryBeginFinishing();
         if (finishing != null) {
@@ -1493,6 +1578,9 @@ public final class RaidRunService {
                         }
 
                         recoverGroundSelfDrops(null, uuid, finishing.runId(), back, true);
+                        clearPlayerDownedState(online);
+                        clearPlayerTacticalState(online);
+                        clearRaidStatusEffects(online);
                         if (worldService.teleportPlayer(online, back)
                                 && !worldService.isInRaid(online)) {
                             reconcilePendingRecovery(online, back);
@@ -1520,6 +1608,9 @@ public final class RaidRunService {
             StoredRecoveryEntry entry = pendingRecoveries.get(uuid);
             if (entry != null) {
                 try {
+                    clearPlayerDownedState(online);
+                    clearPlayerTacticalState(online);
+                    clearRaidStatusEffects(online);
                     Location back = resolveSafeReturnLocation(uuid, entry);
                     if (worldService.teleportPlayer(online, back)
                             && !worldService.isInRaid(online)) {
@@ -1534,6 +1625,7 @@ public final class RaidRunService {
                 }
             }
         }
+        clearWave3RunServices();
         purgeAfterSettlement(null, finishing != null ? finishing.runId() : null);
         if (!persistRecoveries()) {
             plugin.getLogger().severe("Failed persisting pending-recoveries.yml during shutdown");
@@ -1561,6 +1653,9 @@ public final class RaidRunService {
         if (!session.addParticipant(uuid)) {
             worldService.teleportBackToReturn(player);
             return false;
+        }
+        if (mvpTracker != null) {
+            mvpTracker.recordParticipant(uuid, player.getName());
         }
         extractionTracker.reset(uuid);
         RaidHudBridge hud = this.hudBridge;
@@ -1600,6 +1695,23 @@ public final class RaidRunService {
         long remaining = session.remainingSeconds(nowNanos);
         List<RaidExtractPoint> points = worldService.extractPoints();
         tickMutators(nowNanos);
+        RaidEncounterService encounters = this.encounterService;
+        if (encounters != null) {
+            World raidWorld = worldService.raidWorldOrNull();
+            encounters.tickEncounters(raidWorld);
+            RaidBuildPlan plan = worldService.currentBuildPlan();
+            RaidLayout layout = plan != null ? plan.layout() : null;
+            if (layout != null && raidWorld != null) {
+                int threat =
+                        computeCurrentThreatPercent(
+                                remaining,
+                                session.durationSeconds(),
+                                layout,
+                                session.activeParticipants());
+                encounters.maybeSpawnAbyssHunter(
+                        raidWorld, layout, session.activeParticipants(), threat, nowNanos);
+            }
+        }
 
         for (UUID uuid : session.activeParticipants()) {
             Player player = Bukkit.getPlayer(uuid);
@@ -1784,8 +1896,12 @@ public final class RaidRunService {
                 stopMobDrops();
             }
             clearPlayerDownedState(player);
+            clearPlayerTacticalState(player);
             clearRaidStatusEffects(player);
             long extractedCoins = sumCarriedLootCoins(captured, runId, minorPerCoin());
+            if (mvpTracker != null) {
+                mvpTracker.recordExtractedCoins(uuid, player.getName(), extractedCoins);
+            }
             RaidTier extractTier = session.tier() != null ? session.tier() : RaidTier.TIER_1;
             if (combatSoftDep != null) {
                 combatSoftDep.grantExtractionBonus(uuid, extractTier);
@@ -1886,6 +2002,7 @@ public final class RaidRunService {
         }
 
         try {
+            broadcastMvpSummary(session.tier(), finishing.runId());
             clearAllBossBars();
             stopHudAndSendInactive();
             clearWave3RunServices();
@@ -1900,6 +2017,7 @@ public final class RaidRunService {
         pendingBossTomesByPlayer.remove(uuid);
         boolean wasDowned = downedService != null && downedService.isDowned(uuid);
         clearPlayerDownedState(player);
+        clearPlayerTacticalState(player);
         clearRaidStatusEffects(player);
         if (wasDowned) {
             restoreFullHealth(player);
@@ -1934,10 +2052,13 @@ public final class RaidRunService {
 
         recoverGroundSelfDrops(null, uuid, runId, back, true);
         attemptReturnAndReconcile(player, back);
+        long totalCoins = sumCarriedLootCoins(captured, runId, minorPerCoin());
+        int totalLoot = plan.keptLootUnits() + plan.lostLootUnits();
+        long keptCoins = totalLoot > 0 ? Math.round(totalCoins * (plan.keptLootUnits() / (double) totalLoot)) : 0L;
+        if (mvpTracker != null && keptCoins > 0L) {
+            mvpTracker.recordExtractedCoins(uuid, player.getName(), keptCoins);
+        }
         if (statsStore != null) {
-            long totalCoins = sumCarriedLootCoins(captured, runId, minorPerCoin());
-            int totalLoot = plan.keptLootUnits() + plan.lostLootUnits();
-            long keptCoins = totalLoot > 0 ? Math.round(totalCoins * (plan.keptLootUnits() / (double) totalLoot)) : 0L;
             statsStore.recordTimeout(uuid, player.getName(), keptCoins);
         }
 
@@ -2695,12 +2816,33 @@ public final class RaidRunService {
         }
     }
 
+    private void clearPlayerTacticalState(Player player) {
+        if (player == null) {
+            return;
+        }
+        UUID uuid = player.getUniqueId();
+        java.util.function.Consumer<UUID> clearHook = this.tacticalPlayerClearHook;
+        if (clearHook != null) {
+            clearHook.accept(uuid);
+        }
+        if (raidPositiveBuffedPlayers.remove(uuid)) {
+            try {
+                player.removePotionEffect(PotionEffectType.RESISTANCE);
+                player.removePotionEffect(PotionEffectType.SPEED);
+                player.removePotionEffect(PotionEffectType.STRENGTH);
+            } catch (Throwable ignored) {
+                // Mock/test double safety
+            }
+        }
+    }
+
     private static void clearRaidStatusEffects(Player player) {
         if (player == null) {
             return;
         }
         try {
             player.removePotionEffect(PotionEffectType.DARKNESS);
+            player.removePotionEffect(PotionEffectType.INVISIBILITY);
             for (PotionEffect effect : List.copyOf(player.getActivePotionEffects())) {
                 if (NEGATIVE_EFFECTS.contains(effect.getType())) {
                     player.removePotionEffect(effect.getType());
@@ -2768,6 +2910,7 @@ public final class RaidRunService {
 
     private void clearWave3RunServices() {
         openedChestPositions.clear();
+        raidPositiveBuffedPlayers.clear();
         activeMutators = List.of();
         secondaryGateWarnUntilNanos.clear();
         activeJoinInFlight.clear();
@@ -2785,10 +2928,72 @@ public final class RaidRunService {
         if (gimmicks != null) {
             gimmicks.resetAndClearWorldBlocks();
         }
+        if (mvpTracker != null) {
+            mvpTracker.reset();
+        }
+        RaidEncounterService encounters = this.encounterService;
+        if (encounters != null) {
+            encounters.purgeOwnedEntities(worldService.raidWorldOrNull());
+        }
         RaidDecorDisplayService decor = this.decorService;
         if (decor != null) {
             decor.shutdown(worldService.raidWorldOrNull());
         }
+    }
+
+    private void broadcastMvpSummary(RaidTier tier, String runId) {
+        RaidMvpTracker tracker = this.mvpTracker;
+        if (tracker == null || !tracker.hasAnyActivity() || Bukkit.getServer() == null) {
+            return;
+        }
+        List<String> lines = tracker.formatSummaryLines(tier, runId);
+        for (UUID id : tracker.trackedPlayers()) {
+            Player p = Bukkit.getPlayer(id);
+            if (p != null && p.isOnline()) {
+                for (String line : lines) {
+                    p.sendMessage(line);
+                }
+            }
+        }
+    }
+
+    private int computeCurrentThreatPercent(
+            long remainingSec, int totalSec, RaidLayout layout, List<UUID> participants) {
+        if (isPrimaryDefenseAlarmActive()) {
+            return 100;
+        }
+        boolean alarmActive = mobService != null && mobService.isAlarmActive();
+        boolean bossActive = bossService != null && bossService.isBossActive();
+        boolean anyOnBossFloor = false;
+        if (bossActive && layout != null && participants != null && Bukkit.getServer() != null) {
+            int bossFloor = Math.max(0, layout.floorCount() - 1);
+            for (UUID id : participants) {
+                Player p = Bukkit.getPlayer(id);
+                if (p != null
+                        && p.isOnline()
+                        && !p.isDead()
+                        && worldService.isInRaid(p)
+                        && p.getLocation() != null
+                        && worldService.floorAtX(p.getLocation().getX()) == bossFloor) {
+                    anyOnBossFloor = true;
+                    break;
+                }
+            }
+        }
+        int gimmickThreat = gimmickService != null ? gimmickService.threatBonus() : 0;
+        double elapsedRatio =
+                totalSec > 0
+                        ? Math.max(0.0, Math.min(1.0, (double) (totalSec - remainingSec) / totalSec))
+                        : 0.0;
+        return (int)
+                Math.max(
+                        0,
+                        Math.min(
+                                100,
+                                Math.round(elapsedRatio * 65.0)
+                                        + (alarmActive ? 25 : 0)
+                                        + (anyOnBossFloor ? 10 : 0)
+                                        + gimmickThreat));
     }
 
     private void resetDefenseAndMutatorTimers(long nowNanos) {
@@ -2884,6 +3089,7 @@ public final class RaidRunService {
                     case TIER_1 -> new RaidMobArchetype[] {RaidMobArchetype.FACILITY_GUARD_ZOMBIE, RaidMobArchetype.FACILITY_MINER_SKELETON};
                     case TIER_2 -> new RaidMobArchetype[] {RaidMobArchetype.ARCHIVE_HUSK, RaidMobArchetype.ARCHIVE_PILLAGER};
                     case TIER_3 -> new RaidMobArchetype[] {RaidMobArchetype.VAULT_VINDICATOR, RaidMobArchetype.VAULT_WITHER_SKELETON};
+                    case TIER_4 -> new RaidMobArchetype[] {RaidMobArchetype.ABYSS_VOID_STALKER, RaidMobArchetype.ABYSS_RIFT_ZEALOT};
                 };
         for (int i = 0; i < desiredCount; i++) {
             if (primaryDefenseSpawnCount >= MAX_DEFENSE_REINFORCEMENTS_PER_RUN) {
@@ -3012,6 +3218,7 @@ public final class RaidRunService {
     private void finishRunIfEmpty() {
         if (session.state() == RaidRunState.ACTIVE && session.activeParticipants().isEmpty()) {
             stopTickTask();
+            broadcastMvpSummary(session.tier(), session.runId());
             clearAllBossBars();
             stopHudAndSendInactive();
             clearWave3RunServices();
@@ -3045,6 +3252,10 @@ public final class RaidRunService {
         RaidBossService bosses = this.bossService;
         if (bosses != null) {
             bosses.purgeOwnedEntities(targetWorld);
+        }
+        RaidEncounterService encounters = this.encounterService;
+        if (encounters != null) {
+            encounters.purgeOwnedEntities(targetWorld);
         }
         RaidDecorDisplayService decor = this.decorService;
         if (decor != null) {

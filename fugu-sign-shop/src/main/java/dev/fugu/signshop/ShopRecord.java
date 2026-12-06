@@ -27,6 +27,7 @@ public final class ShopRecord {
     private final UUID displayEntityId;
     private final UUID priceLabelEntityId;
     private final boolean soldOutNotified;
+    private final int cachedStock;
 
     public ShopRecord(
             UUID shopId,
@@ -46,6 +47,46 @@ public final class ShopRecord {
             UUID displayEntityId,
             UUID priceLabelEntityId,
             boolean soldOutNotified) {
+        this(
+                shopId,
+                ownerId,
+                ownerName,
+                worldName,
+                chestX,
+                chestY,
+                chestZ,
+                signX,
+                signY,
+                signZ,
+                template,
+                unitPriceMinor,
+                mode,
+                pricingMode,
+                displayEntityId,
+                priceLabelEntityId,
+                soldOutNotified,
+                0);
+    }
+
+    public ShopRecord(
+            UUID shopId,
+            UUID ownerId,
+            String ownerName,
+            String worldName,
+            int chestX,
+            int chestY,
+            int chestZ,
+            int signX,
+            int signY,
+            int signZ,
+            ItemStack template,
+            long unitPriceMinor,
+            ShopMode mode,
+            PricingMode pricingMode,
+            UUID displayEntityId,
+            UUID priceLabelEntityId,
+            boolean soldOutNotified,
+            int cachedStock) {
         this.shopId = Objects.requireNonNull(shopId, "shopId");
         this.ownerId = Objects.requireNonNull(ownerId, "ownerId");
         this.ownerName = Objects.requireNonNull(ownerName, "ownerName");
@@ -63,6 +104,7 @@ public final class ShopRecord {
         this.displayEntityId = displayEntityId;
         this.priceLabelEntityId = priceLabelEntityId;
         this.soldOutNotified = soldOutNotified;
+        this.cachedStock = Math.max(0, cachedStock);
     }
 
     public ShopRecord withSign(int x, int y, int z) {
@@ -83,7 +125,8 @@ public final class ShopRecord {
                 pricingMode,
                 displayEntityId,
                 priceLabelEntityId,
-                soldOutNotified);
+                soldOutNotified,
+                cachedStock);
     }
 
     public ShopRecord withFloatingEntities(UUID itemDisplayId, UUID priceLabelId) {
@@ -104,7 +147,8 @@ public final class ShopRecord {
                 pricingMode,
                 itemDisplayId,
                 priceLabelId,
-                soldOutNotified);
+                soldOutNotified,
+                cachedStock);
     }
 
     public ShopRecord withMode(ShopMode newMode) {
@@ -125,7 +169,8 @@ public final class ShopRecord {
                 pricingMode,
                 displayEntityId,
                 priceLabelEntityId,
-                soldOutNotified);
+                soldOutNotified,
+                0);
     }
 
     public ShopRecord withOffer(ItemStack newTemplate, long newUnitPriceMinor, PricingMode newPricing) {
@@ -146,7 +191,8 @@ public final class ShopRecord {
                 newPricing == null ? PricingMode.MANUAL : newPricing,
                 displayEntityId,
                 priceLabelEntityId,
-                soldOutNotified);
+                soldOutNotified,
+                0);
     }
 
     public UUID shopId() {
@@ -155,6 +201,36 @@ public final class ShopRecord {
 
     public boolean soldOutNotified() {
         return soldOutNotified;
+    }
+
+    public int cachedStock() {
+        return cachedStock;
+    }
+
+    public ShopRecord withCachedStock(int stock) {
+        int safe = Math.max(0, stock);
+        if (safe == this.cachedStock) {
+            return this;
+        }
+        return new ShopRecord(
+                shopId,
+                ownerId,
+                ownerName,
+                worldName,
+                chestX,
+                chestY,
+                chestZ,
+                signX,
+                signY,
+                signZ,
+                template,
+                unitPriceMinor,
+                mode,
+                pricingMode,
+                displayEntityId,
+                priceLabelEntityId,
+                soldOutNotified,
+                safe);
     }
 
     public ShopRecord withSoldOutNotified(boolean notified) {
@@ -175,7 +251,8 @@ public final class ShopRecord {
                 pricingMode,
                 displayEntityId,
                 priceLabelEntityId,
-                notified);
+                notified,
+                cachedStock);
     }
 
     public UUID ownerId() {

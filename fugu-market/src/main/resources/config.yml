@@ -67,6 +67,15 @@ board-price-2x2-coins: 3000
 board-price-4x4-coins: 10000
 board-price-6x2-coins: 8000
 board-price-2x6-coins: 8000
+# Shareholder Perks & Earnings Season (B-179). Perks grant timed buffs only (zero coin/item inflation).
+perks-enabled: true
+perk-tier1-coins: 3000
+perk-tier2-coins: 15000
+perk-min-hold-hours: 12
+earnings-enabled: true
+earnings-interval-ticks: 36
+earnings-preview-lead-ticks: 3
+earnings-bonus-cap-coins: 300
 # Verification servers set this true. Production stays false.
 allow-admin-price: false
 boj-url: "https://www.stat-search.boj.or.jp/api/v1/getDataCode?format=json&lang=en&db=FM08&code=FXERD04&startDate=%s&endDate=%s"

@@ -491,6 +491,7 @@ public final class PetHubGui implements Listener {
                 PetGearTexts.plain("Shift+素手右クリック: ペット装備画面を直接開く", NamedTextColor.GRAY),
                 PetGearTexts.plain("アレイ契約: アメジストの欠片 Shift+右クリック", NamedTextColor.AQUA),
                 PetGearTexts.plain("ウーパー契約: 熱帯魚（バケツ） Shift+右クリック", NamedTextColor.AQUA),
+                PetGearTexts.plain("熱帯魚契約: コンブ / シーピクルス / 名札 Shift+右クリック", NamedTextColor.AQUA),
                 PetGearTexts.plain("Shift+F: 抱っこ・背中リュックから下ろす", NamedTextColor.GRAY));
     }
 

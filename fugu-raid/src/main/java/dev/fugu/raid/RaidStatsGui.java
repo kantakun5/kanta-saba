@@ -23,9 +23,10 @@ public final class RaidStatsGui {
                     .decoration(TextDecoration.BOLD, true);
 
     public static final int SLOT_PERSONAL = 13;
-    public static final int SLOT_FASTEST_T1 = 20;
-    public static final int SLOT_FASTEST_T2 = 22;
-    public static final int SLOT_FASTEST_T3 = 24;
+    public static final int SLOT_FASTEST_T1 = 19;
+    public static final int SLOT_FASTEST_T2 = 21;
+    public static final int SLOT_FASTEST_T3 = 23;
+    public static final int SLOT_FASTEST_T4 = 25;
     public static final int SLOT_RANK_EXTRACTS = 30;
     public static final int SLOT_RANK_COINS = 31;
     public static final int SLOT_RANK_BOSS = 32;
@@ -76,6 +77,7 @@ public final class RaidStatsGui {
         inv.setItem(SLOT_FASTEST_T1, tierRecordCard(RaidTier.TIER_1, ps.fastestClearSec(RaidTier.TIER_1)));
         inv.setItem(SLOT_FASTEST_T2, tierRecordCard(RaidTier.TIER_2, ps.fastestClearSec(RaidTier.TIER_2)));
         inv.setItem(SLOT_FASTEST_T3, tierRecordCard(RaidTier.TIER_3, ps.fastestClearSec(RaidTier.TIER_3)));
+        inv.setItem(SLOT_FASTEST_T4, tierRecordCard(RaidTier.TIER_4, ps.fastestClearSec(RaidTier.TIER_4)));
 
         inv.setItem(
                 SLOT_RANK_EXTRACTS,
@@ -124,8 +126,15 @@ public final class RaidStatsGui {
 
     private static ItemStack tierRecordCard(RaidTier tier, int bestSec) {
         String timeText = bestSec > 0 ? (bestSec / 60) + "分" + (bestSec % 60) + "秒" : "未達成";
+        Material icon =
+                switch (tier) {
+                    case TIER_1 -> Material.IRON_CHESTPLATE;
+                    case TIER_2 -> Material.DIAMOND_CHESTPLATE;
+                    case TIER_3 -> Material.NETHERITE_CHESTPLATE;
+                    case TIER_4 -> Material.NETHER_STAR;
+                };
         return RaidLobbyGui.button(
-                tier == RaidTier.TIER_3 ? Material.NETHERITE_CHESTPLATE : (tier == RaidTier.TIER_2 ? Material.DIAMOND_CHESTPLATE : Material.IRON_CHESTPLATE),
+                icon,
                 "",
                 tier.displayName() + " 最速記録",
                 NamedTextColor.AQUA,

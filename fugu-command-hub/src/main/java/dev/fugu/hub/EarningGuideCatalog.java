@@ -153,8 +153,8 @@ public final class EarningGuideCatalog {
                             "基本の稼ぎ柱",
                             List.of(
                                     "/jobs browse で鉱夫・木こり・狩人などを選択",
-                                    "1日 2,000コインまで非課税！",
-                                    "超えた分だけ段階税（5%→10%→20%・/tax で確認）"),
+                                    "1日 15,000コインまで非課税！",
+                                    "超えた分だけ段階税（5%→10%・/tax と /treasury で確認）"),
                             "jobs browse",
                             "Jobs"),
                     new Card(
@@ -164,7 +164,7 @@ public final class EarningGuideCatalog {
                             "経済の基本チェック",
                             List.of(
                                     "/bukka でパン・鉄など5品の現在相場を確認",
-                                    "/tax で今日の職業収入と次の税率ラインを確認",
+                                    "/tax・/treasury で税ラインと国庫残高・還元ブーストを確認",
                                     "相場が上がったタイミングで売却するとお得！"),
                             "bukka",
                             ""));
@@ -200,9 +200,9 @@ public final class EarningGuideCatalog {
                             "自分の看板店を出店する",
                             "プレイヤー間商売",
                             List.of(
-                                    "/fugushop create でチェスト店を出店（販売/買取）",
-                                    "不在中の売上はログイン時に自動まとめ通知！",
-                                    "/fugushop sales で売上履歴、/fugushop gui で一覧検索"),
+                                    "商品を持ってチェストをShift+左クリックでワンタッチ出店！",
+                                    "現地でも /menu（/fugushop gui）から遠隔でも一律2%で売買OK",
+                                    "不在中の売上まとめ通知・/fugushop sales で履歴確認"),
                             "fugushop gui",
                             "FuguSignShop"),
                     new Card(
@@ -354,7 +354,7 @@ public final class EarningGuideCatalog {
                             "GOLD_NUGGET",
                             "STEP 6：今日の税ライン確認",
                             "所要 10秒",
-                            List.of("/tax でJobs収入の税率区分（2k/6k/12k）を確認", "高税率帯に入ったらレイドや納品・株へ切り替えるのも手！"),
+                            List.of("/tax・/treasury でJobs税区分（15k/50k）と国庫還元を確認", "国庫ブースト中はJobsキャッシュバック！対面 /trade は非課税0%"),
                             "tax",
                             "FuguJobsBridge"));
 

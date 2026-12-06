@@ -166,14 +166,20 @@ public final class CombatParticipationService implements Listener {
             bonusProofs = 1;
         } else if (tags.contains(CrazyEliteService.TAG_BUFFED)) {
             combatXp = 80L;
-            bonusProofs = 0;
+            bonusProofs = config.crazyBonusProofs();
         } else {
             combatXp = 0L;
             bonusProofs = 0;
         }
+        if (huntBoss && settledHuntBosses.putIfAbsent(mobId, System.currentTimeMillis()) != null) {
+            damageByMob.remove(mobId);
+            lastHitMs.remove(mobId);
+            return;
+        }
         boolean grantCoins = !huntBoss;
+        boolean guaranteedSkill = huntBoss && config.huntGuaranteedBossSkill();
         for (UUID playerId : eligible) {
-            pay(playerId, mobId, source, combatXp, bonusProofs, grantCoins);
+            pay(playerId, mobId, source, combatXp, bonusProofs, grantCoins, guaranteedSkill);
         }
     }
 
@@ -208,8 +214,16 @@ public final class CombatParticipationService implements Listener {
         if (eligible.isEmpty()) {
             return;
         }
+        boolean guaranteedSkill = config.huntGuaranteedBossSkill();
         for (UUID playerId : eligible) {
-            pay(playerId, bossId, DropTable.Source.BOSS, HUNT_BOSS_COMBAT_XP, HUNT_BOSS_BONUS_PROOFS, false);
+            pay(
+                    playerId,
+                    bossId,
+                    DropTable.Source.BOSS,
+                    HUNT_BOSS_COMBAT_XP,
+                    HUNT_BOSS_BONUS_PROOFS,
+                    false,
+                    guaranteedSkill);
         }
     }
 
@@ -234,7 +248,8 @@ public final class CombatParticipationService implements Listener {
             DropTable.Source source,
             long combatXp,
             int bonusProofs,
-            boolean grantCoins) {
+            boolean grantCoins,
+            boolean guaranteedSkill) {
         CombatPlayer data = store.getOrCreate(playerId);
         int coins =
                 grantCoins
@@ -243,7 +258,7 @@ public final class CombatParticipationService implements Listener {
                                         .nextInt(config.coinMax() - config.coinMin() + 1)
                         : 0;
         boolean coinDispatched = false;
-        if (grantCoins && coins > 0) {
+        if (grantCoins && coins > 0 && rewards != null) {
             coinDispatched =
                     rewards.grantCoins(
                             playerId, coins, "combat:crazy:" + mobId + ":" + playerId + ":coins");
@@ -259,14 +274,17 @@ public final class CombatParticipationService implements Listener {
 
         boolean forced = DropTable.pityReached(data.pity(), config.pity());
         boolean drop =
-                forced || ThreadLocalRandom.current().nextDouble() < config.dropChance();
+                guaranteedSkill
+                        || forced
+                        || ThreadLocalRandom.current().nextDouble() < config.dropChance();
+        boolean preservePityOnGuaranteed = guaranteedSkill;
         Rarity droppedRarity = null;
         SkillDefinition droppedDefinition = null;
         DropPlacement placement = null;
         if (drop) {
             var rng = ThreadLocalRandom.current();
             Rarity rarity = DropTable.rollRarity(source, rng);
-            if (forced && rarity == Rarity.COMMON) {
+            if (forced && !guaranteedSkill && rarity == Rarity.COMMON) {
                 rarity = Rarity.RARE;
             }
             int level =
@@ -298,14 +316,15 @@ public final class CombatParticipationService implements Listener {
                             data,
                             item,
                             config.virtualStorageCap(),
-                            rolled -> deliverFallback(playerId, mobId, rolled));
+                            rolled -> deliverFallback(playerId, mobId, rolled),
+                            preservePityOnGuaranteed);
         } else {
             data.incrementPity();
         }
         store.save(data);
         store.flush();
 
-        Player player = Bukkit.getPlayer(playerId);
+        Player player = Bukkit.getServer() != null ? Bukkit.getPlayer(playerId) : null;
         if (player != null && player.isOnline()) {
             List<String> parts =
                     buildRewardParts(
@@ -378,18 +397,33 @@ public final class CombatParticipationService implements Listener {
             SkillItem item,
             int virtualStorageCap,
             Predicate<SkillItem> fallbackDeliver) {
+        return grantDroppedSkill(data, item, virtualStorageCap, fallbackDeliver, false);
+    }
+
+    static DropPlacement grantDroppedSkill(
+            CombatPlayer data,
+            SkillItem item,
+            int virtualStorageCap,
+            Predicate<SkillItem> fallbackDeliver,
+            boolean preservePityOnGuaranteed) {
         boolean storageFull = virtualStorageCap > 0 && data.storage().size() >= virtualStorageCap;
         StoredSkill stored = storageFull ? null : data.addSkill(item);
         if (stored != null) {
-            data.pity(0);
+            if (!preservePityOnGuaranteed) {
+                data.pity(0);
+            }
             return DropPlacement.VIRTUAL_STORAGE;
         }
         boolean delivered = fallbackDeliver != null && fallbackDeliver.test(item);
         if (delivered) {
-            data.pity(0);
+            if (!preservePityOnGuaranteed) {
+                data.pity(0);
+            }
             return DropPlacement.FALLBACK_MAIL_OR_INVENTORY;
         }
-        data.incrementPity();
+        if (!preservePityOnGuaranteed) {
+            data.incrementPity();
+        }
         return DropPlacement.FAILED;
     }
 
@@ -416,6 +450,9 @@ public final class CombatParticipationService implements Listener {
     }
 
     private static double maxHealthOf(LivingEntity entity) {
+        if (Bukkit.getServer() == null) {
+            return 20.0;
+        }
         AttributeInstance instance = entity.getAttribute(Attribute.MAX_HEALTH);
         return instance == null ? 20.0 : Math.max(1.0, instance.getValue());
     }
