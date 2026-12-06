@@ -27,6 +27,7 @@ public final class ShopBrowserGui {
     static final int SLOT_FILTER_SELL = 1;
     static final int SLOT_FILTER_BUY = 2;
     static final int SLOT_FILTER_IN_STOCK = 3;
+    static final int SLOT_HELP = 4;
     static final int SLOT_SORT = 5;
     static final int SLOT_MY_SALES = 7;
     static final int SLOT_CLOSE = 8;
@@ -101,6 +102,7 @@ public final class ShopBrowserGui {
         inv.setItem(
                 SLOT_FILTER_IN_STOCK,
                 filterButton(Material.CHEST, ShopBrowser.FilterMode.IN_STOCK, effectiveFilter));
+        inv.setItem(SLOT_HELP, helpButton());
         inv.setItem(SLOT_SORT, sortButton(effectiveSort));
         inv.setItem(SLOT_MY_SALES, salesButton(player));
         inv.setItem(
@@ -128,6 +130,12 @@ public final class ShopBrowserGui {
                 int slot = CONTENT_START + (i - from);
                 ShopBrowser.Entry entry = filtered.get(i);
                 holder.slotShops.put(slot, entry);
+                ShopPricing.Quote renderedQuote = pricing.quoteFor(entry.shop());
+                holder.slotQuotedMinor.put(
+                        slot,
+                        renderedQuote != null
+                                ? renderedQuote.amountMinor()
+                                : entry.shop().unitPriceMinor());
                 inv.setItem(slot, buildShopIcon(entry, player));
             }
         }
@@ -188,7 +196,10 @@ public final class ShopBrowserGui {
     }
 
     Component formatShopClickMessage(ShopBrowser.Entry entry, Player viewer) {
-        ShopRecord shop = entry.shop();
+        return formatShopClickMessage(entry.shop(), entry.stock(), viewer);
+    }
+
+    Component formatShopClickMessage(ShopRecord shop, int stock, Player viewer) {
         ShopPricing.Quote quote = pricing.quoteFor(shop);
         int x = shop.hasDistinctSign() ? shop.signX() : shop.chestX();
         int y = shop.hasDistinctSign() ? shop.signY() : shop.chestY();
@@ -196,8 +207,8 @@ public final class ShopBrowserGui {
         boolean sell = shop.mode() == ShopMode.SELL;
         String stockText =
                 (sell ? "在庫 " : "買取枠 ")
-                        + entry.stock()
-                        + (entry.stock() <= 0 ? (sell ? "（売り切れ）" : "（満杯）") : "");
+                        + stock
+                        + (stock <= 0 ? (sell ? "（売り切れ）" : "（満杯）") : "");
         Long dist = distanceMeters(viewer, shop);
         String distSuffix = dist != null ? "（約" + dist + "m）" : "";
         return Component.text("[看板店] ", NamedTextColor.GOLD)
@@ -285,10 +296,44 @@ public final class ShopBrowserGui {
                     plain("距離: ", NamedTextColor.GRAY)
                             .append(plain("別ワールド", NamedTextColor.DARK_GRAY)));
         }
-        lore.add(plain("クリックで座標をチャットに表示", NamedTextColor.YELLOW));
+        boolean isOwner = viewer != null && viewer.getUniqueId().equals(shop.ownerId());
+        if (isOwner) {
+            lore.add(plain("左クリック: マイ店舗管理GUIを開く", NamedTextColor.GREEN));
+            lore.add(plain("右クリック: 座標をチャットに表示", NamedTextColor.YELLOW));
+        } else {
+            String actionVerb = sell ? "購入" : "売却";
+            if (ItemNames.isHighRisk(shop.template())) {
+                lore.add(
+                        plain(
+                                "左クリック: 遠隔" + actionVerb + "（要2クリック確認・一律税2%）",
+                                NamedTextColor.YELLOW));
+            } else {
+                lore.add(
+                        plain(
+                                "左クリック: 遠隔" + actionVerb + " ×1（現地・遠隔一律 2%）",
+                                NamedTextColor.GREEN));
+                lore.add(
+                        plain(
+                                "Shift+左クリック: まとめ" + actionVerb + "（最大×16）",
+                                NamedTextColor.AQUA));
+            }
+            lore.add(plain("右クリック: 座標・距離をチャットに表示", NamedTextColor.YELLOW));
+        }
         meta.lore(lore);
         icon.setItemMeta(meta);
         return icon;
+    }
+
+    private static ItemStack helpButton() {
+        return button(
+                Material.OAK_SIGN,
+                "看板店の使い方・税制",
+                NamedTextColor.GOLD,
+                List.of(
+                        plain("出品: 商品を持ってチェストを Shift+左クリック", NamedTextColor.GREEN),
+                        plain("管理: 自分の店を Shift+左クリック / ここで左クリック", NamedTextColor.AQUA),
+                        plain("売買: 現地でもこの画面から遠隔でも一律 税 2%", NamedTextColor.YELLOW),
+                        plain("※手持ち満杯時は /fugu claim 郵便へお届け", NamedTextColor.GRAY)));
     }
 
     private ItemStack filterButton(
@@ -434,6 +479,7 @@ public final class ShopBrowserGui {
         final int page;
         final int totalPages;
         final Map<Integer, ShopBrowser.Entry> slotShops = new LinkedHashMap<>();
+        final Map<Integer, Long> slotQuotedMinor = new LinkedHashMap<>();
         Inventory inventory;
 
         Holder(

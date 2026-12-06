@@ -1,4 +1,5 @@
-# S5-3 JobsBridge defaults (amounts/caps deferred)
+# S5-3 / B-180 JobsBridge defaults
+config-version: 2
 currency-id: fugu_coin
 currency-scale: 2
 reason: jobs_pay
@@ -9,22 +10,36 @@ log-success: false
 flush-interval-ticks: 1
 # After Jobs' 1s batch, wait this many ticks then post only money not already credited.
 reconcile-delay-ticks: 5
-# Jobs daily progressive tax (D-050). Boundaries are fugu-coin major.
+# Jobs daily progressive tax (B-180). Boundaries are fugu-coin major.
 # Rates and the treasury share are basis points (5% = 500, 50% = 5000). No decimals.
-# 0 through 2000 is 0%, above 2000 through 6000 is 5%,
-# above 6000 through 12000 is 10%, above 12000 is 20%.
+# 0 through 15000 is 0%, above 15000 through 50000 is 5%, above 50000 is 10%.
 # A coin exactly on a boundary stays in the lower rate.
-# Tax is FLOOR(slice * rate / 10000) in minor units. Treasury is floor(tax * share / 10000);
-# the odd minor is burned. The last bracket is open-ended (omit up-to-major).
+# Tax is computed by cumulative FLOOR(slice * rate / 10000) delta in minor units;
+# treasury share is cumulative FLOOR(cumTax * share / 10000) delta (odd minor burned).
+# The last bracket is open-ended (omit up-to-major).
 tax:
   enabled: true
   treasury-share-bps: 5000
   treasury-player-uuid: "00000000-0000-0000-0000-000000000001"
   brackets:
-    - up-to-major: 2000
+    - up-to-major: 15000
       rate-bps: 0
-    - up-to-major: 6000
+    - up-to-major: 50000
       rate-bps: 500
-    - up-to-major: 12000
-      rate-bps: 1000
-    - rate-bps: 2000
+    - rate-bps: 1000
+
+# Treasury visibility and zero-inflation redemption (B-180, Option 1-C).
+# Every redemption transfers or burns from treasury-player-uuid (zero coin minting).
+treasury:
+  goal-major: 100000
+  default-boost-budget-major: 20000
+  default-boost-bonus-bps: 2500
+  default-boost-duration-minutes: 60
+  max-boost-bonus-bps: 10000
+  max-boost-duration-minutes: 180
+  default-dividend-major: 10000
+  auto-trigger:
+    enabled: false
+    mode: boost
+    threshold-major: 100000
+    cooldown-minutes: 180

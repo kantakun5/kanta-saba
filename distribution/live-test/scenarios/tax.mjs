@@ -1,4 +1,4 @@
-// Jobs bracket tax, sign-shop 2%, and /trade 2% on the verify Paper server.
+// B-180: Jobs bracket tax (15k/50k: 0%/5%/10%), sign-shop 2%, and /trade 0% on verify Paper server.
 // Bots are fugubot1..3 and join as 26.1 through Via. Console RCON runs
 // `fugujobs grant` (the player must be online). Player commands stay 11s apart.
 //
@@ -6,7 +6,7 @@
 // writer, so this scenario does not delete today's jobs_daily_income row.
 // Coin checks are deltas from the before-state. A zero Tokyo day (rolls at
 // 02:00) makes the first `fugujobs grant fugubot1 600` land as player +600.00
-// (0% through 2000). Brackets: 2000 at 0%, 6000 at 5%, 12000 at 10%, above at 20%.
+// (0% through 15000). Brackets: 15000 at 0%, 50000 at 5%, above at 10%.
 // A coin on a boundary stays in the lower rate. A later row uses the same bands.
 //
 // Sign copy follows TAX-COPY: the buyer line is `購入:` at the displayed price,
@@ -23,9 +23,8 @@ export const budgetMs = 10 * 60 * 1000;
 
 const COMMAND_GAP_MS = 11_000;
 const UNIT = 100;
-const BAND_2000 = 2000 * UNIT;
-const BAND_6000 = 6000 * UNIT;
-const BAND_12000 = 12000 * UNIT;
+const BAND_15000 = 15000 * UNIT;
+const BAND_50000 = 50000 * UNIT;
 const GRANT_600 = 600 * UNIT;
 const SHOP_PRICE = 100 * UNIT;
 const TRADE_OFFER = 100 * UNIT;
@@ -37,10 +36,9 @@ const SINK = "system:sink";
 const PLUS_100_SLOT = 39;
 const CONFIRM_SLOT = 45;
 const BRACKETS = [
-  { upTo: BAND_2000, rateBps: 0 },
-  { upTo: BAND_6000, rateBps: 500 },
-  { upTo: BAND_12000, rateBps: 1000 },
-  { upTo: null, rateBps: 2000 },
+  { upTo: BAND_15000, rateBps: 0 },
+  { upTo: BAND_50000, rateBps: 500 },
+  { upTo: null, rateBps: 1000 },
 ];
 
 function strip(text) {
@@ -126,9 +124,8 @@ function assertSpecTable() {
   if (first !== 0 || firstSplit.treasury !== 0 || firstSplit.burn !== 0) {
     throw new Error(`zero-day 600 table drifted tax=${first} treasury=${firstSplit.treasury} burn=${firstSplit.burn}`);
   }
-  if (taxOnPayout(BAND_2000, 100 * UNIT) !== 500) throw new Error("100 coins above 2000 drifted");
-  if (taxOnPayout(BAND_6000, 100 * UNIT) !== 1_000) throw new Error("100 coins above 6000 drifted");
-  if (taxOnPayout(BAND_12000, 100 * UNIT) !== 2_000) throw new Error("100 coins above 12000 drifted");
+  if (taxOnPayout(BAND_15000, 100 * UNIT) !== 500) throw new Error("100 coins above 15000 drifted");
+  if (taxOnPayout(BAND_50000, 100 * UNIT) !== 1_000) throw new Error("100 coins above 50000 drifted");
   if (treasuryOnDelta(1, 1).treasury !== 1) throw new Error("cumulative treasury delta drifted");
   const shop = flatTax(SHOP_PRICE);
   const shopSplit = splitTax(shop);
@@ -138,15 +135,11 @@ function assertSpecTable() {
 }
 
 function isFiveNotice(line) {
-  return line.includes("2000") && line.includes("税 5%") && line.includes("超えた");
+  return line.includes("15000") && line.includes("税 5%") && line.includes("超えた");
 }
 
 function isTenNotice(line) {
-  return line.includes("6000") && line.includes("税 10%") && line.includes("超えた");
-}
-
-function isTwentyNotice(line) {
-  return line.includes("12000") && line.includes("税 20%") && line.includes("超えた");
+  return line.includes("50000") && line.includes("税 10%") && line.includes("超えた");
 }
 
 function tokyoDayKey(now = new Date()) {
@@ -468,9 +461,8 @@ export async function run(ctx) {
     const wantSource = wantNet + parts.treasury;
     const afterGross = beforeRow.gross + payoutMinor;
     const afterTax = beforeRow.tax + tax;
-    const wantFive = beforeRow.gross <= BAND_2000 && afterGross > BAND_2000;
-    const wantTen = beforeRow.gross <= BAND_6000 && afterGross > BAND_6000;
-    const wantTwenty = beforeRow.gross <= BAND_12000 && afterGross > BAND_12000;
+    const wantFive = beforeRow.gross <= BAND_15000 && afterGross > BAND_15000;
+    const wantTen = beforeRow.gross <= BAND_50000 && afterGross > BAND_50000;
     const mark = chatOf(bot).lines.length;
     const reply = await rcon(`fugujobs grant ${bot.username} ${amountText}`);
     ctx.note(`grant ${bot.username} ${amountText}: ${reply.slice(0, 180)}`);
@@ -511,7 +503,7 @@ export async function run(ctx) {
           + `gross ${row.gross} tax ${row.tax} recent=${row.recent || "none"}`
       );
     }
-    if (wantFive || wantTen || wantTwenty) {
+    if (wantFive || wantTen) {
       try {
         await until(
           `grant ${amountText} notice`,
@@ -519,7 +511,6 @@ export async function run(ctx) {
             const fresh = chatOf(bot).lines.slice(mark);
             if (wantFive && !fresh.some(isFiveNotice)) return null;
             if (wantTen && !fresh.some(isTenNotice)) return null;
-            if (wantTwenty && !fresh.some(isTwentyNotice)) return null;
             return fresh;
           },
           10_000
@@ -534,31 +525,26 @@ export async function run(ctx) {
     const fresh = chatOf(bot).lines.slice(mark);
     const fiveLines = fresh.filter(isFiveNotice);
     const tenLines = fresh.filter(isTenNotice);
-    const twentyLines = fresh.filter(isTwentyNotice);
     const five = fiveLines.length;
     const ten = tenLines.length;
-    const twenty = twentyLines.length;
-    if (five !== (wantFive ? 1 : 0) || ten !== (wantTen ? 1 : 0) || twenty !== (wantTwenty ? 1 : 0)) {
+    if (five !== (wantFive ? 1 : 0) || ten !== (wantTen ? 1 : 0)) {
       throw new Error(
-        `notices 5%=${five} want ${wantFive ? 1 : 0}, 10%=${ten} want ${wantTen ? 1 : 0}, 20%=${twenty} want ${wantTwenty ? 1 : 0}; chat=${fresh.slice(-8).join(" | ").slice(0, 500)}`
+        `notices 5%=${five} want ${wantFive ? 1 : 0}, 10%=${ten} want ${wantTen ? 1 : 0}; chat=${fresh.slice(-8).join(" | ").slice(0, 500)}`
       );
     }
-    if (wantFive && !fiveLines[0].includes("今日の Jobs 収入が 2000 ふぐコインを超えた。ここから税 5%")) {
+    if (wantFive && !fiveLines[0].includes("今日の Jobs 収入が 15000 ふぐコインを超えた。ここから税 5%")) {
       throw new Error(`5% notice wording: ${fiveLines[0]}`);
     }
-    if (wantTen && !tenLines[0].includes("今日の Jobs 収入が 6000 ふぐコインを超えた。ここから税 10%")) {
+    if (wantTen && !tenLines[0].includes("今日の Jobs 収入が 50000 ふぐコインを超えた。ここから税 10%")) {
       throw new Error(`10% notice wording: ${tenLines[0]}`);
-    }
-    if (wantTwenty && !twentyLines[0].includes("今日の Jobs 収入が 12000 ふぐコインを超えた。ここから税 20%")) {
-      throw new Error(`20% notice wording: ${twentyLines[0]}`);
     }
     const zeroDay = beforeRow.gross === 0 && payoutMinor === GRANT_600;
     const summary =
       `${zeroDay ? "zero-day " : `prior gross ${coins(beforeRow.gross)} `}`
       + `player ${majorFixed(settled.dp)} treasury ${majorFixed(settled.dt)} source ${majorFixed(settled.dSource)} sink ${majorFixed(settled.ds)} `
       + `jobs ${coins(beforeRow.gross)}->${coins(afterGross)} tax ${coins(beforeRow.tax)}->${coins(afterTax)} `
-      + `notice5=${five} notice10=${ten} notice20=${twenty}`;
-    return { summary, fresh, wantFive, wantTen, wantTwenty, beforeGross: beforeRow.gross, afterGross, afterTax, tax, parts };
+      + `notice5=${five} notice10=${ten}`;
+    return { summary, fresh, wantFive, wantTen, beforeGross: beforeRow.gross, afterGross, afterTax, tax, parts };
   }
 
   async function signText(block) {
@@ -640,7 +626,7 @@ export async function run(ctx) {
           throw new Error(`jobs tax config: ${jobs}`);
         }
         if (!/tax=2%/.test(shop)) throw new Error(`sign shop tax: ${shop}`);
-        if (!/tax=2%/.test(trade)) throw new Error(`trade tax: ${trade}`);
+        if (!/tax=0%/.test(trade)) throw new Error(`trade tax: ${trade}`);
         const plugins = await rcon("plugins");
         for (const name of ["FuguCore", "FuguJobsBridge", "FuguSignShop", "FuguTrade", "FuguAuction"]) {
           if (!plugins.includes(name)) throw new Error(`plugins list missing ${name}`);
@@ -659,7 +645,7 @@ export async function run(ctx) {
         );
         ctx.note(`dayKey=${dayKey} schema=${versions.map((row) => `${row.version}:${row.description}`).join(",")}`);
         const folderNote = /26\.2/.test(version) || /26\.2/.test(logText) ? "26.2 in version or log" : "folder 26.2; version text has no 26.2 literal";
-        return `${folderNote}; ${jobs.match(/tax=true treasuryBps=5000/)[0]}; shop ${shop.match(/tax=2%/)[0]}; trade ${trade.match(/tax=2%/)[0]}; V11 ${v11.description}`;
+        return `${folderNote}; ${jobs.match(/tax=true treasuryBps=5000/)[0]}; shop ${shop.match(/tax=2%/)[0]}; trade ${trade.match(/tax=0%/)[0]}; V11 ${v11.description}`;
       },
       45_000
     );
@@ -680,6 +666,7 @@ export async function run(ctx) {
           ctx.note(`${name} version=${version} protocol=${bot.protocolVersion ?? "?"} uuid=${uuids[name]}`);
           if (version !== "26.1") throw new Error(`${name} joined as ${version || "unknown"}, want 26.1 via Via`);
         }
+        await rcon("treasury boost stop");
         await ctx.sleep(1_000);
         const income = readIncome(uuids.fugubot1);
         ctx.note(
@@ -732,11 +719,9 @@ export async function run(ctx) {
         const taxLine = `今日の税  ${coins(row.tax)} ふぐコイン`;
         if (!text.includes(grossLine)) throw new Error(`missing ${grossLine}; saw ${text.slice(0, 400)}`);
         if (!text.includes(taxLine)) throw new Error(`missing ${taxLine}; saw ${text.slice(0, 400)}`);
-        if (row.gross > BAND_12000) {
-          if (!text.includes("税 20% の段階です")) throw new Error(`missing top band; saw ${text.slice(0, 400)}`);
-        } else if (row.gross > BAND_6000) {
-          if (!text.includes("次の段階（税 20%）")) throw new Error(`missing 20% next stage; saw ${text.slice(0, 400)}`);
-        } else if (row.gross > BAND_2000) {
+        if (row.gross > BAND_50000) {
+          if (!text.includes("税 10% の段階です")) throw new Error(`missing top band; saw ${text.slice(0, 400)}`);
+        } else if (row.gross > BAND_15000) {
           if (!text.includes("次の段階（税 10%）")) throw new Error(`missing 10% next stage; saw ${text.slice(0, 400)}`);
         } else if (!text.includes("次の段階（税 5%）")) {
           throw new Error(`missing 5% next stage; saw ${text.slice(0, 400)}`);
@@ -750,10 +735,10 @@ export async function run(ctx) {
       "jobs grant 600 again",
       async () => {
         const result = await grantSettled(bots.fugubot1, GRANT_600, "600");
-        if (result.beforeGross + GRANT_600 <= BAND_2000 && (result.wantFive || result.wantTen || result.wantTwenty)) {
+        if (result.beforeGross + GRANT_600 <= BAND_15000 && (result.wantFive || result.wantTen)) {
           throw new Error(`second 600 crossed a bracket from ${coins(result.beforeGross)}: ${result.summary}`);
         }
-        if (result.wantFive || result.wantTen || result.wantTwenty) await shotJobs("ジョブズ税のお知らせ");
+        if (result.wantFive || result.wantTen) await shotJobs("ジョブズ税のお知らせ");
         ctx.note(`second grant chat: ${result.fresh.slice(-6).join(" | ").slice(0, 500)}`);
         return `${result.summary}; bracket notice not repeated unless this grant crossed`;
       },
@@ -761,34 +746,31 @@ export async function run(ctx) {
     );
 
     await ctx.step(
-      "jobs cross 12000",
+      "jobs cross 50000",
       async () => {
         const uuid = uuids.fugubot1;
         const before = readIncome(uuid);
         let payout = TOP_SLICE;
         let label = "100";
-        if (before.gross <= BAND_12000) {
-          payout = BAND_12000 - before.gross + TOP_SLICE;
+        if (before.gross <= BAND_50000) {
+          payout = BAND_50000 - before.gross + TOP_SLICE;
           label = grantAmount(payout);
         } else {
           ctx.note(
-            `fugubot1 gross ${coins(before.gross)} is already past 12000, so this grant stays in the 20% band and must not repeat the notice`
+            `fugubot1 gross ${coins(before.gross)} is already past 50000, so this grant stays in the 10% band and must not repeat the notice`
           );
         }
         const result = await grantSettled(bots.fugubot1, payout, label);
-        if (before.gross <= BAND_2000 && !result.wantFive) {
-          throw new Error(`crossing grant did not count as a 2000 cross: ${result.summary}`);
+        if (before.gross <= BAND_15000 && !result.wantFive) {
+          throw new Error(`crossing grant did not count as a 15000 cross: ${result.summary}`);
         }
-        if (before.gross <= BAND_6000 && !result.wantTen) {
-          throw new Error(`crossing grant did not count as a 6000 cross: ${result.summary}`);
+        if (before.gross <= BAND_50000 && !result.wantTen) {
+          throw new Error(`crossing grant did not count as a 50000 cross: ${result.summary}`);
         }
-        if (before.gross <= BAND_12000 && !result.wantTwenty) {
-          throw new Error(`crossing grant did not count as a 12000 cross: ${result.summary}`);
-        }
-        if (result.wantTwenty) await shotJobs("ジョブズ税のお知らせ");
+        if (result.wantTen) await shotJobs("ジョブズ税のお知らせ");
         if (!jobsShot) await shotJobs("ジョブズ税");
         ctx.note(`cross grant ${label} chat: ${result.fresh.slice(-6).join(" | ").slice(0, 500)}`);
-        if (result.afterGross > BAND_12000) {
+        if (result.afterGross > BAND_50000) {
           const mark = chatOf(bots.fugubot1).lines.length;
           await command(bots.fugubot1, "/tax", (text) => text.includes("今日の税（Jobs）") || text.includes("読めませんでした"));
           await until(
@@ -802,8 +784,8 @@ export async function run(ctx) {
             8_000
           );
           const text = chatOf(bots.fugubot1).lines.slice(mark).join("\n");
-          if (!text.includes("税 20% の段階です")) {
-            throw new Error(`missing 20% stage after the cross; saw ${text.slice(0, 400)}`);
+          if (!text.includes("税 10% の段階です")) {
+            throw new Error(`missing 10% stage after the cross; saw ${text.slice(0, 400)}`);
           }
         }
         return result.summary;
@@ -1191,11 +1173,8 @@ export async function run(ctx) {
               .find((line) => line.includes("取引成立") || line.includes("取引失敗")),
           20_000
         );
-        if (!result.includes("取引成立") || !result.includes("（半分は国庫へ）")) {
-          throw new Error(result);
-        }
-        if (!result.includes("2.00") || !result.includes("0.00")) {
-          throw new Error(`tax split missing from result: ${result}`);
+        if (!result.includes("取引成立") || !result.includes("非課税")) {
+          throw new Error(`expected tax-free trade result; got: ${result}`);
         }
         let after;
         try {
@@ -1207,7 +1186,7 @@ export async function run(ctx) {
               const recvDelta = now.player(recvId) - before.player(recvId);
               const treasuryDelta = now.treasury - before.treasury;
               const sinkDelta = now.sink - before.sink;
-              if (offerDelta === -TRADE_OFFER && recvDelta === 9_800 && treasuryDelta === 100 && sinkDelta === 100) {
+              if (offerDelta === -TRADE_OFFER && recvDelta === TRADE_OFFER && treasuryDelta === 0 && sinkDelta === 0) {
                 return { offerDelta, recvDelta, treasuryDelta, sinkDelta };
               }
               return null;
@@ -1220,7 +1199,7 @@ export async function run(ctx) {
             `${err.message}; offer ${majorFixed(now.player(offerId) - before.player(offerId))} `
               + `receiver ${majorFixed(now.player(recvId) - before.player(recvId))} `
               + `treasury ${majorFixed(now.treasury - before.treasury)} sink ${majorFixed(now.sink - before.sink)} `
-              + `(want -100.00 / +98.00 / +1.00 / +1.00); result=${result}`
+              + `(want -100.00 / +100.00 / +0.00 / +0.00); result=${result}`
           );
         }
         await ctx.shot(bots.fugubot2, "取引結果");

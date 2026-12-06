@@ -27,6 +27,22 @@ class TradeLogicTest {
     }
 
     @Test
+    void defaultTaxIsZeroPercentAndTaxFreeSettlementLineIsClean() throws Exception {
+        assertEquals(0, TradeLogic.DEFAULT_TAX_PERCENT);
+        assertEquals(0L, TradeLogic.taxMinor(10_000L, TradeLogic.DEFAULT_TAX_PERCENT));
+        assertEquals(10_000L, TradeLogic.netMinor(10_000L, TradeLogic.DEFAULT_TAX_PERCENT));
+        TradeLogic.SettlePlan plan = TradeLogic.SettlePlan.of(10_000L, 5_000L, 0);
+        assertEquals(0L, plan.leftTax());
+        assertEquals(0L, plan.rightTax());
+        assertEquals(10_000L, plan.leftNet());
+        assertEquals(5_000L, plan.rightNet());
+        assertTrue(plan.coinsInvolved());
+        assertEquals("税 0（対面直接取引は非課税）", TradeLogic.settlementTaxLine(0L, 0L, 2));
+        String yaml = Files.readString(Path.of("src/main/resources/config.yml"));
+        assertTrue(yaml.contains("tax-percent: 0"), yaml);
+    }
+
+    @Test
     void taxFloorTwoPercent() {
         assertEquals(0L, TradeLogic.taxMinor(0, 2));
         assertEquals(0L, TradeLogic.taxMinor(1, 2));
