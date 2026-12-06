@@ -1,7 +1,8 @@
 # B-198: Fugu Raid アイテム専用 16×16 ピクセルテクスチャ（全 31 種）
 
 作成: 2026-12-06  
-状態: **実装中**  
+完了: 2026-12-07  
+状態: **CLOSED PASS（2026-12-07・`main` 統合 `cd3adc75`）**  
 対象モジュール: `fugu-raid` / `distribution/resourcepack/fugu-gacha`（既存共有サーバーパック） / `docs`  
 ブランチ / worktree: `feat/b198-raid-item-textures` / `C:\fugu-wt\wt-b198-raid-item-textures`  
 レーン ID: `ses-b198-raid-item-textures`
