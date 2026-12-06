@@ -62,4 +62,5 @@ include(
     "fugu-jukebox-core",
     "fugu-jukebox",
     "fugu-lounge",
+    "fugu-fishing",
 )
