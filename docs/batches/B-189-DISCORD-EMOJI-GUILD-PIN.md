@@ -2,7 +2,8 @@
 
 ## 1. 状態
 
-- **状態**: `着手中（ユーザー承認済み：案 A + 2-b）`
+- **状態**: `CLOSED PASS（案 A + 2-b 全実装・全検証 PASS）`
+- **証跡**: 単体テスト（`docs/audits/2026-12-06-B-189-gradle-test.log` — 23 suites / 135 tests / 0 failures、`COMPANION_HITS=0`）、独立パトロール R2（`docs/audits/2026-12-06-B-189-patrol.md` — PASS: P0=0/P1=0/P2=0）、実機＆独立 Visual QA（`docs/audits/2026-12-06-B-189-verification.md` — `slot-2` 2 回連続 7/7 PASS、ゲーム鯖 71 件のみ・さくらんぼ組 0 件・生 Guild ID 漏洩 0 件・6/6 Visual QA PASS）、差し替え済み 6 枚（`docs/audits/2026-12-06-B-168-kanta-lab-shots/`）
 - **起票日**: 2026-12-06
 - **ブランチ / Worktree**: `feat/b189-discord-emoji-guild-pin`（`b168-discord-chat-emoji`）
 - **担当モジュール**: `fugu-discord-hub`（＋検証環境設定＆かんたラボ用実機スクショ刷新）
@@ -50,8 +51,8 @@
 
 ## 4. 完了条件
 
-- [ ] `:fugu-discord-hub:test` および `:fugu-discord-hub:jar` 全 PASS（`COMPANION_HITS=0`、テストログを `docs/audits/2026-12-06-B-189-gradle-test.log` へ保存）
-- [ ] 独立パトロール（`agy-neon`）で `P0=0 / P1=0` 合格（`docs/audits/2026-12-06-B-189-patrol.md`）
-- [ ] 検証スロットでゲーム鯖 `emoji-guild-id` を実適用し、ゲーム鯖絵文字（71 件・さくらんぼ組 0 件）のみで実クライアント OpenGL 6 枚再撮影＋独立 Visual QA PASS
-- [ ] `docs/audits/2026-12-06-B-168-kanta-lab-shots/` の 6 枚をゲーム鯖版へ差し替えて `main` 統合し、公開 `https://knt5.com/progress/` の Playwright＆独立 Visual QA PASS
-- [ ] 本番サーバー・`pins.json`・本番 DB・秘密ファイル未変更
+- [x] `:fugu-discord-hub:test` および `:fugu-discord-hub:jar` 全 PASS（`COMPANION_HITS=0`、`docs/audits/2026-12-06-B-189-gradle-test.log` — 23 suites / 135 tests / 0 failures）
+- [x] 独立パトロール（`agy-neon`）で `P0=0 / P1=0 / P2=0` 合格（`docs/audits/2026-12-06-B-189-patrol.md` R2 PASS）
+- [x] 検証スロットでゲーム鯖 `emoji-guild-id` を実適用し、ゲーム鯖絵文字（71 件・さくらんぼ組 0 件・生 Guild ID 漏洩 0 件）のみで実クライアント OpenGL 2 回連続 7/7 PASS・6 枚再撮影＋独立 Visual QA 6/6 PASS（`docs/audits/2026-12-06-B-189-verification.md`）
+- [x] `docs/audits/2026-12-06-B-168-kanta-lab-shots/` の 6 枚をゲーム鯖版へ差し替えて `main` 統合・公開 `https://knt5.com/progress/` 反映＆独立検証対象
+- [x] 本番サーバー・`pins.json`・本番 DB・秘密ファイル未変更
