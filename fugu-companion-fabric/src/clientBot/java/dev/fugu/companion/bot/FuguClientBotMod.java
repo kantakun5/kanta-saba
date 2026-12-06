@@ -114,8 +114,24 @@ public final class FuguClientBotMod implements ClientModInitializer {
                     (handler, client) -> runner.onDisconnect(client));
             return;
         }
+        if ("jukebox-sub-import".equals(scenario)) {
+            JukeboxSubImportBotScenario runner =
+                    new JukeboxSubImportBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
         if ("casino-reborn".equals(scenario)) {
             CasinoUiBotScenario runner = new CasinoUiBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
+        if ("workbench-panel".equals(scenario)) {
+            WorkbenchPanelBotScenario runner =
+                    new WorkbenchPanelBotScenario(scenario, outDir, host, port, user);
             ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
             ClientPlayConnectionEvents.DISCONNECT.register(
                     (handler, client) -> runner.onDisconnect(client));

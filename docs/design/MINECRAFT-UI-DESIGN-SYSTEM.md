@@ -225,7 +225,10 @@ public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, f
 
 ## 5. Paper サーバー側チェスト GUI（`/menu` 等）の統一ルール
 
-非 Mod プレイヤー向けおよびサーバー側 `Inventory` GUI は以下を維持する（`fugu-command-hub` `HubGui` / `GuiUtil` 準拠）：
+> **設計方針（2026-12-06 確定）**: サーバー参加には **Fugu Companion（Fabric 26.2 Mod）の導入が必須**（バニラ未導入では参加不可）。今後の新機能・UI も Companion 導入前提で設計してよく、**非 Mod 向け代替チェスト GUI の新規作成は必須としない**（新規画面は原則 §4 の Companion 専用画面 `Screen` / HUD として設計する）。  
+> 本節は、既存のサーバー側 `Inventory` GUI（`/menu` チェスト・各機能の `classic` コマンド・2-Bot 検証向け互換 GUI 等）を保守・必要時に追加する場合の統一ルールである。
+
+サーバー側 `Inventory` GUI は以下を維持する（`fugu-command-hub` `HubGui` / `GuiUtil` 準拠）：
 
 - **空き枠フィラー**: `GRAY_STAINED_GLASS_PANE`（空名・斜体解除）
 - **タイトル**: `NamedTextColor.GOLD`＋`BOLD`（例: `ふぐメニュー`）

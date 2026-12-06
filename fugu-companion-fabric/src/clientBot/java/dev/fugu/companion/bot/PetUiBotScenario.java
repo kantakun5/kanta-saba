@@ -4,12 +4,16 @@ import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.platform.Window;
 import dev.fugu.companion.client.CompanionHudState;
 import dev.fugu.companion.client.combat.CombatClientSettings;
+import dev.fugu.companion.client.combat.CombatHudLayout.HudPart;
+import dev.fugu.companion.client.combat.CombatHudLayout.HudPartConfig;
+import dev.fugu.companion.client.combat.CombatHudLayout.ScreenRect;
 import dev.fugu.companion.client.combat.CombatHudState;
 import dev.fugu.companion.client.pet.PetClientState;
 import dev.fugu.companion.client.pet.PetHudSnapshot;
 import dev.fugu.companion.client.pet.PetHudSnapshot.HudPetEntry;
 import dev.fugu.companion.client.pet.PetSnapshot;
 import dev.fugu.companion.client.pet.PetSnapshot.PetEntry;
+import dev.fugu.companion.fabric.client.CombatHudLayoutScreen;
 import dev.fugu.companion.fabric.client.McGuiChrome.McCreativeTabButton;
 import dev.fugu.companion.fabric.client.PetNetworking;
 import dev.fugu.companion.fabric.client.PetTerminalScreen;
@@ -23,6 +27,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Properties;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -57,6 +62,11 @@ public final class PetUiBotScenario {
         HUD_WORLD_WAIT,
         HUD_WORLD_POSE_SETTLE,
         HUD_WORLD_SHOT,
+        PET_HUD_EDITOR_OPEN_WAIT,
+        PET_HUD_EDITOR_SHOT,
+        PET_HUD_EDITOR_CUSTOMIZE,
+        PET_HUD_CUSTOM_LIVE_WAIT,
+        PET_HUD_CUSTOM_LIVE_SHOT,
         HUD_WORLD_POST,
         TERMINAL_OPEN_WAIT,
         OVERVIEW_SHOT,
@@ -189,6 +199,11 @@ public final class PetUiBotScenario {
             case HUD_WORLD_WAIT -> tickHudWorldWait(client);
             case HUD_WORLD_POSE_SETTLE -> startCleanWait(client, Phase.HUD_WORLD_SHOT);
             case HUD_WORLD_SHOT -> tickHudWorldShot(client, now);
+            case PET_HUD_EDITOR_OPEN_WAIT -> tickPetHudEditorOpenWait(client);
+            case PET_HUD_EDITOR_SHOT -> tickPetHudEditorShot(client);
+            case PET_HUD_EDITOR_CUSTOMIZE -> tickPetHudEditorCustomize(client);
+            case PET_HUD_CUSTOM_LIVE_WAIT -> tickPetHudCustomLiveWait(client);
+            case PET_HUD_CUSTOM_LIVE_SHOT -> tickPetHudCustomLiveShot(client, now);
             case HUD_WORLD_POST -> tickHudWorldPost(client);
             case TERMINAL_OPEN_WAIT -> tickTerminalOpenWait(client);
             case OVERVIEW_SHOT -> tickOverviewShot(client, now);
@@ -309,6 +324,132 @@ public final class PetUiBotScenario {
         prepareCleanFrame(client);
         captureScreenshot(client, "01-pet-world-hud-wolf-weapon.png");
         recordPass("pet_world_hud_wolf_weapon", "entries=" + hudEntriesObserved, now);
+        client.gui.setScreen(new CombatHudLayoutScreen(null, HudPart.PET_HUD));
+        subTicks = 0;
+        tickWait = 2;
+        phase = Phase.PET_HUD_EDITOR_OPEN_WAIT;
+    }
+
+    private void tickPetHudEditorOpenWait(Minecraft client) {
+        if (!(client.gui.screen() instanceof CombatHudLayoutScreen editor)
+                || editor.partRect(HudPart.PET_HUD) == null) {
+            subTicks++;
+            if (subTicks > 25) {
+                throw new IllegalStateException(
+                        "CombatHudLayoutScreen did not populate PET_HUD rect (screen="
+                                + client.gui.screen()
+                                + ")");
+            }
+            return;
+        }
+        assertNoOverlappingWidgets(editor, "CombatHudLayoutScreen");
+        ScreenRect petRect = editor.partRect(HudPart.PET_HUD);
+        for (AbstractWidget w : Screens.getWidgets(editor)) {
+            if (!w.visible) {
+                continue;
+            }
+            boolean overlapsToolbar =
+                    petRect.x() < w.getRight()
+                            && w.getX() < petRect.x() + petRect.width()
+                            && petRect.y() < w.getBottom()
+                            && w.getY() < petRect.y() + petRect.height();
+            if (overlapsToolbar) {
+                throw new IllegalStateException(
+                        "Default PET_HUD rect overlaps CombatHudLayoutScreen widget '" + w.getMessage().getString() + "'");
+            }
+        }
+        subTicks = 0;
+        startCleanWait(client, Phase.PET_HUD_EDITOR_SHOT);
+    }
+
+    private void tickPetHudEditorShot(Minecraft client) {
+        if (!(client.gui.screen() instanceof CombatHudLayoutScreen)) {
+            throw new IllegalStateException(
+                    "Lost CombatHudLayoutScreen before PET_HUD editor screenshot: " + client.gui.screen());
+        }
+        prepareCleanFrame(client);
+        captureScreenshot(client, "09-pet-hud-layout-editor.png");
+        tickWait = 2;
+        phase = Phase.PET_HUD_EDITOR_CUSTOMIZE;
+    }
+
+    private void tickPetHudEditorCustomize(Minecraft client) throws IOException {
+        if (!(client.gui.screen() instanceof CombatHudLayoutScreen editor)) {
+            throw new IllegalStateException(
+                    "Lost CombatHudLayoutScreen before PET_HUD drag: " + client.gui.screen());
+        }
+        CombatClientSettings settings = CombatClientSettings.get();
+        if (client.gameDirectory != null) {
+            settings.ensureLoaded(client.gameDirectory.toPath());
+        }
+        ScreenRect beforeRect = editor.partRect(HudPart.PET_HUD);
+        if (beforeRect == null) {
+            throw new IllegalStateException("Missing PET_HUD rect before drag");
+        }
+        HudPartConfig beforeDrag = settings.hudLayout(HudPart.PET_HUD);
+        double startX = beforeRect.x() + beforeRect.width() * 0.5;
+        double startY = beforeRect.y() + beforeRect.height() * 0.5;
+        double dragDx = 90.0;
+        double dragDy = 40.0;
+        MouseButtonInfo leftButton = new MouseButtonInfo(0, 0);
+        if (!editor.mouseClicked(new MouseButtonEvent(startX, startY, leftButton), false)) {
+            throw new IllegalStateException("mouseClicked did not select PET_HUD");
+        }
+        if (!editor.mouseDragged(
+                new MouseButtonEvent(startX + dragDx, startY + dragDy, leftButton),
+                dragDx,
+                dragDy)) {
+            throw new IllegalStateException("mouseDragged did not move PET_HUD");
+        }
+        if (!editor.mouseReleased(
+                new MouseButtonEvent(startX + dragDx, startY + dragDy, leftButton))) {
+            throw new IllegalStateException("mouseReleased did not finish PET_HUD drag");
+        }
+        HudPartConfig afterDrag = settings.hudLayout(HudPart.PET_HUD);
+        if (Math.abs(afterDrag.xRatio() - beforeDrag.xRatio()) < 0.01f
+                && Math.abs(afterDrag.yRatio() - beforeDrag.yRatio()) < 0.01f) {
+            throw new IllegalStateException(
+                    "Mouse drag did not update PET_HUD position (before="
+                            + beforeDrag
+                            + ", after="
+                            + afterDrag
+                            + ")");
+        }
+        settings.setHudLayout(HudPart.PET_HUD, new HudPartConfig(0.85f, 0.75f, 0.98f, 0.14f));
+        verifyPetHudProperties(client, 0.85f, 0.75f, 0.98f, 0.14f);
+        client.gui.setScreen(null);
+        subTicks = 0;
+        tickWait = 3;
+        phase = Phase.PET_HUD_CUSTOM_LIVE_WAIT;
+    }
+
+    private void tickPetHudCustomLiveWait(Minecraft client) {
+        if (client.gui.screen() != null) {
+            client.gui.setScreen(null);
+            return;
+        }
+        if (!PetClientState.get().shouldRenderHud()) {
+            subTicks++;
+            if (subTicks > 30) {
+                throw new IllegalStateException("PetStatusHudOverlay did not remain active after HUD editor close");
+            }
+            return;
+        }
+        subTicks = 0;
+        startCleanWait(client, Phase.PET_HUD_CUSTOM_LIVE_SHOT);
+    }
+
+    private void tickPetHudCustomLiveShot(Minecraft client, long now) {
+        if (client.gui.screen() != null) {
+            throw new IllegalStateException("Unexpected screen open during custom pet HUD shot");
+        }
+        prepareCleanFrame(client);
+        captureScreenshot(client, "10-pet-world-hud-custom.png");
+        recordPass(
+                "pet_hud_editor_and_custom_live",
+                "dragged+persisted scale=0.85 opacity=0.75 x=0.98 y=0.14",
+                now);
+        CombatClientSettings.get().resetHudPart(HudPart.PET_HUD);
         tickWait = 2;
         phase = Phase.HUD_WORLD_POST;
     }
@@ -944,6 +1085,104 @@ public final class PetUiBotScenario {
                         + (client.gui.screen() == null
                                 ? "null"
                                 : client.gui.screen().getClass().getSimpleName()));
+    }
+
+    private static void verifyPetHudProperties(
+            Minecraft client,
+            float expectedScale,
+            float expectedOpacity,
+            float expectedX,
+            float expectedY)
+            throws IOException {
+        if (client.gameDirectory == null) {
+            throw new IllegalStateException("gameDirectory is null");
+        }
+        Path propsFile =
+                client.gameDirectory
+                        .toPath()
+                        .resolve("config")
+                        .resolve("fugu-companion")
+                        .resolve("combat.properties");
+        if (!Files.isRegularFile(propsFile)) {
+            throw new IllegalStateException("Missing combat.properties at " + propsFile);
+        }
+        Properties p = new Properties();
+        try (var in = Files.newInputStream(propsFile)) {
+            p.load(in);
+        }
+        assertPropClose(p, "hudPetScale", expectedScale);
+        assertPropClose(p, "hudPetOpacity", expectedOpacity);
+        assertPropClose(p, "hudPetX", expectedX);
+        assertPropClose(p, "hudPetY", expectedY);
+    }
+
+    private static void assertPropClose(Properties p, String key, float expected) {
+        String raw = p.getProperty(key);
+        if (raw == null || raw.isBlank()) {
+            throw new IllegalStateException("Missing property " + key + " in combat.properties");
+        }
+        float actual = Float.parseFloat(raw.trim());
+        if (Math.abs(actual - expected) > 1e-4f) {
+            throw new IllegalStateException(
+                    "combat.properties " + key + " expected " + expected + " got " + raw);
+        }
+    }
+
+    private static void assertNoOverlappingWidgets(Screen screen, String label) {
+        List<AbstractWidget> visible = new ArrayList<>();
+        for (AbstractWidget w : Screens.getWidgets(screen)) {
+            if (!w.visible) {
+                continue;
+            }
+            if (w.getWidth() <= 0
+                    || w.getHeight() <= 0
+                    || w.getX() < 0
+                    || w.getY() < 0
+                    || w.getRight() > screen.width
+                    || w.getBottom() > screen.height) {
+                throw new IllegalStateException(
+                        String.format(
+                                Locale.ROOT,
+                                "%s widget '%s' out of bounds (%d,%d,%dx%d) screen=(%dx%d)",
+                                label,
+                                w.getMessage().getString(),
+                                w.getX(),
+                                w.getY(),
+                                w.getWidth(),
+                                w.getHeight(),
+                                screen.width,
+                                screen.height));
+            }
+            visible.add(w);
+        }
+        for (int i = 0; i < visible.size(); i++) {
+            AbstractWidget a = visible.get(i);
+            for (int j = i + 1; j < visible.size(); j++) {
+                AbstractWidget b = visible.get(j);
+                boolean overlaps =
+                        a.getX() < b.getRight()
+                                && b.getX() < a.getRight()
+                                && a.getY() < b.getBottom()
+                                && b.getY() < a.getBottom();
+                if (overlaps) {
+                    throw new IllegalStateException(
+                            String.format(
+                                    Locale.ROOT,
+                                    "%s widgets overlap: '%s' (%d,%d,%dx%d) vs '%s' (%d,%d,%dx%d)",
+                                    label,
+                                    a.getMessage().getString(),
+                                    a.getX(),
+                                    a.getY(),
+                                    a.getWidth(),
+                                    a.getHeight(),
+                                    b.getMessage().getString(),
+                                    b.getX(),
+                                    b.getY(),
+                                    b.getWidth(),
+                                    b.getHeight()));
+                }
+            }
+        }
     }
 
     private static void verifyTerminalTabChrome(PetTerminalScreen screen) {

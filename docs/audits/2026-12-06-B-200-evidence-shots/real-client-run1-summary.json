@@ -1,0 +1,158 @@
+{
+    "scenario":  "workbench-panel",
+    "slot":  "slot-2",
+    "target":  "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-2",
+    "serverPort":  1124,
+    "rconPort":  25576,
+    "botUser":  "fugubot1",
+    "timeoutSec":  180,
+    "pass":  true,
+    "timedOut":  false,
+    "botPrepared":  true,
+    "botJoinedAt":  "2026-12-06T15:16:16.3912946Z",
+    "clientExitCode":  0,
+    "reportFound":  true,
+    "reportPass":  true,
+    "reportError":  null,
+    "report":  {
+                   "scenario":  "workbench-panel",
+                   "pass":  true,
+                   "status":  "PASS",
+                   "host":  "127.0.0.1",
+                   "port":  "1124",
+                   "user":  "fugubot1",
+                   "durationMs":  12077,
+                   "craftCountBefore":  194,
+                   "craftCountAfter":  195,
+                   "workbenchTitleBefore":  "作業台 Lv.4 (194/300)",
+                   "workbenchTitleAfter":  "作業台 Lv.4 (195/300)",
+                   "menuCraftSubtitle":  "作業台 Lv.4（195/300・あと105個）",
+                   "error":  null,
+                   "steps":  [
+                                 {
+                                     "name":  "00_join_and_sync",
+                                     "status":  "PASS",
+                                     "detail":  "craft_wb_s2c \u0026 hub hello synced on join (lv=4, count=194)",
+                                     "durationMs":  6644
+                                 },
+                                 {
+                                     "name":  "01_workbench_panel_open",
+                                     "status":  "PASS",
+                                     "detail":  "title=作業台 Lv.4 (194/300) count=194 leftPos=232",
+                                     "durationMs":  1737
+                                 },
+                                 {
+                                     "name":  "02_workbench_recipe_book_open",
+                                     "status":  "PASS",
+                                     "detail":  "leftPos shifted 232 -\u003e 309",
+                                     "durationMs":  656
+                                 },
+                                 {
+                                     "name":  "03_workbench_after_craft_live_sync",
+                                     "status":  "PASS",
+                                     "detail":  "count 194 -\u003e 195, title=作業台 Lv.4 (195/300)",
+                                     "durationMs":  1293
+                                 },
+                                 {
+                                     "name":  "04_workbench_panel_collapsed",
+                                     "status":  "PASS",
+                                     "detail":  "Side panel collapsed cleanly to Lv chip",
+                                     "durationMs":  401
+                                 },
+                                 {
+                                     "name":  "05_workbench_jump_to_menu_craftlevel",
+                                     "status":  "PASS",
+                                     "detail":  "Direct jump to /menu craftlevel succeeded (subtitle=作業台 Lv.4（195/300・あと105個）)",
+                                     "durationMs":  946
+                                 },
+                                 {
+                                     "name":  "cleanup_and_verify",
+                                     "status":  "PASS",
+                                     "detail":  "5 screenshots verified (\u003e10KB) and world cleaned up",
+                                     "durationMs":  400
+                                 }
+                             ],
+                   "screenshots":  [
+                                       {
+                                           "name":  "01-workbench-panel-open.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b199-companion-required-gate\\distribution\\spikes\\evidence\\real-client\\20261207-001523-slot-2-p29320-workbench-panel\\01-workbench-panel-open.png",
+                                           "bytes":  234293
+                                       },
+                                       {
+                                           "name":  "02-workbench-recipe-book-open.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b199-companion-required-gate\\distribution\\spikes\\evidence\\real-client\\20261207-001523-slot-2-p29320-workbench-panel\\02-workbench-recipe-book-open.png",
+                                           "bytes":  198215
+                                       },
+                                       {
+                                           "name":  "03-workbench-after-craft-live-sync.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b199-companion-required-gate\\distribution\\spikes\\evidence\\real-client\\20261207-001523-slot-2-p29320-workbench-panel\\03-workbench-after-craft-live-sync.png",
+                                           "bytes":  220525
+                                       },
+                                       {
+                                           "name":  "04-workbench-panel-collapsed.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b199-companion-required-gate\\distribution\\spikes\\evidence\\real-client\\20261207-001523-slot-2-p29320-workbench-panel\\04-workbench-panel-collapsed.png",
+                                           "bytes":  219236
+                                       },
+                                       {
+                                           "name":  "05-workbench-jump-to-menu-craftlevel.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b199-companion-required-gate\\distribution\\spikes\\evidence\\real-client\\20261207-001523-slot-2-p29320-workbench-panel\\05-workbench-jump-to-menu-craftlevel.png",
+                                           "bytes":  198638
+                                       }
+                                   ]
+               },
+    "screenshotCount":  5,
+    "screenshots":  [
+                        {
+                            "name":  "01-workbench-panel-open.png",
+                            "bytes":  234293,
+                            "relativePath":  "01-workbench-panel-open.png"
+                        },
+                        {
+                            "name":  "02-workbench-recipe-book-open.png",
+                            "bytes":  198215,
+                            "relativePath":  "02-workbench-recipe-book-open.png"
+                        },
+                        {
+                            "name":  "03-workbench-after-craft-live-sync.png",
+                            "bytes":  220525,
+                            "relativePath":  "03-workbench-after-craft-live-sync.png"
+                        },
+                        {
+                            "name":  "04-workbench-panel-collapsed.png",
+                            "bytes":  219236,
+                            "relativePath":  "04-workbench-panel-collapsed.png"
+                        },
+                        {
+                            "name":  "05-workbench-jump-to-menu-craftlevel.png",
+                            "bytes":  198638,
+                            "relativePath":  "05-workbench-jump-to-menu-craftlevel.png"
+                        }
+                    ],
+    "logOffset":  34018,
+    "serverErrorCount":  0,
+    "serverFuguErrorCount":  0,
+    "excludedKnownVerifyErrorCount":  0,
+    "serverErrorLines":  [
+
+                         ],
+    "restoredFromPrevious":  false,
+    "previousRestoreOk":  false,
+    "exposureNote":  "no tunnel config pointed at port 1124",
+    "requireCompanion":  true,
+    "companionGateVerified":  true,
+    "companionGateNote":  "gateEnabled=True configureAccepted=True legacyFailOpen=False",
+    "restore":  {
+                    "configByteMatch":  true,
+                    "opsSha256After":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "restoreOk":  true,
+                    "opsSha256Before":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "opsJsonMatch":  true,
+                    "propertiesSha256Before":  "d9f160c30a1e0dc3847d78ce278b51041ba063f9938bc43bbfe4e1ffa0ef261d",
+                    "error":  null,
+                    "propertiesSha256After":  "d9f160c30a1e0dc3847d78ce278b51041ba063f9938bc43bbfe4e1ffa0ef261d",
+                    "propertiesByteMatch":  true,
+                    "attempted":  true
+                },
+    "fatalError":  null,
+    "finishedAt":  "2026-12-06T15:16:28.7409764Z"
+}

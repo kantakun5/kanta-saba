@@ -1,12 +1,10 @@
-# Companion-required smoke helper (CLEANUP B1)
+# Companion-required toggle helper (B-200: configuration-phase hello wired; default is companion-required=true)
 # Usage:
 #   1) Stop the server
-#   2) powershell -File ...\smoke-companion-required.ps1 -Enable
-#   3) Start server, join with vanilla client → expect kick "Fugu Companion required: MISSING_MOD"
-#   4) Stop server
-#   5) powershell -File ...\smoke-companion-required.ps1 -Restore
-#   6) Start server, confirm join works again
-#   7) Fill evidence JSON under spikes/evidence/s0-s3-cleanup/
+#   2) powershell -File ...\smoke-companion-required.ps1 -Target <verify-dir> -Enable
+#   3) Start server: vanilla client is kicked with "[Fugu Companion required: MISSING_MOD]" before world join,
+#      while FuguCompanion Fabric client passes configuration-phase hello ("CONFIGURE accept")
+#   4) To disable temporarily on verify slot: -Restore
 
 param(
   [string]$Target = "C:\Users\12100f\Desktop\26.2",

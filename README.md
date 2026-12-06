@@ -2,6 +2,8 @@
 
 Minecraft Java Edition 26.2 / Paper + Fabric Companion monorepo。
 
+サーバー参加には **Fugu Companion（Fabric 26.2 Mod）の導入が必須**（バニラ未導入では参加不可。今後の新機能・UI も Companion 導入前提で設計してよく、非 Mod 向け代替チェスト GUI の新規作成は必須としない）。
+
 ## はじめに（入口案内）
 
 AI エージェント・開発者が最初に確認する入口文書です。
@@ -79,7 +81,7 @@ cd C:\fugu-work
 |---|---|
 | `fugu-companion-bridge` | Companion handshake (server) |
 | `fugu-companion-client` | Companion 共有 HUD / 戦闘・ルーン・ショップ契約 & codec |
-| `fugu-companion-fabric` | Fabric Companion Mod（`src/clientBot/` に実クライアント Bot を隔離） |
+| `fugu-companion-fabric` | 参加必須クライアント Mod（Fabric Companion Mod・`src/clientBot/` に実クライアント Bot を隔離） |
 | `fugu-media-gateway` | S9 外部 MediaGateway（画像/GIF/WebP 送受信・圧縮） |
 | `fugu-media-bridge` | S9 MediaGateway Paper bridge（メタデータのみ） |
 
@@ -138,4 +140,5 @@ cd C:\fugu-work
 
 Production `ACTIVE`（フル D-022）は dual human approval 等を要求。  
 現行の薄いサーバー仕上げは **ファイル controller snapshot = ACTIVE** で経済を開く（設計フルセットではない）。  
+参加は **Fugu Companion 必須（`companion-required: true` 既定）**。`B-200`（2026-12-07・`main` 統合 `030feea2`）で Paper/Fabric 26.2 の configuration-phase hello ゲートを実装＆実機 2 回連続検証済み。  
 本番 `C:\Users\12100f\Desktop\26.2 - コピー` はユーザーの明示 OK がある会話でのみ変更可。
