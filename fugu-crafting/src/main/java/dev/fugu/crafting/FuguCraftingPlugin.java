@@ -5,6 +5,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class FuguCraftingPlugin extends JavaPlugin {
     private RerollService rerollService;
     private WorkbenchLevelDisplay workbenchDisplay;
+    private WorkbenchCompanionSync workbenchSync;
     private Runnable hubPanelCleanup;
 
     @Override
@@ -19,12 +20,15 @@ public final class FuguCraftingPlugin extends JavaPlugin {
         AffixRoller roller = new AffixRoller();
         this.rerollService = new RerollService(this, tables, rerollConfig, items, progress, economy, roller);
         this.workbenchDisplay = new WorkbenchLevelDisplay(this, tables, progress);
+        this.workbenchSync = new WorkbenchCompanionSync(this, tables, progress);
         CraftGui craftGui = new CraftGui(this, tables, rerollConfig, items, progress, economy, rerollService);
 
+        getServer().getMessenger().registerOutgoingPluginChannel(this, WorkbenchSyncProtocol.CHANNEL);
         getServer()
                 .getPluginManager()
-                .registerEvents(new CraftListener(this, tables, items, progress, workbenchDisplay), this);
+                .registerEvents(new CraftListener(this, tables, items, progress, workbenchDisplay, workbenchSync), this);
         getServer().getPluginManager().registerEvents(workbenchDisplay, this);
+        getServer().getPluginManager().registerEvents(workbenchSync, this);
         getServer().getPluginManager().registerEvents(new PreserveListener(items), this);
         getServer().getPluginManager().registerEvents(new EffectListener(items, tables, keys), this);
         getServer().getPluginManager().registerEvents(new LoreGuardListener(this, items), this);
@@ -49,6 +53,12 @@ public final class FuguCraftingPlugin extends JavaPlugin {
             }
             hubPanelCleanup = null;
         }
+        try {
+            getServer().getMessenger().unregisterOutgoingPluginChannel(this, WorkbenchSyncProtocol.CHANNEL);
+        } catch (RuntimeException ignored) {
+            // Messenger may already be torn down on shutdown.
+        }
+        workbenchSync = null;
         if (workbenchDisplay != null) {
             workbenchDisplay.shutdown();
             workbenchDisplay = null;

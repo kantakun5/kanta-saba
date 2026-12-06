@@ -52,8 +52,8 @@ public final class HubNetworking {
                 .orElse("dev");
     }
 
-    public static void sendOpenRequest() {
-        sendC2s(HubProtocolClient.encodeOpenRequest());
+    public static boolean sendOpenRequest() {
+        return sendC2s(HubProtocolClient.encodeOpenRequest());
     }
 
     public static void sendRefreshRequest() {
@@ -88,17 +88,19 @@ public final class HubNetworking {
         sendC2s(HubProtocolClient.encodePanelAction(id, action, input));
     }
 
-    private static void sendC2s(byte[] data) {
+    private static boolean sendC2s(byte[] data) {
         try {
             if (data == null || data.length == 0 || data.length > HubProtocolClient.MAX_C2S_BYTES) {
-                return;
+                return false;
             }
             if (!ClientPlayNetworking.canSend(C2sPayload.TYPE)) {
-                return;
+                return false;
             }
             ClientPlayNetworking.send(new C2sPayload(data));
+            return true;
         } catch (Exception ex) {
             LOG.debug("hub c2s send failed err={}", ex.getClass().getSimpleName());
+            return false;
         }
     }
 

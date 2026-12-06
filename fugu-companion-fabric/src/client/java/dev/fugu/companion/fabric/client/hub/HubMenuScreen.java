@@ -103,9 +103,15 @@ public final class HubMenuScreen extends Screen {
     private HubLayoutMath.Rect inspPinRect = EMPTY_RECT;
     private HubLayoutMath.Rect inspRefreshRect = EMPTY_RECT;
     private HubLayoutMath.Rect inspExecRect = EMPTY_RECT;
+    private boolean openNarrowInspectorPending;
 
     public HubMenuScreen() {
+        this(false);
+    }
+
+    public HubMenuScreen(boolean openNarrowInspectorOnInit) {
         super(Component.literal("ふぐメニュー"));
+        this.openNarrowInspectorPending = openNarrowInspectorOnInit;
     }
 
     @Override
@@ -155,8 +161,20 @@ public final class HubMenuScreen extends Screen {
         addRenderableWidget(panelInputBox);
 
         ensureValidSelection();
+        if (openNarrowInspectorPending) {
+            openNarrowInspectorPending = false;
+            focusCurrentSelectionOnNarrow();
+        }
         maybeAutoInspectSelected();
         syncPanelInputBoxState(true);
+    }
+
+    public void focusCurrentSelectionOnNarrow() {
+        HubMenuState state = HubClientMod.state();
+        if (layout != null && !layout.twoPane() && state.selectedEntry().isPresent()) {
+            state.setNarrowInspectorOpen(true);
+            syncPanelInputBoxState(true);
+        }
     }
 
     public void onSnapshotUpdated() {

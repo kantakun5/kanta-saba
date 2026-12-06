@@ -256,4 +256,50 @@ class HubMenuStateTest {
         assertNull(state.activePanelView());
         assertNull(state.loadingEntryId());
     }
+
+    @Test
+    void focusEntrySelectsVisibleOnHomeOrSwitchesToCategoryTab() {
+        HubMenuState state = new HubMenuState();
+        assertFalse(state.focusEntry("shop"));
+
+        state.applyOpenMenu(sampleSnapshot(0));
+        state.setSearchQuery("はんと");
+        // shop is default-pinned on home -> stays on home tab, clears search, selects shop.
+        assertTrue(state.focusEntry("shop"));
+        assertEquals(HubMenuState.HOME_TAB, state.activeTab());
+        assertEquals("", state.searchQuery());
+        assertEquals("shop", state.selectedEntryId());
+        assertEquals("shop", state.selectedEntry().orElseThrow().id());
+
+        // When on a tab where gacha is not visible -> switches to its category tab (casino) and selects it.
+        state.setActiveTab("gear");
+        assertTrue(state.focusEntry("gacha"));
+        assertEquals("casino", state.activeTab());
+        assertEquals("gacha", state.selectedEntryId());
+        assertEquals("gacha", state.selectedEntry().orElseThrow().id());
+
+        // Unknown or blank id fails cleanly without disturbing selection.
+        assertFalse(state.focusEntry("unknown_id"));
+        assertFalse(state.focusEntry(""));
+        assertFalse(state.focusEntry(null));
+        assertEquals("gacha", state.selectedEntryId());
+
+        // Entry whose category is not a valid tab must fail atomically without mutating state.
+        HubMenuModel.Dashboard dash =
+                new HubMenuModel.Dashboard("1,000 円", true, 0, 1, 1, 1, "オーバーワールド");
+        HubMenuModel.MenuSnapshot orphanSnap =
+                new HubMenuModel.MenuSnapshot(
+                        "gear",
+                        dash,
+                        List.of(new HubMenuModel.Category("gear", "装備", "装備", "minecraft:bundle", "adventure", "装備")),
+                        List.of(
+                                new HubMenuModel.Entry("bag", "gear", "minecraft:bundle", "ITEM", "バッグ", "バッグ", "バッグ", "bag", "/bag", false, true),
+                                new HubMenuModel.Entry("orphan", "missing_cat", "minecraft:paper", "ITEM", "孤立", "孤立", "孤立", "orphan", "/orphan", false, false)));
+        state.applyOpenMenu(orphanSnap);
+        state.setSearchQuery("bag");
+        assertFalse(state.focusEntry("orphan"));
+        assertEquals("gear", state.activeTab());
+        assertEquals("bag", state.searchQuery());
+        assertEquals("bag", state.selectedEntryId());
+    }
 }
