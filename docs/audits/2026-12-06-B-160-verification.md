@@ -65,8 +65,26 @@
   - エンチャント・金床修理・砥石・鍛冶台ネザライト強化での付加および `affix_rerolls` 引き継ぎ
   - `/craftlevel` による 54 枠 `/menu` 準拠 GUI 起動＋チャット要約互換、`/craftlevel help` 全 12 種出力
   - GUI からの「効果だけリロール」100% SINK 課金・残高減算・`craft_count` 不変・`affix_rerolls` 増加＆金床後維持
-- **単体テスト＋独立パトロール検証済み（実クライアント目視・実戦手触りはユーザー確認待ち）**:
-  - 54 枠 GUI の実クライアント視覚手触り（メイン画面・12 種図鑑・Lv1〜5 確率表・ツールチップ見た目）
+---
+
+## 5. 実クライアント OpenGL 撮影＆独立 Visual QA（2026-12-06 追記）
+
+- **実行環境**: `slot-1`（`C:\Users\12100f\Desktop\26.2`、`127.0.0.1:1123`、Paper `26.2-87`）＋ 実 Minecraft 26.2 Fabric クライアント（`real-client-test.ps1 -Scenario craft-affix-v2`、一時隔離 worktree で実行・`main` の `fugu-companion-fabric` は未変更）。
+- **実機結果**: `CLIENT exit=0`, `reportPass=True`, `screenshots=7`, `fuguErrors=0`, `properties/ops SHA-256 match=True`。
+  - 実作業台クラフト: 鉄の剣（`レア / 会心+ 8% / 攻撃速度+ 8%`）、鉄ヘルメット（`コモン / 最大体力+ 2%`）
+  - GUI 実リロール: `[付け直し] 効果だけリロール: レア → レア（会心+ 8% / 攻撃+ 4% / 消費: 1,500 コイン）`、残高 `¥175,260.82 → ¥173,760.82`（`-1,500.00`）、HUD ATK `6 → 6.2`、`付け直し回数: 0 回 → 1 回`
+- **証拠スクリーンショット（7 枚、`docs/audits/2026-12-06-B-160-evidence-shots/real-client/`）**:
+  1. [01-craftlevel-main-hover-item.png](2026-12-06-B-160-evidence-shots/real-client/01-craftlevel-main-hover-item.png)
+  2. [02-craftlevel-hover-full-reroll.png](2026-12-06-B-160-evidence-shots/real-client/02-craftlevel-hover-full-reroll.png)
+  3. [03-craftlevel-hover-keep-reroll.png](2026-12-06-B-160-evidence-shots/real-client/03-craftlevel-hover-keep-reroll.png)
+  4. [04-craftlevel-catalog-12.png](2026-12-06-B-160-evidence-shots/real-client/04-craftlevel-catalog-12.png)
+  5. [05-craftlevel-odds.png](2026-12-06-B-160-evidence-shots/real-client/05-craftlevel-odds.png)
+  6. [06-craftlevel-after-reroll.png](2026-12-06-B-160-evidence-shots/real-client/06-craftlevel-after-reroll.png)
+  7. [07-craftlevel-chat-and-help.png](2026-12-06-B-160-evidence-shots/real-client/07-craftlevel-chat-and-help.png)
+- **独立マルチモーダル Visual QA（Claude Opus 5.5 High）**: **PASS（条件付き：P0: 0 / P1: 1 / P2: 8）** — [2026-12-06-B-160-visual-qa.md](2026-12-06-B-160-visual-qa.md)
+  - P1-1: 「レア（レア）」等の「レア」／「レアリティ」表記混在（文言調整候補）
+
+- **引き続きユーザー手触り・実戦確認待ち**:
   - Rare / Epic / Legendary 作成・リロール時の音・パーティクル体感、および Epic/Legendary 全体リロール時の 2 クリック確認操作感
   - 実戦戦闘での `defense` 上限 20% 軽減・`crit` 1.35 倍発動（近接＆矢着弾・`THORNS`/自射矢除外）・`health`/`knockback`/`reach` の実プレイ体感
   - `FuguCore` 停止中／未導入時のリロール案内、および課金後アイテム移動・切断時の自動返金挙動

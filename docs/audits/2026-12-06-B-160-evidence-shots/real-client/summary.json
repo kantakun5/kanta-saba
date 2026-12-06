@@ -1,0 +1,195 @@
+{
+    "scenario":  "craft-affix-v2",
+    "slot":  "slot-1",
+    "target":  "C:\\Users\\12100f\\Desktop\\26.2",
+    "serverPort":  1123,
+    "rconPort":  25575,
+    "botUser":  "fugubot1",
+    "timeoutSec":  180,
+    "pass":  true,
+    "timedOut":  false,
+    "botPrepared":  true,
+    "botJoinedAt":  "2026-12-06T01:25:42.4300941Z",
+    "clientExitCode":  0,
+    "reportFound":  true,
+    "reportPass":  true,
+    "reportError":  null,
+    "report":  {
+                   "scenario":  "craft-affix-v2",
+                   "pass":  true,
+                   "status":  "PASS",
+                   "user":  "fugubot1",
+                   "target":  "127.0.0.1:1123",
+                   "error":  null,
+                   "startedAtMs":  1796520337178,
+                   "finishedAtMs":  1796520348151,
+                   "elapsedMs":  10973,
+                   "metrics":  {
+                                   "helmetSlot":  10,
+                                   "hoveredSlotIndex":  20,
+                                   "swordBeforeLore":  "レアリティ: レア | 会心+ 8% | 攻撃速度+ 8%",
+                                   "swordAfterLore":  "レアリティ: レア | 会心+ 8% | 攻撃+ 4% |  | 選択スロット: メインハンド (ホットバー 1) | 付け直し回数: 1 回",
+                                   "rerollChatLine":  "[付け直し] 効果だけリロール: レア → レア（会心+ 8% / 攻撃+ 4% / 消費: 1,500 コイン）"
+                               },
+                   "steps":  [
+                                 {
+                                     "name":  "craft_real_iron_sword",
+                                     "status":  "PASS",
+                                     "detail":  "hotbar0=IRON_SWORD lore=レアリティ: レア | 会心+ 8% | 攻撃速度+ 8%",
+                                     "durationMs":  6775
+                                 },
+                                 {
+                                     "name":  "craft_real_iron_helmet",
+                                     "status":  "PASS",
+                                     "detail":  "slot=10 lore=レアリティ: コモン | 最大体力+ 2%",
+                                     "durationMs":  450
+                                 },
+                                 {
+                                     "name":  "craftlevel_main_hover_item",
+                                     "status":  "PASS",
+                                     "detail":  "slot20=レアリティ: レア | 会心+ 8% | 攻撃速度+ 8% |  | 選択スロット: メインハンド (ホットバー 1) | 付け直し回数: 0 回",
+                                     "durationMs":  600
+                                 },
+                                 {
+                                     "name":  "craftlevel_hover_full_reroll",
+                                     "status":  "PASS",
+                                     "detail":  "slot22=全体リロール",
+                                     "durationMs":  250
+                                 },
+                                 {
+                                     "name":  "craftlevel_hover_keep_reroll",
+                                     "status":  "PASS",
+                                     "detail":  "slot24=効果だけリロール",
+                                     "durationMs":  256
+                                 },
+                                 {
+                                     "name":  "craftlevel_catalog_12",
+                                     "status":  "PASS",
+                                     "detail":  "slot23=会心+",
+                                     "durationMs":  401
+                                 },
+                                 {
+                                     "name":  "craftlevel_odds",
+                                     "status":  "PASS",
+                                     "detail":  "slot22=作業台 Lv3（現在）",
+                                     "durationMs":  540
+                                 },
+                                 {
+                                     "name":  "craftlevel_after_reroll",
+                                     "status":  "PASS",
+                                     "detail":  "chat=[付け直し] 効果だけリロール: レア → レア（会心+ 8% / 攻撃+ 4% / 消費: 1,500 コイン） slot20=レアリティ: レア | 会心+ 8% | 攻撃+ 4% |  | 選択スロット: メインハンド (ホットバー 1) | 付け直し回数: 1 回",
+                                     "durationMs":  600
+                                 },
+                                 {
+                                     "name":  "craftlevel_chat_and_help",
+                                     "status":  "PASS",
+                                     "detail":  "captured ChatScreen with /craftlevel summary, [付け直し] result, and 12-affix help",
+                                     "durationMs":  659
+                                 },
+                                 {
+                                     "name":  "cleanup",
+                                     "status":  "PASS",
+                                     "detail":  "crafting table removed and inventory restored",
+                                     "durationMs":  442
+                                 }
+                             ],
+                   "screenshots":  [
+                                       {
+                                           "name":  "01-craftlevel-main-hover-item.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b160-real-client-shots\\distribution\\spikes\\evidence\\real-client\\20261206-102446-slot-1-p27040-craft-affix-v2\\01-craftlevel-main-hover-item.png",
+                                           "bytes":  234706
+                                       },
+                                       {
+                                           "name":  "02-craftlevel-hover-full-reroll.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b160-real-client-shots\\distribution\\spikes\\evidence\\real-client\\20261206-102446-slot-1-p27040-craft-affix-v2\\02-craftlevel-hover-full-reroll.png",
+                                           "bytes":  233225
+                                       },
+                                       {
+                                           "name":  "03-craftlevel-hover-keep-reroll.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b160-real-client-shots\\distribution\\spikes\\evidence\\real-client\\20261206-102446-slot-1-p27040-craft-affix-v2\\03-craftlevel-hover-keep-reroll.png",
+                                           "bytes":  226282
+                                       },
+                                       {
+                                           "name":  "04-craftlevel-catalog-12.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b160-real-client-shots\\distribution\\spikes\\evidence\\real-client\\20261206-102446-slot-1-p27040-craft-affix-v2\\04-craftlevel-catalog-12.png",
+                                           "bytes":  221248
+                                       },
+                                       {
+                                           "name":  "05-craftlevel-odds.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b160-real-client-shots\\distribution\\spikes\\evidence\\real-client\\20261206-102446-slot-1-p27040-craft-affix-v2\\05-craftlevel-odds.png",
+                                           "bytes":  226895
+                                       },
+                                       {
+                                           "name":  "06-craftlevel-after-reroll.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b160-real-client-shots\\distribution\\spikes\\evidence\\real-client\\20261206-102446-slot-1-p27040-craft-affix-v2\\06-craftlevel-after-reroll.png",
+                                           "bytes":  223412
+                                       },
+                                       {
+                                           "name":  "07-craftlevel-chat-and-help.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b160-real-client-shots\\distribution\\spikes\\evidence\\real-client\\20261206-102446-slot-1-p27040-craft-affix-v2\\07-craftlevel-chat-and-help.png",
+                                           "bytes":  450384
+                                       }
+                                   ]
+               },
+    "screenshotCount":  7,
+    "screenshots":  [
+                        {
+                            "name":  "01-craftlevel-main-hover-item.png",
+                            "bytes":  234706,
+                            "relativePath":  "01-craftlevel-main-hover-item.png"
+                        },
+                        {
+                            "name":  "02-craftlevel-hover-full-reroll.png",
+                            "bytes":  233225,
+                            "relativePath":  "02-craftlevel-hover-full-reroll.png"
+                        },
+                        {
+                            "name":  "03-craftlevel-hover-keep-reroll.png",
+                            "bytes":  226282,
+                            "relativePath":  "03-craftlevel-hover-keep-reroll.png"
+                        },
+                        {
+                            "name":  "04-craftlevel-catalog-12.png",
+                            "bytes":  221248,
+                            "relativePath":  "04-craftlevel-catalog-12.png"
+                        },
+                        {
+                            "name":  "05-craftlevel-odds.png",
+                            "bytes":  226895,
+                            "relativePath":  "05-craftlevel-odds.png"
+                        },
+                        {
+                            "name":  "06-craftlevel-after-reroll.png",
+                            "bytes":  223412,
+                            "relativePath":  "06-craftlevel-after-reroll.png"
+                        },
+                        {
+                            "name":  "07-craftlevel-chat-and-help.png",
+                            "bytes":  450384,
+                            "relativePath":  "07-craftlevel-chat-and-help.png"
+                        }
+                    ],
+    "logOffset":  32753,
+    "serverErrorCount":  0,
+    "serverFuguErrorCount":  0,
+    "excludedKnownVerifyErrorCount":  0,
+    "serverErrorLines":  [
+
+                         ],
+    "restoredFromPrevious":  false,
+    "previousRestoreOk":  false,
+    "exposureNote":  "no tunnel config pointed at port 1123",
+    "restore":  {
+                    "opsSha256After":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "restoreOk":  true,
+                    "opsSha256Before":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "opsJsonMatch":  true,
+                    "propertiesSha256Before":  "37d8e623a1d888635b722ff7b215c19cb65ea8c7fe3dd2fabce321a4565a674f",
+                    "error":  null,
+                    "propertiesSha256After":  "37d8e623a1d888635b722ff7b215c19cb65ea8c7fe3dd2fabce321a4565a674f",
+                    "propertiesByteMatch":  true,
+                    "attempted":  true
+                },
+    "fatalError":  null,
+    "finishedAt":  "2026-12-06T01:25:54.3920539Z"
+}

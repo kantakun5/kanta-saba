@@ -1,0 +1,39 @@
+{
+  "scenario": "craft-affix-v2",
+  "pass": true,
+  "status": "PASS",
+  "user": "fugubot1",
+  "target": "127.0.0.1:1123",
+  "error": null,
+  "startedAtMs": 1796520337178,
+  "finishedAtMs": 1796520348151,
+  "elapsedMs": 10973,
+  "metrics": {
+    "helmetSlot": 10,
+    "hoveredSlotIndex": 20,
+    "swordBeforeLore": "レアリティ: レア | 会心+ 8% | 攻撃速度+ 8%",
+    "swordAfterLore": "レアリティ: レア | 会心+ 8% | 攻撃+ 4% |  | 選択スロット: メインハンド (ホットバー 1) | 付け直し回数: 1 回",
+    "rerollChatLine": "[付け直し] 効果だけリロール: レア → レア（会心+ 8% / 攻撃+ 4% / 消費: 1,500 コイン）"
+  },
+  "steps": [
+    { "name": "craft_real_iron_sword", "status": "PASS", "detail": "hotbar0=IRON_SWORD lore=レアリティ: レア | 会心+ 8% | 攻撃速度+ 8%", "durationMs": 6775 },
+    { "name": "craft_real_iron_helmet", "status": "PASS", "detail": "slot=10 lore=レアリティ: コモン | 最大体力+ 2%", "durationMs": 450 },
+    { "name": "craftlevel_main_hover_item", "status": "PASS", "detail": "slot20=レアリティ: レア | 会心+ 8% | 攻撃速度+ 8% |  | 選択スロット: メインハンド (ホットバー 1) | 付け直し回数: 0 回", "durationMs": 600 },
+    { "name": "craftlevel_hover_full_reroll", "status": "PASS", "detail": "slot22=全体リロール", "durationMs": 250 },
+    { "name": "craftlevel_hover_keep_reroll", "status": "PASS", "detail": "slot24=効果だけリロール", "durationMs": 256 },
+    { "name": "craftlevel_catalog_12", "status": "PASS", "detail": "slot23=会心+", "durationMs": 401 },
+    { "name": "craftlevel_odds", "status": "PASS", "detail": "slot22=作業台 Lv3（現在）", "durationMs": 540 },
+    { "name": "craftlevel_after_reroll", "status": "PASS", "detail": "chat=[付け直し] 効果だけリロール: レア → レア（会心+ 8% / 攻撃+ 4% / 消費: 1,500 コイン） slot20=レアリティ: レア | 会心+ 8% | 攻撃+ 4% |  | 選択スロット: メインハンド (ホットバー 1) | 付け直し回数: 1 回", "durationMs": 600 },
+    { "name": "craftlevel_chat_and_help", "status": "PASS", "detail": "captured ChatScreen with /craftlevel summary, [付け直し] result, and 12-affix help", "durationMs": 659 },
+    { "name": "cleanup", "status": "PASS", "detail": "crafting table removed and inventory restored", "durationMs": 442 }
+  ],
+  "screenshots": [
+    { "name": "01-craftlevel-main-hover-item.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b160-real-client-shots\\distribution\\spikes\\evidence\\real-client\\20261206-102446-slot-1-p27040-craft-affix-v2\\01-craftlevel-main-hover-item.png", "bytes": 234706 },
+    { "name": "02-craftlevel-hover-full-reroll.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b160-real-client-shots\\distribution\\spikes\\evidence\\real-client\\20261206-102446-slot-1-p27040-craft-affix-v2\\02-craftlevel-hover-full-reroll.png", "bytes": 233225 },
+    { "name": "03-craftlevel-hover-keep-reroll.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b160-real-client-shots\\distribution\\spikes\\evidence\\real-client\\20261206-102446-slot-1-p27040-craft-affix-v2\\03-craftlevel-hover-keep-reroll.png", "bytes": 226282 },
+    { "name": "04-craftlevel-catalog-12.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b160-real-client-shots\\distribution\\spikes\\evidence\\real-client\\20261206-102446-slot-1-p27040-craft-affix-v2\\04-craftlevel-catalog-12.png", "bytes": 221248 },
+    { "name": "05-craftlevel-odds.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b160-real-client-shots\\distribution\\spikes\\evidence\\real-client\\20261206-102446-slot-1-p27040-craft-affix-v2\\05-craftlevel-odds.png", "bytes": 226895 },
+    { "name": "06-craftlevel-after-reroll.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b160-real-client-shots\\distribution\\spikes\\evidence\\real-client\\20261206-102446-slot-1-p27040-craft-affix-v2\\06-craftlevel-after-reroll.png", "bytes": 223412 },
+    { "name": "07-craftlevel-chat-and-help.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b160-real-client-shots\\distribution\\spikes\\evidence\\real-client\\20261206-102446-slot-1-p27040-craft-affix-v2\\07-craftlevel-chat-and-help.png", "bytes": 450384 }
+  ]
+}
