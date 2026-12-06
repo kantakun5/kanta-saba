@@ -10,8 +10,15 @@ import org.bukkit.World;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
-/** Ground warning rings. Particles every 4 ticks until impact. Block-safe. */
+/**
+ * Ground warning telegraphs backed by {@link HuntGroundAoE} glowing red BlockDisplay zones.
+ *
+ * <p>Charge progress interpolates smoothly every 2 ticks ({@code 0% -> 100%}) until impact and
+ * closes all display entities immediately on impact, cancel, or encounter shutdown.
+ */
 public final class HuntTelegraph {
+    public static final long PROGRESS_PERIOD_TICKS = 2L;
+
     public enum Kind {
         SLAM,
         SWEEP,
@@ -22,26 +29,37 @@ public final class HuntTelegraph {
     }
 
     public static final class Ring {
+        private final HuntGroundAoE.ZoneSpec spec;
         private final Location origin;
         private final double radius;
         private final Kind kind;
         private final Particle particle;
+        private final long durationTicks;
         private volatile boolean cancelled;
         private volatile boolean revealed;
         private volatile boolean impacted;
+        private volatile int pulseIndex;
+        private volatile HuntGroundAoE.Zone zone;
         private volatile BukkitTask task;
         private volatile BukkitTask impactTask;
 
-        private Ring(Location origin, double radius, Kind kind, Particle particle, boolean revealed) {
-            this.origin = origin.clone();
-            this.radius = radius;
+        private Ring(
+                HuntGroundAoE.ZoneSpec spec,
+                Kind kind,
+                Particle particle,
+                boolean revealed,
+                long durationTicks) {
+            this.spec = spec;
+            this.origin = spec.anchor() == null ? null : spec.anchor().clone();
+            this.radius = spec.boundingRadius();
             this.kind = kind;
             this.particle = particle;
             this.revealed = revealed;
+            this.durationTicks = Math.max(1L, durationTicks);
         }
 
         public Location origin() {
-            return origin.clone();
+            return origin == null ? null : origin.clone();
         }
 
         public double radius() {
@@ -50,6 +68,14 @@ public final class HuntTelegraph {
 
         public Kind kind() {
             return kind;
+        }
+
+        public HuntGroundAoE.ZoneSpec spec() {
+            return spec;
+        }
+
+        public HuntGroundAoE.Zone zone() {
+            return zone;
         }
 
         public boolean cancelled() {
@@ -62,10 +88,14 @@ public final class HuntTelegraph {
 
         public void reveal() {
             revealed = true;
+            if (!cancelled && !impacted && zone == null && spec != null) {
+                zone = HuntGroundAoE.spawn(spec);
+            }
         }
 
         public void cancel() {
             cancelled = true;
+            closeZone();
             if (task != null) {
                 task.cancel();
             }
@@ -74,8 +104,20 @@ public final class HuntTelegraph {
             }
         }
 
+        private void closeZone() {
+            HuntGroundAoE.Zone activeZone = zone;
+            zone = null;
+            if (activeZone != null) {
+                activeZone.close();
+            }
+        }
+
         public boolean contains(Location at) {
-            if (at.getWorld() == null || origin.getWorld() == null || at.getWorld() != origin.getWorld()) {
+            if (spec != null) {
+                return spec.contains(at);
+            }
+            if (at == null || origin == null || at.getWorld() == null || origin.getWorld() == null
+                    || at.getWorld() != origin.getWorld()) {
                 return false;
             }
             return at.distanceSquared(origin) <= radius * radius;
@@ -101,21 +143,50 @@ public final class HuntTelegraph {
             Kind kind,
             boolean revealed,
             Runnable onImpact) {
-        Ring ring = new Ring(origin, radius, kind, particle, revealed);
+        return startZone(
+                HuntGroundAoE.ZoneSpec.circle(origin, radius),
+                telegraphTicks,
+                particle,
+                kind,
+                revealed,
+                onImpact);
+    }
+
+    public Ring startZone(
+            HuntGroundAoE.ZoneSpec spec,
+            int telegraphTicks,
+            Particle particle,
+            Kind kind,
+            boolean revealed,
+            Runnable onImpact) {
+        long delay = impactDelayTicks(telegraphTicks);
+        Ring ring = new Ring(spec, kind, particle, revealed, delay);
+        if (revealed && spec != null) {
+            ring.zone = HuntGroundAoE.spawn(spec);
+        }
         rings.add(ring);
         ring.task =
                 plugin.getServer()
                         .getScheduler()
-                        .runTaskTimer(plugin, () -> pulseDraw(ring), 0L, 4L);
-        long delay = impactDelayTicks(telegraphTicks);
+                        .runTaskTimer(plugin, () -> pulseDraw(ring), 0L, PROGRESS_PERIOD_TICKS);
         ring.impactTask =
-                plugin.getServer().getScheduler().runTaskLater(plugin, () -> fireImpact(ring, onImpact), delay);
+                plugin.getServer()
+                        .getScheduler()
+                        .runTaskLater(plugin, () -> fireImpact(ring, onImpact), delay);
         return ring;
     }
 
-    /** Particles every 4 ticks; impact fires at this exact delay. */
+    /** Charge updates every 2 ticks; impact fires at this exact delay. */
     static long impactDelayTicks(int telegraphTicks) {
         return Math.max(1L, telegraphTicks);
+    }
+
+    /** Normalized {@code [0..1]} windup progress for the given elapsed and total ticks. */
+    static double progressForTicks(long elapsedTicks, long totalTicks) {
+        if (totalTicks <= 0L) {
+            return 1.0d;
+        }
+        return HuntGroundAoE.clampProgress((double) elapsedTicks / (double) totalTicks);
     }
 
     public boolean has(Kind kind) {
@@ -161,14 +232,14 @@ public final class HuntTelegraph {
     }
 
     public void cancelAll() {
-        for (Ring r : rings) {
+        for (Ring r : new ArrayList<>(rings)) {
             r.cancel();
         }
         rings.clear();
     }
 
     static void drawStatic(Location origin, double radius, Particle particle, int points) {
-        World world = origin.getWorld();
+        World world = origin == null ? null : origin.getWorld();
         if (world == null) {
             return;
         }
@@ -178,10 +249,10 @@ public final class HuntTelegraph {
             world.spawnParticle(
                     particle,
                     origin.clone().add(Math.cos(a) * radius, 0.15, Math.sin(a) * radius),
-                    2,
-                    0.04,
-                    0.04,
-                    0.04,
+                    1,
+                    0.03,
+                    0.02,
+                    0.03,
                     0,
                     null,
                     true);
@@ -193,8 +264,16 @@ public final class HuntTelegraph {
             stop(ring);
             return;
         }
-        draw(ring);
-        HuntFx.telegraphExtra(ring.origin(), ring.radius(), ring.kind());
+        int idx = ring.pulseIndex++;
+        long elapsed = idx * PROGRESS_PERIOD_TICKS;
+        double progress = progressForTicks(elapsed, ring.durationTicks);
+        HuntGroundAoE.Zone activeZone = ring.zone;
+        if (ring.revealed && activeZone != null) {
+            activeZone.updateProgress(progress);
+        }
+        if ((idx & 1) == 0) {
+            drawAccent(ring);
+        }
     }
 
     private void fireImpact(Ring ring, Runnable onImpact) {
@@ -204,13 +283,14 @@ public final class HuntTelegraph {
         }
         ring.impacted = true;
         stop(ring);
-        if (!ring.cancelled && encounterLive.test(encounterId)) {
+        if (!ring.cancelled && encounterLive.test(encounterId) && onImpact != null) {
             onImpact.run();
         }
     }
 
     private void stop(Ring ring) {
         rings.remove(ring);
+        ring.closeZone();
         if (ring.task != null) {
             ring.task.cancel();
         }
@@ -219,15 +299,21 @@ public final class HuntTelegraph {
         }
     }
 
-    private static void draw(Ring ring) {
-        int points = ring.revealed ? 36 : 10;
-        Particle p = ring.revealed ? ring.particle : Particle.SMOKE;
-        drawStatic(ring.origin, ring.radius, p, points);
-        if (ring.revealed && ring.kind == Kind.SCAR) {
+    private static void drawAccent(Ring ring) {
+        if (ring.origin == null || ring.origin.getWorld() == null) {
+            return;
+        }
+        if (!ring.revealed) {
+            drawStatic(ring.origin, ring.radius, Particle.SMOKE, 10);
+            return;
+        }
+        if (ring.spec != null && ring.spec.shape() == HuntGroundAoE.Shape.CIRCLE) {
+            HuntFx.telegraphExtra(ring.origin(), ring.radius(), ring.kind());
+        }
+        if (ring.kind == Kind.SCAR) {
             World world = ring.origin.getWorld();
-            if (world != null) {
-                world.spawnParticle(Particle.END_ROD, ring.origin.clone().add(0, 0.4, 0), 2, 0.1, 0.2, 0.1, 0);
-            }
+            world.spawnParticle(
+                    Particle.END_ROD, ring.origin.clone().add(0, 0.35, 0), 2, 0.08, 0.12, 0.08, 0, null, true);
         }
     }
 }
