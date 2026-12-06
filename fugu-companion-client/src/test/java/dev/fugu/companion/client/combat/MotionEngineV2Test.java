@@ -492,30 +492,81 @@ final class MotionEngineV2Test {
         FirstPersonDelta offShield = RigPoseMapper.toFirstPersonDelta(fpShieldStable, 1.0f, false, false);
         assertNotEquals(offShield, offDual);
         assertTrue(Math.abs(offDual.rxDeg()) > Math.abs(offShield.rxDeg()));
+
+        // Left-handed 1st-person mirroring cleanly negates tx/ryDeg/rzDeg while keeping ty/tz/rxDeg
+        FirstPersonDelta rightHandMain = RigPoseMapper.toFirstPersonDelta(fpForearmOnly, 1.0f, true, false, false);
+        FirstPersonDelta leftHandMain = RigPoseMapper.toFirstPersonDelta(fpForearmOnly, 1.0f, true, false, true);
+        assertEquals(fpMainForearm, rightHandMain);
+        assertEquals(-rightHandMain.tx(), leftHandMain.tx(), 1e-5f);
+        assertEquals(rightHandMain.ty(), leftHandMain.ty(), 1e-5f);
+        assertEquals(rightHandMain.tz(), leftHandMain.tz(), 1e-5f);
+        assertEquals(rightHandMain.rxDeg(), leftHandMain.rxDeg(), 1e-5f);
+        assertEquals(-rightHandMain.ryDeg(), leftHandMain.ryDeg(), 1e-5f);
+        assertEquals(-rightHandMain.rzDeg(), leftHandMain.rzDeg(), 1e-5f);
+
+        // 5. Clip-wide hasAnyRootPos disables V1 body.pos fallback even when frame 0 has root.pos == 0
+        MotionTimeline v2ClipWithZeroStartRoot =
+                new MotionTimeline(
+                        1,
+                        "v2_clip_root_wide",
+                        "V2RootWide",
+                        "warrior",
+                        60,
+                        20,
+                        "SWORD",
+                        List.of(0, 10),
+                        Map.of(
+                                "root",
+                                List.of(
+                                        new BoneKeyframe(0, Vec3f.ZERO, Vec3f.ZERO, Easing.LINEAR),
+                                        new BoneKeyframe(10, new Vec3f(0f, 1.0f, 0f), Vec3f.ZERO, Easing.LINEAR)),
+                                "body",
+                                List.of(
+                                        new BoneKeyframe(0, new Vec3f(0.3f, -0.2f, 0.5f), Vec3f.ZERO, Easing.LINEAR))),
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        List.of());
+        assertTrue(v2ClipWithZeroStartRoot.hasAnyRootPos());
+        EvaluatedFrame f0V2 = MotionTimelineEvaluator.evaluate(v2ClipWithZeroStartRoot, 0.0);
+        assertTrue(f0V2.hasAnyRootPos());
+        RootTransform rtAtF0 = RigPoseMapper.toRootTransform(f0V2, 0f, 1.0f, false);
+        assertEquals(0f, rtAtF0.wx(), 1e-5f);
+        assertEquals(0f, rtAtF0.wy(), 1e-5f);
+        assertEquals(0f, rtAtF0.wz(), 1e-5f);
     }
 
     @Test
     void resolvesV2FkAnchorsDetachedWeaponAndPlungeDashAttackAfterimages() {
-        // 1. Neutral 13-bone identity anchor coordinates
+        // 1. Neutral 13-bone identity anchor coordinates (1:1 parity with viewer3d.js)
         EvaluatedFrame neutral =
                 new EvaluatedFrame(
                         0.0, Map.of(), List.of(), List.of(), List.of(), CameraSample.ZERO, false, List.of());
         assertVec3(new Vec3f(0f, 1.10f, 0f), PixelVfxMath.resolveLocalAnchor(neutral, "body"), 1e-4f);
         assertVec3(new Vec3f(0f, 1.10f, 0f), PixelVfxMath.resolveLocalAnchor(neutral, "chest"), 1e-4f);
+        assertVec3(new Vec3f(0f, 1.10f, 0f), PixelVfxMath.resolveLocalAnchor(neutral, "torso"), 1e-4f);
         assertVec3(new Vec3f(0f, 1.70f, 0f), PixelVfxMath.resolveLocalAnchor(neutral, "head"), 1e-4f);
-        assertVec3(new Vec3f(-0.375f, 0.85f, 0.08f), PixelVfxMath.resolveLocalAnchor(neutral, "hand"), 1e-4f);
-        assertVec3(new Vec3f(-0.375f, 0.85f, 0.08f), PixelVfxMath.resolveLocalAnchor(neutral, "right_hand"), 1e-4f);
-        assertVec3(new Vec3f(0.375f, 0.85f, 0.08f), PixelVfxMath.resolveLocalAnchor(neutral, "left_hand"), 1e-4f);
-        assertVec3(new Vec3f(0.375f, 0.85f, 0.08f), PixelVfxMath.resolveLocalAnchor(neutral, "leftHand"), 1e-4f);
-        assertVec3(new Vec3f(-0.375f, 0.85f, 0.08f), PixelVfxMath.resolveLocalAnchor(neutral, "weapon"), 1e-4f);
-        assertVec3(new Vec3f(0.375f, 0.85f, 0.08f), PixelVfxMath.resolveLocalAnchor(neutral, "leftWeapon"), 1e-4f);
-        assertVec3(new Vec3f(0.375f, 0.85f, 0.08f), PixelVfxMath.resolveLocalAnchor(neutral, "left_weapon"), 1e-4f);
+        assertVec3(new Vec3f(-0.375f, 0.8125f, 0.08f), PixelVfxMath.resolveLocalAnchor(neutral, "hand"), 1e-4f);
+        assertVec3(new Vec3f(-0.375f, 0.8125f, 0.08f), PixelVfxMath.resolveLocalAnchor(neutral, "right_hand"), 1e-4f);
+        assertVec3(new Vec3f(-0.375f, 0.8125f, 0.08f), PixelVfxMath.resolveLocalAnchor(neutral, "rightForearm"), 1e-4f);
+        assertVec3(new Vec3f(0.375f, 0.8125f, 0.08f), PixelVfxMath.resolveLocalAnchor(neutral, "left_hand"), 1e-4f);
+        assertVec3(new Vec3f(0.375f, 0.8125f, 0.08f), PixelVfxMath.resolveLocalAnchor(neutral, "leftHand"), 1e-4f);
+        assertVec3(new Vec3f(0.375f, 0.8125f, 0.08f), PixelVfxMath.resolveLocalAnchor(neutral, "leftForearm"), 1e-4f);
+        assertVec3(new Vec3f(-0.375f, 0.8125f, 0.08f), PixelVfxMath.resolveLocalAnchor(neutral, "weapon"), 1e-4f);
+        assertVec3(new Vec3f(0.375f, 0.8125f, 0.08f), PixelVfxMath.resolveLocalAnchor(neutral, "leftWeapon"), 1e-4f);
+        assertVec3(new Vec3f(0.375f, 0.8125f, 0.08f), PixelVfxMath.resolveLocalAnchor(neutral, "left_weapon"), 1e-4f);
         assertVec3(new Vec3f(-0.125f, 0.0f, 0.0f), PixelVfxMath.resolveLocalAnchor(neutral, "right_foot"), 1e-4f);
         assertVec3(new Vec3f(-0.125f, 0.0f, 0.0f), PixelVfxMath.resolveLocalAnchor(neutral, "rightFoot"), 1e-4f);
+        assertVec3(new Vec3f(-0.125f, 0.0f, 0.0f), PixelVfxMath.resolveLocalAnchor(neutral, "rightShin"), 1e-4f);
         assertVec3(new Vec3f(0.125f, 0.0f, 0.0f), PixelVfxMath.resolveLocalAnchor(neutral, "left_foot"), 1e-4f);
         assertVec3(new Vec3f(0.125f, 0.0f, 0.0f), PixelVfxMath.resolveLocalAnchor(neutral, "leftFoot"), 1e-4f);
+        assertVec3(new Vec3f(0.125f, 0.0f, 0.0f), PixelVfxMath.resolveLocalAnchor(neutral, "leftShin"), 1e-4f);
+        assertVec3(new Vec3f(-0.125f, 0.375f, 0.0f), PixelVfxMath.resolveLocalAnchor(neutral, "rightLeg"), 1e-4f);
+        assertVec3(new Vec3f(0.125f, 0.375f, 0.0f), PixelVfxMath.resolveLocalAnchor(neutral, "leftLeg"), 1e-4f);
         assertVec3(new Vec3f(0f, 0.08f, 0f), PixelVfxMath.resolveLocalAnchor(neutral, "feet"), 1e-4f);
-        assertVec3(new Vec3f(0f, 0.0f, 0f), PixelVfxMath.resolveLocalAnchor(neutral, "root"), 1e-4f);
+        assertVec3(new Vec3f(0f, 0.90f, 0f), PixelVfxMath.resolveLocalAnchor(neutral, "root"), 1e-4f);
 
         // 2. Root 180-deg X somersault rotates cleanly around ROOT_ROTATION_PIVOT_Y = 0.90
         EvaluatedFrame invertedRoot =
@@ -532,7 +583,7 @@ final class MotionEngineV2Test {
         assertVec3(new Vec3f(0f, 0.10f, 0f), PixelVfxMath.resolveLocalAnchor(invertedRoot, "head"), 1e-4f);
         assertVec3(new Vec3f(-0.125f, 1.80f, 0f), PixelVfxMath.resolveLocalAnchor(invertedRoot, "right_foot"), 1e-4f);
 
-        // 3. Split-limb elbow & knee FK
+        // 3. Split-limb elbow & knee FK (matching viewer3d.js: shoulder Y=0.625, elbow Y=-0.25, wrist Y=-0.3125)
         EvaluatedFrame bentLimbs =
                 new EvaluatedFrame(
                         5.0,
@@ -546,16 +597,22 @@ final class MotionEngineV2Test {
                         CameraSample.ZERO,
                         false,
                         List.of());
-        // Forearm bent -90 deg X at elbow (-0.375, 1.055, 0): wrist (0, -0.205, 0.08) -> (0, 0.08, 0.205)
-        assertVec3(new Vec3f(-0.375f, 1.135f, 0.205f), PixelVfxMath.resolveLocalAnchor(bentLimbs, "hand"), 1e-4f);
+        // Forearm bent -90 deg X at elbow (-0.375, 1.125, 0): wrist (0, -0.3125, 0.08) -> (0, 0.08, 0.3125)
+        assertVec3(new Vec3f(-0.375f, 1.205f, 0.3125f), PixelVfxMath.resolveLocalAnchor(bentLimbs, "hand"), 1e-4f);
         // Thigh raised -90 deg forward + knee bent +90 deg back -> foot hangs straight below knee at (-0.125, 0.375, 0.375)
         assertVec3(new Vec3f(-0.125f, 0.375f, 0.375f), PixelVfxMath.resolveLocalAnchor(bentLimbs, "right_foot"), 1e-4f);
 
-        // 4. Weapon space="root" bypasses wild arm/body rotations; space="hand" extends tip with weapon.scale.z
+        // 4. Weapon space="root" follows effectiveRootPos ONLY (bypasses root.rot/root.scale & arm/body rotations)
         EvaluatedFrame detachedWeaponFrame =
                 new EvaluatedFrame(
                         5.0,
                         Map.of(
+                                "root",
+                                new BonePose(
+                                        new Vec3f(0.5f, 1.0f, -0.5f),
+                                        new Vec3f(180f, 90f, 45f),
+                                        new Vec3f(1.5f, 0.7f, 1.5f),
+                                        MotionTimeline.SPACE_HAND),
                                 "body", new BonePose(Vec3f.ZERO, new Vec3f(45f, 60f, 30f)),
                                 "rightArm", new BonePose(Vec3f.ZERO, new Vec3f(-120f, 40f, 20f)),
                                 "rightForearm", new BonePose(Vec3f.ZERO, new Vec3f(-85f, 0f, 0f)),
@@ -572,7 +629,7 @@ final class MotionEngineV2Test {
                         false,
                         List.of());
         assertVec3(
-                new Vec3f(1.2f, 1.4f, 2.5f),
+                new Vec3f(1.7f, 2.4f, 2.0f),
                 PixelVfxMath.resolveLocalAnchor(detachedWeaponFrame, "weapon"),
                 1e-4f);
 
@@ -682,18 +739,18 @@ final class MotionEngineV2Test {
         assertEquals(3, dashGhosts.size());
         assertTrue(dashGhosts.get(0).offsetZ() < 0f);
         BonePose dashGhostRoot = dashGhosts.get(0).pose().bone("root");
-        assertEquals(Vec3f.ZERO, dashGhostRoot.pos());
-        assertTrue(Math.abs(dashGhostRoot.rot().x()) <= 35.0f, "Extreme 360 root rot must be dampened gently");
-        assertEquals(-60f * 0.45f, dashGhosts.get(0).pose().bone("rightForearm").rot().x(), 1e-4f);
-        assertEquals(80f * 0.45f, dashGhosts.get(0).pose().bone("leftShin").rot().x(), 1e-4f);
+        assertVec3(new Vec3f(0f, 0.5f * 0.55f, 2f * 0.55f), dashGhostRoot.pos(), 1e-4f);
+        assertEquals(360f * 0.85f, dashGhostRoot.rot().x(), 1e-4f);
+        assertEquals(-60f * 0.75f, dashGhosts.get(0).pose().bone("rightForearm").rot().x(), 1e-4f);
+        assertEquals(80f * 0.75f, dashGhosts.get(0).pose().bone("leftShin").rot().x(), 1e-4f);
 
         List<AfterimageGhost> plungeGhosts = PixelVfxMath.buildAfterimages(plunge, 12.0, 0f, false);
         assertEquals(3, plungeGhosts.size());
         assertTrue(plungeGhosts.get(0).offsetY() > 0f, "Plunge ghosts trail upward along dive trajectory");
         assertTrue(plungeGhosts.get(2).offsetY() > plungeGhosts.get(0).offsetY());
-        assertTrue(Math.abs(plungeGhosts.get(0).pose().bone("root").rot().x()) <= 35.0f);
-        assertEquals(-40f * 0.45f, plungeGhosts.get(0).pose().bone("leftForearm").rot().x(), 1e-4f);
-        assertEquals(60f * 0.45f, plungeGhosts.get(0).pose().bone("rightShin").rot().x(), 1e-4f);
+        assertEquals(180f * 0.85f, plungeGhosts.get(0).pose().bone("root").rot().x(), 1e-4f);
+        assertEquals(-40f * 0.75f, plungeGhosts.get(0).pose().bone("leftForearm").rot().x(), 1e-4f);
+        assertEquals(60f * 0.75f, plungeGhosts.get(0).pose().bone("rightShin").rot().x(), 1e-4f);
     }
 
     @Test

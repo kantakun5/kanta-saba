@@ -547,18 +547,20 @@ final class PixelVfxV4Test {
         assertEquals(9.0, ghosts.get(0).pose().frame(), 1e-5);
         assertEquals(6.0, ghosts.get(1).pose().frame(), 1e-5);
         assertEquals(3.0, ghosts.get(2).pose().frame(), 1e-5);
-        // Every ghost pose neutralizes body/head/limb pos and dampens body (*0.25), head (*0.50), limbs (*0.40)
+        // Every ghost pose matches viewer3d.js stabilizeAfterimagePose dampening 1:1
         for (AfterimageGhost g : ghosts) {
             MotionTimelineEvaluator.EvaluatedFrame rawPose =
                     MotionTimelineEvaluator.evaluate(dodge, g.pose().frame());
-            assertDampenedAfterimageBone(rawPose, g.pose(), "body", 0.25f);
-            assertDampenedAfterimageBone(rawPose, g.pose(), "head", 0.50f);
-            assertDampenedAfterimageBone(rawPose, g.pose(), "rightArm", 0.40f);
-            assertDampenedAfterimageBone(rawPose, g.pose(), "leftArm", 0.40f);
-            assertDampenedAfterimageBone(rawPose, g.pose(), "rightLeg", 0.40f);
-            assertDampenedAfterimageBone(rawPose, g.pose(), "leftLeg", 0.40f);
+            assertDampenedAfterimageBone(rawPose, g.pose(), "root", 0.85f, 0.55f);
+            assertDampenedAfterimageBone(rawPose, g.pose(), "body", 0.45f, 0.15f);
+            assertDampenedAfterimageBone(rawPose, g.pose(), "head", 0.55f, 0.0f);
+            assertDampenedAfterimageBone(rawPose, g.pose(), "rightArm", 0.60f, 0.0f);
+            assertDampenedAfterimageBone(rawPose, g.pose(), "leftArm", 0.60f, 0.0f);
+            assertDampenedAfterimageBone(rawPose, g.pose(), "rightLeg", 0.60f, 0.0f);
+            assertDampenedAfterimageBone(rawPose, g.pose(), "leftLeg", 0.60f, 0.0f);
+            assertDampenedAfterimageBone(rawPose, g.pose(), "weapon", 0.85f, 0.85f);
         }
-        // Verify assassin_shadow_step also emits compact upright ghosts at 0.85/1.70/2.55
+        // Verify assassin_shadow_step also emits compact ghosts at 0.85/1.70/2.55
         MotionTimeline shadowStep = clip("assassin_shadow_step");
         List<AfterimageGhost> shadowGhosts =
                 PixelVfxMath.buildAfterimages(shadowStep, 12.0, 0f, false);
@@ -569,12 +571,13 @@ final class PixelVfxV4Test {
         for (AfterimageGhost g : shadowGhosts) {
             MotionTimelineEvaluator.EvaluatedFrame rawPose =
                     MotionTimelineEvaluator.evaluate(shadowStep, g.pose().frame());
-            assertDampenedAfterimageBone(rawPose, g.pose(), "body", 0.25f);
-            assertDampenedAfterimageBone(rawPose, g.pose(), "head", 0.50f);
-            assertDampenedAfterimageBone(rawPose, g.pose(), "rightArm", 0.40f);
-            assertDampenedAfterimageBone(rawPose, g.pose(), "leftArm", 0.40f);
-            assertDampenedAfterimageBone(rawPose, g.pose(), "rightLeg", 0.40f);
-            assertDampenedAfterimageBone(rawPose, g.pose(), "leftLeg", 0.40f);
+            assertDampenedAfterimageBone(rawPose, g.pose(), "root", 0.85f, 0.55f);
+            assertDampenedAfterimageBone(rawPose, g.pose(), "body", 0.45f, 0.15f);
+            assertDampenedAfterimageBone(rawPose, g.pose(), "head", 0.55f, 0.0f);
+            assertDampenedAfterimageBone(rawPose, g.pose(), "rightArm", 0.60f, 0.0f);
+            assertDampenedAfterimageBone(rawPose, g.pose(), "leftArm", 0.60f, 0.0f);
+            assertDampenedAfterimageBone(rawPose, g.pose(), "rightLeg", 0.60f, 0.0f);
+            assertDampenedAfterimageBone(rawPose, g.pose(), "leftLeg", 0.60f, 0.0f);
         }
 
         // Stationary flurry ultimates emit 2 lateral flanking shadow clones so center hero stays unobstructed
@@ -614,7 +617,7 @@ final class PixelVfxV4Test {
     }
 
     @Test
-    void buildsBloomHalosAndImpactFlashAndSurvivesNanAndAll96Clips() {
+    void buildsBloomHalosAndImpactFlashAndSurvivesNanAndAll108Clips() {
         // Rapid 5th gold finisher burst bloom halos
         List<BloomHalo> rapidHalos =
                 PixelVfxMath.buildBloomHalos(
@@ -702,7 +705,7 @@ final class PixelVfxV4Test {
         assertTrue(PixelVfxMath.buildBloomHalos(ult, Double.NaN, 0f, 0f, 0f, 0f, null, false).isEmpty());
         assertEquals(0f, PixelVfxMath.evaluateImpactFlash(ult, Double.NaN, true, false).alpha(), 1e-6f);
 
-        // Sweep all 96 bundled clips to verify finite geometry & cap invariants everywhere
+        // Sweep all 108 bundled clips to verify finite geometry & cap invariants everywhere
         for (String id : MotionTimelineLibrary.BUNDLED_CLIP_IDS) {
             MotionTimeline c = clip(id);
             double mid = c.totalFrames() * 0.45;
@@ -811,8 +814,13 @@ final class PixelVfxV4Test {
             MotionTimelineEvaluator.EvaluatedFrame rawPose,
             MotionTimelineEvaluator.EvaluatedFrame ghostPose,
             String boneName,
-            float rotScale) {
-        assertEquals(Vec3f.ZERO, ghostPose.bone(boneName).pos(), boneName + " pos must be zero");
+            float rotScale,
+            float posScale) {
+        Vec3f rawPos = rawPose.bone(boneName).pos();
+        Vec3f ghostPos = ghostPose.bone(boneName).pos();
+        assertEquals(rawPos.x() * posScale, ghostPos.x(), 1e-4f, boneName + " pos.x");
+        assertEquals(rawPos.y() * posScale, ghostPos.y(), 1e-4f, boneName + " pos.y");
+        assertEquals(rawPos.z() * posScale, ghostPos.z(), 1e-4f, boneName + " pos.z");
         Vec3f rawRot = rawPose.bone(boneName).rot();
         Vec3f ghostRot = ghostPose.bone(boneName).rot();
         assertEquals(rawRot.x() * rotScale, ghostRot.x(), 1e-4f, boneName + " rot.x");

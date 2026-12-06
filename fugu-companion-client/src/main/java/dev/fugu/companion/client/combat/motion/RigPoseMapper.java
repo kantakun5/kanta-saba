@@ -146,7 +146,8 @@ public final class RigPoseMapper {
         }
         BonePose root = frame.bone("root");
         BonePose body = frame.bone("body");
-        Vec3f srcPos = isNonZeroVec(root.pos()) ? root.pos() : body.pos();
+        boolean useBodyFallback = !isNonZeroVec(root.pos()) && !frame.hasAnyRootPos();
+        Vec3f srcPos = useBodyFallback ? body.pos() : root.pos();
         float transWeight = w * (reduceMotion ? REDUCE_MOTION_SCALE : 1.0f);
         float lx = srcPos.x() * transWeight;
         float ly = srcPos.y() * transWeight;
@@ -207,6 +208,20 @@ public final class RigPoseMapper {
      */
     public static FirstPersonDelta toFirstPersonDelta(
             EvaluatedFrame frame, float blendWeight, boolean mainHand, boolean reduceMotion) {
+        return toFirstPersonDelta(frame, blendWeight, mainHand, reduceMotion, false);
+    }
+
+    /**
+     * Maps arm, forearm, and weapon poses into smooth 1st-person swing/recoil offsets and
+     * rotations, cleanly mirroring {@code tx}, {@code ryDeg}, and {@code rzDeg} for left-handed
+     * players ({@code leftHanded == true}).
+     */
+    public static FirstPersonDelta toFirstPersonDelta(
+            EvaluatedFrame frame,
+            float blendWeight,
+            boolean mainHand,
+            boolean reduceMotion,
+            boolean leftHanded) {
         float w = clampWeight(blendWeight);
         if (frame == null || w <= 0f) {
             return FirstPersonDelta.ZERO;
@@ -225,8 +240,9 @@ public final class RigPoseMapper {
                 mainHand
                         ? -arm.rot().y() * 0.0045f
                         : (hasOffhandWeapon ? -arm.rot().y() * 0.0030f : 0.0f);
+        float mirrorSign = leftHanded ? -1.0f : 1.0f;
 
-        float tx =
+        float rawTx =
                 clamp(
                         (-arm.pos().x() * armPosWeight
                                         - weapon.pos().x() * weaponPosWeight
@@ -234,6 +250,7 @@ public final class RigPoseMapper {
                                 * scale,
                         MAX_FP_TX_MIN,
                         MAX_FP_TX_MAX);
+        float tx = cleanFinite(rawTx * mirrorSign, 0f);
         float ty =
                 clamp(
                         (arm.pos().y() * armPosWeight + weapon.pos().y() * weaponPosWeight)
@@ -256,21 +273,27 @@ public final class RigPoseMapper {
                         -MAX_FP_ROT_DEG,
                         MAX_FP_ROT_DEG);
         float ryDeg =
-                clamp(
-                        (-arm.rot().y() * armRotWeight
-                                        - forearm.rot().y() * forearmRotWeight
-                                        - weapon.rot().y() * weaponRotWeight)
-                                * scale,
-                        -MAX_FP_ROT_DEG,
-                        MAX_FP_ROT_DEG);
+                cleanFinite(
+                        clamp(
+                                        (-arm.rot().y() * armRotWeight
+                                                        - forearm.rot().y() * forearmRotWeight
+                                                        - weapon.rot().y() * weaponRotWeight)
+                                                * scale,
+                                        -MAX_FP_ROT_DEG,
+                                        MAX_FP_ROT_DEG)
+                                * mirrorSign,
+                        0f);
         float rzDeg =
-                clamp(
-                        (-arm.rot().z() * armRotWeight
-                                        - forearm.rot().z() * forearmRotWeight
-                                        - weapon.rot().z() * weaponRotWeight)
-                                * scale,
-                        -MAX_FP_ROT_DEG,
-                        MAX_FP_ROT_DEG);
+                cleanFinite(
+                        clamp(
+                                        (-arm.rot().z() * armRotWeight
+                                                        - forearm.rot().z() * forearmRotWeight
+                                                        - weapon.rot().z() * weaponRotWeight)
+                                                * scale,
+                                        -MAX_FP_ROT_DEG,
+                                        MAX_FP_ROT_DEG)
+                                * mirrorSign,
+                        0f);
         return new FirstPersonDelta(tx, ty, tz, rxDeg, ryDeg, rzDeg);
     }
 

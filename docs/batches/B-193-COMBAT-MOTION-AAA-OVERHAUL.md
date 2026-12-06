@@ -1,6 +1,6 @@
 # B-193: Monster Hunter x Wuthering Waves AAA Combat Motion Overhaul（Engine V2・Split-Limb Armor/Texture Bending・全6職108クリップ刷新）
 
-- **Status**: `IN_PROGRESS`
+- **Status**: `CLOSED PASS`
 - **Branch**: `feat/b193-combat-motion-aaa-overhaul`
 - **Base Commit (`main`)**: `e35ac561f95266f30ff7194f351d862a1fba7177`
 - **Worktree**: `C:\Users\12100f\.local\share\opencode\worktree\779a04\b193-combat-motion-aaa`
@@ -93,9 +93,28 @@ Monster Hunter の重厚な溜め・ヒットストップ・体重移動と、Wu
 
 ## Wave 6: 検証・完了基準
 
-- [ ] Gradle 全スイート PASS（`:fugu-combat:test`, `:fugu-combat:jar`, `:fugu-companion-client:test`, `:fugu-companion-fabric:test`, `:fugu-companion-fabric:jar`）
-- [ ] 本番 MOD JAR 隔離確認（`BOT_HITS=0`, `JIJ_BOT_HITS=0`）および 108クリップ JSON 同梱・SHA-256 108/108 一致確認
-- [ ] Web 3D Combat Studio `node distribution/combat-studio/verify-studio.mjs` ALL PASS
-- [ ] 独立コードパトロール（read-only）**PASS（P0: 0 / P1: 0）**
-- [ ] 独立 Visual QA（`claude-opus-5-5-high`, read-only）**PASS（P0: 0 / P1: 0）**（関節曲げ・防具テクスチャ曲げ・デタッチ/スケール武器・plunge/dash_attack・ダッチロール/カットイン確認）
-- [ ] `main` リベース・マージ、ローカル MOD 配備、稼働中 Web Studio（`http://127.0.0.1:4173`）リフレッシュ確認
+- [x] Gradle 全スイート PASS（**`590 / 590 PASS`**: `:fugu-combat:test` `172/172`（37スイート）、`:fugu-companion-client:test` `277/277`（60スイート）、`:fugu-companion-fabric:test` `141/141`（32スイート）、`:fugu-combat:jar`・`:fugu-companion-fabric:jar` ビルド成功）
+- [x] 本番 MOD JAR 隔離確認（`FuguCompanion-0.1.6-S9.jar`: `BOT_HITS=0`, `JIJ_BOT_HITS=0`）、全 `108` モーション JSON 同梱・SHA-256 `108/108` Studio ↔ Fabric 完全一致（manifest SHA-256: `8a3be143f7021ed611fbcff48acfbd563b9867ea02b876c291e9e2e3f19a79ae`、`0` フロアクリップ違反）、および `4/4` VFX PNG アトラス SHA-256 完全一致（`particle_atlas.png` Tile 6 細身桜花びら刷新含む）
+- [x] Vanilla / Sodium / Iris 描画安全性確認（カスタム GLSL シェーダー `0`、`SplitLimbGeometry` の実コンストラクタ `ModelPart.Cube` UV/膨張/シート高復元を JUnit にて精製前パスで実証）
+- [x] Web 3D Combat Studio E2E: `node distribution/combat-studio/verify-studio.mjs` → **`ALL CHECKS PASSED`**（`108` クリップ、`13` ボーン、分割関節防具 ON、`space="root"`、`leftWeapon`、`rollDelta`、`cameraMode`、`0` ブラウザ/コンソールエラー）
+- [x] 独立コードパトロール Round 2（`explore`, read-only）→ **`PASS`（`P0: 0 / P1: 0 / P2: 0`）**
+- [x] 独立 Visual QA Round 3（`gemini-4-neon-high`, read-only）→ **`PASS`（`P0: 0 / P1: 0`, `12/12` ショット PASS）**（注: `claude-opus-5-5-high` が AI クレジット残高エラーを返したため、独立マルチモーダル read-only レビューを Round 1–3 を通じて `gemini-4-neon-high` で実施）
+- [ ] `main` リベース・マージ、ローカル MOD 配備、稼働中 Web Studio（`http://127.0.0.1:4173`）リフレッシュ確認（**`main` マージ・配備準備完了**）
+
+### 検証証跡・レポート
+
+- **検証監査レポート**: [2026-12-06-B-193-verification.md](../audits/2026-12-06-B-193-verification.md)
+- **12ショット証跡ギャラリー**: [2026-12-06-B-193-evidence-shots/](../audits/2026-12-06-B-193-evidence-shots/)
+
+### 確定メトリクス一覧
+
+| 項目 | 結果 |
+|---|---|
+| **108/108 クリップ同期** | 全6職（`warrior`, `assassin`, `hunter`, `mage`, `priest`, `necromancer`）× 18クリップ（既存 `16` 刷新 + 新規 `*_plunge` / `*_dash_attack` `2`）、Studio ↔ Fabric バイト単位 SHA-256 `108/108` 完全一致（manifest SHA-256: `8a3be143f7021ed611fbcff48acfbd563b9867ea02b876c291e9e2e3f19a79ae`）、フロアクリップ違反 `0` 件 |
+| **4/4 VFX PNG アトラス同期** | Fabric ↔ Studio バイト単位 SHA-256 `4/4` 完全一致（`particle_atlas.png` Tile 6 細身桜花びら更新済み） |
+| **Gradle 全スイート** | **`590 / 590 PASS`**（`:fugu-combat:test` `172/172`・37スイート / `:fugu-companion-client:test` `277/277`・60スイート / `:fugu-companion-fabric:test` `141/141`・32スイート） |
+| **本番 JAR 隔離** | `FuguCompanion-0.1.6-S9.jar`（`BOT_HITS=0`, `JIJ_BOT_HITS=0`）、`108` モーション JSON + `4` VFX PNG アトラス同梱確認済み |
+| **Vanilla / Sodium / Iris 安全** | カスタム GLSL シェーダー不使用、`SplitLimbGeometry` の実コンストラクタ `ModelPart.Cube` UV/膨張/シート高復元を精製前 JUnit テストで実証 |
+| **Web 3D Studio E2E** | `node distribution/combat-studio/verify-studio.mjs` → **`ALL CHECKS PASSED`**（`108` クリップ、`13` ボーン、分割防具 ON、`space="root"`、`leftWeapon`、`rollDelta`、`cameraMode`、ブラウザ/コンソールエラー `0`） |
+| **独立 Patrol Round 2** | `explore` (read-only): **`PASS`（`P0: 0 / P1: 0 / P2: 0`）** |
+| **独立 Visual QA Round 3** | `gemini-4-neon-high` (read-only): **`PASS`（`P0: 0 / P1: 0`, `12/12` ショット PASS）**（`claude-opus-5-5-high` 残高エラーのため Rounds 1–3 を `gemini-4-neon-high` にて独立監査） |

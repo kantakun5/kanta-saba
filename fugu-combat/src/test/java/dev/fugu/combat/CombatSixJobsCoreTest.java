@@ -145,10 +145,10 @@ final class CombatSixJobsCoreTest {
     }
 
     @Test
-    void studioCanonicalClipsHasAllNinetySixValidMotionIds() {
+    void studioCanonicalClipsHasAll108ValidMotionIds() {
         List<String> clips = CombatStudioService.canonicalClips();
-        assertEquals(96, clips.size());
-        assertEquals(96, Set.copyOf(clips).size());
+        assertEquals(108, clips.size());
+        assertEquals(108, Set.copyOf(clips).size());
         for (String id : clips) {
             assertTrue(CombatMotionCodec.isValidMotionId(id), "invalid motion id: " + id);
             assertTrue(CombatStudioService.isValidMotionId(id));
@@ -162,6 +162,8 @@ final class CombatSixJobsCoreTest {
             assertTrue(clips.contains(p + "_heavy_combo"));
             assertTrue(clips.contains(p + "_dodge"));
             assertTrue(clips.contains(p + "_just_dodge"));
+            assertTrue(clips.contains(p + "_dash_attack"));
+            assertTrue(clips.contains(p + "_plunge"));
             for (SkillDefinition skill : CombatSkills.forJob(job)) {
                 assertTrue(clips.contains(skill.id()), "missing skill clip: " + skill.id());
             }

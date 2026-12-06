@@ -245,6 +245,7 @@ final class CombatMotionTriggersV2Test {
                         HunterSkills.RAIN,
                         CombatSkills.PRIEST_SMITE,
                         CombatSkills.PRIEST_LANCE,
+                        CombatSkills.MAGE_FIREBALL,
                         CombatSkills.MAGE_ARCANE_ORB,
                         CombatSkills.MAGE_GRAVITY,
                         CombatSkills.MAGE_FROST_NOVA,
@@ -264,7 +265,6 @@ final class CombatMotionTriggersV2Test {
                 List.of(
                         HunterSkills.RAPID,
                         CombatSkills.WARRIOR_CHARGE,
-                        CombatSkills.MAGE_FIREBALL,
                         CombatSkills.MAGE_CHAIN_LIGHTNING,
                         CombatSkills.ASSASSIN_VENOM,
                         CombatSkills.ASSASSIN_SHURIKEN,

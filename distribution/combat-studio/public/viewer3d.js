@@ -733,12 +733,12 @@ function createRigHierarchy(
 
   const rightForearmPivot = new THREE.Group();
   rightForearmPivot.position.set(0, -0.25, 0);
-  const rightForearmMesh = makeSplitPart(0.25, 0.375, 0.25, -0.1875, 40, 16, true, "rightForearm");
+  const rightForearmMesh = makeSplitPart(0.248, 0.400, 0.248, -0.175, 40, 16, true, "rightForearm");
   rightForearmPivot.add(rightForearmMesh);
-  rightForearmPivot.add(makeJointCap(0.244, 0.16, 0.244, 40, 16, "rightForearm"));
+  rightForearmPivot.add(makeJointCap(0.246, 0.210, 0.246, 40, 16, "rightForearm"));
   if (!isGhost && armorMaterial) {
-    rightForearmPivot.add(makeSplitPart(0.31, 0.375, 0.31, -0.1875, 40, 16, true, "rightForearm", armorMaterial, true));
-    rightForearmPivot.add(makeJointCap(0.302, 0.14, 0.302, 40, 16, "rightForearm", armorMaterial, true));
+    rightForearmPivot.add(makeSplitPart(0.308, 0.400, 0.308, -0.175, 40, 16, true, "rightForearm", armorMaterial, true));
+    rightForearmPivot.add(makeJointCap(0.304, 0.215, 0.304, 40, 16, "rightForearm", armorMaterial, true));
   }
   rightArmPivot.add(rightForearmPivot);
 
@@ -754,12 +754,12 @@ function createRigHierarchy(
 
   const leftForearmPivot = new THREE.Group();
   leftForearmPivot.position.set(0, -0.25, 0);
-  const leftForearmMesh = makeSplitPart(0.25, 0.375, 0.25, -0.1875, 32, 48, true, "leftForearm");
+  const leftForearmMesh = makeSplitPart(0.248, 0.400, 0.248, -0.175, 32, 48, true, "leftForearm");
   leftForearmPivot.add(leftForearmMesh);
-  leftForearmPivot.add(makeJointCap(0.244, 0.16, 0.244, 32, 48, "leftForearm"));
+  leftForearmPivot.add(makeJointCap(0.246, 0.210, 0.246, 32, 48, "leftForearm"));
   if (!isGhost && armorMaterial) {
-    leftForearmPivot.add(makeSplitPart(0.31, 0.375, 0.31, -0.1875, 32, 48, true, "leftForearm", armorMaterial, true));
-    leftForearmPivot.add(makeJointCap(0.302, 0.14, 0.302, 32, 48, "leftForearm", armorMaterial, true));
+    leftForearmPivot.add(makeSplitPart(0.308, 0.400, 0.308, -0.175, 32, 48, true, "leftForearm", armorMaterial, true));
+    leftForearmPivot.add(makeJointCap(0.304, 0.215, 0.304, 32, 48, "leftForearm", armorMaterial, true));
   }
   leftArmPivot.add(leftForearmPivot);
 
@@ -775,12 +775,12 @@ function createRigHierarchy(
 
   const rightShinPivot = new THREE.Group();
   rightShinPivot.position.set(0, -0.375, 0);
-  const rightShinMesh = makeSplitPart(0.25, 0.375, 0.25, -0.1875, 0, 16, true, "rightShin");
+  const rightShinMesh = makeSplitPart(0.248, 0.400, 0.248, -0.175, 0, 16, true, "rightShin");
   rightShinPivot.add(rightShinMesh);
-  rightShinPivot.add(makeJointCap(0.244, 0.16, 0.244, 0, 16, "rightShin"));
+  rightShinPivot.add(makeJointCap(0.246, 0.210, 0.246, 0, 16, "rightShin"));
   if (!isGhost && armorMaterial) {
-    rightShinPivot.add(makeSplitPart(0.31, 0.375, 0.31, -0.1875, 0, 16, true, "rightShin", armorMaterial, true));
-    rightShinPivot.add(makeJointCap(0.302, 0.14, 0.302, 0, 16, "rightShin", armorMaterial, true));
+    rightShinPivot.add(makeSplitPart(0.308, 0.400, 0.308, -0.175, 0, 16, true, "rightShin", armorMaterial, true));
+    rightShinPivot.add(makeJointCap(0.304, 0.215, 0.304, 0, 16, "rightShin", armorMaterial, true));
   }
   rightLegPivot.add(rightShinPivot);
 
@@ -796,12 +796,12 @@ function createRigHierarchy(
 
   const leftShinPivot = new THREE.Group();
   leftShinPivot.position.set(0, -0.375, 0);
-  const leftShinMesh = makeSplitPart(0.25, 0.375, 0.25, -0.1875, 16, 48, true, "leftShin");
+  const leftShinMesh = makeSplitPart(0.248, 0.400, 0.248, -0.175, 16, 48, true, "leftShin");
   leftShinPivot.add(leftShinMesh);
-  leftShinPivot.add(makeJointCap(0.244, 0.16, 0.244, 16, 48, "leftShin"));
+  leftShinPivot.add(makeJointCap(0.246, 0.210, 0.246, 16, 48, "leftShin"));
   if (!isGhost && armorMaterial) {
-    leftShinPivot.add(makeSplitPart(0.31, 0.375, 0.31, -0.1875, 16, 48, true, "leftShin", armorMaterial, true));
-    leftShinPivot.add(makeJointCap(0.302, 0.14, 0.302, 16, 48, "leftShin", armorMaterial, true));
+    leftShinPivot.add(makeSplitPart(0.308, 0.400, 0.308, -0.175, 16, 48, true, "leftShin", armorMaterial, true));
+    leftShinPivot.add(makeJointCap(0.304, 0.215, 0.304, 16, 48, "leftShin", armorMaterial, true));
   }
   leftLegPivot.add(leftShinPivot);
 

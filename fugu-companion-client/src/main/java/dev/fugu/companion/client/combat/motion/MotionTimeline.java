@@ -73,6 +73,27 @@ public record MotionTimeline(
         sounds = sortSounds(sounds);
     }
 
+    /**
+     * Returns {@code true} if any keyframe on the {@code root} bone track carries a non-zero
+     * translation, matching Web Studio's {@code motionHasAnyRootPos} for clip-wide V1
+     * {@code body.pos} fallback parity.
+     */
+    public boolean hasAnyRootPos() {
+        List<BoneKeyframe> rootTrack = bones.get("root");
+        if (rootTrack == null || rootTrack.isEmpty()) {
+            return false;
+        }
+        for (BoneKeyframe kf : rootTrack) {
+            Vec3f p = kf.pos();
+            if (Math.abs(p.x()) > 1e-5f
+                    || Math.abs(p.y()) > 1e-5f
+                    || Math.abs(p.z()) > 1e-5f) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public record Vec3f(float x, float y, float z) {
         public static final Vec3f ZERO = new Vec3f(0f, 0f, 0f);
         public static final Vec3f ONE = new Vec3f(1f, 1f, 1f);

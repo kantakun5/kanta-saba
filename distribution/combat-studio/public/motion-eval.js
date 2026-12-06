@@ -697,7 +697,7 @@ export function evaluateCameraFx(motion, frame) {
     acc.yawDelta += (Number(cam.yawDelta) || 0) * env;
     acc.pitchDelta += (Number(cam.pitchDelta) || 0) * env;
     acc.fovDelta += (Number(cam.fovDelta) || 0) * env;
-    acc.rollDelta += (Number(cam.rollDelta) || 0) * env;
+    acc.rollDelta += clamp(Number(cam.rollDelta) || 0, -45, 45) * env;
     acc.shake = Math.max(acc.shake, (Number(cam.shake) || 0) * (1 - u * 0.4));
   }
   acc.rollDelta = clamp(acc.rollDelta, -45, 45);

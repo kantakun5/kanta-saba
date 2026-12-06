@@ -26,6 +26,12 @@ public final class CombatRigV2Math {
     /** Actor ground/feet Y in Minecraft {@code ModelPart} block space (24px / 16 = 1.50 blocks). */
     public static final float MODEL_SPACE_FEET_Y = 1.50f;
 
+    /** Vanilla {@code AvatarRenderer.scale} uniform scale ({@code 15 / 16 = 0.9375f}). */
+    public static final float AVATAR_RENDER_SCALE = 0.9375f;
+
+    /** Vanilla {@code LivingEntityRenderer.submit} vertical model offset ({@code -1.501f}). */
+    public static final float LIVING_MODEL_OFFSET_Y = 1.501f;
+
     private static final float MIN_FP_WEAPON_SCALE = 0.85f;
     private static final float MAX_FP_WEAPON_SCALE = 1.25f;
     private static final float EPS = 1.0e-4f;
@@ -90,12 +96,13 @@ public final class CombatRigV2Math {
         ModelPartDelta leftArmDelta = leftHanded ? mainArmDelta : offArmDelta;
         float armMirrorSign = leftHanded ? -1.0f : 1.0f;
 
-        // When root.pos is non-zero, body.pos is an extra local torso shift; otherwise body.pos is
-        // already applied as V1 root world offset in AvatarRendererMixin.
-        boolean hasRootPos = isNonZeroVec(frame.bone("root").pos());
-        float bodyShiftX = hasRootPos ? bodyDelta.dx() : 0.0f;
-        float bodyShiftY = hasRootPos ? bodyDelta.dy() : 0.0f;
-        float bodyShiftZ = hasRootPos ? bodyDelta.dz() : 0.0f;
+        // Match Web Studio clip-wide hasAnyRootPos: only treat body.pos as V1 root world fallback
+        // when the clip has no root.pos animation anywhere (and current root.pos is zero).
+        boolean useBodyAsRootFallback =
+                !isNonZeroVec(frame.bone("root").pos()) && !frame.hasAnyRootPos();
+        float bodyShiftX = useBodyAsRootFallback ? 0.0f : bodyDelta.dx();
+        float bodyShiftY = useBodyAsRootFallback ? 0.0f : bodyDelta.dy();
+        float bodyShiftZ = useBodyAsRootFallback ? 0.0f : bodyDelta.dz();
 
         Quaternionf qBodyVanilla = fromModelPartZyx(vanillaBody);
         Quaternionf qBodyTarget = toModelPartQuaternion(bodyDelta, false);
@@ -275,6 +282,86 @@ public final class CombatRigV2Math {
             }
             mat.translate(0.0f, -pivotY, 0.0f);
         }
+        return mat;
+    }
+
+    /** Returns true when {@code rt} carries any non-zero root rotation. */
+    public static boolean hasRootRotation(RootTransform rt) {
+        if (rt == null) {
+            return false;
+        }
+        return Math.abs(rt.rxDeg()) > EPS
+                || Math.abs(rt.ryDeg()) > EPS
+                || Math.abs(rt.rzDeg()) > EPS;
+    }
+
+    /** Returns true when {@code rt} carries any non-identity root scale. */
+    public static boolean hasRootScale(RootTransform rt) {
+        if (rt == null) {
+            return false;
+        }
+        return Math.abs(rt.sx() - 1.0f) > EPS
+                || Math.abs(rt.sy() - 1.0f) > EPS
+                || Math.abs(rt.sz() - 1.0f) > EPS;
+    }
+
+    /** Safe reciprocal scale for undoing root squash/stretch without division by zero. */
+    public static float safeInverseScale(float scale) {
+        if (!Float.isFinite(scale) || Math.abs(scale) <= EPS) {
+            return 1.0f;
+        }
+        return 1.0f / scale;
+    }
+
+    /**
+     * Maps {@link RigPoseMapper#ROOT_ROTATION_PIVOT_Y} ({@code 0.90f}) from
+     * {@code AvatarRenderer.setupRotations} space into post-{@code LivingEntityRenderer} model
+     * space (after {@code scale(-1,-1,1)}, {@code scale(avatarScale)}, {@code translate(0,-1.501,0)}).
+     */
+    public static float modelSpaceRootPivotY(float avatarScale) {
+        float s = (Float.isFinite(avatarScale) && Math.abs(avatarScale) > EPS)
+                ? avatarScale
+                : AVATAR_RENDER_SCALE;
+        return LIVING_MODEL_OFFSET_Y - (RigPoseMapper.ROOT_ROTATION_PIVOT_Y / s);
+    }
+
+    /**
+     * Returns the exact inverse root rotation conjugated into post-{@code scale(-1,-1,1)} model
+     * space: {@code S_flip * R_root^-1 * S_flip}, where {@code S_flip = diag(-1, -1, +1) = R_z(pi)}.
+     */
+    public static Quaternionf inverseRootRotationInModelSpace(RootTransform rt) {
+        Quaternionf q = rootRotationQuaternion(rt);
+        // q^-1 = (-x, -y, -z, w); conjugating by R_z(pi) negates x and y -> (+x, +y, -z, w).
+        return new Quaternionf(q.x, q.y, -q.z, q.w);
+    }
+
+    /**
+     * Applies {@code M_post^-1 * M_rootRotScale^-1 * M_post} inside {@code ItemInHandLayer}'s
+     * model space so detached {@code space="root"} weapons follow {@code root.pos} ONLY and stay
+     * upright &amp; unscaled even mid-somersault (matching Web Studio {@code viewer3d.js} 1:1).
+     */
+    public static Matrix4f applyInverseRootRotationScaleInModelSpace(
+            Matrix4f mat, RootTransform rt, float avatarScale) {
+        if (mat == null || rt == null) {
+            return mat;
+        }
+        boolean hasRot = hasRootRotation(rt);
+        boolean hasScale = hasRootScale(rt);
+        if (!hasRot && !hasScale) {
+            return mat;
+        }
+        float pivotModelY = modelSpaceRootPivotY(avatarScale);
+        mat.translate(0.0f, pivotModelY, 0.0f);
+        if (hasScale) {
+            mat.scale(
+                    safeInverseScale(rt.sx()),
+                    safeInverseScale(rt.sy()),
+                    safeInverseScale(rt.sz()));
+        }
+        if (hasRot) {
+            mat.rotate(inverseRootRotationInModelSpace(rt));
+        }
+        mat.translate(0.0f, -pivotModelY, 0.0f);
         return mat;
     }
 

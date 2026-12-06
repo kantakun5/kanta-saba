@@ -15,9 +15,9 @@ import org.junit.jupiter.api.Test;
 
 final class CombatStudioValidationTest {
     @Test
-    void canonicalClipsListMatchesPhase4Spec() {
+    void canonicalClipsListMatchesB193Spec() {
         List<String> clips = CombatStudioService.canonicalClips();
-        assertEquals(96, clips.size());
+        assertEquals(108, clips.size());
         assertEquals(
                 List.of(
                         "hunter_basic_1",
@@ -27,6 +27,8 @@ final class CombatStudioValidationTest {
                         "hunter_heavy_combo",
                         "hunter_dodge",
                         "hunter_just_dodge",
+                        "hunter_dash_attack",
+                        "hunter_plunge",
                         "hunter_rapid",
                         "hunter_trap",
                         "hunter_mark",
@@ -36,7 +38,7 @@ final class CombatStudioValidationTest {
                         "hunter_blast",
                         "hunter_ult",
                         "hunter_ult_evolved"),
-                clips.subList(0, 16));
+                clips.subList(0, 18));
         for (String id : clips) {
             assertTrue(CombatStudioService.isValidMotionId(id));
         }

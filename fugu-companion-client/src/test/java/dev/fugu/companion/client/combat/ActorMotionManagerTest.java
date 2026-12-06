@@ -111,7 +111,7 @@ final class ActorMotionManagerTest {
                                         "hb1", 10.0, 14.0, "box", Vec3f.ZERO, Vec3f.ONE, 4)),
                         List.of());
 
-        manager.play(actor, clip, 1.0f, 2);
+        manager.play(actor, clip, 1.0f, 4);
 
         // Advance to frame 10 -> crosses hitbox startFrame, triggers 4F hitstop
         advanceFrames(clock, 10.0);
@@ -149,6 +149,93 @@ final class ActorMotionManagerTest {
         ActorSample manualResume = manager.sample(actor).orElseThrow();
         assertFalse(manualResume.inHitstop());
         assertEquals(12.0, manualResume.currentFrame(), 0.08);
+    }
+
+    @Test
+    void honorsNumericServerPacketHitstopFramesAndMultiHitScaling() {
+        MotionTimeline singleHitClip =
+                testClip(
+                        "server_hitstop_clip",
+                        40,
+                        List.of(
+                                new HitboxEvent(
+                                        "hb1", 10.0, 14.0, "box", Vec3f.ZERO, Vec3f.ONE, 4)),
+                        List.of());
+
+        // Server sends 9F (e.g. plunge) -> freezes for 9F, NOT clip's 4F
+        AtomicLong clock9 = new AtomicLong(2_000_000L);
+        ActorMotionManager mgr9 = new ActorMotionManager(clock9::get);
+        UUID a9 = UUID.randomUUID();
+        mgr9.play(a9, singleHitClip, 1.0f, 9);
+        advanceFrames(clock9, 10.0);
+        assertTrue(mgr9.sample(a9).orElseThrow().inHitstop());
+        advanceFrames(clock9, 6.0);
+        ActorSample stillFrozenAt6 = mgr9.sample(a9).orElseThrow();
+        assertTrue(stillFrozenAt6.inHitstop(), "packetHitstopFrames=9 must stay frozen after 6F");
+        assertEquals(10.0, stillFrozenAt6.currentFrame(), 0.05);
+        advanceFrames(clock9, 4.0);
+        ActorSample resumedAfter9 = mgr9.sample(a9).orElseThrow();
+        assertFalse(resumedAfter9.inHitstop(), "packetHitstopFrames=9 must unfreeze after 10F");
+        assertEquals(11.0, resumedAfter9.currentFrame(), 0.08);
+
+        // Server sends 2F (e.g. light basic_1) -> freezes for 2F, NOT clip's 4F
+        AtomicLong clock2 = new AtomicLong(3_000_000L);
+        ActorMotionManager mgr2 = new ActorMotionManager(clock2::get);
+        UUID a2 = UUID.randomUUID();
+        mgr2.play(a2, singleHitClip, 1.0f, 2);
+        advanceFrames(clock2, 10.0);
+        assertTrue(mgr2.sample(a2).orElseThrow().inHitstop());
+        advanceFrames(clock2, 1.0);
+        assertTrue(mgr2.sample(a2).orElseThrow().inHitstop(), "packetHitstopFrames=2 still frozen at 1F");
+        advanceFrames(clock2, 2.0);
+        ActorSample resumedAfter2 = mgr2.sample(a2).orElseThrow();
+        assertFalse(resumedAfter2.inHitstop(), "packetHitstopFrames=2 must unfreeze by 3F");
+        assertEquals(11.0, resumedAfter2.currentFrame(), 0.08);
+
+        // Server sends 0F (air swing / miss) -> zero hitstop freeze
+        AtomicLong clock0 = new AtomicLong(4_000_000L);
+        ActorMotionManager mgr0 = new ActorMotionManager(clock0::get);
+        UUID a0 = UUID.randomUUID();
+        mgr0.play(a0, singleHitClip, 1.0f, 0);
+        advanceFrames(clock0, 12.0);
+        ActorSample noFreeze = mgr0.sample(a0).orElseThrow();
+        assertFalse(noFreeze.inHitstop());
+        assertEquals(12.0, noFreeze.currentFrame(), 0.08);
+
+        // Multi-hit clip (hb1=3, hb2=9) with packetHitstopFrames=9 scales hb1 to 3F and hb2 to 9F
+        MotionTimeline multiHitClip =
+                testClip(
+                        "multi_hit_clip",
+                        50,
+                        List.of(
+                                new HitboxEvent("hb1", 5.0, 7.0, "box", Vec3f.ZERO, Vec3f.ONE, 3),
+                                new HitboxEvent("hb2", 15.0, 18.0, "box", Vec3f.ZERO, Vec3f.ONE, 9)),
+                        List.of());
+        AtomicLong clockMulti = new AtomicLong(5_000_000L);
+        ActorMotionManager mgrMulti = new ActorMotionManager(clockMulti::get);
+        UUID aMulti = UUID.randomUUID();
+        mgrMulti.play(aMulti, multiHitClip, 1.0f, 9);
+        advanceFrames(clockMulti, 5.02);
+        ActorSample hit1Freeze = mgrMulti.sample(aMulti).orElseThrow();
+        assertTrue(hit1Freeze.inHitstop(), "First hitbox at 5F must trigger hitstop");
+        assertEquals(5.0, hit1Freeze.currentFrame(), 0.05);
+        advanceFrames(clockMulti, 2.0);
+        assertTrue(mgrMulti.sample(aMulti).orElseThrow().inHitstop(), "First hitbox (3F) still frozen at 2F");
+        advanceFrames(clockMulti, 2.0);
+        ActorSample afterFirstHit = mgrMulti.sample(aMulti).orElseThrow();
+        assertFalse(afterFirstHit.inHitstop(), "Lighter first hitbox (3/9 * 9 = 3F) must unfreeze by 4F");
+        assertEquals(6.0, afterFirstHit.currentFrame(), 0.08);
+        // Advance to hb2 (frame 15) -> peak hitbox freezes for full 9F
+        advanceFrames(clockMulti, 9.02);
+        ActorSample hit2Freeze = mgrMulti.sample(aMulti).orElseThrow();
+        assertTrue(hit2Freeze.inHitstop(), "Peak second hitbox at 15F must trigger hitstop");
+        assertEquals(15.0, hit2Freeze.currentFrame(), 0.05);
+        advanceFrames(clockMulti, 6.0);
+        assertTrue(mgrMulti.sample(aMulti).orElseThrow().inHitstop(), "Peak second hitbox (9F) still frozen at 6F");
+        advanceFrames(clockMulti, 4.0);
+        ActorSample afterSecondHit = mgrMulti.sample(aMulti).orElseThrow();
+        assertFalse(afterSecondHit.inHitstop(), "Peak second hitbox (9F) must unfreeze by 10F");
+        assertEquals(16.0, afterSecondHit.currentFrame(), 0.08);
     }
 
     @Test
@@ -200,10 +287,10 @@ final class ActorMotionManagerTest {
     }
 
     @Test
-    void bundledClipIdsContainsAllNinetySixIncludingHuntersSixteen() {
-        assertEquals(96, MotionTimelineLibrary.BUNDLED_CLIP_IDS.size());
+    void bundledClipIdsContainsAll108IncludingHuntersEighteen() {
+        assertEquals(108, MotionTimelineLibrary.BUNDLED_CLIP_IDS.size());
         assertEquals(MotionTimelineLibrary.BUNDLED_CLIP_IDS, MotionTimelineLibrary.BUNDLED_IDS);
-        List<String> hunterSixteen =
+        List<String> hunterEighteen =
                 List.of(
                         "hunter_basic_1",
                         "hunter_basic_2",
@@ -212,6 +299,8 @@ final class ActorMotionManagerTest {
                         "hunter_heavy_combo",
                         "hunter_dodge",
                         "hunter_just_dodge",
+                        "hunter_dash_attack",
+                        "hunter_plunge",
                         "hunter_rapid",
                         "hunter_trap",
                         "hunter_mark",
@@ -221,9 +310,9 @@ final class ActorMotionManagerTest {
                         "hunter_blast",
                         "hunter_ult",
                         "hunter_ult_evolved");
-        assertEquals(hunterSixteen, MotionTimelineLibrary.BUNDLED_CLIP_IDS.subList(0, 16));
+        assertEquals(hunterEighteen, MotionTimelineLibrary.BUNDLED_CLIP_IDS.subList(0, 18));
         MotionTimelineLibrary lib = new MotionTimelineLibrary();
-        for (String id : hunterSixteen) {
+        for (String id : hunterEighteen) {
             assertTrue(lib.get(id).isPresent(), "Missing bundled hunter clip: " + id);
         }
     }

@@ -725,9 +725,10 @@ public final class CombatWorldVfxRenderer {
                                     + Math.abs(finiteOrZero(rootBone.pos().y()))
                                     + Math.abs(finiteOrZero(rootBone.pos().z()))
                             > 1.0e-5f;
-            float rxPos = clampRoot(hasRootPos ? rootBone.pos().x() : body.pos().x());
-            float ryPos = clampRoot(hasRootPos ? rootBone.pos().y() : body.pos().y());
-            float rzPos = clampRoot(hasRootPos ? rootBone.pos().z() : body.pos().z());
+            boolean useBodyAsRootFallback = !hasRootPos && !ef.hasAnyRootPos();
+            float rxPos = clampRoot(useBodyAsRootFallback ? body.pos().x() : rootBone.pos().x());
+            float ryPos = clampRoot(useBodyAsRootFallback ? body.pos().y() : rootBone.pos().y());
+            float rzPos = clampRoot(useBodyAsRootFallback ? body.pos().z() : rootBone.pos().z());
             rootMat.translate(rxPos, ryPos, rzPos);
             float pivotY = RigPoseMapper.ROOT_ROTATION_PIVOT_Y * s;
             Vec3f rRot = rootBone.rot();
@@ -759,9 +760,9 @@ public final class CombatWorldVfxRenderer {
                 rootMat.translate(0f, -pivotY, 0f);
             }
 
-            float bx = hasRootPos ? finiteOrZero(body.pos().x()) : 0f;
-            float by = hasRootPos ? finiteOrZero(body.pos().y()) : 0f;
-            float bz = hasRootPos ? finiteOrZero(body.pos().z()) : 0f;
+            float bx = useBodyAsRootFallback ? 0f : finiteOrZero(body.pos().x());
+            float by = useBodyAsRootFallback ? 0f : finiteOrZero(body.pos().y());
+            float bz = useBodyAsRootFallback ? 0f : finiteOrZero(body.pos().z());
 
             // Torso
             applyBoneTransform(bodyMat, rootMat, bx, 0.75f * s + by, bz, body.rot());

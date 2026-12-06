@@ -70,7 +70,47 @@ public final class MotionTimelineEvaluator {
             List<HitboxEvent> activeHitboxes,
             CameraSample camera,
             boolean hasCameraEffect,
-            List<CutinEvent> activeCutins) {
+            List<CutinEvent> activeCutins,
+            boolean clipHasRootPos) {
+
+        public EvaluatedFrame(
+                double frame,
+                Map<String, BonePose> bones,
+                List<TrailEvent> activeTrails,
+                List<ParticleEvent> activeParticles,
+                List<HitboxEvent> activeHitboxes,
+                CameraSample camera,
+                boolean hasCameraEffect,
+                List<CutinEvent> activeCutins) {
+            this(
+                    frame,
+                    bones,
+                    activeTrails,
+                    activeParticles,
+                    activeHitboxes,
+                    camera,
+                    hasCameraEffect,
+                    activeCutins,
+                    hasNonZeroRootPos(bones));
+        }
+
+        public boolean hasAnyRootPos() {
+            return clipHasRootPos;
+        }
+
+        private static boolean hasNonZeroRootPos(Map<String, BonePose> bones) {
+            if (bones == null) {
+                return false;
+            }
+            BonePose root = bones.get("root");
+            if (root == null) {
+                return false;
+            }
+            Vec3f p = root.pos();
+            return Math.abs(p.x()) > 1e-5f
+                    || Math.abs(p.y()) > 1e-5f
+                    || Math.abs(p.z()) > 1e-5f;
+        }
 
         public BonePose bone(String name) {
             return bones.getOrDefault(name, BonePose.ZERO);
@@ -132,7 +172,8 @@ public final class MotionTimelineEvaluator {
                 Collections.unmodifiableList(activeHitboxes),
                 cameraSample,
                 !activeCam.isEmpty(),
-                Collections.unmodifiableList(activeCutins));
+                Collections.unmodifiableList(activeCutins),
+                clip.hasAnyRootPos());
     }
 
     public static BonePose evaluateBoneTrack(List<BoneKeyframe> keyframes, double frame) {

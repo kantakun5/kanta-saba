@@ -67,6 +67,7 @@ public final class CombatMotionBroadcaster {
                     "rain",
                     "smite",
                     "lance",
+                    "fireball",
                     "arcane_orb",
                     "gravity",
                     "frost_nova",

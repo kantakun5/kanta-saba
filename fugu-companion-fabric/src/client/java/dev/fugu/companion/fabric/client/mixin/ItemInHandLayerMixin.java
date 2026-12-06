@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import dev.fugu.companion.client.combat.motion.MotionTimelineEvaluator.BonePose;
 import dev.fugu.companion.client.combat.motion.RigPoseMapper;
+import dev.fugu.companion.client.combat.motion.RigPoseMapper.RootTransform;
 import dev.fugu.companion.client.combat.motion.RigPoseMapper.WeaponTransform;
 import dev.fugu.companion.fabric.client.CombatMotionRuntime;
 import dev.fugu.companion.fabric.client.CombatMotionRuntime.ActorRenderPose;
@@ -60,10 +61,38 @@ public abstract class ItemInHandLayerMixin<S extends ArmedEntityRenderState> {
             return;
         }
         AvatarRenderState ars = (AvatarRenderState) state;
+        ActorRenderPose pose = ars.getData(CombatMotionRuntime.RENDER_POSE_KEY);
         HumanoidArm mainArm = ars.mainArm != null ? ars.mainArm : HumanoidArm.RIGHT;
         float mirrorSign = mainArm == HumanoidArm.LEFT ? -1.0f : 1.0f;
 
         poseStack.pushPose();
+        // Undo AvatarRendererMixin's root.rot & root.scale around the exact model-space pivot so
+        // space="root" weapons follow root.pos ONLY, matching Studio viewer3d.js 1:1.
+        if (pose != null && pose.frame() != null && pose.blendWeight() > 0.0f) {
+            RootTransform rt =
+                    RigPoseMapper.toRootTransform(
+                            pose.frame(),
+                            pose.bodyYawDeg(),
+                            pose.blendWeight(),
+                            FovClientSettings.reduceMotion());
+            boolean hasRootRot = CombatRigV2Math.hasRootRotation(rt);
+            boolean hasRootScale = CombatRigV2Math.hasRootScale(rt);
+            if (hasRootRot || hasRootScale) {
+                float pivotModelY =
+                        CombatRigV2Math.modelSpaceRootPivotY(CombatRigV2Math.AVATAR_RENDER_SCALE);
+                poseStack.translate(0.0f, pivotModelY, 0.0f);
+                if (hasRootScale) {
+                    poseStack.scale(
+                            CombatRigV2Math.safeInverseScale(rt.sx()),
+                            CombatRigV2Math.safeInverseScale(rt.sy()),
+                            CombatRigV2Math.safeInverseScale(rt.sz()));
+                }
+                if (hasRootRot) {
+                    poseStack.mulPose(CombatRigV2Math.inverseRootRotationInModelSpace(rt));
+                }
+                poseStack.translate(0.0f, -pivotModelY, 0.0f);
+            }
+        }
         poseStack.translate(
                 wt.tx() * mirrorSign, CombatRigV2Math.MODEL_SPACE_FEET_Y - wt.ty(), -wt.tz());
         float rxRad = (float) Math.toRadians(wt.rxDeg());

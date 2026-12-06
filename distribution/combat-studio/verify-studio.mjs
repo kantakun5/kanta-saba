@@ -165,13 +165,13 @@ async function main() {
       });
     });
 
-    // 1. Verify API endpoints, >= 96 clips across 6 jobs (>= 16 each), sort order, and schema integrity
+    // 1. Verify API endpoints, exact 108 clips across 6 jobs (18 each), sort order, and V2 schema integrity
     const healthRes = await fetch(`${baseUrl}/api/health`);
     assert(healthRes.ok, "GET /api/health failed");
     const health = await healthRes.json();
     assert(
-      health.ok === true && health.count >= 96,
-      `Unexpected health count (expected >= 96): ${JSON.stringify(health)}`
+      health.ok === true && health.count === 108,
+      `Unexpected health count (expected === 108): ${JSON.stringify(health)}`
     );
 
     const allowedEasings = new Set([
@@ -187,14 +187,17 @@ async function main() {
     const allowedTrailStyles = new Set([
       "crescent", "ribbon", "ring", "thrust", "helix", "dome", "grid", "rain_bars",
     ]);
-    const requiredBones = ["head", "body", "rightArm", "leftArm", "rightLeg", "leftLeg", "weapon"];
+    const requiredBones = [
+      "root", "head", "body", "rightArm", "rightForearm", "leftArm", "leftForearm",
+      "rightLeg", "rightShin", "leftLeg", "leftShin", "weapon", "leftWeapon",
+    ];
 
     const listRes = await fetch(`${baseUrl}/api/motions`);
     assert(listRes.ok, "GET /api/motions failed");
     const list = await listRes.json();
     assert(
-      Array.isArray(list) && list.length >= 96,
-      `Expected >= 96 motions in /api/motions, got ${Array.isArray(list) ? list.length : typeof list}`
+      Array.isArray(list) && list.length === 108,
+      `Expected === 108 motions in /api/motions, got ${Array.isArray(list) ? list.length : typeof list}`
     );
 
     const jobCounts = Object.fromEntries(JOB_ORDER.map((j) => [j, 0]));
@@ -217,8 +220,11 @@ async function main() {
         prevCatRank = catRank;
       }
     }
+    const motionIdSet = new Set(list.map((m) => m.id));
     for (const job of JOB_ORDER) {
-      assert(jobCounts[job] >= 16, `Expected >= 16 clips for ${job}, got ${jobCounts[job]}`);
+      assert(jobCounts[job] === 18, `Expected === 18 clips for ${job}, got ${jobCounts[job]}`);
+      assert(motionIdSet.has(`${job}_plunge`), `Missing ${job}_plunge in /api/motions`);
+      assert(motionIdSet.has(`${job}_dash_attack`), `Missing ${job}_dash_attack in /api/motions`);
     }
 
     for (const item of list) {
@@ -228,7 +234,7 @@ async function main() {
       assert(detail.schemaVersion === 1 && detail.id === item.id && detail.fps === 60, `Invalid schema for ${item.id}`);
       assert(detail.job === item.job && detail.weapon === item.weapon, `Metadata mismatch for ${item.id}`);
       for (const bone of requiredBones) {
-        assert(Array.isArray(detail.bones?.[bone]) && detail.bones[bone].length >= 2, `Missing bone ${bone} in ${item.id}`);
+        assert(Array.isArray(detail.bones?.[bone]) && detail.bones[bone].length >= 14, `Missing or undersampled bone ${bone} in ${item.id}`);
         for (const kf of detail.bones[bone]) {
           assert(allowedEasings.has(kf.ease || "linear"), `Disallowed ease ${kf.ease} in ${item.id}.${bone}`);
         }
@@ -324,7 +330,7 @@ async function main() {
 
     // 3. Test switching #jobFilterSelect across all 6 jobs + back to all
     const initialOptionCount = await page.evaluate(() => document.getElementById("clipSelect").options.length);
-    assert(initialOptionCount >= 96, `Expected >= 96 options initially in #clipSelect, got ${initialOptionCount}`);
+    assert(initialOptionCount === 108, `Expected === 108 options initially in #clipSelect, got ${initialOptionCount}`);
 
     for (const job of ["warrior", "mage", "assassin", "priest", "necromancer", "hunter"]) {
       await page.selectOption("#jobFilterSelect", job);
@@ -341,13 +347,15 @@ async function main() {
         };
       });
       assert(filterInfo.jobFilter === job, `Expected jobFilter=${job}, got ${filterInfo.jobFilter}`);
-      assert(filterInfo.options.length >= 16, `Expected >= 16 filtered clips for ${job}, got ${filterInfo.options.length}`);
+      assert(filterInfo.options.length === 18, `Expected === 18 filtered clips for ${job}, got ${filterInfo.options.length}`);
+      assert(filterInfo.options.includes(`${job}_plunge`), `Missing ${job}_plunge in filtered options`);
+      assert(filterInfo.options.includes(`${job}_dash_attack`), `Missing ${job}_dash_attack in filtered options`);
       assert(filterInfo.options.every((id) => id.startsWith(`${job}_`)), `Non-${job} option in filtered list: ${filterInfo.options}`);
       assert(filterInfo.motionId === `${job}_basic_1`, `Expected first clip ${job}_basic_1, got ${filterInfo.motionId}`);
     }
 
     await page.selectOption("#jobFilterSelect", "all");
-    await page.waitForFunction(() => document.getElementById("clipSelect").options.length >= 96);
+    await page.waitForFunction(() => document.getElementById("clipSelect").options.length === 108);
     console.log(`[verify-studio] Job filter (#jobFilterSelect) verified for all 6 jobs + all (${initialOptionCount})`);
 
     // 3b. Render representative Ult clip from each of the 6 jobs & verify weapon badge + WebGL pixels
@@ -362,6 +370,24 @@ async function main() {
       assert(canvasCheck.ok, `Canvas uniform or empty on ${rep.id}: ${JSON.stringify(canvasCheck)}`);
     }
     console.log(`[verify-studio] Rendered representative clips for all 6 jobs: ${REPRESENTATIVE_ULTS.map((r) => `${r.id}(${r.weapon})`).join(", ")}`);
+
+    // 3c. Verify all 12 new V2 clips (6 plunge + 6 dash_attack) load, evaluate, and render cleanly in WebGL
+    const newV2ClipIds = JOB_ORDER.flatMap((j) => [`${j}_plunge`, `${j}_dash_attack`]);
+    for (const clipId of newV2ClipIds) {
+      await page.selectOption("#clipSelect", clipId);
+      await page.waitForFunction((targetId) => window.__COMBAT_STUDIO__.getState().motionId === targetId, clipId);
+      const peakFrame = clipId.endsWith("_plunge") ? 20 : 14;
+      await page.evaluate((f) => window.__COMBAT_STUDIO__.setFrame(f), peakFrame);
+      await page.waitForTimeout(45);
+      const rigStats = await page.evaluate(() => window.__studioViewer?.getV2RigStats?.());
+      assert(
+        rigStats && rigStats.boneCount === 13 && rigStats.splitLimbs === true,
+        `Invalid V2 rig stats on ${clipId}: ${JSON.stringify(rigStats)}`
+      );
+      const canvasCheck = await checkCanvasNonUniform(page);
+      assert(canvasCheck.ok, `Canvas uniform or empty on ${clipId}: ${JSON.stringify(canvasCheck)}`);
+    }
+    console.log(`[verify-studio] Verified all 12 new V2 clips (6 plunge + 6 dash_attack) load & render cleanly`);
 
     // 4. Frame stepping (ArrowLeft / ArrowRight) on hunter_basic_1
     await page.selectOption("#clipSelect", "hunter_basic_1");
@@ -933,11 +959,12 @@ async function main() {
       if (Math.abs(clampedTrack.scale[0] - 0.1) > 1e-6 || Math.abs(clampedTrack.scale[1] - 4.0) > 1e-6) {
         return `evaluateBoneTrack scale clamp failed: ${JSON.stringify(clampedTrack)}`;
       }
-      // evaluateCameraFx rollDelta + clamp [-45, 45]
+      // evaluateCameraFx rollDelta + clamp [-45, 45] (per-event clamp before env matches Java CameraEvent)
       const camClamped = mod.evaluateCameraFx({
         camera: [{ id: "roll", startFrame: 0, endFrame: 20, offset: [0, 0, 0], rollDelta: 90, ease: "snapOut" }],
       }, 16);
-      if (!camClamped || Math.abs(camClamped.rollDelta - 45) > 1e-5) {
+      const expectedClampedRoll = 45 * (1 - Math.pow(1 - 0.8, 5));
+      if (!camClamped || Math.abs(camClamped.rollDelta - expectedClampedRoll) > 1e-5) {
         return `evaluateCameraFx rollDelta clamp failed: ${JSON.stringify(camClamped)}`;
       }
       // evaluateFrame populates all 13 bones + activeCutins cameraMode

@@ -25,6 +25,7 @@ import dev.fugu.companion.fabric.client.CombatCameraV2Math.LookAngles;
 import dev.fugu.companion.fabric.client.CombatMotionRuntime.CutinCameraSample;
 import dev.fugu.companion.fabric.client.CombatRigV2Math.PartTransform;
 import dev.fugu.companion.fabric.client.CombatRigV2Math.TorsoFkResult;
+import dev.fugu.companion.fabric.client.SplitLimbGeometry.CubeMetadata;
 import dev.fugu.companion.fabric.client.SplitLimbGeometry.SplitCubePair;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
@@ -123,6 +124,96 @@ class CombatV2FabricRendererTest {
         assertFiniteCubeAndBounds(leftLegSplit.lower(), -2.9f, 2.9f, 0.0f, 6.9f, -2.9f, 2.9f);
         assertSideFaceVRange(leftLegSplit.upper(), 20f / 32f, 26f / 32f);
         assertSideFaceVRange(leftLegSplit.lower(), 26f / 32f, 32f / 32f);
+    }
+
+    @Test
+    void splitLimbMetadataRecoveryAndSodiumRawCubesMatchBeforePolygonRefinement() {
+        // 1. Classic 4px rightArm (64x64, grow=0, unmirrored)
+        ModelPart.Cube classicArm =
+                new ModelPart.Cube(
+                        40, 16, -3f, -2f, -2f, 4f, 12f, 4f, 0f, 0f, 0f, false, 64f, 64f, ALL_FACES);
+        CubeMetadata armMeta = SplitLimbGeometry.inferCubeMetadata(classicArm);
+        assertEquals(40, armMeta.texU());
+        assertEquals(16, armMeta.texV());
+        assertEquals(4f, armMeta.dx(), 1e-4f);
+        assertEquals(12f, armMeta.dy(), 1e-4f);
+        assertEquals(4f, armMeta.dz(), 1e-4f);
+        assertEquals(0f, armMeta.growX(), 1e-4f);
+        assertEquals(0f, armMeta.growY(), 1e-4f);
+        assertEquals(0f, armMeta.growZ(), 1e-4f);
+        assertFalse(armMeta.mirror());
+        assertEquals(64f, armMeta.texW(), 1e-4f);
+        assertEquals(64f, armMeta.texH(), 1e-4f);
+        assertEquals(ALL_FACES, armMeta.visibleDirs());
+
+        // Verify raw freshly-constructed ModelPart.Cubes (what Sodium bakes inside Cube.<init>)!
+        SplitCubePair rawArm = SplitLimbGeometry.constructRawSplitCubesForTest(classicArm, 4.0f);
+        assertSideFaceVRange(rawArm.upper(), 20f / 64f, 26f / 64f);
+        assertSideFaceVRange(rawArm.lower(), 26f / 64f, 32f / 64f);
+        assertNorthFaceU(rawArm.upper(), 44f / 64f, 48f / 64f, false);
+        assertNorthFaceU(rawArm.lower(), 44f / 64f, 48f / 64f, false);
+
+        // 2. Inflated 64x32 armor rightLeg (texH=32, grow=0.4, unmirrored)
+        ModelPart.Cube armorRightLeg =
+                new ModelPart.Cube(
+                        0, 16, -2f, 0f, -2f, 4f, 12f, 4f, 0.4f, 0.4f, 0.4f, false, 64f, 32f, ALL_FACES);
+        CubeMetadata rightArmorMeta = SplitLimbGeometry.inferCubeMetadata(armorRightLeg);
+        assertEquals(0, rightArmorMeta.texU());
+        assertEquals(16, rightArmorMeta.texV());
+        assertEquals(0.4f, rightArmorMeta.growX(), 1e-4f);
+        assertEquals(0.4f, rightArmorMeta.growY(), 1e-4f);
+        assertEquals(0.4f, rightArmorMeta.growZ(), 1e-4f);
+        assertFalse(rightArmorMeta.mirror());
+        assertEquals(64f, rightArmorMeta.texW(), 1e-4f);
+        assertEquals(32f, rightArmorMeta.texH(), 1e-4f);
+
+        SplitCubePair rawArmorRight = SplitLimbGeometry.constructRawSplitCubesForTest(armorRightLeg, 6.0f);
+        assertSideFaceVRange(rawArmorRight.upper(), 20f / 32f, 26f / 32f);
+        assertSideFaceVRange(rawArmorRight.lower(), 26f / 32f, 32f / 32f);
+        assertNorthFaceU(rawArmorRight.upper(), 4f / 64f, 8f / 64f, false);
+        assertNorthFaceU(rawArmorRight.lower(), 4f / 64f, 8f / 64f, false);
+        // Inflated X/Z extents preserved on raw Sodium cubes
+        assertFiniteCubeAndBounds(rawArmorRight.upper(), -2.4f, 2.4f, -0.4f, 6.4f, -2.4f, 2.4f);
+        assertFiniteCubeAndBounds(rawArmorRight.lower(), -2.4f, 2.4f, -0.4f, 6.4f, -2.4f, 2.4f);
+
+        // 3. Inflated 64x32 mirrored armor leftLeg (texH=32, grow=0.9, mirror=true)
+        ModelPart.Cube armorLeftLegMirrored =
+                new ModelPart.Cube(
+                        0, 16, -2f, 0f, -2f, 4f, 12f, 4f, 0.9f, 0.9f, 0.9f, true, 64f, 32f, ALL_FACES);
+        CubeMetadata leftArmorMeta = SplitLimbGeometry.inferCubeMetadata(armorLeftLegMirrored);
+        assertEquals(0, leftArmorMeta.texU());
+        assertEquals(16, leftArmorMeta.texV());
+        assertEquals(0.9f, leftArmorMeta.growX(), 1e-4f);
+        assertEquals(0.9f, leftArmorMeta.growY(), 1e-4f);
+        assertEquals(0.9f, leftArmorMeta.growZ(), 1e-4f);
+        assertTrue(leftArmorMeta.mirror());
+        assertEquals(64f, leftArmorMeta.texW(), 1e-4f);
+        assertEquals(32f, leftArmorMeta.texH(), 1e-4f);
+
+        SplitCubePair rawArmorLeft =
+                SplitLimbGeometry.constructRawSplitCubesForTest(armorLeftLegMirrored, 6.0f);
+        assertSideFaceVRange(rawArmorLeft.upper(), 20f / 32f, 26f / 32f);
+        assertSideFaceVRange(rawArmorLeft.lower(), 26f / 32f, 32f / 32f);
+        assertNorthFaceU(rawArmorLeft.upper(), 4f / 64f, 8f / 64f, true);
+        assertNorthFaceU(rawArmorLeft.lower(), 4f / 64f, 8f / 64f, true);
+
+        // 4. Slim 3px sleeve with asymmetric grow (texOffs(40,32), 64x64)
+        ModelPart.Cube slimSleeve =
+                new ModelPart.Cube(
+                        40, 32, -2f, -2f, -2f, 3f, 12f, 4f, 0.25f, 0.35f, 0.25f, false, 64f, 64f,
+                        ALL_FACES);
+        CubeMetadata slimMeta = SplitLimbGeometry.inferCubeMetadata(slimSleeve);
+        assertEquals(40, slimMeta.texU());
+        assertEquals(32, slimMeta.texV());
+        assertEquals(3f, slimMeta.dx(), 1e-4f);
+        assertEquals(0.25f, slimMeta.growX(), 1e-4f);
+        assertEquals(0.35f, slimMeta.growY(), 1e-4f);
+        assertEquals(0.25f, slimMeta.growZ(), 1e-4f);
+        assertEquals(64f, slimMeta.texW(), 1e-4f);
+        assertEquals(64f, slimMeta.texH(), 1e-4f);
+        SplitCubePair rawSlim = SplitLimbGeometry.constructRawSplitCubesForTest(slimSleeve, 4.0f);
+        assertSideFaceVRange(rawSlim.upper(), 36f / 64f, 42f / 64f);
+        assertSideFaceVRange(rawSlim.lower(), 42f / 64f, 48f / 64f);
     }
 
     @Test
@@ -270,6 +361,95 @@ class CombatV2FabricRendererTest {
         Matrix4f squashMat = CombatRigV2Math.applyRootTransformMatrix(new Matrix4f(), squash, 0f, 0f);
         Vector3f scaledHead = squashMat.transformPosition(new Vector3f(0f, 1.80f, 0f));
         assertEquals(0.90f + 0.90f * 0.75f, scaledHead.y, 1.0e-4f);
+    }
+
+    @Test
+    void inverseRootRotationScaleInModelSpaceCancelsRootTransformIdentically() {
+        RootTransform somersaultAndSquash =
+                new RootTransform(0.6f, 1.4f, -0.8f, 135f, -72f, 48f, 1.35f, 0.72f, 1.18f);
+        float bodyRot = 35.0f;
+        float a = CombatRigV2Math.AVATAR_RENDER_SCALE;
+        float h = CombatRigV2Math.LIVING_MODEL_OFFSET_Y;
+
+        // Pure rotation+scale in setupRotations space (without root translation)
+        RootTransform rotScaleOnly =
+                new RootTransform(0f, 0f, 0f, 135f, -72f, 48f, 1.35f, 0.72f, 1.18f);
+        Matrix4f mRootRotScale =
+                CombatRigV2Math.applyRootTransformMatrix(new Matrix4f(), rotScaleOnly, bodyRot, 0f);
+        Matrix4f mPost =
+                new Matrix4f().scale(-1.0f, -1.0f, 1.0f).scale(a, a, a).translate(0.0f, -h, 0.0f);
+        Matrix4f mUndo =
+                CombatRigV2Math.applyInverseRootRotationScaleInModelSpace(
+                        new Matrix4f(), rotScaleOnly, a);
+
+        // Verify M_post^-1 * M_rootRotScale * M_post * M_undo == Identity (all 16 entries)!
+        Matrix4f composed =
+                new Matrix4f(mPost).invert().mul(mRootRotScale).mul(mPost).mul(mUndo);
+        Matrix4f identity = new Matrix4f();
+        for (int col = 0; col < 4; col++) {
+            for (int row = 0; row < 4; row++) {
+                assertEquals(
+                        identity.get(col, row),
+                        composed.get(col, row),
+                        1.0e-4f,
+                        "Mismatch at (" + col + "," + row + ")");
+            }
+        }
+
+        // Verify full render chain keeps root.pos translation while removing root.rot & root.scale
+        Matrix4f withFullRoot =
+                CombatRigV2Math.applyRootTransformMatrix(
+                                new Matrix4f(), somersaultAndSquash, bodyRot, 0.02f)
+                        .mul(mPost);
+        CombatRigV2Math.applyInverseRootRotationScaleInModelSpace(
+                withFullRoot, somersaultAndSquash, a);
+
+        RootTransform transOnly = new RootTransform(0.6f, 1.4f, -0.8f, 0f, 0f, 0f, 1f, 1f, 1f);
+        Matrix4f expectedTransOnly =
+                CombatRigV2Math.applyRootTransformMatrix(new Matrix4f(), transOnly, bodyRot, 0.02f)
+                        .mul(mPost);
+
+        Vector3f samplePt = new Vector3f(0.8f, 0.4f, -1.2f);
+        Vector3f actualOut = withFullRoot.transformPosition(new Vector3f(samplePt));
+        Vector3f expectedOut = expectedTransOnly.transformPosition(new Vector3f(samplePt));
+        assertEquals(expectedOut.x, actualOut.x, 1.0e-4f);
+        assertEquals(expectedOut.y, actualOut.y, 1.0e-4f);
+        assertEquals(expectedOut.z, actualOut.z, 1.0e-4f);
+
+        // Clip-wide hasAnyRootPos=true preserves body.pos local torso shift even when root.pos == 0
+        EvaluatedFrame fZeroRootWithClipFlag =
+                new EvaluatedFrame(
+                        0.0,
+                        Map.of(
+                                "root", BonePose.ZERO,
+                                "body", new BonePose(new Vec3f(0f, -0.25f, 0.125f), Vec3f.ZERO)),
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        CameraSample.ZERO,
+                        false,
+                        List.of(),
+                        true);
+        PartTransform vZero = PartTransform.ZERO;
+        TorsoFkResult fkWithClipRoot =
+                CombatRigV2Math.computeTorsoFk(
+                        fZeroRootWithClipFlag,
+                        1.0f,
+                        false,
+                        vZero,
+                        vZero,
+                        vZero,
+                        vZero,
+                        vZero,
+                        vZero,
+                        new Vector3f(0f, 0f, 0f),
+                        new Vector3f(0f, 0f, 0f),
+                        new Vector3f(-5f, 2f, 0f),
+                        new Vector3f(5f, 2f, 0f),
+                        new Vector3f(-1.9f, 12f, 0f),
+                        new Vector3f(1.9f, 12f, 0f));
+        assertEquals(4.0f, fkWithClipRoot.body().y(), 1.0e-3f);
+        assertEquals(-2.0f, fkWithClipRoot.body().z(), 1.0e-3f);
     }
 
     @Test
@@ -482,5 +662,40 @@ class CombatV2FabricRendererTest {
             }
         }
         assertTrue(found, "Expected horizontal cap with normal.y == " + expectedNormalY);
+    }
+
+    private static void assertNorthFaceU(
+            ModelPart.Cube cube, float expMinU, float expMaxU, boolean expectMirrored) {
+        boolean found = false;
+        for (ModelPart.Polygon p : cube.polygons) {
+            if (p.normal().z() < -0.5f) {
+                found = true;
+                float uMin = Float.POSITIVE_INFINITY;
+                float uMax = Float.NEGATIVE_INFINITY;
+                float minX = Float.POSITIVE_INFINITY;
+                float maxX = Float.NEGATIVE_INFINITY;
+                for (ModelPart.Vertex v : p.vertices()) {
+                    uMin = Math.min(uMin, v.u());
+                    uMax = Math.max(uMax, v.u());
+                    minX = Math.min(minX, v.x());
+                    maxX = Math.max(maxX, v.x());
+                }
+                assertEquals(expMinU, uMin, 1.0e-4f);
+                assertEquals(expMaxU, uMax, 1.0e-4f);
+                float midX = 0.5f * (minX + maxX);
+                float uLow = 0f;
+                float uHigh = 0f;
+                for (ModelPart.Vertex v : p.vertices()) {
+                    if (v.x() < midX) uLow += v.u();
+                    else uHigh += v.u();
+                }
+                if (expectMirrored) {
+                    assertTrue(uHigh < uLow, "Expected mirrored NORTH face (du/dx < 0)");
+                } else {
+                    assertTrue(uHigh > uLow, "Expected unmirrored NORTH face (du/dx > 0)");
+                }
+            }
+        }
+        assertTrue(found, "Expected NORTH face on cube");
     }
 }
