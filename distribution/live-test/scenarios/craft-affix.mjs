@@ -21,6 +21,8 @@ const RARITY_LABEL = {
   legendary: "レジェンダリー",
 };
 
+const COMMAND_GAP_MS = 11_000;
+
 const AFFIX_LABEL = {
   attack: "攻撃+",
   mining: "掘削+",
@@ -28,15 +30,22 @@ const AFFIX_LABEL = {
   move: "移動+",
   fall: "落下耐性",
   luck: "幸運+",
+  health: "最大体力+",
+  defense: "防御+",
+  knockback: "ノックバック耐性",
+  haste: "攻撃速度+",
+  crit: "会心+",
+  reach: "採掘リーチ+",
 };
 
 const ALLOWED = {
-  iron_sword: ["attack", "durability"],
-  diamond_sword: ["attack", "durability"],
-  netherite_sword: ["attack", "durability"],
-  iron_boots: ["durability", "move", "fall"],
-  iron_pickaxe: ["mining", "durability", "luck"],
-  bow: ["attack", "durability"],
+  iron_sword: ["attack", "durability", "haste", "crit"],
+  diamond_sword: ["attack", "durability", "haste", "crit"],
+  netherite_sword: ["attack", "durability", "haste", "crit"],
+  iron_boots: ["durability", "move", "fall", "defense"],
+  iron_helmet: ["durability", "health", "defense", "knockback"],
+  iron_pickaxe: ["mining", "durability", "luck", "reach"],
+  bow: ["attack", "durability", "crit"],
 };
 
 function strip(text) {
@@ -187,7 +196,8 @@ function modifierIds(text) {
   return ids;
 }
 
-const AFFIX_MODIFIER = /fugucrafting:affix_(?:attack|mining|move_legs|move_feet)/;
+const AFFIX_MODIFIER =
+  /fugucrafting:affix_(?:attack|mining|move_legs|move_feet|health_head|health_chest|health_legs|kb_head|kb_chest|kb_legs|haste|reach)/;
 
 function attributeSlice(text) {
   const match = String(text).match(/attribute_modifiers["']?\s*:\s*[{[]/);
@@ -198,21 +208,32 @@ function attributeSlice(text) {
 function assertSwordAttributes(text, affixes) {
   const slice = attributeSlice(text);
   const attack = affixes.some((affix) => affix.kind === "attack");
-  if (!attack) {
+  const haste = affixes.some((affix) => affix.kind === "haste");
+  if (!attack && !haste) {
     if (AFFIX_MODIFIER.test(slice)) {
-      throw new Error("durability-only sword has an affix attribute modifier");
+      throw new Error("sword without attack/haste has an affix attribute modifier");
     }
-    return "no attack roll; vanilla attack damage stays implicit";
+    return "no attack/haste roll; vanilla attack damage stays implicit";
   }
-  if (!text.includes("fugucrafting:affix_attack")) {
-    throw new Error("attack roll missing fugucrafting:affix_attack");
+  const expected = [];
+  if (attack) {
+    if (!text.includes("fugucrafting:affix_attack")) {
+      throw new Error("attack roll missing fugucrafting:affix_attack");
+    }
+    expected.push("affix_attack");
+  }
+  if (haste) {
+    if (!text.includes("fugucrafting:affix_haste")) {
+      throw new Error("haste roll missing fugucrafting:affix_haste");
+    }
+    expected.push("affix_haste");
   }
   const ids = modifierIds(slice);
-  const vanilla = ids.filter((id) => /attack/.test(id) && !id.includes("affix_attack"));
+  const vanilla = ids.filter((id) => /attack/.test(id) && !id.includes("affix_attack") && !id.includes("affix_haste"));
   if (!slice.includes("base_attack_damage") && vanilla.length === 0) {
     throw new Error(`vanilla attack damage modifier missing; ids=${ids.join(",") || "(none)"}`);
   }
-  return `affix_attack + vanilla ${slice.includes("base_attack_damage") ? "base_attack_damage" : vanilla.join(",")}`;
+  return `${expected.join("+")} + vanilla ${slice.includes("base_attack_damage") ? "base_attack_damage" : vanilla.join(",")}`;
 }
 
 function assertBowAttributes(text, affixes) {
@@ -258,6 +279,61 @@ function assertBootAttributes(text, affixes) {
     return "vanilla armor present";
   }
   return "no move roll; vanilla armor stays implicit";
+}
+
+function assertHelmetAttributes(text, affixes) {
+  const health = affixes.some((affix) => affix.kind === "health");
+  const kb = affixes.some((affix) => affix.kind === "knockback");
+  const slice = attributeSlice(text);
+  if (!health && !kb) {
+    if (AFFIX_MODIFIER.test(slice)) {
+      throw new Error("helmet without health/knockback has an affix attribute modifier");
+    }
+    if (slice && !hasVanillaArmor(slice)) {
+      throw new Error(`helmet attribute component missing vanilla armor: ${clip(slice, 240)}`);
+    }
+    return "no health/knockback roll; defense/durability have no attribute";
+  }
+  const expected = [];
+  if (health) {
+    if (!text.includes("fugucrafting:affix_health_head") || !text.includes("max_health")) {
+      throw new Error("health roll missing affix_health_head on max_health");
+    }
+    expected.push("affix_health_head");
+  }
+  if (kb) {
+    if (!text.includes("fugucrafting:affix_kb_head") || !text.includes("knockback_resistance")) {
+      throw new Error("knockback roll missing affix_kb_head on knockback_resistance");
+    }
+    expected.push("affix_kb_head");
+  }
+  if (!hasVanillaArmor(text)) throw new Error("helmet attribute roll missing vanilla armor modifier");
+  return `${expected.join("+")} + vanilla armor`;
+}
+
+function windowTitle(win) {
+  const title = win && win.title;
+  if (title == null) return "";
+  if (typeof title === "string") return strip(title);
+  let plain = "";
+  try {
+    plain = typeof title.toString === "function" ? title.toString() : "";
+  } catch {
+    plain = "";
+  }
+  let json = "";
+  try {
+    json = JSON.stringify(title);
+  } catch {
+    json = "";
+  }
+  return strip(`${plain} ${json}`);
+}
+
+function parseBalance(text) {
+  const match = strip(text).match(/残高=([0-9]+(?:\.[0-9]+)?)/);
+  if (!match) throw new Error(`no balance in: ${strip(text)}`);
+  return Number(match[1]);
 }
 
 function assertBalance(before, after, resultName, times) {
@@ -329,6 +405,8 @@ export async function run(ctx) {
   let notedSpan = false;
   const stations = [];
   let placeSequence = 1;
+  let lastChatAt = 0;
+  let releaseOp = false;
 
   function at(x, y, z) {
     const pos = bot.entity.position;
@@ -645,7 +723,7 @@ export async function run(ctx) {
     const enchants = await get(`.components."minecraft:enchantments"`);
     if (enchants != null) parts.push(`enchantments: ${enchants}`);
     const loreLines = [];
-    for (let i = 0; i < 6; i += 1) {
+    for (let i = 0; i < 16; i += 1) {
       const root = `.components."minecraft:lore"[${i}]`;
       const line = await get(root);
       if (itemName === "netherite_sword" && i === 0) {
@@ -662,14 +740,17 @@ export async function run(ctx) {
         if (piece !== "...") loreLines.push(piece);
       }
     }
-    if (loreLines.length) parts.unshift(`lore: ${loreLines.join(" ")}`);
-    let lore = "";
-    try {
-      lore = JSON.stringify(bot.heldItem?.components ?? bot.heldItem?.nbt ?? null);
-    } catch (err) {
-      lore = `lore read failed: ${err.message}`;
+    if (loreLines.length) {
+      parts.unshift(`lore: ${loreLines.join(" ")}`);
+    } else {
+      let lore = "";
+      try {
+        lore = JSON.stringify(bot.heldItem?.components ?? bot.heldItem?.nbt ?? null);
+      } catch (err) {
+        lore = `lore read failed: ${err.message}`;
+      }
+      parts.push(`lore: ${lore}`);
     }
-    parts.push(`lore: ${lore}`);
     return decodeText(parts.join("\n"));
   }
 
@@ -695,8 +776,29 @@ export async function run(ctx) {
       attributes = assertSwordAttributes(text, parsed.affixes);
     }
     if (itemName === "iron_boots") attributes = assertBootAttributes(text, parsed.affixes);
+    if (itemName === "iron_helmet") attributes = assertHelmetAttributes(text, parsed.affixes);
     if (itemName === "bow") attributes = assertBowAttributes(text, parsed.affixes);
     return { ...parsed, attributes, text };
+  }
+
+  async function readSelectedRerolls() {
+    const reply = await rcon(
+      `data get entity ${BOT} SelectedItem.components."minecraft:custom_data".PublicBukkitValues."fugucrafting:affix_rerolls"`
+    );
+    return parseProgressNumber(reply, "affix_rerolls", 0).value;
+  }
+
+  async function chatPause() {
+    const wait = lastChatAt + COMMAND_GAP_MS - Date.now();
+    if (wait > 0) await ctx.sleep(wait);
+    lastChatAt = Date.now();
+  }
+
+  async function chatCommand(text, pred, timeout = 20_000) {
+    await chatPause();
+    const heard = pred ? ctx.bots.waitMessage(bot, (line) => pred(strip(line)), timeout) : null;
+    bot.chat(text);
+    return heard ? strip(await heard) : "";
   }
 
   async function eachOf(itemName) {
@@ -1094,6 +1196,16 @@ export async function run(ctx) {
     );
 
     await ctx.step(
+      "craft iron helmet",
+      async () => {
+        await craftFresh("iron_helmet", 1);
+        const parsed = await inspect("iron_helmet");
+        return `${parsed.rarity} ${parsed.body}; ${parsed.attributes}; count=${count}`;
+      },
+      70_000
+    );
+
+    await ctx.step(
       "preserve affix through enchant",
       async () => {
         ctx.note("enchant first; anvil, grindstone, and smithing are the next optional steps");
@@ -1185,8 +1297,11 @@ export async function run(ctx) {
             ctx.note(msg);
             return msg;
           }
-          if (/sharpness/i.test(after.text)) {
-            throw new Error(`grindstone left sharpness on ${after.body}`);
+          const enchantReply = await rcon(
+            `data get entity ${BOT} SelectedItem.components."minecraft:enchantments"`
+          );
+          if (/sharpness/i.test(enchantReply)) {
+            throw new Error(`grindstone left sharpness on ${after.body}: ${enchantReply}`);
           }
           return `kept ${after.rarity} ${after.body}; sharpness gone`;
         } catch (err) {
@@ -1254,9 +1369,26 @@ export async function run(ctx) {
     await ctx.step(
       "craftlevel",
       async () => {
+        await closeWindow();
+        let win = null;
         const lines = await collectChat(async () => {
+          await chatPause();
+          const pendingWin = waitWindow(6_000);
           bot.chat("/craftlevel");
-        }, 1_500);
+          win = await pendingWin;
+        }, 1_000);
+        try {
+          const title = windowTitle(win);
+          ctx.note(`craftlevel gui title=${clip(title, 180)} slots=${win?.slots?.length} start=${win?.inventoryStart}`);
+          if (!win || win.inventoryStart !== 54) {
+            throw new Error(`expected 54-slot craftlevel GUI, got inventoryStart=${win?.inventoryStart}`);
+          }
+          if (!title.includes("作業台レベル・付け直し")) {
+            throw new Error(`unexpected craftlevel GUI title: ${title}`);
+          }
+        } finally {
+          await closeWindow();
+        }
         const blob = lines.join(" | ");
         ctx.note(`craftlevel: ${clip(blob, 400)}`);
         if (blob.includes("プレイヤーだけ使えます")) throw new Error(blob);
@@ -1273,11 +1405,137 @@ export async function run(ctx) {
           throw new Error(`craftlevel Lv${shownLevel} != threshold Lv${levelOf(progress.count)} for ${progress.count}`);
         }
         count = progress.count;
-        return `Lv${shownLevel} count=${shownCount}`;
+        return `Lv${shownLevel} count=${shownCount} gui=54`;
       },
-      20_000
+      30_000
+    );
+
+    await ctx.step(
+      "craftlevel help",
+      async () => {
+        const lines = await collectChat(async () => {
+          await chatPause();
+          bot.chat("/craftlevel help");
+        }, 1_500);
+        const blob = lines.join(" | ");
+        for (const label of ["最大体力+", "防御+", "会心+", "採掘リーチ+"]) {
+          if (!blob.includes(label)) {
+            throw new Error(`/craftlevel help missing ${label}: ${clip(blob, 400)}`);
+          }
+        }
+        return "help lists all 12 affixes";
+      },
+      30_000
+    );
+
+    await ctx.step(
+      "gui reroll and anvil preserves affix_rerolls",
+      async () => {
+        const balLine0 = await chatCommand("/fugu balance", (t) => t.includes("の残高="));
+        let balBefore = parseBalance(balLine0);
+        if (balBefore < 10_000) {
+          releaseOp = true;
+          await rcon(`op ${BOT}`);
+          try {
+            const ok = await chatCommand(
+              "/fugu asyncreward 10000",
+              (t) => t.includes("asyncreward OK") || t.includes("asyncreward 失敗"),
+              20_000
+            );
+            if (!ok.includes("asyncreward OK")) {
+              throw new Error(`asyncreward failed: ${ok}`);
+            }
+          } finally {
+            await rcon(`deop ${BOT}`);
+            releaseOp = false;
+          }
+          balBefore = parseBalance(await chatCommand("/fugu balance", (t) => t.includes("の残高=")));
+        }
+        const progressBefore = await readProgress();
+        const beforeSword = await inspect("iron_sword");
+        const rerollsBefore = await readSelectedRerolls();
+        await closeWindow();
+        let win = null;
+        let rerollResultMsg = "";
+        try {
+          await chatPause();
+          const pendingWin = waitWindow(6_000);
+          bot.chat("/craftlevel gui");
+          win = await pendingWin;
+          if (!win || win.inventoryStart !== 54) {
+            throw new Error(`expected 54-slot GUI from /craftlevel gui, got ${win?.inventoryStart}`);
+          }
+          const slotDeadline = Date.now() + 3_000;
+          while (win.slots?.[20]?.name !== "iron_sword" && Date.now() < slotDeadline) {
+            await ctx.sleep(100);
+          }
+          const preview = win.slots && win.slots[20];
+          if (!preview || preview.name !== "iron_sword") {
+            throw new Error(`expected iron_sword in preview slot 20, got ${preview?.name || "(empty)"}`);
+          }
+          const waitReroll = ctx.bots.waitMessage(bot, (m) => strip(m).includes("[付け直し]"), 20_000);
+          await bot.clickWindow(24, 0, 0);
+          rerollResultMsg = strip(await waitReroll);
+          await ctx.sleep(300);
+        } finally {
+          await closeWindow();
+        }
+        const progressAfter = await readProgress();
+        if (progressAfter.count !== progressBefore.count) {
+          throw new Error(`reroll changed craft_count ${progressBefore.count} -> ${progressAfter.count}`);
+        }
+        await hold("iron_sword");
+        const rerollsAfter = await readSelectedRerolls();
+        if (rerollsAfter < 1 || rerollsAfter !== rerollsBefore + 1) {
+          throw new Error(`expected affix_rerolls ${rerollsBefore + 1}, got ${rerollsAfter}`);
+        }
+        const afterReroll = await inspect("iron_sword");
+        if (afterReroll.rarity !== beforeSword.rarity) {
+          throw new Error(`KEEP_RARITY changed rarity ${beforeSword.rarity} -> ${afterReroll.rarity}`);
+        }
+        const balAfter = parseBalance(await chatCommand("/fugu balance", (t) => t.includes("の残高=")));
+        if (!(balAfter < balBefore)) {
+          throw new Error(`balance did not decrease on reroll: ${balBefore} -> ${balAfter}`);
+        }
+        // Verify anvil repair preserves affix_rerolls
+        await rcon(`experience set ${BOT} 30 levels`);
+        await rcon(`item modify entity ${BOT} weapon.mainhand {function:"minecraft:set_damage",damage:0.4}`);
+        await ctx.sleep(10 * TICK_MS);
+        await hold("iron_sword");
+        const damage = await rcon(`data get entity ${BOT} SelectedItem.components."minecraft:damage"`);
+        if (/\d/.test(damage) && !/no element|found no|error|unknown|incorrect/i.test(damage)) {
+          await give("iron_ingot", 2);
+          let anvilWin;
+          try {
+            anvilWin = await openStation("anvil", "anvil");
+            await moveInto(anvilWin, "iron_sword", 0);
+            await moveInto(anvilWin, "iron_ingot", 1);
+            const taken = await takeResult(anvilWin, 2);
+            await closeWindow();
+            if (!taken) throw new Error("anvil offered no repair result after reroll");
+          } finally {
+            await closeWindow();
+          }
+          await hold("iron_sword");
+          const rerollsPostAnvil = await readSelectedRerolls();
+          if (rerollsPostAnvil !== rerollsAfter) {
+            throw new Error(`anvil reset affix_rerolls ${rerollsAfter} -> ${rerollsPostAnvil}`);
+          }
+        }
+        count = progressAfter.count;
+        return `rerolls=${rerollsAfter} bal=${balBefore}->${balAfter} ${clip(rerollResultMsg, 120)}`;
+      },
+      120_000
     );
   } finally {
+    if (releaseOp) {
+      try {
+        await rcon(`deop ${BOT}`);
+        releaseOp = false;
+      } catch (err) {
+        ctx.note(`deop ${BOT}: ${err.message}`);
+      }
+    }
     if (bot) {
       try {
         if (bot.currentWindow) bot.closeWindow(bot.currentWindow);

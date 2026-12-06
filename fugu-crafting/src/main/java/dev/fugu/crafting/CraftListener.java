@@ -80,7 +80,7 @@ final class CraftListener implements Listener {
         if (decision.kind() == CraftRules.SpecialRecipe.NONE) {
             return;
         }
-        ItemStack updated = applyPreserved(result, decision.preservedAffix());
+        ItemStack updated = applyPreserved(result, decision.preservedAffix(), decision.preservedRerolls());
         if (updated != null) {
             crafting.setResult(updated);
         }
@@ -119,7 +119,7 @@ final class CraftListener implements Listener {
                     shown != null && !shown.getType().isAir()
                             ? shown
                             : event.getRecipe().getResult();
-            ItemStack updated = applyPreserved(base, decision.preservedAffix());
+            ItemStack updated = applyPreserved(base, decision.preservedAffix(), decision.preservedRerolls());
             if (updated != null) {
                 event.setCurrentItem(updated);
             }
@@ -165,28 +165,28 @@ final class CraftListener implements Listener {
             if (stack == null || stack.getType().isAir() || stack.getAmount() <= 0) {
                 continue;
             }
-            inputs.add(new CraftRules.MatrixInput(stack.getType().name(), items.read(stack)));
+            inputs.add(new CraftRules.MatrixInput(stack.getType().name(), items.read(stack), items.readRerolls(stack)));
         }
         return inputs;
     }
 
-    private ItemStack applyPreserved(ItemStack result, AffixRecord kept) {
+    private ItemStack applyPreserved(ItemStack result, AffixRecord kept, int keptRerolls) {
         if (result == null || result.getType().isAir()) {
             return null;
         }
         if (kept == null) {
-            if (!items.has(result)) {
+            if (!items.has(result) && items.readRerolls(result) == 0) {
                 return null;
             }
             ItemStack stripped = result.clone();
             items.strip(stripped);
             return stripped;
         }
-        if (items.matches(result, kept)) {
+        if (items.matches(result, kept) && items.readRerolls(result) == keptRerolls) {
             return null;
         }
         ItemStack out = result.clone();
-        items.apply(out, kept);
+        items.apply(out, kept, keptRerolls);
         return out;
     }
 
@@ -223,8 +223,10 @@ final class CraftListener implements Listener {
         int count = progress.count(player);
         ItemStack stamped = shown.clone();
         stamped.setAmount(amount);
-        items.apply(stamped, roll(player, gear, count));
+        AffixRecord rolled = roll(player, gear, count);
+        items.apply(stamped, rolled);
         event.setCurrentItem(stamped);
+        CraftFeedback.playCraft(player, rolled.rarity(), tables.feedbackEnabled());
         commit(player, count + amount, type, 0);
         List<SlotSnap<ItemStack>> storage = snap(player.getInventory().getStorageContents());
         SlotSnap<ItemStack> cursor = snapOne(player.getItemOnCursor());
@@ -295,8 +297,9 @@ final class CraftListener implements Listener {
         int actions = ShiftCraft.actionsThatFit(possible, yield, emptyStorage(player));
         int count = progress.count(player);
         int given = 0;
+        Rarity[] best = new Rarity[1];
         for (int action = 0; action < actions; action++) {
-            int placed = tryGive(player, type, gear, yield, count, template);
+            int placed = tryGive(player, type, gear, yield, count, template, best);
             if (placed <= 0) {
                 break;
             }
@@ -307,6 +310,7 @@ final class CraftListener implements Listener {
         if (given > 0) {
             crafting.setResult(null);
             commit(player, count, type, given);
+            CraftFeedback.playCraft(player, best[0], tables.feedbackEnabled());
             player.updateInventory();
         }
     }
@@ -317,26 +321,31 @@ final class CraftListener implements Listener {
             GearKind gear,
             int yield,
             int count,
-            ItemStack template) {
+            ItemStack template,
+            Rarity[] best) {
         if (!CraftSnapshotGuard.isUsableTemplate(template, s -> s.getType() == type, ItemStack::getAmount)
                 || isProtectedFromNewStamp(template)) {
             return 0;
         }
         ArrayList<ItemStack> placed = new ArrayList<>();
         int running = count;
+        Rarity yieldBest = null;
         for (int n = 0; n < yield; n++) {
             ItemStack one = template.clone();
             one.setAmount(1);
-            items.apply(one, roll(player, gear, running));
+            AffixRecord rolled = roll(player, gear, running);
+            items.apply(one, rolled);
             if (!player.getInventory().addItem(one).isEmpty()) {
                 for (ItemStack stack : placed) {
                     player.getInventory().removeItem(stack);
                 }
                 return 0;
             }
+            yieldBest = CraftFeedback.highest(yieldBest, rolled.rarity());
             placed.add(one);
             running++;
         }
+        best[0] = CraftFeedback.highest(best[0], yieldBest);
         return yield;
     }
 
@@ -344,6 +353,7 @@ final class CraftListener implements Listener {
         ItemStack[] storage = player.getInventory().getStorageContents();
         int count = progress.count(player);
         int stamped = 0;
+        Rarity best = null;
         int limit = Math.min(storage.length, before.size());
         for (int i = 0; i < limit; i++) {
             ItemStack after = storage[i];
@@ -351,13 +361,16 @@ final class CraftListener implements Listener {
                 continue;
             }
             int amount = Math.max(1, after.getAmount());
-            items.apply(after, roll(player, gear, count));
+            AffixRecord rolled = roll(player, gear, count);
+            items.apply(after, rolled);
             player.getInventory().setItem(i, after);
+            best = CraftFeedback.highest(best, rolled.rarity());
             count += amount;
             stamped += amount;
         }
         if (stamped > 0) {
             commit(player, count, type, 0);
+            CraftFeedback.playCraft(player, best, tables.feedbackEnabled());
         }
     }
 

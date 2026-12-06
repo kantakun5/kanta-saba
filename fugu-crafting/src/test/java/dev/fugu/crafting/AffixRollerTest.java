@@ -2,6 +2,7 @@ package dev.fugu.crafting;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -55,7 +56,7 @@ class AffixRollerTest {
     void theSameAffixIsNotRolledTwice() {
         Random random = new Random(7);
         for (int i = 0; i < 300; i++) {
-            for (GearKind gear : List.of(GearKind.AXE, GearKind.BOOTS, GearKind.PICKAXE, GearKind.SWORD)) {
+            for (GearKind gear : List.of(GearKind.AXE, GearKind.BOOTS, GearKind.PICKAXE, GearKind.SWORD, GearKind.HELMET)) {
                 AffixRecord record = roller.roll(gear, 5, RollSource.of(random), tables);
                 assertEquals(record.affixes().size(), Set.copyOf(kinds(record)).size());
                 assertFalse(record.affixes().isEmpty());
@@ -65,55 +66,103 @@ class AffixRollerTest {
     }
 
     @Test
-    void bowsAndCrossbowsRollAttackAndDurability() {
+    void bowsAndCrossbowsRollAttackDurabilityAndCrit() {
         for (GearKind gear : List.of(GearKind.BOW, GearKind.CROSSBOW)) {
-            assertEquals(List.of(AffixKind.ATTACK, AffixKind.DURABILITY), AffixKind.applicable(gear));
+            assertEquals(List.of(AffixKind.ATTACK, AffixKind.DURABILITY, AffixKind.CRIT), AffixKind.applicable(gear));
             AffixRecord attack = roller.roll(gear, 1, new ScriptedRolls().doubles(0.0).ints(0), tables);
             assertEquals(List.of(AffixKind.ATTACK), kinds(attack));
             assertEquals(2, attack.affixes().get(0).percent());
-            AffixRecord both = roller.roll(gear, 5, new ScriptedRolls().doubles(0.99).ints(0), tables);
-            assertEquals(List.of(AffixKind.ATTACK, AffixKind.DURABILITY), kinds(both));
+            AffixRecord both = roller.roll(gear, 5, new ScriptedRolls().doubles(0.99).ints(0, 1), tables);
+            assertEquals(List.of(AffixKind.ATTACK, AffixKind.CRIT), kinds(both));
+            assertEquals(15, both.affixes().get(1).percent());
             for (int seed = 0; seed < 20; seed++) {
                 AffixRecord record = roller.roll(gear, 3, RollSource.of(new Random(seed)), tables);
                 for (AffixKind kind : kinds(record)) {
-                    assertTrue(kind == AffixKind.ATTACK || kind == AffixKind.DURABILITY, kind.name());
+                    assertTrue(
+                            kind == AffixKind.ATTACK || kind == AffixKind.DURABILITY || kind == AffixKind.CRIT,
+                            kind.name());
                 }
             }
         }
     }
 
     @Test
-    void helmetLegendaryStillHasOneAffixWhenThePoolIsSmallerThanTheSlots() {
+    void helmetLegendaryRollsTwoDistinctAffixesFromExpandedPool() {
         AffixRecord record =
-                roller.roll(GearKind.HELMET, 5, new ScriptedRolls().doubles(0.99), tables);
+                roller.roll(GearKind.HELMET, 5, new ScriptedRolls().doubles(0.99).ints(1, 2), tables);
         assertEquals(Rarity.LEGENDARY, record.rarity());
-        assertEquals(List.of(AffixKind.DURABILITY), kinds(record));
-        assertEquals(25, record.affixes().get(0).percent());
+        assertEquals(List.of(AffixKind.HEALTH, AffixKind.KNOCKBACK), kinds(record));
+        assertEquals(12, record.affixes().get(0).percent());
+        assertEquals(20, record.affixes().get(1).percent());
+    }
+
+    @Test
+    void rollKeepRarityKeepsRarityAndSlotCountAndAvoidsSameSet() {
+        AffixRecord previous =
+                new AffixRecord(
+                        Rarity.EPIC,
+                        List.of(new RolledAffix(AffixKind.ATTACK, 6), new RolledAffix(AffixKind.DURABILITY, 20)));
+        // First attempt picks ATTACK + DURABILITY (indices 0, 0), second attempt picks HASTE + CRIT (indices 2, 2)
+        AffixRecord rerolled =
+                roller.rollKeepRarity(
+                        GearKind.SWORD,
+                        previous,
+                        new ScriptedRolls().ints(0, 0, 2, 2),
+                        tables);
+        assertEquals(Rarity.EPIC, rerolled.rarity());
+        assertEquals(2, rerolled.affixes().size());
+        assertNotEquals(Set.copyOf(kinds(previous)), Set.copyOf(kinds(rerolled)));
+        assertEquals(List.of(AffixKind.HASTE, AffixKind.CRIT), kinds(rerolled));
+        assertEquals(11, rerolled.affixes().get(0).percent());
+        assertEquals(11, rerolled.affixes().get(1).percent());
+    }
+
+    @Test
+    void rollKeepRarityStopsAfterEightAttemptsEvenIfRngRepeats() {
+        AffixRecord previous =
+                new AffixRecord(Rarity.RARE, List.of(new RolledAffix(AffixKind.ATTACK, 4)));
+        ScriptedRolls alwaysZero = new ScriptedRolls().ints(0, 0, 0, 0, 0, 0, 0, 0);
+        AffixRecord rerolled = roller.rollKeepRarity(GearKind.BOW, previous, alwaysZero, tables);
+        assertEquals(Rarity.RARE, rerolled.rarity());
+        assertEquals(List.of(AffixKind.ATTACK), kinds(rerolled));
     }
 
     @Test
     void applicablePoolsMatchThePlan() {
-        assertEquals(List.of(AffixKind.ATTACK, AffixKind.DURABILITY), AffixKind.applicable(GearKind.SWORD));
         assertEquals(
-                List.of(AffixKind.ATTACK, AffixKind.MINING, AffixKind.DURABILITY),
+                List.of(AffixKind.ATTACK, AffixKind.DURABILITY, AffixKind.HASTE, AffixKind.CRIT),
+                AffixKind.applicable(GearKind.SWORD));
+        assertEquals(
+                List.of(AffixKind.ATTACK, AffixKind.MINING, AffixKind.DURABILITY, AffixKind.HASTE, AffixKind.CRIT, AffixKind.REACH),
                 AffixKind.applicable(GearKind.AXE));
         assertEquals(
-                List.of(AffixKind.MINING, AffixKind.DURABILITY, AffixKind.LUCK),
+                List.of(AffixKind.MINING, AffixKind.DURABILITY, AffixKind.LUCK, AffixKind.REACH),
                 AffixKind.applicable(GearKind.PICKAXE));
         assertEquals(
-                List.of(AffixKind.MINING, AffixKind.DURABILITY, AffixKind.LUCK),
+                List.of(AffixKind.MINING, AffixKind.DURABILITY, AffixKind.LUCK, AffixKind.REACH),
                 AffixKind.applicable(GearKind.SHOVEL));
         assertEquals(
-                List.of(AffixKind.MINING, AffixKind.DURABILITY, AffixKind.LUCK), AffixKind.applicable(GearKind.HOE));
-        assertEquals(List.of(AffixKind.ATTACK, AffixKind.DURABILITY), AffixKind.applicable(GearKind.MACE));
-        assertEquals(List.of(AffixKind.ATTACK, AffixKind.DURABILITY), AffixKind.applicable(GearKind.SPEAR));
-        assertEquals(List.of(AffixKind.ATTACK, AffixKind.DURABILITY), AffixKind.applicable(GearKind.BOW));
-        assertEquals(List.of(AffixKind.ATTACK, AffixKind.DURABILITY), AffixKind.applicable(GearKind.CROSSBOW));
-        assertEquals(List.of(AffixKind.DURABILITY), AffixKind.applicable(GearKind.HELMET));
-        assertEquals(List.of(AffixKind.DURABILITY), AffixKind.applicable(GearKind.CHESTPLATE));
-        assertEquals(List.of(AffixKind.DURABILITY, AffixKind.MOVE), AffixKind.applicable(GearKind.LEGGINGS));
+                List.of(AffixKind.MINING, AffixKind.DURABILITY, AffixKind.LUCK, AffixKind.REACH),
+                AffixKind.applicable(GearKind.HOE));
         assertEquals(
-                List.of(AffixKind.DURABILITY, AffixKind.MOVE, AffixKind.FALL),
+                List.of(AffixKind.ATTACK, AffixKind.DURABILITY, AffixKind.HASTE, AffixKind.CRIT),
+                AffixKind.applicable(GearKind.MACE));
+        assertEquals(
+                List.of(AffixKind.ATTACK, AffixKind.DURABILITY, AffixKind.HASTE, AffixKind.CRIT),
+                AffixKind.applicable(GearKind.SPEAR));
+        assertEquals(List.of(AffixKind.ATTACK, AffixKind.DURABILITY, AffixKind.CRIT), AffixKind.applicable(GearKind.BOW));
+        assertEquals(List.of(AffixKind.ATTACK, AffixKind.DURABILITY, AffixKind.CRIT), AffixKind.applicable(GearKind.CROSSBOW));
+        assertEquals(
+                List.of(AffixKind.DURABILITY, AffixKind.HEALTH, AffixKind.DEFENSE, AffixKind.KNOCKBACK),
+                AffixKind.applicable(GearKind.HELMET));
+        assertEquals(
+                List.of(AffixKind.DURABILITY, AffixKind.HEALTH, AffixKind.DEFENSE, AffixKind.KNOCKBACK),
+                AffixKind.applicable(GearKind.CHESTPLATE));
+        assertEquals(
+                List.of(AffixKind.DURABILITY, AffixKind.MOVE, AffixKind.HEALTH, AffixKind.DEFENSE, AffixKind.KNOCKBACK),
+                AffixKind.applicable(GearKind.LEGGINGS));
+        assertEquals(
+                List.of(AffixKind.DURABILITY, AffixKind.MOVE, AffixKind.FALL, AffixKind.DEFENSE),
                 AffixKind.applicable(GearKind.BOOTS));
         assertTrue(AffixKind.applicable(GearKind.OTHER).isEmpty());
     }

@@ -10,7 +10,13 @@ enum AffixKind {
     DURABILITY,
     MOVE,
     FALL,
-    LUCK;
+    LUCK,
+    HEALTH,
+    DEFENSE,
+    KNOCKBACK,
+    HASTE,
+    CRIT,
+    REACH;
 
     String id() {
         return name().toLowerCase(Locale.ROOT);
@@ -32,16 +38,41 @@ enum AffixKind {
         if (gear == null || gear == GearKind.OTHER) {
             return false;
         }
-        if (gear == GearKind.BOW || gear == GearKind.CROSSBOW) {
-            return this == ATTACK || this == DURABILITY;
-        }
         return switch (this) {
-            case ATTACK -> gear == GearKind.SWORD || gear == GearKind.AXE || gear == GearKind.MACE || gear == GearKind.SPEAR;
-            case MINING -> gear == GearKind.PICKAXE || gear == GearKind.SHOVEL || gear == GearKind.AXE || gear == GearKind.HOE;
+            case ATTACK -> gear == GearKind.SWORD
+                    || gear == GearKind.AXE
+                    || gear == GearKind.MACE
+                    || gear == GearKind.SPEAR
+                    || gear == GearKind.BOW
+                    || gear == GearKind.CROSSBOW;
+            case MINING -> gear == GearKind.PICKAXE
+                    || gear == GearKind.SHOVEL
+                    || gear == GearKind.AXE
+                    || gear == GearKind.HOE;
             case DURABILITY -> true;
             case MOVE -> gear == GearKind.LEGGINGS || gear == GearKind.BOOTS;
             case FALL -> gear == GearKind.BOOTS;
             case LUCK -> gear == GearKind.PICKAXE || gear == GearKind.SHOVEL || gear == GearKind.HOE;
+            case HEALTH -> gear == GearKind.HELMET || gear == GearKind.CHESTPLATE || gear == GearKind.LEGGINGS;
+            case DEFENSE -> gear == GearKind.HELMET
+                    || gear == GearKind.CHESTPLATE
+                    || gear == GearKind.LEGGINGS
+                    || gear == GearKind.BOOTS;
+            case KNOCKBACK -> gear == GearKind.HELMET || gear == GearKind.CHESTPLATE || gear == GearKind.LEGGINGS;
+            case HASTE -> gear == GearKind.SWORD
+                    || gear == GearKind.AXE
+                    || gear == GearKind.MACE
+                    || gear == GearKind.SPEAR;
+            case CRIT -> gear == GearKind.SWORD
+                    || gear == GearKind.AXE
+                    || gear == GearKind.MACE
+                    || gear == GearKind.SPEAR
+                    || gear == GearKind.BOW
+                    || gear == GearKind.CROSSBOW;
+            case REACH -> gear == GearKind.PICKAXE
+                    || gear == GearKind.SHOVEL
+                    || gear == GearKind.HOE
+                    || gear == GearKind.AXE;
         };
     }
 

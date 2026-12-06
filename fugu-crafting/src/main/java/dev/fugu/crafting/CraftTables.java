@@ -6,12 +6,20 @@ import java.util.Map;
 
 /** Plan numbers. Invalid config sections fall back to these defaults one section at a time. */
 final class CraftTables {
+    private static final int DEFAULT_DEFENSE_MAX_PERCENT = 20;
+    private static final int MAX_DEFENSE_CAP = 80;
+    private static final double DEFAULT_CRIT_DAMAGE_MULTIPLIER = 1.35;
+    private static final boolean DEFAULT_FEEDBACK_ENABLED = true;
+
     private final int[] thresholds;
     private final double[] weightLevel1;
     private final double[] weightLevel5;
     private final int[] slots;
     private final double rareSecondSlotChance;
     private final int[][] percents;
+    private final int defenseMaxPercent;
+    private final double critDamageMultiplier;
+    private final boolean feedbackEnabled;
 
     private CraftTables(
             int[] thresholds,
@@ -19,7 +27,10 @@ final class CraftTables {
             double[] weightLevel5,
             int[] slots,
             double rareSecondSlotChance,
-            int[][] percents) {
+            int[][] percents,
+            int defenseMaxPercent,
+            double critDamageMultiplier,
+            boolean feedbackEnabled) {
         this.thresholds = thresholds.clone();
         this.weightLevel1 = weightLevel1.clone();
         this.weightLevel5 = weightLevel5.clone();
@@ -29,6 +40,9 @@ final class CraftTables {
         for (int i = 0; i < percents.length; i++) {
             this.percents[i] = percents[i].clone();
         }
+        this.defenseMaxPercent = defenseMaxPercent;
+        this.critDamageMultiplier = critDamageMultiplier;
+        this.feedbackEnabled = feedbackEnabled;
     }
 
     static CraftTables defaults() {
@@ -45,13 +59,22 @@ final class CraftTables {
         percents[AffixKind.MOVE.ordinal()] = new int[] {2, 4, 6, 8, 10};
         percents[AffixKind.FALL.ordinal()] = new int[] {5, 10, 15, 20, 25};
         percents[AffixKind.LUCK.ordinal()] = new int[] {2, 3, 5, 7, 10};
+        percents[AffixKind.HEALTH.ordinal()] = new int[] {2, 4, 6, 8, 12};
+        percents[AffixKind.DEFENSE.ordinal()] = new int[] {1, 2, 3, 4, 6};
+        percents[AffixKind.KNOCKBACK.ordinal()] = new int[] {5, 8, 12, 16, 20};
+        percents[AffixKind.HASTE.ordinal()] = new int[] {3, 5, 8, 11, 15};
+        percents[AffixKind.CRIT.ordinal()] = new int[] {3, 5, 8, 11, 15};
+        percents[AffixKind.REACH.ordinal()] = new int[] {4, 6, 10, 14, 20};
         return new CraftTables(
                 new int[] {0, 20, 60, 150, 300},
                 new double[] {60, 25, 10, 4, 1},
                 new double[] {40, 30, 18, 9, 6},
                 slots,
                 0.5,
-                percents);
+                percents,
+                DEFAULT_DEFENSE_MAX_PERCENT,
+                DEFAULT_CRIT_DAMAGE_MULTIPLIER,
+                DEFAULT_FEEDBACK_ENABLED);
     }
 
     static CraftTables parse(
@@ -65,6 +88,36 @@ final class CraftTables {
             int legendarySlots,
             double rareSecondChance,
             Map<AffixKind, List<Integer>> percents) {
+        return parse(
+                thresholds,
+                level1,
+                level5,
+                commonSlots,
+                uncommonSlots,
+                rareSlots,
+                epicSlots,
+                legendarySlots,
+                rareSecondChance,
+                percents,
+                DEFAULT_DEFENSE_MAX_PERCENT,
+                DEFAULT_CRIT_DAMAGE_MULTIPLIER,
+                DEFAULT_FEEDBACK_ENABLED);
+    }
+
+    static CraftTables parse(
+            List<Integer> thresholds,
+            List<Double> level1,
+            List<Double> level5,
+            int commonSlots,
+            int uncommonSlots,
+            int rareSlots,
+            int epicSlots,
+            int legendarySlots,
+            double rareSecondChance,
+            Map<AffixKind, List<Integer>> percents,
+            int defenseMaxPercent,
+            double critDamageMultiplier,
+            boolean feedbackEnabled) {
         CraftTables base = defaults();
         int[] thresholdArray = validThresholds(thresholds) ? toIntArray(thresholds) : base.thresholds.clone();
         double[] weights1 = validWeights(level1) ? toDoubleArray(level1) : base.weightLevel1.clone();
@@ -82,7 +135,21 @@ final class CraftTables {
             percentTable[kind.ordinal()] =
                     validPercents(row) ? toIntArray(row) : base.percents[kind.ordinal()].clone();
         }
-        return new CraftTables(thresholdArray, weights1, weights5, slots, chance, percentTable);
+        int clampedDefenseMax = Math.max(0, Math.min(MAX_DEFENSE_CAP, defenseMaxPercent));
+        double validCritMultiplier =
+                Double.isFinite(critDamageMultiplier) && critDamageMultiplier >= 1.0
+                        ? critDamageMultiplier
+                        : base.critDamageMultiplier;
+        return new CraftTables(
+                thresholdArray,
+                weights1,
+                weights5,
+                slots,
+                chance,
+                percentTable,
+                clampedDefenseMax,
+                validCritMultiplier,
+                feedbackEnabled);
     }
 
     int[] thresholds() {
@@ -99,6 +166,18 @@ final class CraftTables {
 
     int percent(AffixKind kind, Rarity rarity) {
         return percents[kind.ordinal()][rarity.ordinal()];
+    }
+
+    int defenseMaxPercent() {
+        return defenseMaxPercent;
+    }
+
+    double critDamageMultiplier() {
+        return critDamageMultiplier;
+    }
+
+    boolean feedbackEnabled() {
+        return feedbackEnabled;
     }
 
     /** Level 1 and level 5 are the endpoints. Levels in between are linear in the level number. */

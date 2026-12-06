@@ -25,6 +25,9 @@ final class CraftTablesLoader {
                 config.getInt("slots.epic", 2),
                 config.getInt("slots.legendary", 2),
                 config.getDouble("rare-second-slot-chance", 0.5),
-                percents);
+                percents,
+                config.getInt("defense-max-percent", 20),
+                config.getDouble("crit-damage-multiplier", 1.35),
+                config.getBoolean("feedback-enabled", true));
     }
 }

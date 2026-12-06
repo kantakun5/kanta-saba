@@ -18,6 +18,11 @@ class PreserveChoiceTest {
         assertNull(PreserveChoice.kept(PreserveStation.ANVIL, null, right));
         assertSame(left, PreserveChoice.kept(PreserveStation.SMITHING, left, null));
         assertNull(PreserveChoice.kept(PreserveStation.SMITHING, null, right));
+
+        assertEquals(3, PreserveChoice.keptRerolls(PreserveStation.ANVIL, left, 3, right, 7));
+        assertEquals(0, PreserveChoice.keptRerolls(PreserveStation.ANVIL, null, 3, right, 7));
+        assertEquals(5, PreserveChoice.keptRerolls(PreserveStation.SMITHING, left, 5, null, 2));
+        assertEquals(0, PreserveChoice.keptRerolls(PreserveStation.SMITHING, null, 5, right, 2));
     }
 
     @Test
@@ -25,13 +30,23 @@ class PreserveChoiceTest {
         assertSame(left, PreserveChoice.kept(PreserveStation.GRINDSTONE, left, right));
         assertSame(right, PreserveChoice.kept(PreserveStation.GRINDSTONE, null, right));
         assertNull(PreserveChoice.kept(PreserveStation.GRINDSTONE, null, null));
+
+        assertEquals(2, PreserveChoice.keptRerolls(PreserveStation.GRINDSTONE, left, 2, right, 9));
+        assertEquals(9, PreserveChoice.keptRerolls(PreserveStation.GRINDSTONE, null, 2, right, 9));
+        assertEquals(0, PreserveChoice.keptRerolls(PreserveStation.GRINDSTONE, null, 2, null, 9));
     }
 
     @Test
-    void craftingRepairKeepsHigherRarityWithoutRerolling() {
+    void craftingRepairKeepsHigherRarityAndMaxRerollsWithoutResetting() {
         assertSame(left, PreserveChoice.bestForRepair(left, right));
         assertSame(left, PreserveChoice.bestForRepair(right, left));
         assertSame(right, PreserveChoice.bestForRepair(null, right));
         assertNull(PreserveChoice.bestForRepair(null, null));
+
+        assertEquals(7, PreserveChoice.rerollsForRepair(left, 2, right, 7));
+        assertEquals(7, PreserveChoice.rerollsForRepair(left, 7, right, 2));
+        assertEquals(4, PreserveChoice.rerollsForRepair(null, 9, right, 4));
+        assertEquals(5, PreserveChoice.rerollsForRepair(left, 5, null, 9));
+        assertEquals(0, PreserveChoice.rerollsForRepair(null, 5, null, 9));
     }
 }
