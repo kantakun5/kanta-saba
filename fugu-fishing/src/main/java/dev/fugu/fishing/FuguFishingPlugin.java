@@ -1,0 +1,206 @@
+package dev.fugu.fishing;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import org.bukkit.command.PluginCommand;
+import org.bukkit.plugin.PluginManager;
+import org.bukkit.plugin.java.JavaPlugin;
+
+/**
+ * Paper plugin entrypoint for FuguFishing.
+ */
+public final class FuguFishingPlugin extends JavaPlugin {
+    private FishingConfig fishingConfig;
+    private FishingDatabase database;
+    private FishingEconomy economy;
+    private AfkFishingGuard afkGuard;
+    private NaburaService naburaService;
+    private LavaFishingService lavaFishingService;
+    private PullMinigameService pullMinigameService;
+    private FishingTournamentService tourneyService;
+    private FishDisplayManager displayManager;
+    private FishingGameplayService gameplayService;
+    private FishingChestGui chestGui;
+    private FishingCompanionBridge companionBridge;
+    private FishingListener fishingListener;
+    private Runnable hubPanelCleanup;
+
+    @Override
+    public void onEnable() {
+        saveDefaultConfig();
+        this.fishingConfig = FishingConfig.fromConfig(getConfig());
+        Path dbPath = getDataFolder().toPath().resolve("fishing.db");
+        try {
+            this.database = new FishingDatabase(dbPath);
+        } catch (IOException ex) {
+            getLogger().severe("Failed to initialize fishing.db: " + ex.getMessage());
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
+        this.economy = new FishingEconomy(fishingConfig);
+        this.afkGuard = new AfkFishingGuard(fishingConfig.afkStreakLimit());
+        this.naburaService = new NaburaService(this, fishingConfig);
+        this.lavaFishingService = new LavaFishingService(this, fishingConfig, naburaService);
+        this.pullMinigameService = new PullMinigameService(this, fishingConfig);
+        this.tourneyService = new FishingTournamentService(this, fishingConfig, database, economy);
+        this.displayManager = new FishDisplayManager(this, fishingConfig, database);
+        this.gameplayService =
+                new FishingGameplayService(this, fishingConfig, database, economy, tourneyService);
+        this.chestGui =
+                new FishingChestGui(
+                        this,
+                        fishingConfig,
+                        database,
+                        economy,
+                        gameplayService,
+                        tourneyService,
+                        displayManager);
+        this.companionBridge =
+                new FishingCompanionBridge(
+                        this,
+                        fishingConfig,
+                        database,
+                        economy,
+                        gameplayService,
+                        tourneyService,
+                        displayManager,
+                        naburaService,
+                        chestGui);
+        this.chestGui.setCompanionBridge(companionBridge);
+        this.gameplayService.setPlayerUpdateHook(companionBridge::notifyAllOpenSessions);
+        this.displayManager.setChangeHook(companionBridge::notifyAllOpenSessions);
+        this.displayManager.setInteractSuppressed(pullMinigameService::isActive);
+        this.fishingListener =
+                new FishingListener(
+                        this,
+                        fishingConfig,
+                        afkGuard,
+                        naburaService,
+                        lavaFishingService,
+                        pullMinigameService,
+                        gameplayService);
+
+        PluginManager pm = getServer().getPluginManager();
+        pm.registerEvents(fishingListener, this);
+        pm.registerEvents(lavaFishingService, this);
+        pm.registerEvents(pullMinigameService, this);
+        pm.registerEvents(tourneyService, this);
+        pm.registerEvents(displayManager, this);
+        pm.registerEvents(chestGui, this);
+        pm.registerEvents(companionBridge, this);
+
+        naburaService.start();
+        lavaFishingService.start();
+        pullMinigameService.start();
+        tourneyService.start();
+        displayManager.start();
+        companionBridge.start();
+
+        this.hubPanelCleanup = registerHubPanel();
+
+        FishCommand fishCmd =
+                new FishCommand(
+                        fishingConfig,
+                        database,
+                        gameplayService,
+                        tourneyService,
+                        displayManager,
+                        naburaService,
+                        companionBridge,
+                        chestGui);
+        PluginCommand cmd = getCommand("fish");
+        if (cmd != null) {
+            cmd.setExecutor(fishCmd);
+            cmd.setTabCompleter(fishCmd);
+        }
+
+        getLogger().info("FuguFishing enabled (species=" + FishCatalog.TOTAL_SPECIES + ", displays=" + displayManager.activeRecordCount() + ")");
+    }
+
+    @Override
+    public void onDisable() {
+        if (hubPanelCleanup != null) {
+            try {
+                hubPanelCleanup.run();
+            } catch (LinkageError ignored) {
+            }
+            hubPanelCleanup = null;
+        }
+        if (companionBridge != null) {
+            companionBridge.stop();
+        }
+        if (chestGui != null) {
+            chestGui.closeAll();
+        }
+        if (pullMinigameService != null) {
+            pullMinigameService.stop();
+        }
+        if (lavaFishingService != null) {
+            lavaFishingService.stop();
+        }
+        if (naburaService != null) {
+            naburaService.stop();
+        }
+        if (tourneyService != null) {
+            tourneyService.stop();
+        }
+        if (displayManager != null) {
+            displayManager.stop();
+        }
+        if (database != null) {
+            try {
+                database.close();
+            } catch (IOException ex) {
+                getLogger().warning("Failed to close fishing.db: " + ex.getMessage());
+            } finally {
+                database = null;
+            }
+        }
+    }
+
+    private Runnable registerHubPanel() {
+        if (getServer().getPluginManager().getPlugin("FuguCore") == null
+                || !isHubPanelApiPresent()) {
+            getLogger().info("FuguCore HubPanelProvider not available; skipping fishing companion panel");
+            return null;
+        }
+        try {
+            return FishingHubPanelBridge.register(
+                    this,
+                    fishingConfig,
+                    database,
+                    gameplayService,
+                    tourneyService,
+                    displayManager,
+                    companionBridge,
+                    chestGui);
+        } catch (LinkageError ex) {
+            getLogger().info("FuguCore HubPanelProvider linkage unavailable; skipping fishing companion panel");
+            return null;
+        }
+    }
+
+    private static boolean isHubPanelApiPresent() {
+        ClassLoader loader = FuguFishingPlugin.class.getClassLoader();
+        try {
+            Class.forName("dev.fugu.api.hub.HubPanelProvider", false, loader);
+            Class.forName("dev.fugu.api.hub.HubPanelRequest", false, loader);
+            Class.forName("dev.fugu.api.hub.HubPanelView", false, loader);
+            return true;
+        } catch (ClassNotFoundException | LinkageError ex) {
+            return false;
+        }
+    }
+
+    public FishingConfig fishingConfig() {
+        return fishingConfig;
+    }
+
+    public FishingDatabase database() {
+        return database;
+    }
+
+    public FishingEconomy economy() {
+        return economy;
+    }
+}

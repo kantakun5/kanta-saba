@@ -452,6 +452,7 @@ if (-not $SkipBuild) {
     $buildTasks += ":fugu-combat:jar"
     $buildTasks += ":fugu-raid:jar"
     $buildTasks += ":fugu-jukebox:jar"
+    $buildTasks += ":fugu-fishing:jar"
   }
   if ($StageS9) {
     $buildTasks += ":fugu-media-bridge:jar"
@@ -830,7 +831,8 @@ if ($StageNext) {
     @{ Module = "fugu-market"; Name = "FuguMarket.jar"; Pattern = "FuguMarket*.jar" },
     @{ Module = "fugu-combat"; Name = "FuguCombat.jar"; Pattern = "FuguCombat*.jar" },
     @{ Module = "fugu-raid"; Name = "FuguRaid.jar"; Pattern = "FuguRaid*.jar" },
-    @{ Module = "fugu-jukebox"; Name = "FuguJukebox.jar"; Pattern = "FuguJukebox*.jar" }
+    @{ Module = "fugu-jukebox"; Name = "FuguJukebox.jar"; Pattern = "FuguJukebox*.jar" },
+    @{ Module = "fugu-fishing"; Name = "FuguFishing.jar"; Pattern = "FuguFishing*.jar" }
   )
   foreach ($entry in $nextJars) {
     $jar = Get-ChildItem "$BuildRoot\$($entry.Module)\libs\$($entry.Pattern)" -ErrorAction SilentlyContinue |
@@ -899,7 +901,7 @@ if ($StageNext) {
     }
   }
 } else {
-  foreach ($name in @("FuguPlayerUx.jar", "FuguGacha.jar", "FuguEnchantBridge.jar", "FuguRpg.jar", "FuguVillagerBridge.jar", "FuguBags.jar", "FuguCommandHub.jar", "FuguTrade.jar", "FuguAuction.jar", "FuguHoldings.jar", "FuguPotions.jar", "FuguCrafting.jar", "FuguSoundboard.jar", "FuguMinionBridge.jar", "FuguMarket.jar", "FuguCombat.jar", "FuguRaid.jar", "FuguJukebox.jar")) {
+  foreach ($name in @("FuguPlayerUx.jar", "FuguGacha.jar", "FuguEnchantBridge.jar", "FuguRpg.jar", "FuguVillagerBridge.jar", "FuguBags.jar", "FuguCommandHub.jar", "FuguTrade.jar", "FuguAuction.jar", "FuguHoldings.jar", "FuguPotions.jar", "FuguCrafting.jar", "FuguSoundboard.jar", "FuguMinionBridge.jar", "FuguMarket.jar", "FuguCombat.jar", "FuguRaid.jar", "FuguJukebox.jar", "FuguFishing.jar")) {
     $p = Join-Path $Plugins $name
     if (Test-Path $p) {
       Remove-Item $p -Force

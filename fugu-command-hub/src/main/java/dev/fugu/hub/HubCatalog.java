@@ -677,6 +677,20 @@ public final class HubCatalog {
                             "fugu.difficulty.view",
                             true,
                             false),
+                    new Entry(
+                            "fishing",
+                            "adventure",
+                            "FISHING_ROD",
+                            "ITEM",
+                            "本格釣り",
+                            "図鑑・水槽・大会・魚市場",
+                            "35種の魚図鑑・拠点水槽・10分大会・魚市場を専用UIで楽しめます",
+                            "つり ふぃっしんぐ さかな ずかん すいそう ぎょたく たいかい fish fishing",
+                            "fish",
+                            "FuguFishing",
+                            "fugu.fishing.use",
+                            true,
+                            false),
                     // ---------------------------------------------------------------- gear
                     new Entry(
                             "bag",

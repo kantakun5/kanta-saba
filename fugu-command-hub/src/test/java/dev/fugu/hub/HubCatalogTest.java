@@ -61,9 +61,9 @@ class HubCatalogTest {
     }
 
     @Test
-    void seventyEightEntriesAreCompleteAndCorrectlyCategorised() {
+    void seventyNineEntriesAreCompleteAndCorrectlyCategorised() {
         List<HubCatalog.Entry> entries = HubCatalog.entries();
-        assertEquals(78, entries.size());
+        assertEquals(79, entries.size());
 
         Set<String> ids = new HashSet<>();
         for (HubCatalog.Entry entry : entries) {
@@ -94,7 +94,7 @@ class HubCatalogTest {
         assertEquals(6, HubCatalog.entriesIn("shop").size());
         assertEquals(8, HubCatalog.entriesIn("economy").size());
         assertEquals(9, HubCatalog.entriesIn("combat").size());
-        assertEquals(8, HubCatalog.entriesIn("adventure").size());
+        assertEquals(9, HubCatalog.entriesIn("adventure").size());
         assertEquals(6, HubCatalog.entriesIn("gear").size());
         assertEquals(6, HubCatalog.entriesIn("casino").size());
         assertEquals(7, HubCatalog.entriesIn("social").size());
@@ -163,6 +163,7 @@ class HubCatalogTest {
                     "runes",
                     "progress",
                     "hunt",
+                    "fish",
                     "raid",
                     "raid start",
                     "raid join",
@@ -343,6 +344,7 @@ class HubCatalogTest {
                         "rtp",
                         "mirror",
                         "difficulty",
+                        "fishing",
                         "craftlevel",
                         "deathcoords",
                         "pet",
@@ -373,7 +375,7 @@ class HubCatalogTest {
                         "op_jukebox",
                         "op_soundboard",
                         "op_media");
-        assertEquals(46, expectedKeepOpen.size());
+        assertEquals(47, expectedKeepOpen.size());
         Set<String> actualKeepOpen =
                 HubCatalog.entries().stream()
                         .filter(HubCatalog.Entry::keepOpen)
@@ -463,7 +465,7 @@ class HubCatalogTest {
                         .filter(line -> line.startsWith("- "))
                         .map(line -> line.substring(2).trim())
                         .collect(Collectors.toSet());
-        assertEquals(27, softDepends.size(), "softdepend list changed: " + softDepends);
+        assertEquals(28, softDepends.size(), "softdepend list changed: " + softDepends);
         // B-142 regression guard: abolished legacy shop plugin/commands must never reappear.
         String legacyShopPlugin = "Fugu" + "Server" + "Shop";
         String legacyShopCmd = "server" + "shop";
@@ -502,6 +504,7 @@ class HubCatalogTest {
                     "FuguMarket",
                     "FuguRaid",
                     "FuguJukebox",
+                    "FuguFishing",
                     "FuguCombat",
                     "FuguMinionBridge",
                     "FuguMediaBridge",
