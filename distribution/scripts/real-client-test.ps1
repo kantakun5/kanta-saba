@@ -23,6 +23,9 @@ $ErrorActionPreference = "Stop"
 if (($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu" -or $Scenario -eq "jukebox-hud-customizer") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   $TimeoutSec = 300
 }
+if (($Scenario -eq "jukebox-sub-import") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+  $TimeoutSec = 420
+}
 if (($Scenario -eq "boss-models" -or $Scenario -eq "fishing-ui") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   $TimeoutSec = 240
 }
@@ -1305,7 +1308,7 @@ try {
   if ((Get-Sha256 $script:OpsBackup) -ne $script:ExpectedOpsHash) {
     throw "backup hash does not match ops.json"
   }
-  if ($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu" -or $Scenario -eq "jukebox-hud-customizer") {
+  if ($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu" -or $Scenario -eq "jukebox-hud-customizer" -or $Scenario -eq "jukebox-sub-import") {
     if (-not (Test-Path -LiteralPath $JukeboxSeedScript)) {
       throw "missing jukebox seed script: $JukeboxSeedScript"
     }
@@ -1313,7 +1316,11 @@ try {
       throw "node is required for jukebox-v2 scenario"
     }
     $script:JukeboxSeedState = Join-Path $script:BackupDir "jukebox-seed-state.json"
-    & node $JukeboxSeedScript seed --server $script:TargetFull --state $script:JukeboxSeedState --slot $script:CoordSlot --server-port $script:ServerPort
+    $seedArgs = @($JukeboxSeedScript, "seed", "--server", $script:TargetFull, "--state", $script:JukeboxSeedState, "--slot", $script:CoordSlot, "--server-port", [string]$script:ServerPort)
+    if ($Scenario -eq "jukebox-sub-import") {
+      $seedArgs += "--empty-library"
+    }
+    & node @seedArgs
     if ($LASTEXITCODE -ne 0) {
       throw "jukebox-v2-seed seed failed (exit=$LASTEXITCODE)"
     }
@@ -1477,7 +1484,7 @@ try {
         if ($cleanList -match ("(?:^|[\s,:])" + [regex]::Escape($BotUser) + "(?:$|[\s,])")) {
           $script:BotJoinedAt = (Get-Date).ToUniversalTime().ToString("o")
           Write-Host "BOT joined: $BotUser -> preparing survival kit and position"
-          $joinCmds = if ($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu" -or $Scenario -eq "jukebox-hud-customizer") {
+          $joinCmds = if ($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu" -or $Scenario -eq "jukebox-hud-customizer" -or $Scenario -eq "jukebox-sub-import") {
             @(
               "gamemode survival $BotUser",
               "clear $BotUser",

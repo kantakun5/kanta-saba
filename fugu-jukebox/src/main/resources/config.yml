@@ -1,4 +1,5 @@
-# FuguJukebox (B-131) configuration
+# FuguJukebox (B-131 / B-195) configuration
+config-version: 2
 
 tools:
   yt-dlp: "C:/fugu-work/tools/yt-dlp.exe"
