@@ -51,11 +51,21 @@ class HubCatalogTest {
                     "soundboard",
                     "combat",
                     "raid",
-                    "kabu news"
+                    "kabu news",
+                    "kasegi"
                 }) {
             assertTrue(commands.contains(need), "missing " + need);
         }
-        assertEquals(42, HubCatalog.entries().size());
+        assertEquals(43, HubCatalog.entries().size());
+        HubCatalog.Entry guide =
+                HubCatalog.entries().stream()
+                        .filter(e -> "kasegi".equals(e.command()))
+                        .findFirst()
+                        .orElseThrow();
+        assertEquals(6, guide.slot());
+        assertEquals("BOOK", guide.material());
+        assertEquals("稼ぎ方ガイド", guide.title());
+        assertEquals("fugu.guide.use", guide.permission());
         HubCatalog.Entry shop =
                 HubCatalog.entries().stream()
                         .filter(e -> "shop".equals(e.command()))

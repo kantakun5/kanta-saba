@@ -1,0 +1,424 @@
+package dev.fugu.hub;
+
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Pure player-facing catalog for the in-game earning guide ({@code /kasegi}).
+ * All numbers mirror current server rules (Jobs brackets, rewards, 9 traders, raid, market).
+ */
+public final class EarningGuideCatalog {
+    public enum Tab {
+        BEGINNER(
+                "beginner",
+                "序盤・最初の一歩",
+                "まずは毎日もらえる報酬と職業からスタート！",
+                1,
+                "WOODEN_PICKAXE"),
+        MID(
+                "mid",
+                "中盤・安定収入",
+                "9商人の買取・納品・ミニオン・看板店でコツコツ資産を増やす",
+                2,
+                "EMERALD"),
+        ENDGAME(
+                "endgame",
+                "上級・一攫千金",
+                "レイド戦利品・株式配当・ハント・カジノで大きく稼ぐ",
+                3,
+                "NETHERITE_INGOT"),
+        DAILY(
+                "daily",
+                "毎日02:00ルーティン",
+                "日付リセット(東京02:00)のあと5分で回す鉄板チェックリスト",
+                5,
+                "CLOCK"),
+        SPEND(
+                "spend",
+                "コインの使い道",
+                "稼いだコインを次の効率アップやロマン装備へ投資しよう",
+                6,
+                "CHEST");
+
+        private final String key;
+        private final String label;
+        private final String subtitle;
+        private final int navSlot;
+        private final String iconMaterial;
+
+        Tab(String key, String label, String subtitle, int navSlot, String iconMaterial) {
+            this.key = key;
+            this.label = label;
+            this.subtitle = subtitle;
+            this.navSlot = navSlot;
+            this.iconMaterial = iconMaterial;
+        }
+
+        public String key() { return key; }
+        public String label() { return label; }
+        public String subtitle() { return subtitle; }
+        public int navSlot() { return navSlot; }
+        public String iconMaterial() { return iconMaterial; }
+
+        public static Tab parse(String raw) {
+            if (raw == null || raw.isBlank()) {
+                return BEGINNER;
+            }
+            String norm = raw.trim().toLowerCase(Locale.ROOT);
+            return switch (norm) {
+                case "mid", "middle", "中盤" -> MID;
+                case "endgame", "end", "high", "上級" -> ENDGAME;
+                case "daily", "routine", "毎日", "ルーティン" -> DAILY;
+                case "spend", "use", "使い道", "投資" -> SPEND;
+                default -> BEGINNER;
+            };
+        }
+    }
+
+    public record Card(
+            int slot,
+            String material,
+            String title,
+            String tag,
+            List<String> lines,
+            String command,
+            String plugin) {
+        public Card {
+            lines = lines == null ? List.of() : List.copyOf(lines);
+        }
+    }
+
+    private EarningGuideCatalog() {}
+
+    public static List<Card> cardsFor(Tab tab) {
+        return switch (tab == null ? Tab.BEGINNER : tab) {
+            case BEGINNER -> BEGINNER_CARDS;
+            case MID -> MID_CARDS;
+            case ENDGAME -> ENDGAME_CARDS;
+            case DAILY -> DAILY_CARDS;
+            case SPEND -> SPEND_CARDS;
+        };
+    }
+
+    private static final List<Card> BEGINNER_CARDS =
+            List.of(
+                    new Card(
+                            19,
+                            "SUNFLOWER",
+                            "1. ログイン報酬を受け取る",
+                            "毎日必須",
+                            List.of(
+                                    "入室だけでは入らないので毎日 /loginreward！",
+                                    "Commonチケット確定＋10%でUncommon",
+                                    "累計7日でRare・30日でEpic（最大90日保管）"),
+                            "loginreward",
+                            "FuguCore"),
+                    new Card(
+                            21,
+                            "COOKIE",
+                            "2. 接続ボーナスを回収",
+                            "遊ぶだけで貯まる",
+                            List.of(
+                                    "15分ごとに 150コイン（1日8〜16回）",
+                                    "60分ごとに Commonチケット（1日4〜8回）",
+                                    "溜まったら /onlinebonus でまとめて受取"),
+                            "onlinebonus",
+                            "FuguCore"),
+                    new Card(
+                            23,
+                            "WRITABLE_BOOK",
+                            "3. デイリーお題をクリア",
+                            "毎日02:00更新",
+                            List.of(
+                                    "全員共通：ブロック破壊64 → 50コイン＋Common",
+                                    "個人2枠（歩く・食べる等）→ 各30コイン",
+                                    "3つ全達成で Uncommonチケット1枚！"),
+                            "daily",
+                            "FuguCore"),
+                    new Card(
+                            25,
+                            "GOLDEN_HELMET",
+                            "4. バニラ進捗でドカンと獲得",
+                            "序盤のまとまった資金",
+                            List.of(
+                                    "ダイヤ採掘 5,000 / ネザー 10,000 コイン",
+                                    "エンドラ討伐 50,000コイン＋Epicチケット！",
+                                    "報酬は郵便へ届くので /fugu claim で受取"),
+                            "achievements",
+                            "FuguCore"),
+                    new Card(
+                            29,
+                            "IRON_AXE",
+                            "5. 職業について普段プレイで稼ぐ",
+                            "基本の稼ぎ柱",
+                            List.of(
+                                    "/jobs browse で鉱夫・木こり・狩人などを選択",
+                                    "1日 2,000コインまで非課税！",
+                                    "超えた分だけ段階税（5%→10%→20%・/tax で確認）"),
+                            "jobs browse",
+                            "Jobs"),
+                    new Card(
+                            33,
+                            "BREAD",
+                            "6. 今の相場と税ラインを確認",
+                            "経済の基本チェック",
+                            List.of(
+                                    "/bukka でパン・鉄など5品の現在相場を確認",
+                                    "/tax で今日の職業収入と次の税率ラインを確認",
+                                    "相場が上がったタイミングで売却するとお得！"),
+                            "bukka",
+                            ""));
+
+    private static final List<Card> MID_CARDS =
+            List.of(
+                    new Card(
+                            19,
+                            "EMERALD_BLOCK",
+                            "9商人の買取＆日替わり納品",
+                            "毎日コツコツ最強",
+                            List.of(
+                                    "/shop から全9名の固有トレーダーと売買・納品",
+                                    "余剰アイテムの買取は相場の基準80%",
+                                    "日替わり納品でなじみ度UP→最大8%割引＆報酬強化",
+                                    "画面の会話欄で商人に話しかけて交渉も試そう！"),
+                            "shop",
+                            "FuguVillagerBridge"),
+                    new Card(
+                            21,
+                            "HOPPER",
+                            "ミニオン自動売却で不労収入",
+                            "放置中も稼ぐ",
+                            List.of(
+                                    "/minionsell でミニオンの収穫物を自動換金ON/OFF",
+                                    "冒険や建築をしている間も自動でコイン化",
+                                    "本日の自動売却累計もその場でチェック可能"),
+                            "minionsell",
+                            "FuguMinionBridge"),
+                    new Card(
+                            23,
+                            "CHEST",
+                            "自分の看板店を出店する",
+                            "プレイヤー間商売",
+                            List.of(
+                                    "/fugushop でチェスト店を作って他の人へ販売",
+                                    "店で買えないレア資材・エンチャ本・建築材が人気",
+                                    "販売モードだけでなく買取店も出せる！"),
+                            "fugushop list",
+                            "FuguSignShop"),
+                    new Card(
+                            25,
+                            "NAME_TAG",
+                            "オークションで高値売却",
+                            "レア装備向け",
+                            List.of(
+                                    "/auction sell <開始額> で手持ちの品を出品",
+                                    "高レベル装備やレア素材をみんなで競り合える",
+                                    "入札前に /auction で出品詳細をしっかり確認"),
+                            "auction",
+                            "FuguAuction"),
+                    new Card(
+                            29,
+                            "GOLD_BLOCK",
+                            "直接トレード＆送金",
+                            "手数料ゼロの取引",
+                            List.of(
+                                    "/trade <相手> でアイテムとコインを安全に交換",
+                                    "友達との割り勘やまとめ買いに便利",
+                                    "コインの直接送金は /pay（税0%・2段階確認）"),
+                            "trade",
+                            "FuguTrade"),
+                    new Card(
+                            33,
+                            "PAPER",
+                            "郵便の未受取をまとめて回収",
+                            "取り忘れ防止",
+                            List.of(
+                                    "実績報酬・ハント報酬・売却代金などは郵便に届く",
+                                    "/fugu claim で未受取をワンクリック一括回収",
+                                    "中身の一覧は /fugu mailbox で確認"),
+                            "fugu claim",
+                            "FuguCore"));
+
+    private static final List<Card> ENDGAME_CARDS =
+            List.of(
+                    new Card(
+                            19,
+                            "LODESTONE",
+                            "多階層レイド → 闇市ザン査定",
+                            "最高クラスの一攫千金",
+                            List.of(
+                                    "/raid で T1〜T3 の脱出ダンジョンへ挑戦！",
+                                    "鑑定アーティファクトは闇市ザン査定で 1万〜8万コイン",
+                                    "死亡しても自前装備は100%保護（戦利品のみロスト）"),
+                            "raid",
+                            "FuguRaid"),
+                    new Card(
+                            21,
+                            "EMERALD",
+                            "株式＆為替で資産運用",
+                            "配当＋値上がり益",
+                            List.of(
+                                    "/kabu で8社＋為替のチャート＆取引端末を開く",
+                                    "12時間以上保有すると毎日02:00に日次配当（基準0.25%/日）",
+                                    "指値・逆指値注文と /kabu news で相場イベントを狙おう"),
+                            "kabu",
+                            "FuguMarket"),
+                    new Card(
+                            23,
+                            "DIAMOND_SWORD",
+                            "協力ハントでボス討伐",
+                            "みんなで共闘報酬",
+                            List.of(
+                                    "/hunt で参加者を募って投票開始！",
+                                    "参加中は職業スキルが戦闘向けに強化される",
+                                    "討伐報酬は郵便に届くので /fugu claim で受取"),
+                            "hunt",
+                            "FuguRpg"),
+                    new Card(
+                            25,
+                            "GOLD_INGOT",
+                            "カジノでハイリスク勝負",
+                            "仕事と連動する賭け枠",
+                            List.of(
+                                    "BJ・コイントス・3リールスロット（理論還元98%）",
+                                    "1日の賭け上限は仕事（Jobs）で稼ぐほど増える連動式",
+                                    "大きく勝負したい日は先に Jobs で稼いで枠を広げよう"),
+                            "blackjack",
+                            "FuguGacha"),
+                    new Card(
+                            29,
+                            "OBSIDIAN",
+                            "闇市ザンへ直行売却",
+                            "エンチャ＆戦利品査定",
+                            List.of(
+                                    "/shop sell で闇市ザンの買取タブを一発オープン",
+                                    "エンチャント付き装備やレイド戦利品を上乗せ査定",
+                                    "手持ちの不要品をまとめてコインへ換金できる"),
+                            "shop sell",
+                            "FuguVillagerBridge"),
+                    new Card(
+                            33,
+                            "GOLD_NUGGET",
+                            "所持金ランキングに挑戦",
+                            "目指せ鯖トップ資産家",
+                            List.of(
+                                    "/baltop でサーバー内の所持金トップを確認",
+                                    "Jobs＋9商人＋レイド＋株の組み合わせが近道！"),
+                            "baltop",
+                            "FuguPlayerUx"));
+
+    private static final List<Card> DAILY_CARDS =
+            List.of(
+                    new Card(
+                            19,
+                            "SUNFLOWER",
+                            "STEP 1：ログイン報酬",
+                            "所要 10秒",
+                            List.of("まずは /loginreward でその日のチケットを受け取る", "自動付与されないので忘れる前にポチッ！"),
+                            "loginreward",
+                            "FuguCore"),
+                    new Card(
+                            21,
+                            "WRITABLE_BOOK",
+                            "STEP 2：デイリーお題確認",
+                            "所要 1〜3分",
+                            List.of("/daily で今日の個人2枠と共通お題を確認", "普段のプレイついでに3枠コンプでUncommon確定！"),
+                            "daily",
+                            "FuguCore"),
+                    new Card(
+                            23,
+                            "EMERALD_BLOCK",
+                            "STEP 3：9商人の納品＆交渉",
+                            "所要 2分",
+                            List.of("/shop で得意商人の日替わり納品を済ませてなじみ度UP", "買い物予定の商人には会話で交渉もしてみよう"),
+                            "shop",
+                            "FuguVillagerBridge"),
+                    new Card(
+                            25,
+                            "PAPER",
+                            "STEP 4：市場NEWS＆配当チェック",
+                            "所要 30秒",
+                            List.of("/kabu news で今日の相場ニュースと配当を確認", "指値・逆指値の設定や利確タイミングを見極める"),
+                            "kabu news",
+                            "FuguMarket"),
+                    new Card(
+                            30,
+                            "COOKIE",
+                            "STEP 5：接続ボーナス＆郵便回収",
+                            "所要 15秒",
+                            List.of("/onlinebonus と /fugu claim で溜まった報酬を一括回収", "ログアウト前の習慣にすると取りこぼしゼロ！"),
+                            "fugu claim",
+                            "FuguCore"),
+                    new Card(
+                            32,
+                            "GOLD_NUGGET",
+                            "STEP 6：今日の税ライン確認",
+                            "所要 10秒",
+                            List.of("/tax でJobs収入の税率区分（2k/6k/12k）を確認", "高税率帯に入ったらレイドや納品・株へ切り替えるのも手！"),
+                            "tax",
+                            "FuguJobsBridge"));
+
+    private static final List<Card> SPEND_CARDS =
+            List.of(
+                    new Card(
+                            19,
+                            "BUNDLE",
+                            "バックパックで所持枠を拡張",
+                            "最優先おすすめ投資",
+                            List.of(
+                                    "旅商人ポッケ(/shop)で 25,000〜2,500,000コイン",
+                                    "採掘・レイド・探索の持ち帰り量が劇的に増える！",
+                                    "手持ちで /bag（中身入りはチェストに入らないので注意）"),
+                            "shop",
+                            "FuguVillagerBridge"),
+                    new Card(
+                            21,
+                            "CHEST_MINECART",
+                            "デスキープで死亡ロスト保護",
+                            "大事な装備を守る保険",
+                            List.of(
+                                    "倒れても /deathkeep から預かり装備をコインで回収できる",
+                                    "ネザー遠征や高難度モブ戦でも安心して挑める！"),
+                            "deathkeep",
+                            "FuguPlayerUx"),
+                    new Card(
+                            23,
+                            "BONE",
+                            "ペット専用装備で相棒を強化",
+                            "頼れる相棒を武装しよう",
+                            List.of(
+                                    "ペットをShift+右クリック、または /pet で装備メニューを表示",
+                                    "ペットに装備を整えて冒険や狩りの頼もしい味方に！"),
+                            "pet",
+                            "FuguPlayerUx"),
+                    new Card(
+                            25,
+                            "ENDER_CHEST",
+                            "高Lvガチャ＆再抽選",
+                            "最大Lv2048のロマン",
+                            List.of(
+                                    "/gacha buy で1枚100コイン（1日5枚まで）・天井90連",
+                                    "同じレア9枚を工作台で1ランク上へ合成できる！"),
+                            "gacha",
+                            "FuguGacha"),
+                    new Card(
+                            30,
+                            "RECOVERY_COMPASS",
+                            "魔法の鏡＆ランダムTP",
+                            "移動ストレス激減",
+                            List.of(
+                                    "魔法の鏡（店 50,000 / 使用 1,500）でいつでもホーム帰還",
+                                    "未開拓エリア探しは /rtp（2,500コイン / 3分）"),
+                            "mirror",
+                            "FuguPlayerUx"),
+                    new Card(
+                            32,
+                            "LODESTONE",
+                            "レイド入場＆上位装備へ投資",
+                            "稼ぐための先行投資",
+                            List.of(
+                                    "入場料と防具・ポーションを整えて高ティアの /raid へ",
+                                    "持ち帰った戦利品が次の資金源になる好循環！"),
+                            "raid",
+                            "FuguRaid"));
+}

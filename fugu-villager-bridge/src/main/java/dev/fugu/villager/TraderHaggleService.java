@@ -187,7 +187,9 @@ public final class TraderHaggleService {
                             current.discountBps(),
                             current.turnsUsed(),
                             config.maxTurnsPerDay(),
-                            cleanInput)
+                            cleanInput,
+                            current.chatLog(),
+                            featuredItemNames(def))
                     .whenComplete(
                             (decision, error) -> {
                                 try {
@@ -304,6 +306,35 @@ public final class TraderHaggleService {
         }
         lastTalkAtMs.remove(playerId);
         store.reset(currentDayKey(), playerId, traderId);
+    }
+
+    static java.util.List<String> featuredItemNames(TraderDefinition def) {
+        if (def == null || def.items().isEmpty()) {
+            return java.util.List.of();
+        }
+        java.util.List<String> names = new java.util.ArrayList<>();
+        for (TraderItem item : def.items()) {
+            if (item == null) {
+                continue;
+            }
+            String label;
+            if (item.isBag()) {
+                label = item.bagRarity() + "バッグ";
+            } else if (item.potionType() != null && !item.potionType().isBlank()) {
+                label = item.potionType().toLowerCase(java.util.Locale.ROOT).replace('_', ' ');
+            } else if (item.material() != null) {
+                label = item.material().name().toLowerCase(java.util.Locale.ROOT).replace('_', ' ');
+            } else {
+                continue;
+            }
+            if (!names.contains(label)) {
+                names.add(label);
+            }
+            if (names.size() >= 6) {
+                break;
+            }
+        }
+        return java.util.List.copyOf(names);
     }
 
     private static void finish(Consumer<TalkOutcome> cb, TalkOutcome outcome) {
