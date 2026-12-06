@@ -126,7 +126,7 @@ public final class PetGearTexts {
                 plain("/pet revive [名前] — 「魂の結晶」×1で魂控えから蘇生（CD 30秒）", NamedTextColor.GRAY),
                 plain("/pet hud [on|off] — Companion同行ミニHUDのON/OFF切替", NamedTextColor.GRAY),
                 plain("直接操作: Shift+素手右クリック=装備画面 / Shift+おやつ=給餌 / Shift+F=抱っこ・リュック解除", NamedTextColor.AQUA),
-                plain("契約: アレイ=アメジストの欠片 / ウーパー=熱帯魚（バケツ） を Shift+右クリック", NamedTextColor.AQUA));
+                plain("契約: アレイ=アメジストの欠片 / ウーパー=熱帯魚（バケツ） / 熱帯魚=コンブ・シーピクルス・名札 を Shift+右クリック", NamedTextColor.AQUA));
     }
 
     public Component notOwner() {

@@ -1,6 +1,7 @@
 package dev.fugu.companion.fabric.client;
 
 import dev.fugu.companion.client.pet.PetAction;
+import dev.fugu.companion.client.pet.PetBackAccessoryState;
 import dev.fugu.companion.client.pet.PetClientState;
 import dev.fugu.companion.client.pet.PetProtocolCodec;
 import dev.fugu.companion.client.pet.PetSnapshot;
@@ -26,6 +27,8 @@ public final class PetNetworking {
             Identifier.fromNamespaceAndPath("fugu", "pet_s2c");
     public static final Identifier PET_HUD_S2C_CHANNEL =
             Identifier.fromNamespaceAndPath("fugu", "pet_hud_s2c");
+    public static final Identifier PET_BACK_S2C_CHANNEL =
+            Identifier.fromNamespaceAndPath("fugu", "pet_back_s2c");
     public static final Identifier PET_C2S_CHANNEL =
             Identifier.fromNamespaceAndPath("fugu", "pet_c2s");
 
@@ -36,6 +39,8 @@ public final class PetNetworking {
                 .register(PetSnapshotPayload.TYPE, PetSnapshotPayload.STREAM_CODEC);
         PayloadTypeRegistry.clientboundPlay()
                 .register(PetHudPayload.TYPE, PetHudPayload.STREAM_CODEC);
+        PayloadTypeRegistry.clientboundPlay()
+                .register(PetBackAccessoryPayload.TYPE, PetBackAccessoryPayload.STREAM_CODEC);
         PayloadTypeRegistry.serverboundPlay()
                 .register(PetActionPayload.TYPE, PetActionPayload.STREAM_CODEC);
 
@@ -84,10 +89,25 @@ public final class PetNetworking {
                                             }
                                         }));
 
+        ClientPlayNetworking.registerGlobalReceiver(
+                PetBackAccessoryPayload.TYPE,
+                (payload, context) ->
+                        context.client()
+                                .execute(
+                                        () -> {
+                                            try {
+                                                PetBackAccessoryState.get()
+                                                        .onSnapshotBytes(payload.data());
+                                            } catch (Exception ex) {
+                                                LOG.debug("pet_back_s2c decode failed", ex);
+                                            }
+                                        }));
+
         LOG.info(
-                "Pet channels: {}, {}, {}",
+                "Pet channels: {}, {}, {}, {}",
                 PET_S2C_CHANNEL,
                 PET_HUD_S2C_CHANNEL,
+                PET_BACK_S2C_CHANNEL,
                 PET_C2S_CHANNEL);
     }
 
@@ -276,6 +296,21 @@ public final class PetNetworking {
                 StreamCodec.of(
                         (buf, payload) -> buf.writeBytes(payload.data()),
                         buf -> new PetHudPayload(readRemainder(buf)));
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    public record PetBackAccessoryPayload(byte[] data) implements CustomPacketPayload {
+        public static final CustomPacketPayload.Type<PetBackAccessoryPayload> TYPE =
+                new CustomPacketPayload.Type<>(PET_BACK_S2C_CHANNEL);
+
+        public static final StreamCodec<FriendlyByteBuf, PetBackAccessoryPayload> STREAM_CODEC =
+                StreamCodec.of(
+                        (buf, payload) -> buf.writeBytes(payload.data()),
+                        buf -> new PetBackAccessoryPayload(readRemainder(buf)));
 
         @Override
         public Type<? extends CustomPacketPayload> type() {

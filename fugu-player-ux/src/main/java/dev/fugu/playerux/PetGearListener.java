@@ -190,6 +190,10 @@ public final class PetGearListener implements Listener {
 
     @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGH)
     public void onDamaged(EntityDamageEvent event) {
+        if (rpgService != null && rpgService.visuals().isInBackpack(event.getEntity())) {
+            event.setCancelled(true);
+            return;
+        }
         if (!settings.enabled()) {
             return;
         }
@@ -673,6 +677,9 @@ public final class PetGearListener implements Listener {
             if (pet instanceof LivingEntity living) {
                 PetRecord rec = rpgService.ensureRegistered(living, holder.playerId());
                 rpgService.syncEntityAttributes(living, rec, exported.gear());
+            }
+            if (rpgService.visuals().isInBackpack(pet)) {
+                rpgService.visuals().notifyBackAccessoryChanged(pet.getWorld());
             }
         }
         gui.refreshAll(holder.inventory(), player, pet, exported.gear());
