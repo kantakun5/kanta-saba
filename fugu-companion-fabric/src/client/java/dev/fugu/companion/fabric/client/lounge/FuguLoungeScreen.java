@@ -270,7 +270,41 @@ public final class FuguLoungeScreen extends Screen {
         cy += modeRows * (cellH + 2) + 3;
 
         // Poker Blinds & Buy-in presets if POKER_TABLE
-        if ("POKER_TABLE".equals(ftype)) {
+        boolean isRoulette = "ROULETTE_TABLE".equals(ftype);
+        if (isRoulette) {
+            String modeDesc = ("ROULETTE_PRACTICE".equals(normSelected) || "PRACTICE".equals(normSelected))
+                    ? "選択: 無料練習 (0C)"
+                    : "選択: 本番コイン (上限5万C)";
+            g.text(font, LoungeCardRenderer.trim(font, modeDesc, lw), lx, cy, McUiPalette.DARK_GOLD, true);
+            cy += 12;
+
+            if (cy + 16 <= left.bottom() - 3) {
+                Rect specR = new Rect(lx, cy, lw, Math.max(16, left.bottom() - 4 - cy));
+                g.fill(specR.x(), specR.y(), specR.right(), specR.bottom(), 0xAA171310);
+                g.outline(specR.x(), specR.y(), specR.w(), specR.h(), LoungeCardRenderer.BRASS_DARK);
+                String[] specs = {
+                    "欧州 0〜36 (97.3% RTP)",
+                    "全157賭け (ハーフ/角/列)",
+                    "チップ 100〜1万 / 上限5万C",
+                    "最大6人相乗り・練習切替"
+                };
+                int sy = specR.y() + 4;
+                int lineStep = Math.max(10, Math.min(14, (specR.h() - 6) / specs.length));
+                for (String line : specs) {
+                    if (sy + 8 > specR.bottom() - 2) {
+                        break;
+                    }
+                    g.text(
+                            font,
+                            LoungeCardRenderer.trim(font, line, Math.max(20, specR.w() - 8)),
+                            specR.x() + 4,
+                            sy,
+                            LoungeCardRenderer.IVORY_MUTED,
+                            true);
+                    sy += lineStep;
+                }
+            }
+        } else if ("POKER_TABLE".equals(ftype)) {
             long curSb = lv == null ? 10L : lv.pokerSmallBlind();
             long curBuy = lv == null ? 1_000L : lv.pokerBuyIn();
             g.text(font, "ブラインド (SB/BB)", lx, cy, LoungeCardRenderer.IVORY_MUTED, true);
@@ -319,7 +353,7 @@ public final class FuguLoungeScreen extends Screen {
         }
 
         // Player count + AI Bot toggle + difficulty
-        if (cy + 16 <= left.bottom() - 3) {
+        if (!isRoulette && cy + 16 <= left.bottom() - 3) {
             int minCap = 2;
             int maxCap = ("SPEED".equals(normSelected) || "BILLIARDS".equals(ftype))
                     ? 2
@@ -387,7 +421,7 @@ public final class FuguLoungeScreen extends Screen {
         }
 
         // Bot Difficulty row & 0C notice
-        if (lv != null && lv.fillWithBots() && cy + 16 <= left.bottom() - 3) {
+        if (!isRoulette && lv != null && lv.fillWithBots() && cy + 16 <= left.bottom() - 3) {
             String curDiff = lv.botDifficulty().isBlank() ? "NORMAL" : lv.botDifficulty().toUpperCase(Locale.ROOT);
             String[] diffs = {"EASY", "NORMAL", "HARD"};
             String[] diffLabels = {"初級", "中級", "上級"};
@@ -416,7 +450,7 @@ public final class FuguLoungeScreen extends Screen {
         }
 
         // Rule toggles (UNO / DAIFUGO / DARTS)
-        List<String> ruleLabels = ruleLabelsFor(ftype, normSelected);
+        List<String> ruleLabels = isRoulette ? List.of() : ruleLabelsFor(ftype, normSelected);
         if (!ruleLabels.isEmpty() && cy + 25 <= left.bottom() - 2) {
             g.text(font, "ルール設定", lx, cy, LoungeCardRenderer.IVORY_MUTED, true);
             cy += 10;
@@ -466,38 +500,69 @@ public final class FuguLoungeScreen extends Screen {
         int px = prev.x() + 6;
         int pw = Math.max(40, prev.w() - 12);
         int py = prev.y() + 5;
-        g.text(font, "賭け額 (Stake)", px, py, McUiPalette.TEXT_TITLE, false);
-        String p2pTag = "純P2P・手数料0%";
-        int p2pW = font.width(p2pTag) + 8;
-        Rect p2pR = new Rect(prev.right() - 5 - p2pW, py - 1, p2pW, 11);
-        g.fill(p2pR.x(), p2pR.y(), p2pR.right(), p2pR.bottom(), 0xFF1E4D31);
-        g.outline(p2pR.x(), p2pR.y(), p2pR.w(), p2pR.h(), LoungeCardRenderer.BRASS_TRIM);
-        g.centeredText(font, p2pTag, p2pR.x() + p2pR.w() / 2, p2pR.y() + 2, LoungeCardRenderer.IVORY_TEXT);
-        py += 13;
+        if (isRoulette) {
+            String capTag = "最大6人相乗り";
+            int capW = Math.min(Math.max(24, pw / 2), font.width(capTag) + 8);
+            Rect capR = new Rect(prev.right() - 5 - capW, py - 1, capW, 11);
+            int maxTitleW = Math.max(16, capR.x() - 4 - px);
+            g.text(
+                    font,
+                    LoungeCardRenderer.trim(font, "テーブル情報 (ヨーロピアン)", maxTitleW),
+                    px,
+                    py,
+                    McUiPalette.TEXT_TITLE,
+                    false);
+            g.fill(capR.x(), capR.y(), capR.right(), capR.bottom(), 0xFF1E4D31);
+            g.outline(capR.x(), capR.y(), capR.w(), capR.h(), LoungeCardRenderer.BRASS_TRIM);
+            g.centeredText(
+                    font,
+                    LoungeCardRenderer.trim(font, capTag, Math.max(8, capR.w() - 4)),
+                    capR.x() + capR.w() / 2,
+                    capR.y() + 2,
+                    LoungeCardRenderer.IVORY_TEXT);
+            py += 14;
+            g.text(
+                    font,
+                    LoungeCardRenderer.trim(font, "チップはルーレット盤面で直接配置 (100〜10k)", pw),
+                    px,
+                    py,
+                    McUiPalette.TEXT_SECONDARY,
+                    false);
+            py += 14;
+        } else {
+            g.text(font, "賭け額 (Stake)", px, py, McUiPalette.TEXT_TITLE, false);
+            String p2pTag = "純P2P・手数料0%";
+            int p2pW = font.width(p2pTag) + 8;
+            Rect p2pR = new Rect(prev.right() - 5 - p2pW, py - 1, p2pW, 11);
+            g.fill(p2pR.x(), p2pR.y(), p2pR.right(), p2pR.bottom(), 0xFF1E4D31);
+            g.outline(p2pR.x(), p2pR.y(), p2pR.w(), p2pR.h(), LoungeCardRenderer.BRASS_TRIM);
+            g.centeredText(font, p2pTag, p2pR.x() + p2pR.w() / 2, p2pR.y() + 2, LoungeCardRenderer.IVORY_TEXT);
+            py += 13;
 
-        boolean botsLockStake = lv != null && lv.fillWithBots();
-        long currentStakeCoins = botsLockStake ? 0L : Math.max(0L, snapshot.stakeMinor() / 100L);
-        int chipGap = 3;
-        int chipW = Math.max(24, (pw - chipGap * (STAKE_COINS.length - 1)) / STAKE_COINS.length);
-        for (int i = 0; i < STAKE_COINS.length; i++) {
-            long coins = STAKE_COINS[i];
-            Rect cr = new Rect(px + i * (chipW + chipGap), py, chipW, 18);
-            String lbl = coins == 0L ? "無料" : (coins >= 1000 ? (coins / 1000) + "kC" : coins + "C");
-            boolean enabled = !botsLockStake && !snapshot.installId().isEmpty();
-            boolean active = currentStakeCoins == coins;
-            LoungeCardRenderer.drawMahoganyButton(
-                    g, font, cr, lbl, enabled && cr.contains(mouseX, mouseY), enabled, active, 0);
-            hitZones.add(
-                    new HitZone(
-                            cr,
-                            () -> {
-                                playClick();
-                                LoungeNetworking.sendAction(
-                                        LoungeAction.setStake(snapshot.installId(), coins * 100L));
-                            },
-                            enabled));
+            boolean botsLockStake = lv != null && lv.fillWithBots();
+            long currentStakeCoins = botsLockStake ? 0L : Math.max(0L, snapshot.stakeMinor() / 100L);
+            int chipGap = 3;
+            int chipW = Math.max(24, (pw - chipGap * (STAKE_COINS.length - 1)) / STAKE_COINS.length);
+            for (int i = 0; i < STAKE_COINS.length; i++) {
+                long coins = STAKE_COINS[i];
+                Rect cr = new Rect(px + i * (chipW + chipGap), py, chipW, 18);
+                String lbl = coins == 0L ? "無料" : (coins >= 1000 ? (coins / 1000) + "kC" : coins + "C");
+                boolean enabled = !botsLockStake && !snapshot.installId().isEmpty();
+                boolean active = currentStakeCoins == coins;
+                LoungeCardRenderer.drawMahoganyButton(
+                        g, font, cr, lbl, enabled && cr.contains(mouseX, mouseY), enabled, active, 0);
+                hitZones.add(
+                        new HitZone(
+                                cr,
+                                () -> {
+                                    playClick();
+                                    LoungeNetworking.sendAction(
+                                            LoungeAction.setStake(snapshot.installId(), coins * 100L));
+                                },
+                                enabled));
+            }
+            py += 22;
         }
-        py += 22;
         FeltPalette felt = LoungeCardRenderer.feltPalette(snapshot.feltTheme());
         if (py + 22 <= prev.bottom() - 3) {
             Rect miniFelt = new Rect(px, py, pw, Math.min(26, prev.bottom() - py - 4));
@@ -529,9 +594,15 @@ public final class FuguLoungeScreen extends Screen {
         };
         g.text(font, "卓状況: " + stateJp, lob.x() + 5, ly, stateCol, true);
         ly += 11;
-        String sum = (lv == null || lv.lobbySummary().isBlank())
-                ? LoungeCardRenderer.gameLabelJp(normSelected) + " を開始できます"
-                : lv.lobbySummary();
+        String rawSummary = lv == null ? "" : lv.lobbySummary();
+        String sum;
+        if (isRoulette && (rawSummary.isBlank() || rawSummary.contains("ルーレットテーブル"))) {
+            sum = "本番コイン / 無料練習 切替対応";
+        } else if (rawSummary.isBlank()) {
+            sum = LoungeCardRenderer.gameLabelJp(normSelected) + " を開始できます";
+        } else {
+            sum = rawSummary;
+        }
         g.text(
                 font,
                 LoungeCardRenderer.trim(font, sum, lob.w() - 10),
@@ -571,8 +642,11 @@ public final class FuguLoungeScreen extends Screen {
 
         String priLabel;
         LoungeAction priAction;
-        boolean priBlockedByActiveMatch = isActive && !inMatch;
-        if (inMatch && isActive) {
+        boolean priBlockedByActiveMatch = !isRoulette && isActive && !inMatch;
+        if (isRoulette) {
+            priLabel = "着席してプレイ";
+            priAction = LoungeAction.startOrOpen(snapshot.installId());
+        } else if (inMatch && isActive) {
             priLabel = "テーブル画面へ戻る";
             priAction = LoungeAction.startOrOpen(snapshot.installId());
         } else if (priBlockedByActiveMatch) {
@@ -591,8 +665,9 @@ public final class FuguLoungeScreen extends Screen {
             priLabel = "対戦ロビーを開く";
             priAction = LoungeAction.startOrOpen(snapshot.installId());
         }
-        boolean priEnabled =
-                canInst && !priBlockedByActiveMatch && (!isWaiting || !inMatch || isHost);
+        boolean priEnabled = isRoulette
+                ? canInst
+                : (canInst && !priBlockedByActiveMatch && (!isWaiting || !inMatch || isHost));
         LoungeCardRenderer.drawMahoganyButton(
                 g, font, pri, priLabel, priEnabled && pri.contains(mouseX, mouseY), priEnabled, priEnabled, 0xFF235C3B);
         hitZones.add(
@@ -860,13 +935,20 @@ public final class FuguLoungeScreen extends Screen {
                         && lv != null
                         && !lv.lobbySummary().isBlank()
                         && banner.equals(lv.lobbySummary());
+        boolean isRoulette = "ROULETTE_TABLE".equals(normalizeFurniture(snapshot.furnitureType()));
         String msg;
         if (playTabDuplicatesLobby) {
-            msg = "モードと賭け額を選んで開始してください";
+            msg = isRoulette
+                    ? "ヨーロピアン 0〜36 (97.3% RTP) ・ 無料練習モード切替対応"
+                    : "モードと賭け額を選んで開始してください";
         } else if (banner.isBlank()) {
-            msg = "PLAY".equals(localTab)
-                    ? "モードと賭け額を選んで開始してください"
-                    : "ESCで閉じる ・ 純P2P対戦手数料0%";
+            if (isRoulette) {
+                msg = "ヨーロピアン 0〜36 (97.3% RTP) ・ 無料練習モード切替対応";
+            } else {
+                msg = "PLAY".equals(localTab)
+                        ? "モードと賭け額を選んで開始してください"
+                        : "ESCで閉じる ・ 純P2P対戦手数料0%";
+            }
         } else {
             msg = banner;
         }
@@ -933,6 +1015,7 @@ public final class FuguLoungeScreen extends Screen {
         String t = type == null ? "" : type.trim().toUpperCase(Locale.ROOT);
         return switch (t) {
             case "BILLIARDS", "DARTS", "POKER_TABLE", "CARD_TABLE" -> t;
+            case "ROULETTE_TABLE", "ROULETTE" -> "ROULETTE_TABLE";
             default -> "CARD_TABLE";
         };
     }
@@ -952,6 +1035,10 @@ public final class FuguLoungeScreen extends Screen {
                             new ModeOption("COUNT_UP", "カウントアップ", ""),
                             new ModeOption("CRICKET", "クリケット", ""));
             case "POKER_TABLE" -> List.of(new ModeOption("TEXAS_HOLDEM", "テキサスホールデム", ""));
+            case "ROULETTE_TABLE" ->
+                    List.of(
+                            new ModeOption("ROULETTE_REAL", "本番コイン", "97.3% RTP / 上限5万C"),
+                            new ModeOption("ROULETTE_PRACTICE", "無料練習", "練習チップ / 0C"));
             default ->
                     List.of(
                             new ModeOption("UNO", "UNO", ""),
@@ -965,6 +1052,14 @@ public final class FuguLoungeScreen extends Screen {
     private static boolean isModeSelected(String modeKey, String selected, boolean ruleToggle1) {
         if (selected.isEmpty()) {
             return false;
+        }
+        if ("ROULETTE_REAL".equals(modeKey)
+                && ("REAL".equals(selected) || "ROULETTE".equals(selected) || "ROULETTE_REAL".equals(selected))) {
+            return true;
+        }
+        if ("ROULETTE_PRACTICE".equals(modeKey)
+                && ("PRACTICE".equals(selected) || "ROULETTE_PRACTICE".equals(selected))) {
+            return true;
         }
         if ("TEXAS_HOLDEM".equals(modeKey) && ("POKER".equals(selected) || "TEXAS_HOLDEM".equals(selected))) {
             return true;

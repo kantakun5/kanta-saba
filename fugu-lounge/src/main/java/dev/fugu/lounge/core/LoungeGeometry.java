@@ -327,6 +327,37 @@ public final class LoungeGeometry {
         return billiardWorldToLocal(origin, facing, worldPos);
     }
 
+    // ---- Roulette Table (3x2 footprint identical to Billiards) ----
+
+    public static List<BlockPos> rouletteFootprint(BlockPos origin, Facing facing) {
+        return billiardFootprint(origin, facing);
+    }
+
+    public static List<BlockPos> rouletteSupportFloor(BlockPos origin, Facing facing) {
+        return billiardSupportFloor(origin, facing);
+    }
+
+    public static List<BlockPos> rouletteBodyAir(BlockPos origin, Facing facing) {
+        return billiardBodyAir(origin, facing);
+    }
+
+    public static List<BlockPos> rouletteClearanceBlocks(BlockPos origin, Facing facing) {
+        return billiardClearanceBlocks(origin, facing);
+    }
+
+    public static Vec3 rouletteTableCenter(BlockPos origin, Facing facing) {
+        return billiardTableCenter(origin, facing);
+    }
+
+    public static Vec3 rouletteLocalToWorld(
+            BlockPos origin, Facing facing, double localX, double localY, double localZ) {
+        return billiardLocalToWorld(origin, facing, localX, localY, localZ);
+    }
+
+    public static Vec3 rouletteWorldToLocal(BlockPos origin, Facing facing, Vec3 worldPos) {
+        return billiardWorldToLocal(origin, facing, worldPos);
+    }
+
     // ---- Dartboard (wall-mounted; board front faces +normal toward room) ----
 
     public static BlockPos dartBackingBlock(BlockPos wallBlock) {
