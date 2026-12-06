@@ -434,17 +434,6 @@ public final class RaidRoomTemplate {
                 decorOccupied,
                 interiorSpec.secondaryProp(),
                 interiorSpec.secondaryPropQuadrants());
-        applyLights(
-                materials,
-                specs,
-                cellStride,
-                interiorHeight,
-                nw,
-                ne,
-                sw,
-                se,
-                reserved,
-                decorOccupied);
         if (moduleType == RaidModuleType.BOSS_ARENA) {
             applyBossArenaPillars(
                     materials,
@@ -459,11 +448,45 @@ public final class RaidRoomTemplate {
                     reserved,
                     decorOccupied,
                     style);
+        } else {
+            applyLights(
+                    materials,
+                    specs,
+                    cellStride,
+                    interiorHeight,
+                    nw,
+                    ne,
+                    sw,
+                    se,
+                    reserved,
+                    decorOccupied);
         }
         if (interiorSpec.mossFreeFloor()) {
             applyMossFreeFloor(
                     materials, specs, cellStride, rx0, rx1, rz0, rz1, reserved, decorOccupied);
         }
+
+        // 4.5 Architectural detail overhaul (B-159 Wave 1A).
+        RaidRoomArchitecture.applyArchitecture(
+                materials,
+                specs,
+                cellStride,
+                interiorHeight,
+                doorTop,
+                rx0,
+                rx1,
+                rz0,
+                rz1,
+                mid,
+                connections,
+                reserved,
+                decorOccupied,
+                theme,
+                moduleType,
+                style,
+                interiorSpec,
+                cell,
+                layoutSeed);
 
         // 5. Chest & Mob specs.
         List<RaidChestSpec> chests = new ArrayList<>(chestCount);

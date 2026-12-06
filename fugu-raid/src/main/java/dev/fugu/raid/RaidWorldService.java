@@ -59,6 +59,7 @@ public final class RaidWorldService {
     private volatile RaidRunService runService;
     private volatile RaidMobService mobService;
     private volatile RaidBossService bossService;
+    private volatile RaidDecorDisplayService decorService;
 
     public record RunBuildRequest(long generationId, long seed) {}
 
@@ -109,6 +110,10 @@ public final class RaidWorldService {
 
     public void bindBossService(RaidBossService bossService) {
         this.bossService = bossService;
+    }
+
+    public void bindDecorService(RaidDecorDisplayService decorService) {
+        this.decorService = decorService;
     }
 
     public RaidBuildPlan currentBuildPlan() {
@@ -193,7 +198,7 @@ public final class RaidWorldService {
         }
         world.setAutoSave(false);
         world.setDifficulty(Difficulty.NORMAL);
-        world.setTime(6_000L);
+        world.setTime(18_000L);
         world.setStorm(false);
         world.setThundering(false);
     }
@@ -317,6 +322,9 @@ public final class RaidWorldService {
                 mobService.stopNewDrops();
                 mobService.purgeOwnedEntities(world, false);
             }
+            if (decorService != null) {
+                decorService.shutdown(world);
+            }
 
             int worldMinY = world.getMinHeight();
             int worldMaxY = world.getMaxHeight() - 1;
@@ -395,6 +403,17 @@ public final class RaidWorldService {
                 World world = ensureWorld();
                 if (teleportToRaidEntrance(player, entranceLocation(world))) {
                     RaidBuildPlan readyPlan = currentPlan;
+                    if (decorService != null
+                            && readyPlan != null
+                            && readyPlan.layout().floorCount() >= 2
+                            && decorService.activeDisplayCount() == 0) {
+                        decorService.spawnForPlan(
+                                world,
+                                readyPlan,
+                                RaidTier.TIER_1,
+                                "test-" + activeGenerationId,
+                                null);
+                    }
                     if (mobService != null
                             && config.mobsEnabled()
                             && config.mobsSpawnInTest()
@@ -502,6 +521,10 @@ public final class RaidWorldService {
         if (bosses != null && raidWorld != null) {
             bosses.purgeOwnedEntities(raidWorld);
         }
+        RaidDecorDisplayService decor = this.decorService;
+        if (decor != null && raidWorld != null) {
+            decor.shutdown(raidWorld);
+        }
     }
 
     public void handleJoinDuringPlacing(Player player) {
@@ -571,7 +594,28 @@ public final class RaidWorldService {
         if (layout == null) {
             return cellCenter(world, new RaidCell(0, 0, 0));
         }
-        return cellCenter(world, layout.entrance());
+        RaidCell entrance = layout.entrance();
+        Location loc = cellCenter(world, entrance);
+        Set<RaidDirection> conns = layout.connections(entrance);
+        RaidDirection lookDir = null;
+        for (RaidDirection candidate : RaidDirection.values()) {
+            if (conns.contains(candidate)) {
+                lookDir = candidate;
+                break;
+            }
+        }
+        if (lookDir != null) {
+            float yaw =
+                    switch (lookDir) {
+                        case NORTH -> 180f;
+                        case SOUTH -> 0f;
+                        case WEST -> 90f;
+                        case EAST -> -90f;
+                    };
+            loc.setYaw(yaw);
+            loc.setPitch(-12f);
+        }
+        return loc;
     }
 
     public Location exitLocation(World world) {
@@ -949,6 +993,9 @@ public final class RaidWorldService {
             if (bossService != null) {
                 bossService.purgeOwnedEntities(world);
             }
+            if (decorService != null) {
+                decorService.shutdown(world);
+            }
 
             purgeExplosiveEntities(world);
             elevator.clear();
@@ -1138,6 +1185,12 @@ public final class RaidWorldService {
                         }
                     }
                 }
+                if (decorService != null
+                        && nextLayout.floorCount() >= 2
+                        && (!queued.isEmpty() || hasPlayersInRaid())) {
+                    decorService.spawnForPlan(
+                            world, plan, RaidTier.TIER_1, "test-" + handle.generationId, null);
+                }
                 if (mobService != null
                         && config.mobsEnabled()
                         && config.mobsSpawnInTest()
@@ -1190,6 +1243,9 @@ public final class RaidWorldService {
         }
         if (bossService != null) {
             bossService.purgeOwnedEntities(raidWorldOrNull());
+        }
+        if (decorService != null) {
+            decorService.shutdown(raidWorldOrNull());
         }
         plugin.getLogger().log(Level.SEVERE, "Raid P5 build failed", cause);
         RaidRunService activeRunService = this.runService;
