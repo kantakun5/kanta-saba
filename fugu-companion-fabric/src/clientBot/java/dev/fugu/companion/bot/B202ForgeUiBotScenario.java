@@ -430,11 +430,7 @@ public final class B202ForgeUiBotScenario {
             }
             case CLEANUP -> {
                 if (subTicks == 0) {
-                    if (client.gui.screen() != null) {
-                        client.gui.setScreen(null);
-                    }
-                    sendCmd(client, "fill 9995 150 9995 10005 154 10005 minecraft:air");
-                    sendCmd(client, "fill 9995 149 9995 10005 149 10005 minecraft:stone");
+                    bestEffortCleanupStage(client);
                     subTicks = 1;
                     tickWait = 10;
                     return;
@@ -530,6 +526,30 @@ public final class B202ForgeUiBotScenario {
         stepStartMs = now;
     }
 
+    private static void bestEffortCleanupStage(Minecraft client) {
+        if (client == null) {
+            return;
+        }
+        try {
+            if (client.options != null) {
+                client.options.setCameraType(CameraType.FIRST_PERSON);
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            if (client.gui != null && client.gui.screen() != null) {
+                client.gui.setScreen(null);
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            sendCmd(client, "fill 9994 150 9995 10005 155 10005 minecraft:air");
+            sendCmd(client, "fill 9995 149 9995 10005 149 10005 minecraft:stone");
+            sendCmd(client, "clear @s");
+        } catch (Throwable ignored) {
+        }
+    }
+
     private void failAndStop(Minecraft client, Throwable t) {
         if (finished) {
             return;
@@ -538,6 +558,7 @@ public final class B202ForgeUiBotScenario {
         long now = System.currentTimeMillis();
         String msg = t.getClass().getSimpleName() + ": " + (t.getMessage() == null ? "" : t.getMessage());
         LOG.error("clientBot b202-forge-ui failed at {}: {}", phase, msg, t);
+        bestEffortCleanupStage(client);
         steps.add(new StepResult(phase.name().toLowerCase(Locale.ROOT), "FAIL", msg, Math.max(0L, now - stepStartMs)));
         try {
             writeReport("FAIL", msg, now);
