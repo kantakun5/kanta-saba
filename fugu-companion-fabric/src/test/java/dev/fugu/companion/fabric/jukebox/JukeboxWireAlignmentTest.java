@@ -4,8 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.fugu.companion.fabric.client.jukebox.JukeboxNetworking;
-import dev.fugu.companion.fabric.client.jukebox.JukeboxSettingsScreen;
+// Uses pure-Java JukeboxWireHelpers (delegated to by JukeboxNetworking/JukeboxSettingsScreen).
 import dev.fugu.jukebox.core.model.DefaultEqProfiles;
 import dev.fugu.jukebox.core.model.PlayerEqState;
 import dev.fugu.jukebox.core.model.PlayerJukeboxSettings;
@@ -17,17 +16,17 @@ import org.junit.jupiter.api.Test;
 class JukeboxWireAlignmentTest {
     @Test
     void controlUsesPositionMsAndGrabTrackUsesAutoPlay() {
-        Map<String, Object> ctrl = JukeboxNetworking.buildControlFields("inst-1", "SEEK", 12_345L);
+        Map<String, Object> ctrl = JukeboxWireHelpers.buildControlFields("inst-1", "SEEK", 12_345L);
         assertEquals("inst-1", ctrl.get("instanceId"));
         assertEquals("SEEK", ctrl.get("action"));
         assertEquals(12_345L, ctrl.get("positionMs"));
         assertFalse(ctrl.containsKey("seekMs"), "CONTROL must send positionMs, not seekMs");
 
-        Map<String, Object> ctrlNoPos = JukeboxNetworking.buildControlFields("inst-1", "STOP", -1L);
+        Map<String, Object> ctrlNoPos = JukeboxWireHelpers.buildControlFields("inst-1", "STOP", -1L);
         assertFalse(ctrlNoPos.containsKey("positionMs"));
         assertFalse(ctrlNoPos.containsKey("seekMs"));
 
-        Map<String, Object> grab = JukeboxNetworking.buildGrabTrackFields("sess-1", "track-1", true);
+        Map<String, Object> grab = JukeboxWireHelpers.buildGrabTrackFields("sess-1", "track-1", true);
         assertEquals("sess-1", grab.get("sessionId"));
         assertEquals("track-1", grab.get("trackId"));
         assertEquals(Boolean.TRUE, grab.get("autoPlay"));
@@ -36,13 +35,13 @@ class JukeboxWireAlignmentTest {
 
     @Test
     void syncListenWirePayloadsEncodeCleanly() {
-        Map<String, Object> listen = JukeboxNetworking.buildSyncListenFields("11111111-1111-1111-1111-111111111111");
+        Map<String, Object> listen = JukeboxWireHelpers.buildSyncListenFields("11111111-1111-1111-1111-111111111111");
         assertEquals("11111111-1111-1111-1111-111111111111", listen.get("hostUuid"));
         JukeboxProtocol.Envelope envListen = JukeboxProtocol.decodeEnvelope(
                 JukeboxProtocol.encodeEnvelope(JukeboxProtocol.OP_SYNC_LISTEN, listen));
         assertEquals(JukeboxProtocol.OP_SYNC_LISTEN, envListen.op());
 
-        Map<String, Object> allow = JukeboxNetworking.buildSyncAllowToggleFields(false);
+        Map<String, Object> allow = JukeboxWireHelpers.buildSyncAllowToggleFields(false);
         assertEquals(Boolean.FALSE, allow.get("allow"));
         JukeboxProtocol.Envelope envAllow = JukeboxProtocol.decodeEnvelope(
                 JukeboxProtocol.encodeEnvelope(JukeboxProtocol.OP_SYNC_ALLOW_TOGGLE, allow));
@@ -61,7 +60,7 @@ class JukeboxWireAlignmentTest {
         PlayerEqState bypassed = EqPolicy.setBypassEmitterEq(state, true);
 
         Map<String, Object> payload =
-                JukeboxSettingsScreen.buildEqUpdatePayload(
+                JukeboxWireHelpers.buildEqUpdatePayload(
                         bypassed, "SET_BYPASS", Map.of("bypass", true));
         assertEquals("SET_BYPASS", payload.get("action"));
         assertEquals(Boolean.TRUE, payload.get("bypass"));
@@ -76,16 +75,16 @@ class JukeboxWireAlignmentTest {
 
     @Test
     void openUiTabMatchingIsCaseInsensitive() {
-        assertEquals(0, JukeboxSettingsScreen.parseTab("library"));
-        assertEquals(0, JukeboxSettingsScreen.parseTab("LIBRARY"));
-        assertEquals(0, JukeboxSettingsScreen.parseTab("  Library  "));
-        assertEquals(0, JukeboxSettingsScreen.parseTab(null));
-        assertEquals(1, JukeboxSettingsScreen.parseTab("album"));
-        assertEquals(1, JukeboxSettingsScreen.parseTab("ALBUMS"));
-        assertEquals(2, JukeboxSettingsScreen.parseTab("eq"));
-        assertEquals(2, JukeboxSettingsScreen.parseTab("EQUALIZER"));
-        assertEquals(3, JukeboxSettingsScreen.parseTab("settings"));
-        assertEquals(3, JukeboxSettingsScreen.parseTab("NEARBY"));
-        assertEquals(3, JukeboxSettingsScreen.parseTab("sync"));
+        assertEquals(0, JukeboxWireHelpers.parseTab("library"));
+        assertEquals(0, JukeboxWireHelpers.parseTab("LIBRARY"));
+        assertEquals(0, JukeboxWireHelpers.parseTab("  Library  "));
+        assertEquals(0, JukeboxWireHelpers.parseTab(null));
+        assertEquals(1, JukeboxWireHelpers.parseTab("album"));
+        assertEquals(1, JukeboxWireHelpers.parseTab("ALBUMS"));
+        assertEquals(2, JukeboxWireHelpers.parseTab("eq"));
+        assertEquals(2, JukeboxWireHelpers.parseTab("EQUALIZER"));
+        assertEquals(3, JukeboxWireHelpers.parseTab("settings"));
+        assertEquals(3, JukeboxWireHelpers.parseTab("NEARBY"));
+        assertEquals(3, JukeboxWireHelpers.parseTab("sync"));
     }
 }

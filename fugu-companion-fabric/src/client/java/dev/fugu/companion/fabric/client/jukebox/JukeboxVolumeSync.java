@@ -28,29 +28,43 @@ public final class JukeboxVolumeSync {
     private static volatile Consumer<Runnable> deferredExecutorOverride;
     private static volatile UiOptionSink optionSinkOverride;
 
-    private static final OptionInstance<Double> OWN_OPTION =
-            new OptionInstance<>(
-                    OWN_OPTION_KEY,
-                    OptionInstance.noTooltip(),
-                    JukeboxVolumeSync::formatVolumeCaption,
-                    OptionInstance.UnitDouble.INSTANCE,
-                    PlayerJukeboxSettings.DEFAULT_OWN_VOLUME,
-                    value -> onOptionSliderChanged(true, value));
+    /** Lazy holder avoids loading Minecraft OptionInstance/Component classes during headless unit tests. */
+    private static final class OptionHolder {
+        private static final OptionInstance<Double> OWN_OPTION =
+                new OptionInstance<>(
+                        OWN_OPTION_KEY,
+                        OptionInstance.noTooltip(),
+                        OptionHolder::formatVolumeCaption,
+                        OptionInstance.UnitDouble.INSTANCE,
+                        PlayerJukeboxSettings.DEFAULT_OWN_VOLUME,
+                        value -> onOptionSliderChanged(true, value));
 
-    private static final OptionInstance<Double> OTHERS_OPTION =
-            new OptionInstance<>(
-                    OTHERS_OPTION_KEY,
-                    OptionInstance.noTooltip(),
-                    JukeboxVolumeSync::formatVolumeCaption,
-                    OptionInstance.UnitDouble.INSTANCE,
-                    PlayerJukeboxSettings.DEFAULT_OTHERS_VOLUME,
-                    value -> onOptionSliderChanged(false, value));
+        private static final OptionInstance<Double> OTHERS_OPTION =
+                new OptionInstance<>(
+                        OTHERS_OPTION_KEY,
+                        OptionInstance.noTooltip(),
+                        OptionHolder::formatVolumeCaption,
+                        OptionInstance.UnitDouble.INSTANCE,
+                        PlayerJukeboxSettings.DEFAULT_OTHERS_VOLUME,
+                        value -> onOptionSliderChanged(false, value));
+
+        private static Component formatVolumeCaption(Component caption, Double value) {
+            double v = value == null || !Double.isFinite(value) ? 0.0 : Math.max(0.0, Math.min(1.0, value));
+            Component valueLabel =
+                    v <= 0.0001
+                            ? Component.translatable("options.off")
+                            : Component.literal(Math.round(v * 100.0) + "%");
+            return Options.genericValueLabel(caption, valueLabel);
+        }
+    }
 
     private JukeboxVolumeSync() {}
 
     public static void bind(JukeboxVolumeController controller, Runnable onAudioGainChanged) {
         boundController = controller;
-        controller.setSender(JukeboxNetworking::sendVolumeUpdate);
+        if (optionSinkOverride == null && deferredExecutorOverride == null) {
+            controller.setSender(JukeboxNetworking::sendVolumeUpdate);
+        }
         controller.addListener(
                 (own, others, fromServer) -> {
                     scheduleOptionSync();
@@ -69,21 +83,21 @@ public final class JukeboxVolumeSync {
     }
 
     public static OptionInstance<Double> ownVolumeOption() {
-        return OWN_OPTION;
+        return OptionHolder.OWN_OPTION;
     }
 
     public static OptionInstance<Double> othersVolumeOption() {
-        return OTHERS_OPTION;
+        return OptionHolder.OTHERS_OPTION;
     }
 
     public static double ownVolume() {
         JukeboxVolumeController c = boundController;
-        return c != null ? c.ownVolume() : OWN_OPTION.get();
+        return c != null ? c.ownVolume() : OptionHolder.OWN_OPTION.get();
     }
 
     public static double othersVolume() {
         JukeboxVolumeController c = boundController;
-        return c != null ? c.othersVolume() : OTHERS_OPTION.get();
+        return c != null ? c.othersVolume() : OptionHolder.OTHERS_OPTION.get();
     }
 
     public static void setOwnVolumeFromUi(double value) {
@@ -184,23 +198,15 @@ public final class JukeboxVolumeSync {
             if (Minecraft.getInstance() == null) {
                 return;
             }
-            if (Math.abs(OWN_OPTION.get() - own) > 1e-6) {
-                OWN_OPTION.set(own);
+            if (Math.abs(OptionHolder.OWN_OPTION.get() - own) > 1e-6) {
+                OptionHolder.OWN_OPTION.set(own);
             }
-            if (Math.abs(OTHERS_OPTION.get() - others) > 1e-6) {
-                OTHERS_OPTION.set(others);
+            if (Math.abs(OptionHolder.OTHERS_OPTION.get() - others) > 1e-6) {
+                OptionHolder.OTHERS_OPTION.set(others);
             }
         } finally {
             syncingOptions = false;
         }
     }
 
-    private static Component formatVolumeCaption(Component caption, Double value) {
-        double v = value == null || !Double.isFinite(value) ? 0.0 : Math.max(0.0, Math.min(1.0, value));
-        Component valueLabel =
-                v <= 0.0001
-                        ? Component.translatable("options.off")
-                        : Component.literal(Math.round(v * 100.0) + "%");
-        return Options.genericValueLabel(caption, valueLabel);
-    }
 }

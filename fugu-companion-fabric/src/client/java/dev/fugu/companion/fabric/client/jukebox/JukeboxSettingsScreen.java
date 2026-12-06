@@ -155,16 +155,7 @@ public final class JukeboxSettingsScreen extends Screen {
     }
 
     public static int parseTab(String tab) {
-        if (tab == null) {
-            return 0;
-        }
-        return switch (tab.trim().toLowerCase(Locale.ROOT)) {
-            case "library" -> 0;
-            case "album", "albums" -> 1;
-            case "eq", "equalizer" -> 2;
-            case "settings", "nearby", "sync" -> 3;
-            default -> 0;
-        };
+        return dev.fugu.companion.fabric.jukebox.JukeboxWireHelpers.parseTab(tab);
     }
 
     public int activeTabForTest() {
@@ -1685,13 +1676,8 @@ public final class JukeboxSettingsScreen extends Screen {
 
     public static Map<String, Object> buildEqUpdatePayload(
             PlayerEqState next, String action, Map<String, Object> extra) {
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("action", action);
-        payload.put("revision", next.revision());
-        if (extra != null) {
-            payload.putAll(extra);
-        }
-        return payload;
+        return dev.fugu.companion.fabric.jukebox.JukeboxWireHelpers.buildEqUpdatePayload(
+                next, action, extra);
     }
 
     private void submitIngest(boolean playlist) {

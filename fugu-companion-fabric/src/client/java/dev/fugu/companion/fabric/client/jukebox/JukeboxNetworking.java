@@ -104,15 +104,8 @@ public final class JukeboxNetworking {
     }
 
     public static Map<String, Object> buildControlFields(String instanceId, String action, long positionMs) {
-        Map<String, Object> fields = new LinkedHashMap<>();
-        if (instanceId != null && !instanceId.isBlank()) {
-            fields.put("instanceId", instanceId);
-        }
-        fields.put("action", action);
-        if (positionMs >= 0L) {
-            fields.put("positionMs", positionMs);
-        }
-        return fields;
+        return dev.fugu.companion.fabric.jukebox.JukeboxWireHelpers.buildControlFields(
+                instanceId, action, positionMs);
     }
 
     public static void sendAlbumMutate(Map<String, Object> fields) {
@@ -145,9 +138,7 @@ public final class JukeboxNetworking {
     }
 
     public static Map<String, Object> buildSyncListenFields(String hostUuid) {
-        Map<String, Object> fields = new LinkedHashMap<>();
-        fields.put("hostUuid", hostUuid == null ? "" : hostUuid.trim());
-        return fields;
+        return dev.fugu.companion.fabric.jukebox.JukeboxWireHelpers.buildSyncListenFields(hostUuid);
     }
 
     public static void sendSyncStop() {
@@ -159,9 +150,7 @@ public final class JukeboxNetworking {
     }
 
     public static Map<String, Object> buildSyncAllowToggleFields(boolean allow) {
-        Map<String, Object> fields = new LinkedHashMap<>();
-        fields.put("allow", allow);
-        return fields;
+        return dev.fugu.companion.fabric.jukebox.JukeboxWireHelpers.buildSyncAllowToggleFields(allow);
     }
 
     public static void sendCoverRefetch(String trackId) {
@@ -175,15 +164,8 @@ public final class JukeboxNetworking {
     }
 
     public static Map<String, Object> buildGrabTrackFields(String sessionId, String trackId, boolean autoPlay) {
-        Map<String, Object> fields = new LinkedHashMap<>();
-        if (sessionId != null && !sessionId.isBlank()) {
-            fields.put("sessionId", sessionId);
-        }
-        if (trackId != null && !trackId.isBlank()) {
-            fields.put("trackId", trackId);
-        }
-        fields.put("autoPlay", autoPlay);
-        return fields;
+        return dev.fugu.companion.fabric.jukebox.JukeboxWireHelpers.buildGrabTrackFields(
+                sessionId, trackId, autoPlay);
     }
 
     public static void sendRequestLibrary(int page) {
