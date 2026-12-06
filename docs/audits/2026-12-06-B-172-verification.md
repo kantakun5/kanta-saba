@@ -72,5 +72,6 @@
 | `FuguCommandHub-0.1.0-HUB.jar` | `170,553 B` | `0F188BE836A5F076CA2D2D6C89917A2549CB3D5F0F43A67B6972D90738239BC6` |
 | `FuguCrafting-0.1.0-CRAFTING.jar` | `163,958 B` | `DAA3088E2FBAF29FE7F127210EF979CF6B958F1D91435237FFA50544EB7E8C0A` |
 | `FuguCompanion-0.1.6-S9.jar`（worktree 検証時） | `1,299,937 B` | `E13A84F6EC38A2D2839D8BF5C0801170F7EB5C37F19111B30E1EFF4F67CB28CC` |
+| `FuguCompanion-0.1.6-S9.jar`（`main` 統合版・B-171+B-172） | `1,304,962 B` | `94B570C6739BD69D7D46FC9A3759C1448C0CF0A15B5D861A4E067392DD7D3DC8` |
 
-> ※ `main` 統合後、最新 `main` の `fugu-companion-client`（B-171 含む）と統合した `FuguCompanion-0.1.6-S9.jar` も再ビルド＆検証する。
+- `main` マージ（`7463b10`）後に `:fugu-core-api:test :fugu-command-hub:test :fugu-crafting:test :fugu-companion-client:test :fugu-companion-fabric:test :fugu-companion-fabric:jar --no-daemon` 全 PASS・`BOT_HITS=0` / `JIJ_BOT_HITS=0`・`HUB_HITS=6` を確認済み。
