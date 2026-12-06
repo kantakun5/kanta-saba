@@ -41,7 +41,7 @@ $reply = ([char]0x3078).ToString() + [char]0x306E + [char]0x8FD4 + [char]0x4FE1
 $text = [regex]::Replace(
   $text,
   '(?m)^MinecraftChatToDiscordMessageFormat\s*:.*$',
-  'MinecraftChatToDiscordMessageFormat: "**%primarygroup%** %message%"')
+  'MinecraftChatToDiscordMessageFormat: "%message%"')
 $text = [regex]::Replace(
   $text,
   '(?m)^MinecraftChatToDiscordMessageFormatNoPrimaryGroup\s*:.*$',

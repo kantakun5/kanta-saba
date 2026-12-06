@@ -10,11 +10,13 @@ dependencies {
     implementation(project(":fugu-contracts"))
     implementation(project(":fugu-core-api"))
     implementation(project(":fugu-identity-registry"))
+    compileOnly(project(":fugu-companion-bridge"))
     compileOnly(libs.paper.api)
     compileOnly(files(File(artifactsDir, "DiscordSRV-Build-1.30.5.jar")))
     // Pinned under distribution/artifacts (see pin-placeholderapi.ps1).
     compileOnly(files(File(artifactsDir, "PlaceholderAPI-2.12.3.jar")))
 
+    testImplementation(project(":fugu-companion-bridge"))
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.paper.api)
     testRuntimeOnly(libs.junit.platform.launcher)

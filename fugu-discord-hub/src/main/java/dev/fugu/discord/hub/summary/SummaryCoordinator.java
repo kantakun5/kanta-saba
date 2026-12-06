@@ -10,6 +10,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.plugin.IllegalPluginAccessException;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /** Join delay, quit stamp, and {@code /matome}. Model work stays off the main thread. */
@@ -41,16 +42,14 @@ public final class SummaryCoordinator implements Listener {
         UUID playerId = player.getUniqueId();
         Long lastQuit = absence.lastQuit(playerId);
         long delayTicks = Math.max(1L, limits.delaySeconds() * 20L);
-        Bukkit.getScheduler()
-                .runTaskLater(
-                        plugin,
-                        () -> {
-                            if (!player.isOnline()) {
-                                return;
-                            }
-                            deliver(player, service.auto(playerId, lastQuit));
-                        },
-                        delayTicks);
+        runLater(
+                () -> {
+                    if (!player.isOnline()) {
+                        return;
+                    }
+                    deliver(player, service.auto(playerId, lastQuit));
+                },
+                delayTicks);
     }
 
     public void matome(CommandSender sender) {
@@ -91,8 +90,28 @@ public final class SummaryCoordinator implements Listener {
                     if (Bukkit.isPrimaryThread()) {
                         send.run();
                     } else {
-                        Bukkit.getScheduler().runTask(plugin, send);
+                        runSync(send);
                     }
                 });
+    }
+
+    private void runSync(Runnable task) {
+        if (plugin == null || !plugin.isEnabled() || task == null) {
+            return;
+        }
+        try {
+            Bukkit.getScheduler().runTask(plugin, task);
+        } catch (IllegalPluginAccessException ignored) {
+        }
+    }
+
+    private void runLater(Runnable task, long delayTicks) {
+        if (plugin == null || !plugin.isEnabled() || task == null) {
+            return;
+        }
+        try {
+            Bukkit.getScheduler().runTaskLater(plugin, task, delayTicks);
+        } catch (IllegalPluginAccessException ignored) {
+        }
     }
 }

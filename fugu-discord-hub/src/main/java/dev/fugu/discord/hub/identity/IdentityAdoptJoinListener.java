@@ -1,5 +1,6 @@
 package dev.fugu.discord.hub.identity;
 
+import dev.fugu.discord.hub.HubTexts;
 import dev.fugu.discord.hub.link.DiscordLinkSource;
 import java.util.Objects;
 import java.util.UUID;
@@ -40,10 +41,7 @@ public final class IdentityAdoptJoinListener implements Listener {
         LinkIdentityAdopter.Result result = adopter.adopt(id, linkSource.discordId(id));
         if (result.outcome() == LinkIdentityAdopter.Outcome.CONFLICT && kickOnConflict) {
             logger.warning("Kicking identity conflict player=" + id);
-            player.kick(
-                    Component.text(
-                            "Fugu identity conflict: Minecraft and Discord map to different person_id. Contact staff.",
-                            NamedTextColor.RED));
+            player.kick(Component.text(HubTexts.IDENTITY_CONFLICT_KICK, NamedTextColor.RED));
         }
         return result;
     }

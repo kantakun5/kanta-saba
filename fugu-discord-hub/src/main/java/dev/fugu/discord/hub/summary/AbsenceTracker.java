@@ -4,20 +4,33 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.logging.Logger;
 
 /** Last quit time per player, so a join can tell how long they were away. */
 public final class AbsenceTracker {
     private final Path file;
+    private final Logger logger;
+    private final ExecutorService ioExecutor;
     private final Map<UUID, Long> quits = new HashMap<>();
     private final Object lock = new Object();
 
     public AbsenceTracker(Path file) {
+        this(file, null, false);
+    }
+
+    public AbsenceTracker(Path file, Logger logger) {
+        this(file, logger, false);
+    }
+
+    public AbsenceTracker(Path file, Logger logger, boolean asyncWrites) {
         this.file = file;
+        this.logger = logger;
+        this.ioExecutor = asyncWrites ? SummaryIo.newExecutor("fugu-absence-io") : null;
     }
 
     public void load() {
@@ -30,6 +43,7 @@ public final class AbsenceTracker {
             try {
                 rows = Files.readAllLines(file, StandardCharsets.UTF_8);
             } catch (IOException ex) {
+                SummaryIo.warn(logger, "absence tracker read failed: " + ex.getMessage());
                 return;
             }
             for (String row : rows) {
@@ -52,7 +66,10 @@ public final class AbsenceTracker {
         }
         synchronized (lock) {
             quits.put(playerId, epochMs);
-            save();
+            String snapshot = serialize(quits);
+            SummaryIo.submit(
+                    ioExecutor,
+                    () -> SummaryIo.writeAtomically(file, snapshot, logger, "absence tracker"));
         }
     }
 
@@ -65,19 +82,19 @@ public final class AbsenceTracker {
         }
     }
 
-    private void save() {
-        try {
-            Path parent = file.getParent();
-            if (parent != null) {
-                Files.createDirectories(parent);
-            }
-            List<String> rows = new ArrayList<>();
-            for (Map.Entry<UUID, Long> entry : quits.entrySet()) {
-                rows.add(entry.getKey() + "\t" + entry.getValue());
-            }
-            Files.write(file, rows, StandardCharsets.UTF_8);
-        } catch (IOException ex) {
-            // the in-memory map still has the quit
+    public void flushSync() {
+        SummaryIo.flushSync(ioExecutor, logger, "absence tracker");
+    }
+
+    public void close() {
+        SummaryIo.close(ioExecutor, logger, "absence tracker");
+    }
+
+    private static String serialize(Map<UUID, Long> entries) {
+        StringBuilder out = new StringBuilder();
+        for (Map.Entry<UUID, Long> entry : entries.entrySet()) {
+            out.append(entry.getKey()).append('\t').append(entry.getValue()).append('\n');
         }
+        return out.toString();
     }
 }

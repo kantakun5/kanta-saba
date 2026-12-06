@@ -24,8 +24,11 @@ public final class KimiSummaryClient implements SummaryModel {
     private final String model;
     private final Duration timeout;
     private final Logger logger;
+    private static final long DEFAULT_RETRY_BACKOFF_MS = 1500L;
+
     private final Transport transport;
     private final HttpClient http;
+    private final long retryBackoffMs;
 
     public KimiSummaryClient(
             String apiKey,
@@ -34,7 +37,18 @@ public final class KimiSummaryClient implements SummaryModel {
             Duration timeout,
             Logger logger,
             Transport transport) {
-        this(apiKey, baseUrl, model, timeout, logger, transport, null);
+        this(apiKey, baseUrl, model, timeout, logger, transport, null, 0L);
+    }
+
+    KimiSummaryClient(
+            String apiKey,
+            String baseUrl,
+            String model,
+            Duration timeout,
+            Logger logger,
+            Transport transport,
+            long retryBackoffMs) {
+        this(apiKey, baseUrl, model, timeout, logger, transport, null, retryBackoffMs);
     }
 
     private KimiSummaryClient(
@@ -44,7 +58,8 @@ public final class KimiSummaryClient implements SummaryModel {
             Duration timeout,
             Logger logger,
             Transport transport,
-            HttpClient http) {
+            HttpClient http,
+            long retryBackoffMs) {
         if (apiKey == null || apiKey.isBlank()) {
             throw new IllegalArgumentException("kimi key");
         }
@@ -59,6 +74,7 @@ public final class KimiSummaryClient implements SummaryModel {
         this.logger = Objects.requireNonNull(logger, "logger");
         this.transport = Objects.requireNonNull(transport, "transport");
         this.http = http;
+        this.retryBackoffMs = Math.max(0L, retryBackoffMs);
     }
 
     public static KimiSummaryClient open(
@@ -81,7 +97,8 @@ public final class KimiSummaryClient implements SummaryModel {
                             http.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
                     return new Result(response.statusCode(), response.body());
                 };
-        return new KimiSummaryClient(apiKey, baseUrl, model, timeout, logger, transport, http);
+        return new KimiSummaryClient(
+                apiKey, baseUrl, model, timeout, logger, transport, http, DEFAULT_RETRY_BACKOFF_MS);
     }
 
     @Override
@@ -99,6 +116,7 @@ public final class KimiSummaryClient implements SummaryModel {
                 throw new SummaryModel.Failure("interrupted");
             } catch (IOException ex) {
                 if (attempt == 0 && retryableIo(ex)) {
+                    sleepBeforeRetry(started);
                     continue;
                 }
                 String reason = retryableIo(ex) ? "timeout" : "io";
@@ -106,6 +124,7 @@ public final class KimiSummaryClient implements SummaryModel {
                 throw new SummaryModel.Failure(reason);
             }
             if (retryableStatus(result.status()) && attempt == 0) {
+                sleepBeforeRetry(started);
                 continue;
             }
             if (result.status() < 200 || result.status() >= 300) {
@@ -134,6 +153,19 @@ public final class KimiSummaryClient implements SummaryModel {
     public void close() {
         if (http != null) {
             http.close();
+        }
+    }
+
+    private void sleepBeforeRetry(long started) throws SummaryModel.Failure {
+        if (retryBackoffMs <= 0L) {
+            return;
+        }
+        try {
+            Thread.sleep(retryBackoffMs);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            logFailure(started, "interrupted");
+            throw new SummaryModel.Failure("interrupted");
         }
     }
 

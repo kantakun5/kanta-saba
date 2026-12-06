@@ -11,8 +11,21 @@ public final class HubTexts {
     public static final String SUMMARY_FAIL = "まとめを作れませんでした";
     public static final String SUMMARY_WORKING = "まとめを作っています";
     public static final String PLAYERS_ONLY = "プレイヤーだけ使えます";
+    public static final String CHAT_SOUND_ON = "チャット通知音をオンにしました";
+    public static final String CHAT_SOUND_OFF = "チャット通知音をオフにしました";
+    public static final String CHAT_SOUND_UNAVAILABLE = "チャット通知音は現在使えません";
+    public static final String EMOJI_USAGE = "使い方: /emoji <search <文字>|list [ページ]>";
+    public static final String EMOJI_EMPTY = "使えるサーバー絵文字はありません";
+    public static final String EMOJI_NO_MATCH = "一致するサーバー絵文字がありません";
+    public static final String LINK_OK = "Discord連携を確認しました";
+    public static final String LINK_KICK = "Discordアカウント連携が必要です。/discord link で連携後に再接続してください";
+    public static final String IDENTITY_CONFLICT_KICK = "アカウント連携に競合が見つかりました。管理者に連絡してください";
 
     private HubTexts() {}
+
+    public static String linkGraceNotice(int seconds) {
+        return "Discord連携が必要です。" + seconds + "秒以内に /discord link を実行し、Discord側で完了してください";
+    }
 
     public static String summaryRateLimit(int minutes) {
         return "まとめは" + minutes + "分に1回です";

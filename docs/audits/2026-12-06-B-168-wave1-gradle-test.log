@@ -1,0 +1,97 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.5.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :fugu-companion-fabric
+Fabric Loom: 1.17.19
+
+> Task :fugu-contracts:compileJava
+> Task :fugu-contracts:processResources NO-SOURCE
+> Task :fugu-contracts:classes
+> Task :fugu-contracts:jar
+> Task :fugu-core-api:compileJava
+> Task :fugu-core-api:processResources NO-SOURCE
+> Task :fugu-core-api:classes
+> Task :fugu-core-api:jar
+> Task :fugu-companion-bridge:compileJava
+> Task :fugu-identity-registry:compileJava
+
+> Task :fugu-discord-hub:compileJava
+gradlew.bat : 繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\b168-discord-chat-emoji\fugu-discord-hub\src\
+main\java\dev\fugu\discord\hub\chat\MinecraftChatListener.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+発生場所 行:1 文字:268
++ ... gradleOut = & .\gradlew.bat :fugu-discord-hub:test :fugu-discord-hub: ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (繝弱・繝・ C:\Users\...ｩ繧､繝峨＠縺ｦ縺・∪縺吶・:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-discord-hub:processResources
+> Task :fugu-discord-hub:classes
+> Task :fugu-identity-registry:processResources NO-SOURCE
+> Task :fugu-identity-registry:classes
+> Task :fugu-identity-registry:jar
+> Task :fugu-discord-hub:jar
+> Task :fugu-companion-bridge:processResources NO-SOURCE
+> Task :fugu-companion-bridge:classes
+> Task :fugu-companion-bridge:jar
+
+> Task :fugu-discord-hub:compileTestJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\b168-discord-chat-emoji\fugu-discord-hub\src\test\java\dev\fugu\d
+iscord\hub\HubWave1IntegrationTest.java:112: 隴ｦ蜻・ [removal] AsyncPlayerPreLoginEvent縺ｮAsyncPlayerPreLoginEvent(@org.jet
+brains.annotations.NotNull String,@org.jetbrains.annotations.NotNull InetAddress,@org.jetbrains.annotations.NotNull Ine
+tAddress,@org.jetbrains.annotations.NotNull UUID,boolean,@org.jetbrains.annotations.NotNull PlayerProfile)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫
+ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                new AsyncPlayerPreLoginEvent(
+                ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\b168-discord-chat-emoji\fugu-discord-hub\src\test\java\dev\fugu\d
+iscord\hub\HubWave1IntegrationTest.java:128: 隴ｦ蜻・ [removal] AsyncPlayerPreLoginEvent縺ｮAsyncPlayerPreLoginEvent(@org.jet
+brains.annotations.NotNull String,@org.jetbrains.annotations.NotNull InetAddress,@org.jetbrains.annotations.NotNull Ine
+tAddress,@org.jetbrains.annotations.NotNull UUID,boolean,@org.jetbrains.annotations.NotNull PlayerProfile)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫
+ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                new AsyncPlayerPreLoginEvent(
+                ^
+隴ｦ蜻・蛟・
+
+> Task :fugu-discord-hub:processTestResources NO-SOURCE
+> Task :fugu-discord-hub:testClasses
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.sqlite.SQLiteJDBCLoader in an unnamed module (file:/C:/gradle-ho
+me-fugu/caches/modules-2/files-2.1/org.xerial/sqlite-jdbc/3.50.3.0/220f0cdfe9c5b97926a417fa11848ce8817d2135/sqlite-jdbc
+-3.50.3.0.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+> Task :fugu-discord-hub:test
+
+[Incubating] Problems report is available at: file:///C:/Users/12100f/.local/share/opencode/worktree/779a04/b168-discord-chat-emoji/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 18s
+13 actionable tasks: 13 executed
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.5.1/userguide/configuration_cache_enabling.html
+
+--- TEST SUITE SUMMARY ---
+dev.fugu.discord.hub.catchup.CatchUpStubTest: tests=3 failures=0 errors=0 skipped=0
+dev.fugu.discord.hub.chat.BidirectionalChatBridgeTest: tests=1 failures=0 errors=0 skipped=0
+dev.fugu.discord.hub.chat.ChatSoundServiceTest: tests=6 failures=0 errors=0 skipped=0
+dev.fugu.discord.hub.chat.DiscordEmojiWireCodecTest: tests=4 failures=0 errors=0 skipped=0
+dev.fugu.discord.hub.chat.DiscordSrvEmojiBridgeTest: tests=9 failures=0 errors=0 skipped=0
+dev.fugu.discord.hub.chat.DiscordUsernameResolverTest: tests=3 failures=0 errors=0 skipped=0
+dev.fugu.discord.hub.chat.EmojiCatalogTest: tests=6 failures=0 errors=0 skipped=0
+dev.fugu.discord.hub.chat.EmojiTextTest: tests=13 failures=0 errors=0 skipped=0
+dev.fugu.discord.hub.chat.LinkedChatFormatterTest: tests=10 failures=0 errors=0 skipped=0
+dev.fugu.discord.hub.chat.MinecraftChatListenerTest: tests=2 failures=0 errors=0 skipped=0
+dev.fugu.discord.hub.HubWave1IntegrationTest: tests=8 failures=0 errors=0 skipped=0
+dev.fugu.discord.hub.identity.LinkIdentityAdopterTest: tests=3 failures=0 errors=0 skipped=0
+dev.fugu.discord.hub.link.DiscordLinkGateTest: tests=3 failures=0 errors=0 skipped=0
+dev.fugu.discord.hub.link.LinkEnforcementPolicyTest: tests=3 failures=0 errors=0 skipped=0
+dev.fugu.discord.hub.link.LinkGraceKickListenerTest: tests=5 failures=0 errors=0 skipped=0
+dev.fugu.discord.hub.presence.DiscordSrvPresenceLookupTest: tests=3 failures=0 errors=0 skipped=0
+dev.fugu.discord.hub.presence.PresenceBridgeTest: tests=5 failures=0 errors=0 skipped=0
+dev.fugu.discord.hub.summary.ChatLogTest: tests=5 failures=0 errors=0 skipped=0
+dev.fugu.discord.hub.summary.ChatSummaryServiceTest: tests=8 failures=0 errors=0 skipped=0
+dev.fugu.discord.hub.summary.KimiSummaryClientTest: tests=7 failures=0 errors=0 skipped=0
+dev.fugu.discord.hub.summary.LifeLogTest: tests=3 failures=0 errors=0 skipped=0
+dev.fugu.discord.hub.summary.SummaryLogicTest: tests=11 failures=0 errors=0 skipped=0
+TOTAL: suites=22 tests=121 failures=0 errors=0 skipped=0
+
+--- JAR CHECK ---
+JAR=C:\Users\12100f\AppData\Local\Temp\fugu-build\b168-discord-chat-emoji-d94f1d32\fugu-discord-hub\libs\FuguDiscordHub-0.1.0-S4.jar entries=455 COMPANION_HITS=0 SHA256=AB39E80D86E957A25439458DD69967F15EC6230E9C869F166A335F3D530E0EA7
