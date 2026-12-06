@@ -1,5 +1,6 @@
 package dev.fugu.discord.hub.presence;
 
+import dev.fugu.discord.hub.chat.JdaEmojiCatalogLoader;
 import java.lang.reflect.Method;
 import java.util.LinkedHashSet;
 import java.util.Objects;
@@ -107,20 +108,36 @@ public final class DiscordSrvPresenceLookup {
     }
 
     public Set<String> lookupMemberRoleIds(String discordUserId) {
+        return lookupMemberRoleIds(discordUserId, "");
+    }
+
+    public Set<String> lookupMemberRoleIds(String discordUserId, String targetGuildId) {
         if (discordUserId == null || discordUserId.isBlank()) {
             return Set.of();
         }
         String id = discordUserId.strip();
+        String pinned = targetGuildId == null ? "" : targetGuildId.strip();
+        if (!pinned.isEmpty() && !isValidGuildSnowflake(pinned)) {
+            return Set.of();
+        }
         try {
             Object plugin = pluginSupplier.get();
             if (plugin == null) {
                 return Set.of();
             }
-            Object guild = invokeNoArg(plugin, "getMainGuild");
+            Object jda = invokeNoArg(plugin, "getJda");
+            final Object guild;
+            if (!pinned.isEmpty()) {
+                if (jda == null) {
+                    return Set.of();
+                }
+                guild = JdaEmojiCatalogLoader.resolveGuildById(jda, pinned);
+            } else {
+                guild = invokeNoArg(plugin, "getMainGuild");
+            }
             if (guild == null) {
                 return Set.of();
             }
-            Object jda = invokeNoArg(plugin, "getJda");
             Object user = jda == null ? null : userById(jda, id);
             Object member = findMember(guild, user, id);
             if (member == null) {
@@ -251,6 +268,10 @@ public final class DiscordSrvPresenceLookup {
             }
         }
         return null;
+    }
+
+    static boolean isValidGuildSnowflake(String id) {
+        return JdaEmojiCatalogLoader.isValidGuildSnowflake(id);
     }
 
     private static boolean isSnowflake(String value) {

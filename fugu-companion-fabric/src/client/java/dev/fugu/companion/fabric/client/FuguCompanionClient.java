@@ -12,12 +12,15 @@ import dev.fugu.companion.client.gacha.GachaClientState;
 import dev.fugu.companion.client.koma.KomaClientState;
 import dev.fugu.companion.client.lounge.LoungeClientState;
 import dev.fugu.companion.client.market.MarketClientState;
+import dev.fugu.companion.client.fishing.FishingClientState;
 import dev.fugu.companion.client.pet.PetBackAccessoryState;
 import dev.fugu.companion.client.pet.PetClientState;
 import dev.fugu.companion.client.raid.RaidHudState;
 import dev.fugu.companion.client.shop.ShopClientState;
 import dev.fugu.companion.fabric.client.auction.AuctionNetworking;
 import dev.fugu.companion.fabric.client.casino.CasinoNetworking;
+import dev.fugu.companion.fabric.client.fishing.FishingNetworking;
+import dev.fugu.companion.fabric.client.fishing.FishingTerminalScreen;
 import dev.fugu.companion.fabric.client.gacha.GachaNetworking;
 import dev.fugu.companion.fabric.client.koma.KomaNetworking;
 import dev.fugu.companion.fabric.client.lounge.LoungeNetworking;
@@ -88,6 +91,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
         ShopNetworking.register();
         MarketNetworking.register();
         PetNetworking.register();
+        FishingNetworking.register();
         CasinoNetworking.register();
         AuctionNetworking.register();
         GachaNetworking.register();
@@ -159,6 +163,12 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                     ShopClientState.get().clear();
                                     MarketClientState.get().clear();
                                     PetClientState.get().clear();
+                                    FishingClientState.get().clear();
+                                    if (client.gui != null
+                                            && client.gui.screen() instanceof FishingTerminalScreen screen) {
+                                        screen.markClosedByServer();
+                                        client.gui.setScreen(null);
+                                    }
                                     PetBackAccessoryState.get().clear();
                                     PetBackAccessoryTextures.closeIfLoaded();
                                     CasinoClientState.get().reset();
@@ -187,6 +197,12 @@ public final class FuguCompanionClient implements ClientModInitializer {
                     KomaClientState.get().reset();
                     RaidHudState.get().reset();
                     PetClientState.get().clear();
+                    FishingClientState.get().clear();
+                    if (client.gui != null
+                            && client.gui.screen() instanceof FishingTerminalScreen screen) {
+                        screen.markClosedByServer();
+                        client.gui.setScreen(null);
+                    }
                     PetBackAccessoryState.get().clear();
                     CompanionHudState.get().clearEquipPanel();
                     LoungeClientState.get().clear();

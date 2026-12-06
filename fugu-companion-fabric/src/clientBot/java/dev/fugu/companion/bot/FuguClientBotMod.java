@@ -45,6 +45,13 @@ public final class FuguClientBotMod implements ClientModInitializer {
                     (handler, client) -> runner.onDisconnect(client));
             return;
         }
+        if ("fishing-ui".equals(scenario)) {
+            FishingUiBotScenario runner = new FishingUiBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
         if ("pet-backpacks".equals(scenario)) {
             PetBackpacksBotScenario runner =
                     new PetBackpacksBotScenario(scenario, outDir, host, port, user);

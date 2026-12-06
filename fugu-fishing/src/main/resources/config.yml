@@ -1,0 +1,39 @@
+# FuguFishing configuration (amounts in whole fugu coins, scale 2 = 100 minor/coin).
+currency: fugu_coin
+currency-scale: 2
+
+# Economy & anti-AFK caps
+daily-sell-limit-coins: 25000
+afk-streak-limit: 15
+luck-level-cap: 2048
+
+# Living aquarium & gyotaku display limits
+max-displays-per-player: 6
+max-fish-per-aquarium: 5
+
+# Nabura (fish school hotspot)
+nabura-duration-sec: 90
+nabura-radius-blocks: 4.5
+nabura-max-per-world: 12
+
+# Pull minigame (Rare+)
+minigame-default-enabled: true
+minigame-duration-sec: 6.0
+minigame-hits-required: 3
+
+# 10-minute fishing tournament
+tourney-duration-sec: 600
+tourney-min-players: 2
+tourney-vote-cooldown-sec: 1800
+tourney-prizes:
+  first: 5000
+  second: 2500
+  third: 1200
+  participation: 500
+
+# One-time zukan milestone rewards (coins; 35 also unlocks title)
+dex-milestones:
+  10: 2000
+  20: 5000
+  30: 12000
+  35: 30000
