@@ -79,7 +79,7 @@ public final class CombatHudLayoutScreen extends Screen {
             settings.ensureLoaded(minecraft.gameDirectory.toPath());
         }
 
-        toolbarW = Math.max(180, Math.min(456, width - 8));
+        toolbarW = Math.max(180, Math.min(340, width - 8));
         toolbarX = Math.max(4, (width - toolbarW) / 2);
         int innerX = toolbarX + 4;
         int innerW = toolbarW - 8;
@@ -88,11 +88,11 @@ public final class CombatHudLayoutScreen extends Screen {
         // Row 1: 4 part selectors + Reset All + Save (6 clean non-overlapping buttons)
         int row1Y = TOOLBAR_Y + 2;
         int avail1 = innerW - gap * 5;
-        int wSkill = avail1 * 17 / 100;
-        int wHint = avail1 * 17 / 100;
-        int wDummy = avail1 * 17 / 100;
-        int wJukebox = avail1 * 18 / 100;
-        int wResetAll = avail1 * 16 / 100;
+        int wSkill = avail1 * 16 / 100;
+        int wHint = avail1 * 16 / 100;
+        int wDummy = avail1 * 14 / 100;
+        int wJukebox = avail1 * 20 / 100;
+        int wResetAll = avail1 * 19 / 100;
         int wSave = avail1 - wSkill - wHint - wDummy - wJukebox - wResetAll;
 
         int rx = innerX;
@@ -221,9 +221,9 @@ public final class CombatHudLayoutScreen extends Screen {
         // Row 3: Jukebox playback bar design controls (visible only when JUKEBOX_HUD is selected)
         int row3Y = TOOLBAR_Y + 42;
         int avail3 = innerW - gap * 3;
-        int wStyle = avail3 * 38 / 100;
+        int wStyle = avail3 * 41 / 100;
         int wCover = avail3 * 20 / 100;
-        int wViz = avail3 * 20 / 100;
+        int wViz = avail3 * 19 / 100;
         int wPos = avail3 - wStyle - wCover - wViz;
 
         rx = innerX;
@@ -412,7 +412,7 @@ public final class CombatHudLayoutScreen extends Screen {
         drawToolbarReadoutPill(graphics, opacityLabelX, row2Y, opacityLabelW, 18, opacityLabelText());
 
         // Compact 1-line helper hint directly beneath the top toolbar
-        String helper = "左ドラッグ:自由移動 / ホイール:拡縮 / 矢印:微調整 / Shift:スナップ解除";
+        String helper = "左ドラッグ:移動 / ホイール:拡縮 / 矢印:微調整 / Shift:解除";
         String trimmedHelper = trim(helper, Math.max(40, width - 16));
         int hw = font.width(trimmedHelper) + 10;
         int hx = (width - hw) / 2;

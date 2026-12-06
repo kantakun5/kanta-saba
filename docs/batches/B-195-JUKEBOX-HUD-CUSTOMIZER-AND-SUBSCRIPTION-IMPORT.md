@@ -1,7 +1,7 @@
 # B-195 — Jukebox 再生バー HUD カスタマイザ (`/menu` 統合) & Spotify / Apple Music 公開 URL・プレイリスト自動インポート
 
 - 作成: 2026-12-06（旧仮番 B-192 は別バッチで確定済みのため B-195 へ採番統一）
-- 状態: **IN_PROGRESS**
+- 状態: **CLOSED（PASS）** — 検証証跡: [2026-12-06-B-195-verification.md](../audits/2026-12-06-B-195-verification.md)
 - ブランチ / worktree: `feat/b192-jukebox-hud-sub-import`
 - 関連正本: [B-165-JUKEBOX-MAIN-PORT-MC-UI-SYNC-LISTEN.md](./B-165-JUKEBOX-MAIN-PORT-MC-UI-SYNC-LISTEN.md) / [MINECRAFT-UI-DESIGN-SYSTEM.md](../design/MINECRAFT-UI-DESIGN-SYSTEM.md)
 

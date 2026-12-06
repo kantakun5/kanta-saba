@@ -995,7 +995,7 @@ public final class HubCatalog {
                             "ITEM_FRAME",
                             "ITEM",
                             "HUD配置・デザイン",
-                            "HUDの位置・サイズ・再生バー見た目を編集",
+                            "位置・サイズ・再生バー見た目を編集",
                             "ドラッグで再生バーや戦闘HUDの位置・サイズ・デザインを自由変更",
                             "hud ui へんしゅう レイアウト 再生バー デザイン サイズ いち",
                             "hud layout",

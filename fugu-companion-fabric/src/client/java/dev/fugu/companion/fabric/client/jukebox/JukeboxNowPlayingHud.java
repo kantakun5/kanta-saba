@@ -347,7 +347,8 @@ public final class JukeboxNowPlayingHud {
                 McUiPalette.COUNTER_BG,
                 McUiPalette.SLOT_SHADOW,
                 McUiPalette.SLOT_LIGHT,
-                0.78f);
+                0.78f,
+                false);
 
         String statePrefix = meta.paused() ? "⏸ " : "";
         Rect titleR = local.titleRect();
@@ -379,7 +380,7 @@ public final class JukeboxNowPlayingHud {
                 McUiPalette.SLOT_LIGHT,
                 meta.paused() ? McUiPalette.BAR_MID : McUiPalette.BAR_GOOD,
                 McUiPalette.BAR_HIGHLIGHT,
-                McUiPalette.TEXT_SECONDARY,
+                McUiPalette.INK_PRIMARY,
                 false,
                 true);
 
@@ -458,7 +459,8 @@ public final class JukeboxNowPlayingHud {
                 0xFF2B190C,
                 0xFF8C6239,
                 0xFFE4B44B,
-                0.78f);
+                0.78f,
+                false);
 
         String statePrefix = meta.paused() ? "⏸ " : "";
         Rect titleR = local.titleRect();
@@ -537,17 +539,7 @@ public final class JukeboxNowPlayingHud {
                     0xCC48484E);
         }
 
-        String statePrefix = meta.paused() ? "⏸ " : "";
-        Rect titleR = local.titleRect();
-        g.text(
-                font,
-                trimText(font, statePrefix + meta.title(), titleR.width()),
-                titleR.x(),
-                titleR.y() + 1,
-                applyOp(McUiPalette.DARK_TEXT_PRIMARY, op),
-                true);
-
-        drawSourceBadge(
+        int glassBadgeW = drawSourceBadge(
                 g,
                 font,
                 local.badgeRect(),
@@ -557,7 +549,19 @@ public final class JukeboxNowPlayingHud {
                 0xB826262A,
                 0xCC121214,
                 0xCC48484E,
-                0.70f);
+                0.70f,
+                true);
+        int glassBadgeLeft = local.badgeRect().right() - glassBadgeW;
+        String statePrefix = meta.paused() ? "⏸ " : "";
+        Rect titleR = local.titleRect();
+        int glassTitleW = Math.max(titleR.width(), glassBadgeLeft - titleR.x() - 3);
+        g.text(
+                font,
+                trimText(font, statePrefix + meta.title(), glassTitleW),
+                titleR.x(),
+                titleR.y() + 1,
+                applyOp(McUiPalette.DARK_TEXT_PRIMARY, op),
+                true);
 
         Rect artistR = local.artistRect();
         g.text(
@@ -623,17 +627,7 @@ public final class JukeboxNowPlayingHud {
                     McUiPalette.MICRO_TAG_LIGHT);
         }
 
-        String statePrefix = meta.paused() ? "⏸ " : "";
-        Rect titleR = local.titleRect();
-        g.text(
-                font,
-                trimText(font, statePrefix + meta.title(), titleR.width()),
-                titleR.x(),
-                titleR.y() + 1,
-                applyOp(McUiPalette.DARK_TEXT_PRIMARY, op),
-                true);
-
-        drawSourceBadge(
+        int compactBadgeW = drawSourceBadge(
                 g,
                 font,
                 local.badgeRect(),
@@ -643,7 +637,19 @@ public final class JukeboxNowPlayingHud {
                 McUiPalette.MICRO_TAG_BG,
                 McUiPalette.MICRO_TAG_SHADOW,
                 McUiPalette.MICRO_TAG_LIGHT,
-                0.68f);
+                0.68f,
+                true);
+        int compactBadgeLeft = local.badgeRect().right() - compactBadgeW;
+        String statePrefix = meta.paused() ? "⏸ " : "";
+        Rect titleR = local.titleRect();
+        int compactTitleW = Math.max(titleR.width(), compactBadgeLeft - titleR.x() - 3);
+        g.text(
+                font,
+                trimText(font, statePrefix + meta.title(), compactTitleW),
+                titleR.x(),
+                titleR.y() + 1,
+                applyOp(McUiPalette.DARK_TEXT_PRIMARY, op),
+                true);
 
         Rect artistR = local.artistRect();
         g.text(
@@ -821,7 +827,8 @@ public final class JukeboxNowPlayingHud {
                                 + " / "
                                 + JukeboxUiLabels.formatDurationMs(meta.durationMs())
                         : JukeboxUiLabels.formatDurationMs(meta.clockMs());
-        int timeW = Math.round(font.width(timeText) * 0.72f);
+        float timeScale = 0.78f;
+        int timeW = Math.round(font.width(timeText) * timeScale);
         int barW = Math.max(32, progR.width() - timeW - 4);
         int barH = insetWell ? 5 : 4;
         int barY = progR.y() + Math.max(1, (progR.height() - barH) / 2);
@@ -845,7 +852,7 @@ public final class JukeboxNowPlayingHud {
                 timeText,
                 progR.right() - timeW,
                 progR.y() + Math.max(1, (progR.height() - 6) / 2),
-                0.72f,
+                timeScale,
                 applyOp(textCol, op),
                 textShadow);
     }
@@ -940,7 +947,7 @@ public final class JukeboxNowPlayingHud {
         }
     }
 
-    private static void drawSourceBadge(
+    private static int drawSourceBadge(
             GuiGraphicsExtractor g,
             Font font,
             Rect badgeR,
@@ -950,21 +957,25 @@ public final class JukeboxNowPlayingHud {
             int bgCol,
             int shadowCol,
             int lightCol,
-            float scale) {
+            float scale,
+            boolean alignRight) {
         if (badgeR.isEmpty()) {
-            return;
+            return 0;
         }
-        drawWellBox(g, badgeR.x(), badgeR.y(), badgeR.width(), badgeR.height(), op, bgCol, shadowCol, lightCol);
         String shown = trimText(font, badgeText, Math.max(12, Math.round((badgeR.width() - 6) / scale)));
+        int pillW = Math.min(badgeR.width(), Math.max(20, Math.round(font.width(shown) * scale) + 6));
+        int pillX = alignRight ? (badgeR.right() - pillW) : badgeR.x();
+        drawWellBox(g, pillX, badgeR.y(), pillW, badgeR.height(), op, bgCol, shadowCol, lightCol);
         drawScaledText(
                 g,
                 font,
                 shown,
-                badgeR.x() + 3,
+                pillX + 3,
                 badgeR.y() + Math.max(1, (badgeR.height() - 6) / 2),
                 scale,
                 applyOp(badgeColor, op),
                 true);
+        return pillW;
     }
 
     private static void drawVisualizerWell(

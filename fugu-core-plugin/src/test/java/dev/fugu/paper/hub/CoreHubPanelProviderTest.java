@@ -707,7 +707,7 @@ class CoreHubPanelProviderTest {
         assertValidActionTokens(hudNonOp);
         assertEquals(3, hudNonOp.actions().size());
         assertEquals(CoreHubPanelProvider.ACTION_OPEN_HUD_EDITOR, hudNonOp.actions().get(2).id());
-        assertEquals("配置・デザイン編集", hudNonOp.actions().get(2).label());
+        assertEquals("配置・編集", hudNonOp.actions().get(2).label());
         HubPanelView perfDenied =
                 provider.act(HubPanelRequest.action(PLAYER_UUID, "Taro", "hud", "toggle_perf")).join();
         assertEquals(HubPanelView.TONE_DANGER, perfDenied.noticeTone());

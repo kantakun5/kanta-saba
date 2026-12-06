@@ -793,27 +793,27 @@ public final class CoreHubPanelProvider implements HubPanelProvider {
         actions.add(
                 new HubPanelView.Action(
                         ACTION_TOGGLE_MONEY,
-                        "所持金 HUD: " + (snap.moneyVisible() ? "OFFにする" : "ONにする"),
+                        "所持金: " + (snap.moneyVisible() ? "ON" : "OFF"),
                         HubPanelView.STYLE_PRIMARY,
                         true));
         actions.add(
                 new HubPanelView.Action(
                         ACTION_TOGGLE_STATS,
-                        "ステータス HUD: " + (snap.statsVisible() ? "OFFにする" : "ONにする"),
+                        "ステ: " + (snap.statsVisible() ? "ON" : "OFF"),
                         HubPanelView.STYLE_SECONDARY,
                         true));
         if (snap.isOp()) {
             actions.add(
                     new HubPanelView.Action(
                             ACTION_TOGGLE_PERF,
-                            "TPS/MSPT HUD: " + (snap.perfVisible() ? "OFFにする" : "ONにする"),
+                            "TPS: " + (snap.perfVisible() ? "ON" : "OFF"),
                             HubPanelView.STYLE_SECONDARY,
                             true));
         }
         actions.add(
                 new HubPanelView.Action(
                         ACTION_OPEN_HUD_EDITOR,
-                        "配置・デザイン編集",
+                        "配置・編集",
                         HubPanelView.STYLE_SECONDARY,
                         true));
         return new HubPanelView(

@@ -638,13 +638,13 @@ public final class JukeboxSettingsScreen extends Screen {
             g.text(font, shownTitle, info.x() + 4, info.y() + 14, McUiPalette.PARCHMENT_TEXT, false);
             String shownArtist = trimText(artist, Math.round(infoTextW / 0.78f));
             drawScaledText(g, shownArtist, info.x() + 4, info.y() + 24, 0.78f, McUiPalette.TEXT_SECONDARY, false);
-            drawScaledText(g, timeText, info.x() + 4, info.y() + 32, 0.74f, McUiPalette.TEXT_SECONDARY, false);
+            drawScaledText(g, timeText, info.x() + 4, info.y() + 32, 0.78f, McUiPalette.PARCHMENT_TEXT, false);
         } else {
             String shownTitle = trimText((paused ? "⏸ " : "") + title, infoTextW);
             g.text(font, shownTitle, info.x() + 4, info.y() + 3, McUiPalette.PARCHMENT_TEXT, false);
             String shownArtist = trimText(artist, Math.round(infoTextW / 0.78f));
             drawScaledText(g, shownArtist, info.x() + 4, info.y() + 13, 0.78f, McUiPalette.TEXT_SECONDARY, false);
-            drawScaledText(g, timeText, info.x() + 4, info.y() + 23, 0.72f, McUiPalette.TEXT_SECONDARY, false);
+            drawScaledText(g, timeText, info.x() + 4, info.y() + 23, 0.76f, McUiPalette.PARCHMENT_TEXT, false);
             int timeW = Math.round(font.width(timeText) * 0.72f) + 4;
             int availBadgeW = Math.max(18, infoTextW - timeW);
             String badgeTrimmed = trimText(badgeLabel, Math.max(12, Math.round((availBadgeW - 6) / 0.70f)));
