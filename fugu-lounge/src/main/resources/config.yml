@@ -4,10 +4,14 @@ currency: "fugu_coin"
 prices:
   billiards-coins: 15000
   darts-coins: 5000
+  card-table-coins: 8000
+  poker-table-coins: 20000
 
 placement-limits:
   billiards: 2
   darts: 4
+  card-table: 3
+  poker-table: 2
 
 wager:
   stakes-coins:
@@ -26,7 +30,7 @@ resource-pack:
   http-port: 0
   public-base-url: ""
   http-path: "/FuguLounge3D.zip"
-  prompt: "Fugu Lounge 3D ビリヤード＆ダーツ"
+  prompt: "Fugu Lounge 3D ビリヤード＆ダーツ＆カード"
   required: false
   send-on-enable: true
 

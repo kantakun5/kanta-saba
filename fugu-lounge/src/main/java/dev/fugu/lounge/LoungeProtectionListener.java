@@ -1,8 +1,13 @@
 package dev.fugu.lounge;
 
 import dev.fugu.lounge.billiards.BilliardManager;
+import dev.fugu.lounge.billiards.BilliardSession;
+import dev.fugu.lounge.cards.CardGameManager;
+import dev.fugu.lounge.cards.CardGameSession;
+import dev.fugu.lounge.companion.LoungeCompanionBridge;
 import dev.fugu.lounge.core.LoungeType;
 import dev.fugu.lounge.darts.DartManager;
+import dev.fugu.lounge.darts.DartSession;
 import dev.fugu.lounge.db.LoungeDatabase.InstallationRecord;
 import dev.fugu.lounge.pack.LoungeResourcePackService;
 import java.util.List;
@@ -49,7 +54,9 @@ public final class LoungeProtectionListener implements Listener {
     private final LoungeInstallationManager installationManager;
     private final BilliardManager billiardManager;
     private final DartManager dartManager;
+    private final CardGameManager cardGameManager;
     private final LoungeMenuGui menuGui;
+    private final LoungeCompanionBridge companionBridge;
     private final LoungeResourcePackService resourcePackService;
 
     public LoungeProtectionListener(
@@ -57,13 +64,17 @@ public final class LoungeProtectionListener implements Listener {
             LoungeInstallationManager installationManager,
             BilliardManager billiardManager,
             DartManager dartManager,
+            CardGameManager cardGameManager,
             LoungeMenuGui menuGui,
+            LoungeCompanionBridge companionBridge,
             LoungeResourcePackService resourcePackService) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.installationManager = Objects.requireNonNull(installationManager, "installationManager");
         this.billiardManager = Objects.requireNonNull(billiardManager, "billiardManager");
         this.dartManager = Objects.requireNonNull(dartManager, "dartManager");
+        this.cardGameManager = Objects.requireNonNull(cardGameManager, "cardGameManager");
         this.menuGui = Objects.requireNonNull(menuGui, "menuGui");
+        this.companionBridge = Objects.requireNonNull(companionBridge, "companionBridge");
         this.resourcePackService = Objects.requireNonNull(resourcePackService, "resourcePackService");
     }
 
@@ -200,13 +211,15 @@ public final class LoungeProtectionListener implements Listener {
         }
         if (player.isSneaking()) {
             boolean admin = player.hasPermission("fugu.lounge.admin");
-            installationManager.pickup(player, installId, admin);
+            if (installationManager.pickup(player, installId, admin)) {
+                companionBridge.sendCloseSnapshot(player, installId);
+            }
             return;
         }
-        if (rec.type() == LoungeType.BILLIARDS) {
-            billiardManager.handleInteractEntity(player, installId, true);
-        } else {
-            dartManager.handleInteractEntity(player, installId, true);
+        switch (rec.type()) {
+            case BILLIARDS -> billiardManager.handleInteractEntity(player, installId, true);
+            case DARTS -> dartManager.handleInteractEntity(player, installId, true);
+            case CARD_TABLE, POKER_TABLE -> cardGameManager.handleInteractEntity(player, installId, true);
         }
     }
 
@@ -226,10 +239,38 @@ public final class LoungeProtectionListener implements Listener {
             return;
         }
         Player player = event.getPlayer();
-        boolean handled = rec.type() == LoungeType.BILLIARDS
-                ? billiardManager.handleInteractEntity(player, installId, false)
-                : dartManager.handleInteractEntity(player, installId, false);
-        if (!handled) {
+        if (rec.type() == LoungeType.BILLIARDS) {
+            BilliardSession session = billiardManager.sessionForInstall(installId).orElse(null);
+            if (session != null && session.state() != BilliardSession.State.LOBBY) {
+                billiardManager.handleInteractEntity(player, installId, false);
+                return;
+            }
+            if (companionBridge.shouldUseCompanionUi(player) && companionBridge.openForPlayer(player, rec)) {
+                return;
+            }
+            if (!billiardManager.handleInteractEntity(player, installId, false)) {
+                menuGui.openForInstallation(player, rec);
+            }
+            return;
+        }
+        if (rec.type() == LoungeType.DARTS) {
+            DartSession session = dartManager.sessionForInstall(installId).orElse(null);
+            if (session != null && session.state() != DartSession.State.LOBBY) {
+                dartManager.handleInteractEntity(player, installId, false);
+                return;
+            }
+            if (companionBridge.shouldUseCompanionUi(player) && companionBridge.openForPlayer(player, rec)) {
+                return;
+            }
+            if (!dartManager.handleInteractEntity(player, installId, false)) {
+                menuGui.openForInstallation(player, rec);
+            }
+            return;
+        }
+        if (companionBridge.shouldUseCompanionUi(player) && companionBridge.openForPlayer(player, rec)) {
+            return;
+        }
+        if (!cardGameManager.handleInteractEntity(player, installId, false)) {
             menuGui.openForInstallation(player, rec);
         }
     }
@@ -281,6 +322,8 @@ public final class LoungeProtectionListener implements Listener {
         Player player = event.getPlayer();
         billiardManager.handlePlayerJoin(player);
         dartManager.handlePlayerJoin(player);
+        cardGameManager.handlePlayerJoin(player);
+        companionBridge.handlePlayerJoin(player);
         resourcePackService.sendTo(player);
     }
 
@@ -289,8 +332,10 @@ public final class LoungeProtectionListener implements Listener {
         UUID playerId = event.getPlayer().getUniqueId();
         billiardManager.handlePlayerQuit(playerId);
         dartManager.handlePlayerQuit(playerId);
+        cardGameManager.handlePlayerQuit(playerId);
         installationManager.handlePlayerQuit(playerId);
         menuGui.handlePlayerQuit(playerId);
+        companionBridge.handlePlayerQuit(playerId);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
