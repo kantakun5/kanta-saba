@@ -5,9 +5,11 @@ import dev.fugu.companion.client.CompanionHudState;
 import dev.fugu.companion.client.combat.CombatClientSettings;
 import dev.fugu.companion.client.combat.CombatHudState;
 import dev.fugu.companion.client.combat.CombatRuneTreeState;
+import dev.fugu.companion.client.casino.CasinoClientState;
 import dev.fugu.companion.client.market.MarketClientState;
 import dev.fugu.companion.client.raid.RaidHudState;
 import dev.fugu.companion.client.shop.ShopClientState;
+import dev.fugu.companion.fabric.client.casino.CasinoNetworking;
 import dev.fugu.companion.fabric.client.raid.RaidHudNetworking;
 import dev.fugu.companion.fabric.client.raid.RaidHudOverlay;
 import dev.fugu.companion.client.media.ClipboardImageReader;
@@ -70,6 +72,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
         CombatMotionNetworking.register();
         ShopNetworking.register();
         MarketNetworking.register();
+        CasinoNetworking.register();
         RaidHudNetworking.register();
         MediaPreviewNetworking.register();
         MediaConfigNetworking.register();
@@ -124,6 +127,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                     CombatRuneTreeState.get().clear();
                                     ShopClientState.get().clear();
                                     MarketClientState.get().clear();
+                                    CasinoClientState.get().reset();
                                     RaidHudState.get().reset();
                                     TraderBbModelLoader.clearCache();
                                     CombatCameraController.reset();
