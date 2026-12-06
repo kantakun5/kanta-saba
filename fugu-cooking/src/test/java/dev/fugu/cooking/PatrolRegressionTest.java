@@ -168,7 +168,8 @@ class PatrolRegressionTest {
                         "FIRE_RESISTANCE", new ActiveEffect("FIRE_RESISTANCE", 0, 6000)),
                 BuffProtectionLogic.toActiveEffectMap(fullState.trackedEffects()),
                 List.of(BuffSpec.potion("REGENERATION", 0, 240)));
-        assertEquals(List.of("STRENGTH", "FIRE_RESISTANCE"), fullReplace.effectsToRemove());
+        assertEquals(java.util.Set.of("STRENGTH", "FIRE_RESISTANCE"), java.util.Set.copyOf(fullReplace.effectsToRemove()));
+        assertEquals(2, fullReplace.effectsToRemove().size());
 
         // Expired (remainingTicks <= 0) state is rejected cleanly on join
         PersistedBuffState expired = BuffProtectionLogic.advancePersistedState(onlineState, 1200);
