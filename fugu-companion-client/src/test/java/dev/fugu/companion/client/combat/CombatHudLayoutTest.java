@@ -71,6 +71,14 @@ class CombatHudLayoutTest {
         assertEquals(1.00f, raidBanner.opacity(), 1e-6f);
         assertEquals(0.50f, raidBanner.xRatio(), 1e-6f);
         assertEquals(0.09f, raidBanner.yRatio(), 1e-6f);
+
+        HudPartConfig pet = HudPart.PET_HUD.defaultConfig();
+        assertEquals("petHud", HudPart.PET_HUD.key());
+        assertEquals("ペットHUD", HudPart.PET_HUD.displayName());
+        assertEquals(1.00f, pet.scale(), 1e-6f);
+        assertEquals(1.00f, pet.opacity(), 1e-6f);
+        assertEquals(0.004f, pet.xRatio(), 1e-6f);
+        assertEquals(0.014f, pet.yRatio(), 1e-6f);
     }
 
     @Test
@@ -191,6 +199,7 @@ class CombatHudLayoutTest {
         assertEquals(HudPart.DUMMY_PANEL.defaultConfig(), settings.hudLayout(HudPart.DUMMY_PANEL));
         assertEquals(HudPart.RAID_HUD.defaultConfig(), settings.hudLayout(HudPart.RAID_HUD));
         assertEquals(HudPart.RAID_BANNER.defaultConfig(), settings.hudLayout(HudPart.RAID_BANNER));
+        assertEquals(HudPart.PET_HUD.defaultConfig(), settings.hudLayout(HudPart.PET_HUD));
 
         settings.stepHudScale(HudPart.SKILL_BAR, CombatHudLayout.SCALE_STEP);
         settings.stepHudOpacity(HudPart.SKILL_BAR, -CombatHudLayout.OPACITY_STEP);
@@ -198,6 +207,7 @@ class CombatHudLayoutTest {
         settings.alignHudX(HudPart.DUMMY_PANEL, 0.50f);
         settings.setHudLayout(HudPart.RAID_HUD, new HudPartConfig(0.85f, 0.70f, 0.90f, 0.12f));
         settings.setHudLayout(HudPart.RAID_BANNER, new HudPartConfig(1.10f, 0.80f, 0.45f, 0.15f));
+        settings.setHudLayout(HudPart.PET_HUD, new HudPartConfig(0.80f, 0.70f, 0.90f, 0.30f));
 
         CombatClientSettings reloaded = new CombatClientSettings();
         reloaded.ensureLoaded(tempDir);
@@ -209,6 +219,7 @@ class CombatHudLayoutTest {
         assertEquals(0.18f, reloaded.hudLayout(HudPart.DUMMY_PANEL).yRatio(), 1e-6f);
         assertEquals(new HudPartConfig(0.85f, 0.70f, 0.90f, 0.12f), reloaded.hudLayout(HudPart.RAID_HUD));
         assertEquals(new HudPartConfig(1.10f, 0.80f, 0.45f, 0.15f), reloaded.hudLayout(HudPart.RAID_BANNER));
+        assertEquals(new HudPartConfig(0.80f, 0.70f, 0.90f, 0.30f), reloaded.hudLayout(HudPart.PET_HUD));
 
         reloaded.resetHudPart(HudPart.SKILL_BAR);
         reloaded.resetHudPart(HudPart.RAID_HUD);
@@ -218,6 +229,7 @@ class CombatHudLayoutTest {
         assertEquals(HudPart.HINT_PANEL.defaultConfig(), reloaded.hudLayout(HudPart.HINT_PANEL));
         assertEquals(HudPart.DUMMY_PANEL.defaultConfig(), reloaded.hudLayout(HudPart.DUMMY_PANEL));
         assertEquals(HudPart.RAID_BANNER.defaultConfig(), reloaded.hudLayout(HudPart.RAID_BANNER));
+        assertEquals(HudPart.PET_HUD.defaultConfig(), reloaded.hudLayout(HudPart.PET_HUD));
 
         // Legacy combat.properties without any hud* keys
         Path legacyFile = tempDir.resolve("legacy-combat.properties");
@@ -236,6 +248,7 @@ class CombatHudLayoutTest {
         assertEquals(HudPart.JUKEBOX_HUD.defaultConfig(), legacy.hudLayout(HudPart.JUKEBOX_HUD));
         assertEquals(HudPart.RAID_HUD.defaultConfig(), legacy.hudLayout(HudPart.RAID_HUD));
         assertEquals(HudPart.RAID_BANNER.defaultConfig(), legacy.hudLayout(HudPart.RAID_BANNER));
+        assertEquals(HudPart.PET_HUD.defaultConfig(), legacy.hudLayout(HudPart.PET_HUD));
         assertEquals(dev.fugu.companion.client.jukebox.JukeboxHudStyle.STONE_FULL, legacy.jukeboxHudStyle());
         assertTrue(legacy.jukeboxHudShowCover());
         assertTrue(legacy.jukeboxHudShowVisualizer());

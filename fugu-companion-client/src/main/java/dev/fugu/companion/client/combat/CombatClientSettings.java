@@ -619,6 +619,7 @@ public final class CombatClientSettings {
             case JUKEBOX_HUD -> "hudJukebox";
             case RAID_HUD -> "hudRaidHud";
             case RAID_BANNER -> "hudRaidBanner";
+            case PET_HUD -> "hudPet";
         };
     }
 
