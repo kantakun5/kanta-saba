@@ -641,7 +641,8 @@ public final class JukeboxSettingsScreen extends Screen {
         }
         if (discoverAuthPrimaryBtn != null) {
             discoverAuthPrimaryBtn.visible = inDiscSubs;
-            discoverAuthPrimaryBtn.active = inDiscSubs && !subState.loading();
+            discoverAuthPrimaryBtn.active = inDiscSubs && !subState.loading()
+                    && (subAcc.isConnected() || subAcc.hasClientConfig());
             String priLabel = subAcc.isConnected()
                     ? JukeboxUiLabels.BTN_OAUTH_REFRESH
                     : (discoverSubProvider == SubscriptionProvider.APPLE_MUSIC
@@ -860,9 +861,9 @@ public final class JukeboxSettingsScreen extends Screen {
             String badgeTrimmed = trimText(badgeLabel, Math.max(16, Math.round((infoTextW - 6) / badgeScale)));
             int bw = Math.min(infoTextW, Math.round(font.width(badgeTrimmed) * badgeScale) + 6);
             int bx = info.x() + 4;
-            int by = info.y() + 3;
-            g.fill(bx, by, bx + bw, by + 9, McUiPalette.STAGE_BADGE_BG);
-            g.outline(bx, by, bw, 9, McUiPalette.WOOD_BORDER_DARK);
+            int by = info.y() + 2;
+            g.fill(bx, by, bx + bw, by + 10, McUiPalette.STAGE_BADGE_BG);
+            g.outline(bx, by, bw, 10, McUiPalette.WOOD_BORDER_DARK);
             drawScaledText(g, badgeTrimmed, bx + 3, by + 2, badgeScale, badgeCol, true);
 
             String shownTitle = trimText((paused ? "⏸ " : "") + title, infoTextW);
@@ -1624,14 +1625,10 @@ public final class JukeboxSettingsScreen extends Screen {
         discoverSearchScroll = Math.max(0, Math.min(Math.max(0, items.size() - rows.size()), discoverSearchScroll));
 
         if (items.isEmpty()) {
-            String empty1 = "曲名・アーティスト名で検索すると結果が表示されます";
-            String empty2 = "「＋追加」でライブラリ登録 / 「▶再生」で取込後に即再生";
-            int cx = well.x() + well.width() / 2;
-            int midY = well.y() + well.height() / 2;
-            String e1 = trimText(empty1, Math.max(20, well.width() - 12));
-            String e2 = trimText(empty2, Math.max(20, well.width() - 12));
-            g.text(font, e1, cx - font.width(e1) / 2, midY - 9, McUiPalette.DARK_TEXT_PRIMARY, true);
-            drawCenteredScaled(g, e2, cx, midY + 4, 0.80f, McUiPalette.DARK_TEXT_PRIMARY, true);
+            drawParchmentGuideCard(
+                    g, well,
+                    "曲名・アーティスト名で検索すると結果が表示されます",
+                    "「＋追加」でライブラリ登録 / 「▶再生」で取込後に即再生");
             return;
         }
 
@@ -1646,6 +1643,7 @@ public final class JukeboxSettingsScreen extends Screen {
                     g, disc, row, item.title(), item.artist(), item.album(), item.durationMs(), item.coverUrl(),
                     item.source().displayName(), mouseX, mouseY, tooltip);
         }
+        drawWellScrollbar(g, well, items.size(), rows.size(), discoverSearchScroll);
     }
 
     private void renderDiscoverSubsMode(
@@ -1747,6 +1745,7 @@ public final class JukeboxSettingsScreen extends Screen {
                         g, disc, rows.get(i), t.title(), t.artist(), t.album(), t.durationMs(), t.coverUrl(),
                         opened.title(), mouseX, mouseY, tooltip);
             }
+            drawWellScrollbar(g, bodyRect, tracks.size(), rows.size(), discoverSubsScroll);
             return;
         }
 
@@ -1773,12 +1772,7 @@ public final class JukeboxSettingsScreen extends Screen {
                     line2 = "";
                 }
             }
-            int cx = bodyRect.x() + bodyRect.width() / 2;
-            int midY = bodyRect.y() + bodyRect.height() / 2;
-            String l1 = trimText(line1, Math.max(20, bodyRect.width() - 10));
-            String l2 = trimText(line2, Math.max(20, bodyRect.width() - 10));
-            g.text(font, l1, cx - font.width(l1) / 2, midY - 9, McUiPalette.DARK_TEXT_PRIMARY, true);
-            drawCenteredScaled(g, l2, cx, midY + 4, 0.78f, McUiPalette.DARK_TEXT_PRIMARY, true);
+            drawParchmentGuideCard(g, bodyRect, line1, line2);
             return;
         }
 
@@ -1828,6 +1822,40 @@ public final class JukeboxSettingsScreen extends Screen {
                 tooltip.add(Component.literal(sub).withStyle(ChatFormatting.GRAY));
             }
         }
+        drawWellScrollbar(g, bodyRect, playlists.size(), rows.size(), discoverSubsScroll);
+    }
+
+    private void drawParchmentGuideCard(GuiGraphicsExtractor g, Rect area, String line1, String line2) {
+        int boxW = Math.max(40, area.width() - 14);
+        int boxH = Math.min(Math.max(24, area.height() - 10), 34);
+        int bx = area.x() + (area.width() - boxW) / 2;
+        int by = area.y() + (area.height() - boxH) / 2;
+        McGuiChrome.drawParchmentSpeechBox(g, bx, by, boxW, boxH, 0, false, false);
+        int cx = bx + boxW / 2;
+        int maxW = Math.max(20, boxW - 12);
+        String l1 = trimText(line1, maxW);
+        if (line2 == null || line2.isBlank() || boxH < 26) {
+            g.text(font, l1, cx - font.width(l1) / 2, by + Math.max(2, (boxH - 8) / 2), McUiPalette.PARCHMENT_TEXT, false);
+        } else {
+            String l2 = trimText(line2, Math.round(maxW / 0.80f));
+            g.text(font, l1, cx - font.width(l1) / 2, by + 6, McUiPalette.PARCHMENT_TEXT, false);
+            drawCenteredScaled(g, l2, cx, by + 19, 0.80f, McUiPalette.TEXT_SECONDARY, false);
+        }
+    }
+
+    private static void drawWellScrollbar(GuiGraphicsExtractor g, Rect well, int totalItems, int visibleRows, int scrollOffset) {
+        if (totalItems <= visibleRows || visibleRows <= 0 || well.height() < 20) {
+            return;
+        }
+        int trackX = well.right() - 3;
+        int trackY = well.y() + 2;
+        int trackH = Math.max(8, well.height() - 4);
+        g.fill(trackX, trackY, trackX + 2, trackY + trackH, McUiPalette.PANEL_BEVEL_DARK);
+        int thumbH = Math.max(10, trackH * visibleRows / totalItems);
+        int maxScroll = Math.max(1, totalItems - visibleRows);
+        int clamped = Math.max(0, Math.min(maxScroll, scrollOffset));
+        int thumbY = trackY + (trackH - thumbH) * clamped / maxScroll;
+        g.fill(trackX, thumbY, trackX + 2, thumbY + thumbH, McUiPalette.CREATIVE_TAB_GOLD);
     }
 
     private void renderCatalogTrackRow(

@@ -108,7 +108,7 @@ class CatalogSearchModelsTest {
         assertEquals("yt:aBkTkxKDduc", items.get(0).sourceKey());
         assertEquals("https://www.youtube.com/watch?v=aBkTkxKDduc", items.get(0).url());
         assertEquals(216_000L, items.get(0).durationMs());
-        assertEquals("https://i.ytimg.com/vi/_3ngiSxKCHs/mqdefault.jpg", items.get(1).coverUrl());
+        assertEquals("https://i.ytimg.com/vi/_3ngiSxKCHs/hqdefault.jpg", items.get(1).coverUrl());
     }
 
     @Test
@@ -227,9 +227,9 @@ class CatalogSearchModelsTest {
     }
 
     @Test
-    void youtubeThumbParserSkipsWebpForImageIoCompatibility() {
+    void youtubeThumbParserSkipsWebpAndSignedSqpForImageIoCompatibility() {
         String ndjson = "{\"id\":\"aBkTkxKDduc\",\"title\":\"Sweden\",\"channel\":\"C418\",\"duration\":215,"
-                + "\"thumbnails\":[{\"url\":\"https://i.ytimg.com/vi/aBkTkxKDduc/hqdefault.jpg\"},"
+                + "\"thumbnails\":[{\"url\":\"https://i.ytimg.com/vi/aBkTkxKDduc/hq720.jpg?sqp=-oaymwE2CNAFEJQDSFXyq4qpAygIARUAAIhCGAFwAcABBvABAfgB_gmAAtAFigIMCAAQARg4IGUoHTAP&rs=AOn4CLAG\"},"
                 + "{\"url\":\"https://i.ytimg.com/vi_webp/aBkTkxKDduc/maxresdefault.webp\"}]}\n";
         List<CatalogSearchItem> items = CatalogSearchModels.parseYouTubeFlatSearchNdjson(ndjson, 5, 600);
         assertEquals(1, items.size());

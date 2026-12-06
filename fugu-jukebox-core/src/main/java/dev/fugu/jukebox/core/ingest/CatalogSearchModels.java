@@ -472,14 +472,17 @@ public final class CatalogSearchModels {
         if (!single.isEmpty() && !isWebpThumbUrl(single)) {
             return single;
         }
-        return "https://i.ytimg.com/vi/" + videoId + "/mqdefault.jpg";
+        return "https://i.ytimg.com/vi/" + videoId + "/hqdefault.jpg";
     }
 
     private static boolean isWebpThumbUrl(String url) {
         String lower = url.toLowerCase(Locale.ROOT);
         int q = lower.indexOf('?');
         String pathPart = q >= 0 ? lower.substring(0, q) : lower;
-        return pathPart.endsWith(".webp") || pathPart.contains("/vi_webp/");
+        String queryPart = q >= 0 ? lower.substring(q + 1) : "";
+        // YouTube signed ?sqp=... URLs frequently return Content-Type: image/webp even with a .jpg path.
+        boolean ytSignedSqp = lower.contains("ytimg.com/") && (queryPart.startsWith("sqp=") || queryPart.contains("&sqp="));
+        return pathPart.endsWith(".webp") || pathPart.contains("/vi_webp/") || ytSignedSqp;
     }
 
     // ==================== OAuth & Subscription Parsers ====================

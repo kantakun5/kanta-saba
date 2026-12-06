@@ -1,7 +1,7 @@
 # B-203 — Jukebox ゲーム内楽曲検索（Apple カタログ / YouTube / Spotify）＆ プレイヤー個別サブスク連携（Apple Music / Spotify / YouTube Music）
 
 - 作成: 2026-12-06
-- 状態: **IN PROGRESS**
+- 状態: **CLOSED PASS**（2026-12-07 検証完了）
 - ブランチ / worktree: `feat/b203-jukebox-search-and-subscriptions` (`curious-meadow`)
 - 関連正本: [B-195-JUKEBOX-HUD-CUSTOMIZER-AND-SUBSCRIPTION-IMPORT.md](./B-195-JUKEBOX-HUD-CUSTOMIZER-AND-SUBSCRIPTION-IMPORT.md) / [B-165-JUKEBOX-MAIN-PORT-MC-UI-SYNC-LISTEN.md](./B-165-JUKEBOX-MAIN-PORT-MC-UI-SYNC-LISTEN.md) / [MINECRAFT-UI-DESIGN-SYSTEM.md](../design/MINECRAFT-UI-DESIGN-SYSTEM.md)
 
@@ -74,9 +74,22 @@
 
 ---
 
-## 4. 検証ゲート
+## 4. 検証結果（全ゲート PASS）
 
-- 全 4 モジュール単体テスト（`fugu-jukebox-core`, `fugu-jukebox`, `fugu-companion-client`, `fugu-companion-fabric` jukebox/hub）＋ `jar` ビルド (`BOT_HITS=0` / `JIJ_BOT_HITS=0`) 100% PASS。
-- 独立コードパトロール（2 系統独立レビュー）で P0/P1 = 0 かつ **`GO`**。
-- 検証スロット予約経由で新規実クライアント OpenGL シナリオ `jukebox-discover`（6 カット: Apple カタログ検索 / YouTube 検索 / Apple Music 無料ブックマーク登録 / プレイリスト収録曲展開 / Spotify・YouTube 連携画面 / 検索結果から `▶即再生` ライブ HUD 再生）を **2 回連続 PASS**（`fuguErrors=0`・全 6 枚 >10KB・`JUKEBOX_CLEANUP ok`）。
-- 独立マルチモーダル Visual QA による全 6 枚スクショ検収 **`PASS`**。
+- **単体テスト（全 4 モジュール 597/597 PASS・fail=0 / skip=0）**:
+  - `fugu-jukebox-core`: 61/61 PASS（`.webp` / YouTube 署名付き `?sqp=` 除外、`OAuthTokenResult.toString()` マスク含む）
+  - `fugu-jukebox`: 76/76 PASS（切断再接続による検索レート制限バイパス防止・`ProtocolAuthRouter` / `CatalogSearchService` 検証含む）
+  - `fugu-companion-client`: 305/305 PASS（5 タブ＆`DiscoverTabLayout` 6 解像度非重なり・`subsRows(5, 13)` 検証含む）
+  - `fugu-companion-fabric`: 155/155 PASS（クロスホスト認証リダイレクト拒否・認証キャンセル・世代ガード、`compileClientBotJava` 含む）
+- **JAR ビルド＆ボット混入検査**: `:fugu-jukebox:jar` / `:fugu-companion-fabric:jar` 成功（`BOT_HITS=0` / `JIJ_BOT_HITS=0`）。
+- **独立コードパトロール（2 系統）**:
+  - セキュリティ・プロトコル・並行性パトロール: R1（P0:0/P1:7/P2:5）→ 全件修正 → **R2 `GO`（P0:0/P1:0/P2:0）**
+  - UI・レイアウト・UX・Bot パトロール: R1（P0:0/P1:8/P2:6）→ 全件修正 → **R2 `GO`（P0:0/P1:0/P2:1 → 残存 P2 も修正済み）**
+- **実クライアント OpenGL 検証（`slot-3`・予約キュー経由・`jukebox-discover` 2 回連続 PASS）**:
+  - R2 Run 1 (`20261207-010518-slot-3-p7060-jukebox-discover`): `reportPass=True`, `screenshots=6`, `fuguErrors=0`, `properties/ops sha256 match=True`, `JUKEBOX_CLEANUP ok`
+  - R2 Run 2 (`20261207-010703-slot-3-p9952-jukebox-discover`): `reportPass=True`, `screenshots=6`, `fuguErrors=0`, `appleHits=8`, `ytHits=5`, `epTracks=4`, `autoPlayedTitle="C418  - Sweden - Minecraft Volume Alpha"`, `JUKEBOX_CLEANUP ok`
+- **独立マルチモーダル Visual QA（`harness_bus_call_agy` / `gemini-4-neon-high`）**:
+  - R1 で検出した YouTube `?sqp=` WebP 返却・Cut 06 静止 FFT＆3D ホログラム干渉・Cut 05 コントラスト＆薄石無効ボタン・P2 3 点を全件修正。
+  - **R2 `PASS`（全 6 カット `01`〜`06` すべて PASS・P0:0 / P1:0 / P2:1 軽微メモ）**。
+- **本番サーバー保護**: `C:\Users\12100f\Desktop\26.2 - コピー`・`pins.json`・本番プレイヤー DB・`secrets/` 一切未接触。
+- **監査ログ**: [2026-12-07-B-203-verification.md](../audits/2026-12-07-B-203-verification.md)

@@ -545,9 +545,10 @@ public final class JukeboxSubscriptionClient implements AutoCloseable {
                 }
                 bookmarkTrackCache.keySet().retainAll(validIds);
                 List<PlaylistSummary> merged = mergeWithBookmarks(targetProvider, state(targetProvider).playlists());
+                String shortTitle = shortenTitle(title, 22);
                 updateState(targetProvider, s -> new ProviderUiState(
                         false,
-                        "「" + title + "」(" + col.tracks().size() + "曲) を登録しました",
+                        "「" + shortTitle + "」(" + col.tracks().size() + "曲) を登録しました",
                         merged,
                         s.openedPlaylist(),
                         s.openedTracks(),
@@ -647,7 +648,7 @@ public final class JukeboxSubscriptionClient implements AutoCloseable {
         List<PlaylistTrackItem> cached = playlist.bookmark() ? bookmarkTrackCache.get(playlist.id()) : null;
         if (cached != null && !cached.isEmpty()) {
             updateState(provider, s -> new ProviderUiState(
-                    false, playlist.title() + " (" + cached.size() + "曲)", s.playlists(), playlist, cached, false));
+                    false, shortenTitle(playlist.title(), 26) + " (" + cached.size() + "曲)", s.playlists(), playlist, cached, false));
             return CompletableFuture.completedFuture(cached);
         }
         updateState(provider, s -> new ProviderUiState(
@@ -699,7 +700,7 @@ public final class JukeboxSubscriptionClient implements AutoCloseable {
                 }
                 String msg = immutable.isEmpty()
                         ? "収録曲を取得できませんでした"
-                        : (playlist.title() + " (" + immutable.size() + "曲)");
+                        : (shortenTitle(playlist.title(), 26) + " (" + immutable.size() + "曲)");
                 updateState(provider, s -> new ProviderUiState(
                         false, msg, s.playlists(), playlist, immutable, false));
                 return immutable;
@@ -972,6 +973,13 @@ public final class JukeboxSubscriptionClient implements AutoCloseable {
             out.write(buf, 0, r);
         }
         return out.toByteArray();
+    }
+
+    private static String shortenTitle(String title, int maxChars) {
+        if (title == null) return "";
+        String t = title.trim();
+        if (t.length() <= maxChars) return t;
+        return t.substring(0, Math.max(4, maxChars - 1)).trim() + "…";
     }
 
     private void closeActiveAuthServer() {

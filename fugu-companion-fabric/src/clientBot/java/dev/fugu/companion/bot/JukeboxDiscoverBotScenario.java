@@ -124,6 +124,8 @@ public final class JukeboxDiscoverBotScenario {
     private int ytHitsCount;
     private int bookmarkTrackCount;
     private String autoPlayedTitle = "";
+    private boolean cut06SeekSent;
+    private final float[] cut06VizScratch = new float[16];
 
     public JukeboxDiscoverBotScenario(
             String scenario, String outDirRaw, String host, String port, String user) {
@@ -389,8 +391,12 @@ public final class JukeboxDiscoverBotScenario {
             throw new IllegalStateException("YouTube search failed: err=" + sr.error() + " count=" + sr.items().size());
         }
         int readyThumbs = countReadyThumbs(sr.items(), 5);
-        if (readyThumbs < Math.min(2, sr.items().size()) && thumbWaitTicks < 160) {
+        int targetThumbs = Math.min(4, sr.items().size());
+        if (readyThumbs < targetThumbs) {
             thumbWaitTicks++;
+            if (thumbWaitTicks > 200) {
+                throw new IllegalStateException("YouTube thumbnails did not decode to GPU textures (ready=" + readyThumbs + "/" + targetThumbs + ")");
+            }
             return;
         }
         ytHitsCount = sr.items().size();
@@ -550,13 +556,31 @@ public final class JukeboxDiscoverBotScenario {
                         || JukeboxClientMod.coverCache().getOrLoad(primary.track().coverHash()) != null);
         var vizBuf = hasSession ? state.vizBuffer(primary.sessionId()) : null;
         boolean hasViz = vizBuf != null && vizBuf.bufferedFrameCount() > 0;
-        if (!hasSession || !hasCover || !hasViz) {
+        long audioClockMs = hasSession
+                ? JukeboxClientMod.audioEngine().audioClockMs(primary.sessionId(), System.currentTimeMillis())
+                : 0L;
+        float peakViz = 0f;
+        if (hasViz && audioClockMs >= 1_000L) {
+            vizBuf.sampleAt(audioClockMs, 0.05, null, cut06VizScratch);
+            for (float v : cut06VizScratch) {
+                if (v > peakViz) peakViz = v;
+            }
+        }
+        if (hasSession && hasCover && hasViz && audioClockMs >= 2_000L && peakViz < 0.14f && !cut06SeekSent) {
+            cut06SeekSent = true;
+            JukeboxNetworking.sendControl(primary.instanceId(), "SEEK", 45_000L);
+        }
+        boolean activeAudioAndViz = hasSession && hasCover && hasViz && audioClockMs >= 2_500L
+                && (!cut06SeekSent || audioClockMs >= 45_000L)
+                && peakViz >= 0.12f;
+        if (!activeAudioAndViz) {
             subTicks++;
-            if (subTicks > 1800) { // up to 90s for live yt-dlp + ffmpeg + auto-play
+            if (subTicks > 1800) { // up to 90s for live yt-dlp + ffmpeg + auto-play + active FFT
                 throw new IllegalStateException(
-                        "Auto-play from search did not start live playback (ingest="
+                        "Auto-play from search did not reach active audio+FFT (ingest="
                                 + ing.state() + ":" + ing.message()
-                                + " session=" + hasSession + " cover=" + hasCover + " viz=" + hasViz + ")");
+                                + " session=" + hasSession + " cover=" + hasCover + " viz=" + hasViz
+                                + " clockMs=" + audioClockMs + " peakViz=" + peakViz + ")");
             }
             return;
         }
@@ -565,14 +589,14 @@ public final class JukeboxDiscoverBotScenario {
         settings.setJukeboxHudStyle(JukeboxHudStyle.WOOD_JUKEBOX);
         settings.setJukeboxHudShowCover(true);
         settings.setJukeboxHudShowVisualizer(true);
-        settings.setHudLayout(HudPart.JUKEBOX_HUD, new HudPartConfig(1.12f, 1.00f, 0.04f, 0.45f));
+        settings.setHudLayout(HudPart.JUKEBOX_HUD, new HudPartConfig(1.05f, 1.00f, 0.02f, 0.06f));
         settings.setJukeboxHudCustomPosition(true);
         state.clearToastForTest();
         clearOverlayMessage(client);
         clearClientChat(client);
         clearVanillaToasts(client);
         subTicks = 0;
-        tickWait = 12;
+        tickWait = 4;
         phase = Phase.CUT06_SHOT_AUTOPLAY_HUD;
     }
 
