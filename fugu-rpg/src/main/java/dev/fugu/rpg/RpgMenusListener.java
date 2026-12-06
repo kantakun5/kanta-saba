@@ -88,15 +88,41 @@ public final class RpgMenusListener implements Listener {
             return;
         }
         RpgGuiItems.click(player);
+        if (action.startsWith(HuntGui.SELECT_PREFIX)) {
+            String raw = action.substring(HuntGui.SELECT_PREFIX.length());
+            dev.fugu.rpg.hunt.HuntKitKind.parse(raw)
+                    .ifPresent(
+                            kind -> {
+                                hunt.hunt().selectKit(player, kind);
+                                player.sendMessage(
+                                        dev.fugu.rpg.hunt.HuntService.PREFIX
+                                                + "討伐対象を "
+                                                + kind.displayName()
+                                                + " に選択した");
+                                hunt.refresh(player);
+                            });
+            return;
+        }
         switch (action) {
             case HuntGui.CLOSE -> RpgGuiItems.closeToHub(hunt.plugin(), player);
             case HuntGui.JOIN -> {
+                player.closeInventory();
                 player.sendMessage(hunt.hunt().join(player));
-                hunt.refresh(player);
+            }
+            case HuntGui.LEAVE -> {
+                player.closeInventory();
+                player.sendMessage(hunt.hunt().leave(player));
             }
             case HuntGui.START -> {
-                player.sendMessage(hunt.hunt().start(player.getName()));
-                hunt.refresh(player);
+                dev.fugu.rpg.hunt.HuntKitKind selected =
+                        hunt.hunt().selectedKit(player.getUniqueId());
+                String result = hunt.hunt().start(player.getName(), selected);
+                player.sendMessage(result);
+                if (hunt.hunt().active()) {
+                    player.closeInventory();
+                } else {
+                    hunt.refresh(player);
+                }
             }
             case HuntGui.VOTE -> {
                 player.sendMessage(hunt.hunt().vote(player));

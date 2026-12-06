@@ -47,10 +47,20 @@ class DiscordSrvPresenceLookupTest {
     }
 
     public static final class FakeGuild {
+        private final String id;
         private final FakeMember member;
 
         FakeGuild(FakeMember member) {
+            this("111111111111111111", member);
+        }
+
+        FakeGuild(String id, FakeMember member) {
+            this.id = id;
             this.member = member;
+        }
+
+        public String getId() {
+            return id;
         }
 
         public FakeMember getMember(FakeUser user) {
@@ -82,13 +92,27 @@ class DiscordSrvPresenceLookupTest {
 
     public static final class FakeJda {
         private final FakeUser user;
+        private final List<FakeGuild> guilds;
 
         FakeJda(FakeUser user) {
+            this(user, List.of());
+        }
+
+        FakeJda(FakeUser user, List<FakeGuild> guilds) {
             this.user = user;
+            this.guilds = guilds;
         }
 
         public FakeUser getUserById(String id) {
             return user;
+        }
+
+        public FakeGuild getGuildById(String id) {
+            return guilds.stream().filter(g -> g.getId().equals(id)).findFirst().orElse(null);
+        }
+
+        public List<FakeGuild> getGuilds() {
+            return guilds;
         }
     }
 
@@ -217,5 +241,46 @@ class DiscordSrvPresenceLookupTest {
         assertEquals(Optional.empty(), failing.lookupMinecraftUuid(snowflake));
         assertFalse(logs.isEmpty());
         assertTrue(logs.stream().noneMatch(line -> line.contains(snowflake)));
+    }
+
+    @Test
+    void roleLookupAlignsToPinnedGuildAndFailsClosed() {
+        String sakuraId = "111111111111111111";
+        String gameId = "222222222222222222";
+        String missingId = "999999999999999999";
+        String userId = "606298990576664596";
+
+        FakeGuild mainGuild =
+                new FakeGuild(sakuraId, new FakeMember("ONLINE", List.of(new FakeRole("100"))));
+        FakeGuild gameGuild =
+                new FakeGuild(
+                        gameId,
+                        new FakeMember(
+                                "ONLINE", List.of(new FakeRole("200"), new FakeRole("201"))));
+        FakeUser user = new FakeUser("alice_dc", List.of(mainGuild, gameGuild));
+        FakePlugin plugin =
+                new FakePlugin(
+                        new FakeJda(user, List.of(mainGuild, gameGuild)),
+                        mainGuild,
+                        new FakeAccountLinkManager(null));
+        DiscordSrvPresenceLookup lookup =
+                new DiscordSrvPresenceLookup(Logger.getLogger("presence-test-pin"), () -> plugin);
+
+        assertEquals(Set.of("100"), lookup.lookupMemberRoleIds(userId, ""));
+        assertEquals(Set.of("200", "201"), lookup.lookupMemberRoleIds(userId, " " + gameId + " "));
+        assertEquals(Set.of(), lookup.lookupMemberRoleIds(userId, missingId));
+        assertEquals(Set.of(), lookup.lookupMemberRoleIds(userId, "invalid-guild"));
+
+        assertFalse(DiscordSrvPresenceLookup.isValidGuildSnowflake("99999999999999999999"));
+        assertFalse(DiscordSrvPresenceLookup.isValidGuildSnowflake("18446744073709551616"));
+        assertTrue(DiscordSrvPresenceLookup.isValidGuildSnowflake("18446744073709551615"));
+        assertEquals(Set.of(), lookup.lookupMemberRoleIds(userId, "99999999999999999999"));
+        assertEquals(Set.of(), lookup.lookupMemberRoleIds(userId, "18446744073709551616"));
+
+        FakePlugin noJda =
+                new FakePlugin(null, mainGuild, new FakeAccountLinkManager(null));
+        DiscordSrvPresenceLookup noJdaLookup =
+                new DiscordSrvPresenceLookup(Logger.getLogger("presence-test-nojda"), () -> noJda);
+        assertEquals(Set.of(), noJdaLookup.lookupMemberRoleIds(userId, gameId));
     }
 }

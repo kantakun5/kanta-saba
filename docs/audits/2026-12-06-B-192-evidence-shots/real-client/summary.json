@@ -1,0 +1,115 @@
+{
+    "scenario":  "workbench-level",
+    "slot":  "",
+    "target":  "C:\\Users\\12100f\\Desktop\\26.2",
+    "serverPort":  1123,
+    "rconPort":  25575,
+    "botUser":  "fugubot1",
+    "timeoutSec":  180,
+    "pass":  true,
+    "timedOut":  false,
+    "botPrepared":  true,
+    "botJoinedAt":  "2026-12-06T08:22:44.4474643Z",
+    "clientExitCode":  0,
+    "reportFound":  true,
+    "reportPass":  true,
+    "reportError":  null,
+    "report":  {
+                   "scenario":  "workbench-level",
+                   "pass":  true,
+                   "status":  "PASS",
+                   "workbenchTitleBefore":  "作業台 Lv.3 (132/150)",
+                   "workbenchTitleAfter":  "作業台 Lv.3 (133/150)",
+                   "menuCraftSubtitle":  "作業台 Lv.3（133/150・あと17個）",
+                   "dismissedPopups":  3,
+                   "screenshotCount":  3,
+                   "user":  "fugubot1",
+                   "target":  "127.0.0.1:1123",
+                   "error":  null,
+                   "elapsedMs":  10224,
+                   "steps":  [
+                                 {
+                                     "name":  "arena_joined",
+                                     "status":  "PASS",
+                                     "detail":  "pos=10001,10001",
+                                     "durationMs":  71
+                                 },
+                                 {
+                                     "name":  "workbench_open",
+                                     "status":  "PASS",
+                                     "detail":  "title=作業台 Lv.3 (132/150)",
+                                     "durationMs":  456
+                                 },
+                                 {
+                                     "name":  "workbench_after_craft",
+                                     "status":  "PASS",
+                                     "detail":  "before=作業台 Lv.3 (132/150) after=作業台 Lv.3 (133/150)",
+                                     "durationMs":  652
+                                 },
+                                 {
+                                     "name":  "menu_craft_subtitle",
+                                     "status":  "PASS",
+                                     "detail":  "subtitle=作業台 Lv.3（133/150・あと17個）",
+                                     "durationMs":  653
+                                 }
+                             ],
+                   "screenshots":  [
+                                       {
+                                           "name":  "01-workbench-open.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b189-workbench-level\\distribution\\spikes\\evidence\\real-client\\20261206-172153-custom-p26884-workbench-level\\01-workbench-open.png",
+                                           "bytes":  224707
+                                       },
+                                       {
+                                           "name":  "02-workbench-after-craft.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b189-workbench-level\\distribution\\spikes\\evidence\\real-client\\20261206-172153-custom-p26884-workbench-level\\02-workbench-after-craft.png",
+                                           "bytes":  207614
+                                       },
+                                       {
+                                           "name":  "03-menu-craft-subtitle.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b189-workbench-level\\distribution\\spikes\\evidence\\real-client\\20261206-172153-custom-p26884-workbench-level\\03-menu-craft-subtitle.png",
+                                           "bytes":  183803
+                                       }
+                                   ]
+               },
+    "screenshotCount":  3,
+    "screenshots":  [
+                        {
+                            "name":  "01-workbench-open.png",
+                            "bytes":  224707,
+                            "relativePath":  "01-workbench-open.png"
+                        },
+                        {
+                            "name":  "02-workbench-after-craft.png",
+                            "bytes":  207614,
+                            "relativePath":  "02-workbench-after-craft.png"
+                        },
+                        {
+                            "name":  "03-menu-craft-subtitle.png",
+                            "bytes":  183803,
+                            "relativePath":  "03-menu-craft-subtitle.png"
+                        }
+                    ],
+    "logOffset":  33501,
+    "serverErrorCount":  0,
+    "serverFuguErrorCount":  0,
+    "excludedKnownVerifyErrorCount":  0,
+    "serverErrorLines":  [
+
+                         ],
+    "restoredFromPrevious":  false,
+    "previousRestoreOk":  false,
+    "exposureNote":  "no tunnel config pointed at port 1123",
+    "restore":  {
+                    "opsSha256After":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "restoreOk":  true,
+                    "opsSha256Before":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "opsJsonMatch":  true,
+                    "propertiesSha256Before":  "37d8e623a1d888635b722ff7b215c19cb65ea8c7fe3dd2fabce321a4565a674f",
+                    "error":  null,
+                    "propertiesSha256After":  "37d8e623a1d888635b722ff7b215c19cb65ea8c7fe3dd2fabce321a4565a674f",
+                    "propertiesByteMatch":  true,
+                    "attempted":  true
+                },
+    "fatalError":  null,
+    "finishedAt":  "2026-12-06T08:22:54.8450816Z"
+}

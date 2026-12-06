@@ -141,7 +141,7 @@ public final class JukeboxCommand implements CommandExecutor, TabCompleter {
 
     private boolean handleAdd(Player player, String[] args) {
         if (args.length < 2) {
-            msg(player, "使い方: /jb add <url> [playlist]", NamedTextColor.GOLD);
+            msg(player, "使い方: /jb add <url> [playlist] (YouTube / Spotify / Apple Music 公開URL対応)", NamedTextColor.GOLD);
             return true;
         }
         String url = args[1];
@@ -679,7 +679,7 @@ public final class JukeboxCommand implements CommandExecutor, TabCompleter {
     }
 
     private static void sendHelp(CommandSender sender) {
-        msg(sender, "/jb add <url> [playlist] | play <id|曲名> | stop|pause|resume|next|prev", NamedTextColor.AQUA);
+        msg(sender, "/jb add <url> [playlist] (YT/Spotify/Apple) | play <id|曲名> | stop|pause|resume|next|prev", NamedTextColor.AQUA);
         msg(sender, "/jb album <create|rename|delete|add|remove|reorder|play|list>", NamedTextColor.GRAY);
         msg(sender, "/jb eq <list|select|set|reset|others|bypass> | volume <own|others> <0..100>", NamedTextColor.GRAY);
         msg(sender, "/jb backpack | headbang [on|off] | cover refetch <id> [query] | grab [player] | ui [library|album|eq|sync] | fallback | status", NamedTextColor.GRAY);

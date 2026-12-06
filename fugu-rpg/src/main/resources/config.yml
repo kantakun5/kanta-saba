@@ -29,9 +29,13 @@ hunt:
   vote-cooldown-hours: 6
   kit: nikillum
   boss-health: 400
-  # ニッキルムの見た目の大きさ。チョガスは chogath-scale。
+  # ボス別の見た目倍率（nikillum / chogath / ignis_rex / glacies_mech）
   boss-scale: 5.0
   chogath-scale: 2.2
+  ignis-scale: 1.85
+  glacies-scale: 1.80
+  colosseum-world: fugu_hunt_arena
+  colosseum-auto-return: true
   model-id: nikillum
   # Extra multiplier on top of entity Scale (5). Keep 1 so the mesh stays giant-zombie sized.
   model-scale: 1.0

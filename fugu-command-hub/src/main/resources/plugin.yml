@@ -22,6 +22,7 @@ softdepend:
   - FuguMarket
   - FuguRaid
   - FuguJukebox
+  - FuguFishing
   - FuguCombat
   - FuguMinionBridge
   - FuguMediaBridge

@@ -268,6 +268,87 @@ PIXEL_GLYPHS: Dict[str, List[str]] = {
         "#...#",
         ".###.",
     ],
+    "A": [
+        "..#..",
+        ".#.#.",
+        "#...#",
+        "#####",
+        "#...#",
+        "#...#",
+        "#...#",
+    ],
+    "D": [
+        "####.",
+        "#...#",
+        "#...#",
+        "#...#",
+        "#...#",
+        "#...#",
+        "####.",
+    ],
+    "F": [
+        "#####",
+        "#....",
+        "#....",
+        "####.",
+        "#....",
+        "#....",
+        "#....",
+    ],
+    "G": [
+        ".####",
+        "#....",
+        "#....",
+        "#..##",
+        "#...#",
+        "#...#",
+        ".####",
+    ],
+    "J": [
+        "..###",
+        "....#",
+        "....#",
+        "....#",
+        "#...#",
+        "#...#",
+        ".###.",
+    ],
+    "N": [
+        "#...#",
+        "##..#",
+        "#.#.#",
+        "#.#.#",
+        "#..##",
+        "#...#",
+        "#...#",
+    ],
+    "Q": [
+        ".###.",
+        "#...#",
+        "#...#",
+        "#...#",
+        "#.#.#",
+        "#..#.",
+        ".##.#",
+    ],
+    "W": [
+        "#...#",
+        "#...#",
+        "#...#",
+        "#.#.#",
+        "#.#.#",
+        "##.##",
+        "#...#",
+    ],
+    "+": [
+        ".....",
+        "..#..",
+        "..#..",
+        "#####",
+        "..#..",
+        "..#..",
+        ".....",
+    ],
 }
 
 
@@ -946,6 +1027,345 @@ def generate_reticle_texture() -> Image.Image:
                 px[x, y] = white
             elif (abs(dx) <= 1.8 and 8.0 <= abs(dy) <= 30.0) or (abs(dy) <= 1.8 and 8.0 <= abs(dx) <= 30.0):
                 px[x, y] = white if (abs(dx) < 1.0 or abs(dy) < 1.0) else gold
+    return img
+
+
+def generate_card_felt_texture(theme_name: str) -> Image.Image:
+    """256x256 octagonal card table felt: [0..192, 0..192] inlaid felt, rest solid woven felt."""
+    cfg = FELT_THEMES[theme_name]
+    base = hexc(cfg["base"])
+    light = hexc(cfg["light"])
+    dark = hexc(cfg["dark"])
+    gold = hexc("#E4BE58")
+    ivory = hexc("#F4EFE0")
+
+    img = Image.new("RGBA", (256, 256), base)
+    px = img.load()
+
+    for y in range(256):
+        for x in range(256):
+            n = ((hash2d(x, y, 601) % 9) - 4) * 2
+            weave = 3 if ((x + y) % 2 == 0) else -2
+            col = shade(base, n + weave)
+            if x < 192 and y < 192:
+                dx = abs(x - 95.5)
+                dy = abs(y - 95.5)
+                oct_dist = max(dx, dy, (dx + dy) * 0.7071)
+                ao = -int(max(0.0, oct_dist - 82.0) * 2.2)
+                col = shade(col, ao)
+                # Subtle outer octagonal gold trim
+                if 79.5 <= oct_dist <= 81.2:
+                    col = mix(col, gold, 0.78)
+                elif 76.5 <= oct_dist <= 77.6:
+                    col = mix(col, ivory, 0.42)
+                # Inlaid gold center diamond border
+                manh = dx + dy
+                if 41.0 <= manh <= 43.2:
+                    col = mix(col, gold, 0.85)
+                elif 37.5 <= manh <= 38.7:
+                    col = mix(col, ivory, 0.45)
+            px[x, y] = col
+    return img
+
+
+def generate_poker_felt_texture(theme_name: str) -> Image.Image:
+    """256x256 luxury oval poker felt + stitched burgundy leather rail + solid felt corners."""
+    cfg = FELT_THEMES[theme_name]
+    base = hexc(cfg["base"])
+    light = hexc(cfg["light"])
+    dark = hexc(cfg["dark"])
+    gold = hexc("#E8C458")
+    ivory = hexc("#F5EFE0")
+
+    img = Image.new("RGBA", (256, 256), base)
+    px = img.load()
+
+    # [0..256, 0..128] Full stadium-oval poker felt (West 0..128, East 128..256)
+    # Stadium centers at x=70 and x=186, y=64, inner felt R_px ~ 62
+    for y in range(128):
+        for x in range(256):
+            n = ((hash2d(x, y, 701) % 9) - 4) * 2
+            weave = 3 if ((x + y) % 2 == 0) else -2
+            sx = max(70.0, min(186.0, float(x)))
+            d = math.hypot(x - sx, y - 63.5)
+            ao = -int(max(0.0, d - 50.0) * 2.2)
+            col = shade(base, n + weave + ao)
+            # Gold & ivory oval betting line
+            if 41.0 <= d <= 43.0:
+                col = mix(col, gold, 0.88)
+            elif 38.4 <= d <= 39.4:
+                col = mix(col, ivory, 0.48)
+            # Subtle outer gold trim near rail
+            elif 54.0 <= d <= 55.2:
+                col = mix(col, gold, 0.42)
+            # 5 community card frame markings in center
+            for ci in range(-2, 3):
+                cx_c = 128 + ci * 13
+                dx_c = abs(x - cx_c)
+                dy_c = abs(y - 63.5)
+                if (dx_c <= 5.0 and 6.2 <= dy_c <= 7.2) or (dy_c <= 7.2 and 4.0 <= dx_c <= 5.0):
+                    col = mix(col, gold, 0.62)
+                elif dx_c < 4.0 and dy_c < 6.2:
+                    col = mix(col, dark, 0.22)
+            px[x, y] = col
+
+    # [0..128, 128..256] Plush dark burgundy-espresso stitched padded leather
+    leather_base = hexc("#3B151B")
+    leather_hi = hexc("#521E26")
+    leather_dk = hexc("#240B0F")
+    stitch_gold = hexc("#C99A5B")
+    for y in range(128, 256):
+        for x in range(128):
+            n = ((hash2d(x, y, 709) % 11) - 5) * 2
+            grain = ((hash2d(x // 2, y // 2, 713) % 9) - 4) * 2
+            grad = 1.0 - abs((y - 192) / 64.0)
+            col = mix(leather_dk, leather_hi, max(0.0, min(1.0, 0.35 + grad * 0.45)))
+            col = mix(leather_base, col, 0.6)
+            col = shade(col, n + grain)
+            if y in (135, 136, 247, 248) and (x % 6) in (0, 1, 2):
+                col = stitch_gold
+            px[x, y] = col
+
+    # [128..256, 128..256] Clean solid woven felt (45-deg corner wedges)
+    for y in range(128, 256):
+        for x in range(128, 256):
+            n = ((hash2d(x, y, 719) % 9) - 4) * 2
+            weave = 3 if ((x + y) % 2 == 0) else -2
+            px[x, y] = shade(base, n + weave)
+    return img
+
+
+def _draw_card_base(img: Image.Image, x0: int, y0: int, w: int, h: int, bg: RGBA, border: RGBA) -> None:
+    draw = ImageDraw.Draw(img)
+    draw.rectangle([x0, y0, x0 + w - 1, y0 + h - 1], fill=border)
+    draw.rectangle([x0 + 3, y0 + 3, x0 + w - 4, y0 + h - 4], fill=bg)
+
+
+def _draw_pip(img: Image.Image, cx: int, cy: int, suit: str, color: RGBA, size: int = 9) -> None:
+    px = img.load()
+    w, h = img.size
+    for dy in range(-size, size + 1):
+        for dx in range(-size, size + 1):
+            nx = dx / float(size)
+            ny = dy / float(size)
+            inside = False
+            if suit == "diamond":
+                inside = (abs(nx) + abs(ny)) <= 0.92
+            elif suit == "heart":
+                hy = -ny + 0.15
+                inside = (nx * nx + (hy - 0.55 * math.sqrt(abs(nx))) ** 2) <= 0.45
+            elif suit == "spade":
+                sy = ny + 0.38
+                # Classic spade: pointed top, curved side lobes dipping below central cleft
+                spade_body = (nx * nx * 1.15 + (sy - 0.68 * math.sqrt(abs(nx))) ** 2) <= 0.30
+                # Crisp pinched waist (ny=0.14..0.54) flaring into a triangular base stem (ny=0.54..0.92)
+                if 0.14 <= ny <= 0.92:
+                    if ny <= 0.54:
+                        stem_w = 0.09
+                    else:
+                        t_fl = (ny - 0.54) / 0.38
+                        stem_w = 0.09 + 0.37 * (t_fl ** 1.05)
+                    stem = abs(nx) <= stem_w
+                else:
+                    stem = False
+                inside = spade_body or stem
+            elif suit == "club":
+                c_top = math.hypot(nx, ny + 0.38) <= 0.34
+                c_l = math.hypot(nx + 0.36, ny - 0.14) <= 0.34
+                c_r = math.hypot(nx - 0.36, ny - 0.14) <= 0.34
+                stem = abs(nx) <= 0.15 and 0.15 <= ny <= 0.92
+                base_bar = abs(nx) <= 0.36 and 0.74 <= ny <= 0.92
+                inside = c_top or c_l or c_r or stem or base_bar
+            if inside:
+                xx, yy = cx + dx, cy + dy
+                if 0 <= xx < w and 0 <= yy < h:
+                    px[xx, yy] = color
+
+
+def generate_cards_atlas_texture() -> Image.Image:
+    """256x256 atlas for UNO/Trump decks, UNO discard colors, Trump discard & poker community cards."""
+    img = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
+    px = img.load()
+    draw = ImageDraw.Draw(img)
+    ivory = hexc("#FAF6EB")
+    gold = hexc("#F2C744")
+    obsidian = hexc("#16171D")
+    crimson = hexc("#D62328")
+    royal_navy = hexc("#142B5C")
+
+    # [0..64, 0..64] UNO deck back
+    _draw_card_base(img, 0, 0, 64, 64, obsidian, ivory)
+    for y in range(6, 58):
+        for x in range(6, 58):
+            u = (x - 31.5) / 22.0
+            v = (y - 31.5) / 14.0
+            ru = u * 0.866 - v * 0.5
+            rv = u * 0.5 + v * 0.866
+            if ru * ru + rv * rv <= 1.0:
+                px[x, y] = crimson if (ru * ru + rv * rv <= 0.86) else gold
+    draw_pixel_text(img, "UNO", 32, 32, gold, scale=2, pixel_gap=1)
+
+    # [64..128, 0..64] UNO deck side striped white/dark card layers
+    for y in range(64):
+        for x in range(64, 128):
+            if y < 6 or y >= 58:
+                px[x, y] = obsidian
+            elif (y % 5) in (0, 1, 2):
+                px[x, y] = ivory
+            elif (y % 5) == 3:
+                px[x, y] = hexc("#CBD5E1")
+            else:
+                px[x, y] = hexc("#272933")
+
+    # [128..192, 0..64] Trump ornate royal navy & gold deck back
+    _draw_card_base(img, 128, 0, 64, 64, royal_navy, ivory)
+    draw.rectangle([134, 6, 185, 57], outline=gold, width=2)
+    draw.rectangle([138, 10, 181, 53], outline=gold, width=1)
+    for y in range(12, 52):
+        for x in range(140, 180):
+            dx, dy = abs(x - 159.5), abs(y - 31.5)
+            if 9.5 <= (dx + dy) <= 12.0 or (dx + dy) <= 4.5:
+                px[x, y] = gold
+            elif (x + y) % 4 == 0 and (dx + dy) < 18:
+                px[x, y] = hexc("#234690")
+
+    # [192..256, 0..64] Trump deck ivory card-edge layers
+    for y in range(64):
+        for x in range(192, 256):
+            if (y % 5) in (0, 1, 2):
+                px[x, y] = ivory
+            elif (y % 5) == 3:
+                px[x, y] = hexc("#E2DAC2")
+            else:
+                px[x, y] = hexc("#B6AA8E")
+
+    # Row 1 [y=64..128]: 5 UNO discard cards (48px wide each -> 0, 48, 96, 144, 192)
+    uno_specs = [
+        (0, "#D62328", "7"),
+        (48, "#1D5FD6", "R"),
+        (96, "#1C9144", "+2"),
+        (144, "#E5A812", "5"),
+        (192, "#18181E", "W"),
+    ]
+    for ux, hex_col, sym in uno_specs:
+        cw = 48 if ux < 192 else 64
+        col = hexc(hex_col)
+        _draw_card_base(img, ux, 64, cw, 64, col, ivory)
+        cx_u, cy_u = ux + cw * 0.5 - 0.5, 95.5
+        for y in range(68, 124):
+            for x in range(ux + 4, ux + cw - 4):
+                u = (x - cx_u) / (cw * 0.34)
+                v = (y - cy_u) / 18.0
+                ru = u * 0.866 - v * 0.5
+                rv = u * 0.5 + v * 0.866
+                if ru * ru + rv * rv <= 1.0:
+                    if ux == 192:
+                        if x < cx_u and y < cy_u:
+                            px[x, y] = hexc("#D62328")
+                        elif x >= cx_u and y < cy_u:
+                            px[x, y] = hexc("#1D5FD6")
+                        elif x < cx_u and y >= cy_u:
+                            px[x, y] = hexc("#E5A812")
+                        else:
+                            px[x, y] = hexc("#1C9144")
+                    else:
+                        px[x, y] = ivory
+        if ux != 192:
+            draw_pixel_text(img, sym, int(round(cx_u)), 96, col, scale=2, pixel_gap=1)
+            draw_pixel_text(img, sym, ux + 10, 75, ivory, scale=1, pixel_gap=1)
+            draw_pixel_text(img, sym, ux + cw - 11, 117, ivory, scale=1, pixel_gap=1)
+        else:
+            draw_pixel_text(img, "W", ux + 10, 75, ivory, scale=1)
+            draw_pixel_text(img, "W", ux + cw - 11, 117, ivory, scale=1)
+
+    # Row 2 [y=128..192]: 5 Trump card faces (48px wide each -> 0, 48, 96, 144, 192)
+    trump_specs = [
+        (0, "A", "spade", hexc("#181A20")),
+        (48, "Q", "heart", crimson),
+        (96, "K", "diamond", crimson),
+        (144, "J", "club", hexc("#181A20")),
+        (192, "10", "spade", hexc("#181A20")),
+    ]
+    for tx, rank, suit, pcol in trump_specs:
+        _draw_card_base(img, tx, 128, 48, 64, ivory, hexc("#DFD5BC"))
+        draw.rectangle([tx + 2, 130, tx + 45, 189], outline=hexc("#C9B996"), width=1)
+        draw_pixel_text(img, rank, tx + 10, 139, pcol, scale=1, pixel_gap=1)
+        draw_pixel_text(img, rank, tx + 38, 181, pcol, scale=1, pixel_gap=1)
+        _draw_pip(img, tx + 24, 160, suit, pcol, size=10)
+
+    # Row 3 [y=192..256]: Card edge trim & warm ivory/gold back
+    for y in range(192, 256):
+        for x in range(256):
+            px[x, y] = ivory if (x % 4 != 0) else hexc("#D6C9A8")
+    return img
+
+
+def generate_poker_chips_texture() -> Image.Image:
+    """256x256 clay casino chips, dealer D button, and chip tray texture."""
+    img = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
+    px = img.load()
+    ivory = hexc("#F6F1E0")
+    gold = hexc("#E4B43C")
+    obsidian = hexc("#191B22")
+
+    chip_palettes = [
+        (0, 0, hexc("#C8232C"), ivory, gold),
+        (64, 0, hexc("#1E4EC4"), ivory, hexc("#CBD5E1")),
+        (128, 0, hexc("#157A44"), ivory, gold),
+        (192, 0, hexc("#DFA828"), obsidian, ivory),
+        (0, 64, obsidian, gold, ivory),
+    ]
+    for x0, y0, base_c, spot_c, ring_c in chip_palettes:
+        for dy in range(64):
+            for dx in range(64):
+                rx, ry = dx - 31.5, dy - 31.5
+                r = math.hypot(rx, ry)
+                ang = math.atan2(ry, rx)
+                sec = int(((ang + math.pi) / (2 * math.pi)) * 16)
+                col = shade(base_c, ((hash2d(dx, dy, 801) % 7) - 3))
+                if r >= 21.0 and (sec % 2 == 0):
+                    col = spot_c
+                elif 14.5 <= r <= 17.0:
+                    col = ring_c
+                elif r < 14.5:
+                    col = shade(base_c, -16)
+                px[x0 + dx, y0 + dy] = col
+
+    # [64..128, 64..128] Dealer button 'D' top face
+    for dy in range(64):
+        for dx in range(64):
+            r = math.hypot(dx - 31.5, dy - 31.5)
+            if r >= 25.0:
+                col = gold
+            elif r >= 21.5:
+                col = hexc("#8F6A1A")
+            else:
+                col = shade(ivory, ((hash2d(dx, dy, 811) % 5) - 2))
+            px[64 + dx, 64 + dy] = col
+    draw_pixel_text(img, "D", 96, 96, obsidian, scale=4)
+
+    # [128..256, 64..128] Dealer puck side + velvet tray interior
+    for y in range(64, 128):
+        for x in range(128, 192):
+            px[x, y] = gold if ((x // 4) % 2 == 0) else ivory
+        for x in range(192, 256):
+            px[x, y] = shade(hexc("#1B1519"), (hash2d(x, y, 821) % 7) - 3)
+
+    # [y=128..256] 5 clay chip stack side textures (48px wide x 128px tall)
+    for idx, (_, _, base_c, spot_c, _) in enumerate(chip_palettes):
+        sx0 = idx * 48
+        for y in range(128, 256):
+            ly = (y - 128) % 8
+            for x in range(sx0, sx0 + 48):
+                lx = x - sx0
+                if ly == 7:
+                    px[x, y] = shade(base_c, -55)
+                elif ly == 0:
+                    px[x, y] = shade(base_c, 18)
+                elif (lx % 12) in (4, 5, 6):
+                    px[x, y] = spot_c
+                else:
+                    px[x, y] = base_c
     return img
 
 
@@ -1654,6 +2074,701 @@ def build_dart_item() -> Dict[str, Any]:
     }
 
 
+def build_card_table(theme: str) -> Dict[str, Any]:
+    """Octagonal 3D card table (2x2 footprint): spans [-7.5..23.5], floor y=0.0, felt y=14.08."""
+    elems: List[Dict[str, Any]] = []
+    uv_mah = uv_rect(0, 0, 128, 64)
+    uv_wal = uv_rect(128, 0, 128, 64)
+    uv_brass = uv_rect(0, 64, 128, 32)
+    uv_brass_riv = uv_rect(0, 96, 128, 32)
+    uv_well = uv_rect(128, 64, 64, 64)
+    uv_flute = uv_rect(128, 160, 64, 96)
+    uv_felt_solid = uv_rect(200, 16, 48, 48)
+
+    def card_felt_uv(x0: float, z0: float, x1: float, z1: float) -> List[float]:
+        # Maps [-5.20..21.20] onto [0..192, 0..192] (u,v in [0..12.0])
+        s = 12.0 / 26.40
+        return [
+            round((x0 + 5.20) * s, 4),
+            round((z0 + 5.20) * s, 4),
+            round((x1 + 5.20) * s, 4),
+            round((z1 + 5.20) * s, 4),
+        ]
+
+    # 1. Carved Fluted Central Walnut Pedestal & 4 Curved Claw Feet with Brass Caps (y=0.0..11.15)
+    # Central octagonal pedestal column (0 deg + 45 deg with 0.08u Y inset)
+    elems.append(make_box([5.40, 2.85, 5.40], [10.60, 10.65, 10.60], uniform_faces("wood", uv_flute)))
+    elems.append(make_box(
+        [5.50, 2.93, 5.50], [10.50, 10.57, 10.50],
+        uniform_faces("wood", uv_flute),
+        rotation=([8.0, 6.75, 8.0], "y", 45.0),
+    ))
+    # Bottom & top turned brass/mahogany pedestal collars (strictly disjoint in Y)
+    elems.append(make_box([4.90, 2.20, 4.90], [11.10, 2.85, 11.10], uniform_faces("wood", uv_brass)))
+    elems.append(make_box(
+        [5.00, 2.28, 5.00], [11.00, 2.77, 11.00],
+        uniform_faces("wood", uv_brass),
+        rotation=([8.0, 2.525, 8.0], "y", 45.0),
+    ))
+    elems.append(make_box([4.60, 10.65, 4.60], [11.40, 11.15, 11.40], uniform_faces("wood", uv_brass_riv)))
+    elems.append(make_box(
+        [4.70, 10.73, 4.70], [11.30, 11.07, 11.30],
+        uniform_faces("wood", uv_brass_riv),
+        rotation=([8.0, 10.90, 8.0], "y", 45.0),
+    ))
+    # Pedestal lower walnut hub
+    elems.append(make_box([5.20, 1.35, 5.20], [10.80, 2.20, 10.80], uniform_faces("wood", uv_wal)))
+
+    # 4 curved claw feet radiating out at +-45 deg around (8, y, 8) resting flush at y=0.0
+    for ang in (45.0, -45.0):
+        for z_pair in ((-1.0, 5.2), (10.8, 17.0)):
+            elems.append(make_box(
+                [6.90, 1.35, z_pair[0]], [9.10, 2.65, z_pair[1]],
+                uniform_faces("wood", uv_wal),
+                rotation=([8.0, 2.00, 8.0], "y", ang),
+            ))
+        for z_ank in ((-2.4, 0.8), (15.2, 18.4)):
+            elems.append(make_box(
+                [6.95, 0.45, z_ank[0]], [9.05, 1.35, z_ank[1]],
+                uniform_faces("wood", uv_mah),
+                rotation=([8.0, 0.90, 8.0], "y", ang),
+            ))
+        for z_cap in ((-2.9, -0.1), (16.1, 18.9)):
+            elems.append(make_box(
+                [6.70, 0.00, z_cap[0]], [9.30, 0.45, z_cap[1]],
+                uniform_faces("wood", uv_brass),
+                rotation=([8.0, 0.225, 8.0], "y", ang),
+            ))
+
+    # 2. Octagonal Mahogany Apron & Brass Trim Ring (y=11.15..13.52)
+    # Lower brass skirt ring (y=11.15..11.40)
+    elems.append(make_box([-6.40, 11.15, 2.04], [22.40, 11.40, 13.96], uniform_faces("wood", uv_brass)))
+    elems.append(make_box([2.04, 11.15, -6.40], [13.96, 11.40, 2.04], uniform_faces("wood", uv_brass)))
+    elems.append(make_box([2.04, 11.15, 13.96], [13.96, 11.40, 22.40], uniform_faces("wood", uv_brass)))
+    elems.append(make_box([-6.32, 11.23, 2.12], [22.32, 11.32, 13.88], uniform_faces("wood", uv_brass), rotation=([8.0, 11.275, 8.0], "y", 45.0)))
+    elems.append(make_box([2.12, 11.23, -6.32], [13.88, 11.32, 22.32], uniform_faces("wood", uv_brass), rotation=([8.0, 11.275, 8.0], "y", 45.0)))
+
+    # Main mahogany under-table apron (y=11.40..13.52)
+    elems.append(make_box([-6.40, 11.40, 2.04], [22.40, 13.52, 13.96], uniform_faces("wood", uv_mah)))
+    elems.append(make_box([2.04, 11.40, -6.40], [13.96, 13.52, 2.04], uniform_faces("wood", uv_mah)))
+    elems.append(make_box([2.04, 11.40, 13.96], [13.96, 13.52, 22.40], uniform_faces("wood", uv_mah)))
+    elems.append(make_box([-6.32, 11.48, 2.12], [22.32, 13.44, 13.88], uniform_faces("wood", uv_wal), rotation=([8.0, 12.46, 8.0], "y", 45.0)))
+    elems.append(make_box([2.12, 11.48, -6.32], [13.88, 13.44, 2.12], uniform_faces("wood", uv_wal), rotation=([8.0, 12.46, 8.0], "y", 45.0)))
+    elems.append(make_box([2.12, 11.48, 13.88], [13.88, 13.44, 22.32], uniform_faces("wood", uv_wal), rotation=([8.0, 12.46, 8.0], "y", 45.0)))
+
+    # 3. Crisp Woven Octagonal Felt Tabletop (y=13.52..14.08, top EXACT 14.08!)
+    # Side faces use uv_felt_solid + 0.02u Y inset on 45-deg slabs so there is zero visible seam step
+    # and the inlaid gold octagonal border aligns seamlessly across all 8 sides.
+    felt_0_boxes = [
+        (-5.20, 2.53, 21.20, 13.47),
+        (2.53, -5.20, 13.47, 2.53),
+        (2.53, 13.47, 13.47, 21.20),
+    ]
+    for fx0, fz0, fx1, fz1 in felt_0_boxes:
+        elems.append(make_box(
+            [fx0, 13.52, fz0], [fx1, 14.08, fz1],
+            {**uniform_faces("felt", uv_felt_solid), "up": ("felt", card_felt_uv(fx0, fz0, fx1, fz1))},
+        ))
+    # 45-deg diagonal felt slabs (0.02u Y inset -> y=13.54..14.06, matching card_felt_uv border!)
+    felt_45_boxes = [
+        (-5.18, 2.55, 21.18, 13.45),
+        (2.55, -5.18, 13.45, 2.55),
+        (2.55, 13.45, 13.45, 21.18),
+    ]
+    for fx0, fz0, fx1, fz1 in felt_45_boxes:
+        elems.append(make_box(
+            [fx0, 13.54, fz0], [fx1, 14.06, fz1],
+            {**uniform_faces("felt", uv_felt_solid), "up": ("felt", card_felt_uv(fx0, fz0, fx1, fz1))},
+            rotation=([8.0, 13.80, 8.0], "y", 45.0),
+        ))
+
+    # 4. Sculpted Mahogany Beveled Outer Rim (y=13.60..14.70, spans [-7.5..23.5])
+    # 4 cardinal rails (y=13.60..14.52 main + y=14.52..14.70 inner top bevel)
+    cardinal_rails = [
+        ([1.58, -7.50], [14.42, -5.20], [1.90, -7.22], [14.10, -5.42]),
+        ([1.58, 21.20], [14.42, 23.50], [1.90, 21.42], [14.10, 23.22]),
+        ([-7.50, 1.58], [-5.20, 14.42], [-7.22, 1.90], [-5.42, 14.10]),
+        ([21.20, 1.58], [23.50, 14.42], [21.42, 1.90], [23.22, 14.10]),
+    ]
+    for r0, r1, t0, t1 in cardinal_rails:
+        elems.append(make_box([r0[0], 13.60, r0[1]], [r1[0], 14.52, r1[1]], uniform_faces("wood", uv_mah)))
+        elems.append(make_box([t0[0], 14.52, t0[1]], [t1[0], 14.70, t1[1]], uniform_faces("wood", uv_mah)))
+    # 4 diagonal rails (0.08u Y inset -> y=13.68..14.44 main, 14.44..14.62 bevel)
+    for ang in (45.0, -45.0):
+        for z0, z1, bz0, bz1 in ((-7.50, -5.20, -7.22, -5.42), (21.20, 23.50, 21.42, 23.22)):
+            elems.append(make_box(
+                [1.58, 13.68, z0], [14.42, 14.44, z1],
+                uniform_faces("wood", uv_mah),
+                rotation=([8.0, 14.06, 8.0], "y", ang),
+            ))
+            elems.append(make_box(
+                [1.90, 14.44, bz0], [14.10, 14.62, bz1],
+                uniform_faces("wood", uv_mah),
+                rotation=([8.0, 14.53, 8.0], "y", ang),
+            ))
+
+    # 5. 4 Recessed Brass Drink Coasters / Card Slots at the 4 Compass Edges (non-overlapping bezel + pad)
+    for cx_c, cz_c in ((8.0, -6.32), (8.0, 22.32), (-6.32, 8.0), (22.32, 8.0)):
+        elems.append(make_box([cx_c - 0.52, 14.70, cz_c - 0.52], [cx_c + 0.52, 14.76, cz_c + 0.52], uniform_faces("wood", uv_well)))
+        elems.append(make_box([cx_c - 0.72, 14.70, cz_c - 0.72], [cx_c + 0.72, 14.84, cz_c - 0.52], uniform_faces("wood", uv_brass)))
+        elems.append(make_box([cx_c - 0.72, 14.70, cz_c + 0.52], [cx_c + 0.72, 14.84, cz_c + 0.72], uniform_faces("wood", uv_brass)))
+        elems.append(make_box([cx_c - 0.72, 14.70, cz_c - 0.52], [cx_c - 0.52, 14.84, cz_c + 0.52], uniform_faces("wood", uv_brass)))
+        elems.append(make_box([cx_c + 0.52, 14.70, cz_c - 0.52], [cx_c + 0.72, 14.84, cz_c + 0.52], uniform_faces("wood", uv_brass)))
+
+    return {
+        "textures": {
+            "wood": "fugu_lounge:item/table_wood_brass",
+            "felt": f"fugu_lounge:item/card_felt_{theme}",
+            "particle": f"fugu_lounge:item/card_felt_{theme}",
+        },
+        "elements": elems,
+        "display": default_display(gui_scale=(0.35, 0.35, 0.35), tp_scale=(0.2, 0.2, 0.2), fp_scale=(0.25, 0.25, 0.25)),
+    }
+
+
+def build_card_deck(kind: str) -> Dict[str, Any]:
+    """Crisp 3D stacked deck (UNO or Trump), x=6.4..9.6, y=8.0..9.3, z=5.8..10.2."""
+    assert kind in ("uno", "trump")
+    if kind == "uno":
+        uv_top = uv_rect(0, 0, 64, 64)
+        uv_side = uv_rect(64, 0, 64, 64)
+    else:
+        uv_top = uv_rect(128, 0, 64, 64)
+        uv_side = uv_rect(192, 0, 64, 64)
+    uv_bot = uv_rect(0, 192, 64, 64)
+
+    elems = [
+        make_box(
+            [6.45, 8.00, 5.85], [9.55, 9.14, 10.15],
+            {
+                "north": ("cards", uv_side),
+                "south": ("cards", uv_side),
+                "east": ("cards", uv_side),
+                "west": ("cards", uv_side),
+                "up": ("cards", uv_side),
+                "down": ("cards", uv_bot),
+            },
+        ),
+        make_box(
+            [6.40, 9.14, 5.80], [9.60, 9.30, 10.20],
+            {
+                "north": ("cards", uv_side),
+                "south": ("cards", uv_side),
+                "east": ("cards", uv_side),
+                "west": ("cards", uv_side),
+                "up": ("cards", uv_top),
+                "down": ("cards", uv_bot),
+            },
+        ),
+    ]
+    return {
+        "textures": {
+            "cards": "fugu_lounge:item/cards_uno_trump",
+            "particle": "fugu_lounge:item/cards_uno_trump",
+        },
+        "elements": elems,
+        "display": default_display(gui_rot=(35, 35, 0), gui_scale=(1.4, 1.4, 1.4)),
+    }
+
+
+def build_card_discard_uno(color: str) -> Dict[str, Any]:
+    """Slightly fanned 3-card UNO discard stack (0.08u Y stagger, +-22.5 deg fan), bottom at y=8.0."""
+    uv_map = {
+        "red": uv_rect(0, 64, 48, 64),
+        "blue": uv_rect(48, 64, 48, 64),
+        "green": uv_rect(96, 64, 48, 64),
+        "yellow": uv_rect(144, 64, 48, 64),
+        "wild": uv_rect(192, 64, 64, 64),
+    }
+    uv_back = uv_rect(0, 0, 64, 64)
+    uv_trim = uv_rect(0, 192, 64, 64)
+    uv_top = uv_map[color]
+    # Underlying 2 fanned cards use contrasting UNO colors, top card uses requested color
+    under_1 = uv_map["blue" if color != "blue" else "yellow"]
+    under_2 = uv_map["green" if color != "green" else "red"]
+
+    def card_faces(top_uv: List[float]) -> Dict[str, Tuple[str, List[float]]]:
+        return {
+            "up": ("cards", top_uv),
+            "down": ("cards", uv_back),
+            "north": ("cards", uv_trim),
+            "south": ("cards", uv_trim),
+            "east": ("cards", uv_trim),
+            "west": ("cards", uv_trim),
+        }
+
+    elems = [
+        make_box([6.25, 8.00, 5.95], [9.35, 8.10, 10.25], card_faces(under_1), rotation=([7.80, 8.05, 8.10], "y", -22.5)),
+        make_box([6.65, 8.08, 5.75], [9.75, 8.18, 10.05], card_faces(under_2), rotation=([8.20, 8.13, 7.90], "y", 22.5)),
+        make_box([6.40, 8.16, 5.80], [9.60, 8.26, 10.20], card_faces(uv_top)),
+    ]
+    return {
+        "textures": {
+            "cards": "fugu_lounge:item/cards_uno_trump",
+            "particle": "fugu_lounge:item/cards_uno_trump",
+        },
+        "elements": elems,
+        "display": default_display(gui_rot=(40, 25, 0), gui_scale=(1.4, 1.4, 1.4)),
+    }
+
+
+def build_card_discard_trump() -> Dict[str, Any]:
+    """3 fanned ivory playing cards (Ace of Spades / Red Heart / Diamond), 0.08u Y stagger, +-22.5 deg."""
+    uv_ace = uv_rect(0, 128, 48, 64)
+    uv_heart = uv_rect(48, 128, 48, 64)
+    uv_diamond = uv_rect(96, 128, 48, 64)
+    uv_back = uv_rect(128, 0, 64, 64)
+    uv_trim = uv_rect(0, 192, 64, 64)
+
+    def card_faces(top_uv: List[float]) -> Dict[str, Tuple[str, List[float]]]:
+        return {
+            "up": ("cards", top_uv),
+            "down": ("cards", uv_back),
+            "north": ("cards", uv_trim),
+            "south": ("cards", uv_trim),
+            "east": ("cards", uv_trim),
+            "west": ("cards", uv_trim),
+        }
+
+    elems = [
+        make_box([6.20, 8.00, 5.95], [9.30, 8.10, 10.25], card_faces(uv_diamond), rotation=([7.75, 8.05, 8.10], "y", -22.5)),
+        make_box([6.70, 8.08, 5.75], [9.80, 8.18, 10.05], card_faces(uv_heart), rotation=([8.25, 8.13, 7.90], "y", 22.5)),
+        make_box([6.40, 8.16, 5.80], [9.60, 8.26, 10.20], card_faces(uv_ace)),
+    ]
+    return {
+        "textures": {
+            "cards": "fugu_lounge:item/cards_uno_trump",
+            "particle": "fugu_lounge:item/cards_uno_trump",
+        },
+        "elements": elems,
+        "display": default_display(gui_rot=(40, 25, 0), gui_scale=(1.4, 1.4, 1.4)),
+    }
+
+
+def build_card_table_item() -> Dict[str, Any]:
+    """Miniature isometric 3D octagonal card table inventory icon in [0..16]."""
+    elems: List[Dict[str, Any]] = []
+    uv_mah = uv_rect(0, 0, 128, 64)
+    uv_brass = uv_rect(0, 64, 128, 32)
+    uv_felt = uv_rect(0, 0, 192, 192)
+    uv_felt_s = uv_rect(200, 16, 48, 48)
+    uv_uno = uv_rect(0, 0, 64, 64)
+    uv_red = uv_rect(0, 64, 48, 64)
+
+    # Mini pedestal + 4 brass feet
+    elems.append(make_box([6.8, 1.6, 6.8], [9.2, 6.4, 9.2], uniform_faces("wood", uv_mah)))
+    for ang in (45.0, -45.0):
+        elems.append(make_box([7.3, 1.0, 4.2], [8.7, 2.0, 11.8], uniform_faces("wood", uv_mah), rotation=([8.0, 1.5, 8.0], "y", ang)))
+        elems.append(make_box([7.2, 0.7, 3.8], [8.8, 1.0, 4.9], uniform_faces("wood", uv_brass), rotation=([8.0, 0.85, 8.0], "y", ang)))
+        elems.append(make_box([7.2, 0.7, 11.1], [8.8, 1.0, 12.2], uniform_faces("wood", uv_brass), rotation=([8.0, 0.85, 8.0], "y", ang)))
+    # Mini octagonal apron & emerald felt top
+    elems.append(make_box([2.2, 6.4, 5.6], [13.8, 7.6, 10.4], uniform_faces("wood", uv_mah)))
+    elems.append(make_box([5.6, 6.4, 2.2], [10.4, 7.6, 2.2 + 3.4], uniform_faces("wood", uv_mah)))
+    elems.append(make_box([5.6, 6.4, 10.4], [10.4, 7.6, 13.8], uniform_faces("wood", uv_mah)))
+    elems.append(make_box([2.28, 6.48, 5.68], [13.72, 7.52, 10.32], uniform_faces("wood", uv_mah), rotation=([8.0, 7.0, 8.0], "y", 45.0)))
+    elems.append(make_box([5.68, 6.48, 2.28], [10.32, 7.52, 13.72], uniform_faces("wood", uv_mah), rotation=([8.0, 7.0, 8.0], "y", 45.0)))
+    # Mini felt
+    elems.append(make_box([2.6, 7.6, 5.8], [13.4, 8.1, 10.2], {**uniform_faces("wood", uv_mah), "up": ("felt", uv_felt)}))
+    elems.append(make_box([5.8, 7.6, 2.6], [10.2, 8.1, 5.8], {**uniform_faces("wood", uv_mah), "up": ("felt", uv_felt_s)}))
+    elems.append(make_box([5.8, 7.6, 10.2], [10.2, 8.1, 13.4], {**uniform_faces("wood", uv_mah), "up": ("felt", uv_felt_s)}))
+    elems.append(make_box([2.68, 7.68, 5.88], [13.32, 8.02, 10.12], {**uniform_faces("wood", uv_mah), "up": ("felt", uv_felt_s)}, rotation=([8.0, 7.85, 8.0], "y", 45.0)))
+    elems.append(make_box([5.88, 7.68, 2.68], [10.12, 8.02, 13.32], {**uniform_faces("wood", uv_mah), "up": ("felt", uv_felt_s)}, rotation=([8.0, 7.85, 8.0], "y", 45.0)))
+    # Mini UNO deck & red card on felt
+    elems.append(make_box([5.2, 8.1, 6.8], [6.8, 8.9, 9.2], {**uniform_faces("cards", uv_rect(64, 0, 64, 64)), "up": ("cards", uv_uno)}))
+    elems.append(make_box([8.4, 8.1, 6.8], [10.0, 8.25, 9.2], {**uniform_faces("cards", uv_rect(0, 192, 64, 64)), "up": ("cards", uv_red)}, rotation=([9.2, 8.175, 8.0], "y", 22.5)))
+
+    return {
+        "textures": {
+            "wood": "fugu_lounge:item/table_wood_brass",
+            "felt": "fugu_lounge:item/card_felt_green",
+            "cards": "fugu_lounge:item/cards_uno_trump",
+            "particle": "fugu_lounge:item/card_felt_green",
+        },
+        "elements": elems,
+        "display": default_display(gui_rot=(32, 45, 0), gui_trans=(0, 2.0, 0), gui_scale=(0.76, 0.76, 0.76)),
+    }
+
+
+def build_poker_table_half(side: str, theme: str) -> Dict[str, Any]:
+    """Luxury oval 3D poker table half (west or east), exact Billiards seam contract.
+
+    West placed at (-0.75, +0.50, 0.0) -> X [-3.04..20.00], seam at x=20.00.
+    East placed at (+0.75, +0.50, 0.0) -> X [-4.00..19.04], seam at x=-4.00.
+    Both span Z [-5.44..21.44]. Floor y=0.00, playing felt y=14.08 (= 0.88m).
+    """
+    assert side in ("west", "east")
+    is_west = (side == "west")
+    elems: List[Dict[str, Any]] = []
+
+    uv_mah = uv_rect(0, 0, 128, 64)
+    uv_wal = uv_rect(128, 0, 128, 64)
+    uv_brass = uv_rect(0, 64, 128, 32)
+    uv_brass_riv = uv_rect(0, 96, 128, 32)
+    uv_well = uv_rect(128, 64, 64, 64)
+    uv_flute = uv_rect(128, 160, 64, 96)
+    uv_leather = uv_rect(0, 128, 128, 128)
+    uv_felt_solid = uv_rect(144, 144, 96, 96)
+    uv_tray_felt = uv_rect(192, 64, 64, 64)
+
+    def felt_uv(x0: float, z0: float, x1: float, z1: float) -> List[float]:
+        if is_west:
+            u0 = (x0 + 0.60) / 20.60 * 8.0
+            u1 = (x1 + 0.60) / 20.60 * 8.0
+        else:
+            u0 = 8.0 + (x0 + 4.00) / 20.60 * 8.0
+            u1 = 8.0 + (x1 + 4.00) / 20.60 * 8.0
+        v0 = (z0 + 3.00) / 22.00 * 8.0
+        v1 = (z1 + 3.00) / 22.00 * 8.0
+        return [round(u0, 4), round(v0, 4), round(u1, 4), round(v1, 4)]
+
+    def add_west_box(
+        f: Sequence[float],
+        t: Sequence[float],
+        faces: Dict[str, Tuple[str, List[float]]],
+        rotation: Optional[Tuple[Sequence[float], str, float]] = None,
+        custom_felt_uv: bool = False,
+    ) -> None:
+        if is_west:
+            elems.append(make_box(f, t, faces, rotation=rotation))
+        else:
+            nf = [16.00 - t[0], f[1], f[2]]
+            nt = [16.00 - f[0], t[1], t[2]]
+            nrot = None
+            if rotation is not None:
+                orig, ax, ang = rotation
+                norig = [16.00 - orig[0], orig[1], orig[2]]
+                nang = -ang if ax in ("y", "z") else ang
+                nrot = (norig, ax, nang)
+            nfaces = dict(faces)
+            if "east" in faces or "west" in faces:
+                if "east" in faces:
+                    nfaces["west"] = faces["east"]
+                if "west" in faces:
+                    nfaces["east"] = faces["west"]
+            if custom_felt_uv:
+                nfaces["up"] = ("felt", felt_uv(nf[0], nf[2], nt[0], nt[2]))
+            elems.append(make_box(nf, nt, nfaces, rotation=nrot))
+
+    # 1. Oval Playing Felt Surface (y=13.52..14.08, EXACT seam at x_w=20.00 / x_e=-4.00)
+    add_west_box(
+        [5.84, 13.52, -3.00], [20.00, 14.08, 19.00],
+        {**uniform_faces("wood", uv_mah), "up": ("felt", felt_uv(5.84, -3.00, 20.00, 19.00))},
+        custom_felt_uv=True,
+    )
+    add_west_box(
+        [-0.60, 13.52, 3.44], [5.84, 14.08, 12.56],
+        {**uniform_faces("wood", uv_mah), "up": ("felt", felt_uv(-0.60, 3.44, 5.84, 12.56))},
+        custom_felt_uv=True,
+    )
+    # NW & SW 45-deg octagonal felt corner wedges (0.08u Y inset -> y=13.60..14.00, zero Z-fighting!)
+    add_west_box(
+        [-0.35, 13.60, -0.54], [8.76, 14.00, 4.66],
+        {**uniform_faces("wood", uv_mah), "up": ("felt", uv_felt_solid)},
+        rotation=([4.205, 13.80, 2.06], "y", 45.0),
+    )
+    add_west_box(
+        [-0.35, 13.60, 11.34], [8.76, 14.00, 16.54],
+        {**uniform_faces("wood", uv_mah), "up": ("felt", uv_felt_solid)},
+        rotation=([4.205, 13.80, 13.94], "y", -45.0),
+    )
+
+    # 2. Plush Dark Burgundy-Espresso Stitched Padded Leather Oval Armrest Rail (y=13.70..15.22)
+    # North straight rail & top cushion bolster
+    add_west_box([4.83, 13.70, -5.44], [20.00, 15.05, -3.00], uniform_faces("felt", uv_leather))
+    add_west_box([4.83, 15.05, -5.12], [20.00, 15.22, -3.32], uniform_faces("felt", uv_leather))
+    # South straight rail & top cushion bolster
+    add_west_box([4.83, 13.70, 19.00], [20.00, 15.05, 21.44], uniform_faces("felt", uv_leather))
+    add_west_box([4.83, 15.05, 19.32], [20.00, 15.22, 21.12], uniform_faces("felt", uv_leather))
+    # End straight rail & top cushion bolster
+    add_west_box([-3.04, 13.70, 2.43], [-0.60, 15.05, 13.57], uniform_faces("felt", uv_leather))
+    add_west_box([-2.72, 15.05, 2.43], [-0.92, 15.22, 13.57], uniform_faces("felt", uv_leather))
+    # NW diagonal rail & bolster (0.08u Y inset -> 13.78..14.97 and 14.97..15.14)
+    add_west_box(
+        [-3.55, 13.78, -1.86], [7.07, 14.97, 0.58],
+        uniform_faces("felt", uv_leather),
+        rotation=([1.76, 14.375, -0.64], "y", 45.0),
+    )
+    add_west_box(
+        [-3.55, 14.97, -1.54], [7.07, 15.14, 0.26],
+        uniform_faces("felt", uv_leather),
+        rotation=([1.76, 15.055, -0.64], "y", 45.0),
+    )
+    # SW diagonal rail & bolster
+    add_west_box(
+        [-3.55, 13.78, 15.42], [7.07, 14.97, 17.86],
+        uniform_faces("felt", uv_leather),
+        rotation=([1.76, 14.375, 16.64], "y", -45.0),
+    )
+    add_west_box(
+        [-3.55, 14.97, 15.74], [7.07, 15.14, 17.54],
+        uniform_faces("felt", uv_leather),
+        rotation=([1.76, 15.055, 16.64], "y", -45.0),
+    )
+
+    # 3. 3 Recessed Brushed-Brass Cup Holders per half (6 total cleanly spaced around the oval!)
+    for chx, chz in ((8.20, -4.22), (8.20, 20.22), (-1.82, 8.00)):
+        add_west_box([chx - 0.52, 15.22, chz - 0.52], [chx + 0.52, 15.28, chz + 0.52], uniform_faces("wood", uv_well))
+        add_west_box([chx - 0.72, 15.22, chz - 0.72], [chx + 0.72, 15.36, chz - 0.52], uniform_faces("wood", uv_brass))
+        add_west_box([chx - 0.72, 15.22, chz + 0.52], [chx + 0.72, 15.36, chz + 0.72], uniform_faces("wood", uv_brass))
+        add_west_box([chx - 0.72, 15.22, chz - 0.52], [chx - 0.52, 15.36, chz + 0.52], uniform_faces("wood", uv_brass))
+        add_west_box([chx + 0.52, 15.22, chz - 0.52], [chx + 0.72, 15.36, chz + 0.52], uniform_faces("wood", uv_brass))
+
+    # 4. Sculpted Mahogany Dealer Chip Tray Recessed on North Straight Edge (x_w=[15.20..20.00] | x_e=[-4.00..0.80])
+    add_west_box([15.20, 14.08, -3.00], [20.00, 14.42, -1.25], uniform_faces("wood", uv_mah))
+    add_west_box([15.48, 14.42, -2.84], [20.00, 14.54, -1.41], uniform_faces("chips", uv_tray_felt))
+    # Colorful stacked bank chip tubes inside tray (3 slots per half = 6 tubes total)
+    tray_tubes = [
+        (15.75, 16.75, uv_rect(0, 128, 48, 128), uv_rect(0, 0, 64, 64)),
+        (17.15, 18.15, uv_rect(48, 128, 48, 128), uv_rect(64, 0, 64, 64)),
+        (18.55, 19.55, uv_rect(144, 128, 48, 128), uv_rect(192, 0, 64, 64)),
+    ]
+    for tx0, tx1, uv_tside, uv_ttop in tray_tubes:
+        add_west_box(
+            [tx0, 14.54, -2.62], [tx1, 14.88, -1.62],
+            {**uniform_faces("chips", uv_tside), "up": ("chips", uv_ttop), "east": ("chips", uv_ttop), "west": ("chips", uv_ttop)},
+        )
+
+    # 5. Mahogany & Walnut Oval Cabinet Apron + Brass Trim (y=11.00..13.52)
+    add_west_box([5.40, 11.20, -4.60], [20.00, 13.52, 20.60], uniform_faces("wood", uv_mah))
+    add_west_box([-2.20, 11.20, 2.80], [5.40, 13.52, 13.20], uniform_faces("wood", uv_mah))
+    add_west_box(
+        [-3.00, 11.28, -1.35], [6.60, 13.44, 0.90],
+        uniform_faces("wood", uv_wal),
+        rotation=([1.80, 12.36, -0.22], "y", 45.0),
+    )
+    add_west_box(
+        [-3.00, 11.28, 15.10], [6.60, 13.44, 17.35],
+        uniform_faces("wood", uv_wal),
+        rotation=([1.80, 12.36, 16.22], "y", -45.0),
+    )
+    # Lower brass apron molding (y=10.90..11.20)
+    add_west_box([5.40, 10.90, -4.72], [20.00, 11.20, 20.72], uniform_faces("wood", uv_brass))
+    add_west_box([-2.32, 10.90, 2.80], [5.40, 11.20, 13.20], uniform_faces("wood", uv_brass))
+    # Walnut inlay panels on straight North & South apron
+    add_west_box([7.80, 11.65, -4.74], [18.20, 13.15, -4.60], uniform_faces("wood", uv_wal))
+    add_west_box([7.80, 11.65, 20.60], [18.20, 13.15, 20.74], uniform_faces("wood", uv_wal))
+    add_west_box([8.40, 11.95, -4.83], [17.60, 12.85, -4.74], uniform_faces("wood", uv_brass))
+    add_west_box([8.40, 11.95, 20.74], [17.60, 12.85, 20.83], uniform_faces("wood", uv_brass))
+
+    # 6. Heavy Turned Double-Pedestal Walnut Legs, Arched Stretcher & Brass Footrest (y=0.0..10.90)
+    px_c = 8.00
+    # Trestle feet resting flush at y=0.00
+    add_west_box([px_c - 1.65, 0.00, 1.50], [px_c + 1.65, 0.45, 4.10], uniform_faces("wood", uv_brass))
+    add_west_box([px_c - 1.65, 0.00, 11.90], [px_c + 1.65, 0.45, 14.50], uniform_faces("wood", uv_brass))
+    add_west_box([px_c - 1.50, 0.45, 1.85], [px_c + 1.50, 1.85, 14.15], uniform_faces("wood", uv_wal))
+    add_west_box([px_c - 1.80, 1.85, 5.80], [px_c + 1.80, 2.65, 10.20], uniform_faces("wood", uv_mah))
+    # Brass bottom pedestal collar
+    add_west_box([px_c - 2.00, 2.65, 6.00], [px_c + 2.00, 3.25, 10.00], uniform_faces("wood", uv_brass))
+    # Turned fluted walnut column (0 deg + 45 deg)
+    add_west_box([px_c - 1.75, 3.25, 6.25], [px_c + 1.75, 10.10, 9.75], uniform_faces("wood", uv_flute))
+    add_west_box(
+        [px_c - 1.67, 3.33, 6.33], [px_c + 1.67, 10.02, 9.67],
+        uniform_faces("wood", uv_flute),
+        rotation=([px_c, 6.675, 8.00], "y", 45.0),
+    )
+    # Upper brass & mahogany pedestal capital
+    add_west_box([px_c - 2.05, 10.10, 5.95], [px_c + 2.05, 10.90, 10.05], uniform_faces("wood", uv_brass_riv))
+
+    # Arched mahogany stretcher beam connecting West & East pedestals across seam x_w=20.00 / x_e=-4.00
+    add_west_box([px_c + 1.75, 3.25, 7.20], [16.20, 4.35, 8.80], uniform_faces("wood", uv_mah))
+    add_west_box([16.20, 3.70, 7.15], [20.00, 4.95, 8.85], uniform_faces("wood", uv_mah))
+    add_west_box([18.80, 4.95, 7.35], [20.00, 5.30, 8.65], uniform_faces("wood", uv_brass))
+
+    # Polished brass footrest bar spanning strictly BETWEEN West & East pedestals (zero protruding ends!)
+    for fz_bar, fz_s0, fz_s1 in ((1.05, 1.35, 1.85), (14.95, 14.15, 14.65)):
+        # Brass strut connecting trestle base (z=1.85/14.15) to footrest bar
+        add_west_box([px_c - 0.32, 0.95, fz_s0], [px_c + 0.32, 1.45, fz_s1], uniform_faces("wood", uv_brass))
+        # Brass socket collar anchored on pedestal centerline (within [6.50..9.50] trestle span)
+        add_west_box([px_c - 0.55, 0.85, fz_bar - 0.40], [px_c + 0.55, 1.55, fz_bar + 0.40], uniform_faces("wood", uv_brass_riv))
+        # Horizontal brass footrest bar strictly between pedestals (x_w=8.55..20.00 | x_e=-4.00..7.45)
+        add_west_box([px_c + 0.55, 0.95, fz_bar - 0.30], [20.00, 1.45, fz_bar + 0.30], uniform_faces("wood", uv_brass))
+
+    return {
+        "textures": {
+            "wood": "fugu_lounge:item/table_wood_brass",
+            "felt": f"fugu_lounge:item/poker_felt_{theme}",
+            "chips": "fugu_lounge:item/poker_chips_dealer",
+            "particle": f"fugu_lounge:item/poker_felt_{theme}",
+        },
+        "elements": elems,
+        "display": default_display(gui_scale=(0.32, 0.32, 0.32), tp_scale=(0.18, 0.18, 0.18), fp_scale=(0.22, 0.22, 0.22)),
+    }
+
+
+def build_poker_chip_pot(tier: str) -> Dict[str, Any]:
+    """3D clay casino chip pot towers (low=2, mid=5, high=9), bottom at y=8.0."""
+    assert tier in ("low", "mid", "high")
+    chip_top_uvs = {
+        "red": uv_rect(0, 0, 64, 64),
+        "blue": uv_rect(64, 0, 64, 64),
+        "green": uv_rect(128, 0, 64, 64),
+        "gold": uv_rect(192, 0, 64, 64),
+        "black": uv_rect(0, 64, 64, 64),
+    }
+    chip_side_uvs = {
+        "red": uv_rect(0, 128, 48, 128),
+        "blue": uv_rect(48, 128, 48, 128),
+        "green": uv_rect(96, 128, 48, 128),
+        "gold": uv_rect(144, 128, 48, 128),
+        "black": uv_rect(192, 128, 48, 128),
+    }
+    # (cx, cz, height, color) - every stack kept cleanly separated (no clipping)
+    if tier == "low":
+        stacks = [
+            (7.05, 7.80, 0.85, "red"),
+            (8.95, 8.20, 0.55, "blue"),
+        ]
+    elif tier == "mid":
+        stacks = [
+            (6.30, 7.50, 1.05, "red"),
+            (8.05, 6.80, 1.35, "blue"),
+            (9.80, 7.60, 0.85, "green"),
+            (7.05, 9.25, 1.20, "gold"),
+            (9.05, 9.40, 0.70, "red"),
+        ]
+    else:
+        stacks = [
+            (6.30, 5.95, 1.35, "red"),
+            (8.00, 5.80, 1.85, "blue"),
+            (9.70, 5.95, 1.55, "green"),
+            (5.60, 7.75, 1.20, "gold"),
+            (7.35, 7.65, 2.35, "black"),
+            (9.05, 7.65, 2.05, "gold"),
+            (10.75, 7.80, 1.30, "red"),
+            (6.55, 9.50, 1.65, "blue"),
+            (8.35, 9.55, 1.80, "green"),
+        ]
+
+    elems: List[Dict[str, Any]] = []
+    r = 0.68
+    for cx, cz, h, col in stacks:
+        uv_t = chip_top_uvs[col]
+        # Crop vertical side UV proportionally to stack height so individual chip stripes stay crisp!
+        crop_h = max(16, min(128, int(round(h * 52.0))))
+        uv_s = uv_rect(chip_side_uvs[col][0] * 16.0, 128, 48, crop_h)
+        faces = {**uniform_faces("chips", uv_s), "up": ("chips", uv_t), "down": ("chips", uv_t)}
+        elems.append(make_box([cx - r, 8.00, cz - r], [cx + r, 8.00 + h, cz + r], faces))
+        elems.append(make_box(
+            [cx - r * 0.96, 8.08, cz - r * 0.96], [cx + r * 0.96, 8.00 + h - 0.08, cz + r * 0.96],
+            faces,
+            rotation=([cx, 8.00 + h * 0.5, cz], "y", 45.0),
+        ))
+
+    return {
+        "textures": {
+            "chips": "fugu_lounge:item/poker_chips_dealer",
+            "particle": "fugu_lounge:item/poker_chips_dealer",
+        },
+        "elements": elems,
+        "display": default_display(gui_rot=(35, 35, 0), gui_scale=(1.25, 1.25, 1.25)),
+    }
+
+
+def build_poker_community_cards() -> Dict[str, Any]:
+    """5 crisp ivory playing cards laid neatly in a row across felt center, bottom at y=8.0."""
+    card_uvs = [
+        uv_rect(0, 128, 48, 64),    # A spades
+        uv_rect(48, 128, 48, 64),   # Q hearts
+        uv_rect(96, 128, 48, 64),   # K diamonds
+        uv_rect(144, 128, 48, 64),  # J clubs
+        uv_rect(192, 128, 48, 64),  # 10 spades
+    ]
+    uv_back = uv_rect(128, 0, 64, 64)
+    uv_trim = uv_rect(0, 192, 64, 64)
+
+    elems: List[Dict[str, Any]] = []
+    for idx, cuv in enumerate(card_uvs):
+        cx = 2.60 + idx * 2.70
+        elems.append(make_box(
+            [cx - 1.05, 8.00, 6.50], [cx + 1.05, 8.12, 9.50],
+            {
+                "up": ("cards", cuv),
+                "down": ("cards", uv_back),
+                "north": ("cards", uv_trim),
+                "south": ("cards", uv_trim),
+                "east": ("cards", uv_trim),
+                "west": ("cards", uv_trim),
+            },
+        ))
+
+    return {
+        "textures": {
+            "cards": "fugu_lounge:item/cards_uno_trump",
+            "particle": "fugu_lounge:item/cards_uno_trump",
+        },
+        "elements": elems,
+        "display": default_display(gui_rot=(45, 15, 0), gui_scale=(0.9, 0.9, 0.9)),
+    }
+
+
+def build_poker_dealer_button() -> Dict[str, Any]:
+    """Crisp octagonal ivory & gold 'D' dealer puck sitting cleanly on felt, bottom at y=8.0."""
+    uv_top = uv_rect(64, 64, 64, 64)
+    uv_side = uv_rect(128, 64, 64, 64)
+    faces = {**uniform_faces("chips", uv_side), "up": ("chips", uv_top), "down": ("chips", uv_top)}
+    elems = [
+        make_box([6.85, 8.00, 6.85], [9.15, 8.32, 9.15], faces),
+        make_box([6.92, 8.08, 6.92], [9.08, 8.24, 9.08], faces, rotation=([8.0, 8.16, 8.0], "y", 45.0)),
+    ]
+    return {
+        "textures": {
+            "chips": "fugu_lounge:item/poker_chips_dealer",
+            "particle": "fugu_lounge:item/poker_chips_dealer",
+        },
+        "elements": elems,
+        "display": default_display(gui_rot=(40, 20, 0), gui_scale=(1.8, 1.8, 1.8)),
+    }
+
+
+def build_poker_table_item() -> Dict[str, Any]:
+    """Miniature luxury oval poker table inventory icon with chips & cards in [0..16]."""
+    elems: List[Dict[str, Any]] = []
+    uv_mah = uv_rect(0, 0, 128, 64)
+    uv_brass = uv_rect(0, 64, 128, 32)
+    uv_felt = uv_rect(0, 0, 256, 128)
+    uv_felt_s = uv_rect(144, 144, 96, 96)
+    uv_leather = uv_rect(0, 128, 128, 128)
+    uv_card = uv_rect(0, 128, 48, 64)
+
+    # Mini double pedestals & stretcher
+    for px in (4.5, 11.5):
+        elems.append(make_box([px - 0.6, 1.5, 5.2], [px + 0.6, 2.2, 10.8], uniform_faces("wood", uv_brass)))
+        elems.append(make_box([px - 0.8, 2.2, 7.2], [px + 0.8, 6.2, 8.8], uniform_faces("wood", uv_mah)))
+    elems.append(make_box([4.5, 3.0, 7.5], [11.5, 3.8, 8.5], uniform_faces("wood", uv_mah)))
+    # Mini oval apron + green poker felt
+    elems.append(make_box([2.2, 6.2, 4.2], [13.8, 7.5, 11.8], uniform_faces("wood", uv_mah)))
+    elems.append(make_box([1.2, 6.2, 5.8], [2.2, 7.5, 10.2], uniform_faces("wood", uv_mah)))
+    elems.append(make_box([13.8, 6.2, 5.8], [14.8, 7.5, 10.2], uniform_faces("wood", uv_mah)))
+    elems.append(make_box([2.2, 7.5, 4.4], [13.8, 8.0, 11.6], {**uniform_faces("wood", uv_mah), "up": ("felt", uv_felt)}))
+    elems.append(make_box([1.4, 7.5, 5.8], [2.2, 8.0, 10.2], {**uniform_faces("wood", uv_mah), "up": ("felt", uv_felt_s)}))
+    elems.append(make_box([13.8, 7.5, 5.8], [14.6, 8.0, 10.2], {**uniform_faces("wood", uv_mah), "up": ("felt", uv_felt_s)}))
+    # Mini burgundy leather oval rail (cleanly exterior to felt, zero overlap)
+    elems.append(make_box([2.0, 7.8, 3.4], [14.0, 8.8, 4.4], uniform_faces("felt", uv_leather)))
+    elems.append(make_box([2.0, 7.8, 11.6], [14.0, 8.8, 12.6], uniform_faces("felt", uv_leather)))
+    elems.append(make_box([0.6, 7.8, 5.4], [1.4, 8.8, 10.6], uniform_faces("felt", uv_leather)))
+    elems.append(make_box([14.6, 7.8, 5.4], [15.4, 8.8, 10.6], uniform_faces("felt", uv_leather)))
+    for ang, cx_r, cz_r in ((45.0, 1.9, 4.7), (-45.0, 1.9, 11.3), (-45.0, 14.1, 4.7), (45.0, 14.1, 11.3)):
+        elems.append(make_box([cx_r - 1.4, 7.88, cz_r - 0.5], [cx_r + 1.4, 8.72, cz_r + 0.5], uniform_faces("felt", uv_leather), rotation=([cx_r, 8.3, cz_r], "y", ang)))
+    # Mini community cards & chip stacks on felt
+    for ci in range(3):
+        cx_c = 6.2 + ci * 1.4
+        elems.append(make_box([cx_c, 8.0, 7.2], [cx_c + 0.9, 8.15, 8.8], {**uniform_faces("cards", uv_rect(0, 192, 64, 64)), "up": ("cards", uv_card)}))
+    elems.append(make_box([3.6, 8.0, 7.3], [4.5, 8.8, 8.2], {**uniform_faces("chips", uv_rect(0, 128, 48, 128)), "up": ("chips", uv_rect(0, 0, 64, 64))}))
+    elems.append(make_box([11.5, 8.0, 7.6], [12.4, 9.0, 8.5], {**uniform_faces("chips", uv_rect(144, 128, 48, 128)), "up": ("chips", uv_rect(192, 0, 64, 64))}))
+
+    return {
+        "textures": {
+            "wood": "fugu_lounge:item/table_wood_brass",
+            "felt": "fugu_lounge:item/poker_felt_green",
+            "cards": "fugu_lounge:item/cards_uno_trump",
+            "chips": "fugu_lounge:item/poker_chips_dealer",
+            "particle": "fugu_lounge:item/poker_felt_green",
+        },
+        "elements": elems,
+        "display": default_display(gui_rot=(32, 45, 0), gui_trans=(0, 1.8, 0), gui_scale=(0.74, 0.74, 0.74)),
+    }
+
+
 # ---------------------------------------------------------------------------
 # Self-Validation
 # ---------------------------------------------------------------------------
@@ -2085,6 +3200,72 @@ def render_previews(renderer: SceneRenderer) -> None:
 
     p_sheet.save(SPIKE_DIR / "preview-props-3d.png")
 
+    # ------------------------------------------------------------------
+    # 4. preview-cards-poker-3d.png (1280x1020)
+    # ------------------------------------------------------------------
+    cp_sheet, cp_draw = _studio_canvas(
+        1280, 1020,
+        "FUGU LOUNGE 3D - CARD TABLE & DEDICATED POKER TABLE (B-191)",
+        "Octagonal 2x2 Card Table | 3x2 Oval Poker Table (West+East Seamless Seam) | UNO / Trump / Chips / Dealer D",
+    )
+
+    card_scene_green: List[Tuple[str, Vec3, float, Vec3]] = [
+        ("card_table_green", (0.0, 0.50, 0.0), 1.0, (0, 0, 0)),
+        ("card_deck_uno", (-0.18, 0.88, -0.05), 1.0, (0, 12, 0)),
+        ("card_discard_uno_red", (0.18, 0.88, 0.05), 1.0, (0, -8, 0)),
+    ]
+    v_ctg = renderer.render(card_scene_green, (600, 440), yaw_deg=32.0, pitch_deg=27.0, scale_px_per_block=175.0, look_at_blocks=(0.0, 0.56, 0.0))
+    _draw_panel(cp_sheet, cp_draw, 20, 60, 600, 440, "CARD TABLE (GREEN) + UNO DECK & FANNED DISCARD", v_ctg)
+
+    card_scene_wine: List[Tuple[str, Vec3, float, Vec3]] = [
+        ("card_table_wine", (0.0, 0.50, 0.0), 1.0, (0, 0, 0)),
+        ("card_deck_trump", (-0.18, 0.88, -0.05), 1.0, (0, -10, 0)),
+        ("card_discard_trump", (0.18, 0.88, 0.05), 1.0, (0, 8, 0)),
+    ]
+    v_ctw = renderer.render(card_scene_wine, (620, 440), yaw_deg=-32.0, pitch_deg=27.0, scale_px_per_block=175.0, look_at_blocks=(0.0, 0.56, 0.0))
+    _draw_panel(cp_sheet, cp_draw, 640, 60, 620, 440, "CARD TABLE (WINE) + TRUMP DECK & FANNED DISCARD", v_ctw)
+
+    def poker_scene(theme: str, chip_model: str, dealer_x: float) -> List[Tuple[str, Vec3, float, Vec3]]:
+        return [
+            (f"poker_table_west_{theme}", (-0.75, 0.50, 0.0), 1.0, (0, 0, 0)),
+            (f"poker_table_east_{theme}", (0.75, 0.50, 0.0), 1.0, (0, 0, 0)),
+            ("poker_community_cards", (0.0, 0.88, 0.06), 1.0, (0, 0, 0)),
+            (chip_model, (0.0, 0.88, -0.22), 1.0, (0, 0, 0)),
+            ("poker_dealer_button", (dealer_x, 0.88, 0.30), 1.0, (0, 0, 0)),
+        ]
+
+    v_pkg = renderer.render(poker_scene("green", "poker_chip_pot_high", -0.45), (600, 480), yaw_deg=24.0, pitch_deg=28.0, scale_px_per_block=146.0, look_at_blocks=(0.0, 0.54, 0.0))
+    _draw_panel(cp_sheet, cp_draw, 20, 520, 600, 480, "POKER TABLE (GREEN): WEST+EAST SEAM, LEATHER RAIL & PROPS", v_pkg)
+
+    v_pkn = renderer.render(poker_scene("navy", "poker_chip_pot_mid", 0.45), (620, 245), yaw_deg=-26.0, pitch_deg=30.0, scale_px_per_block=118.0, look_at_blocks=(0.0, 0.54, 0.0))
+    _draw_panel(cp_sheet, cp_draw, 640, 520, 620, 245, "POKER TABLE (NAVY): SEAMLESS OVAL + DEALER TRAY & FOOTREST", v_pkn)
+
+    # Bottom-right showcase grid: 8 close-up prop & inventory items
+    box_x, box_y, box_w, box_h = 640, 775, 620, 225
+    cp_draw.rectangle([box_x, box_y, box_x + box_w - 1, box_y + box_h - 1], fill=hexc("#27201E"), outline=hexc("#6B4E35"), width=1)
+    cp_draw.rectangle([box_x + 1, box_y + 1, box_x + box_w - 2, box_y + 22], fill=hexc("#161210", 200))
+    cp_draw.text((box_x + 10, box_y + 5), "CLOSE-UP: CHIPS (LOW/MID/HIGH), DEALER D, DECKS & GUI ITEMS", fill=hexc("#F3E8D2"))
+    showcase_items = [
+        ("poker_chip_pot_low", "pot_low", 260.0, 0.02),
+        ("poker_chip_pot_mid", "pot_mid", 230.0, 0.03),
+        ("poker_chip_pot_high", "pot_high", 210.0, 0.04),
+        ("poker_dealer_button", "dealer_D", 320.0, 0.0),
+        ("card_deck_uno", "deck_uno", 220.0, 0.02),
+        ("card_deck_trump", "deck_trump", 220.0, 0.02),
+        ("card_table_item", "card_item", 118.0, -0.18),
+        ("poker_table_item", "poker_item", 118.0, -0.15),
+    ]
+    cw, ch = 150, 96
+    for idx, (mid, lbl, sc, ly) in enumerate(showcase_items):
+        ri, ci = divmod(idx, 4)
+        cx0 = box_x + 10 + ci * cw
+        cy0 = box_y + 26 + ri * ch
+        vi = renderer.render([(mid, (0.0, 0.0, 0.0), 1.0, (0, 0, 0))], (cw, ch), yaw_deg=32.0, pitch_deg=30.0, scale_px_per_block=sc, look_at_blocks=(0.0, ly, 0.0))
+        cp_sheet.alpha_composite(vi, (cx0, cy0))
+        cp_draw.text((cx0 + 4, cy0 + 2), lbl, fill=hexc("#E2D4C0"))
+
+    cp_sheet.save(SPIKE_DIR / "preview-cards-poker-3d.png")
+
 
 # ---------------------------------------------------------------------------
 # Main Generator Entry
@@ -2129,8 +3310,13 @@ def main() -> None:
     for dc in DART_ARROW_THEMES:
         save_tex(f"dart_arrow_{dc}", generate_dart_arrow_texture(dc))
     save_tex("dart_reticle", generate_reticle_texture())
+    for th in FELT_THEMES:
+        save_tex(f"card_felt_{th}", generate_card_felt_texture(th))
+        save_tex(f"poker_felt_{th}", generate_poker_felt_texture(th))
+    save_tex("cards_uno_trump", generate_cards_atlas_texture())
+    save_tex("poker_chips_dealer", generate_poker_chips_texture())
 
-    # 3. Generate all 32 item definitions + 3D models
+    # 3. Generate all item definitions + 3D models (32 B-182 + 24 B-191 = 56 total)
     models: Dict[str, Dict[str, Any]] = {}
     for th in ("green", "navy", "wine"):
         models[f"billiard_table_west_{th}"] = build_billiard_table_half("west", th)
@@ -2145,6 +3331,23 @@ def main() -> None:
     models["dart_reticle"] = build_dart_reticle()
     models["billiard_item"] = build_billiard_item()
     models["dart_item"] = build_dart_item()
+
+    # B-191 Card Table & Dedicated Poker Table Models (24 new models)
+    for th in ("green", "navy", "wine"):
+        models[f"card_table_{th}"] = build_card_table(th)
+        models[f"poker_table_west_{th}"] = build_poker_table_half("west", th)
+        models[f"poker_table_east_{th}"] = build_poker_table_half("east", th)
+    models["card_deck_uno"] = build_card_deck("uno")
+    models["card_deck_trump"] = build_card_deck("trump")
+    for uc in ("red", "blue", "green", "yellow", "wild"):
+        models[f"card_discard_uno_{uc}"] = build_card_discard_uno(uc)
+    models["card_discard_trump"] = build_card_discard_trump()
+    models["card_table_item"] = build_card_table_item()
+    for tier in ("low", "mid", "high"):
+        models[f"poker_chip_pot_{tier}"] = build_poker_chip_pot(tier)
+    models["poker_community_cards"] = build_poker_community_cards()
+    models["poker_dealer_button"] = build_poker_dealer_button()
+    models["poker_table_item"] = build_poker_table_item()
 
     for item_id, model_data in models.items():
         write_json(ITEMS_DIR / f"{item_id}.json", {

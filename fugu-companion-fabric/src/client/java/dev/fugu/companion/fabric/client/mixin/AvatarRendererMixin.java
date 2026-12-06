@@ -37,7 +37,7 @@ public abstract class AvatarRendererMixin<AvatarlikeEntity extends Avatar & Clie
     @Inject(method = "<init>", at = @At("TAIL"))
     private void fugu$addPetBackAccessoryLayer(
             EntityRendererProvider.Context context, boolean slim, CallbackInfo ci) {
-        this.addLayer(new PetBackAccessoryLayer(this));
+        this.addLayer(new PetBackAccessoryLayer(this, context.getModelSet()));
     }
     @Inject(
             method =

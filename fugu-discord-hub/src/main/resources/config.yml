@@ -17,6 +17,19 @@ emoji-enabled: true
 emoji-animated-default: true
 emoji-max-fps: 15
 emoji-max-frames: 32
+# Optional Discord Guild ID (17-20 digits) to pin custom emojis to a single server.
+# Blank = DiscordSRV main guild only (never scans other guilds). Invalid/missing pinned guild = empty (fail-closed).
+emoji-guild-id: ""
+# Optional Discord TextChannel ID (17-20 digits) dedicated to server lifecycle & player event logs
+# (join, first-join, leave, death, advancement, startup/shutdown).
+# Blank = disabled (DiscordSRV default behavior). Invalid/missing channel = fail-closed (never falls back to chat channel).
+event-log-channel-id: ""
+event-log-join: true
+event-log-first-join: true
+event-log-leave: true
+event-log-death: true
+event-log-achievement: true
+event-log-server-lifecycle: true
 # I-002 public chat summary. Off when the key file is missing.
 summary-enabled: true
 summary-offline-hours: 1

@@ -2,6 +2,7 @@ package dev.fugu.companion.client.combat;
 
 import dev.fugu.companion.client.combat.CombatHudLayout.HudPart;
 import dev.fugu.companion.client.combat.CombatHudLayout.HudPartConfig;
+import dev.fugu.companion.client.jukebox.JukeboxHudStyle;
 import java.io.IOException;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
@@ -57,6 +58,10 @@ public final class CombatClientSettings {
     private HintMode hintMode = HintMode.FULL;
     private boolean autoSwitchPerspective = true;
     private boolean showInventoryStatsOverlay = true;
+    private JukeboxHudStyle jukeboxHudStyle = JukeboxHudStyle.STONE_FULL;
+    private boolean jukeboxHudShowCover = true;
+    private boolean jukeboxHudShowVisualizer = true;
+    private boolean jukeboxHudCustomPosition = false;
     private final EnumMap<HudPart, HudPartConfig> hudLayouts = createDefaultHudLayouts();
     private Path file;
     private boolean loaded;
@@ -129,6 +134,10 @@ public final class CombatClientSettings {
                     parseBoolean(p.getProperty("autoSwitchPerspective"), true);
             showInventoryStatsOverlay =
                     parseBoolean(p.getProperty("showInventoryStatsOverlay"), true);
+            jukeboxHudStyle = JukeboxHudStyle.fromKey(p.getProperty("jukeboxHudStyle"));
+            jukeboxHudShowCover = parseBoolean(p.getProperty("jukeboxHudShowCover"), true);
+            jukeboxHudShowVisualizer = parseBoolean(p.getProperty("jukeboxHudShowVisualizer"), true);
+            jukeboxHudCustomPosition = parseBoolean(p.getProperty("jukeboxHudCustomPosition"), false);
             for (HudPart part : HudPart.values()) {
                 hudLayouts.put(part, parseHudPart(p, part));
             }
@@ -356,12 +365,92 @@ public final class CombatClientSettings {
         return hudLayout(part);
     }
 
+    public synchronized JukeboxHudStyle jukeboxHudStyle() {
+        return jukeboxHudStyle;
+    }
+
+    public synchronized boolean jukeboxHudShowCover() {
+        return jukeboxHudShowCover;
+    }
+
+    public synchronized boolean jukeboxHudShowVisualizer() {
+        return jukeboxHudShowVisualizer;
+    }
+
+    public synchronized boolean jukeboxHudCustomPosition() {
+        return jukeboxHudCustomPosition;
+    }
+
+    public synchronized void setJukeboxHudStyle(JukeboxHudStyle style) {
+        if (style != null && this.jukeboxHudStyle != style) {
+            this.jukeboxHudStyle = style;
+            save();
+        }
+    }
+
+    public synchronized JukeboxHudStyle cycleJukeboxHudStyle() {
+        this.jukeboxHudStyle = this.jukeboxHudStyle.next();
+        save();
+        return this.jukeboxHudStyle;
+    }
+
+    public synchronized void setJukeboxHudShowCover(boolean value) {
+        if (this.jukeboxHudShowCover != value) {
+            this.jukeboxHudShowCover = value;
+            save();
+        }
+    }
+
+    public synchronized boolean toggleJukeboxHudShowCover() {
+        this.jukeboxHudShowCover = !this.jukeboxHudShowCover;
+        save();
+        return this.jukeboxHudShowCover;
+    }
+
+    public synchronized void setJukeboxHudShowVisualizer(boolean value) {
+        if (this.jukeboxHudShowVisualizer != value) {
+            this.jukeboxHudShowVisualizer = value;
+            save();
+        }
+    }
+
+    public synchronized boolean toggleJukeboxHudShowVisualizer() {
+        this.jukeboxHudShowVisualizer = !this.jukeboxHudShowVisualizer;
+        save();
+        return this.jukeboxHudShowVisualizer;
+    }
+
+    public synchronized void setJukeboxHudCustomPosition(boolean value) {
+        if (this.jukeboxHudCustomPosition != value) {
+            this.jukeboxHudCustomPosition = value;
+            save();
+        }
+    }
+
+    public synchronized boolean toggleJukeboxHudCustomPosition() {
+        this.jukeboxHudCustomPosition = !this.jukeboxHudCustomPosition;
+        save();
+        return this.jukeboxHudCustomPosition;
+    }
+
+    public synchronized void setJukeboxHudCustomPositionTransient(boolean value) {
+        this.jukeboxHudCustomPosition = value;
+    }
+
     public synchronized HudPartConfig setHudPosition(HudPart part, float xRatio, float yRatio) {
         if (part == null) {
             return HudPart.SKILL_BAR.defaultConfig();
         }
-        HudPartConfig current = hudLayout(part);
-        setHudLayout(part, current.withPosition(xRatio, yRatio));
+        HudPartConfig next = hudLayout(part).withPosition(xRatio, yRatio);
+        boolean changed = !next.equals(hudLayouts.get(part));
+        hudLayouts.put(part, next);
+        if (part == HudPart.JUKEBOX_HUD && !this.jukeboxHudCustomPosition) {
+            this.jukeboxHudCustomPosition = true;
+            changed = true;
+        }
+        if (changed) {
+            save();
+        }
         return hudLayout(part);
     }
 
@@ -372,6 +461,9 @@ public final class CombatClientSettings {
         }
         HudPartConfig next = hudLayout(part).withPosition(xRatio, yRatio);
         hudLayouts.put(part, next);
+        if (part == HudPart.JUKEBOX_HUD) {
+            this.jukeboxHudCustomPosition = true;
+        }
         return next;
     }
 
@@ -383,16 +475,21 @@ public final class CombatClientSettings {
         if (part == null) {
             return HudPart.SKILL_BAR.defaultConfig();
         }
-        HudPartConfig current = hudLayout(part);
-        setHudLayout(part, current.withPosition(xRatio, current.yRatio()));
-        return hudLayout(part);
+        return setHudPosition(part, xRatio, hudLayout(part).yRatio());
     }
 
     public synchronized void resetHudPart(HudPart part) {
         if (part == null) {
             return;
         }
-        setHudLayout(part, part.defaultConfig());
+        boolean changed = !part.defaultConfig().equals(hudLayouts.get(part));
+        hudLayouts.put(part, part.defaultConfig());
+        if (part == HudPart.JUKEBOX_HUD) {
+            changed |= resetJukeboxHudCustomizations();
+        }
+        if (changed) {
+            save();
+        }
     }
 
     public synchronized void resetAllHudLayouts() {
@@ -404,9 +501,31 @@ public final class CombatClientSettings {
                 changed = true;
             }
         }
+        changed |= resetJukeboxHudCustomizations();
         if (changed) {
             save();
         }
+    }
+
+    private boolean resetJukeboxHudCustomizations() {
+        boolean changed = false;
+        if (jukeboxHudStyle != JukeboxHudStyle.STONE_FULL) {
+            jukeboxHudStyle = JukeboxHudStyle.STONE_FULL;
+            changed = true;
+        }
+        if (!jukeboxHudShowCover) {
+            jukeboxHudShowCover = true;
+            changed = true;
+        }
+        if (!jukeboxHudShowVisualizer) {
+            jukeboxHudShowVisualizer = true;
+            changed = true;
+        }
+        if (jukeboxHudCustomPosition) {
+            jukeboxHudCustomPosition = false;
+            changed = true;
+        }
+        return changed;
     }
 
     public static int clampFov(int value) {
@@ -469,6 +588,10 @@ public final class CombatClientSettings {
                 .append("hintMode=").append(hintMode.name()).append('\n')
                 .append("autoSwitchPerspective=").append(autoSwitchPerspective).append('\n')
                 .append("showInventoryStatsOverlay=").append(showInventoryStatsOverlay).append('\n');
+        body.append("jukeboxHudStyle=").append(jukeboxHudStyle.key()).append('\n')
+                .append("jukeboxHudShowCover=").append(jukeboxHudShowCover).append('\n')
+                .append("jukeboxHudShowVisualizer=").append(jukeboxHudShowVisualizer).append('\n')
+                .append("jukeboxHudCustomPosition=").append(jukeboxHudCustomPosition).append('\n');
         for (HudPart part : HudPart.values()) {
             HudPartConfig cfg = hudLayout(part);
             String prefix = propertyPrefix(part);
@@ -493,6 +616,9 @@ public final class CombatClientSettings {
             case SKILL_BAR -> "hudSkillBar";
             case HINT_PANEL -> "hudHint";
             case DUMMY_PANEL -> "hudDummy";
+            case JUKEBOX_HUD -> "hudJukebox";
+            case RAID_HUD -> "hudRaidHud";
+            case RAID_BANNER -> "hudRaidBanner";
         };
     }
 
