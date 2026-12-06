@@ -6,18 +6,7 @@
   "fps": 60,
   "totalFrames": 74,
   "weapon": "STAFF",
-  "keyFrames": [
-    0,
-    6,
-    14,
-    22,
-    30,
-    38,
-    46,
-    55,
-    65,
-    74
-  ],
+  "keyFrames": [0, 6, 14, 22, 30, 38, 46, 55, 65, 74],
   "bones": {
     "head": [
       { "frame": 0, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "easeInOutCubic" },
@@ -106,80 +95,52 @@
   },
   "trails": [
     {
-      "id": "meteor_celestial_ring_trail",
-      "startFrame": 4,
-      "endFrame": 34,
-      "width": 0.56,
-      "color": "#38BDF8",
-      "glow": "#E0F2FE",
-      "pixelDensity": 12,
-      "anchor": "weapon",
-      "arcDeg": 360,
-      "tiltDeg": 18,
-      "rollDeg": -10,
-      "style": "ring",
-      "radiusScale": 1.5
-    },
-    {
-      "id": "meteor_crimson_sweep_trail",
-      "startFrame": 28,
-      "endFrame": 60,
-      "width": 0.66,
+      "id": "meteor_crimson_rain_bars",
+      "startFrame": 26,
+      "endFrame": 64,
+      "width": 0.62,
       "color": "#F97316",
       "glow": "#FACC15",
       "pixelDensity": 14,
       "anchor": "weapon",
-      "arcDeg": 180,
-      "tiltDeg": -32,
-      "rollDeg": 14,
-      "style": "crescent",
-      "radiusScale": 1.45
+      "arcDeg": 90,
+      "tiltDeg": 24,
+      "rollDeg": 10,
+      "style": "rain_bars",
+      "radiusScale": 1.55
     }
   ],
   "particles": [
     {
-      "id": "meteor_star_charge",
-      "startFrame": 2,
-      "endFrame": 27,
-      "kind": "pixel_charge",
-      "anchor": "weapon",
-      "offset": [0, 0.05, 0.95],
-      "count": 28,
-      "speed": 1.8,
-      "size": 0.18,
-      "color": "#38BDF8",
-      "gravity": 0
-    },
-    {
-      "id": "meteor_ascension_vortex",
-      "startFrame": 8,
-      "endFrame": 34,
-      "kind": "pixel_vortex",
-      "anchor": "feet",
-      "offset": [0, 0.08, 0],
-      "count": 28,
-      "speed": 2.6,
-      "size": 0.17,
-      "color": "#60A5FA",
-      "gravity": -0.05
-    },
-    {
-      "id": "meteor_descending_pillar",
+      "id": "meteor_falling_arrows",
       "startFrame": 26,
-      "endFrame": 58,
-      "kind": "pixel_pillar",
+      "endFrame": 64,
+      "kind": "pixel_arrows",
       "anchor": "target",
-      "offset": [0, -1.05, 0],
-      "count": 30,
-      "speed": 3.4,
+      "offset": [0, 0.25, -0.1],
+      "count": 40,
+      "speed": 3.8,
+      "size": 0.18,
+      "color": "#FACC15",
+      "gravity": -1
+    },
+    {
+      "id": "meteor_impact_shards",
+      "startFrame": 34,
+      "endFrame": 68,
+      "kind": "pixel_shards",
+      "anchor": "target",
+      "offset": [0, -0.9, 0],
+      "count": 36,
+      "speed": 4,
       "size": 0.2,
       "color": "#F97316",
-      "gravity": -0.45
+      "gravity": 0.4
     },
     {
       "id": "meteor_impact_shockwave",
       "startFrame": 38,
-      "endFrame": 66,
+      "endFrame": 68,
       "kind": "pixel_shockwave",
       "anchor": "target",
       "offset": [0, -1.02, 0],
@@ -188,19 +149,6 @@
       "size": 0.2,
       "color": "#FACC15",
       "gravity": 0
-    },
-    {
-      "id": "meteor_cataclysm_burst",
-      "startFrame": 44,
-      "endFrame": 69,
-      "kind": "pixel_burst",
-      "anchor": "target",
-      "offset": [0, 0.05, 0],
-      "count": 32,
-      "speed": 3.5,
-      "size": 0.21,
-      "color": "#F97316",
-      "gravity": 0.2
     }
   ],
   "hitboxes": [

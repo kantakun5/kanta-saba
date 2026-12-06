@@ -6,17 +6,7 @@
   "fps": 60,
   "totalFrames": 42,
   "weapon": "STAFF",
-  "keyFrames": [
-    0,
-    4,
-    9,
-    14,
-    18,
-    23,
-    29,
-    36,
-    42
-  ],
+  "keyFrames": [0, 4, 9, 14, 18, 23, 29, 36, 42],
   "bones": {
     "head": [
       { "frame": 0, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "easeInOutCubic" },
@@ -98,75 +88,47 @@
   },
   "trails": [
     {
-      "id": "frost_plant_slam_trail",
-      "startFrame": 9,
-      "endFrame": 24,
-      "width": 0.56,
-      "color": "#38BDF8",
-      "glow": "#E0F2FE",
-      "pixelDensity": 12,
-      "anchor": "weapon",
-      "arcDeg": 150,
-      "tiltDeg": 78,
-      "rollDeg": 0,
-      "style": "crescent",
-      "radiusScale": 1.15
-    },
-    {
-      "id": "frost_nova_ring_trail",
-      "startFrame": 17,
-      "endFrame": 33,
+      "id": "frost_nova_ice_ring",
+      "startFrame": 15,
+      "endFrame": 36,
       "width": 0.58,
       "color": "#7DD3FC",
       "glow": "#FFFFFF",
-      "pixelDensity": 13,
+      "pixelDensity": 14,
       "anchor": "feet",
       "arcDeg": 360,
       "tiltDeg": 0,
       "rollDeg": 0,
       "style": "ring",
-      "radiusScale": 1.4
+      "radiusScale": 1.45
     }
   ],
   "particles": [
     {
-      "id": "frost_nova_shockwave",
+      "id": "frost_nova_crystal_shards",
       "startFrame": 17,
-      "endFrame": 36,
-      "kind": "pixel_shockwave",
+      "endFrame": 38,
+      "kind": "pixel_shards",
       "anchor": "feet",
-      "offset": [0, 0.04, 0.25],
-      "count": 30,
+      "offset": [0, 0.12, 0.2],
+      "count": 34,
       "speed": 3.4,
       "size": 0.18,
       "color": "#38BDF8",
-      "gravity": 0
+      "gravity": 0.25
     },
     {
-      "id": "frost_nova_vortex",
-      "startFrame": 18,
-      "endFrame": 38,
-      "kind": "pixel_vortex",
+      "id": "frost_nova_hex_runes",
+      "startFrame": 16,
+      "endFrame": 39,
+      "kind": "pixel_runes",
       "anchor": "feet",
-      "offset": [0, 0.05, 0.25],
-      "count": 28,
+      "offset": [0, 0.05, 0.2],
+      "count": 30,
       "speed": 2.8,
       "size": 0.17,
-      "color": "#BAE6FD",
-      "gravity": 0
-    },
-    {
-      "id": "frost_nova_crystals",
-      "startFrame": 19,
-      "endFrame": 38,
-      "kind": "pixel_cross",
-      "anchor": "feet",
-      "offset": [0, 0.55, 0.35],
-      "count": 24,
-      "speed": 2.5,
-      "size": 0.17,
       "color": "#E0F2FE",
-      "gravity": 0.25
+      "gravity": 0
     }
   ],
   "hitboxes": [

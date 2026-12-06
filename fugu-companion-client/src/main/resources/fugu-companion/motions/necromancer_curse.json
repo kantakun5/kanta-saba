@@ -817,87 +817,53 @@
   },
   "trails": [
     {
-      "id": "curse_hex_trail",
+      "id": "curse_hex_crescent",
       "startFrame": 8,
-      "endFrame": 25,
-      "width": 0.48,
+      "endFrame": 26,
+      "width": 0.52,
       "color": "#7C3AED",
-      "glow": "#34D399",
-      "pixelDensity": 11,
+      "glow": "#C084FC",
+      "pixelDensity": 13,
       "anchor": "leftArm",
-      "arcDeg": 135,
-      "tiltDeg": -26,
+      "arcDeg": 145,
+      "tiltDeg": -28,
       "style": "crescent",
       "radiusScale": 1.25
     }
   ],
   "particles": [
     {
-      "id": "curse_leftarm_charge_violet",
-      "startFrame": 4,
-      "endFrame": 18,
-      "kind": "pixel_charge",
-      "anchor": "leftArm",
+      "id": "curse_sigil_runes",
+      "startFrame": 11,
+      "endFrame": 33,
+      "kind": "pixel_runes",
+      "anchor": "target",
       "offset": [
         0,
-        -0.45,
-        0.25
+        0.1,
+        0
       ],
-      "count": 22,
-      "speed": 1.8,
-      "size": 0.16,
-      "color": "#7C3AED",
-      "gravity": 0
+      "count": 28,
+      "speed": 2.4,
+      "size": 0.19,
+      "color": "#A855F7",
+      "gravity": -0.2
     },
     {
-      "id": "curse_leftarm_charge_emerald",
-      "startFrame": 6,
-      "endFrame": 20,
-      "kind": "pixel_charge",
-      "anchor": "leftArm",
-      "offset": [
-        0,
-        -0.45,
-        0.25
-      ],
-      "count": 18,
-      "speed": 1.6,
-      "size": 0.15,
-      "color": "#34D399",
-      "gravity": 0
-    },
-    {
-      "id": "curse_soul_vortex",
+      "id": "curse_dark_vortex",
       "startFrame": 12,
-      "endFrame": 32,
+      "endFrame": 34,
       "kind": "pixel_vortex",
       "anchor": "target",
       "offset": [
         0,
-        -0.4,
+        -0.45,
         0
       ],
       "count": 26,
-      "speed": 2.5,
-      "size": 0.17,
-      "color": "#A855F7",
-      "gravity": 0
-    },
-    {
-      "id": "curse_sigil_cross",
-      "startFrame": 14,
-      "endFrame": 30,
-      "kind": "pixel_cross",
-      "anchor": "target",
-      "offset": [
-        0,
-        0,
-        0
-      ],
-      "count": 22,
-      "speed": 2.4,
-      "size": 0.17,
-      "color": "#C084FC",
+      "speed": 2.6,
+      "size": 0.18,
+      "color": "#581C87",
       "gravity": 0
     }
   ],

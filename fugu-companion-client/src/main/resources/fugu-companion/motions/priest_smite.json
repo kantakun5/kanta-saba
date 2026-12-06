@@ -817,103 +817,72 @@
   },
   "trails": [
     {
-      "id": "smite_judgment_arc",
-      "startFrame": 8,
-      "endFrame": 25,
-      "width": 0.58,
+      "id": "smite_divine_rain_bars",
+      "startFrame": 11,
+      "endFrame": 31,
+      "width": 0.68,
       "color": "#FDE047",
       "glow": "#FFFFFF",
-      "pixelDensity": 12,
-      "anchor": "weapon",
-      "arcDeg": 155,
-      "style": "crescent",
-      "tiltDeg": 82,
-      "rollDeg": 0,
-      "radiusScale": 1.25
-    },
-    {
-      "id": "smite_target_ring",
-      "startFrame": 15,
-      "endFrame": 31,
-      "width": 0.46,
-      "color": "#FEF08A",
-      "glow": "#FFFFFF",
-      "pixelDensity": 10,
-      "anchor": "body",
-      "arcDeg": 360,
-      "style": "ring",
+      "pixelDensity": 14,
+      "anchor": "target",
+      "arcDeg": 90,
       "tiltDeg": 0,
-      "radiusScale": 1.15
+      "rollDeg": 0,
+      "style": "rain_bars",
+      "radiusScale": 1.35
     }
   ],
   "particles": [
     {
-      "id": "smite_zenith_charge",
-      "startFrame": 2,
-      "endFrame": 12,
-      "kind": "pixel_charge",
-      "anchor": "weapon",
-      "offset": [
-        0,
-        0.85,
-        0.25
-      ],
-      "count": 20,
-      "speed": 1.6,
-      "size": 0.15,
-      "color": "#FFFFFF",
-      "gravity": 0.0
-    },
-    {
       "id": "smite_heavenly_pillar",
-      "startFrame": 15,
-      "endFrame": 32,
+      "startFrame": 14,
+      "endFrame": 33,
       "kind": "pixel_pillar",
       "anchor": "target",
       "offset": [
         0,
-        -1.1,
-        -0.6
+        -1.05,
+        0
       ],
-      "count": 30,
-      "speed": 3.4,
-      "size": 0.22,
+      "count": 26,
+      "speed": 3.5,
+      "size": 0.15,
       "color": "#FDE047",
       "gravity": -0.45
     },
     {
-      "id": "smite_target_shockwave",
+      "id": "smite_flash_shards",
+      "startFrame": 16,
+      "endFrame": 34,
+      "kind": "pixel_shards",
+      "anchor": "target",
+      "offset": [
+        0,
+        -0.3,
+        0
+      ],
+      "count": 24,
+      "speed": 3.4,
+      "size": 0.13,
+      "color": "#FFFFFF",
+      "gravity": 0.35
+    },
+    {
+      "id": "smite_ground_shockwave",
       "startFrame": 16,
       "endFrame": 33,
       "kind": "pixel_shockwave",
       "anchor": "target",
       "offset": [
         0,
-        -1.05,
-        -0.6
+        -0.95,
+        0
       ],
-      "count": 28,
-      "speed": 3.1,
-      "size": 0.19,
-      "color": "#FFFFFF",
-      "gravity": 0.0
-    },
-    {
-      "id": "smite_pillar_burst",
-      "startFrame": 16,
-      "endFrame": 32,
-      "kind": "pixel_burst",
-      "anchor": "target",
-      "offset": [
-        0,
-        0.2,
-        -0.6
-      ],
-      "count": 24,
-      "speed": 3.0,
-      "size": 0.2,
-      "color": "#FDE047",
-      "gravity": 0.3
+      "count": 26,
+      "speed": 2.6,
+      "size": 0.12,
+      "color": "#FEF08A",
+      "gravity": 0
     }
   ],
   "hitboxes": [

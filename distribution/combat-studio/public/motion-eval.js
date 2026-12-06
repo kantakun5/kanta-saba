@@ -32,6 +32,12 @@ export const PARTICLE_KINDS = [
   "pixel_pillar",
   "pixel_vortex",
   "pixel_trail_dust",
+  "pixel_arrows",
+  "pixel_chains",
+  "pixel_petals",
+  "pixel_skulls",
+  "pixel_runes",
+  "pixel_shards",
 ];
 
 export const ANCHORS = [
@@ -45,7 +51,7 @@ export const ANCHORS = [
   "origin",
 ];
 
-export const TRAIL_STYLES = ["crescent", "ribbon", "ring", "thrust"];
+export const TRAIL_STYLES = ["crescent", "ribbon", "ring", "thrust", "helix", "dome", "grid", "rain_bars"];
 
 export const WEAPONS = ["SWORD", "CROSSBOW", "AXE", "STAFF", "DAGGER", "MACE", "SCYTHE"];
 
@@ -330,6 +336,61 @@ export function computeDeterministicParticles(emitter, frame, fps, anchorWorldPo
       py += Math.max(0, r2 * 0.45 + age * 0.35 - 0.5 * gravity * dt * dt * 4);
       pz += -(0.2 + r3 * 0.9) * speed * dt;
       scale = baseSize * (1.05 - age * 0.65) * (0.7 + r4 * 0.5);
+    } else if (kind === "pixel_arrows") {
+      if (gravity < 0) {
+        px += (r1 - 0.5) * 2.2;
+        pz += (r2 - 0.5) * 2.2 + age * speed * 0.45;
+        py += (3.0 + r3 * 1.4) * (1 - age);
+      } else {
+        px += (r1 - 0.5) * 0.55;
+        py += (r2 - 0.5) * 0.45;
+        pz += 0.25 + r3 * 0.8 + dt * speed * 2.2;
+      }
+      scale = baseSize * (1.1 - age * 0.4) * (0.8 + r4 * 0.4);
+    } else if (kind === "pixel_chains") {
+      const t = i / Math.max(1, count - 1);
+      const len = 1.85 + speed * dt * 1.8;
+      const zig = ((i % 2 === 0 ? 1 : -1) * (0.28 + r1 * 0.28)) * Math.sin(t * Math.PI);
+      px += zig;
+      py += (r2 - 0.5) * 0.30 * Math.sin(t * Math.PI);
+      pz += t * len;
+      scale = baseSize * (1.15 - age * 0.45) * (0.85 + r4 * 0.3);
+    } else if (kind === "pixel_petals") {
+      const angle = r1 * Math.PI * 2 + dt * 1.8;
+      const radius = 0.35 + r2 * 1.25 + age * 0.35;
+      px += Math.cos(angle) * radius + Math.sin(dt * 4.5 + i) * 0.18;
+      py += gravity >= 0 ? (age * (1.2 + speed * 0.5) + r3 * 0.6) : (2.2 * (1 - age) + r3 * 0.5);
+      pz += Math.sin(angle) * radius + Math.cos(dt * 4.0 + i) * 0.18;
+      scale = baseSize * (0.85 + 0.35 * Math.sin(age * Math.PI)) * (0.75 + r4 * 0.5);
+    } else if (kind === "pixel_skulls") {
+      const angle = (i / count) * Math.PI * 2 + dt * 1.2 + r1 * 0.4;
+      const radius = 0.55 + r2 * 0.95;
+      px += Math.cos(angle) * radius;
+      py += 0.2 + age * (1.3 + speed * 0.4) + Math.sin(dt * 5.0 + r3 * 6.28) * 0.22;
+      pz += Math.sin(angle) * radius;
+      scale = baseSize * (1.25 - age * 0.35) * (0.85 + r4 * 0.4);
+    } else if (kind === "pixel_runes") {
+      const r = (0.85 + speed * 0.25) * Math.min(1.0, 0.35 + age * 1.4);
+      const angle = (i / count) * Math.PI * 2 + dt * 0.9;
+      const rad = i % 2 === 0 ? r : r * 0.55;
+      if (gravity >= 0) {
+        px += Math.cos(angle) * rad;
+        py += 0.06 + (r2 - 0.5) * 0.04;
+        pz += Math.sin(angle) * rad;
+      } else {
+        px += Math.cos(angle) * rad;
+        py += Math.sin(angle) * rad;
+        pz += (r2 - 0.5) * 0.06;
+      }
+      scale = baseSize * (0.95 + 0.3 * Math.sin(age * Math.PI)) * (0.85 + r4 * 0.3);
+    } else if (kind === "pixel_shards") {
+      const theta = (i / count) * Math.PI * 2 + (r1 - 0.5) * 0.35;
+      const elev = 0.2 + r2 * 0.95;
+      const spd = speed * (0.85 + r3 * 0.75);
+      px += Math.cos(theta) * Math.cos(elev) * spd * dt;
+      py += Math.max(0.0, Math.sin(elev) * spd * dt - 0.5 * Math.max(0.2, Math.abs(gravity)) * dt * dt * 8.5);
+      pz += Math.sin(theta) * Math.cos(elev) * spd * dt;
+      scale = baseSize * (1.3 - age * 0.55) * (0.8 + r4 * 0.5);
     } else {
       // pixel_spark default
       const theta = r1 * Math.PI * 2;
@@ -340,6 +401,9 @@ export function computeDeterministicParticles(emitter, frame, fps, anchorWorldPo
       pz += (Math.sin(theta) * Math.cos(elev) * 0.7 + 0.4) * spd * dt;
     }
 
+    if (!Number.isFinite(px) || !Number.isFinite(py) || !Number.isFinite(pz) || !Number.isFinite(scale)) {
+      continue;
+    }
     out.push({
       x: px,
       y: py,

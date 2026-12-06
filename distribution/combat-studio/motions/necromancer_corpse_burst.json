@@ -916,88 +916,71 @@
   },
   "trails": [
     {
-      "id": "corpse_detonate_trail",
-      "startFrame": 12,
-      "endFrame": 29,
-      "width": 0.62,
+      "id": "corpse_burst_ring",
+      "startFrame": 15,
+      "endFrame": 36,
+      "width": 0.6,
       "color": "#7C3AED",
       "glow": "#34D399",
-      "pixelDensity": 13,
-      "anchor": "weapon",
-      "arcDeg": 160,
-      "tiltDeg": -48,
-      "style": "crescent",
-      "radiusScale": 1.4
+      "pixelDensity": 15,
+      "anchor": "target",
+      "arcDeg": 360,
+      "tiltDeg": -10,
+      "style": "ring",
+      "radiusScale": 1.45
     }
   ],
   "particles": [
     {
       "id": "corpse_implode_charge",
       "startFrame": 2,
-      "endFrame": 15,
+      "endFrame": 16,
       "kind": "pixel_charge",
-      "anchor": "target",
-      "offset": [
-        0,
-        -0.3,
-        0
-      ],
-      "count": 24,
-      "speed": 1.9,
-      "size": 0.17,
-      "color": "#7C3AED",
-      "gravity": 0
-    },
-    {
-      "id": "corpse_soul_pillar",
-      "startFrame": 16,
-      "endFrame": 37,
-      "kind": "pixel_pillar",
-      "anchor": "target",
-      "offset": [
-        0,
-        -1,
-        0
-      ],
-      "count": 34,
-      "speed": 3.2,
-      "size": 0.2,
-      "color": "#34D399",
-      "gravity": 0
-    },
-    {
-      "id": "corpse_detonation_shockwave",
-      "startFrame": 17,
-      "endFrame": 38,
-      "kind": "pixel_shockwave",
-      "anchor": "target",
-      "offset": [
-        0,
-        -0.95,
-        0
-      ],
-      "count": 36,
-      "speed": 3.8,
-      "size": 0.2,
-      "color": "#7C3AED",
-      "gravity": 0
-    },
-    {
-      "id": "corpse_detonation_burst",
-      "startFrame": 17,
-      "endFrame": 36,
-      "kind": "pixel_burst",
       "anchor": "target",
       "offset": [
         0,
         -0.2,
         0
       ],
-      "count": 30,
-      "speed": 3.4,
-      "size": 0.21,
+      "count": 26,
+      "speed": 2,
+      "size": 0.17,
       "color": "#34D399",
-      "gravity": 0.15
+      "gravity": 0
+    },
+    {
+      "id": "corpse_blast_skulls",
+      "startFrame": 17,
+      "endFrame": 39,
+      "kind": "pixel_skulls",
+      "anchor": "target",
+      "offset": [
+        0,
+        -0.35,
+        0
+      ],
+      "count": 28,
+      "speed": 3,
+      "size": 0.19,
+      "color": "#34D399",
+      "gravity": 0
+    },
+    {
+      "id": "corpse_blast_shards",
+      "startFrame": 17,
+      "endFrame": 38,
+      "kind": "pixel_shards",
+      "anchor": "target",
+      "offset": [
+        0,
+        -0.2,
+        0
+      ],
+      "count": 32,
+      "speed": 3.6,
+      "size": 0.2,
+      "color": "#7C3AED",
+      "gravity": 0.4
     }
   ],
   "hitboxes": [
