@@ -16,6 +16,10 @@ public final class FuguGachaPlugin extends JavaPlugin {
     private SlotService slotService;
     private SlotMachineManager slotMachineManager;
     private CasinoWagerBook casinoWagers;
+    private CasinoStatsStore casinoStats;
+    private CrashService crashService;
+    private RouletteService rouletteService;
+    private CasinoCompanionBridge casinoBridge;
     private NamespacedKey ticketUpgradeRecipeKey;
     private NamespacedKey ticketDowngradeRecipeKey;
 
@@ -39,13 +43,39 @@ public final class FuguGachaPlugin extends JavaPlugin {
                         new BukkitJobsGross(getLogger()),
                         CasinoWagerGate.settings(this),
                         Instant::now);
+        long jpCap = getConfig().getLong("casino-jackpot-cap-minor", CasinoStatsStore.DEFAULT_JACKPOT_CAP_MINOR);
+        int jpContrib = getConfig().getInt("casino-jackpot-contrib-bps", CasinoStatsStore.DEFAULT_JACKPOT_CONTRIB_BPS);
+        casinoStats = CasinoStatsStore.open(new File(getDataFolder(), "casino.db"), getLogger(), jpCap, jpContrib);
         coinflipService = new CoinflipService(this, wagerGate);
+        coinflipService.setStatsStore(casinoStats);
         coinflipService.start();
         blackjackService = new BlackjackService(this, wagerGate);
+        blackjackService.setStatsStore(casinoStats);
         blackjackService.start();
         SlotReelGui slotReelGui = new SlotReelGui(this);
         slotService = new SlotService(this, slotReelGui, pullService, wagerGate);
+        slotService.setStatsStore(casinoStats);
         slotService.start();
+        crashService = new CrashService(this, wagerGate, casinoStats);
+        crashService.start();
+        rouletteService = new RouletteService(this, wagerGate, casinoStats);
+        rouletteService.start();
+        casinoBridge =
+                new CasinoCompanionBridge(
+                        this,
+                        wagerGate,
+                        casinoStats,
+                        crashService,
+                        rouletteService,
+                        blackjackService,
+                        slotService,
+                        coinflipService);
+        crashService.setEventSink(casinoBridge);
+        rouletteService.setEventSink(casinoBridge);
+        blackjackService.setEventSink(casinoBridge);
+        slotService.setEventSink(casinoBridge);
+        coinflipService.setEventSink(casinoBridge);
+        casinoBridge.start();
         SlotMachineStore slotStore = new SlotMachineStore(getDataFolder(), getLogger());
         slotMachineManager = new SlotMachineManager(this, slotService, slotStore);
         slotMachineManager.start();
@@ -65,8 +95,14 @@ public final class FuguGachaPlugin extends JavaPlugin {
                 .getPluginManager()
                 .registerEvents(
                         new GachaSessionListener(
-                                pullService, slotService, blackjackService, coinflipService),
+                                pullService,
+                                slotService,
+                                blackjackService,
+                                coinflipService,
+                                crashService,
+                                rouletteService),
                         this);
+        getServer().getPluginManager().registerEvents(casinoBridge, this);
         getServer()
                 .getPluginManager()
                 .registerEvents(new GachaResourcePackListener(resourcePackService), this);
@@ -81,13 +117,54 @@ public final class FuguGachaPlugin extends JavaPlugin {
         GachaMenuGui gachaMenu = new GachaMenuGui(this, pullService);
         BlackjackGui blackjackGui = new BlackjackGui(this, blackjackService);
         CoinflipGui coinflipGui = new CoinflipGui(this, coinflipService);
+        CasinoHubGui casinoHubGui = new CasinoHubGui(this, wagerGate, casinoStats, casinoBridge);
+        CrashGui crashGui = new CrashGui(this, crashService, casinoBridge);
+        RouletteGui rouletteGui = new RouletteGui(this, rouletteService, casinoBridge);
+        casinoBridge.setVanillaCallbacks(
+                casinoHubGui::open,
+                p -> {
+                    casinoHubGui.refresh(p);
+                    crashGui.refresh(p);
+                    rouletteGui.refresh(p);
+                    blackjackGui.refresh(p);
+                });
+        CasinoCommand casinoCmd =
+                new CasinoCommand(
+                        casinoBridge,
+                        casinoHubGui,
+                        crashGui,
+                        rouletteGui,
+                        blackjackGui,
+                        coinflipGui,
+                        casinoStats,
+                        wagerGate,
+                        getConfig().getInt("currency-scale", 2));
         getServer()
                 .getPluginManager()
                 .registerEvents(new GachaMenusListener(gachaMenu, blackjackGui, coinflipGui), this);
+        getServer()
+                .getPluginManager()
+                .registerEvents(
+                        new CasinoMenusListener(
+                                casinoHubGui,
+                                crashGui,
+                                rouletteGui,
+                                blackjackGui,
+                                coinflipGui,
+                                crashService,
+                                rouletteService,
+                                slotService,
+                                casinoBridge,
+                                casinoCmd),
+                        this);
         if (getCommand("gacha") != null) {
             var gacha = new GachaCommand(pullService, resourcePackService, gachaMenu);
             getCommand("gacha").setExecutor(gacha);
             getCommand("gacha").setTabCompleter(gacha);
+        }
+        if (getCommand("casino") != null) {
+            getCommand("casino").setExecutor(casinoCmd);
+            getCommand("casino").setTabCompleter(casinoCmd);
         }
         if (getCommand("coinflip") != null) {
             getCommand("coinflip").setExecutor(new CoinflipCommand(coinflipService, coinflipGui));
@@ -115,6 +192,15 @@ public final class FuguGachaPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (casinoBridge != null) {
+            casinoBridge.stop();
+        }
+        if (crashService != null) {
+            crashService.shutdown();
+        }
+        if (rouletteService != null) {
+            rouletteService.shutdown();
+        }
         if (blackjackService != null) {
             blackjackService.shutdown();
         }
@@ -126,6 +212,9 @@ public final class FuguGachaPlugin extends JavaPlugin {
         }
         if (casinoWagers != null) {
             casinoWagers.save();
+        }
+        if (casinoStats != null) {
+            casinoStats.close();
         }
         if (slotMachineManager != null) {
             slotMachineManager.shutdown();

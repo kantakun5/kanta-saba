@@ -98,6 +98,18 @@ public final class GachaMenusListener implements Listener {
             GachaGuiItems.closeToHub(blackjack.plugin(), player);
             return;
         }
+        if (BlackjackGui.BACK.equals(action)) {
+            GachaGuiItems.run(blackjack.plugin(), player, "casino");
+            return;
+        }
+        if (BlackjackGui.REBET.equals(action)) {
+            long last = blackjack.service().lastStakeMinor(player.getUniqueId());
+            if (last > 0L) {
+                blackjack.service().deal(player, BlackjackMath.formatMinor(last, blackjack.service().scale()));
+                laterRefreshBj(player, 25L);
+            }
+            return;
+        }
         if (action.startsWith("stake:")) {
             blackjack.service().deal(player, action.substring("stake:".length()));
             laterRefreshBj(player, 25L);
@@ -107,6 +119,7 @@ public final class GachaMenusListener implements Listener {
             case BlackjackGui.HIT -> blackjack.service().hit(player);
             case BlackjackGui.STAND -> blackjack.service().stand(player);
             case BlackjackGui.DOUBLE -> blackjack.service().doubleDown(player);
+            case BlackjackGui.SURRENDER -> blackjack.service().surrender(player);
             case BlackjackGui.INS -> blackjack.service().takeInsurance(player);
             case BlackjackGui.NO -> blackjack.service().declineInsurance(player);
             default -> {
@@ -138,22 +151,22 @@ public final class GachaMenusListener implements Listener {
         GachaGuiItems.click(player);
         switch (action) {
             case CoinflipGui.CLOSE -> GachaGuiItems.closeToHub(coinflip.plugin(), player);
-            case CoinflipGui.STAKE_1 -> {
-                holder.stake = "1.00";
-                coinflip.refresh(player, holder);
+            case CoinflipGui.BACK -> GachaGuiItems.run(coinflip.plugin(), player, "casino");
+            case CoinflipGui.SOLO_HEADS -> {
+                long minor = BlackjackMath.majorToMinor(holder.stake, coinflip.service().scale());
+                coinflip.service().playSolo(player, true, minor);
             }
-            case CoinflipGui.STAKE_5 -> {
-                holder.stake = "5.00";
-                coinflip.refresh(player, holder);
-            }
-            case CoinflipGui.STAKE_10 -> {
-                holder.stake = "10.00";
-                coinflip.refresh(player, holder);
+            case CoinflipGui.SOLO_TAILS -> {
+                long minor = BlackjackMath.majorToMinor(holder.stake, coinflip.service().scale());
+                coinflip.service().playSolo(player, false, minor);
             }
             case CoinflipGui.ACCEPT -> GachaGuiItems.run(coinflip.plugin(), player, "coinflip accept");
             case CoinflipGui.DENY -> GachaGuiItems.run(coinflip.plugin(), player, "coinflip deny");
             default -> {
-                if (action.startsWith(CoinflipGui.PLAYER_PREFIX)) {
+                if (action.startsWith(CoinflipGui.STAKE_PREFIX)) {
+                    holder.stake = action.substring(CoinflipGui.STAKE_PREFIX.length());
+                    coinflip.refresh(player, holder);
+                } else if (action.startsWith(CoinflipGui.PLAYER_PREFIX)) {
                     String name = action.substring(CoinflipGui.PLAYER_PREFIX.length());
                     GachaGuiItems.run(coinflip.plugin(), player, "coinflip " + name + " " + holder.stake);
                 }

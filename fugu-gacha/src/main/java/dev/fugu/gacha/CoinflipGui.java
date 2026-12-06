@@ -20,11 +20,12 @@ public final class CoinflipGui {
     public static final Component TITLE =
             Component.text("コイントス", NamedTextColor.YELLOW).decoration(TextDecoration.BOLD, true);
 
-    static final String STAKE_1 = "stake:1.00";
-    static final String STAKE_5 = "stake:5.00";
-    static final String STAKE_10 = "stake:10.00";
+    static final String STAKE_PREFIX = "stake:";
+    static final String SOLO_HEADS = "solo:heads";
+    static final String SOLO_TAILS = "solo:tails";
     static final String ACCEPT = "accept";
     static final String DENY = "deny";
+    static final String BACK = "back";
     static final String CLOSE = "close";
     static final String PLAYER_PREFIX = "player:";
 
@@ -40,7 +41,7 @@ public final class CoinflipGui {
 
     public void open(Player player) {
         Holder holder = new Holder();
-        holder.stake = "1.00";
+        holder.stake = "100.00";
         Inventory inv = Bukkit.createInventory(holder, 54, TITLE);
         holder.inventory = inv;
         fill(player, holder, inv);
@@ -82,39 +83,54 @@ public final class CoinflipGui {
                     4,
                     GachaGuiItems.button(
                             actionKey,
-                            Material.BOOK,
+                            Material.SUNFLOWER,
                             "noop",
-                            "相手をクリック（賭け金 " + holder.stake + "）",
-                            NamedTextColor.YELLOW,
-                            List.of("下の頭をクリックで挑戦")));
+                            "🪙 コイントス（賭け金 " + holder.stake + "）",
+                            NamedTextColor.GOLD,
+                            List.of("ソロ表裏勝負 1.96x / 下の頭クリックでPvP対戦")));
+            inv.setItem(
+                    11,
+                    GachaGuiItems.button(
+                            actionKey,
+                            Material.GOLD_BLOCK,
+                            SOLO_HEADS,
+                            "🪙 ソロ勝負: 表 (GOLD / 1.96x)",
+                            NamedTextColor.GOLD,
+                            List.of("賭け金 " + holder.stake + " でハウスと1発勝負！")));
+            inv.setItem(
+                    15,
+                    GachaGuiItems.button(
+                            actionKey,
+                            Material.DIAMOND_BLOCK,
+                            SOLO_TAILS,
+                            "💎 ソロ勝負: 裏 (CYAN / 1.96x)",
+                            NamedTextColor.AQUA,
+                            List.of("賭け金 " + holder.stake + " でハウスと1発勝負！")));
+        }
+        String[] presets = {"100.00", "500.00", "1000.00", "5000.00", "10000.00"};
+        Material[] mats = {
+            Material.IRON_NUGGET,
+            Material.GOLD_NUGGET,
+            Material.GOLD_INGOT,
+            Material.DIAMOND,
+            Material.NETHERITE_INGOT
+        };
+        for (int i = 0; i < presets.length; i++) {
+            String p = presets[i];
+            boolean sel = p.equals(holder.stake);
+            inv.setItem(
+                    46 + i,
+                    GachaGuiItems.button(
+                            actionKey,
+                            mats[i],
+                            STAKE_PREFIX + p,
+                            (sel ? "▶ " : "") + p,
+                            sel ? NamedTextColor.GOLD : NamedTextColor.GRAY,
+                            List.of()));
         }
         inv.setItem(
                 45,
-                GachaGuiItems.button(
-                        actionKey,
-                        Material.GOLD_NUGGET,
-                        STAKE_1,
-                        "1.00",
-                        "1.00".equals(holder.stake) ? NamedTextColor.GREEN : NamedTextColor.GRAY,
-                        List.of()));
-        inv.setItem(
-                46,
-                GachaGuiItems.button(
-                        actionKey,
-                        Material.GOLD_INGOT,
-                        STAKE_5,
-                        "5.00",
-                        "5.00".equals(holder.stake) ? NamedTextColor.GREEN : NamedTextColor.GRAY,
-                        List.of()));
-        inv.setItem(
-                47,
-                GachaGuiItems.button(
-                        actionKey,
-                        Material.GOLD_BLOCK,
-                        STAKE_10,
-                        "10.00",
-                        "10.00".equals(holder.stake) ? NamedTextColor.GREEN : NamedTextColor.GRAY,
-                        List.of()));
+                GachaGuiItems.button(actionKey, Material.ARROW, BACK, "← カジノロビー", NamedTextColor.YELLOW, List.of()));
         inv.setItem(
                 53,
                 GachaGuiItems.button(actionKey, Material.BARRIER, CLOSE, "閉じる", NamedTextColor.RED, List.of()));
