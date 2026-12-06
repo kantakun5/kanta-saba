@@ -135,6 +135,15 @@ class RerollServiceTest {
     }
 
     @Test
+    void highRarityConfirmPromptUsesRarityWording() {
+        String prompt = RerollService.highRarityConfirmPrompt(Rarity.LEGENDARY, 10);
+        assertTrue(prompt.contains("レジェンダリー"));
+        assertTrue(prompt.contains("レアリティが下がる可能性があります"));
+        assertTrue(prompt.contains("10 秒以内"));
+        assertFalse(prompt.contains("レア度が下がる"));
+    }
+
+    @Test
     void nextRerollCountSaturatesAtIntegerMaxValue() {
         assertEquals(1, RerollService.nextRerollCount(-5));
         assertEquals(1, RerollService.nextRerollCount(0));

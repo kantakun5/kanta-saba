@@ -118,6 +118,29 @@ class AffixRollerTest {
     }
 
     @Test
+    void rollKeepRarityRerollsBothSlotsOfATwoSlotItem() {
+        AffixRecord previous =
+                new AffixRecord(
+                        Rarity.EPIC,
+                        List.of(new RolledAffix(AffixKind.ATTACK, 6), new RolledAffix(AffixKind.DURABILITY, 20)));
+        Set<AffixKind> firstSlotKinds = new java.util.HashSet<>();
+        Set<AffixKind> secondSlotKinds = new java.util.HashSet<>();
+        for (int seed = 0; seed < 200; seed++) {
+            AffixRecord rerolled =
+                    roller.rollKeepRarity(GearKind.AXE, previous, RollSource.of(new Random(seed)), tables);
+            assertEquals(Rarity.EPIC, rerolled.rarity());
+            assertEquals(2, rerolled.affixes().size());
+            firstSlotKinds.add(rerolled.affixes().get(0).kind());
+            secondSlotKinds.add(rerolled.affixes().get(1).kind());
+        }
+        assertTrue(firstSlotKinds.size() > 1, "slot 0 must not be pinned: " + firstSlotKinds);
+        assertTrue(secondSlotKinds.size() > 1, "slot 1 must not be pinned: " + secondSlotKinds);
+        assertTrue(firstSlotKinds.contains(AffixKind.ATTACK) || secondSlotKinds.contains(AffixKind.ATTACK));
+        assertTrue(firstSlotKinds.stream().anyMatch(kind -> kind != AffixKind.ATTACK));
+        assertTrue(secondSlotKinds.stream().anyMatch(kind -> kind != AffixKind.DURABILITY));
+    }
+
+    @Test
     void rollKeepRarityStopsAfterEightAttemptsEvenIfRngRepeats() {
         AffixRecord previous =
                 new AffixRecord(Rarity.RARE, List.of(new RolledAffix(AffixKind.ATTACK, 4)));
