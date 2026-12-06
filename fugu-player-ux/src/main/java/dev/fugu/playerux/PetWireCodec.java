@@ -53,7 +53,10 @@ public final class PetWireCodec {
             int callCooldownSec,
             int reviveCooldownSec,
             String notice,
-            List<PetEntry> pets) {
+            List<PetEntry> pets,
+            long balanceCoins,
+            boolean showArchived,
+            int archivedCount) {
 
         public static final String TAB_OVERVIEW = "OVERVIEW";
         public static final String TAB_GEAR = "GEAR";
@@ -78,7 +81,36 @@ public final class PetWireCodec {
         public static final String SLOT_WEAPON = "WEAPON";
 
         public static final PetSnapshot EMPTY =
-                new PetSnapshot(false, 0L, TAB_OVERVIEW, "", 12, 0, true, 0, 0, "", List.of());
+                new PetSnapshot(false, 0L, TAB_OVERVIEW, "", 12, 0, true, 0, 0, "", List.of(), -1L, false, 0);
+
+        public PetSnapshot(
+                boolean open,
+                long generation,
+                String tab,
+                String selectedPetId,
+                int maxPets,
+                int reviveShards,
+                boolean hudEnabled,
+                int callCooldownSec,
+                int reviveCooldownSec,
+                String notice,
+                List<PetEntry> pets) {
+            this(
+                    open,
+                    generation,
+                    tab,
+                    selectedPetId,
+                    maxPets,
+                    reviveShards,
+                    hudEnabled,
+                    callCooldownSec,
+                    reviveCooldownSec,
+                    notice,
+                    pets,
+                    -1L,
+                    false,
+                    0);
+        }
 
         public PetSnapshot {
             generation = Math.max(0L, generation);
@@ -90,6 +122,8 @@ public final class PetWireCodec {
             reviveCooldownSec = Math.max(0, reviveCooldownSec);
             notice = safe(notice);
             pets = copyNonNull(pets);
+            balanceCoins = balanceCoins < -1L ? -1L : balanceCoins;
+            archivedCount = Math.max(0, archivedCount);
         }
 
         public static String normalizeTab(String raw) {
@@ -182,7 +216,113 @@ public final class PetWireCodec {
             int passiveRank,
             String passiveDesc,
             String passiveNextUnlock,
-            List<GearSlotEntry> gear) {
+            List<GearSlotEntry> gear,
+            int awakeningStars,
+            int maxBondLevel,
+            String personality,
+            String personalityLabel,
+            String personalitySummary,
+            String buildPath,
+            String buildPathLabel,
+            List<String> selectedNodes,
+            List<String> ownedAccessories,
+            List<String> equippedAccessories,
+            int happyRemainingSec,
+            int petCooldownSec,
+            boolean archived) {
+
+        public PetEntry(
+                String id,
+                String name,
+                String species,
+                String speciesLabel,
+                String iconMaterial,
+                String status,
+                String statusLabel,
+                String behavior,
+                String behaviorLabel,
+                int bondLevel,
+                int bondXp,
+                int bondNextXp,
+                double hp,
+                double maxHp,
+                String worldName,
+                int x,
+                int y,
+                int z,
+                boolean canHoldWeapon,
+                boolean backpackEligible,
+                int treatCooldownSec,
+                String treatHint,
+                double armorPoints,
+                double armorToughness,
+                int epfTotal,
+                int affixDefensePct,
+                int affixHealthPct,
+                int affixKnockbackPct,
+                double weaponBonus,
+                int affixCritPct,
+                int bondHpPct,
+                int bondAtkPct,
+                int bondSpeedPct,
+                String passiveName,
+                int passiveRank,
+                String passiveDesc,
+                String passiveNextUnlock,
+                List<GearSlotEntry> gear) {
+            this(
+                    id,
+                    name,
+                    species,
+                    speciesLabel,
+                    iconMaterial,
+                    status,
+                    statusLabel,
+                    behavior,
+                    behaviorLabel,
+                    bondLevel,
+                    bondXp,
+                    bondNextXp,
+                    hp,
+                    maxHp,
+                    worldName,
+                    x,
+                    y,
+                    z,
+                    canHoldWeapon,
+                    backpackEligible,
+                    treatCooldownSec,
+                    treatHint,
+                    armorPoints,
+                    armorToughness,
+                    epfTotal,
+                    affixDefensePct,
+                    affixHealthPct,
+                    affixKnockbackPct,
+                    weaponBonus,
+                    affixCritPct,
+                    bondHpPct,
+                    bondAtkPct,
+                    bondSpeedPct,
+                    passiveName,
+                    passiveRank,
+                    passiveDesc,
+                    passiveNextUnlock,
+                    gear,
+                    0,
+                    20,
+                    "BRAVE",
+                    "勇敢",
+                    "攻撃 +10%",
+                    "NONE",
+                    "未選択",
+                    List.of("", "", "", ""),
+                    List.of(),
+                    List.of(),
+                    0,
+                    0,
+                    false);
+        }
 
         public PetEntry {
             id = safe(id);
@@ -218,6 +358,18 @@ public final class PetWireCodec {
             passiveDesc = safe(passiveDesc);
             passiveNextUnlock = safe(passiveNextUnlock);
             gear = copyNonNull(gear);
+            awakeningStars = Math.max(0, Math.min(5, awakeningStars));
+            maxBondLevel = Math.max(20, maxBondLevel);
+            personality = safe(personality);
+            personalityLabel = safe(personalityLabel);
+            personalitySummary = safe(personalitySummary);
+            buildPath = safe(buildPath).isEmpty() ? "NONE" : buildPath.trim().toUpperCase(Locale.ROOT);
+            buildPathLabel = safe(buildPathLabel);
+            selectedNodes = copyNonNull(selectedNodes);
+            ownedAccessories = copyNonNull(ownedAccessories);
+            equippedAccessories = copyNonNull(equippedAccessories);
+            happyRemainingSec = Math.max(0, happyRemainingSec);
+            petCooldownSec = Math.max(0, petCooldownSec);
         }
     }
 
@@ -257,6 +409,16 @@ public final class PetWireCodec {
         public static final String TYPE_TOGGLE_HUD = "TOGGLE_HUD";
         public static final String TYPE_SWITCH_CLASSIC = "SWITCH_CLASSIC";
         public static final String TYPE_CLOSE = "CLOSE";
+        public static final String TYPE_AWAKEN_PET = "AWAKEN_PET";
+        public static final String TYPE_SET_BUILD_PATH = "SET_BUILD_PATH";
+        public static final String TYPE_SELECT_BUILD_NODE = "SELECT_BUILD_NODE";
+        public static final String TYPE_BUY_ACCESSORY = "BUY_ACCESSORY";
+        public static final String TYPE_EQUIP_ACCESSORY = "EQUIP_ACCESSORY";
+        public static final String TYPE_UNEQUIP_ACCESSORY = "UNEQUIP_ACCESSORY";
+        public static final String TYPE_PET_PETTING = "PET_PETTING";
+        public static final String TYPE_ARCHIVE_PET = "ARCHIVE_PET";
+        public static final String TYPE_UNARCHIVE_PET = "UNARCHIVE_PET";
+        public static final String TYPE_TOGGLE_ARCHIVED_VIEW = "TOGGLE_ARCHIVED_VIEW";
 
         private static final Set<String> VALID_TYPES =
                 Set.of(
@@ -275,7 +437,17 @@ public final class PetWireCodec {
                         TYPE_RELEASE_PET,
                         TYPE_TOGGLE_HUD,
                         TYPE_SWITCH_CLASSIC,
-                        TYPE_CLOSE);
+                        TYPE_CLOSE,
+                        TYPE_AWAKEN_PET,
+                        TYPE_SET_BUILD_PATH,
+                        TYPE_SELECT_BUILD_NODE,
+                        TYPE_BUY_ACCESSORY,
+                        TYPE_EQUIP_ACCESSORY,
+                        TYPE_UNEQUIP_ACCESSORY,
+                        TYPE_PET_PETTING,
+                        TYPE_ARCHIVE_PET,
+                        TYPE_UNARCHIVE_PET,
+                        TYPE_TOGGLE_ARCHIVED_VIEW);
 
         private static final Set<String> VALID_TABS =
                 Set.of(
@@ -295,7 +467,15 @@ public final class PetWireCodec {
             type = type == null ? "" : type.trim().toUpperCase(Locale.ROOT);
             petId = petId == null ? "" : petId.trim();
             String normalizedArg = arg == null ? "" : arg.trim();
-            if (TYPE_SET_TAB.equals(type) || TYPE_SET_BEHAVIOR.equals(type)) {
+            if (TYPE_SET_TAB.equals(type)
+                    || TYPE_SET_BEHAVIOR.equals(type)
+                    || TYPE_TOGGLE_HUD.equals(type)
+                    || TYPE_TOGGLE_ARCHIVED_VIEW.equals(type)
+                    || TYPE_SET_BUILD_PATH.equals(type)
+                    || TYPE_SELECT_BUILD_NODE.equals(type)
+                    || TYPE_BUY_ACCESSORY.equals(type)
+                    || TYPE_EQUIP_ACCESSORY.equals(type)
+                    || TYPE_UNEQUIP_ACCESSORY.equals(type)) {
                 normalizedArg = normalizedArg.toUpperCase(Locale.ROOT);
             }
             arg = normalizedArg;
@@ -314,7 +494,14 @@ public final class PetWireCodec {
             return switch (type) {
                 case TYPE_SET_TAB -> VALID_TABS.contains(arg);
                 case TYPE_SET_BEHAVIOR -> !petId.isEmpty() && VALID_BEHAVIORS.contains(arg);
-                case TYPE_TOGGLE_HUD -> arg.isEmpty() || "ON".equalsIgnoreCase(arg) || "OFF".equalsIgnoreCase(arg);
+                case TYPE_TOGGLE_HUD, TYPE_TOGGLE_ARCHIVED_VIEW ->
+                        arg.isEmpty() || "ON".equalsIgnoreCase(arg) || "OFF".equalsIgnoreCase(arg);
+                case TYPE_SET_BUILD_PATH,
+                        TYPE_SELECT_BUILD_NODE,
+                        TYPE_BUY_ACCESSORY,
+                        TYPE_EQUIP_ACCESSORY,
+                        TYPE_UNEQUIP_ACCESSORY ->
+                        !petId.isEmpty() && !arg.isEmpty();
                 case TYPE_SELECT_PET,
                         TYPE_TOGGLE_SIT,
                         TYPE_CALL_PET,
@@ -324,7 +511,11 @@ public final class PetWireCodec {
                         TYPE_OPEN_GEAR,
                         TYPE_REVIVE_PET,
                         TYPE_RECLAIM_SOUL_GEAR,
-                        TYPE_RELEASE_PET ->
+                        TYPE_RELEASE_PET,
+                        TYPE_AWAKEN_PET,
+                        TYPE_PET_PETTING,
+                        TYPE_ARCHIVE_PET,
+                        TYPE_UNARCHIVE_PET ->
                         !petId.isEmpty();
                 default -> true;
             };
@@ -600,6 +791,9 @@ public final class PetWireCodec {
         appendField(sb, "callCooldownSec", s.callCooldownSec(), false);
         appendField(sb, "reviveCooldownSec", s.reviveCooldownSec(), false);
         appendField(sb, "notice", s.notice(), false);
+        appendField(sb, "balanceCoins", s.balanceCoins(), false);
+        appendField(sb, "showArchived", s.showArchived(), false);
+        appendField(sb, "archivedCount", s.archivedCount(), false);
         sb.append(",\"pets\":[");
         for (int i = 0; i < s.pets().size(); i++) {
             if (i > 0) sb.append(',');
@@ -648,12 +842,38 @@ public final class PetWireCodec {
         appendField(sb, "passiveRank", p.passiveRank(), false);
         appendField(sb, "passiveDesc", p.passiveDesc(), false);
         appendField(sb, "passiveNextUnlock", p.passiveNextUnlock(), false);
+        appendField(sb, "awakeningStars", p.awakeningStars(), false);
+        appendField(sb, "maxBondLevel", p.maxBondLevel(), false);
+        appendField(sb, "personality", p.personality(), false);
+        appendField(sb, "personalityLabel", p.personalityLabel(), false);
+        appendField(sb, "personalitySummary", p.personalitySummary(), false);
+        appendField(sb, "buildPath", p.buildPath(), false);
+        appendField(sb, "buildPathLabel", p.buildPathLabel(), false);
+        appendStringList(sb, "selectedNodes", p.selectedNodes());
+        appendStringList(sb, "ownedAccessories", p.ownedAccessories());
+        appendStringList(sb, "equippedAccessories", p.equippedAccessories());
+        appendField(sb, "happyRemainingSec", p.happyRemainingSec(), false);
+        appendField(sb, "petCooldownSec", p.petCooldownSec(), false);
+        appendField(sb, "archived", p.archived(), false);
         sb.append(",\"gear\":[");
         for (int i = 0; i < p.gear().size(); i++) {
             if (i > 0) sb.append(',');
             appendGearSlot(sb, p.gear().get(i));
         }
         sb.append("]}");
+    }
+
+    private static void appendStringList(StringBuilder sb, String key, List<String> list) {
+        sb.append(',');
+        appendJsonString(sb, key);
+        sb.append(":[");
+        if (list != null) {
+            for (int i = 0; i < list.size(); i++) {
+                if (i > 0) sb.append(',');
+                appendJsonString(sb, list.get(i));
+            }
+        }
+        sb.append(']');
     }
 
     private static void appendGearSlot(StringBuilder sb, GearSlotEntry g) {
@@ -687,7 +907,10 @@ public final class PetWireCodec {
                 asInt(root.get("callCooldownSec"), 0),
                 asInt(root.get("reviveCooldownSec"), 0),
                 asString(root.get("notice")),
-                pets);
+                pets,
+                asLong(root.get("balanceCoins"), -1L),
+                asBoolean(root.get("showArchived"), false),
+                asInt(root.get("archivedCount"), 0));
     }
 
     private static PetEntry toPetEntry(Map<?, ?> m) {
@@ -737,7 +960,31 @@ public final class PetWireCodec {
                 asInt(m.get("passiveRank"), 0),
                 asString(m.get("passiveDesc")),
                 asString(m.get("passiveNextUnlock")),
-                gear);
+                gear,
+                asInt(m.get("awakeningStars"), 0),
+                asInt(m.get("maxBondLevel"), 20),
+                asString(m.get("personality")),
+                asString(m.get("personalityLabel")),
+                asString(m.get("personalitySummary")),
+                asString(m.get("buildPath")),
+                asString(m.get("buildPathLabel")),
+                asStringList(m.get("selectedNodes")),
+                asStringList(m.get("ownedAccessories")),
+                asStringList(m.get("equippedAccessories")),
+                asInt(m.get("happyRemainingSec"), 0),
+                asInt(m.get("petCooldownSec"), 0),
+                asBoolean(m.get("archived"), false));
+    }
+
+    private static List<String> asStringList(Object value) {
+        if (!(value instanceof List<?> list) || list.isEmpty()) {
+            return List.of();
+        }
+        List<String> out = new ArrayList<>(list.size());
+        for (Object item : list) {
+            out.add(item instanceof String s ? s : "");
+        }
+        return List.copyOf(out);
     }
 
     private static GearSlotEntry toGearSlot(Map<?, ?> m) {

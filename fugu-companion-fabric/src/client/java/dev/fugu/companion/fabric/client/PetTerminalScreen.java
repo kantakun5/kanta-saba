@@ -1,5 +1,9 @@
 package dev.fugu.companion.fabric.client;
 
+import dev.fugu.companion.client.pet.PetBuildClientCatalog;
+import dev.fugu.companion.client.pet.PetBuildClientCatalog.AccessoryDef;
+import dev.fugu.companion.client.pet.PetBuildClientCatalog.NodeDef;
+import dev.fugu.companion.client.pet.PetBuildClientCatalog.PathDef;
 import dev.fugu.companion.client.pet.PetClientState;
 import dev.fugu.companion.client.pet.PetLayoutMath;
 import dev.fugu.companion.client.pet.PetLayoutMath.Layout;
@@ -64,8 +68,21 @@ public final class PetTerminalScreen extends Screen {
     private int petListScroll;
     private int soulListScroll;
     private String localFeedback = "";
+    public static final String SKILL_SUB_PASSIVE = "PASSIVE";
+    public static final String SKILL_SUB_BUILD = "BUILD";
+    public static final String SKILL_SUB_AWAKEN = "AWAKEN";
+    public static final String SKILL_SUB_ACCESSORY = "ACCESSORY";
+    private static final String[] SKILL_SUB_IDS = {
+        SKILL_SUB_PASSIVE, SKILL_SUB_BUILD, SKILL_SUB_AWAKEN, SKILL_SUB_ACCESSORY
+    };
+    private static final String[] SKILL_SUB_LABELS = {"種族", "ビルド", "覚醒★", "アクセ"};
+
+    private String skillSubTab = SKILL_SUB_PASSIVE;
     private String releaseConfirmPetId = "";
     private long releaseConfirmExpiresAtMs;
+    private String pathConfirmId = "";
+    private String pathConfirmPetId = "";
+    private long pathConfirmExpiresAtMs;
     private boolean closeNotified;
     private boolean transitioningOut;
     private boolean renderWarned;
@@ -73,6 +90,7 @@ public final class PetTerminalScreen extends Screen {
 
     private final List<PetRowHitbox> petRowHitboxes = new ArrayList<>();
     private final List<PetRowHitbox> soulRowHitboxes = new ArrayList<>();
+    private final List<ClickHitbox> customClickHitboxes = new ArrayList<>();
     private final List<TooltipBox> hoverTooltips = new ArrayList<>();
     private final List<PetStoneButton> dynamicActionButtons = new ArrayList<>();
 
@@ -90,13 +108,20 @@ public final class PetTerminalScreen extends Screen {
     private PetStoneButton ovTreatBtn;
     private PetStoneButton ovGearBtn;
     private PetStoneButton ovClassicBtn;
+    // OVERVIEW inline petting / archive strip buttons
+    private PetStoneButton ovPetBtn;
+    private PetStoneButton ovArchiveBtn;
+    private PetStoneButton ovArchivedListBtn;
 
     // Tab 2 GEAR action buttons
     private PetStoneButton gearOpenBtn;
     private PetStoneButton gearClassicBtn;
 
-    // Tab 3 SKILL action buttons
+    // Tab 3 SKILL sub-tab & action buttons
+    private final PetStoneButton[] skillSubButtons = new PetStoneButton[4];
     private PetStoneButton skillTreatBtn;
+    private PetStoneButton skillAwakenBtn;
+    private PetStoneButton skillPetBtn;
     private PetStoneButton skillClassicBtn;
 
     // Tab 4 SOUL action buttons
@@ -106,7 +131,19 @@ public final class PetTerminalScreen extends Screen {
 
     private record PetRowHitbox(Rect rect, PetEntry pet) {}
 
+    private record ClickHitbox(Rect rect, Runnable onClick) {}
+
     private record TooltipBox(Rect rect, List<Component> lines) {}
+
+    public void selectSkillSubTab(String subTab) {
+        if (subTab == null || subTab.isBlank()) {
+            return;
+        }
+        this.skillSubTab = subTab;
+        clearPathConfirm();
+        this.localFeedback = "";
+        syncWidgets();
+    }
 
     public PetTerminalScreen(Screen parent) {
         super(Component.literal("ペット管理"));
@@ -126,6 +163,7 @@ public final class PetTerminalScreen extends Screen {
         }
         if (!updated.tab().equals(prevTab) || !updated.selectedPetId().equals(prevSelected)) {
             clearReleaseConfirm();
+            clearPathConfirm();
         }
         if (!updated.notice().isBlank()) {
             this.localFeedback = "";
@@ -205,13 +243,27 @@ public final class PetTerminalScreen extends Screen {
         ovTreatBtn = addActionButton("おやつ", b -> onFeedTreat(), this::treatTooltip);
         ovGearBtn = addActionButton("装備", b -> onOpenGear(), this::openGearTooltip);
         ovClassicBtn = addActionButton("チェスト", b -> onSwitchClassic(), this::classicTooltip);
+        ovPetBtn = addActionButton("♥ ナデナデ", b -> onPetPetting(), this::pettingTooltip);
+        ovArchiveBtn = addActionButton("一覧から非表示", b -> onToggleArchivePet(), this::archiveTooltip);
+        ovArchivedListBtn = addActionButton("非表示一覧", b -> onToggleArchivedView(), this::archivedListTooltip);
 
         // GEAR action bar widgets
         gearOpenBtn = addActionButton("装備画面を開いて着脱", b -> onOpenGear(), this::openGearTooltip);
         gearClassicBtn = addActionButton("チェスト画面", b -> onSwitchClassic(), this::classicTooltip);
 
-        // SKILL action bar widgets
+        // SKILL sub-tab & action bar widgets
+        for (int i = 0; i < SKILL_SUB_IDS.length; i++) {
+            final String subId = SKILL_SUB_IDS[i];
+            final String subLabel = SKILL_SUB_LABELS[i];
+            skillSubButtons[i] =
+                    addActionButton(
+                            subLabel,
+                            b -> selectSkillSubTab(subId),
+                            () -> List.of(Component.literal("育成タブ: " + subLabel).withStyle(ChatFormatting.GOLD)));
+        }
         skillTreatBtn = addActionButton("おやつをあげる", b -> onFeedTreat(), this::treatTooltip);
+        skillAwakenBtn = addActionButton("★覚醒を実行", b -> onAwakenPet(), this::awakenTooltip);
+        skillPetBtn = addActionButton("♥ ナデナデ", b -> onPetPetting(), this::pettingTooltip);
         skillClassicBtn = addActionButton("チェスト画面", b -> onSwitchClassic(), this::classicTooltip);
 
         // SOUL action bar widgets
@@ -235,6 +287,7 @@ public final class PetTerminalScreen extends Screen {
             return;
         }
         expireReleaseConfirmIfNeeded();
+        expirePathConfirmIfNeeded();
 
         boolean effectiveHudOn = isEffectiveHudOn();
         if (hudToggleBtn != null) {
@@ -300,10 +353,11 @@ public final class PetTerminalScreen extends Screen {
                 ovDismountBtn.active = !transitioningOut;
                 row.add(ovDismountBtn);
             } else {
-                ovCarryBtn.active = !transitioningOut && hasAlive && !isRemote;
+                boolean isArchived = sel != null && sel.archived();
+                ovCarryBtn.active = !transitioningOut && hasAlive && !isRemote && !isArchived;
                 row.add(ovCarryBtn);
                 if (sel != null && sel.backpackEligible()) {
-                    ovBackpackBtn.active = !transitioningOut && hasAlive && !isRemote;
+                    ovBackpackBtn.active = !transitioningOut && hasAlive && !isRemote && !isArchived;
                     row.add(ovBackpackBtn);
                 }
             }
@@ -318,14 +372,100 @@ public final class PetTerminalScreen extends Screen {
             row.add(ovClassicBtn);
 
             arrangeActionBar(row);
+
+            // Inline Petting & Archive strip inside OVERVIEW parchment card bottom
+            Rect cw = layout.contentWell();
+            int cardX = cw.x() + 4;
+            int cardY = cw.y() + 4;
+            int cardW = cw.width() - 8;
+            int cardH = Math.max(40, cw.height() - 28);
+            if (cardH >= 96) {
+                int stripH = cardH < 130 ? 14 : 15;
+                int stripY = cardY + cardH - (stripH + 3);
+                int stripX = cardX + 6;
+                int stripW = Math.max(60, cardW - 12);
+                boolean showArchToggle = snapshot.archivedCount() > 0 || snapshot.showArchived();
+                List<PetStoneButton> inlineBtns = new ArrayList<>();
+                if (!snapshot.showArchived()) {
+                    ovPetBtn.setMessage(Component.literal("♥ ナデナデ"));
+                    ovPetBtn.active = !transitioningOut && hasAlive && !isRemote;
+                    inlineBtns.add(ovPetBtn);
+                }
+                if (sel != null && !sel.isSoul()) {
+                    ovArchiveBtn.setMessage(Component.literal(sel.archived() ? "一覧に再表示" : "一覧から非表示"));
+                    ovArchiveBtn.active = !transitioningOut && (sel.archived() || !carriedOrPack);
+                    inlineBtns.add(ovArchiveBtn);
+                }
+                if (showArchToggle) {
+                    ovArchivedListBtn.setMessage(
+                            Component.literal(
+                                    snapshot.showArchived()
+                                            ? "活動一覧へ戻る"
+                                            : ("非表示 (" + snapshot.archivedCount() + ")")));
+                    ovArchivedListBtn.active = !transitioningOut;
+                    inlineBtns.add(ovArchivedListBtn);
+                }
+                int cnt = inlineBtns.size();
+                if (cnt > 0) {
+                    int gap = 4;
+                    int bw = Math.max(40, (stripW - gap * (cnt - 1)) / cnt);
+                    for (int i = 0; i < cnt; i++) {
+                        PetStoneButton b = inlineBtns.get(i);
+                        int bx = stripX + i * (bw + gap);
+                        int w = i == cnt - 1 ? Math.max(40, stripX + stripW - bx) : bw;
+                        b.setPosition(bx, stripY);
+                        b.setWidth(w);
+                        b.setHeight(stripH);
+                        b.visible = true;
+                    }
+                }
+            }
         } else if (inGear) {
             gearOpenBtn.active = !transitioningOut && hasAlive;
             gearClassicBtn.active = !transitioningOut;
             arrangeWeightedTwoButtons(gearOpenBtn, gearClassicBtn, 0.66f);
         } else if (inSkill) {
-            skillTreatBtn.active = !transitioningOut && hasAlive && sel.treatCooldownSec() <= 0;
+            Rect cw = layout.contentWell();
+            int subX = cw.x() + 4;
+            int subY = cw.y() + 3;
+            int subW = cw.width() - 8;
+            int gap = 3;
+            int btnW = Math.max(32, (subW - gap * (skillSubButtons.length - 1)) / skillSubButtons.length);
+            for (int i = 0; i < skillSubButtons.length; i++) {
+                PetStoneButton sb = skillSubButtons[i];
+                if (sb == null) continue;
+                int bx = subX + i * (btnW + gap);
+                int w = i == skillSubButtons.length - 1 ? Math.max(32, subX + subW - bx) : btnW;
+                sb.setPosition(bx, subY);
+                sb.setWidth(w);
+                sb.setHeight(15);
+                sb.visible = true;
+                sb.active = !transitioningOut;
+                sb.setSubTabSelected(SKILL_SUB_IDS[i].equals(skillSubTab));
+            }
             skillClassicBtn.active = !transitioningOut;
-            arrangeWeightedTwoButtons(skillTreatBtn, skillClassicBtn, 0.62f);
+            if (SKILL_SUB_AWAKEN.equals(skillSubTab)) {
+                boolean canAwaken =
+                        hasAlive
+                                && !sel.archived()
+                                && sel.awakeningStars() < PetBuildClientCatalog.MAX_STARS
+                                && sel.bondLevel() >= PetBuildClientCatalog.maxLevelForStars(sel.awakeningStars())
+                                && snapshot.reviveShards() >= PetBuildClientCatalog.awakenCostShards(sel.awakeningStars() + 1);
+                int nextStar = Math.min(PetBuildClientCatalog.MAX_STARS, sel == null ? 1 : sel.awakeningStars() + 1);
+                skillAwakenBtn.setMessage(
+                        Component.literal(
+                                sel != null && sel.awakeningStars() >= PetBuildClientCatalog.MAX_STARS
+                                        ? "★5 最大覚醒済み"
+                                        : ("★" + nextStar + " へ覚醒する")));
+                skillAwakenBtn.active = !transitioningOut && canAwaken;
+                arrangeWeightedTwoButtons(skillAwakenBtn, skillClassicBtn, 0.62f);
+            } else if (SKILL_SUB_BUILD.equals(skillSubTab)) {
+                skillPetBtn.active = !transitioningOut && hasAlive && !isRemote;
+                arrangeWeightedTwoButtons(skillPetBtn, skillClassicBtn, 0.62f);
+            } else {
+                skillTreatBtn.active = !transitioningOut && hasAlive && sel.treatCooldownSec() <= 0;
+                arrangeWeightedTwoButtons(skillTreatBtn, skillClassicBtn, 0.62f);
+            }
         } else if (inSoul) {
             PetEntry soul = activeSoulPet();
             boolean hasSoul = soul != null;
@@ -404,6 +544,7 @@ public final class PetTerminalScreen extends Screen {
             syncWidgets();
             petRowHitboxes.clear();
             soulRowHitboxes.clear();
+            customClickHitboxes.clear();
             hoverTooltips.clear();
 
             // Two floating Minecraft stone containers
@@ -423,7 +564,7 @@ public final class PetTerminalScreen extends Screen {
             renderRightHeader(g, headerPet);
             switch (snapshot.tab()) {
                 case PetSnapshot.TAB_GEAR -> renderGearTab(g, sel, mouseX, mouseY);
-                case PetSnapshot.TAB_SKILL -> renderSkillTab(g, sel);
+                case PetSnapshot.TAB_SKILL -> renderSkillTab(g, sel, mouseX, mouseY);
                 case PetSnapshot.TAB_SOUL -> renderSoulTab(g, mouseX, mouseY);
                 default -> renderOverviewTab(g, sel);
             }
@@ -435,6 +576,17 @@ public final class PetTerminalScreen extends Screen {
             // Highlight active behavior button on OVERVIEW
             if (PetSnapshot.TAB_OVERVIEW.equals(snapshot.tab()) && sel != null && !sel.isSoul()) {
                 drawActiveBehaviorHighlight(g, sel);
+            }
+            // Highlight active SKILL sub-tab button
+            if (PetSnapshot.TAB_SKILL.equals(snapshot.tab())) {
+                for (int i = 0; i < SKILL_SUB_IDS.length; i++) {
+                    if (SKILL_SUB_IDS[i].equals(skillSubTab) && skillSubButtons[i] != null && skillSubButtons[i].visible) {
+                        Button b = skillSubButtons[i];
+                        g.outline(b.getX() - 1, b.getY() - 1, b.getWidth() + 2, b.getHeight() + 2, McUiPalette.CARD_OUTLINE_HOVER);
+                        g.fill(b.getX() + 1, b.getY() + b.getHeight() - 2, b.getX() + b.getWidth() - 1, b.getY() + b.getHeight(), McUiPalette.TAB_ACTIVE_GOLD);
+                        break;
+                    }
+                }
             }
 
             // Native Mojang tooltips (widgets first, then custom hover regions)
@@ -457,12 +609,16 @@ public final class PetTerminalScreen extends Screen {
 
     private void renderLeftHeader(GuiGraphicsExtractor g) {
         Rect h = layout.leftHeader();
-        McGuiChrome.drawWoodHeaderBar(g, h.x(), h.y(), h.width(), h.height(), McUiPalette.TAB_ACTIVE_GOLD);
-        String countText = snapshot.pets().size() + "/" + snapshot.maxPets();
+        int accent = snapshot.showArchived() ? McUiPalette.INK_BLUE : McUiPalette.TAB_ACTIVE_GOLD;
+        McGuiChrome.drawWoodHeaderBar(g, h.x(), h.y(), h.width(), h.height(), accent);
+        String titleStr = snapshot.showArchived() ? "非表示一覧" : "ペット一覧";
+        String countText = snapshot.showArchived()
+                ? (snapshot.pets().size() + "匹")
+                : (snapshot.pets().size() + "/" + snapshot.maxPets());
         int countW = font.width(countText);
         int ty = h.y() + Math.max(2, (h.height() - 8) / 2);
         int maxTitleW = Math.max(20, h.width() - countW - 15);
-        g.text(font, trim("ペット一覧", maxTitleW), h.x() + 9, ty, McUiPalette.WOOD_HEADER_TEXT, true);
+        g.text(font, trim(titleStr, maxTitleW), h.x() + 9, ty, McUiPalette.WOOD_HEADER_TEXT, true);
         g.text(
                 font,
                 countText,
@@ -534,8 +690,8 @@ public final class PetTerminalScreen extends Screen {
             int textX = rr.x() + 19;
             int rightPad = rr.right() - 3;
 
-            // Top line: Pet name + Lv.N at crisp 1.0x native scale
-            String lvStr = "Lv." + Math.max(1, pet.bondLevel());
+            // Top line: Pet name + ★/Lv.N at crisp 1.0x native scale
+            String lvStr = (pet.awakeningStars() > 0 ? "★" + pet.awakeningStars() + " " : "") + "Lv." + Math.max(1, pet.bondLevel());
             int lvW = font.width(lvStr);
             int nameMaxW = Math.max(16, rightPad - textX - lvW - 3);
             String displayName = pet.name().isBlank() ? pet.speciesLabel() : pet.name();
@@ -666,7 +822,8 @@ public final class PetTerminalScreen extends Screen {
 
         String name = sel.name().isBlank() ? sel.speciesLabel() : sel.name();
         String species = sel.speciesLabel().isBlank() ? sel.species() : sel.speciesLabel();
-        String title = name + " (" + species + ")  Lv." + Math.max(1, sel.bondLevel());
+        String starStr = sel.awakeningStars() > 0 ? " ★" + sel.awakeningStars() : "";
+        String title = name + starStr + " (" + species + ") Lv." + Math.max(1, sel.bondLevel());
         int maxTitleW = Math.max(24, badgeX - 6 - leftX);
         int ty = h.y() + Math.max(2, (h.height() - 8) / 2);
         g.text(font, trim(title, maxTitleW), leftX, ty, McUiPalette.WOOD_HEADER_TEXT, true);
@@ -739,102 +896,136 @@ public final class PetTerminalScreen extends Screen {
                     false);
         }
 
-        // Row 2: HP Bar
-        int hpY = cardY + 18;
-        String hpText = "HP " + PetLayoutMath.formatHp(sel.hp(), sel.maxHp());
-        int hpLabelW = font.width(hpText);
-        g.text(font, hpText, ix, hpY, McUiPalette.INK_PRIMARY, false);
-        int hpBarX = ix + Math.max(58, hpLabelW + 6);
-        int hpBarW = Math.max(24, ix + iw - hpBarX);
-        float hpRatio =
-                sel.maxHp() > 0.0
-                        ? (float) Math.max(0.0, Math.min(1.0, sel.hp() / sel.maxHp()))
-                        : 0.0f;
-        McGuiChrome.drawProgressBar(
-                g,
-                hpBarX,
-                hpY + 2,
-                hpBarW,
-                5,
-                hpRatio,
-                PetLayoutMath.hpBarColor(sel.hp(), sel.maxHp()));
+        boolean compact = cardH < 130;
+        int stripReserve = cardH >= 96 ? (compact ? 18 : 21) : 4;
+        int clipBottom = cardY + cardH - stripReserve;
+        g.enableScissor(cardX + 2, cardY + 2, cardX + cardW - 2, Math.max(cardY + 12, clipBottom));
+        try {
+            // Row 2: HP Bar
+            int hpY = compact ? cardY + 15 : cardY + 17;
+            String hpText = "HP " + PetLayoutMath.formatHp(sel.hp(), sel.maxHp());
+            int hpLabelW = font.width(hpText);
+            g.text(font, hpText, ix, hpY, McUiPalette.INK_PRIMARY, false);
+            int hpBarX = ix + Math.max(58, hpLabelW + 6);
+            int hpBarW = Math.max(24, ix + iw - hpBarX);
+            float hpRatio =
+                    sel.maxHp() > 0.0
+                            ? (float) Math.max(0.0, Math.min(1.0, sel.hp() / sel.maxHp()))
+                            : 0.0f;
+            McGuiChrome.drawProgressBar(
+                    g,
+                    hpBarX,
+                    hpY + 2,
+                    hpBarW,
+                    5,
+                    hpRatio,
+                    PetLayoutMath.hpBarColor(sel.hp(), sel.maxHp()));
 
-        // Row 3: Bond Level & Villager XP bar
-        int bondY = cardY + 31;
-        int lv = Math.max(1, sel.bondLevel());
-        String bondLeft = "絆 Lv." + lv + (lv >= 20 ? " (MAX)" : "");
-        String bondRight =
-                lv >= 20 || sel.bondNextXp() <= 0
-                        ? "最大到達"
-                        : ("XP " + sel.bondXp() + "/" + sel.bondNextXp());
-        int brW = font.width(bondRight);
-        g.text(font, bondLeft, ix, bondY, McUiPalette.INK_AMBER, false);
-        g.text(font, bondRight, ix + iw - brW, bondY, McUiPalette.INK_SECONDARY, false);
-        float xpRatio =
-                lv >= 20
-                        ? 1.0f
-                        : (sel.bondNextXp() > 0
-                                ? (float) Math.max(0.0, Math.min(1.0, sel.bondXp() / (double) sel.bondNextXp()))
-                                : 0.0f);
-        McGuiChrome.drawVillagerMoodBar(g, ix, bondY + 11, iw, 5, xpRatio, 100);
+            // Row 3: Bond Level + Awakening ★ & Villager XP bar
+            int bondY = compact ? cardY + 25 : cardY + 29;
+            int lv = Math.max(1, sel.bondLevel());
+            int maxLv = Math.max(20, sel.maxBondLevel());
+            String starPart = sel.awakeningStars() > 0 ? " ★" + sel.awakeningStars() : "";
+            String bondLeft = "絆 Lv." + lv + "/" + maxLv + starPart;
+            String bondRight =
+                    lv >= maxLv || sel.bondNextXp() <= 0
+                            ? (sel.awakeningStars() < PetBuildClientCatalog.MAX_STARS ? "覚醒可能！" : "最大到達")
+                            : ("XP " + sel.bondXp() + "/" + sel.bondNextXp());
+            int brW = font.width(bondRight);
+            g.text(font, trim(bondLeft, Math.max(30, iw - brW - 6)), ix, bondY, McUiPalette.INK_AMBER, false);
+            g.text(font, bondRight, ix + iw - brW, bondY, McUiPalette.INK_SECONDARY, false);
+            float xpRatio =
+                    lv >= maxLv
+                            ? 1.0f
+                            : (sel.bondNextXp() > 0
+                                    ? (float) Math.max(0.0, Math.min(1.0, sel.bondXp() / (double) sel.bondNextXp()))
+                                    : 0.0f);
+            McGuiChrome.drawVillagerMoodBar(g, ix, bondY + (compact ? 10 : 11), iw, compact ? 4 : 5, xpRatio, 100);
 
-        // Divider
-        McGuiChrome.drawDividerHorizontal(g, ix, bondY + 19, iw);
+            // Divider
+            int divY = bondY + (compact ? 16 : 19);
+            McGuiChrome.drawDividerHorizontal(g, ix, divY, iw);
 
-        // Row 4: RPG summary lines (unified terminology: 攻撃 / 移動速度, crisp 1.0x native scale)
-        int infoY = bondY + 24;
-        String bondBonuses =
-                "絆補正: 最大HP +"
-                        + sel.bondHpPct()
-                        + "% / 攻撃 +"
-                        + sel.bondAtkPct()
-                        + "% / 移動速度 +"
-                        + sel.bondSpeedPct()
-                        + "%";
-        g.text(font, trim(bondBonuses, iw), ix, infoY, McUiPalette.INK_PRIMARY, false);
+            // Row 4..8: Adaptive vertical rhythm so GUI Scale 3 never clips against inline strip
+            int infoY = divY + (compact ? 3 : 4);
+            int step = compact ? 10 : 13;
+            String persLine =
+                    "性格: "
+                            + nonEmpty(sel.personalityLabel(), "勇敢")
+                            + " · 系統: "
+                            + nonEmpty(sel.buildPathLabel(), "未選択");
+            if (sel.happyRemainingSec() > 0) {
+                int remMin = Math.max(1, (int) Math.ceil(sel.happyRemainingSec() / 60.0d));
+                String happyTag = "♥ご機嫌 " + remMin + "分";
+                int hw = font.width(happyTag);
+                g.text(font, trim(persLine, Math.max(30, iw - hw - 6)), ix, infoY, McUiPalette.INK_AMBER, false);
+                g.text(font, happyTag, ix + iw - hw, infoY, McUiPalette.INK_RED, false);
+            } else {
+                g.text(font, trim(persLine, iw), ix, infoY, McUiPalette.INK_AMBER, false);
+            }
 
-        String gearLine =
-                "装備: 防具点 "
-                        + fmtNum(sel.armorPoints())
-                        + " · 強靭 "
-                        + fmtNum(sel.armorToughness())
-                        + (sel.canHoldWeapon()
-                                ? " · 武器 +" + fmtNum(sel.weaponBonus())
-                                : " · 武器不可");
-        g.text(font, trim(gearLine, iw), ix, infoY + 14, McUiPalette.INK_PRIMARY, false);
+            // Row 5: Combined Bonuses
+            String bondBonuses =
+                    "強化合計: HP+"
+                            + sel.bondHpPct()
+                            + "% / 攻撃+"
+                            + sel.bondAtkPct()
+                            + "% / 速度+"
+                            + sel.bondSpeedPct()
+                            + "%";
+            g.text(font, trim(bondBonuses, iw), ix, infoY + step, McUiPalette.INK_PRIMARY, false);
 
-        String treatStr =
-                "好物: "
-                        + nonEmpty(sel.treatHint(), "好物のおやつ")
-                        + (sel.treatCooldownSec() > 0
-                                ? " (CD " + sel.treatCooldownSec() + "s)"
-                                : " (給餌可)");
-        g.text(
-                font,
-                trim(treatStr, iw),
-                ix,
-                infoY + 28,
-                sel.treatCooldownSec() > 0 ? McUiPalette.INK_SECONDARY : McUiPalette.INK_GREEN,
-                false);
+            // Row 6: Gear + Accessories
+            int accCap = PetBuildClientCatalog.accessorySlotsUnlocked(sel.awakeningStars());
+            String gearLine =
+                    "装備: 防具 "
+                            + fmtNum(sel.armorPoints())
+                            + (sel.canHoldWeapon() ? " · 武器+" + fmtNum(sel.weaponBonus()) : "")
+                            + " · アクセ "
+                            + sel.equippedAccessories().size()
+                            + "/"
+                            + accCap;
+            g.text(font, trim(gearLine, iw), ix, infoY + step * 2, McUiPalette.INK_PRIMARY, false);
 
-        String passiveStr =
-                sel.passiveName().isEmpty()
-                        ? "種族パッシブ: なし"
-                        : "パッシブ: "
-                                + sel.passiveName()
-                                + (sel.passiveRank() > 0
-                                        ? " (Rank " + sel.passiveRank() + "/4)"
-                                        : " (Lv.5解放)");
-        g.text(font, trim(passiveStr, iw), ix, infoY + 42, McUiPalette.INK_BLUE, false);
-
-        if (sel.isSoul()) {
+            // Row 7: Treat + Petting status
+            String treatStr =
+                    "好物: "
+                            + nonEmpty(sel.treatHint(), "好物")
+                            + (sel.treatCooldownSec() > 0 ? "(CD" + sel.treatCooldownSec() + "s)" : "(可)")
+                            + (sel.petCooldownSec() > 0 ? " · 撫CD" + sel.petCooldownSec() + "s" : " · 撫XP可");
             g.text(
                     font,
-                    trim("※ 魂の控えで保護中：「魂」タブから蘇生・装備回収できます", iw),
+                    trim(treatStr, iw),
                     ix,
-                    infoY + 56,
-                    McUiPalette.INK_RED,
+                    infoY + step * 3,
+                    sel.treatCooldownSec() > 0 ? McUiPalette.INK_SECONDARY : McUiPalette.INK_GREEN,
                     false);
+
+            // Row 8: Species Passive or Soul/Archive notice
+            if (infoY + step * 4 + 8 <= clipBottom) {
+                String passiveStr;
+                int passiveCol;
+                if (sel.isSoul()) {
+                    passiveStr = "※ 魂の控えで保護中：「魂」タブから蘇生・回収できます";
+                    passiveCol = McUiPalette.INK_RED;
+                } else if (sel.archived()) {
+                    passiveStr = "※ 非表示中（実体・装備・成長データ保持）：下のボタンで復帰";
+                    passiveCol = McUiPalette.INK_BLUE;
+                } else {
+                    passiveStr =
+                            sel.passiveName().isEmpty()
+                                    ? "種族スキル: なし"
+                                    : "種族: "
+                                            + sel.passiveName()
+                                            + (sel.passiveRank() > 0
+                                                    ? " (Rank " + sel.passiveRank() + "/4)"
+                                                    : " (Lv.5解放)");
+                    passiveCol = McUiPalette.INK_BLUE;
+                }
+                g.text(font, trim(passiveStr, iw), ix, infoY + step * 4, passiveCol, false);
+            }
+        } finally {
+            g.disableScissor();
         }
     }
 
@@ -896,7 +1087,7 @@ public final class PetTerminalScreen extends Screen {
                 itemTitle = slotLabel + ": 武器不可";
                 titleColor = McUiPalette.TEXT_DANGER;
             } else if (gear.occupied()) {
-                itemTitle = slotLabel + ": " + nonEmpty(gear.displayName(), gear.material());
+                itemTitle = nonEmpty(gear.displayName(), gear.material());
                 titleColor = McUiPalette.INK_PRIMARY;
             } else {
                 itemTitle = slotLabel + ": 空き";
@@ -917,7 +1108,13 @@ public final class PetTerminalScreen extends Screen {
                     false);
 
             if (!locked && gear.occupied() && !gear.affixLine().isBlank() && affixY + 9 <= sr.bottom() - 1) {
-                g.text(font, trim(gear.affixLine(), maxW), tx, affixY, McUiPalette.INK_BLUE, false);
+                String affixDisplay = gear.affixLine().trim();
+                if (affixDisplay.startsWith("[付加] ")) {
+                    affixDisplay = affixDisplay.substring(5).trim();
+                } else if (affixDisplay.startsWith("[付加]")) {
+                    affixDisplay = affixDisplay.substring(4).trim();
+                }
+                g.text(font, trim(affixDisplay, maxW), tx, affixY, McUiPalette.INK_BLUE, false);
             }
 
             hoverTooltips.add(new TooltipBox(sr, buildGearSlotTooltip(slotLabel, gear, locked, false)));
@@ -997,78 +1194,70 @@ public final class PetTerminalScreen extends Screen {
         }
     }
 
-    private void renderSkillTab(GuiGraphicsExtractor g, PetEntry sel) {
+    private void renderSkillTab(GuiGraphicsExtractor g, PetEntry sel, int mouseX, int mouseY) {
         Rect cw = layout.contentWell();
         McGuiChrome.drawInsetWell(g, cw.x(), cw.y(), cw.width(), cw.height(), McUiPalette.WELL_BG);
+        int bodyX = cw.x() + 4;
+        int bodyY = cw.y() + 21;
+        int bodyW = cw.width() - 8;
+        int bodyH = Math.max(40, cw.bottom() - 4 - bodyY);
         if (sel == null) {
-            McGuiChrome.drawParchmentSpeechBox(
-                    g, cw.x() + 6, cw.y() + 6, cw.width() - 12, cw.height() - 12, cw.x() + 20, false, false);
-            g.text(
-                    font,
-                    "左の一覧からペットを選択してください",
-                    cw.x() + 14,
-                    cw.y() + 16,
-                    McUiPalette.INK_PRIMARY,
-                    false);
+            McGuiChrome.drawParchmentSpeechBox(g, bodyX, bodyY, bodyW, bodyH, bodyX + 20, false, false);
+            g.text(font, "左の一覧からペットを選択してください", bodyX + 8, bodyY + 10, McUiPalette.INK_PRIMARY, false);
             return;
         }
+        switch (skillSubTab) {
+            case SKILL_SUB_BUILD -> renderSkillBuildSubTab(g, sel, bodyX, bodyY, bodyW, bodyH, mouseX, mouseY);
+            case SKILL_SUB_AWAKEN -> renderSkillAwakenSubTab(g, sel, bodyX, bodyY, bodyW, bodyH);
+            case SKILL_SUB_ACCESSORY -> renderSkillAccessorySubTab(g, sel, bodyX, bodyY, bodyW, bodyH, mouseX, mouseY);
+            default -> renderSkillPassiveSubTab(g, sel, bodyX, bodyY, bodyW, bodyH);
+        }
+    }
 
-        int cardX = cw.x() + 4;
-        int cardW = cw.width() - 8;
-        int bondH = 68;
-        int bondY = cw.y() + 4;
-        McGuiChrome.drawParchmentSpeechBox(g, cardX, bondY, cardW, bondH, cardX + 20, false, false);
+    private void renderSkillPassiveSubTab(
+            GuiGraphicsExtractor g, PetEntry sel, int cardX, int bodyY, int cardW, int bodyH) {
+        int bondH = Math.min(60, Math.max(48, bodyH / 2 - 4));
+        McGuiChrome.drawParchmentSpeechBox(g, cardX, bodyY, cardW, bondH, cardX + 20, false, false);
 
         int px = cardX + 6;
         int pw = Math.max(40, cardW - 12);
         int lv = Math.max(1, sel.bondLevel());
-        String lvRight = lv >= 20 ? "Lv.20 [MAX]" : ("Lv." + lv + " / 20");
+        int maxLv = Math.max(20, sel.maxBondLevel());
+        String starStr = sel.awakeningStars() > 0 ? " ★" + sel.awakeningStars() : "";
+        String lvRight = "Lv." + lv + "/" + maxLv + starStr;
         int lvW = font.width(lvRight);
-        g.text(font, "絆レベル成長", px, bondY + 4, McUiPalette.INK_PRIMARY, false);
-        g.text(font, lvRight, px + pw - lvW, bondY + 4, McUiPalette.INK_AMBER, false);
+        String bondHead = "絆成長 · 性格: " + nonEmpty(sel.personalityLabel(), "勇敢");
+        g.text(font, trim(bondHead, Math.max(30, pw - lvW - 6)), px, bodyY + 4, McUiPalette.INK_PRIMARY, false);
+        g.text(font, lvRight, px + pw - lvW, bodyY + 4, McUiPalette.INK_AMBER, false);
 
         float xpRatio =
-                lv >= 20
+                lv >= maxLv
                         ? 1.0f
                         : (sel.bondNextXp() > 0
                                 ? (float) Math.max(0.0, Math.min(1.0, sel.bondXp() / (double) sel.bondNextXp()))
                                 : 0.0f);
-        McGuiChrome.drawVillagerMoodBar(g, px, bondY + 15, pw, 5, xpRatio, 100);
+        McGuiChrome.drawVillagerMoodBar(g, px, bodyY + 15, pw, 5, xpRatio, 100);
 
         int remainXp = Math.max(0, sel.bondNextXp() - sel.bondXp());
         String xpLine =
-                lv >= 20 || sel.bondNextXp() <= 0
-                        ? "最大レベル到達 (Lv.20)"
+                lv >= maxLv || sel.bondNextXp() <= 0
+                        ? (sel.awakeningStars() < PetBuildClientCatalog.MAX_STARS
+                                ? "上限到達（「覚醒★」タブで限界突破可能）"
+                                : "最大レベル到達 (Lv.50 ★5)")
                         : "絆経験値: " + sel.bondXp() + " / " + sel.bondNextXp() + " XP（あと " + remainXp + "）";
-        g.text(font, trim(xpLine, pw), px, bondY + 23, McUiPalette.INK_SECONDARY, false);
+        g.text(font, trim(xpLine, pw), px, bodyY + 23, McUiPalette.INK_SECONDARY, false);
 
         String curBonus =
-                "現在補正: 最大HP +"
-                        + sel.bondHpPct()
-                        + "% / 攻撃 +"
-                        + sel.bondAtkPct()
-                        + "% / 移動速度 +"
-                        + sel.bondSpeedPct()
-                        + "%";
-        g.text(font, trim(curBonus, pw), px, bondY + 34, McUiPalette.INK_GREEN, false);
+                "合計補正: HP+" + sel.bondHpPct() + "% / 攻撃+" + sel.bondAtkPct() + "% / 速度+" + sel.bondSpeedPct() + "%";
+        g.text(font, trim(curBonus, pw), px, bodyY + 35, McUiPalette.INK_GREEN, false);
 
-        g.text(
-                font,
-                trim("Lv20上限: 最大HP +150% / 攻撃 +100% / 移動速度 +20%", pw),
-                px,
-                bondY + 45,
-                McUiPalette.INK_PRIMARY,
-                false);
+        String persDesc = "性格効果: " + nonEmpty(sel.personalitySummary(), "攻撃 +10%") + "（固定）";
+        if (bondH >= 56) {
+            g.text(font, trim(persDesc, pw), px, bodyY + 47, McUiPalette.INK_BLUE, false);
+        }
 
-        String treatLine =
-                "好物: "
-                        + nonEmpty(sel.treatHint(), "好物")
-                        + (sel.treatCooldownSec() > 0 ? "（CD " + sel.treatCooldownSec() + "秒）" : "（+25 XP & HP30%回復）");
-        g.text(font, trim(treatLine, pw), px, bondY + 56, McUiPalette.INK_BLUE, false);
-
-        // Bottom Parchment Species Passive & Lv5/10/15/20 Milestone Card
-        int passY = bondY + bondH + 3;
-        int passH = Math.max(48, cw.bottom() - 4 - passY);
+        int passY = bodyY + bondH + 3;
+        int passH = Math.max(46, bodyY + bodyH - passY);
         McGuiChrome.drawParchmentSpeechBox(g, cardX, passY, cardW, passH, cardX + 20, false, false);
 
         String rankBadge = sel.passiveRank() > 0 ? "Rank " + sel.passiveRank() + "/4" : "Lv.5解放";
@@ -1077,36 +1266,337 @@ public final class PetTerminalScreen extends Screen {
         drawMiniStatusPill(g, rankBadge, px + pw - badgeW, passY + 4, badgeW, 11, badgeCol);
 
         String pTitle = "種族スキル: " + nonEmpty(sel.passiveName(), sel.speciesLabel());
-        g.text(
-                font,
-                trim(pTitle, Math.max(24, pw - badgeW - 6)),
-                px,
-                passY + 5,
-                McUiPalette.INK_PRIMARY,
-                false);
+        g.text(font, trim(pTitle, Math.max(24, pw - badgeW - 6)), px, passY + 5, McUiPalette.INK_PRIMARY, false);
 
         String desc = nonEmpty(sel.passiveDesc(), "絆Lv5で種族固有パッシブが解放されます。");
         int descTop = passY + 17;
-        int descH = Math.min(19, Math.max(10, passH - 64));
+        int descH = Math.min(18, Math.max(10, passH - 60));
         drawWrappedLightText(g, desc, px, descTop, pw, descH, McUiPalette.INK_PRIMARY);
 
         int divY = descTop + descH + 1;
         McGuiChrome.drawDividerHorizontal(g, px, divY, pw);
 
-        int rowY = divY + 4;
+        int rowY = divY + 3;
         int availH = passY + passH - 3 - rowY;
-        if (availH >= 36 && pw > 20) {
+        if (availH >= 32 && pw > 20) {
             g.enableScissor(px, rowY, px + pw, passY + passH - 3);
             try {
-                int step = 11;
-                drawSkillMilestoneRow(g, px, rowY, pw, lv, 5, "Lv.5", "パッシブ Rank 1 / 移動速度 +5%");
-                drawSkillMilestoneRow(g, px, rowY + step, pw, lv, 10, "Lv.10", "パッシブ Rank 2 / 移動速度 +10%");
-                drawSkillMilestoneRow(g, px, rowY + step * 2, pw, lv, 15, "Lv.15", "パッシブ Rank 3 / 移動速度 +15%");
-                drawSkillLv20MilestoneRow(g, px, rowY + step * 3, pw, passY + passH - 3, lv);
+                int step = Math.min(11, Math.max(9, availH / 4));
+                drawSkillMilestoneRow(g, px, rowY, pw, lv, 5, "Lv.5", "Rank 1 / ビルドTier1解放");
+                drawSkillMilestoneRow(g, px, rowY + step, pw, lv, 10, "Lv.10", "Rank 2 / 速度+10%");
+                drawSkillMilestoneRow(g, px, rowY + step * 2, pw, lv, 15, "Lv.15", "Rank 3 / 速度+15%");
+                drawSkillMilestoneRow(g, px, rowY + step * 3, pw, lv, 20, "Lv.20", "Rank 4 / 覚醒★1解放");
             } finally {
                 g.disableScissor();
             }
         }
+    }
+
+    private void renderSkillBuildSubTab(
+            GuiGraphicsExtractor g, PetEntry sel, int bx, int by, int bw, int bh, int mouseX, int mouseY) {
+        // Row 0: 3 Path Selector Cards (STRIKER / GUARDIAN / SUPPORT)
+        int pathH = 24;
+        int pGap = 3;
+        int pathW = Math.max(40, (bw - pGap * 2) / 3);
+        expirePathConfirmIfNeeded();
+        for (int i = 0; i < PetBuildClientCatalog.PATHS.size(); i++) {
+            PathDef pd = PetBuildClientCatalog.PATHS.get(i);
+            int px = bx + i * (pathW + pGap);
+            int w = i == 2 ? (bx + bw - px) : pathW;
+            Rect pr = new Rect(px, by, w, pathH);
+            boolean active = pd.id().equalsIgnoreCase(sel.buildPath());
+            boolean armed = isPathConfirmArmed(sel, pd.id());
+            boolean hov = pr.contains(mouseX, mouseY);
+            int bg = active ? McUiPalette.PARCHMENT_BG : (hov ? McUiPalette.SLOT_TILE_HOVER : McUiPalette.SLOT_TILE_BG);
+            int outline = active ? McUiPalette.TAB_ACTIVE_GOLD : (armed ? McUiPalette.INK_RED : (hov ? McUiPalette.CARD_OUTLINE_HOVER : McUiPalette.SLOT_TILE_OUTLINE));
+            g.fill(pr.x(), pr.y(), pr.right(), pr.bottom(), bg);
+            g.outline(pr.x(), pr.y(), pr.width(), pr.height(), outline);
+            if (active) {
+                g.fill(pr.x() + 1, pr.y() + 1, pr.x() + 3, pr.bottom() - 1, McUiPalette.TAB_ACTIVE_GOLD);
+            }
+            String title = armed ? "確定: " + pd.label() : pd.label();
+            String sub = active ? "選択中" : ("NONE".equalsIgnoreCase(sel.buildPath()) ? "初回無料" : "切替1,000C");
+            g.text(font, trim(title, w - 8), pr.x() + 5, pr.y() + 3, armed ? McUiPalette.INK_RED : McUiPalette.INK_PRIMARY, false);
+            g.text(font, trim(sub, w - 8), pr.x() + 5, pr.y() + 13, active ? McUiPalette.INK_GREEN : McUiPalette.INK_SECONDARY, false);
+            final String pid = pd.id();
+            final String pLabel = pd.label();
+            if (!sel.isSoul() && !active) {
+                customClickHitboxes.add(new ClickHitbox(pr, () -> onClickBuildPath(sel, pid, pLabel)));
+            }
+            hoverTooltips.add(
+                    new TooltipBox(
+                            pr,
+                            List.of(
+                                    Component.literal("ビルド系統: " + pd.label()).withStyle(ChatFormatting.GOLD),
+                                    Component.literal(pd.summary()).withStyle(ChatFormatting.AQUA),
+                                    Component.literal(
+                                                    active
+                                                            ? "現在選択中の系統です"
+                                                            : ("NONE".equalsIgnoreCase(sel.buildPath())
+                                                                    ? "クリックで選択（初回無料）"
+                                                                    : "クリックで切替（1,000 C / 2回押し確認）"))
+                                            .withStyle(ChatFormatting.GRAY))));
+        }
+
+        int gridY = by + pathH + 4;
+        int gridH = Math.max(40, by + bh - gridY);
+        if ("NONE".equalsIgnoreCase(sel.buildPath())) {
+            McGuiChrome.drawParchmentSpeechBox(g, bx, gridY, bw, gridH, bx + 20, false, false);
+            drawWrappedLightText(
+                    g,
+                    "上の 3 系統（猛攻・守護・支援）から相棒の役割を選んでください（初回無料）。\n\nLv.5 / Lv.12 / Lv.20 / ★3 ごとに 2 択の専用パッシブノードを無料で自由に切り替えられます！",
+                    bx + 8,
+                    gridY + 10,
+                    bw - 16,
+                    gridH - 20,
+                    McUiPalette.INK_PRIMARY);
+            return;
+        }
+
+        int rowGap = gridH < 104 ? 2 : 3;
+        int rowH = Math.max(18, (gridH - rowGap * 3) / 4);
+        int badgeW = 34;
+        int nodeGap = 3;
+        int nodeW = Math.max(40, (bw - badgeW - nodeGap * 2) / 2);
+        for (int tier = 0; tier < PetBuildClientCatalog.BUILD_TIERS; tier++) {
+            int ry = gridY + tier * (rowH + rowGap);
+            if (ry + rowH > by + bh + 1) break;
+            boolean unlocked = PetBuildClientCatalog.isTierUnlocked(tier, sel.bondLevel(), sel.awakeningStars());
+            String selectedNodeId = tier < sel.selectedNodes().size() ? sel.selectedNodes().get(tier) : "";
+            String tag = PetBuildClientCatalog.tierTag(tier);
+            Rect tr = new Rect(bx, ry, badgeW, rowH);
+            g.fill(tr.x(), tr.y(), tr.right(), tr.bottom(), unlocked ? McUiPalette.SLOT_TILE_BG : McUiPalette.SLOT_TILE_LOCKED);
+            g.outline(tr.x(), tr.y(), tr.width(), tr.height(), unlocked ? McUiPalette.SLOT_TILE_OUTLINE : McUiPalette.SLOT_TILE_LOCKED_OUTLINE);
+            int tw = font.width(tag);
+            g.text(
+                    font,
+                    tag,
+                    tr.x() + Math.max(2, (badgeW - tw) / 2),
+                    tr.y() + Math.max(2, (rowH - 8) / 2),
+                    unlocked ? McUiPalette.INK_PRIMARY : McUiPalette.TEXT_PRIMARY,
+                    false);
+
+            List<NodeDef> pair = PetBuildClientCatalog.nodesFor(sel.buildPath(), tier);
+            for (int c = 0; c < pair.size() && c < 2; c++) {
+                NodeDef nd = pair.get(c);
+                int nx = bx + badgeW + nodeGap + c * (nodeW + nodeGap);
+                int w = c == 1 ? (bx + bw - nx) : nodeW;
+                Rect nr = new Rect(nx, ry, w, rowH);
+                boolean chosen = nd.id().equalsIgnoreCase(selectedNodeId);
+                boolean hov = nr.contains(mouseX, mouseY);
+                int bg =
+                        chosen
+                                ? McUiPalette.PARCHMENT_BG
+                                : (!unlocked
+                                        ? McUiPalette.SLOT_TILE_LOCKED
+                                        : (hov ? McUiPalette.SLOT_TILE_HOVER : McUiPalette.SLOT_TILE_BG));
+                int outline =
+                        chosen
+                                ? McUiPalette.TAB_ACTIVE_GOLD
+                                : (!unlocked
+                                        ? McUiPalette.SLOT_TILE_LOCKED_OUTLINE
+                                        : (hov ? McUiPalette.CARD_OUTLINE_HOVER : McUiPalette.SLOT_TILE_OUTLINE));
+                g.fill(nr.x(), nr.y(), nr.right(), nr.bottom(), bg);
+                g.outline(nr.x(), nr.y(), nr.width(), nr.height(), outline);
+                if (chosen) {
+                    g.fill(nr.x() + 1, nr.y() + 1, nr.x() + 3, nr.bottom() - 1, McUiPalette.TAB_ACTIVE_GOLD);
+                }
+                int titleCol = !unlocked ? McUiPalette.TEXT_PRIMARY : (chosen ? McUiPalette.INK_AMBER : McUiPalette.INK_PRIMARY);
+                int sumCol = !unlocked ? McUiPalette.TEXT_PRIMARY : McUiPalette.INK_SECONDARY;
+                int titleY = rowH >= 22 ? nr.y() + 3 : nr.y() + Math.max(2, (rowH - 8) / 2);
+                g.text(font, trim(nd.label(), w - 8), nr.x() + 5, titleY, titleCol, false);
+                if (rowH >= 22) {
+                    g.text(font, trim(nd.summary(), w - 8), nr.x() + 5, nr.y() + 12, sumCol, false);
+                }
+                if (unlocked && !sel.isSoul() && !chosen) {
+                    final String nid = nd.id();
+                    customClickHitboxes.add(new ClickHitbox(nr, () -> onSelectBuildNode(sel, nid)));
+                }
+                hoverTooltips.add(
+                        new TooltipBox(
+                                nr,
+                                List.of(
+                                        Component.literal("[" + tag + "] " + nd.label()).withStyle(ChatFormatting.GOLD),
+                                        Component.literal(nd.detail()).withStyle(ChatFormatting.AQUA),
+                                        Component.literal(
+                                                        !unlocked
+                                                                ? "未解放（条件: " + tag + " 到達）"
+                                                                : (chosen ? "装着中" : "クリックで装着（無料）"))
+                                                .withStyle(unlocked ? ChatFormatting.GREEN : ChatFormatting.RED))));
+            }
+        }
+    }
+
+    private void renderSkillAwakenSubTab(
+            GuiGraphicsExtractor g, PetEntry sel, int bx, int by, int bw, int bh) {
+        McGuiChrome.drawParchmentSpeechBox(g, bx, by, bw, bh, bx + 20, false, false);
+        int px = bx + 6;
+        int pw = Math.max(40, bw - 12);
+        int stars = sel.awakeningStars();
+        String balStr =
+                snapshot.balanceCoins() >= 0L
+                        ? PetBuildClientCatalog.formatCoins(snapshot.balanceCoins())
+                        : "残高不明";
+        boolean compact = bh < 130;
+        g.enableScissor(bx + 1, by + 1, bx + bw - 1, by + bh - 1);
+        try {
+            String resRight = balStr + " · 結晶" + snapshot.reviveShards();
+            int rw = font.width(resRight);
+            g.text(font, trim("覚醒・限界突破 (★0→★5)", Math.max(30, pw - rw - 6)), px, by + 4, McUiPalette.INK_PRIMARY, false);
+            g.text(font, resRight, px + pw - rw, by + 4, McUiPalette.INK_BLUE, false);
+
+            // 5-Star Track
+            int trackY = by + (compact ? 15 : 18);
+            int trackH = compact ? 22 : 24;
+            int gap = 3;
+            int boxW = Math.max(36, (pw - gap * 4) / 5);
+            for (int s = 1; s <= PetBuildClientCatalog.MAX_STARS; s++) {
+                int sx = px + (s - 1) * (boxW + gap);
+                int w = s == 5 ? (px + pw - sx) : boxW;
+                boolean done = stars >= s;
+                boolean next = stars + 1 == s;
+                int bg = done ? McUiPalette.PARCHMENT_BG : (next ? McUiPalette.SLOT_TILE_HOVER : McUiPalette.SLOT_TILE_BG);
+                int outline = done ? McUiPalette.TAB_ACTIVE_GOLD : (next ? McUiPalette.INK_AMBER : McUiPalette.SLOT_TILE_OUTLINE);
+                g.fill(sx, trackY, sx + w, trackY + trackH, bg);
+                g.outline(sx, trackY, w, trackH, outline);
+                String l1 = "★" + s;
+                String l2 = "Lv." + PetBuildClientCatalog.maxLevelForStars(s);
+                g.text(font, l1, sx + Math.max(2, (w - font.width(l1)) / 2), trackY + (compact ? 2 : 3), done ? McUiPalette.INK_AMBER : McUiPalette.INK_PRIMARY, false);
+                g.text(font, l2, sx + Math.max(2, (w - font.width(l2)) / 2), trackY + (compact ? 12 : 13), done ? McUiPalette.INK_GREEN : McUiPalette.INK_SECONDARY, false);
+            }
+
+            int divY = trackY + trackH + (compact ? 3 : 4);
+            McGuiChrome.drawDividerHorizontal(g, px, divY, pw);
+            int iy = divY + (compact ? 4 : 5);
+            int step = compact ? 11 : 14;
+            g.text(
+                    font,
+                    trim("現在: ★" + stars + "（上限 Lv." + sel.maxBondLevel() + " / 全ステ +" + (stars * 10) + "% / アクセ" + PetBuildClientCatalog.accessorySlotsUnlocked(stars) + "枠）", pw),
+                    px,
+                    iy,
+                    McUiPalette.INK_PRIMARY,
+                    false);
+            if (stars < PetBuildClientCatalog.MAX_STARS) {
+                int nextStar = stars + 1;
+                int reqLv = PetBuildClientCatalog.maxLevelForStars(stars);
+                long reqCoins = PetBuildClientCatalog.awakenCostCoins(nextStar);
+                int reqShards = PetBuildClientCatalog.awakenCostShards(nextStar);
+                boolean lvOk = sel.bondLevel() >= reqLv;
+                boolean shardOk = snapshot.reviveShards() >= reqShards;
+                boolean coinOk = snapshot.balanceCoins() < 0L || snapshot.balanceCoins() >= reqCoins;
+                g.text(
+                        font,
+                        trim("次段階 ★" + nextStar + ": 上限 Lv." + PetBuildClientCatalog.maxLevelForStars(nextStar) + " / 全ステ +" + (nextStar * 10) + "%", pw),
+                        px,
+                        iy + step,
+                        McUiPalette.INK_AMBER,
+                        false);
+                g.text(
+                        font,
+                        trim("条件: 絆 Lv." + reqLv + " 到達（現在 Lv." + sel.bondLevel() + "）", pw),
+                        px,
+                        iy + step * 2,
+                        lvOk ? McUiPalette.INK_GREEN : McUiPalette.INK_RED,
+                        false);
+                g.text(
+                        font,
+                        trim("必要費用: " + PetBuildClientCatalog.formatCoins(reqCoins) + " + 魂の結晶 ×" + reqShards, pw),
+                        px,
+                        iy + step * 3,
+                        (shardOk && coinOk) ? McUiPalette.INK_GREEN : McUiPalette.INK_RED,
+                        false);
+                String unlockNote =
+                        nextStar == 3
+                                ? "★3 特典: アクセサリ枠2 & ビルド Tier 4 解放！"
+                                : (nextStar == 5
+                                        ? "★5 特典: 上限 Lv.50 & 星オーラパーティクル解放！"
+                                        : "★3 でアクセ2枠＆Tier4解放 / ★5 で星オーラ解放");
+                g.text(font, trim(unlockNote, pw), px, iy + step * 4 + (compact ? 1 : 2), McUiPalette.INK_BLUE, false);
+            } else {
+                g.text(font, "★5 最大覚醒に到達済みです！", px, iy + step + 2, McUiPalette.INK_GREEN, false);
+                g.text(font, trim("上限 Lv.50 · 全ステ +50% · アクセ2枠 · 星オーラ解放済み", pw), px, iy + step * 2 + 4, McUiPalette.INK_AMBER, false);
+            }
+        } finally {
+            g.disableScissor();
+        }
+    }
+
+    private void renderSkillAccessorySubTab(
+            GuiGraphicsExtractor g, PetEntry sel, int bx, int by, int bw, int bh, int mouseX, int mouseY) {
+        int unlockedSlots = PetBuildClientCatalog.accessorySlotsUnlocked(sel.awakeningStars());
+        String leftHead = "装着枠: " + sel.equippedAccessories().size() + "/" + unlockedSlots + (unlockedSlots < 2 ? " (★3で2枠)" : " (最大)");
+        String rightHead = snapshot.balanceCoins() >= 0L ? PetBuildClientCatalog.formatCoins(snapshot.balanceCoins()) : "";
+        int pillW = rightHead.isEmpty() ? 0 : Math.min(96, font.width(rightHead) + 8);
+        g.text(font, trim(leftHead, Math.max(40, bw - pillW - 8)), bx + 2, by + 2, McUiPalette.INK_PRIMARY, false);
+        if (!rightHead.isEmpty()) {
+            drawMiniStatusPill(g, rightHead, bx + bw - pillW - 1, by + 1, pillW, 11, McUiPalette.DARK_GOLD);
+        }
+
+        int gridY = by + 14;
+        int gridH = Math.max(40, by + bh - gridY);
+        int colGap = 4;
+        int rowGap = gridH < 104 ? 2 : 3;
+        int colW = Math.max(60, (bw - colGap) / 2);
+        int rowH = Math.max(18, (gridH - rowGap * 3) / 4);
+        List<AccessoryDef> accs = PetBuildClientCatalog.ACCESSORIES;
+        for (int i = 0; i < accs.size(); i++) {
+            AccessoryDef acc = accs.get(i);
+            int col = i % 2;
+            int row = i / 2;
+            int ax = bx + col * (colW + colGap);
+            int ay = gridY + row * (rowH + rowGap);
+            if (ay + rowH > by + bh + 1) break;
+            int w = col == 1 ? (bx + bw - ax) : colW;
+            Rect ar = new Rect(ax, ay, w, rowH);
+            boolean equipped = containsIgnoreCase(sel.equippedAccessories(), acc.id());
+            boolean owned = equipped || containsIgnoreCase(sel.ownedAccessories(), acc.id());
+            boolean hov = ar.contains(mouseX, mouseY);
+            int bg = equipped ? McUiPalette.PARCHMENT_BG : (hov ? McUiPalette.SLOT_TILE_HOVER : McUiPalette.SLOT_TILE_BG);
+            int outline = equipped ? McUiPalette.TAB_ACTIVE_GOLD : (hov ? McUiPalette.CARD_OUTLINE_HOVER : McUiPalette.SLOT_TILE_OUTLINE);
+            g.fill(ar.x(), ar.y(), ar.right(), ar.bottom(), bg);
+            g.outline(ar.x(), ar.y(), ar.width(), ar.height(), outline);
+            if (equipped) {
+                g.fill(ar.x() + 1, ar.y() + 1, ar.x() + 3, ar.bottom() - 1, McUiPalette.TAB_ACTIVE_GOLD);
+            }
+            drawScaledItem(g, resolveItemStack(acc.iconMaterial()), ar.x() + 4, ar.y() + Math.max(2, (rowH - 13) / 2), 0.78f);
+            int tx = ar.x() + 19;
+            String tag = equipped ? "装着中" : (owned ? "所持" : formatCompactCoins(acc.costCoins()));
+            int tagW = font.width(tag);
+            int tagCol = equipped ? McUiPalette.INK_GREEN : (owned ? McUiPalette.INK_BLUE : McUiPalette.INK_PRIMARY);
+            int titleY = rowH >= 22 ? ar.y() + 3 : ar.y() + Math.max(2, (rowH - 8) / 2);
+            g.text(font, trim(acc.label(), Math.max(20, ar.right() - 4 - tagW - tx - 2)), tx, titleY, McUiPalette.INK_PRIMARY, false);
+            g.text(font, tag, ar.right() - 4 - tagW, titleY, tagCol, false);
+            if (rowH >= 22) {
+                g.text(font, trim(acc.summary(), Math.max(20, ar.right() - 4 - tx)), tx, ar.y() + 12, McUiPalette.INK_SECONDARY, false);
+            }
+            if (!sel.isSoul()) {
+                final AccessoryDef clickedAcc = acc;
+                final boolean isEq = equipped;
+                final boolean isOwn = owned;
+                customClickHitboxes.add(new ClickHitbox(ar, () -> onClickAccessory(sel, clickedAcc, isOwn, isEq)));
+            }
+            hoverTooltips.add(
+                    new TooltipBox(
+                            ar,
+                            List.of(
+                                    Component.literal(acc.label()).withStyle(ChatFormatting.GOLD),
+                                    Component.literal(acc.detail()).withStyle(ChatFormatting.AQUA),
+                                    Component.literal(
+                                                    equipped
+                                                            ? "クリックで外す"
+                                                            : (owned
+                                                                    ? "クリックで装着（枠 " + sel.equippedAccessories().size() + "/" + unlockedSlots + "）"
+                                                                    : "価格: " + PetBuildClientCatalog.formatCoins(acc.costCoins()) + "（クリックで購入）"))
+                                            .withStyle(equipped ? ChatFormatting.YELLOW : ChatFormatting.GREEN))));
+        }
+    }
+
+    private static boolean containsIgnoreCase(List<String> list, String target) {
+        if (list == null || target == null) return false;
+        for (String s : list) {
+            if (target.equalsIgnoreCase(s)) return true;
+        }
+        return false;
     }
 
     private void drawSkillMilestoneRow(
@@ -1457,6 +1947,12 @@ public final class PetTerminalScreen extends Screen {
                 return true;
             }
         }
+        for (ClickHitbox hb : customClickHitboxes) {
+            if (hb.rect().contains(mx, my)) {
+                hb.onClick().run();
+                return true;
+            }
+        }
         return false;
     }
 
@@ -1530,6 +2026,7 @@ public final class PetTerminalScreen extends Screen {
         }
         localFeedback = "";
         clearReleaseConfirm();
+        clearPathConfirm();
         PetNetworking.selectPet(petId, generation());
     }
 
@@ -1539,6 +2036,7 @@ public final class PetTerminalScreen extends Screen {
         }
         localFeedback = "";
         clearReleaseConfirm();
+        clearPathConfirm();
         PetNetworking.setTab(tab, generation());
     }
 
@@ -1631,6 +2129,142 @@ public final class PetTerminalScreen extends Screen {
         }
         localFeedback = "";
         PetNetworking.feedTreat(sel.id(), generation());
+    }
+
+    private void onPetPetting() {
+        if (transitioningOut) {
+            return;
+        }
+        PetEntry sel = snapshot.selectedPet();
+        if (sel == null || sel.isSoul()) {
+            return;
+        }
+        localFeedback = "";
+        PetNetworking.petPetting(sel.id(), generation());
+    }
+
+    private void onToggleArchivePet() {
+        if (transitioningOut) {
+            return;
+        }
+        PetEntry sel = snapshot.selectedPet();
+        if (sel == null || sel.isSoul()) {
+            return;
+        }
+        localFeedback = "";
+        if (sel.archived()) {
+            PetNetworking.unarchivePet(sel.id(), generation());
+        } else {
+            PetNetworking.archivePet(sel.id(), generation());
+        }
+    }
+
+    private void onToggleArchivedView() {
+        if (transitioningOut) {
+            return;
+        }
+        petListScroll = 0;
+        clearPathConfirm();
+        localFeedback = "";
+        PetNetworking.toggleArchivedView(generation());
+    }
+
+    private void onAwakenPet() {
+        if (transitioningOut) {
+            return;
+        }
+        PetEntry sel = snapshot.selectedPet();
+        if (sel == null || sel.isSoul()) {
+            return;
+        }
+        localFeedback = "";
+        PetNetworking.awakenPet(sel.id(), generation());
+    }
+
+    private void onClickBuildPath(PetEntry sel, String pathId, String pathLabel) {
+        if (transitioningOut || sel == null || sel.isSoul()) {
+            return;
+        }
+        if (!"NONE".equalsIgnoreCase(sel.buildPath())) {
+            if (!isPathConfirmArmed(sel, pathId)) {
+                pathConfirmId = pathId;
+                pathConfirmPetId = sel.id();
+                pathConfirmExpiresAtMs = System.currentTimeMillis() + RELEASE_CONFIRM_WINDOW_MS;
+                localFeedback = "確認: 5秒以内にもう一度「" + pathLabel + "」を押すと 1,000 C で系統切替します";
+                return;
+            }
+            clearPathConfirm();
+        }
+        localFeedback = "";
+        PetNetworking.setBuildPath(sel.id(), pathId, generation());
+    }
+
+    private void onSelectBuildNode(PetEntry sel, String nodeId) {
+        if (transitioningOut || sel == null || sel.isSoul()) {
+            return;
+        }
+        localFeedback = "";
+        PetNetworking.selectBuildNode(sel.id(), nodeId, generation());
+    }
+
+    private void onClickAccessory(PetEntry sel, AccessoryDef acc, boolean owned, boolean equipped) {
+        if (transitioningOut || sel == null || sel.isSoul() || acc == null) {
+            return;
+        }
+        localFeedback = "";
+        if (equipped) {
+            PetNetworking.unequipAccessory(sel.id(), acc.id(), generation());
+        } else if (owned) {
+            PetNetworking.equipAccessory(sel.id(), acc.id(), generation());
+        } else {
+            PetNetworking.buyAccessory(sel.id(), acc.id(), generation());
+        }
+    }
+
+    private List<Component> pettingTooltip() {
+        PetEntry sel = snapshot == null ? null : snapshot.selectedPet();
+        List<Component> tip = new ArrayList<>();
+        tip.add(Component.literal("♥ ナデナデ（ご機嫌バフ5分）").withStyle(ChatFormatting.LIGHT_PURPLE));
+        tip.add(Component.literal("攻撃＆種族パッシブ +10% / HP自然回復 / 絆XP +15").withStyle(ChatFormatting.GRAY));
+        tip.add(Component.literal("ワールドで素手右クリック長押しすると両手わしゃわしゃ！").withStyle(ChatFormatting.AQUA));
+        if (sel != null && sel.petCooldownSec() > 0) {
+            tip.add(Component.literal("次XP獲得まであと " + sel.petCooldownSec() + "秒（ご機嫌更新は常時可）").withStyle(ChatFormatting.YELLOW));
+        }
+        return tip;
+    }
+
+    private List<Component> archiveTooltip() {
+        PetEntry sel = snapshot == null ? null : snapshot.selectedPet();
+        if (sel != null && sel.archived()) {
+            return List.of(
+                    Component.literal("一覧に再表示する").withStyle(ChatFormatting.GREEN),
+                    Component.literal("このペットを活動一覧とミニHUDに戻します").withStyle(ChatFormatting.GRAY));
+        }
+        return List.of(
+                Component.literal("一覧から非表示にする（データ保持）").withStyle(ChatFormatting.AQUA),
+                Component.literal("実体・装備・絆・覚醒・ビルドは全て消えずに残ります").withStyle(ChatFormatting.GRAY),
+                Component.literal("「非表示一覧」や Shift+素手右クリックでいつでも復帰可能").withStyle(ChatFormatting.GRAY));
+    }
+
+    private List<Component> archivedListTooltip() {
+        if (snapshot != null && snapshot.showArchived()) {
+            return List.of(Component.literal("活動中のペット一覧へ戻ります").withStyle(ChatFormatting.GOLD));
+        }
+        return List.of(
+                Component.literal("非表示にしたペット一覧を表示").withStyle(ChatFormatting.AQUA),
+                Component.literal("ワンクリックで活動一覧へ戻せます").withStyle(ChatFormatting.GRAY));
+    }
+
+    private List<Component> awakenTooltip() {
+        PetEntry sel = snapshot == null ? null : snapshot.selectedPet();
+        if (sel == null || sel.awakeningStars() >= PetBuildClientCatalog.MAX_STARS) {
+            return List.of(Component.literal("★5 最大覚醒済み").withStyle(ChatFormatting.GOLD));
+        }
+        int next = sel.awakeningStars() + 1;
+        return List.of(
+                Component.literal("★" + next + " へ覚醒（上限 Lv." + PetBuildClientCatalog.maxLevelForStars(next) + "）").withStyle(ChatFormatting.GOLD),
+                Component.literal("費用: " + PetBuildClientCatalog.formatCoins(PetBuildClientCatalog.awakenCostCoins(next))
+                        + " + 魂の結晶 ×" + PetBuildClientCatalog.awakenCostShards(next)).withStyle(ChatFormatting.AQUA));
     }
 
     private void onOpenGear() {
@@ -1997,6 +2631,40 @@ public final class PetTerminalScreen extends Screen {
         releaseConfirmExpiresAtMs = 0L;
     }
 
+    private void expirePathConfirmIfNeeded() {
+        if (!pathConfirmId.isEmpty() && System.currentTimeMillis() >= pathConfirmExpiresAtMs) {
+            clearPathConfirm();
+            if (localFeedback.startsWith("確認:")) {
+                localFeedback = "";
+            }
+        }
+    }
+
+    private void clearPathConfirm() {
+        pathConfirmId = "";
+        pathConfirmPetId = "";
+        pathConfirmExpiresAtMs = 0L;
+    }
+
+    private boolean isPathConfirmArmed(PetEntry sel, String pathId) {
+        return sel != null
+                && pathId != null
+                && !pathConfirmId.isEmpty()
+                && pathId.equalsIgnoreCase(pathConfirmId)
+                && sel.id().equalsIgnoreCase(pathConfirmPetId)
+                && System.currentTimeMillis() < pathConfirmExpiresAtMs;
+    }
+
+    private static String formatCompactCoins(long coins) {
+        if (coins >= 1000L) {
+            if (coins % 1000L == 0L) {
+                return (coins / 1000L) + "kC";
+            }
+            return String.format(Locale.US, "%.1fkC", coins / 1000.0d);
+        }
+        return coins + "C";
+    }
+
     private long generation() {
         return snapshot == null ? 0L : snapshot.generation();
     }
@@ -2204,6 +2872,7 @@ public final class PetTerminalScreen extends Screen {
      */
     private static final class PetStoneButton extends Button {
         private final Supplier<List<Component>> tooltipSupplier;
+        private boolean subTabSelected;
 
         PetStoneButton(
                 int x,
@@ -2215,6 +2884,10 @@ public final class PetTerminalScreen extends Screen {
                 Supplier<List<Component>> tooltipSupplier) {
             super(x, y, width, height, message, onPress, DEFAULT_NARRATION);
             this.tooltipSupplier = tooltipSupplier;
+        }
+
+        void setSubTabSelected(boolean selected) {
+            this.subTabSelected = selected;
         }
 
         List<Component> tooltipLines() {
@@ -2232,9 +2905,16 @@ public final class PetTerminalScreen extends Screen {
             if (w <= 0 || h <= 0) {
                 return;
             }
+            if (this.subTabSelected) {
+                g.fill(x, y, x + w, y + h, McUiPalette.PARCHMENT_BG);
+                g.outline(x, y, w, h, McUiPalette.TAB_ACTIVE_GOLD);
+                g.fill(x + 1, y + h - 2, x + w - 1, y + h - 1, McUiPalette.TAB_ACTIVE_GOLD);
+                drawButtonLabel(g, font, label, x, y, w, h, McUiPalette.INK_PRIMARY, false);
+                return;
+            }
             if (this.active) {
                 this.extractDefaultSprite(g);
-                int textCol = this.isHoveredOrFocused() ? 0xFFFFFFA0 : 0xFFFFFFFF;
+                int textCol = this.isHoveredOrFocused() ? 0xFFFFFFA0 : McUiPalette.DARK_TEXT_PRIMARY;
                 drawButtonLabel(g, font, label, x, y, w, h, textCol, true);
                 return;
             }

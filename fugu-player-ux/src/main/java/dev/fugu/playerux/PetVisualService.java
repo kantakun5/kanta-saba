@@ -14,6 +14,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
@@ -134,6 +135,7 @@ public final class PetVisualService {
     private int backpackTickCounter = 0;
     private volatile Consumer<World> backAccessoryListener;
     private volatile Consumer<UUID> backpackDismountListener;
+    private volatile Predicate<UUID> weaponSuppressPredicate;
 
     public PetVisualService(
             JavaPlugin plugin,
@@ -167,6 +169,15 @@ public final class PetVisualService {
         this.backpackDismountListener = listener;
     }
 
+    void setWeaponSuppressPredicate(Predicate<UUID> predicate) {
+        this.weaponSuppressPredicate = predicate;
+    }
+
+    private boolean isWeaponSuppressed(UUID petId) {
+        Predicate<UUID> pred = this.weaponSuppressPredicate;
+        return pred != null && petId != null && pred.test(petId);
+    }
+
     public boolean isSpawningBackpackPet(UUID petId) {
         return petId != null && spawningBackpackPets.contains(petId);
     }
@@ -198,6 +209,7 @@ public final class PetVisualService {
                 || !wolf.isValid()
                 || wolf.isDead()
                 || isInBackpack(wolf)
+                || isWeaponSuppressed(wolfId)
                 || weapon == null
                 || weapon.isEmpty()) {
             removeWolfDisplay(wolfId);
@@ -257,7 +269,7 @@ public final class PetVisualService {
                 continue;
             }
             Entity pet = Bukkit.getEntity(petId);
-            if (!(pet instanceof Wolf wolf) || !wolf.isValid() || wolf.isDead() || isInBackpack(wolf)) {
+            if (!(pet instanceof Wolf wolf) || !wolf.isValid() || wolf.isDead() || isInBackpack(wolf) || isWeaponSuppressed(petId)) {
                 wolfDisplayIds.remove(petId);
                 display.remove();
                 continue;

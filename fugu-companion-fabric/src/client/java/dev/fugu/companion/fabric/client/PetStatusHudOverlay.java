@@ -162,7 +162,7 @@ public final class PetStatusHudOverlay {
             if (client == null || client.gui == null || client.gui.hud == null || client.gui.hud.isHidden()) {
                 return;
             }
-            if (client.gui.screen() instanceof CombatHudLayoutScreen) {
+            if (client.gui.screen() != null) {
                 return;
             }
             if (client.gameDirectory != null) {
@@ -222,6 +222,9 @@ public final class PetStatusHudOverlay {
         int rightLimit = ix + iw - 3;
         int colW = Math.max(24, rightLimit - tx);
 
+        // Keep foreground text & HP bar highly legible even when panel opacity is reduced
+        float fgOp = Math.max(op, 0.92f);
+
         // Top row: Name + Lv.N on parchment at crisp 1.0x native scale (dark charcoal ink, shadow=false)
         String lvText = "Lv." + Math.max(1, entry.bondLevel());
         int lvW = font.width(lvText);
@@ -232,14 +235,14 @@ public final class PetStatusHudOverlay {
                 trim(font, displayName, nameMaxPx),
                 tx,
                 iy + 2,
-                applyOp(McUiPalette.INK_PRIMARY, op),
+                applyOp(McUiPalette.INK_PRIMARY, fgOp),
                 false);
         g.text(
                 font,
                 lvText,
                 rightLimit - lvW,
                 iy + 2,
-                applyOp(McUiPalette.INK_AMBER, op),
+                applyOp(McUiPalette.INK_AMBER, fgOp),
                 false);
 
         // Bottom row: HP bar + compact status/behavior micro badge
@@ -258,7 +261,8 @@ public final class PetStatusHudOverlay {
                 badgeW,
                 badgeH,
                 PetLayoutMath.statusBadgeColor(entry.status()),
-                op);
+                op,
+                fgOp);
 
         int barW = Math.max(16, badgeX - 3 - tx);
         int barH = 5;
@@ -268,7 +272,7 @@ public final class PetStatusHudOverlay {
                         ? (float) Math.max(0.0, Math.min(1.0, entry.hp() / entry.maxHp()))
                         : 0.0f;
         drawProgressBarWithOpacity(
-                g, tx, barY, barW, barH, ratio, PetLayoutMath.hpBarColor(entry.hp(), entry.maxHp()), op);
+                g, tx, barY, barW, barH, ratio, PetLayoutMath.hpBarColor(entry.hp(), entry.maxHp()), fgOp);
     }
 
     private static void drawStonePanelWithOpacity(
@@ -352,14 +356,15 @@ public final class PetStatusHudOverlay {
             int w,
             int h,
             int textArgb,
-            float op) {
-        g.fill(x, y, x + w, y + h, applyOp(McUiPalette.MICRO_TAG_BG, op));
-        g.outline(x, y, w, h, applyOp(McUiPalette.MICRO_TAG_SHADOW, op));
+            float bgOp,
+            float textOp) {
+        g.fill(x, y, x + w, y + h, applyOp(McUiPalette.MICRO_TAG_BG, Math.max(bgOp, 0.85f)));
+        g.outline(x, y, w, h, applyOp(McUiPalette.MICRO_TAG_SHADOW, bgOp));
         String shown = trim(font, text, Math.max(4, w - 4));
         int tw = font.width(shown);
         int tx = x + Math.max(1, (w - tw) / 2);
         int ty = y + Math.max(1, (h - 7) / 2);
-        g.text(font, shown, tx, ty, applyOp(textArgb, op), true);
+        g.text(font, shown, tx, ty, applyOp(textArgb, textOp), true);
     }
 
     private static int applyOp(int argb, float op) {

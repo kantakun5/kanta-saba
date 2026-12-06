@@ -127,6 +127,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
         RaidHudOverlay.register();
         MarketNewsToastOverlay.register();
         PetStatusHudOverlay.register();
+        PetPettingHudOverlay.register();
         PetBackAccessoryAmbientParticles.register();
         CombatStudioOverlay.register();
         CombatWorldVfxRenderer.register();
@@ -189,6 +190,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                     }
                                     PetBackAccessoryState.get().clear();
                                     PetBackAccessoryTextures.closeIfLoaded();
+                                    PetPettingInputController.get().reset();
                                     CasinoClientState.get().reset();
                                     AlchemyClientState.get().reset();
                                     AuctionClientState.get().reset();
@@ -230,6 +232,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                         client.gui.setScreen(null);
                     }
                     PetBackAccessoryState.get().clear();
+                    PetPettingInputController.get().reset();
                     CompanionHudState.get().clearEquipPanel();
                     LoungeClientState.get().clear();
                     HubClientMod.onLevelChange(client);
@@ -291,6 +294,8 @@ public final class FuguCompanionClient implements ClientModInitializer {
                     CombatCameraController.tick(client);
                     CombatStudioController.get().tick(client);
                     CombatMotionRuntime.get().tick(client);
+                    PetPettingInputController.get().tick(client);
+                    PetEmoteRuntime.tickAmbientParticles(client);
                     ForgeClientState.get().pruneExpired(System.currentTimeMillis());
                     CombatNetworking.flushBufferedInput();
                     InlineThumbs.ensure(client);
