@@ -23,7 +23,72 @@ import org.bukkit.persistence.PersistentDataType;
  * is applied once.
  */
 public final class PetGearItems {
+    public record ArmorBreakdown(
+            double armorPoints,
+            double armorToughness,
+            int epfTotal,
+            int affixDefensePct,
+            int affixHealthPct,
+            int affixKnockbackPct) {
+        public static final ArmorBreakdown ZERO = new ArmorBreakdown(0, 0, 0, 0, 0, 0);
+    }
+
+    public record WeaponBreakdown(
+            double baseAttack,
+            double totalBonus,
+            int affixAttackPct,
+            int affixCritPct,
+            boolean situational) {
+        public static final WeaponBreakdown ZERO = new WeaponBreakdown(0, 0, 0, 0, false);
+    }
+
     private PetGearItems() {}
+
+    public static ArmorBreakdown armorBreakdown(ItemStack head, ItemStack chest, ItemStack legs) {
+        double points = 0;
+        double toughness = 0;
+        int protection = 0;
+        int def = 0;
+        int hp = 0;
+        int kb = 0;
+        for (ItemStack piece : new ItemStack[] {head, chest, legs}) {
+            if (piece == null || piece.isEmpty()) {
+                continue;
+            }
+            PetArmorMath.Stats stats = armorStats(piece);
+            points += stats.points();
+            toughness += stats.toughness();
+            protection += enchantLevel(piece, Enchantment.PROTECTION);
+            String body = affixBody(piece);
+            def += PetAffixBody.defensePercent(body);
+            hp += PetAffixBody.healthPercent(body);
+            kb += PetAffixBody.knockbackPercent(body);
+        }
+        int epfTotal = Math.min(20, Math.max(0, protection));
+        return new ArmorBreakdown(
+                points,
+                toughness,
+                epfTotal,
+                Math.min(PetGearCombat.AFFIX_DEFENSE_CAP, def),
+                hp,
+                Math.min(100, kb));
+    }
+
+    public static WeaponBreakdown weaponBreakdown(ItemStack weapon, double fraction) {
+        return weaponBreakdown(weapon, null, fraction);
+    }
+
+    public static WeaponBreakdown weaponBreakdown(ItemStack weapon, EntityType victim, double fraction) {
+        if (weapon == null || weapon.isEmpty()) {
+            return WeaponBreakdown.ZERO;
+        }
+        double base = attackDamage(weapon);
+        String body = affixBody(weapon);
+        int attackPct = PetAffixBody.attackPercent(body);
+        int critPct = PetAffixBody.critPercent(body);
+        double total = weaponBonus(weapon, victim, fraction);
+        return new WeaponBreakdown(base, total, attackPct, critPct, situationalWeapon(weapon));
+    }
 
     public static double attackDamage(ItemStack stack) {
         if (stack == null || stack.isEmpty()) {
@@ -144,7 +209,7 @@ public final class PetGearItems {
                 || enchantLevel(stack, Enchantment.BANE_OF_ARTHROPODS) > 0;
     }
 
-    private static EquipmentSlot armorSlot(org.bukkit.Material material) {
+    private static EquipmentSlot armorSlot(Material material) {
         if (material == null) {
             return null;
         }

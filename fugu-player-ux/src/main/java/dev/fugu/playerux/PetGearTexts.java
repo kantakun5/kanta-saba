@@ -1,26 +1,27 @@
 package dev.fugu.playerux;
 
+import java.util.ArrayList;
 import java.util.List;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.entity.Entity;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
 
-/**
- * Player-facing pet gear strings. Wording is from {@code docs/design/PET-GEAR-COPY.md}.
- * A few refusal lines for full inventories and a second viewer are not in that file.
- */
+/** Player-facing pet gear and RPG UI strings. */
 public final class PetGearTexts {
-    public static final String HELP_1 = "ペット: 飼いならしたペットを Shift+右クリック（素手）で装備画面";
-    public static final String HELP_2 = "抱っこと下ろしは装備画面のボタンから。下ろしは Shift+F。馬系は非対応。";
+    public static final String HELP_1 = "ペット: /pet で管理ハブ、飼いペットを Shift+右クリック（素手）で装備画面";
+    public static final String HELP_2 = "アレイ(アメジストの欠片)/ウーパー(熱帯魚)は Shift+右クリ契約。下ろしは Shift+F。馬系は非対応。";
     public static final String NOT_OWNER = "それはあなたのペットではありません";
     public static final String HORSE_EXCLUDED = "馬系はペット装備・運搬の対象外です";
     public static final String CARRIED = "ペットを抱っこしました（Shift+F で下ろす）";
     public static final String DISMOUNTED = "ペットを下ろしました";
-    public static final String SUMMARY_NAME = "ペットの効果";
+    public static final String SUMMARY_NAME = "ペットの能力サマリー";
     public static final String NO_ARMOR = "防具: なし";
     public static final String NO_WEAPON = "武器: なし";
-    public static final String WEAPON_SPECIES = "武器を持てるのは狼・狐・猫だけです";
+    public static final String WEAPON_SPECIES = "武器を持てるのは狼・狐・猫・ウーパールーパーだけです";
     public static final String WEAPON_UNUSABLE = "武器: このペットは使えない";
     public static final String COMBAT_OFF = "防具: オフ";
     public static final String WEAPON_OFF = "武器: オフ";
@@ -38,9 +39,9 @@ public final class PetGearTexts {
     public Component title(Entity pet) {
         Component name = pet.customName();
         if (name == null) {
-            name = Component.translatable(pet.getType().translationKey());
+            name = Component.text(PetSpecies.speciesDisplayName(pet.getType()));
         }
-        return Component.text("ペット装備 \u2014 ", NamedTextColor.GOLD, TextDecoration.BOLD)
+        return Component.text("ペット装備 — ", NamedTextColor.GOLD, TextDecoration.BOLD)
                 .append(name.color(NamedTextColor.GOLD)
                         .decoration(TextDecoration.BOLD, true)
                         .decoration(TextDecoration.ITALIC, false));
@@ -52,6 +53,18 @@ public final class PetGearTexts {
 
     public Component helpLine2() {
         return Component.text(HELP_2);
+    }
+
+    public List<Component> commandHelpLines() {
+        return List.of(
+                plain("=== ペット管理コマンド (/pet) ===", NamedTextColor.GOLD),
+                plain("/pet — ペット管理画面（Companion UI / 54枠ハブ）を開く", NamedTextColor.WHITE),
+                plain("/pet classic [on|off] — 非Mod 54枠チェストハブを開く / Companionに戻す", NamedTextColor.GRAY),
+                plain("/pet call [名前] — ペットを足元に呼び寄せる（CD 15秒）", NamedTextColor.GRAY),
+                plain("/pet revive [名前] — 「魂の結晶」×1で魂控えから蘇生（CD 30秒）", NamedTextColor.GRAY),
+                plain("/pet hud [on|off] — Companion同行ミニHUDのON/OFF切替", NamedTextColor.GRAY),
+                plain("直接操作: Shift+素手右クリ=装備画面 / Shift+おやつ=給餌 / Shift+F=抱っこ・リュック解除", NamedTextColor.AQUA),
+                plain("契約: アレイ=アメジストの欠片 / ウーパー=熱帯魚(バケツ) を Shift+右クリック", NamedTextColor.AQUA));
     }
 
     public Component notOwner() {
@@ -83,7 +96,7 @@ public final class PetGearTexts {
             case HEAD -> "頭にはヘルメットだけ入ります";
             case CHEST -> "胴にはチェストプレートだけ入ります";
             case LEGS -> "脚にはレギンスだけ入ります";
-            case WEAPON -> "武器には剣と斧だけ入ります";
+            case WEAPON -> "武器には剣・斧・メイス・槍だけ入ります";
         };
     }
 
@@ -98,13 +111,13 @@ public final class PetGearTexts {
 
     public static List<String> placeholderLore(PetGearSlot slot) {
         String second =
-                slot == PetGearSlot.WEAPON ? "持てるのは狼・狐・猫だけ" : "受けるダメージを減らす";
+                slot == PetGearSlot.WEAPON ? "持てるのは狼・狐・猫・ウーパーだけ" : "受けるダメージを減らす";
         String first =
                 switch (slot) {
                     case HEAD -> "入るもの: ヘルメット";
                     case CHEST -> "入るもの: チェストプレート";
                     case LEGS -> "入るもの: レギンス";
-                    case WEAPON -> "入るもの: 剣・斧";
+                    case WEAPON -> "入るもの: 剣・斧・メイス・槍";
                 };
         return List.of(first, second);
     }
@@ -155,6 +168,41 @@ public final class PetGearTexts {
         return List.of(armor, weapon);
     }
 
+    public static String affixSummaryLine(ItemStack piece) {
+        String body = PetGearItems.affixBody(piece);
+        if (body == null || body.isBlank()) {
+            return "";
+        }
+        List<String> parts = new ArrayList<>();
+        int atk = PetAffixBody.attackPercent(body);
+        int def = PetAffixBody.defensePercent(body);
+        int hp = PetAffixBody.healthPercent(body);
+        int kb = PetAffixBody.knockbackPercent(body);
+        int crit = PetAffixBody.critPercent(body);
+        if (atk > 0) parts.add("攻撃+" + atk + "%");
+        if (def > 0) parts.add("防御+" + def + "%");
+        if (hp > 0) parts.add("HP+" + hp + "%");
+        if (kb > 0) parts.add("KB耐性+" + kb + "%");
+        if (crit > 0) parts.add("会心+" + crit + "%");
+        return parts.isEmpty() ? "" : "[付加] " + String.join(" / ", parts);
+    }
+
+    public static String itemDisplayName(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) {
+            return "";
+        }
+        if (stack.hasItemMeta()) {
+            ItemMeta meta = stack.getItemMeta();
+            if (meta != null && meta.hasDisplayName() && meta.displayName() != null) {
+                String plain = PlainTextComponentSerializer.plainText().serialize(meta.displayName()).trim();
+                if (!plain.isEmpty()) {
+                    return plain;
+                }
+            }
+        }
+        return stack.getType().name();
+    }
+
     public Component died(Entity pet, int count) {
         Component name = pet.customName();
         if (name == null) {
@@ -191,6 +239,10 @@ public final class PetGearTexts {
 
     public Component petGone() {
         return plain("そのペットはもういません", NamedTextColor.RED);
+    }
+
+    public Component tooFar() {
+        return plain("ペットが遠すぎます（24m以内で操作してください）", NamedTextColor.RED);
     }
 
     public Component carryFailed() {

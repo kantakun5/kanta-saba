@@ -144,7 +144,14 @@ public final class MirrorService {
                 }
             }
             case TELEPORT -> {
+                Location from = live.getLocation().clone();
+                PetRpgService petService = plugin.petRpgService();
+                java.util.List<org.bukkit.entity.LivingEntity> detached =
+                        petService != null ? petService.detachCarriedPetsForTeleport(live) : java.util.List.of();
                 if (!live.teleport(dest)) {
+                    if (petService != null && !detached.isEmpty()) {
+                        petService.remountCarriedPets(live, detached);
+                    }
                     plugin.mirrorCooldownUntil().remove(playerId);
                     if (cost > 0L) {
                         plugin.economy()
@@ -155,6 +162,9 @@ public final class MirrorService {
                         live.sendMessage("テレポートがキャンセルされました");
                     }
                     return;
+                }
+                if (petService != null) {
+                    petService.bringPetsOnTeleport(live, from, dest, detached);
                 }
                 live.sendMessage("魔法の鏡で戻りました");
             }

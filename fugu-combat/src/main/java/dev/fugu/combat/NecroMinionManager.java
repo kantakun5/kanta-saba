@@ -31,7 +31,6 @@ import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
 import org.bukkit.entity.Skeleton;
-import org.bukkit.entity.Tameable;
 import org.bukkit.entity.WitherSkeleton;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -623,21 +622,24 @@ public final class NecroMinionManager implements Listener {
         return nearest;
     }
 
-    private boolean isProtectedFromMinion(Entity target) {
+    boolean isProtectedFromMinion(Entity target) {
+        boolean dummy = target instanceof ArmorStand stand && skills.isDummy(stand);
+        return isProtectedMinionTarget(target, isMinion(target), dummy);
+    }
+
+    static boolean isProtectedMinionTarget(Entity target, boolean minion, boolean dummy) {
         if (target == null) {
             return true;
         }
         if (target instanceof Player
                 || target instanceof AbstractVillager
                 || target instanceof Golem
-                || isMinion(target)) {
+                || minion
+                || PetTargetGuard.isProtectedPet(target)) {
             return true;
         }
-        if (target instanceof Tameable tameable && tameable.isTamed()) {
-            return true;
-        }
-        if (target instanceof ArmorStand stand) {
-            return !skills.isDummy(stand);
+        if (target instanceof ArmorStand) {
+            return !dummy;
         }
         return false;
     }

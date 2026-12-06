@@ -1,8 +1,11 @@
 package dev.fugu.playerux;
 
+import io.papermc.paper.datacomponent.DataComponentTypes;
+import io.papermc.paper.datacomponent.item.ItemAttributeModifiers;
 import java.util.ArrayList;
 import java.util.List;
 import org.bukkit.NamespacedKey;
+import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Fox;
 import org.bukkit.inventory.EntityEquipment;
 import org.bukkit.inventory.EquipmentSlot;
@@ -58,12 +61,30 @@ public final class PetGearFox {
 
     public static ItemStack mark(ItemStack source, NamespacedKey visualKey) {
         ItemStack copy = source.clone();
-        ItemMeta meta = copy.getItemMeta();
-        if (meta == null) {
-            return copy;
+        boolean hadEnchants = !copy.getEnchantments().isEmpty();
+        for (Enchantment enchant : List.copyOf(copy.getEnchantments().keySet())) {
+            copy.removeEnchantment(enchant);
         }
-        meta.getPersistentDataContainer().set(visualKey, PersistentDataType.BYTE, (byte) 1);
-        copy.setItemMeta(meta);
+        ItemMeta meta = copy.getItemMeta();
+        if (meta != null) {
+            if (meta.hasEnchants()) {
+                hadEnchants = true;
+                for (Enchantment enchant : List.copyOf(meta.getEnchants().keySet())) {
+                    meta.removeEnchant(enchant);
+                }
+            }
+            meta.setAttributeModifiers(null);
+            if (hadEnchants) {
+                meta.setEnchantmentGlintOverride(true);
+            }
+            meta.getPersistentDataContainer().set(visualKey, PersistentDataType.BYTE, (byte) 1);
+            copy.setItemMeta(meta);
+        }
+        try {
+            copy.setData(DataComponentTypes.ATTRIBUTE_MODIFIERS, ItemAttributeModifiers.itemAttributes().build());
+        } catch (RuntimeException ignored) {
+            // Non-Paper unit-test environments may omit data component registry.
+        }
         return copy;
     }
 

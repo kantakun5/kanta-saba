@@ -10,8 +10,11 @@ import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.inventory.ItemStack;
 
-/** Which hits pet armor and pet weapons touch, and the vanilla reduction. */
+/** Which hits pet armor and pet weapons touch, vanilla reduction, and B-160 craft affixes. */
 public final class PetGearCombat {
+    public static final int AFFIX_DEFENSE_CAP = PetAffixBody.DEFAULT_DEFENSE_CAP;
+    public static final double AFFIX_CRIT_MULTIPLIER = 1.35d;
+
     private PetGearCombat() {}
 
     public static boolean armorApplies(EntityDamageEvent.DamageCause cause) {
@@ -48,6 +51,46 @@ public final class PetGearCombat {
 
     public static boolean weaponApplies(EntityDamageEvent.DamageCause cause) {
         return cause == EntityDamageEvent.DamageCause.ENTITY_ATTACK;
+    }
+
+    /** Matches B-160 {@code AffixEffects.DEFENSE_EXCLUDED_CAUSES}. */
+    public static boolean affixDefenseExcluded(EntityDamageEvent.DamageCause cause) {
+        if (cause == null) {
+            return true;
+        }
+        return switch (cause) {
+            case FALL, VOID, SUICIDE, KILL, STARVATION, CUSTOM, WORLD_BORDER -> true;
+            default -> false;
+        };
+    }
+
+    public static double applyAffixDefense(
+            double damage, EntityDamageEvent.DamageCause cause, int totalDefensePercent) {
+        double base = nonNegative(damage);
+        if (base <= 0.0d || totalDefensePercent <= 0 || affixDefenseExcluded(cause)) {
+            return base;
+        }
+        int capped = Math.min(AFFIX_DEFENSE_CAP, totalDefensePercent);
+        return base * Math.max(0.0d, 1.0d - capped / 100.0d);
+    }
+
+    public static boolean affixCritProcs(int critPercent, double roll01) {
+        if (critPercent <= 0 || !Double.isFinite(roll01) || roll01 < 0.0d) {
+            return false;
+        }
+        return roll01 < Math.min(100, critPercent) / 100.0d;
+    }
+
+    public static double applyAffixCrit(double damage) {
+        return applyAffixCrit(damage, AFFIX_CRIT_MULTIPLIER);
+    }
+
+    public static double applyAffixCrit(double damage, double multiplier) {
+        double base = nonNegative(damage);
+        if (base <= 0.0d || !Double.isFinite(multiplier) || multiplier <= 1.0d) {
+            return base;
+        }
+        return base * multiplier;
     }
 
     /**
@@ -102,6 +145,18 @@ public final class PetGearCombat {
         return (int) Math.min(20L, total);
     }
 
+    /** General Protection EPF across worn armor pieces (capped at 20). */
+    public static int totalEpf(ItemStack head, ItemStack chest, ItemStack legs) {
+        int protection = 0;
+        for (ItemStack piece : new ItemStack[] {head, chest, legs}) {
+            if (piece == null || piece.isEmpty()) {
+                continue;
+            }
+            protection += PetGearItems.enchantLevel(piece, Enchantment.PROTECTION);
+        }
+        return epf(EntityDamageEvent.DamageCause.ENTITY_ATTACK, protection, 0, 0, 0, 0, false, false, false);
+    }
+
     public static double mitigate(
             double damage,
             EntityDamageEvent.DamageCause cause,
@@ -120,11 +175,24 @@ public final class PetGearCombat {
             int epf,
             boolean leatherWorn,
             boolean hotBlock) {
+        return mitigate(damage, cause, armor, toughness, epf, leatherWorn, hotBlock, 0);
+    }
+
+    public static double mitigate(
+            double damage,
+            EntityDamageEvent.DamageCause cause,
+            double armor,
+            double toughness,
+            int epf,
+            boolean leatherWorn,
+            boolean hotBlock,
+            int affixDefensePercent) {
         double after =
                 armorPointsApply(cause, leatherWorn, hotBlock)
                         ? PetArmorMath.afterArmor(damage, armor, toughness)
                         : nonNegative(damage);
-        return PetArmorMath.afterMagic(after, epf);
+        double afterMagic = PetArmorMath.afterMagic(after, epf);
+        return applyAffixDefense(afterMagic, cause, affixDefensePercent);
     }
 
     public static double incoming(EntityDamageEvent event, ItemStack head, ItemStack chest, ItemStack legs) {
@@ -150,6 +218,7 @@ public final class PetGearCombat {
         int blast = 0;
         int projectile = 0;
         int feather = 0;
+        int affixDefense = 0;
         boolean leather = false;
         for (ItemStack piece : new ItemStack[] {head, chest, legs}) {
             if (piece == null || piece.isEmpty()) {
@@ -166,11 +235,20 @@ public final class PetGearCombat {
             blast += PetGearItems.enchantLevel(piece, Enchantment.BLAST_PROTECTION);
             projectile += PetGearItems.enchantLevel(piece, Enchantment.PROJECTILE_PROTECTION);
             feather += PetGearItems.enchantLevel(piece, Enchantment.FEATHER_FALLING);
+            affixDefense += PetAffixBody.defensePercent(PetGearItems.affixBody(piece));
         }
         boolean blaze = damager instanceof SmallFireball;
         boolean ghast = damager instanceof LargeFireball;
         int factor = epf(cause, protection, fire, blast, projectile, feather, blaze, ghast, hotBlock);
-        return mitigate(damage, cause, armor, toughness, factor, leather, hotBlock);
+        return mitigate(
+                damage,
+                cause,
+                armor,
+                toughness,
+                factor,
+                leather,
+                hotBlock,
+                Math.min(AFFIX_DEFENSE_CAP, affixDefense));
     }
 
     /** Magma and campfire. The old damage causes for those blocks are not used. */

@@ -6,6 +6,7 @@ import dev.fugu.companion.client.combat.CombatClientSettings;
 import dev.fugu.companion.client.combat.CombatHudState;
 import dev.fugu.companion.client.combat.CombatRuneTreeState;
 import dev.fugu.companion.client.market.MarketClientState;
+import dev.fugu.companion.client.pet.PetClientState;
 import dev.fugu.companion.client.raid.RaidHudState;
 import dev.fugu.companion.client.shop.ShopClientState;
 import dev.fugu.companion.fabric.client.raid.RaidHudNetworking;
@@ -70,6 +71,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
         CombatMotionNetworking.register();
         ShopNetworking.register();
         MarketNetworking.register();
+        PetNetworking.register();
         RaidHudNetworking.register();
         MediaPreviewNetworking.register();
         MediaConfigNetworking.register();
@@ -83,6 +85,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
         CombatHudOverlay.register();
         RaidHudOverlay.register();
         MarketNewsToastOverlay.register();
+        PetStatusHudOverlay.register();
         CombatStudioOverlay.register();
         CombatWorldVfxRenderer.register();
         ClientPlayConnectionEvents.JOIN.register(
@@ -95,6 +98,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                                     ? null
                                                     : client.gameDirectory.toPath();
                                     CombatClientSettings.get().ensureLoaded(joinDir);
+                                    PetClientState.get().ensureLoaded(joinDir);
                                     CombatStudioController.get().configureForGameDir(joinDir);
                                     MediaGatewayState.localGateway(fileGatewayUrl);
                                     String address =
@@ -123,6 +127,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                     CombatRuneTreeState.get().clear();
                                     ShopClientState.get().clear();
                                     MarketClientState.get().clear();
+                                    PetClientState.get().clear();
                                     RaidHudState.get().reset();
                                     TraderBbModelLoader.clearCache();
                                     CombatCameraController.reset();
@@ -137,6 +142,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                     FovEffect.clear();
                     CombatMotionRuntime.get().reset();
                     RaidHudState.get().reset();
+                    PetClientState.get().clear();
                 });
 
         uploadKey =
@@ -188,6 +194,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                     Path gameDir = client.gameDirectory == null ? null : client.gameDirectory.toPath();
                     FovClientSettings.ensureLoaded(gameDir);
                     CombatClientSettings.get().ensureLoaded(gameDir);
+                    PetClientState.get().ensureLoaded(gameDir);
                     CombatCameraController.tick(client);
                     CombatStudioController.get().tick(client);
                     CombatMotionRuntime.get().tick(client);

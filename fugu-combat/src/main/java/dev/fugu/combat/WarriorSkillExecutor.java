@@ -210,7 +210,8 @@ final class WarriorSkillExecutor {
                 || attacker instanceof Player
                 || living.isDead()
                 || !living.isValid()
-                || living.getScoreboardTags().contains(NecroMinionManager.TAG_MINION)) {
+                || living.getScoreboardTags().contains(NecroMinionManager.TAG_MINION)
+                || PetTargetGuard.isProtectedPet(living)) {
             return;
         }
         long now = System.currentTimeMillis();
