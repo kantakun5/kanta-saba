@@ -7,6 +7,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.Iterator;
+import java.util.Optional;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
@@ -126,6 +127,83 @@ public final class PreviewPng {
                 return Result.fail("BAD_IMAGE");
             }
             return writeScaled(image, Math.max(64, Math.min(maxEdge, PREVIEW_EDGE)));
+        } catch (IOException | RuntimeException ex) {
+            return Result.fail("BAD_IMAGE");
+        }
+    }
+
+    /** Decode any supported image and scale into a bounded RGBA PNG without upscaling. */
+    static Result encodeBoundedStill(byte[] raw, int maxEdge) {
+        if (raw == null || raw.length == 0) {
+            return Result.fail("EMPTY");
+        }
+        int bounded = Math.max(1, Math.min(maxEdge, PREVIEW_EDGE));
+        Optional<String> mime = InspectService.detectImageMime(raw);
+        if (mime.isEmpty()) {
+            return Result.fail("PREVIEW_UNSUPPORTED");
+        }
+        if ("image/gif".equals(mime.get())) {
+            return GifPreview.encodeBounded(raw, false, bounded, 1, FrameBudget.MIN_DELAY_MS);
+        }
+        if ("image/webp".equals(mime.get())) {
+            Result decoded = WebpPreview.encode(raw, false);
+            if (!decoded.ok()) {
+                return decoded;
+            }
+            return toBoundedRgbaPng(decoded.png(), bounded);
+        }
+        ImageIO.setUseCache(false);
+        try (ImageInputStream in = ImageIO.createImageInputStream(new ByteArrayInputStream(raw))) {
+            if (in == null) {
+                return Result.fail("PREVIEW_UNSUPPORTED");
+            }
+            Iterator<ImageReader> readers = ImageIO.getImageReaders(in);
+            if (!readers.hasNext()) {
+                return Result.fail("PREVIEW_UNSUPPORTED");
+            }
+            ImageReader reader = readers.next();
+            try {
+                reader.setInput(in, false, false);
+                int width = reader.getWidth(0);
+                int height = reader.getHeight(0);
+                String dim = dimensionCode(width, height);
+                if (dim != null) {
+                    return Result.fail(dim);
+                }
+                BufferedImage image = reader.read(0);
+                if (image == null) {
+                    return Result.fail("BAD_IMAGE");
+                }
+                byte[] png = writeUnscaled(scaleCopy(image, bounded));
+                if (png == null) {
+                    return Result.fail("ENCODE");
+                }
+                if (png.length > InspectService.DEFAULT_MAX_BYTES) {
+                    return Result.fail("OVERSIZED");
+                }
+                return Result.ok(png);
+            } finally {
+                reader.dispose();
+            }
+        } catch (IOException | RuntimeException ex) {
+            return Result.fail("BAD_IMAGE");
+        }
+    }
+
+    private static Result toBoundedRgbaPng(byte[] pngBytes, int maxEdge) {
+        try {
+            BufferedImage image = ImageIO.read(new ByteArrayInputStream(pngBytes));
+            if (image == null) {
+                return Result.fail("BAD_IMAGE");
+            }
+            byte[] out = writeUnscaled(scaleCopy(image, maxEdge));
+            if (out == null) {
+                return Result.fail("ENCODE");
+            }
+            if (out.length > InspectService.DEFAULT_MAX_BYTES) {
+                return Result.fail("OVERSIZED");
+            }
+            return Result.ok(out);
         } catch (IOException | RuntimeException ex) {
             return Result.fail("BAD_IMAGE");
         }

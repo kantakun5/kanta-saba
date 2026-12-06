@@ -12,10 +12,22 @@ import org.bukkit.event.player.PlayerJoinEvent;
 public final class ShopNotifier implements Listener {
     private final SignShopPlugin plugin;
     private final ShopStore store;
+    private final ShopSalesLedger salesLedger;
+    private final ShopPricing pricing;
 
     public ShopNotifier(SignShopPlugin plugin, ShopStore store) {
+        this(plugin, store, null, null);
+    }
+
+    public ShopNotifier(
+            SignShopPlugin plugin,
+            ShopStore store,
+            ShopSalesLedger salesLedger,
+            ShopPricing pricing) {
         this.plugin = plugin;
         this.store = store;
+        this.salesLedger = salesLedger;
+        this.pricing = pricing;
     }
 
     /** Called after a completed trade so stock 0 can notify immediately. */
@@ -76,6 +88,40 @@ public final class ShopNotifier implements Listener {
             }
             persist(shop.withSoldOutNotified(false));
         }
+        if (salesLedger != null) {
+            ShopSalesLedger.OfflineSummary summary =
+                    salesLedger.consumeOfflineSummary(player.getUniqueId());
+            if (summary.totalTrades() > 0) {
+                player.sendMessage(formatOfflineSummary(summary, pricing));
+            }
+        }
+    }
+
+    static String formatOfflineSummary(
+            ShopSalesLedger.OfflineSummary summary, ShopPricing pricing) {
+        int scale = pricing != null ? pricing.scale() : 2;
+        StringBuilder sb = new StringBuilder("不在中の看板店取引: ");
+        boolean hasSell = summary.sellCount() > 0;
+        boolean hasBuy = summary.buyCount() > 0;
+        if (hasSell) {
+            sb.append("販売 ")
+                    .append(summary.sellCount())
+                    .append("件（+")
+                    .append(ShopPriceParser.formatMinor(summary.sellNetMinor(), scale))
+                    .append(" コイン）");
+        }
+        if (hasSell && hasBuy) {
+            sb.append(" / ");
+        }
+        if (hasBuy) {
+            sb.append("買取 ")
+                    .append(summary.buyCount())
+                    .append("件（-")
+                    .append(ShopPriceParser.formatMinor(summary.buyGrossMinor(), scale))
+                    .append(" コイン）");
+        }
+        sb.append(" — 履歴: /fugushop sales");
+        return sb.toString();
     }
 
     public void refreshAll() {

@@ -60,6 +60,9 @@ public record RaidDecorPlan(
     private static final Material[] VAULT_WALL_ITEMS = {
         Material.NETHERITE_AXE, Material.GOLDEN_HELMET
     };
+    private static final Material[] ABYSS_WALL_ITEMS = {
+        Material.ENDER_EYE, Material.AMETHYST_CLUSTER, Material.ECHO_SHARD
+    };
     private static final Material[] TREASURE_PILE_BLOCKS = {
         Material.GOLD_BLOCK, Material.DIAMOND_BLOCK, Material.EMERALD_BLOCK, Material.RAW_GOLD_BLOCK
     };
@@ -340,6 +343,7 @@ public record RaidDecorPlan(
                     case FACILITY -> "§e[ " + (cell.floor() + 1) + "F 産業地下施設 ]";
                     case ARCHIVE -> "§d[ " + (cell.floor() + 1) + "F 古書庫区画 ]";
                     case VAULT_FORGE -> "§6[ " + (cell.floor() + 1) + "F 深層金庫炉 ]";
+                    case ABYSS_SANCTUM -> "§5[ " + (cell.floor() + 1) + "F 深淵聖域 ]";
                 };
         RaidDirection primaryDoor = null;
         Set<RaidDirection> doorConns = layout.connections(cell);
@@ -948,6 +952,110 @@ public record RaidDecorPlan(
                                     0.06f));
                 }
             }
+            case TIER_4 -> {
+                addBossBlock(
+                        state,
+                        cell,
+                        frame,
+                        floorY,
+                        new BlockDisplaySpec(
+                                "boss_t4_abyss_outer",
+                                frame.centerX,
+                                coreY,
+                                frame.centerZ,
+                                Material.CRYING_OBSIDIAN,
+                                null,
+                                0.94f,
+                                0.94f,
+                                0.94f,
+                                45f,
+                                0f,
+                                45f,
+                                15,
+                                true,
+                                0.08f));
+                addBossBlock(
+                        state,
+                        cell,
+                        frame,
+                        floorY,
+                        new BlockDisplaySpec(
+                                "boss_t4_abyss_inner",
+                                frame.centerX,
+                                coreY,
+                                frame.centerZ,
+                                Material.AMETHYST_BLOCK,
+                                null,
+                                0.60f,
+                                0.60f,
+                                0.60f,
+                                0f,
+                                45f,
+                                45f,
+                                15,
+                                true,
+                                0.08f));
+                addBossText(
+                        state,
+                        cell,
+                        frame,
+                        floorY,
+                        new TextDisplaySpec(
+                                "boss_t4_plaque",
+                                plaqueX,
+                                plaqueY,
+                                plaqueZ,
+                                "§5⚔ 深淵の監視者ヴォイド・ソヴリン 領域 ⚔",
+                                0xAA1F0E2E,
+                                1.20f,
+                                true));
+                for (int i = 0; i < pillarMounts.size(); i++) {
+                    double[] pm = pillarMounts.get(i);
+                    Material mat = (i % 2 == 0) ? Material.NETHERITE_SWORD : Material.AMETHYST_CLUSTER;
+                    addBossItem(
+                            state,
+                            cell,
+                            frame,
+                            floorY,
+                            new ItemDisplaySpec(
+                                    "boss_t4_pillar_" + i,
+                                    pm[0],
+                                    pillarItemY,
+                                    pm[1],
+                                    mat,
+                                    "FIXED",
+                                    1.55f,
+                                    1.55f,
+                                    1.55f,
+                                    0f,
+                                    (float) pm[2],
+                                    mat == Material.AMETHYST_CLUSTER ? 0f : 25f,
+                                    15,
+                                    false,
+                                    0f));
+                    addBossBlock(
+                            state,
+                            cell,
+                            frame,
+                            floorY,
+                            new BlockDisplaySpec(
+                                    "boss_t4_pillar_crown_" + i,
+                                    pm[0],
+                                    pillarUpperY,
+                                    pm[1],
+                                    Material.AMETHYST_BLOCK,
+                                    null,
+                                    0.40f,
+                                    0.40f,
+                                    0.40f,
+                                    45f,
+                                    0f,
+                                    45f,
+                                    15,
+                                    true,
+                                    0.07f));
+                }
+            }
         }
     }
 
@@ -1382,6 +1490,87 @@ public record RaidDecorPlan(
                                 14,
                                 type == RaidModuleType.JUNCTION,
                                 type == RaidModuleType.JUNCTION ? 0.06f : 0f));
+            }
+            case ABYSS_SANCTUM -> {
+                double floatY = Math.min(floorY + 3.6, floorY + frame.height - 0.85);
+                int crystalCount = type == RaidModuleType.CORRIDOR ? 1 : 2;
+                double orbit = Math.min(2.0, Math.max(0.6, (Math.min(frame.roomW, frame.roomD) - 4) * 0.26));
+                for (int i = 0; i < crystalCount; i++) {
+                    double angle = Math.toRadians((i * (360.0 / crystalCount)) + rng.nextInt(45));
+                    double fx = frame.centerX + Math.cos(angle) * orbit;
+                    double fz = frame.centerZ + Math.sin(angle) * orbit;
+                    if (!frame.containsInteriorXZ(fx, fz)) {
+                        fx = frame.centerX;
+                        fz = frame.centerZ;
+                    }
+                    Material mat = (i % 2 == 0) ? Material.AMETHYST_CLUSTER : Material.ENDER_EYE;
+                    state.addItem(
+                            cell,
+                            type,
+                            new ItemDisplaySpec(
+                                    "abyss_float_" + cellTagSuffix(cell) + "_" + i,
+                                    fx,
+                                    floatY,
+                                    fz,
+                                    mat,
+                                    "FIXED",
+                                    0.72f,
+                                    0.72f,
+                                    0.72f,
+                                    0f,
+                                    (float) (i * 90),
+                                    0f,
+                                    15,
+                                    true,
+                                    0.11f));
+                }
+                if (!solidWalls.isEmpty()) {
+                    RaidDirection wall = solidWalls.get(rng.nextInt(solidWalls.size()));
+                    WallMount mount = frame.wallMount(wall, 0.0, mountY);
+                    if (frame.containsInteriorXZ(mount.x, mount.z)) {
+                        Material relic = ABYSS_WALL_ITEMS[rng.nextInt(ABYSS_WALL_ITEMS.length)];
+                        state.addItem(
+                                cell,
+                                type,
+                                new ItemDisplaySpec(
+                                        "abyss_wall_" + cellTagSuffix(cell),
+                                        mount.x,
+                                        mount.y,
+                                        mount.z,
+                                        relic,
+                                        "FIXED",
+                                        0.72f,
+                                        0.72f,
+                                        0.72f,
+                                        0f,
+                                        mount.rotYDeg,
+                                        0f,
+                                        15,
+                                        false,
+                                        0f));
+                    }
+                }
+                state.addBlock(
+                        cell,
+                        type,
+                        new BlockDisplaySpec(
+                                "abyss_ceiling_" + cellTagSuffix(cell),
+                                frame.centerX,
+                                ceilingAccentY,
+                                frame.centerZ,
+                                type == RaidModuleType.JUNCTION
+                                        ? Material.AMETHYST_BLOCK
+                                        : Material.CRYING_OBSIDIAN,
+                                null,
+                                0.50f,
+                                0.50f,
+                                0.50f,
+                                45f,
+                                0f,
+                                45f,
+                                15,
+                                type == RaidModuleType.JUNCTION,
+                                type == RaidModuleType.JUNCTION ? 0.07f : 0f));
             }
         }
     }

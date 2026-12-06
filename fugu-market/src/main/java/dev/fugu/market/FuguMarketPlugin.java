@@ -93,7 +93,9 @@ public final class FuguMarketPlugin extends JavaPlugin {
                         this::publishAdminFx,
                         this::adminSetFictionPrice,
                         companionBridge,
-                        boardManager);
+                        boardManager,
+                        this::adminPreviewEarnings,
+                        this::adminAnnounceEarnings);
         if (getCommand("kabu") != null) {
             getCommand("kabu").setExecutor(command);
             getCommand("kabu").setTabCompleter(command);
@@ -192,6 +194,51 @@ public final class FuguMarketPlugin extends JavaPlugin {
         return alert;
     }
 
+    private MarketEarnings.StepOutcome adminPreviewEarnings(String instrumentId) {
+        if (broker == null || store == null) {
+            return MarketEarnings.StepOutcome.NONE;
+        }
+        long now = System.currentTimeMillis();
+        String day = MarketDay.dayKey(now);
+        MarketEarnings.StepOutcome out = broker.book().adminStartEarningsPreview(instrumentId, broker.rules());
+        if (out.kind() == MarketEarnings.OutcomeKind.NONE) {
+            return out;
+        }
+        broker.save();
+        broker.handleEarningsOutcome(out, day);
+        if (companionBridge != null) {
+            companionBridge.refreshOpenTerminals();
+        }
+        if (boardManager != null) {
+            boardManager.markAllDirty();
+        }
+        return out;
+    }
+
+    private MarketEarnings.StepOutcome adminAnnounceEarnings(String instrumentId, MarketEarnings.Grade forcedGrade) {
+        if (broker == null || store == null) {
+            return MarketEarnings.StepOutcome.NONE;
+        }
+        long now = System.currentTimeMillis();
+        String day = MarketDay.dayKey(now);
+        MarketEarnings.StepOutcome out =
+                broker.book().adminAnnounceEarnings(instrumentId, forcedGrade, now, day, broker.rules());
+        if (out.kind() == MarketEarnings.OutcomeKind.NONE) {
+            return out;
+        }
+        broker.save();
+        recordTickCandles(now, day);
+        broker.handleEarningsOutcome(out, day);
+        broker.processLimitOrders();
+        if (companionBridge != null) {
+            companionBridge.refreshOpenTerminals();
+        }
+        if (boardManager != null) {
+            boardManager.markAllDirty();
+        }
+        return out;
+    }
+
     private void publishFxNews(String id, FxPrint latest, MarketBook.Inst inst) {
         if (broker == null || latest == null) {
             return;
@@ -275,13 +322,13 @@ public final class FuguMarketPlugin extends JavaPlugin {
                                                                                     rules);
                                                             broker.save();
                                                             recordTickCandles(now, day);
-                                                            broker.handleTickSummary(summary);
-                                                            broker.processLimitOrders();
                                                             if (settings.tickMinutes() > 0
                                                                     && rules.dividendEnabled()
                                                                     && !day.equals(broker.book().lastDividendDay())) {
                                                                 broker.distributeDailyDividends(day);
                                                             }
+                                                            broker.handleTickSummary(summary);
+                                                            broker.processLimitOrders();
                                                             if (companionBridge != null) {
                                                                 companionBridge.refreshOpenTerminals();
                                                             }
@@ -318,6 +365,7 @@ public final class FuguMarketPlugin extends JavaPlugin {
             if (!day.equals(lastCandlePruneDay)) {
                 store.pruneOldCandles(now);
                 store.pruneOldNews(now);
+                store.pruneOldEarnings();
                 lastCandlePruneDay = day;
             }
         } catch (IOException ex) {

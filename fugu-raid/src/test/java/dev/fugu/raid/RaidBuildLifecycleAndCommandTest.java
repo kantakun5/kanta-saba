@@ -757,8 +757,8 @@ final class RaidBuildLifecycleAndCommandTest {
 
     @Test
     void commandP5FormatHelpersMatchStructuredOutputContract() {
-        assertEquals("templates=19/39 mobs=12/34", RaidCommand.formatP5StatusSuffix(19, 12, 34));
-        assertEquals("templates=0/39 mobs=0/0", RaidCommand.formatP5StatusSuffix(-1, -2, -3));
+        assertEquals("templates=19/53 mobs=12/34", RaidCommand.formatP5StatusSuffix(19, 12, 34));
+        assertEquals("templates=0/53 mobs=0/0", RaidCommand.formatP5StatusSuffix(-1, -2, -3));
 
         RaidCell themed =
                 new RaidCell(2, 1, 3, RaidFloorTheme.VAULT_FORGE, "VAULT_FORGE_LOOT_ROYAL_GUARD");

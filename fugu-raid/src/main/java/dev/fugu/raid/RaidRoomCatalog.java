@@ -23,7 +23,7 @@ import org.bukkit.Material;
  * with zero shared {@code Random} state or Bukkit runtime calls.
  */
 public final class RaidRoomCatalog {
-    public static final int CATALOG_SIZE = 39;
+    public static final int CATALOG_SIZE = 53;
 
     private static final long ROOM_SEED_SALT = 0x517CC1B727220A95L;
 
@@ -762,6 +762,32 @@ public final class RaidRoomCatalog {
                                 false)));
         list.add(
                 new RaidRoomTemplate(
+                        "VAULT_FORGE_SECONDARY_EXIT",
+                        "深層金庫の非常脱出閘",
+                        RaidFloorTheme.VAULT_FORGE,
+                        RaidModuleType.SECONDARY_EXIT,
+                        RaidLootTier.NONE,
+                        0,
+                        List.of(),
+                        false,
+                        1,
+                        RoomStyle.V_OBSIDIAN,
+                        spec(
+                                WallProp.IRON_SCREEN,
+                                4,
+                                false,
+                                false,
+                                QuadrantProp.NONE,
+                                List.of(),
+                                QuadrantProp.NONE,
+                                List.of(),
+                                SeDisplay.NONE,
+                                LightMode.LIGHT_L,
+                                null,
+                                false,
+                                false)));
+        list.add(
+                new RaidRoomTemplate(
                         "VAULT_FORGE_EXIT",
                         "王冠の最終抽出室",
                         RaidFloorTheme.VAULT_FORGE,
@@ -1092,6 +1118,364 @@ public final class RaidRoomCatalog {
                                 false,
                                 false)));
 
+        // ============================================================ ABYSS_SANCTUM (13 templates)
+        list.add(
+                new RaidRoomTemplate(
+                        "ABYSS_ELEVATOR_RIFT",
+                        "深淵リフト転移閘",
+                        RaidFloorTheme.ABYSS_SANCTUM,
+                        RaidModuleType.ELEVATOR,
+                        RaidLootTier.NONE,
+                        0,
+                        List.of(),
+                        false,
+                        1,
+                        RoomStyle.A_ABYSS_RIFT,
+                        spec(
+                                WallProp.AMETHYST_POST_WALL,
+                                4,
+                                false,
+                                false,
+                                QuadrantProp.ABYSS_POST,
+                                List.of(Quadrant.NW, Quadrant.SE),
+                                QuadrantProp.NONE,
+                                List.of(),
+                                SeDisplay.NONE,
+                                LightMode.LIGHT_S,
+                                null,
+                                false,
+                                false)));
+        list.add(
+                new RaidRoomTemplate(
+                        "ABYSS_EXIT_NEXUS",
+                        "虚空聖域の最終抽出室",
+                        RaidFloorTheme.ABYSS_SANCTUM,
+                        RaidModuleType.EXIT,
+                        RaidLootTier.NONE,
+                        0,
+                        List.of(),
+                        false,
+                        1,
+                        RoomStyle.A_ABYSS_THRONE,
+                        spec(
+                                WallProp.AMETHYST_POST_WALL,
+                                4,
+                                false,
+                                false,
+                                QuadrantProp.NONE,
+                                List.of(),
+                                QuadrantProp.NONE,
+                                List.of(),
+                                SeDisplay.ABYSS_DAIS,
+                                LightMode.LIGHT_S,
+                                null,
+                                false,
+                                false)));
+        list.add(
+                new RaidRoomTemplate(
+                        "ABYSS_CORRIDOR_VOID",
+                        "虚空裂目の黒曜回廊",
+                        RaidFloorTheme.ABYSS_SANCTUM,
+                        RaidModuleType.CORRIDOR,
+                        RaidLootTier.NONE,
+                        0,
+                        List.of(RaidMobArchetype.ABYSS_VOID_STALKER),
+                        false,
+                        5,
+                        RoomStyle.A_ABYSS_RIFT,
+                        spec(
+                                WallProp.AMETHYST_POST_WALL,
+                                4,
+                                false,
+                                false,
+                                QuadrantProp.ABYSS_POST,
+                                List.of(Quadrant.NW, Quadrant.SE),
+                                QuadrantProp.NONE,
+                                List.of(),
+                                SeDisplay.NONE,
+                                LightMode.LIGHT_S,
+                                null,
+                                false,
+                                false)));
+        list.add(
+                new RaidRoomTemplate(
+                        "ABYSS_CORRIDOR_SCULK",
+                        "スカルク浸食回廊",
+                        RaidFloorTheme.ABYSS_SANCTUM,
+                        RaidModuleType.CORRIDOR,
+                        RaidLootTier.NONE,
+                        0,
+                        List.of(RaidMobArchetype.ABYSS_RIFT_ZEALOT),
+                        false,
+                        4,
+                        RoomStyle.A_ABYSS_SCULK,
+                        spec(
+                                WallProp.IRON_SCREEN,
+                                4,
+                                false,
+                                false,
+                                QuadrantProp.BLACK_BENCH,
+                                List.of(Quadrant.NW, Quadrant.SE),
+                                QuadrantProp.NONE,
+                                List.of(),
+                                SeDisplay.NONE,
+                                LightMode.LIGHT_S,
+                                null,
+                                false,
+                                false)));
+        list.add(
+                new RaidRoomTemplate(
+                        "ABYSS_CORRIDOR_CRYSTAL",
+                        "紫水晶共鳴回廊",
+                        RaidFloorTheme.ABYSS_SANCTUM,
+                        RaidModuleType.CORRIDOR,
+                        RaidLootTier.NONE,
+                        0,
+                        List.of(RaidMobArchetype.ABYSS_SHARD_ARCHER),
+                        false,
+                        4,
+                        RoomStyle.A_ABYSS_CRYSTAL,
+                        spec(
+                                WallProp.AMETHYST_POST_WALL,
+                                4,
+                                false,
+                                false,
+                                QuadrantProp.ABYSS_POST,
+                                List.of(Quadrant.NW, Quadrant.NE),
+                                QuadrantProp.NONE,
+                                List.of(),
+                                SeDisplay.ABYSS_DAIS,
+                                LightMode.CEILING_SEA_LANTERN,
+                                null,
+                                false,
+                                false)));
+        list.add(
+                new RaidRoomTemplate(
+                        "ABYSS_JUNCTION_SANCTUM",
+                        "深淵聖域の中央広間",
+                        RaidFloorTheme.ABYSS_SANCTUM,
+                        RaidModuleType.JUNCTION,
+                        RaidLootTier.NONE,
+                        0,
+                        List.of(
+                                RaidMobArchetype.ABYSS_VOID_STALKER,
+                                RaidMobArchetype.ABYSS_SHARD_ARCHER,
+                                RaidMobArchetype.ABYSS_RIFT_ZEALOT),
+                        false,
+                        4,
+                        RoomStyle.A_ABYSS_THRONE,
+                        spec(
+                                WallProp.AMETHYST_POST_WALL,
+                                4,
+                                false,
+                                false,
+                                QuadrantProp.ABYSS_POST,
+                                List.of(Quadrant.NW, Quadrant.NE, Quadrant.SW),
+                                QuadrantProp.NONE,
+                                List.of(),
+                                SeDisplay.ABYSS_DAIS,
+                                LightMode.LIGHT_S,
+                                null,
+                                false,
+                                false)));
+        list.add(
+                new RaidRoomTemplate(
+                        "ABYSS_JUNCTION_CHASM",
+                        "深淵スカルク交差室",
+                        RaidFloorTheme.ABYSS_SANCTUM,
+                        RaidModuleType.JUNCTION,
+                        RaidLootTier.NONE,
+                        0,
+                        List.of(
+                                RaidMobArchetype.ABYSS_VOID_STALKER,
+                                RaidMobArchetype.ABYSS_RIFT_ZEALOT,
+                                RaidMobArchetype.ABYSS_SHARD_ARCHER),
+                        false,
+                        3,
+                        RoomStyle.A_ABYSS_SCULK,
+                        spec(
+                                WallProp.IRON_SCREEN,
+                                4,
+                                false,
+                                false,
+                                QuadrantProp.BLACK_BENCH,
+                                List.of(Quadrant.NW, Quadrant.SW),
+                                QuadrantProp.NONE,
+                                List.of(),
+                                SeDisplay.SEALED_MAGMA,
+                                LightMode.LIGHT_S,
+                                null,
+                                false,
+                                false)));
+        list.add(
+                new RaidRoomTemplate(
+                        "ABYSS_JUNCTION_PRISM",
+                        "結晶プリズム回廊広場",
+                        RaidFloorTheme.ABYSS_SANCTUM,
+                        RaidModuleType.JUNCTION,
+                        RaidLootTier.NONE,
+                        0,
+                        List.of(
+                                RaidMobArchetype.ABYSS_SHARD_ARCHER,
+                                RaidMobArchetype.ABYSS_VOID_STALKER),
+                        false,
+                        3,
+                        RoomStyle.A_ABYSS_CRYSTAL,
+                        spec(
+                                WallProp.AMETHYST_POST_WALL,
+                                4,
+                                false,
+                                false,
+                                QuadrantProp.ABYSS_POST,
+                                List.of(Quadrant.NW, Quadrant.SE),
+                                QuadrantProp.NONE,
+                                List.of(),
+                                SeDisplay.ABYSS_DAIS,
+                                LightMode.CEILING_SEA_LANTERN,
+                                null,
+                                false,
+                                false)));
+        list.add(
+                new RaidRoomTemplate(
+                        "ABYSS_LOOT_RELIQUARY",
+                        "深淵聖遺物の封印庫",
+                        RaidFloorTheme.ABYSS_SANCTUM,
+                        RaidModuleType.LOOT,
+                        RaidLootTier.TIER_3_VAULT,
+                        2,
+                        List.of(
+                                RaidMobArchetype.ABYSS_VOID_STALKER,
+                                RaidMobArchetype.ABYSS_SHARD_ARCHER),
+                        false,
+                        4,
+                        RoomStyle.A_ABYSS_CRYSTAL,
+                        spec(
+                                WallProp.AMETHYST_POST_WALL,
+                                4,
+                                false,
+                                false,
+                                QuadrantProp.NONE,
+                                List.of(),
+                                QuadrantProp.NONE,
+                                List.of(),
+                                SeDisplay.ABYSS_DAIS,
+                                LightMode.LIGHT_S,
+                                null,
+                                false,
+                                false)));
+        list.add(
+                new RaidRoomTemplate(
+                        "ABYSS_LOOT_VOID_CACHE",
+                        "虚空観測者の秘蔵庫",
+                        RaidFloorTheme.ABYSS_SANCTUM,
+                        RaidModuleType.LOOT,
+                        RaidLootTier.TIER_3_VAULT,
+                        2,
+                        List.of(
+                                RaidMobArchetype.ABYSS_RIFT_ZEALOT,
+                                RaidMobArchetype.ABYSS_VOID_STALKER),
+                        false,
+                        3,
+                        RoomStyle.A_ABYSS_RIFT,
+                        spec(
+                                WallProp.IRON_SCREEN,
+                                4,
+                                false,
+                                false,
+                                QuadrantProp.NONE,
+                                List.of(),
+                                QuadrantProp.NONE,
+                                List.of(),
+                                SeDisplay.ABYSS_DAIS,
+                                LightMode.LIGHT_S,
+                                null,
+                                false,
+                                false)));
+        list.add(
+                new RaidRoomTemplate(
+                        "ABYSS_LOOT_ABYSSAL_GUARD",
+                        "刈取騎士の深淵宝物庫",
+                        RaidFloorTheme.ABYSS_SANCTUM,
+                        RaidModuleType.LOOT,
+                        RaidLootTier.TIER_4_ELITE_VAULT,
+                        2,
+                        List.of(
+                                RaidMobArchetype.ELITE_ABYSS_REAPER,
+                                RaidMobArchetype.ABYSS_VOID_STALKER,
+                                RaidMobArchetype.ABYSS_SHARD_ARCHER),
+                        true,
+                        2,
+                        RoomStyle.A_ABYSS_THRONE,
+                        spec(
+                                WallProp.AMETHYST_POST_WALL,
+                                4,
+                                false,
+                                false,
+                                QuadrantProp.NONE,
+                                List.of(),
+                                QuadrantProp.NONE,
+                                List.of(),
+                                SeDisplay.ABYSS_DAIS,
+                                LightMode.LIGHT_S,
+                                null,
+                                false,
+                                false)));
+        list.add(
+                new RaidRoomTemplate(
+                        "ABYSS_LOOT_SOVEREIGN_VAULT",
+                        "監視者直属の虚空大宝庫",
+                        RaidFloorTheme.ABYSS_SANCTUM,
+                        RaidModuleType.LOOT,
+                        RaidLootTier.TIER_4_ELITE_VAULT,
+                        2,
+                        List.of(
+                                RaidMobArchetype.ELITE_VOID_SENTINEL,
+                                RaidMobArchetype.ABYSS_RIFT_ZEALOT,
+                                RaidMobArchetype.ABYSS_VOID_STALKER),
+                        true,
+                        1,
+                        RoomStyle.A_ABYSS_SCULK,
+                        spec(
+                                WallProp.AMETHYST_POST_WALL,
+                                4,
+                                false,
+                                false,
+                                QuadrantProp.NONE,
+                                List.of(),
+                                QuadrantProp.NONE,
+                                List.of(),
+                                SeDisplay.ABYSS_DAIS,
+                                LightMode.LIGHT_S,
+                                null,
+                                false,
+                                false)));
+        list.add(
+                new RaidRoomTemplate(
+                        "ABYSS_BOSS_ARENA",
+                        "深淵玉座ボスアリーナ",
+                        RaidFloorTheme.ABYSS_SANCTUM,
+                        RaidModuleType.BOSS_ARENA,
+                        RaidLootTier.NONE,
+                        0,
+                        List.of(),
+                        false,
+                        1,
+                        RoomStyle.A_ABYSS_THRONE,
+                        spec(
+                                WallProp.AMETHYST_POST_WALL,
+                                4,
+                                false,
+                                false,
+                                QuadrantProp.NONE,
+                                List.of(),
+                                QuadrantProp.NONE,
+                                List.of(),
+                                SeDisplay.NONE,
+                                LightMode.LIGHT_S,
+                                null,
+                                false,
+                                false)));
+
         if (list.size() != CATALOG_SIZE) {
             throw new IllegalStateException(
                     "Catalog must contain exactly " + CATALOG_SIZE + " templates, found " + list.size());
@@ -1122,9 +1506,15 @@ public final class RaidRoomCatalog {
                 new EnumMap<>(RaidFloorTheme.class);
         for (RaidFloorTheme theme : RaidFloorTheme.values()) {
             List<RaidRoomTemplate> perTheme = List.copyOf(themeLists.get(theme));
-            if (perTheme.size() != 13) {
+            int expectedPerTheme = theme == RaidFloorTheme.VAULT_FORGE ? 14 : 13;
+            if (perTheme.size() != expectedPerTheme) {
                 throw new IllegalStateException(
-                        "Theme " + theme + " must have exactly 13 templates, found " + perTheme.size());
+                        "Theme "
+                                + theme
+                                + " must have exactly "
+                                + expectedPerTheme
+                                + " templates, found "
+                                + perTheme.size());
             }
             frozenByTheme.put(theme, perTheme);
             EnumMap<RaidModuleType, List<RaidRoomTemplate>> perType =

@@ -76,11 +76,59 @@ public final class MediaGatewayMain {
             int streamQueueCapacity,
             int jukeboxStreamThreads,
             int jukeboxStreamQueueCapacity,
-            long jukeboxStreamDeadlineMs) {
+            long jukeboxStreamDeadlineMs,
+            Path emojiFixtureDir) {
         public ServerConfig {
             if (jukeboxStreamDeadlineMs <= 0L) {
                 throw new IllegalArgumentException("jukeboxStreamDeadlineMs must be positive");
             }
+        }
+
+        public ServerConfig(
+                int port,
+                String secret,
+                String deploymentId,
+                long ttlSeconds,
+                long assetTtlSeconds,
+                int maxBytes,
+                long maxTotalBytes,
+                long maxSubjectBytes,
+                boolean allowAnonymousToken,
+                Path packRoot,
+                Path assetRoot,
+                Path jukeboxRoot,
+                String webhookUrl,
+                boolean production,
+                int controlThreads,
+                int controlQueueCapacity,
+                int streamThreads,
+                int streamQueueCapacity,
+                int jukeboxStreamThreads,
+                int jukeboxStreamQueueCapacity,
+                long jukeboxStreamDeadlineMs) {
+            this(
+                    port,
+                    secret,
+                    deploymentId,
+                    ttlSeconds,
+                    assetTtlSeconds,
+                    maxBytes,
+                    maxTotalBytes,
+                    maxSubjectBytes,
+                    allowAnonymousToken,
+                    packRoot,
+                    assetRoot,
+                    jukeboxRoot,
+                    webhookUrl,
+                    production,
+                    controlThreads,
+                    controlQueueCapacity,
+                    streamThreads,
+                    streamQueueCapacity,
+                    jukeboxStreamThreads,
+                    jukeboxStreamQueueCapacity,
+                    jukeboxStreamDeadlineMs,
+                    null);
         }
 
         public ServerConfig(
@@ -123,7 +171,8 @@ public final class MediaGatewayMain {
                     streamQueueCapacity,
                     JUKEBOX_STREAM_THREADS,
                     JUKEBOX_STREAM_QUEUE_CAPACITY,
-                    DEFAULT_JUKEBOX_STREAM_DEADLINE_MS);
+                    DEFAULT_JUKEBOX_STREAM_DEADLINE_MS,
+                    null);
         }
 
         public static ServerConfig defaults(
@@ -154,7 +203,8 @@ public final class MediaGatewayMain {
                     STREAM_QUEUE_CAPACITY,
                     JUKEBOX_STREAM_THREADS,
                     JUKEBOX_STREAM_QUEUE_CAPACITY,
-                    DEFAULT_JUKEBOX_STREAM_DEADLINE_MS);
+                    DEFAULT_JUKEBOX_STREAM_DEADLINE_MS,
+                    null);
         }
 
         public ServerConfig withPoolSizes(
@@ -183,7 +233,8 @@ public final class MediaGatewayMain {
                     streamQueueCapacity,
                     streamThreads,
                     streamQueueCapacity,
-                    jukeboxStreamDeadlineMs);
+                    jukeboxStreamDeadlineMs,
+                    emojiFixtureDir);
         }
 
         public ServerConfig withJukeboxPoolSizes(
@@ -209,7 +260,8 @@ public final class MediaGatewayMain {
                     streamQueueCapacity,
                     jukeboxStreamThreads,
                     jukeboxStreamQueueCapacity,
-                    jukeboxStreamDeadlineMs);
+                    jukeboxStreamDeadlineMs,
+                    emojiFixtureDir);
         }
 
         public ServerConfig withJukeboxStreamDeadlineMs(long jukeboxStreamDeadlineMs) {
@@ -234,7 +286,34 @@ public final class MediaGatewayMain {
                     streamQueueCapacity,
                     jukeboxStreamThreads,
                     jukeboxStreamQueueCapacity,
-                    jukeboxStreamDeadlineMs);
+                    jukeboxStreamDeadlineMs,
+                    emojiFixtureDir);
+        }
+
+        public ServerConfig withEmojiFixtureDir(Path emojiFixtureDir) {
+            return new ServerConfig(
+                    port,
+                    secret,
+                    deploymentId,
+                    ttlSeconds,
+                    assetTtlSeconds,
+                    maxBytes,
+                    maxTotalBytes,
+                    maxSubjectBytes,
+                    allowAnonymousToken,
+                    packRoot,
+                    assetRoot,
+                    jukeboxRoot,
+                    webhookUrl,
+                    production,
+                    controlThreads,
+                    controlQueueCapacity,
+                    streamThreads,
+                    streamQueueCapacity,
+                    jukeboxStreamThreads,
+                    jukeboxStreamQueueCapacity,
+                    jukeboxStreamDeadlineMs,
+                    emojiFixtureDir);
         }
     }
 
@@ -435,6 +514,7 @@ public final class MediaGatewayMain {
         boolean allowAnonymousToken = false;
         boolean allowDevSecret = false;
         Path packRoot = Path.of("packs");
+        Path emojiFixtureDir = null;
         Path jukeboxRoot = null;
         long jukeboxStreamDeadlineMs = DEFAULT_JUKEBOX_STREAM_DEADLINE_MS;
         String webhookUrl = System.getenv("FUGU_DISCORD_WEBHOOK");
@@ -454,6 +534,7 @@ public final class MediaGatewayMain {
                 case "--allow-anonymous-token" -> allowAnonymousToken = true;
                 case "--allow-dev-secret" -> allowDevSecret = true;
                 case "--pack-root" -> packRoot = Path.of(args[++i]);
+                case "--emoji-fixture-dir" -> emojiFixtureDir = Path.of(args[++i]);
                 case "--jukebox-root" -> jukeboxRoot = Path.of(args[++i]);
                 case "--jukebox-stream-deadline-ms" ->
                         jukeboxStreamDeadlineMs = Long.parseLong(args[++i]);
@@ -481,6 +562,12 @@ public final class MediaGatewayMain {
             System.exit(1);
             return;
         }
+        Optional<String> fixtureErr = validateEmojiFixtureDir(production, emojiFixtureDir);
+        if (fixtureErr.isPresent()) {
+            System.err.println("MediaGateway refused: " + fixtureErr.get());
+            System.exit(1);
+            return;
+        }
         Path assetRoot = Path.of("media-assets");
         ServerConfig config =
                 new ServerConfig(
@@ -504,7 +591,8 @@ public final class MediaGatewayMain {
                         STREAM_QUEUE_CAPACITY,
                         JUKEBOX_STREAM_THREADS,
                         JUKEBOX_STREAM_QUEUE_CAPACITY,
-                        jukeboxStreamDeadlineMs);
+                        jukeboxStreamDeadlineMs,
+                        emojiFixtureDir);
         RunningServer running = startServer(config);
         DiscordWebhookPoster discord = new DiscordWebhookPoster(webhookUrl == null ? "" : webhookUrl);
         System.out.println(
@@ -531,6 +619,11 @@ public final class MediaGatewayMain {
     static RunningServer startServer(
             ServerConfig config, JukeboxMediaHandler customJukeboxHandler) throws IOException {
         Objects.requireNonNull(config, "config");
+        Optional<String> fixtureErr =
+                validateEmojiFixtureDir(config.production(), config.emojiFixtureDir());
+        if (fixtureErr.isPresent()) {
+            throw new IllegalArgumentException(fixtureErr.get());
+        }
         final boolean anonymousTokensAllowed = config.allowAnonymousToken();
         final String controlSecret = Objects.requireNonNull(config.secret(), "secret");
         final String deploymentId = Objects.requireNonNull(config.deploymentId(), "deploymentId");
@@ -556,6 +649,14 @@ public final class MediaGatewayMain {
                 (config.packRoot() == null ? Path.of("packs") : config.packRoot())
                         .toAbsolutePath()
                         .normalize();
+        EmojiCatalogStore emojiCatalog = new EmojiCatalogStore();
+        EmojiProxyService emojiProxy =
+                new EmojiProxyService(
+                        emojiCatalog,
+                        assetRoot.resolve("emoji-cache"),
+                        config.emojiFixtureDir());
+        TokenRateGate emojiRateGate = new TokenRateGate(120, 10_000L);
+        Semaphore emojiConcurrencyGate = new Semaphore(8);
         DiscordWebhookPoster discord =
                 new DiscordWebhookPoster(config.webhookUrl() == null ? "" : config.webhookUrl());
         JukeboxMediaHandler jukeboxHandler =
@@ -633,6 +734,8 @@ public final class MediaGatewayMain {
                                                 + assets.maxTotalBytes()
                                                 + ",\"maxSubjectBytes\":"
                                                 + assets.maxSubjectBytes()
+                                                + ",\"emojis\":"
+                                                + emojiCatalog.size()
                                                 + "}")));
         server.createContext(
                 "/packs/",
@@ -1051,6 +1154,97 @@ public final class MediaGatewayMain {
                                     maxBody);
                     writeReply(ex, reply);
                 }));
+        server.createContext(
+                "/v1/emoji/catalog",
+                routed(
+                        controlExecutor,
+                        deadlineScheduler,
+                        controlDeadlineMs,
+                        ex -> {
+                            if (!"POST".equalsIgnoreCase(ex.getRequestMethod())) {
+                                writeJson(ex, 405, "{\"ok\":false,\"code\":\"METHOD\"}");
+                                return;
+                            }
+                            String hdr = ex.getRequestHeaders().getFirst("X-Fugu-Media-Secret");
+                            if (!secretMatches(hdr, controlSecret)) {
+                                writeJson(ex, 401, "{\"ok\":false,\"code\":\"BAD_SECRET\"}");
+                                return;
+                            }
+                            String length = ex.getRequestHeaders().getFirst("Content-Length");
+                            if (length != null) {
+                                try {
+                                    if (Long.parseLong(length) > EmojiProxyService.MAX_CATALOG_BYTES) {
+                                        writeJson(ex, 413, "{\"ok\":false,\"code\":\"BODY_TOO_LARGE\"}");
+                                        return;
+                                    }
+                                } catch (NumberFormatException ignored) {
+                                    // Let the body reader handle a malformed length.
+                                }
+                            }
+                            byte[] raw = readLimited(ex.getRequestBody(), EmojiProxyService.MAX_CATALOG_BYTES + 1);
+                            writeEmojiReply(ex, emojiProxy.handleCatalog(raw));
+                        }));
+        server.createContext(
+                "/v1/emoji/",
+                routed(
+                        streamExecutor,
+                        deadlineScheduler,
+                        uploadDeadlineMs,
+                        ex -> {
+                            if (!"GET".equalsIgnoreCase(ex.getRequestMethod())) {
+                                writeJson(ex, 405, "{\"ok\":false,\"code\":\"METHOD\"}");
+                                return;
+                            }
+                            String auth = ex.getRequestHeaders().getFirst("Authorization");
+                            if (auth == null || !auth.regionMatches(true, 0, "Bearer ", 0, 7)) {
+                                writeJson(ex, 401, "{\"ok\":false,\"code\":\"NO_TOKEN\"}");
+                                return;
+                            }
+                            String grant = auth.substring(7).trim();
+                            MediaGrant.Parsed parsed =
+                                    MediaGrant.parse(
+                                            controlSecret, grant, dep, Instant.now().getEpochSecond());
+                            if (parsed.error().isPresent()) {
+                                writeJson(ex, 401, "{\"ok\":false,\"code\":\"BAD_GRANT\"}");
+                                return;
+                            }
+                            MediaGrant.Claims claims = parsed.claims().orElseThrow();
+                            if (!emojiRateGate.allow(claims.subject(), System.currentTimeMillis())) {
+                                writeJson(ex, 429, "{\"ok\":false,\"code\":\"RATE_LIMIT\"}");
+                                return;
+                            }
+                            if (!emojiConcurrencyGate.tryAcquire()) {
+                                writeJson(ex, 429, "{\"ok\":false,\"code\":\"BUSY\"}");
+                                return;
+                            }
+                            try {
+                                String path = ex.getRequestURI().getPath();
+                                String id = path.startsWith("/v1/emoji/") ? path.substring("/v1/emoji/".length()) : "";
+                                Boolean animParam = null;
+                                String query = ex.getRequestURI().getRawQuery();
+                                if (query != null) {
+                                    for (String part : query.split("&")) {
+                                        if (!part.startsWith("anim=")) {
+                                            continue;
+                                        }
+                                        String val = part.substring("anim=".length());
+                                        if ("1".equals(val)) {
+                                            animParam = Boolean.TRUE;
+                                        } else if ("0".equals(val)) {
+                                            animParam = Boolean.FALSE;
+                                        } else {
+                                            writeJson(ex, 400, "{\"ok\":false,\"code\":\"BAD_PARAM\"}");
+                                            return;
+                                        }
+                                    }
+                                }
+                                String accept = ex.getRequestHeaders().getFirst("Accept");
+                                String ifNoneMatch = ex.getRequestHeaders().getFirst("If-None-Match");
+                                writeEmojiReply(ex, emojiProxy.handleGet(id, animParam, accept, ifNoneMatch));
+                            } finally {
+                                emojiConcurrencyGate.release();
+                            }
+                        }));
         server.createContext(
                 "/v1/discord/post",
                 routed(
@@ -1503,6 +1697,32 @@ public final class MediaGatewayMain {
             }
         } finally {
             safeClose(ex);
+        }
+    }
+
+    static Optional<String> validateEmojiFixtureDir(boolean production, Path emojiFixtureDir) {
+        if (production && emojiFixtureDir != null) {
+            return Optional.of("--emoji-fixture-dir is not allowed with --production");
+        }
+        return Optional.empty();
+    }
+
+    private static void writeEmojiReply(HttpExchange ex, EmojiProxyService.EmojiReply reply)
+            throws IOException {
+        if (reply.contentType() != null) {
+            ex.getResponseHeaders().set("Content-Type", reply.contentType());
+        }
+        if (reply.etag() != null) {
+            ex.getResponseHeaders().set("ETag", reply.etag());
+        }
+        ex.getResponseHeaders().set("Cache-Control", reply.cacheControl());
+        if (reply.status() == 304) {
+            ex.sendResponseHeaders(304, -1);
+            return;
+        }
+        ex.sendResponseHeaders(reply.status(), reply.body().length);
+        try (OutputStream os = ex.getResponseBody()) {
+            os.write(reply.body());
         }
     }
 

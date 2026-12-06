@@ -583,7 +583,7 @@ final class RaidMobServiceTest {
 
             List<RaidMobSpec> specs = new ArrayList<>();
             RaidMobArchetype[] archetypes = RaidMobArchetype.values();
-            assertEquals(11, archetypes.length);
+            assertEquals(16, archetypes.length);
             for (int i = 0; i < archetypes.length; i++) {
                 specs.add(
                         new RaidMobSpec(
@@ -605,8 +605,8 @@ final class RaidMobServiceTest {
             int spawned =
                     fixture.mobService()
                             .spawnPlannedMobs(fixture.raidWorld().world(), layout, plan, "R5-all11", true);
-            assertEquals(11, spawned, "all 11 combat archetypes spawn; safe-zone spec is skipped");
-            assertEquals(11, fixture.raidWorld().spawns().size());
+            assertEquals(16, spawned, "all 16 combat archetypes spawn; safe-zone spec is skipped");
+            assertEquals(16, fixture.raidWorld().spawns().size());
 
             Map<RaidMobArchetype, MobState> byArchetype = new EnumMap<>(RaidMobArchetype.class);
             for (SpawnRecord record : fixture.raidWorld().spawns()) {
@@ -688,7 +688,7 @@ final class RaidMobServiceTest {
                 }
                 assertTrue(fixture.mobService().homeLocations().containsKey(state.uuid));
             }
-            assertEquals(11, byArchetype.size(), "all 11 distinct archetypes must be verified");
+            assertEquals(16, byArchetype.size(), "all 16 distinct archetypes must be verified");
             assertTrue(byArchetype.get(RaidMobArchetype.VAULT_PIGLIN_BRUTE).immuneToZombification);
             assertTrue(byArchetype.get(RaidMobArchetype.ELITE_FORGE_CHAMPION).immuneToZombification);
             assertFalse(byArchetype.get(RaidMobArchetype.ARCHIVE_PILLAGER).patrolLeader);

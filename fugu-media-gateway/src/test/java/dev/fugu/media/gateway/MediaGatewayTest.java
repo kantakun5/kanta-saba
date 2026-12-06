@@ -196,4 +196,40 @@ class AssetStoreTest {
             pool.shutdownNow();
         }
     }
+
+    @Test
+    void previewBusyDoesNotBurnOneTimeReadToken() throws Exception {
+        TokenService tokens = new TokenService("secret", "dep-test", 60);
+        AssetStore store = new AssetStore(tmp, 3600L);
+        var img = new java.awt.image.BufferedImage(2, 2, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        var bos = new java.io.ByteArrayOutputStream();
+        assertTrue(javax.imageio.ImageIO.write(img, "png", bos));
+        AssetStore.AssetMeta meta = store.put(bos.toByteArray(), "image/png", "viewer");
+        GatewayActions.Reply minted = GatewayActions.readToken(tokens, store, meta.assetId(), "viewer");
+        assertEquals(200, minted.status());
+        String readToken = TokenService.extractString(
+                new String(minted.body(), java.nio.charset.StandardCharsets.UTF_8), "readToken");
+
+        var gate = GatewayActions.previewGate();
+        int permits = gate.availablePermits();
+        gate.acquire(permits);
+        try {
+            GatewayActions.Reply busy =
+                    GatewayActions.previewBytes(tokens, store, "dep-test", meta.assetId(), "Bearer " + readToken);
+            assertEquals(429, busy.status());
+            assertTrue(new String(busy.body(), java.nio.charset.StandardCharsets.UTF_8).contains("BUSY"));
+        } finally {
+            gate.release(permits);
+        }
+
+        GatewayActions.Reply retry =
+                GatewayActions.previewBytes(tokens, store, "dep-test", meta.assetId(), "Bearer " + readToken);
+        assertEquals(200, retry.status());
+        assertEquals("image/png", retry.contentType());
+
+        GatewayActions.Reply replay =
+                GatewayActions.previewBytes(tokens, store, "dep-test", meta.assetId(), "Bearer " + readToken);
+        assertEquals(401, replay.status());
+        assertTrue(new String(replay.body(), java.nio.charset.StandardCharsets.UTF_8).contains("TOKEN_REPLAY"));
+    }
 }

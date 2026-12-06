@@ -1,5 +1,6 @@
 package dev.fugu.companion.fabric.client.mixin;
 
+import dev.fugu.companion.fabric.client.ChatEmojiRenderer;
 import dev.fugu.companion.fabric.client.InlineThumbs;
 import java.util.List;
 import net.minecraft.client.Minecraft;
@@ -16,9 +17,10 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Reserves chat rows under an image line and paints the thumbnail in that gap. */
+/** Reserves chat rows under an image line and paints inline thumbnails and custom emojis. */
 @Mixin(ChatComponent.class)
 public abstract class ChatThumbMixin {
     @Shadow
@@ -50,6 +52,16 @@ public abstract class ChatThumbMixin {
 
     @Shadow
     private void addMessage(Component content, MessageSignature signature, GuiMessageSource source, GuiMessageTag tag) {}
+
+    @ModifyVariable(method = "addMessageToDisplayQueue", at = @At("HEAD"), argsOnly = true)
+    private GuiMessage fugu$prepareEmojiDisplay(GuiMessage message) {
+        try {
+            return ChatEmojiRenderer.prepareDisplayMessage(minecraft, message);
+        } catch (Throwable t) {
+            InlineThumbs.logFail("emoji prepare", t);
+            return message;
+        }
+    }
 
     @Inject(method = "addMessage", at = @At("HEAD"), cancellable = true)
     private void fugu$swallowStatus(
@@ -164,6 +176,23 @@ public abstract class ChatThumbMixin {
                     mode != null && mode.foreground);
         } catch (Throwable t) {
             InlineThumbs.logFail("thumb paint", t);
+        }
+        try {
+            ChatEmojiRenderer.paint(
+                    minecraft,
+                    graphics,
+                    font,
+                    trimmedMessages,
+                    chatScrollbarPos,
+                    ((ChatComponent) (Object) this).getLinesPerPage(),
+                    graphics.guiHeight(),
+                    getScale(),
+                    ticks,
+                    mouseX,
+                    mouseY,
+                    mode != null && mode.foreground);
+        } catch (Throwable t) {
+            InlineThumbs.logFail("emoji paint", t);
         }
     }
 }

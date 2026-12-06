@@ -97,6 +97,8 @@ public final class InlineThumbs {
     private static long notBefore;
     private static long swallowUntil;
     private static Job inflight;
+    private static final InlineThumbOfferDecision.Tracker OFFER_TRACKER =
+            new InlineThumbOfferDecision.Tracker();
 
     private enum Phase {
         LOADING,
@@ -267,12 +269,14 @@ public final class InlineThumbs {
         if (inflight != null
                 && inflight.sentAt > 0L
                 && System.currentTimeMillis() - inflight.sentAt >= PreviewMessages.BUDGET_MS) {
+            long timeoutNow = System.currentTimeMillis();
             Job timedOut = inflight;
             inflight = null;
             if (timedOut.openViewer) {
                 tell(client, InlineThumbStatus.FAILED);
             } else if (!timedOut.dropped) {
                 PHASE.put(timedOut.chatId, Phase.FAILED);
+                OFFER_TRACKER.onAutoTimeout(timedOut.chatId, timeoutNow);
             }
         }
         if (inflight != null || client.player == null || client.getConnection() == null) {
@@ -304,18 +308,28 @@ public final class InlineThumbs {
 
     /** Plugin message. Opens the full viewer only when the player asked. */
     public static void onOffer(Minecraft client, byte[] data) {
+        long now = System.currentTimeMillis();
         Job job = inflight;
         inflight = null;
-        boolean open = job == null || job.openViewer;
-        boolean dropped = job != null && job.dropped;
+        boolean hasJob = job != null;
+        boolean jobOpenViewer = job != null && job.openViewer;
+        boolean jobDropped = job != null && job.dropped;
         String chatId = job == null ? null : job.chatId;
-        if (job != null && !job.openViewer) {
-            swallowUntil = System.currentTimeMillis() + SWALLOW_MS;
+        InlineThumbOfferDecision.OfferOutcome outcome =
+                OFFER_TRACKER.onOffer(hasJob, jobOpenViewer, jobDropped, now);
+        if (hasJob && !jobOpenViewer) {
+            swallowUntil = now + SWALLOW_MS;
         }
-        if (dropped || client == null) {
+        if (InlineThumbOfferDecision.shouldClearLoadingPhaseOnOffer(
+                        hasJob, jobOpenViewer, jobDropped, outcome)
+                && chatId != null
+                && PHASE.get(chatId) == Phase.LOADING) {
+            PHASE.remove(chatId);
+        }
+        if (client == null || (!outcome.scheduleThumb() && !outcome.openViewer())) {
             return;
         }
-        if (enabled && chatId != null && LIVE.contains(chatId)) {
+        if (outcome.scheduleThumb() && enabled && chatId != null && LIVE.contains(chatId)) {
             try {
                 MediaOfferDecoder.Offer offer = MediaOfferDecoder.decode(data);
                 schedule(client, chatId, offer);
@@ -324,7 +338,7 @@ public final class InlineThumbs {
                 logFail("thumb offer", ex);
             }
         }
-        if (!open) {
+        if (!outcome.openViewer()) {
             return;
         }
         try {
@@ -590,6 +604,7 @@ public final class InlineThumbs {
         RESERVED_ROWS.clear();
         FETCHING.clear();
         swallowUntil = 0L;
+        OFFER_TRACKER.clear();
         releaseAll(client, CACHE_LRU.retain(Set.of()));
         drainPending();
     }

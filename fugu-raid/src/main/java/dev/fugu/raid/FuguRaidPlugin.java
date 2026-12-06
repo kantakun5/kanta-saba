@@ -17,6 +17,8 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
     private RaidBossService bossService;
     private RaidGimmickService gimmickService;
     private RaidDecorDisplayService decorService;
+    private RaidEncounterService encounterService;
+    private RaidMvpTracker mvpTracker;
     private RaidDownedService downedService;
     private RaidHudBridge hudBridge;
     private RaidStatsStore statsStore;
@@ -51,12 +53,28 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
         world.bindDecorService(decorService);
         runService.bindDecorService(decorService);
         gimmickService.bindDecorService(decorService);
+        mvpTracker = new RaidMvpTracker();
         downedService = new RaidDownedService(this, world);
+        downedService.setReviveCallback(
+                (rescuerId, downedId) ->
+                        mvpTracker.recordRevive(
+                                rescuerId, RaidLobbyService.resolvePlayerName(rescuerId)));
+        encounterService = new RaidEncounterService(this, config, world, mobService);
+        world.bindEncounterService(encounterService);
+        encounterService.bindRunService(runService);
+        encounterService.bindDownedService(downedService);
+        encounterService.bindDecorService(decorService);
+        encounterService.bindMvpTracker(mvpTracker);
         mobService.bindDownedService(downedService);
+        mobService.bindMvpTracker(mvpTracker);
         bossService.bindDownedService(downedService);
+        bossService.bindMvpTracker(mvpTracker);
         gimmickService.bindDownedService(downedService);
+        gimmickService.bindEncounterService(encounterService);
         runService.bindGimmickService(gimmickService);
         runService.bindDownedService(downedService);
+        runService.bindEncounterService(encounterService);
+        runService.bindMvpTracker(mvpTracker);
         hudBridge = new RaidHudBridge(this, world, runService, mobService, bossService);
         hudBridge.bindWave3Services(gimmickService, downedService);
         hudBridge.registerChannel();
@@ -84,6 +102,7 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(bossService, this);
         getServer().getPluginManager().registerEvents(gimmickService, this);
         getServer().getPluginManager().registerEvents(decorService, this);
+        getServer().getPluginManager().registerEvents(encounterService, this);
         getServer().getPluginManager().registerEvents(downedService, this);
         getServer().getPluginManager().registerEvents(new RaidProtectionListener(config.worldName()), this);
         getServer().getPluginManager().registerEvents(new RaidBuildGuardListener(world), this);
@@ -98,12 +117,18 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
                 .getPluginManager()
                 .registerEvents(new RaidTomeListener(world, combatSoftDep), this);
         tacticalListener = new RaidTacticalListener(world, runService, gimmickService, downedService);
+        tacticalListener.bindCombatServices(mobService, bossService, encounterService);
+        mobService.bindSmokeStealthPredicate(tacticalListener::isSmokeStealthed);
+        bossService.bindSmokeStealthPredicate(tacticalListener::isSmokeStealthed);
+        encounterService.bindSmokeStealthPredicate(tacticalListener::isSmokeStealthed);
         runService.bindTacticalCooldownClearHook(tacticalListener::clearCooldowns);
+        runService.bindTacticalPlayerClearHook(tacticalListener::clearPlayerStealth);
         getServer().getPluginManager().registerEvents(tacticalListener, this);
         getServer().getPluginManager().registerEvents(this, this);
 
         RaidCommand command = new RaidCommand(world, runService, mobService, lobbyService, lobbyGui);
         command.bindStatsStore(statsStore);
+        command.bindEncounterService(encounterService);
         PluginCommand raid = getCommand("raid");
         if (raid == null) {
             getLogger().warning("command missing: raid");
@@ -114,6 +139,9 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
         int swept = sweepResidualOnEnable();
         if (bossService != null && world != null && world.raidWorldOrNull() != null) {
             swept += bossService.purgeOwnedEntities(world.raidWorldOrNull());
+        }
+        if (encounterService != null && world != null && world.raidWorldOrNull() != null) {
+            swept += encounterService.purgeOwnedEntities(world.raidWorldOrNull());
         }
         if (swept > 0) {
             getLogger().info("FuguRaid startup sweep removed " + swept + " residual owned entities.");
@@ -210,6 +238,9 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
         }
         if (hudBridge != null) {
             hudBridge.shutdown();
+        }
+        if (encounterService != null) {
+            encounterService.shutdown(raidWorld);
         }
         if (decorService != null) {
             decorService.shutdown(raidWorld);

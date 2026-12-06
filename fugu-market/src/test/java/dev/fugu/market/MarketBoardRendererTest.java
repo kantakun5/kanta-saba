@@ -44,6 +44,34 @@ class MarketBoardRendererTest {
         verifyAndMaybeExport(MarketBoardSize.SIZE_2X6, eurUsd, export ? exportDir.resolve("preview-2x6-eurusd.png") : null);
     }
 
+    @Test
+    void rendersB179SpotlightTopHolderAndEarningsBannerCleanly() throws IOException {
+        RenderSnapshot base = sampleSnapshot("FUGU", "10m", "candle", false);
+        List<NewsView> earningsNews = new ArrayList<>();
+        earningsNews.add(new NewsView("EARNINGS", "決算", "10:00", "ふぐ水産がまもなく決算発表（強気観測）", "業績好調の兆し / あと 3 tick", 0));
+        earningsNews.addAll(base.news());
+        RenderSnapshot spotlight = new RenderSnapshot(
+                base.nowMs(),
+                base.regime(),
+                base.instruments(),
+                base.featuredId(),
+                base.timeframe(),
+                base.chartStyle(),
+                base.autoCycle(),
+                base.candles(),
+                earningsNews,
+                "SteveInvestor",
+                "決算予告: ふぐ水産 (強気観測)");
+
+        boolean export = Boolean.getBoolean("fugu.market.exportB179Previews") || "1".equals(System.getenv("FUGU_EXPORT_B179_PREVIEWS"));
+        Path exportDir = Path.of("..", "docs", "audits", "2026-12-06-B-179-evidence-shots").normalize();
+        if (export) {
+            Files.createDirectories(exportDir);
+        }
+        verifyAndMaybeExport(MarketBoardSize.SIZE_4X4, spotlight, export ? exportDir.resolve("preview-4x4-spotlight.png") : null);
+        verifyAndMaybeExport(MarketBoardSize.SIZE_6X2, spotlight, export ? exportDir.resolve("preview-6x2-spotlight.png") : null);
+    }
+
     private static void verifyAndMaybeExport(MarketBoardSize size, RenderSnapshot snap, Path outPath) throws IOException {
         BufferedImage raw = MarketBoardRenderer.render(size, snap);
         assertEquals(size.pixelWidth(), raw.getWidth());

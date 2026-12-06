@@ -48,8 +48,8 @@ final class RaidP5SynthesizerAndCapTest {
                 List.of(
                         RaidFloorTheme.FACILITY,
                         RaidFloorTheme.ARCHIVE,
-                        RaidFloorTheme.ARCHIVE,
-                        RaidFloorTheme.VAULT_FORGE));
+                        RaidFloorTheme.VAULT_FORGE,
+                        RaidFloorTheme.ABYSS_SANCTUM));
     }
 
     private static void assertFloorThemes(int floorCount, List<RaidFloorTheme> expectedThemes) {

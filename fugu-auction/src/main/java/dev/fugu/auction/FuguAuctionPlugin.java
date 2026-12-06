@@ -1,9 +1,13 @@
 package dev.fugu.auction;
 
+import java.io.IOException;
+import java.util.logging.Level;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class FuguAuctionPlugin extends JavaPlugin {
     private AuctionService service;
+    private AuctionHouseService houseService;
+    private AuctionCompanionBridge companionBridge;
 
     @Override
     public void onEnable() {
@@ -20,12 +24,13 @@ public final class FuguAuctionPlugin extends JavaPlugin {
         long maxMinor = Math.max(1L, getConfig().getLong("auction.max-bid-minor", 1_000_000_000L));
         String currency = getConfig().getString("auction.currency-id", "fugu_coin");
         AuctionEconomy economy = new AuctionEconomy(this, currency);
+        AuctionPendingStore pendingStore = new AuctionPendingStore(getDataFolder(), getLogger());
         service =
                 new AuctionService(
                         this,
                         economy,
                         new AuctionStore(getDataFolder(), getLogger()),
-                        new AuctionPendingStore(getDataFolder(), getLogger()),
+                        pendingStore,
                         scale,
                         tax,
                         announceMs,
@@ -35,13 +40,49 @@ public final class FuguAuctionPlugin extends JavaPlugin {
                         debounceMs,
                         maxMinor,
                         maxExtensions);
-        getServer().getPluginManager().registerEvents(new AuctionListener(this, service), this);
+        AuctionHouseGui houseGui = null;
+        AuctionHouseService.Config houseConfig = AuctionHouseService.Config.fromPlugin(this);
+        if (houseConfig.enabled()) {
+            try {
+                AuctionHouseStore houseStore = new AuctionHouseStore(getDataFolder());
+                houseService = new AuctionHouseService(this, economy, houseStore, pendingStore, houseConfig);
+                houseGui = new AuctionHouseGui(houseService, service);
+                getServer()
+                        .getPluginManager()
+                        .registerEvents(new AuctionHouseGuiListener(this, houseService, houseGui, service), this);
+                companionBridge = new AuctionCompanionBridge(this, houseService, houseGui, service);
+                getServer().getPluginManager().registerEvents(companionBridge, this);
+                companionBridge.start();
+            } catch (IOException ex) {
+                getLogger().log(Level.SEVERE, "FuguAuctionHouse failed to initialize SQLite store; continuing with timed chat auction only", ex);
+                houseService = null;
+                houseGui = null;
+                companionBridge = null;
+            }
+        }
+        getServer().getPluginManager().registerEvents(new AuctionListener(this, service, houseService), this);
+
         if (getCommand("auction") != null) {
-            AuctionCommand command = new AuctionCommand(service);
+            AuctionCommand command = new AuctionCommand(service, houseService, houseGui, companionBridge);
             getCommand("auction").setExecutor(command);
             getCommand("auction").setTabCompleter(command);
         }
-        getServer().getScheduler().runTaskTimer(this, service::tick, 1L, 10L);
+        getServer()
+                .getScheduler()
+                .runTaskTimer(
+                        this,
+                        () -> {
+                            service.tick();
+                            if (houseService != null) {
+                                try {
+                                    houseService.tick();
+                                } catch (RuntimeException ex) {
+                                    getLogger().log(Level.WARNING, "auction-house tick failed", ex);
+                                }
+                            }
+                        },
+                        1L,
+                        10L);
         getLogger()
                 .info(
                         "FuguAuction enabled tax="
@@ -52,10 +93,27 @@ public final class FuguAuctionPlugin extends JavaPlugin {
                                 + (announceMs / 1000L)
                                 + " bidSec="
                                 + (bidMs / 1000L));
+        if (houseService != null) {
+            getLogger()
+                    .info(
+                            "FuguAuctionHouse enabled maxPerPlayer="
+                                    + houseConfig.maxListingsPerPlayer()
+                                    + " maxActive="
+                                    + houseConfig.maxActiveListings()
+                                    + " tax="
+                                    + houseConfig.taxPercent()
+                                    + "% wire=FAH1/FAA1");
+        }
     }
 
     @Override
     public void onDisable() {
+        if (companionBridge != null) {
+            companionBridge.stop();
+        }
+        if (houseService != null) {
+            houseService.shutdown();
+        }
         if (service != null) {
             service.shutdown();
         }

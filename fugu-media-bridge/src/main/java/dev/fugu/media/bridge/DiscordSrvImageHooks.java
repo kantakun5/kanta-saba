@@ -9,6 +9,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import org.bukkit.Bukkit;
+import org.bukkit.plugin.IllegalPluginAccessException;
+import org.bukkit.plugin.Plugin;
 
 /**
  * DiscordSRV listener. Loaded only after the DiscordSRV plugin is present.
@@ -19,8 +21,13 @@ public final class DiscordSrvImageHooks {
 
     private DiscordSrvImageHooks() {}
 
+    public static boolean isSubscribed() {
+        return LISTENER.get() != null;
+    }
+
     public static boolean subscribe(FuguMediaBridgePlugin plugin) {
-        if (plugin.getServer().getPluginManager().getPlugin("DiscordSRV") == null) {
+        Plugin srv = plugin.getServer().getPluginManager().getPlugin("DiscordSRV");
+        if (srv == null || !srv.isEnabled()) {
             return false;
         }
         if (LISTENER.get() != null) {
@@ -82,20 +89,40 @@ public final class DiscordSrvImageHooks {
                                 attachment.getSize(),
                                 attachment.isImage()));
             }
+            boolean webhook = message.isWebhookMessage();
+            SelfPostTracker selfPosts = plugin.selfPosts();
+            boolean recentSelfCaption = webhook && selfPosts != null && selfPosts.hasRecentCaption(content);
             List<DiscordAttachmentFilter.View> accepted =
-                    DiscordAttachmentFilter.select(views, message.isWebhookMessage(), content, linked);
+                    DiscordAttachmentFilter.select(
+                            views,
+                            webhook,
+                            content,
+                            linked,
+                            selfPosts == null ? null : selfPosts::isRecentUrl,
+                            recentSelfCaption);
             if (accepted.isEmpty()) {
                 return;
             }
+            if (!plugin.isEnabled()) {
+                return;
+            }
             String who = author;
-            Bukkit.getScheduler()
-                    .runTask(
-                            plugin,
-                            () -> {
-                                for (DiscordAttachmentFilter.View view : accepted) {
-                                    DiscordImageOffers.offer(who, view.url(), view.filename(), view.size());
-                                }
-                            });
+            try {
+                Bukkit.getScheduler()
+                        .runTask(
+                                plugin,
+                                () -> {
+                                    if (!plugin.isEnabled()) {
+                                        return;
+                                    }
+                                    for (DiscordAttachmentFilter.View view : accepted) {
+                                        DiscordImageOffers.offer(
+                                                who, view.url(), view.filename(), view.size());
+                                    }
+                                });
+            } catch (IllegalPluginAccessException ignored) {
+                // plugin disabled concurrently
+            }
         }
 
         private static boolean linked(TextChannel channel) {

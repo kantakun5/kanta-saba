@@ -1,0 +1,254 @@
+GRADLE_EXIT=0
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.5.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :fugu-companion-fabric
+Fabric Loom: 1.17.19
+
+> Task :fugu-contracts:compileJava
+> Task :fugu-contracts:processResources NO-SOURCE
+> Task :fugu-contracts:classes
+> Task :fugu-contracts:jar
+> Task :fugu-core-api:compileJava
+> Task :fugu-core-api:processResources NO-SOURCE
+> Task :fugu-core-api:classes
+> Task :fugu-core-api:jar
+> Task :fugu-companion-bridge:compileJava
+> Task :fugu-identity-registry:compileJava
+
+> Task :fugu-discord-hub:compileJava
+gradlew.bat : 繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\b168-discord-chat-emoji\fugu-discord-hub\src\
+main\java\dev\fugu\discord\hub\chat\MinecraftChatListener.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+発生場所 行:4 文字:15
++ ... radleOut = (& .\gradlew.bat :fugu-discord-hub:test :fugu-discord-hub: ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (繝弱・繝・ C:\Users\...ｩ繧､繝峨＠縺ｦ縺・∪縺吶・:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-discord-hub:processResources
+> Task :fugu-discord-hub:classes
+> Task :fugu-identity-registry:processResources NO-SOURCE
+> Task :fugu-identity-registry:classes
+> Task :fugu-identity-registry:jar
+> Task :fugu-discord-hub:jar
+> Task :fugu-companion-bridge:processResources NO-SOURCE
+> Task :fugu-companion-bridge:classes
+> Task :fugu-companion-bridge:jar
+
+> Task :fugu-discord-hub:compileTestJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\b168-discord-chat-emoji\fugu-discord-hub\src\test\java\dev\fugu\d
+iscord\hub\HubWave1IntegrationTest.java:116: 隴ｦ蜻・ [removal] AsyncPlayerPreLoginEvent縺ｮAsyncPlayerPreLoginEvent(@org.jet
+brains.annotations.NotNull String,@org.jetbrains.annotations.NotNull InetAddress,@org.jetbrains.annotations.NotNull Ine
+tAddress,@org.jetbrains.annotations.NotNull UUID,boolean,@org.jetbrains.annotations.NotNull PlayerProfile)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫
+ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                new AsyncPlayerPreLoginEvent(
+                ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\b168-discord-chat-emoji\fugu-discord-hub\src\test\java\dev\fugu\d
+iscord\hub\HubWave1IntegrationTest.java:132: 隴ｦ蜻・ [removal] AsyncPlayerPreLoginEvent縺ｮAsyncPlayerPreLoginEvent(@org.jet
+brains.annotations.NotNull String,@org.jetbrains.annotations.NotNull InetAddress,@org.jetbrains.annotations.NotNull Ine
+tAddress,@org.jetbrains.annotations.NotNull UUID,boolean,@org.jetbrains.annotations.NotNull PlayerProfile)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫
+ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                new AsyncPlayerPreLoginEvent(
+                ^
+隴ｦ蜻・蛟・
+
+> Task :fugu-discord-hub:processTestResources NO-SOURCE
+> Task :fugu-discord-hub:testClasses
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.sqlite.SQLiteJDBCLoader in an unnamed module (file:/C:/gradle-ho
+me-fugu/caches/modules-2/files-2.1/org.xerial/sqlite-jdbc/3.50.3.0/220f0cdfe9c5b97926a417fa11848ce8817d2135/sqlite-jdbc
+-3.50.3.0.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+> Task :fugu-discord-hub:test
+> Task :fugu-media-gateway:compileJava
+> Task :fugu-media-gateway:processResources NO-SOURCE
+> Task :fugu-media-gateway:classes
+> Task :fugu-media-gateway:jar
+> Task :fugu-media-gateway:compileTestJava
+> Task :fugu-media-gateway:processTestResources
+> Task :fugu-media-gateway:testClasses
+> Task :fugu-media-gateway:test
+> Task :fugu-media-bridge:compileJava
+> Task :fugu-media-bridge:processResources
+> Task :fugu-media-bridge:classes
+> Task :fugu-media-bridge:jar
+> Task :fugu-media-bridge:compileTestJava
+> Task :fugu-media-bridge:processTestResources NO-SOURCE
+> Task :fugu-media-bridge:testClasses
+> Task :fugu-media-bridge:test
+> Task :fugu-companion-client:compileJava
+> Task :fugu-companion-client:processResources
+> Task :fugu-companion-client:classes
+> Task :fugu-companion-client:jar
+> Task :fugu-companion-client:compileTestJava
+> Task :fugu-companion-client:processTestResources NO-SOURCE
+> Task :fugu-companion-client:testClasses
+> Task :fugu-companion-client:test
+> Task :fugu-companion-fabric:compileJava
+> Task :fugu-companion-fabric:processResources
+> Task :fugu-companion-fabric:classes
+> Task :fugu-companion-fabric:compileClientJava
+> Task :fugu-companion-fabric:processClientResources
+> Task :fugu-companion-fabric:processIncludeJars
+> Task :fugu-companion-fabric:clientClasses
+> Task :fugu-companion-fabric:jar
+> Task :fugu-companion-fabric:compileTestJava
+> Task :fugu-companion-fabric:processTestResources NO-SOURCE
+> Task :fugu-companion-fabric:testClasses
+> Task :fugu-companion-fabric:test
+> Task :fugu-companion-fabric:compileClientBotJava
+> Task :fugu-companion-fabric:processClientBotResources
+> Task :fugu-companion-fabric:clientBotClasses
+
+[Incubating] Problems report is available at: file:///C:/Users/12100f/.local/share/opencode/worktree/779a04/b168-discord-chat-emoji/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 46s
+38 actionable tasks: 38 executed
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.5.1/userguide/configuration_cache_enabling.html
+
+--- PER-MODULE JUNIT XML SUMMARY ---
+[fugu-discord-hub]
+  dev.fugu.discord.hub.catchup.CatchUpStubTest: tests=3 failures=0 errors=0 skipped=0
+  dev.fugu.discord.hub.chat.BidirectionalChatBridgeTest: tests=1 failures=0 errors=0 skipped=0
+  dev.fugu.discord.hub.chat.ChatSoundServiceTest: tests=6 failures=0 errors=0 skipped=0
+  dev.fugu.discord.hub.chat.DiscordEmojiWireCodecTest: tests=4 failures=0 errors=0 skipped=0
+  dev.fugu.discord.hub.chat.DiscordSrvEmojiBridgeTest: tests=9 failures=0 errors=0 skipped=0
+  dev.fugu.discord.hub.chat.DiscordUsernameResolverTest: tests=3 failures=0 errors=0 skipped=0
+  dev.fugu.discord.hub.chat.EmojiCatalogTest: tests=6 failures=0 errors=0 skipped=0
+  dev.fugu.discord.hub.chat.EmojiTextTest: tests=13 failures=0 errors=0 skipped=0
+  dev.fugu.discord.hub.chat.LinkedChatFormatterTest: tests=10 failures=0 errors=0 skipped=0
+  dev.fugu.discord.hub.chat.MinecraftChatListenerTest: tests=2 failures=0 errors=0 skipped=0
+  dev.fugu.discord.hub.HubWave1IntegrationTest: tests=10 failures=0 errors=0 skipped=0
+  dev.fugu.discord.hub.identity.LinkIdentityAdopterTest: tests=3 failures=0 errors=0 skipped=0
+  dev.fugu.discord.hub.link.DiscordLinkGateTest: tests=3 failures=0 errors=0 skipped=0
+  dev.fugu.discord.hub.link.LinkEnforcementPolicyTest: tests=3 failures=0 errors=0 skipped=0
+  dev.fugu.discord.hub.link.LinkGraceKickListenerTest: tests=5 failures=0 errors=0 skipped=0
+  dev.fugu.discord.hub.presence.DiscordSrvPresenceLookupTest: tests=3 failures=0 errors=0 skipped=0
+  dev.fugu.discord.hub.presence.PresenceBridgeTest: tests=5 failures=0 errors=0 skipped=0
+  dev.fugu.discord.hub.summary.ChatLogTest: tests=5 failures=0 errors=0 skipped=0
+  dev.fugu.discord.hub.summary.ChatSummaryServiceTest: tests=8 failures=0 errors=0 skipped=0
+  dev.fugu.discord.hub.summary.KimiSummaryClientTest: tests=7 failures=0 errors=0 skipped=0
+  dev.fugu.discord.hub.summary.LifeLogTest: tests=3 failures=0 errors=0 skipped=0
+  dev.fugu.discord.hub.summary.SummaryLogicTest: tests=11 failures=0 errors=0 skipped=0
+  MODULE_TOTAL (fugu-discord-hub): suites=22 tests=123 failures=0 errors=0 skipped=0
+[fugu-media-gateway]
+  dev.fugu.media.gateway.AssetStoreTest: tests=8 failures=0 errors=0 skipped=0
+  dev.fugu.media.gateway.DiscordCdnFetcherTest: tests=3 failures=0 errors=0 skipped=0
+  dev.fugu.media.gateway.DiscordCdnUrlsTest: tests=3 failures=0 errors=0 skipped=0
+  dev.fugu.media.gateway.DiscordWebhookPosterTest: tests=2 failures=0 errors=0 skipped=0
+  dev.fugu.media.gateway.EmojiProxyServiceTest: tests=7 failures=0 errors=0 skipped=0
+  dev.fugu.media.gateway.GatewayActionsTest: tests=3 failures=0 errors=0 skipped=0
+  dev.fugu.media.gateway.GatewaySecretTest: tests=3 failures=0 errors=0 skipped=0
+  dev.fugu.media.gateway.InspectServiceTest: tests=4 failures=0 errors=0 skipped=0
+  dev.fugu.media.gateway.PreviewEncoderTest: tests=10 failures=0 errors=0 skipped=0
+  dev.fugu.media.gateway.PreviewPngTest: tests=7 failures=0 errors=0 skipped=0
+  dev.fugu.media.gateway.TokenRateGateTest: tests=2 failures=0 errors=0 skipped=0
+  dev.fugu.media.gateway.TokenServiceTest: tests=5 failures=0 errors=0 skipped=0
+  MODULE_TOTAL (fugu-media-gateway): suites=12 tests=57 failures=0 errors=0 skipped=0
+[fugu-media-bridge]
+  dev.fugu.media.bridge.AssetRegistryTest: tests=1 failures=0 errors=0 skipped=0
+  dev.fugu.media.bridge.DiscordAttachmentFilterTest: tests=4 failures=0 errors=0 skipped=0
+  dev.fugu.media.bridge.DiscordCdnUrlsBridgeTest: tests=1 failures=0 errors=0 skipped=0
+  dev.fugu.media.bridge.ForgetFlowTest: tests=1 failures=0 errors=0 skipped=0
+  dev.fugu.media.bridge.ForgetPolicyTest: tests=4 failures=0 errors=0 skipped=0
+  dev.fugu.media.bridge.GatewayClientTest: tests=5 failures=0 errors=0 skipped=0
+  dev.fugu.media.bridge.GatewayOriginTest: tests=3 failures=0 errors=0 skipped=0
+  dev.fugu.media.bridge.ImageOfferBookTest: tests=2 failures=0 errors=0 skipped=0
+  dev.fugu.media.bridge.ImageShowIdTest: tests=1 failures=0 errors=0 skipped=0
+  dev.fugu.media.bridge.MediaCommandRaceTest: tests=7 failures=0 errors=0 skipped=0
+  dev.fugu.media.bridge.MediaConfigFrameTest: tests=6 failures=0 errors=0 skipped=0
+  dev.fugu.media.bridge.MediaOfferFrameTest: tests=2 failures=0 errors=0 skipped=0
+  dev.fugu.media.bridge.MediaOwnershipTest: tests=1 failures=0 errors=0 skipped=0
+  dev.fugu.media.bridge.MediaSecretTest: tests=3 failures=0 errors=0 skipped=0
+  dev.fugu.media.bridge.MediaVisibilityTest: tests=1 failures=0 errors=0 skipped=0
+  dev.fugu.media.bridge.RateGateTest: tests=1 failures=0 errors=0 skipped=0
+  MODULE_TOTAL (fugu-media-bridge): suites=16 tests=43 failures=0 errors=0 skipped=0
+[fugu-companion-client]
+  dev.fugu.companion.client.BalanceDeltaAnimatorTest: tests=7 failures=0 errors=0 skipped=0
+  dev.fugu.companion.client.casino.CasinoClientCoreTest: tests=6 failures=0 errors=0 skipped=0
+  dev.fugu.companion.client.ChatSoundCueTest: tests=2 failures=0 errors=0 skipped=0
+  dev.fugu.companion.client.combat.ActorMotionManagerTest: tests=4 failures=0 errors=0 skipped=0
+  dev.fugu.companion.client.combat.CombatActorMotionCodecTest: tests=3 failures=0 errors=0 skipped=0
+  dev.fugu.companion.client.combat.CombatClientSettingsTest: tests=2 failures=0 errors=0 skipped=0
+  dev.fugu.companion.client.combat.CombatHudLayoutTest: tests=8 failures=0 errors=0 skipped=0
+  dev.fugu.companion.client.combat.CombatHudStateTest: tests=1 failures=0 errors=0 skipped=0
+  dev.fugu.companion.client.combat.CombatInputBufferTest: tests=1 failures=0 errors=0 skipped=0
+  dev.fugu.companion.client.combat.CombatMotionCodecTest: tests=3 failures=0 errors=0 skipped=0
+  dev.fugu.companion.client.combat.CombatProtocolCodecTest: tests=3 failures=0 errors=0 skipped=0
+  dev.fugu.companion.client.combat.CombatRuneTreeStateTest: tests=8 failures=0 errors=0 skipped=0
+  dev.fugu.companion.client.combat.motion.CombatSixJobsMotionsTest: tests=2 failures=0 errors=0 skipped=0
+  dev.fugu.companion.client.combat.MotionTimelineLibraryTest: tests=3 failures=0 errors=0 skipped=0
+  dev.fugu.companion.client.combat.MotionTimelineTest: tests=7 failures=0 errors=0 skipped=0
+  dev.fugu.companion.client.combat.RigPoseAndPixelVfxTest: tests=12 failures=0 errors=0 skipped=0
+  dev.fugu.companion.client.combat.ShoulderCameraMathTest: tests=4 failures=0 errors=0 skipped=0
+  dev.fugu.companion.client.CompanionClientSessionTest: tests=1 failures=0 errors=0 skipped=0
+  dev.fugu.companion.client.CompanionHudCombatStatsTest: tests=3 failures=0 errors=0 skipped=0
+  dev.fugu.companion.client.DamagePopupDisplayTest: tests=1 failures=0 errors=0 skipped=0
+  dev.fugu.companion.client.emoji.DiscordEmojiClientStateTest: tests=3 failures=0 errors=0 skipped=0
+  dev.fugu.companion.client.emoji.DiscordEmojiProtocolCodecTest: tests=2 failures=0 errors=0 skipped=0
+  dev.fugu.companion.client.emoji.EmojiDiskCacheTest: tests=2 failures=0 errors=0 skipped=0
+  dev.fugu.companion.client.emoji.EmojiPickerLayoutTest: tests=2 failures=0 errors=0 skipped=0
+  dev.fugu.companion.client.enchant.B158EnchantTooltipAndOverlayTest: tests=8 failures=0 errors=0 skipped=0
+  dev.fugu.companion.client.HudRendererModelTest: tests=4 failures=0 errors=0 skipped=0
+  dev.fugu.companion.client.InventoryOverlayLayoutTest: tests=19 failures=0 errors=0 skipped=0
+  dev.fugu.companion.client.market.MarketClientStateTest: tests=2 failures=0 errors=0 skipped=0
+  dev.fugu.companion.client.market.MarketLayoutMathTest: tests=5 failures=0 errors=0 skipped=0
+  dev.fugu.companion.client.market.MarketProtocolCodecTest: tests=3 failures=0 errors=0 skipped=0
+  dev.fugu.companion.client.media.ClipboardImageReaderTest: tests=3 failures=0 errors=0 skipped=0
+  dev.fugu.companion.client.media.MediaGatewaySettingTest: tests=8 failures=0 errors=0 skipped=0
+  dev.fugu.companion.client.media.MediaGatewayStateTest: tests=5 failures=0 errors=0 skipped=0
+  dev.fugu.companion.client.media.MediaUploadClientTest: tests=2 failures=0 errors=0 skipped=0
+  dev.fugu.companion.client.MoneyHudDisplayTest: tests=1 failures=0 errors=0 skipped=0
+  dev.fugu.companion.client.raid.RaidHudLayoutMathTest: tests=4 failures=0 errors=0 skipped=0
+  dev.fugu.companion.client.raid.RaidHudProtocolCodecTest: tests=4 failures=0 errors=0 skipped=0
+  dev.fugu.companion.client.shop.ShopLayoutMathTest: tests=5 failures=0 errors=0 skipped=0
+  dev.fugu.companion.client.shop.ShopProtocolCodecTest: tests=6 failures=0 errors=0 skipped=0
+  dev.fugu.companion.client.shop.TraderModelSpecTest: tests=2 failures=0 errors=0 skipped=0
+  dev.fugu.companion.client.ui.McUiPaletteTest: tests=8 failures=0 errors=0 skipped=0
+  dev.fugu.companion.client.update.ClientChannelTest: tests=3 failures=0 errors=0 skipped=0
+  MODULE_TOTAL (fugu-companion-client): suites=42 tests=182 failures=0 errors=0 skipped=0
+[fugu-companion-fabric]
+  dev.fugu.companion.fabric.client.ChatEmojiRendererTest: tests=2 failures=0 errors=0 skipped=0
+  dev.fugu.companion.fabric.client.CombatStudioControllerTest: tests=7 failures=0 errors=0 skipped=0
+  dev.fugu.companion.fabric.client.EnchantTooltipHandlerTest: tests=3 failures=0 errors=0 skipped=0
+  dev.fugu.companion.fabric.client.FovScaleTest: tests=3 failures=0 errors=0 skipped=0
+  dev.fugu.companion.fabric.client.InlineThumbsRaceTest: tests=2 failures=0 errors=0 skipped=0
+  dev.fugu.companion.fabric.CombatMotionRuntimeTest: tests=6 failures=0 errors=0 skipped=0
+  dev.fugu.companion.fabric.media.ImageCompressTest: tests=5 failures=0 errors=0 skipped=0
+  dev.fugu.companion.fabric.media.ImageFolderListTest: tests=8 failures=0 errors=0 skipped=0
+  dev.fugu.companion.fabric.media.InlineThumbTest: tests=10 failures=0 errors=0 skipped=0
+  dev.fugu.companion.fabric.media.MediaClientTest: tests=9 failures=0 errors=0 skipped=0
+  dev.fugu.companion.fabric.media.MediaConfigDecoderTest: tests=4 failures=0 errors=0 skipped=0
+  dev.fugu.companion.fabric.media.PreviewLayoutTest: tests=5 failures=0 errors=0 skipped=0
+  dev.fugu.companion.fabric.media.PreviewLoadTest: tests=4 failures=0 errors=0 skipped=0
+  dev.fugu.companion.fabric.TraderBbModelLoaderTest: tests=6 failures=0 errors=0 skipped=0
+  MODULE_TOTAL (fugu-companion-fabric): suites=14 tests=74 failures=0 errors=0 skipped=0
+GRAND_TOTAL: suites=106 tests=479 failures=0 errors=0 skipped=0
+
+--- JAR CONTAMINATION & SHA-256 CHECKS ---
+JAR=C:\Users\12100f\AppData\Local\Temp\fugu-build\b168-discord-chat-emoji-d94f1d32\fugu-companion-fabric\libs\FuguCompanion-0.1.6-S9.jar entries=204 BOT_HITS=0 JIJ_BOT_HITS=0 SHA256=E39D3E166C8BBFDBD7FEE1688970E6148CD58CA1B20B833096EF7A5DCCF9560C
+JAR=C:\Users\12100f\AppData\Local\Temp\fugu-build\b168-discord-chat-emoji-d94f1d32\fugu-companion-client\libs\FuguCompanionClient-0.1.0-S0.jar entries=288 BOT_HITS=0 JIJ_BOT_HITS=0 SHA256=43DDED088424846712D42977A0A6F05E0C90FCFA2CDAFD749DE6DE44CE4DDB7C
+JAR=C:\Users\12100f\AppData\Local\Temp\fugu-build\b168-discord-chat-emoji-d94f1d32\fugu-discord-hub\libs\FuguDiscordHub-0.1.0-S4.jar entries=456 COMPANION_HITS=0 SHA256=CF9C1043B0CC9D8810277BE3EC578E8AE8159B32A429E6DDE5AB215D0E1A3CD2
+JAR=C:\Users\12100f\AppData\Local\Temp\fugu-build\b168-discord-chat-emoji-d94f1d32\fugu-media-bridge\libs\FuguMediaBridge-0.1.0-S9.jar entries=46 COMPANION_HITS=0 SHA256=687893D6F44A0D90B37A2A3279A3E066E06EB0B3C682AE2320767DA3974F6125
+JAR=C:\Users\12100f\AppData\Local\Temp\fugu-build\b168-discord-chat-emoji-d94f1d32\fugu-media-gateway\libs\FuguMediaGateway-0.1.0-S9.jar entries=239 COMPANION_HITS=0 SHA256=7D506D0D3B70AC636F969244EC7800B0EDBD01CD8E0C749BEAA70409094660FD
+
+--- POST-MAIN-MERGE (main a3f4d20 -> feat/b168-discord-chat-emoji) 7-MODULE VERIFICATION ---
+GRADLE_EXIT=0 (BUILD SUCCESSFUL, 45 actionable tasks executed; + :fugu-companion-fabric:compileClientBotJava PASS)
+[7-MODULE JUNIT XML SUMMARY]
+  fugu-discord-hub: suites=22 tests=123 failures=0 errors=0 skipped=0
+  fugu-media-gateway: suites=15 tests=76 failures=0 errors=0 skipped=0
+  fugu-media-bridge: suites=19 tests=52 failures=0 errors=0 skipped=0
+  fugu-companion-client: suites=46 tests=210 failures=0 errors=0 skipped=0
+  fugu-companion-fabric: suites=29 tests=125 failures=0 errors=0 skipped=0
+  fugu-jukebox-core: suites=10 tests=43 failures=0 errors=0 skipped=0
+  fugu-jukebox: suites=20 tests=60 failures=0 errors=0 skipped=0
+  GRAND_TOTAL: suites=161 tests=689 failures=0 errors=0 skipped=0
+
+[POST-MERGE JAR CONTAMINATION & SHA-256 CHECKS]
+JAR=C:\Users\12100f\AppData\Local\Temp\fugu-build\b168-discord-chat-emoji-d94f1d32\fugu-companion-fabric\libs\FuguCompanion-0.1.6-S9.jar entries=304 BOT_HITS=0 JIJ_BOT_HITS=0 SHA256=38BFEEFF1F343110CE615B009316F4E633A3406D8ACAC8C803B706FB17EA48BA
+JAR=C:\Users\12100f\AppData\Local\Temp\fugu-build\b168-discord-chat-emoji-d94f1d32\fugu-companion-client\libs\FuguCompanionClient-0.1.0-S0.jar entries=314 BOT_HITS=0 JIJ_BOT_HITS=0 SHA256=2AD92EC1339606187E401152EEB8AEC756DCFD293873263AF1F53696659943B7
+JAR=C:\Users\12100f\AppData\Local\Temp\fugu-build\b168-discord-chat-emoji-d94f1d32\fugu-discord-hub\libs\FuguDiscordHub-0.1.0-S4.jar entries=465 COMPANION_HITS=0 SHA256=3D9F693816B18120DAA77AECF3A7792A91A8706315D4EF93B841FFE8768713DA
+JAR=C:\Users\12100f\AppData\Local\Temp\fugu-build\b168-discord-chat-emoji-d94f1d32\fugu-media-bridge\libs\FuguMediaBridge-0.1.0-S9.jar entries=47 COMPANION_HITS=0 SHA256=587FE5591C58ED406F5A027CA052D13B9CBA2ADB0CB0EAE30A79D239E06368BB
+JAR=C:\Users\12100f\AppData\Local\Temp\fugu-build\b168-discord-chat-emoji-d94f1d32\fugu-media-gateway\libs\FuguMediaGateway-0.1.0-S9.jar entries=254 COMPANION_HITS=0 SHA256=FED5B6B03AFBE0B5DEB2D753877D9E388428DA0E7CB934926885DC5495A63371

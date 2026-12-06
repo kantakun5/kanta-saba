@@ -37,7 +37,18 @@ public enum RaidTier {
             "炉心王「フォージ・タイタン」",
             50_000,
             80_000,
-            8_000);
+            8_000),
+    TIER_4(
+            "Tier 4 深淵",
+            4,
+            1_800,
+            35_000,
+            2_700,
+            true,
+            "深淵の監視者「ヴォイド・ソヴリン」",
+            110_000,
+            180_000,
+            13_000);
 
     private final String displayName;
     private final int floors;
@@ -123,6 +134,7 @@ public enum RaidTier {
             case "tier1", "tier_1", "t1", "1" -> TIER_1;
             case "tier2", "tier_2", "t2", "2" -> TIER_2;
             case "tier3", "tier_3", "t3", "3" -> TIER_3;
+            case "tier4", "tier_4", "t4", "4" -> TIER_4;
             default -> null;
         };
     }

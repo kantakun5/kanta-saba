@@ -60,6 +60,7 @@ public final class RaidWorldService {
     private volatile RaidMobService mobService;
     private volatile RaidBossService bossService;
     private volatile RaidDecorDisplayService decorService;
+    private volatile RaidEncounterService encounterService;
 
     public record RunBuildRequest(long generationId, long seed) {}
 
@@ -114,6 +115,10 @@ public final class RaidWorldService {
 
     public void bindDecorService(RaidDecorDisplayService decorService) {
         this.decorService = decorService;
+    }
+
+    public void bindEncounterService(RaidEncounterService encounterService) {
+        this.encounterService = encounterService;
     }
 
     public RaidBuildPlan currentBuildPlan() {
@@ -322,6 +327,9 @@ public final class RaidWorldService {
                 mobService.stopNewDrops();
                 mobService.purgeOwnedEntities(world, false);
             }
+            if (encounterService != null) {
+                encounterService.purgeOwnedEntities(world);
+            }
             if (decorService != null) {
                 decorService.shutdown(world);
             }
@@ -520,6 +528,10 @@ public final class RaidWorldService {
         RaidBossService bosses = this.bossService;
         if (bosses != null && raidWorld != null) {
             bosses.purgeOwnedEntities(raidWorld);
+        }
+        RaidEncounterService encounters = this.encounterService;
+        if (encounters != null && raidWorld != null) {
+            encounters.purgeOwnedEntities(raidWorld);
         }
         RaidDecorDisplayService decor = this.decorService;
         if (decor != null && raidWorld != null) {
@@ -993,6 +1005,9 @@ public final class RaidWorldService {
             if (bossService != null) {
                 bossService.purgeOwnedEntities(world);
             }
+            if (encounterService != null) {
+                encounterService.purgeOwnedEntities(world);
+            }
             if (decorService != null) {
                 decorService.shutdown(world);
             }
@@ -1243,6 +1258,9 @@ public final class RaidWorldService {
         }
         if (bossService != null) {
             bossService.purgeOwnedEntities(raidWorldOrNull());
+        }
+        if (encounterService != null) {
+            encounterService.purgeOwnedEntities(raidWorldOrNull());
         }
         if (decorService != null) {
             decorService.shutdown(raidWorldOrNull());

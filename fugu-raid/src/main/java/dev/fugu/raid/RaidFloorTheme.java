@@ -4,10 +4,16 @@ package dev.fugu.raid;
 public enum RaidFloorTheme {
     FACILITY,
     ARCHIVE,
-    VAULT_FORGE;
+    VAULT_FORGE,
+    ABYSS_SANCTUM;
 
     /**
-     * Resolves the P5 floor theme for a multi-floor raid.
+     * Resolves the floor theme for a multi-floor raid:
+     * <ul>
+     *   <li>2F: {@code FACILITY -> VAULT_FORGE}
+     *   <li>3F: {@code FACILITY -> ARCHIVE -> VAULT_FORGE}
+     *   <li>4F+: {@code FACILITY -> ARCHIVE... -> VAULT_FORGE -> ABYSS_SANCTUM}
+     * </ul>
      *
      * <p>Returns {@code null} when {@code floorCount < 2} so the legacy single-floor path remains
      * untouched.
@@ -22,6 +28,15 @@ public enum RaidFloorTheme {
         }
         if (floor == 0) {
             return FACILITY;
+        }
+        if (floorCount >= 4) {
+            if (floor == floorCount - 1) {
+                return ABYSS_SANCTUM;
+            }
+            if (floor == floorCount - 2) {
+                return VAULT_FORGE;
+            }
+            return ARCHIVE;
         }
         if (floor == floorCount - 1) {
             return VAULT_FORGE;

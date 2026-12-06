@@ -1,0 +1,228 @@
+{
+    "scenario":  "market-boards",
+    "slot":  "",
+    "target":  "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-3",
+    "serverPort":  1125,
+    "rconPort":  25577,
+    "botUser":  "fugubot1",
+    "timeoutSec":  220,
+    "pass":  true,
+    "timedOut":  false,
+    "botPrepared":  true,
+    "botJoinedAt":  "2026-12-06T03:53:40.4982180Z",
+    "clientExitCode":  0,
+    "reportFound":  true,
+    "reportPass":  true,
+    "reportError":  null,
+    "report":  {
+                   "scenario":  "market-boards",
+                   "pass":  true,
+                   "status":  "PASS",
+                   "user":  "fugubot1",
+                   "target":  "127.0.0.1:1125",
+                   "error":  null,
+                   "startedAtMs":  1796529215828,
+                   "finishedAtMs":  1796529241780,
+                   "elapsedMs":  25952,
+                   "metrics":  {
+                                   "boardsMounted":  6,
+                                   "framesObserved":  46
+                               },
+                   "steps":  [
+                                 {
+                                     "name":  "gallery_built",
+                                     "status":  "PASS",
+                                     "detail":  "trading wall + market ticks/FX/NEWS prepared",
+                                     "durationMs":  6497
+                                 },
+                                 {
+                                     "name":  "mount_1x1_fugu",
+                                     "status":  "PASS",
+                                     "detail":  "mounted 1x1 FUGU",
+                                     "durationMs":  855
+                                 },
+                                 {
+                                     "name":  "mount_1x1_usdjpy",
+                                     "status":  "PASS",
+                                     "detail":  "mounted 1x1 USDJPY",
+                                     "durationMs":  1004
+                                 },
+                                 {
+                                     "name":  "mount_2x2_fugu",
+                                     "status":  "PASS",
+                                     "detail":  "mounted 2x2 FUGU",
+                                     "durationMs":  984
+                                 },
+                                 {
+                                     "name":  "mount_4x4_fugu",
+                                     "status":  "PASS",
+                                     "detail":  "mounted 4x4 FUGU",
+                                     "durationMs":  1006
+                                 },
+                                 {
+                                     "name":  "mount_6x2_fugu",
+                                     "status":  "PASS",
+                                     "detail":  "mounted 6x2 FUGU",
+                                     "durationMs":  1004
+                                 },
+                                 {
+                                     "name":  "mount_2x6_eurusd",
+                                     "status":  "PASS",
+                                     "detail":  "mounted 2x6 EURUSD",
+                                     "durationMs":  1002
+                                 },
+                                 {
+                                     "name":  "client_frames_visible",
+                                     "status":  "PASS",
+                                     "detail":  "observed=46 GlowItemFrame tiles on wall",
+                                     "durationMs":  2996
+                                 },
+                                 {
+                                     "name":  "gallery_overview",
+                                     "status":  "PASS",
+                                     "detail":  "captured 01-boards-gallery-overview.png",
+                                     "durationMs":  902
+                                 },
+                                 {
+                                     "name":  "board_1x1_stock_fx",
+                                     "status":  "PASS",
+                                     "detail":  "captured 02-board-1x1-fugu-and-usdjpy.png",
+                                     "durationMs":  1090
+                                 },
+                                 {
+                                     "name":  "board_2x2_candle",
+                                     "status":  "PASS",
+                                     "detail":  "captured 03-board-2x2-fugu-candle.png",
+                                     "durationMs":  1106
+                                 },
+                                 {
+                                     "name":  "board_4x4_wall",
+                                     "status":  "PASS",
+                                     "detail":  "captured 04-board-4x4-fugu-wall.png",
+                                     "durationMs":  1105
+                                 },
+                                 {
+                                     "name":  "board_6x2_wide",
+                                     "status":  "PASS",
+                                     "detail":  "captured 05-board-6x2-wide-ticker.png",
+                                     "durationMs":  1090
+                                 },
+                                 {
+                                     "name":  "board_2x6_tower",
+                                     "status":  "PASS",
+                                     "detail":  "captured 06-board-2x6-eurusd-tower.png",
+                                     "durationMs":  1105
+                                 },
+                                 {
+                                     "name":  "board_right_click_terminal",
+                                     "status":  "PASS",
+                                     "detail":  "MarketTerminalScreen opened directly from wall board",
+                                     "durationMs":  1448
+                                 },
+                                 {
+                                     "name":  "cleanup",
+                                     "status":  "PASS",
+                                     "detail":  "all 6 boards and gallery blocks removed cleanly",
+                                     "durationMs":  2758
+                                 }
+                             ],
+                   "screenshots":  [
+                                       {
+                                           "name":  "01-boards-gallery-overview.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b165-market-boards\\distribution\\spikes\\evidence\\real-client\\20261206-125306-custom-p18100-market-boards\\01-boards-gallery-overview.png",
+                                           "bytes":  628794
+                                       },
+                                       {
+                                           "name":  "02-board-1x1-fugu-and-usdjpy.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b165-market-boards\\distribution\\spikes\\evidence\\real-client\\20261206-125306-custom-p18100-market-boards\\02-board-1x1-fugu-and-usdjpy.png",
+                                           "bytes":  157495
+                                       },
+                                       {
+                                           "name":  "03-board-2x2-fugu-candle.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b165-market-boards\\distribution\\spikes\\evidence\\real-client\\20261206-125306-custom-p18100-market-boards\\03-board-2x2-fugu-candle.png",
+                                           "bytes":  190858
+                                       },
+                                       {
+                                           "name":  "04-board-4x4-fugu-wall.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b165-market-boards\\distribution\\spikes\\evidence\\real-client\\20261206-125306-custom-p18100-market-boards\\04-board-4x4-fugu-wall.png",
+                                           "bytes":  233112
+                                       },
+                                       {
+                                           "name":  "05-board-6x2-wide-ticker.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b165-market-boards\\distribution\\spikes\\evidence\\real-client\\20261206-125306-custom-p18100-market-boards\\05-board-6x2-wide-ticker.png",
+                                           "bytes":  244617
+                                       },
+                                       {
+                                           "name":  "06-board-2x6-eurusd-tower.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b165-market-boards\\distribution\\spikes\\evidence\\real-client\\20261206-125306-custom-p18100-market-boards\\06-board-2x6-eurusd-tower.png",
+                                           "bytes":  297360
+                                       },
+                                       {
+                                           "name":  "07-board-right-click-terminal.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b165-market-boards\\distribution\\spikes\\evidence\\real-client\\20261206-125306-custom-p18100-market-boards\\07-board-right-click-terminal.png",
+                                           "bytes":  110945
+                                       }
+                                   ]
+               },
+    "screenshotCount":  7,
+    "screenshots":  [
+                        {
+                            "name":  "01-boards-gallery-overview.png",
+                            "bytes":  628794,
+                            "relativePath":  "01-boards-gallery-overview.png"
+                        },
+                        {
+                            "name":  "02-board-1x1-fugu-and-usdjpy.png",
+                            "bytes":  157495,
+                            "relativePath":  "02-board-1x1-fugu-and-usdjpy.png"
+                        },
+                        {
+                            "name":  "03-board-2x2-fugu-candle.png",
+                            "bytes":  190858,
+                            "relativePath":  "03-board-2x2-fugu-candle.png"
+                        },
+                        {
+                            "name":  "04-board-4x4-fugu-wall.png",
+                            "bytes":  233112,
+                            "relativePath":  "04-board-4x4-fugu-wall.png"
+                        },
+                        {
+                            "name":  "05-board-6x2-wide-ticker.png",
+                            "bytes":  244617,
+                            "relativePath":  "05-board-6x2-wide-ticker.png"
+                        },
+                        {
+                            "name":  "06-board-2x6-eurusd-tower.png",
+                            "bytes":  297360,
+                            "relativePath":  "06-board-2x6-eurusd-tower.png"
+                        },
+                        {
+                            "name":  "07-board-right-click-terminal.png",
+                            "bytes":  110945,
+                            "relativePath":  "07-board-right-click-terminal.png"
+                        }
+                    ],
+    "logOffset":  32843,
+    "serverErrorCount":  0,
+    "serverFuguErrorCount":  0,
+    "excludedKnownVerifyErrorCount":  0,
+    "serverErrorLines":  [
+
+                         ],
+    "restoredFromPrevious":  false,
+    "previousRestoreOk":  false,
+    "exposureNote":  "no tunnel config pointed at port 1125",
+    "restore":  {
+                    "opsSha256After":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "restoreOk":  true,
+                    "opsSha256Before":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "opsJsonMatch":  true,
+                    "propertiesSha256Before":  "222408311e20d9d9744b737a0b5e9aea69fc0f5a88d8577c10217e3b90e341cd",
+                    "error":  null,
+                    "propertiesSha256After":  "222408311e20d9d9744b737a0b5e9aea69fc0f5a88d8577c10217e3b90e341cd",
+                    "propertiesByteMatch":  true,
+                    "attempted":  true
+                },
+    "fatalError":  null,
+    "finishedAt":  "2026-12-06T03:54:07.0248427Z"
+}

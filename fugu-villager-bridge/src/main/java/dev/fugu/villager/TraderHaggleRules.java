@@ -18,6 +18,8 @@ public final class TraderHaggleRules {
     public static final int MAX_TURN_MOOD_DELTA = 30;
     public static final int HARD_MAX_DISCOUNT_BPS = 1_000;
     public static final int HARD_MIN_ORACLE_BUY_BPS = 9_200;
+    /** Anti-craft-arbitrage Oracle floor for {@code basic: true} bulk crafting raw materials (1.06x). */
+    public static final int HARD_MIN_BASIC_ORACLE_BUY_BPS = 10_600;
     public static final int HARD_MIN_FIXED_BUY_BPS = 8_500;
     public static final int BREAKDOWN_MOOD_THRESHOLD = 10;
 
@@ -32,6 +34,7 @@ public final class TraderHaggleRules {
             int maxDiscountBps,
             int maxMarkupBps,
             int minOracleBuyBps,
+            int minBasicOracleBuyBps,
             int minFixedBuyBps,
             long cooldownMs,
             int maxInputChars,
@@ -58,6 +61,9 @@ public final class TraderHaggleRules {
                 String aiBaseUrl,
                 String aiModel,
                 String aiKeyFile,
+                String aiKeyEnv,
+                String aiReasoningEffort,
+                int aiMaxCompletionTokens,
                 int aiTimeoutSeconds,
                 int aiMaxConcurrent) {
             this(
@@ -66,6 +72,43 @@ public final class TraderHaggleRules {
                     maxDiscountBps,
                     maxMarkupBps,
                     minOracleBuyBps,
+                    HARD_MIN_BASIC_ORACLE_BUY_BPS,
+                    minFixedBuyBps,
+                    cooldownMs,
+                    maxInputChars,
+                    aiEnabled,
+                    aiBaseUrl,
+                    aiModel,
+                    aiKeyFile,
+                    aiKeyEnv,
+                    aiReasoningEffort,
+                    aiMaxCompletionTokens,
+                    aiTimeoutSeconds,
+                    aiMaxConcurrent);
+        }
+
+        public HaggleConfig(
+                boolean enabled,
+                int maxTurnsPerDay,
+                int maxDiscountBps,
+                int maxMarkupBps,
+                int minOracleBuyBps,
+                int minFixedBuyBps,
+                long cooldownMs,
+                int maxInputChars,
+                boolean aiEnabled,
+                String aiBaseUrl,
+                String aiModel,
+                String aiKeyFile,
+                int aiTimeoutSeconds,
+                int aiMaxConcurrent) {
+            this(
+                    enabled,
+                    maxTurnsPerDay,
+                    maxDiscountBps,
+                    maxMarkupBps,
+                    minOracleBuyBps,
+                    HARD_MIN_BASIC_ORACLE_BUY_BPS,
                     minFixedBuyBps,
                     cooldownMs,
                     maxInputChars,
@@ -87,6 +130,7 @@ public final class TraderHaggleRules {
                     1_000,
                     300,
                     9_200,
+                    HARD_MIN_BASIC_ORACLE_BUY_BPS,
                     8_500,
                     2_500L,
                     120,
@@ -127,6 +171,7 @@ public final class TraderHaggleRules {
                     Math.max(0, Math.min(HARD_MAX_DISCOUNT_BPS, h.getInt("max-discount-bps", d.maxDiscountBps()))),
                     Math.max(0, Math.min(2_000, h.getInt("max-markup-bps", d.maxMarkupBps()))),
                     Math.max(HARD_MIN_ORACLE_BUY_BPS, Math.min(10_000, h.getInt("min-oracle-buy-bps", d.minOracleBuyBps()))),
+                    Math.max(HARD_MIN_BASIC_ORACLE_BUY_BPS, Math.min(15_000, h.getInt("min-basic-oracle-buy-bps", d.minBasicOracleBuyBps()))),
                     Math.max(HARD_MIN_FIXED_BUY_BPS, Math.min(10_000, h.getInt("min-fixed-buy-bps", d.minFixedBuyBps()))),
                     Math.max(0L, h.getLong("cooldown-ms", d.cooldownMs())),
                     Math.max(16, Math.min(240, h.getInt("max-input-chars", d.maxInputChars()))),

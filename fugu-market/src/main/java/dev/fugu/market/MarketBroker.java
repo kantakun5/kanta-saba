@@ -21,6 +21,7 @@ import java.util.logging.Logger;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -54,6 +55,8 @@ public final class MarketBroker {
     private final List<Runnable> changeListeners = new CopyOnWriteArrayList<>();
     private volatile BiPredicate<UUID, MarketNews.Entry> newsToastDeliverer;
     private volatile BiConsumer<UUID, String> noticeListener;
+    private MarketRanking.Snapshot cachedRanking;
+    private long cachedRankingAtMs;
 
     public MarketBroker(
             JavaPlugin plugin, MarketBook book, MarketStore store, MarketSettings settings, MarketEconomy economy) {
@@ -514,6 +517,7 @@ public final class MarketBroker {
     }
 
     public boolean save() {
+        cachedRanking = null;
         try {
             store.save(book);
             return true;
@@ -1740,7 +1744,7 @@ public final class MarketBroker {
             if (dp.status == MarketBook.DividendStatus.PENDING_ISSUE) {
                 payDividendIssue(dp, fromRetry);
             } else {
-                tell(dp.player, MarketTexts.dividendReceived(dp.amountMinor, dp.instrumentCount));
+                tell(dp.player, dividendNotification(dp));
                 stopDividend(dp.key());
             }
             return;
@@ -1774,7 +1778,7 @@ public final class MarketBroker {
                                             if (dp.status == MarketBook.DividendStatus.PENDING_ISSUE) {
                                                 payDividendIssue(dp, fromRetry);
                                             } else {
-                                                tell(dp.player, MarketTexts.dividendReceived(dp.amountMinor, dp.instrumentCount));
+                                                tell(dp.player, dividendNotification(dp));
                                                 stopDividend(dp.key());
                                             }
                                         }));
@@ -1784,7 +1788,7 @@ public final class MarketBroker {
         if (dp.issueMinor <= 0) {
             book.markDividendIssuePaid(dp.key());
             save();
-            tell(dp.player, MarketTexts.dividendReceived(dp.amountMinor, dp.instrumentCount));
+            tell(dp.player, dividendNotification(dp));
             stopDividend(dp.key());
             return;
         }
@@ -1814,7 +1818,7 @@ public final class MarketBroker {
                                             }
                                             book.markDividendIssuePaid(dp.key());
                                             save();
-                                            tell(dp.player, MarketTexts.dividendReceived(dp.amountMinor, dp.instrumentCount));
+                                            tell(dp.player, dividendNotification(dp));
                                             stopDividend(dp.key());
                                         }));
     }
@@ -1883,6 +1887,7 @@ public final class MarketBroker {
     }
 
     public void notifyChanged() {
+        cachedRanking = null;
         for (Runnable listener : changeListeners) {
             try {
                 listener.run();
@@ -2000,6 +2005,224 @@ public final class MarketBroker {
         for (MarketBook.MoveAlert alert : summary.alerts()) {
             publishMoveAlert(alert);
         }
+        if (summary.earningsOutcome() != null
+                && summary.earningsOutcome().kind() != MarketEarnings.OutcomeKind.NONE) {
+            handleEarningsOutcome(summary.earningsOutcome(), MarketDay.dayKey(clock.getAsLong()));
+        }
+    }
+
+    // ======================== Shareholder Perks, Ranking & Earnings (B-179) ========================
+
+    public MarketRanking.Snapshot rankingSnapshot() {
+        long now = clock.getAsLong();
+        MarketRanking.Snapshot cached = this.cachedRanking;
+        if (cached != null && Math.abs(now - cachedRankingAtMs) < 2_000L) {
+            return cached;
+        }
+        MarketRanking.Snapshot fresh = MarketRanking.compute(book, rules());
+        this.cachedRanking = fresh;
+        this.cachedRankingAtMs = now;
+        return fresh;
+    }
+
+    /** Resolves a player's display name safely on the main thread (falls back to short UUID). */
+    public String playerDisplayName(UUID playerId) {
+        if (playerId == null) {
+            return "-";
+        }
+        try {
+            Player online = Bukkit.getPlayer(playerId);
+            if (online != null && online.getName() != null && !online.getName().isBlank()) {
+                return online.getName();
+            }
+            OfflinePlayer offline = Bukkit.getOfflinePlayer(playerId);
+            if (offline.getName() != null && !offline.getName().isBlank()) {
+                return offline.getName();
+            }
+        } catch (Throwable ignored) {
+            // Unit test environment without Bukkit server
+        }
+        return playerId.toString().substring(0, 8);
+    }
+
+    /**
+     * Evaluates and claims a daily shareholder perk for {@code player} on {@code instrumentId}.
+     * Records claim atomically in SQLite BEFORE applying effects to prevent double-claiming.
+     */
+    public boolean claimShareholderPerk(Player player, String instrumentId) {
+        if (player == null) {
+            return false;
+        }
+        if (!player.hasPermission("fugu.market.use")) {
+            player.sendMessage(MarketTexts.noPerm());
+            return false;
+        }
+        if (MarketPerkService.isDisallowedWorld(player)) {
+            player.sendMessage(
+                    MarketTexts.perkRefuse(
+                            new MarketPerks.Eligibility(
+                                    false,
+                                    MarketPerks.Tier.NONE,
+                                    MarketPerks.RefuseReason.DISALLOWED_WORLD,
+                                    0L,
+                                    0L,
+                                    0L,
+                                    false,
+                                    false),
+                            rules()));
+            return false;
+        }
+        long now = clock.getAsLong();
+        String dayKey = MarketDay.dayKey(now);
+        UUID playerId = player.getUniqueId();
+        MarketRules rules = rules();
+        MarketPerks.PerkDef def = MarketPerks.find(instrumentId);
+        Set<String> claimedToday;
+        try {
+            claimedToday = store.listPerkClaimsForPlayerOnDay(playerId, dayKey);
+        } catch (IOException ex) {
+            warnLog.accept("market perk claim lookup failed player=" + playerId);
+            player.sendMessage(MarketTexts.economy());
+            return false;
+        }
+        boolean already = def != null && claimedToday.contains(def.instrumentId());
+        MarketRanking.Snapshot ranking = rankingSnapshot();
+        MarketPerks.Eligibility eval =
+                MarketPerks.evaluate(playerId, instrumentId, book, rules, ranking, already, now);
+        if (!eval.eligible() || def == null) {
+            player.sendMessage(MarketTexts.perkRefuse(eval, rules));
+            return false;
+        }
+        boolean inserted;
+        try {
+            inserted =
+                    store.tryInsertPerkClaim(
+                            new MarketPerks.ClaimRecord(dayKey, playerId, def.instrumentId(), eval.tier().level(), now));
+        } catch (IOException ex) {
+            warnLog.accept("market perk claim insert failed player=" + playerId);
+            player.sendMessage(MarketTexts.economy());
+            return false;
+        }
+        if (!inserted) {
+            player.sendMessage(
+                    MarketTexts.perkRefuse(
+                            new MarketPerks.Eligibility(
+                                    false,
+                                    eval.tier(),
+                                    MarketPerks.RefuseReason.ALREADY_CLAIMED,
+                                    eval.basisMinor(),
+                                    eval.requiredMinor(),
+                                    0L,
+                                    eval.topHolder(),
+                                    true),
+                            rules));
+            return false;
+        }
+        MarketPerkService.applyPerk(player, def, eval.tier());
+        player.sendMessage(MarketTexts.perkClaimed(def, eval.tier()));
+        return true;
+    }
+
+    public DividendBatchResult handleEarningsOutcome(MarketEarnings.StepOutcome outcome, String dayKey) {
+        if (outcome == null || outcome.kind() == MarketEarnings.OutcomeKind.NONE) {
+            return new DividendBatchResult(0, 0L);
+        }
+        long now = clock.getAsLong();
+        if (outcome.kind() == MarketEarnings.OutcomeKind.PREVIEW_STARTED) {
+            publishNews(
+                    MarketNews.Category.EARNINGS,
+                    outcome.instrument(),
+                    MarketNews.Severity.INFO,
+                    outcome.headline(),
+                    outcome.detail(),
+                    0);
+            notifyChanged();
+            return new DividendBatchResult(0, 0L);
+        }
+        int divPlayers = 0;
+        long divTotalMinor = 0L;
+        if (outcome.specialDividendBps() > 0 && rules().dividendEnabled()) {
+            String divKey = MarketEarnings.specialDividendDayKey(dayKey, outcome.cycleId(), outcome.instrument());
+            List<MarketBook.DividendPayout> created =
+                    book.planSpecialDividend(
+                            divKey,
+                            outcome.instrument(),
+                            outcome.specialDividendBps(),
+                            outcome.specialDividendCapMinor(),
+                            now,
+                            dayKey,
+                            rules());
+            if (!created.isEmpty()) {
+                if (!save()) {
+                    warnLog.accept("market special dividend save failed; rolled back key=" + divKey + " count=" + created.size());
+                    book.rollbackUnsentSpecialDividends(created);
+                    save();
+                } else {
+                    divPlayers = created.size();
+                    for (MarketBook.DividendPayout dp : created) {
+                        divTotalMinor += dp.amountMinor;
+                        resumeDividend(dp, false);
+                    }
+                }
+            }
+        }
+        try {
+            store.insertEarningsHistory(
+                    new MarketEarnings.HistoryRecord(
+                            0L,
+                            outcome.cycleId(),
+                            outcome.instrument(),
+                            outcome.outlook(),
+                            outcome.grade(),
+                            outcome.actualDeltaBps(),
+                            outcome.specialDividendBps(),
+                            divPlayers,
+                            divTotalMinor,
+                            outcome.headline(),
+                            outcome.detail(),
+                            now));
+            store.pruneOldEarnings();
+        } catch (IOException ex) {
+            warnLog.accept("market earnings history write failed cycle=" + outcome.cycleId());
+        }
+        String detail = outcome.detail();
+        if (divPlayers > 0 && divTotalMinor > 0L) {
+            detail = detail + "（" + divPlayers + "名・計 " + MarketMath.formatMinor(divTotalMinor) + "）";
+        }
+        publishNews(
+                MarketNews.Category.EARNINGS,
+                outcome.instrument(),
+                outcome.grade() != null && outcome.grade().highSeverity()
+                        ? MarketNews.Severity.HIGH
+                        : MarketNews.Severity.INFO,
+                outcome.headline(),
+                detail,
+                outcome.actualDeltaBps());
+        if (outcome.bandHalted()) {
+            MarketBook.Inst haltedInst = book.instrument(outcome.instrument());
+            long refIndex = haltedInst != null && haltedInst.dayOpen > 0L ? haltedInst.dayOpen : outcome.prevIndex();
+            int dayDeltaBps = refIndex > 0L
+                    ? (int) Math.round((outcome.newIndex() - refIndex) * 10_000.0 / refIndex)
+                    : outcome.actualDeltaBps();
+            publishMoveAlert(
+                    new MarketBook.MoveAlert(
+                            outcome.instrument(),
+                            refIndex,
+                            outcome.newIndex(),
+                            dayDeltaBps,
+                            true));
+        }
+        notifyChanged();
+        return new DividendBatchResult(divPlayers, divTotalMinor);
+    }
+
+    private String dividendNotification(MarketBook.DividendPayout dp) {
+        if (dp != null && MarketEarnings.isEarningsDividendKey(dp.dayKey)) {
+            int lastDash = dp.dayKey.lastIndexOf('-');
+            String instId = lastDash >= 0 && lastDash < dp.dayKey.length() - 1 ? dp.dayKey.substring(lastDash + 1) : "";
+            return MarketTexts.specialDividendReceived(name(instId), dp.amountMinor);
+        }
+        return MarketTexts.dividendReceived(dp == null ? 0L : dp.amountMinor, dp == null ? 0 : dp.instrumentCount);
     }
 
     public void publishMoveAlert(MarketBook.MoveAlert alert) {

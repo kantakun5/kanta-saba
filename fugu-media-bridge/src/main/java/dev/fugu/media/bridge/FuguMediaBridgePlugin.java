@@ -1,17 +1,25 @@
 package dev.fugu.media.bridge;
 
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
 
 public final class FuguMediaBridgePlugin extends JavaPlugin {
-    private GatewayClient client;
+    private static final int MAX_DISCORD_ATTACH_ATTEMPTS = 60;
+
+    private volatile GatewayClient client;
     private AssetRegistry assets;
     private ImageOfferBook offers;
+    private SelfPostTracker selfPosts;
     private RateGate inboundGate;
     private RateGate showGate;
     private RateGate discordGate;
     private RateGate completeGate;
+    private BukkitTask discordAttachTask;
+    private int discordAttachAttempts;
     private String mediaConfigUrl = "";
 
     @Override
@@ -26,6 +34,7 @@ public final class FuguMediaBridgePlugin extends JavaPlugin {
         }
         assets = new AssetRegistry();
         offers = new ImageOfferBook();
+        selfPosts = new SelfPostTracker();
         inboundGate = new RateGate(3, 10_000);
         showGate = new RateGate(3, 10_000);
         discordGate = new RateGate(8, 10_000);
@@ -66,7 +75,9 @@ public final class FuguMediaBridgePlugin extends JavaPlugin {
         }
         if (getConfig().getBoolean("discord-listen", true)) {
             tryAttachDiscord();
-            Bukkit.getScheduler().runTaskLater(this, this::tryAttachDiscord, 100L);
+            if (!isDiscordSubscribed()) {
+                startDiscordAttachRetry();
+            }
         }
         getLogger()
                 .info(
@@ -80,6 +91,7 @@ public final class FuguMediaBridgePlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        cancelDiscordAttachTask();
         DiscordImageOffers.detach();
         try {
             DiscordSrvImageHooks.unsubscribe();
@@ -123,6 +135,55 @@ public final class FuguMediaBridgePlugin extends JavaPlugin {
         }
     }
 
+    private void startDiscordAttachRetry() {
+        cancelDiscordAttachTask();
+        discordAttachAttempts = 0;
+        discordAttachTask =
+                Bukkit.getScheduler()
+                        .runTaskTimer(
+                                this,
+                                () -> {
+                                    if (!isEnabled()
+                                            || !getConfig().getBoolean("discord-listen", true)) {
+                                        cancelDiscordAttachTask();
+                                        return;
+                                    }
+                                    if (isDiscordSubscribed()) {
+                                        cancelDiscordAttachTask();
+                                        return;
+                                    }
+                                    discordAttachAttempts++;
+                                    tryAttachDiscord();
+                                    if (isDiscordSubscribed()
+                                            || discordAttachAttempts
+                                                    >= MAX_DISCORD_ATTACH_ATTEMPTS) {
+                                        cancelDiscordAttachTask();
+                                    }
+                                },
+                                100L,
+                                100L);
+    }
+
+    private void cancelDiscordAttachTask() {
+        BukkitTask task = discordAttachTask;
+        discordAttachTask = null;
+        if (task != null) {
+            try {
+                task.cancel();
+            } catch (RuntimeException ignored) {
+                // task already cancelled
+            }
+        }
+    }
+
+    private boolean isDiscordSubscribed() {
+        try {
+            return DiscordSrvImageHooks.isSubscribed();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     private void tryAttachDiscord() {
         if (!isEnabled() || !getConfig().getBoolean("discord-listen", true)) {
             return;
@@ -131,6 +192,23 @@ public final class FuguMediaBridgePlugin extends JavaPlugin {
             DiscordSrvImageHooks.subscribe(this);
         } catch (Throwable ex) {
             getLogger().warning("Discord image listen skipped: " + ex.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * Syncs the allowed guild emoji IDs to MediaGateway asynchronously.
+     * Non-fatal when disabled or when MediaGateway is unreachable.
+     */
+    public CompletableFuture<Boolean> syncEmojiCatalog(
+            String version, Map<String, Boolean> idToAnimated) {
+        GatewayClient gateway = this.client;
+        if (!isEnabled() || gateway == null) {
+            return CompletableFuture.completedFuture(false);
+        }
+        try {
+            return gateway.syncEmojiCatalogAsync(version, idToAnimated);
+        } catch (RuntimeException ex) {
+            return CompletableFuture.completedFuture(false);
         }
     }
 
@@ -166,6 +244,10 @@ public final class FuguMediaBridgePlugin extends JavaPlugin {
 
     public ImageOfferBook offers() {
         return offers;
+    }
+
+    public SelfPostTracker selfPosts() {
+        return selfPosts;
     }
 
     public RateGate inboundGate() {

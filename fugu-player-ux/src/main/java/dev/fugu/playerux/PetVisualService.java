@@ -376,15 +376,15 @@ public final class PetVisualService {
         return world.spawn(snout, ItemDisplay.class, display -> {
             display.setPersistent(false);
             display.setItemStack(shown);
-            display.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.THIRDPERSON_RIGHTHAND);
+            display.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
             display.setTeleportDuration(2);
             display.setViewRange(0.75f);
             display.setTransformation(
                     new Transformation(
-                            new Vector3f(0.0f, 0.0f, 0.0f),
-                            new AxisAngle4f((float) Math.toRadians(90.0), 1.0f, 0.0f, 0.0f),
-                            new Vector3f(0.45f, 0.45f, 0.45f),
-                            new AxisAngle4f((float) Math.toRadians(35.0), 0.0f, 0.0f, 1.0f)));
+                            new Vector3f(0.14f, 0.0f, 0.0f),
+                            new AxisAngle4f((float) Math.toRadians(68.0), 1.0f, 0.0f, 0.0f),
+                            new Vector3f(0.82f, 0.82f, 0.82f),
+                            new AxisAngle4f((float) Math.toRadians(-45.0), 0.0f, 0.0f, 1.0f)));
             display.addScoreboardTag(WEAPON_DISPLAY_TAG);
             PersistentDataContainer pdc = display.getPersistentDataContainer();
             pdc.set(keys.weaponDisplay, PersistentDataType.BYTE, (byte) 1);
@@ -395,9 +395,9 @@ public final class PetVisualService {
     private static Location wolfSnoutLocation(Wolf wolf) {
         Location eye = wolf.getEyeLocation();
         double yawRad = Math.toRadians(eye.getYaw());
-        double forwardX = -Math.sin(yawRad) * 0.42d;
-        double forwardZ = Math.cos(yawRad) * 0.42d;
-        double yOffset = wolf.isSitting() ? -0.18d : -0.14d;
+        double forwardX = -Math.sin(yawRad) * 0.58d;
+        double forwardZ = Math.cos(yawRad) * 0.58d;
+        double yOffset = wolf.isSitting() ? -0.14d : -0.12d;
         Location loc = eye.clone().add(forwardX, yOffset, forwardZ);
         loc.setPitch(0.0f);
         return loc;
