@@ -109,11 +109,7 @@ final class RerollService {
                     nextConfirmState(playerSlot, mode, nowMs, config.confirmHighRaritySeconds()));
             player.sendMessage(
                     Component.text(
-                            "警告: "
-                                    + CraftTexts.rarityName(before.rarity())
-                                    + " の装備に全体リロールを行うとレア度が下がる可能性があります。確定するには "
-                                    + config.confirmHighRaritySeconds()
-                                    + " 秒以内にもう一度クリックしてください。",
+                            highRarityConfirmPrompt(before.rarity(), config.confirmHighRaritySeconds()),
                             NamedTextColor.RED));
             player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.7f, 0.8f);
             if (refreshGui != null) {
@@ -409,6 +405,14 @@ final class RerollService {
 
     static <T> boolean matchesSnapshot(T snapshot, T live) {
         return snapshot != null && live != null && snapshot.equals(live);
+    }
+
+    static String highRarityConfirmPrompt(Rarity rarity, int confirmSeconds) {
+        return "警告: "
+                + CraftTexts.rarityName(rarity)
+                + " の装備に全体リロールを行うとレアリティが下がる可能性があります。確定するには "
+                + confirmSeconds
+                + " 秒以内にもう一度クリックしてください。";
     }
 
     static String validationMessage(CandidateStatus status) {

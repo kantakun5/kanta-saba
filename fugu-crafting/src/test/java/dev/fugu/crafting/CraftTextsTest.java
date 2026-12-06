@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -56,8 +57,35 @@ class CraftTextsTest {
 
         List<String> help = CraftTexts.help();
         assertEquals(16, help.size());
-        assertEquals("攻撃+: 剣・斧・メイス・槍・弓・クロスボウ。与えるダメージが増える", help.get(4));
-        assertEquals("採掘リーチ+: ツルハシ・シャベル・クワ・斧。ブロックに届く距離が伸びる", help.get(15));
+        assertEquals("作業台で道具・武器・防具を作ると、レアリティと付加効果が付く", help.get(0));
+        assertEquals("付加効果は 1〜2 個。同じ効果は 2 回付かない", help.get(1));
+        assertEquals("作るほど作業台レベルが上がり、レアが出やすくなる", help.get(2));
+        assertEquals("金床では、左側の付加が残る", help.get(3));
+        assertEquals("攻撃+：剣・斧・メイス・槍・弓・クロスボウ / 与えるダメージが増える", help.get(4));
+        assertEquals("採掘リーチ+：ツルハシ・シャベル・クワ・斧 / ブロックに届く距離が伸びる", help.get(15));
+        assertEquals(
+                "防御+：防具4部位 / 受けるダメージが減る（合計上限20%）",
+                help.get(4 + AffixKind.DEFENSE.ordinal()));
+        assertEquals(
+                "幸運+：ツルハシ・シャベル・クワ / 鉱石・作物が1個多く出ることがある",
+                help.get(4 + AffixKind.LUCK.ordinal()));
+        for (AffixKind kind : AffixKind.values()) {
+            String line = help.get(4 + kind.ordinal());
+            assertTrue(line.startsWith(CraftTexts.affixName(kind) + "："), line);
+            assertFalse(line.contains(": "), line);
+            assertFalse(line.contains("： "), line);
+            assertTrue(line.contains(" / "), line);
+        }
+    }
+
+    @Test
+    void helpTargetsShortenOnlyLongArmorLists() {
+        assertEquals("防具4部位", CraftTexts.helpTargets(AffixKind.DEFENSE));
+        assertEquals("頭・胴・脚", CraftTexts.helpTargets(AffixKind.HEALTH));
+        assertEquals("頭・胴・脚", CraftTexts.helpTargets(AffixKind.KNOCKBACK));
+        assertEquals(CraftTexts.affixTargets(AffixKind.ATTACK), CraftTexts.helpTargets(AffixKind.ATTACK));
+        assertEquals("ヘルメット・チェストプレート・レギンス・ブーツ", CraftTexts.affixTargets(AffixKind.DEFENSE));
+        assertEquals("ヘルメット・チェストプレート・レギンス", CraftTexts.affixTargets(AffixKind.HEALTH));
     }
 
     @Test

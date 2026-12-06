@@ -84,6 +84,32 @@
 - **独立マルチモーダル Visual QA（Claude Opus 5.5 High）**: **PASS（条件付き：P0: 0 / P1: 1 / P2: 8）** — [2026-12-06-B-160-visual-qa.md](2026-12-06-B-160-visual-qa.md)
   - P1-1: 「レア（レア）」等の「レア」／「レアリティ」表記混在（文言調整候補）
 
+---
+
+## 6. Phase 1.1: Visual QA フォローアップ修正＆再検証（2026-12-06 追記）
+
+Round 1 Visual QA の指摘（P1-1 および P2-2 / P2-5 / P2-6 / P2-7 / P2-8）を `fugu-crafting` 単独で修正し、全品質ゲートを再通過した。
+
+- **JAR 成果物**: `FuguCrafting.jar`（`152,165` bytes / SHA-256 `DEF5F73129A2A15050579530F2A8A9585C015E88E621E7A364D1D31C62C35931`、`slot-3` ステージング済み・バックアップ `plugin-backups/20261206-pre-b160-polish/`）
+- **単体テスト**: `:fugu-crafting:test --rerun-tasks --no-daemon` **19 クラス / 89 テスト全 PASS（failures=0, errors=0, skipped=0）**
+- **独立パトロール（Gemini 4 Neon XHigh）**: **PASS（P0: 0 / P1: 0 / P2: 0）** — [2026-12-06-B-160-visual-polish-patrol.md](2026-12-06-B-160-visual-polish-patrol.md)（Paper 26.2 `TOOLTIP_DISPLAY` バイトコード安全性確認済み）
+- **2-Bot ライブテスト（`slot-3` / `craft-affix` / 2 回連続 PASS）**:
+  - Run 1: **16/16 PASS**（`fuguVia=0`, `properties/ops match=True`）— [polish-run1-craft-affix.json](2026-12-06-B-160-evidence-shots/polish-run1-craft-affix.json)
+  - Run 2: **16/16 PASS**（`fuguVia=0`, `properties/ops match=True`）— [polish-run2-craft-affix.json](2026-12-06-B-160-evidence-shots/polish-run2-craft-affix.json)
+- **実クライアント OpenGL 再撮影（`slot-3`、`127.0.0.1:1125`、`real-client-test.ps1 -Scenario craft-affix-v2`、一時隔離 worktree で実行・`main` の `fugu-companion-fabric` は未変更）**:
+  - 結果: `CLIENT exit=0`, `timedOut=False`, `reportPass=True`, `screenshots=9`, `fuguErrors=0`, `properties/ops SHA-256 match=True`
+  - 証拠スクリーンショット（9 枚、`docs/audits/2026-12-06-B-160-evidence-shots/real-client-v2/`）:
+    1. [01-craftlevel-main-hover-item.png](2026-12-06-B-160-evidence-shots/real-client-v2/01-craftlevel-main-hover-item.png)
+    2. [02-craftlevel-hover-full-reroll.png](2026-12-06-B-160-evidence-shots/real-client-v2/02-craftlevel-hover-full-reroll.png)
+    3. [03-craftlevel-hover-keep-reroll.png](2026-12-06-B-160-evidence-shots/real-client-v2/03-craftlevel-hover-keep-reroll.png)
+    4. [04-craftlevel-catalog-overview.png](2026-12-06-B-160-evidence-shots/real-client-v2/04-craftlevel-catalog-overview.png)
+    5. [05-craftlevel-catalog-hover-crit.png](2026-12-06-B-160-evidence-shots/real-client-v2/05-craftlevel-catalog-hover-crit.png)
+    6. [06-craftlevel-odds-overview.png](2026-12-06-B-160-evidence-shots/real-client-v2/06-craftlevel-odds-overview.png)
+    7. [07-craftlevel-odds-hover-lv3.png](2026-12-06-B-160-evidence-shots/real-client-v2/07-craftlevel-odds-hover-lv3.png)
+    8. [08-craftlevel-after-reroll.png](2026-12-06-B-160-evidence-shots/real-client-v2/08-craftlevel-after-reroll.png)
+    9. [09-craftlevel-chat-help-and-summary.png](2026-12-06-B-160-evidence-shots/real-client-v2/09-craftlevel-chat-help-and-summary.png)
+- **独立マルチモーダル Visual QA Round 2（Claude Sonnet 5.5 High）**: **無条件 PASS（P0: 0 / P1: 0 / Round 1 対象 6 件 P1-1・P2-2・P2-5・P2-6・P2-7・P2-8 すべて RESOLVED）** — [2026-12-06-B-160-visual-qa-r2.md](2026-12-06-B-160-visual-qa-r2.md)
+
 - **引き続きユーザー手触り・実戦確認待ち**:
   - Rare / Epic / Legendary 作成・リロール時の音・パーティクル体感、および Epic/Legendary 全体リロール時の 2 クリック確認操作感
   - 実戦戦闘での `defense` 上限 20% 軽減・`crit` 1.35 倍発動（近接＆矢着弾・`THORNS`/自射矢除外）・`health`/`knockback`/`reach` の実プレイ体感

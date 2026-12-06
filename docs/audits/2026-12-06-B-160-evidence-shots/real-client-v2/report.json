@@ -1,0 +1,43 @@
+{
+  "scenario": "craft-affix-v2",
+  "pass": true,
+  "status": "PASS",
+  "user": "fugubot1",
+  "target": "127.0.0.1:1125",
+  "error": null,
+  "startedAtMs": 1796523287679,
+  "finishedAtMs": 1796523302536,
+  "elapsedMs": 14857,
+  "metrics": {
+    "swordBeforeLore": "レアリティ: コモン\n会心+ 3%",
+    "swordAfterLore": "レアリティ: コモン\n攻撃+ 2%",
+    "previewAfterLore": "レアリティ: コモン\n攻撃+ 2%\n\n選択スロット: メインハンド (ホットバー 1)\n付け直し回数: 1 回",
+    "rerollChatLine": "[付け直し] 効果だけリロール: コモン → コモン（攻撃+ 2% / 消費: 500 コイン）",
+    "screenshotCount": 9
+  },
+  "steps": [
+    { "name": "join_and_prepare", "status": "PASS", "detail": "arena, crafting table, materials, and 10000 coin reward ready", "durationMs": 7844 },
+    { "name": "craft_iron_sword_affix", "status": "PASS", "detail": "lore=レアリティ: コモン 会心+ 3%", "durationMs": 1081 },
+    { "name": "01_craftlevel_main_hover_item", "status": "PASS", "detail": "slot20=鉄の剣", "durationMs": 384 },
+    { "name": "02_craftlevel_hover_full_reroll", "status": "PASS", "detail": "slot22=全体リロール", "durationMs": 202 },
+    { "name": "03_craftlevel_hover_keep_reroll", "status": "PASS", "detail": "slot24=効果だけリロール", "durationMs": 208 },
+    { "name": "04_craftlevel_catalog_overview", "status": "PASS", "detail": "cursor on filler slot 0", "durationMs": 400 },
+    { "name": "05_craftlevel_catalog_hover_crit", "status": "PASS", "detail": "slot23=会心+", "durationMs": 200 },
+    { "name": "06_craftlevel_odds_overview", "status": "PASS", "detail": "title=レアリティ排出確率表（Lv1〜Lv5）", "durationMs": 599 },
+    { "name": "07_craftlevel_odds_hover_lv3", "status": "PASS", "detail": "slot22=作業台 Lv3（現在）", "durationMs": 189 },
+    { "name": "08_craftlevel_after_reroll", "status": "PASS", "detail": "chat=[付け直し] 効果だけリロール: コモン → コモン（攻撃+ 2% / 消費: 500 コイン） previewHasReroll1=true", "durationMs": 602 },
+    { "name": "09_craftlevel_chat_help_and_summary", "status": "PASS", "detail": "captured /craftlevel help + /craftlevel text", "durationMs": 2650 },
+    { "name": "verify_and_cleanup", "status": "PASS", "detail": "all 9 shots, reroll chat, and before/after Lore verified", "durationMs": 498 }
+  ],
+  "screenshots": [
+    { "name": "01-craftlevel-main-hover-item.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b160-real-client-shots-v2\\distribution\\spikes\\evidence\\real-client\\20261206-111352-slot-3-p37580-craft-affix-v2\\01-craftlevel-main-hover-item.png", "bytes": 246188 },
+    { "name": "02-craftlevel-hover-full-reroll.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b160-real-client-shots-v2\\distribution\\spikes\\evidence\\real-client\\20261206-111352-slot-3-p37580-craft-affix-v2\\02-craftlevel-hover-full-reroll.png", "bytes": 241310 },
+    { "name": "03-craftlevel-hover-keep-reroll.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b160-real-client-shots-v2\\distribution\\spikes\\evidence\\real-client\\20261206-111352-slot-3-p37580-craft-affix-v2\\03-craftlevel-hover-keep-reroll.png", "bytes": 236397 },
+    { "name": "04-craftlevel-catalog-overview.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b160-real-client-shots-v2\\distribution\\spikes\\evidence\\real-client\\20261206-111352-slot-3-p37580-craft-affix-v2\\04-craftlevel-catalog-overview.png", "bytes": 232791 },
+    { "name": "05-craftlevel-catalog-hover-crit.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b160-real-client-shots-v2\\distribution\\spikes\\evidence\\real-client\\20261206-111352-slot-3-p37580-craft-affix-v2\\05-craftlevel-catalog-hover-crit.png", "bytes": 232222 },
+    { "name": "06-craftlevel-odds-overview.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b160-real-client-shots-v2\\distribution\\spikes\\evidence\\real-client\\20261206-111352-slot-3-p37580-craft-affix-v2\\06-craftlevel-odds-overview.png", "bytes": 227354 },
+    { "name": "07-craftlevel-odds-hover-lv3.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b160-real-client-shots-v2\\distribution\\spikes\\evidence\\real-client\\20261206-111352-slot-3-p37580-craft-affix-v2\\07-craftlevel-odds-hover-lv3.png", "bytes": 232610 },
+    { "name": "08-craftlevel-after-reroll.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b160-real-client-shots-v2\\distribution\\spikes\\evidence\\real-client\\20261206-111352-slot-3-p37580-craft-affix-v2\\08-craftlevel-after-reroll.png", "bytes": 228113 },
+    { "name": "09-craftlevel-chat-help-and-summary.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b160-real-client-shots-v2\\distribution\\spikes\\evidence\\real-client\\20261206-111352-slot-3-p37580-craft-affix-v2\\09-craftlevel-chat-help-and-summary.png", "bytes": 446020 }
+  ]
+}
