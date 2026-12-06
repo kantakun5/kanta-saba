@@ -1,6 +1,6 @@
 # B-194: Discord イベントログ（入退出・実績・死亡・起動停止）チャンネル分離
 
-- **Status**: IN_PROGRESS
+- **Status**: CLOSED (PASS)
 - **Date**: 2026-12-06
 - **Branch**: `feat/b194-discord-event-log-channel`
 - **Target Module**: `fugu-discord-hub` のみ（Fabric クライアント MOD・`pins.json`・本番サーバー無変更）
@@ -65,3 +65,12 @@ event-log-server-lifecycle: true
 2. 独立 Patrol 監査で `P0=0 / P1=0` であること。
 3. 検証サーバーで `emoji-guild-id`（ゲーム鯖 71絵文字）を維持したまま、`#minecraft`（テキスト会話）と `#minecraftサーバー関係`（イベントログ）に分離動作し、ログ・コマンド出力に生チャンネル ID / BotToken が 0件であること。
 4. 本番サーバー（`26.2 - コピー`）・`pins.json` は無変更であること。
+
+## 検証結果（2026-12-06 CLOSED PASS）
+- **単体テスト**: `./gradlew :fugu-discord-hub:test :fugu-discord-hub:jar --no-daemon` — **153/153 PASS（0 failures / 0 errors / 0 skipped）**、JAR SHA-256 `13CA5DEF110728F0EAFC1D57E816039B4E6EC2772B107E021EE4F495BE266336`。
+- **独立 Patrol 監査**: **VERDICT: PASS（P0=0 / P1=0）**。指摘された P2 任意改善 6 件（`tryHookEventLog` ローカル参照キャプチャ、`EventLogConfig.toString()` マスク、ホスト無しアバター URL 拒否＆`setAuthor` フォールバック、レシピ進捗のイベントスレッド早期除外、`reload()` 重複診断レース解消、`onDisable` 例外クラス名のみ出力）もすべて修正・再テスト済み。
+- **実機ライブ検証（`slot-2` / Paper 26.2-87 + DiscordSRV 1.30.5、2 回連続 PASS）**:
+  - **Run 1 / Run 2 ともに PASS**（`emojiCount=71 emojiGuildPinned=true eventLogEnabled=true eventLogReady=true`、`eventLog reloaded enabled=true valid=true state=READY duplicates=0`・リロード時の偽起動通知 0 件）。
+  - `#minecraftサーバー関係` への実着信 6/6 件（起動テキスト、参加 Embed `#00ff00` + アバター、進捗 Embed `#ffd700` `fugubot3 は進捗「Stone Age」を達成した！` + アバター、死亡 Embed `#2f3136` + アバター、退出 Embed `#ff0000` + アバター、停止テキスト）。
+  - `#minecraft` へのテキスト会話着信 1/1 件、`crossBleedChat=0`、`crossBleedLog=0`、`rawHubLogLeaks=0`（生チャンネル ID / ギルド ID / BotToken のログ・コマンド露出 0 件）。
+  - 検証用メッセージおよび一時 `ViaVersion`/`ViaBackwards` JAR は自動清掃済み。本番サーバー（`26.2 - コピー`）・`pins.json`・Fabric クライアント MOD は無変更。
