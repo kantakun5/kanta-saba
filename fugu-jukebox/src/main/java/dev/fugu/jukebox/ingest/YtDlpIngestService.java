@@ -1,6 +1,7 @@
 package dev.fugu.jukebox.ingest;
 
 import dev.fugu.jukebox.config.JukeboxConfig;
+import dev.fugu.jukebox.core.ingest.CatalogSearchModels;
 import dev.fugu.jukebox.core.ingest.ExternalMusicUrlParser;
 import dev.fugu.jukebox.core.model.Album;
 import dev.fugu.jukebox.core.model.TrackMeta;
@@ -71,6 +72,17 @@ public final class YtDlpIngestService implements AutoCloseable {
         void onCompleted(UUID playerUuid, List<TrackMeta> tracks, Album createdAlbumOrNull);
     }
 
+    @FunctionalInterface
+    public interface DetailedCompletionCallback {
+        void onCompleted(
+                UUID playerUuid,
+                List<TrackMeta> tracks,
+                Album createdAlbumOrNull,
+                boolean autoPlay,
+                UUID instanceIdOrNull
+        );
+    }
+
     public record SubmitResult(boolean accepted, String jobId, String error) {
         public static SubmitResult ok(String jobId) { return new SubmitResult(true, jobId, ""); }
         public static SubmitResult fail(String error) { return new SubmitResult(false, "", error); }
@@ -111,16 +123,47 @@ public final class YtDlpIngestService implements AutoCloseable {
         final ActiveJob job;
         final String url;
         final boolean playlist;
+        final boolean autoPlay;
+        final UUID instanceIdOrNull;
 
-        JobTask(ActiveJob job, String url, boolean playlist) {
+        JobTask(ActiveJob job, String url, boolean playlist, boolean autoPlay, UUID instanceIdOrNull) {
             this.job = job;
             this.url = url;
             this.playlist = playlist;
+            this.autoPlay = autoPlay;
+            this.instanceIdOrNull = instanceIdOrNull;
         }
 
         @Override
         public void run() {
-            runJob(job, url, playlist);
+            runJob(job, url, playlist, autoPlay, instanceIdOrNull);
+        }
+    }
+
+    private final class SearchTrackJobTask implements Runnable {
+        final ActiveJob job;
+        final ExternalMusicUrlParser.ResolvedTrackHint hint;
+        final String sanitizedQuery;
+        final boolean autoPlay;
+        final UUID instanceIdOrNull;
+
+        SearchTrackJobTask(
+                ActiveJob job,
+                ExternalMusicUrlParser.ResolvedTrackHint hint,
+                String sanitizedQuery,
+                boolean autoPlay,
+                UUID instanceIdOrNull
+        ) {
+            this.job = job;
+            this.hint = hint;
+            this.sanitizedQuery = sanitizedQuery;
+            this.autoPlay = autoPlay;
+            this.instanceIdOrNull = instanceIdOrNull;
+        }
+
+        @Override
+        public void run() {
+            runSearchTrackJob(job, hint, sanitizedQuery, autoPlay, instanceIdOrNull);
         }
     }
 
@@ -133,6 +176,7 @@ public final class YtDlpIngestService implements AutoCloseable {
     private final Logger logger;
     private final StatusCallback statusCallback;
     private final CompletionCallback completionCallback;
+    private volatile DetailedCompletionCallback detailedCompletionCallback;
 
     private final SafeEgressProxy egressProxy;
     private final ExternalMetadataResolver externalMetadataResolver;
@@ -214,7 +258,29 @@ public final class YtDlpIngestService implements AutoCloseable {
         );
     }
 
+    public void setDetailedCompletionCallback(DetailedCompletionCallback callback) {
+        this.detailedCompletionCallback = callback;
+    }
+
+    public ExternalMetadataResolver metadataResolver() {
+        return externalMetadataResolver;
+    }
+
+    public SafeEgressProxy egressProxy() {
+        return egressProxy;
+    }
+
     public SubmitResult submit(UUID ownerUuid, String rawUrl, boolean playlist) {
+        return submit(ownerUuid, rawUrl, playlist, false, null);
+    }
+
+    public SubmitResult submit(
+            UUID ownerUuid,
+            String rawUrl,
+            boolean playlist,
+            boolean autoPlay,
+            UUID instanceIdOrNull
+    ) {
         Objects.requireNonNull(ownerUuid, "ownerUuid");
         if (closed.get()) {
             return SubmitResult.fail("取り込みサービスは停止中です");
@@ -241,12 +307,84 @@ public final class YtDlpIngestService implements AutoCloseable {
         activeJobs.put(jobId, job);
         emitStatus(ownerUuid, jobId, "QUEUED", "キューに追加しました", "");
         try {
-            executor.execute(new JobTask(job, rawUrl.trim(), playlist));
+            executor.execute(new JobTask(job, rawUrl.trim(), playlist, autoPlay, instanceIdOrNull));
             return SubmitResult.ok(jobId);
         } catch (RejectedExecutionException e) {
             releaseJobCleanly(job);
             return SubmitResult.fail("取り込みキューが満杯です");
         }
+    }
+
+    public SubmitResult submitSearchTrack(
+            UUID ownerUuid,
+            String title,
+            String artist,
+            String coverUrl,
+            String sourceKey,
+            boolean autoPlay,
+            UUID instanceIdOrNull
+    ) {
+        Objects.requireNonNull(ownerUuid, "ownerUuid");
+        if (closed.get()) {
+            return SubmitResult.fail("取り込みサービスは停止中です");
+        }
+        String safeTitle = stripControlChars(title, 180);
+        String safeArtist = stripControlChars(artist, 120);
+        String safeSourceKey = stripControlChars(sourceKey, 128);
+        if (safeTitle.isEmpty()) {
+            return SubmitResult.fail("曲名が空のため取り込めません");
+        }
+        // Pure lexical/host allowlist check on caller thread; full DNS/SSRF validation runs off-thread in worker.
+        String safeCover = (coverUrl != null && CatalogSearchModels.isAllowedThumbUrl(coverUrl))
+                ? coverUrl.trim()
+                : "";
+        ExternalMusicUrlParser.ResolvedTrackHint hint = new ExternalMusicUrlParser.ResolvedTrackHint(
+                safeTitle,
+                safeArtist,
+                0L,
+                safeCover,
+                safeSourceKey
+        );
+        String sanitizedQuery = ExternalMusicUrlParser.buildYouTubeSearchQuery(hint);
+        if (sanitizedQuery.isEmpty()) {
+            return SubmitResult.fail("有効な検索クエリを作成できませんでした");
+        }
+        long now = System.currentTimeMillis();
+        if (!policy.tryConsumeRateLimit(ownerUuid, now)) {
+            return SubmitResult.fail("取り込み回数制限を超えました（少し待ってから再試行してください）");
+        }
+        String jobId = "job_" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
+        QuotaManager.Reservation reservation = quotaManager.tryReserve(ownerUuid, jobId, config.maxJobBytes());
+        if (!reservation.granted()) {
+            return SubmitResult.fail("容量上限に達しています: " + reservation.rejectReason());
+        }
+        ActiveJob job = new ActiveJob(jobId, ownerUuid, now, reservation.reservedBytes());
+        activeJobs.put(jobId, job);
+        emitStatus(ownerUuid, jobId, "QUEUED", "キューに追加しました", safeTitle);
+        try {
+            executor.execute(new SearchTrackJobTask(job, hint, sanitizedQuery, autoPlay, instanceIdOrNull));
+            return SubmitResult.ok(jobId);
+        } catch (RejectedExecutionException e) {
+            releaseJobCleanly(job);
+            return SubmitResult.fail("取り込みキューが満杯です");
+        }
+    }
+
+    private static String stripControlChars(String raw, int maxLen) {
+        if (raw == null || raw.isBlank()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder(Math.min(raw.length(), maxLen));
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            if (Character.isISOControl(c)) {
+                sb.append(' ');
+            } else {
+                sb.append(c);
+            }
+        }
+        String cleaned = sb.toString().replaceAll("\\s+", " ").trim();
+        return cleaned.length() > maxLen ? cleaned.substring(0, maxLen).trim() : cleaned;
     }
 
     public boolean cancelJob(String jobId) {
@@ -288,6 +426,8 @@ public final class YtDlpIngestService implements AutoCloseable {
         for (Runnable r : unstarted) {
             if (r instanceof JobTask jt) {
                 releaseJobCleanly(jt.job);
+            } else if (r instanceof SearchTrackJobTask st) {
+                releaseJobCleanly(st.job);
             }
         }
         try {
@@ -315,7 +455,7 @@ public final class YtDlpIngestService implements AutoCloseable {
         }
     }
 
-    private void runJob(ActiveJob job, String url, boolean playlist) {
+    private void runJob(ActiveJob job, String url, boolean playlist, boolean autoPlay, UUID instanceIdOrNull) {
         Path jobDir = tempRoot.resolve(job.jobId);
         long committedBytes = 0L;
         List<PublishRecord> publishedRecords = new ArrayList<>();
@@ -446,7 +586,7 @@ public final class YtDlpIngestService implements AutoCloseable {
             }
             String finalTitle = createdAlbum != null ? createdAlbum.name() : imported.get(0).title();
             emitStatus(job.ownerUuid, job.jobId, "DONE", "取り込み完了 (" + imported.size() + "曲)", finalTitle);
-            completionCallback.onCompleted(job.ownerUuid, imported, createdAlbum);
+            notifyCompleted(job.ownerUuid, imported, createdAlbum, autoPlay, instanceIdOrNull);
             if (logger != null) {
                 logger.info("jukebox ingest done job=" + job.jobId
                         + " sub=" + job.ownerUuid
@@ -463,6 +603,107 @@ public final class YtDlpIngestService implements AutoCloseable {
                         + " sub=" + job.ownerUuid
                         + " err=" + ex.getClass().getSimpleName()
                         + " url=" + IngestPolicy.redactUrlForLog(url));
+            }
+        } finally {
+            if (job.finalized.compareAndSet(false, true)) {
+                try {
+                    quotaManager.commitReservation(job.jobId, committedBytes);
+                } catch (QuotaManager.QuotaExceededException qex) {
+                    rollbackPublishedRecords(job.ownerUuid, publishedRecords);
+                }
+            }
+            QuotaManager.deleteTreeNoFollow(jobDir);
+            activeJobs.remove(job.jobId);
+        }
+    }
+
+    private void notifyCompleted(
+            UUID ownerUuid,
+            List<TrackMeta> tracks,
+            Album createdAlbum,
+            boolean autoPlay,
+            UUID instanceIdOrNull
+    ) {
+        DetailedCompletionCallback detailed = this.detailedCompletionCallback;
+        if (detailed != null) {
+            detailed.onCompleted(ownerUuid, tracks, createdAlbum, autoPlay, instanceIdOrNull);
+        } else {
+            completionCallback.onCompleted(ownerUuid, tracks, createdAlbum);
+        }
+    }
+
+    private void runSearchTrackJob(
+            ActiveJob job,
+            ExternalMusicUrlParser.ResolvedTrackHint hint,
+            String sanitizedQuery,
+            boolean autoPlay,
+            UUID instanceIdOrNull
+    ) {
+        Path jobDir = tempRoot.resolve(job.jobId);
+        long committedBytes = 0L;
+        List<PublishRecord> publishedRecords = new ArrayList<>();
+        try {
+            long waitedMs = System.currentTimeMillis() - job.queuedAtMs;
+            if (waitedMs > config.queueWaitTimeoutSeconds() * 1000L) {
+                emitStatus(job.ownerUuid, job.jobId, "ERROR", "キュー待機タイムアウト", hint.title());
+                return;
+            }
+            if (job.cancelToken.isCancelled()) {
+                return;
+            }
+            Files.createDirectories(jobDir);
+            long deadlineMs = System.currentTimeMillis() + config.singleTimeoutSeconds() * 1000L;
+            QuotaManager.JobByteBudget jobBudget = quotaManager.newJobBudget(job.reservedBytes);
+
+            emitStatus(job.ownerUuid, job.jobId, "DOWNLOADING", "YouTube から候補を検索中...", hint.title());
+            ParsedEntry entry = searchFirstValidYouTubeEntry(
+                    job, jobDir, sanitizedQuery, hint, "", hint.coverUrl(), deadlineMs
+            );
+            if (job.cancelToken.isCancelled()) {
+                return;
+            }
+            if (entry == null) {
+                emitStatus(job.ownerUuid, job.jobId, "ERROR", "一致する公開音声が見つかりませんでした", hint.title());
+                return;
+            }
+            emitStatus(job.ownerUuid, job.jobId, "DOWNLOADING", "音声を取得中...", entry.title());
+            PublishRecord outcome = processSingleEntry(
+                    job, jobDir.resolve("item-0"), entry, deadlineMs, jobBudget, committedBytes
+            );
+            if (outcome == null) {
+                emitStatus(job.ownerUuid, job.jobId, "ERROR", "取り込みに失敗しました", entry.title());
+                return;
+            }
+            publishedRecords.add(outcome);
+            committedBytes += outcome.newDiskBytes();
+            if (job.finalized.compareAndSet(false, true)) {
+                try {
+                    quotaManager.commitReservation(job.jobId, committedBytes);
+                } catch (QuotaManager.QuotaExceededException qex) {
+                    rollbackPublishedRecords(job.ownerUuid, publishedRecords);
+                    emitStatus(job.ownerUuid, job.jobId, "ERROR", "容量確定に失敗しました: " + qex.reason(), entry.title());
+                    return;
+                }
+            }
+            List<TrackMeta> imported = List.of(outcome.track());
+            emitStatus(job.ownerUuid, job.jobId, "DONE", autoPlay ? "取込完了・再生開始" : "取り込み完了 (1曲)", outcome.track().title());
+            notifyCompleted(job.ownerUuid, imported, null, autoPlay, instanceIdOrNull);
+            if (logger != null) {
+                logger.info("jukebox search-ingest done job=" + job.jobId
+                        + " sub=" + job.ownerUuid
+                        + " bytes=" + committedBytes
+                        + " autoPlay=" + autoPlay);
+            }
+        } catch (QuotaManager.QuotaExceededException qex) {
+            emitStatus(job.ownerUuid, job.jobId, "ERROR", "容量上限超過のため中断しました", hint.title());
+        } catch (IngestTimeoutException tex) {
+            emitStatus(job.ownerUuid, job.jobId, "ERROR", "取り込みタイムアウト", hint.title());
+        } catch (Exception ex) {
+            emitStatus(job.ownerUuid, job.jobId, "ERROR", "取り込みエラー: " + ex.getClass().getSimpleName(), hint.title());
+            if (logger != null) {
+                logger.warning("jukebox search-ingest failed job=" + job.jobId
+                        + " sub=" + job.ownerUuid
+                        + " err=" + ex.getClass().getSimpleName());
             }
         } finally {
             if (job.finalized.compareAndSet(false, true)) {

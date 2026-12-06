@@ -24,7 +24,7 @@ $ErrorActionPreference = "Stop"
 if (($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu" -or $Scenario -eq "jukebox-hud-customizer") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   $TimeoutSec = 300
 }
-if (($Scenario -eq "jukebox-sub-import") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+if (($Scenario -eq "jukebox-sub-import" -or $Scenario -eq "jukebox-discover") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   $TimeoutSec = 420
 }
 if (($Scenario -eq "boss-models" -or $Scenario -eq "fishing-ui") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
@@ -1271,6 +1271,10 @@ try {
     }
     $Target = "C:\Users\12100f\Desktop\26.2"
   }
+  if ([string]::IsNullOrWhiteSpace($script:CoordSlot) -and -not [string]::IsNullOrWhiteSpace($Target)) {
+    $resolvedSlot = Resolve-CoordSlotForPath $Target
+    if ($resolvedSlot) { $script:CoordSlot = $resolvedSlot }
+  }
 
   Assert-NotProduction $Target
   if (-not (Test-Path -LiteralPath $Target)) {
@@ -1360,7 +1364,7 @@ try {
     }
     $script:ConfigItems += [pscustomobject]@{ Target = $coreCfg; Backup = $coreBackup; Sha = $coreSha }
   }
-  if ($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu" -or $Scenario -eq "jukebox-hud-customizer" -or $Scenario -eq "jukebox-sub-import") {
+  if ($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu" -or $Scenario -eq "jukebox-hud-customizer" -or $Scenario -eq "jukebox-sub-import" -or $Scenario -eq "jukebox-discover") {
     if (-not (Test-Path -LiteralPath $JukeboxSeedScript)) {
       throw "missing jukebox seed script: $JukeboxSeedScript"
     }
@@ -1369,7 +1373,7 @@ try {
     }
     $script:JukeboxSeedState = Join-Path $script:BackupDir "jukebox-seed-state.json"
     $seedArgs = @($JukeboxSeedScript, "seed", "--server", $script:TargetFull, "--state", $script:JukeboxSeedState, "--slot", $script:CoordSlot, "--server-port", [string]$script:ServerPort)
-    if ($Scenario -eq "jukebox-sub-import") {
+    if ($Scenario -eq "jukebox-sub-import" -or $Scenario -eq "jukebox-discover") {
       $seedArgs += "--empty-library"
     }
     & node @seedArgs
@@ -1454,6 +1458,13 @@ try {
   if (Test-Path -LiteralPath $combatPropsPath) {
     Remove-Item -LiteralPath $combatPropsPath -Force
     Write-Host "REMOVED stale $combatPropsPath"
+  }
+  if ($Scenario -eq "jukebox-discover") {
+    $jbSubsPath = Join-Path $BotRunDir "config\fugu-companion\jukebox-subscriptions.json"
+    if (Test-Path -LiteralPath $jbSubsPath) {
+      Remove-Item -LiteralPath $jbSubsPath -Force
+      Write-Host "REMOVED stale $jbSubsPath"
+    }
   }
 
   Write-Host "ARENA prep via RCON"
@@ -1549,7 +1560,7 @@ try {
         if ($cleanList -match ("(?:^|[\s,:])" + [regex]::Escape($BotUser) + "(?:$|[\s,])")) {
           $script:BotJoinedAt = (Get-Date).ToUniversalTime().ToString("o")
           Write-Host "BOT joined: $BotUser -> preparing survival kit and position"
-          $joinCmds = if ($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu" -or $Scenario -eq "jukebox-hud-customizer" -or $Scenario -eq "jukebox-sub-import") {
+          $joinCmds = if ($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu" -or $Scenario -eq "jukebox-hud-customizer" -or $Scenario -eq "jukebox-sub-import" -or $Scenario -eq "jukebox-discover") {
             @(
               "gamemode survival $BotUser",
               "clear $BotUser",
