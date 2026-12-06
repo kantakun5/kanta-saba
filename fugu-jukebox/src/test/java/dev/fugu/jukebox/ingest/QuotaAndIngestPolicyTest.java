@@ -98,13 +98,23 @@ class QuotaAndIngestPolicyTest {
         List<String> capped = policy.enforcePlaylistCap(rawEntries);
         assertEquals(49, capped.size()); // first 50 examined, 1 was file: -> 49 accepted, <= 50
 
-        // yt-dlp args include --ignore-config --no-exec --no-cookies --proxy and -- before URL
+        // yt-dlp args include --ignore-config --no-exec --no-cookies --no-cookies-from-browser --proxy and -- before URL (and never invalid --proto)
         List<String> ytArgs = IngestPolicy.buildSingleMetadataArgs("yt-dlp", "http://127.0.0.1:9999", "https://youtu.be/abc");
-        assertTrue(ytArgs.contains("--ignore-config"));
-        assertTrue(ytArgs.contains("--no-exec"));
-        assertTrue(ytArgs.contains("--no-cookies"));
+        List<String> searchArgs = IngestPolicy.buildSearchMetadataArgs("yt-dlp", "http://127.0.0.1:9999", "C418 Sweden");
+        List<String> playlistArgs = IngestPolicy.buildPlaylistMetadataArgs("yt-dlp", "http://127.0.0.1:9999", 20, "https://youtube.com/playlist?list=PL1");
+        List<String> dlArgs = IngestPolicy.buildDownloadAudioArgs("yt-dlp", "http://127.0.0.1:9999", 50_000_000L, "input.%(ext)s", "https://youtu.be/abc");
+        for (List<String> args : List.of(ytArgs, searchArgs, playlistArgs, dlArgs)) {
+            assertTrue(args.contains("--ignore-config"));
+            assertTrue(args.contains("--no-exec"));
+            assertTrue(args.contains("--no-cookies"));
+            assertTrue(args.contains("--no-cookies-from-browser"));
+            assertTrue(args.contains("--proxy"));
+            assertFalse(args.contains("--proto"), "yt-dlp does not support --proto");
+            assertEquals("--", args.get(args.size() - 2));
+        }
         assertTrue(ytArgs.contains("--no-playlist"));
-        assertEquals("--", ytArgs.get(ytArgs.size() - 2));
+        int fmtIdx = dlArgs.indexOf("-f");
+        assertTrue(fmtIdx >= 0 && dlArgs.get(fmtIdx + 1).contains("protocol^=http"));
 
         // ffmpeg args MUST include -protocol_whitelist file,pipe and -nostdin
         List<String> ffArgs = IngestPolicy.buildFfmpegTranscodeArgs(
@@ -130,5 +140,33 @@ class QuotaAndIngestPolicyTest {
         Map<String, String> env = ProcessTreeRunner.buildSanitizedEnvironment(tempDir);
         assertEquals(tempDir.toAbsolutePath().normalize().toString(), env.get("TEMP"));
         assertFalse(env.containsKey("FUGU_MEDIA_SECRET"));
+    }
+
+    @Test
+    void jukeboxConfigSafelyUpgradesLegacyV1AllowedHostsWithoutOverridingCustomConfigs(@TempDir Path tempDir) {
+        org.bukkit.configuration.file.YamlConfiguration legacyV1 = new org.bukkit.configuration.file.YamlConfiguration();
+        legacyV1.set("ingest.allowed-hosts", List.of(
+                "youtube.com", "youtu.be", "music.youtube.com",
+                "soundcloud.com", "nicovideo.jp", "bandcamp.com"
+        ));
+        dev.fugu.jukebox.config.JukeboxConfig upgraded = dev.fugu.jukebox.config.JukeboxConfig.fromBukkit(legacyV1, tempDir);
+        assertTrue(upgraded.allowedHosts().contains("open.spotify.com"));
+        assertTrue(upgraded.allowedHosts().contains("music.apple.com"));
+
+        org.bukkit.configuration.file.YamlConfiguration customV1 = new org.bukkit.configuration.file.YamlConfiguration();
+        customV1.set("ingest.allowed-hosts", List.of("youtube.com", "youtu.be"));
+        dev.fugu.jukebox.config.JukeboxConfig customRes = dev.fugu.jukebox.config.JukeboxConfig.fromBukkit(customV1, tempDir);
+        assertFalse(customRes.allowedHosts().contains("open.spotify.com"));
+        assertFalse(customRes.allowedHosts().contains("music.apple.com"));
+
+        org.bukkit.configuration.file.YamlConfiguration explicitV2 = new org.bukkit.configuration.file.YamlConfiguration();
+        explicitV2.set("config-version", 2);
+        explicitV2.set("ingest.allowed-hosts", List.of(
+                "youtube.com", "youtu.be", "music.youtube.com",
+                "soundcloud.com", "nicovideo.jp", "bandcamp.com"
+        ));
+        dev.fugu.jukebox.config.JukeboxConfig explicitRes = dev.fugu.jukebox.config.JukeboxConfig.fromBukkit(explicitV2, tempDir);
+        assertFalse(explicitRes.allowedHosts().contains("open.spotify.com"));
+        assertFalse(explicitRes.allowedHosts().contains("music.apple.com"));
     }
 }

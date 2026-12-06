@@ -1,7 +1,7 @@
 Fugu client setup (one click)
 =============================
 
-This server needs Minecraft 26.2 + Fabric + Fugu Companion.
+Fugu Companion (Minecraft 26.2 + Fabric) is REQUIRED to join this server (vanilla clients cannot join).
 Download the zip from https://www.knt5.com/#install
 then double-click Install.bat.
 

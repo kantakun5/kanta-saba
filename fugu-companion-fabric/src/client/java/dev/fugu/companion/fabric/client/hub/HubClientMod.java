@@ -21,6 +21,7 @@ public final class HubClientMod {
     private static final int HELLO_MAX_RETRIES = 12;
     private static final int HELLO_RETRY_INTERVAL_TICKS = 10;
     private static final long OPEN_DEBOUNCE_MS = 250L;
+    private static final long PENDING_SELECT_TTL_MS = 5_000L;
 
     private static final HubMenuState STATE = new HubMenuState();
     private static volatile boolean initialized;
@@ -29,6 +30,8 @@ public final class HubClientMod {
     private static int helloRetriesRemaining;
     private static int helloRetryTicks;
     private static long lastOpenRequestMs;
+    private static String pendingSelectEntryId;
+    private static long pendingSelectExpiresAtMs;
 
     private HubClientMod() {}
 
@@ -63,6 +66,7 @@ public final class HubClientMod {
         if (!initialized) {
             return;
         }
+        clearPendingSelect();
         STATE.resetOnDisconnect();
         helloRetriesRemaining = HELLO_MAX_RETRIES;
         helloRetryTicks = 0;
@@ -79,6 +83,7 @@ public final class HubClientMod {
         }
         helloRetriesRemaining = 0;
         helloRetryTicks = 0;
+        clearPendingSelect();
         STATE.resetOnDisconnect();
         if (client != null && client.gui != null && client.gui.screen() instanceof HubMenuScreen) {
             client.gui.setScreen(null);
@@ -89,6 +94,7 @@ public final class HubClientMod {
         if (!initialized || client == null) {
             return;
         }
+        clearPendingSelect();
         if (client.gui != null && client.gui.screen() instanceof HubMenuScreen) {
             client.gui.setScreen(null);
         }
@@ -124,6 +130,21 @@ public final class HubClientMod {
     }
 
     public static boolean requestOpenMenu(Minecraft client) {
+        return requestOpenMenuEntry(client, null, null);
+    }
+
+    public static boolean requestOpenMenuEntry(Minecraft client, String entryId) {
+        return requestOpenMenuEntry(client, entryId, null);
+    }
+
+    /**
+     * Requests opening {@code /menu}, optionally focusing {@code entryId} directly once the server
+     * snapshot arrives. Runs {@code beforeSend} (for example, closing an open container) only after
+     * connection and debounce checks pass. Falls back to the legacy command when the Hub channel is
+     * unavailable or cannot send.
+     */
+    public static boolean requestOpenMenuEntry(
+            Minecraft client, String entryId, Runnable beforeSend) {
         if (client == null || client.player == null || client.player.connection == null) {
             return false;
         }
@@ -132,12 +153,42 @@ public final class HubClientMod {
             return false;
         }
         lastOpenRequestMs = now;
+        if (beforeSend != null) {
+            beforeSend.run();
+        }
+        String target = (entryId == null || entryId.isBlank()) ? null : entryId.trim();
         if (STATE.isServerSupported()) {
-            HubNetworking.sendOpenRequest();
+            if (target != null) {
+                pendingSelectEntryId = target;
+                pendingSelectExpiresAtMs = now + PENDING_SELECT_TTL_MS;
+            } else {
+                clearPendingSelect();
+            }
+            if (!HubNetworking.sendOpenRequest()) {
+                clearPendingSelect();
+                sendFallbackCommand(client, target);
+            }
+        } else {
+            clearPendingSelect();
+            sendFallbackCommand(client, target);
+        }
+        return true;
+    }
+
+    private static void sendFallbackCommand(Minecraft client, String target) {
+        if (client == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        if ("craftlevel".equals(target)) {
+            client.player.connection.sendCommand("craftlevel");
         } else {
             client.player.connection.sendCommand("menu");
         }
-        return true;
+    }
+
+    private static void clearPendingSelect() {
+        pendingSelectEntryId = null;
+        pendingSelectExpiresAtMs = 0L;
     }
 
     public static void onS2cBytes(Minecraft client, byte[] bytes) {
@@ -157,13 +208,23 @@ public final class HubClientMod {
             }
             case HubMenuModel.OpenMenu open -> {
                 STATE.applyOpenMenu(open.snapshot());
+                String focusId = pendingSelectEntryId;
+                long expiresAt = pendingSelectExpiresAtMs;
+                clearPendingSelect();
+                boolean focused =
+                        focusId != null
+                                && System.currentTimeMillis() <= expiresAt
+                                && STATE.focusEntry(focusId);
                 helloRetriesRemaining = 0;
                 if (client != null && client.gui != null) {
                     if (client.gui.screen() instanceof HubMenuScreen screen) {
                         screen.onSnapshotUpdated();
+                        if (focused) {
+                            screen.focusCurrentSelectionOnNarrow();
+                        }
                     } else {
                         client.mouseHandler.releaseMouse();
-                        client.gui.setScreen(new HubMenuScreen());
+                        client.gui.setScreen(new HubMenuScreen(focused));
                     }
                 }
             }

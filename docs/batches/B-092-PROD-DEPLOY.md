@@ -6,7 +6,7 @@
 
 このバッチは機能を足さない。検証まで終わったものを、本番へまとめて移す。
 
-> **P0注意（2026-10-24）:** `companion-required=true` はまだ使えない。クライアントの `hello` は PLAY 入場後に送られるが、サーバーは CONFIGURE 中に待つため、true にすると Companion 利用者も全員 `MISSING_MOD` で切断される。当面は false。configuration-phase hello の実装は別バッチ。
+> **P0注意（2026-12-06 方針更新）:** 方針は **参加に Fugu Companion（Fabric 26.2 Mod）必須（`companion-required: true`）**（バニラ未導入では参加不可）。別セッション `B-200`（configuration-phase hello ゲート）が `main` 統合・検証済みであることを確認して `true` へ切り替える（未統合の過渡期のみ、設定ファイルだけ先行して `true` にすると Companion 利用者も切断・fail-open されるため一時的に `false`）。
 >
 > **P0注意（2026-10-25）:** B-106 で Trade / link-required / LevelledMobs のP0は直した。**B-107（stage停止・config保持・lock検証・preflight実走・live-test -Stage）も CLOSED**。本番 stage はユーザーの明示 OK 待ち。
 
@@ -14,7 +14,7 @@
 
 全部のスイッチを付けてステージする。そのあと設定を入れる。
 
-- `companion-required: false`（当面。**configuration-phase hello が未実装**のため、true にすると Companion 利用者も全員キックされる。実装後に true へ切り替える）
+- 方針は **参加に Fugu Companion 必須（`companion-required: true`）**。別セッション `B-200`（configuration-phase hello ゲート）が `main` 統合・検証済みであることを確認して `true` へ切り替える（未統合の過渡期のみ、設定ファイルだけ先行して `true` にすると Companion 利用者も切断・fail-open されるため一時的に `false`）
 - Discord とつないだ人だけ入れる（`link-required: true`。DiscordSRV 未attach＋allowlist空の間は B-106 の fail-open でキックしない。attach 後に enforcement 開始）
 - 本番に Kimi のキーを置く。親がコピーする。値は印刷しない
 - 画像の仕組みを playit で公開する（B-091 の手順）
@@ -71,7 +71,7 @@
 |------|----------|
 | 0 | B-081〜B-098 が CLOSED。ユーザーが「本番へ載せてよい」と言う。この一言が無いときは止める |
 | 1 | 検証と同じスイッチで、本番 Target へ stage する。プレイヤー DB は含めない |
-| 2 | 同じ日に `companion-required: false`（configuration-phase hello 実装まで。true は全員キック）と `link-required: true` |
+| 2 | 同じ日に **`companion-required: true`**（`B-200` の configuration-phase hello が `main` 統合・検証済みであることを確認して切替。未統合の過渡期のみ誤切断・fail-open 回避のため一時的に `false`）と `link-required: true` |
 | 3 | 親が Kimi のキーを本番の `plugins/FuguDiscordHub/kimi-api-key.txt` へコピーする。コマンドの出力に中身を出さない |
 | 4 | gateway の合言葉は B-091 のファイル経由。playit の TCP を gateway の待受へ向ける。ゲーム用トンネルとは別。`start-gateway.bat` の `--pack-root "%~dp0packs"` と、`FuguSoundboard` の `gateway-pack-path: media-gateway/packs/FuguSoundboardPack.zip` / `public-base-url: http://<gateway公開URL>/packs` を合わせる |
 | 5 | Companion の packwiz ピンとインストーラを `FuguCompanion-0.1.6-S9.jar` に合わせる（`pins.json`、installer-manifest、packwiz、patchnotes の latest を作り直す） |
@@ -119,7 +119,7 @@ B-092 の前に、次を本番へ入れる。値は画面に出さない。
 
 本番で親が見るもの:
 
-- サーバーが起動し、`link-required` が true。`companion-required` は false のまま（true は configuration-phase hello 実装後）
+- サーバーが起動し、`link-required` が true。方針は **参加に Fugu Companion 必須（`companion-required: true`）** であり、`B-200`（configuration-phase hello）が `main` 統合・検証済みなら `true` を確認（未統合の過渡期のみ、Companion 利用者の誤切断・fail-open 回避のため一時的に `false`）
 - `/difficulty setday` のあとで rules を置いたこと
 - キーファイルが本番にあり、中身を表示していないこと
 
