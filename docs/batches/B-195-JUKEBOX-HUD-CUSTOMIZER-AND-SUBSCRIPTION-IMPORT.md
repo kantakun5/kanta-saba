@@ -69,6 +69,21 @@
 ## 5. 検証ゲート
 
 - 全 6 モジュール単体テスト（`fugu-jukebox-core`, `fugu-jukebox`, `fugu-companion-client`, `fugu-companion-fabric` jukebox/hub, `fugu-command-hub`, `fugu-core-plugin`）100% PASS。
-- 独立パトロール A R2 ＆ 独立パトロール B とも `GO`。
-- 検証スロット予約経由で `real-client-test.ps1 -Scenario jukebox-hud-customizer` 2 回連続 PASS（全 6 カット >10KB・独立 Visual QA 合格）。
+- 独立パトロール A R3 ＆ 独立パトロール B R3 とも `GO`（0/0/0）。
+- 検証スロット予約経由で `real-client-test.ps1 -Scenario jukebox-hud-customizer` 2 回連続 PASS（全 7 カット >10KB・独立 Visual QA R2 7/7 PASS）。
 - `merge` リース取得＋`check-main-clean` 経由で `main` へ安全マージ。
+
+---
+
+## 6. 追補: Part B 実機検証（Spotify / Apple Music ライブ自動インポート）＆実機発見バグ修正
+
+- **実機事前検証で発見した P0 バグの修正 (`fugu-jukebox`)**:
+  1. `IngestPolicy` の `yt-dlp` 引数ビルダー 4 箇所に存在しないオプション `--proto https,http` が入っており、実機 `yt-dlp.exe` が即座に `no such option: --proto` で失敗していた問題を修正。`--proto` を撤去し、`--no-cookies-from-browser` を追加、`buildDownloadAudioArgs` は `-f bestaudio[protocol^=http]/best[protocol^=http]`＋`SafeEgressProxy` で HTTP(S) のみへ厳格制限。
+  2. 既存サーバーの旧 `config.yml`（`config-version` 未設定かつ旧 6 ホスト既定値のまま）で `open.spotify.com` / `music.apple.com` が拒否される問題を修正。`config-version: 2` を導入し、未改変の旧 6 ホスト設定のみ安全に `open.spotify.com` / `music.apple.com` を自動追加（管理者カスタム設定や `config-version: 2` 明示設定は上書きしない）。
+- **Part B 実クライアント OpenGL 5 カット検証 (`jukebox-sub-import`)**:
+  - `08-sub-import-spotify-url-box.png`: `/jb` Tab 1 URL 欄へ公開 Spotify 曲 URL 入力状態
+  - `09-sub-import-live-progress.png`: `単曲追加` 実行直後のライブ取り込み進捗ステータス帯
+  - `10-sub-import-library-spotify-apple.png`: 公開 Spotify 曲＋公開 Apple Music 曲＋公開 Apple Music 4 曲 EP の全曲実取り込み後ライブラリ一覧
+  - `11-sub-import-auto-album-tab.png`: Apple Music 4 曲 EP から自動生成された Tab 2 アルバム＆収録曲一覧
+  - `12-sub-import-now-playing-hud.png`: Spotify URL から実取り込みした楽曲の実再生＋実ジャケット＋リアルタイム 16 本 FFT 波形付き `WOOD_JUKEBOX` HUD
+- **統合ギャラリー**: Part A 7 カット（`01`〜`07`）＋ Part B 5 カット（`08`〜`12`）＝計 12 カットを `docs/audits/2026-12-06-B-195-evidence-shots/gallery.html` へ一覧化し、2 回連続 PASS・独立パトロール・独立マルチモーダル Visual QA 合格をもって完了とする。

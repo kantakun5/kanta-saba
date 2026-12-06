@@ -50,3 +50,24 @@
   - [05-hud-style-compact-bar.png](2026-12-06-B-195-evidence-shots/05-hud-style-compact-bar.png) — `OK`（`Midnight Groove` フル表示・文字幅フィット `自分` ピル・ミニ波形）
   - [06-hud-style-slim-seek.png](2026-12-06-B-195-evidence-shots/06-hud-style-slim-seek.png) — `OK`（超スリムチャコールピル・金アクセント・シークバー）
   - [07-jukebox-tab4-hud-edit-btn.png](2026-12-06-B-195-evidence-shots/07-jukebox-tab4-hud-edit-btn.png) — `OK`（`/jb` Tab 4 4 ボタン整列・羊皮紙濃インク時間表記）
+
+---
+
+## 4. 追補: Part B 実機ライブ検証（Spotify / Apple Music 公開 URL 自動インポート 5 カット × 2 回連続 PASS）＆実機発見バグ修正
+
+- **実機事前検証で発見・修正した P0 不具合 (`fugu-jukebox`)**:
+  1. `IngestPolicy` の `yt-dlp` 引数ビルダー 4 箇所に存在しない `--proto https,http` が渡されており実機 `yt-dlp.exe (2026.08.19)` が `no such option: --proto` で即失敗する不具合を修正（`--proto` 撤去、`--no-cookies-from-browser` 追加、`buildDownloadAudioArgs` を `-f bestaudio[protocol^=http]/best[protocol^=http]` へ厳格化）。
+  2. 既存サーバーの旧 `config.yml`（`config-version` 未設定かつ旧 6 ホスト既定値のまま）で `open.spotify.com` / `music.apple.com` が拒否される移行ギャップを `config-version: 2` 安全自動アップグレード（カスタム許可リストおよび明示 `config-version >= 2` は非上書き）で解消。
+- **配備 JAR SHA-256（`slot-3`）**: `FuguJukebox.jar` = `BC17BFFE6FA3C1258128776260441676D6C5BF4D3D44FA26FA4890B27DEBE0E3`
+- **単体テスト**: `:fugu-jukebox-core:test` / `:fugu-jukebox:test` / `:fugu-companion-fabric:compileClientJava` / `:compileClientBotJava` 全 PASS（0 fail）
+- **独立コードパトロール（`gemini-4-neon-high`）**: **`GO`**（P0: 0 / P1: 0 / P2: 7 軽微提案のみ）
+- **実クライアント OpenGL 5 カット検証（`jukebox-sub-import`・実外部 Spotify + Apple Music ライブ取得・2 回連続 PASS）**:
+  - Run 1 (`20261206-225811-slot-3-p37056-jukebox-sub-import`): `CLIENT exit=0`, `reportPass=True`, `screenshots=5`, `tracks=6`, `albums=1`, `fuguErrors=0`, `properties/ops match=True`, `JUKEBOX_CLEANUP ok`
+  - Run 2 (`20261206-230508-slot-3-p23716-jukebox-sub-import`): `CLIENT exit=0`, `reportPass=True`, `screenshots=5`, `tracks=6`, `albums=1`, `fuguErrors=0`, `properties/ops match=True`, `JUKEBOX_CLEANUP ok`
+- **独立マルチモーダル Visual QA（`gemini-4-neon-high`・全 5 枚ピクセル目視）**: **`PASS`（全 5 カット `OK`・P0: 0 / P1: 0）**
+  - [08-sub-import-spotify-url-box.png](2026-12-06-B-195-evidence-shots/08-sub-import-spotify-url-box.png) — `OK`（`/jb` Tab 1 URL 欄に公開 Spotify 曲 URL `open.spotify.com/track/...` を入力表示）
+  - [09-sub-import-live-progress.png](2026-12-06-B-195-evidence-shots/09-sub-import-live-progress.png) — `OK`（羊皮紙ステータス帯に `取得中 — Spotify から曲情報を取得中...` ライブ表示）
+  - [10-sub-import-library-spotify-apple.png](2026-12-06-B-195-evidence-shots/10-sub-import-library-spotify-apple.png) — `OK`（Spotify 曲 `Subwoofer Lullaby`＋Apple Music 曲 `Sweden`＋Apple Music 4 曲 EP 全 6 曲が公式ジャケット画像・曲長・`Samuel Åberg` 文字化けなしで整列）
+  - [11-sub-import-auto-album-tab.png](2026-12-06-B-195-evidence-shots/11-sub-import-auto-album-tab.png) — `OK`（Tab 2 に自動作成された Apple Music EP アルバム＆1〜4 番収録曲が重なりゼロで整列）
+  - [12-sub-import-now-playing-hud.png](2026-12-06-B-195-evidence-shots/12-sub-import-now-playing-hud.png) — `OK`（Spotify 取込曲 `Subwoofer Lullaby - C418` を設置ジュークボックスで実再生・回転公式ジャケット＋`WOOD_JUKEBOX` HUD＋16 本 FFT 波形表示）
+- **12 カット統合ギャラリー**: [gallery.html](2026-12-06-B-195-evidence-shots/gallery.html)（Part A 7 枚 + Part B 5 枚）

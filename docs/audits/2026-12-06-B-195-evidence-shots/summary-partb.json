@@ -1,0 +1,168 @@
+{
+    "scenario":  "jukebox-sub-import",
+    "slot":  "slot-3",
+    "target":  "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-3",
+    "serverPort":  1125,
+    "rconPort":  25577,
+    "botUser":  "fugubot1",
+    "timeoutSec":  420,
+    "pass":  true,
+    "timedOut":  false,
+    "botPrepared":  true,
+    "botJoinedAt":  "2026-12-06T14:05:51.8431921Z",
+    "clientExitCode":  0,
+    "reportFound":  true,
+    "reportPass":  true,
+    "reportError":  null,
+    "report":  {
+                   "scenario":  "jukebox-sub-import",
+                   "pass":  true,
+                   "status":  "PASS",
+                   "user":  "fugubot1",
+                   "target":  "127.0.0.1:1125",
+                   "error":  null,
+                   "startedAtMs":  1796565944943,
+                   "finishedAtMs":  1796566071083,
+                   "elapsedMs":  126140,
+                   "metrics":  {
+                                   "screenshotCount":  5,
+                                   "importedTracksCount":  6,
+                                   "importedAlbumsCount":  1,
+                                   "spotifyTrackId":  "trk_6ea6774ac666"
+                               },
+                   "steps":  [
+                                 {
+                                     "name":  "08_sub_import_spotify_url_box",
+                                     "status":  "PASS",
+                                     "detail":  "Spotify public track URL entered in Jukebox Tab 1 URL box",
+                                     "durationMs":  8932
+                                 },
+                                 {
+                                     "name":  "09_sub_import_live_progress",
+                                     "status":  "PASS",
+                                     "detail":  "Live Spotify ingest progress strip: DOWNLOADING / YouTube から候補を検索中... / Subwoofer Lullaby",
+                                     "durationMs":  308
+                                 },
+                                 {
+                                     "name":  "live_spotify_track_imported",
+                                     "status":  "PASS",
+                                     "detail":  "Imported Spotify track: Subwoofer Lullaby - C418 (id=trk_6ea6774ac666)",
+                                     "durationMs":  25490
+                                 },
+                                 {
+                                     "name":  "live_apple_song_imported",
+                                     "status":  "PASS",
+                                     "detail":  "Imported Apple Music song: Sweden - C418 (tracks=2)",
+                                     "durationMs":  13404
+                                 },
+                                 {
+                                     "name":  "live_apple_ep_imported",
+                                     "status":  "PASS",
+                                     "detail":  "Auto-imported Apple Music EP album=\u0027Minecraft: The Wild Update (Original Game Soundtrack) - EP\u0027 (4 tracks; total tracks=6)",
+                                     "durationMs":  75223
+                                 },
+                                 {
+                                     "name":  "10_sub_import_library_spotify_apple",
+                                     "status":  "PASS",
+                                     "detail":  "Tab 1 library showing 6 live-imported Spotify \u0026 Apple Music tracks",
+                                     "durationMs":  498
+                                 },
+                                 {
+                                     "name":  "11_sub_import_auto_album_tab",
+                                     "status":  "PASS",
+                                     "detail":  "Tab 2 showing auto-created Apple Music EP album (1 album)",
+                                     "durationMs":  552
+                                 },
+                                 {
+                                     "name":  "12_sub_import_now_playing_hud",
+                                     "status":  "PASS",
+                                     "detail":  "Live playback of Spotify-imported track with real cover art \u0026 16-bar FFT waveform in WOOD_JUKEBOX HUD",
+                                     "durationMs":  1290
+                                 },
+                                 {
+                                     "name":  "cleanup_and_verify",
+                                     "status":  "PASS",
+                                     "detail":  "5 Part B screenshots verified (\u003e10KB), tracks=6, albums=1",
+                                     "durationMs":  443
+                                 }
+                             ],
+                   "screenshots":  [
+                                       {
+                                           "name":  "08-sub-import-spotify-url-box.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\curious-meadow\\distribution\\spikes\\evidence\\real-client\\20261206-230508-slot-3-p23716-jukebox-sub-import\\08-sub-import-spotify-url-box.png",
+                                           "bytes":  233996
+                                       },
+                                       {
+                                           "name":  "09-sub-import-live-progress.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\curious-meadow\\distribution\\spikes\\evidence\\real-client\\20261206-230508-slot-3-p23716-jukebox-sub-import\\09-sub-import-live-progress.png",
+                                           "bytes":  230028
+                                       },
+                                       {
+                                           "name":  "10-sub-import-library-spotify-apple.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\curious-meadow\\distribution\\spikes\\evidence\\real-client\\20261206-230508-slot-3-p23716-jukebox-sub-import\\10-sub-import-library-spotify-apple.png",
+                                           "bytes":  180277
+                                       },
+                                       {
+                                           "name":  "11-sub-import-auto-album-tab.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\curious-meadow\\distribution\\spikes\\evidence\\real-client\\20261206-230508-slot-3-p23716-jukebox-sub-import\\11-sub-import-auto-album-tab.png",
+                                           "bytes":  148355
+                                       },
+                                       {
+                                           "name":  "12-sub-import-now-playing-hud.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\curious-meadow\\distribution\\spikes\\evidence\\real-client\\20261206-230508-slot-3-p23716-jukebox-sub-import\\12-sub-import-now-playing-hud.png",
+                                           "bytes":  284657
+                                       }
+                                   ]
+               },
+    "screenshotCount":  5,
+    "screenshots":  [
+                        {
+                            "name":  "08-sub-import-spotify-url-box.png",
+                            "bytes":  233996,
+                            "relativePath":  "08-sub-import-spotify-url-box.png"
+                        },
+                        {
+                            "name":  "09-sub-import-live-progress.png",
+                            "bytes":  230028,
+                            "relativePath":  "09-sub-import-live-progress.png"
+                        },
+                        {
+                            "name":  "10-sub-import-library-spotify-apple.png",
+                            "bytes":  180277,
+                            "relativePath":  "10-sub-import-library-spotify-apple.png"
+                        },
+                        {
+                            "name":  "11-sub-import-auto-album-tab.png",
+                            "bytes":  148355,
+                            "relativePath":  "11-sub-import-auto-album-tab.png"
+                        },
+                        {
+                            "name":  "12-sub-import-now-playing-hud.png",
+                            "bytes":  284657,
+                            "relativePath":  "12-sub-import-now-playing-hud.png"
+                        }
+                    ],
+    "logOffset":  33644,
+    "serverErrorCount":  0,
+    "serverFuguErrorCount":  0,
+    "excludedKnownVerifyErrorCount":  0,
+    "serverErrorLines":  [
+
+                         ],
+    "restoredFromPrevious":  false,
+    "previousRestoreOk":  false,
+    "exposureNote":  "no tunnel config pointed at port 1125",
+    "restore":  {
+                    "opsSha256After":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "restoreOk":  true,
+                    "opsSha256Before":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "opsJsonMatch":  true,
+                    "propertiesSha256Before":  "222408311e20d9d9744b737a0b5e9aea69fc0f5a88d8577c10217e3b90e341cd",
+                    "error":  null,
+                    "propertiesSha256After":  "222408311e20d9d9744b737a0b5e9aea69fc0f5a88d8577c10217e3b90e341cd",
+                    "propertiesByteMatch":  true,
+                    "attempted":  true
+                },
+    "fatalError":  null,
+    "finishedAt":  "2026-12-06T14:07:57.8773399Z"
+}
