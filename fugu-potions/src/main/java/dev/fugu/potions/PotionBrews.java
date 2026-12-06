@@ -38,7 +38,6 @@ final class PotionBrews {
             }
             String ingredientKey = offer.ingredient();
             if (ingredientKey == null || ingredientKey.isEmpty()) {
-                plugin.getLogger().warning("brew ingredient missing kind=" + offer.kindId());
                 continue;
             }
             if (!used.add(ingredientKey)) {

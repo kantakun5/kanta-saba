@@ -701,15 +701,22 @@ class CoreHubPanelProviderTest {
         CoreHubPanelProvider provider =
                 new CoreHubPanelProvider(runtime, new CoreHubPanelProvider.MailboxFormatter(2));
 
-        // Non-OP HUD: 2 toggles only, toggle_perf blocked
+        // Non-OP HUD: 2 toggles + open_hud_editor, toggle_perf blocked
         HubPanelView hudNonOp =
                 provider.inspect(HubPanelRequest.inspect(PLAYER_UUID, "Taro", "hud")).join();
         assertValidActionTokens(hudNonOp);
-        assertEquals(2, hudNonOp.actions().size());
+        assertEquals(3, hudNonOp.actions().size());
+        assertEquals(CoreHubPanelProvider.ACTION_OPEN_HUD_EDITOR, hudNonOp.actions().get(2).id());
+        assertEquals("配置・編集", hudNonOp.actions().get(2).label());
         HubPanelView perfDenied =
                 provider.act(HubPanelRequest.action(PLAYER_UUID, "Taro", "hud", "toggle_perf")).join();
         assertEquals(HubPanelView.TONE_DANGER, perfDenied.noticeTone());
         assertTrue(runtime.hudPerf, "non-OP must not mutate perf toggle");
+
+        HubPanelView openEditorFallback =
+                provider.act(HubPanelRequest.action(PLAYER_UUID, "Taro", "hud", "open_hud_editor")).join();
+        assertEquals(HubPanelView.TONE_INFO, openEditorFallback.noticeTone());
+        assertEquals("HUD配置・再生バーデザイン編集は専用クライアント導入時に利用できます", openEditorFallback.notice());
 
         HubPanelView toggledMoney =
                 provider.act(HubPanelRequest.action(PLAYER_UUID, "Taro", "hud", "toggle_money")).join();
@@ -721,10 +728,11 @@ class CoreHubPanelProviderTest {
         assertEquals(HubPanelView.TONE_OK, toggledStats.noticeTone());
         assertEquals("OFF", toggledStats.metrics().get(1).value());
 
-        // OP HUD shows 3 toggles and allows toggle_perf
+        // OP HUD shows 3 toggles + open_hud_editor and allows toggle_perf
         runtime.op = true;
         HubPanelView hudOp = provider.inspect(HubPanelRequest.inspect(PLAYER_UUID, "Taro", "hud")).join();
-        assertEquals(3, hudOp.actions().size());
+        assertEquals(4, hudOp.actions().size());
+        assertEquals(CoreHubPanelProvider.ACTION_OPEN_HUD_EDITOR, hudOp.actions().get(3).id());
         HubPanelView toggledPerf =
                 provider.act(HubPanelRequest.action(PLAYER_UUID, "Taro", "hud", "toggle_perf")).join();
         assertEquals(HubPanelView.TONE_OK, toggledPerf.noticeTone());

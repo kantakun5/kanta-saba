@@ -91,6 +91,7 @@ class JukeboxUiLabelsTest {
         assertEquals("同期解除", JukeboxUiLabels.BTN_SYNC_STOP);
         assertEquals("曲を取得", JukeboxUiLabels.BTN_GRAB);
         assertEquals("取得して再生", JukeboxUiLabels.BTN_GRAB_PLAY);
+        assertEquals("再生バー編集", JukeboxUiLabels.BTN_HUD_EDIT);
     }
 
     @Test

@@ -15,7 +15,17 @@ public enum PotionKind {
     POOP_SMELL("poop_smell"),
     POOP_SLIP("poop_slip"),
     FOV_WIDE("fov_wide"),
-    FOV_NARROW("fov_narrow");
+    FOV_NARROW("fov_narrow"),
+    MAGNET("magnet"),
+    ORE_SONAR("ore_sonar"),
+    MOON_LEAP("moon_leap"),
+    DASH_WIND("dash_wind"),
+    DECOY_CLONE("decoy_clone"),
+    RAINBOW_AURA("rainbow_aura"),
+    TITAN_REACH("titan_reach"),
+    FEATHER_STEP("feather_step"),
+    DOUBLE_XP("double_xp"),
+    MYSTERY_BREW("mystery_brew");
 
     private final String id;
 

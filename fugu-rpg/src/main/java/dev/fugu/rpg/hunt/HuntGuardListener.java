@@ -7,7 +7,12 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockExplodeEvent;
+import org.bukkit.event.block.BlockFadeEvent;
+import org.bukkit.event.block.BlockFromToEvent;
+import org.bukkit.event.block.BlockIgniteEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.block.EntityBlockFormEvent;
 import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.event.entity.EntityCombustEvent;
 import org.bukkit.event.entity.EntityMountEvent;
@@ -19,7 +24,7 @@ import org.bukkit.event.player.PlayerPortalEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.player.PlayerToggleFlightEvent;
 
-/** Keep the hunt inside the pit: fire, flight, blocks, pearls. */
+/** Keep the hunt and Colosseum safe: fire, flight, blocks, pearls, liquids, Frost Walker. */
 public final class HuntGuardListener implements Listener {
     private final HuntService hunt;
 
@@ -40,7 +45,7 @@ public final class HuntGuardListener implements Listener {
         if (!(event.getEntity() instanceof Player player) || !event.isGliding()) {
             return;
         }
-        if (hunt.active() && hunt.isParticipant(player.getUniqueId()) && HuntService.guarded(player)) {
+        if (shouldRestrictMovement(player)) {
             event.setCancelled(true);
             player.setGliding(false);
         }
@@ -48,10 +53,11 @@ public final class HuntGuardListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onFly(PlayerToggleFlightEvent event) {
-        if (event.isFlying() && hunt.active() && hunt.isParticipant(event.getPlayer().getUniqueId()) && HuntService.guarded(event.getPlayer())) {
+        Player player = event.getPlayer();
+        if (event.isFlying() && shouldRestrictMovement(player)) {
             event.setCancelled(true);
-            event.getPlayer().setAllowFlight(false);
-            event.getPlayer().setFlying(false);
+            player.setAllowFlight(false);
+            player.setFlying(false);
         }
     }
 
@@ -95,7 +101,8 @@ public final class HuntGuardListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onTeleport(PlayerTeleportEvent event) {
-        if (!hunt.active() || !hunt.isParticipant(event.getPlayer().getUniqueId()) || !HuntService.guarded(event.getPlayer())) {
+        Player player = event.getPlayer();
+        if (!shouldRestrictMovement(player)) {
             return;
         }
         PlayerTeleportEvent.TeleportCause cause = event.getCause();
@@ -107,10 +114,11 @@ public final class HuntGuardListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onPortal(PlayerPortalEvent event) {
-        if (!hunt.active() || !hunt.isParticipant(event.getPlayer().getUniqueId()) || !HuntService.guarded(event.getPlayer())) {
+        Player player = event.getPlayer();
+        if (!shouldRestrictMovement(player)) {
             return;
         }
-        if (hunt.inArena(event.getPlayer().getLocation(), 2.0)) {
+        if (hunt.inArena(player.getLocation(), 2.0) || hunt.isProtectedColosseum(player.getLocation())) {
             event.setCancelled(true);
         }
     }
@@ -120,17 +128,18 @@ public final class HuntGuardListener implements Listener {
         if (!(event.getEntity() instanceof Player player)) {
             return;
         }
-        if (hunt.active() && hunt.isParticipant(player.getUniqueId()) && HuntService.guarded(player) && hunt.inArena(player.getLocation(), 2.0)) {
+        if (hunt.active()
+                && hunt.isParticipant(player.getUniqueId())
+                && HuntService.guarded(player)
+                && hunt.inArena(player.getLocation(), 2.0)) {
             event.setCancelled(true);
         }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onSpawn(CreatureSpawnEvent event) {
-        if (!hunt.active()) {
-            return;
-        }
-        if (!hunt.inArena(event.getLocation(), 2.0)) {
+        boolean inColosseum = hunt.isProtectedColosseum(event.getLocation());
+        if (!inColosseum && (!hunt.active() || !hunt.inArena(event.getLocation(), 2.0))) {
             return;
         }
         if (hunt.isHuntEntity(event.getEntity())) {
@@ -144,12 +153,63 @@ public final class HuntGuardListener implements Listener {
         event.setCancelled(true);
     }
 
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBlockExplode(BlockExplodeEvent event) {
+        if (hunt.isProtectedColosseum(event.getBlock().getLocation())) {
+            event.blockList().clear();
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBlockFromTo(BlockFromToEvent event) {
+        if (hunt.isProtectedColosseum(event.getBlock().getLocation())
+                || hunt.isProtectedColosseum(event.getToBlock().getLocation())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBlockIgnite(BlockIgniteEvent event) {
+        if (hunt.isProtectedColosseum(event.getBlock().getLocation())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBlockFade(BlockFadeEvent event) {
+        if (hunt.isProtectedColosseum(event.getBlock().getLocation())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onEntityBlockForm(EntityBlockFormEvent event) {
+        if (hunt.isProtectedColosseum(event.getBlock().getLocation())) {
+            event.setCancelled(true);
+        }
+    }
+
+    private boolean shouldRestrictMovement(Player player) {
+        if (player == null || !HuntService.guarded(player)) {
+            return false;
+        }
+        if (hunt.active() && hunt.isParticipant(player.getUniqueId())) {
+            return true;
+        }
+        return hunt.isProtectedColosseum(player.getLocation()) && !player.hasPermission("fugu.hunt.admin");
+    }
+
     private boolean blockedTerrain(Player player, Location at) {
+        Block block = at == null ? null : at.getBlock();
+        Location loc = block == null ? at : block.getLocation();
+        if (hunt.isProtectedColosseum(loc)) {
+            return player == null
+                    || HuntService.guarded(player)
+                    || !player.hasPermission("fugu.hunt.admin");
+        }
         if (!HuntService.guarded(player) || !hunt.isParticipant(player.getUniqueId())) {
             return false;
         }
-        Block block = at == null ? null : at.getBlock();
-        Location loc = block == null ? at : block.getLocation();
         return hunt.inArena(loc, 2.0);
     }
 }

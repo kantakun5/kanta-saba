@@ -13,7 +13,7 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 
 /**
- * Factory and PDC parser for placeable 3D billiard table and dartboard items.
+ * Factory and PDC parser for placeable 3D lounge furniture items (Billiards, Darts, Card Table, Poker Table).
  */
 public final class LoungeItems {
     public static final String NAMESPACE = "fugu_lounge";
@@ -26,6 +26,8 @@ public final class LoungeItems {
         return switch (type) {
             case BILLIARDS -> "billiards";
             case DARTS -> "darts";
+            case CARD_TABLE -> "card_table";
+            case POKER_TABLE -> "poker_table";
         };
     }
 
@@ -34,6 +36,8 @@ public final class LoungeItems {
         return switch (type) {
             case BILLIARDS -> "billiard_item";
             case DARTS -> "dart_item";
+            case CARD_TABLE -> "card_table_item";
+            case POKER_TABLE -> "poker_table_item";
         };
     }
 
@@ -44,31 +48,47 @@ public final class LoungeItems {
         return switch (raw.trim().toLowerCase(Locale.ROOT)) {
             case "billiards" -> Optional.of(LoungeType.BILLIARDS);
             case "darts" -> Optional.of(LoungeType.DARTS);
+            case "card_table", "card", "cards" -> Optional.of(LoungeType.CARD_TABLE);
+            case "poker_table", "poker", "holdem" -> Optional.of(LoungeType.POKER_TABLE);
             default -> Optional.empty();
         };
     }
 
     public static ItemStack createPlaceableItem(LoungeType type) {
         Objects.requireNonNull(type, "type");
-        Material material = type == LoungeType.BILLIARDS ? Material.DARK_OAK_SLAB : Material.TARGET;
+        Material material = switch (type) {
+            case BILLIARDS -> Material.DARK_OAK_SLAB;
+            case DARTS -> Material.TARGET;
+            case CARD_TABLE -> Material.SPRUCE_SLAB;
+            case POKER_TABLE -> Material.CRIMSON_SLAB;
+        };
         ItemStack item = new ItemStack(material);
         ItemMeta meta = item.getItemMeta();
         if (meta != null) {
             meta.setItemModel(new NamespacedKey(NAMESPACE, itemModelId(type)));
             meta.getPersistentDataContainer().set(KEY_PLACE_ITEM, PersistentDataType.STRING, itemToken(type));
             meta.displayName(LoungeTexts.itemNameBold(type.displayName(), NamedTextColor.GOLD));
-            if (type == LoungeType.BILLIARDS) {
-                meta.lore(List.of(
+            switch (type) {
+                case BILLIARDS -> meta.lore(List.of(
                         LoungeTexts.lore("サイズ: 3×2 ブロック (高さ 2m)", NamedTextColor.GRAY),
                         LoungeTexts.lore("設置: 水平な床の上面を右クリック", NamedTextColor.AQUA),
                         LoungeTexts.lore("回収: Shift + 左クリック", NamedTextColor.YELLOW),
                         LoungeTexts.lore("操作: 右クリックで対戦・設定メニュー", NamedTextColor.GREEN)));
-            } else {
-                meta.lore(List.of(
+                case DARTS -> meta.lore(List.of(
                         LoungeTexts.lore("サイズ: 壁掛け (左右扉込み幅 3m)", NamedTextColor.GRAY),
                         LoungeTexts.lore("設置: 平らな壁の側面を右クリック", NamedTextColor.AQUA),
                         LoungeTexts.lore("回収: Shift + 左クリック", NamedTextColor.YELLOW),
                         LoungeTexts.lore("操作: 右クリックでゲームメニュー", NamedTextColor.GREEN)));
+                case CARD_TABLE -> meta.lore(List.of(
+                        LoungeTexts.lore("2×2 八角マホガニー卓・UNO/大富豪/ババ抜き/7並べ/スピード", NamedTextColor.GRAY),
+                        LoungeTexts.lore("設置: 水平な床の上面を右クリック", NamedTextColor.AQUA),
+                        LoungeTexts.lore("回収: Shift + 左クリック", NamedTextColor.YELLOW),
+                        LoungeTexts.lore("操作: 右クリックでカードゲームメニュー", NamedTextColor.GREEN)));
+                case POKER_TABLE -> meta.lore(List.of(
+                        LoungeTexts.lore("3×2 専用楕円ポーカーテーブル・テキサスホールデム", NamedTextColor.GRAY),
+                        LoungeTexts.lore("設置: 水平な床の上面を右クリック", NamedTextColor.AQUA),
+                        LoungeTexts.lore("回収: Shift + 左クリック", NamedTextColor.YELLOW),
+                        LoungeTexts.lore("操作: 右クリックでポーカーメニュー", NamedTextColor.GREEN)));
             }
             item.setItemMeta(meta);
         }

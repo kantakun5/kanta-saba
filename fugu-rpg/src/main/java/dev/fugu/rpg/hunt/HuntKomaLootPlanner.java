@@ -155,6 +155,26 @@ public final class HuntKomaLootPlanner {
         return new LootPlan(soloDraft, bonusPercent, entries);
     }
 
+    public static String normalizeBossKitId(String bossKitId) {
+        if (bossKitId == null || bossKitId.isBlank()) {
+            return HuntKitKind.NIKILLUM.id();
+        }
+        return HuntKitKind.parse(bossKitId)
+                .map(HuntKitKind::id)
+                .orElseGet(() -> bossKitId.trim().toLowerCase(java.util.Locale.ROOT));
+    }
+
+    public static String battleTitle(String bossKitId, String bossDisplayName) {
+        String resolvedName = bossDisplayName;
+        if (resolvedName == null || resolvedName.isBlank()) {
+            resolvedName =
+                    HuntKitKind.parse(bossKitId)
+                            .map(HuntKitKind::displayName)
+                            .orElse("ハントボス");
+        }
+        return resolvedName + " お宝コマバトル";
+    }
+
     static PlannedEntry rollEntry(
             String entryId,
             PlannedTier tier,
@@ -163,15 +183,23 @@ public final class HuntKomaLootPlanner {
             RandomGenerator rng) {
         Objects.requireNonNull(tier, "tier");
         Objects.requireNonNull(rng, "rng");
+        String normalizedKit = normalizeBossKitId(bossKitId);
+        String safeDisplay =
+                (bossDisplayName == null || bossDisplayName.isBlank())
+                        ? HuntKitKind.parse(normalizedKit)
+                                .map(HuntKitKind::displayName)
+                                .orElse("ハントボス")
+                        : bossDisplayName;
         int roll = rng.nextInt(100);
         return switch (tier) {
-            case GRAND -> rollGrand(entryId, bossDisplayName, roll);
+            case GRAND -> rollGrand(entryId, normalizedKit, safeDisplay, roll);
             case MEDIUM -> rollMedium(entryId, roll);
             case SMALL -> rollSmall(entryId, roll, rng);
         };
     }
 
-    private static PlannedEntry rollGrand(String entryId, String bossDisplayName, int roll0to99) {
+    private static PlannedEntry rollGrand(
+            String entryId, String bossKitId, String bossDisplayName, int roll0to99) {
         if (roll0to99 < 50) {
             return new PlannedEntry(
                     entryId,
@@ -184,7 +212,10 @@ public final class HuntKomaLootPlanner {
                     0,
                     false,
                     1,
-                    List.of("大当たり枠", bossDisplayName + "討伐限定の特殊強化装備", "Lv350〜1000（上振れ Lv1100〜1500）"));
+                    List.of(
+                            "大当たり枠",
+                            bossDisplayName + "討伐限定の特殊強化装備 (" + bossKitId + ")",
+                            "Lv350〜1000（上振れ Lv1100〜1500）"));
         }
         if (roll0to99 < 80) {
             return gachaTicketEntry(

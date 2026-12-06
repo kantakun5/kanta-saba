@@ -40,9 +40,9 @@
 - **対応内容**:
   - `CombatHudLayout.HudPart` に `PET_HUD`（`petHud` / 「ペットHUD」・既定 `scale=1.00 / opacity=1.00 / x=0.004 / y=0.014`）を追加し、`CombatClientSettings`（`combat.properties` の `hudPetScale`/`hudPetOpacity`/`hudPetX`/`hudPetY`・旧設定ファイル後方互換・個別/全リセット対応）で永続化。
   - `PetLayoutMath.computeHudBaseSize(...)` と `PetStatusHudOverlay.renderAt / renderPreviewAt / measureBase / setExternalEditorSuppressed` を整備し、`CombatHudLayoutScreen` および将来の `/menu` HUD 編集画面の両方から自由配置・拡縮・透明度・プレビュー表示・ライブ重複抑止を共通利用可能に統合。
-  - `CombatHudLayoutScreen` のツールバー幅を `DRAW_ORDER.length <= 4 ? 350 : 436`（および狭幅クランプ）へ調整し、`640x360` で既定 `PET_HUD` とツールバーの干渉 0・全解像度でボタン重畳 0 を確保。
+  - 最新 `main`（`B-195` `JUKEBOX_HUD`・`B-190` `RAID_HUD`/`RAID_BANNER`）と統合し、全 7 パーツ対応の 2 段コンパクトツールバー（`maxToolbarW=348`）・モード別プレビュー切替（通常 / レイド）・動的 `toolbarY`・選択パーツ最前面 Z 順・ツールバー回避ピル配置を実装（`640x360`〜`240x180` でボタン重畳 0・`PET_HUD`/`RAID_HUD`/`RAID_BANNER` 非干渉）。
 - **検証結果（PASS）**:
-  - 単体テスト: `:fugu-companion-client:test` / `:fugu-companion-fabric:test` / `compileClientBotJava` 全 PASS、`BOT_HITS=0` / `JIJ_BOT_HITS=0`。
-  - 独立コードパトロール（`gemini-4-neon-medium`）: R1 で検出の P1×1（ツールバー幅干渉）・P2×2（`Double.isFinite`・狭幅クランプ）を全修正し R2 **PASS（P0=0 / P1=0 / P2=0）**。
-  - 実クライアント OpenGL `pet-ui`（`slot-2`、既定 HUD＋`CombatHudLayoutScreen` での `PET_HUD` ドラッグ/拡縮/透明度/永続化＋カスタム位置ライブ描画＋リセット復帰を含む 10/10 ステップ）**2 連続 PASS（`fuguErrors=0`）**。
-  - 独立マルチモーダル Visual QA（`gemini-4-neon-high`）: 対象 4 枚（`01-pet-world-hud-wolf-weapon.png` / `09-pet-hud-layout-editor.png` / `10-pet-world-hud-custom.png` / `02-pet-world-backpack.png`）全 **PASS（P0=0 / P1=0 / P2=0）**。
+  - 単体テスト: `fugu-companion-client` 294/294・`fugu-companion-fabric` 141/141（計 435/435 PASS）・`compileClientBotJava` PASS、`BOT_HITS=0` / `JIJ_BOT_HITS=0`。
+  - 独立コードパトロール（`gemini-4-neon-medium`）: R1〜R4 PASS（R4 の軽微 P2 防御ガードも即時反映済み、`P0=0 / P1=0 / P2=0`）。
+  - 実クライアント OpenGL `pet-ui`（`slot-2`、既定 HUD＋7 パーツ統合 `CombatHudLayoutScreen` での `PET_HUD` ドラッグ/拡縮/透明度/永続化＋カスタム位置ライブ描画＋リセット復帰を含む 10/10 ステップ）**2 連続 PASS（`fuguErrors=0`）**。
+  - 独立マルチモーダル Visual QA（`gemini-4-neon-high`）: R1〜R3 全 **PASS（P0=0 / P1=0 / P2=0）**。

@@ -1,10 +1,17 @@
 # B-187: 禁断の錬金釜＆ロマンポーション大幅拡張（`fugu-potions` 単独拡張）
 
 作成: 2026-12-06  
-状態: **計画**（独立セッション着手用・数値提案あり／実装前にユーザー確認）  
-対象モジュール: **`fugu-potions` 単独**（他稼働レーンと完全ゼロ競合・`settings.gradle.kts` すら未変更）  
-推奨ブランチ / worktree: `feat/b187-alchemy-romance-potions` / `wt-b187-potions`  
-推奨レーン ID: `ses-b187-potions`
+完了: 2026-12-06  
+状態: **CLOSED（ALL GATES PASS）**（設計メモ: [2026-12-06-B-187-design.md](../audits/2026-12-06-B-187-design.md) / 総合検証: [2026-12-06-B-187-verification.md](../audits/2026-12-06-B-187-verification.md)）  
+対象モジュール: **`fugu-potions` ＋ `fugu-companion-client` / `fugu-companion-fabric`**（新パッケージ `alchemy` 隔離＋`FuguCompanionClient.java` 最小フック・ユーザー並列許可取得済み）  
+ブランチ / worktree: `feat/b187-alchemy-romance-potions` / `b187-alchemy-romance-potions`  
+レーン ID: `ses-b187-potions`
+
+> **2026-12-06 ユーザー確定仕様反映**:
+> 1. §2.1 新 10 種は計画値どおり採用・全 10 種を薬屋リラでも販売（`shop-price > 0`）。
+> 2. 禁断の錬金釜は **専用台座（`MAGMA_BLOCK` / `AMETHYST_BLOCK` / `CRYING_OBSIDIAN`）＋水入り大釜** および **専用設置アイテム「禁断の錬金釜」** の両方に対応（`B-185` 焚き火＋大釜と 100% 競合回避）。
+> 3. **普通の醸造台と完全同等のバニラ全ポーション醸造＋強化** に加え、Fugu 全 23 種の **投げ込み（Q/右クリック）＋3D 浮遊 Display＋タイミングかき混ぜ（棒/ブレイズロッド/空き手・最大 3 本同時完成・濃縮ボーナス）** を実装。
+> 4. GUI はチェスト風ではなく **専用 Companion UI（`FuguAlchemyScreen`・`FAL1`/`FAK1` v1・`MINECRAFT-UI-DESIGN-SYSTEM.md` v2 準拠・4 タブ＋ライブ 2D 沸騰釜ステージ）** を構築（`companion-required: false` 維持）。
 
 ---
 
@@ -95,11 +102,11 @@
 
 ## 5. 完了条件
 
-- [ ] `:fugu-potions:test` 全スイート PASS（既存 13 種回帰＋新 10 種ロジック・属性クリーン解除・一時氷復元・デコイ清掃・大釜調合＆濃縮・図鑑永続化）。
-- [ ] 独立コードパトロール **PASS（P0: 0 / P1: 0）**（`docs/audits/YYYY-MM-DD-B-187-patrol.md`）。
-- [ ] 実 Paper ライブテスト `b187-alchemy-potions` **2 回連続 PASS**（`fuguVia=0`、ログアウト/終了後の属性リーク 0・残留エンティティ 0・一時氷残留 0）。
-- [ ] 独立マルチモーダル Visual QA **PASS（P0: 0 / P1: 0）**（`docs/audits/YYYY-MM-DD-B-187-visual-qa.md` + 精選スクショ保存）。
-- [ ] `docs/audits/YYYY-MM-DD-B-187-verification.md` 作成、`main` 統合＆後片付け完了。
+- [x] `:fugu-potions:test`（47/47）・`:fugu-companion-client:test`（266/266）・`:fugu-companion-fabric:test`（136/136）全 95 スイート **449/449 PASS**＆`BOT_HITS=0`。
+- [x] 独立コードパトロール **PASS（P0: 0 / P1: 0）**（サーバー R2＋Delta R2.5: [2026-12-06-B-187-patrol-server.md](../audits/2026-12-06-B-187-patrol-server.md) / クライアント R2: [2026-12-06-B-187-patrol-client.md](../audits/2026-12-06-B-187-patrol-client.md)）。
+- [x] 実 Paper ライブテスト `b187-alchemy-potions` **2 回連続 PASS**（`fuguVia=0`）＋既存回帰 `potion-tuning`（6/6）・`potions`（10/10）PASS。
+- [x] 独立マルチモーダル Visual QA **PASS（P0: 0 / P1: 0）**（[2026-12-06-B-187-visual-qa.md](../audits/2026-12-06-B-187-visual-qa.md) ＋ 精選 6 枚 [real-client/](../audits/2026-12-06-B-187-evidence-shots/real-client/) 保存）。
+- [x] [2026-12-06-B-187-verification.md](../audits/2026-12-06-B-187-verification.md) 作成、`main` 統合＆後片付け完了。
 
 ---
 

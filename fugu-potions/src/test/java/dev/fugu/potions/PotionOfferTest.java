@@ -28,13 +28,23 @@ class PotionOfferTest {
         assertOffer(PotionKind.FOOD_HALF, 60, "rotten_flesh");
         assertOffer(PotionKind.POOP_SMELL, 50, "cocoa_beans");
         assertOffer(PotionKind.POOP_SLIP, 50, "slime_ball");
+        assertOffer(PotionKind.MAGNET, 300, "");
+        assertOffer(PotionKind.ORE_SONAR, 450, "");
+        assertOffer(PotionKind.MOON_LEAP, 250, "");
+        assertOffer(PotionKind.DASH_WIND, 400, "");
+        assertOffer(PotionKind.DECOY_CLONE, 500, "");
+        assertOffer(PotionKind.RAINBOW_AURA, 200, "");
+        assertOffer(PotionKind.TITAN_REACH, 350, "");
+        assertOffer(PotionKind.FEATHER_STEP, 350, "");
+        assertOffer(PotionKind.DOUBLE_XP, 500, "");
+        assertOffer(PotionKind.MYSTERY_BREW, 600, "");
     }
 
     @Test
     void defaultsCoverEveryKindOnceInEnumOrder() {
         List<PotionOffers.Offer> offers = PotionOffers.defaults();
         PotionKind[] kinds = PotionKind.values();
-        assertEquals(13, kinds.length);
+        assertEquals(23, kinds.length);
         assertEquals(kinds.length, offers.size());
         Set<String> ingredients = new HashSet<>();
         for (int i = 0; i < kinds.length; i++) {
@@ -42,7 +52,12 @@ class PotionOfferTest {
             assertEquals(kinds[i].id(), offer.kindId());
             assertTrue(offer.enabled());
             assertTrue(offer.shopPrice() > 0L);
-            assertTrue(ingredients.add(offer.ingredient()), offer.ingredient());
+            if (i < 13) {
+                assertFalse(offer.ingredient().isEmpty(), offer.kindId());
+                assertTrue(ingredients.add(offer.ingredient()), offer.ingredient());
+            } else {
+                assertTrue(offer.ingredient().isEmpty(), offer.kindId());
+            }
         }
     }
 

@@ -83,7 +83,7 @@ class PotionTextsTest {
         assertEquals("Taro の持ち物がいっぱい。1 個は渡せなかった", PotionTexts.inventoryFull("Taro"));
         assertEquals("プレイヤーが見つかりません", PotionTexts.playerMissing());
         assertEquals(
-                "種類が不正です。使えるのは amplify, low_gravity, high_gravity, shrink, grow, dealt_up, taken_up, food_double, food_half, poop_smell, poop_slip, fov_wide, fov_narrow",
+                "種類が不正です。使えるのは amplify, low_gravity, high_gravity, shrink, grow, dealt_up, taken_up, food_double, food_half, poop_smell, poop_slip, fov_wide, fov_narrow, magnet, ore_sonar, moon_leap, dash_wind, decoy_clone, rainbow_aura, titan_reach, feather_step, double_xp, mystery_brew",
                 PotionTexts.unknownKind());
         assertEquals("個数は 1 以上の半角数字で", PotionTexts.badCount());
         assertEquals("使い方: /fugupotion give <player> <種類> [個数]", PotionTexts.giveUsage());
@@ -92,5 +92,41 @@ class PotionTextsTest {
         assertEquals("運営が効果を解除しました：低重力、与ダメ増", PotionTexts.clearedTarget(List.of(PotionKind.LOW_GRAVITY, PotionKind.DEALT_UP)));
         assertEquals("権限がありません", PotionTexts.noPermission());
         assertEquals("使い方: /fugupotion clear <player>", PotionTexts.clearUsage());
+    }
+
+    @Test
+    void romancePotionTenKindsHaveCompleteJapaneseCopy() {
+        assertEquals("回収マグネットの霊薬", PotionTexts.name(PotionKind.MAGNET));
+        assertEquals("鉱脈ソナーの霊薬", PotionTexts.name(PotionKind.ORE_SONAR));
+        assertEquals("月面跳躍の霊薬", PotionTexts.name(PotionKind.MOON_LEAP));
+        assertEquals("疾風ダッシュの霊薬", PotionTexts.name(PotionKind.DASH_WIND));
+        assertEquals("幻影デコイの霊薬", PotionTexts.name(PotionKind.DECOY_CLONE));
+        assertEquals("虹色オーラの霊薬", PotionTexts.name(PotionKind.RAINBOW_AURA));
+        assertEquals("巨人の手の霊薬", PotionTexts.name(PotionKind.TITAN_REACH));
+        assertEquals("氷上疾走の霊薬", PotionTexts.name(PotionKind.FEATHER_STEP));
+        assertEquals("知恵の霊薬", PotionTexts.name(PotionKind.DOUBLE_XP));
+        assertEquals("禁断の闇鍋ポーション", PotionTexts.name(PotionKind.MYSTERY_BREW));
+
+        assertEquals(0xE84118, PotionTexts.liquidRgb(PotionKind.MAGNET));
+        assertEquals("回収マグネット", PotionTexts.shortName(PotionKind.MAGNET));
+        assertEquals("半径8mのドロップを足元へ穏やかに吸い寄せ", PotionTexts.loreFirst(PotionKind.MAGNET));
+        assertEquals("60秒・他人のピックアップ遅延中アイテムは除外", PotionTexts.loreSecond(PotionKind.MAGNET));
+        assertEquals("回収マグネットが発動した（60秒）", PotionTexts.drank(PotionKind.MAGNET));
+        assertEquals("回収マグネットが切れた", PotionTexts.expired(PotionKind.MAGNET));
+        assertEquals("回収マグネット：かけ直し（60秒）", PotionTexts.refreshed(PotionKind.MAGNET));
+        assertEquals("濃縮：効果時間 +30%（78秒）", PotionTexts.concentratedLore(78));
+        assertEquals("禁断の闇鍋発動：回収マグネット ＋ 疾風ダッシュ", PotionTexts.mysteryTriggered(PotionKind.MAGNET, PotionKind.DASH_WIND));
+        assertEquals("禁断の錬金釜", PotionTexts.cauldronName());
+
+        for (PotionKind kind : PotionKind.values()) {
+            assertFalse(PotionTexts.name(kind).isBlank(), kind.id());
+            assertFalse(PotionTexts.shortName(kind).isBlank(), kind.id());
+            assertFalse(PotionTexts.loreFirst(kind).isBlank(), kind.id());
+            assertFalse(PotionTexts.loreSecond(kind).isBlank(), kind.id());
+            assertFalse(PotionTexts.drank(kind).isBlank(), kind.id());
+            assertFalse(PotionTexts.expired(kind).isBlank(), kind.id());
+            assertFalse(PotionTexts.refreshed(kind).isBlank(), kind.id());
+            assertFalse(PotionTexts.overwritten(kind, PotionKind.MAGNET).isBlank(), kind.id());
+        }
     }
 }

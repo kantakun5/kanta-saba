@@ -9,7 +9,9 @@ import dev.fugu.companion.client.jukebox.JukeboxLayoutMath.LibraryTabLayout;
 import dev.fugu.companion.client.jukebox.JukeboxLayoutMath.Rect;
 import dev.fugu.companion.client.jukebox.JukeboxLayoutMath.SyncSettingsTabLayout;
 import dev.fugu.companion.client.jukebox.JukeboxUiLabels;
+import dev.fugu.companion.client.combat.CombatHudLayout;
 import dev.fugu.companion.client.ui.McUiPalette;
+import dev.fugu.companion.fabric.client.CombatHudLayoutScreen;
 import dev.fugu.companion.fabric.client.McGuiChrome;
 import dev.fugu.companion.fabric.client.McGuiChrome.McCreativeTabButton;
 import dev.fugu.companion.fabric.client.McGuiChrome.McLightDisabledButton;
@@ -129,6 +131,7 @@ public final class JukeboxSettingsScreen extends Screen {
     private McLightDisabledButton headbangToggleBtn;
     private McLightDisabledButton syncAllowToggleBtn;
     private McLightDisabledButton backpackToggleBtn;
+    private McLightDisabledButton hudEditBtn;
     private int draggingVolumeSlider = -1; // 0 = own, 1 = others
     private int syncListScroll;
 
@@ -253,7 +256,7 @@ public final class JukeboxSettingsScreen extends Screen {
         LibraryTabLayout lib = layout.library();
         urlBox = new EditBox(font, lib.urlBox().x(), lib.urlBox().y(), lib.urlBox().width(), lib.urlBox().height(), Component.literal("URL"));
         urlBox.setMaxLength(1024);
-        urlBox.setHint(Component.literal("YouTube / 音楽 URL を入力…").withStyle(ChatFormatting.GRAY));
+        urlBox.setHint(Component.literal("YouTube / Spotify / Apple Music URL…").withStyle(ChatFormatting.GRAY));
         urlBox.setValue(prevUrl);
         addRenderableWidget(urlBox);
         addSingleBtn = makeBtn(lib.addSingleBtn(), JukeboxUiLabels.BTN_ADD_SINGLE, b -> submitIngest(false));
@@ -312,6 +315,16 @@ public final class JukeboxSettingsScreen extends Screen {
                         sync.backpackStatusRect(),
                         "背負い切替",
                         b -> JukeboxNetworking.sendControl(instanceId, "TOGGLE_BACKPACK", -1L));
+        hudEditBtn =
+                makeBtn(
+                        sync.hudEditBtn(),
+                        JukeboxUiLabels.BTN_HUD_EDIT,
+                        b -> {
+                            Minecraft mc = this.minecraft != null ? this.minecraft : Minecraft.getInstance();
+                            if (mc != null && mc.gui != null) {
+                                mc.gui.setScreen(new CombatHudLayoutScreen(this, CombatHudLayout.HudPart.JUKEBOX_HUD));
+                            }
+                        });
 
         syncWidgets();
         if (activeTab == 0 || activeTab == 1) {
@@ -448,6 +461,10 @@ public final class JukeboxSettingsScreen extends Screen {
             backpackToggleBtn.active = inSync;
             boolean backpackActive = primary != null && primary.mode() == JukeboxClientState.SessionMode.BACKPACK && JukeboxClientMod.audioEngine().isOwn(primary);
             backpackToggleBtn.setMessage(Component.literal(backpackActive ? "背負い: ON" : "背負い切替"));
+        }
+        if (hudEditBtn != null) {
+            hudEditBtn.visible = inSync;
+            hudEditBtn.active = inSync;
         }
     }
 
@@ -621,13 +638,13 @@ public final class JukeboxSettingsScreen extends Screen {
             g.text(font, shownTitle, info.x() + 4, info.y() + 14, McUiPalette.PARCHMENT_TEXT, false);
             String shownArtist = trimText(artist, Math.round(infoTextW / 0.78f));
             drawScaledText(g, shownArtist, info.x() + 4, info.y() + 24, 0.78f, McUiPalette.TEXT_SECONDARY, false);
-            drawScaledText(g, timeText, info.x() + 4, info.y() + 32, 0.74f, McUiPalette.TEXT_SECONDARY, false);
+            drawScaledText(g, timeText, info.x() + 4, info.y() + 32, 0.78f, McUiPalette.PARCHMENT_TEXT, false);
         } else {
             String shownTitle = trimText((paused ? "⏸ " : "") + title, infoTextW);
             g.text(font, shownTitle, info.x() + 4, info.y() + 3, McUiPalette.PARCHMENT_TEXT, false);
             String shownArtist = trimText(artist, Math.round(infoTextW / 0.78f));
             drawScaledText(g, shownArtist, info.x() + 4, info.y() + 13, 0.78f, McUiPalette.TEXT_SECONDARY, false);
-            drawScaledText(g, timeText, info.x() + 4, info.y() + 23, 0.72f, McUiPalette.TEXT_SECONDARY, false);
+            drawScaledText(g, timeText, info.x() + 4, info.y() + 23, 0.76f, McUiPalette.PARCHMENT_TEXT, false);
             int timeW = Math.round(font.width(timeText) * 0.72f) + 4;
             int availBadgeW = Math.max(18, infoTextW - timeW);
             String badgeTrimmed = trimText(badgeLabel, Math.max(12, Math.round((availBadgeW - 6) / 0.70f)));

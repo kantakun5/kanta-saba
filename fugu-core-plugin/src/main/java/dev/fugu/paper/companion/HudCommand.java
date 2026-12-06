@@ -37,10 +37,21 @@ public final class HudCommand implements CommandExecutor {
             gui.open(player);
             return true;
         }
+        if ("layout".equalsIgnoreCase(args[0]) || "editor".equalsIgnoreCase(args[0])) {
+            if (publisher.hasCompanionHud(player)) {
+                publisher.sendHudToggle(player, "hud_layout_open");
+            } else {
+                player.sendMessage(
+                        Component.text(
+                                "HUD配置・再生バーデザイン編集は専用クライアント導入時に利用できます",
+                                NamedTextColor.YELLOW));
+            }
+            return true;
+        }
         if (args.length < 2 || !"toggle".equalsIgnoreCase(args[1])) {
             player.sendMessage(
                     Component.text(
-                            "/hud money toggle | /hud stats toggle | /hud performance toggle",
+                            "/hud money toggle | /hud stats toggle | /hud performance toggle | /hud layout | /hud editor",
                             NamedTextColor.GRAY));
             return true;
         }
@@ -65,7 +76,7 @@ public final class HudCommand implements CommandExecutor {
         }
         player.sendMessage(
                 Component.text(
-                        "/hud money toggle | /hud stats toggle | /hud performance toggle",
+                        "/hud money toggle | /hud stats toggle | /hud performance toggle | /hud layout | /hud editor",
                         NamedTextColor.GRAY));
         return true;
     }

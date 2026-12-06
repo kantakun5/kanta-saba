@@ -9,7 +9,13 @@ import dev.fugu.companion.client.combat.CombatHudLayout.ScreenRect;
 import dev.fugu.companion.client.combat.CombatHudState;
 import dev.fugu.companion.client.combat.CombatStateSnapshot;
 import dev.fugu.companion.client.combat.CombatStateSnapshot.DummySnapshot;
+import dev.fugu.companion.client.jukebox.JukeboxHudLayout;
+import dev.fugu.companion.client.jukebox.JukeboxHudStyle;
+import dev.fugu.companion.fabric.client.jukebox.JukeboxNowPlayingHud;
+import dev.fugu.companion.fabric.client.raid.RaidHudOverlay;
+import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.List;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
@@ -19,22 +25,40 @@ import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * MMO-style drag-and-drop Combat HUD layout editor for free positioning, scaling, and opacity.
+ * Unified MMO-style drag-and-drop HUD layout and Jukebox playback bar design editor.
  */
 public final class CombatHudLayoutScreen extends Screen {
-    private static final int TOOLBAR_HEIGHT = 44;
+    private static final int TOOLBAR_HEIGHT_COMPACT_1ROW = 44;
+    private static final int TOOLBAR_HEIGHT_JUKEBOX_1ROW = 64;
+    private static final int TOOLBAR_HEIGHT_COMPACT_2ROW = 64;
+    private static final int TOOLBAR_HEIGHT_JUKEBOX_2ROW = 84;
     private static final int TOOLBAR_Y = 6;
-    private static final int TOOLBAR_BOTTOM = TOOLBAR_Y + TOOLBAR_HEIGHT;
     private static final HudPart[] DRAW_ORDER = {
-        HudPart.SKILL_BAR, HudPart.HINT_PANEL, HudPart.DUMMY_PANEL, HudPart.PET_HUD
+        HudPart.JUKEBOX_HUD,
+        HudPart.SKILL_BAR,
+        HudPart.HINT_PANEL,
+        HudPart.DUMMY_PANEL,
+        HudPart.RAID_HUD,
+        HudPart.RAID_BANNER,
+        HudPart.PET_HUD
     };
     private static final HudPart[] HIT_ORDER = {
-        HudPart.PET_HUD, HudPart.DUMMY_PANEL, HudPart.HINT_PANEL, HudPart.SKILL_BAR
+        HudPart.PET_HUD,
+        HudPart.RAID_BANNER,
+        HudPart.RAID_HUD,
+        HudPart.DUMMY_PANEL,
+        HudPart.HINT_PANEL,
+        HudPart.SKILL_BAR,
+        HudPart.JUKEBOX_HUD
     };
 
     private final Screen returnScreen;
     private final EnumMap<HudPart, ScreenRect> partRects = new EnumMap<>(HudPart.class);
     private final EnumMap<HudPart, Button> partButtons = new EnumMap<>(HudPart.class);
+    private final List<Button> row1aButtons = new ArrayList<>();
+    private final List<Button> row1bButtons = new ArrayList<>();
+    private final List<Button> row2Buttons = new ArrayList<>();
+    private final List<Button> row3Buttons = new ArrayList<>();
 
     private HudPart selectedPart;
     private HudPart draggingPart;
@@ -42,9 +66,14 @@ public final class CombatHudLayoutScreen extends Screen {
     private double dragOffsetY;
     private boolean snappedX;
     private boolean snappedY;
+    private long lastRenderNanos;
 
     private int toolbarX;
     private int toolbarW;
+    private Button jbStyleBtn;
+    private Button jbCoverBtn;
+    private Button jbVizBtn;
+    private Button jbPosModeBtn;
     private int scaleLabelX;
     private int scaleLabelW;
     private int opacityLabelX;
@@ -56,7 +85,7 @@ public final class CombatHudLayoutScreen extends Screen {
     }
 
     public CombatHudLayoutScreen(Screen returnScreen, HudPart initialPart) {
-        super(Component.literal("HUD配置・サイズ編集"));
+        super(Component.literal("HUD配置・デザイン編集"));
         this.returnScreen = returnScreen;
         this.selectedPart = initialPart != null ? initialPart : HudPart.SKILL_BAR;
     }
@@ -64,12 +93,19 @@ public final class CombatHudLayoutScreen extends Screen {
     @Override
     protected void init() {
         partButtons.clear();
+        row1aButtons.clear();
+        row1bButtons.clear();
+        row2Buttons.clear();
+        row3Buttons.clear();
         CombatClientSettings settings = CombatClientSettings.get();
         if (minecraft != null && minecraft.gameDirectory != null) {
             settings.ensureLoaded(minecraft.gameDirectory.toPath());
         }
 
-        int maxToolbarW = DRAW_ORDER.length <= 4 ? 350 : 436;
+        boolean twoPartRows = useTwoPartRows();
+        // Keep width <= 348px in 2-row mode so default top-left PET_HUD (right=142) and top-right RAID_HUD (left=500)
+        // stay completely clear of the floating toolbar at 640x360 while every part label remains unclipped.
+        int maxToolbarW = twoPartRows ? 348 : (DRAW_ORDER.length >= 5 ? 440 : 350);
         int maxFitW = Math.max(8, width - 8);
         toolbarW = Math.min(maxFitW, Math.min(Math.max(300, width - 12), maxToolbarW));
         toolbarX = Math.max(4, (width - toolbarW) / 2);
@@ -77,48 +113,117 @@ public final class CombatHudLayoutScreen extends Screen {
         int innerW = toolbarW - 8;
         int gap = 2;
 
-        // Row 1: Dynamic part selectors + Reset All + Save (scales cleanly when new HudParts are added)
-        int row1Y = TOOLBAR_Y + 2;
+        // Row 1 (or Row 1a + Row 1b when >= 6 parts): Part selectors + Reset All + Save
+        int ty = toolbarY();
         int partCount = DRAW_ORDER.length;
-        int totalButtons = partCount + 2;
-        int avail1 = innerW - gap * (totalButtons - 1);
-        int wSave = Math.max(32, avail1 * 11 / 100);
-        int wResetAll = Math.max(46, avail1 * 16 / 100);
-        int partsBudget = Math.max(partCount * 20, avail1 - wResetAll - wSave);
-        if (partsBudget + wResetAll + wSave > avail1) {
-            partsBudget = Math.max(partCount, avail1 - wResetAll - wSave);
-        }
-        int basePartW = partsBudget / partCount;
-        int extraPartPx = partsBudget - basePartW * partCount;
+        int rx;
+        if (twoPartRows) {
+            int row1aY = ty + 2;
+            int row1bY = ty + 22;
+            int row1aCount = (partCount + 1) / 2;
+            int row1bCount = partCount - row1aCount;
 
-        int rx = innerX;
-        for (int i = 0; i < partCount; i++) {
-            HudPart part = DRAW_ORDER[i];
-            int btnW = basePartW + (i < extraPartPx ? 1 : 0);
-            Button btn =
+            int avail1a = Math.max(row1aCount, innerW - gap * (row1aCount - 1));
+            int base1aW = avail1a / row1aCount;
+            int extra1a = avail1a - base1aW * row1aCount;
+            rx = innerX;
+            for (int i = 0; i < row1aCount; i++) {
+                HudPart part = DRAW_ORDER[i];
+                int btnW = base1aW + (i < extra1a ? 1 : 0);
+                Button btn =
+                        addRenderableWidget(
+                                Button.builder(partLabel(part, btnW), b -> selectPart(part))
+                                        .bounds(rx, row1aY, btnW, 18)
+                                        .build());
+                partButtons.put(part, btn);
+                row1aButtons.add(btn);
+                rx += btnW + gap;
+            }
+
+            int total1b = row1bCount + 2;
+            int avail1b = Math.max(total1b, innerW - gap * (total1b - 1));
+            int wSave = Math.max(24, Math.min(40, avail1b * 11 / 100));
+            int wResetAll = Math.max(40, Math.min(56, avail1b * 16 / 100));
+            if (wSave + wResetAll + row1bCount > avail1b) {
+                wSave = Math.max(1, avail1b / total1b);
+                wResetAll = Math.max(1, avail1b / total1b);
+            }
+            int parts1bBudget = Math.max(row1bCount, avail1b - wResetAll - wSave);
+            int base1bW = row1bCount > 0 ? parts1bBudget / row1bCount : 0;
+            int extra1b = row1bCount > 0 ? parts1bBudget - base1bW * row1bCount : 0;
+            rx = innerX;
+            for (int i = 0; i < row1bCount; i++) {
+                HudPart part = DRAW_ORDER[row1aCount + i];
+                int btnW = base1bW + (i < extra1b ? 1 : 0);
+                Button btn =
+                        addRenderableWidget(
+                                Button.builder(partLabel(part, btnW), b -> selectPart(part))
+                                        .bounds(rx, row1bY, btnW, 18)
+                                        .build());
+                partButtons.put(part, btn);
+                row1bButtons.add(btn);
+                rx += btnW + gap;
+            }
+            row1bButtons.add(
                     addRenderableWidget(
-                            Button.builder(partLabel(part), b -> selectPart(part))
-                                    .bounds(rx, row1Y, btnW, 18)
-                                    .build());
-            partButtons.put(part, btn);
-            rx += btnW + gap;
+                            Button.builder(Component.literal("全リセット"), btn -> {
+                                        settings.resetAllHudLayouts();
+                                        refreshToolbarLabels();
+                                    })
+                                    .bounds(rx, row1bY, wResetAll, 18)
+                                    .build()));
+            rx += wResetAll + gap;
+            int finalSaveW = Math.max(1, (innerX + innerW) - rx);
+            row1bButtons.add(
+                    addRenderableWidget(
+                            Button.builder(Component.literal("保存"), btn -> onClose())
+                                    .bounds(rx, row1bY, finalSaveW, 18)
+                                    .build()));
+        } else {
+            int row1Y = ty + 2;
+            int totalButtons = partCount + 2;
+            int avail1 = Math.max(totalButtons, innerW - gap * (totalButtons - 1));
+            int wSave = Math.max(30, Math.min(44, avail1 * 10 / 100));
+            int wResetAll = Math.max(46, Math.min(58, avail1 * 14 / 100));
+            int partsBudget = Math.max(partCount * 20, avail1 - wResetAll - wSave);
+            if (partsBudget + wResetAll + wSave > avail1) {
+                partsBudget = Math.max(partCount, avail1 - wResetAll - wSave);
+            }
+            int basePartW = partsBudget / partCount;
+            int extraPartPx = partsBudget - basePartW * partCount;
+
+            rx = innerX;
+            for (int i = 0; i < partCount; i++) {
+                HudPart part = DRAW_ORDER[i];
+                int btnW = basePartW + (i < extraPartPx ? 1 : 0);
+                Button btn =
+                        addRenderableWidget(
+                                Button.builder(partLabel(part, btnW), b -> selectPart(part))
+                                        .bounds(rx, row1Y, btnW, 18)
+                                        .build());
+                partButtons.put(part, btn);
+                row1aButtons.add(btn);
+                rx += btnW + gap;
+            }
+            row1aButtons.add(
+                    addRenderableWidget(
+                            Button.builder(Component.literal("全リセット"), btn -> {
+                                        settings.resetAllHudLayouts();
+                                        refreshToolbarLabels();
+                                    })
+                                    .bounds(rx, row1Y, wResetAll, 18)
+                                    .build()));
+            rx += wResetAll + gap;
+            int finalSaveW = Math.max(1, (innerX + innerW) - rx);
+            row1aButtons.add(
+                    addRenderableWidget(
+                            Button.builder(Component.literal("保存"), btn -> onClose())
+                                    .bounds(rx, row1Y, finalSaveW, 18)
+                                    .build()));
         }
-        addRenderableWidget(
-                Button.builder(Component.literal("全リセット"), btn -> {
-                            settings.resetAllHudLayouts();
-                            refreshToolbarLabels();
-                        })
-                        .bounds(rx, row1Y, wResetAll, 18)
-                        .build());
-        rx += wResetAll + gap;
-        int finalSaveW = Math.max(24, (innerX + innerW) - rx);
-        addRenderableWidget(
-                Button.builder(Component.literal("保存"), btn -> onClose())
-                        .bounds(rx, row1Y, finalSaveW, 18)
-                        .build());
 
         // Row 2: Scale -/+ , Opacity -/+ , Align L/C/R , Reset Part
-        row2Y = TOOLBAR_Y + 22;
+        row2Y = ty + (twoPartRows ? 42 : 22);
         int pmW = Math.max(14, Math.min(18, innerW / 24));
         int alignW = Math.max(24, Math.min(28, innerW / 14));
         int alignCenterW = Math.max(30, Math.min(36, innerW / 11));
@@ -127,77 +232,137 @@ public final class CombatHudLayoutScreen extends Screen {
         int lbl2W = rem - lbl1W;
 
         rx = innerX;
-        addRenderableWidget(
-                Button.builder(Component.literal("-"), btn -> {
-                            settings.stepHudScale(selectedPart, -CombatHudLayout.SCALE_STEP);
-                            refreshToolbarLabels();
-                        })
-                        .bounds(rx, row2Y, pmW, 18)
-                        .build());
+        row2Buttons.add(
+                addRenderableWidget(
+                        Button.builder(Component.literal("-"), btn -> {
+                                    settings.stepHudScale(selectedPart, -CombatHudLayout.SCALE_STEP);
+                                    refreshToolbarLabels();
+                                })
+                                .bounds(rx, row2Y, pmW, 18)
+                                .build()));
         rx += pmW + gap;
         scaleLabelX = rx;
         scaleLabelW = lbl1W;
         rx += lbl1W + gap;
-        addRenderableWidget(
-                Button.builder(Component.literal("+"), btn -> {
-                            settings.stepHudScale(selectedPart, CombatHudLayout.SCALE_STEP);
-                            refreshToolbarLabels();
-                        })
-                        .bounds(rx, row2Y, pmW, 18)
-                        .build());
+        row2Buttons.add(
+                addRenderableWidget(
+                        Button.builder(Component.literal("+"), btn -> {
+                                    settings.stepHudScale(selectedPart, CombatHudLayout.SCALE_STEP);
+                                    refreshToolbarLabels();
+                                })
+                                .bounds(rx, row2Y, pmW, 18)
+                                .build()));
         rx += pmW + gap;
 
-        addRenderableWidget(
-                Button.builder(Component.literal("-"), btn -> {
-                            settings.stepHudOpacity(selectedPart, -CombatHudLayout.OPACITY_STEP);
-                            refreshToolbarLabels();
-                        })
-                        .bounds(rx, row2Y, pmW, 18)
-                        .build());
+        row2Buttons.add(
+                addRenderableWidget(
+                        Button.builder(Component.literal("-"), btn -> {
+                                    settings.stepHudOpacity(selectedPart, -CombatHudLayout.OPACITY_STEP);
+                                    refreshToolbarLabels();
+                                })
+                                .bounds(rx, row2Y, pmW, 18)
+                                .build()));
         rx += pmW + gap;
         opacityLabelX = rx;
         opacityLabelW = lbl2W;
         rx += lbl2W + gap;
-        addRenderableWidget(
-                Button.builder(Component.literal("+"), btn -> {
-                            settings.stepHudOpacity(selectedPart, CombatHudLayout.OPACITY_STEP);
-                            refreshToolbarLabels();
-                        })
-                        .bounds(rx, row2Y, pmW, 18)
-                        .build());
+        row2Buttons.add(
+                addRenderableWidget(
+                        Button.builder(Component.literal("+"), btn -> {
+                                    settings.stepHudOpacity(selectedPart, CombatHudLayout.OPACITY_STEP);
+                                    refreshToolbarLabels();
+                                })
+                                .bounds(rx, row2Y, pmW, 18)
+                                .build()));
         rx += pmW + gap;
 
-        addRenderableWidget(
-                Button.builder(Component.literal("左"), btn -> {
-                            settings.alignHudX(selectedPart, 0.0f);
-                            refreshToolbarLabels();
-                        })
-                        .bounds(rx, row2Y, alignW, 18)
-                        .build());
+        row2Buttons.add(
+                addRenderableWidget(
+                        Button.builder(Component.literal("左"), btn -> {
+                                    seedJukeboxCustomFromDisplayedRect(settings, selectedPart);
+                                    settings.alignHudX(selectedPart, 0.0f);
+                                    refreshToolbarLabels();
+                                })
+                                .bounds(rx, row2Y, alignW, 18)
+                                .build()));
         rx += alignW + gap;
-        addRenderableWidget(
-                Button.builder(Component.literal("中央"), btn -> {
-                            settings.alignHudX(selectedPart, 0.5f);
-                            refreshToolbarLabels();
-                        })
-                        .bounds(rx, row2Y, alignCenterW, 18)
-                        .build());
+        row2Buttons.add(
+                addRenderableWidget(
+                        Button.builder(Component.literal("中央"), btn -> {
+                                    seedJukeboxCustomFromDisplayedRect(settings, selectedPart);
+                                    settings.alignHudX(selectedPart, 0.5f);
+                                    refreshToolbarLabels();
+                                })
+                                .bounds(rx, row2Y, alignCenterW, 18)
+                                .build()));
         rx += alignCenterW + gap;
-        addRenderableWidget(
-                Button.builder(Component.literal("右"), btn -> {
-                            settings.alignHudX(selectedPart, 1.0f);
-                            refreshToolbarLabels();
-                        })
-                        .bounds(rx, row2Y, alignW, 18)
-                        .build());
+        row2Buttons.add(
+                addRenderableWidget(
+                        Button.builder(Component.literal("右"), btn -> {
+                                    seedJukeboxCustomFromDisplayedRect(settings, selectedPart);
+                                    settings.alignHudX(selectedPart, 1.0f);
+                                    refreshToolbarLabels();
+                                })
+                                .bounds(rx, row2Y, alignW, 18)
+                                .build()));
         rx += alignW + gap;
-        addRenderableWidget(
-                Button.builder(Component.literal("標準"), btn -> {
-                            settings.resetHudPart(selectedPart);
-                            refreshToolbarLabels();
-                        })
-                        .bounds(rx, row2Y, alignW, 18)
-                        .build());
+        row2Buttons.add(
+                addRenderableWidget(
+                        Button.builder(Component.literal("標準"), btn -> {
+                                    settings.resetHudPart(selectedPart);
+                                    refreshToolbarLabels();
+                                })
+                                .bounds(rx, row2Y, alignW, 18)
+                                .build()));
+
+        // Row 3: Jukebox playback bar design controls (visible only when JUKEBOX_HUD is selected)
+        int row3Y = row2Y + 20;
+        int avail3 = innerW - gap * 3;
+        int wStyle = avail3 * 41 / 100;
+        int wCover = avail3 * 20 / 100;
+        int wViz = avail3 * 19 / 100;
+        int wPos = avail3 - wStyle - wCover - wViz;
+
+        rx = innerX;
+        jbStyleBtn =
+                addRenderableWidget(
+                        Button.builder(Component.empty(), btn -> {
+                                    settings.cycleJukeboxHudStyle();
+                                    refreshToolbarLabels();
+                                })
+                                .bounds(rx, row3Y, wStyle, 18)
+                                .build());
+        row3Buttons.add(jbStyleBtn);
+        rx += wStyle + gap;
+        jbCoverBtn =
+                addRenderableWidget(
+                        Button.builder(Component.empty(), btn -> {
+                                    settings.toggleJukeboxHudShowCover();
+                                    refreshToolbarLabels();
+                                })
+                                .bounds(rx, row3Y, wCover, 18)
+                                .build());
+        row3Buttons.add(jbCoverBtn);
+        rx += wCover + gap;
+        jbVizBtn =
+                addRenderableWidget(
+                        Button.builder(Component.empty(), btn -> {
+                                    settings.toggleJukeboxHudShowVisualizer();
+                                    refreshToolbarLabels();
+                                })
+                                .bounds(rx, row3Y, wViz, 18)
+                                .build());
+        row3Buttons.add(jbVizBtn);
+        rx += wViz + gap;
+        jbPosModeBtn =
+                addRenderableWidget(
+                        Button.builder(Component.empty(), btn -> {
+                                    settings.toggleJukeboxHudCustomPosition();
+                                    refreshToolbarLabels();
+                                })
+                                .bounds(rx, row3Y, wPos, 18)
+                                .build());
+        row3Buttons.add(jbPosModeBtn);
 
         refreshToolbarLabels();
     }
@@ -245,50 +410,40 @@ public final class CombatHudLayoutScreen extends Screen {
         DummySnapshot dummySnap =
                 liveSnap != null && liveSnap.dummy().active() ? liveSnap.dummy() : CombatHudOverlay.previewDummy();
         long now = System.currentTimeMillis();
+        long nowNanos = System.nanoTime();
+        double dtSec = lastRenderNanos == 0L ? (1.0 / 60.0) : (nowNanos - lastRenderNanos) / 1_000_000_000.0;
+        lastRenderNanos = nowNanos;
 
-        partRects.put(
-                HudPart.SKILL_BAR,
-                CombatHudOverlay.renderSkillBarAt(
-                        graphics,
-                        font,
-                        hudState,
-                        skillSnap,
-                        width,
-                        height,
-                        now,
-                        settings.hudLayout(HudPart.SKILL_BAR)));
-        partRects.put(
-                HudPart.HINT_PANEL,
-                CombatHudOverlay.renderHintPanelAt(
-                        graphics,
-                        font,
-                        width,
-                        height,
-                        settings.hintMode(),
-                        settings.hudLayout(HudPart.HINT_PANEL),
-                        true));
-        partRects.put(
-                HudPart.DUMMY_PANEL,
-                CombatHudOverlay.renderDummyPanelAt(
-                        graphics,
-                        font,
-                        width,
-                        height,
-                        dummySnap,
-                        settings.hudLayout(HudPart.DUMMY_PANEL)));
-        partRects.put(
-                HudPart.PET_HUD,
-                PetStatusHudOverlay.renderPreviewAt(
-                        graphics,
-                        font,
-                        width,
-                        height,
-                        settings.hudLayout(HudPart.PET_HUD)));
+        partRects.clear();
+        List<HudPart> visibleOrder = new ArrayList<>(DRAW_ORDER.length);
+        for (HudPart part : DRAW_ORDER) {
+            if (part != selectedPart && isPartVisibleInPreview(part)) {
+                visibleOrder.add(part);
+            }
+        }
+        if (isPartVisibleInPreview(selectedPart)) {
+            visibleOrder.add(selectedPart);
+        }
+        for (HudPart part : visibleOrder) {
+            partRects.put(
+                    part,
+                    renderPart(graphics, hudState, skillSnap, dummySnap, now, dtSec, settings, part));
+        }
+
+        int ty = toolbarY();
+        int toolbarH = toolbarHeight();
+        int toolbarBot = ty + toolbarH;
+        int hy = toolbarBot + 2;
+        int helperBot = hy + 11;
+        int exclX = toolbarX - 2;
+        int exclY = ty - 2;
+        int exclW = toolbarW + 4;
+        int exclH = (helperBot + 2) - exclY;
 
         HudPart hovered = draggingPart != null ? draggingPart : partAt(mouseX, mouseY);
-        for (HudPart part : DRAW_ORDER) {
+        for (HudPart part : visibleOrder) {
             ScreenRect rect = partRects.get(part);
-            if (rect == null) {
+            if (rect == null || rect.width() <= 0 || rect.height() <= 0) {
                 continue;
             }
             boolean selected = part == selectedPart;
@@ -308,20 +463,25 @@ public final class CombatHudLayoutScreen extends Screen {
             }
 
             HudPartConfig cfg = settings.hudLayout(part);
-            String pill = part.displayName() + " " + cfg.scalePercent() + "% 透" + cfg.opacityPercent() + "%";
-            int pillW = font.width(pill) + 8;
-            int pillH = 11;
-            int px = Math.max(2, Math.min(Math.max(2, width - pillW - 2), rect.x()));
-            int minPillTop = TOOLBAR_BOTTOM + 15;
+            String pill = part.displayName() + " " + cfg.scalePercent() + "% " + cfg.opacityPercent() + "%";
+            int pillW = Math.min(width - 8, font.width(pill) + 8);
+            int pillH = 12;
+            int px = Math.max(2, Math.min(width - pillW - 2, rect.x()));
             int pyAbove = rect.y() - pillH - 2;
             int pyBelow = rect.y() + rect.height() + 2;
+            boolean aboveOk = pyAbove >= 2 && !rectsOverlap(px, pyAbove, pillW, pillH, exclX, exclY, exclW, exclH);
+            boolean belowOk =
+                    pyBelow + pillH <= height - 2
+                            && !rectsOverlap(px, pyBelow, pillW, pillH, exclX, exclY, exclW, exclH);
             int py;
-            if (pyAbove >= minPillTop) {
+            if (aboveOk) {
                 py = pyAbove;
-            } else if (pyBelow + pillH <= height - 2) {
+            } else if (belowOk) {
                 py = pyBelow;
+            } else if (helperBot + 2 + pillH <= height - 2) {
+                py = helperBot + 2;
             } else {
-                py = Math.max(minPillTop, Math.min(Math.max(minPillTop, height - pillH - 2), rect.y() + 2));
+                py = Math.max(2, Math.min(Math.max(2, height - pillH - 2), rect.y() + 2));
             }
             graphics.fill(px, py, px + pillW, py + pillH, selected ? 0xE80C2238 : 0xD80B101A);
             graphics.outline(px, py, pillW, pillH, frameColor);
@@ -329,17 +489,16 @@ public final class CombatHudLayoutScreen extends Screen {
         }
 
         // Floating toolbar card
-        graphics.fill(toolbarX, TOOLBAR_Y, toolbarX + toolbarW, TOOLBAR_BOTTOM, 0xE40B111C);
-        graphics.outline(toolbarX, TOOLBAR_Y, toolbarW, TOOLBAR_HEIGHT, 0xFF38BDF8);
+        graphics.fill(toolbarX, ty, toolbarX + toolbarW, toolbarBot, 0xE40B111C);
+        graphics.outline(toolbarX, ty, toolbarW, toolbarH, 0xFF38BDF8);
         drawToolbarReadoutPill(graphics, scaleLabelX, row2Y, scaleLabelW, 18, scaleLabelText());
         drawToolbarReadoutPill(graphics, opacityLabelX, row2Y, opacityLabelW, 18, opacityLabelText());
 
         // Compact 1-line helper hint directly beneath the top toolbar
-        String helper = "左ドラッグ:自由移動 / ホイール:拡縮 / 矢印:微調整 / Shift:スナップ解除";
+        String helper = "左ドラッグ:移動 / ホイール:拡縮 / 矢印:微調整 / Shift:解除";
         String trimmedHelper = trim(helper, Math.max(40, width - 16));
         int hw = font.width(trimmedHelper) + 10;
         int hx = (width - hw) / 2;
-        int hy = TOOLBAR_BOTTOM + 2;
         graphics.fill(hx, hy, hx + hw, hy + 11, 0xCC080C14);
         graphics.centeredText(font, trimmedHelper, width / 2, hy + 2, 0xFFCBD5E1);
 
@@ -356,9 +515,17 @@ public final class CombatHudLayoutScreen extends Screen {
             if (hit != null) {
                 selectedPart = hit;
                 draggingPart = hit;
+                CombatClientSettings settings = CombatClientSettings.get();
                 ScreenRect rect = partRects.get(hit);
-                dragOffsetX = event.x() - rect.x();
-                dragOffsetY = event.y() - rect.y();
+                if (hit == HudPart.JUKEBOX_HUD && !settings.jukeboxHudCustomPosition() && rect != null) {
+                    ScreenRect customRect = seedJukeboxCustomFromDisplayedRect(settings, hit);
+                    if (customRect != null) {
+                        partRects.put(hit, customRect);
+                        rect = customRect;
+                    }
+                }
+                dragOffsetX = Math.max(0.0, Math.min(rect.width(), event.x() - rect.x()));
+                dragOffsetY = Math.max(0.0, Math.min(rect.height(), event.y() - rect.y()));
                 snappedX = false;
                 snappedY = false;
                 refreshToolbarLabels();
@@ -373,13 +540,21 @@ public final class CombatHudLayoutScreen extends Screen {
         if (draggingPart != null && event.button() == 0) {
             ScreenRect rect = partRects.get(draggingPart);
             if (rect != null) {
+                CombatClientSettings settings = CombatClientSettings.get();
+                int dragW = rect.width();
+                int dragH = rect.height();
+                if (draggingPart == HudPart.JUKEBOX_HUD) {
+                    ScreenRect customSize = computeJukeboxCustomRect(settings);
+                    dragW = customSize.width();
+                    dragH = customSize.height();
+                }
                 double topLeftX = event.x() - dragOffsetX;
                 double topLeftY = event.y() - dragOffsetY;
                 boolean snap = !(isShiftHeld() || event.hasShiftDown());
                 DragResult res =
                         CombatHudLayout.positionFromTopLeft(
-                                width, height, rect.width(), rect.height(), topLeftX, topLeftY, snap);
-                CombatClientSettings.get().setHudPositionTransient(draggingPart, res.xRatio(), res.yRatio());
+                                width, height, dragW, dragH, topLeftX, topLeftY, snap);
+                settings.setHudPositionTransient(draggingPart, res.xRatio(), res.yRatio());
                 snappedX = res.snappedX();
                 snappedY = res.snappedY();
                 return true;
@@ -439,6 +614,13 @@ public final class CombatHudLayoutScreen extends Screen {
             ScreenRect rect = partRects.get(selectedPart);
             if (rect != null) {
                 CombatClientSettings settings = CombatClientSettings.get();
+                if (selectedPart == HudPart.JUKEBOX_HUD && !settings.jukeboxHudCustomPosition()) {
+                    ScreenRect seeded = seedJukeboxCustomFromDisplayedRect(settings, selectedPart);
+                    if (seeded != null) {
+                        partRects.put(selectedPart, seeded);
+                        rect = seeded;
+                    }
+                }
                 HudPartConfig next =
                         CombatHudLayout.nudgePosition(
                                 width,
@@ -448,11 +630,46 @@ public final class CombatHudLayoutScreen extends Screen {
                                 settings.hudLayout(selectedPart),
                                 dx,
                                 dy);
-                settings.setHudLayout(selectedPart, next);
+                settings.setHudPosition(selectedPart, next.xRatio(), next.yRatio());
                 return true;
             }
         }
         return super.keyPressed(event);
+    }
+
+    private ScreenRect computeJukeboxCustomRect(CombatClientSettings settings) {
+        JukeboxHudLayout.HudLayout customLayout = JukeboxHudLayout.computeStyled(
+                JukeboxHudLayout.HudContext.simple(width, height),
+                settings.jukeboxHudStyle(),
+                settings.jukeboxHudShowCover(),
+                settings.jukeboxHudShowVisualizer(),
+                true,
+                settings.hudLayout(HudPart.JUKEBOX_HUD));
+        var p = customLayout.hudPanel();
+        return new ScreenRect(p.x(), p.y(), p.width(), p.height());
+    }
+
+    private ScreenRect seedJukeboxCustomFromDisplayedRect(CombatClientSettings settings, HudPart part) {
+        if (part != HudPart.JUKEBOX_HUD || settings.jukeboxHudCustomPosition()) {
+            return partRects.get(part);
+        }
+        ScreenRect displayed = partRects.get(HudPart.JUKEBOX_HUD);
+        ScreenRect customSize = computeJukeboxCustomRect(settings);
+        if (displayed != null) {
+            DragResult seeded =
+                    CombatHudLayout.positionFromTopLeft(
+                            width,
+                            height,
+                            customSize.width(),
+                            customSize.height(),
+                            displayed.x(),
+                            displayed.y(),
+                            false);
+            settings.setHudPositionTransient(HudPart.JUKEBOX_HUD, seeded.xRatio(), seeded.yRatio());
+        } else {
+            settings.setJukeboxHudCustomPosition(true);
+        }
+        return computeJukeboxCustomRect(settings);
     }
 
     @Override
@@ -478,6 +695,7 @@ public final class CombatHudLayoutScreen extends Screen {
     public void selectPart(HudPart part) {
         if (part != null) {
             this.selectedPart = part;
+            partRects.keySet().removeIf(p -> !isPartVisibleInPreview(p));
             refreshToolbarLabels();
         }
     }
@@ -486,8 +704,79 @@ public final class CombatHudLayoutScreen extends Screen {
         return part == null ? null : partRects.get(part);
     }
 
+    private static boolean useTwoPartRows() {
+        return DRAW_ORDER.length >= 6;
+    }
+
+    private static boolean isRaidPart(HudPart part) {
+        return part == HudPart.RAID_HUD || part == HudPart.RAID_BANNER;
+    }
+
+    private boolean isRaidPreviewMode() {
+        return isRaidPart(selectedPart);
+    }
+
+    private boolean isPartVisibleInPreview(HudPart part) {
+        if (part == null) {
+            return false;
+        }
+        if (isRaidPreviewMode()) {
+            return part != HudPart.DUMMY_PANEL && part != HudPart.JUKEBOX_HUD;
+        }
+        return !isRaidPart(part);
+    }
+
+    private int toolbarY() {
+        if (isRaidPreviewMode()) {
+            return Math.min(82, Math.max(TOOLBAR_Y, height - toolbarHeight() - 18));
+        }
+        return TOOLBAR_Y;
+    }
+
+    private int toolbarHeight() {
+        boolean twoPartRows = useTwoPartRows();
+        if (selectedPart == HudPart.JUKEBOX_HUD) {
+            return twoPartRows ? TOOLBAR_HEIGHT_JUKEBOX_2ROW : TOOLBAR_HEIGHT_JUKEBOX_1ROW;
+        }
+        return twoPartRows ? TOOLBAR_HEIGHT_COMPACT_2ROW : TOOLBAR_HEIGHT_COMPACT_1ROW;
+    }
+
+    private static boolean rectsOverlap(
+            int ax, int ay, int aw, int ah, int bx, int by, int bw, int bh) {
+        return ax < bx + bw && bx < ax + aw && ay < by + bh && by < ay + ah;
+    }
+
+    private void syncToolbarPositions() {
+        int ty = toolbarY();
+        int row1aY = ty + 2;
+        int row1bY = ty + 22;
+        row2Y = ty + (useTwoPartRows() ? 42 : 22);
+        int row3Y = row2Y + 20;
+        for (Button btn : row1aButtons) {
+            btn.setY(row1aY);
+        }
+        for (Button btn : row1bButtons) {
+            btn.setY(row1bY);
+        }
+        for (Button btn : row2Buttons) {
+            btn.setY(row2Y);
+        }
+        for (Button btn : row3Buttons) {
+            btn.setY(row3Y);
+        }
+    }
+
     private HudPart partAt(double mx, double my) {
+        if (isPartVisibleInPreview(selectedPart)) {
+            ScreenRect selectedRect = partRects.get(selectedPart);
+            if (selectedRect != null && selectedRect.contains(mx, my)) {
+                return selectedPart;
+            }
+        }
         for (HudPart part : HIT_ORDER) {
+            if (part == selectedPart || !isPartVisibleInPreview(part)) {
+                continue;
+            }
             ScreenRect rect = partRects.get(part);
             if (rect != null && rect.contains(mx, my)) {
                 return part;
@@ -500,17 +789,137 @@ public final class CombatHudLayoutScreen extends Screen {
         return minecraft != null && minecraft.hasShiftDown();
     }
 
+    private ScreenRect renderPart(
+            GuiGraphicsExtractor graphics,
+            CombatHudState hudState,
+            CombatStateSnapshot skillSnap,
+            DummySnapshot dummySnap,
+            long now,
+            double dtSec,
+            CombatClientSettings settings,
+            HudPart part) {
+        return switch (part) {
+            case JUKEBOX_HUD -> JukeboxNowPlayingHud.renderPreviewAt(
+                    graphics,
+                    font,
+                    width,
+                    height,
+                    settings.hudLayout(HudPart.JUKEBOX_HUD),
+                    settings.jukeboxHudStyle(),
+                    settings.jukeboxHudShowCover(),
+                    settings.jukeboxHudShowVisualizer(),
+                    settings.jukeboxHudCustomPosition(),
+                    now,
+                    dtSec);
+            case SKILL_BAR -> CombatHudOverlay.renderSkillBarAt(
+                    graphics,
+                    font,
+                    hudState,
+                    skillSnap,
+                    width,
+                    height,
+                    now,
+                    settings.hudLayout(HudPart.SKILL_BAR));
+            case HINT_PANEL -> CombatHudOverlay.renderHintPanelAt(
+                    graphics,
+                    font,
+                    width,
+                    height,
+                    settings.hintMode(),
+                    settings.hudLayout(HudPart.HINT_PANEL),
+                    true);
+            case DUMMY_PANEL -> CombatHudOverlay.renderDummyPanelAt(
+                    graphics,
+                    font,
+                    width,
+                    height,
+                    dummySnap,
+                    settings.hudLayout(HudPart.DUMMY_PANEL));
+            case RAID_HUD -> RaidHudOverlay.renderRightPanelPreviewAt(
+                    graphics,
+                    font,
+                    width,
+                    height,
+                    settings.hudLayout(HudPart.RAID_HUD));
+            case RAID_BANNER -> RaidHudOverlay.renderBannerPreviewAt(
+                    graphics,
+                    font,
+                    width,
+                    height,
+                    settings.hudLayout(HudPart.RAID_BANNER));
+            case PET_HUD -> PetStatusHudOverlay.renderPreviewAt(
+                    graphics,
+                    font,
+                    width,
+                    height,
+                    settings.hudLayout(HudPart.PET_HUD));
+        };
+    }
+
     private void refreshToolbarLabels() {
+        syncToolbarPositions();
         for (var entry : partButtons.entrySet()) {
             Button btn = entry.getValue();
             if (btn != null) {
-                btn.setMessage(partLabel(entry.getKey()));
+                btn.setMessage(partLabel(entry.getKey(), btn.getWidth()));
             }
+        }
+
+        boolean jbSelected = selectedPart == HudPart.JUKEBOX_HUD;
+        CombatClientSettings settings = CombatClientSettings.get();
+        JukeboxHudStyle style = settings.jukeboxHudStyle();
+        boolean notSlim = style != JukeboxHudStyle.SLIM_SEEK;
+
+        if (jbStyleBtn != null) {
+            jbStyleBtn.visible = jbSelected;
+            jbStyleBtn.active = jbSelected;
+            jbStyleBtn.setMessage(Component.literal("デザイン: " + style.displayName()));
+        }
+        if (jbCoverBtn != null) {
+            jbCoverBtn.visible = jbSelected;
+            jbCoverBtn.active = jbSelected && notSlim;
+            jbCoverBtn.setMessage(Component.literal(settings.jukeboxHudShowCover() ? "ジャケ: ON" : "ジャケ: OFF"));
+        }
+        if (jbVizBtn != null) {
+            jbVizBtn.visible = jbSelected;
+            jbVizBtn.active = jbSelected && notSlim;
+            jbVizBtn.setMessage(Component.literal(settings.jukeboxHudShowVisualizer() ? "EQ波: ON" : "EQ波: OFF"));
+        }
+        if (jbPosModeBtn != null) {
+            jbPosModeBtn.visible = jbSelected;
+            jbPosModeBtn.active = jbSelected;
+            jbPosModeBtn.setMessage(Component.literal(settings.jukeboxHudCustomPosition() ? "配置: 自由" : "配置: 自動"));
         }
     }
 
-    private Component partLabel(HudPart part) {
-        return Component.literal((part == selectedPart ? "▶ " : "") + part.displayName());
+    private Component partLabel(HudPart part, int buttonWidth) {
+        String prefix = part == selectedPart ? "▶ " : "";
+        String full = prefix + part.displayName();
+        if (font == null || buttonWidth <= 0) {
+            return Component.literal(full);
+        }
+        int maxTextW = Math.max(8, buttonWidth - 6);
+        if (font.width(full) <= maxTextW) {
+            return Component.literal(full);
+        }
+        String compactPrefix = part == selectedPart ? "▶" : "";
+        String compact = compactPrefix + compactPartName(part);
+        if (font.width(compact) <= maxTextW) {
+            return Component.literal(compact);
+        }
+        return Component.literal(trim(compact, maxTextW));
+    }
+
+    private static String compactPartName(HudPart part) {
+        return switch (part) {
+            case JUKEBOX_HUD -> "再生バー";
+            case SKILL_BAR -> "スキル";
+            case HINT_PANEL -> "ガイド";
+            case DUMMY_PANEL -> "DPS";
+            case RAID_HUD -> "レイド";
+            case RAID_BANNER -> "ボス";
+            case PET_HUD -> "ペット";
+        };
     }
 
     private String scaleLabelText() {

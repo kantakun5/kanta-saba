@@ -1,5 +1,6 @@
 package dev.fugu.lounge.db;
 
+import dev.fugu.lounge.cards.CardModels.CardGameType;
 import dev.fugu.lounge.core.FeltTheme;
 import dev.fugu.lounge.core.LoungeGeometry.BlockPos;
 import dev.fugu.lounge.core.LoungeGeometry.Facing;
@@ -19,7 +20,9 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Properties;
@@ -73,11 +76,22 @@ public final class LoungeDatabase implements AutoCloseable {
           darts_180_count INTEGER NOT NULL DEFAULT 0,
           darts_bulls_count INTEGER NOT NULL DEFAULT 0,
           wager_net_minor INTEGER NOT NULL DEFAULT 0,
-          updated_at_ms INTEGER NOT NULL)
+          updated_at_ms INTEGER NOT NULL,
+          uno_wins INTEGER NOT NULL DEFAULT 0,
+          daifugo_wins INTEGER NOT NULL DEFAULT 0,
+          old_maid_wins INTEGER NOT NULL DEFAULT 0,
+          sevens_wins INTEGER NOT NULL DEFAULT 0,
+          speed_wins INTEGER NOT NULL DEFAULT 0,
+          poker_wins INTEGER NOT NULL DEFAULT 0,
+          poker_hands_won INTEGER NOT NULL DEFAULT 0,
+          card_games_played INTEGER NOT NULL DEFAULT 0,
+          card_wager_net_minor INTEGER NOT NULL DEFAULT 0)
         """,
         "CREATE INDEX lounge_stats_billiards ON lounge_stats(billiards_wins DESC, billiards_games ASC)",
         "CREATE INDEX lounge_stats_darts_cu ON lounge_stats(darts_best_countup DESC, darts_wins DESC)",
         "CREATE INDEX lounge_stats_darts_wins ON lounge_stats(darts_wins DESC, darts_180_count DESC)",
+        "CREATE INDEX lounge_stats_cards ON lounge_stats(uno_wins DESC, card_games_played ASC)",
+        "CREATE INDEX lounge_stats_poker ON lounge_stats(poker_wins DESC, poker_hands_won DESC)",
         """
         CREATE TABLE lounge_pending_ops(
           op_id TEXT PRIMARY KEY,
@@ -135,12 +149,63 @@ public final class LoungeDatabase implements AutoCloseable {
             int darts180Count,
             int dartsBullsCount,
             long wagerNetMinor,
-            long updatedAtMs) {}
+            long updatedAtMs,
+            int unoWins,
+            int daifugoWins,
+            int oldMaidWins,
+            int sevensWins,
+            int speedWins,
+            int pokerWins,
+            int pokerHandsWon,
+            int cardGamesPlayed,
+            long cardWagerNetMinor) {
+        public StatsRecord(
+                UUID playerUuid,
+                String playerName,
+                int billiardsGames,
+                int billiardsWins,
+                int billiards8BallWins,
+                int billiards9BallWins,
+                int billiardsRunouts,
+                int dartsGames,
+                int dartsWins,
+                int dartsBestCountup,
+                int darts180Count,
+                int dartsBullsCount,
+                long wagerNetMinor,
+                long updatedAtMs) {
+            this(
+                    playerUuid,
+                    playerName,
+                    billiardsGames,
+                    billiardsWins,
+                    billiards8BallWins,
+                    billiards9BallWins,
+                    billiardsRunouts,
+                    dartsGames,
+                    dartsWins,
+                    dartsBestCountup,
+                    darts180Count,
+                    dartsBullsCount,
+                    wagerNetMinor,
+                    updatedAtMs,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0L);
+        }
+    }
 
     public enum PendingOpKind {
         CAPTURE_HOLD,
         RELEASE_HOLD,
-        SOURCE_REFUND
+        SOURCE_REFUND,
+        GROUP_TRANSFER
     }
 
     public record PendingOpRecord(
@@ -226,6 +291,8 @@ public final class LoungeDatabase implements AutoCloseable {
                 createSchemaLatest(conn);
             } else if (version != SCHEMA_VERSION) {
                 throw new IOException("unsupported lounge db schema version: " + version);
+            } else {
+                ensureCardStatsColumns(conn);
             }
             if (!integrityCheckConn(conn)) {
                 throw new IOException("lounge db integrity check failed: " + this.dbFile);
@@ -594,6 +661,106 @@ public final class LoungeDatabase implements AutoCloseable {
         });
     }
 
+    public void recordCardGame(
+            UUID playerId,
+            String name,
+            CardGameType gameType,
+            boolean won,
+            long wagerDeltaMinor,
+            long nowMs) throws IOException {
+        recordCardGame(playerId, name, gameType, won, 0, wagerDeltaMinor, nowMs);
+    }
+
+    public void recordCardGame(
+            UUID playerId,
+            String name,
+            CardGameType gameType,
+            boolean won,
+            int pokerHandsWonDelta,
+            long wagerDeltaMinor,
+            long nowMs) throws IOException {
+        Objects.requireNonNull(playerId, "playerId");
+        Objects.requireNonNull(gameType, "gameType");
+        String safeName = name == null || name.isBlank() ? playerId.toString() : name;
+        int unoWin = won && gameType == CardGameType.UNO ? 1 : 0;
+        int daifugoWin = won && gameType == CardGameType.DAIFUGO ? 1 : 0;
+        int oldMaidWin = won && gameType == CardGameType.OLD_MAID ? 1 : 0;
+        int sevensWin = won && gameType == CardGameType.SEVENS ? 1 : 0;
+        int speedWin = won && gameType == CardGameType.SPEED ? 1 : 0;
+        int pokerWin = won && gameType == CardGameType.TEXAS_HOLDEM ? 1 : 0;
+        int safeHandsWon = Math.max(0, pokerHandsWonDelta);
+
+        inWriteTransaction(conn -> {
+            String sql = """
+                    INSERT INTO lounge_stats(
+                      player_uuid, player_name, uno_wins, daifugo_wins, old_maid_wins,
+                      sevens_wins, speed_wins, poker_wins, poker_hands_won,
+                      card_games_played, card_wager_net_minor, wager_net_minor, updated_at_ms)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
+                    ON CONFLICT(player_uuid) DO UPDATE SET
+                      player_name = excluded.player_name,
+                      uno_wins = lounge_stats.uno_wins + excluded.uno_wins,
+                      daifugo_wins = lounge_stats.daifugo_wins + excluded.daifugo_wins,
+                      old_maid_wins = lounge_stats.old_maid_wins + excluded.old_maid_wins,
+                      sevens_wins = lounge_stats.sevens_wins + excluded.sevens_wins,
+                      speed_wins = lounge_stats.speed_wins + excluded.speed_wins,
+                      poker_wins = lounge_stats.poker_wins + excluded.poker_wins,
+                      poker_hands_won = lounge_stats.poker_hands_won + excluded.poker_hands_won,
+                      card_games_played = lounge_stats.card_games_played + 1,
+                      card_wager_net_minor = lounge_stats.card_wager_net_minor + excluded.card_wager_net_minor,
+                      wager_net_minor = lounge_stats.wager_net_minor + excluded.wager_net_minor,
+                      updated_at_ms = excluded.updated_at_ms
+                    """;
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, playerId.toString());
+                ps.setString(2, safeName);
+                ps.setInt(3, unoWin);
+                ps.setInt(4, daifugoWin);
+                ps.setInt(5, oldMaidWin);
+                ps.setInt(6, sevensWin);
+                ps.setInt(7, speedWin);
+                ps.setInt(8, pokerWin);
+                ps.setInt(9, safeHandsWon);
+                ps.setLong(10, wagerDeltaMinor);
+                ps.setLong(11, wagerDeltaMinor);
+                ps.setLong(12, nowMs);
+                ps.executeUpdate();
+            }
+            return null;
+        });
+    }
+
+    public List<StatsRecord> topByCardWins(CardGameType gameType, int limit) throws IOException {
+        Objects.requireNonNull(gameType, "gameType");
+        int clamped = Math.max(1, Math.min(100, limit));
+        String winCol = switch (gameType) {
+            case UNO -> "uno_wins";
+            case DAIFUGO -> "daifugo_wins";
+            case OLD_MAID -> "old_maid_wins";
+            case SEVENS -> "sevens_wins";
+            case SPEED -> "speed_wins";
+            case TEXAS_HOLDEM -> "poker_wins";
+        };
+        return inRead(conn -> {
+            String sql = "SELECT * FROM lounge_stats WHERE " + winCol + " > 0 ORDER BY "
+                    + winCol + " DESC, card_games_played ASC LIMIT ?";
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setInt(1, clamped);
+                try (ResultSet rs = ps.executeQuery()) {
+                    List<StatsRecord> out = new ArrayList<>();
+                    while (rs.next()) {
+                        out.add(readStats(rs));
+                    }
+                    return List.copyOf(out);
+                }
+            }
+        });
+    }
+
+    public List<StatsRecord> topByPokerWins(int limit) throws IOException {
+        return topByCardWins(CardGameType.TEXAS_HOLDEM, limit);
+    }
+
     // ---- Pending Ops (Crash-safe Escrow / Refund Recovery) ----
 
     public void upsertPendingOp(PendingOpRecord op) throws IOException {
@@ -763,7 +930,16 @@ public final class LoungeDatabase implements AutoCloseable {
                 rs.getInt("darts_180_count"),
                 rs.getInt("darts_bulls_count"),
                 rs.getLong("wager_net_minor"),
-                rs.getLong("updated_at_ms"));
+                rs.getLong("updated_at_ms"),
+                rs.getInt("uno_wins"),
+                rs.getInt("daifugo_wins"),
+                rs.getInt("old_maid_wins"),
+                rs.getInt("sevens_wins"),
+                rs.getInt("speed_wins"),
+                rs.getInt("poker_wins"),
+                rs.getInt("poker_hands_won"),
+                rs.getInt("card_games_played"),
+                rs.getLong("card_wager_net_minor"));
     }
 
     private static PendingOpRecord readPendingOp(ResultSet rs) throws SQLException {
@@ -816,6 +992,57 @@ public final class LoungeDatabase implements AutoCloseable {
             return rows == 1 && ok;
         } catch (SQLException ex) {
             return false;
+        }
+    }
+
+    private static void ensureCardStatsColumns(Connection conn) throws SQLException {
+        Set<String> existing = new HashSet<>();
+        try (Statement st = conn.createStatement();
+                ResultSet rs = st.executeQuery("PRAGMA table_info(lounge_stats)")) {
+            while (rs.next()) {
+                String col = rs.getString("name");
+                if (col != null) {
+                    existing.add(col.toLowerCase(java.util.Locale.ROOT));
+                }
+            }
+        }
+        String[] cardColumns = {
+            "uno_wins",
+            "daifugo_wins",
+            "old_maid_wins",
+            "sevens_wins",
+            "speed_wins",
+            "poker_wins",
+            "poker_hands_won",
+            "card_games_played",
+            "card_wager_net_minor"
+        };
+        List<String> missing = new ArrayList<>();
+        for (String col : cardColumns) {
+            if (!existing.contains(col)) {
+                missing.add(col);
+            }
+        }
+        boolean committed = false;
+        try {
+            try (Statement st = conn.createStatement()) {
+                st.execute("BEGIN IMMEDIATE");
+                for (String col : missing) {
+                    st.execute("ALTER TABLE lounge_stats ADD COLUMN " + col + " INTEGER NOT NULL DEFAULT 0");
+                }
+                st.execute("CREATE INDEX IF NOT EXISTS lounge_stats_cards ON lounge_stats(uno_wins DESC, card_games_played ASC)");
+                st.execute("CREATE INDEX IF NOT EXISTS lounge_stats_poker ON lounge_stats(poker_wins DESC, poker_hands_won DESC)");
+                st.execute("COMMIT");
+            }
+            committed = true;
+        } catch (SQLException | RuntimeException ex) {
+            if (!committed) {
+                try (Statement st = conn.createStatement()) {
+                    st.execute("ROLLBACK");
+                } catch (SQLException ignored) {
+                }
+            }
+            throw ex;
         }
     }
 

@@ -9,12 +9,18 @@ import dev.fugu.lounge.economy.LoungeEconomy.Ledger;
 import dev.fugu.lounge.economy.LoungeEconomy.Pay;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 
 /**
  * Pure P2P wager escrow coordinator with zero SOURCE issuance.
@@ -29,6 +35,12 @@ public final class WagerEscrowCoordinator {
             long stakeMinor,
             String holdAOpId,
             String holdBOpId) {}
+
+    public record GroupEscrowSession(
+            UUID matchId,
+            List<UUID> players,
+            long stakeMinorPerPlayer,
+            Map<UUID, String> holdIdsByPlayer) {}
 
     public record LockResult(
             boolean ok,
@@ -50,6 +62,8 @@ public final class WagerEscrowCoordinator {
     private final Ledger ledger;
     private final LoungeDatabase db;
     private final Map<UUID, EscrowSession> activeEscrows = new ConcurrentHashMap<>();
+    private final Map<UUID, GroupEscrowSession> activeGroupEscrows = new ConcurrentHashMap<>();
+    private final Set<UUID> settlingPlayers = ConcurrentHashMap.newKeySet();
 
     public WagerEscrowCoordinator(Ledger ledger, LoungeDatabase db) {
         this.ledger = Objects.requireNonNull(ledger, "ledger");
@@ -57,11 +71,15 @@ public final class WagerEscrowCoordinator {
     }
 
     public int activeCount() {
-        return activeEscrows.size();
+        return activeEscrows.size() + activeGroupEscrows.size();
     }
 
     public boolean hasActiveEscrow(UUID matchId) {
-        return matchId != null && activeEscrows.containsKey(matchId);
+        return matchId != null && (activeEscrows.containsKey(matchId) || activeGroupEscrows.containsKey(matchId));
+    }
+
+    public boolean isSettling(UUID playerUuid) {
+        return playerUuid != null && settlingPlayers.contains(playerUuid);
     }
 
     public CompletableFuture<LockResult> lockBoth(
@@ -74,6 +92,14 @@ public final class WagerEscrowCoordinator {
         }
         if (stakeMinor < 0L) {
             throw new IllegalArgumentException("stakeMinor must be >= 0");
+        }
+        if (settlingPlayers.contains(playerA)) {
+            return CompletableFuture.completedFuture(
+                    LockResult.failure(playerA, Pay.bad(FuguErrorCode.PREFLIGHT_FAILED), true));
+        }
+        if (settlingPlayers.contains(playerB)) {
+            return CompletableFuture.completedFuture(
+                    LockResult.failure(playerB, Pay.bad(FuguErrorCode.PREFLIGHT_FAILED), true));
         }
         if (stakeMinor == 0L) {
             activeEscrows.put(matchId, new EscrowSession(matchId, playerA, playerB, 0L, "", ""));
@@ -137,7 +163,7 @@ public final class WagerEscrowCoordinator {
         String loserHoldId = winnerIsA ? session.holdBOpId() : session.holdAOpId();
         long stake = session.stakeMinor();
 
-        CompletableFuture<Boolean> capFuture = ledger.captureHold(matchId, "cap-loser", loserHoldId)
+        CompletableFuture<Boolean> capFuture = withSettlingPlayer(loser, () -> ledger.captureHold(matchId, "cap-loser", loserHoldId)
                 .thenApply(cap -> {
                     if (cap.ok()) {
                         return false;
@@ -145,9 +171,9 @@ public final class WagerEscrowCoordinator {
                     persistPendingOp(
                             matchId, "cap-loser", PendingOpKind.CAPTURE_HOLD, loser, winner, stake, loserHoldId, nowMs);
                     return true;
-                });
+                }));
 
-        CompletableFuture<Boolean> relFuture = ledger.releaseHold(matchId, "rel-winner", winnerHoldId)
+        CompletableFuture<Boolean> relFuture = withSettlingPlayer(winner, () -> ledger.releaseHold(matchId, "rel-winner", winnerHoldId)
                 .thenApply(rel -> {
                     if (rel.ok()) {
                         return false;
@@ -155,7 +181,7 @@ public final class WagerEscrowCoordinator {
                     persistPendingOp(
                             matchId, "rel-winner", PendingOpKind.RELEASE_HOLD, winner, loser, stake, winnerHoldId, nowMs);
                     return true;
-                });
+                }));
 
         return capFuture.thenCombine(relFuture, (capQueued, relQueued) -> {
             boolean queued = capQueued || relQueued;
@@ -163,10 +189,381 @@ public final class WagerEscrowCoordinator {
         });
     }
 
+    public CompletableFuture<LockResult> lockGroup(
+            UUID matchId, List<UUID> players, long stakeMinorPerPlayer, long nowMs) {
+        Objects.requireNonNull(matchId, "matchId");
+        Objects.requireNonNull(players, "players");
+        if (players.size() < 2) {
+            throw new IllegalArgumentException("group wager requires at least 2 players");
+        }
+        Set<UUID> unique = new LinkedHashSet<>(players.size());
+        for (UUID p : players) {
+            Objects.requireNonNull(p, "player");
+            if (!unique.add(p)) {
+                throw new IllegalArgumentException("group wager players must be distinct");
+            }
+        }
+        if (stakeMinorPerPlayer < 0L) {
+            throw new IllegalArgumentException("stakeMinorPerPlayer must be >= 0");
+        }
+        List<UUID> ordered = List.copyOf(players);
+        for (UUID p : ordered) {
+            if (settlingPlayers.contains(p)) {
+                return CompletableFuture.completedFuture(
+                        LockResult.failure(p, Pay.bad(FuguErrorCode.PREFLIGHT_FAILED), true));
+            }
+        }
+        if (stakeMinorPerPlayer == 0L) {
+            activeGroupEscrows.put(matchId, new GroupEscrowSession(matchId, ordered, 0L, Map.of()));
+            return CompletableFuture.completedFuture(LockResult.success());
+        }
+        Map<UUID, String> lockedHolds = new LinkedHashMap<>(ordered.size());
+        return lockGroupStep(matchId, ordered, 0, stakeMinorPerPlayer, lockedHolds, nowMs);
+    }
+
+    private CompletableFuture<LockResult> lockGroupStep(
+            UUID matchId,
+            List<UUID> players,
+            int index,
+            long stakeMinor,
+            Map<UUID, String> lockedHolds,
+            long nowMs) {
+        if (index >= players.size()) {
+            activeGroupEscrows.put(
+                    matchId, new GroupEscrowSession(matchId, players, stakeMinor, Map.copyOf(lockedHolds)));
+            return CompletableFuture.completedFuture(LockResult.success());
+        }
+        UUID player = players.get(index);
+        UUID recipient = players.get((index + 1) % players.size());
+        return ledger.holdFunds(matchId, "grp-hold-" + index, player, recipient, stakeMinor)
+                .thenCompose(pay -> {
+                    if (pay.ok()) {
+                        lockedHolds.put(player, pay.operationId());
+                        return lockGroupStep(matchId, players, index + 1, stakeMinor, lockedHolds, nowMs);
+                    }
+                    return rollbackGroupHolds(matchId, players, index, stakeMinor, lockedHolds, nowMs)
+                            .thenApply(clean -> LockResult.failure(player, pay, clean));
+                });
+    }
+
+    private CompletableFuture<Boolean> rollbackGroupHolds(
+            UUID matchId,
+            List<UUID> players,
+            int count,
+            long stakeMinor,
+            Map<UUID, String> lockedHolds,
+            long nowMs) {
+        if (count <= 0) {
+            return CompletableFuture.completedFuture(true);
+        }
+        List<CompletableFuture<Boolean>> futures = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            UUID player = players.get(i);
+            UUID recipient = players.get((i + 1) % players.size());
+            String holdId = lockedHolds.get(player);
+            String step = "grp-rb-" + i;
+            futures.add(ledger.releaseHold(matchId, step, holdId).thenApply(rel -> {
+                if (rel.ok()) {
+                    return true;
+                }
+                persistPendingOp(matchId, step, PendingOpKind.RELEASE_HOLD, player, recipient, stakeMinor, holdId, nowMs);
+                return false;
+            }));
+        }
+        return CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new))
+                .thenApply(ignored -> {
+                    for (CompletableFuture<Boolean> f : futures) {
+                        if (!f.join()) {
+                            return false;
+                        }
+                    }
+                    return true;
+                });
+    }
+
+    public CompletableFuture<SettleResult> settleMultiPlayerPayouts(
+            UUID matchId, Map<UUID, Long> finalPayoutsMinor, long nowMs) {
+        Objects.requireNonNull(matchId, "matchId");
+        Objects.requireNonNull(finalPayoutsMinor, "finalPayoutsMinor");
+        GroupEscrowSession session = activeGroupEscrows.get(matchId);
+        if (session == null) {
+            return CompletableFuture.completedFuture(new SettleResult(true, false));
+        }
+        List<UUID> players = session.players();
+        long stake = session.stakeMinorPerPlayer();
+        if (finalPayoutsMinor.size() != players.size()) {
+            throw new IllegalArgumentException("finalPayoutsMinor must cover all escrow players");
+        }
+        long totalPool = Math.multiplyExact((long) players.size(), stake);
+        long payoutSum = 0L;
+        for (UUID p : players) {
+            Long payout = finalPayoutsMinor.get(p);
+            if (payout == null || payout < 0L) {
+                throw new IllegalArgumentException("Missing or negative payout for player " + p);
+            }
+            payoutSum = Math.addExact(payoutSum, payout);
+        }
+        if (payoutSum != totalPool) {
+            throw new IllegalArgumentException(
+                    "Zero-sum violation: payout sum " + payoutSum + " != pool " + totalPool);
+        }
+
+        activeGroupEscrows.remove(matchId, session);
+        if (stake <= 0L) {
+            return CompletableFuture.completedFuture(new SettleResult(true, false));
+        }
+
+        // Fast path: 2 players, winner-take-all (initial holds already point to the opponent)
+        if (players.size() == 2) {
+            UUID p0 = players.get(0);
+            UUID p1 = players.get(1);
+            long pay0 = finalPayoutsMinor.get(p0);
+            long pay1 = finalPayoutsMinor.get(p1);
+            if ((pay0 == totalPool && pay1 == 0L) || (pay1 == totalPool && pay0 == 0L)) {
+                UUID winner = pay0 == totalPool ? p0 : p1;
+                UUID loser = pay0 == totalPool ? p1 : p0;
+                String winnerHold = session.holdIdsByPlayer().get(winner);
+                String loserHold = session.holdIdsByPlayer().get(loser);
+                CompletableFuture<Boolean> capFuture = withSettlingPlayer(loser, () -> ledger.captureHold(matchId, "grp-cap-loser", loserHold)
+                        .thenApply(cap -> {
+                            if (cap.ok()) {
+                                return false;
+                            }
+                            persistPendingOp(matchId, "grp-cap-loser", PendingOpKind.CAPTURE_HOLD,
+                                    loser, winner, stake, loserHold, nowMs);
+                            return true;
+                        }));
+                CompletableFuture<Boolean> relFuture = withSettlingPlayer(winner, () -> ledger.releaseHold(matchId, "grp-rel-winner", winnerHold)
+                        .thenApply(rel -> {
+                            if (rel.ok()) {
+                                return false;
+                            }
+                            persistPendingOp(matchId, "grp-rel-winner", PendingOpKind.RELEASE_HOLD,
+                                    winner, loser, stake, winnerHold, nowMs);
+                            return true;
+                        }));
+                return capFuture.thenCombine(relFuture, (cq, rq) -> {
+                    boolean queued = cq || rq;
+                    return new SettleResult(!queued, queued);
+                });
+            }
+        }
+
+        record GainEntry(UUID player, long remainingGain) {}
+        record LoserSettlement(
+                UUID loser,
+                String loserHold,
+                String relStep,
+                UUID origTo,
+                List<Map.Entry<UUID, Long>> transfers,
+                int seqBase) {}
+
+        List<GainEntry> winners = new ArrayList<>();
+        for (int i = 0; i < players.size(); i++) {
+            UUID p = players.get(i);
+            long payout = finalPayoutsMinor.get(p);
+            if (payout > stake) {
+                winners.add(new GainEntry(p, payout - stake));
+            }
+        }
+
+        long[] remainingGains = new long[winners.size()];
+        for (int w = 0; w < winners.size(); w++) {
+            remainingGains[w] = winners.get(w).remainingGain();
+        }
+
+        List<LoserSettlement> loserSettlements = new ArrayList<>();
+        int transferSeq = 0;
+        int winnerCursor = 0;
+        for (int i = 0; i < players.size(); i++) {
+            UUID loser = players.get(i);
+            long payout = finalPayoutsMinor.get(loser);
+            if (payout >= stake) {
+                continue;
+            }
+            long netLoss = stake - payout;
+            String loserHold = session.holdIdsByPlayer().get(loser);
+            String relStep = "grp-rel-l-" + i;
+            UUID origTo = players.get((i + 1) % players.size());
+
+            List<Map.Entry<UUID, Long>> transfers = new ArrayList<>();
+            long leftToPay = netLoss;
+            while (leftToPay > 0L && winnerCursor < winners.size()) {
+                long avail = remainingGains[winnerCursor];
+                if (avail <= 0L) {
+                    winnerCursor++;
+                    continue;
+                }
+                long slice = Math.min(leftToPay, avail);
+                transfers.add(Map.entry(winners.get(winnerCursor).player(), slice));
+                remainingGains[winnerCursor] -= slice;
+                leftToPay -= slice;
+                if (remainingGains[winnerCursor] == 0L) {
+                    winnerCursor++;
+                }
+            }
+
+            loserSettlements.add(new LoserSettlement(
+                    loser, loserHold, relStep, origTo, List.copyOf(transfers), transferSeq));
+            transferSeq += transfers.size();
+        }
+
+        // Persist all planned (loser -> winner, amount) transfers durably BEFORE releasing any loser hold
+        for (LoserSettlement ls : loserSettlements) {
+            for (int idx = 0; idx < ls.transfers().size(); idx++) {
+                Map.Entry<UUID, Long> slice = ls.transfers().get(idx);
+                String holdStep = "grp-pay-" + (ls.seqBase() + idx);
+                persistPendingOp(
+                        matchId,
+                        holdStep,
+                        PendingOpKind.GROUP_TRANSFER,
+                        ls.loser(),
+                        slice.getKey(),
+                        slice.getValue(),
+                        "",
+                        nowMs);
+            }
+        }
+
+        List<CompletableFuture<Boolean>> stepFutures = new ArrayList<>();
+
+        // Release all non-losing initial holds (breakeven or net winner)
+        for (int i = 0; i < players.size(); i++) {
+            UUID p = players.get(i);
+            long payout = finalPayoutsMinor.get(p);
+            if (payout >= stake) {
+                String holdId = session.holdIdsByPlayer().get(p);
+                String step = "grp-rel-" + i;
+                UUID recipient = players.get((i + 1) % players.size());
+                stepFutures.add(withSettlingPlayer(p, () -> ledger.releaseHold(matchId, step, holdId).thenApply(rel -> {
+                    if (rel.ok()) {
+                        return false;
+                    }
+                    persistPendingOp(matchId, step, PendingOpKind.RELEASE_HOLD, p, recipient, stake, holdId, nowMs);
+                    return true;
+                })));
+            }
+        }
+
+        // For each net loser: release their initial hold, then create & capture exact P2P transfer holds to net winners
+        for (LoserSettlement ls : loserSettlements) {
+            UUID loser = ls.loser();
+            CompletableFuture<Boolean> loserChain = withSettlingPlayer(
+                    loser,
+                    () -> ledger.releaseHold(matchId, ls.relStep(), ls.loserHold()).thenCompose(rel -> {
+                        if (!rel.ok()) {
+                            persistPendingOp(
+                                    matchId,
+                                    ls.relStep(),
+                                    PendingOpKind.RELEASE_HOLD,
+                                    loser,
+                                    ls.origTo(),
+                                    stake,
+                                    ls.loserHold(),
+                                    nowMs);
+                            return CompletableFuture.completedFuture(true);
+                        }
+                        return executeLoserTransfers(
+                                matchId, loser, ls.transfers(), ls.seqBase(), 0, false, nowMs);
+                    }));
+            stepFutures.add(loserChain);
+        }
+
+        return CompletableFuture.allOf(stepFutures.toArray(CompletableFuture[]::new))
+                .thenApply(ignored -> {
+                    boolean anyQueued = false;
+                    for (CompletableFuture<Boolean> f : stepFutures) {
+                        if (f.join()) {
+                            anyQueued = true;
+                        }
+                    }
+                    return new SettleResult(!anyQueued, anyQueued);
+                });
+    }
+
+    private CompletableFuture<Boolean> executeLoserTransfers(
+            UUID matchId,
+            UUID loser,
+            List<Map.Entry<UUID, Long>> transfers,
+            int seqBase,
+            int idx,
+            boolean anyQueued,
+            long nowMs) {
+        if (idx >= transfers.size()) {
+            return CompletableFuture.completedFuture(anyQueued);
+        }
+        Map.Entry<UUID, Long> slice = transfers.get(idx);
+        UUID winner = slice.getKey();
+        long amount = slice.getValue();
+        int seq = seqBase + idx;
+        String holdStep = "grp-pay-" + seq;
+        String capStep = "grp-cap-" + seq;
+        String transferOpId = matchId + ":" + holdStep;
+        return ledger.holdFunds(matchId, holdStep, loser, winner, amount)
+                .thenCompose(holdPay -> {
+                    if (!holdPay.ok()) {
+                        return executeLoserTransfers(matchId, loser, transfers, seqBase, idx + 1, true, nowMs);
+                    }
+                    String holdId = holdPay.operationId();
+                    return ledger.captureHold(matchId, capStep, holdId)
+                            .thenCompose(cap -> {
+                                boolean nextQueued = anyQueued;
+                                if (cap.ok()) {
+                                    deletePendingOpQuietly(transferOpId);
+                                } else {
+                                    boolean persisted = persistPendingOp(
+                                            matchId, capStep, PendingOpKind.CAPTURE_HOLD, loser, winner, amount, holdId, nowMs);
+                                    if (persisted) {
+                                        deletePendingOpQuietly(transferOpId);
+                                    }
+                                    nextQueued = true;
+                                }
+                                return executeLoserTransfers(matchId, loser, transfers, seqBase, idx + 1, nextQueued, nowMs);
+                            });
+                });
+    }
+
+    public CompletableFuture<SettleResult> cancelAndReleaseGroup(UUID matchId, long nowMs) {
+        Objects.requireNonNull(matchId, "matchId");
+        GroupEscrowSession session = activeGroupEscrows.remove(matchId);
+        if (session == null || session.stakeMinorPerPlayer() <= 0L) {
+            return CompletableFuture.completedFuture(new SettleResult(true, false));
+        }
+        List<UUID> players = session.players();
+        long stake = session.stakeMinorPerPlayer();
+        List<CompletableFuture<Boolean>> futures = new ArrayList<>(players.size());
+        for (int i = 0; i < players.size(); i++) {
+            UUID p = players.get(i);
+            UUID recipient = players.get((i + 1) % players.size());
+            String holdId = session.holdIdsByPlayer().get(p);
+            String step = "grp-cancel-" + i;
+            futures.add(ledger.releaseHold(matchId, step, holdId).thenApply(rel -> {
+                if (rel.ok()) {
+                    return false;
+                }
+                persistPendingOp(matchId, step, PendingOpKind.RELEASE_HOLD, p, recipient, stake, holdId, nowMs);
+                return true;
+            }));
+        }
+        return CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new))
+                .thenApply(ignored -> {
+                    boolean queued = false;
+                    for (CompletableFuture<Boolean> f : futures) {
+                        if (f.join()) {
+                            queued = true;
+                        }
+                    }
+                    return new SettleResult(!queued, queued);
+                });
+    }
+
     public CompletableFuture<SettleResult> cancelAndReleaseBoth(UUID matchId, long nowMs) {
         Objects.requireNonNull(matchId, "matchId");
         EscrowSession session = activeEscrows.remove(matchId);
-        if (session == null || session.stakeMinor() <= 0L) {
+        if (session == null) {
+            return cancelAndReleaseGroup(matchId, nowMs);
+        }
+        if (session.stakeMinor() <= 0L) {
             return CompletableFuture.completedFuture(new SettleResult(true, false));
         }
         long stake = session.stakeMinor();
@@ -213,56 +610,162 @@ public final class WagerEscrowCoordinator {
 
     /** Releases all active match escrows (called on plugin disable / server shutdown). */
     public CompletableFuture<Void> cancelAllActive(long nowMs) {
-        List<UUID> ids = new ArrayList<>(activeEscrows.keySet());
-        List<CompletableFuture<?>> futures = new ArrayList<>(ids.size());
-        for (UUID id : ids) {
+        List<UUID> twoIds = new ArrayList<>(activeEscrows.keySet());
+        List<UUID> grpIds = new ArrayList<>(activeGroupEscrows.keySet());
+        List<CompletableFuture<?>> futures = new ArrayList<>(twoIds.size() + grpIds.size());
+        for (UUID id : twoIds) {
             futures.add(cancelAndReleaseBoth(id, nowMs));
+        }
+        for (UUID id : grpIds) {
+            futures.add(cancelAndReleaseGroup(id, nowMs));
         }
         return CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new));
     }
 
     /** Retries due persisted COMMIT_UNKNOWN / transient ops with exponential backoff. */
     public int retryPendingOps(long nowMs) throws IOException {
+        record MatchPlayerKey(UUID matchId, UUID playerUuid) {}
+
+        Map<MatchPlayerKey, Set<String>> unresolvedReleases = new HashMap<>();
+        for (PendingOpRecord op : db.listAllPendingOps()) {
+            if (op.kind() == PendingOpKind.RELEASE_HOLD) {
+                UUID opMatchId = parseOpMatchId(op);
+                unresolvedReleases
+                        .computeIfAbsent(new MatchPlayerKey(opMatchId, op.playerUuid()), k -> new HashSet<>())
+                        .add(op.opId());
+            }
+        }
+
         List<PendingOpRecord> due = db.listDuePendingOps(nowMs);
-        int resolved = 0;
+        List<PendingOpRecord> firstPass = new ArrayList<>(due.size());
+        List<PendingOpRecord> groupTransfers = new ArrayList<>();
         for (PendingOpRecord op : due) {
-            String[] parts = op.payload().split("\\|", 2);
-            UUID opMatchId = parseUuidOrFallback(parts.length > 0 ? parts[0] : "", op.playerUuid());
-            String step = parts.length > 1 && !parts[1].isBlank() ? parts[1] : "retry";
+            if (op.kind() == PendingOpKind.GROUP_TRANSFER) {
+                groupTransfers.add(op);
+            } else {
+                firstPass.add(op);
+            }
+        }
+
+        int resolved = 0;
+        for (PendingOpRecord op : firstPass) {
+            UUID opMatchId = parseOpMatchId(op);
+            String step = parseOpStep(op);
 
             Pay pay = switch (op.kind()) {
                 case CAPTURE_HOLD -> ledger.captureHold(opMatchId, step, op.holdOpId()).join();
                 case RELEASE_HOLD -> ledger.releaseHold(opMatchId, step, op.holdOpId()).join();
                 case SOURCE_REFUND -> ledger.sourceRefund(opMatchId, step, op.playerUuid(), op.amountMinor()).join();
+                case GROUP_TRANSFER -> Pay.bad(false);
             };
 
-            if (pay.ok()) {
-                db.deletePendingOp(op.opId());
-                resolved++;
-                continue;
-            }
-
-            if (!pay.isRetryableUnknown() && op.kind() != PendingOpKind.SOURCE_REFUND) {
+            boolean done = pay.ok();
+            if (!done && !pay.isRetryableUnknown() && op.kind() != PendingOpKind.SOURCE_REFUND) {
                 HoldLookup lookup = ledger.holdStatus(op.holdOpId()).join();
-                boolean alreadyDone = (op.kind() == PendingOpKind.RELEASE_HOLD
+                done = (op.kind() == PendingOpKind.RELEASE_HOLD
                                 && (lookup == HoldLookup.RELEASED || lookup == HoldLookup.NOT_FOUND))
                         || (op.kind() == PendingOpKind.CAPTURE_HOLD
                                 && (lookup == HoldLookup.COMMITTED || lookup == HoldLookup.NOT_FOUND));
-                if (alreadyDone) {
+            }
+
+            if (done) {
+                db.deletePendingOp(op.opId());
+                resolved++;
+                if (op.kind() == PendingOpKind.RELEASE_HOLD) {
+                    MatchPlayerKey key = new MatchPlayerKey(opMatchId, op.playerUuid());
+                    Set<String> pendingIds = unresolvedReleases.get(key);
+                    if (pendingIds != null) {
+                        pendingIds.remove(op.opId());
+                        if (pendingIds.isEmpty()) {
+                            unresolvedReleases.remove(key);
+                        }
+                    }
+                }
+                continue;
+            }
+
+            bumpRetry(op, nowMs);
+        }
+
+        for (PendingOpRecord op : groupTransfers) {
+            UUID opMatchId = parseOpMatchId(op);
+            if (unresolvedReleases.containsKey(new MatchPlayerKey(opMatchId, op.playerUuid()))) {
+                // Wait until the loser's initial hold release completes before creating transfer holds
+                continue;
+            }
+            String holdStep = parseOpStep(op);
+            String capStep = resolveGroupTransferCapStep(holdStep);
+            boolean added = settlingPlayers.add(op.playerUuid());
+            try {
+                Pay holdPay = ledger.holdFunds(
+                                opMatchId, holdStep, op.playerUuid(), op.opponentUuid(), op.amountMinor())
+                        .join();
+                if (!holdPay.ok()) {
+                    bumpRetry(op, nowMs);
+                    continue;
+                }
+                String holdId = holdPay.operationId();
+                Pay cap = ledger.captureHold(opMatchId, capStep, holdId).join();
+                if (cap.ok()) {
                     db.deletePendingOp(op.opId());
                     resolved++;
                     continue;
                 }
+                if (!cap.isRetryableUnknown()) {
+                    HoldLookup lookup = ledger.holdStatus(holdId).join();
+                    if (lookup == HoldLookup.COMMITTED) {
+                        db.deletePendingOp(op.opId());
+                        resolved++;
+                        continue;
+                    }
+                }
+                boolean persisted = persistPendingOp(
+                        opMatchId,
+                        capStep,
+                        PendingOpKind.CAPTURE_HOLD,
+                        op.playerUuid(),
+                        op.opponentUuid(),
+                        op.amountMinor(),
+                        holdId,
+                        nowMs);
+                if (persisted) {
+                    db.deletePendingOp(op.opId());
+                } else {
+                    bumpRetry(op, nowMs);
+                }
+            } finally {
+                if (added) {
+                    settlingPlayers.remove(op.playerUuid());
+                }
             }
-
-            int nextAttempts = op.attempts() + 1;
-            long backoff = Math.min(300_000L, 1_000L << Math.min(8, nextAttempts));
-            db.bumpPendingOpRetry(op.opId(), nextAttempts, nowMs + backoff);
         }
         return resolved;
     }
 
-    private void persistPendingOp(
+    private <T> CompletableFuture<T> withSettlingPlayer(
+            UUID player, Supplier<CompletableFuture<T>> action) {
+        boolean added = settlingPlayers.add(player);
+        try {
+            return action.get().whenComplete((res, err) -> {
+                if (added) {
+                    settlingPlayers.remove(player);
+                }
+            });
+        } catch (RuntimeException | Error ex) {
+            if (added) {
+                settlingPlayers.remove(player);
+            }
+            throw ex;
+        }
+    }
+
+    private void bumpRetry(PendingOpRecord op, long nowMs) throws IOException {
+        int nextAttempts = op.attempts() + 1;
+        long backoff = Math.min(300_000L, 1_000L << Math.min(8, nextAttempts));
+        db.bumpPendingOpRetry(op.opId(), nextAttempts, nowMs + backoff);
+    }
+
+    private boolean persistPendingOp(
             UUID matchId,
             String step,
             PendingOpKind kind,
@@ -284,8 +787,34 @@ public final class WagerEscrowCoordinator {
                 nowMs);
         try {
             db.upsertPendingOp(rec);
+            return true;
+        } catch (IOException ignored) {
+            return false;
+        }
+    }
+
+    private void deletePendingOpQuietly(String opId) {
+        try {
+            db.deletePendingOp(opId);
         } catch (IOException ignored) {
         }
+    }
+
+    private static UUID parseOpMatchId(PendingOpRecord op) {
+        String[] parts = op.payload().split("\\|", 2);
+        return parseUuidOrFallback(parts.length > 0 ? parts[0] : "", op.playerUuid());
+    }
+
+    private static String parseOpStep(PendingOpRecord op) {
+        String[] parts = op.payload().split("\\|", 2);
+        return parts.length > 1 && !parts[1].isBlank() ? parts[1] : "retry";
+    }
+
+    private static String resolveGroupTransferCapStep(String holdStep) {
+        if (holdStep.startsWith("grp-pay-")) {
+            return "grp-cap-" + holdStep.substring("grp-pay-".length());
+        }
+        return holdStep + "-cap";
     }
 
     private static UUID parseUuidOrFallback(String raw, UUID fallback) {

@@ -313,8 +313,23 @@ public final class CrazyGearCatalog {
     }
 
     private static GearSpec rollHuntBossSpec(int lv, String bossTheme, RandomGenerator rng) {
-        boolean chogath =
-                bossTheme != null && bossTheme.toLowerCase(Locale.ROOT).contains("chogath");
+        String normalized = bossTheme == null ? "" : bossTheme.trim().toLowerCase(Locale.ROOT);
+        if (normalized.isEmpty()) {
+            normalized =
+                    switch (rng.nextInt(4)) {
+                        case 0 -> "chogath";
+                        case 1 -> "nikillum";
+                        case 2 -> "ignis_rex";
+                        default -> "glacies_mech";
+                    };
+        }
+        if (normalized.contains("ignis")) {
+            return rollIgnisRexSpec(lv, rng);
+        }
+        if (normalized.contains("glacies")) {
+            return rollGlaciesMechSpec(lv, rng);
+        }
+        boolean chogath = normalized.contains("chogath");
         int kind = rng.nextInt(5);
         if (chogath) {
             return switch (kind) {
@@ -434,6 +449,58 @@ public final class CrazyGearCatalog {
         };
     }
 
+    private static GearSpec rollIgnisRexSpec(int lv, RandomGenerator rng) {
+        if (rng.nextBoolean()) {
+            return new GearSpec(
+                    Tier.HUNT_BOSS,
+                    Material.NETHERITE_SWORD,
+                    "§c§l紅蓮竜帝の灼熱大剣",
+                    false,
+                    "§7紅蓮の業火を纏う竜帝の灼熱大剣",
+                    cleanEnchants(
+                            new EnchantSpec("sharpness", lv),
+                            new EnchantSpec("fire_aspect", scaled(lv, 0.75, rng)),
+                            new EnchantSpec("looting", scaled(lv, 0.55, rng)),
+                            new EnchantSpec("unbreaking", scaled(lv, 0.85, rng))));
+        }
+        return new GearSpec(
+                Tier.HUNT_BOSS,
+                Material.NETHERITE_CHESTPLATE,
+                "§c§l紅蓮竜帝の炎殻胸当て",
+                false,
+                "§7灼熱の竜鱗で鍛え上げた炎殻の胸当て",
+                cleanEnchants(
+                        new EnchantSpec("fire_protection", lv),
+                        new EnchantSpec("protection", scaled(lv, 0.85, rng)),
+                        new EnchantSpec("unbreaking", scaled(lv, 0.9, rng))));
+    }
+
+    private static GearSpec rollGlaciesMechSpec(int lv, RandomGenerator rng) {
+        if (rng.nextBoolean()) {
+            return new GearSpec(
+                    Tier.HUNT_BOSS,
+                    Material.NETHERITE_AXE,
+                    "§b§l氷結機神の零度大斧",
+                    false,
+                    "§7絶対零度の刃で装甲を断つ機神の大斧",
+                    cleanEnchants(
+                            new EnchantSpec("sharpness", lv),
+                            new EnchantSpec("efficiency", scaled(lv, 0.8, rng)),
+                            new EnchantSpec("unbreaking", scaled(lv, 0.85, rng))));
+        }
+        return new GearSpec(
+                Tier.HUNT_BOSS,
+                Material.BOW,
+                "§b§l氷結機神の凍晶弓",
+                false,
+                "§7尽きぬ凍晶の矢を撃ち出す機神の魔弓",
+                cleanEnchants(
+                        new EnchantSpec("power", lv),
+                        new EnchantSpec("punch", scaled(lv, 0.55, rng)),
+                        new EnchantSpec("infinity", scaled(lv, 0.45, rng)),
+                        new EnchantSpec("unbreaking", scaled(lv, 0.85, rng))));
+    }
+
     private static GearSpec rollRgbMythicSpec(int lv, RandomGenerator rng) {
         int kind = rng.nextInt(5);
         return switch (kind) {
@@ -510,12 +577,33 @@ public final class CrazyGearCatalog {
         return List.copyOf(out);
     }
 
+    @FunctionalInterface
+    interface EnchantApplier {
+        String apply(ItemMeta meta, String bareKey, int clampedLevel);
+    }
+
     private static ItemStack buildItem(GearSpec spec) {
         ItemStack stack = new ItemStack(spec.material());
         ItemMeta meta = stack.getItemMeta();
         if (meta == null) {
             return stack;
         }
+        applyGearMeta(
+                meta,
+                spec,
+                (m, bareKey, clampedLevel) -> {
+                    Enchantment ench = resolveEnchantment(bareKey);
+                    if (ench == null) {
+                        return null;
+                    }
+                    m.addEnchant(ench, clampedLevel, true);
+                    return ench.getKey().toString();
+                });
+        stack.setItemMeta(meta);
+        return stack;
+    }
+
+    static void applyGearMeta(ItemMeta meta, GearSpec spec, EnchantApplier enchantApplier) {
         meta.displayName(
                 LEGACY.deserialize(spec.legacyName()).decoration(TextDecoration.ITALIC, false));
 
@@ -542,19 +630,20 @@ public final class CrazyGearCatalog {
         }
 
         EnchantSpec primary = null;
+        String primaryAppliedKey = null;
         for (EnchantSpec es : spec.enchants()) {
             if (isForbiddenCurse(es.bareKey())) {
                 continue;
             }
-            Enchantment ench = resolveEnchantment(es.bareKey());
-            if (ench == null) {
+            int lv = Math.max(1, es.level());
+            String appliedKey = enchantApplier.apply(meta, es.bareKey(), Math.min(255, lv));
+            if (appliedKey == null) {
                 continue;
             }
             if (primary == null) {
                 primary = es;
+                primaryAppliedKey = appliedKey;
             }
-            int lv = Math.max(1, es.level());
-            meta.addEnchant(ench, Math.min(255, lv), true);
             if (lv > 255) {
                 String pdcKeyStr = trueEnchantPdcKeyName(es.bareKey());
                 NamespacedKey perKey = pdcKeyStr == null ? null : NamespacedKey.fromString(pdcKeyStr);
@@ -565,13 +654,9 @@ public final class CrazyGearCatalog {
         }
 
         if (primary != null && primary.level() > 255) {
-            Enchantment primaryEnch = resolveEnchantment(primary.bareKey());
-            if (primaryEnch != null && TRUE_LEVEL_KEY != null && TRUE_ENCHANT_KEY != null) {
+            if (primaryAppliedKey != null && TRUE_LEVEL_KEY != null && TRUE_ENCHANT_KEY != null) {
                 pdc.set(TRUE_LEVEL_KEY, PersistentDataType.INTEGER, primary.level());
-                pdc.set(
-                        TRUE_ENCHANT_KEY,
-                        PersistentDataType.STRING,
-                        primaryEnch.getKey().toString());
+                pdc.set(TRUE_ENCHANT_KEY, PersistentDataType.STRING, primaryAppliedKey);
             }
         }
 
@@ -581,8 +666,6 @@ public final class CrazyGearCatalog {
         }
         applyItemFlags(meta);
         meta.lore(lore);
-        stack.setItemMeta(meta);
-        return stack;
     }
 
     static void applyItemFlags(ItemMeta meta) {
@@ -643,6 +726,8 @@ public final class CrazyGearCatalog {
             case "frost_walker" -> Enchantment.FROST_WALKER;
             case "lure" -> Enchantment.LURE;
             case "luck_of_the_sea" -> Enchantment.LUCK_OF_THE_SEA;
+            case "fire_protection" -> Enchantment.FIRE_PROTECTION;
+            case "infinity" -> Enchantment.INFINITY;
             default -> null;
         };
     }
@@ -661,12 +746,14 @@ public final class CrazyGearCatalog {
                     Map.entry("impaling", "水生特効"),
                     Map.entry("loyalty", "忠誠"),
                     Map.entry("protection", "防護"),
+                    Map.entry("fire_protection", "火炎耐性"),
                     Map.entry("feather_falling", "落下耐性"),
                     Map.entry("respiration", "水中呼吸"),
                     Map.entry("thorns", "棘の鎧"),
                     Map.entry("efficiency", "効率強化"),
                     Map.entry("looting", "ドロップ増加"),
                     Map.entry("frost_walker", "氷渡り"),
+                    Map.entry("infinity", "無限"),
                     Map.entry("lure", "入れ食い"),
                     Map.entry("luck_of_the_sea", "宝釣り"));
 
