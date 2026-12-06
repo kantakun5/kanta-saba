@@ -12,6 +12,7 @@ import dev.fugu.companion.client.raid.RaidHudState;
 import dev.fugu.companion.client.shop.ShopClientState;
 import dev.fugu.companion.fabric.client.casino.CasinoNetworking;
 import dev.fugu.companion.fabric.client.hub.HubClientMod;
+import dev.fugu.companion.fabric.client.jukebox.JukeboxClientMod;
 import dev.fugu.companion.fabric.client.raid.RaidHudNetworking;
 import dev.fugu.companion.fabric.client.raid.RaidHudOverlay;
 import dev.fugu.companion.client.media.ClipboardImageReader;
@@ -93,6 +94,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
         PetStatusHudOverlay.register();
         CombatStudioOverlay.register();
         CombatWorldVfxRenderer.register();
+        JukeboxClientMod.init();
         ClientPlayConnectionEvents.JOIN.register(
                 (handler, sender, client) ->
                         client.execute(
@@ -118,6 +120,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                             MediaGatewayState.localGateway());
                                     CompanionNetworking.onPlayJoin();
                                     HubClientMod.onPlayJoin(client);
+                                    JukeboxClientMod.onPlayJoin(client);
                                     ClientUpdateProbe.onJoin(client);
                                     InlineThumbs.reload(client);
                                     InlineThumbs.rescan(client);
@@ -144,6 +147,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                     FovEffect.clear();
                                     InlineThumbs.clear(client);
                                     HubClientMod.onDisconnect(client);
+                                    JukeboxClientMod.onDisconnect(client);
                                 }));
         ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register(
                 (client, level) -> {
@@ -153,6 +157,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                     PetClientState.get().clear();
                     CompanionHudState.get().clearEquipPanel();
                     HubClientMod.onLevelChange(client);
+                    JukeboxClientMod.onLevelChange(client);
                 });
 
         uploadKey =
@@ -213,6 +218,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                     InlineThumbs.ensure(client);
                     InlineThumbs.tick(client);
                     CompanionNetworking.clientTick();
+                    JukeboxClientMod.onClientTick(client);
                     while (uploadKey.consumeClick()) {
                         try {
                             ensureConfig(client);

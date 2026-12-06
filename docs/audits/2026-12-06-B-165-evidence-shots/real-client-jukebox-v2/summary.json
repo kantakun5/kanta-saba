@@ -1,0 +1,297 @@
+{
+    "scenario":  "jukebox-v2",
+    "slot":  "",
+    "target":  "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-2",
+    "serverPort":  1124,
+    "rconPort":  25576,
+    "botUser":  "fugubot1",
+    "timeoutSec":  300,
+    "pass":  true,
+    "timedOut":  false,
+    "botPrepared":  true,
+    "botJoinedAt":  "2026-12-06T04:26:20.1646882Z",
+    "clientExitCode":  0,
+    "reportFound":  true,
+    "reportPass":  true,
+    "reportError":  null,
+    "report":  {
+                   "scenario":  "jukebox-v2",
+                   "pass":  true,
+                   "status":  "PASS",
+                   "user":  "fugubot1",
+                   "target":  "127.0.0.1:1124",
+                   "error":  null,
+                   "startedAtMs":  1796531175319,
+                   "finishedAtMs":  1796531199936,
+                   "elapsedMs":  24617,
+                   "metrics":  {
+                                   "hostDetected":  true,
+                                   "sync3dObserved":  true,
+                                   "sync2dObserved":  true,
+                                   "tabRosterCountObserved":  2,
+                                   "vanillaDiscObserved":  true,
+                                   "fallbackGuiObserved":  true,
+                                   "screenshotCount":  14
+                               },
+                   "steps":  [
+                                 {
+                                     "name":  "01_world_placed_and_hud",
+                                     "status":  "PASS",
+                                     "detail":  "placed jukebox + 3D cover + HUD + 16-bar viz",
+                                     "durationMs":  7715
+                                 },
+                                 {
+                                     "name":  "02_backpack_third_person",
+                                     "status":  "PASS",
+                                     "detail":  "third-person back display + overhead cover + backpack badge",
+                                     "durationMs":  1755
+                                 },
+                                 {
+                                     "name":  "03_backpack_hotbar_full_toast",
+                                     "status":  "PASS",
+                                     "detail":  "parchment toast for hotbar-full guard",
+                                     "durationMs":  1545
+                                 },
+                                 {
+                                     "name":  "04_mob_headbang_world",
+                                     "status":  "PASS",
+                                     "detail":  "pig headbanging in glass enclosure beside playing jukebox",
+                                     "durationMs":  5189
+                                 },
+                                 {
+                                     "name":  "05_sync_listen_3d_near",
+                                     "status":  "PASS",
+                                     "detail":  "3D sync listen near fugubot2",
+                                     "durationMs":  1011
+                                 },
+                                 {
+                                     "name":  "06_sync_listen_2d_far",
+                                     "status":  "PASS",
+                                     "detail":  "2D sync listen \u003e70m from fugubot2",
+                                     "durationMs":  990
+                                 },
+                                 {
+                                     "name":  "07_ui_tab1_library",
+                                     "status":  "PASS",
+                                     "detail":  "Tab 1 Library rendered",
+                                     "durationMs":  512
+                                 },
+                                 {
+                                     "name":  "08_ui_tab2_album",
+                                     "status":  "PASS",
+                                     "detail":  "Tab 2 Album rendered",
+                                     "durationMs":  444
+                                 },
+                                 {
+                                     "name":  "09_ui_tab3_eq",
+                                     "status":  "PASS",
+                                     "detail":  "Tab 3 Equalizer with Club / EDM selected",
+                                     "durationMs":  643
+                                 },
+                                 {
+                                     "name":  "10_ui_tab4_sync_settings",
+                                     "status":  "PASS",
+                                     "detail":  "Tab 4 Sync \u0026 Settings with fugubot2 visible",
+                                     "durationMs":  460
+                                 },
+                                 {
+                                     "name":  "11_sound_options_sliders",
+                                     "status":  "PASS",
+                                     "detail":  "Vanilla SoundOptionsScreen Jukebox sliders",
+                                     "durationMs":  490
+                                 },
+                                 {
+                                     "name":  "12_tab_overlay_multiplayer",
+                                     "status":  "PASS",
+                                     "detail":  "TAB overlay with fugubot1 and fugubot2 chips (roster=2)",
+                                     "durationMs":  511
+                                 },
+                                 {
+                                     "name":  "13_vanilla_disc_interrupt_hud",
+                                     "status":  "PASS",
+                                     "detail":  "VANILLA_DISC interrupt HUD (Minecraft Disc (EQ有効))",
+                                     "durationMs":  2442
+                                 },
+                                 {
+                                     "name":  "14_fallback_chest_gui",
+                                     "status":  "PASS",
+                                     "detail":  "Paper 54-slot non-MOD fallback Chest GUI",
+                                     "durationMs":  496
+                                 },
+                                 {
+                                     "name":  "cleanup_and_verify",
+                                     "status":  "PASS",
+                                     "detail":  "14 screenshots verified (\u003e10KB) and arena cleaned",
+                                     "durationMs":  414
+                                 }
+                             ],
+                   "screenshots":  [
+                                       {
+                                           "name":  "01-world-placed-and-hud.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b164-jukebox-main-sync\\distribution\\spikes\\evidence\\real-client\\20261206-132519-custom-p33128-jukebox-v2\\01-world-placed-and-hud.png",
+                                           "bytes":  501124
+                                       },
+                                       {
+                                           "name":  "02-backpack-third-person.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b164-jukebox-main-sync\\distribution\\spikes\\evidence\\real-client\\20261206-132519-custom-p33128-jukebox-v2\\02-backpack-third-person.png",
+                                           "bytes":  549186
+                                       },
+                                       {
+                                           "name":  "03-backpack-hotbar-full-toast.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b164-jukebox-main-sync\\distribution\\spikes\\evidence\\real-client\\20261206-132519-custom-p33128-jukebox-v2\\03-backpack-hotbar-full-toast.png",
+                                           "bytes":  409732
+                                       },
+                                       {
+                                           "name":  "04-mob-headbang-world.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b164-jukebox-main-sync\\distribution\\spikes\\evidence\\real-client\\20261206-132519-custom-p33128-jukebox-v2\\04-mob-headbang-world.png",
+                                           "bytes":  392162
+                                       },
+                                       {
+                                           "name":  "05-sync-listen-3d-near.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b164-jukebox-main-sync\\distribution\\spikes\\evidence\\real-client\\20261206-132519-custom-p33128-jukebox-v2\\05-sync-listen-3d-near.png",
+                                           "bytes":  357390
+                                       },
+                                       {
+                                           "name":  "06-sync-listen-2d-far.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b164-jukebox-main-sync\\distribution\\spikes\\evidence\\real-client\\20261206-132519-custom-p33128-jukebox-v2\\06-sync-listen-2d-far.png",
+                                           "bytes":  193773
+                                       },
+                                       {
+                                           "name":  "07-ui-tab1-library.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b164-jukebox-main-sync\\distribution\\spikes\\evidence\\real-client\\20261206-132519-custom-p33128-jukebox-v2\\07-ui-tab1-library.png",
+                                           "bytes":  140336
+                                       },
+                                       {
+                                           "name":  "08-ui-tab2-album.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b164-jukebox-main-sync\\distribution\\spikes\\evidence\\real-client\\20261206-132519-custom-p33128-jukebox-v2\\08-ui-tab2-album.png",
+                                           "bytes":  134283
+                                       },
+                                       {
+                                           "name":  "09-ui-tab3-eq.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b164-jukebox-main-sync\\distribution\\spikes\\evidence\\real-client\\20261206-132519-custom-p33128-jukebox-v2\\09-ui-tab3-eq.png",
+                                           "bytes":  137942
+                                       },
+                                       {
+                                           "name":  "10-ui-tab4-sync-settings.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b164-jukebox-main-sync\\distribution\\spikes\\evidence\\real-client\\20261206-132519-custom-p33128-jukebox-v2\\10-ui-tab4-sync-settings.png",
+                                           "bytes":  134658
+                                       },
+                                       {
+                                           "name":  "11-sound-options-sliders.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b164-jukebox-main-sync\\distribution\\spikes\\evidence\\real-client\\20261206-132519-custom-p33128-jukebox-v2\\11-sound-options-sliders.png",
+                                           "bytes":  342087
+                                       },
+                                       {
+                                           "name":  "12-tab-overlay-multiplayer.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b164-jukebox-main-sync\\distribution\\spikes\\evidence\\real-client\\20261206-132519-custom-p33128-jukebox-v2\\12-tab-overlay-multiplayer.png",
+                                           "bytes":  181931
+                                       },
+                                       {
+                                           "name":  "13-vanilla-disc-interrupt-hud.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b164-jukebox-main-sync\\distribution\\spikes\\evidence\\real-client\\20261206-132519-custom-p33128-jukebox-v2\\13-vanilla-disc-interrupt-hud.png",
+                                           "bytes":  253212
+                                       },
+                                       {
+                                           "name":  "14-fallback-chest-gui.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b164-jukebox-main-sync\\distribution\\spikes\\evidence\\real-client\\20261206-132519-custom-p33128-jukebox-v2\\14-fallback-chest-gui.png",
+                                           "bytes":  147394
+                                       }
+                                   ]
+               },
+    "screenshotCount":  14,
+    "screenshots":  [
+                        {
+                            "name":  "01-world-placed-and-hud.png",
+                            "bytes":  501124,
+                            "relativePath":  "01-world-placed-and-hud.png"
+                        },
+                        {
+                            "name":  "02-backpack-third-person.png",
+                            "bytes":  549186,
+                            "relativePath":  "02-backpack-third-person.png"
+                        },
+                        {
+                            "name":  "03-backpack-hotbar-full-toast.png",
+                            "bytes":  409732,
+                            "relativePath":  "03-backpack-hotbar-full-toast.png"
+                        },
+                        {
+                            "name":  "04-mob-headbang-world.png",
+                            "bytes":  392162,
+                            "relativePath":  "04-mob-headbang-world.png"
+                        },
+                        {
+                            "name":  "05-sync-listen-3d-near.png",
+                            "bytes":  357390,
+                            "relativePath":  "05-sync-listen-3d-near.png"
+                        },
+                        {
+                            "name":  "06-sync-listen-2d-far.png",
+                            "bytes":  193773,
+                            "relativePath":  "06-sync-listen-2d-far.png"
+                        },
+                        {
+                            "name":  "07-ui-tab1-library.png",
+                            "bytes":  140336,
+                            "relativePath":  "07-ui-tab1-library.png"
+                        },
+                        {
+                            "name":  "08-ui-tab2-album.png",
+                            "bytes":  134283,
+                            "relativePath":  "08-ui-tab2-album.png"
+                        },
+                        {
+                            "name":  "09-ui-tab3-eq.png",
+                            "bytes":  137942,
+                            "relativePath":  "09-ui-tab3-eq.png"
+                        },
+                        {
+                            "name":  "10-ui-tab4-sync-settings.png",
+                            "bytes":  134658,
+                            "relativePath":  "10-ui-tab4-sync-settings.png"
+                        },
+                        {
+                            "name":  "11-sound-options-sliders.png",
+                            "bytes":  342087,
+                            "relativePath":  "11-sound-options-sliders.png"
+                        },
+                        {
+                            "name":  "12-tab-overlay-multiplayer.png",
+                            "bytes":  181931,
+                            "relativePath":  "12-tab-overlay-multiplayer.png"
+                        },
+                        {
+                            "name":  "13-vanilla-disc-interrupt-hud.png",
+                            "bytes":  253212,
+                            "relativePath":  "13-vanilla-disc-interrupt-hud.png"
+                        },
+                        {
+                            "name":  "14-fallback-chest-gui.png",
+                            "bytes":  147394,
+                            "relativePath":  "14-fallback-chest-gui.png"
+                        }
+                    ],
+    "logOffset":  33137,
+    "serverErrorCount":  0,
+    "serverFuguErrorCount":  0,
+    "excludedKnownVerifyErrorCount":  0,
+    "serverErrorLines":  [
+
+                         ],
+    "restoredFromPrevious":  false,
+    "previousRestoreOk":  false,
+    "exposureNote":  "no tunnel config pointed at port 1124",
+    "restore":  {
+                    "opsSha256After":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "restoreOk":  true,
+                    "opsSha256Before":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "opsJsonMatch":  true,
+                    "propertiesSha256Before":  "140deafa1653c7d58957e8d8e93d4b7acc0566d332a77bf42e86361f08c2fcc2",
+                    "error":  null,
+                    "propertiesSha256After":  "140deafa1653c7d58957e8d8e93d4b7acc0566d332a77bf42e86361f08c2fcc2",
+                    "propertiesByteMatch":  true,
+                    "attempted":  true
+                },
+    "fatalError":  null,
+    "finishedAt":  "2026-12-06T04:26:45.6601926Z"
+}

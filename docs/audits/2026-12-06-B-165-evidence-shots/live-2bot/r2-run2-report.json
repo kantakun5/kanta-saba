@@ -1,0 +1,115 @@
+{
+  "scenario": "b165-jukebox-sync",
+  "startedAt": "2026-12-06T03:39:00.540Z",
+  "finishedAt": "2026-12-06T03:45:00.997Z",
+  "durationMs": 360457,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "plugin load, /jb status & secret guard",
+      "pass": true,
+      "durationMs": 224,
+      "detail": "mode=STANDALONE papi=true [Jukebox] FuguJukebox 稼働中 | mode=STANDALONE | activeSessions=0 | ingestJobs=0 | diskUsed=0.0MB"
+    },
+    {
+      "name": "join bots, bot2 companion hello & platform",
+      "pass": true,
+      "durationMs": 3637,
+      "detail": "fugubot1=cb6b4337-d129-3943-88eb-75710f561fa2 (non-MOD) fugubot2=027d603b-0e5e-397e-8a16-c3ecc151901b (HELLO_ACK=STANDALONE) @ 25200,250,26200"
+    },
+    {
+      "name": "seed 2 tracks/covers/viz, ssrf guard & 2-track album",
+      "pass": true,
+      "durationMs": 57480,
+      "detail": "2 tracks(ffmpeg) + 2 covers + 2 viz; ssrf=rejected; album=alb_42a711f30947 -> LiveAlbum2 (2曲)"
+    },
+    {
+      "name": "placed playback, hologram, papi & 0s grab",
+      "pass": true,
+      "durationMs": 15479,
+      "detail": "PLACED + hologram ok; b165-placed-playing (139645 bytes); listening=true track=LiveBeat 440Hz owner=fugubot1; grab=7ms"
+    },
+    {
+      "name": "b165 sync listen (auto-stop, 3D->2D, next/pause/resume, host stop, allow/deny)",
+      "pass": true,
+      "durationMs": 143265,
+      "detail": "auto-stop own ok; 3D->2D ok; next/pause/resume ok; stop toast=ホストの再生が停止したため同期聴取を終了しました; deny/allow/mid-deny toast=ホストが同期聴取をオフにしたため終了しました"
+    },
+    {
+      "name": "eq cow, others eq, bypass & dual-channel volume sync",
+      "pass": true,
+      "durationMs": 55016,
+      "detail": "bot1 CoW=[Jukebox] EQを更新しました: Bass Boost (Custom); bot2 others+bypass+reset + [Jukebox] 音量を更新しました: own=75% / others=40%"
+    },
+    {
+      "name": "mob headbang default on, exclusion & toggle",
+      "pass": true,
+      "durationMs": 16391,
+      "detail": "pig pitch=[-8.5..7.1] fall=0; villager untouched; b165-headbang (138505 bytes)"
+    },
+    {
+      "name": "vanilla disc interrupt/resume & standalone passthrough",
+      "pass": true,
+      "durationMs": 12460,
+      "detail": "interrupt->VANILLA_DISC->resume PLACED ok; stop->idle ok; standalone passthrough ok"
+    },
+    {
+      "name": "backpack hotbar-full guard, equip, unequip & 0 orphans",
+      "pass": true,
+      "durationMs": 28390,
+      "detail": "hotbar-full exact guard ok; slot8 PDC + back display ok; b165-backpack (135094 bytes); unequip & 0 orphans ok"
+    },
+    {
+      "name": "fallback chest gui (/jb fallback & /jb ui)",
+      "pass": true,
+      "durationMs": 25428,
+      "detail": "non-MOD /jb fallback (\"{\"type\":\"compound\",\"value\":{\"color\":{\"type\":\"string\",\"value\":\"dark_gray\"},\"text\":{\"type\":\"string\",\"value\":\"Jukebox — ライブラリ\"}}}\") & /jb ui (\"{\"type\":\"compound\",\"value\":{\"color\":{\"type\":\"string\",\"value\":\"dark_gray\"},\"text\":{\"type\":\"string\",\"value\":\"Jukebox — ライブラリ\"}}}\") 54-slot ok; MOD /jb ui OPEN_UI(tab=library) ok; b165-fallback-gui (116375 bytes)"
+    },
+    {
+      "name": "http media delivery (/health & 401 query-token guard) + log scan",
+      "pass": true,
+      "durationMs": 39,
+      "detail": "http://127.0.0.1:8368: standalone-mode, queryToken=401(QUERY_TOKEN_FORBIDDEN), noAuth=401(NO_TOKEN), fuguViaErrors=0"
+    }
+  ],
+  "notes": [
+    "status=[Jukebox] FuguJukebox 稼働中 | mode=STANDALONE | activeSessions=0 | ingestJobs=0 | diskUsed=0.0MB papi=true mediaRoot=C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-3\\plugins\\FuguJukebox\\media",
+    "platform 25200,250,26200: ok",
+    "seeded 2 tracks (ffmpeg) t1=193685B t2=185706B covers=7096/6147B",
+    "creative break jukebox (fugubot2): broke=true",
+    "creative break jukebox (fugubot1): broke=true"
+  ],
+  "shots": [
+    "01-b165-placed-playing.png",
+    "02-b165-headbang.png",
+    "03-b165-backpack.png",
+    "04-b165-fallback-gui.png"
+  ],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[12:38:59] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1125",
+    "opsSha256After": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "propertiesSha256Before": "222408311e20d9d9744b737a0b5e9aea69fc0f5a88d8577c10217e3b90e341cd",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "b165-jukebox-sync",
+    "opsSha256Before": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "222408311e20d9d9744b737a0b5e9aea69fc0f5a88d8577c10217e3b90e341cd"
+  }
+}

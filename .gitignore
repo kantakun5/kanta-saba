@@ -63,6 +63,7 @@ distribution/spikes/evidence/
 **/paper-server/
 **/run/
 fugu-companion-fabric/run-bot/
+fugu-companion-fabric/run-bot-host/
 distribution/live-test/.npm-ci.lock
 distribution/resourcepack/FuguGachaTickets.zip.lock
 
