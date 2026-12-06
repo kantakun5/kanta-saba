@@ -2,6 +2,10 @@ package dev.fugu.lounge;
 
 import dev.fugu.lounge.billiards.BilliardManager;
 import dev.fugu.lounge.billiards.BilliardSession;
+import dev.fugu.lounge.cards.CardGameManager;
+import dev.fugu.lounge.cards.CardGameSession;
+import dev.fugu.lounge.cards.CardModels.BotDifficulty;
+import dev.fugu.lounge.cards.CardModels.CardGameType;
 import dev.fugu.lounge.core.BilliardRules;
 import dev.fugu.lounge.core.DartRules;
 import dev.fugu.lounge.core.FeltTheme;
@@ -81,9 +85,42 @@ public final class LoungeMenuGui implements Listener {
     private static final int SLOT_STATS_TOP_COUNTUP = 15;
     private static final int SLOT_STATS_BACK = 18;
 
+    private static final int SLOT_CARD_BOT_DIFF = 7;
+    private static final int SLOT_CARD_LOBBY_GAME = 8;
+    private static final int SLOT_CARD_SOLO_UNO = 10;
+    private static final int SLOT_CARD_SOLO_DAIFUGO = 11;
+    private static final int SLOT_CARD_SOLO_OLDMAID = 12;
+    private static final int SLOT_CARD_SOLO_SEVENS = 13;
+    private static final int SLOT_CARD_SOLO_SPEED = 14;
+    private static final int SLOT_CARD_LOBBY_PRIMARY = 15;
+    private static final int SLOT_CARD_LOBBY_SECONDARY = 16;
+    private static final int SLOT_CARD_STAKE = 18;
+    private static final int SLOT_CARD_THEME = 19;
+    private static final int SLOT_CARD_LAMP = 20;
+    private static final int SLOT_CARD_PICKUP = 21;
+
+    private static final int SLOT_POKER_BOT_DIFF = 7;
+    private static final int SLOT_POKER_MAX_PLAYERS = 8;
+    private static final int SLOT_POKER_BOT_1 = 10;
+    private static final int SLOT_POKER_BOT_3 = 11;
+    private static final int SLOT_POKER_BOT_5 = 12;
+    private static final int SLOT_POKER_LOBBY_PRIMARY = 15;
+    private static final int SLOT_POKER_LOBBY_SECONDARY = 16;
+    private static final int SLOT_POKER_STAKE = 18;
+    private static final int SLOT_POKER_THEME = 19;
+    private static final int SLOT_POKER_LAMP = 20;
+    private static final int SLOT_POKER_PICKUP = 21;
+
     private static final DartRules.Mode[] DART_MODES = {
         DartRules.Mode.X01_501, DartRules.Mode.X01_301, DartRules.Mode.COUNT_UP, DartRules.Mode.CRICKET
     };
+    private static final CardGameType[] CARD_TABLE_MODES = {
+        CardGameType.UNO, CardGameType.DAIFUGO, CardGameType.OLD_MAID, CardGameType.SEVENS, CardGameType.SPEED
+    };
+    private static final BotDifficulty[] BOT_DIFFS = {
+        BotDifficulty.EASY, BotDifficulty.NORMAL, BotDifficulty.HARD
+    };
+    private static final int[] POKER_SEAT_PRESETS = {2, 4, 6};
 
     public static final class BilliardMenuHolder implements InventoryHolder {
         private final String installId;
@@ -121,6 +158,42 @@ public final class LoungeMenuGui implements Listener {
         }
     }
 
+    public static final class CardMenuHolder implements InventoryHolder {
+        private final String installId;
+        private Inventory inventory;
+
+        public CardMenuHolder(String installId) {
+            this.installId = Objects.requireNonNull(installId, "installId");
+        }
+
+        public String installId() {
+            return installId;
+        }
+
+        @Override
+        public Inventory getInventory() {
+            return inventory;
+        }
+    }
+
+    public static final class PokerMenuHolder implements InventoryHolder {
+        private final String installId;
+        private Inventory inventory;
+
+        public PokerMenuHolder(String installId) {
+            this.installId = Objects.requireNonNull(installId, "installId");
+        }
+
+        public String installId() {
+            return installId;
+        }
+
+        @Override
+        public Inventory getInventory() {
+            return inventory;
+        }
+    }
+
     public static final class StatsMenuHolder implements InventoryHolder {
         private final String returnInstallId;
         private Inventory inventory;
@@ -145,12 +218,19 @@ public final class LoungeMenuGui implements Listener {
     private final LoungeInstallationManager installationManager;
     private final BilliardManager billiardManager;
     private final DartManager dartManager;
+    private final CardGameManager cardGameManager;
     private final LoungeResourcePackService resourcePackService;
 
     private final Map<UUID, Integer> billiardStakeIdx = new ConcurrentHashMap<>();
     private final Map<UUID, Integer> dartStakeIdx = new ConcurrentHashMap<>();
     private final Map<UUID, Boolean> dartDoubleOut = new ConcurrentHashMap<>();
     private final Map<UUID, DartRules.Mode> dartLobbyMode = new ConcurrentHashMap<>();
+    private final Map<UUID, Integer> cardStakeIdx = new ConcurrentHashMap<>();
+    private final Map<UUID, BotDifficulty> cardBotDiff = new ConcurrentHashMap<>();
+    private final Map<UUID, CardGameType> cardLobbyMode = new ConcurrentHashMap<>();
+    private final Map<UUID, Integer> pokerStakeIdx = new ConcurrentHashMap<>();
+    private final Map<UUID, BotDifficulty> pokerBotDiff = new ConcurrentHashMap<>();
+    private final Map<UUID, Integer> pokerMaxSeats = new ConcurrentHashMap<>();
 
     public LoungeMenuGui(
             JavaPlugin plugin,
@@ -160,12 +240,25 @@ public final class LoungeMenuGui implements Listener {
             BilliardManager billiardManager,
             DartManager dartManager,
             LoungeResourcePackService resourcePackService) {
+        this(plugin, config, db, installationManager, billiardManager, dartManager, null, resourcePackService);
+    }
+
+    public LoungeMenuGui(
+            JavaPlugin plugin,
+            LoungeConfig config,
+            LoungeDatabase db,
+            LoungeInstallationManager installationManager,
+            BilliardManager billiardManager,
+            DartManager dartManager,
+            CardGameManager cardGameManager,
+            LoungeResourcePackService resourcePackService) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.config = Objects.requireNonNull(config, "config");
         this.db = Objects.requireNonNull(db, "db");
         this.installationManager = Objects.requireNonNull(installationManager, "installationManager");
         this.billiardManager = Objects.requireNonNull(billiardManager, "billiardManager");
         this.dartManager = Objects.requireNonNull(dartManager, "dartManager");
+        this.cardGameManager = cardGameManager;
         this.resourcePackService = Objects.requireNonNull(resourcePackService, "resourcePackService");
     }
 
@@ -181,6 +274,12 @@ public final class LoungeMenuGui implements Listener {
         dartStakeIdx.remove(playerId);
         dartDoubleOut.remove(playerId);
         dartLobbyMode.remove(playerId);
+        cardStakeIdx.remove(playerId);
+        cardBotDiff.remove(playerId);
+        cardLobbyMode.remove(playerId);
+        pokerStakeIdx.remove(playerId);
+        pokerBotDiff.remove(playerId);
+        pokerMaxSeats.remove(playerId);
     }
 
     // ---- Pure-Java Helpers (Testable Without Bukkit) ----
@@ -223,6 +322,14 @@ public final class LoungeMenuGui implements Listener {
         return LoungeTexts.guiTitle("ダーツボード メニュー");
     }
 
+    public static Component cardMenuTitle() {
+        return LoungeTexts.guiTitle("カードテーブル メニュー");
+    }
+
+    public static Component pokerMenuTitle() {
+        return LoungeTexts.guiTitle("ポーカーテーブル メニュー");
+    }
+
     public static Component statsMenuTitle() {
         return LoungeTexts.guiTitle("ラウンジ 戦績・ランキング");
     }
@@ -233,10 +340,11 @@ public final class LoungeMenuGui implements Listener {
         if (player == null || rec == null) {
             return;
         }
-        if (rec.type() == LoungeType.BILLIARDS) {
-            openBilliardMenu(player, rec);
-        } else {
-            openDartMenu(player, rec);
+        switch (rec.type()) {
+            case BILLIARDS -> openBilliardMenu(player, rec);
+            case DARTS -> openDartMenu(player, rec);
+            case CARD_TABLE -> openCardMenu(player, rec);
+            case POKER_TABLE -> openPokerMenu(player, rec);
         }
     }
 
@@ -461,6 +569,206 @@ public final class LoungeMenuGui implements Listener {
         player.openInventory(inv);
     }
 
+    public void openCardMenu(Player player, InstallationRecord rec) {
+        CardMenuHolder holder = new CardMenuHolder(rec.id());
+        Inventory inv = Bukkit.createInventory(holder, MENU_SIZE, cardMenuTitle());
+        holder.inventory = inv;
+        fillFrame(inv);
+
+        UUID viewerId = player.getUniqueId();
+        boolean isOwnerOrAdmin = viewerId.equals(rec.owner()) || player.hasPermission("fugu.lounge.admin");
+        CardGameSession session = cardGameManager != null ? cardGameManager.sessionForInstall(rec.id()).orElse(null) : null;
+        BotDifficulty diff = cardBotDiff.getOrDefault(viewerId, BotDifficulty.NORMAL);
+        CardGameType lobbyGame = cardLobbyMode.getOrDefault(viewerId, CardGameType.UNO);
+        long stakeCoins = stakeAt(config.wagerStakesCoins(), cardStakeIdx.getOrDefault(viewerId, 0));
+        String ownerName = resolvePlayerName(rec.owner());
+
+        List<Component> infoLore = new ArrayList<>();
+        infoLore.add(LoungeTexts.lore("ID: " + rec.id().substring(0, 8), NamedTextColor.GRAY));
+        infoLore.add(LoungeTexts.lore("所有者: " + ownerName, NamedTextColor.GRAY));
+        infoLore.add(LoungeTexts.lore("ラシャ色: " + rec.feltTheme().displayName(), NamedTextColor.AQUA));
+        infoLore.add(LoungeTexts.lore("ランプ: " + (rec.lampEnabled() ? "ON" : "OFF"), NamedTextColor.YELLOW));
+        if (session != null) {
+            infoLore.add(LoungeTexts.lore("状態: " + session.gameType().displayNameJp() + " — " + session.lastEvent(), NamedTextColor.GREEN));
+        } else {
+            infoLore.add(LoungeTexts.lore("状態: 待機中 (プレイ可能)", NamedTextColor.GREEN));
+        }
+        inv.setItem(SLOT_INFO, button(Material.SPRUCE_SLAB, "カードテーブル", NamedTextColor.GOLD, infoLore));
+
+        inv.setItem(SLOT_CARD_BOT_DIFF, button(Material.COMPARATOR, "AI難易度: " + botDiffLabel(diff), NamedTextColor.AQUA, List.of(
+                LoungeTexts.lore("ソロ(AI戦)の強さを切替", NamedTextColor.GRAY),
+                LoungeTexts.lore("クリックで 初級→中級→上級", NamedTextColor.YELLOW))));
+        inv.setItem(SLOT_CARD_LOBBY_GAME, button(Material.PAPER, "ロビー種目: " + lobbyGame.displayNameJp(), NamedTextColor.AQUA, List.of(
+                LoungeTexts.lore("対人ロビー作成時のゲーム", NamedTextColor.GRAY),
+                LoungeTexts.lore("クリックで切替", NamedTextColor.YELLOW))));
+
+        inv.setItem(SLOT_CARD_SOLO_UNO, button(Material.RED_WOOL, "ソロ(AI戦): UNO", NamedTextColor.AQUA, List.of(
+                LoungeTexts.lore("AI 3人と公式ルール UNO (無料)", NamedTextColor.GRAY),
+                LoungeTexts.lore("クリックで開始", NamedTextColor.GREEN))));
+        inv.setItem(SLOT_CARD_SOLO_DAIFUGO, button(Material.DIAMOND, "ソロ(AI戦): 大富豪", NamedTextColor.AQUA, List.of(
+                LoungeTexts.lore("革命・8切り・縛り・階段・スペ3返し", NamedTextColor.GRAY),
+                LoungeTexts.lore("クリックで開始", NamedTextColor.GREEN))));
+        inv.setItem(SLOT_CARD_SOLO_OLDMAID, button(Material.SKELETON_SKULL, "ソロ(AI戦): ババ抜き", NamedTextColor.AQUA, List.of(
+                LoungeTexts.lore("AI 3人とババ抜き (無料)", NamedTextColor.GRAY),
+                LoungeTexts.lore("クリックで開始", NamedTextColor.GREEN))));
+        inv.setItem(SLOT_CARD_SOLO_SEVENS, button(Material.GOLD_NUGGET, "ソロ(AI戦): 7並べ", NamedTextColor.AQUA, List.of(
+                LoungeTexts.lore("パス3回まで・4回目ドボン", NamedTextColor.GRAY),
+                LoungeTexts.lore("クリックで開始", NamedTextColor.GREEN))));
+        inv.setItem(SLOT_CARD_SOLO_SPEED, button(Material.FEATHER, "ソロ(AI戦): スピード", NamedTextColor.AQUA, List.of(
+                LoungeTexts.lore("AI 1人とリアルタイム勝負 (無料)", NamedTextColor.GRAY),
+                LoungeTexts.lore("クリックで開始", NamedTextColor.GREEN))));
+
+        if (session != null && session.state() == CardGameSession.State.LOBBY) {
+            boolean inLobby = session.involvesHuman(viewerId);
+            boolean isHost = viewerId.equals(session.hostUuid());
+            String stakeLabel = session.stakeMinor() > 0L ? LoungeTexts.formatCoins(session.stakeMinor()) : "無料 (0 コイン)";
+            if (isHost) {
+                inv.setItem(SLOT_CARD_LOBBY_PRIMARY, button(Material.LIME_CONCRETE, "今すぐ試合開始", NamedTextColor.GREEN, List.of(
+                        LoungeTexts.lore("種目: " + session.gameType().displayNameJp(), NamedTextColor.AQUA),
+                        LoungeTexts.lore("参加者: " + session.seatCount() + "/" + session.maxSeats() + "人", NamedTextColor.GRAY),
+                        LoungeTexts.lore("賭け金: " + stakeLabel, NamedTextColor.GOLD))));
+                inv.setItem(SLOT_CARD_LOBBY_SECONDARY, button(Material.RED_CONCRETE, "ロビーをキャンセル", NamedTextColor.RED, List.of(
+                        LoungeTexts.lore("クリックで解散", NamedTextColor.YELLOW))));
+            } else if (inLobby) {
+                inv.setItem(SLOT_CARD_LOBBY_PRIMARY, button(Material.YELLOW_CONCRETE, "ロビー待機中...", NamedTextColor.YELLOW, List.of(
+                        LoungeTexts.lore("参加者: " + session.seatCount() + "/" + session.maxSeats() + "人", NamedTextColor.GRAY))));
+                inv.setItem(SLOT_CARD_LOBBY_SECONDARY, button(Material.RED_CONCRETE, "ロビーから退出", NamedTextColor.RED, List.of(
+                        LoungeTexts.lore("クリックで退出", NamedTextColor.YELLOW))));
+            } else {
+                inv.setItem(SLOT_CARD_LOBBY_PRIMARY, button(Material.LIME_CONCRETE, "このロビーに参加する", NamedTextColor.GREEN, List.of(
+                        LoungeTexts.lore("種目: " + session.gameType().displayNameJp(), NamedTextColor.AQUA),
+                        LoungeTexts.lore("参加者: " + session.seatCount() + "/" + session.maxSeats() + "人", NamedTextColor.GRAY),
+                        LoungeTexts.lore("賭け金: " + stakeLabel, NamedTextColor.GOLD))));
+                inv.setItem(SLOT_CARD_LOBBY_SECONDARY, button(Material.GRAY_DYE, "ロビー募集中", NamedTextColor.GRAY, List.of(
+                        LoungeTexts.lore("左の緑ボタンから参加できます", NamedTextColor.GRAY))));
+            }
+        } else {
+            String stakeLabel = stakeCoins > 0L ? LoungeTexts.formatCoins(LoungeConfig.coinsToMinor(stakeCoins)) : "無料 (0 コイン)";
+            int cap = lobbyGame == CardGameType.SPEED ? 2 : 4;
+            inv.setItem(SLOT_CARD_LOBBY_PRIMARY, button(Material.IRON_SWORD, "対人ロビーを開く (" + cap + "人)", NamedTextColor.YELLOW, List.of(
+                    LoungeTexts.lore("種目: " + lobbyGame.displayNameJp(), NamedTextColor.AQUA),
+                    LoungeTexts.lore("賭け金: " + stakeLabel, NamedTextColor.GOLD),
+                    LoungeTexts.lore("クリックでロビー作成", NamedTextColor.GREEN))));
+            inv.setItem(SLOT_CARD_LOBBY_SECONDARY, button(Material.GRAY_DYE, "チャットコマンド操作", NamedTextColor.GRAY, List.of(
+                    LoungeTexts.lore("/lounge play <uno|daifugo|oldmaid|sevens|speed>", NamedTextColor.AQUA),
+                    LoungeTexts.lore("/lounge card <play|draw|pass|uno>", NamedTextColor.GRAY))));
+        }
+
+        String curStakeText = stakeCoins > 0L ? LoungeTexts.formatCoins(LoungeConfig.coinsToMinor(stakeCoins)) : "0 コイン (無料)";
+        inv.setItem(SLOT_CARD_STAKE, button(Material.EMERALD, "賭け金設定: " + curStakeText, NamedTextColor.GOLD, List.of(
+                LoungeTexts.lore("クリックで賭け金額を切替", NamedTextColor.GRAY),
+                LoungeTexts.lore("候補: " + formatStakeCandidates(config.wagerStakesCoins()), NamedTextColor.AQUA))));
+        inv.setItem(SLOT_CARD_THEME, feltThemeButton(rec, isOwnerOrAdmin));
+        inv.setItem(SLOT_CARD_LAMP, lampButton(rec, isOwnerOrAdmin));
+        inv.setItem(SLOT_CARD_PICKUP, button(Material.CHEST_MINECART, "カードテーブルを回収",
+                isOwnerOrAdmin ? NamedTextColor.RED : NamedTextColor.GRAY,
+                isOwnerOrAdmin
+                        ? List.of(LoungeTexts.lore("クリックで安全に撤去・回収", NamedTextColor.GRAY))
+                        : List.of(LoungeTexts.lore("所有者/管理者のみ回収可", NamedTextColor.RED))));
+
+        inv.setItem(SLOT_STATS, button(Material.WRITABLE_BOOK, "戦績＆ランキング", NamedTextColor.AQUA, List.of(
+                LoungeTexts.lore("クリックで自分の戦績と TOP 5 を表示", NamedTextColor.GRAY))));
+        inv.setItem(SLOT_PACK, button(Material.ITEM_FRAME, "3D パック再送信", NamedTextColor.GREEN, List.of(
+                LoungeTexts.lore("モデルが見えない場合に再配信", NamedTextColor.GRAY))));
+        inv.setItem(SLOT_CLOSE, button(Material.DARK_OAK_DOOR, "閉じる", NamedTextColor.RED, List.of()));
+
+        player.openInventory(inv);
+    }
+
+    public void openPokerMenu(Player player, InstallationRecord rec) {
+        PokerMenuHolder holder = new PokerMenuHolder(rec.id());
+        Inventory inv = Bukkit.createInventory(holder, MENU_SIZE, pokerMenuTitle());
+        holder.inventory = inv;
+        fillFrame(inv);
+
+        UUID viewerId = player.getUniqueId();
+        boolean isOwnerOrAdmin = viewerId.equals(rec.owner()) || player.hasPermission("fugu.lounge.admin");
+        CardGameSession session = cardGameManager != null ? cardGameManager.sessionForInstall(rec.id()).orElse(null) : null;
+        BotDifficulty diff = pokerBotDiff.getOrDefault(viewerId, BotDifficulty.NORMAL);
+        int maxSeats = pokerMaxSeats.getOrDefault(viewerId, 4);
+        long stakeCoins = stakeAt(config.wagerStakesCoins(), pokerStakeIdx.getOrDefault(viewerId, 0));
+        String ownerName = resolvePlayerName(rec.owner());
+
+        List<Component> infoLore = new ArrayList<>();
+        infoLore.add(LoungeTexts.lore("ID: " + rec.id().substring(0, 8), NamedTextColor.GRAY));
+        infoLore.add(LoungeTexts.lore("所有者: " + ownerName, NamedTextColor.GRAY));
+        infoLore.add(LoungeTexts.lore("ラシャ色: " + rec.feltTheme().displayName(), NamedTextColor.AQUA));
+        infoLore.add(LoungeTexts.lore("ランプ: " + (rec.lampEnabled() ? "ON" : "OFF"), NamedTextColor.YELLOW));
+        infoLore.add(LoungeTexts.lore("ブラインド: SB 10 / BB 20 (初期1,000)", NamedTextColor.GOLD));
+        if (session != null) {
+            infoLore.add(LoungeTexts.lore("状態: " + session.lastEvent(), NamedTextColor.GREEN));
+        } else {
+            infoLore.add(LoungeTexts.lore("状態: 待機中 (プレイ可能)", NamedTextColor.GREEN));
+        }
+        inv.setItem(SLOT_INFO, button(Material.CRIMSON_SLAB, "ポーカーテーブル", NamedTextColor.GOLD, infoLore));
+
+        inv.setItem(SLOT_POKER_BOT_DIFF, button(Material.COMPARATOR, "AI難易度: " + botDiffLabel(diff), NamedTextColor.AQUA, List.of(
+                LoungeTexts.lore("クリックで 初級→中級→上級", NamedTextColor.YELLOW))));
+        inv.setItem(SLOT_POKER_MAX_PLAYERS, button(Material.PLAYER_HEAD, "ロビー最大人数: " + maxSeats + "人", NamedTextColor.AQUA, List.of(
+                LoungeTexts.lore("クリックで 2人→4人→6人", NamedTextColor.YELLOW))));
+
+        inv.setItem(SLOT_POKER_BOT_1, button(Material.IRON_INGOT, "ソロ(AI戦): ヘッズアップ (2人)", NamedTextColor.AQUA, List.of(
+                LoungeTexts.lore("AI 1人とノーリミット・ホールデム", NamedTextColor.GRAY),
+                LoungeTexts.lore("クリックで開始 (無料)", NamedTextColor.GREEN))));
+        inv.setItem(SLOT_POKER_BOT_3, button(Material.GOLD_INGOT, "ソロ(AI戦): 4人テーブル", NamedTextColor.AQUA, List.of(
+                LoungeTexts.lore("AI 3人とノーリミット・ホールデム", NamedTextColor.GRAY),
+                LoungeTexts.lore("クリックで開始 (無料)", NamedTextColor.GREEN))));
+        inv.setItem(SLOT_POKER_BOT_5, button(Material.DIAMOND, "ソロ(AI戦): 6人フルリング", NamedTextColor.AQUA, List.of(
+                LoungeTexts.lore("AI 5人とノーリミット・ホールデム", NamedTextColor.GRAY),
+                LoungeTexts.lore("クリックで開始 (無料)", NamedTextColor.GREEN))));
+
+        if (session != null && session.state() == CardGameSession.State.LOBBY) {
+            boolean inLobby = session.involvesHuman(viewerId);
+            boolean isHost = viewerId.equals(session.hostUuid());
+            String stakeLabel = session.stakeMinor() > 0L ? LoungeTexts.formatCoins(session.stakeMinor()) : "無料 (0 コイン)";
+            if (isHost) {
+                inv.setItem(SLOT_POKER_LOBBY_PRIMARY, button(Material.LIME_CONCRETE, "今すぐ試合開始", NamedTextColor.GREEN, List.of(
+                        LoungeTexts.lore("参加者: " + session.seatCount() + "/" + session.maxSeats() + "人", NamedTextColor.GRAY),
+                        LoungeTexts.lore("バイイン賭け金: " + stakeLabel, NamedTextColor.GOLD))));
+                inv.setItem(SLOT_POKER_LOBBY_SECONDARY, button(Material.RED_CONCRETE, "ロビーをキャンセル", NamedTextColor.RED, List.of(
+                        LoungeTexts.lore("クリックで解散", NamedTextColor.YELLOW))));
+            } else if (inLobby) {
+                inv.setItem(SLOT_POKER_LOBBY_PRIMARY, button(Material.YELLOW_CONCRETE, "ロビー待機中...", NamedTextColor.YELLOW, List.of(
+                        LoungeTexts.lore("参加者: " + session.seatCount() + "/" + session.maxSeats() + "人", NamedTextColor.GRAY))));
+                inv.setItem(SLOT_POKER_LOBBY_SECONDARY, button(Material.RED_CONCRETE, "ロビーから退出", NamedTextColor.RED, List.of(
+                        LoungeTexts.lore("クリックで退出", NamedTextColor.YELLOW))));
+            } else {
+                inv.setItem(SLOT_POKER_LOBBY_PRIMARY, button(Material.LIME_CONCRETE, "この卓に参加する", NamedTextColor.GREEN, List.of(
+                        LoungeTexts.lore("参加者: " + session.seatCount() + "/" + session.maxSeats() + "人", NamedTextColor.GRAY),
+                        LoungeTexts.lore("バイイン賭け金: " + stakeLabel, NamedTextColor.GOLD))));
+                inv.setItem(SLOT_POKER_LOBBY_SECONDARY, button(Material.GRAY_DYE, "ロビー募集中", NamedTextColor.GRAY, List.of(
+                        LoungeTexts.lore("左の緑ボタンから参加できます", NamedTextColor.GRAY))));
+            }
+        } else {
+            String stakeLabel = stakeCoins > 0L ? LoungeTexts.formatCoins(LoungeConfig.coinsToMinor(stakeCoins)) : "無料 (0 コイン)";
+            inv.setItem(SLOT_POKER_LOBBY_PRIMARY, button(Material.GOLDEN_SWORD, "対人ポーカー卓を開く (" + maxSeats + "人)", NamedTextColor.YELLOW, List.of(
+                    LoungeTexts.lore("バイイン賭け金: " + stakeLabel, NamedTextColor.GOLD),
+                    LoungeTexts.lore("クリックでロビー作成", NamedTextColor.GREEN))));
+            inv.setItem(SLOT_POKER_LOBBY_SECONDARY, button(Material.GRAY_DYE, "チャットコマンド操作", NamedTextColor.GRAY, List.of(
+                    LoungeTexts.lore("/lounge poker <fold|check|call|raise|allin|next>", NamedTextColor.AQUA))));
+        }
+
+        String curStakeText = stakeCoins > 0L ? LoungeTexts.formatCoins(LoungeConfig.coinsToMinor(stakeCoins)) : "0 コイン (無料)";
+        inv.setItem(SLOT_POKER_STAKE, button(Material.EMERALD, "バイイン賭け金: " + curStakeText, NamedTextColor.GOLD, List.of(
+                LoungeTexts.lore("クリックで賭け金額を切替", NamedTextColor.GRAY),
+                LoungeTexts.lore("候補: " + formatStakeCandidates(config.wagerStakesCoins()), NamedTextColor.AQUA))));
+        inv.setItem(SLOT_POKER_THEME, feltThemeButton(rec, isOwnerOrAdmin));
+        inv.setItem(SLOT_POKER_LAMP, lampButton(rec, isOwnerOrAdmin));
+        inv.setItem(SLOT_POKER_PICKUP, button(Material.CHEST_MINECART, "ポーカーテーブルを回収",
+                isOwnerOrAdmin ? NamedTextColor.RED : NamedTextColor.GRAY,
+                isOwnerOrAdmin
+                        ? List.of(LoungeTexts.lore("クリックで安全に撤去・回収", NamedTextColor.GRAY))
+                        : List.of(LoungeTexts.lore("所有者/管理者のみ回収可", NamedTextColor.RED))));
+
+        inv.setItem(SLOT_STATS, button(Material.WRITABLE_BOOK, "戦績＆ランキング", NamedTextColor.AQUA, List.of(
+                LoungeTexts.lore("クリックで自分の戦績と TOP 5 を表示", NamedTextColor.GRAY))));
+        inv.setItem(SLOT_PACK, button(Material.ITEM_FRAME, "3D パック再送信", NamedTextColor.GREEN, List.of(
+                LoungeTexts.lore("モデルが見えない場合に再配信", NamedTextColor.GRAY))));
+        inv.setItem(SLOT_CLOSE, button(Material.DARK_OAK_DOOR, "閉じる", NamedTextColor.RED, List.of()));
+
+        player.openInventory(inv);
+    }
+
     public void openStatsMenu(Player player, String returnInstallId) {
         if (player == null) {
             return;
@@ -510,6 +818,14 @@ public final class LoungeMenuGui implements Listener {
                             "  180: " + fSelf.darts180Count() + "回 | Bull: " + fSelf.dartsBullsCount() + "回",
                             NamedTextColor.GRAY));
                     selfLore.add(LoungeTexts.lore(
+                            "カード: " + fSelf.cardGamesPlayed() + "戦 (UNO:" + fSelf.unoWins()
+                                    + " 大富豪:" + fSelf.daifugoWins() + " ババ:" + fSelf.oldMaidWins()
+                                    + " 7並べ:" + fSelf.sevensWins() + " スピード:" + fSelf.speedWins() + ")",
+                            NamedTextColor.YELLOW));
+                    selfLore.add(LoungeTexts.lore(
+                            "ポーカー: " + fSelf.pokerWins() + "勝 (ハンド勝: " + fSelf.pokerHandsWon() + ")",
+                            NamedTextColor.LIGHT_PURPLE));
+                    selfLore.add(LoungeTexts.lore(
                             "賭け収支: " + (fSelf.wagerNetMinor() >= 0 ? "+" : "")
                                     + LoungeTexts.formatCoins(fSelf.wagerNetMinor()),
                             fSelf.wagerNetMinor() >= 0 ? NamedTextColor.GOLD : NamedTextColor.RED));
@@ -558,6 +874,8 @@ public final class LoungeMenuGui implements Listener {
         InventoryHolder holder = top.getHolder();
         if (!(holder instanceof BilliardMenuHolder)
                 && !(holder instanceof DartMenuHolder)
+                && !(holder instanceof CardMenuHolder)
+                && !(holder instanceof PokerMenuHolder)
                 && !(holder instanceof StatsMenuHolder)) {
             return;
         }
@@ -575,6 +893,10 @@ public final class LoungeMenuGui implements Listener {
             handleBilliardClick(player, bm.installId(), slot);
         } else if (holder instanceof DartMenuHolder dm) {
             handleDartClick(player, dm.installId(), slot);
+        } else if (holder instanceof CardMenuHolder cm) {
+            handleCardClick(player, cm.installId(), slot);
+        } else if (holder instanceof PokerMenuHolder pm) {
+            handlePokerClick(player, pm.installId(), slot);
         } else if (holder instanceof StatsMenuHolder sm) {
             handleStatsClick(player, sm.returnInstallId(), slot);
         }
@@ -585,6 +907,8 @@ public final class LoungeMenuGui implements Listener {
         InventoryHolder holder = event.getView().getTopInventory().getHolder();
         if (holder instanceof BilliardMenuHolder
                 || holder instanceof DartMenuHolder
+                || holder instanceof CardMenuHolder
+                || holder instanceof PokerMenuHolder
                 || holder instanceof StatsMenuHolder) {
             event.setCancelled(true);
         }
@@ -776,6 +1100,217 @@ public final class LoungeMenuGui implements Listener {
         }
     }
 
+    private void handleCardClick(Player player, String installId, int slot) {
+        if (handleCommonMenuSlots(player, installId, slot)) {
+            return;
+        }
+        InstallationRecord rec = installationManager.get(installId).orElse(null);
+        if (rec == null) {
+            player.closeInventory();
+            LoungeTexts.sendError(player, "このカードテーブルはすでに撤去されています。");
+            return;
+        }
+        if (cardGameManager == null) {
+            player.closeInventory();
+            return;
+        }
+        UUID viewerId = player.getUniqueId();
+        BotDifficulty diff = cardBotDiff.getOrDefault(viewerId, BotDifficulty.NORMAL);
+        CardGameType lobbyGame = cardLobbyMode.getOrDefault(viewerId, CardGameType.UNO);
+        CardGameSession session = cardGameManager.sessionForInstall(installId).orElse(null);
+
+        switch (slot) {
+            case SLOT_CARD_BOT_DIFF -> {
+                cardBotDiff.put(viewerId, nextBotDiff(diff));
+                openCardMenu(player, rec);
+            }
+            case SLOT_CARD_LOBBY_GAME -> {
+                int idx = 0;
+                for (int i = 0; i < CARD_TABLE_MODES.length; i++) {
+                    if (CARD_TABLE_MODES[i] == lobbyGame) {
+                        idx = (i + 1) % CARD_TABLE_MODES.length;
+                        break;
+                    }
+                }
+                cardLobbyMode.put(viewerId, CARD_TABLE_MODES[idx]);
+                openCardMenu(player, rec);
+            }
+            case SLOT_CARD_SOLO_UNO -> {
+                player.closeInventory();
+                cardGameManager.startSoloWithBots(rec, player, CardGameType.UNO, 3, diff);
+            }
+            case SLOT_CARD_SOLO_DAIFUGO -> {
+                player.closeInventory();
+                cardGameManager.startSoloWithBots(rec, player, CardGameType.DAIFUGO, 3, diff);
+            }
+            case SLOT_CARD_SOLO_OLDMAID -> {
+                player.closeInventory();
+                cardGameManager.startSoloWithBots(rec, player, CardGameType.OLD_MAID, 3, diff);
+            }
+            case SLOT_CARD_SOLO_SEVENS -> {
+                player.closeInventory();
+                cardGameManager.startSoloWithBots(rec, player, CardGameType.SEVENS, 3, diff);
+            }
+            case SLOT_CARD_SOLO_SPEED -> {
+                player.closeInventory();
+                cardGameManager.startSoloWithBots(rec, player, CardGameType.SPEED, 1, diff);
+            }
+            case SLOT_CARD_LOBBY_PRIMARY -> {
+                player.closeInventory();
+                if (session != null && session.state() == CardGameSession.State.LOBBY) {
+                    if (viewerId.equals(session.hostUuid())) {
+                        cardGameManager.startLobbyNow(installId, player);
+                    } else if (!session.involvesHuman(viewerId)) {
+                        cardGameManager.joinLobby(installId, player);
+                    }
+                } else {
+                    long stakeCoins = stakeAt(config.wagerStakesCoins(), cardStakeIdx.getOrDefault(viewerId, 0));
+                    int maxP = lobbyGame == CardGameType.SPEED ? 2 : 4;
+                    cardGameManager.openLobby(
+                            rec, player, lobbyGame, maxP, LoungeConfig.coinsToMinor(stakeCoins), false, diff);
+                }
+            }
+            case SLOT_CARD_LOBBY_SECONDARY -> {
+                if (session != null && session.state() == CardGameSession.State.LOBBY && session.involvesHuman(viewerId)) {
+                    player.closeInventory();
+                    cardGameManager.leaveOrForfeit(player, false);
+                }
+            }
+            case SLOT_CARD_STAKE -> {
+                int cur = cardStakeIdx.getOrDefault(viewerId, 0);
+                cardStakeIdx.put(viewerId, nextStakeIndex(config.wagerStakesCoins(), cur));
+                openCardMenu(player, rec);
+            }
+            case SLOT_CARD_THEME -> {
+                if (installationManager.updateTheme(player, installId, rec.feltTheme().next())) {
+                    installationManager.get(installId).ifPresent(updated -> openCardMenu(player, updated));
+                }
+            }
+            case SLOT_CARD_LAMP -> {
+                if (installationManager.toggleLamp(player, installId)) {
+                    installationManager.get(installId).ifPresent(updated -> openCardMenu(player, updated));
+                }
+            }
+            case SLOT_CARD_PICKUP -> {
+                player.closeInventory();
+                installationManager.pickup(player, installId, player.hasPermission("fugu.lounge.admin"));
+            }
+            default -> {}
+        }
+    }
+
+    private void handlePokerClick(Player player, String installId, int slot) {
+        if (handleCommonMenuSlots(player, installId, slot)) {
+            return;
+        }
+        InstallationRecord rec = installationManager.get(installId).orElse(null);
+        if (rec == null) {
+            player.closeInventory();
+            LoungeTexts.sendError(player, "このポーカーテーブルはすでに撤去されています。");
+            return;
+        }
+        if (cardGameManager == null) {
+            player.closeInventory();
+            return;
+        }
+        UUID viewerId = player.getUniqueId();
+        BotDifficulty diff = pokerBotDiff.getOrDefault(viewerId, BotDifficulty.NORMAL);
+        int maxSeats = pokerMaxSeats.getOrDefault(viewerId, 4);
+        CardGameSession session = cardGameManager.sessionForInstall(installId).orElse(null);
+
+        switch (slot) {
+            case SLOT_POKER_BOT_DIFF -> {
+                pokerBotDiff.put(viewerId, nextBotDiff(diff));
+                openPokerMenu(player, rec);
+            }
+            case SLOT_POKER_MAX_PLAYERS -> {
+                int next = 4;
+                for (int i = 0; i < POKER_SEAT_PRESETS.length; i++) {
+                    if (POKER_SEAT_PRESETS[i] == maxSeats) {
+                        next = POKER_SEAT_PRESETS[(i + 1) % POKER_SEAT_PRESETS.length];
+                        break;
+                    }
+                }
+                pokerMaxSeats.put(viewerId, next);
+                openPokerMenu(player, rec);
+            }
+            case SLOT_POKER_BOT_1 -> {
+                player.closeInventory();
+                cardGameManager.startSoloWithBots(rec, player, CardGameType.TEXAS_HOLDEM, 1, diff);
+            }
+            case SLOT_POKER_BOT_3 -> {
+                player.closeInventory();
+                cardGameManager.startSoloWithBots(rec, player, CardGameType.TEXAS_HOLDEM, 3, diff);
+            }
+            case SLOT_POKER_BOT_5 -> {
+                player.closeInventory();
+                cardGameManager.startSoloWithBots(rec, player, CardGameType.TEXAS_HOLDEM, 5, diff);
+            }
+            case SLOT_POKER_LOBBY_PRIMARY -> {
+                player.closeInventory();
+                if (session != null && session.state() == CardGameSession.State.LOBBY) {
+                    if (viewerId.equals(session.hostUuid())) {
+                        cardGameManager.startLobbyNow(installId, player);
+                    } else if (!session.involvesHuman(viewerId)) {
+                        cardGameManager.joinLobby(installId, player);
+                    }
+                } else {
+                    long stakeCoins = stakeAt(config.wagerStakesCoins(), pokerStakeIdx.getOrDefault(viewerId, 0));
+                    cardGameManager.openLobby(
+                            rec, player, CardGameType.TEXAS_HOLDEM, maxSeats, LoungeConfig.coinsToMinor(stakeCoins), false, diff);
+                }
+            }
+            case SLOT_POKER_LOBBY_SECONDARY -> {
+                if (session != null && session.state() == CardGameSession.State.LOBBY && session.involvesHuman(viewerId)) {
+                    player.closeInventory();
+                    cardGameManager.leaveOrForfeit(player, false);
+                }
+            }
+            case SLOT_POKER_STAKE -> {
+                int cur = pokerStakeIdx.getOrDefault(viewerId, 0);
+                pokerStakeIdx.put(viewerId, nextStakeIndex(config.wagerStakesCoins(), cur));
+                openPokerMenu(player, rec);
+            }
+            case SLOT_POKER_THEME -> {
+                if (installationManager.updateTheme(player, installId, rec.feltTheme().next())) {
+                    installationManager.get(installId).ifPresent(updated -> openPokerMenu(player, updated));
+                }
+            }
+            case SLOT_POKER_LAMP -> {
+                if (installationManager.toggleLamp(player, installId)) {
+                    installationManager.get(installId).ifPresent(updated -> openPokerMenu(player, updated));
+                }
+            }
+            case SLOT_POKER_PICKUP -> {
+                player.closeInventory();
+                installationManager.pickup(player, installId, player.hasPermission("fugu.lounge.admin"));
+            }
+            default -> {}
+        }
+    }
+
+    private boolean handleCommonMenuSlots(Player player, String installId, int slot) {
+        if (slot == SLOT_CLOSE) {
+            player.closeInventory();
+            return true;
+        }
+        if (slot == SLOT_STATS) {
+            openStatsMenu(player, installId);
+            return true;
+        }
+        if (slot == SLOT_PACK) {
+            player.closeInventory();
+            if (!resourcePackService.enabled()) {
+                LoungeTexts.sendWarn(player, "現在 3D リソースパック配信は無効化されています。");
+            } else {
+                resourcePackService.sendTo(player);
+                LoungeTexts.sendSuccess(player, "3D リソースパックを再送信しました。");
+            }
+            return true;
+        }
+        return false;
+    }
+
     private void handleStatsClick(Player player, String returnInstallId, int slot) {
         if (slot == SLOT_CLOSE) {
             player.closeInventory();
@@ -792,6 +1327,43 @@ public final class LoungeMenuGui implements Listener {
     }
 
     // ---- Helpers ----
+
+    private static ItemStack feltThemeButton(InstallationRecord rec, boolean isOwnerOrAdmin) {
+        Material feltMat = switch (rec.feltTheme()) {
+            case GREEN -> Material.GREEN_CARPET;
+            case NAVY -> Material.BLUE_CARPET;
+            case WINE -> Material.RED_CARPET;
+        };
+        return button(
+                feltMat,
+                "ラシャ色: " + rec.feltTheme().displayName(),
+                isOwnerOrAdmin ? NamedTextColor.AQUA : NamedTextColor.GRAY,
+                isOwnerOrAdmin
+                        ? List.of(LoungeTexts.lore("クリックで 緑 → 紺 → 赤 に切替", NamedTextColor.GRAY))
+                        : List.of(LoungeTexts.lore("所有者/管理者のみ変更可", NamedTextColor.RED)));
+    }
+
+    private static ItemStack lampButton(InstallationRecord rec, boolean isOwnerOrAdmin) {
+        return button(
+                rec.lampEnabled() ? Material.LANTERN : Material.SOUL_LANTERN,
+                "頭上ランプ: " + (rec.lampEnabled() ? "ON" : "OFF"),
+                isOwnerOrAdmin ? NamedTextColor.YELLOW : NamedTextColor.GRAY,
+                isOwnerOrAdmin
+                        ? List.of(LoungeTexts.lore("クリックで点灯 / 消灯を切替", NamedTextColor.GRAY))
+                        : List.of(LoungeTexts.lore("所有者/管理者のみ変更可", NamedTextColor.RED)));
+    }
+
+    private static String botDiffLabel(BotDifficulty diff) {
+        return switch (diff) {
+            case EASY -> "初級";
+            case NORMAL -> "中級";
+            case HARD -> "上級";
+        };
+    }
+
+    private static BotDifficulty nextBotDiff(BotDifficulty diff) {
+        return BOT_DIFFS[(diff.ordinal() + 1) % BOT_DIFFS.length];
+    }
 
     private enum RankMetric { BILLIARDS_WINS, DARTS_WINS, DARTS_COUNTUP }
 

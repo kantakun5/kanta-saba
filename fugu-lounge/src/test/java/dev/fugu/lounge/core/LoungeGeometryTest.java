@@ -95,5 +95,58 @@ class LoungeGeometryTest {
         assertEquals(5, cfg.reconnectGraceSeconds());
         assertTrue(cfg.isDisallowedWorld("fugu_raid_arena"));
         assertFalse(cfg.isDisallowedWorld("world"));
+        assertEquals(800_000L, cfg.cardTablePriceMinor());
+        assertEquals(2_000_000L, cfg.pokerTablePriceMinor());
+        assertEquals(3, cfg.maxCardTablesPerPlayer());
+        assertEquals(2, cfg.maxPokerTablesPerPlayer());
+        assertEquals(800_000L, cfg.priceMinorFor(LoungeType.CARD_TABLE));
+        assertEquals(2_000_000L, cfg.priceMinorFor(LoungeType.POKER_TABLE));
+        assertEquals(3, cfg.maxPerPlayerFor(LoungeType.CARD_TABLE));
+        assertEquals(2, cfg.maxPerPlayerFor(LoungeType.POKER_TABLE));
+    }
+
+    @Test
+    void loungeTypeParsesCardAndPokerAliases() {
+        assertEquals(LoungeType.CARD_TABLE, LoungeType.parse("card"));
+        assertEquals(LoungeType.CARD_TABLE, LoungeType.parse("card_table"));
+        assertEquals(LoungeType.CARD_TABLE, LoungeType.parse("cards"));
+        assertEquals(LoungeType.CARD_TABLE, LoungeType.parse("uno"));
+        assertEquals(LoungeType.CARD_TABLE, LoungeType.parse("trump"));
+        assertEquals(LoungeType.POKER_TABLE, LoungeType.parse("poker"));
+        assertEquals(LoungeType.POKER_TABLE, LoungeType.parse("poker_table"));
+        assertEquals(LoungeType.POKER_TABLE, LoungeType.parse("holdem"));
+    }
+
+    @Test
+    void cardTable2x2AndPokerTable3x2GeometryMatchAcrossAllFourFacings() {
+        BlockPos origin = new BlockPos(10, 64, -20);
+        for (Facing f : Facing.values()) {
+            List<BlockPos> cardFoot = LoungeGeometry.cardTableFootprint(origin, f);
+            List<BlockPos> cardSup = LoungeGeometry.cardTableSupportFloor(origin, f);
+            List<BlockPos> cardAir = LoungeGeometry.cardTableBodyAir(origin, f);
+            List<BlockPos> cardClear = LoungeGeometry.cardTableClearanceBlocks(origin, f);
+
+            assertEquals(4, Set.copyOf(cardFoot).size());
+            assertEquals(4, Set.copyOf(cardSup).size());
+            assertEquals(8, Set.copyOf(cardAir).size());
+            assertEquals(24, Set.copyOf(cardClear).size());
+            Set<BlockPos> cardBodySet = new HashSet<>(cardAir);
+            for (BlockPos c : cardClear) {
+                assertFalse(cardBodySet.contains(c));
+            }
+
+            Vec3 cardLocal = new Vec3(-0.22, 0.12, 0.35);
+            Vec3 cardWorld = LoungeGeometry.cardTableLocalToWorld(origin, f, cardLocal.x(), cardLocal.y(), cardLocal.z());
+            Vec3 cardRt = LoungeGeometry.cardTableWorldToLocal(origin, f, cardWorld);
+            assertEquals(cardLocal.x(), cardRt.x(), 1e-9);
+            assertEquals(cardLocal.y(), cardRt.y(), 1e-9);
+            assertEquals(cardLocal.z(), cardRt.z(), 1e-9);
+
+            assertEquals(LoungeGeometry.billiardFootprint(origin, f), LoungeGeometry.pokerFootprint(origin, f));
+            assertEquals(LoungeGeometry.billiardSupportFloor(origin, f), LoungeGeometry.pokerSupportFloor(origin, f));
+            assertEquals(LoungeGeometry.billiardBodyAir(origin, f), LoungeGeometry.pokerBodyAir(origin, f));
+            assertEquals(LoungeGeometry.billiardClearanceBlocks(origin, f), LoungeGeometry.pokerClearanceBlocks(origin, f));
+            assertEquals(LoungeGeometry.billiardTableCenter(origin, f), LoungeGeometry.pokerTableCenter(origin, f));
+        }
     }
 }

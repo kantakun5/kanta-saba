@@ -1,0 +1,385 @@
+{
+  "textures": {
+    "chips": "fugu_lounge:item/poker_chips_dealer",
+    "particle": "fugu_lounge:item/poker_chips_dealer"
+  },
+  "elements": [
+    {
+      "from": [
+        6.37,
+        8.0,
+        7.12
+      ],
+      "to": [
+        7.73,
+        8.85,
+        8.48
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0.0,
+            8.0,
+            3.0,
+            10.75
+          ],
+          "texture": "#chips"
+        },
+        "south": {
+          "uv": [
+            0.0,
+            8.0,
+            3.0,
+            10.75
+          ],
+          "texture": "#chips"
+        },
+        "east": {
+          "uv": [
+            0.0,
+            8.0,
+            3.0,
+            10.75
+          ],
+          "texture": "#chips"
+        },
+        "west": {
+          "uv": [
+            0.0,
+            8.0,
+            3.0,
+            10.75
+          ],
+          "texture": "#chips"
+        },
+        "up": {
+          "uv": [
+            0.0,
+            0.0,
+            4.0,
+            4.0
+          ],
+          "texture": "#chips"
+        },
+        "down": {
+          "uv": [
+            0.0,
+            0.0,
+            4.0,
+            4.0
+          ],
+          "texture": "#chips"
+        }
+      }
+    },
+    {
+      "from": [
+        6.3972,
+        8.08,
+        7.1472
+      ],
+      "to": [
+        7.7028,
+        8.77,
+        8.4528
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0.0,
+            8.0,
+            3.0,
+            10.75
+          ],
+          "texture": "#chips"
+        },
+        "south": {
+          "uv": [
+            0.0,
+            8.0,
+            3.0,
+            10.75
+          ],
+          "texture": "#chips"
+        },
+        "east": {
+          "uv": [
+            0.0,
+            8.0,
+            3.0,
+            10.75
+          ],
+          "texture": "#chips"
+        },
+        "west": {
+          "uv": [
+            0.0,
+            8.0,
+            3.0,
+            10.75
+          ],
+          "texture": "#chips"
+        },
+        "up": {
+          "uv": [
+            0.0,
+            0.0,
+            4.0,
+            4.0
+          ],
+          "texture": "#chips"
+        },
+        "down": {
+          "uv": [
+            0.0,
+            0.0,
+            4.0,
+            4.0
+          ],
+          "texture": "#chips"
+        }
+      },
+      "rotation": {
+        "origin": [
+          7.05,
+          8.425,
+          7.8
+        ],
+        "axis": "y",
+        "angle": 45.0
+      }
+    },
+    {
+      "from": [
+        8.27,
+        8.0,
+        7.52
+      ],
+      "to": [
+        9.63,
+        8.55,
+        8.88
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            3.0,
+            8.0,
+            6.0,
+            9.8125
+          ],
+          "texture": "#chips"
+        },
+        "south": {
+          "uv": [
+            3.0,
+            8.0,
+            6.0,
+            9.8125
+          ],
+          "texture": "#chips"
+        },
+        "east": {
+          "uv": [
+            3.0,
+            8.0,
+            6.0,
+            9.8125
+          ],
+          "texture": "#chips"
+        },
+        "west": {
+          "uv": [
+            3.0,
+            8.0,
+            6.0,
+            9.8125
+          ],
+          "texture": "#chips"
+        },
+        "up": {
+          "uv": [
+            4.0,
+            0.0,
+            8.0,
+            4.0
+          ],
+          "texture": "#chips"
+        },
+        "down": {
+          "uv": [
+            4.0,
+            0.0,
+            8.0,
+            4.0
+          ],
+          "texture": "#chips"
+        }
+      }
+    },
+    {
+      "from": [
+        8.2972,
+        8.08,
+        7.5472
+      ],
+      "to": [
+        9.6028,
+        8.47,
+        8.8528
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            3.0,
+            8.0,
+            6.0,
+            9.8125
+          ],
+          "texture": "#chips"
+        },
+        "south": {
+          "uv": [
+            3.0,
+            8.0,
+            6.0,
+            9.8125
+          ],
+          "texture": "#chips"
+        },
+        "east": {
+          "uv": [
+            3.0,
+            8.0,
+            6.0,
+            9.8125
+          ],
+          "texture": "#chips"
+        },
+        "west": {
+          "uv": [
+            3.0,
+            8.0,
+            6.0,
+            9.8125
+          ],
+          "texture": "#chips"
+        },
+        "up": {
+          "uv": [
+            4.0,
+            0.0,
+            8.0,
+            4.0
+          ],
+          "texture": "#chips"
+        },
+        "down": {
+          "uv": [
+            4.0,
+            0.0,
+            8.0,
+            4.0
+          ],
+          "texture": "#chips"
+        }
+      },
+      "rotation": {
+        "origin": [
+          8.95,
+          8.275,
+          8.2
+        ],
+        "axis": "y",
+        "angle": 45.0
+      }
+    }
+  ],
+  "display": {
+    "fixed": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    "gui": {
+      "rotation": [
+        35,
+        35,
+        0
+      ],
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1.25,
+        1.25,
+        1.25
+      ]
+    },
+    "ground": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        2,
+        0
+      ],
+      "scale": [
+        0.35,
+        0.35,
+        0.35
+      ]
+    },
+    "thirdperson_righthand": {
+      "rotation": [
+        70,
+        35,
+        0
+      ],
+      "translation": [
+        0,
+        1.5,
+        0
+      ],
+      "scale": [
+        0.375,
+        0.375,
+        0.375
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        0,
+        45,
+        0
+      ],
+      "translation": [
+        0,
+        1.0,
+        0
+      ],
+      "scale": [
+        0.45,
+        0.45,
+        0.45
+      ]
+    }
+  }
+}
