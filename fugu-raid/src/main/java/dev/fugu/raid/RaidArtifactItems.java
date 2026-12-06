@@ -56,7 +56,10 @@ public final class RaidArtifactItems {
                             Component.text(spec.flavorText(), NamedTextColor.DARK_GRAY)
                                     .decoration(TextDecoration.ITALIC, false)));
             meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES);
-            meta.setEnchantmentGlintOverride(true);
+            RaidItemModels.apply(meta, RaidItemModels.artifactModel(spec.id()));
+            if (spec.tier() >= 4) {
+                meta.setEnchantmentGlintOverride(true);
+            }
             PersistentDataContainer pdc = meta.getPersistentDataContainer();
             // TraderEnchantments enforces artifact_tier in 1..4; clamp wire tier while storing true tier 1..5 in display_tier.
             int compatTier = Math.max(1, Math.min(4, spec.tier()));

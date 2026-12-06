@@ -36,7 +36,8 @@ public final class RaidLobbyGuiListener implements Listener {
         Inventory top = event.getView().getTopInventory();
         boolean isLobby = top.getHolder() instanceof RaidLobbyHolder;
         boolean isStats = top.getHolder() instanceof RaidStatsHolder;
-        if (!isLobby && !isStats) {
+        boolean isShowcase = top.getHolder() instanceof RaidItemShowcaseHolder;
+        if (!isLobby && !isStats && !isShowcase) {
             return;
         }
         event.setCancelled(true);
@@ -57,7 +58,9 @@ public final class RaidLobbyGuiListener implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onInventoryDrag(InventoryDragEvent event) {
         Inventory top = event.getView().getTopInventory();
-        if (top.getHolder() instanceof RaidLobbyHolder || top.getHolder() instanceof RaidStatsHolder) {
+        if (top.getHolder() instanceof RaidLobbyHolder
+                || top.getHolder() instanceof RaidStatsHolder
+                || top.getHolder() instanceof RaidItemShowcaseHolder) {
             event.setCancelled(true);
         }
     }

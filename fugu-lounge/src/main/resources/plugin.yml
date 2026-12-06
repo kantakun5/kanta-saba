@@ -9,7 +9,7 @@ softdepend:
   - FuguCore
 commands:
   lounge:
-    description: ラウンジ家具 (ビリヤード/ダーツ/カード/ポーカー) の購入・設置・対戦メニュー
+    description: ラウンジ家具 (ビリヤード/ダーツ/カード/ポーカー/ルーレット) の購入・設置・対戦メニュー
     aliases:
       - billiards
       - pool
@@ -18,7 +18,8 @@ commands:
       - uno
       - poker
       - daifugo
-    usage: /lounge [menu|classic|buy|play|card|poker|stats|ranking|remove|admin give|help]
+      - roulette
+    usage: /lounge [menu|classic|buy|play|card|poker|roulette|stats|ranking|remove|admin give|help]
     permission: fugu.lounge.use
     permission-message: 権限がありません
 permissions:

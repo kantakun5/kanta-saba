@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "fugu_raid:item/artifact/t4_dragon_reliquary"
+  }
+}

@@ -12,6 +12,7 @@ import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.player.PlayerBucketEmptyEvent;
 import org.bukkit.event.player.PlayerBucketFillEvent;
+import org.bukkit.event.world.EntitiesLoadEvent;
 
 /** Protects the raid world from griefing by non-admin players and explosions (ECO-C08 / P2-3). */
 public final class RaidProtectionListener implements Listener {
@@ -74,6 +75,12 @@ public final class RaidProtectionListener implements Listener {
         if (shouldCancelExplosion(event.getBlock().getWorld().getName(), raidWorldName)) {
             event.setCancelled(true);
         }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onEntitiesLoad(EntitiesLoadEvent event) {
+        RaidGroundAoE.sweepOrphans(event, raidWorldName);
+        RaidBossFx.sweepOrphans(event, raidWorldName);
     }
 
     private boolean shouldCancelForPlayer(String worldName, Player player) {
