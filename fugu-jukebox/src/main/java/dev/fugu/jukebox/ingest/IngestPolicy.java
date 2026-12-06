@@ -1,6 +1,7 @@
 package dev.fugu.jukebox.ingest;
 
 import dev.fugu.jukebox.config.JukeboxConfig;
+import dev.fugu.jukebox.core.ingest.ExternalMusicUrlParser;
 import dev.fugu.jukebox.core.security.UrlSafety;
 
 import java.net.URI;
@@ -13,6 +14,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -21,6 +23,18 @@ import java.util.UUID;
  */
 public final class IngestPolicy {
     public static final long RATE_WINDOW_MS = 60_000L;
+    public static final String EXTERNAL_METADATA_ONLY_ERROR =
+            "Spotify/Apple Music の公開曲・アルバム・プレイリスト URL のみ対応しています";
+    private static final Set<String> EXTERNAL_METADATA_HOSTS = Set.of(
+            "open.spotify.com",
+            "music.apple.com",
+            "itunes.apple.com"
+    );
+    private static final Set<String> YOUTUBE_SEARCH_CANDIDATE_HOSTS = Set.of(
+            "youtube.com",
+            "youtu.be",
+            "music.youtube.com"
+    );
 
     public record ValidationOutcome(boolean allowed, String error, UrlSafety.ValidationResult urlResult) {
         public static ValidationOutcome ok(UrlSafety.ValidationResult res) {
@@ -68,7 +82,67 @@ public final class IngestPolicy {
         if (!res.safe()) {
             return ValidationOutcome.fail(res.error());
         }
+        if (isExternalMetadataHostOrSubdomain(res.host())) {
+            ExternalMusicUrlParser.ClassifiedUrl classified = ExternalMusicUrlParser.classify(url);
+            if (!classified.isExternalMetadata()) {
+                return ValidationOutcome.fail(EXTERNAL_METADATA_ONLY_ERROR);
+            }
+        }
         return ValidationOutcome.ok(res);
+    }
+
+    public ValidationOutcome validateDirectAudioUrl(String url) {
+        UrlSafety.ValidationResult res = UrlSafety.validateUrl(url, allowedHosts, dnsResolver);
+        if (!res.safe()) {
+            return ValidationOutcome.fail(res.error());
+        }
+        if (isExternalMetadataHostOrSubdomain(res.host())) {
+            return ValidationOutcome.fail("external_metadata_host_not_direct_audio");
+        }
+        return ValidationOutcome.ok(res);
+    }
+
+    public ValidationOutcome validateYouTubeSearchCandidateUrl(String url) {
+        ValidationOutcome direct = validateDirectAudioUrl(url);
+        if (!direct.allowed()) {
+            return direct;
+        }
+        if (!UrlSafety.isHostAllowed(direct.urlResult().host(), YOUTUBE_SEARCH_CANDIDATE_HOSTS)) {
+            return ValidationOutcome.fail("youtube_search_candidate_host_disallowed");
+        }
+        return direct;
+    }
+
+    public static boolean isExternalMetadataHostOrSubdomain(String host) {
+        return UrlSafety.isHostAllowed(host, EXTERNAL_METADATA_HOSTS);
+    }
+
+    public static boolean isExternalMetadataHostUrl(String rawUrl) {
+        if (rawUrl == null || rawUrl.isBlank()) {
+            return false;
+        }
+        try {
+            URI uri = new URI(rawUrl.trim());
+            String host = uri.getHost();
+            if (host == null || host.isBlank()) {
+                String rawAuth = uri.getRawAuthority();
+                if (rawAuth == null || rawAuth.isEmpty()) {
+                    return false;
+                }
+                int at = rawAuth.lastIndexOf('@');
+                String hostPort = at >= 0 ? rawAuth.substring(at + 1) : rawAuth;
+                if (hostPort.startsWith("[")) {
+                    int close = hostPort.indexOf(']');
+                    host = close > 0 ? hostPort.substring(0, close + 1) : hostPort;
+                } else {
+                    int colon = hostPort.indexOf(':');
+                    host = colon >= 0 ? hostPort.substring(0, colon) : hostPort;
+                }
+            }
+            return isExternalMetadataHostOrSubdomain(host);
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     public boolean isDurationAllowed(double durationSeconds) {
@@ -86,7 +160,7 @@ public final class IngestPolicy {
         List<String> accepted = new ArrayList<>(cap);
         for (int i = 0; i < cap; i++) {
             String url = entryUrls.get(i);
-            if (validateEntryUrl(url).allowed()) {
+            if (validateDirectAudioUrl(url).allowed()) {
                 accepted.add(url);
             }
         }
@@ -110,6 +184,11 @@ public final class IngestPolicy {
     public int maxDurationSeconds() { return maxDurationSeconds; }
     public int maxPlaylistItems() { return maxPlaylistItems; }
     public int rateLimitPerMinute() { return rateLimitPerMinute; }
+    UrlSafety.DnsResolver dnsResolver() { return dnsResolver; }
+
+    public boolean isSafeExternalUrl(String url) {
+        return UrlSafety.validateUrl(url, null, dnsResolver).safe();
+    }
 
     public static List<String> buildSingleMetadataArgs(String ytDlpPath, String proxyUrl, String url) {
         return List.of(
@@ -123,6 +202,40 @@ public final class IngestPolicy {
                 "--dump-json",
                 "--",
                 url
+        );
+    }
+
+    public static List<String> buildSearchMetadataArgs(String ytDlpPath, String proxyUrl, String sanitizedQuery) {
+        if (ytDlpPath == null || ytDlpPath.isBlank()) {
+            throw new IllegalArgumentException("ytDlpPath must not be blank");
+        }
+        if (proxyUrl == null || proxyUrl.isBlank()) {
+            throw new IllegalArgumentException("proxyUrl must not be blank");
+        }
+        if (sanitizedQuery == null || sanitizedQuery.isBlank() || sanitizedQuery.length() > 140) {
+            throw new IllegalArgumentException("sanitizedQuery must be non-blank and <= 140 chars");
+        }
+        String trimmed = sanitizedQuery.trim();
+        if (sanitizedQuery.startsWith("-") || trimmed.startsWith("-")) {
+            throw new IllegalArgumentException("sanitizedQuery must not start with '-'");
+        }
+        for (int i = 0; i < sanitizedQuery.length(); i++) {
+            char c = sanitizedQuery.charAt(i);
+            if (Character.isISOControl(c)) {
+                throw new IllegalArgumentException("sanitizedQuery contains control characters");
+            }
+        }
+        return List.of(
+                ytDlpPath,
+                "--ignore-config",
+                "--no-exec",
+                "--no-cookies",
+                "--no-playlist",
+                "--proto", "https,http",
+                "--proxy", proxyUrl,
+                "--dump-json",
+                "--",
+                "ytsearch1:" + sanitizedQuery
         );
     }
 

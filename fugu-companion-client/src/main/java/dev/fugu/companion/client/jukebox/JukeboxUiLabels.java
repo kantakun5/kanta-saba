@@ -44,6 +44,7 @@ public final class JukeboxUiLabels {
     public static final String LABEL_SYNC_ALLOW_ON = "同期許可: ON";
     public static final String LABEL_SYNC_ALLOW_OFF = "同期許可: OFF";
     public static final String LABEL_VANILLA_DISC = "バニラレコード";
+    public static final String BTN_HUD_EDIT = "再生バー編集";
 
     private static final double DEFAULT_SPATIAL_MAX_RANGE_M = 48.0;
 

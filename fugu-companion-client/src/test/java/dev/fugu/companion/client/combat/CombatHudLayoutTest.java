@@ -46,6 +46,14 @@ class CombatHudLayoutTest {
         assertEquals(0.99f, dummy.xRatio(), 1e-6f);
         assertEquals(0.18f, dummy.yRatio(), 1e-6f);
 
+        HudPartConfig jukebox = HudPart.JUKEBOX_HUD.defaultConfig();
+        assertEquals("jukeboxHud", HudPart.JUKEBOX_HUD.key());
+        assertEquals("再生バー", HudPart.JUKEBOX_HUD.displayName());
+        assertEquals(1.00f, jukebox.scale(), 1e-6f);
+        assertEquals(1.00f, jukebox.opacity(), 1e-6f);
+        assertEquals(0.01f, jukebox.xRatio(), 1e-6f);
+        assertEquals(0.50f, jukebox.yRatio(), 1e-6f);
+
         HudPartConfig raidHud = HudPart.RAID_HUD.defaultConfig();
         assertEquals("raidHud", HudPart.RAID_HUD.key());
         assertEquals("レイドHUD", HudPart.RAID_HUD.displayName());
@@ -225,8 +233,13 @@ class CombatHudLayoutTest {
         assertEquals(HudPart.SKILL_BAR.defaultConfig(), legacy.hudLayout(HudPart.SKILL_BAR));
         assertEquals(HudPart.HINT_PANEL.defaultConfig(), legacy.hudLayout(HudPart.HINT_PANEL));
         assertEquals(HudPart.DUMMY_PANEL.defaultConfig(), legacy.hudLayout(HudPart.DUMMY_PANEL));
+        assertEquals(HudPart.JUKEBOX_HUD.defaultConfig(), legacy.hudLayout(HudPart.JUKEBOX_HUD));
         assertEquals(HudPart.RAID_HUD.defaultConfig(), legacy.hudLayout(HudPart.RAID_HUD));
         assertEquals(HudPart.RAID_BANNER.defaultConfig(), legacy.hudLayout(HudPart.RAID_BANNER));
+        assertEquals(dev.fugu.companion.client.jukebox.JukeboxHudStyle.STONE_FULL, legacy.jukeboxHudStyle());
+        assertTrue(legacy.jukeboxHudShowCover());
+        assertTrue(legacy.jukeboxHudShowVisualizer());
+        assertFalse(legacy.jukeboxHudCustomPosition());
     }
 
     @Test
@@ -243,6 +256,49 @@ class CombatHudLayoutTest {
         assertEquals((1280 - 216) / 2, raidBannerRect.x());
         assertTrue(raidBannerRect.y() >= 24);
         assertTrue(raidBannerRect.x() + raidBannerRect.width() < raidHudRect.x());
+    }
+
+    @Test
+    void jukeboxHudCustomizationsRoundTripAndResetCleanly() {
+        Path jukeboxProps = tempDir.resolve("jukebox-hud-combat.properties");
+        CombatClientSettings settings = new CombatClientSettings();
+        settings.loadFromFile(jukeboxProps);
+
+        assertEquals(dev.fugu.companion.client.jukebox.JukeboxHudStyle.STONE_FULL, settings.jukeboxHudStyle());
+        assertTrue(settings.jukeboxHudShowCover());
+        assertTrue(settings.jukeboxHudShowVisualizer());
+        assertFalse(settings.jukeboxHudCustomPosition());
+
+        assertEquals(dev.fugu.companion.client.jukebox.JukeboxHudStyle.WOOD_JUKEBOX, settings.cycleJukeboxHudStyle());
+        assertFalse(settings.toggleJukeboxHudShowCover());
+        assertFalse(settings.toggleJukeboxHudShowVisualizer());
+        settings.stepHudScale(HudPart.JUKEBOX_HUD, CombatHudLayout.SCALE_STEP);
+        assertFalse(settings.jukeboxHudCustomPosition(), "scaling alone should not force customPosition");
+        settings.setHudPosition(HudPart.JUKEBOX_HUD, 0.30f, 0.40f);
+        assertTrue(settings.jukeboxHudCustomPosition(), "positioning JUKEBOX_HUD enables customPosition");
+
+        CombatClientSettings reloaded = new CombatClientSettings();
+        reloaded.loadFromFile(jukeboxProps);
+        assertEquals(dev.fugu.companion.client.jukebox.JukeboxHudStyle.WOOD_JUKEBOX, reloaded.jukeboxHudStyle());
+        assertFalse(reloaded.jukeboxHudShowCover());
+        assertFalse(reloaded.jukeboxHudShowVisualizer());
+        assertTrue(reloaded.jukeboxHudCustomPosition());
+        assertEquals(1.05f, reloaded.hudLayout(HudPart.JUKEBOX_HUD).scale(), 1e-6f);
+        assertEquals(0.30f, reloaded.hudLayout(HudPart.JUKEBOX_HUD).xRatio(), 1e-6f);
+
+        reloaded.resetHudPart(HudPart.JUKEBOX_HUD);
+        assertEquals(HudPart.JUKEBOX_HUD.defaultConfig(), reloaded.hudLayout(HudPart.JUKEBOX_HUD));
+        assertEquals(dev.fugu.companion.client.jukebox.JukeboxHudStyle.STONE_FULL, reloaded.jukeboxHudStyle());
+        assertTrue(reloaded.jukeboxHudShowCover());
+        assertTrue(reloaded.jukeboxHudShowVisualizer());
+        assertFalse(reloaded.jukeboxHudCustomPosition());
+
+        reloaded.setJukeboxHudStyle(dev.fugu.companion.client.jukebox.JukeboxHudStyle.SLIM_SEEK);
+        reloaded.alignHudX(HudPart.JUKEBOX_HUD, 0.50f);
+        assertTrue(reloaded.jukeboxHudCustomPosition());
+        reloaded.resetAllHudLayouts();
+        assertEquals(dev.fugu.companion.client.jukebox.JukeboxHudStyle.STONE_FULL, reloaded.jukeboxHudStyle());
+        assertFalse(reloaded.jukeboxHudCustomPosition());
     }
 
     @Test

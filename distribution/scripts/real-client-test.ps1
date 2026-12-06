@@ -20,10 +20,10 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-if (($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+if (($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu" -or $Scenario -eq "jukebox-hud-customizer") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   $TimeoutSec = 300
 }
-if ($Scenario -eq "boss-models" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+if (($Scenario -eq "boss-models" -or $Scenario -eq "fishing-ui") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   $TimeoutSec = 240
 }
 
@@ -1305,7 +1305,7 @@ try {
   if ((Get-Sha256 $script:OpsBackup) -ne $script:ExpectedOpsHash) {
     throw "backup hash does not match ops.json"
   }
-  if ($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu") {
+  if ($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu" -or $Scenario -eq "jukebox-hud-customizer") {
     if (-not (Test-Path -LiteralPath $JukeboxSeedScript)) {
       throw "missing jukebox seed script: $JukeboxSeedScript"
     }
@@ -1477,7 +1477,7 @@ try {
         if ($cleanList -match ("(?:^|[\s,:])" + [regex]::Escape($BotUser) + "(?:$|[\s,])")) {
           $script:BotJoinedAt = (Get-Date).ToUniversalTime().ToString("o")
           Write-Host "BOT joined: $BotUser -> preparing survival kit and position"
-          $joinCmds = if ($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu") {
+          $joinCmds = if ($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu" -or $Scenario -eq "jukebox-hud-customizer") {
             @(
               "gamemode survival $BotUser",
               "clear $BotUser",

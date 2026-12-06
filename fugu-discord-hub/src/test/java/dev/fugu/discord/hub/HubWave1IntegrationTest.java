@@ -24,12 +24,15 @@ import java.lang.reflect.Proxy;
 import java.net.InetAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Logger;
@@ -425,6 +428,297 @@ class HubWave1IntegrationTest {
                         lastSyncedVersion.get(),
                         lastSuccessMs.get(),
                         10_000L + 200_000L));
+
+        // (d) Transitioning from non-empty to empty catalog syncs empty map and retries until acked.
+        catalog.replace(java.util.List.of());
+        FuguDiscordHubPlugin.GatewayEmojiSnapshot emptySnapshot =
+                FuguDiscordHubPlugin.snapshotEmojiCatalogForGateway(catalog);
+        assertEquals("empty", emptySnapshot.version());
+        assertEquals(Map.of(), emptySnapshot.idToAnimated());
+        assertTrue(FuguDiscordHubPlugin.shouldSyncAfterRefresh(true, false));
+        assertTrue(
+                FuguDiscordHubPlugin.shouldSyncGatewayCatalog(
+                        false,
+                        emptySnapshot.version(),
+                        lastSyncedVersion.get(),
+                        lastSuccessMs.get(),
+                        10_000L + 1_000L));
+
+        AtomicReference<String> emptySeenVersion = new AtomicReference<>();
+        AtomicReference<Map<String, Boolean>> emptySeenMap = new AtomicReference<>();
+        Object captureBridge =
+                new Object() {
+                    @SuppressWarnings("unused")
+                    public CompletableFuture<Boolean> syncEmojiCatalog(
+                            String version, Map<String, Boolean> map) {
+                        emptySeenVersion.set(version);
+                        emptySeenMap.set(map);
+                        return CompletableFuture.completedFuture(true);
+                    }
+                };
+        assertTrue(
+                FuguDiscordHubPlugin.runGatewaySyncAttempt(
+                                captureBridge,
+                                emptySnapshot,
+                                (v, ts) -> {
+                                    lastSyncedVersion.set(v);
+                                    lastSuccessMs.set(ts);
+                                },
+                                clock::get)
+                        .get(2, TimeUnit.SECONDS));
+        assertEquals("empty", emptySeenVersion.get());
+        assertEquals(Map.of(), emptySeenMap.get());
+        assertFalse(
+                FuguDiscordHubPlugin.shouldSyncGatewayCatalog(
+                        false,
+                        emptySnapshot.version(),
+                        lastSyncedVersion.get(),
+                        lastSuccessMs.get(),
+                        10_000L + 200_000L));
+        assertFalse(
+                FuguDiscordHubPlugin.shouldSyncGatewayCatalog(
+                        false, emptySnapshot.version(), "", 0L, 10_000L));
+        assertTrue(
+                FuguDiscordHubPlugin.shouldSyncGatewayCatalog(
+                        false, emptySnapshot.version(), "", 0L, 10_000L, true));
+    }
+
+    @Test
+    void reloadToEmptyCatalogKeepsRetryingAfterInitialSyncFailureUntilAcked() {
+        EmojiCatalog catalog = new EmojiCatalog();
+        FuguDiscordHubPlugin.EmojiSyncController controller =
+                new FuguDiscordHubPlugin.EmojiSyncController(catalog, "111111111111111111");
+        var t1 = controller.beginReload("111111111111111111");
+        controller.executeRefresh(
+                true,
+                t1,
+                gid -> Optional.of(List.of(new EmojiCatalog.Entry("blob", "123456789012345678", false))),
+                count -> {},
+                () -> {},
+                res -> {});
+        String initialVersion = catalog.catalogVersion();
+        var sync1 = controller.snapshotForGatewaySync();
+        assertTrue(controller.recordGatewaySyncSuccess(sync1, 1_000L));
+        assertEquals(initialVersion, controller.lastGatewaySyncedVersion());
+        assertFalse(controller.isGatewaySyncPending());
+
+        // Admin reloads into invalid/empty guild (N -> 0) and first empty gateway sync fails.
+        var t2 = controller.beginReload("999999999999999999");
+        var r2 =
+                controller.executeRefresh(
+                        true,
+                        t2,
+                        gid -> Optional.of(List.of()),
+                        count -> {},
+                        () -> {},
+                        res -> {});
+        assertTrue(r2.applied());
+        assertEquals(0, r2.count());
+        assertEquals("empty", catalog.catalogVersion());
+        assertTrue(controller.isGatewaySyncPending());
+        assertEquals(initialVersion, controller.lastGatewaySyncedVersion());
+
+        // Periodic 60s check must keep triggering retry while initial empty sync failed.
+        assertTrue(controller.shouldSyncGateway(61_000L));
+        assertTrue(controller.shouldSyncGateway(121_000L));
+
+        // Once empty sync succeeds, pending clears and empty catalog stops retrying.
+        var emptySync = controller.snapshotForGatewaySync();
+        assertEquals("empty", emptySync.snapshot().version());
+        assertTrue(controller.recordGatewaySyncSuccess(emptySync, 122_000L));
+        assertEquals("empty", controller.lastGatewaySyncedVersion());
+        assertFalse(controller.isGatewaySyncPending());
+        assertFalse(controller.shouldSyncGateway(300_000L));
+
+        // Cold-boot empty -> reload empty with failed sync also retries via gatewaySyncPending.
+        FuguDiscordHubPlugin.EmojiSyncController cold =
+                new FuguDiscordHubPlugin.EmojiSyncController(new EmojiCatalog(), "");
+        var tCold = cold.beginReload("");
+        cold.executeRefresh(true, tCold, gid -> Optional.of(List.of()), c -> {}, () -> {}, r -> {});
+        assertTrue(cold.isGatewaySyncPending());
+        assertTrue(cold.shouldSyncGateway(60_000L));
+    }
+
+    @Test
+    void refreshEpochDiscardsOutOfOrderResultsAndRunsCallbacksOutsideLock() {
+        EmojiCatalog catalog = new EmojiCatalog();
+        FuguDiscordHubPlugin.EmojiSyncController controller =
+                new FuguDiscordHubPlugin.EmojiSyncController(catalog, "111111111111111111");
+
+        // Epoch 1 starts slow refresh for guild A.
+        var epoch1 = controller.beginScheduledRefresh();
+        // Epoch 2 reloads guild B -> guild A (A -> B -> A) and finishes first.
+        var epoch2 = controller.beginReload("222222222222222222");
+        var epoch3 = controller.beginReload("111111111111111111");
+
+        AtomicBoolean lockHeldInBroadcast = new AtomicBoolean(true);
+        AtomicBoolean lockHeldInGatewaySync = new AtomicBoolean(true);
+        AtomicBoolean lockHeldInComplete = new AtomicBoolean(true);
+        AtomicInteger broadcasts = new AtomicInteger();
+        AtomicInteger gatewaySyncs = new AtomicInteger();
+
+        var r3 =
+                controller.executeRefresh(
+                        true,
+                        epoch3,
+                        gid -> Optional.of(List.of(new EmojiCatalog.Entry("fresh", "333333333333333333", false))),
+                        c -> {
+                            lockHeldInBroadcast.set(Thread.holdsLock(controller.emojiCatalogLock()));
+                            broadcasts.incrementAndGet();
+                        },
+                        () -> {
+                            lockHeldInGatewaySync.set(Thread.holdsLock(controller.emojiCatalogLock()));
+                            gatewaySyncs.incrementAndGet();
+                        },
+                        res -> lockHeldInComplete.set(Thread.holdsLock(controller.emojiCatalogLock())));
+        assertTrue(r3.applied());
+        assertFalse(lockHeldInBroadcast.get());
+        assertFalse(lockHeldInGatewaySync.get());
+        assertFalse(lockHeldInComplete.get());
+        assertEquals(1, broadcasts.get());
+        assertEquals(1, gatewaySyncs.get());
+
+        // Stale epoch 1 and epoch 2 (same guild A and intermediate guild B) are discarded.
+        var r1 =
+                controller.executeRefresh(
+                        true,
+                        epoch1,
+                        gid -> Optional.of(List.of(new EmojiCatalog.Entry("stale", "444444444444444444", false))),
+                        c -> broadcasts.incrementAndGet(),
+                        gatewaySyncs::incrementAndGet,
+                        res -> {});
+        assertFalse(r1.applied());
+        assertTrue(r1.superseded());
+        var r2 =
+                controller.executeRefresh(
+                        true,
+                        epoch2,
+                        gid -> Optional.empty(),
+                        c -> broadcasts.incrementAndGet(),
+                        gatewaySyncs::incrementAndGet,
+                        res -> {});
+        assertFalse(r2.applied());
+        assertTrue(r2.superseded());
+
+        assertEquals(1, catalog.all().size());
+        assertEquals("fresh", catalog.all().get(0).name());
+        assertEquals(1, broadcasts.get());
+        assertEquals(1, gatewaySyncs.get());
+    }
+
+    @Test
+    void jdaNotReadyReloadRepliesPendingWithoutRebroadcastAndConfigWarningIsSanitized() {
+        EmojiCatalog catalog = new EmojiCatalog();
+        catalog.replace(List.of(new EmojiCatalog.Entry("blob", "123456789012345678", false)));
+        FuguDiscordHubPlugin.EmojiSyncController controller =
+                new FuguDiscordHubPlugin.EmojiSyncController(catalog, "222222222222222222");
+
+        AtomicInteger broadcasts = new AtomicInteger();
+        AtomicInteger gatewaySyncs = new AtomicInteger();
+        var ticket = controller.beginReload("222222222222222222");
+        var res =
+                controller.executeRefresh(
+                        true,
+                        ticket,
+                        gid -> Optional.empty(),
+                        c -> broadcasts.incrementAndGet(),
+                        gatewaySyncs::incrementAndGet,
+                        r -> {});
+        assertFalse(res.applied());
+        assertFalse(res.loadedPresent());
+        assertFalse(res.superseded());
+        assertEquals(0, broadcasts.get());
+        assertEquals(0, gatewaySyncs.get());
+        assertEquals(
+                "emoji reload pending (Discord JDA not ready yet; pinned=true)",
+                FuguDiscordHubPlugin.formatEmojiReloadReply(res, true));
+        assertEquals(
+                "emoji reload pending (Discord JDA not ready yet; pinned=false)",
+                FuguDiscordHubPlugin.formatEmojiReloadReply(res, false));
+
+        String badId = "bad-guild-99999999999999999999";
+        Optional<String> warning = FuguDiscordHubPlugin.validateEmojiGuildIdWarning(badId);
+        assertTrue(warning.isPresent());
+        assertFalse(warning.get().contains(badId));
+        assertEquals(
+                "emoji-guild-id is malformed; emoji catalog disabled (fail-closed)",
+                warning.get());
+        assertEquals(Optional.empty(), FuguDiscordHubPlugin.validateEmojiGuildIdWarning(""));
+        assertEquals(
+                Optional.empty(),
+                FuguDiscordHubPlugin.validateEmojiGuildIdWarning("18446744073709551615"));
+    }
+
+    @Test
+    void outOfOrderGatewaySyncCompletionDoesNotRegressVersionOrClearPending() {
+        EmojiCatalog catalog = new EmojiCatalog();
+        FuguDiscordHubPlugin.EmojiSyncController controller =
+                new FuguDiscordHubPlugin.EmojiSyncController(catalog, "");
+
+        var t1 = controller.beginReload("");
+        controller.executeRefresh(
+                true,
+                t1,
+                gid -> Optional.of(List.of(new EmojiCatalog.Entry("one", "111111111111111111", false))),
+                c -> {},
+                () -> {},
+                r -> {});
+        String v1 = catalog.catalogVersion();
+        var sync1 = controller.snapshotForGatewaySync();
+
+        var t2 = controller.beginReload("");
+        controller.executeRefresh(
+                true,
+                t2,
+                gid -> Optional.of(List.of(new EmojiCatalog.Entry("two", "222222222222222222", false))),
+                c -> {},
+                () -> {},
+                r -> {});
+        String v2 = catalog.catalogVersion();
+        var sync2 = controller.snapshotForGatewaySync();
+
+        // Newer sync2 completes first.
+        assertTrue(controller.recordGatewaySyncSuccess(sync2, 20_000L));
+        assertEquals(v2, controller.lastGatewaySyncedVersion());
+        assertEquals(20_000L, controller.lastGatewaySyncSuccessMs());
+        assertFalse(controller.isGatewaySyncPending());
+
+        // Older sync1 completes out-of-order later -> must be ignored.
+        assertFalse(controller.recordGatewaySyncSuccess(sync1, 25_000L));
+        assertEquals(v2, controller.lastGatewaySyncedVersion());
+        assertEquals(20_000L, controller.lastGatewaySyncSuccessMs());
+
+        // Even if catalog switches back v2 -> v1, pre-reload sync1 for v1 must NOT clear pending.
+        var t3 = controller.beginReload("");
+        controller.executeRefresh(
+                true,
+                t3,
+                gid -> Optional.of(List.of(new EmojiCatalog.Entry("one", "111111111111111111", false))),
+                c -> {},
+                () -> {},
+                r -> {});
+        assertTrue(controller.isGatewaySyncPending());
+        assertFalse(controller.recordGatewaySyncSuccess(sync1, 30_000L));
+        assertTrue(controller.isGatewaySyncPending());
+        assertEquals(v2, controller.lastGatewaySyncedVersion());
+    }
+
+    @Test
+    void emojiWirePayloadNeverCarriesGuildId() {
+        String pinnedGuildId = "987654321098765432";
+        EmojiCatalog catalog = new EmojiCatalog();
+        catalog.replace(
+                java.util.List.of(
+                        new EmojiCatalog.Entry("fugu", "123456789012345678", false)));
+        DiscordEmojiWireCodec.CatalogPayload payload =
+                DiscordEmojiWireCodec.buildPayload(catalog, Set.of(), true, true, 15, 32);
+        byte[] encoded = DiscordEmojiWireCodec.encode(payload);
+        String rawText = new String(encoded, java.nio.charset.StandardCharsets.UTF_8);
+        assertFalse(rawText.contains(pinnedGuildId));
+        assertFalse(rawText.contains("guild"));
+        DiscordEmojiWireCodec.CatalogPayload decoded = DiscordEmojiWireCodec.decode(encoded);
+        assertEquals(1, decoded.emojis().size());
+        assertEquals("123456789012345678", decoded.emojis().get(0).id());
     }
 
     private static TextComponent findByInsertion(Component root, String insertion) {

@@ -1,0 +1,33 @@
+{
+  "scenario": "jukebox-hud-customizer",
+  "pass": true,
+  "status": "PASS",
+  "user": "fugubot1",
+  "target": "127.0.0.1:1125",
+  "error": null,
+  "startedAtMs": 1796554516618,
+  "finishedAtMs": 1796554527105,
+  "elapsedMs": 10487,
+  "metrics": {
+    "screenshotCount": 7
+  },
+  "steps": [
+    { "name": "01_menu_settings_hud_editor", "status": "PASS", "detail": "/menu settings hud_layout card and open_hud_editor action", "durationMs": 6235 },
+    { "name": "02_hud_editor_jukebox_stone", "status": "PASS", "detail": "Unified HUD editor with Jukebox Row 3 and dragged/scaled stone card", "durationMs": 648 },
+    { "name": "03_hud_style_wood_jukebox", "status": "PASS", "detail": "WOOD_JUKEBOX spruce plank style live in world at 115% scale", "durationMs": 1452 },
+    { "name": "04_hud_style_glass_minimal", "status": "PASS", "detail": "GLASS_MINIMAL neutral charcoal translucent card live in world", "durationMs": 353 },
+    { "name": "05_hud_style_compact_bar", "status": "PASS", "detail": "COMPACT_BAR horizontal charcoal bar live in world", "durationMs": 345 },
+    { "name": "06_hud_style_slim_seek", "status": "PASS", "detail": "SLIM_SEEK ultra-slim playback pill live in world", "durationMs": 363 },
+    { "name": "07_jukebox_tab4_hud_edit_btn", "status": "PASS", "detail": "JukeboxSettingsScreen Tab 4 再生バー編集 button & Tab 1 non-overlap", "durationMs": 694 },
+    { "name": "cleanup_and_verify", "status": "PASS", "detail": "7 screenshots verified (>10KB) and settings reset", "durationMs": 397 }
+  ],
+  "screenshots": [
+    { "name": "01-menu-settings-hud-editor.png", "path": "C:\\fugu-work\\wt-b192-jukebox-hud-sub-import\\distribution\\spikes\\evidence\\real-client\\20261206-195447-slot-3-p39556-jukebox-hud-customizer\\01-menu-settings-hud-editor.png", "bytes": 181672 },
+    { "name": "02-hud-editor-jukebox-stone.png", "path": "C:\\fugu-work\\wt-b192-jukebox-hud-sub-import\\distribution\\spikes\\evidence\\real-client\\20261206-195447-slot-3-p39556-jukebox-hud-customizer\\02-hud-editor-jukebox-stone.png", "bytes": 381018 },
+    { "name": "03-hud-style-wood-jukebox.png", "path": "C:\\fugu-work\\wt-b192-jukebox-hud-sub-import\\distribution\\spikes\\evidence\\real-client\\20261206-195447-slot-3-p39556-jukebox-hud-customizer\\03-hud-style-wood-jukebox.png", "bytes": 442688 },
+    { "name": "04-hud-style-glass-minimal.png", "path": "C:\\fugu-work\\wt-b192-jukebox-hud-sub-import\\distribution\\spikes\\evidence\\real-client\\20261206-195447-slot-3-p39556-jukebox-hud-customizer\\04-hud-style-glass-minimal.png", "bytes": 443085 },
+    { "name": "05-hud-style-compact-bar.png", "path": "C:\\fugu-work\\wt-b192-jukebox-hud-sub-import\\distribution\\spikes\\evidence\\real-client\\20261206-195447-slot-3-p39556-jukebox-hud-customizer\\05-hud-style-compact-bar.png", "bytes": 431030 },
+    { "name": "06-hud-style-slim-seek.png", "path": "C:\\fugu-work\\wt-b192-jukebox-hud-sub-import\\distribution\\spikes\\evidence\\real-client\\20261206-195447-slot-3-p39556-jukebox-hud-customizer\\06-hud-style-slim-seek.png", "bytes": 420924 },
+    { "name": "07-jukebox-tab4-hud-edit-btn.png", "path": "C:\\fugu-work\\wt-b192-jukebox-hud-sub-import\\distribution\\spikes\\evidence\\real-client\\20261206-195447-slot-3-p39556-jukebox-hud-customizer\\07-jukebox-tab4-hud-edit-btn.png", "bytes": 206115 }
+  ]
+}

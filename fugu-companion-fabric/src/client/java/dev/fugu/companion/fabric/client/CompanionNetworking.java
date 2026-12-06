@@ -1,8 +1,10 @@
 package dev.fugu.companion.fabric.client;
 
 import dev.fugu.companion.client.CompanionHudState;
+import dev.fugu.companion.client.combat.CombatHudLayout;
 import dev.fugu.companion.protocol.FovS2C;
 import dev.fugu.companion.protocol.HelloC2S;
+import dev.fugu.companion.protocol.NoticeS2C;
 import java.util.List;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -50,6 +52,16 @@ public final class CompanionNetworking {
                                 .execute(
                                         () -> {
                                             try {
+                                                NoticeS2C notice = NoticeS2C.decode(payload.data());
+                                                if ("hud_layout_open".equals(notice.noticeType())
+                                                        || "hud_layout_editor".equals(notice.noticeType())) {
+                                                    if (context.client().gui != null) {
+                                                        context.client().gui.setScreen(
+                                                                new CombatHudLayoutScreen(
+                                                                        null, CombatHudLayout.HudPart.JUKEBOX_HUD));
+                                                    }
+                                                    return;
+                                                }
                                                 CompanionHudState.get().onNoticeBytes(payload.data());
                                             } catch (Exception ex) {
                                                 LOG.debug("companion notice decode failed", ex);

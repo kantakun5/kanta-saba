@@ -61,9 +61,9 @@ class HubCatalogTest {
     }
 
     @Test
-    void seventyNineEntriesAreCompleteAndCorrectlyCategorised() {
+    void eightyEntriesAreCompleteAndCorrectlyCategorised() {
         List<HubCatalog.Entry> entries = HubCatalog.entries();
-        assertEquals(79, entries.size());
+        assertEquals(81, entries.size());
 
         Set<String> ids = new HashSet<>();
         for (HubCatalog.Entry entry : entries) {
@@ -94,11 +94,11 @@ class HubCatalogTest {
         assertEquals(6, HubCatalog.entriesIn("shop").size());
         assertEquals(8, HubCatalog.entriesIn("economy").size());
         assertEquals(9, HubCatalog.entriesIn("combat").size());
-        assertEquals(8, HubCatalog.entriesIn("adventure").size());
+        assertEquals(9, HubCatalog.entriesIn("adventure").size());
         assertEquals(6, HubCatalog.entriesIn("gear").size());
         assertEquals(6, HubCatalog.entriesIn("casino").size());
         assertEquals(8, HubCatalog.entriesIn("social").size());
-        assertEquals(2, HubCatalog.entriesIn("settings").size());
+        assertEquals(3, HubCatalog.entriesIn("settings").size());
         assertEquals(20, HubCatalog.entriesIn("admin").size());
 
         Set<String> validBackgrounds =
@@ -163,6 +163,7 @@ class HubCatalogTest {
                     "runes",
                     "progress",
                     "hunt",
+                    "fish",
                     "raid",
                     "raid start",
                     "raid join",
@@ -188,6 +189,7 @@ class HubCatalogTest {
                     "coords gui",
                     "media status",
                     "hud",
+                    "hud layout",
                     "chatsound"
                 }) {
             assertTrue(commands.contains(need), "missing " + need);
@@ -373,6 +375,7 @@ class HubCatalogTest {
                         "rtp",
                         "mirror",
                         "difficulty",
+                        "fishing",
                         "craftlevel",
                         "deathcoords",
                         "bottle_exp",
@@ -403,7 +406,7 @@ class HubCatalogTest {
                         "op_jukebox",
                         "op_soundboard",
                         "op_media");
-        assertEquals(45, expectedKeepOpen.size());
+        assertEquals(46, expectedKeepOpen.size());
         Set<String> actualKeepOpen =
                 HubCatalog.entries().stream()
                         .filter(HubCatalog.Entry::keepOpen)
@@ -461,6 +464,14 @@ class HubCatalogTest {
 
         HubCatalog.Entry hud = HubCatalog.byId("hud").orElseThrow();
         assertFalse(hud.detail().contains("位置"));
+
+        HubCatalog.Entry hudLayout = HubCatalog.byId("hud_layout").orElseThrow();
+        assertEquals("settings", hudLayout.categoryId());
+        assertEquals("HUD配置・デザイン", hudLayout.title());
+        assertEquals("hud layout", hudLayout.command());
+        assertEquals("FuguCore", hudLayout.plugin());
+        assertEquals("fugu.hud.use", hudLayout.permission());
+        assertFalse(hudLayout.keepOpen());
         assertEquals("レイド管理・状況", HubCatalog.byId("raid_status").orElseThrow().title());
 
         // Verify HubGui pipe-separated plugin and permission matching helpers.
@@ -493,7 +504,7 @@ class HubCatalogTest {
                         .filter(line -> line.startsWith("- "))
                         .map(line -> line.substring(2).trim())
                         .collect(Collectors.toSet());
-        assertEquals(27, softDepends.size(), "softdepend list changed: " + softDepends);
+        assertEquals(28, softDepends.size(), "softdepend list changed: " + softDepends);
         // B-142 regression guard: abolished legacy shop plugin/commands must never reappear.
         String legacyShopPlugin = "Fugu" + "Server" + "Shop";
         String legacyShopCmd = "server" + "shop";
@@ -532,6 +543,7 @@ class HubCatalogTest {
                     "FuguMarket",
                     "FuguRaid",
                     "FuguJukebox",
+                    "FuguFishing",
                     "FuguCombat",
                     "FuguMinionBridge",
                     "FuguMediaBridge",

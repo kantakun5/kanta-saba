@@ -3,20 +3,23 @@ package dev.fugu.companion.fabric.client;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.fugu.companion.client.pet.PetBackAccessoryAnimMath;
 import dev.fugu.companion.client.pet.PetBackAccessoryAnimMath.PetMotionSample;
+import dev.fugu.companion.client.pet.PetBackAccessorySnapshot;
 import dev.fugu.companion.client.pet.PetBackAccessorySnapshot.BackEntry;
-import dev.fugu.companion.fabric.client.PetBackAccessoryGeometry.QuadList;
+import dev.fugu.companion.fabric.client.PetBackAccessoryGeometry.CarrierMesh;
+import dev.fugu.companion.fabric.client.PetBackAccessoryGeometry.TexturedBatch;
 import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey;
+import net.minecraft.client.model.geom.EntityModelSet;
 import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
-import net.minecraft.resources.Identifier;
 
 /**
  * Body-bone-attached 3D render layer on {@link net.minecraft.client.renderer.entity.player.AvatarRenderer}
- * rendering all 5 carrier styles and 7 animated chibi pets locked to {@link PlayerModel#body}.
+ * rendering authentic vanilla-block-textured carriers/aquariums and real vanilla Minecraft entity
+ * models locked to {@link PlayerModel#body}.
  */
 public final class PetBackAccessoryLayer extends RenderLayer<AvatarRenderState, PlayerModel> {
     public static final RenderStateDataKey<RenderData> DATA_KEY =
@@ -29,8 +32,12 @@ public final class PetBackAccessoryLayer extends RenderLayer<AvatarRenderState, 
             boolean sneaking,
             boolean gliding) {}
 
-    public PetBackAccessoryLayer(RenderLayerParent<AvatarRenderState, PlayerModel> parent) {
+    private final PetBackAccessoryVanillaModels vanillaModels;
+
+    public PetBackAccessoryLayer(
+            RenderLayerParent<AvatarRenderState, PlayerModel> parent, EntityModelSet modelSet) {
         super(parent);
+        this.vanillaModels = modelSet != null ? new PetBackAccessoryVanillaModels(modelSet) : null;
     }
 
     @Override
@@ -50,41 +57,81 @@ public final class PetBackAccessoryLayer extends RenderLayer<AvatarRenderState, 
         }
 
         boolean reduceMotion = FovClientSettings.reduceMotion();
+        String style = data.entry().carrierStyle() == null ? "" : data.entry().carrierStyle();
         PetMotionSample anim =
                 PetBackAccessoryAnimMath.sample(
-                        data.entry().carrierStyle(),
+                        style,
                         data.ageTicks(),
                         data.walkSpeed(),
                         data.sneaking(),
                         reduceMotion);
 
-        QuadList opaqueQuads = new QuadList(128);
-        QuadList translucentQuads = new QuadList(32);
-        PetBackAccessoryGeometry.build(data.entry(), anim, opaqueQuads, translucentQuads);
-        if (opaqueQuads.isEmpty() && translucentQuads.isEmpty()) {
-            return;
-        }
-
-        Identifier atlasTex = PetBackAccessoryTextures.ensureLoaded();
+        CarrierMesh harness = PetBackAccessoryGeometry.harnessMesh();
+        CarrierMesh carrier = PetBackAccessoryGeometry.staticCarrierMesh(style);
+        boolean isAquarium = PetBackAccessorySnapshot.STYLE_AQUARIUM_TANK.equals(style);
 
         poseStack.pushPose();
         try {
             this.getParentModel().body.translateAndRotate(poseStack);
+            submitMesh(poseStack, collector, packedLight, harness);
 
-            if (!opaqueQuads.isEmpty()) {
-                collector.submitCustomGeometry(
-                        poseStack,
-                        RenderTypes.entityCutout(atlasTex),
-                        (pose, vc) -> opaqueQuads.submit(pose, vc, packedLight));
-            }
-            if (!translucentQuads.isEmpty()) {
-                collector.submitCustomGeometry(
-                        poseStack,
-                        RenderTypes.entityTranslucent(atlasTex),
-                        (pose, vc) -> translucentQuads.submit(pose, vc, packedLight));
+            float bounceY = anim.strapBounceY() * 0.40f;
+            poseStack.pushPose();
+            try {
+                poseStack.translate(0.0f, bounceY * PetBackAccessoryGeometry.PIXEL, 0.0f);
+                submitMesh(poseStack, collector, packedLight, carrier);
+                if (isAquarium) {
+                    submitBatch(
+                            poseStack,
+                            collector,
+                            packedLight,
+                            PetBackAccessoryGeometry.aquariumKelpBatch(
+                                    data.ageTicks(), reduceMotion));
+                    submitBatch(
+                            poseStack,
+                            collector,
+                            packedLight,
+                            PetBackAccessoryGeometry.aquariumWaterBatch(
+                                    data.ageTicks(), reduceMotion));
+                }
+                if (vanillaModels != null) {
+                    vanillaModels.submitPet(
+                            poseStack,
+                            collector,
+                            packedLight,
+                            data.entry(),
+                            anim,
+                            data.ageTicks(),
+                            reduceMotion);
+                }
+            } finally {
+                poseStack.popPose();
             }
         } finally {
             poseStack.popPose();
         }
+    }
+
+    private static void submitMesh(
+            PoseStack poseStack,
+            SubmitNodeCollector collector,
+            int packedLight,
+            CarrierMesh mesh) {
+        for (TexturedBatch batch : mesh.batches()) {
+            submitBatch(poseStack, collector, packedLight, batch);
+        }
+    }
+
+    private static void submitBatch(
+            PoseStack poseStack,
+            SubmitNodeCollector collector,
+            int packedLight,
+            TexturedBatch batch) {
+        collector.submitCustomGeometry(
+                poseStack,
+                batch.translucent()
+                        ? RenderTypes.entityTranslucent(batch.texture())
+                        : RenderTypes.entityCutout(batch.texture()),
+                (pose, vc) -> batch.quads().submit(pose, vc, packedLight));
     }
 }

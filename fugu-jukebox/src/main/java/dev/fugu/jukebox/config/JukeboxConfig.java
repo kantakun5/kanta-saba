@@ -245,7 +245,8 @@ public final class JukeboxConfig {
         if (hostList == null || hostList.isEmpty()) {
             hostList = List.of(
                     "youtube.com", "youtu.be", "music.youtube.com",
-                    "soundcloud.com", "nicovideo.jp", "bandcamp.com"
+                    "soundcloud.com", "nicovideo.jp", "bandcamp.com",
+                    "open.spotify.com", "music.apple.com"
             );
         }
         Set<String> hosts = new LinkedHashSet<>();

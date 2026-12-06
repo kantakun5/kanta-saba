@@ -1,0 +1,57 @@
+{
+  "scenario": "workbench-level",
+  "pass": true,
+  "status": "PASS",
+  "workbenchTitleBefore": "作業台 Lv.3 (132/150)",
+  "workbenchTitleAfter": "作業台 Lv.3 (133/150)",
+  "menuCraftSubtitle": "作業台 Lv.3（133/150・あと17個）",
+  "dismissedPopups": 3,
+  "screenshotCount": 3,
+  "user": "fugubot1",
+  "target": "127.0.0.1:1123",
+  "error": null,
+  "elapsedMs": 10224,
+  "steps": [
+    {
+      "name": "arena_joined",
+      "status": "PASS",
+      "detail": "pos\u003d10001,10001",
+      "durationMs": 71
+    },
+    {
+      "name": "workbench_open",
+      "status": "PASS",
+      "detail": "title\u003d作業台 Lv.3 (132/150)",
+      "durationMs": 456
+    },
+    {
+      "name": "workbench_after_craft",
+      "status": "PASS",
+      "detail": "before\u003d作業台 Lv.3 (132/150) after\u003d作業台 Lv.3 (133/150)",
+      "durationMs": 652
+    },
+    {
+      "name": "menu_craft_subtitle",
+      "status": "PASS",
+      "detail": "subtitle\u003d作業台 Lv.3（133/150・あと17個）",
+      "durationMs": 653
+    }
+  ],
+  "screenshots": [
+    {
+      "name": "01-workbench-open.png",
+      "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b189-workbench-level\\distribution\\spikes\\evidence\\real-client\\20261206-172153-custom-p26884-workbench-level\\01-workbench-open.png",
+      "bytes": 224707
+    },
+    {
+      "name": "02-workbench-after-craft.png",
+      "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b189-workbench-level\\distribution\\spikes\\evidence\\real-client\\20261206-172153-custom-p26884-workbench-level\\02-workbench-after-craft.png",
+      "bytes": 207614
+    },
+    {
+      "name": "03-menu-craft-subtitle.png",
+      "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b189-workbench-level\\distribution\\spikes\\evidence\\real-client\\20261206-172153-custom-p26884-workbench-level\\03-menu-craft-subtitle.png",
+      "bytes": 183803
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+B-189 Gradle Verification Log (2026-12-06)
+Worktree: C:\Users\12100f\.local\share\opencode\worktree\779a04\b168-discord-chat-emoji
+Branch: feat/b189-discord-emoji-guild-pin
+Command: ./gradlew.bat :fugu-discord-hub:test :fugu-discord-hub:jar --rerun-tasks --no-daemon
+
+Result: BUILD SUCCESSFUL in 24s (13 actionable tasks: 13 executed)
+TOTAL: suites=23 tests=135 failures=0 errors=0 skipped=0
+- JdaEmojiCatalogLoaderTest: tests=5 failures=0 errors=0 skipped=0
+- DiscordSrvPresenceLookupTest: tests=4 failures=0 errors=0 skipped=0
+- EmojiTextTest: tests=13 failures=0 errors=0 skipped=0
+- DiscordSrvEmojiBridgeTest: tests=10 failures=0 errors=0 skipped=0
+- HubWave1IntegrationTest: tests=15 failures=0 errors=0 skipped=0
+
+JAR: C:\Users\12100f\AppData\Local\Temp\fugu-build\b168-discord-chat-emoji-d94f1d32\fugu-discord-hub\libs\FuguDiscordHub-0.1.0-S4.jar
+SHA256: B33601AE05BF1D4FB64553406F60D82A70A6C5578902F7691BF81AC6F96A29BF
+COMPANION_HITS=0
