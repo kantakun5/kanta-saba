@@ -123,6 +123,14 @@ final class TradeGui {
         inv.setItem(
                 TradeSlots.COIN_CLEAR,
                 button(Material.BARRIER, ACT_CLEAR, "コインを0に", NamedTextColor.GRAY, List.of("提示コインを消す")));
+        List<String> selfCoinLore =
+                taxPercent <= 0
+                        ? List.of(
+                                "取引税 0%（対面直接取引は非課税）",
+                                "相手へそのまま届く " + TradeLogic.formatMinor(myCoins, scale))
+                        : List.of(
+                                "税 " + taxPercent + "% FLOOR = " + TradeLogic.formatMinor(myTax, scale),
+                                "ネット相手へ " + TradeLogic.formatMinor(TradeLogic.netMinor(myCoins, taxPercent), scale));
         inv.setItem(
                 TradeSlots.COIN_SELF,
                 button(
@@ -130,9 +138,7 @@ final class TradeGui {
                         "noop",
                         "出すコイン " + TradeLogic.formatMinor(myCoins, scale),
                         NamedTextColor.YELLOW,
-                        List.of(
-                                "税 " + taxPercent + "% FLOOR = " + TradeLogic.formatMinor(myTax, scale),
-                                "ネット相手へ " + TradeLogic.formatMinor(TradeLogic.netMinor(myCoins, taxPercent), scale))));
+                        selfCoinLore));
         inv.setItem(
                 TradeSlots.COIN_PARTNER,
                 button(
@@ -143,12 +149,22 @@ final class TradeGui {
                         List.of("閲覧のみ")));
         inv.setItem(
                 TradeSlots.TAX_INFO,
-                button(
-                        Material.PAPER,
-                        "noop",
-                        "取引税 " + taxPercent + "%（切り下げ）",
-                        NamedTextColor.GRAY,
-                        List.of("出したコインにだけ付く", "アイテムのみは税 0", "税の半分は国庫へ、半分は消える")));
+                taxPercent <= 0
+                        ? button(
+                                Material.PAPER,
+                                "noop",
+                                "取引税 0%（対面取引は非課税）",
+                                NamedTextColor.GREEN,
+                                List.of(
+                                        "プレイヤー同士の直接取引は手数料 0%",
+                                        "アイテムもコインもそのまま交換",
+                                        "※看板店・フリマは一律 2%"))
+                        : button(
+                                Material.PAPER,
+                                "noop",
+                                "取引税 " + taxPercent + "%（切り下げ）",
+                                NamedTextColor.GRAY,
+                                List.of("出したコインにだけ付く", "アイテムのみは税 0", "税の半分は国庫へ、半分は消える")));
 
         Material confirmMat = Material.LIME_WOOL;
         String confirmTitle = "確認する";

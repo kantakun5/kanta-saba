@@ -142,7 +142,7 @@ class HubCatalogTest {
                     "fugu mailbox",
                     "shop",
                     "fugushop list",
-                    "fugushop browse",
+                    "fugushop gui",
                     "fuguvillager prices",
                     "trade",
                     "auction",
@@ -330,7 +330,6 @@ class HubCatalogTest {
                         "fugu_claim",
                         "fugu_mailbox",
                         "fugushop_list",
-                        "fugushop_browse",
                         "villager_prices",
                         "auction",
                         "fugu_balance",
@@ -373,7 +372,7 @@ class HubCatalogTest {
                         "op_jukebox",
                         "op_soundboard",
                         "op_media");
-        assertEquals(46, expectedKeepOpen.size());
+        assertEquals(45, expectedKeepOpen.size());
         Set<String> actualKeepOpen =
                 HubCatalog.entries().stream()
                         .filter(HubCatalog.Entry::keepOpen)

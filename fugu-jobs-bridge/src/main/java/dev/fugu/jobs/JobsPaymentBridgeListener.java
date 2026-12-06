@@ -66,6 +66,7 @@ public final class JobsPaymentBridgeListener implements Listener {
     private final boolean logSuccess;
     private final long reconcileDelayTicks;
     private final JobsTaxSettings taxSettings;
+    private final TreasuryService treasuryService;
     private final JobsPayAccumulator accumulator = new JobsPayAccumulator();
     private final AtomicLong seq = new AtomicLong();
     private final Deque<String> recent = new ArrayDeque<>();
@@ -83,6 +84,18 @@ public final class JobsPaymentBridgeListener implements Listener {
             boolean logSuccess,
             long reconcileDelayTicks,
             JobsTaxSettings taxSettings) {
+        this(plugin, currencyId, currencyScale, reason, logSuccess, reconcileDelayTicks, taxSettings, null);
+    }
+
+    public JobsPaymentBridgeListener(
+            JavaPlugin plugin,
+            CurrencyId currencyId,
+            int currencyScale,
+            String reason,
+            boolean logSuccess,
+            long reconcileDelayTicks,
+            JobsTaxSettings taxSettings,
+            TreasuryService treasuryService) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.logger = plugin.getLogger();
         this.currencyId = Objects.requireNonNull(currencyId, "currencyId");
@@ -91,6 +104,7 @@ public final class JobsPaymentBridgeListener implements Listener {
         this.logSuccess = logSuccess;
         this.reconcileDelayTicks = Math.max(1L, reconcileDelayTicks);
         this.taxSettings = Objects.requireNonNull(taxSettings, "taxSettings");
+        this.treasuryService = treasuryService;
         resolveServices();
     }
 
@@ -358,14 +372,21 @@ public final class JobsPaymentBridgeListener implements Listener {
                             (treasuryPay == 0L && burnPay == 0L)
                                     ? CompletableFuture.completedFuture(null)
                                     : issueTreasury(ctx, name, baseKey, treasuryPay, burnPay);
-                    return treasuryStep.thenApply(
-                            ignored -> {
-                                notifyCrossed(
-                                        uuid,
-                                        applied.grossBeforeMinor(),
-                                        applied.grossAfterMinor());
-                                return true;
-                            });
+                    CompletableFuture<Void> boostStep =
+                            treasuryService == null
+                                    ? CompletableFuture.completedFuture(null)
+                                    : treasuryService
+                                            .tryApplyJobsBoost(uuid, name, gross, ctx)
+                                            .handle((award, err) -> null);
+                    return CompletableFuture.allOf(treasuryStep, boostStep)
+                            .thenApply(
+                                    ignored -> {
+                                        notifyCrossed(
+                                                uuid,
+                                                applied.grossBeforeMinor(),
+                                                applied.grossAfterMinor());
+                                        return true;
+                                    });
                 });
     }
 
@@ -416,7 +437,16 @@ public final class JobsPaymentBridgeListener implements Listener {
                                                 && fromAccumulator) {
                                             accumulator.uncredit(uuid, minor);
                                         }
-                                        return null;
+                                        return Boolean.TRUE.equals(paid);
+                                    })
+                            .thenCompose(
+                                    paid -> {
+                                        if (!Boolean.TRUE.equals(paid) || treasuryService == null) {
+                                            return CompletableFuture.completedFuture(null);
+                                        }
+                                        return treasuryService
+                                                .tryApplyJobsBoost(uuid, name, minor, ctx)
+                                                .handle((award, err) -> null);
                                     });
                 });
     }
