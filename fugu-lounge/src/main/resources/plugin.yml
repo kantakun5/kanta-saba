@@ -1,0 +1,26 @@
+name: FuguLounge
+version: "${version}"
+main: dev.fugu.lounge.FuguLoungePlugin
+description: 3D Billiards and Darts lounge games for Fugu Platform
+api-version: "1.21"
+authors:
+  - Fugu
+softdepend:
+  - FuguCore
+commands:
+  lounge:
+    description: ビリヤード＆ダーツの購入・設置・対戦メニュー
+    aliases:
+      - billiards
+      - pool
+      - darts
+    usage: /lounge [menu|buy|play|stats|ranking|remove|admin give|help]
+    permission: fugu.lounge.use
+    permission-message: 権限がありません
+permissions:
+  fugu.lounge.use:
+    description: ビリヤード＆ダーツの購入・設置・対戦
+    default: true
+  fugu.lounge.admin:
+    description: 家具の無料付与と管理操作
+    default: op

@@ -1,0 +1,39 @@
+{
+  "scenario": "lounge-3d",
+  "pass": true,
+  "status": "PASS",
+  "user": "fugubot1",
+  "target": "127.0.0.1:1125",
+  "error": null,
+  "startedAtMs": 1796542678837,
+  "finishedAtMs": 1796542708965,
+  "elapsedMs": 30128,
+  "metrics": {
+    "loungePackLoaded": true,
+    "packsAccepted": 1,
+    "packOverlayObserved": true,
+    "billiardDisplaysObserved": 19,
+    "dartsOverviewDisplaysObserved": 1,
+    "dartsStuckDisplaysObserved": 4
+  },
+  "steps": [
+    { "name": "join_and_resource_pack", "status": "PASS", "detail": "loungePackLoaded=true packsAccepted=1 waitTicks=20", "durationMs": 9274 },
+    { "name": "billiards_overview_green", "status": "PASS", "detail": "itemDisplays=19", "durationMs": 2444 },
+    { "name": "billiards_aim_and_cue", "status": "PASS", "detail": "itemDisplays=20", "durationMs": 1253 },
+    { "name": "billiards_after_break_navy", "status": "PASS", "detail": "theme=navy after 90% break", "durationMs": 8754 },
+    { "name": "billiards_menu_gui", "status": "PASS", "detail": "title=ビリヤード台 メニュー", "durationMs": 902 },
+    { "name": "darts_cabinet_overview", "status": "PASS", "detail": "itemDisplays=1", "durationMs": 1738 },
+    { "name": "darts_stuck_arrows_180", "status": "PASS", "detail": "itemDisplays=4 (1 cabinet + 3 T20 darts, TON 80)", "durationMs": 3106 },
+    { "name": "darts_menu_gui", "status": "PASS", "detail": "title=ダーツボード メニュー", "durationMs": 904 },
+    { "name": "cleanup", "status": "PASS", "detail": "both lounge installations removed and arena restored", "durationMs": 1753 }
+  ],
+  "screenshots": [
+    { "name": "01-billiards-overview-green.png", "path": "C:\\fugu-wt\\wt-b182-lounge-billiards-darts\\distribution\\spikes\\evidence\\real-client\\20261206-163730-slot-3-p39184-lounge-3d\\01-billiards-overview-green.png", "bytes": 1078987 },
+    { "name": "02-billiards-aim-and-cue.png", "path": "C:\\fugu-wt\\wt-b182-lounge-billiards-darts\\distribution\\spikes\\evidence\\real-client\\20261206-163730-slot-3-p39184-lounge-3d\\02-billiards-aim-and-cue.png", "bytes": 944897 },
+    { "name": "03-billiards-after-break-navy.png", "path": "C:\\fugu-wt\\wt-b182-lounge-billiards-darts\\distribution\\spikes\\evidence\\real-client\\20261206-163730-slot-3-p39184-lounge-3d\\03-billiards-after-break-navy.png", "bytes": 1089188 },
+    { "name": "04-billiards-menu-gui.png", "path": "C:\\fugu-wt\\wt-b182-lounge-billiards-darts\\distribution\\spikes\\evidence\\real-client\\20261206-163730-slot-3-p39184-lounge-3d\\04-billiards-menu-gui.png", "bytes": 483128 },
+    { "name": "05-darts-cabinet-overview.png", "path": "C:\\fugu-wt\\wt-b182-lounge-billiards-darts\\distribution\\spikes\\evidence\\real-client\\20261206-163730-slot-3-p39184-lounge-3d\\05-darts-cabinet-overview.png", "bytes": 447189 },
+    { "name": "06-darts-stuck-arrows-180.png", "path": "C:\\fugu-wt\\wt-b182-lounge-billiards-darts\\distribution\\spikes\\evidence\\real-client\\20261206-163730-slot-3-p39184-lounge-3d\\06-darts-stuck-arrows-180.png", "bytes": 561375 },
+    { "name": "07-darts-menu-gui.png", "path": "C:\\fugu-wt\\wt-b182-lounge-billiards-darts\\distribution\\spikes\\evidence\\real-client\\20261206-163730-slot-3-p39184-lounge-3d\\07-darts-menu-gui.png", "bytes": 230388 }
+  ]
+}

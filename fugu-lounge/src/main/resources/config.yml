@@ -1,0 +1,34 @@
+# FuguLounge configuration. Amounts in coins use FuguCore scale=2 (1 coin = 100 minor).
+currency: "fugu_coin"
+
+prices:
+  billiards-coins: 15000
+  darts-coins: 5000
+
+placement-limits:
+  billiards: 2
+  darts: 4
+
+wager:
+  stakes-coins:
+    - 0
+    - 100
+    - 500
+    - 1000
+    - 5000
+  max-wager-coins: 50000
+  reconnect-grace-seconds: 30
+
+resource-pack:
+  enabled: true
+  file: "resourcepacks/FuguLounge3D.zip"
+  # 0 = auto map Bukkit port (1123->8168, 1124->8268, 1125->8368, fallback 8168 or ephemeral)
+  http-port: 0
+  public-base-url: ""
+  http-path: "/FuguLounge3D.zip"
+  prompt: "Fugu Lounge 3D ビリヤード＆ダーツ"
+  required: false
+  send-on-enable: true
+
+disallowed-world-prefixes:
+  - "fugu_raid"
