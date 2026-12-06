@@ -19,7 +19,10 @@ public record PetSnapshot(
         int callCooldownSec,
         int reviveCooldownSec,
         String notice,
-        List<PetEntry> pets) {
+        List<PetEntry> pets,
+        long balanceCoins,
+        boolean showArchived,
+        int archivedCount) {
 
     public static final String TAB_OVERVIEW = "OVERVIEW";
     public static final String TAB_GEAR = "GEAR";
@@ -55,7 +58,39 @@ public record PetSnapshot(
                     0,
                     0,
                     "",
-                    List.of());
+                    List.of(),
+                    -1L,
+                    false,
+                    0);
+
+    public PetSnapshot(
+            boolean open,
+            long generation,
+            String tab,
+            String selectedPetId,
+            int maxPets,
+            int reviveShards,
+            boolean hudEnabled,
+            int callCooldownSec,
+            int reviveCooldownSec,
+            String notice,
+            List<PetEntry> pets) {
+        this(
+                open,
+                generation,
+                tab,
+                selectedPetId,
+                maxPets,
+                reviveShards,
+                hudEnabled,
+                callCooldownSec,
+                reviveCooldownSec,
+                notice,
+                pets,
+                -1L,
+                false,
+                0);
+    }
 
     public PetSnapshot {
         generation = Math.max(0L, generation);
@@ -67,6 +102,8 @@ public record PetSnapshot(
         reviveCooldownSec = Math.max(0, reviveCooldownSec);
         notice = safe(notice);
         pets = copyNonNull(pets);
+        balanceCoins = balanceCoins < -1L ? -1L : balanceCoins;
+        archivedCount = Math.max(0, archivedCount);
     }
 
     public PetEntry selectedPet() {
@@ -207,7 +244,113 @@ public record PetSnapshot(
             int passiveRank,
             String passiveDesc,
             String passiveNextUnlock,
-            List<GearSlotEntry> gear) {
+            List<GearSlotEntry> gear,
+            int awakeningStars,
+            int maxBondLevel,
+            String personality,
+            String personalityLabel,
+            String personalitySummary,
+            String buildPath,
+            String buildPathLabel,
+            List<String> selectedNodes,
+            List<String> ownedAccessories,
+            List<String> equippedAccessories,
+            int happyRemainingSec,
+            int petCooldownSec,
+            boolean archived) {
+
+        public PetEntry(
+                String id,
+                String name,
+                String species,
+                String speciesLabel,
+                String iconMaterial,
+                String status,
+                String statusLabel,
+                String behavior,
+                String behaviorLabel,
+                int bondLevel,
+                int bondXp,
+                int bondNextXp,
+                double hp,
+                double maxHp,
+                String worldName,
+                int x,
+                int y,
+                int z,
+                boolean canHoldWeapon,
+                boolean backpackEligible,
+                int treatCooldownSec,
+                String treatHint,
+                double armorPoints,
+                double armorToughness,
+                int epfTotal,
+                int affixDefensePct,
+                int affixHealthPct,
+                int affixKnockbackPct,
+                double weaponBonus,
+                int affixCritPct,
+                int bondHpPct,
+                int bondAtkPct,
+                int bondSpeedPct,
+                String passiveName,
+                int passiveRank,
+                String passiveDesc,
+                String passiveNextUnlock,
+                List<GearSlotEntry> gear) {
+            this(
+                    id,
+                    name,
+                    species,
+                    speciesLabel,
+                    iconMaterial,
+                    status,
+                    statusLabel,
+                    behavior,
+                    behaviorLabel,
+                    bondLevel,
+                    bondXp,
+                    bondNextXp,
+                    hp,
+                    maxHp,
+                    worldName,
+                    x,
+                    y,
+                    z,
+                    canHoldWeapon,
+                    backpackEligible,
+                    treatCooldownSec,
+                    treatHint,
+                    armorPoints,
+                    armorToughness,
+                    epfTotal,
+                    affixDefensePct,
+                    affixHealthPct,
+                    affixKnockbackPct,
+                    weaponBonus,
+                    affixCritPct,
+                    bondHpPct,
+                    bondAtkPct,
+                    bondSpeedPct,
+                    passiveName,
+                    passiveRank,
+                    passiveDesc,
+                    passiveNextUnlock,
+                    gear,
+                    0,
+                    20,
+                    "BRAVE",
+                    "勇敢",
+                    "攻撃 +10%",
+                    "NONE",
+                    "未選択",
+                    List.of("", "", "", ""),
+                    List.of(),
+                    List.of(),
+                    0,
+                    0,
+                    false);
+        }
 
         public PetEntry {
             id = safe(id);
@@ -243,6 +386,18 @@ public record PetSnapshot(
             passiveDesc = safe(passiveDesc);
             passiveNextUnlock = safe(passiveNextUnlock);
             gear = copyNonNull(gear);
+            awakeningStars = Math.max(0, Math.min(5, awakeningStars));
+            maxBondLevel = Math.max(20, maxBondLevel);
+            personality = safe(personality);
+            personalityLabel = safe(personalityLabel);
+            personalitySummary = safe(personalitySummary);
+            buildPath = safe(buildPath).isEmpty() ? "NONE" : buildPath.trim().toUpperCase(Locale.ROOT);
+            buildPathLabel = safe(buildPathLabel);
+            selectedNodes = copyNonNull(selectedNodes);
+            ownedAccessories = copyNonNull(ownedAccessories);
+            equippedAccessories = copyNonNull(equippedAccessories);
+            happyRemainingSec = Math.max(0, happyRemainingSec);
+            petCooldownSec = Math.max(0, petCooldownSec);
         }
 
         public boolean isSoul() {

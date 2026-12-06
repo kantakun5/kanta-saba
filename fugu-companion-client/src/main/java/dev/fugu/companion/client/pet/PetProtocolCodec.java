@@ -174,6 +174,9 @@ public final class PetProtocolCodec {
         appendField(sb, "callCooldownSec", s.callCooldownSec(), false);
         appendField(sb, "reviveCooldownSec", s.reviveCooldownSec(), false);
         appendField(sb, "notice", s.notice(), false);
+        appendField(sb, "balanceCoins", s.balanceCoins(), false);
+        appendField(sb, "showArchived", s.showArchived(), false);
+        appendField(sb, "archivedCount", s.archivedCount(), false);
         sb.append(",\"pets\":[");
         for (int i = 0; i < s.pets().size(); i++) {
             if (i > 0) sb.append(',');
@@ -222,12 +225,38 @@ public final class PetProtocolCodec {
         appendField(sb, "passiveRank", p.passiveRank(), false);
         appendField(sb, "passiveDesc", p.passiveDesc(), false);
         appendField(sb, "passiveNextUnlock", p.passiveNextUnlock(), false);
+        appendField(sb, "awakeningStars", p.awakeningStars(), false);
+        appendField(sb, "maxBondLevel", p.maxBondLevel(), false);
+        appendField(sb, "personality", p.personality(), false);
+        appendField(sb, "personalityLabel", p.personalityLabel(), false);
+        appendField(sb, "personalitySummary", p.personalitySummary(), false);
+        appendField(sb, "buildPath", p.buildPath(), false);
+        appendField(sb, "buildPathLabel", p.buildPathLabel(), false);
+        appendStringList(sb, "selectedNodes", p.selectedNodes());
+        appendStringList(sb, "ownedAccessories", p.ownedAccessories());
+        appendStringList(sb, "equippedAccessories", p.equippedAccessories());
+        appendField(sb, "happyRemainingSec", p.happyRemainingSec(), false);
+        appendField(sb, "petCooldownSec", p.petCooldownSec(), false);
+        appendField(sb, "archived", p.archived(), false);
         sb.append(",\"gear\":[");
         for (int i = 0; i < p.gear().size(); i++) {
             if (i > 0) sb.append(',');
             appendGearSlot(sb, p.gear().get(i));
         }
         sb.append("]}");
+    }
+
+    private static void appendStringList(StringBuilder sb, String key, List<String> list) {
+        sb.append(',');
+        appendJsonString(sb, key);
+        sb.append(":[");
+        if (list != null) {
+            for (int i = 0; i < list.size(); i++) {
+                if (i > 0) sb.append(',');
+                appendJsonString(sb, list.get(i));
+            }
+        }
+        sb.append(']');
     }
 
     private static void appendGearSlot(StringBuilder sb, GearSlotEntry g) {
@@ -261,7 +290,10 @@ public final class PetProtocolCodec {
                 asInt(root.get("callCooldownSec"), 0),
                 asInt(root.get("reviveCooldownSec"), 0),
                 asString(root.get("notice")),
-                pets);
+                pets,
+                asLong(root.get("balanceCoins"), -1L),
+                asBoolean(root.get("showArchived"), false),
+                asInt(root.get("archivedCount"), 0));
     }
 
     private static PetEntry toPetEntry(Map<?, ?> m) {
@@ -311,7 +343,31 @@ public final class PetProtocolCodec {
                 asInt(m.get("passiveRank"), 0),
                 asString(m.get("passiveDesc")),
                 asString(m.get("passiveNextUnlock")),
-                gear);
+                gear,
+                asInt(m.get("awakeningStars"), 0),
+                asInt(m.get("maxBondLevel"), 20),
+                asString(m.get("personality")),
+                asString(m.get("personalityLabel")),
+                asString(m.get("personalitySummary")),
+                asString(m.get("buildPath")),
+                asString(m.get("buildPathLabel")),
+                asStringList(m.get("selectedNodes")),
+                asStringList(m.get("ownedAccessories")),
+                asStringList(m.get("equippedAccessories")),
+                asInt(m.get("happyRemainingSec"), 0),
+                asInt(m.get("petCooldownSec"), 0),
+                asBoolean(m.get("archived"), false));
+    }
+
+    private static List<String> asStringList(Object value) {
+        if (!(value instanceof List<?> list) || list.isEmpty()) {
+            return List.of();
+        }
+        List<String> out = new ArrayList<>(list.size());
+        for (Object item : list) {
+            out.add(item instanceof String s ? s : "");
+        }
+        return List.copyOf(out);
     }
 
     private static GearSlotEntry toGearSlot(Map<?, ?> m) {

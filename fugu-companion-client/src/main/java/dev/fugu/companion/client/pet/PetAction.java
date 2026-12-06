@@ -25,6 +25,16 @@ public record PetAction(String type, String petId, String arg, long generation) 
     public static final String TYPE_TOGGLE_HUD = "TOGGLE_HUD";
     public static final String TYPE_SWITCH_CLASSIC = "SWITCH_CLASSIC";
     public static final String TYPE_CLOSE = "CLOSE";
+    public static final String TYPE_AWAKEN_PET = "AWAKEN_PET";
+    public static final String TYPE_SET_BUILD_PATH = "SET_BUILD_PATH";
+    public static final String TYPE_SELECT_BUILD_NODE = "SELECT_BUILD_NODE";
+    public static final String TYPE_BUY_ACCESSORY = "BUY_ACCESSORY";
+    public static final String TYPE_EQUIP_ACCESSORY = "EQUIP_ACCESSORY";
+    public static final String TYPE_UNEQUIP_ACCESSORY = "UNEQUIP_ACCESSORY";
+    public static final String TYPE_PET_PETTING = "PET_PETTING";
+    public static final String TYPE_ARCHIVE_PET = "ARCHIVE_PET";
+    public static final String TYPE_UNARCHIVE_PET = "UNARCHIVE_PET";
+    public static final String TYPE_TOGGLE_ARCHIVED_VIEW = "TOGGLE_ARCHIVED_VIEW";
 
     private static final Set<String> VALID_TYPES =
             Set.of(
@@ -43,7 +53,17 @@ public record PetAction(String type, String petId, String arg, long generation) 
                     TYPE_RELEASE_PET,
                     TYPE_TOGGLE_HUD,
                     TYPE_SWITCH_CLASSIC,
-                    TYPE_CLOSE);
+                    TYPE_CLOSE,
+                    TYPE_AWAKEN_PET,
+                    TYPE_SET_BUILD_PATH,
+                    TYPE_SELECT_BUILD_NODE,
+                    TYPE_BUY_ACCESSORY,
+                    TYPE_EQUIP_ACCESSORY,
+                    TYPE_UNEQUIP_ACCESSORY,
+                    TYPE_PET_PETTING,
+                    TYPE_ARCHIVE_PET,
+                    TYPE_UNARCHIVE_PET,
+                    TYPE_TOGGLE_ARCHIVED_VIEW);
 
     private static final Set<String> VALID_TABS =
             Set.of(
@@ -65,7 +85,13 @@ public record PetAction(String type, String petId, String arg, long generation) 
         String normalizedArg = arg == null ? "" : arg.trim();
         if (TYPE_SET_TAB.equals(type)
                 || TYPE_SET_BEHAVIOR.equals(type)
-                || TYPE_TOGGLE_HUD.equals(type)) {
+                || TYPE_TOGGLE_HUD.equals(type)
+                || TYPE_TOGGLE_ARCHIVED_VIEW.equals(type)
+                || TYPE_SET_BUILD_PATH.equals(type)
+                || TYPE_SELECT_BUILD_NODE.equals(type)
+                || TYPE_BUY_ACCESSORY.equals(type)
+                || TYPE_EQUIP_ACCESSORY.equals(type)
+                || TYPE_UNEQUIP_ACCESSORY.equals(type)) {
             normalizedArg = normalizedArg.toUpperCase(Locale.ROOT);
         }
         arg = normalizedArg;
@@ -84,7 +110,14 @@ public record PetAction(String type, String petId, String arg, long generation) 
         return switch (type) {
             case TYPE_SET_TAB -> VALID_TABS.contains(arg);
             case TYPE_SET_BEHAVIOR -> !petId.isEmpty() && VALID_BEHAVIORS.contains(arg);
-            case TYPE_TOGGLE_HUD -> arg.isEmpty() || "ON".equals(arg) || "OFF".equals(arg);
+            case TYPE_TOGGLE_HUD, TYPE_TOGGLE_ARCHIVED_VIEW ->
+                    arg.isEmpty() || "ON".equals(arg) || "OFF".equals(arg);
+            case TYPE_SET_BUILD_PATH,
+                    TYPE_SELECT_BUILD_NODE,
+                    TYPE_BUY_ACCESSORY,
+                    TYPE_EQUIP_ACCESSORY,
+                    TYPE_UNEQUIP_ACCESSORY ->
+                    !petId.isEmpty() && !arg.isEmpty();
             case TYPE_SELECT_PET,
                     TYPE_TOGGLE_SIT,
                     TYPE_CALL_PET,
@@ -94,7 +127,11 @@ public record PetAction(String type, String petId, String arg, long generation) 
                     TYPE_OPEN_GEAR,
                     TYPE_REVIVE_PET,
                     TYPE_RECLAIM_SOUL_GEAR,
-                    TYPE_RELEASE_PET ->
+                    TYPE_RELEASE_PET,
+                    TYPE_AWAKEN_PET,
+                    TYPE_PET_PETTING,
+                    TYPE_ARCHIVE_PET,
+                    TYPE_UNARCHIVE_PET ->
                     !petId.isEmpty();
             default -> true;
         };
@@ -235,5 +272,45 @@ public record PetAction(String type, String petId, String arg, long generation) 
 
     public static PetAction close(long generation) {
         return new PetAction(TYPE_CLOSE, "", "", Math.max(0L, generation));
+    }
+
+    public static PetAction awakenPet(String petId, long generation) {
+        return new PetAction(TYPE_AWAKEN_PET, petId, "", Math.max(0L, generation));
+    }
+
+    public static PetAction setBuildPath(String petId, String path, long generation) {
+        return new PetAction(TYPE_SET_BUILD_PATH, petId, path, Math.max(0L, generation));
+    }
+
+    public static PetAction selectBuildNode(String petId, String node, long generation) {
+        return new PetAction(TYPE_SELECT_BUILD_NODE, petId, node, Math.max(0L, generation));
+    }
+
+    public static PetAction buyAccessory(String petId, String accessory, long generation) {
+        return new PetAction(TYPE_BUY_ACCESSORY, petId, accessory, Math.max(0L, generation));
+    }
+
+    public static PetAction equipAccessory(String petId, String accessory, long generation) {
+        return new PetAction(TYPE_EQUIP_ACCESSORY, petId, accessory, Math.max(0L, generation));
+    }
+
+    public static PetAction unequipAccessory(String petId, String accessory, long generation) {
+        return new PetAction(TYPE_UNEQUIP_ACCESSORY, petId, accessory, Math.max(0L, generation));
+    }
+
+    public static PetAction petPetting(String petId, long generation) {
+        return new PetAction(TYPE_PET_PETTING, petId, "", Math.max(0L, generation));
+    }
+
+    public static PetAction archivePet(String petId, long generation) {
+        return new PetAction(TYPE_ARCHIVE_PET, petId, "", Math.max(0L, generation));
+    }
+
+    public static PetAction unarchivePet(String petId, long generation) {
+        return new PetAction(TYPE_UNARCHIVE_PET, petId, "", Math.max(0L, generation));
+    }
+
+    public static PetAction toggleArchivedView(long generation) {
+        return new PetAction(TYPE_TOGGLE_ARCHIVED_VIEW, "", "", Math.max(0L, generation));
     }
 }

@@ -77,25 +77,52 @@ public final class PetReviveShard {
     }
 
     public static boolean consumeOne(Inventory inventory, NamespacedKey key) {
-        if (inventory == null || key == null) {
+        return consumeMultiple(inventory, key, 1);
+    }
+
+    /** All-or-nothing consumption of {@code count} valid PDC 「魂の結晶」 items. */
+    public static boolean consumeMultiple(Inventory inventory, NamespacedKey key, int count) {
+        if (inventory == null || key == null || count <= 0) {
             return false;
         }
-        for (int i = 0; i < inventory.getSize(); i++) {
-            ItemStack item = inventory.getItem(i);
+        ItemStack[] contents = inventory.getContents();
+        if (contents == null || contents.length == 0) {
+            return false;
+        }
+        int[] takePlan = new int[contents.length];
+        int remaining = count;
+        for (int i = 0; i < contents.length && remaining > 0; i++) {
+            ItemStack item = contents[i];
             if (!isShard(item, key)) {
                 continue;
             }
-            int amount = item.getAmount();
-            if (amount <= 1) {
-                inventory.setItem(i, null);
-            } else {
-                ItemStack updated = item.clone();
-                updated.setAmount(amount - 1);
-                inventory.setItem(i, updated);
+            int take = Math.min(item.getAmount(), remaining);
+            if (take > 0) {
+                takePlan[i] = take;
+                remaining -= take;
             }
-            return true;
         }
-        return false;
+        if (remaining > 0) {
+            return false;
+        }
+        ItemStack[] updated = contents.clone();
+        for (int i = 0; i < updated.length; i++) {
+            int take = takePlan[i];
+            if (take <= 0) {
+                continue;
+            }
+            ItemStack orig = updated[i];
+            int left = orig.getAmount() - take;
+            if (left <= 0) {
+                updated[i] = null;
+            } else {
+                ItemStack copy = orig.clone();
+                copy.setAmount(left);
+                updated[i] = copy;
+            }
+        }
+        inventory.setContents(updated);
+        return true;
     }
 
     public static boolean isGuaranteedDropEntity(Entity entity) {
