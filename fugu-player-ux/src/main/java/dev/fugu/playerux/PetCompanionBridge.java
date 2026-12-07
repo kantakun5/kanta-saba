@@ -601,13 +601,20 @@ public final class PetCompanionBridge implements Listener, PluginMessageListener
             return;
         }
         if (PetEmoteWireCodec.ACTION_STOP.equals(emoteAction.action())) {
+            rpgService.clearPettingSitSuppress(playerId);
             ActiveEmote prev = activeEmotes.remove(playerId);
             if (prev != null) {
                 // If stopped mid-SOFT or mid-WASHI after >= 0.45s, grant petting reward cleanly
                 long heldMs = Math.max(0L, now - prev.startedAtMs);
                 if (heldMs >= 450L && !PetEmoteWireCodec.PHASE_CLIMAX.equals(prev.phase)) {
                     boolean washi = PetEmoteWireCodec.PHASE_WASHIWASHI.equals(prev.phase) && heldMs >= WASHI_MIN_HOLD_MS;
-                    var res = rpgService.performPetting(player, prev.petEntityId, washi, false);
+                    Entity prevEnt = Bukkit.getEntity(prev.petEntityId);
+                    PetRpgService.ActionResult res;
+                    if (prevEnt instanceof LivingEntity prevLiving && !rpgService.isOwnedContractPet(prevLiving, playerId)) {
+                        res = rpgService.performWildOrMountPetting(player, prevLiving, washi, false);
+                    } else {
+                        res = rpgService.performPetting(player, prev.petEntityId, washi, false);
+                    }
                     if (res.success()) {
                         player.sendActionBar(PetGearTexts.plain(res.message(), net.kyori.adventure.text.format.NamedTextColor.LIGHT_PURPLE));
                     }
@@ -620,6 +627,9 @@ public final class PetCompanionBridge implements Listener, PluginMessageListener
             }
             return;
         }
+        if (player.isInsideVehicle()) {
+            return;
+        }
         UUID petId = parseUuid(emoteAction.petEntityUuid());
         if (petId == null) {
             return;
@@ -628,25 +638,40 @@ public final class PetCompanionBridge implements Listener, PluginMessageListener
         if (!(entity instanceof LivingEntity living) || !living.isValid() || living.isDead()) {
             return;
         }
-        if (!rpgService.isOwnedBy(living, playerId)) {
+        boolean ownedPet = rpgService.isOwnedContractPet(living, playerId);
+        if (!ownedPet && !rpgService.canPetWildOrMount(living, playerId)) {
             return;
         }
+        double maxDistSq = PettableAnimals.maxPetDistanceSquared(living.getWidth(), living.getHeight());
         if (!living.getWorld().equals(player.getWorld())
-                || living.getLocation().distanceSquared(player.getLocation()) > 36.0d) {
+                || living.getLocation().distanceSquared(player.getLocation()) > maxDistSq) {
             return;
         }
-        PetRecord rec = rpgService.ensureRegistered(living, playerId);
-        if (rec == null || rec.inSoul()) {
-            return;
+        PetRecord rec = null;
+        if (ownedPet) {
+            rec = rpgService.ensureRegistered(living, playerId);
+            if (rec == null || rec.inSoul()) {
+                return;
+            }
         }
-        rpgService.markPettingSitSuppress(playerId, 2_500L);
+        boolean isFinishOrQuick =
+                PetEmoteWireCodec.ACTION_FINISH_CLIMAX.equals(emoteAction.action())
+                        || PetEmoteWireCodec.ACTION_QUICK_PET.equals(emoteAction.action());
+        if (isFinishOrQuick) {
+            // Allow immediate mount/sit short-click right after petting finishes
+            rpgService.clearPettingSitSuppress(playerId);
+        } else {
+            rpgService.markPettingSitSuppress(playerId, 950L);
+        }
         if (PetEmoteWireCodec.ACTION_QUICK_PET.equals(emoteAction.action())) {
             long lastAct = emoteActionLastAt.getOrDefault(playerId, 0L);
             if (now - lastAct < EMOTE_ACTION_MIN_MS) {
                 return;
             }
             emoteActionLastAt.put(playerId, now);
-            var res = rpgService.performPetting(player, petId, false, true);
+            var res = ownedPet
+                    ? rpgService.performPetting(player, petId, false, true)
+                    : rpgService.performWildOrMountPetting(player, living, false, true);
             if (res.success()) {
                 player.sendActionBar(PetGearTexts.plain(res.message(), net.kyori.adventure.text.format.NamedTextColor.LIGHT_PURPLE));
             }
@@ -665,7 +690,9 @@ public final class PetCompanionBridge implements Listener, PluginMessageListener
                 return;
             }
             emoteActionLastAt.put(playerId, now);
-            var res = rpgService.performPetting(player, petId, true, false);
+            var res = ownedPet
+                    ? rpgService.performPetting(player, petId, true, false)
+                    : rpgService.performWildOrMountPetting(player, living, true, false);
             if (res.success()) {
                 player.sendActionBar(PetGearTexts.plain(res.message(), net.kyori.adventure.text.format.NamedTextColor.GOLD));
             }
@@ -711,7 +738,7 @@ public final class PetCompanionBridge implements Listener, PluginMessageListener
                         emoteAction.progress(),
                         startMs,
                         now + 1_800L,
-                        rec.isHappy(now));
+                        rec != null && rec.isHappy(now));
         ActiveEmote prevEmote = activeEmotes.put(playerId, updated);
         if (prevEmote != null && !petId.equals(prevEmote.petEntityId)) {
             syncPetWeaponVisual(prevEmote.petEntityId);
@@ -719,10 +746,11 @@ public final class PetCompanionBridge implements Listener, PluginMessageListener
         syncPetWeaponVisual(petId);
         if (now - emoteParticleLastAt.getOrDefault(playerId, 0L) >= EMOTE_PARTICLE_MIN_MS) {
             emoteParticleLastAt.put(playerId, now);
+            double pHeight = Math.max(0.55d, Math.min(2.40d, living.getHeight() * 0.85d));
             if (PetEmoteWireCodec.PHASE_WASHIWASHI.equals(phase)) {
                 living.getWorld().spawnParticle(
                         org.bukkit.Particle.HEART,
-                        living.getLocation().add(0, Math.min(0.9, living.getHeight() * 0.85), 0),
+                        living.getLocation().add(0, pHeight, 0),
                         3,
                         0.28,
                         0.22,
@@ -731,7 +759,7 @@ public final class PetCompanionBridge implements Listener, PluginMessageListener
             } else {
                 living.getWorld().spawnParticle(
                         org.bukkit.Particle.HEART,
-                        living.getLocation().add(0, Math.min(0.9, living.getHeight() * 0.85), 0),
+                        living.getLocation().add(0, pHeight, 0),
                         1,
                         0.2,
                         0.18,

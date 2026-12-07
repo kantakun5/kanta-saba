@@ -94,29 +94,32 @@ public final class PetPettingInputController {
             return false;
         }
         LocalPlayer player = client.player;
-        if (player.isSpectator() || player.isShiftKeyDown() || !player.getMainHandItem().isEmpty()) {
+        if (player.isSpectator() || player.isPassenger() || player.isShiftKeyDown() || !player.getMainHandItem().isEmpty()) {
             return false;
         }
         if (targetPetUuid != null) {
-            // Already holding right-click on pet: suppress repeated vanilla startUseItem ticks
+            // Already holding right-click on pet/animal: suppress repeated vanilla startUseItem ticks
             return true;
         }
         Entity target = resolveCrosshairPet(client, player);
         if (target == null) {
             return false;
         }
+        String species = speciesIdOf(target);
+        boolean isContractPet = isContractedPetSpecies(species);
         boolean ownableMatch =
-                target instanceof OwnableEntity ownable
+                isContractPet
+                        && target instanceof OwnableEntity ownable
                         && ownable.getOwnerReference() != null
                         && player.getUUID().equals(ownable.getOwnerReference().getUUID());
         if (!ownableMatch && !player.getOffhandItem().isEmpty()) {
-            // Do not intercept bare-mainhand + offhand-item usage on non-OwnableEntity mobs
+            // Do not intercept bare-mainhand + offhand-item usage on non-contracted animals or mounts
             return false;
         }
         this.targetPetUuid = target.getUUID();
         this.targetEntityId = target.getId();
-        this.targetSpecies = speciesIdOf(target);
-        this.targetConfirmedOwned = ownableMatch;
+        this.targetSpecies = species;
+        this.targetConfirmedOwned = ownableMatch || !isContractPet;
         this.pressStartedNanos = System.nanoTime();
         this.pettingActive = false;
         this.escalatedWashi = false;
@@ -140,6 +143,7 @@ public final class PetPettingInputController {
         boolean invalidContext =
                 client.gui.screen() != null
                         || player.isSpectator()
+                        || player.isPassenger()
                         || player.isShiftKeyDown()
                         || !player.getMainHandItem().isEmpty()
                         || CombatHudState.get().isCombatMode();
@@ -148,8 +152,9 @@ public final class PetPettingInputController {
         boolean entityValid =
                 entity instanceof LivingEntity living
                         && living.isAlive()
+                        && !living.isInvisible()
                         && living.getUUID().equals(targetPetUuid)
-                        && living.distanceToSqr(player) <= MAX_PET_DISTANCE_SQ;
+                        && living.distanceToSqr(player) <= maxPetDistanceSq(living);
         boolean aimedAtTarget = entityValid && isAimingAtTarget(client, player, entity);
         if (aimedAtTarget) {
             aimOffTicks = 0;
@@ -322,7 +327,7 @@ public final class PetPettingInputController {
             return;
         }
         int count = burst ? 6 : 1;
-        double baseY = pet.getY() + Math.min(0.95d, pet.getBbHeight() * 0.85d);
+        double baseY = pet.getY() + Math.max(0.55d, Math.min(2.40d, pet.getBbHeight() * 0.85d));
         ThreadLocalRandom rng = ThreadLocalRandom.current();
         for (int i = 0; i < count; i++) {
             double ox = (rng.nextDouble() - 0.5d) * 0.65d;
@@ -332,25 +337,40 @@ public final class PetPettingInputController {
         }
     }
 
+    private static double maxPetDistanceSq(Entity target) {
+        if (target != null && (target.getBbWidth() >= 2.0f || target.getBbHeight() >= 2.4f)) {
+            return 7.2d * 7.2d;
+        }
+        return MAX_PET_DISTANCE_SQ;
+    }
+
+    private static boolean isContractedPetSpecies(String species) {
+        return switch (species) {
+            case "WOLF", "CAT", "FOX", "PARROT", "ALLAY", "AXOLOTL", "TROPICAL_FISH" -> true;
+            default -> false;
+        };
+    }
+
     private static Entity resolveCrosshairPet(Minecraft client, LocalPlayer player) {
         HitResult hr = client.hitResult;
         if (!(hr instanceof EntityHitResult ehr)) {
             return null;
         }
         Entity target = ehr.getEntity();
-        if (!(target instanceof LivingEntity living) || !living.isAlive()) {
+        if (!(target instanceof LivingEntity living) || !living.isAlive() || living.isInvisible()) {
             return null;
         }
-        if (living.distanceToSqr(player) > MAX_PET_DISTANCE_SQ) {
+        if (living.distanceToSqr(player) > maxPetDistanceSq(living)) {
             return null;
         }
-        if (speciesIdOf(living).isEmpty()) {
+        String species = speciesIdOf(living);
+        if (species.isEmpty()) {
             return null;
         }
-        // If vanilla OwnableEntity (Wolf, Cat, Parrot) is owned by someone else, don't capture click
-        if (living instanceof OwnableEntity ownable) {
+        // Never hijack another player's owned contracted pet (Wolf/Cat/Parrot)
+        if (isContractedPetSpecies(species) && living instanceof OwnableEntity ownable) {
             var ownerRef = ownable.getOwnerReference();
-            if (ownerRef == null || !player.getUUID().equals(ownerRef.getUUID())) {
+            if (ownerRef != null && !player.getUUID().equals(ownerRef.getUUID())) {
                 return null;
             }
         }
@@ -365,15 +385,7 @@ public final class PetPettingInputController {
         if (key == null) {
             return "";
         }
-        return switch (key.getPath().toLowerCase(Locale.ROOT)) {
-            case "wolf" -> "WOLF";
-            case "cat" -> "CAT";
-            case "fox" -> "FOX";
-            case "parrot" -> "PARROT";
-            case "allay" -> "ALLAY";
-            case "axolotl" -> "AXOLOTL";
-            case "tropical_fish" -> "TROPICAL_FISH";
-            default -> "";
-        };
+        String upper = key.getPath().toUpperCase(Locale.ROOT);
+        return dev.fugu.companion.client.pet.PetEmoteMotionMath.isKnownPettableSpecies(upper) ? upper : "";
     }
 }

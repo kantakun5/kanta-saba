@@ -109,6 +109,7 @@ public final class PetRpgService implements Listener {
     private final Map<UUID, Long> undyingCooldownUntil = new ConcurrentHashMap<>();
     private final Map<UUID, Long> pettingSitSuppressUntil = new ConcurrentHashMap<>();
     private final Map<UUID, Long> lastPettingFxAt = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> animalPetCooldownUntil = new ConcurrentHashMap<>();
     private final Map<UUID, Long> vanillaPetTapLastAt = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> vanillaPetTapLastPet = new ConcurrentHashMap<>();
     private final Set<UUID> economyTxInFlight = ConcurrentHashMap.newKeySet();
@@ -213,12 +214,25 @@ public final class PetRpgService implements Listener {
         }
     }
 
+    public void clearPettingSitSuppress(UUID playerId) {
+        if (playerId != null) {
+            pettingSitSuppressUntil.remove(playerId);
+        }
+    }
+
     public boolean isPettingSitSuppressed(UUID playerId) {
         if (playerId == null) {
             return false;
         }
         Long until = pettingSitSuppressUntil.get(playerId);
         return until != null && until > System.currentTimeMillis();
+    }
+
+    /** True ONLY for the 7 contracted pet species owned by {@code playerId} (excludes tamed horses/nautilus). */
+    public boolean isOwnedContractPet(Entity entity, UUID playerId) {
+        return entity instanceof LivingEntity living
+                && PetSpecies.isSupportedPet(living.getType())
+                && isOwnedBy(living, playerId);
     }
 
     boolean isBleedTick(UUID victimId) {
@@ -566,6 +580,114 @@ public final class PetRpgService implements Listener {
         return new ActionResult(
                 true,
                 record.name() + verb + "（ご機嫌 " + happyMin + "分更新 / 次XPまであと " + cdRem + "秒）");
+    }
+
+    public boolean canPetWildOrMount(LivingEntity living, UUID playerId) {
+        if (living == null || playerId == null || !living.isValid() || living.isDead()) {
+            return false;
+        }
+        if (living.isInvisible() || living.isInvulnerable() || living.hasMetadata("NPC")) {
+            return false;
+        }
+        if (!living.getPassengers().isEmpty()) {
+            return false;
+        }
+        EntityType type = living.getType();
+        if (!PettableAnimals.isSupportedAnimal(type)) {
+            return false;
+        }
+        if (PettableAnimals.hasProtectedNpcTag(living.getScoreboardTags())) {
+            return false;
+        }
+        if (living instanceof Mob mob && mob.getTarget() != null) {
+            return false;
+        }
+        if (living instanceof Wolf wolf && wolf.isAngry()) {
+            return false;
+        }
+        if (living instanceof org.bukkit.entity.Rabbit rabbit
+                && rabbit.getRabbitType() == org.bukkit.entity.Rabbit.Type.THE_KILLER_BUNNY) {
+            return false;
+        }
+        if (living instanceof org.bukkit.entity.Bee bee && bee.getAnger() > 0) {
+            return false;
+        }
+        if (PetSpecies.isSupportedPet(type)
+                && PetOwnership.isOwnedByAnyone(living, keys.petOwner)
+                && !isOwnedBy(living, playerId)) {
+            return false;
+        }
+        return true;
+    }
+
+    public ActionResult performWildOrMountPetting(
+            Player player, LivingEntity living, boolean washiwashi, boolean emitEmote) {
+        if (player == null || living == null || player.isInsideVehicle()) {
+            return new ActionResult(false, "なでられるどうぶつが見つかりません");
+        }
+        if (!canPetWildOrMount(living, player.getUniqueId())) {
+            return new ActionResult(false, "いまはこのどうぶつをなでられません");
+        }
+        if (!living.getWorld().equals(player.getWorld())) {
+            return new ActionResult(false, "どうぶつが近くにいません");
+        }
+        double maxDistSq = PettableAnimals.maxPetDistanceSquared(living.getWidth(), living.getHeight());
+        if (living.getLocation().distanceSquared(player.getLocation()) > maxDistSq) {
+            return new ActionResult(false, "もう少し近づいてなでてみてください");
+        }
+        long now = System.currentTimeMillis();
+        UUID entityId = living.getUniqueId();
+        long cdUntil = animalPetCooldownUntil.getOrDefault(entityId, 0L);
+        boolean cdReady = now >= cdUntil;
+        boolean fxAllowed = (now - lastPettingFxAt.getOrDefault(entityId, 0L)) >= 2_500L;
+        boolean isMount = PettableAnimals.isRideableMount(living.getType());
+        boolean grantedMountBuff = false;
+        if (lastPettingFxAt.size() > 512) {
+            long fxCutoff = now - 60_000L;
+            lastPettingFxAt.entrySet().removeIf(e -> e.getValue() < fxCutoff);
+        }
+        if (cdReady) {
+            if (animalPetCooldownUntil.size() > 512) {
+                animalPetCooldownUntil.entrySet().removeIf(e -> e.getValue() <= now);
+            }
+            animalPetCooldownUntil.put(entityId, now + PettableAnimals.ANIMAL_PET_COOLDOWN_MS);
+            lastPettingFxAt.put(entityId, now);
+            AttributeInstance maxHpAttr = living.getAttribute(Attribute.MAX_HEALTH);
+            double maxHp = maxHpAttr != null ? maxHpAttr.getValue() : 20.0d;
+            double healAmt = isMount ? PettableAnimals.MOUNT_HEAL_HP : PettableAnimals.ANIMAL_HEAL_HP;
+            living.setHealth(Math.min(maxHp, living.getHealth() + healAmt));
+            if (isMount && washiwashi) {
+                living.addPotionEffect(
+                        new PotionEffect(
+                                PotionEffectType.SPEED,
+                                PettableAnimals.MOUNT_HAPPY_SPEED_TICKS,
+                                0,
+                                false,
+                                false,
+                                true));
+                grantedMountBuff = true;
+            }
+            spawnPettingCelebration(living, washiwashi);
+        } else if (fxAllowed) {
+            lastPettingFxAt.put(entityId, now);
+            spawnPettingCelebration(living, washiwashi);
+        }
+        if (emitEmote && quickPetEmoteListener != null) {
+            quickPetEmoteListener.onQuickPet(player, living, washiwashi, true);
+        }
+        Component custom = living.customName();
+        String label =
+                custom != null
+                        ? PlainTextComponentSerializer.plainText().serialize(custom).trim()
+                        : "";
+        if (label.isEmpty()) {
+            label = PettableAnimals.displayName(living.getType());
+        }
+        String verb = washiwashi ? "を両手でわしゃわしゃした！" : "を優しくなでた！";
+        if (grantedMountBuff) {
+            return new ActionResult(true, label + verb + "（ご機嫌ダッシュ 3分 / HP回復）");
+        }
+        return new ActionResult(true, label + verb + " ♥");
     }
 
     public void awakenPetAsync(Player owner, UUID petId, Consumer<ActionResult> onComplete) {
@@ -925,12 +1047,14 @@ public final class PetRpgService implements Listener {
     }
 
     private void spawnPettingCelebration(LivingEntity pet, boolean washiwashi) {
-        Location loc = pet.getLocation().add(0, Math.min(0.95d, pet.getHeight() * 0.85d), 0);
+        double baseH = Math.max(0.55d, Math.min(2.40d, pet.getHeight() * 0.85d));
+        Location loc = pet.getLocation().add(0, baseH, 0);
         World world = pet.getWorld();
         int hearts = washiwashi ? 10 : 5;
-        world.spawnParticle(Particle.HEART, loc, hearts, 0.35, 0.30, 0.35, 0.04);
+        double spread = Math.max(0.35d, Math.min(1.10d, pet.getWidth() * 0.55d));
+        world.spawnParticle(Particle.HEART, loc, hearts, spread, 0.30, spread, 0.04);
         if (washiwashi) {
-            world.spawnParticle(Particle.HAPPY_VILLAGER, loc, 8, 0.4, 0.35, 0.4, 0.05);
+            world.spawnParticle(Particle.HAPPY_VILLAGER, loc, 8, spread + 0.08d, 0.35, spread + 0.08d, 0.05);
         }
         switch (pet.getType()) {
             case WOLF -> {
@@ -939,7 +1063,7 @@ public final class PetRpgService implements Listener {
                     world.playSound(loc, Sound.ENTITY_WOLF_PANT, 0.6f, 1.3f);
                 }
             }
-            case CAT -> {
+            case CAT, OCELOT -> {
                 world.playSound(loc, Sound.ENTITY_CAT_PURR, 0.9f, washiwashi ? 1.15f : 1.0f);
                 world.playSound(loc, Sound.ENTITY_CAT_PURREOW, 0.55f, 1.2f);
             }
@@ -960,6 +1084,52 @@ public final class PetRpgService implements Listener {
                 world.spawnParticle(Particle.BUBBLE_POP, loc, washiwashi ? 12 : 6, 0.3, 0.25, 0.3, 0.05);
                 world.playSound(loc, Sound.ENTITY_TROPICAL_FISH_FLOP, 0.6f, 1.35f);
             }
+            case HORSE -> world.playSound(loc, Sound.ENTITY_HORSE_AMBIENT, 0.85f, washiwashi ? 1.22f : 1.05f);
+            case DONKEY -> world.playSound(loc, Sound.ENTITY_DONKEY_AMBIENT, 0.8f, washiwashi ? 1.18f : 1.05f);
+            case MULE -> world.playSound(loc, Sound.ENTITY_MULE_AMBIENT, 0.8f, washiwashi ? 1.18f : 1.05f);
+            case SKELETON_HORSE -> world.playSound(loc, Sound.ENTITY_SKELETON_HORSE_AMBIENT, 0.8f, washiwashi ? 1.2f : 1.05f);
+            case ZOMBIE_HORSE -> world.playSound(loc, Sound.ENTITY_ZOMBIE_HORSE_AMBIENT, 0.8f, washiwashi ? 1.2f : 1.05f);
+            case CAMEL -> world.playSound(loc, Sound.ENTITY_CAMEL_AMBIENT, 0.85f, washiwashi ? 1.2f : 1.05f);
+            case LLAMA, TRADER_LLAMA -> world.playSound(loc, Sound.ENTITY_LLAMA_AMBIENT, 0.8f, washiwashi ? 1.22f : 1.05f);
+            case STRIDER -> world.playSound(loc, Sound.ENTITY_STRIDER_HAPPY, 0.85f, washiwashi ? 1.25f : 1.05f);
+            case HAPPY_GHAST -> {
+                world.spawnParticle(Particle.CLOUD, loc, washiwashi ? 12 : 6, spread, 0.4, spread, 0.03);
+                world.playSound(loc, Sound.ENTITY_HAPPY_GHAST_AMBIENT, 0.9f, washiwashi ? 1.2f : 1.05f);
+            }
+            case PANDA -> world.playSound(
+                    loc,
+                    washiwashi ? Sound.ENTITY_PANDA_SNEEZE : Sound.ENTITY_PANDA_AMBIENT,
+                    0.85f,
+                    washiwashi ? 1.15f : 1.05f);
+            case RABBIT -> world.playSound(loc, Sound.ENTITY_RABBIT_AMBIENT, 0.85f, washiwashi ? 1.3f : 1.1f);
+            case BEE -> {
+                world.spawnParticle(Particle.FALLING_NECTAR, loc, washiwashi ? 12 : 6, 0.35, 0.25, 0.35, 0.02);
+                world.playSound(loc, Sound.ENTITY_BEE_LOOP, 0.65f, washiwashi ? 1.35f : 1.15f);
+            }
+            case DOLPHIN -> {
+                world.spawnParticle(Particle.SPLASH, loc, washiwashi ? 16 : 8, 0.45, 0.3, 0.45, 0.08);
+                world.playSound(loc, Sound.ENTITY_DOLPHIN_PLAY, 0.85f, washiwashi ? 1.25f : 1.08f);
+            }
+            case ARMADILLO -> world.playSound(loc, Sound.ENTITY_ARMADILLO_AMBIENT, 0.85f, washiwashi ? 1.25f : 1.1f);
+            case GOAT -> world.playSound(loc, Sound.ENTITY_GOAT_AMBIENT, 0.8f, washiwashi ? 1.22f : 1.05f);
+            case FROG -> {
+                world.spawnParticle(Particle.SPLASH, loc, washiwashi ? 10 : 5, 0.3, 0.2, 0.3, 0.05);
+                world.playSound(loc, Sound.ENTITY_FROG_AMBIENT, 0.85f, washiwashi ? 1.25f : 1.1f);
+            }
+            case SNIFFER -> world.playSound(loc, Sound.ENTITY_SNIFFER_HAPPY, 0.9f, washiwashi ? 1.18f : 1.05f);
+            case TURTLE -> {
+                world.spawnParticle(Particle.SPLASH, loc, washiwashi ? 10 : 5, 0.35, 0.2, 0.35, 0.04);
+                world.playSound(loc, Sound.ENTITY_TURTLE_AMBIENT_LAND, 0.8f, washiwashi ? 1.25f : 1.08f);
+            }
+            case POLAR_BEAR -> world.playSound(loc, Sound.ENTITY_POLAR_BEAR_AMBIENT, 0.8f, washiwashi ? 1.18f : 1.05f);
+            case NAUTILUS -> {
+                world.spawnParticle(Particle.BUBBLE_POP, loc, washiwashi ? 12 : 6, 0.35, 0.25, 0.35, 0.05);
+                world.playSound(loc, Sound.ENTITY_NAUTILUS_AMBIENT, 0.8f, washiwashi ? 1.25f : 1.1f);
+            }
+            case SHEEP -> world.playSound(loc, Sound.ENTITY_SHEEP_AMBIENT, 0.8f, washiwashi ? 1.22f : 1.05f);
+            case COW, MOOSHROOM -> world.playSound(loc, Sound.ENTITY_COW_AMBIENT, 0.8f, washiwashi ? 1.18f : 1.02f);
+            case PIG -> world.playSound(loc, Sound.ENTITY_PIG_AMBIENT, 0.8f, washiwashi ? 1.25f : 1.08f);
+            case CHICKEN -> world.playSound(loc, Sound.ENTITY_CHICKEN_AMBIENT, 0.8f, washiwashi ? 1.3f : 1.12f);
             default -> world.playSound(loc, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.5f, 1.4f);
         }
     }
@@ -1485,6 +1655,39 @@ public final class PetRpgService implements Listener {
             return;
         }
 
+        if (clicked instanceof LivingEntity clickedLiving
+                && !player.isSneaking()
+                && (hand == null || hand.isEmpty())
+                && PettableAnimals.isSupportedAnimal(clickedLiving.getType())) {
+            if (isPettingSitSuppressed(player.getUniqueId())) {
+                event.setCancelled(true);
+                return;
+            }
+            if (!isOwnedContractPet(clickedLiving, player.getUniqueId())) {
+                // Non-Companion vanilla fallback: gentle double-tap on non-rideable animals only (never breaks vanilla mounting)
+                boolean hasEmoteChannel =
+                        player.getListeningPluginChannels().contains(PetEmoteWireCodec.EMOTE_S2C_CHANNEL);
+                if (!hasEmoteChannel
+                        && !PettableAnimals.isRideableMount(clickedLiving.getType())
+                        && canPetWildOrMount(clickedLiving, player.getUniqueId())) {
+                    long now = System.currentTimeMillis();
+                    UUID lastPet = vanillaPetTapLastPet.get(player.getUniqueId());
+                    long lastAt = vanillaPetTapLastAt.getOrDefault(player.getUniqueId(), 0L);
+                    if (clickedLiving.getUniqueId().equals(lastPet) && (now - lastAt) <= 850L) {
+                        vanillaPetTapLastAt.remove(player.getUniqueId());
+                        vanillaPetTapLastPet.remove(player.getUniqueId());
+                        ActionResult res = performWildOrMountPetting(player, clickedLiving, false, true);
+                        if (res.success()) {
+                            player.sendActionBar(PetGearTexts.plain(res.message(), NamedTextColor.LIGHT_PURPLE));
+                        }
+                    } else {
+                        vanillaPetTapLastAt.put(player.getUniqueId(), now);
+                        vanillaPetTapLastPet.put(player.getUniqueId(), clickedLiving.getUniqueId());
+                    }
+                }
+                return;
+            }
+        }
         if (!isOwnedBy(clicked, player.getUniqueId()) || !(clicked instanceof LivingEntity living)) {
             return;
         }
@@ -1876,6 +2079,8 @@ public final class PetRpgService implements Listener {
     public void onEntityRemove(EntityRemoveEvent event) {
         Entity entity = event.getEntity();
         UUID id = entity.getUniqueId();
+        lastPettingFxAt.remove(id);
+        animalPetCooldownUntil.remove(id);
         if (event.getCause() == EntityRemoveEvent.Cause.DEATH) {
             deathProcessed.remove(id);
         }

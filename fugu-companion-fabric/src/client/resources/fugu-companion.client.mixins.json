@@ -22,6 +22,7 @@
     "ModelPartAccessor",
     "PetEmoteAllayModelMixin",
     "PetEmoteAvatarRendererMixin",
+    "PetEmoteEquineModelMixin",
     "PetEmoteItemInHandMixin",
     "PetEmoteLivingRendererMixin",
     "PetEmoteParrotModelMixin",

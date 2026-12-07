@@ -320,7 +320,8 @@ public final class PetCommand implements CommandExecutor, TabCompleter {
                         default -> PetEmoteWireCodec.PHASE_WASHIWASHI;
                     };
             int durMs = args.length >= 4 && tryParseInt(args[3]) != null ? tryParseInt(args[3]) : 4_000;
-            triggerNearestAdminEmote(player, phase, durMs);
+            String speciesFilter = args.length >= 5 ? args[4].trim().toUpperCase(Locale.ROOT) : "";
+            triggerNearestAdminEmote(player, phase, durMs, speciesFilter);
             return true;
         }
         if ("clear-demo".equals(action)) {
@@ -576,19 +577,40 @@ public final class PetCommand implements CommandExecutor, TabCompleter {
                 NamedTextColor.GOLD));
     }
 
-    private void triggerNearestAdminEmote(Player player, String phase, int durationMs) {
+    private void triggerNearestAdminEmote(Player player, String phase, int durationMs, String speciesFilter) {
         if (bridge == null) {
             return;
         }
         LivingEntity nearest = null;
         double bestDistSq = Double.MAX_VALUE;
-        for (PetRecord rec : rpgService.registry().petsOf(player.getUniqueId())) {
-            if (rec.inSoul()) {
-                continue;
+        boolean filterSpecies = speciesFilter != null && !speciesFilter.isBlank();
+        if (!filterSpecies) {
+            for (PetRecord rec : rpgService.registry().petsOf(player.getUniqueId())) {
+                if (rec.inSoul()) {
+                    continue;
+                }
+                Entity entity = Bukkit.getEntity(rec.petId());
+                if (entity instanceof LivingEntity living && living.isValid() && !living.isDead()
+                        && living.getWorld().equals(player.getWorld())) {
+                    double d2 = living.getLocation().distanceSquared(player.getLocation());
+                    if (d2 < bestDistSq) {
+                        bestDistSq = d2;
+                        nearest = living;
+                    }
+                }
             }
-            Entity entity = Bukkit.getEntity(rec.petId());
-            if (entity instanceof LivingEntity living && living.isValid() && !living.isDead()
-                    && living.getWorld().equals(player.getWorld())) {
+        }
+        if (nearest == null) {
+            for (Entity entity : player.getNearbyEntities(20.0d, 10.0d, 20.0d)) {
+                if (!(entity instanceof LivingEntity living) || !living.isValid() || living.isDead()) {
+                    continue;
+                }
+                if (!PettableAnimals.isSupportedAnimal(living.getType())) {
+                    continue;
+                }
+                if (filterSpecies && !living.getType().name().equalsIgnoreCase(speciesFilter)) {
+                    continue;
+                }
                 double d2 = living.getLocation().distanceSquared(player.getLocation());
                 if (d2 < bestDistSq) {
                     bestDistSq = d2;
@@ -597,7 +619,7 @@ public final class PetCommand implements CommandExecutor, TabCompleter {
             }
         }
         if (nearest == null) {
-            player.sendMessage(PetGearTexts.plain("近くにペットが見つかりません", NamedTextColor.RED));
+            player.sendMessage(PetGearTexts.plain("近くにペット・どうぶつが見つかりません", NamedTextColor.RED));
             return;
         }
         double prog = PetEmoteWireCodec.PHASE_CLIMAX.equals(phase) ? 1.0d

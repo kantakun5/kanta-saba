@@ -81,6 +81,51 @@ class PetEmoteAndBuildClientTest {
     }
 
     @Test
+    void b206All34AnimalsAndHeightAdaptiveStancesWorkCleanly() {
+        String[] expandedAnimals = {
+            "HORSE", "DONKEY", "MULE", "SKELETON_HORSE", "ZOMBIE_HORSE",
+            "CAMEL", "LLAMA", "TRADER_LLAMA", "STRIDER", "HAPPY_GHAST",
+            "PANDA", "RABBIT", "BEE", "DOLPHIN", "ARMADILLO",
+            "GOAT", "FROG", "SNIFFER", "TURTLE", "POLAR_BEAR",
+            "OCELOT", "NAUTILUS", "SHEEP", "COW", "MOOSHROOM", "PIG", "CHICKEN"
+        };
+        for (String sp : expandedAnimals) {
+            assertTrue(PetEmoteMotionMath.isKnownPettableSpecies(sp), "Known species: " + sp);
+            for (String phase : List.of(PetEmoteCodec.PHASE_SOFT, PetEmoteCodec.PHASE_WASHIWASHI, PetEmoteCodec.PHASE_CLIMAX)) {
+                ActiveEmoteSample sample = new ActiveEmoteSample("p", "mob", sp, phase, 0.85d, 0.55d, 1.0d, 1.55d, true);
+                PetPose pose = PetEmoteMotionMath.evaluatePetPose(sample, false);
+                assertTrue(pose.blend() > 0.9f, sp + " " + phase);
+                assertTrue(Float.isFinite(pose.pitchDeg()) && Float.isFinite(pose.rollDeg()) && Float.isFinite(pose.yawDeg()));
+                assertTrue(Float.isFinite(pose.translateY()) && pose.scaleX() >= 0.85f && pose.scaleX() <= 1.20f);
+            }
+        }
+        assertFalse(PetEmoteMotionMath.isKnownPettableSpecies("ZOMBIE"));
+        assertFalse(PetEmoteMotionMath.isKnownPettableSpecies("VILLAGER"));
+
+        // Height-adaptive player stance: adult Horse (1.6m) -> TALL upright reach; baby foal (0.8m) -> LOW crouch
+        assertEquals(PetEmoteMotionMath.TargetStance.TALL, PetEmoteMotionMath.stanceForHeight(1.6d, "HORSE"));
+        assertEquals(PetEmoteMotionMath.TargetStance.LOW, PetEmoteMotionMath.stanceForHeight(0.8d, "HORSE"));
+        assertEquals(PetEmoteMotionMath.TargetStance.MEDIUM, PetEmoteMotionMath.stanceForHeight(1.25d, "PANDA"));
+
+        ActiveEmoteSample horseWashi = new ActiveEmoteSample("p", "horse", "HORSE", PetEmoteCodec.PHASE_WASHIWASHI, 0.8d, 0.6d, 1.0d, 1.6d, true);
+        PlayerPose tallPose = PetEmoteMotionMath.evaluatePlayer3P(horseWashi, false, PetEmoteMotionMath.TargetStance.TALL);
+        PlayerPose lowPose = PetEmoteMotionMath.evaluatePlayer3P(horseWashi, false, PetEmoteMotionMath.TargetStance.LOW);
+        assertEquals(0.0f, tallPose.bodyTranslateY(), 1e-4f, "TALL mount stance stands upright without crouching");
+        assertTrue(tallPose.rightArmPitch() < lowPose.rightArmPitch(), "TALL arms reach higher toward horse neck than LOW crouch");
+        assertTrue(tallPose.headPitch() < 0.0f, "TALL stance looks level/slightly up at horse");
+
+        // Horse CLIMAX rears upward with pawing front hooves; Panda CLIMAX rolls 360deg
+        ActiveEmoteSample horseClimax = new ActiveEmoteSample("p", "horse", "HORSE", PetEmoteCodec.PHASE_CLIMAX, 1.0d, 0.55d, 1.0d, 1.55d, true);
+        PetPose horsePose = PetEmoteMotionMath.evaluatePetPose(horseClimax, false);
+        assertTrue(horsePose.pitchDeg() > 14.0f, "Horse CLIMAX rears chest/head upward (+XP pitch)");
+        assertTrue(horsePose.limbPaddleAmp() > 0.4f, "Horse CLIMAX lifts & paws front hooves");
+
+        ActiveEmoteSample pandaClimax = new ActiveEmoteSample("p", "panda", "PANDA", PetEmoteCodec.PHASE_CLIMAX, 1.0d, 0.55d, 1.0d, 1.55d, true);
+        PetPose pandaPose = PetEmoteMotionMath.evaluatePetPose(pandaClimax, false);
+        assertTrue(pandaPose.rollDeg() > 90.0f, "Panda CLIMAX performs roly-poly roll");
+    }
+
+    @Test
     void clientCatalogHas24NodesAnd8Accessories() {
         assertEquals(3, PetBuildClientCatalog.PATHS.size());
         assertEquals(24, PetBuildClientCatalog.NODES.size());

@@ -112,6 +112,14 @@ public final class PetUiBotScenario {
         B201_EMOTE_1P_DUAL_POSE,
         B201_EMOTE_1P_DUAL_SHOT,
         B201_EMOTE_1P_ANIM,
+        B206_HORSE_WASHI_POSE,
+        B206_HORSE_WASHI_SHOT,
+        B206_HORSE_ANIM_WASHI,
+        B206_HORSE_ANIM_CLIMAX,
+        B206_HORSE_CLIMAX_POSE,
+        B206_HORSE_CLIMAX_SHOT,
+        B206_PANDA_CLIMAX_POSE,
+        B206_PANDA_CLIMAX_SHOT,
         B201_ANIM_FLUSH,
         CLEAN_FRAME_WAIT,
         CLEANUP,
@@ -277,6 +285,14 @@ public final class PetUiBotScenario {
             case B201_EMOTE_1P_DUAL_POSE -> tickB201Emote1pDualPose(client);
             case B201_EMOTE_1P_DUAL_SHOT -> tickB201Emote1pDualShot(client, now);
             case B201_EMOTE_1P_ANIM -> tickB201Emote1pAnim(client);
+            case B206_HORSE_WASHI_POSE -> tickB206HorseWashiPose(client);
+            case B206_HORSE_WASHI_SHOT -> tickB206HorseWashiShot(client, now);
+            case B206_HORSE_ANIM_WASHI -> tickB206HorseAnimWashi(client);
+            case B206_HORSE_ANIM_CLIMAX -> tickB206HorseAnimClimax(client);
+            case B206_HORSE_CLIMAX_POSE -> tickB206HorseClimaxPose(client);
+            case B206_HORSE_CLIMAX_SHOT -> tickB206HorseClimaxShot(client, now);
+            case B206_PANDA_CLIMAX_POSE -> tickB206PandaClimaxPose(client);
+            case B206_PANDA_CLIMAX_SHOT -> tickB206PandaClimaxShot(client, now);
             case B201_ANIM_FLUSH -> tickB201AnimFlush();
             case CLEAN_FRAME_WAIT -> tickCleanFrameWait(client);
             case CLEANUP -> tickCleanup(client);
@@ -1239,7 +1255,7 @@ public final class PetUiBotScenario {
             phase = Phase.B201_EMOTE_1P_ANIM;
         } else {
             tickWait = 2;
-            phase = Phase.CLEANUP;
+            phase = Phase.B206_HORSE_WASHI_POSE;
         }
     }
 
@@ -1251,7 +1267,124 @@ public final class PetUiBotScenario {
         captureAnimFrame(client, "anim-1p", animFrameIdx++);
         if (animFrameIdx >= B201_ANIM_1P_TOTAL_FRAMES) {
             subTicks = 0;
+            tickWait = 2;
+            phase = Phase.B206_HORSE_WASHI_POSE;
+        }
+    }
+
+    private void tickB206HorseWashiPose(Minecraft client) {
+        client.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+        if (client.player != null) {
+            selectEmptyHotbarSlot(client.player);
+        }
+        // Move all previous demo pets far out of camera view & vanish any prior demo mob without death smoke
+        sendCommand(client, "tp @e[type=minecraft:wolf,distance=..30] 10040 150 10000");
+        sendCommand(client, "tp @e[type=minecraft:allay,distance=..30] 10040 152 10000");
+        sendCommand(client, "tp @e[tag=fugu_pet_demo,distance=..40] 10040 -120 10000");
+        sendCommand(client, "kill @e[tag=fugu_pet_demo]");
+        // Side-by-side 3/4 framing: player stands upright on right-center (z=10001.2, yaw=-90 facing camera +X),
+        // while horse stands cleanly to the left (z=10002.75, yaw=-135 crisp 3/4 angle) so the horse's head/neck
+        // sits beside the player's raised hands WITHOUT occluding the player's face/hands, and CLIMAX rear-up
+        // front hooves stay cleanly separated from the player's legs with zero clipping.
+        sendCommand(client, "tp @s 10000.5 150 10001.2 -90 -14");
+        sendCommand(
+                client,
+                "summon minecraft:horse 10000.70 150 10002.75 {NoAI:1b,Tame:1b,Variant:258,Rotation:[-135f,0f],Tags:[\"fugu_pet_demo\"]}");
+        sendCommand(client, "pet admin emote washiwashi 6000 HORSE");
+        subTicks = 0;
+        tickWait = 6;
+        phase = Phase.B206_HORSE_WASHI_SHOT;
+    }
+
+    private void tickB206HorseWashiShot(Minecraft client, long now) {
+        if (!waitForEmotePhase(client, PetEmoteCodec.PHASE_WASHIWASHI, 0.55d)) {
+            return;
+        }
+        prepareCleanFrame(client);
+        captureScreenshot(client, "18-pet-b206-horse-3p-petting.png");
+        recordPass("pet_b206_horse_3p_petting", "3P standing TALL-stance two-handed horse neck petting", now);
+        subTicks = 0;
+        if (b201AnimEnabled) {
+            animFrameIdx = 0;
+            tickWait = 0;
+            phase = Phase.B206_HORSE_ANIM_WASHI;
+        } else {
+            tickWait = 2;
+            phase = Phase.B206_HORSE_CLIMAX_POSE;
+        }
+    }
+
+    private void tickB206HorseAnimWashi(Minecraft client) {
+        prepareCleanFrame(client);
+        if (pendingAnimWrites.get() >= B201_ANIM_MAX_PENDING) {
+            return;
+        }
+        captureAnimFrame(client, "anim-horse", animFrameIdx++);
+        if (animFrameIdx >= B201_ANIM_3P_WASHI_FRAMES) {
+            sendCommand(client, "pet admin emote climax 6000 HORSE");
+            phase = Phase.B206_HORSE_ANIM_CLIMAX;
+        }
+    }
+
+    private void tickB206HorseAnimClimax(Minecraft client) {
+        prepareCleanFrame(client);
+        if (pendingAnimWrites.get() >= B201_ANIM_MAX_PENDING) {
+            return;
+        }
+        captureAnimFrame(client, "anim-horse", animFrameIdx++);
+        if (animFrameIdx >= B201_ANIM_3P_TOTAL_FRAMES) {
+            subTicks = 0;
+            tickWait = 0;
+            phase = Phase.B206_HORSE_CLIMAX_SHOT;
+        }
+    }
+
+    private void tickB206HorseClimaxPose(Minecraft client) {
+        sendCommand(client, "pet admin emote climax 6000 HORSE");
+        subTicks = 0;
+        tickWait = 6;
+        phase = Phase.B206_HORSE_CLIMAX_SHOT;
+    }
+
+    private void tickB206HorseClimaxShot(Minecraft client, long now) {
+        if (!waitForEmotePhase(client, PetEmoteCodec.PHASE_CLIMAX, 0.55d)) {
+            return;
+        }
+        prepareCleanFrame(client);
+        captureScreenshot(client, "19-pet-b206-horse-3p-climax.png");
+        recordPass("pet_b206_horse_3p_climax", "3P horse proud rear-up + front hoof pawing + hearts", now);
+        subTicks = 0;
+        tickWait = 2;
+        phase = Phase.B206_PANDA_CLIMAX_POSE;
+    }
+
+    private void tickB206PandaClimaxPose(Minecraft client) {
+        // Teleport horse out of sight BEFORE killing so zero dying corpse or smoke appears in Panda shot!
+        sendCommand(client, "tp @e[tag=fugu_pet_demo,distance=..40] 10040 -120 10000");
+        sendCommand(client, "kill @e[tag=fugu_pet_demo]");
+        sendCommand(client, "tp @s 10000.5 150 10001.2 -90 -14");
+        sendCommand(
+                client,
+                "summon minecraft:panda 10001.55 150 10001.95 {NoAI:1b,MainGene:\"playful\",HiddenGene:\"playful\",Rotation:[-145f,0f],Tags:[\"fugu_pet_demo\"]}");
+        sendCommand(client, "pet admin emote climax 6000 PANDA");
+        subTicks = 0;
+        tickWait = 8;
+        phase = Phase.B206_PANDA_CLIMAX_SHOT;
+    }
+
+    private void tickB206PandaClimaxShot(Minecraft client, long now) {
+        if (!waitForEmotePhase(client, PetEmoteCodec.PHASE_CLIMAX, 0.50d)) {
+            return;
+        }
+        prepareCleanFrame(client);
+        captureScreenshot(client, "20-pet-b206-panda-3p-roll.png");
+        recordPass("pet_b206_panda_3p_roll", "3P panda playful roly-poly roll + hearts", now);
+        subTicks = 0;
+        if (b201AnimEnabled) {
             phase = Phase.B201_ANIM_FLUSH;
+        } else {
+            tickWait = 2;
+            phase = Phase.CLEANUP;
         }
     }
 
@@ -1277,7 +1410,8 @@ public final class PetUiBotScenario {
         if (sample != null
                 && sample.isActive()
                 && expectedPhase.equals(sample.phase())
-                && sample.ageSec() >= minAgeSec) {
+                && sample.ageSec() >= minAgeSec
+                && subTicks >= 2) {
             return true;
         }
         subTicks++;
@@ -1318,6 +1452,7 @@ public final class PetUiBotScenario {
         if (client.gui.screen() != null) {
             client.gui.setScreen(null);
         }
+        sendCommand(client, "kill @e[tag=fugu_pet_demo,distance=..40]");
         sendCommand(client, "pet admin clear-demo");
         cleanupGardenStage(client);
         tickWait = 8;
@@ -1774,6 +1909,7 @@ public final class PetUiBotScenario {
             if (client.gui != null && client.gui.screen() != null) {
                 client.gui.setScreen(null);
             }
+            client.getConnection().sendCommand("kill @e[tag=fugu_pet_demo,distance=..40]");
             client.getConnection().sendCommand("pet admin clear-demo");
             cleanupGardenStage(client);
         } catch (Throwable ignored) {

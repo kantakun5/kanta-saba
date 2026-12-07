@@ -38,8 +38,30 @@ public final class PetEmoteRuntime {
             return null;
         }
         ensureMotionSettingsLoaded();
-        PlayerPose pose = PetEmoteMotionMath.evaluatePlayer3P(sample, FovClientSettings.reduceMotion());
+        PetEmoteMotionMath.TargetStance stance = resolveTargetStance(sample);
+        PlayerPose pose =
+                PetEmoteMotionMath.evaluatePlayer3P(sample, FovClientSettings.reduceMotion(), stance);
         return pose.blend() > 0.001f ? pose : null;
+    }
+
+    private static PetEmoteMotionMath.TargetStance resolveTargetStance(ActiveEmoteSample sample) {
+        Minecraft client = Minecraft.getInstance();
+        if (client != null && client.level != null && sample.petEntityUuid() != null && !sample.petEntityUuid().isBlank()) {
+            UUID targetUuid;
+            try {
+                targetUuid = UUID.fromString(sample.petEntityUuid().trim());
+            } catch (IllegalArgumentException ignored) {
+                targetUuid = null;
+            }
+            if (targetUuid != null) {
+                for (Entity entity : client.level.entitiesForRendering()) {
+                    if (entity != null && entity.isAlive() && targetUuid.equals(entity.getUUID())) {
+                        return PetEmoteMotionMath.stanceForHeight(entity.getBbHeight(), sample.species());
+                    }
+                }
+            }
+        }
+        return PetEmoteMotionMath.defaultStanceForSpecies(sample.species());
     }
 
     public static PetRenderData samplePetData(UUID entityId) {
@@ -108,7 +130,7 @@ public final class PetEmoteRuntime {
                     client.gameRenderer != null && client.gameRenderer.mainCamera() != null
                             ? client.gameRenderer.mainCamera().position()
                             : (client.player != null ? client.player.getEyePosition() : null);
-            double baseH = Math.max(0.55d, Math.min(1.10d, entity.getBbHeight() * 0.90d));
+            double baseH = Math.max(0.55d, Math.min(2.60d, entity.getBbHeight() * 0.85d));
             double awayX = 0.0d;
             double awayZ = 1.0d;
             if (camPos != null) {
@@ -148,8 +170,17 @@ public final class PetEmoteRuntime {
                             client.level.addParticle(ParticleTypes.NOTE, gx, gy + 0.15d, gz, rng.nextDouble(), 0.0d, 0.0d);
                         } else if ("ALLAY".equals(sp)) {
                             client.level.addParticle(ParticleTypes.END_ROD, gx, gy + 0.10d, gz, 0.0d, 0.03d, 0.0d);
-                        } else if ("AXOLOTL".equals(sp) || "TROPICAL_FISH".equals(sp)) {
+                        } else if ("AXOLOTL".equals(sp)
+                                || "TROPICAL_FISH".equals(sp)
+                                || "DOLPHIN".equals(sp)
+                                || "TURTLE".equals(sp)
+                                || "FROG".equals(sp)
+                                || "NAUTILUS".equals(sp)) {
                             client.level.addParticle(ParticleTypes.SPLASH, gx, gy - 0.10d, gz, 0.0d, 0.04d, 0.0d);
+                        } else if ("BEE".equals(sp)) {
+                            client.level.addParticle(ParticleTypes.FALLING_NECTAR, gx, gy + 0.05d, gz, 0.0d, 0.01d, 0.0d);
+                        } else if ("HAPPY_GHAST".equals(sp)) {
+                            client.level.addParticle(ParticleTypes.CLOUD, gx, gy + 0.05d, gz, 0.0d, 0.02d, 0.0d);
                         }
                     }
                 }
