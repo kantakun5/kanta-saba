@@ -8,6 +8,9 @@ import dev.fugu.companion.client.combat.CombatHudLayout.HudPart;
 import dev.fugu.companion.client.combat.CombatHudLayout.HudPartConfig;
 import dev.fugu.companion.client.combat.CombatHudLayout.ScreenRect;
 import dev.fugu.companion.client.combat.CombatHudState;
+import dev.fugu.companion.client.pet.PetBackAccessorySnapshot;
+import dev.fugu.companion.client.pet.PetBackAccessorySnapshot.BackEntry;
+import dev.fugu.companion.client.pet.PetBackAccessoryState;
 import dev.fugu.companion.client.pet.PetClientState;
 import dev.fugu.companion.client.pet.PetEmoteCodec;
 import dev.fugu.companion.client.pet.PetEmoteState;
@@ -120,6 +123,18 @@ public final class PetUiBotScenario {
         B206_HORSE_CLIMAX_SHOT,
         B206_PANDA_CLIMAX_POSE,
         B206_PANDA_CLIMAX_SHOT,
+        B207_CARRY_WOLF_SETUP,
+        B207_CARRY_WOLF_WAIT,
+        B207_CARRY_WOLF_FRONT_SHOT,
+        B207_CARRY_WOLF_ANIM,
+        B207_CARRY_WOLF_CLOSE_POSE,
+        B207_CARRY_WOLF_CLOSE_SHOT,
+        B207_CARRY_WOLF_1P_POSE,
+        B207_CARRY_WOLF_1P_SHOT,
+        B207_CARRY_ALLAY_SETUP,
+        B207_CARRY_ALLAY_WAIT,
+        B207_CARRY_ALLAY_SHOT,
+        B207_CARRY_DISMOUNT_WAIT,
         B201_ANIM_FLUSH,
         CLEAN_FRAME_WAIT,
         CLEANUP,
@@ -143,6 +158,7 @@ public final class PetUiBotScenario {
     private static final int B201_ANIM_3P_WASHI_FRAMES = 26;
     private static final int B201_ANIM_3P_TOTAL_FRAMES = 70;
     private static final int B201_ANIM_1P_TOTAL_FRAMES = 46;
+    private static final int B207_ANIM_CARRY_TOTAL_FRAMES = 48;
     private static final int B201_ANIM_MAX_PENDING = 12;
 
     private final AtomicBoolean screenshotInFlight = new AtomicBoolean(false);
@@ -167,6 +183,7 @@ public final class PetUiBotScenario {
     private int failFlushTicks = -1;
 
     private String pochiPetId = "";
+    private String lunaPetId = "";
     private int hudEntriesObserved;
     private int petsObserved;
     private int soulPetsObserved;
@@ -293,6 +310,18 @@ public final class PetUiBotScenario {
             case B206_HORSE_CLIMAX_SHOT -> tickB206HorseClimaxShot(client, now);
             case B206_PANDA_CLIMAX_POSE -> tickB206PandaClimaxPose(client);
             case B206_PANDA_CLIMAX_SHOT -> tickB206PandaClimaxShot(client, now);
+            case B207_CARRY_WOLF_SETUP -> tickB207CarryWolfSetup(client);
+            case B207_CARRY_WOLF_WAIT -> tickB207CarryWolfWait(client);
+            case B207_CARRY_WOLF_FRONT_SHOT -> tickB207CarryWolfFrontShot(client, now);
+            case B207_CARRY_WOLF_ANIM -> tickB207CarryWolfAnim(client);
+            case B207_CARRY_WOLF_CLOSE_POSE -> tickB207CarryWolfClosePose(client);
+            case B207_CARRY_WOLF_CLOSE_SHOT -> tickB207CarryWolfCloseShot(client, now);
+            case B207_CARRY_WOLF_1P_POSE -> tickB207CarryWolf1pPose(client);
+            case B207_CARRY_WOLF_1P_SHOT -> tickB207CarryWolf1pShot(client, now);
+            case B207_CARRY_ALLAY_SETUP -> tickB207CarryAllaySetup(client);
+            case B207_CARRY_ALLAY_WAIT -> tickB207CarryAllayWait(client);
+            case B207_CARRY_ALLAY_SHOT -> tickB207CarryAllayShot(client, now);
+            case B207_CARRY_DISMOUNT_WAIT -> tickB207CarryDismountWait(client, now);
             case B201_ANIM_FLUSH -> tickB201AnimFlush();
             case CLEAN_FRAME_WAIT -> tickCleanFrameWait(client);
             case CLEANUP -> tickCleanup(client);
@@ -1277,11 +1306,12 @@ public final class PetUiBotScenario {
         if (client.player != null) {
             selectEmptyHotbarSlot(client.player);
         }
-        // Move all previous demo pets far out of camera view & vanish any prior demo mob without death smoke
-        sendCommand(client, "tp @e[type=minecraft:wolf,distance=..30] 10040 150 10000");
-        sendCommand(client, "tp @e[type=minecraft:allay,distance=..30] 10040 152 10000");
-        sendCommand(client, "tp @e[tag=fugu_pet_demo,distance=..40] 10040 -120 10000");
-        sendCommand(client, "kill @e[tag=fugu_pet_demo]");
+        // Park demo pets safely on solid grass behind the garden hedge (well out of camera view, within 20m)
+        sendCommand(client, "tp @e[type=minecraft:wolf,distance=..30] 9986 150 9986");
+        sendCommand(client, "tp @e[type=minecraft:allay,distance=..30] 9986 152 9988");
+        sendCommand(client, "data merge entity @e[type=minecraft:allay,distance=..35,limit=1] {NoAI:1b}");
+        sendCommand(client, "tp @e[tag=fugu_b206_animal,distance=..40] 10040 -120 10000");
+        sendCommand(client, "kill @e[tag=fugu_b206_animal]");
         // Side-by-side 3/4 framing: player stands upright on right-center (z=10001.2, yaw=-90 facing camera +X),
         // while horse stands cleanly to the left (z=10002.75, yaw=-135 crisp 3/4 angle) so the horse's head/neck
         // sits beside the player's raised hands WITHOUT occluding the player's face/hands, and CLIMAX rear-up
@@ -1289,7 +1319,7 @@ public final class PetUiBotScenario {
         sendCommand(client, "tp @s 10000.5 150 10001.2 -90 -14");
         sendCommand(
                 client,
-                "summon minecraft:horse 10000.70 150 10002.75 {NoAI:1b,Tame:1b,Variant:258,Rotation:[-135f,0f],Tags:[\"fugu_pet_demo\"]}");
+                "summon minecraft:horse 10000.70 150 10002.75 {NoAI:1b,Tame:1b,Variant:258,Rotation:[-135f,0f],Tags:[\"fugu_pet_demo\",\"fugu_b206_animal\"]}");
         sendCommand(client, "pet admin emote washiwashi 6000 HORSE");
         subTicks = 0;
         tickWait = 6;
@@ -1360,12 +1390,12 @@ public final class PetUiBotScenario {
 
     private void tickB206PandaClimaxPose(Minecraft client) {
         // Teleport horse out of sight BEFORE killing so zero dying corpse or smoke appears in Panda shot!
-        sendCommand(client, "tp @e[tag=fugu_pet_demo,distance=..40] 10040 -120 10000");
-        sendCommand(client, "kill @e[tag=fugu_pet_demo]");
+        sendCommand(client, "tp @e[tag=fugu_b206_animal,distance=..40] 10040 -120 10000");
+        sendCommand(client, "kill @e[tag=fugu_b206_animal]");
         sendCommand(client, "tp @s 10000.5 150 10001.2 -90 -14");
         sendCommand(
                 client,
-                "summon minecraft:panda 10001.55 150 10001.95 {NoAI:1b,MainGene:\"playful\",HiddenGene:\"playful\",Rotation:[-145f,0f],Tags:[\"fugu_pet_demo\"]}");
+                "summon minecraft:panda 10001.55 150 10001.95 {NoAI:1b,MainGene:\"playful\",HiddenGene:\"playful\",Rotation:[-145f,0f],Tags:[\"fugu_pet_demo\",\"fugu_b206_animal\"]}");
         sendCommand(client, "pet admin emote climax 6000 PANDA");
         subTicks = 0;
         tickWait = 8;
@@ -1379,6 +1409,239 @@ public final class PetUiBotScenario {
         prepareCleanFrame(client);
         captureScreenshot(client, "20-pet-b206-panda-3p-roll.png");
         recordPass("pet_b206_panda_3p_roll", "3P panda playful roly-poly roll + hearts", now);
+        subTicks = 0;
+        tickWait = 2;
+        phase = Phase.B207_CARRY_WOLF_SETUP;
+    }
+
+    private void tickB207CarryWolfSetup(Minecraft client) {
+        PetEmoteState.get().clearAll();
+        sendCommand(client, "tp @e[tag=fugu_b206_animal,distance=..40] 10040 -120 10000");
+        sendCommand(client, "kill @e[tag=fugu_b206_animal]");
+        // Bring ポチ cleanly back from the grass holding spot behind the hedge
+        sendCommand(client, "tp @s 10000.5 150 10001.2 180 -6");
+        sendCommand(client, "tp @e[type=minecraft:wolf,distance=..60,limit=1] 10000.5 150 10000.0");
+        sendCommand(client, "tp @e[type=minecraft:allay,distance=..60,limit=1] 9986 152 9988");
+        if (client.player != null) {
+            selectEmptyHotbarSlot(client.player);
+        }
+        client.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+        sendCommand(client, "pet");
+        PetSnapshot snap = PetClientState.get().snapshot();
+        PetEntry luna = findPetByName(snap, "ルナ");
+        if (luna != null) {
+            lunaPetId = luna.id();
+        }
+        subTicks = 0;
+        tickWait = 4;
+        phase = Phase.B207_CARRY_WOLF_WAIT;
+    }
+
+    private void tickB207CarryWolfWait(Minecraft client) {
+        if (client.player == null) {
+            return;
+        }
+        Optional<BackEntry> opt = PetBackAccessoryState.get().entryForPlayer(client.player.getUUID());
+        boolean cradleReady =
+                opt.isPresent()
+                        && PetBackAccessorySnapshot.isFrontCradle(opt.get().carrierStyle())
+                        && PetBackAccessorySnapshot.SPECIES_WOLF.equals(opt.get().species());
+        boolean suppressed =
+                !pochiPetId.isBlank()
+                        && PetBackAccessoryState.get().shouldSuppressWorldEntity(java.util.UUID.fromString(pochiPetId));
+        if (!cradleReady || !suppressed) {
+            if (client.gui.screen() instanceof PetTerminalScreen) {
+                if (subTicks == 0 || subTicks == 20 || subTicks == 40) {
+                    PetNetworking.carry(pochiPetId, PetClientState.get().snapshot().generation());
+                }
+            } else if (subTicks == 15) {
+                sendCommand(client, "pet");
+            }
+            subTicks++;
+            if (subTicks > 90) {
+                throw new IllegalStateException(
+                        "B-207 FRONT_CRADLE wolf did not activate (entry=" + opt + ", suppressed=" + suppressed + ")");
+            }
+            return;
+        }
+        if (client.gui.screen() != null) {
+            closeCurrentScreen(client);
+            tickWait = 3;
+            return;
+        }
+        subTicks = 0;
+        startCleanWait(client, Phase.B207_CARRY_WOLF_FRONT_SHOT);
+    }
+
+    private void tickB207CarryWolfFrontShot(Minecraft client, long now) {
+        if (client.gui.screen() != null) {
+            closeCurrentScreen(client);
+            tickWait = 2;
+            return;
+        }
+        prepareCleanFrame(client);
+        captureScreenshot(client, "21-pet-b207-carry-3p-front.png");
+        recordPass("pet_b207_carry_3p_front", "3P two-armed front-cradle Wolf hug (head-ride suppressed)", now);
+        subTicks = 0;
+        if (b201AnimEnabled) {
+            animFrameIdx = 0;
+            tickWait = 0;
+            phase = Phase.B207_CARRY_WOLF_ANIM;
+        } else {
+            tickWait = 2;
+            phase = Phase.B207_CARRY_WOLF_CLOSE_POSE;
+        }
+    }
+
+    private void tickB207CarryWolfAnim(Minecraft client) {
+        prepareCleanFrame(client);
+        if (pendingAnimWrites.get() >= B201_ANIM_MAX_PENDING) {
+            return;
+        }
+        // Gentle 3/4 breathing sway (small 12deg arc keeps Animated WebP crisp & lightweight on mobile!)
+        if (client.player != null) {
+            float angle = 172.0f + (float) Math.sin(animFrameIdx * Math.PI * 2.0 / B207_ANIM_CARRY_TOTAL_FRAMES) * 12.0f;
+            client.player.setYRot(angle);
+            client.player.setXRot(-5.0f);
+        }
+        captureAnimFrame(client, "anim-carry", animFrameIdx++);
+        if (animFrameIdx >= B207_ANIM_CARRY_TOTAL_FRAMES) {
+            subTicks = 0;
+            tickWait = 2;
+            phase = Phase.B207_CARRY_WOLF_CLOSE_POSE;
+        }
+    }
+
+    private void tickB207CarryWolfClosePose(Minecraft client) {
+        // Cozy sneak crouch-hug at slight 3/4 angle showing both forearms wrapping wolf & collar clearly
+        if (client.player != null) {
+            client.player.setYRot(148.0f);
+            client.player.setXRot(-12.0f);
+        }
+        client.options.keyShift.setDown(true);
+        subTicks = 0;
+        startCleanWait(client, Phase.B207_CARRY_WOLF_CLOSE_SHOT);
+    }
+
+    private void tickB207CarryWolfCloseShot(Minecraft client, long now) {
+        prepareCleanFrame(client);
+        captureScreenshot(client, "22-pet-b207-carry-3p-close.png");
+        recordPass("pet_b207_carry_3p_close", "3P 3/4 crouch-hug profile cradling Wolf", now);
+        client.options.keyShift.setDown(false);
+        subTicks = 0;
+        tickWait = 2;
+        phase = Phase.B207_CARRY_WOLF_1P_POSE;
+    }
+
+    private void tickB207CarryWolf1pPose(Minecraft client) {
+        client.options.setCameraType(CameraType.FIRST_PERSON);
+        if (client.player != null) {
+            selectEmptyHotbarSlot(client.player);
+        }
+        sendCommand(client, "tp @s 10000.5 150 10001.2 0 4");
+        subTicks = 0;
+        startCleanWait(client, Phase.B207_CARRY_WOLF_1P_SHOT);
+    }
+
+    private void tickB207CarryWolf1pShot(Minecraft client, long now) {
+        prepareCleanFrame(client);
+        captureScreenshot(client, "23-pet-b207-carry-1p-cradle.png");
+        recordPass("pet_b207_carry_1p_cradle", "1P bare-hands cradling arms + Wolf peeking cleanly below crosshair", now);
+        subTicks = 0;
+        tickWait = 2;
+        phase = Phase.B207_CARRY_ALLAY_SETUP;
+    }
+
+    private void tickB207CarryAllaySetup(Minecraft client) {
+        sendCommand(client, "tp @e[type=minecraft:allay,distance=..60,limit=1] 10000.5 151 10000.2");
+        sendCommand(client, "tp @s 10000.5 150 10001.2 180 -6");
+        client.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+        sendCommand(client, "pet");
+        subTicks = 0;
+        tickWait = 4;
+        phase = Phase.B207_CARRY_ALLAY_WAIT;
+    }
+
+    private void tickB207CarryAllayWait(Minecraft client) {
+        if (client.player == null) {
+            return;
+        }
+        if (lunaPetId.isBlank()) {
+            PetEntry luna = findPetByName(PetClientState.get().snapshot(), "ルナ");
+            if (luna != null) {
+                lunaPetId = luna.id();
+            }
+        }
+        if (lunaPetId.isBlank()) {
+            throw new IllegalStateException("Could not resolve ルナ petId for B-207 Allay cradle shot");
+        }
+        Optional<BackEntry> opt = PetBackAccessoryState.get().entryForPlayer(client.player.getUUID());
+        boolean ready =
+                opt.isPresent()
+                        && PetBackAccessorySnapshot.isFrontCradle(opt.get().carrierStyle())
+                        && PetBackAccessorySnapshot.SPECIES_ALLAY.equals(opt.get().species());
+        if (!ready) {
+            if (client.gui.screen() instanceof PetTerminalScreen) {
+                if (opt.isPresent() && PetBackAccessorySnapshot.SPECIES_WOLF.equals(opt.get().species())) {
+                    if (subTicks % 12 == 0) {
+                        PetNetworking.dismount(PetClientState.get().snapshot().generation());
+                    }
+                } else if (subTicks % 12 == 0) {
+                    sendCommand(client, "tp @e[type=minecraft:wolf,distance=..30] 9986 150 9986");
+                    PetNetworking.carry(lunaPetId, PetClientState.get().snapshot().generation());
+                }
+            } else if (subTicks == 15) {
+                sendCommand(client, "pet");
+            }
+            subTicks++;
+            if (subTicks > 100) {
+                throw new IllegalStateException("B-207 FRONT_CRADLE Allay did not activate (entry=" + opt + ")");
+            }
+            return;
+        }
+        if (client.gui.screen() != null) {
+            closeCurrentScreen(client);
+            tickWait = 3;
+            return;
+        }
+        subTicks = 0;
+        startCleanWait(client, Phase.B207_CARRY_ALLAY_SHOT);
+    }
+
+    private void tickB207CarryAllayShot(Minecraft client, long now) {
+        if (client.gui.screen() != null) {
+            closeCurrentScreen(client);
+            tickWait = 2;
+            return;
+        }
+        prepareCleanFrame(client);
+        captureScreenshot(client, "24-pet-b207-carry-allay-3p.png");
+        recordPass("pet_b207_carry_allay_3p", "3P two-handed front-cradle glowing Allay", now);
+        sendCommand(client, "pet");
+        subTicks = 0;
+        tickWait = 4;
+        phase = Phase.B207_CARRY_DISMOUNT_WAIT;
+    }
+
+    private void tickB207CarryDismountWait(Minecraft client, long now) {
+        if (client.player != null && PetBackAccessoryState.get().entryForPlayer(client.player.getUUID()).isPresent()) {
+            if (client.gui.screen() instanceof PetTerminalScreen) {
+                if (subTicks % 12 == 0) {
+                    PetNetworking.dismount(PetClientState.get().snapshot().generation());
+                }
+            } else if (subTicks == 15) {
+                sendCommand(client, "pet");
+            }
+            subTicks++;
+            if (subTicks > 70) {
+                throw new IllegalStateException("B-207 dismount did not clear FRONT_CRADLE state");
+            }
+            return;
+        }
+        if (client.gui.screen() != null) {
+            closeCurrentScreen(client);
+        }
+        recordPass("pet_b207_carry_dismount", "dismount cleared FRONT_CRADLE cleanly", now);
         subTicks = 0;
         if (b201AnimEnabled) {
             phase = Phase.B201_ANIM_FLUSH;

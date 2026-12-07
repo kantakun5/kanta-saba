@@ -60,6 +60,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
+import org.bukkit.event.entity.EntityDismountEvent;
 import org.bukkit.event.entity.EntityRemoveEvent;
 import org.bukkit.event.entity.EntityTameEvent;
 import org.bukkit.event.entity.EntityTargetLivingEntityEvent;
@@ -1243,6 +1244,9 @@ public final class PetRpgService implements Listener {
         if (owner == null || petId == null) {
             return new ActionResult(false, "ペットが見つかりません");
         }
+        if (!owner.isOnline() || owner.isDead() || owner.getGameMode() == org.bukkit.GameMode.SPECTATOR) {
+            return new ActionResult(false, "現在は抱っこできません");
+        }
         PetRecord record = ownedRecord(owner.getUniqueId(), petId);
         if (record == null || record.inSoul()) {
             return new ActionResult(false, "抱っこできるペットが見つかりません");
@@ -1256,10 +1260,17 @@ public final class PetRpgService implements Listener {
         }
         if (owner.getPassengers().contains(pet)) {
             owner.removePassenger(pet);
+            if (pet instanceof Wolf wolf) {
+                visualService.syncWolfFromStore(wolf);
+            }
+            visualService.notifyBackAccessoryChanged(owner.getWorld());
             return new ActionResult(true, record.name() + " を下ろしました");
         }
         if (visualService.isInBackpack(pet) || visualService.backpackPetOf(owner.getUniqueId()) != null) {
             visualService.stopBackpack(owner);
+            if (visualService.isInBackpack(pet)) {
+                visualService.stopBackpackByPet(petId, pet);
+            }
         }
         if (!owner.getPassengers().isEmpty()) {
             return new ActionResult(false, "すでに別のペットを抱っこしています（Shift+F で下ろせます）");
@@ -1274,6 +1285,19 @@ public final class PetRpgService implements Listener {
         if (!owner.addPassenger(pet)) {
             return new ActionResult(false, "抱っこできませんでした");
         }
+        if (pet instanceof Wolf wolf) {
+            visualService.removeWolfDisplay(wolf.getUniqueId());
+        } else if (pet instanceof Axolotl axolotl) {
+            axolotl.setPlayingDead(false);
+            axolotl.setRemainingAir(axolotl.getMaximumAir());
+        } else if (pet instanceof LivingEntity living && living.getType() == EntityType.TROPICAL_FISH) {
+            living.setRemainingAir(living.getMaximumAir());
+        }
+        if (pet.getFireTicks() > 0) {
+            pet.setFireTicks(0);
+        }
+        playCarryCuddleFx(owner, pet.getType());
+        visualService.notifyBackAccessoryChanged(owner.getWorld());
         return new ActionResult(true, record.name() + " を抱っこしました（Shift+F で下ろす）");
     }
 
@@ -1315,10 +1339,15 @@ public final class PetRpgService implements Listener {
             return new ActionResult(false, "");
         }
         boolean any = false;
+        boolean removedPassenger = false;
         if (!owner.getPassengers().isEmpty()) {
             for (Entity passenger : List.copyOf(owner.getPassengers())) {
                 owner.removePassenger(passenger);
+                if (passenger instanceof Wolf wolf) {
+                    visualService.syncWolfFromStore(wolf);
+                }
                 any = true;
+                removedPassenger = true;
             }
         }
         if (visualService.stopBackpack(owner)) {
@@ -1326,6 +1355,9 @@ public final class PetRpgService implements Listener {
         }
         if (!any) {
             return new ActionResult(false, "抱っこ・リュック中のペットはいません");
+        }
+        if (removedPassenger) {
+            visualService.notifyBackAccessoryChanged(owner.getWorld());
         }
         registryStore.saveAsync();
         return new ActionResult(true, "ペットを下ろしました");
@@ -1549,10 +1581,16 @@ public final class PetRpgService implements Listener {
         if (player == null || !player.isOnline() || carried == null || carried.isEmpty()) {
             return;
         }
+        boolean remounted = false;
         for (LivingEntity pet : carried) {
             if (pet != null && pet.isValid() && !pet.isDead() && player.getWorld().equals(pet.getWorld())) {
-                player.addPassenger(pet);
+                if (player.addPassenger(pet)) {
+                    remounted = true;
+                }
             }
+        }
+        if (remounted) {
+            visualService.notifyBackAccessoryChanged(player.getWorld());
         }
     }
 
@@ -1604,6 +1642,12 @@ public final class PetRpgService implements Listener {
                 player.addPassenger(passenger);
                 moved.add(passenger.getUniqueId());
             }
+        }
+        if (!moved.isEmpty()) {
+            if (from != null && from.getWorld() != null && !from.getWorld().equals(to.getWorld())) {
+                visualService.notifyBackAccessoryChanged(from.getWorld());
+            }
+            visualService.notifyBackAccessoryChanged(to.getWorld());
         }
         if (from == null || from.getWorld() == null) {
             return;
@@ -1888,8 +1932,20 @@ public final class PetRpgService implements Listener {
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onBackpackPetDamage(EntityDamageEvent event) {
-        if (visualService.isInBackpack(event.getEntity())) {
+        Entity victim = event.getEntity();
+        if (visualService.isInBackpack(victim)) {
             event.setCancelled(true);
+            return;
+        }
+        if (victim instanceof LivingEntity living
+                && living.getVehicle() instanceof Player owner
+                && isOwnedContractPet(living, owner.getUniqueId())) {
+            EntityDamageEvent.DamageCause cause = event.getCause();
+            if (cause != EntityDamageEvent.DamageCause.VOID
+                    && cause != EntityDamageEvent.DamageCause.KILL
+                    && cause != EntityDamageEvent.DamageCause.SUICIDE) {
+                event.setCancelled(true);
+            }
         }
     }
 
@@ -2017,6 +2073,11 @@ public final class PetRpgService implements Listener {
         if (visualService.isInBackpack(pet)) {
             visualService.stopBackpackByPet(petId);
         }
+        if (visualService.isCarriedByPlayer(pet)) {
+            World carryWorld = pet.getWorld();
+            pet.leaveVehicle();
+            visualService.notifyBackAccessoryChanged(carryWorld);
+        }
         if (pet instanceof Wolf) {
             visualService.removeWolfDisplay(petId);
         }
@@ -2093,6 +2154,11 @@ public final class PetRpgService implements Listener {
         if (visualService.isInBackpack(entity)) {
             visualService.stopBackpackByPet(id, entity);
         }
+        if (visualService.isCarriedByPlayer(entity)) {
+            World carryWorld = entity.getWorld();
+            entity.leaveVehicle();
+            visualService.notifyBackAccessoryChanged(carryWorld);
+        }
     }
 
     @EventHandler
@@ -2141,10 +2207,65 @@ public final class PetRpgService implements Listener {
         }
     }
 
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onEntityDismount(EntityDismountEvent event) {
+        if (!(event.getDismounted() instanceof Player player)) {
+            return;
+        }
+        Entity passenger = event.getEntity();
+        if (!PetSpecies.isSupportedPet(passenger.getType())) {
+            return;
+        }
+        World world = player.getWorld();
+        World passengerWorld = passenger.getWorld();
+        UUID passengerId = passenger.getUniqueId();
+        PluginTasks.runLater(plugin, () -> {
+            Entity live = Bukkit.getEntity(passengerId);
+            if (live instanceof Wolf wolf && wolf.isValid() && !wolf.isDead()) {
+                visualService.syncWolfFromStore(wolf);
+            }
+            visualService.notifyBackAccessoryChanged(world);
+            if (passengerWorld != null && !passengerWorld.equals(world)) {
+                visualService.notifyBackAccessoryChanged(passengerWorld);
+            }
+        }, 1L);
+    }
+
+    private void playCarryCuddleFx(Player owner, EntityType species) {
+        if (owner == null || !owner.isOnline() || owner.getWorld() == null) {
+            return;
+        }
+        World world = owner.getWorld();
+        Location chest = owner.getLocation().add(0.0, 1.18, 0.0);
+        Location halo = owner.getLocation().add(0.0, 2.28, 0.0);
+        Sound sound = switch (species) {
+            case WOLF -> Sound.ENTITY_WOLF_AMBIENT;
+            case CAT -> Sound.ENTITY_CAT_PURR;
+            case FOX -> Sound.ENTITY_FOX_AMBIENT;
+            case PARROT -> Sound.ENTITY_PARROT_AMBIENT;
+            case ALLAY -> Sound.ENTITY_ALLAY_AMBIENT_WITHOUT_ITEM;
+            case AXOLOTL -> Sound.ENTITY_AXOLOTL_IDLE_WATER;
+            case TROPICAL_FISH -> Sound.ENTITY_FISH_SWIM;
+            default -> Sound.ENTITY_EXPERIENCE_ORB_PICKUP;
+        };
+        world.playSound(chest, sound, 0.55f, 1.20f);
+        world.spawnParticle(Particle.HEART, halo, 3, 0.24, 0.08, 0.16, 0.01);
+    }
+
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerDeath(PlayerDeathEvent event) {
         Player player = event.getEntity();
-        if (visualService.stopBackpack(player)) {
+        boolean changed = visualService.stopBackpack(player);
+        if (!player.getPassengers().isEmpty()) {
+            for (Entity passenger : List.copyOf(player.getPassengers())) {
+                if (PetSpecies.isSupportedPet(passenger.getType())) {
+                    player.removePassenger(passenger);
+                    changed = true;
+                }
+            }
+            visualService.notifyBackAccessoryChanged(player.getWorld());
+        }
+        if (changed) {
             registryStore.saveAsync();
             notifyOwnerUpdated(player.getUniqueId());
         }
@@ -2152,11 +2273,21 @@ public final class PetRpgService implements Listener {
 
     @EventHandler
     public void onPlayerQuit(PlayerQuitEvent event) {
-        UUID pid = event.getPlayer().getUniqueId();
+        Player player = event.getPlayer();
+        UUID pid = player.getUniqueId();
         pettingSitSuppressUntil.remove(pid);
         vanillaPetTapLastAt.remove(pid);
         vanillaPetTapLastPet.remove(pid);
-        if (visualService.stopBackpack(event.getPlayer())) {
+        boolean changed = visualService.stopBackpack(player);
+        if (!player.getPassengers().isEmpty()) {
+            for (Entity passenger : List.copyOf(player.getPassengers())) {
+                if (PetSpecies.isSupportedPet(passenger.getType())) {
+                    player.removePassenger(passenger);
+                }
+            }
+            visualService.notifyBackAccessoryChanged(player.getWorld());
+        }
+        if (changed) {
             registryStore.saveAsync();
         }
     }

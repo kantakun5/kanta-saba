@@ -15,6 +15,7 @@ public record PetBackAccessorySnapshot(int version, List<BackEntry> entries) {
     public static final String STYLE_AQUARIUM_TANK = "AQUARIUM_TANK";
     public static final String STYLE_PERCH_CAGE = "PERCH_CAGE";
     public static final String STYLE_FAIRY_LANTERN = "FAIRY_LANTERN";
+    public static final String STYLE_FRONT_CRADLE = "FRONT_CRADLE";
 
     public static final String SPECIES_WOLF = "WOLF";
     public static final String SPECIES_CAT = "CAT";
@@ -69,8 +70,13 @@ public record PetBackAccessorySnapshot(int version, List<BackEntry> entries) {
             case STYLE_AQUARIUM_TANK -> STYLE_AQUARIUM_TANK;
             case STYLE_PERCH_CAGE -> STYLE_PERCH_CAGE;
             case STYLE_FAIRY_LANTERN -> STYLE_FAIRY_LANTERN;
+            case STYLE_FRONT_CRADLE -> STYLE_FRONT_CRADLE;
             default -> defaultCarrierStyle(species);
         };
+    }
+
+    public static boolean isFrontCradle(String style) {
+        return STYLE_FRONT_CRADLE.equals(style);
     }
 
     private static String normalizeSpecies(String raw) {

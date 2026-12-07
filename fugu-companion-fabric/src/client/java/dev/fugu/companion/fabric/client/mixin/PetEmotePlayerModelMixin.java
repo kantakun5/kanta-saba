@@ -1,8 +1,15 @@
 package dev.fugu.companion.fabric.client.mixin;
 
+import dev.fugu.companion.client.pet.PetBackAccessorySnapshot;
+import dev.fugu.companion.client.pet.PetCarryMotionMath;
+import dev.fugu.companion.client.pet.PetCarryMotionMath.CradleArmsPose;
 import dev.fugu.companion.client.pet.PetEmoteMotionMath.PlayerPose;
+import dev.fugu.companion.client.forge.ForgeTugAnimator.HammerPose;
 import dev.fugu.companion.fabric.client.CombatMotionRuntime;
+import dev.fugu.companion.fabric.client.FovClientSettings;
+import dev.fugu.companion.fabric.client.PetBackAccessoryLayer;
 import dev.fugu.companion.fabric.client.PetEmoteRuntime;
+import dev.fugu.companion.fabric.client.forge.ForgeWorldMotionRuntime;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.player.PlayerModel;
@@ -33,6 +40,30 @@ public abstract class PetEmotePlayerModelMixin extends HumanoidModel<AvatarRende
         }
         PlayerPose pose = state.getData(PetEmoteRuntime.PLAYER_POSE_KEY);
         if (pose == null || pose.blend() <= 0.001f) {
+            HammerPose forgePose = state.getData(ForgeWorldMotionRuntime.RENDER_POSE_KEY);
+            if (forgePose != null && forgePose.active() && forgePose.blendWeight() > 0.001f) {
+                return;
+            }
+            PetBackAccessoryLayer.RenderData carryData = state.getData(PetBackAccessoryLayer.DATA_KEY);
+            if (carryData != null
+                    && carryData.entry() != null
+                    && !carryData.gliding()
+                    && !carryData.armsBusy()
+                    && PetBackAccessorySnapshot.isFrontCradle(carryData.entry().carrierStyle())) {
+                CradleArmsPose cradle =
+                        PetCarryMotionMath.evaluate3PCradle(
+                                carryData.entry().species(),
+                                carryData.ageTicks(),
+                                carryData.walkSpeed(),
+                                carryData.sneaking(),
+                                FovClientSettings.reduceMotion());
+                this.rightArm.xRot = cradle.rightArmXRot();
+                this.rightArm.yRot = cradle.rightArmYRot();
+                this.rightArm.zRot = cradle.rightArmZRot();
+                this.leftArm.xRot = cradle.leftArmXRot();
+                this.leftArm.yRot = cradle.leftArmYRot();
+                this.leftArm.zRot = cradle.leftArmZRot();
+            }
             return;
         }
         float b = pose.blend();

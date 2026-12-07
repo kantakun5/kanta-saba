@@ -39,6 +39,7 @@ public final class PetWireCodec {
     public static final int MAX_BACK_JSON_BYTES = 32_768;
     public static final int MAX_BACK_ENTRIES = 64;
     public static final int MAX_BACK_FALLBACK_UUIDS = 16;
+    public static final String STYLE_FRONT_CRADLE = "FRONT_CRADLE";
 
     private PetWireCodec() {}
 

@@ -82,10 +82,14 @@ public abstract class AvatarRendererMixin<AvatarlikeEntity extends Avatar & Clie
         float walkSpeed = entity.walkAnimation.speed(partialTick);
         boolean sneaking = entity.isCrouching();
         boolean gliding = entity.isFallFlying();
+        boolean armsBusy =
+                entity.isUsingItem()
+                        || entity.getAttackAnim(partialTick) > 0.001f
+                        || entity.isAutoSpinAttack();
         state.setData(
                 PetBackAccessoryLayer.DATA_KEY,
                 new PetBackAccessoryLayer.RenderData(
-                        opt.get(), ageTicks, walkSpeed, sneaking, gliding));
+                        opt.get(), ageTicks, walkSpeed, sneaking, gliding, armsBusy));
     }
 
     @Inject(

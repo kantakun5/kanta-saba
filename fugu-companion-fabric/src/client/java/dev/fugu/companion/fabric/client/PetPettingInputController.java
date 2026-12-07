@@ -102,7 +102,7 @@ public final class PetPettingInputController {
             return true;
         }
         Entity target = resolveCrosshairPet(client, player);
-        if (target == null) {
+        if (target == null || target.getVehicle() == player) {
             return false;
         }
         String species = speciesIdOf(target);
