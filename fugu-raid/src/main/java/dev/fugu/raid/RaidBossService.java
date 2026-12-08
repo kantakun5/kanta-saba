@@ -1,6 +1,7 @@
 package dev.fugu.raid;
 
 import dev.fugu.raid.RaidMobService.SafeZoneBox;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -19,8 +20,6 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.AnimalTamer;
-import org.bukkit.Particle;
-import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
@@ -80,11 +79,22 @@ public final class RaidBossService implements Listener {
     public static final long VOID_BREAK_WINDOW_NANOS = 5_000_000_000L;
     public static final long OVERHEAT_WINDOW_NANOS = 4_000_000_000L;
     private static final long TICK_PERIOD_TICKS = 5L;
+    private static final long TELEGRAPH_TICK_PERIOD_TICKS = 2L;
     private static final long WARDEN_SLAM_COOLDOWN_NANOS = 6_000_000_000L;
     private static final long LICH_CURSE_COOLDOWN_NANOS = 5_000_000_000L;
+    private static final long TITAN_SLAM_COOLDOWN_NANOS = 6_000_000_000L;
     private static final long TITAN_OVERHEAT_COOLDOWN_NANOS = 10_000_000_000L;
     private static final long VOID_BLINK_COOLDOWN_NANOS = 7_000_000_000L;
     private static final long VOID_PULL_COOLDOWN_NANOS = 11_000_000_000L;
+    static final double WARDEN_SLAM_RADIUS = 7.5;
+    static final double LICH_CURSE_RADIUS = 8.5;
+    static final double TITAN_SLAM_RADIUS = 6.5;
+    static final double TITAN_OVERHEAT_RADIUS = 8.5;
+    static final double VOID_BLINK_HALF_WIDTH = 1.8;
+    static final double VOID_BLINK_IMPACT_RADIUS = 3.5;
+    static final double VOID_PULL_RADIUS = 10.5;
+    static final long MELEE_CLIP_COOLDOWN_NANOS = 900_000_000L;
+    private static final long DEATH_DETACH_DELAY_TICKS = 40L;
 
     private final JavaPlugin plugin;
     private final RaidConfig config;
@@ -127,16 +137,61 @@ public final class RaidBossService implements Listener {
     private volatile long breakWindowUntilNanos;
     private volatile long overheatUntilNanos;
     private volatile long lastAbilityNanos;
+    private volatile long lastTitanSlamNanos;
     private volatile long lastVoidBlinkNanos;
     private volatile long lastVoidPullNanos;
     private volatile boolean frenzyMutatorActive;
     private volatile boolean bloodMoonMutatorActive;
     private volatile boolean glassCannonMutatorActive;
     private volatile BukkitTask aiTask;
+    private volatile BukkitTask telegraphTask;
+    private volatile ActiveTelegraph activeTelegraph;
+    private volatile RaidBetterModel.Bridge modelBridge;
+    private volatile WeakReference<LivingEntity> activeBossRef;
+    private volatile long meleeSuppressedUntilWallNanos;
+    private volatile boolean suppressingAbilityDamageClip;
+
+    /** In-flight delayed heavy attack telegraph with dodgeable ground AoE. */
+    static final class ActiveTelegraph {
+        final LivingEntity boss;
+        final String clip;
+        final int windupTicks;
+        final long startNanos;
+        final long impactAtNanos;
+        final RaidGroundAoE.Handle aoe;
+        final java.util.function.DoubleConsumer onWindupProgress;
+        final java.util.function.Consumer<LivingEntity> onImpact;
+        final AtomicBoolean finished = new AtomicBoolean(false);
+        final AtomicBoolean movementRestored = new AtomicBoolean(false);
+        volatile boolean schedulerDriven;
+        volatile int elapsedTicks;
+
+        ActiveTelegraph(
+                LivingEntity boss,
+                String clip,
+                int windupTicks,
+                long startNanos,
+                RaidGroundAoE.Handle aoe,
+                java.util.function.DoubleConsumer onWindupProgress,
+                java.util.function.Consumer<LivingEntity> onImpact) {
+            this.boss = boss;
+            this.clip = clip;
+            this.windupTicks = windupTicks;
+            this.startNanos = startNanos;
+            this.impactAtNanos = startNanos + RaidBossTelegraphMath.ticksToNanos(windupTicks);
+            this.aoe = aoe;
+            this.onWindupProgress = onWindupProgress;
+            this.onImpact = onImpact;
+        }
+    }
 
     public RaidBossService(JavaPlugin plugin, RaidConfig config) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.config = Objects.requireNonNull(config, "config");
+    }
+
+    void bindModelBridge(RaidBetterModel.Bridge bridge) {
+        this.modelBridge = bridge;
     }
 
     public void bindRunService(RaidRunService runService) {
@@ -350,6 +405,7 @@ public final class RaidBossService implements Listener {
         this.overheatUntilNanos = 0L;
         long spawnNow = System.nanoTime();
         this.lastAbilityNanos = spawnNow;
+        this.lastTitanSlamNanos = spawnNow;
         this.lastVoidBlinkNanos = spawnNow;
         this.lastVoidPullNanos = spawnNow;
         this.rewardPaid.set(false);
@@ -382,6 +438,9 @@ public final class RaidBossService implements Listener {
             this.bossMaxHp = maxHp;
             this.bossCurrentHp = physicalToVirtualHp(spawned.getHealth());
             this.activeBossUuid = spawned.getUniqueId();
+            this.activeBossRef = new WeakReference<>(spawned);
+            this.meleeSuppressedUntilWallNanos = 0L;
+            scheduleBossModelAttach(spawned, archetype);
             startAiTask();
             return true;
         } catch (RuntimeException ex) {
@@ -463,6 +522,16 @@ public final class RaidBossService implements Listener {
     /** Idempotently purges owned boss, pillar, and boss-summoned entities in {@code world}. */
     public int purgeOwnedEntities(World world) {
         stopAiTask();
+        cancelActiveTelegraph();
+        String runIdToClear = this.activeRunId;
+        if (runIdToClear != null && !runIdToClear.isBlank()) {
+            RaidGroundAoE.clearRun(runIdToClear);
+            RaidBossFx.clearRun(runIdToClear);
+        }
+        UUID trackedBossId = this.activeBossUuid;
+        if (trackedBossId != null) {
+            modelBridge().detach(trackedBossId);
+        }
         World targetWorld = resolveWorld(world);
         Set<UUID> trackedMinions = Set.copyOf(summonedMinionUuids);
         int removed = despawnTrackedMinions(targetWorld);
@@ -473,7 +542,13 @@ public final class RaidBossService implements Listener {
                     if (entity == null) {
                         continue;
                     }
-                    if (isOwnedBossEntity(entity) || trackedMinions.contains(entity.getUniqueId())) {
+                    if (isOwnedBossEntity(entity)
+                            || trackedMinions.contains(entity.getUniqueId())
+                            || RaidGroundAoE.isTelegraphDisplay(entity)
+                            || RaidBossFx.isVfxDisplay(entity)) {
+                        if (isOwnedBoss(entity) && !Objects.equals(entity.getUniqueId(), trackedBossId)) {
+                            modelBridge().detach(entity.getUniqueId());
+                        }
                         entity.remove();
                         removed++;
                     }
@@ -493,6 +568,8 @@ public final class RaidBossService implements Listener {
 
     public void shutdown(World world) {
         purgeOwnedEntities(world);
+        RaidGroundAoE.clearAll();
+        RaidBossFx.clearAll();
     }
 
     // ------------------------------------------------------------------ Pure-Java Helpers & Queries
@@ -690,7 +767,18 @@ public final class RaidBossService implements Listener {
 
     /** Evaluates state transitions and returns whether a new mechanic action should execute. */
     void tickBossStep(LivingEntity boss, long nowNanos) {
+        tickBossStep(boss, nowNanos, false);
+    }
+
+    private void tickBossStep(LivingEntity boss, long nowNanos, boolean fromAiScheduler) {
         if (boss == null || !boss.isValid() || boss.isDead() || !bossActive) {
+            cancelActiveTelegraph();
+            if (bossActive && !bossDefeated && (boss == null || !boss.isValid() || boss.isDead())) {
+                UUID vanishedId = boss != null ? boss.getUniqueId() : activeBossUuid;
+                if (vanishedId != null) {
+                    modelBridge().detach(vanishedId);
+                }
+            }
             return;
         }
         this.bossCurrentHp = physicalToVirtualHp(boss.getHealth());
@@ -698,10 +786,13 @@ public final class RaidBossService implements Listener {
         Location bossLoc = boss.getLocation();
         Location home = bossSpawnLocation;
         if (home != null && !isInsideArena(bossLoc)) {
+            cancelActiveTelegraph();
             if (boss instanceof Mob mob) {
                 mob.setTarget(null);
             }
+            modelBridge().snap(boss);
             boss.teleport(home);
+            modelBridge().resync(boss);
             return;
         }
         if (boss instanceof Mob mob) {
@@ -716,6 +807,31 @@ public final class RaidBossService implements Listener {
             }
         }
         enforceSummonedMinionsInArena(home);
+
+        // Advance or resolve any in-flight heavy telegraph (strictly 1 active telegraph per boss).
+        // When the 2-tick live telegraphTask is driving progress (schedulerDriven=true, or live
+        // aiTask while telegraphTask is scheduled), tickBossStep must never mutate progress or
+        // trigger early wall-clock completion.
+        ActiveTelegraph current = this.activeTelegraph;
+        if (current != null) {
+            if (current.finished.get()) {
+                this.activeTelegraph = null;
+            } else if (current.schedulerDriven || (fromAiScheduler && this.telegraphTask != null)) {
+                return;
+            } else if (nowNanos >= current.impactAtNanos) {
+                completeTelegraph(current, boss);
+                if (nowNanos - current.impactAtNanos < 1_000_000_000L) {
+                    return;
+                }
+            } else {
+                long span = Math.max(1L, current.impactAtNanos - current.startNanos);
+                double progress =
+                        Math.max(0.0, Math.min(1.0, (double) (nowNanos - current.startNanos) / span));
+                current.aoe.updateProgress(progress);
+                current.onWindupProgress.accept(progress);
+                return;
+            }
+        }
 
         double hpRatio = bossMaxHp > 0.0 ? (bossCurrentHp / bossMaxHp) : 1.0;
         RaidBossArchetype arch = activeArchetype;
@@ -732,14 +848,33 @@ public final class RaidBossService implements Listener {
         }
     }
 
+    boolean hasActiveTelegraph() {
+        ActiveTelegraph current = this.activeTelegraph;
+        return current != null && !current.finished.get();
+    }
+
+    ActiveTelegraph activeTelegraph() {
+        return this.activeTelegraph;
+    }
+
+    int resolveWindupTicks(boolean fastSkill) {
+        return RaidBossTelegraphMath.resolveWindupTicks(
+                this.config, this.activeTier, fastSkill, this.frenzyMutatorActive);
+    }
+
     void onPillarDestroyed(UUID pillarUuid, long nowNanos) {
         if (pillarUuid == null) {
             return;
         }
         boolean removed = activePillarUuids.remove(pillarUuid);
         if (removed && activePillarUuids.isEmpty() && isBossActive()) {
+            cancelActiveTelegraph();
             boolean isVoid = activeArchetype == RaidBossArchetype.VOID_SOVEREIGN;
             breakWindowUntilNanos = nowNanos + (isVoid ? VOID_BREAK_WINDOW_NANOS : BREAK_WINDOW_NANOS);
+            LivingEntity activeBoss = resolveActiveBossEntity();
+            if (activeBoss != null && activeArchetype != null) {
+                playAbilityClip(activeBoss, activeArchetype, RaidBossArchetype.CLIP_STUN, false);
+            }
             World w = activeWorld;
             if (w != null) {
                 notifyArenaPlayers(
@@ -753,64 +888,135 @@ public final class RaidBossService implements Listener {
     }
 
     private void tickWarden(World world, LivingEntity boss, Location bossLoc, long nowNanos) {
-        if (nowNanos - lastAbilityNanos < WARDEN_SLAM_COOLDOWN_NANOS) {
+        if (bossLoc == null || nowNanos - lastAbilityNanos < WARDEN_SLAM_COOLDOWN_NANOS) {
             return;
         }
-        List<Player> targets = arenaPlayersNear(world, bossLoc, 7.5);
+        List<Player> targets = arenaPlayersNear(world, bossLoc, WARDEN_SLAM_RADIUS);
         if (targets.isEmpty()) {
             return;
         }
         lastAbilityNanos = nowNanos;
-        double slamDamage = Math.max(4.0, effectiveBossAttackDamage() * 0.7);
-        if (world != null && bossLoc != null) {
-            world.spawnParticle(Particle.CLOUD, bossLoc.clone().add(0, 0.5, 0), 20, 1.8, 0.25, 1.8, 0.05);
-            safePlaySound(world, bossLoc, Sound.ENTITY_IRON_GOLEM_ATTACK, 1.0f, 0.7f);
-        }
-        for (Player target : targets) {
-            target.damage(slamDamage, boss);
-            Vector push =
-                    target.getLocation()
-                            .toVector()
-                            .subtract(bossLoc.toVector())
-                            .setY(0)
-                            .normalize();
-            if (Double.isFinite(push.getX()) && Double.isFinite(push.getZ())) {
-                target.setVelocity(push.multiply(0.65).setY(0.32));
-            }
-            target.sendActionBar(
-                    Component.text(
-                            "⚠ アイアン・ウォーデンの衝撃波！", NamedTextColor.YELLOW, TextDecoration.BOLD));
-        }
+        int windupTicks = resolveWindupTicks(false);
+        String runId = this.activeRunId;
+        Player primary = nearestPlayer(targets, bossLoc);
+        Location anchor = snapToArenaGround(bossLoc);
+        RaidGroundAoE.Handle aoe =
+                RaidGroundAoE.spawnCircle(world, runId, anchor, WARDEN_SLAM_RADIUS);
+        notifyArenaTelegraphWarning(
+                world, "⚠ アイアン・ウォーデンが衝撃波を溜めている！赤い範囲から退避せよ！");
+        startTelegraph(
+                boss,
+                RaidBossArchetype.IRON_WARDEN,
+                RaidBossArchetype.CLIP_SLAM,
+                windupTicks,
+                nowNanos,
+                primary != null ? primary.getLocation() : null,
+                aoe,
+                progress -> RaidBossFx.wardenShockwaveWindup(world, anchor, WARDEN_SLAM_RADIUS, progress),
+                liveBoss -> {
+                    double slamDamage = Math.max(4.0, effectiveBossAttackDamage() * 0.7);
+                    RaidBossFx.wardenShockwaveImpact(
+                            plugin, world, runId, anchor, WARDEN_SLAM_RADIUS);
+                    List<Player> hitTargets = arenaPlayersInside(world, aoe);
+                    suppressingAbilityDamageClip = true;
+                    try {
+                        for (Player target : hitTargets) {
+                            target.damage(slamDamage, liveBoss);
+                            Location tLoc = target.getLocation();
+                            if (tLoc != null) {
+                                Vector push =
+                                        tLoc.toVector()
+                                                .subtract(anchor.toVector())
+                                                .setY(0)
+                                                .normalize();
+                                if (Double.isFinite(push.getX()) && Double.isFinite(push.getZ())) {
+                                    target.setVelocity(push.multiply(0.65).setY(0.32));
+                                }
+                            }
+                            target.sendActionBar(
+                                    Component.text(
+                                            "⚠ アイアン・ウォーデンの衝撃波！",
+                                            NamedTextColor.YELLOW,
+                                            TextDecoration.BOLD));
+                        }
+                    } finally {
+                        suppressingAbilityDamageClip = false;
+                    }
+                });
     }
 
     private void tickArchLich(
             World world, LivingEntity boss, Location bossLoc, double hpRatio, long nowNanos) {
         if (!pillar66Triggered && hpRatio <= 0.66 && activePillarUuids.isEmpty()) {
             pillar66Triggered = true;
+            lastAbilityNanos = nowNanos;
             spawnPillars(world, bossLoc);
+            playAbilityClip(boss, RaidBossArchetype.ARCH_LICH, RaidBossArchetype.CLIP_SUMMON, false);
+            return;
         } else if (!pillar33Triggered && hpRatio <= 0.33 && activePillarUuids.isEmpty()) {
             pillar33Triggered = true;
+            lastAbilityNanos = nowNanos;
             spawnPillars(world, bossLoc);
-        }
-        if (nowNanos - lastAbilityNanos < LICH_CURSE_COOLDOWN_NANOS) {
+            playAbilityClip(boss, RaidBossArchetype.ARCH_LICH, RaidBossArchetype.CLIP_SUMMON, false);
             return;
         }
-        List<Player> targets = arenaPlayersNear(world, bossLoc, 10.0);
+        if (bossLoc != null && !activePillarUuids.isEmpty()) {
+            RaidBossFx.archLichPillarTether(world, bossLoc, activePillarLocations());
+        }
+        if (bossLoc == null || nowNanos - lastAbilityNanos < LICH_CURSE_COOLDOWN_NANOS) {
+            return;
+        }
+        List<Player> targets = arenaPlayersNear(world, bossLoc, LICH_CURSE_RADIUS);
         if (targets.isEmpty()) {
             return;
         }
         lastAbilityNanos = nowNanos;
-        for (Player target : targets) {
-            try {
-                target.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 50, 0, true, true));
-                target.addPotionEffect(new PotionEffect(PotionEffectType.WEAKNESS, 50, 0, true, true));
-            } catch (Throwable ignored) {
-                // Safe in test doubles
-            }
-        }
-        if (bossLoc != null) {
-            world.spawnParticle(Particle.WITCH, bossLoc.clone().add(0, 1.2, 0), 18, 1.5, 0.8, 1.5, 0.03);
-        }
+        int windupTicks = resolveWindupTicks(false);
+        String runId = this.activeRunId;
+        Player primary = nearestPlayer(targets, bossLoc);
+        Location anchor = snapToArenaGround(bossLoc);
+        RaidGroundAoE.Handle aoe =
+                RaidGroundAoE.spawnCircle(world, runId, anchor, LICH_CURSE_RADIUS);
+        notifyArenaTelegraphWarning(
+                world, "⚠ アーク・リッチの呪縛詠唱！赤い範囲から退避せよ！");
+        startTelegraph(
+                boss,
+                RaidBossArchetype.ARCH_LICH,
+                RaidBossArchetype.CLIP_CAST,
+                windupTicks,
+                nowNanos,
+                primary != null ? primary.getLocation() : null,
+                aoe,
+                progress ->
+                        RaidBossFx.archLichCurseWindup(
+                                world, anchor, LICH_CURSE_RADIUS, progress, activePillarLocations()),
+                liveBoss -> {
+                    double curseDamage = Math.max(4.5, effectiveBossAttackDamage() * 0.60);
+                    RaidBossFx.archLichCurseImpact(
+                            plugin, world, runId, anchor, LICH_CURSE_RADIUS);
+                    List<Player> hitTargets = arenaPlayersInside(world, aoe);
+                    suppressingAbilityDamageClip = true;
+                    try {
+                        for (Player target : hitTargets) {
+                            target.damage(curseDamage, liveBoss);
+                            try {
+                                target.addPotionEffect(
+                                        new PotionEffect(PotionEffectType.SLOWNESS, 50, 0, true, true));
+                                target.addPotionEffect(
+                                        new PotionEffect(PotionEffectType.WEAKNESS, 50, 0, true, true));
+                            } catch (Throwable ignored) {
+                                // Safe in test doubles
+                            }
+                            target.sendActionBar(
+                                    Component.text(
+                                            "⚠ アーク・リッチの呪縛爆発！",
+                                            NamedTextColor.LIGHT_PURPLE,
+                                            TextDecoration.BOLD));
+                        }
+                    } finally {
+                        suppressingAbilityDamageClip = false;
+                    }
+                });
     }
 
     private void tickForgeTitan(
@@ -820,32 +1026,152 @@ public final class RaidBossService implements Listener {
             bossPhase = 2;
             overheatUntilNanos = nowNanos + OVERHEAT_WINDOW_NANOS;
             lastAbilityNanos = nowNanos;
+            lastTitanSlamNanos = nowNanos;
+            playAbilityClip(boss, RaidBossArchetype.FORGE_TITAN, RaidBossArchetype.CLIP_OVERHEAT, false);
             AttributeInstance atkAttr = boss.getAttribute(Attribute.ATTACK_DAMAGE);
             if (atkAttr != null) {
                 atkAttr.setBaseValue(atkAttr.getBaseValue() * 1.15);
             }
             spawnPhase2Minions(world, bossLoc);
+            if (bossLoc != null) {
+                RaidBossFx.forgeTitanOverheatImpact(
+                        plugin, world, activeRunId, bossLoc, TITAN_OVERHEAT_RADIUS);
+            }
             notifyArenaPlayers(
                     world,
                     "フォージ・タイタン Phase 2！炉心過熱（4秒間被ダメ1.4倍）！",
                     NamedTextColor.GOLD);
             return;
         }
+        if (bossLoc == null) {
+            return;
+        }
+        // Phase 2 Overheat Burst (r=8.5, T3 windup 22t) takes priority when off cooldown.
         if (bossPhase >= 2 && nowNanos - lastAbilityNanos >= TITAN_OVERHEAT_COOLDOWN_NANOS) {
             List<Player> targets = arenaPlayersNear(world, bossLoc, 9.0);
-            if (targets.isEmpty()) {
+            if (!targets.isEmpty()) {
+                int windupTicks = resolveWindupTicks(false);
+                lastAbilityNanos = nowNanos;
+                overheatUntilNanos =
+                        nowNanos
+                                + OVERHEAT_WINDOW_NANOS
+                                + RaidBossTelegraphMath.ticksToNanos(windupTicks);
+                String runId = this.activeRunId;
+                Player primary = nearestPlayer(targets, bossLoc);
+                Location anchor = snapToArenaGround(bossLoc);
+                RaidGroundAoE.Handle aoe =
+                        RaidGroundAoE.spawnCircle(world, runId, anchor, TITAN_OVERHEAT_RADIUS);
+                notifyArenaTelegraphWarning(
+                        world, "⚠ フォージ・タイタン炉心臨界！赤い範囲から退避せよ！");
+                startTelegraph(
+                        boss,
+                        RaidBossArchetype.FORGE_TITAN,
+                        RaidBossArchetype.CLIP_OVERHEAT,
+                        windupTicks,
+                        nowNanos,
+                        primary != null ? primary.getLocation() : null,
+                        aoe,
+                        progress ->
+                                RaidBossFx.forgeTitanOverheatWindup(
+                                        world, anchor, TITAN_OVERHEAT_RADIUS, progress),
+                        liveBoss -> {
+                            double burstDamage = Math.max(5.5, effectiveBossAttackDamage() * 0.75);
+                            RaidBossFx.forgeTitanOverheatImpact(
+                                    plugin, world, runId, anchor, TITAN_OVERHEAT_RADIUS);
+                            List<Player> hitTargets = arenaPlayersInside(world, aoe);
+                            suppressingAbilityDamageClip = true;
+                            try {
+                                for (Player target : hitTargets) {
+                                    target.damage(burstDamage, liveBoss);
+                                    try {
+                                        target.setFireTicks(Math.max(target.getFireTicks(), 60));
+                                    } catch (Throwable ignored) {
+                                        // Safe in test doubles
+                                    }
+                                    Location tLoc = target.getLocation();
+                                    if (tLoc != null) {
+                                        Vector push =
+                                                tLoc.toVector()
+                                                        .subtract(anchor.toVector())
+                                                        .setY(0)
+                                                        .normalize();
+                                        if (Double.isFinite(push.getX())
+                                                && Double.isFinite(push.getZ())) {
+                                            target.setVelocity(push.multiply(0.55).setY(0.26));
+                                        }
+                                    }
+                                }
+                            } finally {
+                                suppressingAbilityDamageClip = false;
+                            }
+                            notifyArenaPlayers(
+                                    world,
+                                    "フォージ・タイタンが炉心開放（4秒間 1.4x ダメージ好機）！",
+                                    NamedTextColor.YELLOW);
+                        });
                 return;
             }
-            lastAbilityNanos = nowNanos;
-            overheatUntilNanos = nowNanos + OVERHEAT_WINDOW_NANOS;
-            if (bossLoc != null) {
-                world.spawnParticle(Particle.FLAME, bossLoc.clone().add(0, 1.0, 0), 24, 1.6, 0.8, 1.6, 0.04);
-                safePlaySound(world, bossLoc, Sound.ENTITY_BLAZE_AMBIENT, 1.0f, 0.6f);
+        }
+
+        // Active heavy skill: Molten Hammer Slam (r=6.5, T3 windup 22t) in Phase 1 & Phase 2.
+        if (nowNanos - lastTitanSlamNanos >= TITAN_SLAM_COOLDOWN_NANOS) {
+            List<Player> targets = arenaPlayersNear(world, bossLoc, 10.0);
+            if (!targets.isEmpty()) {
+                Player primary = nearestPlayer(targets, bossLoc);
+                Location slamCenter =
+                        snapToArenaGround(
+                                computeTitanSlamCenter(
+                                        bossLoc, primary != null ? primary.getLocation() : null));
+                int windupTicks = resolveWindupTicks(false);
+                lastTitanSlamNanos = nowNanos;
+                String runId = this.activeRunId;
+                RaidGroundAoE.Handle aoe =
+                        RaidGroundAoE.spawnCircle(world, runId, slamCenter, TITAN_SLAM_RADIUS);
+                notifyArenaTelegraphWarning(
+                        world, "⚠ フォージ・タイタンの溶岩強打！赤い範囲から退避せよ！");
+                startTelegraph(
+                        boss,
+                        RaidBossArchetype.FORGE_TITAN,
+                        RaidBossArchetype.CLIP_SLAM,
+                        windupTicks,
+                        nowNanos,
+                        slamCenter,
+                        aoe,
+                        progress ->
+                                RaidBossFx.forgeTitanSlamWindup(
+                                        world, slamCenter, TITAN_SLAM_RADIUS, progress),
+                        liveBoss -> {
+                            double slamDamage = Math.max(6.0, effectiveBossAttackDamage() * 0.85);
+                            RaidBossFx.forgeTitanSlamImpact(
+                                    plugin, world, runId, slamCenter, TITAN_SLAM_RADIUS);
+                            List<Player> hitTargets = arenaPlayersInside(world, aoe);
+                            suppressingAbilityDamageClip = true;
+                            try {
+                                for (Player target : hitTargets) {
+                                    target.damage(slamDamage, liveBoss);
+                                    Location tLoc = target.getLocation();
+                                    if (tLoc != null) {
+                                        Vector push =
+                                                tLoc.toVector()
+                                                        .subtract(slamCenter.toVector())
+                                                        .setY(0)
+                                                        .normalize();
+                                        if (Double.isFinite(push.getX())
+                                                && Double.isFinite(push.getZ())) {
+                                            target.setVelocity(push.multiply(0.60).setY(0.30));
+                                        }
+                                    }
+                                    target.sendActionBar(
+                                            Component.text(
+                                                    "⚠ 溶岩ハンマー強打！",
+                                                    NamedTextColor.GOLD,
+                                                    TextDecoration.BOLD));
+                                }
+                            } finally {
+                                suppressingAbilityDamageClip = false;
+                            }
+                        });
             }
-            notifyArenaPlayers(
-                    world,
-                    "フォージ・タイタンが炉心開放（4秒間 1.4x ダメージ好機）！",
-                    NamedTextColor.YELLOW);
         }
     }
 
@@ -868,6 +1194,7 @@ public final class RaidBossService implements Listener {
         if (!phase2Triggered && hpRatio <= 0.60) {
             phase2Triggered = true;
             bossPhase = 2;
+            playAbilityClip(boss, RaidBossArchetype.VOID_SOVEREIGN, RaidBossArchetype.CLIP_PHASE2, false);
             AttributeInstance atkAttr = boss.getAttribute(Attribute.ATTACK_DAMAGE);
             if (atkAttr != null) {
                 atkAttr.setBaseValue(atkAttr.getBaseValue() * 1.20);
@@ -876,8 +1203,7 @@ public final class RaidBossService implements Listener {
             spawnAbyssPillars(world, anchor);
             spawnVoidPhase2Minions(world, anchor);
             if (bossLoc != null) {
-                world.spawnParticle(Particle.REVERSE_PORTAL, bossLoc.clone().add(0, 1.4, 0), 36, 2.0, 1.0, 2.0, 0.08);
-                safePlaySound(world, bossLoc, Sound.ENTITY_ENDER_DRAGON_GROWL, 0.9f, 0.75f);
+                RaidBossFx.voidSovereignPhase2Nova(plugin, world, activeRunId, bossLoc);
             }
             notifyArenaPlayers(
                     world,
@@ -886,76 +1212,145 @@ public final class RaidBossService implements Listener {
             return;
         }
 
-        if (nowNanos - lastVoidBlinkNanos >= VOID_BLINK_COOLDOWN_NANOS) {
+        if (bossLoc != null && nowNanos - lastVoidBlinkNanos >= VOID_BLINK_COOLDOWN_NANOS) {
             List<Player> targets = arenaPlayersNear(world, bossLoc, 14.0);
             if (!targets.isEmpty()) {
                 lastVoidBlinkNanos = nowNanos;
                 Player victim = targets.get(0);
                 Location vLoc = victim.getLocation();
-                if (vLoc != null) {
-                    Vector backDir = vLoc.getDirection().setY(0);
-                    if (backDir.lengthSquared() > 1e-4) {
-                        backDir.normalize().multiply(-1.6);
-                    } else {
-                        backDir = new Vector(1.4, 0, 0);
-                    }
-                    Location blink = vLoc.clone().add(backDir);
-                    blink.setY(bossSpawnLocation != null ? bossSpawnLocation.getY() : (bossLoc != null ? bossLoc.getY() : vLoc.getY()));
-                    if (!isSafeBossPlacement(world, blink)) {
-                        Location victimFeet = vLoc.clone();
-                        victimFeet.setY(blink.getY());
-                        if (isSafeBossPlacement(world, victimFeet)) {
-                            blink = victimFeet;
-                        } else {
-                            blink = bossSpawnLocation != null ? bossSpawnLocation.clone() : bossLoc;
-                        }
-                    }
-                    if (blink != null) {
-                        if (bossLoc != null) {
-                            world.spawnParticle(Particle.PORTAL, bossLoc.clone().add(0, 1.0, 0), 20, 0.6, 0.8, 0.6, 0.1);
-                        }
-                        boss.teleport(blink);
-                        world.spawnParticle(Particle.REVERSE_PORTAL, blink.clone().add(0, 1.0, 0), 24, 0.7, 0.9, 0.7, 0.08);
-                        safePlaySound(world, blink, Sound.ENTITY_ENDERMAN_TELEPORT, 1.0f, 0.7f);
-                    }
-                }
-                double slashDmg = Math.max(6.0, effectiveBossAttackDamage() * 0.85);
-                victim.damage(slashDmg, boss);
-                try {
-                    victim.addPotionEffect(new PotionEffect(PotionEffectType.DARKNESS, 40, 0, true, true));
-                } catch (Throwable ignored) {}
-                victim.sendActionBar(
-                        Component.text(
-                                "⚠ ヴォイド・ソヴリンの虚空テレポ斬り！", NamedTextColor.YELLOW, TextDecoration.BOLD));
+                Location lockedDest = snapToArenaGround(computeVoidBlinkDest(world, bossLoc, vLoc));
+                Location lockedOrigin = snapToArenaGround(bossLoc);
+                int windupTicks = resolveWindupTicks(true);
+                String runId = this.activeRunId;
+                RaidGroundAoE.Handle aoe =
+                        RaidGroundAoE.spawnLineAndCircle(
+                                world,
+                                runId,
+                                lockedOrigin,
+                                lockedDest,
+                                VOID_BLINK_HALF_WIDTH,
+                                VOID_BLINK_IMPACT_RADIUS);
+                notifyArenaTelegraphWarning(
+                        world, "⚠ ヴォイド・ソヴリンの虚空テレポ斬り！赤い軌跡から退避せよ！");
+                startTelegraph(
+                        boss,
+                        RaidBossArchetype.VOID_SOVEREIGN,
+                        RaidBossArchetype.CLIP_BLINK_SLASH,
+                        windupTicks,
+                        nowNanos,
+                        lockedDest,
+                        aoe,
+                        progress ->
+                                RaidBossFx.voidSovereignBlinkSlashWindup(
+                                        world,
+                                        lockedOrigin,
+                                        lockedDest,
+                                        VOID_BLINK_HALF_WIDTH,
+                                        progress),
+                        liveBoss -> {
+                            Location dest =
+                                    isSafeBossPlacement(world, lockedDest)
+                                            ? lockedDest
+                                            : (bossSpawnLocation != null
+                                                    ? bossSpawnLocation.clone()
+                                                    : liveBoss.getLocation());
+                            if (dest != null) {
+                                modelBridge().snap(liveBoss);
+                                liveBoss.teleport(dest);
+                                modelBridge().resync(liveBoss);
+                            }
+                            RaidBossFx.voidSovereignBlinkSlashImpact(
+                                    plugin,
+                                    world,
+                                    runId,
+                                    lockedOrigin,
+                                    dest != null ? dest : lockedDest,
+                                    VOID_BLINK_IMPACT_RADIUS);
+                            double slashDmg = Math.max(6.0, effectiveBossAttackDamage() * 0.85);
+                            List<Player> hitTargets = arenaPlayersInside(world, aoe);
+                            suppressingAbilityDamageClip = true;
+                            try {
+                                for (Player target : hitTargets) {
+                                    target.damage(slashDmg, liveBoss);
+                                    try {
+                                        target.addPotionEffect(
+                                                new PotionEffect(
+                                                        PotionEffectType.DARKNESS, 40, 0, true, true));
+                                    } catch (Throwable ignored) {
+                                        // Safe in test doubles
+                                    }
+                                    target.sendActionBar(
+                                            Component.text(
+                                                    "⚠ ヴォイド・ソヴリンの虚空テレポ斬り！",
+                                                    NamedTextColor.YELLOW,
+                                                    TextDecoration.BOLD));
+                                }
+                            } finally {
+                                suppressingAbilityDamageClip = false;
+                            }
+                        });
                 return;
             }
         }
 
-        if (nowNanos - lastVoidPullNanos >= VOID_PULL_COOLDOWN_NANOS) {
+        if (bossLoc != null && nowNanos - lastVoidPullNanos >= VOID_PULL_COOLDOWN_NANOS) {
             List<Player> targets = arenaPlayersNear(world, bossLoc, 11.0);
-            if (!targets.isEmpty() && bossLoc != null) {
+            if (!targets.isEmpty()) {
                 lastVoidPullNanos = nowNanos;
-                double pulseDmg = Math.max(4.5, effectiveBossAttackDamage() * 0.55);
-                world.spawnParticle(Particle.REVERSE_PORTAL, bossLoc.clone().add(0, 1.2, 0), 32, 2.2, 0.7, 2.2, 0.06);
-                safePlaySound(world, bossLoc, Sound.ENTITY_WARDEN_SONIC_BOOM, 0.55f, 1.45f);
-                for (Player target : targets) {
-                    Location tLoc = target.getLocation();
-                    if (tLoc != null) {
-                        Vector pull = bossLoc.toVector().subtract(tLoc.toVector()).setY(0);
-                        double dist = pull.length();
-                        if (dist > 0.5) {
-                            double strength = Math.min(0.55, Math.max(0.22, dist * 0.12));
-                            Vector vel = pull.normalize().multiply(strength).setY(0.18);
-                            if (Double.isFinite(vel.getX()) && Double.isFinite(vel.getZ())) {
-                                target.setVelocity(vel);
+                int windupTicks = resolveWindupTicks(false);
+                String runId = this.activeRunId;
+                Player primary = nearestPlayer(targets, bossLoc);
+                Location anchor = snapToArenaGround(bossLoc);
+                RaidGroundAoE.Handle aoe =
+                        RaidGroundAoE.spawnCircle(world, runId, anchor, VOID_PULL_RADIUS);
+                notifyArenaTelegraphWarning(
+                        world, "⚠ 重力引き寄せパルス詠唱！赤い範囲外へ離脱せよ！");
+                startTelegraph(
+                        boss,
+                        RaidBossArchetype.VOID_SOVEREIGN,
+                        RaidBossArchetype.CLIP_VOID_PULL,
+                        windupTicks,
+                        nowNanos,
+                        primary != null ? primary.getLocation() : null,
+                        aoe,
+                        progress ->
+                                RaidBossFx.voidSovereignVoidPullWindup(
+                                        world, anchor, VOID_PULL_RADIUS, progress),
+                        liveBoss -> {
+                            double pulseDmg = Math.max(4.5, effectiveBossAttackDamage() * 0.55);
+                            RaidBossFx.voidSovereignVoidPullImpact(
+                                    plugin, world, runId, anchor, VOID_PULL_RADIUS);
+                            List<Player> hitTargets = arenaPlayersInside(world, aoe);
+                            suppressingAbilityDamageClip = true;
+                            try {
+                                for (Player target : hitTargets) {
+                                    Location tLoc = target.getLocation();
+                                    if (tLoc != null) {
+                                        Vector pull =
+                                                anchor.toVector().subtract(tLoc.toVector()).setY(0);
+                                        double dist = pull.length();
+                                        if (dist > 0.5) {
+                                            double strength =
+                                                    Math.min(0.55, Math.max(0.22, dist * 0.12));
+                                            Vector vel =
+                                                    pull.normalize().multiply(strength).setY(0.18);
+                                            if (Double.isFinite(vel.getX())
+                                                    && Double.isFinite(vel.getZ())) {
+                                                target.setVelocity(vel);
+                                            }
+                                        }
+                                    }
+                                    target.damage(pulseDmg, liveBoss);
+                                    target.sendActionBar(
+                                            Component.text(
+                                                    "⚠ 重力引き寄せパルス！中心から離脱せよ！",
+                                                    NamedTextColor.LIGHT_PURPLE,
+                                                    TextDecoration.BOLD));
+                                }
+                            } finally {
+                                suppressingAbilityDamageClip = false;
                             }
-                        }
-                    }
-                    target.damage(pulseDmg, boss);
-                    target.sendActionBar(
-                            Component.text(
-                                    "⚠ 重力引き寄せパルス！中心から離脱せよ！", NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD));
-                }
+                        });
             }
         }
     }
@@ -1100,6 +1495,7 @@ public final class RaidBossService implements Listener {
             }
         }
         if (!activePillarUuids.isEmpty()) {
+            RaidBossFx.archLichPillarTether(world, center, activePillarLocations());
             notifyArenaPlayers(
                     world,
                     "アーク封印柱が出現！破壊するまでボスの被ダメージ 50%軽減！",
@@ -1252,10 +1648,18 @@ public final class RaidBossService implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onEntityDamageByEntityMonitor(EntityDamageByEntityEvent event) {
+        Entity victim = event.getEntity();
+        Entity damager = event.getDamager();
+        if (!suppressingAbilityDamageClip
+                && event.getDamage() > 0.0
+                && damager instanceof LivingEntity attackerLiving
+                && Objects.equals(attackerLiving.getUniqueId(), activeBossUuid)
+                && !Objects.equals(victim.getUniqueId(), activeBossUuid)) {
+            maybePlayBossMeleeClip(attackerLiving, System.nanoTime());
+        }
         if (event.getFinalDamage() <= 0.0) {
             return;
         }
-        Entity victim = event.getEntity();
         if (!Objects.equals(victim.getUniqueId(), activeBossUuid)) {
             return;
         }
@@ -1305,6 +1709,7 @@ public final class RaidBossService implements Listener {
         event.setDroppedExp(0);
 
         if (!Objects.equals(entity.getUniqueId(), activeBossUuid)) {
+            modelBridge().detach(entity.getUniqueId());
             return;
         }
         if (!rewardPaid.compareAndSet(false, true)) {
@@ -1313,6 +1718,17 @@ public final class RaidBossService implements Listener {
         bossActive = false;
         bossDefeated = true;
         bossCurrentHp = 0.0;
+        cancelActiveTelegraph();
+        if (activeRunId != null && !activeRunId.isBlank()) {
+            RaidGroundAoE.clearRun(activeRunId);
+        }
+        RaidBossArchetype defeatedArch = activeArchetype;
+        if (defeatedArch != null) {
+            modelBridge().stop(entity, "idle");
+            modelBridge().stop(entity, "walk");
+            playAbilityClip(entity, defeatedArch, RaidBossArchetype.CLIP_DEATH, true);
+        }
+        scheduleBossModelDetach(entity.getUniqueId(), DEATH_DETACH_DELAY_TICKS);
         stopAiTask();
         despawnActivePillars(entity.getWorld());
         despawnSummonedMinions(entity.getWorld());
@@ -1369,13 +1785,19 @@ public final class RaidBossService implements Listener {
             return;
         }
         String expectedRunId = activeRunId;
-        for (Entity entity : List.copyOf(event.getEntities())) {
+        List<Entity> loaded = List.copyOf(event.getEntities());
+        for (Entity entity : loaded) {
             if (isOwnedBossEntity(entity)) {
                 if (expectedRunId == null || !expectedRunId.equals(bossRunId(entity))) {
+                    if (isOwnedBoss(entity)) {
+                        modelBridge().detach(entity.getUniqueId());
+                    }
                     entity.remove();
                 }
             }
         }
+        RaidGroundAoE.sweepOrphans(loaded, expectedRunId);
+        RaidBossFx.sweepOrphans(loaded, expectedRunId);
     }
 
     // ------------------------------------------------------------------ Internal Helpers
@@ -1399,6 +1821,7 @@ public final class RaidBossService implements Listener {
                                         World targetWorld = this.activeWorld;
                                         UUID bossId = this.activeBossUuid;
                                         if (targetWorld == null || bossId == null || !isBossActive()) {
+                                            cancelActiveTelegraph();
                                             stopAiTask();
                                             return;
                                         }
@@ -1407,10 +1830,12 @@ public final class RaidBossService implements Listener {
                                                 || !living.isValid()
                                                 || living.isDead()) {
                                             bossActive = false;
+                                            cancelActiveTelegraph();
+                                            modelBridge().detach(bossId);
                                             stopAiTask();
                                             return;
                                         }
-                                        tickBossStep(living, System.nanoTime());
+                                        tickBossStep(living, System.nanoTime(), true);
                                     },
                                     TICK_PERIOD_TICKS,
                                     TICK_PERIOD_TICKS);
@@ -1425,6 +1850,293 @@ public final class RaidBossService implements Listener {
         if (existing != null) {
             existing.cancel();
         }
+    }
+
+    private void startTelegraph(
+            LivingEntity boss,
+            RaidBossArchetype archetype,
+            String clip,
+            int windupTicks,
+            long startNanos,
+            Location faceTarget,
+            RaidGroundAoE.Handle aoe,
+            java.util.function.DoubleConsumer onWindupProgress,
+            java.util.function.Consumer<LivingEntity> onImpact) {
+        cancelActiveTelegraph();
+        int safeWindup = Math.max(1, windupTicks);
+        ActiveTelegraph telegraph =
+                new ActiveTelegraph(
+                        boss, clip, safeWindup, startNanos, aoe, onWindupProgress, onImpact);
+        this.activeTelegraph = telegraph;
+        faceBossToward(boss, faceTarget);
+        freezeBossCast(boss, true);
+        long nowWallNanos = System.nanoTime();
+        playAbilityClip(boss, archetype, clip, false, nowWallNanos);
+        long windupSuppressUntil =
+                nowWallNanos
+                        + Math.max(
+                                abilityClipDurationNanos(clip),
+                                RaidBossTelegraphMath.ticksToNanos(safeWindup));
+        if (windupSuppressUntil > this.meleeSuppressedUntilWallNanos) {
+            this.meleeSuppressedUntilWallNanos = windupSuppressUntil;
+        }
+        aoe.updateProgress(0.0);
+        onWindupProgress.accept(0.0);
+
+        if (!plugin.isEnabled() || Bukkit.getServer() == null) {
+            return;
+        }
+        var scheduler = Bukkit.getScheduler();
+        if (scheduler == null) {
+            return;
+        }
+        try {
+            telegraphTask =
+                    scheduler.runTaskTimer(
+                            plugin,
+                            () -> {
+                                if (this.activeTelegraph != telegraph || telegraph.finished.get()) {
+                                    stopTelegraphTask();
+                                    return;
+                                }
+                                telegraph.schedulerDriven = true;
+                                LivingEntity liveBoss = resolveActiveBossEntity();
+                                if (liveBoss == null
+                                        || !liveBoss.isValid()
+                                        || liveBoss.isDead()
+                                        || !isBossActive()) {
+                                    cancelActiveTelegraph();
+                                    return;
+                                }
+                                int elapsed =
+                                        (telegraph.elapsedTicks += (int) TELEGRAPH_TICK_PERIOD_TICKS);
+                                double progress =
+                                        Math.min(1.0, (double) elapsed / Math.max(1, telegraph.windupTicks));
+                                telegraph.aoe.updateProgress(progress);
+                                telegraph.onWindupProgress.accept(progress);
+                                if (elapsed >= telegraph.windupTicks) {
+                                    completeTelegraph(telegraph, liveBoss);
+                                }
+                            },
+                            TELEGRAPH_TICK_PERIOD_TICKS,
+                            TELEGRAPH_TICK_PERIOD_TICKS);
+        } catch (IllegalPluginAccessException ignored) {
+            // Plugin disabled during shutdown race
+        }
+    }
+
+    private void completeTelegraph(ActiveTelegraph telegraph, LivingEntity boss) {
+        if (telegraph == null || !telegraph.finished.compareAndSet(false, true)) {
+            return;
+        }
+        if (this.activeTelegraph == telegraph) {
+            this.activeTelegraph = null;
+        }
+        stopTelegraphTask();
+        try {
+            if (boss != null && boss.isValid() && !boss.isDead() && isBossActive()) {
+                telegraph.onImpact.accept(boss);
+            }
+        } finally {
+            restoreBossCastFreeze(telegraph, boss);
+            telegraph.aoe.clear();
+        }
+    }
+
+    void cancelActiveTelegraph() {
+        stopTelegraphTask();
+        ActiveTelegraph current = this.activeTelegraph;
+        this.activeTelegraph = null;
+        if (current != null) {
+            current.finished.set(true);
+            restoreBossCastFreeze(current, resolveActiveBossEntity());
+            current.aoe.clear();
+        }
+    }
+
+    /** Mirror of HuntBossKit.freezeCast: halt boss pursuit so locked red AoE stays anchored. */
+    private static void freezeBossCast(LivingEntity boss, boolean freeze) {
+        if (boss == null) {
+            return;
+        }
+        try {
+            if (freeze && boss instanceof Mob mob) {
+                try {
+                    var pathfinder = mob.getPathfinder();
+                    if (pathfinder != null) {
+                        pathfinder.stopPathfinding();
+                    }
+                } catch (Throwable ignored) {
+                    // Safe in headless test doubles
+                }
+            }
+            boss.setAI(!freeze);
+            if (freeze) {
+                Vector v = boss.getVelocity();
+                double vy = (v != null && Double.isFinite(v.getY())) ? v.getY() : 0.0;
+                boss.setVelocity(new Vector(0.0, vy, 0.0));
+            }
+        } catch (Throwable ignored) {
+            // Safe in headless test doubles
+        }
+    }
+
+    private static void restoreBossCastFreeze(
+            ActiveTelegraph telegraph, LivingEntity fallbackBoss) {
+        if (telegraph == null || !telegraph.movementRestored.compareAndSet(false, true)) {
+            return;
+        }
+        LivingEntity target = telegraph.boss != null ? telegraph.boss : fallbackBoss;
+        freezeBossCast(target, false);
+    }
+
+    private static void faceBossToward(LivingEntity boss, Location target) {
+        if (boss == null || target == null) {
+            return;
+        }
+        try {
+            Location bossLoc = boss.getLocation();
+            if (bossLoc == null) {
+                return;
+            }
+            Vector dir = target.toVector().subtract(bossLoc.toVector()).setY(0.0);
+            if (dir.lengthSquared() < 1.0e-6) {
+                return;
+            }
+            Location oriented = bossLoc.clone().setDirection(dir);
+            boss.setRotation(oriented.getYaw(), 0f);
+        } catch (Throwable ignored) {
+            // Safe in headless test doubles
+        }
+    }
+
+    private Location snapToArenaGround(Location raw) {
+        if (raw == null) {
+            return null;
+        }
+        Location snapped = raw.clone();
+        double fallbackY = snapped.getY();
+        Location spawn = this.bossSpawnLocation;
+        if (spawn != null && Math.abs(snapped.getY() - spawn.getY()) <= 1.5) {
+            fallbackY = spawn.getY();
+        }
+        snapped.setY(RaidGroundAoE.resolveGroundY(snapped, fallbackY));
+        return snapped;
+    }
+
+    private void stopTelegraphTask() {
+        BukkitTask existing = telegraphTask;
+        telegraphTask = null;
+        if (existing != null) {
+            try {
+                existing.cancel();
+            } catch (RuntimeException ignored) {
+                // Ignore cancel failure on test double
+            }
+        }
+    }
+
+    private Location computeTitanSlamCenter(Location bossLoc, Location targetLoc) {
+        if (targetLoc == null) {
+            return bossLoc.clone();
+        }
+        double dx = targetLoc.getX() - bossLoc.getX();
+        double dz = targetLoc.getZ() - bossLoc.getZ();
+        double dist = Math.hypot(dx, dz);
+        double step = Math.min(4.5, dist);
+        Location candidate =
+                dist > 1e-4
+                        ? new Location(
+                                bossLoc.getWorld(),
+                                bossLoc.getX() + (dx / dist) * step,
+                                bossLoc.getY(),
+                                bossLoc.getZ() + (dz / dist) * step)
+                        : bossLoc.clone();
+        return isInsideArena(candidate) ? candidate : bossLoc.clone();
+    }
+
+    private Location computeVoidBlinkDest(World world, Location bossLoc, Location victimLoc) {
+        if (victimLoc == null) {
+            return bossSpawnLocation != null ? bossSpawnLocation.clone() : bossLoc.clone();
+        }
+        Vector dir = victimLoc.getDirection();
+        Vector backDir = dir != null ? dir.clone().setY(0) : new Vector(1.4, 0, 0);
+        if (backDir.lengthSquared() > 1e-4) {
+            backDir.normalize().multiply(-1.6);
+        } else {
+            backDir = new Vector(1.4, 0, 0);
+        }
+        Location blink = victimLoc.clone().add(backDir);
+        blink.setY(
+                bossSpawnLocation != null
+                        ? bossSpawnLocation.getY()
+                        : (bossLoc != null ? bossLoc.getY() : victimLoc.getY()));
+        if (isSafeBossPlacement(world, blink)) {
+            return blink;
+        }
+        Location victimFeet = victimLoc.clone();
+        victimFeet.setY(blink.getY());
+        if (isSafeBossPlacement(world, victimFeet)) {
+            return victimFeet;
+        }
+        return bossSpawnLocation != null ? bossSpawnLocation.clone() : bossLoc.clone();
+    }
+
+    private static Player nearestPlayer(List<Player> players, Location origin) {
+        Player best = null;
+        double bestDistSq = Double.POSITIVE_INFINITY;
+        for (Player p : players) {
+            if (p == null || p.getLocation() == null) {
+                continue;
+            }
+            double d2 = p.getLocation().distanceSquared(origin);
+            if (d2 < bestDistSq) {
+                bestDistSq = d2;
+                best = p;
+            }
+        }
+        return best;
+    }
+
+    private List<Location> activePillarLocations() {
+        if (activePillarUuids.isEmpty() || Bukkit.getServer() == null) {
+            return List.of();
+        }
+        List<Location> locs = new ArrayList<>(activePillarUuids.size());
+        for (UUID id : List.copyOf(activePillarUuids)) {
+            try {
+                Entity e = Bukkit.getEntity(id);
+                if (e != null && e.isValid() && !e.isDead() && e.getLocation() != null) {
+                    locs.add(e.getLocation().clone());
+                }
+            } catch (Throwable ignored) {
+                // Headless mock server safety
+            }
+        }
+        return locs;
+    }
+
+    private List<Player> arenaPlayersInside(World world, RaidGroundAoE.Handle aoe) {
+        if (world == null || aoe == null) {
+            return List.of();
+        }
+        List<Player> players = world.getPlayers();
+        if (players == null || players.isEmpty()) {
+            return List.of();
+        }
+        List<Player> out = new ArrayList<>();
+        for (Player p : players) {
+            if (p != null
+                    && p.isOnline()
+                    && !p.isDead()
+                    && (downedService == null || !downedService.isDowned(p.getUniqueId()))
+                    && (smokeStealthPredicate == null || !smokeStealthPredicate.test(p.getUniqueId()))
+                    && isInsideArena(p.getLocation())
+                    && aoe.contains(p.getLocation())) {
+                out.add(p);
+            }
+        }
+        return out;
     }
 
     private void despawnActivePillars(World world) {
@@ -1486,8 +2198,137 @@ public final class RaidBossService implements Listener {
         summonedMinionUuids.clear();
     }
 
+    private RaidBetterModel.Bridge modelBridge() {
+        RaidBetterModel.Bridge custom = this.modelBridge;
+        return custom != null ? custom : RaidBetterModel.bridge();
+    }
+
+    private void scheduleBossModelAttach(LivingEntity boss, RaidBossArchetype archetype) {
+        if (boss == null || archetype == null || !plugin.isEnabled() || Bukkit.getServer() == null) {
+            return;
+        }
+        var scheduler = Bukkit.getScheduler();
+        if (scheduler == null) {
+            return;
+        }
+        UUID bossId = boss.getUniqueId();
+        try {
+            scheduler.runTaskLater(
+                    plugin,
+                    () -> {
+                        if (boss.isValid()
+                                && !boss.isDead()
+                                && Objects.equals(this.activeBossUuid, bossId)) {
+                            modelBridge()
+                                    .attach(plugin, boss, archetype.modelId(), archetype.modelScale());
+                        }
+                    },
+                    1L);
+        } catch (IllegalPluginAccessException ignored) {
+            // Plugin disabled during shutdown race
+        }
+    }
+
+    private void scheduleBossModelDetach(UUID bossId, long delayTicks) {
+        if (bossId == null || !plugin.isEnabled() || Bukkit.getServer() == null) {
+            return;
+        }
+        var scheduler = Bukkit.getScheduler();
+        if (scheduler == null) {
+            return;
+        }
+        try {
+            scheduler.runTaskLater(plugin, () -> modelBridge().detach(bossId), Math.max(1L, delayTicks));
+        } catch (IllegalPluginAccessException ignored) {
+            // Plugin disabled during shutdown race
+        }
+    }
+
+    private LivingEntity resolveActiveBossEntity() {
+        UUID id = this.activeBossUuid;
+        if (id == null) {
+            return null;
+        }
+        if (Bukkit.getServer() != null) {
+            try {
+                Entity found = Bukkit.getEntity(id);
+                if (found instanceof LivingEntity living && living.isValid() && !living.isDead()) {
+                    return living;
+                }
+            } catch (Throwable ignored) {
+                // Headless mock server safety
+            }
+        }
+        WeakReference<LivingEntity> ref = this.activeBossRef;
+        LivingEntity cached = ref != null ? ref.get() : null;
+        if (cached != null
+                && Objects.equals(cached.getUniqueId(), id)
+                && cached.isValid()
+                && !cached.isDead()) {
+            return cached;
+        }
+        return null;
+    }
+
+    static long abilityClipDurationNanos(String clip) {
+        if (clip == null) {
+            return MELEE_CLIP_COOLDOWN_NANOS;
+        }
+        return switch (clip) {
+            case RaidBossArchetype.CLIP_OVERHEAT,
+                    RaidBossArchetype.CLIP_PHASE2,
+                    RaidBossArchetype.CLIP_DEATH -> 2_000_000_000L;
+            case RaidBossArchetype.CLIP_SUMMON, RaidBossArchetype.CLIP_STUN -> 1_800_000_000L;
+            case RaidBossArchetype.CLIP_VOID_PULL -> 1_600_000_000L;
+            case RaidBossArchetype.CLIP_SLAM -> 1_500_000_000L;
+            case RaidBossArchetype.CLIP_CAST -> 1_300_000_000L;
+            case RaidBossArchetype.CLIP_BLINK_SLASH -> 1_200_000_000L;
+            default -> MELEE_CLIP_COOLDOWN_NANOS;
+        };
+    }
+
+    private void playAbilityClip(
+            LivingEntity boss, RaidBossArchetype archetype, String clip, boolean holdLast) {
+        playAbilityClip(boss, archetype, clip, holdLast, System.nanoTime());
+    }
+
+    void playAbilityClip(
+            LivingEntity boss,
+            RaidBossArchetype archetype,
+            String clip,
+            boolean holdLast,
+            long nowWallNanos) {
+        if (boss == null || archetype == null || clip == null || clip.isBlank()) {
+            return;
+        }
+        long lockUntil = nowWallNanos + abilityClipDurationNanos(clip);
+        if (lockUntil > this.meleeSuppressedUntilWallNanos) {
+            this.meleeSuppressedUntilWallNanos = lockUntil;
+        }
+        modelBridge().play(plugin, boss, archetype.modelId(), clip, holdLast);
+    }
+
+    long meleeSuppressedUntilWallNanos() {
+        return this.meleeSuppressedUntilWallNanos;
+    }
+
+    void maybePlayBossMeleeClip(LivingEntity boss, long nowNanos) {
+        RaidBossArchetype arch = this.activeArchetype;
+        if (boss == null || arch == null || !isBossActive() || hasActiveTelegraph()) {
+            return;
+        }
+        if (nowNanos < this.meleeSuppressedUntilWallNanos) {
+            return;
+        }
+        this.meleeSuppressedUntilWallNanos = nowNanos + MELEE_CLIP_COOLDOWN_NANOS;
+        modelBridge().play(plugin, boss, arch.modelId(), arch.meleeAttackClip(), false);
+    }
+
     private void clearState() {
         activeBossUuid = null;
+        activeBossRef = null;
+        meleeSuppressedUntilWallNanos = 0L;
+        suppressingAbilityDamageClip = false;
         lastBossPlayerAttacker = null;
         activeWorld = null;
         activeRunId = null;
@@ -1514,8 +2355,10 @@ public final class RaidBossService implements Listener {
         phase2Triggered = false;
         breakWindowUntilNanos = 0L;
         overheatUntilNanos = 0L;
+        lastTitanSlamNanos = 0L;
         lastVoidBlinkNanos = 0L;
         lastVoidPullNanos = 0L;
+        activeTelegraph = null;
         bloodMoonMutatorActive = false;
         glassCannonMutatorActive = false;
         rewardPaid.set(false);
@@ -1552,18 +2395,6 @@ public final class RaidBossService implements Listener {
             }
         }
         return out;
-    }
-
-    private static void safePlaySound(
-            World world, Location loc, Sound sound, float volume, float pitch) {
-        if (world == null || loc == null || Bukkit.getServer() == null || Bukkit.getVersion() == null) {
-            return;
-        }
-        try {
-            world.playSound(loc, sound, volume, pitch);
-        } catch (Throwable ignored) {
-            // Mock/test double safety
-        }
     }
 
     private void acquireArenaChunkTickets(
@@ -1651,6 +2482,22 @@ public final class RaidBossService implements Listener {
         for (Player p : world.getPlayers()) {
             if (p != null && p.isOnline() && isInsideArena(p.getLocation())) {
                 p.sendActionBar(Component.text(message, color));
+            }
+        }
+    }
+
+    /**
+     * High-contrast bold yellow warning on action bar so heavy-attack alerts remain sharp and
+     * legible even when viewed directly over translucent crimson ground AoE decals.
+     */
+    private void notifyArenaTelegraphWarning(World world, String message) {
+        if (world == null) {
+            return;
+        }
+        Component banner = Component.text(message, NamedTextColor.YELLOW, TextDecoration.BOLD);
+        for (Player p : world.getPlayers()) {
+            if (p != null && p.isOnline() && isInsideArena(p.getLocation())) {
+                p.sendActionBar(banner);
             }
         }
     }

@@ -1,10 +1,13 @@
 package dev.fugu.companion.fabric.client.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import dev.fugu.companion.client.combat.motion.MotionTimelineEvaluator.BonePose;
 import dev.fugu.companion.client.combat.motion.RigPoseMapper;
 import dev.fugu.companion.client.combat.motion.RigPoseMapper.FirstPersonDelta;
+import dev.fugu.companion.client.combat.motion.RigPoseMapper.WeaponTransform;
 import dev.fugu.companion.fabric.client.CombatMotionRuntime;
 import dev.fugu.companion.fabric.client.CombatMotionRuntime.ActorRenderPose;
+import dev.fugu.companion.fabric.client.CombatRigV2Math;
 import dev.fugu.companion.fabric.client.FovClientSettings;
 import java.nio.file.Path;
 import java.util.UUID;
@@ -14,6 +17,7 @@ import net.minecraft.client.renderer.ItemInHandRenderer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Quaternionf;
 import org.spongepowered.asm.mixin.Mixin;
@@ -67,10 +71,12 @@ public abstract class ItemInHandRendererMixin {
                         ? client.gameDirectory.toPath()
                         : null;
         FovClientSettings.ensureLoaded(gameDir);
+        boolean reduceMotion = FovClientSettings.reduceMotion();
         boolean mainHand = hand == InteractionHand.MAIN_HAND;
+        boolean leftHanded = player.getMainArm() == HumanoidArm.LEFT;
         FirstPersonDelta fp =
                 RigPoseMapper.toFirstPersonDelta(
-                        pose.frame(), pose.blendWeight(), mainHand, FovClientSettings.reduceMotion());
+                        pose.frame(), pose.blendWeight(), mainHand, reduceMotion, leftHanded);
         if (fp.tx() != 0f || fp.ty() != 0f || fp.tz() != 0f) {
             poseStack.translate(fp.tx(), fp.ty(), fp.tz());
         }
@@ -81,6 +87,22 @@ public abstract class ItemInHandRendererMixin {
                                     (float) Math.toRadians(fp.ryDeg()),
                                     (float) Math.toRadians(fp.rxDeg()),
                                     (float) Math.toRadians(fp.rzDeg())));
+        }
+        // Conservative 1st-person weapon smear scale (clamped to [0.85, 1.25] for zero near-plane clipping).
+        if (!reduceMotion && item != null && !item.isEmpty()) {
+            BonePose weaponBone = pose.frame().bone(mainHand ? "weapon" : "leftWeapon");
+            if (mainHand || CombatRigV2Math.isWeaponBoneActive(weaponBone)) {
+                WeaponTransform wt =
+                        RigPoseMapper.toWeaponTransform(weaponBone, pose.blendWeight(), false);
+                float sx = CombatRigV2Math.clampFirstPersonWeaponScale(wt.sx());
+                float sy = CombatRigV2Math.clampFirstPersonWeaponScale(wt.sy());
+                float sz = CombatRigV2Math.clampFirstPersonWeaponScale(wt.sz());
+                if (Math.abs(sx - 1.0f) > 1.0e-4f
+                        || Math.abs(sy - 1.0f) > 1.0e-4f
+                        || Math.abs(sz - 1.0f) > 1.0e-4f) {
+                    poseStack.scale(sx, sy, sz);
+                }
+            }
         }
         if (mainHand) {
             CombatMotionRuntime.get().recordFirstPersonApply(fp.rxDeg());

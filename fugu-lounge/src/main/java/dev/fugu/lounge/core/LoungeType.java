@@ -4,13 +4,22 @@ import java.util.Locale;
 
 /** Installed lounge furniture / game station types. */
 public enum LoungeType {
-    BILLIARDS("ビリヤード台"),
-    DARTS("ダーツボード");
+    BILLIARDS("billiards", "ビリヤード台"),
+    DARTS("darts", "ダーツボード"),
+    CARD_TABLE("card_table", "カードテーブル"),
+    POKER_TABLE("poker_table", "ポーカーテーブル"),
+    ROULETTE_TABLE("roulette_table", "ルーレットテーブル");
 
+    private final String key;
     private final String displayName;
 
-    LoungeType(String displayName) {
+    LoungeType(String key, String displayName) {
+        this.key = key;
         this.displayName = displayName;
+    }
+
+    public String key() {
+        return key;
     }
 
     public String displayName() {
@@ -24,6 +33,9 @@ public enum LoungeType {
         return switch (raw.trim().toUpperCase(Locale.ROOT)) {
             case "BILLIARDS", "POOL", "TABLE" -> BILLIARDS;
             case "DARTS", "DART", "DARTBOARD" -> DARTS;
+            case "CARD", "CARD_TABLE", "CARDS", "UNO", "TRUMP" -> CARD_TABLE;
+            case "POKER", "POKER_TABLE", "HOLDEM" -> POKER_TABLE;
+            case "ROULETTE", "ROULETTE_TABLE", "RL", "WHEEL" -> ROULETTE_TABLE;
             default -> null;
         };
     }

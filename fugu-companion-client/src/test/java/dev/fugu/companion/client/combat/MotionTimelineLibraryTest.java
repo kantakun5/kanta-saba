@@ -39,8 +39,26 @@ final class MotionTimelineLibraryTest {
                 StandardCharsets.UTF_8);
 
         MotionTimelineLibrary lib = MotionTimelineLibrary.forGameDir(tempDir, custom.toString());
+        assertEquals(109, lib.listIds().size());
         assertTrue(lib.listIds().containsAll(
-                java.util.List.of("custom_primary", "hunter_basic_1", "hunter_heavy", "hunter_rapid", "hunter_ult")));
+                java.util.List.of(
+                        "custom_primary",
+                        "hunter_basic_1",
+                        "hunter_heavy",
+                        "hunter_plunge",
+                        "hunter_dash_attack",
+                        "warrior_plunge",
+                        "warrior_dash_attack",
+                        "mage_plunge",
+                        "mage_dash_attack",
+                        "assassin_plunge",
+                        "assassin_dash_attack",
+                        "priest_plunge",
+                        "priest_dash_attack",
+                        "necromancer_plunge",
+                        "necromancer_dash_attack",
+                        "hunter_rapid",
+                        "hunter_ult")));
         assertEquals("CustomOverride", lib.get("hunter_basic_1").orElseThrow().name());
         assertEquals(44, lib.get("hunter_basic_1").orElseThrow().totalFrames());
         assertEquals("FromPrimary", lib.get("custom_primary").orElseThrow().name());

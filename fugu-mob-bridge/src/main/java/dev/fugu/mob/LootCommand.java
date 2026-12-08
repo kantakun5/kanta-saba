@@ -282,7 +282,7 @@ public final class LootCommand implements CommandExecutor, TabCompleter {
                 }
             } else if (sender instanceof Player
                     && args.length == 3
-                    && (args[2].equalsIgnoreCase("chogath") || args[2].equalsIgnoreCase("nikillum"))) {
+                    && isKnownBossTheme(args[2])) {
                 bossTheme = args[2];
             } else {
                 sender.sendMessage("§cプレイヤーが見つかりません: " + args[2]);
@@ -322,10 +322,11 @@ public final class LootCommand implements CommandExecutor, TabCompleter {
             KomaTier tier =
                     i == 0 ? KomaTier.GRAND : i == 1 ? KomaTier.MEDIUM : KomaTier.SMALL;
             if (tier == KomaTier.GRAND) {
+                String[] demoThemes = {"nikillum", "chogath", "ignis_rex", "glacies_mech"};
                 ItemStack gear =
                         CrazyGearCatalog.rollGear(
                                 CrazyGearCatalog.Tier.HUNT_BOSS,
-                                rng.nextBoolean() ? "chogath" : "nikillum",
+                                demoThemes[rng.nextInt(demoThemes.length)],
                                 rng);
                 entries.add(
                         new KomaEntry(
@@ -451,10 +452,24 @@ public final class LootCommand implements CommandExecutor, TabCompleter {
                 return onlinePlayerNames(args[2]);
             }
             if (args.length == 4) {
-                return filterPrefix(List.of("nikillum", "chogath"), args[3]);
+                return filterPrefix(
+                        List.of("nikillum", "chogath", "ignis_rex", "glacies_mech"), args[3]);
             }
         }
         return List.of();
+    }
+
+    private static boolean isKnownBossTheme(String arg) {
+        if (arg == null) {
+            return false;
+        }
+        String lower = arg.trim().toLowerCase(Locale.ROOT);
+        return lower.equals("chogath")
+                || lower.equals("nikillum")
+                || lower.equals("ignis_rex")
+                || lower.equals("ignis")
+                || lower.equals("glacies_mech")
+                || lower.equals("glacies");
     }
 
     private static List<String> onlinePlayerNames(String prefix) {

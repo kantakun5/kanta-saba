@@ -69,6 +69,56 @@ kinds:
     shop-price: 80
     brew-ingredient: spyglass
     duration-seconds: 45
+  magnet:
+    enabled: true
+    shop-price: 300
+    brew-ingredient: ""
+    duration-seconds: 60
+  ore_sonar:
+    enabled: true
+    shop-price: 450
+    brew-ingredient: ""
+    duration-seconds: 45
+  moon_leap:
+    enabled: true
+    shop-price: 250
+    brew-ingredient: ""
+    duration-seconds: 60
+  dash_wind:
+    enabled: true
+    shop-price: 400
+    brew-ingredient: ""
+    duration-seconds: 45
+  decoy_clone:
+    enabled: true
+    shop-price: 500
+    brew-ingredient: ""
+    duration-seconds: 30
+  rainbow_aura:
+    enabled: true
+    shop-price: 200
+    brew-ingredient: ""
+    duration-seconds: 90
+  titan_reach:
+    enabled: true
+    shop-price: 350
+    brew-ingredient: ""
+    duration-seconds: 60
+  feather_step:
+    enabled: true
+    shop-price: 350
+    brew-ingredient: ""
+    duration-seconds: 45
+  double_xp:
+    enabled: true
+    shop-price: 500
+    brew-ingredient: ""
+    duration-seconds: 90
+  mystery_brew:
+    enabled: true
+    shop-price: 600
+    brew-ingredient: ""
+    duration-seconds: 45
 
 tuning:
   # 与ダメは 1.4 で +40%。ボスだけ 1.2 で +20%。0 以下、または 100 を超えると既定。
@@ -94,6 +144,8 @@ tuning:
   slip-cap: 0.35
   # 満腹2倍で、1 食あたり余分に増える満腹度の上限。
   food-double-extra-cap: 8
+  # 知恵の霊薬（XP 1.5倍）で、1 オーブあたり余分に増える経験値の上限。
+  double-xp-extra-cap: 50
   food-double-saturation-multiplier: 2
   food-half-divisor: 2
   # 大きくなるときの頭上チェック（幅 0.9、高さ 2.7）。
@@ -115,3 +167,21 @@ tuning:
     hunger: 3
     luck: 3
     unluck: 3
+
+alchemy:
+  # 薬屋リラでの「禁断の錬金炉」販売価格（ふぐコイン整数。0 以下で販売停止）
+  furnace-shop-price: 5000
+  # 1 プレイヤーあたりの最大設置基数（1〜64、範囲外は既定 8）
+  max-furnaces-per-player: 8
+
+resource-pack:
+  enabled: true
+  file: "resourcepacks/FuguPotions3D.zip"
+  # 0 = Bukkit ポート自動割当 (1123->8169, 1124->8269, 1125->8369, その他 8169 / 競合時はエフェメラル)
+  http-port: 0
+  public-base-url: ""
+  http-path: "/FuguPotions3D.zip"
+  prompt: "Fugu 禁断の錬金炉 3D モデルパック"
+  required: false
+  send-on-enable: true
+

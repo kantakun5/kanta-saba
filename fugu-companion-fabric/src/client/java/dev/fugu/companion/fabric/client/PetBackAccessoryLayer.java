@@ -5,6 +5,8 @@ import dev.fugu.companion.client.pet.PetBackAccessoryAnimMath;
 import dev.fugu.companion.client.pet.PetBackAccessoryAnimMath.PetMotionSample;
 import dev.fugu.companion.client.pet.PetBackAccessorySnapshot;
 import dev.fugu.companion.client.pet.PetBackAccessorySnapshot.BackEntry;
+import dev.fugu.companion.client.pet.PetCarryMotionMath;
+import dev.fugu.companion.client.pet.PetCarryMotionMath.CradleArmsPose;
 import dev.fugu.companion.fabric.client.PetBackAccessoryGeometry.CarrierMesh;
 import dev.fugu.companion.fabric.client.PetBackAccessoryGeometry.TexturedBatch;
 import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey;
@@ -30,7 +32,8 @@ public final class PetBackAccessoryLayer extends RenderLayer<AvatarRenderState, 
             float ageTicks,
             float walkSpeed,
             boolean sneaking,
-            boolean gliding) {}
+            boolean gliding,
+            boolean armsBusy) {}
 
     private final PetBackAccessoryVanillaModels vanillaModels;
 
@@ -65,6 +68,49 @@ public final class PetBackAccessoryLayer extends RenderLayer<AvatarRenderState, 
                         data.walkSpeed(),
                         data.sneaking(),
                         reduceMotion);
+
+        if (PetBackAccessorySnapshot.isFrontCradle(style)) {
+            CradleArmsPose cradle =
+                    PetCarryMotionMath.evaluate3PCradle(
+                            data.entry().species(),
+                            data.ageTicks(),
+                            data.walkSpeed(),
+                            data.sneaking(),
+                            reduceMotion);
+            boolean aquatic = PetCarryMotionMath.isAquaticSpecies(data.entry().species());
+            poseStack.pushPose();
+            try {
+                this.getParentModel().body.translateAndRotate(poseStack);
+                if (aquatic) {
+                    poseStack.pushPose();
+                    try {
+                        poseStack.translate(0.0f, cradle.petBobYPx() * PetBackAccessoryGeometry.PIXEL, 0.0f);
+                        submitMesh(poseStack, collector, packedLight, PetBackAccessoryGeometry.frontAquaBowlMesh());
+                        submitBatch(
+                                poseStack,
+                                collector,
+                                packedLight,
+                                PetBackAccessoryGeometry.frontAquaWaterBatch(data.ageTicks(), reduceMotion));
+                    } finally {
+                        poseStack.popPose();
+                    }
+                }
+                if (vanillaModels != null) {
+                    vanillaModels.submitFrontCradlePet(
+                            poseStack,
+                            collector,
+                            packedLight,
+                            data.entry(),
+                            cradle,
+                            anim,
+                            data.ageTicks(),
+                            reduceMotion);
+                }
+            } finally {
+                poseStack.popPose();
+            }
+            return;
+        }
 
         CarrierMesh harness = PetBackAccessoryGeometry.harnessMesh();
         CarrierMesh carrier = PetBackAccessoryGeometry.staticCarrierMesh(style);
@@ -110,6 +156,22 @@ public final class PetBackAccessoryLayer extends RenderLayer<AvatarRenderState, 
         } finally {
             poseStack.popPose();
         }
+    }
+
+    static void submitMeshStatic(
+            PoseStack poseStack,
+            SubmitNodeCollector collector,
+            int packedLight,
+            CarrierMesh mesh) {
+        submitMesh(poseStack, collector, packedLight, mesh);
+    }
+
+    static void submitBatchStatic(
+            PoseStack poseStack,
+            SubmitNodeCollector collector,
+            int packedLight,
+            TexturedBatch batch) {
+        submitBatch(poseStack, collector, packedLight, batch);
     }
 
     private static void submitMesh(

@@ -4,7 +4,7 @@ main: dev.fugu.raid.FuguRaidPlugin
 api-version: "1.21"
 authors: [Fugu]
 description: Fugu Raid Reborn — multi-floor modular extraction raid.
-softdepend: [FuguCore, FuguBags, FuguAuction, FuguPlayerUx, FuguCombat, FuguPotions, FuguGacha, FuguCrafting, FuguVillagerBridge]
+softdepend: [FuguCore, FuguBags, FuguAuction, FuguPlayerUx, FuguCombat, FuguPotions, FuguGacha, FuguCrafting, FuguVillagerBridge, BetterModel]
 
 commands:
   raid:

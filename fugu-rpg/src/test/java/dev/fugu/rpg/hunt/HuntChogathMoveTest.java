@@ -24,7 +24,7 @@ class HuntChogathMoveTest {
         assertEquals("feralScream", HuntCues.SCREAM.clip());
         assertEquals("feast", HuntCues.FEAST.clip());
         assertEquals("death", HuntCues.DEFEAT.clip());
-        assertFalse(HuntCues.DEFEAT.holdLast());
+        assertTrue(HuntCues.DEFEAT.holdLast());
         assertTrue(HuntKitKind.CHOGATH.hasDefeatClip());
         assertFalse(HuntKitKind.NIKILLUM.hasDefeatClip());
         assertEquals(70L, HuntKitKind.CHOGATH.defeatTicks());

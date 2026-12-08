@@ -6,6 +6,7 @@ import dev.fugu.jukebox.config.JukeboxConfig;
 import dev.fugu.jukebox.cover.CoverArtService;
 import dev.fugu.jukebox.http.StandaloneMediaServer;
 import dev.fugu.jukebox.hub.JukeboxHubPanelBridge;
+import dev.fugu.jukebox.ingest.CatalogSearchService;
 import dev.fugu.jukebox.ingest.YtDlpIngestService;
 import dev.fugu.jukebox.net.JukeboxChannelHandler;
 import dev.fugu.jukebox.service.BackpackProtectionListener;
@@ -45,6 +46,7 @@ public final class FuguJukeboxPlugin extends JavaPlugin {
     private QuotaManager quotaManager;
     private CoverArtService coverArtService;
     private YtDlpIngestService ingestService;
+    private CatalogSearchService catalogSearchService;
     private VanillaDiscCoordinator discCoordinator;
     private ListeningRosterService rosterService;
     private WorldHologramService hologramService;
@@ -146,6 +148,41 @@ public final class FuguJukeboxPlugin extends JavaPlugin {
             Bukkit.getPluginManager().disablePlugin(this);
             return;
         }
+        this.ingestService.setDetailedCompletionCallback((uid, tracks, album, autoPlay, instId) -> {
+            if (!isEnabled()) {
+                return;
+            }
+            try {
+                Bukkit.getScheduler().runTask(this, () -> {
+                    Player p = Bukkit.getPlayer(uid);
+                    if (p == null || !p.isOnline()) {
+                        return;
+                    }
+                    if (channelHandler != null) {
+                        channelHandler.sendLibraryPage(p, 0);
+                    }
+                    if (autoPlay && playbackManager != null && tracks != null && !tracks.isEmpty()) {
+                        if (!p.hasPermission("fugujukebox.use")) {
+                            return;
+                        }
+                        String err = (album != null)
+                                ? playbackManager.playAlbum(p, instId, album.albumId(), 0)
+                                : playbackManager.playTrack(p, instId, tracks.get(0).trackId());
+                        if (!err.isEmpty() && channelHandler != null) {
+                            channelHandler.sendToast(p, "warning", err);
+                        }
+                    }
+                });
+            } catch (org.bukkit.plugin.IllegalPluginAccessException ignored) {
+            }
+        });
+        this.catalogSearchService = new CatalogSearchService(
+                jukeboxConfig,
+                ingestService.metadataResolver(),
+                ingestService.egressProxy(),
+                dataRoot.resolve("tmp").resolve("search"),
+                getLogger()
+        );
         this.coverArtService.setLoopbackEgressProxyPort(this.ingestService.egressProxyPort());
 
         if (jukeboxConfig.mediaMode() == JukeboxConfig.MediaMode.STANDALONE) {
@@ -172,6 +209,7 @@ public final class FuguJukeboxPlugin extends JavaPlugin {
                 backpackService,
                 ingestService,
                 coverArtService,
+                catalogSearchService,
                 () -> standaloneServer != null ? standaloneServer.port() : 0,
                 getLogger()
         );
@@ -254,6 +292,7 @@ public final class FuguJukeboxPlugin extends JavaPlugin {
         if (playbackManager != null) { playbackManager.shutdown(); }
         if (hologramService != null) { hologramService.forceCleanupAllTaggedDisplays(); }
         if (channelHandler != null) { channelHandler.unregister(); }
+        if (catalogSearchService != null) { catalogSearchService.close(); catalogSearchService = null; }
         if (ingestService != null) { ingestService.close(); }
         if (standaloneServer != null) { standaloneServer.close(); standaloneServer = null; }
         if (libraryStore != null) { libraryStore.flushAll(); }
@@ -337,6 +376,7 @@ public final class FuguJukeboxPlugin extends JavaPlugin {
     public QuotaManager quotaManager() { return quotaManager; }
     public CoverArtService coverArtService() { return coverArtService; }
     public YtDlpIngestService ingestService() { return ingestService; }
+    public CatalogSearchService catalogSearchService() { return catalogSearchService; }
     public VanillaDiscCoordinator discCoordinator() { return discCoordinator; }
     public ListeningRosterService rosterService() { return rosterService; }
     public WorldHologramService hologramService() { return hologramService; }

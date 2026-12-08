@@ -15,15 +15,19 @@ param(
   [string]$ReservationId = "",
   [int]$EstimateMinutes = 10,
   [switch]$NoCoord,
-  [string]$CoordDir = ""
+  [string]$CoordDir = "",
+  [switch]$RequireCompanion
 )
 
 $ErrorActionPreference = "Stop"
 
-if (($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+if (($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu" -or $Scenario -eq "jukebox-hud-customizer") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   $TimeoutSec = 300
 }
-if ($Scenario -eq "fishing-ui" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+if (($Scenario -eq "jukebox-sub-import" -or $Scenario -eq "jukebox-discover") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+  $TimeoutSec = 420
+}
+if (($Scenario -eq "boss-models" -or $Scenario -eq "fishing-ui") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   $TimeoutSec = 240
 }
 
@@ -105,6 +109,9 @@ $script:RestoreResult = @{
   error = $null
 }
 $script:FatalError = $null
+$script:ConfigItems = @()
+$script:CompanionGateVerified = $true
+$script:CompanionGateNote = ""
 $script:CoordLeaseId = ""
 $script:CoordSlot = ""
 $script:CoordServerPort = 0
@@ -124,6 +131,17 @@ function Read-Utf8([string]$Path) {
   $bytes = [System.IO.File]::ReadAllBytes($Path)
   $enc = New-Object System.Text.UTF8Encoding $false
   return $enc.GetString($bytes)
+}
+
+function Read-Utf8Shared([string]$Path) {
+  if (-not (Test-Path -LiteralPath $Path)) { return "" }
+  $stream = [System.IO.File]::Open($Path, "Open", "Read", "ReadWrite")
+  try {
+    $reader = New-Object System.IO.StreamReader($stream, [System.Text.Encoding]::UTF8, $true, 4096, $true)
+    return $reader.ReadToEnd()
+  } finally {
+    $stream.Dispose()
+  }
 }
 
 function Write-Utf8([string]$Path, [string]$Text) {
@@ -544,6 +562,12 @@ function Wait-PaperReady($Proc, [string]$Latest, [string]$Stdout, [long]$LenBefo
 }
 
 function Write-LiveMarker {
+  $configParts = @()
+  foreach ($item in @($script:ConfigItems)) {
+    if (-not $item) { continue }
+    $configParts += ("{""target"":" + (Json-String $item.Target) + ",""backup"":" + (Json-String $item.Backup) + ",""sha256"":" + (Json-String $item.Sha) + "}")
+  }
+  $configJson = "[" + ($configParts -join ",") + "]"
   $json = @"
 {
   "version": 1,
@@ -563,7 +587,7 @@ function Write-LiveMarker {
   "botUser": $(Json-String $BotUser),
   "jukeboxSeedState": $(Json-String $script:JukeboxSeedState),
   "viaJars": [],
-  "configBackups": []
+  "configBackups": $configJson
 }
 "@
   Write-Utf8 $script:MarkerPath $json
@@ -760,7 +784,7 @@ function Write-BotOptions([string]$RunDir, [switch]$HostLowSpec) {
       "maxFps:60"
     )
   }
-  if ($Scenario -in @("economy-shop", "shop-ui-v2")) {
+  if ($Scenario -in @("economy-shop", "shop-ui-v2", "boss-models", "raid-reborn")) {
     $bmBuildZip = Join-Path $script:TargetFull "plugins\BetterModel\build.zip"
     $latestLog = Join-Path $script:TargetFull "logs\latest.log"
     $bmDeadline = (Get-Date).AddSeconds(20)
@@ -1084,16 +1108,28 @@ function Invoke-Cleanup {
     $opsAfter = Get-Sha256 $script:OpsFile
     $opsMatch = ($opsAfter -eq $script:ExpectedOpsHash)
   }
+  $configMatch = $true
+  foreach ($item in @($script:ConfigItems)) {
+    if (-not $item -or -not $item.Backup -or -not $item.Target) { continue }
+    if (Test-Path -LiteralPath $item.Backup) {
+      Copy-Item -LiteralPath $item.Backup -Destination $item.Target -Force
+    }
+    $cfgAfter = Get-Sha256 $item.Target
+    $itemMatch = ($cfgAfter -eq $item.Sha)
+    Write-Host "config $($item.Target) sha256 before=$($item.Sha) after=$cfgAfter match=$itemMatch"
+    if (-not $itemMatch) { $configMatch = $false }
+  }
   $script:RestoreResult.propertiesSha256After = $propsAfter
   $script:RestoreResult.propertiesByteMatch = $propsMatch
   $script:RestoreResult.opsSha256After = $opsAfter
   $script:RestoreResult.opsJsonMatch = $opsMatch
-  $script:RestoreResult.restoreOk = ($propsMatch -and $opsMatch)
+  $script:RestoreResult.configByteMatch = $configMatch
+  $script:RestoreResult.restoreOk = ($propsMatch -and $opsMatch -and $configMatch)
 
   Write-Host "properties sha256 before=$($script:ExpectedPropsHash) after=$propsAfter match=$propsMatch"
   Write-Host "ops sha256 before=$($script:ExpectedOpsHash) after=$opsAfter match=$opsMatch"
   if (-not $script:RestoreResult.restoreOk) {
-    throw "restore verification failed props=$propsMatch ops=$opsMatch"
+    throw "restore verification failed props=$propsMatch ops=$opsMatch config=$configMatch"
   }
   if ($script:JukeboxSeedState -and (Test-Path -LiteralPath $script:JukeboxSeedState) -and (Test-Path -LiteralPath $JukeboxSeedScript)) {
     & node $JukeboxSeedScript cleanup --server $script:TargetFull --state $script:JukeboxSeedState
@@ -1139,6 +1175,9 @@ function Write-SummaryJson([bool]$OverallPass) {
     restoredFromPrevious = $script:RestoredFromPrevious
     previousRestoreOk = $script:PreviousRestoreOk
     exposureNote = $script:ExposureNote
+    requireCompanion = [bool]$RequireCompanion
+    companionGateVerified = [bool]$script:CompanionGateVerified
+    companionGateNote = $script:CompanionGateNote
     restore = $script:RestoreResult
     fatalError = $script:FatalError
     finishedAt = (Get-Date).ToUniversalTime().ToString("o")
@@ -1232,6 +1271,10 @@ try {
     }
     $Target = "C:\Users\12100f\Desktop\26.2"
   }
+  if ([string]::IsNullOrWhiteSpace($script:CoordSlot) -and -not [string]::IsNullOrWhiteSpace($Target)) {
+    $resolvedSlot = Resolve-CoordSlotForPath $Target
+    if ($resolvedSlot) { $script:CoordSlot = $resolvedSlot }
+  }
 
   Assert-NotProduction $Target
   if (-not (Test-Path -LiteralPath $Target)) {
@@ -1305,7 +1348,23 @@ try {
   if ((Get-Sha256 $script:OpsBackup) -ne $script:ExpectedOpsHash) {
     throw "backup hash does not match ops.json"
   }
-  if ($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu") {
+  $script:ConfigItems = @()
+  if ($RequireCompanion) {
+    $script:CompanionGateVerified = $false
+    $coreCfg = Join-Path $script:TargetFull "plugins\FuguCore\config.yml"
+    Assert-NotProduction $coreCfg
+    if (-not (Test-Path -LiteralPath $coreCfg)) {
+      throw "missing FuguCore config for -RequireCompanion: $coreCfg"
+    }
+    $coreSha = Get-Sha256 $coreCfg
+    $coreBackup = Join-Path $script:BackupDir "config-0-FuguCore-config.yml"
+    Copy-Item -LiteralPath $coreCfg -Destination $coreBackup -Force
+    if ((Get-Sha256 $coreBackup) -ne $coreSha) {
+      throw "backup hash does not match FuguCore config.yml"
+    }
+    $script:ConfigItems += [pscustomobject]@{ Target = $coreCfg; Backup = $coreBackup; Sha = $coreSha }
+  }
+  if ($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu" -or $Scenario -eq "jukebox-hud-customizer" -or $Scenario -eq "jukebox-sub-import" -or $Scenario -eq "jukebox-discover") {
     if (-not (Test-Path -LiteralPath $JukeboxSeedScript)) {
       throw "missing jukebox seed script: $JukeboxSeedScript"
     }
@@ -1313,7 +1372,11 @@ try {
       throw "node is required for jukebox-v2 scenario"
     }
     $script:JukeboxSeedState = Join-Path $script:BackupDir "jukebox-seed-state.json"
-    & node $JukeboxSeedScript seed --server $script:TargetFull --state $script:JukeboxSeedState --slot $script:CoordSlot --server-port $script:ServerPort
+    $seedArgs = @($JukeboxSeedScript, "seed", "--server", $script:TargetFull, "--state", $script:JukeboxSeedState, "--slot", $script:CoordSlot, "--server-port", [string]$script:ServerPort)
+    if ($Scenario -eq "jukebox-sub-import" -or $Scenario -eq "jukebox-discover") {
+      $seedArgs += "--empty-library"
+    }
+    & node @seedArgs
     if ($LASTEXITCODE -ne 0) {
       throw "jukebox-v2-seed seed failed (exit=$LASTEXITCODE)"
     }
@@ -1321,6 +1384,19 @@ try {
   $script:SessionActive = $true
   $script:PaperPid = 0
   Write-LiveMarker
+  if ($RequireCompanion) {
+    $coreCfg = $script:ConfigItems[0].Target
+    $cfgText = Read-Utf8 $coreCfg
+    if ($cfgText.Length -gt 0 -and $cfgText[0] -eq [char]0xFEFF) { $cfgText = $cfgText.Substring(1) }
+    $nl = if ($cfgText.Contains("`r`n")) { "`r`n" } else { "`n" }
+    if ($cfgText -match "(?m)^\s*companion-required:\s*") {
+      $cfgText = [regex]::Replace($cfgText, "(?m)^(\s*companion-required:\s*)(?:[`"']?\w+[`"']?)([ \t]*(?:#[^\r\n]*)?)(\r?)$", '${1}true${2}${3}')
+    } else {
+      $cfgText = "companion-required: true" + $nl + $cfgText
+    }
+    Write-Utf8 $coreCfg $cfgText
+    Write-Host "TEMP FuguCore companion-required=true (restored byte-for-byte on exit)"
+  }
 
   $updated = Set-ServerProps $propsText @{
     "online-mode" = "false"
@@ -1382,6 +1458,13 @@ try {
   if (Test-Path -LiteralPath $combatPropsPath) {
     Remove-Item -LiteralPath $combatPropsPath -Force
     Write-Host "REMOVED stale $combatPropsPath"
+  }
+  if ($Scenario -eq "jukebox-discover") {
+    $jbSubsPath = Join-Path $BotRunDir "config\fugu-companion\jukebox-subscriptions.json"
+    if (Test-Path -LiteralPath $jbSubsPath) {
+      Remove-Item -LiteralPath $jbSubsPath -Force
+      Write-Host "REMOVED stale $jbSubsPath"
+    }
   }
 
   Write-Host "ARENA prep via RCON"
@@ -1477,7 +1560,7 @@ try {
         if ($cleanList -match ("(?:^|[\s,:])" + [regex]::Escape($BotUser) + "(?:$|[\s,])")) {
           $script:BotJoinedAt = (Get-Date).ToUniversalTime().ToString("o")
           Write-Host "BOT joined: $BotUser -> preparing survival kit and position"
-          $joinCmds = if ($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu") {
+          $joinCmds = if ($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu" -or $Scenario -eq "jukebox-hud-customizer" -or $Scenario -eq "jukebox-sub-import" -or $Scenario -eq "jukebox-discover") {
             @(
               "gamemode survival $BotUser",
               "clear $BotUser",
@@ -1527,6 +1610,18 @@ try {
 
   $script:Screenshots = @(Collect-Screenshots $script:EvidenceDir)
   $script:LogScan = Scan-ServerLogErrors -LogPath $latest -Offset $script:LogOffset -ExpectedHead $logHeadBeforeClient
+  if ($RequireCompanion) {
+    $paperLogText = ""
+    if (Test-Path -LiteralPath $paperOut) {
+      $paperLogText = Read-Utf8Shared $paperOut
+    }
+    $gateEnabled = ($paperLogText -match "Companion configuration gate: required=true")
+    $configureAccepted = ($paperLogText -match "CONFIGURE accept profile=")
+    $legacyFailOpen = ($paperLogText -match "companion-required=true is not supported yet")
+    $script:CompanionGateVerified = ($gateEnabled -and $configureAccepted -and (-not $legacyFailOpen))
+    $script:CompanionGateNote = "gateEnabled=$gateEnabled configureAccepted=$configureAccepted legacyFailOpen=$legacyFailOpen"
+    Write-Host "COMPANION_GATE verified=$($script:CompanionGateVerified) $($script:CompanionGateNote)"
+  }
   Write-Host "CLIENT exit=$($script:ClientExitCode) timedOut=$($script:TimedOut) reportPass=$($script:ReportPass) screenshots=$($script:Screenshots.Count) fuguErrors=$($script:LogScan.fuguErrorCount)"
   Write-SummaryJson -OverallPass $false
 } catch {
@@ -1582,7 +1677,7 @@ try {
   if ($script:Refused) {
     $script:ExitCode = 2
   } else {
-    $overallPass = (-not $script:FatalError) -and (-not $script:TimedOut) -and ($script:ClientExitCode -eq 0) -and $script:ReportPass -and ([int]$script:LogScan.fuguErrorCount -eq 0) -and $script:RestoreResult.restoreOk
+    $overallPass = (-not $script:FatalError) -and (-not $script:TimedOut) -and ($script:ClientExitCode -eq 0) -and $script:ReportPass -and ([int]$script:LogScan.fuguErrorCount -eq 0) -and $script:RestoreResult.restoreOk -and $script:CompanionGateVerified
     if ($overallPass) {
       $script:ExitCode = 0
     } else {

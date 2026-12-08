@@ -41,8 +41,10 @@ public final class PetBackAccessoryGeometry {
     private static final CarrierMesh PERCH_CAGE_MESH = buildPerchCageMesh();
     private static final CarrierMesh FAIRY_LANTERN_MESH = buildFairyLanternMesh();
     private static final CarrierMesh AQUARIUM_STATIC_MESH = buildAquariumStaticMesh();
+    private static final CarrierMesh FRONT_AQUA_BOWL_MESH = buildFrontAquaBowlMesh();
     private static final TexturedBatch[] KELP_FRAMES = buildKelpFrames();
     private static final TexturedBatch[] WATER_FRAMES = buildWaterFrames();
+    private static final TexturedBatch[] FRONT_AQUA_WATER_FRAMES = buildFrontAquaWaterFrames();
 
     private PetBackAccessoryGeometry() {}
 
@@ -231,6 +233,15 @@ public final class PetBackAccessoryGeometry {
         return WATER_FRAMES[frame];
     }
 
+    public static CarrierMesh frontAquaBowlMesh() {
+        return FRONT_AQUA_BOWL_MESH;
+    }
+
+    public static TexturedBatch frontAquaWaterBatch(float ageTicks, boolean reduceMotion) {
+        int frame = reduceMotion ? 0 : Math.floorMod((int) Math.floor(ageTicks * 0.5f), FRONT_AQUA_WATER_FRAMES.length);
+        return FRONT_AQUA_WATER_FRAMES[frame];
+    }
+
     private static CarrierMesh buildShoulderHarnessMesh() {
         MeshBuilder mb = new MeshBuilder();
         QuadList strap = mb.batch(PetBackAccessoryTextures.BROWN_WOOL, false);
@@ -381,6 +392,78 @@ public final class PetBackAccessoryGeometry {
                     v1,
                     0x723F76E4,
                     FACE_AQUA_WATER);
+            frames[f] = new TexturedBatch(PetBackAccessoryTextures.WATER_STILL, true, q);
+        }
+        return frames;
+    }
+
+    /**
+     * Compact handheld crystal-clear glass water bowl cradled in front of the player's chest
+     * ({@code z = -2.40 .. -8.40 px}) for carrying aquatic pets (Axolotl / Tropical Fish).
+     */
+    private static CarrierMesh buildFrontAquaBowlMesh() {
+        MeshBuilder mb = new MeshBuilder();
+        QuadList oxidizedCopper = mb.batch(PetBackAccessoryTextures.OXIDIZED_COPPER, false);
+        QuadList sand = mb.batch(PetBackAccessoryTextures.SAND, false);
+        QuadList coral = mb.batch(PetBackAccessoryTextures.BUBBLE_CORAL, false);
+        QuadList glass = mb.batch(PetBackAccessoryTextures.GLASS, false);
+
+        // Base tray (proud of pillars by 0.05px, zero z-fighting)
+        boxPx(oxidizedCopper, -3.75f, 8.85f, -8.45f, 3.75f, 9.60f, -2.40f, 0xFFFFFFFF, FACE_ALL);
+        // Top thin rim frame leaving open crystal top
+        boxPx(oxidizedCopper, -3.75f, 3.30f, -8.45f, 3.75f, 3.90f, -7.85f, 0xFFFFFFFF, FACE_ALL);
+        boxPx(oxidizedCopper, -3.75f, 3.30f, -3.00f, 3.75f, 3.90f, -2.40f, 0xFFFFFFFF, FACE_ALL);
+        boxPx(oxidizedCopper, -3.75f, 3.30f, -7.85f, -3.15f, 3.90f, -3.00f, 0xFFFFFFFF, FACE_ALL);
+        boxPx(oxidizedCopper, 3.15f, 3.30f, -7.85f, 3.75f, 3.90f, -3.00f, 0xFFFFFFFF, FACE_ALL);
+        // 4 slender corner pillars strictly between rims (y=3.90..8.85)
+        boxPx(oxidizedCopper, -3.70f, 3.90f, -8.40f, -3.15f, 8.85f, -7.85f, 0xFFFFFFFF, FACE_ALL);
+        boxPx(oxidizedCopper, 3.15f, 3.90f, -8.40f, 3.70f, 8.85f, -7.85f, 0xFFFFFFFF, FACE_ALL);
+        boxPx(oxidizedCopper, -3.70f, 3.90f, -3.00f, -3.15f, 8.85f, -2.45f, 0xFFFFFFFF, FACE_ALL);
+        boxPx(oxidizedCopper, 3.15f, 3.90f, -3.00f, 3.70f, 8.85f, -2.45f, 0xFFFFFFFF, FACE_ALL);
+        // Sand bed & miniature coral inside
+        boxPx(sand, -3.15f, 8.15f, -7.85f, 3.15f, 8.85f, -3.00f, 0xFFFFFFFF, FACE_ALL);
+        crossPlant(coral, 2.05f, 6.70f, 8.15f, -5.40f, 0.85f, 0.0f, 0.0f, 1.0f, 1.0f, 0xFFFFFFFF);
+        // 4 crystal glass walls inset slightly from outer pillar faces
+        boxUv(
+                glass,
+                -3.42f,
+                3.92f,
+                -8.15f,
+                3.42f,
+                8.83f,
+                -2.72f,
+                0.0f,
+                0.0f,
+                1.0f,
+                1.0f,
+                0xFFFFFFFF,
+                FACE_FRONT | FACE_BACK | FACE_LEFT | FACE_RIGHT);
+        return mb.build();
+    }
+
+    private static TexturedBatch[] buildFrontAquaWaterFrames() {
+        int count = PetBackAccessoryTextures.WATER_STILL_FRAMES;
+        TexturedBatch[] frames = new TexturedBatch[count];
+        int frontAquaFaces = FACE_TOP | FACE_BOTTOM | FACE_BACK | FACE_LEFT | FACE_RIGHT;
+        for (int f = 0; f < count; f++) {
+            QuadList q = new QuadList(8);
+            float v0 = PetBackAccessoryTextures.stripFrameV0(f, count);
+            float v1 = PetBackAccessoryTextures.stripFrameV1(f, count);
+            // Omits front -Z face so aquatic pets remain crystal-clear from front cameras
+            boxUv(
+                    q,
+                    -3.12f,
+                    4.20f,
+                    -7.82f,
+                    3.12f,
+                    8.12f,
+                    -3.02f,
+                    0.0f,
+                    v0,
+                    1.0f,
+                    v1,
+                    0x683F76E4,
+                    frontAquaFaces);
             frames[f] = new TexturedBatch(PetBackAccessoryTextures.WATER_STILL, true, q);
         }
         return frames;

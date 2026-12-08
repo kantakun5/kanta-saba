@@ -1,5 +1,6 @@
 package dev.fugu.companion.fabric.jukebox;
 
+import dev.fugu.jukebox.core.ingest.CatalogSearchModels;
 import dev.fugu.jukebox.core.model.Album;
 import dev.fugu.jukebox.core.model.EqProfile;
 import dev.fugu.jukebox.core.model.ListeningEntry;
@@ -240,6 +241,18 @@ public final class JukeboxClientState {
 
     public record ToastMessage(String level, String message, long receivedAtMs) {}
 
+    public record SearchResultSnapshot(
+            String requestId,
+            CatalogSearchModels.SearchSource source,
+            String query,
+            List<CatalogSearchModels.CatalogSearchItem> items,
+            String error,
+            boolean searching,
+            long updatedAtMs) {
+        public static final SearchResultSnapshot EMPTY =
+                new SearchResultSnapshot("", CatalogSearchModels.SearchSource.APPLE, "", List.of(), "", false, 0L);
+    }
+
     public interface StateEventListener {
         default void onHelloAck(long epoch, String mediaBaseUrl, String gatewayMode, PlayerJukeboxSettings settings) {}
         default void onSettingsSync(PlayerJukeboxSettings settings) {}
@@ -284,6 +297,7 @@ public final class JukeboxClientState {
     private final ConcurrentHashMap<UUID, ListeningEntry> tabRoster = new ConcurrentHashMap<>();
     private volatile IngestStatus ingestStatus = IngestStatus.IDLE;
     private volatile ToastMessage lastToast;
+    private volatile SearchResultSnapshot searchResults = SearchResultSnapshot.EMPTY;
 
     private volatile Consumer<String> coverTokenRequester = hash -> {};
     private volatile Predicate<String> coverCachedChecker = hash -> false;
@@ -343,6 +357,7 @@ public final class JukeboxClientState {
             case "TAB_ROSTER" -> handleTabRoster(p);
             case "OPEN_UI" -> handleOpenUi(p);
             case "INGEST_STATUS" -> handleIngestStatus(p, nowClientMs);
+            case JukeboxProtocol.OP_SEARCH_RESULTS -> handleSearchResults(p, nowClientMs);
             case "TOAST" -> handleToast(p, nowClientMs);
             default -> {
                 // Ignore unknown forward-compatible ops cleanly
@@ -701,6 +716,44 @@ public final class JukeboxClientState {
                         nowClientMs);
     }
 
+    @SuppressWarnings("unchecked")
+    private void handleSearchResults(Map<String, Object> p, long nowClientMs) {
+        String reqId = StrictJson.optString(p, "requestId", "");
+        CatalogSearchModels.SearchSource src = CatalogSearchModels.SearchSource.parse(
+                StrictJson.optString(p, "source", "APPLE"));
+        String query = StrictJson.optString(p, "query", "");
+        String error = StrictJson.optString(p, "error", "");
+        List<CatalogSearchModels.CatalogSearchItem> items = new ArrayList<>();
+        Object rawItems = p.get("items");
+        if (rawItems instanceof List<?> list) {
+            for (Object o : list) {
+                if (o instanceof Map<?, ?> m) {
+                    items.add(JukeboxProtocol.catalogSearchItemFromMap((Map<String, Object>) m));
+                }
+            }
+        }
+        SearchResultSnapshot cur = this.searchResults;
+        if (!cur.requestId().isBlank() && !reqId.isBlank() && !cur.requestId().equals(reqId)) {
+            return; // Ignore stale out-of-order response
+        }
+        this.searchResults = new SearchResultSnapshot(reqId, src, query, List.copyOf(items), error, false, nowClientMs);
+    }
+
+    public void markSearchInFlight(String requestId, CatalogSearchModels.SearchSource source, String query) {
+        this.searchResults = new SearchResultSnapshot(
+                requestId == null ? "" : requestId,
+                source == null ? CatalogSearchModels.SearchSource.APPLE : source,
+                query == null ? "" : query,
+                List.of(),
+                "",
+                true,
+                System.currentTimeMillis());
+    }
+
+    public SearchResultSnapshot searchResults() {
+        return searchResults;
+    }
+
     private void handleToast(Map<String, Object> p, long nowClientMs) {
         ToastMessage toast =
                 new ToastMessage(
@@ -847,6 +900,7 @@ public final class JukeboxClientState {
         this.tabRoster.clear();
         this.ingestStatus = IngestStatus.IDLE;
         this.lastToast = null;
+        this.searchResults = SearchResultSnapshot.EMPTY;
         this.volumeController.onDisconnect();
         eventListener.onReset(true);
     }
@@ -977,6 +1031,10 @@ public final class JukeboxClientState {
 
     public ToastMessage lastToast() {
         return lastToast;
+    }
+
+    public void clearToastForTest() {
+        this.lastToast = null;
     }
 
     // Helpers

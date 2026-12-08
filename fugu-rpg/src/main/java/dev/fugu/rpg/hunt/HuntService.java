@@ -35,11 +35,14 @@ public final class HuntService {
     private final HuntStateStore store;
     private final HuntSpawner spawner;
     private final HuntRewards rewards;
+    private final HuntColosseumService colosseum;
     private final EncounterGate encounterGate;
     private final JobSkillModes jobSkillModes;
     private final Map<UUID, Stats> stats = new ConcurrentHashMap<>();
+    private final Map<UUID, HuntKitKind> selectedKits = new ConcurrentHashMap<>();
     private final Set<UUID> voteYes = ConcurrentHashMap.newKeySet();
     private volatile Active active;
+    private volatile HuntKitKind lobbyKit;
     private volatile long voteStartedMs;
     private int tickTask = -1;
     private int guardTask = -1;
@@ -53,12 +56,42 @@ public final class HuntService {
         this.jobSkillModes = jobSkillModes;
         this.store = new HuntStateStore(plugin.getDataFolder(), plugin.getLogger());
         this.spawner = new HuntSpawner(plugin);
+        this.colosseum = new HuntColosseumService(plugin);
         this.rewards =
                 new HuntRewards(
                         plugin,
                         plugin.getLogger(),
                         new CurrencyId(plugin.getConfig().getString("hunt.currency-id", "fugu_coin")),
                         plugin.getConfig().getInt("hunt.currency-scale", 2));
+    }
+
+    public HuntColosseumService colosseum() {
+        return colosseum;
+    }
+
+    public boolean isProtectedColosseum(Location loc) {
+        return colosseum.isProtectedLocation(loc);
+    }
+
+    public HuntKitKind selectedKit(UUID playerId) {
+        if (playerId != null) {
+            HuntKitKind picked = selectedKits.get(playerId);
+            if (picked != null) {
+                return picked;
+            }
+        }
+        HuntKitKind lobby = lobbyKit;
+        return lobby != null ? lobby : defaultKit();
+    }
+
+    public void selectKit(Player player, HuntKitKind kind) {
+        if (kind == null) {
+            return;
+        }
+        lobbyKit = kind;
+        if (player != null) {
+            selectedKits.put(player.getUniqueId(), kind);
+        }
     }
 
     public HuntStateStore store() {
@@ -101,7 +134,27 @@ public final class HuntService {
     }
 
     public Optional<Location> arena() {
-        return store.arena();
+        Optional<Location> custom = store.arena();
+        if (custom.isPresent()) {
+            return custom;
+        }
+        return colosseum.ensureArenaLocation();
+    }
+
+    static boolean shouldPersistAutoColosseum(boolean hasStoredArena) {
+        return !hasStoredArena;
+    }
+
+    private Optional<Location> resolveArena() {
+        Optional<Location> custom = store.arena();
+        if (custom.isPresent()) {
+            return custom;
+        }
+        Optional<Location> built = colosseum.ensureArenaLocation();
+        if (shouldPersistAutoColosseum(store.hasStoredArena())) {
+            built.ifPresent(store::setArena);
+        }
+        return built;
     }
 
     public boolean inArena(Location loc) {
@@ -109,11 +162,23 @@ public final class HuntService {
     }
 
     public boolean inArena(Location loc, double extraRadius) {
-        Optional<Location> arena = store.arena();
-        if (arena.isEmpty() || loc == null) {
+        if (loc == null) {
             return false;
         }
-        return HuntArena.inside(arena.get(), loc, arenaRadius() + extraRadius, arenaHeight());
+        Optional<Location> arena = store.arena();
+        if (arena.isPresent()) {
+            return HuntArena.inside(arena.get(), loc, arenaRadius() + extraRadius, arenaHeight());
+        }
+        if (colosseum.isColosseumWorld(loc.getWorld())) {
+            Location center =
+                    new Location(
+                            loc.getWorld(),
+                            HuntColosseumService.CENTER_X + 0.5d,
+                            HuntColosseumService.FLOOR_Y,
+                            HuntColosseumService.CENTER_Z + 0.5d);
+            return HuntArena.inside(center, loc, arenaRadius() + extraRadius, arenaHeight());
+        }
+        return false;
     }
 
     public static boolean guarded(Player player) {
@@ -149,17 +214,41 @@ public final class HuntService {
 
     public void containIfOutside(org.bukkit.event.player.PlayerMoveEvent event) {
         Player player = event.getPlayer();
-        if (!active() || player.getGameMode() == GameMode.SPECTATOR || event.getTo() == null) {
+        Location to = event.getTo();
+        if (to == null || player.getGameMode() == GameMode.SPECTATOR) {
             return;
         }
-        if (!encounterGate.isInEncounter(player.getUniqueId())) {
+        if (colosseum.isColosseumWorld(to.getWorld())) {
+            if (HuntColosseumService.shouldRescueFromVoid(to.getY())) {
+                Location safe =
+                        new Location(
+                                to.getWorld(),
+                                HuntColosseumService.CENTER_X + 0.5d,
+                                HuntColosseumService.FLOOR_Y + 1.0d,
+                                HuntColosseumService.CENTER_Z + 0.5d,
+                                to.getYaw(),
+                                0f);
+                player.setFallDistance(0f);
+                player.setVelocity(new Vector(0, 0, 0));
+                event.setTo(safe);
+                return;
+            }
+            if (guarded(player) && !player.hasPermission("fugu.hunt.admin") && !colosseum.isInsideRim(to)) {
+                event.setTo(colosseum.clampInsideRim(to));
+                if (to.getY() >= HuntColosseumService.FLOOR_Y + HuntColosseumService.CONTAINMENT_HEIGHT - 0.05) {
+                    Vector v = player.getVelocity();
+                    player.setVelocity(new Vector(v.getX() * 0.15, Math.min(0.0, v.getY()), v.getZ() * 0.15));
+                }
+                return;
+            }
+        }
+        if (!active() || !encounterGate.isInEncounter(player.getUniqueId())) {
             return;
         }
         Optional<Location> arena = store.arena();
         if (arena.isEmpty()) {
             return;
         }
-        Location to = event.getTo();
         if (to.getWorld() == null
                 || arena.get().getWorld() == null
                 || !to.getWorld().getUID().equals(arena.get().getWorld().getUID())) {
@@ -174,6 +263,44 @@ public final class HuntService {
             Vector v = player.getVelocity();
             player.setVelocity(new Vector(v.getX() * 0.15, Math.min(0.0, v.getY()), v.getZ() * 0.15));
         }
+    }
+
+    public boolean rescueVoidDamage(Player player) {
+        if (player == null || !colosseum.isColosseumWorld(player.getWorld())) {
+            return false;
+        }
+        return colosseum.rescueToCenter(player);
+    }
+
+    public void onPlayerQuit(Player player) {
+        if (player == null) {
+            return;
+        }
+        UUID id = player.getUniqueId();
+        selectedKits.remove(id);
+        voteYes.remove(id);
+        encounterGate.remove(id);
+        colosseum.clearReturnLocation(id);
+    }
+
+    public void onPlayerJoin(Player player) {
+        if (player == null || !colosseum.isColosseumWorld(player.getWorld()) || active != null) {
+            return;
+        }
+        plugin.getServer()
+                .getScheduler()
+                .runTask(
+                        plugin,
+                        () -> {
+                            if (!player.isOnline()
+                                    || !colosseum.isColosseumWorld(player.getWorld())
+                                    || active != null) {
+                                return;
+                            }
+                            if (colosseum.returnPlayer(player)) {
+                                player.sendMessage(PREFIX + "§eコロシアムに滞在していたため安全な場所へ帰還しました");
+                            }
+                        });
     }
 
     private void applyContain(Player player, Location arena, Location here) {
@@ -240,8 +367,8 @@ public final class HuntService {
     public String statusLine() {
         Optional<Location> arena = store.arena();
         String arenaTxt =
-                arena.map(l -> l.getWorld().getName() + " " + l.getBlockX() + "," + l.getBlockY() + "," + l.getBlockZ())
-                        .orElse("未設定（OP が /hunt arena here）");
+                arena.map(this::formatArenaLabel)
+                        .orElse("専用コロシアム（自動生成）");
         String enc =
                 !enabled()
                         ? "無効"
@@ -261,8 +388,8 @@ public final class HuntService {
     public List<String> menuLore() {
         Optional<Location> arena = store.arena();
         String arenaTxt =
-                arena.map(l -> l.getWorld().getName() + " " + l.getBlockX() + "," + l.getBlockY() + "," + l.getBlockZ())
-                        .orElse("未設定");
+                arena.map(this::formatArenaLabel)
+                        .orElse("専用コロシアム（自動生成）");
         return List.of(
                 !enabled() ? "状態: 無効" : active == null ? "状態: 待機中" : "状態: 戦闘中",
                 "必要 " + minPlayers() + "人（アリーナ参加者）",
@@ -271,24 +398,74 @@ public final class HuntService {
                 "アリーナ " + arenaTxt);
     }
 
+    private String formatArenaLabel(Location l) {
+        if (l == null || l.getWorld() == null) {
+            return "専用コロシアム";
+        }
+        if (colosseum.isColosseumWorld(l.getWorld())) {
+            return "専用コロシアム (" + l.getWorld().getName() + ")";
+        }
+        return l.getWorld().getName() + " " + l.getBlockX() + "," + l.getBlockY() + "," + l.getBlockZ();
+    }
+
     public String setArenaHere(Player player) {
         store.setArena(player.getLocation());
-        cage.ensure(player.getLocation(), arenaRadius(), arenaHeight());
+        if (!colosseum.isColosseumWorld(player.getWorld())) {
+            cage.ensure(player.getLocation(), arenaRadius(), arenaHeight());
+        }
         return PREFIX + "アリーナを現在地に設定した";
     }
 
-    public String join(Player player) {
-        Optional<Location> arena = store.arena();
-        if (arena.isEmpty()) {
-            return PREFIX + "§cアリーナ未設定";
+    public String setArenaColosseum() {
+        Optional<Location> center = colosseum.ensureArenaLocation();
+        if (center.isEmpty()) {
+            return PREFIX + "§cコロシアムワールドを作成できなかった";
         }
-        player.teleport(arena.get());
+        store.setArena(center.get());
+        return PREFIX + "専用コロシアム（" + colosseum.worldName() + "）をアリーナに設定した";
+    }
+
+    public String join(Player player) {
+        Optional<Location> arena = resolveArena();
+        if (arena.isEmpty()) {
+            return PREFIX + "§cアリーナを用意できなかった";
+        }
+        colosseum.rememberReturnLocation(player);
+        boolean isColosseum = colosseum.isColosseumWorld(arena.get().getWorld());
+        Location dest =
+                isColosseum
+                        ? colosseum.playerEntryLocation().orElse(arena.get())
+                        : arena.get();
+        player.teleport(dest);
+        String place = isColosseum ? "コロシアム" : "アリーナ";
         if (active != null && guarded(player) && inArena(player.getLocation())) {
             encounterGate.add(player.getUniqueId());
             touch(player.getUniqueId(), System.currentTimeMillis());
-            return PREFIX + "アリーナへ移動した（参加者）";
+            return PREFIX + place + "へ移動した（戦闘参加中 ・ /hunt leave で帰還）";
         }
-        return PREFIX + "アリーナへ移動した";
+        return PREFIX + place + "へ移動した（/hunt leave で元の場所へ戻れます）";
+    }
+
+    public String leave(Player player) {
+        if (player == null) {
+            return PREFIX + "§cプレイヤーのみ";
+        }
+        boolean inColosseum = colosseum.isColosseumWorld(player.getWorld());
+        boolean hasReturn = colosseum.hasReturnLocation(player.getUniqueId());
+        if (!inColosseum && !hasReturn) {
+            return PREFIX + "アリーナの外にいます";
+        }
+        if (encounterGate.isInEncounter(player.getUniqueId())) {
+            encounterGate.remove(player.getUniqueId());
+            if (bar != null) {
+                player.hideBossBar(bar);
+            }
+            HuntHud.clear(player);
+        }
+        if (colosseum.returnPlayer(player)) {
+            return PREFIX + "元の場所へ帰還した";
+        }
+        return PREFIX + "§c帰還先が見つからなかった";
     }
 
     public HuntKitKind defaultKit() {
@@ -312,9 +489,9 @@ public final class HuntService {
         if (active != null) {
             return PREFIX + "§cすでに進行中";
         }
-        Optional<Location> arena = store.arena();
+        Optional<Location> arena = resolveArena();
         if (arena.isEmpty()) {
-            return PREFIX + "§c先に OP が /hunt arena here";
+            return PREFIX + "§cアリーナを用意できなかった";
         }
         List<Player> participants = arenaParticipants();
         if (!HuntRules.enoughPlayers(participants.size(), minPlayers())) {
@@ -323,19 +500,32 @@ public final class HuntService {
                     + participants.size()
                     + "/"
                     + minPlayers()
-                    + "）";
+                    + " ・ /hunt join で入場）";
         }
         HuntKitKind kitKind = kind == null ? defaultKit() : kind;
+        double baseHp = plugin.getConfig().getDouble("hunt.boss-health", 400.0d);
+        double scaledHp = HuntRules.scaledBossHealth(baseHp, participants.size(), kitKind);
+        int configuredInitialAdds = plugin.getConfig().getInt("hunt.initial-adds", 4);
         HuntSpawner.Spawned spawned =
                 spawner.spawn(
                         arena.get(),
-                        plugin.getConfig().getDouble("hunt.boss-health", 400.0),
-                        plugin.getConfig().getInt("hunt.initial-adds", 4),
+                        scaledHp,
+                        kitKind.initialAdds(configuredInitialAdds),
                         kitKind);
         String id = UUID.randomUUID().toString().substring(0, 8);
         List<UUID> adds = new ArrayList<>(spawned.addIds());
         HuntBossKit kit =
-                new HuntBossKit(plugin, spawner, id, spawned.bossId(), adds, this::isEncounter, kitKind);
+                new HuntBossKit(
+                        plugin,
+                        spawner,
+                        id,
+                        spawned.bossId(),
+                        adds,
+                        this::isEncounter,
+                        kitKind,
+                        this::arena,
+                        arenaRadius(),
+                        arenaHeight());
         active = new Active(id, spawned.bossId(), adds, System.currentTimeMillis(), kit);
         stats.clear();
         long now = System.currentTimeMillis();
@@ -350,31 +540,56 @@ public final class HuntService {
         ensureTicker();
         startGuardTicker();
         cagePulse = 0;
-        cage.ensure(arena.get(), arenaRadius(), arenaHeight());
+        if (!colosseum.isColosseumWorld(arena.get().getWorld())) {
+            cage.ensure(arena.get(), arenaRadius(), arenaHeight());
+        }
         clearStrays(arena.get());
         HuntFx.overture(arena.get());
         HuntFx.cagePulse(arena.get(), arenaRadius(), arenaHeight());
         Bukkit.broadcast(
-                Component.text("[Hunt] " + kitKind.displayName() + " が現れた（" + reason + "）", NamedTextColor.GOLD));
-        if (kitKind == HuntKitKind.CHOGATH) {
-            Bukkit.broadcast(
-                    Component.text("[Hunt] 地割れ・棘。横に歩く。職スキルが正解", NamedTextColor.YELLOW));
-            Bukkit.broadcast(
-                    Component.text("[Hunt] 70%で雄叫び、40%で捕食。採取はレイド技", NamedTextColor.YELLOW));
-        } else {
-            Bukkit.broadcast(
-                    Component.text("[Hunt] のこぎり・回転はさみ。横に歩く。職スキルが正解", NamedTextColor.YELLOW));
-            Bukkit.broadcast(
-                    Component.text("[Hunt] 70%でビーム、40%でビームからのこ。採取はレイド技", NamedTextColor.YELLOW));
-        }
+                Component.text(
+                        "[Hunt] " + kitKind.displayName() + " が現れた（" + reason + " / HP " + Math.round(scaledHp) + "）",
+                        NamedTextColor.GOLD));
+        broadcastBossIntro(kitKind);
         return PREFIX
                 + "開始 encounter="
                 + id
                 + " kit="
                 + kitKind.id()
+                + " hp="
+                + Math.round(scaledHp)
                 + " participants="
                 + participants.size()
-                + (HuntBetterModel.available() ? " model" : " vanilla");
+                + (HuntBetterModel.available() ? " model=" + kitKind.modelId() : " model=vanilla");
+    }
+
+    private static void broadcastBossIntro(HuntKitKind kitKind) {
+        switch (kitKind) {
+            case CHOGATH -> {
+                Bukkit.broadcast(
+                        Component.text("[Hunt] 地割れ・棘。横に歩く。職スキルが正解", NamedTextColor.YELLOW));
+                Bukkit.broadcast(
+                        Component.text("[Hunt] 70%で雄叫び、40%で捕食。採取はレイド技", NamedTextColor.YELLOW));
+            }
+            case IGNIS_REX -> {
+                Bukkit.broadcast(
+                        Component.text("[Hunt] 炎竜ブレス掃射・紅蓮尾撃。側面退避と建築の支えが鍵", NamedTextColor.YELLOW));
+                Bukkit.broadcast(
+                        Component.text("[Hunt] 70%でメテオストンプ、40%でインフェルノノヴァ（緑の安全リングへ！）", NamedTextColor.YELLOW));
+            }
+            case GLACIES_MECH -> {
+                Bukkit.broadcast(
+                        Component.text("[Hunt] 氷槍三連射・氷牢拘束。横歩き・採掘中断・醸造解毒が鍵", NamedTextColor.YELLOW));
+                Bukkit.broadcast(
+                        Component.text("[Hunt] 70%でブリザードリング（内側安全）、40%でアブソリュートゼロ", NamedTextColor.YELLOW));
+            }
+            case NIKILLUM -> {
+                Bukkit.broadcast(
+                        Component.text("[Hunt] のこぎり・回転はさみ。横に歩く。職スキルが正解", NamedTextColor.YELLOW));
+                Bukkit.broadcast(
+                        Component.text("[Hunt] 70%でビーム、40%でビームからのこ。採取はレイド技", NamedTextColor.YELLOW));
+            }
+        }
     }
 
     public void ensureTicker() {
@@ -385,7 +600,19 @@ public final class HuntService {
     }
 
     public void ensureStage() {
-        store.arena().ifPresent(loc -> cage.ensure(loc, arenaRadius(), arenaHeight()));
+        HuntGroundAoE.sweepAllLoadedWorlds();
+        HuntFx.sweepAllLoadedWorlds();
+        if (store.hasStoredArena()) {
+            store.arena()
+                    .ifPresent(
+                            loc -> {
+                                if (!colosseum.isColosseumWorld(loc.getWorld())) {
+                                    cage.ensure(loc, arenaRadius(), arenaHeight());
+                                }
+                            });
+            return;
+        }
+        resolveArena();
     }
 
     private void startGuardTicker() {
@@ -423,9 +650,13 @@ public final class HuntService {
 
     public String stop(String reason) {
         if (active == null) {
+            HuntGroundAoE.clearAll();
+            HuntFx.clearAll();
             return PREFIX + "進行中のハントはない";
         }
         active.kit.shutdown();
+        HuntGroundAoE.clearAll();
+        HuntFx.clearAll();
         cleanupMobs();
         clearBar();
         clearHud();
@@ -472,7 +703,7 @@ public final class HuntService {
             voteStartedMs = 0L;
             voteYes.clear();
             store.setVoteCooldownUntilMs(now + cooldownMs());
-            return start("投票");
+            return start("投票", selectedKit(player.getUniqueId()));
         }
         return PREFIX + "投票 " + voteYes.size() + "/" + online + "（過半数で開始）";
     }
@@ -558,6 +789,8 @@ public final class HuntService {
         }
         enc.dying = true;
         enc.kit.shutdown();
+        HuntGroundAoE.clearAll();
+        HuntFx.clearAll();
         boss.setAI(false);
         boss.setInvulnerable(true);
         boss.setNoDamageTicks(200);
@@ -905,7 +1138,15 @@ public final class HuntService {
                                     enc.dying,
                                     result.eligible()));
         }
+        List<UUID> returnCandidates = new ArrayList<>(encounterGate.members());
+        for (UUID id : stats.keySet()) {
+            if (!returnCandidates.contains(id)) {
+                returnCandidates.add(id);
+            }
+        }
         enc.kit.shutdown();
+        HuntGroundAoE.clearAll();
+        HuntFx.clearAll();
         cleanupMobs();
         clearBar();
         clearHud();
@@ -927,6 +1168,66 @@ public final class HuntService {
                             : "[Hunt] 撃破！（" + reason + " / 経済停止中のため報酬付与不可）";
         }
         Bukkit.broadcast(Component.text(broadcastText, NamedTextColor.GOLD));
+        scheduleAutoReturn(returnCandidates, komaLaunched, komaSettings.autoOpenDelayTicks());
+    }
+
+    private void scheduleAutoReturn(List<UUID> playerIds, boolean komaLaunched, int autoOpenDelayTicks) {
+        if (playerIds == null
+                || playerIds.isEmpty()
+                || !plugin.getConfig().getBoolean("hunt.colosseum-auto-return", true)) {
+            return;
+        }
+        Set<UUID> pending = ConcurrentHashMap.newKeySet();
+        for (UUID id : playerIds) {
+            Player p = Bukkit.getPlayer(id);
+            if (p != null && p.isOnline() && colosseum.isColosseumWorld(p.getWorld())) {
+                pending.add(id);
+                p.sendMessage(PREFIX + "§a報酬確認後に元の場所へ自動帰還します（今すぐ戻る: /hunt leave）");
+            }
+        }
+        if (pending.isEmpty()) {
+            return;
+        }
+        long initialDelay = komaLaunched ? Math.max(120L, autoOpenDelayTicks + 80L) : 100L;
+        int[] attempts = {0};
+        int[] taskId = {-1};
+        taskId[0] =
+                Bukkit.getScheduler()
+                        .runTaskTimer(
+                                plugin,
+                                () -> {
+                                    if (active != null || pending.isEmpty() || attempts[0]++ > 30) {
+                                        if (taskId[0] >= 0) {
+                                            Bukkit.getScheduler().cancelTask(taskId[0]);
+                                        }
+                                        return;
+                                    }
+                                    for (UUID id : new ArrayList<>(pending)) {
+                                        Player p = Bukkit.getPlayer(id);
+                                        if (p == null || !p.isOnline() || !colosseum.isColosseumWorld(p.getWorld())) {
+                                            pending.remove(id);
+                                            continue;
+                                        }
+                                        org.bukkit.event.inventory.InventoryType topType =
+                                                p.getOpenInventory().getTopInventory().getType();
+                                        boolean menuOpen =
+                                                topType != org.bukkit.event.inventory.InventoryType.CRAFTING
+                                                        && topType != org.bukkit.event.inventory.InventoryType.PLAYER;
+                                        if (menuOpen && attempts[0] < 30) {
+                                            continue;
+                                        }
+                                        pending.remove(id);
+                                        if (colosseum.returnPlayer(p)) {
+                                            p.sendMessage(PREFIX + "元の場所へ自動帰還しました");
+                                        }
+                                    }
+                                    if (pending.isEmpty() && taskId[0] >= 0) {
+                                        Bukkit.getScheduler().cancelTask(taskId[0]);
+                                    }
+                                },
+                                initialDelay,
+                                40L)
+                        .getTaskId();
     }
 
     private Stats touch(UUID playerId, long now) {
@@ -1018,6 +1319,10 @@ public final class HuntService {
             active = null;
             encounterGate.clear();
         }
+        HuntGroundAoE.clearAll();
+        HuntFx.clearAll();
+        HuntGroundAoE.sweepAllLoadedWorlds();
+        HuntFx.sweepAllLoadedWorlds();
     }
 
     private long afkMs() {

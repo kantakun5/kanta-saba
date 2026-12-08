@@ -98,7 +98,21 @@ public final class PetInteractListener implements Listener {
             }
             event.setCancelled(true);
             if (rpgService != null && clicked instanceof LivingEntity living) {
-                rpgService.ensureRegistered(living, player.getUniqueId());
+                PetRecord rec = rpgService.ensureRegistered(living, player.getUniqueId());
+                if (rec != null && rec.archived()) {
+                    var unarch = rpgService.unarchivePet(player, rec.petId());
+                    if (unarch.success()) {
+                        player.sendMessage(PetGearTexts.plain(
+                                rec.name() + " を非表示から一覧に再表示しました",
+                                NamedTextColor.AQUA));
+                        if (bridge != null) {
+                            bridge.notifyOwnerUpdated(player.getUniqueId());
+                            bridge.pushHudNow(player);
+                        }
+                    } else if (!unarch.message().isBlank()) {
+                        player.sendMessage(PetGearTexts.plain(unarch.message(), NamedTextColor.YELLOW));
+                    }
+                }
             }
             gui.open(player, clicked);
             return;

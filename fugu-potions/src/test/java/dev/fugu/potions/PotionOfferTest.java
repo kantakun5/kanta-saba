@@ -5,11 +5,19 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.papermc.paper.persistence.PersistentDataContainerView;
 import java.io.InputStream;
+import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.persistence.PersistentDataType;
 import org.junit.jupiter.api.Test;
 
 class PotionOfferTest {
@@ -28,13 +36,23 @@ class PotionOfferTest {
         assertOffer(PotionKind.FOOD_HALF, 60, "rotten_flesh");
         assertOffer(PotionKind.POOP_SMELL, 50, "cocoa_beans");
         assertOffer(PotionKind.POOP_SLIP, 50, "slime_ball");
+        assertOffer(PotionKind.MAGNET, 300, "");
+        assertOffer(PotionKind.ORE_SONAR, 450, "");
+        assertOffer(PotionKind.MOON_LEAP, 250, "");
+        assertOffer(PotionKind.DASH_WIND, 400, "");
+        assertOffer(PotionKind.DECOY_CLONE, 500, "");
+        assertOffer(PotionKind.RAINBOW_AURA, 200, "");
+        assertOffer(PotionKind.TITAN_REACH, 350, "");
+        assertOffer(PotionKind.FEATHER_STEP, 350, "");
+        assertOffer(PotionKind.DOUBLE_XP, 500, "");
+        assertOffer(PotionKind.MYSTERY_BREW, 600, "");
     }
 
     @Test
     void defaultsCoverEveryKindOnceInEnumOrder() {
         List<PotionOffers.Offer> offers = PotionOffers.defaults();
         PotionKind[] kinds = PotionKind.values();
-        assertEquals(13, kinds.length);
+        assertEquals(23, kinds.length);
         assertEquals(kinds.length, offers.size());
         Set<String> ingredients = new HashSet<>();
         for (int i = 0; i < kinds.length; i++) {
@@ -42,7 +60,12 @@ class PotionOfferTest {
             assertEquals(kinds[i].id(), offer.kindId());
             assertTrue(offer.enabled());
             assertTrue(offer.shopPrice() > 0L);
-            assertTrue(ingredients.add(offer.ingredient()), offer.ingredient());
+            if (i < 13) {
+                assertFalse(offer.ingredient().isEmpty(), offer.kindId());
+                assertTrue(ingredients.add(offer.ingredient()), offer.ingredient());
+            } else {
+                assertTrue(offer.ingredient().isEmpty(), offer.kindId());
+            }
         }
     }
 
@@ -120,6 +143,72 @@ class PotionOfferTest {
             assertFalse(
                     PotionBrewRules.blocksVanillaModifier(true, offer.ingredient()), offer.kindId());
         }
+    }
+
+    @Test
+    void catalogExposes23PotionKindsAnd5000CoinAlchemyFurnaceInShopKinds() {
+        YamlConfiguration cfg = new YamlConfiguration();
+        PotionItems items = new PotionItems(null, PotionTuning.defaults());
+        PotionCatalog catalog = PotionCatalog.load(cfg, items);
+
+        assertEquals(23, catalog.kinds().size());
+        assertFalse(catalog.kinds().contains(PotionCatalog.ALCHEMY_FURNACE_ID));
+
+        List<String> shopKinds = catalog.shopKinds();
+        assertEquals(24, shopKinds.size());
+        assertEquals(PotionCatalog.ALCHEMY_FURNACE_ID, shopKinds.get(23));
+        assertEquals(5000L, catalog.price(PotionCatalog.ALCHEMY_FURNACE_ID));
+        assertEquals("禁断の錬金炉", catalog.displayName(PotionCatalog.ALCHEMY_FURNACE_ID));
+        assertEquals("低重力ポーション", catalog.displayName(PotionKind.LOW_GRAVITY.id()));
+        assertNull(catalog.create(PotionCatalog.ALCHEMY_FURNACE_ID, 0));
+        assertNull(catalog.create(PotionCatalog.ALCHEMY_FURNACE_ID, 100));
+
+        // Custom price and disabled (<=0) behavior
+        cfg.set("alchemy.furnace-shop-price", 7777L);
+        PotionCatalog customPrice = PotionCatalog.load(cfg, items);
+        assertEquals(7777L, customPrice.price(PotionCatalog.ALCHEMY_FURNACE_ID));
+        assertEquals(24, customPrice.shopKinds().size());
+
+        cfg.set("alchemy.furnace-shop-price", 0L);
+        PotionCatalog disabled = PotionCatalog.load(cfg, items);
+        assertEquals(0L, disabled.price(PotionCatalog.ALCHEMY_FURNACE_ID));
+        assertEquals(23, disabled.shopKinds().size());
+        assertFalse(disabled.shopKinds().contains(PotionCatalog.ALCHEMY_FURNACE_ID));
+        assertEquals(23, disabled.kinds().size());
+        assertNull(disabled.create(PotionCatalog.ALCHEMY_FURNACE_ID, 1));
+
+        cfg.set("alchemy.furnace-shop-price", -100L);
+        PotionCatalog negativePrice = PotionCatalog.load(cfg, items);
+        assertEquals(0L, negativePrice.price(PotionCatalog.ALCHEMY_FURNACE_ID));
+        assertNull(negativePrice.create(PotionCatalog.ALCHEMY_FURNACE_ID, 1));
+
+        // Sell rejection (isFuguItem / isCauldronPdc) catches custom furnace item and rejects plain cauldron
+        PersistentDataContainerView furnacePdc = mockPdc(Map.of(PotionItems.ALCHEMY_CAULDRON_KEY, (byte) 1));
+        PersistentDataContainerView emptyPdc = mockPdc(Map.of());
+        assertTrue(items.isCauldronPdc(furnacePdc));
+        assertTrue(items.isFuguItem(Material.CAULDRON, furnacePdc));
+        assertFalse(items.isCauldronPdc(emptyPdc));
+        assertFalse(items.isFuguItem(Material.CAULDRON, emptyPdc));
+        assertFalse(catalog.isFuguPotion(null));
+    }
+
+    private static PersistentDataContainerView mockPdc(Map<NamespacedKey, Object> entries) {
+        Map<NamespacedKey, Object> copy = new HashMap<>(entries);
+        return (PersistentDataContainerView) Proxy.newProxyInstance(
+                PersistentDataContainerView.class.getClassLoader(),
+                new Class<?>[] {PersistentDataContainerView.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "get" -> {
+                        NamespacedKey key = (NamespacedKey) args[0];
+                        PersistentDataType<?, ?> type = (PersistentDataType<?, ?>) args[1];
+                        Object v = copy.get(key);
+                        yield v != null && type.getComplexType().isInstance(v) ? v : null;
+                    }
+                    case "has" -> copy.containsKey((NamespacedKey) args[0]);
+                    case "isEmpty" -> copy.isEmpty();
+                    case "getKeys" -> copy.keySet();
+                    default -> null;
+                });
     }
 
     private static void assertOffer(PotionKind kind, long price, String ingredient) {

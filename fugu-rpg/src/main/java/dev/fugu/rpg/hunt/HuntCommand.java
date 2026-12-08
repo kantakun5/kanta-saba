@@ -1,7 +1,9 @@
 package dev.fugu.rpg.hunt;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -43,14 +45,35 @@ public final class HuntCommand implements CommandExecutor, TabCompleter {
                 }
                 sender.sendMessage(hunt.join(p));
             }
+            case "leave" -> {
+                if (!(sender instanceof Player p)) {
+                    sender.sendMessage("players only");
+                    return true;
+                }
+                sender.sendMessage(hunt.leave(p));
+            }
             case "start", "force" -> {
                 if (!sender.hasPermission("fugu.hunt.use")) {
                     sender.sendMessage("§cpermission denied");
                     return true;
                 }
-                HuntKitKind kit = hunt.defaultKit();
+                HuntKitKind kit =
+                        sender instanceof Player p
+                                ? hunt.selectedKit(p.getUniqueId())
+                                : hunt.defaultKit();
                 if (args.length >= 2) {
-                    kit = HuntKitKind.parse(args[1]).orElse(kit);
+                    Optional<HuntKitKind> parsed = HuntKitKind.parse(args[1]);
+                    if (parsed.isEmpty()) {
+                        sender.sendMessage(
+                                "§c不明なボス: "
+                                        + args[1]
+                                        + " (nikillum|chogath|ignis_rex|glacies_mech)");
+                        return true;
+                    }
+                    kit = parsed.get();
+                    if (sender instanceof Player p) {
+                        hunt.selectKit(p, kit);
+                    }
                 }
                 sender.sendMessage(hunt.start(sender.getName(), kit));
             }
@@ -61,14 +84,20 @@ public final class HuntCommand implements CommandExecutor, TabCompleter {
                 }
                 sender.sendMessage(hunt.vote(p));
             }
-            case "claim" -> sender.sendMessage(HuntService.PREFIX + "報酬は郵便です。/fugu claim または /menu の郵便");
+            case "claim" ->
+                    sender.sendMessage(
+                            HuntService.PREFIX + "報酬は郵便です。/fugu claim または /menu の郵便");
             case "arena" -> {
                 if (!sender.hasPermission("fugu.hunt.admin")) {
-                    sender.sendMessage("§cOP のみ: /hunt arena here");
+                    sender.sendMessage("§cOP のみ: /hunt arena [here|colosseum]");
+                    return true;
+                }
+                if (args.length >= 2 && "colosseum".equalsIgnoreCase(args[1])) {
+                    sender.sendMessage(hunt.setArenaColosseum());
                     return true;
                 }
                 if (!(sender instanceof Player p) || args.length < 2 || !"here".equalsIgnoreCase(args[1])) {
-                    sender.sendMessage("§e/hunt arena here");
+                    sender.sendMessage("§e/hunt arena [here|colosseum]");
                     return true;
                 }
                 sender.sendMessage(hunt.setArenaHere(p));
@@ -80,7 +109,9 @@ public final class HuntCommand implements CommandExecutor, TabCompleter {
                 }
                 sender.sendMessage(hunt.stop("admin"));
             }
-            default -> sender.sendMessage("§e/hunt [status|join|start [chogath|nikillum]|vote|claim|arena here|stop]");
+            default ->
+                    sender.sendMessage(
+                            "§e/hunt [status|join|leave|start [nikillum|chogath|ignis_rex|glacies_mech]|vote|claim|arena [here|colosseum]|stop]");
         }
         return true;
     }
@@ -90,14 +121,16 @@ public final class HuntCommand implements CommandExecutor, TabCompleter {
             CommandSender sender, Command command, String alias, String[] args) {
         if (args.length == 1) {
             return filter(
-                    List.of("status", "join", "start", "vote", "claim", "arena", "stop", "encounter"),
+                    List.of("status", "join", "leave", "start", "vote", "claim", "arena", "stop", "encounter"),
                     args[0]);
         }
-        if (args.length == 2 && ("start".equalsIgnoreCase(args[0]) || "force".equalsIgnoreCase(args[0]))) {
-            return filter(List.of("chogath", "nikillum"), args[1]);
+        if (args.length == 2
+                && ("start".equalsIgnoreCase(args[0]) || "force".equalsIgnoreCase(args[0]))) {
+            List<String> kits = Arrays.stream(HuntKitKind.values()).map(HuntKitKind::id).toList();
+            return filter(kits, args[1]);
         }
         if (args.length == 2 && "arena".equalsIgnoreCase(args[0])) {
-            return List.of("here");
+            return filter(List.of("here", "colosseum"), args[1]);
         }
         if (args.length == 2 && "encounter".equalsIgnoreCase(args[0])) {
             return filter(List.of("start", "stop", "status"), args[1]);

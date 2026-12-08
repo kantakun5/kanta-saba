@@ -376,7 +376,13 @@ public final class CombatModeService {
         if (motionBroadcaster != null) {
             String motionId = CombatMotionBroadcaster.motionIdForHeavy(data.job(), comboEnhanced);
             float speed = CombatMotionBroadcaster.speedForCastSpeed(castSpeed);
-            int hitstopFrames = outcome.hitAny() ? (comboEnhanced ? 4 : 3) : 0;
+            int hitstopFrames =
+                    outcome.hitAny()
+                            ? (comboEnhanced
+                                    ? 9
+                                    : CombatMotionBroadcaster.hitstopFramesForSkill(
+                                            motionId, false))
+                            : 0;
             motionBroadcaster.broadcastPlay(player, motionId, speed, hitstopFrames);
         }
         if (bridge != null) {

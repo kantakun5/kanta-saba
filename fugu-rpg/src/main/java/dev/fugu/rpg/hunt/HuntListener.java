@@ -10,7 +10,10 @@ import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.world.EntitiesLoadEvent;
 import org.bukkit.projectiles.ProjectileSource;
 
 public final class HuntListener implements Listener {
@@ -128,10 +131,36 @@ public final class HuntListener implements Listener {
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onPlayerVoidDamage(EntityDamageEvent event) {
+        if (!(event.getEntity() instanceof Player player)) {
+            return;
+        }
+        if (event.getCause() == EntityDamageEvent.DamageCause.VOID && hunt.rescueVoidDamage(player)) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onQuit(PlayerQuitEvent event) {
+        hunt.onPlayerQuit(event.getPlayer());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onJoin(PlayerJoinEvent event) {
+        hunt.onPlayerJoin(event.getPlayer());
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onExplode(EntityExplodeEvent event) {
-        if (hunt.isHuntEntity(event.getEntity())) {
+        if (hunt.isHuntEntity(event.getEntity()) || hunt.isProtectedColosseum(event.getLocation())) {
             event.blockList().clear();
         }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onEntitiesLoad(EntitiesLoadEvent event) {
+        HuntGroundAoE.sweepOrphanDisplays(event.getEntities());
+        HuntFx.sweepOrphanDisplays(event.getEntities());
     }
 
     private boolean isHuntBossDamager(EntityDamageByEntityEvent event) {

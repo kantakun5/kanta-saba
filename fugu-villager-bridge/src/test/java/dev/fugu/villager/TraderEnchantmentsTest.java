@@ -69,6 +69,10 @@ class TraderEnchantmentsTest {
         assertFalse(TraderEnchantments.hasBlockedCustomPdc(pdcWith(), true));
         assertFalse(TraderEnchantments.hasBlockedCustomPdc(pdcWith("fugu:gacha_prize"), true));
         assertTrue(TraderEnchantments.hasBlockedCustomPdc(pdcWith("fugupotions:kind"), true));
+        assertTrue(
+                TraderEnchantments.hasBlockedCustomPdc(pdcWith("fugu_potions:alchemy_cauldron"), true));
+        assertTrue(
+                TraderEnchantments.hasBlockedCustomPdc(pdcWith("fugu_potions:alchemy_cauldron"), false));
         assertTrue(TraderEnchantments.hasBlockedCustomPdc(pdcWith("fugucombat:skill_id"), true));
         assertTrue(
                 TraderEnchantments.hasBlockedCustomPdc(

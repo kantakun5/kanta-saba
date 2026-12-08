@@ -210,7 +210,7 @@ public final class HuntKomaBridge {
             for (HuntKomaLootPlanner.PlannedEntry planned : plan.entries()) {
                 komaEntries.add(toKomaEntry(planned, kitKind, rng, combatAvailable));
             }
-            String title = kitKind.displayName() + " お宝コマバトル";
+            String title = HuntKomaLootPlanner.battleTitle(kitKind.id(), kitKind.displayName());
             dev.fugu.mob.koma.KomaBattleRequest request =
                     new dev.fugu.mob.koma.KomaBattleRequest(
                             "hunt:" + encounterId,

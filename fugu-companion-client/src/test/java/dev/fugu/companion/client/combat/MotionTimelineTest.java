@@ -182,14 +182,16 @@ final class MotionTimelineTest {
 
             EvaluatedFrame f30 = MotionTimelineEvaluator.evaluate(ult, 30.0);
             assertFalse(f30.activeHitboxes().isEmpty());
-            assertEquals(4, f30.hitstopFrames());
+            assertEquals(6, f30.hitstopFrames());
             assertTrue(f30.camera().shake() > 0f);
+            EvaluatedFrame f50 = MotionTimelineEvaluator.evaluate(ult, 50.0);
+            assertEquals(10, f50.hitstopFrames());
         }
     }
 
     @Test
     void evaluatesNewV2EasingsAndSnakeCaseParsing() {
-        assertEquals(10, Easing.values().length);
+        assertEquals(17, Easing.values().length);
 
         for (Easing e : List.of(
                 Easing.EASE_IN_EXPO,

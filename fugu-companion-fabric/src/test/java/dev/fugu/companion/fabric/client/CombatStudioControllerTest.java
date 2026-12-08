@@ -150,13 +150,16 @@ class CombatStudioControllerTest {
                     }
                 };
 
+        int expectedFrames =
+                new MotionTimelineLibrary().get("hunter_ult").orElseThrow().keyFrames().size();
+        assertTrue(expectedFrames >= 14, "Expected V2 dense keyframes for hunter_ult");
         engine.handleCommand(
                 gameDir, "", roundTrip(MotionCommand.capture("hunter_ult", "")), host);
-        for (int i = 0; i < 20 && engine.lastCaptureCount() < 4; i++) {
+        for (int i = 0; i < expectedFrames * 4 + 4 && engine.lastCaptureCount() < expectedFrames; i++) {
             engine.tick(gameDir, "", host);
         }
-        assertEquals(4, engine.lastCaptureCount());
-        assertEquals(4, saved.size());
+        assertEquals(expectedFrames, engine.lastCaptureCount());
+        assertEquals(expectedFrames, saved.size());
         assertNotNull(engine.lastCaptureDir());
         assertTrue(engine.lastCaptureDir().toString().contains("fugu-studio"));
     }
@@ -214,12 +217,14 @@ class CombatStudioControllerTest {
                     }
                 };
 
+        int expectedFrames =
+                new MotionTimelineLibrary().get("hunter_ult").orElseThrow().keyFrames().size();
         engine.handleCommand(
                 gameDir, "", roundTrip(MotionCommand.capture("hunter_ult", "../../evil")), host);
-        for (int i = 0; i < 20 && engine.lastCaptureCount() < 4; i++) {
+        for (int i = 0; i < expectedFrames * 4 + 4 && engine.lastCaptureCount() < expectedFrames; i++) {
             engine.tick(gameDir, "", host);
         }
-        assertEquals(4, engine.lastCaptureCount());
+        assertEquals(expectedFrames, engine.lastCaptureCount());
         Path dir = engine.lastCaptureDir();
         assertNotNull(dir);
         assertTrue(dir.toAbsolutePath().normalize().startsWith(studioRoot));
@@ -298,15 +303,17 @@ class CombatStudioControllerTest {
         // Fire stale callback/error from runA while runB is waiting before slot 0
         staleFromRunA.run();
         staleErrFromRunA.accept(new RuntimeException("late failure"));
-        // RunB should still complete all 4 frames cleanly on its own
+        // RunB should still complete all keyframe captures cleanly on its own
+        int expectedFrames =
+                new MotionTimelineLibrary().get("hunter_ult").orElseThrow().keyFrames().size();
         int nextCallbackIdx = 3;
-        for (int i = 0; i < 20 && engine.lastCaptureCount() < 4; i++) {
+        for (int i = 0; i < expectedFrames * 4 + 4 && engine.lastCaptureCount() < expectedFrames; i++) {
             engine.tick(gameDir, "", host);
             while (nextCallbackIdx < pendingSaved.size()) {
                 pendingSaved.get(nextCallbackIdx++).run();
             }
         }
-        assertEquals(4, engine.lastCaptureCount());
+        assertEquals(expectedFrames, engine.lastCaptureCount());
         for (Path f : engine.lastCapturedFiles()) {
             assertTrue(f.getParent().getFileName().toString().endsWith("-runB"));
         }

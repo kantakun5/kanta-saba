@@ -254,7 +254,7 @@ public final class ActorMotionManager {
                     double usedDt = rate > 0.0 ? (impactFrame - prevFrame) / rate : 0.0;
                     double leftoverDt = Math.max(0.0, stepDt - usedDt);
                     state.currentFrame = impactFrame;
-                    int freezeFrames = CombatActorMotionCodec.clampHitstopFrames(hb.hitstopFrames());
+                    int freezeFrames = resolveHitboxFreezeFrames(state, hb);
                     state.remainingHitstopSeconds =
                             Math.max(0.0, (freezeFrames / HITSTOP_FPS) - leftoverDt);
                     if (state.currentFrame >= totalFrames && state.remainingHitstopSeconds <= 0.0) {
@@ -284,12 +284,40 @@ public final class ActorMotionManager {
             HitboxEvent hb = hitboxes.get(i);
             if (hb.hitstopFrames() > 0 && hb.startFrame() <= 0.0) {
                 state.triggeredHitboxes.add(i);
-                int freezeFrames = CombatActorMotionCodec.clampHitstopFrames(hb.hitstopFrames());
+                int freezeFrames = resolveHitboxFreezeFrames(state, hb);
                 state.remainingHitstopSeconds =
                         Math.max(state.remainingHitstopSeconds, freezeFrames / HITSTOP_FPS);
                 break;
             }
         }
+    }
+
+    private static int resolveHitboxFreezeFrames(ActorState state, HitboxEvent hb) {
+        int packet = CombatActorMotionCodec.clampHitstopFrames(state.packetHitstopFrames);
+        int hbFrames = CombatActorMotionCodec.clampHitstopFrames(hb.hitstopFrames());
+        if (packet > 0) {
+            int maxClipHitstop = maxClipHitstopFrames(state.clip);
+            if (maxClipHitstop > 0 && hbFrames > 0 && hbFrames < maxClipHitstop) {
+                return Math.max(
+                        1,
+                        Math.min(
+                                CombatActorMotionCodec.MAX_HITSTOP_FRAMES,
+                                (int) Math.round(packet * (hbFrames / (double) maxClipHitstop))));
+            }
+            return Math.max(1, Math.min(CombatActorMotionCodec.MAX_HITSTOP_FRAMES, packet));
+        }
+        return hbFrames;
+    }
+
+    private static int maxClipHitstopFrames(MotionTimeline clip) {
+        int max = 0;
+        for (HitboxEvent ev : clip.hitboxes()) {
+            int frames = CombatActorMotionCodec.clampHitstopFrames(ev.hitstopFrames());
+            if (frames > max) {
+                max = frames;
+            }
+        }
+        return max;
     }
 
     private static int findCrossedHitboxIndex(ActorState state, double prevFrame, double nextFrame) {

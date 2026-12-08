@@ -3,6 +3,9 @@ package dev.fugu.companion.fabric.client;
 import dev.fugu.companion.client.pet.PetAction;
 import dev.fugu.companion.client.pet.PetBackAccessoryState;
 import dev.fugu.companion.client.pet.PetClientState;
+import dev.fugu.companion.client.pet.PetEmoteCodec;
+import dev.fugu.companion.client.pet.PetEmoteCodec.PetEmoteAction;
+import dev.fugu.companion.client.pet.PetEmoteState;
 import dev.fugu.companion.client.pet.PetProtocolCodec;
 import dev.fugu.companion.client.pet.PetSnapshot;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -31,6 +34,10 @@ public final class PetNetworking {
             Identifier.fromNamespaceAndPath("fugu", "pet_back_s2c");
     public static final Identifier PET_C2S_CHANNEL =
             Identifier.fromNamespaceAndPath("fugu", "pet_c2s");
+    public static final Identifier PET_EMOTE_S2C_CHANNEL =
+            Identifier.fromNamespaceAndPath("fugu", "pet_emote_s2c");
+    public static final Identifier PET_EMOTE_C2S_CHANNEL =
+            Identifier.fromNamespaceAndPath("fugu", "pet_emote_c2s");
 
     private PetNetworking() {}
 
@@ -41,8 +48,12 @@ public final class PetNetworking {
                 .register(PetHudPayload.TYPE, PetHudPayload.STREAM_CODEC);
         PayloadTypeRegistry.clientboundPlay()
                 .register(PetBackAccessoryPayload.TYPE, PetBackAccessoryPayload.STREAM_CODEC);
+        PayloadTypeRegistry.clientboundPlay()
+                .register(PetEmoteSnapshotPayload.TYPE, PetEmoteSnapshotPayload.STREAM_CODEC);
         PayloadTypeRegistry.serverboundPlay()
                 .register(PetActionPayload.TYPE, PetActionPayload.STREAM_CODEC);
+        PayloadTypeRegistry.serverboundPlay()
+                .register(PetEmoteActionPayload.TYPE, PetEmoteActionPayload.STREAM_CODEC);
 
         ClientPlayNetworking.registerGlobalReceiver(
                 PetSnapshotPayload.TYPE,
@@ -103,12 +114,27 @@ public final class PetNetworking {
                                             }
                                         }));
 
+        ClientPlayNetworking.registerGlobalReceiver(
+                PetEmoteSnapshotPayload.TYPE,
+                (payload, context) ->
+                        context.client()
+                                .execute(
+                                        () -> {
+                                            try {
+                                                PetEmoteState.get().onSnapshotBytes(payload.data());
+                                            } catch (Exception ex) {
+                                                LOG.debug("pet_emote_s2c decode failed", ex);
+                                            }
+                                        }));
+
         LOG.info(
-                "Pet channels: {}, {}, {}, {}",
+                "Pet channels: {}, {}, {}, {}, {}, {}",
                 PET_S2C_CHANNEL,
                 PET_HUD_S2C_CHANNEL,
                 PET_BACK_S2C_CHANNEL,
-                PET_C2S_CHANNEL);
+                PET_C2S_CHANNEL,
+                PET_EMOTE_S2C_CHANNEL,
+                PET_EMOTE_C2S_CHANNEL);
     }
 
     public static boolean canSend() {
@@ -273,6 +299,67 @@ public final class PetNetworking {
         return sendAction(PetAction.close(generation));
     }
 
+    public static boolean awakenPet(String petId, long generation) {
+        return sendAction(PetAction.awakenPet(petId, generation));
+    }
+
+    public static boolean setBuildPath(String petId, String path, long generation) {
+        return sendAction(PetAction.setBuildPath(petId, path, generation));
+    }
+
+    public static boolean selectBuildNode(String petId, String node, long generation) {
+        return sendAction(PetAction.selectBuildNode(petId, node, generation));
+    }
+
+    public static boolean buyAccessory(String petId, String accessory, long generation) {
+        return sendAction(PetAction.buyAccessory(petId, accessory, generation));
+    }
+
+    public static boolean equipAccessory(String petId, String accessory, long generation) {
+        return sendAction(PetAction.equipAccessory(petId, accessory, generation));
+    }
+
+    public static boolean unequipAccessory(String petId, String accessory, long generation) {
+        return sendAction(PetAction.unequipAccessory(petId, accessory, generation));
+    }
+
+    public static boolean petPetting(String petId, long generation) {
+        return sendAction(PetAction.petPetting(petId, generation));
+    }
+
+    public static boolean archivePet(String petId, long generation) {
+        return sendAction(PetAction.archivePet(petId, generation));
+    }
+
+    public static boolean unarchivePet(String petId, long generation) {
+        return sendAction(PetAction.unarchivePet(petId, generation));
+    }
+
+    public static boolean toggleArchivedView(long generation) {
+        return sendAction(PetAction.toggleArchivedView(generation));
+    }
+
+    public static boolean canSendEmote() {
+        Minecraft client = Minecraft.getInstance();
+        return client != null
+                && client.getConnection() != null
+                && ClientPlayNetworking.canSend(PetEmoteActionPayload.TYPE);
+    }
+
+    public static boolean sendEmoteAction(String action, String petEntityUuid, double progress) {
+        PetEmoteAction act = new PetEmoteAction(action, petEntityUuid, progress);
+        if (!act.isValid() || !canSendEmote()) {
+            return false;
+        }
+        try {
+            ClientPlayNetworking.send(new PetEmoteActionPayload(PetEmoteCodec.encodeActionC2S(act)));
+            return true;
+        } catch (Exception ex) {
+            LOG.debug("pet_emote_c2s send failed", ex);
+            return false;
+        }
+    }
+
     public record PetSnapshotPayload(byte[] data) implements CustomPacketPayload {
         public static final CustomPacketPayload.Type<PetSnapshotPayload> TYPE =
                 new CustomPacketPayload.Type<>(PET_S2C_CHANNEL);
@@ -326,6 +413,36 @@ public final class PetNetworking {
                 StreamCodec.of(
                         (buf, payload) -> buf.writeBytes(payload.data()),
                         buf -> new PetActionPayload(readRemainder(buf)));
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    public record PetEmoteSnapshotPayload(byte[] data) implements CustomPacketPayload {
+        public static final CustomPacketPayload.Type<PetEmoteSnapshotPayload> TYPE =
+                new CustomPacketPayload.Type<>(PET_EMOTE_S2C_CHANNEL);
+
+        public static final StreamCodec<FriendlyByteBuf, PetEmoteSnapshotPayload> STREAM_CODEC =
+                StreamCodec.of(
+                        (buf, payload) -> buf.writeBytes(payload.data()),
+                        buf -> new PetEmoteSnapshotPayload(readRemainder(buf)));
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    public record PetEmoteActionPayload(byte[] data) implements CustomPacketPayload {
+        public static final CustomPacketPayload.Type<PetEmoteActionPayload> TYPE =
+                new CustomPacketPayload.Type<>(PET_EMOTE_C2S_CHANNEL);
+
+        public static final StreamCodec<FriendlyByteBuf, PetEmoteActionPayload> STREAM_CODEC =
+                StreamCodec.of(
+                        (buf, payload) -> buf.writeBytes(payload.data()),
+                        buf -> new PetEmoteActionPayload(readRemainder(buf)));
 
         @Override
         public Type<? extends CustomPacketPayload> type() {

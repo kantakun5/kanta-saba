@@ -820,7 +820,7 @@ public final class EnchantStatLore {
         }
         return Math.min(cfg.softCapKey(key), Math.max(0, raw));
     }
-    static Map<Enchantment, Integer> enchantsOf(ItemStack stack) {
+    public static Map<Enchantment, Integer> enchantsOf(ItemStack stack) {
         if (stack == null || !stack.hasItemMeta()) {
             return new LinkedHashMap<>();
         }

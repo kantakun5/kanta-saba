@@ -49,5 +49,5 @@ S0〜S3 仕上げ / 片付けは完了記録: [FINISH](../../docs/progress/S0-S3
 /fugu claim nosave                  # QUARANTINED
 ```
 
-Fabric: `companion-required` は当面 `false`（true 実機は CLEANUP B1）。  
+Fabric: `B-200` 以降 `companion-required: true` が既定（configuration-phase hello 実装済み。検証は `live-test.ps1 -Scenario b200-companion-required` ＋ `real-client-test.ps1 -RequireCompanion`）。  
 DiscordSRV / FuguDiscordHub はサーバーに残ってよいが **本線作業にしない**（S4 再プランまで）。

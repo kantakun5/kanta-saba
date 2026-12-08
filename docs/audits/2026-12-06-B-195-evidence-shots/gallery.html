@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>B-195 FuguJukebox 再生バー5デザイン &amp; Spotify/Apple Music自動インポート 実機12カット証跡ギャラリー</title>
+  <style>
+    :root {
+      --bg: #1c1b19;
+      --panel: #2b2926;
+      --card: #36332f;
+      --border: #55514a;
+      --gold: #e0a838;
+      --green: #4cc348;
+      --blue: #6fb2e8;
+      --text: #f0ece4;
+      --muted: #b5afa5;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+      line-height: 1.5;
+    }
+    header {
+      max-width: 1520px;
+      margin: 0 auto 20px;
+      padding: 18px 22px;
+      background: var(--panel);
+      border: 2px solid var(--border);
+      border-radius: 6px;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 21px;
+      color: var(--gold);
+    }
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 12px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 10px;
+      border-radius: 999px;
+      background: #233322;
+      border: 1px solid var(--green);
+      color: #a6f2a4;
+      font-weight: 600;
+    }
+    .badge-partb {
+      background: #1f2b38;
+      border-color: var(--blue);
+      color: #c2e0fa;
+    }
+    .filters {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .filter-btn {
+      padding: 6px 14px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .filter-btn.active {
+      background: #473d27;
+      border-color: var(--gold);
+      color: var(--gold);
+    }
+    .section-title {
+      max-width: 1520px;
+      margin: 22px auto 12px;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--gold);
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 4px;
+    }
+    .grid {
+      max-width: 1520px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(440px, 1fr));
+      gap: 18px;
+    }
+    figure {
+      margin: 0;
+      background: var(--card);
+      border: 2px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    figure img {
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      object-fit: cover;
+      display: block;
+      cursor: zoom-in;
+      background: #111;
+    }
+    figcaption {
+      padding: 12px 14px;
+      border-top: 1px solid var(--border);
+    }
+    .cut-title {
+      font-weight: 700;
+      font-size: 14px;
+      color: var(--gold);
+      margin-bottom: 4px;
+    }
+    .cut-desc {
+      font-size: 12.5px;
+      color: var(--text);
+    }
+    .cut-file {
+      margin-top: 6px;
+      font-size: 11px;
+      color: var(--muted);
+      font-family: Consolas, monospace;
+    }
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.9);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      padding: 24px;
+      z-index: 999;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox img {
+      max-width: 94vw;
+      max-height: 82vh;
+      border: 2px solid var(--gold);
+      border-radius: 4px;
+      cursor: zoom-out;
+    }
+    .lightbox-cap {
+      margin-top: 12px;
+      color: var(--text);
+      font-size: 14px;
+      text-align: center;
+      max-width: 90vw;
+    }
+    .lightbox-hint {
+      margin-top: 4px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>B-195 FuguJukebox 再生バー5デザイン＆HUDエディタ統合 ＋ Spotify / Apple Music 公開URL自動インポート 実機12カット証跡</h1>
+    <div class="meta">
+      <span class="badge">Part A: 7/7 Visual QA R2 PASS (P0=0/P1=0/P2=0)</span>
+      <span class="badge badge-partb">Part B: 5/5 Live Spotify + Apple Music Visual QA PASS (P0=0/P1=0)</span>
+      <span class="badge">Real Client: 2回連続 PASS (fuguErrors=0)</span>
+      <span>撮影解像度: 1280×720 / クリックで原寸拡大・←→キーで前後移動・Escで閉じる</span>
+    </div>
+    <div class="filters">
+      <button class="filter-btn active" onclick="setFilter('all', this)">すべて (12枚)</button>
+      <button class="filter-btn" onclick="setFilter('partB', this)">Part B: Spotify / Apple Music 自動インポート (5枚)</button>
+      <button class="filter-btn" onclick="setFilter('partA', this)">Part A: 再生バー5デザイン &amp; HUDエディタ (7枚)</button>
+    </div>
+  </header>
+  <div id="sections"></div>
+  <div class="lightbox" id="lightbox" onclick="closeBox()">
+    <img id="lb-img" alt="">
+    <div class="lightbox-cap" id="lb-cap"></div>
+    <div class="lightbox-hint">← / → キーで前後移動 · クリックまたは Esc で閉じる</div>
+  </div>
+  <script>
+    const shots = [
+      { part: 'partB', file: '08-sub-import-spotify-url-box.png', title: 'Cut 08 — /jb ライブラリ URL 欄へ公開 Spotify 曲 URL を入力', desc: 'Tab 1「ライブラリ」の URL 入力欄へ公開 Spotify 曲 URL（open.spotify.com/track/1OJxI8lIWRqBvouJxW1nzN / C418 - Subwoofer Lullaby）を貼り付けた状態。' },
+      { part: 'partB', file: '09-sub-import-live-progress.png', title: 'Cut 09 — ライブ取り込み実行中（Spotify メタデータ取得ステータス）', desc: '「単曲追加」押下直後。羊皮紙ステータス帯に「取得中 — Spotify から曲情報を取得中...」がリアルタイム表示。DRM/API キー不使用・SafeEgressProxy 経由。' },
+      { part: 'partB', file: '10-sub-import-library-spotify-apple.png', title: 'Cut 10 — Spotify 曲＋Apple Music 曲＋Apple Music 4 曲 EP 全 6 曲実取り込み完了', desc: 'Spotify 公開曲（Subwoofer Lullaby）、Apple Music 公開曲（Sweden）、Apple Music 公開 4 曲 EP（Firebugs/Aerie/Labyrinthine/Five）の計 6 曲が公式ジャケット画像・曲長・文字化けなし（Samuel Åberg）で登録完了。' },
+      { part: 'partB', file: '11-sub-import-auto-album-tab.png', title: 'Cut 11 — Apple Music 4 曲 EP からの自動アルバム生成（Tab 2 アルバム）', desc: '複数曲コレクション取り込みで自動生成されたアルバム「Minecraft: The Wild Update (Original Game Soundtrack) - EP (4曲)」と収録曲 1〜4 番。' },
+      { part: 'partB', file: '12-sub-import-now-playing-hud.png', title: 'Cut 12 — Spotify 取込曲の実再生 ＋ 回転ジャケット＆WOOD_JUKEBOX HUD', desc: 'Spotify URL から実取り込みした Subwoofer Lullaby (C418) を設置ジュークボックスで実再生。頭上回転ジャケット＋実ジャケット付き WOOD_JUKEBOX HUD＋16 本 FFT 波形が動作。' },
+      { part: 'partA', file: '01-menu-settings-hud-editor.png', title: 'Cut 01 — /menu 設定タブ「HUD配置・デザイン」＆「HUD表示」パネル', desc: '/menu 設定カテゴリに hud_layout カードと「配置・編集」アクションを統合。下部 4 ボタンも省略切れなし。' },
+      { part: 'partA', file: '02-hud-editor-jukebox-stone.png', title: 'Cut 02 — 統一 HUD エディタ（3段ツールバー＋STONE_FULL ドラッグ編集）', desc: '/hud editor から起動。340px ツールバーで右上かかし DPS 非重畳。3 段目デザインバーと STONE_FULL プレビューを表示。' },
+      { part: 'partA', file: '03-hud-style-wood-jukebox.png', title: 'Cut 03 — テーマ 2: WOOD_JUKEBOX（トウヒ木目＋金鋲＋16 本波形）', desc: 'トウヒ板材テクスチャ＋金鋲フレーム＋実ジャケット＋16 本暖色 FFT 波形。' },
+      { part: 'partA', file: '04-hud-style-glass-minimal.png', title: 'Cut 04 — テーマ 3: GLASS_MINIMAL（透過チャコールミニマル）', desc: '非ネオン半透明チャコール背景＋実ジャケット＋スリム波形。' },
+      { part: 'partA', file: '05-hud-style-compact-bar.png', title: 'Cut 05 — テーマ 4: COMPACT_BAR（1 行コンパクト横長バー）', desc: '文字幅フィット「自分」バッジ＋タイトルフル表示＋ミニ波形。' },
+      { part: 'partA', file: '06-hud-style-slim-seek.png', title: 'Cut 06 — テーマ 5: SLIM_SEEK（極細シークバー）', desc: '画面占有最小の極細チャコールピル＋金アクセントシークバー。' },
+      { part: 'partA', file: '07-jukebox-tab4-hud-edit-btn.png', title: 'Cut 07 — /jb Tab 4「再生バー編集」直通ボタン', desc: '/jb ui sync で開く Tab 4 に「再生バー編集」ボタンを追加。ワンクリックで HUD エディタへ遷移。' }
+    ];
+
+    let activeFilter = 'all';
+    let visibleShots = shots;
+    let currentIdx = -1;
+
+    function render() {
+      const root = document.getElementById('sections');
+      root.innerHTML = '';
+      visibleShots = activeFilter === 'all' ? shots : shots.filter(s => s.part === activeFilter);
+      const groups = activeFilter === 'all'
+        ? [
+            { heading: 'Part B: Spotify / Apple Music 公開URL自動インポート 実機5カット（新規ライブ撮影）', items: shots.filter(s => s.part === 'partB') },
+            { heading: 'Part A: 再生バー5デザイン＆HUDエディタ統合 実機7カット', items: shots.filter(s => s.part === 'partA') }
+          ]
+        : [{ heading: activeFilter === 'partB' ? 'Part B: Spotify / Apple Music 公開URL自動インポート (5カット)' : 'Part A: 再生バー5デザイン＆HUDエディタ統合 (7カット)', items: visibleShots }];
+
+      for (const g of groups) {
+        const h = document.createElement('div');
+        h.className = 'section-title';
+        h.textContent = g.heading;
+        root.appendChild(h);
+        const grid = document.createElement('main');
+        grid.className = 'grid';
+        for (const item of g.items) {
+          const idx = visibleShots.indexOf(item);
+          const fig = document.createElement('figure');
+          fig.innerHTML = `<img src="${item.file}" alt="${item.title}" onclick="openBox(${idx})"><figcaption><div class="cut-title">${item.title}</div><div class="cut-desc">${item.desc}</div><div class="cut-file">${item.file}</div></figcaption>`;
+          grid.appendChild(fig);
+        }
+        root.appendChild(grid);
+      }
+    }
+
+    function setFilter(f, btn) {
+      activeFilter = f;
+      document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      render();
+    }
+
+    function openBox(idx) {
+      currentIdx = idx;
+      const item = visibleShots[currentIdx];
+      document.getElementById('lb-img').src = item.file;
+      document.getElementById('lb-cap').textContent = `${item.title} — ${item.desc}`;
+      document.getElementById('lightbox').classList.add('open');
+    }
+
+    function closeBox() {
+      document.getElementById('lightbox').classList.remove('open');
+      currentIdx = -1;
+    }
+
+    document.addEventListener('keydown', e => {
+      if (currentIdx < 0) return;
+      if (e.key === 'Escape') closeBox();
+      else if (e.key === 'ArrowRight') openBox((currentIdx + 1) % visibleShots.length);
+      else if (e.key === 'ArrowLeft') openBox((currentIdx - 1 + visibleShots.length) % visibleShots.length);
+    });
+
+    render();
+  </script>
+</body>
+</html>

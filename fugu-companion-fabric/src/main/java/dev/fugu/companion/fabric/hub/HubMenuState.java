@@ -160,6 +160,40 @@ public final class HubMenuState {
         clearMismatchedPanelState();
     }
 
+    /**
+     * Selects {@code entryId} directly, switching to its category tab only if it is not already
+     * visible in the current tab (for example, when unpinned from Home).
+     */
+    public boolean focusEntry(String entryId) {
+        if (snapshot == null || entryId == null || entryId.isBlank()) {
+            return false;
+        }
+        Optional<HubMenuModel.Entry> found = findEntry(entryId);
+        if (found.isEmpty()) {
+            return false;
+        }
+        boolean visibleOnCurrent = false;
+        for (HubMenuModel.Entry entry : tabEntries()) {
+            if (entry.id().equals(entryId)) {
+                visibleOnCurrent = true;
+                break;
+            }
+        }
+        String targetTab = this.activeTab;
+        if (!visibleOnCurrent) {
+            String cat = found.get().category();
+            if (!isValidTab(cat, snapshot)) {
+                return false;
+            }
+            targetTab = cat;
+        }
+        this.searchQuery = "";
+        this.activeTab = targetTab;
+        this.selectedEntryId = entryId;
+        clearMismatchedPanelState();
+        return true;
+    }
+
     public void setSearchQuery(String query) {
         this.searchQuery = query == null ? "" : query;
         this.narrowInspectorOpen = false;

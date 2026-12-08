@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Strengths and durations for the 13 potions. Missing or out-of-range config values fall back to the
+ * Strengths and durations for the 23 potions. Missing or out-of-range config values fall back to the
  * constants on {@link PotionLogic}.
  */
 public final class PotionTuning {
@@ -28,6 +28,7 @@ public final class PotionTuning {
     private final int foodDoubleExtraCap;
     private final double foodDoubleSaturationMultiplier;
     private final int foodHalfDivisor;
+    private final int doubleXpExtraCap;
     private final double grownWidth;
     private final double grownHeight;
     private final Map<String, Integer> amplifyCaps;
@@ -52,6 +53,7 @@ public final class PotionTuning {
             int foodDoubleExtraCap,
             double foodDoubleSaturationMultiplier,
             int foodHalfDivisor,
+            int doubleXpExtraCap,
             double grownWidth,
             double grownHeight,
             Map<String, Integer> amplifyCaps,
@@ -74,6 +76,7 @@ public final class PotionTuning {
         this.foodDoubleExtraCap = foodDoubleExtraCap;
         this.foodDoubleSaturationMultiplier = foodDoubleSaturationMultiplier;
         this.foodHalfDivisor = foodHalfDivisor;
+        this.doubleXpExtraCap = doubleXpExtraCap;
         this.grownWidth = grownWidth;
         this.grownHeight = grownHeight;
         this.amplifyCaps = Map.copyOf(amplifyCaps);
@@ -140,6 +143,7 @@ public final class PotionTuning {
                 false,
                 rejected);
         int foodHalf = whole(in, "tuning.food-half-divisor", PotionLogic.FOOD_HALF_DIVISOR, 1, 20, rejected);
+        int xpCap = whole(in, "tuning.double-xp-extra-cap", PotionLogic.DOUBLE_XP_EXTRA_CAP, 0, 10_000, rejected);
         double width = real(in, "tuning.grown-width", PotionLogic.GROWN_WIDTH, 0.0, 16.0, false, rejected);
         double height = real(in, "tuning.grown-height", PotionLogic.GROWN_HEIGHT, 0.0, 16.0, false, rejected);
         LinkedHashMap<String, Integer> caps = new LinkedHashMap<>();
@@ -171,6 +175,7 @@ public final class PotionTuning {
                 foodCap,
                 foodGain,
                 foodHalf,
+                xpCap,
                 width,
                 height,
                 caps,
@@ -262,6 +267,10 @@ public final class PotionTuning {
         return foodHalfDivisor;
     }
 
+    public int doubleXpExtraCap() {
+        return doubleXpExtraCap;
+    }
+
     public double grownWidth() {
         return grownWidth;
     }
@@ -301,7 +310,46 @@ public final class PotionTuning {
                     "shrink_scale", "scale", shrinkScale, PotionLogic.Operation.ADD_NUMBER));
             case GROW -> List.of(
                     new PotionLogic.ModifierSpec("grow_scale", "scale", growScale, PotionLogic.Operation.ADD_NUMBER));
-            case AMPLIFY, DEALT_UP, TAKEN_UP, FOOD_DOUBLE, FOOD_HALF, POOP_SMELL, POOP_SLIP, FOV_WIDE, FOV_NARROW ->
+            case MOON_LEAP -> List.of(
+                    new PotionLogic.ModifierSpec(
+                            "moon_leap_jump", "jump_strength", PotionLogic.MOON_LEAP_JUMP, PotionLogic.Operation.ADD_NUMBER),
+                    new PotionLogic.ModifierSpec(
+                            "moon_leap_safe_fall",
+                            "safe_fall_distance",
+                            PotionLogic.MOON_LEAP_SAFE_FALL,
+                            PotionLogic.Operation.ADD_NUMBER));
+            case DASH_WIND -> List.of(
+                    new PotionLogic.ModifierSpec(
+                            "dash_wind_speed",
+                            "movement_speed",
+                            PotionLogic.DASH_WIND_SPEED,
+                            PotionLogic.Operation.ADD_SCALAR),
+                    new PotionLogic.ModifierSpec(
+                            "dash_wind_step", "step_height", PotionLogic.DASH_WIND_STEP, PotionLogic.Operation.ADD_NUMBER));
+            case RAINBOW_AURA -> List.of(
+                    new PotionLogic.ModifierSpec(
+                            "rainbow_aura_luck", "luck", PotionLogic.RAINBOW_AURA_LUCK, PotionLogic.Operation.ADD_NUMBER));
+            case TITAN_REACH -> List.of(
+                    new PotionLogic.ModifierSpec(
+                            "titan_reach_block",
+                            "block_interaction_range",
+                            PotionLogic.TITAN_REACH_BLOCK,
+                            PotionLogic.Operation.ADD_NUMBER));
+            case AMPLIFY,
+                    DEALT_UP,
+                    TAKEN_UP,
+                    FOOD_DOUBLE,
+                    FOOD_HALF,
+                    POOP_SMELL,
+                    POOP_SLIP,
+                    FOV_WIDE,
+                    FOV_NARROW,
+                    MAGNET,
+                    ORE_SONAR,
+                    DECOY_CLONE,
+                    FEATHER_STEP,
+                    DOUBLE_XP,
+                    MYSTERY_BREW ->
                     List.of();
         };
     }

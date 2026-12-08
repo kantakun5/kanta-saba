@@ -89,6 +89,95 @@ class JukeboxHudLayoutTest {
         assertSubRegionsValid(hud);
     }
 
+    @Test
+    void allFiveStylesAndToggleCombinationsAreDisjointAndContainedAcrossResolutions() {
+        int[][] screens = {{960, 540}, {640, 360}, {427, 240}, {320, 240}};
+        for (JukeboxHudStyle style : JukeboxHudStyle.values()) {
+            for (boolean showCover : new boolean[] {true, false}) {
+                for (boolean showViz : new boolean[] {true, false}) {
+                    int baseW = JukeboxHudLayout.effectiveBaseWidth(style);
+                    int baseH = JukeboxHudLayout.effectiveBaseHeight(style, showViz);
+                    HudLayout local = JukeboxHudLayout.subRegionsForStyle(baseW, baseH, style, showCover, showViz);
+                    assertEquals(baseW, local.hudPanel().width());
+                    assertEquals(baseH, local.hudPanel().height());
+                    assertStyledSubRegionsValid(local, style, showCover, showViz);
+
+                    for (int[] s : screens) {
+                        HudLayout auto = JukeboxHudLayout.computeStyled(
+                                HudContext.simple(s[0], s[1]),
+                                style,
+                                showCover,
+                                showViz,
+                                false,
+                                CombatHudLayout.HudPart.JUKEBOX_HUD.defaultConfig());
+                        assertTrue(auto.screen().containsRect(auto.hudPanel()));
+                        assertTrue(auto.screen().containsRect(auto.toastRect()));
+                        assertFalse(auto.hudPanel().intersects(auto.toastRect()));
+                        assertStyledSubRegionsValid(auto, null, showCover, showViz);
+
+                        CombatHudLayout.HudPartConfig customCfg = new CombatHudLayout.HudPartConfig(1.15f, 0.85f, 0.75f, 0.25f);
+                        HudLayout custom = JukeboxHudLayout.computeStyled(
+                                HudContext.simple(s[0], s[1]),
+                                style,
+                                showCover,
+                                showViz,
+                                true,
+                                customCfg);
+                        CombatHudLayout.ScreenRect expectedRect =
+                                CombatHudLayout.computeRect(s[0], s[1], baseW, baseH, customCfg);
+                        assertEquals(expectedRect.x(), custom.hudPanel().x());
+                        assertEquals(expectedRect.y(), custom.hudPanel().y());
+                        assertEquals(expectedRect.width(), custom.hudPanel().width());
+                        assertEquals(expectedRect.height(), custom.hudPanel().height());
+                        assertTrue(custom.screen().containsRect(custom.hudPanel()));
+                        assertStyledSubRegionsValid(custom, style, showCover, showViz);
+                    }
+                }
+            }
+        }
+        // Verify cover=false expands title width and viz=false shrinks full/glass height cleanly
+        HudLayout withCover = JukeboxHudLayout.subRegionsForStyle(198, 90, JukeboxHudStyle.STONE_FULL, true, true);
+        HudLayout noCover = JukeboxHudLayout.subRegionsForStyle(198, 90, JukeboxHudStyle.STONE_FULL, false, true);
+        assertTrue(noCover.titleRect().width() > withCover.titleRect().width());
+        assertTrue(JukeboxHudLayout.effectiveBaseHeight(JukeboxHudStyle.STONE_FULL, false) < 90);
+        assertTrue(JukeboxHudLayout.effectiveBaseHeight(JukeboxHudStyle.GLASS_MINIMAL, false) < 66);
+
+        // Extreme narrow screen (240x180) at max 130% scale must clamp cleanly inside screen bounds
+        CombatHudLayout.HudPartConfig maxScaleCfg = new CombatHudLayout.HudPartConfig(CombatHudLayout.MAX_SCALE, 1.0f, 0.5f, 0.5f);
+        for (JukeboxHudStyle style : JukeboxHudStyle.values()) {
+            HudLayout tiny = JukeboxHudLayout.computeStyled(
+                    HudContext.simple(240, 180), style, true, true, true, maxScaleCfg);
+            assertTrue(tiny.screen().containsRect(tiny.hudPanel()),
+                    "Max-scale custom HUD overflowed 240x180 for " + style + ": " + tiny.hudPanel());
+            assertStyledSubRegionsValid(tiny, style, true, true);
+        }
+    }
+
+    private static void assertStyledSubRegionsValid(
+            HudLayout hud, JukeboxHudStyle style, boolean showCover, boolean showViz) {
+        List<Rect> parts = new java.util.ArrayList<>();
+        parts.add(hud.titleRect());
+        parts.add(hud.artistRect());
+        parts.add(hud.progressRect());
+        if (style != JukeboxHudStyle.SLIM_SEEK && !hud.badgeRect().isEmpty()) {
+            parts.add(hud.badgeRect());
+        }
+        if (showCover && style != JukeboxHudStyle.SLIM_SEEK && !hud.coverRect().isEmpty()) {
+            parts.add(hud.coverRect());
+        }
+        if (showViz && style != JukeboxHudStyle.SLIM_SEEK && !hud.vizRect().isEmpty()) {
+            parts.add(hud.vizRect());
+        }
+        for (int i = 0; i < parts.size(); i++) {
+            Rect a = parts.get(i);
+            assertFalse(a.isEmpty(), "Styled HUD sub-region must not be empty: " + a);
+            assertTrue(hud.hudPanel().containsRect(a), "HUD panel " + hud.hudPanel() + " must contain " + a);
+            for (int j = i + 1; j < parts.size(); j++) {
+                assertFalse(a.intersects(parts.get(j)), "Styled HUD sub-regions overlap: " + a + " vs " + parts.get(j));
+            }
+        }
+    }
+
     private static void assertSubRegionsValid(HudLayout hud) {
         List<Rect> parts = new java.util.ArrayList<>(List.of(
                 hud.coverRect(),

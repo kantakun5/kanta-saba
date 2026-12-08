@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.fugu.companion.client.jukebox.JukeboxLayoutMath.AlbumTabLayout;
+import dev.fugu.companion.client.jukebox.JukeboxLayoutMath.DiscoverTabLayout;
 import dev.fugu.companion.client.jukebox.JukeboxLayoutMath.EqualizerTabLayout;
 import dev.fugu.companion.client.jukebox.JukeboxLayoutMath.Layout;
 import dev.fugu.companion.client.jukebox.JukeboxLayoutMath.LeftDockLayout;
@@ -52,7 +53,7 @@ class JukeboxLayoutMathTest {
             assertTrue(screen.containsRect(layout.contentRect()));
             assertFalse(layout.leftDock().intersects(layout.rightTray()));
             assertEquals(layout.rightTray().y(), layout.tabBar().bottom());
-            assertEquals(4, layout.tabs().size());
+            assertEquals(5, layout.tabs().size());
             assertAllContainedAndDisjoint(layout.tabBar(), layout.tabs());
 
             Rect backBtn = layout.backToMenuButton();
@@ -170,6 +171,57 @@ class JukeboxLayoutMathTest {
     }
 
     @Test
+    void discoverTabSearchAndSubscriptionSubModesFitWithoutOverlap() {
+        for (int[] s : TEST_SCREENS) {
+            Layout layout = JukeboxLayoutMath.compute(s[0], s[1]);
+            Rect content = layout.contentRect();
+            DiscoverTabLayout d = layout.discover();
+
+            // Mode switch row
+            assertAllContainedAndDisjoint(d.modeRow(), List.of(d.modeSearchBtn(), d.modeSubsBtn()));
+
+            // Search sub-mode regions
+            assertAllContainedAndDisjoint(
+                    content,
+                    List.of(
+                            d.modeRow(),
+                            d.sourceRow(),
+                            d.searchBox(),
+                            d.searchBtn(),
+                            d.searchStatusStrip(),
+                            d.resultsWell()));
+            assertEquals(3, d.sourceButtons().size());
+            assertAllContainedAndDisjoint(d.sourceRow(), d.sourceButtons());
+            List<Rect> searchRows = d.searchRows(5);
+            assertFalse(searchRows.isEmpty());
+            assertAllContainedAndDisjoint(d.resultsWell(), searchRows);
+            for (Rect row : searchRows) {
+                assertAllContainedAndDisjoint(row, List.of(d.rowAddButton(row), d.rowPlayButton(row)));
+            }
+
+            // Subscriptions sub-mode regions
+            assertAllContainedAndDisjoint(
+                    content,
+                    List.of(d.modeRow(), d.providerRow(), d.authBar(), d.subActionRow(), d.subsListWell()));
+            assertEquals(3, d.providerButtons().size());
+            assertAllContainedAndDisjoint(d.providerRow(), d.providerButtons());
+            assertAllContainedAndDisjoint(
+                    d.authBar(), List.of(d.authStatusRect(), d.authPrimaryBtn(), d.authSecondaryBtn()));
+            assertAllContainedAndDisjoint(d.subActionRow(), List.of(d.subInputBox(), d.subActionBtn()));
+            assertAllContainedAndDisjoint(
+                    d.subActionRow(),
+                    List.of(d.backToPlaylistsBtn(), d.playlistTitleRect(), d.importAllBtn()));
+            List<Rect> subsRows = d.subsRows(5, 13);
+            assertFalse(subsRows.isEmpty());
+            assertAllContainedAndDisjoint(d.subsBodyRect(13), subsRows);
+            assertAllContainedAndDisjoint(d.subsListWell(), subsRows);
+            for (Rect row : subsRows) {
+                assertAllContainedAndDisjoint(row, List.of(d.rowAddButton(row), d.rowPlayButton(row)));
+            }
+        }
+    }
+
+    @Test
     void syncSettingsTabAndRowActionsFitWithoutOverlap() {
         for (int[] s : TEST_SCREENS) {
             Layout layout = JukeboxLayoutMath.compute(s[0], s[1]);
@@ -185,7 +237,17 @@ class JukeboxLayoutMathTest {
                             sync.syncListWell()));
             assertAllContainedAndDisjoint(
                     sync.togglesRow(),
-                    List.of(sync.headbangToggleBtn(), sync.syncAllowToggleBtn(), sync.backpackStatusRect()));
+                    List.of(
+                            sync.headbangToggleBtn(),
+                            sync.syncAllowToggleBtn(),
+                            sync.backpackStatusRect(),
+                            sync.hudEditBtn()));
+            if (s[0] >= 640) {
+                assertTrue(sync.headbangToggleBtn().width() >= 56);
+                assertTrue(sync.syncAllowToggleBtn().width() >= 56);
+                assertTrue(sync.backpackStatusRect().width() >= 56);
+                assertTrue(sync.hudEditBtn().width() >= 56);
+            }
 
             List<Rect> rows = sync.syncRows(4);
             assertFalse(rows.isEmpty());

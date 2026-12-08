@@ -1,4 +1,5 @@
-# FuguJukebox (B-131) configuration
+# FuguJukebox (B-131 / B-195) configuration
+config-version: 2
 
 tools:
   yt-dlp: "C:/fugu-work/tools/yt-dlp.exe"
@@ -32,6 +33,8 @@ ingest:
     - "soundcloud.com"
     - "nicovideo.jp"
     - "bandcamp.com"
+    - "open.spotify.com"
+    - "music.apple.com"
 
 media:
   # gateway (recommended: FuguMediaGateway :8787) or standalone (embedded local HTTP fallback)

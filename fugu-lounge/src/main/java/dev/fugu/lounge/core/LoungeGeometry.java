@@ -201,6 +201,163 @@ public final class LoungeGeometry {
         return new Vec3(lx, dy, lz);
     }
 
+    // ---- Card Table (2x2 footprint; local +X = right, local +Y = up, local +Z = normal) ----
+
+    /** Returns the 4 floor-level blocks (2 along right x 2 along normal) occupied by the card table. */
+    public static List<BlockPos> cardTableFootprint(BlockPos origin, Facing facing) {
+        Objects.requireNonNull(origin, "origin");
+        Objects.requireNonNull(facing, "facing");
+        List<BlockPos> out = new ArrayList<>(4);
+        for (int row = 0; row < 2; row++) {
+            for (int col = 0; col < 2; col++) {
+                out.add(new BlockPos(
+                        origin.x() + col * facing.rightX() + row * facing.modX(),
+                        origin.y(),
+                        origin.z() + col * facing.rightZ() + row * facing.modZ()));
+            }
+        }
+        return Collections.unmodifiableList(out);
+    }
+
+    /** Returns the 4 solid floor blocks directly beneath the 2x2 card table footprint (y - 1). */
+    public static List<BlockPos> cardTableSupportFloor(BlockPos origin, Facing facing) {
+        List<BlockPos> footprint = cardTableFootprint(origin, facing);
+        List<BlockPos> out = new ArrayList<>(footprint.size());
+        for (BlockPos bp : footprint) {
+            out.add(bp.offset(0, -1, 0));
+        }
+        return Collections.unmodifiableList(out);
+    }
+
+    /** Returns all air blocks required for the 2x2 card table body (y and y+1, 8 blocks). */
+    public static List<BlockPos> cardTableBodyAir(BlockPos origin, Facing facing) {
+        List<BlockPos> footprint = cardTableFootprint(origin, facing);
+        List<BlockPos> out = new ArrayList<>(8);
+        for (BlockPos bp : footprint) {
+            out.add(bp);
+            out.add(bp.offset(0, 1, 0));
+        }
+        return Collections.unmodifiableList(out);
+    }
+
+    /**
+     * Returns the surrounding 1-block walkway clearance ring around the 2x2 card table footprint
+     * at y and y+1 (excluding the 2x2 table footprint itself).
+     */
+    public static List<BlockPos> cardTableClearanceBlocks(BlockPos origin, Facing facing) {
+        Objects.requireNonNull(origin, "origin");
+        Objects.requireNonNull(facing, "facing");
+        Set<BlockPos> footprintSet = new LinkedHashSet<>(cardTableFootprint(origin, facing));
+        List<BlockPos> out = new ArrayList<>(24);
+        for (int row = -1; row <= 2; row++) {
+            for (int col = -1; col <= 2; col++) {
+                BlockPos base = new BlockPos(
+                        origin.x() + col * facing.rightX() + row * facing.modX(),
+                        origin.y(),
+                        origin.z() + col * facing.rightZ() + row * facing.modZ());
+                if (!footprintSet.contains(base)) {
+                    out.add(base);
+                    out.add(base.offset(0, 1, 0));
+                }
+            }
+        }
+        return Collections.unmodifiableList(out);
+    }
+
+    /** Returns the world-space center of the card table felt surface (y = origin.y + 0.88). */
+    public static Vec3 cardTableCenter(BlockPos origin, Facing facing) {
+        Objects.requireNonNull(origin, "origin");
+        Objects.requireNonNull(facing, "facing");
+        double cx = origin.x() + 0.5 + 0.5 * facing.rightX() + 0.5 * facing.modX();
+        double cy = origin.y() + BILLIARD_SURFACE_HEIGHT;
+        double cz = origin.z() + 0.5 + 0.5 * facing.rightZ() + 0.5 * facing.modZ();
+        return new Vec3(cx, cy, cz);
+    }
+
+    /** Converts card-table-local (lx, lyAboveFelt, lz) coordinates into world coordinates. */
+    public static Vec3 cardTableLocalToWorld(
+            BlockPos origin, Facing facing, double localX, double localY, double localZ) {
+        Vec3 center = cardTableCenter(origin, facing);
+        double wx = center.x() + localX * facing.rightX() + localZ * facing.modX();
+        double wy = center.y() + localY;
+        double wz = center.z() + localX * facing.rightZ() + localZ * facing.modZ();
+        return new Vec3(wx, wy, wz);
+    }
+
+    /** Converts world coordinates into card-table-local (lx, lyAboveFelt, lz) coordinates. */
+    public static Vec3 cardTableWorldToLocal(BlockPos origin, Facing facing, Vec3 worldPos) {
+        Objects.requireNonNull(worldPos, "worldPos");
+        Vec3 center = cardTableCenter(origin, facing);
+        double dx = worldPos.x() - center.x();
+        double dy = worldPos.y() - center.y();
+        double dz = worldPos.z() - center.z();
+        double lx = dx * facing.rightX() + dz * facing.rightZ();
+        double lz = dx * facing.modX() + dz * facing.modZ();
+        return new Vec3(lx, dy, lz);
+    }
+
+    // ---- Dedicated Poker Table (3x2 footprint identical to Billiards) ----
+
+    public static List<BlockPos> pokerFootprint(BlockPos origin, Facing facing) {
+        return billiardFootprint(origin, facing);
+    }
+
+    public static List<BlockPos> pokerSupportFloor(BlockPos origin, Facing facing) {
+        return billiardSupportFloor(origin, facing);
+    }
+
+    public static List<BlockPos> pokerBodyAir(BlockPos origin, Facing facing) {
+        return billiardBodyAir(origin, facing);
+    }
+
+    public static List<BlockPos> pokerClearanceBlocks(BlockPos origin, Facing facing) {
+        return billiardClearanceBlocks(origin, facing);
+    }
+
+    public static Vec3 pokerTableCenter(BlockPos origin, Facing facing) {
+        return billiardTableCenter(origin, facing);
+    }
+
+    public static Vec3 pokerLocalToWorld(
+            BlockPos origin, Facing facing, double localX, double localY, double localZ) {
+        return billiardLocalToWorld(origin, facing, localX, localY, localZ);
+    }
+
+    public static Vec3 pokerWorldToLocal(BlockPos origin, Facing facing, Vec3 worldPos) {
+        return billiardWorldToLocal(origin, facing, worldPos);
+    }
+
+    // ---- Roulette Table (3x2 footprint identical to Billiards) ----
+
+    public static List<BlockPos> rouletteFootprint(BlockPos origin, Facing facing) {
+        return billiardFootprint(origin, facing);
+    }
+
+    public static List<BlockPos> rouletteSupportFloor(BlockPos origin, Facing facing) {
+        return billiardSupportFloor(origin, facing);
+    }
+
+    public static List<BlockPos> rouletteBodyAir(BlockPos origin, Facing facing) {
+        return billiardBodyAir(origin, facing);
+    }
+
+    public static List<BlockPos> rouletteClearanceBlocks(BlockPos origin, Facing facing) {
+        return billiardClearanceBlocks(origin, facing);
+    }
+
+    public static Vec3 rouletteTableCenter(BlockPos origin, Facing facing) {
+        return billiardTableCenter(origin, facing);
+    }
+
+    public static Vec3 rouletteLocalToWorld(
+            BlockPos origin, Facing facing, double localX, double localY, double localZ) {
+        return billiardLocalToWorld(origin, facing, localX, localY, localZ);
+    }
+
+    public static Vec3 rouletteWorldToLocal(BlockPos origin, Facing facing, Vec3 worldPos) {
+        return billiardWorldToLocal(origin, facing, worldPos);
+    }
+
     // ---- Dartboard (wall-mounted; board front faces +normal toward room) ----
 
     public static BlockPos dartBackingBlock(BlockPos wallBlock) {

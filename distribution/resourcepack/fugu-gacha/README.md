@@ -28,6 +28,15 @@ Paper の `CustomModelData`（floats[0]）でレア別テクスチャを表示�
 
 `item_model` でも可: `fugu:mailbox` / `fugu:mailbox_pending`。
 
+## Fugu Raid 専用アイテムモデル（`fugu_raid` 名前空間・全 31 種 / 16×16 RGBA）
+
+`ItemMeta#setItemModel(NamespacedKey)` で適用（パック未適用時はバニラアイコンへ自動フォールバック）。
+
+- **換金お宝（遺物）25 種**: `fugu_raid:t1_*`（5 種）〜 `fugu_raid:t5_*`（5 種）→ `assets/fugu_raid/textures/item/artifact/<id>.png`
+- **レイド内専用戦術アイテム 5 種**: `fugu_raid:tactical_medkit`, `tactical_extract_flare`, `tactical_smoke_bomb`, `tactical_sonar_compass`, `tactical_revive_syringe` → `assets/fugu_raid/textures/item/tactical/<kind>.png`
+- **レイド鍵 1 種**: `fugu_raid:raid_key` → `assets/fugu_raid/textures/item/raid_key.png`
+- 再生成スクリプト: `distribution/spikes/raid-textures/generate_raid_item_textures.py`
+
 ## ビルド
 
 ```powershell

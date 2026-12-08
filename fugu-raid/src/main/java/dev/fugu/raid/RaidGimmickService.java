@@ -157,7 +157,7 @@ public final class RaidGimmickService implements Listener {
                     List.of(
                             Component.text("施錠金庫または予備脱出を解錠する", NamedTextColor.GRAY),
                             Component.text("持参して対象を右クリックで 1 本消費", NamedTextColor.YELLOW)));
-            meta.setEnchantmentGlintOverride(true);
+            RaidItemModels.apply(meta, RaidItemModels.RAID_KEY);
             meta.getPersistentDataContainer().set(RAID_KEY_TIER_KEY, PersistentDataType.INTEGER, tierVal);
             key.setItemMeta(meta);
         }

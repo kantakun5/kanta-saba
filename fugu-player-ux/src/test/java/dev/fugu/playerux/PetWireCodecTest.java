@@ -221,6 +221,28 @@ class PetWireCodecTest {
         ByteBuffer.wrap(oversizedSnap).putInt(PetWireCodec.MAGIC_S2C).put((byte) 1);
         assertThrows(IllegalArgumentException.class, () -> PetWireCodec.decodeSnapshotS2C(oversizedSnap));
 
+        // B-207: FRONT_CRADLE round-trips cleanly over FPB1 v1 back-accessory wire
+        var cradleEntry = new PetWireCodec.BackAccessoryEntry(
+                "11111111-1111-1111-1111-111111111111",
+                "22222222-2222-2222-2222-222222222222",
+                "WOLF",
+                PetWireCodec.STYLE_FRONT_CRADLE,
+                "ポチ",
+                12,
+                0xD6CFC2,
+                0xFFFFFF,
+                0xD93832,
+                "PALE",
+                false,
+                0,
+                false,
+                "",
+                List.of());
+        byte[] cradleWire = PetWireCodec.encodeBackAccessoryS2C(List.of(cradleEntry));
+        var decodedCradle = PetWireCodec.decodeBackAccessoryS2C(cradleWire);
+        assertEquals(1, decodedCradle.size());
+        assertEquals(PetWireCodec.STYLE_FRONT_CRADLE, decodedCradle.get(0).carrierStyle());
+
         // Invalid UTF-8
         byte[] prefix = "{\"type\":\"CLOSE\",\"petId\":\"\",\"arg\":\"".getBytes(StandardCharsets.UTF_8);
         ByteBuffer badUtf8 = ByteBuffer.allocate(5 + prefix.length + 3);

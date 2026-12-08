@@ -1,23 +1,28 @@
 package dev.fugu.companion.fabric.client.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import dev.fugu.companion.client.combat.motion.MotionTimeline.Vec3f;
 import dev.fugu.companion.client.combat.motion.RigPoseMapper;
+import dev.fugu.companion.client.combat.motion.RigPoseMapper.RootTransform;
 import dev.fugu.companion.client.pet.PetBackAccessorySnapshot.BackEntry;
 import dev.fugu.companion.client.pet.PetBackAccessoryState;
 import dev.fugu.companion.fabric.client.CombatMotionRuntime;
 import dev.fugu.companion.fabric.client.CombatMotionRuntime.ActorRenderPose;
+import dev.fugu.companion.fabric.client.CombatRigV2Math;
 import dev.fugu.companion.fabric.client.FovClientSettings;
 import dev.fugu.companion.fabric.client.PetBackAccessoryLayer;
+import dev.fugu.companion.fabric.client.SplitLimbRig;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.ClientAvatarEntity;
+import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.player.PlayerModel;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.entity.player.AvatarRenderer;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Avatar;
 import org.joml.Vector3f;
@@ -39,6 +44,7 @@ public abstract class AvatarRendererMixin<AvatarlikeEntity extends Avatar & Clie
             EntityRendererProvider.Context context, boolean slim, CallbackInfo ci) {
         this.addLayer(new PetBackAccessoryLayer(this, context.getModelSet()));
     }
+
     @Inject(
             method =
                     "extractRenderState(Lnet/minecraft/world/entity/Avatar;Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;F)V",
@@ -76,17 +82,36 @@ public abstract class AvatarRendererMixin<AvatarlikeEntity extends Avatar & Clie
         float walkSpeed = entity.walkAnimation.speed(partialTick);
         boolean sneaking = entity.isCrouching();
         boolean gliding = entity.isFallFlying();
+        boolean armsBusy =
+                entity.isUsingItem()
+                        || entity.getAttackAnim(partialTick) > 0.001f
+                        || entity.isAutoSpinAttack();
         state.setData(
                 PetBackAccessoryLayer.DATA_KEY,
                 new PetBackAccessoryLayer.RenderData(
-                        opt.get(), ageTicks, walkSpeed, sneaking, gliding));
+                        opt.get(), ageTicks, walkSpeed, sneaking, gliding, armsBusy));
+    }
+
+    @Inject(
+            method =
+                    "renderHand(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;ILnet/minecraft/resources/Identifier;Lnet/minecraft/client/model/geom/ModelPart;Z)V",
+            at = @At("HEAD"))
+    private void fugu$restoreSplitLimbsForFirstPersonHand(
+            PoseStack poseStack,
+            SubmitNodeCollector collector,
+            int light,
+            Identifier skinTex,
+            ModelPart armPart,
+            boolean showSleeve,
+            CallbackInfo ci) {
+        SplitLimbRig.restoreIdleIfPresent(this.getModel());
     }
 
     @Inject(
             method =
                     "setupRotations(Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;FF)V",
             at = @At("TAIL"))
-    private void fugu$applyRootMotionOffset(
+    private void fugu$applyRootMotionTransform(
             AvatarRenderState state,
             PoseStack poseStack,
             float bodyRot,
@@ -96,26 +121,46 @@ public abstract class AvatarRendererMixin<AvatarlikeEntity extends Avatar & Clie
             return;
         }
         ActorRenderPose pose = state.getData(CombatMotionRuntime.RENDER_POSE_KEY);
-        if (pose == null || pose.frame() == null || pose.blendWeight() <= 0f) {
+        if (pose == null || pose.frame() == null || pose.blendWeight() <= 0.0f) {
             return;
         }
-        Vec3f worldOffset =
-                RigPoseMapper.toRootWorldOffset(
-                        pose.frame().bone("body"), pose.bodyYawDeg(), pose.blendWeight());
-        // Undo LivingEntityRenderer's Y rotation (180 - bodyRot) so world lunge aligns with bodyYaw.
-        Vector3f localOffset =
-                new Vector3f(worldOffset.x(), worldOffset.y(), worldOffset.z())
-                        .rotateY((float) -Math.toRadians(180.0 - bodyRot));
         Minecraft client = Minecraft.getInstance();
         if (client != null && client.gameDirectory != null) {
             FovClientSettings.ensureLoaded(client.gameDirectory.toPath());
         }
-        float jitterX =
-                (!FovClientSettings.reduceMotion() && pose.inHitstop())
-                        ? pose.hitstopJitterX()
-                        : 0f;
-        if (localOffset.x != 0f || localOffset.y != 0f || localOffset.z != 0f || jitterX != 0f) {
+        boolean reduceMotion = FovClientSettings.reduceMotion();
+        RootTransform rt =
+                RigPoseMapper.toRootTransform(
+                        pose.frame(), pose.bodyYawDeg(), pose.blendWeight(), reduceMotion);
+        // Undo LivingEntityRenderer's Y rotation (180 - bodyRot) so world lunge aligns with bodyYaw.
+        Vector3f localOffset =
+                new Vector3f(rt.wx(), rt.wy(), rt.wz())
+                        .rotateY((float) -Math.toRadians(180.0 - bodyRot));
+        float jitterX = (!reduceMotion && pose.inHitstop()) ? pose.hitstopJitterX() : 0.0f;
+        if (localOffset.x != 0.0f
+                || localOffset.y != 0.0f
+                || localOffset.z != 0.0f
+                || jitterX != 0.0f) {
             poseStack.translate(localOffset.x + jitterX, localOffset.y, localOffset.z);
+        }
+        boolean hasRot =
+                Math.abs(rt.rxDeg()) > 1.0e-4f
+                        || Math.abs(rt.ryDeg()) > 1.0e-4f
+                        || Math.abs(rt.rzDeg()) > 1.0e-4f;
+        boolean hasScale =
+                Math.abs(rt.sx() - 1.0f) > 1.0e-4f
+                        || Math.abs(rt.sy() - 1.0f) > 1.0e-4f
+                        || Math.abs(rt.sz() - 1.0f) > 1.0e-4f;
+        if (hasRot || hasScale) {
+            float pivotY = RigPoseMapper.ROOT_ROTATION_PIVOT_Y;
+            poseStack.translate(0.0f, pivotY, 0.0f);
+            if (hasRot) {
+                poseStack.mulPose(CombatRigV2Math.rootRotationQuaternion(rt));
+            }
+            if (hasScale) {
+                poseStack.scale(rt.sx(), rt.sy(), rt.sz());
+            }
+            poseStack.translate(0.0f, -pivotY, 0.0f);
         }
     }
 }

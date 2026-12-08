@@ -1,5 +1,6 @@
 package dev.fugu.jukebox.core.protocol;
 
+import dev.fugu.jukebox.core.ingest.CatalogSearchModels;
 import dev.fugu.jukebox.core.model.Album;
 import dev.fugu.jukebox.core.model.EqBand;
 import dev.fugu.jukebox.core.model.EqProfile;
@@ -36,6 +37,11 @@ public final class JukeboxProtocol {
     public static final String OP_SYNC_STATE = "SYNC_STATE";
     public static final String OP_SYNC_TARGETS = "SYNC_TARGETS";
     public static final String OP_SYNC_CLOCK = "SYNC_CLOCK";
+
+    // C2S & S2C op constants (B-203 In-game catalog search & instant play)
+    public static final String OP_CATALOG_SEARCH = "CATALOG_SEARCH";
+    public static final String OP_SEARCH_RESULTS = "SEARCH_RESULTS";
+    public static final String OP_INGEST_SEARCH = "INGEST_SEARCH";
 
     public static final String SPATIAL_MODE_3D = "3D";
     public static final String SPATIAL_MODE_2D = "2D";
@@ -598,6 +604,32 @@ public final class JukeboxProtocol {
                 StrictJson.requireLong(m, "positionMs"),
                 StrictJson.requireBoolean(m, "paused"),
                 StrictJson.requireLong(m, "syncSeq")
+        );
+    }
+
+    public static Map<String, Object> catalogSearchItemToMap(CatalogSearchModels.CatalogSearchItem item) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("source", item.source().name());
+        m.put("title", item.title());
+        m.put("artist", item.artist());
+        m.put("album", item.album());
+        m.put("durationMs", item.durationMs());
+        m.put("url", item.url());
+        m.put("coverUrl", item.coverUrl());
+        m.put("sourceKey", item.sourceKey());
+        return m;
+    }
+
+    public static CatalogSearchModels.CatalogSearchItem catalogSearchItemFromMap(Map<String, Object> m) {
+        return new CatalogSearchModels.CatalogSearchItem(
+                CatalogSearchModels.SearchSource.parse(StrictJson.optString(m, "source", "APPLE")),
+                StrictJson.optString(m, "title", ""),
+                StrictJson.optString(m, "artist", ""),
+                StrictJson.optString(m, "album", ""),
+                optLong(m, "durationMs", 0L),
+                StrictJson.optString(m, "url", ""),
+                StrictJson.optString(m, "coverUrl", ""),
+                StrictJson.optString(m, "sourceKey", "")
         );
     }
 

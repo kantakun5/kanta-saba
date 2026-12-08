@@ -51,12 +51,12 @@ final class RigPoseAndPixelVfxTest {
         assertEquals(0.3f, worldYaw90.y(), 1e-4f);
         assertEquals(0.2f, worldYaw90.z(), 1e-4f);
 
-        // Clamps extreme offsets to [-0.8, 0.8]
-        BonePose extreme = new BonePose(new Vec3f(5.0f, -3.0f, 4.0f), Vec3f.ZERO);
+        // Clamps extreme offsets to [-MAX_ROOT_WORLD_OFFSET, MAX_ROOT_WORLD_OFFSET] ([-3.2, 3.2] in V2)
+        BonePose extreme = new BonePose(new Vec3f(5.0f, -4.5f, 4.0f), Vec3f.ZERO);
         Vec3f clamped = RigPoseMapper.toRootWorldOffset(extreme, 0f, 1.0f);
-        assertEquals(0.8f, clamped.x(), 1e-5f);
-        assertEquals(-0.8f, clamped.y(), 1e-5f);
-        assertEquals(0.8f, clamped.z(), 1e-5f);
+        assertEquals(RigPoseMapper.MAX_ROOT_WORLD_OFFSET, clamped.x(), 1e-5f);
+        assertEquals(-RigPoseMapper.MAX_ROOT_WORLD_OFFSET, clamped.y(), 1e-5f);
+        assertEquals(RigPoseMapper.MAX_ROOT_WORLD_OFFSET, clamped.z(), 1e-5f);
     }
 
     @Test

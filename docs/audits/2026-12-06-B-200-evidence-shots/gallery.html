@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>B-200 Companion MOD 必須ゲート &amp; B-196 作業台サイドパネル 実機スクショギャラリー</title>
+  <style>
+    :root {
+      --bg: #1c1b19;
+      --panel: #2b2926;
+      --card: #36332f;
+      --border: #55514a;
+      --gold: #e0a838;
+      --green: #4cc348;
+      --red: #e06c6c;
+      --blue: #6fb2e8;
+      --text: #f0ece4;
+      --muted: #b5afa5;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+      line-height: 1.5;
+    }
+    header, section {
+      max-width: 1520px;
+      margin: 0 auto 24px;
+    }
+    header {
+      padding: 18px 22px;
+      background: var(--panel);
+      border: 2px solid var(--border);
+      border-radius: 6px;
+    }
+    h1 { margin: 0 0 8px; font-size: 21px; color: var(--gold); }
+    h2 { margin: 0 0 12px; font-size: 17px; color: var(--text); border-left: 4px solid var(--gold); padding-left: 10px; }
+    .meta { display: flex; flex-wrap: wrap; gap: 8px; font-size: 13px; color: var(--muted); }
+    .badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-weight: 600; border: 1px solid; }
+    .b-ok { background: #233322; border-color: var(--green); color: #a6f2a4; }
+    .b-kick { background: #3b2020; border-color: var(--red); color: #ffb3b3; }
+    .b-ui { background: #1f2b38; border-color: var(--blue); color: #c2e0fa; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 18px; }
+    figure {
+      margin: 0;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    figure img { display: block; width: 100%; height: auto; background: #111; cursor: zoom-in; }
+    figcaption { padding: 12px 14px; font-size: 13px; }
+    figcaption strong { display: block; font-size: 14px; margin-bottom: 4px; color: var(--gold); }
+    figcaption p { margin: 0; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>B-200（Companion MOD 必須ゲート）&amp; B-196（作業台サイドパネル）実機スクショギャラリー</h1>
+    <div class="meta">
+      <span class="badge b-kick">B-200 非導入キック画面（MISSING_MOD）</span>
+      <span class="badge b-ok">B-200 companion-required: true 正常入場（CONFIGURE accept）</span>
+      <span class="badge b-ui">B-196 作業台 Companion サイドパネル 5 カット</span>
+      <span>Paper 26.2-87 + 実 Fabric 26.2 OpenGL クライアント撮影</span>
+    </div>
+  </header>
+
+  <section>
+    <h2>B-200 — Companion MOD 必須ゲート（companion-required: true / slot-3 実機）</h2>
+    <div class="grid">
+      <figure>
+        <a href="real-client/01-b200-missing-mod-kick.png" target="_blank"><img src="real-client/01-b200-missing-mod-kick.png" alt="B-200 非導入キック画面"></a>
+        <figcaption>
+          <strong>01. 非 MOD クライアント切断画面（CONFIGURE reject: MISSING_MOD）</strong>
+          <p>Fugu Companion を導入していない実 Minecraft 26.2 クライアントで接続。ワールド入場前に日本語導入案内＋[Fugu Companion required: MISSING_MOD] を表示して切断。</p>
+        </figcaption>
+      </figure>
+      <figure>
+        <a href="real-client/02-b200-companion-accepted-workbench.png" target="_blank"><img src="real-client/02-b200-companion-accepted-workbench.png" alt="B-200 Companion 導入済み正常入場＆作業台パネル"></a>
+        <figcaption>
+          <strong>02. Companion 導入済み正常入場（CONFIGURE accept → 作業台パネル表示）</strong>
+          <p>companion-required: true サーバーへ configuration-phase hello で正常入場（COMPANION_GATE verified=True）。作業台右側サイドパネル＆Lv タイトルも同期表示。</p>
+        </figcaption>
+      </figure>
+      <figure>
+        <a href="real-client/03-b200-companion-accepted-live-sync.png" target="_blank"><img src="real-client/03-b200-companion-accepted-live-sync.png" alt="B-200 クラフト後ライブ更新"></a>
+        <figcaption>
+          <strong>03. Companion ゲート通過後・クラフト直後のライブ同期</strong>
+          <p>作業台を開いたままダイヤ剣クラフト完了後、進捗・残数・タイトルがリアルタイム更新。</p>
+        </figcaption>
+      </figure>
+      <figure>
+        <a href="real-client/04-b200-companion-accepted-menu-jump.png" target="_blank"><img src="real-client/04-b200-companion-accepted-menu-jump.png" alt="B-200 /menu 付け直し直行"></a>
+        <figcaption>
+          <strong>04. Companion ゲート通過後・「付け直し・詳細」→ /menu 直行</strong>
+          <p>作業台サイドパネルから 1 クリックで /menu のクラフト付け直し画面へ遷移（次 Lv 確率差分表示）。</p>
+        </figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section>
+    <h2>B-196 — 作業台 Companion サイドパネル全 5 カット（Visual QA R2 5/5 PASS）</h2>
+    <div class="grid">
+      <figure>
+        <a href="../2026-12-06-B-196-evidence-shots/real-client/01-workbench-panel-open.png" target="_blank"><img src="../2026-12-06-B-196-evidence-shots/real-client/01-workbench-panel-open.png" alt="01 作業台オープン"></a>
+        <figcaption>
+          <strong>B-196 #01. 作業台オープン直後の右側サイドパネル</strong>
+          <p>非ネオン石造り＋トウヒ木ヘッダー、Lv・進捗バー・5 レアリティ現在＆次 Lv 確率差分・「付け直し・詳細」ボタン。</p>
+        </figcaption>
+      </figure>
+      <figure>
+        <a href="../2026-12-06-B-196-evidence-shots/real-client/02-workbench-recipe-book-open.png" target="_blank"><img src="../2026-12-06-B-196-evidence-shots/real-client/02-workbench-recipe-book-open.png" alt="02 レシピ本展開"></a>
+        <figcaption>
+          <strong>B-196 #02. レシピ本展開時の追従・自動格納</strong>
+          <p>レシピ本展開に伴う作業台の右シフトへ安全追従（狭幅時は自動格納で画面外はみ出し 0）。</p>
+        </figcaption>
+      </figure>
+      <figure>
+        <a href="../2026-12-06-B-196-evidence-shots/real-client/03-workbench-after-craft-live-sync.png" target="_blank"><img src="../2026-12-06-B-196-evidence-shots/real-client/03-workbench-after-craft-live-sync.png" alt="03 クラフト後ライブ更新"></a>
+        <figcaption>
+          <strong>B-196 #03. 装備クラフト直後のリアルタイム更新</strong>
+          <p>クラフト確定と同時に FWB1 パケットでサイドパネル進捗＆タイトルが即時同期。</p>
+        </figcaption>
+      </figure>
+      <figure>
+        <a href="../2026-12-06-B-196-evidence-shots/real-client/04-workbench-panel-collapsed.png" target="_blank"><img src="../2026-12-06-B-196-evidence-shots/real-client/04-workbench-panel-collapsed.png" alt="04 パネル格納状態"></a>
+        <figcaption>
+          <strong>B-196 #04. 手動格納（コンパクト Lv チップ）</strong>
+          <p>トグル 1 クリックでコンパクトな Lv チップへ格納（状態永続化）。</p>
+        </figcaption>
+      </figure>
+      <figure>
+        <a href="../2026-12-06-B-196-evidence-shots/real-client/05-workbench-jump-to-menu-craftlevel.png" target="_blank"><img src="../2026-12-06-B-196-evidence-shots/real-client/05-workbench-jump-to-menu-craftlevel.png" alt="05 /menu 直行"></a>
+        <figcaption>
+          <strong>B-196 #05. 「付け直し・詳細」ボタンから /menu 直行</strong>
+          <p>作業台を閉じてそのまま /menu の付け直しタブへ直行。</p>
+        </figcaption>
+      </figure>
+    </div>
+  </section>
+</body>
+</html>

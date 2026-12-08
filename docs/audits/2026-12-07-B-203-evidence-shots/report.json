@@ -1,0 +1,35 @@
+{
+  "scenario": "jukebox-discover",
+  "pass": true,
+  "status": "PASS",
+  "user": "fugubot1",
+  "target": "127.0.0.1:1125",
+  "error": null,
+  "startedAtMs": 1796573254955,
+  "finishedAtMs": 1796573302228,
+  "elapsedMs": 47273,
+  "metrics": {
+    "screenshotCount": 6,
+    "appleHitsCount": 8,
+    "ytHitsCount": 5,
+    "bookmarkTrackCount": 4,
+    "autoPlayedTitle": "C418  - Sweden - Minecraft Volume Alpha"
+  },
+  "steps": [
+    { "name": "01_discover_apple_search", "status": "PASS", "detail": "Live Apple catalog search for C418 (8 hits with artwork)", "durationMs": 7023 },
+    { "name": "02_discover_youtube_search", "status": "PASS", "detail": "Live YouTube search for C418 Sweden (5 hits with thumbnails)", "durationMs": 3100 },
+    { "name": "03_discover_subs_apple_bookmarks", "status": "PASS", "detail": "Registered Apple Music public 4-track EP bookmark locally", "durationMs": 839 },
+    { "name": "04_discover_subs_playlist_tracks", "status": "PASS", "detail": "Expanded Apple Music EP bookmark (4 tracks)", "durationMs": 766 },
+    { "name": "05_discover_subs_spotify_oauth", "status": "PASS", "detail": "Verified Spotify & YouTube per-user OAuth local-only UI", "durationMs": 496 },
+    { "name": "06_discover_search_autoplay_hud", "status": "PASS", "detail": "1-click ▶再生 from search auto-started playback with cover & FFT viz: C418  - Sweden - Minecraft Volume Alpha", "durationMs": 34651 },
+    { "name": "cleanup_and_verify", "status": "PASS", "detail": "6 B-203 screenshots verified (>10KB), appleHits=8, ytHits=5, epTracks=4", "durationMs": 398 }
+  ],
+  "screenshots": [
+    { "name": "01-discover-apple-search.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\curious-meadow\\distribution\\spikes\\evidence\\real-client\\20261207-010703-slot-3-p9952-jukebox-discover\\01-discover-apple-search.png", "bytes": 263590 },
+    { "name": "02-discover-youtube-search.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\curious-meadow\\distribution\\spikes\\evidence\\real-client\\20261207-010703-slot-3-p9952-jukebox-discover\\02-discover-youtube-search.png", "bytes": 227547 },
+    { "name": "03-discover-subs-apple-bookmarks.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\curious-meadow\\distribution\\spikes\\evidence\\real-client\\20261207-010703-slot-3-p9952-jukebox-discover\\03-discover-subs-apple-bookmarks.png", "bytes": 199543 },
+    { "name": "04-discover-subs-playlist-tracks.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\curious-meadow\\distribution\\spikes\\evidence\\real-client\\20261207-010703-slot-3-p9952-jukebox-discover\\04-discover-subs-playlist-tracks.png", "bytes": 219072 },
+    { "name": "05-discover-subs-spotify-oauth.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\curious-meadow\\distribution\\spikes\\evidence\\real-client\\20261207-010703-slot-3-p9952-jukebox-discover\\05-discover-subs-spotify-oauth.png", "bytes": 186471 },
+    { "name": "06-discover-search-autoplay-hud.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\curious-meadow\\distribution\\spikes\\evidence\\real-client\\20261207-010703-slot-3-p9952-jukebox-discover\\06-discover-search-autoplay-hud.png", "bytes": 276916 }
+  ]
+}

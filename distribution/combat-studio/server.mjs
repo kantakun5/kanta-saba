@@ -9,7 +9,7 @@ const __dirname = path.dirname(__filename);
 
 const DEFAULT_PORT = 4173;
 const DEFAULT_HOST = "127.0.0.1";
-const MAX_BODY_BYTES = 256 * 1024;
+const MAX_BODY_BYTES = 512 * 1024;
 const ID_REGEX = /^[a-z0-9_-]{1,48}$/;
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1"]);
 
@@ -171,12 +171,21 @@ function motionSortTuple(id, jobHint) {
   } else if (suffix === "just_dodge") {
     catRank = 2;
     subRank = 1;
+  } else if (suffix === "dash_attack") {
+    catRank = 3;
+    subRank = 0;
+  } else if (suffix === "plunge") {
+    catRank = 3;
+    subRank = 1;
   } else if (suffix === "ult") {
     catRank = 4;
     subRank = 0;
   } else if (suffix === "ult_evolved") {
     catRank = 5;
     subRank = 0;
+  } else {
+    catRank = 3;
+    subRank = 2;
   }
   return [jobRank, catRank, subRank];
 }

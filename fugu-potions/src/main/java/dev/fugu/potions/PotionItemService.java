@@ -14,7 +14,20 @@ public interface PotionItemService {
     /** Enabled kind ids, in {@link PotionKind} order. */
     List<String> kinds();
 
-    /** True when the stack carries a Fugu kind id, including a kind turned off in config. */
+    /**
+     * Enabled shop item ids (all potion kinds plus optional placeable items such as {@code alchemy_cauldron}).
+     */
+    default List<String> shopKinds() {
+        return kinds();
+    }
+
+    /** Display name for a shop/potion id. */
+    default String displayName(String kindId) {
+        PotionKind k = PotionKind.byId(kindId);
+        return k == null ? (kindId == null ? "" : kindId) : PotionTexts.name(k);
+    }
+
+    /** True when the stack carries a Fugu kind id (or custom cauldron item), including a kind turned off in config. */
     boolean isFuguPotion(ItemStack stack);
 
     /**

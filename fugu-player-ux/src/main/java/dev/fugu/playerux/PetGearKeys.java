@@ -24,6 +24,9 @@ public final class PetGearKeys {
     public final NamespacedKey bondSpeedMod;
     public final NamespacedKey affixHealthMod;
     public final NamespacedKey affixKbMod;
+    public final NamespacedKey buildHealthMod;
+    public final NamespacedKey buildSpeedMod;
+    public final NamespacedKey buildKbMod;
 
     public PetGearKeys(Plugin plugin) {
         this(name -> new NamespacedKey(plugin, name));
@@ -52,6 +55,9 @@ public final class PetGearKeys {
         this.bondSpeedMod = keyFactory.apply("pet_bond_speed");
         this.affixHealthMod = keyFactory.apply("pet_affix_health");
         this.affixKbMod = keyFactory.apply("pet_affix_kb");
+        this.buildHealthMod = keyFactory.apply("pet_build_health");
+        this.buildSpeedMod = keyFactory.apply("pet_build_speed");
+        this.buildKbMod = keyFactory.apply("pet_build_kb");
     }
 
     public NamespacedKey forSlot(PetGearSlot slot) {

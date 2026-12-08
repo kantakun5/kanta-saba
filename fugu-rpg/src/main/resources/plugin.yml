@@ -33,8 +33,8 @@ commands:
     usage: /js2
     permission: fugu.jobskill.use
   hunt:
-    description: "協力ハント（状況・開始・投票・claim）"
-    usage: "/hunt | /hunt status|join|start|vote|claim|arena here|stop"
+    description: "協力ハント（ロビー・コロシアム・4ボス討伐・帰還・報酬）"
+    usage: "/hunt | /hunt status|join|leave|start [nikillum|chogath|ignis_rex|glacies_mech]|vote|claim|arena [here|colosseum]|stop"
     permission: fugu.hunt.use
 permissions:
   fugu.runes.use:
