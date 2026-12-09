@@ -39,6 +39,10 @@ import dev.fugu.companion.fabric.client.koma.KomaNetworking;
 import dev.fugu.companion.fabric.client.lounge.LoungeNetworking;
 import dev.fugu.companion.fabric.client.hub.HubClientMod;
 import dev.fugu.companion.fabric.client.jukebox.JukeboxClientMod;
+import dev.fugu.companion.fabric.client.boss.AshvaldBossHudOverlay;
+import dev.fugu.companion.fabric.client.boss.AshvaldBossRenderer;
+import dev.fugu.companion.fabric.client.boss.BossRenderNetworking;
+import dev.fugu.companion.fabric.client.boss.HuntLobbyNetworking;
 import dev.fugu.companion.fabric.client.raid.FuguRaidScreen;
 import dev.fugu.companion.fabric.client.raid.RaidHudNetworking;
 import dev.fugu.companion.fabric.client.raid.RaidHudOverlay;
@@ -117,6 +121,8 @@ public final class FuguCompanionClient implements ClientModInitializer {
         KomaNetworking.register();
         LoungeNetworking.register();
         RaidHudNetworking.register();
+        BossRenderNetworking.register();
+        HuntLobbyNetworking.register();
         RaidUiNetworking.register();
         WorkbenchNetworking.register();
         MediaPreviewNetworking.register();
@@ -135,12 +141,14 @@ public final class FuguCompanionClient implements ClientModInitializer {
         SlotOddsHudOverlay.register();
         CombatHudOverlay.register();
         RaidHudOverlay.register();
+        AshvaldBossHudOverlay.register();
         MarketNewsToastOverlay.register();
         PetStatusHudOverlay.register();
         PetPettingHudOverlay.register();
         PetBackAccessoryAmbientParticles.register();
         CombatStudioOverlay.register();
         CombatWorldVfxRenderer.register();
+        AshvaldBossRenderer.register();
         JukeboxClientMod.init();
         ClientPlayConnectionEvents.JOIN.register(
                 (handler, sender, client) ->
@@ -214,6 +222,8 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                     KomaClientState.get().reset();
                                     LoungeClientState.get().clear();
                                     RaidHudState.get().reset();
+                                    BossRenderNetworking.clearState();
+                                    HuntLobbyNetworking.clearState(client);
                                     RaidUiClientState.get().reset();
                                     WorkbenchPanelState.get().resetOnDisconnect();
                                     TraderBbModelLoader.clearCache();
@@ -236,6 +246,8 @@ public final class FuguCompanionClient implements ClientModInitializer {
                     AlchemyClientState.get().reset();
                     KomaClientState.get().reset();
                     RaidHudState.get().reset();
+                    BossRenderNetworking.clearState();
+                    HuntLobbyNetworking.clearState(client);
                     RaidUiClientState.get().reset();
                     PetClientState.get().clear();
                     FishingClientState.get().clear();

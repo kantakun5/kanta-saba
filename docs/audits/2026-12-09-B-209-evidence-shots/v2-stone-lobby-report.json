@@ -1,0 +1,27 @@
+{
+  "scenario": "ashvald-boss",
+  "pass": true,
+  "status": "PASS",
+  "user": "fugubot1",
+  "target": "127.0.0.1:1124",
+  "error": null,
+  "startedAtMs": 1796849088633,
+  "finishedAtMs": 1796849103059,
+  "elapsedMs": 14426,
+  "metrics": { "screenshotsCount": 5, "expectedScreenshots": 5 },
+  "steps": [
+    { "name": "hunt_gui_5bosses", "status": "PASS", "detail": "HuntLobbyScreen stone UI verified with 5 bosses and ashvald selected", "durationMs": 6716 },
+    { "name": "ashvald_phase1_front", "status": "PASS", "detail": "hp=10000/10000 phase=1 motion=1 dist=5.4", "durationMs": 1616 },
+    { "name": "ashvald_cleave_aoe", "status": "PASS", "detail": "motion=3 progress=0.06 redDisplays=6", "durationMs": 3492 },
+    { "name": "ashvald_phase2_molten", "status": "PASS", "detail": "hp=3224/10000 phase=2 molten=true motion=6 dist=5.4", "durationMs": 1398 },
+    { "name": "ashvald_closeup_detail", "status": "PASS", "detail": "hp=3224/10000 phase=2 molten=true motion=6 dist=2.9 targetY=+2.80", "durationMs": 501 },
+    { "name": "cleanup_hunt_stop", "status": "PASS", "detail": "sent /hunt stop and /hunt leave", "durationMs": 703 }
+  ],
+  "screenshots": [
+    { "name": "01-hunt-gui-5bosses.png", "path": "C:\\fugu-wt\\wt-b209-ashvald-boss\\distribution\\spikes\\evidence\\real-client\\20261210-054420-slot-2-p3768-ashvald-boss\\01-hunt-gui-5bosses.png", "bytes": 344113 },
+    { "name": "02-ashvald-phase1-front.png", "path": "C:\\fugu-wt\\wt-b209-ashvald-boss\\distribution\\spikes\\evidence\\real-client\\20261210-054420-slot-2-p3768-ashvald-boss\\02-ashvald-phase1-front.png", "bytes": 1064539 },
+    { "name": "03-ashvald-cleave-aoe.png", "path": "C:\\fugu-wt\\wt-b209-ashvald-boss\\distribution\\spikes\\evidence\\real-client\\20261210-054420-slot-2-p3768-ashvald-boss\\03-ashvald-cleave-aoe.png", "bytes": 965365 },
+    { "name": "04-ashvald-phase2-molten.png", "path": "C:\\fugu-wt\\wt-b209-ashvald-boss\\distribution\\spikes\\evidence\\real-client\\20261210-054420-slot-2-p3768-ashvald-boss\\04-ashvald-phase2-molten.png", "bytes": 789278 },
+    { "name": "05-ashvald-closeup-detail.png", "path": "C:\\fugu-wt\\wt-b209-ashvald-boss\\distribution\\spikes\\evidence\\real-client\\20261210-054420-slot-2-p3768-ashvald-boss\\05-ashvald-closeup-detail.png", "bytes": 883909 }
+  ]
+}

@@ -29,11 +29,13 @@ hunt:
   vote-cooldown-hours: 6
   kit: nikillum
   boss-health: 400
-  # ボス別の見た目倍率（nikillum / chogath / ignis_rex / glacies_mech）
+  ashvald-health: 10000
+  # ボス別の見た目倍率（nikillum / chogath / ignis_rex / glacies_mech / ashvald）
   boss-scale: 5.0
   chogath-scale: 2.2
   ignis-scale: 1.85
   glacies-scale: 1.80
+  ashvald-scale: 2.0
   colosseum-world: fugu_hunt_arena
   colosseum-auto-return: true
   model-id: nikillum

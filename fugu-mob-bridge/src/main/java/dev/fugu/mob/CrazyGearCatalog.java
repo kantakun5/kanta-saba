@@ -316,12 +316,19 @@ public final class CrazyGearCatalog {
         String normalized = bossTheme == null ? "" : bossTheme.trim().toLowerCase(Locale.ROOT);
         if (normalized.isEmpty()) {
             normalized =
-                    switch (rng.nextInt(4)) {
+                    switch (rng.nextInt(5)) {
                         case 0 -> "chogath";
                         case 1 -> "nikillum";
                         case 2 -> "ignis_rex";
-                        default -> "glacies_mech";
+                        case 3 -> "glacies_mech";
+                        default -> "ashvald";
                     };
+        }
+        if (normalized.contains("ashvald")
+                || normalized.equals("ash")
+                || normalized.contains("アシュヴァルド")
+                || normalized.contains("灰燼")) {
+            return rollAshvaldSpec(lv, rng);
         }
         if (normalized.contains("ignis")) {
             return rollIgnisRexSpec(lv, rng);
@@ -499,6 +506,32 @@ public final class CrazyGearCatalog {
                         new EnchantSpec("punch", scaled(lv, 0.55, rng)),
                         new EnchantSpec("infinity", scaled(lv, 0.45, rng)),
                         new EnchantSpec("unbreaking", scaled(lv, 0.85, rng))));
+    }
+
+    private static GearSpec rollAshvaldSpec(int lv, RandomGenerator rng) {
+        if (rng.nextBoolean()) {
+            return new GearSpec(
+                    Tier.HUNT_BOSS,
+                    Material.NETHERITE_SWORD,
+                    "§4§l灰燼の大剣《アシュヴァルド》",
+                    false,
+                    "§7溶鉄の覇王が振るった黒鉄の巨剣",
+                    cleanEnchants(
+                            new EnchantSpec("sharpness", lv),
+                            new EnchantSpec("sweeping_edge", scaled(lv, 0.8, rng)),
+                            new EnchantSpec("fire_aspect", scaled(lv, 0.7, rng)),
+                            new EnchantSpec("unbreaking", scaled(lv, 0.9, rng))));
+        }
+        return new GearSpec(
+                Tier.HUNT_BOSS,
+                Material.NETHERITE_HELMET,
+                "§4§l黒鉄覇王の戦兜",
+                false,
+                "§7灰燼の戦場を制した尖塔冠の黒鉄兜",
+                cleanEnchants(
+                        new EnchantSpec("protection", lv),
+                        new EnchantSpec("fire_protection", scaled(lv, 0.85, rng)),
+                        new EnchantSpec("unbreaking", scaled(lv, 0.9, rng))));
     }
 
     private static GearSpec rollRgbMythicSpec(int lv, RandomGenerator rng) {

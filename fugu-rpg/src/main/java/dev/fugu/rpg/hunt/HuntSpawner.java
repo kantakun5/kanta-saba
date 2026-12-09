@@ -25,6 +25,7 @@ public final class HuntSpawner {
     public static final String ADD_TAG = "fugu_hunt_add";
     public static final String ENCOUNTER_TAG = "fugu_hunt_encounter";
     public static final String STEALTH_TAG = "fugu_hunt_stealth";
+    public static final double VIRTUAL_BOSS_ENTITY_MAX_HEALTH = 1024.0d;
 
     public record Spawned(UUID bossId, List<UUID> addIds) {}
 
@@ -138,25 +139,33 @@ public final class HuntSpawner {
     private Spawned spawnVanilla(Location loc, double bossHealth, int addCount, HuntKitKind kind) {
         HuntKitKind kit = kind == null ? HuntKitKind.NIKILLUM : kind;
         double scale = kit.bossScale(plugin.getConfig());
+        boolean customRenderer = kit.usesCustomCompanionRenderer();
+        double entityHealth = kit.usesVirtualHealthPool() ? VIRTUAL_BOSS_ENTITY_MAX_HEALTH : bossHealth;
         Zombie boss =
                 loc.getWorld()
                         .spawn(
                                 loc,
                                 Zombie.class,
                                 z -> {
-                                    prepZombie(z, bossHealth, 10.0, true, scale);
+                                    prepZombie(z, entityHealth, 10.0, true, scale);
                                     z.addScoreboardTag(BOSS_TAG);
                                     z.addScoreboardTag("boss");
                                     z.addScoreboardTag(ENCOUNTER_TAG);
                                 });
         boss.customName(Component.text(kit.displayName(), NamedTextColor.DARK_RED));
-        boss.setCustomNameVisible(true);
-        boss.setInvisible(false);
+        boss.setCustomNameVisible(!customRenderer);
+        boss.setInvisible(customRenderer);
         plugin.getServer().getScheduler().runTask(plugin, () -> {
             if (!boss.isValid() || boss.isDead()) {
                 return;
             }
-            applyClampedMaxHealth(boss, bossHealth);
+            applyClampedMaxHealth(boss, entityHealth);
+            if (customRenderer) {
+                boss.setInvisible(true);
+                boss.setCustomNameVisible(false);
+                HuntFx.presence(boss);
+                return;
+            }
             boolean attached = HuntBetterModel.attach(plugin, boss, kit.modelId());
             if (HuntBetterModel.available()) {
                 plugin.getServer().getScheduler().runTaskLater(plugin, () -> {

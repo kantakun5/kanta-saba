@@ -60,6 +60,30 @@ public final class HuntListener implements Listener {
         if (!hunt.isHuntBoss(living)) {
             return;
         }
+        if (hunt.hasVirtualHealthPool(living)) {
+            if (hunt.incomingBossMultiplier() <= 0.0d) {
+                event.setCancelled(true);
+                return;
+            }
+            if (isInVirtualNoDamageWindow(living.getNoDamageTicks(), living.getMaximumNoDamageTicks())) {
+                event.setCancelled(true);
+                return;
+            }
+            double rawDamage = Math.max(event.getDamage(), event.getFinalDamage());
+            HuntService.VirtualDamageOutcome outcome = hunt.applyVirtualBossDamage(living, rawDamage);
+            if (outcome.handled()) {
+                event.setCancelled(true);
+                living.setNoDamageTicks(nextVirtualNoDamageTicks(living.getMaximumNoDamageTicks()));
+                living.playHurtAnimation(0.0f);
+                if (event instanceof EntityDamageByEntityEvent by) {
+                    Player attacker = resolvePlayer(by);
+                    if (attacker != null && outcome.appliedDamage() > 0.0d) {
+                        hunt.onDamage(attacker.getUniqueId(), living.getUniqueId(), outcome.appliedDamage());
+                    }
+                }
+            }
+            return;
+        }
         double absorb = living.getAbsorptionAmount();
         if (!HuntDefeat.lethal(
                 living.getHealth(),
@@ -172,6 +196,15 @@ public final class HuntListener implements Listener {
             return src instanceof LivingEntity living && hunt.isHuntBoss(living);
         }
         return false;
+    }
+
+    static boolean isInVirtualNoDamageWindow(int noDamageTicks, int maxNoDamageTicks) {
+        int half = Math.max(0, maxNoDamageTicks) / 2;
+        return noDamageTicks > half;
+    }
+
+    static int nextVirtualNoDamageTicks(int maxNoDamageTicks) {
+        return Math.max(1, maxNoDamageTicks);
     }
 
     private static Player resolvePlayer(EntityDamageByEntityEvent event) {

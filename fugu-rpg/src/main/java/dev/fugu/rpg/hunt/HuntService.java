@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -21,6 +22,8 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
@@ -272,9 +275,15 @@ public final class HuntService {
         return colosseum.rescueToCenter(player);
     }
 
+    public record VirtualDamageOutcome(boolean handled, boolean lethal, double appliedDamage) {}
+
     public void onPlayerQuit(Player player) {
         if (player == null) {
             return;
+        }
+        Active enc = active;
+        if (enc != null && enc.companionBridge != null) {
+            enc.companionBridge.sendClearTo(player);
         }
         UUID id = player.getUniqueId();
         selectedKits.remove(id);
@@ -461,6 +470,10 @@ public final class HuntService {
                 player.hideBossBar(bar);
             }
             HuntHud.clear(player);
+            Active enc = active;
+            if (enc != null && enc.companionBridge != null) {
+                enc.companionBridge.sendClearTo(player);
+            }
         }
         if (colosseum.returnPlayer(player)) {
             return PREFIX + "元の場所へ帰還した";
@@ -503,8 +516,7 @@ public final class HuntService {
                     + " ・ /hunt join で入場）";
         }
         HuntKitKind kitKind = kind == null ? defaultKit() : kind;
-        double baseHp = plugin.getConfig().getDouble("hunt.boss-health", 400.0d);
-        double scaledHp = HuntRules.scaledBossHealth(baseHp, participants.size(), kitKind);
+        double scaledHp = HuntRules.scaledBossHealth(plugin.getConfig(), participants.size(), kitKind);
         int configuredInitialAdds = plugin.getConfig().getInt("hunt.initial-adds", 4);
         HuntSpawner.Spawned spawned =
                 spawner.spawn(
@@ -514,6 +526,10 @@ public final class HuntService {
                         kitKind);
         String id = UUID.randomUUID().toString().substring(0, 8);
         List<UUID> adds = new ArrayList<>(spawned.addIds());
+        HuntVirtualHealthPool virtualHealth =
+                kitKind.usesVirtualHealthPool() ? new HuntVirtualHealthPool(scaledHp) : null;
+        AshvaldCompanionBridge companionBridge =
+                kitKind.usesCustomCompanionRenderer() ? new AshvaldCompanionBridge(plugin) : null;
         HuntBossKit kit =
                 new HuntBossKit(
                         plugin,
@@ -525,8 +541,11 @@ public final class HuntService {
                         kitKind,
                         this::arena,
                         arenaRadius(),
-                        arenaHeight());
-        active = new Active(id, spawned.bossId(), adds, System.currentTimeMillis(), kit);
+                        arenaHeight(),
+                        virtualHealth,
+                        companionBridge,
+                        encounterGate::members);
+        active = new Active(id, spawned.bossId(), adds, System.currentTimeMillis(), kit, virtualHealth, companionBridge);
         stats.clear();
         long now = System.currentTimeMillis();
         List<UUID> participantIds = new ArrayList<>();
@@ -560,7 +579,9 @@ public final class HuntService {
                 + Math.round(scaledHp)
                 + " participants="
                 + participants.size()
-                + (HuntBetterModel.available() ? " model=" + kitKind.modelId() : " model=vanilla");
+                + (kitKind.usesCustomCompanionRenderer()
+                        ? " model=companion_3d"
+                        : (HuntBetterModel.available() ? " model=" + kitKind.modelId() : " model=vanilla"));
     }
 
     private static void broadcastBossIntro(HuntKitKind kitKind) {
@@ -588,6 +609,12 @@ public final class HuntService {
                         Component.text("[Hunt] のこぎり・回転はさみ。横に歩く。職スキルが正解", NamedTextColor.YELLOW));
                 Bukkit.broadcast(
                         Component.text("[Hunt] 70%でビーム、40%でビームからのこ。採取はレイド技", NamedTextColor.YELLOW));
+            }
+            case ASHVALD -> {
+                Bukkit.broadcast(
+                        Component.text("[Hunt] 灰燼の覇王・アシュヴァルド降臨！溜めディレイ・偽装硬直・時間差落雷を見極めろ", NamedTextColor.GOLD));
+                Bukkit.broadcast(
+                        Component.text("[Hunt] HP 55%で溶鉄覚醒（第2形態）。急降下→外周リング衝撃波＆処刑三連に備えよ", NamedTextColor.YELLOW));
             }
         }
     }
@@ -630,7 +657,8 @@ public final class HuntService {
     }
 
     private void guardTick() {
-        if (active == null) {
+        Active enc = active;
+        if (enc == null) {
             return;
         }
         quenchHuntMobs();
@@ -639,6 +667,12 @@ public final class HuntService {
             HuntFx.cagePulse(arena.get(), arenaRadius(), arenaHeight());
         }
         containBoss();
+        if (enc.companionBridge != null) {
+            Entity entity = Bukkit.getEntity(enc.bossId);
+            if (entity instanceof LivingEntity living && living.isValid()) {
+                enc.kit.syncCompanionState(living, enc.dying, enc.virtualHealth, encounterGate.members(), false);
+            }
+        }
         for (UUID id : encounterGate.members()) {
             Player p = Bukkit.getPlayer(id);
             if (p != null && p.isOnline()) {
@@ -653,6 +687,9 @@ public final class HuntService {
             HuntGroundAoE.clearAll();
             HuntFx.clearAll();
             return PREFIX + "進行中のハントはない";
+        }
+        if (active.companionBridge != null) {
+            active.companionBridge.sendClear(encounterGate.members());
         }
         active.kit.shutdown();
         HuntGroundAoE.clearAll();
@@ -762,6 +799,46 @@ public final class HuntService {
         return enc == null ? 1.0d : enc.kit.incomingMultiplier();
     }
 
+    public boolean hasVirtualHealthPool(Entity entity) {
+        Active enc = active;
+        return enc != null
+                && enc.virtualHealth != null
+                && entity != null
+                && enc.bossId.equals(entity.getUniqueId());
+    }
+
+    public VirtualDamageOutcome applyVirtualBossDamage(LivingEntity boss, double rawDamage) {
+        Active enc = active;
+        if (enc == null
+                || enc.virtualHealth == null
+                || boss == null
+                || !enc.bossId.equals(boss.getUniqueId())) {
+            return new VirtualDamageOutcome(false, false, 0.0d);
+        }
+        double applied = enc.virtualHealth.applyDamage(rawDamage);
+        AttributeInstance maxAttr = boss.getAttribute(Attribute.MAX_HEALTH);
+        double vanillaMax = maxAttr != null ? maxAttr.getValue() : boss.getMaxHealth();
+        if (enc.virtualHealth.isDead()) {
+            if (boss.isValid() && !boss.isDead()) {
+                boss.setHealth(Math.min(1.0d, Math.max(1.0d, vanillaMax)));
+            }
+            beginDefeat(boss);
+            return new VirtualDamageOutcome(true, true, applied);
+        }
+        if (boss.isValid() && !boss.isDead()) {
+            boss.setHealth(enc.virtualHealth.syncedVanillaHealth(vanillaMax));
+        }
+        if (enc.kit.kind() == HuntKitKind.ASHVALD
+                && enc.virtualHealth.ratio() <= HuntAshvaldMove.PHASE2_THRESHOLD) {
+            enc.kit.tick(boss, System.currentTimeMillis());
+        }
+        updateBar(boss, enc.kit.phase());
+        if (enc.companionBridge != null) {
+            enc.kit.syncCompanionState(boss, false, enc.virtualHealth, encounterGate.members(), false);
+        }
+        return new VirtualDamageOutcome(true, false, applied);
+    }
+
     public void onBossDeath(UUID victimId) {
         Active enc = active;
         if (enc == null || !enc.bossId.equals(victimId) || enc.dying) {
@@ -809,10 +886,15 @@ public final class HuntService {
                                 return;
                             }
                             pullToArenaFloor(boss);
-                            HuntBetterModel.stop(boss, "idle");
-                            HuntBetterModel.stop(boss, "walk");
-                            HuntCues.DEFEAT.play(plugin, boss, kind.defeatTicks());
-                            plugin.getLogger().info("hunt death clip " + kind.id());
+                            if (kind.usesCustomCompanionRenderer()) {
+                                still.kit.enterDefeatState(boss, still.virtualHealth, encounterGate.members());
+                                plugin.getLogger().info("hunt companion defeat " + kind.id());
+                            } else {
+                                HuntBetterModel.stop(boss, "idle");
+                                HuntBetterModel.stop(boss, "walk");
+                                HuntCues.DEFEAT.play(plugin, boss, kind.defeatTicks());
+                                plugin.getLogger().info("hunt death clip " + kind.id());
+                            }
                         });
         plugin.getServer()
                 .getScheduler()
@@ -930,11 +1012,21 @@ public final class HuntService {
         if (enc == null || player == null || !encounterGate.isInEncounter(player.getUniqueId())) {
             return;
         }
+        if (!shouldShowLegacyHuntHud(enc.kit.kind())) {
+            return;
+        }
         Stats s = stats.get(player.getUniqueId());
         if (s == null) {
             return;
         }
-        HuntHud.status(player, s.supportScore(), s.damage, enc.kit.hudHint());
+        String hint = enc.kit.hudHint();
+        if (enc.virtualHealth != null) {
+            long cur = Math.round(enc.virtualHealth.currentHealth());
+            long max = Math.round(enc.virtualHealth.maxHealth());
+            String hpTag = String.format(Locale.ROOT, "HP %,d/%,d", cur, max);
+            hint = (hint == null || hint.isBlank()) ? hpTag : hpTag + "  " + hint;
+        }
+        HuntHud.status(player, s.supportScore(), s.damage, hint);
     }
 
     public boolean isEncounter(String encounterId) {
@@ -1144,6 +1236,9 @@ public final class HuntService {
                 returnCandidates.add(id);
             }
         }
+        if (enc.companionBridge != null) {
+            enc.companionBridge.sendClear(encounterGate.members());
+        }
         enc.kit.shutdown();
         HuntGroundAoE.clearAll();
         HuntFx.clearAll();
@@ -1255,8 +1350,22 @@ public final class HuntService {
         }
     }
 
+    static boolean shouldShowVanillaBossBar(HuntKitKind kind) {
+        return kind == null || !kind.usesCustomCompanionRenderer();
+    }
+
+    static boolean shouldShowLegacyHuntHud(HuntKitKind kind) {
+        return kind == null || !kind.usesCustomCompanionRenderer();
+    }
+
     private void startBar() {
         clearBar();
+        if (active != null && !shouldShowLegacyHuntHud(active.kit.kind())) {
+            clearHud();
+        }
+        if (active != null && !shouldShowVanillaBossBar(active.kit.kind())) {
+            return;
+        }
         String name = active == null ? "ハント" : active.kit.kind().displayName();
         bar =
                 BossBar.bossBar(
@@ -1273,12 +1382,25 @@ public final class HuntService {
     }
 
     private void updateBar(LivingEntity boss, HuntPhase phase) {
-        if (bar == null) {
+        Active enc = active;
+        if (bar == null || (enc != null && !shouldShowVanillaBossBar(enc.kit.kind()))) {
             return;
         }
-        double max = Math.max(1.0, boss.getMaxHealth());
-        bar.progress((float) Math.max(0.0, Math.min(1.0, boss.getHealth() / max)));
-        bar.name(Component.text((active == null ? "ハント" : active.kit.kind().displayName()) + " " + phase.displayJa(), NamedTextColor.DARK_RED));
+        String baseName = enc == null ? "ハント" : enc.kit.kind().displayName();
+        if (enc != null && enc.virtualHealth != null) {
+            bar.progress((float) enc.virtualHealth.ratio());
+            long cur = Math.round(enc.virtualHealth.currentHealth());
+            long max = Math.round(enc.virtualHealth.maxHealth());
+            String phaseLabel = enc.kit.ashvaldPhaseLabel();
+            bar.name(
+                    Component.text(
+                            String.format(Locale.ROOT, "%s %s [%,d / %,d]", baseName, phaseLabel, cur, max),
+                            NamedTextColor.DARK_RED));
+        } else {
+            double max = Math.max(1.0, boss.getMaxHealth());
+            bar.progress((float) Math.max(0.0, Math.min(1.0, boss.getHealth() / max)));
+            bar.name(Component.text(baseName + " " + phase.displayJa(), NamedTextColor.DARK_RED));
+        }
         for (UUID id : encounterGate.members()) {
             Player p = Bukkit.getPlayer(id);
             if (p != null) {
@@ -1312,6 +1434,9 @@ public final class HuntService {
         }
         stopGuardTicker();
         if (active != null) {
+            if (active.companionBridge != null) {
+                active.companionBridge.sendClear(encounterGate.members());
+            }
             active.kit.shutdown();
             cleanupMobs();
             clearBar();
@@ -1343,14 +1468,25 @@ public final class HuntService {
         private final List<UUID> addIds;
         private final long startedAtMs;
         private final HuntBossKit kit;
+        private final HuntVirtualHealthPool virtualHealth;
+        private final AshvaldCompanionBridge companionBridge;
         private boolean dying;
 
-        private Active(String id, UUID bossId, List<UUID> addIds, long startedAtMs, HuntBossKit kit) {
+        private Active(
+                String id,
+                UUID bossId,
+                List<UUID> addIds,
+                long startedAtMs,
+                HuntBossKit kit,
+                HuntVirtualHealthPool virtualHealth,
+                AshvaldCompanionBridge companionBridge) {
             this.id = id;
             this.bossId = bossId;
             this.addIds = addIds;
             this.startedAtMs = startedAtMs;
             this.kit = kit;
+            this.virtualHealth = virtualHealth;
+            this.companionBridge = companionBridge;
         }
     }
 

@@ -77,7 +77,24 @@ public enum HuntKitKind {
                     "・氷槍三連射: 狙い撃つ直線3連射（横移動 / 採掘で中断）",
                     "・氷牢拘束: 足元凍結＋鈍足（円の外へ / 醸造で解除）",
                     "・ブリザードリング〔70%〕: 外周吹雪・ボス近傍の内側が安全地帯",
-                    "・アブソリュートゼロ〔40%〕: 極寒大爆発（外周退避 / 支え・回復）"));
+                    "・アブソリュートゼロ〔40%〕: 極寒大爆発（外周退避 / 支え・回復）")),
+    ASHVALD(
+            "ashvald",
+            "灰燼の覇王・アシュヴァルド",
+            "",
+            2.0d,
+            1.0d,
+            Material.NETHERITE_SWORD,
+            "2〜6人（ソロ可）",
+            "★★★★★ 絶望",
+            "ashvald 2形態。ディレイ大剣＆初見殺し4技。赤AoEと閃光を見極めろ",
+            true,
+            List.of("ashvald", "ash", "アシュヴァルド", "灰燼"),
+            List.of(
+                    "・灰燼の大振り / 地引き突進: 溜めディレイ二連薙ぎと14m突進斬り上げ",
+                    "・偽装硬直 / 灰の落雷: 片膝の罠から360°逆襲＆同一座標の時間差二次爆発",
+                    "・溶鉄覚醒〔55%〕: 大剣を突き立て無敵点火、第2形態へ移行",
+                    "・天墜滅砕 / 処刑三連〔第2形態〕: 急降下→外周衝撃波＆超ディレイ三連＋溶鉄裂波"));
 
     private final String id;
     private final String displayName;
@@ -158,16 +175,17 @@ public enum HuntKitKind {
             case GLACIES_MECH -> NamedTextColor.AQUA;
             case CHOGATH -> NamedTextColor.LIGHT_PURPLE;
             case NIKILLUM -> NamedTextColor.YELLOW;
+            case ASHVALD -> TextColor.color(0xD9381E);
         };
     }
 
     /**
-     * Initial add count at encounter start. B-190 bosses open solo without initial vanilla zombies;
+     * Initial add count at encounter start. B-190 / B-209 bosses open solo without initial vanilla zombies;
      * legacy kits preserve the configured count.
      */
     public int initialAdds(int configuredInitialAdds) {
         return switch (this) {
-            case IGNIS_REX, GLACIES_MECH -> 0;
+            case IGNIS_REX, GLACIES_MECH, ASHVALD -> 0;
             case NIKILLUM, CHOGATH -> Math.max(0, configuredInitialAdds);
         };
     }
@@ -182,9 +200,25 @@ public enum HuntKitKind {
             case CHOGATH -> "hunt.chogath-scale";
             case IGNIS_REX -> "hunt.ignis-scale";
             case GLACIES_MECH -> "hunt.glacies-scale";
+            case ASHVALD -> "hunt.ashvald-scale";
         };
         double configured = config.getDouble(configKey, bossScale);
         return Double.isFinite(configured) && configured > 0.0d ? configured : bossScale;
+    }
+
+    /** True when the boss is rendered client-side at 144fps by Fugu Companion instead of BetterModel. */
+    public boolean usesCustomCompanionRenderer() {
+        return this == ASHVALD;
+    }
+
+    /** True when the boss uses {@link HuntVirtualHealthPool} instead of vanilla entity HP directly. */
+    public boolean usesVirtualHealthPool() {
+        return this == ASHVALD;
+    }
+
+    /** Non-zero fixed base HP override for bosses that do not inherit {@code hunt.boss-health}. */
+    public double baseHealthOverride() {
+        return this == ASHVALD ? HuntRules.DEFAULT_ASHVALD_HEALTH : 0.0d;
     }
 
     public String hint() {
