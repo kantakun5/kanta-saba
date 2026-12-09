@@ -2,6 +2,7 @@ package dev.fugu.companion.bot;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import dev.fugu.companion.client.tab.TabDetail;
+import dev.fugu.companion.client.tab.TabOverlayLayout;
 import dev.fugu.companion.client.tab.TabOverlayState;
 import dev.fugu.companion.client.tab.TabRowRect;
 import dev.fugu.companion.fabric.client.tab.TabOverlayController;
@@ -16,10 +17,15 @@ import java.util.Locale;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import org.slf4j.Logger;
@@ -112,7 +118,13 @@ public final class TabOverhaulUiBotScenario {
             }
             long now = System.currentTimeMillis();
             if (now - startedAtMs > HARD_TIMEOUT_MS) {
-                throw new IllegalStateException("Hard timeout exceeded at phase=" + phase);
+                Screen active = client.gui != null ? client.gui.screen() : null;
+                String screenName = active == null ? "null" : active.getClass().getName();
+                throw new IllegalStateException(
+                        "Hard timeout exceeded at phase=" + phase + " screen=" + screenName);
+            }
+            if (dismissPackConfirmIfOpen(client)) {
+                return;
             }
             if (tickWait > 0) {
                 tickWait--;
@@ -189,9 +201,23 @@ public final class TabOverhaulUiBotScenario {
 
     private void tickShotOverlayOpen(Minecraft client, long now) {
         requireOverlayScreen(client);
-        captureScreenshot(client, "02-tab-overlay-open.png");
+        TabOverlayLayout.UnifiedLayout layout = overlayScreen.layoutForBot();
+        if (layout == null || layout.window().isEmpty()) {
+            throw new IllegalStateException("Unified MC UI v2 TabOverlayLayout was not computed");
+        }
         int rowCount = overlayScreen.capturedRowsForBot().size();
-        recordPass("02_tab_overlay_open", "Opened MC UI v2 TabOverlayScreen (rows=" + rowCount + ")", now);
+        if (rowCount <= 0) {
+            throw new IllegalStateException("Expected >=1 rendered player card in unified TAB list");
+        }
+        captureScreenshot(client, "02-tab-overlay-open.png");
+        recordPass(
+                "02_tab_overlay_open",
+                "Opened unified MC UI v2 TabOverlayScreen (wide="
+                        + layout.wide()
+                        + ", rows="
+                        + rowCount
+                        + ")",
+                now);
         subTicks = 0;
         tickWait = 2;
         phase = Phase.SELECT_ROW_AND_WAIT_DETAIL;
@@ -252,8 +278,12 @@ public final class TabOverhaulUiBotScenario {
 
     private void tickShotOverlayPayInput(Minecraft client, long now) {
         requireOverlayScreen(client);
+        TabOverlayLayout.UnifiedLayout layout = overlayScreen.layoutForBot();
+        if (layout == null || !layout.payMode() || layout.payInput().isEmpty()) {
+            throw new IllegalStateException("Pay input mode layout was not active in unified UI");
+        }
         captureScreenshot(client, "04-tab-overlay-pay-input.png");
-        recordPass("04_tab_overlay_pay_input", "Rendered pay input mode in MC UI v2", now);
+        recordPass("04_tab_overlay_pay_input", "Rendered pay input mode in unified MC UI v2", now);
         tickWait = 3;
         phase = Phase.CLEANUP;
     }
@@ -358,6 +388,39 @@ public final class TabOverhaulUiBotScenario {
             LOG.error("Failed to write report.json", ex);
         }
         failFlushTicks = 3;
+    }
+
+    private boolean dismissPackConfirmIfOpen(Minecraft client) {
+        if (client == null || client.gui == null) {
+            return false;
+        }
+        Screen active = client.gui.screen();
+        if (active == null || !active.getClass().getName().contains("PackConfirm")) {
+            return false;
+        }
+        for (AbstractWidget widget : Screens.getWidgets(active)) {
+            if (widget instanceof Button button) {
+                String label = button.getMessage().getString().toLowerCase(Locale.ROOT);
+                if (label.contains("いいえ")
+                        || label.contains("拒否")
+                        || label.contains("no")
+                        || label.contains("decline")
+                        || label.contains("キャンセル")
+                        || label.contains("cancel")) {
+                    double cx = button.getX() + button.getWidth() * 0.5;
+                    double cy = button.getY() + button.getHeight() * 0.5;
+                    button.onPress(new MouseButtonEvent(cx, cy, new MouseButtonInfo(0, 0)));
+                    tickWait = Math.max(tickWait, 2);
+                    return true;
+                }
+            }
+        }
+        active.onClose();
+        if (client.gui.screen() == active) {
+            client.gui.setScreen(null);
+        }
+        tickWait = Math.max(tickWait, 2);
+        return true;
     }
 
     private static void closeCurrentScreen(Minecraft client) {

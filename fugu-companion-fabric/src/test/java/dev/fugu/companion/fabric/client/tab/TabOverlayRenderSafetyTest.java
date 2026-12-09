@@ -11,8 +11,8 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * Static guard for B-215 Companion TAB overlay safety, dedicated channel usage, MC UI v2 palette,
- * and PlayerTabOverlayMixin coexistence with FuguJukebox listening chips.
+ * Static guard for B-215 unified MC UI v2 Companion TAB overlay safety, MC 26.2 backdrop contract,
+ * dedicated channel usage, and PlayerTabOverlayMixin coexistence with FuguJukebox listening chips.
  */
 class TabOverlayRenderSafetyTest {
     private static final Path SCREEN =
@@ -27,9 +27,12 @@ class TabOverlayRenderSafetyTest {
     private static final Path MIXIN =
             Path.of(
                     "src/client/java/dev/fugu/companion/fabric/client/mixin/PlayerTabOverlayMixin.java");
+    private static final Path NORMAL_TAB_RENDERER =
+            Path.of(
+                    "src/client/java/dev/fugu/companion/fabric/client/tab/NormalTabHudRenderer.java");
 
     @Test
-    void renderPathHasNoNetworkFileOrThreadWorkAndUsesMcUiV2() throws IOException {
+    void renderPathHasNoNetworkFileOrThreadWorkAndUsesUnifiedMcUiV2() throws IOException {
         String source = Files.readString(SCREEN);
         String paint = methodBody(source, "private void paint(");
         for (String banned :
@@ -48,32 +51,54 @@ class TabOverlayRenderSafetyTest {
         String render = methodBody(source, "public void extractRenderState(");
         assertFalse(render.contains("sendCommand"), "extractRenderState must not send commands");
         assertFalse(render.contains("state.tick("), "extractRenderState must not drive requests");
-        // The Screen framework extracts the background once; the screen must not call it again.
-        assertEquals(0, count(source, "extractBackground("));
+
+        // MC 26.2 backdrop contract: extractBackground draws backdrop once; paint/extractRenderState never duplicate it
+        assertEquals(
+                1,
+                count(source, "public void extractBackground("),
+                "extractBackground must be overridden once");
+        String bg = methodBody(source, "public void extractBackground(");
+        assertTrue(
+                bg.contains("McGuiChrome.drawScreenBackdrop("),
+                "extractBackground must draw McGuiChrome.drawScreenBackdrop");
+        assertFalse(
+                paint.contains("drawScreenBackdrop"),
+                "paint must not duplicate drawScreenBackdrop");
+        assertFalse(
+                paint.contains("extractBackground"),
+                "paint must not call extractBackground");
+        assertFalse(
+                render.contains("drawScreenBackdrop"),
+                "extractRenderState must not duplicate drawScreenBackdrop");
+        assertFalse(
+                render.contains("extractBackground"),
+                "extractRenderState must not call extractBackground");
+
         assertFalse(source.contains("setScreenAndShow"), "setScreenAndShow is forbidden");
         assertTrue(source.contains("closeRequested"), "Esc closes from tick, not render");
-        assertTrue(source.contains("computeDetailFlow"), "small screens use a separate detail view");
-        assertTrue(source.contains("TabDetailFlow"), "detail rows flow from the real value height");
-        assertTrue(source.contains("backToList"), "the detail view has a back route");
+        assertTrue(source.contains("computeUnified"), "uses unified MC UI v2 layout");
+        assertTrue(source.contains("backToList"), "narrow detail view has a back route");
         assertTrue(source.contains("MAX_SEARCH_CHARS"), "UUID-length search limit");
-        assertTrue(source.contains("TabTextField"), "the search field scrolls to the caret");
-        assertTrue(source.contains("drawCustomRows"), "rows are rendered with the fixed layout");
+        assertTrue(source.contains("TabTextField"), "search field scrolls to the caret");
         assertTrue(source.contains("rowUnderCursor"), "clicks resolve the row under the cursor");
         assertFalse(source.contains("rows.get(0)"), "no fixed first-row index for clicks");
-        assertTrue(
-                source.contains("computeIfAbsent(textX"),
-                "column widths are shared per column cell");
-        assertTrue(source.contains("TabRowLayout.cellRect"), "rows use the single cell origin");
-        assertEquals(2, count(source, "drawFace("), "exactly one face draw call per row");
         assertTrue(source.contains("PlayerFaceExtractor.extractRenderState"), "faces use the skin");
-        assertTrue(source.contains("rowFailureLogged"), "a skin/row failure does not kill the list");
-        // MC UI v2 stone/wood/parchment chrome & no legacy dark-gray hardcodes
-        assertTrue(source.contains("McGuiChrome.drawTexturedContainerPanel"), "MC UI v2 stone panel");
+        assertTrue(source.contains("rowFailureLogged"), "skin/row failure does not kill the list");
+
+        // Unified MC UI v2 stone/wood/well/parchment chrome & no legacy vanilla TAB redraw or dark hardcodes
+        assertTrue(source.contains("McGuiChrome.drawTexturedContainerPanel"), "MC UI v2 stone container");
         assertTrue(source.contains("McGuiChrome.drawWoodHeaderBar"), "MC UI v2 spruce wood header");
+        assertTrue(source.contains("McGuiChrome.drawInsetWell"), "MC UI v2 recessed list well");
+        assertTrue(source.contains("McGuiChrome.drawStoneCard"), "MC UI v2 stone player cards");
         assertTrue(source.contains("McGuiChrome.drawParchmentSpeechBox"), "MC UI v2 parchment card");
+        assertTrue(source.contains("McGuiChrome.drawDividerVertical"), "MC UI v2 2-pane divider");
         assertTrue(source.contains("McUiPalette.PARCHMENT_TEXT"), "MC UI v2 dark ink on parchment");
+        assertTrue(source.contains("McUiPalette.DISABLED_BTN_BG"), "light-stone disabled button");
+        assertTrue(source.contains("setComponentTooltipForNextFrame"), "trade hover tooltip");
+        assertFalse(source.contains("drawServerTab"), "legacy vanilla TAB redraw must be removed");
         assertFalse(source.contains("0xF01E1E1E"), "legacy dark panel background must be removed");
         assertFalse(source.contains("0xFF4A4A4A"), "legacy dark title bar must be removed");
+
         // Pay only starts intent flow; confirmation stays in the server GUI.
         assertFalse(source.contains("\"pay confirm"), "the client must not confirm a payment");
         assertFalse(source.contains("CompanionHudState"), "the client must not read HUD balance state");
@@ -81,7 +106,7 @@ class TabOverlayRenderSafetyTest {
     }
 
     @Test
-    void usesDedicatedChannelInsteadOfChatInterception() throws IOException {
+    void usesDedicatedChannelAndClearsHarnessPinOnClose() throws IOException {
         String controller = Files.readString(CONTROLLER);
         String screen = Files.readString(SCREEN);
         String networking = Files.readString(NETWORKING);
@@ -95,6 +120,13 @@ class TabOverlayRenderSafetyTest {
         assertFalse(controller.contains("\"pay confirm"), "the client must not confirm a payment");
         assertTrue(networking.contains("\"tab_s2c\""), "registers fugu:tab_s2c");
         assertTrue(networking.contains("\"tab_c2s\""), "registers fugu:tab_c2s");
+
+        // Defensive harness pin reset inside closeScreen
+        String closeScreen = methodBody(controller, "private static void closeScreen(");
+        assertTrue(
+                closeScreen.contains("overlayPinnedByHarness = false;"),
+                "closeScreen must defensively reset overlayPinnedByHarness");
+
         // Pay availability must be gated strictly on fugu:tab_c2s capability, never chat /pay fallback.
         assertFalse(
                 controller.contains("TabNetworking.canSend() || hasCommand"),
@@ -123,6 +155,47 @@ class TabOverlayRenderSafetyTest {
                 mixin.contains("implements TabRowSnapshotSource"),
                 "TAB row snapshot capture must coexist");
         assertTrue(mixin.contains("fugu$captureRow"), "row capture hook present");
+        assertTrue(
+                mixin.contains("instanceof TabOverlayScreen"),
+                "normal TAB must be suppressed while Alt-hold TabOverlayScreen is open");
+        assertTrue(
+                mixin.contains("NormalTabHudRenderer.render("),
+                "normal TAB must delegate to NormalTabHudRenderer");
+    }
+
+    @Test
+    void normalTabRendererIsSafeAndScreenP3FixesArePresent() throws IOException {
+        String normal = Files.readString(NORMAL_TAB_RENDERER);
+        for (String banned :
+                List.of(
+                        "sendCommand",
+                        "TabNetworking.sendRequest",
+                        "setScreen",
+                        "Files.",
+                        "new Thread",
+                        "CompletableFuture",
+                        "java.net",
+                        "Thread.sleep")) {
+            assertFalse(normal.contains(banned), "NormalTabHudRenderer must not use " + banned);
+        }
+        assertTrue(
+                normal.contains("PlayerFaceExtractor.extractRenderState"),
+                "normal TAB draws player faces including offline-mode");
+        assertTrue(
+                normal.contains("NormalTabLayout.compute("),
+                "normal TAB uses pure NormalTabLayout math");
+        assertTrue(
+                normal.contains("drawJukeboxListeningChip"),
+                "normal TAB preserves Jukebox listening chip");
+
+        String screen = Files.readString(SCREEN);
+        assertTrue(
+                screen.contains("consumeNextEscapeRelease"),
+                "TabOverlayScreen must guard keyReleased after Esc cancels payMode/searchMode");
+        assertTrue(
+                screen.contains(
+                        "graphics.text(font, statusText, statusX, badgeY + 1, entry.status().color(), true);"),
+                "dark status badge on player card must use shadow=true");
     }
 
     private static int count(String text, String needle) {

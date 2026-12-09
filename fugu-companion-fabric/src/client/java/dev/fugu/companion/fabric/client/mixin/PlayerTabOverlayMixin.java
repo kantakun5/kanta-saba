@@ -1,8 +1,9 @@
 package dev.fugu.companion.fabric.client.mixin;
 
 import dev.fugu.companion.client.tab.TabRowRect;
-import dev.fugu.companion.client.ui.McUiPalette;
 import dev.fugu.companion.fabric.client.jukebox.JukeboxClientMod;
+import dev.fugu.companion.fabric.client.tab.NormalTabHudRenderer;
+import dev.fugu.companion.fabric.client.tab.TabOverlayScreen;
 import dev.fugu.companion.fabric.client.tab.TabRowSnapshotSource;
 import dev.fugu.jukebox.core.model.ListeningEntry;
 import java.util.ArrayList;
@@ -12,8 +13,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.PlayerTabOverlay;
 import net.minecraft.client.multiplayer.PlayerInfo;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.scores.Objective;
 import net.minecraft.world.scores.Scoreboard;
 import org.spongepowered.asm.mixin.Mixin;
@@ -23,21 +22,21 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Coexists two TAB overlay features cleanly:
+ * Coexists normal TAB enhancement, Alt-hold screen suppression, row capture, and Jukebox chips:
  * <ol>
- *   <li>Captures vanilla row rectangles for the B-215 Companion TAB overlay ({@link TabRowSnapshotSource}).
- *   <li>Draws the FuguJukebox dark-stone listening chip with an 8x8 mini album cover and animated
- *       8-bar warm mini-visualizer next to listening players in the TAB list.
+ *   <li>Suppresses normal TAB rendering while {@link TabOverlayScreen} (Alt-hold UI) is open.
+ *   <li>Delegates normal TAB rendering to {@link NormalTabHudRenderer} (dark vanilla-toned 6-column
+ *       pixel-aligned HUD with faces, header, column headers, Jukebox chip, ping, and footer),
+ *       falling back cleanly to vanilla on error.
+ *   <li>Captures row rectangles ({@link TabRowSnapshotSource}) and preserves the FuguJukebox
+ *       listening chip hook on the vanilla fallback path.
  * </ol>
  */
 @Mixin(PlayerTabOverlay.class)
 public abstract class PlayerTabOverlayMixin implements TabRowSnapshotSource {
-    private static final int CHIP_BG = 0xCC26262A;
-    private static final int CHIP_BORDER = McUiPalette.PANEL_BEVEL_DARK;
-
     @Unique private List<TabRowRect> fugu$rows = new ArrayList<>();
 
-    @Inject(method = "extractRenderState", at = @At("HEAD"), require = 0)
+    @Inject(method = "extractRenderState", at = @At("HEAD"), cancellable = true, require = 0)
     private void fugu$beginRows(
             GuiGraphicsExtractor graphics,
             int width,
@@ -45,6 +44,17 @@ public abstract class PlayerTabOverlayMixin implements TabRowSnapshotSource {
             Objective objective,
             CallbackInfo ci) {
         fugu$rows = new ArrayList<>();
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft != null
+                && minecraft.gui != null
+                && minecraft.gui.screen() instanceof TabOverlayScreen) {
+            ci.cancel();
+            return;
+        }
+        if (NormalTabHudRenderer.render(
+                graphics, width, (PlayerTabOverlay) (Object) this, fugu$rows)) {
+            ci.cancel();
+        }
     }
 
     @Inject(method = "extractPingIcon", at = @At("HEAD"), require = 0)
@@ -92,47 +102,10 @@ public abstract class PlayerTabOverlayMixin implements TabRowSnapshotSource {
         }
         // Ping icon is drawn at [x + slotWidth - 11, x + slotWidth - 1]; place chip cleanly to its left with 6px gap
         int chipW = 28;
-        int chipH = 8;
         int chipX = x + slotWidth - 17 - chipW;
         if (chipX < x + 12) {
             return;
         }
-        // Minecraft dark-stone chip backdrop + 1px border
-        graphics.fill(chipX - 1, y, chipX + chipW, y + chipH, CHIP_BG);
-        graphics.outline(chipX - 1, y, chipW + 1, chipH, CHIP_BORDER);
-
-        // 8x8 mini cover art (requests per-self COVER_TOKEN automatically if uncached; zero tokens in TAB_ROSTER)
-        Identifier coverTex = JukeboxClientMod.coverCache().getOrLoad(entry.coverHash());
-        if (coverTex != null) {
-            graphics.blit(
-                    RenderPipelines.GUI_TEXTURED,
-                    coverTex,
-                    chipX,
-                    y,
-                    0f,
-                    0f,
-                    8,
-                    8,
-                    8,
-                    8,
-                    8,
-                    8);
-        } else {
-            graphics.fill(chipX, y, chipX + 8, y + 8, McUiPalette.STAGE_BG_BOTTOM);
-            graphics.fill(chipX + 2, y + 2, chipX + 6, y + 6, McUiPalette.CREATIVE_TAB_GOLD);
-        }
-
-        // 8-bar non-neon warm animated mini-visualizer (own = warm oak gold #E0A838, others/sync = villager green #4CC348)
-        byte[] bands = entry.miniBands8();
-        int vizX = chipX + 10;
-        double phase = (System.currentTimeMillis() % 1_000L) / 1_000.0 * Math.PI * 2.0;
-        int barColor = entry.ownSession() ? McUiPalette.CREATIVE_TAB_GOLD : McUiPalette.BAR_GOOD;
-        for (int i = 0; i < ListeningEntry.MINI_BAND_COUNT; i++) {
-            float raw = (bands[i] & 0xFF) / 255.0f;
-            float anim = raw > 0.02f ? Math.min(1.0f, Math.max(0.15f, raw * (0.85f + 0.25f * (float) Math.sin(phase + i * 0.8)))) : 0.12f;
-            int barH = Math.max(1, Math.min(7, Math.round(anim * 7.0f)));
-            int bx = vizX + i * 2;
-            graphics.fill(bx, y + 8 - barH, bx + 1, y + 8, barColor);
-        }
+        NormalTabHudRenderer.drawJukeboxListeningChip(graphics, chipX, y, entry);
     }
 }

@@ -33,6 +33,7 @@ public final class TabOverlayController {
 
     private static boolean registered;
     private static boolean packetErrorLogged;
+    private static boolean overlayPinnedByHarness;
     private static TabOverlayScreen screen;
     /** One-shot guard for the Esc that can trail an OS focus-loss while the overlay was open. */
     private static long suppressPauseUntil;
@@ -111,6 +112,7 @@ public final class TabOverlayController {
             }
             if (screen != null && client.gui.screen() != screen) {
                 // Replaced by chat/inventory/disconnect: leave nothing behind.
+                overlayPinnedByHarness = false;
                 STATE.close(now);
                 screen = null;
                 INPUT.reset();
@@ -119,9 +121,11 @@ public final class TabOverlayController {
             boolean ourOpen = screen != null && client.gui.screen() == screen;
             boolean otherOpen = client.gui.screen() != null && client.gui.screen() != screen;
             boolean altDown =
-                    InputConstants.isKeyDown(client.getWindow(), GLFW.GLFW_KEY_LEFT_ALT);
+                    overlayPinnedByHarness
+                            || InputConstants.isKeyDown(client.getWindow(), GLFW.GLFW_KEY_LEFT_ALT);
+            boolean windowActive = overlayPinnedByHarness || client.isWindowActive();
             TabOverlayInput.Action action =
-                    INPUT.update(altDown, ourOpen, otherOpen, client.isWindowActive(), now);
+                    INPUT.update(altDown, ourOpen, otherOpen, windowActive, now);
             if (action == TabOverlayInput.Action.OPEN) {
                 openScreen(client, now);
             } else if (action == TabOverlayInput.Action.CLOSE) {
@@ -129,7 +133,7 @@ public final class TabOverlayController {
                 // player could never type. Focus loss still closes immediately.
                 boolean keepForTyping =
                         screen != null && screen.keepsOpenOnAltRelease();
-                boolean focusLost = !client.isWindowActive();
+                boolean focusLost = !windowActive;
                 boolean wasOpen = screen != null;
                 if (!keepForTyping || focusLost) {
                     if (wasOpen && focusLost) {
@@ -148,6 +152,7 @@ public final class TabOverlayController {
             } catch (Throwable ignored) {
                 // keep the client alive
             }
+            overlayPinnedByHarness = false;
             screen = null;
             STATE.close(System.currentTimeMillis());
             INPUT.reset();
@@ -156,6 +161,7 @@ public final class TabOverlayController {
 
     public static void onDisconnect() {
         long now = System.currentTimeMillis();
+        overlayPinnedByHarness = false;
         STATE.logout(now);
         INPUT.reset();
         screen = null;
@@ -168,6 +174,7 @@ public final class TabOverlayController {
             return null;
         }
         long now = System.currentTimeMillis();
+        overlayPinnedByHarness = true;
         STATE.setPayCommandAvailable(TabNetworking.canSend());
         openScreen(client, now);
         return screen;
@@ -175,6 +182,7 @@ public final class TabOverlayController {
 
     /** Closes the TAB overlay screen cleanly (used by clientBot UI verification scenarios). */
     public static void closeOverlayForBot(Minecraft client) {
+        overlayPinnedByHarness = false;
         if (client == null) {
             return;
         }
@@ -263,6 +271,7 @@ public final class TabOverlayController {
     }
 
     private static void closeScreen(Minecraft client, long now) {
+        overlayPinnedByHarness = false;
         try {
             if (screen != null && client.gui.screen() == screen) {
                 client.gui.setScreen(null);

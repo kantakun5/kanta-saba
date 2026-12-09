@@ -11,223 +11,201 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class TabOverlayLayoutTest {
-    private static final TabOverlayLayout.Rect LIST =
-            new TabOverlayLayout.Rect(200, 20, 300, 180);
 
-    private static void assertInside(
+    private static void assertInsideScreen(
             TabOverlayLayout.Rect rect, int width, int height, String name) {
         String message = name + "=" + rect + " screen=" + width + "x" + height;
-        assertTrue(rect.x() >= TabOverlayLayout.MARGIN, message);
-        assertTrue(rect.y() >= TabOverlayLayout.MARGIN, message);
-        assertTrue(rect.right() <= width - TabOverlayLayout.MARGIN, message);
-        assertTrue(rect.bottom() <= height - TabOverlayLayout.MARGIN, message);
-    }
-
-    private static void assertTargetSize(int width, int height, TabOverlayLayout.Rect list) {
-        TabOverlayLayout.Layout layout = TabOverlayLayout.compute(width, height, list, 9);
-        String screen = width + "x" + height;
-        assertTrue(layout.panel().width() > 0, "panel missing at " + screen);
-        assertFalse(
-                layout.panel().intersects(list),
-                "panel overlaps list at " + screen + " panel=" + layout.panel());
-        assertInside(layout.panel(), width, height, "panel@" + screen);
-        assertInside(layout.notice(), width, height, "notice@" + screen);
-        assertTrue(layout.notice().inside(layout.panel()), "notice outside panel at " + screen);
-        for (TabOverlayLayout.Rect line : layout.lines()) {
-            assertTrue(line.inside(layout.panel()), "line outside panel at " + screen);
-            assertFalse(
-                    line.intersects(layout.notice()), "line overlaps notice at " + screen);
-            assertFalse(
-                    line.intersects(layout.search()), "line overlaps search at " + screen);
-        }
-        if (layout.trade().height() > 0) {
-            assertTrue(layout.trade().inside(layout.panel()), "trade outside panel at " + screen);
-            assertTrue(layout.pay().inside(layout.panel()), "pay outside panel at " + screen);
-        }
+        assertTrue(rect.x() >= TabOverlayLayout.WINDOW_MARGIN, message);
+        assertTrue(rect.y() >= TabOverlayLayout.WINDOW_MARGIN, message);
+        assertTrue(rect.right() <= width - TabOverlayLayout.WINDOW_MARGIN, message);
+        assertTrue(rect.bottom() <= height - TabOverlayLayout.WINDOW_MARGIN, message);
     }
 
     @Test
-    void placesPanelBesideTheListWhenThereIsRoom() {
-        TabOverlayLayout.Layout layout = TabOverlayLayout.compute(854, 480, LIST, 8);
-        assertEquals(LIST.right() + TabOverlayLayout.GAP, layout.panel().x());
-        assertEquals(TabOverlayLayout.PANEL_WIDTH, layout.panel().width());
-        assertEquals(8, layout.visibleLines());
-        assertTrue(layout.trade().inside(layout.panel()));
-        assertTrue(layout.pay().inside(layout.panel()));
-        assertInside(layout.panel(), 854, 480, "panel");
+    void standardWideScreenUsesBase442x256TwoPaneDisjointGeometry() {
+        TabOverlayLayout.UnifiedLayout layout =
+                TabOverlayLayout.computeUnified(640, 360, false, false, false, false);
+
+        assertTrue(layout.wide(), "640x360 must use 2-pane wide mode");
+        assertFalse(layout.narrowDetailView());
+        assertEquals(TabOverlayLayout.BASE_WIDTH, layout.window().width());
+        assertEquals(TabOverlayLayout.BASE_HEIGHT, layout.window().height());
+        assertInsideScreen(layout.window(), 640, 360, "window");
+
+        // Header, footer, and panes all live inside the floating stone container
+        assertTrue(layout.header().inside(layout.window()));
+        assertEquals(TabOverlayLayout.HEADER_HEIGHT, layout.header().height());
+        assertTrue(layout.closeButton().inside(layout.header()));
+        assertEquals(TabOverlayLayout.CLOSE_BUTTON_SIZE, layout.closeButton().width());
+        assertEquals(TabOverlayLayout.CLOSE_BUTTON_SIZE, layout.closeButton().height());
+        assertTrue(layout.backButton().isEmpty(), "wide mode does not show back button");
+        assertTrue(layout.footer().inside(layout.window()));
+
+        // Left & right panes are non-overlapping and separated by the vertical divider
+        assertFalse(layout.leftPane().isEmpty());
+        assertFalse(layout.rightPane().isEmpty());
+        assertFalse(layout.leftPane().intersects(layout.rightPane()));
+        assertFalse(layout.leftPane().intersects(layout.divider()));
+        assertFalse(layout.rightPane().intersects(layout.divider()));
+        assertTrue(layout.leftPane().right() <= layout.divider().x());
+        assertTrue(layout.divider().right() <= layout.rightPane().x());
+
+        // Left pane is ~52% width
+        double ratio =
+                (double) layout.leftPane().width()
+                        / (layout.leftPane().width() + layout.rightPane().width());
+        assertTrue(ratio >= 0.50 && ratio <= 0.54, "left pane ratio=" + ratio);
+
+        // Search bar and list well are disjoint inside left pane
+        assertEquals(TabOverlayLayout.UNIFIED_SEARCH_HEIGHT, layout.searchBar().height());
+        assertTrue(layout.searchBar().inside(layout.leftPane()));
+        assertTrue(layout.listWell().inside(layout.leftPane()));
+        assertFalse(layout.searchBar().intersects(layout.listWell()));
+
+        // Right pane: header card, parchment, and 2-column action buttons are disjoint
+        assertEquals(TabOverlayLayout.DETAIL_HEADER_HEIGHT, layout.detailHeader().height());
+        assertTrue(layout.detailHeader().inside(layout.rightPane()));
+        assertTrue(layout.detailParchment().inside(layout.rightPane()));
+        assertFalse(layout.detailHeader().intersects(layout.detailParchment()));
+        assertEquals(TabOverlayLayout.ACTION_BUTTON_HEIGHT, layout.tradeButton().height());
+        assertEquals(TabOverlayLayout.ACTION_BUTTON_HEIGHT, layout.payButton().height());
+        assertTrue(layout.tradeButton().width() >= 90, "trade button wide enough for Japanese label");
+        assertTrue(layout.payButton().width() >= 90, "pay button wide enough for Japanese label");
+        assertFalse(layout.tradeButton().intersects(layout.payButton()));
+        assertFalse(layout.detailParchment().intersects(layout.tradeButton()));
+        assertFalse(layout.detailParchment().intersects(layout.payButton()));
+        assertTrue(layout.payInput().isEmpty());
     }
 
     @Test
-    void targetScreensNeverOverlapTheListOrTheFooter() {
-        // GUI-scaled sizes for 1280x720, 960x540 and 640x360 at scale 2.
-        assertTargetSize(640, 360, new TabOverlayLayout.Rect(189, 10, 262, 37));
-        assertTargetSize(480, 270, new TabOverlayLayout.Rect(109, 10, 262, 37));
-        assertTargetSize(320, 180, new TabOverlayLayout.Rect(29, 10, 262, 37));
+    void payModeReplacesActionButtonsWithAmountInputAndConfirmCancelPair() {
+        TabOverlayLayout.UnifiedLayout layout =
+                TabOverlayLayout.computeUnified(640, 360, false, false, true, true);
+
+        assertTrue(layout.payMode());
+        assertTrue(layout.tradeButton().isEmpty());
+        assertTrue(layout.payButton().isEmpty());
+        assertEquals(TabOverlayLayout.PAY_INPUT_HEIGHT, layout.payInput().height());
+        assertEquals(TabOverlayLayout.ACTION_BUTTON_HEIGHT, layout.payConfirmButton().height());
+        assertEquals(TabOverlayLayout.ACTION_BUTTON_HEIGHT, layout.payCancelButton().height());
+        assertTrue(layout.payInput().inside(layout.rightPane()));
+        assertTrue(layout.payConfirmButton().inside(layout.rightPane()));
+        assertTrue(layout.payCancelButton().inside(layout.rightPane()));
+        assertFalse(layout.payConfirmButton().intersects(layout.payCancelButton()));
+        assertFalse(layout.payInput().intersects(layout.payConfirmButton()));
+        assertFalse(layout.noticeBanner().isEmpty());
+        assertFalse(layout.detailParchment().intersects(layout.noticeBanner()));
+        assertFalse(layout.noticeBanner().intersects(layout.payInput()));
     }
 
     @Test
-    void shortScreenUsesCompactModeAndStillShowsLines() {
-        TabOverlayLayout.Layout layout =
-                TabOverlayLayout.compute(320, 180, new TabOverlayLayout.Rect(29, 10, 262, 37), 9);
-        assertTrue(layout.compact(), "tiny screen should drop the search row");
-        assertTrue(layout.panel().y() >= 10 + 37 + TabOverlayLayout.FOOTER_RESERVE);
-        assertTrue(layout.visibleLines() >= 3);
-        assertTrue(layout.visibleLines() < 9);
-        assertTrue(layout.trade().height() > 0);
-        assertTrue(layout.pay().height() > 0);
-        assertEquals(0, layout.search().height());
+    void narrowScreenSwitchesToSinglePaneListAndDetailViews() {
+        // Logical width < 360 -> 1-pane list view
+        TabOverlayLayout.UnifiedLayout listOnly =
+                TabOverlayLayout.computeUnified(320, 200, false, false, false, false);
+        assertFalse(listOnly.wide());
+        assertFalse(listOnly.narrowDetailView());
+        assertInsideScreen(listOnly.window(), 320, 200, "narrow-list");
+        assertEquals(TabOverlayLayout.SHORT_HEADER_HEIGHT, listOnly.header().height());
+        assertFalse(listOnly.leftPane().isEmpty());
+        assertTrue(listOnly.rightPane().isEmpty());
+        assertTrue(listOnly.backButton().isEmpty());
+
+        // 1-pane detail view shows back button and hides list pane
+        TabOverlayLayout.UnifiedLayout detailOnly =
+                TabOverlayLayout.computeUnified(320, 200, false, true, false, false);
+        assertFalse(detailOnly.wide());
+        assertTrue(detailOnly.narrowDetailView());
+        assertTrue(detailOnly.leftPane().isEmpty());
+        assertFalse(detailOnly.rightPane().isEmpty());
+        assertFalse(detailOnly.backButton().isEmpty());
+        assertTrue(detailOnly.backButton().inside(detailOnly.header()));
+        assertFalse(detailOnly.backButton().intersects(detailOnly.closeButton()));
+        assertTrue(detailOnly.tradeButton().inside(detailOnly.rightPane()));
+        assertTrue(detailOnly.payButton().inside(detailOnly.rightPane()));
+
+        // Force single pane even on wider logical width (e.g. physical window < 800x450)
+        TabOverlayLayout.UnifiedLayout forced =
+                TabOverlayLayout.computeUnified(480, 270, true, false, false, false);
+        assertFalse(forced.wide());
+        assertTrue(forced.rightPane().isEmpty());
     }
 
     @Test
-    void widthScreenPanelDropsSearchInsteadOfCoveringRows() {
-        TabOverlayLayout.Layout side = TabOverlayLayout.compute(640, 360, LIST, 9);
-        assertFalse(side.compact());
-        assertTrue(side.search().height() > 0);
-    }
-
-    @Test
-    void noFreeSpaceReturnsNoPanelRatherThanOverlapping() {
-        TabOverlayLayout.Rect huge = new TabOverlayLayout.Rect(4, 4, 852, 472);
-        TabOverlayLayout.Layout layout = TabOverlayLayout.compute(854, 480, huge, 9);
-        assertEquals(0, layout.panel().width());
-        assertEquals(0, layout.visibleLines());
-    }
-
-    @Test
-    void detailOnlyModeKeepsTheListHiddenAndFitsThePanel() {
-        TabOverlayLayout.Layout layout = TabOverlayLayout.computeDetailOnly(640, 360, 9);
-        assertEquals(0, layout.list().width());
-        assertTrue(layout.panel().width() >= 500);
-        assertInside(layout.panel(), 640, 360, "detail-panel");
-        assertEquals(9, layout.visibleLines());
-        assertTrue(layout.back().height() > 0, "back button");
-        assertTrue(layout.back().inside(layout.panel()));
-        assertTrue(layout.close().inside(layout.panel()));
-        assertTrue(layout.trade().inside(layout.panel()));
-        assertTrue(layout.pay().inside(layout.panel()));
-        for (TabOverlayLayout.Rect line : layout.lines()) {
-            assertFalse(line.intersects(layout.notice()), "line/notice overlap");
-            assertFalse(line.intersects(layout.search()), "line/search overlap");
-            assertFalse(line.intersects(layout.back()), "line/back overlap");
-        }
-    }
-
-    @Test
-    void detailOnlyModeWorksAtTheTinyGuiSize() {
-        TabOverlayLayout.Layout layout = TabOverlayLayout.computeDetailOnly(320, 180, 9);
-        assertTrue(layout.panel().width() > 300);
-        assertTrue(layout.visibleLines() >= 7);
-        assertTrue(layout.back().inside(layout.panel()));
-        assertTrue(layout.trade().inside(layout.panel()));
-        assertInside(layout.panel(), 320, 180, "tiny-detail");
-    }
-
-    @Test
-    void flowDetailKeepsContentNoticeSearchAndButtonsDisjoint() {
-        for (int[] size : new int[][] {{320, 180}, {640, 360}, {960, 540}, {1280, 720}}) {
-            for (int needed : new int[] {0, 40, 120, 400}) {
-                TabOverlayLayout.DetailFlow flow =
-                        TabOverlayLayout.computeDetailFlow(size[0], size[1], needed, true);
-                String at = size[0] + "x" + size[1] + " needed=" + needed;
-                assertInside(flow.panel(), size[0], size[1], "flow-panel@" + at);
-                assertTrue(flow.content().height() >= 0, at);
-                assertTrue(
-                        flow.content().bottom() <= flow.notice().y(),
-                        "content overlaps notice at " + at);
-                assertTrue(
-                        flow.notice().bottom() <= flow.search().y() + 1
-                                || flow.notice().bottom() <= flow.trade().y(),
-                        "notice overlaps the bottom block at " + at);
-                assertTrue(flow.search().bottom() <= flow.trade().y(), "search overlaps buttons at " + at);
-                assertTrue(flow.trade().bottom() <= flow.pay().y(), "trade overlaps pay at " + at);
-                assertTrue(flow.pay().bottom() <= flow.panel().bottom(), "pay leaves the panel at " + at);
-                assertTrue(flow.back().bottom() <= flow.content().y(), "back overlaps content at " + at);
-                assertTrue(
-                        flow.close().right() <= flow.panel().right(),
-                        "close leaves the panel at " + at);
+    void clampsSafelyAcrossCommonResolutions() {
+        int[][] sizes = {{320, 180}, {427, 240}, {480, 270}, {640, 360}, {960, 540}};
+        for (int[] size : sizes) {
+            for (boolean pay : new boolean[] {false, true}) {
+                for (boolean notice : new boolean[] {false, true}) {
+                    TabOverlayLayout.UnifiedLayout l =
+                            TabOverlayLayout.computeUnified(size[0], size[1], false, false, pay, notice);
+                    assertInsideScreen(l.window(), size[0], size[1], size[0] + "x" + size[1]);
+                    assertTrue(l.header().inside(l.window()));
+                    assertTrue(l.footer().inside(l.window()));
+                    assertFalse(l.header().intersects(l.footer()));
+                    if (l.wide()) {
+                        assertFalse(l.leftPane().intersects(l.rightPane()));
+                    }
+                }
             }
         }
     }
 
     @Test
-    void flowDetailShrinksContentWhenTheScreenIsShort() {
-        TabOverlayLayout.DetailFlow tall =
-                TabOverlayLayout.computeDetailFlow(320, 180, 200, true);
-        assertTrue(tall.content().height() < 200, "content must be clamped to the screen");
-        assertTrue(tall.content().height() > 0);
-        assertTrue(tall.content().bottom() <= tall.trade().y());
+    void scrollAndRowRectCalculationsClampCleanly() {
+        TabOverlayLayout.UnifiedLayout layout =
+                TabOverlayLayout.computeUnified(640, 360, false, false, false, false);
+        int contentH = TabOverlayLayout.listContentHeight(20);
+        assertEquals(20 * TabOverlayLayout.ROW_HEIGHT + 19 * TabOverlayLayout.ROW_GAP, contentH);
+
+        int maxScroll = TabOverlayLayout.maxScroll(contentH, layout.listViewport().height());
+        assertTrue(maxScroll > 0, "20 players must require scrolling");
+        assertEquals(0, TabOverlayLayout.clampScroll(-50, contentH, layout.listViewport().height()));
+        assertEquals(
+                maxScroll,
+                TabOverlayLayout.clampScroll(99_999, contentH, layout.listViewport().height()));
+
+        TabOverlayLayout.Rect row0 =
+                TabOverlayLayout.listRowRect(layout.listViewport(), 0, 0, true);
+        TabOverlayLayout.Rect row1 =
+                TabOverlayLayout.listRowRect(layout.listViewport(), 1, 0, true);
+        assertEquals(TabOverlayLayout.ROW_HEIGHT, row0.height());
+        assertEquals(row0.bottom() + TabOverlayLayout.ROW_GAP, row1.y());
+        assertFalse(row0.intersects(layout.listScrollbar()), "row must not overlap scrollbar");
+
+        TabOverlayLayout.Rect thumbTop =
+                TabOverlayLayout.scrollbarThumb(
+                        layout.listScrollbar(), contentH, layout.listViewport().height(), 0);
+        TabOverlayLayout.Rect thumbBottom =
+                TabOverlayLayout.scrollbarThumb(
+                        layout.listScrollbar(), contentH, layout.listViewport().height(), maxScroll);
+        assertTrue(thumbTop.inside(layout.listScrollbar()));
+        assertTrue(thumbBottom.inside(layout.listScrollbar()));
+        assertEquals(layout.listScrollbar().y(), thumbTop.y());
+        assertEquals(layout.listScrollbar().bottom(), thumbBottom.bottom());
+
+        // When all items fit, scrollbar thumb is empty
+        TabOverlayLayout.Rect noThumb =
+                TabOverlayLayout.scrollbarThumb(
+                        layout.listScrollbar(),
+                        TabOverlayLayout.listContentHeight(2),
+                        layout.listViewport().height(),
+                        0);
+        assertTrue(noThumb.isEmpty());
     }
 
     @Test
-    void fallbackListStaysOnScreen() {
-        TabOverlayLayout.Rect rect = TabOverlayLayout.fallbackList(320, 240, 12);
-        assertInside(rect, 320, 240, "fallback");
-        TabOverlayLayout.Rect tiny = TabOverlayLayout.fallbackList(120, 80, 20);
-        assertInside(tiny, 120, 80, "tiny");
-    }
-
-    @Test
-    void hitUsesTheDrawnRowGeometry() {
-        UUID id = UUID.randomUUID();
-        TabRowRect row = new TabRowRect(id, "Disp", "Plain", 100, 50, 120, 9);
-        List<TabRowRect> rows = List.of(row);
-        assertNotNull(TabOverlayLayout.hit(rows, 100, 50));
-        assertNotNull(TabOverlayLayout.hit(rows, 219, 58));
-        assertNull(TabOverlayLayout.hit(rows, 220, 58));
-        // One pixel past the band is inside the edge tolerance; further away is not a row.
-        assertNotNull(TabOverlayLayout.hit(rows, 100, 59));
-        assertNull(TabOverlayLayout.hit(rows, 100, 61));
-        assertFalse(row.contains(99, 50));
-    }
-
-    @Test
-    void aClickOnTheSecondRowSelectsTheSecondRow() {
-        // R4 640x360: two 9px rows at y=20 and y=29.
+    void hitUsesNearestRowCenterAndEdgeTolerance() {
         UUID first = UUID.fromString("11111111-1111-4111-8111-111111111111");
         UUID second = UUID.fromString("22222222-2222-4222-8222-222222222222");
-        TabRowRect row1 = new TabRowRect(first, "fugubot1", "fugubot1", 90, 20, 459, 9);
-        TabRowRect row2 = new TabRowRect(second, "fugubot2", "fugubot2", 90, 29, 459, 9);
+        TabRowRect row1 = new TabRowRect(first, "fugubot1", "fugubot1", 20, 40, 180, 22);
+        TabRowRect row2 = new TabRowRect(second, "fugubot2", "fugubot2", 20, 64, 180, 22);
         List<TabRowRect> rows = List.of(row1, row2);
 
-        assertEquals(first, TabOverlayLayout.hit(rows, 320, 20).id());
-        assertEquals(first, TabOverlayLayout.hit(rows, 320, 28).id());
-        assertEquals(second, TabOverlayLayout.hit(rows, 320, 29).id(), "first pixel of row 2");
-        assertEquals(second, TabOverlayLayout.hit(rows, 320, 33).id(), "row 2 centre");
-        assertEquals(second, TabOverlayLayout.hit(rows, 320, 37).id(), "last pixel of row 2");
-        // One or two pixels past the lower edge still mean the row the player aimed at.
-        assertEquals(second, TabOverlayLayout.hit(rows, 320, 38).id());
-        assertEquals(second, TabOverlayLayout.hit(rows, 320, 39).id());
-        assertNull(TabOverlayLayout.hit(rows, 320, 41), "far below is not a row");
-    }
-
-    @Test
-    void hitOrderDoesNotMatterWhenRectsOverlap() {
-        UUID first = UUID.fromString("11111111-1111-4111-8111-111111111111");
-        UUID second = UUID.fromString("22222222-2222-4222-8222-222222222222");
-        // A duplicated/expanded capture can overlap; the nearest centre must win, not list order.
-        TabRowRect tall = new TabRowRect(first, "a", "a", 90, 20, 300, 18);
-        TabRowRect exact = new TabRowRect(second, "b", "b", 90, 29, 300, 9);
-        assertEquals(second, TabOverlayLayout.hit(List.of(tall, exact), 200, 33).id());
-        assertEquals(second, TabOverlayLayout.hit(List.of(exact, tall), 200, 33).id());
-    }
-
-    @Test
-    void aClickOutsideEveryRowOnTheXAxisIsNotARowClick() {
-        TabRowRect row = new TabRowRect(UUID.randomUUID(), "a", "a", 90, 20, 100, 9);
-        assertNull(TabOverlayLayout.hit(List.of(row), 89, 24));
-        assertNull(TabOverlayLayout.hit(List.of(row), 190, 24));
-    }
-
-    @Test
-    void unionCoversAllRows() {
-        List<TabRowRect> rows =
-                List.of(
-                        new TabRowRect(UUID.randomUUID(), "a", "a", 10, 20, 100, 9),
-                        new TabRowRect(UUID.randomUUID(), "b", "b", 120, 40, 100, 9));
-        TabOverlayLayout.Rect union = TabOverlayLayout.unionOf(rows);
-        assertEquals(10, union.x());
-        assertEquals(20, union.y());
-        assertEquals(210, union.width());
-        assertEquals(29, union.height());
+        assertEquals(first, TabOverlayLayout.hit(rows, 80, 50).id());
+        assertEquals(second, TabOverlayLayout.hit(rows, 80, 70).id());
+        assertNull(TabOverlayLayout.hit(rows, 10, 50));
+        assertNotNull(TabOverlayLayout.hit(rows, 80, 86));
+        assertNull(TabOverlayLayout.hit(rows, 80, 90));
     }
 }
