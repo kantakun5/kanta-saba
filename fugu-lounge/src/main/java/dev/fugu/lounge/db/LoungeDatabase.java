@@ -96,7 +96,10 @@ public final class LoungeDatabase implements AutoCloseable {
           blackjack_net_minor INTEGER NOT NULL DEFAULT 0,
           cointoss_games INTEGER NOT NULL DEFAULT 0,
           cointoss_wins INTEGER NOT NULL DEFAULT 0,
-          cointoss_net_minor INTEGER NOT NULL DEFAULT 0)
+          cointoss_net_minor INTEGER NOT NULL DEFAULT 0,
+          chinchiro_games INTEGER NOT NULL DEFAULT 0,
+          chinchiro_wins INTEGER NOT NULL DEFAULT 0,
+          chinchiro_net_minor INTEGER NOT NULL DEFAULT 0)
         """,
         "CREATE INDEX lounge_stats_billiards ON lounge_stats(billiards_wins DESC, billiards_games ASC)",
         "CREATE INDEX lounge_stats_darts_cu ON lounge_stats(darts_best_countup DESC, darts_wins DESC)",
@@ -1092,6 +1095,42 @@ public final class LoungeDatabase implements AutoCloseable {
         });
     }
 
+    public void recordChinchiroResult(
+            UUID playerUuid,
+            String playerName,
+            boolean won,
+            long netDeltaMinor,
+            long nowMs) throws IOException {
+        Objects.requireNonNull(playerUuid, "playerUuid");
+        String safeName = playerName == null || playerName.isBlank() ? playerUuid.toString() : playerName;
+        int winsDelta = won ? 1 : 0;
+        inWriteTransaction(conn -> {
+            String sql = """
+                    INSERT INTO lounge_stats(
+                      player_uuid, player_name, chinchiro_games, chinchiro_wins,
+                      chinchiro_net_minor, wager_net_minor, updated_at_ms)
+                    VALUES (?, ?, 1, ?, ?, ?, ?)
+                    ON CONFLICT(player_uuid) DO UPDATE SET
+                      player_name = excluded.player_name,
+                      chinchiro_games = lounge_stats.chinchiro_games + 1,
+                      chinchiro_wins = lounge_stats.chinchiro_wins + excluded.chinchiro_wins,
+                      chinchiro_net_minor = lounge_stats.chinchiro_net_minor + excluded.chinchiro_net_minor,
+                      wager_net_minor = lounge_stats.wager_net_minor + excluded.wager_net_minor,
+                      updated_at_ms = excluded.updated_at_ms
+                    """;
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, playerUuid.toString());
+                ps.setString(2, safeName);
+                ps.setInt(3, winsDelta);
+                ps.setLong(4, netDeltaMinor);
+                ps.setLong(5, netDeltaMinor);
+                ps.setLong(6, nowMs);
+                ps.executeUpdate();
+            }
+            return null;
+        });
+    }
+
     public List<StatsRecord> topByBlackjackWins(int limit) throws IOException {
         int clamped = Math.max(1, Math.min(100, limit));
         return inRead(conn -> {
@@ -1512,7 +1551,10 @@ public final class LoungeDatabase implements AutoCloseable {
             "blackjack_net_minor",
             "cointoss_games",
             "cointoss_wins",
-            "cointoss_net_minor"
+            "cointoss_net_minor",
+            "chinchiro_games",
+            "chinchiro_wins",
+            "chinchiro_net_minor"
         };
         List<String> missing = new ArrayList<>();
         for (String col : blackjackColumns) {
