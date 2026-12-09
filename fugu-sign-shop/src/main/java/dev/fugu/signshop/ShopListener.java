@@ -150,7 +150,7 @@ public final class ShopListener implements Listener {
                         player.sendMessage(reject);
                         return;
                     }
-                    plugin.quickCreateGui().openCreate(player, block, hand);
+                    plugin.openQuickCreateFor(player, block, hand);
                 }
             }
             return;
@@ -169,7 +169,7 @@ public final class ShopListener implements Listener {
             }
             if (owner) {
                 if (player.isSneaking() && plugin != null && plugin.quickCreateGui() != null) {
-                    plugin.quickCreateGui().openManage(player, shop);
+                    plugin.openManageFor(player, shop);
                     return;
                 }
                 String priceLabel = pricing != null && quote != null ? pricing.format(quote) : "";

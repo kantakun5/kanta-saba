@@ -8,7 +8,8 @@ public enum LoungeType {
     DARTS("darts", "ダーツボード"),
     CARD_TABLE("card_table", "カードテーブル"),
     POKER_TABLE("poker_table", "ポーカーテーブル"),
-    ROULETTE_TABLE("roulette_table", "ルーレットテーブル");
+    ROULETTE_TABLE("roulette_table", "ルーレットテーブル"),
+    BLACKJACK_TABLE("blackjack_table", "ブラックジャックテーブル");
 
     private final String key;
     private final String displayName;
@@ -36,6 +37,7 @@ public enum LoungeType {
             case "CARD", "CARD_TABLE", "CARDS", "UNO", "TRUMP" -> CARD_TABLE;
             case "POKER", "POKER_TABLE", "HOLDEM" -> POKER_TABLE;
             case "ROULETTE", "ROULETTE_TABLE", "RL", "WHEEL" -> ROULETTE_TABLE;
+            case "BLACKJACK", "BLACKJACK_TABLE", "BJ" -> BLACKJACK_TABLE;
             default -> null;
         };
     }

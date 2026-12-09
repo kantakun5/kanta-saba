@@ -37,9 +37,10 @@ public final class SignShopPlugin extends JavaPlugin {
                     "search",
                     "sales",
                     "gui",
+                    "classic",
                     "refresh");
     private static final String USAGE_TEXT =
-            "/fugushop <gui|create|manage|mode|change|remove|info|list|browse|search|sales|refresh>";
+            "/fugushop <gui|classic|create|manage|mode|change|remove|info|list|browse|search|sales|refresh>";
 
     private ShopStore store;
     private ShopPricing pricing;
@@ -48,6 +49,7 @@ public final class SignShopPlugin extends JavaPlugin {
     private ShopPurchaseService purchases;
     private ShopBrowserGui browserGui;
     private ShopQuickCreateGui quickCreateGui;
+    private SignShopCompanionBridge companionBridge;
     private int currencyScale;
     private int taxPercent;
 
@@ -79,6 +81,11 @@ public final class SignShopPlugin extends JavaPlugin {
                 new ShopPurchaseService(this, store, currencyId, debounceMs, pricing, salesLedger);
         browserGui = new ShopBrowserGui(store, pricing, salesLedger);
         quickCreateGui = new ShopQuickCreateGui(store, pricing, salesLedger, taxPercent);
+        companionBridge =
+                new SignShopCompanionBridge(
+                        this, store, pricing, salesLedger, currencyId, browserGui, quickCreateGui);
+        companionBridge.start();
+        getServer().getPluginManager().registerEvents(companionBridge, this);
         getServer()
                 .getPluginManager()
                 .registerEvents(new ShopListener(this, store, purchases), this);
@@ -123,6 +130,10 @@ public final class SignShopPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (companionBridge != null) {
+            companionBridge.stop();
+            companionBridge = null;
+        }
         if (store != null) {
             store.save();
         }
@@ -150,6 +161,10 @@ public final class SignShopPlugin extends JavaPlugin {
 
     public ShopQuickCreateGui quickCreateGui() {
         return quickCreateGui;
+    }
+
+    SignShopCompanionBridge companionBridge() {
+        return companionBridge;
     }
 
     public int currencyScale() {
@@ -300,6 +315,7 @@ public final class SignShopPlugin extends JavaPlugin {
             case "search", "検索" -> search(player, args);
             case "sales", "売上", "履歴" -> sales(player, args);
             case "gui", "menu", "画面" -> openGui(player, args);
+            case "classic", "旧gui", "旧画面" -> toggleClassicGui(player, args);
             case "help", "?" -> player.sendMessage(USAGE_TEXT);
             case "refresh" -> {
                 refreshAllVisuals();
@@ -861,7 +877,27 @@ public final class SignShopPlugin extends JavaPlugin {
             player.sendMessage("このチェストには既に店があります");
             return;
         }
-        quickCreateGui.openCreate(player, target, hand);
+        openQuickCreateFor(player, target, hand);
+    }
+
+    void openQuickCreateFor(Player player, Block target, ItemStack hand) {
+        if (companionBridge != null && companionBridge.isCompanionCapable(player)) {
+            companionBridge.openQuickCreate(player, target, hand);
+            return;
+        }
+        if (quickCreateGui != null) {
+            quickCreateGui.openCreate(player, target, hand);
+        }
+    }
+
+    void openManageFor(Player player, ShopRecord record) {
+        if (companionBridge != null && companionBridge.isCompanionCapable(player)) {
+            companionBridge.openManage(player, record);
+            return;
+        }
+        if (quickCreateGui != null) {
+            quickCreateGui.openManage(player, record);
+        }
     }
 
     private void manageLooking(Player player) {
@@ -869,12 +905,16 @@ public final class SignShopPlugin extends JavaPlugin {
             player.sendMessage("死亡中は操作できません");
             return;
         }
-        if (quickCreateGui == null) {
+        if (quickCreateGui == null && companionBridge == null) {
             player.sendMessage("管理GUIが利用できません");
             return;
         }
         OptionalShop looked = lookingShop(player);
         if (looked.isEmpty()) {
+            if (companionBridge != null && companionBridge.isCompanionCapable(player)) {
+                companionBridge.openManage(player, null);
+                return;
+            }
             player.sendMessage(looked.error());
             return;
         }
@@ -884,7 +924,7 @@ public final class SignShopPlugin extends JavaPlugin {
             player.sendMessage("自分の店だけ管理できます");
             return;
         }
-        quickCreateGui.openManage(player, record);
+        openManageFor(player, record);
     }
 
     boolean createShopFromGui(Player player, ShopQuickCreateGui.SessionState state) {
@@ -1136,13 +1176,51 @@ public final class SignShopPlugin extends JavaPlugin {
     }
 
     private void openGui(Player player, String[] args) {
+        String query = args != null && args.length >= 2 ? join(args, 1) : "";
+        if (companionBridge != null && companionBridge.isCompanionCapable(player)) {
+            companionBridge.openBrowse(
+                    player, ShopBrowser.FilterMode.ALL, ShopBrowser.SortMode.DEFAULT, query, 0);
+            return;
+        }
         if (browserGui == null) {
             player.sendMessage("看板店ブラウザーが利用できません");
             return;
         }
-        String query = args != null && args.length >= 2 ? join(args, 1) : "";
         browserGui.open(
                 player, ShopBrowser.FilterMode.ALL, ShopBrowser.SortMode.DEFAULT, query, 0);
+    }
+
+    private void toggleClassicGui(Player player, String[] args) {
+        String query = args != null && args.length >= 2 ? join(args, 1) : "";
+        if (companionBridge != null) {
+            boolean classicNow = companionBridge.toggleClassic(player);
+            if (classicNow) {
+                player.sendMessage("看板店を旧チェストGUIモードに切り替えました（もう一度 /fugushop classic で専用UIに戻せます）");
+                if (browserGui != null) {
+                    browserGui.open(
+                            player,
+                            ShopBrowser.FilterMode.ALL,
+                            ShopBrowser.SortMode.DEFAULT,
+                            query,
+                            0);
+                }
+            } else {
+                player.sendMessage("看板店を Companion 専用UIモードに戻しました");
+                if (companionBridge.isCompanionCapable(player)) {
+                    companionBridge.openBrowse(
+                            player,
+                            ShopBrowser.FilterMode.ALL,
+                            ShopBrowser.SortMode.DEFAULT,
+                            query,
+                            0);
+                }
+            }
+            return;
+        }
+        if (browserGui != null) {
+            browserGui.open(
+                    player, ShopBrowser.FilterMode.ALL, ShopBrowser.SortMode.DEFAULT, query, 0);
+        }
     }
 
     private static String join(String[] args, int from) {

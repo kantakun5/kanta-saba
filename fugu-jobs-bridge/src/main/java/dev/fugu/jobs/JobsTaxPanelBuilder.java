@@ -31,6 +31,24 @@ final class JobsTaxPanelBuilder {
             JobsTaxSettings settings,
             JobsDailyIncomeService.Snapshot snap,
             Duration untilReset) {
+        return buildView(
+                settings,
+                snap,
+                untilReset,
+                java.util.OptionalLong.empty(),
+                TreasurySettings.defaults(settings.scale()).goalMinor(),
+                java.util.Optional.empty(),
+                System.currentTimeMillis());
+    }
+
+    static HubPanelView buildView(
+            JobsTaxSettings settings,
+            JobsDailyIncomeService.Snapshot snap,
+            Duration untilReset,
+            java.util.OptionalLong treasuryBalOpt,
+            long treasuryGoalMinor,
+            java.util.Optional<TreasuryStateStore.ActiveBoost> activeBoostOpt,
+            long nowMs) {
         int scale = settings.scale();
         long grossMinor = snap == null ? 0L : Math.max(0L, snap.grossMinor());
         long taxMinor = snap == null ? 0L : Math.max(0L, snap.taxMinor());
@@ -121,6 +139,43 @@ final class JobsTaxPanelBuilder {
                                 "サーバー経済安定化のために配分されます",
                                 HubPanelView.TONE_INFO));
 
+        List<HubPanelView.Row> treasuryRows = new ArrayList<>();
+        if (treasuryBalOpt != null && treasuryBalOpt.isPresent()) {
+            long bal = Math.max(0L, treasuryBalOpt.getAsLong());
+            String gauge = TreasuryStateStore.formatGauge(bal, treasuryGoalMinor, 8);
+            treasuryRows.add(
+                    new HubPanelView.Row(
+                            "サーバー国庫残高",
+                            JobsTaxMessages.coins(bal, scale) + " ふぐコイン",
+                            "目標 " + JobsTaxMessages.coins(treasuryGoalMinor, scale) + " " + gauge,
+                            HubPanelView.TONE_OK));
+        }
+        if (activeBoostOpt != null && activeBoostOpt.isPresent()) {
+            TreasuryStateStore.ActiveBoost b = activeBoostOpt.get();
+            treasuryRows.add(
+                    new HubPanelView.Row(
+                            "★ 国庫ブースト発動中",
+                            "Jobs +" + JobsBracketTax.percent(b.bonusBps()),
+                            "残り予算 "
+                                    + JobsTaxMessages.coins(b.remainingMinor(), scale)
+                                    + " / 残り "
+                                    + b.remainingMinutes(nowMs)
+                                    + "分",
+                            HubPanelView.TONE_OK));
+        }
+        treasuryRows.add(
+                new HubPanelView.Row(
+                        "サーバー主要税率",
+                        "/pay・/trade 0% / 看板店・フリマ 2%",
+                        "株・FX 0.5% — 詳細は /treasury で確認",
+                        HubPanelView.TONE_INFO));
+
+        List<HubPanelView.Section> sections =
+                List.of(
+                        new HubPanelView.Section("累進税率テーブル", List.copyOf(bracketRows)),
+                        new HubPanelView.Section("本日の納税サマリー", summaryRows),
+                        new HubPanelView.Section("サーバー国庫・還元", List.copyOf(treasuryRows)));
+
         return new HubPanelView(
                 ENTRY_ID,
                 TITLE,
@@ -128,9 +183,7 @@ final class JobsTaxPanelBuilder {
                 statusBadge,
                 statusTone,
                 metrics,
-                List.of(
-                        new HubPanelView.Section("累進税率テーブル", List.copyOf(bracketRows)),
-                        new HubPanelView.Section("本日の納税サマリー", summaryRows)),
+                sections,
                 List.of(),
                 "",
                 HubPanelView.TONE_INFO,

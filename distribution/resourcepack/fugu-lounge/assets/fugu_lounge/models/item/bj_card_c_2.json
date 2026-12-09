@@ -1,0 +1,163 @@
+{
+  "textures": {
+    "cards": "fugu_lounge:item/bj_cards_atlas",
+    "particle": "fugu_lounge:item/bj_cards_atlas"
+  },
+  "elements": [
+    {
+      "from": [
+        7.0,
+        8.0,
+        6.55
+      ],
+      "to": [
+        9.0,
+        8.12,
+        9.45
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            1.0,
+            9.0,
+            2.0,
+            12.0
+          ],
+          "texture": "#cards"
+        },
+        "down": {
+          "uv": [
+            0.0,
+            12.0,
+            1.0,
+            15.0
+          ],
+          "texture": "#cards"
+        },
+        "north": {
+          "uv": [
+            1.0,
+            12.0,
+            2.0,
+            15.0
+          ],
+          "texture": "#cards"
+        },
+        "south": {
+          "uv": [
+            1.0,
+            12.0,
+            2.0,
+            15.0
+          ],
+          "texture": "#cards"
+        },
+        "east": {
+          "uv": [
+            1.0,
+            12.0,
+            2.0,
+            15.0
+          ],
+          "texture": "#cards"
+        },
+        "west": {
+          "uv": [
+            1.0,
+            12.0,
+            2.0,
+            15.0
+          ],
+          "texture": "#cards"
+        }
+      }
+    }
+  ],
+  "display": {
+    "fixed": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    "gui": {
+      "rotation": [
+        58,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        0.5,
+        0
+      ],
+      "scale": [
+        2.4,
+        2.4,
+        2.4
+      ]
+    },
+    "ground": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        2,
+        0
+      ],
+      "scale": [
+        0.35,
+        0.35,
+        0.35
+      ]
+    },
+    "thirdperson_righthand": {
+      "rotation": [
+        70,
+        35,
+        0
+      ],
+      "translation": [
+        0,
+        1.5,
+        0
+      ],
+      "scale": [
+        0.375,
+        0.375,
+        0.375
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        0,
+        45,
+        0
+      ],
+      "translation": [
+        0,
+        1.0,
+        0
+      ],
+      "scale": [
+        0.45,
+        0.45,
+        0.45
+      ]
+    }
+  }
+}

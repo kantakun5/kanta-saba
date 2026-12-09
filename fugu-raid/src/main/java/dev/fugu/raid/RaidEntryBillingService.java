@@ -110,6 +110,16 @@ public final class RaidEntryBillingService {
                 && config.minorPerCoin() > 0L;
     }
 
+    public CompletableFuture<Long> fetchBalanceMinorAsync(UUID playerId) {
+        if (playerId == null) {
+            return CompletableFuture.completedFuture(-1L);
+        }
+        if (gateway == null && !isEconomyAvailable()) {
+            return CompletableFuture.completedFuture(-1L);
+        }
+        return queryBalanceMinorAsync(playerId, config.entryCurrencyId());
+    }
+
     public boolean isChargedForRun(String runId, UUID playerId) {
         if (runId == null || playerId == null) {
             return false;

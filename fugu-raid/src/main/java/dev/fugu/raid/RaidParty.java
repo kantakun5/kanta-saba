@@ -130,6 +130,22 @@ public final class RaidParty {
         return expiry != null && nowNanos <= expiry;
     }
 
+    public synchronized long remainingInviteSeconds(UUID target, long nowNanos) {
+        if (target == null) {
+            return 0L;
+        }
+        pruneExpiredInvites(nowNanos);
+        Long expiry = pendingInvites.get(target);
+        if (expiry == null || nowNanos > expiry) {
+            return 0L;
+        }
+        long remainingNanos = expiry - nowNanos;
+        if (remainingNanos <= 0L) {
+            return 0L;
+        }
+        return (remainingNanos + 999_999_999L) / 1_000_000_000L;
+    }
+
     public synchronized boolean acceptInvite(UUID target, long nowNanos) {
         if (!hasValidInvite(target, nowNanos) || isFull() || members.containsKey(target)) {
             return false;

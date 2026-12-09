@@ -23,11 +23,11 @@ final class RaidProtectionTest {
     @Test
     void tabCompleteFiltersAdminSubcommandsToAdminsAndOps() {
         assertEquals(
-                List.of("party", "start", "join", "leave", "status"),
+                List.of("party", "start", "join", "leave", "status", "ui"),
                 RaidCommand.tabOptions(false));
         assertEquals(
                 List.of(
-                        "party", "start", "join", "leave", "status", "end", "rebuild", "map",
+                        "party", "start", "join", "leave", "status", "ui", "end", "rebuild", "map",
                         "metrics", "test", "resetcd"),
                 RaidCommand.tabOptions(true));
     }
