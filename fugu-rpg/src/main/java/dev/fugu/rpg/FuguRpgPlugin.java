@@ -6,10 +6,12 @@ import dev.fugu.rpg.catchup.CatchUpLedger;
 import dev.fugu.rpg.catchup.CatchUpListener;
 import dev.fugu.rpg.catchup.CatchUpSettings;
 import dev.fugu.rpg.catchup.ServerDayCatchUp;
+import dev.fugu.rpg.hunt.AshvaldCompanionBridge;
 import dev.fugu.rpg.hunt.HuntCommand;
 import dev.fugu.rpg.hunt.HuntGuardListener;
 import dev.fugu.rpg.hunt.HuntGui;
 import dev.fugu.rpg.hunt.HuntListener;
+import dev.fugu.rpg.hunt.HuntLobbyCompanionBridge;
 import dev.fugu.rpg.hunt.HuntModelPack;
 import dev.fugu.rpg.hunt.HuntService;
 import dev.fugu.rpg.jobskill.EncounterGate;
@@ -41,6 +43,7 @@ public final class FuguRpgPlugin extends JavaPlugin {
     private JobSkillModes jobSkillModes;
     private HuntService hunt;
     private HuntModelPack huntPack;
+    private HuntLobbyCompanionBridge huntLobbyBridge;
     private CatchUpBonus catchUp;
     private Runnable hubPanelCleanup;
     private volatile boolean attackDelegatedToCombat;
@@ -116,6 +119,7 @@ public final class FuguRpgPlugin extends JavaPlugin {
         jobSkills.setCombatModeChecker(combatModeChecker);
         jobSkills.setCombatDelegated(this::isAttackDelegatedToCombat);
         hunt = new HuntService(this, encounter, jobSkillModes);
+        getServer().getMessenger().registerOutgoingPluginChannel(this, AshvaldCompanionBridge.CHANNEL);
         huntPack = new HuntModelPack(this);
         huntPack.start();
         jobSkills.setHuntHook((player, skill) -> hunt.onSkill(player, skill));
@@ -132,6 +136,15 @@ public final class FuguRpgPlugin extends JavaPlugin {
                 .registerEvents(new JobSkillAuraListener(this, jobSkillModes, encounter), this);
         JobSkillGui jobSkillGui = new JobSkillGui(this, jobSkills);
         HuntGui huntGui = new HuntGui(this, hunt);
+        huntLobbyBridge = new HuntLobbyCompanionBridge(this, hunt);
+        getServer()
+                .getMessenger()
+                .registerOutgoingPluginChannel(this, HuntLobbyCompanionBridge.CHANNEL_S2C);
+        getServer()
+                .getMessenger()
+                .registerIncomingPluginChannel(
+                        this, HuntLobbyCompanionBridge.CHANNEL_C2S, huntLobbyBridge);
+        huntGui.setCompanionBridge(huntLobbyBridge);
         hubPanelCleanup = registerHubPanel(runesGui);
         getServer().getPluginManager().registerEvents(new RpgMenusListener(runesGui, jobSkillGui, huntGui), this);
         JobSkillCommand jobCmd = new JobSkillCommand(jobSkills, jobSkillGui);
@@ -189,6 +202,17 @@ public final class FuguRpgPlugin extends JavaPlugin {
         }
         if (hunt != null) {
             hunt.shutdown();
+        }
+        getServer().getMessenger().unregisterOutgoingPluginChannel(this, AshvaldCompanionBridge.CHANNEL);
+        getServer()
+                .getMessenger()
+                .unregisterOutgoingPluginChannel(this, HuntLobbyCompanionBridge.CHANNEL_S2C);
+        if (huntLobbyBridge != null) {
+            getServer()
+                    .getMessenger()
+                    .unregisterIncomingPluginChannel(
+                            this, HuntLobbyCompanionBridge.CHANNEL_C2S, huntLobbyBridge);
+            huntLobbyBridge = null;
         }
         if (jobSkillModes != null) {
             jobSkillModes.shutdown();

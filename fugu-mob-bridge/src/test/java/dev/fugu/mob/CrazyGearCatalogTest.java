@@ -339,6 +339,76 @@ class CrazyGearCatalogTest {
         }
     }
 
+    @Test
+    void ashvaldHuntBossSignatureGearConformsToPdcAndNoCurses() {
+        SplittableRandom rng = new SplittableRandom(209L);
+        Set<String> names = new HashSet<>();
+        Map<String, CrazyGearCatalog.GearSpec> samples = new HashMap<>();
+        String[] hints = {"ashvald", "ASH", "アシュヴァルド", "灰燼"};
+
+        for (int i = 0; i < 120; i++) {
+            CrazyGearCatalog.GearSpec spec =
+                    CrazyGearCatalog.rollSpec(CrazyGearCatalog.Tier.HUNT_BOSS, hints[i % hints.length], rng);
+            assertHuntBossInvariants(spec);
+            names.add(spec.legacyName());
+            samples.putIfAbsent(spec.legacyName(), spec);
+            if (spec.legacyName().equals("§4§l灰燼の大剣《アシュヴァルド》")) {
+                assertEquals(Material.NETHERITE_SWORD, spec.material());
+                assertEquals(
+                        Set.of("sharpness", "sweeping_edge", "fire_aspect", "unbreaking"),
+                        enchantKeys(spec));
+            } else {
+                assertEquals("§4§l黒鉄覇王の戦兜", spec.legacyName());
+                assertEquals(Material.NETHERITE_HELMET, spec.material());
+                assertEquals(
+                        Set.of("protection", "fire_protection", "unbreaking"),
+                        enchantKeys(spec));
+            }
+        }
+        assertEquals(Set.of("§4§l灰燼の大剣《アシュヴァルド》", "§4§l黒鉄覇王の戦兜"), names);
+
+        for (CrazyGearCatalog.GearSpec spec : samples.values()) {
+            Map<String, Object> pdcValues = new HashMap<>();
+            List<ItemFlag> flags = new ArrayList<>();
+            PersistentDataContainer pdcProxy =
+                    (PersistentDataContainer)
+                            Proxy.newProxyInstance(
+                                    PersistentDataContainer.class.getClassLoader(),
+                                    new Class<?>[] {PersistentDataContainer.class},
+                                    (proxy, method, args) -> {
+                                        if ("set".equals(method.getName()) && args != null && args.length == 3) {
+                                            pdcValues.put(((NamespacedKey) args[0]).toString(), args[2]);
+                                        }
+                                        return null;
+                                    });
+            ItemMeta metaProxy =
+                    (ItemMeta)
+                            Proxy.newProxyInstance(
+                                    ItemMeta.class.getClassLoader(),
+                                    new Class<?>[] {ItemMeta.class},
+                                    (proxy, method, args) -> {
+                                        if ("getPersistentDataContainer".equals(method.getName())) {
+                                            return pdcProxy;
+                                        }
+                                        if ("addItemFlags".equals(method.getName()) && args != null && args.length == 1) {
+                                            flags.addAll(Arrays.asList((ItemFlag[]) args[0]));
+                                        }
+                                        return null;
+                                    });
+            CrazyGearCatalog.applyGearMeta(
+                    metaProxy,
+                    spec,
+                    (meta, bareKey, clamped) -> {
+                        assertTrue(CrazyGearCatalog.isSupportedEnchantKey(bareKey));
+                        return "minecraft:" + bareKey;
+                    });
+            assertEquals((byte) 1, pdcValues.get(CrazyGearCatalog.GACHA_PRIZE_PDC_KEY));
+            assertEquals("hunt_boss", pdcValues.get(CrazyGearCatalog.CRAZY_GEAR_PDC_KEY));
+            assertTrue(flags.contains(ItemFlag.HIDE_ENCHANTS));
+            assertNoCurses(spec);
+        }
+    }
+
     private static void assertHuntBossInvariants(CrazyGearCatalog.GearSpec spec) {
         assertEquals(CrazyGearCatalog.Tier.HUNT_BOSS, spec.tier());
         assertFalse(spec.curio());

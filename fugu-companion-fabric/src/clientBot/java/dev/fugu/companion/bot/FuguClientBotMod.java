@@ -38,6 +38,14 @@ public final class FuguClientBotMod implements ClientModInitializer {
                     (handler, client) -> runner.onDisconnect(client));
             return;
         }
+        if ("ashvald-boss".equals(scenario)) {
+            AshvaldBossBotScenario runner =
+                    new AshvaldBossBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
         if ("boss-models".equals(scenario)) {
             BossModelsShowcaseBotScenario runner =
                     new BossModelsShowcaseBotScenario(scenario, outDir, host, port, user);

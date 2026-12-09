@@ -1,5 +1,6 @@
 package dev.fugu.companion.fabric.client.mixin;
 
+import dev.fugu.companion.client.boss.BossRenderClientState;
 import dev.fugu.companion.client.pet.PetBackAccessoryState;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
@@ -30,7 +31,8 @@ public abstract class EntityRenderDispatcherMixin {
             CallbackInfoReturnable<Boolean> cir) {
         if (entity != null
                 && !(entity instanceof Avatar)
-                && PetBackAccessoryState.get().shouldSuppressWorldEntity(entity.getUUID())) {
+                && (PetBackAccessoryState.get().shouldSuppressWorldEntity(entity.getUUID())
+                        || BossRenderClientState.get().shouldSuppressWorldEntity(entity.getUUID()))) {
             cir.setReturnValue(false);
         }
     }
