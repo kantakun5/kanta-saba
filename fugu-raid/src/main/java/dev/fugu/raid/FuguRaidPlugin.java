@@ -30,6 +30,9 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
     private RaidLobbyGui lobbyGui;
     private RaidStatsGui statsGui;
     private RaidTacticalListener tacticalListener;
+    private RaidCompanionBridge companionBridge;
+    private RaidHubPanelProvider hubPanelProvider;
+    private boolean hubPanelRegistered;
 
     @Override
     public void onEnable() {
@@ -126,9 +129,26 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(tacticalListener, this);
         getServer().getPluginManager().registerEvents(this, this);
 
+        companionBridge =
+                new RaidCompanionBridge(
+                        this,
+                        config,
+                        world,
+                        runService,
+                        mobService,
+                        lobbyService,
+                        lobbyGui,
+                        statsStore,
+                        exchangeService,
+                        entryBillingService);
+        companionBridge.registerChannels();
+        getServer().getPluginManager().registerEvents(companionBridge, this);
+        lobbyService.addGuiRefreshHook(companionBridge::refreshIfOpen);
+
         RaidCommand command = new RaidCommand(world, runService, mobService, lobbyService, lobbyGui);
         command.bindStatsStore(statsStore);
         command.bindEncounterService(encounterService);
+        command.bindCompanionBridge(companionBridge);
         PluginCommand raid = getCommand("raid");
         if (raid == null) {
             getLogger().warning("command missing: raid");
@@ -136,6 +156,7 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
             raid.setExecutor(command);
             raid.setTabCompleter(command);
         }
+        registerHubPanel();
         int swept = sweepResidualOnEnable();
         if (bossService != null && world != null && world.raidWorldOrNull() != null) {
             swept += bossService.purgeOwnedEntities(world.raidWorldOrNull());
@@ -224,8 +245,60 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
         }
     }
 
+    private void registerHubPanel() {
+        try {
+            ClassLoader loader = FuguRaidPlugin.class.getClassLoader();
+            Class.forName("dev.fugu.api.hub.HubPanelProvider", false, loader);
+            Class.forName("dev.fugu.api.hub.HubPanelRequest", false, loader);
+            Class.forName("dev.fugu.api.hub.HubPanelView", false, loader);
+        } catch (ClassNotFoundException | LinkageError ex) {
+            getLogger().info("FuguCore HubPanelProvider not available; skipping raid companion panel");
+            return;
+        }
+        if (getServer().getPluginManager().getPlugin("FuguCore") == null) {
+            getLogger().info("FuguCore not present; skipping raid companion panel");
+            return;
+        }
+        try {
+            hubPanelProvider =
+                    new RaidHubPanelProvider(
+                            this,
+                            world,
+                            runService,
+                            mobService,
+                            lobbyService,
+                            statsStore,
+                            exchangeService,
+                            companionBridge);
+            getServer()
+                    .getServicesManager()
+                    .register(
+                            dev.fugu.api.hub.HubPanelProvider.class,
+                            hubPanelProvider,
+                            this,
+                            org.bukkit.plugin.ServicePriority.Normal);
+            hubPanelRegistered = true;
+        } catch (LinkageError ex) {
+            getLogger().info("FuguCore HubPanelProvider linkage unavailable; skipping raid companion panel");
+        }
+    }
+
     @Override
     public void onDisable() {
+        if (hubPanelRegistered && hubPanelProvider != null) {
+            try {
+                getServer()
+                        .getServicesManager()
+                        .unregister(dev.fugu.api.hub.HubPanelProvider.class, hubPanelProvider);
+            } catch (LinkageError ignored) {
+            }
+            hubPanelRegistered = false;
+            hubPanelProvider = null;
+        }
+        if (companionBridge != null) {
+            companionBridge.shutdown();
+            companionBridge = null;
+        }
         World raidWorld = world != null ? world.raidWorldOrNull() : null;
         if (runService != null) {
             runService.shutdown();

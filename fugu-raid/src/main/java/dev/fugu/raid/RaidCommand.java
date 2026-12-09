@@ -15,11 +15,15 @@ import org.bukkit.entity.Player;
 /** Fugu Raid Reborn command executor & tab completer. */
 public final class RaidCommand implements CommandExecutor, TabCompleter {
     private static final List<String> USER_SUBCOMMANDS =
-            List.of("party", "start", "join", "leave", "status");
+            List.of("party", "start", "join", "leave", "status", "ui");
     private static final List<String> ADMIN_SUBCOMMANDS =
             List.of("end", "rebuild", "map", "metrics", "test", "resetcd");
     private static final List<String> PARTY_SUBCOMMANDS =
             List.of("create", "invite", "join", "leave", "ready", "kick");
+    private static final List<String> UI_TABS_USER =
+            List.of("sortie", "party", "stats", "codex");
+    private static final List<String> UI_TABS_ADMIN =
+            List.of("sortie", "party", "stats", "codex", "op");
 
     private final RaidWorldService world;
     private final RaidRunService runService;
@@ -28,6 +32,7 @@ public final class RaidCommand implements CommandExecutor, TabCompleter {
     private final RaidLobbyGui lobbyGui;
     private volatile RaidStatsStore statsStore;
     private volatile RaidEncounterService encounterService;
+    private volatile RaidCompanionBridge companionBridge;
 
     public RaidCommand(RaidWorldService world) {
         this(world, null, null, null, null);
@@ -61,6 +66,10 @@ public final class RaidCommand implements CommandExecutor, TabCompleter {
 
     public void bindEncounterService(RaidEncounterService encounterService) {
         this.encounterService = encounterService;
+    }
+
+    public void bindCompanionBridge(RaidCompanionBridge companionBridge) {
+        this.companionBridge = companionBridge;
     }
 
     static boolean hasTestSeedPermission(boolean hasSeed, boolean isAdmin) {
@@ -221,6 +230,7 @@ public final class RaidCommand implements CommandExecutor, TabCompleter {
             return true;
         }
         switch (sub) {
+            case "ui" -> handleUiCommand(player, args);
             case "party" -> handlePartyCommand(player, args);
             case "start" -> handleStartCommand(player, args);
             case "join" -> {
@@ -303,6 +313,43 @@ public final class RaidCommand implements CommandExecutor, TabCompleter {
             default -> sendUsage(player);
         }
         return true;
+    }
+
+    private void handleUiCommand(Player player, String[] args) {
+        if (isInRaidOrActive(player)) {
+            player.sendMessage("§cレイド内では専用UIを開けません（脱出後にロビーからご利用ください）。");
+            return;
+        }
+        RaidCompanionBridge bridge = this.companionBridge;
+        if (bridge == null) {
+            player.sendMessage("§c専用レイドUI機能が有効ではありません。");
+            return;
+        }
+        int tab = 0;
+        if (args.length >= 2 && args[1] != null && !args[1].isBlank()) {
+            String rawTab = args[1].trim().toLowerCase(Locale.ROOT);
+            switch (rawTab) {
+                case "sortie", "0" -> tab = 0;
+                case "party", "1" -> tab = 1;
+                case "stats", "2" -> tab = 2;
+                case "codex", "3" -> tab = 3;
+                case "op", "4" -> {
+                    if (!player.hasPermission("fugu.raid.admin")) {
+                        player.sendMessage("§cOPのみ");
+                        return;
+                    }
+                    tab = 4;
+                }
+                default -> {
+                    player.sendMessage(
+                            "§e使い方: /raid ui [sortie|party|stats|codex"
+                                    + (player.hasPermission("fugu.raid.admin") ? "|op" : "")
+                                    + "]");
+                    return;
+                }
+            }
+        }
+        bridge.open(player, tab);
     }
 
     private void handleStartCommand(Player player, String[] args) {
@@ -606,6 +653,13 @@ public final class RaidCommand implements CommandExecutor, TabCompleter {
                 if (lobbyGui != null) {
                     lobbyGui.refreshIfViewing(online.getUniqueId());
                 }
+                RaidCompanionBridge bridge = this.companionBridge;
+                if (bridge != null) {
+                    bridge.refreshIfOpen(
+                            online.getUniqueId(),
+                            "管理者によりクールダウンがリセットされました",
+                            "info");
+                }
             }
         } else {
             sender.sendMessage("§e" + resolvedName + " にリセット対象のクールダウン記録はありません。");
@@ -615,9 +669,9 @@ public final class RaidCommand implements CommandExecutor, TabCompleter {
     private static void sendUsage(Player player) {
         if (player.hasPermission("fugu.raid.admin")) {
             player.sendMessage(
-                    "§e/raid <party|start|join|leave|status|end|rebuild|map|metrics|test|resetcd>");
+                    "§e/raid <party|start|join|leave|status|ui|end|rebuild|map|metrics|test|resetcd>");
         } else {
-            player.sendMessage("§e/raid <party|start|join|leave|status>");
+            player.sendMessage("§e/raid <party|start|join|leave|status|ui>");
         }
     }
 
@@ -694,6 +748,17 @@ public final class RaidCommand implements CommandExecutor, TabCompleter {
             String prefix = args[0] == null ? "" : args[0].toLowerCase(Locale.ROOT);
             List<String> out = new ArrayList<>();
             for (String option : tabOptions(isAdmin)) {
+                if (option.startsWith(prefix)) {
+                    out.add(option);
+                }
+            }
+            return out;
+        }
+        if (args.length == 2 && "ui".equalsIgnoreCase(args[0])) {
+            String prefix = args[1] == null ? "" : args[1].toLowerCase(Locale.ROOT);
+            List<String> source = isAdmin ? UI_TABS_ADMIN : UI_TABS_USER;
+            List<String> out = new ArrayList<>();
+            for (String option : source) {
                 if (option.startsWith(prefix)) {
                     out.add(option);
                 }

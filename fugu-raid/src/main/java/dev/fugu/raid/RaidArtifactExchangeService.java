@@ -123,15 +123,28 @@ public final class RaidArtifactExchangeService {
         return new AppraisalSummary(count, totalMinor, coins, overflow);
     }
 
+    public boolean isInFlight(UUID playerId) {
+        return playerId != null && inFlight.containsKey(playerId);
+    }
+
     public void exchangeAllExtracted(Player player) {
-        if (player == null) return;
+        exchangeAllExtracted(player, null);
+    }
+
+    public void exchangeAllExtracted(Player player, Runnable onComplete) {
+        if (player == null) {
+            runOnMainSafe(onComplete);
+            return;
+        }
         UUID uuid = player.getUniqueId();
         if (worldService.isInRaid(player) || runService.isActiveParticipant(uuid)) {
             player.sendMessage("§cレイド内では鑑定換金できません（脱出後にロビーからご利用ください）。");
+            runOnMainSafe(onComplete);
             return;
         }
         if (inFlight.putIfAbsent(uuid, Boolean.TRUE) != null) {
             player.sendMessage("§e換金処理中です…");
+            runOnMainSafe(onComplete);
             return;
         }
         boolean asyncDispatched = false;
@@ -227,16 +240,22 @@ public final class RaidArtifactExchangeService {
                         }
                     } finally {
                         inFlight.remove(uuid);
+                        runCallbackInline(onComplete);
                     }
                 };
-                if (plugin.isEnabled()
-                        && Bukkit.getServer() != null
-                        && Bukkit.getScheduler() != null
-                        && !Bukkit.isPrimaryThread()) {
-                    Bukkit.getScheduler().runTask(plugin, finish);
-                } else {
-                    finish.run();
+                if (Bukkit.getServer() == null) {
+                    inFlight.remove(uuid);
+                    return;
                 }
+                if (!Bukkit.isPrimaryThread()) {
+                    if (plugin.isEnabled() && Bukkit.getScheduler() != null) {
+                        Bukkit.getScheduler().runTask(plugin, finish);
+                    } else {
+                        inFlight.remove(uuid);
+                    }
+                    return;
+                }
+                finish.run();
             });
         } catch (ArithmeticException ex) {
             if (!consumed.isEmpty()) {
@@ -246,7 +265,32 @@ public final class RaidArtifactExchangeService {
         } finally {
             if (!asyncDispatched) {
                 inFlight.remove(uuid);
+                runOnMainSafe(onComplete);
             }
+        }
+    }
+
+    private void runOnMainSafe(Runnable callback) {
+        if (callback == null || Bukkit.getServer() == null) {
+            return;
+        }
+        if (!Bukkit.isPrimaryThread()) {
+            if (plugin.isEnabled() && Bukkit.getScheduler() != null) {
+                Bukkit.getScheduler().runTask(plugin, () -> runCallbackInline(callback));
+            }
+            return;
+        }
+        runCallbackInline(callback);
+    }
+
+    private void runCallbackInline(Runnable callback) {
+        if (callback == null) {
+            return;
+        }
+        try {
+            callback.run();
+        } catch (Throwable ex) {
+            logger.log(Level.WARNING, "RaidArtifactExchangeService onComplete error", ex);
         }
     }
 

@@ -122,6 +122,10 @@ public final class RaidRunSession {
         return pendingStarters.add(uuid);
     }
 
+    public synchronized boolean isPendingStarter(UUID uuid) {
+        return uuid != null && state == RaidRunState.STARTING && pendingStarters.contains(uuid);
+    }
+
     public synchronized boolean removePendingStarter(UUID uuid) {
         return uuid != null && pendingStarters.remove(uuid);
     }
