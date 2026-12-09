@@ -19,7 +19,17 @@ commands:
       - poker
       - daifugo
       - roulette
-    usage: /lounge [menu|classic|buy|play|card|poker|roulette|stats|ranking|remove|admin give|help]
+      - blackjack
+    usage: /lounge [menu|classic|buy|play|card|poker|roulette|blackjack|cointoss|stats|ranking|remove|admin give|help]
+    permission: fugu.lounge.use
+    permission-message: 権限がありません
+  cointoss:
+    description: 目の前のプレイヤーへ3Dコイントス対戦を仕掛ける (0〜50,000コイン・1本勝負/BO3)
+    aliases:
+      - ct
+      - toss
+      - coinflip
+    usage: /cointoss [<相手> [賭け金] [表|裏] [1|3] | accept | decline | cancel | solo]
     permission: fugu.lounge.use
     permission-message: 権限がありません
 permissions:
