@@ -12,8 +12,10 @@ import org.bukkit.plugin.ServicePriority;
 final class JobsHubPanelBridge {
     private JobsHubPanelBridge() {}
 
-    static Runnable register(JobsBridgePlugin plugin, JobsTaxSettings taxSettings) {
-        JobsTaxHubPanelProvider taxProvider = new JobsTaxHubPanelProvider(plugin, taxSettings);
+    static Runnable register(
+            JobsBridgePlugin plugin, JobsTaxSettings taxSettings, TreasuryService treasuryService) {
+        JobsTaxHubPanelProvider taxProvider =
+                new JobsTaxHubPanelProvider(plugin, taxSettings, treasuryService);
         JobsOpHubPanelProvider opProvider = new JobsOpHubPanelProvider(plugin);
         plugin.getServer().getPluginManager().registerEvents(opProvider, plugin);
         var services = Bukkit.getServicesManager();

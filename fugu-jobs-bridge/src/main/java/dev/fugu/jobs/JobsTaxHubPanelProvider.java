@@ -41,14 +41,29 @@ public final class JobsTaxHubPanelProvider implements HubPanelProvider {
 
     private final RuntimePort runtime;
     private final JobsTaxSettings settings;
+    private final TreasuryService treasuryService;
 
     public JobsTaxHubPanelProvider(JavaPlugin plugin, JobsTaxSettings settings) {
-        this(new BukkitRuntimePort(Objects.requireNonNull(plugin, "plugin")), settings);
+        this(plugin, settings, null);
+    }
+
+    public JobsTaxHubPanelProvider(
+            JavaPlugin plugin, JobsTaxSettings settings, TreasuryService treasuryService) {
+        this(
+                new BukkitRuntimePort(Objects.requireNonNull(plugin, "plugin")),
+                settings,
+                treasuryService);
     }
 
     JobsTaxHubPanelProvider(RuntimePort runtime, JobsTaxSettings settings) {
+        this(runtime, settings, null);
+    }
+
+    JobsTaxHubPanelProvider(
+            RuntimePort runtime, JobsTaxSettings settings, TreasuryService treasuryService) {
         this.runtime = Objects.requireNonNull(runtime, "runtime");
         this.settings = Objects.requireNonNull(settings, "settings");
+        this.treasuryService = treasuryService;
     }
 
     @Override
@@ -88,9 +103,28 @@ public final class JobsTaxHubPanelProvider implements HubPanelProvider {
                                                 income.get(playerKey, day);
                                         Instant rollover = income.nextRollover(now);
                                         Duration untilReset = Duration.between(now, rollover);
+                                        java.util.OptionalLong treasuryBal =
+                                                treasuryService != null
+                                                        ? treasuryService.readBalanceSync()
+                                                        : java.util.OptionalLong.empty();
+                                        long goalMinor =
+                                                treasuryService != null
+                                                        ? treasuryService.settings().goalMinor()
+                                                        : TreasurySettings.defaults(settings.scale())
+                                                                .goalMinor();
+                                        java.util.Optional<TreasuryStateStore.ActiveBoost> boost =
+                                                treasuryService != null
+                                                        ? treasuryService.activeBoost()
+                                                        : java.util.Optional.empty();
                                         future.complete(
                                                 JobsTaxPanelBuilder.buildView(
-                                                        settings, snap, untilReset));
+                                                        settings,
+                                                        snap,
+                                                        untilReset,
+                                                        treasuryBal,
+                                                        goalMinor,
+                                                        boost,
+                                                        now.toEpochMilli()));
                                     } catch (Throwable ex) {
                                         runtime.warn(
                                                 "tax panel read failed: "

@@ -302,7 +302,8 @@ public final class TreasuryService {
                     new ActionOutcome(false, "別の国庫還元が実行中です。完了を待ってください", 0L, 0));
         }
         CompletableFuture<ActionOutcome> out = new CompletableFuture<>();
-        runtime.scheduleAsync(
+        try {
+            runtime.scheduleAsync(
                 () -> {
                     try {
                         CurrencyService currency = runtime.currencyService();
@@ -408,6 +409,10 @@ public final class TreasuryService {
                         out.complete(new ActionOutcome(false, "国庫配当処理中にエラーが発生しました", 0L, 0));
                     }
                 });
+        } catch (RuntimeException ex) {
+            payoutInFlight.set(false);
+            out.complete(new ActionOutcome(false, "国庫配当処理の起動に失敗しました", 0L, 0));
+        }
         return out;
     }
 
@@ -436,11 +441,6 @@ public final class TreasuryService {
                             "時間は 1 〜 " + treasurySettings.maxBoostDurationMinutes() + " 分の範囲で指定してください",
                             0L,
                             0));
-        }
-        long now = clockMs.getAsLong();
-        if (stateStore.activeBoost(now).isPresent()) {
-            return CompletableFuture.completedFuture(
-                    new ActionOutcome(false, "すでに国庫ブースト発動中です（終了するには /treasury boost stop）", 0L, 0));
         }
         CompletableFuture<ActionOutcome> out = new CompletableFuture<>();
         runtime.scheduleAsync(
@@ -521,7 +521,7 @@ public final class TreasuryService {
                         + " / 予算 "
                         + JobsTaxMessages.coins(b.budgetMinor(), scale())
                         + " ふぐコイン、残額は国庫に保持）";
-        runtime.broadcast(msg);
+        runtime.scheduleSync(() -> runtime.broadcast(msg));
         return new ActionOutcome(true, msg, b.spentMinor(), 1);
     }
 
@@ -628,79 +628,105 @@ public final class TreasuryService {
             return CompletableFuture.completedFuture(
                     new ActionOutcome(false, "国庫口座自身には送金できません", 0L, 0));
         }
+        if (!payoutInFlight.compareAndSet(false, true)) {
+            return CompletableFuture.completedFuture(
+                    new ActionOutcome(false, "別の国庫還元が実行中です。完了を待ってください", 0L, 0));
+        }
+        AtomicBoolean released = new AtomicBoolean(false);
+        Runnable release =
+                () -> {
+                    if (released.compareAndSet(false, true)) {
+                        payoutInFlight.set(false);
+                    }
+                };
         String shownName = (targetName == null || targetName.isBlank()) ? targetId.toString() : targetName;
         String cleanNote = (note == null || note.isBlank()) ? "イベント還元" : note.trim();
         CompletableFuture<ActionOutcome> out = new CompletableFuture<>();
-        runtime.scheduleAsync(
-                () -> {
-                    try {
-                        CurrencyService currency = runtime.currencyService();
-                        Optional<ControlContext> ctxOpt = activeContext();
-                        if (currency == null || ctxOpt.isEmpty()) {
-                            out.complete(new ActionOutcome(false, "FuguCore が ACTIVE ではないため実行できません", 0L, 0));
-                            return;
+        try {
+            runtime.scheduleAsync(
+                    () -> {
+                        boolean handedOff = false;
+                        try {
+                            CurrencyService currency = runtime.currencyService();
+                            Optional<ControlContext> ctxOpt = activeContext();
+                            if (currency == null || ctxOpt.isEmpty()) {
+                                out.complete(new ActionOutcome(false, "FuguCore が ACTIVE ではないため実行できません", 0L, 0));
+                                return;
+                            }
+                            OptionalLong balOpt = readBalanceSync();
+                            if (balOpt.isEmpty() || balOpt.getAsLong() < amountMinor) {
+                                long have = balOpt.orElse(0L);
+                                out.complete(
+                                        new ActionOutcome(
+                                                false,
+                                                "国庫残高不足（現在 "
+                                                        + JobsTaxMessages.coins(have, scale())
+                                                        + " / 必要 "
+                                                        + JobsTaxMessages.coins(amountMinor, scale())
+                                                        + " ふぐコイン）",
+                                                0L,
+                                                0));
+                                return;
+                            }
+                            String key =
+                                    "treasury-grant-"
+                                            + clockMs.getAsLong()
+                                            + "-"
+                                            + runSeq.incrementAndGet();
+                            currency
+                                    .transferAsync(
+                                            new CurrencyService.TransferRequest(
+                                                    new IdempotencyKey(key),
+                                                    new PlayerId(taxSettings.treasuryId().toString()),
+                                                    new PlayerId(targetId.toString()),
+                                                    Money.ofMinor(currencyId, amountMinor),
+                                                    ctxOpt.get(),
+                                                    "treasury_event_grant"))
+                                    .whenComplete(
+                                            (res, err) -> {
+                                                try {
+                                                    boolean ok =
+                                                            err == null
+                                                                    && res != null
+                                                                    && res.errorCode() == FuguErrorCode.OK;
+                                                    if (!ok) {
+                                                        out.complete(new ActionOutcome(false, "国庫からの送金に失敗しました", 0L, 0));
+                                                        return;
+                                                    }
+                                                    stateStore.recordRedemption(
+                                                            clockMs.getAsLong(),
+                                                            "EVENT",
+                                                            amountMinor,
+                                                            shownName + "（" + cleanNote + "）",
+                                                            actorName);
+                                                    String msg =
+                                                            "§6[国庫還元] §f"
+                                                                    + shownName
+                                                                    + " §eへ国庫から §a"
+                                                                    + JobsTaxMessages.coins(amountMinor, scale())
+                                                                    + " ふぐコイン§eを支給しました（"
+                                                                    + cleanNote
+                                                                    + "）";
+                                                    runtime.scheduleSync(() -> runtime.broadcast(msg));
+                                                    out.complete(new ActionOutcome(true, msg, amountMinor, 1));
+                                                } finally {
+                                                    release.run();
+                                                }
+                                            });
+                            handedOff = true;
+                        } catch (RuntimeException ex) {
+                            runtime.logger().log(Level.WARNING, "treasury grant failed", ex);
+                            out.complete(new ActionOutcome(false, "国庫支給処理中にエラーが発生しました", 0L, 0));
+                        } finally {
+                            if (!handedOff) {
+                                release.run();
+                            }
                         }
-                        OptionalLong balOpt = readBalanceSync();
-                        if (balOpt.isEmpty() || balOpt.getAsLong() < amountMinor) {
-                            long have = balOpt.orElse(0L);
-                            out.complete(
-                                    new ActionOutcome(
-                                            false,
-                                            "国庫残高不足（現在 "
-                                                    + JobsTaxMessages.coins(have, scale())
-                                                    + " / 必要 "
-                                                    + JobsTaxMessages.coins(amountMinor, scale())
-                                                    + " ふぐコイン）",
-                                            0L,
-                                            0));
-                            return;
-                        }
-                        String key =
-                                "treasury-grant-"
-                                        + clockMs.getAsLong()
-                                        + "-"
-                                        + runSeq.incrementAndGet();
-                        currency
-                                .transferAsync(
-                                        new CurrencyService.TransferRequest(
-                                                new IdempotencyKey(key),
-                                                new PlayerId(taxSettings.treasuryId().toString()),
-                                                new PlayerId(targetId.toString()),
-                                                Money.ofMinor(currencyId, amountMinor),
-                                                ctxOpt.get(),
-                                                "treasury_event_grant"))
-                                .whenComplete(
-                                        (res, err) -> {
-                                            boolean ok =
-                                                    err == null
-                                                            && res != null
-                                                            && res.errorCode() == FuguErrorCode.OK;
-                                            if (!ok) {
-                                                out.complete(new ActionOutcome(false, "国庫からの送金に失敗しました", 0L, 0));
-                                                return;
-                                            }
-                                            stateStore.recordRedemption(
-                                                    clockMs.getAsLong(),
-                                                    "EVENT",
-                                                    amountMinor,
-                                                    shownName + "（" + cleanNote + "）",
-                                                    actorName);
-                                            String msg =
-                                                    "§6[国庫還元] §f"
-                                                            + shownName
-                                                            + " §eへ国庫から §a"
-                                                            + JobsTaxMessages.coins(amountMinor, scale())
-                                                            + " ふぐコイン§eを支給しました（"
-                                                            + cleanNote
-                                                            + "）";
-                                            runtime.scheduleSync(() -> runtime.broadcast(msg));
-                                            out.complete(new ActionOutcome(true, msg, amountMinor, 1));
-                                        });
-                    } catch (RuntimeException ex) {
-                        runtime.logger().log(Level.WARNING, "treasury grant failed", ex);
-                        out.complete(new ActionOutcome(false, "国庫支給処理中にエラーが発生しました", 0L, 0));
-                    }
-                });
+                    });
+        } catch (RuntimeException ex) {
+            release.run();
+            out.complete(new ActionOutcome(false, "国庫支給処理の起動に失敗しました", 0L, 0));
+        }
         return out;
     }
 
@@ -710,132 +736,159 @@ public final class TreasuryService {
             return CompletableFuture.completedFuture(
                     new ActionOutcome(false, "焼却額は正の金額を指定してください", 0L, 0));
         }
+        if (!payoutInFlight.compareAndSet(false, true)) {
+            return CompletableFuture.completedFuture(
+                    new ActionOutcome(false, "別の国庫還元が実行中です。完了を待ってください", 0L, 0));
+        }
+        AtomicBoolean released = new AtomicBoolean(false);
+        Runnable release =
+                () -> {
+                    if (released.compareAndSet(false, true)) {
+                        payoutInFlight.set(false);
+                    }
+                };
         String cleanNote = (note == null || note.isBlank()) ? "インフレ調整" : note.trim();
         CompletableFuture<ActionOutcome> out = new CompletableFuture<>();
-        runtime.scheduleAsync(
-                () -> {
-                    try {
-                        CurrencyService currency = runtime.currencyService();
-                        Optional<ControlContext> ctxOpt = activeContext();
-                        if (currency == null || ctxOpt.isEmpty()) {
-                            out.complete(new ActionOutcome(false, "FuguCore が ACTIVE ではないため実行できません", 0L, 0));
-                            return;
+        try {
+            runtime.scheduleAsync(
+                    () -> {
+                        boolean handedOff = false;
+                        try {
+                            CurrencyService currency = runtime.currencyService();
+                            Optional<ControlContext> ctxOpt = activeContext();
+                            if (currency == null || ctxOpt.isEmpty()) {
+                                out.complete(new ActionOutcome(false, "FuguCore が ACTIVE ではないため実行できません", 0L, 0));
+                                return;
+                            }
+                            OptionalLong balOpt = readBalanceSync();
+                            if (balOpt.isEmpty() || balOpt.getAsLong() < amountMinor) {
+                                long have = balOpt.orElse(0L);
+                                out.complete(
+                                        new ActionOutcome(
+                                                false,
+                                                "国庫残高不足（現在 "
+                                                        + JobsTaxMessages.coins(have, scale())
+                                                        + " / 焼却 "
+                                                        + JobsTaxMessages.coins(amountMinor, scale())
+                                                        + " ふぐコイン）",
+                                                0L,
+                                                0));
+                                return;
+                            }
+                            String key =
+                                    "treasury-burn-"
+                                            + clockMs.getAsLong()
+                                            + "-"
+                                            + runSeq.incrementAndGet();
+                            currency
+                                    .postSinkChargeAsync(
+                                            new CurrencyService.PostingRequest(
+                                                    new IdempotencyKey(key),
+                                                    new PlayerId(taxSettings.treasuryId().toString()),
+                                                    UNUSED_SINK,
+                                                    Money.ofMinor(currencyId, amountMinor),
+                                                    ctxOpt.get(),
+                                                    "treasury_burn"))
+                                    .whenComplete(
+                                            (res, err) -> {
+                                                try {
+                                                    boolean ok =
+                                                            err == null
+                                                                    && res != null
+                                                                    && res.errorCode() == FuguErrorCode.OK;
+                                                    if (!ok) {
+                                                        out.complete(new ActionOutcome(false, "国庫焼却に失敗しました", 0L, 0));
+                                                        return;
+                                                    }
+                                                    stateStore.recordRedemption(
+                                                            clockMs.getAsLong(),
+                                                            "BURN",
+                                                            amountMinor,
+                                                            cleanNote,
+                                                            actorName);
+                                                    String msg =
+                                                            "§6[国庫調整] §e国庫から "
+                                                                    + JobsTaxMessages.coins(amountMinor, scale())
+                                                                    + " ふぐコインを焼却しました（"
+                                                                    + cleanNote
+                                                                    + "）";
+                                                    out.complete(new ActionOutcome(true, msg, amountMinor, 1));
+                                                } finally {
+                                                    release.run();
+                                                }
+                                            });
+                            handedOff = true;
+                        } catch (RuntimeException ex) {
+                            runtime.logger().log(Level.WARNING, "treasury burn failed", ex);
+                            out.complete(new ActionOutcome(false, "国庫焼却処理中にエラーが発生しました", 0L, 0));
+                        } finally {
+                            if (!handedOff) {
+                                release.run();
+                            }
                         }
-                        OptionalLong balOpt = readBalanceSync();
-                        if (balOpt.isEmpty() || balOpt.getAsLong() < amountMinor) {
-                            long have = balOpt.orElse(0L);
-                            out.complete(
-                                    new ActionOutcome(
-                                            false,
-                                            "国庫残高不足（現在 "
-                                                    + JobsTaxMessages.coins(have, scale())
-                                                    + " / 焼却 "
-                                                    + JobsTaxMessages.coins(amountMinor, scale())
-                                                    + " ふぐコイン）",
-                                            0L,
-                                            0));
-                            return;
-                        }
-                        String key =
-                                "treasury-burn-"
-                                        + clockMs.getAsLong()
-                                        + "-"
-                                        + runSeq.incrementAndGet();
-                        currency
-                                .postSinkChargeAsync(
-                                        new CurrencyService.PostingRequest(
-                                                new IdempotencyKey(key),
-                                                new PlayerId(taxSettings.treasuryId().toString()),
-                                                UNUSED_SINK,
-                                                Money.ofMinor(currencyId, amountMinor),
-                                                ctxOpt.get(),
-                                                "treasury_burn"))
-                                .whenComplete(
-                                        (res, err) -> {
-                                            boolean ok =
-                                                    err == null
-                                                            && res != null
-                                                            && res.errorCode() == FuguErrorCode.OK;
-                                            if (!ok) {
-                                                out.complete(new ActionOutcome(false, "国庫焼却に失敗しました", 0L, 0));
-                                                return;
-                                            }
-                                            stateStore.recordRedemption(
-                                                    clockMs.getAsLong(),
-                                                    "BURN",
-                                                    amountMinor,
-                                                    cleanNote,
-                                                    actorName);
-                                            String msg =
-                                                    "§6[国庫調整] §e国庫から "
-                                                            + JobsTaxMessages.coins(amountMinor, scale())
-                                                            + " ふぐコインを焼却しました（"
-                                                            + cleanNote
-                                                            + "）";
-                                            out.complete(new ActionOutcome(true, msg, amountMinor, 1));
-                                        });
-                    } catch (RuntimeException ex) {
-                        runtime.logger().log(Level.WARNING, "treasury burn failed", ex);
-                        out.complete(new ActionOutcome(false, "国庫焼却処理中にエラーが発生しました", 0L, 0));
-                    }
-                });
+                    });
+        } catch (RuntimeException ex) {
+            release.run();
+            out.complete(new ActionOutcome(false, "国庫焼却処理の起動に失敗しました", 0L, 0));
+        }
         return out;
     }
 
     /** Optional periodic auto-trigger when treasury reaches configured threshold + cooldown. */
     public void checkAutoTrigger() {
-        TreasuryStateStore.AutoTriggerState auto = stateStore.autoState();
-        if (!auto.enabled()) {
-            return;
-        }
-        long now = clockMs.getAsLong();
-        long cooldownMs = treasurySettings.autoCooldownMinutes() * 60_000L;
-        if (auto.lastTriggeredAtMs() > 0L && now - auto.lastTriggeredAtMs() < cooldownMs) {
-            return;
-        }
-        if (auto.mode() == TreasurySettings.AutoMode.BOOST && stateStore.activeBoost(now).isPresent()) {
-            return;
-        }
-        if (auto.mode() == TreasurySettings.AutoMode.DIVIDEND && runtime.onlinePlayers().isEmpty()) {
-            return;
-        }
-        readBalanceAsync()
-                .thenAccept(
-                        balOpt -> {
-                            if (balOpt.isEmpty() || balOpt.getAsLong() < auto.thresholdMinor()) {
-                                return;
-                            }
-                            long balance = balOpt.getAsLong();
-                            runtime.scheduleSync(
-                                    () -> {
-                                        TreasuryStateStore.AutoTriggerState latest = stateStore.autoState();
-                                        long triggerNow = clockMs.getAsLong();
-                                        if (!latest.enabled()
-                                                || (latest.lastTriggeredAtMs() > 0L
-                                                        && triggerNow - latest.lastTriggeredAtMs() < cooldownMs)) {
-                                            return;
-                                        }
-                                        if (latest.mode() == TreasurySettings.AutoMode.DIVIDEND) {
-                                            if (runtime.onlinePlayers().isEmpty()) {
-                                                return;
-                                            }
-                                            stateStore.markAutoTriggered(triggerNow);
-                                            executeDividend(
-                                                    "auto",
-                                                    Math.min(balance, treasurySettings.defaultDividendMinor()));
-                                        } else {
-                                            if (stateStore.activeBoost(triggerNow).isPresent()) {
-                                                return;
-                                            }
-                                            stateStore.markAutoTriggered(triggerNow);
-                                            activateBoost(
-                                                    "auto",
-                                                    Math.min(balance, treasurySettings.defaultBoostBudgetMinor()),
-                                                    treasurySettings.defaultBoostBonusBps(),
-                                                    treasurySettings.defaultBoostDurationMinutes());
-                                        }
-                                    });
-                        });
+        boolean hasOnlinePlayers = !runtime.onlinePlayers().isEmpty();
+        runtime.scheduleAsync(
+                () -> {
+                    TreasuryStateStore.AutoTriggerState auto = stateStore.autoState();
+                    if (!auto.enabled()) {
+                        return;
+                    }
+                    long now = clockMs.getAsLong();
+                    long cooldownMs = treasurySettings.autoCooldownMinutes() * 60_000L;
+                    if (auto.lastTriggeredAtMs() > 0L && now - auto.lastTriggeredAtMs() < cooldownMs) {
+                        return;
+                    }
+                    if (auto.mode() == TreasurySettings.AutoMode.BOOST
+                            && stateStore.activeBoost(now).isPresent()) {
+                        return;
+                    }
+                    if (auto.mode() == TreasurySettings.AutoMode.DIVIDEND && !hasOnlinePlayers) {
+                        return;
+                    }
+                    OptionalLong balOpt = readBalanceSync();
+                    if (balOpt.isEmpty() || balOpt.getAsLong() < auto.thresholdMinor()) {
+                        return;
+                    }
+                    long balance = balOpt.getAsLong();
+                    TreasuryStateStore.AutoTriggerState latest = stateStore.autoState();
+                    long triggerNow = clockMs.getAsLong();
+                    if (!latest.enabled()
+                            || (latest.lastTriggeredAtMs() > 0L
+                                    && triggerNow - latest.lastTriggeredAtMs() < cooldownMs)) {
+                        return;
+                    }
+                    if (latest.mode() == TreasurySettings.AutoMode.DIVIDEND) {
+                        stateStore.markAutoTriggered(triggerNow);
+                        runtime.scheduleSync(
+                                () -> {
+                                    if (!runtime.onlinePlayers().isEmpty()) {
+                                        executeDividend(
+                                                "auto",
+                                                Math.min(balance, treasurySettings.defaultDividendMinor()));
+                                    }
+                                });
+                    } else {
+                        if (stateStore.activeBoost(triggerNow).isPresent()) {
+                            return;
+                        }
+                        stateStore.markAutoTriggered(triggerNow);
+                        activateBoost(
+                                "auto",
+                                Math.min(balance, treasurySettings.defaultBoostBudgetMinor()),
+                                treasurySettings.defaultBoostBonusBps(),
+                                treasurySettings.defaultBoostDurationMinutes());
+                    }
+                });
     }
 
     private Optional<ControlContext> activeContext() {

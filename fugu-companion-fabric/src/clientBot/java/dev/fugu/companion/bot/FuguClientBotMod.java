@@ -30,6 +30,14 @@ public final class FuguClientBotMod implements ClientModInitializer {
                 host,
                 port,
                 user);
+        if ("b188-ui".equals(scenario)) {
+            B188UiBotScenario runner =
+                    new B188UiBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
         if ("b202-forge-ui".equals(scenario)) {
             B202ForgeUiBotScenario runner =
                     new B202ForgeUiBotScenario(scenario, outDir, host, port, user);

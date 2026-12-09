@@ -15,10 +15,17 @@ import org.jetbrains.annotations.NotNull;
 public final class TreasuryCommand implements TabCompleter {
     private final JavaPlugin plugin;
     private final TreasuryService service;
+    private final TreasuryCompanionBridge companionBridge;
 
     public TreasuryCommand(JavaPlugin plugin, TreasuryService service) {
+        this(plugin, service, null);
+    }
+
+    TreasuryCommand(
+            JavaPlugin plugin, TreasuryService service, TreasuryCompanionBridge companionBridge) {
         this.plugin = plugin;
         this.service = service;
+        this.companionBridge = companionBridge;
     }
 
     public boolean handle(CommandSender sender, String[] args) {
@@ -26,20 +33,70 @@ public final class TreasuryCommand implements TabCompleter {
             sender.sendMessage("国庫サービスが準備できていません");
             return true;
         }
+        if ((args == null || args.length == 0)
+                && sender instanceof Player player
+                && companionBridge != null
+                && companionBridge.isCompanionCapable(player)) {
+            companionBridge.open(player, TreasuryWireCodec.TAB_OVERVIEW);
+            return true;
+        }
         String sub = (args == null || args.length == 0) ? "status" : args[0].toLowerCase(Locale.ROOT);
         return switch (sub) {
-            case "status", "info", "確認" -> showStatus(sender);
-            case "history", "履歴" -> showHistory(sender);
+            case "ui", "gui" -> openCompanionTab(sender, TreasuryWireCodec.TAB_OVERVIEW);
+            case "classic", "chat" -> toggleClassic(sender);
+            case "admin", "管理" -> openCompanionTab(sender, TreasuryWireCodec.TAB_ADMIN);
+            case "status", "info", "確認" -> {
+                if (sender instanceof Player player
+                        && companionBridge != null
+                        && companionBridge.isCompanionCapable(player)
+                        && (args == null || args.length <= 1 || !"chat".equalsIgnoreCase(args[1]))) {
+                    companionBridge.open(player, TreasuryWireCodec.TAB_OVERVIEW);
+                    yield true;
+                }
+                yield showStatus(sender);
+            }
+            case "history", "履歴" -> {
+                if (sender instanceof Player player
+                        && companionBridge != null
+                        && companionBridge.isCompanionCapable(player)) {
+                    companionBridge.open(player, TreasuryWireCodec.TAB_HISTORY);
+                    yield true;
+                }
+                yield showHistory(sender);
+            }
             case "dividend", "配当" -> handleDividend(sender, args);
             case "boost", "ブースト" -> handleBoost(sender, args);
             case "grant", "event", "支給" -> handleGrant(sender, args);
             case "burn", "焼却" -> handleBurn(sender, args);
             case "auto", "自動" -> handleAuto(sender, args);
             default -> {
-                sender.sendMessage("使い方: /treasury [status|history|dividend|boost|grant|burn|auto]");
+                sender.sendMessage("使い方: /treasury [status|history|classic|dividend|boost|grant|burn|auto]");
                 yield true;
             }
         };
+    }
+
+    private boolean openCompanionTab(CommandSender sender, String tab) {
+        if (sender instanceof Player player && companionBridge != null && companionBridge.isCompanionCapable(player)) {
+            companionBridge.open(player, tab);
+            return true;
+        }
+        return showStatus(sender);
+    }
+
+    private boolean toggleClassic(CommandSender sender) {
+        if (sender instanceof Player player && companionBridge != null) {
+            boolean classicNow = companionBridge.toggleClassic(player);
+            player.sendMessage(
+                    classicNow
+                            ? "国庫・税をチャット表示モードに切り替えました（もう一度 /treasury classic で専用UIに戻せます）"
+                            : "国庫・税を Companion 専用UIモードに戻しました");
+            if (!classicNow && companionBridge.isCompanionCapable(player)) {
+                companionBridge.open(player, TreasuryWireCodec.TAB_OVERVIEW);
+                return true;
+            }
+        }
+        return showStatus(sender);
     }
 
     private boolean showStatus(CommandSender sender) {
@@ -47,11 +104,15 @@ public final class TreasuryCommand implements TabCompleter {
         service.readBalanceAsync()
                 .thenAccept(
                         balOpt ->
-                                runSync(
+                                runAsync(
                                         () -> {
-                                            for (String line : service.buildStatusLines(balOpt, isAdmin)) {
-                                                sender.sendMessage(line);
-                                            }
+                                            List<String> lines = service.buildStatusLines(balOpt, isAdmin);
+                                            runSync(
+                                                    () -> {
+                                                        for (String line : lines) {
+                                                            sender.sendMessage(line);
+                                                        }
+                                                    });
                                         }));
         return true;
     }
@@ -105,10 +166,17 @@ public final class TreasuryCommand implements TabCompleter {
             return true;
         }
         if (args.length >= 2 && ("stop".equalsIgnoreCase(args[1]) || "off".equalsIgnoreCase(args[1]))) {
-            TreasuryService.ActionOutcome res = service.stopBoost(sender.getName());
-            if (!res.ok() || !(sender instanceof Player)) {
-                sender.sendMessage((res.ok() ? "" : "§c") + res.message());
-            }
+            String actor = sender.getName();
+            runAsync(
+                    () -> {
+                        TreasuryService.ActionOutcome res = service.stopBoost(actor);
+                        runSync(
+                                () -> {
+                                    if (!res.ok() || !(sender instanceof Player)) {
+                                        sender.sendMessage((res.ok() ? "" : "§c") + res.message());
+                                    }
+                                });
+                    });
             return true;
         }
         TreasurySettings cfg = service.settings();
@@ -248,17 +316,32 @@ public final class TreasuryCommand implements TabCompleter {
                 return true;
             }
         }
-        TreasuryStateStore.AutoTriggerState updated =
-                service.stateStore().updateAutoState(enable, mode, threshold);
-        sender.sendMessage(
-                "§a自動還元を更新しました: "
-                        + (updated.enabled() ? "ON" : "OFF")
-                        + " / 方式="
-                        + updated.mode().label()
-                        + " / 閾値="
-                        + JobsTaxMessages.coins(updated.thresholdMinor(), service.scale())
-                        + " ふぐコイン");
+        final TreasurySettings.AutoMode finalMode = mode;
+        final long finalThreshold = threshold;
+        runAsync(
+                () -> {
+                    TreasuryStateStore.AutoTriggerState updated =
+                            service.stateStore().updateAutoState(enable, finalMode, finalThreshold);
+                    runSync(
+                            () ->
+                                    sender.sendMessage(
+                                            "§a自動還元を更新しました: "
+                                                    + (updated.enabled() ? "ON" : "OFF")
+                                                    + " / 方式="
+                                                    + updated.mode().label()
+                                                    + " / 閾値="
+                                                    + JobsTaxMessages.coins(updated.thresholdMinor(), service.scale())
+                                                    + " ふぐコイン"));
+                });
         return true;
+    }
+
+    private void runAsync(Runnable task) {
+        if (plugin == null || !plugin.isEnabled()) {
+            task.run();
+        } else {
+            Bukkit.getScheduler().runTaskAsynchronously(plugin, task);
+        }
     }
 
     private void runSync(Runnable task) {
@@ -290,9 +373,9 @@ public final class TreasuryCommand implements TabCompleter {
             @NotNull String alias,
             @NotNull String[] args) {
         if (args.length == 1) {
-            List<String> subs = new ArrayList<>(List.of("status", "history"));
+            List<String> subs = new ArrayList<>(List.of("status", "history", "classic"));
             if (sender.hasPermission("fugu.treasury.admin")) {
-                subs.addAll(List.of("dividend", "boost", "grant", "burn", "auto"));
+                subs.addAll(List.of("admin", "dividend", "boost", "grant", "burn", "auto"));
             }
             String pref = args[0].toLowerCase(Locale.ROOT);
             return subs.stream().filter(s -> s.startsWith(pref)).toList();
