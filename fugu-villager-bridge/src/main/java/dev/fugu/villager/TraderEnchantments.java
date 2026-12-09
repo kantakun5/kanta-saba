@@ -50,6 +50,8 @@ final class TraderEnchantments {
                             + EnchantBridgeContract.TRADER_BOUGHT_KEY);
 
     private static final NamespacedKey FUGU_POTION_KIND = NamespacedKey.fromString("fugupotions:kind");
+    private static final NamespacedKey FUGU_ALCHEMY_CAULDRON =
+            NamespacedKey.fromString("fugu_potions:alchemy_cauldron");
     private static final NamespacedKey FUGU_COMBAT_SKILL = NamespacedKey.fromString("fugucombat:skill_id");
     private static final NamespacedKey FUGU_COMBAT_DUMMY =
             NamespacedKey.fromString("fugucombat:training_dummy_item");
@@ -139,6 +141,9 @@ final class TraderEnchantments {
             return false;
         }
         if (FUGU_POTION_KIND != null && pdc.has(FUGU_POTION_KIND)) {
+            return true;
+        }
+        if (FUGU_ALCHEMY_CAULDRON != null && pdc.has(FUGU_ALCHEMY_CAULDRON)) {
             return true;
         }
         if (FUGU_COMBAT_SKILL != null && pdc.has(FUGU_COMBAT_SKILL)) {

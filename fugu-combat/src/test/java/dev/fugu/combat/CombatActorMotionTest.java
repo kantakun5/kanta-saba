@@ -267,7 +267,7 @@ final class CombatActorMotionTest {
     }
 
     @Test
-    void studioCanonicalClipsContainsAll16HunterMotions() {
+    void studioCanonicalClipsContainsAll18HunterMotions() {
         List<String> expectedHunter =
                 List.of(
                         "hunter_basic_1",
@@ -277,6 +277,8 @@ final class CombatActorMotionTest {
                         "hunter_heavy_combo",
                         "hunter_dodge",
                         "hunter_just_dodge",
+                        "hunter_dash_attack",
+                        "hunter_plunge",
                         "hunter_rapid",
                         "hunter_trap",
                         "hunter_mark",
@@ -287,9 +289,9 @@ final class CombatActorMotionTest {
                         "hunter_ult",
                         "hunter_ult_evolved");
         List<String> actual = CombatStudioService.canonicalClips();
-        assertEquals(96, actual.size());
-        assertEquals(expectedHunter, actual.subList(0, 16));
-        assertEquals(96, Set.copyOf(actual).size());
+        assertEquals(108, actual.size());
+        assertEquals(expectedHunter, actual.subList(0, 18));
+        assertEquals(108, Set.copyOf(actual).size());
         for (String id : actual) {
             assertTrue(CombatMotionCodec.isValidMotionId(id));
         }

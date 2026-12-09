@@ -14,6 +14,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
@@ -134,6 +135,7 @@ public final class PetVisualService {
     private int backpackTickCounter = 0;
     private volatile Consumer<World> backAccessoryListener;
     private volatile Consumer<UUID> backpackDismountListener;
+    private volatile Predicate<UUID> weaponSuppressPredicate;
 
     public PetVisualService(
             JavaPlugin plugin,
@@ -167,6 +169,15 @@ public final class PetVisualService {
         this.backpackDismountListener = listener;
     }
 
+    void setWeaponSuppressPredicate(Predicate<UUID> predicate) {
+        this.weaponSuppressPredicate = predicate;
+    }
+
+    private boolean isWeaponSuppressed(UUID petId) {
+        Predicate<UUID> pred = this.weaponSuppressPredicate;
+        return pred != null && petId != null && pred.test(petId);
+    }
+
     public boolean isSpawningBackpackPet(UUID petId) {
         return petId != null && spawningBackpackPets.contains(petId);
     }
@@ -198,6 +209,8 @@ public final class PetVisualService {
                 || !wolf.isValid()
                 || wolf.isDead()
                 || isInBackpack(wolf)
+                || isCarriedByPlayer(wolf)
+                || isWeaponSuppressed(wolfId)
                 || weapon == null
                 || weapon.isEmpty()) {
             removeWolfDisplay(wolfId);
@@ -257,7 +270,7 @@ public final class PetVisualService {
                 continue;
             }
             Entity pet = Bukkit.getEntity(petId);
-            if (!(pet instanceof Wolf wolf) || !wolf.isValid() || wolf.isDead() || isInBackpack(wolf)) {
+            if (!(pet instanceof Wolf wolf) || !wolf.isValid() || wolf.isDead() || isInBackpack(wolf) || isCarriedByPlayer(wolf) || isWeaponSuppressed(petId)) {
                 wolfDisplayIds.remove(petId);
                 display.remove();
                 continue;
@@ -316,6 +329,10 @@ public final class PetVisualService {
         }
         Byte flag = entity.getPersistentDataContainer().get(keys.backpackPet, PersistentDataType.BYTE);
         return flag != null && flag == (byte) 1;
+    }
+
+    public boolean isCarriedByPlayer(Entity entity) {
+        return entity != null && entity.getVehicle() instanceof Player;
     }
 
     public UUID backpackPetOf(UUID ownerId) {
@@ -464,7 +481,35 @@ public final class PetVisualService {
 
     public void tickVisuals() {
         tickBackpacks();
+        tickCarriedPets();
         tickWolfDisplays();
+    }
+
+    private void tickCarriedPets() {
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            if (!player.isOnline() || player.isDead()) {
+                continue;
+            }
+            for (Entity passenger : player.getPassengers()) {
+                if (!(passenger instanceof LivingEntity living) || !living.isValid() || living.isDead()) {
+                    continue;
+                }
+                if (!PetSpecies.isSupportedPet(living.getType())) {
+                    continue;
+                }
+                if (living.getFireTicks() > 0) {
+                    living.setFireTicks(0);
+                }
+                if (living instanceof Axolotl axolotl) {
+                    axolotl.setPlayingDead(false);
+                    axolotl.setRemainingAir(axolotl.getMaximumAir());
+                } else if (living.getType() == EntityType.TROPICAL_FISH) {
+                    living.setRemainingAir(living.getMaximumAir());
+                } else if (living instanceof Wolf) {
+                    removeWolfDisplay(living.getUniqueId());
+                }
+            }
+        }
     }
 
     public void teleportBackpackOnPlayerMove(Player owner, Location destination) {
@@ -535,54 +580,97 @@ public final class PetVisualService {
     }
 
     public List<BackAccessoryEntry> buildBackAccessoryEntries(World world) {
-        if (world == null || !settings.backpackEnabled()) {
+        if (world == null) {
             return List.of();
         }
         List<BackAccessoryEntry> entries = new ArrayList<>();
-        for (Map.Entry<UUID, UUID> entry : backpackByOwner.entrySet()) {
-            Player owner = runtimeBridge.player(entry.getKey());
-            if (owner == null || !owner.isOnline() || owner.isDead() || !world.equals(owner.getWorld())) {
+        Set<UUID> includedOwners = new HashSet<>();
+        if (settings.backpackEnabled()) {
+            for (Map.Entry<UUID, UUID> entry : backpackByOwner.entrySet()) {
+                Player owner = runtimeBridge.player(entry.getKey());
+                if (owner == null || !owner.isOnline() || owner.isDead() || !world.equals(owner.getWorld())) {
+                    continue;
+                }
+                UUID petId = entry.getValue();
+                Entity pet = runtimeBridge.entity(petId);
+                if (!(pet instanceof LivingEntity living) || !living.isValid() || living.isDead()) {
+                    continue;
+                }
+                entries.add(buildEntryForLiving(
+                        owner,
+                        living,
+                        PetBackpackCarrierBuilder.carrierStyleFor(living.getType()),
+                        PetBackpackCarrierBuilder.displayUuidStrings(backpackDisplaysByPet.get(petId))));
+                includedOwners.add(owner.getUniqueId());
+                if (entries.size() >= PetWireCodec.MAX_BACK_ENTRIES) {
+                    return List.copyOf(entries);
+                }
+            }
+        }
+        // B-207: emit FRONT_CRADLE entries for players cradling owned contract pets via carryPet()
+        for (Player owner : world.getPlayers()) {
+            if (owner == null
+                    || !owner.isOnline()
+                    || owner.isDead()
+                    || owner.getGameMode() == org.bukkit.GameMode.SPECTATOR
+                    || includedOwners.contains(owner.getUniqueId())) {
                 continue;
             }
-            UUID petId = entry.getValue();
-            Entity pet = runtimeBridge.entity(petId);
-            if (!(pet instanceof LivingEntity living) || !living.isValid() || living.isDead()) {
-                continue;
+            for (Entity passenger : owner.getPassengers()) {
+                if (!(passenger instanceof LivingEntity living) || !living.isValid() || living.isDead()) {
+                    continue;
+                }
+                if (!PetSpecies.isSupportedPet(living.getType())) {
+                    continue;
+                }
+                UUID petId = living.getUniqueId();
+                PetRecord rec = registryStore != null ? registryStore.getPet(petId) : null;
+                boolean owned = (rec != null && owner.getUniqueId().equals(rec.ownerId()))
+                        || PetOwnership.isOwnedBy(living, owner.getUniqueId(), keys != null ? keys.petOwner : null);
+                if (!owned) {
+                    continue;
+                }
+                entries.add(buildEntryForLiving(owner, living, PetWireCodec.STYLE_FRONT_CRADLE, List.of()));
+                includedOwners.add(owner.getUniqueId());
+                break;
             }
-            PetRecord record = registryStore.getPet(petId);
-            String petName = resolvePetName(living, record);
-            int bondLevel = record != null ? record.bondLevel() : 1;
-            SpeciesColorPalette palette = resolveColorPalette(living);
-            ItemStack[] gear = safeReadGear(living);
-            ItemStack head = slotItem(gear, PetGearSlot.HEAD);
-            ItemStack weapon = slotItem(gear, PetGearSlot.WEAPON);
-            boolean hasHelmet = head != null && !head.isEmpty();
-            int helmetColor = hasHelmet ? extractHelmetColor(head) : 0;
-            boolean hasWeapon = PetSpecies.canHoldWeapon(living.getType()) && weapon != null && !weapon.isEmpty();
-            String weaponMaterial = hasWeapon ? weapon.getType().name() : "";
-            List<String> fallbackUuids =
-                    PetBackpackCarrierBuilder.displayUuidStrings(backpackDisplaysByPet.get(petId));
-            entries.add(new BackAccessoryEntry(
-                    owner.getUniqueId().toString(),
-                    petId.toString(),
-                    living.getType().name(),
-                    PetBackpackCarrierBuilder.carrierStyleFor(living.getType()),
-                    petName,
-                    bondLevel,
-                    palette.primaryColor(),
-                    palette.secondaryColor(),
-                    palette.accentColor(),
-                    palette.variantKey(),
-                    hasHelmet,
-                    helmetColor,
-                    hasWeapon,
-                    weaponMaterial,
-                    fallbackUuids));
             if (entries.size() >= PetWireCodec.MAX_BACK_ENTRIES) {
                 break;
             }
         }
         return List.copyOf(entries);
+    }
+
+    private BackAccessoryEntry buildEntryForLiving(
+            Player owner, LivingEntity living, String carrierStyle, List<String> fallbackUuids) {
+        UUID petId = living.getUniqueId();
+        PetRecord record = registryStore != null ? registryStore.getPet(petId) : null;
+        String petName = resolvePetName(living, record);
+        int bondLevel = record != null ? record.bondLevel() : 1;
+        SpeciesColorPalette palette = resolveColorPalette(living);
+        ItemStack[] gear = safeReadGear(living);
+        ItemStack head = slotItem(gear, PetGearSlot.HEAD);
+        ItemStack weapon = slotItem(gear, PetGearSlot.WEAPON);
+        boolean hasHelmet = head != null && !head.isEmpty();
+        int helmetColor = hasHelmet ? extractHelmetColor(head) : 0;
+        boolean hasWeapon = PetSpecies.canHoldWeapon(living.getType()) && weapon != null && !weapon.isEmpty();
+        String weaponMaterial = hasWeapon ? weapon.getType().name() : "";
+        return new BackAccessoryEntry(
+                owner.getUniqueId().toString(),
+                petId.toString(),
+                living.getType().name(),
+                carrierStyle,
+                petName,
+                bondLevel,
+                palette.primaryColor(),
+                palette.secondaryColor(),
+                palette.accentColor(),
+                palette.variantKey(),
+                hasHelmet,
+                helmetColor,
+                hasWeapon,
+                weaponMaterial,
+                fallbackUuids);
     }
 
     private void tickBackpacks() {

@@ -367,13 +367,15 @@ public final class PixelVfxMath {
         }
 
         List<Vec3f> targets = sanitizeTargetPoints(actorX, actorY, actorZ, targetPoints);
+        BonePose rootPose = ef.bone("root");
         BonePose bodyPose = ef.bone("body");
-        double bodyLx = bodyPose.pos().x();
+        double bodyLx = rootPose.pos().x() + bodyPose.pos().x();
         double bodyLy = 0.75 + bodyPose.pos().y();
         // Bias crescent forward (+0.30 along actor +Z) and ~1.34Y so it shines in both 3P and 1P.
-        double bodyLz = bodyPose.pos().z() + 0.30;
-        double centerY = Math.max(1.20, Math.min(1.52, bodyLy + 0.59));
-        double baseYaw = Math.toRadians(bodyPose.rot().y()) * 0.25;
+        double bodyLz = rootPose.pos().z() + bodyPose.pos().z() + 0.30;
+        double centerY = rootPose.pos().y() + Math.max(1.20, Math.min(1.52, bodyLy + 0.59));
+        double baseYaw =
+                Math.toRadians(bodyPose.rot().y()) * 0.25 + Math.toRadians(rootPose.rot().y());
         int segs = reduceMotion ? REDUCED_CRESCENT_SEGMENTS : NORMAL_CRESCENT_SEGMENTS;
 
         List<TrailQuad> quads = new ArrayList<>();
@@ -408,7 +410,7 @@ public final class PixelVfxMath {
 
             String style = tr.style();
             String anchor = tr.anchor();
-            boolean isLimbAnchor = "weapon".equals(anchor) || "leftArm".equals(anchor);
+            boolean isLimbAnchor = isLimbTrailAnchor(anchor);
 
             if ("crescent".equals(style) && isLimbAnchor) {
                 appendWeaponSweptRibbon(
@@ -463,10 +465,10 @@ public final class PixelVfxMath {
                             reduceMotion ? REDUCED_ZIGZAG_SEGMENTS : NORMAL_ZIGZAG_SEGMENTS;
                     if (!targets.isEmpty()) {
                         Vec3f startWorld;
-                        if ("weapon".equals(anchor)) {
+                        if (isWeaponAnchorName(anchor)) {
                             Vec3f wLocal =
                                     resolveAnchorLocal(
-                                            ef, "weapon", actorX, actorY, actorZ, bodyYawDeg, targets);
+                                            ef, anchor, actorX, actorY, actorZ, bodyYawDeg, targets);
                             startWorld =
                                     localToWorld(
                                             actorX,
@@ -1305,28 +1307,122 @@ public final class PixelVfxMath {
             return;
         }
 
-        boolean isLeftArm = "leftArm".equals(tr.anchor());
+        String normAnchor =
+                tr.anchor() == null ? "weapon" : tr.anchor().trim().toLowerCase(Locale.ROOT);
+        boolean isLeftWeapon = "leftweapon".equals(normAnchor) || "left_weapon".equals(normAnchor);
+        boolean isLeftArm =
+                "leftarm".equals(normAnchor)
+                        || "left_arm".equals(normAnchor)
+                        || "leftforearm".equals(normAnchor)
+                        || "left_forearm".equals(normAnchor)
+                        || "lefthand".equals(normAnchor)
+                        || "left_hand".equals(normAnchor);
+        boolean isRightArmOnly =
+                "rightforearm".equals(normAnchor)
+                        || "right_forearm".equals(normAnchor)
+                        || "righthand".equals(normAnchor)
+                        || "right_hand".equals(normAnchor)
+                        || "hand".equals(normAnchor);
         double radiusScale = tr.radiusScale();
         Vec3f[] tipWorld = new Vec3f[n];
         Vec3f[] baseWorld = new Vec3f[n];
         for (int i = 0; i < n; i++) {
             EvaluatedFrame sEf = MotionTimelineEvaluator.evaluate(clip, sampleFrames.get(i));
+            boolean clipHasRootPos = sEf.hasAnyRootPos();
+            BonePose root = sEf.bone("root");
             BonePose body = sEf.bone("body");
             double[] tipLocal;
             double[] baseLocal;
-            if (isLeftArm) {
+            if (isLeftWeapon) {
                 BonePose leftArm = sEf.bone("leftArm");
+                BonePose leftForearm = sEf.bone("leftForearm");
+                BonePose leftWeapon = sEf.bone("leftWeapon");
                 tipLocal =
-                        transformLeftArmPoint(
-                                body, leftArm, 0.0, -0.58, 0.08 + 0.74 * radiusScale);
-                baseLocal = transformLeftArmPoint(body, leftArm, 0.0, -0.58, 0.08);
+                        transformWeaponPoint(
+                                clipHasRootPos,
+                                root,
+                                body,
+                                leftArm,
+                                leftForearm,
+                                leftWeapon,
+                                false,
+                                0.0,
+                                0.0,
+                                0.10 + 0.74 * radiusScale);
+                baseLocal =
+                        transformWeaponPoint(
+                                clipHasRootPos,
+                                root,
+                                body,
+                                leftArm,
+                                leftForearm,
+                                leftWeapon,
+                                false,
+                                0.0,
+                                0.0,
+                                0.10);
+            } else if (isLeftArm) {
+                BonePose leftArm = sEf.bone("leftArm");
+                BonePose leftForearm = sEf.bone("leftForearm");
+                tipLocal =
+                        transformWristPoint(
+                                clipHasRootPos,
+                                root,
+                                body,
+                                leftArm,
+                                leftForearm,
+                                false,
+                                0.0,
+                                0.0,
+                                0.74 * radiusScale);
+                baseLocal =
+                        transformWristPoint(
+                                clipHasRootPos, root, body, leftArm, leftForearm, false, 0.0, 0.0, 0.0);
+            } else if (isRightArmOnly) {
+                BonePose rightArm = sEf.bone("rightArm");
+                BonePose rightForearm = sEf.bone("rightForearm");
+                tipLocal =
+                        transformWristPoint(
+                                clipHasRootPos,
+                                root,
+                                body,
+                                rightArm,
+                                rightForearm,
+                                true,
+                                0.0,
+                                0.0,
+                                0.74 * radiusScale);
+                baseLocal =
+                        transformWristPoint(
+                                clipHasRootPos, root, body, rightArm, rightForearm, true, 0.0, 0.0, 0.0);
             } else {
                 BonePose rightArm = sEf.bone("rightArm");
+                BonePose rightForearm = sEf.bone("rightForearm");
                 BonePose weapon = sEf.bone("weapon");
                 tipLocal =
                         transformWeaponPoint(
-                                body, rightArm, weapon, 0.0, 0.0, 0.10 + 0.78 * radiusScale);
-                baseLocal = transformWeaponPoint(body, rightArm, weapon, 0.0, 0.0, 0.10);
+                                clipHasRootPos,
+                                root,
+                                body,
+                                rightArm,
+                                rightForearm,
+                                weapon,
+                                true,
+                                0.0,
+                                0.0,
+                                0.10 + 0.78 * radiusScale);
+                baseLocal =
+                        transformWeaponPoint(
+                                clipHasRootPos,
+                                root,
+                                body,
+                                rightArm,
+                                rightForearm,
+                                weapon,
+                                true,
+                                0.0,
+                                0.0,
+                                0.10);
             }
             tipWorld[i] =
                     localToWorld(
@@ -2592,6 +2688,40 @@ public final class PixelVfxMath {
         return Math.max(0.05, Math.min(1.0, raw / 0.41));
     }
 
+    private static boolean isLimbTrailAnchor(String anchor) {
+        if (anchor == null) {
+            return false;
+        }
+        return switch (anchor.trim().toLowerCase(Locale.ROOT)) {
+            case "weapon",
+                    "leftarm",
+                    "left_arm",
+                    "leftforearm",
+                    "left_forearm",
+                    "lefthand",
+                    "left_hand",
+                    "rightforearm",
+                    "right_forearm",
+                    "righthand",
+                    "right_hand",
+                    "hand",
+                    "leftweapon",
+                    "left_weapon" ->
+                    true;
+            default -> false;
+        };
+    }
+
+    private static boolean isWeaponAnchorName(String anchor) {
+        if (anchor == null) {
+            return false;
+        }
+        return switch (anchor.trim().toLowerCase(Locale.ROOT)) {
+            case "weapon", "leftweapon", "left_weapon" -> true;
+            default -> false;
+        };
+    }
+
     private static Vec3f resolveAnchorLocal(
             EvaluatedFrame ef,
             String anchor,
@@ -2600,104 +2730,319 @@ public final class PixelVfxMath {
             float actorZ,
             float bodyYawDeg,
             List<Vec3f> targets) {
-        if ("target".equals(anchor) && targets != null && !targets.isEmpty()) {
+        if (anchor != null
+                && "target".equalsIgnoreCase(anchor.trim())
+                && targets != null
+                && !targets.isEmpty()) {
             return worldToLocal(actorX, actorY, actorZ, bodyYawDeg, targets.get(0));
         }
-        return resolveAnchorLocal(ef, anchor);
+        return resolveLocalAnchor(ef, anchor);
     }
 
-    private static Vec3f resolveAnchorLocal(EvaluatedFrame ef, String anchor) {
+    /**
+     * Resolves an actor-local 3D VFX anchor position (in blocks, {@code +Y} up, {@code +Z} forward,
+     * {@code +X} actor-left) using full V2 13-bone forward kinematics ({@code root}, {@code body}
+     * torso FK, split forearms/shins, and {@code hand}/{@code root}-space weapons).
+     */
+    public static Vec3f resolveLocalAnchor(EvaluatedFrame ef, String anchor) {
+        if (ef == null) {
+            return new Vec3f(0f, 1.0f, 0f);
+        }
+        String norm = anchor == null ? "" : anchor.trim().toLowerCase(Locale.ROOT);
+        boolean clipHasRootPos = ef.hasAnyRootPos();
+        BonePose root = ef.bone("root");
         BonePose body = ef.bone("body");
-        if ("body".equals(anchor)) {
-            return new Vec3f(body.pos().x(), 0.75f + body.pos().y() + 0.35f, body.pos().z());
-        }
-        if ("head".equals(anchor)) {
-            BonePose head = ef.bone("head");
-            double[] headPos = transformChainPoint(body, 0.0, 0.75, 0.0, head, 0.0, 0.75, 0.0);
-            return new Vec3f(
-                    (float) headPos[0], (float) (headPos[1] + 0.20), (float) headPos[2]);
-        }
-        if ("target".equals(anchor)) {
-            return new Vec3f(0f, 1.15f, 3.0f);
-        }
-        if ("weapon".equals(anchor)) {
-            BonePose rightArm = ef.bone("rightArm");
-            BonePose weapon = ef.bone("weapon");
-            double[] wPos = transformWeaponAnchor(body, rightArm, weapon);
-            return new Vec3f((float) wPos[0], (float) wPos[1], (float) wPos[2]);
-        }
-        if ("leftArm".equals(anchor)) {
-            BonePose leftArm = ef.bone("leftArm");
-            double[] lPos = transformLeftArmPoint(body, leftArm, 0.0, -0.58, 0.08);
-            return new Vec3f((float) lPos[0], (float) lPos[1], (float) lPos[2]);
-        }
-        if ("feet".equals(anchor)) {
-            return new Vec3f(
-                    body.pos().x(),
-                    (float) Math.max(0.05, 0.08 + body.pos().y() * 0.2),
-                    body.pos().z());
-        }
-        return new Vec3f(0f, 1.0f, 0f);
-    }
-
-    private static double[] transformChainPoint(
-            BonePose parent,
-            double px0,
-            double py0,
-            double pz0,
-            BonePose child,
-            double cx0,
-            double cy0,
-            double cz0) {
-        double[] local = new double[] {cx0 + child.pos().x(), cy0 + child.pos().y(), cz0 + child.pos().z()};
-        double[] rotated = rotateYxz(local[0], local[1], local[2], parent.rot());
-        return new double[] {
-            px0 + parent.pos().x() + rotated[0],
-            py0 + parent.pos().y() + rotated[1],
-            pz0 + parent.pos().z() + rotated[2]
+        Vec3f effRoot = effectiveRootPos(clipHasRootPos, root, body);
+        Vec3f localBody = useBodyAsRootFallback(clipHasRootPos, root) ? Vec3f.ZERO : body.pos();
+        return switch (norm) {
+            case "body", "chest", "torso" -> {
+                double[] inBody = rotateYxz(0.0, 0.35, 0.0, body.rot());
+                double[] out =
+                        applyRootTransform(
+                                effRoot,
+                                root,
+                                localBody.x() + inBody[0],
+                                0.75 + localBody.y() + inBody[1],
+                                localBody.z() + inBody[2]);
+                yield toVec3f(out);
+            }
+            case "head" -> {
+                BonePose head = ef.bone("head");
+                double[] inHead = rotateYxz(0.0, 0.20, 0.0, head.rot());
+                double[] inBody =
+                        rotateYxz(
+                                head.pos().x() + inHead[0],
+                                0.75 + head.pos().y() + inHead[1],
+                                head.pos().z() + inHead[2],
+                                body.rot());
+                double[] out =
+                        applyRootTransform(
+                                effRoot,
+                                root,
+                                localBody.x() + inBody[0],
+                                0.75 + localBody.y() + inBody[1],
+                                localBody.z() + inBody[2]);
+                yield toVec3f(out);
+            }
+            case "target" -> new Vec3f(0f, 1.15f, 3.0f);
+            case "weapon" -> {
+                BonePose rightArm = ef.bone("rightArm");
+                BonePose rightForearm = ef.bone("rightForearm");
+                BonePose weapon = ef.bone("weapon");
+                yield toVec3f(
+                        transformWeaponAnchor(
+                                clipHasRootPos, root, body, rightArm, rightForearm, weapon, true));
+            }
+            case "left_weapon", "leftweapon" -> {
+                BonePose leftArm = ef.bone("leftArm");
+                BonePose leftForearm = ef.bone("leftForearm");
+                BonePose leftWeapon = ef.bone("leftWeapon");
+                yield toVec3f(
+                        transformWeaponAnchor(
+                                clipHasRootPos, root, body, leftArm, leftForearm, leftWeapon, false));
+            }
+            case "hand",
+                    "right_hand",
+                    "righthand",
+                    "rightarm",
+                    "right_arm",
+                    "rightforearm",
+                    "right_forearm" -> {
+                BonePose rightArm = ef.bone("rightArm");
+                BonePose rightForearm = ef.bone("rightForearm");
+                yield toVec3f(
+                        transformWristPoint(
+                                clipHasRootPos,
+                                root,
+                                body,
+                                rightArm,
+                                rightForearm,
+                                true,
+                                0.0,
+                                0.0,
+                                0.0));
+            }
+            case "left_hand",
+                    "lefthand",
+                    "leftarm",
+                    "left_arm",
+                    "leftforearm",
+                    "left_forearm" -> {
+                BonePose leftArm = ef.bone("leftArm");
+                BonePose leftForearm = ef.bone("leftForearm");
+                yield toVec3f(
+                        transformWristPoint(
+                                clipHasRootPos,
+                                root,
+                                body,
+                                leftArm,
+                                leftForearm,
+                                false,
+                                0.0,
+                                0.0,
+                                0.0));
+            }
+            case "right_foot", "rightfoot", "rightshin", "right_shin" -> {
+                BonePose rightLeg = ef.bone("rightLeg");
+                BonePose rightShin = ef.bone("rightShin");
+                yield toVec3f(
+                        transformLegFootPoint(clipHasRootPos, root, body, rightLeg, rightShin, -0.125));
+            }
+            case "left_foot", "leftfoot", "leftshin", "left_shin" -> {
+                BonePose leftLeg = ef.bone("leftLeg");
+                BonePose leftShin = ef.bone("leftShin");
+                yield toVec3f(
+                        transformLegFootPoint(clipHasRootPos, root, body, leftLeg, leftShin, 0.125));
+            }
+            case "rightleg", "right_leg" -> {
+                BonePose rightLeg = ef.bone("rightLeg");
+                BonePose rightShin = ef.bone("rightShin");
+                yield toVec3f(
+                        transformLegKneePoint(clipHasRootPos, root, body, rightLeg, rightShin, -0.125));
+            }
+            case "leftleg", "left_leg" -> {
+                BonePose leftLeg = ef.bone("leftLeg");
+                BonePose leftShin = ef.bone("leftShin");
+                yield toVec3f(
+                        transformLegKneePoint(clipHasRootPos, root, body, leftLeg, leftShin, 0.125));
+            }
+            case "feet" -> {
+                if (!useBodyAsRootFallback(clipHasRootPos, root)) {
+                    yield toVec3f(applyRootTransform(effRoot, root, 0.0, 0.08, 0.0));
+                }
+                double fy = Math.max(0.05, 0.08 + body.pos().y() * 0.2);
+                Vec3f horizRoot =
+                        new Vec3f(
+                                (float) clamp(body.pos().x(), -RigPoseMapper.MAX_ROOT_WORLD_OFFSET, RigPoseMapper.MAX_ROOT_WORLD_OFFSET),
+                                0f,
+                                (float) clamp(body.pos().z(), -RigPoseMapper.MAX_ROOT_WORLD_OFFSET, RigPoseMapper.MAX_ROOT_WORLD_OFFSET));
+                yield toVec3f(applyRootTransform(horizRoot, root, 0.0, fy, 0.0));
+            }
+            case "root", "actorroot", "actor_root" ->
+                    new Vec3f(
+                            effRoot.x(),
+                            effRoot.y() + RigPoseMapper.ROOT_ROTATION_PIVOT_Y,
+                            effRoot.z());
+            default -> new Vec3f(0f, 1.0f, 0f);
         };
     }
 
-    private static double[] transformWeaponAnchor(BonePose body, BonePose rightArm, BonePose weapon) {
-        return transformWeaponPoint(body, rightArm, weapon, 0.0, 0.0, 0.0);
+    private static boolean useBodyAsRootFallback(boolean clipHasRootPos, BonePose root) {
+        return !clipHasRootPos && !isNonZeroVec(root.pos());
+    }
+
+    private static Vec3f effectiveRootPos(boolean clipHasRootPos, BonePose root, BonePose body) {
+        Vec3f src = useBodyAsRootFallback(clipHasRootPos, root) ? body.pos() : root.pos();
+        return new Vec3f(
+                (float) clamp(src.x(), -RigPoseMapper.MAX_ROOT_WORLD_OFFSET, RigPoseMapper.MAX_ROOT_WORLD_OFFSET),
+                (float) clamp(src.y(), -RigPoseMapper.MAX_ROOT_WORLD_OFFSET, RigPoseMapper.MAX_ROOT_WORLD_OFFSET),
+                (float) clamp(src.z(), -RigPoseMapper.MAX_ROOT_WORLD_OFFSET, RigPoseMapper.MAX_ROOT_WORLD_OFFSET));
+    }
+
+    private static double[] applyRootTransform(
+            Vec3f effRootPos, BonePose root, double x, double y, double z) {
+        double pivotY = RigPoseMapper.ROOT_ROTATION_PIVOT_Y;
+        Vec3f s = root.scale();
+        double sx = clamp(s.x(), RigPoseMapper.MIN_ROOT_SCALE, RigPoseMapper.MAX_ROOT_SCALE);
+        double sy = clamp(s.y(), RigPoseMapper.MIN_ROOT_SCALE, RigPoseMapper.MAX_ROOT_SCALE);
+        double sz = clamp(s.z(), RigPoseMapper.MIN_ROOT_SCALE, RigPoseMapper.MAX_ROOT_SCALE);
+        double[] rot = rotateYxz(x * sx, (y - pivotY) * sy, z * sz, root.rot());
+        return new double[] {
+            effRootPos.x() + rot[0],
+            pivotY + effRootPos.y() + rot[1],
+            effRootPos.z() + rot[2]
+        };
+    }
+
+    private static double[] transformWeaponAnchor(
+            boolean clipHasRootPos,
+            BonePose root,
+            BonePose body,
+            BonePose arm,
+            BonePose forearm,
+            BonePose weapon,
+            boolean rightSide) {
+        double sz = weapon.scale().z();
+        double extraZ = sz > 1.0 ? ((sz - 1.0) * 0.45) / sz : 0.0;
+        return transformWeaponPoint(
+                clipHasRootPos, root, body, arm, forearm, weapon, rightSide, 0.0, 0.0, extraZ);
     }
 
     private static double[] transformWeaponPoint(
-            BonePose body, BonePose rightArm, BonePose weapon, double px, double py, double pz) {
-        double[] inWeapon = rotateYxz(px, py, pz, weapon.rot());
-        double[] inArm =
-                rotateYxz(
-                        weapon.pos().x() + inWeapon[0],
-                        -0.58 + weapon.pos().y() + inWeapon[1],
-                        0.08 + weapon.pos().z() + inWeapon[2],
-                        rightArm.rot());
-        double[] inBody =
-                rotateYxz(
-                        -0.375 + rightArm.pos().x() + inArm[0],
-                        0.68 + rightArm.pos().y() + inArm[1],
-                        rightArm.pos().z() + inArm[2],
-                        body.rot());
-        return new double[] {
-            body.pos().x() + inBody[0],
-            0.75 + body.pos().y() + inBody[1],
-            body.pos().z() + inBody[2]
-        };
+            boolean clipHasRootPos,
+            BonePose root,
+            BonePose body,
+            BonePose arm,
+            BonePose forearm,
+            BonePose weapon,
+            boolean rightSide,
+            double px,
+            double py,
+            double pz) {
+        Vec3f ws = weapon.scale();
+        double[] inWeapon = rotateYxz(px * ws.x(), py * ws.y(), pz * ws.z(), weapon.rot());
+        if (MotionTimeline.SPACE_ROOT.equals(weapon.space())) {
+            // Detached space="root" attaches to actorRoot (effRootPos ONLY), staying upright and
+            // unscaled independently of root.rot somersaults and root.scale, matching viewer3d.js.
+            Vec3f effRoot = effectiveRootPos(clipHasRootPos, root, body);
+            return new double[] {
+                effRoot.x() + weapon.pos().x() + inWeapon[0],
+                effRoot.y() + weapon.pos().y() + inWeapon[1],
+                effRoot.z() + weapon.pos().z() + inWeapon[2]
+            };
+        }
+        return transformWristPoint(
+                clipHasRootPos,
+                root,
+                body,
+                arm,
+                forearm,
+                rightSide,
+                weapon.pos().x() + inWeapon[0],
+                weapon.pos().y() + inWeapon[1],
+                weapon.pos().z() + inWeapon[2]);
     }
 
-    private static double[] transformLeftArmPoint(
-            BonePose body, BonePose leftArm, double px, double py, double pz) {
-        double[] inArm = rotateYxz(px, py, pz, leftArm.rot());
+    private static double[] transformWristPoint(
+            boolean clipHasRootPos,
+            BonePose root,
+            BonePose body,
+            BonePose arm,
+            BonePose forearm,
+            boolean rightSide,
+            double px,
+            double py,
+            double pz) {
+        double shoulderX = rightSide ? -0.375 : 0.375;
+        double[] inForearm = rotateYxz(px, -0.3125 + py, 0.08 + pz, forearm.rot());
+        double[] inArm =
+                rotateYxz(
+                        forearm.pos().x() + inForearm[0],
+                        -0.25 + forearm.pos().y() + inForearm[1],
+                        forearm.pos().z() + inForearm[2],
+                        arm.rot());
         double[] inBody =
                 rotateYxz(
-                        0.375 + leftArm.pos().x() + inArm[0],
-                        0.68 + leftArm.pos().y() + inArm[1],
-                        leftArm.pos().z() + inArm[2],
+                        shoulderX + arm.pos().x() + inArm[0],
+                        0.625 + arm.pos().y() + inArm[1],
+                        arm.pos().z() + inArm[2],
                         body.rot());
-        return new double[] {
-            body.pos().x() + inBody[0],
-            0.75 + body.pos().y() + inBody[1],
-            body.pos().z() + inBody[2]
-        };
+        Vec3f effRoot = effectiveRootPos(clipHasRootPos, root, body);
+        Vec3f localBody = useBodyAsRootFallback(clipHasRootPos, root) ? Vec3f.ZERO : body.pos();
+        return applyRootTransform(
+                effRoot,
+                root,
+                localBody.x() + inBody[0],
+                0.75 + localBody.y() + inBody[1],
+                localBody.z() + inBody[2]);
+    }
+
+    private static double[] transformLegFootPoint(
+            boolean clipHasRootPos,
+            BonePose root,
+            BonePose body,
+            BonePose thigh,
+            BonePose shin,
+            double hipX) {
+        double[] inShin = rotateYxz(0.0, -0.375, 0.0, shin.rot());
+        double[] inThigh =
+                rotateYxz(
+                        shin.pos().x() + inShin[0],
+                        -0.375 + shin.pos().y() + inShin[1],
+                        shin.pos().z() + inShin[2],
+                        thigh.rot());
+        Vec3f effRoot = effectiveRootPos(clipHasRootPos, root, body);
+        double lx = hipX + thigh.pos().x() + inThigh[0];
+        double ly = 0.75 + thigh.pos().y() + inThigh[1];
+        double lz = thigh.pos().z() + inThigh[2];
+        return applyRootTransform(effRoot, root, lx, ly, lz);
+    }
+
+    private static double[] transformLegKneePoint(
+            boolean clipHasRootPos,
+            BonePose root,
+            BonePose body,
+            BonePose thigh,
+            BonePose shin,
+            double hipX) {
+        double[] inThigh =
+                rotateYxz(shin.pos().x(), -0.375 + shin.pos().y(), shin.pos().z(), thigh.rot());
+        Vec3f effRoot = effectiveRootPos(clipHasRootPos, root, body);
+        double lx = hipX + thigh.pos().x() + inThigh[0];
+        double ly = 0.75 + thigh.pos().y() + inThigh[1];
+        double lz = thigh.pos().z() + inThigh[2];
+        return applyRootTransform(effRoot, root, lx, ly, lz);
+    }
+
+    private static Vec3f toVec3f(double[] coords) {
+        return new Vec3f((float) coords[0], (float) coords[1], (float) coords[2]);
+    }
+
+    private static boolean isNonZeroVec(Vec3f v) {
+        if (v == null) {
+            return false;
+        }
+        return Math.abs(v.x()) + Math.abs(v.y()) + Math.abs(v.z()) > 1e-5f;
     }
 
     /** Applies {@code R_y(yawYRad) * R_x(rollXRad) * R_z(tiltZRad)}. */
@@ -3563,7 +3908,7 @@ public final class PixelVfxMath {
     // V4 Lv3: Afterimage Ghost Clones
     // =========================================================================
 
-    /** Returns {@code true} for high-mobility dash/dodge/blink/flurry/charge motions. */
+    /** Returns {@code true} for high-mobility dash/dodge/blink/flurry/charge/plunge motions. */
     public static boolean supportsAfterimage(MotionTimeline clip) {
         if (clip == null || clip.id() == null) {
             return false;
@@ -3571,6 +3916,8 @@ public final class PixelVfxMath {
         String id = clip.id().toLowerCase(Locale.ROOT);
         return id.endsWith("_dodge")
                 || id.endsWith("_just_dodge")
+                || id.endsWith("_dash_attack")
+                || id.endsWith("_plunge")
                 || "hunter_backstep".equals(id)
                 || "assassin_shadow_step".equals(id)
                 || "assassin_flurry".equals(id)
@@ -3581,7 +3928,8 @@ public final class PixelVfxMath {
 
     /**
      * Generates up to 3 fading afterimage ghost poses at {@code frame - 3}, {@code frame - 6},
-     * {@code frame - 9} ({@code >= 0}) staggered backward along the actor's dash/facing axis.
+     * {@code frame - 9} ({@code >= 0}) staggered backward along the actor's dash/facing axis
+     * (or upward along the plunge trajectory for {@code *_plunge} clips).
      * Returns empty when {@code reduceMotion} is true or clip does not support afterimages.
      */
     public static List<AfterimageGhost> buildAfterimages(
@@ -3620,9 +3968,30 @@ public final class PixelVfxMath {
             }
             return Collections.unmodifiableList(out);
         }
-        double axisSign = "hunter_backstep".equals(id) ? 1.0 : -1.0;
         double[] lags = {3.0, 6.0, 9.0};
         float[] alphas = {0.52f, 0.36f, 0.20f};
+        if (id.endsWith("_plunge")) {
+            double[] riseY = {0.75, 1.50, 2.25};
+            double[] backZ = {-0.25, -0.50, -0.75};
+            List<AfterimageGhost> out = new ArrayList<>(3);
+            for (int i = 0; i < lags.length; i++) {
+                double ghostFrame = frame - lags[i];
+                if (ghostFrame < 0.0) {
+                    continue;
+                }
+                EvaluatedFrame pose =
+                        stabilizeAfterimagePose(MotionTimelineEvaluator.evaluate(clip, ghostFrame));
+                Vec3f off =
+                        localToWorld(
+                                0f, 0f, 0f, bodyYawDeg, 0f, (float) riseY[i], (float) backZ[i]);
+                if (!isFiniteVec(off)) {
+                    continue;
+                }
+                out.add(new AfterimageGhost(pose, off.x(), off.y(), off.z(), alphas[i], rgb));
+            }
+            return Collections.unmodifiableList(out);
+        }
+        double axisSign = "hunter_backstep".equals(id) ? 1.0 : -1.0;
         double[] dists = {0.85, 1.70, 2.55};
 
         List<AfterimageGhost> out = new ArrayList<>(3);
@@ -3647,12 +4016,19 @@ public final class PixelVfxMath {
             return null;
         }
         Map<String, BonePose> bones = new LinkedHashMap<>(raw.bones());
-        bones.put("body", dampenAfterimageBone(raw.bone("body"), 0.25f));
-        bones.put("head", dampenAfterimageBone(raw.bone("head"), 0.50f));
-        bones.put("rightArm", dampenAfterimageBone(raw.bone("rightArm"), 0.40f));
-        bones.put("leftArm", dampenAfterimageBone(raw.bone("leftArm"), 0.40f));
-        bones.put("rightLeg", dampenAfterimageBone(raw.bone("rightLeg"), 0.40f));
-        bones.put("leftLeg", dampenAfterimageBone(raw.bone("leftLeg"), 0.40f));
+        bones.put("root", dampenAfterimageBone(raw.bone("root"), 0.85f, 0.55f));
+        bones.put("body", dampenAfterimageBone(raw.bone("body"), 0.45f, 0.15f));
+        bones.put("head", dampenAfterimageBone(raw.bone("head"), 0.55f, 0.0f));
+        bones.put("rightArm", dampenAfterimageBone(raw.bone("rightArm"), 0.60f, 0.0f));
+        bones.put("rightForearm", dampenAfterimageBone(raw.bone("rightForearm"), 0.75f, 0.0f));
+        bones.put("leftArm", dampenAfterimageBone(raw.bone("leftArm"), 0.60f, 0.0f));
+        bones.put("leftForearm", dampenAfterimageBone(raw.bone("leftForearm"), 0.75f, 0.0f));
+        bones.put("rightLeg", dampenAfterimageBone(raw.bone("rightLeg"), 0.60f, 0.0f));
+        bones.put("rightShin", dampenAfterimageBone(raw.bone("rightShin"), 0.75f, 0.0f));
+        bones.put("leftLeg", dampenAfterimageBone(raw.bone("leftLeg"), 0.60f, 0.0f));
+        bones.put("leftShin", dampenAfterimageBone(raw.bone("leftShin"), 0.75f, 0.0f));
+        bones.put("weapon", dampenAfterimageBone(raw.bone("weapon"), 0.85f, 0.85f));
+        bones.put("leftWeapon", dampenAfterimageBone(raw.bone("leftWeapon"), 0.85f, 0.85f));
         return new EvaluatedFrame(
                 raw.frame(),
                 Collections.unmodifiableMap(bones),
@@ -3661,14 +4037,25 @@ public final class PixelVfxMath {
                 raw.activeHitboxes(),
                 raw.camera(),
                 raw.hasCameraEffect(),
-                raw.activeCutins());
+                raw.activeCutins(),
+                raw.clipHasRootPos());
     }
 
-    private static BonePose dampenAfterimageBone(BonePose bone, float rotScale) {
-        Vec3f r = bone == null ? Vec3f.ZERO : bone.rot();
+    private static BonePose dampenAfterimageBone(BonePose bone, float rotScale, float posScale) {
+        if (bone == null) {
+            return BonePose.ZERO;
+        }
+        Vec3f p = bone.pos();
+        Vec3f r = bone.rot();
+        Vec3f pos =
+                posScale == 0.0f
+                        ? Vec3f.ZERO
+                        : new Vec3f(p.x() * posScale, p.y() * posScale, p.z() * posScale);
         return new BonePose(
-                Vec3f.ZERO,
-                new Vec3f(r.x() * rotScale, r.y() * rotScale, r.z() * rotScale));
+                pos,
+                new Vec3f(r.x() * rotScale, r.y() * rotScale, r.z() * rotScale),
+                bone.scale(),
+                bone.space());
     }
 
     // =========================================================================
@@ -3718,11 +4105,12 @@ public final class PixelVfxMath {
         List<BloomHalo> out = new ArrayList<>();
         boolean emittedChainNodes = false;
 
+        BonePose rootPose = ef.bone("root");
         BonePose bodyPose = ef.bone("body");
-        double bodyLx = bodyPose.pos().x();
+        double bodyLx = rootPose.pos().x() + bodyPose.pos().x();
         double bodyLy = 0.75 + bodyPose.pos().y();
-        double bodyLz = bodyPose.pos().z() + 0.30;
-        double centerY = Math.max(1.20, Math.min(1.52, bodyLy + 0.59));
+        double bodyLz = rootPose.pos().z() + bodyPose.pos().z() + 0.30;
+        double centerY = rootPose.pos().y() + Math.max(1.20, Math.min(1.52, bodyLy + 0.59));
 
         for (TrailEvent tr : ef.activeTrails()) {
             if (out.size() >= cap) {
@@ -3773,7 +4161,7 @@ public final class PixelVfxMath {
             Vec3f trailPos;
             if ("target".equals(tr.anchor()) && !targets.isEmpty()) {
                 trailPos = targets.get(0);
-            } else if ("weapon".equals(tr.anchor()) || "leftArm".equals(tr.anchor())) {
+            } else if (isLimbTrailAnchor(tr.anchor())) {
                 Vec3f local = resolveAnchorLocal(ef, tr.anchor(), ax, ay, az, yaw, targets);
                 trailPos = localToWorld(ax, ay, az, yaw, local.x(), local.y(), local.z());
             } else {

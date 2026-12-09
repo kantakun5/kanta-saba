@@ -1,24 +1,50 @@
 export const BONE_NAMES = [
+  "root",
   "head",
   "body",
   "rightArm",
+  "rightForearm",
   "leftArm",
+  "leftForearm",
   "rightLeg",
+  "rightShin",
   "leftLeg",
+  "leftShin",
   "weapon",
+  "leftWeapon",
+];
+
+export const BONE_SPACES = ["hand", "root"];
+
+export const CAMERA_MODES = [
+  "hero_closeup",
+  "dramatic_front",
+  "low_hero",
+  "orbit_slash",
+  "overhead_drop",
+  "side_dash",
+  "shoulder",
+  "normal",
 ];
 
 export const EASINGS = [
   "linear",
   "easeInQuad",
   "easeOutQuad",
-  "easeInOutCubic",
+  "easeInCubic",
   "easeOutCubic",
-  "step",
+  "easeInOutCubic",
+  "easeInQuart",
+  "easeOutQuart",
   "easeInExpo",
   "easeOutExpo",
+  "easeInOutExpo",
+  "easeInBack",
   "easeOutBack",
   "easeInOutBack",
+  "easeOutElastic",
+  "snapOut",
+  "step",
 ];
 
 export const PARTICLE_KINDS = [
@@ -42,7 +68,13 @@ export const PARTICLE_KINDS = [
 
 export const ANCHORS = [
   "weapon",
+  "leftWeapon",
+  "rightForearm",
+  "leftForearm",
+  "rightArm",
   "leftArm",
+  "rightShin",
+  "leftShin",
   "body",
   "head",
   "feet",
@@ -174,6 +206,8 @@ export function supportsAfterimage(motion) {
   return (
     id.endsWith("_dodge") ||
     id.endsWith("_just_dodge") ||
+    id.endsWith("_dash_attack") ||
+    id.endsWith("_plunge") ||
     id === "hunter_backstep" ||
     id === "assassin_shadow_step" ||
     id === "assassin_flurry" ||
@@ -462,18 +496,40 @@ export function applyEase(ease, t) {
     case "easeoutquad":
     case "ease_out_quad":
       return 1 - (1 - x) * (1 - x);
+    case "easeincubic":
+    case "ease_in_cubic":
+      return x * x * x;
     case "easeinoutcubic":
     case "ease_in_out_cubic":
       return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
     case "easeoutcubic":
     case "ease_out_cubic":
       return 1 - Math.pow(1 - x, 3);
+    case "easeinquart":
+    case "ease_in_quart":
+      return x * x * x * x;
+    case "easeoutquart":
+    case "ease_out_quart":
+      return 1 - Math.pow(1 - x, 4);
     case "easeinexpo":
     case "ease_in_expo":
       return x <= 0 ? 0 : Math.pow(2, 10 * (x - 1));
     case "easeoutexpo":
     case "ease_out_expo":
       return x >= 1 ? 1 : 1 - Math.pow(2, -10 * x);
+    case "easeinoutexpo":
+    case "ease_in_out_expo":
+      if (x <= 0) return 0;
+      if (x >= 1) return 1;
+      return x < 0.5
+        ? Math.pow(2, 20 * x - 10) / 2
+        : (2 - Math.pow(2, -20 * x + 10)) / 2;
+    case "easeinback":
+    case "ease_in_back": {
+      const c1 = 1.70158;
+      const c3 = c1 + 1;
+      return c3 * x * x * x - c1 * x * x;
+    }
     case "easeoutback":
     case "ease_out_back": {
       const c1 = 1.70158;
@@ -488,6 +544,14 @@ export function applyEase(ease, t) {
         ? (Math.pow(2 * x, 2) * ((c2 + 1) * 2 * x - c2)) / 2
         : (Math.pow(2 * x - 2, 2) * ((c2 + 1) * (2 * x - 2) + c2) + 2) / 2;
     }
+    case "easeoutelastic":
+    case "ease_out_elastic":
+      if (x <= 0) return 0;
+      if (x >= 1) return 1;
+      return Math.pow(2, -10 * x) * Math.sin((x * 10 - 0.75) * ((2 * Math.PI) / 3)) + 1;
+    case "snapout":
+    case "snap_out":
+      return 1 - Math.pow(1 - x, 5);
     case "step":
       return x >= 1 ? 1 : 0;
     case "linear":
@@ -510,44 +574,90 @@ function lerpVec3(a, b, t) {
   ];
 }
 
+function normalizeVec3(raw, fallback = 0) {
+  if (!Array.isArray(raw)) return [fallback, fallback, fallback];
+  const x = Number(raw[0]);
+  const y = Number(raw[1]);
+  const z = Number(raw[2]);
+  return [
+    Number.isFinite(x) ? x : fallback,
+    Number.isFinite(y) ? y : fallback,
+    Number.isFinite(z) ? z : fallback,
+  ];
+}
+
+function normalizeScale(raw) {
+  if (!Array.isArray(raw)) return [1, 1, 1];
+  const sx = Number(raw[0]);
+  const sy = Number(raw[1]);
+  const sz = Number(raw[2]);
+  return [
+    clamp(Number.isFinite(sx) ? sx : 1, 0.1, 4.0),
+    clamp(Number.isFinite(sy) ? sy : 1, 0.1, 4.0),
+    clamp(Number.isFinite(sz) ? sz : 1, 0.1, 4.0),
+  ];
+}
+
+function normalizeSpace(raw) {
+  return String(raw || "hand").trim().toLowerCase() === "root" ? "root" : "hand";
+}
+
 export function evaluateBoneTrack(keyframes, frame) {
   if (!Array.isArray(keyframes) || keyframes.length === 0) {
-    return { pos: [0, 0, 0], rot: [0, 0, 0] };
+    return { pos: [0, 0, 0], rot: [0, 0, 0], scale: [1, 1, 1], space: "hand" };
   }
-  const sorted = [...keyframes].sort((a, b) => a.frame - b.frame);
-  if (frame <= sorted[0].frame) {
+  const f = Number.isFinite(Number(frame)) ? Number(frame) : 0;
+  const sorted = [...keyframes].sort((a, b) => Number(a.frame) - Number(b.frame));
+  if (f <= Number(sorted[0].frame)) {
     return {
-      pos: [...(sorted[0].pos || [0, 0, 0])],
-      rot: [...(sorted[0].rot || [0, 0, 0])],
+      pos: normalizeVec3(sorted[0].pos, 0),
+      rot: normalizeVec3(sorted[0].rot, 0),
+      scale: normalizeScale(sorted[0].scale),
+      space: normalizeSpace(sorted[0].space),
     };
   }
   const last = sorted[sorted.length - 1];
-  if (frame >= last.frame) {
+  if (f >= Number(last.frame)) {
     return {
-      pos: [...(last.pos || [0, 0, 0])],
-      rot: [...(last.rot || [0, 0, 0])],
+      pos: normalizeVec3(last.pos, 0),
+      rot: normalizeVec3(last.rot, 0),
+      scale: normalizeScale(last.scale),
+      space: normalizeSpace(last.space),
     };
   }
   for (let i = 0; i < sorted.length - 1; i += 1) {
     const k0 = sorted[i];
     const k1 = sorted[i + 1];
-    if (frame >= k0.frame && frame <= k1.frame) {
-      const span = k1.frame - k0.frame;
+    const f0 = Number(k0.frame);
+    const f1 = Number(k1.frame);
+    if (f >= f0 && f <= f1) {
+      const span = f1 - f0;
       if (span <= 0) {
         return {
-          pos: [...(k1.pos || [0, 0, 0])],
-          rot: [...(k1.rot || [0, 0, 0])],
+          pos: normalizeVec3(k1.pos, 0),
+          rot: normalizeVec3(k1.rot, 0),
+          scale: normalizeScale(k1.scale),
+          space: normalizeSpace(k1.space),
         };
       }
-      const u = (frame - k0.frame) / span;
+      const u = (f - f0) / span;
       const e = applyEase(k0.ease || "linear", u);
+      const s0 = normalizeScale(k0.scale);
+      const s1 = normalizeScale(k1.scale);
+      const rawScale = lerpVec3(s0, s1, e);
       return {
-        pos: lerpVec3(k0.pos, k1.pos, e),
-        rot: lerpVec3(k0.rot, k1.rot, e),
+        pos: lerpVec3(normalizeVec3(k0.pos, 0), normalizeVec3(k1.pos, 0), e),
+        rot: lerpVec3(normalizeVec3(k0.rot, 0), normalizeVec3(k1.rot, 0), e),
+        scale: [
+          clamp(rawScale[0], 0.1, 4.0),
+          clamp(rawScale[1], 0.1, 4.0),
+          clamp(rawScale[2], 0.1, 4.0),
+        ],
+        space: normalizeSpace(u >= 1 ? k1.space : k0.space),
       };
     }
   }
-  return { pos: [0, 0, 0], rot: [0, 0, 0] };
+  return { pos: [0, 0, 0], rot: [0, 0, 0], scale: [1, 1, 1], space: "hand" };
 }
 
 export function evaluatePose(motion, frame) {
@@ -573,6 +683,7 @@ export function evaluateCameraFx(motion, frame) {
     pitchDelta: 0,
     fovDelta: 0,
     shake: 0,
+    rollDelta: 0,
   };
   for (const cam of active) {
     const span = Math.max(1, Number(cam.endFrame) - Number(cam.startFrame));
@@ -586,9 +697,42 @@ export function evaluateCameraFx(motion, frame) {
     acc.yawDelta += (Number(cam.yawDelta) || 0) * env;
     acc.pitchDelta += (Number(cam.pitchDelta) || 0) * env;
     acc.fovDelta += (Number(cam.fovDelta) || 0) * env;
+    acc.rollDelta += clamp(Number(cam.rollDelta) || 0, -45, 45) * env;
     acc.shake = Math.max(acc.shake, (Number(cam.shake) || 0) * (1 - u * 0.4));
   }
+  acc.rollDelta = clamp(acc.rollDelta, -45, 45);
   return acc;
+}
+
+export function evaluateFrame(motion, frame) {
+  const f = Number.isFinite(Number(frame)) ? Number(frame) : 0;
+  const bones = evaluatePose(motion, f);
+  const activeTrails = getActiveSpans(motion?.trails, f);
+  const activeParticles = getActiveSpans(motion?.particles, f);
+  const activeHitboxes = getActiveSpans(motion?.hitboxes, f);
+  const activeCutins = getActiveSpans(motion?.cutin, f).map((c) => ({
+    ...c,
+    cameraMode: c?.cameraMode ? String(c.cameraMode) : "",
+  }));
+  const camFx = evaluateCameraFx(motion, f);
+  const camera = camFx || {
+    offset: [0, 0, 0],
+    yawDelta: 0,
+    pitchDelta: 0,
+    fovDelta: 0,
+    shake: 0,
+    rollDelta: 0,
+  };
+  return {
+    frame: f,
+    bones,
+    activeTrails,
+    activeParticles,
+    activeHitboxes,
+    camera,
+    hasCameraEffect: Boolean(camFx),
+    activeCutins,
+  };
 }
 
 export function hashString(str) {

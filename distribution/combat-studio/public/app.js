@@ -222,18 +222,25 @@ function addEvent(trackKey, opts = {}) {
         : "rightArm");
     if (!m.bones) m.bones = {};
     if (!Array.isArray(m.bones[bone])) m.bones[bone] = [];
-    const pose = evaluatePose(m, f)[bone] || { pos: [0, 0, 0], rot: [0, 0, 0] };
+    const pose = evaluatePose(m, f)[bone] || { pos: [0, 0, 0], rot: [0, 0, 0], scale: [1, 1, 1], space: "hand" };
+    const hasCustomScale = Array.isArray(pose.scale) && pose.scale.some((v) => Math.abs((Number(v) || 1) - 1) > 1e-3);
+    const isRootSpace = pose.space === "root";
     const existing = m.bones[bone].find((k) => Number(k.frame) === f);
     if (existing) {
       existing.pos = pose.pos.map((v) => roundTo(v, 3));
       existing.rot = pose.rot.map((v) => roundTo(v, 1));
+      if (hasCustomScale) existing.scale = pose.scale.map((v) => roundTo(v, 2));
+      if (isRootSpace) existing.space = "root";
     } else {
-      m.bones[bone].push({
+      const newKf = {
         frame: f,
         pos: pose.pos.map((v) => roundTo(v, 3)),
         rot: pose.rot.map((v) => roundTo(v, 1)),
         ease: "easeInOutCubic",
-      });
+      };
+      if (hasCustomScale) newKf.scale = pose.scale.map((v) => roundTo(v, 2));
+      if (isRootSpace) newKf.space = "root";
+      m.bones[bone].push(newKf);
       m.bones[bone].sort((a, b) => Number(a.frame) - Number(b.frame));
     }
     const idx = m.bones[bone].findIndex((k) => Number(k.frame) === f);
@@ -316,6 +323,7 @@ function addEvent(trackKey, opts = {}) {
       offset: [0, 0, -0.35],
       yawDelta: 0,
       pitchDelta: 0,
+      rollDelta: 0,
       fovDelta: -4,
       shake: 0.15,
       ease: "easeInOutCubic",
@@ -372,6 +380,7 @@ const viewer = new CombatViewer3D(
     setStatus(`ボーン選択: ${boneName}`, "ok");
   }
 );
+window.__studioViewer = viewer;
 
 const timeline = new CombatTimelineUI(
   {
@@ -647,6 +656,24 @@ $("skinUpload").addEventListener("change", (e) => {
   img.src = url;
 });
 
+function setArmorVisible(visible) {
+  const next = viewer.setArmorVisible(Boolean(visible));
+  const btn = $("toggleArmor");
+  if (btn) {
+    btn.textContent = next ? "Armor: ON" : "Armor: OFF";
+    btn.classList.toggle("active", next);
+    btn.setAttribute("aria-pressed", String(next));
+  }
+  renderCurrentFrame();
+  return next;
+}
+
+if ($("toggleArmor")) {
+  $("toggleArmor").addEventListener("click", () => {
+    setArmorVisible(!viewer.armorVisible);
+  });
+}
+
 $("toggleOnion").addEventListener("click", (e) => {
   viewer.showOnion = !viewer.showOnion;
   e.currentTarget.classList.toggle("active", viewer.showOnion);
@@ -814,6 +841,7 @@ window.__COMBAT_STUDIO__ = {
     loopB: state.loopB,
     loopEnabled: state.loopEnabled,
     preset: viewer.preset,
+    armorVisible: viewer.armorVisible,
     showOnion: viewer.showOnion,
     showHitbox: viewer.showHitbox,
     applyCameraFx: viewer.applyCameraFx,
@@ -836,6 +864,9 @@ window.__COMBAT_STUDIO__ = {
   addEvent,
   toggleBoneRows: (force) => timeline.toggleBoneRows(force),
   selectBone,
+  setArmorVisible,
+  getV4Stats: () => viewer.getV4Stats(),
+  getV2RigStats: () => viewer.getV2RigStats(),
   setCameraView: (pos, target) => {
     const ok = viewer.setCameraView(pos, target);
     if (ok) {

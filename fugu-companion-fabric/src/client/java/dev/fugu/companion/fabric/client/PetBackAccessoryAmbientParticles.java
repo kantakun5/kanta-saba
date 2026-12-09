@@ -3,6 +3,7 @@ package dev.fugu.companion.fabric.client;
 import dev.fugu.companion.client.pet.PetBackAccessorySnapshot;
 import dev.fugu.companion.client.pet.PetBackAccessorySnapshot.BackEntry;
 import dev.fugu.companion.client.pet.PetBackAccessoryState;
+import dev.fugu.companion.client.pet.PetCarryMotionMath;
 import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -56,6 +57,22 @@ public final class PetBackAccessoryAmbientParticles {
                 if (phase % 11 == 0) {
                     spawnBehindBack(client, player, false);
                 }
+            } else if (PetBackAccessorySnapshot.isFrontCradle(style)) {
+                if (player == client.player && client.options.getCameraType().isFirstPerson()) {
+                    continue;
+                }
+                String species = opt.get().species();
+                if (PetCarryMotionMath.isAquaticSpecies(species)) {
+                    if (phase % 14 == 0) {
+                        spawnInFrontOfChest(client, player, ParticleTypes.BUBBLE_POP);
+                    }
+                } else if (PetBackAccessorySnapshot.SPECIES_ALLAY.equals(species)) {
+                    if (phase % 16 == 0) {
+                        spawnInFrontOfChest(client, player, ParticleTypes.END_ROD);
+                    }
+                } else if (phase % 36 == 0) {
+                    spawnInFrontOfChest(client, player, ParticleTypes.HEART);
+                }
             }
         }
     }
@@ -76,5 +93,28 @@ public final class PetBackAccessoryAmbientParticles {
         } else {
             client.level.addParticle(ParticleTypes.END_ROD, px, py, pz, 0.0, 0.015, 0.0);
         }
+    }
+
+    private static void spawnInFrontOfChest(
+            Minecraft client,
+            AbstractClientPlayer player,
+            net.minecraft.core.particles.SimpleParticleType type) {
+        double yawRad = Math.toRadians(player.yBodyRot);
+        double frontX = -Math.sin(yawRad);
+        double frontZ = Math.cos(yawRad);
+        ThreadLocalRandom rng = ThreadLocalRandom.current();
+        double jitterX = (rng.nextDouble() - 0.5) * 0.24;
+        double jitterZ = (rng.nextDouble() - 0.5) * 0.24;
+        // Offset hearts cleanly onto an outer upper halo so they never cover the player's or pet's face
+        double sideX = Math.cos(yawRad);
+        double sideZ = Math.sin(yawRad);
+        double sideSign = rng.nextBoolean() ? 1.0 : -1.0;
+        boolean isHeart = type == ParticleTypes.HEART;
+        double sideOffset = isHeart ? sideSign * (0.36 + rng.nextDouble() * 0.16) : jitterX;
+        double px = player.getX() + frontX * (isHeart ? -0.05 : 0.48) + sideX * sideOffset;
+        double pz = player.getZ() + frontZ * (isHeart ? -0.05 : 0.48) + sideZ * sideOffset;
+        double baseY = isHeart ? (player.isCrouching() ? 1.88 : 2.18) : (player.isCrouching() ? 0.98 : 1.22);
+        double py = player.getY() + baseY + rng.nextDouble() * 0.22;
+        client.level.addParticle(type, px, py, pz, 0.0, 0.022, 0.0);
     }
 }

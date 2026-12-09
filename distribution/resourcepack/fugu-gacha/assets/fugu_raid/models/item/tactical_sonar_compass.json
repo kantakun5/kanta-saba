@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "fugu_raid:item/tactical/sonar_compass"
+  }
+}

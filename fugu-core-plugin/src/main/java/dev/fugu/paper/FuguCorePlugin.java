@@ -167,6 +167,7 @@ public final class FuguCorePlugin extends JavaPlugin {
     private MailboxPendingQuery registeredMailboxPendingQuery;
     private PlayerdataSaveBarrier saveBarrier;
     private ClaimEvidenceWriter claimEvidence;
+    private CompanionHandshakeListener companionHandshakeListener;
     private CompanionHudPublisher companionHudPublisher;
     private CoordinateShareBridge coordinateShareBridge;
     private ServerDayService serverDayService;
@@ -224,37 +225,43 @@ public final class FuguCorePlugin extends JavaPlugin {
             controlContext = adopted.adoptedContext();
             economyActive = desireActive && adopted.localState().name().equals("ACTIVE");
 
-            boolean companionRequiredConfigured =
-                    getConfig().getBoolean("companion-required", false);
-            boolean companionRequired = companionRequiredConfigured;
-            if (companionRequiredConfigured) {
-                // The client sends hello in PLAY, but this listener runs during CONFIGURE.
-                // Until configuration-phase hello is wired, enforcing true would kick every
-                // player, including Companion users. Fail open loudly instead.
-                getLogger()
-                        .severe(
-                                "companion-required=true is not supported yet: configuration-phase hello is not wired. "
-                                        + "Ignoring the requirement (fail-open) to avoid kicking everyone.");
-                companionRequired = false;
-            }
-            long timeoutMillis = getConfig().getLong("companion-timeout-millis", 8_000L);
+            boolean companionRequired = getConfig().getBoolean("companion-required", true);
+            long timeoutMillis =
+                    Math.max(1_000L, Math.min(30_000L, getConfig().getLong("companion-timeout-millis", 8_000L)));
+            String requiredModVersion = getConfig().getString("required-mod-version", "0.1.0");
             String clientContractId = getConfig().getString("client-contract-id", "cc-s0-s3-v1");
+            String companionKickGuide =
+                    getConfig()
+                            .getString(
+                                    "companion-kick-guide",
+                                    CompanionHandshakeListener.DEFAULT_KICK_GUIDE);
             List<String> features = getConfig().getStringList("required-features");
             if (features.isEmpty()) {
                 features = List.of("hud");
             }
-            getServer()
-                    .getPluginManager()
-                    .registerEvents(
-                            new CompanionHandshakeListener(
-                                    getLogger(),
-                                    companionRequired,
-                                    timeoutMillis,
-                                    getConfig().getString("required-mod-version", "0.1.0"),
-                                    features,
-                                    clientContractId,
-                                    deploymentId),
-                            this);
+            companionHandshakeListener =
+                    new CompanionHandshakeListener(
+                            getLogger(),
+                            companionRequired,
+                            timeoutMillis,
+                            requiredModVersion,
+                            features,
+                            clientContractId,
+                            deploymentId,
+                            companionKickGuide);
+            companionHandshakeListener.start(this);
+            getLogger()
+                    .info(
+                            "Companion configuration gate: required="
+                                    + companionRequired
+                                    + " timeoutMs="
+                                    + timeoutMillis
+                                    + " modVersion="
+                                    + requiredModVersion
+                                    + " contract="
+                                    + clientContractId
+                                    + " features="
+                                    + features);
             CompanionFovServices.install(this);
 
             hubPanelProvider = new CoreHubPanelProvider(this);
@@ -841,6 +848,10 @@ public final class FuguCorePlugin extends JavaPlugin {
             getServer().getServicesManager().unregister(HubPanelProvider.class, hubPanelProvider);
             hubPanelProvider.clearAll();
             hubPanelProvider = null;
+        }
+        if (companionHandshakeListener != null) {
+            companionHandshakeListener.stop();
+            companionHandshakeListener = null;
         }
         CompanionFovServices.uninstall(this);
         if (companionHudPublisher != null) {

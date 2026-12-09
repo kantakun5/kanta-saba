@@ -6,30 +6,43 @@ import dev.fugu.companion.client.emoji.DiscordEmojiClientState;
 import dev.fugu.companion.client.combat.CombatClientSettings;
 import dev.fugu.companion.client.combat.CombatHudState;
 import dev.fugu.companion.client.combat.CombatRuneTreeState;
+import dev.fugu.companion.client.alchemy.AlchemyClientState;
 import dev.fugu.companion.client.auction.AuctionClientState;
 import dev.fugu.companion.client.casino.CasinoClientState;
 import dev.fugu.companion.client.gacha.GachaClientState;
 import dev.fugu.companion.client.koma.KomaClientState;
+import dev.fugu.companion.client.lounge.LoungeClientState;
 import dev.fugu.companion.client.market.MarketClientState;
 import dev.fugu.companion.client.fishing.FishingClientState;
+import dev.fugu.companion.client.forge.ForgeClientState;
 import dev.fugu.companion.client.pet.PetBackAccessoryState;
 import dev.fugu.companion.client.pet.PetClientState;
+import dev.fugu.companion.client.craft.WorkbenchPanelState;
 import dev.fugu.companion.client.raid.RaidHudState;
+import dev.fugu.companion.client.raid.RaidUiClientState;
 import dev.fugu.companion.client.shop.ShopClientState;
 import dev.fugu.companion.client.signshop.SignShopClientState;
 import dev.fugu.companion.client.treasury.TreasuryClientState;
+import dev.fugu.companion.fabric.client.craft.WorkbenchNetworking;
+import dev.fugu.companion.fabric.client.craft.WorkbenchOverlay;
+import dev.fugu.companion.fabric.client.alchemy.AlchemyNetworking;
 import dev.fugu.companion.fabric.client.auction.AuctionNetworking;
 import dev.fugu.companion.fabric.client.casino.CasinoNetworking;
 import dev.fugu.companion.fabric.client.fishing.FishingNetworking;
 import dev.fugu.companion.fabric.client.fishing.FishingTerminalScreen;
+import dev.fugu.companion.fabric.client.forge.EnchantForgeScreen;
+import dev.fugu.companion.fabric.client.forge.ForgeNetworking;
 import dev.fugu.companion.fabric.client.gacha.GachaNetworking;
 import dev.fugu.companion.fabric.client.signshop.SignShopNetworking;
 import dev.fugu.companion.fabric.client.treasury.TreasuryNetworking;
 import dev.fugu.companion.fabric.client.koma.KomaNetworking;
+import dev.fugu.companion.fabric.client.lounge.LoungeNetworking;
 import dev.fugu.companion.fabric.client.hub.HubClientMod;
 import dev.fugu.companion.fabric.client.jukebox.JukeboxClientMod;
+import dev.fugu.companion.fabric.client.raid.FuguRaidScreen;
 import dev.fugu.companion.fabric.client.raid.RaidHudNetworking;
 import dev.fugu.companion.fabric.client.raid.RaidHudOverlay;
+import dev.fugu.companion.fabric.client.raid.RaidUiNetworking;
 import dev.fugu.companion.client.media.ClipboardImageReader;
 import dev.fugu.companion.client.media.MediaGatewaySetting;
 import dev.fugu.companion.client.media.MediaGatewayState;
@@ -96,11 +109,16 @@ public final class FuguCompanionClient implements ClientModInitializer {
         MarketNetworking.register();
         PetNetworking.register();
         FishingNetworking.register();
+        ForgeNetworking.register();
         CasinoNetworking.register();
+        AlchemyNetworking.register();
         AuctionNetworking.register();
         GachaNetworking.register();
         KomaNetworking.register();
+        LoungeNetworking.register();
         RaidHudNetworking.register();
+        RaidUiNetworking.register();
+        WorkbenchNetworking.register();
         MediaPreviewNetworking.register();
         MediaConfigNetworking.register();
         DiscordEmojiNetworking.register();
@@ -113,11 +131,13 @@ public final class FuguCompanionClient implements ClientModInitializer {
         InventoryEnchantOverlay.register();
         InventoryRuneBuffOverlay.register();
         InventoryCombatTabOverlay.register();
+        WorkbenchOverlay.register();
         SlotOddsHudOverlay.register();
         CombatHudOverlay.register();
         RaidHudOverlay.register();
         MarketNewsToastOverlay.register();
         PetStatusHudOverlay.register();
+        PetPettingHudOverlay.register();
         PetBackAccessoryAmbientParticles.register();
         CombatStudioOverlay.register();
         CombatWorldVfxRenderer.register();
@@ -135,6 +155,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                     DiscordEmojiClientState.get().ensureLoaded(joinDir);
                                     DiscordEmojiTextureCache.get().configureForGameDir(joinDir);
                                     PetClientState.get().ensureLoaded(joinDir);
+                                    WorkbenchPanelState.get().ensureLoaded(joinDir);
                                     CombatStudioController.get().configureForGameDir(joinDir);
                                     MediaGatewayState.localGateway(fileGatewayUrl);
                                     String address =
@@ -169,18 +190,32 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                     MarketClientState.get().clear();
                                     PetClientState.get().clear();
                                     FishingClientState.get().clear();
+                                    ForgeClientState.get().clear();
                                     if (client.gui != null
                                             && client.gui.screen() instanceof FishingTerminalScreen screen) {
                                         screen.markClosedByServer();
                                         client.gui.setScreen(null);
+                                    } else if (client.gui != null
+                                            && client.gui.screen() instanceof EnchantForgeScreen forgeScreen) {
+                                        forgeScreen.markClosedByServer();
+                                        client.gui.setScreen(null);
+                                    } else if (client.gui != null
+                                            && client.gui.screen() instanceof FuguRaidScreen raidScreen) {
+                                        raidScreen.markServerClosed();
+                                        client.gui.setScreen(null);
                                     }
                                     PetBackAccessoryState.get().clear();
                                     PetBackAccessoryTextures.closeIfLoaded();
+                                    PetPettingInputController.get().reset();
                                     CasinoClientState.get().reset();
+                                    AlchemyClientState.get().reset();
                                     AuctionClientState.get().reset();
                                     GachaClientState.get().reset();
                                     KomaClientState.get().reset();
+                                    LoungeClientState.get().clear();
                                     RaidHudState.get().reset();
+                                    RaidUiClientState.get().reset();
+                                    WorkbenchPanelState.get().resetOnDisconnect();
                                     TraderBbModelLoader.clearCache();
                                     CombatCameraController.reset();
                                     CombatStudioController.get().reset();
@@ -198,17 +233,30 @@ public final class FuguCompanionClient implements ClientModInitializer {
                 (client, level) -> {
                     FovEffect.clear();
                     CombatMotionRuntime.get().reset();
+                    AlchemyClientState.get().reset();
                     KomaClientState.get().reset();
                     RaidHudState.get().reset();
+                    RaidUiClientState.get().reset();
                     PetClientState.get().clear();
                     FishingClientState.get().clear();
+                    ForgeClientState.get().clear();
                     if (client.gui != null
                             && client.gui.screen() instanceof FishingTerminalScreen screen) {
                         screen.markClosedByServer();
                         client.gui.setScreen(null);
+                    } else if (client.gui != null
+                            && client.gui.screen() instanceof EnchantForgeScreen forgeScreen) {
+                        forgeScreen.markClosedByServer();
+                        client.gui.setScreen(null);
+                    } else if (client.gui != null
+                            && client.gui.screen() instanceof FuguRaidScreen raidScreen) {
+                        raidScreen.markServerClosed();
+                        client.gui.setScreen(null);
                     }
                     PetBackAccessoryState.get().clear();
+                    PetPettingInputController.get().reset();
                     CompanionHudState.get().clearEquipPanel();
+                    LoungeClientState.get().clear();
                     HubClientMod.onLevelChange(client);
                     JukeboxClientMod.onLevelChange(client);
                 });
@@ -268,6 +316,9 @@ public final class FuguCompanionClient implements ClientModInitializer {
                     CombatCameraController.tick(client);
                     CombatStudioController.get().tick(client);
                     CombatMotionRuntime.get().tick(client);
+                    PetPettingInputController.get().tick(client);
+                    PetEmoteRuntime.tickAmbientParticles(client);
+                    ForgeClientState.get().pruneExpired(System.currentTimeMillis());
                     CombatNetworking.flushBufferedInput();
                     InlineThumbs.ensure(client);
                     InlineThumbs.tick(client);

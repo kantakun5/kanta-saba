@@ -143,7 +143,7 @@ public final class PetCommand implements CommandExecutor, TabCompleter {
 
     private void handleCall(Player player, String[] args) {
         List<PetRecord> alive = rpgService.registry().petsOf(player.getUniqueId()).stream()
-                .filter(p -> !p.inSoul())
+                .filter(p -> !p.inSoul() && !p.archived())
                 .toList();
         if (alive.isEmpty()) {
             player.sendMessage(PetGearTexts.plain("呼び寄せできる活動中のペットがいません", NamedTextColor.RED));
@@ -299,6 +299,31 @@ public final class PetCommand implements CommandExecutor, TabCompleter {
             setupDemoBackpacks(player);
             return true;
         }
+        if ("demo-b201".equals(action)) {
+            if (!(sender instanceof Player player)) {
+                sender.sendMessage(texts.playersOnly());
+                return true;
+            }
+            setupDemoB201(player);
+            return true;
+        }
+        if ("emote".equals(action)) {
+            if (!(sender instanceof Player player)) {
+                sender.sendMessage(texts.playersOnly());
+                return true;
+            }
+            String phaseArg = args.length >= 3 ? args[2].trim().toUpperCase(Locale.ROOT) : "WASHIWASHI";
+            String phase =
+                    switch (phaseArg) {
+                        case "SOFT" -> PetEmoteWireCodec.PHASE_SOFT;
+                        case "CLIMAX" -> PetEmoteWireCodec.PHASE_CLIMAX;
+                        default -> PetEmoteWireCodec.PHASE_WASHIWASHI;
+                    };
+            int durMs = args.length >= 4 && tryParseInt(args[3]) != null ? tryParseInt(args[3]) : 4_000;
+            String speciesFilter = args.length >= 5 ? args[4].trim().toUpperCase(Locale.ROOT) : "";
+            triggerNearestAdminEmote(player, phase, durMs, speciesFilter);
+            return true;
+        }
         if ("clear-demo".equals(action)) {
             if (!(sender instanceof Player player)) {
                 sender.sendMessage(texts.playersOnly());
@@ -332,11 +357,11 @@ public final class PetCommand implements CommandExecutor, TabCompleter {
                 return prefixMatch(List.of("on", "off"), args[1]);
             }
             if ("admin".equals(sub) && sender.hasPermission("fugu.pet.admin")) {
-                return prefixMatch(List.of("shard", "xp", "demo", "demo-backpacks", "clear-demo"), args[1]);
+                return prefixMatch(List.of("shard", "xp", "demo", "demo-backpacks", "demo-b201", "emote", "clear-demo"), args[1]);
             }
             if ("call".equals(sub) && sender instanceof Player p && rpgService != null) {
                 List<String> names = rpgService.registry().petsOf(p.getUniqueId()).stream()
-                        .filter(r -> !r.inSoul())
+                        .filter(r -> !r.inSoul() && !r.archived())
                         .map(PetRecord::name)
                         .toList();
                 return prefixMatch(names, args[1]);
@@ -513,6 +538,94 @@ public final class PetCommand implements CommandExecutor, TabCompleter {
         player.sendMessage(PetGearTexts.plain(
                 "水棲バックパック検証ペットを追加配置しました（ウパ Lv10 / ニモ Lv7）",
                 NamedTextColor.AQUA));
+    }
+
+    private void setupDemoB201(Player player) {
+        setupDemo(player);
+        UUID ownerId = player.getUniqueId();
+        long now = System.currentTimeMillis();
+        for (PetRecord rec : rpgService.registry().petsOf(ownerId)) {
+            if ("ポチ".equals(rec.name()) && !rec.inSoul()) {
+                rec.setAwakeningStars(3);
+                rec.setBondLevel(32);
+                rec.setBondXp(180);
+                rec.setBuildPath(PetBuildCatalog.BuildPath.STRIKER);
+                rec.selectBuildNode(PetBuildCatalog.BuildNode.STR_T1_A);
+                rec.selectBuildNode(PetBuildCatalog.BuildNode.STR_T2_B);
+                rec.selectBuildNode(PetBuildCatalog.BuildNode.STR_T3_A);
+                rec.selectBuildNode(PetBuildCatalog.BuildNode.STR_T4_A);
+                rec.addOwnedAccessory(PetBuildCatalog.Accessory.FANG_COLLAR);
+                rec.addOwnedAccessory(PetBuildCatalog.Accessory.FLUFFY_RIBBON);
+                rec.addOwnedAccessory(PetBuildCatalog.Accessory.CROWN_EMBLEM);
+                rec.equipAccessory(PetBuildCatalog.Accessory.FANG_COLLAR);
+                rec.equipAccessory(PetBuildCatalog.Accessory.FLUFFY_RIBBON);
+                rec.setHappyUntilMs(now + 300_000L);
+                Entity live = Bukkit.getEntity(rec.petId());
+                if (live instanceof LivingEntity living && living.isValid() && !living.isDead()) {
+                    rpgService.syncEntityAttributes(living, rec, rpgService.gearStore().read(living));
+                    setFullHealth(living, rec);
+                }
+            }
+        }
+        rpgService.registry().saveSync();
+        if (bridge != null) {
+            bridge.notifyOwnerUpdated(ownerId);
+            bridge.pushHudNow(player);
+        }
+        player.sendMessage(PetGearTexts.plain(
+                "B-201 検証デモを配置しました（ポチ ★3 Lv.32 猛攻ビルド+アクセ2枠+ご機嫌）",
+                NamedTextColor.GOLD));
+    }
+
+    private void triggerNearestAdminEmote(Player player, String phase, int durationMs, String speciesFilter) {
+        if (bridge == null) {
+            return;
+        }
+        LivingEntity nearest = null;
+        double bestDistSq = Double.MAX_VALUE;
+        boolean filterSpecies = speciesFilter != null && !speciesFilter.isBlank();
+        if (!filterSpecies) {
+            for (PetRecord rec : rpgService.registry().petsOf(player.getUniqueId())) {
+                if (rec.inSoul()) {
+                    continue;
+                }
+                Entity entity = Bukkit.getEntity(rec.petId());
+                if (entity instanceof LivingEntity living && living.isValid() && !living.isDead()
+                        && living.getWorld().equals(player.getWorld())) {
+                    double d2 = living.getLocation().distanceSquared(player.getLocation());
+                    if (d2 < bestDistSq) {
+                        bestDistSq = d2;
+                        nearest = living;
+                    }
+                }
+            }
+        }
+        if (nearest == null) {
+            for (Entity entity : player.getNearbyEntities(20.0d, 10.0d, 20.0d)) {
+                if (!(entity instanceof LivingEntity living) || !living.isValid() || living.isDead()) {
+                    continue;
+                }
+                if (!PettableAnimals.isSupportedAnimal(living.getType())) {
+                    continue;
+                }
+                if (filterSpecies && !living.getType().name().equalsIgnoreCase(speciesFilter)) {
+                    continue;
+                }
+                double d2 = living.getLocation().distanceSquared(player.getLocation());
+                if (d2 < bestDistSq) {
+                    bestDistSq = d2;
+                    nearest = living;
+                }
+            }
+        }
+        if (nearest == null) {
+            player.sendMessage(PetGearTexts.plain("近くにペット・どうぶつが見つかりません", NamedTextColor.RED));
+            return;
+        }
+        double prog = PetEmoteWireCodec.PHASE_CLIMAX.equals(phase) ? 1.0d
+                : (PetEmoteWireCodec.PHASE_WASHIWASHI.equals(phase) ? 0.78d : 0.35d);
+        bridge.triggerAdminEmote(player, nearest, phase, prog, durationMs);
+        player.sendMessage(PetGearTexts.plain("エモート再生: " + phase + " (" + durationMs + "ms)", NamedTextColor.LIGHT_PURPLE));
     }
 
     private int clearDemo(Player player) {

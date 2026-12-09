@@ -107,7 +107,10 @@ final class RaidArtifactCatalogTest {
     @Test
     void hudEstimationUsesArtifactMinorValueAndExchangeServiceHandlesSellInFlightAndRollback(
             @TempDir Path tempDir) {
-        Server prev = BukkitServerTestSupport.install(RaidLootTagVanillaTest.PaperRuntime.defaultServer());
+        Server prev =
+                BukkitServerTestSupport.install(
+                        RaidLootTagVanillaTest.PaperRuntime.serverWith(
+                                (m, a) -> "isPrimaryThread".equals(m.getName()) ? Boolean.TRUE : null));
         World overworld =
                 BukkitServerTestSupport.proxy(
                         World.class, (m, a) -> "getName".equals(m.getName()) ? "world" : null);
@@ -379,6 +382,101 @@ final class RaidArtifactCatalogTest {
             assertTrue(display.contains("上限超過"), "overflow summary must show overflow warning instead of missing-items text: " + display);
             ws.shutdown();
         } finally {
+            BukkitServerTestSupport.restore(prev);
+        }
+    }
+
+    @Test
+    void offThreadCompletionWhilePluginDisabledClearsInFlightWithoutCallingBukkitOrCallback(
+            @TempDir Path tempDir) {
+        java.util.concurrent.atomic.AtomicBoolean primaryThread =
+                new java.util.concurrent.atomic.AtomicBoolean(true);
+        java.util.concurrent.atomic.AtomicBoolean callbackInvoked =
+                new java.util.concurrent.atomic.AtomicBoolean(false);
+        java.util.concurrent.atomic.AtomicBoolean playerOnlineChecked =
+                new java.util.concurrent.atomic.AtomicBoolean(false);
+        Server prev =
+                BukkitServerTestSupport.install(
+                        RaidLootTagVanillaTest.PaperRuntime.serverWith(
+                                (m, a) -> "isPrimaryThread".equals(m.getName()) ? primaryThread.get() : null));
+        World overworld =
+                BukkitServerTestSupport.proxy(
+                        World.class, (m, a) -> "getName".equals(m.getName()) ? "world" : null);
+        RaidArtifactCatalog.RolledArtifact roll =
+                RaidArtifactCatalog.rollArtifact(2, new SplittableRandom(7L));
+        ItemStack art = RaidArtifactItems.createArtifact(roll, "run-offthread");
+        RaidLootTag.clearToVanilla(art);
+        ItemStack[] storage = new ItemStack[] {art};
+        PlayerInventory inv =
+                BukkitServerTestSupport.proxy(
+                        PlayerInventory.class,
+                        (m, a) ->
+                                switch (m.getName()) {
+                                    case "getStorageContents" -> storage.clone();
+                                    case "setItem" -> {
+                                        storage[(Integer) a[0]] = (ItemStack) a[1];
+                                        yield null;
+                                    }
+                                    default -> null;
+                                });
+        Player player =
+                BukkitServerTestSupport.proxy(
+                        Player.class,
+                        (m, a) ->
+                                switch (m.getName()) {
+                                    case "getUniqueId" -> P1;
+                                    case "getName" -> "seller";
+                                    case "isOnline" -> {
+                                        if (!primaryThread.get()) {
+                                            playerOnlineChecked.set(true);
+                                        }
+                                        yield true;
+                                    }
+                                    case "getWorld" -> overworld;
+                                    case "getInventory" -> inv;
+                                    default -> null;
+                                });
+        JavaPlugin plugin =
+                TestPluginSupport.plugin(
+                        new YamlConfiguration(), RaidLootTagVanillaTest.PaperRuntime.silentLogger());
+        RaidConfig config = new RaidConfig(plugin);
+        RaidWorldService ws =
+                new RaidWorldService(plugin, config, new RaidLiftService("fugu_raid", 1000L));
+        try {
+            RaidRunService rs =
+                    new RaidRunService(
+                            plugin,
+                            config,
+                            ws,
+                            new RaidMailboxFallback(
+                                    RaidLootTagVanillaTest.PaperRuntime.silentLogger(),
+                                    (p, k, b, c) -> RaidMailboxFallback.DeliveryOutcome.CORE_UNAVAILABLE),
+                            new RaidRecoveryStore(
+                                    tempDir.resolve("pending-offthread.yml"),
+                                    RaidLootTagVanillaTest.PaperRuntime.silentLogger()));
+            CompletableFuture<RaidArtifactExchangeService.RewardOutcome> future = new CompletableFuture<>();
+            RaidArtifactExchangeService exchange =
+                    new RaidArtifactExchangeService(
+                            plugin,
+                            config,
+                            ws,
+                            rs,
+                            new RaidMailboxFallback(
+                                    RaidLootTagVanillaTest.PaperRuntime.silentLogger(),
+                                    (p, k, b, c) -> RaidMailboxFallback.DeliveryOutcome.CORE_UNAVAILABLE),
+                            (u, c, m, i) -> future);
+            exchange.exchangeAllExtracted(player, () -> callbackInvoked.set(true));
+            assertTrue(exchange.isInFlight(P1));
+
+            primaryThread.set(false);
+            future.complete(RaidArtifactExchangeService.RewardOutcome.EXPLICIT_REJECTED);
+
+            assertFalse(exchange.isInFlight(P1));
+            assertFalse(callbackInvoked.get());
+            assertFalse(playerOnlineChecked.get());
+            assertNull(storage[0]);
+        } finally {
+            ws.shutdown();
             BukkitServerTestSupport.restore(prev);
         }
     }

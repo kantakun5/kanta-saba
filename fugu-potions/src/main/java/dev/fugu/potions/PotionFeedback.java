@@ -9,13 +9,22 @@ import org.bukkit.Color;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 
-final class PotionFeedback {
-    static final int SMELL_DUST_RGB = 0x5B4420;
-    static final float SMELL_DUST_SIZE = 0.9f;
+public final class PotionFeedback {
+    public static final int SMELL_DUST_RGB = 0x5B4420;
+    public static final float SMELL_DUST_SIZE = 0.9f;
 
     private static final List<String> STEMS = List.of(
             "うんこ（スリップ）",
             "うんこ（臭い）",
+            "回収マグネットの霊薬",
+            "鉱脈ソナーの霊薬",
+            "月面跳躍の霊薬",
+            "疾風ダッシュの霊薬",
+            "幻影デコイの霊薬",
+            "虹色オーラの霊薬",
+            "巨人の手の霊薬",
+            "氷上疾走の霊薬",
+            "禁断の闇鍋ポーション",
             "小さくなるポーション",
             "大きくなるポーション",
             "被ダメ増ポーション",
@@ -27,6 +36,14 @@ final class PotionFeedback {
             "高重力ポーション",
             "広視野ポーション",
             "狭視野ポーション",
+            "知恵の霊薬",
+            "回収マグネット",
+            "鉱脈ソナー",
+            "月面跳躍",
+            "疾風ダッシュ",
+            "幻影デコイ",
+            "虹色オーラ",
+            "禁断の闇鍋",
             "小さくなる",
             "大きくなる",
             "満腹半分",
@@ -37,27 +54,56 @@ final class PotionFeedback {
             "低重力",
             "高重力",
             "広視野",
-            "狭視野");
+            "狭視野",
+            "巨人の手",
+            "氷上疾走",
+            "知恵");
 
     private PotionFeedback() {}
 
-    record DrinkCue(Sound sound, float volume, float pitch, Particle extra, int extraCount) {}
+    public record DrinkCue(Sound sound, float volume, float pitch, Particle extra, int extraCount) {}
 
-    static Color liquid(PotionKind kind) {
+    public static Color liquid(PotionKind kind) {
         return Color.fromRGB(PotionTexts.liquidRgb(kind));
     }
 
-    static Component itemName(PotionKind kind) {
-        return styled(PotionTexts.name(kind), nameColor(kind), false);
+    public static Component itemName(PotionKind kind) {
+        return itemName(kind, false);
     }
 
-    static List<Component> lore(PotionKind kind, PotionTuning tuning) {
+    public static Component itemName(PotionKind kind, boolean concentrated) {
+        String prefix = concentrated ? "[濃縮] " : "";
+        return styled(prefix + PotionTexts.name(kind), nameColor(kind), false);
+    }
+
+    public static List<Component> lore(PotionKind kind, PotionTuning tuning) {
+        return lore(kind, tuning, false);
+    }
+
+    public static List<Component> lore(PotionKind kind, PotionTuning tuning, boolean concentrated) {
+        PotionTuning use = tuning == null ? PotionTuning.defaults() : tuning;
+        Component first = styled(PotionTexts.loreFirst(kind, use), NamedTextColor.GRAY, false);
+        Component second = styled(PotionTexts.loreSecond(kind, use), NamedTextColor.YELLOW, false);
+        if (!concentrated) {
+            return List.of(first, second);
+        }
+        int concSeconds = PotionLogic.concentratedDurationSeconds(use.durationSeconds(kind));
+        Component third = styled(PotionTexts.concentratedLore(concSeconds), NamedTextColor.LIGHT_PURPLE, false);
+        return List.of(first, second, third);
+    }
+
+    public static Component cauldronName() {
+        return styled(PotionTexts.cauldronName(), NamedTextColor.GOLD, false);
+    }
+
+    public static List<Component> cauldronLore() {
         return List.of(
-                styled(PotionTexts.loreFirst(kind, tuning), NamedTextColor.GRAY, false),
-                styled(PotionTexts.loreSecond(kind, tuning), NamedTextColor.YELLOW, false));
+                styled("2×2 専用 3D アトリエ錬金炉", NamedTextColor.GRAY, false),
+                styled("Q投げ込み・右クリック投入・棒/空き手で攪拌", NamedTextColor.YELLOW, false),
+                styled("Shift+左で素材回収／空炉2回で撤去", NamedTextColor.DARK_GRAY, false));
     }
 
-    static DrinkCue cue(PotionKind kind) {
+    public static DrinkCue cue(PotionKind kind) {
         return switch (kind) {
             case AMPLIFY -> new DrinkCue(Sound.BLOCK_BEACON_ACTIVATE, 0.4f, 1.5f, Particle.ENCHANT, 10);
             case LOW_GRAVITY -> new DrinkCue(Sound.ENTITY_BREEZE_JUMP, 0.5f, 1.2f, Particle.CLOUD, 6);
@@ -72,10 +118,20 @@ final class PotionFeedback {
             case POOP_SLIP -> new DrinkCue(Sound.BLOCK_SLIME_BLOCK_STEP, 0.5f, 1.2f, Particle.ITEM_SLIME, 6);
             case FOV_WIDE -> new DrinkCue(Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.4f, 1.6f, Particle.END_ROD, 6);
             case FOV_NARROW -> new DrinkCue(Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.4f, 0.7f, Particle.PORTAL, 6);
+            case MAGNET -> new DrinkCue(Sound.ENTITY_ALLAY_ITEM_TAKEN, 0.5f, 1.3f, Particle.ENCHANT, 8);
+            case ORE_SONAR -> new DrinkCue(Sound.BLOCK_AMETHYST_BLOCK_RESONATE, 0.5f, 1.4f, Particle.END_ROD, 6);
+            case MOON_LEAP -> new DrinkCue(Sound.ENTITY_BREEZE_JUMP, 0.5f, 1.4f, Particle.CLOUD, 8);
+            case DASH_WIND -> new DrinkCue(Sound.ENTITY_BREEZE_WIND_BURST, 0.45f, 1.3f, Particle.CLOUD, 8);
+            case DECOY_CLONE -> new DrinkCue(Sound.ENTITY_ENDERMAN_TELEPORT, 0.4f, 1.4f, Particle.PORTAL, 10);
+            case RAINBOW_AURA -> new DrinkCue(Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.5f, 1.3f, Particle.HAPPY_VILLAGER, 6);
+            case TITAN_REACH -> new DrinkCue(Sound.BLOCK_ENCHANTMENT_TABLE_USE, 0.45f, 1.4f, Particle.CRIT, 6);
+            case FEATHER_STEP -> new DrinkCue(Sound.BLOCK_SNOW_PLACE, 0.5f, 1.4f, Particle.SNOWFLAKE, 8);
+            case DOUBLE_XP -> new DrinkCue(Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.6f, 1.3f, Particle.HAPPY_VILLAGER, 8);
+            case MYSTERY_BREW -> new DrinkCue(Sound.BLOCK_BEACON_ACTIVATE, 0.5f, 1.1f, Particle.WITCH, 10);
         };
     }
 
-    static Component chat(String text) {
+    public static Component chat(String text) {
         if (text == null || text.isEmpty()) {
             return Component.empty();
         }
@@ -98,7 +154,7 @@ final class PotionFeedback {
         return out;
     }
 
-    static Component actionBar(PotionKind kind, String text) {
+    public static Component actionBar(PotionKind kind, String text) {
         if (text == null || text.isEmpty()) {
             return Component.empty();
         }
@@ -127,7 +183,7 @@ final class PotionFeedback {
         return out;
     }
 
-    static TextColor nameColor(PotionKind kind) {
+    public static TextColor nameColor(PotionKind kind) {
         return switch (kind) {
             case AMPLIFY -> NamedTextColor.LIGHT_PURPLE;
             case LOW_GRAVITY -> NamedTextColor.AQUA;
@@ -142,6 +198,16 @@ final class PotionFeedback {
             case POOP_SLIP -> TextColor.color(0xC07A48);
             case FOV_WIDE -> NamedTextColor.WHITE;
             case FOV_NARROW -> TextColor.color(0x9C7CF0);
+            case MAGNET -> TextColor.color(0xFF6B5B);
+            case ORE_SONAR -> NamedTextColor.AQUA;
+            case MOON_LEAP -> TextColor.color(0xD6E4FF);
+            case DASH_WIND -> NamedTextColor.GREEN;
+            case DECOY_CLONE -> TextColor.color(0xA29BFE);
+            case RAINBOW_AURA -> NamedTextColor.LIGHT_PURPLE;
+            case TITAN_REACH -> NamedTextColor.GOLD;
+            case FEATHER_STEP -> TextColor.color(0x74B9FF);
+            case DOUBLE_XP -> TextColor.color(0x55A6FF);
+            case MYSTERY_BREW -> NamedTextColor.DARK_PURPLE;
         };
     }
 

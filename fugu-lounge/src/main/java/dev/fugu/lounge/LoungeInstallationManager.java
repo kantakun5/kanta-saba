@@ -6,6 +6,8 @@ import dev.fugu.contracts.error.FuguErrorCode;
 import dev.fugu.contracts.state.CoreLocalState;
 import dev.fugu.lounge.billiards.BilliardManager;
 import dev.fugu.lounge.billiards.BilliardTableVisuals;
+import dev.fugu.lounge.cards.CardGameManager;
+import dev.fugu.lounge.cards.CardGameSession;
 import dev.fugu.lounge.core.FeltTheme;
 import dev.fugu.lounge.core.LoungeConfig;
 import dev.fugu.lounge.core.LoungeGeometry;
@@ -22,6 +24,7 @@ import dev.fugu.lounge.db.LoungeDatabase.PendingOpRecord;
 import dev.fugu.lounge.economy.LoungeEconomy;
 import dev.fugu.lounge.economy.LoungeEconomy.Ledger;
 import dev.fugu.lounge.economy.LoungeEconomy.Pay;
+import dev.fugu.lounge.roulette.RouletteManager;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -37,6 +40,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Predicate;
 import java.util.logging.Level;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
@@ -101,14 +105,21 @@ public final class LoungeInstallationManager {
     private final Ledger ledger;
     private final BilliardManager billiardManager;
     private final DartManager dartManager;
+    private final CardGameManager cardGameManager;
+    private final RouletteManager rouletteManager;
 
     private final Map<String, InstallationRecord> installationsById = new LinkedHashMap<>();
     private final Map<BlockPosKey, String> blockIndex = new HashMap<>();
     private final Set<UUID> inFlightPurchases = ConcurrentHashMap.newKeySet();
     private final Map<UUID, PendingPurchase> pendingPurchases = new HashMap<>();
     private final AtomicBoolean refundRetryInFlight = new AtomicBoolean(false);
+    private volatile Predicate<UUID> purchaseBlockedCheck = id -> false;
     private volatile boolean dbLoadedSuccessfully;
     private volatile boolean shuttingDown;
+
+    public void setPurchaseBlockedCheck(Predicate<UUID> check) {
+        this.purchaseBlockedCheck = check == null ? id -> false : check;
+    }
 
     public LoungeInstallationManager(
             JavaPlugin plugin,
@@ -117,7 +128,18 @@ public final class LoungeInstallationManager {
             LoungeEconomy economy,
             BilliardManager billiardManager,
             DartManager dartManager) {
-        this(plugin, config, db, economy.asLedger(), billiardManager, dartManager);
+        this(plugin, config, db, economy.asLedger(), billiardManager, dartManager, null);
+    }
+
+    public LoungeInstallationManager(
+            JavaPlugin plugin,
+            LoungeConfig config,
+            LoungeDatabase db,
+            LoungeEconomy economy,
+            BilliardManager billiardManager,
+            DartManager dartManager,
+            CardGameManager cardGameManager) {
+        this(plugin, config, db, economy.asLedger(), billiardManager, dartManager, cardGameManager);
     }
 
     public LoungeInstallationManager(
@@ -127,12 +149,49 @@ public final class LoungeInstallationManager {
             Ledger ledger,
             BilliardManager billiardManager,
             DartManager dartManager) {
+        this(plugin, config, db, ledger, billiardManager, dartManager, null);
+    }
+
+    public LoungeInstallationManager(
+            JavaPlugin plugin,
+            LoungeConfig config,
+            LoungeDatabase db,
+            LoungeEconomy economy,
+            BilliardManager billiardManager,
+            DartManager dartManager,
+            CardGameManager cardGameManager,
+            RouletteManager rouletteManager) {
+        this(plugin, config, db, economy.asLedger(), billiardManager, dartManager, cardGameManager, rouletteManager);
+    }
+
+    public LoungeInstallationManager(
+            JavaPlugin plugin,
+            LoungeConfig config,
+            LoungeDatabase db,
+            Ledger ledger,
+            BilliardManager billiardManager,
+            DartManager dartManager,
+            CardGameManager cardGameManager) {
+        this(plugin, config, db, ledger, billiardManager, dartManager, cardGameManager, null);
+    }
+
+    public LoungeInstallationManager(
+            JavaPlugin plugin,
+            LoungeConfig config,
+            LoungeDatabase db,
+            Ledger ledger,
+            BilliardManager billiardManager,
+            DartManager dartManager,
+            CardGameManager cardGameManager,
+            RouletteManager rouletteManager) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.config = Objects.requireNonNull(config, "config");
         this.db = Objects.requireNonNull(db, "db");
         this.ledger = Objects.requireNonNull(ledger, "ledger");
         this.billiardManager = Objects.requireNonNull(billiardManager, "billiardManager");
         this.dartManager = Objects.requireNonNull(dartManager, "dartManager");
+        this.cardGameManager = cardGameManager;
+        this.rouletteManager = rouletteManager;
     }
 
     public void setConfig(LoungeConfig config) {
@@ -173,17 +232,24 @@ public final class LoungeInstallationManager {
 
     /**
      * Computes every block position protected/indexed for an installation.
-     * Billiards: 6 support floor blocks + 12 body air blocks (18 total).
+     * Billiards / Poker Table: 6 support floor blocks + 12 body air blocks (18 total).
+     * Card Table: 4 support floor blocks + 8 body air blocks (12 total).
      * Darts: 1 backing wall block + 1 front air block + left/right open cabinet wing air blocks + upper pediment air block (5 total).
      */
     public static List<BlockPos> indexedBlockPositions(LoungeType type, BlockPos origin, Facing facing) {
         Objects.requireNonNull(type, "type");
         Objects.requireNonNull(origin, "origin");
         Objects.requireNonNull(facing, "facing");
-        if (type == LoungeType.BILLIARDS) {
+        if (type == LoungeType.BILLIARDS || type == LoungeType.POKER_TABLE || type == LoungeType.ROULETTE_TABLE) {
             List<BlockPos> out = new ArrayList<>(18);
             out.addAll(LoungeGeometry.billiardSupportFloor(origin, facing));
             out.addAll(LoungeGeometry.billiardBodyAir(origin, facing));
+            return Collections.unmodifiableList(out);
+        }
+        if (type == LoungeType.CARD_TABLE) {
+            List<BlockPos> out = new ArrayList<>(12);
+            out.addAll(LoungeGeometry.cardTableSupportFloor(origin, facing));
+            out.addAll(LoungeGeometry.cardTableBodyAir(origin, facing));
             return Collections.unmodifiableList(out);
         }
         List<BlockPos> out = new ArrayList<>(5);
@@ -213,6 +279,34 @@ public final class LoungeInstallationManager {
         BlockPos centered = clickedSupport.offset(-facing.rightX(), 1, -facing.rightZ());
         BlockPos corner = clickedSupport.offset(0, 1, 0);
         return List.of(centered, corner);
+    }
+
+    public static List<BlockPos> computeCardTableCandidateOrigins(BlockPos clickedSupport, Facing facing) {
+        Objects.requireNonNull(clickedSupport, "clickedSupport");
+        Objects.requireNonNull(facing, "facing");
+        BlockPos c0 = clickedSupport.offset(0, 1, 0);
+        BlockPos c1 = clickedSupport.offset(-facing.rightX(), 1, -facing.rightZ());
+        BlockPos c2 = clickedSupport.offset(-facing.modX(), 1, -facing.modZ());
+        BlockPos c3 = clickedSupport.offset(-facing.rightX() - facing.modX(), 1, -facing.rightZ() - facing.modZ());
+        return List.of(c0, c1, c2, c3);
+    }
+
+    public static Vec3 centerFor(InstallationRecord rec) {
+        Objects.requireNonNull(rec, "rec");
+        return centerFor(rec.type(), rec.origin(), rec.facing());
+    }
+
+    public static Vec3 centerFor(LoungeType type, BlockPos origin, Facing facing) {
+        Objects.requireNonNull(type, "type");
+        Objects.requireNonNull(origin, "origin");
+        Objects.requireNonNull(facing, "facing");
+        return switch (type) {
+            case BILLIARDS -> LoungeGeometry.billiardTableCenter(origin, facing);
+            case DARTS -> LoungeGeometry.dartBoardFaceCenter(origin, facing);
+            case CARD_TABLE -> LoungeGeometry.cardTableCenter(origin, facing);
+            case POKER_TABLE -> LoungeGeometry.pokerTableCenter(origin, facing);
+            case ROULETTE_TABLE -> LoungeGeometry.rouletteTableCenter(origin, facing);
+        };
     }
 
     // ---- Queries ----
@@ -278,9 +372,7 @@ public final class LoungeInstallationManager {
             if (typeFilter != null && rec.type() != typeFilter) {
                 continue;
             }
-            Vec3 center = rec.type() == LoungeType.BILLIARDS
-                    ? LoungeGeometry.billiardTableCenter(rec.origin(), rec.facing())
-                    : LoungeGeometry.dartBoardFaceCenter(rec.origin(), rec.facing());
+            Vec3 center = centerFor(rec);
             double dx = loc.getX() - center.x();
             double dy = loc.getY() - center.y();
             double dz = loc.getZ() - center.z();
@@ -339,15 +431,27 @@ public final class LoungeInstallationManager {
 
         Facing facing;
         BlockPos origin;
-        if (type == LoungeType.BILLIARDS) {
+        if (type == LoungeType.BILLIARDS || type == LoungeType.POKER_TABLE || type == LoungeType.ROULETTE_TABLE) {
             if (clickedFace != BlockFace.UP) {
-                LoungeTexts.sendWarn(player, "ビリヤード台は平らな床の上面を右クリックして設置してください。");
+                LoungeTexts.sendWarn(player, type.displayName() + "は平らな床の上面を右クリックして設置してください。");
                 return false;
             }
             Vector dir = player.getLocation().getDirection();
             facing = Facing.fromLookDirection(dir.getX(), dir.getZ());
             BlockPos clickedPos = new BlockPos(clickedBlock.getX(), clickedBlock.getY(), clickedBlock.getZ());
-            origin = resolveValidBilliardOrigin(world, clickedPos, facing, player);
+            origin = resolveValidTableOrigin(world, clickedPos, facing, type, player);
+            if (origin == null) {
+                return false;
+            }
+        } else if (type == LoungeType.CARD_TABLE) {
+            if (clickedFace != BlockFace.UP) {
+                LoungeTexts.sendWarn(player, "カードテーブルは平らな床の上面を右クリックして設置してください。");
+                return false;
+            }
+            Vector dir = player.getLocation().getDirection();
+            facing = Facing.fromLookDirection(dir.getX(), dir.getZ());
+            BlockPos clickedPos = new BlockPos(clickedBlock.getX(), clickedBlock.getY(), clickedBlock.getZ());
+            origin = resolveValidCardTableOrigin(world, clickedPos, facing, player);
             if (origin == null) {
                 return false;
             }
@@ -423,9 +527,12 @@ public final class LoungeInstallationManager {
             }
             return false;
         }
-        boolean activeMatch = rec.type() == LoungeType.BILLIARDS
-                ? billiardManager.hasActiveMatch(installId)
-                : dartManager.hasActiveMatch(installId);
+        boolean activeMatch = switch (rec.type()) {
+            case BILLIARDS -> billiardManager.hasActiveMatch(installId);
+            case DARTS -> dartManager.hasActiveMatch(installId);
+            case CARD_TABLE, POKER_TABLE -> cardGameManager != null && cardGameManager.hasActiveMatch(installId);
+            case ROULETTE_TABLE -> rouletteManager != null && rouletteManager.hasActiveMatch(installId);
+        };
         if (activeMatch) {
             if (actor != null) {
                 LoungeTexts.sendError(actor, "試合中またはロビー待機中のため回収できません (先に /lounge leave で終了してください)。");
@@ -467,21 +574,17 @@ public final class LoungeInstallationManager {
             return false;
         }
         InstallationRecord rec = installationsById.get(installId);
-        if (rec == null || rec.type() != LoungeType.BILLIARDS) {
-            LoungeTexts.sendError(actor, "ビリヤード台が見つかりません。");
+        if (rec == null || rec.type() == LoungeType.DARTS) {
+            LoungeTexts.sendError(actor, "ラシャ色を変更できるテーブルが見つかりません。");
             return false;
         }
         if (!actor.getUniqueId().equals(rec.owner()) && !actor.hasPermission("fugu.lounge.admin")) {
-            LoungeTexts.sendError(actor, "ビリヤード台の見た目は所有者または管理者のみ変更できます。");
+            LoungeTexts.sendError(actor, "テーブルの見た目は所有者または管理者のみ変更できます。");
             return false;
         }
-        if (billiardManager.hasActiveMatch(installId)) {
-            var sessionOpt = billiardManager.sessionForInstall(installId);
-            if (sessionOpt.isPresent()
-                    && sessionOpt.get().state() != dev.fugu.lounge.billiards.BilliardSession.State.LOBBY) {
-                LoungeTexts.sendError(actor, "試合中はラシャ色を変更できません。");
-                return false;
-            }
+        if (isMatchPlayingOnTable(rec, installId)) {
+            LoungeTexts.sendError(actor, "試合中はラシャ色を変更できません。");
+            return false;
         }
         long now = System.currentTimeMillis();
         try {
@@ -495,7 +598,7 @@ public final class LoungeInstallationManager {
                 rec.id(), rec.type(), rec.owner(), rec.world(), rec.x(), rec.y(), rec.z(),
                 rec.facing(), theme, rec.lampEnabled(), rec.createdAtMs(), now);
         installationsById.put(installId, updated);
-        billiardManager.refreshVisuals(updated);
+        refreshTableVisuals(updated);
         LoungeTexts.sendSuccess(actor, "ラシャ色を " + theme.displayName() + " に変更しました。");
         return true;
     }
@@ -505,21 +608,17 @@ public final class LoungeInstallationManager {
             return false;
         }
         InstallationRecord rec = installationsById.get(installId);
-        if (rec == null || rec.type() != LoungeType.BILLIARDS) {
-            LoungeTexts.sendError(actor, "ビリヤード台が見つかりません。");
+        if (rec == null || rec.type() == LoungeType.DARTS) {
+            LoungeTexts.sendError(actor, "ランプを設定できるテーブルが見つかりません。");
             return false;
         }
         if (!actor.getUniqueId().equals(rec.owner()) && !actor.hasPermission("fugu.lounge.admin")) {
             LoungeTexts.sendError(actor, "ランプ設定は所有者または管理者のみ変更できます。");
             return false;
         }
-        if (billiardManager.hasActiveMatch(installId)) {
-            var sessionOpt = billiardManager.sessionForInstall(installId);
-            if (sessionOpt.isPresent()
-                    && sessionOpt.get().state() != dev.fugu.lounge.billiards.BilliardSession.State.LOBBY) {
-                LoungeTexts.sendError(actor, "試合中はランプ設定を変更できません。");
-                return false;
-            }
+        if (isMatchPlayingOnTable(rec, installId)) {
+            LoungeTexts.sendError(actor, "試合中はランプ設定を変更できません。");
+            return false;
         }
         boolean nextLamp = !rec.lampEnabled();
         long now = System.currentTimeMillis();
@@ -534,9 +633,40 @@ public final class LoungeInstallationManager {
                 rec.id(), rec.type(), rec.owner(), rec.world(), rec.x(), rec.y(), rec.z(),
                 rec.facing(), rec.feltTheme(), nextLamp, rec.createdAtMs(), now);
         installationsById.put(installId, updated);
-        billiardManager.refreshVisuals(updated);
+        refreshTableVisuals(updated);
         LoungeTexts.sendSuccess(actor, "頭上ランプを " + (nextLamp ? "ON" : "OFF") + " にしました。");
         return true;
+    }
+
+    private boolean isMatchPlayingOnTable(InstallationRecord rec, String installId) {
+        if (rec.type() == LoungeType.BILLIARDS) {
+            if (billiardManager.hasActiveMatch(installId)) {
+                var sessionOpt = billiardManager.sessionForInstall(installId);
+                return sessionOpt.isPresent()
+                        && sessionOpt.get().state() != dev.fugu.lounge.billiards.BilliardSession.State.LOBBY;
+            }
+            return false;
+        }
+        if ((rec.type() == LoungeType.CARD_TABLE || rec.type() == LoungeType.POKER_TABLE)
+                && cardGameManager != null && cardGameManager.hasActiveMatch(installId)) {
+            var sessionOpt = cardGameManager.sessionForInstall(installId);
+            return sessionOpt.isPresent() && sessionOpt.get().state() != CardGameSession.State.LOBBY;
+        }
+        if (rec.type() == LoungeType.ROULETTE_TABLE && rouletteManager != null) {
+            return rouletteManager.isSpinningOnTable(installId);
+        }
+        return false;
+    }
+
+    private void refreshTableVisuals(InstallationRecord updated) {
+        if (updated.type() == LoungeType.BILLIARDS) {
+            billiardManager.refreshVisuals(updated);
+        } else if ((updated.type() == LoungeType.CARD_TABLE || updated.type() == LoungeType.POKER_TABLE)
+                && cardGameManager != null) {
+            cardGameManager.refreshVisuals(updated);
+        } else if (updated.type() == LoungeType.ROULETTE_TABLE && rouletteManager != null) {
+            rouletteManager.refreshVisuals(updated);
+        }
     }
 
     // ---- 100% SINK Purchase Flow ----
@@ -546,6 +676,10 @@ public final class LoungeInstallationManager {
             return;
         }
         UUID playerId = player.getUniqueId();
+        if (purchaseBlockedCheck.test(playerId)) {
+            LoungeTexts.sendWarn(player, "現在、対戦のコイン精算処理中です。完了後に再度お試しください。");
+            return;
+        }
         if (inFlightPurchases.contains(playerId) || pendingPurchases.containsKey(playerId)) {
             LoungeTexts.sendWarn(player, "現在、前回の購入処理を確認中です。しばらくお待ちください。");
             return;
@@ -791,18 +925,36 @@ public final class LoungeInstallationManager {
     }
 
     private void spawnVisuals(InstallationRecord rec) {
-        if (rec.type() == LoungeType.BILLIARDS) {
-            billiardManager.spawnVisuals(rec);
-        } else {
-            dartManager.spawnVisuals(rec);
+        switch (rec.type()) {
+            case BILLIARDS -> billiardManager.spawnVisuals(rec);
+            case DARTS -> dartManager.spawnVisuals(rec);
+            case CARD_TABLE, POKER_TABLE -> {
+                if (cardGameManager != null) {
+                    cardGameManager.spawnVisuals(rec);
+                }
+            }
+            case ROULETTE_TABLE -> {
+                if (rouletteManager != null) {
+                    rouletteManager.spawnVisuals(rec);
+                }
+            }
         }
     }
 
     private void despawnVisuals(InstallationRecord rec) {
-        if (rec.type() == LoungeType.BILLIARDS) {
-            billiardManager.despawnVisuals(rec.id());
-        } else {
-            dartManager.despawnVisuals(rec.id());
+        switch (rec.type()) {
+            case BILLIARDS -> billiardManager.despawnVisuals(rec.id());
+            case DARTS -> dartManager.despawnVisuals(rec.id());
+            case CARD_TABLE, POKER_TABLE -> {
+                if (cardGameManager != null) {
+                    cardGameManager.despawnVisuals(rec.id());
+                }
+            }
+            case ROULETTE_TABLE -> {
+                if (rouletteManager != null) {
+                    rouletteManager.despawnVisuals(rec.id());
+                }
+            }
         }
     }
 
@@ -818,10 +970,11 @@ public final class LoungeInstallationManager {
         }
     }
 
-    private BlockPos resolveValidBilliardOrigin(World world, BlockPos clickedSupport, Facing facing, Player player) {
+    private BlockPos resolveValidTableOrigin(
+            World world, BlockPos clickedSupport, Facing facing, LoungeType type, Player player) {
         String lastError = null;
         for (BlockPos candidate : computeBilliardCandidateOrigins(clickedSupport, facing)) {
-            String err = validateBilliardSpace(world, candidate, facing);
+            String err = validateTableSpace(world, candidate, facing, type);
             if (err == null) {
                 return candidate;
             }
@@ -833,11 +986,26 @@ public final class LoungeInstallationManager {
         return null;
     }
 
-    private String validateBilliardSpace(World world, BlockPos origin, Facing facing) {
+    private BlockPos resolveValidCardTableOrigin(World world, BlockPos clickedSupport, Facing facing, Player player) {
+        String lastError = null;
+        for (BlockPos candidate : computeCardTableCandidateOrigins(clickedSupport, facing)) {
+            String err = validateCardTableSpace(world, candidate, facing);
+            if (err == null) {
+                return candidate;
+            }
+            lastError = err;
+        }
+        if (lastError != null) {
+            LoungeTexts.sendError(player, lastError);
+        }
+        return null;
+    }
+
+    private String validateTableSpace(World world, BlockPos origin, Facing facing, LoungeType type) {
         if (origin.y() < world.getMinHeight() || origin.y() + 1 >= world.getMaxHeight()) {
             return "ワールドの高さ制限を超えるため設置できません。";
         }
-        if (hasSpatialOverlap(blockIndex, world.getName(), LoungeType.BILLIARDS, origin, facing)) {
+        if (hasSpatialOverlap(blockIndex, world.getName(), type, origin, facing)) {
             return "他のラウンジ家具と重なるため設置できません。";
         }
         for (BlockPos floorPos : LoungeGeometry.billiardSupportFloor(origin, facing)) {
@@ -849,7 +1017,29 @@ public final class LoungeInstallationManager {
         for (BlockPos airPos : LoungeGeometry.billiardBodyAir(origin, facing)) {
             Block b = world.getBlockAt(airPos.x(), airPos.y(), airPos.z());
             if (!isClearAirSpace(b)) {
-                return "ビリヤード台 (3×2×高さ2) の空間に障害物があります。";
+                return type.displayName() + " (3×2×高さ2) の空間に障害物があります。";
+            }
+        }
+        return null;
+    }
+
+    private String validateCardTableSpace(World world, BlockPos origin, Facing facing) {
+        if (origin.y() < world.getMinHeight() || origin.y() + 1 >= world.getMaxHeight()) {
+            return "ワールドの高さ制限を超えるため設置できません。";
+        }
+        if (hasSpatialOverlap(blockIndex, world.getName(), LoungeType.CARD_TABLE, origin, facing)) {
+            return "他のラウンジ家具と重なるため設置できません。";
+        }
+        for (BlockPos floorPos : LoungeGeometry.cardTableSupportFloor(origin, facing)) {
+            Block b = world.getBlockAt(floorPos.x(), floorPos.y(), floorPos.z());
+            if (!isSolidStableBlock(b)) {
+                return "2×2 の安定した固体床が必要です (砂・砂利・TNT の上には設置できません)。";
+            }
+        }
+        for (BlockPos airPos : LoungeGeometry.cardTableBodyAir(origin, facing)) {
+            Block b = world.getBlockAt(airPos.x(), airPos.y(), airPos.z());
+            if (!isClearAirSpace(b)) {
+                return "カードテーブル (2×2×高さ2) の空間に障害物があります。";
             }
         }
         return null;

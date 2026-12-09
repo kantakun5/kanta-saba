@@ -92,15 +92,15 @@ html, body {
   color: var(--text);
   border: 1px solid var(--border-bright);
   border-radius: 5px;
-  padding: 3px 6px;
-  font-size: 11.5px;
+  padding: 3px 5px;
+  font-size: 11px;
   font-family: var(--font-sans);
-  max-width: 168px;
+  max-width: 146px;
   outline: none;
 }
 
 .job-filter-select {
-  max-width: 100px;
+  max-width: 92px;
   font-weight: 600;
 }
 
@@ -119,7 +119,7 @@ html, body {
 .status-msg {
   font-size: 11px;
   color: var(--text-dim);
-  max-width: 105px;
+  max-width: 84px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -139,7 +139,7 @@ html, body {
   background: var(--bg-elev);
   color: var(--text);
   border-radius: 5px;
-  padding: 4px 7px;
+  padding: 4px 6px;
   font-size: 11px;
   font-family: var(--font-sans);
   cursor: pointer;

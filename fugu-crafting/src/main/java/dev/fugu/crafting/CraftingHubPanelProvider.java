@@ -797,15 +797,35 @@ public final class CraftingHubPanelProvider implements HubPanelProvider, Listene
             }
             sections.add(new HubPanelView.Section("進捗・レベル条件", statusRows));
 
+            int[] curTenths = WorkbenchSyncProtocol.oddsTenths(tables, level);
+            int[] nextTenths =
+                    level >= 5 ? curTenths : WorkbenchSyncProtocol.oddsTenths(tables, level + 1);
             List<HubPanelView.Row> rateRows = new ArrayList<>();
             for (Rarity rarity : Rarity.values()) {
-                double pct = (weights[rarity.ordinal()] / totalWeight) * 100.0;
+                int idx = rarity.ordinal();
+                String curPct = WorkbenchSyncProtocol.formatTenths(curTenths[idx]);
+                String subtext;
+                if (level < 5) {
+                    int delta = nextTenths[idx] - curTenths[idx];
+                    subtext =
+                            "次Lv."
+                                    + (level + 1)
+                                    + ": "
+                                    + WorkbenchSyncProtocol.formatTenths(nextTenths[idx])
+                                    + " ("
+                                    + WorkbenchSyncProtocol.formatSignedDeltaTenths(delta)
+                                    + ") / 付加 "
+                                    + tables.slots(rarity)
+                                    + "枠";
+                } else {
+                    subtext = "最大Lv." + level + " での抽選率（付加 " + tables.slots(rarity) + "枠）";
+                }
                 rateRows.add(
                         new HubPanelView.Row(
                                 CraftTexts.rarityName(rarity),
-                                String.format(Locale.ROOT, "%.1f%%", pct),
-                                "現在Lv." + level + " での抽選率（付加 " + tables.slots(rarity) + "枠）",
-                                HubPanelView.TONE_INFO));
+                                curPct,
+                                subtext,
+                                rarityTone(rarity)));
             }
             sections.add(new HubPanelView.Section("現在レベルのレアリティ確率", rateRows));
         }

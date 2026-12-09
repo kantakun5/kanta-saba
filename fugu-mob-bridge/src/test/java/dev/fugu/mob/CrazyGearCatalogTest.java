@@ -7,12 +7,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.SplittableRandom;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.persistence.PersistentDataContainer;
 import org.junit.jupiter.api.Test;
 
 class CrazyGearCatalogTest {
@@ -181,6 +186,184 @@ class CrazyGearCatalogTest {
         assertTrue(common > 1200 && common < 1800);
         assertTrue(uncommon > 600 && uncommon < 1000);
         assertTrue(rare > 100 && rare < 350);
+    }
+
+    @Test
+    void ignisRexAndGlaciesMechHuntBossSignatureGear() {
+        SplittableRandom rng = new SplittableRandom(190L);
+        Set<String> ignisNames = new HashSet<>();
+        Set<String> glaciesNames = new HashSet<>();
+        int ignisNormalBounds = 0;
+        int glaciesNormalBounds = 0;
+
+        for (int i = 0; i < 200; i++) {
+            String ignisHint = (i % 2 == 0) ? "ignis_rex" : "IGNIS";
+            CrazyGearCatalog.GearSpec ignis =
+                    CrazyGearCatalog.rollSpec(CrazyGearCatalog.Tier.HUNT_BOSS, ignisHint, rng);
+            assertHuntBossInvariants(ignis);
+            int lv1 = ignis.enchants().get(0).level();
+            if (lv1 >= 350 && lv1 <= 1000) {
+                ignisNormalBounds++;
+            }
+            ignisNames.add(ignis.legacyName());
+            if (ignis.legacyName().equals("§c§l紅蓮竜帝の灼熱大剣")) {
+                assertEquals(Material.NETHERITE_SWORD, ignis.material());
+                assertEquals(
+                        Set.of("sharpness", "fire_aspect", "looting", "unbreaking"),
+                        enchantKeys(ignis));
+            } else {
+                assertEquals("§c§l紅蓮竜帝の炎殻胸当て", ignis.legacyName());
+                assertEquals(Material.NETHERITE_CHESTPLATE, ignis.material());
+                assertEquals(
+                        Set.of("fire_protection", "protection", "unbreaking"),
+                        enchantKeys(ignis));
+            }
+
+            String glaciesHint = (i % 2 == 0) ? "glacies_mech" : "GLACIES";
+            CrazyGearCatalog.GearSpec glacies =
+                    CrazyGearCatalog.rollSpec(CrazyGearCatalog.Tier.HUNT_BOSS, glaciesHint, rng);
+            assertHuntBossInvariants(glacies);
+            int lv2 = glacies.enchants().get(0).level();
+            if (lv2 >= 350 && lv2 <= 1000) {
+                glaciesNormalBounds++;
+            }
+            glaciesNames.add(glacies.legacyName());
+            if (glacies.legacyName().equals("§b§l氷結機神の零度大斧")) {
+                assertEquals(Material.NETHERITE_AXE, glacies.material());
+                assertEquals(
+                        Set.of("sharpness", "efficiency", "unbreaking"),
+                        enchantKeys(glacies));
+            } else {
+                assertEquals("§b§l氷結機神の凍晶弓", glacies.legacyName());
+                assertEquals(Material.BOW, glacies.material());
+                assertEquals(
+                        Set.of("power", "punch", "infinity", "unbreaking"),
+                        enchantKeys(glacies));
+            }
+        }
+
+        assertEquals(Set.of("§c§l紅蓮竜帝の灼熱大剣", "§c§l紅蓮竜帝の炎殻胸当て"), ignisNames);
+        assertEquals(Set.of("§b§l氷結機神の零度大斧", "§b§l氷結機神の凍晶弓"), glaciesNames);
+        assertTrue(ignisNormalBounds > 140, "Expected ~88% Lv350-1000 rolls, got " + ignisNormalBounds);
+        assertTrue(glaciesNormalBounds > 140, "Expected ~88% Lv350-1000 rolls, got " + glaciesNormalBounds);
+        assertEquals("火炎耐性", CrazyGearCatalog.enchantJa("fire_protection"));
+        assertEquals("無限", CrazyGearCatalog.enchantJa("infinity"));
+    }
+
+    @Test
+    void huntBossNullThemeRollsAllFourBosses() {
+        SplittableRandom rng = new SplittableRandom(1904L);
+        boolean sawChogath = false;
+        boolean sawNikillum = false;
+        boolean sawIgnis = false;
+        boolean sawGlacies = false;
+        for (int i = 0; i < 200; i++) {
+            CrazyGearCatalog.GearSpec spec =
+                    CrazyGearCatalog.rollSpec(CrazyGearCatalog.Tier.HUNT_BOSS, null, rng);
+            assertHuntBossInvariants(spec);
+            if (spec.legacyName().contains("チョガス")) sawChogath = true;
+            if (spec.legacyName().contains("ニッキルム")) sawNikillum = true;
+            if (spec.legacyName().contains("紅蓮竜帝")) sawIgnis = true;
+            if (spec.legacyName().contains("氷結機神")) sawGlacies = true;
+        }
+        assertTrue(sawChogath && sawNikillum && sawIgnis && sawGlacies);
+    }
+
+    @Test
+    void newHuntBossItemsCarryGachaPrizePdc2048LvAndHideEnchants() {
+        SplittableRandom rng = new SplittableRandom(2026L);
+        Map<String, CrazyGearCatalog.GearSpec> samples = new HashMap<>();
+        for (int i = 0; i < 100 && samples.size() < 4; i++) {
+            CrazyGearCatalog.GearSpec ignis =
+                    CrazyGearCatalog.rollSpec(CrazyGearCatalog.Tier.HUNT_BOSS, "ignis_rex", rng);
+            samples.putIfAbsent(ignis.legacyName(), ignis);
+            CrazyGearCatalog.GearSpec glacies =
+                    CrazyGearCatalog.rollSpec(CrazyGearCatalog.Tier.HUNT_BOSS, "glacies_mech", rng);
+            samples.putIfAbsent(glacies.legacyName(), glacies);
+        }
+        assertEquals(4, samples.size(), "Expected all 4 new HUNT_BOSS signature items");
+
+        for (CrazyGearCatalog.GearSpec spec : samples.values()) {
+            Map<String, Object> pdcValues = new HashMap<>();
+            List<ItemFlag> flags = new ArrayList<>();
+            Map<String, Integer> clampedEnchants = new HashMap<>();
+            PersistentDataContainer pdcProxy =
+                    (PersistentDataContainer)
+                            Proxy.newProxyInstance(
+                                    PersistentDataContainer.class.getClassLoader(),
+                                    new Class<?>[] {PersistentDataContainer.class},
+                                    (proxy, method, args) -> {
+                                        if ("set".equals(method.getName()) && args != null && args.length == 3) {
+                                            pdcValues.put(((NamespacedKey) args[0]).toString(), args[2]);
+                                        }
+                                        return null;
+                                    });
+            ItemMeta metaProxy =
+                    (ItemMeta)
+                            Proxy.newProxyInstance(
+                                    ItemMeta.class.getClassLoader(),
+                                    new Class<?>[] {ItemMeta.class},
+                                    (proxy, method, args) -> {
+                                        if ("getPersistentDataContainer".equals(method.getName())) {
+                                            return pdcProxy;
+                                        }
+                                        if ("addItemFlags".equals(method.getName()) && args != null && args.length == 1) {
+                                            flags.addAll(Arrays.asList((ItemFlag[]) args[0]));
+                                        }
+                                        return null;
+                                    });
+
+            CrazyGearCatalog.applyGearMeta(
+                    metaProxy,
+                    spec,
+                    (meta, bareKey, clamped) -> {
+                        assertTrue(CrazyGearCatalog.isSupportedEnchantKey(bareKey));
+                        clampedEnchants.put(bareKey, clamped);
+                        return "minecraft:" + bareKey;
+                    });
+
+            assertEquals((byte) 1, pdcValues.get(CrazyGearCatalog.GACHA_PRIZE_PDC_KEY));
+            assertEquals("hunt_boss", pdcValues.get(CrazyGearCatalog.CRAZY_GEAR_PDC_KEY));
+            CrazyGearCatalog.EnchantSpec primary = spec.enchants().get(0);
+            assertEquals(primary.level(), pdcValues.get("fugu:enchant_true_level"));
+            assertEquals("minecraft:" + primary.bareKey(), pdcValues.get("fugu:enchant_true_key"));
+            assertEquals(
+                    primary.level(),
+                    pdcValues.get(CrazyGearCatalog.trueEnchantPdcKeyName(primary.bareKey())));
+            assertEquals(spec.enchants().size(), clampedEnchants.size());
+            for (int clamped : clampedEnchants.values()) {
+                assertTrue(clamped >= 1 && clamped <= 255);
+            }
+            assertTrue(flags.contains(ItemFlag.HIDE_ENCHANTS));
+            assertNoCurses(spec);
+        }
+    }
+
+    private static void assertHuntBossInvariants(CrazyGearCatalog.GearSpec spec) {
+        assertEquals(CrazyGearCatalog.Tier.HUNT_BOSS, spec.tier());
+        assertFalse(spec.curio());
+        int primaryLv = spec.enchants().get(0).level();
+        assertTrue(
+                (primaryLv >= 350 && primaryLv <= 1000)
+                        || (primaryLv >= 1100 && primaryLv <= 1500),
+                "Unexpected HUNT_BOSS lv=" + primaryLv);
+        for (CrazyGearCatalog.EnchantSpec e : spec.enchants()) {
+            assertTrue(CrazyGearCatalog.isSupportedEnchantKey(e.bareKey()), "Unsupported: " + e.bareKey());
+            assertTrue(e.level() >= 1 && e.level() <= 2048);
+        }
+        assertNoCurses(spec);
+        List<String> lore = CrazyGearCatalog.buildLoreLegacyLines(spec);
+        assertEquals("§6§l[ハントボス専用装備]", lore.get(0));
+        assertEquals("§8[経済保護・査定対象外]", lore.get(lore.size() - 1));
+        assertTrue(lore.stream().anyMatch(line -> line.contains("§6(2048LV)")));
+    }
+
+    private static Set<String> enchantKeys(CrazyGearCatalog.GearSpec spec) {
+        Set<String> keys = new HashSet<>();
+        for (CrazyGearCatalog.EnchantSpec e : spec.enchants()) {
+            keys.add(e.bareKey());
+        }
+        return keys;
     }
 
     private static void assertNoCurses(CrazyGearCatalog.GearSpec spec) {

@@ -63,7 +63,7 @@ class HubCatalogTest {
     @Test
     void eightyEntriesAreCompleteAndCorrectlyCategorised() {
         List<HubCatalog.Entry> entries = HubCatalog.entries();
-        assertEquals(80, entries.size());
+        assertEquals(82, entries.size());
 
         Set<String> ids = new HashSet<>();
         for (HubCatalog.Entry entry : entries) {
@@ -94,11 +94,11 @@ class HubCatalogTest {
         assertEquals(6, HubCatalog.entriesIn("shop").size());
         assertEquals(8, HubCatalog.entriesIn("economy").size());
         assertEquals(9, HubCatalog.entriesIn("combat").size());
-        assertEquals(9, HubCatalog.entriesIn("adventure").size());
+        assertEquals(10, HubCatalog.entriesIn("adventure").size());
         assertEquals(6, HubCatalog.entriesIn("gear").size());
         assertEquals(6, HubCatalog.entriesIn("casino").size());
         assertEquals(8, HubCatalog.entriesIn("social").size());
-        assertEquals(2, HubCatalog.entriesIn("settings").size());
+        assertEquals(3, HubCatalog.entriesIn("settings").size());
         assertEquals(20, HubCatalog.entriesIn("admin").size());
 
         Set<String> validBackgrounds =
@@ -165,6 +165,7 @@ class HubCatalogTest {
                     "hunt",
                     "fish",
                     "raid",
+                    "raid ui",
                     "raid start",
                     "raid join",
                     "raid status",
@@ -189,6 +190,7 @@ class HubCatalogTest {
                     "coords gui",
                     "media status",
                     "hud",
+                    "hud layout",
                     "chatsound"
                 }) {
             assertTrue(commands.contains(need), "missing " + need);
@@ -463,6 +465,14 @@ class HubCatalogTest {
 
         HubCatalog.Entry hud = HubCatalog.byId("hud").orElseThrow();
         assertFalse(hud.detail().contains("位置"));
+
+        HubCatalog.Entry hudLayout = HubCatalog.byId("hud_layout").orElseThrow();
+        assertEquals("settings", hudLayout.categoryId());
+        assertEquals("HUD配置・デザイン", hudLayout.title());
+        assertEquals("hud layout", hudLayout.command());
+        assertEquals("FuguCore", hudLayout.plugin());
+        assertEquals("fugu.hud.use", hudLayout.permission());
+        assertFalse(hudLayout.keepOpen());
         assertEquals("レイド管理・状況", HubCatalog.byId("raid_status").orElseThrow().title());
 
         // Verify HubGui pipe-separated plugin and permission matching helpers.

@@ -32,7 +32,22 @@ public record MotionTimeline(
     public static final int SCHEMA_VERSION = 1;
     public static final int DEFAULT_FPS = 60;
     public static final List<String> BONE_NAMES =
-            List.of("head", "body", "rightArm", "leftArm", "rightLeg", "leftLeg", "weapon");
+            List.of(
+                    "root",
+                    "head",
+                    "body",
+                    "rightArm",
+                    "rightForearm",
+                    "leftArm",
+                    "leftForearm",
+                    "rightLeg",
+                    "rightShin",
+                    "leftLeg",
+                    "leftShin",
+                    "weapon",
+                    "leftWeapon");
+    public static final String SPACE_HAND = "hand";
+    public static final String SPACE_ROOT = "root";
 
     public MotionTimeline {
         if (schemaVersion != SCHEMA_VERSION) {
@@ -56,6 +71,27 @@ public record MotionTimeline(
         camera = camera == null ? List.of() : List.copyOf(camera);
         cutin = cutin == null ? List.of() : List.copyOf(cutin);
         sounds = sortSounds(sounds);
+    }
+
+    /**
+     * Returns {@code true} if any keyframe on the {@code root} bone track carries a non-zero
+     * translation, matching Web Studio's {@code motionHasAnyRootPos} for clip-wide V1
+     * {@code body.pos} fallback parity.
+     */
+    public boolean hasAnyRootPos() {
+        List<BoneKeyframe> rootTrack = bones.get("root");
+        if (rootTrack == null || rootTrack.isEmpty()) {
+            return false;
+        }
+        for (BoneKeyframe kf : rootTrack) {
+            Vec3f p = kf.pos();
+            if (Math.abs(p.x()) > 1e-5f
+                    || Math.abs(p.y()) > 1e-5f
+                    || Math.abs(p.z()) > 1e-5f) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public record Vec3f(float x, float y, float z) {
@@ -89,7 +125,14 @@ public record MotionTimeline(
         EASE_OUT_EXPO("easeOutExpo"),
         EASE_OUT_BACK("easeOutBack"),
         EASE_IN_OUT_BACK("easeInOutBack"),
-        STEP("step");
+        STEP("step"),
+        EASE_IN_CUBIC("easeInCubic"),
+        EASE_IN_QUART("easeInQuart"),
+        EASE_OUT_QUART("easeOutQuart"),
+        EASE_IN_BACK("easeInBack"),
+        EASE_IN_OUT_EXPO("easeInOutExpo"),
+        EASE_OUT_ELASTIC("easeOutElastic"),
+        SNAP_OUT("snapOut");
 
         private final String jsonName;
 
@@ -106,13 +149,29 @@ public record MotionTimeline(
             return switch (this) {
                 case EASE_IN_QUAD -> x * x;
                 case EASE_OUT_QUAD -> 1.0 - (1.0 - x) * (1.0 - x);
+                case EASE_IN_CUBIC -> x * x * x;
                 case EASE_IN_OUT_CUBIC ->
                         x < 0.5
                                 ? 4.0 * x * x * x
                                 : 1.0 - Math.pow(-2.0 * x + 2.0, 3.0) / 2.0;
                 case EASE_OUT_CUBIC -> 1.0 - Math.pow(1.0 - x, 3.0);
+                case EASE_IN_QUART -> x * x * x * x;
+                case EASE_OUT_QUART -> 1.0 - Math.pow(1.0 - x, 4.0);
                 case EASE_IN_EXPO -> x <= 0.0 ? 0.0 : Math.pow(2.0, 10.0 * (x - 1.0));
                 case EASE_OUT_EXPO -> x >= 1.0 ? 1.0 : 1.0 - Math.pow(2.0, -10.0 * x);
+                case EASE_IN_OUT_EXPO ->
+                        x <= 0.0
+                                ? 0.0
+                                : x >= 1.0
+                                        ? 1.0
+                                        : x < 0.5
+                                                ? Math.pow(2.0, 20.0 * x - 10.0) / 2.0
+                                                : (2.0 - Math.pow(2.0, -20.0 * x + 10.0)) / 2.0;
+                case EASE_IN_BACK -> {
+                    double c1 = 1.70158;
+                    double c3 = c1 + 1.0;
+                    yield c3 * x * x * x - c1 * x * x;
+                }
                 case EASE_OUT_BACK -> {
                     double c1 = 1.70158;
                     double c3 = c1 + 1.0;
@@ -127,6 +186,17 @@ public record MotionTimeline(
                                             + 2.0)
                                     / 2.0;
                 }
+                case EASE_OUT_ELASTIC ->
+                        x <= 0.0
+                                ? 0.0
+                                : x >= 1.0
+                                        ? 1.0
+                                        : Math.pow(2.0, -10.0 * x)
+                                                        * Math.sin(
+                                                                (x * 10.0 - 0.75)
+                                                                        * ((2.0 * Math.PI) / 3.0))
+                                                + 1.0;
+                case SNAP_OUT -> 1.0 - Math.pow(1.0 - x, 5.0);
                 case STEP -> x >= 1.0 ? 1.0 : 0.0;
                 case LINEAR -> x;
             };
@@ -145,23 +215,37 @@ public record MotionTimeline(
             return switch (trimmed.toLowerCase(Locale.ROOT)) {
                 case "ease_in_quad" -> EASE_IN_QUAD;
                 case "ease_out_quad" -> EASE_OUT_QUAD;
+                case "ease_in_cubic" -> EASE_IN_CUBIC;
                 case "ease_in_out_cubic" -> EASE_IN_OUT_CUBIC;
                 case "ease_out_cubic" -> EASE_OUT_CUBIC;
+                case "ease_in_quart" -> EASE_IN_QUART;
+                case "ease_out_quart" -> EASE_OUT_QUART;
                 case "ease_in_expo" -> EASE_IN_EXPO;
                 case "ease_out_expo" -> EASE_OUT_EXPO;
+                case "ease_in_out_expo" -> EASE_IN_OUT_EXPO;
+                case "ease_in_back" -> EASE_IN_BACK;
                 case "ease_out_back" -> EASE_OUT_BACK;
                 case "ease_in_out_back" -> EASE_IN_OUT_BACK;
+                case "ease_out_elastic" -> EASE_OUT_ELASTIC;
+                case "snap_out" -> SNAP_OUT;
                 default -> LINEAR;
             };
         }
     }
 
-    public record BoneKeyframe(double frame, Vec3f pos, Vec3f rot, Easing ease) {
+    public record BoneKeyframe(
+            double frame, Vec3f pos, Vec3f rot, Easing ease, Vec3f scale, String space) {
         public BoneKeyframe {
             frame = finiteOrZero(frame);
             pos = pos == null ? Vec3f.ZERO : pos;
             rot = rot == null ? Vec3f.ZERO : rot;
             ease = ease == null ? Easing.LINEAR : ease;
+            scale = sanitizeScale(scale);
+            space = normalizeSpace(space);
+        }
+
+        public BoneKeyframe(double frame, Vec3f pos, Vec3f rot, Easing ease) {
+            this(frame, pos, rot, ease, Vec3f.ONE, SPACE_HAND);
         }
     }
 
@@ -289,7 +373,8 @@ public record MotionTimeline(
             float pitchDelta,
             float fovDelta,
             float shake,
-            Easing ease) {
+            Easing ease,
+            float rollDelta) {
         public CameraEvent {
             id = nonNull(id);
             startFrame = finiteOrZero(startFrame);
@@ -300,6 +385,20 @@ public record MotionTimeline(
             fovDelta = finiteOrZero(fovDelta);
             shake = Math.max(0f, finiteOrZero(shake));
             ease = ease == null ? Easing.EASE_IN_OUT_CUBIC : ease;
+            rollDelta = Math.max(-45f, Math.min(45f, finiteOrZero(rollDelta)));
+        }
+
+        public CameraEvent(
+                String id,
+                double startFrame,
+                double endFrame,
+                Vec3f offset,
+                float yawDelta,
+                float pitchDelta,
+                float fovDelta,
+                float shake,
+                Easing ease) {
+            this(id, startFrame, endFrame, offset, yawDelta, pitchDelta, fovDelta, shake, ease, 0f);
         }
     }
 
@@ -322,7 +421,7 @@ public record MotionTimeline(
             barRatio = finiteOrDefault(barRatio, 0.14f);
             accentColor = defaultIfBlank(accentColor, "#FFB830");
             timeScale = finiteOrDefault(timeScale, 1.0f);
-            cameraMode = nonNull(cameraMode);
+            cameraMode = cameraMode == null ? "" : cameraMode.trim();
         }
     }
 
@@ -380,5 +479,27 @@ public record MotionTimeline(
 
     private static float finiteOrDefault(float v, float fallback) {
         return Float.isFinite(v) ? v : fallback;
+    }
+
+    public static String normalizeSpace(String space) {
+        if (space == null) {
+            return SPACE_HAND;
+        }
+        return SPACE_ROOT.equalsIgnoreCase(space.trim()) ? SPACE_ROOT : SPACE_HAND;
+    }
+
+    static Vec3f sanitizeScale(Vec3f scale) {
+        if (scale == null) {
+            return Vec3f.ONE;
+        }
+        return new Vec3f(
+                clampScaleComponent(scale.x()),
+                clampScaleComponent(scale.y()),
+                clampScaleComponent(scale.z()));
+    }
+
+    private static float clampScaleComponent(float v) {
+        float f = Float.isFinite(v) ? v : 1.0f;
+        return Math.max(0.1f, Math.min(4.0f, f));
     }
 }

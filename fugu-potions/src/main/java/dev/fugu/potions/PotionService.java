@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import dev.fugu.companion.bridge.CompanionFovService;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
@@ -16,23 +17,35 @@ import org.bukkit.Particle;
 import org.bukkit.Registry;
 import org.bukkit.SoundCategory;
 import org.bukkit.World;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
+import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockExplodeEvent;
+import org.bukkit.event.block.BlockFadeEvent;
+import org.bukkit.event.block.BlockPistonExtendEvent;
+import org.bukkit.event.block.BlockPistonRetractEvent;
+import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.entity.FoodLevelChangeEvent;
+import org.bukkit.event.player.PlayerExpChangeEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.world.ChunkUnloadEvent;
+import org.bukkit.event.world.EntitiesLoadEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
 
-final class PotionService {
+public final class PotionService {
     private final FuguPotionsPlugin plugin;
     private final PotionTuning tuning;
     private final PotionLogic logic;
     private final PotionAttributes attributes;
     private final PotionItems items;
+    private final PotionSpecialEffects specialEffects = new PotionSpecialEffects();
     private final Map<UUID, Integer> saturationGeneration = new HashMap<>();
     private int phase;
 
-    PotionService(FuguPotionsPlugin plugin, PotionItems items, PotionTuning tuning) {
+    public PotionService(FuguPotionsPlugin plugin, PotionItems items, PotionTuning tuning) {
         this.plugin = plugin;
         this.tuning = tuning == null ? PotionTuning.defaults() : tuning;
         this.logic = new PotionLogic(this.tuning);
@@ -40,67 +53,92 @@ final class PotionService {
         this.items = items;
     }
 
-    ItemStack createItem(PotionKind kind, int count) {
+    public ItemStack createItem(PotionKind kind, int count) {
         return items.create(kind, count);
     }
 
-    PotionKind kindOf(ItemStack stack) {
+    public ItemStack createItem(PotionKind kind, int count, boolean concentrated) {
+        return items.create(kind, count, concentrated);
+    }
+
+    public PotionItems items() {
+        return items;
+    }
+
+    public PotionTuning tuning() {
+        return tuning;
+    }
+
+    public PotionSpecialEffects specialEffects() {
+        return specialEffects;
+    }
+
+    public PotionKind kindOf(ItemStack stack) {
         return items.kindOf(stack);
     }
 
-    boolean active(Player player, PotionKind kind) {
+    public boolean active(Player player, PotionKind kind) {
         return player != null && logic.has(player.getUniqueId(), kind, System.currentTimeMillis());
     }
 
-    boolean canGrow(Player player) {
+    public boolean canGrow(Player player) {
         if (active(player, PotionKind.GROW)) {
             return true;
         }
         return headroom(player);
     }
 
-    boolean canAmplify(Player player) {
+    public boolean canAmplify(Player player) {
         return player != null && !PotionLogic.planAmplify(effectViews(player), tuning).isEmpty();
     }
 
-    void drink(Player player, PotionKind kind) {
-        long now = System.currentTimeMillis();
-        PotionLogic.DrinkResult result = logic.drink(player.getUniqueId(), kind, now);
-        for (PotionLogic.Expired expired : result.expired()) {
-            finish(expired, expired.kind() != kind);
-        }
-        if (result.replaced() != null) {
-            attributes.clearKind(player, result.replaced());
-        }
-        attributes.apply(player, kind);
-        if (result.applyAmplify()) {
-            applyAmplify(player);
-        }
-        int seconds = tuning.durationSeconds(kind);
-        String line;
-        if (result.refreshed()) {
-            line = PotionTexts.refreshed(kind, seconds);
-        } else if (result.replaced() != null) {
-            line = PotionTexts.overwritten(kind, result.replaced(), seconds);
-        } else {
-            line = PotionTexts.drank(kind, seconds);
-        }
-        if (PotionLogic.fov(kind)) {
-            sendFov(player, kind);
-        }
-        player.sendMessage(PotionFeedback.chat(line));
-        playDrink(player, kind);
+    public void drink(Player player, PotionKind kind) {
+        drink(player, kind, false);
     }
 
-    void clearFromMilk(Player player) {
+    public void drink(Player player, PotionKind kind, boolean concentrated) {
+        if (player == null || kind == null) {
+            return;
+        }
+        applyDrink(player, kind, concentrated, true);
+        if (kind == PotionKind.MYSTERY_BREW) {
+            triggerMysteryBrew(player, concentrated);
+        }
+    }
+
+    public void clearFromMilk(Player player) {
         discard(player, true);
     }
 
-    List<PotionKind> discard(Player player) {
+    public List<PotionKind> discard(Player player) {
         return discard(player, false);
     }
 
-    boolean rescueGrow(Player player) {
+    public boolean clearKind(Player player, PotionKind kind) {
+        if (player == null || kind == null) {
+            return false;
+        }
+        boolean wasActive = active(player, kind);
+        List<PotionLogic.AmplifyMark> marks = logic.clearKind(player.getUniqueId(), kind);
+        attributes.clearKind(player, kind);
+        specialEffects.clearKind(player.getUniqueId(), kind);
+        if (kind == PotionKind.AMPLIFY) {
+            revertAmplify(player, marks);
+        }
+        if (wasActive && PotionLogic.fov(kind)) {
+            resetFov(player);
+        }
+        return wasActive;
+    }
+
+    public Map<PotionKind, Long> activeRemainingMillis(Player player) {
+        if (player == null) {
+            return Map.of();
+        }
+        return logic.activeRemainingMillis(player.getUniqueId(), System.currentTimeMillis());
+    }
+
+    public boolean rescueGrow(Player player) {
         if (!active(player, PotionKind.GROW)) {
             return false;
         }
@@ -109,7 +147,7 @@ final class PotionService {
         return true;
     }
 
-    void onFood(FoodLevelChangeEvent event) {
+    public void onFood(FoodLevelChangeEvent event) {
         if (!(event.getEntity() instanceof Player player)) {
             return;
         }
@@ -137,7 +175,7 @@ final class PotionService {
         plugin.getServer().getScheduler().runTask(plugin, () -> applySaturation(id, generation, target));
     }
 
-    void tick() {
+    public void tick() {
         if (!plugin.isEnabled()) {
             return;
         }
@@ -157,9 +195,10 @@ final class PotionService {
             Location at = player.getLocation().add(0.0, 1.9, 0.0);
             player.getWorld().spawnParticle(Particle.DUST, at, 2, 0.25, 0.25, 0.25, 0.0, dust);
         }
+        specialEffects.slowTick(now, id -> logic.has(id, PotionKind.DECOY_CLONE, now));
     }
 
-    void slipTick() {
+    public void slipTick() {
         if (!plugin.isEnabled()) {
             return;
         }
@@ -185,17 +224,146 @@ final class PotionService {
             }
             player.setVelocity(new Vector(next.x(), velocity.getY(), next.z()));
         }
+        specialEffects.fastTick(
+                now,
+                kind -> logic.playersWith(kind, now),
+                id -> logic.has(id, PotionKind.DECOY_CLONE, now));
     }
 
-    void shutdown() {
+    public void onInteract(PlayerInteractEvent event) {
+        specialEffects.onInteract(event, active(event.getPlayer(), PotionKind.DASH_WIND));
+    }
+
+    public void onExpChange(PlayerExpChangeEvent event) {
+        int amount = event.getAmount();
+        if (amount > 0 && active(event.getPlayer(), PotionKind.DOUBLE_XP)) {
+            event.setAmount(PotionLogic.scaleXp(amount, tuning));
+        }
+    }
+
+    public boolean onTempIceBreak(BlockBreakEvent event) {
+        return specialEffects.onTempIceBreak(event);
+    }
+
+    public boolean onTempIceFade(BlockFadeEvent event) {
+        return specialEffects.onTempIceFade(event);
+    }
+
+    public boolean onTempIcePistonExtend(BlockPistonExtendEvent event) {
+        return specialEffects.onTempIcePistonExtend(event);
+    }
+
+    public boolean onTempIcePistonRetract(BlockPistonRetractEvent event) {
+        return specialEffects.onTempIcePistonRetract(event);
+    }
+
+    public void onTempIceBlockExplode(BlockExplodeEvent event) {
+        specialEffects.onTempIceExplode(event.blockList());
+    }
+
+    public void onTempIceEntityExplode(EntityExplodeEvent event) {
+        specialEffects.onTempIceExplode(event.blockList());
+    }
+
+    public void onChunkUnload(ChunkUnloadEvent event) {
+        specialEffects.onChunkUnload(event);
+    }
+
+    public void onEntitiesLoad(EntitiesLoadEvent event) {
+        long now = System.currentTimeMillis();
+        specialEffects.onEntitiesLoad(event, id -> logic.has(id, PotionKind.DECOY_CLONE, now));
+    }
+
+    public boolean isOwnedDecoy(Entity entity) {
+        return specialEffects.isOwnedDecoy(entity);
+    }
+
+    public void shutdown() {
         for (Player player : Bukkit.getOnlinePlayers()) {
             discard(player, false);
+        }
+        specialEffects.shutdown();
+    }
+
+    private void applyDrink(Player player, PotionKind kind, boolean concentrated, boolean playFeedback) {
+        long now = System.currentTimeMillis();
+        int baseSeconds = tuning.durationSeconds(kind);
+        int seconds = concentrated ? PotionLogic.concentratedDurationSeconds(baseSeconds) : baseSeconds;
+        long durationMillis = seconds * 1_000L;
+        PotionLogic.DrinkResult result = logic.drink(player.getUniqueId(), kind, now, durationMillis);
+        for (PotionLogic.Expired expired : result.expired()) {
+            finish(expired, expired.kind() != kind);
+        }
+        if (result.replaced() != null) {
+            attributes.clearKind(player, result.replaced());
+            specialEffects.clearKind(player.getUniqueId(), result.replaced());
+        }
+        attributes.apply(player, kind);
+        if (result.applyAmplify()) {
+            applyAmplify(player);
+        }
+        specialEffects.onDrink(player, kind);
+        if (PotionLogic.fov(kind)) {
+            sendFov(player, kind, seconds);
+        }
+        if (playFeedback) {
+            String line;
+            if (result.refreshed()) {
+                line = PotionTexts.refreshed(kind, seconds);
+            } else if (result.replaced() != null) {
+                line = PotionTexts.overwritten(kind, result.replaced(), seconds);
+            } else {
+                line = PotionTexts.drank(kind, seconds);
+            }
+            player.sendMessage(PotionFeedback.chat(line));
+            playDrink(player, kind);
+        }
+    }
+
+    private void triggerMysteryBrew(Player player, boolean concentrated) {
+        ArrayList<PotionKind> candidates = new ArrayList<>();
+        boolean raidWorld = PotionSpecialEffects.isRaidWorld(player.getWorld());
+        for (PotionKind candidate : PotionKind.values()) {
+            if (candidate == PotionKind.MYSTERY_BREW) {
+                continue;
+            }
+            if (candidate == PotionKind.GROW && !canGrow(player)) {
+                continue;
+            }
+            if (candidate == PotionKind.AMPLIFY
+                    && !PotionLogic.amplifyDrinkAllowed(active(player, PotionKind.AMPLIFY), canAmplify(player))) {
+                continue;
+            }
+            if (candidate == PotionKind.FEATHER_STEP && raidWorld) {
+                continue;
+            }
+            candidates.add(candidate);
+        }
+        List<PotionKind> picked = PotionLogic.pickMysteryPair(candidates, ThreadLocalRandom.current());
+        if (picked.isEmpty()) {
+            return;
+        }
+        if (picked.size() == 2 && PotionLogic.opposite(picked.get(0)) == picked.get(1) && candidates.size() > 2) {
+            ArrayList<PotionKind> retryPool = new ArrayList<>(candidates);
+            retryPool.remove(picked.get(0));
+            retryPool.remove(picked.get(1));
+            List<PotionKind> replacement = PotionLogic.pickMysteryPair(retryPool, ThreadLocalRandom.current());
+            if (!replacement.isEmpty()) {
+                picked = List.of(picked.get(0), replacement.get(0));
+            }
+        }
+        for (PotionKind sub : picked) {
+            applyDrink(player, sub, concentrated, false);
+        }
+        if (picked.size() == 2) {
+            player.sendMessage(PotionFeedback.chat(PotionTexts.mysteryTriggered(picked.get(0), picked.get(1))));
         }
     }
 
     private List<PotionKind> discard(Player player, boolean milk) {
         PotionLogic.ClearResult result = logic.clear(player.getUniqueId());
         attributes.clearAll(player);
+        specialEffects.clearPlayer(player.getUniqueId());
         revertAmplify(player, result.amplifyMarks());
         List<PotionKind> kinds = PotionTexts.ordered(result.kinds());
         resetFov(player);
@@ -206,6 +374,7 @@ final class PotionService {
     }
 
     private void finish(PotionLogic.Expired expired, boolean tell) {
+        specialEffects.clearKind(expired.playerId(), expired.kind());
         Player player = plugin.getServer().getPlayer(expired.playerId());
         if (player == null || !player.isOnline()) {
             return;
@@ -222,11 +391,11 @@ final class PotionService {
         }
     }
 
-    double scaleDamage(double damage, boolean attackerDealtUp, boolean victimBoss, boolean victimTakenUp) {
+    public double scaleDamage(double damage, boolean attackerDealtUp, boolean victimBoss, boolean victimTakenUp) {
         return PotionLogic.scaleDamage(damage, attackerDealtUp, victimBoss, victimTakenUp, tuning);
     }
 
-    double scaleFall(double damage) {
+    public double scaleFall(double damage) {
         return PotionLogic.scaleFallDamage(damage, true, tuning);
     }
 
@@ -322,17 +491,18 @@ final class PotionService {
                 feet.getX(), feet.getY(), feet.getZ(), (x, y, z) -> blocked(world, x, y, z), tuning);
     }
 
-    private boolean sendFov(Player player, PotionKind kind) {
+    private boolean sendFov(Player player, PotionKind kind, int durationSeconds) {
         try {
             CompanionFovService service = Bukkit.getServicesManager().load(CompanionFovService.class);
             if (service == null) {
                 return false;
             }
+            int holdTicks = Math.min(12_000, Math.max(1, durationSeconds) * 20);
             return service.sendFov(
                     player,
                     tuning.fovMultiplier(kind),
                     tuning.fovFadeTicks(),
-                    tuning.fovHoldTicks(kind),
+                    holdTicks,
                     tuning.fovFadeTicks());
         } catch (LinkageError ex) {
             return false;

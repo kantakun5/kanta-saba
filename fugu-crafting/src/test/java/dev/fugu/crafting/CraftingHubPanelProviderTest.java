@@ -540,6 +540,18 @@ final class CraftingHubPanelProviderTest {
         assertEquals("42 個", status.metrics().get(1).value());
         assertEquals("あと 18 個", status.metrics().get(2).value());
         assertEquals("現在レベルのレアリティ確率", status.sections().get(1).heading());
+        assertTrue(
+                status.sections().get(1).rows().get(4).subtext().contains("次Lv.3:")
+                        && status.sections().get(1).rows().get(4).subtext().contains("+1.2%"),
+                "status tab should show next-level odds delta: "
+                        + status.sections().get(1).rows().get(4).subtext());
+        HubPanelView maxStatus =
+                CraftingHubPanelProvider.buildView(
+                        312, CraftTables.defaults(), CraftingHubPanelProvider.Tab.STATUS);
+        assertTrue(
+                maxStatus.sections().get(1).rows().get(4).subtext().contains("最大Lv.5"),
+                "max level status should not show next-level delta: "
+                        + maxStatus.sections().get(1).rows().get(4).subtext());
         assertEquals(4, status.actions().size());
         assertEquals("tab_reroll", status.actions().get(0).id());
         assertTrue(status.actions().get(0).enabled());

@@ -3,9 +3,9 @@ package dev.fugu.potions;
 import java.util.List;
 import java.util.Locale;
 
-/** Default shop prices (whole coins) and brewing ingredients from B-066. */
-final class PotionOffers {
-    record Offer(String kindId, boolean enabled, long shopPrice, String ingredient) {}
+/** Default shop prices (whole coins) and brewing ingredients from B-066 and B-187. */
+public final class PotionOffers {
+    public record Offer(String kindId, boolean enabled, long shopPrice, String ingredient) {}
 
     private static final List<Offer> DEFAULTS =
             List.of(
@@ -21,16 +21,26 @@ final class PotionOffers {
                     offer(PotionKind.POOP_SMELL, 50, "cocoa_beans"),
                     offer(PotionKind.POOP_SLIP, 50, "slime_ball"),
                     offer(PotionKind.FOV_WIDE, 120, "glass_pane"),
-                    offer(PotionKind.FOV_NARROW, 80, "spyglass"));
+                    offer(PotionKind.FOV_NARROW, 80, "spyglass"),
+                    offer(PotionKind.MAGNET, 300, ""),
+                    offer(PotionKind.ORE_SONAR, 450, ""),
+                    offer(PotionKind.MOON_LEAP, 250, ""),
+                    offer(PotionKind.DASH_WIND, 400, ""),
+                    offer(PotionKind.DECOY_CLONE, 500, ""),
+                    offer(PotionKind.RAINBOW_AURA, 200, ""),
+                    offer(PotionKind.TITAN_REACH, 350, ""),
+                    offer(PotionKind.FEATHER_STEP, 350, ""),
+                    offer(PotionKind.DOUBLE_XP, 500, ""),
+                    offer(PotionKind.MYSTERY_BREW, 600, ""));
 
     private PotionOffers() {}
 
-    static List<Offer> defaults() {
+    public static List<Offer> defaults() {
         return DEFAULTS;
     }
 
     /** Lowercase material key, or null when {@code raw} is not a material id. */
-    static String ingredientKey(String raw) {
+    public static String ingredientKey(String raw) {
         if (raw == null) {
             return null;
         }

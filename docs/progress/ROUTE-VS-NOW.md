@@ -1,6 +1,6 @@
 # 元の実装ルートと、いまの位置
 
-更新: 2026-10-11  
+更新: 2026-12-07  
 進捗の日次正本: [STATUS.md](../STATUS.md)  
 設計の推奨順: [plans/INDEX.md](../../plans/INDEX.md) 「推奨する実装順」  
 S5〜S10 ゲート: [S5-S10-IMPLEMENTATION.md](S5-S10-IMPLEMENTATION.md)
@@ -34,7 +34,7 @@ S0〜S10 の **縦スライス**は閉じた。元ルートの工程 3〜8（完
 | 6 | S1 D-017 single-writer SQLite | 薄い | Core writer はある。故障注入ゲートは未完 |
 | 7 | S1 D-016 maintenance FSM 全文 | 後回し | MAINTENANCE→ACTIVE の薄い切替のみ |
 | 8 | S1 D-015 release SM + 一式 backup | 後回し | stage スクリプト。cold backup epoch 未運用 |
-| 9 | S2 Companion 必須 handshake + HUD | 途中 | Mod と installer はある。本番 `companion-required=false` |
+| 9 | S2 Companion 必須 handshake + HUD | 縦スライス完了（`B-200`） | **`B-200` CLOSED PASS（2026-12-07・`main` 統合 `030feea2`）**: 参加に Companion 必須（`companion-required: true` 既定・Paper/Fabric 26.2 configuration-phase hello ＆ nonce 検証実装・実機 2 回連続検証完了） |
 | 10 | S3 VaultBridge + 通貨 + mailbox | 縦スライス | claim / nosave LIVE。Vault sync 拒否は設計どおり |
 | 11 | QuickShop Bridge（不適なら自作店） | 縦スライス | QuickShop 不採用。看板店 + `/shop` GUI |
 | 12 | S4 Discord 必須リンク + 双方向 chat | 縦スライス | LIVE。友達テスト中は link 一時 off |
@@ -109,7 +109,7 @@ S0〜S10 の **縦スライス**は閉じた。元ルートの工程 3〜8（完
 | バッグ | 載せている | 載せている（A-15。検証 bags.yml は未コピー） |
 | ハント | `min-players=1`。BetterModel ニッキルム見た目 | `min-players=1`。アリーナ `world 18000,180,18000`。見た目は巨大ゾンビのまま |
 | 日数モブ / Enchant / 職スキル | あり | jar 同期済み（DB・playerdata 非対象） |
-| Companion 必須 | default `false` | default `false` |
+| Companion 必須 | **`B-200` 実装＆実機検証済み**（既定 `companion-required: true`） | **未変更**（`B-092` 本番配備時に最新 Companion 配布とセットで `true` 切替） |
 
 stage 既定 Target は検証。本番へは Target 指定または手動 jar 同期。**プレイヤー DB は触らない。**
 
@@ -117,7 +117,7 @@ stage 既定 Target は検証。本番へは Target 指定または手動 jar �
 
 着手対象は STATUS が正。ここは分類だけ。
 
-1. **飛ばした S1（D-022）** — dual approval、完全 FSM、verified cold backup、`companion-required=true` の本番契約。身内なら触らない選択もあり。触るならコンテンツを止めて戻る。
+1. **飛ばした S1（D-022）** — dual approval、完全 FSM、verified cold backup。なお `companion-required=true`（サーバー参加に Fugu Companion 必須・バニラ参加不可）は **`B-200`（2026-12-07・`main` 統合 `030feea2`）で configuration-phase hello ゲートを実装＆実機検証完了**（本番反映は `B-092` 待ち）。
 2. **工程 15 の残り** — **CLOSED。** [A-15-BAGS-HUNT.md](../batches/A-15-BAGS-HUNT.md)。本番も当面 `min-players=1`。ミニオン seller は後 phase。ルーン他スポークは D-066 のまま再開しない。
 3. **原案にあって未着手** — **`/trade` とチャット入札は CLOSED（検証。本番未載せ）。** AH 製品は [B-055 CLOSED Fallback](../batches/B-055-AUCTION-SPIKE.md)。ポーションは検証で MVP CLOSED（入手は op コマンドだけ）。Soundboard・Jobs 税・株・affix・作業台・ペット GUI・絵文字はまだ。
 

@@ -4,12 +4,12 @@ main: dev.fugu.raid.FuguRaidPlugin
 api-version: "1.21"
 authors: [Fugu]
 description: Fugu Raid Reborn — multi-floor modular extraction raid.
-softdepend: [FuguCore, FuguBags, FuguAuction, FuguPlayerUx, FuguCombat, FuguPotions, FuguGacha, FuguCrafting, FuguVillagerBridge]
+softdepend: [FuguCore, FuguBags, FuguAuction, FuguPlayerUx, FuguCombat, FuguPotions, FuguGacha, FuguCrafting, FuguVillagerBridge, BetterModel]
 
 commands:
   raid:
     description: レイドロビー・パーティ・出撃操作
-    usage: /raid [party|start|join|leave|status|end|rebuild|map|metrics|test|resetcd] [args...]
+    usage: /raid [party|start|join|leave|status|ui|end|rebuild|map|metrics|test|resetcd] [args...]
     permission: fugu.raid.use
 
 permissions:

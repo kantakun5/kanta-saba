@@ -127,7 +127,18 @@ public final class MotionTimelineJson {
                     appendVec3(sb, kf.pos());
                     sb.append(", \"rot\": ");
                     appendVec3(sb, kf.rot());
-                    sb.append(", \"ease\": ").append(quote(kf.ease().jsonName())).append(" }");
+                    sb.append(", \"ease\": ").append(quote(kf.ease().jsonName()));
+                    Vec3f sc = kf.scale();
+                    if (Math.abs(sc.x() - 1.0f) > 1e-4f
+                            || Math.abs(sc.y() - 1.0f) > 1e-4f
+                            || Math.abs(sc.z() - 1.0f) > 1e-4f) {
+                        sb.append(", \"scale\": ");
+                        appendVec3(sb, sc);
+                    }
+                    if (MotionTimeline.SPACE_ROOT.equals(kf.space())) {
+                        sb.append(", \"space\": ").append(quote(kf.space()));
+                    }
+                    sb.append(" }");
                     if (i + 1 < kfs.size()) sb.append(',');
                     sb.append("\n");
                 }
@@ -255,7 +266,11 @@ public final class MotionTimelineJson {
                 appendNumField(sb, 3, "pitchDelta", c.pitchDelta(), true);
                 appendNumField(sb, 3, "fovDelta", c.fovDelta(), true);
                 appendNumField(sb, 3, "shake", c.shake(), true);
-                appendStringField(sb, 3, "ease", c.ease().jsonName(), false);
+                boolean hasRoll = Math.abs(c.rollDelta()) > 1e-4f;
+                appendStringField(sb, 3, "ease", c.ease().jsonName(), hasRoll);
+                if (hasRoll) {
+                    appendNumField(sb, 3, "rollDelta", c.rollDelta(), false);
+                }
                 indent(sb, 2).append('}');
                 if (i + 1 < camera.size()) sb.append(',');
                 sb.append("\n");
@@ -438,7 +453,9 @@ public final class MotionTimelineJson {
                             asDouble(m.get("frame"), 0.0),
                             asVec3f(m.get("pos"), Vec3f.ZERO),
                             asVec3f(m.get("rot"), Vec3f.ZERO),
-                            Easing.fromString(asString(m.get("ease")))));
+                            Easing.fromString(asString(m.get("ease"))),
+                            asVec3f(m.get("scale"), Vec3f.ONE),
+                            asString(m.get("space"))));
                 }
             }
             out.put(boneName, parsedKfs);
@@ -534,7 +551,8 @@ public final class MotionTimelineJson {
                         asFloat(m.get("pitchDelta"), 0f),
                         asFloat(m.get("fovDelta"), 0f),
                         asFloat(m.get("shake"), 0f),
-                        ease));
+                        ease,
+                        asFloat(m.get("rollDelta"), 0f)));
             }
         }
         return out;
@@ -584,9 +602,10 @@ public final class MotionTimelineJson {
         if (!(raw instanceof List<?> list)) {
             return fallback;
         }
-        float x = !list.isEmpty() ? asFloat(list.get(0), 0f) : 0f;
-        float y = list.size() > 1 ? asFloat(list.get(1), 0f) : 0f;
-        float z = list.size() > 2 ? asFloat(list.get(2), 0f) : 0f;
+        Vec3f fb = fallback == null ? Vec3f.ZERO : fallback;
+        float x = !list.isEmpty() ? asFloat(list.get(0), fb.x()) : fb.x();
+        float y = list.size() > 1 ? asFloat(list.get(1), fb.y()) : fb.y();
+        float z = list.size() > 2 ? asFloat(list.get(2), fb.z()) : fb.z();
         return new Vec3f(x, y, z);
     }
 

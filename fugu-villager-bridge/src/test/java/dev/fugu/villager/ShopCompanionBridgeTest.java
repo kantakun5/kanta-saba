@@ -331,4 +331,20 @@ class ShopCompanionBridgeTest {
         assertTrue(json.contains("\"unitSellMinor\":4250000"));
         assertTrue(json.contains("\"rejectReason\":\"特殊品のため買取不可\""));
     }
+
+    @Test
+    void potionBuyEntryMapsDedicatedAlchemyFurnaceMaterialAndNotes() {
+        assertEquals(
+                "CAULDRON",
+                ShopCompanionBridge.potionBuyMaterialName("alchemy_cauldron", "CAULDRON"));
+        assertEquals("CAULDRON", ShopCompanionBridge.potionBuyMaterialName("alchemy_cauldron", null));
+        assertEquals("CAULDRON", ShopCompanionBridge.potionBuyMaterialName("alchemy_cauldron", "AIR"));
+        assertEquals("POTION", ShopCompanionBridge.potionBuyMaterialName("magnet", "POTION"));
+        assertEquals("POTION", ShopCompanionBridge.potionBuyMaterialName("magnet", null));
+
+        assertEquals(
+                List.of("2×2専用3Dアトリエ錬金炉・買うだけ"),
+                ShopCompanionBridge.potionBuyNotes("alchemy_cauldron"));
+        assertEquals(List.of("極端ポーション・買うだけ"), ShopCompanionBridge.potionBuyNotes("magnet"));
+    }
 }

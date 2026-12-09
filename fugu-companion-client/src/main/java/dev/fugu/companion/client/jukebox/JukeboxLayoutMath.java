@@ -6,7 +6,7 @@ import java.util.List;
 /**
  * Pure Java deterministic layout geometry for the Minecraft-native 2-container
  * {@code JukeboxSettingsScreen} ({@code 442x256} floating Plan C layout: slim {@code 134x256}
- * left dock + {@code 4px} gap + {@code 304x256} right stone tray with 4 top-attached Creative tabs).
+ * left dock + {@code 4px} gap + {@code 304x256} right stone tray with 5 top-attached Creative tabs).
  */
 public final class JukeboxLayoutMath {
     public static final int MAX_PANEL_WIDTH = 442;
@@ -158,7 +158,26 @@ public final class JukeboxLayoutMath {
             Rect headbangToggleBtn,
             Rect syncAllowToggleBtn,
             Rect backpackStatusRect,
+            Rect hudEditBtn,
             Rect syncListWell) {
+        public SyncSettingsTabLayout(
+                Rect volumeOwnSlider,
+                Rect volumeOthersSlider,
+                Rect togglesRow,
+                Rect headbangToggleBtn,
+                Rect syncAllowToggleBtn,
+                Rect backpackStatusRect,
+                Rect syncListWell) {
+            this(
+                    volumeOwnSlider,
+                    volumeOthersSlider,
+                    togglesRow,
+                    headbangToggleBtn,
+                    syncAllowToggleBtn,
+                    backpackStatusRect,
+                    new Rect(0, 0, 0, 0),
+                    syncListWell);
+        }
 
         public List<Rect> syncRows(int visibleRows) {
             return verticalRows(syncListWell, visibleRows, 3, 2);
@@ -185,7 +204,67 @@ public final class JukeboxLayoutMath {
         }
     }
 
-    /** Full screen layout containing left dock, right tray, 4 top tabs, and all 4 tab layouts. */
+    /** Tab 4 (探す・連携) deterministic regions for in-game catalog search & per-user subscriptions. */
+    public record DiscoverTabLayout(
+            Rect modeRow,
+            Rect modeSearchBtn,
+            Rect modeSubsBtn,
+            Rect sourceRow,
+            List<Rect> sourceButtons,
+            Rect searchBox,
+            Rect searchBtn,
+            Rect searchStatusStrip,
+            Rect resultsWell,
+            Rect providerRow,
+            List<Rect> providerButtons,
+            Rect authBar,
+            Rect authStatusRect,
+            Rect authPrimaryBtn,
+            Rect authSecondaryBtn,
+            Rect subActionRow,
+            Rect subInputBox,
+            Rect subActionBtn,
+            Rect backToPlaylistsBtn,
+            Rect playlistTitleRect,
+            Rect importAllBtn,
+            Rect subsListWell) {
+
+        public List<Rect> searchRows(int visibleRows) {
+            return verticalRows(resultsWell, visibleRows, 3, 2);
+        }
+
+        public Rect subsBodyRect(int headerHeight) {
+            int hh = Math.max(0, Math.min(headerHeight, Math.max(0, subsListWell.height() - 12)));
+            return new Rect(
+                    subsListWell.x() + 1,
+                    subsListWell.y() + 1 + hh,
+                    Math.max(10, subsListWell.width() - 2),
+                    Math.max(10, subsListWell.height() - 2 - hh));
+        }
+
+        public List<Rect> subsRows(int visibleRows) {
+            return subsRows(visibleRows, 13);
+        }
+
+        public List<Rect> subsRows(int visibleRows, int headerHeight) {
+            return verticalRows(subsBodyRect(headerHeight), visibleRows, 2, 2);
+        }
+
+        public Rect rowPlayButton(Rect row) {
+            int btnW = clamp(row.width() * 14 / 100, 32, 42);
+            int btnH = Math.min(16, Math.max(10, row.height() - 4));
+            int y = row.y() + Math.max(2, (row.height() - btnH) / 2);
+            return new Rect(Math.max(row.x() + 2, row.right() - 3 - btnW), y, btnW, btnH);
+        }
+
+        public Rect rowAddButton(Rect row) {
+            Rect play = rowPlayButton(row);
+            int btnW = play.width();
+            return new Rect(Math.max(row.x() + 2, play.x() - 2 - btnW), play.y(), btnW, play.height());
+        }
+    }
+
+    /** Full screen layout containing left dock, right tray, 5 top tabs, and all 5 tab layouts. */
     public record Layout(
             Rect screen,
             Rect panel,
@@ -200,7 +279,8 @@ public final class JukeboxLayoutMath {
             LibraryTabLayout library,
             AlbumTabLayout album,
             EqualizerTabLayout equalizer,
-            SyncSettingsTabLayout syncSettings) {
+            SyncSettingsTabLayout syncSettings,
+            DiscoverTabLayout discover) {
 
         public Rect tabRect(int index) {
             int safeIdx = Math.max(0, Math.min(tabs.size() - 1, index));
@@ -246,7 +326,7 @@ public final class JukeboxLayoutMath {
                 rightTray.y() - tabH,
                 Math.max(96, rightTray.width() - tabBarPad * 2),
                 tabH);
-        List<Rect> tabs = splitHorizontal(tabBar, 4, 2);
+        List<Rect> tabs = splitHorizontal(tabBar, 5, 2);
 
         int pad = panelH >= 230 ? INNER_PAD : 4;
         Rect contentRect = new Rect(
@@ -269,6 +349,7 @@ public final class JukeboxLayoutMath {
         AlbumTabLayout album = computeAlbumTab(contentRect);
         EqualizerTabLayout equalizer = computeEqualizerTab(contentRect);
         SyncSettingsTabLayout syncSettings = computeSyncSettingsTab(contentRect);
+        DiscoverTabLayout discover = computeDiscoverTab(contentRect);
 
         return new Layout(
                 screen,
@@ -284,7 +365,8 @@ public final class JukeboxLayoutMath {
                 library,
                 album,
                 equalizer,
-                syncSettings);
+                syncSettings,
+                discover);
     }
 
     private static LeftDockLayout computeLeftDock(Rect dock, int pad) {
@@ -559,7 +641,7 @@ public final class JukeboxLayoutMath {
         cy += sliderH + gap;
 
         Rect togglesRow = new Rect(x, cy, w, togglesH);
-        List<Rect> toggleCols = splitHorizontal(togglesRow, 3, 2);
+        List<Rect> toggleCols = splitHorizontal(togglesRow, 4, 2);
         cy += togglesH + gap + 1;
 
         int listH = Math.max(24, content.bottom() - cy);
@@ -572,7 +654,103 @@ public final class JukeboxLayoutMath {
                 toggleCols.get(0),
                 toggleCols.get(1),
                 toggleCols.get(2),
+                toggleCols.get(3),
                 syncListWell);
+    }
+
+    private static DiscoverTabLayout computeDiscoverTab(Rect content) {
+        int x = content.x();
+        int w = content.width();
+        int h = content.height();
+        int gap = h >= 210 ? SECTION_GAP : 2;
+        int modeH = h >= 210 ? 16 : 14;
+        int subRowH = h >= 210 ? 15 : 13;
+        int inputH = h >= 210 ? 18 : 15;
+        int statusH = h >= 210 ? 14 : 12;
+        int authH = h >= 210 ? 16 : 14;
+
+        int cy = content.y();
+        Rect modeRow = new Rect(x, cy, w, modeH);
+        List<Rect> modeCols = splitHorizontal(modeRow, 2, 2);
+        Rect modeSearchBtn = modeCols.get(0);
+        Rect modeSubsBtn = modeCols.get(1);
+        int afterModeY = cy + modeH + gap;
+
+        // SEARCH sub-mode
+        int sy = afterModeY;
+        Rect sourceRow = new Rect(x, sy, w, subRowH);
+        List<Rect> sourceButtons = splitHorizontal(sourceRow, 3, 2);
+        sy += subRowH + gap;
+
+        int searchBtnW = clamp(w * 19 / 100, 36, 52);
+        int searchBoxW = Math.max(40, w - searchBtnW - gap);
+        Rect searchBox = new Rect(x, sy, searchBoxW, inputH);
+        Rect searchBtn = new Rect(searchBox.right() + gap, sy, Math.max(24, x + w - (searchBox.right() + gap)), inputH);
+        sy += inputH + gap;
+
+        Rect searchStatusStrip = new Rect(x, sy, w, statusH);
+        sy += statusH + gap;
+
+        int resultsH = Math.max(24, content.bottom() - sy);
+        Rect resultsWell = new Rect(x, sy, w, resultsH);
+
+        // SUBSCRIPTIONS sub-mode
+        int py = afterModeY;
+        Rect providerRow = new Rect(x, py, w, subRowH);
+        List<Rect> providerButtons = splitHorizontal(providerRow, 3, 2);
+        py += subRowH + gap;
+
+        Rect authBar = new Rect(x, py, w, authH);
+        int secBtnW = clamp(w * 16 / 100, 30, 44);
+        int priBtnW = clamp(w * 24 / 100, 44, 68);
+        int authStatusW = Math.max(36, w - priBtnW - secBtnW - gap * 2);
+        Rect authStatusRect = new Rect(x, py, authStatusW, authH);
+        Rect authPrimaryBtn = new Rect(authStatusRect.right() + gap, py, priBtnW, authH);
+        int secX = authPrimaryBtn.right() + gap;
+        Rect authSecondaryBtn = new Rect(secX, py, Math.max(20, x + w - secX), authH);
+        py += authH + gap;
+
+        Rect subActionRow = new Rect(x, py, w, inputH);
+        int subActBtnW = clamp(w * 19 / 100, 36, 52);
+        int subBoxW = Math.max(40, w - subActBtnW - gap);
+        Rect subInputBox = new Rect(x, py, subBoxW, inputH);
+        Rect subActionBtn = new Rect(subInputBox.right() + gap, py, Math.max(24, x + w - (subInputBox.right() + gap)), inputH);
+
+        int backBtnW = clamp(w * 20 / 100, 38, 56);
+        int impAllW = clamp(w * 22 / 100, 42, 60);
+        int plTitleW = Math.max(30, w - backBtnW - impAllW - gap * 2);
+        Rect backToPlaylistsBtn = new Rect(x, py, backBtnW, inputH);
+        Rect playlistTitleRect = new Rect(backToPlaylistsBtn.right() + gap, py, plTitleW, inputH);
+        int impX = playlistTitleRect.right() + gap;
+        Rect importAllBtn = new Rect(impX, py, Math.max(24, x + w - impX), inputH);
+        py += inputH + gap;
+
+        int subsH = Math.max(24, content.bottom() - py);
+        Rect subsListWell = new Rect(x, py, w, subsH);
+
+        return new DiscoverTabLayout(
+                modeRow,
+                modeSearchBtn,
+                modeSubsBtn,
+                sourceRow,
+                sourceButtons,
+                searchBox,
+                searchBtn,
+                searchStatusStrip,
+                resultsWell,
+                providerRow,
+                providerButtons,
+                authBar,
+                authStatusRect,
+                authPrimaryBtn,
+                authSecondaryBtn,
+                subActionRow,
+                subInputBox,
+                subActionBtn,
+                backToPlaylistsBtn,
+                playlistTitleRect,
+                importAllBtn,
+                subsListWell);
     }
 
     private static List<Rect> splitHorizontal(Rect area, int count, int gap) {

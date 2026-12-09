@@ -363,9 +363,7 @@ public final class SkillService {
             float speed =
                     CombatMotionBroadcaster.speedForCastSpeed(effectiveCastSpeed(player, stats));
             int hitstopFrames =
-                    definition.ultimate()
-                            ? 5
-                            : (isHeavyImpactSkill(definition.id()) ? 3 : 0);
+                    CombatMotionBroadcaster.hitstopFramesForSkill(definition.id(), item.evolved());
             if (!targetLocations.isEmpty()) {
                 motionBroadcaster.broadcastPlayTargeted(
                         player, motionId, speed, hitstopFrames, targetLocations);
@@ -833,23 +831,6 @@ public final class SkillService {
                     CombatSkills.NECROMANCER_CURSE,
                     CombatSkills.NECROMANCER_CORPSE_BURST,
                     CombatSkills.NECROMANCER_ULT -> true;
-            default -> false;
-        };
-    }
-
-    private static boolean isHeavyImpactSkill(String skillId) {
-        return switch (skillId) {
-            case HunterSkills.BLAST,
-                    CombatSkills.WARRIOR_SLAM,
-                    CombatSkills.WARRIOR_COUNTER,
-                    CombatSkills.MAGE_FIREBALL,
-                    CombatSkills.MAGE_GRAVITY,
-                    CombatSkills.ASSASSIN_CULL,
-                    CombatSkills.ASSASSIN_DETONATE,
-                    CombatSkills.PRIEST_SMITE,
-                    CombatSkills.PRIEST_LANCE,
-                    CombatSkills.NECROMANCER_FROST_SCYTHE,
-                    CombatSkills.NECROMANCER_CORPSE_BURST -> true;
             default -> false;
         };
     }

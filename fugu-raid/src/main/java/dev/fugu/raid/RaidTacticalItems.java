@@ -45,7 +45,7 @@ public final class RaidTacticalItems {
                             Component.text("HP +8.0 回復 & 毒/衰弱/鈍化を解除 (CD 5秒)", NamedTextColor.YELLOW)
                                     .decoration(TextDecoration.ITALIC, false)));
             meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES);
-            meta.setEnchantmentGlintOverride(true);
+            RaidItemModels.apply(meta, RaidItemModels.TACTICAL_MEDKIT);
             PersistentDataContainer pdc = meta.getPersistentDataContainer();
             pdc.set(RaidGimmickService.RAID_KEY_TIER_KEY, PersistentDataType.INTEGER, 1);
             pdc.set(TACTICAL_KIND_KEY, PersistentDataType.STRING, KIND_MEDKIT);
@@ -72,7 +72,7 @@ public final class RaidTacticalItems {
                             Component.text("全階層の予備脱出ポイントを遠隔開放する", NamedTextColor.YELLOW)
                                     .decoration(TextDecoration.ITALIC, false)));
             meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES);
-            meta.setEnchantmentGlintOverride(true);
+            RaidItemModels.apply(meta, RaidItemModels.TACTICAL_EXTRACT_FLARE);
             PersistentDataContainer pdc = meta.getPersistentDataContainer();
             pdc.set(RaidGimmickService.RAID_KEY_TIER_KEY, PersistentDataType.INTEGER, 2);
             pdc.set(TACTICAL_KIND_KEY, PersistentDataType.STRING, KIND_EXTRACT_FLARE);
@@ -101,7 +101,7 @@ public final class RaidTacticalItems {
                                             NamedTextColor.YELLOW)
                                     .decoration(TextDecoration.ITALIC, false)));
             meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES);
-            meta.setEnchantmentGlintOverride(true);
+            RaidItemModels.apply(meta, RaidItemModels.TACTICAL_SMOKE_BOMB);
             PersistentDataContainer pdc = meta.getPersistentDataContainer();
             pdc.set(RaidGimmickService.RAID_KEY_TIER_KEY, PersistentDataType.INTEGER, 2);
             pdc.set(TACTICAL_KIND_KEY, PersistentDataType.STRING, KIND_SMOKE_BOMB);
@@ -128,7 +128,7 @@ public final class RaidTacticalItems {
                             .decoration(TextDecoration.BOLD, true));
             meta.lore(sonarLore(clampedUses));
             meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES);
-            meta.setEnchantmentGlintOverride(true);
+            RaidItemModels.apply(meta, RaidItemModels.TACTICAL_SONAR_COMPASS);
             try {
                 meta.setMaxStackSize(1);
             } catch (Throwable ignored) {
@@ -161,7 +161,7 @@ public final class RaidTacticalItems {
                             Component.text("即座にHP 60%＆3秒間無敵で蘇生する (1回使い切り)", NamedTextColor.YELLOW)
                                     .decoration(TextDecoration.ITALIC, false)));
             meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES);
-            meta.setEnchantmentGlintOverride(true);
+            RaidItemModels.apply(meta, RaidItemModels.TACTICAL_REVIVE_SYRINGE);
             PersistentDataContainer pdc = meta.getPersistentDataContainer();
             pdc.set(RaidGimmickService.RAID_KEY_TIER_KEY, PersistentDataType.INTEGER, 3);
             pdc.set(TACTICAL_KIND_KEY, PersistentDataType.STRING, KIND_REVIVE_SYRINGE);

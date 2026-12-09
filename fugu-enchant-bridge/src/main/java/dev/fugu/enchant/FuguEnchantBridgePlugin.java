@@ -1,6 +1,13 @@
 package dev.fugu.enchant;
 
 import dev.fugu.core.api.EnchantBridgeQuery;
+import dev.fugu.enchant.forge.ForgeAnvilListener;
+import dev.fugu.enchant.forge.ForgeClassicGui;
+import dev.fugu.enchant.forge.ForgeCommand;
+import dev.fugu.enchant.forge.ForgeCompanionBridge;
+import dev.fugu.enchant.forge.ForgeEconomyBridge;
+import dev.fugu.enchant.forge.ForgeSessionService;
+import dev.fugu.enchant.forge.ForgeWorldStage;
 import java.util.List;
 import java.util.UUID;
 import org.bukkit.Bukkit;
@@ -20,6 +27,9 @@ public final class FuguEnchantBridgePlugin extends JavaPlugin {
     private RangedEnchantListener ranged;
     private TridentEnchantBridgeListener trident;
     private PiercingReachListener piercing;
+    private ForgeWorldStage forgeWorldStage;
+    private ForgeSessionService forgeSessionService;
+    private ForgeCompanionBridge forgeCompanionBridge;
 
     @Override
     public void onEnable() {
@@ -53,7 +63,8 @@ public final class FuguEnchantBridgePlugin extends JavaPlugin {
         trident = new TridentEnchantBridgeListener(bridgeConfig, this);
         getServer().getPluginManager().registerEvents(trident, this);
         trident.start();
-        getServer().getPluginManager().registerEvents(new BlockArmorEquipListener(bridgeConfig), this);
+        BlockArmorEquipListener blockArmorEquip = new BlockArmorEquipListener(bridgeConfig);
+        getServer().getPluginManager().registerEvents(blockArmorEquip, this);
         getServer()
                 .getPluginManager()
                 .registerEvents(new BindingCurseListener(bridgeConfig, this, loreService), this);
@@ -172,6 +183,31 @@ public final class FuguEnchantBridgePlugin extends JavaPlugin {
         } else {
             getLogger().warning("fuguenchant command missing from plugin.yml");
         }
+        // B-202 Enchant Forge (Anvil Shift+Right-click, 3D world hammering + Companion tug-of-war UI)
+        ForgeEconomyBridge forgeEconomy = new ForgeEconomyBridge(this);
+        forgeWorldStage = new ForgeWorldStage(this);
+        forgeSessionService =
+                new ForgeSessionService(this, bridgeConfig, loreService, forgeEconomy, forgeWorldStage);
+        blockArmorEquip.setBusyGuard(forgeSessionService::isForgeBusy);
+        forgeCompanionBridge = new ForgeCompanionBridge(this, forgeSessionService);
+        ForgeClassicGui forgeClassicGui = new ForgeClassicGui(forgeSessionService);
+        forgeWorldStage.setMotionBroadcaster(forgeCompanionBridge::broadcastMotion);
+        forgeSessionService.setSnapshotPusher(forgeCompanionBridge::pushSnapshot);
+        forgeSessionService.setClassicGuiUpdater(forgeClassicGui::openOrUpdate);
+        forgeCompanionBridge.register();
+        forgeWorldStage.start();
+        getServer().getPluginManager().registerEvents(forgeWorldStage, this);
+        getServer().getPluginManager().registerEvents(forgeCompanionBridge, this);
+        getServer().getPluginManager().registerEvents(forgeClassicGui, this);
+        getServer()
+                .getPluginManager()
+                .registerEvents(new ForgeAnvilListener(forgeSessionService, forgeCompanionBridge), this);
+        ForgeCommand forgeCommand = new ForgeCommand(forgeSessionService, forgeCompanionBridge);
+        var forgeCmd = getCommand("forge");
+        if (forgeCmd != null) {
+            forgeCmd.setExecutor(forgeCommand);
+            forgeCmd.setTabCompleter(forgeCommand);
+        }
         getLogger()
                 .info(
                         "FuguEnchantBridge enabled (flat-prot+stat-lore="
@@ -209,6 +245,12 @@ public final class FuguEnchantBridgePlugin extends JavaPlugin {
         }
         if (placedBlocks != null) {
             placedBlocks.stop();
+        }
+        if (forgeSessionService != null) {
+            forgeSessionService.shutdown();
+        }
+        if (forgeCompanionBridge != null) {
+            forgeCompanionBridge.unregister();
         }
         LastPlayerDamager.clear();
         ConsumedEnchantStore.clearCache();

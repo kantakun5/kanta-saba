@@ -60,6 +60,22 @@ class PetBackAccessoryGeometryTest {
             water.quads().submit(ps.last(), vc, 0x00F000F0);
             assertEquals((kelp.quads().size() + water.quads().size()) * 4, vc.vertices);
         }
+
+        // Verify B-207 handheld crystal water bowl & animated water have outward CCW winding
+        CarrierMesh bowl = PetBackAccessoryGeometry.frontAquaBowlMesh();
+        assertFalse(bowl.isEmpty(), "frontAquaBowlMesh must not be empty");
+        WindingCheckingVertexConsumer bowlVc = new WindingCheckingVertexConsumer();
+        for (TexturedBatch batch : bowl.batches()) {
+            assertEquals("minecraft", batch.texture().getNamespace());
+            assertTrue(batch.texture().getPath().startsWith("textures/block/"));
+            batch.quads().submit(ps.last(), bowlVc, 0x00F000F0);
+        }
+        assertEquals(bowl.totalQuads() * 4, bowlVc.vertices);
+        TexturedBatch frontWater = PetBackAccessoryGeometry.frontAquaWaterBatch(12.0f, false);
+        assertTrue(frontWater.translucent());
+        WindingCheckingVertexConsumer fwVc = new WindingCheckingVertexConsumer();
+        frontWater.quads().submit(ps.last(), fwVc, 0x00F000F0);
+        assertEquals(frontWater.quads().size() * 4, fwVc.vertices);
     }
 
     @Test

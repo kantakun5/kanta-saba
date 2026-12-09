@@ -47,6 +47,9 @@ public final class CombatMotionRuntime {
             float hitstopJitterX,
             float bodyYawDeg) {}
 
+    public record CutinCameraSample(
+            CutinEvent event, double currentFrame, float progress, float blendWeight) {}
+
     public record WorldVfxSample(
             MotionTimeline clip,
             double currentFrame,
@@ -245,7 +248,8 @@ public final class CombatMotionRuntime {
                     cam.yawDelta() * w,
                     cam.pitchDelta() * w,
                     cam.fovDelta() * w,
-                    cam.shake() * w);
+                    cam.shake() * w,
+                    cam.rollDelta() * w);
         }
         return CameraSample.ZERO;
     }
@@ -271,6 +275,10 @@ public final class CombatMotionRuntime {
         return 0f;
     }
 
+    public CutinEvent sampleLocalCutin(Minecraft client) {
+        return localActiveCutin(client);
+    }
+
     public CutinEvent localActiveCutin(Minecraft client) {
         return localActiveCutin(localPlayerId(client));
     }
@@ -287,6 +295,40 @@ public final class CombatMotionRuntime {
             return sample.get().frame().primaryCutin().orElse(null);
         }
         return null;
+    }
+
+    public CutinCameraSample sampleLocalCutinState(Minecraft client) {
+        return sampleLocalCutinState(localPlayerId(client));
+    }
+
+    public CutinCameraSample sampleLocalCutinState(UUID localPlayerId) {
+        if (studioEngine.isActive() && studioEngine.evaluatedFrame() != null) {
+            CutinEvent active = studioEngine.activeCutin();
+            if (active == null) {
+                return null;
+            }
+            return buildCutinCameraSample(active, studioEngine.currentFrame(), 1.0f);
+        }
+        if (localPlayerId == null) {
+            return null;
+        }
+        Optional<ActorSample> sample = actors.sample(localPlayerId);
+        if (sample.isEmpty()) {
+            return null;
+        }
+        ActorSample s = sample.get();
+        CutinEvent active = s.frame().primaryCutin().orElse(null);
+        if (active == null || s.blendWeight() <= 0.0f) {
+            return null;
+        }
+        return buildCutinCameraSample(active, s.currentFrame(), s.blendWeight());
+    }
+
+    private static CutinCameraSample buildCutinCameraSample(
+            CutinEvent active, double frame, float blendWeight) {
+        double span = Math.max(1.0, active.endFrame() - active.startFrame());
+        float prog = (float) Math.max(0.0, Math.min(1.0, (frame - active.startFrame()) / span));
+        return new CutinCameraSample(active, frame, prog, blendWeight);
     }
 
     public ImpactFlash localImpactFlash(Minecraft client) {

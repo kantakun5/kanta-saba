@@ -65,7 +65,7 @@ export class CombatTimelineUI {
         expandBtn.type = "button";
         expandBtn.className = "bone-expand-btn";
         expandBtn.textContent = this.bonesExpanded ? "▾" : "▸";
-        expandBtn.title = "7ボーン個別行を展開/折畳";
+        expandBtn.title = "13ボーン個別行を展開/折畳";
         expandBtn.setAttribute("aria-expanded", String(this.bonesExpanded));
         expandBtn.addEventListener("click", (e) => {
           e.stopPropagation();

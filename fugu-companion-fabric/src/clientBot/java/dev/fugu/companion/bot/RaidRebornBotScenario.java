@@ -93,6 +93,12 @@ public final class RaidRebornBotScenario {
         STATS_LOBBY_WAIT,
         STATS_OPEN_WAIT,
         STATS_SHOT,
+        SHOWCASE_OPEN_WAIT,
+        SHOWCASE_GALLERY_SHOT,
+        SHOWCASE_HOVER_SHOT,
+        SHOWCASE_HAND_WAIT,
+        SHOWCASE_HAND_SINGULARITY_SHOT,
+        SHOWCASE_HAND_MEDKIT_SHOT,
         FINISH,
         DONE
     }
@@ -191,7 +197,11 @@ public final class RaidRebornBotScenario {
             if (screenshotInFlight.get()) {
                 return;
             }
-            if (dismissPackConfirmIfOpen(client)) {
+            if (acceptPackConfirmIfOpen(client)) {
+                return;
+            }
+            if (hasActiveOverlay(client)) {
+                tickWait = Math.max(tickWait, 20);
                 return;
             }
             if (!"raid-reborn".equals(scenario)) {
@@ -237,6 +247,12 @@ public final class RaidRebornBotScenario {
             case STATS_LOBBY_WAIT -> tickStatsLobbyWait(client);
             case STATS_OPEN_WAIT -> tickStatsOpenWait(client);
             case STATS_SHOT -> tickStatsShot(client, now);
+            case SHOWCASE_OPEN_WAIT -> tickShowcaseOpenWait(client);
+            case SHOWCASE_GALLERY_SHOT -> tickShowcaseGalleryShot(client, now);
+            case SHOWCASE_HOVER_SHOT -> tickShowcaseHoverShot(client, now);
+            case SHOWCASE_HAND_WAIT -> tickShowcaseHandWait(client);
+            case SHOWCASE_HAND_SINGULARITY_SHOT -> tickShowcaseHandSingularityShot(client, now);
+            case SHOWCASE_HAND_MEDKIT_SHOT -> tickShowcaseHandMedkitShot(client, now);
             case FINISH -> tickFinish(client, now);
             case DONE -> {}
         }
@@ -284,7 +300,7 @@ public final class RaidRebornBotScenario {
         }
         clearVanillaToasts(client);
         clearClientChat(client);
-        sendCommand(client, "menu");
+        sendCommand(client, "menu chest");
         hoveredSlot = -1;
         subTicks = 0;
         tickWait = 2;
@@ -296,22 +312,27 @@ public final class RaidRebornBotScenario {
         if (chest == null) {
             subTicks++;
             if (subTicks == 20) {
-                sendCommand(client, "menu");
+                sendCommand(client, "menu chest");
             }
             if (subTicks > 55) {
                 throw new IllegalStateException("/menu GUI did not open");
             }
             return;
         }
-        Slot raidSlot = slotAtIndex(chest, 50);
-        if (raidSlot == null || !raidSlot.hasItem() || !raidSlot.getItem().is(Items.LODESTONE)) {
-            throw new IllegalStateException("Expected LODESTONE レイド button at /menu slot 50");
+        int foundIdx = -1;
+        Slot raidSlot = null;
+        for (int i = 0; i < Math.min(54, chest.getMenu().slots.size()); i++) {
+            Slot s = chest.getMenu().slots.get(i);
+            if (s != null && s.hasItem() && s.getItem().is(Items.LODESTONE) && s.getItem().getHoverName().getString().contains("レイド")) {
+                foundIdx = i;
+                raidSlot = s;
+                break;
+            }
         }
-        String title = raidSlot.getItem().getHoverName().getString();
-        if (!title.contains("レイド")) {
-            throw new IllegalStateException("Unexpected /menu slot 50 title: " + title);
+        if (raidSlot == null) {
+            throw new IllegalStateException("Expected LODESTONE レイド button in /menu chest");
         }
-        hoveredSlot = 50;
+        hoveredSlot = foundIdx;
         hoverSlot(client, chest, raidSlot);
         subTicks = 0;
         tickWait = 3;
@@ -325,16 +346,17 @@ public final class RaidRebornBotScenario {
         }
         Slot slot = slotAtIndex(chest, hoveredSlot);
         if (slot == null || !slot.hasItem()) {
-            throw new IllegalStateException("/menu slot 50 missing before screenshot");
+            throw new IllegalStateException("/menu raid slot missing before screenshot");
         }
         hoverSlot(client, chest, slot);
         clearVanillaToasts(client);
         captureScreenshot(client, "01-menu-with-raid.png");
-        recordPass("menu_with_raid", "slot50=" + slot.getItem().getHoverName().getString(), now);
-        clickSlot(client, chest, 50);
+        recordPass("menu_with_raid", "slot" + hoveredSlot + "=" + slot.getItem().getHoverName().getString(), now);
+        closeCurrentScreen(client);
+        sendCommand(client, "raid");
         hoveredSlot = -1;
         subTicks = 0;
-        tickWait = 2;
+        tickWait = 3;
         phase = Phase.LOBBY_OPEN_WAIT;
     }
 
@@ -855,12 +877,130 @@ public final class RaidRebornBotScenario {
         captureScreenshot(client, "06-raid-stats-gui.png");
         recordPass("raid_stats_gui", "slot13=" + slot.getItem().getHoverName().getString(), now);
         closeCurrentScreen(client);
+        sendCommand(client, "raid test items");
+        subTicks = 0;
+        tickWait = 4;
+        phase = Phase.SHOWCASE_OPEN_WAIT;
+    }
+
+    private void tickShowcaseOpenWait(Minecraft client) {
+        AbstractContainerScreen<?> chest = requireOpenContainerWithTitle(client, "ふぐレイド アイテム図鑑");
+        if (chest == null) {
+            subTicks++;
+            if (subTicks == 20) {
+                sendCommand(client, "raid test items");
+            }
+            if (subTicks > 55) {
+                throw new IllegalStateException("RaidItemShowcaseGui did not open via /raid test items");
+            }
+            return;
+        }
+        // Move cursor to top-left corner so no tooltip blocks any of the 31 custom item icons
+        moveCursorToGuiCorner(client, chest);
+        subTicks = 0;
+        tickWait = 4;
+        phase = Phase.SHOWCASE_GALLERY_SHOT;
+    }
+
+    private void tickShowcaseGalleryShot(Minecraft client, long now) {
+        AbstractContainerScreen<?> chest = requireOpenContainerWithTitle(client, "ふぐレイド アイテム図鑑");
+        if (chest == null) {
+            throw new IllegalStateException("RaidItemShowcaseGui closed before gallery screenshot");
+        }
+        Slot singularity = slotAtIndex(chest, 41);
+        Slot keySlot = slotAtIndex(chest, 52);
+        if (singularity == null || !singularity.hasItem() || keySlot == null || !keySlot.hasItem()) {
+            throw new IllegalStateException("RaidItemShowcaseGui missing expected slots 41/52");
+        }
+        moveCursorToGuiCorner(client, chest);
+        clearVanillaToasts(client);
+        captureScreenshot(client, "07-raid-items-gallery-31.png");
+        recordPass(
+                "raid_items_gallery_31",
+                "slot41=" + singularity.getItem().getHoverName().getString() + " slot52=" + keySlot.getItem().getHoverName().getString(),
+                now);
+        hoveredSlot = 41;
+        hoverSlot(client, chest, singularity);
+        subTicks = 0;
+        tickWait = 3;
+        phase = Phase.SHOWCASE_HOVER_SHOT;
+    }
+
+    private void tickShowcaseHoverShot(Minecraft client, long now) {
+        AbstractContainerScreen<?> chest = requireOpenContainerWithTitle(client, "ふぐレイド アイテム図鑑");
+        if (chest == null) {
+            throw new IllegalStateException("RaidItemShowcaseGui closed before hover screenshot");
+        }
+        Slot slot = slotAtIndex(chest, hoveredSlot);
+        if (slot == null || !slot.hasItem()) {
+            throw new IllegalStateException("RaidItemShowcaseGui slot 41 empty");
+        }
+        hoverSlot(client, chest, slot);
+        clearVanillaToasts(client);
+        captureScreenshot(client, "08-raid-items-tooltip.png");
+        recordPass("raid_items_tooltip", "slot41=" + slot.getItem().getHoverName().getString(), now);
+        closeCurrentScreen(client);
+        sendCommand(client, "clear " + user);
+        sendCommand(client, "raid test items give");
+        subTicks = 0;
+        tickWait = 6;
+        phase = Phase.SHOWCASE_HAND_WAIT;
+    }
+
+    private void tickShowcaseHandWait(Minecraft client) {
+        LocalPlayer player = client.player;
+        if (player == null || client.gui.screen() != null) {
+            return;
+        }
+        if (player.getInventory().getItem(4).isEmpty() || player.getInventory().getItem(5).isEmpty()) {
+            subTicks++;
+            if (subTicks > 40) {
+                throw new IllegalStateException("Showcase hotbar items did not arrive via /raid test items give");
+            }
+            return;
+        }
+        player.getInventory().setSelectedSlot(4);
+        player.setXRot(0.0f);
+        clearVanillaToasts(client);
+        clearClientChat(client);
+        subTicks = 0;
+        tickWait = 35;
+        phase = Phase.SHOWCASE_HAND_SINGULARITY_SHOT;
+    }
+
+    private void tickShowcaseHandSingularityShot(Minecraft client, long now) {
+        LocalPlayer player = client.player;
+        if (player == null) {
+            throw new IllegalStateException("Player missing for held-item shot");
+        }
+        clearVanillaToasts(client);
+        captureScreenshot(client, "09-raid-items-hand-singularity.png");
+        recordPass(
+                "raid_items_hand_singularity",
+                "held=" + player.getInventory().getItem(4).getHoverName().getString(),
+                now);
+        player.getInventory().setSelectedSlot(5);
+        subTicks = 0;
+        tickWait = 35;
+        phase = Phase.SHOWCASE_HAND_MEDKIT_SHOT;
+    }
+
+    private void tickShowcaseHandMedkitShot(Minecraft client, long now) {
+        LocalPlayer player = client.player;
+        if (player == null) {
+            throw new IllegalStateException("Player missing for medkit held-item shot");
+        }
+        clearVanillaToasts(client);
+        captureScreenshot(client, "10-raid-items-hand-medkit.png");
+        recordPass(
+                "raid_items_hand_medkit",
+                "held=" + player.getInventory().getItem(5).getHoverName().getString(),
+                now);
+        sendCommand(client, "clear " + user);
         sendCommand(client, "raid end");
         sendCommand(client, "raid resetcd " + user);
         sendCommand(client, "item replace entity " + user + " hotbar.0 with minecraft:diamond_sword");
-        if (client.player != null) {
-            client.player.getInventory().setSelectedSlot(0);
-        }
+        player.getInventory().setSelectedSlot(0);
         tickWait = 6;
         phase = Phase.FINISH;
     }
@@ -1413,34 +1553,102 @@ public final class RaidRebornBotScenario {
         LOG.info("Wrote clientBot report to {} (status={})", reportPath, status);
     }
 
-    private boolean dismissPackConfirmIfOpen(Minecraft client) {
+    private static boolean hasActiveOverlay(Minecraft client) {
+        if (client == null) {
+            return false;
+        }
+        try {
+            Object gui = client.gui;
+            if (gui != null) {
+                for (String name : new String[] {"overlay", "getOverlay"}) {
+                    try {
+                        Method m = gui.getClass().getMethod(name);
+                        if (m.invoke(gui) != null) {
+                            return true;
+                        }
+                    } catch (NoSuchMethodException ignored) {
+                    }
+                }
+                for (String fieldName : new String[] {"overlay"}) {
+                    try {
+                        Field f = gui.getClass().getDeclaredField(fieldName);
+                        f.setAccessible(true);
+                        if (f.get(gui) != null) {
+                            return true;
+                        }
+                    } catch (NoSuchFieldException ignored) {
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private static void moveCursorToGuiCorner(Minecraft client, Screen screen) {
+        Window window = client.getWindow();
+        if (window != null) {
+            double scaledW = Math.max(1.0, window.getGuiScaledWidth());
+            double scaledH = Math.max(1.0, window.getGuiScaledHeight());
+            double rawX = 4.0 * window.getScreenWidth() / scaledW;
+            double rawY = 4.0 * window.getScreenHeight() / scaledH;
+            try {
+                GLFW.glfwSetCursorPos(window.handle(), rawX, rawY);
+            } catch (Throwable ignored) {
+            }
+            updateMouseHandlerPos(client.mouseHandler, window.handle(), rawX, rawY);
+        }
+        try {
+            screen.mouseMoved(4.0, 4.0);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private boolean acceptPackConfirmIfOpen(Minecraft client) {
         Screen active = client.gui.screen();
         if (active == null || !active.getClass().getName().contains("PackConfirm")) {
             return false;
         }
+        Button acceptBtn = null;
+        Button fallbackNonDecline = null;
         for (AbstractWidget widget : Screens.getWidgets(active)) {
             if (widget instanceof Button button) {
-                String label = button.getMessage().getString().toLowerCase(Locale.ROOT);
-                if (label.contains("いいえ")
+                String label = button.getMessage().getString().trim().toLowerCase(Locale.ROOT);
+                boolean isDecline = label.contains("いいえ")
                         || label.contains("拒否")
-                        || label.contains("no")
+                        || label.equals("no")
                         || label.contains("decline")
                         || label.contains("キャンセル")
-                        || label.contains("cancel")) {
-                    double cx = button.getX() + button.getWidth() * 0.5;
-                    double cy = button.getY() + button.getHeight() * 0.5;
-                    button.onPress(new MouseButtonEvent(cx, cy, new MouseButtonInfo(0, 0)));
-                    tickWait = Math.max(tickWait, 2);
-                    return true;
+                        || label.contains("cancel")
+                        || label.contains("disconnect")
+                        || label.contains("切断");
+                if (isDecline) {
+                    continue;
+                }
+                if (fallbackNonDecline == null) {
+                    fallbackNonDecline = button;
+                }
+                if (label.contains("はい")
+                        || label.contains("yes")
+                        || label.contains("proceed")
+                        || label.contains("accept")
+                        || label.contains("承諾")
+                        || label.contains("同意")) {
+                    acceptBtn = button;
+                    break;
                 }
             }
         }
-        active.onClose();
-        if (client.gui.screen() == active) {
-            client.gui.setScreen(null);
+        Button chosen = acceptBtn != null ? acceptBtn : fallbackNonDecline;
+        if (chosen != null) {
+            double cx = chosen.getX() + chosen.getWidth() * 0.5;
+            double cy = chosen.getY() + chosen.getHeight() * 0.5;
+            LOG.info("Accepting PackConfirmScreen resource pack via button: {}", chosen.getMessage().getString());
+            chosen.onPress(new MouseButtonEvent(cx, cy, new MouseButtonInfo(0, 0)));
+            tickWait = Math.max(tickWait, 130);
+            return true;
         }
-        tickWait = Math.max(tickWait, 2);
-        return true;
+        return false;
     }
 
     private static void clearVanillaToasts(Minecraft client) {

@@ -59,6 +59,7 @@ public final class JukeboxWireHelpers {
             case "album", "albums" -> 1;
             case "eq", "equalizer" -> 2;
             case "settings", "nearby", "sync" -> 3;
+            case "discover", "search", "sub", "subs", "subscriptions" -> 4;
             default -> 0;
         };
     }
@@ -72,5 +73,37 @@ public final class JukeboxWireHelpers {
             payload.putAll(extra);
         }
         return payload;
+    }
+
+    public static Map<String, Object> buildCatalogSearchFields(
+            String requestId, String source, String query, int limit) {
+        Map<String, Object> fields = new LinkedHashMap<>();
+        if (requestId != null && !requestId.isBlank()) {
+            fields.put("requestId", requestId);
+        }
+        fields.put("source", source == null || source.isBlank() ? "APPLE" : source);
+        fields.put("query", query == null ? "" : query.trim());
+        fields.put("limit", Math.max(1, Math.min(10, limit <= 0 ? 8 : limit)));
+        return fields;
+    }
+
+    public static Map<String, Object> buildIngestSearchFields(
+            String title, String artist, String coverUrl, String sourceKey, boolean autoPlay, String instanceId) {
+        Map<String, Object> fields = new LinkedHashMap<>();
+        fields.put("title", title == null ? "" : title.trim());
+        if (artist != null && !artist.isBlank()) {
+            fields.put("artist", artist.trim());
+        }
+        if (coverUrl != null && !coverUrl.isBlank()) {
+            fields.put("coverUrl", coverUrl.trim());
+        }
+        if (sourceKey != null && !sourceKey.isBlank()) {
+            fields.put("sourceKey", sourceKey.trim());
+        }
+        fields.put("autoPlay", autoPlay);
+        if (instanceId != null && !instanceId.isBlank()) {
+            fields.put("instanceId", instanceId);
+        }
+        return fields;
     }
 }

@@ -2,6 +2,7 @@ package dev.fugu.companion.fabric.client.jukebox;
 
 import dev.fugu.companion.client.jukebox.JukeboxLayoutMath;
 import dev.fugu.companion.client.jukebox.JukeboxLayoutMath.AlbumTabLayout;
+import dev.fugu.companion.client.jukebox.JukeboxLayoutMath.DiscoverTabLayout;
 import dev.fugu.companion.client.jukebox.JukeboxLayoutMath.EqualizerTabLayout;
 import dev.fugu.companion.client.jukebox.JukeboxLayoutMath.Layout;
 import dev.fugu.companion.client.jukebox.JukeboxLayoutMath.LeftDockLayout;
@@ -9,13 +10,23 @@ import dev.fugu.companion.client.jukebox.JukeboxLayoutMath.LibraryTabLayout;
 import dev.fugu.companion.client.jukebox.JukeboxLayoutMath.Rect;
 import dev.fugu.companion.client.jukebox.JukeboxLayoutMath.SyncSettingsTabLayout;
 import dev.fugu.companion.client.jukebox.JukeboxUiLabels;
+import dev.fugu.companion.client.combat.CombatHudLayout;
 import dev.fugu.companion.client.ui.McUiPalette;
+import dev.fugu.companion.fabric.client.CombatHudLayoutScreen;
 import dev.fugu.companion.fabric.client.McGuiChrome;
 import dev.fugu.companion.fabric.client.McGuiChrome.McCreativeTabButton;
 import dev.fugu.companion.fabric.client.McGuiChrome.McLightDisabledButton;
 import dev.fugu.companion.fabric.client.hub.HubClientMod;
 import dev.fugu.companion.fabric.jukebox.JukeboxClientState;
+import dev.fugu.companion.fabric.jukebox.JukeboxSubscriptionClient;
+import dev.fugu.companion.fabric.jukebox.JukeboxSubscriptionStore;
 import dev.fugu.jukebox.core.dsp.ParametricEqProcessor;
+import dev.fugu.jukebox.core.ingest.CatalogSearchModels;
+import dev.fugu.jukebox.core.ingest.CatalogSearchModels.CatalogSearchItem;
+import dev.fugu.jukebox.core.ingest.CatalogSearchModels.PlaylistSummary;
+import dev.fugu.jukebox.core.ingest.CatalogSearchModels.PlaylistTrackItem;
+import dev.fugu.jukebox.core.ingest.CatalogSearchModels.SearchSource;
+import dev.fugu.jukebox.core.ingest.CatalogSearchModels.SubscriptionProvider;
 import dev.fugu.jukebox.core.model.Album;
 import dev.fugu.jukebox.core.model.DefaultEqProfiles;
 import dev.fugu.jukebox.core.model.EqBand;
@@ -41,7 +52,11 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import java.net.URI;
+import java.util.concurrent.atomic.AtomicLong;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
+import org.lwjgl.glfw.GLFW;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -53,7 +68,7 @@ import org.slf4j.LoggerFactory;
 /**
  * Plan C Minecraft-native 2-container stone UI v2 ({@code 442x256}) for FuguJukebox:
  * slim left dock (cover stage, parchment now-playing card, 16-bar warm visualizer, transport)
- * + right stone chest tray with 4 top-attached Creative tabs (ライブラリ / アルバム / イコライザー / 同期・設定).
+ * + right stone chest tray with 5 top-attached Creative tabs (ライブラリ / アルバム / イコライザ / 同期・設定 / 探す・連携).
  */
 public final class JukeboxSettingsScreen extends Screen {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-jukebox");
@@ -75,6 +90,7 @@ public final class JukeboxSettingsScreen extends Screen {
     private static final int ALBUM_LIST_VISIBLE_ROWS = 5;
     private static final int ALBUM_TRACK_VISIBLE_ROWS = 6;
     private static final int SYNC_VISIBLE_ROWS = 4;
+    private static final int DISCOVER_VISIBLE_ROWS = 5;
 
     private final String instanceId;
     private final boolean isOwner;
@@ -88,6 +104,7 @@ public final class JukeboxSettingsScreen extends Screen {
     private McCreativeTabButton tabAlbumBtn;
     private McCreativeTabButton tabEqBtn;
     private McCreativeTabButton tabSyncBtn;
+    private McCreativeTabButton tabDiscoverBtn;
 
     // Left dock transport widgets
     private McLightDisabledButton prevTrackBtn;
@@ -129,8 +146,26 @@ public final class JukeboxSettingsScreen extends Screen {
     private McLightDisabledButton headbangToggleBtn;
     private McLightDisabledButton syncAllowToggleBtn;
     private McLightDisabledButton backpackToggleBtn;
+    private McLightDisabledButton hudEditBtn;
     private int draggingVolumeSlider = -1; // 0 = own, 1 = others
     private int syncListScroll;
+
+    // Tab 4 (Discover: In-Game Search & Per-User Subscriptions) widgets & state
+    private EditBox discoverSearchBox;
+    private McLightDisabledButton discoverSearchBtn;
+    private McLightDisabledButton discoverAuthPrimaryBtn;
+    private McLightDisabledButton discoverAuthSecondaryBtn;
+    private EditBox discoverSubInputBox;
+    private McLightDisabledButton discoverSubActionBtn;
+    private McLightDisabledButton discoverBackPlaylistsBtn;
+    private McLightDisabledButton discoverImportAllBtn;
+    private boolean discoverSubsMode;
+    private boolean discoverConfigMode;
+    private SearchSource discoverSearchSource = SearchSource.APPLE;
+    private SubscriptionProvider discoverSubProvider = SubscriptionProvider.APPLE_MUSIC;
+    private int discoverSearchScroll;
+    private int discoverSubsScroll;
+    private static final AtomicLong SEARCH_REQUEST_COUNTER = new AtomicLong(0L);
 
     private final float[] vizScratch = new float[VisualizerLookaheadBuffer.BAND_COUNT];
     private long lastFrameNanos;
@@ -176,6 +211,59 @@ public final class JukeboxSettingsScreen extends Screen {
         return layout != null ? layout.backToMenuButton() : new Rect(0, 0, 0, 0);
     }
 
+    public void setDiscoverModeForTest(boolean subsMode) {
+        this.discoverSubsMode = subsMode;
+        this.discoverConfigMode = false;
+        syncWidgets();
+    }
+
+    public void selectSearchSourceForTest(SearchSource source) {
+        this.discoverSearchSource = source == null ? SearchSource.APPLE : source;
+        this.discoverSearchScroll = 0;
+        syncWidgets();
+    }
+
+    public void triggerSearchForTest(String query) {
+        if (discoverSearchBox != null) {
+            discoverSearchBox.setValue(query == null ? "" : query);
+        }
+        submitCatalogSearch();
+    }
+
+    public void selectSubProviderForTest(SubscriptionProvider provider) {
+        this.discoverSubProvider = provider == null ? SubscriptionProvider.APPLE_MUSIC : provider;
+        this.discoverConfigMode = false;
+        this.discoverSubsScroll = 0;
+        syncWidgets();
+    }
+
+    public void submitBookmarkUrlForTest(String url) {
+        this.discoverConfigMode = false;
+        if (discoverSubInputBox != null) {
+            discoverSubInputBox.setValue(url == null ? "" : url);
+        }
+        submitSubInputAction();
+    }
+
+    public void openFirstPlaylistForTest() {
+        JukeboxSubscriptionClient.ProviderUiState st =
+                JukeboxClientMod.subscriptionClient().state(discoverSubProvider);
+        if (!st.playlists().isEmpty()) {
+            discoverSubsScroll = 0;
+            JukeboxClientMod.subscriptionClient().openPlaylist(discoverSubProvider, st.playlists().get(0));
+            syncWidgets();
+        }
+    }
+
+    public boolean triggerSearchItemActionForTest(int index, boolean autoPlay) {
+        List<CatalogSearchItem> items = activeSearchItems();
+        if (index < 0 || index >= items.size()) {
+            return false;
+        }
+        ingestCatalogItem(items.get(index), autoPlay);
+        return true;
+    }
+
     @Override
     protected void init() {
         super.init();
@@ -184,6 +272,18 @@ public final class JukeboxSettingsScreen extends Screen {
         String prevUrl = urlBox != null ? urlBox.getValue() : "";
         String prevAlbumName = albumNameBox != null ? albumNameBox.getValue() : "";
         String prevProfileName = profileNameBox != null ? profileNameBox.getValue() : "";
+        String prevDiscoverSearch = discoverSearchBox != null ? discoverSearchBox.getValue() : "";
+        String prevDiscoverSubInput = discoverSubInputBox != null ? discoverSubInputBox.getValue() : "";
+        if (discoverSearchBox == null) {
+            discoverSubProvider = JukeboxClientMod.subscriptionStore().preferredProvider();
+            JukeboxClientState.SearchResultSnapshot existingSr = JukeboxClientMod.state().searchResults();
+            if (existingSr != null && (existingSr.searching() || !existingSr.items().isEmpty())) {
+                discoverSearchSource = existingSr.source();
+                if (prevDiscoverSearch.isBlank() && !existingSr.query().isBlank()) {
+                    prevDiscoverSearch = existingSr.query();
+                }
+            }
+        }
 
         backToMenuBtn = addRenderableWidget(
                 new StoneActionButton(
@@ -201,11 +301,12 @@ public final class JukeboxSettingsScreen extends Screen {
                             }
                         }));
 
-        // 4 Top-attached Creative Tabs
+        // 5 Top-attached Creative Tabs
         Rect t0 = layout.tabRect(0);
         Rect t1 = layout.tabRect(1);
         Rect t2 = layout.tabRect(2);
         Rect t3 = layout.tabRect(3);
+        Rect t4 = layout.tabRect(4);
         tabLibraryBtn =
                 addRenderableWidget(
                         new McCreativeTabButton(
@@ -234,6 +335,13 @@ public final class JukeboxSettingsScreen extends Screen {
                                 Component.literal(JukeboxUiLabels.TAB_SYNC_SETTINGS),
                                 b -> switchTab(3),
                                 () -> activeTab == 3));
+        tabDiscoverBtn =
+                addRenderableWidget(
+                        new McCreativeTabButton(
+                                t4.x(), t4.y(), t4.width(), t4.height(),
+                                Component.literal(JukeboxUiLabels.TAB_DISCOVER),
+                                b -> switchTab(4),
+                                () -> activeTab == 4));
 
         // Left dock transport buttons
         LeftDockLayout left = layout.left();
@@ -253,7 +361,7 @@ public final class JukeboxSettingsScreen extends Screen {
         LibraryTabLayout lib = layout.library();
         urlBox = new EditBox(font, lib.urlBox().x(), lib.urlBox().y(), lib.urlBox().width(), lib.urlBox().height(), Component.literal("URL"));
         urlBox.setMaxLength(1024);
-        urlBox.setHint(Component.literal("YouTube / 音楽 URL を入力…").withStyle(ChatFormatting.GRAY));
+        urlBox.setHint(Component.literal("YouTube / Spotify / Apple Music URL…").withStyle(ChatFormatting.GRAY));
         urlBox.setValue(prevUrl);
         addRenderableWidget(urlBox);
         addSingleBtn = makeBtn(lib.addSingleBtn(), JukeboxUiLabels.BTN_ADD_SINGLE, b -> submitIngest(false));
@@ -312,6 +420,55 @@ public final class JukeboxSettingsScreen extends Screen {
                         sync.backpackStatusRect(),
                         "背負い切替",
                         b -> JukeboxNetworking.sendControl(instanceId, "TOGGLE_BACKPACK", -1L));
+        hudEditBtn =
+                makeBtn(
+                        sync.hudEditBtn(),
+                        JukeboxUiLabels.BTN_HUD_EDIT,
+                        b -> {
+                            Minecraft mc = this.minecraft != null ? this.minecraft : Minecraft.getInstance();
+                            if (mc != null && mc.gui != null) {
+                                mc.gui.setScreen(new CombatHudLayoutScreen(this, CombatHudLayout.HudPart.JUKEBOX_HUD));
+                            }
+                        });
+
+        // Tab 4 (Discover: In-Game Search & Per-User Subscriptions)
+        DiscoverTabLayout disc = layout.discover();
+        discoverSearchBox =
+                new EditBox(
+                        font,
+                        disc.searchBox().x(),
+                        disc.searchBox().y(),
+                        disc.searchBox().width(),
+                        disc.searchBox().height(),
+                        Component.literal("楽曲検索"));
+        discoverSearchBox.setMaxLength(100);
+        discoverSearchBox.setHint(Component.literal("曲名・アーティスト名で検索…").withStyle(ChatFormatting.GRAY));
+        discoverSearchBox.setValue(prevDiscoverSearch);
+        addRenderableWidget(discoverSearchBox);
+        discoverSearchBtn = makeBtn(disc.searchBtn(), JukeboxUiLabels.BTN_SEARCH, b -> submitCatalogSearch());
+
+        discoverAuthPrimaryBtn = makeBtn(disc.authPrimaryBtn(), JukeboxUiLabels.BTN_OAUTH_LOGIN, b -> handleSubPrimaryAuthClick());
+        discoverAuthSecondaryBtn = makeBtn(disc.authSecondaryBtn(), JukeboxUiLabels.BTN_OAUTH_CONFIG, b -> handleSubSecondaryAuthClick());
+
+        discoverSubInputBox =
+                new EditBox(
+                        font,
+                        disc.subInputBox().x(),
+                        disc.subInputBox().y(),
+                        disc.subInputBox().width(),
+                        disc.subInputBox().height(),
+                        Component.literal("サブスク入力"));
+        discoverSubInputBox.setMaxLength(2048);
+        discoverSubInputBox.setValue(prevDiscoverSubInput);
+        addRenderableWidget(discoverSubInputBox);
+        discoverSubActionBtn = makeBtn(disc.subActionBtn(), JukeboxUiLabels.BTN_BOOKMARK_ADD, b -> submitSubInputAction());
+
+        discoverBackPlaylistsBtn = makeBtn(disc.backToPlaylistsBtn(), JukeboxUiLabels.BTN_BACK_LIST, b -> {
+            discoverSubsScroll = 0;
+            JukeboxClientMod.subscriptionClient().closeOpenedPlaylist(discoverSubProvider);
+            syncWidgets();
+        });
+        discoverImportAllBtn = makeBtn(disc.importAllBtn(), JukeboxUiLabels.BTN_IMPORT_ALL, b -> importOpenedPlaylistAll());
 
         syncWidgets();
         if (activeTab == 0 || activeTab == 1) {
@@ -325,7 +482,7 @@ public final class JukeboxSettingsScreen extends Screen {
     }
 
     private void switchTab(int tab) {
-        if (tab < 0 || tab > 3 || tab == activeTab) {
+        if (tab < 0 || tab > 4 || tab == activeTab) {
             return;
         }
         activeTab = tab;
@@ -360,6 +517,8 @@ public final class JukeboxSettingsScreen extends Screen {
         if (urlBox != null) {
             urlBox.visible = inLib;
             urlBox.active = inLib;
+            urlBox.setEditable(inLib);
+            if (!inLib) urlBox.setFocused(false);
         }
         if (addSingleBtn != null) {
             addSingleBtn.visible = inLib;
@@ -383,6 +542,8 @@ public final class JukeboxSettingsScreen extends Screen {
         if (albumNameBox != null) {
             albumNameBox.visible = inAlbum;
             albumNameBox.active = inAlbum;
+            albumNameBox.setEditable(inAlbum);
+            if (!inAlbum) albumNameBox.setFocused(false);
         }
         if (createAlbumBtn != null) {
             createAlbumBtn.visible = inAlbum;
@@ -403,9 +564,11 @@ public final class JukeboxSettingsScreen extends Screen {
         EqProfile curEq = editingOthersEq ? EqPolicy.resolveListenerEq(eqState, false) : eqState.activeOwnProfile();
         EqBand selBand = curEq.bands().get(Math.max(0, Math.min(9, selectedBandIndex)));
         if (profileNameBox != null) {
+            boolean editableProfile = inEq && !editingOthersEq && !curEq.builtIn();
             profileNameBox.visible = inEq;
-            profileNameBox.active = inEq && !editingOthersEq && !curEq.builtIn();
-            profileNameBox.setEditable(inEq && !editingOthersEq && !curEq.builtIn());
+            profileNameBox.active = editableProfile;
+            profileNameBox.setEditable(editableProfile);
+            if (!editableProfile) profileNameBox.setFocused(false);
         }
         if (profileRenameBtn != null) {
             profileRenameBtn.visible = inEq;
@@ -449,6 +612,91 @@ public final class JukeboxSettingsScreen extends Screen {
             boolean backpackActive = primary != null && primary.mode() == JukeboxClientState.SessionMode.BACKPACK && JukeboxClientMod.audioEngine().isOwn(primary);
             backpackToggleBtn.setMessage(Component.literal(backpackActive ? "背負い: ON" : "背負い切替"));
         }
+        if (hudEditBtn != null) {
+            hudEditBtn.visible = inSync;
+            hudEditBtn.active = inSync;
+        }
+
+        boolean inDiscover = activeTab == 4;
+        boolean inDiscSearch = inDiscover && !discoverSubsMode;
+        boolean inDiscSubs = inDiscover && discoverSubsMode;
+        JukeboxSubscriptionClient subClient = JukeboxClientMod.subscriptionClient();
+        JukeboxSubscriptionStore.ProviderAccount subAcc = subClient.store().account(discoverSubProvider);
+        JukeboxSubscriptionClient.ProviderUiState subState = subClient.state(discoverSubProvider);
+        boolean authPending = subClient.isAuthPending(discoverSubProvider);
+        boolean viewingTracks = inDiscSubs && subState.openedPlaylist() != null;
+        boolean ytConnectedNoConfig = discoverSubProvider == SubscriptionProvider.YOUTUBE
+                && subAcc.isConnected() && !discoverConfigMode;
+        boolean showSubInput = inDiscSubs && !viewingTracks && !ytConnectedNoConfig;
+
+        if (discoverSearchBox != null) {
+            discoverSearchBox.visible = inDiscSearch;
+            discoverSearchBox.active = inDiscSearch;
+            discoverSearchBox.setEditable(inDiscSearch);
+            if (!inDiscSearch) discoverSearchBox.setFocused(false);
+        }
+        if (discoverSearchBtn != null) {
+            discoverSearchBtn.visible = inDiscSearch;
+            discoverSearchBtn.active = inDiscSearch;
+        }
+        if (discoverAuthPrimaryBtn != null) {
+            discoverAuthPrimaryBtn.visible = inDiscSubs;
+            discoverAuthPrimaryBtn.active = inDiscSubs && !subState.loading()
+                    && (subAcc.isConnected() || subAcc.hasClientConfig());
+            String priLabel = subAcc.isConnected()
+                    ? JukeboxUiLabels.BTN_OAUTH_REFRESH
+                    : (discoverSubProvider == SubscriptionProvider.APPLE_MUSIC
+                            ? JukeboxUiLabels.BTN_MUSICKIT_LOGIN
+                            : JukeboxUiLabels.BTN_OAUTH_LOGIN);
+            discoverAuthPrimaryBtn.setMessage(Component.literal(priLabel));
+        }
+        if (discoverAuthSecondaryBtn != null) {
+            boolean showSec = inDiscSubs
+                    && (authPending
+                            || subAcc.isConnected()
+                            || discoverSubProvider != SubscriptionProvider.YOUTUBE);
+            discoverAuthSecondaryBtn.visible = showSec;
+            discoverAuthSecondaryBtn.active = showSec;
+            String secLabel = authPending
+                    ? JukeboxUiLabels.BTN_CANCEL_AUTH
+                    : (subAcc.isConnected()
+                            ? JukeboxUiLabels.BTN_OAUTH_LOGOUT
+                            : (discoverConfigMode ? "戻る" : JukeboxUiLabels.BTN_OAUTH_CONFIG));
+            discoverAuthSecondaryBtn.setMessage(Component.literal(secLabel));
+        }
+        boolean inputIsConfig = discoverConfigMode
+                || (discoverSubProvider == SubscriptionProvider.YOUTUBE && !subAcc.isConnected());
+        if (discoverSubInputBox != null) {
+            discoverSubInputBox.visible = showSubInput;
+            discoverSubInputBox.active = showSubInput && !subState.loading();
+            discoverSubInputBox.setEditable(showSubInput && !subState.loading());
+            if (!showSubInput || subState.loading()) discoverSubInputBox.setFocused(false);
+            if (showSubInput) {
+                String hint = inputIsConfig
+                        ? (discoverSubProvider == SubscriptionProvider.APPLE_MUSIC
+                                ? "Apple Developer Token を貼付…"
+                                : discoverSubProvider.displayName() + " Client ID を貼付…")
+                        : "公開プレイリスト / アルバム URL を貼付…";
+                discoverSubInputBox.setHint(Component.literal(hint).withStyle(ChatFormatting.GRAY));
+            }
+        }
+        if (discoverSubActionBtn != null) {
+            discoverSubActionBtn.visible = showSubInput;
+            discoverSubActionBtn.active = showSubInput && !subState.loading();
+            discoverSubActionBtn.setMessage(Component.literal(
+                    inputIsConfig ? JukeboxUiLabels.BTN_SAVE_CONFIG : JukeboxUiLabels.BTN_BOOKMARK_ADD));
+        }
+        if (discoverBackPlaylistsBtn != null) {
+            discoverBackPlaylistsBtn.visible = viewingTracks;
+            discoverBackPlaylistsBtn.active = viewingTracks;
+        }
+        if (discoverImportAllBtn != null) {
+            discoverImportAllBtn.visible = viewingTracks;
+            boolean canImportAll = viewingTracks
+                    && subState.openedPlaylist() != null
+                    && canImportPlaylistDirectly(subState.openedPlaylist());
+            discoverImportAllBtn.active = canImportAll;
+        }
     }
 
     @Override
@@ -481,6 +729,7 @@ public final class JukeboxSettingsScreen extends Screen {
                 case 1 -> renderAlbumTab(g, mouseX, mouseY, tooltip);
                 case 2 -> renderEqTab(g, mouseX, mouseY, tooltip);
                 case 3 -> renderSyncSettingsTab(g, mouseX, mouseY, tooltip);
+                case 4 -> renderDiscoverTab(g, mouseX, mouseY, tooltip);
                 default -> {}
             }
 
@@ -612,22 +861,22 @@ public final class JukeboxSettingsScreen extends Screen {
             String badgeTrimmed = trimText(badgeLabel, Math.max(16, Math.round((infoTextW - 6) / badgeScale)));
             int bw = Math.min(infoTextW, Math.round(font.width(badgeTrimmed) * badgeScale) + 6);
             int bx = info.x() + 4;
-            int by = info.y() + 3;
-            g.fill(bx, by, bx + bw, by + 9, McUiPalette.STAGE_BADGE_BG);
-            g.outline(bx, by, bw, 9, McUiPalette.WOOD_BORDER_DARK);
+            int by = info.y() + 2;
+            g.fill(bx, by, bx + bw, by + 10, McUiPalette.STAGE_BADGE_BG);
+            g.outline(bx, by, bw, 10, McUiPalette.WOOD_BORDER_DARK);
             drawScaledText(g, badgeTrimmed, bx + 3, by + 2, badgeScale, badgeCol, true);
 
             String shownTitle = trimText((paused ? "⏸ " : "") + title, infoTextW);
             g.text(font, shownTitle, info.x() + 4, info.y() + 14, McUiPalette.PARCHMENT_TEXT, false);
             String shownArtist = trimText(artist, Math.round(infoTextW / 0.78f));
             drawScaledText(g, shownArtist, info.x() + 4, info.y() + 24, 0.78f, McUiPalette.TEXT_SECONDARY, false);
-            drawScaledText(g, timeText, info.x() + 4, info.y() + 32, 0.74f, McUiPalette.TEXT_SECONDARY, false);
+            drawScaledText(g, timeText, info.x() + 4, info.y() + 32, 0.78f, McUiPalette.PARCHMENT_TEXT, false);
         } else {
             String shownTitle = trimText((paused ? "⏸ " : "") + title, infoTextW);
             g.text(font, shownTitle, info.x() + 4, info.y() + 3, McUiPalette.PARCHMENT_TEXT, false);
             String shownArtist = trimText(artist, Math.round(infoTextW / 0.78f));
             drawScaledText(g, shownArtist, info.x() + 4, info.y() + 13, 0.78f, McUiPalette.TEXT_SECONDARY, false);
-            drawScaledText(g, timeText, info.x() + 4, info.y() + 23, 0.72f, McUiPalette.TEXT_SECONDARY, false);
+            drawScaledText(g, timeText, info.x() + 4, info.y() + 23, 0.76f, McUiPalette.PARCHMENT_TEXT, false);
             int timeW = Math.round(font.width(timeText) * 0.72f) + 4;
             int availBadgeW = Math.max(18, infoTextW - timeW);
             String badgeTrimmed = trimText(badgeLabel, Math.max(12, Math.round((availBadgeW - 6) / 0.70f)));
@@ -1281,6 +1530,407 @@ public final class JukeboxSettingsScreen extends Screen {
         g.outline(knobX - 3, barY - 2, 6, barH + 4, McUiPalette.PANEL_OUTLINE);
     }
 
+    // ======================== TAB 4: DISCOVER (SEARCH & SUBSCRIPTIONS) ========================
+
+    private void renderDiscoverTab(GuiGraphicsExtractor g, int mouseX, int mouseY, List<Component> tooltip) {
+        DiscoverTabLayout disc = layout.discover();
+        drawModeCard(
+                g,
+                disc.modeSearchBtn(),
+                JukeboxUiLabels.DISCOVER_MODE_SEARCH,
+                !discoverSubsMode,
+                disc.modeSearchBtn().contains(mouseX, mouseY));
+        drawModeCard(
+                g,
+                disc.modeSubsBtn(),
+                JukeboxUiLabels.DISCOVER_MODE_SUBS,
+                discoverSubsMode,
+                disc.modeSubsBtn().contains(mouseX, mouseY));
+
+        if (!discoverSubsMode) {
+            renderDiscoverSearchMode(g, disc, mouseX, mouseY, tooltip);
+        } else {
+            renderDiscoverSubsMode(g, disc, mouseX, mouseY, tooltip);
+        }
+    }
+
+    private void renderDiscoverSearchMode(
+            GuiGraphicsExtractor g, DiscoverTabLayout disc, int mouseX, int mouseY, List<Component> tooltip) {
+        List<Rect> srcBtns = disc.sourceButtons();
+        SearchSource[] sources = {SearchSource.APPLE, SearchSource.YOUTUBE, SearchSource.SPOTIFY};
+        for (int i = 0; i < Math.min(sources.length, srcBtns.size()); i++) {
+            Rect r = srcBtns.get(i);
+            boolean active = discoverSearchSource == sources[i];
+            boolean hovered = r.contains(mouseX, mouseY);
+            drawModeCard(g, r, sources[i].displayName(), active, hovered);
+            if (hovered) {
+                String tip = switch (sources[i]) {
+                    case APPLE -> "ログイン不要・無料で Apple Music 公式カタログ検索（高画質ジャケ付き）";
+                    case YOUTUBE -> "ログイン不要・無料で YouTube 検索（歌ってみた・ボカロ・MV対応）";
+                    case SPOTIFY -> "自分の Spotify 連携アカウントで直接検索";
+                };
+                tooltip.add(Component.literal(tip));
+            }
+        }
+
+        // Status strip
+        Rect statusRect = disc.searchStatusStrip();
+        McGuiChrome.drawDarkCounter(g, statusRect.x(), statusRect.y(), statusRect.width(), statusRect.height());
+        String statusText;
+        int statusCol = McUiPalette.DARK_TEXT_PRIMARY;
+        List<CatalogSearchItem> items = activeSearchItems();
+        if (discoverSearchSource == SearchSource.SPOTIFY) {
+            JukeboxSubscriptionClient.SpotifySearchState sp = JukeboxClientMod.subscriptionClient().spotifySearchState();
+            if (sp.searching()) {
+                statusText = "Spotify 検索中…";
+                statusCol = McUiPalette.DARK_GOLD;
+            } else if (!sp.error().isBlank()) {
+                statusText = sp.error();
+                statusCol = McUiPalette.DARK_CORAL_RED;
+            } else if (!sp.query().isBlank()) {
+                statusText = "Spotify「" + sp.query() + "」: " + items.size() + " 件";
+                statusCol = McUiPalette.DARK_GREEN;
+            } else {
+                statusText = JukeboxClientMod.subscriptionStore().account(SubscriptionProvider.SPOTIFY).isConnected()
+                        ? "Spotify 連携済 — 曲名・アーティスト名で検索"
+                        : "Spotify 検索は「サブスク連携」でログインすると利用可能";
+            }
+        } else {
+            JukeboxClientState.SearchResultSnapshot sr = JukeboxClientMod.state().searchResults();
+            boolean matchesSource = sr != null && sr.source() == discoverSearchSource;
+            if (matchesSource && sr.searching()) {
+                statusText = sr.source().displayName() + " で検索中: " + sr.query();
+                statusCol = McUiPalette.DARK_GOLD;
+            } else if (matchesSource && !sr.error().isBlank()) {
+                statusText = sr.error();
+                statusCol = McUiPalette.DARK_CORAL_RED;
+            } else if (matchesSource && !sr.query().isBlank()) {
+                statusText = sr.source().displayName() + "「" + sr.query() + "」: " + items.size() + " 件";
+                statusCol = McUiPalette.DARK_GREEN;
+            } else {
+                statusText = discoverSearchSource.displayName() + " (ログイン不要・無料) — 曲名・アーティスト名で検索";
+            }
+        }
+        int stY = statusRect.y() + Math.max(2, (statusRect.height() - 8) / 2);
+        int statusMaxW = Math.max(16, statusRect.width() - 8);
+        g.text(font, trimText(statusText, statusMaxW), statusRect.x() + 4, stY, statusCol, true);
+        if (statusRect.contains(mouseX, mouseY) && font.width(statusText) > statusMaxW) {
+            tooltip.add(Component.literal(statusText));
+        }
+
+        // Results well
+        Rect well = disc.resultsWell();
+        McGuiChrome.drawInsetWell(g, well.x(), well.y(), well.width(), well.height(), McUiPalette.WELL_BG);
+        List<Rect> rows = disc.searchRows(DISCOVER_VISIBLE_ROWS);
+        discoverSearchScroll = Math.max(0, Math.min(Math.max(0, items.size() - rows.size()), discoverSearchScroll));
+
+        if (items.isEmpty()) {
+            drawParchmentGuideCard(
+                    g, well,
+                    "曲名・アーティスト名で検索すると結果が表示されます",
+                    "「＋追加」でライブラリ登録 / 「▶再生」で取込後に即再生");
+            return;
+        }
+
+        for (int i = 0; i < rows.size(); i++) {
+            int idx = discoverSearchScroll + i;
+            if (idx >= items.size()) {
+                break;
+            }
+            CatalogSearchItem item = items.get(idx);
+            Rect row = rows.get(i);
+            renderCatalogTrackRow(
+                    g, disc, row, item.title(), item.artist(), item.album(), item.durationMs(), item.coverUrl(),
+                    item.source().displayName(), mouseX, mouseY, tooltip);
+        }
+        drawWellScrollbar(g, well, items.size(), rows.size(), discoverSearchScroll);
+    }
+
+    private void renderDiscoverSubsMode(
+            GuiGraphicsExtractor g, DiscoverTabLayout disc, int mouseX, int mouseY, List<Component> tooltip) {
+        List<Rect> provBtns = disc.providerButtons();
+        SubscriptionProvider[] providers = {
+                SubscriptionProvider.APPLE_MUSIC, SubscriptionProvider.SPOTIFY, SubscriptionProvider.YOUTUBE
+        };
+        for (int i = 0; i < Math.min(providers.length, provBtns.size()); i++) {
+            Rect r = provBtns.get(i);
+            boolean active = discoverSubProvider == providers[i];
+            boolean hovered = r.contains(mouseX, mouseY);
+            drawModeCard(g, r, providers[i].displayName(), active, hovered);
+        }
+
+        JukeboxSubscriptionClient subClient = JukeboxClientMod.subscriptionClient();
+        JukeboxSubscriptionStore.ProviderAccount acc = subClient.store().account(discoverSubProvider);
+        JukeboxSubscriptionClient.ProviderUiState st = subClient.state(discoverSubProvider);
+
+        // Auth status bar
+        Rect authRect = disc.authStatusRect();
+        McGuiChrome.drawDarkCounter(g, authRect.x(), authRect.y(), authRect.width(), authRect.height());
+        String authLabel;
+        int authCol;
+        if (acc.isConnected()) {
+            String who = acc.displayName().isBlank() ? discoverSubProvider.displayName() : acc.displayName();
+            authLabel = "連携済: " + who;
+            authCol = McUiPalette.DARK_GREEN;
+        } else if (discoverSubProvider == SubscriptionProvider.APPLE_MUSIC) {
+            authLabel = acc.hasClientConfig() ? "MusicKit準備済 / 無料OK" : "無料モード (URL登録OK)";
+            authCol = McUiPalette.DARK_GOLD;
+        } else {
+            authLabel = acc.hasClientConfig() ? "ID設定済・未連携" : "未連携 (自分のPC限定)";
+            authCol = McUiPalette.DARK_TEXT_MUTED;
+        }
+        int authTy = authRect.y() + Math.max(2, (authRect.height() - 8) / 2);
+        int authMaxW = Math.max(16, authRect.width() - 8);
+        g.text(font, trimText(authLabel, authMaxW), authRect.x() + 4, authTy, authCol, true);
+        if (authRect.contains(mouseX, mouseY) && font.width(authLabel) > authMaxW) {
+            tooltip.add(Component.literal(authLabel));
+        }
+
+        // Playlist detail header title bar when viewing tracks
+        PlaylistSummary opened = st.openedPlaylist();
+        if (opened != null) {
+            Rect titleRect = disc.playlistTitleRect();
+            McGuiChrome.drawDarkCounter(g, titleRect.x(), titleRect.y(), titleRect.width(), titleRect.height());
+            String hdr = "♪ " + opened.title() + " (" + st.openedTracks().size() + "曲)";
+            int ty = titleRect.y() + Math.max(2, (titleRect.height() - 8) / 2);
+            int titleMaxW = Math.max(16, titleRect.width() - 8);
+            g.text(font, trimText(hdr, titleMaxW), titleRect.x() + 4, ty, McUiPalette.DARK_GOLD, true);
+            if (titleRect.contains(mouseX, mouseY) && font.width(hdr) > titleMaxW) {
+                tooltip.add(Component.literal(hdr));
+            }
+        } else if (discoverSubProvider == SubscriptionProvider.YOUTUBE && acc.isConnected() && !discoverConfigMode) {
+            Rect actionBand = disc.subActionRow();
+            McGuiChrome.drawDarkCounter(g, actionBand.x(), actionBand.y(), actionBand.width(), actionBand.height());
+            String ytInfo = "YouTube 連携中 — 「更新」で非公開・高評価プレイリストを再読込";
+            int iy = actionBand.y() + Math.max(2, (actionBand.height() - 8) / 2);
+            int infoMaxW = Math.max(16, actionBand.width() - 8);
+            g.text(font, trimText(ytInfo, infoMaxW), actionBand.x() + 4, iy, McUiPalette.DARK_TEXT_PRIMARY, true);
+            if (actionBand.contains(mouseX, mouseY) && font.width(ytInfo) > infoMaxW) {
+                tooltip.add(Component.literal(ytInfo));
+            }
+        }
+
+        // Main well with top privacy/status header bar
+        Rect well = disc.subsListWell();
+        McGuiChrome.drawInsetWell(g, well.x(), well.y(), well.width(), well.height(), McUiPalette.WELL_BG);
+        Rect hdrBar = new Rect(well.x() + 1, well.y() + 1, Math.max(10, well.width() - 2), LIST_HEADER_H);
+        McGuiChrome.drawDarkCounter(g, hdrBar.x(), hdrBar.y(), hdrBar.width(), hdrBar.height());
+        String headerMsg = !st.statusMessage().isBlank()
+                ? st.statusMessage()
+                : "認証情報は自分のPCのみ保存（サーバー・他人へ非公開）";
+        int hdrCol = st.loading() || st.loadingTracks() ? McUiPalette.DARK_GOLD : McUiPalette.DARK_TEXT_PRIMARY;
+        int hdrMaxW = Math.max(20, well.width() - 10);
+        g.text(font, trimText(headerMsg, hdrMaxW), well.x() + 5, well.y() + 3, hdrCol, true);
+        if (hdrBar.contains(mouseX, mouseY) && font.width(headerMsg) > hdrMaxW) {
+            tooltip.add(Component.literal(headerMsg));
+        }
+
+        Rect bodyRect = disc.subsBodyRect(LIST_HEADER_H);
+        List<Rect> rows = disc.subsRows(DISCOVER_VISIBLE_ROWS, LIST_HEADER_H);
+
+        if (opened != null) {
+            List<PlaylistTrackItem> tracks = st.openedTracks();
+            discoverSubsScroll = Math.max(0, Math.min(Math.max(0, tracks.size() - rows.size()), discoverSubsScroll));
+            if (tracks.isEmpty()) {
+                String empty = st.loadingTracks() ? "収録曲を読み込み中…" : "表示できる収録曲がありません";
+                int ex = bodyRect.x() + Math.max(4, (bodyRect.width() - font.width(empty)) / 2);
+                g.text(font, empty, ex, bodyRect.y() + bodyRect.height() / 2 - 4, McUiPalette.DARK_TEXT_PRIMARY, true);
+                return;
+            }
+            for (int i = 0; i < rows.size(); i++) {
+                int idx = discoverSubsScroll + i;
+                if (idx >= tracks.size()) break;
+                PlaylistTrackItem t = tracks.get(idx);
+                renderCatalogTrackRow(
+                        g, disc, rows.get(i), t.title(), t.artist(), t.album(), t.durationMs(), t.coverUrl(),
+                        opened.title(), mouseX, mouseY, tooltip);
+            }
+            drawWellScrollbar(g, bodyRect, tracks.size(), rows.size(), discoverSubsScroll);
+            return;
+        }
+
+        List<PlaylistSummary> playlists = st.playlists();
+        discoverSubsScroll = Math.max(0, Math.min(Math.max(0, playlists.size() - rows.size()), discoverSubsScroll));
+        if (playlists.isEmpty()) {
+            String line1;
+            String line2;
+            switch (discoverSubProvider) {
+                case APPLE_MUSIC -> {
+                    line1 = "Apple Music 公開プレイリスト/アルバムURLを上欄へ貼って「登録」";
+                    line2 = "（非公開ライブラリ連携は「設定」で Developer Token 入力）";
+                }
+                case SPOTIFY -> {
+                    line1 = "「設定」で Client ID 保存 → 「ブラウザ連携」でログイン";
+                    line2 = "（公開プレイリストURLをそのまま貼って無料登録も可）";
+                }
+                case YOUTUBE -> {
+                    line1 = "上欄へ Google OAuth Client ID を入力して「保存」→「ブラウザ連携」";
+                    line2 = "（自分の非公開・限定公開プレイリストや高評価を自動表示）";
+                }
+                default -> {
+                    line1 = "プレイリストがありません";
+                    line2 = "";
+                }
+            }
+            drawParchmentGuideCard(g, bodyRect, line1, line2);
+            return;
+        }
+
+        for (int i = 0; i < rows.size(); i++) {
+            int idx = discoverSubsScroll + i;
+            if (idx >= playlists.size()) break;
+            PlaylistSummary pl = playlists.get(idx);
+            Rect row = rows.get(i);
+            boolean hovered = row.contains(mouseX, mouseY);
+            McGuiChrome.drawStoneCard(
+                    g, row.x(), row.y(), row.width(), row.height(), hovered, false,
+                    pl.bookmark() ? McUiPalette.CREATIVE_TAB_GOLD : McUiPalette.BAR_GOOD);
+
+            int covSize = Math.min(22, Math.max(12, row.height() - 4));
+            int covX = row.x() + 5;
+            int covY = row.y() + Math.max(2, (row.height() - covSize) / 2);
+            drawRemoteCover(g, covX, covY, covSize, pl.coverUrl());
+
+            Rect openBtn = disc.rowAddButton(row);
+            Rect rightBtn = disc.rowPlayButton(row);
+            int textX = covX + covSize + 4;
+            int maxTextW = Math.max(20, openBtn.x() - 4 - textX);
+            String tag = pl.bookmark() ? "ブックマーク" : pl.provider().displayName();
+            String sub = pl.trackCount() > 0 ? (tag + " · " + pl.trackCount() + "曲") : tag;
+            if (row.height() >= 20) {
+                g.text(font, trimText(pl.title(), maxTextW), textX, row.y() + 3, McUiPalette.TEXT_PRIMARY, false);
+                drawScaledText(g, trimText(sub, Math.round(maxTextW / 0.78f)), textX, row.y() + 13, 0.78f, McUiPalette.TEXT_SECONDARY, false);
+            } else {
+                int ty = row.y() + Math.max(1, (row.height() - 8) / 2);
+                g.text(font, trimText(pl.title(), maxTextW), textX, ty, McUiPalette.TEXT_PRIMARY, false);
+            }
+
+            drawStoneActionPill(g, openBtn, JukeboxUiLabels.BTN_OPEN_PLAYLIST, openBtn.contains(mouseX, mouseY), true, McUiPalette.TEXT_ACCENT_BLUE);
+            if (pl.bookmark()) {
+                drawStoneActionPill(g, rightBtn, JukeboxUiLabels.BTN_DELETE, rightBtn.contains(mouseX, mouseY), true, McUiPalette.TEXT_DANGER);
+            } else {
+                boolean canAll = canImportPlaylistDirectly(pl);
+                drawStoneActionPill(g, rightBtn, "全曲", rightBtn.contains(mouseX, mouseY), canAll, McUiPalette.TEXT_SELL_GREEN);
+            }
+
+            if (openBtn.contains(mouseX, mouseY)) {
+                tooltip.add(Component.literal("収録曲一覧をゲーム内で展開します"));
+            } else if (rightBtn.contains(mouseX, mouseY)) {
+                tooltip.add(Component.literal(pl.bookmark() ? "このブックマークを削除" : "このプレイリストをまとめて取り込む"));
+            } else if (hovered) {
+                tooltip.add(Component.literal(pl.title()).withStyle(ChatFormatting.GOLD));
+                tooltip.add(Component.literal(sub).withStyle(ChatFormatting.GRAY));
+            }
+        }
+        drawWellScrollbar(g, bodyRect, playlists.size(), rows.size(), discoverSubsScroll);
+    }
+
+    private void drawParchmentGuideCard(GuiGraphicsExtractor g, Rect area, String line1, String line2) {
+        int boxW = Math.max(40, area.width() - 14);
+        int boxH = Math.min(Math.max(24, area.height() - 10), 34);
+        int bx = area.x() + (area.width() - boxW) / 2;
+        int by = area.y() + (area.height() - boxH) / 2;
+        McGuiChrome.drawParchmentSpeechBox(g, bx, by, boxW, boxH, 0, false, false);
+        int cx = bx + boxW / 2;
+        int maxW = Math.max(20, boxW - 12);
+        String l1 = trimText(line1, maxW);
+        if (line2 == null || line2.isBlank() || boxH < 26) {
+            g.text(font, l1, cx - font.width(l1) / 2, by + Math.max(2, (boxH - 8) / 2), McUiPalette.PARCHMENT_TEXT, false);
+        } else {
+            String l2 = trimText(line2, Math.round(maxW / 0.80f));
+            g.text(font, l1, cx - font.width(l1) / 2, by + 6, McUiPalette.PARCHMENT_TEXT, false);
+            drawCenteredScaled(g, l2, cx, by + 19, 0.80f, McUiPalette.TEXT_SECONDARY, false);
+        }
+    }
+
+    private static void drawWellScrollbar(GuiGraphicsExtractor g, Rect well, int totalItems, int visibleRows, int scrollOffset) {
+        if (totalItems <= visibleRows || visibleRows <= 0 || well.height() < 20) {
+            return;
+        }
+        int trackX = well.right() - 3;
+        int trackY = well.y() + 2;
+        int trackH = Math.max(8, well.height() - 4);
+        g.fill(trackX, trackY, trackX + 2, trackY + trackH, McUiPalette.PANEL_BEVEL_DARK);
+        int thumbH = Math.max(10, trackH * visibleRows / totalItems);
+        int maxScroll = Math.max(1, totalItems - visibleRows);
+        int clamped = Math.max(0, Math.min(maxScroll, scrollOffset));
+        int thumbY = trackY + (trackH - thumbH) * clamped / maxScroll;
+        g.fill(trackX, thumbY, trackX + 2, thumbY + thumbH, McUiPalette.CREATIVE_TAB_GOLD);
+    }
+
+    private void renderCatalogTrackRow(
+            GuiGraphicsExtractor g,
+            DiscoverTabLayout disc,
+            Rect row,
+            String title,
+            String artist,
+            String album,
+            long durationMs,
+            String coverUrl,
+            String sourceTag,
+            int mouseX,
+            int mouseY,
+            List<Component> tooltip) {
+        boolean hovered = row.contains(mouseX, mouseY);
+        McGuiChrome.drawStoneCard(g, row.x(), row.y(), row.width(), row.height(), hovered, false, McUiPalette.ACCENT_NONE);
+
+        int covSize = Math.min(24, Math.max(12, row.height() - 4));
+        int covX = row.x() + 4;
+        int covY = row.y() + Math.max(2, (row.height() - covSize) / 2);
+        drawRemoteCover(g, covX, covY, covSize, coverUrl);
+
+        Rect addBtn = disc.rowAddButton(row);
+        Rect playBtn = disc.rowPlayButton(row);
+        int textX = covX + covSize + 4;
+        int maxTextW = Math.max(20, addBtn.x() - 4 - textX);
+
+        String shownTitle = title == null || title.isBlank() ? "無題のトラック" : title;
+        String dur = durationMs > 0L ? JukeboxUiLabels.formatDurationMs(durationMs) : "";
+        String sub = (artist == null || artist.isBlank() ? "Unknown Artist" : artist)
+                + (dur.isEmpty() ? "" : (" · " + dur));
+        if (row.height() >= 20) {
+            g.text(font, trimText(shownTitle, maxTextW), textX, row.y() + 3, McUiPalette.TEXT_PRIMARY, false);
+            drawScaledText(g, trimText(sub, Math.round(maxTextW / 0.78f)), textX, row.y() + 13, 0.78f, McUiPalette.TEXT_SECONDARY, false);
+        } else {
+            int ty = row.y() + Math.max(1, (row.height() - 8) / 2);
+            g.text(font, trimText(shownTitle, maxTextW), textX, ty, McUiPalette.TEXT_PRIMARY, false);
+        }
+
+        drawStoneActionPill(g, addBtn, JukeboxUiLabels.BTN_QUICK_ADD, addBtn.contains(mouseX, mouseY), true, McUiPalette.TEXT_SELL_GREEN);
+        drawStoneActionPill(g, playBtn, JukeboxUiLabels.BTN_QUICK_PLAY, playBtn.contains(mouseX, mouseY), true, McUiPalette.TEXT_PRICE_GOLD);
+
+        if (addBtn.contains(mouseX, mouseY)) {
+            tooltip.add(Component.literal("自分のライブラリへ追加します"));
+        } else if (playBtn.contains(mouseX, mouseY)) {
+            tooltip.add(Component.literal("取り込み完了と同時に自動再生します"));
+        } else if (hovered) {
+            tooltip.add(Component.literal(shownTitle).withStyle(ChatFormatting.GOLD));
+            tooltip.add(Component.literal(sub + (album != null && !album.isBlank() ? " / " + album : "")).withStyle(ChatFormatting.GRAY));
+            if (sourceTag != null && !sourceTag.isBlank()) {
+                tooltip.add(Component.literal(sourceTag).withStyle(ChatFormatting.DARK_GRAY));
+            }
+        }
+    }
+
+    private void drawRemoteCover(GuiGraphicsExtractor g, int x, int y, int size, String coverUrl) {
+        McGuiChrome.drawInsetWell(g, x, y, size, size, McUiPalette.WELL_BG);
+        Identifier cov = JukeboxClientMod.remoteCoverCache().getOrLoad(coverUrl);
+        if (cov != null) {
+            g.blit(RenderPipelines.GUI_TEXTURED, cov, x + 1, y + 1, 0f, 0f, size - 2, size - 2, size - 2, size - 2, size - 2, size - 2);
+        } else {
+            var pose = g.pose();
+            pose.pushMatrix();
+            try {
+                float sc = Math.max(0.5f, (size - 2) / 16.0f);
+                pose.translate(x + 1, y + 1);
+                pose.scale(sc, sc);
+                g.item(discStack(), 0, 0);
+            } finally {
+                pose.popMatrix();
+            }
+        }
+    }
+
     // ======================== INPUT HANDLING ========================
 
     @Override
@@ -1298,6 +1948,7 @@ public final class JukeboxSettingsScreen extends Screen {
             case 1 -> handleAlbumClick(mx, my);
             case 2 -> handleEqClick(mx, my);
             case 3 -> handleSyncSettingsClick(mx, my);
+            case 4 -> handleDiscoverClick(mx, my);
             default -> false;
         };
     }
@@ -1345,7 +1996,34 @@ public final class JukeboxSettingsScreen extends Screen {
             syncListScroll = Math.max(0, syncListScroll + step);
             return true;
         }
+        if (activeTab == 4) {
+            if (discoverSubsMode) {
+                discoverSubsScroll = Math.max(0, discoverSubsScroll + step);
+            } else {
+                discoverSearchScroll = Math.max(0, discoverSearchScroll + step);
+            }
+            return true;
+        }
         return super.mouseScrolled(mouseX, mouseY, horizontal, vertical);
+    }
+
+    @Override
+    public boolean keyPressed(KeyEvent event) {
+        int key = event.key();
+        boolean isEnter = key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER;
+        if (activeTab == 4 && isEnter) {
+            if (!discoverSubsMode && discoverSearchBox != null && discoverSearchBox.visible && discoverSearchBox.isFocused()) {
+                submitCatalogSearch();
+                return true;
+            }
+            if (discoverSubsMode && discoverSubInputBox != null && discoverSubInputBox.visible && discoverSubInputBox.isFocused()) {
+                if (!JukeboxClientMod.subscriptionClient().state(discoverSubProvider).loading()) {
+                    submitSubInputAction();
+                }
+                return true;
+            }
+        }
+        return super.keyPressed(event);
     }
 
     private boolean handleLibraryClick(double mx, double my) {
@@ -1602,6 +2280,268 @@ public final class JukeboxSettingsScreen extends Screen {
             }
         }
         return false;
+    }
+
+    private boolean handleDiscoverClick(double mx, double my) {
+        DiscoverTabLayout disc = layout.discover();
+        if (disc.modeSearchBtn().contains(mx, my)) {
+            discoverSubsMode = false;
+            discoverConfigMode = false;
+            syncWidgets();
+            return true;
+        }
+        if (disc.modeSubsBtn().contains(mx, my)) {
+            discoverSubsMode = true;
+            syncWidgets();
+            return true;
+        }
+
+        if (!discoverSubsMode) {
+            List<Rect> srcBtns = disc.sourceButtons();
+            SearchSource[] sources = {SearchSource.APPLE, SearchSource.YOUTUBE, SearchSource.SPOTIFY};
+            for (int i = 0; i < Math.min(sources.length, srcBtns.size()); i++) {
+                if (srcBtns.get(i).contains(mx, my)) {
+                    discoverSearchSource = sources[i];
+                    discoverSearchScroll = 0;
+                    if (discoverSearchBox != null && !discoverSearchBox.getValue().trim().isBlank()) {
+                        submitCatalogSearch();
+                    }
+                    return true;
+                }
+            }
+            if (disc.resultsWell().contains(mx, my)) {
+                List<CatalogSearchItem> items = activeSearchItems();
+                List<Rect> rows = disc.searchRows(DISCOVER_VISIBLE_ROWS);
+                for (int i = 0; i < rows.size(); i++) {
+                    int idx = discoverSearchScroll + i;
+                    if (idx >= items.size()) break;
+                    Rect row = rows.get(i);
+                    if (!row.contains(mx, my)) continue;
+                    CatalogSearchItem item = items.get(idx);
+                    if (disc.rowPlayButton(row).contains(mx, my)) {
+                        ingestCatalogItem(item, true);
+                        return true;
+                    }
+                    if (disc.rowAddButton(row).contains(mx, my)) {
+                        ingestCatalogItem(item, false);
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        // Subscriptions sub-mode clicks
+        List<Rect> provBtns = disc.providerButtons();
+        SubscriptionProvider[] providers = {
+                SubscriptionProvider.APPLE_MUSIC, SubscriptionProvider.SPOTIFY, SubscriptionProvider.YOUTUBE
+        };
+        for (int i = 0; i < Math.min(providers.length, provBtns.size()); i++) {
+            if (provBtns.get(i).contains(mx, my)) {
+                discoverSubProvider = providers[i];
+                discoverConfigMode = false;
+                discoverSubsScroll = 0;
+                JukeboxClientMod.subscriptionStore().setPreferredProvider(discoverSubProvider);
+                syncWidgets();
+                return true;
+            }
+        }
+
+        Rect bodyRect = disc.subsBodyRect(LIST_HEADER_H);
+        if (!bodyRect.contains(mx, my)) {
+            return false;
+        }
+        JukeboxSubscriptionClient subClient = JukeboxClientMod.subscriptionClient();
+        JukeboxSubscriptionClient.ProviderUiState st = subClient.state(discoverSubProvider);
+        List<Rect> rows = disc.subsRows(DISCOVER_VISIBLE_ROWS, LIST_HEADER_H);
+
+        if (st.openedPlaylist() != null) {
+            List<PlaylistTrackItem> tracks = st.openedTracks();
+            for (int i = 0; i < rows.size(); i++) {
+                int idx = discoverSubsScroll + i;
+                if (idx >= tracks.size()) break;
+                Rect row = rows.get(i);
+                if (!row.contains(mx, my)) continue;
+                PlaylistTrackItem t = tracks.get(idx);
+                if (disc.rowPlayButton(row).contains(mx, my)) {
+                    ingestPlaylistTrack(t, true);
+                    return true;
+                }
+                if (disc.rowAddButton(row).contains(mx, my)) {
+                    ingestPlaylistTrack(t, false);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        List<PlaylistSummary> playlists = st.playlists();
+        for (int i = 0; i < rows.size(); i++) {
+            int idx = discoverSubsScroll + i;
+            if (idx >= playlists.size()) break;
+            Rect row = rows.get(i);
+            if (!row.contains(mx, my)) continue;
+            PlaylistSummary pl = playlists.get(idx);
+            if (disc.rowPlayButton(row).contains(mx, my)) {
+                if (pl.bookmark()) {
+                    subClient.removeBookmark(discoverSubProvider, pl.id());
+                } else if (canImportPlaylistDirectly(pl)) {
+                    JukeboxNetworking.sendIngestUrl(pl.url(), true, false, isOwner ? instanceId : "");
+                }
+                return true;
+            }
+            if (disc.rowAddButton(row).contains(mx, my) || row.contains(mx, my)) {
+                discoverSubsScroll = 0;
+                subClient.openPlaylist(discoverSubProvider, pl);
+                syncWidgets();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private List<CatalogSearchItem> activeSearchItems() {
+        if (discoverSearchSource == SearchSource.SPOTIFY) {
+            return JukeboxClientMod.subscriptionClient().spotifySearchState().items();
+        }
+        JukeboxClientState.SearchResultSnapshot sr = JukeboxClientMod.state().searchResults();
+        return (sr != null && sr.source() == discoverSearchSource) ? sr.items() : List.of();
+    }
+
+    private void submitCatalogSearch() {
+        if (discoverSearchBox == null) {
+            return;
+        }
+        String query = discoverSearchBox.getValue().trim();
+        if (query.isBlank()) {
+            return;
+        }
+        discoverSearchScroll = 0;
+        if (discoverSearchSource == SearchSource.SPOTIFY) {
+            JukeboxClientMod.subscriptionClient().searchSpotifyCatalog(query, 10);
+            return;
+        }
+        String reqId = "s" + SEARCH_REQUEST_COUNTER.incrementAndGet();
+        JukeboxClientMod.state().markSearchInFlight(reqId, discoverSearchSource, query);
+        JukeboxNetworking.sendCatalogSearch(reqId, discoverSearchSource.name(), query, 8);
+    }
+
+    private void ingestCatalogItem(CatalogSearchItem item, boolean autoPlay) {
+        if (item == null) return;
+        String targetInst = (autoPlay || isOwner) ? instanceId : "";
+        if (item.source() == SearchSource.YOUTUBE && !item.url().isBlank()) {
+            JukeboxNetworking.sendIngestUrl(item.url(), false, autoPlay, targetInst);
+        } else {
+            JukeboxNetworking.sendIngestSearch(
+                    item.title(), item.artist(), item.coverUrl(), item.sourceKey(), autoPlay, targetInst);
+        }
+    }
+
+    private void ingestPlaylistTrack(PlaylistTrackItem item, boolean autoPlay) {
+        if (item == null) return;
+        String targetInst = (autoPlay || isOwner) ? instanceId : "";
+        if (discoverSubProvider == SubscriptionProvider.YOUTUBE && !item.url().isBlank()) {
+            JukeboxNetworking.sendIngestUrl(item.url(), false, autoPlay, targetInst);
+        } else {
+            JukeboxNetworking.sendIngestSearch(
+                    item.title(), item.artist(), item.coverUrl(), item.sourceKey(), autoPlay, targetInst);
+        }
+    }
+
+    private void handleSubPrimaryAuthClick() {
+        JukeboxSubscriptionClient subClient = JukeboxClientMod.subscriptionClient();
+        if (subClient.store().account(discoverSubProvider).isConnected()) {
+            subClient.refreshPlaylists(discoverSubProvider);
+        } else {
+            subClient.startBrowserLogin(discoverSubProvider, JukeboxSettingsScreen::openExternalBrowser);
+        }
+        syncWidgets();
+    }
+
+    private void handleSubSecondaryAuthClick() {
+        JukeboxSubscriptionClient subClient = JukeboxClientMod.subscriptionClient();
+        if (subClient.isAuthPending(discoverSubProvider)) {
+            subClient.cancelActiveAuth(discoverSubProvider);
+            syncWidgets();
+            return;
+        }
+        if (subClient.store().account(discoverSubProvider).isConnected()) {
+            subClient.disconnect(discoverSubProvider);
+            syncWidgets();
+        } else if (discoverSubProvider != SubscriptionProvider.YOUTUBE) {
+            discoverConfigMode = !discoverConfigMode;
+            if (discoverSubInputBox != null) {
+                discoverSubInputBox.setValue("");
+            }
+            syncWidgets();
+        }
+    }
+
+    private void submitSubInputAction() {
+        if (discoverSubInputBox == null) {
+            return;
+        }
+        JukeboxSubscriptionClient subClient = JukeboxClientMod.subscriptionClient();
+        if (subClient.state(discoverSubProvider).loading()) {
+            return;
+        }
+        String val = discoverSubInputBox.getValue().trim();
+        if (val.isBlank()) {
+            return;
+        }
+        boolean isConfig = discoverConfigMode
+                || (discoverSubProvider == SubscriptionProvider.YOUTUBE
+                        && !subClient.store().account(SubscriptionProvider.YOUTUBE).isConnected());
+        if (isConfig) {
+            subClient.saveProviderConfig(discoverSubProvider, val);
+            discoverConfigMode = false;
+        } else {
+            SubscriptionProvider target = JukeboxSubscriptionClient.classifyBookmarkProvider(val);
+            if (target != null && target != discoverSubProvider) {
+                discoverSubProvider = target;
+                discoverSubsScroll = 0;
+                JukeboxClientMod.subscriptionStore().setPreferredProvider(target);
+            }
+            subClient.addBookmarkFromUrl(discoverSubProvider, val);
+        }
+        discoverSubInputBox.setValue("");
+        syncWidgets();
+    }
+
+    private void importOpenedPlaylistAll() {
+        PlaylistSummary opened = JukeboxClientMod.subscriptionClient().state(discoverSubProvider).openedPlaylist();
+        if (opened != null && canImportPlaylistDirectly(opened)) {
+            JukeboxNetworking.sendIngestUrl(opened.url(), true, false, isOwner ? instanceId : "");
+        }
+    }
+
+    private static boolean canImportPlaylistDirectly(PlaylistSummary pl) {
+        if (pl == null || pl.url() == null || pl.url().isBlank()) {
+            return false;
+        }
+        String u = pl.url().trim().toLowerCase(Locale.ROOT);
+        return u.startsWith("https://music.apple.com/")
+                || u.startsWith("https://open.spotify.com/")
+                || u.startsWith("https://www.youtube.com/");
+    }
+
+    private static void openExternalBrowser(String url) {
+        if (url == null || url.isBlank()) {
+            return;
+        }
+        try {
+            URI uri = URI.create(url.trim());
+            String scheme = uri.getScheme();
+            if (!"https".equalsIgnoreCase(scheme) && !"http".equalsIgnoreCase(scheme)) {
+                return;
+            }
+            if ("http".equalsIgnoreCase(scheme) && !"127.0.0.1".equals(uri.getHost())) {
+                return;
+            }
+            net.minecraft.util.Util.getPlatform().openUri(uri);
+        } catch (Throwable ex) {
+            LOG.debug("openExternalBrowser failed err={}", ex.getClass().getSimpleName());
+        }
     }
 
     private void applyEqSliderAt(int sliderIndex, double mouseY) {

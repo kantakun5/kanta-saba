@@ -150,15 +150,17 @@ public final class RaidPeddlerGui {
             lore.add("交換条件: 未抽出の鑑定お宝 1点 (¥" + nf.format(offer.minArtifactCoins()) + " 以上)");
             lore.add(available ? "残り在庫: " + stock + " / " + offer.maxStock() : "売り切れ（このランの在庫なし）");
             lore.add(available ? "クリックで物々交換" : "交換不可");
+            NamespacedKey iconModel = available ? offerIconModel(offer.id()) : null;
             inv.setItem(
                     offer.slot(),
                     buildButton(
                             available ? offer.icon() : Material.GRAY_DYE,
+                            iconModel,
                             available ? offer.id() : "",
                             offer.title(),
                             available ? NamedTextColor.GREEN : NamedTextColor.DARK_GRAY,
                             lore,
-                            available));
+                            available && iconModel == null));
         }
 
         inv.setItem(
@@ -206,8 +208,31 @@ public final class RaidPeddlerGui {
         return bestSlot;
     }
 
+    static NamespacedKey offerIconModel(String offerId) {
+        if (offerId == null) {
+            return null;
+        }
+        return switch (offerId) {
+            case OFFER_TACTICAL_PACK -> RaidItemModels.TACTICAL_MEDKIT;
+            case OFFER_SONAR_SYRINGE -> RaidItemModels.TACTICAL_SONAR_COMPASS;
+            case OFFER_RAID_KEY -> RaidItemModels.RAID_KEY;
+            default -> null;
+        };
+    }
+
     private static ItemStack buildButton(
             Material material,
+            String offerAction,
+            String title,
+            NamedTextColor color,
+            List<String> loreLines,
+            boolean glint) {
+        return buildButton(material, null, offerAction, title, color, loreLines, glint);
+    }
+
+    private static ItemStack buildButton(
+            Material material,
+            NamespacedKey iconModel,
             String offerAction,
             String title,
             NamedTextColor color,
@@ -225,6 +250,9 @@ public final class RaidPeddlerGui {
             }
             meta.lore(lore);
             meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES);
+            if (iconModel != null) {
+                RaidItemModels.apply(meta, iconModel);
+            }
             if (glint) {
                 meta.setEnchantmentGlintOverride(true);
             }

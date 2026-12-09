@@ -4,6 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.fugu.companion.client.combat.CombatHudLayout;
+import dev.fugu.companion.client.combat.CombatHudLayout.HudPart;
+import dev.fugu.companion.client.combat.CombatHudLayout.ScreenRect;
 import dev.fugu.companion.client.raid.RaidHudLayoutMath.Layout;
 import dev.fugu.companion.client.raid.RaidHudLayoutMath.Rect;
 import dev.fugu.companion.client.ui.McUiPalette;
@@ -131,5 +134,86 @@ class RaidHudLayoutMathTest {
         assertEquals(McUiPalette.BAR_GOOD, RaidHudLayoutMath.threatBarColor(20));
         assertEquals(McUiPalette.BAR_MID, RaidHudLayoutMath.threatBarColor(40));
         assertEquals(McUiPalette.BAR_LOW, RaidHudLayoutMath.threatBarColor(75));
+    }
+
+    @Test
+    void rebaseRightPanelAndTopBannerPreserveRelativeGeometry() {
+        Layout base = RaidHudLayoutMath.compute(1280, 720);
+        Layout localRight = RaidHudLayoutMath.rebaseRightPanel(base, 0, 0);
+        assertEquals(0, localRight.rightPanel().x());
+        assertEquals(0, localRight.rightPanel().y());
+        assertEquals(base.rightPanel().width(), localRight.rightPanel().width());
+        assertEquals(base.rightPanel().height(), localRight.rightPanel().height());
+        assertEquals(base.header().x() - base.rightPanel().x(), localRight.header().x());
+        assertEquals(base.header().y() - base.rightPanel().y(), localRight.header().y());
+        assertEquals(base.floorRoom().x() - base.rightPanel().x(), localRight.floorRoom().x());
+        assertEquals(base.floorRoom().y() - base.rightPanel().y(), localRight.floorRoom().y());
+        assertEquals(base.minimapWell().x() - base.rightPanel().x(), localRight.minimapWell().x());
+        assertEquals(base.minimapWell().y() - base.rightPanel().y(), localRight.minimapWell().y());
+        assertEquals(base.lootPill().x() - base.rightPanel().x(), localRight.lootPill().x());
+        assertEquals(base.lootPill().y() - base.rightPanel().y(), localRight.lootPill().y());
+        assertEquals(base.threatBar().x() - base.rightPanel().x(), localRight.threatBar().x());
+        assertEquals(base.threatBar().y() - base.rightPanel().y(), localRight.threatBar().y());
+        assertEquals(base.partyBox().x() - base.rightPanel().x(), localRight.partyBox().x());
+        assertEquals(base.partyBox().y() - base.rightPanel().y(), localRight.partyBox().y());
+        assertEquals(base.topBanner(), localRight.topBanner());
+        assertEquals(base.bossBar(), localRight.bossBar());
+
+        Layout localBanner = RaidHudLayoutMath.rebaseTopBanner(base, 12, 24);
+        assertEquals(12, localBanner.topBanner().x());
+        assertEquals(24, localBanner.topBanner().y());
+        assertEquals(base.topBanner().width(), localBanner.topBanner().width());
+        assertEquals(base.topBanner().height(), localBanner.topBanner().height());
+        assertEquals(12 + (base.bossBar().x() - base.topBanner().x()), localBanner.bossBar().x());
+        assertEquals(24 + (base.bossBar().y() - base.topBanner().y()), localBanner.bossBar().y());
+        assertEquals(12 + (base.extractBar().x() - base.topBanner().x()), localBanner.extractBar().x());
+        assertEquals(24 + (base.extractBar().y() - base.topBanner().y()), localBanner.extractBar().y());
+        assertEquals(12 + (base.downedBar().x() - base.topBanner().x()), localBanner.downedBar().x());
+        assertEquals(24 + (base.downedBar().y() - base.topBanner().y()), localBanner.downedBar().y());
+        assertEquals(base.rightPanel(), localBanner.rightPanel());
+        assertEquals(base.minimapWell(), localBanner.minimapWell());
+    }
+
+    @Test
+    void defaultHudPartPlacementStaysInBoundsAndNonOverlappingAcrossResolutions() {
+        int[][] editorResolutions = {
+            {1280, 720},
+            {854, 480},
+            {640, 360},
+            {480, 270},
+            {427, 240},
+            {360, 220}
+        };
+        for (int[] res : editorResolutions) {
+            int w = res[0];
+            int h = res[1];
+            Rect screen = new Rect(0, 0, w, h);
+            Layout bossOnly = RaidHudLayoutMath.compute(w, h, 2, true, true, false, false);
+            ScreenRect rightSr =
+                    CombatHudLayout.computeRect(
+                            w,
+                            h,
+                            bossOnly.rightPanel().width(),
+                            bossOnly.rightPanel().height(),
+                            HudPart.RAID_HUD.defaultConfig());
+            ScreenRect bannerSr =
+                    CombatHudLayout.computeRect(
+                            w,
+                            h,
+                            bossOnly.topBanner().width(),
+                            bossOnly.topBanner().height(),
+                            HudPart.RAID_BANNER.defaultConfig());
+            Rect rightRect = new Rect(rightSr.x(), rightSr.y(), rightSr.width(), rightSr.height());
+            Rect bannerRect = new Rect(bannerSr.x(), bannerSr.y(), bannerSr.width(), bannerSr.height());
+
+            assertTrue(screen.containsRect(rightRect), "RAID_HUD out of bounds at " + w + "x" + h);
+            assertTrue(screen.containsRect(bannerRect), "RAID_BANNER out of bounds at " + w + "x" + h);
+            assertFalse(rightRect.intersects(bannerRect), "RAID_HUD overlaps RAID_BANNER at " + w + "x" + h);
+            assertEquals(w - CombatHudLayout.SAFE_MARGIN_PX, rightRect.right());
+            assertEquals(CombatHudLayout.SAFE_MARGIN_PX, rightRect.y());
+            if (h >= 270) {
+                assertTrue(bannerRect.y() >= 24, "RAID_BANNER too high at " + w + "x" + h + ": y=" + bannerRect.y());
+            }
+        }
     }
 }

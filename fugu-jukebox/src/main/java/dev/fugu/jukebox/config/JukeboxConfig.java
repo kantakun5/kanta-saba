@@ -25,6 +25,11 @@ public final class JukeboxConfig {
     public static final String DEV_SECRET = "dev-only-change-me";
     public static final int MIN_PROD_SECRET_LEN = 16;
     private static final int MAX_SECRET_FILE_BYTES = 4096;
+    public static final int CURRENT_CONFIG_VERSION = 2;
+    private static final Set<String> LEGACY_V1_DEFAULT_ALLOWED_HOSTS = Set.of(
+            "youtube.com", "youtu.be", "music.youtube.com",
+            "soundcloud.com", "nicovideo.jp", "bandcamp.com"
+    );
 
     public enum MediaMode {
         GATEWAY,
@@ -245,7 +250,8 @@ public final class JukeboxConfig {
         if (hostList == null || hostList.isEmpty()) {
             hostList = List.of(
                     "youtube.com", "youtu.be", "music.youtube.com",
-                    "soundcloud.com", "nicovideo.jp", "bandcamp.com"
+                    "soundcloud.com", "nicovideo.jp", "bandcamp.com",
+                    "open.spotify.com", "music.apple.com"
             );
         }
         Set<String> hosts = new LinkedHashSet<>();
@@ -253,6 +259,13 @@ public final class JukeboxConfig {
             if (h != null && !h.isBlank()) {
                 hosts.add(h.trim().toLowerCase(Locale.ROOT));
             }
+        }
+        // Safe v1 -> v2 upgrade: append public Spotify/Apple Music hosts ONLY when the existing config
+        // has no config-version >= 2 and still matches the unmodified legacy 6-host default list.
+        int configVersion = cfg.getInt("config-version", 1);
+        if (configVersion < CURRENT_CONFIG_VERSION && hosts.equals(LEGACY_V1_DEFAULT_ALLOWED_HOSTS)) {
+            hosts.add("open.spotify.com");
+            hosts.add("music.apple.com");
         }
 
         String rawMode = cfg.getString("media.mode", "gateway");

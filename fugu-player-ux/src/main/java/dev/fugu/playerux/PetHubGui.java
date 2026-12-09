@@ -36,6 +36,7 @@ public final class PetHubGui implements Listener {
     public static final int SIZE = 54;
     public static final int SLOT_TAB_ACTIVE = 0;
     public static final int SLOT_TAB_SOUL = 1;
+    public static final int SLOT_TAB_ARCHIVED = 2;
     public static final int SLOT_SHARD_INFO = 3;
     public static final int SLOT_COUNT_INFO = 4;
     public static final int SLOT_HUD_TOGGLE = 6;
@@ -43,8 +44,23 @@ public final class PetHubGui implements Listener {
     public static final int SLOT_CLOSE = 8;
     public static final int CARDS_START = 9;
     public static final int CARDS_END = 44;
+    public static final int CARDS_PER_PAGE = CARDS_END - CARDS_START + 1;
+    public static final int SLOT_PREV_PAGE = 45;
     public static final int SLOT_HINT = 49;
+    public static final int SLOT_NEXT_PAGE = 52;
     public static final int SLOT_DISMOUNT = 53;
+
+    private static final int GROWTH_SLOT_BACK = 0;
+    private static final int GROWTH_SLOT_PET = 2;
+    private static final int GROWTH_SLOT_INFO = 4;
+    private static final int GROWTH_SLOT_AWAKEN = 6;
+    private static final int GROWTH_SLOT_ARCHIVE = 7;
+    private static final int GROWTH_SLOT_PATH_STRIKER = 11;
+    private static final int GROWTH_SLOT_PATH_GUARDIAN = 13;
+    private static final int GROWTH_SLOT_PATH_SUPPORT = 15;
+    private static final int[] GROWTH_NODE_A_SLOTS = {19, 21, 23, 25};
+    private static final int[] GROWTH_NODE_B_SLOTS = {28, 30, 32, 34};
+    private static final int GROWTH_ACC_START = 36;
 
     private static final long RELEASE_CONFIRM_MS = 5_000L;
     static final Component TITLE =
@@ -53,7 +69,9 @@ public final class PetHubGui implements Listener {
 
     public enum Tab {
         ACTIVE,
-        SOUL
+        SOUL,
+        ARCHIVED,
+        GROWTH
     }
 
     private final JavaPlugin plugin;
@@ -113,6 +131,10 @@ public final class PetHubGui implements Listener {
     }
 
     private void fill(Player player, Holder holder) {
+        if (holder.tab == Tab.GROWTH) {
+            fillGrowth(player, holder);
+            return;
+        }
         Inventory inv = holder.inventory;
         inv.clear();
         for (int i = 0; i < 9; i++) {
@@ -122,8 +144,10 @@ public final class PetHubGui implements Listener {
             inv.setItem(i, filler());
         }
         List<PetRecord> allPets = rpgService.registry().petsOf(player.getUniqueId());
-        long activeCount = allPets.stream().filter(p -> !p.inSoul()).count();
+        long activeCount = allPets.stream().filter(p -> !p.inSoul() && !p.archived()).count();
         long soulCount = allPets.stream().filter(PetRecord::inSoul).count();
+        long archivedCount = allPets.stream().filter(p -> p.archived() && !p.inSoul()).count();
+        long activeRegistered = activeCount + soulCount;
         int shards = PetReviveShard.countInInventory(player.getInventory(), keys.reviveShard);
         boolean hudEnabled = rpgService.registry().isHudEnabled(player.getUniqueId());
 
@@ -137,19 +161,26 @@ public final class PetHubGui implements Listener {
                 "魂の控え (" + soulCount + ")",
                 holder.tab == Tab.SOUL,
                 List.of(PetGearTexts.plain("死亡時に保護されたペットと装備を表示", NamedTextColor.GRAY))));
+        inv.setItem(SLOT_TAB_ARCHIVED, tabItem(
+                Material.ENDER_CHEST,
+                "非表示一覧 (" + archivedCount + ")",
+                holder.tab == Tab.ARCHIVED,
+                List.of(
+                        PetGearTexts.plain("一覧から隠しているペットを表示", NamedTextColor.GRAY),
+                        PetGearTexts.plain("実体・装備・成長データはそのまま保持", NamedTextColor.AQUA))));
         inv.setItem(SLOT_SHARD_INFO, infoItem(
                 Material.ECHO_SHARD,
                 "魂の結晶: " + shards + " 個",
                 NamedTextColor.AQUA,
                 List.of(
-                        PetGearTexts.plain("魂の控えからペットを蘇生するのに 1 個使用", NamedTextColor.GRAY),
+                        PetGearTexts.plain("蘇生（1個）や ★1〜★5 覚醒に使用", NamedTextColor.GRAY),
                         PetGearTexts.plain("敵対モブ 3% / ボス級 100% でドロップ", NamedTextColor.DARK_AQUA))));
         inv.setItem(SLOT_COUNT_INFO, infoItem(
                 Material.NAME_TAG,
-                "登録数: " + allPets.size() + " / " + rpgService.settings().maxPetsPerPlayer() + " 匹",
+                "登録数: " + activeRegistered + " / " + rpgService.settings().maxPetsPerPlayer() + " 匹",
                 NamedTextColor.GOLD,
                 List.of(
-                        PetGearTexts.plain("活動中: " + activeCount + " 匹 / 魂の控え: " + soulCount + " 匹", NamedTextColor.GRAY),
+                        PetGearTexts.plain("活動中: " + activeCount + " / 魂: " + soulCount + " / 非表示: " + archivedCount, NamedTextColor.GRAY),
                         PetGearTexts.plain("呼び寄せCD: " + rpgService.remainingCallCooldownSec(player.getUniqueId()) + "秒 / 蘇生CD: "
                                 + rpgService.remainingReviveCooldownSec(player.getUniqueId()) + "秒", NamedTextColor.DARK_GRAY))));
         inv.setItem(SLOT_HUD_TOGGLE, infoItem(
@@ -171,20 +202,45 @@ public final class PetHubGui implements Listener {
                 List.of(PetGearTexts.plain("クリックで閉じる", NamedTextColor.GRAY))));
 
         List<PetRecord> shown = allPets.stream()
-                .filter(p -> holder.tab == Tab.SOUL ? p.inSoul() : !p.inSoul())
+                .filter(p -> switch (holder.tab) {
+                    case SOUL -> p.inSoul();
+                    case ARCHIVED -> p.archived() && !p.inSoul();
+                    default -> !p.inSoul() && !p.archived();
+                })
                 .toList();
+        int totalPages = Math.max(1, (shown.size() + CARDS_PER_PAGE - 1) / CARDS_PER_PAGE);
+        if (holder.page < 0) {
+            holder.page = 0;
+        } else if (holder.page >= totalPages) {
+            holder.page = totalPages - 1;
+        }
+        int startIdx = holder.page * CARDS_PER_PAGE;
+        int endIdx = Math.min(shown.size(), startIdx + CARDS_PER_PAGE);
         int slot = CARDS_START;
         long now = System.currentTimeMillis();
-        for (PetRecord record : shown) {
-            if (slot > CARDS_END) {
-                break;
+        for (int idx = startIdx; idx < endIdx && slot <= CARDS_END; idx++) {
+            inv.setItem(slot++, petCard(player, shown.get(idx), holder, now));
+        }
+        if (totalPages > 1) {
+            if (holder.page > 0) {
+                inv.setItem(SLOT_PREV_PAGE, infoItem(
+                        Material.ARROW,
+                        "前のページ (" + holder.page + "/" + totalPages + ")",
+                        NamedTextColor.YELLOW,
+                        List.of(PetGearTexts.plain("クリックで前のページへ", NamedTextColor.GRAY))));
             }
-            inv.setItem(slot++, petCard(player, record, holder, now));
+            if (holder.page + 1 < totalPages) {
+                inv.setItem(SLOT_NEXT_PAGE, infoItem(
+                        Material.ARROW,
+                        "次のページ (" + (holder.page + 2) + "/" + totalPages + ")",
+                        NamedTextColor.YELLOW,
+                        List.of(PetGearTexts.plain("クリックで次のページへ", NamedTextColor.GRAY))));
+            }
         }
 
         inv.setItem(SLOT_HINT, infoItem(
                 Material.BOOK,
-                "操作ガイド",
+                "操作ガイド" + (totalPages > 1 ? " (P." + (holder.page + 1) + "/" + totalPages + ")" : ""),
                 NamedTextColor.YELLOW,
                 guideLore()));
         inv.setItem(SLOT_DISMOUNT, infoItem(
@@ -197,7 +253,8 @@ public final class PetHubGui implements Listener {
     private ItemStack petCard(Player player, PetRecord record, Holder holder, long now) {
         ItemStack stack = new ItemStack(PetSpecies.speciesIconMaterial(record.species()));
         ItemMeta meta = stack.getItemMeta();
-        meta.displayName(PetGearTexts.plain(record.name() + " (Lv." + record.bondLevel() + ")", NamedTextColor.GOLD));
+        String starTag = record.awakeningStars() > 0 ? " ★" + record.awakeningStars() : "";
+        meta.displayName(PetGearTexts.plain(record.name() + starTag + " (Lv." + record.bondLevel() + ")", NamedTextColor.GOLD));
         List<Component> lore = new ArrayList<>();
         Entity entity = record.inSoul() ? null : Bukkit.getEntity(record.petId());
         boolean loaded = entity instanceof LivingEntity l && l.isValid() && !l.isDead();
@@ -221,10 +278,24 @@ public final class PetHubGui implements Listener {
 
         int rank = PetRpgMath.passiveRank(record.bondLevel());
         lore.add(PetGearTexts.plain(
+                "性格: " + record.personality().japaneseLabel() + "（" + record.personality().summary() + "）",
+                NamedTextColor.YELLOW));
+        lore.add(PetGearTexts.plain(
+                "系統: " + record.buildPath().japaneseLabel() + " / アクセ装着: " + record.equippedAccessories().size()
+                        + "/" + PetBuildCatalog.accessorySlotsUnlocked(record.awakeningStars()),
+                NamedTextColor.AQUA));
+        if (record.isHappy(now)) {
+            int remMin = Math.max(1, (int) Math.ceil(record.happyRemainingSec(now) / 60.0d));
+            lore.add(PetGearTexts.plain("♥ ご機嫌中（残り約 " + remMin + " 分 / 攻＆パッシブ+10%）", NamedTextColor.LIGHT_PURPLE));
+        }
+        lore.add(PetGearTexts.plain(
                 "スキル: " + PetRpgMath.passiveName(record.species()) + (rank > 0 ? " Rank " + rank : " (Lv5解放)"),
                 NamedTextColor.LIGHT_PURPLE));
 
-        if (record.inSoul()) {
+        if (record.archived()) {
+            lore.add(PetGearTexts.plain("※ 一覧から非表示中（データ完全保持）", NamedTextColor.GRAY));
+            lore.add(PetGearTexts.plain("左クリック: 一覧に再表示する", NamedTextColor.GREEN));
+        } else if (record.inSoul()) {
             int gearCount = countSoulGear(record);
             lore.add(PetGearTexts.plain("保管装備: " + gearCount + " 個", NamedTextColor.YELLOW));
             lore.add(PetGearTexts.plain("左クリック: 「魂の結晶」×1 で完全蘇生", NamedTextColor.GREEN));
@@ -237,7 +308,7 @@ public final class PetHubGui implements Listener {
         } else {
             lore.add(PetGearTexts.plain("左クリック: 装備・RPG詳細画面を開く", NamedTextColor.GREEN));
             lore.add(PetGearTexts.plain("右クリック: 足元へ呼び寄せ（CD 15秒）", NamedTextColor.AQUA));
-            lore.add(PetGearTexts.plain("Shift+左: おすわり切替", NamedTextColor.YELLOW));
+            lore.add(PetGearTexts.plain("Shift+左: 育成・覚醒・アクセ・ナデナデ・非表示", NamedTextColor.GOLD));
             lore.add(PetGearTexts.plain("Shift+右: 行動モード切替", NamedTextColor.YELLOW));
             if (record.petId().equals(holder.confirmReleaseId) && now <= holder.confirmReleaseUntilMs) {
                 lore.add(PetGearTexts.plain("▶ もう一度 Q (ドロップ) キーで手放し確定", NamedTextColor.RED));
@@ -289,15 +360,37 @@ public final class PetHubGui implements Listener {
         if (click == ClickType.DOUBLE_CLICK || click == ClickType.MIDDLE || click == ClickType.UNKNOWN) {
             return;
         }
+        if (holder.tab == Tab.GROWTH) {
+            onGrowthClick(player, holder, raw);
+            return;
+        }
         switch (raw) {
             case SLOT_TAB_ACTIVE -> {
                 holder.tab = Tab.ACTIVE;
+                holder.page = 0;
                 holder.confirmReleaseId = null;
                 fill(player, holder);
             }
             case SLOT_TAB_SOUL -> {
                 holder.tab = Tab.SOUL;
+                holder.page = 0;
                 holder.confirmReleaseId = null;
+                fill(player, holder);
+            }
+            case SLOT_TAB_ARCHIVED -> {
+                holder.tab = Tab.ARCHIVED;
+                holder.page = 0;
+                holder.confirmReleaseId = null;
+                fill(player, holder);
+            }
+            case SLOT_PREV_PAGE -> {
+                if (holder.page > 0) {
+                    holder.page--;
+                    fill(player, holder);
+                }
+            }
+            case SLOT_NEXT_PAGE -> {
+                holder.page++;
                 fill(player, holder);
             }
             case SLOT_HUD_TOGGLE -> {
@@ -346,6 +439,18 @@ public final class PetHubGui implements Listener {
         PetRecord record = rpgService.registry().getPet(petId);
         if (record == null || !player.getUniqueId().equals(record.ownerId())) {
             fill(player, holder);
+            return;
+        }
+        if (record.archived()) {
+            if (click == ClickType.LEFT) {
+                var res = rpgService.unarchivePet(player, petId);
+                player.sendMessage(PetGearTexts.plain(res.message(), res.success() ? NamedTextColor.GREEN : NamedTextColor.RED));
+                if (bridge != null) {
+                    bridge.notifyOwnerUpdated(player.getUniqueId());
+                    bridge.pushHudNow(player);
+                }
+                fill(player, holder);
+            }
             return;
         }
         if (record.inSoul()) {
@@ -402,9 +507,9 @@ public final class PetHubGui implements Listener {
             if (bridge != null) bridge.notifyOwnerUpdated(player.getUniqueId());
             fill(player, holder);
         } else if (click == ClickType.SHIFT_LEFT) {
-            var res = rpgService.toggleSit(player, petId);
-            player.sendMessage(PetGearTexts.plain(res.message(), res.success() ? NamedTextColor.YELLOW : NamedTextColor.RED));
-            if (bridge != null) bridge.notifyOwnerUpdated(player.getUniqueId());
+            holder.growthPetId = petId;
+            holder.tab = Tab.GROWTH;
+            holder.confirmPathSwitch = null;
             fill(player, holder);
         } else if (click == ClickType.SHIFT_RIGHT) {
             var res = rpgService.setBehavior(player, petId, record.behavior().next());
@@ -516,12 +621,264 @@ public final class PetHubGui implements Listener {
         }
     }
 
+    private void fillGrowth(Player player, Holder holder) {
+        Inventory inv = holder.inventory;
+        inv.clear();
+        for (int i = 0; i < SIZE; i++) {
+            inv.setItem(i, filler());
+        }
+        PetRecord rec = holder.growthPetId == null ? null : rpgService.registry().getPet(holder.growthPetId);
+        if (rec == null || !player.getUniqueId().equals(rec.ownerId()) || rec.inSoul()) {
+            holder.tab = Tab.ACTIVE;
+            fill(player, holder);
+            return;
+        }
+        long now = System.currentTimeMillis();
+        int stars = rec.awakeningStars();
+        int maxLv = rec.effectiveMaxLevel(rpgService.settings().bondMaxLevel());
+        int shards = PetReviveShard.countInInventory(player.getInventory(), keys.reviveShard);
+        long bal = rpgService.balanceCoins(player.getUniqueId());
+
+        inv.setItem(GROWTH_SLOT_BACK, infoItem(
+                Material.ARROW,
+                "◀ ペット一覧へ戻る",
+                NamedTextColor.YELLOW,
+                List.of(PetGearTexts.plain("クリックで一覧に戻る", NamedTextColor.GRAY))));
+        int petCd = rpgService.remainingPetCooldownSec(rec, now);
+        inv.setItem(GROWTH_SLOT_PET, infoItem(
+                Material.PINK_DYE,
+                "♥ ナデナデする",
+                NamedTextColor.LIGHT_PURPLE,
+                List.of(
+                        PetGearTexts.plain("クリックで優しく撫でる（ご機嫌5分 / 絆XP+15）", NamedTextColor.GRAY),
+                        PetGearTexts.plain(petCd > 0 ? "次XPまであと " + petCd + " 秒" : "絆XP獲得可能！", petCd > 0 ? NamedTextColor.YELLOW : NamedTextColor.GREEN))));
+        inv.setItem(GROWTH_SLOT_INFO, infoItem(
+                PetSpecies.speciesIconMaterial(rec.species()),
+                rec.name() + (stars > 0 ? " ★" + stars : "") + " Lv." + rec.bondLevel() + "/" + maxLv,
+                NamedTextColor.GOLD,
+                List.of(
+                        PetGearTexts.plain("性格(固定): " + rec.personality().japaneseLabel() + "（" + rec.personality().summary() + "）", NamedTextColor.YELLOW),
+                        PetGearTexts.plain("ビルド系統: " + rec.buildPath().japaneseLabel(), NamedTextColor.AQUA),
+                        PetGearTexts.plain("所持コイン: " + (bal >= 0 ? String.format(java.util.Locale.US, "%,d C", bal) : "取得不可") + " / 結晶: " + shards + "個", NamedTextColor.GREEN))));
+
+        if (stars < PetBuildCatalog.MAX_AWAKENING_STARS) {
+            int nextStar = stars + 1;
+            long reqCoins = PetBuildCatalog.awakenCostCoins(nextStar);
+            int reqShards = PetBuildCatalog.awakenCostShards(nextStar);
+            int reqLv = PetBuildCatalog.maxLevelForStars(stars);
+            boolean ready = rec.bondLevel() >= reqLv && shards >= reqShards;
+            inv.setItem(GROWTH_SLOT_AWAKEN, tabItem(
+                    Material.NETHER_STAR,
+                    "★" + nextStar + " へ覚醒する",
+                    ready,
+                    List.of(
+                            PetGearTexts.plain("条件: 絆 Lv." + reqLv + "（現在 Lv." + rec.bondLevel() + "）", rec.bondLevel() >= reqLv ? NamedTextColor.GREEN : NamedTextColor.RED),
+                            PetGearTexts.plain("費用: " + String.format(java.util.Locale.US, "%,d C", reqCoins) + " + 魂の結晶×" + reqShards, NamedTextColor.GOLD),
+                            PetGearTexts.plain("上限 Lv." + PetBuildCatalog.maxLevelForStars(nextStar) + " / 全ステ +" + PetBuildCatalog.awakenStatBonusPct(nextStar) + "%", NamedTextColor.AQUA))));
+        } else {
+            inv.setItem(GROWTH_SLOT_AWAKEN, tabItem(
+                    Material.NETHER_STAR,
+                    "★5 最大覚醒済み",
+                    true,
+                    List.of(PetGearTexts.plain("上限 Lv.50 / 全ステ +50% / 星オーラ解放済み", NamedTextColor.GOLD))));
+        }
+        inv.setItem(GROWTH_SLOT_ARCHIVE, infoItem(
+                Material.ENDER_CHEST,
+                "一覧から外す（非表示）",
+                NamedTextColor.GRAY,
+                List.of(
+                        PetGearTexts.plain("実体・装備・成長データを保持したまま一覧から隠します", NamedTextColor.AQUA),
+                        PetGearTexts.plain("「非表示一覧」や Shift+素手右クリックでいつでも戻せます", NamedTextColor.GRAY))));
+        inv.setItem(SLOT_CLOSE, infoItem(Material.BARRIER, "閉じる", NamedTextColor.RED, List.of()));
+
+        // 3 Build Paths
+        fillPathBtn(inv, GROWTH_SLOT_PATH_STRIKER, Material.DIAMOND_SWORD, PetBuildCatalog.BuildPath.STRIKER, rec, holder, now);
+        fillPathBtn(inv, GROWTH_SLOT_PATH_GUARDIAN, Material.SHIELD, PetBuildCatalog.BuildPath.GUARDIAN, rec, holder, now);
+        fillPathBtn(inv, GROWTH_SLOT_PATH_SUPPORT, Material.GOLDEN_APPLE, PetBuildCatalog.BuildPath.SUPPORT, rec, holder, now);
+
+        // 4 Tiers x 2 Choices
+        if (rec.buildPath() != PetBuildCatalog.BuildPath.NONE) {
+            for (int tier = 0; tier < PetBuildCatalog.BUILD_TIER_COUNT; tier++) {
+                boolean unlocked = PetBuildCatalog.isTierUnlocked(tier, rec.bondLevel(), stars);
+                String curNode = tier < rec.selectedNodes().size() ? rec.selectedNodes().get(tier) : "";
+                List<PetBuildCatalog.BuildNode> pair = PetBuildCatalog.BuildNode.nodesForPathAndTier(rec.buildPath(), tier);
+                if (pair.size() == 2) {
+                    fillNodeBtn(inv, GROWTH_NODE_A_SLOTS[tier], pair.get(0), unlocked, pair.get(0).name().equals(curNode));
+                    fillNodeBtn(inv, GROWTH_NODE_B_SLOTS[tier], pair.get(1), unlocked, pair.get(1).name().equals(curNode));
+                }
+            }
+        }
+
+        // 8 Accessories (slots 36..43)
+        PetBuildCatalog.Accessory[] accs = PetBuildCatalog.Accessory.values();
+        int unlockedAccSlots = PetBuildCatalog.accessorySlotsUnlocked(stars);
+        for (int i = 0; i < accs.length && (GROWTH_ACC_START + i) < 45; i++) {
+            PetBuildCatalog.Accessory acc = accs[i];
+            boolean owned = rec.ownsAccessory(acc);
+            boolean equipped = rec.isAccessoryEquipped(acc);
+            Material mat = Material.matchMaterial(acc.iconMaterial());
+            if (mat == null) mat = Material.AMETHYST_SHARD;
+            List<Component> lore = new ArrayList<>();
+            lore.add(PetGearTexts.plain(acc.summary(), NamedTextColor.AQUA));
+            if (equipped) {
+                lore.add(PetGearTexts.plain("状態: 装着中（クリックで外す）", NamedTextColor.GREEN));
+            } else if (owned) {
+                lore.add(PetGearTexts.plain("状態: 所持済（クリックで装着 / 枠 " + rec.equippedAccessories().size() + "/" + unlockedAccSlots + "）", NamedTextColor.YELLOW));
+            } else {
+                lore.add(PetGearTexts.plain("価格: " + String.format(java.util.Locale.US, "%,d C", acc.costCoins()) + "（クリックで購入）", NamedTextColor.GOLD));
+            }
+            inv.setItem(GROWTH_ACC_START + i, tabItem(mat, acc.japaneseLabel() + (equipped ? " [装着]" : ""), equipped, lore));
+        }
+    }
+
+    private void fillPathBtn(
+            Inventory inv, int slot, Material mat, PetBuildCatalog.BuildPath path, PetRecord rec, Holder holder, long now) {
+        boolean active = rec.buildPath() == path;
+        boolean armed = path == holder.confirmPathSwitch && now <= holder.confirmPathSwitchUntilMs;
+        List<Component> lore = new ArrayList<>();
+        lore.add(PetGearTexts.plain(path.summary(), NamedTextColor.GRAY));
+        if (active) {
+            lore.add(PetGearTexts.plain("現在選択中の系統", NamedTextColor.GREEN));
+        } else if (rec.buildPath() == PetBuildCatalog.BuildPath.NONE) {
+            lore.add(PetGearTexts.plain("クリックで選択（初回無料）", NamedTextColor.AQUA));
+        } else if (armed) {
+            lore.add(PetGearTexts.plain("▶ もう一度クリックで 1,000 C 消費し切替確定", NamedTextColor.RED));
+        } else {
+            lore.add(PetGearTexts.plain("クリックで切替（費用 1,000 C / 2回押し確認）", NamedTextColor.GOLD));
+        }
+        inv.setItem(slot, tabItem(mat, "系統: " + path.japaneseLabel(), active, lore));
+    }
+
+    private void fillNodeBtn(Inventory inv, int slot, PetBuildCatalog.BuildNode node, boolean unlocked, boolean selected) {
+        Material mat = !unlocked ? Material.GRAY_DYE : (selected ? Material.LIME_DYE : Material.PAPER);
+        List<Component> lore = new ArrayList<>();
+        lore.add(PetGearTexts.plain(node.summary(), unlocked ? NamedTextColor.AQUA : NamedTextColor.DARK_GRAY));
+        lore.add(PetGearTexts.plain(
+                !unlocked ? "解放条件: " + PetBuildCatalog.tierUnlockLabel(node.tierIndex())
+                        : (selected ? "装着中" : "クリックでこのノードを選択（無料）"),
+                !unlocked ? NamedTextColor.RED : (selected ? NamedTextColor.GREEN : NamedTextColor.YELLOW)));
+        inv.setItem(slot, tabItem(mat, "[" + PetBuildCatalog.tierUnlockLabel(node.tierIndex()) + "] " + node.japaneseLabel(), selected, lore));
+    }
+
+    private void onGrowthClick(Player player, Holder holder, int raw) {
+        UUID petId = holder.growthPetId;
+        PetRecord rec = petId == null ? null : rpgService.registry().getPet(petId);
+        if (raw == SLOT_CLOSE) {
+            player.closeInventory();
+            return;
+        }
+        if (raw == GROWTH_SLOT_BACK || rec == null || !player.getUniqueId().equals(rec.ownerId()) || rec.inSoul()) {
+            holder.tab = Tab.ACTIVE;
+            fill(player, holder);
+            return;
+        }
+        if (raw == GROWTH_SLOT_PET) {
+            var res = rpgService.performPetting(player, petId, false, true);
+            player.sendMessage(PetGearTexts.plain(res.message(), res.success() ? NamedTextColor.LIGHT_PURPLE : NamedTextColor.RED));
+            fill(player, holder);
+            return;
+        }
+        if (raw == GROWTH_SLOT_ARCHIVE) {
+            var res = rpgService.archivePet(player, petId);
+            player.sendMessage(PetGearTexts.plain(res.message(), res.success() ? NamedTextColor.AQUA : NamedTextColor.RED));
+            if (res.success()) {
+                holder.tab = Tab.ACTIVE;
+                if (bridge != null) bridge.pushHudNow(player);
+            }
+            fill(player, holder);
+            return;
+        }
+        if (raw == GROWTH_SLOT_AWAKEN) {
+            rpgService.awakenPetAsync(player, petId, res -> {
+                Player online = Bukkit.getPlayer(holder.playerId);
+                if (online != null && online.isOnline()) {
+                    online.sendMessage(PetGearTexts.plain(res.message(), res.success() ? NamedTextColor.GOLD : NamedTextColor.RED));
+                    if (online.getOpenInventory().getTopInventory().getHolder() == holder) {
+                        fill(online, holder);
+                    }
+                }
+            });
+            return;
+        }
+        PetBuildCatalog.BuildPath clickedPath =
+                raw == GROWTH_SLOT_PATH_STRIKER ? PetBuildCatalog.BuildPath.STRIKER
+                        : (raw == GROWTH_SLOT_PATH_GUARDIAN ? PetBuildCatalog.BuildPath.GUARDIAN
+                                : (raw == GROWTH_SLOT_PATH_SUPPORT ? PetBuildCatalog.BuildPath.SUPPORT : null));
+        if (clickedPath != null) {
+            if (rec.buildPath() != PetBuildCatalog.BuildPath.NONE && rec.buildPath() != clickedPath) {
+                long now = System.currentTimeMillis();
+                if (holder.confirmPathSwitch != clickedPath || now > holder.confirmPathSwitchUntilMs) {
+                    holder.confirmPathSwitch = clickedPath;
+                    holder.confirmPathSwitchUntilMs = now + RELEASE_CONFIRM_MS;
+                    player.sendMessage(PetGearTexts.plain(
+                            "系統を「" + clickedPath.japaneseLabel() + "」に切り替えますか？（1,000 C）5秒以内にもう一度クリックで確定",
+                            NamedTextColor.GOLD));
+                    fill(player, holder);
+                    return;
+                }
+                holder.confirmPathSwitch = null;
+            }
+            rpgService.setBuildPathAsync(player, petId, clickedPath, res -> {
+                Player online = Bukkit.getPlayer(holder.playerId);
+                if (online != null && online.isOnline()) {
+                    online.sendMessage(PetGearTexts.plain(res.message(), res.success() ? NamedTextColor.AQUA : NamedTextColor.RED));
+                    if (online.getOpenInventory().getTopInventory().getHolder() == holder) {
+                        fill(online, holder);
+                    }
+                }
+            });
+            return;
+        }
+        if (rec.buildPath() != PetBuildCatalog.BuildPath.NONE) {
+            for (int tier = 0; tier < PetBuildCatalog.BUILD_TIER_COUNT; tier++) {
+                int choice = raw == GROWTH_NODE_A_SLOTS[tier] ? 0 : (raw == GROWTH_NODE_B_SLOTS[tier] ? 1 : -1);
+                if (choice >= 0) {
+                    PetBuildCatalog.BuildNode node = PetBuildCatalog.BuildNode.resolve(rec.buildPath(), tier, choice);
+                    if (node != null) {
+                        var res = rpgService.selectBuildNode(player, petId, node);
+                        player.sendMessage(PetGearTexts.plain(res.message(), res.success() ? NamedTextColor.GREEN : NamedTextColor.RED));
+                        fill(player, holder);
+                    }
+                    return;
+                }
+            }
+        }
+        PetBuildCatalog.Accessory[] accs = PetBuildCatalog.Accessory.values();
+        int accIdx = raw - GROWTH_ACC_START;
+        if (accIdx >= 0 && accIdx < accs.length) {
+            PetBuildCatalog.Accessory acc = accs[accIdx];
+            if (rec.isAccessoryEquipped(acc)) {
+                var res = rpgService.unequipAccessory(player, petId, acc);
+                player.sendMessage(PetGearTexts.plain(res.message(), res.success() ? NamedTextColor.YELLOW : NamedTextColor.RED));
+                fill(player, holder);
+            } else if (rec.ownsAccessory(acc)) {
+                var res = rpgService.equipAccessory(player, petId, acc);
+                player.sendMessage(PetGearTexts.plain(res.message(), res.success() ? NamedTextColor.GREEN : NamedTextColor.RED));
+                fill(player, holder);
+            } else {
+                rpgService.buyAccessoryAsync(player, petId, acc, res -> {
+                    Player online = Bukkit.getPlayer(holder.playerId);
+                    if (online != null && online.isOnline()) {
+                        online.sendMessage(PetGearTexts.plain(res.message(), res.success() ? NamedTextColor.GOLD : NamedTextColor.RED));
+                        if (online.getOpenInventory().getTopInventory().getHolder() == holder) {
+                            fill(online, holder);
+                        }
+                    }
+                });
+            }
+        }
+    }
+
     static final class Holder implements InventoryHolder {
         final UUID playerId;
         Tab tab;
+        int page;
         Inventory inventory;
         UUID confirmReleaseId;
         long confirmReleaseUntilMs;
+        UUID growthPetId;
+        PetBuildCatalog.BuildPath confirmPathSwitch;
+        long confirmPathSwitchUntilMs;
 
         Holder(UUID playerId, Tab tab) {
             this.playerId = playerId;
