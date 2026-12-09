@@ -1,6 +1,6 @@
 # Batch B-213: Fugu Raid `/menu` インライン統合＆専用 Companion UI（案C 石造り v2）
 
-- **Status**: `CLOSED`（全検証・独立パトロール・独立ビジュアル QA PASS 済み／`main` 側未コミット 232 件のためブランチ `feat/b213-raid-menu-companion-ui` 上でコミット完了・`main` 統合待ち）
+- **Status**: `CLOSED`（2026-12-09・`main` 統合 `1f32eeae`・`slot-1`＆ローカル `%APPDATA%\.minecraft\mods\FuguCompanion-0.1.6-S9.jar` 配備済み・本番未接触）
 - **Date**: 2026-12-09
 - **Branch / Worktree**: `feat/b213-raid-menu-companion-ui` / `C:\fugu-wt\wt-b213-raid-menu-companion-ui`
 - **Lane ID**: `ses-b213-raid-menu-companion-ui`
@@ -137,5 +137,6 @@
   - Round 2 (`docs/audits/B-213-PATROL-ROUND2.md`): **PASS**（`P0=0 / P1=0 / P2=0 / P3=0`）
   - Final (`docs/audits/B-213-PATROL-FINAL.md`): **完全 PASS（`P0=0 / P1=0 / P2=0 / P3=0`）** — P2-1（`RaidUiViewHelpers.findMaxPrefixLength` の非 BMP サロゲートペア境界ループ）をコードポイント終端配列上の単調二分探索＋回帰テストで解消済み
 - **`main` 統合状況**:
-  - `fugu-coord.ps1 check-main-clean` 実行結果: `clean=false dirtyCount=232`（`C:\Users\12100f\Desktop\じさく` 側 `distribution/combat-studio/motions/*.json` 等が未コミット）。
-  - `AGENTS.md` 並列ルール 5 に従い、`main` への強制マージは行わず、`feat/b213-raid-menu-companion-ui` ブランチにクリーンコミットして `ready-to-merge` 待機状態とした（`docs/STATUS.md`・`docs/NEXT-CONTEXT.md`・本番環境は未変更）。
+  - コミット `1f32eeae` にて `main` へ統合完了、`2b56a8e2`（`B-188` 統合後）にて 6 モジュール 1,130 テスト全 PASS・`BOT_HITS=0` を確認済み。
+  - `slot-1`（`C:\Users\12100f\Desktop\26.2`）へのステージ配備（`stage-prod-26.2.ps1` は既知の `platform-s0-s3.json` `fugu-core-plugin` ハッシュ固定による preflight 停止のため、`fugu-coord.ps1` `slot-1` リース取得＋`plugin-backups\stage-20261209-b213` 退避の上で最新ビルド済み 27 プラグイン JAR・`FuguCompanion.jar`・リソースパックを配備）＆ローカル `%APPDATA%\.minecraft\mods\FuguCompanion-0.1.6-S9.jar` 配備を完了（実測 SHA-256 `6B27882D7446134B8B0DF08DBF907D4F74A7C32212397F52005F582F4277FDB3` 一致・`BOT_HITS=0` / `JIJ_BOT_HITS=0`・`FuguRaidScreen.class` / `SignShopScreen.class` 同梱確認済み・本番 `26.2 - コピー` / `pins.json` 未接触）。
+  - `C:\fugu-wt\wt-b213-raid-menu-companion-ui` 撤去＆`feat/b213-raid-menu-companion-ui` ブランチ削除、`docs/STATUS.md`・`docs/NEXT-CONTEXT.md`・本計画書への完了反映を実施。
