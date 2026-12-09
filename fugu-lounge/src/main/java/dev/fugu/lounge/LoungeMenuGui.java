@@ -2,6 +2,7 @@ package dev.fugu.lounge;
 
 import dev.fugu.lounge.billiards.BilliardManager;
 import dev.fugu.lounge.billiards.BilliardSession;
+import dev.fugu.lounge.blackjack.BlackjackManager;
 import dev.fugu.lounge.cards.CardGameManager;
 import dev.fugu.lounge.cards.CardGameSession;
 import dev.fugu.lounge.cards.CardModels.BotDifficulty;
@@ -250,6 +251,24 @@ public final class LoungeMenuGui implements Listener {
         }
     }
 
+    public static final class BlackjackMenuHolder implements InventoryHolder {
+        private final String installId;
+        private Inventory inventory;
+
+        public BlackjackMenuHolder(String installId) {
+            this.installId = Objects.requireNonNull(installId, "installId");
+        }
+
+        public String installId() {
+            return installId;
+        }
+
+        @Override
+        public Inventory getInventory() {
+            return inventory;
+        }
+    }
+
     public static final class StatsMenuHolder implements InventoryHolder {
         private final String returnInstallId;
         private Inventory inventory;
@@ -276,6 +295,7 @@ public final class LoungeMenuGui implements Listener {
     private final DartManager dartManager;
     private final CardGameManager cardGameManager;
     private final RouletteManager rouletteManager;
+    private final BlackjackManager blackjackManager;
     private final LoungeResourcePackService resourcePackService;
 
     private final Map<UUID, Integer> billiardStakeIdx = new ConcurrentHashMap<>();
@@ -323,6 +343,20 @@ public final class LoungeMenuGui implements Listener {
             CardGameManager cardGameManager,
             RouletteManager rouletteManager,
             LoungeResourcePackService resourcePackService) {
+        this(plugin, config, db, installationManager, billiardManager, dartManager, cardGameManager, rouletteManager, null, resourcePackService);
+    }
+
+    public LoungeMenuGui(
+            JavaPlugin plugin,
+            LoungeConfig config,
+            LoungeDatabase db,
+            LoungeInstallationManager installationManager,
+            BilliardManager billiardManager,
+            DartManager dartManager,
+            CardGameManager cardGameManager,
+            RouletteManager rouletteManager,
+            BlackjackManager blackjackManager,
+            LoungeResourcePackService resourcePackService) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.config = Objects.requireNonNull(config, "config");
         this.db = Objects.requireNonNull(db, "db");
@@ -331,6 +365,7 @@ public final class LoungeMenuGui implements Listener {
         this.dartManager = Objects.requireNonNull(dartManager, "dartManager");
         this.cardGameManager = cardGameManager;
         this.rouletteManager = rouletteManager;
+        this.blackjackManager = blackjackManager;
         this.resourcePackService = Objects.requireNonNull(resourcePackService, "resourcePackService");
     }
 
@@ -407,6 +442,10 @@ public final class LoungeMenuGui implements Listener {
         return LoungeTexts.guiTitle("ルーレットテーブル メニュー");
     }
 
+    public static Component blackjackMenuTitle() {
+        return LoungeTexts.guiTitle("ブラックジャックテーブル 設定");
+    }
+
     public static Component statsMenuTitle() {
         return LoungeTexts.guiTitle("ラウンジ 戦績・ランキング");
     }
@@ -423,6 +462,7 @@ public final class LoungeMenuGui implements Listener {
             case CARD_TABLE -> openCardMenu(player, rec);
             case POKER_TABLE -> openPokerMenu(player, rec);
             case ROULETTE_TABLE -> openRouletteMenu(player, rec);
+            case BLACKJACK_TABLE -> openBlackjackMenu(player, rec);
         }
     }
 
@@ -964,6 +1004,65 @@ public final class LoungeMenuGui implements Listener {
         player.openInventory(inv);
     }
 
+    private static final int SLOT_BJ_RULES = 11;
+    private static final int SLOT_BJ_REFILL = 13;
+    private static final int SLOT_BJ_LEAVE = 15;
+    private static final int SLOT_BJ_THEME = 20;
+    private static final int SLOT_BJ_LAMP = 22;
+    private static final int SLOT_BJ_PICKUP = 24;
+
+    public void openBlackjackMenu(Player player, InstallationRecord rec) {
+        BlackjackMenuHolder holder = new BlackjackMenuHolder(rec.id());
+        Inventory inv = Bukkit.createInventory(holder, MENU_SIZE, blackjackMenuTitle());
+        holder.inventory = inv;
+        fillFrame(inv);
+
+        UUID viewerId = player.getUniqueId();
+        boolean isOwnerOrAdmin = viewerId.equals(rec.owner()) || player.hasPermission("fugu.lounge.admin");
+        String ownerName = resolvePlayerName(rec.owner());
+
+        List<Component> infoLore = new ArrayList<>();
+        infoLore.add(LoungeTexts.lore("ID: " + rec.id().substring(0, 8), NamedTextColor.GRAY));
+        infoLore.add(LoungeTexts.lore("所有者: " + ownerName, NamedTextColor.GRAY));
+        infoLore.add(LoungeTexts.lore("ラシャ色: " + rec.feltTheme().displayName(), NamedTextColor.AQUA));
+        infoLore.add(LoungeTexts.lore("ランプ: " + (rec.lampEnabled() ? "ON" : "OFF"), NamedTextColor.YELLOW));
+        if (blackjackManager != null) {
+            infoLore.add(LoungeTexts.lore("練習チップ残高: " + blackjackManager.practiceChips(viewerId), NamedTextColor.GREEN));
+            infoLore.add(LoungeTexts.lore("選択中チップ: " + blackjackManager.selectedChipCoins(viewerId), NamedTextColor.GOLD));
+        }
+        inv.setItem(SLOT_INFO, button(Material.WARPED_SLAB, "ブラックジャックテーブル", NamedTextColor.GOLD, infoLore));
+
+        inv.setItem(SLOT_BJ_RULES, button(Material.WRITTEN_BOOK, "3D ワールド直接操作ガイド", NamedTextColor.AQUA, List.of(
+                LoungeTexts.lore("席: 右=ベット/HIT/保険 | 左=取消/STAND", NamedTextColor.WHITE),
+                LoungeTexts.lore("シュー(左奥): 右=ディール | 左=練習補充/SURRENDER", NamedTextColor.WHITE),
+                LoungeTexts.lore("トレイ(右奥): 右=チップ額/DOUBLE | 左=練習⇄本番/SPLIT", NamedTextColor.WHITE),
+                LoungeTexts.lore("6デッキ / S17 / ナチュラルBJ 3:2 / 最大5人", NamedTextColor.GRAY))));
+
+        inv.setItem(SLOT_BJ_REFILL, button(Material.EXPERIENCE_BOTTLE, "練習チップを補充", NamedTextColor.GREEN, List.of(
+                LoungeTexts.lore("無料練習チップを初期値 (50,000) に補充します", NamedTextColor.GRAY))));
+
+        inv.setItem(SLOT_BJ_LEAVE, button(Material.IRON_DOOR, "テーブルから退席", NamedTextColor.YELLOW, List.of(
+                LoungeTexts.lore("着席中の席から離れます", NamedTextColor.GRAY))));
+
+        inv.setItem(SLOT_BJ_THEME, feltThemeButton(rec, isOwnerOrAdmin));
+        inv.setItem(SLOT_BJ_LAMP, lampButton(rec, isOwnerOrAdmin));
+        inv.setItem(SLOT_BJ_PICKUP, button(
+                Material.CHEST_MINECART,
+                "ブラックジャックテーブルを回収",
+                isOwnerOrAdmin ? NamedTextColor.RED : NamedTextColor.GRAY,
+                isOwnerOrAdmin
+                        ? List.of(LoungeTexts.lore("クリックで安全に撤去・回収", NamedTextColor.GRAY))
+                        : List.of(LoungeTexts.lore("所有者/管理者のみ回収可", NamedTextColor.RED))));
+
+        inv.setItem(SLOT_STATS, button(Material.WRITABLE_BOOK, "戦績＆ランキング", NamedTextColor.AQUA, List.of(
+                LoungeTexts.lore("クリックで自分の戦績と TOP 5 を表示", NamedTextColor.GRAY))));
+        inv.setItem(SLOT_PACK, button(Material.ITEM_FRAME, "3D パック再送信", NamedTextColor.GREEN, List.of(
+                LoungeTexts.lore("モデルが見えない場合に再配信", NamedTextColor.GRAY))));
+        inv.setItem(SLOT_CLOSE, button(Material.DARK_OAK_DOOR, "閉じる", NamedTextColor.RED, List.of()));
+
+        player.openInventory(inv);
+    }
+
     private static ItemStack rouletteSpotButton(
             Material mat, String spotId, PlayerSeat seat, long chipCoins, String unit, NamedTextColor color) {
         RouletteBetSpot spot = RouletteBetSpot.requireById(spotId);
@@ -1034,6 +1133,10 @@ public final class LoungeMenuGui implements Listener {
                                     + LoungeTexts.formatCoins(fSelf.rouletteBestPayoutMinor()) + ")",
                             NamedTextColor.GOLD));
                     selfLore.add(LoungeTexts.lore(
+                            "ブラックジャック: " + fSelf.blackjackWins() + "勝 / " + fSelf.blackjackHands()
+                                    + "ハンド (BJ: " + fSelf.blackjackNaturals() + "回)",
+                            NamedTextColor.AQUA));
+                    selfLore.add(LoungeTexts.lore(
                             "賭け収支: " + (fSelf.wagerNetMinor() >= 0 ? "+" : "")
                                     + LoungeTexts.formatCoins(fSelf.wagerNetMinor()),
                             fSelf.wagerNetMinor() >= 0 ? NamedTextColor.GOLD : NamedTextColor.RED));
@@ -1085,6 +1188,7 @@ public final class LoungeMenuGui implements Listener {
                 && !(holder instanceof CardMenuHolder)
                 && !(holder instanceof PokerMenuHolder)
                 && !(holder instanceof RouletteMenuHolder)
+                && !(holder instanceof BlackjackMenuHolder)
                 && !(holder instanceof StatsMenuHolder)) {
             return;
         }
@@ -1108,6 +1212,8 @@ public final class LoungeMenuGui implements Listener {
             handlePokerClick(player, pm.installId(), slot);
         } else if (holder instanceof RouletteMenuHolder rm) {
             handleRouletteClick(player, rm.installId(), slot);
+        } else if (holder instanceof BlackjackMenuHolder bjm) {
+            handleBlackjackClick(player, bjm.installId(), slot);
         } else if (holder instanceof StatsMenuHolder sm) {
             handleStatsClick(player, sm.returnInstallId(), slot);
         }
@@ -1121,6 +1227,7 @@ public final class LoungeMenuGui implements Listener {
                 || holder instanceof CardMenuHolder
                 || holder instanceof PokerMenuHolder
                 || holder instanceof RouletteMenuHolder
+                || holder instanceof BlackjackMenuHolder
                 || holder instanceof StatsMenuHolder) {
             event.setCancelled(true);
         }
@@ -1498,6 +1605,69 @@ public final class LoungeMenuGui implements Listener {
                 installationManager.pickup(player, installId, player.hasPermission("fugu.lounge.admin"));
             }
             default -> {}
+        }
+    }
+
+    private void handleBlackjackClick(Player player, String installId, int slot) {
+        if (slot == SLOT_CLOSE) {
+            player.closeInventory();
+            return;
+        }
+        if (slot == SLOT_STATS) {
+            openStatsMenu(player, installId);
+            return;
+        }
+        if (slot == SLOT_PACK) {
+            player.closeInventory();
+            if (!resourcePackService.enabled()) {
+                LoungeTexts.sendWarn(player, "現在 3D リソースパック配信は無効化されています。");
+            } else {
+                resourcePackService.sendTo(player);
+                LoungeTexts.sendSuccess(player, "3D リソースパックを再送信しました。");
+            }
+            return;
+        }
+        InstallationRecord rec = installationManager.get(installId).orElse(null);
+        if (rec == null) {
+            player.closeInventory();
+            LoungeTexts.sendError(player, "このブラックジャックテーブルはすでに撤去されています。");
+            return;
+        }
+        switch (slot) {
+            case SLOT_BJ_REFILL -> {
+                if (blackjackManager != null) {
+                    var res = blackjackManager.refillPracticeChips(player, installId);
+                    if (res.ok()) LoungeTexts.sendSuccess(player, res.messageJp());
+                    else LoungeTexts.sendWarn(player, res.messageJp());
+                }
+                openBlackjackMenu(player, rec);
+            }
+            case SLOT_BJ_LEAVE -> {
+                player.closeInventory();
+                if (blackjackManager != null) {
+                    var res = blackjackManager.leaveSeat(player, installId);
+                    if (res.ok()) LoungeTexts.sendInfo(player, res.messageJp());
+                    else LoungeTexts.sendWarn(player, res.messageJp());
+                }
+            }
+            case SLOT_BJ_THEME -> {
+                FeltTheme next = rec.feltTheme().next();
+                if (installationManager.updateTheme(player, installId, next)) {
+                    installationManager.get(installId).ifPresent(updated -> openBlackjackMenu(player, updated));
+                }
+            }
+            case SLOT_BJ_LAMP -> {
+                if (installationManager.toggleLamp(player, installId)) {
+                    installationManager.get(installId).ifPresent(updated -> openBlackjackMenu(player, updated));
+                }
+            }
+            case SLOT_BJ_PICKUP -> {
+                player.closeInventory();
+                boolean admin = player.hasPermission("fugu.lounge.admin");
+                installationManager.pickup(player, installId, admin);
+            }
+            default -> {
+            }
         }
     }
 
