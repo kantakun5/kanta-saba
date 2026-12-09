@@ -29,6 +29,9 @@ import dev.fugu.core.delivery.DeliveryCore;
 import dev.fugu.core.entitlement.EntitlementCore;
 import dev.fugu.core.migration.MigrationRunner;
 import dev.fugu.core.operation.OperationCoordinator;
+import dev.fugu.core.pay.PayIntentStore;
+import dev.fugu.core.pay.PayNotificationStore;
+import dev.fugu.core.player.PlayerDirectoryCore;
 import dev.fugu.core.difficulty.ServerDayCore;
 import dev.fugu.core.reward.DailyChallengeCore;
 import dev.fugu.core.reward.LoginRewardClaimCore;
@@ -58,6 +61,9 @@ public final class FuguCore implements AutoCloseable {
     private final DailyChallengeCore dailyChallenge;
     private final ServerDayCore serverDay;
     private final TraderStateCore traderState;
+    private final PlayerDirectoryCore playerDirectory;
+    private final PayIntentStore payIntents;
+    private final PayNotificationStore payNotifications;
     private final ControlPlaneService controlPlaneView;
 
     private FuguCore(SingleWriterSqliteEngine engine) {
@@ -84,6 +90,9 @@ public final class FuguCore implements AutoCloseable {
         this.dailyChallenge = new DailyChallengeCore(engine);
         this.serverDay = new ServerDayCore(engine);
         this.traderState = new TraderStateCore(engine);
+        this.playerDirectory = new PlayerDirectoryCore(engine);
+        this.payIntents = new PayIntentStore(engine);
+        this.payNotifications = new PayNotificationStore(engine);
         this.currencyCore.ensureFixtureCurrencyAndAccounts();
         this.priceOracleCore.ensureSeedCatalog();
         this.itemHoldingsCore.warmTrackedIds();
@@ -195,6 +204,21 @@ public final class FuguCore implements AutoCloseable {
 
     public TraderStateCore traderState() {
         return traderState;
+    }
+
+    /** Core-owned offline index (V15). Login/quit writers live in the Paper runtime. */
+    public PlayerDirectoryCore playerDirectory() {
+        return playerDirectory;
+    }
+
+    /** V16 pay intents. PayService lives in the Paper runtime; the store owns persistence. */
+    public PayIntentStore payIntents() {
+        return payIntents;
+    }
+
+    /** V16 pay notifications (at-most-once delivery, no TTL). */
+    public PayNotificationStore payNotifications() {
+        return payNotifications;
     }
 
     @Override

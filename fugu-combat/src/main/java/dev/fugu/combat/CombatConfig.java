@@ -109,6 +109,15 @@ public final class CombatConfig {
         return config().getBoolean("hunt.guaranteed-boss-skill", true);
     }
 
+    /**
+     * Whether the combat job name may be published to the server-side TAB (B-134 / B-215).
+     *
+     * <p>Read once at enable and kept in memory; the TAB snapshot must not re-read YAML.
+     */
+    public boolean tabClassVisible() {
+        return config().getBoolean("tab.class-visible", true);
+    }
+
     public String currencyId() {
         return config().getString("rewards.currency-id", "fugu_coin");
     }

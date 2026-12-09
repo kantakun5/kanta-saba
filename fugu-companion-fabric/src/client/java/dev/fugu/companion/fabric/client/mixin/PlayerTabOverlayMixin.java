@@ -1,27 +1,80 @@
 package dev.fugu.companion.fabric.client.mixin;
 
+import dev.fugu.companion.client.tab.TabRowRect;
 import dev.fugu.companion.client.ui.McUiPalette;
 import dev.fugu.companion.fabric.client.jukebox.JukeboxClientMod;
+import dev.fugu.companion.fabric.client.tab.TabRowSnapshotSource;
 import dev.fugu.jukebox.core.model.ListeningEntry;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.PlayerTabOverlay;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.scores.Objective;
+import net.minecraft.world.scores.Scoreboard;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Draws a Minecraft dark-stone chip (0xCC26262A + #555555 1px frame) with an 8x8 mini album cover
- * and an animated 8-bar non-neon warm mini-visualizer next to listening players in the TAB list.
+ * Coexists two TAB overlay features cleanly:
+ * <ol>
+ *   <li>Captures vanilla row rectangles for the B-215 Companion TAB overlay ({@link TabRowSnapshotSource}).
+ *   <li>Draws the FuguJukebox dark-stone listening chip with an 8x8 mini album cover and animated
+ *       8-bar warm mini-visualizer next to listening players in the TAB list.
+ * </ol>
  */
 @Mixin(PlayerTabOverlay.class)
-public abstract class PlayerTabOverlayMixin {
+public abstract class PlayerTabOverlayMixin implements TabRowSnapshotSource {
     private static final int CHIP_BG = 0xCC26262A;
     private static final int CHIP_BORDER = McUiPalette.PANEL_BEVEL_DARK;
+
+    @Unique private List<TabRowRect> fugu$rows = new ArrayList<>();
+
+    @Inject(method = "extractRenderState", at = @At("HEAD"), require = 0)
+    private void fugu$beginRows(
+            GuiGraphicsExtractor graphics,
+            int width,
+            Scoreboard scoreboard,
+            Objective objective,
+            CallbackInfo ci) {
+        fugu$rows = new ArrayList<>();
+    }
+
+    @Inject(method = "extractPingIcon", at = @At("HEAD"), require = 0)
+    private void fugu$captureRow(
+            GuiGraphicsExtractor graphics,
+            int columnWidth,
+            int x,
+            int y,
+            PlayerInfo info,
+            CallbackInfo ci) {
+        try {
+            Minecraft minecraft = Minecraft.getInstance();
+            boolean online =
+                    minecraft.getConnection() != null && minecraft.getConnection().onlineMode();
+            int rowX = x + (online ? 9 : 0);
+            var profile = info.getProfile();
+            if (profile == null || profile.id() == null) {
+                return;
+            }
+            String name = profile.name() == null ? "" : profile.name();
+            fugu$rows.add(new TabRowRect(profile.id(), name, name, rowX, y, columnWidth, 9));
+        } catch (Throwable ignored) {
+            // A capture failure must never break the HUD or the screen.
+        }
+    }
+
+    @Override
+    public List<TabRowRect> rows() {
+        return List.copyOf(fugu$rows);
+    }
 
     @Inject(method = "extractPingIcon", at = @At("TAIL"))
     private void fugu$extractJukeboxListeningChip(

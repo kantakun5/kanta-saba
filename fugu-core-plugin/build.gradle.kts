@@ -27,6 +27,8 @@ dependencies {
     testImplementation(libs.paper.api)
     testRuntimeOnly(libs.junit.platform.launcher)
     testCompileOnly(files(File(artifactsDir, "VaultUnlocked-2.20.2.jar")))
+    testCompileOnly(files(File(artifactsDir, "PlaceholderAPI-2.12.3.jar")))
+    testRuntimeOnly(files(File(artifactsDir, "PlaceholderAPI-2.12.3.jar")))
 }
 
 tasks.jar {

@@ -7,6 +7,11 @@ identity-kick-on-conflict: true
 # Presence cache (invisible → offline). Poll via DiscordSRV/JDA reflection.
 presence-ttl-seconds: 120
 presence-poll-seconds: 30
+# Per-player Discord presence publication. Default public; /discordstatus toggle opts out.
+# Only opted-out UUIDs are written, so a missing file means everyone is public.
+presence-privacy-file: presence-privacy.yml
+# VC column: read from the same poll through DiscordSRV/JDA. false → UNSUPPORTED (never "VC外").
+voice-state-enabled: true
 # Non-AI catch-up stub over in-process chat buffer.
 catchup-enabled: true
 catchup-max-lines: 20

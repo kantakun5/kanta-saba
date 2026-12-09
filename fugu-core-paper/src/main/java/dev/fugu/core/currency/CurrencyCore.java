@@ -525,19 +525,14 @@ public final class CurrencyCore implements CurrencyService {
             return PostingResult.error(FuguErrorCode.INVALID_ARGUMENT);
         }
         String reason = request.reason() == null ? "" : request.reason();
-        String payloadHash = Sha256.hexOfUtf8(
-                "transfer|"
-                        + request.idempotencyKey().value()
-                        + "|"
-                        + request.fromPlayerId().value()
-                        + "|"
-                        + request.toPlayerId().value()
-                        + "|"
-                        + request.amount().currencyId().value()
-                        + "|"
-                        + request.amount().amountMinor()
-                        + "|"
-                        + reason);
+        String payloadHash =
+                transferPayloadHash(
+                        request.idempotencyKey().value(),
+                        request.fromPlayerId().value(),
+                        request.toPlayerId().value(),
+                        request.amount().currencyId().value(),
+                        request.amount().amountMinor(),
+                        reason);
 
         PostingResult existing =
                 replayIfPresent(request.idempotencyKey().value(), payloadHash, OperationStatus.COMMITTED);
@@ -569,6 +564,68 @@ public final class CurrencyCore implements CurrencyService {
         scheduleBalanceCommitNotification(request.toPlayerId());
         return PostingResult.committed(operationId, false);
     }
+
+    /**
+     * Read-only operation lookup by idempotency key. Used by /pay to settle an UNKNOWN result
+     * without re-sending: it never inserts an operation, never creates an account and never moves
+     * money. A missing key means Core has no committed transfer with that key.
+     */
+    public java.util.Optional<OperationSnapshot> lookupOperation(String idempotencyKey) {
+        Objects.requireNonNull(idempotencyKey, "idempotencyKey");
+        return engine.submitAndJoin(
+                () -> {
+                    try (PreparedStatement ps =
+                            engine.connection()
+                                    .prepareStatement(
+                                            "SELECT operation_id, status, player_id, payload_hash"
+                                                    + " FROM operations WHERE idempotency_key = ?")) {
+                        ps.setString(1, idempotencyKey);
+                        try (ResultSet rs = ps.executeQuery()) {
+                            if (!rs.next()) {
+                                return java.util.Optional.empty();
+                            }
+                            return java.util.Optional.of(
+                                    new OperationSnapshot(
+                                            new OperationId(rs.getString("operation_id")),
+                                            OperationStatus.valueOf(rs.getString("status")),
+                                            rs.getString("player_id"),
+                                            rs.getString("payload_hash")));
+                        }
+                    }
+                });
+    }
+
+    /**
+     * The canonical payload hash for a peer transfer. Used to prove that an operation found by key
+     * really belongs to the same from/to/currency/amount/reason before treating an UNKNOWN result
+     * as committed.
+     */
+    public static String transferPayloadHash(
+            String idempotencyKey,
+            String fromPlayerId,
+            String toPlayerId,
+            String currencyId,
+            long amountMinor,
+            String reason) {
+        String safeReason = reason == null ? "" : reason;
+        return Sha256.hexOfUtf8(
+                "transfer|"
+                        + idempotencyKey
+                        + "|"
+                        + fromPlayerId
+                        + "|"
+                        + toPlayerId
+                        + "|"
+                        + currencyId
+                        + "|"
+                        + amountMinor
+                        + "|"
+                        + safeReason);
+    }
+
+    /** Point-in-time view of one operations row. Read-only. */
+    public record OperationSnapshot(
+            OperationId operationId, OperationStatus status, String playerId, String payloadHash) {}
 
     public void scheduleBalanceCommitNotification(PlayerId playerId) {
         Objects.requireNonNull(playerId, "playerId");

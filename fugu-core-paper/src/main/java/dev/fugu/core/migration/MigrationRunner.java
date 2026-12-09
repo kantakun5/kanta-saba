@@ -30,7 +30,12 @@ public final class MigrationRunner {
                     new Migration(
                             14,
                             "V14__trader_unlock_and_stock",
-                            "/db/migration/V14__trader_unlock_and_stock.sql"));
+                            "/db/migration/V14__trader_unlock_and_stock.sql"),
+                    new Migration(
+                            15,
+                            "V15__player_directory",
+                            "/db/migration/V15__player_directory.sql"),
+                    new Migration(16, "V16__pay", "/db/migration/V16__pay.sql"));
 
     private MigrationRunner() {}
 

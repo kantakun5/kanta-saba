@@ -55,7 +55,7 @@ class MigrationV2UpgradeTest {
                     ResultSet rs =
                             st.executeQuery("SELECT MAX(version) FROM schema_history")) {
                 assertTrue(rs.next());
-                assertEquals(14, rs.getInt(1));
+                assertEquals(16, rs.getInt(1));
             }
             try (Statement st = core.engine().connection().createStatement();
                     ResultSet rs =
@@ -85,6 +85,26 @@ class MigrationV2UpgradeTest {
                     ResultSet rs =
                             st.executeQuery(
                                     "SELECT name FROM sqlite_master WHERE type='table' AND name='item_holdings'")) {
+                assertTrue(rs.next());
+            }
+            // B-215 V15/V16: player_directory and pay tables are added without touching existing tables.
+            try (Statement st = core.engine().connection().createStatement();
+                    ResultSet rs =
+                            st.executeQuery(
+                                    "SELECT name FROM sqlite_master WHERE type='table' AND name='player_directory'")) {
+                assertTrue(rs.next());
+            }
+            assertEquals(0, core.playerDirectory().indexedCount());
+            try (Statement st = core.engine().connection().createStatement();
+                    ResultSet rs =
+                            st.executeQuery(
+                                    "SELECT name FROM sqlite_master WHERE type='table' AND name='pay_intent'")) {
+                assertTrue(rs.next());
+            }
+            try (Statement st = core.engine().connection().createStatement();
+                    ResultSet rs =
+                            st.executeQuery(
+                                    "SELECT name FROM sqlite_master WHERE type='table' AND name='pay_notification'")) {
                 assertTrue(rs.next());
             }
 
