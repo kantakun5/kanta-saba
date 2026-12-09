@@ -29,6 +29,7 @@ public final class LoungeItems {
             case CARD_TABLE -> "card_table";
             case POKER_TABLE -> "poker_table";
             case ROULETTE_TABLE -> "roulette_table";
+            case BLACKJACK_TABLE -> "blackjack_table";
         };
     }
 
@@ -40,6 +41,7 @@ public final class LoungeItems {
             case CARD_TABLE -> "card_table_item";
             case POKER_TABLE -> "poker_table_item";
             case ROULETTE_TABLE -> "roulette_table_item";
+            case BLACKJACK_TABLE -> "blackjack_table_item";
         };
     }
 
@@ -53,6 +55,7 @@ public final class LoungeItems {
             case "card_table", "card", "cards" -> Optional.of(LoungeType.CARD_TABLE);
             case "poker_table", "poker", "holdem" -> Optional.of(LoungeType.POKER_TABLE);
             case "roulette_table", "roulette", "rl" -> Optional.of(LoungeType.ROULETTE_TABLE);
+            case "blackjack_table", "blackjack", "bj" -> Optional.of(LoungeType.BLACKJACK_TABLE);
             default -> Optional.empty();
         };
     }
@@ -65,6 +68,7 @@ public final class LoungeItems {
             case CARD_TABLE -> Material.SPRUCE_SLAB;
             case POKER_TABLE -> Material.CRIMSON_SLAB;
             case ROULETTE_TABLE -> Material.MANGROVE_SLAB;
+            case BLACKJACK_TABLE -> Material.WARPED_SLAB;
         };
         ItemStack item = new ItemStack(material);
         ItemMeta meta = item.getItemMeta();
@@ -98,6 +102,11 @@ public final class LoungeItems {
                         LoungeTexts.lore("設置: 水平な床の上面を右クリック", NamedTextColor.AQUA),
                         LoungeTexts.lore("回収: Shift + 左クリック", NamedTextColor.YELLOW),
                         LoungeTexts.lore("操作: 右クリックでルーレットテーブルを開く", NamedTextColor.GREEN)));
+                case BLACKJACK_TABLE -> meta.lore(List.of(
+                        LoungeTexts.lore("3×2 本格ブラックジャック (6デッキ / S17 / 最大5人 / 練習切替可)", NamedTextColor.GRAY),
+                        LoungeTexts.lore("設置: 水平な床の上面を右クリック", NamedTextColor.AQUA),
+                        LoungeTexts.lore("回収: Shift + 左クリック / 設定: Shift + 右クリック", NamedTextColor.YELLOW),
+                        LoungeTexts.lore("操作: テーブル上の席・シュー・チップトレイを直接クリック", NamedTextColor.GREEN)));
             }
             item.setItemMeta(meta);
         }

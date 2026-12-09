@@ -89,7 +89,11 @@ public final class LoungeDatabase implements AutoCloseable {
           roulette_spins INTEGER NOT NULL DEFAULT 0,
           roulette_wins INTEGER NOT NULL DEFAULT 0,
           roulette_best_payout_minor INTEGER NOT NULL DEFAULT 0,
-          roulette_net_minor INTEGER NOT NULL DEFAULT 0)
+          roulette_net_minor INTEGER NOT NULL DEFAULT 0,
+          blackjack_hands INTEGER NOT NULL DEFAULT 0,
+          blackjack_wins INTEGER NOT NULL DEFAULT 0,
+          blackjack_naturals INTEGER NOT NULL DEFAULT 0,
+          blackjack_net_minor INTEGER NOT NULL DEFAULT 0)
         """,
         "CREATE INDEX lounge_stats_billiards ON lounge_stats(billiards_wins DESC, billiards_games ASC)",
         "CREATE INDEX lounge_stats_darts_cu ON lounge_stats(darts_best_countup DESC, darts_wins DESC)",
@@ -97,8 +101,17 @@ public final class LoungeDatabase implements AutoCloseable {
         "CREATE INDEX lounge_stats_cards ON lounge_stats(uno_wins DESC, card_games_played ASC)",
         "CREATE INDEX lounge_stats_poker ON lounge_stats(poker_wins DESC, poker_hands_won DESC)",
         "CREATE INDEX lounge_stats_roulette ON lounge_stats(roulette_wins DESC, roulette_spins ASC)",
+        "CREATE INDEX lounge_stats_blackjack ON lounge_stats(blackjack_wins DESC, blackjack_hands ASC)",
         """
         CREATE TABLE IF NOT EXISTS lounge_roulette_daily_wager(
+          player_uuid TEXT NOT NULL,
+          day_key TEXT NOT NULL,
+          wagered_minor INTEGER NOT NULL DEFAULT 0,
+          updated_at_ms INTEGER NOT NULL,
+          PRIMARY KEY(player_uuid, day_key))
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS lounge_blackjack_daily_wager(
           player_uuid TEXT NOT NULL,
           day_key TEXT NOT NULL,
           wagered_minor INTEGER NOT NULL DEFAULT 0,
@@ -175,7 +188,72 @@ public final class LoungeDatabase implements AutoCloseable {
             int rouletteSpins,
             int rouletteWins,
             long rouletteBestPayoutMinor,
-            long rouletteNetMinor) {
+            long rouletteNetMinor,
+            int blackjackHands,
+            int blackjackWins,
+            int blackjackNaturals,
+            long blackjackNetMinor) {
+        public StatsRecord(
+                UUID playerUuid,
+                String playerName,
+                int billiardsGames,
+                int billiardsWins,
+                int billiards8BallWins,
+                int billiards9BallWins,
+                int billiardsRunouts,
+                int dartsGames,
+                int dartsWins,
+                int dartsBestCountup,
+                int darts180Count,
+                int dartsBullsCount,
+                long wagerNetMinor,
+                long updatedAtMs,
+                int unoWins,
+                int daifugoWins,
+                int oldMaidWins,
+                int sevensWins,
+                int speedWins,
+                int pokerWins,
+                int pokerHandsWon,
+                int cardGamesPlayed,
+                long cardWagerNetMinor,
+                int rouletteSpins,
+                int rouletteWins,
+                long rouletteBestPayoutMinor,
+                long rouletteNetMinor) {
+            this(
+                    playerUuid,
+                    playerName,
+                    billiardsGames,
+                    billiardsWins,
+                    billiards8BallWins,
+                    billiards9BallWins,
+                    billiardsRunouts,
+                    dartsGames,
+                    dartsWins,
+                    dartsBestCountup,
+                    darts180Count,
+                    dartsBullsCount,
+                    wagerNetMinor,
+                    updatedAtMs,
+                    unoWins,
+                    daifugoWins,
+                    oldMaidWins,
+                    sevensWins,
+                    speedWins,
+                    pokerWins,
+                    pokerHandsWon,
+                    cardGamesPlayed,
+                    cardWagerNetMinor,
+                    rouletteSpins,
+                    rouletteWins,
+                    rouletteBestPayoutMinor,
+                    rouletteNetMinor,
+                    0,
+                    0,
+                    0,
+                    0L);
+        }
         public StatsRecord(
                 UUID playerUuid,
                 String playerName,
@@ -278,7 +356,8 @@ public final class LoungeDatabase implements AutoCloseable {
         SOURCE_REFUND,
         GROUP_TRANSFER,
         TREASURY_PAYOUT,
-        ROULETTE_PARTIAL_SETTLE
+        ROULETTE_PARTIAL_SETTLE,
+        BLACKJACK_PARTIAL_SETTLE
     }
 
     public record PendingOpRecord(
@@ -367,6 +446,7 @@ public final class LoungeDatabase implements AutoCloseable {
             } else {
                 ensureCardStatsColumns(conn);
                 ensureRouletteSchema(conn);
+                ensureBlackjackSchema(conn);
             }
             if (!integrityCheckConn(conn)) {
                 throw new IOException("lounge db integrity check failed: " + this.dbFile);
@@ -930,6 +1010,105 @@ public final class LoungeDatabase implements AutoCloseable {
         });
     }
 
+    public void recordBlackjackRound(
+            UUID playerUuid,
+            String playerName,
+            int handsPlayedDelta,
+            int handsWonDelta,
+            int naturalsDelta,
+            long netDeltaMinor,
+            long nowMs) throws IOException {
+        Objects.requireNonNull(playerUuid, "playerUuid");
+        String safeName = playerName == null || playerName.isBlank() ? playerUuid.toString() : playerName;
+        int safeHands = Math.max(0, handsPlayedDelta);
+        int safeWins = Math.max(0, handsWonDelta);
+        int safeNaturals = Math.max(0, naturalsDelta);
+        inWriteTransaction(conn -> {
+            String sql = """
+                    INSERT INTO lounge_stats(
+                      player_uuid, player_name, blackjack_hands, blackjack_wins,
+                      blackjack_naturals, blackjack_net_minor, wager_net_minor, updated_at_ms)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(player_uuid) DO UPDATE SET
+                      player_name = excluded.player_name,
+                      blackjack_hands = lounge_stats.blackjack_hands + excluded.blackjack_hands,
+                      blackjack_wins = lounge_stats.blackjack_wins + excluded.blackjack_wins,
+                      blackjack_naturals = lounge_stats.blackjack_naturals + excluded.blackjack_naturals,
+                      blackjack_net_minor = lounge_stats.blackjack_net_minor + excluded.blackjack_net_minor,
+                      wager_net_minor = lounge_stats.wager_net_minor + excluded.wager_net_minor,
+                      updated_at_ms = excluded.updated_at_ms
+                    """;
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, playerUuid.toString());
+                ps.setString(2, safeName);
+                ps.setInt(3, safeHands);
+                ps.setInt(4, safeWins);
+                ps.setInt(5, safeNaturals);
+                ps.setLong(6, netDeltaMinor);
+                ps.setLong(7, netDeltaMinor);
+                ps.setLong(8, nowMs);
+                ps.executeUpdate();
+            }
+            return null;
+        });
+    }
+
+    public List<StatsRecord> topByBlackjackWins(int limit) throws IOException {
+        int clamped = Math.max(1, Math.min(100, limit));
+        return inRead(conn -> {
+            String sql = "SELECT * FROM lounge_stats WHERE blackjack_hands > 0 ORDER BY blackjack_wins DESC, blackjack_hands ASC LIMIT ?";
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setInt(1, clamped);
+                try (ResultSet rs = ps.executeQuery()) {
+                    List<StatsRecord> out = new ArrayList<>();
+                    while (rs.next()) {
+                        out.add(readStats(rs));
+                    }
+                    return List.copyOf(out);
+                }
+            }
+        });
+    }
+
+    public long getBlackjackDailyWagerMinor(UUID playerUuid, String dayKey) throws IOException {
+        Objects.requireNonNull(playerUuid, "playerUuid");
+        Objects.requireNonNull(dayKey, "dayKey");
+        return inRead(conn -> {
+            String sql = "SELECT wagered_minor FROM lounge_blackjack_daily_wager WHERE player_uuid = ? AND day_key = ?";
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, playerUuid.toString());
+                ps.setString(2, dayKey);
+                try (ResultSet rs = ps.executeQuery()) {
+                    return rs.next() ? Math.max(0L, rs.getLong(1)) : 0L;
+                }
+            }
+        });
+    }
+
+    public void addBlackjackDailyWagerMinor(UUID playerUuid, String dayKey, long deltaMinor, long nowMs)
+            throws IOException {
+        Objects.requireNonNull(playerUuid, "playerUuid");
+        Objects.requireNonNull(dayKey, "dayKey");
+        inWriteTransaction(conn -> {
+            String sql = """
+                    INSERT INTO lounge_blackjack_daily_wager(player_uuid, day_key, wagered_minor, updated_at_ms)
+                    VALUES (?, ?, ?, ?)
+                    ON CONFLICT(player_uuid, day_key) DO UPDATE SET
+                      wagered_minor = MAX(0, lounge_blackjack_daily_wager.wagered_minor + ?),
+                      updated_at_ms = excluded.updated_at_ms
+                    """;
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, playerUuid.toString());
+                ps.setString(2, dayKey);
+                ps.setLong(3, Math.max(0L, deltaMinor));
+                ps.setLong(4, nowMs);
+                ps.setLong(5, deltaMinor);
+                ps.executeUpdate();
+            }
+            return null;
+        });
+    }
+
     // ---- Pending Ops (Crash-safe Escrow / Refund Recovery) ----
 
     public void upsertPendingOp(PendingOpRecord op) throws IOException {
@@ -1112,7 +1291,11 @@ public final class LoungeDatabase implements AutoCloseable {
                 rs.getInt("roulette_spins"),
                 rs.getInt("roulette_wins"),
                 rs.getLong("roulette_best_payout_minor"),
-                rs.getLong("roulette_net_minor"));
+                rs.getLong("roulette_net_minor"),
+                rs.getInt("blackjack_hands"),
+                rs.getInt("blackjack_wins"),
+                rs.getInt("blackjack_naturals"),
+                rs.getLong("blackjack_net_minor"));
     }
 
     private static PendingOpRecord readPendingOp(ResultSet rs) throws SQLException {
@@ -1252,6 +1435,59 @@ public final class LoungeDatabase implements AutoCloseable {
                 st.execute("CREATE INDEX IF NOT EXISTS lounge_stats_roulette ON lounge_stats(roulette_wins DESC, roulette_spins ASC)");
                 st.execute("""
                         CREATE TABLE IF NOT EXISTS lounge_roulette_daily_wager(
+                          player_uuid TEXT NOT NULL,
+                          day_key TEXT NOT NULL,
+                          wagered_minor INTEGER NOT NULL DEFAULT 0,
+                          updated_at_ms INTEGER NOT NULL,
+                          PRIMARY KEY(player_uuid, day_key))
+                        """);
+                st.execute("COMMIT");
+            }
+            committed = true;
+        } catch (SQLException | RuntimeException ex) {
+            if (!committed) {
+                try (Statement st = conn.createStatement()) {
+                    st.execute("ROLLBACK");
+                } catch (SQLException ignored) {
+                }
+            }
+            throw ex;
+        }
+    }
+
+    private static void ensureBlackjackSchema(Connection conn) throws SQLException {
+        Set<String> existing = new HashSet<>();
+        try (Statement st = conn.createStatement();
+                ResultSet rs = st.executeQuery("PRAGMA table_info(lounge_stats)")) {
+            while (rs.next()) {
+                String col = rs.getString("name");
+                if (col != null) {
+                    existing.add(col.toLowerCase(java.util.Locale.ROOT));
+                }
+            }
+        }
+        String[] blackjackColumns = {
+            "blackjack_hands",
+            "blackjack_wins",
+            "blackjack_naturals",
+            "blackjack_net_minor"
+        };
+        List<String> missing = new ArrayList<>();
+        for (String col : blackjackColumns) {
+            if (!existing.contains(col)) {
+                missing.add(col);
+            }
+        }
+        boolean committed = false;
+        try {
+            try (Statement st = conn.createStatement()) {
+                st.execute("BEGIN IMMEDIATE");
+                for (String col : missing) {
+                    st.execute("ALTER TABLE lounge_stats ADD COLUMN " + col + " INTEGER NOT NULL DEFAULT 0");
+                }
+                st.execute("CREATE INDEX IF NOT EXISTS lounge_stats_blackjack ON lounge_stats(blackjack_wins DESC, blackjack_hands ASC)");
+                st.execute("""
+                        CREATE TABLE IF NOT EXISTS lounge_blackjack_daily_wager(
                           player_uuid TEXT NOT NULL,
                           day_key TEXT NOT NULL,
                           wagered_minor INTEGER NOT NULL DEFAULT 0,

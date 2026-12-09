@@ -2,6 +2,7 @@ package dev.fugu.lounge;
 
 import dev.fugu.lounge.billiards.BilliardManager;
 import dev.fugu.lounge.billiards.BilliardSession;
+import dev.fugu.lounge.blackjack.BlackjackManager;
 import dev.fugu.lounge.cards.CardGameManager;
 import dev.fugu.lounge.cards.CardGameSession;
 import dev.fugu.lounge.companion.LoungeCompanionBridge;
@@ -58,6 +59,7 @@ public final class LoungeProtectionListener implements Listener {
     private final DartManager dartManager;
     private final CardGameManager cardGameManager;
     private final RouletteManager rouletteManager;
+    private final BlackjackManager blackjackManager;
     private final LoungeMenuGui menuGui;
     private final LoungeCompanionBridge companionBridge;
     private volatile RouletteCompanionBridge rouletteCompanionBridge;
@@ -85,12 +87,27 @@ public final class LoungeProtectionListener implements Listener {
             LoungeMenuGui menuGui,
             LoungeCompanionBridge companionBridge,
             LoungeResourcePackService resourcePackService) {
+        this(plugin, installationManager, billiardManager, dartManager, cardGameManager, rouletteManager, null, menuGui, companionBridge, resourcePackService);
+    }
+
+    public LoungeProtectionListener(
+            JavaPlugin plugin,
+            LoungeInstallationManager installationManager,
+            BilliardManager billiardManager,
+            DartManager dartManager,
+            CardGameManager cardGameManager,
+            RouletteManager rouletteManager,
+            BlackjackManager blackjackManager,
+            LoungeMenuGui menuGui,
+            LoungeCompanionBridge companionBridge,
+            LoungeResourcePackService resourcePackService) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.installationManager = Objects.requireNonNull(installationManager, "installationManager");
         this.billiardManager = Objects.requireNonNull(billiardManager, "billiardManager");
         this.dartManager = Objects.requireNonNull(dartManager, "dartManager");
         this.cardGameManager = Objects.requireNonNull(cardGameManager, "cardGameManager");
         this.rouletteManager = rouletteManager;
+        this.blackjackManager = blackjackManager;
         this.menuGui = Objects.requireNonNull(menuGui, "menuGui");
         this.companionBridge = Objects.requireNonNull(companionBridge, "companionBridge");
         this.resourcePackService = Objects.requireNonNull(resourcePackService, "resourcePackService");
@@ -246,6 +263,11 @@ public final class LoungeProtectionListener implements Listener {
             case DARTS -> dartManager.handleInteractEntity(player, installId, true);
             case CARD_TABLE, POKER_TABLE -> cardGameManager.handleInteractEntity(player, installId, true);
             case ROULETTE_TABLE -> LoungeTexts.sendInfo(player, "右クリックでルーレットメニューを開きます (回収は Shift+左クリック)。");
+            case BLACKJACK_TABLE -> {
+                if (blackjackManager != null) {
+                    blackjackManager.handleWorldInteract(player, rec, false);
+                }
+            }
         }
     }
 
@@ -298,6 +320,14 @@ public final class LoungeProtectionListener implements Listener {
                 return;
             }
             menuGui.openForInstallation(player, rec);
+            return;
+        }
+        if (rec.type() == LoungeType.BLACKJACK_TABLE) {
+            if (player.isSneaking() || blackjackManager == null) {
+                menuGui.openForInstallation(player, rec);
+                return;
+            }
+            blackjackManager.handleWorldInteract(player, rec, true);
             return;
         }
         if (companionBridge.shouldUseCompanionUi(player) && companionBridge.openForPlayer(player, rec)) {
@@ -359,6 +389,9 @@ public final class LoungeProtectionListener implements Listener {
         if (rouletteManager != null) {
             rouletteManager.handlePlayerJoin(player);
         }
+        if (blackjackManager != null) {
+            blackjackManager.handlePlayerJoin(player);
+        }
         companionBridge.handlePlayerJoin(player);
         resourcePackService.sendTo(player);
     }
@@ -371,6 +404,9 @@ public final class LoungeProtectionListener implements Listener {
         cardGameManager.handlePlayerQuit(playerId);
         if (rouletteManager != null) {
             rouletteManager.handlePlayerQuit(playerId);
+        }
+        if (blackjackManager != null) {
+            blackjackManager.handlePlayerQuit(playerId);
         }
         installationManager.handlePlayerQuit(playerId);
         menuGui.handlePlayerQuit(playerId);
