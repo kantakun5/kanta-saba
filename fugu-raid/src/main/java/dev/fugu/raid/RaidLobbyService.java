@@ -8,6 +8,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 import org.bukkit.Bukkit;
@@ -30,10 +31,20 @@ public final class RaidLobbyService {
         INVALID_INPUT
     }
 
+    public record PendingInvite(
+            UUID leaderId,
+            String leaderName,
+            RaidTier tier,
+            int memberCount,
+            int maxMembers,
+            long expiresInSeconds) {}
+
     private final LongSupplier nanoClock;
     private final Map<UUID, RaidParty> partyByMember = new ConcurrentHashMap<>();
     private final Map<UUID, RaidTier> soloPreferredTier = new ConcurrentHashMap<>();
     private volatile Consumer<UUID> guiRefreshHook;
+    private final CopyOnWriteArrayList<Consumer<UUID>> extraGuiRefreshHooks =
+            new CopyOnWriteArrayList<>();
 
     public RaidLobbyService() {
         this(System::nanoTime);
@@ -45,6 +56,12 @@ public final class RaidLobbyService {
 
     public void bindGuiRefreshHook(Consumer<UUID> guiRefreshHook) {
         this.guiRefreshHook = guiRefreshHook;
+    }
+
+    public void addGuiRefreshHook(Consumer<UUID> guiRefreshHook) {
+        if (guiRefreshHook != null) {
+            extraGuiRefreshHooks.addIfAbsent(guiRefreshHook);
+        }
     }
 
     public RaidParty partyOf(UUID playerId) {
@@ -114,7 +131,45 @@ public final class RaidLobbyService {
         if (!party.invite(targetId, nanoClock.getAsLong())) {
             return ActionOutcome.PARTY_FULL;
         }
+        notifyRefresh(List.of(leaderId, targetId));
         return ActionOutcome.SUCCESS;
+    }
+
+    public boolean isInvited(UUID leaderId, UUID targetId) {
+        if (leaderId == null || targetId == null) {
+            return false;
+        }
+        RaidParty party = partyByMember.get(leaderId);
+        if (party == null || !party.isLeader(leaderId)) {
+            return false;
+        }
+        return party.hasValidInvite(targetId, nanoClock.getAsLong());
+    }
+
+    public List<PendingInvite> incomingInvitesFor(UUID targetId) {
+        if (targetId == null) {
+            return List.of();
+        }
+        long now = nanoClock.getAsLong();
+        Set<RaidParty> uniqueParties = new LinkedHashSet<>(partyByMember.values());
+        List<PendingInvite> out = new ArrayList<>();
+        for (RaidParty party : uniqueParties) {
+            if (!party.isFull()
+                    && !party.isMember(targetId)
+                    && party.hasValidInvite(targetId, now)) {
+                UUID leaderId = party.leader();
+                long remSec = party.remainingInviteSeconds(targetId, now);
+                out.add(
+                        new PendingInvite(
+                                leaderId,
+                                resolvePlayerName(leaderId),
+                                party.selectedTier(),
+                                party.memberCount(),
+                                RaidParty.MAX_MEMBERS,
+                                remSec));
+            }
+        }
+        return List.copyOf(out);
     }
 
     public ActionOutcome joinParty(UUID joinerId, UUID leaderId) {
@@ -238,13 +293,19 @@ public final class RaidLobbyService {
     }
 
     private void notifyRefresh(Iterable<UUID> targets) {
-        Consumer<UUID> hook = guiRefreshHook;
-        if (hook == null || targets == null) {
+        if (targets == null) {
             return;
         }
+        Consumer<UUID> primary = guiRefreshHook;
         for (UUID id : targets) {
-            if (id != null) {
-                hook.accept(id);
+            if (id == null) {
+                continue;
+            }
+            if (primary != null) {
+                primary.accept(id);
+            }
+            for (Consumer<UUID> extra : extraGuiRefreshHooks) {
+                extra.accept(id);
             }
         }
     }
