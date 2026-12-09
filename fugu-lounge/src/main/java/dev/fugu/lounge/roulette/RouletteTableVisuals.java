@@ -7,7 +7,9 @@ import dev.fugu.lounge.core.LoungeGeometry.Facing;
 import dev.fugu.lounge.core.LoungeGeometry.Vec3;
 import dev.fugu.lounge.db.LoungeDatabase.InstallationRecord;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
@@ -47,11 +49,15 @@ public final class RouletteTableVisuals {
     public static final double CHIPS_LOCAL_X = 0.55;
     public static final double CHIPS_LOCAL_Z = 0.49;
     public static final float CHIPS_SCALE = 0.75f;
+    public static final int MAX_SPOT_CHIP_DISPLAYS = 24;
+    public static final float SPOT_CHIP_SCALE = 0.34f;
 
     private static final Color STATUS_BG_COLOR = Color.fromARGB(155, 28, 22, 16);
     private static final Vector3f ZERO_VEC = new Vector3f(0f, 0f, 0f);
     private static final Vector3f UNIT_SCALE = new Vector3f(1f, 1f, 1f);
     private static final Vector3f CHIPS_SCALE_VEC = new Vector3f(CHIPS_SCALE, CHIPS_SCALE, CHIPS_SCALE);
+    private static final Vector3f SPOT_CHIP_SCALE_VEC =
+            new Vector3f(SPOT_CHIP_SCALE, SPOT_CHIP_SCALE, SPOT_CHIP_SCALE);
     private static final Quaternionf IDENTITY_QUAT = new Quaternionf();
 
     private final String installId;
@@ -65,6 +71,7 @@ public final class RouletteTableVisuals {
     private ItemDisplay wheelBallDisplay;
     private ItemDisplay dollyDisplay;
     private ItemDisplay chipsDisplay;
+    private final List<ItemDisplay> spotChipDisplays = new ArrayList<>(MAX_SPOT_CHIP_DISPLAYS);
     private final List<Interaction> hitboxes = new ArrayList<>(3);
 
     public RouletteTableVisuals(InstallationRecord record) {
@@ -159,7 +166,7 @@ public final class RouletteTableVisuals {
                 tagEntity(inter, "hit_" + idx);
                 inter.setPersistent(false);
                 inter.setInvulnerable(true);
-                inter.setInteractionWidth(1.15f);
+                inter.setInteractionWidth(1.55f);
                 inter.setInteractionHeight(0.98f);
                 inter.setResponsive(true);
             });
@@ -182,6 +189,9 @@ public final class RouletteTableVisuals {
         removeIfValid(wheelBallDisplay);
         removeIfValid(dollyDisplay);
         removeIfValid(chipsDisplay);
+        for (ItemDisplay spotChip : spotChipDisplays) {
+            removeIfValid(spotChip);
+        }
         for (Interaction inter : hitboxes) {
             removeIfValid(inter);
         }
@@ -200,33 +210,47 @@ public final class RouletteTableVisuals {
     }
 
     public void syncProps(long activeTotalBetUnits, int winningNumber) {
+        syncProps(null, activeTotalBetUnits, winningNumber);
+    }
+
+    public void syncProps(Map<String, Long> spotTotals, long activeTotalBetUnits, int winningNumber) {
         World world = Bukkit.getServer() == null ? null : Bukkit.getWorld(record.world());
         if (world == null) {
             return;
         }
         float modelYaw = record.facing().opposite().yawDegrees();
 
-        if (activeTotalBetUnits > 0L) {
-            String chipModel = chipModelForAmount(activeTotalBetUnits);
-            if (chipsDisplay == null || !chipsDisplay.isValid()) {
-                Location loc = toLocation(
-                        world,
-                        LoungeGeometry.rouletteLocalToWorld(record.origin(), record.facing(), CHIPS_LOCAL_X, 0.0, CHIPS_LOCAL_Z),
-                        modelYaw,
-                        0f);
-                chipsDisplay = world.spawn(loc, ItemDisplay.class, d -> {
-                    configureDisplayBase(d, "roulette_chips");
-                    d.setItemStack(modelItem(Material.GOLD_NUGGET, chipModel));
-                    d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
-                    d.setTransformation(new Transformation(ZERO_VEC, IDENTITY_QUAT, CHIPS_SCALE_VEC, IDENTITY_QUAT));
-                });
-            } else {
-                chipsDisplay.setItemStack(modelItem(Material.GOLD_NUGGET, chipModel));
-                chipsDisplay.setTransformation(new Transformation(ZERO_VEC, IDENTITY_QUAT, CHIPS_SCALE_VEC, IDENTITY_QUAT));
-            }
-        } else {
+        List<Map.Entry<String, Long>> activeSpots = collectTopBetSpots(spotTotals);
+        if (!activeSpots.isEmpty()) {
             removeIfValid(chipsDisplay);
             chipsDisplay = null;
+            syncSpotChipDisplays(world, modelYaw, activeSpots);
+        } else {
+            clearSpotChipDisplays();
+            if (spotTotals == null && activeTotalBetUnits > 0L) {
+                String chipModel = chipModelForAmount(activeTotalBetUnits);
+                if (chipsDisplay == null || !chipsDisplay.isValid()) {
+                    Location loc = toLocation(
+                            world,
+                            LoungeGeometry.rouletteLocalToWorld(
+                                    record.origin(), record.facing(), CHIPS_LOCAL_X, 0.0, CHIPS_LOCAL_Z),
+                            modelYaw,
+                            0f);
+                    chipsDisplay = world.spawn(loc, ItemDisplay.class, d -> {
+                        configureDisplayBase(d, "roulette_chips");
+                        d.setItemStack(modelItem(Material.GOLD_NUGGET, chipModel));
+                        d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
+                        d.setTransformation(new Transformation(ZERO_VEC, IDENTITY_QUAT, CHIPS_SCALE_VEC, IDENTITY_QUAT));
+                    });
+                } else {
+                    chipsDisplay.setItemStack(modelItem(Material.GOLD_NUGGET, chipModel));
+                    chipsDisplay.setTransformation(
+                            new Transformation(ZERO_VEC, IDENTITY_QUAT, CHIPS_SCALE_VEC, IDENTITY_QUAT));
+                }
+            } else {
+                removeIfValid(chipsDisplay);
+                chipsDisplay = null;
+            }
         }
 
         if (RouletteWheel.isValidPocket(winningNumber)) {
@@ -252,6 +276,82 @@ public final class RouletteTableVisuals {
             removeIfValid(dollyDisplay);
             dollyDisplay = null;
         }
+    }
+
+    private static List<Map.Entry<String, Long>> collectTopBetSpots(Map<String, Long> spotTotals) {
+        if (spotTotals == null || spotTotals.isEmpty()) {
+            return List.of();
+        }
+        List<Map.Entry<String, Long>> filtered = new ArrayList<>(spotTotals.size());
+        for (Map.Entry<String, Long> entry : spotTotals.entrySet()) {
+            if (entry.getKey() != null
+                    && !entry.getKey().isBlank()
+                    && entry.getValue() != null
+                    && entry.getValue() > 0L) {
+                filtered.add(entry);
+            }
+        }
+        if (filtered.isEmpty()) {
+            return List.of();
+        }
+        filtered.sort(Comparator.comparingLong((Map.Entry<String, Long> e) -> e.getValue())
+                .reversed()
+                .thenComparing(Map.Entry::getKey));
+        if (filtered.size() > MAX_SPOT_CHIP_DISPLAYS) {
+            return filtered.subList(0, MAX_SPOT_CHIP_DISPLAYS);
+        }
+        return filtered;
+    }
+
+    private void syncSpotChipDisplays(World world, float modelYaw, List<Map.Entry<String, Long>> activeSpots) {
+        int count = activeSpots.size();
+        for (int i = 0; i < count; i++) {
+            final int idx = i;
+            Map.Entry<String, Long> entry = activeSpots.get(i);
+            Vec3 localPos = RouletteWorldGeometry.spotLocalPos(entry.getKey());
+            Location loc = toLocation(
+                    world,
+                    LoungeGeometry.rouletteLocalToWorld(
+                            record.origin(), record.facing(), localPos.x(), localPos.y(), localPos.z()),
+                    modelYaw,
+                    0f);
+            String chipModel = chipModelForAmount(entry.getValue());
+            String partTag = "roulette_spot_chip_" + idx;
+
+            ItemDisplay existing = i < spotChipDisplays.size() ? spotChipDisplays.get(i) : null;
+            if (existing == null || !existing.isValid()) {
+                ItemDisplay spawned = world.spawn(loc, ItemDisplay.class, d -> {
+                    configureDisplayBase(d, partTag);
+                    d.setItemStack(modelItem(Material.GOLD_NUGGET, chipModel));
+                    d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
+                    d.setTeleportDuration(1);
+                    d.setTransformation(
+                            new Transformation(ZERO_VEC, IDENTITY_QUAT, SPOT_CHIP_SCALE_VEC, IDENTITY_QUAT));
+                });
+                if (i < spotChipDisplays.size()) {
+                    spotChipDisplays.set(i, spawned);
+                } else {
+                    spotChipDisplays.add(spawned);
+                }
+            } else {
+                tagEntity(existing, partTag);
+                existing.teleport(loc);
+                existing.setItemStack(modelItem(Material.GOLD_NUGGET, chipModel));
+                existing.setTransformation(
+                        new Transformation(ZERO_VEC, IDENTITY_QUAT, SPOT_CHIP_SCALE_VEC, IDENTITY_QUAT));
+            }
+        }
+
+        for (int i = spotChipDisplays.size() - 1; i >= count; i--) {
+            removeIfValid(spotChipDisplays.remove(i));
+        }
+    }
+
+    private void clearSpotChipDisplays() {
+        for (ItemDisplay spotChip : spotChipDisplays) {
+            removeIfValid(spotChip);
+        }
+        spotChipDisplays.clear();
     }
 
     /**
@@ -398,6 +498,7 @@ public final class RouletteTableVisuals {
         wheelBallDisplay = null;
         dollyDisplay = null;
         chipsDisplay = null;
+        spotChipDisplays.clear();
         hitboxes.clear();
     }
 

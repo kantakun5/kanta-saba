@@ -2,6 +2,8 @@ package dev.fugu.lounge.roulette;
 
 import dev.fugu.lounge.LoungeTexts;
 import dev.fugu.lounge.core.LoungeConfig;
+import dev.fugu.lounge.core.LoungeGeometry;
+import dev.fugu.lounge.core.LoungeGeometry.Vec3;
 import dev.fugu.lounge.db.LoungeDatabase;
 import dev.fugu.lounge.db.LoungeDatabase.InstallationRecord;
 import dev.fugu.lounge.db.LoungeDatabase.PendingOpKind;
@@ -18,11 +20,14 @@ import dev.fugu.lounge.roulette.RouletteTableEngine.SpinPlayerSettlement;
 import dev.fugu.lounge.roulette.RouletteWireCodec.RouletteSeatView;
 import dev.fugu.lounge.roulette.RouletteWireCodec.SpotBetView;
 import dev.fugu.lounge.roulette.RouletteWireCodec.WireSnapshot;
+import dev.fugu.lounge.roulette.RouletteWorldGeometry.AimResult;
+import dev.fugu.lounge.roulette.RouletteWorldGeometry.HitZone;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -40,12 +45,14 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
+import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
@@ -53,6 +60,7 @@ import org.bukkit.SoundCategory;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.util.Vector;
 
 /**
  * Coordinates all 3x2 European Roulette tables, up to 6 concurrent seats per table,
@@ -64,6 +72,11 @@ public final class RouletteManager {
     public static final String WIN_TRANSFER_REASON = "lounge_roulette_win";
     public static final String PARTIAL_TRANSFER_REASON = "lounge_roulette_partial";
     public static final ZoneId JST = ZoneId.of("Asia/Tokyo");
+    public static final long[] CHIP_DENOMINATIONS = {100L, 500L, 1_000L, 5_000L, 10_000L};
+
+    private static final double WORLD_AIM_REACH_METERS = 5.0;
+    private static final double WORLD_AIM_COARSE_RADIUS_SQ = 6.8 * 6.8;
+    private static final long AIM_ACTION_BAR_SUPPRESS_MS = 1_800L;
 
     private static final double OUTER_TRACK_METERS = 0.36;
     private static final double POCKET_RADIUS_METERS = 0.193;
@@ -76,6 +89,8 @@ public final class RouletteManager {
             new Particle.DustOptions(Color.fromRGB(244, 211, 94), 0.9f);
 
     private record ActiveHold(UUID settlementOpUuid, String holdOpId, long stakeMinor, String dayKey) {}
+
+    private record CachedTableAimEntry(InstallationRecord record, Vec3 center) {}
 
     public static final class TableRuntime {
         private InstallationRecord record;
@@ -130,17 +145,23 @@ public final class RouletteManager {
 
     private final Map<String, RouletteTableVisuals> visualsByInstall = new HashMap<>();
     private final Map<String, TableRuntime> runtimesByInstall = new HashMap<>();
+    private final Map<String, CachedTableAimEntry> aimTablesByInstall = new HashMap<>();
+    private final Map<String, Map<String, CachedTableAimEntry>> aimTablesByWorld = new HashMap<>();
     private final Map<UUID, String> playerToInstall = new HashMap<>();
 
     private final Map<UUID, Long> cachedRealBalanceMinor = new ConcurrentHashMap<>();
     private final Map<UUID, Long> cachedDailyWagerMinor = new ConcurrentHashMap<>();
     private final Map<UUID, String> cachedDailyDayKey = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> selectedChipCoinsByPlayer = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> aimActionBarSuppressUntilMs = new ConcurrentHashMap<>();
     private final Map<UUID, AtomicInteger> bannerSeqByPlayer = new ConcurrentHashMap<>();
     private final Set<UUID> settlingPlayers = ConcurrentHashMap.newKeySet();
     private final Set<UUID> orphanScanInFlight = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Long> reservedTreasuryByRound = new ConcurrentHashMap<>();
     private final Map<UUID, AtomicInteger> activeSettlementsByRound = new ConcurrentHashMap<>();
     private final Set<CompletableFuture<?>> inFlightFutures = ConcurrentHashMap.newKeySet();
+
+    private int aimTickCounter = 0;
 
     private volatile Predicate<UUID> externalMatchCheck = id -> false;
     private volatile Consumer<String> onTableUpdated = id -> {};
@@ -203,9 +224,10 @@ public final class RouletteManager {
         if (rt != null) {
             long totalBets = totalStagedBetUnits(rt.engine);
             int winNum = rt.engine.phase() == Phase.RESULT ? rt.engine.activeWinningNumber() : -1;
-            vis.syncProps(totalBets, winNum);
+            vis.syncProps(aggregateSpotTotals(rt.engine), totalBets, winNum);
         }
         visualsByInstall.put(rec.id(), vis);
+        upsertAimTableCache(rec);
     }
 
     public void despawnVisuals(String installId) {
@@ -220,6 +242,7 @@ public final class RouletteManager {
         if (vis != null) {
             vis.despawn();
         }
+        removeAimTableCache(installId);
     }
 
     public void refreshVisuals(InstallationRecord updated) {
@@ -234,8 +257,9 @@ public final class RouletteManager {
             if (rt != null) {
                 long totalBets = totalStagedBetUnits(rt.engine);
                 int winNum = rt.engine.phase() == Phase.RESULT ? rt.engine.activeWinningNumber() : -1;
-                vis.syncProps(totalBets, winNum);
+                vis.syncProps(aggregateSpotTotals(rt.engine), totalBets, winNum);
             }
+            upsertAimTableCache(updated);
         } else {
             spawnVisuals(updated);
         }
@@ -293,6 +317,8 @@ public final class RouletteManager {
         cachedRealBalanceMinor.remove(playerId);
         cachedDailyWagerMinor.remove(playerId);
         cachedDailyDayKey.remove(playerId);
+        selectedChipCoinsByPlayer.remove(playerId);
+        aimActionBarSuppressUntilMs.remove(playerId);
         bannerSeqByPlayer.remove(playerId);
 
         String installId = playerToInstall.get(playerId);
@@ -411,6 +437,203 @@ public final class RouletteManager {
         return ids;
     }
 
+    // ---- World Direct Interaction & Chip Denomination ----
+
+    public long selectedChipCoins(UUID playerId) {
+        if (playerId == null) {
+            return CHIP_DENOMINATIONS[0];
+        }
+        return selectedChipCoinsByPlayer.getOrDefault(playerId, CHIP_DENOMINATIONS[0]);
+    }
+
+    public long cycleChipDenomination(UUID playerId) {
+        if (playerId == null) {
+            return CHIP_DENOMINATIONS[0];
+        }
+        long current = selectedChipCoins(playerId);
+        int idx = 0;
+        for (int i = 0; i < CHIP_DENOMINATIONS.length; i++) {
+            if (CHIP_DENOMINATIONS[i] == current) {
+                idx = i;
+                break;
+            }
+        }
+        long next = CHIP_DENOMINATIONS[(idx + 1) % CHIP_DENOMINATIONS.length];
+        selectedChipCoinsByPlayer.put(playerId, next);
+        return next;
+    }
+
+    public boolean handleWorldInteract(Player player, InstallationRecord rec, boolean isLeftClick) {
+        if (player == null || rec == null) {
+            return false;
+        }
+        Location eyeLoc = player.getEyeLocation();
+        if (eyeLoc == null) {
+            return false;
+        }
+        Vector dirVec = eyeLoc.getDirection();
+        Vec3 eye = new Vec3(eyeLoc.getX(), eyeLoc.getY(), eyeLoc.getZ());
+        Vec3 dir = new Vec3(dirVec.getX(), dirVec.getY(), dirVec.getZ());
+        AimResult aim = RouletteWorldGeometry.raycastTable(rec, eye, dir);
+        return handleWorldInteractWithAim(player, rec, aim, isLeftClick);
+    }
+
+    boolean handleWorldInteractWithAim(
+            Player player, InstallationRecord rec, AimResult aim, boolean isLeftClick) {
+        if (player == null || rec == null) {
+            return false;
+        }
+        UUID playerId = player.getUniqueId();
+        String existingInstall = playerToInstall.get(playerId);
+        if (existingInstall != null && !existingInstall.equals(rec.id())) {
+            sendWorldInteractActionBar(player, Component.text(
+                    "別のルーレットテーブルに着席中です (先に退席してください)。", NamedTextColor.RED));
+            playPlayerSound(player, () -> Sound.BLOCK_NOTE_BLOCK_BASS, 0.5f, 0.8f);
+            return true;
+        }
+
+        HitZone zone = aim == null ? HitZone.NONE : aim.zone();
+        RouletteBetSpot spot = aim == null ? null : aim.spot();
+        TableRuntime existingRt = runtimesByInstall.get(rec.id());
+        PlayerSeat existingSeat = existingRt != null ? existingRt.engine.seat(playerId).orElse(null) : null;
+
+        if (!isLeftClick) {
+            switch (zone) {
+                case FELT -> {
+                    if (spot == null) {
+                        sendWorldInteractActionBar(player, Component.text(
+                                "ラシャを狙って右クリックでベット / Shift+右クリックでテーブル設定", NamedTextColor.YELLOW));
+                        return true;
+                    }
+                    if (existingSeat == null) {
+                        ActionResult seatRes = seatOrOpen(player, rec, true);
+                        if (!seatRes.ok()) {
+                            sendWorldInteractActionBar(player, Component.text(seatRes.messageJp(), NamedTextColor.RED));
+                            playPlayerSound(player, () -> Sound.BLOCK_NOTE_BLOCK_BASS, 0.5f, 0.8f);
+                            return true;
+                        }
+                    }
+                    long chip = selectedChipCoins(playerId);
+                    ActionResult betRes = placeBet(player, rec.id(), spot.id(), chip);
+                    if (betRes.ok()) {
+                        sendWorldInteractActionBar(player, Component.text(
+                                betRes.messageJp() + " (チップ:" + chip + "C)", NamedTextColor.GREEN));
+                    } else {
+                        sendWorldInteractActionBar(player, Component.text(betRes.messageJp(), NamedTextColor.RED));
+                        playPlayerSound(player, () -> Sound.BLOCK_NOTE_BLOCK_BASS, 0.5f, 0.8f);
+                    }
+                }
+                case WHEEL -> {
+                    if (existingSeat == null) {
+                        ActionResult seatRes = seatOrOpen(player, rec, true);
+                        if (!seatRes.ok()) {
+                            sendWorldInteractActionBar(player, Component.text(seatRes.messageJp(), NamedTextColor.RED));
+                            playPlayerSound(player, () -> Sound.BLOCK_NOTE_BLOCK_BASS, 0.5f, 0.8f);
+                            return true;
+                        }
+                        sendWorldInteractActionBar(player, Component.text(
+                                "無料練習モードで着席 — ホイール右クリックでスピン開始、ラシャ右クリックでベットできます",
+                                NamedTextColor.AQUA));
+                        playPlayerSound(player, () -> Sound.UI_BUTTON_CLICK, 0.55f, 1.2f);
+                    } else {
+                        ActionResult spinRes = spin(player, rec.id());
+                        if (spinRes.ok()) {
+                            sendWorldInteractActionBar(player, Component.text(spinRes.messageJp(), NamedTextColor.GOLD));
+                            playPlayerSound(player, () -> Sound.UI_BUTTON_CLICK, 0.6f, 1.3f);
+                        } else {
+                            sendWorldInteractActionBar(player, Component.text(spinRes.messageJp(), NamedTextColor.RED));
+                            playPlayerSound(player, () -> Sound.BLOCK_NOTE_BLOCK_BASS, 0.5f, 0.8f);
+                        }
+                    }
+                }
+                case CHIP_RACK -> {
+                    long nextChip = cycleChipDenomination(playerId);
+                    sendWorldInteractActionBar(player, Component.text(
+                            "選択チップ: " + nextChip + "C (右で単価切替 / 左で本番⇄練習)", NamedTextColor.GOLD));
+                    playPlayerSound(player, () -> Sound.UI_BUTTON_CLICK, 0.55f, 1.25f);
+                }
+                case NONE -> sendWorldInteractActionBar(player, Component.text(
+                        "ラシャを狙って右クリックでベット / Shift+右クリックでテーブル設定", NamedTextColor.YELLOW));
+            }
+            return true;
+        }
+
+        // Left-click interactions
+        switch (zone) {
+            case FELT -> {
+                if (spot == null) {
+                    sendWorldInteractActionBar(player, Component.text(
+                            "ラシャ左クリックでベット取消 / 回収は Shift+左クリック", NamedTextColor.GRAY));
+                    return true;
+                }
+                long chip = selectedChipCoins(playerId);
+                ActionResult remRes = removeBet(player, rec.id(), spot.id(), chip);
+                if (remRes.ok()) {
+                    sendWorldInteractActionBar(player, Component.text(remRes.messageJp(), NamedTextColor.YELLOW));
+                    playPlayerSound(player, () -> Sound.UI_BUTTON_CLICK, 0.55f, 0.85f);
+                } else {
+                    sendWorldInteractActionBar(player, Component.text(remRes.messageJp(), NamedTextColor.RED));
+                    playPlayerSound(player, () -> Sound.BLOCK_NOTE_BLOCK_BASS, 0.5f, 0.8f);
+                }
+            }
+            case WHEEL -> {
+                if (existingSeat == null) {
+                    sendWorldInteractActionBar(player, Component.text(
+                            "着席していません — ラシャ右クリックでベットできます (回収は Shift+左クリック)",
+                            NamedTextColor.YELLOW));
+                    playPlayerSound(player, () -> Sound.BLOCK_NOTE_BLOCK_BASS, 0.5f, 0.8f);
+                    return true;
+                }
+                ActionResult res = existingSeat.totalStagedCoins() > 0L
+                        ? undoBet(player, rec.id())
+                        : rebet(player, rec.id());
+                if (res.ok()) {
+                    sendWorldInteractActionBar(player, Component.text(res.messageJp(), NamedTextColor.GREEN));
+                    playPlayerSound(player, () -> Sound.UI_BUTTON_CLICK, 0.55f, 1.1f);
+                } else {
+                    sendWorldInteractActionBar(player, Component.text(res.messageJp(), NamedTextColor.RED));
+                    playPlayerSound(player, () -> Sound.BLOCK_NOTE_BLOCK_BASS, 0.5f, 0.8f);
+                }
+            }
+            case CHIP_RACK -> {
+                if (existingSeat != null) {
+                    boolean nextPractice = !existingSeat.practiceMode();
+                    ActionResult modeRes = setMode(player, rec.id(), nextPractice);
+                    if (modeRes.ok()) {
+                        sendWorldInteractActionBar(player, Component.text(modeRes.messageJp(), NamedTextColor.AQUA));
+                        playPlayerSound(player, () -> Sound.UI_BUTTON_CLICK, 0.6f, nextPractice ? 1.0f : 1.35f);
+                    } else {
+                        sendWorldInteractActionBar(player, Component.text(modeRes.messageJp(), NamedTextColor.RED));
+                        playPlayerSound(player, () -> Sound.BLOCK_NOTE_BLOCK_BASS, 0.5f, 0.8f);
+                    }
+                } else {
+                    ActionResult seatRes = seatOrOpen(player, rec, true);
+                    if (seatRes.ok()) {
+                        sendWorldInteractActionBar(player, Component.text(
+                                "無料練習モードで着席しました (チップラック左クリックで本番⇄練習切替)",
+                                NamedTextColor.AQUA));
+                        playPlayerSound(player, () -> Sound.UI_BUTTON_CLICK, 0.55f, 1.2f);
+                    } else {
+                        sendWorldInteractActionBar(player, Component.text(seatRes.messageJp(), NamedTextColor.RED));
+                        playPlayerSound(player, () -> Sound.BLOCK_NOTE_BLOCK_BASS, 0.5f, 0.8f);
+                    }
+                }
+            }
+            case NONE -> sendWorldInteractActionBar(player, Component.text(
+                    "ラシャ左クリックでベット取消 / ホイール左でUndo・Rebet / 回収は Shift+左クリック",
+                    NamedTextColor.GRAY));
+        }
+        return true;
+    }
+
+    private void sendWorldInteractActionBar(Player player, Component component) {
+        sendActionBar(player, component);
+        if (player != null) {
+            aimActionBarSuppressUntilMs.put(
+                    player.getUniqueId(), System.currentTimeMillis() + AIM_ACTION_BAR_SUPPRESS_MS);
+        }
+    }
+
     // ---- Seat & Betting Actions ----
 
     public ActionResult seatOrOpen(Player player, InstallationRecord rec, boolean practiceMode) {
@@ -523,7 +746,7 @@ public final class RouletteManager {
             rt.lastBannerJp = res.messageJp();
             rt.lastEventKind = res.eventKind();
             maybeStartMultiplayerCountdown(rt);
-            playTableSound(rt, Sound.BLOCK_AMETHYST_BLOCK_PLACE, 0.55f, 1.3f);
+            playTableSound(rt, () -> Sound.BLOCK_AMETHYST_BLOCK_PLACE, 0.55f, 1.3f);
             syncIdlePropsAndStatus(rt);
             notifyTableUpdated(installId);
         }
@@ -619,7 +842,7 @@ public final class RouletteManager {
             rt.lastBannerJp = res.messageJp();
             rt.lastEventKind = res.eventKind();
             maybeStartMultiplayerCountdown(rt);
-            playTableSound(rt, Sound.BLOCK_AMETHYST_BLOCK_PLACE, 0.55f, 1.3f);
+            playTableSound(rt, () -> Sound.BLOCK_AMETHYST_BLOCK_PLACE, 0.55f, 1.3f);
             syncIdlePropsAndStatus(rt);
             notifyTableUpdated(installId);
         }
@@ -642,7 +865,7 @@ public final class RouletteManager {
         if (res.ok()) {
             rt.lastBannerJp = res.messageJp();
             rt.lastEventKind = res.eventKind();
-            playTableSound(rt, Sound.BLOCK_AMETHYST_BLOCK_PLACE, 0.55f, 1.4f);
+            playTableSound(rt, () -> Sound.BLOCK_AMETHYST_BLOCK_PLACE, 0.55f, 1.4f);
             syncIdlePropsAndStatus(rt);
             notifyTableUpdated(installId);
         }
@@ -730,6 +953,152 @@ public final class RouletteManager {
                 }
             }
         }
+        if (Bukkit.getServer() != null) {
+            aimTickCounter++;
+            if (aimTickCounter % 2 == 0) {
+                tickAimHud((aimTickCounter % 4) == 0);
+            }
+        }
+    }
+
+    private void tickAimHud(boolean spawnParticle) {
+        tickAimHudForPlayers(Bukkit.getOnlinePlayers(), spawnParticle);
+    }
+
+    void tickAimHudForPlayers(Collection<? extends Player> players, boolean spawnParticle) {
+        if (players == null || players.isEmpty() || aimTablesByWorld.isEmpty()) {
+            return;
+        }
+        long nowMs = System.currentTimeMillis();
+
+        for (Player player : players) {
+            if (player == null
+                    || !player.isOnline()
+                    || player.isDead()
+                    || player.getGameMode() == GameMode.SPECTATOR) {
+                continue;
+            }
+            UUID playerId = player.getUniqueId();
+            if (externalMatchCheck.test(playerId)) {
+                continue;
+            }
+            World world = player.getWorld();
+            if (world == null) {
+                continue;
+            }
+            String worldName = world.getName();
+            Map<String, CachedTableAimEntry> worldTables =
+                    worldName == null ? null : aimTablesByWorld.get(worldName);
+            if (worldTables == null || worldTables.isEmpty()) {
+                continue;
+            }
+            Location eyeLoc = player.getEyeLocation();
+            if (eyeLoc == null) {
+                continue;
+            }
+            Vec3 eye = new Vec3(eyeLoc.getX(), eyeLoc.getY(), eyeLoc.getZ());
+            Vector dirVec = eyeLoc.getDirection();
+            Vec3 dir = new Vec3(dirVec.getX(), dirVec.getY(), dirVec.getZ());
+
+            InstallationRecord bestRec = null;
+            AimResult bestAim = null;
+            double bestDist = Double.POSITIVE_INFINITY;
+
+            for (CachedTableAimEntry entry : worldTables.values()) {
+                InstallationRecord rec = entry.record();
+                if (!Objects.equals(worldName, rec.world())) {
+                    continue;
+                }
+                Vec3 center = entry.center();
+                double dx = eye.x() - center.x();
+                double dy = eye.y() - center.y();
+                double dz = eye.z() - center.z();
+                if (dx * dx + dy * dy + dz * dz > WORLD_AIM_COARSE_RADIUS_SQ) {
+                    continue;
+                }
+                AimResult aim = RouletteWorldGeometry.raycastTable(rec, eye, dir);
+                if (aim != null
+                        && aim.zone() != HitZone.NONE
+                        && aim.distanceMeters() <= WORLD_AIM_REACH_METERS
+                        && aim.distanceMeters() < bestDist) {
+                    bestDist = aim.distanceMeters();
+                    bestRec = rec;
+                    bestAim = aim;
+                }
+            }
+
+            if (bestRec == null || bestAim == null) {
+                continue;
+            }
+
+            Long suppressUntil = aimActionBarSuppressUntilMs.get(playerId);
+            boolean suppressActionBar = suppressUntil != null && nowMs < suppressUntil;
+            if (suppressUntil != null && !suppressActionBar) {
+                aimActionBarSuppressUntilMs.remove(playerId);
+            }
+
+            TableRuntime rt = runtimesByInstall.get(bestRec.id());
+            Phase phase = rt != null ? rt.engine.phase() : Phase.BETTING;
+            boolean spinning = (rt != null && rt.spinStartInFlight) || phase == Phase.SPINNING;
+            PlayerSeat seat = rt != null ? rt.engine.seat(playerId).orElse(null) : null;
+            String modeLabel = (seat == null || seat.practiceMode()) ? "練習" : "本番";
+            long chip = selectedChipCoins(playerId);
+
+            if (spinning) {
+                if (!suppressActionBar) {
+                    sendActionBar(player, Component.text(
+                            "ルーレット回転中... [" + modeLabel + "] | Shift+右: テーブル設定", NamedTextColor.YELLOW));
+                }
+                continue;
+            }
+
+            switch (bestAim.zone()) {
+                case FELT -> {
+                    RouletteBetSpot spot = bestAim.spot();
+                    if (spot != null) {
+                        if (!suppressActionBar) {
+                            long mySpotBet = seat != null ? seat.stagedBets().getOrDefault(spot.id(), 0L) : 0L;
+                            String betTag = mySpotBet > 0L ? " [賭:" + mySpotBet + "C]" : "";
+                            sendActionBar(player, Component.text(
+                                    spot.labelJp() + " (" + spot.type().totalMultiplier() + "倍)" + betTag
+                                            + " | チップ:" + chip + "C [" + modeLabel + "] | 右:ベット 左:取消",
+                                    NamedTextColor.GOLD));
+                        }
+                        if (spawnParticle && !spinning) {
+                            Vec3 localHi = RouletteWorldGeometry.zoneHighlightLocalPos(bestAim);
+                            if (localHi != null) {
+                                Vec3 worldHi = LoungeGeometry.rouletteLocalToWorld(
+                                        bestRec.origin(), bestRec.facing(), localHi.x(), localHi.y(), localHi.z());
+                                Location highlightLoc = new Location(world, worldHi.x(), worldHi.y(), worldHi.z());
+                                player.spawnParticle(
+                                        Particle.DUST, highlightLoc, 1, 0, 0, 0, 0, WIN_GOLD_DUST);
+                            }
+                        }
+                    } else if (!suppressActionBar) {
+                        sendActionBar(player, Component.text(
+                                "ラシャ | チップ:" + chip + "C [" + modeLabel + "] | Shift+右: テーブル設定",
+                                NamedTextColor.GRAY));
+                    }
+                }
+                case WHEEL -> {
+                    if (!suppressActionBar) {
+                        long myTotal = seat != null ? seat.totalStagedCoins() : 0L;
+                        String leftHint = myTotal > 0L ? "左:Undo" : "左:Rebet";
+                        sendActionBar(player, Component.text(
+                                "ホイール [" + modeLabel + "] | 右:スピン開始 " + leftHint + " | Shift+右: テーブル設定",
+                                NamedTextColor.AQUA));
+                    }
+                }
+                case CHIP_RACK -> {
+                    if (!suppressActionBar) {
+                        sendActionBar(player, Component.text(
+                                "チップラック (選択:" + chip + "C / " + modeLabel + ") | 右:単価切替 左:本番⇄練習",
+                                NamedTextColor.GREEN));
+                    }
+                }
+                case NONE -> {}
+            }
+        }
     }
 
     private void tickSpinning(TableRuntime rt) {
@@ -774,7 +1143,7 @@ public final class RouletteManager {
         // Decelerating wheel click sound
         int interval = t < 0.45 ? 2 : (t < 0.75 ? 4 : 7);
         if (rt.spinElapsedTicks % interval == 0 && t < 0.94) {
-            playTableSound(rt, Sound.BLOCK_NOTE_BLOCK_HAT, 0.35f, (float) (1.6 - t * 0.6));
+            playTableSound(rt, () -> Sound.BLOCK_NOTE_BLOCK_HAT, 0.35f, (float) (1.6 - t * 0.6));
         }
 
         if (rt.spinElapsedTicks >= total) {
@@ -1001,10 +1370,10 @@ public final class RouletteManager {
 
         RouletteTableVisuals vis = visualsByInstall.get(rt.record.id());
         if (vis != null) {
-            vis.syncProps(totalStagedBetUnits(rt.engine), -1);
+            vis.syncProps(aggregateSpotTotals(rt.engine), totalStagedBetUnits(rt.engine), -1);
             vis.setStatus(statusComponent(rt));
         }
-        playTableSound(rt, Sound.BLOCK_BAMBOO_WOOD_TRAPDOOR_OPEN, 0.7f, 1.15f);
+        playTableSound(rt, () -> Sound.BLOCK_BAMBOO_WOOD_TRAPDOOR_OPEN, 0.7f, 1.15f);
         notifyTableUpdated(rt.record.id());
     }
 
@@ -1027,7 +1396,7 @@ public final class RouletteManager {
             double finalWheelDeg = normalizeDeg(Math.floorMod(outcome.spinSeed(), 3600L) / 10.0 + WHEEL_SPIN_DEGREES);
             double finalBallDeg = normalizeDeg(finalWheelDeg + RouletteWheel.pocketAngleDegrees(winNum));
             vis.updateSpinAnimation(finalWheelDeg, finalBallDeg, POCKET_RADIUS_METERS, true);
-            vis.syncProps(0L, winNum);
+            vis.syncProps(Map.of(), 0L, winNum);
             vis.setStatus(statusComponent(rt));
         }
 
@@ -1271,7 +1640,11 @@ public final class RouletteManager {
         reservedTreasuryByRound.clear();
         activeSettlementsByRound.clear();
         runtimesByInstall.clear();
+        aimTablesByInstall.clear();
+        aimTablesByWorld.clear();
         playerToInstall.clear();
+        selectedChipCoinsByPlayer.clear();
+        aimActionBarSuppressUntilMs.clear();
         for (RouletteTableVisuals vis : visualsByInstall.values()) {
             vis.despawn();
         }
@@ -1456,12 +1829,55 @@ public final class RouletteManager {
     // ---- Internal Helpers ----
 
     private TableRuntime getOrCreateRuntime(InstallationRecord rec) {
-        return runtimesByInstall.computeIfAbsent(
+        TableRuntime rt = runtimesByInstall.computeIfAbsent(
                 rec.id(),
                 id -> new TableRuntime(
                         rec,
                         Math.max(100L, config.rouletteMaxSpinWagerMinor() / LoungeConfig.MINOR_PER_COIN),
                         config.roulettePracticeStartingChips()));
+        upsertAimTableCache(rec);
+        return rt;
+    }
+
+    private void upsertAimTableCache(InstallationRecord rec) {
+        if (rec == null || rec.id() == null) {
+            return;
+        }
+        CachedTableAimEntry prev = aimTablesByInstall.get(rec.id());
+        if (prev != null && !Objects.equals(prev.record().world(), rec.world())) {
+            removeFromWorldAimCache(prev.record().world(), rec.id());
+        }
+        Vec3 center = LoungeGeometry.rouletteTableCenter(rec.origin(), rec.facing());
+        CachedTableAimEntry entry = new CachedTableAimEntry(rec, center);
+        aimTablesByInstall.put(rec.id(), entry);
+        if (rec.world() != null) {
+            aimTablesByWorld
+                    .computeIfAbsent(rec.world(), w -> new LinkedHashMap<>())
+                    .put(rec.id(), entry);
+        }
+    }
+
+    private void removeAimTableCache(String installId) {
+        if (installId == null) {
+            return;
+        }
+        CachedTableAimEntry prev = aimTablesByInstall.remove(installId);
+        if (prev != null) {
+            removeFromWorldAimCache(prev.record().world(), installId);
+        }
+    }
+
+    private void removeFromWorldAimCache(String worldName, String installId) {
+        if (worldName == null || installId == null) {
+            return;
+        }
+        Map<String, CachedTableAimEntry> perWorld = aimTablesByWorld.get(worldName);
+        if (perWorld != null) {
+            perWorld.remove(installId);
+            if (perWorld.isEmpty()) {
+                aimTablesByWorld.remove(worldName);
+            }
+        }
     }
 
     private void maybeStartMultiplayerCountdown(TableRuntime rt) {
@@ -1675,7 +2091,7 @@ public final class RouletteManager {
         }
         long totalBets = totalStagedBetUnits(rt.engine);
         int winNum = rt.engine.phase() == Phase.RESULT ? rt.engine.activeWinningNumber() : -1;
-        vis.syncProps(totalBets, winNum);
+        vis.syncProps(aggregateSpotTotals(rt.engine), totalBets, winNum);
         vis.setStatus(statusComponent(rt));
     }
 
@@ -1707,14 +2123,20 @@ public final class RouletteManager {
                 color);
     }
 
-    private void playTableSound(TableRuntime rt, Sound sound, float vol, float pitch) {
+    private void playTableSound(TableRuntime rt, Supplier<Sound> soundSupplier, float vol, float pitch) {
+        if (Bukkit.getServer() == null || soundSupplier == null) {
+            return;
+        }
         RouletteTableVisuals vis = visualsByInstall.get(rt.record.id());
         if (vis == null) {
             return;
         }
         Location center = vis.tableCenterLocation();
         if (center != null && center.getWorld() != null) {
-            center.getWorld().playSound(center, sound, SoundCategory.PLAYERS, vol, pitch);
+            Sound sound = soundSupplier.get();
+            if (sound != null) {
+                center.getWorld().playSound(center, sound, SoundCategory.PLAYERS, vol, pitch);
+            }
         }
     }
 
@@ -1798,6 +2220,41 @@ public final class RouletteManager {
         return Component.text(header, headerColor, TextDecoration.BOLD)
                 .append(Component.newline())
                 .append(Component.text(sub, NamedTextColor.GRAY));
+    }
+
+    private static void sendActionBar(Player player, Component component) {
+        if (player != null && player.isOnline() && component != null) {
+            player.sendActionBar(component);
+        }
+    }
+
+    private static void playPlayerSound(Player player, Supplier<Sound> soundSupplier, float vol, float pitch) {
+        if (Bukkit.getServer() == null || player == null || !player.isOnline() || soundSupplier == null) {
+            return;
+        }
+        Location loc = player.getLocation();
+        if (loc != null) {
+            Sound sound = soundSupplier.get();
+            if (sound != null) {
+                player.playSound(loc, sound, SoundCategory.PLAYERS, vol, pitch);
+            }
+        }
+    }
+
+    public static Map<String, Long> aggregateSpotTotals(RouletteTableEngine engine) {
+        if (engine == null) {
+            return Map.of();
+        }
+        Map<String, Long> totals = new LinkedHashMap<>();
+        for (PlayerSeat seat : engine.seats()) {
+            for (Map.Entry<String, Long> e : seat.stagedBets().entrySet()) {
+                Long amount = e.getValue();
+                if (amount != null && amount > 0L) {
+                    totals.merge(e.getKey(), amount, Math::addExact);
+                }
+            }
+        }
+        return totals;
     }
 
     private static long totalStagedBetUnits(RouletteTableEngine eng) {

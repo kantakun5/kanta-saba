@@ -245,7 +245,13 @@ public final class LoungeProtectionListener implements Listener {
             case BILLIARDS -> billiardManager.handleInteractEntity(player, installId, true);
             case DARTS -> dartManager.handleInteractEntity(player, installId, true);
             case CARD_TABLE, POKER_TABLE -> cardGameManager.handleInteractEntity(player, installId, true);
-            case ROULETTE_TABLE -> LoungeTexts.sendInfo(player, "右クリックでルーレットメニューを開きます (回収は Shift+左クリック)。");
+            case ROULETTE_TABLE -> {
+                if (rouletteManager != null) {
+                    rouletteManager.handleWorldInteract(player, rec, true);
+                } else {
+                    LoungeTexts.sendInfo(player, "右クリックでルーレットメニューを開きます (回収は Shift+左クリック)。");
+                }
+            }
         }
     }
 
@@ -294,7 +300,8 @@ public final class LoungeProtectionListener implements Listener {
             return;
         }
         if (rec.type() == LoungeType.ROULETTE_TABLE) {
-            if (companionBridge.shouldUseCompanionUi(player) && companionBridge.openForPlayer(player, rec)) {
+            if (!player.isSneaking() && rouletteManager != null) {
+                rouletteManager.handleWorldInteract(player, rec, false);
                 return;
             }
             menuGui.openForInstallation(player, rec);
