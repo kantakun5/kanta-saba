@@ -5249,6 +5249,175 @@ def build_cointoss_coin_face(side: str) -> Dict[str, Any]:
     }
 
 
+def generate_chinchiro_atlas_texture() -> Image.Image:
+    """64x64 atlas for B-218 3D Chinchiro Bowl (left half) and 6-sided Japanese Die (right half)."""
+    im = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    px = im.load()
+
+    # [0..15, 0..15] Vermilion lacquer bowl interior
+    for y in range(16):
+        for x in range(16):
+            shade = int(10 * math.sin((x + y) * 0.35))
+            r = max(0, min(255, 168 + shade))
+            g = max(0, min(255, 28 + shade // 3))
+            b = max(0, min(255, 24 + shade // 3))
+            px[x, y] = (r, g, b, 255)
+
+    # [16..31, 0..15] Dark black-walnut lacquer exterior with gold band
+    for y in range(16):
+        for x in range(16):
+            if y in (6, 7):
+                px[16 + x, y] = (232, 186, 74, 255)
+            elif y in (5, 8):
+                px[16 + x, y] = (146, 108, 28, 255)
+            else:
+                grain = int(6 * math.sin(x * 0.6 + y * 0.25))
+                px[16 + x, y] = (34 + grain, 26 + grain, 22 + grain, 255)
+
+    # [0..15, 16..31] Gleaming gold rim
+    for y in range(16):
+        for x in range(16):
+            shine = int(14 * math.cos((x - 8) * 0.4))
+            px[x, 16 + y] = (
+                max(0, min(255, 232 + shine)),
+                max(0, min(255, 184 + shine)),
+                max(0, min(255, 68 + shine // 2)),
+                255,
+            )
+
+    # [16..31, 16..31] Inner bottom medallion (vermilion with gold ring)
+    for y in range(16):
+        for x in range(16):
+            dist = math.hypot(x - 7.5, y - 7.5)
+            if 4.2 <= dist <= 5.5:
+                px[16 + x, 16 + y] = (234, 188, 72, 255)
+            else:
+                px[16 + x, 16 + y] = (148, 22, 20, 255)
+
+    # Right half [32..63, 0..47]: 6 ivory die faces (16x16 each)
+    face_origins = {
+        1: (32, 0),
+        2: (48, 0),
+        3: (32, 16),
+        4: (48, 16),
+        5: (32, 32),
+        6: (48, 32),
+    }
+    pip_coords = {
+        1: [(7.5, 7.5)],
+        2: [(4.2, 4.2), (10.8, 10.8)],
+        3: [(3.8, 3.8), (7.5, 7.5), (11.2, 11.2)],
+        4: [(4.2, 4.2), (10.8, 4.2), (4.2, 10.8), (10.8, 10.8)],
+        5: [(3.8, 3.8), (11.2, 3.8), (7.5, 7.5), (3.8, 11.2), (11.2, 11.2)],
+        6: [(4.2, 3.4), (10.8, 3.4), (4.2, 7.5), (10.8, 7.5), (4.2, 11.6), (10.8, 11.6)],
+    }
+    for face_val, (ox, oy) in face_origins.items():
+        for y in range(16):
+            for x in range(16):
+                border = (x == 0 or x == 15 or y == 0 or y == 15)
+                inner_edge = (x == 1 or x == 14 or y == 1 or y == 14)
+                if border:
+                    px[ox + x, oy + y] = (205, 198, 182, 255)
+                elif inner_edge:
+                    px[ox + x, oy + y] = (232, 226, 212, 255)
+                else:
+                    px[ox + x, oy + y] = (248, 244, 234, 255)
+        radius = 2.65 if face_val == 1 else 1.55
+        pip_col = (212, 32, 32, 255) if face_val == 1 else (34, 38, 46, 255)
+        hi_col = (240, 78, 70, 255) if face_val == 1 else (68, 74, 86, 255)
+        for cx, cy in pip_coords[face_val]:
+            for y in range(16):
+                for x in range(16):
+                    d = math.hypot(x - cx, y - cy)
+                    if d <= radius:
+                        px[ox + x, oy + y] = hi_col if (d <= radius * 0.45 and x <= cx and y <= cy) else pip_col
+
+    return im
+
+
+def build_chinchiro_bowl() -> Dict[str, Any]:
+    """Sculpted hollow Japanese lacquer Chinchiro bowl (vermilion interior, black/gold exterior, gold rim)."""
+    uv_in = [0.2, 0.2, 3.8, 3.8]
+    uv_out = [4.2, 0.2, 7.8, 3.8]
+    uv_rim = [0.2, 4.2, 3.8, 7.8]
+    uv_med = [4.2, 4.2, 7.8, 7.8]
+
+    def box(f, t, up=uv_in, down=uv_out, n=uv_out, s=uv_out, e=uv_out, w=uv_out):
+        return {
+            "from": f,
+            "to": t,
+            "faces": {
+                "up": {"uv": up, "texture": "#ccr"},
+                "down": {"uv": down, "texture": "#ccr"},
+                "north": {"uv": n, "texture": "#ccr"},
+                "south": {"uv": s, "texture": "#ccr"},
+                "east": {"uv": e, "texture": "#ccr"},
+                "west": {"uv": w, "texture": "#ccr"},
+            },
+        }
+
+    elements = [
+        # Foot ring
+        box([4.4, 0.0, 4.4], [11.6, 1.0, 11.6], up=uv_out, down=uv_out),
+        # Inner floor (vermilion with gold medallion)
+        box([2.6, 1.0, 2.6], [13.4, 1.9, 13.4], up=uv_med, down=uv_out),
+        # Lower bowl walls (non-overlapping N/S full span, E/W inner span)
+        box([1.8, 1.9, 1.8], [14.2, 4.6, 2.8], up=uv_in, n=uv_out, s=uv_in, e=uv_out, w=uv_out),
+        box([1.8, 1.9, 13.2], [14.2, 4.6, 14.2], up=uv_in, n=uv_in, s=uv_out, e=uv_out, w=uv_out),
+        box([1.8, 1.9, 2.8], [2.8, 4.6, 13.2], up=uv_in, n=uv_in, s=uv_in, e=uv_in, w=uv_out),
+        box([13.2, 1.9, 2.8], [14.2, 4.6, 13.2], up=uv_in, n=uv_in, s=uv_in, e=uv_out, w=uv_in),
+        # Upper flared bowl walls
+        box([1.0, 4.6, 1.0], [15.0, 7.1, 2.1], up=uv_rim, n=uv_out, s=uv_in, e=uv_out, w=uv_out),
+        box([1.0, 4.6, 13.9], [15.0, 7.1, 15.0], up=uv_rim, n=uv_in, s=uv_out, e=uv_out, w=uv_out),
+        box([1.0, 4.6, 2.1], [2.1, 7.1, 13.9], up=uv_rim, n=uv_in, s=uv_in, e=uv_in, w=uv_out),
+        box([13.9, 4.6, 2.1], [15.0, 7.1, 13.9], up=uv_rim, n=uv_in, s=uv_in, e=uv_out, w=uv_in),
+        # Gold lip trim
+        box([0.9, 7.1, 0.9], [15.1, 7.7, 2.0], up=uv_rim, down=uv_rim, n=uv_rim, s=uv_rim, e=uv_rim, w=uv_rim),
+        box([0.9, 7.1, 14.0], [15.1, 7.7, 15.1], up=uv_rim, down=uv_rim, n=uv_rim, s=uv_rim, e=uv_rim, w=uv_rim),
+        box([0.9, 7.1, 2.0], [2.0, 7.7, 14.0], up=uv_rim, down=uv_rim, n=uv_rim, s=uv_rim, e=uv_rim, w=uv_rim),
+        box([14.0, 7.1, 2.0], [15.1, 7.7, 14.0], up=uv_rim, down=uv_rim, n=uv_rim, s=uv_rim, e=uv_rim, w=uv_rim),
+    ]
+    return {
+        "textures": {
+            "ccr": "fugu_lounge:item/chinchiro_atlas",
+            "particle": "fugu_lounge:item/chinchiro_atlas",
+        },
+        "elements": elements,
+        "display": {
+            "gui": {"rotation": [28, 35, 0], "translation": [0, 1.0, 0], "scale": [0.85, 0.85, 0.85]},
+            "fixed": {"rotation": [0, 0, 0], "translation": [0, 0, 0], "scale": [1.0, 1.0, 1.0]},
+        },
+    }
+
+
+def build_chinchiro_die() -> Dict[str, Any]:
+    """Centered 6-sided Japanese ivory die (up=1 red, down=6, north=2, south=5, east=3, west=4)."""
+    return {
+        "textures": {
+            "ccr": "fugu_lounge:item/chinchiro_atlas",
+            "particle": "fugu_lounge:item/chinchiro_atlas",
+        },
+        "elements": [
+            {
+                "from": [4.5, 4.5, 4.5],
+                "to": [11.5, 11.5, 11.5],
+                "faces": {
+                    "up": {"uv": [8.0, 0.0, 12.0, 4.0], "texture": "#ccr"},
+                    "down": {"uv": [12.0, 8.0, 16.0, 12.0], "texture": "#ccr"},
+                    "north": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#ccr"},
+                    "south": {"uv": [8.0, 8.0, 12.0, 12.0], "texture": "#ccr"},
+                    "east": {"uv": [8.0, 4.0, 12.0, 8.0], "texture": "#ccr"},
+                    "west": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#ccr"},
+                },
+            }
+        ],
+        "display": {
+            "gui": {"rotation": [30, 45, 0], "translation": [0, 0, 0], "scale": [1.35, 1.35, 1.35]},
+            "fixed": {"rotation": [0, 0, 0], "translation": [0, 0, 0], "scale": [1.0, 1.0, 1.0]},
+        },
+    }
+
+
 def main() -> None:
     ITEMS_DIR.mkdir(parents=True, exist_ok=True)
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
@@ -5300,6 +5469,8 @@ def main() -> None:
     save_tex("bj_chips_atlas", generate_bj_chips_atlas_texture())
     # B-217 Coin Toss texture (1 new texture -> 49 total)
     save_tex("cointoss_atlas", generate_cointoss_atlas_texture())
+    # B-218 Chinchiro texture (1 new texture -> 50 total)
+    save_tex("chinchiro_atlas", generate_chinchiro_atlas_texture())
 
     # 3. Generate all item definitions + 3D models (32 B-182 + 24 B-191 = 56 total)
     models: Dict[str, Dict[str, Any]] = {}
@@ -5359,6 +5530,10 @@ def main() -> None:
     models["cointoss_coin"] = build_cointoss_coin()
     models["cointoss_coin_heads"] = build_cointoss_coin_face("heads")
     models["cointoss_coin_tails"] = build_cointoss_coin_face("tails")
+
+    # B-218 3D Chinchiro Duel Models (2 new models -> 136 total)
+    models["chinchiro_bowl"] = build_chinchiro_bowl()
+    models["chinchiro_die"] = build_chinchiro_die()
 
     for item_id, model_data in models.items():
         write_json(ITEMS_DIR / f"{item_id}.json", {

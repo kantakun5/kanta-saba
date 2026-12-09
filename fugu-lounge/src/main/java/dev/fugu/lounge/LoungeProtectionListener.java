@@ -5,6 +5,7 @@ import dev.fugu.lounge.billiards.BilliardSession;
 import dev.fugu.lounge.blackjack.BlackjackManager;
 import dev.fugu.lounge.cards.CardGameManager;
 import dev.fugu.lounge.cards.CardGameSession;
+import dev.fugu.lounge.chinchiro.ChinchiroManager;
 import dev.fugu.lounge.cointoss.CoinTossManager;
 import dev.fugu.lounge.companion.LoungeCompanionBridge;
 import dev.fugu.lounge.core.LoungeType;
@@ -65,6 +66,7 @@ public final class LoungeProtectionListener implements Listener {
     private final LoungeCompanionBridge companionBridge;
     private volatile RouletteCompanionBridge rouletteCompanionBridge;
     private volatile CoinTossManager coinTossManager;
+    private volatile ChinchiroManager chinchiroManager;
     private final LoungeResourcePackService resourcePackService;
 
     public LoungeProtectionListener(
@@ -121,6 +123,10 @@ public final class LoungeProtectionListener implements Listener {
 
     public void setCoinTossManager(CoinTossManager coinTossManager) {
         this.coinTossManager = coinTossManager;
+    }
+
+    public void setChinchiroManager(ChinchiroManager chinchiroManager) {
+        this.chinchiroManager = chinchiroManager;
     }
 
     // ---- Fail-Closed Block Protection ----
@@ -423,6 +429,9 @@ public final class LoungeProtectionListener implements Listener {
         }
         if (coinTossManager != null) {
             coinTossManager.handlePlayerQuit(playerId);
+        }
+        if (chinchiroManager != null) {
+            chinchiroManager.onPlayerQuit(playerId);
         }
         installationManager.handlePlayerQuit(playerId);
         menuGui.handlePlayerQuit(playerId);
