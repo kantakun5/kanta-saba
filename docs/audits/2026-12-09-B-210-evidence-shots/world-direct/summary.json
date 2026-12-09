@@ -1,0 +1,161 @@
+{
+    "scenario":  "lounge-roulette-ui",
+    "slot":  "slot-2",
+    "target":  "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-2",
+    "serverPort":  1124,
+    "rconPort":  25576,
+    "botUser":  "fugubot1",
+    "timeoutSec":  180,
+    "pass":  true,
+    "timedOut":  false,
+    "botPrepared":  true,
+    "botJoinedAt":  "2026-12-09T11:09:56.9642060Z",
+    "clientExitCode":  0,
+    "reportFound":  true,
+    "reportPass":  true,
+    "reportError":  null,
+    "report":  {
+                   "scenario":  "lounge-roulette-ui",
+                   "pass":  true,
+                   "passed":  true,
+                   "status":  "PASS",
+                   "user":  "fugubot1",
+                   "target":  "127.0.0.1:1124",
+                   "error":  null,
+                   "startedAtMs":  1796814592443,
+                   "finishedAtMs":  1796814622176,
+                   "elapsedMs":  29733,
+                   "steps":  [
+                                 {
+                                     "name":  "buy_roulette_table",
+                                     "status":  "PASS",
+                                     "detail":  "slot=1",
+                                     "durationMs":  8559
+                                 },
+                                 {
+                                     "name":  "place_roulette_table",
+                                     "status":  "PASS",
+                                     "detail":  "placed at 10003,150,10000",
+                                     "durationMs":  488
+                                 },
+                                 {
+                                     "name":  "b210_aim_felt_hud_shot",
+                                     "status":  "PASS",
+                                     "detail":  "packAccepted=false",
+                                     "durationMs":  2897
+                                 },
+                                 {
+                                     "name":  "b210_chip_rack_cycle_shot",
+                                     "status":  "PASS",
+                                     "detail":  "chip cycled via world right-click",
+                                     "durationMs":  1306
+                                 },
+                                 {
+                                     "name":  "b210_direct_bets_3d_chips_shot",
+                                     "status":  "PASS",
+                                     "detail":  "spots=5",
+                                     "durationMs":  5650
+                                 },
+                                 {
+                                     "name":  "b210_mid_spin_3d_shot",
+                                     "status":  "PASS",
+                                     "detail":  "world right-click wheel spin mid-flight",
+                                     "durationMs":  2677
+                                 },
+                                 {
+                                     "name":  "b210_result_dolly_3d_shot",
+                                     "status":  "PASS",
+                                     "detail":  "post-spin result and 3D dolly",
+                                     "durationMs":  6797
+                                 },
+                                 {
+                                     "name":  "cleanup",
+                                     "status":  "PASS",
+                                     "detail":  "screenshots=5",
+                                     "durationMs":  1359
+                                 }
+                             ],
+                   "screenshots":  [
+                                       {
+                                           "name":  "01-b210-aim-felt-hud.png",
+                                           "path":  "C:\\fugu-wt\\wt-b210-lounge-world-roulette\\distribution\\spikes\\evidence\\real-client\\20261209-200916-slot-2-p32080-lounge-roulette-ui\\01-b210-aim-felt-hud.png",
+                                           "bytes":  366618
+                                       },
+                                       {
+                                           "name":  "02-b210-chip-rack-cycle.png",
+                                           "path":  "C:\\fugu-wt\\wt-b210-lounge-world-roulette\\distribution\\spikes\\evidence\\real-client\\20261209-200916-slot-2-p32080-lounge-roulette-ui\\02-b210-chip-rack-cycle.png",
+                                           "bytes":  218526
+                                       },
+                                       {
+                                           "name":  "03-b210-direct-bets-3d-chips.png",
+                                           "path":  "C:\\fugu-wt\\wt-b210-lounge-world-roulette\\distribution\\spikes\\evidence\\real-client\\20261209-200916-slot-2-p32080-lounge-roulette-ui\\03-b210-direct-bets-3d-chips.png",
+                                           "bytes":  151143
+                                       },
+                                       {
+                                           "name":  "04-b210-mid-spin-3d.png",
+                                           "path":  "C:\\fugu-wt\\wt-b210-lounge-world-roulette\\distribution\\spikes\\evidence\\real-client\\20261209-200916-slot-2-p32080-lounge-roulette-ui\\04-b210-mid-spin-3d.png",
+                                           "bytes":  151168
+                                       },
+                                       {
+                                           "name":  "05-b210-result-dolly-3d.png",
+                                           "path":  "C:\\fugu-wt\\wt-b210-lounge-world-roulette\\distribution\\spikes\\evidence\\real-client\\20261209-200916-slot-2-p32080-lounge-roulette-ui\\05-b210-result-dolly-3d.png",
+                                           "bytes":  155152
+                                       }
+                                   ]
+               },
+    "screenshotCount":  5,
+    "screenshots":  [
+                        {
+                            "name":  "01-b210-aim-felt-hud.png",
+                            "bytes":  366618,
+                            "relativePath":  "01-b210-aim-felt-hud.png"
+                        },
+                        {
+                            "name":  "02-b210-chip-rack-cycle.png",
+                            "bytes":  218526,
+                            "relativePath":  "02-b210-chip-rack-cycle.png"
+                        },
+                        {
+                            "name":  "03-b210-direct-bets-3d-chips.png",
+                            "bytes":  151143,
+                            "relativePath":  "03-b210-direct-bets-3d-chips.png"
+                        },
+                        {
+                            "name":  "04-b210-mid-spin-3d.png",
+                            "bytes":  151168,
+                            "relativePath":  "04-b210-mid-spin-3d.png"
+                        },
+                        {
+                            "name":  "05-b210-result-dolly-3d.png",
+                            "bytes":  155152,
+                            "relativePath":  "05-b210-result-dolly-3d.png"
+                        }
+                    ],
+    "logOffset":  34792,
+    "serverErrorCount":  0,
+    "serverFuguErrorCount":  0,
+    "excludedKnownVerifyErrorCount":  0,
+    "serverErrorLines":  [
+
+                         ],
+    "restoredFromPrevious":  false,
+    "previousRestoreOk":  false,
+    "exposureNote":  "no tunnel config pointed at port 1124",
+    "requireCompanion":  false,
+    "companionGateVerified":  true,
+    "companionGateNote":  "",
+    "restore":  {
+                    "configByteMatch":  true,
+                    "opsSha256After":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "restoreOk":  true,
+                    "opsSha256Before":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "opsJsonMatch":  true,
+                    "propertiesSha256Before":  "d9f160c30a1e0dc3847d78ce278b51041ba063f9938bc43bbfe4e1ffa0ef261d",
+                    "error":  null,
+                    "propertiesSha256After":  "d9f160c30a1e0dc3847d78ce278b51041ba063f9938bc43bbfe4e1ffa0ef261d",
+                    "propertiesByteMatch":  true,
+                    "attempted":  true
+                },
+    "fatalError":  null,
+    "finishedAt":  "2026-12-09T11:10:28.0905876Z"
+}
