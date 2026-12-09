@@ -217,6 +217,50 @@ class RaidUiFabricContractTest {
         assertEquals(List.of("abcdef0123", "456789", "tail"), brokenLongToken);
     }
 
+    @Test
+    void wrapTextHandlesNonBmpSurrogatePairsWithoutInfiniteLoopOrSplitting() {
+        // Case 1: "a" fits (5 <= 10) while "a\uD83D\uDE00" exceeds (15 > 10)
+        List<String> repro =
+                RaidUiViewHelpers.wrapText("a\uD83D\uDE00b", 10, str -> str.length() * 5);
+        assertEquals(List.of("a", "\uD83D\uDE00", "b"), repro);
+        assertNoLoneSurrogates(repro);
+
+        // Case 2: consecutive emoji token joins back identically and has no lone surrogates
+        String multiEmojiToken = "ab\uD83D\uDE00\uD83D\uDE80cd";
+        List<String> multiLines =
+                RaidUiViewHelpers.wrapText(
+                        multiEmojiToken,
+                        10,
+                        str -> str.codePointCount(0, str.length()) * 4);
+        assertEquals(multiEmojiToken, String.join("", multiLines));
+        assertNoLoneSurrogates(multiLines);
+
+        // Case 3: leading emoji alone exceeds maxWidth -> advances by full code point
+        List<String> overwideLeadingEmoji =
+                RaidUiViewHelpers.wrapText(
+                        "\uD83D\uDE00x", 6, str -> str.codePointCount(0, str.length()) * 10);
+        assertEquals(List.of("\uD83D\uDE00", "x"), overwideLeadingEmoji);
+        assertNoLoneSurrogates(overwideLeadingEmoji);
+    }
+
+    private static void assertNoLoneSurrogates(List<String> lines) {
+        for (String line : lines) {
+            for (int i = 0; i < line.length(); i++) {
+                char ch = line.charAt(i);
+                if (Character.isHighSurrogate(ch)) {
+                    assertTrue(
+                            i + 1 < line.length() && Character.isLowSurrogate(line.charAt(i + 1)),
+                            "Unpaired high surrogate in line: " + line);
+                    i++;
+                } else {
+                    assertFalse(
+                            Character.isLowSurrogate(ch),
+                            "Unpaired low surrogate in line: " + line);
+                }
+            }
+        }
+    }
+
     private static RaidUiSnapshot sampleSnapshot(long seq, boolean isAdmin) {
         return new RaidUiSnapshot(
                 true,

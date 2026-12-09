@@ -157,23 +157,28 @@ public final class RaidUiViewHelpers {
     }
 
     private static int findMaxPrefixLength(String s, int maxWidth, ToIntFunction<String> widthOf) {
-        int lo = 1;
-        int hi = s.length();
-        int best = 1;
+        int len = s.length();
+        if (len == 0) {
+            return 0;
+        }
+        int[] ends = new int[len];
+        int count = 0;
+        for (int i = 0; i < len; ) {
+            i += Character.charCount(s.codePointAt(i));
+            ends[count++] = i;
+        }
+        int lo = 0;
+        int hi = count - 1;
+        int best = ends[0];
         while (lo <= hi) {
             int mid = (lo + hi) >>> 1;
-            if (mid < s.length() && Character.isLowSurrogate(s.charAt(mid))) {
-                mid = (mid + 1 <= hi) ? mid + 1 : Math.max(1, mid - 1);
-            }
-            if (widthOf.applyAsInt(s.substring(0, mid)) <= maxWidth) {
-                best = mid;
+            int endIdx = ends[mid];
+            if (widthOf.applyAsInt(s.substring(0, endIdx)) <= maxWidth) {
+                best = endIdx;
                 lo = mid + 1;
             } else {
                 hi = mid - 1;
             }
-        }
-        if (best < s.length() && Character.isLowSurrogate(s.charAt(best))) {
-            best = Math.max(1, best - 1);
         }
         return best;
     }

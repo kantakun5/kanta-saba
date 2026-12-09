@@ -122,20 +122,20 @@
   - `fugu-raid`: **441 tests** (0 failures / 0 errors / 0 skipped)
   - `fugu-command-hub`: **65 tests** (0 failures / 0 errors / 0 skipped)
   - `fugu-companion-client`: **334 tests** (0 failures / 0 errors / 0 skipped)
-  - `fugu-companion-fabric`: **173 tests** (0 failures / 0 errors / 0 skipped) + `compileClientBotJava` + `jar` PASS
-  - **合計**: **1,013 tests / 0 failures / 0 errors / 0 skipped**
+  - `fugu-companion-fabric`: **174 tests** (0 failures / 0 errors / 0 skipped) + `compileClientBotJava` + `jar` PASS
+  - **合計**: **1,014 tests / 0 failures / 0 errors / 0 skipped**
   - **本番 Companion JAR 非混入検査**: `FuguCompanion-0.1.6-S9.jar`（474 エントリ）中 `bot/`・`ClientBot`・`RaidMenuUiBotScenario` 混入 **`BOT_COUNT=0`**
-- **実クライアント検証（`raid-menu-ui`・`slot-2`・`-RequireCompanion`・2 回連続 PASS）**:
-  - **Run 1**: `distribution/spikes/evidence/real-client/20261209-200649-slot-2-p33640-raid-menu-ui` — `pass=true`, `clientExitCode=0`, 10/10 ステップ PASS, 9 枚撮影 (`159–197 KB`), `serverErrorCount=0`, `serverFuguErrorCount=0`, `companionGateVerified=true` (`legacyFailOpen=False`), `restoreOk=true`（SHA-256 一致）
-  - **Run 2**: `distribution/spikes/evidence/real-client/20261209-200814-slot-2-p8744-raid-menu-ui` — `pass=true`, `clientExitCode=0`, 10/10 ステップ PASS, 9 枚撮影 (`156–196 KB`), `serverErrorCount=0`, `serverFuguErrorCount=0`, `companionGateVerified=true` (`legacyFailOpen=False`), `restoreOk=true`（SHA-256 一致）
-  - **アーカイブ証跡**: `docs/audits/2026-12-09-B-213-evidence-shots/`（Run 2 全 9 枚）
-- **独立ビジュアル QA（Round 3）**: **PASS（`P0=0 / P1=0 / P2=0 / P3=0`）**
-  - レポート: `docs/audits/B-213-VISUAL-QA-ROUND3.md`（`Gemini 4 Neon (High)` ネイティブ画像目視・Run 2 全 9 枚＋Run 1 クロスチェック 4 枚の計 13 枚）
-  - ロード画面汚染ゼロ、Round 1 P2 磨き込み 3 件反映、B-198 図鑑 31 種カスタムテクスチャ欠損ゼロ、`← メニュー` 帰還、従来 `/raid` 54 枠チェスト維持をすべて実画像で確認
+- **実クライアント検証（`raid-menu-ui`・`slot-2`・`-RequireCompanion`・最終 P2-1 修正後 2 回連続 PASS）**:
+  - **Run 1**: `distribution/spikes/evidence/real-client/20261209-203434-slot-2-p7464-raid-menu-ui` — `pass=true`, `clientExitCode=0`, 10/10 ステップ PASS, 9 枚撮影, `serverErrorCount=0`, `serverFuguErrorCount=0`, `companionGateVerified=true` (`legacyFailOpen=False`), `restoreOk=true`（SHA-256 一致）
+  - **Run 2**: `distribution/spikes/evidence/real-client/20261209-203546-slot-2-p24432-raid-menu-ui` — `pass=true`, `clientExitCode=0`, 10/10 ステップ PASS, 9 枚撮影, `serverErrorCount=0`, `serverFuguErrorCount=0`, `companionGateVerified=true` (`legacyFailOpen=False`), `restoreOk=true`（SHA-256 一致）
+  - **アーカイブ証跡**: `docs/audits/2026-12-09-B-213-evidence-shots/`（最終 Run 2 全 9 枚）
+- **独立ビジュアル QA（Round 3＋P2-1 修正後フォローアップ）**: **PASS（`P0=0 / P1=0 / P2=0 / P3=0`）**
+  - レポート: `docs/audits/B-213-VISUAL-QA-ROUND3.md`（Round 3 13 枚＋最終 P2-1 修正後 Run 2 全 9 枚をネイティブ画像目視で直接確認）
+  - ロード画面汚染ゼロ、Round 1 P2 磨き込み 3 件反映、Cut 07 `wrapText` 折り返し正常、B-198 図鑑 31 種カスタムテクスチャ欠損ゼロ、`← メニュー` 帰還、従来 `/raid` 54 枠チェスト維持を確認
 - **独立パトロール監査**:
   - Round 1 (`docs/audits/B-213-PATROL-ROUND1.md`): P1×4・P2×3・P3×1 指摘 → 全 8 件解消
   - Round 2 (`docs/audits/B-213-PATROL-ROUND2.md`): **PASS**（`P0=0 / P1=0 / P2=0 / P3=0`）
-  - Final (`docs/audits/B-213-PATROL-FINAL.md`): **PASS**（`P0=0 / P1=0 / P2=1 / P3=0`）— 非ブロッカー P2-1（`RaidUiViewHelpers.findMaxPrefixLength` の非 BMP サロゲートペア境界ループ・現行呼出元からは非到達）を任意フォローアップとして記録
+  - Final (`docs/audits/B-213-PATROL-FINAL.md`): **完全 PASS（`P0=0 / P1=0 / P2=0 / P3=0`）** — P2-1（`RaidUiViewHelpers.findMaxPrefixLength` の非 BMP サロゲートペア境界ループ）をコードポイント終端配列上の単調二分探索＋回帰テストで解消済み
 - **`main` 統合状況**:
   - `fugu-coord.ps1 check-main-clean` 実行結果: `clean=false dirtyCount=232`（`C:\Users\12100f\Desktop\じさく` 側 `distribution/combat-studio/motions/*.json` 等が未コミット）。
   - `AGENTS.md` 並列ルール 5 に従い、`main` への強制マージは行わず、`feat/b213-raid-menu-companion-ui` ブランチにクリーンコミットして `ready-to-merge` 待機状態とした（`docs/STATUS.md`・`docs/NEXT-CONTEXT.md`・本番環境は未変更）。

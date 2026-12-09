@@ -68,3 +68,14 @@ Run 2 全 9 枚および Run 1 クロスチェック 4 枚の計 13 枚を実画
 
 - 指摘事項なし（P0〜P3 すべて 0 件）。
 - Cut 01・Cut 02 の右ペイン下端は `/menu` 標準スクロールコンテナ（右側にスクロールバー表示あり）による通常クリッピングであり、レイアウト不具合ではない。
+
+---
+
+## P2-1 修正後（最終ビルド）フォローアップ実機 Visual QA（2026-12-09 20:38 JST）
+
+- **対象コード**: `RaidUiViewHelpers.findMaxPrefixLength` コードポイント終端二分探索化＋回帰テスト追加後
+- **実クライアント 2 回連続 PASS**:
+  - Run 1: `distribution/spikes/evidence/real-client/20261209-203434-slot-2-p7464-raid-menu-ui` (`pass=true`, `clientExitCode=0`, `serverErrorCount=0`, `serverFuguErrorCount=0`, `companionGateVerified=true`, `legacyFailOpen=False`, `restoreOk=true`, 9 PNGs)
+  - Run 2: `distribution/spikes/evidence/real-client/20261209-203546-slot-2-p24432-raid-menu-ui` (`pass=true`, `clientExitCode=0`, `serverErrorCount=0`, `serverFuguErrorCount=0`, `companionGateVerified=true`, `legacyFailOpen=False`, `restoreOk=true`, 9 PNGs) → `docs/audits/2026-12-09-B-213-evidence-shots/` へ最新反映済み
+- **独立目視監査**: `Gemini 4 Neon (Medium)` ネイティブ `read_file` による Run 2 全 9 枚直接検査（call `bcall_01a25a97-fdc4-7033-b5f2-08ba2333328c`）
+- **判定**: **PASS（`P0: 0 / P1: 0 / P2: 0 / P3: 0`）** — Cut 07 `OP管理` タブの `wrapText` 折り返し・Cut 06 図鑑 31 種・全 9 カットともに退行・汚染・崩れゼロ。
