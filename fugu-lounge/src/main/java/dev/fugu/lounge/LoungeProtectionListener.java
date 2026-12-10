@@ -19,6 +19,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import dev.fugu.api.pack.UnifiedResourcePackService;
+import org.bukkit.Bukkit;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.BlockState;
@@ -412,7 +414,11 @@ public final class LoungeProtectionListener implements Listener {
             blackjackManager.handlePlayerJoin(player);
         }
         companionBridge.handlePlayerJoin(player);
-        resourcePackService.sendTo(player);
+        UnifiedResourcePackService unified = null;
+        try { unified = Bukkit.getServicesManager().load(UnifiedResourcePackService.class); } catch (Throwable ignored) {}
+        if (unified == null || !unified.isActive()) {
+            resourcePackService.sendTo(player);
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
