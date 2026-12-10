@@ -1,6 +1,6 @@
 # AGENTS.md
 
-OpenCode で **Fugu Platform**（Minecraft 26.2 Paper＋Fabric Companion 40 モジュール、`settings.gradle.kts`）を開発する全セッションの最優先入口。
+OpenCode で **Fugu Platform**（Minecraft 26.2 Paper＋Fabric Companion 44 モジュール、`settings.gradle.kts`）を開発する全セッションの最優先入口。
 
 ## 初回に読む順番（3 本構成）
 
@@ -38,7 +38,7 @@ OpenCode で **Fugu Platform**（Minecraft 26.2 Paper＋Fabric Companion 40 モ�
 | 検証 `slot-3` | `%LOCALAPPDATA%\fugu-verify\slot-3` | `1125` / `25577` / `8365-8367` | `priority=2`（AI 第 2 候補） |
 | **本番** | `C:\Users\12100f\Desktop\26.2 - コピー` | `25565`（`atoms-buy.tun.ply.gg`） | **その会話の明示 OK 時のみ** |
 
-Paper `26.2-87` / JDK `C:\fugu-work\tools\jdk-25` / Gradle `C:\gradle-home-fugu` / Gateway `127.0.0.1:8787`。
+Paper `26.2-87` / JDK `C:\fugu-work\tools\jdk-25` / Gradle `C:\gradle-home-fugu` / Gateway `127.0.0.1:8787`（補助ポートは B-219 により `8165/8265/8365` = `FuguCore` 統合リソースパック単一ホスト、`8166/8266/8366` = `FuguRpg`、`8167/8267/8367` = `FuguSoundboard`）。
 
 ```powershell
 # ビルド（<LOCALAPPDATA>\Temp\fugu-build\<slug>-<hash8> へ自動分離）

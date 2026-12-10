@@ -1,6 +1,6 @@
 # 複数セッション並列運用ガイド
 
-更新: 2026-12-05  
+更新: 2026-12-10  
 関連仕様: [T-PARALLEL-COORD](../batches/T-PARALLEL-COORD.md) / 正本ルール: [AGENTS.md](../../AGENTS.md)
 
 複数の AI セッションを同時に走らせても、Gradle ビルド出力・2-Bot 検証サーバー・実クライアントテスト・`main` マージがぶつからないようにする運用ガイドです。
@@ -25,12 +25,15 @@
 
 | 資源名 | 場所 / 用途 | Paper ポート | RCON ポート | 優先度・備考 |
 |---|---|---:|---:|---|
-| `slot-1` | `C:\Users\12100f\Desktop\26.2` | `1123` | `25575` | `priority=9`（人間確認用に温存。他が埋まっている時のみ AI 使用。`FuguGacha=8165` / `FuguRpg(hunt.model-pack-port)=8166` / `FuguSoundboard=8167`） |
-| `slot-2` | `%LOCALAPPDATA%\fugu-verify\slot-2` | `1124` | `25576` | `priority=1`（AI 第 1 候補。`FuguGacha=8265` / `FuguRpg(hunt.model-pack-port)=8266` / `FuguSoundboard=8267`） |
-| `slot-3` | `%LOCALAPPDATA%\fugu-verify\slot-3` | `1125` | `25577` | `priority=2`（AI 第 2 候補。`FuguGacha=8365` / `FuguRpg(hunt.model-pack-port)=8366` / `FuguSoundboard=8367`） |
+| `slot-1` | `C:\Users\12100f\Desktop\26.2` | `1123` | `25575` | `priority=9`（人間確認用に温存。他が埋まっている時のみ AI 使用。`FuguCore(unified-resource-pack)=8165` / `FuguRpg(hunt.model-pack-port)=8166` / `FuguSoundboard=8167`） |
+| `slot-2` | `%LOCALAPPDATA%\fugu-verify\slot-2` | `1124` | `25576` | `priority=1`（AI 第 1 候補。`FuguCore(unified-resource-pack)=8265` / `FuguRpg(hunt.model-pack-port)=8266` / `FuguSoundboard=8267`） |
+| `slot-3` | `%LOCALAPPDATA%\fugu-verify\slot-3` | `1125` | `25577` | `priority=2`（AI 第 2 候補。`FuguCore(unified-resource-pack)=8365` / `FuguRpg(hunt.model-pack-port)=8366` / `FuguSoundboard=8367`） |
 | `gui-client` | 実 Minecraft 画面描画・スクショ | — | — | 同時 1 本（`real-client-test.ps1` 用） |
 | `merge` | `main` 統合と `docs/STATUS.md` 更新 | — | — | 同時 1 本 |
 | `media-gw` | MediaGateway 共有テスト（`8787`）および固定ポート（`8791`/`8792`）を使う `ai-price` / `holdings` / `item-flows` シナリオの直列化 | — | — | 同時 1 本 |
+
+> [!NOTE]
+> `8165 / 8265 / 8365` は `B-219`（[B-219-UNIFIED-RESOURCEPACK-HOST.md](../batches/B-219-UNIFIED-RESOURCEPACK-HOST.md)）の `FuguCore` 統合リソースパック単一ホスト（`FuguUnifiedPack.zip`、静的 3 パック `fugu-gacha` / `fugu-lounge` / `fugu-potions` を統合配信、`http-port: 0` でスロット別自動解決）が担当します（統合ホスト非稼働時のみ `FuguGacha` 等が単独フォールバック）。動的 2 パック（`FuguRpg` `8166/8266/8366`、`FuguSoundboard` `8167/8267/8367`）は分離維持です。
 
 > [!IMPORTANT]
 > 本番 `C:\Users\12100f\Desktop\26.2 - コピー` は予約キューの対象外であり、従来通りスクリプト・ルール双方で絶対保護されます。
@@ -136,11 +139,11 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File distribution\scripts\ver
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File distribution\scripts\fugu-coord.ps1 status
 ```
 
-- `slot-1` は `server-port=1123` / `rcon.port=25575`（`FuguGacha=8165` / `FuguRpg(hunt.model-pack-port)=8166` / `FuguSoundboard=8167`）
-- `slot-2` は `server-port=1124` / `rcon.port=25576` / `FuguGacha=8265` / `FuguRpg(hunt.model-pack-port)=8266` / `FuguSoundboard=8267`
-- `slot-3` は `server-port=1125` / `rcon.port=25577` / `FuguGacha=8365` / `FuguRpg(hunt.model-pack-port)=8366` / `FuguSoundboard=8367`
+- `slot-1` は `server-port=1123` / `rcon.port=25575`（`FuguCore(unified-resource-pack)=8165` / `FuguRpg(hunt.model-pack-port)=8166` / `FuguSoundboard=8167`）
+- `slot-2` は `server-port=1124` / `rcon.port=25576` / `FuguCore(unified-resource-pack)=8265` / `FuguRpg(hunt.model-pack-port)=8266` / `FuguSoundboard=8267`
+- `slot-3` は `server-port=1125` / `rcon.port=25577` / `FuguCore(unified-resource-pack)=8365` / `FuguRpg(hunt.model-pack-port)=8366` / `FuguSoundboard=8367`
 
-がそれぞれ自動分離・設定されていることを確認してください（`verify-slots-init.ps1` が `slot-2` / `slot-3` の `server.properties` に加えて `plugins\FuguGacha\config.yml` と `plugins\FuguSoundboard\config.yml` の `http-port`、および `plugins\FuguRpg\config.yml` の `hunt.model-pack-port` も自動書き換えします）。
+がそれぞれ自動分離・設定されていることを確認してください（`B-219` 稼働時は `FuguCore` の `unified-resource-pack.http-port: 0` が各スロットの `server-port` から `8165/8265/8365` を自動解決します。なお `verify-slots-init.ps1` は統合ホスト非稼働時のフォールバック互換として `plugins\FuguGacha\config.yml` の `http-port` も自動書き換えし、動的 2 パック用の `plugins\FuguSoundboard\config.yml` と `plugins\FuguRpg\config.yml` のポートも分離します）。
 
 ---
 

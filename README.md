@@ -10,7 +10,7 @@ AI エージェント・開発者が最初に確認する入口文書です。
 
 1. **[AGENTS.md](AGENTS.md)** — OpenCode 運用ルール・保護ルール（本番/本番DB/秘密/ボット/UAC）・環境＆コマンド・複数セッション並列ルール
 2. **[docs/NEXT-CONTEXT.md](docs/NEXT-CONTEXT.md)** — いまの状態、最新完了ライン、やらないこと、次にやること
-3. **[docs/STATUS.md](docs/STATUS.md)** — 実装進捗の正本、現行 40 モジュール表、現役残件、ランタイム＆ピン
+3. **[docs/STATUS.md](docs/STATUS.md)** — 実装進捗の正本、現行 44 モジュール表、現役残件、ランタイム＆ピン
 4. **[docs/ops/PARALLEL-SESSIONS.md](docs/ops/PARALLEL-SESSIONS.md)** — 複数セッション並列開発・worktree 隔離・3 スロット予約キュー運用ガイド
 
 その他の主要案内:
@@ -36,6 +36,7 @@ AI エージェント・開発者が最初に確認する入口文書です。
 | **検証 `slot-3`** | `%LOCALAPPDATA%\fugu-verify\slot-3` | `1125` / RCON `25577` / `8365-8367` | `priority=2`（AI `-Target auto` 第 2 候補） |
 
 - 3 スロット初期化・再同期: `distribution/scripts/verify-slots-init.ps1`（初回作成 / `-Refresh` で `slot-1` から再同期）
+- 統合リソースパック（`B-219`）: `distribution/scripts/build-unified-resourcepack.ps1` で静的 3 パック（`fugu-gacha` / `fugu-lounge` / `fugu-potions`）を `FuguUnifiedPack.zip` へ統合し、`FuguCore` が単一ポート（`slot-1=8165` / `slot-2=8265` / `slot-3=8365`）で配信（動的 2 パック `FuguRpg=8166/8266/8366`・`FuguSoundboard=8167/8267/8367` は分離維持）
 - ステージ配備: `distribution/scripts/stage-prod-26.2.ps1`（事前自動バックアップ・重複 JAR 掃除付き）
 - 安全ロールバック: `distribution/scripts/rollback-26.2.ps1`（SHA-256 照合・DB 非接触・`controlEpoch` 安全前進）
 - 起動: 各フォルダの `start.bat`（JDK: `C:\fugu-work\tools\jdk-25`）
@@ -58,9 +59,9 @@ cd C:\fugu-work
 - **ビルド出力先（worktree 自動分離）**: `%LOCALAPPDATA%\Temp\fugu-build\<slug>-<hash8>\<module>`（`build.gradle.kts` と `distribution/scripts/fugu-env.ps1` が同一の決定論アルゴリズムで自動分離するため、複数 worktree で同時ビルドしても成果物が衝突しない）
 - **`distribution/artifacts` 自動解決**: `FUGU_ARTIFACTS_DIR` → worktree 内の `distribution/artifacts` → メインリポジトリの `distribution/artifacts` → `C:/fugu-work/distribution/artifacts` の順で自動解決（`fugu-coord.ps1 lane-register` 実行時にも自動準備される）
 
-## Modules（全 40 モジュール）
+## Modules（全 44 モジュール）
 
-`settings.gradle.kts` 準拠の現行 40 モジュール構成（旧 `fugu-server-shop` は B-142 で `fugu-villager-bridge` へ完全統合し廃止済み）。
+`settings.gradle.kts` 準拠の現行 44 モジュール構成（旧 `fugu-server-shop` は B-142 で `fugu-villager-bridge` へ完全統合し廃止済み）。
 
 ### Core / 基盤・運用（8）
 
@@ -69,7 +70,7 @@ cd C:\fugu-work
 | `fugu-contracts` | IDs, Money, state namespaces, codecs |
 | `fugu-core-api` | Versioned Bridge → Core service APIs |
 | `fugu-core-paper` | `FuguCore` SQLite DB / 経済・Oracle・トレーダー状態サービス |
-| `fugu-core-plugin` | Paper 本番プラグイン（報酬・mailbox・日数モブ・`/fuguprice` 等） |
+| `fugu-core-plugin` | Paper 本番プラグイン（報酬・mailbox・日数モブ・`/fuguprice`・統合リソースパック単一ホスト `/fugu pack` 等） |
 | `fugu-controller` | External lifecycle / desired-state snapshot (`controlEpoch`) |
 | `fugu-identity-registry` | Person correlation |
 | `fugu-audit-sink` | External audit sink |
@@ -110,7 +111,7 @@ cd C:\fugu-work
 | `fugu-economy-proposal-worker` | 提案ワーカー（Jev / ヒューリスティック、proposal-only） |
 | `fugu-proposal-bridge` | 提案取り込み・デュアル承認・Oracle 反映ブリッジ |
 
-### 戦闘・RPG・UX・連携（12）
+### 戦闘・RPG・UX・連携（16）
 
 | Module | Role |
 |---|---|
@@ -119,19 +120,23 @@ cd C:\fugu-work
 | `fugu-rpg` | 生涯 XP / 生活職スキル / ハントボス |
 | `fugu-mob-bridge` | 自然湧き強化モブ（イカれモブ）・頭上 HP 名札 |
 | `fugu-enchant-bridge` | 非対応アイテムへのバニラエンチャント拡張 & 付与保護 |
-| `fugu-potions` | 極端ポーション 13 種（視野・重力・サイズ等） |
+| `fugu-potions` | 23 種霊薬＆専用 3D「禁断の錬金炉」（視野・重力・サイズ等） |
 | `fugu-crafting` | 作業台レベル・クラフトアフィックス付加 |
 | `fugu-soundboard` | ヤギ角笛サウンドボード（`/soundboard`） |
 | `fugu-player-ux` | RTP / 魔法の鏡 / ペット / デス座標・デスキープ / 所持金トップ |
 | `fugu-command-hub` | `/menu` クリックハブ & `/bukka` 物価かご |
 | `fugu-discord-hub` | S4 Discord link gate + chat bridge |
 | `fugu-test-harness` | E2E / fault fixtures |
+| `fugu-jukebox-core` | Jukebox 純 Java 契約・プロトコル・Ogg/Opus DSP・10 バンド EQ・同期ドリフト・SSRF 防御 |
+| `fugu-jukebox` | Paper ジュークボックス（設置/背負い・同期聴取・再生バー 5 デザイン・曲検索＆サブスク連携） |
+| `fugu-lounge` | Fugu Lounge（3D ビリヤード・ダーツ・カード・ポーカー・ルーレット・BJ・コイントス・チンチロリン） |
+| `fugu-fishing` | Fugu Fishing（35 種魚図鑑・生きている水槽＆魚拓・10 分大会・専用石造り UI） |
 
 ## Distribution
 
 - `distribution/artifacts.lock.json` — artifact BOM
 - `distribution/manifests/` — platform manifests
-- `distribution/scripts/` — coord / verify-slots-init / stage / rollback / live-test / real-client-test / preflight / pin
+- `distribution/scripts/` — coord / verify-slots-init / build-unified-resourcepack / stage / rollback / live-test / real-client-test / preflight / pin
 - `distribution/spikes/evidence/` — ライブ・実クライアント・検証証拠
 - `distribution/packwiz/` — client pack（Fabric Companion）
 - `distribution/client-installer/` — プレイヤー向けワンクリック（`Install.bat`）
