@@ -894,6 +894,16 @@ if ($StageNext) {
     Write-Host "WARN: FuguPotions3D.zip missing — run build-potions-resourcepack.ps1"
   }
 
+  # B-219: unified resource pack staging
+  & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "build-unified-resourcepack.ps1")
+  $UnifiedRpZip = Join-Path $Root "distribution\resourcepack\FuguUnifiedPack.zip"
+  if (Test-Path $UnifiedRpZip) {
+    Copy-Item $UnifiedRpZip (Join-Path $RpDir "FuguUnifiedPack.zip") -Force
+    Write-Host "Staged resourcepacks/FuguUnifiedPack.zip (FuguCore unified host)"
+  } else {
+    Write-Host "WARN: FuguUnifiedPack.zip missing - run build-unified-resourcepack.ps1"
+  }
+
   $ProdPackUrlFile = Join-Path $Root "distribution\configs\FuguGacha\prod-public-base-url.txt"
   if ((Test-ProductionPath $Target) -and (Test-Path $ProdPackUrlFile)) {
     $ProdPackUrl = (Get-Content $ProdPackUrlFile -Raw).Trim()
@@ -914,6 +924,39 @@ if ($StageNext) {
           Write-Host "Patched FuguGacha ticket-resource-pack.public-base-url -> $ProdPackUrl"
         } else {
           Write-Host "WARN: FuguGacha config missing public-base-url key — set playit URL manually"
+        }
+      }
+    }
+  }
+
+  # B-219: unified pack URL patch for FuguCore
+  $ProdUnifiedUrlFile = Join-Path $Root "distribution\configs\FuguCore\prod-unified-pack-url.txt"
+  if (-not (Test-Path $ProdUnifiedUrlFile)) {
+    $ProdUnifiedUrlFile = Join-Path $Root "distribution\configs\FuguGacha\prod-public-base-url.txt"
+  }
+  if ((Test-ProductionPath $Target) -and (Test-Path $ProdUnifiedUrlFile)) {
+    $ProdUnifiedUrl = (Get-Content $ProdUnifiedUrlFile -Raw).Trim()
+    if ($ProdUnifiedUrl) {
+      $CoreConfig = Join-Path $Plugins "FuguCore\config.yml"
+      if (Test-Path $CoreConfig) {
+        $lines = Get-Content $CoreConfig
+        $patched = $false
+        $inUnified = $false
+        for ($i = 0; $i -lt $lines.Count; $i++) {
+          if ($lines[$i] -match '^unified-resource-pack:\s*$') { $inUnified = $true; continue }
+          if ($inUnified -and $lines[$i] -match '^\S' -and $lines[$i] -notmatch '^\s*#') { $inUnified = $false }
+          if ($inUnified -and $lines[$i] -match '^\s+public-base-url:') {
+            $lines[$i] = "  public-base-url: `"$ProdUnifiedUrl`""
+            $patched = $true
+            break
+          }
+        }
+        if ($patched) {
+          $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+          [System.IO.File]::WriteAllText($CoreConfig, (($lines -join "`n") + "`n"), $utf8NoBom)
+          Write-Host "Patched FuguCore unified-resource-pack.public-base-url -> $ProdUnifiedUrl"
+        } else {
+          Write-Host "WARN: FuguCore config missing unified public-base-url key - set playit URL manually"
         }
       }
     }
@@ -958,6 +1001,11 @@ if ($StageS9) {
   if (Test-Path $PotionsRpForGw) {
     Copy-Item $PotionsRpForGw (Join-Path (Join-Path $GwDir "packs") "FuguPotions3D.zip") -Force
     Write-Host "Staged media-gateway/packs/FuguPotions3D.zip"
+  }
+  $UnifiedRpForGw = Join-Path $Root "distribution\resourcepack\FuguUnifiedPack.zip"
+  if (Test-Path $UnifiedRpForGw) {
+    Copy-Item $UnifiedRpForGw (Join-Path (Join-Path $GwDir "packs") "FuguUnifiedPack.zip") -Force
+    Write-Host "Staged media-gateway/packs/FuguUnifiedPack.zip"
   }
   if ($MediaGw) {
     Copy-Item $MediaGw.FullName (Join-Path $GwDir "FuguMediaGateway.jar") -Force

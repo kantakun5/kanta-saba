@@ -111,6 +111,30 @@ function parseBalance(text) {
   return Number(match[1].replaceAll(",", ""));
 }
 
+function resolveUnifiedPackPort(mcPortRaw, logText) {
+  const mcPort = Number(mcPortRaw);
+  const defaultPort = mcPort === 1123 ? 8165 : mcPort === 1124 ? 8265 : mcPort === 1125 ? 8365 : 8165;
+  if (logText) {
+    const matches = [...String(logText).matchAll(/unified resource pack hosted on port (\d+)/g)];
+    if (matches.length > 0) {
+      return Number(matches[matches.length - 1][1]);
+    }
+  }
+  const logPath = process.env.FUGU_LOG;
+  if (logPath && fs.existsSync(logPath)) {
+    try {
+      const txt = fs.readFileSync(logPath, "utf8");
+      const matches = [...txt.matchAll(/unified resource pack hosted on port (\d+)/g)];
+      if (matches.length > 0) {
+        return Number(matches[matches.length - 1][1]);
+      }
+    } catch {
+      // fall back to default mapping
+    }
+  }
+  return defaultPort;
+}
+
 function resolvePotionsPackPort(mcPortRaw, logText) {
   const mcPort = Number(mcPortRaw);
   const defaultPort = mcPort === 1123 ? 8169 : mcPort === 1124 ? 8269 : mcPort === 1125 ? 8369 : 8169;
@@ -479,9 +503,19 @@ export async function run(ctx) {
     await ctx.step(
       "FuguPotions3D.zip HTTP delivery & manifest",
       async () => {
-        const rpPort = resolvePotionsPackPort(process.env.FUGU_MC_PORT, ctx.log.textSince(0));
-        const rpUrl = `http://127.0.0.1:${rpPort}/FuguPotions3D.zip`;
-        const resp = await fetch(rpUrl);
+        let rpPort = resolveUnifiedPackPort(process.env.FUGU_MC_PORT, ctx.log.textSince(0));
+        let rpUrl = `http://127.0.0.1:${rpPort}/FuguUnifiedPack.zip`;
+        let resp = null;
+        try {
+          resp = await fetch(rpUrl);
+        } catch {
+          resp = null;
+        }
+        if (!resp || resp.status !== 200) {
+          rpPort = resolvePotionsPackPort(process.env.FUGU_MC_PORT, ctx.log.textSince(0));
+          rpUrl = `http://127.0.0.1:${rpPort}/FuguPotions3D.zip`;
+          resp = await fetch(rpUrl);
+        }
         if (resp.status !== 200) {
           throw new Error(`potions resource pack HTTP ${resp.status} from ${rpUrl}`);
         }

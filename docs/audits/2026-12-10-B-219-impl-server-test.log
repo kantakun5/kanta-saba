@@ -1,0 +1,166 @@
+
+> Configure project :fugu-companion-fabric
+Fabric Loom: 1.17.19
+
+> Task :fugu-contracts:compileJava
+> Task :fugu-core-api:compileJava
+> Task :fugu-core-api:processResources NO-SOURCE
+> Task :fugu-core-api:classes
+> Task :fugu-core-api:jar
+> Task :fugu-contracts:processResources NO-SOURCE
+> Task :fugu-contracts:classes
+> Task :fugu-contracts:jar
+> Task :fugu-core-api:compileTestJava
+> Task :fugu-core-api:processTestResources NO-SOURCE
+> Task :fugu-core-api:testClasses
+> Task :fugu-core-api:test
+> Task :fugu-companion-bridge:compileJava
+> Task :fugu-companion-bridge:processResources NO-SOURCE
+> Task :fugu-companion-bridge:classes
+> Task :fugu-companion-bridge:jar
+> Task :fugu-controller:compileJava
+> Task :fugu-controller:processResources NO-SOURCE
+> Task :fugu-controller:classes
+> Task :fugu-controller:jar
+> Task :fugu-core-paper:compileJava
+> Task :fugu-core-paper:processResources
+> Task :fugu-core-paper:classes
+> Task :fugu-core-paper:jar
+> Task :fugu-rewards-bridge:compileJava
+
+> Task :fugu-gacha:compileJava
+ノート: 一部の入力ファイルは推奨されないAPIを使用またはオーバーライドしています。
+ノート: 詳細は、-Xlint:deprecationオプションを指定して再コンパイルしてください。
+
+> Task :fugu-enchant-bridge:compileJava
+C:\fugu-wt\wt-b219-unified-resourcepack\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\FortuneRules.java:33: 警告: [removal] MaterialのLEGACY_AIRは推奨されておらず、削除用にマークされています
+                || m == Material.LEGACY_AIR;
+                                ^
+C:\fugu-wt\wt-b219-unified-resourcepack\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\RangedEnchantListener.java:233: 警告: [removal] AbstractArrowのsetKnockbackStrength(int)は推奨されておらず、削除用にマークされています
+            arrow.setKnockbackStrength(0);
+                 ^
+C:\fugu-wt\wt-b219-unified-resourcepack\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\RangedEnchantListener.java:386: 警告: [removal] AbstractArrowのgetKnockbackStrength()は推奨されておらず、削除用にマークされています
+        clone.setKnockbackStrength(primary.getKnockbackStrength());
+                                          ^
+C:\fugu-wt\wt-b219-unified-resourcepack\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\RangedEnchantListener.java:386: 警告: [removal] AbstractArrowのsetKnockbackStrength(int)は推奨されておらず、削除用にマークされています
+        clone.setKnockbackStrength(primary.getKnockbackStrength());
+             ^
+C:\fugu-wt\wt-b219-unified-resourcepack\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\RangedEnchantListener.java:390: 警告: [removal] AbstractArrowのsetShotFromCrossbow(boolean)は推奨されておらず、削除用にマークされています
+        clone.setShotFromCrossbow(primary.isShotFromCrossbow());
+             ^
+ノート: 一部の入力ファイルは推奨されないAPIを使用またはオーバーライドしています。
+ノート: 詳細は、-Xlint:deprecationオプションを指定して再コンパイルしてください。
+警告5個
+
+> Task :fugu-mob-bridge:compileJava
+
+> Task :fugu-rpg:compileJava
+C:\fugu-wt\wt-b219-unified-resourcepack\fugu-rpg\src\main\java\dev\fugu\rpg\hunt\HuntColosseumService.java:196: 警告: [removal] GameRuleのDO_MOB_SPAWNINGは推奨されておらず、削除用にマークされています
+        world.setGameRule(GameRule.DO_MOB_SPAWNING, false);
+                                  ^
+C:\fugu-wt\wt-b219-unified-resourcepack\fugu-rpg\src\main\java\dev\fugu\rpg\hunt\HuntColosseumService.java:197: 警告: [removal] GameRuleのDO_DAYLIGHT_CYCLEは推奨されておらず、削除用にマークされています
+        world.setGameRule(GameRule.DO_DAYLIGHT_CYCLE, false);
+                                  ^
+C:\fugu-wt\wt-b219-unified-resourcepack\fugu-rpg\src\main\java\dev\fugu\rpg\hunt\HuntColosseumService.java:198: 警告: [removal] GameRuleのDO_WEATHER_CYCLEは推奨されておらず、削除用にマークされています
+        world.setGameRule(GameRule.DO_WEATHER_CYCLE, false);
+                                  ^
+C:\fugu-wt\wt-b219-unified-resourcepack\fugu-rpg\src\main\java\dev\fugu\rpg\hunt\HuntColosseumService.java:199: 警告: [removal] GameRuleのDO_FIRE_TICKは推奨されておらず、削除用にマークされています
+        world.setGameRule(GameRule.DO_FIRE_TICK, false);
+                                  ^
+C:\fugu-wt\wt-b219-unified-resourcepack\fugu-rpg\src\main\java\dev\fugu\rpg\hunt\HuntColosseumService.java:200: 警告: [removal] GameRuleのMOB_GRIEFINGは推奨されておらず、削除用にマークされています
+        world.setGameRule(GameRule.MOB_GRIEFING, false);
+                                  ^
+ノート: 一部の入力ファイルは推奨されないAPIを使用またはオーバーライドしています。
+ノート: 詳細は、-Xlint:deprecationオプションを指定して再コンパイルしてください。
+警告5個
+
+> Task :fugu-vault-bridge:compileJava
+
+> Task :fugu-core-plugin:compileJava
+ノート: 一部の入力ファイルは推奨されないAPIを使用またはオーバーライドしています。
+ノート: 詳細は、-Xlint:deprecationオプションを指定して再コンパイルしてください。
+
+> Task :fugu-core-plugin:processResources
+> Task :fugu-core-plugin:classes
+> Task :fugu-core-plugin:compileTestJava
+> Task :fugu-core-plugin:processTestResources NO-SOURCE
+> Task :fugu-core-plugin:testClasses
+> Task :fugu-rewards-bridge:processResources NO-SOURCE
+> Task :fugu-rewards-bridge:classes
+> Task :fugu-rewards-bridge:jar
+> Task :fugu-vault-bridge:processResources NO-SOURCE
+> Task :fugu-vault-bridge:classes
+> Task :fugu-vault-bridge:jar
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.sqlite.SQLiteJDBCLoader in an unnamed module (file:/C:/gradle-home-fugu/caches/modules-2/files-2.1/org.xerial/sqlite-jdbc/3.50.3.0/220f0cdfe9c5b97926a417fa11848ce8817d2135/sqlite-jdbc-3.50.3.0.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+> Task :fugu-core-plugin:test
+> Task :fugu-gacha:processResources
+> Task :fugu-gacha:classes
+> Task :fugu-gacha:compileTestJava
+> Task :fugu-gacha:processTestResources NO-SOURCE
+> Task :fugu-gacha:testClasses
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.sqlite.SQLiteJDBCLoader in an unnamed module (file:/C:/gradle-home-fugu/caches/modules-2/files-2.1/org.xerial/sqlite-jdbc/3.50.3.0/220f0cdfe9c5b97926a417fa11848ce8817d2135/sqlite-jdbc-3.50.3.0.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+> Task :fugu-gacha:test
+> Task :fugu-lounge:compileJava
+> Task :fugu-lounge:processResources
+> Task :fugu-lounge:classes
+> Task :fugu-lounge:compileTestJava
+> Task :fugu-lounge:processTestResources NO-SOURCE
+> Task :fugu-lounge:testClasses
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.sqlite.SQLiteJDBCLoader in an unnamed module (file:/C:/gradle-home-fugu/caches/modules-2/files-2.1/org.xerial/sqlite-jdbc/3.50.3.0/220f0cdfe9c5b97926a417fa11848ce8817d2135/sqlite-jdbc-3.50.3.0.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+> Task :fugu-lounge:test
+
+> Task :fugu-potions:compileJava
+C:\fugu-wt\wt-b219-unified-resourcepack\fugu-potions\src\main\java\dev\fugu\potions\alchemy\AlchemyCauldronManager.java:268: 警告: [removal] ItemMetaのhasLocalizedName()は推奨されておらず、削除用にマークされています
+                meta.hasLocalizedName(),
+                    ^
+C:\fugu-wt\wt-b219-unified-resourcepack\fugu-potions\src\main\java\dev\fugu\potions\alchemy\AlchemyCauldronManager.java:292: 警告: [removal] PotionMetaのhasCustomName()は推奨されておらず、削除用にマークされています
+        return !meta.hasCustomName()
+                    ^
+C:\fugu-wt\wt-b219-unified-resourcepack\fugu-potions\src\main\java\dev\fugu\potions\alchemy\AlchemyCauldronManager.java:294: 警告: [removal] ItemMetaのhasLocalizedName()は推奨されておらず、削除用にマークされています
+                && !meta.hasLocalizedName()
+                        ^
+C:\fugu-wt\wt-b219-unified-resourcepack\fugu-potions\src\main\java\dev\fugu\potions\alchemy\AlchemyCauldronManager.java:1942: 警告: [removal] ItemMetaのhasLocalizedName()は推奨されておらず、削除用にマークされています
+                        && !meta.hasLocalizedName()
+                                ^
+ノート: 一部の入力ファイルは推奨されないAPIを使用またはオーバーライドしています。
+ノート: 詳細は、-Xlint:deprecationオプションを指定して再コンパイルしてください。
+警告4個
+
+> Task :fugu-potions:processResources
+> Task :fugu-potions:classes
+> Task :fugu-potions:compileTestJava
+> Task :fugu-potions:processTestResources NO-SOURCE
+> Task :fugu-potions:testClasses
+> Task :fugu-potions:test
+
+[Incubating] Problems report is available at: file:///C:/fugu-wt/wt-b219-unified-resourcepack/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 26s
+36 actionable tasks: 36 executed
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.5.1/userguide/configuration_cache_enabling.html
+
+=== JUnit Test Summary ===
+fugu-core-api: suites=3 tests=7 failures=0 errors=0 skipped=0
+fugu-core-plugin: suites=26 tests=119 failures=0 errors=0 skipped=1
+fugu-gacha: suites=37 tests=161 failures=0 errors=0 skipped=0
+fugu-lounge: suites=31 tests=180 failures=0 errors=0 skipped=0
+fugu-potions: suites=8 tests=59 failures=0 errors=0 skipped=0
+TOTAL: tests=526 failures=0 errors=0 skipped=1 exit_code=0
+
+=== B-219 ResourcePack Test Suites ===
+dev.fugu.paper.pack.UnifiedResourcePackHostTest: tests=8 failures=0 errors=0 skipped=0
+dev.fugu.gacha.GachaResourcePackServiceTest: tests=4 failures=0 errors=0 skipped=0
+dev.fugu.lounge.pack.LoungeResourcePackServiceTest: tests=3 failures=0 errors=0 skipped=0
+dev.fugu.potions.PotionResourcePackServiceTest: tests=3 failures=0 errors=0 skipped=0
