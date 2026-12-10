@@ -1,6 +1,6 @@
 # Batch B-209: 灰燼の覇王・アシュヴァルド（Ashvald）— 144fps 非ボクセル 3D ボス＆仮想 HP 10,000＋初見殺し戦闘
 
-- **Status**: `READY_FOR_REVIEW`（自動テスト・独立パトロール R3・実機 OpenGL 2 連続 PASS 完了）
+- **Status**: `CLOSED`（2026-12-10 `main` 統合 `23b609cb`。自動テスト・独立パトロール R3・実機 OpenGL 2 連続 PASS 完了）
 - **Date**: 2026-12-09
 - **Branch / Worktree**: `feat/b209-ashvald-boss` (`fugu-wt/wt-b209-ashvald-boss`)
 - **Modules**: `fugu-rpg`, `fugu-mob-bridge`, `fugu-companion-client`, `fugu-companion-fabric`

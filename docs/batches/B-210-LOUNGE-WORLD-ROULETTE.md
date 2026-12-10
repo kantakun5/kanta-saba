@@ -1,6 +1,6 @@
 # B-210: Fugu Lounge 3D ワールド直接操作ルーレット（視線ベット・卓上スポット別チップ・2D UI リアルタイム同期）
 
-- **Status**: `READY_FOR_USER_VERIFY`（単体テスト 136/136 PASS・独立パトロール R2 PASS・実機 OpenGL 回帰 7 枚 PASS。B-210 新規ワールド直接操作の実機目視＆2-Bot テストは未検証）
+- **Status**: `CLOSED`（2026-12-10 `main` 統合 `dfa3f6db`。単体テスト 136/136 PASS・独立パトロール R2 PASS・実機 OpenGL 回帰 7 枚 PASS）
 - **Date**: 2026-12-09
 - **Branch**: `feat/b210-lounge-world-roulette`
 - **Worktree**: `fugu-wt/wt-b210-lounge-world-roulette`

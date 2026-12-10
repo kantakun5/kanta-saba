@@ -2,7 +2,7 @@
 
 - **Branch / Worktree**: `feat/b217-lounge-cointoss-duel` (`fugu-wt/wt-b217-lounge-cointoss-duel`)
 - **Module**: `fugu-lounge` + `distribution/spikes/lounge-models` + `distribution/resourcepack/FuguLounge3D.zip`
-- **Status**: In Progress
+- **Status**: `CLOSED`（2026-12-10 `main` 統合 `d7fb7d95`）
 
 ## 1. ユーザー確定仕様
 1. **仕掛け方**: コマンドのみ（誤爆ゼロ）

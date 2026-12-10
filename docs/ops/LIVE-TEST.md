@@ -1,6 +1,6 @@
 # 検証ライブテスト
 
-更新: 2026-12-06  
+更新: 2026-12-10  
 対象: **検証 3 スロット**（`slot-2` `%LOCALAPPDATA%\fugu-verify\slot-2` / `slot-3` `%LOCALAPPDATA%\fugu-verify\slot-3` / `slot-1` `C:\Users\12100f\Desktop\26.2`）だけ。本番 `C:\Users\12100f\Desktop\26.2 - コピー` はスクリプトが拒否する。  
 プラグイン本体は触らない。並列予約キュー運用の詳細は [PARALLEL-SESSIONS.md](PARALLEL-SESSIONS.md) および [T-PARALLEL-COORD.md](../batches/T-PARALLEL-COORD.md)（初期ハーネス設計は [T-LIVE-HARNESS.md](../batches/T-LIVE-HARNESS.md)）を参照。
 
@@ -32,9 +32,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File distribution\scripts\live-te
 ### 3 スロット並列・ポート分離・資源直列化（T-PARALLEL-COORD）
 
 - **3 スロット同時並列**: `verify-slots-init.ps1` により `slot-1` / `slot-2` / `slot-3` の 3 スロットは `server.properties` と 3 プラグインの HTTP/パック系 **9 ポート**が分離されているため、最大 3 本の 2-Bot テストを同時並列実行できる。
-  - `slot-1`（`Desktop\26.2`）: Paper `1123` / RCON `25575` / `FuguGacha=8165` / `FuguRpg(hunt.model-pack-port)=8166` / `FuguSoundboard=8167`
-  - `slot-2`（`%LOCALAPPDATA%\fugu-verify\slot-2`）: Paper `1124` / RCON `25576` / `FuguGacha=8265` / `FuguRpg=8266` / `FuguSoundboard=8267`
-  - `slot-3`（`%LOCALAPPDATA%\fugu-verify\slot-3`）: Paper `1125` / RCON `25577` / `FuguGacha=8365` / `FuguRpg=8366` / `FuguSoundboard=8367`
+  - `slot-1`（`Desktop\26.2`）: Paper `1123` / RCON `25575` / `FuguCore(unified-resource-pack)=8165` / `FuguRpg(hunt.model-pack-port)=8166` / `FuguSoundboard=8167`
+  - `slot-2`（`%LOCALAPPDATA%\fugu-verify\slot-2`）: Paper `1124` / RCON `25576` / `FuguCore(unified-resource-pack)=8265` / `FuguRpg=8266` / `FuguSoundboard=8267`
+  - `slot-3`（`%LOCALAPPDATA%\fugu-verify\slot-3`）: Paper `1125` / RCON `25577` / `FuguCore(unified-resource-pack)=8365` / `FuguRpg=8366` / `FuguSoundboard=8367`
+  - ※ `B-219`（[B-219-UNIFIED-RESOURCEPACK-HOST.md](../batches/B-219-UNIFIED-RESOURCEPACK-HOST.md)）により、静的 3 パック（`fugu-gacha` / `fugu-lounge` / `fugu-potions`）は `FuguCore` 統合リソースパック単一ホスト（`FuguUnifiedPack.zip`、`http-port: 0` でスロット別に `8165/8265/8365` を自動解決）から配信される（統合ホスト非稼働時のみ `FuguGacha` 等が従来単独動作へフォールバック）。動的 2 パック（`FuguRpg` BetterModel `8166/8266/8366`、`FuguSoundboard` `8167/8267/8367`）は分離維持。
 - **同一秒証跡一意化**: 証拠出力ファイル名は `<timestamp>-<slotTag>-p<PID>-<Scenario>.json`（および対応 `.paper.log` / `.node.log` / `profiles-<runId>/`）となり、複数スロットが同一秒に起動・完了しても証跡ファイルが衝突しない。
 - **`media-gw` 自動直列化**: 固定ポート（`8787` / `8791` / `8792`）を共有する `ai-price` / `holdings` / `item-flows` シナリオは、`live-test.ps1` が自動で `-Resources verify-server,media-gw` を同時確保して直列化する。
 
@@ -175,11 +176,25 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File distribution\scripts\rea
 
 | 引数 | 意味 |
 |------|------|
-| `-Scenario` | シナリオ名（既定 `combat-p1`。主な現行シナリオ: `combat-p1`, `combat-p3`, `combat-p4`, `combat-p5`, `combat-p6`, `economy-shop`, `shop-ui-v2`） |
+| `-Scenario` | シナリオ名（既定 `combat-p1`。regex `^[a-z0-9-]+$` で検証し `FuguClientBotMod` へ渡す。現行全 31 シナリオは下記一覧を参照） |
 | `-Target` | 既定 `"auto"`（`slot-2` → `slot-3` → `slot-1` 自動割当）。本番パス（`26.2 - コピー`）は実行前に `REFUSAL:` 終了コード 2 で拒否 |
 | `-BotUser` | 参加ボット名（`fugubot1`〜`fugubot3` のみ許可、既定 `fugubot1`） |
-| `-TimeoutSec` | クライアント最大待機秒（既定 `180`） |
+| `-TimeoutSec` | クライアント最大待機秒（既定 `180`。`boss-models` / `raid-menu-ui` / `fishing-ui` は `240`、`jukebox-v2` / `jukebox-menu` / `jukebox-hud-customizer` は `300`、`jukebox-sub-import` / `jukebox-discover` は `420` へ自動延長） |
 | `-Owner` / `-ReservationId` | 事前予約チェックイン用のオーナー名・予約 ID（`reserve` と `-Owner` 一致必須） |
 | `-EstimateMinutes` | 予約リース見積り時間（分、既定 `10`） |
 | `-NoCoord` / `-CoordDir` | 予約キュー連携バイパス / 状態ディレクトリ上書き |
 | `-RequireCompanion` | 実行中のみ `plugins/FuguCore/config.yml` を `companion-required: true` へ一時切替（終了時 SHA-256 復元）し、Paper ログに `Companion configuration gate: required=true` と `CONFIGURE accept` が出たことを検証（`B-200`） |
+
+#### 現行シナリオ一覧（全 31 種）
+
+`distribution/scripts/real-client-test.ps1` は `ValidateSet` を持たず regex `^[a-z0-9-]+$` で検証後、`-Dfugu.bot.scenario=<Scenario>` として `fugu-companion-fabric/src/clientBot/java/dev/fugu/companion/bot/FuguClientBotMod.java` へ渡します。
+
+| カテゴリ | シナリオ名 | `real-client-test.ps1` 特別制御 |
+|---|---|---|
+| **Combat（5）** | `combat-p1`（既定）, `combat-p3`, `combat-p4`, `combat-p5`, `combat-p6` | 既定 `TimeoutSec=180` |
+| **経済・ショップ・市場・取引（5）** | `economy-shop`, `shop-ui-v2`, `market-ui`, `auction-gacha-ui`, `b188-ui` | `economy-shop` / `shop-ui-v2` は専用アリーナ準備あり |
+| **レイド・ハント・ボス（4）** | `raid-reborn`, `raid-menu-ui`, `boss-models`, `ashvald-boss` | `boss-models` / `raid-menu-ui` は既定 `TimeoutSec=240`、`boss-models` / `raid-reborn` は専用準備あり |
+| **Jukebox（6）** | `jukebox-v2`, `jukebox-menu`, `jukebox-hud-customizer`, `jukebox-sub-import`, `jukebox-discover`, `jukebox-host`（2 台目補助） | `jukebox-v2` / `jukebox-menu` / `jukebox-hud-customizer` は `TimeoutSec=300`、`jukebox-sub-import` / `jukebox-discover` は `TimeoutSec=420`。全 5 本で Node＋`jukebox-v2-seed.mjs` 必須。`jukebox-v2` / `jukebox-menu` は `fugubot2` を `jukebox-host` で自動同時起動 |
+| **カジノ・ラウンジ（3）** | `casino-reborn`, `lounge-cards-ui`, `lounge-roulette-ui` | 既定 `TimeoutSec=180` |
+| **生活・クラフト・鍛造・錬金・釣り（4）** | `workbench-panel`, `b202-forge-ui`, `alchemy-ui`, `fishing-ui` | `fishing-ui` は既定 `TimeoutSec=240` |
+| **ペット・モブ・Discord（4）** | `pet-ui`, `pet-backpacks`, `koma-battle-ui`, `discord-emoji` | 既定 `TimeoutSec=180` |

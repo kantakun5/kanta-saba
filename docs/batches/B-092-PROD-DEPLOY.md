@@ -1,12 +1,14 @@
 # B-092 — 本番に載せる
 
-状態: **計画（ユーザーの本番 OK 待ち）**（2026-10-18、2026-10-22 更新）
+状態: **計画（ユーザーの本番 OK 待ち）**（2026-10-18、2026-12-10 更新）
 
 波: **最後**。B-081〜B-098 が CLOSED になり、その時点でユーザーが本番への OK を出してから。第1波・第2波とは並列にしない。
 
 このバッチは機能を足さない。検証まで終わったものを、本番へまとめて移す。
 
 > **更新（2026-12-07・B-200 完了）:** 方針は **参加に Fugu Companion（Fabric 26.2 Mod）必須（`companion-required: true`）**（バニラ未導入では参加不可）。`B-200`（[B-200-COMPANION-REQUIRED-GATE.md](B-200-COMPANION-REQUIRED-GATE.md)）で Paper 26.2 + Fabric 26.2 の configuration-phase hello（`fugu:hello_c2s` / `fugu:hello_s2c`）を実装・実機 2 回連続検証済み。**本番配備時は `companion-required: true` へ切り替え、最新 `FuguCompanion-0.1.6-S9.jar` を同時配布する**（未導入クライアントはワールド入場前に日本語案内付きで `MISSING_MOD` 切断される）。
+>
+> **更新（2026-12-10・B-219 完了）:** [B-219-UNIFIED-RESOURCEPACK-HOST.md](B-219-UNIFIED-RESOURCEPACK-HOST.md) で静的 3 パック（`fugu-gacha` / `fugu-lounge` / `fugu-potions`）を単一 ZIP（`FuguUnifiedPack.zip`）で配信する `FuguCore` 統合リソースパックホストを導入済み。本番では `FuguCore/config.yml` の `unified-resource-pack`（`gateway-pack-path: media-gateway/packs/FuguUnifiedPack.zip` / `public-base-url: http://<gateway公開URL>/packs`）を MediaGateway と合わせ、起動後に `/fugu pack status` を確認する。
 >
 > **P0注意（2026-10-25）:** B-106 で Trade / link-required / LevelledMobs のP0は直した。**B-107（stage停止・config保持・lock検証・preflight実走・live-test -Stage）も CLOSED**。本番 stage はユーザーの明示 OK 待ち。
 
@@ -51,7 +53,7 @@
 機能モジュールは触らない。OK のあと、親が次だけを操作する。
 
 - `distribution/scripts/stage-prod-26.2.ps1` の本番 Target（`C:\Users\12100f\Desktop\26.2 - コピー`）
-- 本番の設定（`companion-required`、`link-required`、Kimi のキーファイル、gateway の合言葉ファイル、`FuguSoundboard` の `custom-pack.public-base-url` / `gateway-pack-path`、`FuguRpg` の `hunt.enabled: true` / `hunt.min-players: 4`）
+- 本番の設定（`companion-required`、`link-required`、Kimi のキーファイル、gateway の合言葉ファイル、`FuguCore` の `unified-resource-pack`（`file: resourcepacks/FuguUnifiedPack.zip` / `public-base-url` / `gateway-pack-path: media-gateway/packs/FuguUnifiedPack.zip`）、`FuguSoundboard` の `custom-pack.public-base-url` / `gateway-pack-path`、`FuguRpg` の `hunt.enabled: true` / `hunt.min-players: 4`）
 - `distribution/packwiz/` と Companion のインストーラ
 - B-091 の playit 手順に沿った、gateway 用 TCP トンネル
 
@@ -73,7 +75,7 @@
 | 1 | 検証と同じスイッチで、本番 Target へ stage する。プレイヤー DB は含めない |
 | 2 | 同じ日に **`companion-required: true`**（`B-200` 実装＆実機検証済み・最新 `FuguCompanion` 配布と同日切替）と `link-required: true` |
 | 3 | 親が Kimi のキーを本番の `plugins/FuguDiscordHub/kimi-api-key.txt` へコピーする。コマンドの出力に中身を出さない |
-| 4 | gateway の合言葉は B-091 のファイル経由。playit の TCP を gateway の待受へ向ける。ゲーム用トンネルとは別。`start-gateway.bat` の `--pack-root "%~dp0packs"` と、`FuguSoundboard` の `gateway-pack-path: media-gateway/packs/FuguSoundboardPack.zip` / `public-base-url: http://<gateway公開URL>/packs` を合わせる |
+| 4 | gateway の合言葉は B-091 のファイル経由。playit の TCP を gateway の待受へ向ける。ゲーム用トンネルとは別。`start-gateway.bat` の `--pack-root "%~dp0packs"` と、`FuguCore` の `unified-resource-pack`（`enabled: true` / `file: resourcepacks/FuguUnifiedPack.zip` / `http-port: 0` / `http-path: /FuguUnifiedPack.zip` / `gateway-pack-path: media-gateway/packs/FuguUnifiedPack.zip` / `public-base-url: http://<gateway公開URL>/packs` / `prompt: "Fugu 統合リソースパック"` / `required: false` / `send-on-enable: true`、公開パス `/packs/FuguUnifiedPack.zip`）および `FuguSoundboard` の `gateway-pack-path: media-gateway/packs/FuguSoundboardPack.zip` / `public-base-url: http://<gateway公開URL>/packs` を合わせる |
 | 5 | Companion の packwiz ピンとインストーラを `FuguCompanion-0.1.6-S9.jar` に合わせる（`pins.json`、installer-manifest、packwiz、patchnotes の latest を作り直す） |
 | 6 | 本番で `/difficulty status` を見る。ユーザーが決めた n で `/difficulty setday <n>`。そのあと `-ApplyLevelledMobsRules`（B-106 の `-AllowProduction` で本番パスが通る） |
 | 7 | ユーザーが画像（B-095 の公開 URL 受信、B-096 のサムネイルサイズ、B-097 のプレビュー全体表示、B-098 の圧縮/即時行を含む）、視野、角笛、サウンドボードの追加音（B-101）を実クライアントで見る。代理で合格にしない |
@@ -121,6 +123,7 @@ B-092 の前に、次を本番へ入れる。値は画面に出さない。
 
 - サーバーが起動し、`link-required` が true、`companion-required` が true（`B-200` 実装＆実機検証済み。`Companion configuration gate: required=true` ログ確認＋Companion クライアントが `CONFIGURE accept` で参加でき、バニラが `MISSING_MOD` で切断されること）
 - `/difficulty setday` のあとで rules を置いたこと
+- `/fugu pack status`（`fugu.admin` / OP）で `unified-pack active=true`・公開 URL（`.../packs/FuguUnifiedPack.zip`）・SHA-1・ポートが正常であることを確認（必要時は `/fugu pack reload` / `/fugu pack resend [player]`）
 - キーファイルが本番にあり、中身を表示していないこと
 
 ## ライブシナリオ
