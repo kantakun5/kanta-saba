@@ -1,6 +1,6 @@
-# NEXT-CONTEXT — いまの状態・やらないこと（2026-12-10）
+# NEXT-CONTEXT — いまの状態・やらないこと（2026-12-11）
 
-更新: 2026-12-10  
+更新: 2026-12-11  
 役割: **このファイルだけ 1 回読めば、いまの状態と「触らないこと」が全部わかる** 引き継ぎサマリー。詳細設計・履歴は各計画書と [STATUS.md](STATUS.md) へ。
 
 ---
@@ -15,7 +15,11 @@
 
 ---
 
-## 1. いまの到達点（2026-12-10 結論）
+## 1. いまの到達点（2026-12-11 結論）
+
+- **全 44 モジュール個別徹底監査＆欠陥マスター台帳化（`B-222` CLOSED PASS・`main` 統合 `490d339c` / 機能 `fe980ffb`）**:
+  - `settings.gradle.kts` 全 44 モジュール（本番 1,781 ファイル・548,953 行／単体テスト 705＋`clientBot` 32 ファイル）を 8 並列グループ監査書（`2026-12-11-B-222-group1.md`〜`group8.md`）で **100% 実コード通読監査** し、単一正本 [2026-12-11-B-222-MASTER-DEFECT-LEDGER.md](audits/2026-12-11-B-222-MASTER-DEFECT-LEDGER.md) に **現存欠陥 272 件（`P0`: 36 / `P1`: 179 / `P2`: 57）＋テスト穴 204 件**（横断ペア名寄せ後 269 ユニーク事象）を記録。
+  - 効率強化（`Efficiency`）一括破壊バグ **全 19 件（`P0`: 6 / `P1`: 8 / `P2`: 5）** の専任解剖＆統合リライト設計（[2026-12-11-B-222-efficiency-bulk-break.md](audits/2026-12-11-B-222-efficiency-bulk-break.md)）と、モジュール競合ゼロの **10 バッチ修正ロードマップ（`B-223`〜`B-232`：`B-092` 本番展開前の必須ゲート）** を策定。独立パトロール **`VERDICT: PASS`（`P0=0/P1=0`・`P2` 3 件微修正反映済み）**（本番/`pins.json`/`distribution/**`/実装コード未接触）。
 
 - **インフラ基盤マスター計画書策定（`B-221` 計画策定完了・`main` 統合 `773a6cb2`）**:
   - `distribution/scripts/` 全 42 本と現行設定資産を実ファイル棚卸しし、ローカル別ドライブ＋クラウド同期バックアップ・playit TCP 2 本維持＋Jukebox のみ Cloudflare Tunnel HTTPS 分離・UAC 禁止（ユーザー権限完結）を織り込んだインフラ基盤マスター設計（[INFRASTRUCTURE-MASTER-PLAN.md](ops/INFRASTRUCTURE-MASTER-PLAN.md)）とサブバッチ `B-221a`〜`B-221f` を策定。独立パトロール Round 2 **PASS（`P0=0/P1=0/P2=0`）**（計画策定のみ・本番/`pins.json`/`distribution/**`/実装コード未接触）。
@@ -156,6 +160,7 @@
 
 ## 5. 次に進める候補
 
+- **`B-223`〜`B-232`**: `B-222` マスター欠陥台帳に基づく全 10 バッチ是正ロードマップ（`P0` 36 件解消 → `B-092` 本番配備ゲート通過）
 - **`B-137`**: 戦闘拡張（各職 16 スキル＝全 96 スキル＆ボス/精英ドロップ拡張）
 - **`B-092`**: 本番配備（ユーザー実機確認＋その会話での明示 OK 取得後）
 
@@ -164,5 +169,5 @@
 ## 6. 最小参照リンク
 
 - 入口・正本: [AGENTS.md](../AGENTS.md) / [STATUS.md](STATUS.md) / [UI デザイン正本](design/MINECRAFT-UI-DESIGN-SYSTEM.md)
-- 並列・検証・目視・インフラ: [PARALLEL-SESSIONS.md](ops/PARALLEL-SESSIONS.md) / [LIVE-TEST.md](ops/LIVE-TEST.md) / [USER-REAL-CLIENT-TEST-CHECKLIST.md](ops/USER-REAL-CLIENT-TEST-CHECKLIST.md) / [INFRASTRUCTURE-MASTER-PLAN.md](ops/INFRASTRUCTURE-MASTER-PLAN.md)
-- 主な計画書: [B-221](batches/B-221-INFRA-MASTER-PLAN.md) / [B-220](batches/B-220-DOCS-RECONCILIATION.md) / [B-219](batches/B-219-UNIFIED-RESOURCEPACK-HOST.md) / [B-218](batches/B-218-LOUNGE-CHINCHIRO-DUEL.md) / [B-217](batches/B-217-LOUNGE-COINTOSS-DUEL.md) / [B-216](batches/B-216-LOUNGE-WORLD-BLACKJACK.md) / [B-214](batches/B-214-KANTALAB-B200-B196-B176-AND-CLIENT-POLICY.md) / [B-213](batches/B-213-RAID-MENU-AND-COMPANION-UI.md) / [B-212](batches/B-212-KANTALAB-B199-ALCHEMY-FURNACE-SHOWCASE.md) / [B-211](batches/B-211-KANTALAB-JUKEBOX-B195-B203-SHOWCASE.md) / [B-210](batches/B-210-LOUNGE-WORLD-ROULETTE.md) / [B-209](batches/B-209-ASHVALD-BOSS.md) / [B-188](batches/B-188-SIGNSHOP-AND-TREASURY-COMPANION-UI.md) / [B-200](batches/B-200-COMPANION-REQUIRED-GATE.md) / [B-196](batches/B-196-WORKBENCH-COMPANION-PANEL.md) / [B-195](batches/B-195-JUKEBOX-HUD-CUSTOMIZER-AND-SUBSCRIPTION-IMPORT.md) / [B-178](batches/B-178-JUKEBOX-MENU-HUB-LINK.md) / [B-173](batches/B-173-RAID-ABYSS-EVENTS-AND-TACTICS.md) / [B-165](batches/B-165-JUKEBOX-MAIN-PORT-MC-UI-SYNC-LISTEN.md) / [B-162](batches/B-162-MOB-DROP-REWORK-AND-KOMA-BATTLE.md) / [B-158](batches/B-158-ENCHANT-2048-WAVE3B-COMBAT-COMPANION-VILLAGER.md) / [B-160](batches/B-160-CRAFT-AFFIX-V2-REROLL-GUI.md) / [B-155](batches/B-155-MARKET-PHASE2-SIGNALS-DIVIDENDS-LIMITS-NEWS.md) / [B-149](batches/B-149-RAID-REBORN.md) / [B-156](batches/B-156-ENCHANT-2048-WAVE3A-CONTRACTS-LORE-BAGS-UI.md) / [B-154](batches/B-154-MARKET-CORE-SQLITE-FX.md) / [B-153](batches/B-153-ENCHANT-2048-WAVE2-EFFECTS-BOOK-LUNGE-GACHA.md) / [B-152](batches/B-152-COMBAT-MOTION-AND-STUDIO-V2.md) / [B-136](batches/B-136-RUNE-TREE-SYSTEM.md) / [B-151](batches/B-151-TRADER-PHASE2-6MODELS-SARASHINA-AI.md) / [B-150](batches/B-150-ENCHANT-2048-WAVE1-STOPBLEED.md) / [B-148](batches/B-148-INVENTORY-UI-MC-STYLE-AND-TOGGLE.md) / [B-147](batches/B-147-SHOP-UI-PLAN-C-MENU-FAITHFUL.md) / [B-146](batches/B-146-MINECRAFT-UI-DESIGN-SYSTEM-AND-SHOP-REFINE.md) / [B-145](batches/B-145-SHOP-UI-AI-HAGGLE-TRADER-V2.md) / [B-144](batches/B-144-ECONOMY-WAVE4-DEPLOY-AND-FINAL-VERIFY.md) / [B-130](batches/B-130-MODULAR-RAID.md) / [B-092](batches/B-092-PROD-DEPLOY.md) / [T-PARALLEL-COORD](batches/T-PARALLEL-COORD.md)
+- 並列・検証・目視・インフラ・監査台帳: [PARALLEL-SESSIONS.md](ops/PARALLEL-SESSIONS.md) / [LIVE-TEST.md](ops/LIVE-TEST.md) / [USER-REAL-CLIENT-TEST-CHECKLIST.md](ops/USER-REAL-CLIENT-TEST-CHECKLIST.md) / [INFRASTRUCTURE-MASTER-PLAN.md](ops/INFRASTRUCTURE-MASTER-PLAN.md) / [B-222 マスター欠陥台帳](audits/2026-12-11-B-222-MASTER-DEFECT-LEDGER.md) / [効率強化一括破壊解剖](audits/2026-12-11-B-222-efficiency-bulk-break.md)
+- 主な計画書: [B-222](batches/B-222-FULL-MODULE-AUDIT.md) / [B-221](batches/B-221-INFRA-MASTER-PLAN.md) / [B-220](batches/B-220-DOCS-RECONCILIATION.md) / [B-219](batches/B-219-UNIFIED-RESOURCEPACK-HOST.md) / [B-218](batches/B-218-LOUNGE-CHINCHIRO-DUEL.md) / [B-217](batches/B-217-LOUNGE-COINTOSS-DUEL.md) / [B-216](batches/B-216-LOUNGE-WORLD-BLACKJACK.md) / [B-214](batches/B-214-KANTALAB-B200-B196-B176-AND-CLIENT-POLICY.md) / [B-213](batches/B-213-RAID-MENU-AND-COMPANION-UI.md) / [B-212](batches/B-212-KANTALAB-B199-ALCHEMY-FURNACE-SHOWCASE.md) / [B-211](batches/B-211-KANTALAB-JUKEBOX-B195-B203-SHOWCASE.md) / [B-210](batches/B-210-LOUNGE-WORLD-ROULETTE.md) / [B-209](batches/B-209-ASHVALD-BOSS.md) / [B-188](batches/B-188-SIGNSHOP-AND-TREASURY-COMPANION-UI.md) / [B-200](batches/B-200-COMPANION-REQUIRED-GATE.md) / [B-196](batches/B-196-WORKBENCH-COMPANION-PANEL.md) / [B-195](batches/B-195-JUKEBOX-HUD-CUSTOMIZER-AND-SUBSCRIPTION-IMPORT.md) / [B-178](batches/B-178-JUKEBOX-MENU-HUB-LINK.md) / [B-173](batches/B-173-RAID-ABYSS-EVENTS-AND-TACTICS.md) / [B-165](batches/B-165-JUKEBOX-MAIN-PORT-MC-UI-SYNC-LISTEN.md) / [B-162](batches/B-162-MOB-DROP-REWORK-AND-KOMA-BATTLE.md) / [B-158](batches/B-158-ENCHANT-2048-WAVE3B-COMBAT-COMPANION-VILLAGER.md) / [B-160](batches/B-160-CRAFT-AFFIX-V2-REROLL-GUI.md) / [B-155](batches/B-155-MARKET-PHASE2-SIGNALS-DIVIDENDS-LIMITS-NEWS.md) / [B-149](batches/B-149-RAID-REBORN.md) / [B-156](batches/B-156-ENCHANT-2048-WAVE3A-CONTRACTS-LORE-BAGS-UI.md) / [B-154](batches/B-154-MARKET-CORE-SQLITE-FX.md) / [B-153](batches/B-153-ENCHANT-2048-WAVE2-EFFECTS-BOOK-LUNGE-GACHA.md) / [B-152](batches/B-152-COMBAT-MOTION-AND-STUDIO-V2.md) / [B-136](batches/B-136-RUNE-TREE-SYSTEM.md) / [B-151](batches/B-151-TRADER-PHASE2-6MODELS-SARASHINA-AI.md) / [B-150](batches/B-150-ENCHANT-2048-WAVE1-STOPBLEED.md) / [B-148](batches/B-148-INVENTORY-UI-MC-STYLE-AND-TOGGLE.md) / [B-147](batches/B-147-SHOP-UI-PLAN-C-MENU-FAITHFUL.md) / [B-146](batches/B-146-MINECRAFT-UI-DESIGN-SYSTEM-AND-SHOP-REFINE.md) / [B-145](batches/B-145-SHOP-UI-AI-HAGGLE-TRADER-V2.md) / [B-144](batches/B-144-ECONOMY-WAVE4-DEPLOY-AND-FINAL-VERIFY.md) / [B-130](batches/B-130-MODULAR-RAID.md) / [B-092](batches/B-092-PROD-DEPLOY.md) / [T-PARALLEL-COORD](batches/T-PARALLEL-COORD.md)
