@@ -7,7 +7,7 @@
 
 1. **[AGENTS.md](../AGENTS.md)** — OpenCode 全セッション最優先ルール・保護ルール・コマンド・複数セッション並列ルール
 2. **[NEXT-CONTEXT.md](NEXT-CONTEXT.md)** — いまの状態・最新完了ライン・やらないこと・次にやること
-3. **[STATUS.md](STATUS.md)** — 実装進捗の正本・現行 40 モジュール表・現役残件・ランタイム＆ピン
+3. **[STATUS.md](STATUS.md)** — 実装進捗の正本・現行 44 モジュール表・現役残件・ランタイム＆ピン
 4. **[batches/](batches/README.md)** — 実装チャットへ渡す計画書（着手前に 1 ファイル書く）
 
 並列セッション・検証 3 スロット運用の詳細は **[ops/PARALLEL-SESSIONS.md](ops/PARALLEL-SESSIONS.md)**、テスト実行手順は **[ops/LIVE-TEST.md](ops/LIVE-TEST.md)**、実機目視確認は **[ops/USER-REAL-CLIENT-TEST-CHECKLIST.md](ops/USER-REAL-CLIENT-TEST-CHECKLIST.md)** を参照。
@@ -38,7 +38,7 @@
 | `docs/progress/` | バッチ単位のクローズ記録・ゲート地図・過去履歴アーカイブ | 完了時に追加。過去分は原則追記のみ |
 | `docs/ROADMAP-S4-S10.md` | S4〜S10 ゲート定義 | ゲート変更時のみ |
 | `plans/INDEX.md` | 企画・設計台帳の入口（`00`〜`11`, `INBOX`） | 設計決定時。**実装％は書かない**（STATUS へ） |
-| `README.md`（リポジトリ根） | 入口案内・3 スロット・ビルド分離・40 モジュール一覧 | 構造変更時 |
+| `README.md`（リポジトリ根） | 入口案内・3 スロット・ビルド分離・44 モジュール一覧 | 構造変更時 |
 | `distribution/spikes/README.md` | スパイク手順・証拠の置き方 | 手順変更時 |
 | `distribution/spikes/evidence/` | 実行証拠（live-test / real-client / preflight / ログ/JSON） | 検証のたび追記 |
 | `distribution/scripts/` | coord / verify-slots-init / stage / rollback / live / real-client / preflight / pin | スクリプト本体 |

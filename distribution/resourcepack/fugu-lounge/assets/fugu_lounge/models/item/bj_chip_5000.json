@@ -1,0 +1,240 @@
+{
+  "textures": {
+    "bjchips": "fugu_lounge:item/bj_chips_atlas",
+    "particle": "fugu_lounge:item/bj_chips_atlas"
+  },
+  "elements": [
+    {
+      "from": [
+        7.18,
+        8.0,
+        7.18
+      ],
+      "to": [
+        8.82,
+        9.5,
+        8.82
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            9.0,
+            8.0,
+            12.0,
+            12.875
+          ],
+          "texture": "#bjchips"
+        },
+        "south": {
+          "uv": [
+            9.0,
+            8.0,
+            12.0,
+            12.875
+          ],
+          "texture": "#bjchips"
+        },
+        "east": {
+          "uv": [
+            9.0,
+            8.0,
+            12.0,
+            12.875
+          ],
+          "texture": "#bjchips"
+        },
+        "west": {
+          "uv": [
+            9.0,
+            8.0,
+            12.0,
+            12.875
+          ],
+          "texture": "#bjchips"
+        },
+        "up": {
+          "uv": [
+            12.0,
+            0.0,
+            16.0,
+            4.0
+          ],
+          "texture": "#bjchips"
+        },
+        "down": {
+          "uv": [
+            12.0,
+            0.0,
+            16.0,
+            4.0
+          ],
+          "texture": "#bjchips"
+        }
+      }
+    },
+    {
+      "from": [
+        7.2128,
+        8.08,
+        7.2128
+      ],
+      "to": [
+        8.7872,
+        9.42,
+        8.7872
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            9.0,
+            8.0,
+            12.0,
+            12.875
+          ],
+          "texture": "#bjchips"
+        },
+        "south": {
+          "uv": [
+            9.0,
+            8.0,
+            12.0,
+            12.875
+          ],
+          "texture": "#bjchips"
+        },
+        "east": {
+          "uv": [
+            9.0,
+            8.0,
+            12.0,
+            12.875
+          ],
+          "texture": "#bjchips"
+        },
+        "west": {
+          "uv": [
+            9.0,
+            8.0,
+            12.0,
+            12.875
+          ],
+          "texture": "#bjchips"
+        },
+        "up": {
+          "uv": [
+            12.0,
+            0.0,
+            16.0,
+            4.0
+          ],
+          "texture": "#bjchips"
+        },
+        "down": {
+          "uv": [
+            12.0,
+            0.0,
+            16.0,
+            4.0
+          ],
+          "texture": "#bjchips"
+        }
+      },
+      "rotation": {
+        "origin": [
+          8.0,
+          8.75,
+          8.0
+        ],
+        "axis": "y",
+        "angle": 45.0
+      }
+    }
+  ],
+  "display": {
+    "fixed": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    "gui": {
+      "rotation": [
+        35,
+        35,
+        0
+      ],
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        2.6,
+        2.6,
+        2.6
+      ]
+    },
+    "ground": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        2,
+        0
+      ],
+      "scale": [
+        0.35,
+        0.35,
+        0.35
+      ]
+    },
+    "thirdperson_righthand": {
+      "rotation": [
+        70,
+        35,
+        0
+      ],
+      "translation": [
+        0,
+        1.5,
+        0
+      ],
+      "scale": [
+        0.375,
+        0.375,
+        0.375
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        0,
+        45,
+        0
+      ],
+      "translation": [
+        0,
+        1.0,
+        0
+      ],
+      "scale": [
+        0.45,
+        0.45,
+        0.45
+      ]
+    }
+  }
+}

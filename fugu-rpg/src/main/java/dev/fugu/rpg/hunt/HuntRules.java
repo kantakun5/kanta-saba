@@ -1,5 +1,7 @@
 package dev.fugu.rpg.hunt;
 
+import org.bukkit.configuration.file.FileConfiguration;
+
 /** Pure hunt gates (D-034 / D-052). min-players is config; design default is 4 for production. */
 public final class HuntRules {
     private HuntRules() {}
@@ -29,7 +31,9 @@ public final class HuntRules {
     }
 
     public static final double MIN_BOSS_HEALTH = 50.0d;
-    public static final double MAX_BOSS_HEALTH = 10_000.0d;
+    public static final double MAX_BOSS_HEALTH = 50_000.0d;
+    public static final double DEFAULT_BOSS_HEALTH = 400.0d;
+    public static final double DEFAULT_ASHVALD_HEALTH = 10_000.0d;
     public static final double PARTY_HP_STEP = 0.45d;
 
     public static boolean eligible(
@@ -40,6 +44,35 @@ public final class HuntRules {
             int supportScore) {
         return !afk(nowMs, lastActivityMs, afkMs)
                 && contributed(damage, supportScore);
+    }
+
+    /**
+     * Resolves the base HP for {@code kind} from config. Ashvald uses {@code hunt.ashvald-health}
+     * (default 10,000.0) while the legacy 4 bosses use {@code hunt.boss-health} (default 400.0).
+     */
+    public static double resolveBaseHealth(FileConfiguration config, HuntKitKind kind) {
+        HuntKitKind safeKind = kind == null ? HuntKitKind.NIKILLUM : kind;
+        double override = safeKind.baseHealthOverride();
+        if (override > 0.0d) {
+            if (config == null) {
+                return override;
+            }
+            double configured = config.getDouble("hunt.ashvald-health", override);
+            return Double.isFinite(configured) && configured > 0.0d ? configured : override;
+        }
+        if (config == null) {
+            return DEFAULT_BOSS_HEALTH;
+        }
+        double configured = config.getDouble("hunt.boss-health", DEFAULT_BOSS_HEALTH);
+        return Double.isFinite(configured) && configured > 0.0d ? configured : DEFAULT_BOSS_HEALTH;
+    }
+
+    /**
+     * Config-aware boss health scaling that applies {@link #resolveBaseHealth(FileConfiguration, HuntKitKind)}
+     * before party (+45%/extra player) and boss-multiplier scaling.
+     */
+    public static double scaledBossHealth(FileConfiguration config, int playerCount, HuntKitKind kind) {
+        return scaledBossHealth(resolveBaseHealth(config, kind), playerCount, kind);
     }
 
     /**

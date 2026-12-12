@@ -142,6 +142,13 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
                     this.ruleToggle2 = false;
                     this.ruleToggle3 = false;
                 }
+                case BLACKJACK_TABLE -> {
+                    this.selectedGame = "BLACKJACK";
+                    this.maxPlayers = 5;
+                    this.ruleToggle1 = false;
+                    this.ruleToggle2 = false;
+                    this.ruleToggle3 = false;
+                }
             }
         }
     }
@@ -753,6 +760,10 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
                 sendCloseSnapshot(player, rec.id());
                 rouletteBridge.openForPlayer(player, rec);
             }
+            case BLACKJACK_TABLE -> {
+                sendCloseSnapshot(player, rec.id());
+                LoungeTexts.sendInfo(player, "ブラックジャックは3Dテーブル上の席・シュー・チップトレイを直接クリックしてプレイしてください。");
+            }
         }
     }
 
@@ -793,6 +804,7 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
                 }
             }
             case ROULETTE_TABLE -> handleStartOrOpen(player, rec, draft);
+            case BLACKJACK_TABLE -> handleStartOrOpen(player, rec, draft);
         }
     }
 
@@ -828,6 +840,7 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
                 }
             }
             case ROULETTE_TABLE -> handleStartOrOpen(player, rec, draft);
+            case BLACKJACK_TABLE -> handleStartOrOpen(player, rec, draft);
         }
     }
 
@@ -997,6 +1010,9 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
                 } else {
                     lobbySummary = "ルーレットテーブル — 本番コイン / 練習モードで即開始";
                 }
+            }
+            case BLACKJACK_TABLE -> {
+                lobbySummary = "ブラックジャックテーブル — 3Dテーブル上を直接クリックしてプレイ";
             }
         }
 
@@ -1604,6 +1620,10 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
                     draft.selectedGame = "ROULETTE_REAL";
                     draft.ruleToggle1 = false;
                 }
+            }
+            case BLACKJACK_TABLE -> {
+                draft.selectedGame = "BLACKJACK";
+                draft.maxPlayers = 5;
             }
         }
     }

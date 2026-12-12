@@ -2,8 +2,11 @@ package dev.fugu.lounge;
 
 import dev.fugu.lounge.billiards.BilliardManager;
 import dev.fugu.lounge.billiards.BilliardSession;
+import dev.fugu.lounge.blackjack.BlackjackManager;
 import dev.fugu.lounge.cards.CardGameManager;
 import dev.fugu.lounge.cards.CardGameSession;
+import dev.fugu.lounge.chinchiro.ChinchiroManager;
+import dev.fugu.lounge.cointoss.CoinTossManager;
 import dev.fugu.lounge.companion.LoungeCompanionBridge;
 import dev.fugu.lounge.core.LoungeType;
 import dev.fugu.lounge.darts.DartManager;
@@ -16,6 +19,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import dev.fugu.api.pack.UnifiedResourcePackService;
+import org.bukkit.Bukkit;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.BlockState;
@@ -58,9 +63,12 @@ public final class LoungeProtectionListener implements Listener {
     private final DartManager dartManager;
     private final CardGameManager cardGameManager;
     private final RouletteManager rouletteManager;
+    private final BlackjackManager blackjackManager;
     private final LoungeMenuGui menuGui;
     private final LoungeCompanionBridge companionBridge;
     private volatile RouletteCompanionBridge rouletteCompanionBridge;
+    private volatile CoinTossManager coinTossManager;
+    private volatile ChinchiroManager chinchiroManager;
     private final LoungeResourcePackService resourcePackService;
 
     public LoungeProtectionListener(
@@ -85,12 +93,27 @@ public final class LoungeProtectionListener implements Listener {
             LoungeMenuGui menuGui,
             LoungeCompanionBridge companionBridge,
             LoungeResourcePackService resourcePackService) {
+        this(plugin, installationManager, billiardManager, dartManager, cardGameManager, rouletteManager, null, menuGui, companionBridge, resourcePackService);
+    }
+
+    public LoungeProtectionListener(
+            JavaPlugin plugin,
+            LoungeInstallationManager installationManager,
+            BilliardManager billiardManager,
+            DartManager dartManager,
+            CardGameManager cardGameManager,
+            RouletteManager rouletteManager,
+            BlackjackManager blackjackManager,
+            LoungeMenuGui menuGui,
+            LoungeCompanionBridge companionBridge,
+            LoungeResourcePackService resourcePackService) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.installationManager = Objects.requireNonNull(installationManager, "installationManager");
         this.billiardManager = Objects.requireNonNull(billiardManager, "billiardManager");
         this.dartManager = Objects.requireNonNull(dartManager, "dartManager");
         this.cardGameManager = Objects.requireNonNull(cardGameManager, "cardGameManager");
         this.rouletteManager = rouletteManager;
+        this.blackjackManager = blackjackManager;
         this.menuGui = Objects.requireNonNull(menuGui, "menuGui");
         this.companionBridge = Objects.requireNonNull(companionBridge, "companionBridge");
         this.resourcePackService = Objects.requireNonNull(resourcePackService, "resourcePackService");
@@ -98,6 +121,14 @@ public final class LoungeProtectionListener implements Listener {
 
     public void setRouletteCompanionBridge(RouletteCompanionBridge rouletteCompanionBridge) {
         this.rouletteCompanionBridge = rouletteCompanionBridge;
+    }
+
+    public void setCoinTossManager(CoinTossManager coinTossManager) {
+        this.coinTossManager = coinTossManager;
+    }
+
+    public void setChinchiroManager(ChinchiroManager chinchiroManager) {
+        this.chinchiroManager = chinchiroManager;
     }
 
     // ---- Fail-Closed Block Protection ----
@@ -245,7 +276,18 @@ public final class LoungeProtectionListener implements Listener {
             case BILLIARDS -> billiardManager.handleInteractEntity(player, installId, true);
             case DARTS -> dartManager.handleInteractEntity(player, installId, true);
             case CARD_TABLE, POKER_TABLE -> cardGameManager.handleInteractEntity(player, installId, true);
-            case ROULETTE_TABLE -> LoungeTexts.sendInfo(player, "右クリックでルーレットメニューを開きます (回収は Shift+左クリック)。");
+            case ROULETTE_TABLE -> {
+                if (rouletteManager != null) {
+                    rouletteManager.handleWorldInteract(player, rec, true);
+                } else {
+                    LoungeTexts.sendInfo(player, "右クリックでルーレットメニューを開きます (回収は Shift+左クリック)。");
+                }
+            }
+            case BLACKJACK_TABLE -> {
+                if (blackjackManager != null) {
+                    blackjackManager.handleWorldInteract(player, rec, false);
+                }
+            }
         }
     }
 
@@ -294,10 +336,19 @@ public final class LoungeProtectionListener implements Listener {
             return;
         }
         if (rec.type() == LoungeType.ROULETTE_TABLE) {
-            if (companionBridge.shouldUseCompanionUi(player) && companionBridge.openForPlayer(player, rec)) {
+            if (!player.isSneaking() && rouletteManager != null) {
+                rouletteManager.handleWorldInteract(player, rec, false);
                 return;
             }
             menuGui.openForInstallation(player, rec);
+            return;
+        }
+        if (rec.type() == LoungeType.BLACKJACK_TABLE) {
+            if (player.isSneaking() || blackjackManager == null) {
+                menuGui.openForInstallation(player, rec);
+                return;
+            }
+            blackjackManager.handleWorldInteract(player, rec, true);
             return;
         }
         if (companionBridge.shouldUseCompanionUi(player) && companionBridge.openForPlayer(player, rec)) {
@@ -359,8 +410,15 @@ public final class LoungeProtectionListener implements Listener {
         if (rouletteManager != null) {
             rouletteManager.handlePlayerJoin(player);
         }
+        if (blackjackManager != null) {
+            blackjackManager.handlePlayerJoin(player);
+        }
         companionBridge.handlePlayerJoin(player);
-        resourcePackService.sendTo(player);
+        UnifiedResourcePackService unified = null;
+        try { unified = Bukkit.getServicesManager().load(UnifiedResourcePackService.class); } catch (Throwable ignored) {}
+        if (unified == null || !unified.isActive()) {
+            resourcePackService.sendTo(player);
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -371,6 +429,15 @@ public final class LoungeProtectionListener implements Listener {
         cardGameManager.handlePlayerQuit(playerId);
         if (rouletteManager != null) {
             rouletteManager.handlePlayerQuit(playerId);
+        }
+        if (blackjackManager != null) {
+            blackjackManager.handlePlayerQuit(playerId);
+        }
+        if (coinTossManager != null) {
+            coinTossManager.handlePlayerQuit(playerId);
+        }
+        if (chinchiroManager != null) {
+            chinchiroManager.onPlayerQuit(playerId);
         }
         installationManager.handlePlayerQuit(playerId);
         menuGui.handlePlayerQuit(playerId);

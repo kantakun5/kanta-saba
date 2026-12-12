@@ -471,6 +471,14 @@ public final class RaidRunService {
         return session.isParticipant(uuid);
     }
 
+    public boolean hasParticipated(UUID uuid) {
+        return session.hasParticipated(uuid);
+    }
+
+    public boolean isPendingStarter(UUID uuid) {
+        return session.isPendingStarter(uuid);
+    }
+
     public boolean isExtractionInProgress(UUID uuid) {
         return extractionTracker.isInProgress(uuid);
     }

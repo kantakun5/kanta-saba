@@ -13,7 +13,7 @@ softdepend:
 commands:
   fugu:
     description: Fugu S3 economy / mailbox commands
-    usage: /fugu | /fugu <balance|hold|capture|release|transfer|holds|reward|asyncreward|mailbox|claim|status|vault>
+    usage: /fugu | /fugu <balance|hold|capture|release|transfer|holds|reward|asyncreward|mailbox|claim|status|vault|pack>
     permission: fugu.command
   loginreward:
     description: Login reward announcement GUI / claim (D-032)

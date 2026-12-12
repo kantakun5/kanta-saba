@@ -657,9 +657,15 @@ public final class WagerEscrowCoordinator {
                 case RELEASE_HOLD -> ledger.releaseHold(opMatchId, step, op.holdOpId()).join();
                 case SOURCE_REFUND -> ledger.sourceRefund(opMatchId, step, op.playerUuid(), op.amountMinor()).join();
                 case TREASURY_PAYOUT -> ledger.transfer(
-                        opMatchId, step, op.opponentUuid(), op.playerUuid(), op.amountMinor(), "lounge_roulette_win")
+                        opMatchId,
+                        step,
+                        op.opponentUuid(),
+                        op.playerUuid(),
+                        op.amountMinor(),
+                        parseReason(op.payload(), "lounge_roulette_win"))
                         .join();
                 case ROULETTE_PARTIAL_SETTLE -> retryRoulettePartialSettle(op, opMatchId, step);
+                case BLACKJACK_PARTIAL_SETTLE -> retryBlackjackPartialSettle(op, opMatchId, step);
                 case GROUP_TRANSFER -> Pay.bad(false);
             };
 
@@ -837,6 +843,133 @@ public final class WagerEscrowCoordinator {
                     .join();
         }
         return Pay.bad(FuguErrorCode.COMMIT_UNKNOWN);
+    }
+
+    private Pay retryBlackjackPartialSettle(PendingOpRecord op, UUID baseOpUuid, String fallbackStep) {
+        record HoldSpec(UUID opUuid, String step, String holdOpId, long stakeMinor) {}
+        List<HoldSpec> specs = new ArrayList<>();
+        String holdsRaw = parsePayloadField(op.payload(), "holds=");
+        if (holdsRaw != null && !holdsRaw.isBlank()) {
+            for (String entry : holdsRaw.split(";")) {
+                String trimmed = entry.trim();
+                if (trimmed.isEmpty()) {
+                    continue;
+                }
+                String[] f = trimmed.split(",", -1);
+                if (f.length >= 4 && !f[2].isBlank()) {
+                    UUID hOpUuid = parseUuidOrFallback(f[0].trim(), baseOpUuid);
+                    String hStep = f[1].trim().isEmpty() ? fallbackStep : f[1].trim();
+                    String hId = f[2].trim();
+                    long hStake = 0L;
+                    try {
+                        hStake = Math.max(0L, Long.parseLong(f[3].trim()));
+                    } catch (NumberFormatException ignored) {
+                    }
+                    specs.add(new HoldSpec(hOpUuid, hStep, hId, hStake));
+                }
+            }
+        } else if (!op.holdOpId().isBlank()) {
+            specs.add(new HoldSpec(baseOpUuid, fallbackStep, op.holdOpId(), Math.max(0L, op.amountMinor())));
+        }
+
+        if (specs.isEmpty()) {
+            return Pay.good();
+        }
+
+        long capturedMinor = 0L;
+        long specTotalStake = 0L;
+        boolean anyPending = false;
+        for (HoldSpec hs : specs) {
+            specTotalStake = Math.addExact(specTotalStake, hs.stakeMinor());
+            HoldLookup lookup = ledger.holdStatus(hs.holdOpId()).join();
+            if (lookup == HoldLookup.HELD) {
+                Pay cap = ledger.captureHold(hs.opUuid(), hs.step(), hs.holdOpId()).join();
+                if (cap.ok()) {
+                    lookup = HoldLookup.COMMITTED;
+                } else if (!cap.isRetryableUnknown()) {
+                    lookup = ledger.holdStatus(hs.holdOpId()).join();
+                } else {
+                    lookup = HoldLookup.UNKNOWN;
+                }
+            }
+            if (lookup == HoldLookup.COMMITTED) {
+                capturedMinor = Math.addExact(capturedMinor, hs.stakeMinor());
+            } else if (lookup == HoldLookup.RELEASED || lookup == HoldLookup.NOT_FOUND) {
+                // Terminal unrecovered hold; do not credit unrecovered funds from treasury.
+            } else {
+                anyPending = true;
+            }
+        }
+
+        if (anyPending) {
+            return Pay.bad(FuguErrorCode.COMMIT_UNKNOWN);
+        }
+
+        long payoutMinor = parsePayoutMinor(op.payload());
+        long totalStakeMinor = parseLongField(op.payload(), "stake=", Math.max(op.amountMinor(), specTotalStake));
+        long netLossMinor = Math.max(0L, totalStakeMinor - payoutMinor);
+        long safePayoutMinor = Math.max(0L, capturedMinor - netLossMinor);
+        if (safePayoutMinor <= 0L) {
+            return Pay.good();
+        }
+        String reason = parseReason(op.payload(), "lounge_blackjack_partial");
+        String payStep = parsePayloadField(op.payload(), "paystep=");
+        if (payStep == null || payStep.isBlank()) {
+            payStep = "bj-ppay";
+        }
+        return ledger.transfer(
+                baseOpUuid, payStep, op.opponentUuid(), op.playerUuid(), safePayoutMinor, reason)
+                .join();
+    }
+
+    public static String parseReason(String payload, String defaultReason) {
+        String val = parsePayloadField(payload, "reason=");
+        return (val == null || val.isBlank()) ? defaultReason : val;
+    }
+
+    public static List<String> parseTrackedHoldIds(PendingOpRecord op) {
+        List<String> ids = new ArrayList<>();
+        if (op == null) {
+            return ids;
+        }
+        if (op.holdOpId() != null && !op.holdOpId().isBlank()) {
+            ids.add(op.holdOpId());
+        }
+        String holdsRaw = parsePayloadField(op.payload(), "holds=");
+        if (holdsRaw != null && !holdsRaw.isBlank()) {
+            for (String entry : holdsRaw.split(";")) {
+                String[] f = entry.trim().split(",", -1);
+                if (f.length >= 3 && !f[2].isBlank()) {
+                    ids.add(f[2].trim());
+                }
+            }
+        }
+        return ids;
+    }
+
+    private static String parsePayloadField(String payload, String prefix) {
+        if (payload == null || payload.isBlank()) {
+            return null;
+        }
+        for (String part : payload.split("\\|")) {
+            String trimmed = part.trim();
+            if (trimmed.startsWith(prefix)) {
+                return trimmed.substring(prefix.length()).trim();
+            }
+        }
+        return null;
+    }
+
+    private static long parseLongField(String payload, String prefix, long fallback) {
+        String raw = parsePayloadField(payload, prefix);
+        if (raw == null || raw.isBlank()) {
+            return fallback;
+        }
+        try {
+            return Math.max(0L, Long.parseLong(raw));
+        } catch (NumberFormatException ex) {
+            return fallback;
+        }
     }
 
     public static long parsePayoutMinor(String payload) {

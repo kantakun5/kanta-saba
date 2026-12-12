@@ -20,6 +20,7 @@ public final class JobsBridgePlugin extends JavaPlugin {
     private JobsTaxSettings taxSettings = JobsTaxSettings.disabled(2);
     private TreasuryService treasuryService;
     private TreasuryCommand treasuryCommand;
+    private TreasuryCompanionBridge treasuryCompanionBridge;
     private int currencyScale = 2;
     private Runnable hubPanelCleanup;
 
@@ -100,7 +101,10 @@ public final class JobsBridgePlugin extends JavaPlugin {
                         loadedTreasury.settings(),
                         treasuryStore);
         treasuryService.startAutoTriggerTask(this);
-        treasuryCommand = new TreasuryCommand(this, treasuryService);
+        treasuryCompanionBridge = new TreasuryCompanionBridge(this, taxSettings, treasuryService);
+        treasuryCompanionBridge.start();
+        getServer().getPluginManager().registerEvents(treasuryCompanionBridge, this);
+        treasuryCommand = new TreasuryCommand(this, treasuryService, treasuryCompanionBridge);
         PluginCommand treasuryCmd = getCommand("treasury");
         if (treasuryCmd != null) {
             treasuryCmd.setTabCompleter(treasuryCommand);
@@ -157,6 +161,10 @@ public final class JobsBridgePlugin extends JavaPlugin {
             listener.stop();
             listener = null;
         }
+        if (treasuryCompanionBridge != null) {
+            treasuryCompanionBridge.stop();
+            treasuryCompanionBridge = null;
+        }
         if (treasuryService != null) {
             treasuryService.stop();
             treasuryService = null;
@@ -203,7 +211,7 @@ public final class JobsBridgePlugin extends JavaPlugin {
             return null;
         }
         try {
-            return JobsHubPanelBridge.register(this, taxSettings);
+            return JobsHubPanelBridge.register(this, taxSettings, treasuryService);
         } catch (LinkageError ex) {
             getLogger()
                     .info(
@@ -231,6 +239,22 @@ public final class JobsBridgePlugin extends JavaPlugin {
             @NotNull String label,
             @NotNull String[] args) {
         if (command.getName().equalsIgnoreCase("tax")) {
+            if (sender instanceof Player player && treasuryCompanionBridge != null) {
+                if (args != null && args.length >= 1 && ("classic".equalsIgnoreCase(args[0]) || "chat".equalsIgnoreCase(args[0]))) {
+                    boolean classicNow = treasuryCompanionBridge.toggleClassic(player);
+                    player.sendMessage(
+                            classicNow
+                                    ? "税・国庫をチャット表示モードに切り替えました（もう一度 /tax classic で専用UIに戻せます）"
+                                    : "税・国庫を Companion 専用UIモードに戻しました");
+                    if (!classicNow && treasuryCompanionBridge.isCompanionCapable(player)) {
+                        treasuryCompanionBridge.open(player, TreasuryWireCodec.TAB_OVERVIEW);
+                        return true;
+                    }
+                } else if (treasuryCompanionBridge.isCompanionCapable(player)) {
+                    treasuryCompanionBridge.open(player, TreasuryWireCodec.TAB_OVERVIEW);
+                    return true;
+                }
+            }
             JobsTaxCommand.show(this, taxSettings, treasuryService, sender);
             return true;
         }

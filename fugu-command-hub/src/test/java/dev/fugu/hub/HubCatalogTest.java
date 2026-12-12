@@ -63,7 +63,7 @@ class HubCatalogTest {
     @Test
     void eightyEntriesAreCompleteAndCorrectlyCategorised() {
         List<HubCatalog.Entry> entries = HubCatalog.entries();
-        assertEquals(81, entries.size());
+        assertEquals(82, entries.size());
 
         Set<String> ids = new HashSet<>();
         for (HubCatalog.Entry entry : entries) {
@@ -94,7 +94,7 @@ class HubCatalogTest {
         assertEquals(6, HubCatalog.entriesIn("shop").size());
         assertEquals(8, HubCatalog.entriesIn("economy").size());
         assertEquals(9, HubCatalog.entriesIn("combat").size());
-        assertEquals(9, HubCatalog.entriesIn("adventure").size());
+        assertEquals(10, HubCatalog.entriesIn("adventure").size());
         assertEquals(6, HubCatalog.entriesIn("gear").size());
         assertEquals(6, HubCatalog.entriesIn("casino").size());
         assertEquals(8, HubCatalog.entriesIn("social").size());
@@ -165,6 +165,7 @@ class HubCatalogTest {
                     "hunt",
                     "fish",
                     "raid",
+                    "raid ui",
                     "raid start",
                     "raid join",
                     "raid status",

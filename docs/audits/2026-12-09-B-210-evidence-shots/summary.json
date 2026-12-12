@@ -1,0 +1,193 @@
+{
+    "scenario":  "lounge-roulette-ui",
+    "slot":  "slot-2",
+    "target":  "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-2",
+    "serverPort":  1124,
+    "rconPort":  25576,
+    "botUser":  "fugubot1",
+    "timeoutSec":  180,
+    "pass":  true,
+    "timedOut":  false,
+    "botPrepared":  true,
+    "botJoinedAt":  "2026-12-09T10:46:33.8275369Z",
+    "clientExitCode":  0,
+    "reportFound":  true,
+    "reportPass":  true,
+    "reportError":  null,
+    "report":  {
+                   "scenario":  "lounge-roulette-ui",
+                   "pass":  true,
+                   "passed":  true,
+                   "status":  "PASS",
+                   "user":  "fugubot1",
+                   "target":  "127.0.0.1:1124",
+                   "error":  null,
+                   "startedAtMs":  1796813188798,
+                   "finishedAtMs":  1796813210874,
+                   "elapsedMs":  22076,
+                   "steps":  [
+                                 {
+                                     "name":  "buy_roulette_table",
+                                     "status":  "PASS",
+                                     "detail":  "slot=1",
+                                     "durationMs":  9472
+                                 },
+                                 {
+                                     "name":  "place_roulette_table",
+                                     "status":  "PASS",
+                                     "detail":  "placed at 10003,150,10000",
+                                     "durationMs":  516
+                                 },
+                                 {
+                                     "name":  "world_3d_roulette_shot",
+                                     "status":  "PASS",
+                                     "detail":  "packAccepted=true",
+                                     "durationMs":  2527
+                                 },
+                                 {
+                                     "name":  "roulette_launcher_play_shot",
+                                     "status":  "PASS",
+                                     "detail":  "installId=d946e50e-bace-43fa-a637-8c84cbb8db3e",
+                                     "durationMs":  815
+                                 },
+                                 {
+                                     "name":  "roulette_launcher_custom_shot",
+                                     "status":  "PASS",
+                                     "detail":  "theme=GREEN",
+                                     "durationMs":  385
+                                 },
+                                 {
+                                     "name":  "roulette_real_hover_shot",
+                                     "status":  "PASS",
+                                     "detail":  "total=8000,hover=H_23_26,chip=500",
+                                     "durationMs":  1257
+                                 },
+                                 {
+                                     "name":  "roulette_mid_spin_shot",
+                                     "status":  "PASS",
+                                     "detail":  "elapsed=0/70",
+                                     "durationMs":  1438
+                                 },
+                                 {
+                                     "name":  "roulette_result_shot",
+                                     "status":  "PASS",
+                                     "detail":  "win=1,payout=17500",
+                                     "durationMs":  2715
+                                 },
+                                 {
+                                     "name":  "roulette_practice_mode_shot",
+                                     "status":  "PASS",
+                                     "detail":  "practice=true,total=17500,hover=C_16_17_19_20",
+                                     "durationMs":  1586
+                                 },
+                                 {
+                                     "name":  "cleanup",
+                                     "status":  "PASS",
+                                     "detail":  "screenshots=7",
+                                     "durationMs":  1365
+                                 }
+                             ],
+                   "screenshots":  [
+                                       {
+                                           "name":  "01-world-roulette-table-3d.png",
+                                           "path":  "C:\\fugu-wt\\wt-b210-lounge-world-roulette\\distribution\\spikes\\evidence\\real-client\\20261209-194541-slot-2-p36868-lounge-roulette-ui\\01-world-roulette-table-3d.png",
+                                           "bytes":  600438
+                                       },
+                                       {
+                                           "name":  "02-lounge-launcher-roulette-play.png",
+                                           "path":  "C:\\fugu-wt\\wt-b210-lounge-world-roulette\\distribution\\spikes\\evidence\\real-client\\20261209-194541-slot-2-p36868-lounge-roulette-ui\\02-lounge-launcher-roulette-play.png",
+                                           "bytes":  169829
+                                       },
+                                       {
+                                           "name":  "03-lounge-launcher-roulette-custom.png",
+                                           "path":  "C:\\fugu-wt\\wt-b210-lounge-world-roulette\\distribution\\spikes\\evidence\\real-client\\20261209-194541-slot-2-p36868-lounge-roulette-ui\\03-lounge-launcher-roulette-custom.png",
+                                           "bytes":  157710
+                                       },
+                                       {
+                                           "name":  "04-roulette-betting-hover-split.png",
+                                           "path":  "C:\\fugu-wt\\wt-b210-lounge-world-roulette\\distribution\\spikes\\evidence\\real-client\\20261209-194541-slot-2-p36868-lounge-roulette-ui\\04-roulette-betting-hover-split.png",
+                                           "bytes":  146889
+                                       },
+                                       {
+                                           "name":  "05-roulette-mid-spin-wheel.png",
+                                           "path":  "C:\\fugu-wt\\wt-b210-lounge-world-roulette\\distribution\\spikes\\evidence\\real-client\\20261209-194541-slot-2-p36868-lounge-roulette-ui\\05-roulette-mid-spin-wheel.png",
+                                           "bytes":  142260
+                                       },
+                                       {
+                                           "name":  "06-roulette-result-celebration.png",
+                                           "path":  "C:\\fugu-wt\\wt-b210-lounge-world-roulette\\distribution\\spikes\\evidence\\real-client\\20261209-194541-slot-2-p36868-lounge-roulette-ui\\06-roulette-result-celebration.png",
+                                           "bytes":  140194
+                                       },
+                                       {
+                                           "name":  "07-roulette-practice-mode.png",
+                                           "path":  "C:\\fugu-wt\\wt-b210-lounge-world-roulette\\distribution\\spikes\\evidence\\real-client\\20261209-194541-slot-2-p36868-lounge-roulette-ui\\07-roulette-practice-mode.png",
+                                           "bytes":  138413
+                                       }
+                                   ]
+               },
+    "screenshotCount":  7,
+    "screenshots":  [
+                        {
+                            "name":  "01-world-roulette-table-3d.png",
+                            "bytes":  600438,
+                            "relativePath":  "01-world-roulette-table-3d.png"
+                        },
+                        {
+                            "name":  "02-lounge-launcher-roulette-play.png",
+                            "bytes":  169829,
+                            "relativePath":  "02-lounge-launcher-roulette-play.png"
+                        },
+                        {
+                            "name":  "03-lounge-launcher-roulette-custom.png",
+                            "bytes":  157710,
+                            "relativePath":  "03-lounge-launcher-roulette-custom.png"
+                        },
+                        {
+                            "name":  "04-roulette-betting-hover-split.png",
+                            "bytes":  146889,
+                            "relativePath":  "04-roulette-betting-hover-split.png"
+                        },
+                        {
+                            "name":  "05-roulette-mid-spin-wheel.png",
+                            "bytes":  142260,
+                            "relativePath":  "05-roulette-mid-spin-wheel.png"
+                        },
+                        {
+                            "name":  "06-roulette-result-celebration.png",
+                            "bytes":  140194,
+                            "relativePath":  "06-roulette-result-celebration.png"
+                        },
+                        {
+                            "name":  "07-roulette-practice-mode.png",
+                            "bytes":  138413,
+                            "relativePath":  "07-roulette-practice-mode.png"
+                        }
+                    ],
+    "logOffset":  34509,
+    "serverErrorCount":  0,
+    "serverFuguErrorCount":  0,
+    "excludedKnownVerifyErrorCount":  0,
+    "serverErrorLines":  [
+
+                         ],
+    "restoredFromPrevious":  false,
+    "previousRestoreOk":  false,
+    "exposureNote":  "no tunnel config pointed at port 1124",
+    "requireCompanion":  false,
+    "companionGateVerified":  true,
+    "companionGateNote":  "",
+    "restore":  {
+                    "configByteMatch":  true,
+                    "opsSha256After":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "restoreOk":  true,
+                    "opsSha256Before":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "opsJsonMatch":  true,
+                    "propertiesSha256Before":  "d9f160c30a1e0dc3847d78ce278b51041ba063f9938bc43bbfe4e1ffa0ef261d",
+                    "error":  null,
+                    "propertiesSha256After":  "d9f160c30a1e0dc3847d78ce278b51041ba063f9938bc43bbfe4e1ffa0ef261d",
+                    "propertiesByteMatch":  true,
+                    "attempted":  true
+                },
+    "fatalError":  null,
+    "finishedAt":  "2026-12-09T10:46:56.9097750Z"
+}

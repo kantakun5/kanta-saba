@@ -1,5 +1,6 @@
 package dev.fugu.companion.fabric.client.mixin;
 
+import dev.fugu.companion.client.boss.BossRenderClientState;
 import dev.fugu.companion.client.combat.CombatClientSettings;
 import dev.fugu.companion.client.combat.CombatClientSettings.ShoulderSide;
 import dev.fugu.companion.client.combat.CombatHudState;
@@ -322,5 +323,53 @@ public abstract class CameraShoulderMixin {
         // 8. Apply safe camera position & record diagnostics
         setPosition(safePos);
         CombatCameraController.recordShoulderState(appliedOffset, minFraction, smoothedConvDist);
+    }
+
+    @Inject(method = "alignWithEntity(F)V", at = @At("TAIL"))
+    private void fugu$applyBossCameraShake(float partialTick, CallbackInfo ci) {
+        if (this.entity == null
+                || this.level == null
+                || this.minecraft == null
+                || this.position == null) {
+            return;
+        }
+        BossRenderClientState bossState = BossRenderClientState.get();
+        if (!bossState.isActive()) {
+            return;
+        }
+        long nowMs = System.currentTimeMillis();
+        Optional<BossRenderClientState.RenderSample> opt = bossState.sample(nowMs);
+        if (opt.isEmpty()) {
+            return;
+        }
+        BossRenderClientState.RenderSample sample = opt.get();
+        double dx = this.position.x - sample.renderX();
+        double dy = this.position.y - (sample.renderY() + 1.8);
+        double dz = this.position.z - sample.renderZ();
+        double distBlocks = Math.sqrt(dx * dx + dy * dy + dz * dz);
+
+        Path gameDir =
+                this.minecraft.gameDirectory == null
+                        ? null
+                        : this.minecraft.gameDirectory.toPath();
+        FovClientSettings.ensureLoaded(gameDir);
+        boolean reduceMotion = FovClientSettings.reduceMotion();
+        float shake = bossState.currentCameraShake(nowMs, distBlocks, reduceMotion);
+        if (!Float.isFinite(shake) || shake <= 1.0e-4f) {
+            return;
+        }
+        double elapsedSec = (System.nanoTime() - FUGU_EPOCH_NANOS) / 1_000_000_000.0;
+        float yawJitter = (float) Math.sin(elapsedSec * 47.0) * shake * 1.85f;
+        float pitchJitter = (float) Math.cos(elapsedSec * 53.0 + 1.1) * shake * 1.45f;
+        setRotation(this.yRot + yawJitter, Mth.clamp(this.xRot + pitchJitter, -89.9f, 89.9f));
+
+        if (!reduceMotion) {
+            float rollJitter = (float) Math.sin(elapsedSec * 39.0 + 2.3) * shake * 1.15f;
+            if (Math.abs(rollJitter) > 1.0e-4f) {
+                CombatCameraV2Math.applyDutchRoll(
+                        this.rotation, rollJitter, this.forwards, this.up, this.left);
+                this.matrixPropertiesDirty |= 3;
+            }
+        }
     }
 }

@@ -19,7 +19,7 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
 
-/** 54-slot /menu-faithful Hunt lobby GUI with 4 selectable bosses and Colosseum actions. */
+/** 54-slot /menu-faithful Hunt lobby GUI with 5 selectable bosses and Colosseum actions. */
 public final class HuntGui {
     public static final int SIZE = 54;
     public static final Component TITLE =
@@ -35,7 +35,7 @@ public final class HuntGui {
     public static final String SELECT_PREFIX = "select:";
 
     public static final int STATUS_SLOT = 4;
-    public static final int[] BOSS_SLOTS = {19, 21, 23, 25};
+    public static final int[] BOSS_SLOTS = {20, 21, 22, 23, 24};
     public static final int SLOT_BACK = 45;
     public static final int SLOT_JOIN = 47;
     public static final int SLOT_START = 48;
@@ -46,6 +46,7 @@ public final class HuntGui {
     private final JavaPlugin plugin;
     private final HuntService hunt;
     private final NamespacedKey actionKey;
+    private HuntLobbyCompanionBridge companionBridge;
 
     public HuntGui(JavaPlugin plugin, HuntService hunt) {
         this.plugin = plugin;
@@ -53,7 +54,19 @@ public final class HuntGui {
         this.actionKey = new NamespacedKey(plugin, "hunt_menu");
     }
 
+    public void setCompanionBridge(HuntLobbyCompanionBridge companionBridge) {
+        this.companionBridge = companionBridge;
+    }
+
+    public HuntLobbyCompanionBridge companionBridge() {
+        return companionBridge;
+    }
+
     public void open(Player player) {
+        if (companionBridge != null && companionBridge.canOpenFor(player)) {
+            companionBridge.sendOpen(player);
+            return;
+        }
         Holder holder = new Holder();
         Inventory inv = Bukkit.createInventory(holder, SIZE, TITLE);
         holder.inventory = inv;
@@ -80,9 +93,8 @@ public final class HuntGui {
         }
 
         HuntKitKind selected = hunt.selectedKit(player.getUniqueId());
-        double baseHp = plugin.getConfig().getDouble("hunt.boss-health", 400.0d);
         int partyPreview = Math.max(1, hunt.minPlayers());
-        long previewHp = Math.round(HuntRules.scaledBossHealth(baseHp, partyPreview, selected));
+        long previewHp = Math.round(HuntRules.scaledBossHealth(plugin.getConfig(), partyPreview, selected));
 
         List<String> status = new ArrayList<>(hunt.menuLore());
         status.add("");
@@ -105,7 +117,7 @@ public final class HuntGui {
         for (int i = 0; i < Math.min(bosses.length, BOSS_SLOTS.length); i++) {
             HuntKitKind kind = bosses[i];
             boolean isSelected = kind == selected;
-            inv.setItem(BOSS_SLOTS[i], bossCard(kind, isSelected, baseHp));
+            inv.setItem(BOSS_SLOTS[i], bossCard(kind, isSelected));
         }
 
         inv.setItem(
@@ -169,7 +181,7 @@ public final class HuntGui {
         }
     }
 
-    private ItemStack bossCard(HuntKitKind kind, boolean selected, double baseHp) {
+    private ItemStack bossCard(HuntKitKind kind, boolean selected) {
         ItemStack stack = new ItemStack(kind.icon());
         ItemMeta meta = stack.getItemMeta();
         String title = kind.displayName() + (selected ? " 【選択中】" : "");
@@ -178,23 +190,24 @@ public final class HuntGui {
                 Component.text(title, color)
                         .decoration(TextDecoration.ITALIC, false)
                         .decoration(TextDecoration.BOLD, selected));
-        long soloHp = Math.round(HuntRules.scaledBossHealth(baseHp, 1, kind));
-        long partyHp = Math.round(HuntRules.scaledBossHealth(baseHp, 4, kind));
+        long soloHp = Math.round(HuntRules.scaledBossHealth(plugin.getConfig(), 1, kind));
+        long partyHp = Math.round(HuntRules.scaledBossHealth(plugin.getConfig(), 4, kind));
         List<Component> lore = new ArrayList<>();
         lore.add(
                 Component.text("難易度: ", NamedTextColor.GRAY)
                         .append(Component.text(kind.difficulty(), kind.difficultyColor()))
                         .decoration(TextDecoration.ITALIC, false));
         lore.add(loreLine("推奨人数: " + kind.recommendedPlayers(), NamedTextColor.GRAY));
-        lore.add(
-                loreLine(
-                        String.format(
+        String hpLine =
+                kind.usesVirtualHealthPool()
+                        ? String.format(Locale.ROOT, "仮想HP: ソロ %,d / 4人 %,d", soloHp, partyHp)
+                        : String.format(
                                 Locale.ROOT,
                                 "HP倍率: x%.2f（ソロ %d / 4人 %d）",
                                 kind.hpMultiplier(),
                                 soloHp,
-                                partyHp),
-                        NamedTextColor.GRAY));
+                                partyHp);
+        lore.add(loreLine(hpLine, NamedTextColor.GRAY));
         lore.add(Component.empty());
         lore.add(loreLine("【技ガイド】", NamedTextColor.WHITE));
         for (String line : kind.moveLoreLines()) {

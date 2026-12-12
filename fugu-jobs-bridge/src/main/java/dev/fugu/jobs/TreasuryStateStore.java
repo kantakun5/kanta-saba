@@ -415,8 +415,17 @@ public final class TreasuryStateStore {
         if (goalMinor <= 0L) {
             return "[" + "■".repeat(safeWidth) + "] 100%";
         }
-        long pct = (safeBal * 100L) / goalMinor;
-        int filled = (int) Math.min(safeWidth, (safeBal * safeWidth) / goalMinor);
+        java.math.BigInteger biBal = java.math.BigInteger.valueOf(safeBal);
+        java.math.BigInteger biGoal = java.math.BigInteger.valueOf(goalMinor);
+        java.math.BigInteger pct = biBal.multiply(java.math.BigInteger.valueOf(100L)).divide(biGoal);
+        int filled =
+                safeBal >= goalMinor
+                        ? safeWidth
+                        : biBal.multiply(java.math.BigInteger.valueOf(safeWidth))
+                                .divide(biGoal)
+                                .min(java.math.BigInteger.valueOf(safeWidth))
+                                .intValue();
+        filled = Math.max(0, Math.min(safeWidth, filled));
         String bar = "■".repeat(filled) + "□".repeat(safeWidth - filled);
         if (safeBal >= goalMinor) {
             return "[" + bar + "] " + pct + "%（目標達成！）";

@@ -404,6 +404,33 @@ PIXEL_GLYPHS: Dict[str, List[str]] = {
         ".....",
         ".....",
     ],
+    "I": [
+        ".###.",
+        "..#..",
+        "..#..",
+        "..#..",
+        "..#..",
+        "..#..",
+        ".###.",
+    ],
+    "P": [
+        "####.",
+        "#...#",
+        "#...#",
+        "####.",
+        "#....",
+        "#....",
+        "#....",
+    ],
+    "Y": [
+        "#...#",
+        "#...#",
+        ".#.#.",
+        "..#..",
+        "..#..",
+        "..#..",
+        "..#..",
+    ],
     " ": ["....."] * 7,
 }
 
@@ -1722,6 +1749,420 @@ def generate_roulette_dolly_chips_texture() -> Image.Image:
 
     # [64..128, 64..128] Deep mahogany / walnut wheel-track trim
     fill_wood_region(img, 64, 64, 64, 64, hexc("#4A2215"), hexc("#281009"), hexc("#6E3722"), seed=967)
+    return img
+
+
+# ---------------------------------------------------------------------------
+# B-216 Blackjack Table, 53 Playing Cards & 5 Chip Stacks Textures
+# ---------------------------------------------------------------------------
+
+BJ_SUITS: Tuple[Tuple[str, str, RGBA], ...] = (
+    ("s", "spade", hexc("#161820")),
+    ("h", "heart", hexc("#C81E28")),
+    ("d", "diamond", hexc("#C81E28")),
+    ("c", "club", hexc("#161820")),
+)
+BJ_RANKS: Tuple[Tuple[str, str], ...] = (
+    ("a", "A"),
+    ("2", "2"),
+    ("3", "3"),
+    ("4", "4"),
+    ("5", "5"),
+    ("6", "6"),
+    ("7", "7"),
+    ("8", "8"),
+    ("9", "9"),
+    ("t", "10"),
+    ("j", "J"),
+    ("q", "Q"),
+    ("k", "K"),
+)
+BJ_CHIP_DENOMS: Tuple[int, ...] = (100, 500, 1000, 5000, 10000)
+
+
+def generate_blackjack_felt_texture(theme_name: str) -> Image.Image:
+    """512x256 luxury 3x2 Blackjack felt (5-seat betting circles + gold arcs) + leather + solid felt.
+
+    [0..416, 0..256]: Full table top felt mapped to local X [-1.32125..+1.32125], Z [-0.72125..+0.72125].
+    [416..512, 0..128]: Plush dark burgundy-espresso stitched padded leather.
+    [416..512, 128..256]: Solid woven theme felt for 45-deg SW/SE corner wedges.
+    """
+    cfg = FELT_THEMES[theme_name]
+    if theme_name == "wine":
+        base = hexc("#5B1626")
+        gold = hexc("#F2D272")
+        gold_dim = hexc("#B99438")
+    else:
+        base = hexc(cfg["base"])
+        gold = hexc("#E8C458")
+        gold_dim = hexc("#B08D34")
+    ivory = hexc("#FAF5E8")
+    dark = hexc(cfg["dark"])
+
+    img = Image.new("RGBA", (512, 256), base)
+    px = img.load()
+    draw = ImageDraw.Draw(img)
+
+    # Coordinate helper: table-local (lx, lz) -> texture pixel (tx, ty) in [0..416, 0..256]
+    def loc_to_px(lx: float, lz: float) -> Tuple[float, float]:
+        tx = (lx + 1.32125) / 2.6425 * 416.0
+        ty = (lz + 0.72125) / 1.4425 * 256.0
+        return (tx, ty)
+
+    # 1. [0..416, 0..256] Woven felt base with subtle radial highlight & rail AO
+    arc_cx, arc_cy = loc_to_px(0.0, -0.62)
+    for y in range(256):
+        for x in range(416):
+            n = ((hash2d(x, y, 1101) % 9) - 4) * 2
+            weave = 3 if ((x + y) % 2 == 0) else -2
+            edge_x = abs(x - 208.0) / 208.0
+            edge_y = abs(y - 128.0) / 128.0
+            ao = -int(max(0.0, max(edge_x, edge_y) - 0.84) * 44.0)
+            col = shade(base, n + weave + ao)
+
+            # Semicircular decorative gold arc ribbons centered on dealer side (lx=0, lz=-0.62)
+            # Aspect-corrected radius in meters so the arc is a true smooth semicircle in world space!
+            lx = (x / 416.0) * 2.6425 - 1.32125
+            lz = (y / 256.0) * 1.4425 - 0.72125
+            r_m = math.hypot(lx, lz + 0.62)
+            if lz >= -0.42:
+                # Outer insurance ribbon double gold arc (r = 0.86m .. 0.99m)
+                if abs(r_m - 0.99) <= 0.011 or abs(r_m - 0.86) <= 0.011:
+                    col = mix(col, gold, 0.90)
+                elif 0.86 < r_m < 0.99:
+                    col = mix(col, dark, 0.16)
+                # Inner subtle accent arc (r = 0.68m)
+                elif abs(r_m - 0.68) <= 0.008:
+                    col = mix(col, gold_dim, 0.65)
+                # Subtle outer seat-framing arc (r = 1.18m)
+                elif abs(r_m - 1.18) <= 0.007:
+                    col = mix(col, gold_dim, 0.42)
+            px[x, y] = col
+
+    # 2. Outer gold trim frame along dealer (north) & sides
+    draw.line([(8, 8), (408, 8)], fill=gold, width=2)
+    draw.line([(12, 12), (404, 12)], fill=gold_dim, width=1)
+    draw.line([(8, 8), (8, 178)], fill=gold, width=2)
+    draw.line([(408, 8), (408, 178)], fill=gold, width=2)
+    draw.line([(8, 178), (80, 248)], fill=gold, width=2)
+    draw.line([(408, 178), (336, 248)], fill=gold, width=2)
+    draw.line([(80, 248), (336, 248)], fill=gold, width=2)
+
+    # 3. Dealer hand area bracket (lx in [-0.45..+0.45], lz = -0.45)
+    dl_x0, dl_y0 = loc_to_px(-0.46, -0.57)
+    dl_x1, dl_y1 = loc_to_px(0.46, -0.33)
+    draw.rectangle([int(dl_x0), int(dl_y0), int(dl_x1), int(dl_y1)], outline=gold_dim, width=1)
+    # Corner gold L-accents on dealer area
+    bx0, by0, bx1, by1 = int(dl_x0), int(dl_y0), int(dl_x1), int(dl_y1)
+    for cx_b, cy_b, sx_b, sy_b in ((bx0, by0, 1, 1), (bx1, by0, -1, 1), (bx0, by1, 1, -1), (bx1, by1, -1, -1)):
+        draw.line([(cx_b, cy_b), (cx_b + sx_b * 10, cy_b)], fill=gold, width=2)
+        draw.line([(cx_b, cy_b), (cx_b, cy_b + sy_b * 8)], fill=gold, width=2)
+
+    # 4. Classic Casino Felt Inscriptions along center
+    tx_b1, ty_b1 = loc_to_px(0.0, -0.14)
+    draw_pixel_text_xy(img, "BLACKJACK PAYS 3:2", int(tx_b1), int(ty_b1), gold, scale_x=2, scale_y=2, pixel_gap=2, tight=True)
+    tx_b2, ty_b2 = loc_to_px(0.0, -0.01)
+    draw_pixel_text_xy(img, "DEALER STANDS ALL 17", int(tx_b2), int(ty_b2), ivory, scale_x=1, scale_y=1, pixel_gap=2, tight=True)
+    tx_ins, ty_ins = loc_to_px(0.0, 0.30)
+    draw_pixel_text_xy(img, "INSURANCE PAYS 2:1", int(tx_ins), int(ty_ins), gold, scale_x=2, scale_y=2, pixel_gap=1, tight=True)
+
+    # 5. Exact 5-Seat Semicircular Gold Betting Circles (matching B-216 Contract Section 2.2!)
+    seat_coords = [
+        (-1.02, 0.18),  # Seat 0
+        (-0.54, 0.52),  # Seat 1
+        (0.00, 0.62),   # Seat 2 (seam center)
+        (0.54, 0.52),   # Seat 3
+        (1.02, 0.18),   # Seat 4
+    ]
+    # Circle radius 0.085m -> rx_px = 13.4px, ry_px = 15.1px
+    for slx, slz in seat_coords:
+        scx, scy = loc_to_px(slx, slz)
+        # Draw true-meter circular gold rings + inner diamond emblem
+        for dy in range(-20, 21):
+            for dx in range(-20, 21):
+                xx, yy = int(round(scx + dx)), int(round(scy + dy))
+                if not (0 <= xx < 416 and 0 <= yy < 256):
+                    continue
+                dlx = (xx - scx) / 416.0 * 2.6425
+                dlz = (yy - scy) / 256.0 * 1.4425
+                rm = math.hypot(dlx, dlz)
+                if 0.072 <= rm <= 0.088:
+                    px[xx, yy] = gold
+                elif 0.056 <= rm <= 0.064:
+                    px[xx, yy] = mix(px[xx, yy], ivory, 0.78)
+                elif rm < 0.056:
+                    px[xx, yy] = mix(px[xx, yy], dark, 0.28)
+                    # Center small gold diamond emblem
+                    if (abs(dlx) + abs(dlz)) <= 0.024:
+                        px[xx, yy] = mix(px[xx, yy], gold, 0.80)
+
+    # 6. [416..512, 0..128] Plush dark burgundy-espresso stitched padded leather armrest
+    leather_base = hexc("#38141A")
+    leather_hi = hexc("#501D25")
+    leather_dk = hexc("#220A0E")
+    stitch_gold = hexc("#C99A5B")
+    for y in range(128):
+        for x in range(416, 512):
+            n = ((hash2d(x, y, 1117) % 11) - 5) * 2
+            grain = ((hash2d(x // 2, y // 2, 1123) % 9) - 4) * 2
+            grad = 1.0 - abs((y - 64) / 64.0)
+            col = mix(leather_dk, leather_hi, max(0.0, min(1.0, 0.35 + grad * 0.45)))
+            col = mix(leather_base, col, 0.6)
+            col = shade(col, n + grain)
+            if y in (7, 8, 119, 120) and (x % 6) in (0, 1, 2):
+                col = stitch_gold
+            px[x, y] = col
+
+    # 7. [416..512, 128..256] Clean solid woven theme felt (SW/SE 45-deg corner wedges)
+    for y in range(128, 256):
+        for x in range(416, 512):
+            n = ((hash2d(x, y, 1129) % 9) - 4) * 2
+            weave = 3 if ((x + y) % 2 == 0) else -2
+            px[x, y] = shade(base, n + weave)
+    return img
+
+
+def generate_blackjack_props_texture() -> Image.Image:
+    """128x128 texture for glossy black acrylic card shoe, card-stack slit, brass tray & dark velvet."""
+    img = Image.new("RGBA", (128, 128), (0, 0, 0, 255))
+    px = img.load()
+
+    # [0..64, 0..64] Glossy smoked black acrylic (diagonal specular sheen + crisp rim)
+    for y in range(64):
+        for x in range(64):
+            sheen = max(0.0, 1.0 - abs((x + y) - 48.0) / 22.0)
+            n = (hash2d(x, y, 1151) % 5) - 2
+            col = mix(hexc("#111318"), hexc("#2E3440"), sheen * 0.65)
+            if x in (0, 1, 62, 63) or y in (0, 1, 62, 63):
+                col = mix(col, hexc("#4C566A"), 0.55)
+            px[x, y] = shade(col, n)
+
+    # [64..128, 0..64] Stacked crimson/ivory 6-deck cards visible inside shoe front slit
+    for y in range(64):
+        for x in range(64, 128):
+            lx = x - 64
+            if lx < 6 or lx >= 58 or y < 6 or y >= 58:
+                px[x, y] = hexc("#161820")
+            elif (y % 4) == 0:
+                px[x, y] = hexc("#D8D0BE")
+            elif (y % 4) == 1:
+                px[x, y] = hexc("#FAF6EC")
+            else:
+                px[x, y] = hexc("#8E1626")
+
+    # [0..64, 64..128] Brushed antique brass for chip tray & shoe roller trim
+    fill_metal_region(img, 0, 64, 64, 64, hexc("#D4A73C"), hexc("#FAEA9E"), hexc("#7E5A14"), seed=1163, rivets=False)
+
+    # [64..128, 64..128] Deep dark charcoal velvet tray lining
+    for y in range(64, 128):
+        for x in range(64, 128):
+            n = ((hash2d(x, y, 1171) % 9) - 4) * 2
+            px[x, y] = shade(hexc("#1B171D"), n)
+    return img
+
+
+def generate_bj_cards_atlas_texture() -> Image.Image:
+    """1024x512 high-contrast pixel-art atlas for all 52 Blackjack cards + luxury back + ivory edge.
+
+    Grid: 16 cols x 5 rows of 64x96 cells (each cell maps cleanly to 1.0u x 3.0u in MC [0..16] UV!).
+      Row 0 (y=0..96):   Spades   (a,2,3,4,5,6,7,8,9,t,j,q,k)
+      Row 1 (y=96..192): Hearts   (a..k)
+      Row 2 (y=192..288):Diamonds (a..k)
+      Row 3 (y=288..384):Clubs    (a..k)
+      Row 4 (y=384..480):Col 0 = bj_card_back (crimson & gold), Col 1 = ivory card side edge
+    """
+    img = Image.new("RGBA", (1024, 512), (0, 0, 0, 0))
+    px = img.load()
+    draw = ImageDraw.Draw(img)
+
+    ivory_bg = hexc("#FCF9F0")
+    ivory_edge = hexc("#D6CEBC")
+    ivory_inner = hexc("#EFE8D6")
+    gold = hexc("#DFB13E")
+    gold_hi = hexc("#FCE694")
+    gold_dk = hexc("#8E6518")
+    crimson = hexc("#8C1424")
+    crimson_dk = hexc("#5B0A15")
+    crimson_hi = hexc("#B51E32")
+
+    # Classic pip normalized coordinates in center box (cx in [-1..+1], cy in [-1..+1])
+    PIP_LAYOUTS: Dict[str, List[Tuple[float, float]]] = {
+        "2": [(0.0, -0.78), (0.0, 0.78)],
+        "3": [(0.0, -0.80), (0.0, 0.0), (0.0, 0.80)],
+        "4": [(-0.62, -0.76), (0.62, -0.76), (-0.62, 0.76), (0.62, 0.76)],
+        "5": [(-0.62, -0.76), (0.62, -0.76), (0.0, 0.0), (-0.62, 0.76), (0.62, 0.76)],
+        "6": [(-0.62, -0.78), (0.62, -0.78), (-0.62, 0.0), (0.62, 0.0), (-0.62, 0.78), (0.62, 0.78)],
+        "7": [(-0.62, -0.80), (0.62, -0.80), (0.0, -0.40), (-0.62, 0.0), (0.62, 0.0), (-0.62, 0.80), (0.62, 0.80)],
+        "8": [(-0.62, -0.80), (0.62, -0.80), (0.0, -0.40), (-0.62, 0.0), (0.62, 0.0), (0.0, 0.40), (-0.62, 0.80), (0.62, 0.80)],
+        "9": [
+            (-0.64, -0.84), (0.64, -0.84), (-0.64, -0.28), (0.64, -0.28),
+            (0.0, 0.0),
+            (-0.64, 0.28), (0.64, 0.28), (-0.64, 0.84), (0.64, 0.84),
+        ],
+        "t": [
+            (-0.64, -0.84), (0.64, -0.84), (0.0, -0.56),
+            (-0.64, -0.26), (0.64, -0.26),
+            (-0.64, 0.26), (0.64, 0.26),
+            (0.0, 0.56), (-0.64, 0.84), (0.64, 0.84),
+        ],
+    }
+
+    for row_idx, (s_code, s_name, s_col) in enumerate(BJ_SUITS):
+        y0 = row_idx * 96
+        for col_idx, (r_code, r_label) in enumerate(BJ_RANKS):
+            x0 = col_idx * 64
+            # 1. Crisp ivory card body with subtle paper texture & rounded-look outer border
+            draw.rectangle([x0, y0, x0 + 63, y0 + 95], fill=ivory_edge)
+            draw.rectangle([x0 + 2, y0 + 2, x0 + 61, y0 + 93], fill=ivory_bg)
+            for dy in range(2, 94):
+                for dx in range(2, 62):
+                    n = (hash2d(x0 + dx, y0 + dy, 1201) % 3) - 1
+                    px[x0 + dx, y0 + dy] = shade(ivory_bg, n * 2)
+
+            # 2. Large high-contrast corner rank + suit pip (top-left & bottom-right)
+            if r_code == "t":
+                draw_pixel_text_xy(img, "10", x0 + 13, y0 + 13, s_col, scale_x=2, scale_y=2, pixel_gap=1, tight=True)
+                draw_pixel_text_xy(img, "10", x0 + 51, y0 + 83, s_col, scale_x=2, scale_y=2, pixel_gap=1, tight=True)
+            else:
+                draw_pixel_text_xy(img, r_label, x0 + 12, y0 + 13, s_col, scale_x=2, scale_y=2, tight=True)
+                draw_pixel_text_xy(img, r_label, x0 + 52, y0 + 83, s_col, scale_x=2, scale_y=2, tight=True)
+            _draw_pip(img, x0 + 12, y0 + 27, s_name, s_col, size=5)
+            _draw_pip(img, x0 + 52, y0 + 69, s_name, s_col, size=5)
+
+            # 3. Center artwork: Ace / Numbered Pips / Royal Court J-Q-K
+            ccx, ccy = x0 + 32, y0 + 48
+            if r_code == "a":
+                if s_code == "s":
+                    # Ornate gold medallion ring behind Ace of Spades
+                    for dy in range(-22, 23):
+                        for dx in range(-22, 23):
+                            d = math.hypot(dx, dy)
+                            if 18.0 <= d <= 20.5:
+                                px[ccx + dx, ccy + dy] = gold
+                            elif 15.5 <= d < 18.0:
+                                px[ccx + dx, ccy + dy] = ivory_inner
+                _draw_pip(img, ccx, ccy, s_name, s_col, size=16)
+            elif r_code in ("j", "q", "k"):
+                # Luxury gold-bordered court frame with royal tint, crown motif & bold center letter
+                fx0, fy0, fx1, fy1 = x0 + 18, y0 + 21, x0 + 46, y0 + 75
+                draw.rectangle([fx0, fy0, fx1, fy1], fill=hexc("#F5EEDB"), outline=gold, width=2)
+                draw.rectangle([fx0 + 3, fy0 + 3, fx1 - 3, fy1 - 3], outline=s_col, width=1)
+                # Mini royal crown at top of court frame
+                crown_y = fy0 + 9
+                draw.rectangle([ccx - 8, crown_y, ccx + 8, crown_y + 3], fill=gold)
+                draw.polygon([(ccx - 8, crown_y), (ccx - 6, crown_y - 4), (ccx - 3, crown_y)], fill=gold)
+                draw.polygon([(ccx - 3, crown_y), (ccx, crown_y - 5), (ccx + 3, crown_y)], fill=gold_hi)
+                draw.polygon([(ccx + 3, crown_y), (ccx + 6, crown_y - 4), (ccx + 8, crown_y)], fill=gold)
+                # Bold court letter in center + suit pip below
+                draw_pixel_text_xy(img, r_label, ccx + 1, ccy + 1, gold_dk, scale_x=3, scale_y=3, tight=True)
+                draw_pixel_text_xy(img, r_label, ccx, ccy, s_col, scale_x=3, scale_y=3, tight=True)
+                _draw_pip(img, ccx, fy1 - 9, s_name, s_col, size=5)
+            else:
+                pips = PIP_LAYOUTS[r_code]
+                psize = 6 if r_code in ("2", "3", "4", "5", "6") else 5
+                for nx_p, ny_p in pips:
+                    px_c = int(round(ccx + nx_p * 14.0))
+                    py_c = int(round(ccy + ny_p * 26.0))
+                    _draw_pip(img, px_c, py_c, s_name, s_col, size=psize)
+
+    # Row 4, Col 0 (x=0..64, y=384..480): Luxury Crimson & Gold Casino Card Back
+    bx0, by0 = 0, 384
+    draw.rectangle([bx0, by0, bx0 + 63, by0 + 95], fill=ivory_edge)
+    draw.rectangle([bx0 + 2, by0 + 2, bx0 + 61, by0 + 93], fill=ivory_bg)
+    draw.rectangle([bx0 + 5, by0 + 5, bx0 + 58, by0 + 90], fill=crimson)
+    # Fine diamond-lattice guilloche pattern inside crimson field
+    for dy in range(7, 89):
+        for dx in range(7, 57):
+            lat = ((dx + dy) % 6 == 0) or ((dx - dy) % 6 == 0)
+            col = mix(crimson, crimson_dk, 0.45) if lat else crimson
+            if (dx + dy) % 12 == 0 and (dx - dy) % 12 == 0:
+                col = mix(col, gold, 0.55)
+            px[bx0 + dx, by0 + dy] = col
+    # Double ornate gold frame + corner gems
+    draw.rectangle([bx0 + 6, by0 + 6, bx0 + 57, by0 + 89], outline=gold, width=2)
+    draw.rectangle([bx0 + 10, by0 + 10, bx0 + 53, by0 + 85], outline=gold_hi, width=1)
+    for gcx, gcy in ((bx0 + 13, by0 + 13), (bx0 + 50, by0 + 13), (bx0 + 13, by0 + 82), (bx0 + 50, by0 + 82)):
+        draw.rectangle([gcx - 2, gcy - 2, gcx + 2, gcy + 2], fill=gold_hi)
+    # Central royal gold diamond crest
+    mcx, mcy = bx0 + 32, by0 + 48
+    for dy in range(-22, 23):
+        for dx in range(-15, 16):
+            md = abs(dx) / 15.0 + abs(dy) / 22.0
+            if md <= 1.0:
+                if md >= 0.84:
+                    px[mcx + dx, mcy + dy] = gold_hi
+                elif md >= 0.70:
+                    px[mcx + dx, mcy + dy] = gold_dk
+                else:
+                    px[mcx + dx, mcy + dy] = crimson_hi
+    _draw_pip(img, mcx, mcy, "spade", gold_hi, size=8)
+
+    # Row 4, Col 1 (x=64..128, y=384..480): Clean ivory paper card edge
+    for dy in range(96):
+        for dx in range(64):
+            n = (hash2d(dx, dy, 1229) % 5) - 2
+            px[64 + dx, 384 + dy] = shade(ivory_edge, n * 2)
+    return img
+
+
+def generate_bj_chips_atlas_texture() -> Image.Image:
+    """256x256 clay/gold casino chip atlas for 5 Blackjack denominations:
+      100   (white/blue)   -> top [0..64, 0..64],     side [0..48, 128..256]
+      500   (red)          -> top [64..128, 0..64],   side [48..96, 128..256]
+      1000  (black/gold)   -> top [128..192, 0..64],  side [96..144, 128..256]
+      5000  (purple/gold)  -> top [192..256, 0..64],  side [144..192, 128..256]
+      10000 (24K gold)     -> top [0..64, 64..128],   side [192..240, 128..256]
+    """
+    img = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
+    px = img.load()
+
+    ivory = hexc("#F6F3EA")
+    gold = hexc("#E8B838")
+    gold_hi = hexc("#FFF1A6")
+    obsidian = hexc("#181A22")
+
+    specs = [
+        # (x0, y0, base, edge_spot, inner_ring, center_bg, label, label_col)
+        (0, 0, hexc("#F2F5FA"), hexc("#1D56C8"), hexc("#1D56C8"), hexc("#E6EDF8"), "100", hexc("#143888")),
+        (64, 0, hexc("#C82028"), ivory, gold, hexc("#9E161D"), "500", ivory),
+        (128, 0, obsidian, gold, gold_hi, hexc("#252834"), "1K", gold_hi),
+        (192, 0, hexc("#5E1E8C"), gold, gold_hi, hexc("#45146B"), "5K", gold_hi),
+        (0, 64, hexc("#E5B32E"), obsidian, gold_hi, hexc("#C79218"), "10K", obsidian),
+    ]
+    for x0, y0, base_c, spot_c, ring_c, ctr_c, lbl, lbl_c in specs:
+        for dy in range(64):
+            for dx in range(64):
+                rx, ry = dx - 31.5, dy - 31.5
+                r = math.hypot(rx, ry)
+                ang = math.atan2(ry, rx)
+                sec = int(((ang + math.pi) / (2.0 * math.pi)) * 16.0)
+                col = shade(base_c, ((hash2d(dx, dy, 1283) % 7) - 3))
+                if r >= 22.0 and (sec % 2 == 0):
+                    col = spot_c
+                elif 15.5 <= r <= 18.0:
+                    col = ring_c
+                elif r < 15.5:
+                    col = shade(ctr_c, ((hash2d(dx, dy, 1289) % 5) - 2))
+                px[x0 + dx, y0 + dy] = col
+        draw_pixel_text_xy(img, lbl, x0 + 32, y0 + 32, lbl_c, scale_x=2, scale_y=2, pixel_gap=1, tight=True)
+
+    # [y=128..256] 5 stack side stripe textures (48px wide x 128px tall each)
+    for idx, (_, _, base_c, spot_c, ring_c, _, _, _) in enumerate(specs):
+        sx0 = idx * 48
+        for y in range(128, 256):
+            ly = (y - 128) % 8
+            for x in range(sx0, sx0 + 48):
+                lx = x - sx0
+                if ly == 7:
+                    px[x, y] = shade(base_c, -52)
+                elif ly == 0:
+                    px[x, y] = shade(base_c, 22)
+                elif (lx % 12) in (4, 5, 6):
+                    px[x, y] = spot_c
+                elif idx == 4 and ly in (3, 4):
+                    px[x, y] = ring_c
+                else:
+                    px[x, y] = base_c
     return img
 
 
@@ -3561,6 +4002,361 @@ def build_roulette_table_item() -> Dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
+# B-216 Blackjack 3D Models (Table West/East x3 + Item + 53 Cards + 5 Chips)
+# ---------------------------------------------------------------------------
+
+def build_blackjack_table_half(side: str, theme: str) -> Dict[str, Any]:
+    """Luxury 3x2 D-shaped Blackjack table half (west or east), exact Billiards/Poker/Roulette seam contract.
+
+    West placed at (-0.75, +0.50, 0.0) -> X [-3.04..20.00], seam at x=20.00.
+    East placed at (+0.75, +0.50, 0.0) -> X [-4.00..19.04], seam at x=-4.00.
+    Both span Z [-5.44..21.44]. Floor y=0.00, playing felt y=14.08 (= 0.88m).
+    Dealer side (North, z<0): straight mahogany & brass trim + black acrylic shoe (West) + brass chip tray (East).
+    Player side (South, z>0): chamfered semicircular padded burgundy leather armrest + 5 gold betting circles on felt.
+    """
+    assert side in ("west", "east")
+    is_west = (side == "west")
+    elems: List[Dict[str, Any]] = []
+
+    uv_mah = uv_rect(0, 0, 128, 64)
+    uv_wal = uv_rect(128, 0, 128, 64)
+    uv_brass = uv_rect(0, 64, 128, 32)
+    uv_brass_riv = uv_rect(0, 96, 128, 32)
+    uv_well = uv_rect(128, 64, 64, 64)
+    uv_flute = uv_rect(128, 160, 64, 96)
+
+    # UVs in 512x256 blackjack_felt_{theme}
+    uv_leather = uv_rect_wh(416, 0, 96, 128, 512, 256)
+    uv_felt_solid = uv_rect_wh(416, 128, 96, 128, 512, 256)
+
+    # UVs in 128x128 blackjack_props
+    uv_acrylic = uv_rect(0, 0, 64, 64, 128)
+    uv_shoe_cards = uv_rect(64, 0, 64, 64, 128)
+    uv_prop_brass = uv_rect(0, 64, 64, 64, 128)
+    uv_prop_velvet = uv_rect(64, 64, 64, 64, 128)
+
+    # Exact UV mapping from model-space (x, z) onto [0..416, 0..256] of 512x256 blackjack_felt_{theme}
+    # Full felt span: width = 42.28u (West -1.14..20.00 | East -4.00..17.14), depth = 23.08u (-3.54..19.54)
+    # 416 / 512 * 16.0 = 13.0u max U (seam at U = 6.5u!)
+    def felt_uv(x0: float, z0: float, x1: float, z1: float) -> List[float]:
+        if is_west:
+            u0 = (x0 + 1.14) / 21.14 * 6.5
+            u1 = (x1 + 1.14) / 21.14 * 6.5
+        else:
+            u0 = 6.5 + (x0 + 4.00) / 21.14 * 6.5
+            u1 = 6.5 + (x1 + 4.00) / 21.14 * 6.5
+        v0 = (z0 + 3.54) / 23.08 * 16.0
+        v1 = (z1 + 3.54) / 23.08 * 16.0
+        return [round(u0, 4), round(v0, 4), round(u1, 4), round(v1, 4)]
+
+    def add_west_box(
+        f: Sequence[float],
+        t: Sequence[float],
+        faces: Dict[str, Tuple[str, List[float]]],
+        rotation: Optional[Tuple[Sequence[float], str, float]] = None,
+        custom_felt_uv: bool = False,
+    ) -> None:
+        if is_west:
+            elems.append(make_box(f, t, faces, rotation=rotation))
+        else:
+            nf = [16.00 - t[0], f[1], f[2]]
+            nt = [16.00 - f[0], t[1], t[2]]
+            nrot = None
+            if rotation is not None:
+                orig, ax, ang = rotation
+                norig = [16.00 - orig[0], orig[1], orig[2]]
+                nang = -ang if ax in ("y", "z") else ang
+                nrot = (norig, ax, nang)
+            nfaces = dict(faces)
+            if "east" in faces or "west" in faces:
+                if "east" in faces:
+                    nfaces["west"] = faces["east"]
+                if "west" in faces:
+                    nfaces["east"] = faces["west"]
+            if custom_felt_uv:
+                nfaces["up"] = ("felt", felt_uv(nf[0], nf[2], nt[0], nt[2]))
+            elems.append(make_box(nf, nt, nfaces, rotation=nrot))
+
+    # 1. D-Shaped Playing Felt Surface (y=13.52..14.08, EXACT seam at x_w=20.00 / x_e=-4.00)
+    # Main upper rectangular section (covers dealer side + Seat 0/4 cleanly)
+    add_west_box(
+        [-1.14, 13.52, -3.54], [20.00, 14.08, 13.00],
+        {**uniform_faces("wood", uv_mah), "up": ("felt", felt_uv(-1.14, -3.54, 20.00, 13.00))},
+        custom_felt_uv=True,
+    )
+    # Lower player-arc central section (covers Seat 1/2/3 cleanly, meets z=13.00 with zero overlap)
+    add_west_box(
+        [5.40, 13.52, 13.00], [20.00, 14.08, 19.54],
+        {**uniform_faces("wood", uv_mah), "up": ("felt", felt_uv(5.40, 13.00, 20.00, 19.54))},
+        custom_felt_uv=True,
+    )
+    # SW / SE 45-deg chamfered felt corner wedge (0.08u Y-inset -> y=13.60..14.00, zero Z-fighting!)
+    add_west_box(
+        [-2.49, 13.60, 11.65], [6.75, 14.00, 16.27],
+        {**uniform_faces("wood", uv_mah), "up": ("felt", uv_felt_solid)},
+        rotation=([2.13, 13.80, 16.27], "y", -45.0),
+    )
+
+    # 2. Dealer-Side (North) Straight Mahogany & Brass Rail + Player-Side Padded Leather Armrest
+    # Dealer North mahogany rail & slim brass top trim (straight casino dealer edge)
+    add_west_box([-3.04, 13.70, -5.44], [20.00, 14.95, -3.54], uniform_faces("wood", uv_mah))
+    add_west_box([-2.84, 14.95, -5.24], [20.00, 15.12, -3.74], uniform_faces("wood", uv_brass))
+    # Player South padded leather straight rail & bolster
+    add_west_box([5.40, 13.70, 19.54], [20.00, 15.05, 21.44], uniform_faces("felt", uv_leather))
+    add_west_box([5.40, 15.05, 19.84], [20.00, 15.22, 21.14], uniform_faces("felt", uv_leather))
+    # West / East side padded leather rail & bolster (z=-3.54..13.00)
+    add_west_box([-3.04, 13.70, -3.54], [-1.14, 15.05, 13.00], uniform_faces("felt", uv_leather))
+    add_west_box([-2.74, 15.05, -3.54], [-1.44, 15.22, 13.00], uniform_faces("felt", uv_leather))
+    # Brass corner caps at dealer NW / NE corners
+    add_west_box([-2.92, 15.12, -5.32], [-1.22, 15.26, -3.62], uniform_faces("wood", uv_brass_riv))
+    # SW / SE 45-deg diagonal padded leather armrest & bolster (0.08u Y-inset)
+    add_west_box(
+        [-3.27, 13.78, 16.27], [7.53, 14.97, 18.17],
+        uniform_faces("felt", uv_leather),
+        rotation=([2.13, 14.375, 16.27], "y", -45.0),
+    )
+    add_west_box(
+        [-3.27, 14.97, 16.57], [7.53, 15.14, 17.87],
+        uniform_faces("felt", uv_leather),
+        rotation=([2.13, 15.055, 16.27], "y", -45.0),
+    )
+
+    # 3. Recessed Brushed-Brass Cup Holders along player armrest (2 per half = 4 total)
+    for chx, chz in ((12.50, 20.49), (-2.09, 5.50)):
+        add_west_box([chx - 0.52, 15.22, chz - 0.52], [chx + 0.52, 15.28, chz + 0.52], uniform_faces("wood", uv_well))
+        add_west_box([chx - 0.72, 15.22, chz - 0.72], [chx + 0.72, 15.36, chz - 0.52], uniform_faces("wood", uv_brass))
+        add_west_box([chx - 0.72, 15.22, chz + 0.52], [chx + 0.72, 15.36, chz + 0.72], uniform_faces("wood", uv_brass))
+        add_west_box([chx - 0.72, 15.22, chz - 0.52], [chx - 0.52, 15.36, chz + 0.52], uniform_faces("wood", uv_brass))
+        add_west_box([chx + 0.52, 15.22, chz - 0.52], [chx + 0.72, 15.36, chz + 0.52], uniform_faces("wood", uv_brass))
+
+    # 4. Dealer-Side Props: Black Acrylic 6-Deck Card Shoe (West) & Brass Chip Tray (East)
+    if is_west:
+        # Card shoe centered at local (-1.05, 0.88, -0.58) == West model (3.20, 14.08, -1.28)
+        shoe_rot = ([3.20, 15.00, -1.28], "y", 22.5)
+        elems.append(make_box([1.80, 14.08, -2.90], [4.60, 14.28, 0.30], uniform_faces("props", uv_acrylic), rotation=shoe_rot))
+        elems.append(make_box([1.80, 14.28, -2.90], [2.12, 16.00, 0.30], uniform_faces("props", uv_acrylic), rotation=shoe_rot))
+        elems.append(make_box([4.28, 14.28, -2.90], [4.60, 16.00, 0.30], uniform_faces("props", uv_acrylic), rotation=shoe_rot))
+        elems.append(make_box([2.12, 14.28, -2.90], [4.28, 16.00, -2.58], uniform_faces("props", uv_acrylic), rotation=shoe_rot))
+        # Crimson-backed 6-deck card stack visible inside front dispensing slit
+        elems.append(make_box([2.16, 14.28, -2.54], [4.24, 15.86, 0.02], uniform_faces("props", uv_shoe_cards), rotation=shoe_rot))
+        # Smoked acrylic top cover & brass front dispensing roller bar
+        elems.append(make_box([1.80, 16.00, -2.90], [4.60, 16.22, -0.18], uniform_faces("props", uv_acrylic), rotation=shoe_rot))
+        elems.append(make_box([2.12, 14.28, 0.06], [4.28, 14.62, 0.30], uniform_faces("props", uv_prop_brass), rotation=shoe_rot))
+    else:
+        # Brass dealer chip tray centered at local (+1.05, 0.88, -0.58) == East model (12.80, 14.08, -1.28)
+        elems.append(make_box([9.50, 14.08, -2.68], [16.10, 14.42, 0.12], uniform_faces("props", uv_prop_brass)))
+        elems.append(make_box([9.78, 14.42, -2.48], [15.82, 14.54, -0.08], uniform_faces("props", uv_prop_velvet)))
+        # Brass rim rails around velvet tray (non-overlapping X/Z)
+        elems.append(make_box([9.50, 14.42, -2.68], [16.10, 14.72, -2.48], uniform_faces("props", uv_prop_brass)))
+        elems.append(make_box([9.50, 14.42, -0.08], [16.10, 14.72, 0.12], uniform_faces("props", uv_prop_brass)))
+        elems.append(make_box([9.50, 14.42, -2.48], [9.78, 14.72, -0.08], uniform_faces("props", uv_prop_brass)))
+        elems.append(make_box([15.82, 14.42, -2.48], [16.10, 14.72, -0.08], uniform_faces("props", uv_prop_brass)))
+        # 5 Denomination bank chip tubes inside brass tray (100, 500, 1000, 5000, 10000)
+        tray_chip_slots = [
+            (9.92, 10.78, uv_rect(0, 128, 48, 128), uv_rect(0, 0, 64, 64)),
+            (11.14, 12.00, uv_rect(48, 128, 48, 128), uv_rect(64, 0, 64, 64)),
+            (12.37, 13.23, uv_rect(96, 128, 48, 128), uv_rect(128, 0, 64, 64)),
+            (13.60, 14.46, uv_rect(144, 128, 48, 128), uv_rect(192, 0, 64, 64)),
+            (14.82, 15.68, uv_rect(192, 128, 48, 128), uv_rect(0, 64, 64, 64)),
+        ]
+        for tx0, tx1, uv_tside, uv_ttop in tray_chip_slots:
+            elems.append(make_box(
+                [tx0, 14.54, -2.26], [tx1, 14.98, -0.30],
+                {**uniform_faces("bjchips", uv_tside), "up": ("bjchips", uv_ttop), "north": ("bjchips", uv_ttop), "south": ("bjchips", uv_ttop)},
+            ))
+
+    # 5. Mahogany & Walnut Cabinet Apron + Brass Molding & Inlay Panels (y=10.90..13.52)
+    add_west_box([-2.20, 11.20, -4.60], [20.00, 13.52, 13.00], uniform_faces("wood", uv_mah))
+    add_west_box([5.40, 11.20, 13.00], [20.00, 13.52, 20.60], uniform_faces("wood", uv_mah))
+    add_west_box(
+        [-2.80, 11.28, 15.50], [7.00, 13.44, 17.65],
+        uniform_faces("wood", uv_wal),
+        rotation=([2.10, 12.36, 16.57], "y", -45.0),
+    )
+    # Lower brass apron molding (y=10.90..11.20)
+    add_west_box([-2.32, 10.90, -4.72], [20.00, 11.20, 13.00], uniform_faces("wood", uv_brass))
+    add_west_box([5.40, 10.90, 13.00], [20.00, 11.20, 20.72], uniform_faces("wood", uv_brass))
+    # Walnut & brass inlay panels on North & South apron
+    add_west_box([1.80, 11.65, -4.74], [18.20, 13.15, -4.60], uniform_faces("wood", uv_wal))
+    add_west_box([2.40, 11.95, -4.83], [17.60, 12.85, -4.74], uniform_faces("wood", uv_brass))
+    add_west_box([7.80, 11.65, 20.60], [18.20, 13.15, 20.74], uniform_faces("wood", uv_wal))
+    add_west_box([8.40, 11.95, 20.74], [17.60, 12.85, 20.83], uniform_faces("wood", uv_brass))
+
+    # 6. Heavy Turned Double-Pedestal Walnut Legs, Arched Stretcher & Brass Footrest (y=0.00..10.90)
+    px_c = 8.00
+    add_west_box([px_c - 1.65, 0.00, 1.50], [px_c + 1.65, 0.45, 4.10], uniform_faces("wood", uv_brass))
+    add_west_box([px_c - 1.65, 0.00, 11.90], [px_c + 1.65, 0.45, 14.50], uniform_faces("wood", uv_brass))
+    add_west_box([px_c - 1.50, 0.45, 1.85], [px_c + 1.50, 1.85, 14.15], uniform_faces("wood", uv_wal))
+    add_west_box([px_c - 1.80, 1.85, 5.80], [px_c + 1.80, 2.65, 10.20], uniform_faces("wood", uv_mah))
+    add_west_box([px_c - 2.00, 2.65, 6.00], [px_c + 2.00, 3.25, 10.00], uniform_faces("wood", uv_brass))
+    add_west_box([px_c - 1.75, 3.25, 6.25], [px_c + 1.75, 10.10, 9.75], uniform_faces("wood", uv_flute))
+    add_west_box(
+        [px_c - 1.67, 3.33, 6.33], [px_c + 1.67, 10.02, 9.67],
+        uniform_faces("wood", uv_flute),
+        rotation=([px_c, 6.675, 8.00], "y", 45.0),
+    )
+    add_west_box([px_c - 2.05, 10.10, 5.95], [px_c + 2.05, 10.90, 10.05], uniform_faces("wood", uv_brass_riv))
+    # Arched mahogany stretcher connecting pedestals across seam
+    add_west_box([px_c + 1.75, 3.25, 7.20], [16.20, 4.35, 8.80], uniform_faces("wood", uv_mah))
+    add_west_box([16.20, 3.70, 7.15], [20.00, 4.95, 8.85], uniform_faces("wood", uv_mah))
+    add_west_box([18.80, 4.95, 7.35], [20.00, 5.30, 8.65], uniform_faces("wood", uv_brass))
+    # Brass footrest bars strictly between pedestals
+    for fz_bar, fz_s0, fz_s1 in ((1.05, 1.35, 1.85), (14.95, 14.15, 14.65)):
+        add_west_box([px_c - 0.32, 0.95, fz_s0], [px_c + 0.32, 1.45, fz_s1], uniform_faces("wood", uv_brass))
+        add_west_box([px_c - 0.55, 0.85, fz_bar - 0.40], [px_c + 0.55, 1.55, fz_bar + 0.40], uniform_faces("wood", uv_brass_riv))
+        add_west_box([px_c + 0.55, 0.95, fz_bar - 0.30], [20.00, 1.45, fz_bar + 0.30], uniform_faces("wood", uv_brass))
+
+    return {
+        "textures": {
+            "wood": "fugu_lounge:item/table_wood_brass",
+            "felt": f"fugu_lounge:item/blackjack_felt_{theme}",
+            "props": "fugu_lounge:item/blackjack_props",
+            "bjchips": "fugu_lounge:item/bj_chips_atlas",
+            "particle": f"fugu_lounge:item/blackjack_felt_{theme}",
+        },
+        "elements": elems,
+        "display": default_display(gui_scale=(0.32, 0.32, 0.32), tp_scale=(0.18, 0.18, 0.18), fp_scale=(0.22, 0.22, 0.22)),
+    }
+
+
+def build_blackjack_table_item() -> Dict[str, Any]:
+    """Miniature luxury 3D Blackjack table inventory icon in [0..16]."""
+    elems: List[Dict[str, Any]] = []
+    uv_mah = uv_rect(0, 0, 128, 64)
+    uv_brass = uv_rect(0, 64, 128, 32)
+    uv_felt_full = uv_rect_wh(0, 0, 416, 256, 512, 256)
+    uv_leather = uv_rect_wh(416, 0, 96, 128, 512, 256)
+    uv_acrylic = uv_rect(0, 0, 64, 64, 128)
+    uv_prop_brass = uv_rect(0, 64, 64, 64, 128)
+    uv_card_as = uv_rect_wh(0, 0, 64, 96, 1024, 512)
+    uv_card_kh = uv_rect_wh(12 * 64, 96, 64, 96, 1024, 512)
+    uv_card_back = uv_rect_wh(0, 384, 64, 96, 1024, 512)
+    uv_card_edge = uv_rect_wh(64, 384, 64, 96, 1024, 512)
+
+    # Mini double pedestals & stretcher
+    for px_m in (4.5, 11.5):
+        elems.append(make_box([px_m - 0.6, 1.5, 5.2], [px_m + 0.6, 2.2, 10.8], uniform_faces("wood", uv_brass)))
+        elems.append(make_box([px_m - 0.8, 2.2, 7.2], [px_m + 0.8, 6.2, 8.8], uniform_faces("wood", uv_mah)))
+    elems.append(make_box([4.5, 3.0, 7.5], [11.5, 3.8, 8.5], uniform_faces("wood", uv_mah)))
+
+    # Mini mahogany apron & green blackjack felt
+    elems.append(make_box([1.8, 6.2, 4.2], [14.2, 7.5, 11.8], uniform_faces("wood", uv_mah)))
+    elems.append(make_box([1.8, 7.5, 4.4], [14.2, 8.0, 11.6], {**uniform_faces("wood", uv_mah), "up": ("felt", uv_felt_full)}))
+
+    # Mini dealer mahogany rail (north) & padded leather rail (south/sides)
+    elems.append(make_box([1.0, 7.8, 3.4], [15.0, 8.7, 4.4], uniform_faces("wood", uv_mah)))
+    elems.append(make_box([1.8, 7.8, 11.6], [14.2, 8.8, 12.6], uniform_faces("felt", uv_leather)))
+    elems.append(make_box([0.8, 7.8, 4.4], [1.8, 8.8, 11.6], uniform_faces("felt", uv_leather)))
+    elems.append(make_box([14.2, 7.8, 4.4], [15.2, 8.8, 11.6], uniform_faces("felt", uv_leather)))
+
+    # Mini black acrylic card shoe (back-left) & brass chip tray (back-right)
+    elems.append(make_box([2.4, 8.0, 4.8], [4.2, 9.2, 6.2], uniform_faces("props", uv_acrylic)))
+    elems.append(make_box([11.2, 8.0, 4.8], [13.6, 8.7, 6.0], uniform_faces("props", uv_prop_brass)))
+
+    # Mini Blackjack natural (Ace of Spades + King of Hearts) & gold chip stack on felt!
+    elems.append(make_box(
+        [6.1, 8.0, 8.2], [7.7, 8.15, 10.4],
+        {**uniform_faces("cards", uv_card_edge), "up": ("cards", uv_card_as), "down": ("cards", uv_card_back)},
+    ))
+    elems.append(make_box(
+        [8.1, 8.0, 8.2], [9.7, 8.15, 10.4],
+        {**uniform_faces("cards", uv_card_edge), "up": ("cards", uv_card_kh), "down": ("cards", uv_card_back)},
+    ))
+    elems.append(make_box(
+        [10.8, 8.0, 9.2], [11.9, 9.1, 10.3],
+        {**uniform_faces("bjchips", uv_rect(192, 128, 48, 128)), "up": ("bjchips", uv_rect(0, 64, 64, 64))},
+    ))
+
+    return {
+        "textures": {
+            "wood": "fugu_lounge:item/table_wood_brass",
+            "felt": "fugu_lounge:item/blackjack_felt_green",
+            "props": "fugu_lounge:item/blackjack_props",
+            "cards": "fugu_lounge:item/bj_cards_atlas",
+            "bjchips": "fugu_lounge:item/bj_chips_atlas",
+            "particle": "fugu_lounge:item/blackjack_felt_green",
+        },
+        "elements": elems,
+        "display": default_display(gui_rot=(32, 45, 0), gui_trans=(0, 1.8, 0), gui_scale=(0.74, 0.74, 0.74)),
+    }
+
+
+def build_bj_card(suit: Optional[str], rank: Optional[str]) -> Dict[str, Any]:
+    """Flat slim 3D playing card lying horizontally on table surface (bottom at y=8.00, top at y=8.12).
+
+    If suit is None: builds `bj_card_back` (crimson & gold back on both up/down for strict anti-cheat).
+    Otherwise: builds `bj_card_{suit}_{rank}` with crisp face on `up` and crimson/gold back on `down`.
+    """
+    uv_back = uv_rect_wh(0, 384, 64, 96, 1024, 512)
+    uv_edge = uv_rect_wh(64, 384, 64, 96, 1024, 512)
+    if suit is None:
+        uv_top = uv_back
+    else:
+        suit_idx = [s[0] for s in BJ_SUITS].index(suit)
+        rank_idx = [r[0] for r in BJ_RANKS].index(rank)
+        uv_top = uv_rect_wh(rank_idx * 64, suit_idx * 96, 64, 96, 1024, 512)
+
+    elems = [
+        make_box(
+            [7.00, 8.00, 6.55], [9.00, 8.12, 9.45],
+            {
+                "up": ("cards", uv_top),
+                "down": ("cards", uv_back),
+                "north": ("cards", uv_edge),
+                "south": ("cards", uv_edge),
+                "east": ("cards", uv_edge),
+                "west": ("cards", uv_edge),
+            },
+        )
+    ]
+    return {
+        "textures": {
+            "cards": "fugu_lounge:item/bj_cards_atlas",
+            "particle": "fugu_lounge:item/bj_cards_atlas",
+        },
+        "elements": elems,
+        "display": default_display(gui_rot=(58, 0, 0), gui_trans=(0, 0.5, 0), gui_scale=(2.4, 2.4, 2.4)),
+    }
+
+
+def build_bj_chip_stack(denom: int) -> Dict[str, Any]:
+    """3D octagonal casino chip stack centered at (8, 8), bottom at y=8.00.
+
+    Denominations:
+      100 (white/blue), 500 (red), 1000 (black/gold), 5000 (purple/gold), 10000 (24K gold).
+    """
+    chip_specs: Dict[int, Tuple[List[float], int, float, float]] = {
+        # denom: (top_uv, side_x0, radius, height)
+        100: (uv_rect(0, 0, 64, 64), 0, 0.78, 0.90),
+        500: (uv_rect(64, 0, 64, 64), 48, 0.78, 1.10),
+        1000: (uv_rect(128, 0, 64, 64), 96, 0.80, 1.30),
+        5000: (uv_rect(192, 0, 64, 64), 144, 0.82, 1.50),
+        10000: (uv_rect(0, 64, 64, 64), 192, 0.84, 1.75),
+    }
+    uv_top, side_x0, r, h = chip_specs[denom]
+    crop_h = max(16, min(128, int(round(h * 52.0))))
+    uv_side = uv_rect(side_x0, 128, 48, crop_h)
+    faces = {**uniform_faces("bjchips", uv_side), "up": ("bjchips", uv_top), "down": ("bjchips", uv_top)}
+
+    elems = [
+        make_box([8.00 - r, 8.00, 8.00 - r], [8.00 + r, 8.00 + h, 8.00 + r], faces),
+        make_box(
+            [8.00 - r * 0.96, 8.08, 8.00 - r * 0.96], [8.00 + r * 0.96, 8.00 + h - 0.08, 8.00 + r * 0.96],
+            faces,
+            rotation=([8.00, 8.00 + h * 0.5, 8.00], "y", 45.0),
+        ),
+    ]
+    return {
+        "textures": {
+            "bjchips": "fugu_lounge:item/bj_chips_atlas",
+            "particle": "fugu_lounge:item/bj_chips_atlas",
+        },
+        "elements": elems,
+        "display": default_display(gui_rot=(35, 35, 0), gui_scale=(2.6, 2.6, 2.6)),
+    }
+
+
+# ---------------------------------------------------------------------------
 # Self-Validation
 # ---------------------------------------------------------------------------
 
@@ -4122,6 +4918,86 @@ def render_previews(renderer: SceneRenderer) -> None:
 
     r_sheet.save(SPIKE_DIR / "preview-roulette-3d.png")
 
+    # ------------------------------------------------------------------
+    # 6. preview-blackjack-3d.png (1280x1020)
+    # ------------------------------------------------------------------
+    bj_sheet, bj_draw = _studio_canvas(
+        1280, 1020,
+        "FUGU LOUNGE 3D - BLACKJACK TABLE, 53 CARDS & 5 CHIP STACKS (B-216)",
+        "3x2 D-Shaped Seamless Table (Green/Navy/Wine) | Acrylic 6-Deck Shoe & Brass Chip Tray | 5-Seat Betting Arc",
+    )
+
+    def blackjack_scene(theme: str, with_lamp: bool = True) -> List[Tuple[str, Vec3, float, Vec3]]:
+        inst: List[Tuple[str, Vec3, float, Vec3]] = [
+            (f"blackjack_table_west_{theme}", (-0.75, 0.50, 0.0), 1.0, (0, 0, 0)),
+            (f"blackjack_table_east_{theme}", (0.75, 0.50, 0.0), 1.0, (0, 0, 0)),
+            # Dealer upcard (Ace of Spades) + face-down hole card
+            ("bj_card_s_a", (-0.12, 0.88, -0.45), 1.0, (0, 0, 0)),
+            ("bj_card_back", (0.12, 0.88, -0.45), 1.0, (0, 0, 0)),
+            # Sample player hands & 5-denomination chip stacks at the 5 seats
+            ("bj_chip_100", (-1.02, 0.88, 0.18), 1.0, (0, 0, 0)),
+            ("bj_chip_500", (-0.54, 0.88, 0.52), 1.0, (0, 0, 0)),
+            ("bj_chip_1000", (0.00, 0.88, 0.62), 1.0, (0, 0, 0)),
+            ("bj_chip_5000", (0.54, 0.88, 0.52), 1.0, (0, 0, 0)),
+            ("bj_chip_10000", (1.02, 0.88, 0.18), 1.0, (0, 0, 0)),
+            ("bj_card_h_k", (-0.07, 0.88, 0.38), 1.0, (0, 0, 0)),
+            ("bj_card_d_a", (0.07, 0.884, 0.36), 1.0, (0, 0, 0)),
+            ("bj_card_c_q", (-0.58, 0.88, 0.28), 1.0, (0, 0, 0)),
+            ("bj_card_h_t", (0.56, 0.88, 0.28), 1.0, (0, 0, 0)),
+        ]
+        if with_lamp:
+            inst.append(("billiard_lamp", (0.0, 2.08, 0.0), 1.0, (0, 0, 0)))
+        return inst
+
+    v_bj34 = renderer.render(blackjack_scene("green", True), (600, 440), yaw_deg=24.0, pitch_deg=28.0, scale_px_per_block=136.0, look_at_blocks=(0.0, 1.05, 0.0))
+    _draw_panel(bj_sheet, bj_draw, 20, 60, 600, 440, "3/4 ASSEMBLED (GREEN): TABLE + SHOE + TRAY + CARDS + CHIPS + LAMP", v_bj34)
+
+    v_bjtop = renderer.render(blackjack_scene("green", False), (620, 440), yaw_deg=0.0, pitch_deg=89.5, scale_px_per_block=192.0, look_at_blocks=(0.0, 0.88, 0.0))
+    _draw_panel(bj_sheet, bj_draw, 640, 60, 620, 440, "TOP-DOWN: 5-SEAT BETTING CIRCLES, ARCS, SHOE, TRAY & SEAM", v_bjtop)
+
+    # Bottom-left: WINE & NAVY 3/4 theme swatches stacked vertically
+    for idx, th in enumerate(("wine", "navy")):
+        sy = 520 + idx * 246
+        yaw_t = 28.0 if idx == 0 else -28.0
+        v_bjth = renderer.render(blackjack_scene(th, False), (380, 234), yaw_deg=yaw_t, pitch_deg=32.0, scale_px_per_block=96.0, look_at_blocks=(0.0, 0.62, 0.0))
+        _draw_panel(bj_sheet, bj_draw, 20, sy, 380, 234, f"THEME SWATCH: {th.upper()}", v_bjth)
+
+    # Bottom-center: RAW blackjack_felt_green.png & sample cards from bj_cards_atlas.png
+    tex_bjf = Image.open(TEXTURES_DIR / "blackjack_felt_green.png").convert("RGBA").resize((396, 198), Image.Resampling.NEAREST)
+    tex_bjc = Image.open(TEXTURES_DIR / "bj_cards_atlas.png").convert("RGBA")
+    tex_card = Image.new("RGBA", (420, 480), (0, 0, 0, 0))
+    tex_card.alpha_composite(tex_bjf, (12, 34))
+    # Show 5 sample card cells (AS, KH, DT, CJ, Back) crisp at 1x/1.15x
+    sample_cells = [(0, 0), (12, 1), (9, 2), (10, 3), (0, 4)]
+    for ci, (scol, srow) in enumerate(sample_cells):
+        crop = tex_bjc.crop((scol * 64, srow * 96, (scol + 1) * 64, (srow + 1) * 96)).resize((74, 111), Image.Resampling.NEAREST)
+        tex_card.alpha_composite(crop, (16 + ci * 78, 260))
+    _draw_panel(bj_sheet, bj_draw, 420, 520, 420, 480, "RAW TEXTURES: blackjack_felt_green & 5 SAMPLE CARDS", tex_card)
+
+    # Bottom-right: Close-up Props Grid (table item, card back/AS, 5 chip stacks)
+    pbox_x, pbox_y, pbox_w, pbox_h = 860, 520, 400, 480
+    bj_draw.rectangle([pbox_x, pbox_y, pbox_x + pbox_w - 1, pbox_y + pbox_h - 1], fill=hexc("#27201E"), outline=hexc("#6B4E35"), width=1)
+    bj_draw.rectangle([pbox_x + 1, pbox_y + 1, pbox_x + pbox_w - 2, pbox_y + 22], fill=hexc("#161210", 200))
+    bj_draw.text((pbox_x + 10, pbox_y + 5), "CLOSE-UP: ITEM, CARDS & 5 CHIP STACKS", fill=hexc("#F3E8D2"))
+    bj_props = [
+        ("blackjack_table_item", "table_item", 32.0, 30.0, 140.0, -0.15),
+        ("bj_card_s_a", "card_s_a", 15.0, 62.0, 620.0, 0.0),
+        ("bj_card_back", "card_back", 15.0, 62.0, 620.0, 0.0),
+        ("bj_chip_100", "chip_100", 28.0, 30.0, 900.0, 0.03),
+        ("bj_chip_1000", "chip_1000", 28.0, 30.0, 900.0, 0.04),
+        ("bj_chip_10000", "chip_10000", 28.0, 30.0, 900.0, 0.05),
+    ]
+    bcw, bch = 190, 148
+    for idx, (mid, lbl, yw, pt, sc, ly) in enumerate(bj_props):
+        ri, ci = divmod(idx, 2)
+        cx0 = pbox_x + 10 + ci * bcw
+        cy0 = pbox_y + 28 + ri * bch
+        vi = renderer.render([(mid, (0.0, 0.0, 0.0), 1.0, (0, 0, 0))], (bcw, bch), yaw_deg=yw, pitch_deg=pt, scale_px_per_block=sc, look_at_blocks=(0.0, ly, 0.0))
+        bj_sheet.alpha_composite(vi, (cx0, cy0))
+        bj_draw.text((cx0 + 6, cy0 + 4), lbl, fill=hexc("#E2D4C0"))
+
+    bj_sheet.save(SPIKE_DIR / "preview-blackjack-3d.png")
+
 
 # ---------------------------------------------------------------------------
 # Main Generator Entry
@@ -4132,6 +5008,416 @@ def write_json(path: Path, data: Any) -> None:
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
+# ---------------------------------------------------------------------------
+# B-217 3D Coin Toss Duel (1 texture atlas + 3 sculpted coin models)
+# ---------------------------------------------------------------------------
+
+def generate_cointoss_atlas_texture() -> Image.Image:
+    """64x64 atlas:
+    - (0..31, 0..31): HEADS (burnished gold coin with embossed Fugu crest)
+    - (32..63, 0..31): TAILS (platinum-silver & royal-navy coin with crescent moon crest)
+    - (0..31, 32..63): Reeded gold coin edge
+    - (32..63, 32..63): Polished gold/silver rim trim
+    """
+    img = Image.new("RGBA", (64, 64), (0, 0, 0, 255))
+    px = img.load()
+
+    gold_hi = hexc("#FFF2A6")
+    gold_base = hexc("#F2BF38")
+    gold_mid = hexc("#D69718")
+    gold_dark = hexc("#8F5A08")
+    gold_ring = hexc("#B8760E")
+    fugu_body = hexc("#FFF8DC")
+    fugu_eye = hexc("#4A2506")
+    cx, cy = 15.5, 15.5
+    for y in range(32):
+        for x in range(32):
+            dx, dy = x - cx, y - cy
+            r = math.hypot(dx, dy)
+            sheen = ((x + y) / 62.0) - 0.5
+            col = mix(gold_base, gold_hi, max(0.0, -sheen * 1.1)) if sheen < 0 else mix(gold_base, gold_mid, min(1.0, sheen * 1.1))
+            if r > 14.2:
+                col = gold_dark
+            elif r > 12.2:
+                col = gold_hi if (x + y) < 31 else gold_ring
+            elif r > 10.8:
+                col = gold_dark
+            elif r > 9.5:
+                col = gold_hi if (x + y) < 31 else gold_mid
+            else:
+                ang = math.atan2(dy, dx)
+                if int((ang + math.pi) / (math.pi / 6.0)) % 2 == 0 and r > 5.5:
+                    col = mix(col, gold_hi, 0.25)
+            px[x, y] = col
+
+    fugu_mask = [
+        "....####....",
+        "..########..",
+        ".##########.",
+        "############",
+        "###.#..#.###",
+        "############",
+        "####....####",
+        ".##########.",
+        "..########..",
+        "....####....",
+    ]
+    ox, oy = 10, 11
+    for ry, row in enumerate(fugu_mask):
+        for rx, ch in enumerate(row):
+            if ch == "#":
+                if ox + rx + 1 < 31 and oy + ry + 1 < 31:
+                    px[ox + rx + 1, oy + ry + 1] = gold_dark
+                px[ox + rx, oy + ry] = fugu_body if ry < 5 else mix(fugu_body, gold_hi, 0.45)
+    px[ox + 3, oy + 4] = fugu_eye
+    px[ox + 8, oy + 4] = fugu_eye
+    for sx, sy in [(15, 9), (16, 9), (8, 15), (23, 15), (15, 22), (16, 22)]:
+        px[sx, sy] = gold_hi
+
+    sil_hi = hexc("#F8FAFC")
+    sil_base = hexc("#CBD5E1")
+    sil_dark = hexc("#64748B")
+    navy_hi = hexc("#2B4C8C")
+    navy_base = hexc("#162B54")
+    navy_dark = hexc("#0D1B38")
+    moon_hi = hexc("#E0F2FE")
+    moon_mid = hexc("#93C5FD")
+    cx2, cy2 = 47.5, 15.5
+    for y in range(32):
+        for x in range(32, 64):
+            dx, dy = x - cx2, y - cy2
+            r = math.hypot(dx, dy)
+            sheen = (((x - 32) + y) / 62.0) - 0.5
+            col = mix(sil_base, sil_hi, max(0.0, -sheen * 1.1)) if sheen < 0 else mix(sil_base, sil_dark, min(1.0, sheen * 0.8))
+            if r > 14.2:
+                col = sil_dark
+            elif r > 12.0:
+                col = sil_hi if ((x - 32) + y) < 31 else sil_dark
+            elif r > 10.6:
+                col = navy_dark
+            else:
+                col = mix(navy_base, navy_hi, max(0.0, 1.0 - r / 10.6) * 0.7)
+            px[x, y] = col
+
+    for y in range(6, 26):
+        for x in range(38, 58):
+            d_outer = math.hypot(x - 47.0, y - 15.5)
+            d_inner = math.hypot(x - 50.2, y - 14.5)
+            if d_outer <= 6.2 and d_inner >= 5.0:
+                px[x, y] = moon_hi if y < 16 else moon_mid
+    for sx, sy in [(52, 11), (53, 18), (50, 21)]:
+        px[sx, sy] = sil_hi
+
+    for y in range(32, 64):
+        for x in range(32):
+            ridge = (x % 2 == 0)
+            base = gold_hi if ridge else gold_ring
+            if y < 35 or y > 60:
+                base = gold_dark
+            px[x, y] = base
+
+    for y in range(32, 64):
+        for x in range(32, 64):
+            band = ((x + y) % 4 == 0)
+            px[x, y] = gold_hi if band else gold_base
+
+    return img
+
+
+def build_cointoss_coin() -> Dict[str, Any]:
+    """Double-sided sculpted 3D coin lying horizontally in XZ for smooth vertical flip."""
+    elements: List[Dict[str, Any]] = [
+        {
+            "from": [4.0, 7.2, 4.0],
+            "to": [12.0, 8.8, 12.0],
+            "faces": {
+                "up": {"uv": [1.5, 1.5, 6.5, 6.5], "texture": "#coin"},
+                "down": {"uv": [9.5, 1.5, 14.5, 6.5], "texture": "#coin"},
+                "north": {"uv": [0, 8, 8, 12], "texture": "#coin"},
+                "south": {"uv": [0, 8, 8, 12], "texture": "#coin"},
+                "east": {"uv": [0, 8, 8, 12], "texture": "#coin"},
+                "west": {"uv": [0, 8, 8, 12], "texture": "#coin"},
+            },
+        },
+        {
+            "from": [5.5, 7.25, 2.5],
+            "to": [10.5, 8.75, 4.0],
+            "faces": {
+                "up": {"uv": [2.2, 0.2, 5.8, 1.5], "texture": "#coin"},
+                "down": {"uv": [10.2, 0.2, 13.8, 1.5], "texture": "#coin"},
+                "north": {"uv": [0, 8, 6, 12], "texture": "#coin"},
+                "east": {"uv": [0, 8, 2, 12], "texture": "#coin"},
+                "west": {"uv": [0, 8, 2, 12], "texture": "#coin"},
+            },
+        },
+        {
+            "from": [5.5, 7.25, 12.0],
+            "to": [10.5, 8.75, 13.5],
+            "faces": {
+                "up": {"uv": [2.2, 6.5, 5.8, 7.8], "texture": "#coin"},
+                "down": {"uv": [10.2, 6.5, 13.8, 7.8], "texture": "#coin"},
+                "south": {"uv": [0, 8, 6, 12], "texture": "#coin"},
+                "east": {"uv": [0, 8, 2, 12], "texture": "#coin"},
+                "west": {"uv": [0, 8, 2, 12], "texture": "#coin"},
+            },
+        },
+        {
+            "from": [2.5, 7.25, 5.5],
+            "to": [4.0, 8.75, 10.5],
+            "faces": {
+                "up": {"uv": [0.2, 2.2, 1.5, 5.8], "texture": "#coin"},
+                "down": {"uv": [8.2, 2.2, 9.5, 5.8], "texture": "#coin"},
+                "west": {"uv": [0, 8, 6, 12], "texture": "#coin"},
+                "north": {"uv": [0, 8, 2, 12], "texture": "#coin"},
+                "south": {"uv": [0, 8, 2, 12], "texture": "#coin"},
+            },
+        },
+        {
+            "from": [12.0, 7.25, 5.5],
+            "to": [13.5, 8.75, 10.5],
+            "faces": {
+                "up": {"uv": [6.5, 2.2, 7.8, 5.8], "texture": "#coin"},
+                "down": {"uv": [14.5, 2.2, 15.8, 5.8], "texture": "#coin"},
+                "east": {"uv": [0, 8, 6, 12], "texture": "#coin"},
+                "north": {"uv": [0, 8, 2, 12], "texture": "#coin"},
+                "south": {"uv": [0, 8, 2, 12], "texture": "#coin"},
+            },
+        },
+        {
+            "from": [4.8, 8.8, 4.8],
+            "to": [11.2, 9.0, 11.2],
+            "faces": {
+                "up": {"uv": [1.8, 1.8, 6.2, 6.2], "texture": "#coin"},
+                "north": {"uv": [8, 8, 14, 9], "texture": "#coin"},
+                "south": {"uv": [8, 8, 14, 9], "texture": "#coin"},
+                "east": {"uv": [8, 8, 14, 9], "texture": "#coin"},
+                "west": {"uv": [8, 8, 14, 9], "texture": "#coin"},
+            },
+        },
+        {
+            "from": [4.8, 7.0, 4.8],
+            "to": [11.2, 7.2, 11.2],
+            "faces": {
+                "down": {"uv": [9.8, 1.8, 14.2, 6.2], "texture": "#coin"},
+                "north": {"uv": [8, 8, 14, 9], "texture": "#coin"},
+                "south": {"uv": [8, 8, 14, 9], "texture": "#coin"},
+                "east": {"uv": [8, 8, 14, 9], "texture": "#coin"},
+                "west": {"uv": [8, 8, 14, 9], "texture": "#coin"},
+            },
+        },
+    ]
+    return {
+        "textures": {
+            "coin": "fugu_lounge:item/cointoss_atlas",
+            "particle": "fugu_lounge:item/cointoss_atlas",
+        },
+        "elements": elements,
+        "display": {
+            "fixed": {"rotation": [0, 0, 0], "translation": [0, 0, 0], "scale": [1.0, 1.0, 1.0]},
+            "gui": {"rotation": [55, 0, 0], "translation": [0, 0, 0], "scale": [1.15, 1.15, 1.15]},
+        },
+    }
+
+
+def build_cointoss_coin_face(side: str) -> Dict[str, Any]:
+    """Upright GUI icon model for HEADS or TAILS."""
+    is_heads = (side == "heads")
+    u0, u1 = (0.5, 7.5) if is_heads else (8.5, 15.5)
+    return {
+        "textures": {
+            "coin": "fugu_lounge:item/cointoss_atlas",
+            "particle": "fugu_lounge:item/cointoss_atlas",
+        },
+        "elements": [
+            {
+                "from": [2.5, 2.5, 7.2],
+                "to": [13.5, 13.5, 8.8],
+                "faces": {
+                    "north": {"uv": [u0, 0.5, u1, 7.5], "texture": "#coin"},
+                    "south": {"uv": [u0, 0.5, u1, 7.5], "texture": "#coin"},
+                    "up": {"uv": [0, 8, 8, 12], "texture": "#coin"},
+                    "down": {"uv": [0, 8, 8, 12], "texture": "#coin"},
+                    "east": {"uv": [0, 8, 8, 12], "texture": "#coin"},
+                    "west": {"uv": [0, 8, 8, 12], "texture": "#coin"},
+                },
+            }
+        ],
+        "display": {
+            "gui": {"rotation": [0, 0, 0], "translation": [0, 0, 0], "scale": [1.05, 1.05, 1.05]},
+            "fixed": {"rotation": [0, 0, 0], "translation": [0, 0, 0], "scale": [1.0, 1.0, 1.0]},
+        },
+    }
+
+
+def generate_chinchiro_atlas_texture() -> Image.Image:
+    """64x64 atlas for B-218 3D Chinchiro Bowl (left half) and 6-sided Japanese Die (right half)."""
+    im = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    px = im.load()
+
+    # [0..15, 0..15] Vermilion lacquer bowl interior
+    for y in range(16):
+        for x in range(16):
+            shade = int(10 * math.sin((x + y) * 0.35))
+            r = max(0, min(255, 168 + shade))
+            g = max(0, min(255, 28 + shade // 3))
+            b = max(0, min(255, 24 + shade // 3))
+            px[x, y] = (r, g, b, 255)
+
+    # [16..31, 0..15] Dark black-walnut lacquer exterior with gold band
+    for y in range(16):
+        for x in range(16):
+            if y in (6, 7):
+                px[16 + x, y] = (232, 186, 74, 255)
+            elif y in (5, 8):
+                px[16 + x, y] = (146, 108, 28, 255)
+            else:
+                grain = int(6 * math.sin(x * 0.6 + y * 0.25))
+                px[16 + x, y] = (34 + grain, 26 + grain, 22 + grain, 255)
+
+    # [0..15, 16..31] Gleaming gold rim
+    for y in range(16):
+        for x in range(16):
+            shine = int(14 * math.cos((x - 8) * 0.4))
+            px[x, 16 + y] = (
+                max(0, min(255, 232 + shine)),
+                max(0, min(255, 184 + shine)),
+                max(0, min(255, 68 + shine // 2)),
+                255,
+            )
+
+    # [16..31, 16..31] Inner bottom medallion (vermilion with gold ring)
+    for y in range(16):
+        for x in range(16):
+            dist = math.hypot(x - 7.5, y - 7.5)
+            if 4.2 <= dist <= 5.5:
+                px[16 + x, 16 + y] = (234, 188, 72, 255)
+            else:
+                px[16 + x, 16 + y] = (148, 22, 20, 255)
+
+    # Right half [32..63, 0..47]: 6 ivory die faces (16x16 each)
+    face_origins = {
+        1: (32, 0),
+        2: (48, 0),
+        3: (32, 16),
+        4: (48, 16),
+        5: (32, 32),
+        6: (48, 32),
+    }
+    pip_coords = {
+        1: [(7.5, 7.5)],
+        2: [(4.2, 4.2), (10.8, 10.8)],
+        3: [(3.8, 3.8), (7.5, 7.5), (11.2, 11.2)],
+        4: [(4.2, 4.2), (10.8, 4.2), (4.2, 10.8), (10.8, 10.8)],
+        5: [(3.8, 3.8), (11.2, 3.8), (7.5, 7.5), (3.8, 11.2), (11.2, 11.2)],
+        6: [(4.2, 3.4), (10.8, 3.4), (4.2, 7.5), (10.8, 7.5), (4.2, 11.6), (10.8, 11.6)],
+    }
+    for face_val, (ox, oy) in face_origins.items():
+        for y in range(16):
+            for x in range(16):
+                border = (x == 0 or x == 15 or y == 0 or y == 15)
+                inner_edge = (x == 1 or x == 14 or y == 1 or y == 14)
+                if border:
+                    px[ox + x, oy + y] = (205, 198, 182, 255)
+                elif inner_edge:
+                    px[ox + x, oy + y] = (232, 226, 212, 255)
+                else:
+                    px[ox + x, oy + y] = (248, 244, 234, 255)
+        radius = 2.65 if face_val == 1 else 1.55
+        pip_col = (212, 32, 32, 255) if face_val == 1 else (34, 38, 46, 255)
+        hi_col = (240, 78, 70, 255) if face_val == 1 else (68, 74, 86, 255)
+        for cx, cy in pip_coords[face_val]:
+            for y in range(16):
+                for x in range(16):
+                    d = math.hypot(x - cx, y - cy)
+                    if d <= radius:
+                        px[ox + x, oy + y] = hi_col if (d <= radius * 0.45 and x <= cx and y <= cy) else pip_col
+
+    return im
+
+
+def build_chinchiro_bowl() -> Dict[str, Any]:
+    """Sculpted hollow Japanese lacquer Chinchiro bowl (vermilion interior, black/gold exterior, gold rim)."""
+    uv_in = [0.2, 0.2, 3.8, 3.8]
+    uv_out = [4.2, 0.2, 7.8, 3.8]
+    uv_rim = [0.2, 4.2, 3.8, 7.8]
+    uv_med = [4.2, 4.2, 7.8, 7.8]
+
+    def box(f, t, up=uv_in, down=uv_out, n=uv_out, s=uv_out, e=uv_out, w=uv_out):
+        return {
+            "from": f,
+            "to": t,
+            "faces": {
+                "up": {"uv": up, "texture": "#ccr"},
+                "down": {"uv": down, "texture": "#ccr"},
+                "north": {"uv": n, "texture": "#ccr"},
+                "south": {"uv": s, "texture": "#ccr"},
+                "east": {"uv": e, "texture": "#ccr"},
+                "west": {"uv": w, "texture": "#ccr"},
+            },
+        }
+
+    elements = [
+        # Foot ring
+        box([4.4, 0.0, 4.4], [11.6, 1.0, 11.6], up=uv_out, down=uv_out),
+        # Inner floor (vermilion with gold medallion)
+        box([2.6, 1.0, 2.6], [13.4, 1.9, 13.4], up=uv_med, down=uv_out),
+        # Lower bowl walls (non-overlapping N/S full span, E/W inner span)
+        box([1.8, 1.9, 1.8], [14.2, 4.6, 2.8], up=uv_in, n=uv_out, s=uv_in, e=uv_out, w=uv_out),
+        box([1.8, 1.9, 13.2], [14.2, 4.6, 14.2], up=uv_in, n=uv_in, s=uv_out, e=uv_out, w=uv_out),
+        box([1.8, 1.9, 2.8], [2.8, 4.6, 13.2], up=uv_in, n=uv_in, s=uv_in, e=uv_in, w=uv_out),
+        box([13.2, 1.9, 2.8], [14.2, 4.6, 13.2], up=uv_in, n=uv_in, s=uv_in, e=uv_out, w=uv_in),
+        # Upper flared bowl walls
+        box([1.0, 4.6, 1.0], [15.0, 7.1, 2.1], up=uv_rim, n=uv_out, s=uv_in, e=uv_out, w=uv_out),
+        box([1.0, 4.6, 13.9], [15.0, 7.1, 15.0], up=uv_rim, n=uv_in, s=uv_out, e=uv_out, w=uv_out),
+        box([1.0, 4.6, 2.1], [2.1, 7.1, 13.9], up=uv_rim, n=uv_in, s=uv_in, e=uv_in, w=uv_out),
+        box([13.9, 4.6, 2.1], [15.0, 7.1, 13.9], up=uv_rim, n=uv_in, s=uv_in, e=uv_out, w=uv_in),
+        # Gold lip trim
+        box([0.9, 7.1, 0.9], [15.1, 7.7, 2.0], up=uv_rim, down=uv_rim, n=uv_rim, s=uv_rim, e=uv_rim, w=uv_rim),
+        box([0.9, 7.1, 14.0], [15.1, 7.7, 15.1], up=uv_rim, down=uv_rim, n=uv_rim, s=uv_rim, e=uv_rim, w=uv_rim),
+        box([0.9, 7.1, 2.0], [2.0, 7.7, 14.0], up=uv_rim, down=uv_rim, n=uv_rim, s=uv_rim, e=uv_rim, w=uv_rim),
+        box([14.0, 7.1, 2.0], [15.1, 7.7, 14.0], up=uv_rim, down=uv_rim, n=uv_rim, s=uv_rim, e=uv_rim, w=uv_rim),
+    ]
+    return {
+        "textures": {
+            "ccr": "fugu_lounge:item/chinchiro_atlas",
+            "particle": "fugu_lounge:item/chinchiro_atlas",
+        },
+        "elements": elements,
+        "display": {
+            "gui": {"rotation": [28, 35, 0], "translation": [0, 1.0, 0], "scale": [0.85, 0.85, 0.85]},
+            "fixed": {"rotation": [0, 0, 0], "translation": [0, 0, 0], "scale": [1.0, 1.0, 1.0]},
+        },
+    }
+
+
+def build_chinchiro_die() -> Dict[str, Any]:
+    """Centered 6-sided Japanese ivory die (up=1 red, down=6, north=2, south=5, east=3, west=4)."""
+    return {
+        "textures": {
+            "ccr": "fugu_lounge:item/chinchiro_atlas",
+            "particle": "fugu_lounge:item/chinchiro_atlas",
+        },
+        "elements": [
+            {
+                "from": [4.5, 4.5, 4.5],
+                "to": [11.5, 11.5, 11.5],
+                "faces": {
+                    "up": {"uv": [8.0, 0.0, 12.0, 4.0], "texture": "#ccr"},
+                    "down": {"uv": [12.0, 8.0, 16.0, 12.0], "texture": "#ccr"},
+                    "north": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#ccr"},
+                    "south": {"uv": [8.0, 8.0, 12.0, 12.0], "texture": "#ccr"},
+                    "east": {"uv": [8.0, 4.0, 12.0, 8.0], "texture": "#ccr"},
+                    "west": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#ccr"},
+                },
+            }
+        ],
+        "display": {
+            "gui": {"rotation": [30, 45, 0], "translation": [0, 0, 0], "scale": [1.35, 1.35, 1.35]},
+            "fixed": {"rotation": [0, 0, 0], "translation": [0, 0, 0], "scale": [1.0, 1.0, 1.0]},
+        },
+    }
+
+
 def main() -> None:
     ITEMS_DIR.mkdir(parents=True, exist_ok=True)
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
@@ -4140,7 +5426,7 @@ def main() -> None:
     # 1. pack.mcmeta
     write_json(PACK_DIR / "pack.mcmeta", {
         "pack": {
-            "description": "Fugu Lounge 3D ビリヤード＆ダーツ＆カード＆ルーレット",
+            "description": "Fugu Lounge 3D ビリヤード＆ダーツ＆カード＆ルーレット＆ブラックジャック",
             "min_format": 88,
             "max_format": 88,
         }
@@ -4175,6 +5461,16 @@ def main() -> None:
         save_tex(f"roulette_felt_{th}", generate_roulette_felt_texture(th))
     save_tex("roulette_wheel", generate_roulette_wheel_texture())
     save_tex("roulette_dolly_chips", generate_roulette_dolly_chips_texture())
+    # B-216 Blackjack textures (6 new textures -> 48 total)
+    for th in FELT_THEMES:
+        save_tex(f"blackjack_felt_{th}", generate_blackjack_felt_texture(th))
+    save_tex("blackjack_props", generate_blackjack_props_texture())
+    save_tex("bj_cards_atlas", generate_bj_cards_atlas_texture())
+    save_tex("bj_chips_atlas", generate_bj_chips_atlas_texture())
+    # B-217 Coin Toss texture (1 new texture -> 49 total)
+    save_tex("cointoss_atlas", generate_cointoss_atlas_texture())
+    # B-218 Chinchiro texture (1 new texture -> 50 total)
+    save_tex("chinchiro_atlas", generate_chinchiro_atlas_texture())
 
     # 3. Generate all item definitions + 3D models (32 B-182 + 24 B-191 = 56 total)
     models: Dict[str, Dict[str, Any]] = {}
@@ -4217,6 +5513,27 @@ def main() -> None:
     models["roulette_wheel_ball"] = build_roulette_wheel_ball()
     models["roulette_dolly_marker"] = build_roulette_dolly_marker()
     models["roulette_table_item"] = build_roulette_table_item()
+
+    # B-216 Blackjack Table, 53 Playing Cards & 5 Chip Stacks (65 new models -> 131 total)
+    for th in ("green", "navy", "wine"):
+        models[f"blackjack_table_west_{th}"] = build_blackjack_table_half("west", th)
+        models[f"blackjack_table_east_{th}"] = build_blackjack_table_half("east", th)
+    models["blackjack_table_item"] = build_blackjack_table_item()
+    models["bj_card_back"] = build_bj_card(None, None)
+    for s_code, _, _ in BJ_SUITS:
+        for r_code, _ in BJ_RANKS:
+            models[f"bj_card_{s_code}_{r_code}"] = build_bj_card(s_code, r_code)
+    for denom in BJ_CHIP_DENOMS:
+        models[f"bj_chip_{denom}"] = build_bj_chip_stack(denom)
+
+    # B-217 3D Coin Toss Duel Models (3 new models -> 134 total)
+    models["cointoss_coin"] = build_cointoss_coin()
+    models["cointoss_coin_heads"] = build_cointoss_coin_face("heads")
+    models["cointoss_coin_tails"] = build_cointoss_coin_face("tails")
+
+    # B-218 3D Chinchiro Duel Models (2 new models -> 136 total)
+    models["chinchiro_bowl"] = build_chinchiro_bowl()
+    models["chinchiro_die"] = build_chinchiro_die()
 
     for item_id, model_data in models.items():
         write_json(ITEMS_DIR / f"{item_id}.json", {

@@ -121,3 +121,14 @@ daily-challenge-secret: "fugu-daily-dev-secret"
 vault-exclusive: true
 # One-shot join auto reward/claim/nosave for Phase A evidence (disable after PASS).
 phase-a-auto-verify: false
+
+unified-resource-pack:
+  enabled: true
+  file: "resourcepacks/FuguUnifiedPack.zip"
+  http-port: 0
+  http-path: "/FuguUnifiedPack.zip"
+  public-base-url: ""
+  gateway-pack-path: ""
+  prompt: "Fugu 統合リソースパック"
+  required: false
+  send-on-enable: true

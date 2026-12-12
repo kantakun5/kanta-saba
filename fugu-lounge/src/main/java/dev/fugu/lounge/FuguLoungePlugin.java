@@ -1,7 +1,12 @@
 package dev.fugu.lounge;
 
 import dev.fugu.lounge.billiards.BilliardManager;
+import dev.fugu.lounge.blackjack.BlackjackManager;
 import dev.fugu.lounge.cards.CardGameManager;
+import dev.fugu.lounge.chinchiro.ChinchiroCommand;
+import dev.fugu.lounge.chinchiro.ChinchiroManager;
+import dev.fugu.lounge.cointoss.CoinTossCommand;
+import dev.fugu.lounge.cointoss.CoinTossManager;
 import dev.fugu.lounge.companion.LoungeCompanionBridge;
 import dev.fugu.lounge.core.LoungeConfig;
 import dev.fugu.lounge.darts.DartManager;
@@ -33,6 +38,11 @@ public final class FuguLoungePlugin extends JavaPlugin {
     private DartManager dartManager;
     private CardGameManager cardGameManager;
     private RouletteManager rouletteManager;
+    private BlackjackManager blackjackManager;
+    private CoinTossManager coinTossManager;
+    private CoinTossCommand coinTossCommand;
+    private ChinchiroManager chinchiroManager;
+    private ChinchiroCommand chinchiroCommand;
     private LoungeInstallationManager installationManager;
     private LoungeMenuGui menuGui;
     private LoungeCompanionBridge companionBridge;
@@ -63,29 +73,70 @@ public final class FuguLoungePlugin extends JavaPlugin {
             dartManager = new DartManager(this, loungeConfig, database, escrow);
             cardGameManager = new CardGameManager(this, loungeConfig, database, escrow);
             rouletteManager = new RouletteManager(this, loungeConfig, database, economy);
+            blackjackManager = new BlackjackManager(this, loungeConfig, database, economy);
+            coinTossManager = new CoinTossManager(this, loungeConfig, database, escrow);
+            coinTossCommand = new CoinTossCommand(coinTossManager);
+            chinchiroManager = new ChinchiroManager(this, loungeConfig, database, escrow);
+            chinchiroCommand = new ChinchiroCommand(chinchiroManager);
             billiardManager.setExternalMatchCheck(
                     id -> dartManager.isPlayerInMatch(id)
                             || cardGameManager.isPlayerInMatch(id)
-                            || rouletteManager.isPlayerInMatch(id));
+                            || rouletteManager.isPlayerInMatch(id)
+                            || blackjackManager.isPlayerInMatch(id)
+                            || coinTossManager.isPlayerInMatch(id)
+                            || chinchiroManager.isPlayerInMatch(id));
             dartManager.setExternalMatchCheck(
                     id -> billiardManager.isPlayerInMatch(id)
                             || cardGameManager.isPlayerInMatch(id)
-                            || rouletteManager.isPlayerInMatch(id));
+                            || rouletteManager.isPlayerInMatch(id)
+                            || blackjackManager.isPlayerInMatch(id)
+                            || coinTossManager.isPlayerInMatch(id)
+                            || chinchiroManager.isPlayerInMatch(id));
             cardGameManager.setExternalMatchCheck(
                     id -> billiardManager.isPlayerInMatch(id)
                             || dartManager.isPlayerInMatch(id)
-                            || rouletteManager.isPlayerInMatch(id));
+                            || rouletteManager.isPlayerInMatch(id)
+                            || blackjackManager.isPlayerInMatch(id)
+                            || coinTossManager.isPlayerInMatch(id)
+                            || chinchiroManager.isPlayerInMatch(id));
             rouletteManager.setExternalMatchCheck(
                     id -> billiardManager.isPlayerInMatch(id)
                             || dartManager.isPlayerInMatch(id)
                             || cardGameManager.isPlayerInMatch(id)
+                            || blackjackManager.isPlayerInMatch(id)
+                            || coinTossManager.isPlayerInMatch(id)
+                            || chinchiroManager.isPlayerInMatch(id)
                             || escrow.isSettling(id));
+            blackjackManager.setExternalMatchCheck(
+                    id -> billiardManager.isPlayerInMatch(id)
+                            || dartManager.isPlayerInMatch(id)
+                            || cardGameManager.isPlayerInMatch(id)
+                            || rouletteManager.isPlayerInMatch(id)
+                            || coinTossManager.isPlayerInMatch(id)
+                            || chinchiroManager.isPlayerInMatch(id)
+                            || escrow.isSettling(id));
+            coinTossManager.setExternalMatchCheck(
+                    id -> billiardManager.isPlayerInMatch(id)
+                            || dartManager.isPlayerInMatch(id)
+                            || cardGameManager.isPlayerInMatch(id)
+                            || rouletteManager.isPlayerInMatch(id)
+                            || blackjackManager.isPlayerInMatch(id)
+                            || chinchiroManager.isPlayerInMatch(id));
+            chinchiroManager.setExternalMatchCheck(
+                    id -> billiardManager.isPlayerInMatch(id)
+                            || dartManager.isPlayerInMatch(id)
+                            || cardGameManager.isPlayerInMatch(id)
+                            || rouletteManager.isPlayerInMatch(id)
+                            || blackjackManager.isPlayerInMatch(id)
+                            || coinTossManager.isPlayerInMatch(id));
             installationManager = new LoungeInstallationManager(
-                    this, loungeConfig, database, economy, billiardManager, dartManager, cardGameManager, rouletteManager);
+                    this, loungeConfig, database, economy, billiardManager, dartManager, cardGameManager, rouletteManager, blackjackManager);
             installationManager.setPurchaseBlockedCheck(
-                    id -> escrow.isSettling(id) || rouletteManager.isPlayerSettling(id));
+                    id -> escrow.isSettling(id)
+                            || rouletteManager.isPlayerSettling(id)
+                            || blackjackManager.isPlayerSettling(id));
             menuGui = new LoungeMenuGui(
-                    this, loungeConfig, database, installationManager, billiardManager, dartManager, cardGameManager, rouletteManager, resourcePackService);
+                    this, loungeConfig, database, installationManager, billiardManager, dartManager, cardGameManager, rouletteManager, blackjackManager, resourcePackService);
             companionBridge = new LoungeCompanionBridge(
                     this, loungeConfig, database, economy, installationManager, billiardManager, dartManager, cardGameManager, menuGui);
             rouletteCompanionBridge = new RouletteCompanionBridge(
@@ -94,19 +145,35 @@ public final class FuguLoungePlugin extends JavaPlugin {
             companionBridge.register();
             rouletteCompanionBridge.register();
             protectionListener = new LoungeProtectionListener(
-                    this, installationManager, billiardManager, dartManager, cardGameManager, rouletteManager, menuGui, companionBridge, resourcePackService);
+                    this, installationManager, billiardManager, dartManager, cardGameManager, rouletteManager, blackjackManager, menuGui, companionBridge, resourcePackService);
             protectionListener.setRouletteCompanionBridge(rouletteCompanionBridge);
+            protectionListener.setCoinTossManager(coinTossManager);
+            protectionListener.setChinchiroManager(chinchiroManager);
             loungeCommand = new LoungeCommand(
-                    this, loungeConfig, database, installationManager, billiardManager, dartManager, cardGameManager, rouletteManager, menuGui, companionBridge, resourcePackService);
+                    this, loungeConfig, database, installationManager, billiardManager, dartManager, cardGameManager, rouletteManager, blackjackManager, menuGui, companionBridge, resourcePackService);
             loungeCommand.setRouletteCompanionBridge(rouletteCompanionBridge);
+            loungeCommand.setCoinTossCommand(coinTossCommand);
+            loungeCommand.setChinchiroCommand(chinchiroCommand);
 
             Bukkit.getPluginManager().registerEvents(protectionListener, this);
             Bukkit.getPluginManager().registerEvents(menuGui, this);
+            Bukkit.getPluginManager().registerEvents(coinTossManager, this);
+            Bukkit.getPluginManager().registerEvents(chinchiroManager, this);
 
             PluginCommand cmd = getCommand("lounge");
             if (cmd != null) {
                 cmd.setExecutor(loungeCommand);
                 cmd.setTabCompleter(loungeCommand);
+            }
+            PluginCommand ctCmd = getCommand("cointoss");
+            if (ctCmd != null) {
+                ctCmd.setExecutor(coinTossCommand);
+                ctCmd.setTabCompleter(coinTossCommand);
+            }
+            PluginCommand ccrCmd = getCommand("chinchiro");
+            if (ccrCmd != null) {
+                ccrCmd.setExecutor(chinchiroCommand);
+                ccrCmd.setTabCompleter(chinchiroCommand);
             }
 
             installationManager.loadAll();
@@ -116,6 +183,9 @@ public final class FuguLoungePlugin extends JavaPlugin {
                 dartManager.tick();
                 cardGameManager.tick();
                 rouletteManager.tick();
+                blackjackManager.tick();
+                coinTossManager.tick();
+                chinchiroManager.tick();
             }, 1L, 1L);
 
             pendingOpsTask = Bukkit.getScheduler().runTaskTimer(this, () -> {
@@ -163,6 +233,15 @@ public final class FuguLoungePlugin extends JavaPlugin {
         }
         if (rouletteManager != null) {
             rouletteManager.setConfig(updated);
+        }
+        if (blackjackManager != null) {
+            blackjackManager.setConfig(updated);
+        }
+        if (coinTossManager != null) {
+            coinTossManager.setConfig(updated);
+        }
+        if (chinchiroManager != null) {
+            chinchiroManager.setConfig(updated);
         }
         if (installationManager != null) {
             installationManager.setConfig(updated);
@@ -244,6 +323,27 @@ public final class FuguLoungePlugin extends JavaPlugin {
                 rouletteManager.shutdown();
             } catch (Exception ex) {
                 getLogger().log(Level.WARNING, "Error shutting down rouletteManager", ex);
+            }
+        }
+        if (blackjackManager != null) {
+            try {
+                blackjackManager.shutdown();
+            } catch (Exception ex) {
+                getLogger().log(Level.WARNING, "Error shutting down blackjackManager", ex);
+            }
+        }
+        if (coinTossManager != null) {
+            try {
+                coinTossManager.shutdown();
+            } catch (Exception ex) {
+                getLogger().log(Level.WARNING, "Error shutting down coinTossManager", ex);
+            }
+        }
+        if (chinchiroManager != null) {
+            try {
+                chinchiroManager.shutdown();
+            } catch (Exception ex) {
+                getLogger().log(Level.WARNING, "Error shutting down chinchiroManager", ex);
             }
         }
         if (escrow != null) {

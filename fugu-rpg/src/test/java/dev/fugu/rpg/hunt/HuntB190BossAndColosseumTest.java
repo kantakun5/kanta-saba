@@ -26,7 +26,7 @@ import org.junit.jupiter.api.io.TempDir;
 class HuntB190BossAndColosseumTest {
     @Test
     void allFourBossKitsParseWithAliasesScalesAndMetadata() {
-        assertEquals(4, HuntKitKind.values().length);
+        assertEquals(5, HuntKitKind.values().length);
         assertEquals(HuntKitKind.IGNIS_REX, HuntKitKind.parse("ignis_rex").orElseThrow());
         assertEquals(HuntKitKind.IGNIS_REX, HuntKitKind.parse("ignis").orElseThrow());
         assertEquals(HuntKitKind.IGNIS_REX, HuntKitKind.parse("rex").orElseThrow());
@@ -131,7 +131,7 @@ class HuntB190BossAndColosseumTest {
         assertEquals(400.0d, HuntRules.scaledBossHealth(400.0d, 0, HuntKitKind.NIKILLUM), 1.0e-9d);
         assertEquals(HuntRules.MIN_BOSS_HEALTH, HuntRules.scaledBossHealth(-10.0d, 3, HuntKitKind.CHOGATH), 1.0e-9d);
         assertEquals(HuntRules.MIN_BOSS_HEALTH, HuntRules.scaledBossHealth(Double.NaN, 2, HuntKitKind.IGNIS_REX), 1.0e-9d);
-        assertEquals(HuntRules.MAX_BOSS_HEALTH, HuntRules.scaledBossHealth(400.0d, 200, HuntKitKind.GLACIES_MECH), 1.0e-9d);
+        assertEquals(HuntRules.MAX_BOSS_HEALTH, HuntRules.scaledBossHealth(400.0d, 250, HuntKitKind.GLACIES_MECH), 1.0e-9d);
     }
 
     @Test

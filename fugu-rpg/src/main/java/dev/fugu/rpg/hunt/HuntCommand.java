@@ -67,7 +67,7 @@ public final class HuntCommand implements CommandExecutor, TabCompleter {
                         sender.sendMessage(
                                 "§c不明なボス: "
                                         + args[1]
-                                        + " (nikillum|chogath|ignis_rex|glacies_mech)");
+                                        + " (nikillum|chogath|ignis_rex|glacies_mech|ashvald)");
                         return true;
                     }
                     kit = parsed.get();
@@ -111,7 +111,7 @@ public final class HuntCommand implements CommandExecutor, TabCompleter {
             }
             default ->
                     sender.sendMessage(
-                            "§e/hunt [status|join|leave|start [nikillum|chogath|ignis_rex|glacies_mech]|vote|claim|arena [here|colosseum]|stop]");
+                            "§e/hunt [status|join|leave|start [nikillum|chogath|ignis_rex|glacies_mech|ashvald]|vote|claim|arena [here|colosseum]|stop]");
         }
         return true;
     }
