@@ -1,6 +1,6 @@
 # Fugu 実装ステータス（正本）
 
-更新: 2026-12-11  
+更新: 2026-12-13  
 対象ランタイム: 本番 `C:\Users\12100f\Desktop\26.2 - コピー` / 検証 3 スロット `slot-1`（`C:\Users\12100f\Desktop\26.2`）・`slot-2`・`slot-3`（Paper `26.2-87`）
 
 このファイルが **「いま何が終わっていて、次は何か」** の唯一の正本。  
@@ -149,6 +149,7 @@
 
 | 候補 | 内容 | 状態 / 前提 |
 |---|---|---|
+| **B-236〜B-239**（計画確定） | **全プロジェクト導線再編 4 ウェーブ**: Wave A `/menu` 9 タブ整理・`/coinflip` 衝突解消・`H` メニュー＆右端キー再配置（[B-236](batches/B-236-NAVIGATION-WAVE-A-MENU-AND-KEYS.md)） → Wave B 全 Companion UI `← メニュー` 標準化＆金床/醸造台/かまど右横チップ（[B-237](batches/B-237-NAVIGATION-WAVE-B-BACK-BUTTON-AND-VANILLA-HOOKS.md)） → Wave C 初期スポーン街アンロック連動＆4 商人への全 3D 設備集約（[B-238](batches/B-238-NAVIGATION-WAVE-C-TRADER-3D-CATALOG-AND-UNLOCK.md)） → Wave D 距離別マルチ対人導線＆1 章完結オンボーディング（[B-239](batches/B-239-NAVIGATION-WAVE-D-INTERACTION-AND-ONBOARDING.md)） | `main` へ計画書 4 本統合済み（Wave D 着手時のみ入門報酬数値を最終確認） |
 | **B-137**（未起票） | **戦闘 96 スキル拡張**: 各職 16 スキル（6 職＝全 96 スキル）＆ボス/精英ドロップ拡張 | `B-136` ルーン側タグ対応済み。着手時に計画書起票 |
 | **B-092**（計画確定） | **本番 `26.2 - コピー` 一括配備**: 検証済み機能・新 JAR 群・LevelledMobs `/difficulty setday`・Kimi キー同期の本番反映 | **[B-092](batches/B-092-PROD-DEPLOY.md) — ユーザーの実機手触り確認＆その会話での明示 OK 待ち** |
 | **ユーザー実機手触り確認** | Combat Reborn・Shop UI V2・看板店＆税国庫 UI（`B-188`）・専用 3D 禁断の錬金炉（`B-199`）・エンチャント鍛造（`B-202`）・Fugu Lounge（`B-182`/`B-191`/`B-204`/`B-210`/`B-216`〜`B-218`）・アシュヴァルド（`B-209`）・レイド UI（`B-213`）・統合リソースパック（`B-219`）等の実クライアント目視確認 | [ops/USER-REAL-CLIENT-TEST-CHECKLIST.md](ops/USER-REAL-CLIENT-TEST-CHECKLIST.md) |
