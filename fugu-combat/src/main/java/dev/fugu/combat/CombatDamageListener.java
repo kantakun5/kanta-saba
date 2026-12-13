@@ -367,6 +367,17 @@ public final class CombatDamageListener implements Listener {
                         player, motionId, 1.0f, hitstopFrames, targets);
             }
         }
+        if (hasJob && meleeWeapon) {
+            CombatSkillVfxEffects.playComboHitAudio(
+                    player,
+                    victimHitLocation(victim),
+                    data.job(),
+                    comboIndex,
+                    false,
+                    critical,
+                    behind && backstab > 0.0,
+                    false);
+        }
         emitBasicHitFeedback(
                 player,
                 victim,

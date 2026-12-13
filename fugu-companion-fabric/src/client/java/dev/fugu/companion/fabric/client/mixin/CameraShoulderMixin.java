@@ -16,6 +16,7 @@ import dev.fugu.companion.fabric.client.CombatCameraV2Math.LookAngles;
 import dev.fugu.companion.fabric.client.CombatMotionRuntime;
 import dev.fugu.companion.fabric.client.CombatMotionRuntime.CutinCameraSample;
 import dev.fugu.companion.fabric.client.FovClientSettings;
+import dev.fugu.companion.fabric.client.HitFeedbackRuntime;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
@@ -161,9 +162,14 @@ public abstract class CameraShoulderMixin {
                         camTrack.offset().x(),
                         camTrack.offset().y(),
                         camTrack.offset().z());
+        HitFeedbackRuntime.CameraImpactPulse impactPulse =
+                HitFeedbackRuntime.get()
+                        .sampleCameraImpact(
+                                System.currentTimeMillis(), reduceMotion, settings.vfxDensity());
         double desiredRight = baseLocal.right() + shake.right();
         double desiredUp = baseLocal.up() + shake.up();
-        double desiredBack = Math.max(0.0, baseLocal.back() + shake.back());
+        double desiredBack =
+                Math.max(0.0, baseLocal.back() + shake.back() + impactPulse.cameraKickMeters());
 
         // 5. Convert local (right, up, back) to world offset using Camera basis (left = player LEFT)
         float baseYRot = this.yRot;

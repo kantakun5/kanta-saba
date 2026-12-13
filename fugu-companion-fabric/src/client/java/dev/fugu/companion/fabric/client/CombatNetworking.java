@@ -68,7 +68,13 @@ public final class CombatNetworking {
         String action = "SKILL:" + slot;
         long now = System.currentTimeMillis();
         long remaining = CombatHudState.get().remainingCdMs(slot, now);
-        if (remaining > 0L && remaining <= CombatInputBuffer.DEFAULT_WINDOW_MS) {
+        long remainMotionMs =
+                CombatMotionRuntime.get().estimateLocalRemainingMotionMs(Minecraft.getInstance());
+        boolean bufferForCd =
+                remaining > 0L && remaining <= CombatInputBuffer.DEFAULT_WINDOW_MS;
+        boolean bufferForMotion =
+                remaining <= 0L && CombatInputBuffer.shouldBufferForMotion(remainMotionMs);
+        if (bufferForCd || bufferForMotion) {
             INPUT_BUFFER.buffer(action, now);
             return;
         }
@@ -106,7 +112,12 @@ public final class CombatNetworking {
         if (pending.startsWith("SKILL:")) {
             try {
                 int slot = Integer.parseInt(pending.substring("SKILL:".length()));
-                if (CombatHudState.get().remainingCdMs(slot, now) <= 0L) {
+                long remainingCdMs = CombatHudState.get().remainingCdMs(slot, now);
+                long remainMotionMs =
+                        CombatMotionRuntime.get()
+                                .estimateLocalRemainingMotionMs(Minecraft.getInstance());
+                if (remainingCdMs <= 0L
+                        && !CombatInputBuffer.shouldBufferForMotion(remainMotionMs)) {
                     INPUT_BUFFER.consume(now).ifPresent(CombatNetworking::sendAction);
                 }
             } catch (NumberFormatException ex) {

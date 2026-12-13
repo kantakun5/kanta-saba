@@ -5,6 +5,7 @@ import dev.fugu.companion.client.combat.CombatClientSettings;
 import dev.fugu.companion.client.combat.CombatHudState;
 import dev.fugu.companion.client.combat.CombatStateSnapshot;
 import dev.fugu.companion.client.combat.motion.JobVisualProfile;
+import dev.fugu.companion.client.combat.motion.JobVisualProfile.FirstPersonFeelDelta;
 import dev.fugu.companion.client.combat.motion.JobVisualProfile.FirstPersonJobPose;
 import dev.fugu.companion.client.combat.motion.MotionTimelineEvaluator.BonePose;
 import dev.fugu.companion.client.combat.motion.RigPoseMapper;
@@ -28,6 +29,7 @@ import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -40,6 +42,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class ItemInHandRendererMixin {
     @Shadow private ItemStack mainHandItem;
     @Shadow private ItemStack offHandItem;
+    @Unique private boolean fugu$wasOnGround = true;
+    @Unique private float fugu$peakAirFallSpeed = 0.0f;
+    @Unique private long fugu$landDipStartMs = 0L;
+    @Unique private float fugu$landDipStrength = 0.0f;
 
     @Shadow
     public abstract void renderItem(
@@ -111,8 +117,36 @@ public abstract class ItemInHandRendererMixin {
                 (inCombat && !jobId.isEmpty() && !player.isUsingItem())
                         ? JobVisualProfile.firstPersonPose(jobId, timeSec, reduceMotion)
                         : FirstPersonJobPose.IDENTITY;
+        float landDip = fugu$stepAndSampleLandDip(player, isLocal && mainHand, reduceMotion);
+        boolean feelEligible =
+                mainHand && inCombat && !jobId.isEmpty() && !player.isUsingItem() && !reduceMotion;
+        FirstPersonFeelDelta fpFeel = FirstPersonFeelDelta.ZERO;
+        if (feelEligible) {
+            float walkSpeed = hasPreview ? 0.0f : player.walkAnimation.speed(partialTick);
+            float strafeVel = hasPreview ? 0.0f : fugu$computeStrafeVel(player);
+            boolean inHitstop =
+                    (pose != null && pose.inHitstop())
+                            || CombatMotionRuntime.get().isLocalHitstopActive(client);
+            float hitstopJitter =
+                    (pose != null && pose.inHitstop())
+                            ? pose.hitstopJitterX()
+                            : CombatMotionRuntime.get().localHitstopJitter(client);
+            fpFeel =
+                    JobVisualProfile.computeFirstPersonFeel(
+                            jobId,
+                            timeSec,
+                            walkSpeed,
+                            strafeVel,
+                            landDip,
+                            inHitstop,
+                            hitstopJitter,
+                            false);
+        }
 
         if (pose != null && pose.frame() != null && pose.blendWeight() > 0f) {
+            if (feelEligible) {
+                fugu$applyFirstPersonFeelDelta(poseStack, fpFeel, handSign, 1.0f);
+            }
             FirstPersonDelta fp =
                     RigPoseMapper.toFirstPersonDelta(
                             pose.frame(), pose.blendWeight(), mainHand, reduceMotion, leftHanded);
@@ -168,6 +202,9 @@ public abstract class ItemInHandRendererMixin {
                                 .drawBlend(player.getUUID(), System.currentTimeMillis());
         if (drawBlend <= 0.001f) {
             return;
+        }
+        if (feelEligible) {
+            fugu$applyFirstPersonFeelDelta(poseStack, fpFeel, handSign, drawBlend);
         }
         float weight = drawBlend * (reduceMotion ? 0.45f : 1.0f);
         float tx = fpJob.mainTx() * handSign * weight;
@@ -283,6 +320,78 @@ public abstract class ItemInHandRendererMixin {
         this.renderItem(player, virtualStack, offCtx, poseStack, collector, light);
         poseStack.popPose();
         CombatMotionRuntime.get().recordFirstPersonOffhandPeek();
+    }
+
+    @Unique
+    private float fugu$stepAndSampleLandDip(
+            AbstractClientPlayer player, boolean trackTransition, boolean reduceMotion) {
+        if (player == null || reduceMotion) {
+            fugu$peakAirFallSpeed = 0.0f;
+            fugu$landDipStrength = 0.0f;
+            return 0.0f;
+        }
+        long nowMs = System.currentTimeMillis();
+        if (trackTransition) {
+            boolean onGround = player.onGround();
+            if (!onGround) {
+                double vy = player.getDeltaMovement().y;
+                if (vy < 0.0) {
+                    fugu$peakAirFallSpeed = Math.max(fugu$peakAirFallSpeed, (float) (-vy));
+                }
+            } else if (!fugu$wasOnGround) {
+                if (fugu$peakAirFallSpeed > 0.18f) {
+                    fugu$landDipStartMs = nowMs;
+                    fugu$landDipStrength =
+                            Math.min(1.0f, (fugu$peakAirFallSpeed - 0.18f) / 0.65f);
+                }
+                fugu$peakAirFallSpeed = 0.0f;
+            }
+            fugu$wasOnGround = onGround;
+        }
+        long elapsed = nowMs - fugu$landDipStartMs;
+        if (elapsed < 0L || elapsed >= 220L || fugu$landDipStrength <= 0.0f) {
+            return 0.0f;
+        }
+        double prog = elapsed / 220.0;
+        return (float) (fugu$landDipStrength * Math.sin(prog * Math.PI) * (1.0 - prog));
+    }
+
+    @Unique
+    private static float fugu$computeStrafeVel(AbstractClientPlayer player) {
+        if (player == null) {
+            return 0.0f;
+        }
+        double yawRad = Math.toRadians(player.getYRot());
+        Vec3 vel = player.getDeltaMovement();
+        double rightX = -Math.cos(yawRad);
+        double rightZ = -Math.sin(yawRad);
+        double dot = (vel.x * rightX + vel.z * rightZ) * 4.5;
+        return Double.isFinite(dot) ? (float) dot : 0.0f;
+    }
+
+    @Unique
+    private static void fugu$applyFirstPersonFeelDelta(
+            PoseStack poseStack, FirstPersonFeelDelta feel, float handSign, float weight) {
+        if (feel == null || weight <= 0.001f) {
+            return;
+        }
+        float tx = feel.tx() * handSign * weight;
+        float ty = feel.ty() * weight;
+        float tz = feel.tz() * weight;
+        float rx = feel.rxDeg() * weight;
+        float ry = feel.ryDeg() * handSign * weight;
+        float rz = feel.rzDeg() * handSign * weight;
+        if (tx != 0f || ty != 0f || tz != 0f) {
+            poseStack.translate(tx, ty, tz);
+        }
+        if (rx != 0f || ry != 0f || rz != 0f) {
+            poseStack.mulPose(
+                    new Quaternionf()
+                            .rotationYXZ(
+                                    (float) Math.toRadians(ry),
+                                    (float) Math.toRadians(rx),
+                                    (float) Math.toRadians(rz)));
+        }
     }
 
     @Unique

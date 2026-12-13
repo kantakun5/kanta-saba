@@ -1,6 +1,7 @@
 package dev.fugu.companion.fabric.client;
 
 import dev.fugu.companion.client.combat.CombatActorMotionCodec.HitFeedback;
+import dev.fugu.companion.client.combat.CombatClientSettings;
 import dev.fugu.companion.client.combat.CombatClientSettings.VfxDensity;
 import dev.fugu.companion.client.combat.motion.MotionTimeline.Vec3f;
 import dev.fugu.companion.client.combat.motion.PixelVfxMath;
@@ -11,6 +12,7 @@ import java.util.Deque;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -22,6 +24,9 @@ public final class HitFeedbackRuntime {
     public static final long POPUP_TTL_MS = 850L;
     public static final int MAX_BURSTS = 24;
     public static final long BURST_TTL_MS = 320L;
+    public static final long RETICLE_MARKER_TTL_MS = 150L;
+    public static final long HIT_FLASH_TTL_MS = 140L;
+    public static final float PEER_ALPHA_SCALE = 0.45f;
     public static final float STAGGER_RADIUS_METERS = 1.2f;
     public static final long STAGGER_WINDOW_MS = 160L;
     public static final float POPUP_RISE_METERS = 0.65f;
@@ -45,6 +50,34 @@ public final class HitFeedbackRuntime {
             float alpha,
             float progress) {}
 
+    public record ReticleMarkerView(
+            int rgb,
+            boolean crit,
+            boolean backstab,
+            boolean reaction,
+            boolean heal,
+            float alpha,
+            float scale,
+            float progress) {}
+
+    public record CameraImpactPulse(float cameraKickMeters, float fovDeltaDeg) {
+        public static final CameraImpactPulse ZERO = new CameraImpactPulse(0f, 0f);
+    }
+
+    public record HitFlashView(
+            float worldX,
+            float worldY,
+            float worldZ,
+            int rgb,
+            float slashLen,
+            float ringRadius,
+            float angleRad,
+            float alpha,
+            float progress,
+            boolean crit,
+            boolean heal,
+            boolean peer) {}
+
     private record ActivePopup(
             String text,
             int rgb,
@@ -57,10 +90,38 @@ public final class HitFeedbackRuntime {
             float spawnZ,
             long spawnMs) {}
 
-    private record ActiveBurst(HitFeedback feedback, long spawnMs) {}
+    private record ActiveBurst(HitFeedback feedback, long spawnMs, boolean peer) {}
+
+    private record ActiveReticleMarker(
+            int rgb,
+            boolean crit,
+            boolean backstab,
+            boolean reaction,
+            boolean heal,
+            long spawnMs) {}
+
+    private record ActiveCameraPulse(
+            float kickMeters, float fovDeltaDeg, long durationMs, long spawnMs) {}
+
+    private record ActiveHitFlash(
+            float worldX,
+            float worldY,
+            float worldZ,
+            int rgb,
+            float angleRad,
+            boolean crit,
+            boolean backstab,
+            boolean reaction,
+            boolean heal,
+            boolean peer,
+            long spawnMs) {}
 
     private final Deque<ActivePopup> popups = new ArrayDeque<>();
     private final Deque<ActiveBurst> bursts = new ArrayDeque<>();
+    private final Deque<ActiveHitFlash> hitFlashes = new ArrayDeque<>();
+    private ActiveReticleMarker activeReticleMarker;
+    private ActiveCameraPulse activeCameraPulse;
+    private long flashSequence;
     private final AtomicLong receivedCount = new AtomicLong();
     private final AtomicLong renderedPopupCount = new AtomicLong();
 
@@ -82,6 +143,11 @@ public final class HitFeedbackRuntime {
     }
 
     public synchronized void onHitFeedback(HitFeedback fb, long nowMs) {
+        onHitFeedback(null, null, fb, nowMs);
+    }
+
+    public synchronized void onHitFeedback(
+            UUID attackerId, UUID localPlayerId, HitFeedback fb, long nowMs) {
         if (fb == null
                 || !Float.isFinite(fb.hitX())
                 || !Float.isFinite(fb.hitY())
@@ -90,6 +156,9 @@ public final class HitFeedbackRuntime {
         }
         pruneExpiredLocked(nowMs);
         receivedCount.incrementAndGet();
+        boolean isLocal =
+                attackerId == null || localPlayerId == null || attackerId.equals(localPlayerId);
+        boolean peer = !isLocal;
 
         int clusterIdx = 0;
         float radiusSq = STAGGER_RADIUS_METERS * STAGGER_RADIUS_METERS;
@@ -160,7 +229,64 @@ public final class HitFeedbackRuntime {
         while (bursts.size() >= MAX_BURSTS) {
             bursts.pollFirst();
         }
-        bursts.addLast(new ActiveBurst(fb, nowMs));
+        bursts.addLast(new ActiveBurst(fb, nowMs, peer));
+
+        while (hitFlashes.size() >= MAX_BURSTS) {
+            hitFlashes.pollFirst();
+        }
+        long seq = flashSequence++;
+        float slashAngleRad = (float) (((seq % 12L) * (Math.PI / 6.0)) + 0.35);
+        hitFlashes.addLast(
+                new ActiveHitFlash(
+                        fb.hitX(),
+                        fb.hitY(),
+                        fb.hitZ(),
+                        rgb,
+                        slashAngleRad,
+                        fb.isCrit(),
+                        fb.isBackstab(),
+                        fb.isReaction(),
+                        fb.isHeal(),
+                        peer,
+                        nowMs));
+
+        if (isLocal) {
+            activeReticleMarker =
+                    new ActiveReticleMarker(
+                            rgb,
+                            fb.isCrit(),
+                            fb.isBackstab(),
+                            fb.isReaction(),
+                            fb.isHeal(),
+                            nowMs);
+            if (!fb.isHeal()) {
+                float kick;
+                float fov;
+                long durMs;
+                if (fb.isCrit()) {
+                    kick = -0.14f;
+                    fov = -3.2f;
+                    durMs = 145L;
+                } else if (fb.isBackstab() || fb.isReaction()) {
+                    kick = -0.10f;
+                    fov = -2.2f;
+                    durMs = 125L;
+                } else {
+                    kick = -0.06f;
+                    fov = -1.4f;
+                    durMs = 110L;
+                }
+                float existingRemainingAbs =
+                        activeCameraPulse == null
+                                ? 0.0f
+                                : Math.abs(
+                                        activeCameraPulse.fovDeltaDeg()
+                                                * pulseEnvelope(activeCameraPulse, nowMs));
+                if (Math.abs(fov) >= existingRemainingAbs) {
+                    activeCameraPulse = new ActiveCameraPulse(kick, fov, durMs, nowMs);
+                }
+            }
+        }
     }
 
     public synchronized List<PopupView> snapshotPopups(long nowMs) {
@@ -188,10 +314,116 @@ public final class HitFeedbackRuntime {
         return out;
     }
 
+    public synchronized ReticleMarkerView snapshotReticleMarker(long nowMs) {
+        pruneExpiredLocked(nowMs);
+        if (activeReticleMarker == null) {
+            return null;
+        }
+        long elapsed = nowMs - activeReticleMarker.spawnMs();
+        if (elapsed < 0L || elapsed >= RETICLE_MARKER_TTL_MS) {
+            activeReticleMarker = null;
+            return null;
+        }
+        float progress = clamp01(elapsed / (float) RETICLE_MARKER_TTL_MS);
+        float alpha = progress <= 0.25f ? 1.0f : clamp01(1.0f - (progress - 0.25f) / 0.75f);
+        float peakScale =
+                activeReticleMarker.crit()
+                        ? 1.48f
+                        : ((activeReticleMarker.backstab() || activeReticleMarker.reaction())
+                                ? 1.32f
+                                : 1.18f);
+        float settle = 1.0f - (1.0f - progress) * (1.0f - progress);
+        float scale = peakScale - (peakScale - 0.95f) * settle;
+        return new ReticleMarkerView(
+                activeReticleMarker.rgb(),
+                activeReticleMarker.crit(),
+                activeReticleMarker.backstab(),
+                activeReticleMarker.reaction(),
+                activeReticleMarker.heal(),
+                alpha,
+                scale,
+                progress);
+    }
+
+    public synchronized CameraImpactPulse sampleCameraImpact(
+            long nowMs, boolean reduceMotion, VfxDensity density) {
+        pruneExpiredLocked(nowMs);
+        if (reduceMotion || density == VfxDensity.LOW || activeCameraPulse == null) {
+            return CameraImpactPulse.ZERO;
+        }
+        float env = pulseEnvelope(activeCameraPulse, nowMs);
+        if (env <= 0.0f) {
+            return CameraImpactPulse.ZERO;
+        }
+        return new CameraImpactPulse(
+                activeCameraPulse.kickMeters() * env, activeCameraPulse.fovDeltaDeg() * env);
+    }
+
+    public synchronized List<HitFlashView> snapshotHitFlashes(
+            long nowMs, VfxDensity density, boolean reduceMotion) {
+        pruneExpiredLocked(nowMs);
+        if (density == VfxDensity.LOW || hitFlashes.isEmpty()) {
+            return List.of();
+        }
+        List<HitFlashView> out = new ArrayList<>(hitFlashes.size());
+        float motionScale = reduceMotion ? 0.72f : 1.0f;
+        for (ActiveHitFlash f : hitFlashes) {
+            long elapsed = Math.max(0L, nowMs - f.spawnMs());
+            if (elapsed >= HIT_FLASH_TTL_MS) {
+                continue;
+            }
+            float progress = clamp01(elapsed / (float) HIT_FLASH_TTL_MS);
+            float alpha = clamp01(1.0f - progress * progress);
+            if (alpha <= 0.01f) {
+                continue;
+            }
+            float baseLen =
+                    f.crit()
+                            ? 1.65f
+                            : ((f.backstab() || f.reaction()) ? 1.35f : (f.heal() ? 0.90f : 1.05f));
+            float slashLen =
+                    baseLen * motionScale * (0.65f + 0.35f * Math.min(1.0f, progress * 2.0f));
+            float maxRing = f.crit() ? 1.35f : (f.heal() ? 1.15f : 0.95f);
+            float ringEase = 1.0f - (1.0f - progress) * (1.0f - progress);
+            float ringRadius = maxRing * motionScale * (0.20f + 0.80f * ringEase);
+            out.add(
+                    new HitFlashView(
+                            f.worldX(),
+                            f.worldY(),
+                            f.worldZ(),
+                            f.rgb(),
+                            slashLen,
+                            ringRadius,
+                            f.angleRad(),
+                            alpha,
+                            progress,
+                            f.crit(),
+                            f.heal(),
+                            f.peer()));
+        }
+        return out;
+    }
+
     public synchronized void collectHitParticles(
             long nowMs,
             VfxDensity density,
             boolean reduceMotion,
+            List<ParticleSprite> out,
+            int maxOut) {
+        collectHitParticles(
+                nowMs,
+                density,
+                reduceMotion,
+                CombatClientSettings.get().peerVfxDimming(),
+                out,
+                maxOut);
+    }
+
+    public synchronized void collectHitParticles(
+            long nowMs,
+            VfxDensity density,
+            boolean reduceMotion,
+            boolean peerVfxDimming,
             List<ParticleSprite> out,
             int maxOut) {
         pruneExpiredLocked(nowMs);
@@ -217,6 +449,7 @@ public final class HitFeedbackRuntime {
             if (fade <= 0.02f) {
                 continue;
             }
+            float peerAlphaFactor = (burst.peer() && peerVfxDimming) ? PEER_ALPHA_SCALE : 1.0f;
 
             HitFeedback fb = burst.feedback();
             float hx = fb.hitX();
@@ -230,7 +463,7 @@ public final class HitFeedbackRuntime {
 
             if (fb.isHeal()) {
                 int moteCount = reduceMotion ? 3 : (clean ? 5 : 8);
-                int alpha = clampByte(Math.round(220.0f * fade));
+                int alpha = clampByte(Math.round(220.0f * fade * peerAlphaFactor));
                 for (int i = 0; i < moteCount && out.size() < maxOut; i++) {
                     double ang = (i / (double) moteCount) * Math.PI * 2.0 + prog * 1.4;
                     float rad = 0.22f + 0.25f * prog;
@@ -252,7 +485,7 @@ public final class HitFeedbackRuntime {
             }
 
             int sparkCount = reduceMotion ? 3 : (clean ? 5 : 9);
-            int sparkAlpha = clampByte(Math.round(235.0f * fade));
+            int sparkAlpha = clampByte(Math.round(235.0f * fade * peerAlphaFactor));
             float burstRad = (reduceMotion ? 0.35f : 0.78f) * (0.20f + 0.80f * prog);
             for (int i = 0; i < sparkCount && out.size() < maxOut; i++) {
                 double az = (i / (double) sparkCount) * Math.PI * 2.0 + (burst.spawnMs() % 17) * 0.37;
@@ -276,7 +509,7 @@ public final class HitFeedbackRuntime {
             if (fb.isCrit() || fb.isReaction()) {
                 int rayCount = reduceMotion ? 2 : (clean ? 4 : 6);
                 int rayRgb = fb.isCrit() ? COLOR_CRIT : COLOR_REACTION;
-                int rayAlpha = clampByte(Math.round(245.0f * fade));
+                int rayAlpha = clampByte(Math.round(245.0f * fade * peerAlphaFactor));
                 float rayRad = (reduceMotion ? 0.40f : 0.95f) * (0.15f + 0.85f * prog);
                 for (int r = 0; r < rayCount && out.size() < maxOut; r++) {
                     double az = (r / (double) rayCount) * Math.PI * 2.0 + 0.35;
@@ -302,6 +535,10 @@ public final class HitFeedbackRuntime {
     public synchronized void clear() {
         popups.clear();
         bursts.clear();
+        hitFlashes.clear();
+        activeReticleMarker = null;
+        activeCameraPulse = null;
+        flashSequence = 0L;
         receivedCount.set(0L);
         renderedPopupCount.set(0L);
     }
@@ -345,6 +582,44 @@ public final class HitFeedbackRuntime {
                 bit.remove();
             }
         }
+        Iterator<ActiveHitFlash> fit = hitFlashes.iterator();
+        while (fit.hasNext()) {
+            ActiveHitFlash f = fit.next();
+            long age = nowMs - f.spawnMs();
+            if (age >= HIT_FLASH_TTL_MS || age < -60_000L) {
+                fit.remove();
+            }
+        }
+        if (activeReticleMarker != null) {
+            long age = nowMs - activeReticleMarker.spawnMs();
+            if (age >= RETICLE_MARKER_TTL_MS || age < -60_000L) {
+                activeReticleMarker = null;
+            }
+        }
+        if (activeCameraPulse != null) {
+            long age = nowMs - activeCameraPulse.spawnMs();
+            if (age >= activeCameraPulse.durationMs() || age < -60_000L) {
+                activeCameraPulse = null;
+            }
+        }
+    }
+
+    private static float pulseEnvelope(ActiveCameraPulse pulse, long nowMs) {
+        if (pulse == null || pulse.durationMs() <= 0L) {
+            return 0.0f;
+        }
+        long elapsed = nowMs - pulse.spawnMs();
+        if (elapsed < 0L || elapsed >= pulse.durationMs()) {
+            return 0.0f;
+        }
+        float p = clamp01(elapsed / (float) pulse.durationMs());
+        if (p <= 0.20f) {
+            float u = p / 0.20f;
+            return 1.0f - (1.0f - u) * (1.0f - u);
+        }
+        float u = (p - 0.20f) / 0.80f;
+        float inv = 1.0f - u;
+        return inv * inv;
     }
 
     private static float clamp01(float v) {

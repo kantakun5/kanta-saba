@@ -27,4 +27,24 @@ class CombatInputBufferTest {
         assertFalse(buffer.hasPending(2221L));
         assertTrue(buffer.consume(2221L).isEmpty());
     }
+
+    @Test
+    void supportsCustomRecoveryWindowAndMotionRecoveryThreshold() {
+        CombatInputBuffer buffer = new CombatInputBuffer();
+        buffer.buffer("SKILL:1", 1000L, 120L);
+        assertTrue(buffer.hasPending(1120L));
+        assertFalse(buffer.hasPending(1121L));
+        assertTrue(buffer.consume(1121L).isEmpty());
+
+        // Fallback to default 220ms window on 2-arg buffer
+        buffer.buffer("BASIC", 2000L);
+        assertTrue(buffer.hasPending(2220L));
+        assertEquals("BASIC", buffer.consume(2220L).orElseThrow());
+
+        assertFalse(CombatInputBuffer.shouldBufferForMotion(0L));
+        assertFalse(CombatInputBuffer.shouldBufferForMotion(-10L));
+        assertTrue(CombatInputBuffer.shouldBufferForMotion(1L));
+        assertTrue(CombatInputBuffer.shouldBufferForMotion(CombatInputBuffer.DEFAULT_RECOVERY_WINDOW_MS));
+        assertFalse(CombatInputBuffer.shouldBufferForMotion(CombatInputBuffer.DEFAULT_RECOVERY_WINDOW_MS + 1L));
+    }
 }

@@ -415,26 +415,48 @@ public final class SkillService {
             return new HeavyAttackOutcome(0, false);
         }
         CombatPlayer data = store.getOrCreate(player);
-        if (data.job() != null) {
-            switch (data.job()) {
-                case WARRIOR -> {
-                    return warriorExecutor.warriorHeavy(player, comboEnhanced, bonusDamagePercent);
-                }
-                case MAGE -> {
-                    return mageExecutor.mageHeavy(player, comboEnhanced, bonusDamagePercent);
-                }
-                case ASSASSIN -> {
-                    return assassinExecutor.assassinHeavy(player, comboEnhanced, bonusDamagePercent);
-                }
-                case PRIEST -> {
-                    return priestExecutor.priestHeavy(player, comboEnhanced, bonusDamagePercent);
-                }
-                case NECROMANCER -> {
-                    return necromancerExecutor.necromancerHeavy(player, comboEnhanced, bonusDamagePercent);
-                }
-                case HUNTER -> {}
-            }
+        CombatJob job = data.job();
+        HeavyAttackOutcome outcome = null;
+        if (job != null) {
+            outcome =
+                    switch (job) {
+                        case WARRIOR ->
+                                warriorExecutor.warriorHeavy(
+                                        player, comboEnhanced, bonusDamagePercent);
+                        case MAGE ->
+                                mageExecutor.mageHeavy(
+                                        player, comboEnhanced, bonusDamagePercent);
+                        case ASSASSIN ->
+                                assassinExecutor.assassinHeavy(
+                                        player, comboEnhanced, bonusDamagePercent);
+                        case PRIEST ->
+                                priestExecutor.priestHeavy(
+                                        player, comboEnhanced, bonusDamagePercent);
+                        case NECROMANCER ->
+                                necromancerExecutor.necromancerHeavy(
+                                        player, comboEnhanced, bonusDamagePercent);
+                        case HUNTER -> null;
+                    };
         }
+        if (outcome == null) {
+            outcome = executeHunterHeavyAttack(player, comboEnhanced, bonusDamagePercent);
+        }
+        if (outcome.realHits() > 0 || outcome.hitAny()) {
+            CombatSkillVfxEffects.playComboHitAudio(
+                    player,
+                    player.getLocation(),
+                    job,
+                    comboEnhanced ? 2 : 1,
+                    comboEnhanced,
+                    false,
+                    false,
+                    false);
+        }
+        return outcome;
+    }
+
+    private HeavyAttackOutcome executeHunterHeavyAttack(
+            Player player, boolean comboEnhanced, double bonusDamagePercent) {
         CombatStats stats = statsService.stats(player);
         double range = 20.0 + effectiveSkillRange(player, stats);
         LivingEntity primary = raycastEntity(player, range);

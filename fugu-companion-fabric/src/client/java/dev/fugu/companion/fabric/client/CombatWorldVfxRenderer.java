@@ -23,6 +23,7 @@ import dev.fugu.companion.client.combat.motion.SignatureVfxMath;
 import dev.fugu.companion.client.combat.motion.SignatureVfxMath.SignatureVfxResult;
 import dev.fugu.companion.fabric.client.CombatMotionRuntime.PeerCombatInfo;
 import dev.fugu.companion.fabric.client.CombatMotionRuntime.WorldVfxSample;
+import dev.fugu.companion.fabric.client.HitFeedbackRuntime.HitFlashView;
 import dev.fugu.companion.fabric.client.HitFeedbackRuntime.PopupView;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -60,6 +61,7 @@ public final class CombatWorldVfxRenderer {
     public static final int MAX_FRAME_MESH_QUADS = 2048;
     public static final int MAX_FRAME_BLOOM_HALOS = 96;
     public static final int MAX_FRAME_AFTERIMAGES = 18;
+    public static final float PEER_VFX_ALPHA_SCALE = 0.45f;
     private static final double MAX_ACTOR_DISTANCE_SQ = 64.0 * 64.0;
     private static final double MAX_AURA_DISTANCE_SQ = 48.0 * 48.0;
     private static final int FULLBRIGHT_LIGHT = 0x00F000F0;
@@ -160,6 +162,9 @@ public final class CombatWorldVfxRenderer {
                 float py = (float) pPos.y;
                 float pz = (float) pPos.z;
                 float bodyYawDeg = Mth.rotLerp(partialTick, player.yBodyRotO, player.yBodyRot);
+                boolean isLocal = actorId.equals(localId);
+                boolean dimPeer = !isLocal && settings.peerVfxDimming();
+                float peerScale = dimPeer ? PEER_VFX_ALPHA_SCALE : 1.0f;
 
                 WorldVfxSample sample = withinActorDist ? runtime.sampleWorldVfx(actorId, localId) : null;
                 if (sample != null && sample.clip() != null) {
@@ -189,6 +194,9 @@ public final class CombatWorldVfxRenderer {
                                         bodyYawDeg,
                                         targetPoints,
                                         reduceMotion);
+                        if (dimPeer) {
+                            actorDecals = scaleDecalsAlpha(actorDecals, peerScale);
+                        }
                         for (DecalQuad q : actorDecals) {
                             if (bodyDecals.size() + glowDecals.size() >= MAX_FRAME_DECAL_QUADS) {
                                 break;
@@ -213,6 +221,9 @@ public final class CombatWorldVfxRenderer {
                                         bodyYawDeg,
                                         targetPoints,
                                         trailReduce);
+                        if (dimPeer) {
+                            actorTrails = scaleTrailsAlpha(actorTrails, peerScale);
+                        }
                         for (TrailQuad q : actorTrails) {
                             if (outerTrails.size() + coreTrails.size() >= MAX_FRAME_TRAIL_QUADS) {
                                 break;
@@ -237,8 +248,9 @@ public final class CombatWorldVfxRenderer {
                                         bodyYawDeg,
                                         targetPoints,
                                         reduceMotion);
-                        if (density == VfxDensity.CLEAN) {
-                            actorMeshes = PixelVfxMath.scaleMeshQuadsAlpha(actorMeshes, 0.78f);
+                        float meshScale = (density == VfxDensity.CLEAN ? 0.78f : 1.0f) * peerScale;
+                        if (meshScale < 0.999f) {
+                            actorMeshes = PixelVfxMath.scaleMeshQuadsAlpha(actorMeshes, meshScale);
                         }
                         addMeshQuadsWithCap(
                                 actorMeshes, bodyMeshes, glowMeshes, MAX_FRAME_MESH_QUADS);
@@ -257,15 +269,23 @@ public final class CombatWorldVfxRenderer {
                                         targetPoints,
                                         density,
                                         reduceMotion);
+                        List<MeshQuad> sigMeshes =
+                                dimPeer
+                                        ? PixelVfxMath.scaleMeshQuadsAlpha(sig.meshes(), peerScale)
+                                        : sig.meshes();
+                        List<ParticleSprite> sigParticles =
+                                dimPeer
+                                        ? scaleParticlesAlpha(sig.particles(), peerScale)
+                                        : sig.particles();
                         int sigQuads =
                                 addMeshQuadsWithCap(
-                                        sig.meshes(),
+                                        sigMeshes,
                                         bodyMeshes,
                                         glowMeshes,
                                         MAX_FRAME_MESH_QUADS);
                         runtime.recordSignatureQuads(sigQuads);
                         addFilteredParticlesWithCap(
-                                sig.particles(), density, camPos, particles, MAX_FRAME_PARTICLES);
+                                sigParticles, density, camPos, particles, MAX_FRAME_PARTICLES);
                     }
 
                     // 3c. Ground Attack-Range Telegraphs
@@ -281,6 +301,9 @@ public final class CombatWorldVfxRenderer {
                                         targetPoints,
                                         density,
                                         reduceMotion);
+                        if (dimPeer) {
+                            telegraphs = PixelVfxMath.scaleMeshQuadsAlpha(telegraphs, peerScale);
+                        }
                         int telQuads =
                                 addMeshQuadsWithCap(
                                         telegraphs, bodyMeshes, glowMeshes, MAX_FRAME_MESH_QUADS);
@@ -299,6 +322,9 @@ public final class CombatWorldVfxRenderer {
                                         bodyYawDeg,
                                         targetPoints,
                                         reduceMotion);
+                        if (dimPeer) {
+                            actorParticles = scaleParticlesAlpha(actorParticles, peerScale);
+                        }
                         addFilteredParticlesWithCap(
                                 actorParticles, density, camPos, particles, MAX_FRAME_PARTICLES);
                     }
@@ -311,6 +337,9 @@ public final class CombatWorldVfxRenderer {
                                         sample.currentFrame(),
                                         bodyYawDeg,
                                         reduceMotion);
+                        if (dimPeer) {
+                            actorGhosts = scaleAfterimagesAlpha(actorGhosts, peerScale);
+                        }
                         for (AfterimageGhost ghost : actorGhosts) {
                             if (afterimages.size() >= MAX_FRAME_AFTERIMAGES) {
                                 break;
@@ -332,6 +361,9 @@ public final class CombatWorldVfxRenderer {
                                         bodyYawDeg,
                                         targetPoints,
                                         reduceMotion);
+                        if (dimPeer) {
+                            actorHalos = scaleHalosAlpha(actorHalos, peerScale);
+                        }
                         int remaining = MAX_FRAME_BLOOM_HALOS - bloomHalos.size();
                         if (actorHalos.size() <= remaining) {
                             bloomHalos.addAll(actorHalos);
@@ -345,7 +377,6 @@ public final class CombatWorldVfxRenderer {
                 if (withinAuraDist
                         && showAuras
                         && particles.size() < MAX_FRAME_PARTICLES) {
-                    boolean isLocal = actorId.equals(localId);
                     if (!(isLocal && localFirstPerson)) {
                         boolean inCombat = false;
                         String jobId = "";
@@ -391,6 +422,9 @@ public final class CombatWorldVfxRenderer {
                                             ultReady,
                                             density,
                                             reduceMotion);
+                            if (dimPeer) {
+                                aura = scaleParticlesAlpha(aura, peerScale);
+                            }
                             int auraAdded =
                                     addAuraParticlesWithCap(
                                             aura, camPos, particles, MAX_FRAME_PARTICLES);
@@ -409,6 +443,9 @@ public final class CombatWorldVfxRenderer {
                                                 bodyYawDeg,
                                                 density,
                                                 reduceMotion);
+                                if (dimPeer) {
+                                    burst = scaleParticlesAlpha(burst, peerScale);
+                                }
                                 int burstAdded =
                                         addAuraParticlesWithCap(
                                                 burst, camPos, particles, MAX_FRAME_PARTICLES);
@@ -419,9 +456,29 @@ public final class CombatWorldVfxRenderer {
                 }
             }
 
-            // 8. Hit-feedback spark/starburst/heal bursts
+            // 8. Hit-feedback spark/starburst/heal bursts & 3D directional hit flashes
             HitFeedbackRuntime.get()
-                    .collectHitParticles(nowMs, density, reduceMotion, particles, MAX_FRAME_PARTICLES);
+                    .collectHitParticles(
+                            nowMs,
+                            density,
+                            reduceMotion,
+                            settings.peerVfxDimming(),
+                            particles,
+                            MAX_FRAME_PARTICLES);
+            if (allowMeshes) {
+                List<HitFlashView> hitFlashes =
+                        HitFeedbackRuntime.get().snapshotHitFlashes(nowMs, density, reduceMotion);
+                if (!hitFlashes.isEmpty()) {
+                    appendHitFlashQuads(
+                            hitFlashes,
+                            settings.peerVfxDimming(),
+                            camOri,
+                            reduceMotion,
+                            bodyMeshes,
+                            glowMeshes,
+                            MAX_FRAME_MESH_QUADS);
+                }
+            }
 
             final double camX = camPos.x;
             final double camY = camPos.y;
@@ -539,6 +596,261 @@ public final class CombatWorldVfxRenderer {
             if (!errorLogged) {
                 errorLogged = true;
                 LOG.warn("CombatWorldVfxRenderer failed", t);
+            }
+        }
+    }
+
+    static int scaleAlpha(int argb, float factor) {
+        float safe = Float.isFinite(factor) ? Math.max(0.0f, Math.min(1.0f, factor)) : 1.0f;
+        int oldAlpha = (argb >>> 24) & 0xFF;
+        int newAlpha = Math.max(0, Math.min(255, Math.round(oldAlpha * safe)));
+        return (newAlpha << 24) | (argb & 0x00FFFFFF);
+    }
+
+    private static List<DecalQuad> scaleDecalsAlpha(List<DecalQuad> decals, float factor) {
+        if (decals == null || decals.isEmpty() || factor >= 0.999f) {
+            return decals;
+        }
+        List<DecalQuad> out = new ArrayList<>(decals.size());
+        for (DecalQuad q : decals) {
+            if (q != null) {
+                out.add(
+                        new DecalQuad(
+                                q.v0(),
+                                q.v1(),
+                                q.v2(),
+                                q.v3(),
+                                q.u0(),
+                                q.v0Uv(),
+                                q.u1(),
+                                q.v1Uv(),
+                                scaleAlpha(q.argb(), factor),
+                                q.additive()));
+            }
+        }
+        return out;
+    }
+
+    private static List<TrailQuad> scaleTrailsAlpha(List<TrailQuad> trails, float factor) {
+        if (trails == null || trails.isEmpty() || factor >= 0.999f) {
+            return trails;
+        }
+        List<TrailQuad> out = new ArrayList<>(trails.size());
+        for (TrailQuad q : trails) {
+            if (q != null) {
+                out.add(
+                        new TrailQuad(
+                                q.v0(),
+                                q.v1(),
+                                q.v2(),
+                                q.v3(),
+                                q.u0(),
+                                q.v0Uv(),
+                                q.u1(),
+                                q.v1Uv(),
+                                scaleAlpha(q.argb(), factor),
+                                q.additive(),
+                                scaleAlpha(q.argbEnd(), factor),
+                                q.bandIndex()));
+            }
+        }
+        return out;
+    }
+
+    private static List<ParticleSprite> scaleParticlesAlpha(
+            List<ParticleSprite> sprites, float factor) {
+        if (sprites == null || sprites.isEmpty() || factor >= 0.999f) {
+            return sprites;
+        }
+        List<ParticleSprite> out = new ArrayList<>(sprites.size());
+        for (ParticleSprite p : sprites) {
+            if (p != null) {
+                out.add(
+                        new ParticleSprite(
+                                p.worldPos(),
+                                p.size(),
+                                p.rotRad(),
+                                scaleAlpha(p.argb(), factor),
+                                p.atlasIndex(),
+                                p.stretch(),
+                                p.velDir()));
+            }
+        }
+        return out;
+    }
+
+    private static List<BloomHalo> scaleHalosAlpha(List<BloomHalo> halos, float factor) {
+        if (halos == null || halos.isEmpty() || factor >= 0.999f) {
+            return halos;
+        }
+        List<BloomHalo> out = new ArrayList<>(halos.size());
+        for (BloomHalo h : halos) {
+            if (h != null) {
+                out.add(new BloomHalo(h.worldPos(), h.radius(), scaleAlpha(h.argb(), factor)));
+            }
+        }
+        return out;
+    }
+
+    private static List<AfterimageGhost> scaleAfterimagesAlpha(
+            List<AfterimageGhost> ghosts, float factor) {
+        if (ghosts == null || ghosts.isEmpty() || factor >= 0.999f) {
+            return ghosts;
+        }
+        float safe = Math.max(0.0f, Math.min(1.0f, factor));
+        List<AfterimageGhost> out = new ArrayList<>(ghosts.size());
+        for (AfterimageGhost g : ghosts) {
+            if (g != null) {
+                out.add(
+                        new AfterimageGhost(
+                                g.pose(),
+                                g.offsetX(),
+                                g.offsetY(),
+                                g.offsetZ(),
+                                g.alpha() * safe,
+                                g.rgb()));
+            }
+        }
+        return out;
+    }
+
+    private static void addSolidQuad(
+            List<MeshQuad> bodyOut,
+            List<MeshQuad> glowOut,
+            int maxTotal,
+            Vec3f v0,
+            Vec3f v1,
+            Vec3f v2,
+            Vec3f v3,
+            int argb) {
+        if (bodyOut.size() + glowOut.size() >= maxTotal) {
+            return;
+        }
+        bodyOut.add(new MeshQuad(v0, v1, v2, v3, argb, false));
+    }
+
+    private static void addAdditiveQuad(
+            List<MeshQuad> bodyOut,
+            List<MeshQuad> glowOut,
+            int maxTotal,
+            Vec3f v0,
+            Vec3f v1,
+            Vec3f v2,
+            Vec3f v3,
+            int argb) {
+        if (bodyOut.size() + glowOut.size() >= maxTotal) {
+            return;
+        }
+        glowOut.add(new MeshQuad(v0, v1, v2, v3, argb, true));
+    }
+
+    private static void appendHitFlashQuads(
+            List<HitFlashView> hitFlashes,
+            boolean peerVfxDimming,
+            Quaternionf camOri,
+            boolean reduceMotion,
+            List<MeshQuad> bodyOut,
+            List<MeshQuad> glowOut,
+            int maxTotal) {
+        Vector3f camRight = new Vector3f(1f, 0f, 0f).rotate(camOri);
+        Vector3f camUp = new Vector3f(0f, 1f, 0f).rotate(camOri);
+        int ringSegs = reduceMotion ? 8 : 12;
+
+        for (HitFlashView flash : hitFlashes) {
+            if (bodyOut.size() + glowOut.size() >= maxTotal) {
+                break;
+            }
+            float peerFactor = (flash.peer() && peerVfxDimming) ? PEER_VFX_ALPHA_SCALE : 1.0f;
+            float cx = flash.worldX();
+            float cy = flash.worldY();
+            float cz = flash.worldZ();
+            int rgb = flash.rgb() & 0x00FFFFFF;
+
+            // Razor-sharp directional slash flash (brightest in first 90ms)
+            float elapsedMs = flash.progress() * HitFeedbackRuntime.HIT_FLASH_TTL_MS;
+            float slashEnv = Math.max(0.0f, 1.0f - (elapsedMs / 90.0f));
+            if (slashEnv > 0.01f && !flash.heal()) {
+                float cosA = (float) Math.cos(flash.angleRad());
+                float sinA = (float) Math.sin(flash.angleRad());
+                float dirX = camRight.x * cosA + camUp.x * sinA;
+                float dirY = camRight.y * cosA + camUp.y * sinA;
+                float dirZ = camRight.z * cosA + camUp.z * sinA;
+                float perpX = -camRight.x * sinA + camUp.x * cosA;
+                float perpY = -camRight.y * sinA + camUp.y * cosA;
+                float perpZ = -camRight.z * sinA + camUp.z * cosA;
+
+                float halfL = flash.slashLen() * 0.5f;
+                float halfW = (flash.crit() ? 0.058f : 0.038f) * (0.40f + 0.60f * slashEnv);
+                Vec3f s0 = new Vec3f(cx - dirX * halfL, cy - dirY * halfL, cz - dirZ * halfL);
+                Vec3f s1 = new Vec3f(cx - perpX * halfW, cy - perpY * halfW, cz - perpZ * halfW);
+                Vec3f s2 = new Vec3f(cx + dirX * halfL, cy + dirY * halfL, cz + dirZ * halfL);
+                Vec3f s3 = new Vec3f(cx + perpX * halfW, cy + perpY * halfW, cz + perpZ * halfW);
+                int outerAlpha = Math.max(0, Math.min(255, Math.round(230.0f * slashEnv * peerFactor)));
+                if (outerAlpha > 2) {
+                    addSolidQuad(
+                            bodyOut,
+                            glowOut,
+                            maxTotal,
+                            s0,
+                            s1,
+                            s2,
+                            s3,
+                            (outerAlpha << 24) | rgb);
+                }
+
+                float coreL = halfL * 0.80f;
+                float coreW = halfW * 0.48f;
+                Vec3f c0 = new Vec3f(cx - dirX * coreL, cy - dirY * coreL, cz - dirZ * coreL);
+                Vec3f c1 = new Vec3f(cx - perpX * coreW, cy - perpY * coreW, cz - perpZ * coreW);
+                Vec3f c2 = new Vec3f(cx + dirX * coreL, cy + dirY * coreL, cz + dirZ * coreL);
+                Vec3f c3 = new Vec3f(cx + perpX * coreW, cy + perpY * coreW, cz + perpZ * coreW);
+                int coreAlpha = Math.max(0, Math.min(255, Math.round(245.0f * slashEnv * peerFactor)));
+                if (coreAlpha > 2) {
+                    addAdditiveQuad(
+                            bodyOut,
+                            glowOut,
+                            maxTotal,
+                            c0,
+                            c1,
+                            c2,
+                            c3,
+                            (coreAlpha << 24) | 0xFFFFFF);
+                }
+            }
+
+            // Crisp thin expanding impact ring (140ms)
+            float outerR = flash.ringRadius();
+            float thickness = (flash.crit() ? 0.052f : 0.034f) * (1.0f - 0.55f * flash.progress());
+            float innerR = Math.max(0.015f, outerR - thickness);
+            int ringAlpha = Math.max(0, Math.min(255, Math.round(205.0f * flash.alpha() * peerFactor)));
+            if (ringAlpha > 2 && outerR > innerR) {
+                int ringArgb = (ringAlpha << 24) | rgb;
+                for (int i = 0; i < ringSegs; i++) {
+                    if (bodyOut.size() + glowOut.size() >= maxTotal) {
+                        break;
+                    }
+                    double a0 = (i / (double) ringSegs) * Math.PI * 2.0;
+                    double a1 = ((i + 1) / (double) ringSegs) * Math.PI * 2.0;
+                    float c0 = (float) Math.cos(a0);
+                    float s0 = (float) Math.sin(a0);
+                    float c1 = (float) Math.cos(a1);
+                    float s1 = (float) Math.sin(a1);
+                    float ox0 = camRight.x * c0 + camUp.x * s0;
+                    float oy0 = camRight.y * c0 + camUp.y * s0;
+                    float oz0 = camRight.z * c0 + camUp.z * s0;
+                    float ox1 = camRight.x * c1 + camUp.x * s1;
+                    float oy1 = camRight.y * c1 + camUp.y * s1;
+                    float oz1 = camRight.z * c1 + camUp.z * s1;
+                    addAdditiveQuad(
+                            bodyOut,
+                            glowOut,
+                            maxTotal,
+                            new Vec3f(cx + ox0 * innerR, cy + oy0 * innerR, cz + oz0 * innerR),
+                            new Vec3f(cx + ox1 * innerR, cy + oy1 * innerR, cz + oz1 * innerR),
+                            new Vec3f(cx + ox1 * outerR, cy + oy1 * outerR, cz + oz1 * outerR),
+                            new Vec3f(cx + ox0 * outerR, cy + oy0 * outerR, cz + oz0 * outerR),
+                            ringArgb);
+                }
             }
         }
     }

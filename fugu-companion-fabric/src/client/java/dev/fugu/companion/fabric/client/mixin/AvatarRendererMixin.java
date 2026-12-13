@@ -7,6 +7,7 @@ import dev.fugu.companion.client.combat.CombatStateSnapshot;
 import dev.fugu.companion.client.combat.motion.JobVisualProfile;
 import dev.fugu.companion.client.combat.motion.JobVisualProfile.OffhandKind;
 import dev.fugu.companion.client.combat.motion.JobVisualProfile.OffhandSpringState;
+import dev.fugu.companion.client.combat.motion.MotionPoseBlender;
 import dev.fugu.companion.client.combat.motion.MotionTimelineEvaluator.EvaluatedFrame;
 import dev.fugu.companion.client.combat.motion.RigPoseMapper;
 import dev.fugu.companion.client.combat.motion.RigPoseMapper.RootTransform;
@@ -141,35 +142,109 @@ public abstract class AvatarRendererMixin<AvatarlikeEntity extends Avatar & Clie
         }
         String jobId = JobVisualProfile.normalizeJobId(rawJob);
 
-        ActorRenderPose effectivePose = activePose;
-        if (effectivePose == null
-                && inCombat
+        boolean reduceMotion = FovClientSettings.reduceMotion();
+        float timeSec = (entity.tickCount + partialTick) / 20.0f;
+        float walkSpeed = hasPreviewOverride ? 0.0f : entity.walkAnimation.speed(partialTick);
+        boolean sneaking = !hasPreviewOverride && entity.isCrouching();
+        float stand = JobVisualProfile.standFactor(walkSpeed);
+        float drawBlend =
+                hasPreviewOverride
+                        ? 1.0f
+                        : CombatMotionRuntime.get()
+                                .drawBlend(entity.getUUID(), System.currentTimeMillis());
+
+        ActorRenderPose effectivePose = null;
+        if (activePose != null && activePose.frame() != null) {
+            EvaluatedFrame activeFrame =
+                    JobVisualProfile.applyWeaponWeightFollowThrough(
+                            jobId,
+                            activePose.clip(),
+                            activePose.frame(),
+                            activePose.currentFrame(),
+                            reduceMotion);
+            float clipLegW =
+                    MotionPoseBlender.computeClipLegBlendWeight(
+                            activePose.clip(),
+                            activePose.currentFrame(),
+                            activePose.blendWeight(),
+                            walkSpeed);
+            if (inCombat
+                    && !jobId.isEmpty()
+                    && !busyWithForgeOrPet
+                    && activePose.blendWeight() < 0.999f) {
+                EvaluatedFrame idleFrame =
+                        JobVisualProfile.evaluateCombatIdleStance(
+                                jobId, timeSec, walkSpeed, sneaking, reduceMotion);
+                if (idleFrame != null) {
+                    CombatMotionRuntime.get().recordIdleFrame(entity.getUUID(), idleFrame);
+                }
+                if (idleFrame != null && drawBlend > 0.001f) {
+                    EvaluatedFrame blendedFrame =
+                            MotionPoseBlender.blendFrames(
+                                    idleFrame, activeFrame, activePose.blendWeight());
+                    float blendedLegW =
+                            Mth.lerp(activePose.blendWeight(), stand * drawBlend, clipLegW);
+                    effectivePose =
+                            new ActorRenderPose(
+                                    blendedFrame,
+                                    drawBlend,
+                                    activePose.inHitstop(),
+                                    activePose.hitstopJitterX(),
+                                    bodyYawDeg,
+                                    false,
+                                    jobId,
+                                    blendedLegW,
+                                    activePose.clip(),
+                                    activePose.currentFrame());
+                } else {
+                    effectivePose =
+                            new ActorRenderPose(
+                                    activeFrame,
+                                    activePose.blendWeight(),
+                                    activePose.inHitstop(),
+                                    activePose.hitstopJitterX(),
+                                    bodyYawDeg,
+                                    false,
+                                    jobId,
+                                    clipLegW,
+                                    activePose.clip(),
+                                    activePose.currentFrame());
+                }
+            } else {
+                effectivePose =
+                        new ActorRenderPose(
+                                activeFrame,
+                                activePose.blendWeight(),
+                                activePose.inHitstop(),
+                                activePose.hitstopJitterX(),
+                                bodyYawDeg,
+                                false,
+                                jobId,
+                                clipLegW,
+                                activePose.clip(),
+                                activePose.currentFrame());
+            }
+        } else if (inCombat
                 && !jobId.isEmpty()
                 && !busyWithForgeOrPet
                 && !busyWithAction) {
-            float timeSec = (entity.tickCount + partialTick) / 20.0f;
-            float walkSpeed = hasPreviewOverride ? 0.0f : entity.walkAnimation.speed(partialTick);
-            boolean sneaking = !hasPreviewOverride && entity.isCrouching();
-            float stand = JobVisualProfile.standFactor(walkSpeed);
-            float drawBlend =
-                    hasPreviewOverride
-                            ? 1.0f
-                            : CombatMotionRuntime.get()
-                                    .drawBlend(entity.getUUID(), System.currentTimeMillis());
             EvaluatedFrame idleFrame =
                     JobVisualProfile.evaluateCombatIdleStance(
-                            jobId, timeSec, walkSpeed, sneaking, FovClientSettings.reduceMotion());
-            if (idleFrame != null && drawBlend > 0.001f) {
-                effectivePose =
-                        new ActorRenderPose(
-                                idleFrame,
-                                drawBlend,
-                                false,
-                                0.0f,
-                                bodyYawDeg,
-                                true,
-                                jobId,
-                                stand * drawBlend);
+                            jobId, timeSec, walkSpeed, sneaking, reduceMotion);
+            if (idleFrame != null) {
+                CombatMotionRuntime.get().recordIdleFrame(entity.getUUID(), idleFrame);
+                if (drawBlend > 0.001f) {
+                    effectivePose =
+                            new ActorRenderPose(
+                                    idleFrame,
+                                    drawBlend,
+                                    false,
+                                    0.0f,
+                                    bodyYawDeg,
+                                    true,
+                                    jobId,
+                                    stand * drawBlend);
+                }
             }
         }
         state.setData(CombatMotionRuntime.RENDER_POSE_KEY, effectivePose);

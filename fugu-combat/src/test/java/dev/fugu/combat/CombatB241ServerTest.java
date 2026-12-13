@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.fugu.combat.CombatMotionBroadcaster.BasicAttackVariant;
+import dev.fugu.combat.CombatSkillVfxEffects.ComboAudioLayer;
 import dev.fugu.combat.CombatSkillVfxEffects.JobSoundCue;
 import dev.fugu.combat.CombatTargetTracker.DebuffEffectKey;
 import dev.fugu.combat.core.CombatActorMotionCodec;
@@ -529,6 +531,126 @@ final class CombatB241ServerTest {
         CombatSkillVfxEffects.playModeDrawSound(player, CombatJob.HUNTER, true);
         CombatSkillVfxEffects.playJobHitSound(null, null, null, false, false);
         CombatSkillVfxEffects.playModeDrawSound(null, null, false);
+    }
+
+    @Test
+    void comboHitCuesEscalatePitchLayerOnFinisherAndHeavyAndSupportTriggerOverlays() {
+        for (CombatJob job : CombatJob.all()) {
+            List<ComboAudioLayer> step0 =
+                    CombatSkillVfxEffects.comboHitCues(job, 0, false, false, false, false);
+            List<ComboAudioLayer> step1 =
+                    CombatSkillVfxEffects.comboHitCues(job, 1, false, false, false, false);
+            List<ComboAudioLayer> step2 =
+                    CombatSkillVfxEffects.comboHitCues(job, 2, false, false, false, false);
+            List<ComboAudioLayer> heavy =
+                    CombatSkillVfxEffects.comboHitCues(job, 2, true, false, false, false);
+
+            assertEquals(1, step0.size());
+            assertEquals(1, step1.size());
+            assertTrue(step0.get(0).pitch() < step1.get(0).pitch(), "expected step0 < step1 for " + job);
+
+            assertEquals(2, step2.size(), "expected 2-layer combo 3 finisher for " + job);
+            assertTrue(step2.get(0).pitch() < 0.80f, "expected low body thud for " + job);
+            assertTrue(step2.get(1).pitch() > 1.15f, "expected metallic ring for " + job);
+
+            assertEquals(2, heavy.size(), "expected 2-layer heavyCombo for " + job);
+            assertTrue(heavy.get(0).pitch() < step2.get(0).pitch(), "expected deeper heavy anchor for " + job);
+            assertTrue(heavy.get(1).pitch() > 1.15f, "expected steel harmonic for " + job);
+        }
+
+        // Job pitch nuance: warrior/necromancer deeper than mage < hunter < assassin
+        float warriorStep0 = CombatSkillVfxEffects.comboHitCues(CombatJob.WARRIOR, 0, false, false, false, false).get(0).pitch();
+        float necroStep0 = CombatSkillVfxEffects.comboHitCues(CombatJob.NECROMANCER, 0, false, false, false, false).get(0).pitch();
+        float mageStep0 = CombatSkillVfxEffects.comboHitCues(CombatJob.MAGE, 0, false, false, false, false).get(0).pitch();
+        float hunterStep0 = CombatSkillVfxEffects.comboHitCues(CombatJob.HUNTER, 0, false, false, false, false).get(0).pitch();
+        float assassinStep0 = CombatSkillVfxEffects.comboHitCues(CombatJob.ASSASSIN, 0, false, false, false, false).get(0).pitch();
+        assertEquals(warriorStep0, necroStep0, 1.0e-4f);
+        assertTrue(warriorStep0 < mageStep0);
+        assertTrue(mageStep0 < hunterStep0);
+        assertTrue(hunterStep0 < assassinStep0);
+
+        // Distinct trigger overlays (crit, backstab, reaction) with bounded ear-readable volumes
+        List<ComboAudioLayer> base = CombatSkillVfxEffects.comboHitCues(null, 0, false, false, false, false);
+        List<ComboAudioLayer> critOnly = CombatSkillVfxEffects.comboHitCues(null, 0, false, true, false, false);
+        List<ComboAudioLayer> backstabOnly = CombatSkillVfxEffects.comboHitCues(null, 0, false, false, true, false);
+        List<ComboAudioLayer> reactionOnly = CombatSkillVfxEffects.comboHitCues(null, 0, false, false, false, true);
+        List<ComboAudioLayer> allTriggers = CombatSkillVfxEffects.comboHitCues(null, 2, true, true, true, true);
+
+        assertEquals(base.size() + 1, critOnly.size());
+        assertEquals("block.amethyst_block.chime", critOnly.get(1).soundKey());
+        assertEquals(1.65f, critOnly.get(1).pitch(), 1.0e-4f);
+
+        assertEquals(base.size() + 1, backstabOnly.size());
+        assertEquals("item.trident.throw", backstabOnly.get(1).soundKey());
+        assertEquals(1.45f, backstabOnly.get(1).pitch(), 1.0e-4f);
+
+        assertEquals(base.size() + 1, reactionOnly.size());
+        assertEquals("block.amethyst_cluster.break", reactionOnly.get(1).soundKey());
+        assertEquals(1.35f, reactionOnly.get(1).pitch(), 1.0e-4f);
+
+        assertEquals(5, allTriggers.size());
+        for (ComboAudioLayer layer : allTriggers) {
+            assertTrue(layer.volume() > 0.0f && layer.volume() <= CombatSkillVfxEffects.MAX_COMBO_AUDIO_VOLUME);
+            assertTrue(layer.pitch() >= 0.5f && layer.pitch() <= 2.0f);
+        }
+
+        // Just-Dodge time-slice chime cues and null/headless-safe playback
+        List<ComboAudioLayer> dodge = CombatSkillVfxEffects.justDodgeCues();
+        assertEquals(2, dodge.size());
+        assertEquals("block.amethyst_block.chime", dodge.get(0).soundKey());
+        assertEquals(1.85f, dodge.get(0).pitch(), 1.0e-4f);
+        assertEquals("entity.player.attack.sweep", dodge.get(1).soundKey());
+        assertEquals(1.45f, dodge.get(1).pitch(), 1.0e-4f);
+
+        World soundWorld = stubWorld(List.of());
+        Player player = stubPlayer(UUID.randomUUID(), soundWorld, 0, 64, 0, List.of(), null, null);
+        Location hitLoc = new Location(soundWorld, 2, 65, -1);
+        CombatSkillVfxEffects.playComboHitAudio(player, hitLoc, CombatJob.ASSASSIN, 2, true, true, true, true);
+        CombatSkillVfxEffects.playComboHitAudio(null, null, null, -1, false, false, false, false);
+        CombatSkillVfxEffects.playReactionChime(player, hitLoc);
+        CombatSkillVfxEffects.playReactionChime(null, null);
+        CombatSkillVfxEffects.playJustDodgeAudio(player);
+        CombatSkillVfxEffects.playJustDodgeAudio(null);
+    }
+
+    @Test
+    void hitstopLadderOrdersLightFinisherDashPlungeAndHeavyWithCriticalBonus() {
+        for (BasicAttackVariant variant : BasicAttackVariant.values()) {
+            assertEquals(0, CombatMotionBroadcaster.hitstopFramesForMelee(variant, false, false));
+            assertEquals(0, CombatMotionBroadcaster.hitstopFramesForMelee(variant, false, true));
+        }
+        assertEquals(0, CombatMotionBroadcaster.hitstopFramesForMelee(null, true, true));
+        assertEquals(0, CombatMotionBroadcaster.hitstopFramesForHeavy(false, false, true));
+        assertEquals(0, CombatMotionBroadcaster.hitstopFramesForHeavy(true, false, true));
+
+        int b1 = CombatMotionBroadcaster.hitstopFramesForMelee(BasicAttackVariant.BASIC_1, true, false);
+        int b2 = CombatMotionBroadcaster.hitstopFramesForMelee(BasicAttackVariant.BASIC_2, true, false);
+        int b3 = CombatMotionBroadcaster.hitstopFramesForMelee(BasicAttackVariant.BASIC_3, true, false);
+        int dash = CombatMotionBroadcaster.hitstopFramesForMelee(BasicAttackVariant.DASH_ATTACK, true, false);
+        int plunge = CombatMotionBroadcaster.hitstopFramesForMelee(BasicAttackVariant.PLUNGE, true, false);
+        int heavy = CombatMotionBroadcaster.hitstopFramesForHeavy(false, true, false);
+        int heavyCombo = CombatMotionBroadcaster.hitstopFramesForHeavy(true, true, false);
+
+        assertEquals(2, b1);
+        assertEquals(2, b2);
+        assertEquals(4, b3);
+        assertEquals(4, dash);
+        assertEquals(4, plunge);
+        assertEquals(5, heavy);
+        assertEquals(6, heavyCombo);
+        assertTrue(b1 < b3);
+        assertTrue(dash < heavy);
+        assertTrue(heavy < heavyCombo);
+
+        // +2f critical bonus, clamped to MAX_HITSTOP_FRAMES
+        assertEquals(4, CombatMotionBroadcaster.hitstopFramesForMelee(BasicAttackVariant.BASIC_1, true, true));
+        assertEquals(4, CombatMotionBroadcaster.hitstopFramesForMelee(BasicAttackVariant.BASIC_2, true, true));
+        assertEquals(6, CombatMotionBroadcaster.hitstopFramesForMelee(BasicAttackVariant.BASIC_3, true, true));
+        assertEquals(6, CombatMotionBroadcaster.hitstopFramesForMelee(BasicAttackVariant.DASH_ATTACK, true, true));
+        assertEquals(6, CombatMotionBroadcaster.hitstopFramesForMelee(BasicAttackVariant.PLUNGE, true, true));
+        assertEquals(7, CombatMotionBroadcaster.hitstopFramesForHeavy(false, true, true));
+        assertEquals(8, CombatMotionBroadcaster.hitstopFramesForHeavy(true, true, true));
+        assertTrue(heavyCombo + 2 <= CombatActorMotionCodec.MAX_HITSTOP_FRAMES);
     }
 
     private static Plugin stubPlugin() {

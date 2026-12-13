@@ -69,6 +69,9 @@ public final class CombatClientSettings {
     private boolean showDamagePopups = true;
     private boolean showRangeTelegraphs = true;
     private boolean showJobAuras = true;
+    private boolean showReticleHud = true;
+    private boolean cdReadyAudio = true;
+    private boolean peerVfxDimming = true;
     private JukeboxHudStyle jukeboxHudStyle = JukeboxHudStyle.STONE_FULL;
     private boolean jukeboxHudShowCover = true;
     private boolean jukeboxHudShowVisualizer = true;
@@ -150,6 +153,9 @@ public final class CombatClientSettings {
             showDamagePopups = parseBoolean(p.getProperty("showDamagePopups"), true);
             showRangeTelegraphs = parseBoolean(p.getProperty("showRangeTelegraphs"), true);
             showJobAuras = parseBoolean(p.getProperty("showJobAuras"), true);
+            showReticleHud = parseBoolean(p.getProperty("showReticleHud"), true);
+            cdReadyAudio = parseBoolean(p.getProperty("cdReadyAudio"), true);
+            peerVfxDimming = parseBoolean(p.getProperty("peerVfxDimming"), true);
             jukeboxHudStyle = JukeboxHudStyle.fromKey(p.getProperty("jukeboxHudStyle"));
             jukeboxHudShowCover = parseBoolean(p.getProperty("jukeboxHudShowCover"), true);
             jukeboxHudShowVisualizer = parseBoolean(p.getProperty("jukeboxHudShowVisualizer"), true);
@@ -228,6 +234,18 @@ public final class CombatClientSettings {
 
     public synchronized boolean showJobAuras() {
         return showJobAuras;
+    }
+
+    public synchronized boolean showReticleHud() {
+        return showReticleHud;
+    }
+
+    public synchronized boolean cdReadyAudio() {
+        return cdReadyAudio;
+    }
+
+    public synchronized boolean peerVfxDimming() {
+        return peerVfxDimming;
     }
 
     public synchronized void setLifeFov(int value) {
@@ -433,6 +451,45 @@ public final class CombatClientSettings {
         this.showJobAuras = !this.showJobAuras;
         save();
         return this.showJobAuras;
+    }
+
+    public synchronized void setShowReticleHud(boolean value) {
+        if (this.showReticleHud != value) {
+            this.showReticleHud = value;
+            save();
+        }
+    }
+
+    public synchronized boolean toggleShowReticleHud() {
+        this.showReticleHud = !this.showReticleHud;
+        save();
+        return this.showReticleHud;
+    }
+
+    public synchronized void setCdReadyAudio(boolean value) {
+        if (this.cdReadyAudio != value) {
+            this.cdReadyAudio = value;
+            save();
+        }
+    }
+
+    public synchronized boolean toggleCdReadyAudio() {
+        this.cdReadyAudio = !this.cdReadyAudio;
+        save();
+        return this.cdReadyAudio;
+    }
+
+    public synchronized void setPeerVfxDimming(boolean value) {
+        if (this.peerVfxDimming != value) {
+            this.peerVfxDimming = value;
+            save();
+        }
+    }
+
+    public synchronized boolean togglePeerVfxDimming() {
+        this.peerVfxDimming = !this.peerVfxDimming;
+        save();
+        return this.peerVfxDimming;
     }
 
     public synchronized HudPartConfig hudLayout(HudPart part) {
@@ -698,7 +755,10 @@ public final class CombatClientSettings {
                 .append("showVirtualOffhand=").append(showVirtualOffhand).append('\n')
                 .append("showDamagePopups=").append(showDamagePopups).append('\n')
                 .append("showRangeTelegraphs=").append(showRangeTelegraphs).append('\n')
-                .append("showJobAuras=").append(showJobAuras).append('\n');
+                .append("showJobAuras=").append(showJobAuras).append('\n')
+                .append("showReticleHud=").append(showReticleHud).append('\n')
+                .append("cdReadyAudio=").append(cdReadyAudio).append('\n')
+                .append("peerVfxDimming=").append(peerVfxDimming).append('\n');
         body.append("jukeboxHudStyle=").append(jukeboxHudStyle.key()).append('\n')
                 .append("jukeboxHudShowCover=").append(jukeboxHudShowCover).append('\n')
                 .append("jukeboxHudShowVisualizer=").append(jukeboxHudShowVisualizer).append('\n')

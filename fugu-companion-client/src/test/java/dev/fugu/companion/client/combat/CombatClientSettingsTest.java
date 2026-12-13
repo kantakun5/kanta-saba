@@ -38,6 +38,9 @@ class CombatClientSettingsTest {
         assertTrue(settings.showDamagePopups());
         assertTrue(settings.showRangeTelegraphs());
         assertTrue(settings.showJobAuras());
+        assertTrue(settings.showReticleHud());
+        assertTrue(settings.cdReadyAudio());
+        assertTrue(settings.peerVfxDimming());
 
         settings.setLifeFov(30); // clamped to 50
         assertEquals(50, settings.lifeFov());
@@ -72,6 +75,9 @@ class CombatClientSettingsTest {
         assertFalse(settings.toggleShowDamagePopups());
         assertFalse(settings.toggleShowRangeTelegraphs());
         assertFalse(settings.toggleShowJobAuras());
+        assertFalse(settings.toggleShowReticleHud());
+        assertFalse(settings.toggleCdReadyAudio());
+        assertFalse(settings.togglePeerVfxDimming());
 
         CombatClientSettings reloaded = new CombatClientSettings();
         reloaded.ensureLoaded(tempDir);
@@ -98,6 +104,12 @@ class CombatClientSettingsTest {
         assertTrue(reloaded.toggleShowRangeTelegraphs());
         assertFalse(reloaded.showJobAuras());
         assertTrue(reloaded.toggleShowJobAuras());
+        assertFalse(reloaded.showReticleHud());
+        assertTrue(reloaded.toggleShowReticleHud());
+        assertFalse(reloaded.cdReadyAudio());
+        assertTrue(reloaded.toggleCdReadyAudio());
+        assertFalse(reloaded.peerVfxDimming());
+        assertTrue(reloaded.togglePeerVfxDimming());
         reloaded.setVfxDensity(CombatClientSettings.VfxDensity.FULL);
 
         CombatClientSettings reloadedOn = new CombatClientSettings();
@@ -108,6 +120,9 @@ class CombatClientSettingsTest {
         assertTrue(reloadedOn.showDamagePopups());
         assertTrue(reloadedOn.showRangeTelegraphs());
         assertTrue(reloadedOn.showJobAuras());
+        assertTrue(reloadedOn.showReticleHud());
+        assertTrue(reloadedOn.cdReadyAudio());
+        assertTrue(reloadedOn.peerVfxDimming());
     }
 
     @Test
@@ -115,7 +130,7 @@ class CombatClientSettingsTest {
         Path cfg = tempDir.resolve("combat.properties");
         Files.writeString(
                 cfg,
-                "lifeFov=abc\ncombatFov=10\nlastCombatPerspective=NOPE\nhintMode=BAD\nvfxDensity=INVALID\nshowVirtualOffhand=maybe\nshowDamagePopups=invalid\nshowRangeTelegraphs=nope\nshowJobAuras=???\nshoulderDistance=NaN\nshoulderOffset=bad\nshoulderHeight=Infinity\nshowInventoryStatsOverlay=not_bool\n",
+                "lifeFov=abc\ncombatFov=10\nlastCombatPerspective=NOPE\nhintMode=BAD\nvfxDensity=INVALID\nshowVirtualOffhand=maybe\nshowDamagePopups=invalid\nshowRangeTelegraphs=nope\nshowJobAuras=???\nshowReticleHud=err\ncdReadyAudio=bad\npeerVfxDimming=wat\nshoulderDistance=NaN\nshoulderOffset=bad\nshoulderHeight=Infinity\nshowInventoryStatsOverlay=not_bool\n",
                 StandardCharsets.UTF_8);
         CombatClientSettings settings = new CombatClientSettings();
         settings.loadFromFile(cfg);
@@ -133,5 +148,8 @@ class CombatClientSettingsTest {
         assertTrue(settings.showDamagePopups());
         assertTrue(settings.showRangeTelegraphs());
         assertTrue(settings.showJobAuras());
+        assertTrue(settings.showReticleHud());
+        assertTrue(settings.cdReadyAudio());
+        assertTrue(settings.peerVfxDimming());
     }
 }

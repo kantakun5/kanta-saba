@@ -9,7 +9,6 @@ import dev.fugu.companion.client.combat.CombatStateSnapshot.PeerActorState;
 import dev.fugu.companion.client.combat.motion.ActorMotionManager;
 import dev.fugu.companion.client.combat.motion.ActorMotionManager.ActorSample;
 import dev.fugu.companion.client.combat.motion.JobVisualProfile;
-import dev.fugu.companion.client.combat.motion.JobVisualProfile.FirstPersonJobPose;
 import dev.fugu.companion.client.combat.motion.JobVisualProfile.OffhandSpringState;
 import dev.fugu.companion.client.combat.motion.MotionTimeline;
 import dev.fugu.companion.client.combat.motion.MotionTimeline.CutinEvent;
@@ -68,7 +67,9 @@ public final class CombatMotionRuntime {
             float bodyYawDeg,
             boolean idleStance,
             String jobId,
-            float legBlendWeight) {
+            float legBlendWeight,
+            MotionTimeline clip,
+            double currentFrame) {
         public ActorRenderPose {
             jobId = jobId == null ? "" : jobId;
         }
@@ -79,7 +80,17 @@ public final class CombatMotionRuntime {
                 boolean inHitstop,
                 float hitstopJitterX,
                 float bodyYawDeg) {
-            this(frame, blendWeight, inHitstop, hitstopJitterX, bodyYawDeg, false, "", blendWeight);
+            this(
+                    frame,
+                    blendWeight,
+                    inHitstop,
+                    hitstopJitterX,
+                    bodyYawDeg,
+                    false,
+                    "",
+                    blendWeight,
+                    null,
+                    0.0);
         }
 
         public ActorRenderPose(
@@ -90,7 +101,39 @@ public final class CombatMotionRuntime {
                 float bodyYawDeg,
                 boolean idleStance,
                 String jobId) {
-            this(frame, blendWeight, inHitstop, hitstopJitterX, bodyYawDeg, idleStance, jobId, blendWeight);
+            this(
+                    frame,
+                    blendWeight,
+                    inHitstop,
+                    hitstopJitterX,
+                    bodyYawDeg,
+                    idleStance,
+                    jobId,
+                    blendWeight,
+                    null,
+                    0.0);
+        }
+
+        public ActorRenderPose(
+                EvaluatedFrame frame,
+                float blendWeight,
+                boolean inHitstop,
+                float hitstopJitterX,
+                float bodyYawDeg,
+                boolean idleStance,
+                String jobId,
+                float legBlendWeight) {
+            this(
+                    frame,
+                    blendWeight,
+                    inHitstop,
+                    hitstopJitterX,
+                    bodyYawDeg,
+                    idleStance,
+                    jobId,
+                    legBlendWeight,
+                    null,
+                    0.0);
         }
     }
 
@@ -167,6 +210,7 @@ public final class CombatMotionRuntime {
     private final ConcurrentHashMap<UUID, Long> drawStartMs = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, Boolean> lastCombatModeByActor = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, SpringEntry> offhandSprings = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<UUID, EvaluatedFrame> lastIdleFrames = new ConcurrentHashMap<>();
 
     private final AtomicLong receivedActorPacketCount = new AtomicLong();
     private final AtomicLong hitstopTriggerCount = new AtomicLong();
@@ -331,11 +375,16 @@ public final class CombatMotionRuntime {
             settings.ensureLoaded(gameDir);
             customMotionDir = settings.motionDir();
         }
-        handleActorPacket(gameDir, customMotionDir, packet);
+        handleActorPacket(gameDir, customMotionDir, localPlayerId(client), packet);
     }
 
     public void handleActorPacket(
             Path gameDir, String customMotionDir, ActorMotionPacket packet) {
+        handleActorPacket(gameDir, customMotionDir, safeLocalPlayerId(), packet);
+    }
+
+    public void handleActorPacket(
+            Path gameDir, String customMotionDir, UUID localPlayerId, ActorMotionPacket packet) {
         if (packet == null) {
             return;
         }
@@ -352,12 +401,18 @@ public final class CombatMotionRuntime {
                 }
                 if (clip.isPresent()) {
                     List<Vec3f> targetPoints = toTargetPoints(packet.targets());
+                    EvaluatedFrame fromPose =
+                            actors.sample(packet.actorId()).isEmpty()
+                                    ? lastIdleFrames.get(packet.actorId())
+                                    : null;
                     actors.play(
                             packet.actorId(),
                             clip.get(),
                             packet.speed(),
                             packet.hitstopFrames(),
-                            targetPoints);
+                            targetPoints,
+                            fromPose,
+                            false);
                     if (packet.hitstopFrames() > 0) {
                         hitstopTriggerCount.incrementAndGet();
                     }
@@ -373,11 +428,63 @@ public final class CombatMotionRuntime {
             case HIT_FEEDBACK -> {
                 if (packet.hitFeedback() != null) {
                     HitFeedbackRuntime.get()
-                            .onHitFeedback(packet.hitFeedback(), System.currentTimeMillis());
+                            .onHitFeedback(
+                                    packet.actorId(),
+                                    localPlayerId,
+                                    packet.hitFeedback(),
+                                    System.currentTimeMillis());
                     hitFeedbackCount.incrementAndGet();
                 }
             }
         }
+    }
+
+    public void recordIdleFrame(UUID actorId, EvaluatedFrame frame) {
+        if (actorId == null || frame == null) {
+            return;
+        }
+        if (lastIdleFrames.size() >= ActorMotionManager.MAX_CONCURRENT_ACTORS * 2
+                && !lastIdleFrames.containsKey(actorId)) {
+            lastIdleFrames.clear();
+        }
+        lastIdleFrames.put(actorId, frame);
+    }
+
+    public long estimateLocalRemainingMotionMs(Minecraft client) {
+        return estimateRemainingMotionMs(localPlayerId(client));
+    }
+
+    public long estimateRemainingMotionMs(UUID actorId) {
+        if (actorId == null) {
+            return 0L;
+        }
+        return actors.estimateRemainingActiveMs(actorId).orElse(0L);
+    }
+
+    public boolean isLocalHitstopActive(Minecraft client) {
+        return isHitstopActive(localPlayerId(client));
+    }
+
+    public boolean isHitstopActive(UUID actorId) {
+        if (actorId == null) {
+            return false;
+        }
+        Optional<ActorSample> sample = actors.sample(actorId);
+        return sample.isPresent() && sample.get().inHitstop();
+    }
+
+    public float localHitstopJitter(Minecraft client) {
+        return hitstopJitter(localPlayerId(client));
+    }
+
+    public float hitstopJitter(UUID actorId) {
+        if (actorId == null) {
+            return 0.0f;
+        }
+        Optional<ActorSample> sample = actors.sample(actorId);
+        return (sample.isPresent() && sample.get().inHitstop())
+                ? sample.get().hitstopJitterX()
+                : 0.0f;
     }
 
     public void onStateSnapshot(Minecraft client, CombatStateSnapshot snap) {
@@ -537,6 +644,7 @@ public final class CombatMotionRuntime {
             if (expired) {
                 drawStartMs.remove(e.getKey());
                 lastCombatModeByActor.remove(e.getKey());
+                lastIdleFrames.remove(e.getKey());
             }
             return expired;
         });
@@ -560,9 +668,19 @@ public final class CombatMotionRuntime {
         if (actorId.equals(localPlayerId) && studioEngine.isActive()) {
             EvaluatedFrame studioFrame = studioEngine.evaluatedFrame();
             if (studioFrame != null) {
-                String jobId = resolveClipJobId(studioEngine.activeClip());
+                MotionTimeline studioClip = studioEngine.activeClip();
+                String jobId = resolveClipJobId(studioClip);
                 return new ActorRenderPose(
-                        studioFrame, 1.0f, false, 0.0f, bodyYawDeg, false, jobId);
+                        studioFrame,
+                        1.0f,
+                        false,
+                        0.0f,
+                        bodyYawDeg,
+                        false,
+                        jobId,
+                        1.0f,
+                        studioClip,
+                        studioEngine.currentFrame());
             }
         }
         Optional<ActorSample> sample = actors.sample(actorId);
@@ -578,7 +696,10 @@ public final class CombatMotionRuntime {
                 s.hitstopJitterX(),
                 bodyYawDeg,
                 false,
-                jobId);
+                jobId,
+                s.blendWeight(),
+                s.clip(),
+                s.currentFrame());
     }
 
     private static String resolveClipJobId(MotionTimeline clip) {
@@ -805,6 +926,7 @@ public final class CombatMotionRuntime {
         drawStartMs.clear();
         lastCombatModeByActor.clear();
         offhandSprings.clear();
+        lastIdleFrames.clear();
         HitFeedbackRuntime.get().clear();
         receivedActorPacketCount.set(0L);
         hitstopTriggerCount.set(0L);
@@ -955,5 +1077,13 @@ public final class CombatMotionRuntime {
 
     private static UUID localPlayerId(Minecraft client) {
         return (client != null && client.player != null) ? client.player.getUUID() : null;
+    }
+
+    private static UUID safeLocalPlayerId() {
+        try {
+            return localPlayerId(Minecraft.getInstance());
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 }

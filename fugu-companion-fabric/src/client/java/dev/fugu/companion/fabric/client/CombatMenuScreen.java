@@ -47,6 +47,7 @@ public final class CombatMenuScreen extends Screen {
     private Button damagePopupsBtn;
     private Button rangeTelegraphsBtn;
     private Button jobAurasBtn;
+    private Button reticleHudBtn;
     private Button hudLayoutBtn;
 
     record RightPaneLayout(
@@ -379,8 +380,17 @@ public final class CombatMenuScreen extends Screen {
                                     settings.toggleShowJobAuras();
                                     refreshDynamicLabels();
                                 })
-                                .bounds(rightX, ry, rightW, rowH)
+                                .bounds(rightX, ry, halfW, rowH)
                                 .tooltip(Tooltip.create(Component.literal("戦闘モード中の職別オーラ粒子・コンボ/ULT刃輝演出を切替")))
+                                .build());
+        reticleHudBtn =
+                addRenderableWidget(
+                        Button.builder(reticleHudLabel(), btn -> {
+                                    settings.toggleShowReticleHud();
+                                    refreshDynamicLabels();
+                                })
+                                .bounds(rightX + halfW + 4, ry, halfW, rowH)
+                                .tooltip(Tooltip.create(Component.literal("クロスヘア周辺のヒットマーカー・コンボ弧・連携重撃通知を切替")))
                                 .build());
 
         ry = rowY[13];
@@ -733,6 +743,9 @@ public final class CombatMenuScreen extends Screen {
         if (jobAurasBtn != null) {
             jobAurasBtn.setMessage(jobAurasLabel());
         }
+        if (reticleHudBtn != null) {
+            reticleHudBtn.setMessage(reticleHudLabel());
+        }
         if (hudLayoutBtn != null) {
             hudLayoutBtn.setTooltip(hudLayoutTooltip());
         }
@@ -813,6 +826,11 @@ public final class CombatMenuScreen extends Screen {
     private static Component jobAurasLabel() {
         boolean on = CombatClientSettings.get().showJobAuras();
         return Component.literal("職オーラ: " + (on ? "ON" : "OFF"));
+    }
+
+    private static Component reticleHudLabel() {
+        boolean on = CombatClientSettings.get().showReticleHud();
+        return Component.literal("照準HUD: " + (on ? "ON" : "OFF"));
     }
 
     private static Tooltip virtualOffhandTooltip() {

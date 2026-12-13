@@ -394,15 +394,25 @@ public final class CombatMotionBroadcaster implements Listener {
     }
 
     public static int hitstopFramesForMelee(
-            BasicAttackVariant variant, boolean hitTarget, boolean critical) {
-        if (!hitTarget || variant == null) {
+            BasicAttackVariant variant, boolean connected, boolean critical) {
+        if (!connected || variant == null) {
             return 0;
         }
-        return switch (variant) {
-            case PLUNGE -> critical ? 10 : 9;
-            case DASH_ATTACK, BASIC_3 -> critical ? 8 : 6;
-            case BASIC_1, BASIC_2 -> critical ? 5 : 2;
-        };
+        int base =
+                switch (variant) {
+                    case BASIC_1, BASIC_2 -> 2;
+                    case BASIC_3, DASH_ATTACK, PLUNGE -> 4;
+                };
+        return Math.min(CombatActorMotionCodec.MAX_HITSTOP_FRAMES, base + (critical ? 2 : 0));
+    }
+
+    public static int hitstopFramesForHeavy(
+            boolean comboEnhanced, boolean connected, boolean critical) {
+        if (!connected) {
+            return 0;
+        }
+        int base = comboEnhanced ? 6 : 5;
+        return Math.min(CombatActorMotionCodec.MAX_HITSTOP_FRAMES, base + (critical ? 2 : 0));
     }
 
     public static int hitstopFramesForSkill(String skillId, boolean evolved) {

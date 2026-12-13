@@ -1,6 +1,7 @@
 package dev.fugu.companion.client.combat.motion;
 
 import dev.fugu.companion.client.combat.CombatClientSettings.VfxDensity;
+import dev.fugu.companion.client.combat.motion.MotionTimeline.HitboxEvent;
 import dev.fugu.companion.client.combat.motion.MotionTimeline.Vec3f;
 import dev.fugu.companion.client.combat.motion.MotionTimelineEvaluator.BonePose;
 import dev.fugu.companion.client.combat.motion.MotionTimelineEvaluator.CameraSample;
@@ -134,6 +135,22 @@ public final class JobVisualProfile {
             offPeekRyDeg = cleanFinite(offPeekRyDeg);
             offPeekRzDeg = cleanFinite(offPeekRzDeg);
             offPeekScale = clamp(cleanFinite(offPeekScale), 0.0f, 0.65f);
+        }
+    }
+
+    /** Bounded 1st-person locomotion bob, strafe roll, landing dip, and hitstop bite delta. */
+    public record FirstPersonFeelDelta(
+            float tx, float ty, float tz, float rxDeg, float ryDeg, float rzDeg) {
+        public static final FirstPersonFeelDelta ZERO =
+                new FirstPersonFeelDelta(0f, 0f, 0f, 0f, 0f, 0f);
+
+        public FirstPersonFeelDelta {
+            tx = clamp(cleanFinite(tx), -0.05f, 0.05f);
+            ty = clamp(cleanFinite(ty), -0.08f, 0.05f);
+            tz = clamp(cleanFinite(tz), -0.05f, 0.05f);
+            rxDeg = clamp(cleanFinite(rxDeg), -8.0f, 8.0f);
+            ryDeg = clamp(cleanFinite(ryDeg), -4.0f, 4.0f);
+            rzDeg = clamp(cleanFinite(rzDeg), -2.2f, 2.2f);
         }
     }
 
@@ -796,6 +813,226 @@ public final class JobVisualProfile {
                             -6.0f, -20.0f + 4.0f * sway, -4.0f, 0.45f);
             default -> FirstPersonJobPose.IDENTITY;
         };
+    }
+
+    /**
+     * Adds subtle job-weighted damped overshoot on {@code weapon} and {@code rightArm} during
+     * post-hitbox recovery frames. Returns {@code evaluated} unchanged if {@code reduceMotion},
+     * null inputs, no hitbox, or before recovery.
+     */
+    public static EvaluatedFrame applyWeaponWeightFollowThrough(
+            String jobId,
+            MotionTimeline clip,
+            EvaluatedFrame evaluated,
+            double currentFrame,
+            boolean reduceMotion) {
+        if (reduceMotion
+                || evaluated == null
+                || clip == null
+                || clip.hitboxes().isEmpty()
+                || !Double.isFinite(currentFrame)) {
+            return evaluated;
+        }
+        double lastHitboxEnd = Double.NEGATIVE_INFINITY;
+        for (HitboxEvent hb : clip.hitboxes()) {
+            if (hb != null && Double.isFinite(hb.endFrame())) {
+                lastHitboxEnd = Math.max(lastHitboxEnd, hb.endFrame());
+            }
+        }
+        if (!Double.isFinite(lastHitboxEnd) || currentFrame <= lastHitboxEnd) {
+            return evaluated;
+        }
+        String norm = normalizeJobId(jobId);
+        if (norm.isEmpty()) {
+            norm = normalizeJobId(clip.job());
+        }
+        if (norm.isEmpty()) {
+            norm = normalizeJobId(clip.id());
+        }
+        if (norm.isEmpty()) {
+            return evaluated;
+        }
+        double recoverySpan = Math.max(1.0, clip.totalFrames() - lastHitboxEnd);
+        double u = clamp((currentFrame - lastHitboxEnd) / recoverySpan, 0.0, 1.0);
+        float env = clamp01((float) (Math.sin(u * Math.PI) * (1.0 - u) * 1.75));
+        if (env <= 1.0e-5f) {
+            return evaluated;
+        }
+
+        float weaponRx;
+        float weaponRy = 0.0f;
+        float weaponRz = 0.0f;
+        float armRx;
+        switch (norm) {
+            case "warrior" -> {
+                weaponRx = 7.5f * env;
+                armRx = 3.5f * env;
+            }
+            case "necromancer" -> {
+                weaponRx = 6.5f * env;
+                armRx = 3.0f * env;
+            }
+            case "assassin" -> {
+                weaponRx = -4.0f * env;
+                weaponRz = 2.0f * env;
+                armRx = -2.0f * env;
+            }
+            case "mage" -> {
+                weaponRx = 3.0f * env;
+                weaponRy = 1.5f * env;
+                armRx = 1.5f * env;
+            }
+            case "priest" -> {
+                weaponRx = 3.0f * env;
+                weaponRz = -1.2f * env;
+                armRx = 1.5f * env;
+            }
+            case "hunter" -> {
+                weaponRx = 3.5f * env;
+                armRx = 2.0f * env;
+            }
+            default -> {
+                return evaluated;
+            }
+        }
+
+        Map<String, BonePose> bones = new LinkedHashMap<>(evaluated.bones());
+        bones.put("weapon", addBoneRotation(evaluated.bone("weapon"), weaponRx, weaponRy, weaponRz));
+        bones.put("rightArm", addBoneRotation(evaluated.bone("rightArm"), armRx, 0.0f, 0.0f));
+        return new EvaluatedFrame(
+                evaluated.frame(),
+                Collections.unmodifiableMap(bones),
+                evaluated.activeTrails(),
+                evaluated.activeParticles(),
+                evaluated.activeHitboxes(),
+                evaluated.camera(),
+                evaluated.hasCameraEffect(),
+                evaluated.activeCutins(),
+                evaluated.clipHasRootPos(),
+                evaluated.clipHasLeftWeapon());
+    }
+
+    /**
+     * Computes bounded 1st-person locomotion bob, strafe roll ({@code +/-2.2 deg} max), landing
+     * dip, and hitstop axial bite micro-vibration. Returns {@link FirstPersonFeelDelta#ZERO} under
+     * {@code reduceMotion}.
+     */
+    public static FirstPersonFeelDelta computeFirstPersonFeel(
+            String jobId,
+            float timeSec,
+            float walkSpeed,
+            float strafeVel,
+            float landDip,
+            boolean inHitstop,
+            float hitstopJitter,
+            boolean reduceMotion) {
+        if (reduceMotion) {
+            return FirstPersonFeelDelta.ZERO;
+        }
+        String norm = normalizeJobId(jobId);
+        float t = Float.isFinite(timeSec) ? timeSec : 0.0f;
+        float walk = Float.isFinite(walkSpeed) ? clamp(walkSpeed, 0.0f, 1.5f) : 0.0f;
+        float strafe = Float.isFinite(strafeVel) ? clamp(strafeVel, -1.5f, 1.5f) : 0.0f;
+        float dip = Float.isFinite(landDip) ? clamp(landDip, 0.0f, 1.0f) : 0.0f;
+        float jitter = Float.isFinite(hitstopJitter) ? clamp(hitstopJitter, -1.0f, 1.0f) : 0.0f;
+
+        float bobMult;
+        float freq;
+        float rollMax;
+        float dipMult;
+        switch (norm) {
+            case "warrior" -> {
+                bobMult = 1.25f;
+                freq = 9.5f;
+                rollMax = 2.2f;
+                dipMult = 1.25f;
+            }
+            case "necromancer" -> {
+                bobMult = 1.18f;
+                freq = 9.0f;
+                rollMax = 2.0f;
+                dipMult = 1.15f;
+            }
+            case "assassin" -> {
+                bobMult = 0.85f;
+                freq = 12.5f;
+                rollMax = 2.1f;
+                dipMult = 0.80f;
+            }
+            case "hunter" -> {
+                bobMult = 0.92f;
+                freq = 11.2f;
+                rollMax = 1.85f;
+                dipMult = 0.90f;
+            }
+            case "mage" -> {
+                bobMult = 0.82f;
+                freq = 9.2f;
+                rollMax = 1.55f;
+                dipMult = 0.85f;
+            }
+            case "priest" -> {
+                bobMult = 0.88f;
+                freq = 9.4f;
+                rollMax = 1.65f;
+                dipMult = 0.90f;
+            }
+            default -> {
+                bobMult = 1.0f;
+                freq = 10.0f;
+                rollMax = 1.8f;
+                dipMult = 1.0f;
+            }
+        }
+
+        float walkNorm = clamp01(walk);
+        float bobPhase = t * freq;
+        float bobTx = (float) Math.cos(bobPhase * 0.5) * 0.008f * bobMult * walkNorm;
+        float bobTy = (float) (-Math.abs(Math.sin(bobPhase)) * 0.012f * bobMult * walkNorm);
+        float bobTz = (float) (Math.sin(bobPhase) * 0.006f * bobMult * walkNorm);
+        float bobPitch = (float) (Math.sin(bobPhase) * 0.9f * bobMult * walkNorm);
+
+        float strafeRoll = clamp(-strafe * rollMax, -2.2f, 2.2f);
+        float strafeYaw = clamp(strafe * 0.8f, -1.2f, 1.2f);
+        float strafeTx = clamp(strafe * 0.012f, -0.018f, 0.018f);
+
+        float landTy = -0.028f * dip * dipMult;
+        float landPitch = -2.4f * dip * dipMult;
+        float landTz = 0.008f * dip * dipMult;
+
+        float hsTx = 0.0f;
+        float hsTz = 0.0f;
+        float hsRx = 0.0f;
+        if (inHitstop && Math.abs(jitter) > 1.0e-6f) {
+            float normJitter =
+                    Math.abs(jitter) <= 0.05f
+                            ? clamp(jitter / 0.045f, -1.0f, 1.0f)
+                            : clamp(jitter, -1.0f, 1.0f);
+            hsTx = clamp(normJitter * 0.009f, -0.009f, 0.009f);
+            hsTz = clamp(-Math.abs(normJitter) * 0.009f, -0.009f, 0.009f);
+            hsRx = clamp(normJitter * 1.4f, -1.4f, 1.4f);
+        }
+
+        return new FirstPersonFeelDelta(
+                clamp(bobTx + strafeTx + hsTx, -0.04f, 0.04f),
+                clamp(bobTy + landTy, -0.06f, 0.04f),
+                clamp(bobTz + landTz + hsTz, -0.04f, 0.04f),
+                clamp(bobPitch + landPitch + hsRx, -6.0f, 6.0f),
+                clamp(strafeYaw, -3.0f, 3.0f),
+                clamp(strafeRoll, -2.2f, 2.2f));
+    }
+
+    private static BonePose addBoneRotation(BonePose base, float drx, float dry, float drz) {
+        BonePose safe = base == null ? BonePose.ZERO : base;
+        Vec3f rot = safe.rot();
+        return new BonePose(
+                safe.pos(),
+                new Vec3f(
+                        cleanFinite(rot.x() + drx),
+                        cleanFinite(rot.y() + dry),
+                        cleanFinite(rot.z() + drz)),
+                safe.scale(),
+                safe.space());
     }
 
     /**

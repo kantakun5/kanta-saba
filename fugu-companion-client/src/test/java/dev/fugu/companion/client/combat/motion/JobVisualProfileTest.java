@@ -8,10 +8,12 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.fugu.companion.client.combat.CombatClientSettings.VfxDensity;
+import dev.fugu.companion.client.combat.motion.JobVisualProfile.FirstPersonFeelDelta;
 import dev.fugu.companion.client.combat.motion.JobVisualProfile.FirstPersonJobPose;
 import dev.fugu.companion.client.combat.motion.JobVisualProfile.OffhandKind;
 import dev.fugu.companion.client.combat.motion.JobVisualProfile.OffhandSpringState;
 import dev.fugu.companion.client.combat.motion.JobVisualProfile.WeaponPresence;
+import dev.fugu.companion.client.combat.motion.MotionTimeline.HitboxEvent;
 import dev.fugu.companion.client.combat.motion.MotionTimeline.Vec3f;
 import dev.fugu.companion.client.combat.motion.MotionTimelineEvaluator.BonePose;
 import dev.fugu.companion.client.combat.motion.MotionTimelineEvaluator.EvaluatedFrame;
@@ -296,6 +298,80 @@ final class JobVisualProfileTest {
             assertFiniteVec(bp.rot());
             assertFiniteVec(bp.scale());
         }
+    }
+
+    @Test
+    void weaponWeightFollowThroughAppliesDampedJobOvershootOnlyInRecovery() {
+        MotionTimeline clip =
+                new MotionTimeline(
+                        1,
+                        "warrior_basic_1",
+                        "B1",
+                        "warrior",
+                        60,
+                        24,
+                        "DIAMOND_SWORD",
+                        List.of(0, 24),
+                        java.util.Map.of(),
+                        List.of(),
+                        List.of(),
+                        List.of(new HitboxEvent("hb", 6.0, 12.0, "box", Vec3f.ZERO, Vec3f.ONE, 2)),
+                        List.of(),
+                        List.of(),
+                        List.of());
+        EvaluatedFrame base = MotionTimelineEvaluator.evaluate(clip, 15.0);
+
+        // Unchanged before recovery, with reduceMotion, or with null/no-hitbox
+        assertEquals(base, JobVisualProfile.applyWeaponWeightFollowThrough("warrior", clip, base, 10.0, false));
+        assertEquals(base, JobVisualProfile.applyWeaponWeightFollowThrough("warrior", clip, base, 15.0, true));
+        assertNull(JobVisualProfile.applyWeaponWeightFollowThrough("warrior", clip, null, 15.0, false));
+
+        // Warrior heavy positive blade dip during recovery
+        EvaluatedFrame warriorRec =
+                JobVisualProfile.applyWeaponWeightFollowThrough("warrior", clip, base, 15.5, false);
+        assertTrue(warriorRec.bone("weapon").rot().x() > 4.0f);
+        assertTrue(warriorRec.bone("rightArm").rot().x() > 1.5f);
+
+        // Assassin crisp negative wrist flick settle
+        EvaluatedFrame assassinRec =
+                JobVisualProfile.applyWeaponWeightFollowThrough("assassin", clip, base, 15.5, false);
+        assertTrue(assassinRec.bone("weapon").rot().x() < -2.0f);
+
+        // Mage / Priest / Hunter subtle positive arc/recoil settle
+        assertTrue(JobVisualProfile.applyWeaponWeightFollowThrough("mage", clip, base, 15.5, false).bone("weapon").rot().x() > 1.5f);
+        assertTrue(JobVisualProfile.applyWeaponWeightFollowThrough("priest", clip, base, 15.5, false).bone("weapon").rot().x() > 1.5f);
+        assertTrue(JobVisualProfile.applyWeaponWeightFollowThrough("hunter", clip, base, 15.5, false).bone("weapon").rot().x() > 1.5f);
+    }
+
+    @Test
+    void firstPersonFeelDeltaIsBoundedJobTunedAndZeroUnderReduceMotion() {
+        assertEquals(
+                FirstPersonFeelDelta.ZERO,
+                JobVisualProfile.computeFirstPersonFeel("warrior", 1.2f, 0.8f, 1.0f, 0.7f, true, 0.045f, true));
+
+        FirstPersonFeelDelta warriorStrafe =
+                JobVisualProfile.computeFirstPersonFeel("warrior", 0.0f, 0.0f, 1.0f, 0.0f, false, 0.0f, false);
+        FirstPersonFeelDelta mageStrafe =
+                JobVisualProfile.computeFirstPersonFeel("mage", 0.0f, 0.0f, 1.0f, 0.0f, false, 0.0f, false);
+        assertTrue(Math.abs(warriorStrafe.rzDeg()) <= 2.2f);
+        assertTrue(Math.abs(warriorStrafe.rzDeg()) > Math.abs(mageStrafe.rzDeg()));
+
+        FirstPersonFeelDelta landing =
+                JobVisualProfile.computeFirstPersonFeel("warrior", 0.0f, 0.0f, 0.0f, 1.0f, false, 0.0f, false);
+        assertTrue(landing.ty() < -0.01f && landing.rxDeg() < -1.0f);
+
+        FirstPersonFeelDelta hitstopBite =
+                JobVisualProfile.computeFirstPersonFeel("assassin", 0.0f, 0.0f, 0.0f, 0.0f, true, 0.045f, false);
+        assertTrue(Math.abs(hitstopBite.tx()) <= 0.0091f && Math.abs(hitstopBite.tx()) > 0.005f);
+        assertTrue(Math.abs(hitstopBite.tz()) <= 0.0091f && hitstopBite.tz() < 0.0f);
+        assertTrue(Math.abs(hitstopBite.rxDeg()) <= 1.41f && Math.abs(hitstopBite.rxDeg()) > 0.5f);
+
+        FirstPersonFeelDelta extreme =
+                JobVisualProfile.computeFirstPersonFeel(
+                        "warrior", Float.NaN, 99.0f, -99.0f, 99.0f, true, 99.0f, false);
+        assertTrue(Float.isFinite(extreme.tx()) && Float.isFinite(extreme.ty()) && Float.isFinite(extreme.tz()));
+        assertTrue(Float.isFinite(extreme.rxDeg()) && Float.isFinite(extreme.ryDeg()) && Float.isFinite(extreme.rzDeg()));
+        assertTrue(Math.abs(extreme.rzDeg()) <= 2.2f);
     }
 
     private static void assertFiniteVec(Vec3f v) {

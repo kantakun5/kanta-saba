@@ -268,6 +268,7 @@ public final class ElementalReactionService {
                 world.playSound(at, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8f, 1.5f);
             }
         }
+        CombatSkillVfxEffects.playReactionChime(attacker, at);
         if (attacker != null && attacker.isOnline()) {
             String extra =
                     reaction.soulRefund() > 0
