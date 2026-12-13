@@ -63,16 +63,17 @@ final class KomaBattleSession {
     private final Set<UUID> classicPreferredViewers = ConcurrentHashMap.newKeySet();
     private final Deque<ContestedBattle> pendingBattles = new ArrayDeque<>();
 
-    private KomaGuiHolder.ScreenMode mode = KomaGuiHolder.ScreenMode.SELECTING;
+    private final long startedAtMs;
+    private volatile KomaGuiHolder.ScreenMode mode = KomaGuiHolder.ScreenMode.SELECTING;
     private int totalPhaseSeconds;
-    private int remainingSeconds;
+    private volatile int remainingSeconds;
     private ContestedBattle currentBattle;
-    private int battleFrame;
+    private volatile int battleFrame;
     private int battleIndex;
     private int totalBattlesInRound;
     private long battleStartedMs;
     private long battleSeed;
-    private boolean finished;
+    private volatile boolean finished;
 
     private BukkitTask secondTimerTask;
     private BukkitTask animTask;
@@ -120,6 +121,7 @@ final class KomaBattleSession {
         for (KomaEntry e : request.entries()) {
             entriesById.put(e.id(), e);
         }
+        this.startedAtMs = Math.max(0L, System.currentTimeMillis());
         this.totalPhaseSeconds = request.selectSeconds();
         this.remainingSeconds = request.selectSeconds();
     }
@@ -156,6 +158,33 @@ final class KomaBattleSession {
 
     KomaGuiHolder.ScreenMode mode() {
         return mode;
+    }
+
+    boolean isFinished() {
+        return finished;
+    }
+
+    KomaBattleService.ActiveBattleSummary toSummary() {
+        long nowMs = Math.max(startedAtMs, System.currentTimeMillis());
+        KomaGuiHolder.ScreenMode snapshotMode = mode;
+        long remainingMs =
+                switch (snapshotMode) {
+                    case SELECTING, RESELECTING -> Math.max(0, remainingSeconds) * 1000L;
+                    case ANIMATING_BATTLE ->
+                            Math.max(
+                                    0L,
+                                    (long) (TOTAL_BATTLE_FRAMES - Math.min(battleFrame, TOTAL_BATTLE_FRAMES))
+                                            * BATTLE_ANIM_TICK_INTERVAL
+                                            * 50L);
+                    case RESULT -> 0L;
+                };
+        long expiresAtMs = Math.max(startedAtMs, nowMs + remainingMs);
+        return new KomaBattleService.ActiveBattleSummary(
+                request.encounterId(),
+                KomaWireCodec.stripSectionColors(request.title()),
+                startedAtMs,
+                expiresAtMs,
+                List.copyOf(participantsById.keySet()));
     }
 
     boolean hasParticipant(UUID playerId) {

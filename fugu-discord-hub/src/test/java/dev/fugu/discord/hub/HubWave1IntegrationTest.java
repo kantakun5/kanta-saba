@@ -647,6 +647,17 @@ class HubWave1IntegrationTest {
         assertEquals(
                 Optional.empty(),
                 FuguDiscordHubPlugin.validateEmojiGuildIdWarning("18446744073709551615"));
+
+        Optional<String> identityWarning = FuguDiscordHubPlugin.validateIdentityGuildIdWarning(badId);
+        assertTrue(identityWarning.isPresent());
+        assertFalse(identityWarning.get().contains(badId));
+        assertEquals(
+                "identity-guild-id is malformed; identity guild checks will fail-closed (UNAVAILABLE)",
+                identityWarning.get());
+        assertEquals(Optional.empty(), FuguDiscordHubPlugin.validateIdentityGuildIdWarning(""));
+        assertEquals(
+                Optional.empty(),
+                FuguDiscordHubPlugin.validateIdentityGuildIdWarning("18446744073709551615"));
     }
 
     @Test

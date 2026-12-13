@@ -1,6 +1,7 @@
 package dev.fugu.mob;
 
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import net.kyori.adventure.text.Component;
@@ -60,6 +61,11 @@ public final class RainbowMobHandler {
 
     NamespacedKey rainbowKey() {
         return rainbowKey;
+    }
+
+    /** Returns an immutable snapshot of currently active rainbow mob UUIDs. */
+    public Set<UUID> activeRainbowMobIds() {
+        return Set.copyOf(colorTasks.keySet());
     }
 
     void apply(LivingEntity mob) {

@@ -13,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
@@ -465,6 +466,51 @@ public final class RaidRunService {
 
     public int participantCount() {
         return session.participantCount();
+    }
+
+    public record RaidMapSnapshot(
+            String runId,
+            String stateName,
+            String tierName,
+            String worldName,
+            int participantCount,
+            long startedAtMs,
+            long expiresAtMs) {}
+
+    public Optional<RaidMapSnapshot> mapSnapshot() {
+        if (shuttingDown) {
+            return Optional.empty();
+        }
+        RaidRunSession.ActiveRunSnapshot snap = session.activeRunSnapshot(System.nanoTime());
+        if (snap.state() != RaidRunState.ACTIVE) {
+            return Optional.empty();
+        }
+        String runId = snap.runId();
+        if (runId == null || runId.isBlank()) {
+            return Optional.empty();
+        }
+        RaidTier tier = snap.tier();
+        String tierName = tier != null ? tier.displayName() : RaidTier.TIER_1.displayName();
+        String worldName = config.worldName();
+        int count = Math.max(0, snap.participantCount());
+        long nowMs = System.currentTimeMillis();
+        long remainingMs = Math.max(0L, snap.remainingSeconds() * 1000L);
+        long rawStart = snap.startedAtEpochMs();
+        long startedAtMs = rawStart > 0L ? rawStart : nowMs;
+        long expiresAtMs = Math.max(startedAtMs, nowMs + remainingMs);
+        return Optional.of(
+                new RaidMapSnapshot(
+                        runId,
+                        snap.state().name(),
+                        tierName,
+                        worldName,
+                        count,
+                        startedAtMs,
+                        expiresAtMs));
+    }
+
+    RaidRunSession sessionForTest() {
+        return session;
     }
 
     public boolean isActiveParticipant(UUID uuid) {

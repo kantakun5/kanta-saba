@@ -25,6 +25,7 @@ import org.bukkit.entity.Player;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -63,8 +64,9 @@ public final class PlaybackManager {
     private volatile JukeboxPacketSender packetSender;
 
     private final SyncListenService syncListenService = new SyncListenService();
-    private final Map<UUID, PlaybackSession> sessionsByInstance = new LinkedHashMap<>();
-    private final Map<String, UUID> instanceBySessionId = new HashMap<>();
+    private final Map<UUID, PlaybackSession> sessionsByInstance =
+            Collections.synchronizedMap(new LinkedHashMap<>());
+    private final Map<String, UUID> instanceBySessionId = new ConcurrentHashMap<>();
     private final Set<UUID> companionHelloPlayers = ConcurrentHashMap.newKeySet();
     private final ThreadLocal<Boolean> checkingSenderHello = ThreadLocal.withInitial(() -> false);
     private final Map<String, Set<UUID>> nonModNotifiedBySession = new HashMap<>();
@@ -147,7 +149,9 @@ public final class PlaybackManager {
     }
 
     public Collection<PlaybackSession> activeSessions() {
-        return List.copyOf(sessionsByInstance.values());
+        synchronized (sessionsByInstance) {
+            return List.copyOf(sessionsByInstance.values());
+        }
     }
 
     public Optional<PlaybackSession> findByInstance(UUID instanceId) {
@@ -156,13 +160,25 @@ public final class PlaybackManager {
 
     public Optional<PlaybackSession> findBySessionId(String sessionId) {
         if (sessionId == null) return Optional.empty();
-        UUID instId = instanceBySessionId.get(sessionId);
-        return instId == null ? Optional.empty() : Optional.ofNullable(sessionsByInstance.get(instId));
+        synchronized (sessionsByInstance) {
+            UUID instId = instanceBySessionId.get(sessionId);
+            if (instId == null) {
+                return Optional.empty();
+            }
+            PlaybackSession session = sessionsByInstance.get(instId);
+            return (session != null && sessionId.equals(session.sessionId()))
+                    ? Optional.of(session)
+                    : Optional.empty();
+        }
+    }
+
+    public Optional<PlaybackSession> findSessionById(String sessionId) {
+        return findBySessionId(sessionId);
     }
 
     public Optional<PlaybackSession> findByOwner(UUID ownerUuid) {
         if (ownerUuid == null) return Optional.empty();
-        for (PlaybackSession s : sessionsByInstance.values()) {
+        for (PlaybackSession s : activeSessions()) {
             if (s.ownerUuid().equals(ownerUuid)) {
                 return Optional.of(s);
             }
@@ -177,7 +193,7 @@ public final class PlaybackManager {
             PlaybackSession s = sessionsByInstance.get(inst.get().instanceId());
             if (s != null) return Optional.of(s);
         }
-        for (PlaybackSession s : sessionsByInstance.values()) {
+        for (PlaybackSession s : activeSessions()) {
             if (s.mode() != PlaybackSession.Mode.BACKPACK && key.equals(s.blockKey())) {
                 return Optional.of(s);
             }
@@ -200,7 +216,7 @@ public final class PlaybackManager {
             return true;
         }
         Optional<UUID> syncHost = syncListenService.getHost(playerUuid);
-        for (PlaybackSession s : sessionsByInstance.values()) {
+        for (PlaybackSession s : activeSessions()) {
             if (!coverHash.equals(s.coverHash())) {
                 continue;
             }
@@ -270,11 +286,16 @@ public final class PlaybackManager {
             stopSyncListen(actor.getUniqueId(), "自分の再生を開始したため同期聴取を終了しました");
         }
         long now = System.currentTimeMillis();
-        PlaybackSession existing = sessionsByInstance.get(inst.instanceId());
+        PlaybackSession existing;
+        synchronized (sessionsByInstance) {
+            existing = sessionsByInstance.remove(inst.instanceId());
+            if (existing != null) {
+                instanceBySessionId.remove(existing.sessionId(), inst.instanceId());
+            }
+        }
         if (existing != null) {
-            broadcastStop(existing);
-            instanceBySessionId.remove(existing.sessionId());
             nonModNotifiedBySession.remove(existing.sessionId());
+            broadcastStop(existing);
         }
 
         PlaybackSession.Mode mode = inst.state() == JukeboxRegistry.State.CARRIED
@@ -282,13 +303,16 @@ public final class PlaybackManager {
                 : PlaybackSession.Mode.PLACED;
         UUID worldUuid;
         String worldName;
+        String bukkitWorldName;
         double x;
         double y;
         double z;
         if (mode == PlaybackSession.Mode.BACKPACK) {
             Location loc = actor.getLocation();
-            worldUuid = loc.getWorld().getUID();
-            worldName = worldKeyString(loc.getWorld());
+            World w = loc.getWorld();
+            worldUuid = w.getUID();
+            worldName = worldKeyString(w);
+            bukkitWorldName = bukkitWorldNameString(w);
             x = loc.getX();
             y = loc.getY() + 1.0;
             z = loc.getZ();
@@ -299,6 +323,7 @@ public final class PlaybackManager {
             }
             worldUuid = inst.worldUuid();
             worldName = worldKeyString(w);
+            bukkitWorldName = bukkitWorldNameString(w);
             x = inst.blockX() + 0.5;
             y = inst.blockY() + 0.5;
             z = inst.blockZ() + 0.5;
@@ -326,6 +351,7 @@ public final class PlaybackManager {
                 mode,
                 worldUuid,
                 worldName,
+                bukkitWorldName,
                 x, y, z,
                 config.maxRangeMeters(),
                 track,
@@ -342,8 +368,13 @@ public final class PlaybackManager {
                 eqRev
         );
         session.setSyncSeq(syncListenService.nextSyncSeq());
-        sessionsByInstance.put(inst.instanceId(), session);
-        instanceBySessionId.put(sessionId, inst.instanceId());
+        synchronized (sessionsByInstance) {
+            PlaybackSession prev = sessionsByInstance.put(inst.instanceId(), session);
+            if (prev != null && !prev.sessionId().equals(session.sessionId())) {
+                instanceBySessionId.remove(prev.sessionId(), inst.instanceId());
+            }
+            instanceBySessionId.put(sessionId, inst.instanceId());
+        }
         persistPlaybackSnapshotQuietly(inst.instanceId(), track.trackId(), albumId, queueIndex, initialPosMs, paused);
         syncListenersForSession(session, now, true);
         refreshSyncSpatialStatesForSession(session);
@@ -424,9 +455,12 @@ public final class PlaybackManager {
 
     public void stopSession(UUID instanceId) {
         if (instanceId == null) return;
-        PlaybackSession session = sessionsByInstance.remove(instanceId);
-        if (session == null) return;
-        instanceBySessionId.remove(session.sessionId());
+        PlaybackSession session;
+        synchronized (sessionsByInstance) {
+            session = sessionsByInstance.remove(instanceId);
+            if (session == null) return;
+            instanceBySessionId.remove(session.sessionId(), instanceId);
+        }
         nonModNotifiedBySession.remove(session.sessionId());
         if (session.mode() == PlaybackSession.Mode.PLACED || session.mode() == PlaybackSession.Mode.VANILLA_DISC) {
             long nextEpoch = discCoordinator.onCustomPlayStop(session.blockKey());
@@ -442,7 +476,7 @@ public final class PlaybackManager {
 
     public void stopAllInChunk(UUID worldUuid, int chunkX, int chunkZ) {
         List<UUID> toStop = new ArrayList<>();
-        for (PlaybackSession s : sessionsByInstance.values()) {
+        for (PlaybackSession s : activeSessions()) {
             if (s.mode() != PlaybackSession.Mode.BACKPACK
                     && worldUuid.equals(s.worldUuid())
                     && (((int) Math.floor(s.x())) >> 4) == chunkX
@@ -453,10 +487,15 @@ public final class PlaybackManager {
         long now = System.currentTimeMillis();
         Set<UUID> stoppedOwners = new HashSet<>();
         for (UUID id : toStop) {
-            PlaybackSession s = sessionsByInstance.remove(id);
+            PlaybackSession s;
+            synchronized (sessionsByInstance) {
+                s = sessionsByInstance.remove(id);
+                if (s != null) {
+                    instanceBySessionId.remove(s.sessionId(), id);
+                }
+            }
             if (s != null) {
                 stoppedOwners.add(s.ownerUuid());
-                instanceBySessionId.remove(s.sessionId());
                 nonModNotifiedBySession.remove(s.sessionId());
                 persistSessionSnapshot(s, now);
                 broadcastStop(s);
@@ -477,8 +516,17 @@ public final class PlaybackManager {
             discCoordinator.onCustomPlayStop(session.blockKey());
         }
         Location loc = carrier.getLocation();
-        session.setMode(PlaybackSession.Mode.BACKPACK);
-        session.updateLocation(loc.getWorld().getUID(), worldKeyString(loc.getWorld()), loc.getX(), loc.getY() + 1.0, loc.getZ());
+        World w = loc.getWorld();
+        UUID worldUuid = w != null ? w.getUID() : session.worldUuid();
+        session.transitionModeAndLocation(
+                PlaybackSession.Mode.BACKPACK,
+                worldUuid,
+                worldKeyString(w),
+                bukkitWorldNameString(w),
+                loc.getX(),
+                loc.getY() + 1.0,
+                loc.getZ()
+        );
         session.setSyncSeq(syncListenService.nextSyncSeq());
         long now = System.currentTimeMillis();
         pushUpsertToAllListeners(session, now);
@@ -488,8 +536,15 @@ public final class PlaybackManager {
         PlaybackSession session = sessionsByInstance.get(instanceId);
         if (session == null || pos == null) return;
         World w = lookupWorld(pos.worldUuid());
-        session.setMode(PlaybackSession.Mode.PLACED);
-        session.updateLocation(pos.worldUuid(), worldKeyString(w), pos.x() + 0.5, pos.y() + 0.5, pos.z() + 0.5);
+        session.transitionModeAndLocation(
+                PlaybackSession.Mode.PLACED,
+                pos.worldUuid(),
+                worldKeyString(w),
+                bukkitWorldNameString(w),
+                pos.x() + 0.5,
+                pos.y() + 0.5,
+                pos.z() + 0.5
+        );
         session.setSyncSeq(syncListenService.nextSyncSeq());
         long now = System.currentTimeMillis();
         if (session.track() != null) {
@@ -515,11 +570,16 @@ public final class PlaybackManager {
         if (instId == null) {
             return;
         }
-        PlaybackSession existing = sessionsByInstance.get(instId);
+        PlaybackSession existing;
+        synchronized (sessionsByInstance) {
+            existing = sessionsByInstance.remove(instId);
+            if (existing != null) {
+                instanceBySessionId.remove(existing.sessionId(), instId);
+            }
+        }
         if (existing != null) {
-            broadcastStop(existing);
-            instanceBySessionId.remove(existing.sessionId());
             nonModNotifiedBySession.remove(existing.sessionId());
+            broadcastStop(existing);
         }
         BlockKey key = action.key();
         World w = lookupWorld(key.worldUuid());
@@ -535,6 +595,7 @@ public final class PlaybackManager {
                 PlaybackSession.Mode.VANILLA_DISC,
                 key.worldUuid(),
                 worldKeyString(w),
+                bukkitWorldNameString(w),
                 key.x() + 0.5, key.y() + 0.5, key.z() + 0.5,
                 config.maxRangeMeters(),
                 null,
@@ -550,8 +611,13 @@ public final class PlaybackManager {
                 ownerSettings.eq().activeOwnProfile(),
                 ownerSettings.eq().revision()
         );
-        sessionsByInstance.put(instId, discSession);
-        instanceBySessionId.put(sessionId, instId);
+        synchronized (sessionsByInstance) {
+            PlaybackSession prev = sessionsByInstance.put(instId, discSession);
+            if (prev != null && !prev.sessionId().equals(discSession.sessionId())) {
+                instanceBySessionId.remove(prev.sessionId(), instId);
+            }
+            instanceBySessionId.put(sessionId, instId);
+        }
         clearSyncListenersForHost(ownerUuid, "ホストがバニラレコードへ切り替えたため同期聴取を終了しました");
         syncListenersForSession(discSession, nowMs, true);
     }
@@ -563,9 +629,14 @@ public final class PlaybackManager {
             Optional<TrackMeta> trackOpt = libraryStore.getTrack(snap.ownerUuid(), snap.trackId());
             if (instOpt.isPresent() && trackOpt.isPresent()
                     && instOpt.get().state() == JukeboxRegistry.State.PLACED) {
-                PlaybackSession prev = sessionsByInstance.remove(snap.instanceId());
+                PlaybackSession prev;
+                synchronized (sessionsByInstance) {
+                    prev = sessionsByInstance.remove(snap.instanceId());
+                    if (prev != null) {
+                        instanceBySessionId.remove(prev.sessionId(), snap.instanceId());
+                    }
+                }
                 if (prev != null) {
-                    instanceBySessionId.remove(prev.sessionId());
                     broadcastStop(prev);
                 }
                 List<TrackMeta> queue = (snap.albumId() != null && !snap.albumId().isEmpty())
@@ -583,6 +654,7 @@ public final class PlaybackManager {
                         PlaybackSession.Mode.PLACED,
                         action.key().worldUuid(),
                         worldKeyString(w),
+                        bukkitWorldNameString(w),
                         action.key().x() + 0.5, action.key().y() + 0.5, action.key().z() + 0.5,
                         config.maxRangeMeters(),
                         trackOpt.get(),
@@ -599,16 +671,26 @@ public final class PlaybackManager {
                         ownerSettings.eq().revision()
                 );
                 resumed.setSyncSeq(syncListenService.nextSyncSeq());
-                sessionsByInstance.put(snap.instanceId(), resumed);
-                instanceBySessionId.put(sessionId, snap.instanceId());
+                synchronized (sessionsByInstance) {
+                    PlaybackSession replaced = sessionsByInstance.put(snap.instanceId(), resumed);
+                    if (replaced != null && !replaced.sessionId().equals(resumed.sessionId())) {
+                        instanceBySessionId.remove(replaced.sessionId(), snap.instanceId());
+                    }
+                    instanceBySessionId.put(sessionId, snap.instanceId());
+                }
                 syncListenersForSession(resumed, nowMs, true);
                 return;
             }
         }
         if (action.type() == VanillaDiscCoordinator.ActionType.STOP_TO_IDLE && action.instanceId() != null) {
-            PlaybackSession prev = sessionsByInstance.remove(action.instanceId());
+            PlaybackSession prev;
+            synchronized (sessionsByInstance) {
+                prev = sessionsByInstance.remove(action.instanceId());
+                if (prev != null) {
+                    instanceBySessionId.remove(prev.sessionId(), action.instanceId());
+                }
+            }
             if (prev != null) {
-                instanceBySessionId.remove(prev.sessionId());
                 nonModNotifiedBySession.remove(prev.sessionId());
                 prev.setInterruptEpoch(action.interruptEpoch());
                 broadcastStop(prev);
@@ -623,7 +705,7 @@ public final class PlaybackManager {
     public void onOwnerEqChanged(UUID ownerUuid, PlayerEqState newEq) {
         long now = System.currentTimeMillis();
         EqProfile active = newEq.activeOwnProfile();
-        for (PlaybackSession s : sessionsByInstance.values()) {
+        for (PlaybackSession s : activeSessions()) {
             if (s.ownerUuid().equals(ownerUuid)) {
                 s.updateEmitterEq(active, newEq.revision());
                 s.setSyncSeq(syncListenService.nextSyncSeq());
@@ -634,7 +716,7 @@ public final class PlaybackManager {
 
     public void onTrackCoverUpdated(UUID ownerUuid, TrackMeta updatedTrack) {
         long now = System.currentTimeMillis();
-        for (PlaybackSession s : sessionsByInstance.values()) {
+        for (PlaybackSession s : activeSessions()) {
             if (s.ownerUuid().equals(ownerUuid) && s.track() != null
                     && s.track().trackId().equals(updatedTrack.trackId())) {
                 s.setTrack(updatedTrack);
@@ -727,7 +809,7 @@ public final class PlaybackManager {
             lastSpatialModeByListener.remove(playerUuid);
             clearSyncListenersForHost(playerUuid, "ホストがログアウトしたため同期聴取を終了しました");
         }
-        for (PlaybackSession s : sessionsByInstance.values()) {
+        for (PlaybackSession s : activeSessions()) {
             s.listenersMap().remove(playerUuid);
         }
         rosterService.remove(playerUuid);
@@ -740,7 +822,7 @@ public final class PlaybackManager {
         companionHelloPlayers.add(player.getUniqueId());
         hologramService.syncVisibilityForPlayer(player, true);
         long now = System.currentTimeMillis();
-        for (PlaybackSession s : sessionsByInstance.values()) {
+        for (PlaybackSession s : activeSessions()) {
             if (isSyncBoundToSession(player.getUniqueId(), s) || isPlayerInRange(player, s)) {
                 s.listenersMap().put(player.getUniqueId(), now);
                 sendSessionUpsert(player, s, now);
@@ -785,14 +867,16 @@ public final class PlaybackManager {
 
     public void shutdown() {
         long now = System.currentTimeMillis();
-        for (PlaybackSession s : new ArrayList<>(sessionsByInstance.values())) {
+        for (PlaybackSession s : activeSessions()) {
             persistSessionSnapshot(s, now);
             broadcastStop(s);
         }
         syncListenService.clear();
         lastSpatialModeByListener.clear();
-        sessionsByInstance.clear();
-        instanceBySessionId.clear();
+        synchronized (sessionsByInstance) {
+            sessionsByInstance.clear();
+            instanceBySessionId.clear();
+        }
         nonModNotifiedBySession.clear();
         companionHelloPlayers.clear();
         rosterService.clear();
@@ -803,7 +887,7 @@ public final class PlaybackManager {
      * Main-thread 10Hz heartbeat (every 2 server ticks).
      */
     public void tickHeadbang20Hz() {
-        headbangService.tickMainThread(sessionsByInstance.values(), System.currentTimeMillis());
+        headbangService.tickMainThread(activeSessions(), System.currentTimeMillis());
     }
 
     public void tick10Hz() {
@@ -816,7 +900,7 @@ public final class PlaybackManager {
         }
 
         // 2. Update backpack positions, check track endings, update listeners, tokens, VizBundle, holograms
-        List<PlaybackSession> snapshot = new ArrayList<>(sessionsByInstance.values());
+        Collection<PlaybackSession> snapshot = activeSessions();
         for (PlaybackSession s : snapshot) {
             if (!sessionsByInstance.containsKey(s.instanceId())) {
                 continue;
@@ -829,7 +913,15 @@ public final class PlaybackManager {
                     continue;
                 }
                 Location loc = carrier.getLocation();
-                s.updateLocation(loc.getWorld().getUID(), worldKeyString(loc.getWorld()), loc.getX(), loc.getY() + 1.0, loc.getZ());
+                World w = loc.getWorld();
+                s.updateLocation(
+                        w != null ? w.getUID() : s.worldUuid(),
+                        worldKeyString(w),
+                        bukkitWorldNameString(w),
+                        loc.getX(),
+                        loc.getY() + 1.0,
+                        loc.getZ()
+                );
                 if ((tickCount & 1L) == 0L && s.movedSignificantlySinceBroadcast(0.25)) {
                     s.markLocationBroadcasted();
                     forcePositionSync = true;
@@ -918,7 +1010,7 @@ public final class PlaybackManager {
         long now = System.currentTimeMillis();
         // Mutual exclusion: stop ALL sessions owned by the listener (e.g. multiple placed jukeboxes)
         List<UUID> ownInstanceIds = new ArrayList<>();
-        for (PlaybackSession s : sessionsByInstance.values()) {
+        for (PlaybackSession s : activeSessions()) {
             if (listenerUuid.equals(s.ownerUuid())) {
                 ownInstanceIds.add(s.instanceId());
             }
@@ -928,7 +1020,7 @@ public final class PlaybackManager {
         }
         // Immediate cleanup when switching directly from previous host A to new host B
         if (prevHostUuid != null && !prevHostUuid.equals(res.effectiveHostUuid())) {
-            for (PlaybackSession s : sessionsByInstance.values()) {
+            for (PlaybackSession s : activeSessions()) {
                 if (prevHostUuid.equals(s.ownerUuid()) && s.listenersMap().remove(listenerUuid) != null) {
                     if (isPlayerInRange(listener, s)) {
                         sendSessionUpsert(listener, s, now);
@@ -969,7 +1061,7 @@ public final class PlaybackManager {
         }
         Player p = lookupOnlinePlayer(listenerUuid);
         if (stopped.previousHostUuid() != null) {
-            for (PlaybackSession s : sessionsByInstance.values()) {
+            for (PlaybackSession s : activeSessions()) {
                 if (stopped.previousHostUuid().equals(s.ownerUuid()) && s.listenersMap().remove(listenerUuid) != null) {
                     if (p != null && p.isOnline()) {
                         sendSessionStop(p, s);
@@ -1002,7 +1094,7 @@ public final class PlaybackManager {
         for (UUID listenerId : removed) {
             lastSpatialModeByListener.remove(listenerId);
             Player p = lookupOnlinePlayer(listenerId);
-            for (PlaybackSession s : sessionsByInstance.values()) {
+            for (PlaybackSession s : activeSessions()) {
                 if (hostUuid.equals(s.ownerUuid()) && s.listenersMap().remove(listenerId) != null) {
                     if (p != null && p.isOnline()) {
                         sendSessionStop(p, s);
@@ -1035,7 +1127,7 @@ public final class PlaybackManager {
         if (ownerUuid == null) {
             return null;
         }
-        for (PlaybackSession s : sessionsByInstance.values()) {
+        for (PlaybackSession s : activeSessions()) {
             if (s.ownerUuid().equals(ownerUuid) && s.mode() != PlaybackSession.Mode.VANILLA_DISC && s.track() != null) {
                 return s;
             }
@@ -1367,8 +1459,13 @@ public final class PlaybackManager {
     }
 
     void putSessionForTesting(PlaybackSession session) {
-        sessionsByInstance.put(session.instanceId(), session);
-        instanceBySessionId.put(session.sessionId(), session.instanceId());
+        synchronized (sessionsByInstance) {
+            PlaybackSession prev = sessionsByInstance.put(session.instanceId(), session);
+            if (prev != null && !prev.sessionId().equals(session.sessionId())) {
+                instanceBySessionId.remove(prev.sessionId(), session.instanceId());
+            }
+            instanceBySessionId.put(session.sessionId(), session.instanceId());
+        }
     }
 
     public static String worldKeyString(World world) {
@@ -1377,6 +1474,14 @@ public final class PlaybackManager {
         }
         NamespacedKey key = world.getKey();
         return key != null ? key.asString() : world.getName();
+    }
+
+    public static String bukkitWorldNameString(World world) {
+        if (world == null) {
+            return "";
+        }
+        String name = world.getName();
+        return name != null ? name : "";
     }
 
     void sendSessionUpsert(Player recipient, PlaybackSession s, long nowMs) {
@@ -1579,7 +1684,7 @@ public final class PlaybackManager {
         if (sender == null || !sender.hasCompletedHello(player.getUniqueId())) return;
         Location loc = player.getLocation();
         List<Map<String, Object>> entries = new ArrayList<>();
-        List<PlaybackSession> sorted = new ArrayList<>(sessionsByInstance.values());
+        List<PlaybackSession> sorted = new ArrayList<>(activeSessions());
         sorted.sort(Comparator.comparingDouble(s -> distanceSq(loc, s)));
         for (PlaybackSession s : sorted) {
             if (entries.size() >= MAX_NEARBY_ENTRIES) break;
@@ -1608,7 +1713,7 @@ public final class PlaybackManager {
         Location loc = player.getLocation();
         PlaybackSession best = null;
         double bestDistSq = Double.MAX_VALUE;
-        for (PlaybackSession s : sessionsByInstance.values()) {
+        for (PlaybackSession s : activeSessions()) {
             if (!loc.getWorld().getUID().equals(s.worldUuid())) continue;
             double dSq = distanceSq(loc, s);
             if (dSq <= s.maxRange() * s.maxRange() && dSq < bestDistSq) {
