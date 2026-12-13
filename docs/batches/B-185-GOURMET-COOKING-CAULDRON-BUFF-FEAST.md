@@ -1,119 +1,125 @@
-# B-185: グルメ料理＆大釜クッキング・バフ飯・レシピ図鑑・シェア食卓（`fugu-cooking` 新設）
+# B-185: グルメ料理＆ポイポイ大釜・マウス振りフライパン・AI創作レシピ・3D農業＆シェア食卓（Stage 1: コア統合）
 
 作成: 2026-12-06  
-状態: **計画**（独立セッション着手用・数値提案あり／実装前にユーザー確認）  
-対象モジュール: **`fugu-cooking` 新設単独**（他稼働レーンと完全ゼロ競合・`settings.gradle.kts` への 1 行追加はマージ時に統合）  
-推奨ブランチ / worktree: `feat/b185-gourmet-cooking` / `wt-b185-cooking`  
-推奨レーン ID: `ses-b185-cooking`
+更新: 2026-12-13（Stage 1 最新 `main` 適合・`B-219` 統合リソパ委譲・`B-222` 基準監査是正・横断保護反映）  
+状態: **実装中**（`wt-b185-cooking` にて Wave 1〜5 コア実装・単体 55 件＆実機 2 連続 PASS 済 → Wave 6 最新 `main` 適合を経て先行統合）  
+対象モジュール:
+- **`fugu-cooking`**（新設 `#45`）
+- **`fugu-minion-bridge`**（`MinionStackRules` における `fugu_cooking:*` 自動売却保護のみ）
+- **`fugu-villager-bridge`**（`TraderEnchantments` における `fugu_cooking:*` 誤売却・転売封鎖のみ）
+- `main` マージ時のみ最小反映: `settings.gradle.kts`, `distribution/scripts/stage-prod-26.2.ps1`
+
+作業ブランチ / worktree: `feat/b185-gourmet-cooking` / `fugu-wt/wt-b185-cooking`  
+レーン ID: `ses-b185-cooking`  
+後続バッチ（Stage 2）: [B-240-COOKING-COMPANION-UI-AND-AI-DISH-VISUAL.md](B-240-COOKING-COMPANION-UI-AND-AI-DISH-VISUAL.md)（案C 石造り Companion 6 タブ専用 UI・AI 24×24＆3D ボクセル・自作 PNG・`/menu`＆`/kasegi`＆食料品商マロン統合）
 
 ---
 
 ## 1. ゴール / 非ゴール
 
 ### ゴール
-- 農業・畜産・釣り・モブ素材が全部活きる生活＋戦闘前準備コンテンツとして、完全独立プラグイン **`fugu-cooking`** を新設する。
-- 焚き火（または魂の焚き火）の上に置いた大釜（水入り）を**調理鍋**として使い、火加減タイミングミニゲーム付きで **30 種のオリジナル料理** を作れる体験を提供する。
-- 料理をブロック上に立体配置して**フレンドとシェア食いできる「大皿食卓」**と、**レシピ図鑑＆料理人ランク GUI（`/cook`）**を実装する。
+1. **完全独立プラグイン `fugu-cooking`（`FuguCooking.jar`・第 45 モジュール）と 3D アセット（106 モデル、`fugu_cooking:*`、`pack_format 88`）の本流統合**:
+   - `wt-b185-cooking` で実装・単体 55 件 PASS・実機ライブ 2 連続 PASS 済みの料理コア基盤を、最新 `main`（`B-219`〜`B-222`・`B-236`〜`B-239` 反映後）と完全整合させて先行統合する。
+   - `wt-b185-cooking` 上に残っている未完成の Phase 2 WIP 差分（`CookingConfig.VisualConfig` / `CookingKeys.VISUAL_ID` / `config.yml` `ai.visual.*` / 旧未追跡 `B-214-*.md`）は Stage 2（`B-240`）側へ分離退避し、Stage 1 をクリーンに完結させる。
+2. **自給自足ループ（3D 作物 6 種＋採取/討伐/自作素材 6 種）**:
+   - 耕地で 4 段階成長する 3D カスタム作物 6 種（稲・トマト・たまねぎ・唐辛子・茶葉・ハーブ、骨粉対応・種ドロップ）＋素材 6 種（和牛サーロイン・豚骨ベーコン・岩塩・だし昆布・香りトリュフ・熟成チーズ）により全 30 種レシピを 100% 自給自足可能にする。
+3. **2 大調理アクション体験**:
+   - **BotW 風ポイポイ大釜**: 点火した焚き火（または魂の焚き火）上の水入り大釜へ食材を投げ込み／右クリック投入し、水面に浮かぶ 3D 具材＋湯気＆火加減タイミングミニゲームで調理する（`B-199` 専用 3D 錬金炉と完全非競合）。
+   - **マウス振り 3D 鉄フライパン**: 焚き火上に 3D 鉄フライパンを設置し、「▲ 上に振れ！」の合図で視点ピッチを上振り（クリック補助対応）すると具材が空中一回転＋フランベ炎で調理される。
+4. **`B-184` 釣り完全ソフト連携**:
+   - `fugu_fishing:*` PDC をゼロ依存で読み取り、全 35 種カスタム魚のレア度・100cm 超大物・釣り人銘・優遇魚ボーナス・溶岩魚（火炎耐性）／エンド魚（暗視＋落下軽減）／伝説魚 2 種（★★★確定・全体告知・隠し称号）を反映する。Epic/Legendary 魚の誤調理防止確認ガードを備える。
+5. **定番 30 種 × AI 無限創作レシピ帳（`sarashina3-nano`）**:
+   - 定番 30 種（5 カテゴリ×6 種）に加え、定番外の組み合わせは調理中 5 秒の裏で `sarashina3-nano` が即席レシピ（料理名・食レポ・相性 1〜5・3D 器種別）を非同期生成し SQLite `ai_recipes` へ永続キャッシュ（2 回目以降 0ms・初代考案者クレジット・オフライン時は決定論ローカル生成フォールバック、ゲテモノは「珍味」）。
+6. **戦闘前バフ飯（1 枠制）＆食べ進み 3D シェア食卓**:
+   - 料理バフ 1 枠制＋上位ポーション/ビーコン保護、持続 3〜10 分。大皿設置（1 人 4 皿、6〜8 回取り分け）は残量に応じて 3D 盛り付け段階（`full -> mid -> low`）が変化し、2 人以上共有で「乾杯！団らんボーナス（+2 分）」が付与される。
+7. **Wave 6 最新 `main` 適合＆`B-222` 基準ハードニング（必須ゲート）**:
+   - **`B-219` 統合リソースパック単一ホスト委譲**: `CookingResourcePackService` を `UnifiedResourcePackService`（`fugu-core-api`）委譲に対応させ、`FuguUnifiedPack.zip`（単一ポート `8165/8265/8365`）へ `distribution/resourcepack/fugu-cooking` を自動統合して重複 HTTP 起動＆二重 `addResourcePack` を抑止する。
+   - **`B-222 Pair 5` 型 DB スレッド競合・デッドロック防止**: `CookingEconomy.checkAndClaimMilestonesAsync` の完了コールバックが `fugu-sqlite-writer` スレッド上で `CookingDatabase` ロックを取得しないよう非同期分離し、メインスレッドの設置/取り分け永続化もメモリ即時反映＋非同期単一ライタ（停止時 `flush` 待機）へ整える。
+   - **`B222-D021` 型 領域・闘技場設置ガード**: シェア食卓・鉄フライパン・3D 作物の設置時に `fugu_raid*` と **`fugu_hunt_arena`（ハント闘技場）** を禁止し、対象座標へプレイヤー名義の `BlockPlaceEvent` 権限検査を通してキャンセル時は設置拒否（Fail-Closed）とする。
+   - **横断アイテム保護（`B222-D022` 先行対応）＆UI 文言修正**: `MinionStackRules` と `TraderEnchantments.hasBlockedCustomPdc` で `fugu_cooking:*` 名前空間を一括保護（ミニオン自動売却・NPC 誤売却を封鎖、フレンド間 `/trade` は許可維持）。`CookingGui.java` 内の内部 ID 表記 `優遇魚(B-184):` を `相性の良い魚:` へ修正する。
 
-### 非ゴール（このバッチでやらないこと）
-- `fugu-combat` / `fugu-raid` / `fugu-potions` / `fugu-command-hub` / `fugu-companion-*` / `fugu-villager-bridge` など他モジュールは編集しない。
-- 料理の店売り転売による無限コイン生成は禁止（料理は食べること・仲間へ配ること・図鑑コンプが主目的。NPC 転売ボーナスは付与しない）。
-- 本番サーバー（`C:\Users\12100f\Desktop\26.2 - コピー`）・`pins.json`・本番プレイヤーデータには触れない。
-- `companion-required: false` を厳守する。
+### 非ゴール（Stage 1 でやらないこと → Stage 2 `B-240` で実施）
+- `/cook` の案C 石造り Companion 6 タブ専用 UI（`FuguCookingScreen`）、AI 24×24 アイコン＆3D ボクセル対生成、自作 PNG アップロード、`/menu`・`/kasegi`・食料品商マロン連携はすべて次段階の **[B-240](B-240-COOKING-COMPANION-UI-AND-AI-DISH-VISUAL.md)** で実装する。
+- `fugu-companion-client` / `fugu-companion-fabric` / `fugu-command-hub` は本バッチでは一切編集しない（他並列レーンとの競合極小化）。
+- 本番サーバー（`[home]/Desktop/26.2 - コピー`）・`pins.json`・本番プレイヤーデータ・`secrets/`・`ai-worker/` には触れない。
+- 作業ブランチでは `docs/STATUS.md` と `docs/NEXT-CONTEXT.md` を編集しない（`merge` 統合時のみ更新）。
 
 ---
 
-## 2. 仕様案と数値テーブル（提案値：着手前にユーザー最終確認）
+## 2. 確定仕様＆数値テーブル（ユーザー確定済み）
 
-### 2.1 オリジナル料理カタログ（全 30 種・5 カテゴリ）
-| カテゴリ | 種類数 | 代表料理の例 | 主なバフ傾向 |
-|---|---:|---|---|
-| **和食・海鮮** | 6 種 | ふぐ刺し・特製海鮮丼・うな重・味噌汁・焼き鮭定食・鯛めし | 幸運・水中呼吸・再生・釣り/探索向け |
-| **麺・ガッツリ** | 6 種 | 特製ふぐラーメン・溶岩ステーキ・チーズバーガー・カツ丼・秘伝カレー・焼鳥盛り | 攻撃補助・体力増強・高満腹・戦闘前メシ |
-| **探索・作業メシ** | 6 種 | 鉱夫のシチュー・木こりのパンケーキ・ハチミツトースト・冒険者弁当・焼きリンゴパイ・きのこクリーム煮 | 採掘速度・移動速度・暗視・農業/建築向け |
-| **スイーツ・ドリンク** | 6 種 | 濃厚プリン・ベリータルト・黄金アップルジュース・抹茶パフェ・ホットココア・虹色ソーダ | 短時間スピード・跳躍・クールダウン軽減気分演出 |
-| **ごちそう大皿（シェア用）** | 6 種 | 魔王のフルコース・ふぐ鍋パーティー・ローストビーフ大皿・海鮮舟盛り・祝祭ケーキ・星屑アフタヌーンティー | ブロック設置で最大 6 人シェア食い可・長時間複合バフ |
-
-- **ソフト連携（`B-184` 釣り）**: レシピに魚を含む料理はバニラ魚で 100% 調理可能だが、材料に `fugu_fishing:fish_id` PDC 付きカスタム魚を使うと **品質スコア自動 +1 段階（最大 ★3）** ボーナス！
-
-### 2.2 調理鍋＆火加減ミニゲーム
-- **調理鍋の条件**: 下に点火中の `CAMPFIRE` または `SOUL_CAMPFIRE` がある水入り `WATER_CAULDRON` を **通常右クリック（非スニーク）** すると専用調理 GUI（27 枠）が開く（`SOUL_CAMPFIRE` は ★3 判定枠がわずかに広い）。※ `B-187`（禁断の錬金釜）との同時導入競合を避けるため、**スニーク右クリックは発火させず `B-187` へ譲る**。
-- **火加減ミニゲーム**:
-  - GUI でレシピ選択→材料消費して調理開始（約 5 秒）。湯気パーティクル＆ジュージュー効果音＋ActionBar の火加減バーで「ちょうど良い帯」に右クリック 2 回成功で品質アップ。
-  - **品質 3 段階**: ★1 並（効果 1.0x・時間 1.0x）／ ★2 上（効果 +1 段階上限内・時間 1.25x）／ ★3 極上（時間 1.5x＋満腹＆隠し満腹度最大＋特別パーティクル）。
-  - 失敗しても料理が消滅する焦げロストは無し（★1 並として必ず完成するストレスフリー設計）。
-  - `/cook toggle minigame` でミニゲーム簡略化（即時 ★1〜★2 ランダム調理）も選択可。
-
-### 2.3 料理バフの安全設計（既存戦闘・ポーションとのバランス）
-- **「満腹バフ（料理バフ）1 枠制」**: 料理を食べると直前の料理バフを上書きし、複数料理の無限重ね掛けを防止。
-- **効果上限キャップ（提案値）**: 攻撃系最大 `Strength I`、耐性系最大 `Resistance I`（無敵化防止）、採掘速度最大 `Haste II`、移動最大 `Speed II`、幸運最大 `Luck II`、持続時間 **3 分〜10 分**（★3 ごちそうで最大 10 分）。
-- **通常ポーション保護**: プレイヤーが既に高レベルなポーション（例：`fugu-potions` やビーコン等）を持っている場合、弱い料理バフで上書きせず高い方を維持する。
-
-### 2.4 シェア食卓（大皿設置・Display Entity）
-- ごちそう大皿 6 種（および ★3 料理）をスニーク＋右クリックでテーブルや床ブロックの上へ設置可能。
-- `ItemDisplay`（皿＆料理の立体表示）＋ `TextDisplay`（料理名・品質★・残り取り分け回数 `6/6`）を表示。
-- 他のプレイヤーも右クリックで 1 回ずつ取り分けて食べられる（同一プレイヤーの連続連打防止 3 秒 CD、食べきりで自動消滅＆空皿パーティクル）。
-- **上限・保護**: 1 人同時設置 **4 皿まで**、レイドワールド（`fugu_raid*`）設置禁止、非所有者破壊・爆発・ピストン・下ブロック破壊から保護、Shift+左クリックで未食（満タン時）回収可、`setPersistent(false)`＋PDC 管理＋`EntitiesLoadEvent` 再同期で残留 0。
-
-### 2.5 レシピ図鑑・料理人ランク・コンプ報酬（`/cook`）
-- 調理するたびに料理 XP を獲得し、料理人ランク **Lv1 見習い → Lv10 三ツ星シェフ** へ成長（Lv に応じて ★3 確率＆大皿取り分け回数 +1 ボーナス）。
-- **図鑑コンプ報酬（1 回限り・`CurrencyService`）**: 10 種発見（1,000 コイン）・20 種（3,000 コイン）・全 30 種（10,000 コイン）・全 30 種 ★3 達成（20,000 コイン＋称号「伝説の三ツ星シェフ」）。
-- **調味料ショップ（SINK・`/cook shop`）**: 秘伝のダシ（100 コイン）・特選スパイス（200 コイン）・金箔トッピング（500 コイン：★3 確定補助）等。
+| 項目 | 確定値 |
+|---|---|
+| **調理方式** | ポイポイ投入大釜（焚き火/魂の焚き火直上の水入り大釜・非スニーク）＋焚き火設置 3D 鉄フライパン（マウス上振り＋クリック補助） |
+| **3D リソースパック配信** | `distribution/resourcepack/fugu-cooking`（106 モデル・`pack_format 88`）を `build-unified-resourcepack.ps1` で **`FuguUnifiedPack.zip`** へ統合。`UnifiedResourcePackService` 稼働時は `FuguCore` 単一ホストへ委譲し、非稼働時のみ `FuguCooking3D.zip` 単独 HTTP フォールバック |
+| **作物 6 種** | 稲(`rice`)・トマト(`tomato`)・たまねぎ(`onion`)・唐辛子(`chili`)・茶葉(`tea_leaf`)・ハーブ(`herb`) — 耕地 4 段階 3D 成長・骨粉対応・種ドロップ |
+| **採取/討伐/自作素材 6 種** | 和牛サーロイン(牛/ムーシュルーム)・豚骨ベーコン(豚/ホグリン)・岩塩(石/銅鉱石)・だし昆布(昆布/海草)・香りトリュフ(キノコ/ポドゾル)・熟成チーズ(大釜:牛乳+岩塩) |
+| **バフ上限（1 枠制）** | 上位バフ保護付き。攻 I / 耐 I / 採掘 II / 移動 II / 幸運 II / 体力増強 I(+4HP) / 衝撃吸収 I / 火炎耐性 / 水中呼吸 / 暗視 / 落下軽減 / 跳躍 II / 腹持ち（空腹減 50% 緩和）、持続 3〜10 分 |
+| **AI 創作レシピ枠** | `sarashina3-nano`（`../../ai-worker/sarashina-api-key.txt` / `SARASHINA_API_KEY`）。新規生成 1 人 10 秒 CD・1 日 30 回上限（キャッシュ一致は無制限、超過・不通時は決定論フォールバック） |
+| **調味料・器具 SINK** | 秘伝のダシ 100 C / 特選スパイス 200 C / 金箔トッピング 500 C / 鉄フライパン 500 C（鉄インゴット×3＋棒のクラフトも可） |
+| **図鑑コンプ報酬（1 回限り）** | 定番 10 種 1,000 C / 20 種 3,000 C / 全 30 種 10,000 C / 全 30 種 ★3 達成 20,000 C（計 34,000 C）＋称号「伝説の三ツ星シェフ」 |
+| **設置上限＆領域保護** | 大皿 1 人 4 皿（最大 6〜8 回取り分け・団らんボーナス 2 人以上で +2 分）、フライパン 1 人 4 台、作物 1 人 64 株。`fugu_raid*` / `fugu_hunt_arena` 設置禁止＋`BlockPlaceEvent` 保護準拠 |
 
 ---
 
 ## 3. ロックした判断（契約・互換性・安全制約）
 
-1. **他モジュール完全非接触**: `fugu-cooking` 単独で実装し、`B-184`（釣り）との連携も PDC キー名文字列参照のみのゼロ依存とする。
-2. **PDC 契約**:
-   - `fugu_cooking:dish_id` (STRING)
-   - `fugu_cooking:stars` (INTEGER `1..3`)
-   - `fugu_cooking:servings` (INTEGER `1..6`)
-   - `fugu_cooking:chef_uuid` (STRING)
-   - `fugu_cooking:feast_table` (BYTE `1` = 設置可能大皿)
-3. **永続化**: `plugins/FuguCooking/cooking.db`（SQLite WAL、`synchronous=FULL`、起動時 `integrity_check`）。テーブル：`cook_dex`（発見・最高★・調理回数）、`cook_profile`（ランク・XP・設定）、`placed_feasts`（設置食卓座標・残り回数・所有者）。
-4. **GUI デザイン**: [MINECRAFT-UI-DESIGN-SYSTEM.md](../design/MINECRAFT-UI-DESIGN-SYSTEM.md) 準拠（54 枠チェスト、`#3F3F3F` タイトル、非ネオン、BMP 記号統一）。
-5. **複製・悪用防止**: 調理開始時の材料消費は原子チェック（不足時は即中断・返却）、設置食卓は 1 ブロック 1 皿・取り分け時デバウンス＆ロック制御で二重消費/無限回復を封鎖。
-6. **コマンド設計**: プレイヤー向け `/cook [dex|recipes|shop|rank|feast|toggle|help]`、OP 検証用 `/cook admin <give|setrank|clearfeasts>`（`fugu.cooking.admin` `default: op`）。
+1. **PDC 契約（不変）**:
+   - `fugu_cooking:dish_id` (STRING: 定番 ID または `ai:<hash12>`)
+   - `fugu_cooking:stars` (INTEGER `1..3`), `fugu_cooking:servings` (INTEGER `1..8`)
+   - `fugu_cooking:chef_uuid` / `fugu_cooking:chef_name` (STRING)
+   - `fugu_cooking:feast_table` (BYTE `1`)
+   - `fugu_cooking:ingredient_id` / `fugu_cooking:seed_id` / `fugu_cooking:seasoning_id` / `fugu_cooking:utensil_id` (STRING)
+   - `fugu_cooking:ai_combo_hash` / `fugu_cooking:ai_vessel` / `fugu_cooking:fish_credit` / `fugu_cooking:fish_habitat` (STRING)
+2. **SQLite 永続化＆スレッド安全契約**:
+   - `plugins/FuguCooking/cooking.db`（WAL、`synchronous=FULL`、起動時 `integrity_check`）。テーブル: `cook_dex` / `cook_profile` / `placed_feasts` / `placed_skillets` / `planted_crops` / `ai_recipes` / `ai_daily_usage`。
+   - `FuguCore` の `fugu-sqlite-writer` 完了スレッドから `CookingDatabase` の同期ロックを直接取得することを禁止する（`B-222 Pair 5` AB-BA デッドロック根絶）。
+3. **Display Entity ＆ 領域保護規律**:
+   - 全 `ItemDisplay` / `TextDisplay` / `Interaction` は `setPersistent(false)`＋PDC 識別タグ＋`EntitiesLoadEvent` 再同期＋`onDisable` 掃除で残留エンティティ 0。`BARRIER` ブロック不使用。
+   - 設置時は必ず対象ブロックに対して擬似 `BlockPlaceEvent`（または建築可否検証）を通し、保護拠点やスポーン・闘技場への無断設置を Fail-Closed で拒否する。
+4. **横断経済・アイテム保護契約**:
+   - `fugu_cooking` 名前空間の PDC を 1 つでも持つ `ItemStack` は、`MinionStackRules.skip(stack) == true`（ミニオン自動売却対象外）かつ `TraderEnchantments.hasBlockedCustomPdc(...) == true`（闇市含む全 NPC 商人への売却不可）とする。
 
 ---
 
 ## 4. 手順 / レーン分割
 
-1. **事前準備**:
-   - `fugu-coord.ps1 status` / `check-main-clean` 確認 → 専用 worktree（`wt-b185-cooking`, `feat/b185-gourmet-cooking`）を作成し `fugu-coord.ps1 lane-register -Session ses-b185-cooking -Modules fugu-cooking -Batch B-185` を登録。
-   - 着手前に §2 の数値・料理バフ上限をユーザーへ確認。
-2. **Wave 1 — レシピカタログ・アイテム PDC・SQLite 永続化**:
-   - `fugu-cooking` モジュール雛形、`DishCatalog`（30 種レシピ＆カテゴリ＆バフ定義）、`DishItems`、`CookingDatabase`。
-3. **Wave 2 — 調理鍋 GUI・火加減ミニゲーム・バフ適用エンジン**:
-   - `CauldronCookListener`（焚き火＋水入り大釜判定・原子材料消費・ミニゲーム＆品質ロール）、`DishConsumeListener`（料理バフ 1 枠制＆上位バフ保護）、`SeasoningShopService`（SINK）。
-4. **Wave 3 — シェア食卓 Display＆保護・`/cook` 54 枠図鑑 GUI**:
-   - `FeastDisplayManager`（`ItemDisplay`/`TextDisplay`・取り分け・保護・`EntitiesLoadEvent` 再同期）、`/cook` 54 枠 GUI（図鑑・レシピ詳細・調味料店・ランク・称号）。
-5. **Wave 4 — 単体テスト・独立パトロール・実機ライブ検証・Visual QA**:
-   - `:fugu-cooking:test :fugu-cooking:jar --rerun-tasks --no-daemon` 全 PASS。
-   - 独立コードパトロール（`P0:0 / P1:0`）。
-   - ライブシナリオ `distribution/live-test/scenarios/b185-cooking.mjs` 新設＆空きスロットで **2-Bot 2 回連続 PASS**（大釜調理・ミニゲーム・★品質・バフ適用・2 人目のシェア食卓取り分け・非所有者保護・再起動/再読込復元・残留エンティティ 0・`fuguVia=0`）。
-   - スクショ撮影＆独立マルチモーダル Visual QA PASS（調理鍋・シェア食卓 Display・図鑑 GUI・豆腐 0）。
-6. **Wave 5 — `main` 統合＆片付け**:
-   - `merge` リース取得 → `settings.gradle.kts` / `stage-prod-26.2.ps1` 反映 → `main` マージ → `STATUS.md` / `NEXT-CONTEXT.md` / 本計画書 `CLOSED` 更新 → マージ後 `:fugu-cooking:test` → リース解放・`lane-done`・worktree 片付け。
+1. **Wave 1〜5（`wt-b185-cooking` にて実装・検証完了済）**:
+   - 3D リソースパック 106 モデル生成、定番 30 種カタログ、`B-184` 釣り PDC 連携、Sarashina AI 創作レシピ＆SQLite ストア、3D 作物＆素材ドロップ、ポイポイ大釜＆マウス振り鉄フライパン、1 枠バフ＆食べ進みシェア食卓、54 枠 `/cook` GUI、単体 55 テスト PASS、旧 `main` 基準ライブテスト 2 連続 PASS 完了。
+2. **Wave 6A — WIP 分離＆最新 `main` 同期（`wt-b185-cooking`）**:
+   - `fugu-coord.ps1 status` / `check-main-clean` で `fugu-minion-bridge`・`fugu-villager-bridge` のレーン非重複を確認し、レーン登録を更新する。
+   - `wt-b185-cooking` 上の未コミット Phase 2 WIP（`CookingConfig.java` / `CookingKeys.java` / `config.yml` の `ai.visual` 追記分、および未追跡 `docs/batches/B-214-*.md`）を退避・削除し、最新 `main` を取り込む。
+3. **Wave 6B — 最新 `main` 適合＆`B-222` 基準ハードニング実装**:
+   - `CookingResourcePackService`: `UnifiedResourcePackService` SPI 委譲（`FuguPotions` / `FuguLounge` 同パターン）を実装。
+   - `CookingEconomy` / `CookingDatabase` / 各設置 Manager: `fugu-sqlite-writer` スレッド分離、非同期 DB 書込＆`onDisable` フラッシュ、`fugu_hunt_arena` 除外＋`BlockPlaceEvent` 設置検査を実装。
+   - `CookingGui`: `優遇魚(B-184):` → `相性の良い魚:` 修正。
+   - `fugu-minion-bridge`（`MinionStackRules`）＆ `fugu-villager-bridge`（`TraderEnchantments`）: `fugu_cooking:*` 一括保護＋回帰単体テスト追加。
+   - `stage-prod-26.2.ps1`: `FuguCooking.jar` ステージングおよび `build-unified-resourcepack.ps1` による `fugu-cooking` アセット統合を確認。
+4. **Wave 6C — 単体テスト・独立パトロール・実機ライブ 2 連続検証**:
+   - `:fugu-cooking:test :fugu-minion-bridge:test :fugu-villager-bridge:test --rerun-tasks --no-daemon` 全 PASS。
+   - `build-unified-resourcepack.ps1` を実行し、`FuguUnifiedPack.zip` に `fugu_cooking` 全モデルが重複エラー 0・`\` 混入 0 で統合されることを検証。
+   - 独立コードパトロール実施 → `docs/audits/YYYY-MM-DD-B-185-wave6-patrol.md`（`P0: 0 / P1: 0`）。
+   - `fugu-coord.ps1` 予約キュー経由で検証スロット（`slot-2` / `slot-3`）へ配備し、`b185-cooking`（統合パック単一ポート配信確認を含む）**2 回連続 PASS**（`fuguVia=0`・残留エンティティ 0）。
+5. **Wave 6D — `main` 統合＆片付け**:
+   - `merge` リース取得 → `check-main-clean` → `main` マージ → `docs/STATUS.md` / `docs/NEXT-CONTEXT.md`（45 モジュール化記録）＆本計画書 `CLOSED` 更新 → マージ後テスト → リース解放・`lane-done`。
 
 ---
 
 ## 5. 完了条件
 
-- [ ] `:fugu-cooking:test` 全スイート PASS（30 種レシピ整合・原子材料消費・品質ロール・料理バフ 1 枠＆上位保護・シェア食卓取り分け＆保護・SQLite 永続化）。
-- [ ] 独立コードパトロール **PASS（P0: 0 / P1: 0）**（`docs/audits/YYYY-MM-DD-B-185-patrol.md`）。
-- [ ] 実 Paper 2-Bot ライブテスト `b185-cooking` **2 回連続 PASS**（`fuguVia=0`、残留エンティティ 0）。
-- [ ] 独立マルチモーダル Visual QA **PASS（P0: 0 / P1: 0）**（`docs/audits/YYYY-MM-DD-B-185-visual-qa.md` + 精選スクショ保存）。
-- [ ] `docs/audits/YYYY-MM-DD-B-185-verification.md` 作成、`main` 統合＆後片付け完了。
+- [ ] Phase 2 用 WIP がクリーンに分離され、最新 `main` と競合ゼロで統合されていること。
+- [ ] `:fugu-cooking:test` / `:fugu-minion-bridge:test` / `:fugu-villager-bridge:test` 全スイート PASS。
+- [ ] `FuguUnifiedPack.zip` 統合ビルド PASS（`fugu_cooking` アセット衝突 0・単独 HTTP 重複ポート非リッスン確認）。
+- [ ] 独立コードパトロール **PASS（`P0: 0 / P1: 0`）**（DB デッドロック・設置保護貫通・カスタム品売却漏れ・内部 ID 露出すべて 0 件）。
+- [ ] 検証スロットでの実 Paper 2-Bot ライブテスト `b185-cooking` **2 回連続 PASS**（`fuguVia=0`、残留エンティティ 0）。
+- [ ] `docs/audits/YYYY-MM-DD-B-185-verification.md` 最新化、`main` 統合＆後片付け完了。
 
 ---
 
-## 6. 実装チャットへの依頼文（別セッション開始用コピペ）
+## 6. 実装チャットへの依頼文
 
 ```text
-docs/batches/B-185-GOURMET-COOKING-CAULDRON-BUFF-FEAST.md に従って B-185（fugu-cooking 新設：グルメ料理＆大釜クッキング・バフ飯・レシピ図鑑・シェア食卓）を進めてください。
-最初に AGENTS.md の並列ルールに従い fugu-coord.ps1 status と check-main-clean を確認し、専用 worktree とレーン ses-b185-cooking を作成してください。
-着手前に §2 の数値提案（バフ上限・調味料価格・コンプ報酬・設置上限）を確認し、OK が出たら実装→単体テスト→独立パトロール→空きスロットで実機 2-Bot ライブ 2 回連続 PASS→Visual QA PASS→main 統合まで完結させてください。
-他モジュール・本番サーバー・pins.json には一切触れないこと。
+docs/batches/B-185-GOURMET-COOKING-CAULDRON-BUFF-FEAST.md に従って、wt-b185-cooking（feat/b185-gourmet-cooking）の Stage 1（Wave 6：最新 main 同期・B-219 統合リソパ委譲・B-222 基準 DB/設置保護ハードニング・ミニオン＆村人売却保護・main 先行統合）を完了させてください。
+最初に AGENTS.md の並列ルールに従い fugu-coord.ps1 status と check-main-clean を確認し、未完成の ai.visual 系 WIP と旧 B-214 未追跡ドラフトを退避・整理してから最新 main を取り込んでください。
+実装後は対象 3 モジュール単体テスト全 PASS・FuguUnifiedPack 統合検証・独立パトロール（P0=0/P1=0）・空き検証スロットでの b185-cooking ライブテスト 2 回連続 PASS を通し、merge リース経由で main 統合まで完結させてください。本番サーバー・pins.json は非接触厳守。
 ```
