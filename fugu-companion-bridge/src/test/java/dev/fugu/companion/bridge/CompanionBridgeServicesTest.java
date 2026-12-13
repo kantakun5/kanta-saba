@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.fugu.api.currency.CurrencyService;
+import dev.fugu.map.core.visibility.ApproximateCoordinateObfuscator;
 import dev.fugu.companion.protocol.ActionC2S;
 import dev.fugu.companion.protocol.HelloC2S;
 import dev.fugu.companion.protocol.StateS2C;
@@ -13,8 +14,14 @@ import dev.fugu.contracts.ids.CurrencyId;
 import dev.fugu.contracts.ids.DeploymentId;
 import dev.fugu.contracts.ids.PlayerId;
 import dev.fugu.contracts.money.Money;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class CompanionBridgeServicesTest {
@@ -97,10 +104,17 @@ class CompanionBridgeServicesTest {
 
     @Test
     void parseVisibilityModes() {
-        assertTrue(CoordinateShareService.parseVisibility("public").isPresent());
+        assertEquals(
+                Optional.of(CoordinateShareService.Visibility.PUBLIC),
+                CoordinateShareService.parseVisibility("public"));
         assertTrue(CoordinateShareService.parseVisibility("approximate").isPresent());
         assertTrue(CoordinateShareService.parseVisibility("hidden").isPresent());
-        assertTrue(CoordinateShareService.parseVisibility("party").isEmpty());
+        assertEquals(
+                Optional.of(CoordinateShareService.Visibility.PARTY),
+                CoordinateShareService.parseVisibility("party"));
+        assertEquals(
+                Optional.of(CoordinateShareService.Visibility.PARTY),
+                CoordinateShareService.parseVisibility(" PARTY "));
     }
 
     @Test
@@ -109,9 +123,123 @@ class CompanionBridgeServicesTest {
                 playerId -> Optional.of(new CoordinateShareService.ServerCoordinates("world", 150.0, 164.0, -20.0)));
         service.setVisibility("p1", CoordinateShareService.Visibility.APPROXIMATE);
         CoordinateShareService.ServerCoordinates tab = service.tabCoordinates("p1").orElseThrow();
-        assertEquals(100.0, tab.x());
-        assertEquals(100.0, tab.y());
-        assertEquals(-100.0, tab.z());
+        assertTrue(Double.isNaN(tab.y()), "APPROXIMATE must never publish Y");
+        assertTrue(Math.abs(tab.x() - 150.0) <= 50.0 + 1e-9, "snapped X must be the 100m cell centre");
+        assertTrue(Math.abs(tab.z() - (-20.0)) <= 50.0 + 1e-9, "snapped Z must be the 100m cell centre");
+    }
+
+    @Test
+    void approximateMatchesDailyHmacObfuscatorWithInjectedSaltAndClock() {
+        byte[] salt = "daily-salt-0123456789abcdef".getBytes(StandardCharsets.UTF_8);
+        Clock clock = Clock.fixed(Instant.parse("2026-12-13T12:00:00Z"), ZoneOffset.UTC);
+        UUID playerUuid = UUID.fromString("33333333-3333-3333-3333-333333333333");
+        CoordinateShareService service = new CoordinateShareService(
+                playerId -> Optional.of(
+                        new CoordinateShareService.ServerCoordinates(
+                                "Overworld", 150.0, 164.0, -20.0, "world")),
+                salt,
+                clock);
+        service.setVisibility(playerUuid.toString(), CoordinateShareService.Visibility.APPROXIMATE);
+
+        long epochDay = clock.instant().atZone(ZoneOffset.UTC).toLocalDate().toEpochDay();
+        ApproximateCoordinateObfuscator.ApproximatePoint expected =
+                new ApproximateCoordinateObfuscator(salt)
+                        .snap(playerUuid, "world", epochDay, 150.0, -20.0);
+        CoordinateShareService.ServerCoordinates tab =
+                service.tabCoordinates(playerUuid.toString()).orElseThrow();
+        assertEquals(expected.snappedX(), tab.x(), 1e-9);
+        assertEquals(expected.snappedZ(), tab.z(), 1e-9);
+        assertTrue(Double.isNaN(tab.y()));
+        assertEquals("Overworld", tab.worldName());
+        assertEquals("world", tab.rawWorldName());
+    }
+
+    @Test
+    void serverCoordinatesFourArgConstructorFallsBackRawWorldToDisplayName() {
+        CoordinateShareService.ServerCoordinates coords =
+                new CoordinateShareService.ServerCoordinates("world", 1, 2, 3);
+        assertEquals("world", coords.rawWorldName());
+        CoordinateShareService.ServerCoordinates blankRaw =
+                new CoordinateShareService.ServerCoordinates("Overworld", 1, 2, 3, "  ");
+        assertEquals("Overworld", blankRaw.rawWorldName());
+    }
+
+    @Test
+    void restrictedWorldsNeverPublishTabCoordinates() {
+        for (String rawWorld : List.of("fugu_raid", "fugu_hunt_arena")) {
+            CoordinateShareService service = new CoordinateShareService(
+                    playerId -> Optional.of(
+                            new CoordinateShareService.ServerCoordinates(
+                                    "Overworld", 150.0, 64.0, -20.0, rawWorld)));
+            assertFalse(service.isMappedWorld(rawWorld));
+            assertTrue(service.tabCoordinates("p1").isEmpty(), rawWorld + " PUBLIC must be hidden");
+            service.setVisibility("p1", CoordinateShareService.Visibility.APPROXIMATE);
+            assertTrue(service.tabCoordinates("p1").isEmpty(), rawWorld + " APPROXIMATE must be hidden");
+        }
+        CoordinateShareService service = new CoordinateShareService(playerId -> Optional.empty());
+        assertTrue(service.isMappedWorld("world"));
+        assertTrue(service.isMappedWorld("world_nether"));
+        assertTrue(service.isMappedWorld("world_the_end"));
+        assertFalse(service.isMappedWorld(null));
+        assertFalse(service.isMappedWorld(""));
+        assertFalse(service.isMappedWorld("Overworld"));
+        service.setMappedWorldFilter(world -> true);
+        assertTrue(service.isMappedWorld("fugu_raid"));
+        service.setMappedWorldFilter(null);
+        assertTrue(service.isMappedWorld("world"));
+        assertFalse(service.isMappedWorld("fugu_raid"));
+    }
+
+    @Test
+    void partyModeHidesGenericTabCoordinates() {
+        CoordinateShareService service = new CoordinateShareService(
+                playerId -> Optional.of(new CoordinateShareService.ServerCoordinates("world", 10, 64, 20)));
+        service.setVisibility("p1", CoordinateShareService.Visibility.PARTY);
+        assertEquals(CoordinateShareService.Visibility.PARTY, service.visibilityOf("p1"));
+        assertTrue(service.tabCoordinates("p1").isEmpty());
+    }
+
+    @Test
+    void dailySaltReturnsACopy() {
+        byte[] salt = "daily-salt-0123456789abcdef".getBytes(StandardCharsets.UTF_8);
+        CoordinateShareService service = new CoordinateShareService(
+                playerId -> Optional.empty(), salt, Clock.systemUTC());
+        byte[] first = service.dailySalt();
+        first[0] = (byte) (first[0] ^ 0xFF);
+        assertEquals(salt[0], service.dailySalt()[0]);
+        assertEquals(salt.length, service.dailySalt().length);
+    }
+
+    @Test
+    void visibilityAndCoordinateSharedListenersNotifyOnlyOnChangeAndUntilRemoved() {
+        CoordinateShareService service = new CoordinateShareService(playerId -> Optional.empty());
+        List<String> visibilityEvents = new ArrayList<>();
+        List<String> sharedEvents = new ArrayList<>();
+        CoordinateShareService.VisibilityChangeListener visibilityListener =
+                (playerId, before, after) -> visibilityEvents.add(playerId + ":" + before + "->" + after);
+        CoordinateShareService.CoordinateSharedListener sharedListener =
+                (playerId, rawWorld, displayWorld, x, y, z, sharedAtMs) -> sharedEvents.add(
+                        playerId + ":" + rawWorld + "/" + displayWorld + ":" + x + "," + y + "," + z + "@" + sharedAtMs);
+        service.addVisibilityChangeListener(visibilityListener);
+        service.addCoordinateSharedListener(sharedListener);
+
+        // Default is PUBLIC, so setting PUBLIC is not a change.
+        service.setVisibility("p1", CoordinateShareService.Visibility.PUBLIC);
+        assertTrue(visibilityEvents.isEmpty());
+
+        service.setVisibility("p1", CoordinateShareService.Visibility.PARTY);
+        service.setVisibility("p1", CoordinateShareService.Visibility.PARTY);
+        assertEquals(List.of("p1:PUBLIC->PARTY"), visibilityEvents);
+
+        service.notifyCoordinateShared("p1", "world", "Overworld", 1.0, 64.0, 2.0, 123L);
+        assertEquals(List.of("p1:world/Overworld:1.0,64.0,2.0@123"), sharedEvents);
+
+        service.removeVisibilityChangeListener(visibilityListener);
+        service.removeCoordinateSharedListener(sharedListener);
+        service.setVisibility("p1", CoordinateShareService.Visibility.HIDDEN);
+        service.notifyCoordinateShared("p1", "world", "Overworld", 3.0, 64.0, 4.0, 124L);
+        assertEquals(List.of("p1:PUBLIC->PARTY"), visibilityEvents);
+        assertEquals(1, sharedEvents.size());
     }
 
     @Test

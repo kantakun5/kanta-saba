@@ -19,6 +19,18 @@ final class DeathCoordMessages {
                 .append(Component.text(" — /deathcoords で直近5件", NamedTextColor.DARK_GRAY));
     }
 
+    static Component mapNavDeathLine(String worldName, double x, double y, double z) {
+        String line = formatLine(worldName, x, y, z);
+        return Component.text("死亡地点: ", NamedTextColor.RED)
+                .append(
+                        Component.text(line + " — マップで案内", NamedTextColor.AQUA)
+                                .clickEvent(ClickEvent.runCommand("/map nav death"))
+                                .hoverEvent(
+                                        HoverEvent.showText(
+                                                Component.text(
+                                                        "クリックでマップ案内を開始", NamedTextColor.WHITE))));
+    }
+
     static Component reminder(String worldName, double x, double y, double z) {
         return Component.text("最後の死亡地点: ", NamedTextColor.GRAY).append(clickable(formatLine(worldName, x, y, z)));
     }

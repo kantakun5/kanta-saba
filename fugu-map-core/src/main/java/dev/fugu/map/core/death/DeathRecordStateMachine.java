@@ -74,10 +74,17 @@ public final class DeathRecordStateMachine {
         }
     }
 
-    public record CreateResult(PruneDecision decision, Optional<DeathSnapshot> snapshot) {
+    public record CreateResult(PruneDecision decision, Optional<DeathSnapshot> snapshot,
+            Optional<UUID> evictedDeathId) {
         public CreateResult {
             Objects.requireNonNull(decision, "decision");
             Objects.requireNonNull(snapshot, "snapshot");
+            Objects.requireNonNull(evictedDeathId, "evictedDeathId");
+        }
+
+        /** Backward-compatible constructor: no record was evicted to make room. */
+        public CreateResult(PruneDecision decision, Optional<DeathSnapshot> snapshot) {
+            this(decision, snapshot, Optional.empty());
         }
 
         public boolean recorded() {
@@ -156,16 +163,18 @@ public final class DeathRecordStateMachine {
         }
         PruneDecision decision = pruneDecisionFor(playerUuid, State.DROPPED_ON_GROUND, deathId);
         if (decision == PruneDecision.DUPLICATE_EXISTS) {
-            return new CreateResult(decision, Optional.of(recordsById.get(deathId).snapshot()));
+            return new CreateResult(decision, Optional.of(recordsById.get(deathId).snapshot()), Optional.empty());
         }
-        if (!applyPrune(playerUuid, State.DROPPED_ON_GROUND, decision)) {
-            return new CreateResult(decision, Optional.empty());
+        if (decision == PruneDecision.SKIPPED_ACTIVE_PROTECTED
+                || decision == PruneDecision.SKIPPED_ESCROW_CORRELATION) {
+            return new CreateResult(decision, Optional.empty(), Optional.empty());
         }
+        Optional<UUID> evictedDeathId = applyPrune(playerUuid, State.DROPPED_ON_GROUND, decision);
         MutableRecord record = new MutableRecord(deathId, playerUuid, worldName, x, y, z, cause,
                 State.DROPPED_ON_GROUND, Optional.empty(), diedAtMs, totalStacks, remainingItems);
         record.trackedEntityIds.addAll(trackedEntityIds);
         recordsById.put(deathId, record);
-        return new CreateResult(decision, Optional.of(record.snapshot()));
+        return new CreateResult(decision, Optional.of(record.snapshot()), evictedDeathId);
     }
 
     public synchronized CreateResult createEscrow(UUID deathId, UUID playerUuid, String worldName, double x,
@@ -181,16 +190,18 @@ public final class DeathRecordStateMachine {
         }
         PruneDecision decision = pruneDecisionFor(playerUuid, State.ESCROW_HELD, deathId);
         if (decision == PruneDecision.DUPLICATE_EXISTS) {
-            return new CreateResult(decision, Optional.of(recordsById.get(deathId).snapshot()));
+            return new CreateResult(decision, Optional.of(recordsById.get(deathId).snapshot()), Optional.empty());
         }
-        if (!applyPrune(playerUuid, State.ESCROW_HELD, decision)) {
-            return new CreateResult(decision, Optional.empty());
+        if (decision == PruneDecision.SKIPPED_ACTIVE_PROTECTED
+                || decision == PruneDecision.SKIPPED_ESCROW_CORRELATION) {
+            return new CreateResult(decision, Optional.empty(), Optional.empty());
         }
+        Optional<UUID> evictedDeathId = applyPrune(playerUuid, State.ESCROW_HELD, decision);
         MutableRecord record = new MutableRecord(deathId, playerUuid, worldName, x, y, z, cause, State.ESCROW_HELD,
                 Optional.of(escrowId), diedAtMs, totalStacks, totalItems);
         recordsById.put(deathId, record);
         registerEscrowCorrelationKey(playerUuid, serverTick);
-        return new CreateResult(decision, Optional.of(record.snapshot()));
+        return new CreateResult(decision, Optional.of(record.snapshot()), evictedDeathId);
     }
 
     public synchronized CreateResult createEmptyDeath(UUID deathId, UUID playerUuid, String worldName, double x,
@@ -198,26 +209,59 @@ public final class DeathRecordStateMachine {
         validateCommon(deathId, playerUuid, worldName, x, y, z, cause);
         if (recordsById.containsKey(deathId)) {
             return new CreateResult(PruneDecision.DUPLICATE_EXISTS,
-                    Optional.of(recordsById.get(deathId).snapshot()));
+                    Optional.of(recordsById.get(deathId).snapshot()), Optional.empty());
         }
         purgeEscrowCorrelationKeys(serverTick);
         if (escrowCorrelationKeys.contains(new EscrowKey(playerUuid, serverTick))) {
-            return new CreateResult(PruneDecision.SKIPPED_ESCROW_CORRELATION, Optional.empty());
+            return new CreateResult(PruneDecision.SKIPPED_ESCROW_CORRELATION, Optional.empty(), Optional.empty());
         }
         PruneDecision decision = pruneDecisionFor(playerUuid, State.EMPTY_DEATH, deathId);
-        if (!applyPrune(playerUuid, State.EMPTY_DEATH, decision)) {
-            return new CreateResult(decision, Optional.empty());
+        if (decision == PruneDecision.DUPLICATE_EXISTS || decision == PruneDecision.SKIPPED_ACTIVE_PROTECTED
+                || decision == PruneDecision.SKIPPED_ESCROW_CORRELATION) {
+            return new CreateResult(decision, Optional.empty(), Optional.empty());
         }
+        Optional<UUID> evictedDeathId = applyPrune(playerUuid, State.EMPTY_DEATH, decision);
         MutableRecord record = new MutableRecord(deathId, playerUuid, worldName, x, y, z, cause, State.EMPTY_DEATH,
                 Optional.empty(), diedAtMs, 0, 0);
         recordsById.put(deathId, record);
-        return new CreateResult(decision, Optional.of(record.snapshot()));
+        return new CreateResult(decision, Optional.of(record.snapshot()), evictedDeathId);
     }
 
     public CreateResult createEmptyDeath(UUID deathId, UUID playerUuid, String worldName, double x, double y,
             double z, String cause, long diedAtMs) {
         // No tick supplied: DeathKeep correlation cannot be evaluated, so no suppression applies.
         return createEmptyDeath(deathId, playerUuid, worldName, x, y, z, cause, diedAtMs, Long.MIN_VALUE);
+    }
+
+    /**
+     * Restores a persisted snapshot verbatim (startup recovery, B-242b): every field
+     * (stack/item counts, tracked entities, state, escrow id, diedAtMs) is kept exactly
+     * as persisted, for all five states, and no pruning is performed. If a record with
+     * the same death id already exists, the existing snapshot is returned unchanged.
+     */
+    public synchronized DeathSnapshot restoreRecord(DeathSnapshot snapshot) {
+        Objects.requireNonNull(snapshot, "snapshot");
+        validateCommon(snapshot.worldName(), snapshot.x(), snapshot.y(), snapshot.z(), snapshot.diedAtMs());
+        if (snapshot.totalStacks() < 0 || snapshot.remainingStacks() < 0 || snapshot.remainingItems() < 0
+                || snapshot.recoveredStacks() < 0 || snapshot.lostStacks() < 0) {
+            throw new IllegalArgumentException("snapshot counts must be >= 0: totalStacks=" + snapshot.totalStacks()
+                    + ", remainingStacks=" + snapshot.remainingStacks()
+                    + ", remainingItems=" + snapshot.remainingItems()
+                    + ", recoveredStacks=" + snapshot.recoveredStacks() + ", lostStacks=" + snapshot.lostStacks());
+        }
+        MutableRecord existing = recordsById.get(snapshot.deathId());
+        if (existing != null) {
+            return existing.snapshot();
+        }
+        MutableRecord record = new MutableRecord(snapshot.deathId(), snapshot.playerUuid(), snapshot.worldName(),
+                snapshot.x(), snapshot.y(), snapshot.z(), snapshot.cause(), snapshot.state(), snapshot.escrowId(),
+                snapshot.diedAtMs(), snapshot.totalStacks(), snapshot.remainingItems());
+        record.remainingStacks = snapshot.remainingStacks();
+        record.recoveredStacks = snapshot.recoveredStacks();
+        record.lostStacks = snapshot.lostStacks();
+        record.trackedEntityIds.addAll(snapshot.trackedEntityIds());
+        recordsById.put(snapshot.deathId(), record);
+        return record.snapshot();
     }
 
     // ---- escrow transitions ----
@@ -254,10 +298,55 @@ public final class DeathRecordStateMachine {
         if (record == null || record.state != State.ESCROW_HELD) {
             return record == null ? Optional.empty() : Optional.of(record.snapshot());
         }
-        record.recoveredStacks = record.remainingStacks;
+        return onEscrowResolved(deathId, true);
+    }
+
+    /**
+     * Terminally resolves an escrow-held death (R2-U-P1-1): fully recovered escrows
+     * become {@code RECOVERED} with every stack accounted as recovered, while escrows
+     * that can no longer be resolved (missing world, cancelled drop, ...) become
+     * {@code LOST} with every not-yet-recovered stack accounted as lost. Missing
+     * records and records not currently {@code ESCROW_HELD} resolve to empty.
+     */
+    public synchronized Optional<DeathSnapshot> onEscrowResolved(UUID deathId, boolean fullyRecovered) {
+        Objects.requireNonNull(deathId, "deathId");
+        MutableRecord record = recordsById.get(deathId);
+        if (record == null || record.state != State.ESCROW_HELD) {
+            return Optional.empty();
+        }
+        if (fullyRecovered) {
+            record.state = State.RECOVERED;
+            record.recoveredStacks = record.totalStacks;
+        } else {
+            record.state = State.LOST;
+            record.lostStacks += Math.max(0, record.totalStacks - record.recoveredStacks);
+        }
         record.remainingStacks = 0;
         record.remainingItems = 0;
+        record.trackedEntityIds.clear();
+        return Optional.of(record.snapshot());
+    }
+
+    /**
+     * Manually finalizes an active death as recovered (R2-U-P1-1), e.g. when the owner
+     * confirms in person that everything was retrieved. Any stacks still remaining are
+     * credited as recovered (capped at {@code totalStacks}; for {@code ESCROW_HELD}
+     * records {@code remainingStacks} normally equals {@code totalStacks}). The record
+     * leaves the active set, so it no longer counts toward the 50-record protection
+     * and later tracking events are ignored.
+     */
+    public synchronized Optional<DeathSnapshot> markManuallyRecovered(UUID deathId) {
+        Objects.requireNonNull(deathId, "deathId");
+        MutableRecord record = recordsById.get(deathId);
+        if (record == null || !record.state.isActive()) {
+            return Optional.empty();
+        }
+        record.recoveredStacks = Math.min(record.totalStacks,
+                record.recoveredStacks + Math.max(0, record.remainingStacks));
         record.state = State.RECOVERED;
+        record.remainingStacks = 0;
+        record.remainingItems = 0;
+        record.trackedEntityIds.clear();
         return Optional.of(record.snapshot());
     }
 
@@ -367,6 +456,36 @@ public final class DeathRecordStateMachine {
         return Optional.of(record.snapshot());
     }
 
+    /**
+     * Registers ground-item entities spawned for an already-created death (B-242b):
+     * for a {@code DROPPED_ON_GROUND} record, the non-null ids are added to the tracking
+     * set (idempotent) so later pickup/removal events decrement stacks exactly once.
+     * Returns {@code Optional.empty()} when no such death id exists.
+     */
+    public synchronized Optional<DeathSnapshot> registerTrackedEntities(UUID deathId, Set<UUID> entityIds) {
+        Objects.requireNonNull(deathId, "deathId");
+        Objects.requireNonNull(entityIds, "entityIds");
+        MutableRecord record = recordsById.get(deathId);
+        if (record == null) {
+            return Optional.empty();
+        }
+        if (record.state == State.DROPPED_ON_GROUND) {
+            for (UUID entityId : entityIds) {
+                if (entityId != null) {
+                    record.trackedEntityIds.add(entityId);
+                }
+            }
+        }
+        return Optional.of(record.snapshot());
+    }
+
+    public synchronized boolean isTrackedEntity(UUID deathId, UUID entityId) {
+        Objects.requireNonNull(deathId, "deathId");
+        Objects.requireNonNull(entityId, "entityId");
+        MutableRecord record = recordsById.get(deathId);
+        return record != null && record.trackedEntityIds.contains(entityId);
+    }
+
     private void evaluateTerminal(MutableRecord record) {
         if (record.state != State.DROPPED_ON_GROUND || record.remainingStacks != 0) {
             return;
@@ -472,30 +591,30 @@ public final class DeathRecordStateMachine {
                 : PruneDecision.SKIPPED_ACTIVE_PROTECTED;
     }
 
-    private boolean applyPrune(UUID playerUuid, State newState, PruneDecision decision) {
+    /** Evicts the prune victim for {@code decision} and returns its death id, if any. */
+    private Optional<UUID> applyPrune(UUID playerUuid, State newState, PruneDecision decision) {
         switch (decision) {
-            case ADDED -> {
-                return true;
-            }
-            case DUPLICATE_EXISTS, SKIPPED_ACTIVE_PROTECTED, SKIPPED_ESCROW_CORRELATION -> {
-                return false;
+            case ADDED, DUPLICATE_EXISTS, SKIPPED_ACTIVE_PROTECTED, SKIPPED_ESCROW_CORRELATION -> {
+                return Optional.empty();
             }
             case ADDED_AFTER_PRUNING_INACTIVE -> {
                 MutableRecord victim = oldestInactive(playerUuid);
                 if (victim != null) {
                     recordsById.remove(victim.deathId);
+                    return Optional.of(victim.deathId);
                 }
-                return true;
+                return Optional.empty();
             }
             case ADDED_AFTER_EVICTING_OLDEST_ACTIVE -> {
                 MutableRecord victim = oldestActive(playerUuid);
                 if (victim != null) {
                     recordsById.remove(victim.deathId);
+                    return Optional.of(victim.deathId);
                 }
-                return true;
+                return Optional.empty();
             }
         }
-        return false;
+        return Optional.empty();
     }
 
     private MutableRecord oldestInactive(UUID playerUuid) {
@@ -532,6 +651,16 @@ public final class DeathRecordStateMachine {
             }
         }
         return best;
+    }
+
+    private static void validateCommon(String worldName, double x, double y, double z, long diedAtMs) {
+        Objects.requireNonNull(worldName, "worldName");
+        MapProtocolConstants.requireFinite(x, "death x");
+        MapProtocolConstants.requireFinite(y, "death y");
+        MapProtocolConstants.requireFinite(z, "death z");
+        if (diedAtMs < 0) {
+            throw new IllegalArgumentException("diedAtMs must be >= 0: " + diedAtMs);
+        }
     }
 
     private static void validateCommon(UUID deathId, UUID playerUuid, String worldName, double x, double y,

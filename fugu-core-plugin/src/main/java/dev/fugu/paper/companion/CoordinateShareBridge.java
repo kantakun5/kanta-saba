@@ -13,15 +13,18 @@ import java.util.logging.Level;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
 import org.bukkit.World;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
+import org.bukkit.potion.PotionEffectType;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.plugin.messaging.PluginMessageListener;
 
@@ -33,6 +36,14 @@ public final class CoordinateShareBridge implements Listener, PluginMessageListe
     private final Map<UUID, Long> lastShareMs = new ConcurrentHashMap<>();
     private final File prefsFile;
     private final String actionChannel;
+    private final CoordinateShareService.VisibilityChangeListener visibilityPersistenceListener =
+            (playerId, before, after) -> {
+                try {
+                    savePlayerPreference(UUID.fromString(playerId), after);
+                } catch (IllegalArgumentException ignored) {
+                    // Non-UUID player ids have no persisted preference slot.
+                }
+            };
 
     public CoordinateShareBridge(JavaPlugin plugin) {
         this.plugin = plugin;
@@ -52,7 +63,9 @@ public final class CoordinateShareBridge implements Listener, PluginMessageListe
                             if (player == null || !player.isOnline()) {
                                 return Optional.empty();
                             }
-                            if (player.isInvisible() && !player.isOp()) {
+                            if (player.isInvisible()
+                                    || player.hasPotionEffect(PotionEffectType.INVISIBILITY)
+                                    || player.getGameMode() == GameMode.SPECTATOR) {
                                 return Optional.empty();
                             }
                             World world = player.getWorld();
@@ -61,9 +74,12 @@ public final class CoordinateShareBridge implements Listener, PluginMessageListe
                                             worldDisplayName(world),
                                             player.getLocation().getX(),
                                             player.getLocation().getY(),
-                                            player.getLocation().getZ()));
+                                            player.getLocation().getZ(),
+                                            world.getName()));
                         });
         loadPreferences();
+        // Registered after loadPreferences so replaying persisted values does not rewrite the file.
+        service.addVisibilityChangeListener(visibilityPersistenceListener);
     }
 
     public CoordinateShareService service() {
@@ -71,12 +87,16 @@ public final class CoordinateShareBridge implements Listener, PluginMessageListe
     }
 
     public void start() {
+        Bukkit.getServicesManager()
+                .register(CoordinateShareService.class, service, plugin, ServicePriority.Normal);
         plugin.getServer().getMessenger().registerIncomingPluginChannel(plugin, actionChannel, this);
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
     }
 
     public void stop() {
+        service.removeVisibilityChangeListener(visibilityPersistenceListener);
         savePreferences();
+        Bukkit.getServicesManager().unregister(CoordinateShareService.class, service);
         HandlerList.unregisterAll(this);
         plugin.getServer().getMessenger().unregisterIncomingPluginChannel(plugin, actionChannel, this);
         lastShareMs.clear();
@@ -106,6 +126,14 @@ public final class CoordinateShareBridge implements Listener, PluginMessageListe
             return false;
         }
         lastShareMs.put(player.getUniqueId(), now);
+        service.notifyCoordinateShared(
+                player.getUniqueId().toString(),
+                player.getWorld().getName(),
+                result.coordinates().get().worldName(),
+                result.coordinates().get().x(),
+                result.coordinates().get().y(),
+                result.coordinates().get().z(),
+                now);
         Bukkit.broadcast(CoordinateMessages.shareBroadcast(player, result.coordinates().get()));
         return true;
     }
@@ -116,12 +144,8 @@ public final class CoordinateShareBridge implements Listener, PluginMessageListe
                     Component.text("権限がありません (fugu.coords.visibility)", NamedTextColor.RED));
             return false;
         }
-        if (visibility == CoordinateShareService.Visibility.PARTY) {
-            player.sendMessage(Component.text("party モードは現在利用できません", NamedTextColor.RED));
-            return false;
-        }
+        // The visibility-change listener persists the preference; saving again here would double-write.
         service.setVisibility(player.getUniqueId().toString(), visibility);
-        savePlayerPreference(player.getUniqueId(), visibility);
         player.sendMessage(
                 Component.text(
                         "TAB座標表示: " + visibility.name().toLowerCase(Locale.ROOT),
@@ -140,7 +164,8 @@ public final class CoordinateShareBridge implements Listener, PluginMessageListe
                 worldDisplayName(player.getWorld()),
                 player.getLocation().getX(),
                 player.getLocation().getY(),
-                player.getLocation().getZ());
+                player.getLocation().getZ(),
+                player.getWorld().getName());
     }
 
     public PanelShareResult shareFromPanel(Player player) {
@@ -161,6 +186,14 @@ public final class CoordinateShareBridge implements Listener, PluginMessageListe
             return new PanelShareResult(false, "現在地を取得できません");
         }
         lastShareMs.put(player.getUniqueId(), now);
+        service.notifyCoordinateShared(
+                player.getUniqueId().toString(),
+                player.getWorld().getName(),
+                result.coordinates().get().worldName(),
+                result.coordinates().get().x(),
+                result.coordinates().get().y(),
+                result.coordinates().get().z(),
+                now);
         Bukkit.broadcast(CoordinateMessages.shareBroadcast(player, result.coordinates().get()));
         return new PanelShareResult(
                 true,

@@ -2,10 +2,13 @@ package dev.fugu.map.core.party;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.fugu.map.core.party.PartyRulesEngine.PartyActionResult;
 import dev.fugu.map.core.party.PartyRulesEngine.PartyActionStatus;
+import dev.fugu.map.core.party.PartyRulesEngine.PartyMember;
+import dev.fugu.map.core.party.PartyRulesEngine.PartySnapshot;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -296,6 +299,84 @@ class PartyRulesEngineTest {
         assertEquals(M2, r.snapshot().orElseThrow().leaderUuid());
         assertEquals(Set.of(LEADER, M2, M3), n2.get(0),
                 "leader-leave delegation notifies leaver, new leader and survivors");
+    }
+
+    @Test
+    void restorePartyPreservesMembersAndDelegatesToOriginallyOldestOnLeaderLeave() {
+        // B-242b U-P0-11: persisted state after a leader transfer (leader joined later
+        // than the oldest member, who is offline) must survive a restart verbatim.
+        UUID oldest = uuid("02");
+        UUID middle = uuid("04");
+        UUID transferredLeader = uuid("03");
+        PartySnapshot persisted = new PartySnapshot(PARTY_ID, transferredLeader, List.of(
+                new PartyMember(transferredLeader, "NewLeader", 500L, true),
+                new PartyMember(middle, "Middle", 300L, true),
+                new PartyMember(oldest, "Oldest", 100L, false)), 50L);
+
+        PartyRulesEngine e = new PartyRulesEngine();
+        List<UUID> notifications = new ArrayList<>();
+        e.addListener((partyId, players) -> notifications.add(partyId));
+        PartySnapshot restored = e.restoreParty(persisted);
+        assertEquals(PARTY_ID, restored.partyId());
+        assertEquals(transferredLeader, restored.leaderUuid());
+        assertEquals(50L, restored.createdAtMs());
+        assertEquals(3, restored.members().size());
+        // Snapshots sort by joinedAtMs; persisted fields must be untouched.
+        assertEquals(oldest, restored.members().get(0).playerUuid());
+        assertEquals(100L, restored.members().get(0).joinedAtMs());
+        assertEquals("Oldest", restored.members().get(0).lastKnownName());
+        assertFalse(restored.members().get(0).online(), "offline=false persisted flag is preserved");
+        assertEquals(transferredLeader, restored.members().get(2).playerUuid());
+        assertEquals(500L, restored.members().get(2).joinedAtMs());
+        assertTrue(notifications.isEmpty(), "startup restore must not notify listeners");
+        assertTrue(e.areInSameParty(oldest, transferredLeader));
+
+        // Leader leaves: delegation goes to the originally oldest member, not the
+        // member who merely happens to be first / merely second-oldest.
+        PartyActionResult r = e.leave(transferredLeader);
+        assertEquals(PartyActionStatus.OK, r.status());
+        PartySnapshot after = r.snapshot().orElseThrow();
+        assertEquals(oldest, after.leaderUuid());
+        assertEquals(2, after.members().size());
+        assertFalse(after.members().stream().filter(m -> m.playerUuid().equals(oldest)).findFirst()
+                .orElseThrow().online(), "offline flag still preserved after delegation");
+        assertEquals(100L, after.members().stream().filter(m -> m.playerUuid().equals(oldest)).findFirst()
+                .orElseThrow().joinedAtMs());
+    }
+
+    @Test
+    void restorePartyRejectsInvalidSnapshots() {
+        PartyRulesEngine e = new PartyRulesEngine();
+        assertThrows(NullPointerException.class, () -> e.restoreParty(null));
+        assertThrows(IllegalArgumentException.class,
+                () -> e.restoreParty(new PartySnapshot(PARTY_ID, LEADER, List.of(), 0L)));
+        // Leader not among members.
+        assertThrows(IllegalArgumentException.class, () -> e.restoreParty(new PartySnapshot(PARTY_ID, LEADER,
+                List.of(new PartyMember(M2, "M2", 0L, true)), 0L)));
+        // Duplicate member UUID inside the snapshot.
+        assertThrows(IllegalArgumentException.class, () -> e.restoreParty(new PartySnapshot(PARTY_ID, LEADER,
+                List.of(new PartyMember(LEADER, "Leader", 0L, true),
+                        new PartyMember(LEADER, "LeaderAgain", 1L, true)), 0L)));
+        // Over the 8-member cap (leader present, all distinct).
+        List<PartyMember> nine = new ArrayList<>();
+        nine.add(new PartyMember(LEADER, "Leader", 0L, true));
+        for (int i = 0; i < 8; i++) {
+            nine.add(new PartyMember(uuid(String.format("%02d", 20 + i)), "M" + i, i + 1L, true));
+        }
+        assertThrows(IllegalArgumentException.class,
+                () -> e.restoreParty(new PartySnapshot(PARTY_ID, LEADER, nine, 0L)));
+        assertTrue(e.findPartyById(PARTY_ID).isEmpty(), "rejected restores register nothing");
+
+        // Existing partyId and existing member affiliation are both rejected.
+        PartySnapshot valid = new PartySnapshot(PARTY_ID, LEADER,
+                List.of(new PartyMember(LEADER, "Leader", 0L, true),
+                        new PartyMember(M2, "M2", 1L, false)), 0L);
+        e.restoreParty(valid);
+        assertThrows(IllegalArgumentException.class, () -> e.restoreParty(valid));
+        PartySnapshot overlappingMember = new PartySnapshot(uuid("ab"), M2,
+                List.of(new PartyMember(M2, "M2", 1L, true)), 0L);
+        assertThrows(IllegalArgumentException.class, () -> e.restoreParty(overlappingMember));
+        assertTrue(e.findPartyById(uuid("ab")).isEmpty());
     }
 
     @Test

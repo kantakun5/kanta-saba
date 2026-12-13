@@ -47,6 +47,9 @@ public final class CoordinateMessages {
     }
 
     public static String tabLine(CoordinateShareService.ServerCoordinates coords) {
+        if (Double.isNaN(coords.y())) {
+            return String.format(Locale.ROOT, "%.0f %.0f", coords.x(), coords.z());
+        }
         return String.format(
                 Locale.ROOT,
                 "%.0f %.0f %.0f",

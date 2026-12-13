@@ -17,6 +17,13 @@ import java.util.UUID;
  * negative lengths / non-finite numbers / trailing bytes).
  */
 public final class MapStateCodec {
+    /** Actor flag bit 0: position is approximate (non-party actors). */
+    public static final int ACTOR_FLAG_APPROXIMATE = 1 << 0;
+    /** Actor flag bit 1: actor is in the viewer's party. */
+    public static final int ACTOR_FLAG_IN_PARTY = 1 << 1;
+    /** Actor flag bit 2: actor is the viewer themselves. */
+    public static final int ACTOR_FLAG_SELF = 1 << 2;
+
     private MapStateCodec() {
     }
 

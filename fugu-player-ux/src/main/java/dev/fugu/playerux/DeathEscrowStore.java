@@ -1,5 +1,6 @@
 package dev.fugu.playerux;
 
+import dev.fugu.api.map.DeathLifecycleSpi;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -16,12 +17,18 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.LongSupplier;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+import java.util.function.ToIntFunction;
 import java.util.logging.Level;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -102,7 +109,18 @@ public final class DeathEscrowStore {
         BagSoftDep.unlockEscrow(escrow.items());
         List<ItemStack> toDrop =
                 unselectedSnapshot == null ? List.of() : List.copyOf(unselectedSnapshot);
-        dropItems(escrow, toDrop);
+        boolean anyToDrop = toDrop.stream().anyMatch(stack -> !DeathKeepPricing.isEmpty(stack));
+        if (!anyToDrop) {
+            DeathItemSummaryBuilder.notifyResolved(
+                    DeathKeepListener.loadDeathLifecycleSpi(),
+                    DeathItemSummaryBuilder.resolvedEvent(
+                            escrow.escrowId(),
+                            escrow.playerId(),
+                            true,
+                            System.currentTimeMillis()));
+        } else {
+            dropItems(escrow, toDrop);
+        }
         byId.remove(escrow.escrowId());
         openByPlayer.remove(escrow.playerId(), escrow);
         saveAsync();
@@ -132,19 +150,119 @@ public final class DeathEscrowStore {
         if (world == null) {
             plugin.getLogger()
                     .warning("deathkeep drop skipped — unknown world " + escrow.worldName());
+            // Nothing materialised: resolve (not recovered) so ESCROW_HELD cannot leak in map.db.
+            dropItemsWith(
+                    escrow,
+                    stacks,
+                    null,
+                    DeathKeepListener::loadDeathLifecycleSpi,
+                    System::currentTimeMillis);
             return;
         }
         Location loc = escrow.toLocation(world);
         PluginTasks.runSync(
                 plugin,
-                () -> {
-                    for (ItemStack stack : stacks) {
-                        if (DeathKeepPricing.isEmpty(stack)) {
-                            continue;
-                        }
-                        world.dropItemNaturally(loc, stack.clone());
-                    }
-                });
+                () ->
+                        dropItemsWith(
+                                escrow,
+                                stacks,
+                                stack -> world.dropItemNaturally(loc, stack),
+                                DeathKeepListener::loadDeathLifecycleSpi,
+                                System::currentTimeMillis));
+    }
+
+    /**
+     * Core drop path used by {@link #dropItems} (and unit tests with a fake dropper).
+     *
+     * <p>Only stacks whose {@code dropper} returned a non-null {@link Item} count as spawned:
+     * ids, stack/item counts and key items are aggregated from those stacks alone. When the
+     * dropper is {@code null} (world unavailable) or no stack materialised, the escrow is
+     * resolved as not-recovered instead of dropped so the map side cannot retain a stale
+     * {@code ESCROW_HELD} row forever.
+     */
+    static void dropItemsWith(
+            DeathEscrow escrow,
+            List<ItemStack> stacks,
+            Function<ItemStack, Item> dropper,
+            Supplier<DeathLifecycleSpi> spiSupplier,
+            LongSupplier nowMs) {
+        dropItemsWith(
+                escrow,
+                stacks,
+                dropper == null
+                        ? null
+                        : stack -> {
+                            Item dropped = dropper.apply(stack.clone());
+                            return dropped == null ? null : dropped.getUniqueId();
+                        },
+                DeathKeepPricing::isEmpty,
+                ItemStack::getAmount,
+                DeathItemSummaryBuilder::inputOf,
+                spiSupplier,
+                nowMs);
+    }
+
+    /**
+     * Generic core behind {@link #dropItemsWith(DeathEscrow, List, Function, Supplier,
+     * LongSupplier)}. Item inspection/extraction is injected so headless unit tests can drive the
+     * exact production aggregation/notification logic with pure fake stacks (Paper {@code
+     * ItemStack} cannot be constructed without a server, cf. {@code DeathKeepPricingTest}'s
+     * {@code AppraisalItem} precedent) while production passes the real Bukkit functions.
+     */
+    static <T> void dropItemsWith(
+            DeathEscrow escrow,
+            List<T> stacks,
+            Function<T, UUID> dropper,
+            Predicate<? super T> emptyFn,
+            ToIntFunction<? super T> amountFn,
+            Function<? super T, DeathItemSummaryBuilder.ItemInput> inputFn,
+            Supplier<DeathLifecycleSpi> spiSupplier,
+            LongSupplier nowMs) {
+        List<UUID> spawnedItemEntityIds = new ArrayList<>();
+        List<T> spawnedStacks = new ArrayList<>();
+        if (dropper != null && stacks != null) {
+            for (T stack : stacks) {
+                if (stack == null || emptyFn.test(stack)) {
+                    continue;
+                }
+                UUID spawnedId = dropper.apply(stack);
+                if (spawnedId != null) {
+                    spawnedStacks.add(stack);
+                    spawnedItemEntityIds.add(spawnedId);
+                }
+            }
+        }
+        DeathLifecycleSpi spi = spiSupplier == null ? null : spiSupplier.get();
+        if (spawnedStacks.isEmpty()) {
+            DeathItemSummaryBuilder.notifyResolved(
+                    spi,
+                    DeathItemSummaryBuilder.resolvedEvent(
+                            escrow.escrowId(), escrow.playerId(), false, nowMs.getAsLong()));
+            return;
+        }
+        List<DeathItemSummaryBuilder.ItemInput> inputs = new ArrayList<>();
+        int droppedItems = 0;
+        for (T stack : spawnedStacks) {
+            droppedItems += amountFn.applyAsInt(stack);
+            DeathItemSummaryBuilder.ItemInput input = inputFn.apply(stack);
+            if (input != null) {
+                inputs.add(input);
+            }
+        }
+        DeathItemSummaryBuilder.notifyDropped(
+                spi,
+                DeathItemSummaryBuilder.droppedEvent(
+                        escrow.escrowId(),
+                        escrow.playerId(),
+                        escrow.worldName(),
+                        escrow.x(),
+                        escrow.y(),
+                        escrow.z(),
+                        spawnedStacks.size(),
+                        droppedItems,
+                        DeathItemSummaryBuilder.buildKeyItems(inputs),
+                        spawnedItemEntityIds,
+                        nowMs.getAsLong()));
     }
 
     public void expireSweep() {
