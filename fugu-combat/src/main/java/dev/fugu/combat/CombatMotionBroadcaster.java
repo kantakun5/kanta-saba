@@ -1,5 +1,8 @@
 package dev.fugu.combat;
 
+import dev.fugu.api.map.MapActorMotionListener;
+import dev.fugu.api.map.MapActorMotionListener.ActorMotionEvent;
+import dev.fugu.api.map.MapActorMotionListener.MotionTargetPoint;
 import dev.fugu.combat.core.CombatActorMotionCodec;
 import dev.fugu.combat.core.CombatActorMotionCodec.ActorMotionPacket;
 import dev.fugu.combat.core.CombatActorMotionCodec.TargetPoint;
@@ -9,6 +12,7 @@ import dev.fugu.combat.core.ElementType;
 import dev.fugu.combat.core.HunterSkills;
 import dev.fugu.combat.core.SkillDefinition;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -18,13 +22,17 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
+import java.util.logging.Logger;
 import org.bukkit.Location;
+import org.bukkit.Server;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.Plugin;
+import org.bukkit.plugin.RegisteredServiceProvider;
+import org.bukkit.plugin.ServicesManager;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
@@ -97,6 +105,7 @@ public final class CombatMotionBroadcaster implements Listener {
 
     private final Plugin plugin;
     private final LongSupplier clock;
+    private final Supplier<Collection<MapActorMotionListener>> mapMotionListenersSupplier;
     private final Map<UUID, HitBurstState> hitFeedbackBursts = new ConcurrentHashMap<>();
 
     public CombatMotionBroadcaster(JavaPlugin plugin) {
@@ -108,8 +117,19 @@ public final class CombatMotionBroadcaster implements Listener {
     }
 
     CombatMotionBroadcaster(Plugin plugin, LongSupplier clock) {
+        this(plugin, clock, null);
+    }
+
+    CombatMotionBroadcaster(
+            Plugin plugin,
+            LongSupplier clock,
+            Supplier<Collection<MapActorMotionListener>> mapMotionListenersSupplier) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.clock = clock == null ? System::currentTimeMillis : clock;
+        this.mapMotionListenersSupplier =
+                mapMotionListenersSupplier != null
+                        ? mapMotionListenersSupplier
+                        : () -> resolveServiceListeners(this.plugin);
     }
 
     public void start() {
@@ -484,9 +504,11 @@ public final class CombatMotionBroadcaster implements Listener {
     }
 
     private void broadcastPacket(Player actor, Supplier<ActorMotionPacket> packetFactory) {
+        ActorMotionPacket pkt;
         byte[] payload;
         try {
-            payload = CombatActorMotionCodec.encode(packetFactory.get());
+            pkt = packetFactory.get();
+            payload = CombatActorMotionCodec.encode(pkt);
         } catch (RuntimeException ex) {
             plugin.getLogger().warning("combat_actor_motion_s2c encode failed: " + ex.getMessage());
             return;
@@ -496,27 +518,152 @@ public final class CombatMotionBroadcaster implements Listener {
         }
         World world = actor.getWorld();
         Location origin = actor.getLocation();
-        if (world == null || origin == null) {
+        if (world != null && origin != null) {
+            List<Player> players = world.getPlayers();
+            if (players != null) {
+                UUID actorId = actor.getUniqueId();
+                for (Player recipient : players) {
+                    if (recipient == null
+                            || actorId.equals(recipient.getUniqueId())
+                            || !isListening(recipient)) {
+                        continue;
+                    }
+                    Location target = recipient.getLocation();
+                    if (withinBroadcastRange(
+                            target.getX() - origin.getX(),
+                            target.getY() - origin.getY(),
+                            target.getZ() - origin.getZ())) {
+                        sendPayload(recipient, payload);
+                    }
+                }
+            }
+        }
+        try {
+            notifyMapMotionListeners(pkt);
+        } catch (Throwable ex) {
+            rethrowIfFatal(ex);
+            Logger logger = plugin.getLogger();
+            if (logger != null) {
+                logger.warning("MapActorMotionListener dispatch failed: " + ex.getMessage());
+            }
+        }
+    }
+
+    void notifyMapMotionListeners(ActorMotionPacket pkt) {
+        if (pkt == null) {
             return;
         }
-        List<Player> players = world.getPlayers();
-        if (players == null) {
+        MapActorMotionListener.ActorMotionOp mappedOp =
+                switch (pkt.op()) {
+                    case PLAY -> MapActorMotionListener.ActorMotionOp.PLAY;
+                    case STOP -> MapActorMotionListener.ActorMotionOp.STOP;
+                    case HITSTOP -> MapActorMotionListener.ActorMotionOp.HITSTOP;
+                    case HIT_FEEDBACK -> null;
+                };
+        if (mappedOp == null) {
             return;
         }
-        UUID actorId = actor.getUniqueId();
-        for (Player recipient : players) {
-            if (recipient == null
-                    || actorId.equals(recipient.getUniqueId())
-                    || !isListening(recipient)) {
+        List<MapActorMotionListener> listenersSnapshot;
+        try {
+            Collection<MapActorMotionListener> listeners = mapMotionListenersSupplier.get();
+            if (listeners == null || listeners.isEmpty()) {
+                return;
+            }
+            listenersSnapshot = new ArrayList<>(listeners);
+        } catch (Throwable ex) {
+            rethrowIfFatal(ex);
+            Logger logger = plugin.getLogger();
+            if (logger != null) {
+                logger.warning("MapActorMotionListener lookup failed: " + ex.getMessage());
+            }
+            return;
+        }
+        List<TargetPoint> rawTargets = pkt.targets();
+        List<MotionTargetPoint> mappedTargets;
+        if (rawTargets == null || rawTargets.isEmpty()) {
+            mappedTargets = List.of();
+        } else {
+            List<MotionTargetPoint> buf =
+                    new ArrayList<>(Math.min(rawTargets.size(), ActorMotionEvent.MAX_TARGETS));
+            for (TargetPoint tp : rawTargets) {
+                if (buf.size() >= ActorMotionEvent.MAX_TARGETS) {
+                    break;
+                }
+                if (tp != null
+                        && Float.isFinite(tp.x())
+                        && Float.isFinite(tp.y())
+                        && Float.isFinite(tp.z())) {
+                    buf.add(new MotionTargetPoint(tp.x(), tp.y(), tp.z()));
+                }
+            }
+            mappedTargets = buf.isEmpty() ? List.of() : List.copyOf(buf);
+        }
+        float speed = Float.isFinite(pkt.speed()) ? Math.max(0.0f, pkt.speed()) : 1.0f;
+        int hitstopFrames = Math.max(0, pkt.hitstopFrames());
+        String motionId = pkt.motionId() == null ? "" : pkt.motionId();
+        long serverTimeMs = Math.max(0L, clock.getAsLong());
+        ActorMotionEvent event =
+                new ActorMotionEvent(
+                        pkt.actorId(),
+                        mappedOp,
+                        motionId,
+                        speed,
+                        hitstopFrames,
+                        mappedTargets,
+                        serverTimeMs);
+        for (MapActorMotionListener listener : listenersSnapshot) {
+            if (listener == null) {
                 continue;
             }
-            Location target = recipient.getLocation();
-            if (withinBroadcastRange(
-                    target.getX() - origin.getX(),
-                    target.getY() - origin.getY(),
-                    target.getZ() - origin.getZ())) {
-                sendPayload(recipient, payload);
+            try {
+                listener.onActorMotion(event);
+            } catch (Throwable ex) {
+                rethrowIfFatal(ex);
+                Logger logger = plugin.getLogger();
+                if (logger != null) {
+                    logger.warning("MapActorMotionListener failed: " + ex.getMessage());
+                }
             }
+        }
+    }
+
+    private static void rethrowIfFatal(Throwable ex) {
+        if (ex instanceof VirtualMachineError err) {
+            throw err;
+        }
+        if (ex instanceof ThreadDeath td) {
+            throw td;
+        }
+    }
+
+    private static Collection<MapActorMotionListener> resolveServiceListeners(Plugin plugin) {
+        try {
+            Server server = plugin.getServer();
+            if (server == null) {
+                return List.of();
+            }
+            ServicesManager servicesManager = server.getServicesManager();
+            if (servicesManager == null) {
+                return List.of();
+            }
+            Collection<RegisteredServiceProvider<MapActorMotionListener>> registrations =
+                    servicesManager.getRegistrations(MapActorMotionListener.class);
+            if (registrations == null || registrations.isEmpty()) {
+                return List.of();
+            }
+            List<MapActorMotionListener> listeners = new ArrayList<>(registrations.size());
+            for (RegisteredServiceProvider<MapActorMotionListener> registration : registrations) {
+                if (registration != null) {
+                    MapActorMotionListener provider = registration.getProvider();
+                    if (provider != null) {
+                        listeners.add(provider);
+                    }
+                }
+            }
+            return listeners.isEmpty() ? List.of() : listeners;
+        } catch (Throwable ex) {
+            rethrowIfFatal(ex);
+            return List.of();
         }
     }
 

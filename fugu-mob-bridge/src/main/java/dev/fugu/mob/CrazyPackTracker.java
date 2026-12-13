@@ -6,6 +6,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -25,6 +26,16 @@ public final class CrazyPackTracker {
     public record Contributor(UUID playerId, String playerName, double damage) {}
 
     public record PackClearResult(String packId, List<Contributor> contributors, double totalDamage) {}
+
+    public record ActivePackSnapshot(
+            String packId, long createdAtMs, long expiresAtMs, List<UUID> aliveMobIds) {
+        public ActivePackSnapshot {
+            Objects.requireNonNull(packId, "packId");
+            createdAtMs = Math.max(0L, createdAtMs);
+            expiresAtMs = Math.max(0L, expiresAtMs);
+            aliveMobIds = aliveMobIds == null ? List.of() : List.copyOf(aliveMobIds);
+        }
+    }
 
     private static final class PackState {
         final String packId;
@@ -244,6 +255,32 @@ public final class CrazyPackTracker {
             }
         }
         return removed;
+    }
+
+    /** Sweeps expired packs and returns an immutable snapshot of active packs with alive mobs. */
+    public synchronized List<ActivePackSnapshot> activePacks(long nowMs) {
+        sweepExpired(nowMs);
+        if (packsById.isEmpty()) {
+            return List.of();
+        }
+        List<ActivePackSnapshot> out = new ArrayList<>(packsById.size());
+        for (PackState state : packsById.values()) {
+            if (state.aliveMobs.isEmpty()) {
+                continue;
+            }
+            long createdAt = Math.max(0L, state.createdAtMs);
+            long expiresAt = Math.max(createdAt, createdAt + PACK_TTL_MS);
+            List<UUID> mobIds = state.aliveMobs.stream().sorted().toList();
+            out.add(new ActivePackSnapshot(state.packId, createdAt, expiresAt, mobIds));
+        }
+        out.sort(
+                Comparator.comparingLong(ActivePackSnapshot::createdAtMs)
+                        .thenComparing(ActivePackSnapshot::packId));
+        return List.copyOf(out);
+    }
+
+    public List<ActivePackSnapshot> activePacks() {
+        return activePacks(System.currentTimeMillis());
     }
 
     synchronized int activePackCount() {

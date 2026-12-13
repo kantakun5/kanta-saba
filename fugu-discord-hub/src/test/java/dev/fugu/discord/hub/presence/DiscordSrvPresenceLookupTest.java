@@ -49,18 +49,28 @@ class DiscordSrvPresenceLookupTest {
     public static final class FakeGuild {
         private final String id;
         private final FakeMember member;
+        private final boolean loaded;
 
         FakeGuild(FakeMember member) {
-            this("111111111111111111", member);
+            this("111111111111111111", member, true);
         }
 
         FakeGuild(String id, FakeMember member) {
+            this(id, member, true);
+        }
+
+        FakeGuild(String id, FakeMember member, boolean loaded) {
             this.id = id;
             this.member = member;
+            this.loaded = loaded;
         }
 
         public String getId() {
             return id;
+        }
+
+        public boolean isLoaded() {
+            return loaded;
         }
 
         public FakeMember getMember(FakeUser user) {
@@ -93,14 +103,24 @@ class DiscordSrvPresenceLookupTest {
     public static final class FakeJda {
         private final FakeUser user;
         private final List<FakeGuild> guilds;
+        private final String status;
 
         FakeJda(FakeUser user) {
-            this(user, List.of());
+            this(user, List.of(), "CONNECTED");
         }
 
         FakeJda(FakeUser user, List<FakeGuild> guilds) {
+            this(user, guilds, "CONNECTED");
+        }
+
+        FakeJda(FakeUser user, List<FakeGuild> guilds, String status) {
             this.user = user;
             this.guilds = guilds;
+            this.status = status;
+        }
+
+        public String getStatus() {
+            return status;
         }
 
         public FakeUser getUserById(String id) {
@@ -237,6 +257,9 @@ class DiscordSrvPresenceLookupTest {
                         });
         assertEquals(Optional.empty(), failing.lookup(snowflake));
         assertEquals(Optional.empty(), failing.lookupUsername(snowflake));
+        assertEquals(Optional.empty(), failing.lookupDisplayName(snowflake));
+        assertEquals(Optional.empty(), failing.checkGuildMembership(snowflake, ""));
+        assertEquals(Optional.empty(), failing.lookupMainGuildId());
         assertEquals(Set.of(), failing.lookupMemberRoleIds(snowflake));
         assertEquals(Optional.empty(), failing.lookupMinecraftUuid(snowflake));
         assertFalse(logs.isEmpty());
@@ -282,5 +305,97 @@ class DiscordSrvPresenceLookupTest {
         DiscordSrvPresenceLookup noJdaLookup =
                 new DiscordSrvPresenceLookup(Logger.getLogger("presence-test-nojda"), () -> noJda);
         assertEquals(Set.of(), noJdaLookup.lookupMemberRoleIds(userId, gameId));
+    }
+
+    @Test
+    void guildMembershipAndDisplayNameHandlePresentAbsentAndUnavailableFailClosed() {
+        String mainId = "111111111111111111";
+        String pinnedId = "222222222222222222";
+        String missingGuildId = "999999999999999999";
+        String userId = "606298990576664596";
+
+        FakeGuild mainGuild = new FakeGuild(mainId, new FakeMember("ONLINE", List.of()));
+        FakeGuild absentGuild = new FakeGuild(pinnedId, null);
+        FakeUser user = new FakeUser("alice_dc", List.of(mainGuild));
+        FakePlugin plugin =
+                new FakePlugin(
+                        new FakeJda(user, List.of(mainGuild, absentGuild)),
+                        mainGuild,
+                        new FakeAccountLinkManager(null));
+        DiscordSrvPresenceLookup lookup =
+                new DiscordSrvPresenceLookup(
+                        Logger.getLogger("presence-test-membership"), () -> plugin);
+
+        assertEquals(Optional.of(true), lookup.checkGuildMembership(userId, ""));
+        assertEquals(Optional.of(true), lookup.checkGuildMembership(userId, mainId));
+        assertEquals(Optional.of(false), lookup.checkGuildMembership(userId, pinnedId));
+        assertEquals(Optional.empty(), lookup.checkGuildMembership(userId, missingGuildId));
+        assertEquals(Optional.empty(), lookup.checkGuildMembership(userId, "bad-guild"));
+        assertEquals(Optional.empty(), lookup.checkGuildMembership("not-a-snowflake", mainId));
+        assertEquals(Optional.of("alice_dc"), lookup.lookupDisplayName(userId));
+        assertEquals(Optional.of(mainId), lookup.lookupMainGuildId());
+
+        FakePlugin noJda = new FakePlugin(null, mainGuild, new FakeAccountLinkManager(null));
+        DiscordSrvPresenceLookup noJdaLookup =
+                new DiscordSrvPresenceLookup(
+                        Logger.getLogger("presence-test-nojda-2"), () -> noJda);
+        assertEquals(Optional.empty(), noJdaLookup.checkGuildMembership(userId, ""));
+        assertEquals(Optional.empty(), noJdaLookup.checkGuildMembership(userId, mainId));
+
+        // Non-CONNECTED JDA statuses must fail-closed to Optional.empty() (UNAVAILABLE).
+        for (String status :
+                List.of(
+                        "RECONNECT_QUEUED",
+                        "WAITING_TO_RECONNECT",
+                        "ATTEMPTING_TO_RECONNECT",
+                        "LOADING_SUBSYSTEMS",
+                        "DISCONNECTED",
+                        "SHUTTING_DOWN",
+                        "SHUTDOWN",
+                        "FAILED_TO_LOGIN")) {
+            FakePlugin notConnected =
+                    new FakePlugin(
+                            new FakeJda(user, List.of(mainGuild), status),
+                            mainGuild,
+                            new FakeAccountLinkManager(null));
+            DiscordSrvPresenceLookup notConnectedLookup =
+                    new DiscordSrvPresenceLookup(
+                            Logger.getLogger("presence-test-status-" + status),
+                            () -> notConnected);
+            assertEquals(
+                    Optional.empty(),
+                    notConnectedLookup.checkGuildMembership(userId, mainId),
+                    "Expected empty for status=" + status);
+        }
+        FakePlugin nullStatus =
+                new FakePlugin(
+                        new FakeJda(user, List.of(mainGuild), null),
+                        mainGuild,
+                        new FakeAccountLinkManager(null));
+        assertEquals(
+                Optional.empty(),
+                new DiscordSrvPresenceLookup(
+                                Logger.getLogger("presence-test-null-status"), () -> nullStatus)
+                        .checkGuildMembership(userId, mainId));
+
+        // Unloaded guild (guild.isLoaded() == false) must fail-closed to Optional.empty().
+        FakeGuild unloadedGuild = new FakeGuild(mainId, new FakeMember("ONLINE", List.of()), false);
+        FakePlugin unloadedPlugin =
+                new FakePlugin(
+                        new FakeJda(user, List.of(unloadedGuild), "CONNECTED"),
+                        unloadedGuild,
+                        new FakeAccountLinkManager(null));
+        assertEquals(
+                Optional.empty(),
+                new DiscordSrvPresenceLookup(
+                                Logger.getLogger("presence-test-unloaded"), () -> unloadedPlugin)
+                        .checkGuildMembership(userId, mainId));
+
+        // User snowflake uint64 upper bound checks.
+        assertTrue(DiscordSrvPresenceLookup.isSnowflake("18446744073709551615"));
+        assertFalse(DiscordSrvPresenceLookup.isSnowflake("18446744073709551616"));
+        assertFalse(DiscordSrvPresenceLookup.isSnowflake("99999999999999999999"));
+        assertEquals(Optional.empty(), lookup.checkGuildMembership("18446744073709551616", mainId));
+        assertEquals(Optional.empty(), lookup.checkGuildMembership("99999999999999999999", mainId));
     }
 }
