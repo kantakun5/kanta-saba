@@ -215,6 +215,15 @@ public record LoungeAction(
         return new LoungeAction(installId, ACT_CLOSE, "", 0, 0, 0L, List.of());
     }
 
+    /**
+     * CLOSE carrying the screen generation (snapshot {@code statusBannerSeq}) in {@code longArg}
+     * so the server can correlate the unsubscribe with the screen generation. Wire-compatible:
+     * {@code longArg} already exists on {@code FLA1} and the server ignores it for CLOSE.
+     */
+    public static LoungeAction close(String installId, long generation) {
+        return new LoungeAction(installId, ACT_CLOSE, "", 0, 0, generation, List.of());
+    }
+
     public static LoungeAction playCards(String installId, List<Integer> handIndices) {
         return new LoungeAction(installId, ACT_PLAY_CARDS, "", 0, 0, 0L, handIndices);
     }

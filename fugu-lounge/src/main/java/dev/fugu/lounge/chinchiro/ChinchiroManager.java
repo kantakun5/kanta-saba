@@ -1,6 +1,10 @@
 package dev.fugu.lounge.chinchiro;
 
 import dev.fugu.lounge.FuguLoungePlugin;
+import dev.fugu.lounge.LoungeParticipationRegistry;
+import dev.fugu.lounge.LoungeParticipationRegistry.GameKind;
+import dev.fugu.lounge.LoungeParticipationRegistry.State;
+import dev.fugu.lounge.LoungeTexts;
 import dev.fugu.lounge.chinchiro.ChinchiroMatchEngine.DuelOutcome;
 import dev.fugu.lounge.chinchiro.ChinchiroMatchEngine.TurnResult;
 import dev.fugu.lounge.cointoss.CoinTossTargetFinder;
@@ -8,10 +12,13 @@ import dev.fugu.lounge.core.LoungeConfig;
 import dev.fugu.lounge.db.LoungeDatabase;
 import dev.fugu.lounge.economy.WagerEscrowCoordinator;
 import dev.fugu.lounge.economy.WagerEscrowCoordinator.LockResult;
+import dev.fugu.lounge.economy.WagerEscrowCoordinator.SettleResult;
 import java.io.IOException;
 import java.text.NumberFormat;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
@@ -91,16 +98,18 @@ public final class ChinchiroManager implements Listener {
         final String opponentName;
         final long baseStakeCoins;
         final long baseStakeMinor;
-        final List<UUID> escrowUnitIds;
+        final Map<UUID, Long> payoutsMinor;
         final TurnResult challengerTurn;
         final TurnResult opponentTurn;
         final DuelOutcome outcome;
         final ChinchiroVisuals visuals;
+        CompletableFuture<SettleResult> settlementFuture;
 
         DuelPhase phase = DuelPhase.CHALLENGER_ROLLING;
         int rollIndex = 0;
         int phaseTick = 0;
         boolean settled;
+        boolean statsRecorded;
 
         ActiveDuel(
                 UUID matchId,
@@ -110,7 +119,7 @@ public final class ChinchiroManager implements Listener {
                 String opponentName,
                 long baseStakeCoins,
                 long baseStakeMinor,
-                List<UUID> escrowUnitIds,
+                Map<UUID, Long> payoutsMinor,
                 TurnResult challengerTurn,
                 TurnResult opponentTurn,
                 DuelOutcome outcome,
@@ -122,7 +131,7 @@ public final class ChinchiroManager implements Listener {
             this.opponentName = opponentName;
             this.baseStakeCoins = baseStakeCoins;
             this.baseStakeMinor = baseStakeMinor;
-            this.escrowUnitIds = List.copyOf(escrowUnitIds);
+            this.payoutsMinor = Map.copyOf(Objects.requireNonNull(payoutsMinor, "payoutsMinor"));
             this.challengerTurn = challengerTurn;
             this.opponentTurn = opponentTurn;
             this.outcome = outcome;
@@ -180,6 +189,7 @@ public final class ChinchiroManager implements Listener {
     private final Map<UUID, ActiveSolo> activeSoloByPlayer = new ConcurrentHashMap<>();
     private final Map<UUID, Long> soloCooldownUntil = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> lockingPlayers = new ConcurrentHashMap<>();
+    private volatile LoungeParticipationRegistry participationRegistry;
 
     public ChinchiroManager(
             FuguLoungePlugin plugin,
@@ -200,6 +210,94 @@ public final class ChinchiroManager implements Listener {
         this.externalMatchCheck = externalMatchCheck == null ? id -> false : externalMatchCheck;
     }
 
+    public void setParticipationRegistry(LoungeParticipationRegistry registry) {
+        this.participationRegistry = registry;
+    }
+
+    /** Config-derived base-stake cap in coins (the legacy constant remains for compatibility). */
+    public long maxStakeCoins() {
+        return maxStakeCoins(config);
+    }
+
+    public static long maxStakeCoins(LoungeConfig cfg) {
+        return cfg == null ? MAX_STAKE_COINS
+                : Math.max(0L, cfg.maxWagerMinor() / LoungeConfig.MINOR_PER_COIN);
+    }
+
+    public static boolean isStakeWithinLimit(LoungeConfig cfg, long stakeCoins) {
+        return stakeCoins >= MIN_STAKE_COINS && stakeCoins <= maxStakeCoins(cfg);
+    }
+
+    public static boolean isWorldAllowed(LoungeConfig cfg, String worldName) {
+        return cfg != null && !cfg.isDisallowedWorld(worldName);
+    }
+
+    /**
+     * Group-lock payout map for a 5x lock: each player escrows 5x the base stake; the winner
+     * receives their 5x back plus the multiplier slice, the loser keeps the remaining slice.
+     */
+    public static Map<UUID, Long> groupPayoutsMinor(
+            DuelOutcome outcome, UUID challenger, UUID opponent, long baseStakeMinor) {
+        Objects.requireNonNull(outcome, "outcome");
+        Objects.requireNonNull(challenger, "challenger");
+        Objects.requireNonNull(opponent, "opponent");
+        if (baseStakeMinor < 0L) {
+            throw new IllegalArgumentException("baseStakeMinor must be >= 0");
+        }
+        long lockedPerPlayer = Math.multiplyExact(baseStakeMinor, (long) ChinchiroMatchEngine.MAX_MULTIPLIER);
+        Map<UUID, Long> payouts = new LinkedHashMap<>();
+        if (outcome.tie()) {
+            payouts.put(challenger, lockedPerPlayer);
+            payouts.put(opponent, lockedPerPlayer);
+            return Collections.unmodifiableMap(payouts);
+        }
+        int mult = outcome.multiplier();
+        if (mult < 0 || mult > ChinchiroMatchEngine.MAX_MULTIPLIER) {
+            throw new IllegalArgumentException("multiplier out of range: " + mult);
+        }
+        long winnerPayout = Math.addExact(
+                lockedPerPlayer, Math.multiplyExact(baseStakeMinor, (long) mult));
+        long loserPayout = Math.multiplyExact(
+                baseStakeMinor, (long) (ChinchiroMatchEngine.MAX_MULTIPLIER - mult));
+        payouts.put(challenger, challenger.equals(outcome.winner()) ? winnerPayout : loserPayout);
+        payouts.put(opponent, opponent.equals(outcome.winner()) ? winnerPayout : loserPayout);
+        return Collections.unmodifiableMap(payouts);
+    }
+
+    private void registryReserve(UUID pid, UUID matchId, State state) {
+        LoungeParticipationRegistry registry = participationRegistry;
+        if (registry != null) {
+            registry.tryReserve(pid, GameKind.CHINCHIRO, "", matchId, state, System.currentTimeMillis());
+        }
+    }
+
+    private void registryMarkActive(UUID pid, UUID matchId) {
+        LoungeParticipationRegistry registry = participationRegistry;
+        if (registry != null && matchId != null) {
+            registry.reservationOf(pid)
+                    .filter(res -> res.gameKind() == GameKind.CHINCHIRO)
+                    .ifPresent(res -> registry.markActiveMatch(pid, matchId, System.currentTimeMillis()));
+        }
+    }
+
+    private void registryMarkSettlement(UUID pid) {
+        LoungeParticipationRegistry registry = participationRegistry;
+        if (registry != null) {
+            registry.reservationOf(pid)
+                    .filter(res -> res.gameKind() == GameKind.CHINCHIRO)
+                    .ifPresent(res -> registry.markSettlementPending(pid, System.currentTimeMillis()));
+        }
+    }
+
+    private void registryRelease(UUID pid) {
+        LoungeParticipationRegistry registry = participationRegistry;
+        if (registry != null) {
+            registry.reservationOf(pid)
+                    .filter(res -> res.gameKind() == GameKind.CHINCHIRO)
+                    .ifPresent(res -> registry.release(pid, res.generation()));
+        }
+    }
+
     public boolean isPlayerInMatch(UUID playerUuid) {
         if (playerUuid == null) {
             return false;
@@ -213,6 +311,10 @@ public final class ChinchiroManager implements Listener {
         }
         if (isBusyForChallenge(challenger.getUniqueId())) {
             sendError(challenger, "現在ほかのゲームに対戦中、または精算処理中です。");
+            return;
+        }
+        if (!isWorldAllowed(config, challenger.getWorld().getName())) {
+            sendError(challenger, "このワールドではチンチロ対戦を行えません。");
             return;
         }
         Optional<Player> found = CoinTossTargetFinder.findPlayerInFront(challenger, AUTO_TARGET_RANGE);
@@ -235,7 +337,7 @@ public final class ChinchiroManager implements Listener {
         Inventory inv = Bukkit.createInventory(
                 holder,
                 27,
-                Component.text("チンチロ対戦設定 vs " + target.getName(), NamedTextColor.DARK_RED, TextDecoration.BOLD));
+                LoungeTexts.guiTitle("チンチロ対戦設定 vs " + target.getName()));
         holder.inventory = inv;
         renderSetupInventory(holder);
         challenger.openInventory(inv);
@@ -246,8 +348,8 @@ public final class ChinchiroManager implements Listener {
         if (challenger == null || target == null) {
             return;
         }
-        if (stakeCoins < MIN_STAKE_COINS || stakeCoins > MAX_STAKE_COINS) {
-            sendError(challenger, "掛け金は 0 〜 " + formatCoins(MAX_STAKE_COINS) + " コインの範囲で指定してください。");
+        if (!isStakeWithinLimit(config, stakeCoins)) {
+            sendError(challenger, "掛け金は 0 〜 " + formatCoins(maxStakeCoins()) + " コインの範囲で指定してください。");
             return;
         }
         if (!validateTargetBasic(challenger, target, NAMED_TARGET_RANGE)) {
@@ -316,6 +418,11 @@ public final class ChinchiroManager implements Listener {
         if (!validateTargetBasic(challenger, opponent, NAMED_TARGET_RANGE)) {
             return;
         }
+        if (!isStakeWithinLimit(config, challenge.stakeCoins())) {
+            pendingByChallenger.remove(challenge.challengerUuid(), challenge);
+            sendError(opponent, "掛け金が現在の上限を超えているため対戦を開始できません。");
+            return;
+        }
         if (!pendingByChallenger.remove(challenge.challengerUuid(), challenge)) {
             sendError(opponent, "この挑戦状はすでに処理されています。");
             return;
@@ -333,18 +440,19 @@ public final class ChinchiroManager implements Listener {
             return;
         }
 
-        List<UUID> unitIds = new ArrayList<>(ChinchiroMatchEngine.MAX_MULTIPLIER);
-        if (stakeMinor > 0L) {
-            for (int i = 0; i < ChinchiroMatchEngine.MAX_MULTIPLIER; i++) {
-                unitIds.add(UUID.randomUUID());
-            }
-        }
+        // Single group lock of 5x the base stake per player into escrow; partial payouts
+        // (1x/2x/3x losses etc.) are expressed exactly via recordDecisionAndSettle slices.
+        long lockStakeMinor = Math.multiplyExact(stakeMinor, (long) ChinchiroMatchEngine.MAX_MULTIPLIER);
+        registryReserve(challenger.getUniqueId(), matchId, State.LOCKING_HOLD);
+        registryReserve(opponent.getUniqueId(), matchId, State.LOCKING_HOLD);
 
-        lockUnitsSequentially(unitIds, 0, challenger.getUniqueId(), opponent.getUniqueId(), stakeMinor, now)
+        escrow.lockGroup(matchId, List.of(challenger.getUniqueId(), opponent.getUniqueId()), lockStakeMinor, now)
                 .whenComplete((result, err) -> runOnMain(() -> {
                     if (err != null || result == null || !result.ok()) {
                         lockingPlayers.remove(challenger.getUniqueId(), matchId);
                         lockingPlayers.remove(opponent.getUniqueId(), matchId);
+                        registryRelease(challenger.getUniqueId());
+                        registryRelease(opponent.getUniqueId());
                         String reason = (result != null && result.nsf())
                                 ? ("最大5倍ロック額（" + formatCoins(challenge.stakeCoins() * 5L) + " コイン）の残高が不足しています。")
                                 : "掛け金ロックに失敗しました。少し待ってから再試行してください。";
@@ -358,7 +466,7 @@ public final class ChinchiroManager implements Listener {
                         }
                         return;
                     }
-                    startLockedDuel(matchId, challenge, stakeMinor, unitIds);
+                    startLockedDuel(matchId, challenge, stakeMinor);
                 }));
     }
 
@@ -397,6 +505,42 @@ public final class ChinchiroManager implements Listener {
         }
     }
 
+    /**
+     * Cancels any pending challenge involving the player (sent or received) without touching
+     * active duels. Intended for {@code /lounge leave} wiring.
+     */
+    public boolean cancelPendingChallenge(UUID playerUuid) {
+        if (playerUuid == null) {
+            return false;
+        }
+        boolean removedAny = false;
+        PendingChallenge sent = pendingByChallenger.remove(playerUuid);
+        if (sent != null) {
+            removedAny = true;
+            if (Bukkit.getServer() != null) {
+                Player opp = Bukkit.getPlayer(sent.opponentUuid());
+                if (opp != null && opp.isOnline()) {
+                    sendInfo(opp, sent.challengerName() + " からのチンチロ挑戦が取り消されました。");
+                }
+            }
+        }
+        for (Iterator<Map.Entry<UUID, PendingChallenge>> it = pendingByChallenger.entrySet().iterator();
+                it.hasNext(); ) {
+            PendingChallenge incoming = it.next().getValue();
+            if (incoming.opponentUuid().equals(playerUuid)) {
+                it.remove();
+                removedAny = true;
+                if (Bukkit.getServer() != null) {
+                    Player ch = Bukkit.getPlayer(incoming.challengerUuid());
+                    if (ch != null && ch.isOnline()) {
+                        sendInfo(ch, incoming.opponentName() + " がチンチロ挑戦を取り消しました。");
+                    }
+                }
+            }
+        }
+        return removedAny;
+    }
+
     public void startSoloRoll(Player player) {
         if (player == null) {
             return;
@@ -408,6 +552,10 @@ public final class ChinchiroManager implements Listener {
         }
         if (activeSoloByPlayer.containsKey(uuid)) {
             sendError(player, "すでにソロチンチロを振っています。");
+            return;
+        }
+        if (!isWorldAllowed(config, player.getWorld().getName())) {
+            sendError(player, "このワールドではチンチロを行えません。");
             return;
         }
         long now = System.currentTimeMillis();
@@ -448,6 +596,7 @@ public final class ChinchiroManager implements Listener {
         if (playerUuid == null) {
             return;
         }
+        soloCooldownUntil.remove(playerUuid);
         PendingChallenge sent = pendingByChallenger.remove(playerUuid);
         if (sent != null) {
             Player opp = Bukkit.getPlayer(sent.opponentUuid());
@@ -473,7 +622,22 @@ public final class ChinchiroManager implements Listener {
         if (matchId != null) {
             ActiveDuel duel = activeDuelsById.remove(matchId);
             if (duel != null) {
-                abortDuelWithFullRefund(duel, "プレイヤーが退出したためチンチロ対戦を中断し、ロック済み掛け金を全額返還しました。", System.currentTimeMillis());
+                // The outcome was durably recorded at duel start: never refund on disconnect.
+                // Only the animation ends here; the recorded settlement completes server-side.
+                duel.settled = true;
+                if (duel.visuals != null) {
+                    duel.visuals.despawn();
+                }
+                activeDuelByPlayer.remove(duel.challengerUuid, duel.matchId);
+                activeDuelByPlayer.remove(duel.opponentUuid, duel.matchId);
+                notifyBoth(duel, "プレイヤーが退出しましたが、確定結果で精算を完了します。");
+                recordDuelStatsOnce(duel, System.currentTimeMillis());
+                if (duel.settlementFuture != null) {
+                    duel.settlementFuture.whenComplete((result, err) -> {
+                        registryRelease(duel.challengerUuid);
+                        registryRelease(duel.opponentUuid);
+                    });
+                }
             }
         }
     }
@@ -484,11 +648,15 @@ public final class ChinchiroManager implements Listener {
             solo.visuals.despawn();
         }
         activeSoloByPlayer.clear();
-        long now = System.currentTimeMillis();
+        soloCooldownUntil.clear();
+        // Recorded duel outcomes are already durable in the escrow coordinator: never blanket-refund.
         for (ActiveDuel duel : new ArrayList<>(activeDuelsById.values())) {
-            activeDuelsById.remove(duel.matchId);
-            abortDuelWithFullRefund(duel, "サーバー停止のためチンチロ対戦を中断し、掛け金を全額返還しました。", now);
+            duel.settled = true;
+            if (duel.visuals != null) {
+                duel.visuals.despawn();
+            }
         }
+        activeDuelsById.clear();
         activeDuelByPlayer.clear();
         lockingPlayers.clear();
     }
@@ -510,7 +678,11 @@ public final class ChinchiroManager implements Listener {
             return;
         }
         if (raw >= 1 && raw <= 7) {
-            holder.stakeCoins = STAKE_PRESETS[raw - 1];
+            long preset = STAKE_PRESETS[raw - 1];
+            if (preset > maxStakeCoins()) {
+                return;
+            }
+            holder.stakeCoins = preset;
             renderSetupInventory(holder);
             player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.7f, 1.25f);
             return;
@@ -543,14 +715,17 @@ public final class ChinchiroManager implements Listener {
     }
 
     private void startLockedDuel(
-            UUID matchId, PendingChallenge challenge, long stakeMinor, List<UUID> unitIds) {
+            UUID matchId, PendingChallenge challenge, long stakeMinor) {
         Player challenger = Bukkit.getPlayer(challenge.challengerUuid());
         Player opponent = Bukkit.getPlayer(challenge.opponentUuid());
         if (challenger == null || !challenger.isOnline() || opponent == null || !opponent.isOnline()
                 || !challenger.getWorld().equals(opponent.getWorld())) {
-            releaseAllUnits(unitIds, System.currentTimeMillis());
+            // Outcome not yet recorded: releasing the undecided group lock is the correct abort.
+            escrow.cancelAndReleaseGroup(matchId, System.currentTimeMillis());
             lockingPlayers.remove(challenge.challengerUuid(), matchId);
             lockingPlayers.remove(challenge.opponentUuid(), matchId);
+            registryRelease(challenge.challengerUuid());
+            registryRelease(challenge.opponentUuid());
             return;
         }
 
@@ -576,6 +751,17 @@ public final class ChinchiroManager implements Listener {
                 oTurn.finalHand(),
                 stakeMinor);
 
+        Map<UUID, Long> payoutsMinor = groupPayoutsMinor(
+                outcome, challenge.challengerUuid(), challenge.opponentUuid(), stakeMinor);
+
+        // Write-Ahead: durably record the decided outcome (and kick off its settlement)
+        // BEFORE any animation/reveal. A disconnect mid-animation can then never refund
+        // or re-roll the result; the recorded plan resumes idempotently to completion.
+        CompletableFuture<SettleResult> settlementFuture = escrow.recordDecisionAndSettle(
+                matchId, payoutsMinor,
+                "mult=" + outcome.multiplier() + "|tie=" + outcome.tie(),
+                System.currentTimeMillis());
+
         ChinchiroVisuals visuals = new ChinchiroVisuals(midpoint, baseYawDeg);
         visuals.spawn(buildDuelHeader(challenge.challengerName(), challenge.opponentName(), challenge.stakeCoins(),
                 challenge.challengerName() + " のターン (1投目)", null));
@@ -588,7 +774,7 @@ public final class ChinchiroManager implements Listener {
                 challenge.opponentName(),
                 challenge.stakeCoins(),
                 stakeMinor,
-                unitIds,
+                payoutsMinor,
                 cTurn,
                 oTurn,
                 outcome,
@@ -599,6 +785,16 @@ public final class ChinchiroManager implements Listener {
         activeDuelByPlayer.put(challenge.opponentUuid(), matchId);
         lockingPlayers.remove(challenge.challengerUuid(), matchId);
         lockingPlayers.remove(challenge.opponentUuid(), matchId);
+        registryMarkActive(challenge.challengerUuid(), matchId);
+        registryMarkActive(challenge.opponentUuid(), matchId);
+
+        duel.settlementFuture = settlementFuture;
+        duel.settlementFuture.whenComplete((result, err) -> {
+            if (!activeDuelsById.containsKey(matchId)) {
+                registryRelease(duel.challengerUuid);
+                registryRelease(duel.opponentUuid);
+            }
+        });
 
         String stakeText = challenge.stakeCoins() == 0L
                 ? "無料対戦"
@@ -694,6 +890,8 @@ public final class ChinchiroManager implements Listener {
                         duel.visuals.despawn();
                         activeDuelByPlayer.remove(duel.challengerUuid, duel.matchId);
                         activeDuelByPlayer.remove(duel.opponentUuid, duel.matchId);
+                        registryRelease(duel.challengerUuid);
+                        registryRelease(duel.opponentUuid);
                         it.remove();
                     }
                 }
@@ -760,9 +958,13 @@ public final class ChinchiroManager implements Listener {
         }
         duel.settled = true;
         DuelOutcome out = duel.outcome;
+        registryMarkSettlement(duel.challengerUuid);
+        registryMarkSettlement(duel.opponentUuid);
+        // The decided payouts were recorded at duel start; resume drives the same plan to
+        // completion idempotently (a no-op when it already finished during the animation).
+        escrow.resumeRecordedSettlement(duel.matchId, nowMs);
 
         if (out.tie()) {
-            releaseAllUnits(duel.escrowUnitIds, nowMs);
             duel.visuals.updateLabel(Component.text("◎ 引き分け！", NamedTextColor.YELLOW, TextDecoration.BOLD)
                     .append(Component.newline())
                     .append(Component.text(
@@ -770,8 +972,7 @@ public final class ChinchiroManager implements Listener {
                                     + " = " + duel.opponentName + " " + out.opponentHand().displayLabel(),
                             NamedTextColor.WHITE)));
             notifyBoth(duel, "引き分け！ 掛け金は全額返還されました。");
-            recordStatsAsync(duel.challengerUuid, duel.challengerName, false, 0L, nowMs);
-            recordStatsAsync(duel.opponentUuid, duel.opponentName, false, 0L, nowMs);
+            recordDuelStatsOnce(duel, nowMs);
             return;
         }
 
@@ -781,18 +982,6 @@ public final class ChinchiroManager implements Listener {
         String loserName = loserUuid.equals(duel.challengerUuid) ? duel.challengerName : duel.opponentName;
         int mult = out.multiplier();
         long payoutCoins = duel.baseStakeCoins * (long) mult;
-
-        if (!duel.escrowUnitIds.isEmpty()) {
-            int settleUnits = Math.min(mult, duel.escrowUnitIds.size());
-            for (int i = 0; i < duel.escrowUnitIds.size(); i++) {
-                UUID unitId = duel.escrowUnitIds.get(i);
-                if (i < settleUnits) {
-                    escrow.settleWinner(unitId, winnerUuid, loserUuid, nowMs);
-                } else {
-                    escrow.cancelAndReleaseBoth(unitId, nowMs);
-                }
-            }
-        }
 
         String payoutSuffix = payoutCoins > 0L
                 ? (" (+" + formatCoins(payoutCoins) + " コイン / " + mult + "倍！)")
@@ -808,43 +997,26 @@ public final class ChinchiroManager implements Listener {
                         : Component.empty()));
 
         notifyBoth(duel, "決着！ " + winnerName + " の勝利！" + payoutSuffix + " （敗者: " + loserName + "）");
+        recordDuelStatsOnce(duel, nowMs);
+    }
+
+    private void recordDuelStatsOnce(ActiveDuel duel, long nowMs) {
+        if (duel.statsRecorded) {
+            return;
+        }
+        duel.statsRecorded = true;
+        DuelOutcome out = duel.outcome;
+        if (out.tie()) {
+            recordStatsAsync(duel.challengerUuid, duel.challengerName, false, 0L, nowMs);
+            recordStatsAsync(duel.opponentUuid, duel.opponentName, false, 0L, nowMs);
+            return;
+        }
+        UUID winnerUuid = out.winner();
+        UUID loserUuid = out.loser();
+        String winnerName = winnerUuid.equals(duel.challengerUuid) ? duel.challengerName : duel.opponentName;
+        String loserName = loserUuid.equals(duel.challengerUuid) ? duel.challengerName : duel.opponentName;
         recordStatsAsync(winnerUuid, winnerName, true, out.payoutMinor(), nowMs);
         recordStatsAsync(loserUuid, loserName, false, -out.payoutMinor(), nowMs);
-    }
-
-    private void abortDuelWithFullRefund(ActiveDuel duel, String message, long nowMs) {
-        if (!duel.settled) {
-            duel.settled = true;
-            releaseAllUnits(duel.escrowUnitIds, nowMs);
-        }
-        duel.visuals.despawn();
-        activeDuelByPlayer.remove(duel.challengerUuid, duel.matchId);
-        activeDuelByPlayer.remove(duel.opponentUuid, duel.matchId);
-        notifyBoth(duel, message);
-    }
-
-    private CompletableFuture<LockResult> lockUnitsSequentially(
-            List<UUID> unitIds, int idx, UUID playerA, UUID playerB, long stakeMinor, long nowMs) {
-        if (idx >= unitIds.size() || stakeMinor <= 0L) {
-            return CompletableFuture.completedFuture(LockResult.success());
-        }
-        return escrow.lockBoth(unitIds.get(idx), playerA, playerB, stakeMinor, nowMs)
-                .thenCompose(res -> {
-                    if (res.ok()) {
-                        return lockUnitsSequentially(unitIds, idx + 1, playerA, playerB, stakeMinor, nowMs);
-                    }
-                    // Rollback all previously locked units
-                    for (int i = 0; i < idx; i++) {
-                        escrow.cancelAndReleaseBoth(unitIds.get(i), nowMs);
-                    }
-                    return CompletableFuture.completedFuture(res);
-                });
-    }
-
-    private void releaseAllUnits(List<UUID> unitIds, long nowMs) {
-        for (UUID unitId : unitIds) {
-            escrow.cancelAndReleaseBoth(unitId, nowMs);
-        }
     }
 
     private void recordStatsAsync(UUID playerUuid, String playerName, boolean won, long netMinor, long nowMs) {
@@ -892,6 +1064,10 @@ public final class ChinchiroManager implements Listener {
             sendError(challenger, target.getName() + " は別ワールドにいます。");
             return false;
         }
+        if (!isWorldAllowed(config, challenger.getWorld().getName())) {
+            sendError(challenger, "このワールドではチンチロ対戦を行えません。");
+            return false;
+        }
         if (challenger.getLocation().distanceSquared(target.getLocation()) > maxRange * maxRange) {
             sendError(challenger, target.getName() + " が遠すぎます（" + (int) maxRange + "m以内に近づいてください）。");
             return false;
@@ -920,6 +1096,9 @@ public final class ChinchiroManager implements Listener {
 
         for (int i = 0; i < STAKE_PRESETS.length; i++) {
             long coins = STAKE_PRESETS[i];
+            if (coins > maxStakeCoins()) {
+                continue;
+            }
             boolean selected = (coins == holder.stakeCoins);
             Material mat = selected ? Material.GOLD_BLOCK : (coins == 0L ? Material.WHITE_WOOL : Material.GOLD_INGOT);
             String title = coins == 0L ? "無料対戦 (0 コイン)" : (formatCoins(coins) + " コイン");

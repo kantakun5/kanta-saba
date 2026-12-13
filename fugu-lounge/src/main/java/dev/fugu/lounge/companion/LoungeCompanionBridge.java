@@ -2,8 +2,10 @@ package dev.fugu.lounge.companion;
 
 import dev.fugu.lounge.LoungeInstallationManager;
 import dev.fugu.lounge.LoungeMenuGui;
+import dev.fugu.lounge.LoungeParticipationRegistry;
 import dev.fugu.lounge.LoungeTexts;
 import dev.fugu.lounge.billiards.BilliardManager;
+import dev.fugu.lounge.blackjack.BlackjackManager;
 import dev.fugu.lounge.billiards.BilliardSession;
 import dev.fugu.lounge.cards.CardGameManager;
 import dev.fugu.lounge.cards.CardGameSession;
@@ -41,6 +43,9 @@ import dev.fugu.lounge.db.LoungeDatabase;
 import dev.fugu.lounge.db.LoungeDatabase.InstallationRecord;
 import dev.fugu.lounge.db.LoungeDatabase.StatsRecord;
 import dev.fugu.lounge.economy.LoungeEconomy;
+import dev.fugu.lounge.lifegame.LifeGameCompanionBridge;
+import dev.fugu.lounge.lifegame.LifeGameManager;
+import dev.fugu.lounge.lifegame.engine.LifeGameModels;
 import dev.fugu.lounge.roulette.RouletteCompanionBridge;
 import dev.fugu.lounge.roulette.RouletteManager;
 import dev.fugu.lounge.roulette.RouletteManager.TableRuntime;
@@ -64,6 +69,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRegisterChannelEvent;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -149,6 +155,13 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
                     this.ruleToggle2 = false;
                     this.ruleToggle3 = false;
                 }
+                case LIFE_GAME_TABLE -> {
+                    this.selectedGame = "LIFE_GAME";
+                    this.maxPlayers = 6;
+                    this.ruleToggle1 = false;
+                    this.ruleToggle2 = false;
+                    this.ruleToggle3 = false;
+                }
             }
         }
     }
@@ -164,11 +177,37 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
     private final LoungeMenuGui menuGui;
     private volatile RouletteManager rouletteManager;
     private volatile RouletteCompanionBridge rouletteBridge;
+    private volatile BlackjackManager blackjackManager;
+    private volatile LifeGameManager lifeGameManager;
+    private volatile LifeGameCompanionBridge lifeGameBridge;
+    private volatile LoungeParticipationRegistry participationRegistry;
 
     private final Set<UUID> companionPlayers = ConcurrentHashMap.newKeySet();
     private final Set<UUID> classicModePlayers = ConcurrentHashMap.newKeySet();
     private final Map<UUID, LauncherDraft> draftsByPlayer = new ConcurrentHashMap<>();
     private final Map<UUID, String> openScreenKindByPlayer = new ConcurrentHashMap<>();
+    /**
+     * Screen-open baseline: the {@code statusBannerSeq} of the first snapshot of the current
+     * screen generation (install + kind). Fixed at open/switch time and never overwritten by
+     * same-screen snapshot re-pushes, so a CLOSE issued after seeing any seq {@code >=} the
+     * baseline belongs to this screen, while a delayed CLOSE from the previous screen
+     * ({@code <} baseline) is rejected. The banner seq itself keeps increasing per push.
+     */
+    record UiBase(String installId, String kind, long baseSeq) {}
+
+    private final Map<UUID, UiBase> openUiBaseByPlayer = new ConcurrentHashMap<>();
+    /** Participation-registry UI subscription generation per player (for closeUi). */
+    private final Map<UUID, Long> uiSubscriptionGenerationByPlayer = new ConcurrentHashMap<>();
+    /**
+     * Table UI dismissed locally via ACT_CLOSE, keyed by install + match: while the entry
+     * matches the playing session, turn updates must not re-push/re-subscribe the table UI
+     * (seat and participation reservation are kept server-side). Entries are cleared only by
+     * an explicit reopen of that same install/match, by that match ending, or unconditionally
+     * on quit/shutdown — operating another table never clears this table's suppression.
+     */
+    record DismissedTableUi(String installId, UUID matchId) {}
+
+    private final Map<UUID, DismissedTableUi> dismissedTableUiByPlayer = new ConcurrentHashMap<>();
     private final Map<UUID, Long> lastActionAtMs = new ConcurrentHashMap<>();
     private final Map<UUID, AtomicInteger> bannerSeqByPlayer = new ConcurrentHashMap<>();
     private final Map<UUID, List<StatRow>> cachedStatsByPlayer = new ConcurrentHashMap<>();
@@ -196,9 +235,198 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
         this.menuGui = Objects.requireNonNull(menuGui, "menuGui");
     }
 
+    /** Test-only constructor (same package): unused dependencies stay null. */
+    LoungeCompanionBridge(CardGameManager cardGameManager) {
+        this.plugin = null;
+        this.db = null;
+        this.economy = null;
+        this.installationManager = null;
+        this.billiardManager = null;
+        this.dartManager = null;
+        this.cardGameManager = cardGameManager;
+        this.menuGui = null;
+    }
+
     public void setRouletteIntegration(RouletteManager rouletteManager, RouletteCompanionBridge rouletteBridge) {
         this.rouletteManager = rouletteManager;
         this.rouletteBridge = rouletteBridge;
+    }
+
+    public void setParticipationRegistry(LoungeParticipationRegistry participationRegistry) {
+        this.participationRegistry = participationRegistry;
+    }
+
+    public void setBlackjackManager(BlackjackManager blackjackManager) {
+        this.blackjackManager = blackjackManager;
+    }
+
+    public void setLifeGameIntegration(LifeGameManager lifeGameManager, LifeGameCompanionBridge lifeGameBridge) {
+        this.lifeGameManager = lifeGameManager;
+        this.lifeGameBridge = lifeGameBridge;
+    }
+
+    /**
+     * Pure CLOSE-generation decision ([G2-M11-04] / P4 [P1-2]): a CLOSE applies when it was
+     * issued by the current screen generation, i.e. its generation is at or after the baseline
+     * seq fixed when this screen opened ({@code actionGeneration >= openBaseGeneration}). This
+     * tolerates the 1-RTT race where the server already pushed a newer snapshot of the same
+     * screen than the client's last seen seq, while a delayed CLOSE from the previous screen
+     * ({@code actionGeneration < openBaseGeneration}) is rejected and must never end the newer
+     * screen's subscription. With no screen ever opened the baseline is 0, so a generation-0
+     * (pre-generation legacy) CLOSE applies only while the baseline is still 0.
+     */
+    public static boolean shouldApplyCloseGeneration(long actionGeneration, long openBaseGeneration) {
+        return actionGeneration >= openBaseGeneration;
+    }
+
+    /**
+     * Pure playing-table push decision: a seated, non-forfeited viewer receives updates unless
+     * they locally dismissed this exact match (screen closed, seat kept); a viewer who still
+     * has the table open always receives updates.
+     */
+    /** Pure world-match decision for table pushes (null-safe). */
+    static boolean isSameWorld(String playerWorldName, String recWorldName) {
+        return playerWorldName != null && playerWorldName.equals(recWorldName);
+    }
+
+    private static String playerWorldName(Player player) {
+        return player == null || player.getWorld() == null ? null : player.getWorld().getName();
+    }
+
+    static boolean shouldPushPlayingTableSnapshot(
+            int viewerSeat,
+            boolean forfeitedViewer,
+            boolean hasThisOpen,
+            String openKind,
+            boolean uiDismissedForMatch) {
+        return (!uiDismissedForMatch && viewerSeat >= 0 && !forfeitedViewer)
+                || (hasThisOpen && "TABLE".equals(openKind));
+    }
+
+    /**
+     * Pure dismissal-clear decision: an entry is cleared only when the target install or match
+     * is the dismissed one, so reopening/ending another table never lifts this table's
+     * suppression.
+     */
+    static boolean shouldClearDismissedTableUi(
+            DismissedTableUi dismissed, String targetInstallId, UUID targetMatchId) {
+        if (dismissed == null) {
+            return false;
+        }
+        boolean installMatches = targetInstallId != null
+                && !targetInstallId.isEmpty()
+                && targetInstallId.equals(dismissed.installId());
+        boolean matchMatches = targetMatchId != null && targetMatchId.equals(dismissed.matchId());
+        return installMatches || matchMatches;
+    }
+
+    /**
+     * Pure dismissal-record decision: only a seated, non-forfeited human in a
+     * PLAYING match may record a dismissal (a spectating close of someone
+     * else's table must never overwrite another table's suppression record).
+     */
+    static boolean shouldRecordDismissal(CardGameSession session, UUID playerId) {
+        if (session == null || playerId == null || session.state() != State.PLAYING
+                || session.matchId() == null || !session.involvesHuman(playerId)) {
+            return false;
+        }
+        int seat = session.seatIndexOf(playerId);
+        return seat >= 0 && !session.isForfeited(seat);
+    }
+
+    private void clearDismissedTableUiIfMatches(UUID playerId, String targetInstallId, UUID targetMatchId) {
+        if (playerId == null) {
+            return;
+        }
+        dismissedTableUiByPlayer.computeIfPresent(
+                playerId,
+                (ignored, dismissed) ->
+                        shouldClearDismissedTableUi(dismissed, targetInstallId, targetMatchId)
+                                ? null
+                                : dismissed);
+    }
+
+    private static LoungeParticipationRegistry.GameKind uiGameKind(LoungeType type) {
+        if (type == null) {
+            return LoungeParticipationRegistry.GameKind.CARDS;
+        }
+        return switch (type) {
+            case BILLIARDS -> LoungeParticipationRegistry.GameKind.BILLIARDS;
+            case DARTS -> LoungeParticipationRegistry.GameKind.DARTS;
+            case CARD_TABLE -> LoungeParticipationRegistry.GameKind.CARDS;
+            case POKER_TABLE -> LoungeParticipationRegistry.GameKind.POKER;
+            case ROULETTE_TABLE -> LoungeParticipationRegistry.GameKind.ROULETTE;
+            case BLACKJACK_TABLE -> LoungeParticipationRegistry.GameKind.BLACKJACK;
+            case LIFE_GAME_TABLE -> LoungeParticipationRegistry.GameKind.LIFE_GAME;
+        };
+    }
+
+    private void subscribeUiGeneration(UUID playerId, LoungeType type, String installId) {
+        LoungeParticipationRegistry registry = participationRegistry;
+        if (registry == null || playerId == null) {
+            return;
+        }
+        var subscription = registry.subscribeUi(playerId, uiGameKind(type), installId);
+        uiSubscriptionGenerationByPlayer.put(playerId, subscription.generation());
+    }
+
+    /** Pure: only the explicit {@code "OPEN"} event marks a (re)open of a screen. */
+    static boolean isUiScreenOpenEvent(String eventKind) {
+        return "OPEN".equals(eventKind);
+    }
+
+    /** Pure: a push starts a new screen generation when no baseline exists or install/kind changed. */
+    static boolean isNewUiScreen(UiBase currentBase, String installId, String kind) {
+        return currentBase == null
+                || !currentBase.installId().equals(installId)
+                || !currentBase.kind().equals(kind);
+    }
+
+    /**
+     * Pure: the snapshot seq must advance for new-screen opens, kind/install switches, explicit
+     * reopens, and whenever the caller asked to bump — so the first snapshot of every screen
+     * carries seq {@code >= 1} and a reopened screen never reuses the previous screen's seq.
+     */
+    static boolean requiresUiGenerationBump(boolean bumpSeq, boolean screenOpened, boolean newScreen) {
+        return bumpSeq || screenOpened || newScreen;
+    }
+
+    /**
+     * Pure: the baseline advances on a new screen or an explicit reopen (even of the same
+     * install/kind, so delayed CLOSEs from before the reopen are rejected); plain same-screen
+     * re-pushes keep the baseline fixed.
+     */
+    static boolean shouldAdvanceUiBase(boolean sameScreen, boolean screenOpened) {
+        return !sameScreen || screenOpened;
+    }
+
+    /**
+     * Records the screen-open baseline on new screens and explicit reopens, and (re)subscribes
+     * the UI in the participation registry only for a genuinely new screen. Same-screen
+     * re-pushes — including an explicit reopen of the already-subscribed screen — never
+     * re-register the subscription.
+     */
+    private void noteUiScreenPush(
+            UUID playerId, LoungeType type, String installId, String kind, int seq, boolean screenOpened) {
+        UiBase current = openUiBaseByPlayer.get(playerId);
+        boolean sameScreen = !isNewUiScreen(current, installId, kind);
+        if (!shouldAdvanceUiBase(sameScreen, screenOpened)) {
+            return;
+        }
+        openUiBaseByPlayer.put(playerId, new UiBase(installId, kind, seq));
+        if (!sameScreen) {
+            subscribeUiGeneration(playerId, type, installId);
+        }
+    }
+
+    /** Ends only this player's UI subscription generation; never touches seats or settlements. */
+    private void closeUiSubscription(UUID playerId) {
+        openUiBaseByPlayer.remove(playerId);
+        Long generation = uiSubscriptionGenerationByPlayer.remove(playerId);
+        LoungeParticipationRegistry registry = participationRegistry;
+        if (registry != null && generation != null) {
+            registry.closeUi(playerId, generation);
+        }
     }
 
     public void setConfig(LoungeConfig config) {
@@ -220,6 +448,11 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
         companionPlayers.clear();
         classicModePlayers.clear();
         draftsByPlayer.clear();
+        for (UUID pid : Set.copyOf(uiSubscriptionGenerationByPlayer.keySet())) {
+            closeUiSubscription(pid);
+        }
+        openUiBaseByPlayer.clear();
+        dismissedTableUiByPlayer.clear();
         openScreenKindByPlayer.clear();
         lastActionAtMs.clear();
         bannerSeqByPlayer.clear();
@@ -282,6 +515,7 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
             return false;
         }
         UUID playerId = player.getUniqueId();
+        clearDismissedTableUiIfMatches(playerId, rec.id(), null);
         LauncherDraft draft = draftsByPlayer.computeIfAbsent(playerId, k -> new LauncherDraft());
         draft.resetForFurniture(rec.type(), rec.id());
 
@@ -291,6 +525,7 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
                 int seat = session.seatIndexOf(playerId);
                 if (!session.isForfeited(seat)) {
                     openScreenKindByPlayer.put(playerId, "TABLE");
+                    // Baseline + UI subscription are established by the push below.
                     pushTableSnapshot(player, rec, session, "OPEN");
                     return true;
                 }
@@ -303,8 +538,14 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
                 return rouletteBridge.openForPlayer(player, rec);
             }
         }
+        if (rec.type() == LoungeType.LIFE_GAME_TABLE && lifeGameBridge != null) {
+            if (lifeGameBridge.openForPlayer(player, rec)) {
+                return true;
+            }
+        }
 
         openScreenKindByPlayer.put(playerId, "LAUNCHER");
+        // Baseline + UI subscription are established by the push below.
         pushLauncherSnapshot(player, rec, draft, "", "OPEN", false);
         refreshBalanceAndStatsAsync(player, rec.id());
         return true;
@@ -315,6 +556,7 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
             return false;
         }
         UUID playerId = player.getUniqueId();
+        clearDismissedTableUiIfMatches(playerId, rec.id(), null);
         LauncherDraft draft = draftsByPlayer.computeIfAbsent(playerId, k -> new LauncherDraft());
         draft.resetForFurniture(rec.type(), rec.id());
         openScreenKindByPlayer.put(playerId, "LAUNCHER");
@@ -331,10 +573,33 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
         if (player == null || !player.isOnline()) {
             return;
         }
+        pushTableSnapshotIfOpenOrSeated(player, installId);
+    }
+
+    void pushTableSnapshotIfOpenOrSeated(Player player, String installId) {
+        if (player == null || !player.isOnline() || installId == null) {
+            return;
+        }
+        UUID playerId = player.getUniqueId();
         CardGameSession session = cardGameManager.sessionForInstall(installId).orElse(null);
-        InstallationRecord rec = installationManager.get(installId).orElse(null);
+        InstallationRecord rec = installationManager == null ? null : installationManager.get(installId).orElse(null);
+        if (rec == null && session != null) {
+            rec = session.installation();
+        }
         int viewerSeat = session == null ? -1 : session.seatIndexOf(playerId);
         boolean forfeitedViewer = viewerSeat >= 0 && session.isForfeited(viewerSeat);
+        LauncherDraft draft = draftsByPlayer.get(playerId);
+        String openId = draft == null ? "" : draft.openInstallId;
+        String openKind = openScreenKindByPlayer.get(playerId);
+        boolean hasThisOpen = installId.equals(openId) && openKind != null;
+        if (rec != null && !isSameWorld(playerWorldName(player), rec.world())) {
+            // Player is in another dimension: never push an open snapshot that
+            // would resurrect the screen there; close the subscription instead.
+            if (hasThisOpen) {
+                sendCloseSnapshot(player, installId);
+            }
+            return;
+        }
         if (!shouldUseCompanionUi(player)) {
             if (session != null && session.state() == State.PLAYING && viewerSeat >= 0 && !forfeitedViewer) {
                 String chatKey = installId + "|" + session.currentTurnSeat() + "|" + session.lastEvent();
@@ -346,12 +611,8 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
             return;
         }
 
-        LauncherDraft draft = draftsByPlayer.get(playerId);
-        String openId = draft == null ? "" : draft.openInstallId;
-        String openKind = openScreenKindByPlayer.get(playerId);
-        boolean hasThisOpen = installId.equals(openId) && openKind != null;
-
         if (session == null || rec == null) {
+            clearDismissedTableUiIfMatches(playerId, installId, null);
             if (hasThisOpen && "TABLE".equals(openKind)) {
                 sendCloseSnapshot(player, installId);
             } else if (hasThisOpen && rec != null) {
@@ -363,6 +624,7 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
         }
 
         if (session.state() == State.LOBBY) {
+            clearDismissedTableUiIfMatches(playerId, installId, session.matchId());
             if (hasThisOpen) {
                 openScreenKindByPlayer.put(playerId, "LAUNCHER");
                 pushLauncherSnapshot(player, rec, draft, "", "LOBBY_UPDATE", false);
@@ -377,11 +639,22 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
                 }
                 return;
             }
-            if ((viewerSeat >= 0 && !forfeitedViewer) || (hasThisOpen && "TABLE".equals(openKind))) {
+            DismissedTableUi dismissedUi = dismissedTableUiByPlayer.get(playerId);
+            boolean uiDismissedForMatch = !hasThisOpen
+                    && dismissedUi != null
+                    && session.matchId() != null
+                    && session.matchId().equals(dismissedUi.matchId())
+                    && installId.equals(dismissedUi.installId());
+            if (shouldPushPlayingTableSnapshot(viewerSeat, forfeitedViewer, hasThisOpen, openKind, uiDismissedForMatch)) {
                 LauncherDraft d = draftsByPlayer.computeIfAbsent(playerId, k -> new LauncherDraft());
                 d.openInstallId = installId;
                 openScreenKindByPlayer.put(playerId, "TABLE");
-                pushTableSnapshot(player, rec, session, inferEventKind(session));
+                // A push that (re)opens the table screen is an explicit OPEN generation;
+                // updates to an already-displayed table keep their inferred event kind.
+                String eventKind = (!hasThisOpen || !"TABLE".equals(openKind))
+                        ? "OPEN"
+                        : inferEventKind(session);
+                pushTableSnapshot(player, rec, session, eventKind);
             } else if (hasThisOpen) {
                 pushLauncherSnapshot(player, rec, draft, "", "LOBBY_UPDATE", false);
             }
@@ -389,6 +662,7 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
         }
 
         if (session.state() == State.FINISHED) {
+            clearDismissedTableUiIfMatches(playerId, installId, session.matchId());
             if (forfeitedViewer) {
                 if (hasThisOpen && "TABLE".equals(openKind)) {
                     sendCloseSnapshot(player, installId);
@@ -409,6 +683,7 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
         }
         UUID id = player.getUniqueId();
         openScreenKindByPlayer.remove(id);
+        closeUiSubscription(id);
         LauncherDraft draft = draftsByPlayer.get(id);
         if (draft != null && (installId == null || installId.isEmpty() || installId.equals(draft.openInstallId))) {
             draft.openInstallId = "";
@@ -446,6 +721,8 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
         companionPlayers.remove(playerId);
         classicModePlayers.remove(playerId);
         draftsByPlayer.remove(playerId);
+        dismissedTableUiByPlayer.remove(playerId);
+        closeUiSubscription(playerId);
         openScreenKindByPlayer.remove(playerId);
         lastActionAtMs.remove(playerId);
         bannerSeqByPlayer.remove(playerId);
@@ -462,6 +739,44 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
         String ch = event.getChannel();
         if (LoungeWireCodec.S2C_CHANNEL.equals(ch) || LoungeWireCodec.C2S_CHANNEL.equals(ch)) {
             companionPlayers.add(event.getPlayer().getUniqueId());
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPlayerChangedWorld(PlayerChangedWorldEvent event) {
+        if (event != null) {
+            handlePlayerChangedWorld(event.getPlayer());
+        }
+    }
+
+    void handlePlayerChangedWorld(Player player) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        UUID playerId = player.getUniqueId();
+        LauncherDraft draft = draftsByPlayer.get(playerId);
+        String openId = draft == null ? "" : draft.openInstallId;
+        // Seated in a still-playing match on a table in another world: record
+        // a dismissal so turn updates cannot re-pop the table UI while the
+        // player is in another dimension (seat/reservation stay server-side).
+        if (cardGameManager != null) {
+            String activeInstallId = cardGameManager.activeInstallIdForPlayer(playerId);
+            if (activeInstallId != null && !activeInstallId.isEmpty()) {
+                CardGameSession session = cardGameManager.sessionForInstall(activeInstallId).orElse(null);
+                InstallationRecord rec = session == null ? null : session.installation();
+                if (session != null && rec != null && session.state() == State.PLAYING
+                        && session.matchId() != null
+                        && !isSameWorld(playerWorldName(player), rec.world())) {
+                    int seat = session.seatIndexOf(playerId);
+                    if (seat >= 0 && !session.isForfeited(seat)) {
+                        dismissedTableUiByPlayer.put(playerId,
+                                new DismissedTableUi(session.installId(), session.matchId()));
+                    }
+                }
+            }
+        }
+        if (!openId.isEmpty()) {
+            sendCloseSnapshot(player, openId);
         }
     }
 
@@ -512,10 +827,36 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
         String type = action.actionType();
 
         if (LoungeWireAction.ACT_CLOSE.equals(type)) {
-            openScreenKindByPlayer.remove(playerId);
+            // Generation-gated unsubscribe ([P1-2]): accept CLOSEs issued by the current screen
+            // (generation >= the baseline fixed at screen open, install matching), tolerate the
+            // same-screen 1-RTT race, and ignore delayed CLOSEs of the previous screen. An
+            // applied CLOSE only ends the UI subscription — never a seat, forfeit, or refund.
+            UiBase base = openUiBaseByPlayer.get(playerId);
+            long openBaseGeneration = base == null ? 0L : base.baseSeq();
             LauncherDraft draft = draftsByPlayer.get(playerId);
-            if (draft != null && (action.installId().isEmpty() || action.installId().equals(draft.openInstallId))) {
-                draft.openInstallId = "";
+            String currentInstallId = base != null
+                    ? base.installId()
+                    : (draft == null ? "" : draft.openInstallId);
+            boolean installMatches = action.installId().isEmpty()
+                    || action.installId().equals(currentInstallId);
+            if (installMatches && shouldApplyCloseGeneration(action.longArg(), openBaseGeneration)) {
+                openScreenKindByPlayer.remove(playerId);
+                if (draft != null && (action.installId().isEmpty() || action.installId().equals(draft.openInstallId))) {
+                    draft.openInstallId = "";
+                }
+                closeUiSubscription(playerId);
+                // Remember a locally dismissed playing match so later turn updates do not
+                // re-push/re-subscribe its table UI (seat + reservation stay server-side).
+                CardGameSession dismissedSession = currentInstallId.isEmpty()
+                        ? null
+                        : cardGameManager.sessionForInstall(currentInstallId).orElse(null);
+                if (shouldRecordDismissal(dismissedSession, playerId)) {
+                    dismissedTableUiByPlayer.put(
+                            playerId,
+                            new DismissedTableUi(dismissedSession.installId(), dismissedSession.matchId()));
+                }
+                // Non-playing closes leave any existing dismissal record untouched: operating
+                // another table must never lift this table's suppression.
             }
             return;
         }
@@ -604,7 +945,10 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
                 draft.pokerBuyIn = buy;
                 pushLauncherSnapshot(player, rec, draft, "", "", false);
             }
-            case LoungeWireAction.ACT_START_OR_OPEN -> handleStartOrOpen(player, rec, draft);
+            case LoungeWireAction.ACT_START_OR_OPEN -> {
+                clearDismissedTableUiIfMatches(playerId, rec.id(), null);
+                handleStartOrOpen(player, rec, draft);
+            }
             case LoungeWireAction.ACT_JOIN_LOBBY -> handleJoinLobby(player, rec, draft);
             case LoungeWireAction.ACT_START_LOBBY_NOW -> handleStartLobbyNow(player, rec, draft);
             case LoungeWireAction.ACT_LEAVE_MATCH -> handleLeaveMatch(player, rec, draft, false);
@@ -670,8 +1014,23 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
             case LoungeWireAction.ACT_POKER_ALL_IN -> cardGameManager.pokerAllIn(player);
             case LoungeWireAction.ACT_POKER_NEXT_HAND -> cardGameManager.pokerNextHand(player);
             case LoungeWireAction.ACT_POKER_LEAVE -> {
-                cardGameManager.leaveOrForfeit(player, false);
-                sendCloseSnapshot(player, rec.id());
+                // During HAND_OVER, ACT_POKER_LEAVE is the personal cash-out ([G8-M43-06]) and
+                // must never fall through to leave/forfeit when the cash-out is refused
+                // (mirrors /lounge poker cashout). At any other time it is the ordinary leave.
+                CardGameSession pokerSession = cardGameManager.sessionForInstall(rec.id()).orElse(null);
+                TexasHoldemEngine th = pokerSession == null ? null : pokerSession.holdemEngine();
+                boolean handOver = pokerSession != null
+                        && pokerSession.gameType() == CardGameType.TEXAS_HOLDEM
+                        && th != null
+                        && th.phase() == TexasHoldemEngine.Phase.HAND_OVER;
+                if (handOver) {
+                    if (cardGameManager.cashOutPokerSeat(player)) {
+                        sendCloseSnapshot(player, rec.id());
+                    }
+                } else {
+                    cardGameManager.leaveOrForfeit(player, false);
+                    sendCloseSnapshot(player, rec.id());
+                }
             }
             default -> {}
         }
@@ -732,7 +1091,8 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
                 HoldemConfig holdemConfig = buildHoldemConfig(draft.pokerSmallBlind, draft.pokerBuyIn);
                 if (draft.fillWithBots) {
                     int bots = Math.max(1, Math.min(gameType.maxPlayers() - 1, draft.maxPlayers - 1));
-                    openScreenKindByPlayer.put(playerId, "TABLE");
+                    // Do not pre-mark TABLE here: the first snapshot push after
+                    // startSoloWithBots must go out as an explicit OPEN generation.
                     if (!cardGameManager.startSoloWithBots(
                             rec, player, gameType, bots, diff, unoRules, daifugoRules, holdemConfig)) {
                         openScreenKindByPlayer.put(playerId, "LAUNCHER");
@@ -763,6 +1123,16 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
             case BLACKJACK_TABLE -> {
                 sendCloseSnapshot(player, rec.id());
                 LoungeTexts.sendInfo(player, "ブラックジャックは3Dテーブル上の席・シュー・チップトレイを直接クリックしてプレイしてください。");
+            }
+            case LIFE_GAME_TABLE -> {
+                if (lifeGameManager == null || lifeGameBridge == null) {
+                    pushLauncherSnapshot(player, rec, draft, "フグ人生ゲーム機能が利用できません", "", true);
+                    return;
+                }
+                sendCloseSnapshot(player, rec.id());
+                if (!lifeGameBridge.openForPlayer(player, rec)) {
+                    LoungeTexts.sendWarn(player, "テーブルの近く(12m以内・同じワールド)から開いてください。");
+                }
             }
         }
     }
@@ -805,6 +1175,7 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
             }
             case ROULETTE_TABLE -> handleStartOrOpen(player, rec, draft);
             case BLACKJACK_TABLE -> handleStartOrOpen(player, rec, draft);
+            case LIFE_GAME_TABLE -> handleStartOrOpen(player, rec, draft);
         }
     }
 
@@ -841,6 +1212,7 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
             }
             case ROULETTE_TABLE -> handleStartOrOpen(player, rec, draft);
             case BLACKJACK_TABLE -> handleStartOrOpen(player, rec, draft);
+            case LIFE_GAME_TABLE -> handleStartOrOpen(player, rec, draft);
         }
     }
 
@@ -855,6 +1227,12 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
             cardGameManager.leaveOrForfeit(player, forfeit);
         } else if (rouletteManager != null && rouletteManager.isPlayerInMatch(pid)) {
             rouletteManager.unseatPlayer(player, rec.id());
+        } else if (lifeGameManager != null && lifeGameManager.isPlayerInMatch(pid)) {
+            if (forfeit) {
+                lifeGameManager.forfeitMatch(pid, rec.id(), System.currentTimeMillis());
+            } else {
+                lifeGameManager.leaveSeat(player, rec.id());
+            }
         }
         if ("TABLE".equals(wasScreen)) {
             sendCloseSnapshot(player, rec.id());
@@ -892,7 +1270,10 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
 
         boolean isOwner = playerId.equals(rec.owner()) || player.hasPermission("fugu.lounge.admin");
         String banner = (bannerOverride != null && !bannerOverride.isBlank()) ? bannerOverride : lv.lobbySummary();
-        int seq = nextOrCurrentSeq(playerId, bumpSeq);
+        boolean screenOpened = isUiScreenOpenEvent(eventKind);
+        boolean newScreen = isNewUiScreen(openUiBaseByPlayer.get(playerId), rec.id(), "LAUNCHER");
+        int seq = nextOrCurrentSeq(playerId, requiresUiGenerationBump(bumpSeq, screenOpened, newScreen));
+        noteUiScreenPush(playerId, rec.type(), rec.id(), "LAUNCHER", seq, screenOpened);
 
         LoungeWireSnapshot snap = new LoungeWireSnapshot(
                 true,
@@ -921,7 +1302,10 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
         String screenKind = rec.type() == LoungeType.POKER_TABLE ? "POKER_TABLE" : "CARD_TABLE";
         TableView tv = buildTableViewForViewer(session, playerId, System.currentTimeMillis());
         String banner = session.lastEvent();
-        int seq = nextOrCurrentSeq(playerId, true);
+        boolean screenOpened = isUiScreenOpenEvent(eventKind);
+        boolean newScreen = isNewUiScreen(openUiBaseByPlayer.get(playerId), rec.id(), screenKind);
+        int seq = nextOrCurrentSeq(playerId, requiresUiGenerationBump(true, screenOpened, newScreen));
+        noteUiScreenPush(playerId, rec.type(), rec.id(), screenKind, seq, screenOpened);
 
         LoungeWireSnapshot snap = new LoungeWireSnapshot(
                 true,
@@ -1013,6 +1397,28 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
             }
             case BLACKJACK_TABLE -> {
                 lobbySummary = "ブラックジャックテーブル — 3Dテーブル上を直接クリックしてプレイ";
+            }
+            case LIFE_GAME_TABLE -> {
+                LifeGameManager.TableRuntime lrt = lifeGameManager == null
+                        ? null
+                        : lifeGameManager.runtimeForInstall(rec.id()).orElse(null);
+                if (lrt != null && lrt.engine().getOccupiedCount() > 0) {
+                    lobbyState = lrt.state() == LifeGameManager.RuntimeState.PLAYING
+                            || lrt.state() == LifeGameManager.RuntimeState.LOCKING
+                            || lrt.state() == LifeGameManager.RuntimeState.SETTLEMENT_PENDING
+                            ? "PLAYING"
+                            : (lrt.state() == LifeGameManager.RuntimeState.SETTLED ? "IDLE" : "WAITING");
+                    lobbySummary = "着席: " + lrt.engine().getOccupiedCount() + "/6席 | "
+                            + lrt.engine().getCourse().displayName() + " | "
+                            + lrt.engine().getRateTier().displayName();
+                    viewerInMatch = lifeGameManager.isPlayerInMatch(playerId)
+                            && rec.id().equals(lifeGameManager.activeInstallIdForPlayer(playerId));
+                    for (LifeGameModels.SeatState seat : lrt.engine().getOccupiedSeats()) {
+                        lobbyPlayers.add(seat.bot() ? "[AI]" + seat.displayName() : seat.displayName());
+                    }
+                } else {
+                    lobbySummary = "3D フグ人生ゲーム卓 — 右クリックで 2〜6人ロビーを開く";
+                }
             }
         }
 
@@ -1286,9 +1692,14 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
                     return emptyTableView("POKER", "LOBBY", viewerSeat, players, log, winnerSummary);
                 }
                 boolean isShowdown = th.street() == TexasHoldemEngine.Street.SHOWDOWN;
+                boolean handOver = th.phase() == TexasHoldemEngine.Phase.HAND_OVER;
                 String phase;
                 if (th.phase() == TexasHoldemEngine.Phase.MATCH_OVER || session.state() == State.FINISHED) {
                     phase = "FINISHED";
+                } else if (handOver) {
+                    // HAND_OVER is where a seated player may personally cash out
+                    // (「精算して離席」); the client requires this exact phase string.
+                    phase = "HAND_OVER";
                 } else if (isShowdown) {
                     phase = "SHOWDOWN";
                 } else {
@@ -1332,7 +1743,8 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
                     SeatPlayer sp = players.get(i);
                     boolean folded = th.isFolded(i);
                     boolean elim = th.isEliminated(i);
-                    boolean showdownReveal = isShowdown && !folded && !elim && th.showdownHands().containsKey(i);
+                    boolean showdownReveal = (isShowdown || handOver) && !folded && !elim
+                            && th.showdownHands().containsKey(i);
                     List<String> revealed = showdownReveal
                             ? th.holeCards(i).stream().map(PlayingCard::code).toList()
                             : List.of();
@@ -1418,38 +1830,50 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
 
     private void refreshBalanceAndStatsAsync(Player player, String pushInstallId) {
         UUID playerId = player.getUniqueId();
-        Runnable task = () -> {
-            long balance = economy.getBalanceMinor(playerId);
-            List<StatRow> stats = defaultEmptyStats();
-            try {
-                StatsRecord rec = db.getStats(playerId).orElse(null);
-                if (rec != null) {
-                    stats = buildStatRows(rec);
-                }
-            } catch (IOException ignored) {
-            }
-            cachedBalanceByPlayer.put(playerId, balance);
-            cachedStatsByPlayer.put(playerId, stats);
-            if (pushInstallId != null && plugin.isEnabled() && Bukkit.getServer() != null) {
-                Bukkit.getScheduler().runTask(plugin, () -> {
-                    Player online = Bukkit.getPlayer(playerId);
-                    if (online == null || !online.isOnline() || !"LAUNCHER".equals(openScreenKindByPlayer.get(playerId))) {
+        record BalanceStats(long balance, List<StatRow> stats) {}
+        db.callAsync(() -> {
+                    long balance = economy.getBalanceMinor(playerId);
+                    List<StatRow> stats = defaultEmptyStats();
+                    try {
+                        StatsRecord rec = db.getStats(playerId).orElse(null);
+                        if (rec != null) {
+                            stats = buildStatRows(rec);
+                        }
+                    } catch (IOException ignored) {
+                    }
+                    return new BalanceStats(balance, stats);
+                })
+                .whenComplete((result, ex) -> {
+                    if (!plugin.isEnabled() || result == null) {
                         return;
                     }
-                    LauncherDraft draft = draftsByPlayer.get(playerId);
-                    if (draft == null || !pushInstallId.equals(draft.openInstallId)) {
-                        return;
+                    cachedBalanceByPlayer.put(playerId, result.balance());
+                    cachedStatsByPlayer.put(playerId, result.stats());
+                    if (pushInstallId != null && Bukkit.getServer() != null) {
+                        Bukkit.getScheduler().runTask(plugin, () -> {
+                            if (!plugin.isEnabled()) {
+                                return;
+                            }
+                            Player online = Bukkit.getPlayer(playerId);
+                            if (online == null || !online.isOnline()
+                                    || !"LAUNCHER".equals(openScreenKindByPlayer.get(playerId))) {
+                                return;
+                            }
+                            LauncherDraft draft = draftsByPlayer.get(playerId);
+                            if (draft == null || !pushInstallId.equals(draft.openInstallId)) {
+                                return;
+                            }
+                            if (installationManager == null) {
+                                return;
+                            }
+                            InstallationRecord inst = installationManager.get(pushInstallId).orElse(null);
+                            if (inst == null || !isSameWorld(playerWorldName(online), inst.world())) {
+                                return;
+                            }
+                            pushLauncherSnapshot(online, inst, draft, "", "", false);
+                        });
                     }
-                    installationManager.get(pushInstallId)
-                            .ifPresent(inst -> pushLauncherSnapshot(online, inst, draft, "", "", false));
                 });
-            }
-        };
-        if (plugin.isEnabled() && Bukkit.getServer() != null) {
-            Bukkit.getScheduler().runTaskAsynchronously(plugin, task);
-        } else {
-            task.run();
-        }
     }
 
     public static List<StatRow> buildStatRows(StatsRecord s) {
@@ -1470,7 +1894,14 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
                 new StatRow("スピード 勝利", s.speedWins() + "勝"),
                 new StatRow("ポーカー優勝 (ハンド勝)", s.pokerWins() + "勝 (" + s.pokerHandsWon() + ")"),
                 new StatRow("ルーレット勝/回転", s.rouletteWins() + "勝 / " + s.rouletteSpins() + "回"),
-                new StatRow("ルーレット最高配当 / 収支", LoungeTexts.formatCoins(s.rouletteBestPayoutMinor()) + " / " + formatSignedCoins(s.rouletteNetMinor())));
+                new StatRow("ルーレット最高配当 / 収支", LoungeTexts.formatCoins(s.rouletteBestPayoutMinor()) + " / " + formatSignedCoins(s.rouletteNetMinor())),
+                new StatRow("ブラックジャック勝/ハンド", s.blackjackWins() + "勝 / " + s.blackjackHands() + "ハンド (BJ:" + s.blackjackNaturals() + "回)"),
+                new StatRow("コイントス勝/戦", s.cointossWins() + "勝 / " + s.cointossGames() + "戦"),
+                new StatRow("チンチロ勝/戦", s.chinchiroWins() + "勝 / " + s.chinchiroGames() + "戦"),
+                new StatRow("フグ人生ゲーム勝/戦", s.lifegameWins() + "勝 / " + s.lifegameGames() + "戦"),
+                new StatRow("人生ゲーム最高資産 / 収支",
+                        "$" + String.format(Locale.US, "%,d", s.lifegameBestAsset())
+                                + " / " + formatSignedCoins(s.lifegameNetMinor())));
     }
 
     private static List<StatRow> defaultEmptyStats() {
@@ -1479,7 +1910,11 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
                 new StatRow("ダーツ勝/戦", "0勝 / 0戦"),
                 new StatRow("カード総プレイ数", "0戦"),
                 new StatRow("ポーカー優勝", "0勝"),
-                new StatRow("ルーレット勝/回転", "0勝 / 0回"));
+                new StatRow("ルーレット勝/回転", "0勝 / 0回"),
+                new StatRow("ブラックジャック勝/ハンド", "0勝 / 0ハンド (BJ:0回)"),
+                new StatRow("コイントス勝/戦", "0勝 / 0戦"),
+                new StatRow("チンチロ勝/戦", "0勝 / 0戦"),
+                new StatRow("フグ人生ゲーム勝/戦", "0勝 / 0戦"));
     }
 
     private static String formatSignedCoins(long minor) {
@@ -1513,7 +1948,15 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
         if (installId.equals(cardGameManager.activeInstallIdForPlayer(playerId))) {
             return true;
         }
-        return rouletteManager != null && installId.equals(rouletteManager.activeInstallIdForPlayer(playerId));
+        if (rouletteManager != null && installId.equals(rouletteManager.activeInstallIdForPlayer(playerId))) {
+            return true;
+        }
+        if (blackjackManager != null
+                && installId.equals(blackjackManager.activeInstallIdForPlayer(playerId))) {
+            return true;
+        }
+        return lifeGameManager != null
+                && installId.equals(lifeGameManager.activeInstallIdForPlayer(playerId));
     }
 
     private static boolean isWithinDistance(Player player, InstallationRecord rec, double maxDist) {
@@ -1624,6 +2067,10 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
             case BLACKJACK_TABLE -> {
                 draft.selectedGame = "BLACKJACK";
                 draft.maxPlayers = 5;
+            }
+            case LIFE_GAME_TABLE -> {
+                draft.selectedGame = "LIFE_GAME";
+                draft.maxPlayers = 6;
             }
         }
     }

@@ -121,4 +121,13 @@ public record RouletteAction(
     public static RouletteAction close(String installId) {
         return new RouletteAction(installId, ACT_CLOSE, "", 0, 0L);
     }
+
+    /**
+     * CLOSE carrying the screen generation (snapshot {@code statusBannerSeq}) in {@code longArg}
+     * so the server can correlate the unsubscribe with the screen generation. Wire-compatible:
+     * {@code longArg} already exists on {@code FLC1} and the server ignores it for CLOSE.
+     */
+    public static RouletteAction close(String installId, long generation) {
+        return new RouletteAction(installId, ACT_CLOSE, "", 0, generation);
+    }
 }

@@ -1,5 +1,8 @@
 package dev.fugu.lounge.blackjack;
 
+import dev.fugu.lounge.LoungeParticipationRegistry;
+import dev.fugu.lounge.LoungeParticipationRegistry.GameKind;
+import dev.fugu.lounge.LoungeParticipationRegistry.State;
 import dev.fugu.lounge.LoungeTexts;
 import dev.fugu.lounge.blackjack.BlackjackTableEngine.ActionResult;
 import dev.fugu.lounge.blackjack.BlackjackTableEngine.DealStep;
@@ -81,6 +84,8 @@ public final class BlackjackManager {
     public static final long ACTIONBAR_SUPPRESS_MS = 1_800L;
     public static final double INTERACT_MAX_DISTANCE = 5.5;
     public static final double AIM_GUIDE_RADIUS_SQ = 5.8 * 5.8;
+    public static final double AUTO_UNSEAT_MAX_DISTANCE = 12.0;
+    public static final long IDLE_AUTO_UNSEAT_MS = 120_000L;
 
     public enum AnimStage {
         IDLE,
@@ -160,6 +165,8 @@ public final class BlackjackManager {
 
     private final Map<UUID, Long> practiceChipsByPlayer = new ConcurrentHashMap<>();
     private final Map<UUID, Integer> selectedChipIdxByPlayer = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> idleSinceByPlayer = new ConcurrentHashMap<>();
+    private volatile LoungeParticipationRegistry participationRegistry;
     private final Map<UUID, Long> actionBarSuppressUntilMs = new ConcurrentHashMap<>();
     private final Map<UUID, Long> cachedRealBalanceMinor = new ConcurrentHashMap<>();
     private final Map<UUID, Long> cachedDailyWagerMinor = new ConcurrentHashMap<>();
@@ -199,6 +206,134 @@ public final class BlackjackManager {
 
     public void setExternalMatchCheck(Predicate<UUID> check) {
         this.externalMatchCheck = check == null ? id -> false : check;
+    }
+
+    public void setParticipationRegistry(LoungeParticipationRegistry registry) {
+        this.participationRegistry = registry;
+    }
+
+    private boolean registryReserve(UUID pid, String installId, UUID matchId, State state) {
+        LoungeParticipationRegistry registry = participationRegistry;
+        if (registry == null) {
+            return true;
+        }
+        var current = registry.reservationOf(pid);
+        if (current.isPresent()) {
+            return current.get().gameKind() == GameKind.BLACKJACK
+                    && installId.equals(current.get().installId());
+        }
+        return registry.tryReserve(pid, GameKind.BLACKJACK, installId, matchId, state,
+                System.currentTimeMillis()).isPresent();
+    }
+
+    private void registryMarkActive(UUID pid, UUID matchId) {
+        LoungeParticipationRegistry registry = participationRegistry;
+        if (registry != null && matchId != null && registry.reservationOf(pid).isPresent()) {
+            registry.markActiveMatch(pid, matchId, System.currentTimeMillis());
+        }
+    }
+
+    /** Marks settlement pending and returns the reservation generation captured at mark time (-1 if none). */
+    private long registryMarkSettlement(UUID pid) {
+        LoungeParticipationRegistry registry = participationRegistry;
+        if (registry == null) {
+            return -1L;
+        }
+        var current = registry.reservationOf(pid);
+        if (current.isEmpty()) {
+            return -1L;
+        }
+        long generation = current.get().generation();
+        registry.markSettlementPending(pid, System.currentTimeMillis());
+        return generation;
+    }
+
+    /** Releases only a BLACKJACK reservation for the given install (generation-checked). */
+    private void registryRelease(UUID pid, String installId) {
+        LoungeParticipationRegistry registry = participationRegistry;
+        if (registry == null || pid == null || installId == null) {
+            return;
+        }
+        registry.reservationOf(pid)
+                .filter(res -> res.gameKind() == GameKind.BLACKJACK && installId.equals(res.installId()))
+                .ifPresent(res -> registry.release(pid, res.generation()));
+    }
+
+    private void registryReleaseIfNotSettling(UUID pid, String installId) {
+        if (!settlingPlayers.contains(pid)) {
+            registryRelease(pid, installId);
+        }
+    }
+
+    /** Post-settlement transition, verified against the generation captured at settle start. */
+    private void registryAfterSettlement(
+            UUID pid, String installId, long expectedGeneration, boolean stillSeatedSameInstall) {
+        LoungeParticipationRegistry registry = participationRegistry;
+        if (registry == null || expectedGeneration < 0L) {
+            return;
+        }
+        var current = registry.reservationOf(pid);
+        if (current.isEmpty() || current.get().generation() != expectedGeneration
+                || current.get().gameKind() != GameKind.BLACKJACK) {
+            return;
+        }
+        if (stillSeatedSameInstall && installId != null && installId.equals(current.get().installId())) {
+            registry.release(pid, expectedGeneration);
+            registry.tryReserve(pid, GameKind.BLACKJACK, installId, null, State.LOBBY_SEATED,
+                    System.currentTimeMillis());
+        } else {
+            registry.release(pid, expectedGeneration);
+        }
+    }
+
+    private boolean isDisconnected(UUID pid) {
+        return Bukkit.getServer() != null && Bukkit.getPlayer(pid) == null;
+    }
+
+    private void registryResetToLobby(UUID pid, String installId) {
+        registryRelease(pid, installId);
+        registryReserve(pid, installId, null, State.LOBBY_SEATED);
+    }
+
+    /** Pure entry gate: same world, allowed world, within the auto-unseat range. */
+    public static boolean canEnterTable(
+            LoungeConfig config, String playerWorld, String tableWorld, double distanceToCenter) {
+        if (config == null || playerWorld == null || tableWorld == null) {
+            return false;
+        }
+        if (!playerWorld.equals(tableWorld) || config.isDisallowedWorld(playerWorld)) {
+            return false;
+        }
+        return Double.isNaN(distanceToCenter) || distanceToCenter <= AUTO_UNSEAT_MAX_DISTANCE;
+    }
+
+    /** Pure auto-unseat decision for an unbet, unlocked, non-settling seat. */
+    public static boolean shouldAutoUnseat(
+            boolean roundLocked, long stagedBetMinor, boolean settling,
+            long idleSinceMs, long nowMs, boolean sameWorld, double distanceToCenter) {
+        if (roundLocked || stagedBetMinor > 0L || settling) {
+            return false;
+        }
+        if (!sameWorld) {
+            return true;
+        }
+        if (!Double.isNaN(distanceToCenter) && distanceToCenter > AUTO_UNSEAT_MAX_DISTANCE) {
+            return true;
+        }
+        return idleSinceMs >= 0L && nowMs - idleSinceMs >= IDLE_AUTO_UNSEAT_MS;
+    }
+
+    private boolean canPlayerEnterTable(Player player, InstallationRecord rec) {
+        Location loc = player == null ? null : player.getLocation();
+        if (loc == null || loc.getWorld() == null) {
+            return rec != null && !config.isDisallowedWorld(rec.world());
+        }
+        Vec3 center = BlackjackWorldGeometry.tableCenter(rec.origin(), rec.facing());
+        double dx = loc.getX() - center.x();
+        double dy = loc.getY() - center.y();
+        double dz = loc.getZ() - center.z();
+        double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        return canEnterTable(config, loc.getWorld().getName(), rec.world(), distance);
     }
 
     // ---- Visual Lifecycle ----
@@ -310,14 +445,21 @@ public final class BlackjackManager {
         cachedRealBalanceMinor.remove(playerId);
         cachedDailyWagerMinor.remove(playerId);
         cachedDailyDayKey.remove(playerId);
+        idleSinceByPlayer.remove(playerId);
 
         String installId = playerToInstall.get(playerId);
         if (installId == null) {
+            // Not seated at any blackjack table: never touch another game's reservation.
+            practiceChipsByPlayer.remove(playerId);
+            selectedChipIdxByPlayer.remove(playerId);
             return;
         }
         TableRuntime rt = runtimesByInstall.get(installId);
         if (rt == null) {
             playerToInstall.remove(playerId);
+            practiceChipsByPlayer.remove(playerId);
+            selectedChipIdxByPlayer.remove(playerId);
+            registryReleaseIfNotSettling(playerId, installId);
             return;
         }
         if (rt.isRoundLocked()) {
@@ -326,6 +468,10 @@ public final class BlackjackManager {
             return;
         }
         leaveSeatInternal(rt, playerId);
+        // After leaveSeatInternal's own practice refund credit: drop the quit player's caches
+        // so no entry is re-registered for an offline player.
+        practiceChipsByPlayer.remove(playerId);
+        selectedChipIdxByPlayer.remove(playerId);
     }
 
     public void recoverOrphanHolds(Player player) {
@@ -405,6 +551,10 @@ public final class BlackjackManager {
             return false;
         }
         Location eye = player.getEyeLocation();
+        if (!canPlayerEnterTable(player, rec)) {
+            sendFeedbackActionBar(player, "テーブルに近づいてください（12m以内・同じワールド）", NamedTextColor.YELLOW);
+            return true;
+        }
         Vector dir = eye.getDirection();
         HitZone hit = BlackjackWorldGeometry.raycastTableSurface(
                 rec.origin(),
@@ -518,6 +668,9 @@ public final class BlackjackManager {
         if (existingInstall != null && !existingInstall.equals(rec.id())) {
             return new ActionResult(false, "別のブラックジャックテーブルに着席中です (先に退席してください)。", "SEATED_ELSEWHERE");
         }
+        if (!canPlayerEnterTable(player, rec)) {
+            return new ActionResult(false, "テーブルに近づいてください（12m以内・同じワールド）", "TABLE_RANGE");
+        }
         TableRuntime rt = getOrCreateRuntime(rec);
         if (rt.stage == AnimStage.RESULT) {
             resetRoundToBetting(rt);
@@ -572,10 +725,20 @@ public final class BlackjackManager {
             }
         }
 
+        boolean reservedHere = existingSeat.isEmpty()
+                && participationRegistry != null
+                && participationRegistry.reservationOf(pid).isEmpty();
+        if (existingSeat.isEmpty()
+                && !registryReserve(pid, rec.id(), null, State.LOBBY_SEATED)) {
+            return new ActionResult(false, "他のラウンジゲームに参加中のため着席できません。", "OTHER_MATCH");
+        }
         long maxRoundCoins = maxRoundWagerCoins();
         ActionResult res = rt.engine.placeBet(
                 targetSeat, pid, player.getName(), amountCoins, practiceMode, maxRoundCoins);
         if (!res.ok()) {
+            if (reservedHere) {
+                registryRelease(pid, rec.id());
+            }
             return res;
         }
         if (practiceMode) {
@@ -597,6 +760,12 @@ public final class BlackjackManager {
         }
         if (isDeadOrSpectator(player)) {
             return new ActionResult(false, "死亡中またはスペクテイターモードでは操作できません", "PLAYER_INELIGIBLE");
+        }
+        if (!canPlayerEnterTable(player, rec)) {
+            return new ActionResult(false, "テーブルに近づいてください（12m以内・同じワールド）", "TABLE_RANGE");
+        }
+        if (settlingPlayers.contains(player.getUniqueId())) {
+            return new ActionResult(false, "前回のコイン精算処理中です。完了後に再度お試しください。", "SETTLING");
         }
         TableRuntime rt = getOrCreateRuntime(rec);
         if (rt.stage == AnimStage.RESULT) {
@@ -722,6 +891,9 @@ public final class BlackjackManager {
         if (existingInstall != null && !existingInstall.equals(rec.id())) {
             return new ActionResult(false, "別のブラックジャックテーブルに着席中です", "SEATED_ELSEWHERE");
         }
+        if (!canPlayerEnterTable(player, rec)) {
+            return new ActionResult(false, "テーブルに近づいてください（12m以内・同じワールド）", "TABLE_RANGE");
+        }
         TableRuntime rt = getOrCreateRuntime(rec);
         if (rt.isRoundLocked()) {
             return new ActionResult(false, "ラウンド進行中はモードを切り替えられません", "ROUND_IN_PROGRESS");
@@ -785,6 +957,12 @@ public final class BlackjackManager {
         TableRuntime rt = runtimesByInstall.get(installId);
         if (rt == null) {
             return new ActionResult(false, "先にテーブルに着席・ベットしてください", "NOT_SEATED");
+        }
+        if (!canPlayerEnterTable(player, rt.record)) {
+            return new ActionResult(false, "テーブルに近づいてください（12m以内・同じワールド）", "TABLE_RANGE");
+        }
+        if (settlingPlayers.contains(player.getUniqueId())) {
+            return new ActionResult(false, "前回のコイン精算処理中です。完了後に再度お試しください。", "SETTLING");
         }
         if (rt.stage == AnimStage.RESULT) {
             resetRoundToBetting(rt);
@@ -1059,6 +1237,7 @@ public final class BlackjackManager {
         TableRuntime rt = runtimesByInstall.get(targetInstall);
         if (rt == null) {
             playerToInstall.remove(pid);
+            registryReleaseIfNotSettling(pid, targetInstall);
             return new ActionResult(true, "退席しました", "UNSEATED");
         }
         if (rt.isRoundLocked()) {
@@ -1071,6 +1250,10 @@ public final class BlackjackManager {
     // ---- 1-Tick Main Loop ----
 
     public void tick() {
+        tick(System.currentTimeMillis());
+    }
+
+    public void tick(long nowMs) {
         if (shuttingDown) {
             return;
         }
@@ -1081,12 +1264,85 @@ public final class BlackjackManager {
         }
 
         for (TableRuntime rt : List.copyOf(runtimesByInstall.values())) {
+            tickIdleAutoUnseat(rt, nowMs);
             tickRuntime(rt);
         }
 
         if (tickCounter % 2 == 0) {
             tickAimGuidesAndParticles((tickCounter % 4) == 0);
         }
+    }
+
+    /**
+     * Auto-unseats seated players who placed no bet while the table is idle: after 120s without
+     * betting, or immediately when beyond 12m from the table center / in another world.
+     * Locked rounds, staged bets, and settling players are never auto-unseated.
+     */
+    private void tickIdleAutoUnseat(TableRuntime rt, long nowMs) {
+        boolean roundLocked = rt.isRoundLocked();
+        for (SeatState seat : List.copyOf(rt.engine.seats())) {
+            if (!seat.isOccupied()) {
+                continue;
+            }
+            UUID pid = seat.playerId();
+            boolean sameWorld = true;
+            double distance = Double.NaN;
+            Player online = Bukkit.getServer() == null ? null : Bukkit.getPlayer(pid);
+            if (online != null) {
+                Location loc = online.getLocation();
+                if (loc != null && loc.getWorld() != null) {
+                    sameWorld = loc.getWorld().getName().equals(rt.record.world());
+                    Vec3 center = BlackjackWorldGeometry.tableCenter(rt.record.origin(), rt.record.facing());
+                    double dx = loc.getX() - center.x();
+                    double dy = loc.getY() - center.y();
+                    double dz = loc.getZ() - center.z();
+                    distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                }
+            }
+            boolean settling = settlingPlayers.contains(pid);
+            Long idleSinceBoxed = idleSinceByPlayer.get(pid);
+            long idleSince = idleSinceBoxed == null ? -1L : idleSinceBoxed;
+            if (shouldAutoUnseat(roundLocked, seat.stagedBetMinor(), settling, idleSince, nowMs, sameWorld, distance)) {
+                leaveSeatInternal(rt, pid);
+                continue;
+            }
+            if (roundLocked || seat.stagedBetMinor() > 0L || settling) {
+                idleSinceByPlayer.remove(pid);
+            } else {
+                idleSinceByPlayer.computeIfAbsent(pid, ignored -> nowMs);
+            }
+        }
+    }
+
+    /**
+     * Admin recovery: unseats every non-locked, non-betting, non-settling player at the table.
+     * Returns false (changing nothing) when any locked bet or settling player is present.
+     */
+    public boolean forceUnseatNonLockedPlayers(String installId) {
+        if (installId == null) {
+            return false;
+        }
+        TableRuntime rt = runtimesByInstall.get(installId);
+        if (rt == null) {
+            return true;
+        }
+        if (rt.isRoundLocked()) {
+            return false;
+        }
+        List<UUID> seated = new ArrayList<>();
+        for (SeatState seat : rt.engine.seats()) {
+            if (!seat.isOccupied()) {
+                continue;
+            }
+            if (seat.stagedBetMinor() > 0L || settlingPlayers.contains(seat.playerId())) {
+                return false;
+            }
+            seated.add(seat.playerId());
+        }
+        for (UUID pid : seated) {
+            leaveSeatInternal(rt, pid);
+        }
+        return true;
     }
 
     private void tickRuntime(TableRuntime rt) {
@@ -1776,6 +2032,11 @@ public final class BlackjackManager {
         }
 
         rt.activeRoundId = roundId;
+        for (SeatState seat : rt.engine.seats()) {
+            if (seat.isOccupied() && !seat.hands().isEmpty()) {
+                registryMarkActive(seat.playerId(), roundId);
+            }
+        }
         rt.extraHoldSeq.set(1);
         rt.activeRoundHolds.clear();
         for (Map.Entry<UUID, List<ActiveHold>> e : holdsByPlayer.entrySet()) {
@@ -1971,7 +2232,7 @@ public final class BlackjackManager {
                 anyBlackjack = true;
             }
             if (s.practiceMode()) {
-                if (s.totalPayoutMinor() > 0L) {
+                if (s.totalPayoutMinor() > 0L && !isDisconnected(s.playerId())) {
                     practiceChipsByPlayer.put(s.playerId(), practiceChips(s.playerId()) + s.totalPayoutMinor());
                 }
             } else {
@@ -2014,6 +2275,15 @@ public final class BlackjackManager {
         for (UUID pid : Set.copyOf(rt.pendingLeavePlayers)) {
             rt.pendingLeavePlayers.remove(pid);
             leaveSeatInternal(rt, pid);
+            if (isDisconnected(pid)) {
+                practiceChipsByPlayer.remove(pid);
+                selectedChipIdxByPlayer.remove(pid);
+            }
+        }
+        for (SeatState seat : rt.engine.seats()) {
+            if (seat.isOccupied() && !settlingPlayers.contains(seat.playerId())) {
+                registryResetToLobby(seat.playerId(), rt.record.id());
+            }
         }
 
         BlackjackTableVisuals vis = visualsByInstall.get(rt.record.id());
@@ -2037,6 +2307,8 @@ public final class BlackjackManager {
         UUID baseOpUuid = holds.get(0).settlementOpUuid();
 
         settlingPlayers.add(playerId);
+        long expectedGeneration = registryMarkSettlement(playerId);
+        String settleInstallId = playerToInstall.get(playerId);
 
         CompletableFuture<Void> settleFuture;
         if (payoutMinor == 0L) {
@@ -2209,7 +2481,27 @@ public final class BlackjackManager {
                         plugin.getLogger().log(Level.WARNING, "Failed to record blackjack stats for " + playerId, ex);
                     }
                 } finally {
-                    settlingPlayers.remove(playerId);
+                    // Registry transition + settlingPlayers removal happen together on the
+                    // main thread in production (synchronously when plugin-less/shutting down);
+                    // never touch main-thread-only maps/engine state from this async thread.
+                    Runnable registryFinish = () -> {
+                        TableRuntime settleRt =
+                                settleInstallId == null ? null : runtimesByInstall.get(settleInstallId);
+                        boolean stillSeated = settleRt != null
+                                && settleInstallId.equals(playerToInstall.get(playerId))
+                                && settleRt.engine.findSeatByPlayer(playerId).isPresent();
+                        registryAfterSettlement(playerId, settleInstallId, expectedGeneration, stillSeated);
+                        settlingPlayers.remove(playerId);
+                    };
+                    if (plugin != null && plugin.isEnabled() && Bukkit.getServer() != null && !shuttingDown) {
+                        try {
+                            Bukkit.getScheduler().runTask(plugin, registryFinish);
+                        } catch (RuntimeException ex) {
+                            registryFinish.run();
+                        }
+                    } else {
+                        registryFinish.run();
+                    }
                     releaseRoundReservationIfDone(roundId);
                     dbDone.complete(null);
                 }
@@ -2254,10 +2546,48 @@ public final class BlackjackManager {
 
     // ---- Shutdown & Safe Abort ----
 
+    /** True when real holds are locked and the round result is already determined. */
+    private boolean isDecidedRoundForShutdown(TableRuntime rt) {
+        if (rt.activeRoundId == null || rt.activeRoundHolds.isEmpty()) {
+            return false;
+        }
+        Phase phase = rt.engine.phase();
+        return rt.stage == AnimStage.DEALER_DRAWING
+                || rt.stage == AnimStage.RESULT
+                || phase == Phase.DEALER_TURN
+                || phase == Phase.RESULT;
+    }
+
     public void shutdown() {
         shuttingDown = true;
         for (TableRuntime rt : List.copyOf(runtimesByInstall.values())) {
-            abortRuntimeSafely(rt, "サーバー停止のためブラックジャックラウンドを中断しました。");
+            boolean decided = false;
+            try {
+                decided = isDecidedRoundForShutdown(rt);
+                if (decided) {
+                    // Result already determined (dealer phase): fast-forward the dealer draw and
+                    // settle deterministically instead of blanket-refunding locked holds.
+                    // Undecided PLAYER_TURN / INSURANCE / DEALING rounds fall through to the
+                    // safe abort below (no result exists yet to honor).
+                    rt.dealerShownCardCount = rt.engine.visibleDealerCards().size();
+                    rt.stageTickCounter = 0;
+                    rt.stage = AnimStage.DEALER_DRAWING;
+                    tickDealerDrawing(rt);
+                }
+            } catch (RuntimeException ex) {
+                if (plugin != null) {
+                    plugin.getLogger().log(Level.WARNING,
+                            "Blackjack shutdown decided-settle failed for table " + rt.record.id(), ex);
+                }
+            }
+            try {
+                abortRuntimeSafely(rt, decided ? null : "サーバー停止のためブラックジャックラウンドを中断しました。");
+            } catch (RuntimeException ex) {
+                if (plugin != null) {
+                    plugin.getLogger().log(Level.WARNING,
+                            "Blackjack shutdown abort failed for table " + rt.record.id(), ex);
+                }
+            }
         }
         long deadlineNs = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(2500L);
         while (true) {
@@ -2272,8 +2602,14 @@ public final class BlackjackManager {
             try {
                 CompletableFuture.allOf(pending.toArray(CompletableFuture[]::new))
                         .get(remainMs, TimeUnit.MILLISECONDS);
-            } catch (Exception ignored) {
+            } catch (java.util.concurrent.TimeoutException ex) {
                 break;
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                break;
+            } catch (java.util.concurrent.ExecutionException ex) {
+                // One failed future must not abandon the remaining in-flight settlements.
+                continue;
             }
         }
         reservedTreasuryByRound.clear();
@@ -2281,7 +2617,13 @@ public final class BlackjackManager {
         runtimesByInstall.clear();
         playerToInstall.clear();
         for (BlackjackTableVisuals vis : visualsByInstall.values()) {
-            vis.despawn();
+            try {
+                vis.despawn();
+            } catch (RuntimeException ex) {
+                if (plugin != null) {
+                    plugin.getLogger().log(Level.WARNING, "Blackjack shutdown visuals despawn failed", ex);
+                }
+            }
         }
         visualsByInstall.clear();
     }
@@ -2311,10 +2653,11 @@ public final class BlackjackManager {
                 continue;
             }
             UUID pid = seat.playerId();
-            if (seat.practiceMode() && seat.stagedBetMinor() > 0L) {
+            if (seat.practiceMode() && seat.stagedBetMinor() > 0L && !isDisconnected(pid)) {
                 practiceChipsByPlayer.put(pid, practiceChips(pid) + seat.stagedBetMinor());
             }
             playerToInstall.remove(pid);
+            registryReleaseIfNotSettling(pid, rt.record.id());
             if (Bukkit.getServer() != null) {
                 Player p = Bukkit.getPlayer(pid);
                 if (p != null && p.isOnline() && reasonJp != null) {
@@ -2323,7 +2666,7 @@ public final class BlackjackManager {
             }
         }
         for (Map.Entry<UUID, Long> e : rt.roundPracticeStakedCoins.entrySet()) {
-            if (e.getValue() > 0L) {
+            if (e.getValue() > 0L && !isDisconnected(e.getKey())) {
                 practiceChipsByPlayer.put(e.getKey(), practiceChips(e.getKey()) + e.getValue());
             }
         }
@@ -2565,10 +2908,12 @@ public final class BlackjackManager {
         long refundPractice = (seat != null && seat.practiceMode()) ? seat.stagedBetMinor() : 0L;
         ActionResult res = rt.engine.leaveSeat(pid);
         if (res.ok()) {
-            if (refundPractice > 0L) {
+            if (refundPractice > 0L && !isDisconnected(pid)) {
                 practiceChipsByPlayer.put(pid, practiceChips(pid) + refundPractice);
             }
             playerToInstall.remove(pid);
+            idleSinceByPlayer.remove(pid);
+            registryReleaseIfNotSettling(pid, rt.record.id());
             if (!hasAnyStagedBets(rt.engine)) {
                 rt.countdownTicksRemaining = -1;
             }

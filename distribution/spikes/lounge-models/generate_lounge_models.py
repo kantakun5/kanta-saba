@@ -4357,6 +4357,1085 @@ def build_bj_chip_stack(denom: int) -> Dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
+# B-235 Fugu Life Board Game (28 Models + 6 Textures)
+# ---------------------------------------------------------------------------
+
+LIFEGAME_CAR_COLORS: Dict[str, Tuple[str, str, str]] = {
+    "red": ("#D12E2E", "#F25C5C", "#8F1919"),
+    "blue": ("#2460C9", "#528BF0", "#153B82"),
+    "yellow": ("#E6B81E", "#FCE05B", "#9E780A"),
+    "green": ("#1F8A4C", "#3EC273", "#11542C"),
+    "purple": ("#7A32B8", "#A85EE8", "#4C1B78"),
+    "white": ("#ECEFF4", "#FFFFFF", "#AEB8C7"),
+}
+
+LIFEGAME_CAR_ORDER: Tuple[str, ...] = ("red", "blue", "yellow", "green", "purple", "white")
+LIFEGAME_PIN_STAGES: Tuple[str, ...] = ("p1", "p2", "p3")
+
+# Representative 36-slot outer loop kind palette matching LifeGameBoardCatalog.SHORT_36
+LIFEGAME_TILE_KINDS_36: Tuple[str, ...] = (
+    "START", "INCOME", "EXPENSE", "BRANCH", "INCOME", "STOP",
+    "PAYDAY", "INCOME", "INCOME", "PARTY", "EXPENSE", "STOP",
+    "BRANCH", "INCOME", "INCOME", "PROPERTY", "RAID", "PAYDAY",
+    "FAMILY", "STOCK", "EXPENSE", "PROMOTE", "RAID", "INCOME",
+    "PROPERTY", "PARTY", "EXPENSE", "PAYDAY", "FAMILY", "STOCK",
+    "INCOME", "INCOME", "EXPENSE", "INCOME", "INCOME", "GOAL",
+)
+
+LIFEGAME_KIND_COLORS: Dict[str, Tuple[str, str]] = {
+    "START": ("#16A34A", "#FEF08A"),
+    "PAYDAY": ("#EAB308", "#FEF9C3"),
+    "INCOME": ("#2563EB", "#DBEAFE"),
+    "EXPENSE": ("#DC2626", "#FEE2E2"),
+    "STOP": ("#7E22CE", "#F3E8FF"),
+    "BRANCH": ("#F59E0B", "#FEF3C7"),
+    "PARTY": ("#4F46E5", "#E0E7FF"),
+    "PROPERTY": ("#0D9488", "#CCFBF1"),
+    "RAID": ("#991B1B", "#FCA5A5"),
+    "FAMILY": ("#DB2777", "#FCE7F3"),
+    "STOCK": ("#0284C7", "#E0F2FE"),
+    "PROMOTE": ("#65A30D", "#ECFCCB"),
+    "GOAL": ("#FACC15", "#FFFFFF"),
+}
+
+
+def _lifegame_perimeter_uv(slot: int, total_slots: int, inset: float = 0.0) -> Tuple[float, float]:
+    progress = 0.04 if total_slots <= 1 else 0.02 + (slot / float(total_slots - 1)) * 0.91
+    uv_min = 0.10 + inset
+    uv_max = 0.90 - inset
+    span = uv_max - uv_min
+    if progress < 0.25:
+        f = progress / 0.25
+        return (uv_min + f * span, uv_min)
+    if progress < 0.50:
+        f = (progress - 0.25) / 0.25
+        return (uv_max, uv_min + f * span)
+    if progress < 0.75:
+        f = (progress - 0.50) / 0.25
+        return (uv_max - f * span, uv_max)
+    f = (progress - 0.75) / 0.25
+    return (uv_min, uv_max - f * span)
+
+
+def _lifegame_uv_to_felt_px(u: float, v: float) -> Tuple[float, float]:
+    tx = (u - 0.5) * 36.8
+    tz = 8.0 + (v - 0.5) * 19.84
+    px_x = (tx + 20.08) / 40.16 * 448.0
+    px_y = (tz + 3.00) / 22.00 * 240.0
+    return (px_x, px_y)
+
+
+def generate_lifegame_felt_texture(theme_name: str) -> Image.Image:
+    """512x256 seamless 3x2 LifeGame board surface + solid theme felt + cobblestone trim.
+
+    [0..448, 0..240]: Continuous West+East board bed (tx in [-20.08..+20.08], z in [-3.00..+19.00]).
+      - Seam at tx=0.0 -> px_x=224 (U=7.0 exact).
+    [448..512, 0..128]: Solid woven theme felt for raised inner felt rim.
+    [448..512, 128..256]: Warm carved sandstone/cobblestone curb trim.
+    """
+    cfg = FELT_THEMES[theme_name]
+    if theme_name == "wine":
+        base = hexc("#561524")
+        gold = hexc("#F2CF6B")
+    else:
+        base = hexc(cfg["base"])
+        gold = hexc("#E6C155")
+    dark = hexc(cfg["dark"])
+    gold_dim = hexc("#A6832C")
+    road_stone = hexc("#D6CCB6")
+    road_edge = hexc("#FAF4E4")
+    road_shadow = hexc("#9E937D")
+
+    img = Image.new("RGBA", (512, 256), base)
+    px = img.load()
+    draw = ImageDraw.Draw(img)
+
+    # 1. Woven felt background with subtle compass rings around central roulette (224, 120)
+    for y in range(240):
+        for x in range(448):
+            n = ((hash2d(x, y, 1401) % 9) - 4) * 2
+            weave = 3 if ((x + y) % 2 == 0) else -2
+            ex = abs(x - 224.0) / 224.0
+            ey = abs(y - 120.0) / 120.0
+            ao = -int(max(0.0, max(ex, ey) - 0.86) * 42.0)
+            col = shade(base, n + weave + ao)
+            # Aspect-corrected central medallion rings around (lx=0, lz=0)
+            lx = (x / 448.0) * 40.16 - 20.08
+            lz = (y / 240.0) * 22.00 - 3.00 - 8.00
+            rm = math.hypot(lx, lz)
+            if 4.35 <= rm <= 4.72:
+                col = mix(col, gold, 0.92)
+            elif 4.72 < rm <= 5.25:
+                col = mix(col, dark, 0.35)
+            elif 5.25 < rm <= 5.45:
+                col = mix(col, gold_dim, 0.72)
+            px[x, y] = col
+
+    # 2. Outer cobblestone path track & inner branch lane with crisp ivory borders
+    ox0, oy0 = _lifegame_uv_to_felt_px(0.10, 0.10)
+    ox1, oy1 = _lifegame_uv_to_felt_px(0.90, 0.90)
+    ix0, iy0 = _lifegame_uv_to_felt_px(0.21, 0.21)
+    ix1, iy1 = _lifegame_uv_to_felt_px(0.79, 0.79)
+
+    # Draw inner branch lane first (narrower, slightly recessed stone)
+    draw.rectangle([int(ix0) - 9, int(iy0) - 8, int(ix1) + 9, int(iy1) + 8], outline=road_edge, width=1)
+    for rw in range(-7, 8):
+        draw.rectangle([int(ix0) - rw, int(iy0) - rw, int(ix1) + rw, int(iy1) + rw], outline=road_shadow)
+    draw.rectangle([int(ix0) - 5, int(iy0) - 5, int(ix1) + 5, int(iy1) + 5], outline=road_stone, width=3)
+
+    # Draw branch connector spurs linking outer loop to inner loop
+    for bu in (0.19, 0.34, 0.66, 0.81):
+        bx_o, by_o = _lifegame_uv_to_felt_px(bu, 0.10)
+        bx_i, by_i = _lifegame_uv_to_felt_px(bu, 0.21)
+        draw.line([(int(bx_o), int(by_o)), (int(bx_i), int(by_i))], fill=road_edge, width=10)
+        draw.line([(int(bx_o), int(by_o)), (int(bx_i), int(by_i))], fill=road_stone, width=6)
+        bx_o2, by_o2 = _lifegame_uv_to_felt_px(bu, 0.90)
+        bx_i2, by_i2 = _lifegame_uv_to_felt_px(bu, 0.79)
+        draw.line([(int(bx_o2), int(by_o2)), (int(bx_i2), int(by_i2))], fill=road_edge, width=10)
+        draw.line([(int(bx_o2), int(by_o2)), (int(bx_i2), int(by_i2))], fill=road_stone, width=6)
+
+    # Draw main outer circuit road bed
+    for rw in range(-12, 13):
+        c_road = road_edge if abs(rw) >= 11 else (road_shadow if abs(rw) >= 9 else road_stone)
+        draw.rectangle([int(ox0) - rw, int(oy0) - rw, int(ox1) + rw, int(oy1) + rw], outline=c_road)
+
+    # Cobblestone mortar speckle along road
+    for y in range(240):
+        for x in range(448):
+            if px[x, y][:3] == road_stone[:3] and ((x % 6 == 0) or (y % 6 == 0)):
+                px[x, y] = shade(road_stone, -16 if (hash2d(x, y, 1411) % 3 == 0) else -6)
+
+    # 3. High-contrast color-coded board tiles along outer 36-slot loop + inner branch nodes
+    for slot, kind in enumerate(LIFEGAME_TILE_KINDS_36):
+        u, v = _lifegame_perimeter_uv(slot, 36, 0.0)
+        cx_t, cy_t = _lifegame_uv_to_felt_px(u, v)
+        fill_hex, rim_hex = LIFEGAME_KIND_COLORS[kind]
+        fill_c, rim_c = hexc(fill_hex), hexc(rim_hex)
+        tx_r, ty_r = (9, 8) if kind in ("START", "GOAL", "STOP", "PAYDAY") else (7, 7)
+        x0_t, y0_t = int(round(cx_t - tx_r)), int(round(cy_t - ty_r))
+        x1_t, y1_t = int(round(cx_t + tx_r)), int(round(cy_t + ty_r))
+        draw.rectangle([x0_t - 1, y0_t - 1, x1_t + 1, y1_t + 1], fill=hexc("#1E1B18"))
+        draw.rectangle([x0_t, y0_t, x1_t, y1_t], fill=fill_c, outline=rim_c, width=1)
+        if kind in ("PAYDAY", "GOAL", "START"):
+            draw.rectangle([x0_t + 3, y0_t + 3, x1_t - 3, y1_t - 3], outline=hexc("#FFFBEB"), width=1)
+
+    # Inner branch sample tiles
+    inner_slots = (
+        (4, "EXPENSE"), (5, "INCOME"), (13, "RAID"), (14, "PROPERTY"),
+        (20, "STOCK"), (21, "INCOME"), (28, "RAID"), (29, "FAMILY"),
+    )
+    for slot, kind in inner_slots:
+        u, v = _lifegame_perimeter_uv(slot, 36, 0.11)
+        cx_t, cy_t = _lifegame_uv_to_felt_px(u, v)
+        fill_hex, rim_hex = LIFEGAME_KIND_COLORS[kind]
+        x0_t, y0_t = int(round(cx_t - 6)), int(round(cy_t - 6))
+        x1_t, y1_t = int(round(cx_t + 6)), int(round(cy_t + 6))
+        draw.rectangle([x0_t - 1, y0_t - 1, x1_t + 1, y1_t + 1], fill=hexc("#1E1B18"))
+        draw.rectangle([x0_t, y0_t, x1_t, y1_t], fill=hexc(fill_hex), outline=hexc(rim_hex), width=1)
+
+    # 4. Crisp outer gold border rule on felt
+    draw.rectangle([3, 3, 444, 236], outline=gold, width=1)
+
+    # 5. [448..512, 0..128] Solid woven theme felt for raised felt rim
+    for y in range(128):
+        for x in range(448, 512):
+            n = ((hash2d(x, y, 1421) % 9) - 4) * 2
+            weave = 3 if ((x + y) % 2 == 0) else -2
+            px[x, y] = shade(base, n + weave)
+
+    # 6. [448..512, 128..256] Warm cobblestone/sandstone plaza trim
+    for y in range(128, 256):
+        for x in range(448, 512):
+            n = ((hash2d(x, y, 1431) % 11) - 5) * 2
+            mortar = -22 if ((x % 16 == 0) or (y % 16 == 0)) else 0
+            px[x, y] = shade(hexc("#C9BDA2"), n + mortar)
+    return img
+
+
+def generate_lifegame_diorama_texture() -> Image.Image:
+    """256x256 texture atlas for corner dioramas, road arches, and front brass plate."""
+    img = Image.new("RGBA", (256, 256), (0, 0, 0, 255))
+    px = img.load()
+    draw = ImageDraw.Draw(img)
+
+    # [0..64, 0..64] Alpine granite rock
+    for y in range(64):
+        for x in range(64):
+            n = ((hash2d(x, y, 1501) % 17) - 8) * 3
+            crag = -18 if (hash2d(x // 4, y // 4, 1503) % 5 == 0) else 0
+            px[x, y] = shade(hexc("#6B7280"), n + crag)
+
+    # [64..128, 0..64] Snow cap with subtle icy blue shadow
+    for y in range(64):
+        for x in range(64, 128):
+            n = ((hash2d(x, y, 1507) % 9) - 4) * 2
+            col = mix(hexc("#DBEAFE"), hexc("#FFFFFF"), 0.55 + 0.45 * (1.0 - y / 64.0))
+            px[x, y] = shade(col, n)
+
+    # [128..192, 0..64] Sparkling blue waterfall & harbor water
+    for y in range(64):
+        for x in range(128, 192):
+            foam = 1.0 if ((x + y * 2) % 11 in (0, 1) and hash2d(x, y, 1511) % 3 == 0) else 0.0
+            wave = 0.5 + 0.5 * math.sin(y * 0.35 + x * 0.15)
+            col = mix(hexc("#1D4ED8"), hexc("#38BDF8"), wave * 0.7)
+            col = mix(col, hexc("#F0F9FF"), foam * 0.8)
+            px[x, y] = col
+
+    # [192..256, 0..64] Golden castle limestone & gilded roof
+    for y in range(64):
+        for x in range(192, 256):
+            if y < 32:
+                brick = ((x + (y // 8) * 8) % 16 == 0) or (y % 8 == 0)
+                px[x, y] = hexc("#9A8664") if brick else shade(hexc("#E7D8B6"), (hash2d(x, y, 1517) % 9) - 4)
+            else:
+                shine = math.sin((x - 192) * 0.25) * 14
+                px[x, y] = shade(hexc("#F5C542"), int(shine))
+
+    # [0..64, 64..128] Dark obsidian/basalt abyssal stone
+    for y in range(64, 128):
+        for x in range(64):
+            n = ((hash2d(x, y, 1523) % 11) - 5) * 2
+            vein = 14 if ((x + y) % 15 == 0) else 0
+            px[x, y] = shade(hexc("#1E1924"), n + vein)
+
+    # [64..128, 64..128] Glowing crimson abyssal portal runes
+    for y in range(64, 128):
+        for x in range(64, 128):
+            dx, dy = x - 96, y - 96
+            r = math.hypot(dx, dy)
+            swirl = 0.5 + 0.5 * math.sin(r * 0.45 - math.atan2(dy, dx) * 3.0)
+            col = mix(hexc("#7F1D1D"), hexc("#FF3B5C"), swirl)
+            if r < 10.0:
+                col = mix(col, hexc("#FFE4E6"), 0.5)
+            px[x, y] = col
+
+    # [128..192, 64..128] Weathered harbor pier timber planks
+    fill_wood_region(img, 128, 64, 64, 64, hexc("#8A5A36"), hexc("#5C381E"), hexc("#AD774B"), seed=1531)
+    for py_plank in range(64, 128, 12):
+        draw.line([(128, py_plank), (191, py_plank)], fill=hexc("#3B2210"), width=1)
+
+    # [192..256, 64..128] Lush alpine pine foliage
+    for y in range(64, 128):
+        for x in range(192, 256):
+            n = ((hash2d(x, y, 1541) % 19) - 9) * 3
+            px[x, y] = shade(hexc("#166534"), n)
+
+    # [0..256, 128..192] Front Brass Control Plate ('FUGU LIFE' + corner rivets + emerald gem)
+    fill_metal_region(img, 0, 128, 256, 64, hexc("#D4A43C"), hexc("#FCE89A"), hexc("#825D16"), seed=1551, rivets=True)
+    draw.rectangle([4, 132, 251, 187], outline=hexc("#4A2C06"), width=2)
+    draw.rectangle([8, 136, 247, 183], outline=hexc("#FFF2B2"), width=1)
+    draw_pixel_text_xy(img, "FUGU LIFE", 128, 160, hexc("#381B06"), scale_x=3, scale_y=3, pixel_gap=3, tight=True)
+    # Emerald & ruby indicator gems flanking title
+    for gx, gcol in ((28, hexc("#10B981")), (228, hexc("#10B981"))):
+        for dy in range(-7, 8):
+            for dx in range(-7, 8):
+                if abs(dx) + abs(dy) <= 6:
+                    px[gx + dx, 160 + dy] = hexc("#A7F3D0") if (dx + dy < -1) else gcol
+
+    # [0..128, 192..256] Warm glowing harbor lantern glass & gold trim
+    for y in range(192, 256):
+        for x in range(128):
+            r = math.hypot(x - 64, y - 224) / 32.0
+            px[x, y] = mix(hexc("#FFFBEB"), hexc("#F59E0B"), min(1.0, r * 0.95))
+
+    # [128..256, 192..256] Crimson & gold castle/arch lacquer
+    for y in range(192, 256):
+        for x in range(128, 256):
+            is_gold = (y < 204 or y > 243) or (x % 32 in (0, 1))
+            px[x, y] = hexc("#F5C542") if is_gold else shade(hexc("#991B1B"), (hash2d(x, y, 1561) % 9) - 4)
+    return img
+
+
+def generate_lifegame_spinner_texture() -> Image.Image:
+    """256x256 crisp 10-sector (1..10) LifeGame roulette dial with bold high-contrast numerals."""
+    img = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
+    px = img.load()
+    cx, cy = 128.0, 128.0
+    sector_rad = math.pi * 2.0 / 10.0
+
+    brass_base = hexc("#D5A73E")
+    brass_hi = hexc("#FAE596")
+    brass_dk = hexc("#7C5914")
+    red_c = hexc("#C9242B")
+    red_dk = hexc("#9A171D")
+    ivory = hexc("#FAF3E0")
+    ivory_sh = hexc("#E4D8BA")
+    ink_dark = hexc("#181A20")
+    ink_light = hexc("#FFFDF8")
+
+    for py_i in range(256):
+        for px_i in range(256):
+            u = (px_i + 0.5) - cx
+            v = cy - (py_i + 0.5)
+            r = math.hypot(u, v)
+            if r > 125.0:
+                continue
+
+            ang = math.atan2(u, v)
+            if ang < 0.0:
+                ang += math.pi * 2.0
+            shifted = (ang + sector_rad * 0.5) % (math.pi * 2.0)
+            sec_idx = int(shifted // sector_rad) % 10
+            ang_in_sec = abs((shifted % sector_rad) - sector_rad * 0.5)
+            dist_to_fret = (sector_rad * 0.5 - ang_in_sec) * r
+            n = (hash2d(px_i, py_i, 1601) % 7) - 3
+
+            if r <= 24.0:
+                t = 0.5 + 0.4 * math.cos(ang * 2.0)
+                px[px_i, py_i] = shade(mix(brass_dk, brass_hi, t), n)
+            elif r <= 29.0:
+                px[px_i, py_i] = shade(brass_hi if r <= 26.5 else brass_base, n)
+            elif r <= 112.0:
+                if dist_to_fret <= 2.2:
+                    px[px_i, py_i] = brass_hi if dist_to_fret <= 1.0 else brass_dk
+                else:
+                    is_red = (sec_idx % 2 == 0)
+                    radial_t = (r - 29.0) / 83.0
+                    if is_red:
+                        col = mix(red_dk, red_c, 0.35 + 0.65 * radial_t)
+                    else:
+                        col = mix(ivory_sh, ivory, 0.35 + 0.65 * radial_t)
+                    px[px_i, py_i] = shade(col, n)
+            elif r <= 119.0:
+                px[px_i, py_i] = shade(brass_hi if 114.0 <= r <= 117.0 else brass_base, n)
+            else:
+                px[px_i, py_i] = shade(brass_dk, n)
+
+    # Bold crisp numbers 1..10 centered at r=76px in each 36-deg sector
+    r_num = 76.0
+    for idx in range(10):
+        num_str = str(idx + 1)
+        ang = idx * sector_rad
+        nx = int(round(cx + math.sin(ang) * r_num))
+        ny = int(round(cy - math.cos(ang) * r_num))
+        is_red = (idx % 2 == 0)
+        fg = ink_light if is_red else ink_dark
+        shadow_c = hexc("#450A0A") if is_red else hexc("#FFFFFF")
+        draw_pixel_text_xy(img, num_str, nx + 2, ny + 2, shadow_c, scale_x=3, scale_y=3, pixel_gap=2, tight=True)
+        draw_pixel_text_xy(img, num_str, nx, ny, fg, scale_x=3, scale_y=3, pixel_gap=2, tight=True)
+    return img
+
+
+def generate_lifegame_cars_texture() -> Image.Image:
+    """256x256 atlas for 6-color convertibles, tires, glass, seats, family pins, pets & golden arrow."""
+    img = Image.new("RGBA", (256, 256), (0, 0, 0, 255))
+    px = img.load()
+    draw = ImageDraw.Draw(img)
+
+    # Row 0 [y=0..64]: 6 glossy car paint swatches (42px wide each: red, blue, yellow, green, purple, white)
+    for ci, cname in enumerate(LIFEGAME_CAR_ORDER):
+        base_h, hi_h, dk_h = LIFEGAME_CAR_COLORS[cname]
+        c_base, c_hi, c_dk = hexc(base_h), hexc(hi_h), hexc(dk_h)
+        x0 = ci * 42
+        for y in range(64):
+            grad = 1.0 - abs(y - 24) / 40.0
+            for x in range(42):
+                col = mix(c_dk, c_hi, max(0.0, min(1.0, 0.35 + grad * 0.5))) if y < 48 else c_dk
+                col = mix(c_base, col, 0.65)
+                if x in (1, 40) or y in (2, 61):
+                    col = mix(col, hexc("#FFFFFF"), 0.25)
+                px[x0 + x, y] = col
+
+    # Row 1 [y=64..128]:
+    # [0..64, 64..128]: Tire rubber + alloy hubcap
+    for y in range(64, 128):
+        for x in range(64):
+            r = math.hypot(x - 31.5, y - 95.5)
+            if r <= 12.0:
+                px[x, y] = hexc("#E2E8F0") if r >= 6.0 else hexc("#94A3B8")
+            elif r <= 15.0:
+                px[x, y] = hexc("#475569")
+            else:
+                tread = -10 if ((x + y) % 5 == 0) else 0
+                px[x, y] = shade(hexc("#18191F"), tread)
+
+    # [64..128, 64..128]: Sky-tinted windshield glass with diagonal glint
+    for y in range(64, 128):
+        for x in range(64, 128):
+            lx, ly = x - 64, y - 64
+            glint = 0.72 if abs((lx - ly) - 8) <= 4 else 0.0
+            col = mix(hexc("#7DD3FC"), hexc("#BAE6FD"), ly / 64.0)
+            if lx <= 3 or lx >= 60 or ly <= 3 or ly >= 60:
+                col = hexc("#CBD5E1")
+            elif glint > 0:
+                col = mix(col, hexc("#FFFFFF"), glint)
+            px[x, y] = col
+
+    # [128..192, 64..128]: Tan saddle leather seats & dashboard
+    for y in range(64, 128):
+        for x in range(128, 192):
+            n = ((hash2d(x, y, 1701) % 9) - 4) * 2
+            seam = -22 if (y in (80, 112)) else 0
+            px[x, y] = shade(hexc("#B47440"), n + seam)
+
+    # [192..256, 64..128]: Chrome bumper [192..224] + Warm headlight [224..256, 64..96] + Ruby taillight [224..256, 96..128]
+    fill_metal_region(img, 192, 64, 32, 64, hexc("#CBD5E1"), hexc("#FFFFFF"), hexc("#64748B"), seed=1711)
+    for y in range(64, 96):
+        for x in range(224, 256):
+            r = math.hypot(x - 240, y - 80) / 16.0
+            px[x, y] = mix(hexc("#FFFBEB"), hexc("#FBBF24"), min(1.0, r))
+    for y in range(96, 128):
+        for x in range(224, 256):
+            r = math.hypot(x - 240, y - 112) / 16.0
+            px[x, y] = mix(hexc("#FCA5A5"), hexc("#DC2626"), min(1.0, r))
+
+    # Row 2 [y=128..192]: Family pegs (0..192, 6 bands of 32px) + Pets (192..256)
+    peg_palettes = (
+        ("#F8FAFC", "#FDE68A"),  # 0: Player ivory/gold
+        ("#EC4899", "#FBCFE8"),  # 1: Partner rose pink
+        ("#38BDF8", "#E0F2FE"),  # 2: Child sky blue
+        ("#FACC15", "#FEF9C3"),  # 3: Child sunny yellow
+        ("#FDE0C2", "#D97706"),  # 4: Skin / hair
+        ("#334155", "#0F172A"),  # 5: Dark cap / eyes
+    )
+    for pi, (c_body, c_hi) in enumerate(peg_palettes):
+        px0 = pi * 32
+        cb, ch = hexc(c_body), hexc(c_hi)
+        for y in range(128, 192):
+            for x in range(px0, px0 + 32):
+                t = (x - px0) / 31.0
+                px[x, y] = mix(cb, ch, 0.25 + 0.5 * (1.0 - abs(t - 0.35)))
+
+    # [192..224, 128..192]: Golden Pufferfish pet
+    for y in range(128, 192):
+        for x in range(192, 224):
+            if y >= 164:
+                px[x, y] = hexc("#FEF3C7")
+            else:
+                spot = hexc("#D97706") if ((x + y) % 7 == 0) else hexc("#FBBF24")
+                px[x, y] = spot
+    # Cute puffer eyes
+    draw.rectangle([198, 140, 202, 146], fill=hexc("#111827"))
+    draw.rectangle([213, 140, 217, 146], fill=hexc("#111827"))
+    px[199, 141] = hexc("#FFFFFF")
+    px[214, 141] = hexc("#FFFFFF")
+
+    # [224..256, 128..192]: Mini Wolf pet
+    for y in range(128, 192):
+        for x in range(224, 256):
+            n = ((hash2d(x, y, 1721) % 7) - 3) * 2
+            px[x, y] = shade(hexc("#E2E8F0") if y >= 158 else hexc("#CBD5E1"), n)
+    draw.rectangle([230, 142, 234, 146], fill=hexc("#1E293B"))
+    draw.rectangle([245, 142, 249, 146], fill=hexc("#1E293B"))
+    draw.rectangle([237, 150, 242, 155], fill=hexc("#1E293B"))
+
+    # Row 3 [y=192..256]: Gleaming Gold Turn Arrow [0..128] + Brushed Brass Pointer [128..256]
+    fill_metal_region(img, 0, 192, 128, 64, hexc("#F5B81D"), hexc("#FFF4A3"), hexc("#B47409"), seed=1731)
+    draw.rectangle([4, 196, 123, 251], outline=hexc("#FFFBEB"), width=2)
+    fill_metal_region(img, 128, 192, 128, 64, hexc("#D5A73E"), hexc("#FAF0B3"), hexc("#825D16"), seed=1741)
+    return img
+
+
+def build_lifegame_table_half(side: str, theme: str) -> Dict[str, Any]:
+    """Luxury 3x2 LifeGame diorama board table half (west or east), exact 3x2 seam contract.
+
+    West placed at (-0.75, +0.50, 0.0) -> X [-3.04..20.00], seam at x=20.00.
+    East placed at (+0.75, +0.50, 0.0) -> X [-4.00..19.04], seam at x=-4.00.
+    Both span Z [-5.44..21.44]. Floor y=0.00, low playing board y=14.08 (= 0.88m).
+    """
+    assert side in ("west", "east")
+    assert theme in FELT_THEMES
+    is_west = (side == "west")
+    elems: List[Dict[str, Any]] = []
+
+    uv_mah = uv_rect(0, 0, 128, 64)
+    uv_wal = uv_rect(128, 0, 128, 64)
+    uv_brass = uv_rect(0, 64, 128, 32)
+    uv_brass_riv = uv_rect(0, 96, 128, 32)
+    uv_leg = uv_rect(64, 160, 64, 96)
+    uv_flute = uv_rect(128, 160, 64, 96)
+    uv_rosette = uv_rect(192, 160, 64, 96)
+
+    # LifeGame felt texture UVs (512x256)
+    uv_felt_solid = uv_rect_wh(448, 0, 64, 128, 512, 256)
+    uv_stone_trim = uv_rect_wh(448, 128, 64, 128, 512, 256)
+
+    # Diorama texture UVs (256x256)
+    uv_rock = uv_rect(0, 0, 64, 64)
+    uv_snow = uv_rect(64, 0, 64, 64)
+    uv_water = uv_rect(128, 0, 64, 64)
+    uv_castle_wall = uv_rect(192, 0, 64, 32)
+    uv_castle_gold = uv_rect(192, 32, 64, 32)
+    uv_obsidian = uv_rect(0, 64, 64, 64)
+    uv_portal = uv_rect(64, 64, 64, 64)
+    uv_pier = uv_rect(128, 64, 64, 64)
+    uv_pine = uv_rect(192, 64, 64, 64)
+    uv_plate_w = uv_rect(0, 128, 128, 64)
+    uv_plate_e = uv_rect(128, 128, 128, 64)
+    uv_lantern = uv_rect(0, 192, 128, 64)
+    uv_arch = uv_rect(128, 192, 128, 64)
+
+    def board_uv(x0: float, z0: float, x1: float, z1: float) -> List[float]:
+        if is_west:
+            u0 = (x0 + 0.08) / 20.08 * 7.0
+            u1 = (x1 + 0.08) / 20.08 * 7.0
+        else:
+            u0 = 7.0 + (x0 + 4.00) / 20.08 * 7.0
+            u1 = 7.0 + (x1 + 4.00) / 20.08 * 7.0
+        v0 = (z0 + 3.00) / 22.00 * 15.0
+        v1 = (z1 + 3.00) / 22.00 * 15.0
+        return [round(u0, 4), round(v0, 4), round(u1, 4), round(v1, 4)]
+
+    def add_sym_box(
+        f: Sequence[float],
+        t: Sequence[float],
+        faces: Dict[str, Tuple[str, List[float]]],
+        rotation: Optional[Tuple[Sequence[float], str, float]] = None,
+        custom_board_uv: bool = False,
+    ) -> None:
+        if is_west:
+            elems.append(make_box(f, t, faces, rotation=rotation))
+        else:
+            nf = [16.00 - t[0], f[1], f[2]]
+            nt = [16.00 - f[0], t[1], t[2]]
+            nrot = None
+            if rotation is not None:
+                orig, ax, ang = rotation
+                norig = [16.00 - orig[0], orig[1], orig[2]]
+                nang = -ang if ax in ("y", "z") else ang
+                nrot = (norig, ax, nang)
+            nfaces = dict(faces)
+            if "east" in faces or "west" in faces:
+                if "east" in faces:
+                    nfaces["west"] = faces["east"]
+                if "west" in faces:
+                    nfaces["east"] = faces["west"]
+            if custom_board_uv:
+                nfaces["up"] = ("felt", board_uv(nf[0], nf[2], nt[0], nt[2]))
+            elems.append(make_box(nf, nt, nfaces, rotation=nrot))
+
+    # 1. Low Playing Board Surface (y=13.52..14.08, seamless seam at x_w=20.00 / x_e=-4.00)
+    add_sym_box(
+        [-0.08, 13.52, -3.00], [20.00, 14.08, 19.00],
+        {**uniform_faces("wood", uv_mah), "up": ("felt", board_uv(-0.08, -3.00, 20.00, 19.00))},
+        custom_board_uv=True,
+    )
+
+    # 2. Inner 3-Color Felt Rim (y=14.08..14.52) & Outer Mahogany Frame (y=13.52..15.12)
+    # North & South felt strips (flush above board, non-overlapping)
+    add_sym_box([-0.08, 14.08, -3.36], [20.00, 14.52, -3.00], uniform_faces("felt", uv_felt_solid))
+    add_sym_box([-0.08, 14.08, 19.00], [20.00, 14.52, 19.36], uniform_faces("felt", uv_felt_solid))
+    # End felt strip
+    add_sym_box([-0.44, 14.08, -3.00], [-0.08, 14.52, 19.00], uniform_faces("felt", uv_felt_solid))
+    # Corner felt blocks (between rails and end felt strip, non-overlapping)
+    add_sym_box([-0.44, 14.08, -3.36], [-0.08, 14.52, -3.00], uniform_faces("felt", uv_felt_solid))
+    add_sym_box([-0.44, 14.08, 19.00], [-0.08, 14.52, 19.36], uniform_faces("felt", uv_felt_solid))
+
+    # North & South mahogany rails (base y=13.52..14.76, chamfer top y=14.76..15.12)
+    add_sym_box([-0.44, 13.52, -5.24], [20.00, 14.76, -3.36], uniform_faces("wood", uv_mah))
+    add_sym_box([-0.44, 14.76, -5.44], [20.00, 15.12, -3.36], uniform_faces("wood", uv_mah))
+    add_sym_box([-0.44, 13.52, 19.36], [20.00, 14.76, 21.24], uniform_faces("wood", uv_mah))
+    add_sym_box([-0.44, 14.76, 19.36], [20.00, 15.12, 21.44], uniform_faces("wood", uv_mah))
+    # End mahogany rail (x=-3.04..-0.44, full Z [-5.44..21.44])
+    add_sym_box([-2.84, 13.52, -5.24], [-0.44, 14.76, 21.24], uniform_faces("wood", uv_mah))
+    add_sym_box([-3.04, 14.76, -5.44], [-0.44, 15.12, 21.44], uniform_faces("wood", uv_mah))
+
+    # Brass corner caps & decorative corner rivets (真鍮コーナー鋲)
+    for cz0, cz1 in ((-5.44, -3.10), (19.10, 21.44)):
+        add_sym_box([-3.04, 15.12, cz0], [0.55, 15.30, cz1], uniform_faces("wood", uv_brass_riv))
+        # Raised corner brass studs
+        rz = cz0 + 0.55 if cz0 < 0 else cz1 - 0.90
+        add_sym_box([-2.55, 15.30, rz], [-2.15, 15.44, rz + 0.40], uniform_faces("wood", uv_brass))
+        add_sym_box([-0.25, 15.30, rz], [0.15, 15.44, rz + 0.40], uniform_faces("wood", uv_brass))
+    # Mid-rail brass rivet accents (strictly clear of center front plate x>=13.20)
+    for rx in (5.80, 11.20):
+        add_sym_box([rx - 0.22, 15.12, -4.62], [rx + 0.22, 15.24, -4.18], uniform_faces("wood", uv_brass))
+        add_sym_box([rx - 0.22, 15.12, 20.18], [rx + 0.22, 15.24, 20.62], uniform_faces("wood", uv_brass))
+
+    # Front (+Z) Brass Control Plate across center seam (West x=13.20..20.00 | East x=-4.00..2.80)
+    if is_west:
+        elems.append(make_box(
+            [13.20, 15.12, 19.36], [20.00, 15.38, 21.62],
+            {**uniform_faces("wood", uv_brass), "up": ("diorama", uv_plate_w), "south": ("diorama", uv_plate_w)},
+        ))
+        elems.append(make_box(
+            [13.40, 13.80, 21.44], [20.00, 15.12, 21.74],
+            {**uniform_faces("wood", uv_brass), "south": ("diorama", uv_plate_w)},
+        ))
+    else:
+        elems.append(make_box(
+            [-4.00, 15.12, 19.36], [2.80, 15.38, 21.62],
+            {**uniform_faces("wood", uv_brass), "up": ("diorama", uv_plate_e), "south": ("diorama", uv_plate_e)},
+        ))
+        elems.append(make_box(
+            [-4.00, 13.80, 21.44], [2.60, 15.12, 21.74],
+            {**uniform_faces("wood", uv_brass), "south": ("diorama", uv_plate_e)},
+        ))
+
+    # 3. Central Brass Roulette Pedestal Ring at seam (radius 4.36u <= 0.28m, inner 3.96u)
+    # Only West builds the +X=20 half and East builds the -X=-4 half so they meet seamlessly!
+    # Octagonal ring segments centered at table center (West 20.00, 8.00 | East -4.00, 8.00)
+    cx_hub = 20.00 if is_west else -4.00
+    # Recessed dark walnut center medallion disc inside pedestal (y=14.08..14.20)
+    if is_west:
+        elems.append(make_box([16.12, 14.08, 4.12], [20.00, 14.20, 11.88], uniform_faces("wood", uv_wal)))
+        elems.append(make_box([18.30, 14.08, 3.64], [20.00, 14.44, 4.12], uniform_faces("wood", uv_brass)))
+        elems.append(make_box([18.30, 14.08, 11.88], [20.00, 14.44, 12.36], uniform_faces("wood", uv_brass)))
+        elems.append(make_box([15.64, 14.08, 6.20], [16.12, 14.44, 9.80], uniform_faces("wood", uv_brass)))
+        elems.append(make_box([16.15, 14.16, 4.80], [18.75, 14.36, 5.26], uniform_faces("wood", uv_brass), rotation=([17.45, 14.26, 5.03], "y", 45.0)))
+        elems.append(make_box([16.15, 14.16, 10.74], [18.75, 14.36, 11.20], uniform_faces("wood", uv_brass), rotation=([17.45, 14.26, 10.97], "y", -45.0)))
+    else:
+        elems.append(make_box([-4.00, 14.08, 4.12], [-0.12, 14.20, 11.88], uniform_faces("wood", uv_wal)))
+        elems.append(make_box([-4.00, 14.08, 3.64], [-2.30, 14.44, 4.12], uniform_faces("wood", uv_brass)))
+        elems.append(make_box([-4.00, 14.08, 11.88], [-2.30, 14.44, 12.36], uniform_faces("wood", uv_brass)))
+        elems.append(make_box([-0.12, 14.08, 6.20], [0.36, 14.44, 9.80], uniform_faces("wood", uv_brass)))
+        elems.append(make_box([-2.75, 14.16, 4.80], [-0.15, 14.36, 5.26], uniform_faces("wood", uv_brass), rotation=([-1.45, 14.26, 5.03], "y", -45.0)))
+        elems.append(make_box([-2.75, 14.16, 10.74], [-0.15, 14.36, 11.20], uniform_faces("wood", uv_brass), rotation=([-1.45, 14.26, 10.97], "y", 45.0)))
+
+    # 4. Mahogany & Walnut Cabinet Apron + Inlay Panels (y=9.90..13.52)
+    add_sym_box([-2.40, 9.90, -4.80], [20.00, 10.58, 20.80], uniform_faces("wood", uv_mah))
+    add_sym_box([-2.36, 10.58, -4.76], [20.00, 10.94, 20.76], uniform_faces("wood", uv_brass))
+    add_sym_box([-2.20, 10.94, -4.60], [20.00, 13.52, 20.60], uniform_faces("wood", uv_mah))
+    # North & South recessed walnut panels + brass trim
+    for px0, px1 in ((0.60, 8.80), (10.60, 18.80)):
+        add_sym_box([px0, 11.30, -4.76], [px1, 13.15, -4.60], uniform_faces("wood", uv_wal))
+        add_sym_box([px0 + 0.45, 11.65, -4.85], [px1 - 0.45, 12.80, -4.76], uniform_faces("wood", uv_brass))
+        add_sym_box([px0, 11.30, 20.60], [px1, 13.15, 20.76], uniform_faces("wood", uv_wal))
+        add_sym_box([px0 + 0.45, 11.65, 20.76], [px1 - 0.45, 12.80, 20.85], uniform_faces("wood", uv_brass))
+    # End walnut panel & corner brass brackets
+    add_sym_box([-2.36, 11.30, -1.60], [-2.20, 13.15, 17.60], uniform_faces("wood", uv_wal))
+    add_sym_box([-2.45, 11.65, -1.00], [-2.36, 12.80, 17.00], uniform_faces("wood", uv_brass))
+
+    # 5. Four Carved Decorative Mahogany & Brass Legs + H-Stretcher (y=0.00..9.90)
+    leg_cx = 2.00
+    for leg_cz in (-1.60, 17.60):
+        add_sym_box([leg_cx - 1.65, 0.00, leg_cz - 1.65], [leg_cx + 1.65, 0.28, leg_cz + 1.65], uniform_faces("wood", uv_brass))
+        add_sym_box([leg_cx - 1.80, 0.28, leg_cz - 1.80], [leg_cx + 1.80, 1.15, leg_cz + 1.80], uniform_faces("wood", uv_mah))
+        add_sym_box([leg_cx - 1.48, 1.15, leg_cz - 1.48], [leg_cx + 1.48, 1.78, leg_cz + 1.48], uniform_faces("wood", uv_brass_riv))
+        add_sym_box([leg_cx - 1.28, 1.78, leg_cz - 1.28], [leg_cx + 1.28, 8.20, leg_cz + 1.28], uniform_faces("wood", uv_flute))
+        add_sym_box(
+            [leg_cx - 1.18, 1.88, leg_cz - 1.18], [leg_cx + 1.18, 8.10, leg_cz + 1.18],
+            uniform_faces("wood", uv_flute), rotation=([leg_cx, 4.99, leg_cz], "y", 45.0),
+        )
+        add_sym_box([leg_cx - 1.48, 4.20, leg_cz - 0.90], [leg_cx + 1.48, 7.60, leg_cz + 0.90], uniform_faces("wood", uv_leg))
+        add_sym_box([leg_cx - 0.90, 4.28, leg_cz - 1.48], [leg_cx + 0.90, 7.52, leg_cz + 1.48], uniform_faces("wood", uv_leg))
+        add_sym_box([leg_cx - 1.50, 8.20, leg_cz - 1.50], [leg_cx + 1.50, 8.75, leg_cz + 1.50], uniform_faces("wood", uv_brass))
+        add_sym_box([leg_cx - 1.80, 8.75, leg_cz - 1.80], [leg_cx + 1.80, 9.90, leg_cz + 1.80], uniform_faces("wood", uv_mah))
+        add_sym_box([leg_cx - 1.90, 8.95, leg_cz - 0.85], [leg_cx + 1.90, 9.70, leg_cz + 0.85], uniform_faces("wood", uv_rosette))
+        add_sym_box([leg_cx - 0.85, 9.03, leg_cz - 1.90], [leg_cx + 0.85, 9.62, leg_cz + 1.90], uniform_faces("wood", uv_rosette))
+    # Transverse stretcher between N & S legs (flush between leg capitals, z=0.20..15.80)
+    add_sym_box([leg_cx - 0.72, 2.55, 0.20], [leg_cx + 0.72, 3.45, 15.80], uniform_faces("wood", uv_mah))
+    # Longitudinal stretcher to center seam (inset in Y from 2.55..3.45 -> 2.68..3.32, flush at x=19.15)
+    add_sym_box([leg_cx + 0.72, 2.68, 7.25], [19.15, 3.32, 8.75], uniform_faces("wood", uv_mah))
+    add_sym_box([19.15, 2.60, 6.95], [20.00, 3.40, 9.05], uniform_faces("wood", uv_brass_riv))
+
+    # 6. Four Unique Outer Corner Diorama Plateaus + Road Arch (strictly clear of path nodes!)
+    if is_west:
+        # NW Corner: Snow-Capped Mountain Range & Blue Waterfall (x <= 3.70, z <= 3.10)
+        elems.append(make_box([-0.08, 14.08, -3.00], [3.45, 14.55, -1.15], uniform_faces("diorama", uv_rock)))
+        elems.append(make_box([-0.08, 14.08, -1.15], [2.55, 14.55, 2.80], uniform_faces("diorama", uv_rock)))
+        # Tall Peak 1 (Snow-capped)
+        elems.append(make_box([0.10, 14.55, -2.85], [2.45, 16.55, -1.25], uniform_faces("diorama", uv_rock)))
+        elems.append(make_box([0.35, 16.55, -2.65], [2.10, 17.60, -1.45], uniform_faces("diorama", uv_snow)))
+        elems.append(make_box([0.75, 17.60, -2.35], [1.65, 18.45, -1.70], uniform_faces("diorama", uv_snow)))
+        # Secondary Peak 2 (West Ridge)
+        elems.append(make_box([0.05, 14.55, -0.95], [2.10, 16.05, 1.35], uniform_faces("diorama", uv_rock)))
+        elems.append(make_box([0.35, 16.05, -0.65], [1.75, 17.10, 0.95], uniform_faces("diorama", uv_snow)))
+        # Peak 3 (Outer shoulder)
+        elems.append(make_box([2.45, 14.55, -2.85], [3.35, 15.85, -1.45], uniform_faces("diorama", uv_rock)))
+        elems.append(make_box([2.60, 15.85, -2.65], [3.20, 16.45, -1.65], uniform_faces("diorama", uv_snow)))
+        # Blue Waterfall cascading down East cliff + sparkling plunge pool
+        elems.append(make_box([2.10, 14.55, -0.55], [2.65, 16.25, 0.75], uniform_faces("diorama", uv_water), shade_flag=False))
+        elems.append(make_box([2.55, 14.08, -0.85], [3.65, 14.34, 1.05], uniform_faces("diorama", uv_water), shade_flag=False))
+        # Two mini alpine pine trees on flat terrace 2 (clear of all peaks)
+        for tx_p, tz_p in ((0.72, 2.12), (1.88, 2.12)):
+            elems.append(make_box([tx_p - 0.15, 14.55, tz_p - 0.15], [tx_p + 0.15, 15.10, tz_p + 0.15], uniform_faces("wood", uv_mah)))
+            elems.append(make_box([tx_p - 0.46, 15.10, tz_p - 0.46], [tx_p + 0.46, 15.70, tz_p + 0.46], uniform_faces("diorama", uv_pine)))
+            elems.append(make_box([tx_p - 0.32, 15.70, tz_p - 0.32], [tx_p + 0.32, 16.25, tz_p + 0.32], uniform_faces("diorama", uv_pine)))
+
+        # SW Corner: Red Abyssal Raid Gate (x <= 3.50, z >= 12.80)
+        elems.append(make_box([-0.08, 14.08, 17.20], [3.45, 14.55, 19.00], uniform_faces("diorama", uv_obsidian)))
+        elems.append(make_box([-0.08, 14.08, 12.80], [2.60, 14.55, 17.20], uniform_faces("diorama", uv_obsidian)))
+        # Stepped obsidian altar dais
+        elems.append(make_box([0.30, 14.55, 14.00], [2.40, 14.95, 18.60], uniform_faces("diorama", uv_obsidian)))
+        # Two tall obsidian gate pillars
+        elems.append(make_box([0.55, 14.95, 14.40], [1.65, 18.10, 15.40], uniform_faces("diorama", uv_obsidian)))
+        elems.append(make_box([0.55, 14.95, 17.30], [1.65, 18.10, 18.30], uniform_faces("diorama", uv_obsidian)))
+        # Glowing crimson portal energy curtain inside frame (non-overlapping, shade=False)
+        elems.append(make_box([0.82, 14.95, 15.40], [1.38, 17.75, 17.30], uniform_faces("diorama", uv_portal), shade_flag=False))
+        # Stepped arch lintel & glowing crimson keystone
+        elems.append(make_box([0.45, 18.10, 14.20], [1.75, 18.65, 18.50], uniform_faces("diorama", uv_obsidian)))
+        elems.append(make_box([0.65, 18.65, 15.50], [1.55, 19.10, 17.20], uniform_faces("diorama", uv_portal), shade_flag=False))
+        # Crimson brazier flames flanking dais (flush at x=2.40)
+        elems.append(make_box([2.40, 14.55, 17.65], [3.00, 15.10, 18.25], uniform_faces("wood", uv_brass)))
+        elems.append(make_box([2.53, 15.10, 17.78], [2.87, 15.55, 18.12], uniform_faces("diorama", uv_portal), shade_flag=False))
+    else:
+        # NE Corner: Golden Castle Miniature (x >= 12.55, z <= 3.10)
+        elems.append(make_box([12.55, 14.08, -3.00], [15.92, 14.55, -1.15], uniform_faces("diorama", uv_castle_wall)))
+        elems.append(make_box([13.40, 14.08, -1.15], [15.92, 14.55, 2.80], uniform_faces("diorama", uv_castle_wall)))
+        # Courtyard & curtain walls
+        elems.append(make_box([12.85, 14.55, -2.85], [15.75, 15.35, 0.25], uniform_faces("diorama", uv_castle_wall)))
+        # 3 Corner watchtowers with golden spire roofs (strictly clear of central keep)
+        for tcx, tcz, base_y, th_t in ((13.20, -2.42, 15.35, 16.95), (15.36, -2.42, 15.35, 17.30), (15.45, 1.95, 14.55, 16.85)):
+            elems.append(make_box([tcx - 0.38, base_y, tcz - 0.38], [tcx + 0.38, th_t, tcz + 0.38], uniform_faces("diorama", uv_castle_wall)))
+            elems.append(make_box([tcx - 0.46, th_t, tcz - 0.46], [tcx + 0.46, th_t + 0.35, tcz + 0.46], uniform_faces("diorama", uv_castle_gold)))
+            elems.append(make_box([tcx - 0.28, th_t + 0.35, tcz - 0.28], [tcx + 0.28, th_t + 0.85, tcz + 0.28], uniform_faces("diorama", uv_castle_gold)))
+        # Central Royal Golden Keep & Tall Crown Spire
+        elems.append(make_box([13.75, 15.35, -1.85], [15.15, 17.70, -0.45], uniform_faces("diorama", uv_castle_wall)))
+        elems.append(make_box([13.62, 17.70, -1.98], [15.28, 18.10, -0.32], uniform_faces("diorama", uv_castle_gold)))
+        elems.append(make_box([14.00, 18.10, -1.60], [14.90, 18.75, -0.70], uniform_faces("diorama", uv_castle_gold)))
+        elems.append(make_box([14.27, 18.75, -1.33], [14.63, 19.35, -0.97], uniform_faces("diorama", uv_arch)))
+
+        # SE Corner: Fugu Harbor & Wooden Pier + Water + Mini Lantern (x >= 12.55, z >= 12.80)
+        # Blue harbor water basin
+        elems.append(make_box([12.55, 14.08, 17.20], [15.25, 14.34, 19.00], uniform_faces("diorama", uv_water), shade_flag=False))
+        elems.append(make_box([13.40, 14.08, 12.80], [15.25, 14.34, 17.20], uniform_faces("diorama", uv_water), shade_flag=False))
+        # Stone harbor quay wall along outer East edge
+        elems.append(make_box([15.25, 14.08, 12.80], [15.92, 14.70, 19.00], uniform_faces("felt", uv_stone_trim)))
+        # Wooden pier planks & pilings jutting out into harbor water
+        elems.append(make_box([13.55, 14.34, 15.60], [15.25, 14.68, 16.95], uniform_faces("diorama", uv_pier)))
+        for px_p, pz_p in ((13.65, 15.65), (13.65, 16.70), (14.65, 15.65), (14.65, 16.70)):
+            elems.append(make_box([px_p, 14.68, pz_p], [px_p + 0.24, 15.10, pz_p + 0.24], uniform_faces("wood", uv_mah)))
+        # Miniature moored wooden dinghy & golden fugu buoy
+        elems.append(make_box([13.55, 14.34, 17.45], [14.75, 14.75, 18.30], uniform_faces("diorama", uv_pier)))
+        elems.append(make_box([13.95, 14.75, 17.70], [14.35, 15.05, 18.05], uniform_faces("diorama", uv_castle_gold)))
+        # Harbor post & warm glowing mini lantern (flush stacked)
+        elems.append(make_box([15.40, 14.70, 17.65], [15.68, 15.55, 17.93], uniform_faces("wood", uv_mah)))
+        elems.append(make_box([15.32, 15.55, 17.57], [15.76, 16.05, 18.01], uniform_faces("diorama", uv_lantern), shade_flag=False))
+        elems.append(make_box([15.26, 16.05, 17.51], [15.82, 16.22, 18.07], uniform_faces("wood", uv_brass)))
+
+        # Road Arch (街道アーチ) over East outer straight at x=10.72, z=7.65..8.35 (clear height 3.25u)
+        elems.append(make_box([8.92, 14.08, 7.68], [9.32, 17.32, 8.32], uniform_faces("diorama", uv_arch)))
+        elems.append(make_box([12.12, 14.08, 7.68], [12.52, 17.32, 8.32], uniform_faces("diorama", uv_arch)))
+        elems.append(make_box([8.68, 17.32, 7.56], [12.76, 17.96, 8.44], uniform_faces("diorama", uv_arch)))
+        elems.append(make_box([10.02, 17.96, 7.72], [11.42, 18.44, 8.28], uniform_faces("diorama", uv_castle_gold)))
+
+    return {
+        "textures": {
+            "wood": "fugu_lounge:item/table_wood_brass",
+            "felt": f"fugu_lounge:item/lifegame_felt_{theme}",
+            "diorama": "fugu_lounge:item/lifegame_diorama",
+            "particle": f"fugu_lounge:item/lifegame_felt_{theme}",
+        },
+        "elements": elems,
+        "display": default_display(gui_scale=(0.32, 0.32, 0.32), tp_scale=(0.18, 0.18, 0.18), fp_scale=(0.22, 0.22, 0.22)),
+    }
+
+
+def build_lifegame_table_item() -> Dict[str, Any]:
+    """Miniature 3x2 LifeGame diorama board table inventory icon in [0..16]."""
+    elems: List[Dict[str, Any]] = []
+    uv_mah = uv_rect(0, 0, 128, 64)
+    uv_brass = uv_rect(0, 64, 128, 32)
+    uv_board = uv_rect_wh(0, 0, 448, 240, 512, 256)
+    uv_spinner = uv_rect(0, 0, 256, 256)
+    uv_snow = uv_rect(64, 0, 64, 64)
+    uv_rock = uv_rect(0, 0, 64, 64)
+    uv_water = uv_rect(128, 0, 64, 64)
+    uv_castle = uv_rect(192, 0, 64, 32)
+    uv_gold = uv_rect(192, 32, 64, 32)
+    uv_obsidian = uv_rect(0, 64, 64, 64)
+    uv_portal = uv_rect(64, 64, 64, 64)
+    uv_pier = uv_rect(128, 64, 64, 64)
+    uv_car_r = uv_rect_wh(2, 2, 38, 58, 256, 256)
+    uv_car_b = uv_rect_wh(44, 2, 38, 58, 256, 256)
+
+    # 4 mini legs + stretcher
+    for lx in (2.2, 13.0):
+        for lz in (4.2, 11.0):
+            elems.append(make_box([lx, 1.5, lz], [lx + 0.8, 2.0, lz + 0.8], uniform_faces("wood", uv_brass)))
+            elems.append(make_box([lx + 0.1, 2.0, lz + 0.1], [lx + 0.7, 5.8, lz + 0.7], uniform_faces("wood", uv_mah)))
+    elems.append(make_box([2.5, 3.0, 7.6], [13.5, 3.6, 8.4], uniform_faces("wood", uv_mah)))
+
+    # Mini mahogany apron & board surface
+    elems.append(make_box([1.2, 5.8, 3.6], [14.8, 7.0, 12.4], uniform_faces("wood", uv_mah)))
+    elems.append(make_box([1.6, 7.0, 4.0], [14.4, 7.5, 12.0], {**uniform_faces("wood", uv_mah), "up": ("felt", uv_board)}))
+    # Outer rails (N, S, W, E)
+    elems.append(make_box([1.0, 7.4, 3.4], [15.0, 8.0, 4.0], uniform_faces("wood", uv_mah)))
+    elems.append(make_box([1.0, 7.4, 12.0], [15.0, 8.0, 12.6], uniform_faces("wood", uv_mah)))
+    elems.append(make_box([1.0, 7.4, 4.0], [1.6, 8.0, 12.0], uniform_faces("wood", uv_mah)))
+    elems.append(make_box([14.4, 7.4, 4.0], [15.0, 8.0, 12.0], uniform_faces("wood", uv_mah)))
+
+    # Central mini 10-sector spinner + gold knob
+    elems.append(make_box([6.6, 7.5, 6.6], [9.4, 7.85, 9.4], {**uniform_faces("wood", uv_brass), "up": ("spinner", uv_spinner)}))
+    elems.append(make_box([7.65, 7.85, 7.65], [8.35, 8.55, 8.35], uniform_faces("wood", uv_brass)))
+
+    # 4 Corner mini dioramas
+    # NW Mountain + waterfall
+    elems.append(make_box([1.8, 7.5, 4.2], [3.4, 8.6, 5.6], uniform_faces("diorama", uv_rock)))
+    elems.append(make_box([2.1, 8.6, 4.4], [3.0, 9.3, 5.2], uniform_faces("diorama", uv_snow)))
+    elems.append(make_box([3.4, 7.5, 4.5], [3.8, 8.1, 5.3], uniform_faces("diorama", uv_water), shade_flag=False))
+    # SW Raid Gate
+    elems.append(make_box([1.9, 7.5, 10.2], [2.4, 9.1, 10.7], uniform_faces("diorama", uv_obsidian)))
+    elems.append(make_box([1.9, 7.5, 11.2], [2.4, 9.1, 11.7], uniform_faces("diorama", uv_obsidian)))
+    elems.append(make_box([1.9, 9.1, 10.2], [2.4, 9.5, 11.7], uniform_faces("diorama", uv_obsidian)))
+    elems.append(make_box([2.0, 7.5, 10.7], [2.3, 9.1, 11.2], uniform_faces("diorama", uv_portal), shade_flag=False))
+    # NE Golden Castle
+    elems.append(make_box([12.6, 7.5, 4.2], [14.2, 8.8, 5.6], uniform_faces("diorama", uv_castle)))
+    elems.append(make_box([12.8, 8.8, 4.4], [14.0, 9.5, 5.4], uniform_faces("diorama", uv_gold)))
+    elems.append(make_box([13.2, 9.5, 4.7], [13.6, 10.1, 5.1], uniform_faces("diorama", uv_gold)))
+    # SE Fugu Harbor
+    elems.append(make_box([12.6, 7.5, 10.4], [14.2, 7.75, 11.8], uniform_faces("diorama", uv_water), shade_flag=False))
+    elems.append(make_box([13.0, 7.75, 10.8], [14.1, 8.05, 11.4], uniform_faces("diorama", uv_pier)))
+
+    # Mini red & blue car tokens
+    elems.append(make_box([4.8, 7.5, 4.6], [5.8, 8.1, 5.3], uniform_faces("cars", uv_car_r)))
+    elems.append(make_box([9.8, 7.5, 10.5], [10.8, 8.1, 11.2], uniform_faces("cars", uv_car_b)))
+
+    return {
+        "textures": {
+            "wood": "fugu_lounge:item/table_wood_brass",
+            "felt": "fugu_lounge:item/lifegame_felt_green",
+            "diorama": "fugu_lounge:item/lifegame_diorama",
+            "spinner": "fugu_lounge:item/lifegame_spinner",
+            "cars": "fugu_lounge:item/lifegame_cars",
+            "particle": "fugu_lounge:item/lifegame_felt_green",
+        },
+        "elements": elems,
+        "display": default_display(gui_rot=(32, 45, 0), gui_trans=(0, 1.8, 0), gui_scale=(0.74, 0.74, 0.74)),
+    }
+
+
+def build_lifegame_spinner_rotor() -> Dict[str, Any]:
+    """Symmetric 10-sector LifeGame spinner rotor centered at (8, 8, 8) for smooth Y-axis spin."""
+    elems: List[Dict[str, Any]] = []
+    uv_spinner = uv_rect(0, 0, 256, 256)
+    uv_brass = uv_rect(128, 192, 128, 64)
+    uv_wood = uv_rect(128, 0, 128, 64)
+
+    # 1. 16-sided walnut base drum (y=7.46..7.94, 0.08u staggered)
+    r_drum = 3.74
+    ha = r_drum * math.cos(math.radians(22.5))
+    hb = r_drum * math.sin(math.radians(22.5))
+    for idx_l, (lx, lz, ang) in enumerate(((ha, hb, 0.0), (hb, ha, 0.0), (ha, hb, 22.5), (hb, ha, 22.5))):
+        y0 = 7.46 + idx_l * 0.08
+        y1 = 7.70 + idx_l * 0.08
+        elems.append(make_box(
+            [8.0 - lx, y0, 8.0 - lz], [8.0 + lx, y1, 8.0 + lz],
+            uniform_faces("wood", uv_wood),
+            rotation=([8.0, (y0 + y1) * 0.5, 8.0], "y", ang) if abs(ang) > 1e-6 else None,
+        ))
+
+    # 2. 10-sector printed circular dial disc (y=7.94..8.06, UP face only -> crisp circular alpha)
+    r_face = 3.80
+    elems.append(make_box(
+        [8.0 - r_face, 7.94, 8.0 - r_face], [8.0 + r_face, 8.06, 8.0 + r_face],
+        {"up": ("spinner", uv_spinner)},
+    ))
+
+    # 3. Brushed brass outer bezel ring (r=3.66..3.92, flush on dial top y=8.06..8.26)
+    r_in, r_out, hc = 3.66, 3.92, 1.56
+    elems.append(make_box([8.0 - hc, 8.06, 8.0 - r_out], [8.0 + hc, 8.26, 8.0 - r_in], uniform_faces("cars", uv_brass)))
+    elems.append(make_box([8.0 - hc, 8.06, 8.0 + r_in], [8.0 + hc, 8.26, 8.0 + r_out], uniform_faces("cars", uv_brass)))
+    elems.append(make_box([8.0 - r_out, 8.06, 8.0 - hc], [8.0 - r_in, 8.26, 8.0 + hc], uniform_faces("cars", uv_brass)))
+    elems.append(make_box([8.0 + r_in, 8.06, 8.0 - hc], [8.0 + r_out, 8.26, 8.0 + hc], uniform_faces("cars", uv_brass)))
+    for dz0, dz1 in ((-r_out, -r_in), (r_in, r_out)):
+        for ang in (45.0, -45.0):
+            elems.append(make_box(
+                [8.0 - hc, 8.14, 8.0 + dz0], [8.0 + hc, 8.34, 8.0 + dz1],
+                uniform_faces("cars", uv_brass),
+                rotation=([8.0, 8.24, 8.0], "y", ang),
+            ))
+
+    # 4. Ten physical brass divider pegs at exact 36-deg sector fret boundaries (r=3.44, y=8.06..8.58)
+    r_peg = 3.44
+    for k in range(10):
+        fret_ang = math.radians((k + 0.5) * 36.0)
+        px_p = 8.0 + r_peg * math.sin(fret_ang)
+        pz_p = 8.0 - r_peg * math.cos(fret_ang)
+        elems.append(make_box([px_p - 0.13, 8.06, pz_p - 0.13], [px_p + 0.13, 8.58, pz_p + 0.13], uniform_faces("cars", uv_brass)))
+
+    # 5. Symmetric central stepped brass spinner hub & cross-handle (y=8.06..9.92)
+    elems.append(make_box([7.15, 8.06, 7.15], [8.85, 8.46, 8.85], uniform_faces("cars", uv_brass)))
+    elems.append(make_box([7.45, 8.46, 7.45], [8.55, 9.10, 8.55], uniform_faces("cars", uv_brass)))
+    elems.append(make_box([7.12, 9.10, 7.12], [8.88, 9.56, 8.88], uniform_faces("cars", uv_brass)))
+    elems.append(make_box([7.55, 9.56, 7.55], [8.45, 9.92, 8.45], uniform_faces("cars", uv_brass)))
+    # Cross spokes (0.08u Y-offset to avoid Z-fighting, flush against waist x=7.45/8.55 -> split outer spokes)
+    elems.append(make_box([6.75, 8.62, 7.80], [7.45, 8.94, 8.20], uniform_faces("cars", uv_brass)))
+    elems.append(make_box([8.55, 8.62, 7.80], [9.25, 8.94, 8.20], uniform_faces("cars", uv_brass)))
+    elems.append(make_box([7.80, 8.62, 6.75], [8.20, 8.94, 7.45], uniform_faces("cars", uv_brass)))
+    elems.append(make_box([7.80, 8.62, 8.55], [8.20, 8.94, 9.25], uniform_faces("cars", uv_brass)))
+
+    return {
+        "textures": {
+            "spinner": "fugu_lounge:item/lifegame_spinner",
+            "cars": "fugu_lounge:item/lifegame_cars",
+            "wood": "fugu_lounge:item/table_wood_brass",
+            "particle": "fugu_lounge:item/lifegame_spinner",
+        },
+        "elements": elems,
+        "display": default_display(gui_rot=(38, 25, 0), gui_scale=(1.05, 1.05, 1.05)),
+    }
+
+
+def build_lifegame_spinner_pointer() -> Dict[str, Any]:
+    """Fixed brass pointer needle & pedestal base pointing toward +Z wheel rim, bottom y=8.00."""
+    uv_brass = uv_rect(128, 192, 128, 64)
+    uv_crimson = uv_rect_wh(2, 2, 38, 58, 256, 256)
+    elems = [
+        make_box([7.10, 8.00, 6.20], [8.90, 8.55, 7.80], uniform_faces("cars", uv_brass)),
+        make_box([7.55, 8.55, 6.55], [8.45, 9.15, 7.45], uniform_faces("cars", uv_brass)),
+        make_box([7.32, 9.15, 6.32], [8.68, 9.60, 7.68], uniform_faces("cars", uv_brass)),
+        # Tapered pointer arm extending toward +Z over the wheel rim
+        make_box([7.65, 9.16, 7.68], [8.35, 9.52, 9.35], uniform_faces("cars", uv_brass)),
+        make_box([7.82, 9.18, 9.35], [8.18, 9.48, 10.65], uniform_faces("cars", uv_crimson), shade_flag=False),
+    ]
+    return {
+        "textures": {
+            "cars": "fugu_lounge:item/lifegame_cars",
+            "particle": "fugu_lounge:item/lifegame_cars",
+        },
+        "elements": elems,
+        "display": default_display(gui_rot=(25, 35, 0), gui_scale=(1.6, 1.6, 1.6)),
+    }
+
+
+def build_lifegame_turn_arrow() -> Dict[str, Any]:
+    """3D downward golden turn marker centered at (8, 4, 8)."""
+    uv_gold = uv_rect(0, 192, 128, 64)
+    uv_gem = uv_rect(224, 64, 32, 32)
+    elems = [
+        # Tip (bottom y=0.80 -> top y=7.20, centered around y=4.00)
+        make_box([7.58, 0.80, 7.58], [8.42, 1.68, 8.42], uniform_faces("cars", uv_gold), shade_flag=False),
+        make_box([6.88, 1.68, 6.88], [9.12, 2.58, 9.12], uniform_faces("cars", uv_gold), shade_flag=False),
+        # Crossed arrowhead wings (0.08u Y inset)
+        make_box([6.05, 2.58, 7.35], [9.95, 3.55, 8.65], uniform_faces("cars", uv_gold), shade_flag=False),
+        make_box([7.35, 2.66, 6.05], [8.65, 3.47, 9.95], uniform_faces("cars", uv_gold), shade_flag=False),
+        # Shaft + 45-deg beveled core
+        make_box([7.32, 3.55, 7.32], [8.68, 6.45, 8.68], uniform_faces("cars", uv_gold), shade_flag=False),
+        make_box(
+            [7.40, 3.63, 7.40], [8.60, 6.37, 8.60],
+            uniform_faces("cars", uv_gold),
+            rotation=([8.0, 5.0, 8.0], "y", 45.0),
+            shade_flag=False,
+        ),
+        # Crown cap + bright emerald-gold gem
+        make_box([6.95, 6.45, 6.95], [9.05, 7.05, 9.05], uniform_faces("cars", uv_gold), shade_flag=False),
+        make_box([7.45, 7.05, 7.45], [8.55, 7.40, 8.55], uniform_faces("cars", uv_gem), shade_flag=False),
+    ]
+    return {
+        "textures": {
+            "cars": "fugu_lounge:item/lifegame_cars",
+            "particle": "fugu_lounge:item/lifegame_cars",
+        },
+        "elements": elems,
+        "display": default_display(gui_rot=(20, 35, 0), gui_trans=(0, 3.5, 0), gui_scale=(1.2, 1.2, 1.2)),
+    }
+
+
+def build_lifegame_car(color: str, pin_stage: str) -> Dict[str, Any]:
+    """Convertible miniature car token centered at (8, 0, 8), bottom y=0.0, width ~4.4, length ~6.4."""
+    assert color in LIFEGAME_CAR_COLORS
+    assert pin_stage in LIFEGAME_PIN_STAGES
+    c_idx = LIFEGAME_CAR_ORDER.index(color)
+    uv_paint = uv_rect_wh(c_idx * 42 + 2, 2, 38, 58, 256, 256)
+    uv_tire = uv_rect(0, 64, 64, 64)
+    uv_glass = uv_rect(64, 64, 64, 64)
+    uv_seat = uv_rect(128, 64, 64, 64)
+    uv_chrome = uv_rect(192, 64, 32, 64)
+    uv_head = uv_rect(224, 64, 32, 32)
+    uv_tail = uv_rect(224, 96, 32, 32)
+
+    elems: List[Dict[str, Any]] = []
+
+    # 1. 4 Tires & Hubcaps (y=0.00..1.45, ground flush at y=0.00)
+    for tx0, tx1, hx0, hx1 in ((5.65, 6.25, 5.52, 5.65), (9.75, 10.35, 10.35, 10.48)):
+        for tz0, tz1 in ((5.35, 6.80), (9.20, 10.65)):
+            elems.append(make_box([tx0, 0.00, tz0], [tx1, 1.45, tz1], uniform_faces("cars", uv_tire)))
+            elems.append(make_box([hx0, 0.32, tz0 + 0.32], [hx1, 1.13, tz1 - 0.32], uniform_faces("cars", uv_chrome)))
+    # Axles strictly between left/right tires (x=6.25..9.75)
+    elems.append(make_box([6.25, 0.38, 5.90], [9.75, 0.55, 6.25], uniform_faces("cars", uv_chrome)))
+    elems.append(make_box([6.25, 0.38, 9.75], [9.75, 0.55, 10.10], uniform_faces("cars", uv_chrome)))
+
+    # 2. Lower Chassis & Chrome Bumpers (y=0.55..1.05)
+    elems.append(make_box([6.25, 0.55, 5.05], [9.75, 1.05, 10.95], uniform_faces("cars", uv_paint)))
+    elems.append(make_box([6.05, 0.65, 4.75], [9.95, 1.18, 5.05], uniform_faces("cars", uv_chrome)))
+    elems.append(make_box([6.05, 0.65, 10.95], [9.95, 1.18, 11.25], uniform_faces("cars", uv_chrome)))
+
+    # 3. Sculpted Convertible Body (front hood, side doors, rear cargo deck)
+    # Front hood (z=5.05..6.95, y=1.05..2.05)
+    elems.append(make_box([6.15, 1.05, 5.05], [9.85, 2.05, 6.95], uniform_faces("cars", uv_paint)))
+    # Front grille + twin headlights (flush on z=4.95..5.05, non-overlapping X)
+    elems.append(make_box([7.25, 1.25, 4.95], [8.75, 1.85, 5.05], uniform_faces("cars", uv_chrome)))
+    elems.append(make_box([6.35, 1.38, 4.95], [7.00, 1.86, 5.05], uniform_faces("cars", uv_head), shade_flag=False))
+    elems.append(make_box([9.00, 1.38, 4.95], [9.65, 1.86, 5.05], uniform_faces("cars", uv_head), shade_flag=False))
+
+    # Side doors (z=6.95..9.60, y=1.05..2.32)
+    elems.append(make_box([6.05, 1.05, 6.95], [6.55, 2.32, 9.60], uniform_faces("cars", uv_paint)))
+    elems.append(make_box([9.45, 1.05, 6.95], [9.95, 2.32, 9.60], uniform_faces("cars", uv_paint)))
+
+    # Rear deck & trunk cargo bay (z=9.60..10.95, y=1.05..2.15)
+    elems.append(make_box([6.15, 1.05, 9.60], [9.85, 2.15, 10.95], uniform_faces("cars", uv_paint)))
+    # Raised rear lip rail around cargo bed (y=2.15..2.42)
+    elems.append(make_box([6.15, 2.15, 10.70], [9.85, 2.42, 10.95], uniform_faces("cars", uv_paint)))
+    elems.append(make_box([6.15, 2.15, 9.60], [6.48, 2.42, 10.70], uniform_faces("cars", uv_paint)))
+    elems.append(make_box([9.52, 2.15, 9.60], [9.85, 2.42, 10.70], uniform_faces("cars", uv_paint)))
+    # Twin ruby taillights (z=10.95..11.05)
+    elems.append(make_box([6.35, 1.40, 10.95], [7.02, 1.86, 11.05], uniform_faces("cars", uv_tail), shade_flag=False))
+    elems.append(make_box([8.98, 1.40, 10.95], [9.65, 1.86, 11.05], uniform_faces("cars", uv_tail), shade_flag=False))
+
+    # 4. Open Cockpit Leather Seats & Dashboard (x=6.55..9.45, z=6.95..9.60)
+    elems.append(make_box([6.55, 1.05, 6.95], [9.45, 1.55, 9.60], uniform_faces("cars", uv_seat)))
+    # Front seat backrest (z=8.05..8.35) & Rear seat backrest (z=9.30..9.60)
+    elems.append(make_box([6.55, 1.55, 8.05], [9.45, 2.25, 8.35], uniform_faces("cars", uv_seat)))
+    elems.append(make_box([6.55, 1.55, 9.30], [9.45, 2.38, 9.60], uniform_faces("cars", uv_seat)))
+    # Dashboard & steering wheel
+    elems.append(make_box([6.55, 1.55, 6.95], [9.45, 2.05, 7.32], uniform_faces("cars", uv_seat)))
+    elems.append(make_box([6.95, 2.05, 7.18], [7.55, 2.48, 7.32], uniform_faces("cars", uv_tire)))
+
+    # 5. Angled Windshield (-22.5 deg around X, y=2.05..3.22)
+    ws_rot = ([8.0, 2.05, 6.85], "x", -22.5)
+    elems.append(make_box([6.35, 2.05, 6.74], [9.65, 2.20, 6.94], uniform_faces("cars", uv_chrome), rotation=ws_rot))
+    elems.append(make_box([6.35, 2.20, 6.74], [6.52, 3.22, 6.94], uniform_faces("cars", uv_chrome), rotation=ws_rot))
+    elems.append(make_box([9.48, 2.20, 6.74], [9.65, 3.22, 6.94], uniform_faces("cars", uv_chrome), rotation=ws_rot))
+    elems.append(make_box([6.52, 3.06, 6.74], [9.48, 3.22, 6.94], uniform_faces("cars", uv_chrome), rotation=ws_rot))
+    elems.append(make_box([6.52, 2.20, 6.78], [9.48, 3.06, 6.90], uniform_faces("cars", uv_glass), rotation=ws_rot))
+
+    # 6. Family & Pet Pins (p1 / p2 / p3)
+    def add_peg(cx_p: float, cz_p: float, base_y: float, suit_idx: int, height_scale: float = 1.0) -> None:
+        uv_suit = uv_rect(suit_idx * 32, 128, 32, 64)
+        uv_skin = uv_rect(4 * 32, 128, 32, 64)
+        uv_hair = uv_rect(5 * 32, 128, 32, 64)
+        t_h = 2.15 * height_scale
+        c_h = 0.28 * height_scale
+        h_h = 1.12 * height_scale
+        hat_h = 0.30 * height_scale
+        y1 = base_y + t_h
+        y2 = y1 + c_h
+        y3 = y2 + h_h
+        y4 = y3 + hat_h
+        elems.append(make_box([cx_p - 0.32, base_y, cz_p - 0.32], [cx_p + 0.32, y1, cz_p + 0.32], uniform_faces("cars", uv_suit)))
+        elems.append(make_box([cx_p - 0.40, y1, cz_p - 0.40], [cx_p + 0.40, y2, cz_p + 0.40], uniform_faces("cars", uv_suit)))
+        elems.append(make_box([cx_p - 0.38, y2, cz_p - 0.38], [cx_p + 0.38, y3, cz_p + 0.38], uniform_faces("cars", uv_skin)))
+        elems.append(make_box([cx_p - 0.34, y3, cz_p - 0.34], [cx_p + 0.34, y4, cz_p + 0.34], uniform_faces("cars", uv_hair)))
+
+    # Driver pin (always present, top y=5.40)
+    add_peg(7.25, 7.70, 1.55, 0, 1.0)
+
+    if pin_stage in ("p2", "p3"):
+        # Partner pin in front passenger seat (pink)
+        add_peg(8.75, 7.70, 1.55, 1, 0.96)
+        # First child pin in rear-left seat (sky blue)
+        add_peg(7.30, 8.85, 1.55, 2, 0.82)
+
+    if pin_stage == "p3":
+        # Second child pin in rear-right seat (sunny yellow)
+        add_peg(8.70, 8.85, 1.55, 3, 0.82)
+        # Cute Golden Pufferfish pet on left rear cargo deck (x=7.25, z=10.18, y=2.15..3.48)
+        uv_puf = uv_rect(192, 128, 32, 64)
+        elems.append(make_box([6.78, 2.15, 9.72], [7.72, 3.12, 10.62], uniform_faces("cars", uv_puf)))
+        elems.append(make_box([6.58, 2.48, 10.02], [6.78, 2.86, 10.34], uniform_faces("cars", uv_puf)))
+        elems.append(make_box([7.72, 2.48, 10.02], [7.92, 2.86, 10.34], uniform_faces("cars", uv_puf)))
+        elems.append(make_box([7.08, 3.12, 10.02], [7.42, 3.36, 10.38], uniform_faces("cars", uv_puf)))
+        # Cute Mini Wolf pet on right rear cargo deck (x=8.75, z=10.18, y=2.15..3.78)
+        uv_wolf = uv_rect(224, 128, 32, 64)
+        elems.append(make_box([8.35, 2.15, 9.86], [9.15, 2.82, 10.62], uniform_faces("cars", uv_wolf)))
+        elems.append(make_box([8.32, 2.82, 9.76], [9.18, 3.52, 10.42], uniform_faces("cars", uv_wolf)))
+        elems.append(make_box([8.54, 2.88, 9.58], [8.96, 3.18, 9.76], uniform_faces("cars", uv_wolf)))
+        elems.append(make_box([8.34, 3.52, 10.06], [8.58, 3.82, 10.32], uniform_faces("cars", uv_wolf)))
+        elems.append(make_box([8.92, 3.52, 10.06], [9.16, 3.82, 10.32], uniform_faces("cars", uv_wolf)))
+
+    return {
+        "textures": {
+            "cars": "fugu_lounge:item/lifegame_cars",
+            "particle": "fugu_lounge:item/lifegame_cars",
+        },
+        "elements": elems,
+        "display": default_display(gui_rot=(28, 35, 0), gui_trans=(0, 3.5, 0), gui_scale=(1.4, 1.4, 1.4)),
+    }
+
+
+# ---------------------------------------------------------------------------
 # Self-Validation
 # ---------------------------------------------------------------------------
 
@@ -4998,6 +6077,86 @@ def render_previews(renderer: SceneRenderer) -> None:
 
     bj_sheet.save(SPIKE_DIR / "preview-blackjack-3d.png")
 
+    # ------------------------------------------------------------------
+    # 7. preview-lifegame-3d.png (1280x1020)
+    # ------------------------------------------------------------------
+    lg_sheet, lg_draw = _studio_canvas(
+        1280, 1020,
+        "FUGU LOUNGE 3D - FUGU LIFE BOARD GAME TABLE, SPINNER & 6 CARS x 3 PINS (B-235)",
+        "3x2 West+East Diorama Table (Mountain/Raid Gate/Castle/Harbor) | 1-10 Spinner | 6 Convertible Cars (p1/p2/p3)",
+    )
+
+    def lifegame_scene(theme: str, with_lamp: bool = True) -> List[Tuple[str, Vec3, float, Vec3]]:
+        inst: List[Tuple[str, Vec3, float, Vec3]] = [
+            (f"lifegame_table_west_{theme}", (-0.75, 0.50, 0.0), 1.0, (0, 0, 0)),
+            (f"lifegame_table_east_{theme}", (0.75, 0.50, 0.0), 1.0, (0, 0, 0)),
+            ("lifegame_spinner_rotor", (0.0, 0.90, 0.0), 1.0, (0, 18, 0)),
+            ("lifegame_spinner_pointer", (0.0, 0.88, -0.35), 1.0, (0, 0, 0)),
+        ]
+        # Place 6 colored cars on actual LifeGameBoardCatalog outer slots (scale=0.48 -> bottom y=0.88 at pos_y=1.12)
+        car_slots = [
+            ("red", "p3", 1, -90.0),
+            ("blue", "p2", 6, -90.0),
+            ("yellow", "p1", 11, 0.0),
+            ("green", "p2", 18, 90.0),
+            ("purple", "p3", 24, 90.0),
+            ("white", "p1", 31, 180.0),
+        ]
+        for cname, pstage, slot_i, yaw_c in car_slots:
+            u_c, v_c = _lifegame_perimeter_uv(slot_i, 36, 0.0)
+            lx_c = (u_c - 0.5) * 2.3
+            lz_c = (v_c - 0.5) * 1.24
+            inst.append((f"lifegame_car_{cname}_{pstage}", (lx_c, 1.12, lz_c), 0.48, (0, yaw_c, 0)))
+            if cname == "red":
+                inst.append(("lifegame_turn_arrow", (lx_c, 1.29, lz_c), 0.45, (0, 25, 0)))
+        if with_lamp:
+            inst.append(("billiard_lamp", (0.0, 2.08, 0.0), 1.0, (0, 0, 0)))
+        return inst
+
+    v_lg34 = renderer.render(lifegame_scene("green", True), (600, 440), yaw_deg=26.0, pitch_deg=29.0, scale_px_per_block=134.0, look_at_blocks=(0.0, 1.05, 0.0))
+    _draw_panel(lg_sheet, lg_draw, 20, 60, 600, 440, "3/4 ASSEMBLED (GREEN): DIORAMA CORNERS + SPINNER + 6 CARS + LAMP", v_lg34)
+
+    v_lgtop = renderer.render(lifegame_scene("green", False), (620, 440), yaw_deg=0.0, pitch_deg=89.5, scale_px_per_block=188.0, look_at_blocks=(0.0, 0.88, 0.0))
+    _draw_panel(lg_sheet, lg_draw, 640, 60, 620, 440, "TOP-DOWN: SEAMLESS BOARD PATH, 4 DIORAMAS, ARCH & 1-10 SPINNER", v_lgtop)
+
+    for idx, th in enumerate(("navy", "wine")):
+        sy = 520 + idx * 246
+        yaw_t = 28.0 if idx == 0 else -28.0
+        v_lgth = renderer.render(lifegame_scene(th, False), (380, 234), yaw_deg=yaw_t, pitch_deg=32.0, scale_px_per_block=94.0, look_at_blocks=(0.0, 0.62, 0.0))
+        _draw_panel(lg_sheet, lg_draw, 20, sy, 380, 234, f"THEME SWATCH: {th.upper()}", v_lgth)
+
+    # Bottom-center: RAW lifegame_spinner.png & lifegame_felt_green.png texture inspection
+    tex_sp = Image.open(TEXTURES_DIR / "lifegame_spinner.png").convert("RGBA").resize((210, 210), Image.Resampling.NEAREST)
+    tex_lf = Image.open(TEXTURES_DIR / "lifegame_felt_green.png").convert("RGBA").resize((396, 198), Image.Resampling.NEAREST)
+    lg_tex_card = Image.new("RGBA", (420, 480), (0, 0, 0, 0))
+    lg_tex_card.alpha_composite(tex_sp, (105, 32))
+    lg_tex_card.alpha_composite(tex_lf, (12, 266))
+    _draw_panel(lg_sheet, lg_draw, 420, 520, 420, 480, "RAW TEXTURES: lifegame_spinner & lifegame_felt_green", lg_tex_card)
+
+    # Bottom-right: Pin Stage Comparison (p1/p2/p3), Spinner, Arrow & Table Item
+    pbox_x, pbox_y, pbox_w, pbox_h = 860, 520, 400, 480
+    lg_draw.rectangle([pbox_x, pbox_y, pbox_x + pbox_w - 1, pbox_y + pbox_h - 1], fill=hexc("#27201E"), outline=hexc("#6B4E35"), width=1)
+    lg_draw.rectangle([pbox_x + 1, pbox_y + 1, pbox_x + pbox_w - 2, pbox_y + 22], fill=hexc("#161210", 200))
+    lg_draw.text((pbox_x + 10, pbox_y + 5), "CARS (P1/P2/P3 + 6 COLORS), SPINNER, ARROW & ITEM", fill=hexc("#F3E8D2"))
+    lg_props = [
+        ("lifegame_car_red_p1", "red_p1 (driver)", 34.0, 24.0, 280.0, -0.34),
+        ("lifegame_car_blue_p2", "blue_p2 (+family)", 34.0, 24.0, 280.0, -0.34),
+        ("lifegame_car_yellow_p3", "yellow_p3 (+pets)", 34.0, 24.0, 280.0, -0.34),
+        ("lifegame_spinner_rotor", "spinner_rotor", 24.0, 36.0, 260.0, 0.04),
+        ("lifegame_turn_arrow", "turn_arrow", 25.0, 18.0, 310.0, -0.25),
+        ("lifegame_table_item", "table_item", 32.0, 30.0, 138.0, -0.15),
+    ]
+    lcw, lch = 190, 148
+    for idx, (mid, lbl, yw, pt, sc, ly) in enumerate(lg_props):
+        ri, ci = divmod(idx, 2)
+        cx0 = pbox_x + 10 + ci * lcw
+        cy0 = pbox_y + 28 + ri * lch
+        vi = renderer.render([(mid, (0.0, 0.0, 0.0), 1.0, (0, 0, 0))], (lcw, lch), yaw_deg=yw, pitch_deg=pt, scale_px_per_block=sc, look_at_blocks=(0.0, ly, 0.0))
+        lg_sheet.alpha_composite(vi, (cx0, cy0))
+        lg_draw.text((cx0 + 6, cy0 + 4), lbl, fill=hexc("#E2D4C0"))
+
+    lg_sheet.save(SPIKE_DIR / "preview-lifegame-3d.png")
+
 
 # ---------------------------------------------------------------------------
 # Main Generator Entry
@@ -5471,6 +6630,12 @@ def main() -> None:
     save_tex("cointoss_atlas", generate_cointoss_atlas_texture())
     # B-218 Chinchiro texture (1 new texture -> 50 total)
     save_tex("chinchiro_atlas", generate_chinchiro_atlas_texture())
+    # B-235 Fugu Life textures (6 new textures -> 56 total)
+    for th in FELT_THEMES:
+        save_tex(f"lifegame_felt_{th}", generate_lifegame_felt_texture(th))
+    save_tex("lifegame_diorama", generate_lifegame_diorama_texture())
+    save_tex("lifegame_spinner", generate_lifegame_spinner_texture())
+    save_tex("lifegame_cars", generate_lifegame_cars_texture())
 
     # 3. Generate all item definitions + 3D models (32 B-182 + 24 B-191 = 56 total)
     models: Dict[str, Dict[str, Any]] = {}
@@ -5534,6 +6699,18 @@ def main() -> None:
     # B-218 3D Chinchiro Duel Models (2 new models -> 136 total)
     models["chinchiro_bowl"] = build_chinchiro_bowl()
     models["chinchiro_die"] = build_chinchiro_die()
+
+    # B-235 3D Fugu Life Board Game Models (28 new models -> 164 total)
+    for th in ("green", "navy", "wine"):
+        models[f"lifegame_table_west_{th}"] = build_lifegame_table_half("west", th)
+        models[f"lifegame_table_east_{th}"] = build_lifegame_table_half("east", th)
+    models["lifegame_table_item"] = build_lifegame_table_item()
+    models["lifegame_spinner_rotor"] = build_lifegame_spinner_rotor()
+    models["lifegame_spinner_pointer"] = build_lifegame_spinner_pointer()
+    models["lifegame_turn_arrow"] = build_lifegame_turn_arrow()
+    for cname in LIFEGAME_CAR_ORDER:
+        for pstage in LIFEGAME_PIN_STAGES:
+            models[f"lifegame_car_{cname}_{pstage}"] = build_lifegame_car(cname, pstage)
 
     for item_id, model_data in models.items():
         write_json(ITEMS_DIR / f"{item_id}.json", {

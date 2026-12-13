@@ -31,7 +31,7 @@ public final class LoungeEconomy {
     static final AccountId UNUSED_SINK = new AccountId("unused:sink");
     static final String REASON = "lounge";
 
-    private final CurrencyId currencyId;
+    private volatile CurrencyId currencyId;
 
     public LoungeEconomy(LoungeConfig config) {
         Objects.requireNonNull(config, "config");
@@ -40,6 +40,29 @@ public final class LoungeEconomy {
 
     public LoungeEconomy(String currencyId) {
         this.currencyId = new CurrencyId(currencyId == null || currencyId.isBlank() ? LoungeConfig.DEFAULT_CURRENCY : currencyId);
+    }
+
+    /** Reload support: swaps the currency for subsequent postings (e.g. {@code FuguLoungePlugin.reloadLoungeConfig}). */
+    public void setCurrencyId(String currencyId) {
+        this.currencyId = new CurrencyId(currencyId == null || currencyId.isBlank() ? LoungeConfig.DEFAULT_CURRENCY : currencyId.trim());
+    }
+
+    public void setCurrencyId(CurrencyId currencyId) {
+        this.currencyId = currencyId == null ? new CurrencyId(LoungeConfig.DEFAULT_CURRENCY) : currencyId;
+    }
+
+    public void reloadFromConfig(LoungeConfig config) {
+        if (config != null) {
+            setCurrencyId(config.currency());
+        }
+    }
+
+    public CurrencyId currencyId() {
+        return currencyId;
+    }
+
+    public String currencyIdValue() {
+        return currencyId == null ? LoungeConfig.DEFAULT_CURRENCY : currencyId.value();
     }
 
     public enum HoldLookup {
@@ -52,30 +75,135 @@ public final class LoungeEconomy {
 
     public record OpenHoldInfo(String operationId, UUID buyer, UUID seller, long amountMinor, String reason) {}
 
-    public record Pay(boolean ok, boolean nsf, String operationId, FuguErrorCode errorCode) {
+    /**
+     * Financial response classification. {@code UNKNOWN_RETRYABLE} must be retried with the same
+     * idempotency key; {@code REJECTED_DEFINITE} must never be retried as if it might have committed;
+     * {@code SERVICE_UNAVAILABLE} means the ledger/control plane was absent, so nothing was decided.
+     */
+    public enum PayOutcome {
+        OK,
+        REJECTED_DEFINITE,
+        UNKNOWN_RETRYABLE,
+        SERVICE_UNAVAILABLE
+    }
+
+    public record Pay(boolean ok, boolean nsf, String operationId, FuguErrorCode errorCode, PayOutcome outcome) {
+        public Pay {
+            operationId = operationId == null ? "" : operationId;
+            errorCode = errorCode == null ? FuguErrorCode.INTERNAL : errorCode;
+            if (outcome == null) {
+                outcome = deriveOutcome(ok, errorCode);
+            }
+            if (ok) {
+                errorCode = FuguErrorCode.OK;
+                outcome = PayOutcome.OK;
+            }
+        }
+
+        /** Compatibility constructor: outcome is derived from the error code. */
+        public Pay(boolean ok, boolean nsf, String operationId, FuguErrorCode errorCode) {
+            this(ok, nsf, operationId, errorCode, deriveOutcome(ok, errorCode));
+        }
+
+        public static PayOutcome deriveOutcome(boolean ok, FuguErrorCode errorCode) {
+            if (ok || errorCode == FuguErrorCode.OK) {
+                return PayOutcome.OK;
+            }
+            if (errorCode == null) {
+                return PayOutcome.REJECTED_DEFINITE;
+            }
+            return switch (errorCode) {
+                case COMMIT_UNKNOWN, QUEUE_FULL, CORE_BACKPRESSURE, MAINTENANCE_REQUIRED, STALE_CONTROL_EPOCH ->
+                        PayOutcome.UNKNOWN_RETRYABLE;
+                default -> PayOutcome.REJECTED_DEFINITE;
+            };
+        }
+
         public static Pay good() {
-            return new Pay(true, false, "", FuguErrorCode.OK);
+            return new Pay(true, false, "", FuguErrorCode.OK, PayOutcome.OK);
         }
 
         public static Pay good(String operationId) {
-            return new Pay(true, false, operationId == null ? "" : operationId, FuguErrorCode.OK);
+            return new Pay(true, false, operationId == null ? "" : operationId, FuguErrorCode.OK, PayOutcome.OK);
         }
 
         public static Pay bad(boolean nsf) {
-            return new Pay(false, nsf, "", nsf ? FuguErrorCode.VALIDATION_FAILED : FuguErrorCode.INTERNAL);
+            return new Pay(false, nsf, "", nsf ? FuguErrorCode.VALIDATION_FAILED : FuguErrorCode.INTERNAL,
+                    PayOutcome.REJECTED_DEFINITE);
         }
 
         public static Pay bad(FuguErrorCode errorCode) {
             FuguErrorCode code = errorCode == null ? FuguErrorCode.INTERNAL : errorCode;
-            return new Pay(false, code == FuguErrorCode.VALIDATION_FAILED, "", code);
+            return new Pay(false, code == FuguErrorCode.VALIDATION_FAILED, "", code, deriveOutcome(false, code));
+        }
+
+        public static Pay rejectedDefinite(FuguErrorCode errorCode) {
+            FuguErrorCode code = errorCode == null ? FuguErrorCode.INTERNAL : errorCode;
+            return new Pay(false, code == FuguErrorCode.VALIDATION_FAILED, "", code, PayOutcome.REJECTED_DEFINITE);
+        }
+
+        public static Pay unknownRetryable(FuguErrorCode errorCode) {
+            FuguErrorCode code = errorCode == null ? FuguErrorCode.COMMIT_UNKNOWN : errorCode;
+            return new Pay(false, false, "", code, PayOutcome.UNKNOWN_RETRYABLE);
+        }
+
+        public static Pay serviceUnavailable() {
+            return new Pay(false, false, "", FuguErrorCode.INTERNAL, PayOutcome.SERVICE_UNAVAILABLE);
+        }
+
+        public static Pay serviceUnavailable(FuguErrorCode errorCode) {
+            return new Pay(false, false, "", errorCode == null ? FuguErrorCode.INTERNAL : errorCode,
+                    PayOutcome.SERVICE_UNAVAILABLE);
         }
 
         public boolean isRetryableUnknown() {
-            return errorCode == FuguErrorCode.COMMIT_UNKNOWN
+            return outcome == PayOutcome.UNKNOWN_RETRYABLE
+                    || errorCode == FuguErrorCode.COMMIT_UNKNOWN
                     || errorCode == FuguErrorCode.QUEUE_FULL
                     || errorCode == FuguErrorCode.CORE_BACKPRESSURE
                     || errorCode == FuguErrorCode.MAINTENANCE_REQUIRED
                     || errorCode == FuguErrorCode.STALE_CONTROL_EPOCH;
+        }
+
+        public boolean isDefiniteRejection() {
+            return outcome == PayOutcome.REJECTED_DEFINITE;
+        }
+
+        public boolean isServiceUnavailable() {
+            return outcome == PayOutcome.SERVICE_UNAVAILABLE;
+        }
+    }
+
+    /**
+     * Result of an open-holds query. {@code Confirmed} (possibly empty) is strictly separated from
+     * {@code Unavailable} / {@code Error}: unconfirmed results must never drive capture or release.
+     */
+    public sealed interface OpenHoldsQueryResult {
+
+        record Confirmed(List<OpenHoldInfo> holds) implements OpenHoldsQueryResult {
+            public Confirmed {
+                holds = holds == null ? List.of() : List.copyOf(holds);
+            }
+        }
+
+        record Unavailable(String reason) implements OpenHoldsQueryResult {
+            public Unavailable {
+                reason = reason == null || reason.isBlank() ? "unavailable" : reason;
+            }
+        }
+
+        record Error(String reason) implements OpenHoldsQueryResult {
+            public Error {
+                reason = reason == null || reason.isBlank() ? "error" : reason;
+            }
+        }
+
+        default boolean isConfirmed() {
+            return this instanceof Confirmed;
+        }
+
+        default List<OpenHoldInfo> holdsOrEmpty() {
+            return this instanceof Confirmed confirmed ? confirmed.holds() : List.of();
         }
     }
 
@@ -109,6 +237,20 @@ public final class LoungeEconomy {
 
         default CompletableFuture<List<OpenHoldInfo>> listOpenHolds(UUID playerId, String reason) {
             return CompletableFuture.completedFuture(List.of());
+        }
+
+        /**
+         * Safe default for ledger doubles that cannot answer: unconfirmed, so recovery
+         * decides nothing. Real ledgers ({@link LoungeEconomy#asLedger()}) override this.
+         */
+        default CompletableFuture<OpenHoldsQueryResult> queryOpenHolds(UUID playerId, String reason) {
+            return CompletableFuture.completedFuture(
+                    new OpenHoldsQueryResult.Unavailable("ledger queryOpenHolds not implemented"));
+        }
+
+        /** Current currency id for durable records; real ledgers override with the live setting. */
+        default String currencyId() {
+            return LoungeConfig.DEFAULT_CURRENCY;
         }
     }
 
@@ -165,6 +307,16 @@ public final class LoungeEconomy {
             public CompletableFuture<List<OpenHoldInfo>> listOpenHolds(UUID playerId, String reason) {
                 return LoungeEconomy.this.listOpenHolds(playerId, reason);
             }
+
+            @Override
+            public CompletableFuture<OpenHoldsQueryResult> queryOpenHolds(UUID playerId, String reason) {
+                return LoungeEconomy.this.queryOpenHolds(playerId, reason);
+            }
+
+            @Override
+            public String currencyId() {
+                return LoungeEconomy.this.currencyIdValue();
+            }
         };
     }
 
@@ -196,8 +348,11 @@ public final class LoungeEconomy {
         }
         Optional<CurrencyService> currency = currency();
         Optional<ControlContext> ctx = context();
-        if (currency.isEmpty() || ctx.isEmpty() || opId == null || player == null) {
-            return CompletableFuture.completedFuture(Pay.bad(false));
+        if (opId == null || player == null) {
+            return CompletableFuture.completedFuture(Pay.bad(FuguErrorCode.INVALID_ARGUMENT));
+        }
+        if (currency.isEmpty() || ctx.isEmpty()) {
+            return CompletableFuture.completedFuture(Pay.serviceUnavailable());
         }
         return currency.get()
                 .postSinkChargeAsync(new CurrencyService.PostingRequest(
@@ -217,8 +372,11 @@ public final class LoungeEconomy {
         }
         Optional<CurrencyService> currency = currency();
         Optional<ControlContext> ctx = context();
-        if (currency.isEmpty() || ctx.isEmpty() || opId == null || player == null) {
-            return CompletableFuture.completedFuture(Pay.bad(false));
+        if (opId == null || player == null) {
+            return CompletableFuture.completedFuture(Pay.bad(FuguErrorCode.INVALID_ARGUMENT));
+        }
+        if (currency.isEmpty() || ctx.isEmpty()) {
+            return CompletableFuture.completedFuture(Pay.serviceUnavailable());
         }
         return currency.get()
                 .postSourceRewardAsync(new CurrencyService.PostingRequest(
@@ -242,8 +400,11 @@ public final class LoungeEconomy {
         }
         Optional<CurrencyService> currency = currency();
         Optional<ControlContext> ctx = context();
-        if (currency.isEmpty() || ctx.isEmpty() || opId == null || from == null || to == null) {
-            return CompletableFuture.completedFuture(Pay.bad(false));
+        if (opId == null || from == null || to == null) {
+            return CompletableFuture.completedFuture(Pay.bad(FuguErrorCode.INVALID_ARGUMENT));
+        }
+        if (currency.isEmpty() || ctx.isEmpty()) {
+            return CompletableFuture.completedFuture(Pay.serviceUnavailable());
         }
         String effectiveReason = (reason == null || reason.isBlank()) ? REASON : reason.trim();
         return currency.get()
@@ -265,8 +426,11 @@ public final class LoungeEconomy {
         }
         Optional<CurrencyService> currency = currency();
         Optional<ControlContext> ctx = context();
-        if (currency.isEmpty() || ctx.isEmpty() || opId == null || from == null || to == null) {
-            return CompletableFuture.completedFuture(Pay.bad(false));
+        if (opId == null || from == null || to == null) {
+            return CompletableFuture.completedFuture(Pay.bad(FuguErrorCode.INVALID_ARGUMENT));
+        }
+        if (currency.isEmpty() || ctx.isEmpty()) {
+            return CompletableFuture.completedFuture(Pay.serviceUnavailable());
         }
         String effectiveReason = (reason == null || reason.isBlank()) ? REASON : reason.trim();
         return currency.get()
@@ -280,22 +444,31 @@ public final class LoungeEconomy {
                 .handle((result, err) -> err != null ? Pay.bad(FuguErrorCode.COMMIT_UNKNOWN) : pay(result));
     }
 
-    public CompletableFuture<List<OpenHoldInfo>> listOpenHolds(UUID playerId, String reason) {
+    /**
+     * Primary open-holds contract: {@code Confirmed} (even when empty) is separated from
+     * {@code Unavailable} (service/control absent) and {@code Error} (query failed).
+     * Recovery must decide nothing on Unavailable/Error.
+     */
+    public CompletableFuture<OpenHoldsQueryResult> queryOpenHolds(UUID playerId, String reason) {
         if (playerId == null) {
-            return CompletableFuture.completedFuture(List.of());
+            return CompletableFuture.completedFuture(new OpenHoldsQueryResult.Error("playerId is null"));
         }
         Optional<CurrencyService> currency = currency();
         Optional<ControlContext> ctx = context();
         if (currency.isEmpty() || ctx.isEmpty()) {
-            return CompletableFuture.completedFuture(List.of());
+            return CompletableFuture.completedFuture(
+                    new OpenHoldsQueryResult.Unavailable("currency service or control context unavailable"));
         }
         String filterReason = (reason == null || reason.isBlank()) ? null : reason.trim();
         return CompletableFuture.supplyAsync(() -> {
             try {
                 List<CurrencyService.OpenHold> raw = currency.get()
                         .listOpenHolds(new PlayerId(playerId.toString()), ctx.get());
-                if (raw == null || raw.isEmpty()) {
-                    return List.of();
+                if (raw == null) {
+                    return new OpenHoldsQueryResult.Error("null listOpenHolds response");
+                }
+                if (raw.isEmpty()) {
+                    return new OpenHoldsQueryResult.Confirmed(List.of());
                 }
                 List<OpenHoldInfo> out = new ArrayList<>();
                 for (CurrencyService.OpenHold hold : raw) {
@@ -312,11 +485,22 @@ public final class LoungeEconomy {
                             hold.amount().amountMinor(),
                             hold.reason()));
                 }
-                return List.copyOf(out);
+                return new OpenHoldsQueryResult.Confirmed(List.copyOf(out));
+            } catch (UnsupportedOperationException ex) {
+                return new OpenHoldsQueryResult.Unavailable("listOpenHolds unsupported");
             } catch (RuntimeException ex) {
-                return List.of();
+                return new OpenHoldsQueryResult.Error(ex.getClass().getSimpleName());
             }
         });
+    }
+
+    /**
+     * Legacy compatibility view. New recovery code must use {@link #queryOpenHolds} instead:
+     * this method retains the historical empty-list fallback for existing callers.
+     */
+    public CompletableFuture<List<OpenHoldInfo>> listOpenHolds(UUID playerId, String reason) {
+        return queryOpenHolds(playerId, reason).thenApply(result ->
+                result instanceof OpenHoldsQueryResult.Confirmed confirmed ? confirmed.holds() : List.of());
     }
 
     public CompletableFuture<Pay> captureHold(UUID opId, String step, String holdOperationId) {
@@ -326,7 +510,7 @@ public final class LoungeEconomy {
         Optional<CurrencyService> currency = currency();
         Optional<ControlContext> ctx = context();
         if (currency.isEmpty() || ctx.isEmpty()) {
-            return CompletableFuture.completedFuture(Pay.bad(false));
+            return CompletableFuture.completedFuture(Pay.serviceUnavailable());
         }
         return currency.get()
                 .captureHoldAsync(new CurrencyService.CaptureRequest(
@@ -341,7 +525,7 @@ public final class LoungeEconomy {
         Optional<CurrencyService> currency = currency();
         Optional<ControlContext> ctx = context();
         if (currency.isEmpty() || ctx.isEmpty()) {
-            return CompletableFuture.completedFuture(Pay.bad(false));
+            return CompletableFuture.completedFuture(Pay.serviceUnavailable());
         }
         return currency.get()
                 .releaseHoldAsync(new CurrencyService.ReleaseRequest(
@@ -353,8 +537,12 @@ public final class LoungeEconomy {
         if (holdOperationId == null || holdOperationId.isBlank()) {
             return CompletableFuture.completedFuture(HoldLookup.NOT_FOUND);
         }
-        RegisteredServiceProvider<OperationService> rsp =
-                Bukkit.getServicesManager().getRegistration(OperationService.class);
+        RegisteredServiceProvider<OperationService> rsp;
+        try {
+            rsp = Bukkit.getServicesManager().getRegistration(OperationService.class);
+        } catch (RuntimeException | LinkageError ex) {
+            return CompletableFuture.completedFuture(HoldLookup.UNKNOWN);
+        }
         if (rsp == null) {
             return CompletableFuture.completedFuture(HoldLookup.UNKNOWN);
         }
@@ -413,24 +601,33 @@ public final class LoungeEconomy {
     }
 
     private Optional<CurrencyService> currency() {
-        RegisteredServiceProvider<CurrencyService> rsp =
-                Bukkit.getServicesManager().getRegistration(CurrencyService.class);
-        return rsp == null ? Optional.empty() : Optional.of(rsp.getProvider());
+        try {
+            RegisteredServiceProvider<CurrencyService> rsp =
+                    Bukkit.getServicesManager().getRegistration(CurrencyService.class);
+            return rsp == null ? Optional.empty() : Optional.ofNullable(rsp.getProvider());
+        } catch (RuntimeException | LinkageError ex) {
+            return Optional.empty();
+        }
     }
 
     private Optional<ControlContext> context() {
-        RegisteredServiceProvider<ControlPlaneService> rsp =
-                Bukkit.getServicesManager().getRegistration(ControlPlaneService.class);
-        if (rsp == null) {
+        try {
+            RegisteredServiceProvider<ControlPlaneService> rsp =
+                    Bukkit.getServicesManager().getRegistration(ControlPlaneService.class);
+            if (rsp == null) {
+                return Optional.empty();
+            }
+            ControlPlaneService.StatusResult status = rsp.getProvider().status();
+            if (status == null
+                    || status.errorCode() != FuguErrorCode.OK
+                    || status.localState() != CoreLocalState.ACTIVE
+                    || status.adoptedContext().isEmpty()) {
+                return Optional.empty();
+            }
+            return status.adoptedContext();
+        } catch (RuntimeException | LinkageError ex) {
             return Optional.empty();
         }
-        ControlPlaneService.StatusResult status = rsp.getProvider().status();
-        if (status.errorCode() != FuguErrorCode.OK
-                || status.localState() != CoreLocalState.ACTIVE
-                || status.adoptedContext().isEmpty()) {
-            return Optional.empty();
-        }
-        return status.adoptedContext();
     }
 
     private static UUID parseUuidSafe(String raw, UUID fallback) {

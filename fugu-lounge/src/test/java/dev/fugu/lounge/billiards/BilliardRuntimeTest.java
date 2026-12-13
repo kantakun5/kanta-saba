@@ -21,12 +21,23 @@ import dev.fugu.lounge.db.LoungeDatabase;
 import dev.fugu.lounge.db.LoungeDatabase.InstallationRecord;
 import dev.fugu.lounge.economy.LoungeEconomy.Ledger;
 import dev.fugu.lounge.economy.LoungeEconomy.Pay;
+import dev.fugu.lounge.LoungeParticipationRegistry;
 import dev.fugu.lounge.economy.WagerEscrowCoordinator;
+import java.lang.reflect.Field;
+import java.lang.reflect.Proxy;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
+import org.bukkit.Bukkit;
+import org.bukkit.Server;
+import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -261,6 +272,240 @@ class BilliardRuntimeTest {
             manager.setExternalMatchCheck(uuid -> uuid.equals(externalOnlyPlayer));
             assertFalse(manager.isPlayerInMatch(externalOnlyPlayer),
                     "isPlayerInMatch must only report Billiards state, not externalMatchCheck");
+        }
+    }
+
+    @Test
+    void shotTimeoutBoundaryConsecutiveCountAndResetOnNormalShot() {
+        UUID host = UUID.randomUUID();
+        UUID challenger = UUID.randomUUID();
+        BilliardSession session = BilliardSession.createLobby(
+                sampleTable(Facing.SOUTH), host, "Alice", BilliardRules.Mode.EIGHT_BALL, 0L, new Random(7L));
+        session.startTwoPlayer(challenger, "Bob", new Random(7L));
+        assertFalse(session.isTurnTimedOut(1_000_000L), "clock unset -> never timed out");
+        session.resetTurnClock(1_000L);
+        assertFalse(session.isTurnTimedOut(1_000L + 44_999L));
+        assertTrue(session.isTurnTimedOut(1_000L + 45_000L), "45s per shot boundary");
+        assertEquals(1, session.registerTimeout(host));
+        assertEquals(2, session.registerTimeout(host));
+        assertEquals(2, session.consecutiveTimeouts(host));
+        session.recordShotTaken(host, false);
+        assertEquals(0, session.consecutiveTimeouts(host), "normal shot resets the count");
+        assertEquals(45_000L, BilliardSession.SHOT_TIMEOUT_MS);
+    }
+
+    @Test
+    void directSpecificationAndEightMeterGuards() {
+        assertTrue(BilliardManager.canUseDirectSpecification(true, 0L, true));
+        assertFalse(BilliardManager.canUseDirectSpecification(true, 1L, true), "wagered matches reject direct specs");
+        assertFalse(BilliardManager.canUseDirectSpecification(false, 0L, true), "non-admin rejects direct specs");
+        assertFalse(BilliardManager.canUseDirectSpecification(true, 0L, false), "two-player matches reject direct specs");
+        assertTrue(BilliardManager.isWithinTableRange(true, 8.0, 0.0, 0.0));
+        assertTrue(BilliardManager.isWithinTableRange(true, 0.0, 0.0, 0.0));
+        assertFalse(BilliardManager.isWithinTableRange(true, 8.01, 0.0, 0.0));
+        assertFalse(BilliardManager.isWithinTableRange(false, 0.0, 0.0, 0.0), "different world rejects");
+        assertEquals(8.0, BilliardManager.TABLE_MAX_DISTANCE_METERS, 1e-9);
+    }
+
+    private abstract static class BaseStubLedger implements Ledger {
+        final AtomicInteger releaseHoldCalls = new AtomicInteger();
+
+        @Override
+        public CompletableFuture<Long> getBalanceMinor(UUID playerId) {
+            return CompletableFuture.completedFuture(0L);
+        }
+
+        @Override
+        public CompletableFuture<Pay> sinkCharge(UUID opId, String step, UUID player, long minor) {
+            return CompletableFuture.completedFuture(Pay.good());
+        }
+
+        @Override
+        public CompletableFuture<Pay> sourceRefund(UUID opId, String step, UUID player, long minor) {
+            return CompletableFuture.completedFuture(Pay.good());
+        }
+
+        @Override
+        public CompletableFuture<Pay> captureHold(UUID opId, String step, String holdOperationId) {
+            return CompletableFuture.completedFuture(Pay.good());
+        }
+
+        @Override
+        public CompletableFuture<Pay> releaseHold(UUID opId, String step, String holdOperationId) {
+            releaseHoldCalls.incrementAndGet();
+            return CompletableFuture.completedFuture(Pay.good());
+        }
+    }
+
+    private static Player stubPlayer(UUID id, String name) {
+        return (Player) Proxy.newProxyInstance(
+                BilliardRuntimeTest.class.getClassLoader(),
+                new Class<?>[] {Player.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getUniqueId" -> id;
+                    case "getName" -> name;
+                    case "isOnline" -> true;
+                    case "equals" -> args != null && args.length == 1 && proxy == args[0];
+                    case "hashCode" -> id.hashCode();
+                    case "toString" -> "StubPlayer[" + name + "]";
+                    default -> null;
+                });
+    }
+
+    private static Object installBukkitServer(Server server) throws Exception {
+        Field field = Bukkit.class.getDeclaredField("server");
+        field.setAccessible(true);
+        Object previous = field.get(null);
+        field.set(null, server);
+        return previous;
+    }
+
+    private static void restoreBukkitServer(Object previous) throws Exception {
+        Field field = Bukkit.class.getDeclaredField("server");
+        field.setAccessible(true);
+        field.set(null, previous);
+    }
+
+    private static Server stubServer(Map<UUID, Player> playersById) {
+        return (Server) Proxy.newProxyInstance(
+                BilliardRuntimeTest.class.getClassLoader(),
+                new Class<?>[] {Server.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getPlayer" -> args != null && args.length == 1 && args[0] instanceof UUID id
+                            ? playersById.get(id)
+                            : null;
+                    case "isPrimaryThread" -> true;
+                    case "toString" -> "StubServer";
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "equals" -> args != null && args.length == 1 && proxy == args[0];
+                    default -> null;
+                });
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, BilliardSession> sessionsOf(BilliardManager manager) throws Exception {
+        Field field = BilliardManager.class.getDeclaredField("sessionsByInstall");
+        field.setAccessible(true);
+        return (Map<String, BilliardSession>) field.get(manager);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<UUID, String> playerToInstallOf(BilliardManager manager) throws Exception {
+        Field field = BilliardManager.class.getDeclaredField("playerToInstall");
+        field.setAccessible(true);
+        return (Map<UUID, String>) field.get(manager);
+    }
+
+    private static boolean awaitTrue(BooleanSupplier condition) throws InterruptedException {
+        long deadline = System.currentTimeMillis() + 5_000L;
+        while (System.currentTimeMillis() < deadline) {
+            if (condition.getAsBoolean()) {
+                return true;
+            }
+            Thread.sleep(10L);
+        }
+        return condition.getAsBoolean();
+    }
+
+    @Test
+    void joinLobbyLockFailureReleasesChallengerAndRestoresHostSeat(@TempDir Path tmp) throws Exception {
+        InstallationRecord rec = sampleTable(Facing.SOUTH);
+        UUID hostId = UUID.randomUUID();
+        UUID challengerId = UUID.randomUUID();
+        Ledger nsfLedger = new BaseStubLedger() {
+            @Override
+            public CompletableFuture<Pay> holdFunds(UUID opId, String step, UUID from, UUID to, long minor) {
+                return CompletableFuture.completedFuture(Pay.bad(true));
+            }
+        };
+        try (LoungeDatabase db = new LoungeDatabase(tmp.resolve("billiard-join-nsf.db"), 0)) {
+            db.completeStartupRecovery();
+            WagerEscrowCoordinator escrow = new WagerEscrowCoordinator(nsfLedger, db);
+            BilliardManager manager = new BilliardManager(null, LoungeConfig.defaults(), db, escrow);
+            LoungeParticipationRegistry registry = new LoungeParticipationRegistry();
+            manager.setParticipationRegistry(registry);
+
+            Player hostPlayer = stubPlayer(hostId, "Alice");
+            Player challengerPlayer = stubPlayer(challengerId, "Bob");
+            Map<UUID, Player> players = new HashMap<>();
+            players.put(hostId, hostPlayer);
+            players.put(challengerId, challengerPlayer);
+
+            BilliardSession session = BilliardSession.createLobby(
+                    rec, hostId, "Alice", BilliardRules.Mode.EIGHT_BALL, 50_000L, new Random(7L));
+            sessionsOf(manager).put(rec.id(), session);
+            playerToInstallOf(manager).put(hostId, rec.id());
+            registry.tryReserveLobbySeat(hostId, LoungeParticipationRegistry.GameKind.BILLIARDS,
+                    rec.id(), System.currentTimeMillis());
+
+            Object previousServer = installBukkitServer(stubServer(players));
+            try {
+                manager.joinLobby(rec.id(), challengerPlayer);
+                assertTrue(awaitTrue(() -> registry.reservationOf(challengerId).isEmpty()
+                                && !session.isLockingInProgress()),
+                        "challenger reservation must be released after an NSF lock failure");
+                assertFalse(manager.isPlayerInMatch(challengerId));
+                var hostReservation = registry.reservationOf(hostId);
+                assertTrue(hostReservation.isPresent(), "host keeps the lobby seat");
+                assertEquals(LoungeParticipationRegistry.State.LOBBY_SEATED, hostReservation.get().state(),
+                        "host reservation returns from LOCKING_HOLD to LOBBY_SEATED");
+                assertEquals(State.LOBBY, session.state());
+            } finally {
+                restoreBukkitServer(previousServer);
+            }
+        }
+    }
+
+    @Test
+    void joinLobbyExternalMatchRejectionReleasesChallengerAndRestoresHostSeat(@TempDir Path tmp) throws Exception {
+        InstallationRecord rec = sampleTable(Facing.SOUTH);
+        UUID hostId = UUID.randomUUID();
+        UUID challengerId = UUID.randomUUID();
+        AtomicBoolean external = new AtomicBoolean(false);
+        AtomicInteger holdSeq = new AtomicInteger();
+        BaseStubLedger ledger = new BaseStubLedger() {
+            @Override
+            public CompletableFuture<Pay> holdFunds(UUID opId, String step, UUID from, UUID to, long minor) {
+                external.set(true);
+                return CompletableFuture.completedFuture(Pay.good("h-" + holdSeq.incrementAndGet()));
+            }
+        };
+        try (LoungeDatabase db = new LoungeDatabase(tmp.resolve("billiard-join-external.db"), 0)) {
+            db.completeStartupRecovery();
+            WagerEscrowCoordinator escrow = new WagerEscrowCoordinator(ledger, db);
+            BilliardManager manager = new BilliardManager(null, LoungeConfig.defaults(), db, escrow);
+            LoungeParticipationRegistry registry = new LoungeParticipationRegistry();
+            manager.setParticipationRegistry(registry);
+            manager.setExternalMatchCheck(id -> external.get() && id.equals(challengerId));
+
+            Player hostPlayer = stubPlayer(hostId, "Alice");
+            Player challengerPlayer = stubPlayer(challengerId, "Bob");
+            Map<UUID, Player> players = new HashMap<>();
+            players.put(hostId, hostPlayer);
+            players.put(challengerId, challengerPlayer);
+
+            BilliardSession session = BilliardSession.createLobby(
+                    rec, hostId, "Alice", BilliardRules.Mode.EIGHT_BALL, 50_000L, new Random(7L));
+            sessionsOf(manager).put(rec.id(), session);
+            playerToInstallOf(manager).put(hostId, rec.id());
+            registry.tryReserveLobbySeat(hostId, LoungeParticipationRegistry.GameKind.BILLIARDS,
+                    rec.id(), System.currentTimeMillis());
+
+            Object previousServer = installBukkitServer(stubServer(players));
+            try {
+                manager.joinLobby(rec.id(), challengerPlayer);
+                assertTrue(awaitTrue(() -> registry.reservationOf(challengerId).isEmpty()
+                                && !session.isLockingInProgress()),
+                        "challenger reservation must be released after external-match rejection");
+                assertTrue(awaitTrue(() -> ledger.releaseHoldCalls.get() > 0),
+                        "escrow holds are released for the rejected match");
+                var hostReservation = registry.reservationOf(hostId);
+                assertTrue(hostReservation.isPresent(), "host keeps the lobby seat");
+                assertEquals(LoungeParticipationRegistry.State.LOBBY_SEATED, hostReservation.get().state());
+                assertEquals(State.LOBBY, session.state());
+            } finally {
+                restoreBukkitServer(previousServer);
+            }
         }
     }
 }

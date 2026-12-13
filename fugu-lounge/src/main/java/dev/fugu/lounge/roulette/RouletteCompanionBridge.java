@@ -2,6 +2,8 @@ package dev.fugu.lounge.roulette;
 
 import dev.fugu.lounge.LoungeInstallationManager;
 import dev.fugu.lounge.LoungeMenuGui;
+import dev.fugu.lounge.LoungeParticipationRegistry;
+import dev.fugu.lounge.LoungeParticipationRegistry.GameKind;
 import dev.fugu.lounge.LoungeTexts;
 import dev.fugu.lounge.companion.LoungeCompanionBridge;
 import dev.fugu.lounge.core.LoungeGeometry.Vec3;
@@ -25,6 +27,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRegisterChannelEvent;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -47,6 +50,9 @@ public final class RouletteCompanionBridge implements PluginMessageListener, Lis
     private final Set<UUID> companionPlayers = ConcurrentHashMap.newKeySet();
     private final Map<UUID, String> openInstallByPlayer = new ConcurrentHashMap<>();
     private final Map<UUID, Long> lastActionAtMs = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> uiGenerationByPlayer = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> openBaseGenerationByPlayer = new ConcurrentHashMap<>();
+    private volatile LoungeParticipationRegistry participationRegistry;
 
     public RouletteCompanionBridge(
             JavaPlugin plugin,
@@ -65,6 +71,74 @@ public final class RouletteCompanionBridge implements PluginMessageListener, Lis
         this.launcherBridge = launcherBridge;
     }
 
+    /** Test-only constructor (same package): messaging/plugin dependencies stay unused. */
+    RouletteCompanionBridge(
+            LoungeInstallationManager installationManager,
+            RouletteManager rouletteManager,
+            LoungeMenuGui menuGui) {
+        this.plugin = null;
+        this.installationManager = installationManager;
+        this.rouletteManager = rouletteManager;
+        this.menuGui = menuGui;
+        this.launcherBridge = null;
+    }
+
+    public void setParticipationRegistry(LoungeParticipationRegistry registry) {
+        this.participationRegistry = registry;
+    }
+
+    /** Pure push decision: only push open snapshots when the record exists and entry is allowed. */
+    public static boolean shouldPushViewerSnapshot(boolean recPresent, boolean tableEntryAllowed) {
+        return recPresent && tableEntryAllowed;
+    }
+
+    /** Pure close decision: a CLOSE for a superseded install (stale screen generation) is ignored. */
+    public static boolean shouldCloseSubscription(String currentInstallId, String actionInstallId) {
+        return actionInstallId == null || actionInstallId.isEmpty()
+                || actionInstallId.equals(currentInstallId);
+    }
+
+    /**
+     * Client CLOSE acceptance: install must match the currently open table (empty install ids
+     * never force-close) and the action generation must be at least the generation captured
+     * when the current screen was opened, so a delayed CLOSE from a previous screen of the
+     * same table cannot kill the new subscription. Same-screen 1-RTT races are tolerated.
+     */
+    public static boolean shouldAcceptClose(
+            String currentInstallId, String actionInstallId, long actionGeneration, long openBaseGeneration) {
+        if (actionInstallId == null || actionInstallId.isEmpty()) {
+            return false;
+        }
+        if (!actionInstallId.equals(currentInstallId)) {
+            return false;
+        }
+        return actionGeneration >= openBaseGeneration;
+    }
+
+    /**
+     * Handles a client CLOSE: ends only the matching UI subscription generation.
+     * Returns true when the subscription was actually closed.
+     */
+    boolean handleCloseAction(UUID pid, String installId, long generation) {
+        String current = openInstallByPlayer.get(pid);
+        long base = openBaseGenerationByPlayer.getOrDefault(pid, 0L);
+        if (!shouldAcceptClose(current, installId, generation, base)) {
+            return false;
+        }
+        openInstallByPlayer.remove(pid);
+        openBaseGenerationByPlayer.remove(pid);
+        closeUiGeneration(pid);
+        return true;
+    }
+
+    private void closeUiGeneration(UUID pid) {
+        Long generation = uiGenerationByPlayer.remove(pid);
+        LoungeParticipationRegistry registry = participationRegistry;
+        if (registry != null && generation != null) {
+            registry.closeUi(pid, generation);
+        }
+    }
+
     public void register() {
         rouletteManager.setTableUpdateListener(this::pushTableSnapshotToViewers);
         if (Bukkit.getServer() == null) {
@@ -78,6 +152,10 @@ public final class RouletteCompanionBridge implements PluginMessageListener, Lis
     public void unregister() {
         rouletteManager.setTableUpdateListener(null);
         companionPlayers.clear();
+        for (UUID pid : Set.copyOf(uiGenerationByPlayer.keySet())) {
+            closeUiGeneration(pid);
+        }
+        openBaseGenerationByPlayer.clear();
         openInstallByPlayer.clear();
         lastActionAtMs.clear();
         if (Bukkit.getServer() == null) {
@@ -114,8 +192,19 @@ public final class RouletteCompanionBridge implements PluginMessageListener, Lis
         if (launcherBridge != null && launcherBridge.isClassicMode(player.getUniqueId())) {
             return false;
         }
-        openInstallByPlayer.put(player.getUniqueId(), rec.id());
+        if (!rouletteManager.isTableEntryAllowed(player, rec)) {
+            return false;
+        }
         WireSnapshot snap = rouletteManager.buildSnapshotForViewer(rec, player, "", "OPEN");
+        openInstallByPlayer.put(player.getUniqueId(), rec.id());
+        // Base generation is the banner sequence of the snapshot actually sent to this client:
+        // its CLOSE echoes the latest statusBannerSeq, so reopening (newer snap) always raises the base.
+        openBaseGenerationByPlayer.put(player.getUniqueId(), (long) snap.statusBannerSeq());
+        LoungeParticipationRegistry registry = participationRegistry;
+        if (registry != null) {
+            var subscription = registry.subscribeUi(player.getUniqueId(), GameKind.ROULETTE, rec.id());
+            uiGenerationByPlayer.put(player.getUniqueId(), subscription.generation());
+        }
         sendSnapshot(player, snap);
         return true;
     }
@@ -126,8 +215,10 @@ public final class RouletteCompanionBridge implements PluginMessageListener, Lis
         }
         UUID pid = player.getUniqueId();
         String open = openInstallByPlayer.get(pid);
-        if (installId == null || installId.isEmpty() || installId.equals(open)) {
+        if (shouldCloseSubscription(open, installId)) {
             openInstallByPlayer.remove(pid);
+            openBaseGenerationByPlayer.remove(pid);
+            closeUiGeneration(pid);
         }
         sendSnapshot(player, WireSnapshot.closed(installId));
     }
@@ -146,7 +237,7 @@ public final class RouletteCompanionBridge implements PluginMessageListener, Lis
         }
         if (rt != null) {
             for (RouletteTableEngine.PlayerSeat seat : rt.engine().seats()) {
-                if (openInstallByPlayer.containsKey(seat.playerId())) {
+                if (installId.equals(openInstallByPlayer.get(seat.playerId()))) {
                     targets.add(seat.playerId());
                 }
             }
@@ -157,6 +248,10 @@ public final class RouletteCompanionBridge implements PluginMessageListener, Lis
                 continue;
             }
             if (rec == null) {
+                sendCloseSnapshot(p, installId);
+            } else if (!shouldPushViewerSnapshot(true, rouletteManager.isTableEntryAllowed(p, rec))) {
+                // Player left the table's world/range (e.g. moved to the Nether):
+                // never re-push an open snapshot that would resurrect the screen.
                 sendCloseSnapshot(p, installId);
             } else {
                 WireSnapshot snap = rouletteManager.buildSnapshotForViewer(rec, p, "", "");
@@ -177,12 +272,31 @@ public final class RouletteCompanionBridge implements PluginMessageListener, Lis
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
+    public void onPlayerChangedWorld(PlayerChangedWorldEvent event) {
+        if (event != null) {
+            handlePlayerChangedWorld(event.getPlayer());
+        }
+    }
+
+    void handlePlayerChangedWorld(Player player) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        String openId = openInstallByPlayer.get(player.getUniqueId());
+        if (openId != null && !openId.isEmpty()) {
+            sendCloseSnapshot(player, openId);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerQuit(PlayerQuitEvent event) {
         if (event != null) {
             UUID pid = event.getPlayer().getUniqueId();
             companionPlayers.remove(pid);
             openInstallByPlayer.remove(pid);
+            openBaseGenerationByPlayer.remove(pid);
             lastActionAtMs.remove(pid);
+            closeUiGeneration(pid);
         }
     }
 
@@ -226,10 +340,9 @@ public final class RouletteCompanionBridge implements PluginMessageListener, Lis
         String type = action.actionType();
 
         if (RouletteWireCodec.ACT_CLOSE.equals(type)) {
-            String cur = openInstallByPlayer.get(pid);
-            if (action.installId().isEmpty() || action.installId().equals(cur)) {
-                openInstallByPlayer.remove(pid);
-            }
+            // Screen close ends only this UI subscription generation; it never unseats the
+            // player or refunds a locked bet, and a stale generation's CLOSE is ignored.
+            handleCloseAction(pid, action.installId(), action.longArg());
             return;
         }
 
@@ -240,6 +353,12 @@ public final class RouletteCompanionBridge implements PluginMessageListener, Lis
         }
 
         boolean seatedHere = rec.id().equals(rouletteManager.activeInstallIdForPlayer(pid));
+        boolean closeOrLeave = RouletteWireCodec.ACT_LEAVE_TABLE.equals(type);
+        if (!closeOrLeave && !rouletteManager.isTableEntryAllowed(player, rec)) {
+            LoungeTexts.sendWarn(player, "テーブルに近づいてください（12m以内・同じワールド）");
+            sendCloseSnapshot(player, rec.id());
+            return;
+        }
         if (!seatedHere && !isWithinDistance(player, rec, MAX_INTERACT_DISTANCE)) {
             LoungeTexts.sendWarn(player, "テーブルから離れすぎています (8m 以内で操作してください)。");
             sendCloseSnapshot(player, rec.id());
@@ -247,6 +366,8 @@ public final class RouletteCompanionBridge implements PluginMessageListener, Lis
         }
 
         openInstallByPlayer.put(pid, rec.id());
+        openBaseGenerationByPlayer.computeIfAbsent(
+                pid, ignored -> (long) rouletteManager.currentBannerSeq(pid));
 
         ActionResult res = null;
         switch (type) {
@@ -312,7 +433,10 @@ public final class RouletteCompanionBridge implements PluginMessageListener, Lis
         }
     }
 
-    private static boolean isWithinDistance(Player player, InstallationRecord rec, double maxDist) {
+    private boolean isWithinDistance(Player player, InstallationRecord rec, double maxDist) {
+        if (rouletteManager.isDisallowedWorld(rec.world())) {
+            return false;
+        }
         Location loc = player.getLocation();
         if (loc.getWorld() == null || !loc.getWorld().getName().equals(rec.world())) {
             return false;

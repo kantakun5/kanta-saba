@@ -171,4 +171,135 @@ class OldMaidSevensSpeedTest {
         assertTrue(match.isFinished());
         assertEquals(0, match.remainingCards(match.winnerSeat()));
     }
+
+    @Test
+    void oldMaidForfeitDistributesCardsKeepsJokerAndEndsAtOneSurvivor() {
+        List<SeatPlayer> seats = List.of(
+                SeatPlayer.bot("A", BotDifficulty.NORMAL),
+                SeatPlayer.bot("B", BotDifficulty.NORMAL),
+                SeatPlayer.bot("C", BotDifficulty.NORMAL),
+                SeatPlayer.bot("D", BotDifficulty.NORMAL));
+        OldMaidEngine engine = new OldMaidEngine(seats, new Random(42L));
+        int victim = engine.currentSeat();
+        assertTrue(engine.eliminateOrForfeitSeat(victim));
+        assertTrue(engine.isSeatForfeited(victim));
+        assertEquals(0, engine.handSize(victim));
+        assertFalse(engine.isSeatForfeited(engine.currentSeat()), "turn must rest on an active seat");
+        long jokers = 0;
+        for (int i = 0; i < 4; i++) {
+            for (PlayingCard c : engine.hand(i)) {
+                if (c.isJoker()) jokers++;
+            }
+        }
+        assertEquals(1, jokers, "joker must never disappear on forfeit distribution");
+
+        // Eliminate everyone but one survivor -> game finishes, joker stays with the loser
+        int guard = 0;
+        while (!engine.isFinished() && guard++ < 10) {
+            for (int i = 0; i < 4; i++) {
+                if (!engine.isSeatForfeited(i) && !engine.isSeatFinished(i)) {
+                    engine.eliminateOrForfeitSeat(i);
+                    break;
+                }
+            }
+        }
+        assertTrue(engine.isFinished());
+        assertTrue(engine.hand(engine.loserSeat()).contains(PlayingCard.redJoker()));
+    }
+
+    @Test
+    void sevensForfeitIsWorstRankAndAdvancesTurn() {
+        List<SeatPlayer> seats = List.of(
+                SeatPlayer.bot("P0", BotDifficulty.NORMAL),
+                SeatPlayer.bot("P1", BotDifficulty.NORMAL),
+                SeatPlayer.bot("P2", BotDifficulty.NORMAL));
+        List<List<PlayingCard>> hands = List.of(
+                List.of(PlayingCard.parse("S6"), PlayingCard.parse("S9")),
+                List.of(PlayingCard.parse("H6"), PlayingCard.parse("H9")),
+                List.of(PlayingCard.parse("C6"), PlayingCard.parse("C9")));
+        SevensEngine engine = new SevensEngine(seats, hands, 0);
+        assertTrue(engine.eliminateOrForfeitSeat(2));
+        assertEquals(0, engine.handSize(2));
+        assertEquals(2, engine.rankings().get(engine.rankings().size() - 1));
+        assertEquals(0, engine.currentSeat());
+        assertTrue(engine.eliminateOrForfeitSeat(0));
+        assertTrue(engine.isFinished());
+        assertEquals(0, engine.rankings().indexOf(1));
+    }
+
+    @Test
+    void sevensForfeitExpandsHandOntoBoardOpeningLane() {
+        List<SeatPlayer> seats = List.of(
+                SeatPlayer.bot("P0", BotDifficulty.NORMAL),
+                SeatPlayer.bot("P1", BotDifficulty.NORMAL),
+                SeatPlayer.bot("P2", BotDifficulty.NORMAL));
+        List<List<PlayingCard>> hands = List.of(
+                List.of(PlayingCard.parse("S5"), PlayingCard.parse("H9")),
+                List.of(PlayingCard.parse("H6"), PlayingCard.parse("H8")),
+                List.of(PlayingCard.parse("S6"), PlayingCard.parse("C9")));
+        SevensEngine engine = new SevensEngine(seats, hands, 0);
+        assertEquals(7, engine.minRank(Suit.SPADE));
+        assertTrue(engine.eliminateOrForfeitSeat(2));
+        assertTrue(engine.isOnBoard(Suit.SPADE, 6), "forfeited S6 must be placed on the board");
+        assertEquals(6, engine.minRank(Suit.SPADE), "lane must open instead of sealing at 7");
+        // Seat0 can now play S5 (lane no longer permanently blocked)
+        int s5 = engine.hand(0).indexOf(PlayingCard.parse("S5"));
+        assertTrue(engine.legalCardIndices(0).contains(s5));
+        engine.playCard(0, s5);
+        assertEquals(5, engine.minRank(Suit.SPADE));
+    }
+
+    @Test
+    void speedAutoFlipAfterFiveSecondsAndInactivityFinishAtNinetySeconds() {
+        List<SeatPlayer> seats = List.of(
+                SeatPlayer.bot("FastBot", BotDifficulty.HARD),
+                SeatPlayer.bot("SlowBot", BotDifficulty.EASY));
+        PlayingCard[][] slots = {
+            {PlayingCard.parse("SA"), PlayingCard.parse("S9"), PlayingCard.parse("S9"), PlayingCard.parse("S9")},
+            {PlayingCard.parse("H5"), PlayingCard.parse("H5"), PlayingCard.parse("H5"), PlayingCard.parse("H5")}
+        };
+        SpeedEngine engine = new SpeedEngine(
+                seats, slots,
+                List.of(PlayingCard.parse("D2")), List.of(PlayingCard.parse("D3")),
+                PlayingCard.parse("SK"), PlayingCard.parse("H8"),
+                List.of(PlayingCard.parse("C4")), List.of(PlayingCard.parse("C7")),
+                new Random(1L));
+        engine.tickTimers(0L); // establishes baseline
+        assertFalse(engine.requestFlip(0));
+        engine.tickTimers(1_000L); // one-sided readiness observed
+        engine.tickTimers(5_999L);
+        assertEquals(PlayingCard.parse("SK"), engine.centerTop(0), "no auto-flip before 5s");
+        engine.tickTimers(6_000L);
+        assertEquals(PlayingCard.parse("C4"), engine.centerTop(0), "auto-flip executes at 5s");
+        assertEquals(PlayingCard.parse("C7"), engine.centerTop(1));
+
+        // Inactivity: seat0 has fewer remaining cards (4 slots + 1 deck = 5 vs 7)
+        SpeedEngine idle = new SpeedEngine(
+                seats, slots,
+                List.of(PlayingCard.parse("D2")),
+                List.of(PlayingCard.parse("D3"), PlayingCard.parse("D4"), PlayingCard.parse("D5")),
+                PlayingCard.parse("SK"), PlayingCard.parse("H8"),
+                List.of(PlayingCard.parse("C4")), List.of(PlayingCard.parse("C7")),
+                new Random(1L));
+        idle.tickTimers(0L);
+        idle.tickTimers(89_999L);
+        assertFalse(idle.isFinished());
+        idle.tickTimers(90_000L);
+        assertTrue(idle.isFinished());
+        assertEquals(0, idle.winnerSeat(), "fewer remaining cards wins on inactivity timeout");
+        assertFalse(idle.isDraw());
+
+        // Equal remaining cards -> draw
+        SpeedEngine tied = new SpeedEngine(
+                seats, slots,
+                List.of(PlayingCard.parse("D2")), List.of(PlayingCard.parse("D3")),
+                PlayingCard.parse("SK"), PlayingCard.parse("H8"),
+                List.of(PlayingCard.parse("C4")), List.of(PlayingCard.parse("C7")),
+                new Random(1L));
+        tied.tickTimers(0L);
+        tied.tickTimers(90_000L);
+        assertTrue(tied.isFinished());
+        assertTrue(tied.isDraw());
+        assertEquals(-1, tied.winnerSeat());
+    }
 }
