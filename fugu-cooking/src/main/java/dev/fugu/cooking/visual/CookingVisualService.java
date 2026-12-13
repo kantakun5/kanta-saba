@@ -369,6 +369,9 @@ public final class CookingVisualService implements AutoCloseable {
         if (key.isEmpty()) {
             return VisualResult.fail("visualKey が不正です");
         }
+        if (inFlightKeys.contains(key)) {
+            return VisualResult.fail("この見た目は生成中です。完了後に器を変更してください");
+        }
         try {
             DishVisualRow row = database.findDishVisual(key).orElse(null);
             if (row == null) {
@@ -381,8 +384,15 @@ public final class CookingVisualService implements AutoCloseable {
             String vc = validColorOrDefault(vesselColor, preset.defaultVesselColor());
             String rim = validColorOrDefault(vesselRimColor, preset.defaultRimColor());
             String fill = validColorOrDefault(fillColor, preset.defaultFillColor());
+            String regroundedVoxel = null;
+            if (row.voxelJson() != null && !row.voxelJson().isBlank()) {
+                regroundedVoxel = CookingVisualAiClient.regroundVoxelJson(preset, row.voxelJson()).orElse(null);
+            }
             long nowMs = clock.millis();
-            if (!database.updateDishVisualVessel(key, preset.id(), vc, rim, fill, nowMs)) {
+            boolean updated = regroundedVoxel != null
+                    ? database.updateDishVisualVessel(key, preset.id(), vc, rim, fill, regroundedVoxel, nowMs)
+                    : database.updateDishVisualVessel(key, preset.id(), vc, rim, fill, nowMs);
+            if (!updated) {
                 return VisualResult.fail("器の更新に失敗しました");
             }
             DishVisualRow saved = database.findDishVisual(key).orElse(row);

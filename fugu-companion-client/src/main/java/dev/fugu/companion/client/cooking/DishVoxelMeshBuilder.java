@@ -6,8 +6,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Builds baked quad meshes (Minecraft-style directional shading) for the 8 octagonal vessel
- * presets, up to 32 AI voxel parts, and extruded pixel-art plates from transparent PNG pixels.
+ * Builds baked quad meshes (Minecraft-style directional shading) for the 8 stepped Minecraft-style
+ * voxel vessel presets, up to 96 AI voxel parts (5 stepped voxel primitives with 3-axis rotation
+ * and elliptical radii), and extruded pixel-art plates from transparent PNG pixels.
  * Coordinates use a 1-block frame: {@code x,z ∈ [-0.5, 0.5]}, {@code y} up from the ground.
  * Pure Java — Fabric passes {@code int[] argb} pixels directly (e.g. from
  * {@code NativeImage#getPixelsABGR()} converted to ARGB) to {@link #buildFromRgbaPixels}.
@@ -16,8 +17,6 @@ public final class DishVoxelMeshBuilder {
 
     public static final float PNG_PLATE_THICKNESS = 0.0625f;
     public static final int MAX_PNG_PIXELS_PER_DIM = 32;
-
-    private static final double OCT_OFFSET = Math.PI / 8.0; // 22.5 degrees, flat side facing front
 
     private DishVoxelMeshBuilder() {}
 
@@ -116,16 +115,14 @@ public final class DishVoxelMeshBuilder {
             // Classic dishes have no voxelJson parts: plate a generic mound of food on the
             // vessel so the preview does not read as an empty board/plate/pot (P2-14).
             addFallbackPlating(sink, safe);
-        }
-        for (VoxelPart part : safe.parts()) {
-            if (part == null) {
-                continue;
-            }
-            boolean translucent = part.isTranslucent();
-            if (part.isDisc()) {
-                addDisc(sink, part.x(), part.y(), part.z(), part.r(), part.h(), part.argb(), translucent);
-            } else {
-                addBox(sink, part.x(), part.y(), part.z(), part.w(), part.h(), part.d(), part.ryDeg(), part.argb(), translucent);
+        } else {
+            List<VoxelPart> renderParts =
+                    safe.vessel() == VesselType.NONE ? safe.parts() : resolveRenderParts(safe);
+            for (VoxelPart part : renderParts) {
+                if (part == null) {
+                    continue;
+                }
+                addPart(sink, part);
             }
         }
         return sink.finish();
@@ -258,6 +255,129 @@ public final class DishVoxelMeshBuilder {
         };
     }
 
+    /** Food-contact floor Y for each vessel (board top surface, bowl fill surface, or parfait inner layer). */
+    public static float foodFloorY(VesselType vessel) {
+        if (vessel == null) {
+            return 0.105f;
+        }
+        return switch (vessel) {
+            case BOARD -> 0.093f;
+            case PLATE -> 0.105f;
+            case RAMEN -> 0.325f;
+            case SKILLET -> 0.135f;
+            case DONABE -> 0.275f;
+            case CAULDRON -> 0.395f;
+            case PARFAIT -> 0.360f;
+            case NONE -> 0.0f;
+        };
+    }
+
+    /** Recommended maximum top Y for food parts plated on each vessel. */
+    public static float vesselMaxTopY(VesselType vessel) {
+        if (vessel == null) {
+            return 0.85f;
+        }
+        return switch (vessel) {
+            case BOARD, PLATE, SKILLET -> 0.85f;
+            case RAMEN, DONABE, CAULDRON, NONE -> 0.88f;
+            case PARFAIT -> 0.92f;
+        };
+    }
+
+    /**
+     * Idempotent client-side safety net for legacy DB payloads with sunken food parts.
+     * Returns {@code spec.parts()} unchanged whenever every part already sits at or above {@link #foodFloorY}.
+     */
+    static List<VoxelPart> resolveRenderParts(DishVoxelSpec spec) {
+        if (spec == null || spec.parts().isEmpty() || spec.vessel() == VesselType.NONE) {
+            return spec == null ? List.of() : spec.parts();
+        }
+        List<VoxelPart> parts = spec.parts();
+        float floorY = foodFloorY(spec.vessel());
+        float maxTopY = vesselMaxTopY(spec.vessel());
+        int n = parts.size();
+        float[] halfY = new float[n];
+        boolean needsLift = false;
+        float minBottom = Float.POSITIVE_INFINITY;
+        for (int i = 0; i < n; i++) {
+            VoxelPart p = parts.get(i);
+            float hy = partHalfExtentY(p);
+            halfY[i] = hy;
+            float bottom = p.y() - hy;
+            float top = p.y() + hy;
+            if (bottom < minBottom) {
+                minBottom = bottom;
+            }
+            if (bottom < floorY - 0.015f || top <= floorY + 0.005f) {
+                needsLift = true;
+            }
+        }
+        if (!needsLift) {
+            return parts;
+        }
+
+        float shift = Math.max(0f, floorY - minBottom);
+        float[] newY = new float[n];
+        float[] newH = new float[n];
+        float maxTop = Float.NEGATIVE_INFINITY;
+        for (int i = 0; i < n; i++) {
+            VoxelPart p = parts.get(i);
+            newY[i] = p.y() + shift;
+            newH[i] = p.h();
+            maxTop = Math.max(maxTop, newY[i] + halfY[i]);
+        }
+        if (maxTop > maxTopY && maxTop > floorY + 1e-4f) {
+            float available = Math.max(0.05f, maxTopY - floorY);
+            float scale = Math.min(1.0f, available / (maxTop - floorY));
+            for (int i = 0; i < n; i++) {
+                newY[i] = floorY + (newY[i] - floorY) * scale;
+                newH[i] = Math.max(0.008f, Math.min(0.85f, newH[i] * scale));
+            }
+        }
+
+        List<VoxelPart> rescued = new ArrayList<>(n);
+        for (int i = 0; i < n; i++) {
+            VoxelPart p = parts.get(i);
+            float cy = Math.max(0f, Math.min(0.95f, newY[i]));
+            VoxelPart candidate = new VoxelPart(
+                    p.shape(), p.x(), cy, p.z(), p.w(), newH[i], p.d(),
+                    p.r(), p.rTop(), p.rxDeg(), p.ryDeg(), p.rzDeg(), p.argb());
+            float hy = partHalfExtentY(candidate);
+            if (candidate.y() - hy < floorY - 0.005f || candidate.y() + hy <= floorY + 0.005f) {
+                float liftedY = Math.min(0.95f, floorY + hy);
+                candidate = new VoxelPart(
+                        p.shape(), p.x(), liftedY, p.z(), p.w(), newH[i], p.d(),
+                        p.r(), p.rTop(), p.rxDeg(), p.ryDeg(), p.rzDeg(), p.argb());
+            }
+            rescued.add(candidate);
+        }
+        return List.copyOf(rescued);
+    }
+
+    /** Exact vertical half-extent of a part after R = Ry * Rz * Rx rotation. */
+    static float partHalfExtentY(VoxelPart p) {
+        float hx;
+        float hy = p.h() * 0.5f;
+        float hz;
+        if (p.isBox()) {
+            hx = p.w() * 0.5f;
+            hz = p.d() * 0.5f;
+        } else if (p.isCone()) {
+            float rad = Math.max(p.r(), p.rTop());
+            hx = rad;
+            hz = rad;
+        } else {
+            hx = p.r();
+            hz = p.r();
+        }
+        double rx = Math.toRadians(p.rxDeg());
+        double rz = Math.toRadians(p.rzDeg());
+        return (float) (
+                Math.abs(Math.sin(rz)) * hx
+                + Math.abs(Math.cos(rx) * Math.cos(rz)) * hy
+                + Math.abs(Math.sin(rx) * Math.cos(rz)) * hz);
+    }
+
     // ------------------------------------------------------------------ vessel presets
 
     private static void buildVessel(Sink sink, DishVoxelSpec spec) {
@@ -266,44 +386,59 @@ public final class DishVoxelMeshBuilder {
         int fillColor = spec.fillColor();
         switch (spec.vessel()) {
             case BOARD -> {
-                // Flat wooden board; sushi/sashimi dishes get two geta legs underneath.
+                // Flat wooden board with recessed frame trim and subtle grain stripes; top stays <= 0.093.
                 addBox(sink, 0f, 0.06f, 0f, 0.86f, 0.05f, 0.56f, 0f, vesselColor, false);
-                addBox(sink, 0f, 0.087f, 0f, 0.74f, 0.012f, 0.44f, 0f, shade(vesselColor, 1.12f), false);
+                addBox(sink, 0f, 0.0866f, 0f, 0.74f, 0.0112f, 0.44f, 0f, shade(vesselColor, 1.12f), false);
+                int trimColor = shade(rimColor, 1.05f);
+                addBox(sink, 0f, 0.087f, -0.245f, 0.80f, 0.012f, 0.03f, 0f, trimColor, false);
+                addBox(sink, 0f, 0.087f, 0.245f, 0.80f, 0.012f, 0.03f, 0f, trimColor, false);
+                addBox(sink, -0.385f, 0.087f, 0f, 0.03f, 0.012f, 0.52f, 0f, trimColor, false);
+                addBox(sink, 0.385f, 0.087f, 0f, 0.03f, 0.012f, 0.52f, 0f, trimColor, false);
+                int grainColor = shade(vesselColor, 0.96f);
+                addBox(sink, 0f, 0.0926f, -0.10f, 0.70f, 0.0008f, 0.018f, 0f, grainColor, false);
+                addBox(sink, 0f, 0.0926f, 0.10f, 0.70f, 0.0008f, 0.018f, 0f, grainColor, false);
                 if (spec.usesSushiGeta()) {
                     addBox(sink, -0.28f, 0.018f, 0f, 0.09f, 0.036f, 0.42f, 0f, rimColor, false);
                     addBox(sink, 0.28f, 0.018f, 0f, 0.09f, 0.036f, 0.42f, 0f, rimColor, false);
                 }
             }
             case PLATE -> {
-                addFrustum(sink, 0.02f, 0.07f, 0.26f, 0.44f, vesselColor, false, false);
-                addFrustum(sink, 0.07f, 0.105f, 0.44f, 0.465f, rimColor, false, false);
-                addTopCap(sink, 0.105f, 0.40f, shade(vesselColor, 1.06f), false);
-                addBottomCap(sink, 0.02f, 0.26f, shade(vesselColor, 0.55f), false);
+                addVesselDisc5(sink, 0.02f, 0.055f, 0.30f, shade(vesselColor, 0.94f), false);
+                addVesselDisc5(sink, 0.055f, 0.105f, 0.45f, shade(vesselColor, 1.04f), false);
+                addVesselWallRing(sink, 0.105f, 0.122f, 0.385f, 0.460f, rimColor, false);
             }
             case RAMEN -> {
-                addDisc(sink, 0f, 0.035f, 0f, 0.23f, 0.05f, rimColor, false); // foot ring
-                addFrustum(sink, 0.06f, 0.30f, 0.25f, 0.42f, vesselColor, false, false);
-                addFrustum(sink, 0.30f, 0.34f, 0.42f, 0.445f, rimColor, false, false);
-                addTopCap(sink, 0.325f, 0.385f, fillColor, false); // soup surface
-                addBottomCap(sink, 0.06f, 0.25f, shade(vesselColor, 0.55f), false);
+                // Stepped voxel foot ring + outer bowl body with accent band and hollow rim.
+                addVesselDisc5(sink, 0.01f, 0.06f, 0.22f, rimColor, false);
+                addVesselDisc5(sink, 0.06f, 0.15f, 0.32f, vesselColor, false);
+                addVesselDisc5(sink, 0.15f, 0.245f, 0.39f, vesselColor, false);
+                addVesselDisc5(sink, 0.245f, 0.275f, 0.42f, rimColor, false);
+                addVesselDisc5(sink, 0.275f, 0.320f, 0.44f, vesselColor, false);
+                addVesselWallRing(sink, 0.320f, 0.348f, 0.38f, 0.45f, rimColor, false);
+                addVesselDisc5(sink, 0.320f, 0.325f, 0.38f, fillColor, false); // unshaded soup surface
             }
             case SKILLET -> {
-                addFrustum(sink, 0.03f, 0.12f, 0.24f, 0.40f, vesselColor, false, false);
-                addFrustum(sink, 0.12f, 0.145f, 0.40f, 0.425f, rimColor, false, false);
-                addTopCap(sink, 0.135f, 0.355f, fillColor, false); // sauce surface
-                addBottomCap(sink, 0.03f, 0.24f, shade(vesselColor, 0.55f), false);
-                // Handle extending along +X.
-                addBox(sink, 0.55f, 0.11f, 0f, 0.34f, 0.035f, 0.09f, 0f, rimColor, false);
+                addVesselDisc5(sink, 0.03f, 0.08f, 0.34f, vesselColor, false);
+                addVesselDisc5(sink, 0.08f, 0.130f, 0.41f, vesselColor, false);
+                addVesselWallRing(sink, 0.130f, 0.155f, 0.36f, 0.425f, rimColor, false);
+                addVesselDisc5(sink, 0.130f, 0.135f, 0.36f, fillColor, false); // unshaded sauce surface
+                // Three-part sculpted handle along +X.
+                addBox(sink, 0.43f, 0.115f, 0f, 0.09f, 0.045f, 0.11f, 0f, vesselColor, false);
+                addBox(sink, 0.56f, 0.115f, 0f, 0.28f, 0.032f, 0.082f, 0f, rimColor, false);
+                addBox(sink, 0.67f, 0.117f, 0f, 0.11f, 0.038f, 0.092f, 0f, shade(rimColor, 1.25f), false);
             }
             case DONABE -> {
-                // Legless clay pot resting flat on the ground.
-                addFrustum(sink, 0.04f, 0.26f, 0.28f, 0.42f, vesselColor, false, false);
-                addFrustum(sink, 0.26f, 0.30f, 0.42f, 0.44f, rimColor, false, false);
-                addTopCap(sink, 0.275f, 0.37f, fillColor, false); // stew surface
-                addBottomCap(sink, 0.04f, 0.28f, shade(vesselColor, 0.55f), false);
-                // Two ear handles on ±X.
-                addBox(sink, -0.465f, 0.205f, 0f, 0.09f, 0.09f, 0.18f, 0f, rimColor, false);
-                addBox(sink, 0.465f, 0.205f, 0f, 0.09f, 0.09f, 0.18f, 0f, rimColor, false);
+                // Legless clay pot resting flat on the ground (3-box disc r=0.25 keeps leg check false).
+                addVesselDisc3(sink, 0.04f, 0.12f, 0.25f, vesselColor, false);
+                addVesselDisc5(sink, 0.12f, 0.21f, 0.39f, vesselColor, false);
+                addVesselDisc5(sink, 0.21f, 0.270f, 0.43f, vesselColor, false);
+                addVesselWallRing(sink, 0.270f, 0.305f, 0.37f, 0.44f, rimColor, false);
+                addVesselDisc5(sink, 0.270f, 0.275f, 0.37f, fillColor, false); // unshaded broth surface
+                // Stepped ear handles on ±X.
+                for (float sx : new float[] {-1f, 1f}) {
+                    addBox(sink, sx * 0.445f, 0.205f, 0f, 0.08f, 0.055f, 0.18f, 0f, rimColor, false);
+                    addBox(sink, sx * 0.475f, 0.238f, 0f, 0.06f, 0.038f, 0.14f, 0f, shade(rimColor, 1.12f), false);
+                }
             }
             case CAULDRON -> {
                 // Four iron legs.
@@ -312,25 +447,31 @@ public final class DishVoxelMeshBuilder {
                         addBox(sink, sx, 0.08f, sz, 0.09f, 0.16f, 0.09f, 0f, vesselColor, false);
                     }
                 }
-                addFrustum(sink, 0.16f, 0.38f, 0.30f, 0.44f, vesselColor, false, false);
-                addFrustum(sink, 0.38f, 0.42f, 0.44f, 0.465f, rimColor, false, false);
-                addTopCap(sink, 0.395f, 0.39f, fillColor, false); // stew surface
-                addBottomCap(sink, 0.16f, 0.30f, shade(vesselColor, 0.55f), false);
-                addBox(sink, -0.475f, 0.31f, 0f, 0.07f, 0.08f, 0.16f, 0f, rimColor, false);
-                addBox(sink, 0.475f, 0.31f, 0f, 0.07f, 0.08f, 0.16f, 0f, rimColor, false);
+                addVesselDisc5(sink, 0.16f, 0.26f, 0.37f, vesselColor, false);
+                // Mid-body reinforcing iron band.
+                addVesselDisc5(sink, 0.26f, 0.30f, 0.425f, rimColor, false);
+                addVesselDisc5(sink, 0.30f, 0.390f, 0.44f, vesselColor, false);
+                addVesselWallRing(sink, 0.390f, 0.425f, 0.39f, 0.46f, rimColor, false);
+                addVesselDisc5(sink, 0.390f, 0.395f, 0.39f, fillColor, false); // unshaded stew surface
+                addBox(sink, -0.475f, 0.32f, 0f, 0.07f, 0.08f, 0.16f, 0f, rimColor, false);
+                addBox(sink, 0.475f, 0.32f, 0f, 0.07f, 0.08f, 0.16f, 0f, rimColor, false);
             }
             case PARFAIT -> {
                 int glass = withAlpha(vesselColor, 160);
-                int glassRim = withAlpha(rimColor, 170);
-                addDisc(sink, 0f, 0.02f, 0f, 0.20f, 0.035f, glassRim, true); // foot
-                addDisc(sink, 0f, 0.10f, 0f, 0.06f, 0.13f, glass, true); // stem
-                // Inner dessert layer (opaque, visible through the glass).
-                addFrustum(sink, 0.19f, 0.36f, 0.13f, 0.25f, fillColor, false, true);
-                addTopCap(sink, 0.36f, 0.25f, shade(fillColor, 1.05f), false);
-                // Glass wall (translucent) + rim.
-                addFrustum(sink, 0.16f, 0.42f, 0.11f, 0.30f, glass, true, false);
-                addFrustum(sink, 0.42f, 0.45f, 0.30f, 0.315f, glassRim, true, false);
-                addBottomCap(sink, 0.16f, 0.11f, withAlpha(shade(glass, 0.55f), 160), true);
+                int glassRim = withAlpha(rimColor, 175);
+                int glassHighlight = withAlpha(rimColor, 195);
+                // Translucent glass foot + slender stem + cup bottom.
+                addVesselDisc5(sink, 0.005f, 0.035f, 0.20f, glassRim, true);
+                addBox(sink, 0f, 0.0975f, 0f, 0.10f, 0.125f, 0.10f, 0f, glass, true);
+                addVesselDisc5(sink, 0.16f, 0.19f, 0.15f, glass, true);
+                // Three-tier opaque inner dessert layer (visible through hollow glass walls; floor stays 0.360).
+                addVesselDisc5(sink, 0.19f, 0.28f, 0.165f, shade(fillColor, 0.90f), false);
+                addVesselDisc5(sink, 0.28f, 0.31f, 0.168f, fillColor, false);
+                addVesselDisc5(sink, 0.31f, 0.360f, 0.218f, shade(fillColor, 1.04f), false);
+                // Hollow stepped glass walls + highlighted rim.
+                addVesselWallRing(sink, 0.19f, 0.31f, 0.19f, 0.23f, glass, true);
+                addVesselWallRing(sink, 0.31f, 0.425f, 0.25f, 0.295f, glass, true);
+                addVesselWallRing(sink, 0.425f, 0.455f, 0.265f, 0.315f, glassHighlight, true);
             }
             case NONE -> {
                 // No vessel — food parts / PNG plate float at ground level.
@@ -462,135 +603,325 @@ public final class DishVoxelMeshBuilder {
         return new BakedQuad(x0, y0, z0, x1, y1, z1, x2, y2, z2, x3, y3, z3, nx, ny, nz, argb, translucent);
     }
 
+    private static void addPart(Sink sink, VoxelPart part) {
+        boolean translucent = part.isTranslucent();
+        float maxWD = Math.max(part.w(), part.d());
+        boolean elliptical = Math.abs(part.w() - part.d()) > 1e-4f && maxWD > 1e-6f;
+        float scaleX = elliptical ? (part.w() / maxWD) : 1.0f;
+        float scaleZ = elliptical ? (part.d() / maxWD) : 1.0f;
+        switch (part.shape()) {
+            case "disc" -> {
+                float rx = Math.max(0.004f, part.r() * scaleX);
+                float rz = Math.max(0.004f, part.r() * scaleZ);
+                addDisc(sink, part.x(), part.y(), part.z(), rx, rz, part.h(),
+                        part.rxDeg(), part.ryDeg(), part.rzDeg(), part.argb(), translucent);
+            }
+            case "cone" -> {
+                float rx = Math.max(0.004f, part.r() * scaleX);
+                float rz = Math.max(0.004f, part.r() * scaleZ);
+                float rTopX = part.rTop() <= 0.005f ? 0f : Math.max(0.002f, part.rTop() * scaleX);
+                float rTopZ = part.rTop() <= 0.005f ? 0f : Math.max(0.002f, part.rTop() * scaleZ);
+                addCone(sink, part.x(), part.y(), part.z(), rx, rz, rTopX, rTopZ, part.h(),
+                        part.rxDeg(), part.ryDeg(), part.rzDeg(), part.argb(), translucent);
+            }
+            case "dome" -> {
+                float rx = Math.max(0.004f, part.r() * scaleX);
+                float rz = Math.max(0.004f, part.r() * scaleZ);
+                addDome(sink, part.x(), part.y(), part.z(), rx, rz, part.h(),
+                        part.rxDeg(), part.ryDeg(), part.rzDeg(), part.argb(), translucent);
+            }
+            case "sphere" -> {
+                float rx = Math.max(0.004f, part.r() * scaleX);
+                float rz = Math.max(0.004f, part.r() * scaleZ);
+                addSphere(sink, part.x(), part.y(), part.z(), rx, rz, part.h(),
+                        part.rxDeg(), part.ryDeg(), part.rzDeg(), part.argb(), translucent);
+            }
+            default -> addBox(
+                    sink, part.x(), part.y(), part.z(), part.w(), part.h(), part.d(),
+                    part.rxDeg(), part.ryDeg(), part.rzDeg(), part.argb(), translucent);
+        }
+    }
+
+    /** Right-handed proper orthogonal rotation R = Ry(ry) * Rz(rz) * Rx(rx), det(R) = +1. */
+    private record Rot3(float cx, float sx, float cy, float sy, float cz, float sz) {
+        static final Rot3 IDENTITY = new Rot3(1f, 0f, 1f, 0f, 1f, 0f);
+
+        static Rot3 ofDeg(float rxDeg, float ryDeg, float rzDeg) {
+            float rx = Float.isFinite(rxDeg) ? rxDeg : 0f;
+            float ry = Float.isFinite(ryDeg) ? ryDeg : 0f;
+            float rz = Float.isFinite(rzDeg) ? rzDeg : 0f;
+            if (rx == 0f && ry == 0f && rz == 0f) {
+                return IDENTITY;
+            }
+            double rrx = Math.toRadians(rx);
+            double rry = Math.toRadians(ry);
+            double rrz = Math.toRadians(rz);
+            return new Rot3(
+                    (float) Math.cos(rrx), (float) Math.sin(rrx),
+                    (float) Math.cos(rry), (float) Math.sin(rry),
+                    (float) Math.cos(rrz), (float) Math.sin(rrz));
+        }
+
+        void rotate(float x, float y, float z, float[] out) {
+            float y1 = y * cx - z * sx;
+            float z1 = y * sx + z * cx;
+            float x2 = x * cz - y1 * sz;
+            float y2 = x * sz + y1 * cz;
+            out[0] = x2 * cy + z1 * sy;
+            out[1] = y2;
+            out[2] = -x2 * sy + z1 * cy;
+        }
+    }
+
+    /** Crisp Minecraft-style directional lighting: top 1.00 / N-S 0.82 / E-W 0.68 / bottom 0.55. */
+    private static float directionalShade(float wnx, float wny, float wnz) {
+        float h2 = wnx * wnx + wnz * wnz;
+        float horiz = h2 > 1e-6f ? (0.68f + 0.14f * (wnz * wnz / h2)) : 0.82f;
+        if (wny >= 0f) {
+            return horiz + (1.00f - horiz) * wny;
+        }
+        return horiz + (0.55f - horiz) * (-wny);
+    }
+
     private static void addBox(
             Sink sink, float cx, float cy, float cz,
             float w, float h, float d, float ryDeg, int argb, boolean translucent) {
-        float hw = Math.max(0.005f, w / 2f);
-        float hh = Math.max(0.005f, h / 2f);
-        float hd = Math.max(0.005f, d / 2f);
-        double rad = Math.toRadians(Float.isFinite(ryDeg) ? ryDeg : 0f);
-        float cos = (float) Math.cos(rad);
-        float sin = (float) Math.sin(rad);
+        addBox(sink, cx, cy, cz, w, h, d, 0f, ryDeg, 0f, argb, translucent);
+    }
+
+    private static void addBox(
+            Sink sink, float cx, float cy, float cz,
+            float w, float h, float d, float rxDeg, float ryDeg, float rzDeg,
+            int argb, boolean translucent) {
+        addLocalBox(
+                sink, cx, cy, cz, Rot3.ofDeg(rxDeg, ryDeg, rzDeg),
+                0f, 0f, 0f,
+                Math.max(0.008f, w), Math.max(0.008f, h), Math.max(0.008f, d),
+                argb, translucent);
+    }
+
+    private static void addLocalBox(
+            Sink sink, float ox, float oy, float oz, Rot3 rot,
+            float lx, float ly, float lz,
+            float w, float h, float d,
+            int argb, boolean translucent) {
+        float hw = Math.max(0.0002f, w / 2f);
+        float hh = Math.max(0.0002f, h / 2f);
+        float hd = Math.max(0.0002f, d / 2f);
         // Local corners: 0:(-x,-y,-z) 1:(+x,-y,-z) 2:(+x,-y,+z) 3:(-x,-y,+z)
         //                 4:(-x,+y,-z) 5:(+x,+y,-z) 6:(+x,+y,+z) 7:(-x,+y,+z)
         float[][] local = {
-            {-hw, -hh, -hd}, {hw, -hh, -hd}, {hw, -hh, hd}, {-hw, -hh, hd},
-            {-hw, hh, -hd}, {hw, hh, -hd}, {hw, hh, hd}, {-hw, hh, hd}
+            {lx - hw, ly - hh, lz - hd}, {lx + hw, ly - hh, lz - hd}, {lx + hw, ly - hh, lz + hd}, {lx - hw, ly - hh, lz + hd},
+            {lx - hw, ly + hh, lz - hd}, {lx + hw, ly + hh, lz - hd}, {lx + hw, ly + hh, lz + hd}, {lx - hw, ly + hh, lz + hd}
         };
         float[][] p = new float[8][3];
+        float[] tmp = new float[3];
         for (int i = 0; i < 8; i++) {
-            float lx = local[i][0];
-            float lz = local[i][2];
-            p[i][0] = cx + lx * cos + lz * sin;
-            p[i][1] = cy + local[i][1];
-            p[i][2] = cz - lx * sin + lz * cos;
+            rot.rotate(local[i][0], local[i][1], local[i][2], tmp);
+            p[i][0] = ox + tmp[0];
+            p[i][1] = oy + tmp[1];
+            p[i][2] = oz + tmp[2];
         }
-        // Faces with Minecraft-style directional shades: top 1.0 / bottom 0.55 / N-S 0.8 / E-W 0.65.
-        // Vertex order is outward CCW (dot((B-A) x (C-B), N) > 0) so MC 26.2
-        // PER_FACE_LIGHTING treats the outside as the front face.
-        addFace(sink, p, 4, 7, 6, 5, 0f, 1f, 0f, cos, sin, argb, 1.0f, translucent);   // top
-        addFace(sink, p, 3, 0, 1, 2, 0f, -1f, 0f, cos, sin, argb, 0.55f, translucent); // bottom
-        addFace(sink, p, 0, 4, 5, 1, 0f, 0f, -1f, cos, sin, argb, 0.8f, translucent);  // north (-Z)
-        addFace(sink, p, 2, 6, 7, 3, 0f, 0f, 1f, cos, sin, argb, 0.8f, translucent);   // south (+Z)
-        addFace(sink, p, 1, 5, 6, 2, 1f, 0f, 0f, cos, sin, argb, 0.65f, translucent);  // east (+X)
-        addFace(sink, p, 3, 7, 4, 0, -1f, 0f, 0f, cos, sin, argb, 0.65f, translucent); // west (-X)
+        // Outward CCW winding (dot((B-A) x (C-B), N) > 0) preserved under proper rotation R.
+        addBoxFace(sink, p, 4, 7, 6, 5, 0f, 1f, 0f, rot, argb, translucent);   // top
+        addBoxFace(sink, p, 3, 0, 1, 2, 0f, -1f, 0f, rot, argb, translucent);  // bottom
+        addBoxFace(sink, p, 0, 4, 5, 1, 0f, 0f, -1f, rot, argb, translucent);  // north (-Z)
+        addBoxFace(sink, p, 2, 6, 7, 3, 0f, 0f, 1f, rot, argb, translucent);   // south (+Z)
+        addBoxFace(sink, p, 1, 5, 6, 2, 1f, 0f, 0f, rot, argb, translucent);   // east (+X)
+        addBoxFace(sink, p, 3, 7, 4, 0, -1f, 0f, 0f, rot, argb, translucent);  // west (-X)
     }
 
-    private static void addFace(
+    private static void addBoxFace(
             Sink sink, float[][] p, int a, int b, int c, int d,
-            float lnx, float lny, float lnz, float cos, float sin,
-            int argb, float shadeFactor, boolean translucent) {
-        float nx = lnx * cos + lnz * sin;
-        float nz = -lnx * sin + lnz * cos;
+            float lnx, float lny, float lnz, Rot3 rot,
+            int argb, boolean translucent) {
+        float[] n = new float[3];
+        rot.rotate(lnx, lny, lnz, n);
+        float shadeFactor = directionalShade(n[0], n[1], n[2]);
         sink.add(quad(
                 p[a][0], p[a][1], p[a][2],
                 p[b][0], p[b][1], p[b][2],
                 p[c][0], p[c][1], p[c][2],
                 p[d][0], p[d][1], p[d][2],
-                nx, lny, nz, shade(argb, shadeFactor), translucent));
+                n[0], n[1], n[2], shade(argb, shadeFactor), translucent));
+    }
+
+    /** Non-overlapping 3-box pixel disc layer (18 quads, zero Z-fighting, elliptical rx != rz). */
+    private static void addVoxelDiscLayer(
+            Sink sink, float ox, float oy, float oz, Rot3 rot,
+            float ly, float rx, float rz, float h, int argb, boolean translucent) {
+        float radX = Math.max(0.004f, rx);
+        float radZ = Math.max(0.004f, rz);
+        float height = Math.max(0.002f, h);
+        float mX = radX * 0.667f;
+        float mZ = radZ * 0.667f;
+        float wingZ = radZ - mZ;
+        float capZ = mZ + wingZ * 0.5f;
+        addLocalBox(sink, ox, oy, oz, rot, 0f, ly, 0f, 2f * radX, height, 2f * mZ, argb, translucent);
+        addLocalBox(sink, ox, oy, oz, rot, 0f, ly, -capZ, 2f * mX, height, wingZ, argb, translucent);
+        addLocalBox(sink, ox, oy, oz, rot, 0f, ly, capZ, 2f * mX, height, wingZ, argb, translucent);
     }
 
     private static void addDisc(
-            Sink sink, float cx, float cy, float cz, float r, float h, int argb, boolean translucent) {
-        float radius = Math.max(0.01f, r);
-        float halfH = Math.max(0.005f, h / 2f);
-        addFrustumOffset(sink, cx, cz, cy - halfH, cy + halfH, radius, radius, argb, translucent, true);
+            Sink sink, float cx, float cy, float cz, float rx, float rz, float h,
+            float rxDeg, float ryDeg, float rzDeg, int argb, boolean translucent) {
+        float radX = Math.max(0.004f, rx);
+        float radZ = Math.max(0.004f, rz);
+        float height = Math.max(0.008f, h);
+        Rot3 rot = Rot3.ofDeg(rxDeg, ryDeg, rzDeg);
+        addVoxelDiscLayer(sink, cx, cy, cz, rot, 0f, radX, radZ, height, argb, translucent);
     }
 
-    private static void addFrustum(
-            Sink sink, float yBottom, float yTop, float rBottom, float rTop,
-            int argb, boolean translucent, boolean caps) {
-        addFrustumOffset(sink, 0f, 0f, yBottom, yTop, rBottom, rTop, argb, translucent, caps);
-    }
-
-    private static void addFrustumOffset(
-            Sink sink, float cx, float cz, float yBottom, float yTop, float rBottom, float rTop,
-            int argb, boolean translucent, boolean caps) {
-        float[][] bottom = octPoints(cx, cz, yBottom, Math.max(0.005f, rBottom));
-        float[][] top = octPoints(cx, cz, yTop, Math.max(0.005f, rTop));
-        for (int i = 0; i < 8; i++) {
-            int j = (i + 1) % 8;
-            float mx = (bottom[i][0] + bottom[j][0]) * 0.5f - cx;
-            float mz = (bottom[i][2] + bottom[j][2]) * 0.5f - cz;
-            double len = Math.sqrt(mx * mx + mz * mz);
-            float nx = len > 1e-6 ? (float) (mx / len) : 0f;
-            float nz = len > 1e-6 ? (float) (mz / len) : 0f;
-            float shadeFactor = (float) (0.65 + 0.15 * Math.abs(nz));
-            // Outward CCW: (bottom[i], top[i], top[j], bottom[j]).
-            sink.add(quad(
-                    bottom[i][0], bottom[i][1], bottom[i][2],
-                    top[i][0], top[i][1], top[i][2],
-                    top[j][0], top[j][1], top[j][2],
-                    bottom[j][0], bottom[j][1], bottom[j][2],
-                    nx, 0f, nz, shade(argb, shadeFactor), translucent));
+    private static void addCone(
+            Sink sink, float cx, float cy, float cz, float rx, float rz, float rTopX, float rTopZ, float h,
+            float rxDeg, float ryDeg, float rzDeg, int argb, boolean translucent) {
+        float radX = Math.max(0.004f, rx);
+        float radZ = Math.max(0.004f, rz);
+        float height = Math.max(0.008f, h);
+        float hh = height * 0.5f;
+        Rot3 rot = Rot3.ofDeg(rxDeg, ryDeg, rzDeg);
+        if (rTopX <= 0f || rTopZ <= 0f) {
+            float h0 = height * 0.36f;
+            float h1 = height * 0.34f;
+            float h2 = height - h0 - h1;
+            addVoxelDiscLayer(sink, cx, cy, cz, rot, -hh + h0 * 0.5f, radX, radZ, h0, argb, translucent);
+            addVoxelDiscLayer(sink, cx, cy, cz, rot, -hh + h0 + h1 * 0.5f, radX * 0.65f, radZ * 0.65f, h1, argb, translucent);
+            addLocalBox(sink, cx, cy, cz, rot, 0f, hh - h2 * 0.5f, 0f,
+                    2f * radX * 0.30f, h2, 2f * radZ * 0.30f, argb, translucent);
+            return;
         }
-        if (caps) {
-            addCapFan(sink, cx, cz, yTop, Math.max(0.005f, rTop), shade(argb, 1.0f), translucent, true);
-            addCapFan(sink, cx, cz, yBottom, Math.max(0.005f, rBottom), shade(argb, 0.55f), translucent, false);
+        float upperX = Math.max(0.004f, rTopX);
+        float upperZ = Math.max(0.004f, rTopZ);
+        float h0 = height * 0.34f;
+        float h1 = height * 0.33f;
+        float h2 = height - h0 - h1;
+        addVoxelDiscLayer(sink, cx, cy, cz, rot, -hh + h0 * 0.5f, radX, radZ, h0, argb, translucent);
+        addVoxelDiscLayer(sink, cx, cy, cz, rot, -hh + h0 + h1 * 0.5f,
+                (radX + upperX) * 0.5f, (radZ + upperZ) * 0.5f, h1, argb, translucent);
+        addVoxelDiscLayer(sink, cx, cy, cz, rot, hh - h2 * 0.5f, upperX, upperZ, h2, argb, translucent);
+    }
+
+    private static void addDome(
+            Sink sink, float cx, float cy, float cz, float rx, float rz, float h,
+            float rxDeg, float ryDeg, float rzDeg, int argb, boolean translucent) {
+        float radX = Math.max(0.004f, rx);
+        float radZ = Math.max(0.004f, rz);
+        float height = Math.max(0.008f, h);
+        float hh = height * 0.5f;
+        Rot3 rot = Rot3.ofDeg(rxDeg, ryDeg, rzDeg);
+        float h0 = height * 0.45f;
+        float h1 = height * 0.33f;
+        float h2 = height - h0 - h1;
+        addVoxelDiscLayer(sink, cx, cy, cz, rot, -hh + h0 * 0.5f, radX, radZ, h0, argb, translucent);
+        addVoxelDiscLayer(sink, cx, cy, cz, rot, -hh + h0 + h1 * 0.5f, radX * 0.78f, radZ * 0.78f, h1, argb, translucent);
+        addLocalBox(sink, cx, cy, cz, rot, 0f, hh - h2 * 0.5f, 0f,
+                2f * radX * 0.48f, h2, 2f * radZ * 0.48f, argb, translucent);
+    }
+
+    private static void addSphere(
+            Sink sink, float cx, float cy, float cz, float rx, float rz, float h,
+            float rxDeg, float ryDeg, float rzDeg, int argb, boolean translucent) {
+        float radX = Math.max(0.004f, rx);
+        float radZ = Math.max(0.004f, rz);
+        float height = Math.max(0.008f, h);
+        float hh = height * 0.5f;
+        Rot3 rot = Rot3.ofDeg(rxDeg, ryDeg, rzDeg);
+        float hCap = height * 0.25f;
+        float hMid = height - 2f * hCap;
+        addLocalBox(sink, cx, cy, cz, rot, 0f, -hh + hCap * 0.5f, 0f,
+                2f * radX * 0.62f, hCap, 2f * radZ * 0.62f, argb, translucent);
+        addVoxelDiscLayer(sink, cx, cy, cz, rot, 0f, radX, radZ, hMid, argb, translucent);
+        addLocalBox(sink, cx, cy, cz, rot, 0f, hh - hCap * 0.5f, 0f,
+                2f * radX * 0.62f, hCap, 2f * radZ * 0.62f, argb, translucent);
+    }
+
+    /** Non-overlapping 5-box stepped pixel disc for vessels (3 Z-widths: 0.56r / 0.82r / 1.00r). */
+    private static void addVesselDisc5(
+            Sink sink, float yBottom, float yTop, float radius, int argb, boolean translucent) {
+        float r = Math.max(0.01f, radius);
+        float cy = (yBottom + yTop) * 0.5f;
+        float h = Math.max(0.002f, yTop - yBottom);
+        float z1 = r * 0.56f;
+        float z2 = r * 0.82f;
+        addLocalBox(sink, 0f, cy, 0f, Rot3.IDENTITY, 0f, 0f, 0f, 2f * r, h, 2f * z1, argb, translucent);
+        float midZ = (z1 + z2) * 0.5f;
+        float midD = z2 - z1;
+        addLocalBox(sink, 0f, cy, -midZ, Rot3.IDENTITY, 0f, 0f, 0f, 2f * z2, h, midD, argb, translucent);
+        addLocalBox(sink, 0f, cy, midZ, Rot3.IDENTITY, 0f, 0f, 0f, 2f * z2, h, midD, argb, translucent);
+        float outerZ = (z2 + r) * 0.5f;
+        float outerD = r - z2;
+        addLocalBox(sink, 0f, cy, -outerZ, Rot3.IDENTITY, 0f, 0f, 0f, 2f * z1, h, outerD, argb, translucent);
+        addLocalBox(sink, 0f, cy, outerZ, Rot3.IDENTITY, 0f, 0f, 0f, 2f * z1, h, outerD, argb, translucent);
+    }
+
+    /** Non-overlapping 3-box pixel disc for vessels (used by donabe base so leg check stays false). */
+    private static void addVesselDisc3(
+            Sink sink, float yBottom, float yTop, float radius, int argb, boolean translucent) {
+        float r = Math.max(0.01f, radius);
+        float cy = (yBottom + yTop) * 0.5f;
+        float h = Math.max(0.002f, yTop - yBottom);
+        addVoxelDiscLayer(sink, 0f, cy, 0f, Rot3.IDENTITY, 0f, r, r, h, argb, translucent);
+    }
+
+    /**
+     * Non-overlapping, flush 12-box stepped hollow pixel ring wall between rInner and rOuter
+     * (7 Z-bands matching {@link #addVesselDisc5} at 0.56 / 0.82 / 1.00).
+     */
+    private static void addVesselWallRing(
+            Sink sink, float yBottom, float yTop, float rInner, float rOuter, int argb, boolean translucent) {
+        float h = yTop - yBottom;
+        if (h <= 1e-5f) {
+            return;
         }
-    }
-
-    private static void addTopCap(Sink sink, float y, float r, int argb, boolean translucent) {
-        addCapFan(sink, 0f, 0f, y, Math.max(0.005f, r), argb, translucent, true);
-    }
-
-    private static void addBottomCap(Sink sink, float y, float r, int argb, boolean translucent) {
-        addCapFan(sink, 0f, 0f, y, Math.max(0.005f, r), argb, translucent, false);
-    }
-
-    private static void addCapFan(
-            Sink sink, float cx, float cz, float y, float radius, int argb, boolean translucent, boolean up) {
-        float[][] pts = octPoints(cx, cz, y, radius);
-        for (int i = 0; i < 8; i++) {
-            int j = (i + 1) % 8;
-            // Outward CCW fan triangles: up reads (center, pts[j], pts[i]), down the reverse.
-            if (up) {
-                sink.add(quad(
-                        cx, y, cz,
-                        pts[j][0], y, pts[j][2],
-                        pts[i][0], y, pts[i][2],
-                        pts[i][0], y, pts[i][2],
-                        0f, 1f, 0f, argb, translucent));
-            } else {
-                sink.add(quad(
-                        cx, y, cz,
-                        pts[i][0], y, pts[i][2],
-                        pts[j][0], y, pts[j][2],
-                        pts[j][0], y, pts[j][2],
-                        0f, -1f, 0f, argb, translucent));
+        float cy = (yBottom + yTop) * 0.5f;
+        float rOut = Math.max(0.02f, rOuter);
+        float rIn = Math.max(0.01f, Math.min(rInner, rOut - 0.015f));
+        float i56 = rIn * 0.56f;
+        float i82 = rIn * 0.82f;
+        float o56 = rOut * 0.56f;
+        float o82 = rOut * 0.82f;
+        // Z-bands 1 & 7: North / South caps, z in [-rOut, -rIn] and [+rIn, +rOut], x in [-o56, +o56].
+        float zMidCap = (rIn + rOut) * 0.5f;
+        float capD = rOut - rIn;
+        addLocalBox(sink, 0f, cy, -zMidCap, Rot3.IDENTITY, 0f, 0f, 0f, o56 * 2f, h, capD, argb, translucent);
+        addLocalBox(sink, 0f, cy, zMidCap, Rot3.IDENTITY, 0f, 0f, 0f, o56 * 2f, h, capD, argb, translucent);
+        // Z-bands 2 & 6: North / South outer step corners, z in [+-i82, +-rIn], x in [+-i56, +-o82].
+        float zMidOuter = (i82 + rIn) * 0.5f;
+        float dOuter = rIn - i82;
+        float xMidOuter = (i56 + o82) * 0.5f;
+        float wOuter = o82 - i56;
+        for (float sx : new float[] {-1f, 1f}) {
+            for (float sz : new float[] {-1f, 1f}) {
+                addLocalBox(
+                        sink, sx * xMidOuter, cy, sz * zMidOuter, Rot3.IDENTITY,
+                        0f, 0f, 0f, wOuter, h, dOuter, argb, translucent);
             }
         }
+        // Z-bands 3 & 5: Mid step corners, z in [+-i56, +-i82], x in [+-i82, +-rOut].
+        float zMidMid = (i56 + i82) * 0.5f;
+        float dMid = i82 - i56;
+        float xMidMid = (i82 + rOut) * 0.5f;
+        float wMid = rOut - i82;
+        for (float sx : new float[] {-1f, 1f}) {
+            for (float sz : new float[] {-1f, 1f}) {
+                addLocalBox(
+                        sink, sx * xMidMid, cy, sz * zMidMid, Rot3.IDENTITY,
+                        0f, 0f, 0f, wMid, h, dMid, argb, translucent);
+            }
+        }
+        // Z-band 4: West / East side walls, z in [-i56, +i56], x in [+-rIn, +-rOut].
+        float xMidSide = (rIn + rOut) * 0.5f;
+        float wSide = rOut - rIn;
+        addLocalBox(sink, -xMidSide, cy, 0f, Rot3.IDENTITY, 0f, 0f, 0f, wSide, h, i56 * 2f, argb, translucent);
+        addLocalBox(sink, xMidSide, cy, 0f, Rot3.IDENTITY, 0f, 0f, 0f, wSide, h, i56 * 2f, argb, translucent);
     }
 
-    private static float[][] octPoints(float cx, float cz, float y, float radius) {
-        float[][] pts = new float[8][3];
-        for (int i = 0; i < 8; i++) {
-            double a = OCT_OFFSET + i * (Math.PI / 4.0);
-            pts[i][0] = cx + (float) (Math.cos(a) * radius);
-            pts[i][1] = y;
-            pts[i][2] = cz + (float) (Math.sin(a) * radius);
-        }
-        return pts;
+    /** Package-private test entry point for verifying the 12-box wall ring geometry directly. */
+    static DishMesh buildVesselWallRingForTest(
+            float yBottom, float yTop, float rInner, float rOuter, int argb, boolean translucent) {
+        Sink sink = new Sink();
+        addVesselWallRing(sink, yBottom, yTop, rInner, rOuter, argb, translucent);
+        return sink.finish();
     }
 
     static int shade(int argb, float factor) {

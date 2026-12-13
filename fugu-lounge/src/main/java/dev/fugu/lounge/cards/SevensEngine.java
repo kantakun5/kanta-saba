@@ -26,6 +26,7 @@ public final class SevensEngine {
     private final int[] maxRank = new int[4];
     private final int[] passesUsed;
     private final boolean[] finishedSeat;
+    private final boolean[] forfeitedSeat;
     private final boolean[] burstedSeat;
     private final List<Integer> finishOrder = new ArrayList<>();
     private final List<Integer> burstOrder = new ArrayList<>();
@@ -45,6 +46,7 @@ public final class SevensEngine {
         this.hands = new ArrayList<>(n);
         this.passesUsed = new int[n];
         this.finishedSeat = new boolean[n];
+        this.forfeitedSeat = new boolean[n];
         this.burstedSeat = new boolean[n];
         for (int i = 0; i < n; i++) {
             this.hands.add(new ArrayList<>());
@@ -66,6 +68,7 @@ public final class SevensEngine {
         this.hands = new ArrayList<>(n);
         this.passesUsed = new int[n];
         this.finishedSeat = new boolean[n];
+        this.forfeitedSeat = new boolean[n];
         this.burstedSeat = new boolean[n];
         for (int i = 0; i < n; i++) {
             this.hands.add(new ArrayList<>(initialHands.get(i)));
@@ -156,6 +159,35 @@ public final class SevensEngine {
     public boolean isSeatFinished(int seat) {
         validateSeat(seat);
         return finishedSeat[seat];
+    }
+
+    public boolean isSeatForfeited(int seat) {
+        validateSeat(seat);
+        return forfeitedSeat[seat];
+    }
+
+    /** Mid-game forfeit: hand discarded, worst rank (burst order), out of turn rotation. */
+    public boolean eliminateOrForfeitSeat(int seat) {
+        validateSeat(seat);
+        if (finished || forfeitedSeat[seat] || finishedSeat[seat]) {
+            return false;
+        }
+        boolean wasCurrent = seat == currentSeat;
+        forfeitedSeat[seat] = true;
+        burstedSeat[seat] = true;
+        finishedSeat[seat] = true;
+        burstOrder.add(seat);
+        // Expand the whole hand onto the board first (same as burst) so no
+        // lane is permanently sealed by vanished cards.
+        for (PlayingCard card : new ArrayList<>(hands.get(seat))) {
+            placeOnBoardAndExpand(card);
+        }
+        hands.get(seat).clear();
+        lastEvent = players.get(seat).name() + " が棄権しました";
+        if (!checkGameOver() && wasCurrent) {
+            currentSeat = nextActiveSeat(seat);
+        }
+        return true;
     }
 
     public List<PlayingCard> hand(int seat) {

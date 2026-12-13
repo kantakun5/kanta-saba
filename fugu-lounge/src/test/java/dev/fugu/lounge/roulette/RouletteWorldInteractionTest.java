@@ -424,4 +424,406 @@ class RouletteWorldInteractionTest {
             assertEquals(barsBeforeAfterQuit + 1, alice.actionBars().size());
         }
     }
+
+    @Test
+    void idleAutoUnseatForceUnseatAndEntryRangeGate(@TempDir Path tempDir) throws Exception {
+        UUID aliceId = UUID.randomUUID();
+        UUID bobId = UUID.randomUUID();
+        InstallationRecord table = sampleRoulette("rl-idle", 10, 20);
+        StubPlayer alice = createStubPlayer(aliceId, "Alice", new Location(null, 10.5, 66.5, 22.0));
+        StubPlayer bob = createStubPlayer(bobId, "Bob", new Location(null, 10.5, 66.5, 22.0));
+
+        try (LoungeDatabase db = new LoungeDatabase(tempDir.resolve("roulette-idle.db"), 0)) {
+            RouletteManager manager = new RouletteManager(null, LoungeConfig.defaults(), db, stubLedger(), new Random(9L));
+            assertTrue(manager.seatOrOpen(alice.player(), table, true).ok());
+            assertTrue(manager.seatOrOpen(bob.player(), table, true).ok());
+
+            manager.tick(0L);
+            assertNotNull(manager.activeInstallIdForPlayer(aliceId));
+            manager.tick(119_999L);
+            assertNotNull(manager.activeInstallIdForPlayer(aliceId));
+            manager.tick(120_000L);
+            assertEquals(null, manager.activeInstallIdForPlayer(aliceId));
+            assertEquals(null, manager.activeInstallIdForPlayer(bobId));
+
+            // Force unseat: clean table succeeds, bet-locked table refuses.
+            assertTrue(manager.seatOrOpen(alice.player(), table, true).ok());
+            assertTrue(manager.forceUnseatNonLockedPlayers(table.id()));
+            assertEquals(null, manager.activeInstallIdForPlayer(aliceId));
+
+            assertTrue(manager.seatOrOpen(alice.player(), table, true).ok());
+            var runtime = manager.runtimeForInstall(table.id()).orElseThrow();
+            assertTrue(manager.placeBet(alice.player(), table.id(), "RED", 100L).ok());
+            assertFalse(manager.forceUnseatNonLockedPlayers(table.id()));
+            assertNotNull(manager.activeInstallIdForPlayer(aliceId));
+
+            assertTrue(RouletteManager.canEnterTable(LoungeConfig.defaults(), "world", "world", 12.0));
+            assertFalse(RouletteManager.canEnterTable(LoungeConfig.defaults(), "world", "world", 12.01));
+            assertFalse(RouletteManager.canEnterTable(LoungeConfig.defaults(), "fugu_raid_x", "fugu_raid_x", 1.0));
+            assertTrue(RouletteManager.shouldAutoUnseat(false, 0L, false, 0L, 120_000L, true, Double.NaN));
+            assertFalse(RouletteManager.shouldAutoUnseat(false, 1L, false, 0L, 999_999L, true, Double.NaN));
+        }
+    }
+
+    @Test
+    void farPlayerIsRejectedAtEntry(@TempDir Path tempDir) throws Exception {
+        UUID aliceId = UUID.randomUUID();
+        InstallationRecord table = sampleRoulette("rl-far", 10, 20);
+        StubPlayer far = createStubPlayer(aliceId, "Alice",
+                new Location(createStubWorld("world"), 200.0, 66.0, 200.0));
+
+        try (LoungeDatabase db = new LoungeDatabase(tempDir.resolve("roulette-far.db"), 0)) {
+            RouletteManager manager = new RouletteManager(null, LoungeConfig.defaults(), db, stubLedger(), new Random(4L));
+            var res = manager.seatOrOpen(far.player(), table, true);
+            assertFalse(res.ok());
+            assertEquals("TABLE_RANGE", res.eventKind());
+            assertEquals(null, manager.activeInstallIdForPlayer(aliceId));
+        }
+    }
+
+    @Test
+    void releaseLockedHoldsRollbackRecordsRealPlayerUuid(@TempDir Path tempDir) throws Exception {
+        UUID player = UUID.randomUUID();
+        UUID roundId = UUID.randomUUID();
+        Ledger failingReleaseLedger = new Ledger() {
+            @Override
+            public CompletableFuture<Long> getBalanceMinor(UUID playerId) {
+                return CompletableFuture.completedFuture(5_000_000L);
+            }
+
+            @Override
+            public CompletableFuture<Pay> sinkCharge(UUID opId, String step, UUID p, long minor) {
+                return CompletableFuture.completedFuture(Pay.good());
+            }
+
+            @Override
+            public CompletableFuture<Pay> sourceRefund(UUID opId, String step, UUID p, long minor) {
+                return CompletableFuture.completedFuture(Pay.good());
+            }
+
+            @Override
+            public CompletableFuture<Pay> holdFunds(UUID opId, String step, UUID from, UUID to, long minor) {
+                return CompletableFuture.completedFuture(Pay.good("h-1"));
+            }
+
+            @Override
+            public CompletableFuture<Pay> captureHold(UUID opId, String step, String holdOperationId) {
+                return CompletableFuture.completedFuture(Pay.good());
+            }
+
+            @Override
+            public CompletableFuture<Pay> releaseHold(UUID opId, String step, String holdOperationId) {
+                return CompletableFuture.completedFuture(Pay.bad(false));
+            }
+        };
+
+        try (LoungeDatabase db = new LoungeDatabase(tempDir.resolve("roulette-rollback.db"), 0)) {
+            RouletteManager manager = new RouletteManager(
+                    null, LoungeConfig.defaults(), db, failingReleaseLedger, new Random(6L));
+            Class<?> holdClass = Class.forName("dev.fugu.lounge.roulette.RouletteManager$ActiveHold");
+            var constructor = holdClass.getDeclaredConstructor(
+                    UUID.class, UUID.class, String.class, long.class, String.class);
+            constructor.setAccessible(true);
+            Object hold = constructor.newInstance(player, UUID.randomUUID(), "hold-rb-1", 10_000L, "2026-12-13");
+            var method = RouletteManager.class.getDeclaredMethod(
+                    "releaseLockedHoldsRollback", UUID.class, List.class);
+            method.setAccessible(true);
+            method.invoke(manager, roundId, List.of(hold));
+
+            long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(3);
+            while (db.listAllPendingOps().isEmpty() && System.nanoTime() < deadline) {
+                Thread.sleep(5L);
+            }
+            var ops = db.listAllPendingOps();
+            assertEquals(1, ops.size());
+            assertEquals(player, ops.get(0).playerUuid());
+            assertFalse(new UUID(0L, 0L).equals(ops.get(0).playerUuid()));
+        }
+    }
+
+    @Test
+    void participationRegistryTracksSeatAndForceUnseat(@TempDir Path tempDir) throws Exception {
+        UUID aliceId = UUID.randomUUID();
+        InstallationRecord table = sampleRoulette("rl-registry", 10, 20);
+        StubPlayer alice = createStubPlayer(aliceId, "Alice", new Location(null, 10.5, 66.5, 22.0));
+
+        try (LoungeDatabase db = new LoungeDatabase(tempDir.resolve("roulette-registry.db"), 0)) {
+            RouletteManager manager = new RouletteManager(null, LoungeConfig.defaults(), db, stubLedger(), new Random(8L));
+            dev.fugu.lounge.LoungeParticipationRegistry registry =
+                    new dev.fugu.lounge.LoungeParticipationRegistry();
+            manager.setParticipationRegistry(registry);
+
+            assertTrue(manager.seatOrOpen(alice.player(), table, true).ok());
+            var reservation = registry.reservationOf(aliceId).orElseThrow();
+            assertEquals(dev.fugu.lounge.LoungeParticipationRegistry.GameKind.ROULETTE, reservation.gameKind());
+            assertEquals(dev.fugu.lounge.LoungeParticipationRegistry.State.LOBBY_SEATED, reservation.state());
+            assertEquals(table.id(), reservation.installId());
+
+            assertTrue(manager.forceUnseatNonLockedPlayers(table.id()));
+            assertTrue(registry.reservationOf(aliceId).isEmpty());
+        }
+    }
+
+    @Test
+    void shutdownSettlesDecidedSpinWithoutBlanketReleaseRefund(@TempDir Path tempDir) throws Exception {
+        UUID aliceId = UUID.randomUUID();
+        InstallationRecord table = sampleRoulette("rl-shutdown", 10, 20);
+        StubPlayer alice = createStubPlayer(aliceId, "Alice", new Location(null, 10.5, 66.5, 22.0));
+        java.util.List<String> releaseSteps = new java.util.concurrent.CopyOnWriteArrayList<>();
+        java.util.concurrent.atomic.AtomicInteger captureCalls = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicInteger transferCalls = new java.util.concurrent.atomic.AtomicInteger();
+        Ledger ledger = new Ledger() {
+            @Override
+            public CompletableFuture<Long> getBalanceMinor(UUID playerId) {
+                return CompletableFuture.completedFuture(5_000_000L);
+            }
+
+            @Override
+            public CompletableFuture<Pay> sinkCharge(UUID opId, String step, UUID player, long minor) {
+                return CompletableFuture.completedFuture(Pay.good());
+            }
+
+            @Override
+            public CompletableFuture<Pay> sourceRefund(UUID opId, String step, UUID player, long minor) {
+                return CompletableFuture.completedFuture(Pay.good());
+            }
+
+            @Override
+            public CompletableFuture<Pay> holdFunds(UUID opId, String step, UUID from, UUID to, long minor) {
+                return CompletableFuture.completedFuture(Pay.good("hold-" + opId));
+            }
+
+            @Override
+            public CompletableFuture<Pay> captureHold(UUID opId, String step, String holdOperationId) {
+                captureCalls.incrementAndGet();
+                return CompletableFuture.completedFuture(Pay.good(holdOperationId));
+            }
+
+            @Override
+            public CompletableFuture<Pay> releaseHold(UUID opId, String step, String holdOperationId) {
+                releaseSteps.add(step);
+                return CompletableFuture.completedFuture(Pay.good(holdOperationId));
+            }
+
+            @Override
+            public CompletableFuture<Pay> transfer(UUID opId, String step, UUID from, UUID to, long minor, String reason) {
+                transferCalls.incrementAndGet();
+                return CompletableFuture.completedFuture(Pay.good("tx-1"));
+            }
+        };
+
+        try (LoungeDatabase db = new LoungeDatabase(tempDir.resolve("roulette-shutdown.db"), 0)) {
+            db.completeStartupRecovery();
+            RouletteManager manager = new RouletteManager(null, LoungeConfig.defaults(), db, ledger, new Random(42L));
+            assertTrue(manager.seatOrOpen(alice.player(), table, false).ok());
+            var runtime = manager.runtimeForInstall(table.id()).orElseThrow();
+            assertTrue(manager.placeBet(alice.player(), table.id(), "RED", 100L).ok());
+            assertTrue(manager.spin(alice.player(), table.id()).ok());
+            assertEquals(Phase.SPINNING, runtime.engine().phase());
+            assertFalse(runtime.engine().seats().isEmpty());
+
+            manager.shutdown();
+            assertTrue(releaseSteps.stream().noneMatch(step -> step.startsWith("rl-shut")),
+                    "decided spin must not be blanket-refunded, releases=" + releaseSteps);
+            assertTrue(captureCalls.get() > 0 || transferCalls.get() > 0
+                    || releaseSteps.stream().anyMatch(step -> step.startsWith("rl-rel")),
+                    "decided spin settlement should have run");
+        }
+    }
+
+    @Test
+    void settlementPendingSurvivesCompleteSpinUntilSettlementCompletes(@TempDir Path tempDir) throws Exception {
+        UUID aliceId = UUID.randomUUID();
+        InstallationRecord table = sampleRoulette("rl-settle-guard", 10, 20);
+        StubPlayer alice = createStubPlayer(aliceId, "Alice", new Location(null, 10.5, 66.5, 22.0));
+        CompletableFuture<Void> settleGate = new CompletableFuture<>();
+        Ledger gatedLedger = new Ledger() {
+            @Override
+            public CompletableFuture<Long> getBalanceMinor(UUID playerId) {
+                return CompletableFuture.completedFuture(5_000_000L);
+            }
+
+            @Override
+            public CompletableFuture<Pay> sinkCharge(UUID opId, String step, UUID player, long minor) {
+                return CompletableFuture.completedFuture(Pay.good());
+            }
+
+            @Override
+            public CompletableFuture<Pay> sourceRefund(UUID opId, String step, UUID player, long minor) {
+                return CompletableFuture.completedFuture(Pay.good());
+            }
+
+            @Override
+            public CompletableFuture<Pay> holdFunds(UUID opId, String step, UUID from, UUID to, long minor) {
+                return CompletableFuture.completedFuture(Pay.good("hold-" + opId));
+            }
+
+            @Override
+            public CompletableFuture<Pay> captureHold(UUID opId, String step, String holdOperationId) {
+                return settleGate.thenApply(v -> Pay.good(holdOperationId));
+            }
+
+            @Override
+            public CompletableFuture<Pay> releaseHold(UUID opId, String step, String holdOperationId) {
+                return settleGate.thenApply(v -> Pay.good(holdOperationId));
+            }
+
+            @Override
+            public CompletableFuture<Pay> transfer(UUID opId, String step, UUID from, UUID to, long minor, String reason) {
+                return settleGate.thenApply(v -> Pay.good("tx-1"));
+            }
+        };
+
+        try (LoungeDatabase db = new LoungeDatabase(tempDir.resolve("roulette-settle-guard.db"), 0)) {
+            db.completeStartupRecovery();
+            dev.fugu.lounge.LoungeParticipationRegistry registry =
+                    new dev.fugu.lounge.LoungeParticipationRegistry();
+            RouletteManager manager = new RouletteManager(null, LoungeConfig.defaults(), db, gatedLedger, new Random(21L));
+            manager.setParticipationRegistry(registry);
+
+            assertTrue(manager.seatOrOpen(alice.player(), table, false).ok());
+            var runtime = manager.runtimeForInstall(table.id()).orElseThrow();
+            assertTrue(manager.placeBet(alice.player(), table.id(), "RED", 100L).ok());
+            assertTrue(manager.spin(alice.player(), table.id()).ok());
+            int totalTicks = runtime.spinTotalTicks();
+            for (int i = 0; i < totalTicks; i++) {
+                manager.tick();
+            }
+            // completeSpin ran and kicked off gated settlement: reservation must stay pending.
+            var during = registry.reservationOf(aliceId).orElseThrow();
+            assertEquals(dev.fugu.lounge.LoungeParticipationRegistry.State.SETTLEMENT_PENDING, during.state());
+
+            settleGate.complete(null);
+            var after = registry.reservationOf(aliceId).orElseThrow();
+            assertEquals(dev.fugu.lounge.LoungeParticipationRegistry.State.LOBBY_SEATED, after.state());
+        }
+    }
+
+    @Test
+    void tableFullSeatFailureRollsBackReservation(@TempDir Path tempDir) throws Exception {
+        InstallationRecord table = sampleRoulette("rl-full", 10, 20);
+
+        try (LoungeDatabase db = new LoungeDatabase(tempDir.resolve("roulette-full.db"), 0)) {
+            db.completeStartupRecovery();
+            dev.fugu.lounge.LoungeParticipationRegistry registry =
+                    new dev.fugu.lounge.LoungeParticipationRegistry();
+            RouletteManager manager = new RouletteManager(null, LoungeConfig.defaults(), db, stubLedger(), new Random(13L));
+            manager.setParticipationRegistry(registry);
+
+            for (int i = 0; i < 6; i++) {
+                UUID pid = UUID.randomUUID();
+                StubPlayer seated = createStubPlayer(pid, "P" + i, new Location(null, 10.5, 66.5, 22.0));
+                assertTrue(manager.seatOrOpen(seated.player(), table, true).ok(), "seat " + i);
+            }
+            UUID seventhId = UUID.randomUUID();
+            StubPlayer seventh = createStubPlayer(seventhId, "Seven", new Location(null, 10.5, 66.5, 22.0));
+            var failed = manager.seatOrOpen(seventh.player(), table, true);
+            assertFalse(failed.ok());
+            assertTrue(registry.reservationOf(seventhId).isEmpty(),
+                    "fresh reservation must roll back on TABLE_FULL, got " + failed.eventKind());
+            assertTrue(registry.tryReserve(seventhId,
+                    dev.fugu.lounge.LoungeParticipationRegistry.GameKind.POKER, "other-table", null,
+                    dev.fugu.lounge.LoungeParticipationRegistry.State.LOBBY_SEATED, 1000L).isPresent());
+        }
+    }
+
+    @Test
+    void settlingPlayerUnseatAndQuitKeepPendingUntilSettlementCompletes(@TempDir Path tempDir) throws Exception {
+        UUID aliceId = UUID.randomUUID();
+        InstallationRecord table = sampleRoulette("rl-settle-unseat", 10, 20);
+        StubPlayer alice = createStubPlayer(aliceId, "Alice", new Location(null, 10.5, 66.5, 22.0));
+        CompletableFuture<Void> settleGate = new CompletableFuture<>();
+        Ledger gatedLedger = new Ledger() {
+            @Override
+            public CompletableFuture<Long> getBalanceMinor(UUID playerId) {
+                return CompletableFuture.completedFuture(5_000_000L);
+            }
+
+            @Override
+            public CompletableFuture<Pay> sinkCharge(UUID opId, String step, UUID player, long minor) {
+                return CompletableFuture.completedFuture(Pay.good());
+            }
+
+            @Override
+            public CompletableFuture<Pay> sourceRefund(UUID opId, String step, UUID player, long minor) {
+                return CompletableFuture.completedFuture(Pay.good());
+            }
+
+            @Override
+            public CompletableFuture<Pay> holdFunds(UUID opId, String step, UUID from, UUID to, long minor) {
+                return CompletableFuture.completedFuture(Pay.good("hold-" + opId));
+            }
+
+            @Override
+            public CompletableFuture<Pay> captureHold(UUID opId, String step, String holdOperationId) {
+                return settleGate.thenApply(v -> Pay.good(holdOperationId));
+            }
+
+            @Override
+            public CompletableFuture<Pay> releaseHold(UUID opId, String step, String holdOperationId) {
+                return settleGate.thenApply(v -> Pay.good(holdOperationId));
+            }
+
+            @Override
+            public CompletableFuture<Pay> transfer(UUID opId, String step, UUID from, UUID to, long minor, String reason) {
+                return settleGate.thenApply(v -> Pay.good("tx-1"));
+            }
+        };
+
+        try (LoungeDatabase db = new LoungeDatabase(tempDir.resolve("roulette-settle-unseat.db"), 0)) {
+            db.completeStartupRecovery();
+            dev.fugu.lounge.LoungeParticipationRegistry registry =
+                    new dev.fugu.lounge.LoungeParticipationRegistry();
+            RouletteManager manager = new RouletteManager(null, LoungeConfig.defaults(), db, gatedLedger, new Random(23L));
+            manager.setParticipationRegistry(registry);
+
+            assertTrue(manager.seatOrOpen(alice.player(), table, false).ok());
+            var runtime = manager.runtimeForInstall(table.id()).orElseThrow();
+            assertTrue(manager.placeBet(alice.player(), table.id(), "RED", 100L).ok());
+            assertTrue(manager.spin(alice.player(), table.id()).ok());
+            int totalTicks = runtime.spinTotalTicks();
+            for (int i = 0; i < totalTicks; i++) {
+                manager.tick();
+            }
+            var during = registry.reservationOf(aliceId).orElseThrow();
+            assertEquals(dev.fugu.lounge.LoungeParticipationRegistry.State.SETTLEMENT_PENDING, during.state());
+
+            // Leaving / disconnecting mid-settlement must not destroy the pending reservation.
+            manager.unseatPlayer(alice.player(), table.id());
+            assertEquals(dev.fugu.lounge.LoungeParticipationRegistry.State.SETTLEMENT_PENDING,
+                    registry.reservationOf(aliceId).orElseThrow().state());
+            manager.handlePlayerQuit(aliceId);
+            assertEquals(dev.fugu.lounge.LoungeParticipationRegistry.State.SETTLEMENT_PENDING,
+                    registry.reservationOf(aliceId).orElseThrow().state());
+
+            settleGate.complete(null);
+            assertTrue(registry.reservationOf(aliceId).isEmpty());
+        }
+    }
+
+    @Test
+    void seatedPlayerFarAwayCannotOperate(@TempDir Path tempDir) throws Exception {
+        UUID aliceId = UUID.randomUUID();
+        InstallationRecord table = sampleRoulette("rl-far-ops", 10, 20);
+        Location loc = new Location(createStubWorld("world"), 10.5, 66.5, 22.0);
+        StubPlayer alice = createStubPlayer(aliceId, "Alice", loc);
+
+        try (LoungeDatabase db = new LoungeDatabase(tempDir.resolve("roulette-far-ops.db"), 0)) {
+            db.completeStartupRecovery();
+            RouletteManager manager = new RouletteManager(null, LoungeConfig.defaults(), db, stubLedger(), new Random(29L));
+            assertTrue(manager.seatOrOpen(alice.player(), table, true).ok());
+
+            loc.setX(200.0);
+            loc.setZ(200.0);
+            var bet = manager.placeBet(alice.player(), table.id(), "RED", 100L);
+            assertFalse(bet.ok());
+            assertEquals("TABLE_RANGE", bet.eventKind());
+            var spin = manager.spin(alice.player(), table.id());
+            assertFalse(spin.ok());
+            assertEquals("TABLE_RANGE", spin.eventKind());
+            var mode = manager.setMode(alice.player(), table.id(), false);
+            assertFalse(mode.ok());
+            assertEquals("TABLE_RANGE", mode.eventKind());
+        }
+    }
 }

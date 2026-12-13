@@ -123,7 +123,7 @@ public final class BlackjackTableVisuals {
         if (world == null) {
             return;
         }
-        despawnWorldEntities(world, installId);
+        despawnWorldEntities(world, installId, tableCenterLocation(world));
         clearTrackedRefs();
 
         BlockPos origin = record.origin();
@@ -223,8 +223,13 @@ public final class BlackjackTableVisuals {
 
         World world = Bukkit.getServer() == null ? null : Bukkit.getWorld(record.world());
         if (world != null) {
-            despawnWorldEntities(world, installId);
+            despawnWorldEntities(world, installId, tableCenterLocation(world));
         }
+    }
+
+    private Location tableCenterLocation(World world) {
+        Vec3 center = BlackjackWorldGeometry.tableCenter(record.origin(), record.facing());
+        return new Location(world, center.x(), center.y(), center.z());
     }
 
     public void setStatus(Component text) {
@@ -603,11 +608,14 @@ public final class BlackjackTableVisuals {
         return block.getType().isAir() || block.isPassable();
     }
 
-    public static void despawnWorldEntities(World world, String installId) {
-        if (world == null || installId == null) {
+    public static void despawnWorldEntities(World world, String installId, Location center) {
+        if (world == null || installId == null || center == null) {
             return;
         }
-        for (Entity entity : world.getEntitiesByClasses(ItemDisplay.class, TextDisplay.class, Interaction.class)) {
+        for (Entity entity : world.getNearbyEntities(center, 6.0, 5.0, 6.0)) {
+            if (!(entity instanceof ItemDisplay || entity instanceof TextDisplay || entity instanceof Interaction)) {
+                continue;
+            }
             PersistentDataContainer pdc = entity.getPersistentDataContainer();
             Byte marker = pdc.get(BilliardTableVisuals.KEY_ENTITY_MARKER, PersistentDataType.BYTE);
             String ownerInstall = pdc.get(BilliardTableVisuals.KEY_INSTALL_ID, PersistentDataType.STRING);

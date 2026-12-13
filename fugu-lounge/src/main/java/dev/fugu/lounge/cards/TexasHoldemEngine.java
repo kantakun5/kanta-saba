@@ -5,6 +5,7 @@ import dev.fugu.lounge.cards.CardModels.PlayingCard;
 import dev.fugu.lounge.cards.CardModels.Rank;
 import dev.fugu.lounge.cards.CardModels.SeatPlayer;
 import dev.fugu.lounge.cards.CardModels.Suit;
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -266,6 +267,8 @@ public final class TexasHoldemEngine {
     private final long[] chips;
     private final boolean[] eliminated;
     private final boolean[] satOut;
+    private final boolean[] cashedOut;
+    private final long[] cashOutChipsBySeat;
     private final List<List<PlayingCard>> holeCards;
     private final boolean[] folded;
     private final boolean[] allIn;
@@ -290,6 +293,8 @@ public final class TexasHoldemEngine {
     private long currentHighestBet = 0;
     private long minRaiseIncrement;
     private int matchWinnerSeat = -1;
+    private long currentSmallBlind;
+    private long currentBigBlind;
     private String lastEvent = "";
     private List<PlayingCard> nextFixedDeckForTest = null;
 
@@ -311,6 +316,10 @@ public final class TexasHoldemEngine {
         Arrays.fill(this.chips, config.startingChips());
         this.eliminated = new boolean[n];
         this.satOut = new boolean[n];
+        this.cashedOut = new boolean[n];
+        this.cashOutChipsBySeat = new long[n];
+        this.currentSmallBlind = config.smallBlind();
+        this.currentBigBlind = config.bigBlind();
         this.holeCards = new ArrayList<>(n);
         for (int i = 0; i < n; i++) {
             this.holeCards.add(new ArrayList<>(2));
@@ -340,6 +349,10 @@ public final class TexasHoldemEngine {
         Arrays.fill(this.chips, config.startingChips());
         this.eliminated = new boolean[n];
         this.satOut = new boolean[n];
+        this.cashedOut = new boolean[n];
+        this.cashOutChipsBySeat = new long[n];
+        this.currentSmallBlind = config.smallBlind();
+        this.currentBigBlind = config.bigBlind();
         this.holeCards = new ArrayList<>(n);
         for (int i = 0; i < n; i++) {
             this.holeCards.add(new ArrayList<>(2));
@@ -557,6 +570,89 @@ public final class TexasHoldemEngine {
         lastEvent = "キャッシュアウトで試合終了";
     }
 
+    public long currentSmallBlind() {
+        return currentSmallBlind;
+    }
+
+    public long currentBigBlind() {
+        return currentBigBlind;
+    }
+
+    public boolean isCashedOut(int seat) {
+        validateSeat(seat);
+        return cashedOut[seat];
+    }
+
+    public long cashOutChips(int seat) {
+        validateSeat(seat);
+        return cashOutChipsBySeat[seat];
+    }
+
+    /** Total chips still at the table (seats that have not sat out / cashed out). */
+    public long remainingChipTotal() {
+        long sum = 0L;
+        for (int i = 0; i < players.size(); i++) {
+            if (!satOut[i]) {
+                sum += Math.max(0L, chips[i]);
+            }
+        }
+        return sum;
+    }
+
+    /**
+     * Personal cash-out during HAND_OVER (B-228a [G8-M43-06]): the seat leaves
+     * with its current stack, is removed from blinds/dealing/pots forever,
+     * and the remaining pool stays at the table. When at most one seated
+     * player remains the match ends and the survivor keeps the table pool.
+     * Chip conservation: sum(cashOutChips) + remainingChipTotal() is invariant.
+     *
+     * @return the chip amount cashed out for this seat
+     */
+    public long cashOutSeat(int seat) {
+        validateSeat(seat);
+        if (phase != Phase.HAND_OVER) {
+            throw new IllegalStateException("Personal cash-out is only available during HAND_OVER");
+        }
+        if (cashedOut[seat] || satOut[seat]) {
+            throw new IllegalStateException("Seat " + seat + " has already left the table");
+        }
+        long amount = Math.max(0L, chips[seat]);
+        chips[seat] = 0L;
+        cashedOut[seat] = true;
+        cashOutChipsBySeat[seat] = amount;
+        satOut[seat] = true;
+        folded[seat] = true;
+        lastEvent = players.get(seat).name() + " がキャッシュアウト（" + amount + " chips）";
+
+        int remaining = 0;
+        int survivor = -1;
+        for (int i = 0; i < players.size(); i++) {
+            if (!satOut[i] && chips[i] > 0) {
+                remaining++;
+                survivor = i;
+            }
+        }
+        if (remaining <= 1) {
+            phase = Phase.MATCH_OVER;
+            matchWinnerSeat = remaining == 1 ? survivor : seat;
+        }
+        return amount;
+    }
+
+    /**
+     * Exact proportional split helper (also used by CardGameSession):
+     * floor(poolMinor * seatChips / remainingTotalChips) via BigInteger.
+     */
+    public static long proportionalShareMinor(long poolMinor, long seatChips, long remainingTotalChips) {
+        if (poolMinor <= 0L || seatChips <= 0L || remainingTotalChips <= 0L) {
+            return 0L;
+        }
+        return BigInteger.valueOf(poolMinor)
+                .multiply(BigInteger.valueOf(seatChips))
+                .divide(BigInteger.valueOf(remainingTotalChips))
+                .longValueExact();
+    }
+
     public boolean forceFoldSeat(int seat) {
         validateSeat(seat);
         if (phase == Phase.MATCH_OVER) {
@@ -654,6 +750,14 @@ public final class TexasHoldemEngine {
         }
 
         handNumber++;
+        // Blind escalation every 5 hands (hands 6, 11, 16, ...): x1.5, capped 200/400.
+        if (handNumber > 1 && (handNumber - 1) % 5 == 0) {
+            currentSmallBlind = Math.min(200L, (currentSmallBlind * 3L) / 2L);
+            currentBigBlind = Math.min(400L, (currentBigBlind * 3L) / 2L);
+            if (currentBigBlind < currentSmallBlind) {
+                currentBigBlind = currentSmallBlind;
+            }
+        }
         if (rotateButton) {
             dealerSeat = nextNonEliminatedSeat(dealerSeat);
         } else if (eliminated[dealerSeat]) {
@@ -691,10 +795,10 @@ public final class TexasHoldemEngine {
         street = Street.PRE_FLOP;
         phase = Phase.BETTING;
         currentHighestBet = 0;
-        minRaiseIncrement = config.bigBlind();
+        minRaiseIncrement = currentBigBlind;
 
-        postBlind(smallBlindSeat, config.smallBlind());
-        postBlind(bigBlindSeat, config.bigBlind());
+        postBlind(smallBlindSeat, currentSmallBlind);
+        postBlind(bigBlindSeat, currentBigBlind);
         currentHighestBet = Math.max(streetBet[smallBlindSeat], streetBet[bigBlindSeat]);
 
         int firstCandidate = (activePlayers == 2) ? smallBlindSeat : nextNonEliminatedSeat(bigBlindSeat);
@@ -897,7 +1001,7 @@ public final class TexasHoldemEngine {
             canRaiseThisStreet[i] = !eliminated[i] && !folded[i] && !allIn[i];
         }
         currentHighestBet = 0;
-        minRaiseIncrement = config.bigBlind();
+        minRaiseIncrement = currentBigBlind;
         currentSeat = findActionableSeatFrom(dealerSeat, false);
         lastEvent = street.name() + " が開かれました";
         if (currentSeat == -1) {
@@ -1093,7 +1197,7 @@ public final class TexasHoldemEngine {
         if (min >= max) {
             return max;
         }
-        long desired = currentHighestBet + Math.max(config.bigBlind(), Math.round(pot * (0.4 + strength * 0.5)));
+        long desired = currentHighestBet + Math.max(currentBigBlind, Math.round(pot * (0.4 + strength * 0.5)));
         long clamped = Math.max(min, Math.min(max, desired));
         // Round down to whole chips, never below min
         return Math.max(min, clamped);

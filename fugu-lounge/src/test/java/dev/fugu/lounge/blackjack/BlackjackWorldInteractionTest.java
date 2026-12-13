@@ -45,6 +45,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import org.bukkit.GameMode;
+import org.bukkit.Location;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
@@ -69,6 +70,7 @@ class BlackjackWorldInteractionTest {
         final Set<String> failCaptureAsMissing = new HashSet<>();
         boolean failAllReleases = false;
         Consumer<String> onHoldCreated;
+        CompletableFuture<Void> settleGate;
 
         @Override
         public CompletableFuture<Long> getBalanceMinor(UUID playerId) {
@@ -106,6 +108,9 @@ class BlackjackWorldInteractionTest {
 
         @Override
         public CompletableFuture<Pay> captureHold(UUID opId, String step, String holdOperationId) {
+            if (settleGate != null && !settleGate.isDone()) {
+                return settleGate.thenCompose(v -> captureHold(opId, step, holdOperationId));
+            }
             captureCalls.incrementAndGet();
             if (failCaptureWithUnknown.contains(holdOperationId)) {
                 return CompletableFuture.completedFuture(Pay.bad(FuguErrorCode.COMMIT_UNKNOWN));
@@ -132,6 +137,9 @@ class BlackjackWorldInteractionTest {
 
         @Override
         public CompletableFuture<Pay> releaseHold(UUID opId, String step, String holdOperationId) {
+            if (settleGate != null && !settleGate.isDone()) {
+                return settleGate.thenCompose(v -> releaseHold(opId, step, holdOperationId));
+            }
             releaseCalls.incrementAndGet();
             releaseKeys.add(opId + ":" + step);
             if (failAllReleases) {
@@ -155,6 +163,9 @@ class BlackjackWorldInteractionTest {
         @Override
         public CompletableFuture<Pay> transfer(
                 UUID opId, String step, UUID from, UUID to, long minor, String reason) {
+            if (settleGate != null && !settleGate.isDone()) {
+                return settleGate.thenCompose(v -> transfer(opId, step, from, to, minor, reason));
+            }
             transferCalls.incrementAndGet();
             transferReasons.add(reason);
             long bal = balances.getOrDefault(from, 0L);
@@ -676,6 +687,318 @@ class BlackjackWorldInteractionTest {
                 assertEquals("HOLD_IN_FLIGHT", mgr.surrender(bob, table2.id()).eventKind());
             };
             assertTrue(mgr.doubleDown(bob, table2.id()).ok());
+        }
+    }
+
+    private static Player stubPlayerAt(UUID uuid, String name, Location location) {
+        return (Player) Proxy.newProxyInstance(
+                Player.class.getClassLoader(),
+                new Class<?>[] {Player.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getUniqueId" -> uuid;
+                    case "getName" -> name;
+                    case "isOnline" -> true;
+                    case "isDead" -> false;
+                    case "getGameMode" -> GameMode.SURVIVAL;
+                    case "getLocation", "getEyeLocation" -> location;
+                    case "getWorld" -> location == null ? null : location.getWorld();
+                    case "sendActionBar", "sendMessage", "playSound" -> null;
+                    case "equals" -> proxy == args[0];
+                    case "hashCode" -> uuid.hashCode();
+                    case "toString" -> "StubPlayerAt(" + name + ")";
+                    default -> null;
+                });
+    }
+
+    private static org.bukkit.World stubWorld(String name) {
+        return (org.bukkit.World) Proxy.newProxyInstance(
+                org.bukkit.World.class.getClassLoader(),
+                new Class<?>[] {org.bukkit.World.class},
+                (w, method, args) -> switch (method.getName()) {
+                    case "getName" -> name;
+                    case "equals" -> args != null && args.length == 1 && w == args[0];
+                    case "hashCode" -> name.hashCode();
+                    case "toString" -> "StubWorld[" + name + "]";
+                    default -> null;
+                });
+    }
+
+    @Test
+    void idleAutoUnseatAfter120SecondsAndForceUnseatGuards(@TempDir Path tempDir) throws Exception {
+        UUID aliceId = UUID.randomUUID();
+        Player alice = stubPlayer(aliceId, "Alice");
+        InstallationRecord table = sampleTable(aliceId);
+        InMemoryLedger ledger = new InMemoryLedger();
+
+        try (LoungeDatabase db = new LoungeDatabase(tempDir.resolve("bj-idle.db"), 0)) {
+            BlackjackManager mgr = new BlackjackManager(null, LoungeConfig.defaults(), db, ledger, new Random(7L));
+            assertTrue(mgr.betOnSeat(alice, table, 0, 100L).ok());
+            assertTrue(mgr.isPlayerInMatch(aliceId));
+            // Staged bet blocks administrative unseat.
+            assertFalse(mgr.forceUnseatNonLockedPlayers(table.id()));
+            assertTrue(mgr.isPlayerInMatch(aliceId));
+
+            assertTrue(mgr.undoOrRebet(alice, table).ok());
+            mgr.tick(0L);
+            assertTrue(mgr.isPlayerInMatch(aliceId));
+            mgr.tick(119_999L);
+            assertTrue(mgr.isPlayerInMatch(aliceId));
+            mgr.tick(120_000L);
+            assertFalse(mgr.isPlayerInMatch(aliceId));
+
+            // Re-seat, unbet, then administrative unseat succeeds.
+            assertTrue(mgr.betOnSeat(alice, table, 0, 100L).ok());
+            assertTrue(mgr.undoOrRebet(alice, table).ok());
+            assertTrue(mgr.forceUnseatNonLockedPlayers(table.id()));
+            assertFalse(mgr.isPlayerInMatch(aliceId));
+
+            // Locked round blocks administrative unseat.
+            assertTrue(mgr.betOnSeat(alice, table, 0, 100L).ok());
+            assertTrue(mgr.dealOrReady(alice, table.id()).ok());
+            assertFalse(mgr.forceUnseatNonLockedPlayers(table.id()));
+        }
+    }
+
+    @Test
+    void entryDistanceGateUsesTableRange(@TempDir Path tempDir) throws Exception {
+        UUID aliceId = UUID.randomUUID();
+        InstallationRecord table = sampleTable(aliceId);
+        Player farAlice = stubPlayerAt(aliceId, "Alice",
+                new Location(stubWorld("world"), 200.0, 64.0, 200.0));
+        UUID nearBobId = UUID.randomUUID();
+        Player nearBob = stubPlayerAt(nearBobId, "Bob",
+                new Location(stubWorld("world"), 10.5, 64.0, 20.5));
+        InMemoryLedger ledger = new InMemoryLedger();
+
+        try (LoungeDatabase db = new LoungeDatabase(tempDir.resolve("bj-range.db"), 0)) {
+            BlackjackManager mgr = new BlackjackManager(null, LoungeConfig.defaults(), db, ledger, new Random(3L));
+            assertEquals("TABLE_RANGE", mgr.betOnSeat(farAlice, table, 0, 100L).eventKind());
+            assertTrue(mgr.betOnSeat(nearBob, table, 0, 100L).ok());
+
+            assertTrue(BlackjackManager.canEnterTable(LoungeConfig.defaults(), "world", "world", 12.0));
+            assertFalse(BlackjackManager.canEnterTable(LoungeConfig.defaults(), "world", "world", 12.01));
+            assertFalse(BlackjackManager.canEnterTable(LoungeConfig.defaults(), "fugu_raid_x", "fugu_raid_x", 1.0));
+            assertFalse(BlackjackManager.canEnterTable(LoungeConfig.defaults(), "world", "other", 1.0));
+            assertTrue(BlackjackManager.shouldAutoUnseat(false, 0L, false, 0L, 120_000L, true, Double.NaN));
+            assertFalse(BlackjackManager.shouldAutoUnseat(false, 0L, false, 0L, 119_999L, true, Double.NaN));
+            assertFalse(BlackjackManager.shouldAutoUnseat(true, 0L, false, 0L, 999_999L, true, Double.NaN));
+            assertTrue(BlackjackManager.shouldAutoUnseat(false, 0L, false, -1L, 5_000L, false, Double.NaN));
+        }
+    }
+
+    @Test
+    void quitReleasesPracticeAndChipSelectionCaches(@TempDir Path tempDir) throws Exception {
+        UUID aliceId = UUID.randomUUID();
+        Player alice = stubPlayer(aliceId, "Alice");
+        InMemoryLedger ledger = new InMemoryLedger();
+
+        try (LoungeDatabase db = new LoungeDatabase(tempDir.resolve("bj-quit.db"), 0)) {
+            BlackjackManager mgr = new BlackjackManager(null, LoungeConfig.defaults(), db, ledger, new Random(5L));
+            assertEquals(100L, mgr.selectedChipCoins(aliceId));
+            mgr.cycleChipDenomination(alice);
+            mgr.cycleChipDenomination(alice);
+            assertEquals(1_000L, mgr.selectedChipCoins(aliceId));
+            mgr.handlePlayerQuit(aliceId);
+            assertEquals(100L, mgr.selectedChipCoins(aliceId));
+        }
+    }
+
+    @Test
+    void participationRegistryTracksSeatAndForceUnseat(@TempDir Path tempDir) throws Exception {
+        UUID aliceId = UUID.randomUUID();
+        Player alice = stubPlayer(aliceId, "Alice");
+        InstallationRecord table = sampleTable(aliceId);
+        InMemoryLedger ledger = new InMemoryLedger();
+
+        try (LoungeDatabase db = new LoungeDatabase(tempDir.resolve("bj-registry.db"), 0)) {
+            BlackjackManager mgr = new BlackjackManager(null, LoungeConfig.defaults(), db, ledger, new Random(11L));
+            dev.fugu.lounge.LoungeParticipationRegistry registry =
+                    new dev.fugu.lounge.LoungeParticipationRegistry();
+            mgr.setParticipationRegistry(registry);
+
+            assertTrue(mgr.betOnSeat(alice, table, 0, 100L).ok());
+            var reservation = registry.reservationOf(aliceId).orElseThrow();
+            assertEquals(dev.fugu.lounge.LoungeParticipationRegistry.GameKind.BLACKJACK, reservation.gameKind());
+            assertEquals(dev.fugu.lounge.LoungeParticipationRegistry.State.LOBBY_SEATED, reservation.state());
+            assertEquals(table.id(), reservation.installId());
+
+            assertTrue(mgr.undoOrRebet(alice, table).ok());
+            assertTrue(mgr.forceUnseatNonLockedPlayers(table.id()));
+            assertTrue(registry.reservationOf(aliceId).isEmpty());
+        }
+    }
+
+    @Test
+    void shutdownSettlesDecidedDealerDrawingRoundWithoutBlanketRefund(@TempDir Path tempDir) throws Exception {
+        UUID bobId = UUID.randomUUID();
+        Player bob = stubPlayer(bobId, "Bob");
+        InstallationRecord table2 = new InstallationRecord(
+                "bj-table-shutdown", LoungeType.BLACKJACK_TABLE, bobId, "world", 30, 64, 20,
+                Facing.NORTH, FeltTheme.GREEN, true, 1_000L, 1_000L);
+        InMemoryLedger ledger = new InMemoryLedger();
+        ledger.balances.put(bobId, 2_000_000L);
+        ledger.balances.put(LoungeConfig.DEFAULT_BLACKJACK_TREASURY_UUID, 100_000_000L);
+        List<BlackjackCard> shoe = List.of(
+                new BlackjackCard(Suit.HEARTS, Rank.SIX),
+                new BlackjackCard(Suit.CLUBS, Rank.SIX),
+                new BlackjackCard(Suit.DIAMONDS, Rank.TEN),
+                new BlackjackCard(Suit.SPADES, Rank.TEN),
+                new BlackjackCard(Suit.HEARTS, Rank.TEN),
+                new BlackjackCard(Suit.CLUBS, Rank.TEN));
+
+        try (LoungeDatabase db = new LoungeDatabase(tempDir.resolve("bj-shutdown.db"), 0)) {
+            BlackjackManager mgr = new BlackjackManager(null, LoungeConfig.defaults(), db, ledger, new Random(31L));
+            TableRuntime rt = mgr.registerCustomEngineForTest(table2, new BlackjackTableEngine(shoe));
+            assertTrue(mgr.betOnSeat(bob, table2, 0, 100L).ok());
+            assertTrue(mgr.setPracticeMode(bob, table2, false).ok());
+            assertTrue(mgr.betOnSeat(bob, table2, 0, 1_000L).ok());
+            assertTrue(mgr.dealOrReady(bob, table2.id()).ok());
+            for (int i = 0; i < 30 && rt.stage() == AnimStage.DEALING; i++) {
+                mgr.tick();
+            }
+            assertEquals(AnimStage.PLAYER_TURN, rt.stage());
+            assertTrue(mgr.stand(bob, table2.id()).ok());
+            for (int i = 0; i < 200 && rt.stage() == AnimStage.DEALER_REVEAL; i++) {
+                mgr.tick();
+            }
+            assertEquals(AnimStage.DEALER_DRAWING, rt.stage());
+
+            ledger.releaseKeys.clear();
+            int capturesBefore = ledger.captureCalls.get();
+            int transfersBefore = ledger.transferCalls.get();
+            mgr.shutdown();
+            assertTrue(ledger.releaseKeys.stream().noneMatch(key -> key.contains("bj-shut")),
+                    "decided round must not be blanket-refunded: " + ledger.releaseKeys);
+            assertTrue(ledger.captureCalls.get() > capturesBefore
+                    || ledger.transferCalls.get() > transfersBefore
+                    || ledger.releaseKeys.stream().anyMatch(key -> key.contains("bj-rel")),
+                    "decided round settlement should have run");
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static java.util.Map<UUID, Long> practiceChipsMap(BlackjackManager mgr) throws Exception {
+        var field = BlackjackManager.class.getDeclaredField("practiceChipsByPlayer");
+        field.setAccessible(true);
+        return (java.util.Map<UUID, Long>) field.get(mgr);
+    }
+
+    @Test
+    void quitWithPracticeBetDoesNotReRegisterCaches(@TempDir Path tempDir) throws Exception {
+        UUID aliceId = UUID.randomUUID();
+        Player alice = stubPlayer(aliceId, "Alice");
+        InstallationRecord table = sampleTable(aliceId);
+        InMemoryLedger ledger = new InMemoryLedger();
+
+        try (LoungeDatabase db = new LoungeDatabase(tempDir.resolve("bj-quit-practice.db"), 0)) {
+            BlackjackManager mgr = new BlackjackManager(null, LoungeConfig.defaults(), db, ledger, new Random(13L));
+            assertTrue(mgr.betOnSeat(alice, table, 0, 500L).ok());
+            assertEquals(49_500L, mgr.practiceChips(aliceId));
+
+            mgr.handlePlayerQuit(aliceId);
+            assertFalse(practiceChipsMap(mgr).containsKey(aliceId));
+            assertEquals(100L, mgr.selectedChipCoins(aliceId));
+        }
+    }
+
+    @Test
+    void quitWhileNotSeatedAtBlackjackPreservesOtherGameReservation(@TempDir Path tempDir) throws Exception {
+        UUID aliceId = UUID.randomUUID();
+        InMemoryLedger ledger = new InMemoryLedger();
+
+        try (LoungeDatabase db = new LoungeDatabase(tempDir.resolve("bj-quit-other.db"), 0)) {
+            BlackjackManager mgr = new BlackjackManager(null, LoungeConfig.defaults(), db, ledger, new Random(17L));
+            dev.fugu.lounge.LoungeParticipationRegistry registry =
+                    new dev.fugu.lounge.LoungeParticipationRegistry();
+            mgr.setParticipationRegistry(registry);
+            registry.tryReserve(aliceId, dev.fugu.lounge.LoungeParticipationRegistry.GameKind.ROULETTE,
+                    "other-table", UUID.randomUUID(),
+                    dev.fugu.lounge.LoungeParticipationRegistry.State.ACTIVE_MATCH, 1000L);
+
+            mgr.handlePlayerQuit(aliceId);
+            var reservation = registry.reservationOf(aliceId).orElseThrow();
+            assertEquals(dev.fugu.lounge.LoungeParticipationRegistry.GameKind.ROULETTE, reservation.gameKind());
+            assertEquals("other-table", reservation.installId());
+        }
+    }
+
+    @Test
+    void gatedRealSettlementKeepsPendingUntilCompletionThenRestoresLobby(@TempDir Path tempDir) throws Exception {
+        UUID bobId = UUID.randomUUID();
+        Player bob = stubPlayer(bobId, "Bob");
+        InstallationRecord table2 = new InstallationRecord(
+                "bj-table-gated", LoungeType.BLACKJACK_TABLE, bobId, "world", 30, 64, 20,
+                Facing.NORTH, FeltTheme.GREEN, true, 1_000L, 1_000L);
+        InMemoryLedger ledger = new InMemoryLedger();
+        ledger.balances.put(bobId, 2_000_000L);
+        ledger.balances.put(LoungeConfig.DEFAULT_BLACKJACK_TREASURY_UUID, 100_000_000L);
+        List<BlackjackCard> shoe = List.of(
+                new BlackjackCard(Suit.HEARTS, Rank.SIX),
+                new BlackjackCard(Suit.CLUBS, Rank.SIX),
+                new BlackjackCard(Suit.DIAMONDS, Rank.TEN),
+                new BlackjackCard(Suit.SPADES, Rank.TEN),
+                new BlackjackCard(Suit.HEARTS, Rank.TEN),
+                new BlackjackCard(Suit.CLUBS, Rank.TEN));
+
+        try (LoungeDatabase db = new LoungeDatabase(tempDir.resolve("bj-gated.db"), 0)) {
+            db.completeStartupRecovery();
+            BlackjackManager mgr = new BlackjackManager(null, LoungeConfig.defaults(), db, ledger, new Random(41L));
+            dev.fugu.lounge.LoungeParticipationRegistry registry =
+                    new dev.fugu.lounge.LoungeParticipationRegistry();
+            mgr.setParticipationRegistry(registry);
+            TableRuntime rt = mgr.registerCustomEngineForTest(table2, new BlackjackTableEngine(shoe));
+
+            assertTrue(mgr.betOnSeat(bob, table2, 0, 100L).ok());
+            assertTrue(mgr.setPracticeMode(bob, table2, false).ok());
+            assertTrue(mgr.betOnSeat(bob, table2, 0, 1_000L).ok());
+            assertTrue(mgr.dealOrReady(bob, table2.id()).ok());
+            for (int i = 0; i < 30 && rt.stage() == AnimStage.DEALING; i++) {
+                mgr.tick();
+            }
+            assertEquals(AnimStage.PLAYER_TURN, rt.stage());
+
+            ledger.settleGate = new CompletableFuture<>();
+            assertTrue(mgr.stand(bob, table2.id()).ok());
+            for (int i = 0; i < 300 && rt.stage() != AnimStage.RESULT; i++) {
+                mgr.tick();
+            }
+            assertEquals(AnimStage.RESULT, rt.stage());
+            var during = registry.reservationOf(bobId).orElseThrow();
+            assertEquals(dev.fugu.lounge.LoungeParticipationRegistry.State.SETTLEMENT_PENDING, during.state());
+            assertTrue(mgr.isPlayerSettling(bobId));
+            assertEquals("SETTLING", mgr.betOnSeat(bob, table2, 0, 100L).eventKind());
+
+            ledger.settleGate.complete(null);
+            var after = registry.reservationOf(bobId).orElseThrow();
+            assertEquals(dev.fugu.lounge.LoungeParticipationRegistry.State.LOBBY_SEATED, after.state());
+            assertFalse(mgr.isPlayerSettling(bobId));
+        }
+    }
+
+    @Test
+    void engineBetFailureRollsBackFreshReservation(@TempDir Path tempDir) throws Exception {
+        UUID aliceId = UUID.randomUUID();
+        Player alice = stubPlayer(aliceId, "Alice");
+        InstallationRecord table = sampleTable(aliceId);
+        InMemoryLedger ledger = new InMemoryLedger();
+        org.bukkit.configuration.file.YamlConfiguration yaml =
+                new org.bukkit.configuration.file.YamlConfiguration();
+        yaml.set("blackjack.max-round-wager-coins", 100L);
+        LoungeConfig cfg = LoungeConfig.from(yaml);
+
+        try (LoungeDatabase db = new LoungeDatabase(tempDir.resolve("bj-rollback.db"), 0)) {
+            BlackjackManager mgr = new BlackjackManager(null, cfg, db, ledger, new Random(19L));
+            dev.fugu.lounge.LoungeParticipationRegistry registry =
+                    new dev.fugu.lounge.LoungeParticipationRegistry();
+            mgr.setParticipationRegistry(registry);
+
+            var failed = mgr.betOnSeat(alice, table, 0, 500L);
+            assertFalse(failed.ok());
+            assertTrue(registry.reservationOf(aliceId).isEmpty(),
+                    "fresh reservation must roll back on engine failure, got " + failed.eventKind());
+
+            assertTrue(mgr.betOnSeat(alice, table, 0, 100L).ok());
+            assertTrue(registry.reservationOf(aliceId).isPresent());
         }
     }
 }

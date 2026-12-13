@@ -37,6 +37,7 @@ public final class UnoEngine {
     private final List<UnoCard> discardPile = new ArrayList<>();
     private final boolean[] unoDeclared;
     private final boolean[] unoVulnerable;
+    private final boolean[] forfeitedSeat;
 
     private Phase phase = Phase.PLAYING;
     private int currentSeat = 0;
@@ -61,6 +62,7 @@ public final class UnoEngine {
         this.hands = new ArrayList<>(n);
         this.unoDeclared = new boolean[n];
         this.unoVulnerable = new boolean[n];
+        this.forfeitedSeat = new boolean[n];
 
         List<UnoCard> deck = new ArrayList<>(UnoCard.officialDeck108());
         Collections.shuffle(deck, rng);
@@ -112,6 +114,7 @@ public final class UnoEngine {
         }
         this.unoDeclared = new boolean[n];
         this.unoVulnerable = new boolean[n];
+        this.forfeitedSeat = new boolean[n];
         this.drawPile.addAll(initialDrawPile);
         this.discardPile.add(initialDiscard);
         this.activeColor = initialActiveColor;
@@ -154,6 +157,62 @@ public final class UnoEngine {
         return phase == Phase.FINISHED;
     }
 
+    public boolean isSeatForfeited(int seat) {
+        validateSeat(seat);
+        return forfeitedSeat[seat];
+    }
+
+    /**
+     * Mid-game forfeit ([G8-M43-07]): the seat's hand returns to the draw-pile
+     * recycle pool, the seat is excluded from turns and 7/0 swap targets, and
+     * play advances safely even when the seat was acting or picking. With one
+     * active seat left, that seat wins.
+     */
+    public boolean eliminateOrForfeitSeat(int seat) {
+        validateSeat(seat);
+        if (phase == Phase.FINISHED || forfeitedSeat[seat]) {
+            return false;
+        }
+        boolean wasCurrent = seat == currentSeat;
+        boolean wasPickPhase = phase == Phase.PICK_WILD_COLOR || phase == Phase.PICK_SWAP_TARGET;
+        forfeitedSeat[seat] = true;
+        // Return to the BOTTOM of the discard pile (recycled by reshuffle,
+        // top discard unchanged, hand order not predictable from the draw pile).
+        List<UnoCard> returned = new ArrayList<>(hands.get(seat));
+        hands.get(seat).clear();
+        discardPile.addAll(0, returned);
+        unoDeclared[seat] = false;
+        unoVulnerable[seat] = false;
+
+        int activeCount = 0;
+        int soleActive = -1;
+        for (int i = 0; i < players.size(); i++) {
+            if (!forfeitedSeat[i]) {
+                activeCount++;
+                soleActive = i;
+            }
+        }
+        if (activeCount <= 1) {
+            phase = Phase.FINISHED;
+            winnerSeat = activeCount == 1 ? soleActive : -1;
+            lastEvent = players.get(seat).name() + " が棄権し、" + (winnerSeat >= 0 ? players.get(winnerSeat).name() : "") + " が上がり！";
+            return true;
+        }
+        if (wasCurrent) {
+            if (wasPickPhase) {
+                phase = Phase.PLAYING;
+                pendingSkipAfterWild = false;
+                pendingDrawCount = 0;
+            } else if (pendingDrawCount > 0 && phase == Phase.PLAYING) {
+                // The forfeiting seat takes its pending draw penalty with it.
+                pendingDrawCount = 0;
+            }
+            currentSeat = nextSeat(seat, 1);
+        }
+        lastEvent = players.get(seat).name() + " が棄権しました";
+        return true;
+    }
+
     public String lastEvent() {
         return lastEvent;
     }
@@ -192,7 +251,7 @@ public final class UnoEngine {
 
     public List<Integer> legalCardIndices(int seat) {
         validateSeat(seat);
-        if (phase != Phase.PLAYING) {
+        if (phase != Phase.PLAYING || forfeitedSeat[seat]) {
             return List.of();
         }
         List<UnoCard> hand = hands.get(seat);
@@ -236,6 +295,9 @@ public final class UnoEngine {
 
     public void playCard(int seat, int handIndex) {
         validateSeat(seat);
+        if (forfeitedSeat[seat]) {
+            throw new IllegalStateException("Forfeited seat cannot play");
+        }
         if (phase != Phase.PLAYING) {
             throw new IllegalStateException("Cannot play card in phase " + phase);
         }
@@ -311,7 +373,13 @@ public final class UnoEngine {
         }
 
         if (card.value() == UnoValue.REVERSE) {
-            if (n == 2) {
+            int activeCount = 0;
+            for (boolean f : forfeitedSeat) {
+                if (!f) {
+                    activeCount++;
+                }
+            }
+            if (activeCount == 2) {
                 // Official UNO 2-player rule: Reverse acts as Skip
                 lastEvent = players.get(seat).name() + " がリバース（2人戦のためスキップ）";
                 advanceTurn(2);
@@ -393,6 +461,9 @@ public final class UnoEngine {
         }
         if (targetSeat == seat) {
             throw new IllegalArgumentException("Cannot swap hand with yourself");
+        }
+        if (forfeitedSeat[seat] || forfeitedSeat[targetSeat]) {
+            throw new IllegalArgumentException("Forfeited seats cannot swap hands");
         }
         List<UnoCard> temp = hands.get(seat);
         hands.set(seat, hands.get(targetSeat));
@@ -554,7 +625,7 @@ public final class UnoEngine {
         int bestTarget = -1;
         int minSize = Integer.MAX_VALUE;
         for (int i = 0; i < players.size(); i++) {
-            if (i != seat && hands.get(i).size() < minSize) {
+            if (i != seat && !forfeitedSeat[i] && hands.get(i).size() < minSize) {
                 minSize = hands.get(i).size();
                 bestTarget = i;
             }
@@ -565,7 +636,7 @@ public final class UnoEngine {
     private int minOpponentHandSize(int seat) {
         int min = Integer.MAX_VALUE;
         for (int i = 0; i < players.size(); i++) {
-            if (i != seat) {
+            if (i != seat && !forfeitedSeat[i]) {
                 min = Math.min(min, hands.get(i).size());
             }
         }
@@ -573,14 +644,25 @@ public final class UnoEngine {
     }
 
     private void rotateHandsInDirection() {
-        int n = players.size();
-        List<List<UnoCard>> copy = new ArrayList<>(hands);
-        for (int i = 0; i < n; i++) {
-            int target = Math.floorMod(i + direction, n);
+        List<Integer> active = new ArrayList<>();
+        for (int i = 0; i < players.size(); i++) {
+            if (!forfeitedSeat[i]) {
+                active.add(i);
+            }
+        }
+        if (active.size() <= 1) {
+            return;
+        }
+        List<List<UnoCard>> copy = new ArrayList<>();
+        for (int seat : active) {
+            copy.add(hands.get(seat));
+        }
+        for (int i = 0; i < active.size(); i++) {
+            int target = active.get(Math.floorMod(i + direction, active.size()));
             hands.set(target, copy.get(i));
         }
-        for (int i = 0; i < n; i++) {
-            syncUnoFlagsForHandSize(i);
+        for (int seat : active) {
+            syncUnoFlagsForHandSize(seat);
         }
     }
 
@@ -630,7 +712,19 @@ public final class UnoEngine {
     }
 
     private int nextSeat(int from, int steps) {
-        return Math.floorMod(from + direction * steps, players.size());
+        int n = players.size();
+        int remaining = Math.max(1, steps);
+        int seat = from;
+        for (int guard = 0; guard < n * Math.max(1, steps) + n; guard++) {
+            seat = Math.floorMod(seat + direction, n);
+            if (!forfeitedSeat[seat]) {
+                remaining--;
+                if (remaining == 0) {
+                    return seat;
+                }
+            }
+        }
+        return seat;
     }
 
     private void validateSeat(int seat) {
