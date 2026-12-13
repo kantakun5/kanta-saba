@@ -1,5 +1,6 @@
 package dev.fugu.combat;
 
+import dev.fugu.combat.core.CombatJob;
 import dev.fugu.combat.core.CombatSkills;
 import dev.fugu.combat.core.HunterSkills;
 import java.util.LinkedHashMap;
@@ -25,6 +26,9 @@ public final class CombatSkillVfxEffects {
             int primaryRgb,
             int accentRgb,
             String description) {}
+
+    /** Subtle job-specific sound cue played for hit feedback and mode draw transitions. */
+    public record JobSoundCue(String soundKey, float volume, float pitch) {}
 
     private static final Map<String, SkillVfxProfile> PROFILES = buildProfiles();
 
@@ -1278,6 +1282,161 @@ public final class CombatSkillVfxEffects {
             }
         } catch (RuntimeException ignored) {
             // Never fail gameplay on particle spawn issues.
+        }
+    }
+
+    public static java.util.List<JobSoundCue> jobHitAudioSpec(
+            CombatJob job, boolean crit, boolean backstab) {
+        if (job == null) {
+            return java.util.List.of();
+        }
+        java.util.List<JobSoundCue> cues = new java.util.ArrayList<>(4);
+        switch (job) {
+            case WARRIOR -> {
+                cues.add(new JobSoundCue("block.anvil.land", 0.38f, 1.25f));
+                cues.add(new JobSoundCue("entity.player.attack.sweep", 0.45f, 0.78f));
+            }
+            case ASSASSIN -> {
+                cues.add(new JobSoundCue("entity.player.attack.sweep", 0.45f, 1.65f));
+                cues.add(new JobSoundCue("entity.phantom.bite", 0.38f, 1.55f));
+            }
+            case HUNTER -> {
+                cues.add(new JobSoundCue("entity.arrow.hit_player", 0.48f, 1.35f));
+                cues.add(new JobSoundCue("item.crossbow.shoot", 0.36f, 1.55f));
+            }
+            case MAGE -> {
+                cues.add(new JobSoundCue("block.amethyst_block.chime", 0.55f, 1.45f));
+                cues.add(new JobSoundCue("entity.blaze.shoot", 0.35f, 1.60f));
+            }
+            case PRIEST -> {
+                cues.add(new JobSoundCue("block.amethyst_block.chime", 0.55f, 1.80f));
+                cues.add(new JobSoundCue("entity.experience_orb.pickup", 0.40f, 1.70f));
+            }
+            case NECROMANCER -> {
+                cues.add(new JobSoundCue("block.bone_block.break", 0.50f, 0.85f));
+                cues.add(new JobSoundCue("entity.wither.hurt", 0.36f, 1.35f));
+            }
+        }
+        if (backstab) {
+            cues.add(new JobSoundCue(
+                    "entity.phantom.bite", 0.45f, job == CombatJob.ASSASSIN ? 1.95f : 1.80f));
+        }
+        if (crit) {
+            cues.add(new JobSoundCue("entity.player.attack.crit", 0.50f, 1.45f));
+        }
+        return java.util.List.copyOf(cues);
+    }
+
+    public static java.util.List<JobSoundCue> modeDrawAudioSpec(
+            CombatJob job, boolean toCombat) {
+        if (job == null) {
+            return toCombat
+                    ? java.util.List.of(new JobSoundCue("entity.experience_orb.pickup", 0.42f, 1.35f))
+                    : java.util.List.of(new JobSoundCue("entity.experience_orb.pickup", 0.35f, 0.95f));
+        }
+        if (toCombat) {
+            return switch (job) {
+                case WARRIOR -> java.util.List.of(
+                        new JobSoundCue("item.shield.block", 0.55f, 1.05f),
+                        new JobSoundCue("block.anvil.land", 0.38f, 1.45f));
+                case ASSASSIN -> java.util.List.of(
+                        new JobSoundCue("entity.player.attack.sweep", 0.50f, 1.75f),
+                        new JobSoundCue("entity.enderman.teleport", 0.36f, 1.65f));
+                case HUNTER -> java.util.List.of(
+                        new JobSoundCue("item.crossbow.shoot", 0.50f, 1.35f),
+                        new JobSoundCue("item.trident.return", 0.42f, 1.55f));
+                case MAGE -> java.util.List.of(
+                        new JobSoundCue("block.amethyst_block.chime", 0.58f, 1.35f),
+                        new JobSoundCue("block.beacon.activate", 0.40f, 1.65f));
+                case PRIEST -> java.util.List.of(
+                        new JobSoundCue("block.amethyst_block.chime", 0.58f, 1.65f),
+                        new JobSoundCue("entity.experience_orb.pickup", 0.45f, 1.60f));
+                case NECROMANCER -> java.util.List.of(
+                        new JobSoundCue("block.bone_block.break", 0.52f, 0.78f),
+                        new JobSoundCue("entity.wither.shoot", 0.38f, 1.25f));
+            };
+        }
+        return switch (job) {
+            case WARRIOR -> java.util.List.of(new JobSoundCue("item.shield.block", 0.42f, 0.78f));
+            case ASSASSIN -> java.util.List.of(new JobSoundCue("entity.player.attack.sweep", 0.38f, 1.15f));
+            case HUNTER -> java.util.List.of(new JobSoundCue("item.crossbow.shoot", 0.38f, 0.90f));
+            case MAGE -> java.util.List.of(new JobSoundCue("block.amethyst_block.chime", 0.44f, 0.95f));
+            case PRIEST -> java.util.List.of(new JobSoundCue("block.amethyst_block.chime", 0.44f, 1.15f));
+            case NECROMANCER -> java.util.List.of(new JobSoundCue("block.bone_block.break", 0.40f, 0.62f));
+        };
+    }
+
+    public static void playJobHitSound(
+            Player attacker, Location at, CombatJob job, boolean crit, boolean backstab) {
+        if (job == null) {
+            return;
+        }
+        Location loc = at != null ? at : (attacker != null ? attacker.getLocation() : null);
+        if (loc == null) {
+            return;
+        }
+        playCueList(attacker, loc, jobHitAudioSpec(job, crit, backstab));
+    }
+
+    public static void playModeDrawSound(Player player, CombatJob job, boolean toCombat) {
+        if (player == null) {
+            return;
+        }
+        Location loc = player.getLocation();
+        if (loc == null) {
+            return;
+        }
+        playCueList(player, loc, modeDrawAudioSpec(job, toCombat));
+    }
+
+    private static Sound resolveSound(String key) {
+        if (key == null) {
+            return null;
+        }
+        return switch (key) {
+            case "block.anvil.land" -> Sound.BLOCK_ANVIL_LAND;
+            case "entity.player.attack.sweep" -> Sound.ENTITY_PLAYER_ATTACK_SWEEP;
+            case "entity.phantom.bite" -> Sound.ENTITY_PHANTOM_BITE;
+            case "entity.arrow.hit_player" -> Sound.ENTITY_ARROW_HIT_PLAYER;
+            case "item.crossbow.shoot" -> Sound.ITEM_CROSSBOW_SHOOT;
+            case "block.amethyst_block.chime" -> Sound.BLOCK_AMETHYST_BLOCK_CHIME;
+            case "entity.blaze.shoot" -> Sound.ENTITY_BLAZE_SHOOT;
+            case "entity.experience_orb.pickup" -> Sound.ENTITY_EXPERIENCE_ORB_PICKUP;
+            case "block.bone_block.break" -> Sound.BLOCK_BONE_BLOCK_BREAK;
+            case "entity.wither.hurt" -> Sound.ENTITY_WITHER_HURT;
+            case "entity.player.attack.crit" -> Sound.ENTITY_PLAYER_ATTACK_CRIT;
+            case "item.shield.block" -> Sound.ITEM_SHIELD_BLOCK;
+            case "entity.enderman.teleport" -> Sound.ENTITY_ENDERMAN_TELEPORT;
+            case "item.trident.return" -> Sound.ITEM_TRIDENT_RETURN;
+            case "block.beacon.activate" -> Sound.BLOCK_BEACON_ACTIVATE;
+            case "entity.wither.shoot" -> Sound.ENTITY_WITHER_SHOOT;
+            default -> null;
+        };
+    }
+
+    private static void playCueList(
+            Player fallbackPlayer, Location loc, java.util.List<JobSoundCue> cues) {
+        if (cues == null || cues.isEmpty() || org.bukkit.Bukkit.getServer() == null) {
+            return;
+        }
+        World world = loc.getWorld();
+        for (JobSoundCue cue : cues) {
+            if (cue == null || cue.soundKey() == null) {
+                continue;
+            }
+            try {
+                Sound sound = resolveSound(cue.soundKey());
+                if (sound == null) {
+                    continue;
+                }
+                if (world != null) {
+                    world.playSound(loc, sound, cue.volume(), cue.pitch());
+                } else if (fallbackPlayer != null) {
+                    fallbackPlayer.playSound(loc, sound, cue.volume(), cue.pitch());
+                }
+            } catch (RuntimeException | LinkageError ignored) {
+                // Never fail gameplay on sound playback issues.
+            }
         }
     }
 }

@@ -96,8 +96,24 @@ public abstract class ItemInHandLayerMixin<S extends ArmedEntityRenderState> {
                 poseStack.translate(0.0f, -pivotModelY, 0.0f);
             }
         }
+        JobVisualRenderState jvs = ars.getData(CombatMotionRuntime.JOB_VISUAL_KEY);
+        float offLagX = 0.0f;
+        float offLagY = 0.0f;
+        float offLagZ = 0.0f;
+        float offYawLagDeg = 0.0f;
+        if (jvs != null && jvs.virtualOffhandActive() && arm != mainArm) {
+            offLagX = jvs.offLagX() * mirrorSign;
+            offLagY = -jvs.offLagY();
+            offLagZ = -jvs.offLagZ();
+            offYawLagDeg = jvs.offYawLagDeg() * mirrorSign;
+        }
         poseStack.translate(
-                wt.tx() * mirrorSign, CombatRigV2Math.MODEL_SPACE_FEET_Y - wt.ty(), -wt.tz());
+                wt.tx() * mirrorSign + offLagX,
+                CombatRigV2Math.MODEL_SPACE_FEET_Y - wt.ty() + offLagY,
+                -wt.tz() + offLagZ);
+        if (Math.abs(offYawLagDeg) > 1.0e-4f) {
+            poseStack.mulPose(Axis.YP.rotationDegrees(offYawLagDeg));
+        }
         WeaponPresence wp = fugu$resolvePresence(state, arm);
         float rxRad = (float) Math.toRadians(wt.rxDeg());
         float ryRad = (float) -Math.toRadians(wt.ryDeg()) * mirrorSign;

@@ -5,9 +5,12 @@ import dev.fugu.companion.client.combat.CombatClientSettings;
 import dev.fugu.companion.client.combat.CombatClientSettings.HintMode;
 import dev.fugu.companion.client.combat.CombatClientSettings.ShoulderSide;
 import dev.fugu.companion.client.combat.CombatClientSettings.VfxDensity;
+import dev.fugu.companion.client.combat.CombatHudLayout.HudPart;
+import dev.fugu.companion.client.combat.CombatHudLayout.ScreenRect;
 import dev.fugu.companion.client.combat.CombatHudState;
 import dev.fugu.companion.client.combat.CombatStateSnapshot;
 import dev.fugu.companion.client.combat.CombatStateSnapshot.SkillSlotState;
+import dev.fugu.companion.fabric.client.CombatHudLayoutScreen;
 import dev.fugu.companion.fabric.client.CombatKeyBindings;
 import dev.fugu.companion.fabric.client.CombatMenuScreen;
 import dev.fugu.companion.fabric.client.CombatMotionRuntime;
@@ -16,6 +19,7 @@ import dev.fugu.companion.fabric.client.CombatMotionRuntime.JobVisualRenderState
 import dev.fugu.companion.fabric.client.CombatMotionRuntime.WorldVfxSample;
 import dev.fugu.companion.fabric.client.CombatNetworking;
 import dev.fugu.companion.fabric.client.CombatStudioController;
+import dev.fugu.companion.fabric.client.HitFeedbackRuntime;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -54,10 +58,10 @@ import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** Automated real-client B-241 combat job identity verification runner. */
+/** Automated real-client B-241 Phase B combat job identity verification runner. */
 public final class CombatB241BotScenario {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-client-bot");
-    private static final long HARD_TIMEOUT_MS = 120_000L;
+    private static final long HARD_TIMEOUT_MS = 150_000L;
     private static final double ARENA_X = 10000.5;
     private static final double ARENA_Z = 10000.5;
     private static final BlockPos DUMMY_BASE_POS = new BlockPos(10000, 149, 10003);
@@ -66,15 +70,14 @@ public final class CombatB241BotScenario {
         JOIN_AND_SETUP,
         COMBAT_MENU_OPEN,
         COMBAT_MENU_VERIFY,
-        STANCE_ASSASSIN_WAIT,
+        HUD_LAYOUT_OPEN_WAIT,
+        HUD_LAYOUT_TARGET_VERIFY,
+        ASSASSIN_WALK_TEST,
         STANCE_MAGE_SETUP,
         STANCE_MAGE_WAIT,
         MAGE_SHIELD_WAIT,
-        MAGE_SHIELD_CLEAR_WAIT,
-        WALKING_LEGS_TEST,
-        WALKING_SETTLE_WAIT,
-        STANCE_NECRO_SETUP,
-        STANCE_NECRO_WAIT,
+        MAGE_FIRST_PERSON_CLEAR_WAIT,
+        MAGE_FIRST_PERSON_PEEK_WAIT,
         DUMMY_EXIT_COMBAT_WAIT,
         DUMMY_REQUEST_WAIT,
         DUMMY_PLACE_WAIT,
@@ -84,6 +87,13 @@ public final class CombatB241BotScenario {
         WARRIOR_COOLDOWN_WAIT,
         WARRIOR_FULL_CAST,
         WARRIOR_FULL_WAIT,
+        MAGE_SIGNATURE_SETUP,
+        MAGE_SIGNATURE_CAST,
+        MAGE_SIGNATURE_WAIT,
+        PRIEST_SIGNATURE_SETUP,
+        PRIEST_DAMAGE_WAIT,
+        PRIEST_SIGNATURE_CAST,
+        PRIEST_SIGNATURE_WAIT,
         CLEANUP_LIFE_AND_DUMMY,
         CLEANUP_HUNTER_RESTORE,
         DONE
@@ -116,11 +126,19 @@ public final class CombatB241BotScenario {
     private boolean sentShieldCmd;
     private boolean sentClearOffhandCmd;
     private boolean sentDummyCmd;
+    private boolean sentDamageCmd;
     private boolean sentCleanupCmd;
     private boolean sentRestoreCmd;
     private boolean walkingKeyHeld;
+    private boolean chatSettledForShot;
+    private int assassinWalkConfirmTicks;
     private float observedWalkSpeed;
     private float observedLegBlendWeight = 1.0f;
+    private boolean targetBarActiveObserved;
+    private long sigBaseline;
+    private long telBaseline;
+    private long hitBaseline;
+    private long popupBaseline;
     private int dummyItemsBefore;
     private ArmorStand targetDummy;
 
@@ -157,6 +175,14 @@ public final class CombatB241BotScenario {
             if (!"combat-b241".equals(scenario)) {
                 throw new IllegalArgumentException("Unsupported fugu.bot.scenario: " + scenario);
             }
+            CombatHudState.get()
+                    .snapshot()
+                    .ifPresent(
+                            snap -> {
+                                if (snap.target().active()) {
+                                    targetBarActiveObserved = true;
+                                }
+                            });
             if (tickWait > 0) {
                 tickWait--;
                 return;
@@ -169,6 +195,7 @@ public final class CombatB241BotScenario {
 
     public void onDisconnect(Minecraft client) {
         releaseMovementKeys(client);
+        restoreShot03Camera(client);
         if (finished) {
             return;
         }
@@ -182,24 +209,30 @@ public final class CombatB241BotScenario {
             case JOIN_AND_SETUP -> tickJoinAndSetup(client);
             case COMBAT_MENU_OPEN -> tickCombatMenuOpen(client);
             case COMBAT_MENU_VERIFY -> tickCombatMenuVerify(client, now);
-            case STANCE_ASSASSIN_WAIT -> tickStanceAssassinWait(client, now);
+            case HUD_LAYOUT_OPEN_WAIT -> tickHudLayoutOpenWait(client);
+            case HUD_LAYOUT_TARGET_VERIFY -> tickHudLayoutTargetVerify(client, now);
+            case ASSASSIN_WALK_TEST -> tickAssassinWalkTest(client, now);
             case STANCE_MAGE_SETUP -> tickStanceMageSetup(client);
             case STANCE_MAGE_WAIT -> tickStanceMageWait(client, now);
-            case MAGE_SHIELD_WAIT -> tickMageShieldWait(client);
-            case MAGE_SHIELD_CLEAR_WAIT -> tickMageShieldClearWait(client, now);
-            case WALKING_LEGS_TEST -> tickWalkingLegsTest(client);
-            case WALKING_SETTLE_WAIT -> tickWalkingSettleWait(client, now);
-            case STANCE_NECRO_SETUP -> tickStanceNecroSetup(client);
-            case STANCE_NECRO_WAIT -> tickStanceNecroWait(client, now);
+            case MAGE_SHIELD_WAIT -> tickMageShieldWait(client, now);
+            case MAGE_FIRST_PERSON_CLEAR_WAIT -> tickMageFirstPersonClearWait(client);
+            case MAGE_FIRST_PERSON_PEEK_WAIT -> tickMageFirstPersonPeekWait(client, now);
             case DUMMY_EXIT_COMBAT_WAIT -> tickDummyExitCombatWait(client);
             case DUMMY_REQUEST_WAIT -> tickDummyRequestWait(client);
             case DUMMY_PLACE_WAIT -> tickDummyPlaceWait(client);
             case WARRIOR_VFX_SETUP -> tickWarriorVfxSetup(client);
             case WARRIOR_CLEAN_CAST -> tickWarriorCleanCast(client);
-            case WARRIOR_CLEAN_WAIT -> tickWarriorCleanWait(client);
+            case WARRIOR_CLEAN_WAIT -> tickWarriorCleanWait(client, now);
             case WARRIOR_COOLDOWN_WAIT -> tickWarriorCooldownWait(client);
             case WARRIOR_FULL_CAST -> tickWarriorFullCast(client);
             case WARRIOR_FULL_WAIT -> tickWarriorFullWait(client, now);
+            case MAGE_SIGNATURE_SETUP -> tickMageSignatureSetup(client);
+            case MAGE_SIGNATURE_CAST -> tickMageSignatureCast(client);
+            case MAGE_SIGNATURE_WAIT -> tickMageSignatureWait(client, now);
+            case PRIEST_SIGNATURE_SETUP -> tickPriestSignatureSetup(client);
+            case PRIEST_DAMAGE_WAIT -> tickPriestDamageWait(client);
+            case PRIEST_SIGNATURE_CAST -> tickPriestSignatureCast(client);
+            case PRIEST_SIGNATURE_WAIT -> tickPriestSignatureWait(client, now);
             case CLEANUP_LIFE_AND_DUMMY -> tickCleanupLifeAndDummy(client);
             case CLEANUP_HUNTER_RESTORE -> tickCleanupHunterRestore(client, now);
             case DONE -> {}
@@ -232,9 +265,15 @@ public final class CombatB241BotScenario {
         settings.setHintMode(HintMode.FULL);
         settings.setVfxDensity(VfxDensity.CLEAN);
         settings.setShowVirtualOffhand(true);
+        settings.setShowDamagePopups(true);
+        settings.setShowRangeTelegraphs(true);
+        settings.setShowJobAuras(true);
         settings.resetAllHudLayouts();
         CombatMotionRuntime.get().reset();
+        HitFeedbackRuntime.get().clear();
 
+        sendCommand(client, "gamemode survival " + user);
+        sendCommand(client, "effect clear " + user);
         sendCommand(client, "time set 4500");
         sendCommand(client, "weather clear");
         sendCommand(client, "item replace entity " + user + " weapon.offhand with minecraft:air");
@@ -280,14 +319,33 @@ public final class CombatB241BotScenario {
         }
         Button vfxBtn = findButtonByPrefix(menu, "演出:");
         Button offhandBtn = findButtonByPrefix(menu, "左手装備:");
-        if (vfxBtn == null || offhandBtn == null) {
+        Button damageBtn = findButtonByPrefix(menu, "ダメージ:");
+        Button telegraphBtn = findButtonByPrefix(menu, "範囲表示:");
+        Button auraBtn = findButtonByPrefix(menu, "職オーラ:");
+        Button hudLayoutBtn = findButtonByPrefix(menu, "HUD配置");
+        if (vfxBtn == null
+                || offhandBtn == null
+                || damageBtn == null
+                || telegraphBtn == null
+                || auraBtn == null
+                || hudLayoutBtn == null) {
             throw new IllegalStateException(
-                    "CombatMenuScreen missing expected buttons (vfx="
+                    "CombatMenuScreen missing B-241 buttons (vfx="
                             + (vfxBtn != null)
                             + ", offhand="
                             + (offhandBtn != null)
+                            + ", damage="
+                            + (damageBtn != null)
+                            + ", telegraph="
+                            + (telegraphBtn != null)
+                            + ", aura="
+                            + (auraBtn != null)
+                            + ", hudLayout="
+                            + (hudLayoutBtn != null)
                             + ")");
         }
+        List<Button> b241Buttons = List.of(vfxBtn, offhandBtn, damageBtn, telegraphBtn, auraBtn);
+        assertButtonsVisibleInsideBoundsAndNonOverlapping(menu, b241Buttons);
 
         CombatClientSettings settings = CombatClientSettings.get();
         // Cycle VFX density: CLEAN -> FULL -> LOW -> CLEAN
@@ -303,21 +361,45 @@ public final class CombatB241BotScenario {
         if (settings.vfxDensity() != VfxDensity.CLEAN) {
             throw new IllegalStateException("Expected VfxDensity.CLEAN after cycle, got: " + settings.vfxDensity());
         }
-        if (!vfxBtn.getMessage().getString().contains("見やすい")) {
+        if (!vfxBtn.getMessage().getString().equals("演出: 見やすい")) {
             throw new IllegalStateException("Unexpected vfx button label: " + vfxBtn.getMessage().getString());
         }
 
-        // Toggle virtual offhand: ON -> OFF -> ON
+        // Toggle virtual offhand, damage popups, range telegraphs, and job auras: ON -> OFF -> ON
         pressButton(offhandBtn);
         if (settings.showVirtualOffhand()) {
             throw new IllegalStateException("Expected showVirtualOffhand=false after first click");
         }
         pressButton(offhandBtn);
-        if (!settings.showVirtualOffhand()) {
-            throw new IllegalStateException("Expected showVirtualOffhand=true after second click");
+        if (!settings.showVirtualOffhand() || !"左手装備: ON".equals(offhandBtn.getMessage().getString())) {
+            throw new IllegalStateException("Unexpected offhand toggle/label: " + offhandBtn.getMessage().getString());
         }
-        if (!offhandBtn.getMessage().getString().contains("ON")) {
-            throw new IllegalStateException("Unexpected offhand button label: " + offhandBtn.getMessage().getString());
+
+        pressButton(damageBtn);
+        if (settings.showDamagePopups()) {
+            throw new IllegalStateException("Expected showDamagePopups=false after first click");
+        }
+        pressButton(damageBtn);
+        if (!settings.showDamagePopups() || !"ダメージ: ON".equals(damageBtn.getMessage().getString())) {
+            throw new IllegalStateException("Unexpected damage toggle/label: " + damageBtn.getMessage().getString());
+        }
+
+        pressButton(telegraphBtn);
+        if (settings.showRangeTelegraphs()) {
+            throw new IllegalStateException("Expected showRangeTelegraphs=false after first click");
+        }
+        pressButton(telegraphBtn);
+        if (!settings.showRangeTelegraphs() || !"範囲表示: ON".equals(telegraphBtn.getMessage().getString())) {
+            throw new IllegalStateException("Unexpected telegraph toggle/label: " + telegraphBtn.getMessage().getString());
+        }
+
+        pressButton(auraBtn);
+        if (settings.showJobAuras()) {
+            throw new IllegalStateException("Expected showJobAuras=false after first click");
+        }
+        pressButton(auraBtn);
+        if (!settings.showJobAuras() || !"職オーラ: ON".equals(auraBtn.getMessage().getString())) {
+            throw new IllegalStateException("Unexpected aura toggle/label: " + auraBtn.getMessage().getString());
         }
 
         // Verify persistence in combat.properties
@@ -328,51 +410,203 @@ public final class CombatB241BotScenario {
                 throw new IllegalStateException("combat.properties missing at " + propsPath);
             }
             String rawProps = Files.readString(propsPath, StandardCharsets.UTF_8);
-            if (!rawProps.contains("vfxDensity=CLEAN") || !rawProps.contains("showVirtualOffhand=true")) {
-                throw new IllegalStateException("combat.properties did not persist CLEAN + true");
+            if (!rawProps.contains("vfxDensity=CLEAN")
+                    || !rawProps.contains("showVirtualOffhand=true")
+                    || !rawProps.contains("showDamagePopups=true")
+                    || !rawProps.contains("showRangeTelegraphs=true")
+                    || !rawProps.contains("showJobAuras=true")) {
+                throw new IllegalStateException("combat.properties did not persist all 5 Phase B settings");
             }
         }
 
-        clearVanillaToasts(client);
-        clearClientChat(client);
-        captureScreenshot(client, "01-combat-menu-ui.png");
-        recordPass("combat_menu_ui", "vfx=CLEAN offhand=ON persisted", now);
-
-        menu.onClose();
-        if (client.gui.screen() == menu) {
-            client.gui.setScreen(null);
+        if (!chatSettledForShot) {
+            clearVanillaToasts(client);
+            clearClientChat(client);
+            chatSettledForShot = true;
+            return;
         }
-        positionStanceShowcase(client);
+        chatSettledForShot = false;
+        captureScreenshot(client, "01-combat-menu-phase-b.png");
+        recordPass(
+                "combat_menu_phase_b",
+                "verified 5 B-241 buttons bounds/non-overlap, toggling, and combat.properties persistence",
+                now);
+
+        pressButton(hudLayoutBtn);
         subTicks = 0;
-        tickWait = 6;
-        phase = Phase.STANCE_ASSASSIN_WAIT;
+        tickWait = 2;
+        phase = Phase.HUD_LAYOUT_OPEN_WAIT;
     }
 
-    private void tickStanceAssassinWait(Minecraft client, long now) {
-        positionStanceShowcase(client);
-        JobVisualRenderState jv = CombatMotionRuntime.get().lastLocalJobVisualState();
-        ActorRenderPose pose = CombatMotionRuntime.get().lastLocalRenderPose();
-        boolean ok =
-                jv != null
-                        && jv.combatVisualActive()
-                        && jv.virtualOffhandActive()
-                        && jv.idleStance()
-                        && "assassin".equals(jv.jobId())
-                        && pose != null
-                        && pose.idleStance();
-        if (!ok) {
+    private void tickHudLayoutOpenWait(Minecraft client) {
+        if (!(client.gui.screen() instanceof CombatHudLayoutScreen layoutScreen)) {
             subTicks++;
-            if (subTicks > 40) {
-                throw new IllegalStateException("Assassin twinblades idle visual did not activate: jv=" + jv);
+            if (subTicks == 8) {
+                client.gui.setScreen(new CombatHudLayoutScreen(null));
             }
+            if (subTicks > 25) {
+                throw new IllegalStateException(
+                        "CombatHudLayoutScreen did not open: " + client.gui.screen());
+            }
+            return;
+        }
+        for (HudPart part : HudPart.values()) {
+            if (findHudPartButton(layoutScreen, part) == null) {
+                throw new IllegalStateException("CombatHudLayoutScreen missing button for part: " + part);
+            }
+        }
+        Button targetBtn = findHudPartButton(layoutScreen, HudPart.TARGET_BAR);
+        if (targetBtn == null) {
+            throw new IllegalStateException("TARGET_BAR button not found");
+        }
+        pressButton(targetBtn);
+        subTicks = 0;
+        tickWait = 2;
+        phase = Phase.HUD_LAYOUT_TARGET_VERIFY;
+    }
+
+    private void tickHudLayoutTargetVerify(Minecraft client, long now) {
+        if (!(client.gui.screen() instanceof CombatHudLayoutScreen layoutScreen)) {
+            throw new IllegalStateException("Expected CombatHudLayoutScreen to stay open");
+        }
+        if (layoutScreen.selectedPart() != HudPart.TARGET_BAR) {
+            throw new IllegalStateException("Expected TARGET_BAR selected, got: " + layoutScreen.selectedPart());
+        }
+        ScreenRect targetRect = layoutScreen.partRect(HudPart.TARGET_BAR);
+        if (targetRect == null || targetRect.width() <= 0 || targetRect.height() <= 0) {
+            subTicks++;
+            if (subTicks > 20) {
+                throw new IllegalStateException("TARGET_BAR preview rect missing: " + targetRect);
+            }
+            return;
+        }
+        for (AbstractWidget widget : Screens.getWidgets(layoutScreen)) {
+            if (!widget.visible) {
+                continue;
+            }
+            if (rectsOverlap(
+                    targetRect.x(),
+                    targetRect.y(),
+                    targetRect.width(),
+                    targetRect.height(),
+                    widget.getX(),
+                    widget.getY(),
+                    widget.getWidth(),
+                    widget.getHeight())) {
+                throw new IllegalStateException(
+                        "TARGET_BAR preview overlapped toolbar widget: "
+                                + widget.getMessage().getString()
+                                + " targetRect="
+                                + targetRect);
+            }
+        }
+        if (!chatSettledForShot) {
+            clearVanillaToasts(client);
+            clearClientChat(client);
+            chatSettledForShot = true;
+            return;
+        }
+        chatSettledForShot = false;
+        captureScreenshot(client, "02-hud-layout-target-bar.png");
+        recordPass(
+                "hud_layout_target_bar",
+                "8 parts verified; TARGET_BAR selected and unobscured by toolbar (rect=" + targetRect + ")",
+                now);
+
+        layoutScreen.onClose();
+        if (client.gui.screen() != null) {
+            client.gui.setScreen(null);
+        }
+        CombatClientSettings.get().resetAllHudLayouts();
+        positionStanceShowcase(client);
+        walkingKeyHeld = false;
+        assassinWalkConfirmTicks = 0;
+        subTicks = 0;
+        tickWait = 2;
+        phase = Phase.ASSASSIN_WALK_TEST;
+    }
+
+    private void tickAssassinWalkTest(Minecraft client, long now) {
+        LocalPlayer player = client.player;
+        if (client.gui.screen() != null) {
+            client.gui.setScreen(null);
+        }
+        CombatClientSettings settings = CombatClientSettings.get();
+        settings.setVfxDensity(VfxDensity.CLEAN);
+        settings.setShowJobAuras(true);
+        settings.setShoulderDistance(CombatClientSettings.MAX_SHOULDER_DISTANCE);
+        settings.setShoulderHeight(CombatClientSettings.MIN_SHOULDER_HEIGHT);
+        settings.setShoulderOffset(0.55);
+        settings.setShoulderSide(CombatClientSettings.ShoulderSide.LEFT);
+        client.options.fov().set(90);
+        client.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+        player.setYRot(0.0f);
+        player.setYHeadRot(0.0f);
+        player.setXRot(32.0f);
+        if (!walkingKeyHeld) {
+            client.options.keyUp.setDown(true);
+            client.options.keyRight.setDown(true);
+            walkingKeyHeld = true;
+            assassinWalkConfirmTicks = 0;
+            subTicks = 0;
+            clearVanillaToasts(client);
+            clearClientChat(client);
             return;
         }
         clearVanillaToasts(client);
         clearClientChat(client);
-        captureScreenshot(client, "02-stance-assassin-twinblades.png");
-        recordPass("stance_assassin_twinblades", "virtualOffhandActive=true idleStance=true", now);
-        resetTransitionFlags();
-        phase = Phase.STANCE_MAGE_SETUP;
+        subTicks++;
+        float walkSpeed = player.walkAnimation.speed();
+        ActorRenderPose pose = CombatMotionRuntime.get().lastLocalRenderPose();
+        JobVisualRenderState jv = CombatMotionRuntime.get().lastLocalJobVisualState();
+        long ambientCount = CombatMotionRuntime.get().ambientParticlesSubmitted();
+        boolean walkingReady =
+                subTicks >= 16
+                        && walkSpeed > 0.25f
+                        && pose != null
+                        && pose.legBlendWeight() < 0.85f
+                        && jv != null
+                        && jv.combatVisualActive()
+                        && jv.virtualOffhandActive()
+                        && "assassin".equals(jv.jobId())
+                        && ambientCount > 0L;
+        if (walkingReady) {
+            assassinWalkConfirmTicks++;
+            if (assassinWalkConfirmTicks >= 2) {
+                observedWalkSpeed = walkSpeed;
+                observedLegBlendWeight = pose.legBlendWeight();
+                captureScreenshot(client, "03-stance-assassin-aura-walk.png");
+                restoreShot03Camera(client);
+                recordPass(
+                        "stance_assassin_aura_walk",
+                        String.format(
+                                Locale.ROOT,
+                                "walkSpeed=%.3f legBlend=%.3f ambient=%d virtualOffhandActive=true",
+                                observedWalkSpeed,
+                                observedLegBlendWeight,
+                                ambientCount),
+                        now);
+                releaseMovementKeys(client);
+                resetTransitionFlags();
+                phase = Phase.STANCE_MAGE_SETUP;
+            }
+            return;
+        }
+        assassinWalkConfirmTicks = 0;
+        if (subTicks > 45) {
+            releaseMovementKeys(client);
+            restoreShot03Camera(client);
+            throw new IllegalStateException(
+                    "Assassin walking legs/aura check failed (walkSpeed="
+                            + walkSpeed
+                            + ", legBlend="
+                            + (pose == null ? -1f : pose.legBlendWeight())
+                            + ", ambient="
+                            + ambientCount
+                            + ", jv="
+                            + jv
+                            + ")");
+        }
     }
 
     private void tickStanceMageSetup(Minecraft client) {
@@ -380,13 +614,36 @@ public final class CombatB241BotScenario {
                 client, "mage", "minecraft:blaze_rod", Items.BLAZE_ROD, List.of())) {
             return;
         }
+        CombatClientSettings settings = CombatClientSettings.get();
+        settings.setVfxDensity(VfxDensity.CLEAN);
+        settings.setShowJobAuras(true);
         positionStanceShowcase(client);
         subTicks = 0;
-        tickWait = 6;
+        tickWait = 2;
         phase = Phase.STANCE_MAGE_WAIT;
     }
 
     private void tickStanceMageWait(Minecraft client, long now) {
+        client.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+        LocalPlayer player = client.player;
+        // Sweep yaw across a few ticks to exercise OffhandSpringState spring inertia
+        if (subTicks < 10) {
+            float yawSweep =
+                    switch (subTicks) {
+                        case 0, 1 -> 38.0f;
+                        case 2, 3 -> 52.0f;
+                        case 4, 5 -> -24.0f;
+                        default -> 0.0f;
+                    };
+            player.setYRot(yawSweep);
+            player.setYHeadRot(yawSweep);
+            player.setXRot(8.0f);
+            clearVanillaToasts(client);
+            clearClientChat(client);
+            chatSettledForShot = true;
+            subTicks++;
+            return;
+        }
         positionStanceShowcase(client);
         JobVisualRenderState jv = CombatMotionRuntime.get().lastLocalJobVisualState();
         boolean ok =
@@ -395,38 +652,51 @@ public final class CombatB241BotScenario {
                         && jv.virtualOffhandActive()
                         && "mage".equals(jv.jobId());
         if (!ok) {
+            clearVanillaToasts(client);
+            clearClientChat(client);
+            chatSettledForShot = true;
             subTicks++;
-            if (subTicks > 40) {
-                throw new IllegalStateException("Mage floating tome did not activate: jv=" + jv);
+            if (subTicks > 45) {
+                throw new IllegalStateException("Mage grimoire did not activate: jv=" + jv);
             }
             return;
         }
-        clearVanillaToasts(client);
-        clearClientChat(client);
-        captureScreenshot(client, "03-stance-mage-floating-tome.png");
-        recordPass("stance_mage_floating_tome", "virtualOffhandActive=true", now);
+        if (!chatSettledForShot) {
+            clearVanillaToasts(client);
+            clearClientChat(client);
+            chatSettledForShot = true;
+            return;
+        }
+        chatSettledForShot = false;
+        captureScreenshot(client, "04-stance-mage-grimoire-spring.png");
+        recordPass("stance_mage_grimoire_spring", "virtualOffhandActive=true with spring inertia", now);
         sentShieldCmd = false;
         subTicks = 0;
         phase = Phase.MAGE_SHIELD_WAIT;
     }
 
-    private void tickMageShieldWait(Minecraft client) {
+    private void tickMageShieldWait(Minecraft client, long now) {
         positionStanceShowcase(client);
         LocalPlayer player = client.player;
         if (!sentShieldCmd) {
             sendCommand(client, "item replace entity " + user + " weapon.offhand with minecraft:shield");
             sentShieldCmd = true;
+            chatSettledForShot = false;
             subTicks = 0;
             tickWait = 4;
             return;
         }
         JobVisualRenderState jv = CombatMotionRuntime.get().lastLocalJobVisualState();
         boolean hasShield = player.getOffhandItem().is(Items.SHIELD);
-        boolean virtualOff = jv != null && !jv.virtualOffhandActive();
-        if (!hasShield || !virtualOff) {
+        boolean virtualSuppressed = jv != null && !jv.virtualOffhandActive();
+        if (!hasShield || !virtualSuppressed) {
+            clearVanillaToasts(client);
+            clearClientChat(client);
+            chatSettledForShot = true;
             subTicks++;
             if (subTicks == 20 && !hasShield) {
                 sendCommand(client, "item replace entity " + user + " weapon.offhand with minecraft:shield");
+                chatSettledForShot = false;
             }
             if (subTicks > 45) {
                 throw new IllegalStateException(
@@ -434,16 +704,22 @@ public final class CombatB241BotScenario {
             }
             return;
         }
-        clearVanillaToasts(client);
-        clearClientChat(client);
-        captureScreenshot(client, "04-mage-real-offhand-shield.png");
+        if (!chatSettledForShot) {
+            clearVanillaToasts(client);
+            clearClientChat(client);
+            chatSettledForShot = true;
+            return;
+        }
+        chatSettledForShot = false;
+        captureScreenshot(client, "05-mage-real-offhand-shield.png");
+        recordPass("mage_real_offhand_shield", "real shield suppressed virtualOffhandActive", now);
         sentClearOffhandCmd = false;
         subTicks = 0;
         tickWait = 2;
-        phase = Phase.MAGE_SHIELD_CLEAR_WAIT;
+        phase = Phase.MAGE_FIRST_PERSON_CLEAR_WAIT;
     }
 
-    private void tickMageShieldClearWait(Minecraft client, long now) {
+    private void tickMageFirstPersonClearWait(Minecraft client) {
         LocalPlayer player = client.player;
         if (!sentClearOffhandCmd) {
             sendCommand(client, "item replace entity " + user + " weapon.offhand with minecraft:air");
@@ -452,105 +728,50 @@ public final class CombatB241BotScenario {
             return;
         }
         if (!player.getOffhandItem().isEmpty()) {
+            clearVanillaToasts(client);
+            clearClientChat(client);
             subTicks++;
             if (subTicks > 40) {
-                throw new IllegalStateException("Failed to clear offhand shield");
+                throw new IllegalStateException("Failed to clear offhand shield before 1P peek");
             }
             return;
         }
-        recordPass("mage_real_offhand_shield", "real shield suppressed virtualOffhandActive", now);
-        client.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+        client.options.setCameraType(CameraType.FIRST_PERSON);
         player.setYRot(0.0f);
         player.setYHeadRot(0.0f);
-        player.setXRot(0.0f);
-        walkingKeyHeld = false;
+        player.setXRot(4.0f);
+        clearVanillaToasts(client);
+        clearClientChat(client);
+        chatSettledForShot = false;
         subTicks = 0;
-        phase = Phase.WALKING_LEGS_TEST;
+        tickWait = 4;
+        phase = Phase.MAGE_FIRST_PERSON_PEEK_WAIT;
     }
 
-    private void tickWalkingLegsTest(Minecraft client) {
-        LocalPlayer player = client.player;
-        if (client.gui.screen() != null) {
-            client.gui.setScreen(null);
-        }
-        if (!walkingKeyHeld) {
-            client.options.keyUp.setDown(true);
-            walkingKeyHeld = true;
-            subTicks = 0;
-            return;
-        }
-        subTicks++;
-        float walkSpeed = player.walkAnimation.speed();
-        ActorRenderPose pose = CombatMotionRuntime.get().lastLocalRenderPose();
-        if (subTicks >= 10 && walkSpeed > 0.1f && pose != null && pose.legBlendWeight() < 0.8f) {
-            observedWalkSpeed = walkSpeed;
-            observedLegBlendWeight = pose.legBlendWeight();
-            releaseMovementKeys(client);
-            sendCommand(client, "tp " + user + " 10000.5 150 10000.3 0 8");
-            subTicks = 0;
-            tickWait = 8;
-            phase = Phase.WALKING_SETTLE_WAIT;
-            return;
-        }
-        if (subTicks > 35) {
-            releaseMovementKeys(client);
-            throw new IllegalStateException(
-                    "Walking legs check failed (walkSpeed="
-                            + walkSpeed
-                            + ", legBlend="
-                            + (pose == null ? -1f : pose.legBlendWeight())
-                            + ")");
-        }
-    }
-
-    private void tickWalkingSettleWait(Minecraft client, long now) {
-        positionStanceShowcase(client);
-        if (client.player.walkAnimation.speed() > 0.05f && subTicks < 20) {
-            subTicks++;
-            return;
-        }
-        recordPass(
-                "walking_legs_animated",
-                String.format(
-                        Locale.ROOT,
-                        "walkSpeed=%.3f legBlendWeight=%.3f",
-                        observedWalkSpeed,
-                        observedLegBlendWeight),
-                now);
-        resetTransitionFlags();
-        phase = Phase.STANCE_NECRO_SETUP;
-    }
-
-    private void tickStanceNecroSetup(Minecraft client) {
-        if (!ensureJobCombatAndWeapon(
-                client, "necromancer", "minecraft:netherite_hoe", Items.NETHERITE_HOE, List.of())) {
-            return;
-        }
-        positionStanceShowcase(client);
-        subTicks = 0;
-        tickWait = 6;
-        phase = Phase.STANCE_NECRO_WAIT;
-    }
-
-    private void tickStanceNecroWait(Minecraft client, long now) {
-        positionStanceShowcase(client);
-        JobVisualRenderState jv = CombatMotionRuntime.get().lastLocalJobVisualState();
-        boolean ok =
-                jv != null
-                        && jv.combatVisualActive()
-                        && jv.virtualOffhandActive()
-                        && "necromancer".equals(jv.jobId());
-        if (!ok) {
+    private void tickMageFirstPersonPeekWait(Minecraft client, long now) {
+        client.options.setCameraType(CameraType.FIRST_PERSON);
+        long peekCount = CombatMotionRuntime.get().firstPersonOffhandPeekCount();
+        if (peekCount <= 0L) {
+            clearVanillaToasts(client);
+            clearClientChat(client);
+            chatSettledForShot = true;
             subTicks++;
             if (subTicks > 40) {
-                throw new IllegalStateException("Necromancer lantern did not activate: jv=" + jv);
+                throw new IllegalStateException(
+                        "First-person grimoire peek did not render (peekCount=" + peekCount + ")");
             }
             return;
         }
-        clearVanillaToasts(client);
-        clearClientChat(client);
-        captureScreenshot(client, "05-stance-necromancer-lantern.png");
-        recordPass("stance_necromancer_lantern", "virtualOffhandActive=true", now);
+        if (!chatSettledForShot) {
+            clearVanillaToasts(client);
+            clearClientChat(client);
+            chatSettledForShot = true;
+            return;
+        }
+        chatSettledForShot = false;
+        captureScreenshot(client, "06-first-person-mage-peek.png");
+        recordPass("first_person_mage_peek", "firstPersonOffhandPeekCount=" + peekCount, now);
+        client.options.setCameraType(CameraType.THIRD_PERSON_BACK);
         resetTransitionFlags();
         sentDummyCmd = false;
         phase = Phase.DUMMY_EXIT_COMBAT_WAIT;
@@ -666,63 +887,104 @@ public final class CombatB241BotScenario {
         }
         positionFacingDummy(client);
         client.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+        CombatClientSettings settings = CombatClientSettings.get();
+        settings.setVfxDensity(VfxDensity.CLEAN);
+        settings.setShowDamagePopups(true);
+        settings.setShowRangeTelegraphs(true);
+        settings.setShowJobAuras(true);
         sendCommand(client, "elite souls 100");
-        CombatClientSettings.get().setVfxDensity(VfxDensity.CLEAN);
         subTicks = 0;
         tickWait = 4;
         phase = Phase.WARRIOR_CLEAN_CAST;
     }
 
     private void tickWarriorCleanCast(Minecraft client) {
-        aimAtDummy(client.player);
+        aimAtDummy(client.player, 0.45);
+        clearVanillaToasts(client);
+        clearClientChat(client);
+        chatSettledForShot = false;
+        CombatMotionRuntime rt = CombatMotionRuntime.get();
+        sigBaseline = rt.signatureQuadsSubmitted();
+        telBaseline = rt.telegraphQuadsSubmitted();
+        hitBaseline = HitFeedbackRuntime.get().receivedCount();
+        popupBaseline = HitFeedbackRuntime.get().renderedPopupCount();
         CombatStateSnapshot snap = CombatHudState.get().snapshot().orElseThrow();
-        int cleaveSlot = requireSkillSlot(snap, "warrior_cleave");
-        CombatNetworking.triggerSkill(cleaveSlot);
+        CombatNetworking.triggerSkill(requireSkillSlot(snap, "warrior_cleave"));
         subTicks = 0;
         phase = Phase.WARRIOR_CLEAN_WAIT;
     }
 
-    private void tickWarriorCleanWait(Minecraft client) {
-        aimAtDummy(client.player);
+    private void tickWarriorCleanWait(Minecraft client, long now) {
+        aimAtDummy(client.player, 0.45);
+        CombatMotionRuntime rt = CombatMotionRuntime.get();
+        CombatStateSnapshot snap = CombatHudState.get().snapshot().orElseThrow();
         WorldVfxSample sample = localVfx(client);
-        boolean ready =
+        boolean midSwing =
                 sample != null
                         && "warrior_cleave".equals(sample.clip().id())
-                        && sample.currentFrame() >= 15.0
-                        && sample.currentFrame() <= 26.0;
-        if (!ready) {
+                        && sample.currentFrame() >= 14.0
+                        && sample.currentFrame() <= 34.0;
+        boolean sigOk = rt.signatureQuadsSubmitted() > sigBaseline;
+        boolean telOk = rt.telegraphQuadsSubmitted() > telBaseline;
+        boolean hitOk = HitFeedbackRuntime.get().receivedCount() > hitBaseline;
+        boolean popupOk = HitFeedbackRuntime.get().renderedPopupCount() > popupBaseline;
+        boolean targetOk = snap.target().active();
+        if (!midSwing || !sigOk || !telOk || !hitOk || !popupOk || !targetOk) {
+            clearVanillaToasts(client);
+            clearClientChat(client);
+            chatSettledForShot = true;
             subTicks++;
             if (subTicks == 20 && (sample == null || !"warrior_cleave".equals(sample.clip().id()))) {
-                CombatStateSnapshot snap = CombatHudState.get().snapshot().orElseThrow();
                 sendCommand(client, "elite souls 100");
                 CombatNetworking.triggerSkill(requireSkillSlot(snap, "warrior_cleave"));
+                chatSettledForShot = false;
             }
-            if (subTicks > 55) {
+            if (subTicks > 65) {
                 throw new IllegalStateException(
-                        "warrior_cleave CLEAN mid-swing did not trigger (clip="
+                        "warrior_cleave Phase B check failed (clip="
                                 + (sample == null ? "null" : sample.clip().id())
                                 + ", frame="
                                 + (sample == null ? -1.0 : sample.currentFrame())
+                                + ", sigOk="
+                                + sigOk
+                                + ", telOk="
+                                + telOk
+                                + ", hitOk="
+                                + hitOk
+                                + ", popupOk="
+                                + popupOk
+                                + ", targetOk="
+                                + targetOk
                                 + ")");
             }
             return;
         }
-        clearVanillaToasts(client);
-        clearClientChat(client);
-        captureScreenshot(client, "06-vfx-warrior-clean.png");
+        if (!chatSettledForShot) {
+            clearVanillaToasts(client);
+            clearClientChat(client);
+            chatSettledForShot = true;
+            return;
+        }
+        chatSettledForShot = false;
+        targetBarActiveObserved = true;
+        captureScreenshot(client, "07-warrior-signature-telegraph-hit-clean.png");
+        recordPass(
+                "warrior_signature_telegraph_hit_clean",
+                "signatureQuads>0 telegraphQuads>0 hitFeedback>0 popupsRendered>0 targetBarActive=true",
+                now);
         subTicks = 0;
         phase = Phase.WARRIOR_COOLDOWN_WAIT;
     }
 
     private void tickWarriorCooldownWait(Minecraft client) {
-        aimAtDummy(client.player);
+        aimAtDummy(client.player, 0.45);
         CombatStateSnapshot snap = CombatHudState.get().snapshot().orElseThrow();
         int cleaveSlot = requireSkillSlot(snap, "warrior_cleave");
         boolean clipDone = localVfx(client) == null;
         boolean slotReady = snap.slot(cleaveSlot).map(s -> s.ready() && s.cdMs() <= 0L).orElse(false);
         if (!clipDone || !slotReady) {
             subTicks++;
-            if (subTicks > 120) {
+            if (subTicks > 150) {
                 throw new IllegalStateException(
                         "warrior_cleave cooldown did not reset (clipDone="
                                 + clipDone
@@ -740,7 +1002,10 @@ public final class CombatB241BotScenario {
     }
 
     private void tickWarriorFullCast(Minecraft client) {
-        aimAtDummy(client.player);
+        aimAtDummy(client.player, 0.45);
+        clearVanillaToasts(client);
+        clearClientChat(client);
+        chatSettledForShot = false;
         CombatStateSnapshot snap = CombatHudState.get().snapshot().orElseThrow();
         CombatNetworking.triggerSkill(requireSkillSlot(snap, "warrior_cleave"));
         subTicks = 0;
@@ -748,7 +1013,7 @@ public final class CombatB241BotScenario {
     }
 
     private void tickWarriorFullWait(Minecraft client, long now) {
-        aimAtDummy(client.player);
+        aimAtDummy(client.player, 0.45);
         WorldVfxSample sample = localVfx(client);
         boolean ready =
                 sample != null
@@ -756,11 +1021,15 @@ public final class CombatB241BotScenario {
                         && sample.currentFrame() >= 15.0
                         && sample.currentFrame() <= 26.0;
         if (!ready) {
+            clearVanillaToasts(client);
+            clearClientChat(client);
+            chatSettledForShot = true;
             subTicks++;
             if (subTicks == 20 && (sample == null || !"warrior_cleave".equals(sample.clip().id()))) {
                 CombatStateSnapshot snap = CombatHudState.get().snapshot().orElseThrow();
                 sendCommand(client, "elite souls 100");
                 CombatNetworking.triggerSkill(requireSkillSlot(snap, "warrior_cleave"));
+                chatSettledForShot = false;
             }
             if (subTicks > 55) {
                 throw new IllegalStateException(
@@ -772,11 +1041,219 @@ public final class CombatB241BotScenario {
             }
             return;
         }
-        clearVanillaToasts(client);
-        clearClientChat(client);
-        captureScreenshot(client, "07-vfx-warrior-full.png");
+        if (!chatSettledForShot) {
+            clearVanillaToasts(client);
+            clearClientChat(client);
+            chatSettledForShot = true;
+            return;
+        }
+        chatSettledForShot = false;
+        captureScreenshot(client, "08-warrior-vfx-full.png");
         CombatClientSettings.get().setVfxDensity(VfxDensity.CLEAN);
-        recordPass("vfx_clean_vs_full", "captured warrior_cleave CLEAN and FULL", now);
+        recordPass("warrior_vfx_full", "captured warrior_cleave CLEAN vs FULL", now);
+        resetTransitionFlags();
+        phase = Phase.MAGE_SIGNATURE_SETUP;
+    }
+
+    private void tickMageSignatureSetup(Minecraft client) {
+        if (!ensureJobCombatAndWeapon(
+                client,
+                "mage",
+                "minecraft:blaze_rod",
+                Items.BLAZE_ROD,
+                List.of("mage_fireball"))) {
+            return;
+        }
+        positionFacingDummy(client);
+        client.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+        CombatClientSettings.get().setVfxDensity(VfxDensity.CLEAN);
+        sendCommand(client, "elite souls 100");
+        subTicks = 0;
+        tickWait = 4;
+        phase = Phase.MAGE_SIGNATURE_CAST;
+    }
+
+    private void tickMageSignatureCast(Minecraft client) {
+        aimAtDummy(client.player);
+        clearClientChat(client);
+        CombatMotionRuntime rt = CombatMotionRuntime.get();
+        sigBaseline = rt.signatureQuadsSubmitted();
+        hitBaseline = HitFeedbackRuntime.get().receivedCount();
+        popupBaseline = HitFeedbackRuntime.get().renderedPopupCount();
+        CombatStateSnapshot snap = CombatHudState.get().snapshot().orElseThrow();
+        CombatNetworking.triggerSkill(requireSkillSlot(snap, "mage_fireball"));
+        subTicks = 0;
+        phase = Phase.MAGE_SIGNATURE_WAIT;
+    }
+
+    private void tickMageSignatureWait(Minecraft client, long now) {
+        aimAtDummy(client.player);
+        CombatMotionRuntime rt = CombatMotionRuntime.get();
+        CombatStateSnapshot snap = CombatHudState.get().snapshot().orElseThrow();
+        WorldVfxSample sample = localVfx(client);
+        boolean midCast =
+                sample != null
+                        && "mage_fireball".equals(sample.clip().id())
+                        && sample.currentFrame() >= 12.0
+                        && sample.currentFrame() <= 30.0;
+        boolean sigOk = rt.signatureQuadsSubmitted() > sigBaseline;
+        boolean hitOk = HitFeedbackRuntime.get().receivedCount() > hitBaseline;
+        boolean popupOk = HitFeedbackRuntime.get().renderedPopupCount() > popupBaseline;
+        boolean targetOk = snap.target().active();
+        if (!midCast || !sigOk || !hitOk || !popupOk || !targetOk) {
+            clearVanillaToasts(client);
+            clearClientChat(client);
+            chatSettledForShot = true;
+            subTicks++;
+            if (subTicks == 20 && (sample == null || !"mage_fireball".equals(sample.clip().id()))) {
+                sendCommand(client, "elite souls 100");
+                CombatNetworking.triggerSkill(requireSkillSlot(snap, "mage_fireball"));
+                chatSettledForShot = false;
+            }
+            if (subTicks > 65) {
+                throw new IllegalStateException(
+                        "mage_fireball signature/target check failed (clip="
+                                + (sample == null ? "null" : sample.clip().id())
+                                + ", frame="
+                                + (sample == null ? -1.0 : sample.currentFrame())
+                                + ", sigOk="
+                                + sigOk
+                                + ", hitOk="
+                                + hitOk
+                                + ", popupOk="
+                                + popupOk
+                                + ", targetOk="
+                                + targetOk
+                                + ")");
+            }
+            return;
+        }
+        if (!chatSettledForShot) {
+            clearVanillaToasts(client);
+            clearClientChat(client);
+            chatSettledForShot = true;
+            return;
+        }
+        chatSettledForShot = false;
+        targetBarActiveObserved = true;
+        captureScreenshot(client, "09-mage-signature-vfx-target.png");
+        recordPass("mage_signature_vfx_target", "mage_fireball orbiting crystals + target hit popup", now);
+        resetTransitionFlags();
+        sentDamageCmd = false;
+        phase = Phase.PRIEST_SIGNATURE_SETUP;
+    }
+
+    private void tickPriestSignatureSetup(Minecraft client) {
+        if (!ensureJobCombatAndWeapon(
+                client,
+                "priest",
+                "minecraft:mace",
+                Items.MACE,
+                List.of("priest_heal"))) {
+            return;
+        }
+        positionFacingDummy(client);
+        client.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+        CombatClientSettings.get().setVfxDensity(VfxDensity.CLEAN);
+        sendCommand(client, "elite souls 100");
+        sentDamageCmd = false;
+        subTicks = 0;
+        tickWait = 2;
+        phase = Phase.PRIEST_DAMAGE_WAIT;
+    }
+
+    private void tickPriestDamageWait(Minecraft client) {
+        LocalPlayer player = client.player;
+        aimAtDummy(player);
+        if (player.getHealth() >= player.getMaxHealth() - 0.5f) {
+            if (!sentDamageCmd) {
+                sendCommand(client, "gamemode survival " + user);
+                sendCommand(client, "effect clear " + user);
+                sendCommand(client, "damage " + user + " 6 minecraft:generic");
+                sentDamageCmd = true;
+                subTicks = 0;
+                return;
+            }
+            subTicks++;
+            if (subTicks == 15) {
+                sendCommand(client, "effect give " + user + " minecraft:instant_damage 1 0 true");
+            }
+            if (subTicks > 40) {
+                throw new IllegalStateException(
+                        "Player health did not drop before priest_heal (hp="
+                                + player.getHealth()
+                                + "/"
+                                + player.getMaxHealth()
+                                + ")");
+            }
+            return;
+        }
+        subTicks = 0;
+        tickWait = 2;
+        phase = Phase.PRIEST_SIGNATURE_CAST;
+    }
+
+    private void tickPriestSignatureCast(Minecraft client) {
+        aimAtDummy(client.player);
+        clearClientChat(client);
+        CombatMotionRuntime rt = CombatMotionRuntime.get();
+        sigBaseline = rt.signatureQuadsSubmitted();
+        hitBaseline = HitFeedbackRuntime.get().receivedCount();
+        popupBaseline = HitFeedbackRuntime.get().renderedPopupCount();
+        CombatStateSnapshot snap = CombatHudState.get().snapshot().orElseThrow();
+        CombatNetworking.triggerSkill(requireSkillSlot(snap, "priest_heal"));
+        subTicks = 0;
+        phase = Phase.PRIEST_SIGNATURE_WAIT;
+    }
+
+    private void tickPriestSignatureWait(Minecraft client, long now) {
+        aimAtDummy(client.player);
+        CombatMotionRuntime rt = CombatMotionRuntime.get();
+        CombatStateSnapshot snap = CombatHudState.get().snapshot().orElseThrow();
+        WorldVfxSample sample = localVfx(client);
+        boolean midCast =
+                sample != null
+                        && "priest_heal".equals(sample.clip().id())
+                        && sample.currentFrame() >= 8.0
+                        && sample.currentFrame() <= 28.0;
+        boolean sigOk = rt.signatureQuadsSubmitted() > sigBaseline;
+        boolean hitOk = HitFeedbackRuntime.get().receivedCount() > hitBaseline;
+        boolean popupOk = HitFeedbackRuntime.get().renderedPopupCount() > popupBaseline;
+        if (!midCast || !sigOk || !hitOk || !popupOk) {
+            clearVanillaToasts(client);
+            clearClientChat(client);
+            chatSettledForShot = true;
+            subTicks++;
+            if (subTicks == 20 && (sample == null || !"priest_heal".equals(sample.clip().id()))) {
+                sendCommand(client, "elite souls 100");
+                CombatNetworking.triggerSkill(requireSkillSlot(snap, "priest_heal"));
+                chatSettledForShot = false;
+            }
+            if (subTicks > 65) {
+                throw new IllegalStateException(
+                        "priest_heal signature/heal popup check failed (clip="
+                                + (sample == null ? "null" : sample.clip().id())
+                                + ", frame="
+                                + (sample == null ? -1.0 : sample.currentFrame())
+                                + ", sigOk="
+                                + sigOk
+                                + ", hitOk="
+                                + hitOk
+                                + ", popupOk="
+                                + popupOk
+                                + ")");
+            }
+            return;
+        }
+        if (!chatSettledForShot) {
+            clearVanillaToasts(client);
+            clearClientChat(client);
+            chatSettledForShot = true;
+            return;
+        }
+        chatSettledForShot = false;
+        captureScreenshot(client, "10-priest-signature-heal.png");
+        recordPass("priest_signature_heal", "priest_heal cathedral sunbeams + green +heal popup", now);
         sentModeToggle = false;
         sentCleanupCmd = false;
         subTicks = 0;
@@ -830,13 +1307,45 @@ public final class CombatB241BotScenario {
         CombatClientSettings settings = CombatClientSettings.get();
         settings.setVfxDensity(VfxDensity.CLEAN);
         settings.setShowVirtualOffhand(true);
+        settings.setShowDamagePopups(true);
+        settings.setShowRangeTelegraphs(true);
+        settings.setShowJobAuras(true);
+        settings.resetAllHudLayouts();
         releaseMovementKeys(client);
+        restoreShot03Camera(client);
+        CombatMotionRuntime rt = CombatMotionRuntime.get();
         if (!CombatStudioController.get().engine().library().lastErrors().isEmpty()) {
             throw new IllegalStateException(
                     "MotionTimelineLibrary errors: "
                             + CombatStudioController.get().engine().library().lastErrors());
         }
-        recordPass("cleanup", "restored hunter, life mode, CLEAN density, virtual offhand ON", now);
+        if (rt.signatureQuadsSubmitted() <= 0L
+                || rt.telegraphQuadsSubmitted() <= 0L
+                || rt.ambientParticlesSubmitted() <= 0L
+                || rt.drawTransitionCount() <= 0L
+                || rt.hitFeedbackCount() <= 0L
+                || HitFeedbackRuntime.get().renderedPopupCount() <= 0L
+                || rt.firstPersonOffhandPeekCount() <= 0L
+                || !targetBarActiveObserved) {
+            throw new IllegalStateException(
+                    "Phase B diagnostics incomplete: sig="
+                            + rt.signatureQuadsSubmitted()
+                            + ", tel="
+                            + rt.telegraphQuadsSubmitted()
+                            + ", ambient="
+                            + rt.ambientParticlesSubmitted()
+                            + ", draw="
+                            + rt.drawTransitionCount()
+                            + ", hitFeedback="
+                            + rt.hitFeedbackCount()
+                            + ", popups="
+                            + HitFeedbackRuntime.get().renderedPopupCount()
+                            + ", fpPeek="
+                            + rt.firstPersonOffhandPeekCount()
+                            + ", targetBar="
+                            + targetBarActiveObserved);
+        }
+        recordPass("cleanup", "restored hunter, life mode, Phase B defaults, and HUD layouts", now);
         finished = true;
         phase = Phase.DONE;
         writeReport("PASS", null, now);
@@ -959,6 +1468,7 @@ public final class CombatB241BotScenario {
         sentJobSwitchCmd = false;
         sentSkillGrantCmd = false;
         sentModeToggle = false;
+        chatSettledForShot = false;
         subTicks = 0;
         tickWait = 2;
     }
@@ -978,6 +1488,83 @@ public final class CombatB241BotScenario {
             }
         }
         return null;
+    }
+
+    private static Button findHudPartButton(CombatHudLayoutScreen screen, HudPart part) {
+        String full = part.displayName();
+        String compact =
+                switch (part) {
+                    case JUKEBOX_HUD -> "再生バー";
+                    case SKILL_BAR -> "スキル";
+                    case HINT_PANEL -> "ガイド";
+                    case DUMMY_PANEL -> "DPS";
+                    case TARGET_BAR -> "標的HP";
+                    case RAID_HUD -> "レイド";
+                    case RAID_BANNER -> "ボス";
+                    case PET_HUD -> "ペット";
+                };
+        for (AbstractWidget widget : Screens.getWidgets(screen)) {
+            if (widget instanceof Button button) {
+                String label = button.getMessage().getString();
+                if (label.contains(full) || label.contains(compact)) {
+                    return button;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static void assertButtonsVisibleInsideBoundsAndNonOverlapping(
+            Screen screen, List<Button> buttons) {
+        for (int i = 0; i < buttons.size(); i++) {
+            Button a = buttons.get(i);
+            if (!a.visible || !a.active) {
+                throw new IllegalStateException("Button not visible/active: " + a.getMessage().getString());
+            }
+            if (a.getX() < 0
+                    || a.getY() < 0
+                    || a.getX() + a.getWidth() > screen.width
+                    || a.getY() + a.getHeight() > screen.height) {
+                throw new IllegalStateException(
+                        "Button out of screen bounds: "
+                                + a.getMessage().getString()
+                                + " bounds=["
+                                + a.getX()
+                                + ","
+                                + a.getY()
+                                + ","
+                                + a.getWidth()
+                                + ","
+                                + a.getHeight()
+                                + "] screen="
+                                + screen.width
+                                + "x"
+                                + screen.height);
+            }
+            for (int j = i + 1; j < buttons.size(); j++) {
+                Button b = buttons.get(j);
+                if (rectsOverlap(
+                        a.getX(),
+                        a.getY(),
+                        a.getWidth(),
+                        a.getHeight(),
+                        b.getX(),
+                        b.getY(),
+                        b.getWidth(),
+                        b.getHeight())) {
+                    throw new IllegalStateException(
+                            "Buttons overlap: "
+                                    + a.getMessage().getString()
+                                    + " and "
+                                    + b.getMessage().getString());
+                }
+            }
+        }
+    }
+
+    private static boolean rectsOverlap(
+            int ax, int ay, int aw, int ah, int bx, int by, int bw, int bh) {
+        return ax < bx + bw && bx < ax + aw && ay < by + bh && by < ay + ah;
     }
 
     private static void pressButton(Button button) {
@@ -1019,10 +1606,19 @@ public final class CombatB241BotScenario {
     }
 
     private void aimAtDummy(LocalPlayer player) {
+        aimAtDummy(player, 1.0);
+    }
+
+    private void aimAtDummy(LocalPlayer player, double targetYOffset) {
         if (player == null || targetDummy == null) {
             return;
         }
-        aimAt(player, new Vec3(targetDummy.getX(), targetDummy.getY() + 1.0, targetDummy.getZ()));
+        aimAt(
+                player,
+                new Vec3(
+                        targetDummy.getX(),
+                        targetDummy.getY() + targetYOffset,
+                        targetDummy.getZ()));
     }
 
     private static void aimAt(LocalPlayer player, Vec3 target) {
@@ -1100,13 +1696,37 @@ public final class CombatB241BotScenario {
     }
 
     private static void releaseMovementKeys(Minecraft client) {
-        if (client != null && client.options != null && client.options.keyUp != null) {
+        if (client == null || client.options == null) {
+            return;
+        }
+        if (client.options.keyUp != null) {
             client.options.keyUp.setDown(false);
         }
+        if (client.options.keyDown != null) {
+            client.options.keyDown.setDown(false);
+        }
+        if (client.options.keyLeft != null) {
+            client.options.keyLeft.setDown(false);
+        }
+        if (client.options.keyRight != null) {
+            client.options.keyRight.setDown(false);
+        }
+    }
+
+    private static void restoreShot03Camera(Minecraft client) {
+        if (client != null && client.options != null && client.options.fov() != null) {
+            client.options.fov().set(70);
+        }
+        CombatClientSettings s = CombatClientSettings.get();
+        s.setShoulderDistance(CombatClientSettings.DEFAULT_SHOULDER_DISTANCE);
+        s.setShoulderHeight(CombatClientSettings.DEFAULT_SHOULDER_HEIGHT);
+        s.setShoulderOffset(CombatClientSettings.DEFAULT_SHOULDER_OFFSET);
+        s.setShoulderSide(CombatClientSettings.ShoulderSide.RIGHT);
     }
 
     private void failAndStop(Minecraft client, Throwable t) {
         releaseMovementKeys(client);
+        restoreShot03Camera(client);
         if (finished) {
             return;
         }
@@ -1186,7 +1806,8 @@ public final class CombatB241BotScenario {
         Path reportPath = dir.resolve("report.json");
         boolean pass = "PASS".equals(status);
         CombatMotionRuntime rt = CombatMotionRuntime.get();
-        StringBuilder sb = new StringBuilder(2048);
+        HitFeedbackRuntime hitRt = HitFeedbackRuntime.get();
+        StringBuilder sb = new StringBuilder(3072);
         sb.append("{\n");
         sb.append("  \"scenario\": \"").append(escapeJson(scenario)).append("\",\n");
         sb.append("  \"pass\": ").append(pass).append(",\n");
@@ -1204,6 +1825,14 @@ public final class CombatB241BotScenario {
         sb.append("    \"totalSkeletalApplies\": ").append(rt.totalSkeletalApplies()).append(",\n");
         sb.append("    \"totalTrailQuadsSubmitted\": ").append(rt.totalTrailQuadsSubmitted()).append(",\n");
         sb.append("    \"totalParticlesSubmitted\": ").append(rt.totalParticlesSubmitted()).append(",\n");
+        sb.append("    \"signatureQuadsSubmitted\": ").append(rt.signatureQuadsSubmitted()).append(",\n");
+        sb.append("    \"telegraphQuadsSubmitted\": ").append(rt.telegraphQuadsSubmitted()).append(",\n");
+        sb.append("    \"ambientParticlesSubmitted\": ").append(rt.ambientParticlesSubmitted()).append(",\n");
+        sb.append("    \"drawTransitionCount\": ").append(rt.drawTransitionCount()).append(",\n");
+        sb.append("    \"hitFeedbackCount\": ").append(rt.hitFeedbackCount()).append(",\n");
+        sb.append("    \"hitPopupsRendered\": ").append(hitRt.renderedPopupCount()).append(",\n");
+        sb.append("    \"firstPersonOffhandPeekCount\": ").append(rt.firstPersonOffhandPeekCount()).append(",\n");
+        sb.append("    \"targetBarActiveObserved\": ").append(targetBarActiveObserved).append(",\n");
         sb.append("    \"observedWalkSpeed\": ").append(observedWalkSpeed).append(",\n");
         sb.append("    \"observedLegBlendWeight\": ").append(observedLegBlendWeight).append(",\n");
         sb.append("    \"libraryErrorCount\": ")

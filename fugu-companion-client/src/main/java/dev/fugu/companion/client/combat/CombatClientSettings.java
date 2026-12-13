@@ -66,6 +66,9 @@ public final class CombatClientSettings {
     private boolean showInventoryStatsOverlay = true;
     private VfxDensity vfxDensity = VfxDensity.CLEAN;
     private boolean showVirtualOffhand = true;
+    private boolean showDamagePopups = true;
+    private boolean showRangeTelegraphs = true;
+    private boolean showJobAuras = true;
     private JukeboxHudStyle jukeboxHudStyle = JukeboxHudStyle.STONE_FULL;
     private boolean jukeboxHudShowCover = true;
     private boolean jukeboxHudShowVisualizer = true;
@@ -144,6 +147,9 @@ public final class CombatClientSettings {
                     parseBoolean(p.getProperty("showInventoryStatsOverlay"), true);
             vfxDensity = parseEnum(p.getProperty("vfxDensity"), VfxDensity.class, VfxDensity.CLEAN);
             showVirtualOffhand = parseBoolean(p.getProperty("showVirtualOffhand"), true);
+            showDamagePopups = parseBoolean(p.getProperty("showDamagePopups"), true);
+            showRangeTelegraphs = parseBoolean(p.getProperty("showRangeTelegraphs"), true);
+            showJobAuras = parseBoolean(p.getProperty("showJobAuras"), true);
             jukeboxHudStyle = JukeboxHudStyle.fromKey(p.getProperty("jukeboxHudStyle"));
             jukeboxHudShowCover = parseBoolean(p.getProperty("jukeboxHudShowCover"), true);
             jukeboxHudShowVisualizer = parseBoolean(p.getProperty("jukeboxHudShowVisualizer"), true);
@@ -210,6 +216,18 @@ public final class CombatClientSettings {
 
     public synchronized boolean showVirtualOffhand() {
         return showVirtualOffhand;
+    }
+
+    public synchronized boolean showDamagePopups() {
+        return showDamagePopups;
+    }
+
+    public synchronized boolean showRangeTelegraphs() {
+        return showRangeTelegraphs;
+    }
+
+    public synchronized boolean showJobAuras() {
+        return showJobAuras;
     }
 
     public synchronized void setLifeFov(int value) {
@@ -376,6 +394,45 @@ public final class CombatClientSettings {
         this.showVirtualOffhand = !this.showVirtualOffhand;
         save();
         return this.showVirtualOffhand;
+    }
+
+    public synchronized void setShowDamagePopups(boolean value) {
+        if (this.showDamagePopups != value) {
+            this.showDamagePopups = value;
+            save();
+        }
+    }
+
+    public synchronized boolean toggleShowDamagePopups() {
+        this.showDamagePopups = !this.showDamagePopups;
+        save();
+        return this.showDamagePopups;
+    }
+
+    public synchronized void setShowRangeTelegraphs(boolean value) {
+        if (this.showRangeTelegraphs != value) {
+            this.showRangeTelegraphs = value;
+            save();
+        }
+    }
+
+    public synchronized boolean toggleShowRangeTelegraphs() {
+        this.showRangeTelegraphs = !this.showRangeTelegraphs;
+        save();
+        return this.showRangeTelegraphs;
+    }
+
+    public synchronized void setShowJobAuras(boolean value) {
+        if (this.showJobAuras != value) {
+            this.showJobAuras = value;
+            save();
+        }
+    }
+
+    public synchronized boolean toggleShowJobAuras() {
+        this.showJobAuras = !this.showJobAuras;
+        save();
+        return this.showJobAuras;
     }
 
     public synchronized HudPartConfig hudLayout(HudPart part) {
@@ -638,7 +695,10 @@ public final class CombatClientSettings {
                 .append("autoSwitchPerspective=").append(autoSwitchPerspective).append('\n')
                 .append("showInventoryStatsOverlay=").append(showInventoryStatsOverlay).append('\n')
                 .append("vfxDensity=").append(vfxDensity.name()).append('\n')
-                .append("showVirtualOffhand=").append(showVirtualOffhand).append('\n');
+                .append("showVirtualOffhand=").append(showVirtualOffhand).append('\n')
+                .append("showDamagePopups=").append(showDamagePopups).append('\n')
+                .append("showRangeTelegraphs=").append(showRangeTelegraphs).append('\n')
+                .append("showJobAuras=").append(showJobAuras).append('\n');
         body.append("jukeboxHudStyle=").append(jukeboxHudStyle.key()).append('\n')
                 .append("jukeboxHudShowCover=").append(jukeboxHudShowCover).append('\n')
                 .append("jukeboxHudShowVisualizer=").append(jukeboxHudShowVisualizer).append('\n')
@@ -671,6 +731,7 @@ public final class CombatClientSettings {
             case RAID_HUD -> "hudRaidHud";
             case RAID_BANNER -> "hudRaidBanner";
             case PET_HUD -> "hudPet";
+            case TARGET_BAR -> "hudTargetBar";
         };
     }
 

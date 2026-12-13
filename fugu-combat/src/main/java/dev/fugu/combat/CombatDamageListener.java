@@ -86,6 +86,7 @@ public final class CombatDamageListener implements Listener {
     private NecroMinionManager minionManager;
     private CombatTreeService treeService;
     private SoulService souls;
+    private CombatTargetTracker targetTracker;
 
     public CombatDamageListener(
             CombatConfig config,
@@ -122,6 +123,10 @@ public final class CombatDamageListener implements Listener {
 
     public void setSoulService(SoulService souls) {
         this.souls = souls;
+    }
+
+    public void setTargetTracker(CombatTargetTracker targetTracker) {
+        this.targetTracker = targetTracker;
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -226,6 +231,9 @@ public final class CombatDamageListener implements Listener {
                 event.setDamage(finalDamage);
             }
             applyBasicLifesteal(player, mods, finalDamage, isDummy);
+            boolean critical = event.isCritical() || predatorCrit || rolledRuneCrit;
+            emitBasicHitFeedback(
+                    player, victim, finalDamage, critical, false, hasJob ? data.job() : null);
             return;
         }
 
@@ -343,13 +351,13 @@ public final class CombatDamageListener implements Listener {
                             Particle.SWEEP_ATTACK, victim.getLocation().add(0, 1, 0), 2, 0.3, 0.2, 0.3, 0);
             player.playSound(victim.getLocation(), Sound.ENTITY_PLAYER_ATTACK_SWEEP, 0.7f, 1.2f);
         }
+        boolean critical = event.isCritical() || predatorCrit || rolledRuneCrit;
         if (hasJob && meleeWeapon && motionBroadcaster != null) {
             UUID playerId = player.getUniqueId();
             long now = System.currentTimeMillis();
             BasicAttackVariant variant =
                     classifyAndStampMeleeVariant(player, playerId, comboIndex, now);
             String motionId = CombatMotionBroadcaster.motionIdForMeleeVariant(data.job(), variant);
-            boolean critical = event.isCritical() || predatorCrit || rolledRuneCrit;
             int hitstopFrames =
                     CombatMotionBroadcaster.hitstopFramesForMelee(variant, true, critical);
             if (!motionId.isEmpty()) {
@@ -359,6 +367,47 @@ public final class CombatDamageListener implements Listener {
                         player, motionId, 1.0f, hitstopFrames, targets);
             }
         }
+        emitBasicHitFeedback(
+                player,
+                victim,
+                finalHitDamage,
+                critical,
+                backstab > 0.0,
+                hasJob ? data.job() : null);
+    }
+
+    private void emitBasicHitFeedback(
+            Player player,
+            LivingEntity victim,
+            double damage,
+            boolean crit,
+            boolean backstab,
+            CombatJob job) {
+        if (targetTracker != null) {
+            targetTracker.recordHit(player, victim);
+        }
+        Location hitLoc = victimHitLocation(victim);
+        if (hitLoc == null) {
+            return;
+        }
+        if (motionBroadcaster != null) {
+            motionBroadcaster.broadcastHitFeedback(
+                    player, hitLoc, damage, crit, backstab, false, false, job, null);
+        }
+        if (job != null) {
+            CombatSkillVfxEffects.playJobHitSound(player, hitLoc, job, crit, backstab);
+        }
+    }
+
+    private static Location victimHitLocation(LivingEntity victim) {
+        if (victim == null) {
+            return null;
+        }
+        Location loc = victim.getLocation();
+        if (loc == null) {
+            return null;
+        }
+        return loc.clone().add(0.0, Math.max(0.8, victim.getHeight() * 0.55), 0.0);
     }
 
     private static void applyBasicLifesteal(

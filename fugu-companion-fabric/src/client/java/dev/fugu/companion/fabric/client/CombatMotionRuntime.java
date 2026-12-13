@@ -4,9 +4,13 @@ import dev.fugu.companion.client.combat.CombatActorMotionCodec.ActorMotionPacket
 import dev.fugu.companion.client.combat.CombatActorMotionCodec.TargetPoint;
 import dev.fugu.companion.client.combat.CombatClientSettings;
 import dev.fugu.companion.client.combat.CombatClientSettings.VfxDensity;
+import dev.fugu.companion.client.combat.CombatStateSnapshot;
+import dev.fugu.companion.client.combat.CombatStateSnapshot.PeerActorState;
 import dev.fugu.companion.client.combat.motion.ActorMotionManager;
 import dev.fugu.companion.client.combat.motion.ActorMotionManager.ActorSample;
 import dev.fugu.companion.client.combat.motion.JobVisualProfile;
+import dev.fugu.companion.client.combat.motion.JobVisualProfile.FirstPersonJobPose;
+import dev.fugu.companion.client.combat.motion.JobVisualProfile.OffhandSpringState;
 import dev.fugu.companion.client.combat.motion.MotionTimeline;
 import dev.fugu.companion.client.combat.motion.MotionTimeline.CutinEvent;
 import dev.fugu.companion.client.combat.motion.MotionTimeline.Vec3f;
@@ -24,6 +28,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
@@ -42,6 +47,9 @@ public final class CombatMotionRuntime {
             RenderStateDataKey.create(() -> "fugu:actor_motion_pose");
     public static final RenderStateDataKey<JobVisualRenderState> JOB_VISUAL_KEY =
             RenderStateDataKey.create(() -> "fugu:job_visual_state");
+
+    public static final long PEER_SYNC_TTL_MS = 10_000L;
+    public static final long SPRING_STALE_NS = 30_000_000_000L;
 
     private static final ThreadLocal<String> PREVIEW_JOB_OVERRIDE = new ThreadLocal<>();
 
@@ -90,11 +98,39 @@ public final class CombatMotionRuntime {
             String jobId,
             boolean combatVisualActive,
             boolean virtualOffhandActive,
-            boolean idleStance) {
+            boolean idleStance,
+            float offLagX,
+            float offLagY,
+            float offLagZ,
+            float offYawLagDeg) {
         public JobVisualRenderState {
             jobId = jobId == null ? "" : jobId;
         }
+
+        public JobVisualRenderState(
+                String jobId,
+                boolean combatVisualActive,
+                boolean virtualOffhandActive,
+                boolean idleStance) {
+            this(jobId, combatVisualActive, virtualOffhandActive, idleStance, 0f, 0f, 0f, 0f);
+        }
     }
+
+    public record PeerSyncEntry(String jobId, boolean combatMode, long updatedAtMs) {
+        public PeerSyncEntry {
+            jobId = JobVisualProfile.normalizeJobId(jobId);
+        }
+    }
+
+    public record PeerCombatInfo(boolean combatMode, String jobId) {
+        public static final PeerCombatInfo NONE = new PeerCombatInfo(false, "");
+
+        public PeerCombatInfo {
+            jobId = JobVisualProfile.normalizeJobId(jobId);
+        }
+    }
+
+    private record SpringEntry(OffhandSpringState state, long lastNanos) {}
 
     public record CutinCameraSample(
             CutinEvent event, double currentFrame, float progress, float blendWeight) {}
@@ -127,12 +163,24 @@ public final class CombatMotionRuntime {
     private final BooleanSupplier reduceMotionSupplier;
     private final Supplier<VfxDensity> vfxDensitySupplier;
 
+    private final ConcurrentHashMap<UUID, PeerSyncEntry> peerSyncCache = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<UUID, Long> drawStartMs = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<UUID, Boolean> lastCombatModeByActor = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<UUID, SpringEntry> offhandSprings = new ConcurrentHashMap<>();
+
     private final AtomicLong receivedActorPacketCount = new AtomicLong();
     private final AtomicLong hitstopTriggerCount = new AtomicLong();
+    private final AtomicLong hitFeedbackCount = new AtomicLong();
+    private final AtomicLong peerSyncCount = new AtomicLong();
     private final AtomicLong skeletalApplyCount = new AtomicLong();
     private final AtomicLong firstPersonApplyCount = new AtomicLong();
+    private final AtomicLong firstPersonOffhandPeekCount = new AtomicLong();
     private final AtomicLong trailQuadsSubmitted = new AtomicLong();
+    private final AtomicLong signatureQuadsSubmitted = new AtomicLong();
+    private final AtomicLong telegraphQuadsSubmitted = new AtomicLong();
     private final AtomicLong particlesSubmitted = new AtomicLong();
+    private final AtomicLong ambientParticlesSubmitted = new AtomicLong();
+    private final AtomicLong drawTransitionCount = new AtomicLong();
     private volatile float lastRightArmXRot;
     private volatile float lastFirstPersonWeaponRot;
     private volatile ActorRenderPose lastLocalRenderPose;
@@ -203,6 +251,29 @@ public final class CombatMotionRuntime {
             boolean busyWithForgeOrPet,
             boolean busyWithAction) {
         return hasActivePose || (localInCombat && !busyWithForgeOrPet && !busyWithAction);
+    }
+
+    public static boolean shouldRenderFirstPersonOffhandPeek(
+            boolean combatMode,
+            boolean showVirtualOffhand,
+            boolean realOffhandEmpty,
+            boolean mainHandHasMap,
+            boolean usingItem,
+            float offPeekScale) {
+        return combatMode
+                && showVirtualOffhand
+                && realOffhandEmpty
+                && !mainHandHasMap
+                && !usingItem
+                && Float.isFinite(offPeekScale)
+                && offPeekScale > 0.0f;
+    }
+
+    public static float clampFirstPersonSwingAngle(float deg) {
+        if (!Float.isFinite(deg)) {
+            return 0.0f;
+        }
+        return Math.max(-55.0f, Math.min(55.0f, deg));
     }
 
     public static boolean isVanillaBusyArmPose(HumanoidModel.ArmPose armPose) {
@@ -299,7 +370,183 @@ public final class CombatMotionRuntime {
                     hitstopTriggerCount.incrementAndGet();
                 }
             }
+            case HIT_FEEDBACK -> {
+                if (packet.hitFeedback() != null) {
+                    HitFeedbackRuntime.get()
+                            .onHitFeedback(packet.hitFeedback(), System.currentTimeMillis());
+                    hitFeedbackCount.incrementAndGet();
+                }
+            }
         }
+    }
+
+    public void onStateSnapshot(Minecraft client, CombatStateSnapshot snap) {
+        onStateSnapshot(localPlayerId(client), snap, System.currentTimeMillis());
+    }
+
+    public void onStateSnapshot(UUID localPlayerId, CombatStateSnapshot snap, long nowMs) {
+        if (snap == null) {
+            return;
+        }
+        prunePeerCache(nowMs);
+        if (localPlayerId != null) {
+            boolean localCombat = "COMBAT".equalsIgnoreCase(snap.mode());
+            updateDrawTransition(localPlayerId, localCombat, nowMs);
+        }
+        for (PeerActorState peer : snap.peers()) {
+            if (peer == null || peer.uuid().isEmpty()) {
+                continue;
+            }
+            UUID peerId;
+            try {
+                peerId = UUID.fromString(peer.uuid());
+            } catch (IllegalArgumentException ignored) {
+                continue;
+            }
+            if (peerId.equals(localPlayerId)) {
+                continue;
+            }
+            String jobId = JobVisualProfile.normalizeJobId(peer.job());
+            boolean peerCombat = peer.isCombatMode() && !jobId.isEmpty();
+            peerSyncCache.put(peerId, new PeerSyncEntry(jobId, peerCombat, nowMs));
+            peerSyncCount.incrementAndGet();
+            updateDrawTransition(peerId, peerCombat, nowMs);
+        }
+    }
+
+    public PeerCombatInfo resolvePeerCombatInfo(UUID actorId) {
+        return resolvePeerCombatInfo(actorId, System.currentTimeMillis());
+    }
+
+    public PeerCombatInfo resolvePeerCombatInfo(UUID actorId, long nowMs) {
+        if (actorId == null) {
+            return PeerCombatInfo.NONE;
+        }
+        PeerSyncEntry entry = peerSyncCache.get(actorId);
+        if (entry == null) {
+            return PeerCombatInfo.NONE;
+        }
+        long ageMs = nowMs - entry.updatedAtMs();
+        if (ageMs > PEER_SYNC_TTL_MS || ageMs < -60_000L) {
+            peerSyncCache.remove(actorId, entry);
+            return PeerCombatInfo.NONE;
+        }
+        return new PeerCombatInfo(entry.combatMode(), entry.combatMode() ? entry.jobId() : "");
+    }
+
+    public float drawBlend(UUID actorId, long nowMs) {
+        if (actorId == null) {
+            return 1.0f;
+        }
+        Long startMs = drawStartMs.get(actorId);
+        if (startMs == null) {
+            return 1.0f;
+        }
+        long elapsedMs = nowMs - startMs;
+        if (elapsedMs < 0L) {
+            return 1.0f;
+        }
+        float elapsedSec = elapsedMs / 1000.0f;
+        if (elapsedSec >= JobVisualProfile.DRAW_TRANSITION_SEC) {
+            drawStartMs.remove(actorId, startMs);
+            return 1.0f;
+        }
+        return JobVisualProfile.drawBlend(elapsedSec);
+    }
+
+    public float drawElapsedSec(UUID actorId, long nowMs) {
+        if (actorId == null) {
+            return -1.0f;
+        }
+        Long startMs = drawStartMs.get(actorId);
+        if (startMs == null) {
+            return -1.0f;
+        }
+        long elapsedMs = nowMs - startMs;
+        if (elapsedMs < 0L) {
+            return -1.0f;
+        }
+        float elapsedSec = elapsedMs / 1000.0f;
+        if (elapsedSec >= JobVisualProfile.DRAW_TRANSITION_SEC) {
+            drawStartMs.remove(actorId, startMs);
+            return -1.0f;
+        }
+        return elapsedSec;
+    }
+
+    public OffhandSpringState stepOffhandSpring(
+            UUID actorId,
+            float wx,
+            float wy,
+            float wz,
+            float bodyYawDeg,
+            long nowNanos,
+            boolean reduceMotion) {
+        if (actorId == null) {
+            return OffhandSpringState.INITIAL;
+        }
+        if (offhandSprings.size() > 16) {
+            pruneStaleSprings(nowNanos);
+        }
+        SpringEntry updated =
+                offhandSprings.compute(
+                        actorId,
+                        (id, existing) -> {
+                            if (existing == null) {
+                                OffhandSpringState init =
+                                        OffhandSpringState.INITIAL.step(
+                                                wx, wy, wz, bodyYawDeg, 0.0f, reduceMotion);
+                                return new SpringEntry(init, nowNanos);
+                            }
+                            long dtNanos = nowNanos - existing.lastNanos();
+                            if (dtNanos <= 0L) {
+                                return existing;
+                            }
+                            float dtSec =
+                                    Math.max(0.0f, Math.min(0.10f, dtNanos / 1_000_000_000.0f));
+                            OffhandSpringState next =
+                                    existing.state()
+                                            .step(
+                                                    wx,
+                                                    wy,
+                                                    wz,
+                                                    bodyYawDeg,
+                                                    dtSec,
+                                                    reduceMotion);
+                            return new SpringEntry(next, nowNanos);
+                        });
+        return updated == null ? OffhandSpringState.INITIAL : updated.state();
+    }
+
+    private void updateDrawTransition(UUID actorId, boolean inCombat, long nowMs) {
+        Boolean prev = lastCombatModeByActor.put(actorId, inCombat);
+        if (inCombat) {
+            if (Boolean.FALSE.equals(prev)) {
+                drawStartMs.put(actorId, nowMs);
+                drawTransitionCount.incrementAndGet();
+            }
+        } else {
+            drawStartMs.remove(actorId);
+        }
+    }
+
+    private void prunePeerCache(long nowMs) {
+        peerSyncCache.entrySet().removeIf(e -> {
+            long ageMs = nowMs - e.getValue().updatedAtMs();
+            boolean expired = ageMs > PEER_SYNC_TTL_MS || ageMs < -60_000L;
+            if (expired) {
+                drawStartMs.remove(e.getKey());
+                lastCombatModeByActor.remove(e.getKey());
+            }
+            return expired;
+        });
+    }
+
+    private void pruneStaleSprings(long nowNanos) {
+        offhandSprings.entrySet().removeIf(e -> {
+            long ageNs = nowNanos - e.getValue().lastNanos();
+            return ageNs > SPRING_STALE_NS || ageNs < -SPRING_STALE_NS;
+        });
     }
 
     public ActorRenderPose sampleForActor(UUID actorId, UUID localPlayerId) {
@@ -542,17 +789,36 @@ public final class CombatMotionRuntime {
     }
 
     public void tick(Minecraft client) {
-        actors.pruneExpired(System.nanoTime());
+        long nowNs = System.nanoTime();
+        actors.pruneExpired(nowNs);
+        pruneStaleSprings(nowNs);
+        prunePeerCache(System.currentTimeMillis());
+    }
+
+    public void clear() {
+        reset();
     }
 
     public void reset() {
         actors.clear();
+        peerSyncCache.clear();
+        drawStartMs.clear();
+        lastCombatModeByActor.clear();
+        offhandSprings.clear();
+        HitFeedbackRuntime.get().clear();
         receivedActorPacketCount.set(0L);
         hitstopTriggerCount.set(0L);
+        hitFeedbackCount.set(0L);
+        peerSyncCount.set(0L);
         skeletalApplyCount.set(0L);
         firstPersonApplyCount.set(0L);
+        firstPersonOffhandPeekCount.set(0L);
         trailQuadsSubmitted.set(0L);
+        signatureQuadsSubmitted.set(0L);
+        telegraphQuadsSubmitted.set(0L);
         particlesSubmitted.set(0L);
+        ambientParticlesSubmitted.set(0L);
+        drawTransitionCount.set(0L);
         lastRightArmXRot = 0f;
         lastFirstPersonWeaponRot = 0f;
         lastLocalRenderPose = null;
@@ -622,6 +888,56 @@ public final class CombatMotionRuntime {
 
     public float lastFirstPersonWeaponRot() {
         return lastFirstPersonWeaponRot;
+    }
+
+    public void recordSignatureQuads(int count) {
+        if (count > 0) {
+            signatureQuadsSubmitted.addAndGet(count);
+        }
+    }
+
+    public void recordTelegraphQuads(int count) {
+        if (count > 0) {
+            telegraphQuadsSubmitted.addAndGet(count);
+        }
+    }
+
+    public void recordAmbientParticles(int count) {
+        if (count > 0) {
+            ambientParticlesSubmitted.addAndGet(count);
+        }
+    }
+
+    public void recordFirstPersonOffhandPeek() {
+        firstPersonOffhandPeekCount.incrementAndGet();
+    }
+
+    public long hitFeedbackCount() {
+        return hitFeedbackCount.get();
+    }
+
+    public long peerSyncCount() {
+        return peerSyncCount.get();
+    }
+
+    public long signatureQuadsSubmitted() {
+        return signatureQuadsSubmitted.get();
+    }
+
+    public long telegraphQuadsSubmitted() {
+        return telegraphQuadsSubmitted.get();
+    }
+
+    public long ambientParticlesSubmitted() {
+        return ambientParticlesSubmitted.get();
+    }
+
+    public long drawTransitionCount() {
+        return drawTransitionCount.get();
+    }
+
+    public long firstPersonOffhandPeekCount() {
+        return firstPersonOffhandPeekCount.get();
     }
 
     private static List<Vec3f> toTargetPoints(List<TargetPoint> rawTargets) {

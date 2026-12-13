@@ -4,6 +4,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
@@ -27,6 +28,8 @@ public final class CombatProtocolCodec {
     public static final int PROTOCOL_VERSION = 1;
     public static final int MAX_S2C_JSON_BYTES = 32_768;
     public static final int MAX_C2S_ACTION_BYTES = 256;
+    public static final int MAX_TARGET_DEBUFFS = 6;
+    public static final int MAX_PEERS = 24;
 
     private static final Set<String> ALLOWED_ACTIONS =
             Set.of(
@@ -96,6 +99,48 @@ public final class CombatProtocolCodec {
         }
     }
 
+    public record TargetSnapshot(
+            boolean active,
+            String name,
+            double hp,
+            double maxHp,
+            double dist,
+            boolean boss,
+            List<String> debuffs) {
+        public TargetSnapshot {
+            name = name == null ? "" : name;
+            hp = Double.isFinite(hp) ? Math.max(0.0, hp) : 0.0;
+            maxHp = Double.isFinite(maxHp) ? Math.max(0.0, maxHp) : 0.0;
+            dist = Double.isFinite(dist) ? Math.max(0.0, dist) : 0.0;
+            if (debuffs == null || debuffs.isEmpty()) {
+                debuffs = List.of();
+            } else {
+                List<String> capped = new ArrayList<>(Math.min(debuffs.size(), MAX_TARGET_DEBUFFS));
+                for (String debuff : debuffs) {
+                    if (debuff != null && !debuff.isBlank()) {
+                        capped.add(debuff);
+                        if (capped.size() >= MAX_TARGET_DEBUFFS) {
+                            break;
+                        }
+                    }
+                }
+                debuffs = capped.isEmpty() ? List.of() : List.copyOf(capped);
+            }
+        }
+
+        public static TargetSnapshot inactive() {
+            return new TargetSnapshot(false, "", 0.0, 0.0, 0.0, false, List.of());
+        }
+    }
+
+    public record PeerActorState(String uuid, String job, String mode) {
+        public PeerActorState {
+            uuid = uuid == null ? "" : uuid;
+            job = job == null ? "" : job;
+            mode = mode == null ? "" : mode;
+        }
+    }
+
     public record StateSnapshot(
             int v,
             String job,
@@ -117,7 +162,75 @@ public final class CombatProtocolCodec {
             int paperSkillsCount,
             StatsSnapshot stats,
             DummySnapshot dummy,
-            String notice) {}
+            String notice,
+            TargetSnapshot target,
+            List<PeerActorState> peers) {
+        public StateSnapshot {
+            target = target == null ? TargetSnapshot.inactive() : target;
+            if (peers == null || peers.isEmpty()) {
+                peers = List.of();
+            } else {
+                List<PeerActorState> capped = new ArrayList<>(Math.min(peers.size(), MAX_PEERS));
+                for (PeerActorState peer : peers) {
+                    if (peer != null) {
+                        capped.add(peer);
+                        if (capped.size() >= MAX_PEERS) {
+                            break;
+                        }
+                    }
+                }
+                peers = capped.isEmpty() ? List.of() : List.copyOf(capped);
+            }
+        }
+
+        public StateSnapshot(
+                int v,
+                String job,
+                String jobDisplay,
+                String weaponIcon,
+                String mode,
+                int souls,
+                int soulCap,
+                int comboIndex,
+                long comboRemainMs,
+                long comboMaxMs,
+                int proofs,
+                int passivePoints,
+                long dodgeCdMs,
+                long dodgeMaxMs,
+                long justDodgeMs,
+                List<SlotState> slots,
+                int storageCount,
+                int paperSkillsCount,
+                StatsSnapshot stats,
+                DummySnapshot dummy,
+                String notice) {
+            this(
+                    v,
+                    job,
+                    jobDisplay,
+                    weaponIcon,
+                    mode,
+                    souls,
+                    soulCap,
+                    comboIndex,
+                    comboRemainMs,
+                    comboMaxMs,
+                    proofs,
+                    passivePoints,
+                    dodgeCdMs,
+                    dodgeMaxMs,
+                    justDodgeMs,
+                    slots,
+                    storageCount,
+                    paperSkillsCount,
+                    stats,
+                    dummy,
+                    notice,
+                    TargetSnapshot.inactive(),
+                    List.of());
+        }
+    }
 
     public static boolean isValidAction(String action) {
         return action != null && ALLOWED_ACTIONS.contains(action);
@@ -130,31 +243,16 @@ public final class CombatProtocolCodec {
         String json = toJson(state);
         byte[] utf8 = json.getBytes(StandardCharsets.UTF_8);
         if (utf8.length > MAX_S2C_JSON_BYTES) {
-            // Trim notice first if payload approaches 32 KiB limit.
-            StateSnapshot trimmed =
-                    new StateSnapshot(
-                            state.v(),
-                            state.job(),
-                            state.jobDisplay(),
-                            state.weaponIcon(),
-                            state.mode(),
-                            state.souls(),
-                            state.soulCap(),
-                            state.comboIndex(),
-                            state.comboRemainMs(),
-                            state.comboMaxMs(),
-                            state.proofs(),
-                            state.passivePoints(),
-                            state.dodgeCdMs(),
-                            state.dodgeMaxMs(),
-                            state.justDodgeMs(),
-                            state.slots(),
-                            state.storageCount(),
-                            state.paperSkillsCount(),
-                            state.stats(),
-                            state.dummy(),
-                            "");
+            // Trim notice first, then gracefully trim peers list if payload approaches 32 KiB limit.
+            List<PeerActorState> peers = state.peers() == null ? List.of() : state.peers();
+            StateSnapshot trimmed = copyTrimmed(state, "", peers);
             utf8 = toJson(trimmed).getBytes(StandardCharsets.UTF_8);
+            while (utf8.length > MAX_S2C_JSON_BYTES && !peers.isEmpty()) {
+                int nextCount = peers.size() == 1 ? 0 : peers.size() / 2;
+                peers = nextCount == 0 ? List.of() : peers.subList(0, nextCount);
+                trimmed = copyTrimmed(state, "", peers);
+                utf8 = toJson(trimmed).getBytes(StandardCharsets.UTF_8);
+            }
             if (utf8.length > MAX_S2C_JSON_BYTES) {
                 throw new IllegalArgumentException("S2C JSON exceeds max bytes: " + utf8.length);
             }
@@ -165,6 +263,34 @@ public final class CombatProtocolCodec {
         buf.putInt(utf8.length);
         buf.put(utf8);
         return buf.array();
+    }
+
+    private static StateSnapshot copyTrimmed(
+            StateSnapshot state, String notice, List<PeerActorState> peers) {
+        return new StateSnapshot(
+                state.v(),
+                state.job(),
+                state.jobDisplay(),
+                state.weaponIcon(),
+                state.mode(),
+                state.souls(),
+                state.soulCap(),
+                state.comboIndex(),
+                state.comboRemainMs(),
+                state.comboMaxMs(),
+                state.proofs(),
+                state.passivePoints(),
+                state.dodgeCdMs(),
+                state.dodgeMaxMs(),
+                state.justDodgeMs(),
+                state.slots(),
+                state.storageCount(),
+                state.paperSkillsCount(),
+                state.stats(),
+                state.dummy(),
+                notice,
+                state.target(),
+                peers);
     }
 
     public static String decodeStateJsonS2C(byte[] payload) {
@@ -262,7 +388,20 @@ public final class CombatProtocolCodec {
         sb.append("\"dummy\":");
         appendDummy(sb, s.dummy() == null ? DummySnapshot.inactive() : s.dummy());
         sb.append(',');
-        field(sb, "notice", nonNull(s.notice()));
+        field(sb, "notice", nonNull(s.notice())).append(',');
+        sb.append("\"target\":");
+        appendTarget(sb, s.target() == null ? TargetSnapshot.inactive() : s.target());
+        sb.append(',');
+        sb.append("\"peers\":[");
+        List<PeerActorState> peers = s.peers() == null ? List.of() : s.peers();
+        int peerCount = Math.min(peers.size(), MAX_PEERS);
+        for (int i = 0; i < peerCount; i++) {
+            if (i > 0) {
+                sb.append(',');
+            }
+            appendPeer(sb, peers.get(i));
+        }
+        sb.append(']');
         sb.append('}');
         return sb.toString();
     }
@@ -311,6 +450,34 @@ public final class CombatProtocolCodec {
         field(sb, "maxHit", d.maxHit()).append(',');
         field(sb, "hits", d.hits()).append(',');
         field(sb, "profile", nonNull(d.profile()));
+        sb.append('}');
+    }
+
+    private static void appendTarget(StringBuilder sb, TargetSnapshot t) {
+        sb.append('{');
+        field(sb, "active", t.active()).append(',');
+        field(sb, "name", nonNull(t.name())).append(',');
+        field(sb, "hp", t.hp()).append(',');
+        field(sb, "maxHp", t.maxHp()).append(',');
+        field(sb, "dist", t.dist()).append(',');
+        field(sb, "boss", t.boss()).append(',');
+        sb.append("\"debuffs\":[");
+        List<String> debuffs = t.debuffs() == null ? List.of() : t.debuffs();
+        int count = Math.min(debuffs.size(), MAX_TARGET_DEBUFFS);
+        for (int i = 0; i < count; i++) {
+            if (i > 0) {
+                sb.append(',');
+            }
+            appendEscapedString(sb, nonNull(debuffs.get(i)));
+        }
+        sb.append("]}");
+    }
+
+    private static void appendPeer(StringBuilder sb, PeerActorState p) {
+        sb.append('{');
+        field(sb, "u", nonNull(p.uuid())).append(',');
+        field(sb, "j", nonNull(p.job())).append(',');
+        field(sb, "m", nonNull(p.mode()));
         sb.append('}');
     }
 

@@ -5,6 +5,8 @@ import dev.fugu.companion.client.combat.CombatClientSettings;
 import dev.fugu.companion.client.combat.CombatHudState;
 import dev.fugu.companion.client.combat.CombatStateSnapshot;
 import dev.fugu.companion.client.combat.motion.JobVisualProfile;
+import dev.fugu.companion.client.combat.motion.JobVisualProfile.OffhandKind;
+import dev.fugu.companion.client.combat.motion.JobVisualProfile.OffhandSpringState;
 import dev.fugu.companion.client.combat.motion.MotionTimelineEvaluator.EvaluatedFrame;
 import dev.fugu.companion.client.combat.motion.RigPoseMapper;
 import dev.fugu.companion.client.combat.motion.RigPoseMapper.RootTransform;
@@ -14,6 +16,7 @@ import dev.fugu.companion.client.pet.PetBackAccessoryState;
 import dev.fugu.companion.fabric.client.CombatMotionRuntime;
 import dev.fugu.companion.fabric.client.CombatMotionRuntime.ActorRenderPose;
 import dev.fugu.companion.fabric.client.CombatMotionRuntime.JobVisualRenderState;
+import dev.fugu.companion.fabric.client.CombatMotionRuntime.PeerCombatInfo;
 import dev.fugu.companion.fabric.client.CombatRigV2Math;
 import dev.fugu.companion.fabric.client.FovClientSettings;
 import dev.fugu.companion.fabric.client.JobOffhandItems;
@@ -89,8 +92,14 @@ public abstract class AvatarRendererMixin<AvatarlikeEntity extends Avatar & Clie
         boolean isLocalPlayer = localId != null && localId.equals(entity.getUUID());
         String previewJob = isLocalPlayer ? CombatMotionRuntime.previewJobOverride() : "";
         boolean hasPreviewOverride = !previewJob.isEmpty();
-        boolean localInCombat =
-                isLocalPlayer && (CombatHudState.get().isCombatMode() || hasPreviewOverride);
+        PeerCombatInfo peerInfo =
+                isLocalPlayer
+                        ? PeerCombatInfo.NONE
+                        : CombatMotionRuntime.get().resolvePeerCombatInfo(entity.getUUID());
+        boolean inCombat =
+                isLocalPlayer
+                        ? (CombatHudState.get().isCombatMode() || hasPreviewOverride)
+                        : peerInfo.combatMode();
 
         float bodyYawDeg = Mth.rotLerp(partialTick, entity.yBodyRotO, entity.yBodyRot);
         ActorRenderPose activePose =
@@ -127,12 +136,14 @@ public abstract class AvatarRendererMixin<AvatarlikeEntity extends Avatar & Clie
             rawJob = previewJob;
         } else if (isLocalPlayer) {
             rawJob = CombatHudState.get().snapshot().map(CombatStateSnapshot::job).orElse("");
+        } else if (inCombat) {
+            rawJob = peerInfo.jobId();
         }
         String jobId = JobVisualProfile.normalizeJobId(rawJob);
 
         ActorRenderPose effectivePose = activePose;
         if (effectivePose == null
-                && localInCombat
+                && inCombat
                 && !jobId.isEmpty()
                 && !busyWithForgeOrPet
                 && !busyWithAction) {
@@ -140,20 +151,32 @@ public abstract class AvatarRendererMixin<AvatarlikeEntity extends Avatar & Clie
             float walkSpeed = hasPreviewOverride ? 0.0f : entity.walkAnimation.speed(partialTick);
             boolean sneaking = !hasPreviewOverride && entity.isCrouching();
             float stand = JobVisualProfile.standFactor(walkSpeed);
+            float drawBlend =
+                    hasPreviewOverride
+                            ? 1.0f
+                            : CombatMotionRuntime.get()
+                                    .drawBlend(entity.getUUID(), System.currentTimeMillis());
             EvaluatedFrame idleFrame =
                     JobVisualProfile.evaluateCombatIdleStance(
                             jobId, timeSec, walkSpeed, sneaking, FovClientSettings.reduceMotion());
-            if (idleFrame != null) {
+            if (idleFrame != null && drawBlend > 0.001f) {
                 effectivePose =
                         new ActorRenderPose(
-                                idleFrame, 1.0f, false, 0.0f, bodyYawDeg, true, jobId, stand);
+                                idleFrame,
+                                drawBlend,
+                                false,
+                                0.0f,
+                                bodyYawDeg,
+                                true,
+                                jobId,
+                                stand * drawBlend);
             }
         }
         state.setData(CombatMotionRuntime.RENDER_POSE_KEY, effectivePose);
 
         boolean combatVisualActive =
                 CombatMotionRuntime.isCombatVisualActive(
-                        localInCombat, activePose != null, busyWithForgeOrPet, busyWithAction);
+                        inCombat, activePose != null, busyWithForgeOrPet, busyWithAction);
         boolean virtualOffhandActive = false;
         if (CombatClientSettings.get().showVirtualOffhand()
                 && !jobId.isEmpty()
@@ -192,12 +215,44 @@ public abstract class AvatarRendererMixin<AvatarlikeEntity extends Avatar & Clie
                 }
             }
         }
+        float offLagX = 0.0f;
+        float offLagY = 0.0f;
+        float offLagZ = 0.0f;
+        float offYawLagDeg = 0.0f;
+        if (virtualOffhandActive && !hasPreviewOverride) {
+            OffhandKind kind = JobVisualProfile.offhandKind(jobId);
+            if (kind == OffhandKind.ARCANE_GRIMOIRE
+                    || kind == OffhandKind.HOLY_RELIC
+                    || kind == OffhandKind.SOUL_LANTERN) {
+                float wx = (float) Mth.lerp(partialTick, entity.xo, entity.getX());
+                float wy = (float) Mth.lerp(partialTick, entity.yo, entity.getY());
+                float wz = (float) Mth.lerp(partialTick, entity.zo, entity.getZ());
+                OffhandSpringState spring =
+                        CombatMotionRuntime.get()
+                                .stepOffhandSpring(
+                                        entity.getUUID(),
+                                        wx,
+                                        wy,
+                                        wz,
+                                        bodyYawDeg,
+                                        System.nanoTime(),
+                                        FovClientSettings.reduceMotion());
+                offLagX = spring.lagX();
+                offLagY = spring.lagY();
+                offLagZ = spring.lagZ();
+                offYawLagDeg = spring.yawLagDeg();
+            }
+        }
         JobVisualRenderState jobVisualState =
                 new JobVisualRenderState(
                         jobId,
                         combatVisualActive,
                         virtualOffhandActive,
-                        effectivePose != null && effectivePose.idleStance());
+                        effectivePose != null && effectivePose.idleStance(),
+                        offLagX,
+                        offLagY,
+                        offLagZ,
+                        offYawLagDeg);
         state.setData(CombatMotionRuntime.JOB_VISUAL_KEY, jobVisualState);
         if (isLocalPlayer) {
             CombatMotionRuntime.get().recordLocalVisualDiagnostic(effectivePose, jobVisualState);

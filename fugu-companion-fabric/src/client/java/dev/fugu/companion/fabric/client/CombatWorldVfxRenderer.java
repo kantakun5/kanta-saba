@@ -4,6 +4,10 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.fugu.companion.client.combat.CombatClientSettings;
 import dev.fugu.companion.client.combat.CombatClientSettings.VfxDensity;
+import dev.fugu.companion.client.combat.CombatHudState;
+import dev.fugu.companion.client.combat.CombatStateSnapshot;
+import dev.fugu.companion.client.combat.motion.GroundTelegraphMath;
+import dev.fugu.companion.client.combat.motion.JobVisualProfile;
 import dev.fugu.companion.client.combat.motion.MotionTimeline.Vec3f;
 import dev.fugu.companion.client.combat.motion.MotionTimelineEvaluator.BonePose;
 import dev.fugu.companion.client.combat.motion.MotionTimelineEvaluator.EvaluatedFrame;
@@ -15,18 +19,25 @@ import dev.fugu.companion.client.combat.motion.PixelVfxMath.MeshQuad;
 import dev.fugu.companion.client.combat.motion.PixelVfxMath.ParticleSprite;
 import dev.fugu.companion.client.combat.motion.PixelVfxMath.TrailQuad;
 import dev.fugu.companion.client.combat.motion.RigPoseMapper;
+import dev.fugu.companion.client.combat.motion.SignatureVfxMath;
+import dev.fugu.companion.client.combat.motion.SignatureVfxMath.SignatureVfxResult;
+import dev.fugu.companion.fabric.client.CombatMotionRuntime.PeerCombatInfo;
 import dev.fugu.companion.fabric.client.CombatMotionRuntime.WorldVfxSample;
+import dev.fugu.companion.fabric.client.HitFeedbackRuntime.PopupView;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
@@ -44,12 +55,13 @@ import org.slf4j.LoggerFactory;
 public final class CombatWorldVfxRenderer {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-companion");
     public static final int MAX_FRAME_TRAIL_QUADS = 2048;
-    public static final int MAX_FRAME_PARTICLES = 1024;
+    public static final int MAX_FRAME_PARTICLES = 1536;
     public static final int MAX_FRAME_DECAL_QUADS = 128;
-    public static final int MAX_FRAME_MESH_QUADS = 1024;
+    public static final int MAX_FRAME_MESH_QUADS = 2048;
     public static final int MAX_FRAME_BLOOM_HALOS = 96;
     public static final int MAX_FRAME_AFTERIMAGES = 18;
     private static final double MAX_ACTOR_DISTANCE_SQ = 64.0 * 64.0;
+    private static final double MAX_AURA_DISTANCE_SQ = 48.0 * 48.0;
     private static final int FULLBRIGHT_LIGHT = 0x00F000F0;
     private static final float WHITE_TEXEL_U = 0.875f;
     private static final float WHITE_TEXEL_V = 0.625f;
@@ -120,7 +132,13 @@ public final class CombatWorldVfxRenderer {
             List<PositionedAfterimage> afterimages = new ArrayList<>();
             List<BloomHalo> bloomHalos = new ArrayList<>();
 
+            long nowMs = System.currentTimeMillis();
             CombatMotionRuntime runtime = CombatMotionRuntime.get();
+            CombatClientSettings settings = CombatClientSettings.get();
+            boolean showTelegraphs = settings.showRangeTelegraphs() && density != VfxDensity.LOW;
+            boolean showAuras = settings.showJobAuras() && density != VfxDensity.LOW;
+            boolean localFirstPerson = client.options.getCameraType().isFirstPerson();
+
             for (AbstractClientPlayer player : client.level.players()) {
                 if (player == null
                         || player.isRemoved()
@@ -131,175 +149,292 @@ public final class CombatWorldVfxRenderer {
                 }
                 UUID actorId = player.getUUID();
                 Vec3 pPos = player.getPosition(partialTick);
-                if (!actorId.equals(localId) && pPos.distanceToSqr(localPos) > MAX_ACTOR_DISTANCE_SQ) {
+                double distSq = pPos.distanceToSqr(localPos);
+                boolean withinActorDist = actorId.equals(localId) || distSq <= MAX_ACTOR_DISTANCE_SQ;
+                boolean withinAuraDist = actorId.equals(localId) || distSq <= MAX_AURA_DISTANCE_SQ;
+                if (!withinActorDist && !withinAuraDist) {
                     continue;
-                }
-                WorldVfxSample sample = runtime.sampleWorldVfx(actorId, localId);
-                if (sample == null || sample.clip() == null) {
-                    continue;
-                }
-
-                boolean decalsFull =
-                        !allowDecals || bodyDecals.size() + glowDecals.size() >= MAX_FRAME_DECAL_QUADS;
-                boolean trailsFull = outerTrails.size() + coreTrails.size() >= MAX_FRAME_TRAIL_QUADS;
-                boolean meshesFull =
-                        !allowMeshes || bodyMeshes.size() + glowMeshes.size() >= MAX_FRAME_MESH_QUADS;
-                boolean particlesFull = particles.size() >= MAX_FRAME_PARTICLES;
-                boolean afterimagesFull =
-                        !allowAfterimages || afterimages.size() >= MAX_FRAME_AFTERIMAGES;
-                boolean halosFull = !allowHalos || bloomHalos.size() >= MAX_FRAME_BLOOM_HALOS;
-                if (decalsFull
-                        && trailsFull
-                        && meshesFull
-                        && particlesFull
-                        && afterimagesFull
-                        && halosFull) {
-                    break;
                 }
 
                 float px = (float) pPos.x;
                 float py = (float) pPos.y;
                 float pz = (float) pPos.z;
                 float bodyYawDeg = Mth.rotLerp(partialTick, player.yBodyRotO, player.yBodyRot);
-                List<Vec3f> targetPoints = sample.targetPoints();
 
-                // 1. Ground Decals
-                if (!decalsFull) {
-                    List<DecalQuad> actorDecals =
-                            PixelVfxMath.buildGroundDecals(
-                                    sample.clip(),
-                                    sample.currentFrame(),
-                                    px,
-                                    py,
-                                    pz,
-                                    bodyYawDeg,
-                                    targetPoints,
-                                    reduceMotion);
-                    for (DecalQuad q : actorDecals) {
-                        if (bodyDecals.size() + glowDecals.size() >= MAX_FRAME_DECAL_QUADS) {
-                            break;
+                WorldVfxSample sample = withinActorDist ? runtime.sampleWorldVfx(actorId, localId) : null;
+                if (sample != null && sample.clip() != null) {
+                    boolean decalsFull =
+                            !allowDecals
+                                    || bodyDecals.size() + glowDecals.size() >= MAX_FRAME_DECAL_QUADS;
+                    boolean trailsFull =
+                            outerTrails.size() + coreTrails.size() >= MAX_FRAME_TRAIL_QUADS;
+                    boolean meshesFull =
+                            !allowMeshes
+                                    || bodyMeshes.size() + glowMeshes.size() >= MAX_FRAME_MESH_QUADS;
+                    boolean particlesFull = particles.size() >= MAX_FRAME_PARTICLES;
+                    boolean afterimagesFull =
+                            !allowAfterimages || afterimages.size() >= MAX_FRAME_AFTERIMAGES;
+                    boolean halosFull = !allowHalos || bloomHalos.size() >= MAX_FRAME_BLOOM_HALOS;
+                    List<Vec3f> targetPoints = sample.targetPoints();
+
+                    // 1. Ground Decals
+                    if (!decalsFull) {
+                        List<DecalQuad> actorDecals =
+                                PixelVfxMath.buildGroundDecals(
+                                        sample.clip(),
+                                        sample.currentFrame(),
+                                        px,
+                                        py,
+                                        pz,
+                                        bodyYawDeg,
+                                        targetPoints,
+                                        reduceMotion);
+                        for (DecalQuad q : actorDecals) {
+                            if (bodyDecals.size() + glowDecals.size() >= MAX_FRAME_DECAL_QUADS) {
+                                break;
+                            }
+                            if (q.additive()) {
+                                glowDecals.add(q);
+                            } else {
+                                bodyDecals.add(q);
+                            }
                         }
-                        if (q.additive()) {
-                            glowDecals.add(q);
+                    }
+
+                    // 2. Trails
+                    if (!trailsFull) {
+                        List<TrailQuad> actorTrails =
+                                PixelVfxMath.buildTrailQuads(
+                                        sample.clip(),
+                                        sample.currentFrame(),
+                                        px,
+                                        py,
+                                        pz,
+                                        bodyYawDeg,
+                                        targetPoints,
+                                        trailReduce);
+                        for (TrailQuad q : actorTrails) {
+                            if (outerTrails.size() + coreTrails.size() >= MAX_FRAME_TRAIL_QUADS) {
+                                break;
+                            }
+                            if (q.additive()) {
+                                coreTrails.add(q);
+                            } else {
+                                outerTrails.add(q);
+                            }
+                        }
+                    }
+
+                    // 3. 3D Volumetric Meshes
+                    if (!meshesFull) {
+                        List<MeshQuad> actorMeshes =
+                                PixelVfxMath.buildVolumetricMeshes(
+                                        sample.clip(),
+                                        sample.currentFrame(),
+                                        px,
+                                        py,
+                                        pz,
+                                        bodyYawDeg,
+                                        targetPoints,
+                                        reduceMotion);
+                        if (density == VfxDensity.CLEAN) {
+                            actorMeshes = PixelVfxMath.scaleMeshQuadsAlpha(actorMeshes, 0.78f);
+                        }
+                        addMeshQuadsWithCap(
+                                actorMeshes, bodyMeshes, glowMeshes, MAX_FRAME_MESH_QUADS);
+                    }
+
+                    // 3b. 6-Job AAA Signature 3D VFX
+                    if (allowMeshes) {
+                        SignatureVfxResult sig =
+                                SignatureVfxMath.buildSignatureVfx(
+                                        sample.clip(),
+                                        sample.currentFrame(),
+                                        px,
+                                        py,
+                                        pz,
+                                        bodyYawDeg,
+                                        targetPoints,
+                                        density,
+                                        reduceMotion);
+                        int sigQuads =
+                                addMeshQuadsWithCap(
+                                        sig.meshes(),
+                                        bodyMeshes,
+                                        glowMeshes,
+                                        MAX_FRAME_MESH_QUADS);
+                        runtime.recordSignatureQuads(sigQuads);
+                        addFilteredParticlesWithCap(
+                                sig.particles(), density, camPos, particles, MAX_FRAME_PARTICLES);
+                    }
+
+                    // 3c. Ground Attack-Range Telegraphs
+                    if (showTelegraphs) {
+                        List<MeshQuad> telegraphs =
+                                GroundTelegraphMath.buildGroundTelegraphs(
+                                        sample.clip(),
+                                        sample.currentFrame(),
+                                        px,
+                                        py,
+                                        pz,
+                                        bodyYawDeg,
+                                        targetPoints,
+                                        density,
+                                        reduceMotion);
+                        int telQuads =
+                                addMeshQuadsWithCap(
+                                        telegraphs, bodyMeshes, glowMeshes, MAX_FRAME_MESH_QUADS);
+                        runtime.recordTelegraphQuads(telQuads);
+                    }
+
+                    // 4. Atlas & Velocity-Stretched Particles
+                    if (!particlesFull) {
+                        List<ParticleSprite> actorParticles =
+                                PixelVfxMath.buildParticles(
+                                        sample.clip(),
+                                        sample.currentFrame(),
+                                        px,
+                                        py,
+                                        pz,
+                                        bodyYawDeg,
+                                        targetPoints,
+                                        reduceMotion);
+                        addFilteredParticlesWithCap(
+                                actorParticles, density, camPos, particles, MAX_FRAME_PARTICLES);
+                    }
+
+                    // 5. Afterimage Ghost Clones (Lv3)
+                    if (!afterimagesFull) {
+                        List<AfterimageGhost> actorGhosts =
+                                PixelVfxMath.buildAfterimages(
+                                        sample.clip(),
+                                        sample.currentFrame(),
+                                        bodyYawDeg,
+                                        reduceMotion);
+                        for (AfterimageGhost ghost : actorGhosts) {
+                            if (afterimages.size() >= MAX_FRAME_AFTERIMAGES) {
+                                break;
+                            }
+                            afterimages.add(
+                                    new PositionedAfterimage(ghost, px, py, pz, bodyYawDeg));
+                        }
+                    }
+
+                    // 6. Soft Radial Bloom Halos (Lv4-Safe)
+                    if (!halosFull) {
+                        List<BloomHalo> actorHalos =
+                                PixelVfxMath.buildBloomHalos(
+                                        sample.clip(),
+                                        sample.currentFrame(),
+                                        px,
+                                        py,
+                                        pz,
+                                        bodyYawDeg,
+                                        targetPoints,
+                                        reduceMotion);
+                        int remaining = MAX_FRAME_BLOOM_HALOS - bloomHalos.size();
+                        if (actorHalos.size() <= remaining) {
+                            bloomHalos.addAll(actorHalos);
                         } else {
-                            bodyDecals.add(q);
+                            bloomHalos.addAll(actorHalos.subList(0, remaining));
                         }
                     }
                 }
 
-                // 2. Trails
-                if (!trailsFull) {
-                    List<TrailQuad> actorTrails =
-                            PixelVfxMath.buildTrailQuads(
-                                    sample.clip(),
-                                    sample.currentFrame(),
-                                    px,
-                                    py,
-                                    pz,
-                                    bodyYawDeg,
-                                    targetPoints,
-                                    trailReduce);
-                    for (TrailQuad q : actorTrails) {
-                        if (outerTrails.size() + coreTrails.size() >= MAX_FRAME_TRAIL_QUADS) {
-                            break;
-                        }
-                        if (q.additive()) {
-                            coreTrails.add(q);
+                // 7. Job Ambient Aura & LIFE -> COMBAT Draw Burst (within 48 blocks)
+                if (withinAuraDist
+                        && showAuras
+                        && particles.size() < MAX_FRAME_PARTICLES) {
+                    boolean isLocal = actorId.equals(localId);
+                    if (!(isLocal && localFirstPerson)) {
+                        boolean inCombat = false;
+                        String jobId = "";
+                        int comboIndex = 0;
+                        boolean ultReady = false;
+                        if (isLocal) {
+                            String previewJob = CombatMotionRuntime.previewJobOverride();
+                            if (!previewJob.isEmpty()) {
+                                inCombat = true;
+                                jobId = previewJob;
+                            } else if (CombatHudState.get().isCombatMode()) {
+                                Optional<CombatStateSnapshot> snapOpt =
+                                        CombatHudState.get().snapshot();
+                                if (snapOpt.isPresent()) {
+                                    CombatStateSnapshot snap = snapOpt.get();
+                                    inCombat = true;
+                                    jobId = JobVisualProfile.normalizeJobId(snap.job());
+                                    comboIndex = snap.comboIndex();
+                                    for (CombatStateSnapshot.SkillSlotState slot : snap.slots()) {
+                                        if (slot.ult() && slot.ready() && slot.cdMs() <= 0L) {
+                                            ultReady = true;
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
                         } else {
-                            outerTrails.add(q);
+                            PeerCombatInfo peerInfo = runtime.resolvePeerCombatInfo(actorId, nowMs);
+                            inCombat = peerInfo.combatMode();
+                            jobId = peerInfo.jobId();
+                        }
+                        if (inCombat && !jobId.isEmpty()) {
+                            float timeSec = (player.tickCount + partialTick) / 20.0f;
+                            List<ParticleSprite> aura =
+                                    JobVisualProfile.buildJobAmbientParticles(
+                                            jobId,
+                                            timeSec,
+                                            px,
+                                            py,
+                                            pz,
+                                            bodyYawDeg,
+                                            comboIndex,
+                                            ultReady,
+                                            density,
+                                            reduceMotion);
+                            int auraAdded =
+                                    addAuraParticlesWithCap(
+                                            aura, camPos, particles, MAX_FRAME_PARTICLES);
+                            runtime.recordAmbientParticles(auraAdded);
+
+                            float drawElapsed = runtime.drawElapsedSec(actorId, nowMs);
+                            if (drawElapsed >= 0.0f
+                                    && drawElapsed <= JobVisualProfile.DRAW_BURST_SEC) {
+                                List<ParticleSprite> burst =
+                                        JobVisualProfile.buildDrawBurstParticles(
+                                                jobId,
+                                                drawElapsed,
+                                                px,
+                                                py,
+                                                pz,
+                                                bodyYawDeg,
+                                                density,
+                                                reduceMotion);
+                                int burstAdded =
+                                        addAuraParticlesWithCap(
+                                                burst, camPos, particles, MAX_FRAME_PARTICLES);
+                                runtime.recordAmbientParticles(burstAdded);
+                            }
                         }
                     }
                 }
+            }
 
-                // 3. 3D Volumetric Meshes
-                if (!meshesFull) {
-                    List<MeshQuad> actorMeshes =
-                            PixelVfxMath.buildVolumetricMeshes(
-                                    sample.clip(),
-                                    sample.currentFrame(),
-                                    px,
-                                    py,
-                                    pz,
-                                    bodyYawDeg,
-                                    targetPoints,
-                                    reduceMotion);
-                    if (density == VfxDensity.CLEAN) {
-                        actorMeshes = PixelVfxMath.scaleMeshQuadsAlpha(actorMeshes, 0.78f);
-                    }
-                    for (MeshQuad q : actorMeshes) {
-                        if (bodyMeshes.size() + glowMeshes.size() >= MAX_FRAME_MESH_QUADS) {
-                            break;
-                        }
-                        if (q.additive()) {
-                            glowMeshes.add(q);
-                        } else {
-                            bodyMeshes.add(q);
-                        }
-                    }
-                }
+            // 8. Hit-feedback spark/starburst/heal bursts
+            HitFeedbackRuntime.get()
+                    .collectHitParticles(nowMs, density, reduceMotion, particles, MAX_FRAME_PARTICLES);
 
-                // 4. Atlas & Velocity-Stretched Particles
-                if (!particlesFull) {
-                    List<ParticleSprite> actorParticles =
-                            PixelVfxMath.buildParticles(
-                                    sample.clip(),
-                                    sample.currentFrame(),
-                                    px,
-                                    py,
-                                    pz,
-                                    bodyYawDeg,
-                                    targetPoints,
-                                    reduceMotion);
-                    actorParticles =
-                            PixelVfxMath.filterParticlesForDensity(
-                                    actorParticles,
-                                    density,
-                                    (float) camPos.x,
-                                    (float) camPos.y,
-                                    (float) camPos.z);
-                    int remaining = MAX_FRAME_PARTICLES - particles.size();
-                    if (actorParticles.size() <= remaining) {
-                        particles.addAll(actorParticles);
-                    } else {
-                        particles.addAll(actorParticles.subList(0, remaining));
-                    }
-                }
+            final double camX = camPos.x;
+            final double camY = camPos.y;
+            final double camZ = camPos.z;
+            final Quaternionf camOriCopy = new Quaternionf(camOri);
 
-                // 5. Afterimage Ghost Clones (Lv3)
-                if (!afterimagesFull) {
-                    List<AfterimageGhost> actorGhosts =
-                            PixelVfxMath.buildAfterimages(
-                                    sample.clip(),
-                                    sample.currentFrame(),
-                                    bodyYawDeg,
-                                    reduceMotion);
-                    for (AfterimageGhost ghost : actorGhosts) {
-                        if (afterimages.size() >= MAX_FRAME_AFTERIMAGES) {
-                            break;
-                        }
-                        afterimages.add(
-                                new PositionedAfterimage(ghost, px, py, pz, bodyYawDeg));
-                    }
-                }
-
-                // 6. Soft Radial Bloom Halos (Lv4-Safe)
-                if (!halosFull) {
-                    List<BloomHalo> actorHalos =
-                            PixelVfxMath.buildBloomHalos(
-                                    sample.clip(),
-                                    sample.currentFrame(),
-                                    px,
-                                    py,
-                                    pz,
-                                    bodyYawDeg,
-                                    targetPoints,
-                                    reduceMotion);
-                    int remaining = MAX_FRAME_BLOOM_HALOS - bloomHalos.size();
-                    if (actorHalos.size() <= remaining) {
-                        bloomHalos.addAll(actorHalos);
-                    } else {
-                        bloomHalos.addAll(actorHalos.subList(0, remaining));
-                    }
+            // 9. World-space Floating Damage / Crit / Heal Popups
+            if (settings.showDamagePopups() && client.font != null) {
+                List<PopupView> popups = HitFeedbackRuntime.get().snapshotPopups(nowMs);
+                if (!popups.isEmpty()) {
+                    submitDamagePopups(
+                            client.font, poseStack, collector, camX, camY, camZ, camOriCopy, popups);
+                    HitFeedbackRuntime.get().recordRenderedPopups(popups.size());
                 }
             }
 
@@ -314,11 +449,6 @@ public final class CombatWorldVfxRenderer {
                     && bloomHalos.isEmpty()) {
                 return;
             }
-
-            final double camX = camPos.x;
-            final double camY = camPos.y;
-            final double camZ = camPos.z;
-            final Quaternionf camOriCopy = new Quaternionf(camOri);
 
             // Pass 1: Ground Decals
             if (!bodyDecals.isEmpty()) {
@@ -410,6 +540,138 @@ public final class CombatWorldVfxRenderer {
                 errorLogged = true;
                 LOG.warn("CombatWorldVfxRenderer failed", t);
             }
+        }
+    }
+
+    private static int addMeshQuadsWithCap(
+            List<MeshQuad> src,
+            List<MeshQuad> bodyOut,
+            List<MeshQuad> glowOut,
+            int maxTotal) {
+        if (src == null || src.isEmpty()) {
+            return 0;
+        }
+        int added = 0;
+        for (MeshQuad q : src) {
+            if (bodyOut.size() + glowOut.size() >= maxTotal) {
+                break;
+            }
+            if (q.additive()) {
+                glowOut.add(q);
+            } else {
+                bodyOut.add(q);
+            }
+            added++;
+        }
+        return added;
+    }
+
+    private static int addFilteredParticlesWithCap(
+            List<ParticleSprite> src,
+            VfxDensity density,
+            Vec3 camPos,
+            List<ParticleSprite> out,
+            int maxTotal) {
+        if (src == null || src.isEmpty() || out.size() >= maxTotal) {
+            return 0;
+        }
+        List<ParticleSprite> filtered =
+                PixelVfxMath.filterParticlesForDensity(
+                        src, density, (float) camPos.x, (float) camPos.y, (float) camPos.z);
+        if (filtered.isEmpty()) {
+            return 0;
+        }
+        int remaining = maxTotal - out.size();
+        int count = Math.min(remaining, filtered.size());
+        if (count == filtered.size()) {
+            out.addAll(filtered);
+        } else {
+            out.addAll(filtered.subList(0, count));
+        }
+        return count;
+    }
+
+    private static int addAuraParticlesWithCap(
+            List<ParticleSprite> src,
+            Vec3 camPos,
+            List<ParticleSprite> out,
+            int maxTotal) {
+        if (src == null || src.isEmpty() || out.size() >= maxTotal) {
+            return 0;
+        }
+        boolean finiteCam =
+                camPos != null
+                        && Double.isFinite(camPos.x)
+                        && Double.isFinite(camPos.y)
+                        && Double.isFinite(camPos.z);
+        int added = 0;
+        for (ParticleSprite p : src) {
+            if (out.size() >= maxTotal) {
+                break;
+            }
+            if (p == null) {
+                continue;
+            }
+            if (finiteCam) {
+                double dx = p.worldPos().x() - camPos.x;
+                double dy = p.worldPos().y() - camPos.y;
+                double dz = p.worldPos().z() - camPos.z;
+                if (dx * dx + dy * dy + dz * dz < 1.0) {
+                    continue;
+                }
+            }
+            out.add(p);
+            added++;
+        }
+        return added;
+    }
+
+    private static void submitDamagePopups(
+            Font font,
+            PoseStack poseStack,
+            SubmitNodeCollector collector,
+            double camX,
+            double camY,
+            double camZ,
+            Quaternionf camOri,
+            List<PopupView> popups) {
+        Vector3f camRight = new Vector3f(1f, 0f, 0f).rotate(camOri);
+        for (PopupView popup : popups) {
+            double wx = popup.worldX();
+            double wy = popup.worldY() + 0.72;
+            double wz = popup.worldZ();
+            double dx = camX - wx;
+            double dy = camY - wy;
+            double dz = camZ - wz;
+            double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            double pull = dist > 1.8 ? Math.min(0.55, dist - 1.2) : 0.0;
+            double invDist = dist > 1.0e-5 ? (1.0 / dist) : 0.0;
+            wx += dx * invDist * pull + camRight.x() * 0.62;
+            wy += dy * invDist * pull + camRight.y() * 0.62;
+            wz += dz * invDist * pull + camRight.z() * 0.62;
+
+            poseStack.pushPose();
+            poseStack.translate(wx - camX, wy - camY, wz - camZ);
+            poseStack.mulPose(camOri);
+            float textScale = 0.034f * popup.scale();
+            poseStack.scale(textScale, -textScale, textScale);
+            float x = -font.width(popup.text()) / 2.0f;
+            int alphaByte = Math.max(4, Math.min(255, Math.round(255.0f * popup.alpha())));
+            int textColor = (alphaByte << 24) | (popup.rgb() & 0x00FFFFFF);
+            int bgAlpha = Math.max(0, Math.min(185, Math.round(170.0f * popup.alpha())));
+            int bgColor = (bgAlpha << 24) | 0x080D16;
+            collector.submitText(
+                    poseStack,
+                    x,
+                    -4.0f,
+                    Component.literal(popup.text()).getVisualOrderText(),
+                    true,
+                    Font.DisplayMode.SEE_THROUGH,
+                    FULLBRIGHT_LIGHT,
+                    textColor,
+                    bgColor,
+                    0);
+            poseStack.popPose();
         }
     }
 

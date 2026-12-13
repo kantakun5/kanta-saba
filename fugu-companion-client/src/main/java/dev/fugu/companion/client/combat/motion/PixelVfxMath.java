@@ -4042,10 +4042,13 @@ public final class PixelVfxMath {
             return List.of();
         }
         String id = clip.id().toLowerCase(Locale.ROOT);
+        String normJob = JobVisualProfile.normalizeJobId(clip.job());
         int rgb =
-                !clip.trails().isEmpty()
-                        ? parseHexRgb(clip.trails().get(0).color(), defaultJobRgb(clip.job()))
-                        : defaultJobRgb(clip.job());
+                !normJob.isEmpty()
+                        ? jobAccentRgb(normJob)
+                        : (!clip.trails().isEmpty()
+                                ? parseHexRgb(clip.trails().get(0).color(), defaultJobRgb(clip.job()))
+                                : defaultJobRgb(clip.job()));
         if ("assassin_ult".equals(id)
                 || "assassin_ult_evolved".equals(id)
                 || "assassin_flurry".equals(id)) {
@@ -4531,18 +4534,22 @@ public final class PixelVfxMath {
         return out.isEmpty() ? List.of() : Collections.unmodifiableList(out);
     }
 
-    private static int defaultJobRgb(String job) {
-        if (job == null) {
-            return 0x38BDF8;
-        }
-        return switch (job.trim().toLowerCase(Locale.ROOT)) {
+    /** Vivid canonical accent RGB color for each of the 6 combat jobs (24-bit {@code 0xRRGGBB}). */
+    public static int jobAccentRgb(String jobId) {
+        String norm = JobVisualProfile.normalizeJobId(jobId);
+        return switch (norm) {
             case "warrior" -> 0xF97316;
-            case "mage" -> 0xA855F7;
             case "assassin" -> 0xC084FC;
+            case "hunter" -> 0x22D3EE;
+            case "mage" -> 0x60A5FA;
             case "priest" -> 0xFDE047;
-            case "necromancer" -> 0x34D399;
+            case "necromancer" -> 0x2DD4BF;
             default -> 0x38BDF8;
         };
+    }
+
+    private static int defaultJobRgb(String job) {
+        return jobAccentRgb(job);
     }
 
     private static float finiteOrZero(float v) {

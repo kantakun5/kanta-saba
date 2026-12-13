@@ -1,9 +1,13 @@
 package dev.fugu.companion.client.combat.motion;
 
+import dev.fugu.companion.client.combat.CombatClientSettings.VfxDensity;
 import dev.fugu.companion.client.combat.motion.MotionTimeline.Vec3f;
 import dev.fugu.companion.client.combat.motion.MotionTimelineEvaluator.BonePose;
 import dev.fugu.companion.client.combat.motion.MotionTimelineEvaluator.CameraSample;
 import dev.fugu.companion.client.combat.motion.MotionTimelineEvaluator.EvaluatedFrame;
+import dev.fugu.companion.client.combat.motion.PixelVfxMath.ParticleSprite;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -11,11 +15,18 @@ import java.util.Map;
 
 /**
  * Pure-Java 6-job visual identity table: canonical job normalization, subtle weapon presence,
- * virtual off-hand visibility rules, and locomotion-blended combat idle stances.
+ * virtual off-hand visibility rules, locomotion-blended combat idle/run stances, floating off-hand
+ * spring inertia, draw/unsheathe transitions, subtle ambient job auras, and 1st-person job poses.
  */
 public final class JobVisualProfile {
     public static final List<String> CANONICAL_JOBS =
             List.of("warrior", "assassin", "hunter", "mage", "priest", "necromancer");
+
+    public static final float DRAW_TRANSITION_SEC = 0.45f;
+    public static final float DRAW_BURST_SEC = 0.35f;
+    public static final float MAX_OFFHAND_LAG_METERS = 0.35f;
+    public static final float MAX_OFFHAND_YAW_LAG_DEG = 28.0f;
+    public static final float OFFHAND_TELEPORT_RESET_METERS = 6.0f;
 
     public enum OffhandKind {
         NONE,
@@ -40,6 +51,89 @@ public final class JobVisualProfile {
             rxDeg = cleanFinite(rxDeg);
             ryDeg = cleanFinite(ryDeg);
             rzDeg = cleanFinite(rzDeg);
+        }
+    }
+
+    /**
+     * Bounded critically-damped spring inertia state for floating caster off-hand items,
+     * storing actor-local lag offsets and yaw lag.
+     */
+    public record OffhandSpringState(
+            float lagX,
+            float lagY,
+            float lagZ,
+            float velX,
+            float velY,
+            float velZ,
+            float lastWorldX,
+            float lastWorldY,
+            float lastWorldZ,
+            float lastYawDeg,
+            float yawLagDeg,
+            boolean initialized) {
+        public static final OffhandSpringState INITIAL =
+                new OffhandSpringState(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, false);
+
+        public OffhandSpringState {
+            lagX = cleanFinite(lagX);
+            lagY = cleanFinite(lagY);
+            lagZ = cleanFinite(lagZ);
+            velX = cleanFinite(velX);
+            velY = cleanFinite(velY);
+            velZ = cleanFinite(velZ);
+            lastWorldX = cleanFinite(lastWorldX);
+            lastWorldY = cleanFinite(lastWorldY);
+            lastWorldZ = cleanFinite(lastWorldZ);
+            lastYawDeg = cleanFinite(lastYawDeg);
+            yawLagDeg = cleanFinite(yawLagDeg);
+        }
+
+        /** Advances the critically-damped spring by {@code dtSec} toward the new actor transform. */
+        public OffhandSpringState step(
+                float worldX,
+                float worldY,
+                float worldZ,
+                float bodyYawDeg,
+                float dtSec,
+                boolean reduceMotion) {
+            return stepOffhandSpring(this, worldX, worldY, worldZ, bodyYawDeg, dtSec, reduceMotion);
+        }
+    }
+
+    /** Conservative crosshair-safe 1st-person resting weapon pose, swing sharpness, and off-hand peek. */
+    public record FirstPersonJobPose(
+            float mainTx,
+            float mainTy,
+            float mainTz,
+            float mainRxDeg,
+            float mainRyDeg,
+            float mainRzDeg,
+            float swingSharpness,
+            float offPeekTx,
+            float offPeekTy,
+            float offPeekTz,
+            float offPeekRxDeg,
+            float offPeekRyDeg,
+            float offPeekRzDeg,
+            float offPeekScale) {
+        public static final FirstPersonJobPose IDENTITY =
+                new FirstPersonJobPose(0f, 0f, 0f, 0f, 0f, 0f, 1.0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f);
+
+        public FirstPersonJobPose {
+            mainTx = clamp(cleanFinite(mainTx), -0.12f, 0.12f);
+            mainTy = clamp(cleanFinite(mainTy), -0.10f, 0.10f);
+            mainTz = clamp(cleanFinite(mainTz), -0.16f, 0.16f);
+            mainRxDeg = cleanFinite(mainRxDeg);
+            mainRyDeg = cleanFinite(mainRyDeg);
+            mainRzDeg = cleanFinite(mainRzDeg);
+            swingSharpness = clamp(Float.isFinite(swingSharpness) ? swingSharpness : 1.0f, 0.95f, 1.25f);
+            offPeekTx = cleanFinite(offPeekTx);
+            offPeekTy = cleanFinite(offPeekTy);
+            offPeekTz = cleanFinite(offPeekTz);
+            offPeekRxDeg = cleanFinite(offPeekRxDeg);
+            offPeekRyDeg = cleanFinite(offPeekRyDeg);
+            offPeekRzDeg = cleanFinite(offPeekRzDeg);
+            offPeekScale = clamp(cleanFinite(offPeekScale), 0.0f, 0.65f);
         }
     }
 
@@ -172,9 +266,25 @@ public final class JobVisualProfile {
         return clamp01(1.0f - safeWalk * 2.5f);
     }
 
+    /** Smooth ease-out blend weight {@code 0 -> 1} over {@value #DRAW_TRANSITION_SEC}s on LIFE -> COMBAT draw. */
+    public static float drawBlend(float elapsedSec) {
+        if (!Float.isFinite(elapsedSec) || elapsedSec <= 0.0f) {
+            return 0.0f;
+        }
+        if (elapsedSec >= DRAW_TRANSITION_SEC) {
+            return 1.0f;
+        }
+        float u = elapsedSec / DRAW_TRANSITION_SEC;
+        float inv = 1.0f - u;
+        return 1.0f - inv * inv * inv;
+    }
+
     /**
-     * Evaluates a readable, locomotion-aware combat idle stance for any of the 6 canonical jobs.
+     * Evaluates a readable, locomotion-aware combat idle / running stance for any of the 6 canonical jobs.
      * Returns {@code null} when {@code jobId} is unknown or {@code sneaking == true}.
+     *
+     * <p>When {@code walkSpeed > 0.05f}, upper-body bones smoothly interpolate into 6 distinct
+     * job-specific combat running stances while legs remain vanilla-driven via {@link #standFactor}.
      */
     public static EvaluatedFrame evaluateCombatIdleStance(
             String jobId, float timeSec, float walkSpeed, boolean sneaking, boolean reduceMotion) {
@@ -184,19 +294,24 @@ public final class JobVisualProfile {
         }
         float safeTime = Float.isFinite(timeSec) ? timeSec : 0.0f;
         float breath = reduceMotion ? 0.0f : (float) Math.sin(safeTime * 2.2);
+        float runSway = reduceMotion ? 0.0f : (float) Math.sin(safeTime * 9.0);
         float stand = standFactor(walkSpeed);
-        float upper = 0.55f + 0.45f * stand;
+        float runBlend = 1.0f - stand;
 
         Map<String, BonePose> bones = new LinkedHashMap<>();
         switch (norm) {
             case "warrior" -> {
                 putPos(bones, "root", 0.0f, -0.05f * stand, 0.0f);
-                putRot(bones, "body", (4.0f + 1.2f * breath) * upper, -14.0f * upper, 0.0f);
-                putRot(bones, "head", (-3.0f - 1.0f * breath) * upper, 12.0f * upper, 0.0f);
-                putRot(bones, "rightArm", (-26.0f + 2.0f * breath) * upper, -10.0f * upper, -14.0f * upper);
-                putRot(bones, "rightForearm", -36.0f * upper, 8.0f * upper, 10.0f * upper);
-                putRot(bones, "leftArm", (-18.0f - 1.5f * breath) * upper, 12.0f * upper, 16.0f * upper);
-                putRot(bones, "leftForearm", -28.0f * upper, -10.0f * upper, -8.0f * upper);
+                float bx = lerp(4.0f + 1.2f * breath, 12.0f + 1.5f * runSway, runBlend);
+                float by = lerp(-14.0f, -18.0f, runBlend);
+                float bz = lerp(0.0f, 2.5f * runSway, runBlend);
+                putRot(bones, "body", bx, by, bz);
+                putHeadCounterBlend(bones, -3.0f - 1.0f * breath, 12.0f, 0.0f, bx, by, bz, runBlend);
+                putBlendRot(bones, "rightArm", -26.0f + 2.0f * breath, -10.0f, -14.0f, -52.0f + 4.0f * runSway, -16.0f, -22.0f, runBlend);
+                putBlendRot(bones, "rightForearm", -36.0f, 8.0f, 10.0f, -64.0f, 12.0f, 16.0f, runBlend);
+                putBlendRot(bones, "leftArm", -18.0f - 1.5f * breath, 12.0f, 16.0f, -28.0f - 5.0f * runSway, 22.0f, 18.0f, runBlend);
+                putBlendRot(bones, "leftForearm", -28.0f, -10.0f, -8.0f, -44.0f, -12.0f, -10.0f, runBlend);
+                putBlendRot(bones, "weapon", 0.0f, 0.0f, 0.0f, -24.0f, 6.0f, -12.0f, runBlend);
                 putRot(bones, "rightLeg", -14.0f * stand, 10.0f * stand, -8.0f * stand);
                 putRot(bones, "rightShin", 28.0f * stand, 0.0f, 0.0f);
                 putRot(bones, "leftLeg", 10.0f * stand, -8.0f * stand, 8.0f * stand);
@@ -204,12 +319,17 @@ public final class JobVisualProfile {
             }
             case "assassin" -> {
                 putPos(bones, "root", 0.0f, -0.10f * stand, 0.0f);
-                putRot(bones, "body", (14.0f + 1.5f * breath) * upper, 18.0f * upper, -4.0f * upper);
-                putRot(bones, "head", (-12.0f - 1.2f * breath) * upper, -16.0f * upper, 3.0f * upper);
-                putRot(bones, "rightArm", (22.0f - 2.0f * breath) * upper, -14.0f * upper, -18.0f * upper);
-                putRot(bones, "rightForearm", -42.0f * upper, 12.0f * upper, 14.0f * upper);
-                putRot(bones, "leftArm", (-28.0f + 2.0f * breath) * upper, 18.0f * upper, 16.0f * upper);
-                putRot(bones, "leftForearm", -48.0f * upper, -10.0f * upper, -12.0f * upper);
+                float bx = lerp(14.0f + 1.5f * breath, 24.0f + 1.8f * runSway, runBlend);
+                float by = lerp(18.0f, 10.0f, runBlend);
+                float bz = lerp(-4.0f, -2.0f + 2.0f * runSway, runBlend);
+                putRot(bones, "body", bx, by, bz);
+                putHeadCounterBlend(bones, -12.0f - 1.2f * breath, -16.0f, 3.0f, bx, by, bz, runBlend);
+                putBlendRot(bones, "rightArm", 22.0f - 2.0f * breath, -14.0f, -18.0f, 48.0f - 4.0f * runSway, -16.0f, -24.0f, runBlend);
+                putBlendRot(bones, "rightForearm", -42.0f, 12.0f, 14.0f, -16.0f, 8.0f, 10.0f, runBlend);
+                putBlendRot(bones, "leftArm", -28.0f + 2.0f * breath, 18.0f, 16.0f, 44.0f + 4.0f * runSway, 16.0f, 22.0f, runBlend);
+                putBlendRot(bones, "leftForearm", -48.0f, -10.0f, -12.0f, -18.0f, -8.0f, -10.0f, runBlend);
+                putBlendRot(bones, "weapon", 0.0f, 0.0f, 0.0f, 22.0f, -6.0f, 8.0f, runBlend);
+                putBlendRot(bones, "leftWeapon", 0.0f, 0.0f, 0.0f, 22.0f, 6.0f, -8.0f, runBlend);
                 putRot(bones, "rightLeg", -28.0f * stand, 10.0f * stand, -6.0f * stand);
                 putRot(bones, "rightShin", 52.0f * stand, 0.0f, 0.0f);
                 putRot(bones, "leftLeg", 18.0f * stand, -8.0f * stand, 6.0f * stand);
@@ -217,12 +337,16 @@ public final class JobVisualProfile {
             }
             case "hunter" -> {
                 putPos(bones, "root", 0.0f, -0.03f * stand, 0.0f);
-                putRot(bones, "body", (4.0f + 1.0f * breath) * upper, -22.0f * upper, 0.0f);
-                putRot(bones, "head", (-4.0f - 0.8f * breath) * upper, 20.0f * upper, 0.0f);
-                putRot(bones, "rightArm", (-42.0f + 1.5f * breath) * upper, 14.0f * upper, -6.0f * upper);
-                putRot(bones, "rightForearm", -24.0f * upper, 18.0f * upper, 6.0f * upper);
-                putRot(bones, "leftArm", (-34.0f - 1.5f * breath) * upper, -16.0f * upper, 10.0f * upper);
-                putRot(bones, "leftForearm", -32.0f * upper, -12.0f * upper, -8.0f * upper);
+                float bx = lerp(4.0f + 1.0f * breath, 18.0f + 1.4f * runSway, runBlend);
+                float by = lerp(-22.0f, -24.0f, runBlend);
+                float bz = lerp(0.0f, 2.0f * runSway, runBlend);
+                putRot(bones, "body", bx, by, bz);
+                putHeadCounterBlend(bones, -4.0f - 0.8f * breath, 20.0f, 0.0f, bx, by, bz, runBlend);
+                putBlendRot(bones, "rightArm", -42.0f + 1.5f * breath, 14.0f, -6.0f, -18.0f + 5.0f * runSway, 12.0f, -14.0f, runBlend);
+                putBlendRot(bones, "rightForearm", -24.0f, 18.0f, 6.0f, -34.0f, 14.0f, 8.0f, runBlend);
+                putBlendRot(bones, "leftArm", -34.0f - 1.5f * breath, -16.0f, 10.0f, -44.0f - 4.0f * runSway, -18.0f, 12.0f, runBlend);
+                putBlendRot(bones, "leftForearm", -32.0f, -12.0f, -8.0f, -42.0f, -10.0f, -8.0f, runBlend);
+                putBlendRot(bones, "weapon", 0.0f, 0.0f, 0.0f, 10.0f, -12.0f, 6.0f, runBlend);
                 putRot(bones, "rightLeg", 12.0f * stand, 8.0f * stand, -5.0f * stand);
                 putRot(bones, "rightShin", 20.0f * stand, 0.0f, 0.0f);
                 putRot(bones, "leftLeg", -16.0f * stand, -10.0f * stand, 6.0f * stand);
@@ -230,12 +354,16 @@ public final class JobVisualProfile {
             }
             case "mage" -> {
                 putPos(bones, "root", 0.0f, 0.0f, 0.0f);
-                putRot(bones, "body", (-2.0f + 1.0f * breath) * upper, 10.0f * upper, 0.0f);
-                putRot(bones, "head", (2.0f - 0.8f * breath) * upper, -10.0f * upper, 0.0f);
-                putRot(bones, "rightArm", (-32.0f + 2.0f * breath) * upper, -8.0f * upper, -10.0f * upper);
-                putRot(bones, "rightForearm", -40.0f * upper, 6.0f * upper, 8.0f * upper);
-                putRot(bones, "leftArm", (-46.0f - 2.5f * breath) * upper, 16.0f * upper, 18.0f * upper);
-                putRot(bones, "leftForearm", -30.0f * upper, -10.0f * upper, -12.0f * upper);
+                float bx = lerp(-2.0f + 1.0f * breath, 8.0f + 1.2f * runSway, runBlend);
+                float by = lerp(10.0f, 14.0f, runBlend);
+                float bz = lerp(0.0f, -2.0f, runBlend);
+                putRot(bones, "body", bx, by, bz);
+                putHeadCounterBlend(bones, 2.0f - 0.8f * breath, -10.0f, 0.0f, bx, by, bz, runBlend);
+                putBlendRot(bones, "rightArm", -32.0f + 2.0f * breath, -8.0f, -10.0f, -36.0f + 3.0f * runSway, 24.0f, -16.0f, runBlend);
+                putBlendRot(bones, "rightForearm", -40.0f, 6.0f, 8.0f, -48.0f, 18.0f, 12.0f, runBlend);
+                putBlendRot(bones, "leftArm", -46.0f - 2.5f * breath, 16.0f, 18.0f, -42.0f - 3.0f * runSway, 14.0f, 20.0f, runBlend);
+                putBlendRot(bones, "leftForearm", -30.0f, -10.0f, -12.0f, -36.0f, -12.0f, -10.0f, runBlend);
+                putBlendRot(bones, "weapon", 0.0f, 0.0f, 0.0f, -14.0f, 14.0f, 24.0f, runBlend);
                 putRot(bones, "rightLeg", -4.0f * stand, 4.0f * stand, -3.0f * stand);
                 putRot(bones, "rightShin", 8.0f * stand, 0.0f, 0.0f);
                 putRot(bones, "leftLeg", 6.0f * stand, -4.0f * stand, 3.0f * stand);
@@ -243,19 +371,26 @@ public final class JobVisualProfile {
                 bones.put(
                         "leftWeapon",
                         new BonePose(
-                                new Vec3f(0.76f, 1.48f + 0.045f * breath, 0.30f),
-                                new Vec3f(-85.0f, 32.0f + 12.0f * breath, 5.0f),
+                                new Vec3f(
+                                        0.76f + 0.04f * runBlend,
+                                        1.48f + 0.045f * breath + 0.03f * runSway * runBlend,
+                                        0.30f - 0.14f * runBlend),
+                                new Vec3f(-85.0f, 32.0f + 12.0f * breath, 5.0f + 6.0f * runBlend),
                                 Vec3f.ONE,
                                 MotionTimeline.SPACE_ROOT));
             }
             case "priest" -> {
                 putPos(bones, "root", 0.0f, 0.0f, 0.0f);
-                putRot(bones, "body", (-4.0f + 1.0f * breath) * upper, -6.0f * upper, 0.0f);
-                putRot(bones, "head", (3.0f - 0.8f * breath) * upper, 6.0f * upper, 0.0f);
-                putRot(bones, "rightArm", (-44.0f + 1.8f * breath) * upper, 8.0f * upper, -12.0f * upper);
-                putRot(bones, "rightForearm", -38.0f * upper, 4.0f * upper, 10.0f * upper);
-                putRot(bones, "leftArm", (-38.0f - 2.0f * breath) * upper, 20.0f * upper, 22.0f * upper);
-                putRot(bones, "leftForearm", -26.0f * upper, -14.0f * upper, -10.0f * upper);
+                float bx = lerp(-4.0f + 1.0f * breath, 6.0f + 1.0f * runSway, runBlend);
+                float by = lerp(-6.0f, -8.0f, runBlend);
+                float bz = 0.0f;
+                putRot(bones, "body", bx, by, bz);
+                putHeadCounterBlend(bones, 3.0f - 0.8f * breath, 6.0f, 0.0f, bx, by, bz, runBlend);
+                putBlendRot(bones, "rightArm", -44.0f + 1.8f * breath, 8.0f, -12.0f, -48.0f + 3.0f * runSway, 12.0f, -14.0f, runBlend);
+                putBlendRot(bones, "rightForearm", -38.0f, 4.0f, 10.0f, -44.0f, 8.0f, 12.0f, runBlend);
+                putBlendRot(bones, "leftArm", -38.0f - 2.0f * breath, 20.0f, 22.0f, -32.0f - 3.0f * runSway, 18.0f, 20.0f, runBlend);
+                putBlendRot(bones, "leftForearm", -26.0f, -14.0f, -10.0f, -30.0f, -12.0f, -10.0f, runBlend);
+                putBlendRot(bones, "weapon", 0.0f, 0.0f, 0.0f, -10.0f, 8.0f, 18.0f, runBlend);
                 putRot(bones, "rightLeg", -4.0f * stand, 4.0f * stand, -3.0f * stand);
                 putRot(bones, "rightShin", 8.0f * stand, 0.0f, 0.0f);
                 putRot(bones, "leftLeg", 5.0f * stand, -4.0f * stand, 3.0f * stand);
@@ -263,19 +398,26 @@ public final class JobVisualProfile {
                 bones.put(
                         "leftWeapon",
                         new BonePose(
-                                new Vec3f(0.74f, 1.54f + 0.04f * breath, 0.24f),
-                                new Vec3f(-88.0f, -26.0f + 10.0f * breath, 4.0f),
+                                new Vec3f(
+                                        0.74f + 0.03f * runBlend,
+                                        1.54f + 0.04f * breath + 0.025f * runSway * runBlend,
+                                        0.24f - 0.12f * runBlend),
+                                new Vec3f(-88.0f, -26.0f + 10.0f * breath, 4.0f + 4.0f * runBlend),
                                 Vec3f.ONE,
                                 MotionTimeline.SPACE_ROOT));
             }
             case "necromancer" -> {
                 putPos(bones, "root", 0.0f, -0.04f * stand, 0.0f);
-                putRot(bones, "body", (10.0f + 1.5f * breath) * upper, 16.0f * upper, -3.0f * upper);
-                putRot(bones, "head", (-8.0f - 1.0f * breath) * upper, -14.0f * upper, 4.0f * upper);
-                putRot(bones, "rightArm", (-10.0f + 2.0f * breath) * upper, -14.0f * upper, -18.0f * upper);
-                putRot(bones, "rightForearm", -18.0f * upper, 10.0f * upper, 10.0f * upper);
-                putRot(bones, "leftArm", (-24.0f - 2.2f * breath) * upper, 24.0f * upper, 24.0f * upper);
-                putRot(bones, "leftForearm", -42.0f * upper, -16.0f * upper, -14.0f * upper);
+                float bx = lerp(10.0f + 1.5f * breath, 16.0f + 1.4f * runSway, runBlend);
+                float by = lerp(16.0f, 20.0f, runBlend);
+                float bz = lerp(-3.0f, -4.0f, runBlend);
+                putRot(bones, "body", bx, by, bz);
+                putHeadCounterBlend(bones, -8.0f - 1.0f * breath, -14.0f, 4.0f, bx, by, bz, runBlend);
+                putBlendRot(bones, "rightArm", -10.0f + 2.0f * breath, -14.0f, -18.0f, 32.0f - 3.0f * runSway, -22.0f, -24.0f, runBlend);
+                putBlendRot(bones, "rightForearm", -18.0f, 10.0f, 10.0f, -22.0f, 14.0f, 14.0f, runBlend);
+                putBlendRot(bones, "leftArm", -24.0f - 2.2f * breath, 24.0f, 24.0f, -18.0f + 3.0f * runSway, 22.0f, 24.0f, runBlend);
+                putBlendRot(bones, "leftForearm", -42.0f, -16.0f, -14.0f, -38.0f, -14.0f, -12.0f, runBlend);
+                putBlendRot(bones, "weapon", 0.0f, 0.0f, 0.0f, 18.0f, -14.0f, -18.0f, runBlend);
                 putRot(bones, "rightLeg", -12.0f * stand, 6.0f * stand, -5.0f * stand);
                 putRot(bones, "rightShin", 24.0f * stand, 0.0f, 0.0f);
                 putRot(bones, "leftLeg", 10.0f * stand, -6.0f * stand, 5.0f * stand);
@@ -283,8 +425,11 @@ public final class JobVisualProfile {
                 bones.put(
                         "leftWeapon",
                         new BonePose(
-                                new Vec3f(0.78f, 1.50f + 0.05f * breath, 0.32f),
-                                new Vec3f(-90.0f, -34.0f + 14.0f * breath, 3.0f),
+                                new Vec3f(
+                                        0.78f + 0.04f * runBlend,
+                                        1.50f + 0.05f * breath + 0.03f * runSway * runBlend,
+                                        0.32f - 0.16f * runBlend),
+                                new Vec3f(-90.0f, -34.0f + 14.0f * breath, 3.0f - 5.0f * runBlend),
                                 Vec3f.ONE,
                                 MotionTimeline.SPACE_ROOT));
             }
@@ -304,6 +449,429 @@ public final class JobVisualProfile {
                 true);
     }
 
+    /**
+     * Critically-damped floating off-hand spring step converting world movement into bounded
+     * actor-local lag ({@code |lag| <= 0.35m}, {@code |yawLag| <= 28 deg}) with teleport reset (>6m).
+     */
+    public static OffhandSpringState stepOffhandSpring(
+            OffhandSpringState state,
+            float worldX,
+            float worldY,
+            float worldZ,
+            float bodyYawDeg,
+            float dtSec,
+            boolean reduceMotion) {
+        float wx = cleanFinite(worldX);
+        float wy = cleanFinite(worldY);
+        float wz = cleanFinite(worldZ);
+        float yaw = cleanFinite(bodyYawDeg);
+        if (state == null || !state.initialized()) {
+            return new OffhandSpringState(0f, 0f, 0f, 0f, 0f, 0f, wx, wy, wz, yaw, 0f, true);
+        }
+        if (reduceMotion) {
+            return new OffhandSpringState(0f, 0f, 0f, 0f, 0f, 0f, wx, wy, wz, yaw, 0f, true);
+        }
+
+        double dx = (double) wx - state.lastWorldX();
+        double dy = (double) wy - state.lastWorldY();
+        double dz = (double) wz - state.lastWorldZ();
+        double distSq = dx * dx + dy * dy + dz * dz;
+        if (!Double.isFinite(distSq) || distSq > OFFHAND_TELEPORT_RESET_METERS * OFFHAND_TELEPORT_RESET_METERS) {
+            return new OffhandSpringState(0f, 0f, 0f, 0f, 0f, 0f, wx, wy, wz, yaw, 0f, true);
+        }
+
+        float dt = Float.isFinite(dtSec) ? clamp(dtSec, 0.0f, 0.10f) : 0.0f;
+        if (dt <= 1.0e-5f) {
+            return state;
+        }
+
+        // Rotate previous local lag & velocity by -dYaw so physical lag tracks world inertia
+        float dYaw = wrapDegrees180(yaw - state.lastYawDeg());
+        double dYawRad = Math.toRadians(-dYaw);
+        double cd = Math.cos(dYawRad);
+        double sd = Math.sin(dYawRad);
+        float rotLagX = (float) (cd * state.lagX() - sd * state.lagZ());
+        float rotLagZ = (float) (sd * state.lagX() + cd * state.lagZ());
+        float rotVelX = (float) (cd * state.velX() - sd * state.velZ());
+        float rotVelZ = (float) (sd * state.velX() + cd * state.velZ());
+
+        // Convert world displacement into actor-local space (inverse of PixelVfxMath.localToWorld)
+        double yawRad = Math.toRadians(yaw);
+        double cy = Math.cos(yawRad);
+        double sy = Math.sin(yawRad);
+        float localDx = (float) (cy * dx + sy * dz);
+        float localDy = (float) dy;
+        float localDz = (float) (-sy * dx + cy * dz);
+
+        float x0 = rotLagX - localDx;
+        float y0 = state.lagY() - localDy;
+        float z0 = rotLagZ - localDz;
+
+        // Analytical critically-damped spring toward 0 (omega = 13.5 rad/s, zeta = 1.0)
+        float omega = 13.5f;
+        float exp = (float) Math.exp(-omega * dt);
+        float vx0 = rotVelX;
+        float vy0 = state.velY();
+        float vz0 = rotVelZ;
+
+        float nx = (x0 + (vx0 + omega * x0) * dt) * exp;
+        float ny = (y0 + (vy0 + omega * y0) * dt) * exp;
+        float nz = (z0 + (vz0 + omega * z0) * dt) * exp;
+
+        float nvx = (vx0 - omega * (vx0 + omega * x0) * dt) * exp;
+        float nvy = (vy0 - omega * (vy0 + omega * y0) * dt) * exp;
+        float nvz = (vz0 - omega * (vz0 + omega * z0) * dt) * exp;
+
+        // Clamp 3D lag magnitude <= 0.35m
+        double mag = Math.hypot(nx, Math.hypot(ny, nz));
+        if (mag > MAX_OFFHAND_LAG_METERS && mag > 1.0e-6) {
+            float s = (float) (MAX_OFFHAND_LAG_METERS / mag);
+            nx *= s;
+            ny *= s;
+            nz *= s;
+        }
+
+        float yawLag0 = clamp(state.yawLagDeg() - dYaw, -MAX_OFFHAND_YAW_LAG_DEG, MAX_OFFHAND_YAW_LAG_DEG);
+        float nextYawLag = clamp(yawLag0 * (float) Math.exp(-11.0 * dt), -MAX_OFFHAND_YAW_LAG_DEG, MAX_OFFHAND_YAW_LAG_DEG);
+
+        return new OffhandSpringState(
+                nx, ny, nz, nvx, nvy, nvz, wx, wy, wz, yaw, nextYawLag, true);
+    }
+
+    public static List<ParticleSprite> buildDrawBurstParticles(
+            String jobId,
+            float elapsedSec,
+            float actorX,
+            float actorY,
+            float actorZ,
+            float bodyYawDeg,
+            boolean reduceMotion) {
+        return buildDrawBurstParticles(
+                jobId, elapsedSec, actorX, actorY, actorZ, bodyYawDeg, VfxDensity.FULL, reduceMotion);
+    }
+
+    /**
+     * Emits 10-14 crisp job-colored sparks around main/off-hand during the first {@value #DRAW_BURST_SEC}s
+     * of a {@code LIFE -> COMBAT} weapon draw transition.
+     */
+    public static List<ParticleSprite> buildDrawBurstParticles(
+            String jobId,
+            float elapsedSec,
+            float actorX,
+            float actorY,
+            float actorZ,
+            float bodyYawDeg,
+            VfxDensity density,
+            boolean reduceMotion) {
+        String norm = normalizeJobId(jobId);
+        if (norm.isEmpty()
+                || density == VfxDensity.LOW
+                || !Float.isFinite(elapsedSec)
+                || elapsedSec < 0.0f
+                || elapsedSec > DRAW_BURST_SEC) {
+            return List.of();
+        }
+        float ax = cleanFinite(actorX);
+        float ay = cleanFinite(actorY);
+        float az = cleanFinite(actorZ);
+        float yaw = cleanFinite(bodyYawDeg);
+        float u = clamp01(elapsedSec / DRAW_BURST_SEC);
+        float env = (float) Math.sin(u * Math.PI);
+        if (env <= 0.02f) {
+            return List.of();
+        }
+
+        int count = reduceMotion ? 6 : (density == VfxDensity.CLEAN ? 10 : 12);
+        int accentRgb = PixelVfxMath.jobAccentRgb(norm);
+        int atlas = PixelVfxMath.atlasIndexForKind("pixel_spark");
+        List<ParticleSprite> out = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            boolean offhandSide = (i % 2 == 1) && !"warrior".equals(norm);
+            float baseLx = offhandSide ? 0.56f : -0.36f;
+            float baseLy = offhandSide ? 1.38f : 1.12f;
+            float baseLz = 0.34f;
+            double ang = (i / (double) count) * Math.PI * 2.0 + u * 2.2;
+            float rad = 0.08f + 0.34f * u;
+            Vec3f wp = PixelVfxMath.localToWorld(
+                    ax, ay, az, yaw,
+                    baseLx + (float) (Math.cos(ang) * rad),
+                    baseLy + (float) (Math.sin(ang) * rad * 0.75 + u * 0.14),
+                    baseLz + (float) (Math.sin(ang * 0.5) * rad * 0.5));
+            int rgb = (i % 3 == 0) ? 0xFFF7D6 : accentRgb;
+            int alpha = Math.max(0, Math.min(255, Math.round(220.0f * env)));
+            out.add(new ParticleSprite(
+                    wp,
+                    0.055f + (i % 3) * 0.012f,
+                    (float) ang,
+                    (alpha << 24) | (rgb & 0x00FFFFFF),
+                    atlas,
+                    1.35f,
+                    new Vec3f((float) Math.cos(ang), 0.35f, (float) Math.sin(ang))));
+        }
+        return Collections.unmodifiableList(out);
+    }
+
+    /**
+     * Emits 2-5 subtle deterministic ambient particles around the actor's weapon/off-hand per job,
+     * gently intensified (+2 motes &amp; gold/accent shimmer) when {@code comboIndex >= 2} or {@code ultReady}.
+     */
+    public static List<ParticleSprite> buildJobAmbientParticles(
+            String jobId,
+            float timeSec,
+            float actorX,
+            float actorY,
+            float actorZ,
+            float bodyYawDeg,
+            int comboIndex,
+            boolean ultReady,
+            VfxDensity density,
+            boolean reduceMotion) {
+        String norm = normalizeJobId(jobId);
+        if (norm.isEmpty() || density == VfxDensity.LOW || !Float.isFinite(timeSec)) {
+            return List.of();
+        }
+        float ax = cleanFinite(actorX);
+        float ay = cleanFinite(actorY);
+        float az = cleanFinite(actorZ);
+        float yaw = cleanFinite(bodyYawDeg);
+        boolean empowered = comboIndex >= 2 || ultReady;
+        int baseCount = reduceMotion ? 3 : (density == VfxDensity.CLEAN ? 7 : 10);
+        int count = baseCount + (empowered ? (reduceMotion ? 1 : 2) : 0);
+
+        int accentRgb = PixelVfxMath.jobAccentRgb(norm);
+        String kind =
+                switch (norm) {
+                    case "warrior" -> "pixel_shards";
+                    case "assassin" -> "pixel_ring";
+                    case "hunter" -> "pixel_arrows";
+                    case "mage" -> "pixel_runes";
+                    case "priest" -> "pixel_cross";
+                    case "necromancer" -> "pixel_skulls";
+                    default -> "pixel_spark";
+                };
+        int atlas = PixelVfxMath.atlasIndexForKind(kind);
+        int empoweredAtlas = PixelVfxMath.atlasIndexForKind("pixel_spark");
+        List<ParticleSprite> out = new ArrayList<>(count);
+
+        for (int i = 0; i < count; i++) {
+            double cycle = ((timeSec * 0.65) + (i / (double) count)) % 1.0;
+            if (cycle < 0.0) {
+                cycle += 1.0;
+            }
+            double fade = Math.min(1.0, Math.sin(cycle * Math.PI) * 1.75);
+            if (fade <= 0.03) {
+                continue;
+            }
+            double ang = (i / (double) count) * Math.PI * 2.0 + timeSec * 1.4;
+            float lx;
+            float ly;
+            float lz;
+            switch (norm) {
+                case "warrior" -> {
+                    double r = 0.44 + (i % 2) * 0.14;
+                    lx = (float) (Math.cos(ang) * r);
+                    ly = 0.50f + (float) (cycle * 1.00);
+                    lz = (float) (Math.sin(ang) * r);
+                }
+                case "assassin" -> {
+                    double r = 0.56 + (i % 2) * 0.22;
+                    lx = (float) (Math.cos(ang) * r);
+                    ly = 0.78f + (float) (cycle * 1.10);
+                    lz = (float) (Math.sin(ang) * r);
+                }
+                case "hunter" -> {
+                    double r = 0.42 + (i % 2) * 0.16;
+                    lx = (float) (Math.cos(ang) * r);
+                    ly = 0.50f + (float) (cycle * 1.00);
+                    lz = (float) (Math.sin(ang) * r);
+                }
+                case "mage" -> {
+                    double r = 0.50 + (i % 2) * 0.18;
+                    lx = (float) (Math.cos(ang) * r);
+                    ly = 0.55f + (float) (cycle * 0.95);
+                    lz = (float) (Math.sin(ang) * r);
+                }
+                case "priest" -> {
+                    double r = 0.44 + (i % 2) * 0.16;
+                    lx = (float) (Math.cos(ang) * r);
+                    ly = 0.50f + (float) (cycle * 1.00);
+                    lz = (float) (Math.sin(ang) * r);
+                }
+                case "necromancer" -> {
+                    double r = 0.46 + (i % 2) * 0.18;
+                    lx = (float) (Math.cos(ang) * r);
+                    ly = 0.50f + (float) (cycle * 1.00);
+                    lz = (float) (Math.sin(ang) * r);
+                }
+                default -> {
+                    lx = 0.42f * (float) Math.cos(ang);
+                    ly = 0.50f + (float) (cycle * 1.00);
+                    lz = 0.42f * (float) Math.sin(ang);
+                }
+            }
+            Vec3f wp = PixelVfxMath.localToWorld(ax, ay, az, yaw, lx, ly, lz);
+            boolean isEmpowerMote = empowered && i >= baseCount;
+            int baseRgb;
+            if ("assassin".equals(norm)) {
+                baseRgb = (i % 2 == 0) ? 0xC026D3 : 0xF43F5E;
+            } else if ("mage".equals(norm)) {
+                baseRgb = (i % 2 == 0) ? 0x3B82F6 : 0x22D3EE;
+            } else {
+                baseRgb = accentRgb;
+            }
+            int rgb = isEmpowerMote ? 0xFDE047 : baseRgb;
+            int baseAlpha =
+                    "assassin".equals(norm)
+                            ? (isEmpowerMote ? 255 : 248)
+                            : (isEmpowerMote ? 250 : 238);
+            int alpha = Math.max(0, Math.min(255, (int) Math.round(baseAlpha * fade)));
+            float size =
+                    "assassin".equals(norm)
+                            ? (isEmpowerMote ? 0.265f : 0.235f)
+                            : (isEmpowerMote ? 0.225f : 0.185f);
+            out.add(new ParticleSprite(
+                    wp,
+                    size,
+                    (float) ang,
+                    (alpha << 24) | (rgb & 0x00FFFFFF),
+                    isEmpowerMote ? empoweredAtlas : atlas,
+                    1.05f,
+                    new Vec3f(0f, 1f, 0f)));
+        }
+        return Collections.unmodifiableList(out);
+    }
+
+    /**
+     * Conservative, crosshair-safe 1st-person weapon pose and lower-left virtual off-hand peek
+     * for each of the 6 canonical jobs.
+     */
+    public static FirstPersonJobPose firstPersonPose(String jobId, float timeSec, boolean reduceMotion) {
+        String norm = normalizeJobId(jobId);
+        if (norm.isEmpty()) {
+            return FirstPersonJobPose.IDENTITY;
+        }
+        float safeTime = Float.isFinite(timeSec) ? timeSec : 0.0f;
+        float sway = reduceMotion ? 0.0f : (float) Math.sin(safeTime * 2.2);
+        return switch (norm) {
+            case "warrior" ->
+                    new FirstPersonJobPose(
+                            0.05f, -0.04f + 0.008f * sway, 0.02f,
+                            -8.0f + 1.2f * sway, 6.0f, -10.0f,
+                            0.96f,
+                            0f, 0f, 0f, 0f, 0f, 0f, 0.0f);
+            case "assassin" ->
+                    new FirstPersonJobPose(
+                            -0.04f, -0.03f + 0.006f * sway, -0.06f,
+                            10.0f + 1.0f * sway, -14.0f, 12.0f,
+                            1.24f,
+                            -0.22f, -0.18f + 0.006f * sway, -0.05f,
+                            14.0f, 16.0f, -14.0f, 0.44f);
+            case "hunter" ->
+                    new FirstPersonJobPose(
+                            -0.03f, -0.04f + 0.006f * sway, -0.04f,
+                            -4.0f + 0.8f * sway, -8.0f, 4.0f,
+                            1.10f,
+                            -0.24f, -0.20f + 0.005f * sway, -0.02f,
+                            -12.0f, 18.0f, -8.0f, 0.40f);
+            case "mage" ->
+                    new FirstPersonJobPose(
+                            0.04f, -0.02f + 0.010f * sway, 0.01f,
+                            -12.0f + 1.4f * sway, 8.0f, -6.0f,
+                            1.02f,
+                            -0.24f, -0.19f + 0.012f * sway, -0.04f,
+                            -14.0f, 42.0f + 4.0f * sway, 12.0f, 0.46f);
+            case "priest" ->
+                    new FirstPersonJobPose(
+                            0.03f, -0.01f + 0.008f * sway, 0.02f,
+                            -10.0f + 1.0f * sway, 4.0f, -4.0f,
+                            0.98f,
+                            -0.23f, -0.18f + 0.010f * sway, -0.03f,
+                            -8.0f, -16.0f + 3.0f * sway, 4.0f, 0.44f);
+            case "necromancer" ->
+                    new FirstPersonJobPose(
+                            0.06f, -0.03f + 0.010f * sway, -0.02f,
+                            8.0f + 1.2f * sway, -12.0f, -12.0f,
+                            1.06f,
+                            -0.25f, -0.20f + 0.012f * sway, -0.05f,
+                            -6.0f, -20.0f + 4.0f * sway, -4.0f, 0.45f);
+            default -> FirstPersonJobPose.IDENTITY;
+        };
+    }
+
+    /**
+     * Computes exact counter-rotation in {@code ModelPart} YXZ Euler space so the head stays
+     * upright and forward-facing across arbitrary torso lean/twist combinations.
+     */
+    private static void putHeadCounterBlend(
+            Map<String, BonePose> bones,
+            float idleHx,
+            float idleHy,
+            float idleHz,
+            float bodyRx,
+            float bodyRy,
+            float bodyRz,
+            float runBlend) {
+        if (runBlend <= 1.0e-5f) {
+            putRot(bones, "head", idleHx, idleHy, idleHz);
+            return;
+        }
+        // Match RigPoseMapper.toModelPartDelta(body) -> (rx, -ry, -rz) in YXZ order
+        double rx = Math.toRadians(bodyRx);
+        double ry = Math.toRadians(-bodyRy);
+        double rz = Math.toRadians(-bodyRz);
+        double cx = Math.cos(rx);
+        double sx = Math.sin(rx);
+        double cy = Math.cos(ry);
+        double sy = Math.sin(ry);
+        double cz = Math.cos(rz);
+        double sz = Math.sin(rz);
+
+        // M = R_y(ry) * R_x(rx) * R_z(rz); M_inv = M^T
+        double m00 = cy * cz + sy * sx * sz;
+        double m01 = -cy * sz + sy * sx * cz;
+        double m02 = sy * cx;
+        double m10 = cx * sz;
+        double m11 = cx * cz;
+        double m12 = -sx;
+        double m20 = -sy * cz + cy * sx * sz;
+        double m21 = sy * sz + cy * sx * cz;
+        double m22 = cy * cx;
+
+        // Extract YXZ Euler angles from M^T (indices transposed: inv[r][c] = m[c][r])
+        double invRx = Math.asin(clamp(-m21, -1.0, 1.0));
+        double invRy = Math.atan2(m20, m22);
+        double invRz = Math.atan2(m01, m11);
+        if (Math.abs(Math.cos(invRx)) < 1.0e-4) {
+            invRy = Math.atan2(-m02, m00);
+            invRz = 0.0;
+        }
+
+        float counterScale = 0.92f;
+        float runHx = (float) Math.toDegrees(invRx) * counterScale;
+        float runHy = (float) (-Math.toDegrees(invRy)) * counterScale;
+        float runHz = (float) (-Math.toDegrees(invRz)) * counterScale;
+
+        putRot(
+                bones,
+                "head",
+                lerp(idleHx, runHx, runBlend),
+                lerp(idleHy, runHy, runBlend),
+                lerp(idleHz, runHz, runBlend));
+    }
+
+    private static void putBlendRot(
+            Map<String, BonePose> bones,
+            String name,
+            float ix,
+            float iy,
+            float iz,
+            float rx,
+            float ry,
+            float rz,
+            float t) {
+        putRot(bones, name, lerp(ix, rx, t), lerp(iy, ry, t), lerp(iz, rz, t));
+    }
+
     private static void putPos(Map<String, BonePose> bones, String name, float x, float y, float z) {
         bones.put(name, new BonePose(new Vec3f(cleanFinite(x), cleanFinite(y), cleanFinite(z)), Vec3f.ZERO));
     }
@@ -312,8 +880,30 @@ public final class JobVisualProfile {
         bones.put(name, new BonePose(Vec3f.ZERO, new Vec3f(cleanFinite(rx), cleanFinite(ry), cleanFinite(rz))));
     }
 
+    private static float lerp(float a, float b, float t) {
+        return a + (b - a) * t;
+    }
+
+    private static float wrapDegrees180(float deg) {
+        float d = deg % 360.0f;
+        if (d >= 180.0f) {
+            d -= 360.0f;
+        } else if (d < -180.0f) {
+            d += 360.0f;
+        }
+        return d;
+    }
+
+    private static double clamp(double v, double min, double max) {
+        return Math.max(min, Math.min(max, v));
+    }
+
+    private static float clamp(float v, float min, float max) {
+        return Math.max(min, Math.min(max, v));
+    }
+
     private static float clamp01(float v) {
-        return Math.max(0.0f, Math.min(1.0f, v));
+        return clamp(v, 0.0f, 1.0f);
     }
 
     private static float cleanFinite(float v) {

@@ -94,6 +94,7 @@ public final class SkillService {
     private CombatMotionBroadcaster motionBroadcaster;
     private NecroMinionManager minionManager;
     private CombatTreeService treeService;
+    private CombatTargetTracker targetTracker;
     private BukkitTask ticker;
 
     public SkillService(
@@ -137,6 +138,10 @@ public final class SkillService {
 
     public void setTreeService(CombatTreeService treeService) {
         this.treeService = treeService;
+    }
+
+    public void setTargetTracker(CombatTargetTracker targetTracker) {
+        this.targetTracker = targetTracker;
     }
 
     RuneModifiers activeModifiers(Player player) {
@@ -1612,6 +1617,7 @@ public final class SkillService {
             triggerDeadeye(player);
         }
         if (hitLanded || isDummy) {
+            emitSkillHitFeedback(player, victim, finalDamage, crit, false, element, true);
             triggerElementalReaction(player, victim, element, finalDamage, elemDmg, isDummy);
         }
         return hitLanded;
@@ -1679,8 +1685,23 @@ public final class SkillService {
                             double after =
                                     Math.max(0.0, splashTarget.getHealth())
                                             + Math.max(0.0, splashTarget.getAbsorptionAmount());
-                            return !splashDummy
-                                    && (splashTarget.isDead() || after < before - 1.0e-6);
+                            boolean splashHit =
+                                    !splashDummy
+                                            && (splashTarget.isDead() || after < before - 1.0e-6);
+                            if ((splashHit || splashDummy) && motionBroadcaster != null) {
+                                CombatJob casterJob = store.getOrCreate(player).job();
+                                motionBroadcaster.broadcastHitFeedback(
+                                        player,
+                                        entityHitLocation(splashTarget),
+                                        clamped,
+                                        false,
+                                        false,
+                                        true,
+                                        false,
+                                        casterJob,
+                                        element);
+                            }
+                            return splashHit;
                         });
         if (outcome == null) {
             return;
@@ -1689,6 +1710,19 @@ public final class SkillService {
         if (reactionDamage > 0.0 && !victim.isDead()) {
             victim.setNoDamageTicks(0);
             runSkillDamage(() -> victim.damage(reactionDamage, player));
+            if (motionBroadcaster != null) {
+                CombatJob casterJob = store.getOrCreate(player).job();
+                motionBroadcaster.broadcastHitFeedback(
+                        player,
+                        entityHitLocation(victim),
+                        reactionDamage,
+                        false,
+                        false,
+                        true,
+                        false,
+                        casterJob,
+                        element);
+            }
         }
         if (!isDummy) {
             boolean isMage = store.getOrCreate(player).job() == CombatJob.MAGE;
@@ -1721,6 +1755,49 @@ public final class SkillService {
                 skillDamageDepth.set(depth);
             }
         }
+    }
+
+    boolean hasCurse(LivingEntity target) {
+        return necromancerExecutor.hasCurse(target);
+    }
+
+    private void emitSkillHitFeedback(
+            Player player,
+            LivingEntity victim,
+            double damage,
+            boolean crit,
+            boolean reaction,
+            ElementType element,
+            boolean recordTarget) {
+        if (player == null || victim == null) {
+            return;
+        }
+        if (recordTarget && targetTracker != null) {
+            targetTracker.recordHit(player, victim);
+        }
+        CombatJob job = store.getOrCreate(player).job();
+        Location hitLoc = entityHitLocation(victim);
+        if (hitLoc == null) {
+            return;
+        }
+        if (motionBroadcaster != null) {
+            motionBroadcaster.broadcastHitFeedback(
+                    player, hitLoc, damage, crit, false, reaction, false, job, element);
+        }
+        if (job != null && recordTarget) {
+            CombatSkillVfxEffects.playJobHitSound(player, hitLoc, job, crit, false);
+        }
+    }
+
+    private static Location entityHitLocation(LivingEntity victim) {
+        if (victim == null) {
+            return null;
+        }
+        Location loc = victim.getLocation();
+        if (loc == null) {
+            return null;
+        }
+        return loc.clone().add(0.0, Math.max(0.8, victim.getHeight() * 0.55), 0.0);
     }
 
     public double markBonus(LivingEntity victim) {
@@ -2063,8 +2140,18 @@ public final class SkillService {
             for (Entity entity : victim.getWorld().getNearbyEntities(victim.getLocation(), radius, radius, radius)) {
                 if (isHostileTarget(owner, entity)) {
                     LivingEntity living = (LivingEntity) entity;
+                    boolean aoeDummy = dummyService != null && dummyService.isDummy(living);
+                    double aoeBefore =
+                            Math.max(0.0, living.getHealth())
+                                    + Math.max(0.0, living.getAbsorptionAmount());
                     living.setNoDamageTicks(0);
                     runSkillDamage(() -> living.damage(aoeDmg, owner));
+                    double aoeAfter =
+                            Math.max(0.0, living.getHealth())
+                                    + Math.max(0.0, living.getAbsorptionAmount());
+                    if (aoeDummy || living.isDead() || aoeAfter < aoeBefore - 1.0e-6) {
+                        emitSkillHitFeedback(owner, living, aoeDmg, false, false, element, false);
+                    }
                 }
             }
             victim.getWorld().spawnParticle(Particle.EXPLOSION_EMITTER, victim.getLocation(), 1);
@@ -2073,6 +2160,7 @@ public final class SkillService {
             souls.add(owner, config.soulPerSkillHit());
         }
         if (hitLanded || isDummy) {
+            emitSkillHitFeedback(owner, victim, finalDamage, crit, false, element, true);
             triggerElementalReaction(owner, victim, element, finalDamage, elemDmg, isDummy);
         }
     }
@@ -2098,6 +2186,8 @@ public final class SkillService {
                                     return;
                                 }
                                 runSkillDamage(() -> victim.damage(1.0, owner));
+                                emitSkillHitFeedback(
+                                        owner, victim, 1.0, false, false, ElementType.NATURE, false);
                                 victim.getWorld()
                                         .spawnParticle(
                                                 Particle.CRIT,
@@ -2167,7 +2257,14 @@ public final class SkillService {
         Location fx = target.getLocation().add(0, 1.1, 0);
         target.getWorld().spawnParticle(Particle.HEART, fx, 3, 0.3, 0.3, 0.3, 0.02);
         target.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, fx, 6, 0.35, 0.35, 0.35, 0.02);
-        return Math.max(0.0, next - before);
+        double healed = Math.max(0.0, next - before);
+        if (healed > 0.01 && caster != null && motionBroadcaster != null) {
+            CombatJob casterJob = store.getOrCreate(caster).job();
+            ElementType healElem = casterJob == CombatJob.PRIEST ? ElementType.LIGHT : null;
+            motionBroadcaster.broadcastHitFeedback(
+                    caster, fx, healed, false, false, false, true, casterJob, healElem);
+        }
+        return healed;
     }
 
     void grantAbsorptionShield(Player target, double amount, int durationTicks) {

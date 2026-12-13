@@ -35,6 +35,9 @@ class CombatClientSettingsTest {
         assertTrue(settings.showInventoryStatsOverlay());
         assertEquals(CombatClientSettings.VfxDensity.CLEAN, settings.vfxDensity());
         assertTrue(settings.showVirtualOffhand());
+        assertTrue(settings.showDamagePopups());
+        assertTrue(settings.showRangeTelegraphs());
+        assertTrue(settings.showJobAuras());
 
         settings.setLifeFov(30); // clamped to 50
         assertEquals(50, settings.lifeFov());
@@ -66,6 +69,9 @@ class CombatClientSettingsTest {
         assertEquals(CombatClientSettings.VfxDensity.CLEAN, settings.cycleVfxDensity());
         settings.setVfxDensity(CombatClientSettings.VfxDensity.LOW);
         assertFalse(settings.toggleShowVirtualOffhand());
+        assertFalse(settings.toggleShowDamagePopups());
+        assertFalse(settings.toggleShowRangeTelegraphs());
+        assertFalse(settings.toggleShowJobAuras());
 
         CombatClientSettings reloaded = new CombatClientSettings();
         reloaded.ensureLoaded(tempDir);
@@ -86,6 +92,12 @@ class CombatClientSettingsTest {
         assertEquals(CombatClientSettings.VfxDensity.LOW, reloaded.vfxDensity());
         assertFalse(reloaded.showVirtualOffhand());
         assertTrue(reloaded.toggleShowVirtualOffhand());
+        assertFalse(reloaded.showDamagePopups());
+        assertTrue(reloaded.toggleShowDamagePopups());
+        assertFalse(reloaded.showRangeTelegraphs());
+        assertTrue(reloaded.toggleShowRangeTelegraphs());
+        assertFalse(reloaded.showJobAuras());
+        assertTrue(reloaded.toggleShowJobAuras());
         reloaded.setVfxDensity(CombatClientSettings.VfxDensity.FULL);
 
         CombatClientSettings reloadedOn = new CombatClientSettings();
@@ -93,6 +105,9 @@ class CombatClientSettingsTest {
         assertTrue(reloadedOn.showInventoryStatsOverlay());
         assertEquals(CombatClientSettings.VfxDensity.FULL, reloadedOn.vfxDensity());
         assertTrue(reloadedOn.showVirtualOffhand());
+        assertTrue(reloadedOn.showDamagePopups());
+        assertTrue(reloadedOn.showRangeTelegraphs());
+        assertTrue(reloadedOn.showJobAuras());
     }
 
     @Test
@@ -100,7 +115,7 @@ class CombatClientSettingsTest {
         Path cfg = tempDir.resolve("combat.properties");
         Files.writeString(
                 cfg,
-                "lifeFov=abc\ncombatFov=10\nlastCombatPerspective=NOPE\nhintMode=BAD\nvfxDensity=INVALID\nshowVirtualOffhand=maybe\nshoulderDistance=NaN\nshoulderOffset=bad\nshoulderHeight=Infinity\nshowInventoryStatsOverlay=not_bool\n",
+                "lifeFov=abc\ncombatFov=10\nlastCombatPerspective=NOPE\nhintMode=BAD\nvfxDensity=INVALID\nshowVirtualOffhand=maybe\nshowDamagePopups=invalid\nshowRangeTelegraphs=nope\nshowJobAuras=???\nshoulderDistance=NaN\nshoulderOffset=bad\nshoulderHeight=Infinity\nshowInventoryStatsOverlay=not_bool\n",
                 StandardCharsets.UTF_8);
         CombatClientSettings settings = new CombatClientSettings();
         settings.loadFromFile(cfg);
@@ -115,5 +130,8 @@ class CombatClientSettingsTest {
         assertTrue(settings.showInventoryStatsOverlay());
         assertEquals(CombatClientSettings.VfxDensity.CLEAN, settings.vfxDensity());
         assertTrue(settings.showVirtualOffhand());
+        assertTrue(settings.showDamagePopups());
+        assertTrue(settings.showRangeTelegraphs());
+        assertTrue(settings.showJobAuras());
     }
 }

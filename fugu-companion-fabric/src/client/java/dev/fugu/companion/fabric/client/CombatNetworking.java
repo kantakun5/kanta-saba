@@ -41,6 +41,10 @@ public final class CombatNetworking {
                                                 CombatHudState.StateUpdate update =
                                                         CombatHudState.get()
                                                                 .onStateBytes(payload.data());
+                                                CombatMotionRuntime.get()
+                                                        .onStateSnapshot(
+                                                                context.client(),
+                                                                update.snapshot());
                                                 if (update.modeChanged()) {
                                                     CombatCameraController.onModeChanged(
                                                             context.client(),

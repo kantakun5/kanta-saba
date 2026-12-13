@@ -127,6 +127,11 @@ public final class CombatModeService {
             if (passives != null) {
                 passives.apply(player);
             }
+            CombatSkillVfxEffects.playModeDrawSound(player, data.job(), true);
+            if (bridge != null) {
+                bridge.pushImmediate(player, "");
+                bridge.pushNearbyPeersImmediate(player);
+            }
         }
     }
 
@@ -174,6 +179,7 @@ public final class CombatModeService {
                 motionBroadcaster.broadcastStop(player);
             }
         }
+        CombatSkillVfxEffects.playModeDrawSound(player, data.job(), targetMode == CombatMode.COMBAT);
         String msg = targetMode.display();
         player.sendActionBar(
                 Component.text(
@@ -181,6 +187,7 @@ public final class CombatModeService {
                         targetMode == CombatMode.COMBAT ? NamedTextColor.GOLD : NamedTextColor.GREEN));
         if (bridge != null) {
             bridge.pushImmediate(player, msg);
+            bridge.pushNearbyPeersImmediate(player);
         }
         return true;
     }
