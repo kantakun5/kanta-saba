@@ -747,6 +747,20 @@ class CoreHubPanelProviderTest {
                 provider.act(HubPanelRequest.action(PLAYER_UUID, "Taro", "coords_gui", "vis_approx"))
                         .join();
         assertEquals("だいたい", approxView.metrics().get(2).value());
+        assertTrue(
+                coordsView.actions().stream()
+                        .anyMatch(action -> CoreHubPanelProvider.ACTION_VIS_PARTY.equals(action.id())));
+        HubPanelView partyView =
+                provider.act(
+                                HubPanelRequest.action(
+                                        PLAYER_UUID, "Taro", "coords_gui", CoreHubPanelProvider.ACTION_VIS_PARTY))
+                        .join();
+        assertEquals(CoordinateShareService.Visibility.PARTY, runtime.coordsVis);
+        assertEquals("パーティ限定", partyView.metrics().get(2).value());
+        HubPanelView backPublic =
+                provider.act(HubPanelRequest.action(PLAYER_UUID, "Taro", "coords_gui", "vis_public"))
+                        .join();
+        assertEquals("公開", backPublic.metrics().get(2).value());
         HubPanelView shareNow =
                 provider.act(HubPanelRequest.action(PLAYER_UUID, "Taro", "coords_gui", "share_now"))
                         .join();

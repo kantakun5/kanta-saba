@@ -2,6 +2,7 @@ package dev.fugu.map.core.protocol;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -176,6 +177,46 @@ class MapStateCodecTest {
         assertThrows(IllegalArgumentException.class, () -> MapStateCodec.parsePinsPagePayload(payload));
         assertThrows(IllegalArgumentException.class, () -> MapStateCodec.parseDeathsPagePayload(payload));
         assertThrows(IllegalArgumentException.class, () -> MapStateCodec.parseEventsPayload(payload));
+    }
+
+    @Test
+    void actorFlagConstantsAndRoundTrip() {
+        // B-242b U-P1-04: named flag bits shared by Paper producer / Companion consumer.
+        assertEquals(1 << 0, MapStateCodec.ACTOR_FLAG_APPROXIMATE);
+        assertEquals(1 << 1, MapStateCodec.ACTOR_FLAG_IN_PARTY);
+        assertEquals(1 << 2, MapStateCodec.ACTOR_FLAG_SELF);
+        int all = MapStateCodec.ACTOR_FLAG_APPROXIMATE | MapStateCodec.ACTOR_FLAG_IN_PARTY
+                | MapStateCodec.ACTOR_FLAG_SELF;
+        assertEquals(0b111, all);
+
+        int[] combos = {
+                0,
+                MapStateCodec.ACTOR_FLAG_APPROXIMATE,
+                MapStateCodec.ACTOR_FLAG_IN_PARTY,
+                MapStateCodec.ACTOR_FLAG_SELF,
+                MapStateCodec.ACTOR_FLAG_APPROXIMATE | MapStateCodec.ACTOR_FLAG_IN_PARTY,
+                MapStateCodec.ACTOR_FLAG_APPROXIMATE | MapStateCodec.ACTOR_FLAG_SELF,
+                MapStateCodec.ACTOR_FLAG_IN_PARTY | MapStateCodec.ACTOR_FLAG_SELF,
+                all };
+        List<ActorEntry> actors = new java.util.ArrayList<>();
+        for (int i = 0; i < combos.length; i++) {
+            actors.add(new ActorEntry(UUID.fromString(
+                    String.format("33333333-3333-3333-3333-33333333333%d", i)), i, 64, -i, 0f, 0f, combos[i]));
+        }
+        List<ActorEntry> decoded = MapStateCodec.parseActorDeltaPayload(MapStateCodec.actorDeltaPayload(actors));
+        assertEquals(actors, decoded, "every flag combination survives the ACTOR_DELTA round trip");
+        for (int i = 0; i < combos.length; i++) {
+            int flags = decoded.get(i).flags();
+            assertEquals(combos[i], flags, "combo " + i);
+            assertEquals((combos[i] & MapStateCodec.ACTOR_FLAG_APPROXIMATE) != 0,
+                    (flags & MapStateCodec.ACTOR_FLAG_APPROXIMATE) != 0);
+            assertEquals((combos[i] & MapStateCodec.ACTOR_FLAG_IN_PARTY) != 0,
+                    (flags & MapStateCodec.ACTOR_FLAG_IN_PARTY) != 0);
+            assertEquals((combos[i] & MapStateCodec.ACTOR_FLAG_SELF) != 0,
+                    (flags & MapStateCodec.ACTOR_FLAG_SELF) != 0);
+        }
+        assertFalse(MapStateCodec.ACTOR_FLAG_APPROXIMATE == MapStateCodec.ACTOR_FLAG_IN_PARTY);
+        assertFalse(MapStateCodec.ACTOR_FLAG_IN_PARTY == MapStateCodec.ACTOR_FLAG_SELF);
     }
 
     @Test

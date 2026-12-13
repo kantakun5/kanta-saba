@@ -1,0 +1,26 @@
+name: FuguMap
+version: "${version}"
+main: dev.fugu.map.FuguMapPlugin
+api-version: "1.21"
+authors: [Fugu]
+description: Fugu Map unified minimap / web map / generic party / death tracking / event aggregation plugin.
+depend: [FuguCore]
+softdepend: [FuguPlayerUx, FuguDiscordHub, FuguCombat, FuguJukebox, FuguFishing, FuguRpg, FuguRaid, FuguMobBridge, FuguVillagerBridge, FuguBlocks]
+
+commands:
+  party:
+    description: 探索パーティ(最大8人)の作成・招待・脱退・キック・譲渡・解散
+    usage: /party <create|invite|accept|leave|kick|transfer|disband|info|help>
+    permission: fugumap.use
+  map:
+    description: Fugu Map の状態表示と運営イベントピン管理
+    usage: /map <pin|nav|event|status|reload>
+    permission: fugumap.use
+
+permissions:
+  fugumap.use:
+    description: Fugu Map の基本機能 (探索パーティ・ピン・マップ) を使用
+    default: true
+  fugumap.admin:
+    description: Fugu Map の運営管理機能 (運営イベントピン等) を使用
+    default: op

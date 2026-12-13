@@ -17,8 +17,16 @@ import java.util.Locale;
 
 /** /coords [public] | /coords visibility <mode> (I-020). */
 public final class CoordsCommand implements CommandExecutor, TabCompleter {
+    static final List<String> VISIBILITY_MODES = List.of("public", "approximate", "party", "hidden");
+    static final String VISIBILITY_HELP = "モード: public / approximate / party / hidden";
+
     private final CoordinateShareBridge bridge;
     private final CoordsGui gui;
+
+    static List<String> visibilityCompletions(String prefix) {
+        String p = prefix == null ? "" : prefix.toLowerCase(Locale.ROOT);
+        return VISIBILITY_MODES.stream().filter(m -> m.startsWith(p)).toList();
+    }
 
     public CoordsCommand(CoordinateShareBridge bridge, CoordsGui gui) {
         this.bridge = bridge;
@@ -48,7 +56,7 @@ public final class CoordsCommand implements CommandExecutor, TabCompleter {
                     .ifPresentOrElse(
                             v -> bridge.setVisibility(player, v),
                             () -> player.sendMessage(Component.text(
-                                    "モード: public / approximate / hidden",
+                                    VISIBILITY_HELP,
                                     NamedTextColor.RED)));
             return true;
         }
@@ -81,9 +89,7 @@ public final class CoordsCommand implements CommandExecutor, TabCompleter {
             return out;
         }
         if (args.length == 2 && "visibility".equalsIgnoreCase(args[0])) {
-            String p = args[1].toLowerCase(Locale.ROOT);
-            List<String> modes = List.of("public", "approximate", "hidden");
-            return modes.stream().filter(m -> m.startsWith(p)).toList();
+            return visibilityCompletions(args[1]);
         }
         return List.of();
     }

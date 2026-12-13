@@ -41,7 +41,12 @@ public final class FuguCoordsExpansion extends PlaceholderExpansion {
         if (player == null) {
             return "";
         }
-        Optional<CoordinateShareService.ServerCoordinates> coords = bridge.tabCoordinates(player);
+        return formatPlaceholder(bridge.tabCoordinates(player), params);
+    }
+
+    /** Package-private so APPROXIMATE/restricted-world behaviour is unit-testable without a server. */
+    static @Nullable String formatPlaceholder(
+            Optional<CoordinateShareService.ServerCoordinates> coords, String params) {
         if (coords.isEmpty()) {
             return "";
         }
@@ -50,7 +55,7 @@ public final class FuguCoordsExpansion extends PlaceholderExpansion {
             case "line", "tab" -> CoordinateMessages.tabLine(c);
             case "world" -> c.worldName();
             case "x" -> String.format(Locale.ROOT, "%.0f", c.x());
-            case "y" -> String.format(Locale.ROOT, "%.0f", c.y());
+            case "y" -> Double.isNaN(c.y()) ? "" : String.format(Locale.ROOT, "%.0f", c.y());
             case "z" -> String.format(Locale.ROOT, "%.0f", c.z());
             default -> null;
         };
