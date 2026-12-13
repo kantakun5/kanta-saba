@@ -497,7 +497,7 @@ public final class CookingGui implements Listener {
             for (String fishId : dish.preferredFishIds()) {
                 fishNames.add(FishBonusLogic.displayNameFor(fishId));
             }
-            lore.add(loreLine("優遇魚(B-184): " + String.join(" / ", fishNames), NamedTextColor.AQUA));
+            lore.add(loreLine("相性の良い魚: " + String.join(" / ", fishNames), NamedTextColor.AQUA));
         }
         if (dish.isFeastPlatter()) {
             lore.add(loreLine("ごちそう大皿: 設置して最大8人前シェア可能", NamedTextColor.YELLOW));

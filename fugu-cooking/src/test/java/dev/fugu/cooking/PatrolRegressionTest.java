@@ -1,6 +1,7 @@
 package dev.fugu.cooking;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.fugu.api.currency.CurrencyService;
 import dev.fugu.api.pack.UnifiedResourcePackService;
@@ -2377,6 +2378,18 @@ class PatrolRegressionTest {
             seen.put(key, res);
             return res;
         }
+    }
+
+    @Test
+    void cookingGuiPlayerFacingFishLabelHasNoInternalBatchId() throws Exception {
+        Path guiSource = Path.of("src/main/java/dev/fugu/cooking/gui/CookingGui.java");
+        if (!Files.exists(guiSource)) {
+            guiSource = Path.of("fugu-cooking/src/main/java/dev/fugu/cooking/gui/CookingGui.java");
+        }
+        assumeTrue(Files.exists(guiSource), "CookingGui source not on disk (test working dir differs)");
+        String source = Files.readString(guiSource, StandardCharsets.UTF_8);
+        assertFalse(source.contains("優遇魚(B-184)"));
+        assertTrue(source.contains("相性の良い魚: "));
     }
 
     private static Plugin stubPlugin() {
