@@ -2,6 +2,8 @@ package dev.fugu.map.gateway;
 
 import dev.fugu.api.map.FuguIdentityLookupService;
 import dev.fugu.api.map.JukeboxMapSnapshotSpi;
+import dev.fugu.map.chat.MapChatBridgePort;
+import dev.fugu.map.chat.WebChatSendOutcome;
 import dev.fugu.map.config.FuguMapConfig;
 import dev.fugu.map.visibility.PlayerVisibilityTracker;
 import dev.fugu.map.whisper.UnifiedWhisperService;
@@ -33,10 +35,18 @@ import java.util.function.Supplier;
  *   <li>{@code web.viewers} — authenticated web viewers as {@code count} + {@code viewer.N.uuid/name}.</li>
  *   <li>{@code web.viewerJoin}/{@code web.viewerLeave}/{@code web.viewersSync} — viewer registry
  *       pushes from the gateway (UUID + sanitized name; leave also forgets whisper state).</li>
- *   <li>{@code whisper.fromWeb} — {@code senderName, senderUuid?, targetName, message} delivered via
- *       {@link UnifiedWhisperService#deliverFromWeb}.</li>
- *   <li>{@code chat.fromWeb} — delegated to the optional {@link WebChatBroadcaster}; without one it
- *       returns {@code ok=false, error=chat_unavailable} (global chat lands in a later wave).</li>
+ *   <li>{@code whisper.fromWeb} — {@code senderName, senderUuid?, targetName, targetUuid?, message}
+ *       delivered via {@link UnifiedWhisperService#deliverFromWeb}.</li>
+ *   <li>{@code whisper.replyFromWeb} — {@code senderUuid?, senderName, message} delivered via
+ *       {@link UnifiedWhisperService#replyFromWeb} (web-side {@code /r}).</li>
+ *   <li>{@code chat.fromWeb} — {@code senderUuid?, senderName, message} handed to the detailed
+ *       {@link WebChatHandler} when present (SPI delegation / fallback relay), otherwise to the
+ *       legacy {@link WebChatBroadcaster}; without either it returns
+ *       {@code ok=false, error=chat_unavailable}. Returns {@code ok, error, renderedMessage}.</li>
+ *   <li>{@code chat.emojis} — {@code viewerUuid?} -&gt; {@code ok, version, all.chunkCount/all.chunk.N,
+ *       usable.chunkCount/usable.chunk.N} from the local {@link MapChatBridgePort}; fail-closed empty
+ *       catalog ({@code ok=true, version="", chunkCount=0}) when no bridge port is attached. This
+ *       class references only fugu-map-local chat types, never the optional SPI types directly.</li>
  * </ul>
  * All SPI suppliers may return {@code null} (soft dependency absent) — every method then fails
  * closed with {@code ok=false} instead of throwing.
@@ -53,8 +63,17 @@ public final class PaperGatewayRpc implements InternalGatewayServer.RpcDispatche
     public static final String METHOD_WEB_VIEWERS_SYNC = "web.viewersSync";
     public static final String METHOD_WHISPER_FROM_WEB = "whisper.fromWeb";
     public static final String METHOD_CHAT_FROM_WEB = "chat.fromWeb";
+    public static final String METHOD_CHAT_EMOJIS = "chat.emojis";
+    public static final String METHOD_WHISPER_REPLY_FROM_WEB = "whisper.replyFromWeb";
     public static final String METHOD_WHISPER_DELIVER = "whisper.deliver";
     public static final int MAX_JUKEBOX_SESSIONS = 12;
+    /**
+     * Per-set emoji chunk cap for {@code chat.emojis} responses: with a viewer, {@code all} and
+     * {@code usable} are each capped at this many chunks (≤12,000B each), so the encoded RPC
+     * response structurally stays within the FMG1 payload budget and can never degrade to
+     * {@code rpc_response_too_large}.
+     */
+    public static final int MAX_EMOJI_CHUNKS_PER_SET = 10;
 
     /**
      * Runs a task on the Paper main thread (production: the plugin's fail-closed helper;
@@ -71,7 +90,7 @@ public final class PaperGatewayRpc implements InternalGatewayServer.RpcDispatche
             try {
                 T result = task.call();
                 return result == null ? fallback : result;
-            } catch (Exception ex) {
+            } catch (Exception | LinkageError ex) {
                 return fallback;
             }
         }
@@ -81,6 +100,16 @@ public final class PaperGatewayRpc implements InternalGatewayServer.RpcDispatche
     @FunctionalInterface
     public interface WebChatBroadcaster {
         boolean broadcast(String senderName, String message, long nowMs);
+    }
+
+    /**
+     * Detailed web-chat send port (B-242e): receives the authenticated sender UUID/name and the
+     * raw message and returns the local {@link WebChatSendOutcome} (accepted + rendered text, or
+     * a rejection code). When set, it takes priority over the legacy {@link WebChatBroadcaster}.
+     */
+    @FunctionalInterface
+    public interface WebChatHandler {
+        WebChatSendOutcome send(UUID senderUuid, String senderName, String message, long nowMs);
     }
 
     private final Supplier<FuguIdentityLookupService> identitySupplier;
@@ -93,19 +122,21 @@ public final class PaperGatewayRpc implements InternalGatewayServer.RpcDispatche
     private final Supplier<PlayerVisibilityTracker> trackerSupplier;
     private final MainThreadCaller mainCaller;
     private final Predicate<UUID> mcOnlineChecker;
+    private volatile WebChatHandler webChatHandler;
+    private volatile Supplier<MapChatBridgePort> mapChatBridgePortSupplier;
 
     public PaperGatewayRpc(Supplier<FuguIdentityLookupService> identitySupplier,
             Supplier<JukeboxMapSnapshotSpi> jukeboxSupplier,
             UnifiedWhisperService whisperService, WebViewerRegistry webViewers) {
         this(identitySupplier, jukeboxSupplier, whisperService, webViewers, null, System::currentTimeMillis,
-                null, null, DIRECT_CALLER, null);
+                null, null, DIRECT_CALLER, null, null, null);
     }
 
     public PaperGatewayRpc(Supplier<FuguIdentityLookupService> identitySupplier,
             Supplier<JukeboxMapSnapshotSpi> jukeboxSupplier, UnifiedWhisperService whisperService,
             WebViewerRegistry webViewers, WebChatBroadcaster webChatBroadcaster, LongSupplier clockMs) {
         this(identitySupplier, jukeboxSupplier, whisperService, webViewers, webChatBroadcaster, clockMs,
-                null, null, DIRECT_CALLER, null);
+                null, null, DIRECT_CALLER, null, null, null);
     }
 
     public PaperGatewayRpc(Supplier<FuguIdentityLookupService> identitySupplier,
@@ -114,7 +145,7 @@ public final class PaperGatewayRpc implements InternalGatewayServer.RpcDispatche
             Supplier<FuguMapConfig> configSupplier, Supplier<PlayerVisibilityTracker> trackerSupplier,
             MainThreadCaller mainCaller) {
         this(identitySupplier, jukeboxSupplier, whisperService, webViewers, webChatBroadcaster, clockMs,
-                configSupplier, trackerSupplier, mainCaller, null);
+                configSupplier, trackerSupplier, mainCaller, null, null, null);
     }
 
     public PaperGatewayRpc(Supplier<FuguIdentityLookupService> identitySupplier,
@@ -122,6 +153,25 @@ public final class PaperGatewayRpc implements InternalGatewayServer.RpcDispatche
             WebViewerRegistry webViewers, WebChatBroadcaster webChatBroadcaster, LongSupplier clockMs,
             Supplier<FuguMapConfig> configSupplier, Supplier<PlayerVisibilityTracker> trackerSupplier,
             MainThreadCaller mainCaller, Predicate<UUID> mcOnlineChecker) {
+        this(identitySupplier, jukeboxSupplier, whisperService, webViewers, webChatBroadcaster, clockMs,
+                configSupplier, trackerSupplier, mainCaller, mcOnlineChecker, null, null);
+    }
+
+    /** Convenience constructor wiring only the detailed web-chat handler and the chat SPI supplier. */
+    public PaperGatewayRpc(Supplier<FuguIdentityLookupService> identitySupplier,
+            Supplier<JukeboxMapSnapshotSpi> jukeboxSupplier, UnifiedWhisperService whisperService,
+            WebViewerRegistry webViewers, WebChatHandler webChatHandler,
+            Supplier<MapChatBridgePort> mapChatBridgePortSupplier) {
+        this(identitySupplier, jukeboxSupplier, whisperService, webViewers, null, System::currentTimeMillis,
+                null, null, DIRECT_CALLER, null, webChatHandler, mapChatBridgePortSupplier);
+    }
+
+    public PaperGatewayRpc(Supplier<FuguIdentityLookupService> identitySupplier,
+            Supplier<JukeboxMapSnapshotSpi> jukeboxSupplier, UnifiedWhisperService whisperService,
+            WebViewerRegistry webViewers, WebChatBroadcaster webChatBroadcaster, LongSupplier clockMs,
+            Supplier<FuguMapConfig> configSupplier, Supplier<PlayerVisibilityTracker> trackerSupplier,
+            MainThreadCaller mainCaller, Predicate<UUID> mcOnlineChecker,
+            WebChatHandler webChatHandler, Supplier<MapChatBridgePort> mapChatBridgePortSupplier) {
         this.identitySupplier = identitySupplier;
         this.jukeboxSupplier = jukeboxSupplier;
         this.whisperService = whisperService;
@@ -132,6 +182,18 @@ public final class PaperGatewayRpc implements InternalGatewayServer.RpcDispatche
         this.trackerSupplier = trackerSupplier;
         this.mainCaller = mainCaller == null ? DIRECT_CALLER : mainCaller;
         this.mcOnlineChecker = mcOnlineChecker == null ? uuid -> false : mcOnlineChecker;
+        this.webChatHandler = webChatHandler;
+        this.mapChatBridgePortSupplier = mapChatBridgePortSupplier;
+    }
+
+    /** Late-binds the detailed web-chat handler (takes priority over the legacy broadcaster). */
+    public void setWebChatHandler(WebChatHandler webChatHandler) {
+        this.webChatHandler = webChatHandler;
+    }
+
+    /** Late-binds the chat-bridge port supplier used by {@code chat.emojis}. */
+    public void setMapChatBridgePortSupplier(Supplier<MapChatBridgePort> mapChatBridgePortSupplier) {
+        this.mapChatBridgePortSupplier = mapChatBridgePortSupplier;
     }
 
     @Override
@@ -146,7 +208,8 @@ public final class PaperGatewayRpc implements InternalGatewayServer.RpcDispatche
             case METHOD_WEB_VIEWER_LEAVE -> webViewerLeave(in);
             case METHOD_WEB_VIEWERS_SYNC -> webViewersSync(in);
             case METHOD_IDENTITY_MEMBER_CHECK, METHOD_IDENTITY_RESOLVE, METHOD_JUKEBOX_SNAPSHOT,
-                    METHOD_JUKEBOX_MINT_TOKEN, METHOD_WHISPER_FROM_WEB, METHOD_CHAT_FROM_WEB ->
+                    METHOD_JUKEBOX_MINT_TOKEN, METHOD_WHISPER_FROM_WEB, METHOD_CHAT_FROM_WEB,
+                    METHOD_CHAT_EMOJIS, METHOD_WHISPER_REPLY_FROM_WEB ->
                 mainCaller.callOnMainThread(() -> dispatchOnMainThread(m, in), error("main_thread_unavailable"));
             default -> error("unknown_method");
         };
@@ -160,6 +223,8 @@ public final class PaperGatewayRpc implements InternalGatewayServer.RpcDispatche
             case METHOD_JUKEBOX_MINT_TOKEN -> jukeboxMintToken(in);
             case METHOD_WHISPER_FROM_WEB -> whisperFromWeb(in);
             case METHOD_CHAT_FROM_WEB -> chatFromWeb(in);
+            case METHOD_CHAT_EMOJIS -> chatEmojis(in);
+            case METHOD_WHISPER_REPLY_FROM_WEB -> whisperReplyFromWeb(in);
             default -> error("unknown_method");
         };
     }
@@ -455,6 +520,21 @@ public final class PaperGatewayRpc implements InternalGatewayServer.RpcDispatche
         } else {
             result = whisperService.deliverFromWeb(senderUuid, senderName, targetUuid, targetName, message, nowMs());
         }
+        return formatWhisperResult(result);
+    }
+
+    private Map<String, String> whisperReplyFromWeb(Map<String, String> in) {
+        if (whisperService == null) {
+            return error("whisper_unavailable");
+        }
+        UUID senderUuid = parseUuid(value(in, "senderUuid")).orElse(null);
+        UnifiedWhisperService.WhisperResult result = whisperService.replyFromWeb(
+                senderUuid, value(in, "senderName"), value(in, "message"), nowMs());
+        return formatWhisperResult(result);
+    }
+
+    /** Shared {@code whisper.fromWeb} response format (also used by {@code whisper.replyFromWeb}). */
+    private static Map<String, String> formatWhisperResult(UnifiedWhisperService.WhisperResult result) {
         Map<String, String> out = new LinkedHashMap<>();
         out.put("ok", Boolean.toString(result.status() == UnifiedWhisperService.Status.DELIVERED));
         out.put("status", result.status().name());
@@ -467,14 +547,88 @@ public final class PaperGatewayRpc implements InternalGatewayServer.RpcDispatche
     }
 
     private Map<String, String> chatFromWeb(Map<String, String> in) {
-        if (webChatBroadcaster == null) {
-            return error("chat_unavailable");
+        UUID senderUuid = parseUuid(value(in, "senderUuid")).orElse(null);
+        String senderName = value(in, "senderName");
+        String message = value(in, "message");
+        WebChatHandler handler = webChatHandler;
+        if (handler != null) {
+            WebChatSendOutcome result;
+            try {
+                result = handler.send(senderUuid, senderName, message, nowMs());
+            } catch (RuntimeException | LinkageError ex) {
+                return chatResult(false, "chat_unavailable", "");
+            }
+            if (result == null) {
+                return chatResult(false, "chat_unavailable", "");
+            }
+            if (result.accepted()) {
+                return chatResult(true, "", result.renderedMessage());
+            }
+            String errorCode = result.errorCode() == null || result.errorCode().isBlank()
+                    ? "chat_rejected" : result.errorCode();
+            return chatResult(false, errorCode, "");
         }
-        boolean sent = webChatBroadcaster.broadcast(
-                value(in, "senderName"), value(in, "message"), nowMs());
+        if (webChatBroadcaster == null) {
+            return chatResult(false, "chat_unavailable", "");
+        }
+        boolean sent = webChatBroadcaster.broadcast(senderName, message, nowMs());
+        return sent ? chatResult(true, "", message) : chatResult(false, "chat_rejected", "");
+    }
+
+    private static Map<String, String> chatResult(boolean ok, String error, String renderedMessage) {
         Map<String, String> out = new LinkedHashMap<>();
-        out.put("ok", Boolean.toString(sent));
-        out.put("error", sent ? "" : "chat_rejected");
+        out.put("ok", Boolean.toString(ok));
+        out.put("error", error == null ? "" : error);
+        out.put("renderedMessage", renderedMessage == null ? "" : renderedMessage);
+        return out;
+    }
+
+    private Map<String, String> chatEmojis(Map<String, String> in) {
+        Map<String, String> out = new LinkedHashMap<>();
+        out.put("ok", "true");
+        MapChatBridgePort spi = supplied(mapChatBridgePortSupplier);
+        if (spi == null) {
+            // Fail-closed: no catalog is invented when no bridge port is attached.
+            out.put("version", "");
+            out.put("all.chunkCount", "0");
+            out.put("usable.chunkCount", "0");
+            return out;
+        }
+        String version = "";
+        try {
+            String suppliedVersion = spi.emojiCatalogVersion();
+            version = suppliedVersion == null ? "" : suppliedVersion;
+        } catch (RuntimeException | LinkageError ignored) {
+            version = "";
+        }
+        out.put("version", version);
+        // Spec (E-P1-04): an empty/omitted/unparseable viewerUuid never reaches the usable
+        // snapshot — only "all" is returned and usable stays an explicit zero. With a valid
+        // viewer, both sets are chunk-capped so the whole RPC response structurally fits the
+        // FMG1 budget (see MAX_EMOJI_CHUNKS_PER_SET).
+        UUID viewerUuid = parseUuid(value(in, "viewerUuid")).orElse(null);
+        boolean viewerSpecified = viewerUuid != null;
+        int allMaxChunks = viewerSpecified
+                ? MAX_EMOJI_CHUNKS_PER_SET
+                : GatewayPayloadCodec.MAX_EMOJI_CATALOG_CHUNKS;
+        List<GatewayPayloadCodec.EmojiEntry> all;
+        try {
+            all = spi.snapshotAllEmojis();
+        } catch (RuntimeException | LinkageError ignored) {
+            all = List.of();
+        }
+        GatewayPayloadCodec.encodeEmojiCatalogChunks("all", all, out, allMaxChunks);
+        if (!viewerSpecified) {
+            out.put("usable.chunkCount", "0");
+            return out;
+        }
+        List<GatewayPayloadCodec.EmojiEntry> usable;
+        try {
+            usable = spi.snapshotUsableEmojisFor(viewerUuid);
+        } catch (RuntimeException | LinkageError ignored) {
+            usable = List.of();
+        }
+        GatewayPayloadCodec.encodeEmojiCatalogChunks("usable", usable, out, MAX_EMOJI_CHUNKS_PER_SET);
         return out;
     }
 
@@ -500,7 +654,7 @@ public final class PaperGatewayRpc implements InternalGatewayServer.RpcDispatche
         }
         try {
             return supplier.get();
-        } catch (RuntimeException ex) {
+        } catch (RuntimeException | LinkageError ex) {
             return null;
         }
     }

@@ -153,6 +153,377 @@ class WebBundleIntegrityTest {
     }
 
     @Test
+    void emojiPickerWhisperTargetsAndChatEnhancementsPresentWithoutDangerousSinks() throws IOException {
+        String indexHtml = readResourceText("/web/index.html");
+        for (String id : List.of(
+                "btn-emoji-picker",
+                "emoji-picker-popover",
+                "emoji-search",
+                "emoji-grid",
+                "whisper-target-list",
+                "whisper-target",
+                "chat-input",
+                "chat-log")) {
+            assertTrue(indexHtml.contains("id=\"" + id + "\""), "index.html must contain #" + id);
+        }
+        assertTrue(indexHtml.contains("list=\"whisper-target-list\""),
+                "whisper-target input must reference the datalist");
+
+        String appJs = readResourceText("/web/assets/app.js");
+        for (String token : List.of(
+                "/map/api/emojis",
+                "emoji_catalog",
+                "recentChats",
+                "webOnlyNotice",
+                "/map/api/whisper/targets",
+                "whisper-target-list",
+                "btn-emoji-picker",
+                "emoji-picker-popover",
+                "emoji-search",
+                "emoji-grid",
+                "[Web閲覧中へ送信]",
+                "返信",
+                "囁き")) {
+            assertTrue(appJs.contains(token), "app.js must contain token: " + token);
+        }
+        // CSP sink checks are also enforced for the whole bundle by strictCspAndNoExternalCdnOrDangerousDomSinks.
+        for (Pattern bad : FORBIDDEN_XSS_CSP_PATTERNS) {
+            assertFalse(bad.matcher(appJs).find(), "Forbidden pattern in app.js: " + bad.pattern());
+            assertFalse(bad.matcher(indexHtml).find(), "Forbidden pattern in index.html: " + bad.pattern());
+        }
+
+        String mapCss = readResourceText("/web/assets/map.css");
+        for (String token : List.of(
+                ".emoji-picker-popover", ".emoji-grid", ".chat-source-badge", ".chat-webonly-badge")) {
+            assertTrue(mapCss.contains(token), "map.css must contain: " + token);
+        }
+    }
+
+    @Test
+    void visualQaRound2SubscribeThrottleRetryAndEmojiFallbackFixesArePresent() throws IOException {
+        String appJs = readResourceText("/web/assets/app.js");
+        String mapCss = readResourceText("/web/assets/map.css");
+
+        // P1-2: throttle raised above the server's 4/sec boundary and rate_limited auto-retry.
+        assertTrue(appJs.contains("SUBSCRIBE_THROTTLE_MS = 320"), "subscribe throttle must be 320ms");
+        assertFalse(appJs.contains("SUBSCRIBE_THROTTLE_MS = 250"), "old 250ms throttle must be gone");
+        assertTrue(appJs.contains("msg.code === 'rate_limited' || msg.error === 'rate_limited'"),
+                "rate_limited must be detected via code or error");
+        int errorCaseIdx = appJs.indexOf("case 'error':");
+        assertTrue(errorCaseIdx >= 0, "WS error case missing");
+        String errorCase = appJs.substring(errorCaseIdx, appJs.indexOf("default:", errorCaseIdx));
+        assertTrue(errorCase.contains("state.lastSubscribeKey = '';"),
+                "rate_limited must reset lastSubscribeKey so the retry is not deduped away");
+        assertTrue(errorCase.contains("subscribeRateLimitRetries < 3"),
+                "rate_limited retry must be capped at 3 attempts");
+        assertTrue(errorCase.contains("subscribeRateLimitRetries += 1"), "retry counter must increment");
+        assertTrue(errorCase.contains("}, 600);"), "retry must fire after 600ms");
+        assertTrue(errorCase.contains("scheduleChunkSubscription(Math.floor(center.x / 16), Math.floor(center.z / 16), { isRetry: true })"),
+                "retry must resubscribe around the current center as isRetry so the 3-retry cap is not reset on send");
+        assertTrue(appJs.contains("state.subscribeRateLimitRetries = 0;"),
+                "retry counter must reset on FM3D receipt / world switch / WS open (not inside emit())");
+
+        // P1-3/P2-1: picker image failures render a single '?' tile instead of duplicating the label text.
+        int pickerIdx = appJs.indexOf("function renderEmojiGrid");
+        int chatImgIdx = appJs.indexOf("img.replaceWith(document.createTextNode(`:${emojiName}:`))");
+        assertTrue(pickerIdx >= 0 && chatImgIdx > pickerIdx, "renderEmojiGrid / chat fallback not found");
+        String pickerSection = appJs.substring(pickerIdx, appJs.indexOf("async function loadEmojis()", pickerIdx));
+        assertTrue(pickerSection.contains("emoji-picker-fallback"), "picker fallback element missing");
+        assertTrue(pickerSection.contains("fallback.setAttribute('aria-hidden', 'true')"),
+                "picker fallback must be aria-hidden");
+        assertTrue(pickerSection.contains("fallback.textContent = '?';"), "picker fallback must render '?'");
+        assertFalse(pickerSection.contains("createTextNode(`:${entry.name}:`)"),
+                "picker fallback must not duplicate the :alias: label text");
+        // Chat-body emoji failures keep the :name: text fallback (outside the picker function).
+        assertTrue(appJs.contains("img.replaceWith(document.createTextNode(`:${emojiName}:`))"),
+                "chat body emoji text fallback must be preserved");
+
+        assertTrue(mapCss.contains(".emoji-picker-fallback {"), "fallback tile CSS missing");
+        assertTrue(mapCss.contains("width: 24px;") && mapCss.contains("height: 24px;"),
+                "fallback tile must be 24x24px");
+        int labelIdx = mapCss.indexOf(".emoji-picker-label {");
+        assertTrue(labelIdx >= 0, "emoji-picker-label rule missing");
+        String labelRule = mapCss.substring(labelIdx, mapCss.indexOf("}", labelIdx));
+        assertTrue(labelRule.contains("max-width: 100%;"), "label must cap its width");
+        assertTrue(labelRule.contains("overflow: hidden;"), "label must hide overflow");
+        assertTrue(labelRule.contains("text-overflow: ellipsis;"), "label must ellipsize");
+        assertTrue(labelRule.contains("white-space: nowrap;"), "label must stay on one line");
+    }
+
+    @Test
+    void patrolRateLimitRetryCapAndWsLifecycleFixesArePresent() throws IOException {
+        String appJs = readResourceText("/web/assets/app.js");
+
+        // P1-1: emit() must not reset the retry counter (that made the 3-retry cap unreachable).
+        int scheduleIdx = appJs.indexOf("function scheduleChunkSubscription(cx, cz, { isRetry = false } = {})");
+        assertTrue(scheduleIdx >= 0, "scheduleChunkSubscription must accept an isRetry option");
+        int updateWorldIdx = appJs.indexOf("function updateWorldControls()", scheduleIdx);
+        assertTrue(updateWorldIdx > scheduleIdx, "updateWorldControls must follow scheduleChunkSubscription");
+        String scheduleSection = appJs.substring(scheduleIdx, updateWorldIdx);
+        int emitIdx = scheduleSection.indexOf("const emit = () => {");
+        assertTrue(emitIdx >= 0, "emit() missing in scheduleChunkSubscription");
+        String emitSection = scheduleSection.substring(emitIdx, scheduleSection.indexOf("const elapsed =", emitIdx));
+        assertFalse(emitSection.contains("subscribeRateLimitRetries = 0"),
+                "emit() must not reset subscribeRateLimitRetries on send (3-retry cap would never apply)");
+        int notRetryIdx = scheduleSection.indexOf("if (!isRetry)");
+        assertTrue(notRetryIdx >= 0, "non-retry subscribe calls must be distinguished via isRetry");
+        int retryClearIdx = scheduleSection.indexOf("window.clearTimeout(state.subscribeRetryTimer);");
+        int retryZeroIdx = scheduleSection.indexOf("state.subscribeRetryTimer = 0;");
+        assertTrue(retryClearIdx >= 0 && retryZeroIdx > retryClearIdx,
+                "non-retry subscribe must clearTimeout(state.subscribeRetryTimer) before zeroing it");
+        int keyCheckIdx = scheduleSection.indexOf("if (key !== state.lastSubscribeKey)");
+        assertTrue(keyCheckIdx >= 0, "new-target check via lastSubscribeKey missing");
+        int resetIdx = scheduleSection.indexOf("state.subscribeRateLimitRetries = 0;", keyCheckIdx);
+        assertTrue(resetIdx > keyCheckIdx && resetIdx < emitIdx,
+                "retry counter must reset for a new target before emit(), not inside emit()");
+        assertTrue(notRetryIdx < keyCheckIdx && keyCheckIdx < resetIdx && resetIdx < emitIdx,
+                "if (!isRetry) < key !== state.lastSubscribeKey < subscribeRateLimitRetries = 0 < const emit = must hold");
+        int notRetryBraceIdx = scheduleSection.indexOf('{', notRetryIdx);
+        assertTrue(notRetryBraceIdx > notRetryIdx, "if (!isRetry) opening brace missing");
+        int notRetryDepth = 0;
+        int notRetryCloseIdx = -1;
+        for (int i = notRetryBraceIdx; i < scheduleSection.length(); i++) {
+            char c = scheduleSection.charAt(i);
+            if (c == '{') {
+                notRetryDepth++;
+            } else if (c == '}') {
+                notRetryDepth--;
+                if (notRetryDepth == 0) {
+                    notRetryCloseIdx = i;
+                    break;
+                }
+            }
+        }
+        assertTrue(notRetryCloseIdx > resetIdx,
+                "if (!isRetry) block must close after the retry-counter reset");
+        assertTrue(keyCheckIdx > notRetryIdx && keyCheckIdx < notRetryCloseIdx,
+                "key !== state.lastSubscribeKey must be inside the if (!isRetry) block");
+        assertTrue(resetIdx > notRetryIdx && resetIdx < notRetryCloseIdx,
+                "subscribeRateLimitRetries = 0 must be inside the if (!isRetry) block");
+        assertTrue(retryClearIdx > notRetryIdx && retryClearIdx < notRetryCloseIdx,
+                "window.clearTimeout(state.subscribeRetryTimer) must be inside the if (!isRetry) block");
+        assertTrue(retryZeroIdx > notRetryIdx && retryZeroIdx < notRetryCloseIdx,
+                "state.subscribeRetryTimer = 0 must be inside the if (!isRetry) block");
+        assertTrue(notRetryIdx < retryClearIdx && retryClearIdx < retryZeroIdx && retryZeroIdx < notRetryCloseIdx,
+                "if (!isRetry) < clearTimeout(state.subscribeRetryTimer) < state.subscribeRetryTimer = 0 < block close must hold");
+
+        // P1-1: rate_limited retry re-enters as isRetry so it does not reset the counter.
+        int errorCaseIdx = appJs.indexOf("case 'error':");
+        assertTrue(errorCaseIdx >= 0, "WS error case missing");
+        String errorCase = appJs.substring(errorCaseIdx, appJs.indexOf("default:", errorCaseIdx));
+        assertTrue(errorCase.contains(
+                        "scheduleChunkSubscription(Math.floor(center.x / 16), Math.floor(center.z / 16), { isRetry: true })"),
+                "rate_limited retry must call scheduleChunkSubscription with { isRetry: true }");
+
+        // P1-1: receiving an FM3D frame proves the server accepted the subscription.
+        int binaryIdx = appJs.indexOf("function handleBinaryFrame");
+        assertTrue(binaryIdx >= 0, "handleBinaryFrame missing");
+        int fm3dIdx = appJs.indexOf("if (magic === MAGIC_FM3D) {", binaryIdx);
+        assertTrue(fm3dIdx >= 0, "MAGIC_FM3D branch missing");
+        String fm3dSection = appJs.substring(fm3dIdx, appJs.indexOf("} else if (magic === MAGIC_FMA2) {", fm3dIdx));
+        assertTrue(fm3dSection.contains("state.subscribeRateLimitRetries = 0;"),
+                "MAGIC_FM3D receipt must reset subscribeRateLimitRetries");
+
+        // P2-1: WS open resets retry state, clears stale retry timer, and resyncs POV.
+        int connectIdx = appJs.indexOf("function connectWebSocket()");
+        assertTrue(connectIdx >= 0, "connectWebSocket missing");
+        int openIdx = appJs.indexOf("ws.addEventListener('open', () => {", connectIdx);
+        assertTrue(openIdx >= 0, "WS open handler missing");
+        String openSection = appJs.substring(openIdx, appJs.indexOf("ws.addEventListener('message'", openIdx));
+        assertTrue(openSection.contains("state.subscribeRateLimitRetries = 0;"),
+                "WS open must reset subscribeRateLimitRetries");
+        assertTrue(openSection.contains("window.clearTimeout(state.subscribeRetryTimer);"),
+                "WS open must clear a leftover subscribeRetryTimer");
+        assertTrue(openSection.contains("state.subscribeRetryTimer = 0;"),
+                "WS open must zero subscribeRetryTimer after clearing");
+        assertTrue(openSection.contains("if (state.pov && state.pov.targetUuid)"),
+                "WS open must guard POV resync on an active pov target");
+        assertTrue(openSection.contains(
+                        "sendWsJson({ type: 'pov_start', targetUuid: state.pov.targetUuid, mode: state.pov.mode })"),
+                "WS open must resend pov_start to resync server-side POV state");
+        int openRetryClearIdx = openSection.indexOf("clearTimeout(state.subscribeRetryTimer)");
+        int openRetryZeroIdx = openSection.indexOf("state.subscribeRetryTimer = 0;");
+        assertTrue(openRetryClearIdx >= 0 && openRetryZeroIdx > openRetryClearIdx,
+                "WS open must clearTimeout(state.subscribeRetryTimer) before zeroing it");
+        int povGuardIdx = openSection.indexOf("if (state.pov && state.pov.targetUuid)");
+        int povStartIdx = openSection.indexOf(
+                "sendWsJson({ type: 'pov_start', targetUuid: state.pov.targetUuid, mode: state.pov.mode })");
+        assertTrue(povGuardIdx >= 0 && povStartIdx > povGuardIdx,
+                "WS open pov_start must follow the state.pov guard");
+        int povGuardBraceIdx = openSection.indexOf('{', povGuardIdx);
+        assertTrue(povGuardBraceIdx > povGuardIdx, "state.pov guard opening brace missing");
+        int povDepth = 0;
+        int povCloseIdx = -1;
+        for (int i = povGuardBraceIdx; i < openSection.length(); i++) {
+            char c = openSection.charAt(i);
+            if (c == '{') {
+                povDepth++;
+            } else if (c == '}') {
+                povDepth--;
+                if (povDepth == 0) {
+                    povCloseIdx = i;
+                    break;
+                }
+            }
+        }
+        assertTrue(povCloseIdx > povStartIdx,
+                "pov_start must be before the state.pov guard closing brace");
+        assertTrue(povGuardIdx < povStartIdx && povStartIdx < povCloseIdx,
+                "state.pov guard < pov_start < guard close must hold");
+
+        // P2-1: WS close clears pending subscribe/retry timers and the pending target.
+        int closeIdx = appJs.indexOf("ws.addEventListener('close',", connectIdx);
+        assertTrue(closeIdx >= 0, "WS close handler missing");
+        String closeSection = appJs.substring(closeIdx, appJs.indexOf("function bindUiEvents()", closeIdx));
+        assertTrue(closeSection.contains("window.clearTimeout(state.subscribeRetryTimer);"),
+                "WS close must clear subscribeRetryTimer");
+        assertTrue(closeSection.contains("state.subscribeRetryTimer = 0;"),
+                "WS close must zero subscribeRetryTimer");
+        assertTrue(closeSection.contains("window.clearTimeout(state.pendingSubscribeTimer);"),
+                "WS close must clear pendingSubscribeTimer");
+        assertTrue(closeSection.contains("state.pendingSubscribeTimer = 0;"),
+                "WS close must zero pendingSubscribeTimer");
+        assertTrue(closeSection.contains("state.pendingSubscribeTarget = null;"),
+                "WS close must drop pendingSubscribeTarget");
+        int closeRetryClearIdx = closeSection.indexOf("clearTimeout(state.subscribeRetryTimer)");
+        int closeRetryZeroIdx = closeSection.indexOf("state.subscribeRetryTimer = 0;");
+        assertTrue(closeRetryClearIdx >= 0 && closeRetryZeroIdx > closeRetryClearIdx,
+                "WS close must clearTimeout(state.subscribeRetryTimer) before zeroing it");
+        int closePendingClearIdx = closeSection.indexOf("clearTimeout(state.pendingSubscribeTimer)");
+        int closePendingZeroIdx = closeSection.indexOf("state.pendingSubscribeTimer = 0;");
+        assertTrue(closePendingClearIdx >= 0 && closePendingZeroIdx > closePendingClearIdx,
+                "WS close must clearTimeout(state.pendingSubscribeTimer) before zeroing it");
+    }
+
+    @Test
+    void visualQaHiddenModeSwitchPovReasonAndWhisperLabelFixesArePresent() throws IOException {
+        String mapCss = readResourceText("/web/assets/map.css");
+        String appJs = readResourceText("/web/assets/app.js");
+        String indexHtml = readResourceText("/web/index.html");
+
+        // P0-2/P1-1/P2-2: the global [hidden] guard sits at the top of the stylesheet,
+        // before display-setting classes that used to override the hidden attribute.
+        int hiddenRuleIdx = mapCss.indexOf("[hidden] {");
+        assertTrue(hiddenRuleIdx >= 0, "global [hidden] rule missing");
+        assertTrue(mapCss.contains("display: none !important;"), "[hidden] must win with !important");
+        assertTrue(hiddenRuleIdx < mapCss.indexOf(".viewport-layer"), "[hidden] must precede .viewport-layer");
+        assertTrue(hiddenRuleIdx < mapCss.indexOf(".pov-hud"), "[hidden] must precede .pov-hud");
+        assertTrue(hiddenRuleIdx < mapCss.indexOf(".control-group"), "[hidden] must precede .control-group");
+        assertFalse(mapCss.contains(".emoji-picker-popover[hidden]"),
+                "per-component [hidden] override must be removed (covered by the global rule)");
+
+        // P1-2: instant, unambiguous 3D/2D toggle state (no transition, gold active, aria-pressed synced).
+        assertTrue(mapCss.contains(".mode-switch .stone-btn {"), "mode-switch button rule missing");
+        assertTrue(mapCss.contains("transition: none;"), "mode-switch buttons must switch instantly");
+        assertTrue(mapCss.contains(".mode-switch .stone-btn.is-active"), "mode-switch active rule missing");
+        assertTrue(appJs.contains("setAttribute('aria-pressed', String(is3d))"), "3D aria-pressed sync missing");
+        assertTrue(appJs.contains("setAttribute('aria-pressed', String(!is3d))"), "2D aria-pressed sync missing");
+        assertTrue(indexHtml.contains("aria-pressed=\"true\""), "initial pressed state missing in HTML");
+        assertTrue(indexHtml.contains("aria-pressed=\"false\""), "initial unpressed state missing in HTML");
+
+        // P2-1: pov_revoked reason codes render in Japanese, unknown codes fall back verbatim.
+        assertTrue(appJs.contains("function povRevokedReasonLabel(reason)"), "reason label helper missing");
+        for (String pair : List.of(
+                "visibility_changed: '公開設定の変更'",
+                "target_offline: '対象の退出'",
+                "restricted_world: '制限ワールドへ移動'",
+                "unauthorized: '権限不足'",
+                "party_left: 'パーティ脱退'",
+                "session_revoked: '認証失効'")) {
+            assertTrue(appJs.contains(pair), "pov reason label missing: " + pair);
+        }
+        int povLabelIdx = appJs.indexOf("function povRevokedReasonLabel(reason)");
+        assertTrue(povLabelIdx >= 0, "reason label helper missing");
+        String povLabelSection = appJs.substring(povLabelIdx, appJs.indexOf("function handlePovRevoked", povLabelIdx));
+        assertTrue(povLabelSection.contains("Object.hasOwn(labels, reason) ? labels[reason] : reason"),
+                "unknown reason codes must fall back verbatim via Object.hasOwn guard");
+        assertTrue(povLabelSection.contains("Object.hasOwn(labels, reason)"),
+                "povRevokedReasonLabel must use Object.hasOwn(labels, reason) to avoid prototype-inherited labels");
+        assertFalse(povLabelSection.contains("labels[reason] || reason"),
+                "povRevokedReasonLabel must not use labels[reason] || reason (prototype-inherited keys leak)");
+        assertTrue(appJs.contains("povRevokedReasonLabel(String(msg.reason))"),
+                "handlePovRevoked must localize the reason code");
+
+        // P2-3: whisper target input has a visible label wrapper synced with the input's hidden state.
+        assertTrue(indexHtml.contains("id=\"whisper-target-wrap\""), "whisper-target-wrap missing in HTML");
+        assertTrue(indexHtml.contains("class=\"whisper-target-wrap\""), "whisper-target-wrap class missing in HTML");
+        assertTrue(indexHtml.contains("<label class=\"control-label\" for=\"whisper-target\">宛先</label>"),
+                "whisper target label missing in HTML");
+        int wrapIdx = indexHtml.indexOf("id=\"whisper-target-wrap\"");
+        int inputIdx = indexHtml.indexOf("id=\"whisper-target\"");
+        assertTrue(wrapIdx >= 0 && inputIdx > wrapIdx, "input must be nested inside the wrap");
+        assertTrue(mapCss.contains(".whisper-target-wrap {"), "whisper-target-wrap CSS missing");
+        assertTrue(mapCss.contains(".whisper-target-wrap .stone-input"), "whisper-target-wrap input CSS missing");
+        assertTrue(appJs.contains("getElementById('whisper-target-wrap')"), "wrap element lookup missing");
+        assertTrue(appJs.contains("els.whisperTargetWrap.hidden = !visible"), "wrap hidden sync missing");
+        assertTrue(appJs.contains("els.whisperTarget.hidden = !visible"), "input hidden sync missing");
+        int syncCalls = 0;
+        int cursor = 0;
+        while (true) {
+            int idx = appJs.indexOf("syncWhisperTargetVisibility(", cursor);
+            if (idx < 0) {
+                break;
+            }
+            syncCalls++;
+            cursor = idx + 1;
+        }
+        assertTrue(syncCalls >= 4,
+                "visibility helper must be declared and called for chat/whisper toggle and target shortcuts, calls=" + syncCalls);
+    }
+
+    @Test
+    void round1PatrolChatWhisperAndPickerRegressionsAreFixedInAppJs() throws IOException {
+        String appJs = readResourceText("/web/assets/app.js");
+
+        // E-P1-09: emoji name/id are captured permatch into locals before the async error handler runs.
+        assertTrue(appJs.contains("const emojiName = m[1];"), "emojiName local capture missing");
+        assertTrue(appJs.contains("const emojiId = m[2];"), "emojiId local capture missing");
+        assertFalse(appJs.contains("img.replaceWith(document.createTextNode(`:${m[1]}:`))"),
+                "error handler must not dereference the shared regex match after exec() advances");
+
+        // E-P1-12: chatKeyOf normalizes defaults and the live WS chat case dedups before rendering.
+        assertTrue(appJs.contains("const source = entry.source || 'MC';"), "chatKeyOf source default missing");
+        assertTrue(appJs.contains("const senderName = entry.senderName || 'Player';"),
+                "chatKeyOf senderName default missing");
+        int chatCaseIdx = appJs.indexOf("case 'chat':");
+        assertTrue(chatCaseIdx >= 0, "WS chat case missing");
+        String chatCase = appJs.substring(chatCaseIdx, appJs.indexOf("case 'emoji_catalog':", chatCaseIdx));
+        assertTrue(chatCase.contains("state.renderedChatKeys.has(key)"),
+                "live WS chat must dedup via renderedChatKeys");
+        assertTrue(chatCase.contains("chatKeyOf(chatEntry)"), "live WS chat must share chatKeyOf normalization");
+
+        // E-P1-13: resolved whisper target (server targetName wins) updates lastWhisperFrom.
+        assertTrue(appJs.contains("data.targetName.trim()"), "resolvedTarget must prefer data.targetName");
+        assertTrue(appJs.contains("state.lastWhisperFrom = resolvedTarget"),
+                "lastWhisperFrom must update to the resolved target");
+        assertTrue(appJs.contains("`あなた -> ${resolvedTarget}`"), "whisper echo must use resolvedTarget");
+
+        // E-P1-14: Escape closes the emoji picker and returns focus to its button.
+        assertTrue(appJs.contains("ev.key === 'Escape'"), "Escape handler missing");
+        assertTrue(appJs.contains("els.btnEmojiPicker?.focus()"), "Escape focus return missing");
+
+        // E-P2-11: loadWhisperTargets is inflight-guarded + debounced, and init() has no duplicate call.
+        assertTrue(appJs.contains("WHISPER_TARGETS_DEBOUNCE_MS = 2000"), "2s debounce constant missing");
+        assertTrue(appJs.contains("whisperTargetsInFlight"), "inflight guard missing");
+        assertTrue(appJs.contains("scheduleWhisperTargetsRefresh"), "debounce scheduler missing");
+        int initIdx = appJs.indexOf("async function init()");
+        assertTrue(initIdx >= 0, "init() missing");
+        String initBody = appJs.substring(initIdx);
+        int explicitCalls = 0;
+        int cursor = 0;
+        while (true) {
+            int idx = initBody.indexOf("loadWhisperTargets();", cursor);
+            if (idx < 0) {
+                break;
+            }
+            explicitCalls++;
+            cursor = idx + 1;
+        }
+        assertEquals(1, explicitCalls,
+                "init() must only fetch whisper targets via the periodic timer (applyStateSnapshot covers the first load)");
+    }
+
+    @Test
     void allFirstPartyJsModulesPassNodeSyntaxCheck(@TempDir Path tempDir) throws Exception {
         for (String resPath : FIRST_PARTY_JS_MODULES) {
             String base = resPath.substring(resPath.lastIndexOf('/') + 1).replace(".js", ".mjs");

@@ -22,8 +22,11 @@ import org.bukkit.plugin.Plugin;
  * authenticated web viewers; selectors are rejected by {@link UnifiedWhisperService}.
  *
  * <p>Messages are only ever {@link Component#text(String)}; command dispatch to the server
- * command map by string is never used. The target argument uses Brigadier {@code word()} so an
- * unquoted {@code @a} still parses and reaches the service's selector rejection message.
+ * command map by string is never used. The whisper target/message pair is taken as a single
+ * Brigadier {@code greedyString()} argument ({@code args}) and split by
+ * {@link #parseWhisperArgs(String)}: Brigadier's {@code word()} refuses an unquoted {@code @},
+ * which would surface as an English parse error before the service's Japanese
+ * selector-rejection message could ever run.
  */
 public final class WhisperCommandRegistrar {
     public static final String ADMIN_PERMISSION = "fugumap.admin";
@@ -60,15 +63,77 @@ public final class WhisperCommandRegistrar {
     }
 
     private com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> buildWhisperCommand() {
-        return Commands.literal("w").then(Commands.argument("target", StringArgumentType.word())
+        // Single greedyString "args" (never word()): an unquoted "@a" must reach
+        // parseWhisperArgs/service intact so the selector rejection stays the Japanese
+        // service message instead of a Brigadier English parse error.
+        return Commands.literal("w").then(Commands.argument("args", StringArgumentType.greedyString())
                 .suggests((context, builder) -> {
-                    for (String name : suggestTargets(builder.getRemaining())) {
-                        builder.suggest(name);
+                    String remaining = builder.getRemaining();
+                    if (shouldSuggestTarget(remaining)) {
+                        for (String name : suggestTargets(remaining)) {
+                            builder.suggest(name);
+                        }
                     }
                     return builder.buildFuture();
                 })
-                .then(Commands.argument("message", StringArgumentType.greedyString())
-                        .executes(this::executeWhisper)));
+                .executes(this::executeWhisper));
+    }
+
+    /** Parsed {@code /w} arguments: first token = target, remainder = message. */
+    public record WhisperArgs(String target, String message) {
+        public WhisperArgs {
+            target = target == null ? "" : target;
+            message = message == null ? "" : message;
+        }
+    }
+
+    /**
+     * Splits raw {@code /w} arguments: leading whitespace is skipped, the first
+     * whitespace-delimited token is the target, and the message is the remainder with the
+     * separator whitespace run (and any trailing whitespace) removed — internal whitespace is
+     * preserved. {@code null}/blank input and target-only input yield an empty message.
+     * Pure and static so the selector path ({@code "@a"}) is unit-testable without Brigadier.
+     */
+    public static WhisperArgs parseWhisperArgs(String raw) {
+        if (raw == null) {
+            return new WhisperArgs("", "");
+        }
+        int len = raw.length();
+        int start = 0;
+        while (start < len && Character.isWhitespace(raw.charAt(start))) {
+            start++;
+        }
+        if (start >= len) {
+            return new WhisperArgs("", "");
+        }
+        int end = start;
+        while (end < len && !Character.isWhitespace(raw.charAt(end))) {
+            end++;
+        }
+        String target = raw.substring(start, end);
+        int messageStart = end;
+        while (messageStart < len && Character.isWhitespace(raw.charAt(messageStart))) {
+            messageStart++;
+        }
+        int messageEnd = len;
+        while (messageEnd > messageStart && Character.isWhitespace(raw.charAt(messageEnd - 1))) {
+            messageEnd--;
+        }
+        String message = messageStart >= messageEnd ? "" : raw.substring(messageStart, messageEnd);
+        return new WhisperArgs(target, message);
+    }
+
+    /** Target completion only applies while typing the first token (no whitespace yet). */
+    static boolean shouldSuggestTarget(String remaining) {
+        if (remaining == null) {
+            return false;
+        }
+        for (int i = 0; i < remaining.length(); i++) {
+            if (Character.isWhitespace(remaining.charAt(i))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> buildReplyCommand() {
@@ -78,10 +143,9 @@ public final class WhisperCommandRegistrar {
 
     private int executeWhisper(CommandContext<CommandSourceStack> context) {
         CommandSender sender = context.getSource().getSender();
-        String target = StringArgumentType.getString(context, "target");
-        String message = StringArgumentType.getString(context, "message");
+        WhisperArgs args = parseWhisperArgs(StringArgumentType.getString(context, "args"));
         UnifiedWhisperService.WhisperResult result = service.whisper(
-                senderUuid(sender), sender.getName(), target, message, System.currentTimeMillis());
+                senderUuid(sender), sender.getName(), args.target(), args.message(), System.currentTimeMillis());
         report(sender, result);
         return result.delivered() ? 1 : 0;
     }
@@ -118,6 +182,7 @@ public final class WhisperCommandRegistrar {
                     Component.text("返信相手がいません。先に /w でメッセージを送ってください。"));
             case INVALID_TARGET -> sender.sendMessage(Component.text("宛先が不正です。"));
             case SENDER_BANNED -> sender.sendMessage(Component.text("BANされているため送信できません。"));
+            case SENDER_MUTED -> sender.sendMessage(Component.text("ミュートされているため送信できません。"));
         }
     }
 

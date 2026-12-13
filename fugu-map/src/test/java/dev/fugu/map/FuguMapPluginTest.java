@@ -5,12 +5,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.fugu.api.map.MapEventProvider;
 import dev.fugu.map.core.protocol.MapActorDeltaCodec;
 import dev.fugu.map.core.protocol.MapGatewayHmacAuth;
 import dev.fugu.map.core.protocol.MapGatewayStreamCodec;
 import dev.fugu.map.core.visibility.MapVisibilityEngine;
 import dev.fugu.map.gateway.InternalGatewayServer;
 import dev.fugu.map.visibility.PlayerVisibilityTracker;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.EOFException;
@@ -79,6 +82,129 @@ class FuguMapPluginTest {
     }
 
     @Test
+    void fullSyncEventsSectionUsesV3FormatWithTitleAndPeriod() throws Exception {
+        // Integration bug regression (slot-2): Section 4 must carry title/startsAtMs/
+        // expiresAtMs (v3) in the exact order the gateway FullSyncDecoder reads them, and
+        // hidden-location events must still zero their coordinates.
+        var visible = new MapEventProvider.MapEventMarker(
+                "evt-visible", MapEventProvider.MapEventCategory.LANDMARK_ADMIN,
+                "釣り大会", "説明文", "world", 10.0, 64.0, -20.0, 7.5, 111L, 222L, true);
+        var hidden = new MapEventProvider.MapEventMarker(
+                "evt-hidden", MapEventProvider.MapEventCategory.BOSS_RAID,
+                "ボスハント", "説明文", "world_nether", 999.0, 888.0, 777.0, 3.0, 333L, 444L, false);
+
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        DataOutputStream dos = new DataOutputStream(baos);
+        dos.writeInt(FuguMapPlugin.FULL_SYNC_FORMAT_VERSION);
+        FuguMapPlugin.writeFullSyncEventsSection(dos, List.of(visible, hidden));
+        dos.flush();
+
+        DataInputStream in = new DataInputStream(new ByteArrayInputStream(baos.toByteArray()));
+        assertEquals(3, in.readInt(), "FULL_SYNC format version must be 3");
+        assertEquals(FuguMapPlugin.FULL_SYNC_FORMAT_VERSION, 3);
+        assertEquals(2, in.readInt());
+
+        assertEquals("evt-visible", readUtf8(in));
+        assertEquals("LANDMARK_ADMIN", readUtf8(in));
+        assertEquals("釣り大会", readUtf8(in), "title must survive the wire (was empty under v2)");
+        assertEquals("world", readUtf8(in));
+        assertEquals(1, in.readByte());
+        assertEquals(10.0, in.readDouble(), 0.0d);
+        assertEquals(64.0, in.readDouble(), 0.0d);
+        assertEquals(-20.0, in.readDouble(), 0.0d);
+        assertEquals(7.5, in.readDouble(), 0.0d);
+        assertEquals(111L, in.readLong());
+        assertEquals(222L, in.readLong());
+
+        assertEquals("evt-hidden", readUtf8(in));
+        assertEquals("BOSS_RAID", readUtf8(in));
+        assertEquals("ボスハント", readUtf8(in));
+        assertEquals("world_nether", readUtf8(in));
+        assertEquals(0, in.readByte());
+        assertEquals(0.0, in.readDouble(), 0.0d, "hidden coordinates must be zeroed on the wire");
+        assertEquals(0.0, in.readDouble(), 0.0d);
+        assertEquals(0.0, in.readDouble(), 0.0d);
+        assertEquals(3.0, in.readDouble(), 0.0d);
+        assertEquals(333L, in.readLong());
+        assertEquals(444L, in.readLong());
+        assertEquals(0, in.available(), "no trailing bytes beyond the v3 section");
+
+        // Null/empty catalogs encode as a bare zero count.
+        ByteArrayOutputStream emptyBaos = new ByteArrayOutputStream();
+        DataOutputStream emptyDos = new DataOutputStream(emptyBaos);
+        FuguMapPlugin.writeFullSyncEventsSection(emptyDos, null);
+        FuguMapPlugin.writeFullSyncEventsSection(emptyDos, List.of());
+        emptyDos.flush();
+        DataInputStream emptyIn = new DataInputStream(new ByteArrayInputStream(emptyBaos.toByteArray()));
+        assertEquals(0, emptyIn.readInt());
+        assertEquals(0, emptyIn.readInt());
+        assertEquals(0, emptyIn.available());
+    }
+
+    /** Mirrors the plugin's writeUtf8 framing (int32 byte length + UTF-8 bytes). */
+    private static String readUtf8(DataInputStream in) throws IOException {
+        int len = in.readInt();
+        byte[] bytes = in.readNBytes(len);
+        assertEquals(len, bytes.length);
+        return new String(bytes, StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void initialMeshScanTargetsIncludeMappedSpawnsAndPlayersOnly() {
+        // Regression (Visual QA: web map terrain never rendered): gateway establishment must
+        // produce spawn (r=4) + online-player (r=2) scan targets, mapped worlds only.
+        List<FuguMapPlugin.WorldChunkRef> spawnChunks = List.of(
+                new FuguMapPlugin.WorldChunkRef("world", 0, 0),
+                new FuguMapPlugin.WorldChunkRef("fugu_raid", 9, 9),
+                new FuguMapPlugin.WorldChunkRef("world_nether", -1, 2));
+        List<FuguMapPlugin.WorldChunkRef> playerChunks = List.of(
+                new FuguMapPlugin.WorldChunkRef("world", 3, 4),
+                new FuguMapPlugin.WorldChunkRef("fugu_raid", 5, 5),
+                new FuguMapPlugin.WorldChunkRef("world_the_end", 1, 1),
+                new FuguMapPlugin.WorldChunkRef("world_nether", -2, -3));
+
+        List<FuguMapPlugin.InitialScanTarget> targets = FuguMapPlugin.initialMeshScanTargets(
+                List.of("world", "world_nether"), spawnChunks, playerChunks);
+
+        assertEquals(List.of(
+                new FuguMapPlugin.InitialScanTarget("world", 0, 0, 4),
+                new FuguMapPlugin.InitialScanTarget("world_nether", -1, 2, 4),
+                new FuguMapPlugin.InitialScanTarget("world", 3, 4, 2),
+                new FuguMapPlugin.InitialScanTarget("world_nether", -2, -3, 2)), targets,
+                "restricted/unmapped worlds (fugu_raid, unlisted the_end) must be rejected");
+        assertEquals(4, FuguMapPlugin.INITIAL_SCAN_SPAWN_RADIUS_CHUNKS);
+        assertEquals(2, FuguMapPlugin.INITIAL_SCAN_PLAYER_RADIUS_CHUNKS);
+    }
+
+    @Test
+    void initialMeshScanTargetsAreNullSafeAndFailClosed() {
+        assertEquals(List.of(), FuguMapPlugin.initialMeshScanTargets(null, null, null));
+        assertEquals(List.of(),
+                FuguMapPlugin.initialMeshScanTargets(List.of("world"), null, null));
+        // No mapped allowlist -> no targets at all (fail-closed), even with valid refs.
+        assertEquals(List.of(), FuguMapPlugin.initialMeshScanTargets(null,
+                List.of(new FuguMapPlugin.WorldChunkRef("world", 0, 0)),
+                List.of(new FuguMapPlugin.WorldChunkRef("world", 1, 1))));
+
+        List<String> mappedWithNull = new ArrayList<>();
+        mappedWithNull.add("world");
+        mappedWithNull.add(null);
+        List<FuguMapPlugin.WorldChunkRef> spawnsWithNull = new ArrayList<>();
+        spawnsWithNull.add(null);
+        spawnsWithNull.add(new FuguMapPlugin.WorldChunkRef(null, 7, 7));
+        spawnsWithNull.add(new FuguMapPlugin.WorldChunkRef("world", 2, 3));
+        List<FuguMapPlugin.WorldChunkRef> playersWithNull = new ArrayList<>();
+        playersWithNull.add(null);
+        playersWithNull.add(new FuguMapPlugin.WorldChunkRef("world", 4, 5));
+
+        assertEquals(List.of(
+                new FuguMapPlugin.InitialScanTarget("world", 2, 3, 4),
+                new FuguMapPlugin.InitialScanTarget("world", 4, 5, 2)),
+                FuguMapPlugin.initialMeshScanTargets(mappedWithNull, spawnsWithNull, playersWithNull),
+                "null entries/names are skipped, valid refs still produce targets");
+    }
+
+    @Test
     void scheduleDebouncedFullSyncCoalescesBurstsAndRequiresEstablishedGateway() throws Exception {
         AtomicBoolean pending = new AtomicBoolean(false);
         List<Runnable> scheduled = new ArrayList<>();
@@ -86,7 +212,7 @@ class FuguMapPluginTest {
         Path secret = dir.resolve("map-gateway.secret");
         String secretValue = "0123456789abcdef0123456789abcdef";
         Files.writeString(secret, secretValue, StandardCharsets.UTF_8);
-        byte[] expectedPayload = "SYNC-V2".getBytes(StandardCharsets.UTF_8);
+        byte[] expectedPayload = "SYNC-V3".getBytes(StandardCharsets.UTF_8);
         try (InternalGatewayServer server = new InternalGatewayServer(
                 secret, false, "test-deploy", 0, () -> expectedPayload, null)) {
             server.start();

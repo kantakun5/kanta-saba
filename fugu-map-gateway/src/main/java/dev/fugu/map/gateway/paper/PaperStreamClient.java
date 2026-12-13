@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -40,6 +41,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongSupplier;
+import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -51,6 +53,9 @@ public final class PaperStreamClient implements AutoCloseable, DiscordOAuthServi
     private static final byte[] EMPTY = new byte[0];
     private static final Set<String> EXPLICIT_MEMBER_DENIAL_ERRORS = Set.of(
             "unlinked", "not_in_guild", "banned", "forbidden", "denied");
+    private static final Pattern EMOJI_ID_PATTERN = Pattern.compile("^\\d{17,20}$");
+    private static final Pattern EMOJI_NAME_PATTERN = Pattern.compile("^[A-Za-z0-9_]{2,32}$");
+    public static final int MAX_EMOJI_CHUNKS = 16;
 
     public static final long DEFAULT_RPC_TIMEOUT_MS = 5_000L;
     public static final long DEFAULT_HEARTBEAT_INTERVAL_MS = 5_000L;
@@ -76,6 +81,12 @@ public final class PaperStreamClient implements AutoCloseable, DiscordOAuthServi
         }
 
         default void onJukeboxRevoke(String sessionId, String reason) {
+        }
+
+        default void onChatBroadcast(String source, String senderName, String message, long timestampMs) {
+        }
+
+        default void onEmojiCatalogUpdated(String version, List<GatewayWorldState.EmojiMetaEntry> entries) {
         }
     }
 
@@ -110,6 +121,8 @@ public final class PaperStreamClient implements AutoCloseable, DiscordOAuthServi
     private final AtomicLong sequence = new AtomicLong(0L);
     private final AtomicLong rpcSeq = new AtomicLong(0L);
     private final AtomicLong jukeboxSnapshotGen = new AtomicLong(0L);
+    private final AtomicLong emojiCatalogGen = new AtomicLong(0L);
+    private final Object emojiCatalogApplyLock = new Object();
     private final ConcurrentHashMap<String, CompletableFuture<Map<String, String>>> pendingRpcs =
             new ConcurrentHashMap<>();
 
@@ -283,6 +296,7 @@ public final class PaperStreamClient implements AutoCloseable, DiscordOAuthServi
             jukeboxSnapshotExecutor = null;
         }
         jukeboxSnapshotGen.incrementAndGet();
+        emojiCatalogGen.incrementAndGet();
         failAllPendingRpcs("client_closed");
         closeQuietly(activeSocket);
         if (hb != null) {
@@ -455,6 +469,142 @@ public final class PaperStreamClient implements AutoCloseable, DiscordOAuthServi
         }
     }
 
+    /**
+     * Wire chunk decoder for emoji entries (B-242e §2.2(A)(B)): reads
+     * {@code <prefix>chunkCount} and {@code <prefix>chunk.0..N}, each chunk holding
+     * {@code id:name:alias:0|1} entries separated by {@code ';'}. Malformed entries
+     * are skipped harmlessly; a missing/invalid/out-of-range count yields an empty list.
+     */
+    public static List<GatewayWorldState.EmojiMetaEntry> parseEmojiChunks(Map<String, String> fields, String prefix) {
+        return tryParseEmojiChunks(fields, prefix).orElse(List.of());
+    }
+
+    /**
+     * Strict variant of {@link #parseEmojiChunks}: returns empty only when the chunk
+     * count is valid ({@code 0 <= count <= }{@value #MAX_EMOJI_CHUNKS}) and every
+     * {@code chunk.0..count-1} field is present (a count of 0 is a legitimate empty
+     * catalog). Callers that would replace the synced catalog must discard empty
+     * results instead of overwriting it with a partial/invalid payload (E-P1-10).
+     */
+    public static Optional<List<GatewayWorldState.EmojiMetaEntry>> tryParseEmojiChunks(
+            Map<String, String> fields, String prefix) {
+        if (fields == null) {
+            return Optional.empty();
+        }
+        String safePrefix = prefix == null ? "" : prefix;
+        int count = parseIntOrDefault(fields.get(safePrefix + "chunkCount"), -1);
+        if (count < 0 || count > MAX_EMOJI_CHUNKS) {
+            return Optional.empty();
+        }
+        for (int i = 0; i < count; i++) {
+            if (fields.get(safePrefix + "chunk." + i) == null) {
+                return Optional.empty();
+            }
+        }
+        List<GatewayWorldState.EmojiMetaEntry> out = new ArrayList<>();
+        java.util.Set<String> seen = new java.util.LinkedHashSet<>();
+        for (int i = 0; i < count; i++) {
+            String chunk = fields.get(safePrefix + "chunk." + i);
+            if (chunk == null || chunk.isEmpty()) {
+                continue;
+            }
+            for (String rawEntry : chunk.split(";", -1)) {
+                String entry = rawEntry == null ? "" : rawEntry.trim();
+                if (entry.isEmpty()) {
+                    continue;
+                }
+                String[] parts = entry.split(":", -1);
+                if (parts.length != 4) {
+                    continue;
+                }
+                String id = parts[0].trim();
+                String name = parts[1].trim();
+                String alias = parts[2].trim();
+                String animatedRaw = parts[3].trim();
+                if (!EMOJI_ID_PATTERN.matcher(id).matches()
+                        || !EMOJI_NAME_PATTERN.matcher(name).matches()
+                        || !EMOJI_NAME_PATTERN.matcher(alias).matches()
+                        || (!"0".equals(animatedRaw) && !"1".equals(animatedRaw))) {
+                    continue;
+                }
+                if (!seen.add(id)) {
+                    continue;
+                }
+                out.add(new GatewayWorldState.EmojiMetaEntry(id, name, alias, "1".equals(animatedRaw)));
+            }
+        }
+        return Optional.of(List.copyOf(out));
+    }
+
+    /** Synchronously fetch the full emoji catalog (`chat.emojis`, viewerUuid="") and apply it. */
+    public List<GatewayWorldState.EmojiMetaEntry> fetchEmojiCatalogSnapshot() {
+        return fetchEmojiCatalogInternal(emojiCatalogGen.get());
+    }
+
+    private List<GatewayWorldState.EmojiMetaEntry> fetchEmojiCatalogInternal(long expectedGen) {
+        if (expectedGen != emojiCatalogGen.get() || !isEstablished()) {
+            return List.of();
+        }
+        try {
+            Map<String, String> res = callRpc("chat.emojis", Map.of("viewerUuid", ""))
+                    .get(rpcTimeoutMs, TimeUnit.MILLISECONDS);
+            if (expectedGen != emojiCatalogGen.get() || !isEstablished() || res == null) {
+                return List.of();
+            }
+            if (!"true".equalsIgnoreCase(res.get("ok"))) {
+                LOG.debug("chat.emojis returned non-ok: {}", res.get("error"));
+                return List.of();
+            }
+            String version = res.getOrDefault("version", "");
+            Optional<List<GatewayWorldState.EmojiMetaEntry>> allOpt = tryParseEmojiChunks(res, "all.");
+            if (allOpt.isEmpty()) {
+                LOG.warn("discarding chat.emojis response with missing/invalid all.* emoji chunks");
+                return List.of();
+            }
+            List<GatewayWorldState.EmojiMetaEntry> all = allOpt.get();
+            synchronized (emojiCatalogApplyLock) {
+                if (expectedGen != emojiCatalogGen.get() || !isEstablished()) {
+                    return List.of();
+                }
+                worldState.setEmojiCatalog(version, all);
+            }
+            try {
+                listener.onEmojiCatalogUpdated(version, all);
+            } catch (RuntimeException ex) {
+                LOG.warn("onEmojiCatalogUpdated listener failed: {}", ex.getMessage());
+            }
+            return all;
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return List.of();
+        } catch (TimeoutException | ExecutionException | RuntimeException ex) {
+            LOG.debug("chat.emojis RPC failed: {}", ex.getMessage());
+            return List.of();
+        }
+    }
+
+    private void triggerAsyncEmojiCatalogSync() {
+        long gen = emojiCatalogGen.incrementAndGet();
+        ExecutorService exec = jukeboxSnapshotExecutor;
+        if (exec == null || exec.isShutdown() || closed) {
+            return;
+        }
+        try {
+            exec.execute(() -> {
+                if (gen != emojiCatalogGen.get() || !isEstablished()) {
+                    return;
+                }
+                try {
+                    fetchEmojiCatalogInternal(gen);
+                } catch (RuntimeException ex) {
+                    LOG.debug("async emoji catalog sync failed: {}", ex.getMessage());
+                }
+            });
+        } catch (RejectedExecutionException ignored) {
+            // Executor is shutting down.
+        }
+    }
+
     public void notifyWebViewerJoin(UUID uuid, String name) {
         if (uuid == null || !isEstablished()) {
             return;
@@ -609,6 +759,7 @@ public final class PaperStreamClient implements AutoCloseable, DiscordOAuthServi
             listener.onFullSyncApplied();
             listener.onFullSyncEstablished();
             triggerAsyncJukeboxSnapshot();
+            triggerAsyncEmojiCatalogSync();
 
             // Phase 4: steady state.
             while (running && !closed && !socket.isClosed()) {
@@ -639,6 +790,7 @@ public final class PaperStreamClient implements AutoCloseable, DiscordOAuthServi
                 }
             }
             jukeboxSnapshotGen.incrementAndGet();
+            emojiCatalogGen.incrementAndGet();
             failAllPendingRpcs("paper_disconnected");
             closeQuietly(socket);
             if (wasEstablished) {
@@ -712,6 +864,7 @@ public final class PaperStreamClient implements AutoCloseable, DiscordOAuthServi
                 sendEstablishedFrame(MapGatewayStreamCodec.GatewayOp.FULL_SYNC_ACK, frame.correlationId(), EMPTY);
                 listener.onFullSyncApplied();
                 triggerAsyncJukeboxSnapshot();
+                triggerAsyncEmojiCatalogSync();
             }
             case DELTA_STATE -> handleDeltaState(frame.payload());
             case MESH_DELTA -> handleMeshDelta(frame.correlationId(), frame.payload());
@@ -773,6 +926,29 @@ public final class PaperStreamClient implements AutoCloseable, DiscordOAuthServi
                     String reason = fields.getOrDefault("reason", "");
                     worldState.removeJukeboxSession(sessionId);
                     listener.onJukeboxRevoke(sessionId, reason);
+                }
+            } else if ("chat".equals(kind)) {
+                String sourceRaw = fields.get("source");
+                String source = (sourceRaw == null || sourceRaw.isBlank()) ? "MC" : sourceRaw;
+                String senderName = fields.getOrDefault("senderName", "");
+                String message = fields.getOrDefault("message", "");
+                long timestampMs = parseLongOrDefault(fields.get("timestampMs"), nowMs());
+                worldState.appendChatHistory(source, senderName, message, timestampMs);
+                listener.onChatBroadcast(source, senderName, message, timestampMs);
+            } else if ("emoji_catalog".equals(kind)) {
+                String version = fields.getOrDefault("version", "");
+                Optional<List<GatewayWorldState.EmojiMetaEntry>> entriesOpt = tryParseEmojiChunks(fields, "");
+                if (entriesOpt.isEmpty()) {
+                    LOG.warn("discarding emoji_catalog delta with missing/invalid chunks");
+                } else {
+                    List<GatewayWorldState.EmojiMetaEntry> entries = entriesOpt.get();
+                    // Invalidate any in-flight chat.emojis fetch, then apply atomically
+                    // under the same lock the fetch path re-validates its generation in.
+                    emojiCatalogGen.incrementAndGet();
+                    synchronized (emojiCatalogApplyLock) {
+                        worldState.setEmojiCatalog(version, entries);
+                    }
+                    listener.onEmojiCatalogUpdated(version, entries);
                 }
             } else if ("whisper.deliver".equals(fields.get("method"))) {
                 dispatchWhisper(fields);

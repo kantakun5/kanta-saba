@@ -20,6 +20,7 @@ import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -27,6 +28,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.net.UnknownHostException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.LongSupplier;
@@ -96,6 +98,9 @@ public final class InternalGatewayServer implements AutoCloseable {
     private final InetAddress bindAddress;
     private final AtomicReference<Socket> activeSocketRef = new AtomicReference<>();
     private volatile Runnable onDisconnect;
+    private volatile Runnable onEstablished;
+    /** Exactly-once guard for the disconnect callback (handler exit vs. stop race). */
+    private final AtomicBoolean disconnectCallbackFired = new AtomicBoolean(true);
 
     private volatile boolean running;
     private volatile ServerSocket serverSocket;
@@ -245,6 +250,50 @@ public final class InternalGatewayServer implements AutoCloseable {
         this.onDisconnect = onDisconnect;
     }
 
+    /**
+     * Establishment callback fired once per connection, right after {@code FULL_SYNC_ACK} is
+     * accepted (transition into the established state). Duplicate ACK frames on an already
+     * established stream do not re-fire it. Exceptions are isolated so a faulty callback can
+     * never tear down (or stall) the stream; the callback typically performs the initial
+     * emoji-catalog push through {@link #pushEmojiCatalog}.
+     */
+    public void setOnEstablished(Runnable onEstablished) {
+        this.onEstablished = onEstablished;
+    }
+
+    private void fireOnEstablished() {
+        Runnable callback = onEstablished;
+        if (callback == null) {
+            return;
+        }
+        try {
+            callback.run();
+        } catch (RuntimeException | LinkageError ex) {
+            LOG.warning("gateway onEstablished callback failed: " + ex.getMessage());
+        }
+    }
+
+    /**
+     * Fires the disconnect callback at most once per connection (the flag is re-armed when a new
+     * peer reserves the connection slot). Both the connection-handler exit path and
+     * {@link #stopInternal()} (server close with a still-active socket) go through here, so a
+     * shutdown can neither lose nor duplicate the notification.
+     */
+    private void fireOnDisconnectOnce() {
+        if (!disconnectCallbackFired.compareAndSet(false, true)) {
+            return;
+        }
+        Runnable callback = onDisconnect;
+        if (callback == null) {
+            return;
+        }
+        try {
+            callback.run();
+        } catch (RuntimeException | LinkageError ex) {
+            LOG.warning("gateway onDisconnect callback failed: " + ex.getMessage());
+        }
+    }
+
     // ------------------------------------------------------------------ lifecycle
 
     public synchronized void start() throws IOException {
@@ -285,17 +334,25 @@ public final class InternalGatewayServer implements AutoCloseable {
 
     private void stopInternal() {
         running = false;
+        Socket activeSocket;
         synchronized (writeLock) {
             established = false;
             authenticated = false;
             activeOut = null;
+            activeSocket = activeSocketRef.getAndSet(null);
         }
         closeQuietly(serverSocket);
         serverSocket = null;
-        closeQuietly(activeSocketRef.getAndSet(null));
+        closeQuietly(activeSocket);
         if (heartbeatExecutor != null) {
             heartbeatExecutor.shutdownNow();
             heartbeatExecutor = null;
+        }
+        // E-P2-06: closing with a live connection must still notify the disconnect callback
+        // exactly once (the handler's finally sees the slot already released and stays silent
+        // through the shared exactly-once guard).
+        if (activeSocket != null) {
+            fireOnDisconnectOnce();
         }
     }
 
@@ -351,6 +408,7 @@ public final class InternalGatewayServer implements AutoCloseable {
                 closeQuietly(peer);
                 continue;
             }
+            disconnectCallbackFired.set(false); // re-arm exactly-once disconnect notification
             Thread handler = new Thread(() -> handleConnection(peer), "fugu-map-gateway-conn");
             handler.setDaemon(true);
             handler.start();
@@ -420,7 +478,7 @@ public final class InternalGatewayServer implements AutoCloseable {
                 try {
                     byte[] built = fullSyncProvider.buildFullSyncPayload();
                     syncPayload = built == null ? EMPTY : built;
-                } catch (RuntimeException ex) {
+                } catch (RuntimeException | LinkageError ex) {
                     LOG.warning("FULL_SYNC provider failed: " + ex.getMessage());
                 }
             }
@@ -474,7 +532,9 @@ public final class InternalGatewayServer implements AutoCloseable {
                 }
                 switch (frame.op()) {
                     case FULL_SYNC_ACK -> {
+                        boolean firstEstablish;
                         synchronized (writeLock) {
+                            firstEstablish = !established;
                             established = true;
                         }
                         try {
@@ -482,6 +542,9 @@ public final class InternalGatewayServer implements AutoCloseable {
                         } catch (IOException ex) {
                             LOG.warning("gateway failed to relax socket timeout after ACK: " + ex.getMessage());
                             return;
+                        }
+                        if (firstEstablish) {
+                            fireOnEstablished();
                         }
                     }
                     case HEARTBEAT -> {
@@ -513,7 +576,7 @@ public final class InternalGatewayServer implements AutoCloseable {
             if (running) {
                 LOG.fine("gateway connection ended: " + ex.getMessage());
             }
-        } catch (RuntimeException ex) {
+        } catch (RuntimeException | LinkageError ex) {
             LOG.warning("gateway connection handler failed: " + ex.getMessage());
         } finally {
             // Release order matters: only the slot owner clears stream state; the state
@@ -526,14 +589,7 @@ public final class InternalGatewayServer implements AutoCloseable {
                     authenticated = false;
                     activeOut = null;
                 }
-                Runnable callback = onDisconnect;
-                if (callback != null) {
-                    try {
-                        callback.run();
-                    } catch (RuntimeException ex) {
-                        LOG.warning("gateway onDisconnect callback failed: " + ex.getMessage());
-                    }
-                }
+                fireOnDisconnectOnce();
                 closeQuietly(peer);
                 activeSocketRef.compareAndSet(peer, null);
             } else {
@@ -553,19 +609,19 @@ public final class InternalGatewayServer implements AutoCloseable {
                 Map<String, String> result = rpcDispatcher.dispatch(method, fields);
                 responseFields = result == null ? errorFields("rpc_empty_response") : new LinkedHashMap<>(result);
             }
-        } catch (RuntimeException ex) {
+        } catch (RuntimeException | LinkageError ex) {
             responseFields = errorFields("rpc_error");
         }
         byte[] responsePayload = encodeRpcResponsePayload(responseFields);
         try {
             sendFrame(MapGatewayStreamCodec.GatewayOp.RPC_RESPONSE, request.correlationId(),
                     EMPTY, EMPTY, responsePayload, nowMs());
-        } catch (RuntimeException ex) {
+        } catch (RuntimeException | LinkageError ex) {
             // Keep the socket alive: retry once with the shrunk error payload only.
             try {
                 sendFrame(MapGatewayStreamCodec.GatewayOp.RPC_RESPONSE, request.correlationId(),
                         EMPTY, EMPTY, GatewayPayloadCodec.encodeFields(errorFields("rpc_response_too_large")), nowMs());
-            } catch (RuntimeException ignored) {
+            } catch (RuntimeException | LinkageError ignored) {
                 LOG.warning("gateway RPC error response also failed to send: " + ignored.getMessage());
             }
         }
@@ -581,7 +637,7 @@ public final class InternalGatewayServer implements AutoCloseable {
             if (encoded.length <= MapProtocolConstants.MAX_FMG1_BYTES - 512) {
                 return encoded;
             }
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException | LinkageError ignored) {
             // fall through to the shrunk payload
         }
         return GatewayPayloadCodec.encodeFields(errorFields("rpc_response_too_large"));
@@ -738,6 +794,32 @@ public final class InternalGatewayServer implements AutoCloseable {
         return pushDeltaState(GatewayPayloadCodec.encodeActorMotion(event));
     }
 
+    /** Pushes a chat broadcast to the gateway (DELTA_STATE {@code _kind=chat}). */
+    public boolean pushChatBroadcast(String source, String senderName, String message, long timestampMs) {
+        byte[] payload;
+        try {
+            payload = GatewayPayloadCodec.encodeChatBroadcast(source, senderName, message, timestampMs);
+        } catch (RuntimeException | LinkageError ex) {
+            LOG.warning("gateway chat broadcast rejected (encode): " + ex.getMessage());
+            return false;
+        }
+        return sendPushFrame(MapGatewayStreamCodec.GatewayOp.DELTA_STATE,
+                "chat-" + UUID.randomUUID(), EMPTY, EMPTY, payload, nowMs());
+    }
+
+    /** Pushes an emoji catalog sync to the gateway (DELTA_STATE {@code _kind=emoji_catalog}). */
+    public boolean pushEmojiCatalog(String version, List<GatewayPayloadCodec.EmojiEntry> entries) {
+        byte[] payload;
+        try {
+            payload = GatewayPayloadCodec.encodeEmojiCatalogSync(version, entries);
+        } catch (RuntimeException | LinkageError ex) {
+            LOG.warning("gateway emoji catalog rejected (encode): " + ex.getMessage());
+            return false;
+        }
+        return sendPushFrame(MapGatewayStreamCodec.GatewayOp.DELTA_STATE,
+                "emoji-catalog-" + UUID.randomUUID(), EMPTY, EMPTY, payload, nowMs());
+    }
+
     /** Pushes a web-targeted whisper delivery request to the gateway (RPC_REQUEST). */
     public boolean pushWebWhisper(String fromName, UUID targetUuid, String message) {
         return sendPushFrame(MapGatewayStreamCodec.GatewayOp.RPC_REQUEST,
@@ -752,7 +834,7 @@ public final class InternalGatewayServer implements AutoCloseable {
             try {
                 byte[] built = fullSyncProvider.buildFullSyncPayload();
                 payload = built == null ? EMPTY : built;
-            } catch (RuntimeException ex) {
+            } catch (RuntimeException | LinkageError ex) {
                 LOG.warning("FULL_SYNC provider failed: " + ex.getMessage());
             }
         }

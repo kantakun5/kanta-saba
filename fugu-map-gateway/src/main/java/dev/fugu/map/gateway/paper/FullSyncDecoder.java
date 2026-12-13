@@ -15,11 +15,13 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Strict decoder for Paper {@code FULL_SYNC} v2 payloads produced by
- * {@code FuguMapPlugin.buildFullSyncPayloadOnMainThread()}.
+ * Strict decoder for Paper {@code FULL_SYNC} v2/v3 payloads produced by
+ * {@code FuguMapPlugin.buildFullSyncPayloadOnMainThread()} (v3 adds event
+ * {@code title} / {@code startsAtMs} / {@code expiresAtMs} to Section 4).
  */
 public final class FullSyncDecoder {
     public static final int FORMAT_VERSION = 2;
+    public static final int FORMAT_VERSION_V3 = 3;
     public static final int MAX_STRING_BYTES = 16_384;
     public static final int MAX_ACTORS = 4_096;
     public static final int MAX_PARTIES = 4_096;
@@ -32,6 +34,7 @@ public final class FullSyncDecoder {
     private static final int MIN_PARTY_BYTES = 16 + 16 + 4 + 8;
     private static final int MIN_JUKEBOX_BYTES = 4 + 16 + 4 + 4 + 8 * 3;
     private static final int MIN_EVENT_BYTES = 4 + 4 + 4 + 1 + 8 * 4;
+    private static final int MIN_EVENT_BYTES_V3 = 4 + 4 + 4 + 4 + 1 + 8 * 4 + 8 * 2;
     private static final int MIN_CHUNK_REV_BYTES = 4 + 8;
 
     public record FullSyncSnapshot(
@@ -43,7 +46,7 @@ public final class FullSyncDecoder {
             List<GatewayWorldState.EventEntry> events,
             Map<String, Long> chunkRevisions) {
         public FullSyncSnapshot {
-            if (formatVersion != FORMAT_VERSION) {
+            if (formatVersion != FORMAT_VERSION && formatVersion != FORMAT_VERSION_V3) {
                 throw new IllegalArgumentException("unsupported FULL_SYNC formatVersion: " + formatVersion);
             }
             Objects.requireNonNull(dailySalt, "dailySalt");
@@ -93,7 +96,7 @@ public final class FullSyncDecoder {
         }
         ByteBuffer buf = ByteBuffer.wrap(payload);
         int formatVersion = readInt(buf, "formatVersion");
-        if (formatVersion != FORMAT_VERSION) {
+        if (formatVersion != FORMAT_VERSION && formatVersion != FORMAT_VERSION_V3) {
             throw new IllegalArgumentException("unsupported FULL_SYNC formatVersion: " + formatVersion);
         }
         String dailySaltHex = readUtf8(buf, "dailySaltHex");
@@ -160,12 +163,17 @@ public final class FullSyncDecoder {
             jukeboxSessions.add(new GatewayWorldState.JukeboxEntry(sessionId, mode, ownerUuid, worldName, x, y, z));
         }
 
-        // Section 4: events
-        int eventCount = readCount(buf, MAX_EVENTS, MIN_EVENT_BYTES, "eventCount");
+        // Section 4: events (v3 inserts title after category and starts/expires after radius)
+        int minEventBytes = formatVersion == FORMAT_VERSION_V3 ? MIN_EVENT_BYTES_V3 : MIN_EVENT_BYTES;
+        int eventCount = readCount(buf, MAX_EVENTS, minEventBytes, "eventCount");
         List<GatewayWorldState.EventEntry> events = new ArrayList<>(eventCount);
         for (int i = 0; i < eventCount; i++) {
             String eventId = readUtf8(buf, "event.eventId");
             String category = readUtf8(buf, "event.category");
+            String title = "";
+            if (formatVersion == FORMAT_VERSION_V3) {
+                title = readUtf8(buf, "event.title");
+            }
             String worldName = readUtf8(buf, "event.worldName");
             boolean locationVisible = readBoolean(buf, "event.locationVisible");
             double x = readFiniteDouble(buf, "event.x");
@@ -175,12 +183,30 @@ public final class FullSyncDecoder {
             if (radius < 0d) {
                 throw new IllegalArgumentException("event radius must be >= 0: " + radius);
             }
+            long startsAtMs = 0L;
+            long expiresAtMs = 0L;
+            if (formatVersion == FORMAT_VERSION_V3) {
+                startsAtMs = readLong(buf, "event.startsAtMs");
+                if (startsAtMs < 0L) {
+                    throw new IllegalArgumentException("event startsAtMs must be >= 0: " + startsAtMs);
+                }
+                expiresAtMs = readLong(buf, "event.expiresAtMs");
+                if (expiresAtMs < 0L) {
+                    throw new IllegalArgumentException("event expiresAtMs must be >= 0: " + expiresAtMs);
+                }
+            }
             if (!locationVisible) {
                 x = 0d;
                 y = 0d;
                 z = 0d;
             }
-            events.add(new GatewayWorldState.EventEntry(eventId, category, worldName, locationVisible, x, y, z, radius));
+            if (formatVersion == FORMAT_VERSION_V3) {
+                events.add(new GatewayWorldState.EventEntry(
+                        eventId, category, title, worldName, x, y, z, radius,
+                        startsAtMs, expiresAtMs, locationVisible));
+            } else {
+                events.add(new GatewayWorldState.EventEntry(eventId, category, worldName, locationVisible, x, y, z, radius));
+            }
         }
 
         // Section 5: chunk revisions

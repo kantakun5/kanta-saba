@@ -22,8 +22,8 @@
         </label>
 
         <div class="mode-switch" role="group" aria-label="表示モード切替">
-          <button id="btn-mode-3d" type="button" class="stone-btn is-active">3D</button>
-          <button id="btn-mode-2d" type="button" class="stone-btn">2D</button>
+          <button id="btn-mode-3d" type="button" class="stone-btn is-active" aria-pressed="true">3D</button>
+          <button id="btn-mode-2d" type="button" class="stone-btn" aria-pressed="false">2D</button>
         </div>
 
         <label id="nether-slice-wrap" class="control-group slice-group" for="nether-y-slider" hidden>
@@ -125,10 +125,19 @@
           </header>
           <div id="chat-log" class="chat-log" aria-live="polite"></div>
           <form id="chat-form" class="chat-form">
-            <input id="whisper-target" class="stone-input" type="text" maxlength="32" placeholder="宛先 MC 名" hidden>
+            <div id="whisper-target-wrap" class="whisper-target-wrap" hidden>
+              <label class="control-label" for="whisper-target">宛先</label>
+              <input id="whisper-target" class="stone-input" type="text" maxlength="32" placeholder="宛先 MC 名" list="whisper-target-list" autocomplete="off" hidden>
+            </div>
+            <datalist id="whisper-target-list"></datalist>
             <div class="chat-input-row">
+              <button id="btn-emoji-picker" type="button" class="stone-btn btn-compact" aria-label="Discord 絵文字ピッカー">絵文字</button>
               <input id="chat-input" class="stone-input" type="text" maxlength="256" placeholder="メッセージを入力 (最大256文字)" autocomplete="off">
               <button id="btn-chat-send" type="submit" class="stone-btn btn-gold">送信</button>
+            </div>
+            <div id="emoji-picker-popover" class="emoji-picker-popover" hidden>
+              <input id="emoji-search" class="stone-input" type="text" maxlength="32" placeholder="絵文字を検索 (名前・別名)" autocomplete="off">
+              <div id="emoji-grid" class="emoji-grid"></div>
             </div>
           </form>
         </section>

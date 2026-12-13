@@ -1,10 +1,12 @@
 package dev.fugu.discord.hub.chat;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.fugu.api.map.MapChatBridgeSpi;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
@@ -307,6 +309,143 @@ class DiscordSrvEmojiBridgeTest {
         assertEquals(
                 ":blob: :dance: :\u200Bvip:",
                 bridge.transformOutbound(UUID.randomUUID(), "Steve", ":blob: :dance: :vip:", true));
+    }
+
+    @Test
+    void markMessageSeenBlocksEchoAndConfirmedDiscordChatRelaysToMapWeb() {
+        EmojiCatalog catalog = new EmojiCatalog();
+        catalog.replace(List.of(new EmojiCatalog.Entry("blob", BLOB_ID, false)));
+        BidirectionalChatBridge chat = new BidirectionalChatBridge(16);
+        DiscordSrvEmojiBridge bridge =
+                new DiscordSrvEmojiBridge(
+                        Logger.getLogger("test"), catalog, chat, PublicChatSink.NONE, Set.of());
+        List<MapChatBridgeSpi.ChatRelayEvent> relayed = new ArrayList<>();
+        bridge.setMapChatNotifier(relayed::add);
+
+        // Web-originated Discord message IDs can be pre-registered (loop prevention).
+        assertTrue(bridge.markMessageSeen("msg-web-1"));
+        assertFalse(bridge.markMessageSeen("msg-web-1"));
+        assertFalse(
+                bridge.recordDiscordToGame(
+                        "msg-web-1", "[Web] Steve: hi", false, "SteveBot", "dc-1", "chat-1"));
+        assertTrue(relayed.isEmpty());
+        assertEquals(0, chat.recent().size());
+
+        // Confirmed Discord chat relays with registered tags kept, unknown tags degraded.
+        assertTrue(
+                bridge.recordDiscordToGame(
+                        "msg-fresh-1",
+                        "hey <:blob:" + BLOB_ID + "> <:ghost:999999999999999999>",
+                        false,
+                        "alice",
+                        "dc-9",
+                        "chat-1"));
+        assertEquals(1, relayed.size());
+        MapChatBridgeSpi.ChatRelayEvent event = relayed.get(0);
+        assertEquals(MapChatBridgeSpi.SOURCE_DISCORD, event.source());
+        assertEquals("alice", event.senderName());
+        assertNull(event.senderUuid());
+        assertEquals("hey <:blob:" + BLOB_ID + "> :ghost:", event.message());
+    }
+
+    @Test
+    void pendingOutboundEchoSuppressesRaceExpiresAndIsCapped() {
+        BidirectionalChatBridge chat = new BidirectionalChatBridge(16);
+        DiscordSrvEmojiBridge bridge =
+                new DiscordSrvEmojiBridge(
+                        Logger.getLogger("test"), new EmojiCatalog(), chat, PublicChatSink.NONE, Set.of());
+        List<MapChatBridgeSpi.ChatRelayEvent> relayed = new ArrayList<>();
+        bridge.setMapChatNotifier(relayed::add);
+
+        // Echo arriving before the send-success callback: suppressed exactly once.
+        bridge.registerPendingOutboundEcho("chat-1", "[Web] Steve: hi");
+        assertFalse(
+                bridge.recordDiscordToGame(
+                        "echo-1", "[Web] Steve: hi", false, "FuguBot", "bot-dc", "chat-1"));
+        assertTrue(relayed.isEmpty());
+        assertEquals(0, bridge.pendingOutboundEchoCount());
+
+        // The same content from a human afterwards is relayed normally.
+        assertTrue(
+                bridge.recordDiscordToGame(
+                        "human-1", "[Web] Steve: hi", false, "alice", "dc-9", "chat-1"));
+        assertEquals(1, relayed.size());
+
+        // Cancellation (send failure path) removes the fingerprint.
+        bridge.registerPendingOutboundEcho("chat-1", "cancel me");
+        bridge.cancelPendingOutboundEcho("chat-1", "cancel me");
+        assertEquals(0, bridge.pendingOutboundEchoCount());
+        assertTrue(
+                bridge.recordDiscordToGame("msg-cancel", "cancel me", false, "alice", "dc-9", "chat-1"));
+
+        // TTL expiry: consumed after expiry counts as a miss.
+        bridge.registerPendingOutboundEcho("chat-1", "ttl content");
+        assertFalse(
+                bridge.consumePendingOutboundEcho(
+                        "chat-1", "ttl content", System.currentTimeMillis() + 16_000L));
+        assertEquals(0, bridge.pendingOutboundEchoCount());
+
+        // A different channel does not consume the fingerprint.
+        bridge.registerPendingOutboundEcho("chat-1", "chan content");
+        assertTrue(
+                bridge.recordDiscordToGame(
+                        "msg-chan", "chan content", false, "alice", "dc-9", "chat-2"));
+        assertEquals(1, bridge.pendingOutboundEchoCount());
+        bridge.cancelPendingOutboundEcho("chat-1", "chan content");
+
+        // Registry is capped.
+        for (int i = 0; i < 300; i++) {
+            bridge.registerPendingOutboundEcho("chat-1", "bulk-" + i);
+        }
+        assertTrue(
+                bridge.pendingOutboundEchoCount() <= 256,
+                "pending=" + bridge.pendingOutboundEchoCount());
+    }
+
+    @Test
+    void pendingEchoTokensKeepIdenticalBackToBackSendsIndependent() {
+        BidirectionalChatBridge chat = new BidirectionalChatBridge(16);
+        DiscordSrvEmojiBridge bridge =
+                new DiscordSrvEmojiBridge(
+                        Logger.getLogger("test"), new EmojiCatalog(), chat, PublicChatSink.NONE, Set.of());
+
+        // Two identical sends in flight: each registration keeps its own tokened entry.
+        String firstToken = bridge.registerPendingOutboundEcho("chat-1", "same body");
+        String secondToken = bridge.registerPendingOutboundEcho("chat-1", "same body");
+        assertNotNull(firstToken);
+        assertNotNull(secondToken);
+        assertFalse(firstToken.equals(secondToken));
+        assertEquals(2, bridge.pendingOutboundEchoCount());
+
+        // First send fails: clearing only its token must not drop the second send's echo.
+        bridge.clearPendingOutboundEcho(firstToken);
+        assertEquals(1, bridge.pendingOutboundEchoCount());
+        assertFalse(
+                bridge.recordDiscordToGame(
+                        "echo-second", "same body", false, "FuguBot", "bot-dc", "chat-1"));
+        assertEquals(0, bridge.pendingOutboundEchoCount());
+
+        // Legacy cancel removes at most one of two identical registrations.
+        bridge.registerPendingOutboundEcho("chat-1", "same body");
+        bridge.registerPendingOutboundEcho("chat-1", "same body");
+        bridge.cancelPendingOutboundEcho("chat-1", "same body");
+        assertEquals(1, bridge.pendingOutboundEchoCount());
+        bridge.cancelPendingOutboundEcho("chat-1", "same body");
+        assertEquals(0, bridge.pendingOutboundEchoCount());
+
+        // Success cleanup: ID registration + token clear leaves nothing behind, so an
+        // identical human message afterwards is not suppressed.
+        String successToken = bridge.registerPendingOutboundEcho("chat-1", "same body");
+        assertNotNull(successToken);
+        assertTrue(bridge.markMessageSeen("msg-success-1"));
+        bridge.clearPendingOutboundEcho(successToken);
+        assertEquals(0, bridge.pendingOutboundEchoCount());
+        assertFalse(
+                bridge.recordDiscordToGame(
+                        "msg-success-1", "same body", false, "FuguBot", "bot-dc", "chat-1"));
+        assertTrue(
+                bridge.recordDiscordToGame(
+                        "msg-human-2", "same body", false, "alice", "dc-9", "chat-1"));
     }
 
     private static TextComponent findByInsertion(Component root, String insertion) {

@@ -529,6 +529,120 @@ class InternalGatewayServerTest {
     }
 
     @Test
+    void chatBroadcastAndEmojiCatalogPushesUseDeltaState() throws Exception {
+        client = establishClient();
+        assertTrue(server.pushChatBroadcast("MC", "Alice", "hello web", 12_345L));
+        MapGatewayStreamCodec.Frame chat = client.readFrame();
+        assertEquals(MapGatewayStreamCodec.GatewayOp.DELTA_STATE, chat.op());
+        Map<String, String> chatFields = GatewayPayloadCodec.decodeFields(chat.payload());
+        assertEquals("chat", chatFields.get("_kind"));
+        assertEquals("MC", chatFields.get("source"));
+        assertEquals("Alice", chatFields.get("senderName"));
+        assertEquals("hello web", chatFields.get("message"));
+        assertEquals("12345", chatFields.get("timestampMs"));
+
+        var entries = java.util.List.of(
+                new GatewayPayloadCodec.EmojiEntry("12345678901234567", "smile", "smile", false),
+                new GatewayPayloadCodec.EmojiEntry("123456789012345678", "wave", "handwave", true));
+        assertTrue(server.pushEmojiCatalog("cat-v3", entries));
+        MapGatewayStreamCodec.Frame catalog = client.readFrame();
+        assertEquals(MapGatewayStreamCodec.GatewayOp.DELTA_STATE, catalog.op());
+        Map<String, String> catalogFields = GatewayPayloadCodec.decodeFields(catalog.payload());
+        assertEquals("emoji_catalog", catalogFields.get("_kind"));
+        assertEquals("cat-v3", catalogFields.get("version"));
+        assertEquals("1", catalogFields.get("chunkCount"));
+        assertEquals("12345678901234567:smile:smile:0;123456789012345678:wave:handwave:1",
+                catalogFields.get("chunk.0"));
+    }
+
+    @Test
+    void chatAndEmojiPushesBeforeEstablishReturnFalse() {
+        assertFalse(server.pushChatBroadcast("WEB", "Alice", "hi", 1L));
+        assertFalse(server.pushEmojiCatalog("v1", java.util.List.of()));
+    }
+
+    @Test
+    void onEstablishedFiresOncePerConnectionAfterAckAndCanPushCatalog() throws Exception {
+        java.util.concurrent.atomic.AtomicInteger establishedCalls = new java.util.concurrent.atomic.AtomicInteger();
+        server.setOnEstablished(() -> {
+            establishedCalls.incrementAndGet();
+            server.pushEmojiCatalog("init-v1", java.util.List.of(
+                    new GatewayPayloadCodec.EmojiEntry("12345678901234567", "smile", "smile", false)));
+        });
+        client = new TestClient(server.actualPort());
+        MapGatewayStreamCodec.Frame paperChallenge = client.readFrame();
+        client.answerPaperChallenge(paperChallenge);
+        client.readFrame(); // AUTH_RESPONSE
+        assertEquals(MapGatewayStreamCodec.GatewayOp.FULL_SYNC, client.readFrame().op());
+        assertEquals(0, establishedCalls.get(), "callback must not fire before FULL_SYNC_ACK");
+
+        client.writeFrame(MapGatewayStreamCodec.GatewayOp.FULL_SYNC_ACK, "full-sync",
+                new byte[0], new byte[0], new byte[0]);
+        MapGatewayStreamCodec.Frame initial = client.readFrame();
+        assertEquals(MapGatewayStreamCodec.GatewayOp.DELTA_STATE, initial.op(),
+                "initial catalog push from the onEstablished callback");
+        assertEquals("emoji_catalog", GatewayPayloadCodec.decodeFields(initial.payload()).get("_kind"));
+        assertEquals(1, establishedCalls.get());
+
+        // A duplicate ACK on the established stream must not re-fire the callback.
+        client.writeFrame(MapGatewayStreamCodec.GatewayOp.FULL_SYNC_ACK, "full-sync",
+                new byte[0], new byte[0], new byte[0]);
+        assertTrue(server.pushChatBroadcast("MC", "Alice", "after dup ack", 9L));
+        assertEquals(MapGatewayStreamCodec.GatewayOp.DELTA_STATE, client.readFrame().op());
+        Thread.sleep(300L); // give the handler loop time to consume the duplicate ACK
+        assertEquals(1, establishedCalls.get(), "duplicate ACK must not re-fire onEstablished");
+    }
+
+    @Test
+    void onEstablishedExceptionIsIsolatedAndStreamStaysUsable() throws Exception {
+        server.setOnEstablished(() -> {
+            throw new IllegalStateException("boom");
+        });
+        client = establishClient();
+        assertTrue(server.isEstablished(), "callback failure must not tear down the stream");
+        assertTrue(server.pushChatBroadcast("MC", "Alice", "still alive", 3L));
+        MapGatewayStreamCodec.Frame frame = client.readFrame();
+        assertEquals(MapGatewayStreamCodec.GatewayOp.DELTA_STATE, frame.op());
+        assertEquals("chat", GatewayPayloadCodec.decodeFields(frame.payload()).get("_kind"));
+    }
+
+    @Test
+    void closeWithActiveConnectionFiresOnDisconnectExactlyOnce() throws Exception {
+        // E-P2-06: stopInternal must notify onDisconnect when the server is closed while a peer
+        // is still connected, and the connection handler's finally must not fire it a 2nd time.
+        Path secret = dir.resolve("aux-disconnect.secret");
+        Files.writeString(secret, SECRET, StandardCharsets.UTF_8);
+        java.util.concurrent.atomic.AtomicInteger disconnectCalls = new java.util.concurrent.atomic.AtomicInteger();
+        InternalGatewayServer aux = new InternalGatewayServer(secret, false, DEPLOYMENT, 0,
+                () -> new byte[0], (method, fields) -> Map.of("ok", "true"));
+        aux.setOnDisconnect(disconnectCalls::incrementAndGet);
+        aux.start();
+        TestClient c = new TestClient(aux.actualPort());
+        try {
+            MapGatewayStreamCodec.Frame paperChallenge = c.readFrame();
+            c.answerPaperChallenge(paperChallenge);
+            c.readFrame(); // AUTH_RESPONSE
+            assertEquals(MapGatewayStreamCodec.GatewayOp.FULL_SYNC, c.readFrame().op());
+            c.writeFrame(MapGatewayStreamCodec.GatewayOp.FULL_SYNC_ACK, "full-sync",
+                    new byte[0], new byte[0], new byte[0]);
+            await(aux::isEstablished, "aux established");
+
+            aux.close();
+            await(() -> disconnectCalls.get() == 1, "onDisconnect fired by close()");
+            assertEof(c);
+            Thread.sleep(300L); // handler finally runs now; it must not re-fire
+            assertEquals(1, disconnectCalls.get(), "onDisconnect must fire exactly once");
+
+            aux.close(); // idempotent second close: still no extra notification
+            Thread.sleep(100L);
+            assertEquals(1, disconnectCalls.get());
+        } finally {
+            c.close();
+            aux.close();
+        }
+    }
+
+    @Test
     void productionWeakSecretIsRejectedAtStartup() throws Exception {
         Path weak = dir.resolve("weak.secret");
         Files.writeString(weak, "dev", StandardCharsets.UTF_8);

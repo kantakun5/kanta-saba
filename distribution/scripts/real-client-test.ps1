@@ -27,7 +27,7 @@ if (($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu" -or $Scenario -
 if (($Scenario -eq "jukebox-sub-import" -or $Scenario -eq "jukebox-discover") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   $TimeoutSec = 420
 }
-if (($Scenario -eq "boss-models" -or $Scenario -eq "fishing-ui" -or $Scenario -eq "raid-menu-ui" -or $Scenario -eq "cooking-ui") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+if (($Scenario -eq "boss-models" -or $Scenario -eq "fishing-ui" -or $Scenario -eq "raid-menu-ui" -or $Scenario -eq "cooking-ui" -or $Scenario -eq "fugu-map-ui") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   $TimeoutSec = 240
 }
 
@@ -116,6 +116,16 @@ $script:CoordLeaseId = ""
 $script:CoordSlot = ""
 $script:CoordServerPort = 0
 $script:CoordRconPort = 0
+$NeedsMapGateway = ($Scenario -eq "fugu-map-ui")
+$script:NeedsMapGateway = $NeedsMapGateway
+$script:MapGwProc = $null
+$script:MapGwPid = 0
+$script:MapGwCreated = ""
+$script:MapGwPublicPort = 8789
+$script:MapGwInternalPort = 8790
+$script:MapGwDataDir = ""
+$script:MapGwDevToken = ""
+$script:MapGwStarted = $false
 
 function Json-String([string]$Value) {
   if ($null -eq $Value) { $Value = "" }
@@ -748,6 +758,184 @@ function Restore-FromMarker([string]$MarkerFile) {
   Write-Host "RESTORE ok properties=$propsHash ops=$opsHash"
 }
 
+function Get-MapGatewayPorts([string]$SlotName) {
+  switch ($SlotName) {
+    "slot-2" { return @{ PublicPort = 8889; InternalPort = 8890 } }
+    "slot-3" { return @{ PublicPort = 8989; InternalPort = 8990 } }
+    default { return @{ PublicPort = 8789; InternalPort = 8790 } }
+  }
+}
+
+function Update-FuguMapLiveConfig([string]$ConfigPath, [int]$InternalPort) {
+  if (-not (Test-Path -LiteralPath $ConfigPath)) { return }
+  $text = Read-Utf8 $ConfigPath
+  if ($text.Length -gt 0 -and $text[0] -eq [char]0xFEFF) { $text = $text.Substring(1) }
+  $nl = "`n"
+  if ($text.Contains("`r`n")) { $nl = "`r`n" }
+  $lines = New-Object System.Collections.ArrayList
+  foreach ($ln in ($text -split "`r`n|`n|`r", -1)) { [void]$lines.Add($ln) }
+  $want = [ordered]@{
+    "internal-port" = [string]$InternalPort
+    "production" = "false"
+    "deployment-id" = "dev"
+  }
+  $found = @{}
+  $inGateway = $false
+  $gatewayIdx = -1
+  for ($i = 0; $i -lt $lines.Count; $i++) {
+    $cur = [string]$lines[$i]
+    if ($cur -match "^gateway:\s*(#.*)?$") {
+      $inGateway = $true
+      $gatewayIdx = $i
+      continue
+    }
+    if ($inGateway -and ($cur -match "^[^\s#]")) { $inGateway = $false }
+    if ($inGateway) {
+      $trimmed = $cur.Trim()
+      foreach ($k in $want.Keys) {
+        if ($trimmed.StartsWith($k + ":")) {
+          $indentLen = $cur.Length - $cur.TrimStart().Length
+          $indent = $cur.Substring(0, $indentLen)
+          $lines[$i] = "${indent}${k}: $($want[$k])"
+          $found[$k] = $true
+        }
+      }
+    }
+  }
+  if ($gatewayIdx -ge 0) {
+    $insertAt = $gatewayIdx + 1
+    foreach ($k in $want.Keys) {
+      if (-not $found.ContainsKey($k)) {
+        $lines.Insert($insertAt, "  ${k}: $($want[$k])")
+        $insertAt++
+      }
+    }
+  } else {
+    [void]$lines.Add("gateway:")
+    foreach ($k in $want.Keys) { [void]$lines.Add("  ${k}: $($want[$k])") }
+    [void]$lines.Add("")
+  }
+  $outText = [string]::Join($nl, @($lines.ToArray()))
+  Write-Utf8 $ConfigPath $outText
+}
+
+function Start-MapGatewayForRealClient([int]$PublicPort, [int]$InternalPort) {
+  $script:MapGwPublicPort = $PublicPort
+  $script:MapGwInternalPort = $InternalPort
+  $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+  try {
+    $tokenBytes = New-Object byte[] 32
+    $rng.GetBytes($tokenBytes)
+  } finally {
+    $rng.Dispose()
+  }
+  $script:MapGwDevToken = -join ($tokenBytes | ForEach-Object { $_.ToString("x2") })
+  $jarPath = Join-Path $script:TargetFull "map-gateway\FuguMapGateway.jar"
+  if (-not (Test-Path -LiteralPath $jarPath)) {
+    Write-Host "MAPGW jar missing, skipping gateway start: $jarPath (scenario fugu-map-ui will fail its gateway checks)"
+    return $false
+  }
+  Assert-NotProduction $jarPath
+  if (Test-PortListen $PublicPort) {
+    throw "MAPGW public port $PublicPort is already listening; refusing to start a second gateway"
+  }
+  $dataDir = Join-Path $script:EvidenceDir "mapgw-data"
+  New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
+  $script:MapGwDataDir = $dataDir
+  $secretFile = Join-Path $script:TargetFull "plugins\FuguMap\map-gateway.secret"
+  $stdoutLog = Join-Path $script:EvidenceDir "mapgw.log"
+  $stderrLog = Join-Path $script:EvidenceDir "mapgw.err.log"
+  $argLine = "-jar `"$jarPath`" --public-host 127.0.0.1 --public-port $PublicPort --paper-host 127.0.0.1 --paper-port $InternalPort --public-origin http://127.0.0.1:$PublicPort --deployment-id dev --production false --allow-dev-mock-auth true --map-gateway-secret-file `"$secretFile`" --data-dir `"$dataDir`""
+  Write-Host "MAPGW starting public=$PublicPort internal=$InternalPort dataDir=$dataDir stdout=$stdoutLog stderr=$stderrLog"
+  $prevDevMockTokenEnv = $env:FUGU_MAP_DEV_MOCK_TOKEN
+  try {
+    $env:FUGU_MAP_DEV_MOCK_TOKEN = $script:MapGwDevToken
+    $script:MapGwProc = Start-Process -FilePath $JavaExe -ArgumentList $argLine -WorkingDirectory $script:TargetFull -RedirectStandardOutput $stdoutLog -RedirectStandardError $stderrLog -PassThru -WindowStyle Hidden
+  } finally {
+    if ($null -eq $prevDevMockTokenEnv) {
+      Remove-Item Env:\FUGU_MAP_DEV_MOCK_TOKEN -ErrorAction SilentlyContinue
+    } else {
+      $env:FUGU_MAP_DEV_MOCK_TOKEN = $prevDevMockTokenEnv
+    }
+  }
+  $script:MapGwPid = [int]$script:MapGwProc.Id
+  $script:MapGwCreated = Get-ProcessCreated $script:MapGwPid
+  $script:MapGwStarted = $true
+  Write-Host "MAPGW started pid=$($script:MapGwPid)"
+  $deadline = (Get-Date).AddSeconds(30)
+  $healthOk = $false
+  while ((Get-Date) -lt $deadline) {
+    try { $script:MapGwProc.Refresh() } catch { }
+    if ($script:MapGwProc.HasExited) {
+      throw "MAPGW exited during startup code=$($script:MapGwProc.ExitCode); see $stderrLog"
+    }
+    try {
+      $health = Invoke-RestMethod -Uri ("http://127.0.0.1:" + $PublicPort + "/map/health") -TimeoutSec 2 -ErrorAction Stop
+      if ($health -and $health.ok -eq $true -and $health.paperConnected -eq $true) {
+        $healthOk = $true
+        break
+      }
+    } catch { }
+    Start-Sleep -Milliseconds 500
+  }
+  if (-not $healthOk) {
+    throw "MAPGW /map/health did not report ok+paperConnected within 30s; see $stdoutLog and $stderrLog"
+  }
+  Write-Host "MAPGW health ok public=$PublicPort paperConnected=true"
+  return $true
+}
+
+function Stop-MapGatewayForRealClient {
+  try {
+    $procObj = $script:MapGwProc
+    if (-not $procObj -and $script:MapGwPid -gt 0) {
+      $procObj = Get-Process -Id $script:MapGwPid -ErrorAction SilentlyContinue
+    }
+    if ($procObj) {
+      try { $procObj.Refresh() } catch { }
+      if (-not $procObj.HasExited) {
+        $cim = Get-CimInstance Win32_Process -Filter "ProcessId=$($procObj.Id)" -ErrorAction SilentlyContinue
+        $cmd = ""
+        if ($cim) { $cmd = [string]$cim.CommandLine }
+        if ($cmd -match "FuguMapGateway\.jar") {
+          if ((Test-HasProdCopyMarker $cmd) -or ($cmd -match "26\.2 - ")) {
+            Write-Host "MAPGW pid $($procObj.Id) looks like production; not stopping it"
+          } else {
+            Write-Host "MAPGW stopping pid=$($procObj.Id)"
+            try { Stop-Process -Id $procObj.Id -ErrorAction Stop } catch { }
+            try { $procObj.WaitForExit(10000) | Out-Null } catch { }
+            try { $procObj.Refresh() } catch { }
+            if ($procObj -and -not $procObj.HasExited) {
+              try { Stop-Process -Id $procObj.Id -Force -ErrorAction Stop } catch { }
+              try { $procObj.WaitForExit(10000) | Out-Null } catch { }
+            }
+          }
+        } else {
+          Write-Host "MAPGW pid $($procObj.Id) command line does not match FuguMapGateway.jar; not stopping it"
+        }
+      }
+    }
+  } catch {
+    Write-Host "MAPGW stop warn: $($_.Exception.Message)"
+  }
+  $script:MapGwProc = $null
+  $script:MapGwPid = 0
+  $script:MapGwCreated = ""
+  $script:MapGwDevToken = ""
+  if ($script:MapGwDataDir -and (Test-Path -LiteralPath $script:MapGwDataDir)) {
+    try {
+      $resolvedData = ConvertTo-LiveFullPath $script:MapGwDataDir
+      if ($resolvedData -like "*mapgw-data*") {
+        Remove-Item -LiteralPath $resolvedData -Recurse -Force -ErrorAction Stop
+        Write-Host "MAPGW temp data dir removed"
+      }
+    } catch {
+      Write-Host "MAPGW data dir cleanup warn: $($_.Exception.Message)"
+    }
+  }
+  $script:MapGwDataDir = ""
+}
+
 function Write-BotOptions([string]$RunDir, [switch]$HostLowSpec) {
   New-Item -ItemType Directory -Force -Path $RunDir | Out-Null
   $optionsPath = Join-Path $RunDir "options.txt"
@@ -1072,6 +1260,7 @@ function Invoke-Cleanup {
   if (($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu") -and ($botsToDeop -notcontains "fugubot2")) {
     $botsToDeop += "fugubot2"
   }
+  Stop-MapGatewayForRealClient
   try {
     if ($script:PaperProc) {
       Stop-MarkedPaper -Proc $script:PaperProc -Password $script:RconPassword -RconPort $script:RconPort -ExpectedCreated $script:PaperCreated -BotsToDeop $botsToDeop
@@ -1175,6 +1364,9 @@ function Write-SummaryJson([bool]$OverallPass) {
     restoredFromPrevious = $script:RestoredFromPrevious
     previousRestoreOk = $script:PreviousRestoreOk
     exposureNote = $script:ExposureNote
+    mapGatewayPublicPort = [int]$script:MapGwPublicPort
+    mapGatewayInternalPort = [int]$script:MapGwInternalPort
+    mapGatewayStarted = [bool]$script:MapGwStarted
     requireCompanion = [bool]$RequireCompanion
     companionGateVerified = [bool]$script:CompanionGateVerified
     companionGateNote = $script:CompanionGateNote
@@ -1364,6 +1556,31 @@ try {
     }
     $script:ConfigItems += [pscustomobject]@{ Target = $coreCfg; Backup = $coreBackup; Sha = $coreSha }
   }
+  if ($NeedsMapGateway) {
+    $mapSlotName = $script:CoordSlot
+    if ([string]::IsNullOrWhiteSpace($mapSlotName)) {
+      $resolvedMapSlotName = Resolve-CoordSlotForPath $script:TargetFull
+      if ($resolvedMapSlotName) { $mapSlotName = $resolvedMapSlotName }
+    }
+    $mapPortsForSlot = Get-MapGatewayPorts $mapSlotName
+    $script:MapGwPublicPort = [int]$mapPortsForSlot.PublicPort
+    $script:MapGwInternalPort = [int]$mapPortsForSlot.InternalPort
+    $mapCfgFile = Join-Path $script:TargetFull "plugins\FuguMap\config.yml"
+    if (Test-Path -LiteralPath $mapCfgFile) {
+      Assert-NotProduction $mapCfgFile
+      $mapCfgSha = Get-Sha256 $mapCfgFile
+      $mapCfgIndex = @($script:ConfigItems).Count
+      $mapCfgBackup = Join-Path $script:BackupDir ("config-" + $mapCfgIndex + "-FuguMap-config.yml")
+      Copy-Item -LiteralPath $mapCfgFile -Destination $mapCfgBackup -Force
+      if ((Get-Sha256 $mapCfgBackup) -ne $mapCfgSha) {
+        throw "backup hash does not match FuguMap config.yml"
+      }
+      $script:ConfigItems += [pscustomobject]@{ Target = $mapCfgFile; Backup = $mapCfgBackup; Sha = $mapCfgSha; MapGatewayInternalPort = $script:MapGwInternalPort }
+      Write-Host "MAPGW temp FuguMap config backup registered public=$($script:MapGwPublicPort) internal=$($script:MapGwInternalPort) slot=$mapSlotName (restored byte-for-byte on exit)"
+    } else {
+      Write-Host "MAPGW FuguMap config not found at $mapCfgFile; gateway will use slot ports public=$($script:MapGwPublicPort) internal=$($script:MapGwInternalPort)"
+    }
+  }
   if ($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu" -or $Scenario -eq "jukebox-hud-customizer" -or $Scenario -eq "jukebox-sub-import" -or $Scenario -eq "jukebox-discover") {
     if (-not (Test-Path -LiteralPath $JukeboxSeedScript)) {
       throw "missing jukebox seed script: $JukeboxSeedScript"
@@ -1396,6 +1613,14 @@ try {
     }
     Write-Utf8 $coreCfg $cfgText
     Write-Host "TEMP FuguCore companion-required=true (restored byte-for-byte on exit)"
+  }
+  if ($NeedsMapGateway) {
+    foreach ($mapItem in @($script:ConfigItems)) {
+      if ($mapItem -and $mapItem.MapGatewayInternalPort) {
+        Update-FuguMapLiveConfig $mapItem.Target ([int]$mapItem.MapGatewayInternalPort)
+        Write-Host "TEMP FuguMap config gateway.internal-port=$($mapItem.MapGatewayInternalPort) (restored byte-for-byte on exit)"
+      }
+    }
   }
 
   $updated = Set-ServerProps $propsText @{
@@ -1452,6 +1677,16 @@ try {
   }
   if (-not $rconReady) { throw "rcon did not accept connections" }
   Write-Host "RCON ready"
+
+  if ($NeedsMapGateway) {
+    [void](Start-MapGatewayForRealClient $script:MapGwPublicPort $script:MapGwInternalPort)
+    $env:FUGU_MAP_GW_URL = "http://127.0.0.1:$($script:MapGwPublicPort)"
+    $env:FUGU_MAP_GW_PORT = [string]$script:MapGwPublicPort
+    $env:FUGU_MAP_PAPER_PORT = [string]$script:MapGwInternalPort
+    $env:FUGU_MAP_GW_DEV_TOKEN = $script:MapGwDevToken
+    $env:FUGU_MAP_SHOTS_DIR = $script:EvidenceDir
+    Write-Host "MAPGW env exported public=$($script:MapGwPublicPort) internal=$($script:MapGwInternalPort) evidence=$($script:EvidenceDir)"
+  }
 
   Write-BotOptions $BotRunDir
   $combatPropsPath = Join-Path $BotRunDir "config\fugu-companion\combat.properties"
@@ -1636,6 +1871,12 @@ try {
     $script:ExitCode = 1
   }
 } finally {
+  try { Stop-MapGatewayForRealClient } catch { Write-Host "MAPGW stop warn: $($_.Exception.Message)" }
+  Remove-Item Env:\FUGU_MAP_GW_URL -ErrorAction SilentlyContinue
+  Remove-Item Env:\FUGU_MAP_GW_PORT -ErrorAction SilentlyContinue
+  Remove-Item Env:\FUGU_MAP_PAPER_PORT -ErrorAction SilentlyContinue
+  Remove-Item Env:\FUGU_MAP_GW_DEV_TOKEN -ErrorAction SilentlyContinue
+  Remove-Item Env:\FUGU_MAP_SHOTS_DIR -ErrorAction SilentlyContinue
   Remove-Item Env:\FUGU_BOT_OUT -ErrorAction SilentlyContinue
   if ($script:HostClientProc -and $script:EvidenceDir -and (Test-Path -LiteralPath $script:EvidenceDir)) {
     $doneFlag = Join-Path $script:EvidenceDir "done.flag"
