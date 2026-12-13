@@ -4,6 +4,7 @@ import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
+import dev.fugu.contracts.blocks.CustomBlockContract;
 import dev.fugu.contracts.media.MediaGrant;
 import java.io.IOException;
 import java.io.InputStream;
@@ -54,6 +55,14 @@ public final class MediaGatewayMain {
     public static final long PACK_RATE_WINDOW_MS = 10_000L;
     public static final int PACK_MAX_ACTIVE_PER_CLIENT = 2;
     public static final int PACK_MAX_ACTIVE_GLOBAL = 8;
+    // Global read cap (64) plus headroom: with only 64 pool threads the 65th read would sit in
+    // the ArrayBlockingQueue instead of reaching BlockTextureHandler.tryAcquireReadSlot; the
+    // +8 spare threads let it fail fast with 429 READ_CONCURRENCY_LIMIT while 64 reads run.
+    // ThreadPoolExecutor creates threads on demand, so this costs nothing at startup.
+    public static final int BLOCK_TEXTURE_THREADS =
+            CustomBlockContract.GATEWAY_MAX_CONCURRENT_READS_GLOBAL + 8;
+    public static final int BLOCK_TEXTURE_QUEUE_CAPACITY = 64;
+    public static final long DEFAULT_BLOCK_TEXTURE_DEADLINE_MS = 30_000L;
 
     public record ServerConfig(
             int port,
@@ -77,11 +86,62 @@ public final class MediaGatewayMain {
             int jukeboxStreamThreads,
             int jukeboxStreamQueueCapacity,
             long jukeboxStreamDeadlineMs,
-            Path emojiFixtureDir) {
+            Path emojiFixtureDir,
+            Path blocksRoot) {
         public ServerConfig {
             if (jukeboxStreamDeadlineMs <= 0L) {
                 throw new IllegalArgumentException("jukeboxStreamDeadlineMs must be positive");
             }
+        }
+
+        /** Previous canonical signature (22 args, no blocksRoot); kept for source compatibility. */
+        public ServerConfig(
+                int port,
+                String secret,
+                String deploymentId,
+                long ttlSeconds,
+                long assetTtlSeconds,
+                int maxBytes,
+                long maxTotalBytes,
+                long maxSubjectBytes,
+                boolean allowAnonymousToken,
+                Path packRoot,
+                Path assetRoot,
+                Path jukeboxRoot,
+                String webhookUrl,
+                boolean production,
+                int controlThreads,
+                int controlQueueCapacity,
+                int streamThreads,
+                int streamQueueCapacity,
+                int jukeboxStreamThreads,
+                int jukeboxStreamQueueCapacity,
+                long jukeboxStreamDeadlineMs,
+                Path emojiFixtureDir) {
+            this(
+                    port,
+                    secret,
+                    deploymentId,
+                    ttlSeconds,
+                    assetTtlSeconds,
+                    maxBytes,
+                    maxTotalBytes,
+                    maxSubjectBytes,
+                    allowAnonymousToken,
+                    packRoot,
+                    assetRoot,
+                    jukeboxRoot,
+                    webhookUrl,
+                    production,
+                    controlThreads,
+                    controlQueueCapacity,
+                    streamThreads,
+                    streamQueueCapacity,
+                    jukeboxStreamThreads,
+                    jukeboxStreamQueueCapacity,
+                    jukeboxStreamDeadlineMs,
+                    emojiFixtureDir,
+                    null);
         }
 
         public ServerConfig(
@@ -204,7 +264,8 @@ public final class MediaGatewayMain {
                     JUKEBOX_STREAM_THREADS,
                     JUKEBOX_STREAM_QUEUE_CAPACITY,
                     DEFAULT_JUKEBOX_STREAM_DEADLINE_MS,
-                    null);
+                    null,
+                    assetRoot == null ? null : assetRoot.resolve("blocks"));
         }
 
         public ServerConfig withPoolSizes(
@@ -234,7 +295,8 @@ public final class MediaGatewayMain {
                     streamThreads,
                     streamQueueCapacity,
                     jukeboxStreamDeadlineMs,
-                    emojiFixtureDir);
+                    emojiFixtureDir,
+                    blocksRoot);
         }
 
         public ServerConfig withJukeboxPoolSizes(
@@ -261,7 +323,8 @@ public final class MediaGatewayMain {
                     jukeboxStreamThreads,
                     jukeboxStreamQueueCapacity,
                     jukeboxStreamDeadlineMs,
-                    emojiFixtureDir);
+                    emojiFixtureDir,
+                    blocksRoot);
         }
 
         public ServerConfig withJukeboxStreamDeadlineMs(long jukeboxStreamDeadlineMs) {
@@ -287,7 +350,8 @@ public final class MediaGatewayMain {
                     jukeboxStreamThreads,
                     jukeboxStreamQueueCapacity,
                     jukeboxStreamDeadlineMs,
-                    emojiFixtureDir);
+                    emojiFixtureDir,
+                    blocksRoot);
         }
 
         public ServerConfig withEmojiFixtureDir(Path emojiFixtureDir) {
@@ -313,7 +377,35 @@ public final class MediaGatewayMain {
                     jukeboxStreamThreads,
                     jukeboxStreamQueueCapacity,
                     jukeboxStreamDeadlineMs,
-                    emojiFixtureDir);
+                    emojiFixtureDir,
+                    blocksRoot);
+        }
+
+        public ServerConfig withBlocksRoot(Path blocksRoot) {
+            return new ServerConfig(
+                    port,
+                    secret,
+                    deploymentId,
+                    ttlSeconds,
+                    assetTtlSeconds,
+                    maxBytes,
+                    maxTotalBytes,
+                    maxSubjectBytes,
+                    allowAnonymousToken,
+                    packRoot,
+                    assetRoot,
+                    jukeboxRoot,
+                    webhookUrl,
+                    production,
+                    controlThreads,
+                    controlQueueCapacity,
+                    streamThreads,
+                    streamQueueCapacity,
+                    jukeboxStreamThreads,
+                    jukeboxStreamQueueCapacity,
+                    jukeboxStreamDeadlineMs,
+                    emojiFixtureDir,
+                    blocksRoot);
         }
     }
 
@@ -434,6 +526,9 @@ public final class MediaGatewayMain {
         private final ScheduledExecutorService deadlineScheduler;
         private final JukeboxMediaHandler jukeboxHandler;
         private final PackAdmission packAdmission;
+        private final ThreadPoolExecutor blockTextureExecutor;
+        private final BlockTextureHandler blockTextureHandler;
+        private final BlockTextureStore blockTextureStore;
 
         RunningServer(
                 HttpServer server,
@@ -444,7 +539,10 @@ public final class MediaGatewayMain {
                 ScheduledExecutorService sweeper,
                 ScheduledExecutorService deadlineScheduler,
                 JukeboxMediaHandler jukeboxHandler,
-                PackAdmission packAdmission) {
+                PackAdmission packAdmission,
+                ThreadPoolExecutor blockTextureExecutor,
+                BlockTextureHandler blockTextureHandler,
+                BlockTextureStore blockTextureStore) {
             this.server = server;
             this.dispatchExecutor = dispatchExecutor;
             this.controlExecutor = controlExecutor;
@@ -454,6 +552,9 @@ public final class MediaGatewayMain {
             this.deadlineScheduler = deadlineScheduler;
             this.jukeboxHandler = jukeboxHandler;
             this.packAdmission = packAdmission;
+            this.blockTextureExecutor = blockTextureExecutor;
+            this.blockTextureHandler = blockTextureHandler;
+            this.blockTextureStore = blockTextureStore;
         }
 
         public int port() {
@@ -488,11 +589,26 @@ public final class MediaGatewayMain {
             return jukeboxStreamExecutor;
         }
 
+        ThreadPoolExecutor blockTextureExecutor() {
+            return blockTextureExecutor;
+        }
+
+        BlockTextureHandler blockTextureHandler() {
+            return blockTextureHandler;
+        }
+
+        BlockTextureStore blockTextureStore() {
+            return blockTextureStore;
+        }
+
         @Override
         public void close() {
             controlExecutor.shutdownNow();
             streamExecutor.shutdownNow();
             jukeboxStreamExecutor.shutdownNow();
+            if (blockTextureExecutor != null) {
+                blockTextureExecutor.shutdownNow();
+            }
             deadlineScheduler.shutdownNow();
             sweeper.shutdownNow();
             server.stop(0);
@@ -516,6 +632,7 @@ public final class MediaGatewayMain {
         Path packRoot = Path.of("packs");
         Path emojiFixtureDir = null;
         Path jukeboxRoot = null;
+        Path blocksRoot = null;
         long jukeboxStreamDeadlineMs = DEFAULT_JUKEBOX_STREAM_DEADLINE_MS;
         String webhookUrl = System.getenv("FUGU_DISCORD_WEBHOOK");
         Path webhookFile = Path.of("discord-webhook.url");
@@ -536,6 +653,7 @@ public final class MediaGatewayMain {
                 case "--pack-root" -> packRoot = Path.of(args[++i]);
                 case "--emoji-fixture-dir" -> emojiFixtureDir = Path.of(args[++i]);
                 case "--jukebox-root" -> jukeboxRoot = Path.of(args[++i]);
+                case "--blocks-root" -> blocksRoot = Path.of(args[++i]);
                 case "--jukebox-stream-deadline-ms" ->
                         jukeboxStreamDeadlineMs = Long.parseLong(args[++i]);
                 case "--discord-webhook-url" -> webhookUrl = args[++i];
@@ -593,6 +711,9 @@ public final class MediaGatewayMain {
                         JUKEBOX_STREAM_QUEUE_CAPACITY,
                         jukeboxStreamDeadlineMs,
                         emojiFixtureDir);
+        if (blocksRoot != null) {
+            config = config.withBlocksRoot(blocksRoot);
+        }
         RunningServer running = startServer(config);
         DiscordWebhookPoster discord = new DiscordWebhookPoster(webhookUrl == null ? "" : webhookUrl);
         System.out.println(
@@ -671,6 +792,13 @@ public final class MediaGatewayMain {
                                         deadlineScheduler)
                                 : null);
         final boolean jukeboxEnabled = jukeboxHandler != null;
+        Path blocksRootResolved =
+                config.blocksRoot() != null
+                        ? config.blocksRoot()
+                        : assetRoot.resolve("blocks");
+        BlockTextureStore blockTextureStore = new BlockTextureStore(blocksRootResolved);
+        BlockTextureHandler blockTextureHandler =
+                new BlockTextureHandler(blockTextureStore, controlSecret, deploymentId);
         ThreadPoolExecutor controlExecutor =
                 newBoundedPool(
                         Math.max(1, config.controlThreads()),
@@ -686,6 +814,11 @@ public final class MediaGatewayMain {
                         Math.max(1, config.jukeboxStreamThreads()),
                         Math.max(1, config.jukeboxStreamQueueCapacity()),
                         "fugu-jukebox-stream-");
+        ThreadPoolExecutor blockTextureExecutor =
+                newBoundedPool(
+                        Math.max(1, BLOCK_TEXTURE_THREADS),
+                        Math.max(1, BLOCK_TEXTURE_QUEUE_CAPACITY),
+                        "fugu-block-texture-");
         ExecutorService dispatchExecutor =
                 Executors.newThreadPerTaskExecutor(
                         Thread.ofVirtual().name("fugu-http-dispatch-", 0).factory());
@@ -710,6 +843,22 @@ public final class MediaGatewayMain {
                 },
                 sweepPeriod,
                 sweepPeriod,
+                TimeUnit.SECONDS);
+        sweeper.scheduleAtFixedRate(
+                () -> {
+                    try {
+                        int n =
+                                blockTextureStore.sweepExpired(
+                                        CustomBlockContract.GATEWAY_SWEEP_BATCH_LIMIT);
+                        if (n > 0) {
+                            System.out.println("block texture sweep reclaimed=" + n);
+                        }
+                    } catch (Exception ex) {
+                        System.err.println("block texture sweep failed: " + ex.getMessage());
+                    }
+                },
+                CustomBlockContract.GATEWAY_SWEEP_INTERVAL_SECONDS,
+                CustomBlockContract.GATEWAY_SWEEP_INTERVAL_SECONDS,
                 TimeUnit.SECONDS);
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", config.port()), 128);
         server.createContext(
@@ -1350,6 +1499,13 @@ public final class MediaGatewayMain {
         HttpHandler jukeboxEndpoint =
                 jukeboxHandler != null ? jukeboxHandler : MediaGatewayMain::jukeboxDisabled;
         server.createContext("/v1/jukebox/", routed(jukeboxStreamExecutor, jukeboxEndpoint));
+        server.createContext(
+                "/v1/blocks/textures/",
+                routed(
+                        blockTextureExecutor,
+                        deadlineScheduler,
+                        DEFAULT_BLOCK_TEXTURE_DEADLINE_MS,
+                        blockTextureHandler));
         server.setExecutor(dispatchExecutor);
         server.start();
         return new RunningServer(
@@ -1361,7 +1517,10 @@ public final class MediaGatewayMain {
                 sweeper,
                 deadlineScheduler,
                 jukeboxHandler,
-                packAdmission);
+                packAdmission,
+                blockTextureExecutor,
+                blockTextureHandler,
+                blockTextureStore);
     }
 
     private static ThreadPoolExecutor newBoundedPool(

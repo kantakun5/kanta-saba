@@ -71,7 +71,8 @@ public final class MotionTimelineEvaluator {
             CameraSample camera,
             boolean hasCameraEffect,
             List<CutinEvent> activeCutins,
-            boolean clipHasRootPos) {
+            boolean clipHasRootPos,
+            boolean clipHasLeftWeapon) {
 
         public EvaluatedFrame(
                 double frame,
@@ -91,7 +92,31 @@ public final class MotionTimelineEvaluator {
                     camera,
                     hasCameraEffect,
                     activeCutins,
-                    hasNonZeroRootPos(bones));
+                    hasNonZeroRootPos(bones),
+                    hasActiveLeftWeapon(bones));
+        }
+
+        public EvaluatedFrame(
+                double frame,
+                Map<String, BonePose> bones,
+                List<TrailEvent> activeTrails,
+                List<ParticleEvent> activeParticles,
+                List<HitboxEvent> activeHitboxes,
+                CameraSample camera,
+                boolean hasCameraEffect,
+                List<CutinEvent> activeCutins,
+                boolean clipHasRootPos) {
+            this(
+                    frame,
+                    bones,
+                    activeTrails,
+                    activeParticles,
+                    activeHitboxes,
+                    camera,
+                    hasCameraEffect,
+                    activeCutins,
+                    clipHasRootPos,
+                    hasActiveLeftWeapon(bones));
         }
 
         public boolean hasAnyRootPos() {
@@ -110,6 +135,31 @@ public final class MotionTimelineEvaluator {
             return Math.abs(p.x()) > 1e-5f
                     || Math.abs(p.y()) > 1e-5f
                     || Math.abs(p.z()) > 1e-5f;
+        }
+
+        private static boolean hasActiveLeftWeapon(Map<String, BonePose> bones) {
+            if (bones == null) {
+                return false;
+            }
+            BonePose left = bones.get("leftWeapon");
+            if (left == null) {
+                return false;
+            }
+            if (MotionTimeline.SPACE_ROOT.equals(left.space())) {
+                return true;
+            }
+            Vec3f p = left.pos();
+            Vec3f r = left.rot();
+            Vec3f s = left.scale();
+            return Math.abs(p.x()) > 1e-5f
+                    || Math.abs(p.y()) > 1e-5f
+                    || Math.abs(p.z()) > 1e-5f
+                    || Math.abs(r.x()) > 1e-5f
+                    || Math.abs(r.y()) > 1e-5f
+                    || Math.abs(r.z()) > 1e-5f
+                    || Math.abs(s.x() - 1.0f) > 1e-5f
+                    || Math.abs(s.y() - 1.0f) > 1e-5f
+                    || Math.abs(s.z() - 1.0f) > 1e-5f;
         }
 
         public BonePose bone(String name) {
@@ -173,7 +223,8 @@ public final class MotionTimelineEvaluator {
                 cameraSample,
                 !activeCam.isEmpty(),
                 Collections.unmodifiableList(activeCutins),
-                clip.hasAnyRootPos());
+                clip.hasAnyRootPos(),
+                clip.hasAnyLeftWeapon());
     }
 
     public static BonePose evaluateBoneTrack(List<BoneKeyframe> keyframes, double frame) {

@@ -1,7 +1,7 @@
 # Fugu 本番インフラ基盤マスター設計・運用計画書
 
 - **文書 ID**: B-221
-- **策定日**: 2026-12-10
+- **策定日**: 2026-12-10（**2026-12-13 改定**: 実機直接操作・UAC 承認可能化に伴い、権限方針を「ユーザー権限優先＋事前確認付き管理者権限可」へ改定）
 - **対象環境**: 自宅 Windows PC 上の本番 Paper `26.2-87` サーバー（`Desktop\26.2 - コピー`）および周辺常駐サービス群
 - **親バッチ計画**: [B-221-INFRA-MASTER-PLAN.md](../batches/B-221-INFRA-MASTER-PLAN.md)
 - **関連文書**: [B-092-PROD-DEPLOY.md](../batches/B-092-PROD-DEPLOY.md) / [B-219-UNIFIED-RESOURCEPACK-HOST.md](../batches/B-219-UNIFIED-RESOURCEPACK-HOST.md) / [MEDIA-GATEWAY-PLAYIT.md](MEDIA-GATEWAY-PLAYIT.md) / [S5-5-PROD-GATE.md](S5-5-PROD-GATE.md)
@@ -36,7 +36,7 @@
 
 ## 2. 設計原則と絶対制約
 
-1. **UAC 絶対禁止（Windows ユーザー権限完結）**: すべてのバッチ・PowerShell スクリプト・常駐監視・定期実行・権限設定は、管理者昇格（UAC ダイアログ）なしで標準ユーザー権限のみで完結させる。Windows サービス登録（`sc.exe` / NSSM）は使わず、ユーザー別スタートアップフォルダ常駐（主案）またはユーザー権限タスクスケジューラ（利用可能環境向けの任意代替）を用いる。
+1. **権限方針（標準ユーザー権限優先＋事前確認付き管理者権限可・2026-12-13 改定）**: **現在はユーザーが実機 PC を直接操作・UAC 承認できる状況**であるため、旧「UAC 絶対禁止」制約は解除する。日常のバッチ・PowerShell スクリプトやバックアップ本体は引き続き標準ユーザー権限で完結できる設計を優先しつつ、本番専用機での常駐監視・自動起動（Windows サービス登録 `sc.exe`/NSSM、管理者タスクスケジューラ `/RL HIGHEST`、電源/スリープ制御、ファイアウォール設定等）に管理者権限が合理的な場合は、**ユーザーへ事前確認・UAC 承認を得たうえで正式な選択肢として採用してよい**（無断昇格はしない）。
 2. **本番環境保護（Fail-Closed）**: 本番ディレクトリ（`Desktop\26.2 - コピー`、`Test-ProductionPath` 判定対象）への破壊的／配備操作は、明示スイッチ `-AllowProduction`＋サーバー停止確認（`session.lock`・`fugu-core.db` ロック・`server-port` 待受）の両方を満たさない限り即時拒否する。
 3. **コンテンツ増設耐性（設定駆動・自動検出）**: B-219 の自動検出パターンを踏襲し、プラグインやリソースパック・永続ファイルが今後増えても、データディレクトリ走査やマニフェスト駆動でバックアップ・配信・検証から取りこぼさない構造にする。
 4. **シークレット非露出**: シークレットの値・Webhook URL・API キーは、スクリプト標準出力・ログファイル・Discord 通知・Git リポジトリに一切出力しない（存在・長さ・一致ハッシュ・ファイルパスのみ記録）。
@@ -151,9 +151,11 @@
 
 ## 6. 死活監視・自動再起動・クラッシュ検知（P1：`B-221d`）
 
-### 6.1 UAC なしユーザー権限常駐 Watchdog 設計
+### 6.1 常駐 Watchdog 設計（標準ユーザー権限／管理者登録の選択制・2026-12-13 改定）
 
-- **実行基盤（UAC なし自動起動）**: 非管理者環境での `schtasks /Create /SC ONLOGON` 権限エラー回避のため、**`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup`（ユーザー別スタートアップフォルダ）の `.vbs`/`.cmd` ランチャーから `distribution/scripts/watchdog-prod.ps1`（新規）を起動する方式を主案**とする。タスクスケジューラ（`schtasks /Create /SC ONLOGON /RL LIMITED /RU "$env:USERNAME"` 明示、または `New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME`）は利用可能環境向けの**任意代替**とする。
+- **実行基盤（自動起動方式）**: 実機 PC を直接操作・UAC 承認できるため、本番専用機用途に合わせて以下から選択して採用する（管理者権限を使う場合はユーザー事前確認・UAC 承認必須）。
+  - **標準ユーザー権限案（UAC 不要・手軽）**: `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup`（ユーザー別スタートアップフォルダ）の `.vbs`/`.cmd` ランチャー、またはユーザー権限タスクスケジューラ（`schtasks /Create /SC ONLOGON /RL LIMITED /RU "$env:USERNAME"` / `New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME`）から `distribution/scripts/watchdog-prod.ps1`（新規）を起動する。
+  - **管理者権限案（本番専用機向け・要事前確認/UAC 承認）**: OS 起動時・サインイン前自動起動や復旧信頼性を重視する場合、タスクスケジューラ（`ONSTART` / `/RL HIGHEST`）または Windows サービス（NSSM / `sc.exe`）として `watchdog-prod.ps1` および本番プロセス群を登録できる。
 - **多重起動防止**: `%LOCALAPPDATA%\fugu-watchdog\watchdog.lock` の排他ファイルロックと PID 記録により単一インスタンスを保証。
 - **メンテナンス連動**: `controller/desired-state.json` が `MAINTENANCE`、または `%LOCALAPPDATA%\fugu-watchdog\maintenance.flag` が存在する間は自動再起動を抑止（手動停止やバックアップ中の誤再起動を防止）。
 
@@ -232,12 +234,12 @@
 - 全コンポーネント間（`FuguCore` / `FuguMediaBridge` / `FuguProposalBridge` / `FuguJukebox` / `start-gateway.bat` / `start-worker.bat`）で `deployment-id` が完全一致すること。
 - 公開前セキュリティスモーク: `distribution/scripts/security-smoke.ps1` の PASS（無認証 `/v1/token` 401、公開 meta に `sub` なし）。
 
-### 8.3 `.gitignore` 穴塞ぎとユーザー権限 ACL
+### 8.3 `.gitignore` 穴塞ぎとシークレット保護 ACL
 
 - **`.gitignore` 追記（`B-221e`）**: 現行 `.gitignore` で未登録となっている以下 2 パターンを追加し、誤コミットを物理的に防止する:
   - `**/proposal-secret.txt`
   - `**/discord-bot-token.txt`
-- **ユーザー権限 ACL（UAC なし）**: シークレット配置時およびチェッカー実行時、標準ユーザー権限で実行可能な `icacls "<secret-file>" /inheritance:r /grant:r "$env:USERNAME:(R,W)"` を適用し、同一 PC 上の他ユーザーアカウントからの読み取り権限を剥奪する。
+- **シークレット保護 ACL（標準ユーザー権限優先・必要時管理者調整可）**: シークレット配置時およびチェッカー実行時、標準ユーザー権限で実行可能な `icacls "<secret-file>" /inheritance:r /grant:r "$env:USERNAME:(R,W)"` を基本とし、Windows サービスアカウント等で実行する場合はユーザー事前確認のうえで対象アカウントへ最小権限を付与する。
 
 ## 9. 段階的実装ロードマップ（Phase 0 / Phase 1 / Phase 2）
 
@@ -247,7 +249,7 @@
 | **Phase 0** | **`B-092` 本番配備前の必須ゲート** | `B-221b` | `fugu-rpg`＋インフラ（ネットワーク） | なし（`B-221a` と並列可） | `HuntModelPack` の `gateway-pack-path` ミラー単体テスト＋実機配信 PASS。Jukebox HTTPS（Cloudflare Tunnel `/v1/jukebox/*` 限定）実クライアント再生 PASS。 |
 | **Phase 0** | **`B-092` 本番配備前の必須ゲート** | `B-221c` | インフラ（配布・配備） | `B-221a`（配備前退避連携） | `-AllowProduction` 拒否検証、`online-mode=true` 強制、`--deployment-id` 動的化、`pins.json`/`installer-manifest.json`/`latest.json` の `0.1.6-S9`＋B-219 ビルド完走。 |
 | *(配備)* | *ユーザー明示 OK 後* | *`B-092`* | *本番配備実行* | *Phase 0 全 PASS* | *`B-092` 完了条件＋ユーザー目視確認* |
-| **Phase 1** | **本番稼働直後の安定化** | `B-221d` | インフラ（監視・復旧） | `B-092` 稼働後（事前検証は検証スロットで実施） | 5 プロセス擬似停止→自動再起動→Discord 通知 PASS、フラッピング停止検証 PASS、UAC なしスタートアップ登録（主案）／任意タスク登録確認。 |
+| **Phase 1** | **本番稼働直後の安定化** | `B-221d` | インフラ（監視・復旧） | `B-092` 稼働後（事前検証は検証スロットで実施） | 5 プロセス擬似停止→自動再起動→Discord 通知 PASS、フラッピング停止検証 PASS、スタートアップ登録または事前承認済み管理者タスク／Windows サービス登録確認。 |
 | **Phase 1** | **本番稼働直後の安定化** | `B-221e` | `fugu-proposal-bridge`＋インフラ（セキュリティ） | Phase 0 完了後いつでも着手可 | `FuguProposalBridge` の `shared-secret-file` 外部ファイル化テスト PASS、`.gitignore` 穴塞ぎ `git check-ignore` 確認、6 種シークレット＆本番設定チェッカー Fail-Closed テスト PASS、`security-smoke.ps1` PASS。 |
 | **Phase 2** | **恒久運用・肥大化防止** | `B-221f` | インフラ（保守・訓練） | `B-221a`, `B-221d` | ログローテーション・`PRAGMA wal_checkpoint(TRUNCATE)`・空き容量アラートの検証スロット実走 PASS、月次復元訓練 15 分以内完了。 |
 

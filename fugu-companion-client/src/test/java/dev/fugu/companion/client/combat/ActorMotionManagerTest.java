@@ -13,6 +13,11 @@ import dev.fugu.companion.client.combat.motion.MotionTimeline.CutinEvent;
 import dev.fugu.companion.client.combat.motion.MotionTimeline.Easing;
 import dev.fugu.companion.client.combat.motion.MotionTimeline.HitboxEvent;
 import dev.fugu.companion.client.combat.motion.MotionTimeline.Vec3f;
+import dev.fugu.companion.client.combat.motion.MotionPoseBlender;
+import dev.fugu.companion.client.combat.motion.MotionTimelineEvaluator;
+import dev.fugu.companion.client.combat.motion.MotionTimelineEvaluator.BonePose;
+import dev.fugu.companion.client.combat.motion.MotionTimelineEvaluator.CameraSample;
+import dev.fugu.companion.client.combat.motion.MotionTimelineEvaluator.EvaluatedFrame;
 import dev.fugu.companion.client.combat.motion.MotionTimelineLibrary;
 import java.util.ArrayList;
 import java.util.List;
@@ -85,11 +90,11 @@ final class ActorMotionManagerTest {
         assertEquals(18.0, at18.currentFrame(), 0.05);
         assertEquals(0.5f, at18.blendWeight(), 0.02f);
 
-        // Frame 19: 0.25
+        // Frame 19: smoothstep(0.25) = 0.15625
         advanceFrames(clock, 1.0);
         ActorSample at19 = manager.sample(actor).orElseThrow();
         assertEquals(19.0, at19.currentFrame(), 0.05);
-        assertEquals(0.25f, at19.blendWeight(), 0.02f);
+        assertEquals(0.15625f, at19.blendWeight(), 0.02f);
 
         // Frame 20+: clip finished -> empty
         advanceFrames(clock, 1.1);
@@ -126,29 +131,30 @@ final class ActorMotionManagerTest {
         assertEquals(10.0, frozen.currentFrame(), 0.05);
         assertTrue(frozen.inHitstop());
 
-        // Advance 3 frames -> 2F finishes freeze, 1F advances to frame 11 (does not re-trigger)
+        // Advance 3 frames -> 2F finishes freeze, 1F advances with post-hitstop release-snap (> 11.0)
         advanceFrames(clock, 3.0);
         ActorSample resumed = manager.sample(actor).orElseThrow();
         assertFalse(resumed.inHitstop());
-        assertEquals(11.0, resumed.currentFrame(), 0.08);
+        assertTrue(resumed.currentFrame() > 11.10 && resumed.currentFrame() < 11.35, "release snap: " + resumed.currentFrame());
         assertEquals(0.0f, resumed.hitstopJitterX(), 1e-6f);
+        double pausedFrame = resumed.currentFrame();
 
         // Manual triggerHitstop freezes immediately
         manager.triggerHitstop(actor, 3);
         ActorSample manualFreeze0 = manager.sample(actor).orElseThrow();
         assertTrue(manualFreeze0.inHitstop());
-        assertEquals(11.0, manualFreeze0.currentFrame(), 0.08);
+        assertEquals(pausedFrame, manualFreeze0.currentFrame(), 1e-5);
         assertNotEquals(0.0f, manualFreeze0.hitstopJitterX());
 
         advanceFrames(clock, 2.0);
         ActorSample manualFreeze1 = manager.sample(actor).orElseThrow();
         assertTrue(manualFreeze1.inHitstop());
-        assertEquals(11.0, manualFreeze1.currentFrame(), 0.08);
+        assertEquals(pausedFrame, manualFreeze1.currentFrame(), 1e-5);
 
         advanceFrames(clock, 2.0);
         ActorSample manualResume = manager.sample(actor).orElseThrow();
         assertFalse(manualResume.inHitstop());
-        assertEquals(12.0, manualResume.currentFrame(), 0.08);
+        assertTrue(manualResume.currentFrame() > pausedFrame + 1.10 && manualResume.currentFrame() < pausedFrame + 1.35);
     }
 
     @Test
@@ -176,7 +182,7 @@ final class ActorMotionManagerTest {
         advanceFrames(clock9, 4.0);
         ActorSample resumedAfter9 = mgr9.sample(a9).orElseThrow();
         assertFalse(resumedAfter9.inHitstop(), "packetHitstopFrames=9 must unfreeze after 10F");
-        assertEquals(11.0, resumedAfter9.currentFrame(), 0.08);
+        assertTrue(resumedAfter9.currentFrame() > 11.10 && resumedAfter9.currentFrame() < 11.35);
 
         // Server sends 2F (e.g. light basic_1) -> freezes for 2F, NOT clip's 4F
         AtomicLong clock2 = new AtomicLong(3_000_000L);
@@ -190,7 +196,7 @@ final class ActorMotionManagerTest {
         advanceFrames(clock2, 2.0);
         ActorSample resumedAfter2 = mgr2.sample(a2).orElseThrow();
         assertFalse(resumedAfter2.inHitstop(), "packetHitstopFrames=2 must unfreeze by 3F");
-        assertEquals(11.0, resumedAfter2.currentFrame(), 0.08);
+        assertTrue(resumedAfter2.currentFrame() > 11.10 && resumedAfter2.currentFrame() < 11.35);
 
         // Server sends 0F (air swing / miss) -> zero hitstop freeze
         AtomicLong clock0 = new AtomicLong(4_000_000L);
@@ -224,9 +230,9 @@ final class ActorMotionManagerTest {
         advanceFrames(clockMulti, 2.0);
         ActorSample afterFirstHit = mgrMulti.sample(aMulti).orElseThrow();
         assertFalse(afterFirstHit.inHitstop(), "Lighter first hitbox (3/9 * 9 = 3F) must unfreeze by 4F");
-        assertEquals(6.0, afterFirstHit.currentFrame(), 0.08);
+        assertTrue(afterFirstHit.currentFrame() > 6.10 && afterFirstHit.currentFrame() < 6.35);
         // Advance to hb2 (frame 15) -> peak hitbox freezes for full 9F
-        advanceFrames(clockMulti, 9.02);
+        advanceFrames(clockMulti, 8.5);
         ActorSample hit2Freeze = mgrMulti.sample(aMulti).orElseThrow();
         assertTrue(hit2Freeze.inHitstop(), "Peak second hitbox at 15F must trigger hitstop");
         assertEquals(15.0, hit2Freeze.currentFrame(), 0.05);
@@ -235,7 +241,7 @@ final class ActorMotionManagerTest {
         advanceFrames(clockMulti, 4.0);
         ActorSample afterSecondHit = mgrMulti.sample(aMulti).orElseThrow();
         assertFalse(afterSecondHit.inHitstop(), "Peak second hitbox (9F) must unfreeze by 10F");
-        assertEquals(16.0, afterSecondHit.currentFrame(), 0.08);
+        assertTrue(afterSecondHit.currentFrame() > 16.10 && afterSecondHit.currentFrame() < 16.65, "got: " + afterSecondHit.currentFrame());
     }
 
     @Test
@@ -315,5 +321,196 @@ final class ActorMotionManagerTest {
         for (String id : hunterEighteen) {
             assertTrue(lib.get(id).isPresent(), "Missing bundled hunter clip: " + id);
         }
+    }
+
+    @Test
+    void crossFadesFromIdlePoseAndComboFollowUpWithStartFrameSkip() {
+        AtomicLong clock = new AtomicLong(50_000_000L);
+        ActorMotionManager manager = new ActorMotionManager(clock::get);
+        UUID actor = UUID.randomUUID();
+
+        MotionTimeline basic1 =
+                new MotionTimeline(
+                        1,
+                        "warrior_basic_1",
+                        "B1",
+                        "warrior",
+                        60,
+                        24,
+                        "DIAMOND_SWORD",
+                        List.of(0, 24),
+                        Map.of(
+                                "rightArm",
+                                List.of(
+                                        new BoneKeyframe(0, Vec3f.ZERO, new Vec3f(-80f, 0f, 0f), Easing.LINEAR),
+                                        new BoneKeyframe(24, Vec3f.ZERO, new Vec3f(-80f, 0f, 0f), Easing.LINEAR))),
+                        List.of(),
+                        List.of(),
+                        List.of(new HitboxEvent("hb", 8.0, 12.0, "box", Vec3f.ZERO, Vec3f.ONE, 2)),
+                        List.of(),
+                        List.of(),
+                        List.of());
+        MotionTimeline basic2 =
+                new MotionTimeline(
+                        1,
+                        "warrior_basic_2",
+                        "B2",
+                        "warrior",
+                        60,
+                        24,
+                        "DIAMOND_SWORD",
+                        List.of(0, 24),
+                        Map.of(
+                                "rightArm",
+                                List.of(
+                                        new BoneKeyframe(0, Vec3f.ZERO, new Vec3f(40f, 0f, 0f), Easing.LINEAR),
+                                        new BoneKeyframe(24, Vec3f.ZERO, new Vec3f(40f, 0f, 0f), Easing.LINEAR))),
+                        List.of(),
+                        List.of(),
+                        List.of(new HitboxEvent("hb", 6.0, 10.0, "box", Vec3f.ZERO, Vec3f.ONE, 2)),
+                        List.of(),
+                        List.of(),
+                        List.of());
+        MotionTimeline dodge =
+                new MotionTimeline(
+                        1,
+                        "warrior_dodge",
+                        "Dodge",
+                        "warrior",
+                        60,
+                        18,
+                        "DIAMOND_SWORD",
+                        List.of(0, 18),
+                        Map.of(
+                                "rightArm",
+                                List.of(
+                                        new BoneKeyframe(0, Vec3f.ZERO, new Vec3f(10f, 0f, 0f), Easing.LINEAR),
+                                        new BoneKeyframe(18, Vec3f.ZERO, new Vec3f(10f, 0f, 0f), Easing.LINEAR))),
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        List.of());
+
+        // Idle-to-clip blend-in from explicit fromPose over DEFAULT_BLEND_IN_FRAMES (3.5)
+        EvaluatedFrame idlePose =
+                new EvaluatedFrame(
+                        0.0,
+                        Map.of("rightArm", new BonePose(Vec3f.ZERO, new Vec3f(20f, 0f, 0f))),
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        CameraSample.ZERO,
+                        false,
+                        List.of());
+        manager.play(actor, basic1, 1.0f, 0, List.of(), idlePose, false);
+        ActorSample startFromIdle = manager.sample(actor).orElseThrow();
+        assertEquals(0.0, startFromIdle.currentFrame(), 1e-5);
+        assertEquals(20.0f, startFromIdle.frame().bone("rightArm").rot().x(), 1e-3f);
+
+        advanceFrames(clock, MotionPoseBlender.DEFAULT_BLEND_IN_FRAMES);
+        ActorSample settledIdleBlend = manager.sample(actor).orElseThrow();
+        assertEquals(-80.0f, settledIdleBlend.frame().bone("rightArm").rot().x(), 1e-2f);
+
+        // Combo transition basic_1 -> basic_2 auto-captures previous pose & skips entry frames
+        advanceFrames(clock, 4.0);
+        manager.play(actor, basic2, 1.0f, 0);
+        ActorSample comboEntry = manager.sample(actor).orElseThrow();
+        assertEquals(MotionPoseBlender.comboEntryStartFrame(basic2), comboEntry.currentFrame(), 1e-4);
+        assertTrue(comboEntry.currentFrame() > 2.0);
+        assertEquals(-80.0f, comboEntry.frame().bone("rightArm").rot().x(), 1e-2f);
+
+        advanceFrames(clock, MotionPoseBlender.COMBO_BLEND_IN_FRAMES * 0.5);
+        ActorSample comboMid = manager.sample(actor).orElseThrow();
+        float midRot = comboMid.frame().bone("rightArm").rot().x();
+        assertTrue(midRot > -80.0f && midRot < 40.0f, "Expected mid cross-fade rot, got " + midRot);
+
+        advanceFrames(clock, MotionPoseBlender.COMBO_BLEND_IN_FRAMES * 0.6);
+        ActorSample comboSettled = manager.sample(actor).orElseThrow();
+        assertEquals(40.0f, comboSettled.frame().bone("rightArm").rot().x(), 1e-2f);
+
+        // Dodge transition is NOT a combo follow-up: starts at frame 0 while cross-fading from 40 deg
+        manager.play(actor, dodge, 1.0f, 0);
+        ActorSample dodgeEntry = manager.sample(actor).orElseThrow();
+        assertEquals(0.0, dodgeEntry.currentFrame(), 1e-5);
+        assertEquals(40.0f, dodgeEntry.frame().bone("rightArm").rot().x(), 1e-2f);
+    }
+
+    @Test
+    void asymmetricHitstopDecaysJitterAndAppliesReleaseSnapAcceleration() {
+        AtomicLong clock = new AtomicLong(70_000_000L);
+        ActorMotionManager manager = new ActorMotionManager(clock::get);
+        UUID actor = UUID.randomUUID();
+        MotionTimeline clip =
+                testClip(
+                        "asymmetric_hs",
+                        40,
+                        List.of(new HitboxEvent("hb", 8.0, 11.0, "box", Vec3f.ZERO, Vec3f.ONE, 9)),
+                        List.of());
+        manager.play(actor, clip, 1.0f, 9);
+        advanceFrames(clock, 8.0);
+
+        double maxEarlyJitter = 0.0;
+        for (int i = 0; i < 6; i++) {
+            clock.addAndGet(NANOS_PER_FRAME_60 / 6);
+            ActorSample s = manager.sample(actor).orElseThrow();
+            assertTrue(s.inHitstop());
+            assertNotEquals(0.0f, s.hitstopJitterX());
+            maxEarlyJitter = Math.max(maxEarlyJitter, Math.abs(s.hitstopJitterX()));
+        }
+        // Jump near end of 9F hitstop (frame 8.5 of 9.0 hitstop) and sample jitter bound
+        advanceFrames(clock, 7.5);
+        double maxLateJitter = 0.0;
+        for (int i = 0; i < 6; i++) {
+            clock.addAndGet(NANOS_PER_FRAME_60 / 12);
+            ActorSample s = manager.sample(actor).orElseThrow();
+            assertTrue(s.inHitstop());
+            assertNotEquals(0.0f, s.hitstopJitterX());
+            maxLateJitter = Math.max(maxLateJitter, Math.abs(s.hitstopJitterX()));
+        }
+        assertTrue(
+                maxLateJitter < maxEarlyJitter * 0.35,
+                "Expected late hitstop jitter " + maxLateJitter + " << early " + maxEarlyJitter);
+
+        // Unfreeze and advance 2 frames: release-snap accelerates (> 2.0 frames in 2.0 real frames)
+        advanceFrames(clock, 2.5);
+        ActorSample afterRelease = manager.sample(actor).orElseThrow();
+        assertFalse(afterRelease.inHitstop());
+        assertEquals(0.0f, afterRelease.hitstopJitterX(), 1e-6f);
+        assertTrue(afterRelease.currentFrame() > 10.2, "Expected accelerated frame > 10.2, got " + afterRelease.currentFrame());
+    }
+
+    @Test
+    void estimatesRemainingActiveMsUntilPostHitboxRecovery() {
+        AtomicLong clock = new AtomicLong(90_000_000L);
+        ActorMotionManager manager = new ActorMotionManager(clock::get);
+        UUID actor = UUID.randomUUID();
+        assertTrue(manager.estimateRemainingActiveMs(actor).isEmpty());
+
+        MotionTimeline clip =
+                testClip(
+                        "recovery_check",
+                        30,
+                        List.of(new HitboxEvent("hb", 6.0, 12.0, "box", Vec3f.ZERO, Vec3f.ONE, 3)),
+                        List.of());
+        manager.play(actor, clip, 1.0f, 3);
+
+        // At frame 0: 12 frames = 200ms until post-hitbox recovery
+        assertEquals(200L, manager.estimateRemainingActiveMs(actor).orElseThrow());
+
+        // At frame 6 (impact triggers 3F hitstop): 6 remaining clip frames + 3 hitstop frames = 150ms
+        advanceFrames(clock, 6.0);
+        long atImpactMs = manager.estimateRemainingActiveMs(actor).orElseThrow();
+        assertTrue(atImpactMs >= 140L && atImpactMs <= 165L, "Expected ~150ms at impact, got " + atImpactMs);
+
+        // Advance past hitbox endFrame (12): already in recovery -> 0ms
+        advanceFrames(clock, 12.0);
+        assertEquals(0L, manager.estimateRemainingActiveMs(actor).orElseThrow());
+
+        // Clip without hitboxes returns 0ms immediately while playing
+        MotionTimeline noHitbox = testClip("no_hb", 20, List.of(), List.of());
+        manager.play(actor, noHitbox, 1.0f, 0);
+        assertEquals(0L, manager.estimateRemainingActiveMs(actor).orElseThrow());
     }
 }

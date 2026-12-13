@@ -15,11 +15,16 @@ import dev.fugu.combat.core.SkillDefinition;
 import dev.fugu.combat.core.SkillItem;
 import dev.fugu.combat.core.WeaponPowerMath;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Location;
+import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -48,9 +53,13 @@ public final class CombatCompanionBridge implements Listener, PluginMessageListe
     private final CombatGui gui;
     private final SkillForgeGui forgeGui;
     private final CombatProtocolCodec.C2sRateLimiter rateLimiter = new CombatProtocolCodec.C2sRateLimiter();
+    public static final double PEER_SYNC_RADIUS = 48.0;
+    public static final double PEER_SYNC_RADIUS_SQUARED = PEER_SYNC_RADIUS * PEER_SYNC_RADIUS;
+
     private ComboMacroService macroService;
     private CombatTreeService treeService;
     private RuneTreeBridge runeTreeBridge;
+    private CombatTargetTracker targetTracker;
     private BukkitTask ticker;
     private long tickCount;
 
@@ -93,6 +102,10 @@ public final class CombatCompanionBridge implements Listener, PluginMessageListe
 
     public void setRuneTreeBridge(RuneTreeBridge runeTreeBridge) {
         this.runeTreeBridge = runeTreeBridge;
+    }
+
+    public void setTargetTracker(CombatTargetTracker targetTracker) {
+        this.targetTracker = targetTracker;
     }
 
     public void start() {
@@ -149,6 +162,50 @@ public final class CombatCompanionBridge implements Listener, PluginMessageListe
             player.sendPluginMessage(plugin, CombatProtocolCodec.CHANNEL_STATE_S2C, packet);
         } catch (RuntimeException ex) {
             plugin.getLogger().warning("combat_state_s2c send failed: " + ex.getMessage());
+        }
+    }
+
+    public void pushNearbyPeersImmediate(Player changedPlayer) {
+        if (changedPlayer == null || !changedPlayer.isOnline()) {
+            return;
+        }
+        World world = changedPlayer.getWorld();
+        Location origin = changedPlayer.getLocation();
+        if (world == null || origin == null) {
+            return;
+        }
+        List<Player> players = world.getPlayers();
+        if (players == null || players.isEmpty()) {
+            return;
+        }
+        double ox = origin.getX();
+        double oy = origin.getY();
+        double oz = origin.getZ();
+        if (!Double.isFinite(ox) || !Double.isFinite(oy) || !Double.isFinite(oz)) {
+            return;
+        }
+        UUID changedId = changedPlayer.getUniqueId();
+        for (Player other : players) {
+            if (other == null
+                    || !other.isOnline()
+                    || changedId.equals(other.getUniqueId())
+                    || !other.getListeningPluginChannels()
+                            .contains(CombatProtocolCodec.CHANNEL_STATE_S2C)) {
+                continue;
+            }
+            Location otherLoc = other.getLocation();
+            if (otherLoc == null) {
+                continue;
+            }
+            double dx = otherLoc.getX() - ox;
+            double dy = otherLoc.getY() - oy;
+            double dz = otherLoc.getZ() - oz;
+            if (Double.isFinite(dx)
+                    && Double.isFinite(dy)
+                    && Double.isFinite(dz)
+                    && dx * dx + dy * dy + dz * dz <= PEER_SYNC_RADIUS_SQUARED) {
+                pushImmediate(other, "");
+            }
         }
     }
 
@@ -442,6 +499,17 @@ public final class CombatCompanionBridge implements Listener, PluginMessageListe
         if ("NONE".equals(weaponIcon) && job != null) {
             weaponIcon = job.defaultWeaponIcon();
         }
+        CombatProtocolCodec.TargetSnapshot targetSnapshot =
+                targetTracker == null
+                        ? CombatProtocolCodec.TargetSnapshot.inactive()
+                        : targetTracker.resolveSnapshot(player);
+        World world = player.getWorld();
+        List<CombatProtocolCodec.PeerActorState> peers =
+                collectPeers(
+                        player,
+                        world == null ? List.of() : world.getPlayers(),
+                        p -> store.getOrCreate(p).job(),
+                        modeService::mode);
         return new CombatProtocolCodec.StateSnapshot(
                 CombatProtocolCodec.PROTOCOL_VERSION,
                 jobId,
@@ -463,6 +531,87 @@ public final class CombatCompanionBridge implements Listener, PluginMessageListe
                 statsService.countPaperSkills(player),
                 statsSnapshot,
                 dummyService.snapshotFor(player),
-                notice == null ? "" : notice);
+                notice == null ? "" : notice,
+                targetSnapshot,
+                peers);
+    }
+
+    private record PeerCandidate(double distSq, CombatProtocolCodec.PeerActorState state) {}
+
+    static List<CombatProtocolCodec.PeerActorState> collectPeers(
+            Player receiver,
+            Collection<? extends Player> worldPlayers,
+            Function<Player, CombatJob> jobLookup,
+            Function<Player, CombatMode> modeLookup) {
+        if (receiver == null
+                || worldPlayers == null
+                || worldPlayers.isEmpty()
+                || jobLookup == null
+                || modeLookup == null) {
+            return List.of();
+        }
+        Location receiverLoc = receiver.getLocation();
+        World receiverWorld = receiver.getWorld();
+        if (receiverLoc == null || receiverWorld == null) {
+            return List.of();
+        }
+        double rx = receiverLoc.getX();
+        double ry = receiverLoc.getY();
+        double rz = receiverLoc.getZ();
+        if (!Double.isFinite(rx) || !Double.isFinite(ry) || !Double.isFinite(rz)) {
+            return List.of();
+        }
+        UUID receiverId = receiver.getUniqueId();
+        List<PeerCandidate> candidates = new ArrayList<>();
+        for (Player other : worldPlayers) {
+            if (other == null || !other.isOnline()) {
+                continue;
+            }
+            UUID otherId = other.getUniqueId();
+            if (otherId == null || receiverId.equals(otherId)) {
+                continue;
+            }
+            World otherWorld = other.getWorld();
+            Location otherLoc = other.getLocation();
+            if (otherWorld == null || otherLoc == null || !receiverWorld.equals(otherWorld)) {
+                continue;
+            }
+            CombatJob peerJob = jobLookup.apply(other);
+            if (peerJob == null) {
+                continue;
+            }
+            double ox = otherLoc.getX();
+            double oy = otherLoc.getY();
+            double oz = otherLoc.getZ();
+            if (!Double.isFinite(ox) || !Double.isFinite(oy) || !Double.isFinite(oz)) {
+                continue;
+            }
+            double dx = ox - rx;
+            double dy = oy - ry;
+            double dz = oz - rz;
+            double distSq = dx * dx + dy * dy + dz * dz;
+            if (!Double.isFinite(distSq) || distSq > PEER_SYNC_RADIUS_SQUARED) {
+                continue;
+            }
+            CombatMode peerMode = modeLookup.apply(other);
+            String modeName = peerMode == null ? CombatMode.LIFE.name() : peerMode.name();
+            candidates.add(
+                    new PeerCandidate(
+                            distSq,
+                            new CombatProtocolCodec.PeerActorState(
+                                    otherId.toString(), peerJob.id(), modeName)));
+        }
+        if (candidates.isEmpty()) {
+            return List.of();
+        }
+        candidates.sort(
+                Comparator.comparingDouble(PeerCandidate::distSq)
+                        .thenComparing(c -> c.state().uuid()));
+        int cap = Math.min(candidates.size(), CombatProtocolCodec.MAX_PEERS);
+        List<CombatProtocolCodec.PeerActorState> out = new ArrayList<>(cap);
+        for (int i = 0; i < cap; i++) {
+            out.add(candidates.get(i).state());
+        }
+        return List.copyOf(out);
     }
 }

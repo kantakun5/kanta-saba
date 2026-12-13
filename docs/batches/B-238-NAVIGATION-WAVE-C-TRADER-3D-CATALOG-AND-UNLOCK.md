@@ -1,5 +1,7 @@
 # B-238: 導線再編 Wave C — 初期スポーン街アンロック連動 × `/shop` 4 商人への全 3D 設備集約＆解放連動ハイブリッド購入導線
 
+> **監査指摘を反映した修正版**: `C:\Users\12100f\Desktop\監査\B-238-NAVIGATION-WAVE-C-TRADER-3D-CATALOG-AND-UNLOCK.md`
+
 - **作成日**: 2026-12-12
 - **状態**: `計画`（ユーザーヒアリング全項目確定・実装未着手）
 - **ブランチ / Worktree**: `feat/b236-navigation-waves` / `[fugu-wt]/wt-b236-navigation-waves`（実装着手時は独立ブランチ `feat/b238-navigation-wave-c` 分離可）

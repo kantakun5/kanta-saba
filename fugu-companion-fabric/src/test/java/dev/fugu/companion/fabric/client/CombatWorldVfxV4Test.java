@@ -195,7 +195,7 @@ class CombatWorldVfxV4Test {
                 "fugu-companion:textures/vfx/glow_halo.png",
                 CombatWorldVfxRenderer.GLOW_HALO_TEX.toString());
         assertEquals(128, CombatWorldVfxRenderer.MAX_FRAME_DECAL_QUADS);
-        assertEquals(1024, CombatWorldVfxRenderer.MAX_FRAME_MESH_QUADS);
+        assertEquals(2048, CombatWorldVfxRenderer.MAX_FRAME_MESH_QUADS);
         assertEquals(96, CombatWorldVfxRenderer.MAX_FRAME_BLOOM_HALOS);
         assertEquals(18, CombatWorldVfxRenderer.MAX_FRAME_AFTERIMAGES);
 

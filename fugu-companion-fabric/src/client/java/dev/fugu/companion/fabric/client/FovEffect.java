@@ -74,8 +74,19 @@ public final class FovEffect {
                         FovClientSettings.reduceMotion());
         float scaled = FovDegrees.scale(effectiveBase, multiplier, vanillaFovEffectScale(client));
         float motionDelta = CombatMotionRuntime.get().localFovDelta(client);
-        if (motionDelta != 0f) {
-            scaled = Math.max(FovDegrees.MIN_DEGREES, Math.min(FovDegrees.MAX_DEGREES, scaled + motionDelta));
+        float hitFovDelta =
+                HitFeedbackRuntime.get()
+                        .sampleCameraImpact(
+                                System.currentTimeMillis(),
+                                FovClientSettings.reduceMotion(),
+                                settings.vfxDensity())
+                        .fovDeltaDeg();
+        float combinedDelta = motionDelta + hitFovDelta;
+        if (combinedDelta != 0f) {
+            scaled =
+                    Math.max(
+                            FovDegrees.MIN_DEGREES,
+                            Math.min(FovDegrees.MAX_DEGREES, scaled + combinedDelta));
         }
         return scaled;
     }

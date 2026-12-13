@@ -2,6 +2,12 @@ package dev.fugu.companion.fabric.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import dev.fugu.companion.client.combat.CombatClientSettings;
+import dev.fugu.companion.client.combat.CombatClientSettings.VfxDensity;
+import dev.fugu.companion.client.combat.CombatHudState;
+import dev.fugu.companion.client.combat.CombatStateSnapshot;
+import dev.fugu.companion.client.combat.motion.GroundTelegraphMath;
+import dev.fugu.companion.client.combat.motion.JobVisualProfile;
 import dev.fugu.companion.client.combat.motion.MotionTimeline.Vec3f;
 import dev.fugu.companion.client.combat.motion.MotionTimelineEvaluator.BonePose;
 import dev.fugu.companion.client.combat.motion.MotionTimelineEvaluator.EvaluatedFrame;
@@ -13,18 +19,26 @@ import dev.fugu.companion.client.combat.motion.PixelVfxMath.MeshQuad;
 import dev.fugu.companion.client.combat.motion.PixelVfxMath.ParticleSprite;
 import dev.fugu.companion.client.combat.motion.PixelVfxMath.TrailQuad;
 import dev.fugu.companion.client.combat.motion.RigPoseMapper;
+import dev.fugu.companion.client.combat.motion.SignatureVfxMath;
+import dev.fugu.companion.client.combat.motion.SignatureVfxMath.SignatureVfxResult;
+import dev.fugu.companion.fabric.client.CombatMotionRuntime.PeerCombatInfo;
 import dev.fugu.companion.fabric.client.CombatMotionRuntime.WorldVfxSample;
+import dev.fugu.companion.fabric.client.HitFeedbackRuntime.HitFlashView;
+import dev.fugu.companion.fabric.client.HitFeedbackRuntime.PopupView;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
@@ -42,12 +56,14 @@ import org.slf4j.LoggerFactory;
 public final class CombatWorldVfxRenderer {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-companion");
     public static final int MAX_FRAME_TRAIL_QUADS = 2048;
-    public static final int MAX_FRAME_PARTICLES = 1024;
+    public static final int MAX_FRAME_PARTICLES = 1536;
     public static final int MAX_FRAME_DECAL_QUADS = 128;
-    public static final int MAX_FRAME_MESH_QUADS = 1024;
+    public static final int MAX_FRAME_MESH_QUADS = 2048;
     public static final int MAX_FRAME_BLOOM_HALOS = 96;
     public static final int MAX_FRAME_AFTERIMAGES = 18;
+    public static final float PEER_VFX_ALPHA_SCALE = 0.45f;
     private static final double MAX_ACTOR_DISTANCE_SQ = 64.0 * 64.0;
+    private static final double MAX_AURA_DISTANCE_SQ = 48.0 * 48.0;
     private static final int FULLBRIGHT_LIGHT = 0x00F000F0;
     private static final float WHITE_TEXEL_U = 0.875f;
     private static final float WHITE_TEXEL_V = 0.625f;
@@ -96,7 +112,14 @@ public final class CombatWorldVfxRenderer {
 
             Path gameDir = client.gameDirectory == null ? null : client.gameDirectory.toPath();
             FovClientSettings.ensureLoaded(gameDir);
+            CombatClientSettings.get().ensureLoaded(gameDir);
             boolean reduceMotion = FovClientSettings.reduceMotion();
+            VfxDensity density = CombatClientSettings.get().vfxDensity();
+            boolean allowDecals = density != VfxDensity.LOW;
+            boolean allowMeshes = density != VfxDensity.LOW;
+            boolean allowAfterimages = !reduceMotion && density == VfxDensity.FULL;
+            boolean allowHalos = density == VfxDensity.FULL;
+            boolean trailReduce = reduceMotion || density == VfxDensity.LOW;
             float partialTick = client.getDeltaTracker().getGameTimeDeltaPartialTick(false);
             UUID localId = client.player.getUUID();
             Vec3 localPos = client.player.getPosition(partialTick);
@@ -111,7 +134,13 @@ public final class CombatWorldVfxRenderer {
             List<PositionedAfterimage> afterimages = new ArrayList<>();
             List<BloomHalo> bloomHalos = new ArrayList<>();
 
+            long nowMs = System.currentTimeMillis();
             CombatMotionRuntime runtime = CombatMotionRuntime.get();
+            CombatClientSettings settings = CombatClientSettings.get();
+            boolean showTelegraphs = settings.showRangeTelegraphs() && density != VfxDensity.LOW;
+            boolean showAuras = settings.showJobAuras() && density != VfxDensity.LOW;
+            boolean localFirstPerson = client.options.getCameraType().isFirstPerson();
+
             for (AbstractClientPlayer player : client.level.players()) {
                 if (player == null
                         || player.isRemoved()
@@ -122,163 +151,347 @@ public final class CombatWorldVfxRenderer {
                 }
                 UUID actorId = player.getUUID();
                 Vec3 pPos = player.getPosition(partialTick);
-                if (!actorId.equals(localId) && pPos.distanceToSqr(localPos) > MAX_ACTOR_DISTANCE_SQ) {
+                double distSq = pPos.distanceToSqr(localPos);
+                boolean withinActorDist = actorId.equals(localId) || distSq <= MAX_ACTOR_DISTANCE_SQ;
+                boolean withinAuraDist = actorId.equals(localId) || distSq <= MAX_AURA_DISTANCE_SQ;
+                if (!withinActorDist && !withinAuraDist) {
                     continue;
-                }
-                WorldVfxSample sample = runtime.sampleWorldVfx(actorId, localId);
-                if (sample == null || sample.clip() == null) {
-                    continue;
-                }
-
-                boolean decalsFull = bodyDecals.size() + glowDecals.size() >= MAX_FRAME_DECAL_QUADS;
-                boolean trailsFull = outerTrails.size() + coreTrails.size() >= MAX_FRAME_TRAIL_QUADS;
-                boolean meshesFull = bodyMeshes.size() + glowMeshes.size() >= MAX_FRAME_MESH_QUADS;
-                boolean particlesFull = particles.size() >= MAX_FRAME_PARTICLES;
-                boolean afterimagesFull =
-                        reduceMotion || afterimages.size() >= MAX_FRAME_AFTERIMAGES;
-                boolean halosFull = bloomHalos.size() >= MAX_FRAME_BLOOM_HALOS;
-                if (decalsFull
-                        && trailsFull
-                        && meshesFull
-                        && particlesFull
-                        && afterimagesFull
-                        && halosFull) {
-                    break;
                 }
 
                 float px = (float) pPos.x;
                 float py = (float) pPos.y;
                 float pz = (float) pPos.z;
                 float bodyYawDeg = Mth.rotLerp(partialTick, player.yBodyRotO, player.yBodyRot);
-                List<Vec3f> targetPoints = sample.targetPoints();
+                boolean isLocal = actorId.equals(localId);
+                boolean dimPeer = !isLocal && settings.peerVfxDimming();
+                float peerScale = dimPeer ? PEER_VFX_ALPHA_SCALE : 1.0f;
 
-                // 1. Ground Decals
-                if (!decalsFull) {
-                    List<DecalQuad> actorDecals =
-                            PixelVfxMath.buildGroundDecals(
-                                    sample.clip(),
-                                    sample.currentFrame(),
-                                    px,
-                                    py,
-                                    pz,
-                                    bodyYawDeg,
-                                    targetPoints,
-                                    reduceMotion);
-                    for (DecalQuad q : actorDecals) {
-                        if (bodyDecals.size() + glowDecals.size() >= MAX_FRAME_DECAL_QUADS) {
-                            break;
+                WorldVfxSample sample = withinActorDist ? runtime.sampleWorldVfx(actorId, localId) : null;
+                if (sample != null && sample.clip() != null) {
+                    boolean decalsFull =
+                            !allowDecals
+                                    || bodyDecals.size() + glowDecals.size() >= MAX_FRAME_DECAL_QUADS;
+                    boolean trailsFull =
+                            outerTrails.size() + coreTrails.size() >= MAX_FRAME_TRAIL_QUADS;
+                    boolean meshesFull =
+                            !allowMeshes
+                                    || bodyMeshes.size() + glowMeshes.size() >= MAX_FRAME_MESH_QUADS;
+                    boolean particlesFull = particles.size() >= MAX_FRAME_PARTICLES;
+                    boolean afterimagesFull =
+                            !allowAfterimages || afterimages.size() >= MAX_FRAME_AFTERIMAGES;
+                    boolean halosFull = !allowHalos || bloomHalos.size() >= MAX_FRAME_BLOOM_HALOS;
+                    List<Vec3f> targetPoints = sample.targetPoints();
+
+                    // 1. Ground Decals
+                    if (!decalsFull) {
+                        List<DecalQuad> actorDecals =
+                                PixelVfxMath.buildGroundDecals(
+                                        sample.clip(),
+                                        sample.currentFrame(),
+                                        px,
+                                        py,
+                                        pz,
+                                        bodyYawDeg,
+                                        targetPoints,
+                                        reduceMotion);
+                        if (dimPeer) {
+                            actorDecals = scaleDecalsAlpha(actorDecals, peerScale);
                         }
-                        if (q.additive()) {
-                            glowDecals.add(q);
+                        for (DecalQuad q : actorDecals) {
+                            if (bodyDecals.size() + glowDecals.size() >= MAX_FRAME_DECAL_QUADS) {
+                                break;
+                            }
+                            if (q.additive()) {
+                                glowDecals.add(q);
+                            } else {
+                                bodyDecals.add(q);
+                            }
+                        }
+                    }
+
+                    // 2. Trails
+                    if (!trailsFull) {
+                        List<TrailQuad> actorTrails =
+                                PixelVfxMath.buildTrailQuads(
+                                        sample.clip(),
+                                        sample.currentFrame(),
+                                        px,
+                                        py,
+                                        pz,
+                                        bodyYawDeg,
+                                        targetPoints,
+                                        trailReduce);
+                        if (dimPeer) {
+                            actorTrails = scaleTrailsAlpha(actorTrails, peerScale);
+                        }
+                        for (TrailQuad q : actorTrails) {
+                            if (outerTrails.size() + coreTrails.size() >= MAX_FRAME_TRAIL_QUADS) {
+                                break;
+                            }
+                            if (q.additive()) {
+                                coreTrails.add(q);
+                            } else {
+                                outerTrails.add(q);
+                            }
+                        }
+                    }
+
+                    // 3. 3D Volumetric Meshes
+                    if (!meshesFull) {
+                        List<MeshQuad> actorMeshes =
+                                PixelVfxMath.buildVolumetricMeshes(
+                                        sample.clip(),
+                                        sample.currentFrame(),
+                                        px,
+                                        py,
+                                        pz,
+                                        bodyYawDeg,
+                                        targetPoints,
+                                        reduceMotion);
+                        float meshScale = (density == VfxDensity.CLEAN ? 0.78f : 1.0f) * peerScale;
+                        if (meshScale < 0.999f) {
+                            actorMeshes = PixelVfxMath.scaleMeshQuadsAlpha(actorMeshes, meshScale);
+                        }
+                        addMeshQuadsWithCap(
+                                actorMeshes, bodyMeshes, glowMeshes, MAX_FRAME_MESH_QUADS);
+                    }
+
+                    // 3b. 6-Job AAA Signature 3D VFX
+                    if (allowMeshes) {
+                        SignatureVfxResult sig =
+                                SignatureVfxMath.buildSignatureVfx(
+                                        sample.clip(),
+                                        sample.currentFrame(),
+                                        px,
+                                        py,
+                                        pz,
+                                        bodyYawDeg,
+                                        targetPoints,
+                                        density,
+                                        reduceMotion);
+                        List<MeshQuad> sigMeshes =
+                                dimPeer
+                                        ? PixelVfxMath.scaleMeshQuadsAlpha(sig.meshes(), peerScale)
+                                        : sig.meshes();
+                        List<ParticleSprite> sigParticles =
+                                dimPeer
+                                        ? scaleParticlesAlpha(sig.particles(), peerScale)
+                                        : sig.particles();
+                        int sigQuads =
+                                addMeshQuadsWithCap(
+                                        sigMeshes,
+                                        bodyMeshes,
+                                        glowMeshes,
+                                        MAX_FRAME_MESH_QUADS);
+                        runtime.recordSignatureQuads(sigQuads);
+                        addFilteredParticlesWithCap(
+                                sigParticles, density, camPos, particles, MAX_FRAME_PARTICLES);
+                    }
+
+                    // 3c. Ground Attack-Range Telegraphs
+                    if (showTelegraphs) {
+                        List<MeshQuad> telegraphs =
+                                GroundTelegraphMath.buildGroundTelegraphs(
+                                        sample.clip(),
+                                        sample.currentFrame(),
+                                        px,
+                                        py,
+                                        pz,
+                                        bodyYawDeg,
+                                        targetPoints,
+                                        density,
+                                        reduceMotion);
+                        if (dimPeer) {
+                            telegraphs = PixelVfxMath.scaleMeshQuadsAlpha(telegraphs, peerScale);
+                        }
+                        int telQuads =
+                                addMeshQuadsWithCap(
+                                        telegraphs, bodyMeshes, glowMeshes, MAX_FRAME_MESH_QUADS);
+                        runtime.recordTelegraphQuads(telQuads);
+                    }
+
+                    // 4. Atlas & Velocity-Stretched Particles
+                    if (!particlesFull) {
+                        List<ParticleSprite> actorParticles =
+                                PixelVfxMath.buildParticles(
+                                        sample.clip(),
+                                        sample.currentFrame(),
+                                        px,
+                                        py,
+                                        pz,
+                                        bodyYawDeg,
+                                        targetPoints,
+                                        reduceMotion);
+                        if (dimPeer) {
+                            actorParticles = scaleParticlesAlpha(actorParticles, peerScale);
+                        }
+                        addFilteredParticlesWithCap(
+                                actorParticles, density, camPos, particles, MAX_FRAME_PARTICLES);
+                    }
+
+                    // 5. Afterimage Ghost Clones (Lv3)
+                    if (!afterimagesFull) {
+                        List<AfterimageGhost> actorGhosts =
+                                PixelVfxMath.buildAfterimages(
+                                        sample.clip(),
+                                        sample.currentFrame(),
+                                        bodyYawDeg,
+                                        reduceMotion);
+                        if (dimPeer) {
+                            actorGhosts = scaleAfterimagesAlpha(actorGhosts, peerScale);
+                        }
+                        for (AfterimageGhost ghost : actorGhosts) {
+                            if (afterimages.size() >= MAX_FRAME_AFTERIMAGES) {
+                                break;
+                            }
+                            afterimages.add(
+                                    new PositionedAfterimage(ghost, px, py, pz, bodyYawDeg));
+                        }
+                    }
+
+                    // 6. Soft Radial Bloom Halos (Lv4-Safe)
+                    if (!halosFull) {
+                        List<BloomHalo> actorHalos =
+                                PixelVfxMath.buildBloomHalos(
+                                        sample.clip(),
+                                        sample.currentFrame(),
+                                        px,
+                                        py,
+                                        pz,
+                                        bodyYawDeg,
+                                        targetPoints,
+                                        reduceMotion);
+                        if (dimPeer) {
+                            actorHalos = scaleHalosAlpha(actorHalos, peerScale);
+                        }
+                        int remaining = MAX_FRAME_BLOOM_HALOS - bloomHalos.size();
+                        if (actorHalos.size() <= remaining) {
+                            bloomHalos.addAll(actorHalos);
                         } else {
-                            bodyDecals.add(q);
+                            bloomHalos.addAll(actorHalos.subList(0, remaining));
                         }
                     }
                 }
 
-                // 2. Trails
-                if (!trailsFull) {
-                    List<TrailQuad> actorTrails =
-                            PixelVfxMath.buildTrailQuads(
-                                    sample.clip(),
-                                    sample.currentFrame(),
-                                    px,
-                                    py,
-                                    pz,
-                                    bodyYawDeg,
-                                    targetPoints,
-                                    reduceMotion);
-                    for (TrailQuad q : actorTrails) {
-                        if (outerTrails.size() + coreTrails.size() >= MAX_FRAME_TRAIL_QUADS) {
-                            break;
-                        }
-                        if (q.additive()) {
-                            coreTrails.add(q);
+                // 7. Job Ambient Aura & LIFE -> COMBAT Draw Burst (within 48 blocks)
+                if (withinAuraDist
+                        && showAuras
+                        && particles.size() < MAX_FRAME_PARTICLES) {
+                    if (!(isLocal && localFirstPerson)) {
+                        boolean inCombat = false;
+                        String jobId = "";
+                        int comboIndex = 0;
+                        boolean ultReady = false;
+                        if (isLocal) {
+                            String previewJob = CombatMotionRuntime.previewJobOverride();
+                            if (!previewJob.isEmpty()) {
+                                inCombat = true;
+                                jobId = previewJob;
+                            } else if (CombatHudState.get().isCombatMode()) {
+                                Optional<CombatStateSnapshot> snapOpt =
+                                        CombatHudState.get().snapshot();
+                                if (snapOpt.isPresent()) {
+                                    CombatStateSnapshot snap = snapOpt.get();
+                                    inCombat = true;
+                                    jobId = JobVisualProfile.normalizeJobId(snap.job());
+                                    comboIndex = snap.comboIndex();
+                                    for (CombatStateSnapshot.SkillSlotState slot : snap.slots()) {
+                                        if (slot.ult() && slot.ready() && slot.cdMs() <= 0L) {
+                                            ultReady = true;
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
                         } else {
-                            outerTrails.add(q);
+                            PeerCombatInfo peerInfo = runtime.resolvePeerCombatInfo(actorId, nowMs);
+                            inCombat = peerInfo.combatMode();
+                            jobId = peerInfo.jobId();
+                        }
+                        if (inCombat && !jobId.isEmpty()) {
+                            float timeSec = (player.tickCount + partialTick) / 20.0f;
+                            List<ParticleSprite> aura =
+                                    JobVisualProfile.buildJobAmbientParticles(
+                                            jobId,
+                                            timeSec,
+                                            px,
+                                            py,
+                                            pz,
+                                            bodyYawDeg,
+                                            comboIndex,
+                                            ultReady,
+                                            density,
+                                            reduceMotion);
+                            if (dimPeer) {
+                                aura = scaleParticlesAlpha(aura, peerScale);
+                            }
+                            int auraAdded =
+                                    addAuraParticlesWithCap(
+                                            aura, camPos, particles, MAX_FRAME_PARTICLES);
+                            runtime.recordAmbientParticles(auraAdded);
+
+                            float drawElapsed = runtime.drawElapsedSec(actorId, nowMs);
+                            if (drawElapsed >= 0.0f
+                                    && drawElapsed <= JobVisualProfile.DRAW_BURST_SEC) {
+                                List<ParticleSprite> burst =
+                                        JobVisualProfile.buildDrawBurstParticles(
+                                                jobId,
+                                                drawElapsed,
+                                                px,
+                                                py,
+                                                pz,
+                                                bodyYawDeg,
+                                                density,
+                                                reduceMotion);
+                                if (dimPeer) {
+                                    burst = scaleParticlesAlpha(burst, peerScale);
+                                }
+                                int burstAdded =
+                                        addAuraParticlesWithCap(
+                                                burst, camPos, particles, MAX_FRAME_PARTICLES);
+                                runtime.recordAmbientParticles(burstAdded);
+                            }
                         }
                     }
                 }
+            }
 
-                // 3. 3D Volumetric Meshes
-                if (!meshesFull) {
-                    List<MeshQuad> actorMeshes =
-                            PixelVfxMath.buildVolumetricMeshes(
-                                    sample.clip(),
-                                    sample.currentFrame(),
-                                    px,
-                                    py,
-                                    pz,
-                                    bodyYawDeg,
-                                    targetPoints,
-                                    reduceMotion);
-                    for (MeshQuad q : actorMeshes) {
-                        if (bodyMeshes.size() + glowMeshes.size() >= MAX_FRAME_MESH_QUADS) {
-                            break;
-                        }
-                        if (q.additive()) {
-                            glowMeshes.add(q);
-                        } else {
-                            bodyMeshes.add(q);
-                        }
-                    }
+            // 8. Hit-feedback spark/starburst/heal bursts & 3D directional hit flashes
+            HitFeedbackRuntime.get()
+                    .collectHitParticles(
+                            nowMs,
+                            density,
+                            reduceMotion,
+                            settings.peerVfxDimming(),
+                            particles,
+                            MAX_FRAME_PARTICLES);
+            if (allowMeshes) {
+                List<HitFlashView> hitFlashes =
+                        HitFeedbackRuntime.get().snapshotHitFlashes(nowMs, density, reduceMotion);
+                if (!hitFlashes.isEmpty()) {
+                    appendHitFlashQuads(
+                            hitFlashes,
+                            settings.peerVfxDimming(),
+                            camOri,
+                            reduceMotion,
+                            bodyMeshes,
+                            glowMeshes,
+                            MAX_FRAME_MESH_QUADS);
                 }
+            }
 
-                // 4. Atlas & Velocity-Stretched Particles
-                if (!particlesFull) {
-                    List<ParticleSprite> actorParticles =
-                            PixelVfxMath.buildParticles(
-                                    sample.clip(),
-                                    sample.currentFrame(),
-                                    px,
-                                    py,
-                                    pz,
-                                    bodyYawDeg,
-                                    targetPoints,
-                                    reduceMotion);
-                    int remaining = MAX_FRAME_PARTICLES - particles.size();
-                    if (actorParticles.size() <= remaining) {
-                        particles.addAll(actorParticles);
-                    } else {
-                        particles.addAll(actorParticles.subList(0, remaining));
-                    }
-                }
+            final double camX = camPos.x;
+            final double camY = camPos.y;
+            final double camZ = camPos.z;
+            final Quaternionf camOriCopy = new Quaternionf(camOri);
 
-                // 5. Afterimage Ghost Clones (Lv3)
-                if (!afterimagesFull) {
-                    List<AfterimageGhost> actorGhosts =
-                            PixelVfxMath.buildAfterimages(
-                                    sample.clip(),
-                                    sample.currentFrame(),
-                                    bodyYawDeg,
-                                    reduceMotion);
-                    for (AfterimageGhost ghost : actorGhosts) {
-                        if (afterimages.size() >= MAX_FRAME_AFTERIMAGES) {
-                            break;
-                        }
-                        afterimages.add(
-                                new PositionedAfterimage(ghost, px, py, pz, bodyYawDeg));
-                    }
-                }
-
-                // 6. Soft Radial Bloom Halos (Lv4-Safe)
-                if (!halosFull) {
-                    List<BloomHalo> actorHalos =
-                            PixelVfxMath.buildBloomHalos(
-                                    sample.clip(),
-                                    sample.currentFrame(),
-                                    px,
-                                    py,
-                                    pz,
-                                    bodyYawDeg,
-                                    targetPoints,
-                                    reduceMotion);
-                    int remaining = MAX_FRAME_BLOOM_HALOS - bloomHalos.size();
-                    if (actorHalos.size() <= remaining) {
-                        bloomHalos.addAll(actorHalos);
-                    } else {
-                        bloomHalos.addAll(actorHalos.subList(0, remaining));
-                    }
+            // 9. World-space Floating Damage / Crit / Heal Popups
+            if (settings.showDamagePopups() && client.font != null) {
+                List<PopupView> popups = HitFeedbackRuntime.get().snapshotPopups(nowMs);
+                if (!popups.isEmpty()) {
+                    submitDamagePopups(
+                            client.font, poseStack, collector, camX, camY, camZ, camOriCopy, popups);
+                    HitFeedbackRuntime.get().recordRenderedPopups(popups.size());
                 }
             }
 
@@ -293,11 +506,6 @@ public final class CombatWorldVfxRenderer {
                     && bloomHalos.isEmpty()) {
                 return;
             }
-
-            final double camX = camPos.x;
-            final double camY = camPos.y;
-            final double camZ = camPos.z;
-            final Quaternionf camOriCopy = new Quaternionf(camOri);
 
             // Pass 1: Ground Decals
             if (!bodyDecals.isEmpty()) {
@@ -389,6 +597,393 @@ public final class CombatWorldVfxRenderer {
                 errorLogged = true;
                 LOG.warn("CombatWorldVfxRenderer failed", t);
             }
+        }
+    }
+
+    static int scaleAlpha(int argb, float factor) {
+        float safe = Float.isFinite(factor) ? Math.max(0.0f, Math.min(1.0f, factor)) : 1.0f;
+        int oldAlpha = (argb >>> 24) & 0xFF;
+        int newAlpha = Math.max(0, Math.min(255, Math.round(oldAlpha * safe)));
+        return (newAlpha << 24) | (argb & 0x00FFFFFF);
+    }
+
+    private static List<DecalQuad> scaleDecalsAlpha(List<DecalQuad> decals, float factor) {
+        if (decals == null || decals.isEmpty() || factor >= 0.999f) {
+            return decals;
+        }
+        List<DecalQuad> out = new ArrayList<>(decals.size());
+        for (DecalQuad q : decals) {
+            if (q != null) {
+                out.add(
+                        new DecalQuad(
+                                q.v0(),
+                                q.v1(),
+                                q.v2(),
+                                q.v3(),
+                                q.u0(),
+                                q.v0Uv(),
+                                q.u1(),
+                                q.v1Uv(),
+                                scaleAlpha(q.argb(), factor),
+                                q.additive()));
+            }
+        }
+        return out;
+    }
+
+    private static List<TrailQuad> scaleTrailsAlpha(List<TrailQuad> trails, float factor) {
+        if (trails == null || trails.isEmpty() || factor >= 0.999f) {
+            return trails;
+        }
+        List<TrailQuad> out = new ArrayList<>(trails.size());
+        for (TrailQuad q : trails) {
+            if (q != null) {
+                out.add(
+                        new TrailQuad(
+                                q.v0(),
+                                q.v1(),
+                                q.v2(),
+                                q.v3(),
+                                q.u0(),
+                                q.v0Uv(),
+                                q.u1(),
+                                q.v1Uv(),
+                                scaleAlpha(q.argb(), factor),
+                                q.additive(),
+                                scaleAlpha(q.argbEnd(), factor),
+                                q.bandIndex()));
+            }
+        }
+        return out;
+    }
+
+    private static List<ParticleSprite> scaleParticlesAlpha(
+            List<ParticleSprite> sprites, float factor) {
+        if (sprites == null || sprites.isEmpty() || factor >= 0.999f) {
+            return sprites;
+        }
+        List<ParticleSprite> out = new ArrayList<>(sprites.size());
+        for (ParticleSprite p : sprites) {
+            if (p != null) {
+                out.add(
+                        new ParticleSprite(
+                                p.worldPos(),
+                                p.size(),
+                                p.rotRad(),
+                                scaleAlpha(p.argb(), factor),
+                                p.atlasIndex(),
+                                p.stretch(),
+                                p.velDir()));
+            }
+        }
+        return out;
+    }
+
+    private static List<BloomHalo> scaleHalosAlpha(List<BloomHalo> halos, float factor) {
+        if (halos == null || halos.isEmpty() || factor >= 0.999f) {
+            return halos;
+        }
+        List<BloomHalo> out = new ArrayList<>(halos.size());
+        for (BloomHalo h : halos) {
+            if (h != null) {
+                out.add(new BloomHalo(h.worldPos(), h.radius(), scaleAlpha(h.argb(), factor)));
+            }
+        }
+        return out;
+    }
+
+    private static List<AfterimageGhost> scaleAfterimagesAlpha(
+            List<AfterimageGhost> ghosts, float factor) {
+        if (ghosts == null || ghosts.isEmpty() || factor >= 0.999f) {
+            return ghosts;
+        }
+        float safe = Math.max(0.0f, Math.min(1.0f, factor));
+        List<AfterimageGhost> out = new ArrayList<>(ghosts.size());
+        for (AfterimageGhost g : ghosts) {
+            if (g != null) {
+                out.add(
+                        new AfterimageGhost(
+                                g.pose(),
+                                g.offsetX(),
+                                g.offsetY(),
+                                g.offsetZ(),
+                                g.alpha() * safe,
+                                g.rgb()));
+            }
+        }
+        return out;
+    }
+
+    private static void addSolidQuad(
+            List<MeshQuad> bodyOut,
+            List<MeshQuad> glowOut,
+            int maxTotal,
+            Vec3f v0,
+            Vec3f v1,
+            Vec3f v2,
+            Vec3f v3,
+            int argb) {
+        if (bodyOut.size() + glowOut.size() >= maxTotal) {
+            return;
+        }
+        bodyOut.add(new MeshQuad(v0, v1, v2, v3, argb, false));
+    }
+
+    private static void addAdditiveQuad(
+            List<MeshQuad> bodyOut,
+            List<MeshQuad> glowOut,
+            int maxTotal,
+            Vec3f v0,
+            Vec3f v1,
+            Vec3f v2,
+            Vec3f v3,
+            int argb) {
+        if (bodyOut.size() + glowOut.size() >= maxTotal) {
+            return;
+        }
+        glowOut.add(new MeshQuad(v0, v1, v2, v3, argb, true));
+    }
+
+    private static void appendHitFlashQuads(
+            List<HitFlashView> hitFlashes,
+            boolean peerVfxDimming,
+            Quaternionf camOri,
+            boolean reduceMotion,
+            List<MeshQuad> bodyOut,
+            List<MeshQuad> glowOut,
+            int maxTotal) {
+        Vector3f camRight = new Vector3f(1f, 0f, 0f).rotate(camOri);
+        Vector3f camUp = new Vector3f(0f, 1f, 0f).rotate(camOri);
+        int ringSegs = reduceMotion ? 8 : 12;
+
+        for (HitFlashView flash : hitFlashes) {
+            if (bodyOut.size() + glowOut.size() >= maxTotal) {
+                break;
+            }
+            float peerFactor = (flash.peer() && peerVfxDimming) ? PEER_VFX_ALPHA_SCALE : 1.0f;
+            float cx = flash.worldX();
+            float cy = flash.worldY();
+            float cz = flash.worldZ();
+            int rgb = flash.rgb() & 0x00FFFFFF;
+
+            // Razor-sharp directional slash flash (brightest in first 90ms)
+            float elapsedMs = flash.progress() * HitFeedbackRuntime.HIT_FLASH_TTL_MS;
+            float slashEnv = Math.max(0.0f, 1.0f - (elapsedMs / 90.0f));
+            if (slashEnv > 0.01f && !flash.heal()) {
+                float cosA = (float) Math.cos(flash.angleRad());
+                float sinA = (float) Math.sin(flash.angleRad());
+                float dirX = camRight.x * cosA + camUp.x * sinA;
+                float dirY = camRight.y * cosA + camUp.y * sinA;
+                float dirZ = camRight.z * cosA + camUp.z * sinA;
+                float perpX = -camRight.x * sinA + camUp.x * cosA;
+                float perpY = -camRight.y * sinA + camUp.y * cosA;
+                float perpZ = -camRight.z * sinA + camUp.z * cosA;
+
+                float halfL = flash.slashLen() * 0.5f;
+                float halfW = (flash.crit() ? 0.058f : 0.038f) * (0.40f + 0.60f * slashEnv);
+                Vec3f s0 = new Vec3f(cx - dirX * halfL, cy - dirY * halfL, cz - dirZ * halfL);
+                Vec3f s1 = new Vec3f(cx - perpX * halfW, cy - perpY * halfW, cz - perpZ * halfW);
+                Vec3f s2 = new Vec3f(cx + dirX * halfL, cy + dirY * halfL, cz + dirZ * halfL);
+                Vec3f s3 = new Vec3f(cx + perpX * halfW, cy + perpY * halfW, cz + perpZ * halfW);
+                int outerAlpha = Math.max(0, Math.min(255, Math.round(230.0f * slashEnv * peerFactor)));
+                if (outerAlpha > 2) {
+                    addSolidQuad(
+                            bodyOut,
+                            glowOut,
+                            maxTotal,
+                            s0,
+                            s1,
+                            s2,
+                            s3,
+                            (outerAlpha << 24) | rgb);
+                }
+
+                float coreL = halfL * 0.80f;
+                float coreW = halfW * 0.48f;
+                Vec3f c0 = new Vec3f(cx - dirX * coreL, cy - dirY * coreL, cz - dirZ * coreL);
+                Vec3f c1 = new Vec3f(cx - perpX * coreW, cy - perpY * coreW, cz - perpZ * coreW);
+                Vec3f c2 = new Vec3f(cx + dirX * coreL, cy + dirY * coreL, cz + dirZ * coreL);
+                Vec3f c3 = new Vec3f(cx + perpX * coreW, cy + perpY * coreW, cz + perpZ * coreW);
+                int coreAlpha = Math.max(0, Math.min(255, Math.round(245.0f * slashEnv * peerFactor)));
+                if (coreAlpha > 2) {
+                    addAdditiveQuad(
+                            bodyOut,
+                            glowOut,
+                            maxTotal,
+                            c0,
+                            c1,
+                            c2,
+                            c3,
+                            (coreAlpha << 24) | 0xFFFFFF);
+                }
+            }
+
+            // Crisp thin expanding impact ring (140ms)
+            float outerR = flash.ringRadius();
+            float thickness = (flash.crit() ? 0.052f : 0.034f) * (1.0f - 0.55f * flash.progress());
+            float innerR = Math.max(0.015f, outerR - thickness);
+            int ringAlpha = Math.max(0, Math.min(255, Math.round(205.0f * flash.alpha() * peerFactor)));
+            if (ringAlpha > 2 && outerR > innerR) {
+                int ringArgb = (ringAlpha << 24) | rgb;
+                for (int i = 0; i < ringSegs; i++) {
+                    if (bodyOut.size() + glowOut.size() >= maxTotal) {
+                        break;
+                    }
+                    double a0 = (i / (double) ringSegs) * Math.PI * 2.0;
+                    double a1 = ((i + 1) / (double) ringSegs) * Math.PI * 2.0;
+                    float c0 = (float) Math.cos(a0);
+                    float s0 = (float) Math.sin(a0);
+                    float c1 = (float) Math.cos(a1);
+                    float s1 = (float) Math.sin(a1);
+                    float ox0 = camRight.x * c0 + camUp.x * s0;
+                    float oy0 = camRight.y * c0 + camUp.y * s0;
+                    float oz0 = camRight.z * c0 + camUp.z * s0;
+                    float ox1 = camRight.x * c1 + camUp.x * s1;
+                    float oy1 = camRight.y * c1 + camUp.y * s1;
+                    float oz1 = camRight.z * c1 + camUp.z * s1;
+                    addAdditiveQuad(
+                            bodyOut,
+                            glowOut,
+                            maxTotal,
+                            new Vec3f(cx + ox0 * innerR, cy + oy0 * innerR, cz + oz0 * innerR),
+                            new Vec3f(cx + ox1 * innerR, cy + oy1 * innerR, cz + oz1 * innerR),
+                            new Vec3f(cx + ox1 * outerR, cy + oy1 * outerR, cz + oz1 * outerR),
+                            new Vec3f(cx + ox0 * outerR, cy + oy0 * outerR, cz + oz0 * outerR),
+                            ringArgb);
+                }
+            }
+        }
+    }
+
+    private static int addMeshQuadsWithCap(
+            List<MeshQuad> src,
+            List<MeshQuad> bodyOut,
+            List<MeshQuad> glowOut,
+            int maxTotal) {
+        if (src == null || src.isEmpty()) {
+            return 0;
+        }
+        int added = 0;
+        for (MeshQuad q : src) {
+            if (bodyOut.size() + glowOut.size() >= maxTotal) {
+                break;
+            }
+            if (q.additive()) {
+                glowOut.add(q);
+            } else {
+                bodyOut.add(q);
+            }
+            added++;
+        }
+        return added;
+    }
+
+    private static int addFilteredParticlesWithCap(
+            List<ParticleSprite> src,
+            VfxDensity density,
+            Vec3 camPos,
+            List<ParticleSprite> out,
+            int maxTotal) {
+        if (src == null || src.isEmpty() || out.size() >= maxTotal) {
+            return 0;
+        }
+        List<ParticleSprite> filtered =
+                PixelVfxMath.filterParticlesForDensity(
+                        src, density, (float) camPos.x, (float) camPos.y, (float) camPos.z);
+        if (filtered.isEmpty()) {
+            return 0;
+        }
+        int remaining = maxTotal - out.size();
+        int count = Math.min(remaining, filtered.size());
+        if (count == filtered.size()) {
+            out.addAll(filtered);
+        } else {
+            out.addAll(filtered.subList(0, count));
+        }
+        return count;
+    }
+
+    private static int addAuraParticlesWithCap(
+            List<ParticleSprite> src,
+            Vec3 camPos,
+            List<ParticleSprite> out,
+            int maxTotal) {
+        if (src == null || src.isEmpty() || out.size() >= maxTotal) {
+            return 0;
+        }
+        boolean finiteCam =
+                camPos != null
+                        && Double.isFinite(camPos.x)
+                        && Double.isFinite(camPos.y)
+                        && Double.isFinite(camPos.z);
+        int added = 0;
+        for (ParticleSprite p : src) {
+            if (out.size() >= maxTotal) {
+                break;
+            }
+            if (p == null) {
+                continue;
+            }
+            if (finiteCam) {
+                double dx = p.worldPos().x() - camPos.x;
+                double dy = p.worldPos().y() - camPos.y;
+                double dz = p.worldPos().z() - camPos.z;
+                if (dx * dx + dy * dy + dz * dz < 1.0) {
+                    continue;
+                }
+            }
+            out.add(p);
+            added++;
+        }
+        return added;
+    }
+
+    private static void submitDamagePopups(
+            Font font,
+            PoseStack poseStack,
+            SubmitNodeCollector collector,
+            double camX,
+            double camY,
+            double camZ,
+            Quaternionf camOri,
+            List<PopupView> popups) {
+        Vector3f camRight = new Vector3f(1f, 0f, 0f).rotate(camOri);
+        for (PopupView popup : popups) {
+            double wx = popup.worldX();
+            double wy = popup.worldY() + 0.72;
+            double wz = popup.worldZ();
+            double dx = camX - wx;
+            double dy = camY - wy;
+            double dz = camZ - wz;
+            double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            double pull = dist > 1.8 ? Math.min(0.55, dist - 1.2) : 0.0;
+            double invDist = dist > 1.0e-5 ? (1.0 / dist) : 0.0;
+            wx += dx * invDist * pull + camRight.x() * 0.62;
+            wy += dy * invDist * pull + camRight.y() * 0.62;
+            wz += dz * invDist * pull + camRight.z() * 0.62;
+
+            poseStack.pushPose();
+            poseStack.translate(wx - camX, wy - camY, wz - camZ);
+            poseStack.mulPose(camOri);
+            float textScale = 0.034f * popup.scale();
+            poseStack.scale(textScale, -textScale, textScale);
+            float x = -font.width(popup.text()) / 2.0f;
+            int alphaByte = Math.max(4, Math.min(255, Math.round(255.0f * popup.alpha())));
+            int textColor = (alphaByte << 24) | (popup.rgb() & 0x00FFFFFF);
+            int bgAlpha = Math.max(0, Math.min(185, Math.round(170.0f * popup.alpha())));
+            int bgColor = (bgAlpha << 24) | 0x080D16;
+            collector.submitText(
+                    poseStack,
+                    x,
+                    -4.0f,
+                    Component.literal(popup.text()).getVisualOrderText(),
+                    true,
+                    Font.DisplayMode.SEE_THROUGH,
+                    FULLBRIGHT_LIGHT,
+                    textColor,
+                    bgColor,
+                    0);
+            poseStack.popPose();
         }
     }
 

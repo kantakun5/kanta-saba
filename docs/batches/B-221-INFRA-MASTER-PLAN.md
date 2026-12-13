@@ -1,5 +1,7 @@
 # B-221: インフラ基盤マスター計画書策定
 
+> **監査指摘を反映した修正版**: `C:\Users\12100f\Desktop\監査\B-221-INFRA-MASTER-PLAN.md`
+
 - **作成日**: 2026-12-10
 - **状態**: **計画策定完了（実装未着手）**
 - **ブランチ / worktree**: `feat/b221-infra-master-plan` / `..\fugu-wt\wt-b221-infra-master-plan`
