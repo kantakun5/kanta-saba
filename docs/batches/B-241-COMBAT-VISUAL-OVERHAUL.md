@@ -118,3 +118,10 @@ Elevate combat feel, motion continuity, and peripheral readability without addin
 ## Out of Scope / Safety Guardrails
 - 本番サーバー（`C:\Users\12100f\Desktop\26.2 - コピー`）・`distribution/client-installer/pins.json`・`FuguGachaTickets.zip`・`secrets/`・`.env`・他 Platform サービス（`:8000`/`:8001`/`:8003`/`:8004`/`:8780`）は一切変更しない。
 - KantaLab 公開文面・JS・CSS に内部語（`B-241`・`fugu-*`・`Companion`・`Mixin`・`fugubot`・パス・ポート・モデル名）、旧バニラ参加表現、禁止 DOM/CSS（`innerHTML`・`!important`・`-gradient(`・`box-shadow`）を一切混入させない。
+
+## Phase D Verification Summary (2026-12-13) — `CLOSED PASS`
+- **Status**: **CLOSED PASS**（`main` 統合 `c26293e5`・検証 `slot-1`＆ローカル `%APPDATA%\.minecraft\mods` 配備済み・KantaLab ライブ公開済み・本番 `26.2 - コピー`/`pins.json` 完全非接触）
+- **Real-Client Animations**: 3 Animated WebPs (`01-b241-warrior-combo-hitfeel.webp` 1.78 MB / `02-b241-mage-grimoire-and-cast.webp` 1.51 MB / `03-b241-priest-sunbeams-heal.webp` 1.18 MB, all RFC 9649 VP8X `ANIM=true`) + 6 static PNGs in `docs/audits/2026-12-13-B-241-evidence-shots/`; Independent Visual QA 12/12 keyframes **PASS (`P0=0 / P1=0`)**; normal-mode `combat-b241` regression **PASS (`screenshots=11 fuguErrors=0`)**.
+- **Post-Merge Build & Tests (`main` `c26293e5`)**: **783 / 783 PASS** (`fugu-combat` 181 + `fugu-companion-client` 397 + `fugu-companion-fabric` 205; `BOT_HITS=0`, `combat_skill_icons.png` bundled).
+- **KantaLab (`mc-live-hub` / `https://knt5.com/progress/`)**: `node --check lab.js` PASS, pytest **220/220 PASS**, Independent Patrol **PASS (`P0=0 / P1=0 / P2=0`)**, standalone `:8002` restart (all other Platform PIDs unchanged), all 9 public media URLs HTTP 200 (`image/webp`×3 + `image/png`×6, `nosniff`), live Chromium Playwright E2E + Independent Visual QA **6/6 PASS (`P0=0 / P1=0`)**.
+- **Audit Report**: [2026-12-13-B-241-kantalab-verification.md](../audits/2026-12-13-B-241-kantalab-verification.md) / [KantaLab 6-shot evidence](../audits/2026-12-13-B-241-kantalab-shots/).
