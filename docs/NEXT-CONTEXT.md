@@ -17,6 +17,10 @@
 
 ## 1. いまの到達点（2026-12-13 結論）
 
+- **Fugu Block Studio Wave 1 — 共有契約・SPI・外部生成 Worker・ブロック画像配信・先行 PoC（`B-233a` CLOSED PASS・`main` 統合 `65451f66` / 実装 `b900074e`）**:
+  - `fugu-contracts`（通貨 `fugu_coin` scale=2・予算台帳・PDC 5 キー・5 チャネル `FBS1`/`FBA1`/`FBM1`/`FBC1`/`FBD1` コーデック＆再同期規約・Paper `26.2-87` 実測一致 103 ホスト物理カタログ・AST/DTO）・`fugu-core-api`（Pure Java `CustomBlockService` SPI・`PublicCatalogBlockView` 分離・アドバイザリ流通＆決済先後契約）・新設第 46 モジュール `fugu-blockgen-worker`（`127.0.0.1:8789` ループバック限定・`--work-dir` 隔離・有界並行制御＆キュー回収・決定論 32-bit ARGB ラスタ＆独自 PNG コーデック・`BlockScript v1` 静的検証・Fat JAR `FuguBlockGenWorker-0.1.0-S9.jar`）・`fugu-media-gateway`（鍵分離 `BlockTextureReadToken`・`world`/`draft` 分離 Store・先認可 72 スレッド＋30s デッドライン Handler）を実装。
+  - 4 モジュール統一テスト **270/270 PASS（`failures=0 / errors=0 / skipped=0`）**、最終 Fat JAR 実プロセス起動＆境界検証 PASS、PoC 分離証跡（PoC-1 モック契約 PASS／実 `127.0.0.1:28895/v1` 推論は未実施・別承認待ち、PoC-2 Paper `26.2-87` 全 103 ホスト `mismatches=0`、PoC-3 `AxMinions-1.0.20` 自動採掘/設置は併用無効化・誤売却防止のみ Wave 4 可）、独立パトロール Round 1〜3（モジュール分割並列＋難所 XHigh 再検査）最終 **`PASS`（`P0=0 / P1=0 / P2=0 / P3=3`）**（※ゲーム内設置・Companion UI/描画・`127.0.0.1:28895/v1` 実推論・本番配備は Wave 2〜4 対象・未実施）。
+
 - **Fugu TV Wave 1 — 純 Java コア契約・3D テレビ素材・制御動画フィクスチャ基盤（`B-234a` CLOSED PASS・`main` 統合 `e2789fb9` / 実装 `796f0c42`）**:
   - 新設第 45 モジュール `fugu-tv-core`（外部ランタイム依存 0・`:fugu-tv-core:test --rerun-tasks --no-daemon` **96/96 PASS**）へ URL 構造化（`UNVERIFIED`/`UNKNOWN` 分離）・注入 DNS/SSRF 防御（`src/test` ループバック隔離）・5 フレーム契約（`FTV1`/`FTQ1`/`FTH1`/`FTK1`/`FTC1`・共有 DTO 秘密非保持）・`B-238` 見積/不変注文照合フィクスチャ・`TvSyncClock`（単調 `stateRevision`/確認済みライフサイクル遷移）・ニコニコ `nvComment` 弾幕パーサー＆12 レーン・補助ツール台帳/固定引数・C 建て定価＆`currencyScale` 厳密換算を実装。
   - 独立共有幾何契約 JSON 駆動で 3 サイズ 12 モデル（`4×3` 2×2＝4 分割・`WALL` 非重複 4 層・`WIDE_3X2 STAND` 6 マス占有/3 マス床支持）/12 定義/4 テクスチャ＆3D プレビューを生成（0 エラー・生成設置モデル 9 件の実座標 Java 逆変換照合 PASS）、共有 `build-unified-resourcepack.ps1` 非改変の B-219 使い捨て 2 ツリー隔離統合検証 3 ケース PASS（元ツリー不変）、および共通原点 PTS 240/240・全 240 枚 6,000 セル NCC 0 不一致のオフライン制御動画実測基盤を完備。独立パトロール 2 並列再監査 **PASS（`P0=0 / P1=0`）**（※ゲーム内実機描画・音声再生・Paper 配置/購入・2 クライアント同期・外部視聴・配布・本番配備は Wave 2〜4 対象・未検証、`preview-tv-3d.png` の最終目視はユーザー確認待ち）。
