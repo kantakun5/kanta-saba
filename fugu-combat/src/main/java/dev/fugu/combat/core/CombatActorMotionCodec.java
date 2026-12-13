@@ -8,6 +8,7 @@ import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -27,8 +28,10 @@ public final class CombatActorMotionCodec {
     public static final int MAGIC = 0x46434131; // FCA1
     public static final byte VERSION = 1;
     public static final byte VERSION_V2 = 2;
+    public static final byte VERSION_V3 = 3;
     public static final int MAX_TARGETS = 6;
     public static final int TARGET_POINT_BYTES = 12;
+    public static final int V3_HIT_FEEDBACK_BYTES = 42;
     public static final int MAX_PACKET_BYTES = 256;
     public static final int MIN_FRAME_BYTES = 4 + 1 + 1 + 8 + 8 + 2 + 4 + 2;
     public static final int MAX_MOTION_ID_BYTES = MAX_PACKET_BYTES - MIN_FRAME_BYTES;
@@ -37,6 +40,13 @@ public final class CombatActorMotionCodec {
     public static final float MAX_SPEED = 3.0f;
     public static final int MIN_HITSTOP_FRAMES = 0;
     public static final int MAX_HITSTOP_FRAMES = 12;
+    public static final float MIN_HIT_DAMAGE = 0.0f;
+    public static final float MAX_HIT_DAMAGE = 999_999.0f;
+
+    public static final int FLAG_CRIT = 0x0001;
+    public static final int FLAG_BACKSTAB = 0x0002;
+    public static final int FLAG_REACTION = 0x0004;
+    public static final int FLAG_HEAL = 0x0008;
 
     private CombatActorMotionCodec() {}
 
@@ -44,7 +54,26 @@ public final class CombatActorMotionCodec {
     public enum ActorMotionOp {
         PLAY,
         STOP,
-        HITSTOP
+        HITSTOP,
+        HIT_FEEDBACK
+    }
+
+    /** Compact hit-feedback payload carried by {@code FCA1} v3 {@code HIT_FEEDBACK} frames. */
+    public record HitFeedback(float damage, int flags, float hitX, float hitY, float hitZ) {
+        public HitFeedback {
+            if (!Float.isFinite(hitX) || !Float.isFinite(hitY) || !Float.isFinite(hitZ)) {
+                throw new IllegalArgumentException(
+                        "HitFeedback coordinates must be finite: ("
+                                + hitX
+                                + ", "
+                                + hitY
+                                + ", "
+                                + hitZ
+                                + ")");
+            }
+            damage = clampHitDamage(damage);
+            flags = flags & 0xFFFF;
+        }
     }
 
     /** Finite world-space target or chain point attached to an {@code FCA1} v2 PLAY frame. */
@@ -63,7 +92,8 @@ public final class CombatActorMotionCodec {
             String motionId,
             float speed,
             int hitstopFrames,
-            List<TargetPoint> targets) {
+            List<TargetPoint> targets,
+            HitFeedback hitFeedback) {
         public ActorMotionPacket {
             Objects.requireNonNull(op, "op");
             Objects.requireNonNull(actorId, "actorId");
@@ -71,34 +101,50 @@ public final class CombatActorMotionCodec {
             validateMotionIdForOp(op, motionId);
             speed = clampSpeed(speed);
             hitstopFrames = clampHitstopFrames(hitstopFrames);
-            if (targets == null || targets.isEmpty()) {
+            if (op == ActorMotionOp.HIT_FEEDBACK) {
+                Objects.requireNonNull(hitFeedback, "hitFeedback");
                 targets = List.of();
             } else {
-                if (targets.size() > MAX_TARGETS) {
-                    throw new IllegalArgumentException(
-                            "Actor motion targets exceed max ("
-                                    + MAX_TARGETS
-                                    + "): "
-                                    + targets.size());
-                }
-                for (TargetPoint point : targets) {
-                    if (point == null) {
-                        throw new IllegalArgumentException("TargetPoint must not be null");
+                hitFeedback = null;
+                if (targets == null || targets.isEmpty()) {
+                    targets = List.of();
+                } else {
+                    if (targets.size() > MAX_TARGETS) {
+                        throw new IllegalArgumentException(
+                                "Actor motion targets exceed max ("
+                                        + MAX_TARGETS
+                                        + "): "
+                                        + targets.size());
                     }
+                    for (TargetPoint point : targets) {
+                        if (point == null) {
+                            throw new IllegalArgumentException("TargetPoint must not be null");
+                        }
+                    }
+                    targets = List.copyOf(targets);
                 }
-                targets = List.copyOf(targets);
             }
         }
 
         public ActorMotionPacket(
                 ActorMotionOp op, UUID actorId, String motionId, float speed, int hitstopFrames) {
-            this(op, actorId, motionId, speed, hitstopFrames, List.of());
+            this(op, actorId, motionId, speed, hitstopFrames, List.of(), null);
+        }
+
+        public ActorMotionPacket(
+                ActorMotionOp op,
+                UUID actorId,
+                String motionId,
+                float speed,
+                int hitstopFrames,
+                List<TargetPoint> targets) {
+            this(op, actorId, motionId, speed, hitstopFrames, targets, null);
         }
 
         public static ActorMotionPacket play(
                 UUID actorId, String motionId, float speed, int hitstopFrames) {
             return new ActorMotionPacket(
-                    ActorMotionOp.PLAY, actorId, motionId, speed, hitstopFrames, List.of());
+                    ActorMotionOp.PLAY, actorId, motionId, speed, hitstopFrames, List.of(), null);
         }
 
         public static ActorMotionPacket playTargeted(
@@ -108,16 +154,29 @@ public final class CombatActorMotionCodec {
                 int hitstopFrames,
                 List<TargetPoint> targets) {
             return new ActorMotionPacket(
-                    ActorMotionOp.PLAY, actorId, motionId, speed, hitstopFrames, targets);
+                    ActorMotionOp.PLAY, actorId, motionId, speed, hitstopFrames, targets, null);
         }
 
         public static ActorMotionPacket stop(UUID actorId) {
-            return new ActorMotionPacket(ActorMotionOp.STOP, actorId, "", 1.0f, 0, List.of());
+            return new ActorMotionPacket(
+                    ActorMotionOp.STOP, actorId, "", 1.0f, 0, List.of(), null);
         }
 
         public static ActorMotionPacket hitstop(UUID actorId, int hitstopFrames) {
             return new ActorMotionPacket(
-                    ActorMotionOp.HITSTOP, actorId, "", 1.0f, hitstopFrames, List.of());
+                    ActorMotionOp.HITSTOP, actorId, "", 1.0f, hitstopFrames, List.of(), null);
+        }
+
+        public static ActorMotionPacket hitFeedback(
+                UUID actorId, float damage, int flags, float hitX, float hitY, float hitZ) {
+            return new ActorMotionPacket(
+                    ActorMotionOp.HIT_FEEDBACK,
+                    actorId,
+                    "",
+                    1.0f,
+                    0,
+                    List.of(),
+                    new HitFeedback(damage, flags, hitX, hitY, hitZ));
         }
     }
 
@@ -143,6 +202,88 @@ public final class CombatActorMotionCodec {
         return ActorMotionPacket.hitstop(actorId, hitstopFrames);
     }
 
+    public static ActorMotionPacket hitFeedback(
+            UUID actorId, float damage, int flags, float hitX, float hitY, float hitZ) {
+        return ActorMotionPacket.hitFeedback(actorId, damage, flags, hitX, hitY, hitZ);
+    }
+
+    public static int packFlags(
+            boolean crit,
+            boolean backstab,
+            boolean reaction,
+            boolean heal,
+            String jobId,
+            String elementId) {
+        int flags = 0;
+        if (crit) {
+            flags |= FLAG_CRIT;
+        }
+        if (backstab) {
+            flags |= FLAG_BACKSTAB;
+        }
+        if (reaction) {
+            flags |= FLAG_REACTION;
+        }
+        if (heal) {
+            flags |= FLAG_HEAL;
+        }
+        flags |= (jobOrdinal(jobId) & 0x0F) << 4;
+        flags |= (elementOrdinal(elementId) & 0x0F) << 8;
+        return flags & 0xFFFF;
+    }
+
+    public static int jobOrdinal(String jobId) {
+        if (jobId == null || jobId.isBlank()) {
+            return 0;
+        }
+        return switch (jobId.trim().toLowerCase(Locale.ROOT)) {
+            case "warrior" -> 1;
+            case "assassin" -> 2;
+            case "hunter" -> 3;
+            case "mage" -> 4;
+            case "priest" -> 5;
+            case "necromancer" -> 6;
+            default -> 0;
+        };
+    }
+
+    public static int elementOrdinal(String elementId) {
+        if (elementId == null || elementId.isBlank()) {
+            return 0;
+        }
+        return switch (elementId.trim().toLowerCase(Locale.ROOT)) {
+            case "fire" -> 1;
+            case "ice" -> 2;
+            case "lightning" -> 3;
+            case "poison", "nature" -> 4;
+            case "holy", "light" -> 5;
+            case "shadow", "dark" -> 6;
+            case "wind" -> 7;
+            default -> 0;
+        };
+    }
+
+    public static String elementIdFor(ElementType element) {
+        if (element == null) {
+            return "";
+        }
+        return switch (element) {
+            case FIRE -> "fire";
+            case ICE -> "ice";
+            case LIGHTNING -> "lightning";
+            case NATURE -> "poison";
+            case LIGHT -> "holy";
+            case DARK -> "shadow";
+        };
+    }
+
+    public static float clampHitDamage(float damage) {
+        if (!Float.isFinite(damage)) {
+            return MIN_HIT_DAMAGE;
+        }
+        return Math.max(MIN_HIT_DAMAGE, Math.min(MAX_HIT_DAMAGE, damage));
+    }
+
     public static float clampSpeed(float speed) {
         if (!Float.isFinite(speed)) {
             return 1.0f;
@@ -160,6 +301,27 @@ public final class CombatActorMotionCodec {
         }
         Objects.requireNonNull(packet.op(), "op");
         Objects.requireNonNull(packet.actorId(), "actorId");
+        if (packet.op() == ActorMotionOp.HIT_FEEDBACK) {
+            HitFeedback hf = packet.hitFeedback();
+            if (hf == null) {
+                throw new IllegalArgumentException("HIT_FEEDBACK packet missing hitFeedback payload");
+            }
+            ByteBuffer buf =
+                    ByteBuffer.allocate(V3_HIT_FEEDBACK_BYTES).order(ByteOrder.BIG_ENDIAN);
+            buf.putInt(MAGIC);
+            buf.put(VERSION_V3);
+            buf.put((byte) ActorMotionOp.HIT_FEEDBACK.ordinal());
+            buf.putLong(packet.actorId().getMostSignificantBits());
+            buf.putLong(packet.actorId().getLeastSignificantBits());
+            buf.putShort((short) 0);
+            buf.putFloat(clampHitDamage(hf.damage()));
+            buf.putShort((short) (hf.flags() & 0xFFFF));
+            buf.putFloat(hf.hitX());
+            buf.putFloat(hf.hitY());
+            buf.putFloat(hf.hitZ());
+            return buf.array();
+        }
+
         String motionId = packet.motionId() == null ? "" : packet.motionId();
         validateMotionIdForOp(packet.op(), motionId);
 
@@ -226,7 +388,7 @@ public final class CombatActorMotionCodec {
                     "Invalid actor motion magic: 0x" + Integer.toHexString(magic));
         }
         byte version = buf.get();
-        if (version != VERSION && version != VERSION_V2) {
+        if (version != VERSION && version != VERSION_V2 && version != VERSION_V3) {
             throw new IllegalArgumentException(
                     "Unsupported actor motion version: " + Byte.toUnsignedInt(version));
         }
@@ -237,6 +399,41 @@ public final class CombatActorMotionCodec {
         }
         ActorMotionOp op = ops[opOrdinal];
         UUID actorId = new UUID(buf.getLong(), buf.getLong());
+
+        if (version == VERSION_V3) {
+            if (op != ActorMotionOp.HIT_FEEDBACK) {
+                throw new IllegalArgumentException(
+                        "v3 actor motion frame is only valid for HIT_FEEDBACK op: " + op);
+            }
+            if (payload.length != V3_HIT_FEEDBACK_BYTES) {
+                throw new IllegalArgumentException(
+                        "Invalid v3 HIT_FEEDBACK payload length: " + payload.length);
+            }
+            int motionIdLen = Short.toUnsignedInt(buf.getShort());
+            if (motionIdLen != 0) {
+                throw new IllegalArgumentException(
+                        "v3 HIT_FEEDBACK requires motionIdLen=0, got: " + motionIdLen);
+            }
+            float rawDamage = buf.getFloat();
+            if (!Float.isFinite(rawDamage)) {
+                throw new IllegalArgumentException(
+                        "v3 HIT_FEEDBACK damage must be finite: " + rawDamage);
+            }
+            int flags = Short.toUnsignedInt(buf.getShort());
+            float hitX = buf.getFloat();
+            float hitY = buf.getFloat();
+            float hitZ = buf.getFloat();
+            if (buf.hasRemaining()) {
+                throw new IllegalArgumentException(
+                        "Unexpected trailing bytes in v3 actor motion payload: " + buf.remaining());
+            }
+            return ActorMotionPacket.hitFeedback(actorId, rawDamage, flags, hitX, hitY, hitZ);
+        }
+
+        if (op == ActorMotionOp.HIT_FEEDBACK) {
+            throw new IllegalArgumentException(
+                    "HIT_FEEDBACK op requires v3 actor motion frame");
+        }
 
         int utf8Len = Short.toUnsignedInt(buf.getShort());
         if (utf8Len > MAX_MOTION_ID_BYTES || buf.remaining() < utf8Len + 4 + 2) {
@@ -314,6 +511,10 @@ public final class CombatActorMotionCodec {
         if (op == ActorMotionOp.PLAY) {
             if (!CombatMotionCodec.isValidMotionId(motionId)) {
                 throw new IllegalArgumentException("Invalid motionId for PLAY: " + motionId);
+            }
+        } else if (op == ActorMotionOp.HIT_FEEDBACK) {
+            if (!motionId.isEmpty()) {
+                throw new IllegalArgumentException("HIT_FEEDBACK motionId must be empty");
             }
         } else if (!motionId.isEmpty() && !CombatMotionCodec.isValidMotionId(motionId)) {
             throw new IllegalArgumentException("Invalid motionId: " + motionId);

@@ -211,7 +211,9 @@ final class MageSkillExecutor {
                     hitAny = true;
                 }
             }
-            splashCenter.getWorld().spawnParticle(Particle.EXPLOSION, splashCenter.add(0, 1, 0), 2, 0.4, 0.4, 0.4, 0);
+            Location burstLoc = splashCenter.add(0, 1, 0);
+            burstLoc.getWorld().spawnParticle(Particle.SMALL_FLAME, burstLoc, 10, 0.45, 0.35, 0.45, 0.05);
+            burstLoc.getWorld().spawnParticle(Particle.LAVA, burstLoc, 5, 0.35, 0.3, 0.35, 0.06);
         }
         player.sendActionBar(Component.text(comboEnhanced ? "魔導貫通閃（連携）！" : "魔導貫通弾！", NamedTextColor.AQUA));
         return new SkillService.HeavyAttackOutcome(hits, hitAny);
@@ -238,8 +240,9 @@ final class MageSkillExecutor {
                 target.setFireTicks(Math.max(target.getFireTicks(), fireTicks));
             }
         }
-        impact.getWorld().spawnParticle(Particle.EXPLOSION, impact, 4, 0.5, 0.4, 0.5, 0);
-        impact.getWorld().spawnParticle(Particle.FLAME, impact, 24, radius * 0.4, 0.4, radius * 0.4, 0.05);
+        impact.getWorld().spawnParticle(Particle.LAVA, impact, 8, 0.45, 0.35, 0.45, 0.08);
+        impact.getWorld().spawnParticle(Particle.SMALL_FLAME, impact, 14, 0.55, 0.35, 0.55, 0.05);
+        impact.getWorld().spawnParticle(Particle.FLAME, impact, 14, radius * 0.4, 0.4, radius * 0.4, 0.05);
         impact.getWorld().playSound(impact, Sound.ENTITY_GENERIC_EXPLODE, 0.9f, 1.05f);
 
         if (evolved || tier >= 3) {
@@ -525,7 +528,9 @@ final class MageSkillExecutor {
                                 }
                                 pullAndBlast(player, center, radius + (darkBurst ? 0.8 : 0.0), base, followMult, slowTicks, item, stats);
                                 if (darkBurst) {
-                                    center.getWorld().spawnParticle(Particle.EXPLOSION, center.clone().add(0, 1, 0), 4, 0.6, 0.5, 0.6, 0);
+                                    Location burstLoc = center.clone().add(0, 1, 0);
+                                    center.getWorld().spawnParticle(Particle.REVERSE_PORTAL, burstLoc, 16, 0.6, 0.5, 0.6, 0.08);
+                                    center.getWorld().spawnParticle(Particle.WITCH, burstLoc, 12, 0.55, 0.45, 0.55, 0.05);
                                     center.getWorld().playSound(center, Sound.ENTITY_GENERIC_EXPLODE, 0.9f, 0.7f);
                                 }
                             },
@@ -603,7 +608,9 @@ final class MageSkillExecutor {
                                             case LIGHTNING -> Particle.ELECTRIC_SPARK;
                                             default -> Particle.FLAME;
                                         };
-                                world.spawnParticle(Particle.EXPLOSION_EMITTER, center.clone().add(0, 1, 0), 1);
+                                Location burstLoc = center.clone().add(0, 1, 0);
+                                world.spawnParticle(Particle.LAVA, burstLoc, 12, 0.8, 0.6, 0.8, 0.1);
+                                world.spawnParticle(Particle.SMALL_FLAME, burstLoc, 18, 1.0, 0.6, 1.0, 0.06);
                                 world.spawnParticle(elemParticle, center.clone().add(0, 1.5, 0), 36, radius * 0.45, 1.2, radius * 0.45, 0.08);
                                 world.playSound(center, Sound.ENTITY_GENERIC_EXPLODE, 1.0f, 0.85f + waveIndex * 0.1f);
                                 if (tier >= 3 && waveIndex == waves - 1 && kills[0] > 0) {

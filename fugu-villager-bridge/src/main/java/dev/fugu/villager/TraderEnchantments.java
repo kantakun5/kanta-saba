@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.block.Container;
@@ -49,6 +50,7 @@ final class TraderEnchantments {
                             + ":"
                             + EnchantBridgeContract.TRADER_BOUGHT_KEY);
 
+    private static final String COOKING_NAMESPACE = "fugu_cooking";
     private static final NamespacedKey FUGU_POTION_KIND = NamespacedKey.fromString("fugupotions:kind");
     private static final NamespacedKey FUGU_ALCHEMY_CAULDRON =
             NamespacedKey.fromString("fugu_potions:alchemy_cauldron");
@@ -167,7 +169,26 @@ final class TraderEnchantments {
         if (RAID_KEY_TIER != null && pdc.has(RAID_KEY_TIER)) {
             return true;
         }
+        if (hasCookingPdc(pdc)) {
+            return true;
+        }
         return !bagServiceAvailable && FUGU_BAG_INSTANCE != null && pdc.has(FUGU_BAG_INSTANCE);
+    }
+
+    private static boolean hasCookingPdc(PersistentDataContainerView pdc) {
+        if (pdc == null) {
+            return false;
+        }
+        Set<NamespacedKey> keys = pdc.getKeys();
+        if (keys == null) {
+            return false;
+        }
+        for (NamespacedKey key : keys) {
+            if (key != null && COOKING_NAMESPACE.equalsIgnoreCase(key.getNamespace())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     static boolean hasAnyRaidArtifactPdc(ItemStack stack) {

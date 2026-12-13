@@ -1,0 +1,117 @@
+﻿To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.5.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :fugu-companion-fabric
+Fabric Loom: 1.17.19
+
+> Task :fugu-contracts:compileJava
+> Task :fugu-core-api:compileJava
+> Task :fugu-cooking:compileJava
+> Task :fugu-cooking:processResources
+> Task :fugu-cooking:classes
+> Task :fugu-cooking:jar
+> Task :fugu-contracts:processResources NO-SOURCE
+> Task :fugu-contracts:classes
+> Task :fugu-contracts:jar
+> Task :fugu-cooking:compileTestJava
+> Task :fugu-cooking:processTestResources NO-SOURCE
+> Task :fugu-cooking:testClasses
+> Task :fugu-core-api:processResources NO-SOURCE
+> Task :fugu-core-api:classes
+> Task :fugu-core-api:jar
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.sqlite.SQLiteJDBCLoader in an unnamed module (file:/C:/gradle-home-fugu/caches/modules-2/files-2.1/org.xerial/sqlite-jdbc/3.50.3.0/220f0cdfe9c5b97926a417fa11848ce8817d2135/sqlite-jdbc-3.50.3.0.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+System.Management.Automation.RemoteException
+> Task :fugu-cooking:test
+> Task :fugu-companion-bridge:compileJava
+> Task :fugu-companion-client:compileJava
+> Task :fugu-companion-client:processResources
+> Task :fugu-companion-client:classes
+> Task :fugu-companion-client:jar
+> Task :fugu-companion-bridge:processResources NO-SOURCE
+> Task :fugu-companion-bridge:classes
+> Task :fugu-companion-bridge:jar
+> Task :fugu-companion-client:compileTestJava
+> Task :fugu-companion-client:processTestResources NO-SOURCE
+> Task :fugu-companion-client:testClasses
+> Task :fugu-companion-client:test
+
+> Task :fugu-command-hub:compileJava
+
+繝弱・繝・ C:\fugu-wt\wt-b240-cooking-ui-and-visual\fugu-command-hub\src\main\java\dev\fugu\hub\MailboxIcons.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+> Task :fugu-command-hub:processResources
+> Task :fugu-command-hub:classes
+> Task :fugu-command-hub:jar
+> Task :fugu-command-hub:compileTestJava
+> Task :fugu-command-hub:processTestResources NO-SOURCE
+> Task :fugu-command-hub:testClasses
+> Task :fugu-command-hub:test
+
+> Task :fugu-bags:compileJava
+繝弱・繝・ C:\fugu-wt\wt-b240-cooking-ui-and-visual\fugu-bags\src\main\java\dev\fugu\bags\BagItems.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-potions:compileJava
+C:\fugu-wt\wt-b240-cooking-ui-and-visual\fugu-potions\src\main\java\dev\fugu\potions\alchemy\AlchemyCauldronManager.java:268: 隴ｦ蜻・ [removal] ItemMeta縺ｮhasLocalizedName()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                meta.hasLocalizedName(),
+                    ^
+C:\fugu-wt\wt-b240-cooking-ui-and-visual\fugu-potions\src\main\java\dev\fugu\potions\alchemy\AlchemyCauldronManager.java:292: 隴ｦ蜻・ [removal] PotionMeta縺ｮhasCustomName()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        return !meta.hasCustomName()
+                    ^
+C:\fugu-wt\wt-b240-cooking-ui-and-visual\fugu-potions\src\main\java\dev\fugu\potions\alchemy\AlchemyCauldronManager.java:294: 隴ｦ蜻・ [removal] ItemMeta縺ｮhasLocalizedName()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                && !meta.hasLocalizedName()
+                        ^
+C:\fugu-wt\wt-b240-cooking-ui-and-visual\fugu-potions\src\main\java\dev\fugu\potions\alchemy\AlchemyCauldronManager.java:1942: 隴ｦ蜻・ [removal] ItemMeta縺ｮhasLocalizedName()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                        && !meta.hasLocalizedName()
+                                ^
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+隴ｦ蜻・蛟・
+
+> Task :fugu-villager-bridge:compileJava
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-villager-bridge:processResources
+> Task :fugu-villager-bridge:classes
+> Task :fugu-villager-bridge:jar
+> Task :fugu-villager-bridge:compileTestJava
+> Task :fugu-villager-bridge:processTestResources NO-SOURCE
+> Task :fugu-villager-bridge:testClasses
+> Task :fugu-villager-bridge:test
+> Task :fugu-jukebox-core:compileJava
+> Task :fugu-companion-fabric:compileJava
+> Task :fugu-companion-fabric:processResources
+> Task :fugu-companion-fabric:classes
+> Task :fugu-companion-fabric:compileClientJava
+> Task :fugu-companion-fabric:processClientResources
+> Task :fugu-jukebox-core:processResources NO-SOURCE
+> Task :fugu-jukebox-core:classes
+> Task :fugu-jukebox-core:jar
+> Task :fugu-companion-fabric:clientClasses
+> Task :fugu-companion-fabric:processIncludeJars
+> Task :fugu-companion-fabric:jar
+> Task :fugu-companion-fabric:compileTestJava
+> Task :fugu-companion-fabric:processTestResources NO-SOURCE
+> Task :fugu-companion-fabric:testClasses
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.joml.MemUtil$MemUtilUnsafe (file:/C:/gradle-home-fugu/caches/modules-2/files-2.1/org.joml/joml/1.10.8/fc0a71dad90a2cf41d82a76156a0e700af8e4f8d/joml-1.10.8.jar)
+WARNING: Please consider reporting this to the maintainers of class org.joml.MemUtil$MemUtilUnsafe
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+> Task :fugu-companion-fabric:test
+
+> Task :fugu-companion-fabric:compileClientBotJava
+繝弱・繝・ C:\fugu-wt\wt-b240-cooking-ui-and-visual\fugu-companion-fabric\src\clientBot\java\dev\fugu\companion\bot\FishingUiBotScenario.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+[Incubating] Problems report is available at: file:///C:/fugu-wt/wt-b240-cooking-ui-and-visual/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 1m 3s
+39 actionable tasks: 39 executed
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.5.1/userguide/configuration_cache_enabling.html
+GRADLE_EXIT=0
+XML fugu-cooking dir=wt-b240-cooking-ui-and-v-71bd5dfb suites=20 tests=206 fail=0 err=0 skip=0
+XML fugu-companion-client dir=wt-b240-cooking-ui-and-v-71bd5dfb suites=86 tests=414 fail=0 err=0 skip=0
+XML fugu-command-hub dir=wt-b240-cooking-ui-and-v-71bd5dfb suites=13 tests=68 fail=0 err=0 skip=0
+XML fugu-villager-bridge dir=wt-b240-cooking-ui-and-v-71bd5dfb suites=21 tests=113 fail=0 err=0 skip=0
+XML fugu-companion-fabric dir=wt-b240-cooking-ui-and-v-71bd5dfb suites=40 tests=203 fail=0 err=0 skip=0
+TOTAL suites=180 tests=1004 fail=0 err=0 skip=0

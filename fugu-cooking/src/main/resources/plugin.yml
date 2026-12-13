@@ -1,0 +1,25 @@
+name: FuguCooking
+version: "${version}"
+main: dev.fugu.cooking.FuguCookingPlugin
+description: Gourmet cooking, cauldron/skillet minigames, AI recipes, crops, and shared feasts
+api-version: "1.21"
+authors:
+  - Fugu
+depend:
+  - FuguCore
+commands:
+  cook:
+    description: グルメ料理・図鑑・AI創作・ショップ
+    aliases:
+      - cooking
+      - ryori
+    usage: /cook [classic|studio|art|dex|ai|recipes|shop|rank|chef|feast|toggle|help] [admin visual-status|visual-test|visual-seed-png]
+    permission: fugu.cooking.use
+    permission-message: 権限がありません
+permissions:
+  fugu.cooking.use:
+    description: 料理・農業・大皿・図鑑を利用する
+    default: true
+  fugu.cooking.admin:
+    description: 料理システム管理コマンド
+    default: op

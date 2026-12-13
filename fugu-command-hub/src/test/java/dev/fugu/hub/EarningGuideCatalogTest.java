@@ -74,6 +74,89 @@ class EarningGuideCatalogTest {
     }
 
     @Test
+    void cookingCardsReflectB185V2WithoutLegacyReward() {
+        // Legacy v1 reward must never be advertised (split literal avoids a false grep hit).
+        String legacyReward = "34" + "," + "000";
+
+        Card mid =
+                EarningGuideCatalog.cardsFor(Tab.MID).stream()
+                        .filter(c -> "cook".equals(c.command()))
+                        .findFirst()
+                        .orElseThrow();
+        assertEquals("CAMPFIRE", mid.material());
+        assertEquals("バフ飯＆大皿団らんで作業効率UP", mid.title());
+        assertEquals("FuguCooking", mid.plugin());
+        String midLines = String.join(" ", mid.lines());
+        assertTrue(midLines.contains("40種"));
+        assertTrue(midLines.contains("6大調理器具"));
+        assertTrue(midLines.contains("2人以上"));
+        assertTrue(midLines.contains("バフ飯"));
+
+        Card daily =
+                EarningGuideCatalog.cardsFor(Tab.DAILY).stream()
+                        .filter(c -> "cook".equals(c.command()))
+                        .findFirst()
+                        .orElseThrow();
+        assertEquals("COOKED_BEEF", daily.material());
+        assertEquals("STEP 7：本日のまかない＆シェフ手帳", daily.title());
+        assertEquals("FuguCooking", daily.plugin());
+        String dailyLines = String.join(" ", daily.lines());
+        assertTrue(dailyLines.contains("02:00"));
+        assertTrue(dailyLines.contains("料理XP 2倍"));
+        assertTrue(dailyLines.contains("シェフ手帳4軸"));
+        assertTrue(dailyLines.contains("称号＆調味料"));
+
+        Card spend =
+                EarningGuideCatalog.cardsFor(Tab.SPEND).stream()
+                        .filter(c -> "cook shop".equals(c.command()))
+                        .findFirst()
+                        .orElseThrow();
+        assertEquals("IRON_SHOVEL", spend.material());
+        assertEquals("グルメ料理の器具＆調味料＆AI創作", spend.title());
+        assertEquals("FuguCooking", spend.plugin());
+        String spendLines = String.join(" ", spend.lines());
+        assertTrue(spendLines.contains("設置型5器具"));
+        assertTrue(spendLines.contains("400〜800C"));
+        assertTrue(spendLines.contains("調味料3種"));
+        assertTrue(spendLines.contains("100〜500C"));
+        assertTrue(spendLines.contains("30回"));
+        assertTrue(spendLines.contains("100C/回"));
+
+        for (Tab tab : Tab.values()) {
+            for (Card card : EarningGuideCatalog.cardsFor(tab)) {
+                String joined = card.title() + " " + String.join(" ", card.lines());
+                assertFalse(joined.contains(legacyReward), "legacy reward leaked: " + card.title());
+            }
+        }
+    }
+
+    @Test
+    void spendCardsStayInInnerColumnsWithoutDuplicates() {
+        // B-240 A2 P2-6: the cooking card used to sit on the right-edge column (slot 35,
+        // col 8) while every other card uses inner columns 1-7 (slot % 9).
+        List<Card> spend = EarningGuideCatalog.cardsFor(Tab.SPEND);
+        assertFalse(spend.isEmpty());
+        Set<Integer> slots = new HashSet<>();
+        for (Card card : spend) {
+            int col = card.slot() % 9;
+            assertTrue(
+                    col >= 1 && col <= 7,
+                    "SPEND card outside inner columns 1-7: slot="
+                            + card.slot()
+                            + " ("
+                            + card.title()
+                            + ")");
+            assertTrue(slots.add(card.slot()), "duplicate SPEND card slot: " + card.slot());
+        }
+        Card cooking =
+                spend.stream()
+                        .filter(c -> "cook shop".equals(c.command()))
+                        .findFirst()
+                        .orElseThrow();
+        assertEquals(37, cooking.slot());
+    }
+
+    @Test
     void pluginYmlRegistersKasegiCommandWithoutForbiddenKeywords() throws Exception {
         String yml = Files.readString(Path.of("src/main/resources/plugin.yml"));
         assertTrue(yml.contains("kasegi:"));

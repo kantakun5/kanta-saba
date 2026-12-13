@@ -454,6 +454,7 @@ if (-not $SkipBuild) {
     $buildTasks += ":fugu-jukebox:jar"
     $buildTasks += ":fugu-lounge:jar"
     $buildTasks += ":fugu-fishing:jar"
+    $buildTasks += ":fugu-cooking:jar"
   }
   if ($StageS9) {
     $buildTasks += ":fugu-media-bridge:jar"
@@ -834,7 +835,8 @@ if ($StageNext) {
     @{ Module = "fugu-raid"; Name = "FuguRaid.jar"; Pattern = "FuguRaid*.jar" },
     @{ Module = "fugu-jukebox"; Name = "FuguJukebox.jar"; Pattern = "FuguJukebox*.jar" },
     @{ Module = "fugu-lounge"; Name = "FuguLounge.jar"; Pattern = "FuguLounge*.jar" },
-    @{ Module = "fugu-fishing"; Name = "FuguFishing.jar"; Pattern = "FuguFishing*.jar" }
+    @{ Module = "fugu-fishing"; Name = "FuguFishing.jar"; Pattern = "FuguFishing*.jar" },
+    @{ Module = "fugu-cooking"; Name = "FuguCooking.jar"; Pattern = "FuguCooking*.jar" }
   )
   foreach ($entry in $nextJars) {
     $jar = Get-ChildItem "$BuildRoot\$($entry.Module)\libs\$($entry.Pattern)" -ErrorAction SilentlyContinue |
@@ -884,6 +886,14 @@ if ($StageNext) {
     Write-Host "Staged resourcepacks/FuguLounge3D.zip (FuguLounge auto-hosts on resource-pack.http-port)"
   } else {
     Write-Host "WARN: FuguLounge3D.zip missing — run build-lounge-resourcepack.ps1"
+  }
+  & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "build-cooking-resourcepack.ps1")
+  $CookingRpZip = Join-Path $Root "distribution\resourcepack\FuguCooking3D.zip"
+  if (Test-Path $CookingRpZip) {
+    Copy-Item $CookingRpZip (Join-Path $RpDir "FuguCooking3D.zip") -Force
+    Write-Host "Staged resourcepacks/FuguCooking3D.zip (FuguCooking auto-hosts on resource-pack.http-port)"
+  } else {
+    Write-Host "WARN: FuguCooking3D.zip missing — run build-cooking-resourcepack.ps1"
   }
   & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "build-potions-resourcepack.ps1")
   $PotionsRpZip = Join-Path $Root "distribution\resourcepack\FuguPotions3D.zip"
@@ -962,7 +972,7 @@ if ($StageNext) {
     }
   }
 } else {
-  foreach ($name in @("FuguPlayerUx.jar", "FuguGacha.jar", "FuguEnchantBridge.jar", "FuguRpg.jar", "FuguVillagerBridge.jar", "FuguBags.jar", "FuguCommandHub.jar", "FuguTrade.jar", "FuguAuction.jar", "FuguHoldings.jar", "FuguPotions.jar", "FuguCrafting.jar", "FuguSoundboard.jar", "FuguMinionBridge.jar", "FuguMarket.jar", "FuguCombat.jar", "FuguRaid.jar", "FuguJukebox.jar", "FuguLounge.jar", "FuguFishing.jar")) {
+  foreach ($name in @("FuguPlayerUx.jar", "FuguGacha.jar", "FuguEnchantBridge.jar", "FuguRpg.jar", "FuguVillagerBridge.jar", "FuguBags.jar", "FuguCommandHub.jar", "FuguTrade.jar", "FuguAuction.jar", "FuguHoldings.jar", "FuguPotions.jar", "FuguCrafting.jar", "FuguSoundboard.jar", "FuguMinionBridge.jar", "FuguMarket.jar", "FuguCombat.jar", "FuguRaid.jar", "FuguJukebox.jar", "FuguLounge.jar", "FuguFishing.jar", "FuguCooking.jar")) {
     $p = Join-Path $Plugins $name
     if (Test-Path $p) {
       Remove-Item $p -Force

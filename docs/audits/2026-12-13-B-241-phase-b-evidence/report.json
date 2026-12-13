@@ -1,0 +1,53 @@
+{
+  "scenario": "combat-b241",
+  "pass": true,
+  "status": "PASS",
+  "user": "fugubot1",
+  "target": "127.0.0.1:1124",
+  "error": null,
+  "startedAtMs": 1797139309184,
+  "finishedAtMs": 1797139330116,
+  "elapsedMs": 20932,
+  "metrics": {
+    "receivedActorPacketCount": 10,
+    "totalSkeletalApplies": 262,
+    "totalTrailQuadsSubmitted": 5826,
+    "totalParticlesSubmitted": 8932,
+    "signatureQuadsSubmitted": 8812,
+    "telegraphQuadsSubmitted": 10989,
+    "ambientParticlesSubmitted": 6207,
+    "drawTransitionCount": 2,
+    "hitFeedbackCount": 4,
+    "hitPopupsRendered": 157,
+    "firstPersonOffhandPeekCount": 12,
+    "targetBarActiveObserved": true,
+    "observedWalkSpeed": 0.8804264,
+    "observedLegBlendWeight": 0.0,
+    "libraryErrorCount": 0
+  },
+  "steps": [
+    { "name": "combat_menu_phase_b", "status": "PASS", "detail": "verified 5 B-241 buttons bounds/non-overlap, toggling, and combat.properties persistence", "durationMs": 8537 },
+    { "name": "hud_layout_target_bar", "status": "PASS", "detail": "8 parts verified; TARGET_BAR selected and unobscured by toolbar (rect=ScreenRect[x=224, y=28, width=192, height=34])", "durationMs": 394 },
+    { "name": "stance_assassin_aura_walk", "status": "PASS", "detail": "walkSpeed=0.880 legBlend=0.000 ambient=823 virtualOffhandActive=true", "durationMs": 1005 },
+    { "name": "stance_mage_grimoire_spring", "status": "PASS", "detail": "virtualOffhandActive=true with spring inertia", "durationMs": 858 },
+    { "name": "mage_real_offhand_shield", "status": "PASS", "detail": "real shield suppressed virtualOffhandActive", "durationMs": 341 },
+    { "name": "first_person_mage_peek", "status": "PASS", "detail": "firstPersonOffhandPeekCount=12", "durationMs": 499 },
+    { "name": "warrior_signature_telegraph_hit_clean", "status": "PASS", "detail": "signatureQuads>0 telegraphQuads>0 hitFeedback>0 popupsRendered>0 targetBarActive=true", "durationMs": 1203 },
+    { "name": "warrior_vfx_full", "status": "PASS", "detail": "captured warrior_cleave CLEAN vs FULL", "durationMs": 6442 },
+    { "name": "mage_signature_vfx_target", "status": "PASS", "detail": "mage_fireball orbiting crystals + target hit popup", "durationMs": 714 },
+    { "name": "priest_signature_heal", "status": "PASS", "detail": "priest_heal cathedral sunbeams + green +heal popup", "durationMs": 740 },
+    { "name": "cleanup", "status": "PASS", "detail": "restored hunter, life mode, Phase B defaults, and HUD layouts", "durationMs": 199 }
+  ],
+  "screenshots": [
+    { "name": "01-combat-menu-phase-b.png", "path": "C:\\fugu-wt\\wt-b241-combat-job-identity\\distribution\\spikes\\evidence\\real-client\\20261213-142110-slot-2-p25312-combat-b241\\01-combat-menu-phase-b.png", "bytes": 198629 },
+    { "name": "02-hud-layout-target-bar.png", "path": "C:\\fugu-wt\\wt-b241-combat-job-identity\\distribution\\spikes\\evidence\\real-client\\20261213-142110-slot-2-p25312-combat-b241\\02-hud-layout-target-bar.png", "bytes": 412687 },
+    { "name": "03-stance-assassin-aura-walk.png", "path": "C:\\fugu-wt\\wt-b241-combat-job-identity\\distribution\\spikes\\evidence\\real-client\\20261213-142110-slot-2-p25312-combat-b241\\03-stance-assassin-aura-walk.png", "bytes": 766373 },
+    { "name": "04-stance-mage-grimoire-spring.png", "path": "C:\\fugu-wt\\wt-b241-combat-job-identity\\distribution\\spikes\\evidence\\real-client\\20261213-142110-slot-2-p25312-combat-b241\\04-stance-mage-grimoire-spring.png", "bytes": 466674 },
+    { "name": "05-mage-real-offhand-shield.png", "path": "C:\\fugu-wt\\wt-b241-combat-job-identity\\distribution\\spikes\\evidence\\real-client\\20261213-142110-slot-2-p25312-combat-b241\\05-mage-real-offhand-shield.png", "bytes": 449450 },
+    { "name": "06-first-person-mage-peek.png", "path": "C:\\fugu-wt\\wt-b241-combat-job-identity\\distribution\\spikes\\evidence\\real-client\\20261213-142110-slot-2-p25312-combat-b241\\06-first-person-mage-peek.png", "bytes": 468515 },
+    { "name": "07-warrior-signature-telegraph-hit-clean.png", "path": "C:\\fugu-wt\\wt-b241-combat-job-identity\\distribution\\spikes\\evidence\\real-client\\20261213-142110-slot-2-p25312-combat-b241\\07-warrior-signature-telegraph-hit-clean.png", "bytes": 699748 },
+    { "name": "08-warrior-vfx-full.png", "path": "C:\\fugu-wt\\wt-b241-combat-job-identity\\distribution\\spikes\\evidence\\real-client\\20261213-142110-slot-2-p25312-combat-b241\\08-warrior-vfx-full.png", "bytes": 630171 },
+    { "name": "09-mage-signature-vfx-target.png", "path": "C:\\fugu-wt\\wt-b241-combat-job-identity\\distribution\\spikes\\evidence\\real-client\\20261213-142110-slot-2-p25312-combat-b241\\09-mage-signature-vfx-target.png", "bytes": 513749 },
+    { "name": "10-priest-signature-heal.png", "path": "C:\\fugu-wt\\wt-b241-combat-job-identity\\distribution\\spikes\\evidence\\real-client\\20261213-142110-slot-2-p25312-combat-b241\\10-priest-signature-heal.png", "bytes": 513941 }
+  ]
+}

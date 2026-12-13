@@ -37,6 +37,7 @@ public final class FuguCombatPlugin extends JavaPlugin {
     private NecroMinionManager minionManager;
     private RuneTreeBridge runeTreeBridge;
     private LifeRuneListener lifeRuneListener;
+    private CombatTargetTracker targetTracker;
 
     @Override
     public void onEnable() {
@@ -61,9 +62,13 @@ public final class FuguCombatPlugin extends JavaPlugin {
         damage = new CombatDamageListener(config, store, stats, passives, skills);
         modeService = new CombatModeService(store, stats, souls, damage, skills);
         motionBroadcaster = new CombatMotionBroadcaster(this);
+        targetTracker = new CombatTargetTracker();
+        targetTracker.setSkillService(skills);
+        targetTracker.setElementalReactions(elementalReactions);
         skills.setModeService(modeService);
         skills.setElementalReactions(elementalReactions);
         skills.setMotionBroadcaster(motionBroadcaster);
+        skills.setTargetTracker(targetTracker);
         minionManager = new NecroMinionManager(this, store, stats, skills);
         skills.setMinionManager(minionManager);
         modeService.setMinionManager(minionManager);
@@ -71,6 +76,7 @@ public final class FuguCombatPlugin extends JavaPlugin {
         damage.setModeService(modeService);
         damage.setElementalReactions(elementalReactions);
         damage.setMotionBroadcaster(motionBroadcaster);
+        damage.setTargetTracker(targetTracker);
         modeService.setMotionBroadcaster(motionBroadcaster);
 
         dummyService = new TrainingDummyService(this);
@@ -119,6 +125,7 @@ public final class FuguCombatPlugin extends JavaPlugin {
                         forgeGui);
         modeService.setBridge(companionBridge);
         dummyService.setBridge(companionBridge);
+        companionBridge.setTargetTracker(targetTracker);
 
         CombatCommand command =
                 new CombatCommand(
@@ -201,6 +208,8 @@ public final class FuguCombatPlugin extends JavaPlugin {
         classService.setOnJobChanged(p -> {
             skills.clear(p.getUniqueId());
             runeTreeBridge.pushSummarySilent(p);
+            companionBridge.pushImmediate(p, "");
+            companionBridge.pushNearbyPeersImmediate(p);
         });
 
         SoulListener soulListener =
@@ -231,6 +240,8 @@ public final class FuguCombatPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(dummyService, this);
         getServer().getPluginManager().registerEvents(new CombatGuiListener(gui, forgeGui), this);
         getServer().getPluginManager().registerEvents(companionBridge, this);
+        getServer().getPluginManager().registerEvents(targetTracker, this);
+        getServer().getPluginManager().registerEvents(motionBroadcaster, this);
         getServer().getPluginManager().registerEvents(runeTreeBridge, this);
         getServer().getPluginManager().registerEvents(lifeRuneListener, this);
         getServer().getPluginManager().registerEvents(studioService, this);
@@ -328,6 +339,9 @@ public final class FuguCombatPlugin extends JavaPlugin {
         }
         if (macroService != null) {
             macroService.stopAll();
+        }
+        if (targetTracker != null) {
+            targetTracker.clearAll();
         }
         if (elementalReactions != null) {
             elementalReactions.clear();

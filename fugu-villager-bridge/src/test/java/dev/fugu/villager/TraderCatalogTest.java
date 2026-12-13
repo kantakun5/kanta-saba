@@ -84,6 +84,9 @@ class TraderCatalogTest {
 
         assertTrue(byId.get("potion").includeFuguPotions());
         assertFalse(byId.get("general").includeFuguPotions());
+        assertTrue(byId.get("food").includeFuguCooking());
+        assertFalse(byId.get("potion").includeFuguCooking());
+        assertFalse(byId.get("general").includeFuguCooking());
 
         assertEquals("旅商人 ポッケ", byId.get("general").displayName());
         assertEquals(1.20, byId.get("general").priceMultiplier(), 1e-9);
