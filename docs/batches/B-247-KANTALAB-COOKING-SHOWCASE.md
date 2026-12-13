@@ -1,6 +1,6 @@
 # Batch B-247: グルメ料理（B-185＋B-240＋B-246）実機試作品追加撮影＆KantaLab ショーケース反映
 
-- **状態**: `実装中`
+- **状態**: `CLOSED`（**PASS**・2026-12-13・`main` 統合 `93a73b92` ＋ 公開 `https://knt5.com/progress/` 反映＆検証完了）
 - **作成日**: 2026-12-13
 - **関連バッチ**: [B-185](./B-185-GOURMET-COOKING-CAULDRON-BUFF-FEAST.md) / [B-240](./B-240-COOKING-COMPANION-UI-AND-AI-DISH-VISUAL.md) / [B-246](./B-246-COOKING-AI-3D-VOXEL-QUALITY.md)
 - **担当モジュール**: `fugu-companion-fabric`（`src/clientBot` の `CookingUiBotScenario.java` オプトイン撮影モードのみ・本番 JAR 影響ゼロ `BOT_HITS=0`） / `docs` / 外部 `C:\Users\12100f\Desktop\Platform\services\mc-live-hub`
@@ -49,11 +49,11 @@
 
 ## 2. 完了条件
 
-- [ ] 実ローカル LLM による Wave 6 AI 3D 試作品 5 品の生成＆実 Minecraft 26.2 OpenGL 撮影（全 10 メディア保存・`cooking.db`＆サーバー設定 SHA-256 復元・`BOT_HITS=0`）
-- [ ] 実機撮影ショット全 10 件の独立マルチモーダル Visual QA PASS（`P0=0 / P1=0`）
-- [ ] `fugu-companion-fabric` 単体テスト＆通常 `cooking-ui` 非破壊維持確認
-- [ ] `mc-live-hub` 実装（`collector.py` / `ai_search.py` / `lab.js` / `tests`）・`pytest` 全 PASS・`node --check lab.js` PASS
-- [ ] 独立 Read-Only コードパトロール PASS（`P0=0 / P1=0`）
-- [ ] `mc-live-hub`（`:8002`）単独安全再起動＆公開 URL 全件 HTTP 200（他サービス PID 不変）
-- [ ] 実 Chromium Playwright E2E（Desktop & Mobile・エラー 0・横溢れ 0）＆ KantaLab 画面独立 Visual QA PASS（`P0=0 / P1=0`）
-- [ ] 検証記録 `docs/audits/2026-12-13-B-247-kantalab-verification.md` 作成・本計画書 `CLOSED` 化・`main` 統合＆worktree 片付け
+- [x] 実ローカル LLM（B-246 Wave 6 Final）による AI 3D 試作品 5 品の実 Minecraft 26.2 OpenGL 撮影（全 10 メディア保存・`04-ui-studio-rotate.webp` `VP8X ANIM`・`cooking.db`＆サーバー設定 SHA-256 復元・`BOT_HITS=0`）
+- [x] 実機撮影ショット全 10 件（9 PNG＋360°回転 4 キーフレーム計 13 枚）の独立マルチモーダル Visual QA PASS（`P0=0 / P1=0`） → [Visual QA](../audits/2026-12-13-B-247-evidence-visual-qa.md)
+- [x] `fugu-companion-fabric` 単体テスト（231 PASS）＆通常 `cooking-ui` 非破壊維持確認（`reportPass=True`, `screenshots=10`, `fuguErrors=0`）
+- [x] `mc-live-hub` 実装（`collector.py` / `ai_search.py` / `lab.js` / `tests`）・`pytest` 224/224 PASS・`node --check lab.js` PASS
+- [x] 独立 Read-Only コードパトロール PASS（KantaLab `0/0/2→修正済`・ClientBot R3 `0/0/0`） → [KantaLab パトロール](../audits/2026-12-13-B-247-patrol-kantalab.md) / [ClientBot R3](../audits/2026-12-13-B-247-patrol-clientbot-r3.md)
+- [x] `mc-live-hub`（`:8002`）単独安全再起動＆公開 URL 全件 HTTP 200（他サービス 9 PID 完全不変）
+- [x] 実 Chromium Playwright E2E（Desktop `1440×900` & Mobile `390×844`・エラー 0・横溢れ 0・壊れ画像 0）＆ KantaLab 画面 11 枚独立 Visual QA PASS（`P0=0 / P1=0`） → [KantaLab Visual QA](../audits/2026-12-13-B-247-kantalab-visual-qa.md)
+- [x] 検証記録 `docs/audits/2026-12-13-B-247-kantalab-verification.md` 作成・本計画書 `CLOSED` 化・`main` 統合＆worktree 片付け
