@@ -18,6 +18,7 @@ import dev.fugu.map.gateway.proxy.EmojiProxy;
 import dev.fugu.map.gateway.proxy.JukeboxProxy;
 import dev.fugu.map.gateway.proxy.MeshDiskCache;
 import dev.fugu.map.gateway.proxy.SkinProxy;
+import dev.fugu.map.gateway.proxy.UiTexturePack;
 import dev.fugu.map.gateway.proxy.VanillaTextureArrayPacker;
 import java.io.IOException;
 import java.net.InetAddress;
@@ -49,6 +50,7 @@ public final class MapGatewayMain implements AutoCloseable {
     private final GatewayWorldState worldState;
     private final MeshDiskCache meshCache;
     private final VanillaTextureArrayPacker.PackedTextureArray packedTextures;
+    private final UiTexturePack uiTextures;
     private final PaperStreamClient paperClient;
     private final BlockTextureProxy blockTextureProxy;
     private final SkinProxy skinProxy;
@@ -86,6 +88,9 @@ public final class MapGatewayMain implements AutoCloseable {
                     this.config.cacheDir().resolve("meshes"),
                     this.config.meshDiskCacheMaxBytes());
             this.packedTextures = new VanillaTextureArrayPacker().build(this.config.minecraftClientJarPath());
+            this.uiTextures = UiTexturePack.buildWithAutoDetect(this.config.minecraftClientJarPath());
+            LOG.info("Loaded {} UI textures (extractedFromJar={})",
+                    this.uiTextures.names().size(), this.uiTextures.extractedFromJar());
 
             AtomicReference<WebSocketHub> hubRef = new AtomicReference<>();
             PaperStreamClient.PaperEventListener listener = new PaperStreamClient.PaperEventListener() {
@@ -232,7 +237,8 @@ public final class MapGatewayMain implements AutoCloseable {
                     this.skinProxy,
                     this.emojiProxy,
                     this.jukeboxProxy,
-                    this.wsHub);
+                    this.wsHub,
+                    this.uiTextures);
             createdServer = new MapHttpWsServer(this.config, this.router, this.wsHub);
             this.httpWsServer = createdServer;
         } catch (Throwable t) {

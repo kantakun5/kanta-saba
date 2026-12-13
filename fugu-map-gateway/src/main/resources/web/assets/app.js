@@ -32,6 +32,9 @@ const state = {
   whisperTargetsLastFetchMs: 0,
   whisperTargetsTimer: 0,
   lastWhisperFrom: '',
+  activeTab: 'players',
+  unreadChatCount: 0,
+  chatHistoryLoaded: false,
   renderedChatKeys: new Set(),
   ws: null,
   wsRetries: 0,
@@ -91,6 +94,23 @@ const els = {
   emojiPickerPopover: document.getElementById('emoji-picker-popover'),
   emojiSearch: document.getElementById('emoji-search'),
   emojiGrid: document.getElementById('emoji-grid'),
+  chatUnreadBadge: document.getElementById('chat-unread-badge'),
+};
+
+const dockTabEls = {
+  players: document.getElementById('tab-players'),
+  party: document.getElementById('tab-party'),
+  events: document.getElementById('tab-events'),
+  jukebox: document.getElementById('tab-jukebox'),
+  chat: document.getElementById('tab-chat'),
+};
+
+const dockPaneEls = {
+  players: document.getElementById('pane-players'),
+  party: document.getElementById('pane-party'),
+  events: document.getElementById('pane-events'),
+  jukebox: document.getElementById('pane-jukebox'),
+  chat: document.getElementById('pane-chat'),
 };
 
 let r3d = null;
@@ -182,6 +202,45 @@ function syncWhisperTargetVisibility(visible) {
   if (els.whisperTarget) els.whisperTarget.hidden = !visible;
 }
 
+function setSidePanelCollapsed(collapsed) {
+  if (els.sidePanel) {
+    els.sidePanel.classList.toggle('is-collapsed', collapsed);
+    els.sidePanel.inert = collapsed;
+    els.sidePanel.setAttribute('aria-hidden', String(collapsed));
+  }
+  if (els.btnPanelToggle) {
+    els.btnPanelToggle.setAttribute('aria-expanded', String(!collapsed));
+    els.btnPanelToggle.textContent = collapsed ? 'パネル開く' : 'パネル格納';
+  }
+}
+
+function switchDockTab(tabName, { expandDock = false } = {}) {
+  const tabOrder = ['players', 'party', 'events', 'jukebox', 'chat'];
+  if (!tabOrder.includes(tabName)) return;
+  state.activeTab = tabName;
+  for (const name of tabOrder) {
+    const isActive = name === tabName;
+    const tabEl = dockTabEls[name];
+    const paneEl = dockPaneEls[name];
+    if (tabEl) {
+      tabEl.classList.toggle('is-active', isActive);
+      tabEl.setAttribute('aria-selected', String(isActive));
+      tabEl.tabIndex = isActive ? 0 : -1;
+    }
+    if (paneEl) paneEl.hidden = !isActive;
+  }
+  if (tabName === 'chat') {
+    state.unreadChatCount = 0;
+    if (els.chatUnreadBadge) {
+      els.chatUnreadBadge.hidden = true;
+      els.chatUnreadBadge.textContent = '0';
+    }
+  } else if (els.emojiPickerPopover) {
+    els.emojiPickerPopover.hidden = true;
+  }
+  if (expandDock) setSidePanelCollapsed(false);
+}
+
 function setWhisperModeTarget(name) {
   state.chatMode = 'whisper';
   els.btnWhisperMode?.classList.add('is-active');
@@ -190,6 +249,7 @@ function setWhisperModeTarget(name) {
     els.whisperTarget.value = name || '';
   }
   syncWhisperTargetVisibility(true);
+  switchDockTab('chat', { expandDock: true });
   els.chatInput?.focus();
 }
 
@@ -303,6 +363,8 @@ function renderEmojiGrid(query) {
       const img = document.createElement('img');
       img.className = 'emoji-picker-img';
       img.alt = `:${entry.name}:`;
+      img.loading = 'lazy';
+      img.decoding = 'async';
       img.src = `/map/api/emojis/${encodeURIComponent(entry.id)}`;
       img.addEventListener('error', () => {
         const fallback = document.createElement('span');
@@ -715,6 +777,7 @@ function appendChatMessage({
   webOnlyNotice,
   canReply = false,
   chatKey,
+  isHistory = false,
 }) {
   const log = els.chatLog;
   if (!log) return;
@@ -807,6 +870,13 @@ function appendChatMessage({
     log.firstElementChild?.remove();
   }
   log.scrollTop = log.scrollHeight;
+  if (state.chatHistoryLoaded && state.activeTab !== 'chat' && !isHistory) {
+    state.unreadChatCount += 1;
+    if (els.chatUnreadBadge) {
+      els.chatUnreadBadge.textContent = state.unreadChatCount > 99 ? '99+' : String(state.unreadChatCount);
+      els.chatUnreadBadge.hidden = false;
+    }
+  }
 }
 
 function rememberActorName(uuid, name) {
@@ -883,8 +953,10 @@ function applyStateSnapshot(snapshot) {
         kind: 'chat',
         timestampMs: entry.timestampMs,
         chatKey: key,
+        isHistory: true,
       });
     }
+    state.chatHistoryLoaded = true;
   }
   loadWhisperTargets();
   r2d?.updateState({ actors: state.actors, events: state.events, jukeboxes: state.jukebox });
@@ -1134,8 +1206,24 @@ function bindUiEvents() {
   els.btnPovExit?.addEventListener('click', () => stopPov(true));
   els.eventFilter?.addEventListener('change', renderEvents);
   els.btnPanelToggle?.addEventListener('click', () => {
-    els.sidePanel?.classList.toggle('is-collapsed');
+    const currentlyCollapsed = Boolean(els.sidePanel?.classList.contains('is-collapsed'));
+    setSidePanelCollapsed(!currentlyCollapsed);
   });
+  const dockTabOrder = ['players', 'party', 'events', 'jukebox', 'chat'];
+  for (const tabName of dockTabOrder) {
+    const tabButton = dockTabEls[tabName];
+    tabButton?.addEventListener('click', () => switchDockTab(tabName));
+    tabButton?.addEventListener('keydown', (ev) => {
+      if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
+      ev.preventDefault();
+      const currentIndex = dockTabOrder.indexOf(state.activeTab);
+      const delta = ev.key === 'ArrowRight' ? 1 : -1;
+      const nextIndex = (currentIndex + delta + dockTabOrder.length) % dockTabOrder.length;
+      const nextTabName = dockTabOrder[nextIndex];
+      switchDockTab(nextTabName);
+      dockTabEls[nextTabName]?.focus();
+    });
+  }
   els.btnLogout?.addEventListener('click', async () => {
     state.wsClosedIntentionally = true;
     try { state.ws?.close(1000, 'logout'); } catch (_e) {}
@@ -1290,6 +1378,12 @@ async function init() {
   }
 
   bindUiEvents();
+  switchDockTab('players');
+  if (window.innerWidth <= 900) {
+    setSidePanelCollapsed(true);
+  } else {
+    setSidePanelCollapsed(false);
+  }
 
   try {
     const me = await apiGetJson('/map/api/me');
@@ -1305,6 +1399,7 @@ async function init() {
       fetch('/map/api/textures/array.bin', { credentials: 'same-origin' }),
     ]);
     applyStateSnapshot(initialState);
+    state.chatHistoryLoaded = true;
     if (r3d && manifestRes.ok) {
       const manifest = await manifestRes.json();
       const arrayBuf = arrayRes.ok ? await arrayRes.arrayBuffer() : null;

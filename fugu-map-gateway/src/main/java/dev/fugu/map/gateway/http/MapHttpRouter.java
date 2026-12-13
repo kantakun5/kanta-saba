@@ -16,6 +16,7 @@ import dev.fugu.map.gateway.proxy.JukeboxProxy;
 import dev.fugu.map.gateway.proxy.MeshDiskCache;
 import dev.fugu.map.gateway.proxy.ProxyResponse;
 import dev.fugu.map.gateway.proxy.SkinProxy;
+import dev.fugu.map.gateway.proxy.UiTexturePack;
 import dev.fugu.map.gateway.proxy.VanillaTextureArrayPacker;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -159,6 +160,7 @@ public final class MapHttpRouter {
     private final ProxyBackend proxyBackend;
     private final WebSocketHub wsHub;
     private final LongSupplier clockMs;
+    private final UiTexturePack uiTextures;
 
     public MapHttpRouter(
             MapGatewayConfig config,
@@ -197,6 +199,28 @@ public final class MapHttpRouter {
             EmojiProxy emojiProxy,
             JukeboxProxy jukeboxProxy,
             WebSocketHub wsHub,
+            UiTexturePack uiTextures) {
+        this(config, staticAssets, sessionStore, cookieSigner, oauthService, csrfGuard, worldState,
+                paperClient, meshCache, packedTextures, blockTextureProxy, skinProxy, emojiProxy, jukeboxProxy,
+                wsHub, System::currentTimeMillis, uiTextures);
+    }
+
+    public MapHttpRouter(
+            MapGatewayConfig config,
+            StaticAssetRegistry staticAssets,
+            SessionStore sessionStore,
+            SessionCookieSigner cookieSigner,
+            DiscordOAuthService oauthService,
+            CsrfGuard csrfGuard,
+            GatewayWorldState worldState,
+            PaperStreamClient paperClient,
+            MeshDiskCache meshCache,
+            VanillaTextureArrayPacker.PackedTextureArray packedTextures,
+            BlockTextureProxy blockTextureProxy,
+            SkinProxy skinProxy,
+            EmojiProxy emojiProxy,
+            JukeboxProxy jukeboxProxy,
+            WebSocketHub wsHub,
             LongSupplier clockMs) {
         this(
                 Settings.fromConfig(config),
@@ -209,6 +233,38 @@ public final class MapHttpRouter {
                 adaptProxies(blockTextureProxy, skinProxy, emojiProxy, jukeboxProxy),
                 wsHub,
                 clockMs);
+    }
+
+    public MapHttpRouter(
+            MapGatewayConfig config,
+            StaticAssetRegistry staticAssets,
+            SessionStore sessionStore,
+            SessionCookieSigner cookieSigner,
+            DiscordOAuthService oauthService,
+            CsrfGuard csrfGuard,
+            GatewayWorldState worldState,
+            PaperStreamClient paperClient,
+            MeshDiskCache meshCache,
+            VanillaTextureArrayPacker.PackedTextureArray packedTextures,
+            BlockTextureProxy blockTextureProxy,
+            SkinProxy skinProxy,
+            EmojiProxy emojiProxy,
+            JukeboxProxy jukeboxProxy,
+            WebSocketHub wsHub,
+            LongSupplier clockMs,
+            UiTexturePack uiTextures) {
+        this(
+                Settings.fromConfig(config),
+                staticAssets,
+                adaptAuth(oauthService, sessionStore, cookieSigner),
+                csrfGuard::verifyStateChange,
+                adaptState(paperClient, worldState),
+                meshCache::get,
+                packedTextures,
+                adaptProxies(blockTextureProxy, skinProxy, emojiProxy, jukeboxProxy),
+                wsHub,
+                clockMs,
+                uiTextures);
     }
 
     MapHttpRouter(
@@ -232,6 +288,32 @@ public final class MapHttpRouter {
         this.proxyBackend = Objects.requireNonNull(proxyBackend, "proxyBackend");
         this.wsHub = Objects.requireNonNull(wsHub, "wsHub");
         this.clockMs = clockMs == null ? System::currentTimeMillis : clockMs;
+        this.uiTextures = UiTexturePack.fallback();
+    }
+
+    MapHttpRouter(
+            Settings settings,
+            StaticAssetRegistry staticAssets,
+            AuthBackend authBackend,
+            CsrfBackend csrfBackend,
+            StateBackend stateBackend,
+            MeshLookupBackend meshLookupBackend,
+            VanillaTextureArrayPacker.PackedTextureArray packedTextures,
+            ProxyBackend proxyBackend,
+            WebSocketHub wsHub,
+            LongSupplier clockMs,
+            UiTexturePack uiTextures) {
+        this.settings = Objects.requireNonNull(settings, "settings");
+        this.staticAssets = Objects.requireNonNull(staticAssets, "staticAssets");
+        this.authBackend = Objects.requireNonNull(authBackend, "authBackend");
+        this.csrfBackend = Objects.requireNonNull(csrfBackend, "csrfBackend");
+        this.stateBackend = Objects.requireNonNull(stateBackend, "stateBackend");
+        this.meshLookupBackend = Objects.requireNonNull(meshLookupBackend, "meshLookupBackend");
+        this.packedTextures = Objects.requireNonNull(packedTextures, "packedTextures");
+        this.proxyBackend = Objects.requireNonNull(proxyBackend, "proxyBackend");
+        this.wsHub = Objects.requireNonNull(wsHub, "wsHub");
+        this.clockMs = clockMs == null ? System::currentTimeMillis : clockMs;
+        this.uiTextures = uiTextures == null ? UiTexturePack.fallback() : uiTextures;
     }
 
     private static AuthBackend adaptAuth(DiscordOAuthService oauth, SessionStore store, SessionCookieSigner signer) {
@@ -425,6 +507,9 @@ public final class MapHttpRouter {
         }
         if ("/map/assets/login.css".equals(path) && isGetOrHead(method)) {
             return serveStaticAsset("assets/login.css", "private, max-age=300");
+        }
+        if (path.startsWith("/map/assets/ui/") && isGetOrHead(method)) {
+            return serveUiTexture(path.substring("/map/assets/ui/".length()));
         }
         if ("/map/assets/login.js".equals(path) && isGetOrHead(method)) {
             return serveStaticAsset("assets/login.js", "private, max-age=300");
@@ -1097,6 +1182,24 @@ public final class MapHttpRouter {
         } catch (Exception ex) {
             return plain(errorJson(503, "rpc_failed").setHeader("Cache-Control", "no-store"));
         }
+    }
+
+    private RouteResult serveUiTexture(String name) {
+        if (name == null || name.isEmpty()
+                || name.indexOf('/') >= 0
+                || name.indexOf('\\') >= 0
+                || name.indexOf('%') >= 0
+                || name.contains("..")
+                || name.indexOf('\0') >= 0
+                || !UiTexturePack.ALLOWED_NAMES.contains(name)) {
+            return plain(errorJson(404, "not_found").setHeader("Cache-Control", "no-store"));
+        }
+        Optional<byte[]> bytes = uiTextures.get(name);
+        if (bytes.isEmpty()) {
+            return plain(errorJson(404, "not_found").setHeader("Cache-Control", "no-store"));
+        }
+        return plain(HttpResponse.of(200, "image/png", bytes.get())
+                .setHeader("Cache-Control", "private, max-age=3600"));
     }
 
     private RouteResult serveStaticAsset(String relativePath, String cacheControl) {

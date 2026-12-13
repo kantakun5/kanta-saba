@@ -891,6 +891,41 @@ export async function run(ctx) {
         throw new Error(`unauth /map/api/state expected 401, got ${unauthState.status}`);
       }
 
+      for (const uiTextureName of ["stone-panel.png", "spruce-header.png"]) {
+        const uiTextureRes = await fetch(`${gwUrl}/map/assets/ui/${uiTextureName}`, { redirect: "manual" });
+        const uiTextureContentType = uiTextureRes.headers.get("content-type") || "";
+        const uiTextureBody = new Uint8Array(await uiTextureRes.arrayBuffer());
+        if (uiTextureRes.status !== 200) {
+          throw new Error(`unauth UI texture ${uiTextureName} expected HTTP 200, got ${uiTextureRes.status}`);
+        }
+        if (!uiTextureContentType.includes("image/png")) {
+          throw new Error(
+            `unauth UI texture ${uiTextureName} expected Content-Type image/png, got ${uiTextureContentType}`
+          );
+        }
+        const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+        if (
+          uiTextureBody.length < PNG_SIGNATURE.length ||
+          PNG_SIGNATURE.some((byte, i) => uiTextureBody[i] !== byte)
+        ) {
+          throw new Error(
+            `unauth UI texture ${uiTextureName} body does not start with PNG signature (len=${uiTextureBody.length})`
+          );
+        }
+      }
+      const uiTextureMissingRes = await fetch(`${gwUrl}/map/assets/ui/nonexistent-uiv2.png`, {
+        redirect: "manual",
+      });
+      await uiTextureMissingRes.arrayBuffer().catch(() => new ArrayBuffer(0));
+      if (uiTextureMissingRes.status !== 404) {
+        throw new Error(
+          `unauth UI texture nonexistent-uiv2.png expected HTTP 404, got ${uiTextureMissingRes.status}`
+        );
+      }
+      ctx.note(
+        "ui textures verified unauth: stone-panel.png,spruce-header.png HTTP 200 image/png PNG signature, nonexistent-uiv2.png HTTP 404"
+      );
+
       const forwarded = await devLogin(identity1, { "X-Forwarded-For": "127.0.0.1" });
       if (forwarded.status !== 403) {
         throw new Error(`dev-login with forwarded header expected 403, got ${forwarded.status} body=${forwarded.text.slice(0, 200)}`);
@@ -1417,6 +1452,192 @@ export async function run(ctx) {
         await assertComputedDisplay(page1, "#nether-slice-wrap", "none", "05 before shot");
         const cut5a = await shot(page1, "05-web-map-3d-2d.png");
 
+        // B-242f UIv2: 5 creative tabs + floating dock toggle (05d on jukebox tab).
+        await assertElementClass(page1, "#tab-players", "is-active", true, "05 initial tab-players");
+        const initialTabPlayersAriaSelected = await page1
+          .locator("#tab-players")
+          .getAttribute("aria-selected")
+          .catch(() => null);
+        if (initialTabPlayersAriaSelected !== "true") {
+          throw new Error(
+            `05 initial #tab-players aria-selected expected "true", got ${initialTabPlayersAriaSelected}`
+          );
+        }
+        ctx.note(`05 initial #tab-players aria-selected=${initialTabPlayersAriaSelected}`);
+        await assertComputedDisplay(page1, "#pane-players", "not-none", "05 initial tab-players");
+        await assertComputedDisplay(page1, "#pane-chat", "none", "05 initial tab-players");
+
+        await page1.locator("#tab-party").click();
+        await page1.waitForFunction(
+          () => {
+            const tab = document.querySelector("#tab-party");
+            const pane = document.querySelector("#pane-party");
+            const playersPane = document.querySelector("#pane-players");
+            return Boolean(
+              tab &&
+                tab.classList.contains("is-active") &&
+                tab.getAttribute("aria-selected") === "true" &&
+                pane &&
+                !pane.hidden &&
+                window.getComputedStyle(pane).display !== "none" &&
+                playersPane &&
+                window.getComputedStyle(playersPane).display === "none"
+            );
+          },
+          null,
+          { timeout: 15_000 }
+        );
+        await assertElementClass(page1, "#tab-party", "is-active", true, "05 tab-party");
+        const tabPartyAriaSelected = await page1
+          .locator("#tab-party")
+          .getAttribute("aria-selected")
+          .catch(() => null);
+        if (tabPartyAriaSelected !== "true") {
+          throw new Error(`05 #tab-party aria-selected expected "true", got ${tabPartyAriaSelected}`);
+        }
+        ctx.note(`05 #tab-party aria-selected=${tabPartyAriaSelected}`);
+        await assertComputedDisplay(page1, "#pane-party", "not-none", "05 tab-party");
+        await assertComputedDisplay(page1, "#pane-players", "none", "05 tab-party");
+
+        await page1.locator("#tab-events").click();
+        await page1.waitForFunction(
+          () => {
+            const tab = document.querySelector("#tab-events");
+            const pane = document.querySelector("#pane-events");
+            const partyPane = document.querySelector("#pane-party");
+            return Boolean(
+              tab &&
+                tab.classList.contains("is-active") &&
+                tab.getAttribute("aria-selected") === "true" &&
+                pane &&
+                !pane.hidden &&
+                window.getComputedStyle(pane).display !== "none" &&
+                partyPane &&
+                window.getComputedStyle(partyPane).display === "none"
+            );
+          },
+          null,
+          { timeout: 15_000 }
+        );
+        await assertElementClass(page1, "#tab-events", "is-active", true, "05 tab-events");
+        const tabEventsAriaSelected = await page1
+          .locator("#tab-events")
+          .getAttribute("aria-selected")
+          .catch(() => null);
+        if (tabEventsAriaSelected !== "true") {
+          throw new Error(`05 #tab-events aria-selected expected "true", got ${tabEventsAriaSelected}`);
+        }
+        ctx.note(`05 #tab-events aria-selected=${tabEventsAriaSelected}`);
+        await assertComputedDisplay(page1, "#pane-events", "not-none", "05 tab-events");
+        await assertComputedDisplay(page1, "#pane-party", "none", "05 tab-events");
+
+        await page1.locator("#tab-jukebox").click();
+        await page1.waitForFunction(
+          () => {
+            const tab = document.querySelector("#tab-jukebox");
+            const pane = document.querySelector("#pane-jukebox");
+            const eventsPane = document.querySelector("#pane-events");
+            return Boolean(
+              tab &&
+                tab.classList.contains("is-active") &&
+                tab.getAttribute("aria-selected") === "true" &&
+                pane &&
+                !pane.hidden &&
+                window.getComputedStyle(pane).display !== "none" &&
+                eventsPane &&
+                window.getComputedStyle(eventsPane).display === "none"
+            );
+          },
+          null,
+          { timeout: 15_000 }
+        );
+        await assertElementClass(page1, "#tab-jukebox", "is-active", true, "05 tab-jukebox");
+        const tabJukeboxAriaSelected = await page1
+          .locator("#tab-jukebox")
+          .getAttribute("aria-selected")
+          .catch(() => null);
+        if (tabJukeboxAriaSelected !== "true") {
+          throw new Error(`05 #tab-jukebox aria-selected expected "true", got ${tabJukeboxAriaSelected}`);
+        }
+        ctx.note(`05 #tab-jukebox aria-selected=${tabJukeboxAriaSelected}`);
+        await assertComputedDisplay(page1, "#pane-jukebox", "not-none", "05 tab-jukebox");
+        await assertComputedDisplay(page1, "#pane-events", "none", "05 tab-jukebox");
+        await delay(250);
+        const cut5d = await shot(page1, "05d-web-map-tab-jukebox.png");
+
+        await page1.locator("#btn-panel-toggle").click();
+        await page1.waitForFunction(
+          () => {
+            const panel = document.querySelector("#side-panel");
+            const btn = document.querySelector("#btn-panel-toggle");
+            return Boolean(
+              panel &&
+                panel.classList.contains("is-collapsed") &&
+                btn &&
+                btn.getAttribute("aria-expanded") === "false"
+            );
+          },
+          null,
+          { timeout: 15_000 }
+        );
+        await assertElementClass(page1, "#side-panel", "is-collapsed", true, "05 dock collapsed");
+        const dockCollapsedAriaExpanded = await page1
+          .locator("#btn-panel-toggle")
+          .getAttribute("aria-expanded")
+          .catch(() => null);
+        if (dockCollapsedAriaExpanded !== "false") {
+          throw new Error(
+            `05 dock collapsed #btn-panel-toggle aria-expanded expected "false", got ${dockCollapsedAriaExpanded}`
+          );
+        }
+        ctx.note(`05 dock collapsed #btn-panel-toggle aria-expanded=${dockCollapsedAriaExpanded}`);
+
+        await page1.locator("#btn-panel-toggle").click();
+        await page1.waitForFunction(
+          () => {
+            const panel = document.querySelector("#side-panel");
+            const btn = document.querySelector("#btn-panel-toggle");
+            return Boolean(
+              panel &&
+                !panel.classList.contains("is-collapsed") &&
+                btn &&
+                btn.getAttribute("aria-expanded") === "true"
+            );
+          },
+          null,
+          { timeout: 15_000 }
+        );
+        await assertElementClass(page1, "#side-panel", "is-collapsed", false, "05 dock expanded");
+        const dockExpandedAriaExpanded = await page1
+          .locator("#btn-panel-toggle")
+          .getAttribute("aria-expanded")
+          .catch(() => null);
+        if (dockExpandedAriaExpanded !== "true") {
+          throw new Error(
+            `05 dock expanded #btn-panel-toggle aria-expanded expected "true", got ${dockExpandedAriaExpanded}`
+          );
+        }
+        ctx.note(`05 dock expanded #btn-panel-toggle aria-expanded=${dockExpandedAriaExpanded}`);
+
+        await page1.locator("#tab-players").click();
+        await page1.waitForFunction(
+          () => {
+            const pane = document.querySelector("#pane-players");
+            const jukeboxPane = document.querySelector("#pane-jukebox");
+            return Boolean(
+              pane &&
+                !pane.hidden &&
+                window.getComputedStyle(pane).display !== "none" &&
+                jukeboxPane &&
+                window.getComputedStyle(jukeboxPane).display === "none"
+            );
+          },
+          null,
+          { timeout: 15_000 }
+        );
+        await assertComputedDisplay(page1, "#pane-players", "not-none", "05 back to tab-players");
+        await assertComputedDisplay(page1, "#pane-jukebox", "none", "05 back to tab-players");
+
         await page1.locator("#btn-mode-2d").click();
         await page1.waitForFunction(
           () => {
@@ -1703,6 +1924,34 @@ export async function run(ctx) {
             `07 overworld 3D not restored before shot: render-stats=${restoredStatsText} sections=${restoredSectionCount}`
           );
         }
+        await page1.locator("#tab-chat").click();
+        await page1.waitForFunction(
+          () => {
+            const pane = document.querySelector("#pane-chat");
+            const tab = document.querySelector("#tab-chat");
+            return Boolean(
+              pane &&
+                !pane.hidden &&
+                window.getComputedStyle(pane).display !== "none" &&
+                tab &&
+                tab.classList.contains("is-active") &&
+                tab.getAttribute("aria-selected") === "true"
+            );
+          },
+          null,
+          { timeout: 15_000 }
+        );
+        await assertElementClass(page1, "#tab-chat", "is-active", true, "07 tab-chat activation");
+        const tabChatAriaSelected = await page1
+          .locator("#tab-chat")
+          .getAttribute("aria-selected")
+          .catch(() => null);
+        if (tabChatAriaSelected !== "true") {
+          throw new Error(`07 #tab-chat aria-selected expected "true", got ${tabChatAriaSelected}`);
+        }
+        ctx.note(`07 #tab-chat aria-selected=${tabChatAriaSelected}`);
+        await assertComputedDisplay(page1, "#pane-chat", "not-none", "07 tab-chat activation");
+        await assertComputedDisplay(page1, "#pane-players", "none", "07 tab-chat activation");
         await page1.locator("#btn-chat-mode").click().catch(() => {});
         await page1.locator("#btn-emoji-picker").click();
         await page1.locator("#emoji-picker-popover").waitFor({ state: "visible", timeout: 15_000 });
@@ -1771,23 +2020,62 @@ export async function run(ctx) {
               `real Discord emoji web chat failed status=${realEmojiChatRes.status} body=${realEmojiChatRes.text.slice(0, 200)}`
             );
           }
-          await page1.waitForFunction(
-            (emojiId) => {
-              const imgs = document.querySelectorAll("#chat-log img.chat-emoji");
-              for (const img of imgs) {
-                if (
-                  img.src.includes(`/map/api/emojis/${emojiId}`) &&
-                  img.complete &&
-                  img.naturalWidth > 0
-                ) {
-                  return true;
+          try {
+            await page1.waitForFunction(
+              (emojiId) => {
+                const imgs = document.querySelectorAll("#chat-log img.chat-emoji");
+                for (const img of imgs) {
+                  if (
+                    img.src.includes(`/map/api/emojis/${emojiId}`) &&
+                    img.complete &&
+                    img.naturalWidth > 0
+                  ) {
+                    return true;
+                  }
                 }
-              }
-              return false;
-            },
-            realEmojiId,
-            { timeout: 15_000 }
-          );
+                return false;
+              },
+              realEmojiId,
+              // Tolerate Discord CDN cold-fetch jitter; the predicate above
+              // still strictly requires img.complete && naturalWidth > 0.
+              { timeout: 25_000 }
+            );
+          } catch (realEmojiErr) {
+            // Log timeout diagnostics before re-throwing (see thrown error too).
+            let realEmojiDiag = null;
+            let realEmojiDiagError = "";
+            try {
+              realEmojiDiag = await page1.evaluate(() => {
+                const log = document.querySelector("#chat-log");
+                const chatLogLines = log
+                  ? Array.from(log.children).map((el) => String(el.textContent || "").trim().slice(0, 200))
+                  : [];
+                return {
+                  chatLogLineCount: chatLogLines.length,
+                  chatLogLast3Lines: chatLogLines.slice(-3),
+                  chatEmojis: Array.from(document.querySelectorAll("#chat-log img.chat-emoji")).map((img) => ({
+                    src: img.src,
+                    complete: img.complete,
+                    naturalWidth: img.naturalWidth,
+                  })),
+                };
+              });
+            } catch (diagErr) {
+              realEmojiDiagError = diagErr instanceof Error ? diagErr.message : String(diagErr);
+            }
+            const monitorConsoleCount = monitors.reduce((n, m) => n + (m.consoleErrors?.length || 0), 0);
+            const monitor5xxCount = monitors.reduce((n, m) => n + (m.http5xx?.length || 0), 0);
+            const realEmojiDiagText =
+              `realEmojiId=${realEmojiId} realEmojiAlias=${realEmojiAlias} ` +
+              `diag=${JSON.stringify(realEmojiDiag)}${realEmojiDiagError ? ` diagError=${realEmojiDiagError}` : ""} ` +
+              `monitorErrors=console:${monitorConsoleCount} http5xx:${monitor5xxCount}`;
+            ctx.note(`real Discord emoji inline render timeout diag: ${realEmojiDiagText}`);
+            throw new Error(
+              `real Discord emoji inline render timeout (${realEmojiDiagText}): ${
+                realEmojiErr instanceof Error ? realEmojiErr.message : String(realEmojiErr)
+              }`
+            );
+          }
           ctx.note(`real Discord emoji rendered inline in chat-log: :${realEmojiAlias}:`);
         } else if (process.env.FUGU_MAP_ALLOW_NO_REAL_EMOJI === "1") {
           ctx.note(
@@ -1902,7 +2190,7 @@ export async function run(ctx) {
           `browser monitors consoleErrors=${allConsole.length} appErrors=${appConsoleErrors.length} noiseExcluded=${driverCount} emojiProxy5xxExcluded=${emojiProxy5xxCount} pageErrors=0 http5xx=0 povWsSeen=${povWsSeen} banner=${String(bannerText || "").slice(0, 120)}`
         );
         ctx.note(`screenshots(${shotFiles.length}): ${shotFiles.join(", ")}`);
-        return `cut5=${path.basename(cut5a)} sections=${sectionCount} cut5c=${path.basename(cut5c)} cut5b=${path.basename(cut5b)} cut6=${path.basename(cut6)} (povWs=${povWsSeen}) cut7=${path.basename(cut7)} shots=${shotFiles.length} consoleAppErrors=0 pageErrors=0 http5xx=0`;
+        return `cut5=${path.basename(cut5a)} sections=${sectionCount} cut5d=${path.basename(cut5d)} cut5c=${path.basename(cut5c)} cut5b=${path.basename(cut5b)} cut6=${path.basename(cut6)} (povWs=${povWsSeen}) cut7=${path.basename(cut7)} shots=${shotFiles.length} consoleAppErrors=0 pageErrors=0 http5xx=0`;
       } finally {
         await pageB1.context.close().catch(() => {});
         await pageB2.context.close().catch(() => {});
