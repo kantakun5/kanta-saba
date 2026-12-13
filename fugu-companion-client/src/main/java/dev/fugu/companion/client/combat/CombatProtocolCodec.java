@@ -2,7 +2,9 @@ package dev.fugu.companion.client.combat;
 
 import dev.fugu.companion.client.combat.CombatStateSnapshot.CombatStatsSnapshot;
 import dev.fugu.companion.client.combat.CombatStateSnapshot.DummySnapshot;
+import dev.fugu.companion.client.combat.CombatStateSnapshot.PeerActorState;
 import dev.fugu.companion.client.combat.CombatStateSnapshot.SkillSlotState;
+import dev.fugu.companion.client.combat.CombatStateSnapshot.TargetSnapshot;
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
 import java.nio.charset.CharacterCodingException;
@@ -153,6 +155,11 @@ public final class CombatProtocolCodec {
                 root.get("dummy") instanceof Map<?, ?> dummyMap
                         ? toDummy(dummyMap)
                         : DummySnapshot.EMPTY;
+        TargetSnapshot target =
+                root.get("target") instanceof Map<?, ?> targetMap
+                        ? toTarget(targetMap)
+                        : TargetSnapshot.EMPTY;
+        List<PeerActorState> peers = toPeers(root.get("peers"));
         return new CombatStateSnapshot(
                 asInt(root.get("v"), 1),
                 asString(root.get("job")),
@@ -174,7 +181,9 @@ public final class CombatProtocolCodec {
                 asInt(root.get("paperSkillsCount"), 0),
                 stats,
                 dummy,
-                asString(root.get("notice")));
+                asString(root.get("notice")),
+                target,
+                peers);
     }
 
     private static SkillSlotState toSlot(Map<?, ?> m) {
@@ -219,6 +228,50 @@ public final class CombatProtocolCodec {
                 asDouble(m.get("maxHit"), 0.0),
                 asInt(m.get("hits"), 0),
                 asString(m.get("profile")));
+    }
+
+    private static TargetSnapshot toTarget(Map<?, ?> m) {
+        List<String> debuffs = List.of();
+        if (m.get("debuffs") instanceof List<?> rawList && !rawList.isEmpty()) {
+            List<String> parsed = new ArrayList<>(Math.min(rawList.size(), TargetSnapshot.MAX_DEBUFFS));
+            for (Object item : rawList) {
+                if (item instanceof String code && !code.isBlank()) {
+                    parsed.add(code);
+                    if (parsed.size() >= TargetSnapshot.MAX_DEBUFFS) {
+                        break;
+                    }
+                }
+            }
+            debuffs = parsed;
+        }
+        return new TargetSnapshot(
+                asBoolean(m.get("active"), false),
+                asString(m.get("name")),
+                asDouble(m.get("hp"), 0.0),
+                asDouble(m.get("maxHp"), 0.0),
+                asDouble(m.get("dist"), 0.0),
+                asBoolean(m.get("boss"), false),
+                debuffs);
+    }
+
+    private static List<PeerActorState> toPeers(Object rawPeers) {
+        if (!(rawPeers instanceof List<?> list) || list.isEmpty()) {
+            return List.of();
+        }
+        List<PeerActorState> peers = new ArrayList<>(Math.min(list.size(), CombatStateSnapshot.MAX_PEERS));
+        for (Object item : list) {
+            if (item instanceof Map<?, ?> m) {
+                peers.add(
+                        new PeerActorState(
+                                asString(m.get("u")),
+                                asString(m.get("j")),
+                                asString(m.get("m"))));
+                if (peers.size() >= CombatStateSnapshot.MAX_PEERS) {
+                    break;
+                }
+            }
+        }
+        return peers.isEmpty() ? List.of() : List.copyOf(peers);
     }
 
     private static String asString(Object value) {

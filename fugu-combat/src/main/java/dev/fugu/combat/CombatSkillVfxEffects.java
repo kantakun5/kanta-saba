@@ -1,8 +1,11 @@
 package dev.fugu.combat;
 
+import dev.fugu.combat.core.CombatJob;
 import dev.fugu.combat.core.CombatSkills;
 import dev.fugu.combat.core.HunterSkills;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import org.bukkit.Color;
 import org.bukkit.Location;
@@ -25,6 +28,19 @@ public final class CombatSkillVfxEffects {
             int primaryRgb,
             int accentRgb,
             String description) {}
+
+    /** Subtle job-specific sound cue played for hit feedback and mode draw transitions. */
+    public record JobSoundCue(String soundKey, float volume, float pitch) {}
+
+    /** Layered combo/impact audio cue for Phase C melee cadence and combat triggers. */
+    public record ComboAudioLayer(String soundKey, float volume, float pitch) {
+        public ComboAudioLayer {
+            volume = clampVolume(volume, MAX_COMBO_AUDIO_VOLUME);
+            pitch = clampPitch(pitch);
+        }
+    }
+
+    public static final float MAX_COMBO_AUDIO_VOLUME = 0.70f;
 
     private static final Map<String, SkillVfxProfile> PROFILES = buildProfiles();
 
@@ -1278,6 +1294,309 @@ public final class CombatSkillVfxEffects {
             }
         } catch (RuntimeException ignored) {
             // Never fail gameplay on particle spawn issues.
+        }
+    }
+
+    public static java.util.List<JobSoundCue> jobHitAudioSpec(
+            CombatJob job, boolean crit, boolean backstab) {
+        if (job == null) {
+            return java.util.List.of();
+        }
+        java.util.List<JobSoundCue> cues = new java.util.ArrayList<>(4);
+        switch (job) {
+            case WARRIOR -> {
+                cues.add(new JobSoundCue("block.anvil.land", 0.38f, 1.25f));
+                cues.add(new JobSoundCue("entity.player.attack.sweep", 0.45f, 0.78f));
+            }
+            case ASSASSIN -> {
+                cues.add(new JobSoundCue("entity.player.attack.sweep", 0.45f, 1.65f));
+                cues.add(new JobSoundCue("entity.phantom.bite", 0.38f, 1.55f));
+            }
+            case HUNTER -> {
+                cues.add(new JobSoundCue("entity.arrow.hit_player", 0.48f, 1.35f));
+                cues.add(new JobSoundCue("item.crossbow.shoot", 0.36f, 1.55f));
+            }
+            case MAGE -> {
+                cues.add(new JobSoundCue("block.amethyst_block.chime", 0.55f, 1.45f));
+                cues.add(new JobSoundCue("entity.blaze.shoot", 0.35f, 1.60f));
+            }
+            case PRIEST -> {
+                cues.add(new JobSoundCue("block.amethyst_block.chime", 0.55f, 1.80f));
+                cues.add(new JobSoundCue("entity.experience_orb.pickup", 0.40f, 1.70f));
+            }
+            case NECROMANCER -> {
+                cues.add(new JobSoundCue("block.bone_block.break", 0.50f, 0.85f));
+                cues.add(new JobSoundCue("entity.wither.hurt", 0.36f, 1.35f));
+            }
+        }
+        if (backstab) {
+            cues.add(new JobSoundCue(
+                    "entity.phantom.bite", 0.45f, job == CombatJob.ASSASSIN ? 1.95f : 1.80f));
+        }
+        if (crit) {
+            cues.add(new JobSoundCue("entity.player.attack.crit", 0.50f, 1.45f));
+        }
+        return java.util.List.copyOf(cues);
+    }
+
+    public static java.util.List<JobSoundCue> modeDrawAudioSpec(
+            CombatJob job, boolean toCombat) {
+        if (job == null) {
+            return toCombat
+                    ? java.util.List.of(new JobSoundCue("entity.experience_orb.pickup", 0.42f, 1.35f))
+                    : java.util.List.of(new JobSoundCue("entity.experience_orb.pickup", 0.35f, 0.95f));
+        }
+        if (toCombat) {
+            return switch (job) {
+                case WARRIOR -> java.util.List.of(
+                        new JobSoundCue("item.shield.block", 0.55f, 1.05f),
+                        new JobSoundCue("block.anvil.land", 0.38f, 1.45f));
+                case ASSASSIN -> java.util.List.of(
+                        new JobSoundCue("entity.player.attack.sweep", 0.50f, 1.75f),
+                        new JobSoundCue("entity.enderman.teleport", 0.36f, 1.65f));
+                case HUNTER -> java.util.List.of(
+                        new JobSoundCue("item.crossbow.shoot", 0.50f, 1.35f),
+                        new JobSoundCue("item.trident.return", 0.42f, 1.55f));
+                case MAGE -> java.util.List.of(
+                        new JobSoundCue("block.amethyst_block.chime", 0.58f, 1.35f),
+                        new JobSoundCue("block.beacon.activate", 0.40f, 1.65f));
+                case PRIEST -> java.util.List.of(
+                        new JobSoundCue("block.amethyst_block.chime", 0.58f, 1.65f),
+                        new JobSoundCue("entity.experience_orb.pickup", 0.45f, 1.60f));
+                case NECROMANCER -> java.util.List.of(
+                        new JobSoundCue("block.bone_block.break", 0.52f, 0.78f),
+                        new JobSoundCue("entity.wither.shoot", 0.38f, 1.25f));
+            };
+        }
+        return switch (job) {
+            case WARRIOR -> java.util.List.of(new JobSoundCue("item.shield.block", 0.42f, 0.78f));
+            case ASSASSIN -> java.util.List.of(new JobSoundCue("entity.player.attack.sweep", 0.38f, 1.15f));
+            case HUNTER -> java.util.List.of(new JobSoundCue("item.crossbow.shoot", 0.38f, 0.90f));
+            case MAGE -> java.util.List.of(new JobSoundCue("block.amethyst_block.chime", 0.44f, 0.95f));
+            case PRIEST -> java.util.List.of(new JobSoundCue("block.amethyst_block.chime", 0.44f, 1.15f));
+            case NECROMANCER -> java.util.List.of(new JobSoundCue("block.bone_block.break", 0.40f, 0.62f));
+        };
+    }
+
+    public static void playJobHitSound(
+            Player attacker, Location at, CombatJob job, boolean crit, boolean backstab) {
+        if (job == null) {
+            return;
+        }
+        Location loc = at != null ? at : (attacker != null ? attacker.getLocation() : null);
+        if (loc == null) {
+            return;
+        }
+        playCueList(attacker, loc, jobHitAudioSpec(job, crit, backstab));
+    }
+
+    public static void playModeDrawSound(Player player, CombatJob job, boolean toCombat) {
+        if (player == null) {
+            return;
+        }
+        Location loc = player.getLocation();
+        if (loc == null) {
+            return;
+        }
+        playCueList(player, loc, modeDrawAudioSpec(job, toCombat));
+    }
+
+    /**
+     * Resolves escalating combo hit & 2-layer impact audio cues with job pitch nuance and trigger
+     * overlays (crit, backstab, elemental reaction).
+     */
+    public static List<ComboAudioLayer> comboHitCues(
+            CombatJob job,
+            int comboIndex,
+            boolean heavyCombo,
+            boolean crit,
+            boolean backstab,
+            boolean reaction) {
+        float jobOffset = jobPitchOffset(job);
+        List<ComboAudioLayer> layers = new ArrayList<>(5);
+        if (heavyCombo) {
+            layers.add(new ComboAudioLayer("entity.player.attack.strong", 0.62f, 0.62f + jobOffset));
+            layers.add(new ComboAudioLayer("item.trident.return", 0.48f, 1.26f + jobOffset));
+        } else if (comboIndex >= 2) {
+            layers.add(new ComboAudioLayer("entity.player.attack.strong", 0.58f, 0.68f + jobOffset));
+            layers.add(new ComboAudioLayer("block.anvil.land", 0.45f, 1.32f + jobOffset));
+        } else if (comboIndex == 1) {
+            layers.add(new ComboAudioLayer("entity.player.attack.sweep", 0.52f, 1.10f + jobOffset));
+        } else {
+            layers.add(new ComboAudioLayer("entity.player.attack.sweep", 0.48f, 0.96f + jobOffset));
+        }
+        if (crit) {
+            layers.add(new ComboAudioLayer("block.amethyst_block.chime", 0.48f, 1.65f));
+        }
+        if (backstab) {
+            layers.add(new ComboAudioLayer("item.trident.throw", 0.46f, 1.45f));
+        }
+        if (reaction) {
+            layers.add(reactionChimeCue());
+        }
+        return List.copyOf(layers);
+    }
+
+    /** Returns the crisp harmonic overlay played on elemental reaction triggers. */
+    public static ComboAudioLayer reactionChimeCue() {
+        return new ComboAudioLayer("block.amethyst_cluster.break", 0.48f, 1.35f);
+    }
+
+    /** Returns the crisp 2-layer time-slice chime for Just-Dodge counter triggers. */
+    public static List<ComboAudioLayer> justDodgeCues() {
+        return List.of(
+                new ComboAudioLayer("block.amethyst_block.chime", 0.52f, 1.85f),
+                new ComboAudioLayer("entity.player.attack.sweep", 0.46f, 1.45f));
+    }
+
+    public static void playComboHitAudio(
+            Player attacker,
+            Location hitLoc,
+            CombatJob job,
+            int comboIndex,
+            boolean heavyCombo,
+            boolean crit,
+            boolean backstab,
+            boolean reaction) {
+        Location loc = hitLoc != null ? hitLoc : (attacker != null ? attacker.getLocation() : null);
+        if (loc == null) {
+            return;
+        }
+        playComboAudioLayers(
+                attacker,
+                loc,
+                comboHitCues(job, comboIndex, heavyCombo, crit, backstab, reaction));
+    }
+
+    public static void playReactionChime(Player attacker, Location hitLoc) {
+        Location loc = hitLoc != null ? hitLoc : (attacker != null ? attacker.getLocation() : null);
+        if (loc == null) {
+            return;
+        }
+        playComboAudioLayers(attacker, loc, List.of(reactionChimeCue()));
+    }
+
+    public static void playJustDodgeAudio(Player player) {
+        if (player == null) {
+            return;
+        }
+        Location loc = player.getLocation();
+        if (loc == null) {
+            return;
+        }
+        playComboAudioLayers(player, loc, justDodgeCues());
+    }
+
+    private static float jobPitchOffset(CombatJob job) {
+        if (job == null) {
+            return 0.0f;
+        }
+        return switch (job) {
+            case WARRIOR, NECROMANCER -> -0.06f;
+            case ASSASSIN -> 0.08f;
+            case HUNTER -> 0.04f;
+            case MAGE -> 0.0f;
+            case PRIEST -> 0.02f;
+        };
+    }
+
+    private static float clampVolume(float volume, float maxVolume) {
+        if (!Float.isFinite(volume)) {
+            return 0.0f;
+        }
+        return Math.max(0.0f, Math.min(maxVolume, volume));
+    }
+
+    private static float clampPitch(float pitch) {
+        if (!Float.isFinite(pitch)) {
+            return 1.0f;
+        }
+        return Math.max(0.5f, Math.min(2.0f, pitch));
+    }
+
+    private static Sound resolveSound(String key) {
+        if (key == null) {
+            return null;
+        }
+        return switch (key) {
+            case "block.anvil.land" -> Sound.BLOCK_ANVIL_LAND;
+            case "entity.player.attack.sweep" -> Sound.ENTITY_PLAYER_ATTACK_SWEEP;
+            case "entity.player.attack.strong" -> Sound.ENTITY_PLAYER_ATTACK_STRONG;
+            case "entity.phantom.bite" -> Sound.ENTITY_PHANTOM_BITE;
+            case "entity.arrow.hit_player" -> Sound.ENTITY_ARROW_HIT_PLAYER;
+            case "item.crossbow.shoot" -> Sound.ITEM_CROSSBOW_SHOOT;
+            case "block.amethyst_block.chime" -> Sound.BLOCK_AMETHYST_BLOCK_CHIME;
+            case "block.amethyst_cluster.break" -> Sound.BLOCK_AMETHYST_CLUSTER_BREAK;
+            case "entity.blaze.shoot" -> Sound.ENTITY_BLAZE_SHOOT;
+            case "entity.experience_orb.pickup" -> Sound.ENTITY_EXPERIENCE_ORB_PICKUP;
+            case "block.bone_block.break" -> Sound.BLOCK_BONE_BLOCK_BREAK;
+            case "entity.wither.hurt" -> Sound.ENTITY_WITHER_HURT;
+            case "entity.player.attack.crit" -> Sound.ENTITY_PLAYER_ATTACK_CRIT;
+            case "item.shield.block" -> Sound.ITEM_SHIELD_BLOCK;
+            case "entity.enderman.teleport" -> Sound.ENTITY_ENDERMAN_TELEPORT;
+            case "item.trident.return" -> Sound.ITEM_TRIDENT_RETURN;
+            case "item.trident.throw" -> Sound.ITEM_TRIDENT_THROW;
+            case "block.beacon.activate" -> Sound.BLOCK_BEACON_ACTIVATE;
+            case "entity.wither.shoot" -> Sound.ENTITY_WITHER_SHOOT;
+            default -> null;
+        };
+    }
+
+    private static void playCueList(
+            Player fallbackPlayer, Location loc, List<JobSoundCue> cues) {
+        if (cues == null || cues.isEmpty()) {
+            return;
+        }
+        for (JobSoundCue cue : cues) {
+            if (cue != null) {
+                playSoundCue(fallbackPlayer, loc, cue.soundKey(), cue.volume(), cue.pitch(), 1.0f);
+            }
+        }
+    }
+
+    private static void playComboAudioLayers(
+            Player fallbackPlayer, Location loc, List<ComboAudioLayer> layers) {
+        if (layers == null || layers.isEmpty()) {
+            return;
+        }
+        for (ComboAudioLayer layer : layers) {
+            if (layer != null) {
+                playSoundCue(
+                        fallbackPlayer,
+                        loc,
+                        layer.soundKey(),
+                        layer.volume(),
+                        layer.pitch(),
+                        MAX_COMBO_AUDIO_VOLUME);
+            }
+        }
+    }
+
+    private static void playSoundCue(
+            Player fallbackPlayer,
+            Location loc,
+            String soundKey,
+            float volume,
+            float pitch,
+            float maxVolume) {
+        if (soundKey == null || loc == null || org.bukkit.Bukkit.getServer() == null) {
+            return;
+        }
+        try {
+            Sound sound = resolveSound(soundKey);
+            if (sound == null) {
+                return;
+            }
+            float safeVol = clampVolume(volume, maxVolume);
+            float safePitch = clampPitch(pitch);
+            World world = loc.getWorld();
+            if (world != null) {
+                world.playSound(loc, sound, safeVol, safePitch);
+            } else if (fallbackPlayer != null && fallbackPlayer.isOnline()) {
+                fallbackPlayer.playSound(loc, sound, safeVol, safePitch);
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            // Never fail gameplay on sound playback issues.
         }
     }
 }

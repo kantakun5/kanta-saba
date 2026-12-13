@@ -111,18 +111,32 @@ public final class SplitLimbRig {
      * and cleanly restores any straight limb back to vanilla.
      */
     public void apply(EvaluatedFrame frame, float blendWeight, boolean leftHanded) {
-        if (frame == null || blendWeight <= 1.0e-4f) {
+        apply(frame, blendWeight, blendWeight, leftHanded);
+    }
+
+    /**
+     * Activates split upper/lower limb bending using {@code blendWeight} for forearms and
+     * {@code legBlendWeight} for shins, restoring straight/unblended limbs back to vanilla.
+     */
+    public void apply(
+            EvaluatedFrame frame, float blendWeight, float legBlendWeight, boolean leftHanded) {
+        float wArm = Float.isFinite(blendWeight) ? Math.max(0.0f, Math.min(1.0f, blendWeight)) : 0.0f;
+        float wLeg =
+                Float.isFinite(legBlendWeight)
+                        ? Math.max(0.0f, Math.min(1.0f, legBlendWeight))
+                        : 0.0f;
+        if (frame == null || (wArm <= 1.0e-4f && wLeg <= 1.0e-4f)) {
             restoreIdle();
             return;
         }
         ModelPartDelta mainForearm =
-                RigPoseMapper.toModelPartDelta(frame.bone("rightForearm"), blendWeight);
+                RigPoseMapper.toModelPartDelta(frame.bone("rightForearm"), wArm);
         ModelPartDelta offForearm =
-                RigPoseMapper.toModelPartDelta(frame.bone("leftForearm"), blendWeight);
+                RigPoseMapper.toModelPartDelta(frame.bone("leftForearm"), wArm);
         ModelPartDelta rightShin =
-                RigPoseMapper.toModelPartDelta(frame.bone("rightShin"), blendWeight);
+                RigPoseMapper.toModelPartDelta(frame.bone("rightShin"), wLeg);
         ModelPartDelta leftShin =
-                RigPoseMapper.toModelPartDelta(frame.bone("leftShin"), blendWeight);
+                RigPoseMapper.toModelPartDelta(frame.bone("leftShin"), wLeg);
 
         ModelPartDelta rightArmLower = leftHanded ? offForearm : mainForearm;
         ModelPartDelta leftArmLower = leftHanded ? mainForearm : offForearm;

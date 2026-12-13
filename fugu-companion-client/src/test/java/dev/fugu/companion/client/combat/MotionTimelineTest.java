@@ -304,6 +304,76 @@ final class MotionTimelineTest {
         assertEquals(withV2, MotionTimelineJson.parse(v2Json));
     }
 
+    @Test
+    void detectsClipHasLeftWeaponAcrossZeroStartAndEndFrames() {
+        MotionTimeline guardLike = new MotionTimeline(
+                1,
+                "warrior_guard_test",
+                "Guard",
+                "warrior",
+                60,
+                20,
+                "NETHERITE_AXE",
+                List.of(0, 10, 20),
+                Map.of(
+                        "leftWeapon",
+                        List.of(
+                                new BoneKeyframe(0, Vec3f.ZERO, Vec3f.ZERO, Easing.LINEAR),
+                                new BoneKeyframe(10, new Vec3f(0.1f, 0.2f, 0.0f), new Vec3f(0f, -45f, 0f), Easing.EASE_OUT_QUAD),
+                                new BoneKeyframe(20, Vec3f.ZERO, Vec3f.ZERO, Easing.LINEAR))),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of());
+        assertTrue(guardLike.hasAnyLeftWeapon());
+        assertTrue(MotionTimelineEvaluator.evaluate(guardLike, 0.0).clipHasLeftWeapon());
+        assertTrue(MotionTimelineEvaluator.evaluate(guardLike, 10.0).clipHasLeftWeapon());
+        assertTrue(MotionTimelineEvaluator.evaluate(guardLike, 20.0).clipHasLeftWeapon());
+
+        MotionTimeline rootSpaceLeft = new MotionTimeline(
+                1,
+                "mage_float_test",
+                "Float",
+                "mage",
+                60,
+                10,
+                "BLAZE_ROD",
+                List.of(0),
+                Map.of(
+                        "leftWeapon",
+                        List.of(
+                                new BoneKeyframe(0, Vec3f.ZERO, Vec3f.ZERO, Easing.LINEAR, Vec3f.ONE, MotionTimeline.SPACE_ROOT))),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of());
+        assertTrue(rootSpaceLeft.hasAnyLeftWeapon());
+        assertTrue(MotionTimelineEvaluator.evaluate(rootSpaceLeft, 0.0).clipHasLeftWeapon());
+
+        MotionTimeline emptyLeft = new MotionTimeline(
+                1,
+                "warrior_slash_test",
+                "Slash",
+                "warrior",
+                60,
+                10,
+                "NETHERITE_AXE",
+                List.of(0),
+                Map.of("leftWeapon", List.of(new BoneKeyframe(0, Vec3f.ZERO, Vec3f.ZERO, Easing.LINEAR))),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of());
+        assertFalse(emptyLeft.hasAnyLeftWeapon());
+        assertFalse(MotionTimelineEvaluator.evaluate(emptyLeft, 0.0).clipHasLeftWeapon());
+    }
+
     private static List<String> ids(List<SoundEvent> events) {
         return events.stream().map(SoundEvent::id).toList();
     }
