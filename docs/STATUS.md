@@ -1,6 +1,6 @@
 # Fugu 実装ステータス（正本）
 
-更新: 2026-12-11  
+更新: 2026-12-13  
 対象ランタイム: 本番 `C:\Users\12100f\Desktop\26.2 - コピー` / 検証 3 スロット `slot-1`（`C:\Users\12100f\Desktop\26.2`）・`slot-2`・`slot-3`（Paper `26.2-87`）
 
 このファイルが **「いま何が終わっていて、次は何か」** の唯一の正本。  
@@ -149,6 +149,11 @@
 
 | 候補 | 内容 | 状態 / 前提 |
 |---|---|---|
+| **B-185 → B-240**（計画確定） | **グルメ料理 2 段階統合＆Companion 専用UI・AI 見た目対生成**: Stage 1（[B-185](batches/B-185-GOURMET-COOKING-CAULDRON-BUFF-FEAST.md)：`wt-b185-cooking` 完成済み 43 クラス料理コアの `B-219` `FuguUnifiedPack.zip` 委譲・`B-222` 基準 DB 非同期＆`fugu_hunt_arena`/`BlockPlaceEvent` 設置保護・ミニオン＆村人売却保護・第 45 モジュール先行統合） → Stage 2（[B-240](batches/B-240-COOKING-COMPANION-UI-AND-AI-DISH-VISUAL.md)：`/cook` 丸ごと案C 石造り 6 タブ `FuguCookingScreen`・`127.0.0.1:28895/v1` `gemini-4-hydrogen-high` 24×24＆八角形 8 器＋32 パーツ 3D ボクセル対生成・自作 PNG 自動縮小＆文字グリッド AI 3D 化・リロード暗転ゼロ 144fps 描画・`/menu` `gear`＆`/kasegi`＆食料品商マロン連動） | `main` へ 2 段階計画書統合済み（全要件・数値確定済み、Stage 1 `B-185` Wave 6 から順次着手） |
+| **B-233**（計画確定） | **AI カスタムブロック生成スタジオ（Fugu Block Studio）**: `/blockgen` 初回生成 → Companion 石造り v2 画面での 3D 自由回転＆マウス矩形範囲選択による部位 AI 編集（`127.0.0.1:28895/v1` `BlockTextureAst`＋Java2D 単純リサイズ `16/32/64`＋選択マスク合成）、`BlockScript v1` サンドボックス固有ギミック、再起動・`F3+T` フリーズなし・種類数無制限の動的描画＆サバイバル互換（適正ツール/効率強化同種一括破壊・耐爆/ピストン/RS・`AxMinions`・地図色＆削除時 `STONE` 置換）、100% SINK カタログ＆公開トグル流通（`B-233a`〜`B-233d`） | [B-233](batches/B-233-AI-CUSTOM-BLOCK-STUDIO.md) `main` 統合済み（Wave 1 着手前に §3.5 仮置き価格・CD 数値を最終確認） |
+| **B-234**（計画確定） | **Fugu TV（3D テレビ家具 × Fire TV 風ホーム UI × YouTube / ニコニコ同時視聴＆ローカルアカウント連携）**: 3 サイズ 3D テレビ（`1×1` `5,000C` / `3×2` `15,000C` / `4×3` `30,000C`・100% SINK・上限 3 台・`FuguUnifiedPack.zip` 統合・建築士トビ `B-238` 連動）、クライアント直接取得＋`%LOCALAPPDATA%\fugu-companion\bin\` ポータブル `yt-dlp`/`ffmpeg` 自動配置（UAC 不要・自宅回線上り帯域ゼロ）、YouTube＋ニコニコ（`nvComment` 弾幕描画）＋公開 MP4、黒鉄ベゼル×ダークシネマ `FireTvHomeScreen`＆非戦闘 TV 注視 `V` キーシアター拡大視点、ローカル限定 YouTube PKCE＆ニコニコ DPAPI/AES-GCM フルアカウント連携、`QUEUE_ONLY` 共有キュー＆`±250ms` 同時視聴・Watch Along・Jukebox 自動ミュート（`B-234a`〜`B-234d`） | [B-234](batches/B-234-FUGU-TV-FIRETV-SYNC-WATCH.md) `main` 統合済み（全要件・価格・上限確定済み） |
+| **B-235**（計画確定） | **Fugu Lounge 3D フグ人生ゲーム（立体ミニチュア盤面卓 × ショート/ロング 2 コース × レート換算キャップ付き精算）**: `fugu-lounge` 第 7 設置家具（`3×2` `LIFE_GAME_TABLE`・`20,000C` 100% SINK・上限 2 台・非燃焼 `POLISHED_BLACKSTONE_SLAB`・中央 1〜10 立体ルーレット＆6 色オープンカー＆家族/ペットピン・`FuguUnifiedPack.zip` 統合・建築士トビ `B-238` 連動）、フグ鯖オリジナル 8 職種昇格＆全員参加ミニイベント＆ゴール後 High/Low 予想、ショート `36 マス`（約 5〜7 分）／ロング `68 マス`（約 14〜18 分）選択・2〜6 席（AI Bot 3 性格対応・ソロ/Bot 戦は自動 `0C`）、5 段階レート＆上限キャップ（`0C`〜`±50,000C`）によるペアワイズ対称クランプ完全ゼロサム精算＆Write-Ahead エスクロー・後出し切断対策、石造り＋羊皮紙マップ `FuguLifeGameScreen`（`B-237` `← メニュー` 標準搭載、`B-235a`〜`B-235c`） | [B-235](batches/B-235-LOUNGE-FUGU-LIFE-BOARDGAME.md) `main` 統合済み（全要件・価格・レート上限確定済み） |
+| **B-236〜B-239**（計画確定） | **全プロジェクト導線再編 4 ウェーブ**: Wave A `/menu` 9 タブ整理・`/coinflip` 衝突解消・`H` メニュー＆右端キー再配置（[B-236](batches/B-236-NAVIGATION-WAVE-A-MENU-AND-KEYS.md)） → Wave B 全 Companion UI `← メニュー` 標準化＆金床/醸造台/かまど右横チップ（[B-237](batches/B-237-NAVIGATION-WAVE-B-BACK-BUTTON-AND-VANILLA-HOOKS.md)） → Wave C 初期スポーン街アンロック連動＆4 商人への全 3D 設備集約（[B-238](batches/B-238-NAVIGATION-WAVE-C-TRADER-3D-CATALOG-AND-UNLOCK.md)） → Wave D 距離別マルチ対人導線＆1 章完結オンボーディング（[B-239](batches/B-239-NAVIGATION-WAVE-D-INTERACTION-AND-ONBOARDING.md)） | `main` へ計画書 4 本統合済み（Wave D 着手時のみ入門報酬数値を最終確認） |
 | **B-137**（未起票） | **戦闘 96 スキル拡張**: 各職 16 スキル（6 職＝全 96 スキル）＆ボス/精英ドロップ拡張 | `B-136` ルーン側タグ対応済み。着手時に計画書起票 |
 | **B-092**（計画確定） | **本番 `26.2 - コピー` 一括配備**: 検証済み機能・新 JAR 群・LevelledMobs `/difficulty setday`・Kimi キー同期の本番反映 | **[B-092](batches/B-092-PROD-DEPLOY.md) — ユーザーの実機手触り確認＆その会話での明示 OK 待ち** |
 | **ユーザー実機手触り確認** | Combat Reborn・Shop UI V2・看板店＆税国庫 UI（`B-188`）・専用 3D 禁断の錬金炉（`B-199`）・エンチャント鍛造（`B-202`）・Fugu Lounge（`B-182`/`B-191`/`B-204`/`B-210`/`B-216`〜`B-218`）・アシュヴァルド（`B-209`）・レイド UI（`B-213`）・統合リソースパック（`B-219`）等の実クライアント目視確認 | [ops/USER-REAL-CLIENT-TEST-CHECKLIST.md](ops/USER-REAL-CLIENT-TEST-CHECKLIST.md) |

@@ -1,13 +1,18 @@
-# B-185: グルメ料理システム完全版（6大3D調理器具・定番40種・シェフ手帳・AI創作超過SINK・B-219統合リソパ・B-222安全補強）
+# B-185: グルメ料理システム完全版（6大3D調理器具・定番40種・シェフ手帳・AI創作超過SINK・B-219統合リソパ・B-222安全補強・横断売却保護）
 
 作成: 2026-12-06  
-更新: 2026-12-13（v2 Step 1 全自動ゲート PASS・実機 2 回連続 PASS・独立最終パトロール 0/0/0 完了）  
-状態: **VERIFIED（v2 Step 1 完了・`main` 統合待ち）**  
-対象モジュール: **`fugu-cooking` 単独**（共有編集は `settings.gradle.kts`・`stage-prod-26.2.ps1`・`distribution/resourcepack/fugu-cooking/` のみ）  
+更新: 2026-12-13（v2 Step 1 実装＋`main` `3fcf4c45` 整合＋横断売却保護・GUI内部ID修正を反映中）  
+状態: **実装中（Wave 5 横断保護3点追加＆再検証中）**  
+対象モジュール:
+- **`fugu-cooking`**（新設 `#45`）
+- **`fugu-minion-bridge`**（`MinionStackRules` における `fugu_cooking:*` 自動売却保護）
+- **`fugu-villager-bridge`**（`TraderEnchantments` における `fugu_cooking:*` NPC 商人誤売却・転売封鎖）
+- 共有最小変更: `settings.gradle.kts`, `distribution/scripts/stage-prod-26.2.ps1`, `distribution/resourcepack/fugu-cooking/`
+
 作業ブランチ / worktree: `feat/b185-gourmet-cooking` / `C:\fugu-wt\wt-b185-cooking`  
 レーン ID: `ses-b185-cooking`  
 詳細技術契約: [2026-12-12-B-185-v2-design.md](../audits/2026-12-12-B-185-v2-design.md)（v1 履歴: [2026-12-06-B-185-design.md](../audits/2026-12-06-B-185-design.md)）  
-後続 Step 2 計画案: [B-240-AI-DISH-VISUAL-AND-CUSTOM-TEXTURE.md](B-240-AI-DISH-VISUAL-AND-CUSTOM-TEXTURE.md)
+後続バッチ（Stage 2）: [B-240-COOKING-COMPANION-UI-AND-AI-DISH-VISUAL.md](B-240-COOKING-COMPANION-UI-AND-AI-DISH-VISUAL.md)（案C 石造り Companion 6 タブ専用 UI・AI 24×24＆3D ボクセル・自作 PNG・`/menu`＆`/kasegi`＆食料品商マロン統合）
 
 ---
 
@@ -15,16 +20,16 @@
 
 - **指揮官**: Gemini 4 Neon（設計判断・タスク分解・担当割当・進捗管理・最終受入判断に専念。本番実装は行わない）
 - **爆速実装係**: Muse Ember 1.1-max（`opencode/muse-ember-1.1-free`、並列サブエージェント委任可）
-- **独立パトロール**: Kimi K3.1 Pro Max-Morph（`morph/morph-kimik31`、実装担当と完全分離してコード監査・整合性検証・Visual QA を実施）
+- **独立パトロール**: Kimi K3.1 Pro Max-Morph（Visual QA #1・コード監査 Round 1〜6 0/0/0 PASS）、Claude Opus 5.5 High（Round 7）、Gemini 4 Neon XHigh（Antigravity `read_only` 独立セッション・Round 8 以降）
 - **安全保護**: 本番 `C:\Users\12100f\Desktop\26.2 - コピー`・`pins.json`・本番プレイヤーデータ・`secrets/`・`ai-worker/`・人 OP 名 5 名・UAC は一切触れない。
 
 ---
 
-## 1. ゴール / 非ゴール（Step 1 = B-185 v2）
+## 1. ゴール / 非ゴール（Stage 1 = B-185 v2）
 
 ### ゴール
 1. **6 大 3D 調理器具システム（既存 2 種＋新規 4 種）**:
-   - 既存: **ポイポイ大釜**（`CAULDRON`・非スニーク、`B-187` 錬金炉と完全分離）＋**3D 鉄フライパン**（`SKILLET`・500C・クラフト可・1 人 4 台・マウス上振りフランベ）。
+   - 既存: **ポイポイ大釜**（`CAULDRON`・非スニーク、`B-187` / `B-199` 錬金炉と完全分離）＋**3D 鉄フライパン**（`SKILLET`・500C・クラフト可・1 人 4 台・マウス上振りフランベ）。
    - 新規 4 種（全種クラフト可＋ショップ購入可＋各 1 人 4 台上限＋全 3D モデル 2 状態）:
      1. **3D 檜まな板＆包丁台（`CUTTING_BOARD`・500C）**: リズム切り 3 拍ミニゲーム。
      2. **3D レンガ石窯オーブン（`STONE_OVEN`・800C）**: 焼き色ゲージ取り出しミニゲーム（焦げロスト無し）。
@@ -43,13 +48,15 @@
 5. **`B-219` 統合リソースパック単一ホスト委譲＆全 124 モデル化**:
    - `CookingResourcePackService` は `FuguCore` の `UnifiedResourcePackService` 稼働時に自動委譲し、重複 HTTP ポート起動・二重パック送信を抑止する（未稼働時のみ単独フォールバック）。
    - `generate_cooking_models.py` を 106→**124 モデル**（新器具 4 種×2 状態＋新料理 10 種）へ拡張し、`FuguCooking3D.zip` と `FuguUnifiedPack.zip` の両方をビルド検証する。
-6. **`B-222` 基準の安全補強**:
+6. **`B-222` 基準の安全補強＆横断アイテム保護**:
    - 共有 `CookingRegionGuard` を導入し、大皿・作物・鉄フライパン・新 4 器具のすべての設置経路で `fugu_raid*`・`fugu_hunt_arena` 禁止＋擬似 `BlockPlaceEvent`（再入防止付き）による保護領域判定を実施する。
-   - SQLite `CookingDatabase` の `synchronized` を非同期経済/HTTP 完了待ちと完全分離し、起動時自動スキーママイグレーションを実装する。
+   - SQLite `CookingDatabase` の `synchronized` を非同期経済/HTTP 完了待ちと完全分離し、`DurabilityJournal` fsync 耐久保証・起動時自動スキーママイグレーションを実装する。
+   - **横断保護（`3fcf4c45` 整合・`B222-D022` 先行対応）**: `MinionStackRules` と `TraderEnchantments.hasBlockedCustomPdc` で `fugu_cooking:*` 名前空間を一括保護（ミニオン自動売却・NPC 商人誤売却を封鎖、フレンド間 `/trade` は許可維持）。また `CookingGui` の内部バッチ ID 表記 `優遇魚(B-184):` を `相性の良い魚:` へ修正する。
 
-### 非ゴール（Step 2 `B-240` へ分離）
-- `/cook` の Companion 石造り UI 化・`/menu`（`fugu-command-hub`）統合・AI 24×24/3D 自動生成＆自作 PNG 暗転ゼロ描画（`fugu-companion-client` / `fugu-companion-fabric`）は Step 2（`B-240`）で実装する。
-- 本番サーバー・`pins.json`・本番 DB・`docs/STATUS.md`・`docs/NEXT-CONTEXT.md` は作業ブランチ上で編集しない。
+### 非ゴール（Stage 2 `B-240` へ分離）
+- `/cook` の案C 石造り Companion 6 タブ専用 UI（`FuguCookingScreen`）、AI 24×24 アイコン＆3D ボクセル対生成、自作 PNG アップロード、`/menu`・`/kasegi`・食料品商マロン連携は次段階の **[B-240](B-240-COOKING-COMPANION-UI-AND-AI-DISH-VISUAL.md)** で実装する。
+- `fugu-companion-client` / `fugu-companion-fabric` / `fugu-command-hub` は本バッチでは一切編集しない。
+- 本番サーバー・`pins.json`・本番 DB・`docs/STATUS.md`・`docs/NEXT-CONTEXT.md` は作業ブランチ上で編集しない（`main` 側未コミットにも非接触）。
 
 ---
 
@@ -63,35 +70,28 @@
 | **シェフ手帳（案 B）** | 定番図鑑コイン報酬廃止（0C）。4 軸（AI 珍味除外初考案 3/10/25、★3 調理 5/20/50、他者大皿振る舞い 3/15/40、器具★3 熟練 3/6 器具）全 11 段階。ご褒美は **称号＋調味料アイテム支給**（コイン 0） |
 | **AI 創作モデル＆上限** | `sarashina3-nano`（config 差し替え可）・無料 30 回/日・10 秒 CD・キャッシュ無料・**30 回超過後は 100C/回 SINK で追加生成可**（失敗時は自動返金＋`pending_refunds` 保証、残高不足/非設定時は決定論フォールバック） |
 | **リソースパック** | `B-219` `UnifiedResourcePackService` 優先委譲（`FuguUnifiedPack.zip` 統合配信、全 124 モデル `pack_format 88`）＋未稼働時のみ単独 HTTP フォールバック |
-| **安全補強（`B-222` 基準）** | 全設置物（大皿・作物・フライパン・新 4 器具）に `CookingRegionGuard`（`fugu_raid*`・`fugu_hunt_arena`・擬似 `BlockPlaceEvent`）適用、SQLite ロック非ブロッキング化、`pending_refunds` 永続化 |
+| **安全補強（`B-222` 基準）** | 全設置物（大皿・作物・フライパン・新 4 器具）に `CookingRegionGuard`（`fugu_raid*`・`fugu_hunt_arena`・擬似 `BlockPlaceEvent`）適用、SQLite ロック非ブロッキング化、`pending_refunds`＆`DurabilityJournal` 永続化、`MinionStackRules`/`TraderEnchantments` による `fugu_cooking:*` 一括売却保護 |
 
 ---
 
 ## 3. 実装・検証ウェーブ
 
-1. **Wave 0（指揮官）**: `main` 同期、後続 Step 2 計画案を `B-240`（旧 B-233）へ分離、本計画書＋詳細設計書 `docs/audits/2026-12-12-B-185-v2-design.md` 作成。
-2. **Wave 1（並列 Muse Ember 1.1）**:
-   - **Lane 1A（3D アセット＆パック）**: `generate_cooking_models.py` 106→124 モデル拡張、プレビューシート 4 枚生成、`build-cooking-resourcepack.ps1` 更新＆実行、`build-unified-resourcepack.ps1` 実行。
-   - **Lane 1B（コア・カタログ・DB・経済・AI 超過・B-219・B-222 ガード）**: `DishStation`・`UtensilType`・`DishCatalog`(40種)・`QualityLogic`・`ChefJournalMilestone`・`CookingConfig`・`CookingDatabase`・`CookingEconomy`・`AiRecipeService`・`CookingResourcePackService`・`CookingRegionGuard`・`CookingItems`。
-3. **Wave 2（並列 Muse Ember 1.1）**:
-   - **Lane 2A（新 4 器具エンジン・マネージャー・安全連携）**: `CookingMinigameEngine`・`KitchenStationManager`・`StationListener`・`SkilletCookingManager`/`CropManager`/`FeastDisplayManager` ガード＆もてなし連携・`FuguCookingPlugin`。
-   - **Lane 2B（GUI・コマンド・AI 6 器具対応・JUnit 拡張）**: `CookingGui`（40種お手本・5器具ショップ・シェフ手帳＆称号装備）・`CookingCommand`・`FallbackRecipeGenerator`/`CookingAiClient`・全単体テスト更新＆新規追加。
-4. **Wave 3（ビルド＆単体テスト＋独立パトロール Kimi K3.1 Pro Max）**:
-   - `:fugu-cooking:test :fugu-cooking:jar --rerun-tasks --no-daemon` 全 PASS（結果を `docs/audits/2026-12-12-B-185-v2-unit-tests.txt` へ保存）。
-   - 独立パトロールによる 3D プレビュー Visual QA ゲート #1（`docs/audits/2026-12-12-B-185-v2-visual-qa.md`）＋コード監査 Round 1〜6（Kimi K3.1 Pro Max: `docs/audits/2026-12-12-B-185-v2-code-patrol-r6.md`）・最終監査 Round 7（Claude Opus 5.5: `docs/audits/2026-12-13-B-185-v2-code-patrol-r7.md`）・Round 8（Gemini 4 Neon XHigh: `docs/audits/2026-12-13-B-185-v2-code-patrol-r8-final.md`）で P0: 0 / P1: 0 / P2: 0 まで修正＆再監査。
-5. **Wave 4（実機 2-Bot ライブテスト 2 回連続 PASS＆ゲーム内検証証拠）**:
-   - `distribution/live-test/scenarios/b185-cooking.mjs` を新 4 器具・囲炉裏 120/240/360s SQLite 永続化・シェフ手帳・AI 超過 100C・B-219 統合パックまで拡張。
-   - `fugu-coord.ps1` 予約経由で `stage-prod-26.2.ps1 -Target auto` → `live-test.ps1 -Scenario b185-cooking` **2 回連続 PASS**（`fuguVia=0`・残留エンティティ 0）。
-   - 実クライアント検証・スクリーンショット証拠（または未検証部分の明記）を `docs/audits/2026-12-13-B-185-v2-verification.md` へ集約。
-6. **Wave 5（`main` 安全統合＆後片付け）**:
-   - `merge` リース確保 → `check-main-clean` → `main` マージ → `docs/STATUS.md` / `docs/NEXT-CONTEXT.md` / 本計画書 `CLOSED` → マージ後テスト → リース解放・`lane-done`。
+1. **Wave 0（指揮官）**: `main` 同期、後続 Stage 2 計画案を `B-240` へ分離、本計画書＋詳細設計書 `docs/audits/2026-12-12-B-185-v2-design.md` 作成。
+2. **Wave 1〜2（並列 Muse Ember 1.1）**: 3D 124 モデル生成・`FuguUnifiedPack.zip` 統合、6 器具・定番 40 種・シェフ手帳・AI 超過 100C＆自動返金・`B-219` 委譲・`B-222` 領域保護＆耐久ジャーナル実装。
+3. **Wave 3（ビルド＆単体テスト＋独立パトロール Round 1〜6）**: Visual QA ゲート #1（Kimi K3.1 Pro Max: 0/0/0 PASS）・コード監査 Round 1〜6（Kimi K3.1 Pro Max: 0/0/0 PASS）。
+4. **Wave 4（実機 2-Bot ライブテスト＆Round 7〜8 最終監査）**: `station_utensil` 誤チャット抑止・Round 7（Claude Opus 5.5）P2 全 5 件＋I-1 解消 → 単体 144/144 PASS・`slot-3` ライブ 2 回連続 10/10 PASS・Round 8（Gemini 4 Neon XHigh）0/0/0 PASS。
+5. **Wave 5（`main` `3fcf4c45` 整合＆横断保護 3 点追加・最終再検証）**:
+   - `main` (`e6e25c13`) を作業ブランチへ統合して `B-185`/`B-240` 計画書を無競合化（重複 `B-240` ドラフト削除）。
+   - `MinionStackRules` ＆ `TraderEnchantments` へ `fugu_cooking:*` 名前空間一括売却保護＋単体テストを追加、`CookingGui` の `優遇魚(B-184):` → `相性の良い魚:` を修正。
+   - 3 モジュール全単体テスト PASS（`:fugu-cooking:test :fugu-minion-bridge:test :fugu-villager-bridge:test --rerun-tasks`）→ `slot-3` 最終 JAR 実機 2 回連続 PASS → 独立最終パトロール Round 9（Gemini 4 Neon XHigh・0/0/0 PASS）→ 検証証拠更新（`main` は未コミット 5 件非接触のためブランチ待機）。
 
 ---
 
 ## 4. 完了条件
 
 - [x] 3D モデル 124 種（`FuguCooking3D.zip` ＆ `FuguUnifiedPack.zip`）生成・整合性チェック・Visual QA ゲート #1 PASS（`docs/audits/2026-12-12-B-185-v2-visual-qa.md`）。
-- [x] `:fugu-cooking:test` 全テストスイート PASS（12 スイート・144/144 件 PASS、40 種無衝突・6 器具・囲炉裏 120/240/360s・シェフ手帳・AI 超過 100C＆失敗返金・B-219 委譲・B-222 領域保護・耐久ジャーナル含む、`docs/audits/2026-12-12-B-185-v2-unit-tests.txt`）。
-- [x] 独立パトロール PASS（P0: 0 / P1: 0 / P2: 0、Visual QA `docs/audits/2026-12-12-B-185-v2-visual-qa.md`・コード監査 Round 1〜6 Kimi K3.1 Pro Max `docs/audits/2026-12-12-B-185-v2-code-patrol-r6.md`・最終差分 Round 7 Opus 5.5 `docs/audits/2026-12-13-B-185-v2-code-patrol-r7.md`・最終 Round 8 Gemini 4 Neon XHigh `docs/audits/2026-12-13-B-185-v2-code-patrol-r8-final.md`）。
-- [x] 実 Paper 2-Bot ライブテスト `b185-cooking` 2 回連続 PASS（`slot-3` Run 1 `20261213-090944` / Run 2 `20261213-091253`、全 10 ステップ PASS・`fuguVia=0`・残留エンティティ 0・スクショ 12 枚保存＆視覚監査済み）。
-- [ ] 検証証拠ドキュメント `docs/audits/2026-12-13-B-185-v2-verification.md` 作成済み。`main` 統合＆後片付けは `main` 未コミット 5 件および `3fcf4c45` との計画書調整後に実施。
+- [x] Wave 1〜4 `fugu-cooking` 単体 144/144 PASS・独立パトロール Round 1〜8 0/0/0 PASS・`slot-3` ライブ 2 連 PASS。
+- [ ] Wave 5 横断保護 3 点（`MinionStackRules`・`TraderEnchantments`・`CookingGui`）実装＆3 モジュール全単体テスト PASS。
+- [ ] Wave 5 最終 JAR での `slot-3` 実 Paper 2-Bot ライブテスト `b185-cooking` 2 回連続 PASS（`fuguVia=0`・残留エンティティ 0・スクショ証拠更新）。
+- [ ] Wave 5 独立最終パトロール Round 9（Gemini 4 Neon XHigh）PASS（P0: 0 / P1: 0 / P2: 0）。
+- [ ] `main` (`e6e25c13`) との無競合マージ準備完了（`git merge-tree --write-tree main HEAD` 競合 0・`main` 未コミット 5 件非接触でブランチ待機）。
