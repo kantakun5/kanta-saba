@@ -5,10 +5,51 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
+import java.util.List;
 import java.util.UUID;
+import org.bukkit.Location;
+import org.bukkit.Particle;
 import org.junit.jupiter.api.Test;
 
 class AshvaldCompanionCodecTest {
+    @Test
+    void faz1EncodesOverlappingTelegraphsAndEmptyReplacement() throws Exception {
+        UUID id = new UUID(13, 17);
+        Location at = new Location(null, 1, 64, -3);
+        var shapes = List.of(
+                HuntGroundAoE.ZoneSpec.circle(at, 11),
+                HuntGroundAoE.ZoneSpec.cone(at, -3, 4, 9.5, 85),
+                HuntGroundAoE.ZoneSpec.line(at, -3, 4, 18, 2.8),
+                HuntGroundAoE.ZoneSpec.donut(at, 5.5, 13));
+        var zones = shapes.stream().map(spec -> new HuntTelegraph.Ring(spec,
+                HuntTelegraph.Kind.SLAM, Particle.ASH, true, 26, true, 80)).toList();
+        byte[] bytes = AshvaldCompanionBridge.encodeZones(id, zones, 90);
+        try (var in = new DataInputStream(new ByteArrayInputStream(bytes))) {
+            assertArrayEquals(new byte[] {'F', 'A', 'Z', '1'}, in.readNBytes(4));
+            assertEquals(id, new UUID(in.readLong(), in.readLong()));
+            assertEquals(4, in.readUnsignedByte());
+            for (int i = 0; i < shapes.size(); i++) {
+                var spec = shapes.get(i);
+                assertEquals(i, in.readUnsignedByte());
+                assertEquals(1, in.readDouble());
+                assertEquals(64, in.readDouble());
+                assertEquals(-3, in.readDouble());
+                assertEquals(spec.dirX(), in.readDouble());
+                assertEquals(spec.dirZ(), in.readDouble());
+                assertEquals(spec.primarySize(), in.readDouble());
+                assertEquals(spec.secondarySize(), in.readDouble());
+                assertEquals(10, in.readUnsignedShort());
+                assertEquals(26, in.readUnsignedShort());
+            }
+            assertEquals(0, in.available());
+        }
+        zones.forEach(HuntTelegraph.Ring::cancel);
+        var remaining = zones.stream().filter(HuntTelegraph.Ring::companionDrawn).toList();
+        byte[] cleared = AshvaldCompanionBridge.encodeZones(id, remaining, 91);
+        assertEquals(21, cleared.length);
+        assertEquals(0, cleared[20]);
+    }
+
     @Test
     void encodeClearMatchesExactFbr1Contract() {
         byte[] bytes = AshvaldCompanionBridge.encodeClear();

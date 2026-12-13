@@ -3,8 +3,11 @@ package dev.fugu.rpg.hunt;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -20,6 +23,7 @@ import org.bukkit.plugin.java.JavaPlugin;
  */
 public final class AshvaldCompanionBridge {
     public static final String CHANNEL = "fugu:boss_render_s2c";
+    public static final String ZONE_CHANNEL = "fugu:ashvald_zones";
     public static final byte[] MAGIC = {'F', 'B', 'R', '1'};
     public static final byte VERSION = 1;
     public static final byte KIND_CLEAR = 0;
@@ -68,6 +72,7 @@ public final class AshvaldCompanionBridge {
     private final JavaPlugin plugin;
     private final Set<UUID> trackedViewers = ConcurrentHashMap.newKeySet();
     private final AtomicInteger seq = new AtomicInteger(0);
+    private boolean zonesVisible;
 
     public AshvaldCompanionBridge(JavaPlugin plugin) {
         this.plugin = plugin;
@@ -162,7 +167,63 @@ public final class AshvaldCompanionBridge {
         trackedViewers.addAll(recipients);
     }
 
+    /** FAZ1 is a full replacement, including an empty list on impact or interruption. */
+    void broadcastZones(UUID bossId, List<HuntTelegraph.Ring> rings) {
+        if (plugin == null) {
+            return;
+        }
+        List<HuntTelegraph.Ring> visible =
+                rings.stream().filter(HuntTelegraph.Ring::companionDrawn).toList();
+        if (visible.isEmpty() && !zonesVisible) {
+            return;
+        }
+        List<Player> viewers = new ArrayList<>();
+        boolean fallback = visible.size() > 32;
+        for (UUID id : trackedViewers) {
+            Player viewer = Bukkit.getPlayer(id);
+            if (viewer == null || !viewer.isOnline()) {
+                continue;
+            }
+            if (viewer.getListeningPluginChannels().contains(ZONE_CHANNEL)) {
+                viewers.add(viewer);
+            } else {
+                fallback = true;
+            }
+        }
+        // Older Companions must still get the warning. Use a single display path per ring.
+        if (fallback || viewers.isEmpty()) {
+            visible.forEach(HuntTelegraph.Ring::useWorldDisplay);
+            visible = List.of();
+        }
+        zonesVisible = !visible.isEmpty();
+        byte[] bytes = encodeZones(bossId, visible, Bukkit.getCurrentTick());
+        for (Player viewer : viewers) {
+            viewer.sendPluginMessage(plugin, ZONE_CHANNEL, bytes);
+        }
+    }
+
+    static byte[] encodeZones(UUID bossId, List<HuntTelegraph.Ring> visible, int tick) {
+        ByteBuffer out = ByteBuffer.allocate(21 + visible.size() * 61);
+        out.putInt(0x46415A31).putLong(bossId.getMostSignificantBits()).putLong(bossId.getLeastSignificantBits());
+        out.put((byte) visible.size());
+        for (HuntTelegraph.Ring ring : visible) {
+            var spec = ring.spec();
+            byte shape = switch (spec.shape()) {
+                case CIRCLE -> 0;
+                case CONE -> 1;
+                case LINE -> 2;
+                case DONUT -> 3;
+            };
+            out.put(shape).putDouble(spec.anchor().getX()).putDouble(ring.groundY()).putDouble(spec.anchor().getZ());
+            out.putDouble(spec.dirX()).putDouble(spec.dirZ());
+            out.putDouble(spec.primarySize()).putDouble(spec.secondarySize());
+            out.putShort((short) ring.elapsedTicks(tick)).putShort((short) ring.durationTicks());
+        }
+        return out.array();
+    }
+
     public void sendClear(Collection<UUID> participants) {
+        zonesVisible = false;
         if (plugin == null) {
             trackedViewers.clear();
             return;
@@ -196,7 +257,7 @@ public final class AshvaldCompanionBridge {
         if (participants != null) {
             for (UUID id : participants) {
                 Player p = Bukkit.getPlayer(id);
-                if (p != null && p.isOnline()) {
+                if (p != null && p.isOnline() && bossLocation != null && p.getWorld() == bossLocation.getWorld()) {
                     out.add(id);
                 }
             }

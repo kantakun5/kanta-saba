@@ -1,5 +1,7 @@
 package dev.fugu.companion.client.boss;
 
+import dev.fugu.companion.client.boss.AshvaldMotionLibrary.MotionSample;
+import dev.fugu.companion.client.boss.AshvaldSkeletonMath.EvaluatedSkeleton;
 import dev.fugu.companion.client.boss.AshvaldSkeletonMath.Vec3f;
 import java.util.ArrayList;
 import java.util.List;
@@ -10,19 +12,41 @@ import java.util.SplittableRandom;
  * 1. Ring-buffered greatsword slash ribbon quads (Phase 1 soot + ash-white flash, Phase 2 molten orange + incandescent core).
  * 2. Ground fissure decals with fade-in/hold/fade-out lifecycle.
  * 3. Tumbling 3D rock debris particles with gravity and ground bounce.
+ * 4. Expanding 3D shockwave rings (slanted ground wall + ground glow band) spawned on impacts.
  */
 public final class AshvaldSlashTrailMath {
-    public static final int RING_CAPACITY = 48;
-    public static final long TRAIL_LIFETIME_MS = 260L;
+    public static final int RING_CAPACITY = 64;
+    public static final long TRAIL_LIFETIME_MS = 420L;
     public static final float MIN_SAMPLE_MOVEMENT = 0.04f;
     public static final int MAX_FISSURES = 24;
     public static final int MAX_DEBRIS = 96;
+    public static final int MAX_SHOCKWAVES = 12;
+    /** Extra flare beyond the sword tip (meters) that widens the slash ribbon. */
+    public static final float TIP_FLARE_METERS = 0.72f;
     public static final float GRAVITY_MPS2 = -18.0f;
 
-    public static final int PHASE1_CORE_ARGB = 0xFFF2ECE6;
-    public static final int PHASE1_EDGE_ARGB = 0xFF4A4448;
+    public static final int PHASE1_CORE_ARGB = 0xFFFFF5E0;
+    // Edge vertex tints multiply the (already dark) armor slash texture in the
+    // translucent pass, so they must stay near-white or the band collapses to
+    // near-black and the arc disappears against dark backgrounds.
+    public static final int PHASE1_EDGE_ARGB = 0xFFFFC896;
     public static final int PHASE2_CORE_ARGB = 0xFFFFF3C4;
-    public static final int PHASE2_EDGE_ARGB = 0xFFFF5510;
+    public static final int PHASE2_EDGE_ARGB = 0xFFFFD9B0;
+    /** Target spacing (ms) when subdividing sparse low-fps ribbon segments. */
+    public static final long RIBBON_SUBDIVIDE_STEP_MS = 16L;
+    /** Segments spanning a longer silence are broken instead of bridged. */
+    public static final long RIBBON_MAX_SEGMENT_GAP_MS = 160L;
+    public static final int RIBBON_MAX_SUBDIVISIONS = 8;
+    /** Max Catmull-Rom deviation from the linear chord, as a fraction of chord length. */
+    public static final float RIBBON_MAX_CATROM_DEVIATION_FRACTION = 0.28f;
+    /** Tip travel below this (meters) in one segment is degenerate and never bridged. */
+    public static final float RIBBON_MIN_TIP_SEGMENT_METERS = 0.02f;
+    /** Adjacent tip segments turning past this normalized dot product form a hairpin. */
+    public static final float RIBBON_MAX_REVERSAL_DOT = -0.5f;
+    /** Motion-time step for true-pose interpolation between rendered frames. */
+    public static final int INTERPOLATION_STEP_MS = 8;
+    public static final int INTERPOLATION_MAX_GAP_MS = 320;
+    public static final int INTERPOLATION_MAX_SAMPLES = 40;
 
     private final TrailNode[] ring = new TrailNode[RING_CAPACITY];
     private int head;
@@ -30,8 +54,18 @@ public final class AshvaldSlashTrailMath {
 
     private final List<GroundFissure> fissures = new ArrayList<>();
     private final List<MutableDebris> debris = new ArrayList<>();
+    private final List<ShockwaveRing> shockwaves = new ArrayList<>();
 
     public record TrailNode(Vec3f base, Vec3f tip, long timestampMs, boolean molten) {}
+
+    /**
+     * One true sword pose at an intermediate motion time, evaluated from the
+     * motion clip itself (not chord-interpolated between rendered frames) so a
+     * low-fps client still records the actual swing path and cannot skip the
+     * narrow impact window between two rendered frames.
+     */
+    public record InterpolatedSwordSample(
+            int elapsedMs, Vec3f guard, Vec3f tip, boolean slashActive, boolean impactFrame) {}
 
     public record TrailQuad(
             Vec3f b0,
@@ -73,6 +107,61 @@ public final class AshvaldSlashTrailMath {
         }
     }
 
+    /**
+     * Expanding 3D shockwave ring spawned on sword impacts. Radius grows from
+     * {@code startRadius} to {@code maxRadius} with an ease-out curve while alpha
+     * fades in fast, holds, then fades out over {@code durationMs}.
+     */
+    public record ShockwaveRing(
+            double x,
+            double y,
+            double z,
+            float startRadius,
+            float maxRadius,
+            float height,
+            long spawnedAtMs,
+            long durationMs,
+            boolean molten) {
+        public float progressAt(long nowMs) {
+            if (durationMs <= 0L) {
+                return 1.0f;
+            }
+            float t = (float) (nowMs - spawnedAtMs) / (float) durationMs;
+            return Math.clamp(t, 0.0f, 1.0f);
+        }
+
+        public float radiusAt(long nowMs) {
+            float start = Math.max(0.0f, startRadius);
+            float max = Math.max(start, maxRadius);
+            float t = progressAt(nowMs);
+            float eased = 1.0f - (1.0f - t) * (1.0f - t);
+            return start + (max - start) * eased;
+        }
+
+        /** Wall height grows from 35% to {@code height} as the ring expands. */
+        public float heightAt(long nowMs) {
+            return Math.max(0.0f, height) * (0.35f + 0.65f * progressAt(nowMs));
+        }
+
+        public float alphaAt(long nowMs) {
+            if (durationMs <= 0L) {
+                return 0.0f;
+            }
+            long age = nowMs - spawnedAtMs;
+            if (age < 0L || age >= durationMs) {
+                return 0.0f;
+            }
+            float t = (float) age / (float) durationMs;
+            if (t < 0.10f) {
+                return t / 0.10f;
+            }
+            if (t > 0.45f) {
+                return Math.clamp((1.0f - t) / 0.55f, 0.0f, 1.0f);
+            }
+            return 1.0f;
+        }
+    }
+
     public record RockDebris(
             double x,
             double y,
@@ -97,28 +186,95 @@ public final class AshvaldSlashTrailMath {
     }
 
     public void clear() {
+        clearTrail();
+        fissures.clear();
+        debris.clear();
+        shockwaves.clear();
+    }
+
+    /** Drops only the sword ribbon history (e.g. on motion change), keeping other FX. */
+    public void clearTrail() {
         for (int i = 0; i < RING_CAPACITY; i++) {
             ring[i] = null;
         }
         head = 0;
         count = 0;
-        fissures.clear();
-        debris.clear();
+    }
+
+    /**
+     * Evaluates true sword poses strictly between two motion times at
+     * {@link #INTERPOLATION_STEP_MS} spacing (capped), yaw-lerping between the
+     * bracketing render yaws. Returns empty for non-forward or over-long gaps;
+     * the caller then relies on ribbon subdivision between the endpoints.
+     */
+    public static List<InterpolatedSwordSample> interpolateSwordSamples(
+            int motionId,
+            int fromElapsedMs,
+            int toElapsedMs,
+            int durationMs,
+            int phase,
+            float fromRenderYawDeg,
+            float toRenderYawDeg) {
+        if (durationMs <= 0 || toElapsedMs <= fromElapsedMs) {
+            return List.of();
+        }
+        int gapMs = toElapsedMs - fromElapsedMs;
+        if (gapMs > INTERPOLATION_MAX_GAP_MS) {
+            return List.of();
+        }
+        int step =
+                Math.max(
+                        INTERPOLATION_STEP_MS,
+                        (gapMs + INTERPOLATION_MAX_SAMPLES - 1) / INTERPOLATION_MAX_SAMPLES);
+        List<InterpolatedSwordSample> out = new ArrayList<>();
+        for (int elapsed = fromElapsedMs + step; elapsed < toElapsedMs; elapsed += step) {
+            float frac = (float) (elapsed - fromElapsedMs) / (float) gapMs;
+            float yawDeg = lerpYawDeg(fromRenderYawDeg, toRenderYawDeg, frac);
+            MotionSample motion = AshvaldMotionLibrary.evaluate(motionId, elapsed, durationMs, phase);
+            EvaluatedSkeleton skeleton =
+                    AshvaldSkeletonMath.evaluate(motion.bonePoses(), -yawDeg);
+            out.add(
+                    new InterpolatedSwordSample(
+                            elapsed,
+                            skeleton.swordGuard(),
+                            skeleton.swordTip(),
+                            motion.slashActive(),
+                            motion.impactFrame()));
+        }
+        return List.copyOf(out);
+    }
+
+    private static float lerpYawDeg(float fromDeg, float toDeg, float t) {
+        float diff = (toDeg - fromDeg) % 360.0f;
+        if (diff >= 180.0f) {
+            diff -= 360.0f;
+        } else if (diff < -180.0f) {
+            diff += 360.0f;
+        }
+        float result = (fromDeg + diff * t) % 360.0f;
+        return result < 0.0f ? result + 360.0f : result;
     }
 
     public int ribbonSampleCount() {
         return count;
     }
 
+    private static boolean isFinite(Vec3f v) {
+        return v != null && Float.isFinite(v.x()) && Float.isFinite(v.y()) && Float.isFinite(v.z());
+    }
+
     public void recordSwordSample(
             Vec3f base, Vec3f tip, long nowMs, boolean slashActive, boolean moltenPhase) {
         pruneExpiredNodes(nowMs);
-        if (!slashActive || base == null || tip == null) {
+        if (!slashActive || !isFinite(base) || !isFinite(tip)) {
             return;
         }
         if (count > 0) {
             TrailNode prev = ring[Math.floorMod(head - 1, RING_CAPACITY)];
-            if (prev != null
+            if (prev != null && nowMs < prev.timestampMs()) {
+                // Clock/motion reset: never bridge a ribbon across the discontinuity.
+                clearTrail();
+            } else if (prev != null
                     && prev.tip().distanceTo(tip) < MIN_SAMPLE_MOVEMENT
                     && prev.base().distanceTo(base) < MIN_SAMPLE_MOVEMENT) {
                 return;
@@ -129,6 +285,39 @@ public final class AshvaldSlashTrailMath {
         if (count < RING_CAPACITY) {
             count++;
         }
+    }
+
+    /**
+     * Welds the ribbon head to the newest live sword pose in place: replaces the
+     * newest node (position and timestamp) instead of appending, so the glowing
+     * leading edge stays glued to the rendered greatsword blade even when the
+     * blade moved less than {@link #MIN_SAMPLE_MOVEMENT} since the last recorded
+     * sample (where {@link #recordSwordSample} would silently drop the update and
+     * leave the ribbon floating beside the blade).
+     */
+    public void updateLatestSwordSample(
+            Vec3f base, Vec3f tip, long nowMs, boolean moltenPhase) {
+        if (!isFinite(base) || !isFinite(tip)) {
+            return;
+        }
+        pruneExpiredNodes(nowMs);
+        if (count == 0) {
+            ring[head] = new TrailNode(base, tip, nowMs, moltenPhase);
+            head = (head + 1) % RING_CAPACITY;
+            count = 1;
+            return;
+        }
+        int newest = Math.floorMod(head - 1, RING_CAPACITY);
+        TrailNode prev = ring[newest];
+        if (prev != null && nowMs < prev.timestampMs()) {
+            // Clock/motion reset: never bridge a ribbon across the discontinuity.
+            clearTrail();
+            ring[head] = new TrailNode(base, tip, nowMs, moltenPhase);
+            head = (head + 1) % RING_CAPACITY;
+            count = 1;
+            return;
+        }
+        ring[newest] = new TrailNode(base, tip, nowMs, moltenPhase);
     }
 
     public List<TrailQuad> buildRibbonQuads(long nowMs, boolean moltenPhase) {
@@ -148,21 +337,112 @@ public final class AshvaldSlashTrailMath {
             return List.of();
         }
 
-        List<TrailQuad> quads = new ArrayList<>(ordered.size() - 1);
-        int segs = ordered.size() - 1;
+        // Time-aware subdivision: at low fps the recorded samples are sparse in
+        // both time and tip travel, so each segment is subdivided (Catmull-Rom
+        // through its neighbours, timestamps interpolated linearly in time) and
+        // the arc follows the swing curve instead of cutting chords between the
+        // few rendered poses. Dense segments stay unsplit with exact endpoints.
+        // Segments spanning a long silence are broken rather than bridged.
+        int nodeCount = ordered.size();
+        int segs = nodeCount - 1;
+        List<TrailQuad> quads = new ArrayList<>(nodeCount - 1);
         for (int i = 0; i < segs; i++) {
             TrailNode a = ordered.get(i);
             TrailNode b = ordered.get(i + 1);
-            float u0 = (float) i / (float) segs;
-            float u1 = (float) (i + 1) / (float) segs;
-            long midAge = Math.max(0L, nowMs - ((a.timestampMs() + b.timestampMs()) / 2L));
-            float lifeAlpha = Math.clamp(1.0f - (float) midAge / (float) TRAIL_LIFETIME_MS, 0.0f, 1.0f);
-            float taper = (u0 + u1) * 0.5f;
-            float alpha = Math.clamp(lifeAlpha * (0.25f + 0.75f * taper), 0.0f, 1.0f);
+            long gapMs = b.timestampMs() - a.timestampMs();
+            if (gapMs > RIBBON_MAX_SEGMENT_GAP_MS) {
+                continue;
+            }
+            int steps = subdivisionSteps(a, b, gapMs);
             boolean molten = moltenPhase || a.molten() || b.molten();
             int coreArgb = molten ? PHASE2_CORE_ARGB : PHASE1_CORE_ARGB;
             int edgeArgb = molten ? PHASE2_EDGE_ARGB : PHASE1_EDGE_ARGB;
-            quads.add(new TrailQuad(a.base(), a.tip(), b.tip(), b.base(), u0, u1, alpha, coreArgb, edgeArgb));
+            TrailNode prev = i > 0 ? ordered.get(i - 1) : a;
+            TrailNode next = i + 2 < nodeCount ? ordered.get(i + 2) : b;
+            // Disconnected swings must not pull each other's spline tangents.
+            if (a.timestampMs() - prev.timestampMs() > RIBBON_MAX_SEGMENT_GAP_MS) prev = a;
+            if (next.timestampMs() - b.timestampMs() > RIBBON_MAX_SEGMENT_GAP_MS) next = b;
+
+            // Degenerate / hairpin segments can only pinch into bowtie spikes
+            // (a backward 10Hz-snapshot jitter sample lands here): break the
+            // ribbon instead of bridging a near-zero or sharply reversing tip step.
+            Vec3f segTip = b.tip().sub(a.tip());
+            float segTipLen = segTip.length();
+            if (segTipLen < RIBBON_MIN_TIP_SEGMENT_METERS) {
+                continue;
+            }
+            if (prev != a) {
+                Vec3f prevTipVec = a.tip().sub(prev.tip());
+                float prevTipLen = prevTipVec.length();
+                if (prevTipLen < RIBBON_MIN_TIP_SEGMENT_METERS) {
+                    prev = a;
+                } else {
+                    float turnDot =
+                            (segTip.x() * prevTipVec.x()
+                                    + segTip.y() * prevTipVec.y()
+                                    + segTip.z() * prevTipVec.z())
+                                    / (segTipLen * prevTipLen);
+                    if (turnDot < RIBBON_MAX_REVERSAL_DOT) {
+                        continue;
+                    }
+                }
+            }
+            if (next != b) {
+                Vec3f nextTipVec = next.tip().sub(b.tip());
+                float nextTipLen = nextTipVec.length();
+                if (nextTipLen < RIBBON_MIN_TIP_SEGMENT_METERS) {
+                    next = b;
+                } else {
+                    float nextDot =
+                            (segTip.x() * nextTipVec.x()
+                                    + segTip.y() * nextTipVec.y()
+                                    + segTip.z() * nextTipVec.z())
+                                    / (segTipLen * nextTipLen);
+                    if (nextDot < RIBBON_MAX_REVERSAL_DOT) {
+                        next = b;
+                    }
+                }
+            }
+
+            Vec3f prevBase = a.base();
+            Vec3f prevTip = a.tip();
+            long prevTs = a.timestampMs();
+            float prevU = (float) i / (float) segs;
+            for (int s = 1; s <= steps; s++) {
+                float t = (float) s / (float) steps;
+                Vec3f curBase =
+                        s == steps
+                                ? b.base()
+                                : catmullRomClamped(prev.base(), a.base(), b.base(), next.base(), t);
+                Vec3f curTip =
+                        s == steps
+                                ? b.tip()
+                                : catmullRomClamped(prev.tip(), a.tip(), b.tip(), next.tip(), t);
+                long curTs =
+                        gapMs > 0L
+                                ? a.timestampMs() + Math.round(gapMs * t)
+                                : b.timestampMs();
+                float curU = ((float) i + t) / (float) segs;
+                long midAge = Math.max(0L, nowMs - (prevTs + curTs) / 2L);
+                float lifeAlpha =
+                        Math.clamp(1.0f - (float) midAge / (float) TRAIL_LIFETIME_MS, 0.0f, 1.0f);
+                float shapedLife = (float) Math.pow(lifeAlpha, 0.85);
+                float taper = (prevU + curU) * 0.5f;
+                // The slash texture already decays along its length (vDecay), so a strong
+                // vertex taper here double-decays the crescent and starves its belly/tail.
+                // Keep only a gentle taper: newest end opaque, fading toward the old tail.
+                float alpha = Math.clamp(shapedLife * (0.62f + 0.38f * taper), 0.0f, 1.0f);
+                // Wide flare: extend the tip TIP_FLARE_METERS beyond the sword tip
+                // along the base->tip blade direction for a broad dramatic band.
+                Vec3f tip0 = flareTip(prevBase, prevTip);
+                Vec3f tip1 = flareTip(curBase, curTip);
+                quads.add(
+                        new TrailQuad(prevBase, tip0, tip1, curBase, prevU, curU, alpha, coreArgb, edgeArgb));
+                prevBase = curBase;
+                prevTip = curTip;
+                prevTs = curTs;
+                prevU = curU;
+            }
         }
         return quads;
     }
@@ -190,6 +470,108 @@ public final class AshvaldSlashTrailMath {
     public List<GroundFissure> activeFissures(long nowMs) {
         fissures.removeIf(f -> (nowMs - f.spawnedAtMs()) >= f.durationMs() || nowMs < f.spawnedAtMs());
         return List.copyOf(fissures);
+    }
+
+    public void spawnShockwaveRing(
+            double x,
+            double y,
+            double z,
+            float startRadius,
+            float maxRadius,
+            float height,
+            long nowMs,
+            long durationMs,
+            boolean molten) {
+        if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)
+                || !Float.isFinite(startRadius) || !Float.isFinite(maxRadius) || !Float.isFinite(height)
+                || durationMs <= 0L || maxRadius <= 0.0f || height <= 0.0f) {
+            return;
+        }
+        pruneExpiredShockwaves(nowMs);
+        float start = Math.max(0.0f, startRadius);
+        float max = Math.max(start, maxRadius);
+        float h = Math.clamp(height, 0.05f, 4.0f);
+        while (shockwaves.size() >= MAX_SHOCKWAVES) {
+            shockwaves.remove(0);
+        }
+        shockwaves.add(new ShockwaveRing(x, y, z, start, max, h, nowMs, durationMs, molten));
+    }
+
+    public List<ShockwaveRing> activeShockwaves(long nowMs) {
+        pruneExpiredShockwaves(nowMs);
+        return List.copyOf(shockwaves);
+    }
+
+    private void pruneExpiredShockwaves(long nowMs) {
+        shockwaves.removeIf(
+                s -> nowMs < s.spawnedAtMs() || (nowMs - s.spawnedAtMs()) >= s.durationMs());
+    }
+
+    private static int subdivisionSteps(TrailNode a, TrailNode b, long gapMs) {
+        float tipDist = a.tip().distanceTo(b.tip());
+        float baseDist = a.base().distanceTo(b.base());
+        if (gapMs <= 24L && tipDist <= 1.0f && baseDist <= 1.0f) {
+            return 1;
+        }
+        int steps = 1;
+        if (gapMs > 0L) {
+            steps = Math.max(steps, (int) Math.ceil(gapMs / (double) RIBBON_SUBDIVIDE_STEP_MS));
+        }
+        steps = Math.max(steps, (int) Math.ceil(tipDist / 0.35));
+        steps = Math.max(steps, (int) Math.ceil(baseDist / 0.35));
+        return Math.clamp(steps, 1, RIBBON_MAX_SUBDIVISIONS);
+    }
+
+    private static Vec3f catmullRom(Vec3f p0, Vec3f p1, Vec3f p2, Vec3f p3, float t) {
+        float t2 = t * t;
+        float t3 = t2 * t;
+        return new Vec3f(
+                0.5f
+                        * (2.0f * p1.x()
+                                + (-p0.x() + p2.x()) * t
+                                + (2.0f * p0.x() - 5.0f * p1.x() + 4.0f * p2.x() - p3.x()) * t2
+                                + (-p0.x() + 3.0f * p1.x() - 3.0f * p2.x() + p3.x()) * t3),
+                0.5f
+                        * (2.0f * p1.y()
+                                + (-p0.y() + p2.y()) * t
+                                + (2.0f * p0.y() - 5.0f * p1.y() + 4.0f * p2.y() - p3.y()) * t2
+                                + (-p0.y() + 3.0f * p1.y() - 3.0f * p2.y() + p3.y()) * t3),
+                0.5f
+                        * (2.0f * p1.z()
+                                + (-p0.z() + p2.z()) * t
+                                + (2.0f * p0.z() - 5.0f * p1.z() + 4.0f * p2.z() - p3.z()) * t2
+                                + (-p0.z() + 3.0f * p1.z() - 3.0f * p2.z() + p3.z()) * t3));
+    }
+
+    /**
+     * Uniform Catmull-Rom with the overshoot clamped back toward the linear chord:
+     * the interpolated point may bulge off {@code p1.lerp(p2, t)} by at most
+     * {@link #RIBBON_MAX_CATROM_DEVIATION_FRACTION} of the chord length. Smooth
+     * swing arcs (bulge ~0.034*R on a 30deg step) pass untouched, while unevenly
+     * spaced or jittered samples can no longer shoot vertices outside the arc
+     * into needle spikes. A zero-length chord collapses to the chord point.
+     */
+    private static Vec3f catmullRomClamped(Vec3f p0, Vec3f p1, Vec3f p2, Vec3f p3, float t) {
+        Vec3f linear = p1.lerp(p2, t);
+        Vec3f raw = catmullRom(p0, p1, p2, p3, t);
+        Vec3f deviation = raw.sub(linear);
+        float devLen = deviation.length();
+        float maxDev = RIBBON_MAX_CATROM_DEVIATION_FRACTION * p1.distanceTo(p2);
+        if (devLen <= maxDev || devLen < 1e-6f) {
+            return raw;
+        }
+        return linear.add(deviation.scale(maxDev / devLen));
+    }
+
+    private static Vec3f flareTip(Vec3f base, Vec3f tip) {
+        Vec3f dir = tip.sub(base);
+        float len = dir.length();
+        if (len <= 1e-4f) {
+            return tip;
+        }
+        float s = TIP_FLARE_METERS / len;
+        return new Vec3f(
+                tip.x() + dir.x() * s, tip.y() + dir.y() * s, tip.z() + dir.z() * s);
     }
 
     public void spawnDebrisBurst(

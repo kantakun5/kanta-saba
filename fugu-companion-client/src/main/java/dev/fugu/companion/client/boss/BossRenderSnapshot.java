@@ -70,7 +70,7 @@ public record BossRenderSnapshot(
     }
 
     public boolean isMoltenIgnited() {
-        return hasFlag(FLAG_MOLTEN_IGNITED) || phase >= 2;
+        return hasFlag(FLAG_MOLTEN_IGNITED) || (phase >= 2 && motionId != MOTION_PHASE2_IGNITE);
     }
 
     public boolean isWeaponDragging() {

@@ -1,6 +1,6 @@
 # Batch B-209: 灰燼の覇王・アシュヴァルド（Ashvald）— 144fps 非ボクセル 3D ボス＆仮想 HP 10,000＋初見殺し戦闘
 
-- **Status**: `READY_FOR_REVIEW`（自動テスト・独立パトロール R3・実機 OpenGL 2 連続 PASS 完了）
+- **Status**: `IN_PROGRESS`（V2 全面ビジュアル・演出オーバーホール実施中）
 - **Date**: 2026-12-09
 - **Branch / Worktree**: `feat/b209-ashvald-boss` (`fugu-wt/wt-b209-ashvald-boss`)
 - **Modules**: `fugu-rpg`, `fugu-mob-bridge`, `fugu-companion-client`, `fugu-companion-fabric`
@@ -77,3 +77,90 @@ Fugu Companion 必須環境（Fabric 26.2）を最大限に活用し、BetterMod
 - **独立パトロール**: R1（P1=4, P2=5）→ R2（P1=1）→ **R3 `PASS`（P0=0 / P1=0 / P2=0）**（`docs/audits/2026-12-09-B-209-patrol.md`）。
 - **実機 OpenGL 検証（`slot-2`, `ashvald-boss`）**: **2 連続 PASS**（Run #1: 23:51:39 / Run #2: 23:53:31、いずれも `EXIT 0`, `reportPass=True`, `screenshots=4`, `fuguErrors=0`, `properties`/`ops` SHA-256 一致）。詳細・証拠スクショ対応は `docs/audits/2026-12-09-B-209-verification.md` および `docs/audits/2026-12-09-B-209-evidence-shots/` を参照。
 - **UAC**: 管理者昇格なし（`NEEDS-ADMIN.md` 不要）。
+
+---
+
+## 5. V2 全面ビジュアル＆演出オーバーホール計画（2026-12-12・ユーザー承認済み）
+
+実機スクショ 5 枚の厳格な目視・コード監査により特定した 7 つの根本欠陥を全面刷新し、**フロムゲー級の重厚感・巨大大剣・非マイクラ品質**へ引き上げる。
+
+### 5.1 ユーザー合意方針
+- **スコープ**: 一括全面刷新（案 A）＋ 6 アングル実機再撮影
+- **空間演出**: 戦闘中のみクライアント側で灰燼の暗灰空・霧 → 第 2 形態で深紅・琥珀の焼け空＋舞う灰＆上昇火の粉（案 1・他プレイヤー／サーバー時刻非影響）
+- **超大剣スタンス**: 通常待機＝右肩担ぎ → 移動時＝地面スレスレ引きずり火花 → 攻撃時＝両手振り抜き（案 1）
+- **数値仕様保護**: 仮想 HP 10,000・人数補正・ダメージ・クールダウン・55% フェーズ閾値・AoE 半径等のゲームバランス数値は変更しない。
+
+### 5.2 6 本の改修柱＆並列担当体制（実装係：`Muse Ember 1.1 max` 7 班並列）
+1. **班 1（骨格・モーション）**: `AshvaldSkeletonMath`（全高 4.20m・6.20m ウルトラ大剣・隙間ゼロ関節ピボット）＋`AshvaldMotionLibrary`（右肩担ぎ待機・地面スレスレ引きずり移動・両手振り抜き・堂々たる P2 覚醒＆討伐）。
+2. **班 2（テクスチャ＆発光α根本修正）**: `AshvaldTextures` の `emissive` 非発光部を `0x00000000`（α=0 透明）へ全面修正（MC 26.2 `RenderPipelines.EYES` の `TRANSLUCENT` 仕様に適合させ黒パッチ根絶）＋高コントラスト黒曜鉄／古金／血紅マント／ルーン鋼刃へ質感刷新。
+3. **班 3（全身 3D メッシュ＆大剣・兜・胸炉心）**: `AshvaldMeshGeometry` の全関節（腹・脇・肩・肘・手首・股・膝）へ鎖帷子インナー＆重なり装甲を配置して空洞ゼロ化。双眸＆縦スリットを兜前面外側へ適正配置、正面投影の胸炉心＆肋骨ケージ、肉厚ゴシック大鍔＆6.20m 特大剣、太い肩鎖＆4 節大マントへ再造形。
+4. **班 4（斬撃アーク・衝撃波・レンダラー）**: `AshvaldSlashTrailMath`（420ms ワイド 3D 斬撃アーク＋立体衝撃波リング）＋`AshvaldBossRenderer`（擬似 PBR ディレクショナル＆フレネル・リムライト、正しい α 変調発光パス、多層斬撃＆衝撃波描画）。
+5. **班 5（灰燼の暗黒空間演出）**: `AshvaldAtmosphereMath` / `AshvaldAtmosphereClient` / `SkyRendererMixin` / `FogRendererMixin` により戦闘中のみ灰燼の空・霧＆環境灰・火の粉をスムーズ適用（終了時即復元、Vanilla/Sodium/Iris 互換）。
+6. **班 6（HUD ＆ `/hunt` ロビー GUI）**: `AshvaldBossHudOverlay` へ半透明ダーク背景プレート＋整数 `1.0f` フォント導入。`HuntLobbyScreen` の縮小文字・右端見切れを撤廃し、アシュヴァルド専用ゴシックエンブレム描画＆世界観統一文言へ刷新（`MINECRAFT-UI-DESIGN-SYSTEM.md` 準拠）。
+7. **班 7（サーバー演出統一＆6 アングル検証 Bot）**: `HuntFx` / `HuntService` / `HuntSpawner` / `HuntBossKit` からアシュヴァルド戦の旧ボス紙吹雪（蛍光緑・紫・水色・過剰バニラ炎）を撤廃し灰・黒煙・溶鉄へ統一。`AshvaldBossBotScenario` を 6 枚撮影（`06-ashvald-back-cape.png` 追加＋斬撃ピーク捕捉）へ拡張。
+
+### 5.3 完了ゲート
+- 全モジュール単体テスト＆`compileClientBotJava`＆本番 JAR `BOT_HITS=0` 確認
+- 独立パトロール合格
+- 実機 OpenGL 検証（`slot-2` / `slot-3`）**2 回連続 PASS**＋ 6 枚スクショの実目視再監査
+
+### 5.4 実写レビュー後の追修正（2026-12-12）
+- 実装は Muse Ember 1.1 max、独立パトロールはユーザー指定の Morph 版 Kimi K3.1 Pro max（`morph/morph-kimik31#max`）。
+- 12:24 / 12:40 の撮影成功は造形合格とはしない。左右の把持・剣と身体の干渉・接地、判定に合わせた斬撃、胸炉と装甲・布の陰影、顔に重なる粒子、ロビーの省略表示を修正する。
+- 床予兆はサーバーの既存 ZoneSpec と同じ位置・形状・発動時刻を使い、アシュヴァルドだけ重複のない半透明表現にする。旧来の他ボスへの影響を検査する。
+- 実際の待機・斬撃描画を確認できる撮影条件に変更し、ビルド・JAR 検査・実機連続検証・独立再監査を行う。
+
+### 5.5 6枚拡大フォレンジック監査後の P0/P1 根治計画（2026-12-13）
+- 2026-12-13 10:20 実機 6 枚の拡大目視監査で確定した全 P0/P1 を 5 班並列（`opencode/muse-ember-1.1-free` `max`）で根治する（ゲームバランス数値・判定・既存4ボス挙動は完全不変）。
+  1. **班 A（骨格・ポーズ・両手把持 IK）**: 第2形態覚醒（`plantedPose` / `majesticPose`）の右肘 `-173°` 背面折り返し・左前腕胸部貫通を廃止し、胸前両手把持へ全面再構築。待機（`stance`）の右肩大剣干渉と左腕棒状硬直を解消。斬撃（`evalDelayedCleave` / `cleaveEnd`）の振り抜き左前フォロースルー化とスイング窓拡張（`p=0.28..23/58`）。
+  2. **班 B（全身 3D メッシュ造形）**: 大剣の低分割ジグザグ欠け廃止・32 分割化・リカッソ干渉解消・連続頂点法線発光スリーブ化。肘関節キャップ＆鎖帷子閉塞強化。胸甲ディテール・胸炉心立体格子・兜ゴルゲット＆仰角発光視認性強化。左肩トゲのマント干渉回避・マント首回りドレープ＆両脚背面装甲強化。
+  3. **班 C（テクスチャ刷新）**: 刀身ダマスカス＆ルーン・刃先溶鉄発光の高精細化、胸炉心マグマ質感強化、斬撃リボンの鋭利三日月シルエット＆3 段階温度勾配（白熱エッジ→溶鉄橙→深紅尾）、黒鉄装甲＆マント裾の質感向上。
+  4. **班 D（斬撃リボン破綻根絶・第2形態 3D 炎 VFX・床 AoE）**: 10Hz 巻き戻りサンプル除外＋スプラインクランプ＋一貫巻き順で斬撃リボン底辺の針状スパイクを根絶し先端を大剣へ完全密着。顔・手元の灰色四角バニラ灰粒子を抑止し、第2形態の刀身発火・上昇火の粉 3D エミッシブ VFX を追加。床 AoE を 10 段滑らかグラデーション＆高分割円弧へ刷新。
+  5. **班 E（サーバー粒子位置調整＆Bot 03 安定捕捉）**: 覚醒時の高所バニラ灰を足元リングへ移動し、Bot の 03 撮影窓を着弾前（`p=0.305..0.390`）の斬撃中盤へ安定化して `slot-3` タイムアウトと着弾後ズレを解消。
+- **独立パトロール運用（2026-12-13 追加方針）**: モジュール単位（`fugu-companion-client` / `fugu-companion-fabric` / `fugu-rpg`）に分割して複数体を並列実行し、確認範囲を変更ファイルと本節のみに限定する。ルーチン差分チェックは effort を下げて実行し、難所の再検査のみ高 effort を使う。
+
+### 5.6 V2 最終完了サマリー（2026-12-13）
+- **単体テスト・JAR 検査**: 全 4 モジュール（`:fugu-rpg:test` / `:fugu-mob-bridge:test` / `:fugu-companion-client:test` / `:fugu-companion-fabric:test` / `:fugu-companion-fabric:compileClientBotJava` / `:fugu-companion-fabric:jar`）で `BUILD SUCCESSFUL`。本番 Companion JAR は `BOT_HITS=0`, `FOG_MIXIN=1`, `SKY_MIXIN=1`。
+- **独立コードパトロール**: モジュール分割 3 班＋追修正マイクロパトロール 2 件すべて **`PASS`（P0=0 / P1=0）**。
+- **実機 OpenGL 検証（`slot-3`, `-RequireCompanion`）**: **2 回連続 PASS**（Run #1: `20261213-154757` / Run #2: `20261213-154955`、いずれも `EXIT 0`, `screenshots=6`, `companionGateVerified=true`, `fuguErrors=0`, 設定/ops SHA-256 一致）。
+- **最終 6 枚拡大目視監査（`gemini-4-neon-high`）**: **6/6 PASS（P0=0 / P1=0 / P2=4）**。証拠スクリーンショットと詳細は `docs/audits/2026-12-13-B-209-v2-verification.md` および `docs/audits/2026-12-13-B-209-v2-evidence-shots/` を参照。
+
+---
+
+## 6. V3《Elden Boss Engine》全面刷新計画（2026-12-13・ユーザー承認済み）
+
+実機稼働を目視確認した結果、V2 の「Java 手打ちポリゴン＋オイラー角補間＋静止画 6 枚 PASS 最適化」はモーション遷移ワープ・氷上滑り・マネキン停止・PS1 低ポリ人形感・迫力不足という構造的限界を抱えており、B-241（プレイヤー戦闘刷新）よりも体験品質で劣っていた。これを根本から破棄し、**エルデンリング最高峰水準**の 3D ボス基盤・演出・戦闘掛け合いへ全面刷新する。
+
+### 6.1 ユーザー合意方針・確定数値（2026-12-13 承認）
+- **採用アプローチ**: **案 C（2 段階フル革命）** — 汎用 glTF 2.0 (`.glb`) スキニング＆モーキャプ 3D エンジン × 実移動＆地形物理破壊 × B-241 ジャスト回避／見切りパリィ＆体勢崩し × Animated WebP 動画検証。
+- **既存バランス不変**: 仮想 HP 10,000・人数補正 +45%/人・55% 第 2 形態移行・各技のダメージ／範囲は変更しない。
+- **新設「体勢崩し（Stance Break）」確定数値**:
+  - 体勢値（Stance / Poise）: **P1 = 100 / P2 = 120**
+  - ジャスト回避・見切り 1 回の体勢削り: **40**（通常強攻撃・スキルで **5〜12**）
+  - 体勢崩しダウン時間（`STAGGER_KNEEL`）: **3.0 秒**
+  - ダウン中の被ダメージ倍率: **1.5x**（専用金ヒット演出）
+- **外部ツール・素材**: Blender 4.5 LTS Portable（公式 ZIP・UAC 昇格ゼロ）を `C:\fugu-work\tools\blender\` へ導入し、ライセンスクリア済みの高品質ダークファンタジー重鎧騎士＆特大剣モデル＋Mixamo 系プロ大剣モーキャプを加工・Cycles PBR ベイク・4 ボーンウェイトスキニング・単一 `.glb` 統合する。
+
+### 6.2 Phase 1：汎用 glTF 2.0 (`.glb`) 3D スキニング＆モーキャプ基盤
+1. **純 Java glTF 2.0 ランタイム（`fugu-companion-client`：`dev.fugu.companion.client.gltf.*`）**
+   - 外部依存ゼロの `.glb` パーサ（JSON + BIN チャンク、メッシュ・法線・UV・`JOINTS_0`/`WEIGHTS_0`・マテリアル埋込テクスチャ・スケルトン階層・`inverseBindMatrices`・`LINEAR`/`STEP`/`CUBICSPLINE` クォータニオンアニメーション・ソケットノード）。
+   - 144fps 高速 CPU スムーススキニング（4 ボーンウェイト LBS）＋ **クォータニオン SLERP クロスフェード ステートマシン**（0.18〜0.28s 遷移・瞬間ワープ完全絶滅）＋ **移動速度連動ストライド＆ヒステリシス** ＋ **頭部ターゲット追尾＆被弾ヒットフリンチ**。
+2. **エルデンリング級 `.glb` アセット＆モーキャプ統合（`assets/fugu-companion/models/boss/ashvald_elden.glb`）**
+   - Blender 4.5 Portable CLI により、重鎧黒鉄覇王＋冠兜＋胸炉心＋ボロマント＋巨大特大剣を高精細メッシュ化・Cycles AO/Cavity/Metal ベイク・エミッシブマップ生成・プロ大剣モーキャプ全 11 クリップ（`idle`, `walk_drag`, `delayed_cleave`, `drag_lunge`, `feint_counter`, `ash_pillars`, `phase2_ignite`, `sky_meteor_slam`, `molten_judgment`, `stagger_kneel`, `defeat`）＋ソケット（`sword_hilt`, `sword_tip`, `chest_core`, `head_visor`, `l_foot`, `r_foot`）を単一 `.glb` へベイク。
+3. **Fabric レンダラー刷新（`fugu-companion-fabric`）**
+   - 標準 `RenderTypes`（Vanilla / Sodium / Iris 100% 互換）で CPU スキニング結果を描画。動的ポイントライト照り返し（胸炉心・第 2 形態溶鉄）＋GGX 風金属スペキュラ＋フレネルリムを頂点単位計算。
+   - 既存プロトコル `FBR1` は後方互換を維持しつつ拡張（体勢値・体勢崩し `MOTION_STAGGER_KNEEL`・実移動フラグ等）。
+
+### 6.3 Phase 2：エルデンリング戦闘体験 × B-241 完全融合＆動画検証
+1. **`main`（B-241 統合済み）取り込み＆サーバー実移動刷新（`fugu-rpg` / `fugu-combat`）**
+   - `DRAG_LUNGE` の `teleport` 瞬間ワープを廃止し、毎 tick の高速ダッシュ移動＆大剣引きずりへ刷新。
+   - `SKY_METEOR_SLAM` を放物線大跳躍→滞空→急降下叩きつけへ刷新。
+   - 溜め前半の重厚な旋回追尾→振り下ろし直前の軸ロックを実装。
+   - B-241 のジャスト回避／見切りフックと `fugu-rpg` アシュヴァルドの体勢値・体勢崩しダウン（`STAGGER_KNEEL`, 3.0s, 1.5x ダメ）を連携。
+2. **地形物理破壊 VFX・多層斬撃アーク・シネマティック演出**
+   - 引きずり時の実床ブロック削れ破片＆溶岩火花ストリーム、斬撃・叩きつけ・覚醒時の実床ブロック 3D 物理飛散＆赤熱クレーター（ワールド非破壊）。
+   - `.glb` の `sword_hilt`/`sword_tip` ソケット直結の多層 3D 斬撃アーク＋第 2 形態の黒炎＆画面端ヒートビネット＋ジャスト回避時の 200ms ヒットストップ＆白金火花＆金属弾き多層音響。
+3. **検証革命（Animated WebP 実機動画 4 本＋モジュール分割並列パトロール）**
+   - `C:\fugu-work\tools\ffmpeg` を用いて実機 30fps Animated WebP を 4 本撮影（歩行遷移・斬撃＆突進＆物理破片・第 2 形態覚醒・ジャスト回避→体勢崩し）し、キーフレーム＆動画連続性を独立監査。
+   - 独立コードパトロールはモジュール単位に並列分割・変更ファイル限定・ルーチン低 effort／難所のみ高 effort で実施。
+   - 完了基準：触った全モジュールの単体テスト全 PASS、`BOT_HITS=0`、独立パトロール全 PASS、検証スロット（`slot-2`/`slot-3`）実機 2 回連続 PASS＋Animated WebP 4 本目視合格。

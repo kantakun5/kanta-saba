@@ -40,6 +40,21 @@ class BossRenderClientStateTest {
     }
 
     @Test
+    void awakeningWaitsForServerIgnitionEvenWhenTheClipAdvancesLocally() {
+        BossRenderClientState state = new BossRenderClientState();
+        UUID id = UUID.randomUUID();
+        for (int flags : new int[] {0, BossRenderSnapshot.FLAG_MOLTEN_IGNITED}) {
+            var frame = new BossRenderSnapshot(true, id, "ashvald", "アシュヴァルド", "溶鉄覚醒",
+                    0, 64, 0, 0, 0, 5100, 10000, 2, BossRenderSnapshot.MOTION_PHASE2_IGNITE,
+                    flags == 0 ? 900 : 1000, 2600, 0, 64, 0, 0, flags, flags + 1);
+            state.acceptSnapshot(frame, 1000 + flags * 200L);
+            var sample = state.sample(1150 + flags * 200L).orElseThrow();
+            assertEquals(2, sample.phase());
+            assertEquals(flags != 0, sample.moltenIgnited());
+        }
+    }
+
+    @Test
     void interpolatesPositionAndShortestAngleYawSmoothly() {
         BossRenderClientState state = new BossRenderClientState();
         UUID id = UUID.randomUUID();

@@ -13,6 +13,7 @@
     "ChatMessagesAccessor",
     "ChatScreenMixin",
     "EntityRenderDispatcherMixin",
+    "FogRendererMixin",
     "ForgeAvatarRendererMixin",
     "ForgePlayerModelMixin",
     "HumanoidModelMixin",
@@ -32,6 +33,7 @@
     "PetPettingInputMixin",
     "PlayerModelMixin",
     "PlayerTabOverlayMixin",
+    "SkyRendererMixin",
     "SoundEngineMixin",
     "SoundOptionsScreenMixin"
   ],

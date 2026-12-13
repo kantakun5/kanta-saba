@@ -163,7 +163,11 @@ public final class HuntSpawner {
             if (customRenderer) {
                 boss.setInvisible(true);
                 boss.setCustomNameVisible(false);
-                HuntFx.presence(boss);
+                if (kit == HuntKitKind.ASHVALD) {
+                    HuntFx.ashvaldPresence(boss);
+                } else {
+                    HuntFx.presence(boss);
+                }
                 return;
             }
             boolean attached = HuntBetterModel.attach(plugin, boss, kit.modelId());

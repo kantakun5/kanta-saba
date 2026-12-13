@@ -563,8 +563,13 @@ public final class HuntService {
             cage.ensure(arena.get(), arenaRadius(), arenaHeight());
         }
         clearStrays(arena.get());
-        HuntFx.overture(arena.get());
-        HuntFx.cagePulse(arena.get(), arenaRadius(), arenaHeight());
+        if (kitKind == HuntKitKind.ASHVALD) {
+            HuntFx.ashvaldOverture(arena.get());
+            HuntFx.ashvaldCagePulse(arena.get(), arenaRadius(), arenaHeight());
+        } else {
+            HuntFx.overture(arena.get());
+            HuntFx.cagePulse(arena.get(), arenaRadius(), arenaHeight());
+        }
         Bukkit.broadcast(
                 Component.text(
                         "[Hunt] " + kitKind.displayName() + " が現れた（" + reason + " / HP " + Math.round(scaledHp) + "）",
@@ -664,7 +669,11 @@ public final class HuntService {
         quenchHuntMobs();
         Optional<Location> arena = store.arena();
         if (arena.isPresent() && (cagePulse++ % 5) == 0) {
-            HuntFx.cagePulse(arena.get(), arenaRadius(), arenaHeight());
+            if (enc.kit.kind() == HuntKitKind.ASHVALD) {
+                HuntFx.ashvaldCagePulse(arena.get(), arenaRadius(), arenaHeight());
+            } else {
+                HuntFx.cagePulse(arena.get(), arenaRadius(), arenaHeight());
+            }
         }
         containBoss();
         if (enc.companionBridge != null) {

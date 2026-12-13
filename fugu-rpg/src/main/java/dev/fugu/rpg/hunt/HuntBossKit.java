@@ -173,7 +173,9 @@ public final class HuntBossKit {
         this.virtualHealth = virtualHealth;
         this.companionBridge = companionBridge;
         this.participantsSupplier = participantsSupplier == null ? List::of : participantsSupplier;
-        this.telegraph = new HuntTelegraph(plugin, encounterId, encounterLive);
+        this.telegraph = new HuntTelegraph(plugin, encounterId, encounterLive,
+                this.kind == HuntKitKind.ASHVALD && companionBridge != null
+                        ? rings -> companionBridge.broadcastZones(bossId, rings) : null);
         long now = System.currentTimeMillis();
         this.nextSummonMs = now + 10_000L;
         this.recoverUntilMs = now + 4_000L;
@@ -1746,8 +1748,6 @@ public final class HuntBossKit {
         if (w != null) {
             Location loc = boss.getLocation();
             w.playSound(loc, Sound.ENTITY_WITHER_DEATH, 1.4f, 0.65f);
-            w.spawnParticle(Particle.ASH, loc.clone().add(0, 1.8, 0), 80, 1.4, 1.4, 1.4, 0.04);
-            w.spawnParticle(Particle.FLAME, loc.clone().add(0, 1.4, 0), 40, 1.1, 1.2, 1.1, 0.03);
         }
         syncCompanionState(boss, true, pool, participants, true);
     }
@@ -1770,7 +1770,7 @@ public final class HuntBossKit {
         int durationMs = ashvaldMotionDurationMs;
         int elapsedMs = (int) Math.max(0L, now - ashvaldMotionStartedMs);
         int flags = ashvaldFlags;
-        if (ashvaldPhase >= 2 && (ashvaldMotionId != AshvaldCompanionBridge.MOTION_PHASE2_IGNITE || elapsedMs >= 1000)) {
+        if (ashvaldPhase >= 2 && ashvaldMotionId != AshvaldCompanionBridge.MOTION_PHASE2_IGNITE) {
             flags |= AshvaldCompanionBridge.FLAG_MOLTEN_IGNITED;
         }
         if (dying) {
@@ -1818,6 +1818,8 @@ public final class HuntBossKit {
                         (byte) (flags & 0xFF),
                         eventSeq);
         companionBridge.broadcastState(loc, participants, payload);
+        ashvaldFlags &= ~AshvaldCompanionBridge.FLAG_SLASH_BURST;
+        telegraph.syncZones();
     }
 
     private void setAshvaldMotion(
@@ -1873,7 +1875,6 @@ public final class HuntBossKit {
         World world = origin.getWorld();
         if (world != null) {
             world.playSound(origin, Sound.ENTITY_WITHER_SPAWN, 1.2f, 0.7f);
-            world.spawnParticle(Particle.LAVA, origin.clone().add(0, 1.5, 0), 40, 1.2, 1.2, 1.2, 0.05);
         }
 
         // 1.0s (20t): molten blade ignites from hilt to tip
@@ -1896,7 +1897,6 @@ public final class HuntBossKit {
                             if (w != null) {
                                 Location at = live.getLocation();
                                 w.playSound(at, Sound.ITEM_FIRECHARGE_USE, 1.5f, 0.55f);
-                                w.spawnParticle(Particle.FLAME, at.clone().add(0, 2.0, 0), 70, 1.6, 1.8, 1.6, 0.08);
                             }
                         },
                         20L);
@@ -1925,11 +1925,10 @@ public final class HuntBossKit {
                             9.5d,
                             true,
                             () -> {
-                                HuntFx.ignisShockwaveImpact(plugin, origin, 11.0d, true);
+                                HuntFx.ashvaldShockwaveImpact(plugin, origin, 11.0d, ashvaldPhase >= 2);
                                 World w = origin.getWorld();
                                 if (w != null) {
                                     w.playSound(origin, Sound.ENTITY_GENERIC_EXPLODE, 1.6f, 0.6f);
-                                    w.spawnParticle(Particle.LAVA, origin.clone().add(0, 1.0, 0), 80, 4.5, 1.2, 4.5, 0.1);
                                 }
                             },
                             p -> p.setFireTicks(Math.max(p.getFireTicks(), 60)));
@@ -1992,11 +1991,10 @@ public final class HuntBossKit {
                 0.20f,
                 baseFlags);
         pushAshvaldStateNow(boss);
-        warnAshvaldActionBar(boss, "⚠ 灰燼の大振り — 1.15秒溜め→220°二連薙ぎ");
+        warnAshvaldActionBar(boss, "⚠ 灰燼の大振り — 溜め→220°二連薙ぎ");
         World w = origin.getWorld();
         if (w != null) {
             w.playSound(origin, Sound.ITEM_TRIDENT_THUNDER, 0.9f, 0.55f);
-            w.spawnParticle(Particle.ASH, origin.clone().add(0, 1.8, 0), 30, 1.4, 1.0, 1.4, 0.02);
         }
 
         HuntGroundAoE.ZoneSpec firstSpec =
@@ -2022,11 +2020,10 @@ public final class HuntBossKit {
                             9.0d,
                             false,
                             () -> {
-                                HuntFx.abyssalSlashImpact(plugin, origin, dir, 8.5d, 110.0d);
+                                HuntFx.ashvaldSlashImpact(plugin, origin, dir, 8.5d, 110.0d, ashvaldPhase >= 2);
                                 World world = origin.getWorld();
                                 if (world != null) {
                                     world.playSound(origin, Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1.6f, 0.55f);
-                                    world.spawnParticle(Particle.SWEEP_ATTACK, origin.clone().add(dir.clone().multiply(3.5)).add(0, 1.4, 0), 8, 1.5, 0.4, 1.5, 0);
                                 }
                             },
                             null);
@@ -2069,7 +2066,7 @@ public final class HuntBossKit {
                                                 8.5d,
                                                 false,
                                                 () -> {
-                                                    HuntFx.abyssalSlashImpact(plugin, origin2, dir2, 8.5d, 110.0d);
+                                                    HuntFx.ashvaldSlashImpact(plugin, origin2, dir2, 8.5d, 110.0d, ashvaldPhase >= 2);
                                                     World world = origin2.getWorld();
                                                     if (world != null) {
                                                         world.playSound(origin2, Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1.6f, 0.7f);
@@ -2101,7 +2098,6 @@ public final class HuntBossKit {
         World w = origin.getWorld();
         if (w != null) {
             w.playSound(origin, Sound.BLOCK_GRINDSTONE_USE, 1.4f, 0.55f);
-            w.spawnParticle(Particle.LAVA, origin.clone().add(0, 0.4, 0), 24, 0.9, 0.2, 0.9, 0.05);
         }
 
         HuntGroundAoE.ZoneSpec lineSpec =
@@ -2133,10 +2129,6 @@ public final class HuntBossKit {
                                 World world = origin.getWorld();
                                 if (world != null) {
                                     world.playSound(endLoc, Sound.ENTITY_RAVAGER_ROAR, 1.1f, 0.7f);
-                                    for (int i = 0; i <= 14; i += 2) {
-                                        Location step = origin.clone().add(dir.clone().multiply(i)).add(0, 0.4, 0);
-                                        world.spawnParticle(Particle.LAVA, step, 6, 0.4, 0.2, 0.4, 0.05);
-                                    }
                                 }
                             },
                             null);
@@ -2157,7 +2149,7 @@ public final class HuntBossKit {
                                         uppercutSpec,
                                         9.5d,
                                         true,
-                                        () -> HuntFx.ignisShockwaveImpact(plugin, endLoc, 6.0d, true),
+                                        () -> HuntFx.ashvaldShockwaveImpact(plugin, endLoc, 6.0d, ashvaldPhase >= 2),
                                         null);
                             });
                 });
@@ -2200,8 +2192,6 @@ public final class HuntBossKit {
                             if (w != null) {
                                 w.playSound(at, Sound.BLOCK_ANVIL_LAND, 1.5f, 1.85f);
                                 w.playSound(at, Sound.ENTITY_IRON_GOLEM_REPAIR, 1.3f, 1.6f);
-                                w.spawnParticle(Particle.FLASH, at.clone().add(0, 1.8, 0), 2, 0.2, 0.2, 0.2, 0);
-                                w.spawnParticle(Particle.END_ROD, at.clone().add(0, 1.8, 0), 36, 1.6, 0.9, 1.6, 0.14);
                             }
                         },
                         16L);
@@ -2226,11 +2216,10 @@ public final class HuntBossKit {
                             11.0d,
                             true,
                             () -> {
-                                HuntFx.abyssalShockwaveImpact(plugin, origin, 9.0d, true);
+                                HuntFx.ashvaldShockwaveImpact(plugin, origin, 9.0d, ashvaldPhase >= 2);
                                 World w = origin.getWorld();
                                 if (w != null) {
                                     w.playSound(origin, Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1.8f, 0.5f);
-                                    w.spawnParticle(Particle.SWEEP_ATTACK, origin.clone().add(0, 1.4, 0), 16, 4.0, 0.4, 4.0, 0);
                                 }
                             },
                             null);
@@ -2250,7 +2239,7 @@ public final class HuntBossKit {
                 0.35f,
                 baseFlags);
         pushAshvaldStateNow(boss);
-        warnAshvaldActionBar(boss, "⚠ 灰の落雷 — 1.4秒後に同一座標で二次爆発！");
+        warnAshvaldActionBar(boss, "⚠ 灰の落雷 — 1.4秒後に二次爆発！");
 
         for (int i = 0; i < 3; i++) {
             final int pillarIdx = i;
@@ -2291,8 +2280,6 @@ public final class HuntBossKit {
                                                         World w = strikeLoc.getWorld();
                                                         if (w != null) {
                                                             w.playSound(strikeLoc, Sound.ENTITY_LIGHTNING_BOLT_IMPACT, 1.1f, 0.85f);
-                                                            w.spawnParticle(Particle.ASH, strikeLoc.clone().add(0, 1.5, 0), 45, 1.5, 2.2, 1.5, 0.04);
-                                                            w.spawnParticle(Particle.FLAME, strikeLoc.clone().add(0, 0.5, 0), 20, 1.4, 0.4, 1.4, 0.04);
                                                         }
                                                     },
                                                     null);
@@ -2319,11 +2306,10 @@ public final class HuntBossKit {
                                                                 10.0d,
                                                                 true,
                                                                 () -> {
-                                                                    HuntFx.ignisShockwaveImpact(plugin, strikeLoc, 4.6d, false);
+                                                                    HuntFx.ashvaldShockwaveImpact(plugin, strikeLoc, 4.6d, ashvaldPhase >= 2);
                                                                     World w = strikeLoc.getWorld();
                                                                     if (w != null) {
                                                                         w.playSound(strikeLoc, Sound.ENTITY_GENERIC_EXPLODE, 1.3f, 0.7f);
-                                                                        w.spawnParticle(Particle.EXPLOSION, strikeLoc.clone().add(0, 1.0, 0), 3, 0.6, 0.5, 0.6, 0);
                                                                     }
                                                                 },
                                                                 p -> p.setFireTicks(Math.max(p.getFireTicks(), 50)));
@@ -2347,11 +2333,10 @@ public final class HuntBossKit {
                 0.40f,
                 baseFlags);
         pushAshvaldStateNow(boss);
-        warnAshvaldActionBar(boss, "⚠ 天墜・灰燼滅砕 — 外へ避け、着弾後すぐ内側へ！");
+        warnAshvaldActionBar(boss, "⚠ 天墜・灰燼滅砕 — 外避け→着弾後内側へ！");
         World w = boss.getWorld();
         if (w != null) {
             w.playSound(boss.getLocation(), Sound.ENTITY_ENDER_DRAGON_FLAP, 1.4f, 0.6f);
-            w.spawnParticle(Particle.FLAME, boss.getLocation().clone().add(0, 1.5, 0), 35, 1.2, 2.0, 1.2, 0.08);
         }
 
         HuntGroundAoE.ZoneSpec innerSpec = HuntGroundAoE.ZoneSpec.circle(dropLoc, 5.5d);
@@ -2379,11 +2364,10 @@ public final class HuntBossKit {
                             12.5d,
                             true,
                             () -> {
-                                HuntFx.ignisShockwaveImpact(plugin, dropLoc, 5.5d, true);
+                                HuntFx.ashvaldShockwaveImpact(plugin, dropLoc, 5.5d, ashvaldPhase >= 2);
                                 World world = dropLoc.getWorld();
                                 if (world != null) {
                                     world.playSound(dropLoc, Sound.ENTITY_GENERIC_EXPLODE, 1.7f, 0.55f);
-                                    world.spawnParticle(Particle.EXPLOSION_EMITTER, dropLoc.clone().add(0, 0.6, 0), 1);
                                 }
                             },
                             p -> p.setFireTicks(Math.max(p.getFireTicks(), 80)));
@@ -2410,7 +2394,7 @@ public final class HuntBossKit {
                                         10.5d,
                                         true,
                                         () -> {
-                                            HuntFx.ignisShockwaveImpact(plugin, dropLoc, 13.0d, false);
+                                            HuntFx.ashvaldShockwaveImpact(plugin, dropLoc, 13.0d, ashvaldPhase >= 2);
                                             World world = dropLoc.getWorld();
                                             if (world != null) {
                                                 world.playSound(dropLoc, Sound.ENTITY_WITHER_BREAK_BLOCK, 1.5f, 0.65f);
@@ -2456,7 +2440,7 @@ public final class HuntBossKit {
                             hit1,
                             8.0d,
                             false,
-                            () -> HuntFx.abyssalSlashImpact(plugin, origin, dir, 9.5d, 85.0d),
+                            () -> HuntFx.ashvaldSlashImpact(plugin, origin, dir, 9.5d, 85.0d, ashvaldPhase >= 2),
                             p -> p.setFireTicks(Math.max(p.getFireTicks(), 40)));
                 });
 
@@ -2495,7 +2479,7 @@ public final class HuntBossKit {
                                                 hit2,
                                                 7.5d,
                                                 false,
-                                                () -> HuntFx.abyssalSlashImpact(plugin, o2, d2, 9.5d, 85.0d),
+                                                () -> HuntFx.ashvaldSlashImpact(plugin, o2, d2, 9.5d, 85.0d, ashvaldPhase >= 2),
                                                 p -> p.setFireTicks(Math.max(p.getFireTicks(), 40)));
                                     });
                         },
@@ -2520,7 +2504,7 @@ public final class HuntBossKit {
                             }
                             Location o3 = live.getLocation().clone();
                             Vector d3 = flatDir(o3);
-                            warnAshvaldActionBar(live, "⚠ 超ディレイ3段目＋18m溶鉄裂波！横へ避けろ！");
+                            warnAshvaldActionBar(live, "⚠ 超ディレイ3段目＋溶鉄裂波！横へ避けろ！");
                             HuntGroundAoE.ZoneSpec hit3 =
                                     HuntGroundAoE.ZoneSpec.cone(o3, d3.getX(), d3.getZ(), 9.5d, 85.0d);
                             telegraph.startZone(
@@ -2537,7 +2521,7 @@ public final class HuntBossKit {
                                                 hit3,
                                                 11.0d,
                                                 true,
-                                                () -> HuntFx.abyssalSlashImpact(plugin, o3, d3, 9.5d, 85.0d),
+                                                () -> HuntFx.ashvaldSlashImpact(plugin, o3, d3, 9.5d, 85.0d, ashvaldPhase >= 2),
                                                 p -> p.setFireTicks(Math.max(p.getFireTicks(), 80)));
                                     });
 
@@ -2554,7 +2538,7 @@ public final class HuntBossKit {
                                                 fissureSpec,
                                                 9.5d,
                                                 false,
-                                                () -> HuntFx.abyssalBeamImpact(plugin, o3, d3, 18.0d),
+                                                () -> HuntFx.ashvaldFissureImpact(plugin, o3, d3, 18.0d),
                                                 p -> p.setFireTicks(Math.max(p.getFireTicks(), 80)));
                                         if (closed || moveGen != gen || !encounterLive.test(encounterId)) {
                                             return;
@@ -2580,10 +2564,6 @@ public final class HuntBossKit {
                                                                 World world = o3.getWorld();
                                                                 if (world != null) {
                                                                     world.playSound(o3, Sound.ENTITY_GENERIC_EXPLODE, 1.4f, 0.75f);
-                                                                    for (int i = 2; i <= 18; i += 2) {
-                                                                        Location step = o3.clone().add(d3.clone().multiply(i)).add(0, 0.6, 0);
-                                                                        world.spawnParticle(Particle.LAVA, step, 10, 0.8, 0.6, 0.8, 0.08);
-                                                                    }
                                                                 }
                                                             },
                                                             p -> p.setFireTicks(Math.max(p.getFireTicks(), 80)));

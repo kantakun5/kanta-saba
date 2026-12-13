@@ -57,8 +57,21 @@ public final class AshvaldBossHudOverlay {
     private static final int TITLE_COLOR_P1 = 0xFFF2E8DE;
     private static final int TITLE_COLOR_P2 = 0xFFFFD4A8;
     private static final int SUBTITLE_COLOR = 0xFFC4B6AC;
-    private static final int DAMAGE_COLOR = 0xFFFFE082;
+    private static final int DAMAGE_COLOR = 0xFFFFB84D;
     private static final int HP_TEXT_COLOR = 0xFFB5A9A2;
+
+    // Translucent dark-smoke backdrop plate behind title / bar / subtitle (readable on any sky)
+    private static final int PLATE_BG = 0xB809070B;
+    private static final int PLATE_PAD_X = 6;
+    private static final int PLATE_PAD_TOP = 4;
+    private static final int PLATE_PAD_BOTTOM = 4;
+    private static final int PLATE_IRON_LINE = 0xFF17131C;
+    private static final int PLATE_GOLD_LINE = 0xFF9A7F52;
+    private static final int PLATE_GOLD_BRIGHT = 0xFFC9A86A;
+    private static final int PLATE_MOLTEN_LINE = 0xFFB83A1E;
+    private static final int WARNING_BAND_BG = 0xC83A0E14;
+    private static final int WARNING_BAND_LINE = 0xFFD9A441;
+    private static final int WARNING_TEXT_COLOR = 0xFFFFDF8E;
 
     private static boolean renderErrorLogged;
 
@@ -118,6 +131,34 @@ public final class AshvaldBossHudOverlay {
         Rect fill = layout.fillRect();
         boolean phase2 = layout.phase2Active() || sample.moltenIgnited();
 
+        // 0. Translucent dark-smoke backdrop plate wrapping title, bar and subtitle rows so the
+        //    1.0f text stays readable against bright sky, clouds and lava flames.
+        int plateX = Math.max(0, bar.x() - PLATE_PAD_X);
+        int plateY = Math.max(0, layout.titleY() - PLATE_PAD_TOP);
+        int plateRight = bar.x() + bar.width() + PLATE_PAD_X;
+        int plateBottom = layout.subtitleY() + 9 + PLATE_PAD_BOTTOM;
+        g.fill(plateX, plateY, plateRight, plateBottom, PLATE_BG);
+        // Delicate forged-iron edges with an inset antique-gold hairline (top & bottom).
+        g.fill(plateX, plateY, plateRight, plateY + 1, PLATE_IRON_LINE);
+        g.fill(plateX + 2, plateY + 1, plateRight - 2, plateY + 2, PLATE_GOLD_LINE);
+        g.fill(
+                plateX,
+                plateBottom - 1,
+                plateRight,
+                plateBottom,
+                phase2 ? PLATE_MOLTEN_LINE : PLATE_IRON_LINE);
+        g.fill(
+                plateX + 2,
+                plateBottom - 2,
+                plateRight - 2,
+                plateBottom - 1,
+                phase2 ? PLATE_MOLTEN_LINE : PLATE_GOLD_LINE);
+        // Gothic chamfer corner brackets in antique gold at the four plate corners.
+        drawPlateCorner(g, plateX + 1, plateY + 1, 1, 1);
+        drawPlateCorner(g, plateRight - 2, plateY + 1, -1, 1);
+        drawPlateCorner(g, plateX + 1, plateBottom - 2, 1, -1);
+        drawPlateCorner(g, plateRight - 2, plateBottom - 2, -1, -1);
+
         // 1. Heavy dark-stone & forged black-iron outer frame
         g.fill(frame.x() - 1, frame.y() - 1, frame.x() + frame.width() + 1, frame.y() + frame.height() + 1, IRON_OUTER);
         g.fill(frame.x(), frame.y(), frame.x() + frame.width(), frame.y() + frame.height(), STONE_BEVEL_DARK);
@@ -166,58 +207,91 @@ public final class AshvaldBossHudOverlay {
             g.fill(notchX, bar.y() - 1, notchX + 1, bar.y() + bar.height() + 1, PHASE_NOTCH_COLOR);
         }
 
-        // 6. Boss display name (left-aligned above bar)
+        // 6. Boss display name (left-aligned above bar, 1.0f — trimmed only to clear the damage readout)
         String title = sample.snapshot().displayName();
         if (title == null || title.isBlank()) {
             title = DEFAULT_TITLE;
         }
-        g.text(font, title, layout.titleX(), layout.titleY(), phase2 ? TITLE_COLOR_P2 : TITLE_COLOR_P1, true);
-
-        // 7. Cumulative recent combo damage (right-aligned above bar)
         String recentDmg = layout.formattedRecentDamage();
-        if (recentDmg != null && !recentDmg.isEmpty()) {
-            int dmgW = font.width(recentDmg);
-            g.text(font, recentDmg, layout.damageTextX() - dmgW, layout.damageTextY(), DAMAGE_COLOR, true);
+        String shownDmg =
+                recentDmg == null || recentDmg.isEmpty() ? "" : "-" + recentDmg;
+        int dmgW = shownDmg.isEmpty() ? 0 : font.width(shownDmg);
+        int titleMaxW = Math.max(24, bar.width() - (dmgW > 0 ? dmgW + 8 : 0));
+        g.text(
+                font,
+                trimToWidth(font, title, titleMaxW),
+                layout.titleX(),
+                layout.titleY(),
+                phase2 ? TITLE_COLOR_P2 : TITLE_COLOR_P1,
+                true);
+
+        // 7. Cumulative recent combo damage (right-aligned above bar, 1.0f)
+        if (dmgW > 0) {
+            g.text(font, shownDmg, layout.damageTextX() - dmgW, layout.damageTextY(), DAMAGE_COLOR, true);
         }
 
-        // 8. Phase subtitle (left-aligned below bar) & compact numeric HP readout (right-aligned below bar)
+        // 8. Phase subtitle (left, 1.0f) & numeric HP readout (right, 1.0f).
+        //    The subtitle is trimmed to bar.width() - hpW - 10 so the two never overlap.
         String subtitle = sample.snapshot().subtitle();
         if (subtitle == null || subtitle.isBlank()) {
             subtitle = phase2 ? DEFAULT_SUBTITLE_P2 : DEFAULT_SUBTITLE_P1;
         }
-        drawScaledText(g, font, subtitle, layout.subtitleX(), layout.subtitleY(), 0.78f, SUBTITLE_COLOR);
-
         String hpReadout =
                 String.format(
                         Locale.ROOT,
                         "%,d / %,d",
                         Math.max(0L, Math.round(sample.currentHp())),
                         Math.max(1L, Math.round(sample.maxHp())));
-        float hpScale = 0.76f;
-        int hpW = Math.round(font.width(hpReadout) * hpScale);
-        drawScaledText(
-                g,
+        int hpW = font.width(hpReadout);
+        int subtitleMaxW = Math.max(16, bar.width() - hpW - 10);
+        String shownSubtitle = trimToWidth(font, subtitle, subtitleMaxW);
+        boolean warning = subtitle.contains("⚠");
+        if (warning) {
+            // Deep crimson warning band behind the telegraph subtitle, amber text on top.
+            int bandX = Math.max(plateX + 2, layout.subtitleX() - 3);
+            int bandY = layout.subtitleY() - 2;
+            int bandRight = layout.subtitleX() + font.width(shownSubtitle) + 6;
+            int bandBottom = layout.subtitleY() + 11;
+            g.fill(bandX, bandY, bandRight, bandBottom, WARNING_BAND_BG);
+            g.fill(bandX, bandY, bandRight, bandY + 1, WARNING_BAND_LINE);
+            g.fill(bandX, bandBottom - 1, bandRight, bandBottom, WARNING_BAND_LINE);
+        }
+        g.text(
+                font,
+                shownSubtitle,
+                layout.subtitleX(),
+                layout.subtitleY(),
+                warning ? WARNING_TEXT_COLOR : SUBTITLE_COLOR,
+                true);
+        g.text(
                 font,
                 hpReadout,
                 bar.x() + bar.width() - hpW,
                 layout.subtitleY(),
-                hpScale,
-                HP_TEXT_COLOR);
+                HP_TEXT_COLOR,
+                true);
     }
 
-    private static void drawScaledText(
-            GuiGraphicsExtractor g, Font font, String text, int x, int y, float scale, int color) {
-        if (text == null || text.isEmpty()) {
-            return;
+    private static void drawPlateCorner(GuiGraphicsExtractor g, int cx, int cy, int dx, int dy) {
+        int arm = 6;
+        int hx = dx > 0 ? cx : cx - arm + 1;
+        g.fill(hx, cy, hx + arm, cy + 1, PLATE_GOLD_BRIGHT);
+        int vy = dy > 0 ? cy : cy - arm + 1;
+        g.fill(cx, vy, cx + 1, vy + arm, PLATE_GOLD_BRIGHT);
+    }
+
+    private static String trimToWidth(Font font, String text, int maxWidth) {
+        if (text == null || text.isEmpty() || maxWidth <= 0) {
+            return "";
         }
-        var pose = g.pose();
-        pose.pushMatrix();
-        try {
-            pose.translate(x, y);
-            pose.scale(scale, scale);
-            g.text(font, text, 0, 0, color, true);
-        } finally {
-            pose.popMatrix();
+        if (font.width(text) <= maxWidth) {
+            return text;
         }
+        String ellipsis = "…";
+        int limit = maxWidth - font.width(ellipsis);
+        if (limit <= 0) {
+            return "";
+        }
+        return font.plainSubstrByWidth(text, limit, false) + ellipsis;
     }
 }

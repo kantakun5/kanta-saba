@@ -39,8 +39,10 @@ import dev.fugu.companion.fabric.client.koma.KomaNetworking;
 import dev.fugu.companion.fabric.client.lounge.LoungeNetworking;
 import dev.fugu.companion.fabric.client.hub.HubClientMod;
 import dev.fugu.companion.fabric.client.jukebox.JukeboxClientMod;
+import dev.fugu.companion.fabric.client.boss.AshvaldAtmosphereClient;
 import dev.fugu.companion.fabric.client.boss.AshvaldBossHudOverlay;
 import dev.fugu.companion.fabric.client.boss.AshvaldBossRenderer;
+import dev.fugu.companion.fabric.client.boss.AshvaldCinderSky;
 import dev.fugu.companion.fabric.client.boss.BossRenderNetworking;
 import dev.fugu.companion.fabric.client.boss.HuntLobbyNetworking;
 import dev.fugu.companion.fabric.client.raid.FuguRaidScreen;
@@ -149,6 +151,8 @@ public final class FuguCompanionClient implements ClientModInitializer {
         CombatStudioOverlay.register();
         CombatWorldVfxRenderer.register();
         AshvaldBossRenderer.register();
+        AshvaldAtmosphereClient.register();
+        AshvaldCinderSky.register();
         JukeboxClientMod.init();
         ClientPlayConnectionEvents.JOIN.register(
                 (handler, sender, client) ->

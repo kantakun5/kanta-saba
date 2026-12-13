@@ -120,6 +120,7 @@ public final class FuguRpgPlugin extends JavaPlugin {
         jobSkills.setCombatDelegated(this::isAttackDelegatedToCombat);
         hunt = new HuntService(this, encounter, jobSkillModes);
         getServer().getMessenger().registerOutgoingPluginChannel(this, AshvaldCompanionBridge.CHANNEL);
+        getServer().getMessenger().registerOutgoingPluginChannel(this, AshvaldCompanionBridge.ZONE_CHANNEL);
         huntPack = new HuntModelPack(this);
         huntPack.start();
         jobSkills.setHuntHook((player, skill) -> hunt.onSkill(player, skill));
@@ -204,6 +205,7 @@ public final class FuguRpgPlugin extends JavaPlugin {
             hunt.shutdown();
         }
         getServer().getMessenger().unregisterOutgoingPluginChannel(this, AshvaldCompanionBridge.CHANNEL);
+        getServer().getMessenger().unregisterOutgoingPluginChannel(this, AshvaldCompanionBridge.ZONE_CHANNEL);
         getServer()
                 .getMessenger()
                 .unregisterOutgoingPluginChannel(this, HuntLobbyCompanionBridge.CHANNEL_S2C);

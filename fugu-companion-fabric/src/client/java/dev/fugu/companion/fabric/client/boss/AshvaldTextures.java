@@ -58,7 +58,7 @@ public final class AshvaldTextures {
     public static final UvRect UV_MASK_FACE = UvRect.px(512, 0, 768, 256);
     public static final UvRect UV_CHEST_CORE = UvRect.px(768, 0, 1024, 256);
 
-    // Row 1 (y = 256..512): Pauldrons, tattered cape, greatsword blade (512x256 wide tile)
+    // Row 1 (y = 256..512): Pauldrons, tattered cape, greatsword blade (512px long x 256px wide tile)
     public static final UvRect UV_PAULDRON_IRON = UvRect.px(0, 256, 256, 512);
     public static final UvRect UV_CAPE_CLOTH = UvRect.px(256, 256, 512, 512);
     public static final UvRect UV_SWORD_BLADE = UvRect.px(512, 256, 1024, 512);
@@ -71,6 +71,14 @@ public final class AshvaldTextures {
 
     // Row 3 (y = 768..1024): Interlocking chainmail underlayer
     public static final UvRect UV_DARK_UNDERLAYER = UvRect.px(0, 768, 256, 1024);
+    // Row 3 emissive-only tiles (cols 1..2 were unused): alpha-feathered flame wisp + ember spark billboards.
+    public static final UvRect UV_FLAME_WISP = UvRect.px(256, 768, 512, 1024);
+    public static final UvRect UV_EMBER_SPARK = UvRect.px(512, 768, 768, 1024);
+
+    // Spec-name aliases (same rects as the canonical names above; kept for B-209 V2 callers).
+    public static final UvRect UV_IRON_MASK = UV_MASK_FACE;
+    public static final UvRect UV_GROUND_FISSURE = UV_FISSURE_DECAL;
+    public static final UvRect UV_SLASH_RIBBON = UV_SLASH_TRAIL;
 
     private static volatile boolean registered;
     private static DynamicTexture armorTexture;
@@ -247,7 +255,16 @@ public final class AshvaldTextures {
         return out;
     }
 
-    /** Generates deterministic ARGB pixels for {@code ashvald_emissive} (black = non-emissive in eyes pass). */
+    /**
+     * Generates deterministic ARGB pixels for {@code ashvald_emissive}.
+     *
+     * <p>MC 26.2 {@code RenderPipelines.EYES} uses {@code BlendFunction.TRANSLUCENT} (normal alpha
+     * blend), not the old additive blend. Non-emissive texels must therefore be fully transparent
+     * {@code 0x00000000} (alpha 0) — opaque black {@code 0xFF000000} would paint a solid black patch
+     * over the armor and occlude the glow. Lit texels carry a smooth alpha ramp (see
+     * {@link #moltenGradient(float)}): {@code glow <= 0.04} yields {@code 0x00000000}. No texel in
+     * this atlas is ever opaque black (alpha 255 with RGB 0).
+     */
     public static int[] generateEmissivePixels(int size) {
         if (size <= 0) {
             return new int[0];
@@ -263,8 +280,11 @@ public final class AshvaldTextures {
             for (int x = 0; x < size; x++) {
                 int tx = Math.min(3, x / tile);
                 float u = ((x - tx * tile) + 0.5f) * invTile;
-                int argb = 0xFF000000; // black = zero additive contribution in RenderTypes.eyes
-                if (ty == 0 && tx == 2) {
+                // TRANSLUCENT eyes pass: non-emissive = fully transparent, never opaque black.
+                int argb = 0x00000000;
+                if (ty == 0 && tx == 0) {
+                    argb = sampleBlackIronEmissive(u, v);
+                } else if (ty == 0 && tx == 2) {
                     argb = sampleMaskEmissive(u, v);
                 } else if (ty == 0 && tx == 3) {
                     argb = sampleChestCoreEmissive(u, v);
@@ -275,13 +295,21 @@ public final class AshvaldTextures {
                 } else if (ty == 1 && (tx == 2 || tx == 3)) {
                     float bladeU = ((x - 2 * tile) + 0.5f) * invDoubleTile;
                     argb = sampleSwordBladeEmissive(bladeU, v);
+                } else if (ty == 2 && tx == 0) {
+                    argb = sampleSwordHiltEmissive(u, v);
                 } else if (ty == 2 && tx == 1) {
                     argb = sampleFissureDecal(u, v, true);
                 } else if (ty == 2 && tx == 2) {
                     argb = sampleRockDebris(u, v, true);
                 } else if (ty == 2 && tx == 3) {
                     argb = sampleSlashTrail(u, v, true);
+                } else if (ty == 3 && tx == 1) {
+                    argb = sampleFlameWispEmissive(u, v);
+                } else if (ty == 3 && tx == 2) {
+                    argb = sampleEmberSparkEmissive(u, v);
                 }
+                // UV_GOLD_TRIM (0,1) and UV_DARK_UNDERLAYER (3,0) stay fully transparent (0x00000000);
+                // Row 3 cols 1..2 carry the alpha-feathered flame wisp / ember spark (never opaque black).
                 out[row + x] = argb;
             }
         }
@@ -301,23 +329,49 @@ public final class AshvaldTextures {
         float hammerPits = fbm3(u * 26.0f, v * 26.0f, 29);
         float microGrain = valueNoise(u * 96.0f, v * 96.0f, 37);
 
-        // Directional cool blue-steel metallic specular band
-        float specBand = (float) Math.exp(-Math.pow((u * 0.72f + v * 0.68f - 0.62f + (warp1 - 0.5f) * 0.22f) * 4.2f, 2.0));
-        float base = 24.0f + damascus * 24.0f + hammerPits * 14.0f + microGrain * 7.0f + specBand * 28.0f;
+        // Directional cool metallic specular band, kept restrained so the plate reads as
+        // dark forged gunmetal instead of a washed-out blue-grey slate.
+        float specBand = (float) Math.exp(-Math.pow((u * 0.72f + v * 0.68f - 0.62f + (warp1 - 0.5f) * 0.22f) * 2.7f, 2.0));
+        // Heavy lacquer-black forged iron (B-209 P1-3): base held low so the tile mean
+        // luminance lands in the ~58..70 dark-gunmetal band (the specular band averages
+        // ~0.55 over the tile, so its *34 term alone contributes ~19). The wide tonal
+        // range comes from the specular band, recessed AO seams and the cold-silver
+        // lip/scratch accents below, not from a bright blue-grey base (slate/pewter).
+        // Crisper hammered-steel micro-relief: a zero-mean fine octave on top of the
+        // grain adds tactile close-up relief (std) without shifting the tile mean.
+        float microRelief = valueNoise(u * 160.0f, v * 160.0f, 331);
+        float base = 24.0f + damascus * 22.0f + hammerPits * 12.0f + microGrain * 6.0f
+                + (microRelief - 0.5f) * 9.0f + specBand * 34.0f;
 
-        // Plate perimeter beveled AO seam + inner specular rim
+        // Plate perimeter beveled AO seam + inner specular rim (sharpened B-209:
+        // narrower, deeper seam and a tighter bevel lip so plates read forged, not flat).
         float edge = Math.min(Math.min(u, 1.0f - u), Math.min(v, 1.0f - v));
+        float lipBlend = 0.0f;
         if (edge < 0.036f) {
-            // Deep recessed seam AO
+            // Deep recessed seam AO (panel boundary reads as a hard shadow line)
             float t = edge / 0.036f;
-            base *= (0.34f + 0.36f * t);
+            base *= (0.30f + 0.38f * t);
         } else if (edge < 0.062f) {
-            // Raised beveled lip highlight (stronger on top/left light-facing edges)
+            // Raised bevel lip: blended toward tempered dark gunmetal (118,122,134) below,
+            // strongest on the top/left light-facing edges.
             boolean lightSide = (u < 0.062f || v < 0.062f);
-            base += lightSide ? 28.0f : 12.0f;
+            float lipBell = Math.clamp(1.0f - Math.abs(edge - 0.049f) / 0.010f, 0.0f, 1.0f);
+            lipBlend = lipBell * (lightSide ? 0.88f : 0.44f);
+            base += lightSide ? 28.0f : 10.0f;
         } else if (edge < 0.082f) {
             // Inner bevel crease AO
-            base *= 0.78f;
+            base *= 0.70f;
+        }
+
+        // Forged cross-plate seams at the midlines: a hairline dark groove with a
+        // machined highlight just beside it, dividing the flat into four plates.
+        // Narrow bands, so the tile mean moves by well under one luminance point.
+        float seamU = Math.abs(u - 0.5f);
+        float seamV = Math.abs(v - 0.5f);
+        if (seamU < 0.007f || seamV < 0.007f) {
+            base *= 0.52f;
+        } else if (seamU < 0.016f || seamV < 0.016f) {
+            base += 13.0f;
         }
 
         // Domed forged rivets along the plate perimeter
@@ -337,14 +391,32 @@ public final class AshvaldTextures {
         float soot = fbm4(u * 4.2f + 7.1f, v * 4.2f + 3.4f, 67);
         if (soot < 0.36f) {
             float sootFactor = (0.36f - soot) / 0.36f;
-            base *= (1.0f - sootFactor * 0.42f);
+            base *= (1.0f - sootFactor * 0.30f);
         }
         float ashDust = fbm3(u * 10.5f + 2.4f, v * 10.5f + 8.1f, 73);
         float ashTint = (edge < 0.12f && ashDust > 0.62f) ? (ashDust - 0.62f) * 45.0f : 0.0f;
 
-        float r = base * 0.96f + ashTint * 1.05f;
-        float g = base * 0.99f + ashTint * 1.00f;
-        float b = base * 1.14f + specBand * 16.0f + ashTint * 0.96f;
+        // Near-neutral dark gunmetal: only a whisper of cold-iron blue, strongest
+        // inside the specular band. The band is broad (tile mean ~0.55), so its blue
+        // addition is kept at *3 (not *6) to hold mean B/R ~1.14, safely under 1.18.
+        float r = base * 0.95f + ashTint * 1.05f;
+        float g = base * 0.97f + ashTint * 1.00f;
+        float b = base * 1.06f + specBand * 3.0f + ashTint * 0.96f;
+        if (lipBlend > 0.0f) {
+            // Tempered dark-gunmetal bevel highlight (118,122,134): kept well below
+            // the old (155,160,172) silver so plate edges (pelvis/belt) never blow
+            // out into a stark white band under Fresnel rim light.
+            r = lerp(r, 118.0f, lipBlend);
+            g = lerp(g, 122.0f, lipBlend);
+            b = lerp(b, 134.0f, lipBlend);
+        }
+        if (scratchDelta > 6.0f) {
+            // Bright exposed-steel core inside diagonal battle scratches
+            float silver = Math.clamp(scratchDelta / 70.0f, 0.0f, 1.0f) * 0.70f;
+            r = lerp(r, 195.0f, silver);
+            g = lerp(g, 200.0f, silver);
+            b = lerp(b, 210.0f, silver);
+        }
 
         if (withScorchCracks) {
             float crack = pauldronCrackIntensity(u, v);
@@ -384,22 +456,23 @@ public final class AshvaldTextures {
             return 0.0f;
         }
         float r2 = du * du + dv * dv;
-        float rad = 0.020f;
-        float outerRad = 0.027f;
+        float rad = 0.022f;
+        float outerRad = 0.030f;
         if (r2 > outerRad * outerRad) {
             return 0.0f;
         }
         if (r2 > rad * rad) {
             // Recessed AO collar ring around the rivet
-            return -18.0f;
+            return -24.0f;
         }
         float nx = du / rad;
         float ny = dv / rad;
         float nz = (float) Math.sqrt(Math.max(0.0f, 1.0f - nx * nx - ny * ny));
-        // Top-left key light shading on domed rivet head
+        // Top-left key light shading on domed rivet head (B-209: stronger dome
+        // contrast and a broader specular cap so rivets stay defined up close)
         float ndotl = Math.max(0.0f, -nx * 0.55f - ny * 0.55f + nz * 0.63f);
-        float spec = (float) Math.pow(Math.max(0.0f, -nx * 0.48f - ny * 0.48f + nz * 0.73f), 6.0);
-        return -10.0f + ndotl * 42.0f + spec * 52.0f;
+        float spec = (float) Math.pow(Math.max(0.0f, -nx * 0.48f - ny * 0.48f + nz * 0.73f), 4.0);
+        return -16.0f + ndotl * 78.0f + spec * 125.0f;
     }
 
     private static float battleScratch(
@@ -418,10 +491,10 @@ public final class AshvaldTextures {
         float strength = (mask - 0.56f) / 0.44f;
         if (absMod < width) {
             // Bright exposed metal core of the scratch
-            return (1.0f - absMod / width) * 44.0f * strength;
+            return (1.0f - absMod / width) * 74.0f * strength;
         }
         // Subtle shadow groove right beside the scratch
-        return -14.0f * (1.0f - (absMod - width) / (width * 1.2f)) * strength;
+        return -24.0f * (1.0f - (absMod - width) / (width * 1.2f)) * strength;
     }
 
     private static float pauldronCrackIntensity(float u, float v) {
@@ -461,13 +534,15 @@ public final class AshvaldTextures {
         // Recessed crevices carry dark oxidized bronze/verdigris-black patina
         float patinaFactor = smoothstep(0.46f, 0.12f, h) * (0.65f + 0.35f * patinaNoise);
 
-        float goldR = (152.0f + metalGrain * 34.0f) * light + spec * 82.0f;
-        float goldG = (114.0f + metalGrain * 26.0f) * light + spec * 64.0f;
-        float goldB = (48.0f + metalGrain * 14.0f) * light + spec * 24.0f;
+        // Smoked antique brass: dull old-gold highlights toward (218,176,96) on raised relief.
+        float goldR = (150.0f + metalGrain * 30.0f) * light + spec * 72.0f;
+        float goldG = (112.0f + metalGrain * 24.0f) * light + spec * 62.0f;
+        float goldB = (36.0f + metalGrain * 12.0f) * light + spec * 26.0f;
 
-        float patR = 32.0f + patinaNoise * 14.0f;
-        float patG = 28.0f + patinaNoise * 16.0f;
-        float patB = 20.0f + patinaNoise * 12.0f;
+        // Dark bronze shadow in crevices (~58,42,20), never murky grey-brown.
+        float patR = 52.0f + patinaNoise * 16.0f;
+        float patG = 38.0f + patinaNoise * 13.0f;
+        float patB = 19.0f + patinaNoise * 9.0f;
 
         float r = lerp(goldR, patR, patinaFactor);
         float g = lerp(goldG, patG, patinaFactor);
@@ -549,9 +624,9 @@ public final class AshvaldTextures {
         // Forehead and cheekbone ancient rune carvings
         boolean runeCarved = isMaskRune(dx, v);
 
-        float base = (34.0f + h * 34.0f + grain * 18.0f + fine * 6.0f) * light + spec * 30.0f;
+        float base = (44.0f + h * 58.0f + grain * 12.0f + fine * 5.0f) * light + spec * 46.0f;
         if (tearChannel) {
-            base *= 0.46f;
+            base *= 0.38f;
         }
         if (runeCarved) {
             base *= 0.52f;
@@ -564,9 +639,17 @@ public final class AshvaldTextures {
         float b = base * 1.12f + spec * 10.0f;
 
         if (crownTrim) {
-            r = r * 0.45f + 88.0f * light;
-            g = g * 0.45f + 64.0f * light;
-            b = b * 0.45f + 28.0f * light;
+            // Antique-gold forehead inlay band (blended, not merely tinted)
+            r = lerp(r, 168.0f * light, 0.75f);
+            g = lerp(g, 128.0f * light, 0.75f);
+            b = lerp(b, 52.0f * light, 0.75f);
+        }
+        // Cold-silver highlight running down the nasal bridge ridges flanking the slit.
+        if (v > 0.20f && v < 0.78f && dx > 0.045f && dx < 0.09f) {
+            float nasal = (float) Math.exp(-Math.pow((dx - 0.065f) / 0.016f, 2.0)) * 0.55f;
+            r = lerp(r, 150.0f, nasal);
+            g = lerp(g, 160.0f, nasal);
+            b = lerp(b, 176.0f, nasal);
         }
         if (runeCarved) {
             // Faint oxidized gold-ash residue in carved runes
@@ -629,39 +712,51 @@ public final class AshvaldTextures {
     private static int sampleMaskEmissive(float u, float v) {
         float dx = Math.abs(u - 0.5f);
 
-        // Razor-sharp incandescent central vertical visor slit (white-hot core -> orange -> crimson)
+        // Razor-thin incandescent central visor slit: |u-0.5| < 0.032 core, v = 0.24..0.72.
         float slitV = 0.0f;
-        if (v > 0.17f && v < 0.85f) {
-            float vFade = smoothstep(0.17f, 0.23f, v) * smoothstep(0.85f, 0.77f, v);
-            float slitHalfW = 0.048f * (1.0f - Math.abs(v - 0.50f) * 0.35f);
-            slitV = Math.max(0.0f, 1.0f - dx / slitHalfW) * vFade;
+        if (v > 0.22f && v < 0.74f) {
+            float vFade = smoothstep(0.22f, 0.28f, v) * smoothstep(0.74f, 0.68f, v);
+            float slitHalfW = 0.032f * (1.0f - Math.abs(v - 0.48f) * 0.30f);
+            slitV = Math.max(0.0f, 1.0f - dx / slitHalfW) * vFade * 1.15f;
         }
 
-        // Twin blazing eye slits angled fiercely beneath the brow + white-hot iris flames
-        float eyeV = 0.365f + (dx - 0.14f) * 0.24f;
+        // Twin upturned blazing eye slits: |u-0.5| = 0.11..0.28, v = 0.34..0.44 band.
+        float eyeV = 0.375f + (dx - 0.19f) * 0.22f;
         float eyeSlit = 0.0f;
-        if (dx > 0.055f && dx < 0.275f) {
-            float xFade = smoothstep(0.055f, 0.095f, dx) * smoothstep(0.275f, 0.225f, dx);
-            float yGlow = Math.max(0.0f, 1.0f - Math.abs(v - eyeV) / 0.034f);
-            eyeSlit = yGlow * xFade * 1.10f;
+        if (dx > 0.10f && dx < 0.29f && v > 0.32f && v < 0.46f) {
+            float xFade = smoothstep(0.10f, 0.14f, dx) * smoothstep(0.29f, 0.24f, dx);
+            float yGlow = Math.max(0.0f, 1.0f - Math.abs(v - eyeV) / 0.030f);
+            eyeSlit = (float) Math.pow(yGlow, 1.35) * xFade * 1.10f;
         }
         // Concentrated white-hot twin eye cores
-        float eyeCoreDist = (float) Math.sqrt((dx - 0.155f) * (dx - 0.155f) * 1.2f
-                + (v - 0.368f) * (v - 0.368f) * 2.8f);
-        float eyeCore = Math.max(0.0f, 1.0f - eyeCoreDist / 0.048f) * 1.35f;
+        float eyeCoreDist = (float) Math.sqrt((dx - 0.195f) * (dx - 0.195f) * 1.2f
+                + (v - 0.392f) * (v - 0.392f) * 2.8f);
+        float eyeCore = Math.max(0.0f, 1.0f - eyeCoreDist / 0.046f) * 1.35f;
 
-        // Subtle smoldering ember bleed down the tear channels
+        // Faint smoldering ember bleed down the tear channels (only just above the alpha cutoff)
         float tearGlow = 0.0f;
-        if (v > 0.39f && v < 0.70f) {
+        if (v > 0.42f && v < 0.70f) {
             float td = Math.abs(dx - 0.148f);
-            if (td < 0.018f) {
-                tearGlow = (1.0f - td / 0.018f) * smoothstep(0.70f, 0.40f, v) * 0.42f;
+            if (td < 0.016f) {
+                tearGlow = (1.0f - td / 0.016f) * smoothstep(0.70f, 0.42f, v) * 0.34f;
             }
         }
 
-        float glow = Math.min(1.0f, Math.max(Math.max(slitV * 1.12f, eyeSlit), Math.max(eyeCore, tearGlow)));
-        if (glow <= 0.015f) {
-            return 0xFF000000;
+        // Very faint orange halo hugging slit/eyes only; fades to alpha 0 via moltenGradient.
+        float halo = 0.0f;
+        if (dx < 0.075f && v > 0.20f && v < 0.76f) {
+            halo = Math.max(halo, (1.0f - dx / 0.075f) * 0.16f);
+        }
+        if (eyeSlit > 0.0f || eyeCore > 0.0f) {
+            float hd = Math.abs(v - eyeV);
+            if (hd < 0.075f && dx > 0.08f && dx < 0.32f) {
+                halo = Math.max(halo, (1.0f - hd / 0.075f) * 0.10f);
+            }
+        }
+
+        float glow = Math.min(1.0f, Math.max(Math.max(Math.max(slitV, eyeSlit), eyeCore), Math.max(tearGlow, halo)));
+        if (glow <= 0.04f) {
+            return 0x00000000;
         }
         return moltenGradient(glow);
     }
@@ -671,89 +766,183 @@ public final class AshvaldTextures {
     // -------------------------------------------------------------------------
 
     private static int sampleChestCore(float u, float v) {
+        // Front-projection UV (u,v in 0..1): circular furnace centered at (0.50, 0.48).
+        // B-209 V2: multi-layered volcanic core — white-gold heart (r<0.14), swirling
+        // convection streams, dark slag islands, forged radial heat-flues and sharp
+        // magma cracks (r=0.28..0.44) in the dark iron collar. Field seeds/formulas
+        // are shared verbatim with sampleChestCoreEmissive so albedo and glow align.
         float dx = u - 0.5f;
-        float dy = (v - 0.46f) * 1.12f;
+        float dy = v - 0.48f;
         float dist = (float) Math.sqrt(dx * dx + dy * dy);
 
-        // Voronoi shattered armor shell plates radiating from the furnace center
         float warp = (fbm3(u * 9.0f, v * 9.0f, 83) - 0.5f) * 0.42f;
         float cellEdge = voronoiEdge(u * 6.5f + warp, v * 6.5f - warp, 89);
         float lavaField = fbm4(u * 12.0f + warp * 1.5f, v * 12.0f + warp, 97);
-
-        // Open central furnace cavity + radial fracture cracks
-        boolean inCoreCavity = dist < 0.21f + (lavaField - 0.5f) * 0.06f;
-        float crackThreshold = Math.max(0.0f, (0.44f - dist) * 0.32f);
-        boolean inCrack = dist < 0.43f && cellEdge < crackThreshold;
-
-        if (inCoreCavity || inCrack) {
-            float heat = inCoreCavity
-                    ? Math.clamp(1.0f - dist / 0.24f + lavaField * 0.32f, 0.25f, 1.0f)
-                    : Math.clamp((1.0f - cellEdge / Math.max(0.01f, crackThreshold)) * (1.0f - dist / 0.45f), 0.15f, 0.90f);
-            // Darkened cooled magma crust floating inside the furnace cavity
-            if (inCoreCavity && lavaField < 0.32f && dist > 0.09f) {
-                return packArgb(255, 24, 15, 16);
-            }
-            int glowArgb = moltenGradient(heat * 0.72f);
-            // Slightly deeper albedo tone so additive emissive pass pops dramatically
-            int r = ((glowArgb >>> 16) & 0xFF) * 3 / 4;
-            int g = ((glowArgb >>> 8) & 0xFF) * 3 / 4;
-            int b = (glowArgb & 0xFF) * 3 / 4;
-            return packArgb(255, r, g, b);
+        float angle = (float) Math.atan2(dy, dx);
+        // Spiral convection streams winding out of the heart.
+        float convection = 0.5f + 0.5f * (float) Math.sin(angle * 3.0f - dist * 22.0f - lavaField * 6.0f);
+        // Dark volcanic slag islands, confined to the annulus around the heart.
+        float slagField = fbm4(u * 8.0f + warp, v * 8.0f - warp, 331);
+        float island = smoothstep(0.60f, 0.76f, slagField)
+                * smoothstep(0.15f, 0.21f, dist) * (1.0f - smoothstep(0.30f, 0.38f, dist));
+        // Radial forged heat-flues: 9 spokes in the collar band.
+        float sector = (float) (Math.PI * 2.0 / 9.0);
+        float sectorLocal = positiveMod(angle, sector);
+        float spokeDist = Math.min(sectorLocal, sector - sectorLocal);
+        float flue = smoothstep(0.16f, 0.02f, spokeDist)
+                * smoothstep(0.22f, 0.30f, dist) * (1.0f - smoothstep(0.38f, 0.45f, dist));
+        // Sharp Voronoi magma cracks radiating into the collar (r=0.24..0.46).
+        float crackThreshold = Math.max(0.0f, (0.46f - dist) * 0.32f);
+        float vein = 0.0f;
+        if (dist > 0.24f && crackThreshold > 0.01f && cellEdge < crackThreshold) {
+            float c = 1.0f - cellEdge / crackThreshold;
+            vein = (float) Math.pow(c, 1.3) * (1.0f - dist / 0.46f) * 1.15f;
         }
+        float crackHeat = Math.min(1.0f, Math.max(vein, flue * 0.85f))
+                * (1.0f - smoothstep(0.40f, 0.46f, dist));
 
-        // Outer fractured black iron darkened with intense furnace scorch near rim
+        // Scorched housing iron (also the rim blend target inside the cavity).
         int iron = sampleBlackIron(u, v, false);
-        if (dist < 0.48f) {
-            float scorch = smoothstep(0.48f, 0.22f, dist);
-            int r = clampByte(((iron >>> 16) & 0xFF) * (1.0f - scorch * 0.45f) + scorch * 18.0f);
-            int g = clampByte(((iron >>> 8) & 0xFF) * (1.0f - scorch * 0.55f));
-            int b = clampByte((iron & 0xFF) * (1.0f - scorch * 0.58f));
+        float scorch = smoothstep(0.52f, 0.26f, dist);
+        int ironR = clampByte(((iron >>> 16) & 0xFF) * (1.0f - scorch * 0.26f) + scorch * 34.0f);
+        int ironG = clampByte(((iron >>> 8) & 0xFF) * (1.0f - scorch * 0.34f));
+        int ironB = clampByte((iron & 0xFF) * (1.0f - scorch * 0.38f));
+
+        if (dist < 0.145f) {
+            // Blazing white-gold furnace heart.
+            float heat = Math.clamp(1.0f - dist * 0.8f + (lavaField - 0.5f) * 0.08f, 0.85f, 1.0f);
+            int glowArgb = moltenGradient(heat);
+            return packArgb(255, (glowArgb >>> 16) & 0xFF, (glowArgb >>> 8) & 0xFF, glowArgb & 0xFF);
+        }
+
+        float rim = 0.36f + (lavaField - 0.5f) * 0.05f;
+        if (dist < rim + 0.035f) {
+            // Convective molten body: radial falloff modulated by the spiral
+            // streams and lava mottling, dimmed inside slag islands.
+            float heat = Math.clamp(0.92f - dist * 0.85f + (lavaField - 0.5f) * 0.34f
+                    + (convection - 0.5f) * 0.26f, 0.28f, 1.0f);
+            heat *= (1.0f - 0.58f * island);
+            heat = Math.max(heat, crackHeat * 0.95f);
+            int glowArgb = moltenGradient(heat * 0.95f);
+            float r = (glowArgb >>> 16) & 0xFF;
+            float g = (glowArgb >>> 8) & 0xFF;
+            float b = glowArgb & 0xFF;
+            // Slag islands read as dark volcanic rock with a faint ember undertone.
+            float slagMix = island * 0.65f;
+            r = lerp(r, 38.0f + lavaField * 16.0f, slagMix);
+            g = lerp(g, 24.0f + lavaField * 9.0f, slagMix);
+            b = lerp(b, 19.0f + lavaField * 6.0f, slagMix);
+            // Blend the wavy cavity rim into the scorched collar (cracks stay lit).
+            float rimBlend = smoothstep(rim - 0.025f, rim + 0.035f, dist) * (1.0f - crackHeat * 0.9f);
+            r = lerp(r, ironR, rimBlend);
+            g = lerp(g, ironG, rimBlend);
+            b = lerp(b, ironB, rimBlend);
+            return packArgb(255, clampByte(r), clampByte(g), clampByte(b));
+        }
+
+        if (crackHeat > 0.03f) {
+            // Glowing crack / flue bleeding into the dark collar, fading by r=0.46.
+            int glowArgb = moltenGradient(crackHeat);
+            float mix = Math.clamp(crackHeat * 1.15f, 0.0f, 1.0f);
+            int r = clampByte(lerp(ironR, (glowArgb >>> 16) & 0xFF, mix));
+            int g = clampByte(lerp(ironG, (glowArgb >>> 8) & 0xFF, mix));
+            int b = clampByte(lerp(ironB, glowArgb & 0xFF, mix));
             return packArgb(255, r, g, b);
         }
-        return iron;
+        return packArgb(255, ironR, ironG, ironB);
     }
 
     private static int sampleChestCoreEmissive(float u, float v) {
+        // Circular furnace: center (0.50, 0.48), hard zero beyond r = 0.46
+        // so no rectangle edge of this tile can ever show through the TRANSLUCENT eyes pass.
+        // B-209 V2: shared fields with sampleChestCore (same seeds), but the slag
+        // dimming is floored by construction — worst case in the annulus at the
+        // contractual mid texel (r~=0.20) is glow~=0.35 (alpha>=60, R>=200 by the
+        // moltenGradient ramp), and the heart (r<0.14) is floored at 0.85.
         float dx = u - 0.5f;
-        float dy = (v - 0.46f) * 1.12f;
+        float dy = v - 0.48f;
         float dist = (float) Math.sqrt(dx * dx + dy * dy);
         if (dist > 0.46f) {
-            return 0xFF000000;
+            return 0x00000000;
         }
 
         float warp = (fbm3(u * 9.0f, v * 9.0f, 83) - 0.5f) * 0.42f;
         float cellEdge = voronoiEdge(u * 6.5f + warp, v * 6.5f - warp, 89);
         float lavaField = fbm4(u * 12.0f + warp * 1.5f, v * 12.0f + warp, 97);
+        float angle = (float) Math.atan2(dy, dx);
+        float convection = 0.5f + 0.5f * (float) Math.sin(angle * 3.0f - dist * 22.0f - lavaField * 6.0f);
+        float slagField = fbm4(u * 8.0f + warp, v * 8.0f - warp, 331);
+        float island = smoothstep(0.60f, 0.76f, slagField)
+                * smoothstep(0.15f, 0.21f, dist) * (1.0f - smoothstep(0.30f, 0.38f, dist));
+        float sector = (float) (Math.PI * 2.0 / 9.0);
+        float sectorLocal = positiveMod(angle, sector);
+        float spokeDist = Math.min(sectorLocal, sector - sectorLocal);
+        float flue = smoothstep(0.16f, 0.02f, spokeDist)
+                * smoothstep(0.22f, 0.30f, dist) * (1.0f - smoothstep(0.38f, 0.45f, dist));
 
-        // Multi-layer furnace glow: incandescent white-hot heart -> molten lava cells -> radiating cracks
-        float coreBase = Math.max(0.0f, 1.0f - dist / 0.24f);
-        float coreGlow = (float) Math.pow(coreBase, 1.35) * (0.85f + 0.40f * lavaField);
-        if (dist > 0.08f && lavaField < 0.30f) {
-            coreGlow *= 0.28f; // dark floating iron slag crust
+        // Radial body: 1.0 at the heart easing to 0.38 at r=0.44, modulated by the
+        // spiral convection streams (factor 0.82..1.12) and lava mottling.
+        float radial = 1.0f - 0.62f * smoothstep(0.08f, 0.44f, dist);
+        float stream = 0.82f + 0.30f * convection + (lavaField - 0.5f) * 0.08f;
+        float glow = radial * stream;
+        // Slag islands dim (never extinguish) the annulus glow for internal depth.
+        glow *= (1.0f - 0.48f * island);
+        // White-gold heart floor: r<0.14 stays >=0.85 regardless of the streams.
+        if (dist < 0.14f) {
+            glow = Math.max(glow, 1.0f - dist / 0.14f * 0.15f);
         }
 
-        float crackThreshold = Math.max(0.0f, (0.45f - dist) * 0.34f);
+        // Sharp radial cracks + forged flues in the collar (r = 0.24..0.46).
+        float crackThreshold = Math.max(0.0f, (0.46f - dist) * 0.32f);
         float veinGlow = 0.0f;
-        if (crackThreshold > 0.01f && cellEdge < crackThreshold) {
+        if (dist > 0.24f && crackThreshold > 0.01f && cellEdge < crackThreshold) {
             float c = 1.0f - cellEdge / crackThreshold;
-            veinGlow = (float) Math.pow(c, 1.2) * (1.0f - dist / 0.46f) * 1.08f;
+            veinGlow = (float) Math.pow(c, 1.3) * (1.0f - dist / 0.46f) * 1.15f;
         }
+        float crackGlow = Math.min(1.0f, Math.max(veinGlow, flue * 0.85f));
+        glow = Math.max(glow, crackGlow);
 
-        // Soft ambient crimson furnace halo bleeding around the cavity
-        float halo = Math.max(0.0f, 1.0f - dist / 0.38f) * 0.24f;
-        float glow = Math.min(1.0f, Math.max(coreGlow, veinGlow) + halo * coreBase);
-        if (glow <= 0.02f) {
-            return 0xFF000000;
+        // Clean fade to fully transparent by r = 0.46.
+        glow *= (1.0f - smoothstep(0.42f, 0.46f, dist));
+        glow = Math.min(1.0f, glow);
+        if (glow <= 0.04f) {
+            return 0x00000000;
         }
         return moltenGradient(glow);
     }
 
     private static int samplePauldronEmissive(float u, float v) {
         float crack = pauldronCrackIntensity(u, v);
-        if (crack <= 0.02f) {
-            return 0xFF000000;
+        if (crack <= 0.04f) {
+            return 0x00000000;
         }
         return moltenGradient(crack);
+    }
+
+    /** UV_BLACK_IRON emissive: only the deep forged crack lines carry a faint molten vein. */
+    private static int sampleBlackIronEmissive(float u, float v) {
+        float crack = pauldronCrackIntensity(u, v);
+        if (crack <= 0.04f) {
+            return 0x00000000;
+        }
+        // Subtler than the pauldron tile so form-1 plate stays near-dark; the veins surface in form 2.
+        return moltenGradient(crack * 0.82f);
+    }
+
+    /** UV_SWORD_HILT emissive: only the central crest gem (u 0.42..0.58, v 0.45..0.55) glows. */
+    private static int sampleSwordHiltEmissive(float u, float v) {
+        if (u < 0.42f || u > 0.58f || v < 0.45f || v > 0.55f) {
+            return 0x00000000;
+        }
+        float ex = (u - 0.5f) / 0.08f;
+        float ey = (v - 0.5f) / 0.05f;
+        float ellipse = ex * ex + ey * ey;
+        if (ellipse > 1.0f) {
+            return 0x00000000;
+        }
+        float facet = fbm3(u * 18.0f, v * 18.0f, 239);
+        float glow = Math.clamp((1.0f - ellipse) * 0.75f + 0.35f + facet * 0.25f, 0.0f, 1.0f);
+        return moltenGradient(glow);
     }
 
     // -------------------------------------------------------------------------
@@ -780,33 +969,58 @@ public final class AshvaldTextures {
         float weave = twill * 0.65f + crossThread * 0.35f;
 
         float foldLarge = fbm4(u * 5.2f, v * 2.0f, 109);
-        float foldFine = (float) Math.sin((u * 9.0f + foldLarge * 2.4f) * Math.PI) * 0.5f + 0.5f;
-        float drapeShade = 0.64f + foldLarge * 0.34f + foldFine * 0.20f;
+        // Deep fold shading phase-locked to the geometry pleats in AshvaldMeshGeometry
+        // .capeWaveZ (3 waves across u, drifting with cumulative depth v*4 across segments),
+        // so texture valleys sit inside geometric recesses: valley ~0.52, crest ~1.12.
+        double foldPhase = u * Math.PI * 6.0 + v * 3.4 + (foldLarge - 0.5f) * 1.1;
+        float foldCrest = 0.5f - 0.5f * (float) Math.sin(foldPhase);
+        float foldFineCrest = 0.5f - 0.5f * (float) Math.sin(u * Math.PI * 11.0f - v * 5.2f + (foldLarge - 0.5f) * 0.8f);
+        float drapeShade = (0.52f + 0.60f * foldCrest * foldCrest) * (0.90f + 0.20f * foldFineCrest);
 
-        // Deep regal crimson upper cloth charring smoothly to ash-black charcoal at the hem
-        float charFactor = smoothstep(0.42f, 0.88f, v + (foldLarge - 0.5f) * 0.14f);
-        float r = (104.0f + weave * 14.0f) * drapeShade * (1.0f - charFactor * 0.78f);
-        float g = (17.0f + weave * 5.0f) * drapeShade * (1.0f - charFactor * 0.58f);
-        float b = (22.0f + weave * 6.0f) * drapeShade * (1.0f - charFactor * 0.58f);
+        // Deep dark-crimson cloth charring from v > 0.50 down to charcoal at the hem;
+        // explicit lerp keeps the hem neutral charcoal (never magenta-tinted).
+        float charFactor = smoothstep(0.50f, 0.90f, v + (foldLarge - 0.5f) * 0.12f);
+        float crimsonR = (132.0f + weave * 26.0f) * drapeShade;
+        float crimsonG = (21.0f + weave * 8.0f) * drapeShade;
+        float crimsonB = (27.0f + weave * 9.0f) * drapeShade;
+        float r = lerp(crimsonR, 27.0f, charFactor);
+        float g = lerp(crimsonG, 21.0f, charFactor);
+        float b = lerp(crimsonB, 23.0f, charFactor);
 
-        // Smoked antique-gold gothic embroidered border band near v = 0.60..0.72
+        // Antique-gold gothic embroidered band at v = 0.56..0.68
         float embroidery = capeGoldEmbroidery(u, v);
         if (embroidery > 0.0f) {
-            float survive = 1.0f - charFactor * 0.62f;
-            float embLight = drapeShade * (0.85f + 0.30f * weave);
-            r = lerp(r, 152.0f * embLight * survive, embroidery);
-            g = lerp(g, 114.0f * embLight * survive, embroidery);
-            b = lerp(b, 48.0f * embLight * survive, embroidery);
+            float embLight = drapeShade * (0.90f + 0.25f * weave);
+            r = lerp(r, 188.0f * embLight, embroidery);
+            g = lerp(g, 146.0f * embLight, embroidery);
+            b = lerp(b, 68.0f * embLight, embroidery);
         }
 
-        // Ash-gray scorch dust & glowing ember singe right along the torn hem
+        // Torn hem (B-209 V2): charred fiber edges and scattered cinder embers
+        // instead of a uniform singe band. Fibers run along v (warp threads), so
+        // the char field varies fast across u and slowly along v; ember spots are
+        // clustered islands, with a little ash-grey dust caught between them.
         float nearHem = hemLimit - v;
-        if (nearHem < 0.045f) {
-            float edgeT = 1.0f - nearHem / 0.045f;
-            float emberNoise = fbm3(u * 24.0f, v * 24.0f, 149);
-            r = r * (1.0f - edgeT * 0.5f) + edgeT * (48.0f + emberNoise * 85.0f);
-            g = g * (1.0f - edgeT * 0.6f) + edgeT * (14.0f + emberNoise * 30.0f);
-            b = b * (1.0f - edgeT * 0.7f);
+        if (nearHem < 0.07f) {
+            float edgeT = 1.0f - nearHem / 0.07f;
+            float fiber = fbm3(u * 70.0f, v * 10.0f, 151);
+            float emberSpot = fbm4(u * 26.0f, v * 26.0f, 149);
+            float ember = smoothstep(0.60f, 0.80f, emberSpot) * edgeT;
+            // Charred fiber darkening, broken up fibre by fibre.
+            float charAmt = edgeT * (0.35f + 0.65f * smoothstep(0.30f, 0.55f, fiber));
+            r *= (1.0f - charAmt * 0.62f);
+            g *= (1.0f - charAmt * 0.68f);
+            b *= (1.0f - charAmt * 0.72f);
+            b += charAmt * 6.0f; // faint blue-char undertone in burnt fibres
+            // Scattered glowing cinder flecks (albedo side of the emissive sparks).
+            r = lerp(r, 205.0f + emberSpot * 40.0f, ember * 0.75f);
+            g = lerp(g, 62.0f + emberSpot * 45.0f, ember * 0.75f);
+            b = lerp(b, 18.0f, ember * 0.75f);
+            // Ash-grey dust flecks settled on the char between embers.
+            float ashFleck = smoothstep(0.70f, 0.86f, fbm3(u * 34.0f, v * 34.0f, 157)) * edgeT * (1.0f - ember);
+            r = lerp(r, 112.0f, ashFleck * 0.5f);
+            g = lerp(g, 106.0f, ashFleck * 0.5f);
+            b = lerp(b, 100.0f, ashFleck * 0.5f);
         }
 
         return packArgb(255, clampByte(r), clampByte(g), clampByte(b));
@@ -820,33 +1034,48 @@ public final class AshvaldTextures {
     }
 
     private static float capeGoldEmbroidery(float u, float v) {
-        if (v < 0.58f || v > 0.73f) {
+        if (v < 0.54f || v > 0.70f) {
             return 0.0f;
         }
-        // Double parallel trim lines
-        float lineTop = smoothstep(0.011f, 0.003f, Math.abs(v - 0.602f));
-        float lineBot = smoothstep(0.011f, 0.003f, Math.abs(v - 0.708f));
+        // Double parallel trim lines framing the v = 0.56..0.68 embroidered band
+        float lineTop = smoothstep(0.011f, 0.003f, Math.abs(v - 0.565f));
+        float lineBot = smoothstep(0.011f, 0.003f, Math.abs(v - 0.675f));
         // Gothic diamond & lancet zig-zag motif between the trim lines
         float periodU = positiveMod(u * 10.0f, 1.0f) - 0.5f;
-        float localV = (v - 0.655f) / 0.048f;
+        float localV = (v - 0.620f) / 0.048f;
         float diamond = smoothstep(0.18f, 0.04f, Math.abs(Math.abs(periodU * 2.0f) + Math.abs(localV) - 0.85f));
         float centerDot = smoothstep(0.28f, 0.08f, (float) Math.sqrt(periodU * periodU * 4.0f + localV * localV));
         return Math.max(Math.max(lineTop, lineBot), Math.max(diamond * 0.92f, centerDot * 0.85f));
     }
 
     private static int sampleCapeEmissive(float u, float v) {
+        // Hard guarantee: cloth at/below v = 0.70 (waist cloth, upper cape) is 100% transparent,
+        // so it can never render as a black patch in the TRANSLUCENT eyes pass.
+        if (v <= 0.70f) {
+            return 0x00000000;
+        }
         float hemLimit = capeHemLimit(u);
         float nearHem = hemLimit - v;
         if (nearHem > 0.0f && nearHem < 0.058f) {
             float edgeT = 1.0f - nearHem / 0.058f;
-            float cinder = fbm4(u * 26.0f, v * 26.0f, 149);
-            float spark = edgeT * (0.45f + 0.85f * cinder);
-            if (spark > 0.22f) {
-                float normalized = Math.clamp((spark - 0.22f) / 0.78f, 0.0f, 1.0f);
-                return moltenGradient(normalized * 0.95f);
+            // B-209 V2: scattered cinder ember clusters along charred warp fibres,
+            // not a uniform painted outline band. The cluster mask (shared seed
+            // with the albedo flecks) leaves real transparent gaps between embers;
+            // the fibre break-up extinguishes the glow where fibres are unburnt.
+            float emberSpot = fbm4(u * 26.0f, v * 26.0f, 149);
+            float fiber = fbm3(u * 70.0f, v * 10.0f, 151);
+            float cluster = smoothstep(0.55f, 0.75f, emberSpot);
+            float fiberBreak = smoothstep(0.32f, 0.52f, fiber);
+            float glow = (float) Math.pow(edgeT, 1.25) * (0.08f + 0.92f * cluster)
+                    * (0.30f + 0.70f * fiberBreak);
+            // Isolated white-hot spark cores inside the hottest clusters.
+            float sparkCore = smoothstep(0.78f, 0.92f, emberSpot) * edgeT;
+            glow = Math.max(glow, sparkCore);
+            if (glow > 0.04f) {
+                return moltenGradient(Math.min(1.0f, glow * 0.95f));
             }
         }
-        return 0xFF000000;
+        return 0x00000000;
     }
 
     // -------------------------------------------------------------------------
@@ -854,125 +1083,244 @@ public final class AshvaldTextures {
     // -------------------------------------------------------------------------
 
     private static int sampleSwordBlade(float u, float v) {
-        // u = 0..1 across blade width (0.5 = central fuller), v = 0 (guard) .. 1 (tip)
-        float distCenter = Math.abs(u - 0.5f) * 2.0f; // 0 at center, 1 at cutting edge
+        // B-209 V3 (512px-long x 256px-wide tile, coordinated 1:1 with the
+        // AshvaldMeshGeometry V3 UVs): u = 0..1 along the blade length
+        // (0 = guard, 1 = tip, 512px) and v = 0..1 across the blade width
+        // (0.5 = central fuller, 0 and 1 = cutting edges, 256px). The 4.8m
+        // length now gets the full 512px axis instead of being squashed onto
+        // 256px, so closeups no longer show coarse staircase pixels.
+        float lengthT = u;
+        float widthS = v;
+        float distCenter = Math.abs(widthS - 0.5f) * 2.0f; // 0 at fuller, 1 at cutting edge
 
-        // Domain-warped fine Damascus steel pattern across the flats
-        float warp = fbm4(u * 9.0f, v * 5.0f, 163);
-        float damascus = 0.5f + 0.5f * (float) Math.sin((u * 24.0f + v * 12.0f + warp * 5.5f) * Math.PI);
-        float polishStreak = fbm3(u * 42.0f, v * 8.0f, 173);
-        float fine = valueNoise(u * 120.0f, v * 60.0f, 179);
+        // Crisp refined forged black-Damascus steel. Low-frequency warp only
+        // (no high-frequency domain smearing), a gentle long Damascus wave
+        // running mostly along the blade, and fine longitudinal satin grind
+        // lines (varying across the width, coherent along the length) at
+        // subtle contrast. Every noise axis is swapped with the UV swap so
+        // the physical pattern (fast across width, slow along length) holds.
+        float warp = fbm3(widthS * 3.0f, lengthT * 1.2f, 163);
+        float damascus = 0.5f + 0.5f * (float) Math.sin((widthS * 14.0f - lengthT * 2.5f + (warp - 0.5f) * 2.4f) * Math.PI);
+        float satin = 0.5f + 0.5f * (float) Math.sin((widthS * 55.0f + (warp - 0.5f) * 3.0f + lengthT * 0.8f) * Math.PI);
+        // Elongated polish variation: fast across width, slow along length = long streaks.
+        float polish = fbm3(widthS * 18.0f, lengthT * 2.5f, 173);
+        // Fine grain kept square in pixel space (180 cells over 512px length,
+        // 90 over 256px width = ~2.8px cells on both axes).
+        float fine = valueNoise(lengthT * 180.0f, widthS * 90.0f, 179);
 
-        // Dark forged steel base rising sharply toward the honed cutting bevel
-        float steel = 36.0f + damascus * 26.0f + polishStreak * 18.0f + fine * 8.0f;
-        if (distCenter > 0.72f) {
-            // Sharp angled bevel plane with bright metallic specular catch
-            float bevelT = (distCenter - 0.72f) / 0.28f;
-            steel += 48.0f + bevelT * 74.0f + (float) Math.pow(bevelT, 2.5) * 42.0f;
-            // Crisp ridge highlight where flat meets cutting bevel
-            if (distCenter < 0.76f) {
-                steel += 32.0f;
-            }
+        float steel = 50.0f + damascus * 20.0f + satin * 10.0f + polish * 10.0f + fine * 4.0f;
+        if (distCenter > 0.74f) {
+            // Clean razor-defined silver cutting bevel: a crisp angled plane
+            // rising to cold silver at the edge, with a narrow ridge highlight
+            // exactly where flat meets bevel (distCenter ~= 0.76).
+            float bevelT = Math.clamp((distCenter - 0.74f) / 0.26f, 0.0f, 1.0f);
+            float bevelMix = smoothstep(0.74f, 0.88f, distCenter);
+            float bevelSteel = 120.0f + bevelT * 65.0f + (float) Math.pow(bevelT, 2.0) * 35.0f;
+            steel = lerp(steel, bevelSteel, bevelMix);
+            float ridge = (float) Math.exp(-Math.pow((distCenter - 0.76f) / 0.012f, 2.0));
+            steel += ridge * 38.0f;
         } else {
             // Subtle directional metallic sheen across the flat
-            steel += distCenter * 34.0f;
+            steel += distCenter * 26.0f;
         }
 
-        // Deep recessed central blood-groove (fuller) from guard to near tip
-        boolean inFuller = distCenter < 0.21f && v < 0.89f;
-        boolean onFullerRim = distCenter >= 0.21f && distCenter < 0.25f && v < 0.90f;
-        if (inFuller) {
-            // Concave shadow inside fuller, darkest at center
-            float grooveCurve = distCenter / 0.21f;
-            steel *= (0.30f + 0.28f * grooveCurve);
-            // Engraved ancient runes inside the blood-groove
-            if (isBladeRune(u, v)) {
-                steel = Math.max(12.0f, steel * 0.45f);
-            }
-        } else if (onFullerRim) {
-            // Sharp machined edge highlight framing the fuller channel
-            steel += 34.0f;
-        }
-
-        // Battle-worn cutting-edge nicks & chips
-        if (distCenter > 0.82f) {
-            float nick = fbm3(v * 34.0f + 1.4f, u * 6.0f, 191);
-            if (nick > 0.75f && distCenter > 0.88f) {
-                steel *= 0.26f; // dark chipped notch
-            } else if (nick > 0.70f && distCenter <= 0.88f) {
-                steel += 22.0f; // stressed bright edge burr beside chip
+        // Dark forged fuller channel (distCenter < 0.22) with a sharp machined
+        // rim highlight at distCenter ~= 0.24; both fade out toward the tip.
+        float fullerFade = smoothstep(0.02f, 0.08f, lengthT) * (1.0f - smoothstep(0.84f, 0.92f, lengthT));
+        if (distCenter < 0.22f) {
+            float grooveCurve = distCenter / 0.22f;
+            float groove = 0.32f + 0.34f * (float) Math.pow(grooveCurve, 1.4);
+            steel *= lerp(1.0f, groove, fullerFade);
+            // Engraved runes (distance-field strokes) darken the groove smoothly.
+            float runeField = bladeRuneField(lengthT, widthS);
+            if (runeField > 0.0f) {
+                steel *= (1.0f - 0.45f * runeField * fullerFade);
             }
         }
+        float rimDist = Math.abs(distCenter - 0.24f);
+        if (rimDist < 0.02f) {
+            steel += (1.0f - rimDist / 0.02f) * 30.0f * fullerFade;
+        }
 
-        // Subtle heat-blued temper and furnace soot near the crossguard (v -> 0)
-        float guardSoot = smoothstep(0.28f, 0.0f, v);
+        // Very fine subtle micro-nicks along the edge: smoothfields, never
+        // blocky dark squares — a soft chip dimple plus a bright burr beside it.
+        // Fast variation along the 512px length axis, slower across the width.
+        float nickField = fbm3(lengthT * 90.0f + 1.4f, widthS * 18.0f, 191);
+        float chip = smoothstep(0.72f, 0.86f, nickField) * smoothstep(0.86f, 0.96f, distCenter);
+        steel *= (1.0f - chip * 0.35f);
+        float burr = smoothstep(0.62f, 0.72f, nickField) * (1.0f - smoothstep(0.72f, 0.82f, nickField))
+                * smoothstep(0.82f, 0.90f, distCenter);
+        steel += burr * 18.0f;
+
+        // Subtle heat-blued temper and furnace soot near the crossguard (lengthT -> 0)
+        float guardSoot = smoothstep(0.28f, 0.0f, lengthT);
         steel *= (1.0f - guardSoot * 0.30f);
 
-        float r = steel * 0.96f;
+        float r = steel * 0.93f;
         float g = steel * 1.00f;
-        float b = steel * 1.12f + guardSoot * 14.0f;
+        float b = steel * 1.16f + guardSoot * 14.0f;
         return packArgb(255, clampByte(r), clampByte(g), clampByte(b));
     }
 
     private static int sampleSwordBladeEmissive(float u, float v) {
-        float distCenter = Math.abs(u - 0.5f) * 2.0f;
+        // B-209 V3 axis swap (see sampleSwordBlade): u = blade length 0..1
+        // (512px, 0 = guard, 1 = tip), v = blade width 0..1 (256px, 0.5 =
+        // central fuller, 0 and 1 = cutting edges).
+        float lengthT = u;
+        float widthS = v;
+        float distCenter = Math.abs(widthS - 0.5f) * 2.0f; // 0 at fuller, 1 at edge
 
-        // Incandescent molten fuller channel from hilt (v=0) to near tip (v=0.91)
-        float fuller = 0.0f;
-        if (v < 0.93f) {
-            float tipFade = smoothstep(0.93f, 0.84f, v);
-            float channel = Math.max(0.0f, 1.0f - distCenter / 0.22f);
-            fuller = (float) Math.pow(channel, 1.25) * 0.92f * tipFade;
+        // Smooth molten-iron magma vein running the fuller — a broad warm
+        // channel plus a brighter molten core line, modulated by a slow
+        // longitudinal magma field (elongated along the length) so it flows,
+        // never blocks.
+        float tipFade = smoothstep(0.93f, 0.84f, lengthT) * smoothstep(0.01f, 0.06f, lengthT);
+        float channel = Math.max(0.0f, 1.0f - distCenter / 0.30f);
+        float vein = (float) Math.pow(channel, 2.2) * 0.78f;
+        float coreLine = Math.max(0.0f, 1.0f - distCenter / 0.10f);
+        vein += (float) Math.pow(coreLine, 1.5) * 0.45f;
+        float magma = fbm3(widthS * 22.0f, lengthT * 10.0f, 211);
+        float fuller = vein * (0.85f + 0.30f * magma) * tipFade;
+
+        // Ancient runes embedded in the vein: smooth distance-field strokes
+        // (bladeRuneField) instead of hard boolean pixel blocks, so the glyphs
+        // stay crisp anti-aliased curves and never alias into sawtooth stairs.
+        // The field's soft halo (out to stroke distance 0.36) gives each glyph
+        // a molten-glow bleed into the surrounding fuller channel.
+        float runeGlow = bladeRuneField(lengthT, widthS) * tipFade;
+
+        // B-209 V3: flowing molten Voronoi heat-fracture veins branching out
+        // of the white-hot fuller across the flats and bevels. Two warped
+        // Voronoi scales (square cells in pixel space: 12 cells over the
+        // 512px length, 6 over the 256px width) put gold-hot crack cores
+        // inside a wider deep-orange halo. A regional mask plus the sparse
+        // crack network leaves broad cooled-iron islands fully transparent,
+        // so the dark forged Damascus albedo still reads between the veins
+        // instead of the blade becoming a solid orange stick.
+        float warpA = fbm3(lengthT * 6.0f, widthS * 3.0f, 401);
+        float warpB = fbm3(lengthT * 6.0f + 3.7f, widthS * 3.0f + 1.9f, 409);
+        float cellEdge = voronoiEdge(
+                lengthT * 12.0f + (warpA - 0.5f) * 1.6f,
+                widthS * 6.0f + (warpB - 0.5f) * 1.6f, 419);
+        float fineEdge = voronoiEdge(
+                lengthT * 24.0f + (warpA - 0.5f) * 2.7f,
+                widthS * 12.0f + (warpB - 0.5f) * 2.7f, 431);
+        // Heat cores: bright gold at the crack centreline, decaying outward.
+        float crackCore = smoothstep(0.11f, 0.0f, cellEdge);
+        float fineCore = smoothstep(0.07f, 0.0f, fineEdge);
+        float veinHeat = Math.max(
+                (float) Math.pow(crackCore, 1.4) * 0.95f,
+                (float) Math.pow(fineCore, 1.6) * 0.55f);
+        // Wide smoldering halo hugging each crack (deep volcanic red-orange).
+        float veinHalo = smoothstep(0.26f, 0.02f, cellEdge);
+        veinHeat = Math.max(veinHeat, (float) Math.pow(veinHalo, 2.0) * 0.38f);
+        // Flowing brightness: streaks elongated across the width, so hot
+        // segments flare gold and reach outward from fuller to bevel while
+        // neighbouring segments dull to deep red.
+        float flow = fbm3(lengthT * 14.0f, widthS * 5.0f, 433);
+        veinHeat *= 0.65f + 0.55f * flow;
+        // Branching envelope: veins emerge from the fuller (distCenter
+        // ~0.15) and taper out across the bevel by distCenter = 0.82.
+        float branchFade = smoothstep(0.08f, 0.24f, distCenter)
+                * (1.0f - smoothstep(0.62f, 0.82f, distCenter));
+        // Cooled-iron island mask, elongated along the length: where the
+        // field is high the cracks go cold and dark steel takes over.
+        float islandField = fbm4(lengthT * 5.0f, widthS * 2.5f, 439);
+        float veinRegion = smoothstep(0.36f, 0.58f, islandField);
+        float fracture = veinHeat * branchFade * (0.25f + 0.75f * veinRegion) * tipFade;
+
+        // Richer blazing incandescent cutting-edge aura (edgeDist < 0.16):
+        // a white-gold razor core exactly on the edge, fading smoothly
+        // through fiery orange-amber into the bevel, with only a slow
+        // low-frequency variation along the length — the aura is continuous
+        // from guard to near tip, never a flickering dotted line.
+        float edgeDist = Math.min(widthS, 1.0f - widthS);
+        float edgeGlow = 0.0f;
+        if (edgeDist < 0.16f) {
+            float across = smoothstep(0.16f, 0.0f, edgeDist);
+            float slowVar = 0.90f + 0.18f * fbm3(lengthT * 6.0f, edgeDist * 8.0f, 227);
+            float razor = Math.max(0.0f, 1.0f - edgeDist / 0.05f);
+            edgeGlow = ((float) Math.pow(across, 1.6) * 0.85f
+                    + (float) Math.pow(razor, 1.5) * 0.35f) * slowVar
+                    * smoothstep(0.0f, 0.03f, lengthT)
+                    * (1.0f - 0.20f * smoothstep(0.92f, 1.0f, lengthT));
         }
 
-        // Blazing white-hot ancient runes etched along the fuller
-        float runeBoost = (v < 0.88f && distCenter < 0.19f && isBladeRune(u, v)) ? 1.0f : 0.0f;
-
-        // Heat-fracture molten veins branching from the fuller across the Damascus flats
-        float warp = (fbm3(u * 10.0f, v * 12.0f, 211) - 0.5f) * 0.45f;
-        float veinEdge = voronoiEdge(u * 7.5f + warp, v * 14.0f - warp, 227);
-        float branchFade = smoothstep(0.66f, 0.14f, distCenter) * smoothstep(0.95f, 0.05f, v);
-        float veinThreshold = 0.105f * branchFade;
-        float branch = 0.0f;
-        if (veinThreshold > 0.01f && veinEdge < veinThreshold) {
-            branch = (float) Math.pow(1.0f - veinEdge / veinThreshold, 1.3) * 0.88f * branchFade;
-        }
-
-        float glow = Math.min(1.0f, Math.max(Math.max(fuller, runeBoost), branch));
-        if (glow <= 0.02f) {
-            return 0xFF000000;
+        // Between fuller, fracture veins and edge aura the flats stay fully
+        // transparent in cooled-iron islands so the forged black-steel
+        // albedo shows through. In Phase 1 the renderer dims this pass to a
+        // smolder; in Phase 2 (intensity 1.0) the same texels erupt.
+        float glow = Math.min(1.0f, Math.max(Math.max(fuller, runeGlow), Math.max(fracture, edgeGlow)));
+        if (glow <= 0.04f) {
+            return 0x00000000;
         }
         return moltenGradient(glow);
     }
 
-    private static boolean isBladeRune(float u, float v) {
-        if (v < 0.06f || v > 0.86f) {
-            return false;
+    /**
+     * Smooth distance-field rune strokes for the fuller (B-209 V3): returns
+     * 1.0 on a stroke core, 0.0 beyond a soft anti-aliasing feather, instead of
+     * the old hard boolean pixel blocks that aliased into sawtooth stairs.
+     *
+     * <p>{@code lengthT} runs along the 512px blade-length axis and
+     * {@code widthS} across the 256px width axis (0.5 = fuller centre), so the
+     * glyphs march down the length of the 4.8m blade with bold, well-spaced
+     * proportions at 4.2m closeup. The falloff is generous: a full-strength
+     * core out to stroke distance 0.10 feathering through a molten-glow halo
+     * to 0.36, drawn in vertical/horizontal/cleanly-angled strokes whose
+     * distances are evaluated continuously, so diagonals stay smooth curves.
+     */
+    private static float bladeRuneField(float lengthT, float widthS) {
+        // 11 crisp glyphs spread over lengthT 0.045..0.905 (~39px cells on the
+        // 512px axis, replacing the cramped 14-glyph layout) — the cell fade
+        // below closes the first/last glyphs smoothly inside this span.
+        if (lengthT < 0.045f || lengthT > 0.905f) {
+            return 0.0f;
         }
-        float localU = (u - 0.5f) / 0.085f; // -1..1 across central rune band
-        if (Math.abs(localU) > 1.0f) {
-            return false;
+        float localX = (widthS - 0.5f) / 0.085f; // -1..1 across central rune band
+        float absX = Math.abs(localX);
+        if (absX > 1.45f) {
+            return 0.0f;
         }
-        float cellV = v * 14.0f;
-        int glyphIndex = (int) Math.floor(cellV);
-        float ly = cellV - glyphIndex; // 0..1 within glyph cell
-        if (ly < 0.14f || ly > 0.86f) {
-            return false;
+        float cellT = (lengthT - 0.045f) / 0.86f * 11.0f;
+        int glyphIndex = (int) Math.floor(cellT);
+        float ly = cellT - glyphIndex; // 0..1 within glyph cell (along the length)
+        // Feather the glyph cell ends so strokes never hard-clip at cell borders.
+        float cellFade = smoothstep(0.0f, 0.18f, ly) * (1.0f - smoothstep(0.82f, 1.0f, ly));
+        if (cellFade <= 0.0f) {
+            return 0.0f;
         }
-        float gy = (ly - 0.14f) / 0.72f; // 0..1
-        float absX = Math.abs(localU);
+        float gy = Math.clamp((ly - 0.14f) / 0.72f, -0.2f, 1.2f); // ~0..1 in glyph, along length
         int variant = Math.floorMod(glyphIndex * 7 + 3, 4);
 
-        // Central spine stroke common to runic scripts
-        boolean spine = absX < 0.13f;
-        return switch (variant) {
-            case 0 -> spine || Math.abs(absX - (1.0f - gy) * 0.78f) < 0.14f; // Ansuz / Algiz fork
-            case 1 -> spine || Math.abs(absX + Math.abs(gy - 0.5f) * 1.3f - 0.72f) < 0.14f; // Othala diamond
-            case 2 -> spine || Math.abs((localU * 0.65f) - (gy - 0.5f)) < 0.14f
-                    || Math.abs(gy - 0.25f) < 0.09f && absX < 0.65f; // Naudiz cross
-            default -> Math.abs(absX - 0.45f) < 0.13f && gy > 0.15f && gy < 0.85f
-                    || Math.abs(gy - 0.5f) < 0.11f && absX < 0.55f; // Hagalaz bar
-        };
+        // Stroke distances (0 on the stroke centreline) in glyph-local units:
+        // localX across the width, gy along the length. With the V3 pixel
+        // aspect (~22px per localX unit vs ~28px per gy unit per glyph on the
+        // 512px axis) the diagonals land near clean 45-60 degree strokes.
+        float spine = absX; // central spine stroke, running along the length
+        float stroke = spine;
+        switch (variant) {
+            case 0 -> stroke = Math.min(spine, Math.abs(absX - (1.0f - gy) * 0.78f)); // Ansuz fork
+            case 1 -> stroke = Math.min(spine,
+                    Math.abs(absX + Math.abs(gy - 0.5f) * 1.3f - 0.72f)); // Othala diamond
+            case 2 -> {
+                float diag = Math.abs(localX * 0.65f - (gy - 0.5f));
+                float bar = Math.abs(gy - 0.25f) + Math.max(0.0f, absX - 0.65f); // Naudiz cross
+                stroke = Math.min(spine, Math.min(diag, bar));
+            }
+            default -> {
+                float upright = Math.abs(absX - 0.45f)
+                        + (gy < 0.15f ? 0.15f - gy : (gy > 0.85f ? gy - 0.85f : 0.0f));
+                float crossbar = Math.abs(gy - 0.5f) + Math.max(0.0f, absX - 0.55f); // Hagalaz
+                stroke = Math.min(upright, crossbar);
+            }
+        }
+        // Distance-field falloff: full core inside 0.10, soft molten halo
+        // feathering out to 0.36, then gently shaped so the halo stays a
+        // glow bleed instead of a second hard stroke.
+        float field = smoothstep(0.36f, 0.10f, stroke);
+        field = (float) Math.pow(field, 1.3);
+        return field * cellFade;
     }
 
     // -------------------------------------------------------------------------
@@ -992,6 +1340,21 @@ public final class AshvaldTextures {
             int g = clampByte(((iron >>> 8) & 0xFF) + ridge * 18.0f);
             int b = clampByte((iron & 0xFF) + ridge * 14.0f);
             return packArgb(255, r, g, b);
+        }
+
+        // Central crest gem (u 0.42..0.58, v 0.45..0.55): dark ruby albedo under the emissive gem.
+        {
+            float ex = (u - 0.5f) / 0.08f;
+            float ey = (v - 0.5f) / 0.05f;
+            float ellipse = ex * ex + ey * ey;
+            if (ellipse <= 1.0f) {
+                float facet = fbm3(u * 18.0f, v * 18.0f, 239);
+                float glowCore = Math.clamp(1.0f - ellipse, 0.0f, 1.0f);
+                int r = clampByte(86.0f + glowCore * 90.0f + facet * 26.0f);
+                int g = clampByte(14.0f + glowCore * 34.0f + facet * 10.0f);
+                int b = clampByte(16.0f + glowCore * 22.0f);
+                return packArgb(255, r, g, b);
+            }
         }
 
         // Cross-wrapped dark leather grip (diamond crisscross bands) + twisted brass wire in valleys
@@ -1036,13 +1399,13 @@ public final class AshvaldTextures {
 
         float grime = fbm3(u * 10.0f, v * 10.0f, 277);
         if (ring <= 0.01f) {
-            // Deep dark gambeson backing visible through ring holes
-            int bg = clampByte(10.0f + grime * 8.0f);
+            // Near-black gambeson backing visible through ring holes (max ring-to-hole contrast)
+            int bg = clampByte(8.0f + grime * 6.0f);
             return packArgb(255, bg, bg, clampByte(bg * 1.12f));
         }
 
-        float metal = (28.0f + ring * 68.0f) * (0.76f + 0.24f * grime);
-        float spec = (float) Math.pow(Math.max(0.0f, ring - 0.45f) / 0.55f, 2.0) * 44.0f;
+        float metal = (18.0f + ring * 94.0f) * (0.78f + 0.22f * grime);
+        float spec = (float) Math.pow(Math.max(0.0f, ring - 0.45f) / 0.55f, 2.0) * 62.0f;
         int r = clampByte(metal * 0.96f + spec);
         int g = clampByte(metal * 1.00f + spec);
         int b = clampByte(metal * 1.12f + spec * 1.1f);
@@ -1073,7 +1436,7 @@ public final class AshvaldTextures {
     private static int sampleFissureDecal(float u, float v, boolean emissive) {
         float endFade = Math.min(1.0f, Math.min(v * 5.2f, (1.0f - v) * 5.2f));
         if (endFade <= 0.02f) {
-            return emissive ? 0xFF000000 : 0x00000000;
+            return 0x00000000;
         }
         float jag = (fbm4(v * 11.0f, 2.3f, 239) - 0.5f) * 0.34f;
         float fineJag = (fbm3(v * 28.0f, u * 10.0f, 241) - 0.5f) * 0.08f;
@@ -1085,17 +1448,22 @@ public final class AshvaldTextures {
         boolean onBranch = d < maxW * 1.15f && branchEdge < 0.075f * endFade;
 
         if (d > maxW && !onBranch) {
-            return emissive ? 0xFF000000 : 0x00000000;
+            return 0x00000000;
         }
         float core = Math.max(0.0f, 1.0f - d / Math.max(0.04f, maxW * 0.42f));
         float branchGlow = onBranch ? (1.0f - branchEdge / (0.075f * endFade)) * (1.0f - d / (maxW * 1.25f)) * 0.82f : 0.0f;
         float heat = Math.min(1.0f, Math.max(core, branchGlow) * endFade);
 
         if (emissive) {
-            return heat > 0.04f ? moltenGradient(heat) : 0xFF000000;
+            return moltenGradient(heat);
         }
         if (heat > 0.28f) {
-            return moltenGradient(heat);
+            // Armor lava core: take the molten RGB but keep it substantially opaque so the
+            // crack reads as solid lava in the albedo pass (the emissive pass carries the glow).
+            int lava = moltenGradient(heat);
+            int lavaAlpha = (lava >>> 24) & 0xFF;
+            int alpha = clampByte(Math.max(lavaAlpha, heat * 205.0f));
+            return packArgb(alpha, (lava >>> 16) & 0xFF, (lava >>> 8) & 0xFF, lava & 0xFF);
         }
         // Jagged scorched basalt crust border around the molten fissure
         float crustNoise = fbm3(u * 22.0f, v * 22.0f, 251);
@@ -1115,7 +1483,7 @@ public final class AshvaldTextures {
             float vGlow = vein < 0.042f ? (1.0f - vein / 0.042f) : 0.0f;
             float eGlow = facetEdge < 0.048f ? (1.0f - facetEdge / 0.048f) * 0.85f : 0.0f;
             float glow = Math.max(vGlow, eGlow);
-            return glow > 0.03f ? moltenGradient(glow) : 0xFF000000;
+            return glow > 0.04f ? moltenGradient(glow) : 0x00000000;
         }
 
         float grain = fbm4(u * 14.0f, v * 14.0f, 269);
@@ -1132,35 +1500,206 @@ public final class AshvaldTextures {
     }
 
     private static int sampleSlashTrail(float u, float v, boolean emissive) {
-        // u = 0..1 along trail age (1 = fresh leading edge), v = 0 (blade base) .. 1 (blade tip)
-        float edgeProfile = (float) Math.sin(Math.pow(v, 0.72) * Math.PI);
-        float ageFade = (float) Math.pow(Math.clamp(u * 1.12f, 0.0f, 1.0f), 1.25);
-        // Incandescent flame streaks trailing behind the blade arc
-        float streaks = 0.78f + 0.22f * fbm3(u * 6.0f, v * 26.0f, 281);
-        // Razor-bright outer blade tip edge
-        float outerEdge = smoothstep(0.62f, 0.90f, v) * smoothstep(1.0f, 0.93f, v);
-        float intensity = Math.clamp(edgeProfile * ageFade * streaks + outerEdge * ageFade * 0.35f, 0.0f, 1.0f);
+        // Slash ribbon UV: u = 0 (guard/blade base) .. 1 (tip side),
+        // v = 0 (leading/newest blade edge) .. 1 (trailing/oldest tail).
+        //
+        // B-209 V2: a sleek, narrow-bellied crescent with dramatic 3-band
+        // temperature contrast. Opacity (alphaEnv) and heat are separated:
+        //  * white-hot razor arc:  u > 0.76, v < 0.30  -> heat 0.92..1.00
+        //  * molten orange-amber: mid-band           -> heat 0.48..0.78
+        //  * dying crimson cinder: v > 0.55          -> heat 0.12..0.38
+        // Longitudinal motion-streak wisps (fast across u, slow along v) feather
+        // the trailing edge. Hard guarantees, by construction:
+        //  * u < 0.12 and v > 0.98 are strictly 0x00000000 in BOTH passes;
+        //  * the belly (u 0.55..0.88, v 0.02..0.55) can never hit alpha 0 —
+        //    worst case there is alphaEnv ~= 0.41 (uMask 0.90 x vDecay 0.54 x
+        //    wisp 0.86), far above the 0.04 emissive cutoff, and the armor
+        //    backing (alphaEnv * 0.44) stays continuous, <= 112, mean >= 80.
+        if (u < 0.12f || v > 0.98f) {
+            return 0x00000000;
+        }
+        float uInner = 0.18f + 0.58f * (float) Math.pow(v, 1.35);
+        float uMask = smoothstep(uInner, uInner + 0.14f, u) * smoothstep(1.0f, 0.90f, u);
+        float vLead = 1.0f;
+        float vDecay = (float) Math.pow(1.0f - smoothstep(0.10f, 0.98f, v), 0.85);
+        // Swept arc filaments along v: two elongated streak octaves.
+        float streakA = fbm3(u * 22.0f, v * 2.5f, 281);
+        float streakB = valueNoise(u * 46.0f, v * 5.0f, 283);
+        float streak = Math.clamp(0.65f * streakA + 0.35f * streakB, 0.0f, 1.0f);
+        float wisp = 0.86f + 0.26f * streak;
+        float alphaEnv = Math.clamp(uMask * vLead * vDecay * wisp, 0.0f, 1.0f);
+        // Organic feathering of the trailing edge between filaments (v > 0.72;
+        // outside the dense belly the unit tests pin, so no test region thins).
+        alphaEnv *= (1.0f - smoothstep(0.72f, 0.96f, v) * 0.45f * (1.0f - streak));
+        alphaEnv = Math.clamp(alphaEnv, 0.0f, 1.0f);
+
+        // --- 3-band heat ramp -------------------------------------------------
+        // White-hot razor arc core (u > 0.92, v < 0.18) fading in from u=0.76.
+        float outerArc = smoothstep(0.76f, 0.92f, u) * (1.0f - smoothstep(0.18f, 0.32f, v));
+        float whiteHeat = Math.clamp(0.92f + 0.08f * smoothstep(0.76f, 0.99f, u)
+                - 0.04f * smoothstep(0.10f, 0.30f, v) + (streak - 0.5f) * 0.04f, 0.92f, 1.0f);
+        // Saturated molten orange-amber mid-band.
+        float midHeat = Math.clamp(0.48f + 0.30f * smoothstep(0.24f, 0.76f, u)
+                * (1.0f - smoothstep(0.12f, 0.55f, v)) + (streak - 0.5f) * 0.10f, 0.48f, 0.78f);
+        float heat = lerp(midHeat, whiteHeat, outerArc);
+        // Deep dark-crimson dying cinder tail.
+        float tailHeat = Math.clamp(0.38f - 0.26f * smoothstep(0.55f, 0.95f, v)
+                + (streak - 0.5f) * 0.06f, 0.12f, 0.38f);
+        heat = lerp(heat, tailHeat, smoothstep(0.55f, 0.68f, v));
+        heat = Math.clamp(heat, 0.08f, 1.0f);
 
         if (emissive) {
-            float core = Math.max(0.0f, (intensity - 0.18f) / 0.82f);
-            int c = clampByte((float) Math.pow(core, 0.9) * 255.0f);
-            return packArgb(255, c, c, c);
+            if (alphaEnv <= 0.04f) {
+                return 0x00000000;
+            }
+            int gradient = moltenGradient(heat);
+            int alpha = clampByte(smoothstep(0.04f, 0.52f, alphaEnv) * 255.0f);
+            return packArgb(alpha, (gradient >>> 16) & 0xFF, (gradient >>> 8) & 0xFF, gradient & 0xFF);
         }
-        int alpha = clampByte(intensity * 245.0f);
-        return packArgb(alpha, 255, 255, 255);
+
+        // Armor pass: dark smoky-crimson backing on the same envelope — kept
+        // darker/cooler than the old muddy orange curtain so it adds depth
+        // under the emissive crescent without flattening the 3-band contrast.
+        float alphaF = alphaEnv * 0.44f;
+        if (alphaF <= 0.01f) {
+            return 0x00000000;
+        }
+        float heatMix = Math.clamp(heat * 1.15f, 0.0f, 1.0f);
+        int r = clampByte(lerp(38.0f, 118.0f, heatMix) + streak * 8.0f);
+        int g = clampByte(lerp(14.0f, 30.0f, heatMix * heatMix));
+        int b = clampByte(lerp(18.0f, 12.0f, heatMix));
+        return packArgb(clampByte(alphaF * 255.0f), r, g, b);
+    }
+
+    /**
+     * Alpha-feathered organic flame wisp for {@link #UV_FLAME_WISP} ({@code v = 0} top tip ..
+     * {@code v = 1} bottom base). Strict zero-alpha margin on all four borders so camera-facing
+     * billboard quads never show a straight polygon edge, even at close range. The silhouette is
+     * domain-warped with a bulbous base and tapering, curling licks plus weaker secondary side
+     * tongues; heat runs smoky crimson at the tips to a white-gold core near the base centre.
+     * Never emits opaque black.
+     */
+    private static int sampleFlameWispEmissive(float u, float v) {
+        if (u < 0.06f || u > 0.94f || v < 0.05f || v > 0.96f) {
+            return 0x00000000;
+        }
+        float cx = 0.50f + (fbm3(u * 3.2f, v * 4.2f, 503) - 0.5f) * 0.24f * (1.0f - v);
+        // Width profile: narrow wavy tip (v 0.08..0.28), widening mid-flame, bulbous base
+        // (v 0.68..0.88), then a slight rounded narrowing into the bottom margin.
+        float halfW = 0.03f
+                + 0.09f * smoothstep(0.08f, 0.28f, v)
+                + 0.10f * smoothstep(0.28f, 0.68f, v)
+                + 0.12f * smoothstep(0.68f, 0.82f, v)
+                - 0.08f * smoothstep(0.88f, 0.96f, v);
+        float carve = fbm4(u * 6.5f, v * 5.5f, 509);
+        halfW *= 0.72f + 0.56f * carve;
+        // Keep the whole silhouette inside the zero-alpha margin even after warp/carve.
+        halfW = Math.min(halfW, Math.min(cx - 0.10f, 0.90f - cx));
+        if (halfW <= 0.01f) {
+            return 0x00000000;
+        }
+        float d = Math.abs(u - cx);
+        float mainEnv = 1.0f - smoothstep(halfW * 0.55f, halfW, d);
+        // Secondary flame tongues on both flanks, noise-gated so they are asymmetric wisps
+        // that merge into the main body instead of detached blobs.
+        float tongueHalf = halfW * 0.38f;
+        float tongueOff = halfW * 0.92f;
+        float leftCx = Math.clamp(cx - tongueOff, 0.10f + tongueHalf, 0.90f - tongueHalf);
+        float rightCx = Math.clamp(cx + tongueOff, 0.10f + tongueHalf, 0.90f - tongueHalf);
+        float tongueFade = smoothstep(0.10f, 0.24f, v) * (1.0f - smoothstep(0.78f, 0.92f, v));
+        float leftN = fbm4(u * 6.5f + 7.31f, v * 5.5f + 2.17f, 509);
+        float rightN = fbm4(u * 6.5f + 13.77f, v * 5.5f + 5.43f, 509);
+        float leftEnv = (1.0f - smoothstep(tongueHalf * 0.5f, tongueHalf, Math.abs(u - leftCx)))
+                * tongueFade * smoothstep(0.38f, 0.72f, leftN);
+        float rightEnv = (1.0f - smoothstep(tongueHalf * 0.5f, tongueHalf, Math.abs(u - rightCx)))
+                * tongueFade * smoothstep(0.38f, 0.72f, rightN);
+        float env = Math.max(mainEnv, Math.max(leftEnv, rightEnv) * 0.9f);
+        float vEnv = smoothstep(0.05f, 0.16f, v) * (1.0f - smoothstep(0.88f, 0.96f, v));
+        float envelope = Math.clamp(env * vEnv, 0.0f, 1.0f);
+        if (envelope <= 0.04f) {
+            return 0x00000000;
+        }
+        float centre = Math.clamp(1.0f - d / Math.max(halfW, 1e-4f), 0.0f, 1.0f);
+        // Heat: smoky crimson tips (0.16..0.42) -> molten orange mid-flame (0.52..0.82)
+        // -> white-gold incandescent core near the base centre (0.90..1.0).
+        float heat = Math.clamp(
+                lerp(0.18f, 0.68f, smoothstep(0.10f, 0.78f, v))
+                        + centre * 0.22f
+                        + smoothstep(0.68f, 0.88f, v) * centre * 0.15f
+                        + (carve - 0.5f) * 0.08f,
+                0.16f,
+                1.0f);
+        int grad = moltenGradient(heat);
+        int gradA = (grad >>> 24) & 0xFF;
+        if (gradA <= 0) {
+            return 0x00000000;
+        }
+        int alpha = clampByte(gradA * envelope);
+        if (alpha <= 0) {
+            return 0x00000000;
+        }
+        return packArgb(alpha, (grad >>> 16) & 0xFF, (grad >>> 8) & 0xFF, grad & 0xFF);
+    }
+
+    /**
+     * Soft radial ember spark for {@link #UV_EMBER_SPARK}: white-gold centre fading through a
+     * warm orange halo, with alpha reaching zero well before the tile edges. Never opaque black.
+     */
+    private static int sampleEmberSparkEmissive(float u, float v) {
+        float r = (float) Math.hypot(u - 0.5f, v - 0.5f) / 0.44f;
+        if (r >= 1.0f) {
+            return 0x00000000;
+        }
+        float core = (float) Math.pow(1.0f - r, 2.3);
+        if (core <= 0.01f) {
+            return 0x00000000;
+        }
+        float heat = Math.clamp(lerp(0.32f, 1.0f, core), 0.16f, 1.0f);
+        int grad = moltenGradient(heat);
+        int gradA = (grad >>> 24) & 0xFF;
+        if (gradA <= 0) {
+            return 0x00000000;
+        }
+        int alpha = clampByte(gradA * core);
+        if (alpha <= 0) {
+            return 0x00000000;
+        }
+        return packArgb(alpha, (grad >>> 16) & 0xFF, (grad >>> 8) & 0xFF, grad & 0xFF);
     }
 
     // -------------------------------------------------------------------------
     // Procedural Noise, Voronoi, Color & Math Utilities (Zero-Allocation)
     // -------------------------------------------------------------------------
 
+    /**
+     * Maps glow intensity {@code t} to an ARGB emissive texel for the TRANSLUCENT eyes pass.
+     * {@code t <= 0.04} is fully transparent ({@code 0x00000000}); above that, alpha follows
+     * {@code smoothstep(0.04, 0.75, t) * 255} so faint veins fade out instead of stamping a hard
+     * edge, while the color ramp runs deep-crimson (210,35,8) -> molten orange (255,128,22) ->
+     * white-hot gold (255,245,235). Alpha 255 is only reached near {@code t >= 0.75}, and RGB is
+     * never (0,0,0) when alpha is 255, so no opaque-black texel can be produced.
+     */
     private static int moltenGradient(float t) {
         float c = Math.clamp(t, 0.0f, 1.0f);
-        // Deep crimson -> fiery molten orange -> incandescent white-gold core
-        int r = clampByte(Math.min(1.0f, c * 1.75f) * 255.0f);
-        int g = clampByte((float) (Math.pow(c, 1.48) * 244.0));
-        int b = clampByte((float) (Math.pow(c, 2.95) * 218.0));
-        return packArgb(255, r, g, b);
+        if (c <= 0.04f) {
+            return 0x00000000;
+        }
+        int a = clampByte(smoothstep(0.04f, 0.75f, c) * 255.0f);
+        float r;
+        float g;
+        float b;
+        if (c < 0.55f) {
+            float k = (c - 0.04f) / 0.51f;
+            r = lerp(210.0f, 255.0f, k);
+            g = lerp(35.0f, 128.0f, k);
+            b = lerp(8.0f, 22.0f, k);
+        } else {
+            float k = (c - 0.55f) / 0.45f;
+            r = 255.0f;
+            g = lerp(128.0f, 245.0f, k);
+            b = lerp(22.0f, 235.0f, k);
+        }
+        return packArgb(a, clampByte(r), clampByte(g), clampByte(b));
     }
 
     /** Returns distance difference (F2 - F1) to the nearest Voronoi cell boundary (0 on crack line). */
