@@ -46,6 +46,12 @@ public final class CombatClientSettings {
         OFF
     }
 
+    public enum VfxDensity {
+        CLEAN,
+        FULL,
+        LOW
+    }
+
     private int lifeFov = DEFAULT_LIFE_FOV;
     private int combatFov = DEFAULT_COMBAT_FOV;
     private boolean rememberCombatPerspective = true;
@@ -58,6 +64,14 @@ public final class CombatClientSettings {
     private HintMode hintMode = HintMode.FULL;
     private boolean autoSwitchPerspective = true;
     private boolean showInventoryStatsOverlay = true;
+    private VfxDensity vfxDensity = VfxDensity.CLEAN;
+    private boolean showVirtualOffhand = true;
+    private boolean showDamagePopups = true;
+    private boolean showRangeTelegraphs = true;
+    private boolean showJobAuras = true;
+    private boolean showReticleHud = true;
+    private boolean cdReadyAudio = true;
+    private boolean peerVfxDimming = true;
     private JukeboxHudStyle jukeboxHudStyle = JukeboxHudStyle.STONE_FULL;
     private boolean jukeboxHudShowCover = true;
     private boolean jukeboxHudShowVisualizer = true;
@@ -134,6 +148,14 @@ public final class CombatClientSettings {
                     parseBoolean(p.getProperty("autoSwitchPerspective"), true);
             showInventoryStatsOverlay =
                     parseBoolean(p.getProperty("showInventoryStatsOverlay"), true);
+            vfxDensity = parseEnum(p.getProperty("vfxDensity"), VfxDensity.class, VfxDensity.CLEAN);
+            showVirtualOffhand = parseBoolean(p.getProperty("showVirtualOffhand"), true);
+            showDamagePopups = parseBoolean(p.getProperty("showDamagePopups"), true);
+            showRangeTelegraphs = parseBoolean(p.getProperty("showRangeTelegraphs"), true);
+            showJobAuras = parseBoolean(p.getProperty("showJobAuras"), true);
+            showReticleHud = parseBoolean(p.getProperty("showReticleHud"), true);
+            cdReadyAudio = parseBoolean(p.getProperty("cdReadyAudio"), true);
+            peerVfxDimming = parseBoolean(p.getProperty("peerVfxDimming"), true);
             jukeboxHudStyle = JukeboxHudStyle.fromKey(p.getProperty("jukeboxHudStyle"));
             jukeboxHudShowCover = parseBoolean(p.getProperty("jukeboxHudShowCover"), true);
             jukeboxHudShowVisualizer = parseBoolean(p.getProperty("jukeboxHudShowVisualizer"), true);
@@ -192,6 +214,38 @@ public final class CombatClientSettings {
 
     public synchronized boolean showInventoryStatsOverlay() {
         return showInventoryStatsOverlay;
+    }
+
+    public synchronized VfxDensity vfxDensity() {
+        return vfxDensity;
+    }
+
+    public synchronized boolean showVirtualOffhand() {
+        return showVirtualOffhand;
+    }
+
+    public synchronized boolean showDamagePopups() {
+        return showDamagePopups;
+    }
+
+    public synchronized boolean showRangeTelegraphs() {
+        return showRangeTelegraphs;
+    }
+
+    public synchronized boolean showJobAuras() {
+        return showJobAuras;
+    }
+
+    public synchronized boolean showReticleHud() {
+        return showReticleHud;
+    }
+
+    public synchronized boolean cdReadyAudio() {
+        return cdReadyAudio;
+    }
+
+    public synchronized boolean peerVfxDimming() {
+        return peerVfxDimming;
     }
 
     public synchronized void setLifeFov(int value) {
@@ -327,6 +381,115 @@ public final class CombatClientSettings {
         this.showInventoryStatsOverlay = !this.showInventoryStatsOverlay;
         save();
         return this.showInventoryStatsOverlay;
+    }
+
+    public synchronized void setVfxDensity(VfxDensity value) {
+        if (value != null && this.vfxDensity != value) {
+            this.vfxDensity = value;
+            save();
+        }
+    }
+
+    public synchronized VfxDensity cycleVfxDensity() {
+        this.vfxDensity =
+                switch (this.vfxDensity) {
+                    case CLEAN -> VfxDensity.FULL;
+                    case FULL -> VfxDensity.LOW;
+                    case LOW -> VfxDensity.CLEAN;
+                };
+        save();
+        return this.vfxDensity;
+    }
+
+    public synchronized void setShowVirtualOffhand(boolean value) {
+        if (this.showVirtualOffhand != value) {
+            this.showVirtualOffhand = value;
+            save();
+        }
+    }
+
+    public synchronized boolean toggleShowVirtualOffhand() {
+        this.showVirtualOffhand = !this.showVirtualOffhand;
+        save();
+        return this.showVirtualOffhand;
+    }
+
+    public synchronized void setShowDamagePopups(boolean value) {
+        if (this.showDamagePopups != value) {
+            this.showDamagePopups = value;
+            save();
+        }
+    }
+
+    public synchronized boolean toggleShowDamagePopups() {
+        this.showDamagePopups = !this.showDamagePopups;
+        save();
+        return this.showDamagePopups;
+    }
+
+    public synchronized void setShowRangeTelegraphs(boolean value) {
+        if (this.showRangeTelegraphs != value) {
+            this.showRangeTelegraphs = value;
+            save();
+        }
+    }
+
+    public synchronized boolean toggleShowRangeTelegraphs() {
+        this.showRangeTelegraphs = !this.showRangeTelegraphs;
+        save();
+        return this.showRangeTelegraphs;
+    }
+
+    public synchronized void setShowJobAuras(boolean value) {
+        if (this.showJobAuras != value) {
+            this.showJobAuras = value;
+            save();
+        }
+    }
+
+    public synchronized boolean toggleShowJobAuras() {
+        this.showJobAuras = !this.showJobAuras;
+        save();
+        return this.showJobAuras;
+    }
+
+    public synchronized void setShowReticleHud(boolean value) {
+        if (this.showReticleHud != value) {
+            this.showReticleHud = value;
+            save();
+        }
+    }
+
+    public synchronized boolean toggleShowReticleHud() {
+        this.showReticleHud = !this.showReticleHud;
+        save();
+        return this.showReticleHud;
+    }
+
+    public synchronized void setCdReadyAudio(boolean value) {
+        if (this.cdReadyAudio != value) {
+            this.cdReadyAudio = value;
+            save();
+        }
+    }
+
+    public synchronized boolean toggleCdReadyAudio() {
+        this.cdReadyAudio = !this.cdReadyAudio;
+        save();
+        return this.cdReadyAudio;
+    }
+
+    public synchronized void setPeerVfxDimming(boolean value) {
+        if (this.peerVfxDimming != value) {
+            this.peerVfxDimming = value;
+            save();
+        }
+    }
+
+    public synchronized boolean togglePeerVfxDimming() {
+        this.peerVfxDimming = !this.peerVfxDimming;
+        save();
+        return this.peerVfxDimming;
     }
 
     public synchronized HudPartConfig hudLayout(HudPart part) {
@@ -587,7 +750,15 @@ public final class CombatClientSettings {
                 .append("motionDir=").append(escapePropertyValue(motionDir)).append('\n')
                 .append("hintMode=").append(hintMode.name()).append('\n')
                 .append("autoSwitchPerspective=").append(autoSwitchPerspective).append('\n')
-                .append("showInventoryStatsOverlay=").append(showInventoryStatsOverlay).append('\n');
+                .append("showInventoryStatsOverlay=").append(showInventoryStatsOverlay).append('\n')
+                .append("vfxDensity=").append(vfxDensity.name()).append('\n')
+                .append("showVirtualOffhand=").append(showVirtualOffhand).append('\n')
+                .append("showDamagePopups=").append(showDamagePopups).append('\n')
+                .append("showRangeTelegraphs=").append(showRangeTelegraphs).append('\n')
+                .append("showJobAuras=").append(showJobAuras).append('\n')
+                .append("showReticleHud=").append(showReticleHud).append('\n')
+                .append("cdReadyAudio=").append(cdReadyAudio).append('\n')
+                .append("peerVfxDimming=").append(peerVfxDimming).append('\n');
         body.append("jukeboxHudStyle=").append(jukeboxHudStyle.key()).append('\n')
                 .append("jukeboxHudShowCover=").append(jukeboxHudShowCover).append('\n')
                 .append("jukeboxHudShowVisualizer=").append(jukeboxHudShowVisualizer).append('\n')
@@ -620,6 +791,7 @@ public final class CombatClientSettings {
             case RAID_HUD -> "hudRaidHud";
             case RAID_BANNER -> "hudRaidBanner";
             case PET_HUD -> "hudPet";
+            case TARGET_BAR -> "hudTargetBar";
         };
     }
 

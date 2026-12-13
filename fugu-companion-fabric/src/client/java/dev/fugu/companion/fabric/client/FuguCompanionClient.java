@@ -245,6 +245,8 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                     CombatCameraController.reset();
                                     CombatStudioController.get().reset();
                                     CombatMotionRuntime.get().reset();
+                                    CombatHudOverlay.resetSessionState();
+                                    HitFeedbackRuntime.get().clear();
                                     CombatNetworking.clearBuffer();
                                     FovEffect.clear();
                                     InlineThumbs.clear(client);
@@ -258,6 +260,8 @@ public final class FuguCompanionClient implements ClientModInitializer {
                 (client, level) -> {
                     FovEffect.clear();
                     CombatMotionRuntime.get().reset();
+                    CombatHudOverlay.resetSessionState();
+                    HitFeedbackRuntime.get().clear();
                     AlchemyClientState.get().reset();
                     KomaClientState.get().reset();
                     RaidHudState.get().reset();

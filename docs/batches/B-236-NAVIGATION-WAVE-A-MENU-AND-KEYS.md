@@ -1,5 +1,7 @@
 # B-236: 導線再編 Wave A — `/menu` 9 カテゴリ完全整理・コマンド衝突解消・`H` メニュー＆右端キーバインド再配置
 
+> **監査指摘を反映した修正版**: `C:\Users\12100f\Desktop\監査\B-236-NAVIGATION-WAVE-A-MENU-AND-KEYS.md`
+
 - **作成日**: 2026-12-12
 - **状態**: `計画`（ユーザーヒアリング全項目確定・実装未着手）
 - **ブランチ / Worktree**: `feat/b236-navigation-waves` / `[fugu-wt]/wt-b236-navigation-waves`（`main` `2abd76a5` 起点）

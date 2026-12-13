@@ -71,7 +71,9 @@ public abstract class HumanoidModelMixin<T extends HumanoidRenderState> {
                         fugu$initialPos(this.rightArm),
                         fugu$initialPos(this.leftArm),
                         fugu$initialPos(this.rightLeg),
-                        fugu$initialPos(this.leftLeg));
+                        fugu$initialPos(this.leftLeg),
+                        pose.legBlendWeight(),
+                        pose.idleStance());
 
         fugu$writePart(this.body, fk.body());
         fugu$writePart(this.head, fk.head());
@@ -82,11 +84,11 @@ public abstract class HumanoidModelMixin<T extends HumanoidRenderState> {
 
         SplitLimbRig rig = SplitLimbRig.getOrCreate(self);
         if (rig != null) {
-            rig.apply(pose.frame(), pose.blendWeight(), leftHanded);
+            rig.apply(pose.frame(), pose.blendWeight(), pose.legBlendWeight(), leftHanded);
         }
 
         // Record diagnostics once per skin PlayerModel (armor PlayerModels have empty sleeve parts).
-        if ((Object) this instanceof PlayerModel pm && !pm.rightSleeve.isEmpty()) {
+        if (!pose.idleStance() && (Object) this instanceof PlayerModel pm && !pm.rightSleeve.isEmpty()) {
             ModelPart mainArmPart = leftHanded ? this.leftArm : this.rightArm;
             CombatMotionRuntime.get().recordSkeletalApply(mainArmPart.xRot);
         }

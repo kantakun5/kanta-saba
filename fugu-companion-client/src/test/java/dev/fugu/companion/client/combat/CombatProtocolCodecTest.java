@@ -137,6 +137,80 @@ class CombatProtocolCodecTest {
         assertEquals(14, snap.dummy().hits());
         assertEquals("ボス", snap.dummy().profile());
         assertEquals("スキル準備完了", snap.notice());
+        assertEquals(CombatStateSnapshot.TargetSnapshot.EMPTY, snap.target());
+        assertTrue(snap.peers().isEmpty());
+    }
+
+    @Test
+    void decodesTargetAndPeersAndCapsBounds() {
+        StringBuilder peersJson = new StringBuilder("[");
+        for (int i = 0; i < 30; i++) {
+            if (i > 0) {
+                peersJson.append(',');
+            }
+            peersJson.append("{\"u\":\"peer-")
+                    .append(i)
+                    .append("\",\"j\":\"")
+                    .append(i % 2 == 0 ? "mage" : "warrior")
+                    .append("\",\"m\":\"")
+                    .append(i % 2 == 0 ? "COMBAT" : "LIFE")
+                    .append("\"}");
+        }
+        peersJson.append(']');
+        String json = """
+                {
+                  "v": 1,
+                  "job": "warrior",
+                  "mode": "COMBAT",
+                  "target": {
+                    "active": true,
+                    "name": "古代ドラゴン",
+                    "hp": 420.5,
+                    "maxHp": 1000.0,
+                    "dist": 8.25,
+                    "boss": true,
+                    "debuffs": ["BURN", "FROST", "SHOCK", "POISON", "MARK", "CURSE", "SLOW", "STUN"]
+                  },
+                  "peers": %s
+                }
+                """.formatted(peersJson.toString());
+
+        CombatStateSnapshot snap = CombatProtocolCodec.decodeState(CombatProtocolCodec.encodeStateJson(json));
+        assertTrue(snap.target().active());
+        assertEquals("古代ドラゴン", snap.target().name());
+        assertEquals(420.5, snap.target().hp(), 1e-6);
+        assertEquals(1000.0, snap.target().maxHp(), 1e-6);
+        assertEquals(8.25, snap.target().dist(), 1e-6);
+        assertTrue(snap.target().boss());
+        assertEquals(6, snap.target().debuffs().size());
+        assertEquals(java.util.List.of("BURN", "FROST", "SHOCK", "POISON", "MARK", "CURSE"), snap.target().debuffs());
+
+        assertEquals(24, snap.peers().size());
+        assertEquals("peer-0", snap.peers().get(0).uuid());
+        assertEquals("mage", snap.peers().get(0).job());
+        assertTrue(snap.peers().get(0).isCombatMode());
+        assertEquals("peer-1", snap.peers().get(1).uuid());
+        assertEquals("warrior", snap.peers().get(1).job());
+        assertFalse(snap.peers().get(1).isCombatMode());
+
+        CombatStateSnapshot.TargetSnapshot sanitized =
+                new CombatStateSnapshot.TargetSnapshot(
+                        true, null, Double.NaN, -5.0, Double.POSITIVE_INFINITY, false, null);
+        assertEquals("", sanitized.name());
+        assertEquals(0.0, sanitized.hp(), 1e-6);
+        assertEquals(0.0, sanitized.maxHp(), 1e-6);
+        assertEquals(0.0, sanitized.dist(), 1e-6);
+        assertTrue(sanitized.debuffs().isEmpty());
+
+        CombatStateSnapshot legacy21 =
+                new CombatStateSnapshot(
+                        1, "hunter", "ハンター", "CROSSBOW", "LIFE", 0, 100, 0, 0L, 0L,
+                        0, 0, 0L, 0L, 0L, java.util.List.of(), 0, 0,
+                        CombatStateSnapshot.CombatStatsSnapshot.EMPTY,
+                        CombatStateSnapshot.DummySnapshot.EMPTY,
+                        "");
+        assertEquals(CombatStateSnapshot.TargetSnapshot.EMPTY, legacy21.target());
+        assertTrue(legacy21.peers().isEmpty());
     }
 
     @Test

@@ -1,5 +1,7 @@
 # B-240: グルメ料理 Stage 2 — 案C 石造り Companion 6タブ専用UI・AI 24×24＆3Dボクセル対生成・自作PNG暗転ゼロ描画・経済導線統合
 
+> **監査指摘を反映した修正版**: `C:\Users\12100f\Desktop\監査\B-240-COOKING-COMPANION-UI-AND-AI-DISH-VISUAL.md`
+
 作成: 2026-12-13  
 更新: 2026-12-13（Wave 1〜Wave 6 実装・5 モジュール 1,004 件単体テスト PASS・独立コードパトロール R3/R4 PASS・2-Bot＆実クライアント OpenGL 2 連 PASS・独立視覚パトロール R3 0/0/0 PASS 完了）  
 状態: **CLOSED**（自動検証・独立コード/視覚パトロール全 PASS。親枝 `feat/b185-gourmet-cooking` の `main` 統合後に順次マージ待ち・人間実クライアント最終手触り確認待ち）  

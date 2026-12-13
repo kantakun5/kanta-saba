@@ -1,5 +1,10 @@
 # B-234: Fugu TV — マイクラ内 3D テレビ家具 × Fire TV 風ホーム UI × YouTube / ニコニコ同時視聴＆ローカルアカウント連携
 
+> **単一規範の優先順位（2026-12-13 更新）**:
+> - 親計画の監査反映正本: `C:\Users\12100f\Desktop\監査\B-234-FUGU-TV-FIRETV-SYNC-WATCH.md`
+> - **Wave 1 (`B-234a`) の実装チーム唯一規範**: [B-234a-FUGU-TV-CORE-AND-MODELS.md](B-234a-FUGU-TV-CORE-AND-MODELS.md)（v4）および [2026-12-13-B-234a-design.md](../audits/2026-12-13-B-234a-design.md)（v4）
+> - 本文書内の旧ワイヤー仕様（`FTS1` / Treasury 衝突の `FTA1` / 65,536B・131,072B）および §6 旧 Wave 1 着手テンプレートは **無効化済み** であり、実装・試験の規範には使わない。
+
 - **作成日**: 2026-12-12
 - **状態**: `計画`（ユーザーヒアリング全項目確定・実装未着手）
 - **ブランチ / Worktree**: `feat/b234-fugu-tv` / `[fugu-wt]/wt-b234-fugu-tv`
@@ -121,17 +126,20 @@ Fugu Platform（Paper 26.2 + Fabric 26.2 `FuguCompanion` 必須環境 `B-200`）
 
 ## 4. ワイヤープロトコル＆段階的レーン分割（手順）
 
-### 4.1 Server ↔ Companion 通信プロトコル（Pure-Java ヘッダ＋UTF-8 JSON）
-- `fugu:tv_state_s2c` (`FTV1` v1, max `65_536` B): チャンク内または Watch Along 購読中テレビの状態スナップショット／差分（`tvId`, `world`, `x`, `y`, `z`, `facing`, `sizeType` [`SMALL_1X1`/`WIDE_3X2`/`THEATER_4X3`], `mountType` [`STAND`/`WALL`], `ownerUuid`, `ownerName`, `permissionMode`, `playState`, `currentMedia`, `anchorVideoPosMs`, `anchorServerEpochMs`, `queue[]`, `viewerCount`）。
-- `fugu:tv_home_s2c` (`FTS1` v1, max `131_072` B): Fire TV ホーム画面オープン時のサーバー共有カタログ応答（サーバー注目/みんなが最近見た公開履歴棚・サーバー側 YouTube/ニコニコ検索＆ランキング結果・マイ設置テレビ一覧・オンライン同時視聴ルーム一覧）。※個人連携アカウントの棚データはクライアントローカルで直接マージ描画する。
-- `fugu:tv_action_c2s` (`FTA1` v1, max `16_384` B): リモコン操作（`PLAY_NOW`, `ENQUEUE`, `PAUSE`, `RESUME`, `SEEK`, `SKIP`, `REMOVE_QUEUE_ITEM`, `CLEAR_QUEUE`, `SET_PERMISSION`, `SEARCH_CATALOG`, `JOIN_WATCH_ALONG`, `LEAVE_WATCH_ALONG`, `BUY_TV` [`termsFingerprint` 付き]）。
+### 4.1 Server ↔ Companion 通信プロトコル（B-234a 単一規範へ一本化・8B ヘッダ＋厳格 UTF-8 JSON）
+> 旧候補（`FTS1`・Treasury 衝突の `FTA1`・`65,536B`/`131,072B`）は廃止。詳細は [B-234a-FUGU-TV-CORE-AND-MODELS.md](B-234a-FUGU-TV-CORE-AND-MODELS.md) §2 を正本とする。
+- `fugu:tv_state_s2c` (`FTV1`, S2C, max `28,672` B): 再生状態・単調 `stateRevision`・時計アンカー・現在再生メディア（長いキューとは分離）。
+- `fugu:tv_queue_s2c` (`FTQ1`, S2C, max `28,672` B): 共有キュー一覧ページ（最大 50 件を実エンコード計測でページ分割）。
+- `fugu:tv_home_s2c` (`FTH1`, S2C, max `28,672` B): 共有ホーム棚/検索ページ（`<=20` 件/ページ＋実エンコード上限検証）。個人棚はクライアント内で合成し共有 DTO に持たせない。
+- `fugu:tv_clock_s2c` / `fugu:tv_clock_c2s` (`FTK1`, 方向分離, max `4,096` B): RTT クロック試料交換。
+- `fugu:tv_action_c2s` (`FTC1`, C2S, max `16,384` B): 確定操作（再生操作・再同期/ページ要求・`B-238` 委譲購入操作を別型分離、初回購入に設置済み `tvId` 不要、TV 独自 S2C 購入応答 Magic は追加しない）。
 
 ### 4.2 段階的サブバッチ＆並列レーン分割（`B-234a` 〜 `B-234d`）
 
 | サブバッチ | レーン構成 | 担当モジュール（非重複） | 主な実装内容 |
 |---|---|---|---|
-| **B-234a（Wave 1: 純 Java コア契約・URL/弾幕パーサー・3D テレビモデル生成）** | Lane A1 | `fugu-tv-core`（新設）, `settings.gradle.kts` | URL 正規化＆許可リスト検証（YouTube / ニコニコ / 公開 MP4）、`FTV1`/`FTS1`/`FTA1` ワイヤーコーデック、`TvSyncClock` ドリフト計算、ニコニコ `nvComment` JSON パーサー＆弾幕レーン割当純 Java ロジック、OAuth PKCE / トークンマスクモデル |
-| 同 Wave 1 並列 | Lane A2 | `distribution` | 3 サイズ 3D テレビモデル＆ピクセルアートテクスチャ生成スクリプト（`1×1` 卓上モニター / `3×2` スタンド＆壁掛けワイド TV / `4×3` シアタースクリーン）＋ `build-unified-resourcepack.ps1`（`FuguUnifiedPack.zip`）への統合 |
+| **B-234a（Wave 1: 純 Java コア契約・3D 家具素材・制御動画フィクスチャ）** | Lane A1 | `fugu-tv-core`（新設）, `settings.gradle.kts`（B-233a と統合直列化） | URL 構造化（パース直後 `UNVERIFIED`/`UNKNOWN`）・注入 DNS/SSRF 検査（`src/test` ループバック隔離）、5 フレーム契約（`FTV1`/`FTQ1`/`FTH1`/`FTK1`/`FTC1`・秘密非保持）、`B-238` 見積・注文照合フィクスチャ、`TvSyncClock`（単調 `stateRevision`・確認済みライフサイクル遷移）、ニコニコ `nvComment` 弾幕パーサー＆12 レーン、補助ツール台帳＆固定引数、C 建て定価＆`currencyScale` 厳密換算、共有幾何適合試験（※個人認証/OAuth PKCE は Wave 1 非対象） |
+| 同 Wave 1 並列 | Lane A2 | `distribution`（新規ファイルのみ・共有 `build-unified-resourcepack.ps1` 非改変） | 独立共有幾何契約 JSON（A2 唯一編集）・3 サイズ 12 モデル（`4×3` 2×2＝4 分割）・4 テクスチャ決定論生成＆3D プレビュー、`build-tv-resourcepack.ps1` による使い捨て 2 ツリー隔離統合検証（`fugu-gacha`/`fugu-lounge`/`fugu-potions`）、`generate-tv-test-fixture.ps1` によるオフライン制御動画＆共通 PTS 全数デコード実測 |
 | **B-234b（Wave 2: `fugu-tv` サーバープラグイン・SQLite・権限＆キュー・100% SINK）** | Lane B1 | `fugu-tv`（新設）, `fugu-command-hub`, `distribution/scripts/stage-prod-26.2.ps1` | SQLite WAL `tv.db`（設置台帳・共有キュー・公開視聴履歴・100% SINK 購入 `COMMIT_UNKNOWN` 冪等保護）、3 サイズ設置/マルチブロック保護/`Shift+左クリック` ゼロロスト回収（上限 3 台・制限ワールド遮断）、建築士トビ（`blocks`）`TraderEquipmentProvider` ＆アンロック連動（`B-238` SoftDep）、再生同期ステートマシン＆3 権限モード（`EVERYONE`/`QUEUE_ONLY`/`OWNER_ONLY`）、`SafeEgressProxy` 経由のログイン不要検索＆ニコニコランキングキャッシュ、`/tv` コマンド、`/menu`（`social`）導線＆定数プール隔離 `TvHubPanelProvider` |
 | **B-234c（Wave 3: クライアント動画デコーダ・3D テレビ描画・弾幕・Jukebox ミュート）** | Lane C1 | `fugu-companion-client`, `fugu-companion-fabric` | `TvBinaryBootstrap`（`%LOCALAPPDATA%\fugu-companion\bin\` への SHA-256 検証付き `yt-dlp`/`ffmpeg` 自動配置・UAC ゼロ）、`TvMediaPlayer`（raw RGBA フレーム→`DynamicTexture` ＆ PCM→OpenAL 3D/2D 空間音声＋プロセスツリー完全終了保証・最大 1〜2 台同時デコード制御）、`TvWorldScreenRenderer`（3D スクリーン面描画＋ニコニコ弾幕オーバーレイ）、シアター拡大固定視点（`V` キー）、Watch Along 同期、`JukeboxAudioEngine` 自動ミュート連動 |
 | **B-234d（Wave 4: Fire TV 風ホーム UI・YouTube/ニコニコ個人アカウント連携・総合実機検証）** | Lane D1 | `fugu-companion-client`, `fugu-companion-fabric` | `FireTvHomeScreen`（黒鉄ベゼル＋Fire TV 風ダークシネマ UI・ヒーロー枠・横スクロール棚・リモコン＆共有キュー操作・弾幕/画質/同時デコード設定）、YouTube OAuth PKCE 連携棚（登録新着・マイ再生リスト・高評価）、ニコニコ DPAPI/AES-GCM 暗号化ローカルフル連携棚（非公開マイリスト・フォロー新着・履歴・認証ストリーム再生）、`TvUiBotScenario`（`src/clientBot`）＆フル実機検証 |
@@ -144,7 +152,7 @@ Fugu Platform（Paper 26.2 + Fabric 26.2 `FuguCompanion` 必須環境 `B-200`）
    - 新設・変更全モジュール（`fugu-tv-core`, `fugu-tv`, `fugu-command-hub`, `fugu-companion-client`, `fugu-companion-fabric`）の `./gradlew <module>:test --rerun-tasks --no-daemon` が 100% PASS。
    - 必須単体テスト網羅：
      - YouTube / ニコニコ / MP4 URL 正規化と SSRF・不正スキーム・プライベート IP 完全拒否テスト。
-     - `FTV1`/`FTS1`/`FTA1` ワイヤープロトコル境界長＆往復テスト、全認証オブジェクトの `toString()` `<REDACTED>` マスク検証テスト。
+     - 5 フレーム契約（`FTV1`/`FTQ1`/`FTH1`/`FTK1`/`FTC1`・`FTA1`/`FTS1` 拒否）ワイヤープロトコル境界長＆往復テスト、共有 DTO 秘密非保持・防御的検査・秘匿ラッパー検証テスト（個人認証は後続 Wave の公式認可確認後のみ）。
      - SQLite WAL 永続化、100% SINK 購入 `COMMIT_UNKNOWN` 冪等性、個人合計 3 台上限、3 権限モード（`EVERYONE`/`QUEUE_ONLY`/`OWNER_ONLY`）認可＆共有キュー自動遷移テスト。
      - `TvSyncClock` ドリフト補正（`<=250ms` 維持 / 中ズレ微調整 / `>1,200ms` シーク）とニコニコ弾幕 12 レーン非重複レイアウト計算テスト。
      - Jukebox 自動ミュート状態遷移（TV 再生開始→ミュート、一時停止/離脱/切断→元音量復帰）および `ffmpeg`/`yt-dlp` サブプロセス強制終了リークゼロテスト。
@@ -165,8 +173,7 @@ Fugu Platform（Paper 26.2 + Fabric 26.2 `FuguCompanion` 必須環境 `B-200`）
 
 ---
 
-## 6. 実装チャットへの依頼文（Wave 1 着手用テンプレート）
+## 6. Wave 1 引き継ぎ規範（旧テンプレート無効化済み）
 
-```text
-最新の AGENTS.md・docs/NEXT-CONTEXT.md・docs/batches/B-234-FUGU-TV-FIRETV-SYNC-WATCH.md を読み、fugu-coord.ps1 status と check-main-clean を確認したうえで、専用 worktree（feat/b234a-fugu-tv-core-and-models）を作成して B-234a（Wave 1: 新設 fugu-tv-core の URL 正規化・許可リスト検証・FTV1/FTS1/FTA1 ワイヤーコーデック・TvSyncClock・ニコニコ nvComment 弾幕パーサー＆12レーン割当・認証マスクモデル、および distribution の 3サイズ 3D テレビモデル生成＋FuguUnifiedPack.zip 統合）から実装を開始し、単体テスト全PASSと独立パトロールまで完了させてください。本番環境・pins.json・docs/STATUS.md・docs/NEXT-CONTEXT.md には触れないでください。
-```
+> **無効化通知**: 従来の Wave 1 着手用テンプレート（旧 `FTS1`/`FTA1`・旧上限・Wave 1 認証マスク・共有 `build-unified-resourcepack.ps1` 直接統合を含んでいた記述）は **監査により無効化済み**（参照不可）。
+> Wave 1（`B-234a`）の唯一の規範は **[B-234a-FUGU-TV-CORE-AND-MODELS.md](B-234a-FUGU-TV-CORE-AND-MODELS.md)**（v4）および **[2026-12-13-B-234a-design.md](../audits/2026-12-13-B-234a-design.md)**（v4）である。Wave 1 着工時は、ユーザーが **Wave 1 の実装のみを明示承認** したことを確認したうえで、同計画書の 5 フレーム契約・B-219 使い捨て 2 ツリー隔離検証・共通 PTS 制御動画実測・共有ファイル直列統合ルールに従って実施する。

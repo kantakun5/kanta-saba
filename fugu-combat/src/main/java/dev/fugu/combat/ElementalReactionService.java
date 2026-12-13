@@ -134,6 +134,22 @@ public final class ElementalReactionService {
         return new ReactionOutcome(reaction, bonusDamage, reaction.soulRefund());
     }
 
+    public ElementType activeAura(LivingEntity target) {
+        if (target == null) {
+            return null;
+        }
+        UUID targetId = target.getUniqueId();
+        AuraState existing = auras.get(targetId);
+        if (existing == null) {
+            return null;
+        }
+        if (existing.expiresAtMs() <= System.currentTimeMillis()) {
+            auras.remove(targetId, existing);
+            return null;
+        }
+        return existing.element();
+    }
+
     public double catalyzeVulnerabilityPercent(LivingEntity target) {
         if (target == null) {
             return 0.0;
@@ -252,6 +268,7 @@ public final class ElementalReactionService {
                 world.playSound(at, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8f, 1.5f);
             }
         }
+        CombatSkillVfxEffects.playReactionChime(attacker, at);
         if (attacker != null && attacker.isOnline()) {
             String extra =
                     reaction.soulRefund() > 0

@@ -33,7 +33,10 @@ final class CombatActorMotionTest {
         assertEquals(30, CombatActorMotionCodec.MIN_FRAME_BYTES);
         assertArrayEquals(
                 new ActorMotionOp[] {
-                    ActorMotionOp.PLAY, ActorMotionOp.STOP, ActorMotionOp.HITSTOP
+                    ActorMotionOp.PLAY,
+                    ActorMotionOp.STOP,
+                    ActorMotionOp.HITSTOP,
+                    ActorMotionOp.HIT_FEEDBACK
                 },
                 ActorMotionOp.values());
 

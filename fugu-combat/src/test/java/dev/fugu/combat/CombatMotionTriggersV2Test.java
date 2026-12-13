@@ -198,20 +198,20 @@ final class CombatMotionTriggersV2Test {
         }
         assertEquals(0, CombatMotionBroadcaster.hitstopFramesForMelee(null, true, true));
 
-        assertEquals(9, CombatMotionBroadcaster.hitstopFramesForMelee(BasicAttackVariant.PLUNGE, true, false));
-        assertEquals(10, CombatMotionBroadcaster.hitstopFramesForMelee(BasicAttackVariant.PLUNGE, true, true));
+        assertEquals(4, CombatMotionBroadcaster.hitstopFramesForMelee(BasicAttackVariant.PLUNGE, true, false));
+        assertEquals(6, CombatMotionBroadcaster.hitstopFramesForMelee(BasicAttackVariant.PLUNGE, true, true));
 
-        assertEquals(6, CombatMotionBroadcaster.hitstopFramesForMelee(BasicAttackVariant.DASH_ATTACK, true, false));
-        assertEquals(8, CombatMotionBroadcaster.hitstopFramesForMelee(BasicAttackVariant.DASH_ATTACK, true, true));
+        assertEquals(4, CombatMotionBroadcaster.hitstopFramesForMelee(BasicAttackVariant.DASH_ATTACK, true, false));
+        assertEquals(6, CombatMotionBroadcaster.hitstopFramesForMelee(BasicAttackVariant.DASH_ATTACK, true, true));
 
-        assertEquals(6, CombatMotionBroadcaster.hitstopFramesForMelee(BasicAttackVariant.BASIC_3, true, false));
-        assertEquals(8, CombatMotionBroadcaster.hitstopFramesForMelee(BasicAttackVariant.BASIC_3, true, true));
+        assertEquals(4, CombatMotionBroadcaster.hitstopFramesForMelee(BasicAttackVariant.BASIC_3, true, false));
+        assertEquals(6, CombatMotionBroadcaster.hitstopFramesForMelee(BasicAttackVariant.BASIC_3, true, true));
 
         assertEquals(2, CombatMotionBroadcaster.hitstopFramesForMelee(BasicAttackVariant.BASIC_1, true, false));
-        assertEquals(5, CombatMotionBroadcaster.hitstopFramesForMelee(BasicAttackVariant.BASIC_1, true, true));
+        assertEquals(4, CombatMotionBroadcaster.hitstopFramesForMelee(BasicAttackVariant.BASIC_1, true, true));
 
         assertEquals(2, CombatMotionBroadcaster.hitstopFramesForMelee(BasicAttackVariant.BASIC_2, true, false));
-        assertEquals(5, CombatMotionBroadcaster.hitstopFramesForMelee(BasicAttackVariant.BASIC_2, true, true));
+        assertEquals(4, CombatMotionBroadcaster.hitstopFramesForMelee(BasicAttackVariant.BASIC_2, true, true));
     }
 
     @Test
@@ -546,7 +546,7 @@ final class CombatMotionTriggersV2Test {
         assertEquals(CombatActorMotionCodec.VERSION_V2, sent.get(0)[4]);
         ActorMotionPacket decoded = CombatActorMotionCodec.decode(sent.get(0));
         assertEquals("warrior_plunge", decoded.motionId());
-        assertEquals(10, decoded.hitstopFrames());
+        assertEquals(6, decoded.hitstopFrames());
         assertEquals(List.of(new TargetPoint(3.5f, 64.0f, -2.25f)), decoded.targets());
     }
 
