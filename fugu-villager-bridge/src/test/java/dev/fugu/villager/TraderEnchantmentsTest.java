@@ -91,6 +91,38 @@ class TraderEnchantmentsTest {
     }
 
     @Test
+    void cookingPdcNamespaceIsBlockedRegardlessOfBagServiceAndZeroesArtifactValue() {
+        assertTrue(TraderEnchantments.hasBlockedCustomPdc(pdcOf("fugu_cooking:dish_id", "fried_rice"), true));
+        assertTrue(TraderEnchantments.hasBlockedCustomPdc(pdcOf("fugu_cooking:dish_id", "fried_rice"), false));
+        assertTrue(TraderEnchantments.hasBlockedCustomPdc(pdcOf("fugu_cooking:utensil_id", "iron_skillet"), true));
+        assertTrue(TraderEnchantments.hasBlockedCustomPdc(pdcOf("fugu_cooking:utensil_id", "iron_skillet"), false));
+        assertTrue(TraderEnchantments.hasBlockedCustomPdc(pdcOf("fugu_cooking:seasoning_id", "salt"), true));
+        assertTrue(TraderEnchantments.hasBlockedCustomPdc(pdcOf("fugu_cooking:seasoning_id", "salt"), false));
+        assertTrue(TraderEnchantments.hasBlockedCustomPdc(pdcOf("fugu_cooking:ingredient_id", "rice"), true));
+        assertTrue(TraderEnchantments.hasBlockedCustomPdc(pdcOf("fugu_cooking:ingredient_id", "rice"), false));
+        assertTrue(TraderEnchantments.hasBlockedCustomPdc(pdcOf("fugu_cooking:seed_id", "tomato_seed"), true));
+        assertTrue(TraderEnchantments.hasBlockedCustomPdc(pdcOf("fugu_cooking:seed_id", "tomato_seed"), false));
+        assertTrue(TraderEnchantments.hasBlockedCustomPdc(pdcOf("fugu_cooking:feast_table", 1), true));
+        assertTrue(TraderEnchantments.hasBlockedCustomPdc(pdcOf("fugu_cooking:feast_table", 1), false));
+        assertTrue(TraderEnchantments.hasBlockedCustomPdc(pdcOf("fugu_cooking:visual_id", (byte) 1), true));
+        assertTrue(TraderEnchantments.hasBlockedCustomPdc(pdcOf("fugu_cooking:visual_id", (byte) 1), false));
+        assertEquals(0L, TraderEnchantments.raidArtifactValueMinor(pdcOf("fugu_cooking:dish_id", "fried_rice")));
+
+        Map<NamespacedKey, Object> mixed = artifactMap("mixed_cooking", 2, 100_000L);
+        mixed.put(NamespacedKey.fromString("fugu_cooking:dish_id"), "fried_rice");
+        PersistentDataContainerView mixedView = pdcFromMap(mixed);
+        assertTrue(TraderEnchantments.hasBlockedCustomPdc(mixedView, true));
+        assertTrue(TraderEnchantments.hasBlockedCustomPdc(mixedView, false));
+        assertEquals(0L, TraderEnchantments.raidArtifactValueMinor(mixedView));
+
+        assertFalse(TraderEnchantments.hasBlockedCustomPdc(pdcOf("fugu_cooking_other:dish_id", "x"), true));
+        assertFalse(TraderEnchantments.hasBlockedCustomPdc(pdcOf("fugu_cooking_other:dish_id", "x"), false));
+        assertFalse(TraderEnchantments.hasBlockedCustomPdc(pdcWithNullKeys(), true));
+        assertFalse(TraderEnchantments.hasBlockedCustomPdc(pdcWithNullKeys(), false));
+        assertEquals(0L, TraderEnchantments.raidArtifactValueMinor(pdcWithNullKeys()));
+    }
+
+    @Test
     void raidArtifactAppraisalExtractsValidAndRejectsInvalidOrUnextracted() {
         assertFalse(TraderEnchantments.hasAnyRaidArtifactPdc((ItemStack) null));
         assertFalse(TraderEnchantments.hasAnyRaidArtifactPdc((PersistentDataContainerView) null));
@@ -189,6 +221,15 @@ class TraderEnchantmentsTest {
         assertArrayEquals(new int[] {5}, levels);
     }
 
+    private static PersistentDataContainerView pdcOf(String key, Object value) {
+        Map<NamespacedKey, Object> map = new LinkedHashMap<>();
+        NamespacedKey nk = NamespacedKey.fromString(key);
+        if (nk != null) {
+            map.put(nk, value);
+        }
+        return pdcFromMap(map);
+    }
+
     private static PersistentDataContainerView pdcWith(String... keys) {
         Map<NamespacedKey, Object> map = new LinkedHashMap<>();
         for (String key : keys) {
@@ -239,5 +280,20 @@ class TraderEnchantmentsTest {
                             }
                             throw new UnsupportedOperationException(name);
                         });
+    }
+
+    private static PersistentDataContainerView pdcWithNullKeys() {
+        return (PersistentDataContainerView)
+                Proxy.newProxyInstance(
+                        PersistentDataContainerView.class.getClassLoader(),
+                        new Class<?>[] {PersistentDataContainerView.class},
+                        (proxy, method, args) ->
+                                switch (method.getName()) {
+                                    case "has" -> false;
+                                    case "get" -> null;
+                                    case "getKeys" -> null;
+                                    case "isEmpty" -> true;
+                                    default -> throw new UnsupportedOperationException(method.getName());
+                                });
     }
 }

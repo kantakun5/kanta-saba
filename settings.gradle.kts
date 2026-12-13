@@ -66,4 +66,5 @@ include(
     "fugu-tv-core",
     "fugu-blockgen-worker",
     "fugu-map-core",
+    "fugu-cooking",
 )

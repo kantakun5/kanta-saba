@@ -38,6 +38,20 @@ class MinionStackRulesTest {
     }
 
     @Test
+    void cookingPdcNamespaceIsProtectedRegardlessOfKeyOrValueType() {
+        assertTrue(MinionStackRules.hasProtectedCustomPdc(pdcOf("fugu_cooking:dish_id", "fried_rice")));
+        assertTrue(MinionStackRules.hasProtectedCustomPdc(pdcOf("fugu_cooking:utensil_id", "iron_skillet")));
+        assertTrue(MinionStackRules.hasProtectedCustomPdc(pdcOf("fugu_cooking:seasoning_id", "salt")));
+        assertTrue(MinionStackRules.hasProtectedCustomPdc(pdcOf("fugu_cooking:ingredient_id", "rice")));
+        assertTrue(MinionStackRules.hasProtectedCustomPdc(pdcOf("fugu_cooking:seed_id", "tomato_seed")));
+        assertTrue(MinionStackRules.hasProtectedCustomPdc(pdcOf("fugu_cooking:feast_table", 1)));
+        assertTrue(MinionStackRules.hasProtectedCustomPdc(pdcOf("fugu_cooking:visual_id", (byte) 1)));
+        assertTrue(MinionStackRules.hasProtectedCustomPdc(pdcWith("fugu_cooking:dish_id")));
+        assertFalse(MinionStackRules.hasProtectedCustomPdc(pdcOf("fugu_cooking_other:dish_id", "x")));
+        assertFalse(MinionStackRules.hasProtectedCustomPdc(pdcWithNullKeys()));
+    }
+
+    @Test
     void gachaPrizePdcDropsEnchantBonusToZero() {
         assertTrue(MinionStackRules.isGachaPrize(pdcWith("fugu:gacha_prize")));
         assertTrue(MinionStackRules.isGachaPrize(pdcOf("fugu:gacha_prize", "yes")));
@@ -225,5 +239,20 @@ class MinionStackRulesTest {
                             }
                             throw new UnsupportedOperationException(name);
                         });
+    }
+
+    private static PersistentDataContainerView pdcWithNullKeys() {
+        return (PersistentDataContainerView)
+                Proxy.newProxyInstance(
+                        PersistentDataContainerView.class.getClassLoader(),
+                        new Class<?>[] {PersistentDataContainerView.class},
+                        (proxy, method, args) ->
+                                switch (method.getName()) {
+                                    case "has" -> false;
+                                    case "get" -> null;
+                                    case "getKeys" -> null;
+                                    case "isEmpty" -> true;
+                                    default -> throw new UnsupportedOperationException(method.getName());
+                                });
     }
 }
