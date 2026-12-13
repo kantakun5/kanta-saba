@@ -719,7 +719,14 @@ public final class InternalGatewayServer implements AutoCloseable {
 
     /** Pushes a mesh delta payload (FM3D bytes) to the gateway. */
     public boolean pushMeshDelta(byte[] payload) {
-        return sendPushFrame(MapGatewayStreamCodec.GatewayOp.MESH_DELTA, "mesh",
+        return pushMeshDelta(null, payload);
+    }
+
+    /** Pushes a world-scoped mesh delta payload (FM3D bytes) to the gateway. */
+    public boolean pushMeshDelta(String worldName, byte[] payload) {
+        String safeWorld = (worldName == null || worldName.isBlank()) ? "" : worldName;
+        String corr = safeWorld.isEmpty() ? "mesh" : "mesh:" + safeWorld;
+        return sendPushFrame(MapGatewayStreamCodec.GatewayOp.MESH_DELTA, corr,
                 EMPTY, EMPTY, payload == null ? EMPTY : payload, nowMs());
     }
 

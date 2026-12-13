@@ -4,6 +4,7 @@ import dev.fugu.api.map.JukeboxMapSnapshotSpi;
 import dev.fugu.api.party.PartyService;
 import dev.fugu.companion.bridge.CoordinateShareService;
 import dev.fugu.map.config.FuguMapConfig;
+import dev.fugu.map.core.protocol.MapActorDeltaCodec;
 import dev.fugu.map.core.visibility.ApproximateCoordinateObfuscator;
 import dev.fugu.map.core.visibility.MapVisibilityEngine;
 import dev.fugu.map.party.FuguPartyManager;
@@ -19,7 +20,10 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -66,8 +70,8 @@ public final class PlayerVisibilityTracker implements Listener {
     }
 
     /**
-     * 権威アクター状態（サーバ内部共有用）。制限ワールドでは座標・向きを一切保持しない
-     * （{@code x=y=z=0.0, yaw=pitch=0f}）ため、下流は生座標を受け取らない。
+     * 権威アクター状態（サーバ内部共有用）。制限ワールドでは座標・向き・姿勢を一切保持しない
+     * （{@code x=y=z=0.0, yaw=pitch=0f, poseFlags=0}）ため、下流は生座標を受け取らない。
      */
     public record AuthoritativeActorState(
             UUID playerUuid,
@@ -81,12 +85,31 @@ public final class PlayerVisibilityTracker implements Listener {
             float pitch,
             MapVisibilityEngine.VisibilitySetting visibility,
             boolean invisible,
-            boolean spectator) {
+            boolean spectator,
+            int poseFlags) {
         public AuthoritativeActorState {
             Objects.requireNonNull(playerUuid, "playerUuid");
             Objects.requireNonNull(name, "name");
             Objects.requireNonNull(rawWorldName, "rawWorldName");
             Objects.requireNonNull(visibility, "visibility");
+        }
+
+        /** 後方互換コンストラクタ（姿勢フラグ未指定時は 0）。 */
+        public AuthoritativeActorState(
+                UUID playerUuid,
+                String name,
+                String rawWorldName,
+                boolean mappedWorld,
+                double x,
+                double y,
+                double z,
+                float yaw,
+                float pitch,
+                MapVisibilityEngine.VisibilitySetting visibility,
+                boolean invisible,
+                boolean spectator) {
+            this(playerUuid, name, rawWorldName, mappedWorld, x, y, z, yaw, pitch,
+                    visibility, invisible, spectator, 0);
         }
     }
 
@@ -117,6 +140,7 @@ public final class PlayerVisibilityTracker implements Listener {
     public static final String REASON_NAVIGATION_REVOKED = "navigation_revoked";
     public static final String REASON_TARGET_OFFLINE = "target_offline";
 
+    private static final Logger LOG = Logger.getLogger(PlayerVisibilityTracker.class.getName());
     private static final Set<String> DEFAULT_MAPPED_WORLDS =
             Set.of("world", "world_nether", "world_the_end");
     private static final byte[] FALLBACK_SALT = new byte[32];
@@ -487,16 +511,52 @@ public final class PlayerVisibilityTracker implements Listener {
         double z = 0.0;
         float yaw = 0f;
         float pitch = 0f;
-        if (mapped && loc != null) {
-            x = loc.getX();
-            y = loc.getY();
-            z = loc.getZ();
-            yaw = loc.getYaw();
-            pitch = loc.getPitch();
+        int poseFlags = 0;
+        if (mapped) {
+            if (loc != null) {
+                x = loc.getX();
+                y = loc.getY();
+                z = loc.getZ();
+                yaw = loc.getYaw();
+                pitch = loc.getPitch();
+            }
+            poseFlags = extractPoseFlags(player, uuid);
         }
         return new AuthoritativeActorState(uuid, safeName(player, uuid), rawWorld, mapped,
                 x, y, z, yaw, pitch, settingOf(uuid),
-                isInvisiblePlayer(player), isSpectatorPlayer(player));
+                isInvisiblePlayer(player), isSpectatorPlayer(player), poseFlags);
+    }
+
+    private static int extractPoseFlags(Player player, UUID uuid) {
+        if (player == null) {
+            return 0;
+        }
+        int flags = 0;
+        if (readPoseFlag(player::isSneaking, uuid, "isSneaking")) {
+            flags |= MapActorDeltaCodec.FLAG_SNEAKING;
+        }
+        if (readPoseFlag(player::isSprinting, uuid, "isSprinting")) {
+            flags |= MapActorDeltaCodec.FLAG_DASHING;
+        }
+        if (readPoseFlag(player::isSwimming, uuid, "isSwimming")) {
+            flags |= MapActorDeltaCodec.FLAG_SWIMMING;
+        }
+        if (readPoseFlag(player::isGliding, uuid, "isGliding")) {
+            flags |= MapActorDeltaCodec.FLAG_FALL_FLYING;
+        }
+        if (readPoseFlag(player::isInsideVehicle, uuid, "isInsideVehicle")) {
+            flags |= MapActorDeltaCodec.FLAG_RIDING;
+        }
+        return flags;
+    }
+
+    private static boolean readPoseFlag(BooleanSupplier probe, UUID uuid, String flagName) {
+        try {
+            return probe.getAsBoolean();
+        } catch (RuntimeException | LinkageError ex) {
+            LOG.log(Level.WARNING, "Failed to read pose flag " + flagName + " for " + uuid, ex);
+            return false;
+        }
     }
 
     /** 共有中の日次 HMAC ソルトのコピー（同一ソルトでぼかしを共有する用）。 */

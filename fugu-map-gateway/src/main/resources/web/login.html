@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fugu Map — メンバーログイン</title>
+  <link rel="stylesheet" href="/map/assets/login.css">
+  <script type="module" src="/map/assets/login.js"></script>
+</head>
+<body>
+  <main class="gate-shell">
+    <section class="stone-card" aria-labelledby="gate-title">
+      <header class="wood-header">
+        <span class="brand-emblem" aria-hidden="true">FM</span>
+        <div class="brand-meta">
+          <p class="brand-kicker">MINECRAFT 26.2 統合マップ</p>
+          <h1 id="gate-title" class="brand-title">Fugu Map</h1>
+        </div>
+      </header>
+
+      <div class="card-body">
+        <p class="gate-lead">
+          リアルタイム 3D/2D マップ・パーティ位置共有・Jukebox 同期再生・MC 連携チャットを利用するには、Discord メンバー認証が必要です。
+        </p>
+
+        <div id="login-error" class="error-banner" role="alert" hidden></div>
+
+        <div class="action-row">
+          <a id="discord-login-btn" class="btn-primary" href="/map/auth/login">Discord でログイン</a>
+        </div>
+
+        <dl class="policy-list">
+          <div class="policy-item">
+            <dt>アクセス条件</dt>
+            <dd>対象 Discord サーバーへの参加、Minecraft アカウント連携済み、および未 BAN 状態</dd>
+          </div>
+          <div class="policy-item">
+            <dt>位置プライバシー</dt>
+            <dd>公開範囲（公開 / 100m ぼかし / パーティ限定 / 非公開）はサーバー側で厳格に保護されます</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
