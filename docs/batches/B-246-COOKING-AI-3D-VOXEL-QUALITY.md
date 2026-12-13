@@ -1,6 +1,6 @@
 # B-246 グルメ料理 AI 3D ボクセル品質の抜本改善（案 A）
 
-- **状態**: `READY_FOR_MERGE`（Wave 5 完了・単体 907/907 PASS・全コードパトロール PASS・実ローカル LLM 7/7 完走 57.8〜72.1s ＆視覚パトロール W5 Final `P0=0/P1=0 PASS`・ライブテスト/main 統合待ち）
+- **状態**: `READY_FOR_MERGE`（Wave 6 完了・単体 911/911 PASS・全コードパトロール `P0=0/P1=0/P2=0 PASS`・実ローカル LLM 7/7 一発完走＆視覚パトロール W6 Final 42 枚 `P0=0/P1=0/P2=3 PASS`・ライブテスト/main 統合待ち）
 - **作成日**: 2026-12-13
 - **前提バッチ**: [B-240](B-240-COOKING-COMPANION-UI-AND-AI-DISH-VISUAL.md)（`CLOSED PASS`・`main` 統合 `b3c1fcc4`）
 - **担当モジュール**: `fugu-cooking` / `fugu-companion-client`（`dev.fugu.companion.client.cooking` 配下のみ・他並列レーンの `rpg`/`lounge` とファイル非重複）
@@ -198,3 +198,43 @@ Wave 4 の強み（2× SSAA のクリーンな輪郭、明るいスタジオ発�
 - **単体テスト＆ビルド（`--rerun-tasks`）**: 156 スイート・**907/907 PASS**（`fugu-cooking` 215 / `fugu-companion-client` 461 / `fugu-companion-fabric` 231）— [2026-12-13-B-246-unit-tests.txt](../audits/2026-12-13-B-246-unit-tests.txt)
 - **独立コードパトロール（全件 `PASS`・最終 `P0=0 / P1=0 / P2=0`）**: [cooking W5](../audits/2026-12-13-B-246-patrol-cooking-w5.md) / [cooking W5.1](../audits/2026-12-13-B-246-patrol-cooking-w51.md) / [client W5](../audits/2026-12-13-B-246-patrol-client-w5.md)
 - **独立視覚パトロール W5 Final（Vision 40 枚目視）**: **`PASS`（`P0=0 / P1=0 / P2=5`）** — [visual-audit-w5-final.md](../audits/2026-12-13-B-246-visual-audit-w5-final.md)（Part 1: [w5-part1](../audits/2026-12-13-B-246-visual-audit-w5-part1.md)）
+
+---
+
+## 7. Wave 6「真・Minecraft ボクセル化（Before のマイクラ感 × 今のリッチ品質）」設計（2026-12-13 ユーザーフィードバック対応）
+
+Wave 5 確認にてユーザーより「今のやつと Before を足したぐらいのクオリティが良い。マイクラ感が変に薄れてる」とのフィードバックを受領。
+マイクラ感が薄れていた原因（8 角斜めテーパー器・斜め三角多面体の `cone`/`dome`/`sphere`・プラスチック鏡面光沢 `spec`・1/128 ブロック相当の極小砂粒・自由角度の多用）を解消しつつ、現在の強み（埋没/めり込みゼロ、一目で判別できる豊かな構成、清潔な発色、自動はみ出し防止フィット、2× SSAA）を融合させる：
+
+1. **全 5 プリミティブを 100% 重なりゼロの直方体ボクセル段積み化（`DishVoxelMeshBuilder`）**:
+   - `box`（1 ボックス = 6 quads）に加え、`disc` を 3 ボックスの非重複ドット円（18 quads・楕円 `w!=d` 対応・Z ファイティング 0）、`dome` を 3 段ステップド・ボクセルドーム（7 ボックス = 42 quads）、`sphere` を 3 段ボクセル球（5 ボックス = 30 quads）、`cone` を 3 段ステップド・ボクセル円錐（尖り 7 ボックス = 42 quads / 切頭 9 ボックス = 54 quads）へ刷新。
+   - すべての面が `addBox` 経由の厳密外向き CCW・非退化・有限値となり、斜め三角ポリゴンを一切使わず B-185 定番モデルと同一の Minecraft ブロック造形言語に統一。
+2. **全 7 器をステップド・ブロック器（非重複ドット円段積み＋8 ボックス完全密着ピクセル円環壁）へ刷新（`DishVoxelMeshBuilder`）**:
+   - 斜めスロープ（`addFrustum`）を廃止し、`PLATE` / `RAMEN` / `SKILLET` / `DONABE` / `CAULDRON` / `PARFAIT` を水平・垂直のブロック段積み＋中空ピクセル円環リム壁で構成（`PARFAIT` は中空半透明ガラス壁越しに不透明デザート層が透ける構造）。
+   - `foodFloorY` / `vesselTopY` / `vesselMaxTopY`、`DONABE` 脚なし（`y < 0.12` 底段 `r=0.25` で `hasLegLikeQuad == false` 保証）、`CAULDRON` 4 脚、`RAMEN`/`SKILLET` 無減光 `fillColor`、`PARFAIT` `alpha=195` ハイライト縁、`BOARD` 下駄・木目をすべて維持。
+3. **プラスチック光沢の撤廃（`spec = 0`）＆ Minecraft 標準パキッと陰影（`DishVoxelMeshBuilder` / `DishPreviewRasterizer`）**:
+   - `directionalShade` を上 `1.00f` / 南北 `0.82f` / 東西 `0.68f` / 底 `0.55f` へ調整し、面の角コントラストを明瞭化。
+   - `DishPreviewRasterizer` の鏡面光沢 `spec` を完全撤廃（`0.0`）し、`factor = 0.88 + 0.16 * diffuse` で二重減光を防ぎつつマットな Minecraft ブロック質感を実現（2× SSAA・自動フィット・過大サイズ防御・`outA == 0` ゼロ化は完全維持）。
+4. **Blockbench 基準プロンプト（`CookingVisualAiClient`）**:
+   - 推奨パーツ数をペア生成 `24〜42パーツ` / PNG→3D `20〜36パーツ`（上限 `96`・最小クランプ `0.008` は後方互換維持）へ調整し、1 つひとつの具材にマイクラらしい塊感を持たせる。
+   - 薬味・種・胡椒・ネギは極小砂粒ではなくマイクラのドット粒サイズ（`0.018〜0.032` の小 `box`）で親具材表面に密着、傾き（`rx`/`rz`）は基本 `0°`・アクセントのみ `±22.5°`/`±45°` 中心を推奨。
+5. **Wave 6.1〜6.2 精密仕上げ（パトロール全指摘ゼロ化）**:
+   - `addVesselWallRing` を `addVesselDisc5(rIn)`（5 帯 `0.56 / 0.82 / 1.00`）と隙間 0・交差 0 で厳密一致する **7 帯 Z 分割・非重複 12 ボックス壁リング** へ刷新し、全丸器の俯瞰四隅スリット／黒四角と液面内部交差を一括ゼロ化。
+   - `PARFAIT` 内部デザート層（`r=0.165 / 0.168 / 0.218`）の半透明ガラス壁との全周非交差クリアランス（`>= 0.012f`）、`addLocalBox` 下限 `0.0002f`（最小 `0.008f` 時の帯重複ゼロ）、`addCone` 尖り閾値統一（`<= 0f`）、およびピザ耳等の軸平行 `disc` 重ね＆Y 段差プロンプト強化を反映し回帰テスト 4 件を追加。
+
+### 7.1. Wave 6 最終実測結果（本番 2 並列・90 秒タイムアウト 0・7/7 一発完走）
+
+| 料理 | 時間 | パーツ（`box` 比率） | Quads | 埋没・めり込み | 視覚パトロール W6 Final |
+|---|---:|---|---:|---:|---|
+| 豚骨チャーシューメン (`ramen`) | 71.9s | 41（`box=34` / 83%） | 726 | 0 / 0 | **PASS**（P0:0 P1:0 P2:1・四隅黒四角消滅） |
+| 豪華フルーツパフェ (`parfait`) | 62.4s | 37（`box=24` / 65%） | 978 | 0 / 0 | **PASS**（P0:0 P1:0 P2:0） |
+| 特選ふぐ刺し＆握り寿司 (`board`) | 80.2s | 42（`box=28` / 67%） | 600 | 0 / 0 | **PASS**（P0:0 P1:0 P2:0） |
+| 鉄板目玉焼きハンバーグ (`skillet`) | 76.4s | 40（`box=32` / 80%） | 576 | 0 / 0 | **PASS**（P0:0 P1:0 P2:0・四隅暗四角消滅） |
+| マルゲリータピザ (`plate`) | 74.2s | 39（`box=30` / 77%, `disc=7`） | 522 | 0 / 0 | **PASS**（P0:0 P1:0 P2:0・100% 軸平行刷新） |
+| 苺ショートケーキ (PNG→3D) | 53.7s | 43（`box=37` / 86%） | 594 | 0 / 0 | **PASS**（P0:0 P1:0 P2:1・白皿四隅完全密着） |
+| 握り寿司 (PNG→3D) | 83.7s | 30（`box=30` / 100%） | 240 | 0 / 0 | **PASS**（P0:0 P1:0 P2:1） |
+
+### 7.2. Wave 6 品質ゲート証跡
+- **単体テスト＆ビルド（`--rerun-tasks`）**: 156 スイート・**911/911 PASS**（`fugu-cooking` 215 / `fugu-companion-client` 465 / `fugu-companion-fabric` 231）— [2026-12-13-B-246-unit-tests.txt](../audits/2026-12-13-B-246-unit-tests.txt)
+- **独立コードパトロール（最終全件 `PASS`・`P0=0 / P1=0 / P2=0`）**: [cooking W6](../audits/2026-12-13-B-246-patrol-cooking-w6.md) / [cooking W6.2](../audits/2026-12-13-B-246-patrol-cooking-w62.md) / [client W6 R1](../audits/2026-12-13-B-246-patrol-client-w6.md) / [client W6 R2](../audits/2026-12-13-B-246-patrol-client-w6-r2.md)
+- **独立視覚パトロール W6 Final（Vision 42 枚目視）**: **`PASS`（`P0=0 / P1=0 / P2=3`）** — [visual-audit-w6-final.md](../audits/2026-12-13-B-246-visual-audit-w6-final.md)（R1: [part1](../audits/2026-12-13-B-246-visual-audit-w6-part1.md) / [pizza](../audits/2026-12-13-B-246-visual-audit-w6-pizza.md)）

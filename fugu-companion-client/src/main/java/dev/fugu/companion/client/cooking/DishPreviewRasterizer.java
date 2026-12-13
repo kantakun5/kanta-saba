@@ -8,7 +8,7 @@ import java.util.List;
 
 /**
  * Pure Java software 3D preview: 2x2 supersampled perspective projection with a Z-buffer,
- * neutral studio lighting with subtle specular gloss, auto-fit framing to prevent edge clipping,
+ * crisp matte Minecraft studio lighting, auto-fit framing to prevent edge clipping,
  * a soft ground-contact shadow ellipse and distance-sorted translucent blending.
  */
 public final class DishPreviewRasterizer {
@@ -230,11 +230,6 @@ public final class DishPreviewRasterizer {
         double lx = LIGHT_X / lightLen;
         double ly = LIGHT_Y / lightLen;
         double lz = LIGHT_Z / lightLen;
-        // Half-vector between normalized light L and camera view V = (0, 0, 1).
-        double hLen = Math.sqrt(lx * lx + ly * ly + (lz + 1.0) * (lz + 1.0));
-        double hx = lx / hLen;
-        double hy = ly / hLen;
-        double hz = (lz + 1.0) / hLen;
         for (BakedQuad q : quads) {
             if (q == null || q.isDegenerate()) {
                 continue;
@@ -252,13 +247,8 @@ public final class DishPreviewRasterizer {
                 snx = -snx; sny = -sny; snz = -snz;
             }
             double diffuse = Math.max(0.0, snx * lx + sny * ly + snz * lz);
-            double factor = 0.82 + 0.22 * diffuse;
-            double ndoth = Math.max(0.0, snx * hx + sny * hy + snz * hz);
-            double h2 = ndoth * ndoth;
-            double h4 = h2 * h2;
-            double h8 = h4 * h4;
-            double spec = (h8 * h8 * h2) * 0.045;
-            int shaded = studioShade(q.argb(), factor, spec);
+            double factor = 0.88 + 0.16 * diffuse;
+            int shaded = studioShade(q.argb(), factor);
 
             float[] xs = {q.x0(), q.x1(), q.x2(), q.x3()};
             float[] ys = {q.y0() - (float) Y_CENTER_OFFSET, q.y1() - (float) Y_CENTER_OFFSET, q.y2() - (float) Y_CENTER_OFFSET, q.y3() - (float) Y_CENTER_OFFSET};
@@ -303,12 +293,11 @@ public final class DishPreviewRasterizer {
         return out;
     }
 
-    private static int studioShade(int argb, double factor, double spec) {
+    private static int studioShade(int argb, double factor) {
         int a = (argb >>> 24) & 0xFF;
-        double highlight = 255.0 * spec;
-        int r = clamp8(Math.round(((argb >>> 16) & 0xFF) * factor * 1.015 + highlight));
-        int g = clamp8(Math.round(((argb >>> 8) & 0xFF) * factor * 1.005 + highlight));
-        int b = clamp8(Math.round((argb & 0xFF) * factor * 0.985 + highlight));
+        int r = clamp8(Math.round(((argb >>> 16) & 0xFF) * factor * 1.015));
+        int g = clamp8(Math.round(((argb >>> 8) & 0xFF) * factor * 1.005));
+        int b = clamp8(Math.round((argb & 0xFF) * factor * 0.985));
         return (a << 24) | (r << 16) | (g << 8) | b;
     }
 

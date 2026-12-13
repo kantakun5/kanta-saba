@@ -251,25 +251,32 @@ class CookingVisualAiClientTest {
                 assertTrue(prompt.contains(shape), "missing shape " + shape);
             }
             assertTrue(prompt.contains("度数法"), "missing degrees instruction");
+            assertTrue(prompt.contains("±22.5"), "missing Blockbench grid angle guidance");
+            assertTrue(prompt.contains("±45"), "missing 45-degree accent angle guidance");
             assertTrue(prompt.contains("96"), "missing 96 part cap");
             assertTrue(prompt.contains("楕円"), "missing ellipse guidance");
-            assertTrue(prompt.contains("0.008"), "missing micro garnish size guidance");
+            assertTrue(prompt.contains("0.018〜0.032"), "missing Minecraft dot garnish size guidance");
             assertTrue(prompt.contains("親具材の表面に接する"), "missing surface contact rule for seeds/garnish");
             assertTrue(prompt.contains("75〜92%"), "missing vessel fill balance guidance");
             assertTrue(prompt.contains("湯気・煙の球"), "missing anti-steam-sphere rule");
             assertTrue(prompt.contains("数珠状に並べず"), "missing continuous silhouette rule");
+            assertTrue(prompt.contains("斜め box を環状に"), "missing anti-angled-box-ring pizza crust rule");
             assertTrue(prompt.contains("0.86"), "missing top margin guide");
             assertTrue(prompt.contains("比率ではない"), "missing cone absolute r_top rule");
-            assertTrue(prompt.contains("8角"), "missing 8-sided chamfer guidance");
-            assertTrue(prompt.contains("約半分前後"), "missing box ratio guidance");
+            assertTrue(prompt.contains("段積み"), "missing stepped voxel stacking guidance");
+            assertTrue(prompt.contains("ドット円"), "missing pixel dot-circle disc guidance");
+            assertTrue(prompt.contains("ボクセル"), "missing voxel guidance");
+            assertTrue(prompt.contains("約半分以上"), "missing box ratio guidance");
             assertTrue(prompt.contains("ブロック感"), "missing blocky aesthetic guidance");
             assertTrue(prompt.contains("fill_color に任せ"), "missing fill_color flat soup guidance");
+            assertFalse(prompt.contains("8角"), "legacy 8-sided wording must be removed");
+            assertFalse(prompt.contains("8 角"), "legacy 8-sided spaced wording must be removed");
             assertFalse(prompt.contains("16角"), "legacy 16-sided wording must be removed");
             assertFalse(prompt.contains("16 角"), "legacy 16-sided spaced wording must be removed");
             assertFalse(prompt.contains("艶・湯気"), "legacy steam hint must be removed");
         }
-        assertTrue(pairPrompt.contains("28〜48パーツ"), "missing golden balance pair part count");
-        assertTrue(voxelPrompt.contains("24〜42パーツ"), "missing golden balance voxel part count");
+        assertTrue(pairPrompt.contains("24〜42パーツ"), "missing golden balance pair part count");
+        assertTrue(voxelPrompt.contains("20〜36パーツ"), "missing golden balance voxel part count");
         // Verify user prompt includes vessel geometry spec for hint.
         List<String> capturedBodies = new ArrayList<>();
         CookingVisualAiClient.Transport capture = (url, bearer, body, timeout) -> {
