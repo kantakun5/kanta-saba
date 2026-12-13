@@ -1,5 +1,8 @@
 package dev.fugu.lounge.roulette;
 
+import dev.fugu.lounge.LoungeParticipationRegistry;
+import dev.fugu.lounge.LoungeParticipationRegistry.GameKind;
+import dev.fugu.lounge.LoungeParticipationRegistry.State;
 import dev.fugu.lounge.LoungeTexts;
 import dev.fugu.lounge.core.LoungeConfig;
 import dev.fugu.lounge.core.LoungeGeometry;
@@ -73,6 +76,8 @@ public final class RouletteManager {
     public static final String PARTIAL_TRANSFER_REASON = "lounge_roulette_partial";
     public static final ZoneId JST = ZoneId.of("Asia/Tokyo");
     public static final long[] CHIP_DENOMINATIONS = {100L, 500L, 1_000L, 5_000L, 10_000L};
+    public static final double AUTO_UNSEAT_MAX_DISTANCE = 12.0;
+    public static final long IDLE_AUTO_UNSEAT_MS = 120_000L;
 
     private static final double WORLD_AIM_REACH_METERS = 5.0;
     private static final double WORLD_AIM_COARSE_RADIUS_SQ = 6.8 * 6.8;
@@ -88,7 +93,8 @@ public final class RouletteManager {
     private static final Particle.DustOptions WIN_GOLD_DUST =
             new Particle.DustOptions(Color.fromRGB(244, 211, 94), 0.9f);
 
-    private record ActiveHold(UUID settlementOpUuid, String holdOpId, long stakeMinor, String dayKey) {}
+    private record ActiveHold(
+            UUID playerUuid, UUID settlementOpUuid, String holdOpId, long stakeMinor, String dayKey) {}
 
     private record CachedTableAimEntry(InstallationRecord record, Vec3 center) {}
 
@@ -153,6 +159,8 @@ public final class RouletteManager {
     private final Map<UUID, Long> cachedDailyWagerMinor = new ConcurrentHashMap<>();
     private final Map<UUID, String> cachedDailyDayKey = new ConcurrentHashMap<>();
     private final Map<UUID, Long> selectedChipCoinsByPlayer = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> idleSinceByPlayer = new ConcurrentHashMap<>();
+    private volatile LoungeParticipationRegistry participationRegistry;
     private final Map<UUID, Long> aimActionBarSuppressUntilMs = new ConcurrentHashMap<>();
     private final Map<UUID, AtomicInteger> bannerSeqByPlayer = new ConcurrentHashMap<>();
     private final Set<UUID> settlingPlayers = ConcurrentHashMap.newKeySet();
@@ -205,6 +213,139 @@ public final class RouletteManager {
 
     public void setTableUpdateListener(Consumer<String> listener) {
         this.onTableUpdated = listener == null ? id -> {} : listener;
+    }
+
+    public void setParticipationRegistry(LoungeParticipationRegistry registry) {
+        this.participationRegistry = registry;
+    }
+
+    private boolean registryReserve(UUID pid, String installId, UUID matchId, State state) {
+        LoungeParticipationRegistry registry = participationRegistry;
+        if (registry == null) {
+            return true;
+        }
+        var current = registry.reservationOf(pid);
+        if (current.isPresent()) {
+            return current.get().gameKind() == GameKind.ROULETTE
+                    && installId.equals(current.get().installId());
+        }
+        return registry.tryReserve(pid, GameKind.ROULETTE, installId, matchId, state,
+                System.currentTimeMillis()).isPresent();
+    }
+
+    private void registryMarkActive(UUID pid, UUID matchId) {
+        LoungeParticipationRegistry registry = participationRegistry;
+        if (registry != null && matchId != null && registry.reservationOf(pid).isPresent()) {
+            registry.markActiveMatch(pid, matchId, System.currentTimeMillis());
+        }
+    }
+
+    /** Marks settlement pending and returns the reservation generation captured at mark time (-1 if none). */
+    private long registryMarkSettlement(UUID pid) {
+        LoungeParticipationRegistry registry = participationRegistry;
+        if (registry == null) {
+            return -1L;
+        }
+        var current = registry.reservationOf(pid);
+        if (current.isEmpty()) {
+            return -1L;
+        }
+        long generation = current.get().generation();
+        registry.markSettlementPending(pid, System.currentTimeMillis());
+        return generation;
+    }
+
+    /** Releases only a ROULETTE reservation for the given install (generation-checked). */
+    private void registryRelease(UUID pid, String installId) {
+        LoungeParticipationRegistry registry = participationRegistry;
+        if (registry == null || pid == null || installId == null) {
+            return;
+        }
+        registry.reservationOf(pid)
+                .filter(res -> res.gameKind() == GameKind.ROULETTE && installId.equals(res.installId()))
+                .ifPresent(res -> registry.release(pid, res.generation()));
+    }
+
+    private void registryReleaseIfNotSettling(UUID pid, String installId) {
+        if (!settlingPlayers.contains(pid)) {
+            registryRelease(pid, installId);
+        }
+    }
+
+    /** Post-settlement transition, verified against the generation captured at settle start. */
+    private void registryAfterSettlement(
+            UUID pid, String installId, long expectedGeneration, boolean stillSeatedSameInstall) {
+        LoungeParticipationRegistry registry = participationRegistry;
+        if (registry == null || expectedGeneration < 0L) {
+            return;
+        }
+        var current = registry.reservationOf(pid);
+        if (current.isEmpty() || current.get().generation() != expectedGeneration
+                || current.get().gameKind() != GameKind.ROULETTE) {
+            return;
+        }
+        if (stillSeatedSameInstall && installId != null && installId.equals(current.get().installId())) {
+            registry.release(pid, expectedGeneration);
+            registry.tryReserve(pid, GameKind.ROULETTE, installId, null, State.LOBBY_SEATED,
+                    System.currentTimeMillis());
+        } else {
+            registry.release(pid, expectedGeneration);
+        }
+    }
+
+    private void registryResetToLobby(UUID pid, String installId) {
+        registryRelease(pid, installId);
+        registryReserve(pid, installId, null, State.LOBBY_SEATED);
+    }
+
+    /** Pure entry gate: same world, allowed world, within the auto-unseat range. */
+    public static boolean canEnterTable(
+            LoungeConfig config, String playerWorld, String tableWorld, double distanceToCenter) {
+        if (config == null || playerWorld == null || tableWorld == null) {
+            return false;
+        }
+        if (!playerWorld.equals(tableWorld) || config.isDisallowedWorld(playerWorld)) {
+            return false;
+        }
+        return Double.isNaN(distanceToCenter) || distanceToCenter <= AUTO_UNSEAT_MAX_DISTANCE;
+    }
+
+    /** Pure auto-unseat decision for an unbet, unlocked, non-settling seat. */
+    public static boolean shouldAutoUnseat(
+            boolean roundLocked, long stagedBetCoins, boolean settling,
+            long idleSinceMs, long nowMs, boolean sameWorld, double distanceToCenter) {
+        if (roundLocked || stagedBetCoins > 0L || settling) {
+            return false;
+        }
+        if (!sameWorld) {
+            return true;
+        }
+        if (!Double.isNaN(distanceToCenter) && distanceToCenter > AUTO_UNSEAT_MAX_DISTANCE) {
+            return true;
+        }
+        return idleSinceMs >= 0L && nowMs - idleSinceMs >= IDLE_AUTO_UNSEAT_MS;
+    }
+
+    private boolean canPlayerEnterTable(Player player, InstallationRecord rec) {
+        Location loc = player == null ? null : player.getLocation();
+        if (loc == null || loc.getWorld() == null) {
+            return rec != null && !config.isDisallowedWorld(rec.world());
+        }
+        Vec3 center = LoungeGeometry.rouletteTableCenter(rec.origin(), rec.facing());
+        double dx = loc.getX() - center.x();
+        double dy = loc.getY() - center.y();
+        double dz = loc.getZ() - center.z();
+        double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        return canEnterTable(config, loc.getWorld().getName(), rec.world(), distance);
+    }
+
+    /** Entry gate for companion bridges: same world, within 12m, not a disallowed world. */
+    public boolean isTableEntryAllowed(Player player, InstallationRecord rec) {
+        return rec != null && canPlayerEnterTable(player, rec);
+    }
+
+    public boolean isDisallowedWorld(String worldName) {
+        return config.isDisallowedWorld(worldName);
     }
 
     // ---- Visual Lifecycle ----
@@ -320,6 +461,7 @@ public final class RouletteManager {
         selectedChipCoinsByPlayer.remove(playerId);
         aimActionBarSuppressUntilMs.remove(playerId);
         bannerSeqByPlayer.remove(playerId);
+        idleSinceByPlayer.remove(playerId);
 
         String installId = playerToInstall.get(playerId);
         if (installId == null) {
@@ -328,6 +470,7 @@ public final class RouletteManager {
         TableRuntime rt = runtimesByInstall.get(installId);
         if (rt == null) {
             playerToInstall.remove(playerId);
+            registryReleaseIfNotSettling(playerId, installId);
             return;
         }
         if (rt.spinStartInFlight || rt.engine.isPlayerLockedInSpin(playerId)) {
@@ -337,6 +480,8 @@ public final class RouletteManager {
         ActionResult res = rt.engine.unseatPlayer(playerId);
         if (res.ok() && !"UNSEAT_DEFERRED".equals(res.eventKind())) {
             playerToInstall.remove(playerId);
+            idleSinceByPlayer.remove(playerId);
+            registryReleaseIfNotSettling(playerId, installId);
             if (rt.engine.seatCount() == 0 && rt.engine.phase() != Phase.SPINNING && !rt.spinStartInFlight) {
                 rt.countdownTicksRemaining = -1;
             }
@@ -470,6 +615,11 @@ public final class RouletteManager {
         Location eyeLoc = player.getEyeLocation();
         if (eyeLoc == null) {
             return false;
+        }
+        if (!canPlayerEnterTable(player, rec)) {
+            sendWorldInteractActionBar(player, Component.text(
+                    "テーブルに近づいてください（12m以内・同じワールド）。", NamedTextColor.YELLOW));
+            return true;
         }
         Vector dirVec = eyeLoc.getDirection();
         Vec3 eye = new Vec3(eyeLoc.getX(), eyeLoc.getY(), eyeLoc.getZ());
@@ -651,12 +801,24 @@ public final class RouletteManager {
         if (existingInstall != null && !existingInstall.equals(rec.id())) {
             return new ActionResult(false, "別のルーレットテーブルに着席中です (先に退席してください)。", "SEATED_ELSEWHERE");
         }
+        if (!canPlayerEnterTable(player, rec)) {
+            return new ActionResult(false, "テーブルに近づいてください（12m以内・同じワールド）", "TABLE_RANGE");
+        }
 
         TableRuntime rt = getOrCreateRuntime(rec);
         boolean alreadySeated = rt.engine.isSeated(playerId);
+        boolean reservedHere = !alreadySeated
+                && participationRegistry != null
+                && participationRegistry.reservationOf(playerId).isEmpty();
+        if (!alreadySeated && !registryReserve(playerId, rec.id(), null, State.LOBBY_SEATED)) {
+            return new ActionResult(false, "他のラウンジゲームに参加中のため着席できません。", "OTHER_MATCH");
+        }
         ActionResult res = rt.engine.seatPlayer(
                 playerId, player.getName(), practiceMode, config.roulettePracticeStartingChips());
         if (!res.ok()) {
+            if (reservedHere) {
+                registryRelease(playerId, rec.id());
+            }
             return res;
         }
         playerToInstall.put(playerId, rec.id());
@@ -679,6 +841,7 @@ public final class RouletteManager {
         TableRuntime rt = runtimesByInstall.get(installId);
         if (rt == null) {
             playerToInstall.remove(playerId);
+            registryReleaseIfNotSettling(playerId, installId);
             return new ActionResult(true, "退席しました", "UNSEATED");
         }
         if (rt.spinStartInFlight) {
@@ -687,6 +850,8 @@ public final class RouletteManager {
         ActionResult res = rt.engine.unseatPlayer(playerId);
         if (res.ok() && !"UNSEAT_DEFERRED".equals(res.eventKind())) {
             playerToInstall.remove(playerId);
+            idleSinceByPlayer.remove(playerId);
+            registryReleaseIfNotSettling(playerId, installId);
             if (!hasAnyStagedBets(rt.engine)) {
                 rt.countdownTicksRemaining = -1;
             }
@@ -707,6 +872,12 @@ public final class RouletteManager {
         TableRuntime rt = runtimesByInstall.get(installId);
         if (rt == null) {
             return new ActionResult(false, "着席していません", "NOT_SEATED");
+        }
+        if (!canPlayerEnterTable(player, rt.record)) {
+            return new ActionResult(false, "テーブルに近づいてください（12m以内・同じワールド）", "TABLE_RANGE");
+        }
+        if (settlingPlayers.contains(player.getUniqueId())) {
+            return new ActionResult(false, "前回のコイン精算処理中です。完了後に再度お試しください。", "SETTLING");
         }
         if (rt.spinStartInFlight) {
             return new ActionResult(false, "スピン開始処理中はモードを切り替えられません", "SPIN_IN_PROGRESS");
@@ -735,6 +906,12 @@ public final class RouletteManager {
         if (rt == null) {
             return new ActionResult(false, "先にテーブルに着席してください", "NOT_SEATED");
         }
+        if (!canPlayerEnterTable(player, rt.record)) {
+            return new ActionResult(false, "テーブルに近づいてください（12m以内・同じワールド）", "TABLE_RANGE");
+        }
+        if (settlingPlayers.contains(player.getUniqueId())) {
+            return new ActionResult(false, "前回のコイン精算処理中です。完了後に再度お試しください。", "SETTLING");
+        }
         if (rt.spinStartInFlight) {
             return new ActionResult(false, "スピン開始処理中です", "SPIN_IN_PROGRESS");
         }
@@ -761,6 +938,12 @@ public final class RouletteManager {
         if (rt == null) {
             return new ActionResult(false, "着席していません", "NOT_SEATED");
         }
+        if (!canPlayerEnterTable(player, rt.record)) {
+            return new ActionResult(false, "テーブルに近づいてください（12m以内・同じワールド）", "TABLE_RANGE");
+        }
+        if (settlingPlayers.contains(player.getUniqueId())) {
+            return new ActionResult(false, "前回のコイン精算処理中です。完了後に再度お試しください。", "SETTLING");
+        }
         if (rt.spinStartInFlight) {
             return new ActionResult(false, "スピン開始処理中です", "SPIN_IN_PROGRESS");
         }
@@ -784,6 +967,12 @@ public final class RouletteManager {
         TableRuntime rt = runtimesByInstall.get(installId);
         if (rt == null) {
             return new ActionResult(false, "着席していません", "NOT_SEATED");
+        }
+        if (!canPlayerEnterTable(player, rt.record)) {
+            return new ActionResult(false, "テーブルに近づいてください（12m以内・同じワールド）", "TABLE_RANGE");
+        }
+        if (settlingPlayers.contains(player.getUniqueId())) {
+            return new ActionResult(false, "前回のコイン精算処理中です。完了後に再度お試しください。", "SETTLING");
         }
         if (rt.spinStartInFlight) {
             return new ActionResult(false, "スピン開始処理中です", "SPIN_IN_PROGRESS");
@@ -809,6 +998,12 @@ public final class RouletteManager {
         if (rt == null) {
             return new ActionResult(false, "着席していません", "NOT_SEATED");
         }
+        if (!canPlayerEnterTable(player, rt.record)) {
+            return new ActionResult(false, "テーブルに近づいてください（12m以内・同じワールド）", "TABLE_RANGE");
+        }
+        if (settlingPlayers.contains(player.getUniqueId())) {
+            return new ActionResult(false, "前回のコイン精算処理中です。完了後に再度お試しください。", "SETTLING");
+        }
         if (rt.spinStartInFlight) {
             return new ActionResult(false, "スピン開始処理中です", "SPIN_IN_PROGRESS");
         }
@@ -832,6 +1027,12 @@ public final class RouletteManager {
         TableRuntime rt = runtimesByInstall.get(installId);
         if (rt == null) {
             return new ActionResult(false, "着席していません", "NOT_SEATED");
+        }
+        if (!canPlayerEnterTable(player, rt.record)) {
+            return new ActionResult(false, "テーブルに近づいてください（12m以内・同じワールド）", "TABLE_RANGE");
+        }
+        if (settlingPlayers.contains(player.getUniqueId())) {
+            return new ActionResult(false, "前回のコイン精算処理中です。完了後に再度お試しください。", "SETTLING");
         }
         if (rt.spinStartInFlight) {
             return new ActionResult(false, "スピン開始処理中です", "SPIN_IN_PROGRESS");
@@ -857,6 +1058,12 @@ public final class RouletteManager {
         if (rt == null) {
             return new ActionResult(false, "着席していません", "NOT_SEATED");
         }
+        if (!canPlayerEnterTable(player, rt.record)) {
+            return new ActionResult(false, "テーブルに近づいてください（12m以内・同じワールド）", "TABLE_RANGE");
+        }
+        if (settlingPlayers.contains(player.getUniqueId())) {
+            return new ActionResult(false, "前回のコイン精算処理中です。完了後に再度お試しください。", "SETTLING");
+        }
         if (rt.spinStartInFlight) {
             return new ActionResult(false, "スピン開始処理中です", "SPIN_IN_PROGRESS");
         }
@@ -879,6 +1086,12 @@ public final class RouletteManager {
         TableRuntime rt = runtimesByInstall.get(installId);
         if (rt == null) {
             return new ActionResult(false, "着席していません", "NOT_SEATED");
+        }
+        if (!canPlayerEnterTable(player, rt.record)) {
+            return new ActionResult(false, "テーブルに近づいてください（12m以内・同じワールド）", "TABLE_RANGE");
+        }
+        if (settlingPlayers.contains(player.getUniqueId())) {
+            return new ActionResult(false, "前回のコイン精算処理中です。完了後に再度お試しください。", "SETTLING");
         }
         if (rt.spinStartInFlight) {
             return new ActionResult(false, "スピン開始処理中です", "SPIN_IN_PROGRESS");
@@ -912,6 +1125,12 @@ public final class RouletteManager {
         if (seat == null) {
             return new ActionResult(false, "先にテーブルに着席してください", "NOT_SEATED");
         }
+        if (!canPlayerEnterTable(player, rt.record)) {
+            return new ActionResult(false, "テーブルに近づいてください（12m以内・同じワールド）", "TABLE_RANGE");
+        }
+        if (settlingPlayers.contains(player.getUniqueId())) {
+            return new ActionResult(false, "前回のコイン精算処理中です。完了後に再度お試しください。", "SETTLING");
+        }
         if (seat.totalStagedCoins() <= 0L) {
             return new ActionResult(false, "先に1つ以上のベットを配置してください", "NO_BETS");
         }
@@ -933,10 +1152,15 @@ public final class RouletteManager {
     // ---- Tick Loop ----
 
     public void tick() {
+        tick(System.currentTimeMillis());
+    }
+
+    public void tick(long nowMs) {
         if (shuttingDown) {
             return;
         }
         for (TableRuntime rt : List.copyOf(runtimesByInstall.values())) {
+            tickIdleAutoUnseat(rt, nowMs);
             if (rt.engine.phase() == Phase.SPINNING) {
                 tickSpinning(rt);
             } else if (!rt.spinStartInFlight && rt.countdownTicksRemaining > 0) {
@@ -959,6 +1183,94 @@ public final class RouletteManager {
                 tickAimHud((aimTickCounter % 4) == 0);
             }
         }
+    }
+
+    /**
+     * Auto-unseats seated players who placed no bet while the table is not spinning: after 120s
+     * without betting, or immediately when beyond 12m from the table center / in another world.
+     * Spin-locked, bet-locked, and settling players are never auto-unseated.
+     */
+    private void tickIdleAutoUnseat(TableRuntime rt, long nowMs) {
+        boolean roundLocked = rt.spinStartInFlight || rt.engine.phase() == Phase.SPINNING;
+        for (PlayerSeat seat : List.copyOf(rt.engine.seats())) {
+            UUID pid = seat.playerId();
+            boolean sameWorld = true;
+            double distance = Double.NaN;
+            Player online = Bukkit.getServer() == null ? null : Bukkit.getPlayer(pid);
+            if (online != null) {
+                Location loc = online.getLocation();
+                if (loc != null && loc.getWorld() != null) {
+                    sameWorld = loc.getWorld().getName().equals(rt.record.world());
+                    Vec3 center = LoungeGeometry.rouletteTableCenter(rt.record.origin(), rt.record.facing());
+                    double dx = loc.getX() - center.x();
+                    double dy = loc.getY() - center.y();
+                    double dz = loc.getZ() - center.z();
+                    distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                }
+            }
+            boolean betLocked = seat.totalStagedCoins() > 0L
+                    || rt.activeRoundHolds.containsKey(pid)
+                    || rt.engine.isPlayerLockedInSpin(pid);
+            boolean settling = settlingPlayers.contains(pid);
+            Long idleSinceBoxed = idleSinceByPlayer.get(pid);
+            long idleSince = idleSinceBoxed == null ? -1L : idleSinceBoxed;
+            if (shouldAutoUnseat(roundLocked, seat.totalStagedCoins(), settling, idleSince, nowMs, sameWorld, distance)
+                    && !betLocked) {
+                autoUnseatInternal(rt, pid);
+                continue;
+            }
+            if (roundLocked || betLocked || settling) {
+                idleSinceByPlayer.remove(pid);
+            } else {
+                idleSinceByPlayer.computeIfAbsent(pid, ignored -> nowMs);
+            }
+        }
+    }
+
+    private void autoUnseatInternal(TableRuntime rt, UUID pid) {
+        ActionResult res = rt.engine.unseatPlayer(pid);
+        if (res.ok() && !"UNSEAT_DEFERRED".equals(res.eventKind())) {
+            playerToInstall.remove(pid);
+            idleSinceByPlayer.remove(pid);
+            registryReleaseIfNotSettling(pid, rt.record.id());
+            if (rt.engine.seatCount() == 0 && rt.engine.phase() != Phase.SPINNING && !rt.spinStartInFlight) {
+                rt.countdownTicksRemaining = -1;
+            }
+            syncIdlePropsAndStatus(rt);
+            notifyTableUpdated(rt.record.id());
+        }
+    }
+
+    /**
+     * Admin recovery: unseats every non-locked, non-betting, non-settling player at the table.
+     * Returns false (changing nothing) when any spin-locked bet or settling player is present.
+     */
+    public boolean forceUnseatNonLockedPlayers(String installId) {
+        if (installId == null) {
+            return false;
+        }
+        TableRuntime rt = runtimesByInstall.get(installId);
+        if (rt == null) {
+            return true;
+        }
+        if (rt.spinStartInFlight || rt.engine.phase() == Phase.SPINNING) {
+            return false;
+        }
+        List<UUID> seated = new ArrayList<>();
+        for (PlayerSeat seat : rt.engine.seats()) {
+            UUID pid = seat.playerId();
+            if (seat.totalStagedCoins() > 0L
+                    || rt.activeRoundHolds.containsKey(pid)
+                    || rt.engine.isPlayerLockedInSpin(pid)
+                    || settlingPlayers.contains(pid)) {
+                return false;
+            }
+            seated.add(pid);
+        }
+        for (UUID pid : seated) {
+            autoUnseatInternal(rt, pid);
+        }
+        return true;
     }
 
     private void tickAimHud(boolean spawnParticle) {
@@ -1266,7 +1578,8 @@ public final class RouletteManager {
                         }
                         UUID settlementOpUuid = UUID.nameUUIDFromBytes(
                                 (roundId + ":" + spec.playerId()).getBytes(StandardCharsets.UTF_8));
-                        ActiveHold ah = new ActiveHold(settlementOpUuid, holdPay.operationId(), spec.stakeMinor(), dayKey);
+                        ActiveHold ah = new ActiveHold(
+                                spec.playerId(), settlementOpUuid, holdPay.operationId(), spec.stakeMinor(), dayKey);
                         lockedHolds.add(ah);
                         holdsByPlayer.put(spec.playerId(), ah);
                     }
@@ -1365,6 +1678,9 @@ public final class RouletteManager {
         rt.spinTotalTicks = config.rouletteSpinDurationTicks();
 
         rt.engine.beginSpin(confirmedRealPlayers, winningNumber, spinSeed);
+        for (PlayerSeat seat : rt.engine.seats()) {
+            registryMarkActive(seat.playerId(), roundId);
+        }
         rt.lastBannerJp = "ルーレット回転中... (#" + rt.engine.roundNumber() + ")";
         rt.lastEventKind = "SPIN_START";
 
@@ -1437,10 +1753,18 @@ public final class RouletteManager {
             }
         }
 
-        // Remove unseated players who left via deferred unseat
+        // Remove unseated players who left via deferred unseat. Settling players keep their
+        // SETTLEMENT_PENDING reservation until their own settlement completes (see below).
         for (Map.Entry<UUID, String> e : new ArrayList<>(playerToInstall.entrySet())) {
             if (rt.record.id().equals(e.getValue()) && !rt.engine.isSeated(e.getKey())) {
                 playerToInstall.remove(e.getKey());
+                idleSinceByPlayer.remove(e.getKey());
+                registryReleaseIfNotSettling(e.getKey(), rt.record.id());
+            }
+        }
+        for (PlayerSeat seat : rt.engine.seats()) {
+            if (!settlingPlayers.contains(seat.playerId())) {
+                registryResetToLobby(seat.playerId(), rt.record.id());
             }
         }
 
@@ -1461,6 +1785,7 @@ public final class RouletteManager {
         long nowMs = System.currentTimeMillis();
 
         settlingPlayers.add(playerId);
+        long expectedGeneration = registryMarkSettlement(playerId);
 
         CompletableFuture<Void> settleFuture;
         if (payoutMinor == 0L) {
@@ -1582,7 +1907,26 @@ public final class RouletteManager {
                 try {
                     dbAndCache.run();
                 } finally {
-                    settlingPlayers.remove(playerId);
+                    // Registry transition + settlingPlayers removal together (main thread in
+                    // production; synchronous when plugin-less/shutting down). Never touch
+                    // main-thread-only maps/engine state from this async thread.
+                    Runnable registryFinish = () -> {
+                        TableRuntime settleRt = installId == null ? null : runtimesByInstall.get(installId);
+                        boolean stillSeated = settleRt != null
+                                && installId.equals(playerToInstall.get(playerId))
+                                && settleRt.engine.isSeated(playerId);
+                        registryAfterSettlement(playerId, installId, expectedGeneration, stillSeated);
+                        settlingPlayers.remove(playerId);
+                    };
+                    if (plugin != null && plugin.isEnabled() && Bukkit.getServer() != null && !shuttingDown) {
+                        try {
+                            Bukkit.getScheduler().runTask(plugin, registryFinish);
+                        } catch (RuntimeException ex) {
+                            registryFinish.run();
+                        }
+                    } else {
+                        registryFinish.run();
+                    }
                     releaseRoundReservationIfDone(roundId);
                     dbDone.complete(null);
                     runOnMain(() -> notifyTableUpdated(installId));
@@ -1618,7 +1962,29 @@ public final class RouletteManager {
     public void shutdown() {
         shuttingDown = true;
         for (TableRuntime rt : List.copyOf(runtimesByInstall.values())) {
-            abortRuntimeSafely(rt, "サーバー停止のためルーレットラウンドを中断しました。");
+            boolean decided = false;
+            try {
+                decided = rt.engine.phase() == Phase.SPINNING
+                        && rt.activeRoundId != null && !rt.activeRoundHolds.isEmpty();
+                if (decided) {
+                    // Winning number is already decided: settle it deterministically instead of
+                    // blanket-refunding locked holds. Tracked settle futures are awaited below.
+                    completeSpin(rt);
+                }
+            } catch (RuntimeException ex) {
+                if (plugin != null) {
+                    plugin.getLogger().log(Level.WARNING,
+                            "Roulette shutdown decided-settle failed for table " + rt.record.id(), ex);
+                }
+            }
+            try {
+                abortRuntimeSafely(rt, decided ? null : "サーバー停止のためルーレットラウンドを中断しました。");
+            } catch (RuntimeException ex) {
+                if (plugin != null) {
+                    plugin.getLogger().log(Level.WARNING,
+                            "Roulette shutdown abort failed for table " + rt.record.id(), ex);
+                }
+            }
         }
         long deadlineNs = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(2500L);
         while (true) {
@@ -1633,8 +1999,14 @@ public final class RouletteManager {
             try {
                 CompletableFuture.allOf(pending.toArray(CompletableFuture[]::new))
                         .get(remainMs, TimeUnit.MILLISECONDS);
-            } catch (Exception ignored) {
+            } catch (java.util.concurrent.TimeoutException ex) {
                 break;
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                break;
+            } catch (java.util.concurrent.ExecutionException ex) {
+                // One failed future must not abandon the remaining in-flight settlements.
+                continue;
             }
         }
         reservedTreasuryByRound.clear();
@@ -1646,7 +2018,13 @@ public final class RouletteManager {
         selectedChipCoinsByPlayer.clear();
         aimActionBarSuppressUntilMs.clear();
         for (RouletteTableVisuals vis : visualsByInstall.values()) {
-            vis.despawn();
+            try {
+                vis.despawn();
+            } catch (RuntimeException ex) {
+                if (plugin != null) {
+                    plugin.getLogger().log(Level.WARNING, "Roulette shutdown visuals despawn failed", ex);
+                }
+            }
         }
         visualsByInstall.clear();
     }
@@ -1668,6 +2046,7 @@ public final class RouletteManager {
         }
         for (PlayerSeat seat : rt.engine.seats()) {
             playerToInstall.remove(seat.playerId());
+            registryReleaseIfNotSettling(seat.playerId(), rt.record.id());
             if (Bukkit.getServer() != null) {
                 Player p = Bukkit.getPlayer(seat.playerId());
                 if (p != null && p.isOnline() && reasonJp != null) {
@@ -1711,6 +2090,12 @@ public final class RouletteManager {
     }
 
     // ---- Snapshot Builder for Companion FLR1 ----
+
+    /** Latest banner sequence assigned to this viewer (0 when none has been sent yet). */
+    public int currentBannerSeq(UUID playerId) {
+        AtomicInteger seq = playerId == null ? null : bannerSeqByPlayer.get(playerId);
+        return seq == null ? 0 : seq.get();
+    }
 
     public WireSnapshot buildSnapshotForViewer(
             InstallationRecord rec, Player viewer, String bannerOverride, String eventKindOverride) {
@@ -1948,7 +2333,7 @@ public final class RouletteManager {
                             roundId,
                             step,
                             PendingOpKind.RELEASE_HOLD,
-                            new UUID(0L, 0L),
+                            hold.playerUuid() != null ? hold.playerUuid() : new UUID(0L, 0L),
                             config.rouletteTreasuryUuid(),
                             hold.stakeMinor(),
                             hold.holdOpId(),
@@ -2031,6 +2416,8 @@ public final class RouletteManager {
             if (seat.pendingLeave()) {
                 rt.engine.unseatPlayer(seat.playerId());
                 playerToInstall.remove(seat.playerId());
+                idleSinceByPlayer.remove(seat.playerId());
+                registryReleaseIfNotSettling(seat.playerId(), rt.record.id());
                 continue;
             }
             if (Bukkit.getServer() != null) {

@@ -1,5 +1,8 @@
 package dev.fugu.lounge.cointoss;
 
+import dev.fugu.lounge.LoungeParticipationRegistry;
+import dev.fugu.lounge.LoungeParticipationRegistry.GameKind;
+import dev.fugu.lounge.LoungeParticipationRegistry.State;
 import dev.fugu.lounge.LoungeTexts;
 import dev.fugu.lounge.core.LoungeConfig;
 import dev.fugu.lounge.db.LoungeDatabase;
@@ -14,8 +17,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import java.util.logging.Level;
@@ -140,6 +143,7 @@ public final class CoinTossManager implements Listener {
     private final LoungeDatabase db;
     private final WagerEscrowCoordinator escrow;
     private volatile Predicate<UUID> externalMatchCheck = id -> false;
+    private volatile LoungeParticipationRegistry participationRegistry;
     private volatile BooleanSupplier randomOverride;
     private volatile boolean shuttingDown;
 
@@ -160,12 +164,78 @@ public final class CoinTossManager implements Listener {
         this.escrow = Objects.requireNonNull(escrow, "escrow");
     }
 
+    /** Plugin-less constructor for plain-JVM unit tests (same package). Production uses the public constructor. */
+    CoinTossManager(LoungeConfig config, LoungeDatabase db, WagerEscrowCoordinator escrow) {
+        this.plugin = null;
+        this.config = Objects.requireNonNull(config, "config");
+        this.db = Objects.requireNonNull(db, "db");
+        this.escrow = Objects.requireNonNull(escrow, "escrow");
+    }
+
     public void setConfig(LoungeConfig config) {
         this.config = Objects.requireNonNull(config, "config");
     }
 
     public void setExternalMatchCheck(Predicate<UUID> externalMatchCheck) {
         this.externalMatchCheck = externalMatchCheck == null ? id -> false : externalMatchCheck;
+    }
+
+    public void setParticipationRegistry(LoungeParticipationRegistry registry) {
+        this.participationRegistry = registry;
+    }
+
+    private void registryReserve(UUID pid, UUID matchId, State state) {
+        LoungeParticipationRegistry registry = participationRegistry;
+        if (registry != null) {
+            registry.tryReserve(pid, GameKind.COINTOSS, "", matchId, state, System.currentTimeMillis());
+        }
+    }
+
+    private void registryMarkSettlement(UUID pid) {
+        LoungeParticipationRegistry registry = participationRegistry;
+        if (registry != null && registry.reservationOf(pid).isPresent()) {
+            registry.markSettlementPending(pid, System.currentTimeMillis());
+        }
+    }
+
+    private void registryRelease(UUID pid) {
+        LoungeParticipationRegistry registry = participationRegistry;
+        if (registry != null) {
+            registry.reservationOf(pid).ifPresent(res -> registry.release(pid, res.generation()));
+        }
+    }
+
+    private void registryReleaseForMatch(UUID pid, UUID matchId) {
+        LoungeParticipationRegistry registry = participationRegistry;
+        if (registry != null) {
+            registry.reservationOf(pid)
+                    .filter(res -> res.gameKind() == GameKind.COINTOSS && matchId != null
+                            && matchId.equals(res.matchId()))
+                    .ifPresent(res -> registry.release(pid, res.generation()));
+        }
+    }
+
+    private void registryReleaseNonSettlement(UUID pid) {
+        LoungeParticipationRegistry registry = participationRegistry;
+        if (registry != null) {
+            registry.reservationOf(pid)
+                    .filter(res -> res.gameKind() == GameKind.COINTOSS
+                            && res.state() != State.SETTLEMENT_PENDING)
+                    .ifPresent(res -> registry.release(pid, res.generation()));
+        }
+    }
+
+    private void registryMarkActive(UUID pid, UUID matchId) {
+        LoungeParticipationRegistry registry = participationRegistry;
+        if (registry == null) {
+            return;
+        }
+        var existing = registry.reservationOf(pid);
+        if (existing.isPresent() && existing.get().gameKind() == GameKind.COINTOSS) {
+            registry.markActiveMatch(pid, matchId, System.currentTimeMillis());
+        } else if (existing.isEmpty()) {
+            registryReserve(pid, matchId, State.ACTIVE_MATCH);
+        }
     }
 
     /** Package-private test hook for deterministic coin outcomes. */
@@ -490,16 +560,25 @@ public final class CoinTossManager implements Listener {
         Location anchor = computeMidpointAnchor(challenger, target);
         float yaw = computeFacingYaw(challenger, target);
 
+        // Reserve LOCKING_HOLD for both players before the async escrow lock so no other
+        // game can grab either player through the participation registry in the meantime.
+        registryReserve(challenger.getUniqueId(), matchId, State.LOCKING_HOLD);
+        registryReserve(target.getUniqueId(), matchId, State.LOCKING_HOLD);
+
         escrow.lockBoth(matchId, challenger.getUniqueId(), target.getUniqueId(), stakeMinor, nowMs)
                 .whenComplete((lockResult, err) -> runOnMain(() -> {
                     if (err != null || lockResult == null || !lockResult.ok() || shuttingDown) {
                         lockingPlayers.remove(challenger.getUniqueId());
                         lockingPlayers.remove(target.getUniqueId());
+                        registryReleaseForMatch(challenger.getUniqueId(), matchId);
+                        registryReleaseForMatch(target.getUniqueId(), matchId);
                         if (lockResult != null && lockResult.ok() && shuttingDown) {
                             escrow.cancelAndReleaseBoth(matchId, System.currentTimeMillis());
                         }
                         if (err != null) {
-                            plugin.getLogger().log(Level.WARNING, "CoinToss escrow lock failed", err);
+                            if (plugin != null) {
+                                plugin.getLogger().log(Level.WARNING, "CoinToss escrow lock failed", err);
+                            }
                             LoungeTexts.sendError(challenger, "賭け金のロックに失敗しました。");
                             LoungeTexts.sendError(target, "賭け金のロックに失敗しました。");
                         } else if (lockResult != null && lockResult.nsf()) {
@@ -539,6 +618,8 @@ public final class CoinTossManager implements Listener {
                     activeDuelsByMatchId.put(matchId, duel);
                     playerToMatchId.put(invite.challengerId(), matchId);
                     playerToMatchId.put(invite.targetId(), matchId);
+                    registryMarkActive(invite.challengerId(), matchId);
+                    registryMarkActive(invite.targetId(), matchId);
                     lockingPlayers.remove(challenger.getUniqueId());
                     lockingPlayers.remove(target.getUniqueId());
 
@@ -580,6 +661,32 @@ public final class CoinTossManager implements Listener {
         LoungeTexts.sendInfo(challenger, removed.targetName() + " へのコイントス挑戦を取り消しました。");
         notifyParticipant(removed.targetId(), challenger.getName() + " がコイントス挑戦を取り消しました。", NamedTextColor.GRAY);
         return true;
+    }
+
+    /**
+     * Cancels any pending invite involving the player (outgoing or incoming) without touching
+     * active duels. Intended for {@code /lounge leave} wiring.
+     */
+    public boolean cancelPendingChallenge(UUID playerId) {
+        if (playerId == null) {
+            return false;
+        }
+        boolean removedAny = false;
+        PendingInvite outgoing = outgoingInvites.remove(playerId);
+        if (outgoing != null) {
+            removedAny = true;
+            notifyParticipant(outgoing.targetId(),
+                    outgoing.challengerName() + " からのコイントス挑戦が取り消されました。", NamedTextColor.GRAY);
+        }
+        for (PendingInvite incoming : List.copyOf(outgoingInvites.values())) {
+            if (incoming.targetId().equals(playerId)
+                    && outgoingInvites.remove(incoming.challengerId(), incoming)) {
+                removedAny = true;
+                notifyParticipant(incoming.challengerId(),
+                        incoming.targetName() + " がコイントス挑戦を取り消しました。", NamedTextColor.GRAY);
+            }
+        }
+        return removedAny;
     }
 
     public boolean startSoloToss(Player player, CoinSide pickedSide) {
@@ -665,6 +772,8 @@ public final class CoinTossManager implements Listener {
             if (removed != null) {
                 playerToMatchId.remove(removed.engine.challenger(), matchId);
                 playerToMatchId.remove(removed.engine.opponent(), matchId);
+                registryRelease(removed.engine.challenger());
+                registryRelease(removed.engine.opponent());
             }
         }
 
@@ -711,6 +820,19 @@ public final class CoinTossManager implements Listener {
         duel.visuals.renderFlightTick(0, duel.currentRound.landedSide());
     }
 
+    /** Records both players' coin-toss stats on the single DB lane; skips when the plugin is disabled. */
+    static CompletableFuture<Void> recordMatchStatsAsync(
+            LoungeDatabase db, JavaPlugin plugin, UUID winnerId, String winnerName,
+            UUID loserId, String loserName, long stakeMinor, long nowMs) {
+        return db.runAsync(() -> {
+            if (plugin != null && !plugin.isEnabled()) {
+                return;
+            }
+            db.recordCoinTossResult(winnerId, winnerName, true, stakeMinor, nowMs);
+            db.recordCoinTossResult(loserId, loserName, false, -stakeMinor, nowMs);
+        });
+    }
+
     private void onRoundLanded(ActiveDuel duel) {
         CoinTossMatchEngine.RoundOutcome out = duel.currentRound;
         duel.visuals.playLandEffects(out.landedSide(), out.matchFinished());
@@ -734,6 +856,8 @@ public final class CoinTossManager implements Listener {
             return;
         }
         duel.settled = true;
+        registryMarkSettlement(duel.engine.challenger());
+        registryMarkSettlement(duel.engine.opponent());
         UUID winnerId = duel.engine.winner();
         UUID loserId = duel.engine.loser();
         String winnerName = winnerId.equals(duel.engine.challenger()) ? duel.challengerName : duel.opponentName;
@@ -748,13 +872,13 @@ public final class CoinTossManager implements Listener {
                     }
                 });
 
-        // Persist stats quietly
-        try {
-            db.recordCoinTossResult(winnerId, winnerName, true, stakeMinor, nowMs);
-            db.recordCoinTossResult(loserId, loserName, false, -stakeMinor, nowMs);
-        } catch (IOException ex) {
-            plugin.getLogger().log(Level.WARNING, "Failed to record CoinToss stats", ex);
-        }
+        // Persist stats asynchronously on the DB lane (never synchronous fsync on main thread).
+        recordMatchStatsAsync(db, plugin, winnerId, winnerName, loserId, loserName, stakeMinor, nowMs)
+                .whenComplete((ignored, err) -> {
+                    if (err != null && plugin != null && plugin.isEnabled()) {
+                        plugin.getLogger().log(Level.WARNING, "Failed to record CoinToss stats", err);
+                    }
+                });
 
         String payoutSuffix = stakeMinor > 0L
                 ? " (+" + LoungeTexts.formatCoins(stakeMinor) + " 獲得！)"
@@ -816,17 +940,20 @@ public final class CoinTossManager implements Listener {
         }
         activeSolosByPlayer.clear();
 
-        long nowMs = System.currentTimeMillis();
-        for (ActiveDuel duel : activeDuelsByMatchId.values()) {
-            duel.visuals.despawn();
-            if (!duel.settled) {
-                duel.settled = true;
-                try {
-                    escrow.cancelAndReleaseBoth(duel.engine.matchId(), nowMs).get(5, TimeUnit.SECONDS);
-                } catch (Exception ex) {
-                    plugin.getLogger().log(Level.WARNING, "CoinToss shutdown escrow release timed out", ex);
-                }
+        // Never blanket-refund on shutdown: durable escrow recovery/settlement is owned by
+        // WagerEscrowCoordinator. Only despawn visuals, drop in-memory state, and release
+        // participation reservations that are not already in settlement.
+        for (ActiveDuel duel : List.copyOf(activeDuelsByMatchId.values())) {
+            if (duel.visuals != null) {
+                duel.visuals.despawn();
             }
+            if (!duel.settled) {
+                registryReleaseNonSettlement(duel.engine.challenger());
+                registryReleaseNonSettlement(duel.engine.opponent());
+            }
+        }
+        for (UUID pid : List.copyOf(lockingPlayers)) {
+            registryReleaseNonSettlement(pid);
         }
         activeDuelsByMatchId.clear();
         playerToMatchId.clear();
@@ -912,6 +1039,9 @@ public final class CoinTossManager implements Listener {
     }
 
     private void notifyParticipant(UUID playerId, String text, NamedTextColor color) {
+        if (Bukkit.getServer() == null) {
+            return;
+        }
         Player p = Bukkit.getPlayer(playerId);
         if (p != null && p.isOnline()) {
             LoungeTexts.send(p, text, color);

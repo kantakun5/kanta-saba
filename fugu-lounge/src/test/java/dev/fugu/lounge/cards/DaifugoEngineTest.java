@@ -186,4 +186,41 @@ class DaifugoEngineTest {
         PlayValidation vForbidden = forbiddenEngine.play(0, List.of(0));
         assertTrue(vForbidden.forbiddenFinish(), "Finishing on 8 must be forbidden when eightClear=true");
     }
+
+    @Test
+    void forfeitSeatIsWorstRankSkippedAndGameFinishesWithOneLeft() {
+        List<List<PlayingCard>> hands = List.of(
+                List.of(PlayingCard.parse("S3"), PlayingCard.parse("S9")),
+                List.of(PlayingCard.parse("H4"), PlayingCard.parse("H9")),
+                List.of(PlayingCard.parse("C5"), PlayingCard.parse("CA")));
+        DaifugoEngine engine = new DaifugoEngine(threeBots(), DaifugoRulesConfig.DEFAULT, hands, 0);
+        assertTrue(engine.eliminateOrForfeitSeat(2));
+        assertTrue(engine.isSeatForfeited(2));
+        assertEquals(0, engine.handSize(2));
+        assertEquals(2, engine.rankings().get(engine.rankings().size() - 1),
+                "forfeited seat is fixed at the worst rank");
+        assertFalse(engine.isFinished());
+
+        // Current-seat forfeit advances safely (field empty here)
+        assertTrue(engine.eliminateOrForfeitSeat(0));
+        assertTrue(engine.isFinished(), "one active seat left finishes the game");
+        assertEquals(1, engine.rankings().get(0));
+        assertEquals("大富豪", engine.rankTitle(1));
+        assertEquals("大貧民", engine.rankTitle(engine.rankings().get(2)));
+    }
+
+    @Test
+    void forfeitFieldLeaderFlowsField() {
+        List<List<PlayingCard>> hands = List.of(
+                List.of(PlayingCard.parse("S3"), PlayingCard.parse("S9")),
+                List.of(PlayingCard.parse("H4"), PlayingCard.parse("H9")),
+                List.of(PlayingCard.parse("C5"), PlayingCard.parse("CA")));
+        DaifugoEngine engine = new DaifugoEngine(threeBots(), DaifugoRulesConfig.DEFAULT, hands, 0);
+        engine.play(0, List.of(0)); // S3 played, seat1 to act
+        assertEquals(1, engine.currentSeat());
+        assertTrue(engine.eliminateOrForfeitSeat(0));
+        assertNull(engine.fieldComboType(), "field flows when its leader forfeits");
+        assertEquals(1, engine.currentSeat());
+        assertFalse(engine.isFinished());
+    }
 }

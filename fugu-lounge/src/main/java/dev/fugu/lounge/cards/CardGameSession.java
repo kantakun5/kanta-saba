@@ -75,6 +75,8 @@ public final class CardGameSession {
             new HoldemConfig(POKER_DEFAULT_SMALL_BLIND, POKER_DEFAULT_BIG_BLIND, POKER_DEFAULT_STARTING_CHIPS);
 
     private int[] pokerHandsWonBySeat = new int[0];
+    private final Map<Integer, Long> pokerCashOutPayoutsMinor = new HashMap<>();
+    private long pokerRemainingPoolMinor = 0L;
     private int lastCountedPokerHandNumber = 0;
     private int pokerHandOverTicks = POKER_HAND_OVER_TICKS;
 
@@ -297,6 +299,8 @@ public final class CardGameSession {
         this.speedEngine = null;
         this.holdemEngine = null;
         this.pokerHandsWonBySeat = new int[seats.size()];
+        this.pokerCashOutPayoutsMinor.clear();
+        this.pokerRemainingPoolMinor = (long) seats.size() * stakeMinor();
         this.lastCountedPokerHandNumber = 0;
         this.pokerHandOverTicks = POKER_HAND_OVER_TICKS;
         this.forfeitedSeats.clear();
@@ -460,6 +464,64 @@ public final class CardGameSession {
         return pokerHandsWonBySeat[seat];
     }
 
+    /**
+     * Personal poker cash-out during HAND_OVER ([G8-M43-06]): pays this seat
+     * floor(remainingPoolMinor * seatChips / remainingTotalChips) (BigInteger
+     * exact via the engine helper), keeps the fractional remainder in the
+     * remaining table pool, and removes the seat from the table for good.
+     * The recorded amount is final and survives any later disconnect.
+     *
+     * @return the fixed minor payout recorded for this seat
+     */
+    public long cashOutPokerSeat(int seat) {
+        if (holdemEngine == null || gameType != CardGameType.TEXAS_HOLDEM) {
+            throw new IllegalStateException("Not a poker session");
+        }
+        if (seat < 0 || seat >= seats.size() || isForfeited(seat)) {
+            throw new IllegalStateException("Seat " + seat + " cannot cash out");
+        }
+        TexasHoldemEngine eng = holdemEngine;
+        if (eng.phase() != TexasHoldemEngine.Phase.HAND_OVER) {
+            throw new IllegalStateException("Personal cash-out is only available during HAND_OVER");
+        }
+        long seatChips = Math.max(0L, eng.chips(seat));
+        long remainingChips = eng.remainingChipTotal();
+        long share = TexasHoldemEngine.proportionalShareMinor(pokerRemainingPoolMinor, seatChips, remainingChips);
+        eng.cashOutSeat(seat);
+        pokerCashOutPayoutsMinor.put(seat, share);
+        pokerRemainingPoolMinor -= share;
+        markForfeited(seat);
+        return share;
+    }
+
+    public long pokerCashOutPayoutMinor(int seat) {
+        return pokerCashOutPayoutsMinor.getOrDefault(seat, 0L);
+    }
+
+    public boolean isPokerCashedOut(int seat) {
+        return pokerCashOutPayoutsMinor.containsKey(seat);
+    }
+
+    public long pokerRemainingPoolMinor() {
+        return pokerRemainingPoolMinor;
+    }
+
+    public boolean hasPokerCashOuts() {
+        return !pokerCashOutPayoutsMinor.isEmpty();
+    }
+
+    private long pokerDistributablePool(long totalPool) {
+        return hasPokerCashOuts() ? pokerRemainingPoolMinor : totalPool;
+    }
+
+    private void mergePokerCashOuts(Map<UUID, Long> payouts) {
+        for (Map.Entry<Integer, Long> e : pokerCashOutPayoutsMinor.entrySet()) {
+            if (e.getKey() >= 0 && e.getKey() < seats.size()) {
+                payouts.put(seats.get(e.getKey()).id(), e.getValue());
+            }
+        }
+    }
+
     public long turnStartedMs() {
         return turnStartedMs;
     }
@@ -591,6 +653,22 @@ public final class CardGameSession {
             }
         }
         if (nonForfeitedSeats.isEmpty()) {
+            if (hasPokerCashOuts()) {
+                // All remaining seats left after personal cash-outs were fixed:
+                // pay the fixed cash-outs and split the remaining pool evenly
+                // among the non-cashed seats (total preserved exactly).
+                List<Integer> poolRecipients = new ArrayList<>();
+                for (int i = 0; i < n; i++) {
+                    if (!pokerCashOutPayoutsMinor.containsKey(i)) {
+                        poolRecipients.add(i);
+                    }
+                }
+                Map<UUID, Long> m = poolRecipients.isEmpty()
+                        ? singleWinnerPayouts(seats.size() - 1, 0L)
+                        : splitEvenlyAmong(poolRecipients, pokerRemainingPoolMinor);
+                mergePokerCashOuts(m);
+                return m;
+            }
             for (SeatPlayer sp : seats) {
                 payouts.put(sp.id(), stake);
             }
@@ -598,11 +676,32 @@ public final class CardGameSession {
         }
 
         if (forcedWinnerSeat >= 0 && forcedWinnerSeat < n && !isForfeited(forcedWinnerSeat)) {
-            return singleWinnerPayouts(forcedWinnerSeat, totalPool);
+            Map<UUID, Long> m = singleWinnerPayouts(forcedWinnerSeat, pokerDistributablePool(totalPool));
+            mergePokerCashOuts(m);
+            return m;
         }
 
         if (nonForfeitedSeats.size() == 1) {
-            return singleWinnerPayouts(nonForfeitedSeats.get(0), totalPool);
+            Map<UUID, Long> m = singleWinnerPayouts(nonForfeitedSeats.get(0), pokerDistributablePool(totalPool));
+            mergePokerCashOuts(m);
+            return m;
+        }
+
+        if (hasPokerCashOuts() && allHumansDisconnected()) {
+            // Everyone left after personal cash-outs were fixed: pay the fixed
+            // cash-outs and split the remaining pool evenly among the seats
+            // that never cashed out (exact total preservation).
+            List<Integer> poolRecipients = new ArrayList<>();
+            for (int i = 0; i < n; i++) {
+                if (!pokerCashOutPayoutsMinor.containsKey(i) && !forfeitedSeats.contains(i)) {
+                    poolRecipients.add(i);
+                }
+            }
+            if (!poolRecipients.isEmpty()) {
+                Map<UUID, Long> m = splitEvenlyAmong(poolRecipients, pokerRemainingPoolMinor);
+                mergePokerCashOuts(m);
+                return m;
+            }
         }
 
         if (gameType == CardGameType.TEXAS_HOLDEM && holdemEngine != null) {
@@ -610,10 +709,13 @@ public final class CardGameSession {
             for (int s : nonForfeitedSeats) {
                 totalChips += Math.max(0L, holdemEngine.chips(s));
             }
+            long distributable = pokerDistributablePool(totalPool);
             if (totalChips <= 0L) {
-                return splitEvenlyAmong(nonForfeitedSeats, totalPool);
+                Map<UUID, Long> m = splitEvenlyAmong(nonForfeitedSeats, distributable);
+                mergePokerCashOuts(m);
+                return m;
             }
-            BigInteger poolBig = BigInteger.valueOf(totalPool);
+            BigInteger poolBig = BigInteger.valueOf(distributable);
             BigInteger denomBig = BigInteger.valueOf(totalChips);
             long[] base = new long[n];
             BigInteger[] rems = new BigInteger[n];
@@ -626,7 +728,7 @@ public final class CardGameSession {
                 rems[s] = divRem[1];
                 assigned += base[s];
             }
-            long leftover = totalPool - assigned;
+            long leftover = distributable - assigned;
             if (leftover > 0L) {
                 List<Integer> order = new ArrayList<>(nonForfeitedSeats);
                 order.sort((a, b) -> {
@@ -640,6 +742,7 @@ public final class CardGameSession {
             for (int i = 0; i < n; i++) {
                 payouts.put(seats.get(i).id(), base[i]);
             }
+            mergePokerCashOuts(payouts);
             return payouts;
         }
 

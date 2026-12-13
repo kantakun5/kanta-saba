@@ -18,6 +18,10 @@ public final class SpeedEngine {
     public static final int HAND_SLOTS = 4;
     public static final int PERSONAL_DECK_SIZE = 17;
     public static final int SIDE_STACK_SIZE = 4;
+    /** After one side readies (せーの！), auto-flip if the other side stalls. */
+    public static final long FLIP_AUTO_MS = 5_000L;
+    /** Whole-match inactivity limit before a safe timeout finish. */
+    public static final long INACTIVITY_FINISH_MS = 90_000L;
 
     private final List<SeatPlayer> players;
     private final PlayingCard[][] handSlots = new PlayingCard[2][HAND_SLOTS];
@@ -29,7 +33,12 @@ public final class SpeedEngine {
     private final Random flipRng;
 
     private boolean finished = false;
+    private boolean draw = false;
     private int winnerSeat = -1;
+    private long actionVersion = 0L;
+    private long observedActionVersion = -1L;
+    private long lastActivityMs = Long.MIN_VALUE;
+    private long flipRequestedAtMs = -1L;
     private String lastEvent = "";
 
     public SpeedEngine(List<SeatPlayer> players, Random rng) {
@@ -97,6 +106,60 @@ public final class SpeedEngine {
 
     public int winnerSeat() {
         return winnerSeat;
+    }
+
+    public boolean isDraw() {
+        return draw;
+    }
+
+    /**
+     * Deterministic timer driver (B-228a [G8-M43-08]):
+     * one-sided flip readiness auto-flips after {@link #FLIP_AUTO_MS};
+     * {@link #INACTIVITY_FINISH_MS} without any successful play/flip safely
+     * finishes the match (fewer remaining cards wins, tie is a draw).
+     * The first call establishes the activity baseline.
+     */
+    public void tickTimers(long nowMs) {
+        if (finished) {
+            return;
+        }
+        if (lastActivityMs == Long.MIN_VALUE) {
+            lastActivityMs = nowMs;
+            observedActionVersion = actionVersion;
+        } else if (actionVersion != observedActionVersion) {
+            lastActivityMs = nowMs;
+            observedActionVersion = actionVersion;
+        }
+        boolean onlyOneReady = flipReady[0] ^ flipReady[1];
+        if (onlyOneReady) {
+            if (flipRequestedAtMs < 0L) {
+                flipRequestedAtMs = nowMs;
+            } else if (nowMs - flipRequestedAtMs >= FLIP_AUTO_MS) {
+                executeFlip();
+                flipRequestedAtMs = -1L;
+                lastActivityMs = nowMs;
+                observedActionVersion = actionVersion;
+                return;
+            }
+        } else {
+            flipRequestedAtMs = -1L;
+        }
+        if (nowMs - lastActivityMs >= INACTIVITY_FINISH_MS) {
+            int r0 = remainingCards(0);
+            int r1 = remainingCards(1);
+            finished = true;
+            if (r0 < r1) {
+                winnerSeat = 0;
+            } else if (r1 < r0) {
+                winnerSeat = 1;
+            } else {
+                winnerSeat = -1;
+                draw = true;
+            }
+            lastEvent = draw
+                    ? "90秒無操作タイムアウト（引分）"
+                    : players.get(winnerSeat).name() + " が90秒無操作タイムアウトにより勝利";
+        }
     }
 
     public String lastEvent() {
@@ -199,6 +262,7 @@ public final class SpeedEngine {
             return false;
         }
         PlayingCard card = handSlots[seat][handSlot];
+        actionVersion++;
         centerPiles.get(centerPileIndex).add(card);
         Deque<PlayingCard> deck = personalDecks.get(seat);
         handSlots[seat][handSlot] = deck.isEmpty() ? null : deck.removeFirst();
@@ -244,6 +308,8 @@ public final class SpeedEngine {
         }
         flipReady[0] = false;
         flipReady[1] = false;
+        flipRequestedAtMs = -1L;
+        actionVersion++;
         lastEvent = "せーの！新しい台札がめくられました";
     }
 

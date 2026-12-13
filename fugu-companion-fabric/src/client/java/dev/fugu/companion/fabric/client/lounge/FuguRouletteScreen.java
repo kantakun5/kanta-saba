@@ -1,6 +1,7 @@
 package dev.fugu.companion.fabric.client.lounge;
 
 import dev.fugu.companion.client.lounge.LoungeCardLayoutMath.Rect;
+import dev.fugu.companion.client.lounge.LoungeScreenCloseGuard;
 import dev.fugu.companion.client.lounge.RouletteAction;
 import dev.fugu.companion.client.lounge.RouletteClientState;
 import dev.fugu.companion.client.lounge.RouletteLayoutMath;
@@ -74,8 +75,7 @@ public final class FuguRouletteScreen extends Screen {
     private String lastSnapPhase = "BETTING";
     private int lastSoundBannerSeq;
     private long lastActionSentMs;
-    private boolean serverClosed;
-    private boolean closeNotified;
+    private final LoungeScreenCloseGuard closeGuard = new LoungeScreenCloseGuard();
     private boolean renderWarned;
 
     public FuguRouletteScreen(Screen parent) {
@@ -84,6 +84,7 @@ public final class FuguRouletteScreen extends Screen {
         this.snapshot = RouletteClientState.get().current();
         this.lastSnapAtMs = System.currentTimeMillis();
         if (this.snapshot != null) {
+            this.closeGuard.setGeneration(this.snapshot.statusBannerSeq());
             this.lastSnapElapsedTicks = this.snapshot.spinElapsedTicks();
             this.lastSnapPhase = this.snapshot.phase();
             this.lastSoundBannerSeq = this.snapshot.statusBannerSeq();
@@ -91,7 +92,15 @@ public final class FuguRouletteScreen extends Screen {
     }
 
     public void markServerClosed() {
-        this.serverClosed = true;
+        this.closeGuard.markServerClosed();
+    }
+
+    public boolean isServerClosed() {
+        return this.closeGuard.isServerClosed();
+    }
+
+    public LoungeScreenCloseGuard closeGuard() {
+        return this.closeGuard;
     }
 
     public RouletteSnapshot currentSnapshot() {
@@ -129,6 +138,7 @@ public final class FuguRouletteScreen extends Screen {
             this.lastSnapPhase = updated.phase();
         }
         this.snapshot = updated;
+        this.closeGuard.setGeneration(updated.statusBannerSeq());
         if (updated.statusBannerSeq() != lastSoundBannerSeq) {
             lastSoundBannerSeq = updated.statusBannerSeq();
             playEventSound(updated);
@@ -1461,12 +1471,30 @@ public final class FuguRouletteScreen extends Screen {
 
     @Override
     public void onClose() {
-        if (!serverClosed && !closeNotified && snapshot != null && snapshot.open() && !snapshot.installId().isEmpty()) {
-            closeNotified = true;
-            LoungeNetworking.sendRouletteAction(RouletteAction.close(snapshot.installId()));
-        }
+        notifyCloseOnce();
         if (minecraft != null) {
             minecraft.gui.setScreen(parent);
+        }
+    }
+
+    @Override
+    public void removed() {
+        notifyCloseOnce();
+        super.removed();
+    }
+
+    /**
+     * Sends the UI-unsubscribe {@code CLOSE} at most once for this screen instance, whether the
+     * close arrives via {@link #onClose()} (ESC / close button) or only via {@link #removed()}
+     * (death screen, screen switch, forced close). Server-initiated closes send nothing.
+     */
+    private void notifyCloseOnce() {
+        if (snapshot != null
+                && snapshot.open()
+                && !snapshot.installId().isEmpty()
+                && closeGuard.tryClaimCloseNotification()) {
+            LoungeNetworking.sendRouletteAction(
+                    RouletteAction.close(snapshot.installId(), closeGuard.generation()));
         }
     }
 

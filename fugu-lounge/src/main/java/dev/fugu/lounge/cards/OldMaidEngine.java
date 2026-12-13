@@ -27,6 +27,7 @@ public final class OldMaidEngine {
     private final List<SeatPlayer> players;
     private final List<List<PlayingCard>> hands;
     private final boolean[] finishedSeat;
+    private final boolean[] forfeitedSeat;
     private final List<Integer> finishOrder = new ArrayList<>();
 
     private int currentSeat = 0;
@@ -44,6 +45,7 @@ public final class OldMaidEngine {
         int n = players.size();
         this.hands = new ArrayList<>(n);
         this.finishedSeat = new boolean[n];
+        this.forfeitedSeat = new boolean[n];
         for (int i = 0; i < n; i++) {
             this.hands.add(new ArrayList<>());
         }
@@ -92,6 +94,66 @@ public final class OldMaidEngine {
         return finishedSeat[seat];
     }
 
+    public boolean isSeatForfeited(int seat) {
+        validateSeat(seat);
+        return forfeitedSeat[seat];
+    }
+
+    /**
+     * Mid-game forfeit ([G8-M43-07]): the seat's remaining cards (joker
+     * included) are dealt one by one to surviving neighbours in turn, with
+     * newly formed pairs discarded immediately and empty-handed recipients
+     * finished. The seat leaves the ring; one survivor left ends the game.
+     */
+    public boolean eliminateOrForfeitSeat(int seat) {
+        validateSeat(seat);
+        if (finished || forfeitedSeat[seat] || finishedSeat[seat]) {
+            return false;
+        }
+        forfeitedSeat[seat] = true;
+        int oldCurrent = currentSeat;
+        List<PlayingCard> remaining = new ArrayList<>(hands.get(seat));
+        hands.get(seat).clear();
+
+        int recipient = nextSurvivorSeatAfter(seat);
+        for (PlayingCard card : remaining) {
+            if (recipient < 0) {
+                break;
+            }
+            List<PlayingCard> recipientHand = hands.get(recipient);
+            recipientHand.add(card);
+            discardAllPairs(recipientHand);
+            if (recipientHand.isEmpty() && !finishedSeat[recipient]) {
+                finishedSeat[recipient] = true;
+                finishOrder.add(recipient);
+            }
+            recipient = nextSurvivorSeatAfter(recipient);
+        }
+        checkGameOver();
+        if (!finished && (finishedSeat[currentSeat] || forfeitedSeat[currentSeat])) {
+            int from = (oldCurrent == seat || finishedSeat[oldCurrent] || forfeitedSeat[oldCurrent])
+                    ? seat : oldCurrent;
+            int next = nextSurvivorSeatAfter(from == seat && oldCurrent != seat ? oldCurrent : seat);
+            if (oldCurrent != seat && !finishedSeat[oldCurrent] && !forfeitedSeat[oldCurrent]) {
+                currentSeat = oldCurrent;
+            } else if (next >= 0) {
+                currentSeat = next;
+            }
+        }
+        lastEvent = players.get(seat).name() + " が棄権しました";
+        return true;
+    }
+
+    private int nextSurvivorSeatAfter(int from) {
+        for (int step = 1; step <= players.size(); step++) {
+            int s = Math.floorMod(from + step, players.size());
+            if (!finishedSeat[s] && !forfeitedSeat[s]) {
+                return s;
+            }
+        }
+        return -1;
+    }
+
     public List<PlayingCard> hand(int seat) {
         validateSeat(seat);
         return Collections.unmodifiableList(hands.get(seat));
@@ -136,7 +198,7 @@ public final class OldMaidEngine {
     public void shuffleHand(int seat, Random rng) {
         validateSeat(seat);
         Objects.requireNonNull(rng, "rng");
-        if (finished || finishedSeat[seat]) {
+        if (finished || finishedSeat[seat] || forfeitedSeat[seat]) {
             return;
         }
         Collections.shuffle(hands.get(seat), rng);
@@ -250,7 +312,7 @@ public final class OldMaidEngine {
         int aliveCount = 0;
         int aliveSeat = -1;
         for (int i = 0; i < players.size(); i++) {
-            if (!finishedSeat[i]) {
+            if (!finishedSeat[i] && !forfeitedSeat[i]) {
                 aliveCount++;
                 aliveSeat = i;
             }
@@ -267,17 +329,13 @@ public final class OldMaidEngine {
     private int firstActiveSeatFrom(int start) {
         for (int step = 0; step < players.size(); step++) {
             int s = (start + step) % players.size();
-            if (!finishedSeat[s]) return s;
+            if (!finishedSeat[s] && !forfeitedSeat[s]) return s;
         }
         return -1;
     }
 
     private int nextActiveSeatAfter(int from) {
-        for (int step = 1; step <= players.size(); step++) {
-            int s = (from + step) % players.size();
-            if (!finishedSeat[s]) return s;
-        }
-        return -1;
+        return nextSurvivorSeatAfter(from);
     }
 
     private void validateSeat(int seat) {

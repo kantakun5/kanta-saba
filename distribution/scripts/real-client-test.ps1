@@ -21,10 +21,18 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+$PeerScenarioMap = @{
+  "jukebox-v2" = "jukebox-host"
+  "jukebox-menu" = "jukebox-host"
+  "lounge-lifegame-ui" = "lounge-lifegame-peer"
+}
+$PeerBotScenario = if ($PeerScenarioMap.ContainsKey($Scenario)) { $PeerScenarioMap[$Scenario] } else { "" }
+$HasPeerClient = -not [string]::IsNullOrWhiteSpace($PeerBotScenario)
+
 if (($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu" -or $Scenario -eq "jukebox-hud-customizer") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   $TimeoutSec = 300
 }
-if (($Scenario -eq "jukebox-sub-import" -or $Scenario -eq "jukebox-discover") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+if (($Scenario -eq "jukebox-sub-import" -or $Scenario -eq "jukebox-discover" -or $Scenario -eq "lounge-lifegame-ui") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   $TimeoutSec = 420
 }
 if (($Scenario -eq "boss-models" -or $Scenario -eq "fishing-ui" -or $Scenario -eq "raid-menu-ui" -or $Scenario -eq "cooking-ui") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
@@ -90,6 +98,10 @@ $script:ReportFound = $false
 $script:ReportPass = $false
 $script:ReportObj = $null
 $script:ReportError = $null
+$script:PeerReportFound = $false
+$script:PeerReportPass = $null
+$script:PeerReportObj = $null
+$script:PeerReportError = $null
 $script:Screenshots = @()
 $script:LogScan = @{
   total = 0
@@ -1069,7 +1081,7 @@ function Invoke-Cleanup {
   $propsMatch = $false
   $opsMatch = $false
   $botsToDeop = @($BotUser)
-  if (($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu") -and ($botsToDeop -notcontains "fugubot2")) {
+  if ($HasPeerClient -and ($botsToDeop -notcontains "fugubot2")) {
     $botsToDeop += "fugubot2"
   }
   try {
@@ -1145,6 +1157,26 @@ function Invoke-Cleanup {
   }
 }
 
+function Read-PeerReport {
+  if (-not $script:EvidenceDir -or -not (Test-Path -LiteralPath $script:EvidenceDir)) { return }
+  $peerReportPath = Join-Path $script:EvidenceDir "peer-report.json"
+  if (Test-Path -LiteralPath $peerReportPath) {
+    $script:PeerReportFound = $true
+    try {
+      $script:PeerReportObj = Get-Content -LiteralPath $peerReportPath -Raw -Encoding UTF8 | ConvertFrom-Json
+      $script:PeerReportPass = ($null -ne $script:PeerReportObj -and $script:PeerReportObj.pass -eq $true)
+      $script:PeerReportError = $null
+    } catch {
+      $script:PeerReportError = $_.Exception.Message
+      $script:PeerReportPass = $false
+    }
+  } elseif ($Scenario -eq "lounge-lifegame-ui") {
+    $script:PeerReportFound = $false
+    $script:PeerReportPass = $false
+    $script:PeerReportError = "missing peer-report.json"
+  }
+}
+
 function Write-SummaryJson([bool]$OverallPass) {
   if (-not $script:EvidenceDir -or -not (Test-Path -LiteralPath $script:EvidenceDir)) { return }
   $summaryPath = Join-Path $script:EvidenceDir "summary.json"
@@ -1165,6 +1197,10 @@ function Write-SummaryJson([bool]$OverallPass) {
     reportPass = $script:ReportPass
     reportError = $script:ReportError
     report = $script:ReportObj
+    peerReportFound = $script:PeerReportFound
+    peerReportPass = $script:PeerReportPass
+    peerReportError = $script:PeerReportError
+    peerReport = $script:PeerReportObj
     screenshotCount = @($script:Screenshots).Count
     screenshots = @($script:Screenshots)
     logOffset = $script:LogOffset
@@ -1477,7 +1513,7 @@ try {
     "time set noon",
     "weather clear"
   )
-  if ($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu") {
+  if ($HasPeerClient) {
     $prepCmds += "op fugubot2"
   }
   foreach ($cmd in $prepCmds) {
@@ -1493,7 +1529,7 @@ try {
   Write-Host "LOG offset=$($script:LogOffset)"
 
   $env:FUGU_BOT_OUT = $script:EvidenceDir
-  if ($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu") {
+  if ($HasPeerClient) {
     $launchSpec = Invoke-BuildClientBotLaunchSpec
     Write-BotOptions $HostBotRunDir -HostLowSpec
     $hostCombatProps = Join-Path $HostBotRunDir "config\fugu-companion\combat.properties"
@@ -1502,24 +1538,24 @@ try {
     }
     $hostOut = Join-Path $script:EvidenceDir "host-client.stdout.log"
     $hostErr = Join-Path $script:EvidenceDir "host-client.stderr.log"
-    $hostArgFile = New-ClientBotArgFile -Spec $launchSpec -ArgFilePath (Join-Path $script:EvidenceDir "clientbot-host.argfile") -BotScenario "jukebox-host" -BotOutDir $script:EvidenceDir -BotHost "127.0.0.1" -BotPort $script:ServerPort -BotUserName "fugubot2"
-    Write-Host "START host client java.exe @argfile scenario=jukebox-host bot=fugubot2"
+    $hostArgFile = New-ClientBotArgFile -Spec $launchSpec -ArgFilePath (Join-Path $script:EvidenceDir "clientbot-host.argfile") -BotScenario $PeerBotScenario -BotOutDir $script:EvidenceDir -BotHost "127.0.0.1" -BotPort $script:ServerPort -BotUserName "fugubot2"
+    Write-Host "START peer client java.exe @argfile scenario=$PeerBotScenario bot=fugubot2"
     $script:HostClientProc = Start-Process -FilePath $JavaExe -ArgumentList @("""@$hostArgFile""") -WorkingDirectory $HostBotRunDir -RedirectStandardOutput $hostOut -RedirectStandardError $hostErr -PassThru -WindowStyle Hidden
     $hostReadyFlag = Join-Path $script:EvidenceDir "host-ready.flag"
     $hostDeadline = (Get-Date).AddSeconds(90)
     while ((Get-Date) -lt $hostDeadline) {
       try { $script:HostClientProc.Refresh() } catch { }
       if ($script:HostClientProc.HasExited) {
-        throw "Host client fugubot2 exited early (code=$($script:HostClientProc.ExitCode))"
+        throw "Peer client fugubot2 ($PeerBotScenario) exited early (code=$($script:HostClientProc.ExitCode))"
       }
       if (Test-Path -LiteralPath $hostReadyFlag) {
-        Write-Host "HOST client ready ($hostReadyFlag)"
+        Write-Host "PEER client ready ($hostReadyFlag)"
         break
       }
       Start-Sleep -Seconds 1
     }
     if (-not (Test-Path -LiteralPath $hostReadyFlag)) {
-      throw "Timed out waiting for host client fugubot2 host-ready.flag"
+      throw "Timed out waiting for peer client fugubot2 ($PeerBotScenario) host-ready.flag"
     }
     $clientArgFile = New-ClientBotArgFile -Spec $launchSpec -ArgFilePath (Join-Path $script:EvidenceDir "clientbot-client.argfile") -BotScenario $Scenario -BotOutDir $script:EvidenceDir -BotHost "127.0.0.1" -BotPort $script:ServerPort -BotUserName $BotUser
     Write-Host "START client java.exe @argfile scenario=$Scenario bot=$BotUser"
@@ -1608,6 +1644,7 @@ try {
     $script:ReportError = "missing report.json"
   }
 
+  Read-PeerReport
   $script:Screenshots = @(Collect-Screenshots $script:EvidenceDir)
   $script:LogScan = Scan-ServerLogErrors -LogPath $latest -Offset $script:LogOffset -ExpectedHead $logHeadBeforeClient
   if ($RequireCompanion) {
@@ -1642,8 +1679,15 @@ try {
     if (-not (Test-Path -LiteralPath $doneFlag)) {
       try { Write-Utf8 $doneFlag "status=cleanup`n" } catch { }
     }
-    try { $script:HostClientProc.WaitForExit(5000) | Out-Null } catch { }
+    if ($Scenario -eq "lounge-lifegame-ui") {
+      $hostStopFlag = Join-Path $script:EvidenceDir "host-stop.flag"
+      if (-not (Test-Path -LiteralPath $hostStopFlag)) {
+        try { Write-Utf8 $hostStopFlag "status=cleanup`n" } catch { }
+      }
+    }
+    try { $script:HostClientProc.WaitForExit(8000) | Out-Null } catch { }
   }
+  Read-PeerReport
   try {
     Stop-ClientProcessTree
   } catch {
@@ -1677,7 +1721,14 @@ try {
   if ($script:Refused) {
     $script:ExitCode = 2
   } else {
-    $overallPass = (-not $script:FatalError) -and (-not $script:TimedOut) -and ($script:ClientExitCode -eq 0) -and $script:ReportPass -and ([int]$script:LogScan.fuguErrorCount -eq 0) -and $script:RestoreResult.restoreOk -and $script:CompanionGateVerified
+    $peerGateOk = if ($Scenario -eq "lounge-lifegame-ui") {
+      ($script:PeerReportFound -and ($script:PeerReportPass -eq $true))
+    } elseif ($script:PeerReportFound) {
+      ($script:PeerReportPass -eq $true)
+    } else {
+      $true
+    }
+    $overallPass = (-not $script:FatalError) -and (-not $script:TimedOut) -and ($script:ClientExitCode -eq 0) -and $script:ReportPass -and $peerGateOk -and ([int]$script:LogScan.fuguErrorCount -eq 0) -and $script:RestoreResult.restoreOk -and $script:CompanionGateVerified
     if ($overallPass) {
       $script:ExitCode = 0
     } else {
