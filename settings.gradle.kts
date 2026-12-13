@@ -64,4 +64,5 @@ include(
     "fugu-lounge",
     "fugu-fishing",
     "fugu-tv-core",
+    "fugu-map-core",
 )
