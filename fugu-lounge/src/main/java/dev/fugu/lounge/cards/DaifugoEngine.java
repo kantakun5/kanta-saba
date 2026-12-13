@@ -62,6 +62,7 @@ public final class DaifugoEngine {
     private final List<SeatPlayer> players;
     private final List<List<PlayingCard>> hands;
     private final boolean[] finishedSeat;
+    private final boolean[] forfeitedSeat;
     private final boolean[] passedThisTrick;
     private final List<Integer> normalFinishOrder = new ArrayList<>();
     private final List<Integer> foulFinishOrder = new ArrayList<>();
@@ -92,6 +93,7 @@ public final class DaifugoEngine {
             this.hands.add(new ArrayList<>());
         }
         this.finishedSeat = new boolean[n];
+        this.forfeitedSeat = new boolean[n];
         this.passedThisTrick = new boolean[n];
 
         List<PlayingCard> deck = new ArrayList<>(PlayingCard.standardDeck54());
@@ -125,6 +127,7 @@ public final class DaifugoEngine {
             this.hands.add(copy);
         }
         this.finishedSeat = new boolean[n];
+        this.forfeitedSeat = new boolean[n];
         this.passedThisTrick = new boolean[n];
         this.currentSeat = startingSeat;
         this.lastEvent = "大富豪開始！";
@@ -173,6 +176,50 @@ public final class DaifugoEngine {
     public boolean isSeatFinished(int seat) {
         validateSeat(seat);
         return finishedSeat[seat];
+    }
+
+    public boolean isSeatForfeited(int seat) {
+        validateSeat(seat);
+        return forfeitedSeat[seat];
+    }
+
+    /**
+     * Mid-game forfeit ([G8-M43-07]): hand discarded, seat fixed at the worst
+     * rank (foul order), permanently skipped. If it held the field, the trick
+     * flows; if it was acting, the forfeit counts as a pass for flow purposes.
+     */
+    public boolean eliminateOrForfeitSeat(int seat) {
+        validateSeat(seat);
+        if (finished || forfeitedSeat[seat] || finishedSeat[seat]) {
+            return false;
+        }
+        boolean wasCurrent = seat == currentSeat;
+        boolean wasFieldLeader = seat == lastPlayedSeat && fieldComboType != null;
+        forfeitedSeat[seat] = true;
+        finishedSeat[seat] = true;
+        foulFinishOrder.add(seat);
+        hands.get(seat).clear();
+        passedThisTrick[seat] = true;
+        lastEvent = players.get(seat).name() + " が棄権しました（最下位確定）";
+
+        if (checkMatchOver()) {
+            return true;
+        }
+        if (wasFieldLeader) {
+            clearField();
+            lastPlayedSeat = -1;
+            currentSeat = nextActiveSeat(seat);
+            lastEvent = players.get(seat).name() + " が棄権し、場が流れました";
+            return true;
+        }
+        if (wasCurrent) {
+            if (fieldComboType == null) {
+                currentSeat = nextActiveSeat(seat);
+            } else {
+                advanceTurnOrClear(seat);
+            }
+        }
+        return true;
     }
 
     public String lastEvent() {

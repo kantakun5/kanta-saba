@@ -5,6 +5,7 @@ import dev.fugu.companion.client.lounge.LoungeCardLayoutMath;
 import dev.fugu.companion.client.lounge.LoungeCardLayoutMath.LauncherLayout;
 import dev.fugu.companion.client.lounge.LoungeCardLayoutMath.Rect;
 import dev.fugu.companion.client.lounge.LoungeClientState;
+import dev.fugu.companion.client.lounge.LoungeScreenCloseGuard;
 import dev.fugu.companion.client.lounge.LoungeSnapshot;
 import dev.fugu.companion.client.lounge.LoungeSnapshot.LauncherView;
 import dev.fugu.companion.client.lounge.LoungeSnapshot.StatRow;
@@ -46,8 +47,7 @@ public final class FuguLoungeScreen extends Screen {
     private LoungeSnapshot snapshot;
     private LauncherLayout layout;
     private String localTab = "PLAY";
-    private boolean serverClosed;
-    private boolean closeNotified;
+    private final LoungeScreenCloseGuard closeGuard = new LoungeScreenCloseGuard();
     private boolean renderWarned;
     private long pickupConfirmUntilMs;
     private long pickupConfirmArmedAtMs;
@@ -56,13 +56,24 @@ public final class FuguLoungeScreen extends Screen {
         super(Component.literal("ラウンジ"));
         this.parent = parent;
         this.snapshot = LoungeClientState.get().current();
-        if (this.snapshot != null && !this.snapshot.activeTab().isBlank()) {
-            this.localTab = normalizeTab(this.snapshot.activeTab());
+        if (this.snapshot != null) {
+            this.closeGuard.setGeneration(this.snapshot.statusBannerSeq());
+            if (!this.snapshot.activeTab().isBlank()) {
+                this.localTab = normalizeTab(this.snapshot.activeTab());
+            }
         }
     }
 
     public void markServerClosed() {
-        this.serverClosed = true;
+        this.closeGuard.markServerClosed();
+    }
+
+    public boolean isServerClosed() {
+        return this.closeGuard.isServerClosed();
+    }
+
+    public LoungeScreenCloseGuard closeGuard() {
+        return this.closeGuard;
     }
 
     public LoungeSnapshot currentSnapshot() {
@@ -74,6 +85,7 @@ public final class FuguLoungeScreen extends Screen {
             return;
         }
         this.snapshot = updated;
+        this.closeGuard.setGeneration(updated.statusBannerSeq());
         if (!updated.activeTab().isBlank()) {
             this.localTab = normalizeTab(updated.activeTab());
         }
@@ -989,12 +1001,30 @@ public final class FuguLoungeScreen extends Screen {
 
     @Override
     public void onClose() {
-        if (!serverClosed && !closeNotified && snapshot != null && snapshot.open() && !snapshot.installId().isEmpty()) {
-            closeNotified = true;
-            LoungeNetworking.sendAction(LoungeAction.close(snapshot.installId()));
-        }
+        notifyCloseOnce();
         if (minecraft != null) {
             minecraft.gui.setScreen(parent);
+        }
+    }
+
+    @Override
+    public void removed() {
+        notifyCloseOnce();
+        super.removed();
+    }
+
+    /**
+     * Sends the UI-unsubscribe {@code CLOSE} at most once for this screen instance, whether the
+     * close arrives via {@link #onClose()} (ESC / close button) or only via {@link #removed()}
+     * (death screen, screen switch, forced close). Server-initiated closes send nothing.
+     */
+    private void notifyCloseOnce() {
+        if (snapshot != null
+                && snapshot.open()
+                && !snapshot.installId().isEmpty()
+                && closeGuard.tryClaimCloseNotification()) {
+            LoungeNetworking.sendAction(
+                    LoungeAction.close(snapshot.installId(), closeGuard.generation()));
         }
     }
 

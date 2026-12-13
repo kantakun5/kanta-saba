@@ -19,7 +19,7 @@ commands:
       - poker
       - daifugo
       - roulette
-      - blackjack
+      - bj3d
     usage: /lounge [menu|classic|buy|play|card|poker|roulette|blackjack|cointoss|chinchiro|stats|ranking|remove|admin give|help]
     permission: fugu.lounge.use
     permission-message: 権限がありません
@@ -28,7 +28,6 @@ commands:
     aliases:
       - ct
       - toss
-      - coinflip
     usage: /cointoss [<相手> [賭け金] [表|裏] [1|3] | accept | decline | cancel | solo]
     permission: fugu.lounge.use
     permission-message: 権限がありません

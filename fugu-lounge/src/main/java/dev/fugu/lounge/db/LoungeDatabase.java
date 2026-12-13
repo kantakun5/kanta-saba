@@ -27,6 +27,13 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Stream;
 
@@ -36,7 +43,8 @@ import java.util.stream.Stream;
  * and 10-generation VACUUM INTO startup backup rotation.
  */
 public final class LoungeDatabase implements AutoCloseable {
-    public static final int SCHEMA_VERSION = 1;
+    public static final int SCHEMA_VERSION = 2;
+    public static final int SCHEMA_VERSION_V1 = 1;
     public static final int DEFAULT_BACKUP_GENERATIONS = 10;
 
     private static final DateTimeFormatter BACKUP_TS_FMT =
@@ -99,7 +107,11 @@ public final class LoungeDatabase implements AutoCloseable {
           cointoss_net_minor INTEGER NOT NULL DEFAULT 0,
           chinchiro_games INTEGER NOT NULL DEFAULT 0,
           chinchiro_wins INTEGER NOT NULL DEFAULT 0,
-          chinchiro_net_minor INTEGER NOT NULL DEFAULT 0)
+          chinchiro_net_minor INTEGER NOT NULL DEFAULT 0,
+          lifegame_games INTEGER NOT NULL DEFAULT 0,
+          lifegame_wins INTEGER NOT NULL DEFAULT 0,
+          lifegame_best_asset INTEGER NOT NULL DEFAULT 0,
+          lifegame_net_minor INTEGER NOT NULL DEFAULT 0)
         """,
         "CREATE INDEX lounge_stats_billiards ON lounge_stats(billiards_wins DESC, billiards_games ASC)",
         "CREATE INDEX lounge_stats_darts_cu ON lounge_stats(darts_best_countup DESC, darts_wins DESC)",
@@ -137,7 +149,74 @@ public final class LoungeDatabase implements AutoCloseable {
           next_retry_ms INTEGER NOT NULL,
           created_at_ms INTEGER NOT NULL)
         """,
-        "CREATE INDEX lounge_pending_retry ON lounge_pending_ops(next_retry_ms ASC)"
+        "CREATE INDEX lounge_pending_retry ON lounge_pending_ops(next_retry_ms ASC)",
+        "CREATE INDEX IF NOT EXISTS lounge_stats_cointoss ON lounge_stats(cointoss_wins DESC, cointoss_games ASC)",
+        "CREATE INDEX IF NOT EXISTS lounge_stats_chinchiro ON lounge_stats(chinchiro_wins DESC, chinchiro_games ASC)",
+        "CREATE INDEX IF NOT EXISTS lounge_stats_lifegame ON lounge_stats(lifegame_wins DESC, lifegame_games ASC)",
+        """
+        CREATE TABLE IF NOT EXISTS lounge_wager_tx(
+          tx_id TEXT PRIMARY KEY,
+          match_id TEXT NOT NULL,
+          player_uuid TEXT NOT NULL,
+          opponent_uuid TEXT NOT NULL,
+          kind TEXT NOT NULL,
+          currency_id TEXT NOT NULL DEFAULT 'fugu_coin',
+          amount_minor INTEGER NOT NULL DEFAULT 0,
+          hold_op_id TEXT NOT NULL DEFAULT '',
+          hold_step TEXT NOT NULL DEFAULT '',
+          idempotency_key TEXT NOT NULL DEFAULT '',
+          state TEXT NOT NULL,
+          payload TEXT NOT NULL DEFAULT '',
+          attempts INTEGER NOT NULL DEFAULT 0,
+          next_retry_ms INTEGER NOT NULL DEFAULT 0,
+          created_at_ms INTEGER NOT NULL,
+          updated_at_ms INTEGER NOT NULL)
+        """,
+        "CREATE INDEX IF NOT EXISTS lounge_wager_tx_match ON lounge_wager_tx(match_id, created_at_ms ASC)",
+        "CREATE INDEX IF NOT EXISTS lounge_wager_tx_player ON lounge_wager_tx(player_uuid, state)",
+        "CREATE INDEX IF NOT EXISTS lounge_wager_tx_state ON lounge_wager_tx(state, next_retry_ms ASC)",
+        "CREATE INDEX IF NOT EXISTS lounge_wager_tx_hold ON lounge_wager_tx(hold_op_id)",
+        """
+        CREATE TABLE IF NOT EXISTS lounge_wager_legs(
+          leg_id TEXT PRIMARY KEY,
+          tx_id TEXT NOT NULL,
+          match_id TEXT NOT NULL,
+          player_uuid TEXT NOT NULL,
+          opponent_uuid TEXT NOT NULL,
+          leg_kind TEXT NOT NULL,
+          amount_minor INTEGER NOT NULL DEFAULT 0,
+          hold_op_id TEXT NOT NULL DEFAULT '',
+          depends_on_hold_op_id TEXT NOT NULL DEFAULT '',
+          depends_on_leg_id TEXT NOT NULL DEFAULT '',
+          idempotency_key TEXT NOT NULL DEFAULT '',
+          step TEXT NOT NULL DEFAULT '',
+          state TEXT NOT NULL,
+          payload TEXT NOT NULL DEFAULT '',
+          attempts INTEGER NOT NULL DEFAULT 0,
+          next_retry_ms INTEGER NOT NULL DEFAULT 0,
+          created_at_ms INTEGER NOT NULL,
+          updated_at_ms INTEGER NOT NULL)
+        """,
+        "CREATE INDEX IF NOT EXISTS lounge_wager_legs_tx ON lounge_wager_legs(tx_id, created_at_ms ASC)",
+        "CREATE INDEX IF NOT EXISTS lounge_wager_legs_match ON lounge_wager_legs(match_id, state)",
+        "CREATE INDEX IF NOT EXISTS lounge_wager_legs_state ON lounge_wager_legs(state, next_retry_ms ASC)",
+        """
+        CREATE TABLE IF NOT EXISTS lounge_claims(
+          claim_id TEXT PRIMARY KEY,
+          op_id TEXT NOT NULL UNIQUE,
+          player_uuid TEXT NOT NULL,
+          lounge_type TEXT NOT NULL DEFAULT '',
+          source_kind TEXT NOT NULL,
+          state TEXT NOT NULL,
+          amount_minor INTEGER NOT NULL DEFAULT 0,
+          payload TEXT NOT NULL DEFAULT '',
+          attempts INTEGER NOT NULL DEFAULT 0,
+          next_retry_ms INTEGER NOT NULL DEFAULT 0,
+          created_at_ms INTEGER NOT NULL,
+          updated_at_ms INTEGER NOT NULL)
+        """,
+        "CREATE INDEX IF NOT EXISTS lounge_claims_player ON lounge_claims(player_uuid, state, created_at_ms ASC)",
+        "CREATE INDEX IF NOT EXISTS lounge_claims_state ON lounge_claims(state, next_retry_ms ASC)"
     };
 
     public record InstallationRecord(
@@ -198,7 +277,17 @@ public final class LoungeDatabase implements AutoCloseable {
             int blackjackHands,
             int blackjackWins,
             int blackjackNaturals,
-            long blackjackNetMinor) {
+            long blackjackNetMinor,
+            int cointossGames,
+            int cointossWins,
+            long cointossNetMinor,
+            int chinchiroGames,
+            int chinchiroWins,
+            long chinchiroNetMinor,
+            int lifegameGames,
+            int lifegameWins,
+            long lifegameBestAsset,
+            long lifegameNetMinor) {
         public StatsRecord(
                 UUID playerUuid,
                 String playerName,
@@ -258,6 +347,16 @@ public final class LoungeDatabase implements AutoCloseable {
                     0,
                     0,
                     0,
+                    0L,
+                    0,
+                    0,
+                    0L,
+                    0,
+                    0,
+                    0L,
+                    0,
+                    0,
+                    0L,
                     0L);
         }
         public StatsRecord(
@@ -387,6 +486,150 @@ public final class LoungeDatabase implements AutoCloseable {
         }
     }
 
+    /** Durable wager transaction states (B-228a §2.4 Write-Ahead contract). */
+    public enum WagerTxState {
+        INTENT,
+        HELD,
+        SETTLEMENT_DECIDED,
+        CAPTURED,
+        PAYOUT_PENDING,
+        SETTLED,
+        RELEASE_PENDING,
+        RELEASED,
+        QUARANTINED;
+
+        public boolean isTerminal() {
+            return this == SETTLED || this == RELEASED;
+        }
+    }
+
+    /** One durable wager transaction ({@code lounge_wager_tx} row): a single hold or a settlement decision. */
+    public record WagerTxRecord(
+            String txId,
+            UUID matchId,
+            UUID playerUuid,
+            UUID opponentUuid,
+            String kind,
+            String currencyId,
+            long amountMinor,
+            String holdOpId,
+            String holdStep,
+            String idempotencyKey,
+            WagerTxState state,
+            String payload,
+            int attempts,
+            long nextRetryMs,
+            long createdAtMs,
+            long updatedAtMs) {
+        public WagerTxRecord {
+            txId = Objects.requireNonNull(txId, "txId");
+            matchId = Objects.requireNonNull(matchId, "matchId");
+            playerUuid = Objects.requireNonNull(playerUuid, "playerUuid");
+            opponentUuid = opponentUuid == null ? new UUID(0L, 0L) : opponentUuid;
+            kind = kind == null || kind.isBlank() ? "HOLD" : kind.trim();
+            currencyId = currencyId == null || currencyId.isBlank() ? "fugu_coin" : currencyId.trim();
+            holdOpId = holdOpId == null ? "" : holdOpId;
+            holdStep = holdStep == null ? "" : holdStep;
+            idempotencyKey = idempotencyKey == null ? "" : idempotencyKey;
+            state = Objects.requireNonNull(state, "state");
+            payload = payload == null ? "" : payload;
+        }
+    }
+
+    /** Durable settlement-leg states ({@code lounge_wager_legs} row). */
+    public enum WagerLegState {
+        INTENT,
+        PAYOUT_PENDING,
+        CAPTURED,
+        SETTLED,
+        RELEASE_PENDING,
+        RELEASED;
+
+        public boolean isTerminal() {
+            return this == SETTLED || this == RELEASED || this == CAPTURED;
+        }
+    }
+
+    /** One durable settlement leg: a capture, a release, or an escrow-funded transfer slice. */
+    public record WagerLegRecord(
+            String legId,
+            String txId,
+            UUID matchId,
+            UUID playerUuid,
+            UUID opponentUuid,
+            String legKind,
+            long amountMinor,
+            String holdOpId,
+            String dependsOnHoldOpId,
+            String dependsOnLegId,
+            String idempotencyKey,
+            String step,
+            WagerLegState state,
+            String payload,
+            int attempts,
+            long nextRetryMs,
+            long createdAtMs,
+            long updatedAtMs) {
+        public WagerLegRecord {
+            legId = Objects.requireNonNull(legId, "legId");
+            txId = Objects.requireNonNull(txId, "txId");
+            matchId = Objects.requireNonNull(matchId, "matchId");
+            playerUuid = Objects.requireNonNull(playerUuid, "playerUuid");
+            opponentUuid = opponentUuid == null ? new UUID(0L, 0L) : opponentUuid;
+            legKind = Objects.requireNonNull(legKind, "legKind");
+            holdOpId = holdOpId == null ? "" : holdOpId;
+            dependsOnHoldOpId = dependsOnHoldOpId == null ? "" : dependsOnHoldOpId;
+            dependsOnLegId = dependsOnLegId == null ? "" : dependsOnLegId;
+            idempotencyKey = idempotencyKey == null ? "" : idempotencyKey;
+            step = step == null ? "" : step;
+            state = Objects.requireNonNull(state, "state");
+            payload = payload == null ? "" : payload;
+        }
+    }
+
+    /** Furniture purchase / pickup claim states ({@code lounge_claims} row). */
+    public enum ClaimState {
+        INTENT,
+        ENTITLED,
+        DELIVERING,
+        DELIVERED,
+        REFUND_PENDING,
+        REFUNDED;
+
+        public boolean isTerminal() {
+            return this == DELIVERED || this == REFUNDED;
+        }
+    }
+
+    public enum ClaimSourceKind {
+        PURCHASE,
+        PICKUP
+    }
+
+    /** Idempotent furniture claim (受取権): exactly one of ENTITLED-delivery or REFUNDED may follow a charge. */
+    public record ClaimRecord(
+            String claimId,
+            UUID opId,
+            UUID playerUuid,
+            LoungeType loungeType,
+            ClaimSourceKind sourceKind,
+            ClaimState state,
+            long amountMinor,
+            String payload,
+            int attempts,
+            long nextRetryMs,
+            long createdAtMs,
+            long updatedAtMs) {
+        public ClaimRecord {
+            claimId = Objects.requireNonNull(claimId, "claimId");
+            opId = Objects.requireNonNull(opId, "opId");
+            playerUuid = Objects.requireNonNull(playerUuid, "playerUuid");
+            sourceKind = Objects.requireNonNull(sourceKind, "sourceKind");
+            state = Objects.requireNonNull(state, "state");
+            payload = payload == null ? "" : payload;
+        }
+    }
+
     @FunctionalInterface
     private interface SqlWork<T> {
         T run(Connection conn) throws SQLException;
@@ -394,7 +637,138 @@ public final class LoungeDatabase implements AutoCloseable {
 
     private final Path dbFile;
     private final Connection connection;
-    private boolean closed;
+    private final ExecutorService dbExecutor = Executors.newSingleThreadExecutor(dbThreadFactory());
+    private volatile boolean closed;
+    private volatile boolean acceptingFinancialOps;
+    private volatile boolean startupRecoveryComplete;
+    private volatile boolean dbFailed;
+    private volatile String dbFailureReason = "";
+
+    private static ThreadFactory dbThreadFactory() {
+        return runnable -> {
+            Thread thread = new Thread(runnable, "fugu-lounge-db");
+            thread.setDaemon(true);
+            return thread;
+        };
+    }
+
+    /** Financial gate: closed on DB failure / shutdown / before startup recovery completes. */
+    public boolean isAcceptingFinancialOps() {
+        return acceptingFinancialOps && !closed && !dbFailed;
+    }
+
+    public void setAcceptingFinancialOps(boolean accepting) {
+        if (accepting) {
+            openFinancialGate();
+        } else {
+            closeFinancialGate();
+        }
+    }
+
+    public void openFinancialGate() {
+        if (!closed && !dbFailed && startupRecoveryComplete) {
+            acceptingFinancialOps = true;
+        }
+    }
+
+    public void closeFinancialGate() {
+        acceptingFinancialOps = false;
+    }
+
+    public boolean isStartupRecoveryComplete() {
+        return startupRecoveryComplete;
+    }
+
+    /** Marks migration + recorded-state recovery complete and (re)opens the financial gate. */
+    public void completeStartupRecovery() {
+        startupRecoveryComplete = true;
+        openFinancialGate();
+    }
+
+    public boolean isDbFailed() {
+        return dbFailed;
+    }
+
+    public String dbFailureReason() {
+        return dbFailureReason;
+    }
+
+    /** Closes the financial gate permanently for this instance (DB failure). Reason must not contain secrets. */
+    public void markDbFailure(String reason) {
+        dbFailed = true;
+        acceptingFinancialOps = false;
+        dbFailureReason = reason == null ? "" : reason;
+    }
+
+    /** Runs work on the single dedicated DB thread (WAL + synchronous=FULL preserved). */
+    @FunctionalInterface
+    public interface IoSupplier<T> {
+        T get() throws IOException;
+    }
+
+    @FunctionalInterface
+    public interface IoRunnable {
+        void run() throws IOException;
+    }
+
+    public <T> CompletableFuture<T> callAsync(IoSupplier<T> work) {
+        Objects.requireNonNull(work, "work");
+        if (closed) {
+            return CompletableFuture.failedFuture(new IOException("lounge db is closed"));
+        }
+        try {
+            return CompletableFuture.supplyAsync(() -> {
+                try {
+                    return work.get();
+                } catch (IOException ex) {
+                    throw new CompletionException(ex);
+                }
+            }, dbExecutor);
+        } catch (RejectedExecutionException ex) {
+            return CompletableFuture.failedFuture(new IOException("lounge db executor is shut down", ex));
+        }
+    }
+
+    public CompletableFuture<Void> runAsync(IoRunnable work) {
+        Objects.requireNonNull(work, "work");
+        return callAsync(() -> {
+            work.run();
+            return null;
+        });
+    }
+
+    public CompletableFuture<Void> insertInstallationAsync(InstallationRecord rec) {
+        return runAsync(() -> insertInstallation(rec));
+    }
+
+    public CompletableFuture<Boolean> deleteInstallationAsync(String id) {
+        return callAsync(() -> deleteInstallation(id));
+    }
+
+    public CompletableFuture<Void> recordLifeGameResultAsync(
+            UUID playerUuid, String playerName, boolean won, long bestAsset, long netDeltaMinor, long nowMs) {
+        return runAsync(() -> recordLifeGameResult(playerUuid, playerName, won, bestAsset, netDeltaMinor, nowMs));
+    }
+
+    /** {@code PRAGMA synchronous} on this connection: 2 == FULL (never NORMAL). */
+    public int synchronousMode() throws IOException {
+        return inRead(conn -> {
+            try (Statement st = conn.createStatement();
+                    ResultSet rs = st.executeQuery("PRAGMA synchronous")) {
+                return rs.next() ? rs.getInt(1) : -1;
+            }
+        });
+    }
+
+    /** {@code PRAGMA journal_mode} on this connection: expected {@code wal}. */
+    public String journalMode() throws IOException {
+        return inRead(conn -> {
+            try (Statement st = conn.createStatement();
+                    ResultSet rs = st.executeQuery("PRAGMA journal_mode")) {
+                return rs.next() ? rs.getString(1) : "";
+            }
+        });
+    }
 
     public LoungeDatabase(Path dbFile) throws IOException {
         this(dbFile, DEFAULT_BACKUP_GENERATIONS);
@@ -447,28 +821,35 @@ public final class LoungeDatabase implements AutoCloseable {
                     throw new IOException("existing lounge db has uninitialized schema (user_version=0)");
                 }
                 createSchemaLatest(conn);
-            } else if (version != SCHEMA_VERSION) {
-                throw new IOException("unsupported lounge db schema version: " + version);
-            } else {
+            } else if (version == SCHEMA_VERSION_V1 || version == SCHEMA_VERSION) {
+                // Lossless in-place migration v1 -> v2 (idempotent CREATE IF NOT EXISTS / ADD COLUMN).
                 ensureCardStatsColumns(conn);
                 ensureRouletteSchema(conn);
                 ensureBlackjackSchema(conn);
+                ensureLane0ASchema(conn);
+            } else {
+                throw new IOException("unsupported lounge db schema version: " + version);
             }
             if (!integrityCheckConn(conn)) {
                 throw new IOException("lounge db integrity check failed: " + this.dbFile);
             }
             this.connection = conn;
+            // Financial gate stays CLOSED after construction: it opens only via
+            // completeStartupRecovery() once recorded-state recovery (WagerEscrowCoordinator)
+            // has confirmed every open-hold query. acceptingFinancialOps defaults to false.
             if (existedBefore && backupGenerations > 0) {
                 rotateStartupBackup(backupGenerations);
             }
         } catch (IOException ex) {
             closeQuietly(conn);
+            dbExecutor.shutdownNow();
             if (!existedBefore) {
                 deleteDbFiles(this.dbFile);
             }
             throw ex;
         } catch (SQLException | RuntimeException ex) {
             closeQuietly(conn);
+            dbExecutor.shutdownNow();
             if (!existedBefore) {
                 deleteDbFiles(this.dbFile);
             }
@@ -674,6 +1055,30 @@ public final class LoungeDatabase implements AutoCloseable {
             String sql = "SELECT * FROM lounge_stats WHERE player_uuid = ?";
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
                 ps.setString(1, playerUuid.toString());
+                try (ResultSet rs = ps.executeQuery()) {
+                    return rs.next() ? Optional.of(readStats(rs)) : Optional.empty();
+                }
+            }
+        });
+    }
+
+    /**
+     * Read-only case-insensitive name lookup (replaces {@code Bukkit.getOfflinePlayer(String)}
+     * UUID minting in {@code /lounge stats} / {@code admin list}). Returns the most recently
+     * updated row for the name, or empty when no stats exist under it.
+     */
+    public Optional<StatsRecord> findStatsByName(String playerName) throws IOException {
+        if (playerName == null || playerName.isBlank()) {
+            return Optional.empty();
+        }
+        return inRead(conn -> {
+            String sql = """
+                    SELECT * FROM lounge_stats
+                    WHERE LOWER(player_name) = LOWER(?)
+                    ORDER BY updated_at_ms DESC LIMIT 1
+                    """;
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, playerName);
                 try (ResultSet rs = ps.executeQuery()) {
                     return rs.next() ? Optional.of(readStats(rs)) : Optional.empty();
                 }
@@ -1131,6 +1536,97 @@ public final class LoungeDatabase implements AutoCloseable {
         });
     }
 
+    public void recordLifeGameResult(
+            UUID playerUuid,
+            String playerName,
+            boolean won,
+            long bestAssetMinor,
+            long netDeltaMinor,
+            long nowMs) throws IOException {
+        Objects.requireNonNull(playerUuid, "playerUuid");
+        String safeName = playerName == null || playerName.isBlank() ? playerUuid.toString() : playerName;
+        int winsDelta = won ? 1 : 0;
+        long safeBest = Math.max(0L, bestAssetMinor);
+        inWriteTransaction(conn -> {
+            String sql = """
+                    INSERT INTO lounge_stats(
+                      player_uuid, player_name, lifegame_games, lifegame_wins,
+                      lifegame_best_asset, lifegame_net_minor, wager_net_minor, updated_at_ms)
+                    VALUES (?, ?, 1, ?, ?, ?, ?, ?)
+                    ON CONFLICT(player_uuid) DO UPDATE SET
+                      player_name = excluded.player_name,
+                      lifegame_games = lounge_stats.lifegame_games + 1,
+                      lifegame_wins = lounge_stats.lifegame_wins + excluded.lifegame_wins,
+                      lifegame_best_asset = MAX(lounge_stats.lifegame_best_asset, excluded.lifegame_best_asset),
+                      lifegame_net_minor = lounge_stats.lifegame_net_minor + excluded.lifegame_net_minor,
+                      wager_net_minor = lounge_stats.wager_net_minor + excluded.wager_net_minor,
+                      updated_at_ms = excluded.updated_at_ms
+                    """;
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, playerUuid.toString());
+                ps.setString(2, safeName);
+                ps.setInt(3, winsDelta);
+                ps.setLong(4, safeBest);
+                ps.setLong(5, netDeltaMinor);
+                ps.setLong(6, netDeltaMinor);
+                ps.setLong(7, nowMs);
+                ps.executeUpdate();
+            }
+            return null;
+        });
+    }
+
+    public List<StatsRecord> topByCoinTossWins(int limit) throws IOException {
+        int clamped = Math.max(1, Math.min(100, limit));
+        return inRead(conn -> {
+            String sql = "SELECT * FROM lounge_stats WHERE cointoss_games > 0 ORDER BY cointoss_wins DESC, cointoss_games ASC LIMIT ?";
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setInt(1, clamped);
+                try (ResultSet rs = ps.executeQuery()) {
+                    List<StatsRecord> out = new ArrayList<>();
+                    while (rs.next()) {
+                        out.add(readStats(rs));
+                    }
+                    return List.copyOf(out);
+                }
+            }
+        });
+    }
+
+    public List<StatsRecord> topByChinchiroWins(int limit) throws IOException {
+        int clamped = Math.max(1, Math.min(100, limit));
+        return inRead(conn -> {
+            String sql = "SELECT * FROM lounge_stats WHERE chinchiro_games > 0 ORDER BY chinchiro_wins DESC, chinchiro_games ASC LIMIT ?";
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setInt(1, clamped);
+                try (ResultSet rs = ps.executeQuery()) {
+                    List<StatsRecord> out = new ArrayList<>();
+                    while (rs.next()) {
+                        out.add(readStats(rs));
+                    }
+                    return List.copyOf(out);
+                }
+            }
+        });
+    }
+
+    public List<StatsRecord> topByLifeGameWins(int limit) throws IOException {
+        int clamped = Math.max(1, Math.min(100, limit));
+        return inRead(conn -> {
+            String sql = "SELECT * FROM lounge_stats WHERE lifegame_games > 0 ORDER BY lifegame_wins DESC, lifegame_games ASC LIMIT ?";
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setInt(1, clamped);
+                try (ResultSet rs = ps.executeQuery()) {
+                    List<StatsRecord> out = new ArrayList<>();
+                    while (rs.next()) {
+                        out.add(readStats(rs));
+                    }
+                    return List.copyOf(out);
+                }
+            }
+        });
+    }
+
     public List<StatsRecord> topByBlackjackWins(int limit) throws IOException {
         int clamped = Math.max(1, Math.min(100, limit));
         return inRead(conn -> {
@@ -1184,6 +1680,557 @@ public final class LoungeDatabase implements AutoCloseable {
                 ps.executeUpdate();
             }
             return null;
+        });
+    }
+
+    // ---- Wager Tx / Legs (B-228a Write-Ahead durable state) ----
+
+    public void upsertWagerTx(WagerTxRecord rec) throws IOException {
+        Objects.requireNonNull(rec, "rec");
+        inWriteTransaction(conn -> {
+            String sql = """
+                    INSERT INTO lounge_wager_tx(
+                      tx_id, match_id, player_uuid, opponent_uuid, kind, currency_id, amount_minor,
+                      hold_op_id, hold_step, idempotency_key, state, payload, attempts, next_retry_ms,
+                      created_at_ms, updated_at_ms)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(tx_id) DO UPDATE SET
+                      match_id = excluded.match_id,
+                      player_uuid = excluded.player_uuid,
+                      opponent_uuid = excluded.opponent_uuid,
+                      kind = excluded.kind,
+                      currency_id = excluded.currency_id,
+                      amount_minor = excluded.amount_minor,
+                      hold_op_id = CASE WHEN excluded.hold_op_id <> '' THEN excluded.hold_op_id ELSE lounge_wager_tx.hold_op_id END,
+                      hold_step = excluded.hold_step,
+                      idempotency_key = excluded.idempotency_key,
+                      state = excluded.state,
+                      payload = excluded.payload,
+                      attempts = excluded.attempts,
+                      next_retry_ms = excluded.next_retry_ms,
+                      updated_at_ms = excluded.updated_at_ms
+                    """;
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                bindWagerTx(ps, rec);
+                ps.executeUpdate();
+            }
+            return null;
+        });
+    }
+
+    public boolean insertWagerTxIfAbsent(WagerTxRecord rec) throws IOException {
+        Objects.requireNonNull(rec, "rec");
+        return inWriteTransaction(conn -> {
+            String sql = """
+                    INSERT OR IGNORE INTO lounge_wager_tx(
+                      tx_id, match_id, player_uuid, opponent_uuid, kind, currency_id, amount_minor,
+                      hold_op_id, hold_step, idempotency_key, state, payload, attempts, next_retry_ms,
+                      created_at_ms, updated_at_ms)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """;
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                bindWagerTx(ps, rec);
+                return ps.executeUpdate() > 0;
+            }
+        });
+    }
+
+    public Optional<WagerTxRecord> findWagerTx(String txId) throws IOException {
+        Objects.requireNonNull(txId, "txId");
+        return inRead(conn -> {
+            try (PreparedStatement ps = conn.prepareStatement("SELECT * FROM lounge_wager_tx WHERE tx_id = ?")) {
+                ps.setString(1, txId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    return rs.next() ? Optional.of(readWagerTx(rs)) : Optional.empty();
+                }
+            }
+        });
+    }
+
+    public Optional<WagerTxRecord> findWagerTxByHoldOpId(String holdOpId) throws IOException {
+        if (holdOpId == null || holdOpId.isBlank()) {
+            return Optional.empty();
+        }
+        return inRead(conn -> {
+            String sql = "SELECT * FROM lounge_wager_tx WHERE hold_op_id = ? ORDER BY created_at_ms ASC LIMIT 1";
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, holdOpId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    return rs.next() ? Optional.of(readWagerTx(rs)) : Optional.empty();
+                }
+            }
+        });
+    }
+
+    public List<WagerTxRecord> listWagerTxByMatch(UUID matchId) throws IOException {
+        Objects.requireNonNull(matchId, "matchId");
+        return inRead(conn -> {
+            String sql = "SELECT * FROM lounge_wager_tx WHERE match_id = ? ORDER BY created_at_ms ASC, tx_id ASC";
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, matchId.toString());
+                try (ResultSet rs = ps.executeQuery()) {
+                    List<WagerTxRecord> out = new ArrayList<>();
+                    while (rs.next()) {
+                        out.add(readWagerTx(rs));
+                    }
+                    return List.copyOf(out);
+                }
+            }
+        });
+    }
+
+    public List<WagerTxRecord> listWagerTxByPlayer(UUID playerUuid) throws IOException {
+        Objects.requireNonNull(playerUuid, "playerUuid");
+        return inRead(conn -> {
+            String sql = "SELECT * FROM lounge_wager_tx WHERE player_uuid = ? ORDER BY created_at_ms ASC, tx_id ASC";
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, playerUuid.toString());
+                try (ResultSet rs = ps.executeQuery()) {
+                    List<WagerTxRecord> out = new ArrayList<>();
+                    while (rs.next()) {
+                        out.add(readWagerTx(rs));
+                    }
+                    return List.copyOf(out);
+                }
+            }
+        });
+    }
+
+    /** Non-terminal wager transactions (excludes SETTLED / RELEASED), oldest first. */
+    public List<WagerTxRecord> listOpenWagerTx() throws IOException {
+        return inRead(conn -> {
+            String sql = "SELECT * FROM lounge_wager_tx WHERE state NOT IN ('SETTLED', 'RELEASED') ORDER BY created_at_ms ASC, tx_id ASC";
+            try (PreparedStatement ps = conn.prepareStatement(sql);
+                    ResultSet rs = ps.executeQuery()) {
+                List<WagerTxRecord> out = new ArrayList<>();
+                while (rs.next()) {
+                    out.add(readWagerTx(rs));
+                }
+                return List.copyOf(out);
+            }
+        });
+    }
+
+    /** Transitions a tx; a blank {@code holdOpId} keeps the stored hold id. */
+    public boolean transitionWagerTxState(String txId, WagerTxState newState, String holdOpId, long updatedAtMs)
+            throws IOException {
+        Objects.requireNonNull(txId, "txId");
+        Objects.requireNonNull(newState, "newState");
+        return inWriteTransaction(conn -> {
+            String sql = """
+                    UPDATE lounge_wager_tx
+                    SET state = ?,
+                        hold_op_id = CASE WHEN ? <> '' THEN ? ELSE hold_op_id END,
+                        updated_at_ms = ?
+                    WHERE tx_id = ?
+                    """;
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                String hold = holdOpId == null ? "" : holdOpId;
+                ps.setString(1, newState.name());
+                ps.setString(2, hold);
+                ps.setString(3, hold);
+                ps.setLong(4, updatedAtMs);
+                ps.setString(5, txId);
+                return ps.executeUpdate() > 0;
+            }
+        });
+    }
+
+    public boolean bumpWagerTxRetry(String txId, int attempts, long nextRetryMs, long updatedAtMs) throws IOException {
+        Objects.requireNonNull(txId, "txId");
+        return inWriteTransaction(conn -> {
+            String sql = "UPDATE lounge_wager_tx SET attempts = ?, next_retry_ms = ?, updated_at_ms = ? WHERE tx_id = ?";
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setInt(1, attempts);
+                ps.setLong(2, nextRetryMs);
+                ps.setLong(3, updatedAtMs);
+                ps.setString(4, txId);
+                return ps.executeUpdate() > 0;
+            }
+        });
+    }
+
+    /**
+     * Persists a settlement decision and all of its legs in ONE transaction.
+     * Existing rows are never regressed ({@code INSERT OR IGNORE}), so re-driving a
+     * recorded decision after a crash is idempotent.
+     */
+    /**
+     * Atomically persists a settlement plan. Returns true only when the settlement tx row was
+     * actually inserted by this call; legs are inserted only in that case, so re-saving an
+     * existing (even settled) plan can never append new legs or double-pay.
+     */
+    public boolean saveWagerSettlementPlan(WagerTxRecord tx, List<WagerLegRecord> legs) throws IOException {
+        Objects.requireNonNull(tx, "tx");
+        Objects.requireNonNull(legs, "legs");
+        return inWriteTransaction(conn -> {
+            String txSql = """
+                    INSERT OR IGNORE INTO lounge_wager_tx(
+                      tx_id, match_id, player_uuid, opponent_uuid, kind, currency_id, amount_minor,
+                      hold_op_id, hold_step, idempotency_key, state, payload, attempts, next_retry_ms,
+                      created_at_ms, updated_at_ms)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """;
+            boolean inserted;
+            try (PreparedStatement ps = conn.prepareStatement(txSql)) {
+                bindWagerTx(ps, tx);
+                inserted = ps.executeUpdate() > 0;
+            }
+            if (!inserted) {
+                return false;
+            }
+            String legSql = """
+                    INSERT OR IGNORE INTO lounge_wager_legs(
+                      leg_id, tx_id, match_id, player_uuid, opponent_uuid, leg_kind, amount_minor,
+                      hold_op_id, depends_on_hold_op_id, depends_on_leg_id, idempotency_key, step,
+                      state, payload, attempts, next_retry_ms, created_at_ms, updated_at_ms)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """;
+            try (PreparedStatement ps = conn.prepareStatement(legSql)) {
+                for (WagerLegRecord leg : legs) {
+                    bindWagerLeg(ps, leg);
+                    ps.addBatch();
+                }
+                ps.executeBatch();
+            }
+            return true;
+        });
+    }
+
+    public List<WagerLegRecord> listWagerLegsByPlayer(UUID playerUuid) throws IOException {
+        Objects.requireNonNull(playerUuid, "playerUuid");
+        return inRead(conn -> {
+            String sql = "SELECT * FROM lounge_wager_legs WHERE player_uuid = ? ORDER BY created_at_ms ASC, leg_id ASC";
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, playerUuid.toString());
+                try (ResultSet rs = ps.executeQuery()) {
+                    List<WagerLegRecord> out = new ArrayList<>();
+                    while (rs.next()) {
+                        out.add(readWagerLeg(rs));
+                    }
+                    return List.copyOf(out);
+                }
+            }
+        });
+    }
+
+    public void upsertWagerLeg(WagerLegRecord rec) throws IOException {
+        Objects.requireNonNull(rec, "rec");
+        inWriteTransaction(conn -> {
+            String sql = """
+                    INSERT INTO lounge_wager_legs(
+                      leg_id, tx_id, match_id, player_uuid, opponent_uuid, leg_kind, amount_minor,
+                      hold_op_id, depends_on_hold_op_id, depends_on_leg_id, idempotency_key, step,
+                      state, payload, attempts, next_retry_ms, created_at_ms, updated_at_ms)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(leg_id) DO UPDATE SET
+                      tx_id = excluded.tx_id,
+                      match_id = excluded.match_id,
+                      player_uuid = excluded.player_uuid,
+                      opponent_uuid = excluded.opponent_uuid,
+                      leg_kind = excluded.leg_kind,
+                      amount_minor = excluded.amount_minor,
+                      hold_op_id = excluded.hold_op_id,
+                      depends_on_hold_op_id = excluded.depends_on_hold_op_id,
+                      depends_on_leg_id = excluded.depends_on_leg_id,
+                      idempotency_key = excluded.idempotency_key,
+                      step = excluded.step,
+                      state = excluded.state,
+                      payload = excluded.payload,
+                      attempts = excluded.attempts,
+                      next_retry_ms = excluded.next_retry_ms,
+                      updated_at_ms = excluded.updated_at_ms
+                    """;
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                bindWagerLeg(ps, rec);
+                ps.executeUpdate();
+            }
+            return null;
+        });
+    }
+
+    public Optional<WagerLegRecord> findWagerLeg(String legId) throws IOException {
+        Objects.requireNonNull(legId, "legId");
+        return inRead(conn -> {
+            try (PreparedStatement ps = conn.prepareStatement("SELECT * FROM lounge_wager_legs WHERE leg_id = ?")) {
+                ps.setString(1, legId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    return rs.next() ? Optional.of(readWagerLeg(rs)) : Optional.empty();
+                }
+            }
+        });
+    }
+
+    public List<WagerLegRecord> listWagerLegsByTx(String txId) throws IOException {
+        Objects.requireNonNull(txId, "txId");
+        return inRead(conn -> {
+            String sql = "SELECT * FROM lounge_wager_legs WHERE tx_id = ? ORDER BY created_at_ms ASC, leg_id ASC";
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, txId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    List<WagerLegRecord> out = new ArrayList<>();
+                    while (rs.next()) {
+                        out.add(readWagerLeg(rs));
+                    }
+                    return List.copyOf(out);
+                }
+            }
+        });
+    }
+
+    public List<WagerLegRecord> listWagerLegsByMatch(UUID matchId) throws IOException {
+        Objects.requireNonNull(matchId, "matchId");
+        return inRead(conn -> {
+            String sql = "SELECT * FROM lounge_wager_legs WHERE match_id = ? ORDER BY created_at_ms ASC, leg_id ASC";
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, matchId.toString());
+                try (ResultSet rs = ps.executeQuery()) {
+                    List<WagerLegRecord> out = new ArrayList<>();
+                    while (rs.next()) {
+                        out.add(readWagerLeg(rs));
+                    }
+                    return List.copyOf(out);
+                }
+            }
+        });
+    }
+
+    public List<WagerLegRecord> listOpenWagerLegs() throws IOException {
+        return inRead(conn -> {
+            String sql = "SELECT * FROM lounge_wager_legs WHERE state NOT IN ('SETTLED', 'RELEASED', 'CAPTURED') ORDER BY created_at_ms ASC, leg_id ASC";
+            try (PreparedStatement ps = conn.prepareStatement(sql);
+                    ResultSet rs = ps.executeQuery()) {
+                List<WagerLegRecord> out = new ArrayList<>();
+                while (rs.next()) {
+                    out.add(readWagerLeg(rs));
+                }
+                return List.copyOf(out);
+            }
+        });
+    }
+
+    public boolean transitionWagerLegState(String legId, WagerLegState newState, long updatedAtMs) throws IOException {
+        Objects.requireNonNull(legId, "legId");
+        Objects.requireNonNull(newState, "newState");
+        return inWriteTransaction(conn -> {
+            String sql = "UPDATE lounge_wager_legs SET state = ?, updated_at_ms = ? WHERE leg_id = ?";
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, newState.name());
+                ps.setLong(2, updatedAtMs);
+                ps.setString(3, legId);
+                return ps.executeUpdate() > 0;
+            }
+        });
+    }
+
+    public boolean bumpWagerLegRetry(String legId, int attempts, long nextRetryMs, long updatedAtMs) throws IOException {
+        Objects.requireNonNull(legId, "legId");
+        return inWriteTransaction(conn -> {
+            String sql = "UPDATE lounge_wager_legs SET attempts = ?, next_retry_ms = ?, updated_at_ms = ? WHERE leg_id = ?";
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setInt(1, attempts);
+                ps.setLong(2, nextRetryMs);
+                ps.setLong(3, updatedAtMs);
+                ps.setString(4, legId);
+                return ps.executeUpdate() > 0;
+            }
+        });
+    }
+
+    // ---- Claims (furniture purchase / pickup 受取権) ----
+
+    /** Inserts the claim only when absent (keyed by unique {@code op_id}); returns true when inserted. */
+    public boolean insertClaimIfAbsent(ClaimRecord rec) throws IOException {
+        Objects.requireNonNull(rec, "rec");
+        return inWriteTransaction(conn -> {
+            String sql = """
+                    INSERT OR IGNORE INTO lounge_claims(
+                      claim_id, op_id, player_uuid, lounge_type, source_kind, state, amount_minor,
+                      payload, attempts, next_retry_ms, created_at_ms, updated_at_ms)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """;
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                bindClaim(ps, rec);
+                return ps.executeUpdate() > 0;
+            }
+        });
+    }
+
+    public void upsertClaim(ClaimRecord rec) throws IOException {
+        Objects.requireNonNull(rec, "rec");
+        inWriteTransaction(conn -> {
+            String sql = """
+                    INSERT INTO lounge_claims(
+                      claim_id, op_id, player_uuid, lounge_type, source_kind, state, amount_minor,
+                      payload, attempts, next_retry_ms, created_at_ms, updated_at_ms)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(op_id) DO UPDATE SET
+                      claim_id = excluded.claim_id,
+                      player_uuid = excluded.player_uuid,
+                      lounge_type = excluded.lounge_type,
+                      source_kind = excluded.source_kind,
+                      state = excluded.state,
+                      amount_minor = excluded.amount_minor,
+                      payload = excluded.payload,
+                      attempts = excluded.attempts,
+                      next_retry_ms = excluded.next_retry_ms,
+                      updated_at_ms = excluded.updated_at_ms
+                    """;
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                bindClaim(ps, rec);
+                ps.executeUpdate();
+            }
+            return null;
+        });
+    }
+
+    public Optional<ClaimRecord> findClaimByOpId(UUID opId) throws IOException {
+        Objects.requireNonNull(opId, "opId");
+        return inRead(conn -> {
+            try (PreparedStatement ps = conn.prepareStatement("SELECT * FROM lounge_claims WHERE op_id = ?")) {
+                ps.setString(1, opId.toString());
+                try (ResultSet rs = ps.executeQuery()) {
+                    return rs.next() ? Optional.of(readClaim(rs)) : Optional.empty();
+                }
+            }
+        });
+    }
+
+    public Optional<ClaimRecord> findClaim(String claimId) throws IOException {
+        Objects.requireNonNull(claimId, "claimId");
+        return inRead(conn -> {
+            try (PreparedStatement ps = conn.prepareStatement("SELECT * FROM lounge_claims WHERE claim_id = ?")) {
+                ps.setString(1, claimId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    return rs.next() ? Optional.of(readClaim(rs)) : Optional.empty();
+                }
+            }
+        });
+    }
+
+    public List<ClaimRecord> listClaimsByPlayer(UUID playerUuid) throws IOException {
+        Objects.requireNonNull(playerUuid, "playerUuid");
+        return inRead(conn -> {
+            String sql = "SELECT * FROM lounge_claims WHERE player_uuid = ? ORDER BY created_at_ms ASC, claim_id ASC";
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, playerUuid.toString());
+                try (ResultSet rs = ps.executeQuery()) {
+                    List<ClaimRecord> out = new ArrayList<>();
+                    while (rs.next()) {
+                        out.add(readClaim(rs));
+                    }
+                    return List.copyOf(out);
+                }
+            }
+        });
+    }
+
+    public List<ClaimRecord> listClaimsByState(ClaimState state) throws IOException {
+        Objects.requireNonNull(state, "state");
+        return inRead(conn -> {
+            String sql = "SELECT * FROM lounge_claims WHERE state = ? ORDER BY created_at_ms ASC, claim_id ASC";
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, state.name());
+                try (ResultSet rs = ps.executeQuery()) {
+                    List<ClaimRecord> out = new ArrayList<>();
+                    while (rs.next()) {
+                        out.add(readClaim(rs));
+                    }
+                    return List.copyOf(out);
+                }
+            }
+        });
+    }
+
+    public List<ClaimRecord> listDueClaims(long nowMs) throws IOException {
+        return inRead(conn -> {
+            String sql = """
+                    SELECT * FROM lounge_claims
+                    WHERE next_retry_ms <= ? AND state IN ('INTENT', 'REFUND_PENDING', 'DELIVERING')
+                    ORDER BY next_retry_ms ASC, created_at_ms ASC
+                    """;
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setLong(1, nowMs);
+                try (ResultSet rs = ps.executeQuery()) {
+                    List<ClaimRecord> out = new ArrayList<>();
+                    while (rs.next()) {
+                        out.add(readClaim(rs));
+                    }
+                    return List.copyOf(out);
+                }
+            }
+        });
+    }
+
+    public boolean transitionClaimState(UUID opId, ClaimState newState, long updatedAtMs) throws IOException {
+        Objects.requireNonNull(opId, "opId");
+        Objects.requireNonNull(newState, "newState");
+        return inWriteTransaction(conn -> {
+            String sql = "UPDATE lounge_claims SET state = ?, updated_at_ms = ? WHERE op_id = ?";
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, newState.name());
+                ps.setLong(2, updatedAtMs);
+                ps.setString(3, opId.toString());
+                return ps.executeUpdate() > 0;
+            }
+        });
+    }
+
+    /**
+     * Compare-and-swap claim transition: updates only when the current state is one of
+     * {@code expectedFrom}. Returns true when this call performed the transition.
+     */
+    public boolean compareAndTransitionClaimState(
+            UUID opId, Set<ClaimState> expectedFrom, ClaimState target, long updatedAtMs) throws IOException {
+        Objects.requireNonNull(opId, "opId");
+        Objects.requireNonNull(expectedFrom, "expectedFrom");
+        Objects.requireNonNull(target, "target");
+        if (expectedFrom.isEmpty()) {
+            return false;
+        }
+        return inWriteTransaction(conn -> {
+            StringBuilder sql = new StringBuilder("UPDATE lounge_claims SET state = ?, updated_at_ms = ? WHERE op_id = ? AND state IN (");
+            for (int i = 0; i < expectedFrom.size(); i++) {
+                if (i > 0) {
+                    sql.append(", ");
+                }
+                sql.append('?');
+            }
+            sql.append(')');
+            try (PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+                ps.setString(1, target.name());
+                ps.setLong(2, updatedAtMs);
+                ps.setString(3, opId.toString());
+                int index = 4;
+                for (ClaimState from : expectedFrom) {
+                    ps.setString(index++, from.name());
+                }
+                return ps.executeUpdate() > 0;
+            }
+        });
+    }
+
+    public boolean bumpClaimRetry(UUID opId, int attempts, long nextRetryMs, long updatedAtMs) throws IOException {
+        Objects.requireNonNull(opId, "opId");
+        return inWriteTransaction(conn -> {
+            String sql = "UPDATE lounge_claims SET attempts = ?, next_retry_ms = ?, updated_at_ms = ? WHERE op_id = ?";
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setInt(1, attempts);
+                ps.setLong(2, nextRetryMs);
+                ps.setLong(3, updatedAtMs);
+                ps.setString(4, opId.toString());
+                return ps.executeUpdate() > 0;
+            }
+        });
+    }
+
+    public boolean deleteClaim(UUID opId) throws IOException {
+        Objects.requireNonNull(opId, "opId");
+        return inWriteTransaction(conn -> {
+            try (PreparedStatement ps = conn.prepareStatement("DELETE FROM lounge_claims WHERE op_id = ?")) {
+                ps.setString(1, opId.toString());
+                return ps.executeUpdate() > 0;
+            }
         });
     }
 
@@ -1273,17 +2320,49 @@ public final class LoungeDatabase implements AutoCloseable {
         });
     }
 
+    /**
+     * Drains the single DB lane (all queued writes complete) and only then closes the connection.
+     * Idempotent. Must not hold the DB monitor while awaiting, or queued tasks could never run.
+     */
     @Override
-    public synchronized void close() throws IOException {
-        if (closed) {
-            return;
+    public void close() throws IOException {
+        synchronized (this) {
+            if (closed) {
+                return;
+            }
         }
-        closed = true;
-        try {
-            connection.close();
-        } catch (SQLException ex) {
-            throw new IOException("failed to close lounge db", ex);
+        closeFinancialGate();
+        dbExecutor.shutdown();
+        if (Thread.currentThread().getName().equals("fugu-lounge-db")) {
+            // Called from the DB lane itself: queued work is behind us; do not self-deadlock.
+        } else {
+            try {
+                if (!dbExecutor.awaitTermination(30L, TimeUnit.SECONDS)) {
+                    dbExecutor.shutdownNow();
+                    dbExecutor.awaitTermination(5L, TimeUnit.SECONDS);
+                }
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                dbExecutor.shutdownNow();
+            }
         }
+        synchronized (this) {
+            if (closed) {
+                return;
+            }
+            closed = true;
+            acceptingFinancialOps = false;
+            try {
+                connection.close();
+            } catch (SQLException ex) {
+                throw new IOException("failed to close lounge db", ex);
+            }
+        }
+    }
+
+    /** Alias of {@link #close()}: drains unprocessed writes before closing the connection. */
+    public void shutdown() throws IOException {
+        close();
     }
 
     private synchronized <T> T inWriteTransaction(SqlWork<T> work) throws IOException {
@@ -1306,6 +2385,9 @@ public final class LoungeDatabase implements AutoCloseable {
                 } catch (SQLException ignored) {
                 }
             }
+            if (ex instanceof SQLException sqlEx && isDbFailure(sqlEx)) {
+                markDbFailure("write:" + sqlEx.getClass().getSimpleName());
+            }
             throw new IOException("sqlite write transaction failed", ex);
         }
     }
@@ -1315,8 +2397,39 @@ public final class LoungeDatabase implements AutoCloseable {
         try {
             return work.run(connection);
         } catch (SQLException | RuntimeException ex) {
+            if (ex instanceof SQLException sqlEx && isDbFailure(sqlEx)) {
+                markDbFailure("read:" + sqlEx.getClass().getSimpleName());
+            }
             throw new IOException("sqlite read failed", ex);
         }
+    }
+
+    /** Connection/disk-level failures close the financial gate; plain constraint violations do not. */
+    static boolean isDbFailure(SQLException ex) {
+        if (ex == null) {
+            return false;
+        }
+        int baseCode = ex.getErrorCode() & 0xFF;
+        // SQLITE_BUSY(5) / READONLY(8) / IOERR(10) / FULL(13) / CANTOPEN(14) / PROTOCOL(15) / NOTADB(26)
+        if (baseCode == 5 || baseCode == 8 || baseCode == 10 || baseCode == 13
+                || baseCode == 14 || baseCode == 15 || baseCode == 26) {
+            return true;
+        }
+        String msg = ex.getMessage() == null ? "" : ex.getMessage().toLowerCase(java.util.Locale.ROOT);
+        return msg.contains("locked")
+                || msg.contains("disk")
+                || msg.contains("corrupt")
+                || msg.contains("ioerr")
+                || msg.contains("ioerror")
+                || msg.contains("readonly")
+                || msg.contains("cantopen")
+                || msg.contains("unable to open")
+                || msg.contains("not a database")
+                || msg.contains("protocol")
+                || msg.contains("busy")
+                || msg.contains("full")
+                || msg.contains("closed")
+                || msg.contains("not open");
     }
 
     private void ensureOpen() throws IOException {
@@ -1373,7 +2486,155 @@ public final class LoungeDatabase implements AutoCloseable {
                 rs.getInt("blackjack_hands"),
                 rs.getInt("blackjack_wins"),
                 rs.getInt("blackjack_naturals"),
-                rs.getLong("blackjack_net_minor"));
+                rs.getLong("blackjack_net_minor"),
+                colInt(rs, "cointoss_games"),
+                colInt(rs, "cointoss_wins"),
+                colLong(rs, "cointoss_net_minor"),
+                colInt(rs, "chinchiro_games"),
+                colInt(rs, "chinchiro_wins"),
+                colLong(rs, "chinchiro_net_minor"),
+                colInt(rs, "lifegame_games"),
+                colInt(rs, "lifegame_wins"),
+                colLong(rs, "lifegame_best_asset"),
+                colLong(rs, "lifegame_net_minor"));
+    }
+
+    private static int colInt(ResultSet rs, String column) throws SQLException {
+        try {
+            return rs.getInt(column);
+        } catch (SQLException ex) {
+            return 0;
+        }
+    }
+
+    private static long colLong(ResultSet rs, String column) throws SQLException {
+        try {
+            return rs.getLong(column);
+        } catch (SQLException ex) {
+            return 0L;
+        }
+    }
+
+    private static void bindWagerTx(PreparedStatement ps, WagerTxRecord rec) throws SQLException {
+        ps.setString(1, rec.txId());
+        ps.setString(2, rec.matchId().toString());
+        ps.setString(3, rec.playerUuid().toString());
+        ps.setString(4, rec.opponentUuid().toString());
+        ps.setString(5, rec.kind());
+        ps.setString(6, rec.currencyId());
+        ps.setLong(7, rec.amountMinor());
+        ps.setString(8, rec.holdOpId());
+        ps.setString(9, rec.holdStep());
+        ps.setString(10, rec.idempotencyKey());
+        ps.setString(11, rec.state().name());
+        ps.setString(12, rec.payload());
+        ps.setInt(13, rec.attempts());
+        ps.setLong(14, rec.nextRetryMs());
+        ps.setLong(15, rec.createdAtMs());
+        ps.setLong(16, rec.updatedAtMs());
+    }
+
+    private static WagerTxRecord readWagerTx(ResultSet rs) throws SQLException {
+        return new WagerTxRecord(
+                rs.getString("tx_id"),
+                UUID.fromString(rs.getString("match_id")),
+                UUID.fromString(rs.getString("player_uuid")),
+                UUID.fromString(rs.getString("opponent_uuid")),
+                rs.getString("kind"),
+                rs.getString("currency_id"),
+                rs.getLong("amount_minor"),
+                rs.getString("hold_op_id"),
+                rs.getString("hold_step"),
+                rs.getString("idempotency_key"),
+                WagerTxState.valueOf(rs.getString("state")),
+                rs.getString("payload"),
+                rs.getInt("attempts"),
+                rs.getLong("next_retry_ms"),
+                rs.getLong("created_at_ms"),
+                rs.getLong("updated_at_ms"));
+    }
+
+    private static void bindWagerLeg(PreparedStatement ps, WagerLegRecord rec) throws SQLException {
+        ps.setString(1, rec.legId());
+        ps.setString(2, rec.txId());
+        ps.setString(3, rec.matchId().toString());
+        ps.setString(4, rec.playerUuid().toString());
+        ps.setString(5, rec.opponentUuid().toString());
+        ps.setString(6, rec.legKind());
+        ps.setLong(7, rec.amountMinor());
+        ps.setString(8, rec.holdOpId());
+        ps.setString(9, rec.dependsOnHoldOpId());
+        ps.setString(10, rec.dependsOnLegId());
+        ps.setString(11, rec.idempotencyKey());
+        ps.setString(12, rec.step());
+        ps.setString(13, rec.state().name());
+        ps.setString(14, rec.payload());
+        ps.setInt(15, rec.attempts());
+        ps.setLong(16, rec.nextRetryMs());
+        ps.setLong(17, rec.createdAtMs());
+        ps.setLong(18, rec.updatedAtMs());
+    }
+
+    private static WagerLegRecord readWagerLeg(ResultSet rs) throws SQLException {
+        return new WagerLegRecord(
+                rs.getString("leg_id"),
+                rs.getString("tx_id"),
+                UUID.fromString(rs.getString("match_id")),
+                UUID.fromString(rs.getString("player_uuid")),
+                UUID.fromString(rs.getString("opponent_uuid")),
+                rs.getString("leg_kind"),
+                rs.getLong("amount_minor"),
+                rs.getString("hold_op_id"),
+                rs.getString("depends_on_hold_op_id"),
+                rs.getString("depends_on_leg_id"),
+                rs.getString("idempotency_key"),
+                rs.getString("step"),
+                WagerLegState.valueOf(rs.getString("state")),
+                rs.getString("payload"),
+                rs.getInt("attempts"),
+                rs.getLong("next_retry_ms"),
+                rs.getLong("created_at_ms"),
+                rs.getLong("updated_at_ms"));
+    }
+
+    private static void bindClaim(PreparedStatement ps, ClaimRecord rec) throws SQLException {
+        ps.setString(1, rec.claimId());
+        ps.setString(2, rec.opId().toString());
+        ps.setString(3, rec.playerUuid().toString());
+        ps.setString(4, rec.loungeType() == null ? "" : rec.loungeType().name());
+        ps.setString(5, rec.sourceKind().name());
+        ps.setString(6, rec.state().name());
+        ps.setLong(7, rec.amountMinor());
+        ps.setString(8, rec.payload());
+        ps.setInt(9, rec.attempts());
+        ps.setLong(10, rec.nextRetryMs());
+        ps.setLong(11, rec.createdAtMs());
+        ps.setLong(12, rec.updatedAtMs());
+    }
+
+    private static ClaimRecord readClaim(ResultSet rs) throws SQLException {
+        String typeRaw = rs.getString("lounge_type");
+        LoungeType type = null;
+        if (typeRaw != null && !typeRaw.isBlank()) {
+            try {
+                type = LoungeType.valueOf(typeRaw.trim());
+            } catch (IllegalArgumentException ignored) {
+                type = null;
+            }
+        }
+        return new ClaimRecord(
+                rs.getString("claim_id"),
+                UUID.fromString(rs.getString("op_id")),
+                UUID.fromString(rs.getString("player_uuid")),
+                type,
+                ClaimSourceKind.valueOf(rs.getString("source_kind")),
+                ClaimState.valueOf(rs.getString("state")),
+                rs.getLong("amount_minor"),
+                rs.getString("payload"),
+                rs.getInt("attempts"),
+                rs.getLong("next_retry_ms"),
+                rs.getLong("created_at_ms"),
+                rs.getLong("updated_at_ms"));
     }
 
     private static PendingOpRecord readPendingOp(ResultSet rs) throws SQLException {
@@ -1578,6 +2839,66 @@ public final class LoungeDatabase implements AutoCloseable {
                           updated_at_ms INTEGER NOT NULL,
                           PRIMARY KEY(player_uuid, day_key))
                         """);
+                st.execute("COMMIT");
+            }
+            committed = true;
+        } catch (SQLException | RuntimeException ex) {
+            if (!committed) {
+                try (Statement st = conn.createStatement()) {
+                    st.execute("ROLLBACK");
+                } catch (SQLException ignored) {
+                }
+            }
+            throw ex;
+        }
+    }
+
+    private static void ensureLane0ASchema(Connection conn) throws SQLException {
+        Set<String> existing = new HashSet<>();
+        try (Statement st = conn.createStatement();
+                ResultSet rs = st.executeQuery("PRAGMA table_info(lounge_stats)")) {
+            while (rs.next()) {
+                String col = rs.getString("name");
+                if (col != null) {
+                    existing.add(col.toLowerCase(java.util.Locale.ROOT));
+                }
+            }
+        }
+        String[] lane0aColumns = {
+            "cointoss_games",
+            "cointoss_wins",
+            "cointoss_net_minor",
+            "chinchiro_games",
+            "chinchiro_wins",
+            "chinchiro_net_minor",
+            "lifegame_games",
+            "lifegame_wins",
+            "lifegame_best_asset",
+            "lifegame_net_minor"
+        };
+        List<String> missing = new ArrayList<>();
+        for (String col : lane0aColumns) {
+            if (!existing.contains(col)) {
+                missing.add(col);
+            }
+        }
+        boolean committed = false;
+        try {
+            try (Statement st = conn.createStatement()) {
+                st.execute("BEGIN IMMEDIATE");
+                for (String col : missing) {
+                    st.execute("ALTER TABLE lounge_stats ADD COLUMN " + col + " INTEGER NOT NULL DEFAULT 0");
+                }
+                st.execute("CREATE INDEX IF NOT EXISTS lounge_stats_cointoss ON lounge_stats(cointoss_wins DESC, cointoss_games ASC)");
+                st.execute("CREATE INDEX IF NOT EXISTS lounge_stats_chinchiro ON lounge_stats(chinchiro_wins DESC, chinchiro_games ASC)");
+                st.execute("CREATE INDEX IF NOT EXISTS lounge_stats_lifegame ON lounge_stats(lifegame_wins DESC, lifegame_games ASC)");
+                for (String ddl : SCHEMA_V1_DDL) {
+                    if (ddl.contains("lounge_wager_tx") || ddl.contains("lounge_wager_legs")
+                            || ddl.contains("lounge_claims")) {
+                        st.execute(ddl);
+                    }
+                }
+                st.execute("PRAGMA user_version = " + SCHEMA_VERSION);
                 st.execute("COMMIT");
             }
             committed = true;

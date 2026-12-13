@@ -11,6 +11,7 @@ import dev.fugu.lounge.companion.LoungeCompanionBridge;
 import dev.fugu.lounge.core.LoungeConfig;
 import dev.fugu.lounge.darts.DartManager;
 import dev.fugu.lounge.db.LoungeDatabase;
+import dev.fugu.lounge.economy.LoungeClaimService;
 import dev.fugu.lounge.economy.LoungeEconomy;
 import dev.fugu.lounge.economy.WagerEscrowCoordinator;
 import dev.fugu.lounge.pack.LoungeResourcePackService;
@@ -18,7 +19,8 @@ import dev.fugu.lounge.roulette.RouletteCompanionBridge;
 import dev.fugu.lounge.roulette.RouletteManager;
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 import org.bukkit.Bukkit;
 import org.bukkit.command.PluginCommand;
@@ -33,6 +35,9 @@ public final class FuguLoungePlugin extends JavaPlugin {
     private LoungeDatabase database;
     private LoungeEconomy economy;
     private WagerEscrowCoordinator escrow;
+    private LoungeClaimService claimService;
+    private LoungeParticipationRegistry participationRegistry;
+    private final AtomicBoolean startupRecoveryInFlight = new AtomicBoolean(false);
     private LoungeResourcePackService resourcePackService;
     private BilliardManager billiardManager;
     private DartManager dartManager;
@@ -61,10 +66,25 @@ public final class FuguLoungePlugin extends JavaPlugin {
             loungeConfig = LoungeConfig.from(getConfig());
 
             Path dbFile = getDataFolder().toPath().resolve("lounge.db");
+            // Financial gate starts closed; it opens only after recorded-state recovery confirms.
             database = new LoungeDatabase(dbFile);
+            try {
+                database.rotateStartupBackup(5);
+            } catch (IOException ex) {
+                getLogger().log(Level.WARNING, "Failed to rotate lounge db startup backup", ex);
+            }
 
             economy = new LoungeEconomy(loungeConfig);
-            escrow = new WagerEscrowCoordinator(economy.asLedger(), database);
+            escrow = new WagerEscrowCoordinator(economy.asLedger(), database, loungeConfig);
+            Executor mainThreadDeliveryExecutor = r -> {
+                if (Bukkit.isPrimaryThread()) {
+                    r.run();
+                } else if (isEnabled()) {
+                    Bukkit.getScheduler().runTask(this, r);
+                }
+            };
+            claimService = new LoungeClaimService(database, economy.asLedger(), mainThreadDeliveryExecutor);
+            participationRegistry = new LoungeParticipationRegistry();
 
             resourcePackService = new LoungeResourcePackService(this);
             resourcePackService.start(loungeConfig);
@@ -84,21 +104,27 @@ public final class FuguLoungePlugin extends JavaPlugin {
                             || rouletteManager.isPlayerInMatch(id)
                             || blackjackManager.isPlayerInMatch(id)
                             || coinTossManager.isPlayerInMatch(id)
-                            || chinchiroManager.isPlayerInMatch(id));
+                            || chinchiroManager.isPlayerInMatch(id)
+                            || escrow.isSettling(id)
+                            || participationRegistry.isSettlementPending(id));
             dartManager.setExternalMatchCheck(
                     id -> billiardManager.isPlayerInMatch(id)
                             || cardGameManager.isPlayerInMatch(id)
                             || rouletteManager.isPlayerInMatch(id)
                             || blackjackManager.isPlayerInMatch(id)
                             || coinTossManager.isPlayerInMatch(id)
-                            || chinchiroManager.isPlayerInMatch(id));
+                            || chinchiroManager.isPlayerInMatch(id)
+                            || escrow.isSettling(id)
+                            || participationRegistry.isSettlementPending(id));
             cardGameManager.setExternalMatchCheck(
                     id -> billiardManager.isPlayerInMatch(id)
                             || dartManager.isPlayerInMatch(id)
                             || rouletteManager.isPlayerInMatch(id)
                             || blackjackManager.isPlayerInMatch(id)
                             || coinTossManager.isPlayerInMatch(id)
-                            || chinchiroManager.isPlayerInMatch(id));
+                            || chinchiroManager.isPlayerInMatch(id)
+                            || escrow.isSettling(id)
+                            || participationRegistry.isSettlementPending(id));
             rouletteManager.setExternalMatchCheck(
                     id -> billiardManager.isPlayerInMatch(id)
                             || dartManager.isPlayerInMatch(id)
@@ -106,7 +132,8 @@ public final class FuguLoungePlugin extends JavaPlugin {
                             || blackjackManager.isPlayerInMatch(id)
                             || coinTossManager.isPlayerInMatch(id)
                             || chinchiroManager.isPlayerInMatch(id)
-                            || escrow.isSettling(id));
+                            || escrow.isSettling(id)
+                            || participationRegistry.isSettlementPending(id));
             blackjackManager.setExternalMatchCheck(
                     id -> billiardManager.isPlayerInMatch(id)
                             || dartManager.isPlayerInMatch(id)
@@ -114,25 +141,31 @@ public final class FuguLoungePlugin extends JavaPlugin {
                             || rouletteManager.isPlayerInMatch(id)
                             || coinTossManager.isPlayerInMatch(id)
                             || chinchiroManager.isPlayerInMatch(id)
-                            || escrow.isSettling(id));
+                            || escrow.isSettling(id)
+                            || participationRegistry.isSettlementPending(id));
             coinTossManager.setExternalMatchCheck(
                     id -> billiardManager.isPlayerInMatch(id)
                             || dartManager.isPlayerInMatch(id)
                             || cardGameManager.isPlayerInMatch(id)
                             || rouletteManager.isPlayerInMatch(id)
                             || blackjackManager.isPlayerInMatch(id)
-                            || chinchiroManager.isPlayerInMatch(id));
+                            || chinchiroManager.isPlayerInMatch(id)
+                            || escrow.isSettling(id)
+                            || participationRegistry.isSettlementPending(id));
             chinchiroManager.setExternalMatchCheck(
                     id -> billiardManager.isPlayerInMatch(id)
                             || dartManager.isPlayerInMatch(id)
                             || cardGameManager.isPlayerInMatch(id)
                             || rouletteManager.isPlayerInMatch(id)
                             || blackjackManager.isPlayerInMatch(id)
-                            || coinTossManager.isPlayerInMatch(id));
+                            || coinTossManager.isPlayerInMatch(id)
+                            || escrow.isSettling(id)
+                            || participationRegistry.isSettlementPending(id));
             installationManager = new LoungeInstallationManager(
                     this, loungeConfig, database, economy, billiardManager, dartManager, cardGameManager, rouletteManager, blackjackManager);
             installationManager.setPurchaseBlockedCheck(
                     id -> escrow.isSettling(id)
+                            || participationRegistry.isSettlementPending(id)
                             || rouletteManager.isPlayerSettling(id)
                             || blackjackManager.isPlayerSettling(id));
             menuGui = new LoungeMenuGui(
@@ -154,6 +187,23 @@ public final class FuguLoungePlugin extends JavaPlugin {
             loungeCommand.setRouletteCompanionBridge(rouletteCompanionBridge);
             loungeCommand.setCoinTossCommand(coinTossCommand);
             loungeCommand.setChinchiroCommand(chinchiroCommand);
+
+            // Single participation registry + claim service wiring (Lane 0B, [G8-M43-01/04/05/13]).
+            billiardManager.setParticipationRegistry(participationRegistry);
+            dartManager.setParticipationRegistry(participationRegistry);
+            cardGameManager.setParticipationRegistry(participationRegistry);
+            rouletteManager.setParticipationRegistry(participationRegistry);
+            blackjackManager.setParticipationRegistry(participationRegistry);
+            coinTossManager.setParticipationRegistry(participationRegistry);
+            chinchiroManager.setParticipationRegistry(participationRegistry);
+            companionBridge.setParticipationRegistry(participationRegistry);
+            rouletteCompanionBridge.setParticipationRegistry(participationRegistry);
+            installationManager.setParticipationRegistry(participationRegistry);
+            installationManager.setClaimService(claimService);
+            protectionListener.setEscrow(escrow);
+            loungeCommand.setCoinTossManager(coinTossManager);
+            loungeCommand.setChinchiroManager(chinchiroManager);
+            companionBridge.setBlackjackManager(blackjackManager);
 
             Bukkit.getPluginManager().registerEvents(protectionListener, this);
             Bukkit.getPluginManager().registerEvents(menuGui, this);
@@ -189,11 +239,17 @@ public final class FuguLoungePlugin extends JavaPlugin {
             }, 1L, 1L);
 
             pendingOpsTask = Bukkit.getScheduler().runTaskTimer(this, () -> {
+                if (database != null && !database.isStartupRecoveryComplete()) {
+                    // Financial gate closed: only drive startup recovery, never new retries.
+                    triggerStartupRecoveryAsync();
+                    return;
+                }
                 long now = System.currentTimeMillis();
                 installationManager.processPendingPurchases(now);
                 if (installationManager.tryBeginRefundRetry()) {
                     Bukkit.getScheduler().runTaskAsynchronously(this, () -> {
                         try {
+                            escrow.retryDueWagerSettlements(System.currentTimeMillis());
                             escrow.retryPendingOps(System.currentTimeMillis());
                         } catch (IOException ex) {
                             getLogger().log(Level.WARNING, "Pending lounge op retry failed", ex);
@@ -204,6 +260,7 @@ public final class FuguLoungePlugin extends JavaPlugin {
                 }
             }, 40L, 40L);
 
+            triggerStartupRecoveryAsync();
             getLogger().info("FuguLounge enabled.");
         } catch (Throwable ex) {
             getLogger().log(Level.SEVERE, "Failed to enable FuguLounge; disabling cleanly", ex);
@@ -218,10 +275,51 @@ public final class FuguLoungePlugin extends JavaPlugin {
         getLogger().info("FuguLounge disabled.");
     }
 
+    /**
+     * Drives recorded-state recovery off the main thread until the DB financial gate opens.
+     * {@code recoverAllRecordedStates} calls {@code completeStartupRecovery()} only when every
+     * scanned player's open holds were confirmed; until then calls are no-ops and the periodic
+     * task retries.
+     */
+    private void triggerStartupRecoveryAsync() {
+        LoungeDatabase dbRef = database;
+        WagerEscrowCoordinator escrowRef = escrow;
+        if (dbRef == null || escrowRef == null || dbRef.isStartupRecoveryComplete()) {
+            return;
+        }
+        if (!startupRecoveryInFlight.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            Bukkit.getScheduler().runTaskAsynchronously(this, () -> {
+                try {
+                    WagerEscrowCoordinator.StartupRecoveryReport report =
+                            escrowRef.recoverAllRecordedStates(System.currentTimeMillis());
+                    getLogger().info("Lounge startup recovery: players=" + report.playersScanned()
+                            + " released=" + report.released()
+                            + " quarantined=" + report.quarantined()
+                            + " resumed=" + report.settlementsResumed()
+                            + " pending=" + report.pending()
+                            + " financialGateOpened=" + report.financialGateOpened());
+                } catch (RuntimeException ex) {
+                    getLogger().log(Level.WARNING, "Lounge startup recovery failed; will retry", ex);
+                } finally {
+                    startupRecoveryInFlight.set(false);
+                }
+            });
+        } catch (RuntimeException ex) {
+            startupRecoveryInFlight.set(false);
+            getLogger().log(Level.WARNING, "Failed to schedule lounge startup recovery", ex);
+        }
+    }
+
     public LoungeConfig reloadLoungeConfig() {
         reloadConfig();
         LoungeConfig updated = LoungeConfig.from(getConfig());
         this.loungeConfig = updated;
+        if (economy != null) {
+            economy.setCurrencyId(updated.currency());
+        }
         if (billiardManager != null) {
             billiardManager.setConfig(updated);
         }
@@ -275,6 +373,15 @@ public final class FuguLoungePlugin extends JavaPlugin {
             } catch (Exception ignored) {
             }
             pendingOpsTask = null;
+        }
+        // Close new acceptance + the DB financial gate first. Recorded/in-flight rows are kept
+        // durable for restart recovery; there is deliberately no blanket cancel/refund here.
+        if (escrow != null) {
+            try {
+                escrow.shutdown();
+            } catch (Exception ex) {
+                getLogger().log(Level.WARNING, "Error shutting down escrow", ex);
+            }
         }
         if (rouletteCompanionBridge != null) {
             try {
@@ -344,12 +451,6 @@ public final class FuguLoungePlugin extends JavaPlugin {
                 chinchiroManager.shutdown();
             } catch (Exception ex) {
                 getLogger().log(Level.WARNING, "Error shutting down chinchiroManager", ex);
-            }
-        }
-        if (escrow != null) {
-            try {
-                escrow.cancelAllActive(System.currentTimeMillis()).get(3L, TimeUnit.SECONDS);
-            } catch (Exception ignored) {
             }
         }
         if (resourcePackService != null) {

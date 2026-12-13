@@ -40,7 +40,8 @@ public record LoungeConfig(
         long blackjackDailyWagerLimitMinor,
         long blackjackPracticeStartingChips,
         UUID blackjackTreasuryUuid,
-        int blackjackCountdownSeconds) {
+        int blackjackCountdownSeconds,
+        UUID wagerEscrowUuid) {
 
     public static final long MINOR_PER_COIN = 100L;
     public static final String DEFAULT_CURRENCY = "fugu_coin";
@@ -65,6 +66,10 @@ public record LoungeConfig(
     public static final UUID DEFAULT_BLACKJACK_TREASURY_UUID =
             UUID.fromString("00000000-0000-0000-0000-000000000001");
     public static final int DEFAULT_BLACKJACK_COUNTDOWN_SECONDS = 15;
+    /** Default wager escrow (預かり先) system account; configurable via {@code wager.escrow-uuid}. */
+    public static final UUID DEFAULT_WAGER_ESCROW_UUID =
+            UUID.fromString("00000000-0000-0000-0000-000000000002");
+    public static final UUID SYSTEM_MARKET_ESCROW_UUID = DEFAULT_WAGER_ESCROW_UUID;
 
     public record ResourcePackConfig(
             boolean enabled,
@@ -114,6 +119,12 @@ public record LoungeConfig(
         blackjackPracticeStartingChips = Math.max(100L, blackjackPracticeStartingChips);
         blackjackTreasuryUuid = blackjackTreasuryUuid == null ? DEFAULT_BLACKJACK_TREASURY_UUID : blackjackTreasuryUuid;
         blackjackCountdownSeconds = clampInt(blackjackCountdownSeconds, 3, 60);
+        wagerEscrowUuid = wagerEscrowUuid == null ? DEFAULT_WAGER_ESCROW_UUID : wagerEscrowUuid;
+    }
+
+    /** Escrow (預かり先) account for group wager captures; never proof of per-match funds by itself. */
+    public UUID escrowAccountUuid() {
+        return wagerEscrowUuid;
     }
 
     public LoungeConfig(
@@ -168,7 +179,8 @@ public record LoungeConfig(
                 DEFAULT_BLACKJACK_DAILY_WAGER_LIMIT_MINOR,
                 DEFAULT_BLACKJACK_PRACTICE_STARTING_CHIPS,
                 DEFAULT_BLACKJACK_TREASURY_UUID,
-                DEFAULT_BLACKJACK_COUNTDOWN_SECONDS);
+                DEFAULT_BLACKJACK_COUNTDOWN_SECONDS,
+                DEFAULT_WAGER_ESCROW_UUID);
     }
 
     public LoungeConfig(
@@ -314,6 +326,7 @@ public record LoungeConfig(
         long blackjackPracticeChips = clampLong(cfg.getLong("blackjack.practice-starting-chips", 50_000L), 100L, 100_000_000L, 50_000L);
         UUID blackjackTreasury = parseUuidOrFallback(cfg.getString("blackjack.treasury-uuid"), d.blackjackTreasuryUuid());
         int blackjackCountdown = clampInt(cfg.getInt("blackjack.countdown-seconds", d.blackjackCountdownSeconds()), 3, 60);
+        UUID wagerEscrow = parseUuidOrFallback(cfg.getString("wager.escrow-uuid"), d.wagerEscrowUuid());
 
         List<Long> stakes = parseStakes(cfg.getLongList("wager.stakes-coins"), maxWagerCoins, d.wagerStakesCoins());
 
@@ -367,7 +380,8 @@ public record LoungeConfig(
                 Math.multiplyExact(blackjackDailyCoins, MINOR_PER_COIN),
                 blackjackPracticeChips,
                 blackjackTreasury,
-                blackjackCountdown);
+                blackjackCountdown,
+                wagerEscrow);
     }
 
     public int maxCardTablesPerPlayer() {

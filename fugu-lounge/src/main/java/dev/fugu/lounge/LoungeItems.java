@@ -18,6 +18,7 @@ import org.bukkit.persistence.PersistentDataType;
 public final class LoungeItems {
     public static final String NAMESPACE = "fugu_lounge";
     public static final NamespacedKey KEY_PLACE_ITEM = new NamespacedKey(NAMESPACE, "place_item");
+    public static final NamespacedKey KEY_CLAIM_OP_ID = new NamespacedKey(NAMESPACE, "claim_op_id");
 
     private LoungeItems() {}
 
@@ -111,6 +112,61 @@ public final class LoungeItems {
             item.setItemMeta(meta);
         }
         return item;
+    }
+
+    /** Null/air-safe furniture-item check used by every protection handler. */
+    public static boolean isLoungeItem(ItemStack item) {
+        if (item == null || item.getType().isAir()) {
+            return false;
+        }
+        return parsePlaceableType(item).isPresent();
+    }
+
+    /**
+     * Pure token check behind {@link #isLoungeItem(ItemStack)}: true when the PDC place token
+     * names a furniture type. Kept ItemStack-free so the decision logic is unit-testable
+     * without a running server (Paper 26.2 ItemStack construction requires one).
+     */
+    public static boolean isLoungeItemToken(String token) {
+        return parsePlaceToken(token).isPresent();
+    }
+
+    /**
+     * Stamps the claim operation id onto a furniture item's PDC (null-safe no-op for null/air).
+     * The delivery layer uses this tag so a crash-redelivery can detect an already-granted item
+     * by operation id instead of granting a duplicate.
+     */
+    public static ItemStack tagClaimOpId(ItemStack item, java.util.UUID opId) {
+        if (item == null || item.getType().isAir() || opId == null || !item.hasItemMeta()) {
+            return item;
+        }
+        ItemMeta meta = item.getItemMeta();
+        if (meta == null) {
+            return item;
+        }
+        meta.getPersistentDataContainer().set(KEY_CLAIM_OP_ID, PersistentDataType.STRING, opId.toString());
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    /** Reads the claim operation id stamped by {@link #tagClaimOpId}; empty for null/air/untagged items. */
+    public static Optional<java.util.UUID> readClaimOpId(ItemStack item) {
+        if (item == null || item.getType().isAir() || !item.hasItemMeta()) {
+            return Optional.empty();
+        }
+        ItemMeta meta = item.getItemMeta();
+        if (meta == null) {
+            return Optional.empty();
+        }
+        String raw = meta.getPersistentDataContainer().get(KEY_CLAIM_OP_ID, PersistentDataType.STRING);
+        if (raw == null || raw.isBlank()) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(java.util.UUID.fromString(raw.trim()));
+        } catch (IllegalArgumentException ex) {
+            return Optional.empty();
+        }
     }
 
     public static Optional<LoungeType> parsePlaceableType(ItemStack item) {

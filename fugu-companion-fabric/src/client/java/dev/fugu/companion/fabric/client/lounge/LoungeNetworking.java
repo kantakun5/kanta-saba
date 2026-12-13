@@ -2,12 +2,16 @@ package dev.fugu.companion.fabric.client.lounge;
 
 import dev.fugu.companion.client.lounge.LoungeAction;
 import dev.fugu.companion.client.lounge.LoungeClientState;
+import dev.fugu.companion.client.lounge.LoungeDismissedScreens;
+import dev.fugu.companion.client.lounge.LoungePayloadGuard;
 import dev.fugu.companion.client.lounge.LoungeProtocolCodec;
+import dev.fugu.companion.client.lounge.LoungeScreenCloseGuard;
 import dev.fugu.companion.client.lounge.LoungeSnapshot;
 import dev.fugu.companion.client.lounge.RouletteAction;
 import dev.fugu.companion.client.lounge.RouletteClientState;
 import dev.fugu.companion.client.lounge.RouletteProtocolCodec;
 import dev.fugu.companion.client.lounge.RouletteSnapshot;
+import java.util.List;
 import java.util.Locale;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -16,6 +20,8 @@ import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -38,7 +44,26 @@ public final class LoungeNetworking {
     public static final Identifier LOUNGE_ROULETTE_C2S_CHANNEL =
             Identifier.fromNamespaceAndPath("fugu", "lounge_roulette_c2s");
 
+    /** Locally closed screens remembered to suppress delayed non-OPEN snapshot re-popups. */
+    private static final LoungeDismissedScreens DISMISSED_SCREENS = new LoungeDismissedScreens();
+
     private LoungeNetworking() {}
+
+    /**
+     * Whether an incoming snapshot may auto-open a lounge screen over {@code active}: only over
+     * no screen or a replaceable container screen (chest menus). The personal inventory screen
+     * and overlay screens such as the death screen are never stolen.
+     */
+    static boolean canAutoOpenOver(Screen active) {
+        return active == null
+                || (active instanceof AbstractContainerScreen<?>
+                        && !(active instanceof InventoryScreen)
+                        && !(active instanceof CreativeModeInventoryScreen));
+    }
+
+    static LoungeDismissedScreens dismissedScreens() {
+        return DISMISSED_SCREENS;
+    }
 
     public static void register() {
         PayloadTypeRegistry.clientboundPlay()
@@ -85,13 +110,13 @@ public final class LoungeNetworking {
         ClientPlayConnectionEvents.DISCONNECT.register(
                 (handler, client) -> {
                     if (client != null) {
-                        client.execute(() -> clearRouletteOnLeave(client));
+                        client.execute(() -> clearLoungeOnLeave(client));
                     } else {
-                        RouletteClientState.get().clear();
+                        clearLoungeStates();
                     }
                 });
         ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register(
-                (client, level) -> clearRouletteOnLeave(client));
+                (client, level) -> clearLoungeOnLeave(client));
 
         LOG.info(
                 "Lounge channels: {}, {}, {}, {}",
@@ -101,14 +126,41 @@ public final class LoungeNetworking {
                 LOUNGE_ROULETTE_C2S_CHANNEL);
     }
 
-    private static void clearRouletteOnLeave(Minecraft client) {
-        RouletteClientState.get().clear();
-        if (client != null
-                && client.gui != null
-                && client.gui.screen() instanceof FuguRouletteScreen screen) {
-            screen.markServerClosed();
-            client.gui.setScreen(null);
+    /**
+     * Disconnect / level-change cleanup for all three lounge screens: clears both client states
+     * and, when a lounge screen is active, marks it server-closed <em>before</em> closing it so
+     * {@code removed()} cannot emit a stray {@code CLOSE} packet during teardown.
+     */
+    private static void clearLoungeOnLeave(Minecraft client) {
+        clearLoungeStates();
+        if (client != null && client.gui != null) {
+            Screen active = client.gui.screen();
+            LoungeScreenCloseGuard.markAllServerClosed(closeGuardsOf(active));
+            if (active instanceof FuguLoungeScreen
+                    || active instanceof FuguCardTableScreen
+                    || active instanceof FuguRouletteScreen) {
+                client.gui.setScreen(null);
+            }
         }
+    }
+
+    private static void clearLoungeStates() {
+        LoungeClientState.get().clear();
+        RouletteClientState.get().clear();
+        DISMISSED_SCREENS.clear();
+    }
+
+    private static List<LoungeScreenCloseGuard> closeGuardsOf(Screen active) {
+        if (active instanceof FuguLoungeScreen screen) {
+            return List.of(screen.closeGuard());
+        }
+        if (active instanceof FuguCardTableScreen screen) {
+            return List.of(screen.closeGuard());
+        }
+        if (active instanceof FuguRouletteScreen screen) {
+            return List.of(screen.closeGuard());
+        }
+        return List.of();
     }
 
     private static void handleSnapshot(Minecraft client, LoungeSnapshot snap) {
@@ -137,13 +189,18 @@ public final class LoungeNetworking {
         if ("LAUNCHER".equals(kind)) {
             if (active instanceof FuguLoungeScreen loungeScreen) {
                 loungeScreen.onSnapshotUpdated(snap);
+                DISMISSED_SCREENS.clearDismissedFor(kind, snap.installId());
             } else if (active instanceof FuguCardTableScreen tableScreen) {
                 tableScreen.markServerClosed();
+                DISMISSED_SCREENS.clearDismissedFor(kind, snap.installId());
                 client.gui.setScreen(new FuguLoungeScreen(null));
             } else if (active instanceof FuguRouletteScreen rouletteScreen) {
                 rouletteScreen.markServerClosed();
+                DISMISSED_SCREENS.clearDismissedFor(kind, snap.installId());
                 client.gui.setScreen(new FuguLoungeScreen(null));
-            } else if (active == null || active instanceof AbstractContainerScreen<?>) {
+            } else if (canAutoOpenOver(active)
+                    && !DISMISSED_SCREENS.shouldSuppressAutoOpen(kind, snap.installId(), snap.lastEventKind())) {
+                DISMISSED_SCREENS.clearDismissedFor(kind, snap.installId());
                 client.gui.setScreen(new FuguLoungeScreen(null));
             }
             return;
@@ -152,10 +209,14 @@ public final class LoungeNetworking {
         if ("CARD_TABLE".equals(kind) || "POKER_TABLE".equals(kind) || "TABLE".equals(kind)) {
             if (active instanceof FuguCardTableScreen tableScreen) {
                 tableScreen.onSnapshotUpdated(snap);
+                DISMISSED_SCREENS.clearDismissedFor(kind, snap.installId());
             } else if (active instanceof FuguLoungeScreen loungeScreen) {
                 loungeScreen.markServerClosed();
+                DISMISSED_SCREENS.clearDismissedFor(kind, snap.installId());
                 client.gui.setScreen(new FuguCardTableScreen(null));
-            } else if (active == null || active instanceof AbstractContainerScreen<?>) {
+            } else if (canAutoOpenOver(active)
+                    && !DISMISSED_SCREENS.shouldSuppressAutoOpen(kind, snap.installId(), snap.lastEventKind())) {
+                DISMISSED_SCREENS.clearDismissedFor(kind, snap.installId());
                 client.gui.setScreen(new FuguCardTableScreen(null));
             }
         }
@@ -179,10 +240,15 @@ public final class LoungeNetworking {
 
         if (active instanceof FuguRouletteScreen rouletteScreen) {
             rouletteScreen.onSnapshotUpdated(snap);
+            DISMISSED_SCREENS.clearDismissedFor("ROULETTE", snap.installId());
         } else if (active instanceof FuguLoungeScreen loungeScreen) {
             loungeScreen.markServerClosed();
+            DISMISSED_SCREENS.clearDismissedFor("ROULETTE", snap.installId());
             client.gui.setScreen(new FuguRouletteScreen(null));
-        } else if (active == null || active instanceof AbstractContainerScreen<?>) {
+        } else if (canAutoOpenOver(active)
+                && LoungeDismissedScreens.shouldAutoOpenRoulette(snap.lastEventKind())
+                && !DISMISSED_SCREENS.shouldSuppressAutoOpen("ROULETTE", snap.installId(), snap.lastEventKind())) {
+            DISMISSED_SCREENS.clearDismissedFor("ROULETTE", snap.installId());
             client.gui.setScreen(new FuguRouletteScreen(null));
         }
     }
@@ -206,6 +272,20 @@ public final class LoungeNetworking {
         try {
             byte[] encoded = LoungeProtocolCodec.encodeActionC2S(action);
             ClientPlayNetworking.send(new LoungeActionPayload(encoded));
+            if (LoungeAction.ACT_CLOSE.equals(action.actionType())) {
+                LoungeSnapshot state = LoungeClientState.get().current();
+                String install = action.installId().isEmpty()
+                        ? (state == null ? "" : state.installId())
+                        : action.installId();
+                boolean stateOpen = state != null && state.open();
+                String stateInstall = state == null ? "" : state.installId();
+                // Borrow the kind only from the matching, still-open state snapshot; an
+                // old-generation CLOSE must not pollute the dismissal record.
+                String kind = stateOpen && install.equals(stateInstall) ? state.screenKind() : "";
+                DISMISSED_SCREENS.recordLocalCloseIfCurrent(
+                        kind, install, action.longArg(), stateOpen, stateInstall,
+                        state == null ? 0L : state.statusBannerSeq());
+            }
             return true;
         } catch (Exception ex) {
             LOG.debug("lounge_c2s send failed: {}", action, ex);
@@ -232,6 +312,17 @@ public final class LoungeNetworking {
         try {
             byte[] encoded = RouletteProtocolCodec.encodeActionC2S(action);
             ClientPlayNetworking.send(new RouletteActionPayload(encoded));
+            if (RouletteAction.ACT_CLOSE.equals(action.actionType())) {
+                RouletteSnapshot state = RouletteClientState.get().current();
+                String install = action.installId().isEmpty()
+                        ? (state == null ? "" : state.installId())
+                        : action.installId();
+                DISMISSED_SCREENS.recordLocalCloseIfCurrent(
+                        "ROULETTE", install, action.longArg(),
+                        state != null && state.open(),
+                        state == null ? "" : state.installId(),
+                        state == null ? 0L : state.statusBannerSeq());
+            }
             return true;
         } catch (Exception ex) {
             LOG.debug("lounge_roulette_c2s send failed: {}", action, ex);
@@ -299,8 +390,21 @@ public final class LoungeNetworking {
         }
     }
 
+    /**
+     * Reads the remaining payload bytes, but checks the size limit <em>before</em> allocating:
+     * oversized or negative sizes are skipped without allocation and yield an empty payload
+     * (which the codecs then reject), preventing OOM from a hostile/corrupt peer.
+     */
     private static byte[] readRemainder(FriendlyByteBuf buf) {
-        byte[] out = new byte[buf.readableBytes()];
+        int readableBytes = buf.readableBytes();
+        if (!LoungePayloadGuard.isAcceptableSize(readableBytes)) {
+            if (readableBytes > 0) {
+                buf.skipBytes(readableBytes);
+            }
+            LOG.debug("Rejecting oversized lounge payload: {} bytes", readableBytes);
+            return new byte[0];
+        }
+        byte[] out = new byte[readableBytes];
         buf.readBytes(out);
         return out;
     }

@@ -21,11 +21,10 @@ import dev.fugu.lounge.darts.DartManager;
 import dev.fugu.lounge.darts.DartboardVisuals;
 import dev.fugu.lounge.db.LoungeDatabase;
 import dev.fugu.lounge.db.LoungeDatabase.InstallationRecord;
-import dev.fugu.lounge.db.LoungeDatabase.PendingOpKind;
-import dev.fugu.lounge.db.LoungeDatabase.PendingOpRecord;
+import dev.fugu.lounge.economy.LoungeClaimService;
 import dev.fugu.lounge.economy.LoungeEconomy;
 import dev.fugu.lounge.economy.LoungeEconomy.Ledger;
-import dev.fugu.lounge.economy.LoungeEconomy.Pay;
+import dev.fugu.lounge.economy.LoungeEconomy.PayOutcome;
 import dev.fugu.lounge.roulette.RouletteManager;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -40,6 +39,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Predicate;
@@ -75,29 +75,10 @@ import org.bukkit.util.Vector;
  */
 public final class LoungeInstallationManager {
     public static final int ADMIN_MAX_PER_TYPE = 50;
-    private static final int MAX_PURCHASE_RETRIES = 6;
 
     public record BlockPosKey(String world, int x, int y, int z) {
         public static BlockPosKey of(String world, BlockPos pos) {
             return new BlockPosKey(world, pos.x(), pos.y(), pos.z());
-        }
-    }
-
-    private record PendingPurchase(
-            UUID opId,
-            String step,
-            UUID playerId,
-            LoungeType type,
-            long priceMinor,
-            int attempts,
-            long nextRetryMs,
-            boolean inFlight) {
-        PendingPurchase withNextAttempt(long retryAtMs) {
-            return new PendingPurchase(opId, step, playerId, type, priceMinor, attempts + 1, retryAtMs, false);
-        }
-
-        PendingPurchase markInFlight() {
-            return new PendingPurchase(opId, step, playerId, type, priceMinor, attempts, nextRetryMs, true);
         }
     }
 
@@ -114,14 +95,165 @@ public final class LoungeInstallationManager {
     private final Map<String, InstallationRecord> installationsById = new LinkedHashMap<>();
     private final Map<BlockPosKey, String> blockIndex = new HashMap<>();
     private final Set<UUID> inFlightPurchases = ConcurrentHashMap.newKeySet();
-    private final Map<UUID, PendingPurchase> pendingPurchases = new HashMap<>();
+    private final Set<String> inFlightPickups = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> inFlightPlacements = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean refundRetryInFlight = new AtomicBoolean(false);
+    private final AtomicBoolean claimRetryInFlight = new AtomicBoolean(false);
+    private volatile LoungeClaimService claimService;
+    private volatile LoungeParticipationRegistry participationRegistry;
     private volatile Predicate<UUID> purchaseBlockedCheck = id -> false;
     private volatile boolean dbLoadedSuccessfully;
     private volatile boolean shuttingDown;
 
     public void setPurchaseBlockedCheck(Predicate<UUID> check) {
         this.purchaseBlockedCheck = check == null ? id -> false : check;
+    }
+
+    public void setClaimService(LoungeClaimService claimService) {
+        this.claimService = claimService;
+    }
+
+    public void setParticipationRegistry(LoungeParticipationRegistry participationRegistry) {
+        this.participationRegistry = participationRegistry;
+    }
+
+    public LoungeParticipationRegistry participationRegistry() {
+        return participationRegistry;
+    }
+
+    /** Falls back to a locally constructed service when the plugin has not wired one (tests). */
+    private LoungeClaimService resolveClaimService() {
+        LoungeClaimService svc = claimService;
+        if (svc == null) {
+            synchronized (this) {
+                if (claimService == null) {
+                    claimService = new LoungeClaimService(db, ledger);
+                }
+                svc = claimService;
+            }
+        }
+        return svc;
+    }
+
+    /**
+     * Pure placement-in-flight guard ([P0-1]): at most one placement per player may be between
+     * pre-consumption and DB completion, so rapid re-clicks cannot slip a second free placement
+     * through the async window.
+     */
+    public static boolean tryBeginPlacement(Set<UUID> inFlightPlacements, UUID playerUuid) {
+        return playerUuid != null && inFlightPlacements.add(playerUuid);
+    }
+
+    public static void endPlacement(Set<UUID> inFlightPlacements, UUID playerUuid) {
+        if (playerUuid != null) {
+            inFlightPlacements.remove(playerUuid);
+        }
+    }
+
+    /**
+     * Pure failure-return classification ([P0-1]): a pre-consumed placement item may be handed
+     * straight back only when it was actually consumed and the (online) player has a free slot;
+     * every other case goes through the durable entitlement path so the item is never lost.
+     */
+    public static boolean shouldReturnConsumedPlaceItemToInventory(
+            boolean preConsumed, boolean online, boolean hasEmptySlot) {
+        return preConsumed && online && hasEmptySlot;
+    }
+
+    /** Pure delivery classification, shared by the Bukkit deliverer and unit tests. */
+    public static LoungeClaimService.ItemDeliverer.DeliveryOutcome classifyDelivery(
+            boolean online, boolean alreadyTaggedInInventory, boolean hasEmptySlot) {
+        if (!online) {
+            return LoungeClaimService.ItemDeliverer.DeliveryOutcome.NO_SPACE;
+        }
+        if (alreadyTaggedInInventory) {
+            return LoungeClaimService.ItemDeliverer.DeliveryOutcome.ALREADY_GIVEN;
+        }
+        return hasEmptySlot
+                ? LoungeClaimService.ItemDeliverer.DeliveryOutcome.GIVEN
+                : LoungeClaimService.ItemDeliverer.DeliveryOutcome.NO_SPACE;
+    }
+
+    private static Player onlinePlayerOrNull(UUID playerUuid) {
+        if (playerUuid == null) {
+            return null;
+        }
+        try {
+            Player player = Bukkit.getPlayer(playerUuid);
+            return player != null && player.isOnline() ? player : null;
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+
+    /**
+     * Idempotent furniture deliverer for {@link LoungeClaimService}. A crash after granting is
+     * detected by scanning for the claim op-id stamped on the item ({@code ALREADY_GIVEN}); a
+     * full/offline inventory keeps the entitlement ({@code NO_SPACE}) and never drops at feet.
+     */
+    private final LoungeClaimService.ItemDeliverer itemDeliverer = new LoungeClaimService.ItemDeliverer() {
+        @Override
+        public boolean hasSpace(UUID playerUuid) {
+            Player player = onlinePlayerOrNull(playerUuid);
+            return player != null && player.getInventory().firstEmpty() != -1;
+        }
+
+        @Override
+        public DeliveryOutcome deliver(UUID playerUuid, LoungeType type, UUID opId, String payload) {
+            Player player = onlinePlayerOrNull(playerUuid);
+            boolean alreadyTagged = false;
+            boolean hasEmptySlot = false;
+            if (player != null) {
+                for (ItemStack stack : player.getInventory().getContents()) {
+                    if (stack != null
+                            && LoungeItems.readClaimOpId(stack).map(opId::equals).orElse(false)) {
+                        alreadyTagged = true;
+                        break;
+                    }
+                }
+                hasEmptySlot = player.getInventory().firstEmpty() != -1;
+            }
+            DeliveryOutcome outcome = classifyDelivery(player != null, alreadyTagged, hasEmptySlot);
+            if (outcome != DeliveryOutcome.GIVEN || type == null || opId == null) {
+                return outcome == DeliveryOutcome.GIVEN
+                        ? DeliveryOutcome.NO_SPACE
+                        : outcome;
+            }
+            ItemStack item = LoungeItems.tagClaimOpId(LoungeItems.createPlaceableItem(type), opId);
+            Map<Integer, ItemStack> leftover = player.getInventory().addItem(item);
+            if (!leftover.isEmpty()) {
+                return DeliveryOutcome.NO_SPACE;
+            }
+            LoungeTexts.sendSuccess(player, type.displayName() + " を受け取りました。");
+            player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP,
+                    SoundCategory.PLAYERS, 0.7f, 1.25f);
+            return DeliveryOutcome.GIVEN;
+        }
+    };
+
+    private void runOnMainThread(Runnable task) {
+        Objects.requireNonNull(task, "task");
+        try {
+            if (Bukkit.getServer() == null || Bukkit.isPrimaryThread()) {
+                task.run();
+                return;
+            }
+        } catch (RuntimeException ignored) {
+            task.run();
+            return;
+        }
+        if (!plugin.isEnabled()) {
+            return;
+        }
+        try {
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                if (plugin.isEnabled()) {
+                    task.run();
+                }
+            });
+        } catch (RuntimeException ignored) {
+            // Plugin shutting down: scheduled callback is dropped with the plugin.
+        }
     }
 
     public LoungeInstallationManager(
@@ -254,8 +386,9 @@ public final class LoungeInstallationManager {
 
     public void shutdown() {
         shuttingDown = true;
-        pendingPurchases.clear();
         inFlightPurchases.clear();
+        inFlightPickups.clear();
+        inFlightPlacements.clear();
     }
 
     // ---- Pure-Java Spatial Indexing Helpers (Testable Without Bukkit) ----
@@ -526,27 +659,143 @@ public final class LoungeInstallationManager {
                 now,
                 now);
 
-        try {
-            db.insertInstallation(rec);
-        } catch (IOException ex) {
-            plugin.getLogger().log(Level.WARNING, "Failed to insert lounge installation", ex);
-            LoungeTexts.sendError(player, "家具の保存に失敗しました。しばらくしてからお試しください。");
+        // Reception gates ([P0-1]): placements are financial-adjacent writes, so they require
+        // completed startup recovery, and one in-flight placement per player at a time.
+        if (!db.isStartupRecoveryComplete()) {
+            LoungeTexts.sendError(player, "経済システムの起動復旧が完了していないため設置できません。しばらくしてから再度お試しください。");
+            return false;
+        }
+        UUID playerId = player.getUniqueId();
+        if (!tryBeginPlacement(inFlightPlacements, playerId)) {
+            LoungeTexts.sendWarn(player, "現在、設置処理中です。しばらくお待ちください。");
             return false;
         }
 
+        // Reserve the space in memory first so overlapping placements cannot race the async DB
+        // write, and pre-consume one item on the main thread at the same moment ([P0-1]). The
+        // item is therefore spent before any async window in which the slot could be switched,
+        // the item moved/dropped, or the player disconnected — the placement can never become
+        // free. A failed insert rolls the reservation back and returns the item (directly, or
+        // through a durable entitlement when that is not possible).
         installationsById.put(installId, rec);
         indexInstallation(rec);
-        spawnVisuals(rec);
 
+        boolean preConsumed = false;
         if (player.getGameMode() != GameMode.CREATIVE) {
+            ItemStack held = hand == EquipmentSlot.OFF_HAND
+                    ? player.getInventory().getItemInOffHand()
+                    : player.getInventory().getItemInMainHand();
+            if (LoungeItems.parsePlaceableType(held).filter(type::equals).isEmpty()) {
+                rollbackPlace(rec);
+                endPlacement(inFlightPlacements, playerId);
+                LoungeTexts.sendError(player, "手元の家具アイテムが設置対象と一致しません。");
+                return false;
+            }
             consumeOneFromHand(player, hand);
+            preConsumed = true;
+        }
+        final boolean consumed = preConsumed;
+
+        if (Bukkit.getServer() == null) {
+            try {
+                db.insertInstallation(rec);
+                finishPlaceSuccess(player, type, rec);
+                return true;
+            } catch (IOException ex) {
+                rollbackPlace(rec);
+                returnPlaceItemOnFailure(player, type, consumed);
+                plugin.getLogger().log(Level.WARNING, "Failed to insert lounge installation", ex);
+                LoungeTexts.sendError(player, "家具の保存に失敗しました。しばらくしてからお試しください。");
+                return false;
+            } finally {
+                endPlacement(inFlightPlacements, playerId);
+            }
         }
 
-        Location soundLoc = new Location(world, origin.x() + 0.5, origin.y() + 0.5, origin.z() + 0.5);
-        world.playSound(soundLoc, Sound.BLOCK_WOOD_PLACE, SoundCategory.BLOCKS, 0.9f, 1.0f);
-        String shortId = installId.substring(0, 8);
-        LoungeTexts.sendSuccess(player, type.displayName() + " [ID:" + shortId + "] を設置しました！");
+        db.callAsync(() -> {
+                    db.insertInstallation(rec);
+                    return null;
+                })
+                .whenComplete((ignored, ex) -> {
+                    endPlacement(inFlightPlacements, playerId);
+                    runOnMainThread(() -> {
+                        if (!plugin.isEnabled()) {
+                            return;
+                        }
+                        if (ex == null) {
+                            finishPlaceSuccess(player, type, rec);
+                        } else {
+                            rollbackPlace(rec);
+                            returnPlaceItemOnFailure(player, type, consumed);
+                            plugin.getLogger().log(Level.WARNING, "Failed to insert lounge installation", ex);
+                            if (player.isOnline()) {
+                                LoungeTexts.sendError(player, "家具の保存に失敗しました。しばらくしてからお試しください。");
+                            }
+                        }
+                    });
+                });
         return true;
+    }
+
+    private void rollbackPlace(InstallationRecord rec) {
+        installationsById.remove(rec.id());
+        unindexInstallation(rec);
+    }
+
+    /**
+     * Returns a pre-consumed placement item after a failed insert ([P0-1]): straight back to
+     * the inventory when the player is online with a free slot, otherwise through a durable
+     * PICKUP entitlement (delivered on join / when space frees) so the item is never lost.
+     */
+    private void returnPlaceItemOnFailure(Player player, LoungeType type, boolean preConsumed) {
+        if (!preConsumed) {
+            return;
+        }
+        UUID playerId = player.getUniqueId();
+        Player online = onlinePlayerOrNull(playerId);
+        boolean hasEmptySlot = online != null && online.getInventory().firstEmpty() != -1;
+        if (shouldReturnConsumedPlaceItemToInventory(preConsumed, online != null, hasEmptySlot)) {
+            Map<Integer, ItemStack> leftover =
+                    online.getInventory().addItem(LoungeItems.createPlaceableItem(type));
+            if (leftover.isEmpty()) {
+                return;
+            }
+            // Inventory filled concurrently: fall through to the durable entitlement.
+        }
+        issuePlaceRollbackEntitlement(playerId, type);
+    }
+
+    private void issuePlaceRollbackEntitlement(UUID playerId, LoungeType type) {
+        UUID opId = UUID.randomUUID();
+        LoungeClaimService svc = resolveClaimService();
+        long now = System.currentTimeMillis();
+        svc.registerPickupIntent(opId, playerId, type, "place-rollback", now)
+                .thenCompose(intent -> intent != null && intent.outcome() == PayOutcome.OK
+                        ? svc.confirmPickupEntitled(opId, System.currentTimeMillis())
+                        : CompletableFuture.completedFuture(intent))
+                .thenCompose(confirmed -> confirmed != null && confirmed.isEntitled()
+                        ? svc.deliverPending(opId, itemDeliverer, System.currentTimeMillis())
+                        : CompletableFuture.completedFuture(confirmed))
+                .whenComplete((outcome, err) -> {
+                    boolean held = err == null && outcome != null && outcome.isEntitled();
+                    boolean delivered = err == null && outcome != null && outcome.isDelivered();
+                    if (!held && !delivered) {
+                        plugin.getLogger().severe("Failed to preserve pre-consumed placement item: player="
+                                + playerId + " type=" + type + " opId=" + opId
+                                + (err != null ? " err=" + err : " outcome=" + outcome));
+                    }
+                });
+    }
+
+    private void finishPlaceSuccess(Player player, LoungeType type, InstallationRecord rec) {
+        spawnVisuals(rec);
+        World world = player.getWorld();
+        Location soundLoc = new Location(world, rec.x() + 0.5, rec.y() + 0.5, rec.z() + 0.5);
+        world.playSound(soundLoc, Sound.BLOCK_WOOD_PLACE, SoundCategory.BLOCKS, 0.9f, 1.0f);
+        if (player.isOnline()) {
+            String shortId = rec.id().substring(0, 8);
+            LoungeTexts.sendSuccess(player, type.displayName() + " [ID:" + shortId + "] を設置しました！");
+        }
     }
 
     public boolean pickup(Player actor, String installId, boolean adminOverride) {
@@ -564,6 +813,23 @@ public final class LoungeInstallationManager {
             }
             return false;
         }
+        // Admin recovery for roulette/blackjack: unseat merely-waiting players first. Locked
+        // bets or settling seats still block the removal outright.
+        if (adminOverride && rec.type() == LoungeType.ROULETTE_TABLE && rouletteManager != null) {
+            if (!rouletteManager.forceUnseatNonLockedPlayers(installId)) {
+                if (actor != null) {
+                    LoungeTexts.sendError(actor, "ベット確定中または精算中のプレイヤーがいるため撤去できません。");
+                }
+                return false;
+            }
+        } else if (adminOverride && rec.type() == LoungeType.BLACKJACK_TABLE && blackjackManager != null) {
+            if (!blackjackManager.forceUnseatNonLockedPlayers(installId)) {
+                if (actor != null) {
+                    LoungeTexts.sendError(actor, "ベット確定中または精算中のプレイヤーがいるため撤去できません。");
+                }
+                return false;
+            }
+        }
         boolean activeMatch = switch (rec.type()) {
             case BILLIARDS -> billiardManager.hasActiveMatch(installId);
             case DARTS -> dartManager.hasActiveMatch(installId);
@@ -577,33 +843,103 @@ public final class LoungeInstallationManager {
             }
             return false;
         }
-
-        try {
-            db.deleteInstallation(installId);
-        } catch (IOException ex) {
-            plugin.getLogger().log(Level.WARNING, "Failed to delete lounge installation " + installId, ex);
+        if (!inFlightPickups.add(installId)) {
             if (actor != null) {
-                LoungeTexts.sendError(actor, "家具の撤去保存に失敗しました。");
+                LoungeTexts.sendWarn(actor, "現在、この家具の回収処理中です。しばらくお待ちください。");
             }
             return false;
         }
 
-        installationsById.remove(installId);
-        unindexInstallation(rec);
-        despawnVisuals(rec);
+        if (isOwner && actor != null && actor.isOnline()) {
+            if (!db.isAcceptingFinancialOps()) {
+                inFlightPickups.remove(installId);
+                LoungeTexts.sendError(actor, "経済システムの起動復旧が完了していないため回収できません。しばらくしてから再度お試しください。");
+                return false;
+            }
+            return pickupOwnerWithEntitlement(actor, rec);
+        }
+        return pickupAdminRemote(actor, rec);
+    }
 
-        boolean returnedItem = false;
-        boolean droppedItem = false;
-        // Only return the placeable item when the owner themselves picks it up (prevents orphan drops on admin remote remove).
-        if (actor != null && actor.isOnline() && isOwner) {
-            ItemStack item = LoungeItems.createPlaceableItem(rec.type());
-            droppedItem = giveOrDrop(actor, item);
-            returnedItem = true;
-        }
-        if (actor != null && actor.isOnline()) {
-            String note = returnedItem ? (droppedItem ? "（インベントリ満杯のため足元にドロップ）" : "（アイテムを回収）") : "（管理者撤去）";
-            LoungeTexts.sendSuccess(actor, rec.type().displayName() + " [ID:" + rec.id().substring(0, 8) + "] を撤去しました" + note);
-        }
+    /**
+     * Owner pickup through the entitlement contract: durable pickup INTENT first, then the
+     * installation row is deleted, then the claim becomes ENTITLED and is delivered. A full or
+     * offline inventory keeps the ENTITLED claim (never dropped at the feet) for later delivery.
+     */
+    private boolean pickupOwnerWithEntitlement(Player actor, InstallationRecord rec) {
+        String installId = rec.id();
+        UUID opId = UUID.randomUUID();
+        LoungeClaimService svc = resolveClaimService();
+        long now = System.currentTimeMillis();
+        svc.registerPickupIntent(opId, actor.getUniqueId(), rec.type(), installId, now)
+                .thenCompose(intent -> {
+                    if (intent == null || intent.outcome() != PayOutcome.OK) {
+                        return CompletableFuture.<LoungeClaimService.ClaimOutcome>completedFuture(null);
+                    }
+                    return db.callAsync(() -> db.deleteInstallation(installId))
+                            .thenCompose(deleted -> {
+                                if (!Boolean.TRUE.equals(deleted)) {
+                                    return CompletableFuture.<LoungeClaimService.ClaimOutcome>completedFuture(null);
+                                }
+                                runOnMainThread(() -> {
+                                    if (plugin.isEnabled()) {
+                                        installationsById.remove(installId);
+                                        unindexInstallation(rec);
+                                        despawnVisuals(rec);
+                                    }
+                                });
+                                return svc.confirmPickupEntitled(opId, System.currentTimeMillis())
+                                        .thenCompose(confirmed -> svc.deliverPending(
+                                                opId, itemDeliverer, System.currentTimeMillis()));
+                            });
+                })
+                .whenComplete((outcome, err) -> runOnMainThread(() -> {
+                    inFlightPickups.remove(installId);
+                    if (!plugin.isEnabled() || !actor.isOnline()) {
+                        return;
+                    }
+                    if (err == null && outcome != null && outcome.isDelivered()) {
+                        LoungeTexts.sendSuccess(actor, rec.type().displayName()
+                                + " [ID:" + installId.substring(0, 8) + "] を撤去しました（アイテムを回収）");
+                    } else if (err == null && outcome != null && outcome.isEntitled()) {
+                        LoungeTexts.sendSuccess(actor, rec.type().displayName()
+                                + " [ID:" + installId.substring(0, 8) + "] を撤去しました");
+                        LoungeTexts.sendInfo(actor,
+                                "インベントリ満杯のため受取権を保持しました。空きを作ると自動で受け取れます。");
+                    } else {
+                        plugin.getLogger().log(Level.WARNING,
+                                "Failed to complete lounge pickup entitlement for " + installId, err);
+                        LoungeTexts.sendError(actor, "家具の回収保存に失敗しました。しばらくしてから再度お試しください。");
+                    }
+                }));
+        return true;
+    }
+
+    /** Admin/console removal: async DB delete, in-memory removal on the main thread, no item return. */
+    private boolean pickupAdminRemote(Player actor, InstallationRecord rec) {
+        String installId = rec.id();
+        db.callAsync(() -> db.deleteInstallation(installId))
+                .whenComplete((deleted, err) -> runOnMainThread(() -> {
+                    inFlightPickups.remove(installId);
+                    if (!plugin.isEnabled()) {
+                        return;
+                    }
+                    if (err == null && Boolean.TRUE.equals(deleted)) {
+                        installationsById.remove(installId);
+                        unindexInstallation(rec);
+                        despawnVisuals(rec);
+                        if (actor != null && actor.isOnline()) {
+                            LoungeTexts.sendSuccess(actor, rec.type().displayName()
+                                    + " [ID:" + installId.substring(0, 8) + "] を撤去しました（管理者撤去）");
+                        }
+                    } else {
+                        plugin.getLogger().log(Level.WARNING,
+                                "Failed to delete lounge installation " + installId, err);
+                        if (actor != null && actor.isOnline()) {
+                            LoungeTexts.sendError(actor, "家具の撤去保存に失敗しました。");
+                        }
+                    }
+                }));
         return true;
     }
 
@@ -625,18 +961,28 @@ public final class LoungeInstallationManager {
             return false;
         }
         long now = System.currentTimeMillis();
-        try {
-            db.updateInstallationThemeAndLamp(installId, theme, rec.lampEnabled(), now);
-        } catch (IOException ex) {
-            plugin.getLogger().log(Level.WARNING, "Failed to update felt theme for " + installId, ex);
-            LoungeTexts.sendError(actor, "設定の保存に失敗しました。");
-            return false;
-        }
         InstallationRecord updated = new InstallationRecord(
                 rec.id(), rec.type(), rec.owner(), rec.world(), rec.x(), rec.y(), rec.z(),
                 rec.facing(), theme, rec.lampEnabled(), rec.createdAtMs(), now);
         installationsById.put(installId, updated);
         refreshTableVisuals(updated);
+        db.callAsync(() -> {
+                    db.updateInstallationThemeAndLamp(installId, theme, rec.lampEnabled(), now);
+                    return null;
+                })
+                .whenComplete((ignored, ex) -> {
+                    if (ex != null) {
+                        runOnMainThread(() -> {
+                            if (!plugin.isEnabled()) {
+                                return;
+                            }
+                            installationsById.put(installId, rec);
+                            refreshTableVisuals(rec);
+                            plugin.getLogger().log(Level.WARNING, "Failed to update felt theme for " + installId, ex);
+                            LoungeTexts.sendError(actor, "設定の保存に失敗しました。");
+                        });
+                    }
+                });
         LoungeTexts.sendSuccess(actor, "ラシャ色を " + theme.displayName() + " に変更しました。");
         return true;
     }
@@ -660,18 +1006,28 @@ public final class LoungeInstallationManager {
         }
         boolean nextLamp = !rec.lampEnabled();
         long now = System.currentTimeMillis();
-        try {
-            db.updateInstallationThemeAndLamp(installId, rec.feltTheme(), nextLamp, now);
-        } catch (IOException ex) {
-            plugin.getLogger().log(Level.WARNING, "Failed to toggle lamp for " + installId, ex);
-            LoungeTexts.sendError(actor, "設定の保存に失敗しました。");
-            return false;
-        }
         InstallationRecord updated = new InstallationRecord(
                 rec.id(), rec.type(), rec.owner(), rec.world(), rec.x(), rec.y(), rec.z(),
                 rec.facing(), rec.feltTheme(), nextLamp, rec.createdAtMs(), now);
         installationsById.put(installId, updated);
         refreshTableVisuals(updated);
+        db.callAsync(() -> {
+                    db.updateInstallationThemeAndLamp(installId, rec.feltTheme(), nextLamp, now);
+                    return null;
+                })
+                .whenComplete((ignored, ex) -> {
+                    if (ex != null) {
+                        runOnMainThread(() -> {
+                            if (!plugin.isEnabled()) {
+                                return;
+                            }
+                            installationsById.put(installId, rec);
+                            refreshTableVisuals(rec);
+                            plugin.getLogger().log(Level.WARNING, "Failed to toggle lamp for " + installId, ex);
+                            LoungeTexts.sendError(actor, "設定の保存に失敗しました。");
+                        });
+                    }
+                });
         LoungeTexts.sendSuccess(actor, "頭上ランプを " + (nextLamp ? "ON" : "OFF") + " にしました。");
         return true;
     }
@@ -719,11 +1075,15 @@ public final class LoungeInstallationManager {
             return;
         }
         UUID playerId = player.getUniqueId();
+        if (!db.isAcceptingFinancialOps()) {
+            LoungeTexts.sendError(player, "経済システムの起動復旧が完了していないため購入できません。しばらくしてから再度お試しください。");
+            return;
+        }
         if (purchaseBlockedCheck.test(playerId)) {
             LoungeTexts.sendWarn(player, "現在、対戦のコイン精算処理中です。完了後に再度お試しください。");
             return;
         }
-        if (inFlightPurchases.contains(playerId) || pendingPurchases.containsKey(playerId)) {
+        if (inFlightPurchases.contains(playerId)) {
             LoungeTexts.sendWarn(player, "現在、前回の購入処理を確認中です。しばらくお待ちください。");
             return;
         }
@@ -737,151 +1097,97 @@ public final class LoungeInstallationManager {
         }
         long priceMinor = config.priceMinor(type);
         UUID opId = UUID.randomUUID();
-        String step = "buy-" + LoungeItems.itemToken(type);
-        PendingPurchase purchase = new PendingPurchase(opId, step, playerId, type, priceMinor, 1, 0L, true);
+        LoungeClaimService svc = resolveClaimService();
         inFlightPurchases.add(playerId);
-        dispatchSinkPurchase(purchase);
-    }
-
-    private void dispatchSinkPurchase(PendingPurchase purchase) {
-        ledger.sinkCharge(purchase.opId(), purchase.step(), purchase.playerId(), purchase.priceMinor())
-                .whenComplete((pay, err) -> {
-                    boolean ok = err == null && pay != null && pay.ok();
-                    boolean nsf = pay != null && pay.nsf();
-                    boolean retryableUnknown = err != null || pay == null || pay.isRetryableUnknown();
+        svc.purchase(opId, playerId, type, priceMinor, System.currentTimeMillis())
+                .whenComplete((outcome, err) -> {
+                    inFlightPurchases.remove(playerId);
                     if (shuttingDown || !plugin.isEnabled()) {
-                        inFlightPurchases.remove(purchase.playerId());
-                        if (ok) {
-                            persistAndTriggerRefund(
-                                    purchase.opId(),
-                                    "refund-" + LoungeItems.itemToken(purchase.type()),
-                                    purchase.playerId(),
-                                    purchase.priceMinor());
-                        } else if (retryableUnknown) {
+                        // The durable INTENT/ENTITLED claim row survives in the DB and is resumed
+                        // by retryDueClaims after restart; nothing is dropped or re-charged here.
+                        if (err != null || outcome == null || outcome.outcome() == PayOutcome.UNKNOWN_RETRYABLE) {
                             plugin.getLogger().severe("UNRESOLVED lounge purchase during shutdown: opId="
-                                    + purchase.opId() + " player=" + purchase.playerId());
+                                    + opId + " player=" + playerId);
                         }
                         return;
                     }
-                    try {
-                        Bukkit.getScheduler().runTask(plugin, () ->
-                                finishSinkPurchase(purchase, ok, nsf, retryableUnknown, pay, err));
-                    } catch (RuntimeException ex) {
-                        inFlightPurchases.remove(purchase.playerId());
-                        if (ok) {
-                            persistAndTriggerRefund(
-                                    purchase.opId(),
-                                    "refund-" + LoungeItems.itemToken(purchase.type()),
-                                    purchase.playerId(),
-                                    purchase.priceMinor());
+                    runOnMainThread(() -> handlePurchaseOutcome(svc, opId, playerId, type, priceMinor, outcome, err));
+                });
+    }
+
+    private void handlePurchaseOutcome(
+            LoungeClaimService svc, UUID opId, UUID playerId, LoungeType type, long priceMinor,
+            LoungeClaimService.ClaimOutcome outcome, Throwable err) {
+        if (!plugin.isEnabled() || shuttingDown) {
+            return;
+        }
+        Player online = onlinePlayerOrNull(playerId);
+        String shortOp = opId.toString().substring(0, 8);
+        if (err == null && outcome != null && outcome.isEntitled()) {
+            svc.deliverPending(opId, itemDeliverer, System.currentTimeMillis())
+                    .whenComplete((delivered, deliverErr) -> runOnMainThread(() -> {
+                        if (!plugin.isEnabled() || shuttingDown) {
+                            return;
                         }
+                        Player current = onlinePlayerOrNull(playerId);
+                        if (current == null) {
+                            return;
+                        }
+                        if (deliverErr == null && delivered != null && delivered.isDelivered()) {
+                            LoungeTexts.sendSuccess(current, type.displayName() + " を購入しました ("
+                                    + LoungeTexts.formatCoins(priceMinor) + ")");
+                        } else {
+                            LoungeTexts.sendInfo(current,
+                                    "決済完了・インベントリ満杯のため受取権を保持しました。空きを作ると自動で受け取れます。");
+                        }
+                    }));
+            return;
+        }
+        if (online == null) {
+            return;
+        }
+        if (err != null || outcome == null
+                || outcome.outcome() == PayOutcome.UNKNOWN_RETRYABLE
+                || outcome.outcome() == PayOutcome.SERVICE_UNAVAILABLE) {
+            LoungeTexts.sendWarn(online,
+                    "決済結果を確認中です (ID:" + shortOp + ")。二重課金を防ぐため自動で再照会します。");
+            return;
+        }
+        if (outcome.outcome() == PayOutcome.REJECTED_DEFINITE) {
+            LoungeTexts.sendError(online, "コインが不足しているか、購入が拒否されました (必要: "
+                    + LoungeTexts.formatCoins(priceMinor) + ")。");
+        }
+    }
+
+    /** Periodic driver (40L task): resumes due charges/refunds and delivers entitled claims. */
+    public void processPendingPurchases(long nowMs) {
+        if (shuttingDown || !db.isAcceptingFinancialOps()) {
+            return;
+        }
+        if (!claimRetryInFlight.compareAndSet(false, true)) {
+            return;
+        }
+        resolveClaimService().retryDueClaims(nowMs, itemDeliverer)
+                .whenComplete((outcomes, err) -> {
+                    claimRetryInFlight.set(false);
+                    if (err != null) {
+                        plugin.getLogger().log(Level.WARNING, "Lounge claim retry failed", err);
                     }
                 });
     }
 
-    private void finishSinkPurchase(
-            PendingPurchase purchase,
-            boolean ok,
-            boolean nsf,
-            boolean retryableUnknown,
-            Pay pay,
-            Throwable err) {
-        UUID playerId = purchase.playerId();
-        Player online = Bukkit.getPlayer(playerId);
-        String shortOp = purchase.opId().toString().substring(0, 8);
-
-        if (ok) {
-            pendingPurchases.remove(playerId);
-            inFlightPurchases.remove(playerId);
-            if (online == null || !online.isOnline()) {
-                persistAndTriggerRefund(
-                        purchase.opId(),
-                        "refund-" + LoungeItems.itemToken(purchase.type()),
-                        playerId,
-                        purchase.priceMinor());
-                return;
-            }
-            ItemStack item = LoungeItems.createPlaceableItem(purchase.type());
-            boolean dropped = giveOrDrop(online, item);
-            String suffix = dropped ? "（インベントリ満杯のため足元にドロップしました）" : "";
-            LoungeTexts.sendSuccess(online,
-                    purchase.type().displayName() + " を購入しました ("
-                            + LoungeTexts.formatCoins(purchase.priceMinor()) + ")" + suffix);
-            online.playSound(online.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, SoundCategory.PLAYERS, 0.7f, 1.25f);
+    /** Login hook: delivers every ENTITLED pickup/purchase claim of the joining player. */
+    public void handlePlayerJoin(Player player) {
+        if (player == null || shuttingDown || !db.isAcceptingFinancialOps()) {
             return;
         }
-
-        if (retryableUnknown && purchase.attempts() < MAX_PURCHASE_RETRIES) {
-            long backoffMs = Math.min(20_000L, 3_000L * purchase.attempts());
-            pendingPurchases.put(playerId, purchase.withNextAttempt(System.currentTimeMillis() + backoffMs));
-            if (purchase.attempts() == 1 && online != null && online.isOnline()) {
-                LoungeTexts.sendWarn(online,
-                        "決済結果を確認中です (ID:" + shortOp + ")。二重課金を防ぐため自動で再照会します。");
-            }
-            return;
-        }
-
-        pendingPurchases.remove(playerId);
-        inFlightPurchases.remove(playerId);
-        if (retryableUnknown) {
-            String reason = err != null ? err.getMessage() : (pay == null ? "null" : String.valueOf(pay.errorCode()));
-            plugin.getLogger().severe("UNRESOLVED lounge purchase after retries: opId=" + purchase.opId()
-                    + " player=" + playerId + " reason=" + reason);
-            if (online != null && online.isOnline()) {
-                LoungeTexts.sendError(online, "決済の確認がタイムアウトしました (ID:" + shortOp + ")。管理者にお問い合わせください。");
-            }
-            return;
-        }
-        if (online != null && online.isOnline()) {
-            if (nsf) {
-                LoungeTexts.sendError(online,
-                        "コインが不足しています (必要: " + LoungeTexts.formatCoins(purchase.priceMinor()) + ")。");
-            } else {
-                LoungeTexts.sendError(online, "購入処理に失敗しました。しばらくしてからお試しください。");
-            }
-        }
-    }
-
-    private void persistAndTriggerRefund(UUID opId, String step, UUID playerId, long amountMinor) {
-        long now = System.currentTimeMillis();
-        PendingOpRecord rec = new PendingOpRecord(
-                "purchase-refund:" + opId,
-                PendingOpKind.SOURCE_REFUND,
-                playerId,
-                new UUID(0L, 0L),
-                amountMinor,
-                "",
-                opId + "|" + step,
-                1,
-                now + 2_000L,
-                now);
-        try {
-            db.upsertPendingOp(rec);
-        } catch (IOException ex) {
-            plugin.getLogger().log(Level.SEVERE, "Failed to persist pending purchase refund " + opId, ex);
-        }
-        ledger.sourceRefund(opId, step, playerId, amountMinor).whenComplete((pay, err) -> {
-            if (err == null && pay != null && pay.ok()) {
-                try {
-                    db.deletePendingOp(rec.opId());
-                } catch (IOException ignored) {
-                }
-                plugin.getLogger().info("Refunded offline lounge purchase opId=" + opId + " player=" + playerId);
-            }
-        });
-    }
-
-    public void processPendingPurchases(long nowMs) {
-        if (shuttingDown || pendingPurchases.isEmpty()) {
-            return;
-        }
-        for (PendingPurchase p : List.copyOf(pendingPurchases.values())) {
-            if (!p.inFlight() && nowMs >= p.nextRetryMs()) {
-                PendingPurchase running = p.markInFlight();
-                pendingPurchases.put(p.playerId(), running);
-                dispatchSinkPurchase(running);
-            }
-        }
+        resolveClaimService().deliverAllEntitled(
+                        player.getUniqueId(), itemDeliverer, System.currentTimeMillis())
+                .whenComplete((outcomes, err) -> {
+                    if (err != null) {
+                        plugin.getLogger().log(Level.WARNING, "Lounge entitlement delivery on join failed", err);
+                    }
+                });
     }
 
     public boolean tryBeginRefundRetry() {
@@ -893,7 +1199,11 @@ public final class LoungeInstallationManager {
     }
 
     public void handlePlayerQuit(UUID playerId) {
-        // Keep pendingPurchases/inFlightPurchases so offline delivery converts cleanly into SOURCE_REFUND.
+        // Entitlement/claim rows are durable in the DB; quitting never drops or refunds them.
+        // They are resumed by processPendingPurchases and delivered on the next join.
+        if (playerId != null) {
+            inFlightPurchases.remove(playerId);
+        }
     }
 
     // ---- Chunk / World Lifecycle & Orphan Sweep ----
@@ -1158,17 +1468,6 @@ public final class LoungeInstallationManager {
                 && status.errorCode() == FuguErrorCode.OK
                 && status.localState() == CoreLocalState.ACTIVE
                 && status.adoptedContext().isPresent();
-    }
-
-    private static boolean giveOrDrop(Player player, ItemStack item) {
-        Map<Integer, ItemStack> leftover = player.getInventory().addItem(item);
-        if (leftover.isEmpty()) {
-            return false;
-        }
-        for (ItemStack rem : leftover.values()) {
-            player.getWorld().dropItemNaturally(player.getLocation(), rem);
-        }
-        return true;
     }
 
     private static void consumeOneFromHand(Player player, EquipmentSlot hand) {

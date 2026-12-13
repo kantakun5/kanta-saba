@@ -285,4 +285,106 @@ class TexasHoldemEngineTest {
         assertTrue(engine.isHandOver());
         assertEquals(1100L, engine.totalStackSum());
     }
+
+    private static void finishHandByCheckCall(TexasHoldemEngine engine) {
+        int guard = 0;
+        while (engine.phase() == Phase.BETTING && guard++ < 1000) {
+            int seat = engine.currentSeat();
+            assertTrue(seat >= 0, "betting phase without a current seat");
+            if (engine.canCheck(seat)) {
+                engine.check(seat);
+            } else {
+                engine.call(seat);
+            }
+        }
+    }
+
+    @Test
+    void cashOutSeatDuringHandOverConservesChipsAndEndsAtOneSurvivor() {
+        List<SeatPlayer> three = List.of(
+                SeatPlayer.bot("P0", BotDifficulty.NORMAL),
+                SeatPlayer.bot("P1", BotDifficulty.NORMAL),
+                SeatPlayer.bot("P2", BotDifficulty.NORMAL));
+        TexasHoldemEngine engine = new TexasHoldemEngine(three, 10, 20, 1000, new Random(3L));
+        long initial = engine.initialTotalChips();
+        assertThrows(IllegalStateException.class, () -> engine.cashOutSeat(1),
+                "personal cash-out mid-hand must be rejected");
+
+        finishHandByCheckCall(engine);
+        assertEquals(Phase.HAND_OVER, engine.phase());
+        long chips1 = engine.chips(1);
+        long paid1 = engine.cashOutSeat(1);
+        assertEquals(chips1, paid1);
+        assertEquals(0L, engine.chips(1));
+        assertTrue(engine.isCashedOut(1));
+        assertTrue(engine.isEliminated(1));
+        assertEquals(paid1, engine.cashOutChips(1));
+        assertEquals(initial, engine.totalStackSum() + engine.cashOutChips(1),
+                "chip conservation after first cash-out");
+        assertThrows(IllegalStateException.class, () -> engine.cashOutSeat(1),
+                "double cash-out must be rejected");
+
+        engine.startNextHand(new Random(4L));
+        assertEquals(Phase.BETTING, engine.phase());
+        assertTrue(engine.holeCards(1).isEmpty(), "cashed-out seat receives no cards");
+        assertTrue(engine.smallBlindSeat() != 1 && engine.bigBlindSeat() != 1,
+                "cashed-out seat posts no blinds");
+
+        finishHandByCheckCall(engine);
+        assertEquals(Phase.HAND_OVER, engine.phase());
+        int survivor = engine.chips(0) > 0 ? 0 : 2;
+        int leaver = survivor == 0 ? 2 : 0;
+        engine.cashOutSeat(leaver);
+        assertEquals(Phase.MATCH_OVER, engine.phase(), "one survivor ends the match");
+        assertEquals(survivor, engine.matchWinnerSeat());
+        assertEquals(initial,
+                engine.cashOutChips(1) + engine.cashOutChips(leaver) + engine.chips(survivor),
+                "cash-outs + survivor stack must equal the initial pool exactly");
+    }
+
+    @Test
+    void proportionalShareUsesFloorWithBigInteger() {
+        assertEquals(33_333L, TexasHoldemEngine.proportionalShareMinor(100_000L, 1L, 3L));
+        assertEquals(66L, TexasHoldemEngine.proportionalShareMinor(100L, 2L, 3L));
+        assertEquals(0L, TexasHoldemEngine.proportionalShareMinor(100L, 0L, 3L));
+        assertEquals(0L, TexasHoldemEngine.proportionalShareMinor(100L, 5L, 0L));
+        // Large values that would overflow long multiplication stay exact.
+        assertEquals(3_000_000L, TexasHoldemEngine.proportionalShareMinor(
+                3_000_000L, Long.MAX_VALUE / 4L, Long.MAX_VALUE / 4L));
+    }
+
+    @Test
+    void blindsEscalateEveryFiveHandsCappedAt200And400() {
+        List<SeatPlayer> two = List.of(
+                SeatPlayer.bot("P0", BotDifficulty.NORMAL),
+                SeatPlayer.bot("P1", BotDifficulty.NORMAL));
+        TexasHoldemEngine engine = new TexasHoldemEngine(
+                two, new HoldemConfig(10, 20, 100_000), new Random(9L));
+        assertEquals(10L, engine.currentSmallBlind());
+        assertEquals(20L, engine.currentBigBlind());
+        Random rng = new Random(10L);
+        for (int hand = 2; hand <= 41; hand++) {
+            finishHandByCheckCall(engine);
+            assertEquals(Phase.HAND_OVER, engine.phase(), "expected hand over before hand " + hand);
+            engine.startNextHand(rng);
+            assertEquals(hand, engine.handNumber());
+            if (hand == 6) {
+                assertEquals(15L, engine.currentSmallBlind());
+                assertEquals(30L, engine.currentBigBlind());
+            }
+            if (hand == 11) {
+                assertEquals(22L, engine.currentSmallBlind());
+                assertEquals(45L, engine.currentBigBlind());
+            }
+            if (hand == 41) {
+                assertEquals(200L, engine.currentSmallBlind(), "small blind capped at 200");
+                assertEquals(400L, engine.currentBigBlind(), "big blind capped at 400");
+            }
+        }
+        // stays at the cap afterwards
+        finishHandByCheckCall(engine);
+        engine.startNextHand(rng);
+        assertEquals(200L, engine.currentSmallBlind());
+        assertEquals(400L, engine.currentBigBlind());
+    }
 }

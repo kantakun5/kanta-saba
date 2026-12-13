@@ -12,6 +12,7 @@ import dev.fugu.lounge.core.LoungeType;
 import dev.fugu.lounge.darts.DartManager;
 import dev.fugu.lounge.darts.DartSession;
 import dev.fugu.lounge.db.LoungeDatabase.InstallationRecord;
+import dev.fugu.lounge.economy.WagerEscrowCoordinator;
 import dev.fugu.lounge.pack.LoungeResourcePackService;
 import dev.fugu.lounge.roulette.RouletteCompanionBridge;
 import dev.fugu.lounge.roulette.RouletteManager;
@@ -39,6 +40,7 @@ import org.bukkit.event.block.BlockMultiPlaceEvent;
 import org.bukkit.event.block.BlockPistonExtendEvent;
 import org.bukkit.event.block.BlockPistonRetractEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.block.CrafterCraftEvent;
 import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
@@ -46,11 +48,19 @@ import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.player.PlayerBucketEmptyEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.inventory.CraftItemEvent;
+import org.bukkit.event.inventory.FurnaceBurnEvent;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.inventory.InventoryMoveItemEvent;
+import org.bukkit.event.inventory.PrepareItemCraftEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.world.EntitiesLoadEvent;
 import org.bukkit.event.world.WorldLoadEvent;
 import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.FurnaceInventory;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
@@ -69,6 +79,7 @@ public final class LoungeProtectionListener implements Listener {
     private volatile RouletteCompanionBridge rouletteCompanionBridge;
     private volatile CoinTossManager coinTossManager;
     private volatile ChinchiroManager chinchiroManager;
+    private volatile WagerEscrowCoordinator escrow;
     private final LoungeResourcePackService resourcePackService;
 
     public LoungeProtectionListener(
@@ -129,6 +140,10 @@ public final class LoungeProtectionListener implements Listener {
 
     public void setChinchiroManager(ChinchiroManager chinchiroManager) {
         this.chinchiroManager = chinchiroManager;
+    }
+
+    public void setEscrow(WagerEscrowCoordinator escrow) {
+        this.escrow = escrow;
     }
 
     // ---- Fail-Closed Block Protection ----
@@ -236,6 +251,150 @@ public final class LoungeProtectionListener implements Listener {
             }
         }
         return false;
+    }
+
+    // ---- Furniture Item Consumption Protection ([G8-M43-03]) ----
+
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onPrepareCraft(PrepareItemCraftEvent event) {
+        if (shouldBlockCraft(
+                containsLoungeItem(event.getInventory().getMatrix()),
+                LoungeItems.isLoungeItem(event.getInventory().getResult()))) {
+            event.getInventory().setResult(null);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onCraftItem(CraftItemEvent event) {
+        if (shouldBlockCraft(
+                containsLoungeItem(event.getInventory().getMatrix()),
+                LoungeItems.isLoungeItem(event.getInventory().getResult()))) {
+            event.setCancelled(true);
+            event.getInventory().setResult(null);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onCrafterCraft(CrafterCraftEvent event) {
+        if (event.getBlock().getState() instanceof org.bukkit.block.Crafter crafter
+                && containsLoungeItem(crafter.getInventory().getContents())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onFurnaceBurn(FurnaceBurnEvent event) {
+        if (shouldBlockFurnaceBurn(LoungeItems.isLoungeItem(event.getFuel()))) {
+            event.setCancelled(true);
+            event.setBurnTime(0);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onInventoryClick(InventoryClickEvent event) {
+        boolean topIsFurnace = event.getView().getTopInventory() instanceof FurnaceInventory;
+        if (!topIsFurnace) {
+            return;
+        }
+        int topSize = event.getView().getTopInventory().getSize();
+        boolean rawSlotInTop = event.getRawSlot() >= 0 && event.getRawSlot() < topSize;
+        boolean hotbarSwapIsLounge = false;
+        boolean offHandSwapIsLounge = false;
+        if (event.getWhoClicked() instanceof Player player) {
+            if (event.getClick() == org.bukkit.event.inventory.ClickType.NUMBER_KEY
+                    && event.getHotbarButton() >= 0) {
+                hotbarSwapIsLounge = LoungeItems.isLoungeItem(player.getInventory().getItem(event.getHotbarButton()));
+            }
+            if (event.getClick() == org.bukkit.event.inventory.ClickType.SWAP_OFFHAND) {
+                offHandSwapIsLounge = LoungeItems.isLoungeItem(player.getInventory().getItemInOffHand());
+            }
+        }
+        if (shouldBlockFurnaceClick(
+                true,
+                rawSlotInTop,
+                event.isShiftClick(),
+                LoungeItems.isLoungeItem(event.getCurrentItem()),
+                LoungeItems.isLoungeItem(event.getCursor()),
+                hotbarSwapIsLounge,
+                offHandSwapIsLounge)) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onInventoryDrag(InventoryDragEvent event) {
+        boolean topIsFurnace = event.getView().getTopInventory() instanceof FurnaceInventory;
+        if (!topIsFurnace) {
+            return;
+        }
+        int topSize = event.getView().getTopInventory().getSize();
+        boolean touchesTop = event.getRawSlots().stream().anyMatch(slot -> slot >= 0 && slot < topSize);
+        if (shouldBlockFurnaceDrag(true, touchesTop, LoungeItems.isLoungeItem(event.getOldCursor()))) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onInventoryMoveItem(InventoryMoveItemEvent event) {
+        // Furniture items must never be auto-moved (hopper -> furnace fuel is the classic loss path).
+        if (shouldBlockInventoryMove(LoungeItems.isLoungeItem(event.getItem()))) {
+            event.setCancelled(true);
+        }
+    }
+
+    public static boolean containsLoungeItem(ItemStack[] items) {
+        if (items == null) {
+            return false;
+        }
+        for (ItemStack item : items) {
+            if (LoungeItems.isLoungeItem(item)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static boolean shouldBlockCraft(boolean matrixHasLoungeItem, boolean resultIsLoungeItem) {
+        return matrixHasLoungeItem || resultIsLoungeItem;
+    }
+
+    public static boolean shouldBlockFurnaceBurn(boolean fuelIsLoungeItem) {
+        return fuelIsLoungeItem;
+    }
+
+    /**
+     * Blocks placing a furniture item into any furnace slot (fuel or smelting) and shift-moving
+     * one from the player inventory into a furnace. Picking an already-present furniture item
+     * back out of a furnace is allowed as a rescue path; {@link FurnaceBurnEvent} still prevents
+     * it from burning while present.
+     */
+    public static boolean shouldBlockFurnaceClick(
+            boolean topIsFurnace,
+            boolean rawSlotInTop,
+            boolean shiftClick,
+            boolean currentItemIsLounge,
+            boolean cursorIsLounge,
+            boolean hotbarSwapIsLounge,
+            boolean offHandSwapIsLounge) {
+        if (!topIsFurnace) {
+            return false;
+        }
+        if ((cursorIsLounge || hotbarSwapIsLounge || offHandSwapIsLounge) && rawSlotInTop) {
+            return true;
+        }
+        return currentItemIsLounge && shiftClick && !rawSlotInTop;
+    }
+
+    public static boolean shouldBlockFurnaceDrag(boolean topIsFurnace, boolean touchesTopSlot, boolean cursorIsLounge) {
+        return topIsFurnace && touchesTopSlot && cursorIsLounge;
+    }
+
+    public static boolean shouldBlockInventoryMove(boolean itemIsLoungeItem) {
+        return itemIsLoungeItem;
+    }
+
+    public static boolean shouldBlockOffHandInteract(EquipmentSlot hand, boolean itemIsLoungeItem) {
+        return hand == EquipmentSlot.OFF_HAND && itemIsLoungeItem;
     }
 
     // ---- Entity Protection & Interaction ----
@@ -361,6 +520,15 @@ public final class LoungeProtectionListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH)
     public void onPlayerInteract(PlayerInteractEvent event) {
+        if (event.getHand() == EquipmentSlot.OFF_HAND) {
+            // Furniture items must never be placed from the off hand (vanilla sneak-place path).
+            if (shouldBlockOffHandInteract(event.getHand(), LoungeItems.isLoungeItem(event.getItem()))) {
+                event.setCancelled(true);
+                event.setUseItemInHand(org.bukkit.event.Event.Result.DENY);
+                LoungeTexts.sendWarn(event.getPlayer(), "家具アイテムはメインハンドで設置してください（サブハンドからは設置できません）。");
+            }
+            return;
+        }
         if (event.getHand() != EquipmentSlot.HAND) {
             return;
         }
@@ -404,6 +572,11 @@ public final class LoungeProtectionListener implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
+        installationManager.handlePlayerJoin(player);
+        WagerEscrowCoordinator escrowRef = escrow;
+        if (escrowRef != null) {
+            escrowRef.recoverPlayerOnJoin(player.getUniqueId(), System.currentTimeMillis());
+        }
         billiardManager.handlePlayerJoin(player);
         dartManager.handlePlayerJoin(player);
         cardGameManager.handlePlayerJoin(player);

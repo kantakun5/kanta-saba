@@ -400,7 +400,7 @@ export async function run(ctx) {
       const jm = String(lQuery("PRAGMA journal_mode")[0]?.journal_mode || "").toLowerCase();
       if (jm !== "wal") throw new Error(`expected SQLite journal_mode=wal, got ${jm}`);
       const uv = Number(lQuery("PRAGMA user_version")[0]?.user_version || 0);
-      if (uv !== 1) throw new Error(`expected SQLite user_version=1, got ${uv}`);
+      if (uv < 2) throw new Error(`expected SQLite user_version>=2, got ${uv}`);
       const integ = lQuery("PRAGMA integrity_check")[0];
       if (String(integ?.integrity_check || "").toLowerCase() !== "ok") {
         throw new Error(`integrity_check failed: ${JSON.stringify(integ)}`);

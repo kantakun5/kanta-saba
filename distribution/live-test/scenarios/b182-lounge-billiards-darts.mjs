@@ -291,7 +291,7 @@ export async function run(ctx) {
       const jm = String(lQuery("PRAGMA journal_mode")[0]?.journal_mode || "").toLowerCase();
       if (jm !== "wal") throw new Error(`expected SQLite journal_mode=wal, got ${jm}`);
       const uv = Number(lQuery("PRAGMA user_version")[0]?.user_version || 0);
-      if (uv !== 1) throw new Error(`expected SQLite user_version=1, got ${uv}`);
+      if (uv < 2) throw new Error(`expected SQLite user_version>=2, got ${uv}`);
       const integ = lQuery("PRAGMA integrity_check")[0];
       if (String(integ?.integrity_check || "").toLowerCase() !== "ok") {
         throw new Error(`integrity_check failed: ${JSON.stringify(integ)}`);
@@ -547,7 +547,11 @@ export async function run(ctx) {
       // Solo 8-Ball
       await loungeCmd(bot1, "/lounge play 8ball solo", (t) => t.includes("8ボール を開始しました"));
       const soloSettleP = waitBilliardSettle(bot1, 25_000);
-      await loungeCmd(bot1, "/lounge shoot 95 0", null);
+      // Non-OP player: direct power/yaw specification is admin+free+solo only ([G8-M43-02]),
+      // so break with the live gauge (1st send starts charging, 2nd fires).
+      await loungeCmd(bot1, "/lounge shoot", null);
+      await ctx.sleep(600);
+      await loungeCmd(bot1, "/lounge shoot", null);
       const soloSettle = await soloSettleP;
       ctx.note(`solo 8ball settle: ${soloSettle}`);
       if (soloSettle.includes("勝者:")) {
@@ -566,7 +570,11 @@ export async function run(ctx) {
       await matchStartP;
 
       const breakSettleP = waitBilliardSettle(bot1, 25_000);
-      await loungeCmd(bot1, "/lounge shoot 80 0", null);
+      // Wagered match: direct power/yaw specification is admin+free+solo only,
+      // so confirm with the live gauge (1st send starts charging, 2nd fires).
+      await loungeCmd(bot1, "/lounge shoot", null);
+      await ctx.sleep(600);
+      await loungeCmd(bot1, "/lounge shoot", null);
       const breakSettle = await breakSettleP;
       ctx.note(`2P 9ball break settle: ${breakSettle}`);
 
@@ -621,42 +629,48 @@ export async function run(ctx) {
       }
 
       // Solo 501 Double-Out: 501 -> R1 TON80 (321) -> R2 TON80 (141) -> R3 T20+S11+S20 (50) -> R4 DBULL CHECKOUT!
-      await loungeCmd(bot1, "/lounge play 501 solo 0 doubleout", (t) => t.includes("ソロダーツ開始: 501 DO"));
+      // Direct coordinate throws are admin+free+solo only ([G8-M43-02]), so grant OP only for this solo practice.
+      await rcon(`op ${BOT1}`);
+      try {
+        await loungeCmd(bot1, "/lounge play 501 solo 0 doubleout", (t) => t.includes("ソロダーツ開始: 501 DO"));
 
-      await throwDart(bot1, 0, 0.60, "トリプル 20 (60)");
-      await throwDart(bot1, 0, 0.60, "トリプル 20 (60)");
-      const r1TurnP = ctx.bots.waitMessage(bot1, (l) => strip(l).includes("の番です"), 10_000);
-      const ton80Msg = await throwDart(bot1, 0, 0.60, "TON 80");
-      ctx.note(`solo 501 R1: ${ton80Msg}`);
-      await r1TurnP;
+        await throwDart(bot1, 0, 0.60, "トリプル 20 (60)");
+        await throwDart(bot1, 0, 0.60, "トリプル 20 (60)");
+        const r1TurnP = ctx.bots.waitMessage(bot1, (l) => strip(l).includes("の番です"), 10_000);
+        const ton80Msg = await throwDart(bot1, 0, 0.60, "TON 80");
+        ctx.note(`solo 501 R1: ${ton80Msg}`);
+        await r1TurnP;
 
-      // Verify left chalkboard shows 321 remaining
-      const chalkData = await rcon(
-        `data get entity @e[type=minecraft:text_display,x=${AX + 8},y=${AY},z=${AZ},dx=5,dy=4,dz=3,sort=nearest,limit=1] text`
-      );
-      if (!chalkData.includes("321")) {
-        ctx.note(`chalkboard text check note: ${chalkData.slice(0, 120)}`);
+        // Verify left chalkboard shows 321 remaining
+        const chalkData = await rcon(
+          `data get entity @e[type=minecraft:text_display,x=${AX + 8},y=${AY},z=${AZ},dx=5,dy=4,dz=3,sort=nearest,limit=1] text`
+        );
+        if (!chalkData.includes("321")) {
+          ctx.note(`chalkboard text check note: ${chalkData.slice(0, 120)}`);
+        }
+
+        // Round 2: another TON 80 (321 -> 141)
+        await throwDart(bot1, 0, 0.60, "トリプル 20 (60)");
+        await throwDart(bot1, 0, 0.60, "トリプル 20 (60)");
+        const r2TurnP = ctx.bots.waitMessage(bot1, (l) => strip(l).includes("の番です"), 10_000);
+        await throwDart(bot1, 0, 0.60, "TON 80");
+        await r2TurnP;
+
+        // Round 3: T20 (81) -> S11 (70) -> S20 (50)
+        await throwDart(bot1, 0, 0.60, "トリプル 20 (60)");
+        await throwDart(bot1, -0.35, 0, "シングル 11 (11)");
+        const r3TurnP = ctx.bots.waitMessage(bot1, (l) => strip(l).includes("の番です"), 10_000);
+        await throwDart(bot1, 0, 0.35, "シングル 20 (20)");
+        await r3TurnP;
+
+        // Round 4: Inner Bull (50) -> CHECKOUT!
+        const soloWinP = ctx.bots.waitMessage(bot1, (l) => strip(l).includes("勝者:") && strip(l).includes(BOT1), 10_000);
+        const checkoutMsg = await throwDart(bot1, 0, 0, "CHECKOUT");
+        await soloWinP;
+        ctx.note(`solo 501 DO finish: ${checkoutMsg}`);
+      } finally {
+        await rcon(`deop ${BOT1}`);
       }
-
-      // Round 2: another TON 80 (321 -> 141)
-      await throwDart(bot1, 0, 0.60, "トリプル 20 (60)");
-      await throwDart(bot1, 0, 0.60, "トリプル 20 (60)");
-      const r2TurnP = ctx.bots.waitMessage(bot1, (l) => strip(l).includes("の番です"), 10_000);
-      await throwDart(bot1, 0, 0.60, "TON 80");
-      await r2TurnP;
-
-      // Round 3: T20 (81) -> S11 (70) -> S20 (50)
-      await throwDart(bot1, 0, 0.60, "トリプル 20 (60)");
-      await throwDart(bot1, -0.35, 0, "シングル 11 (11)");
-      const r3TurnP = ctx.bots.waitMessage(bot1, (l) => strip(l).includes("の番です"), 10_000);
-      await throwDart(bot1, 0, 0.35, "シングル 20 (20)");
-      await r3TurnP;
-
-      // Round 4: Inner Bull (50) -> CHECKOUT!
-      const soloWinP = ctx.bots.waitMessage(bot1, (l) => strip(l).includes("勝者:") && strip(l).includes(BOT1), 10_000);
-      const checkoutMsg = await throwDart(bot1, 0, 0, "CHECKOUT");
-      await soloWinP;
-      ctx.note(`solo 501 DO finish: ${checkoutMsg}`);
 
       // Wait for POST_MATCH_RESET_TICKS (100 ticks = 5s) before 2P lobby
       await ctx.sleep(5_500);
@@ -670,7 +684,17 @@ export async function run(ctx) {
       await loungeCmd(bot2, "/lounge join", (t) => t.includes("ダーツ開始: 301"));
       await dStartP;
 
-      await throwDart(bot1, 0, 0, "インナーブル (50)");
+      // Wagered match: direct coordinate specification is rejected, so use
+      // no-argument throws (AIMING -> TIMING -> launch) and accept any hit.
+      const wagerHitP = ctx.bots.waitMessage(bot1, (l) => {
+        const s = strip(l);
+        return s.includes("インナーブル") || s.includes("シングル") || s.includes("トリプル")
+          || s.includes("アウターブル") || s.includes("ミス") || s.includes("バスト");
+      }, 15_000);
+      await loungeCmd(bot1, "/lounge throw", null);
+      await ctx.sleep(500);
+      await loungeCmd(bot1, "/lounge throw", null);
+      await wagerHitP;
       const dWinP = ctx.bots.waitMessage(bot1, (l) => strip(l).includes("勝者:") && strip(l).includes(BOT1), 15_000);
       await loungeCmd(bot2, "/lounge forfeit", (t) => t.includes("棄権したため試合終了"));
       await dWinP;
@@ -689,7 +713,7 @@ export async function run(ctx) {
           s1Now.dartsGames >= ds1Before.dartsGames + 2 &&
           s1Now.dartsWins >= ds1Before.dartsWins + 2 &&
           s1Now.darts180Count >= ds1Before.darts180Count + 2 &&
-          s1Now.dartsBullsCount >= ds1Before.dartsBullsCount + 2 &&
+          s1Now.dartsBullsCount >= ds1Before.dartsBullsCount + 1 &&
           s1Now.wagerNetMinor - ds1Before.wagerNetMinor === 50_000
         );
       }, 15_000, 300);

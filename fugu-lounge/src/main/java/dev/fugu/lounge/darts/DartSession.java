@@ -63,6 +63,14 @@ public final class DartSession {
     private int flightPlayerIndex;
     private final int[] wobbleTicks = {-1, -1, -1};
 
+    /** 30 seconds per throw in multiplayer matches ([G8-M43-08]). */
+    public static final long THROW_TIMEOUT_MS = 30_000L;
+    /** Consecutive throw timeouts that lose the match. */
+    public static final int MAX_CONSECUTIVE_TIMEOUTS = 2;
+
+    private long turnStartedMs = 0L;
+    private final Map<UUID, Integer> consecutiveTimeouts = new HashMap<>();
+
     private HitResult lastHit;
     private String lastCalloutOverride = "";
     private int turnPauseTicks;
@@ -201,7 +209,52 @@ public final class DartSession {
         return players.remove(playerId);
     }
 
+    // ---- Throw timeout tracking ([G8-M43-08]) ----
+
+    public void resetTurnClock(long nowMs) {
+        this.turnStartedMs = nowMs;
+    }
+
+    public long turnStartedMs() {
+        return turnStartedMs;
+    }
+
+    public boolean isTurnTimedOut(long nowMs) {
+        if (players.size() < 2 || turnStartedMs <= 0L) {
+            return false;
+        }
+        if (state != State.AIMING && state != State.TIMING) {
+            return false;
+        }
+        if (rules == null || rules.isFinished()) {
+            return false;
+        }
+        UUID active = activePlayerUuid();
+        if (active == null || eliminatedPlayers.contains(active)) {
+            return false;
+        }
+        return nowMs - turnStartedMs >= THROW_TIMEOUT_MS;
+    }
+
+    public int registerTimeout(UUID player) {
+        int next = consecutiveTimeouts.getOrDefault(player, 0) + 1;
+        consecutiveTimeouts.put(player, next);
+        return next;
+    }
+
+    public int consecutiveTimeouts(UUID player) {
+        return consecutiveTimeouts.getOrDefault(player, 0);
+    }
+
+    public void resetConsecutiveTimeouts(UUID player) {
+        if (player != null) {
+            consecutiveTimeouts.remove(player);
+        }
+    }
+
     void initRules() {
+        this.turnStartedMs = 0L;
+        this.consecutiveTimeouts.clear();
         this.rules = new DartRules(mode, players, doubleOut);
         this.state = State.AIMING;
         this.aimTicks = 0L;

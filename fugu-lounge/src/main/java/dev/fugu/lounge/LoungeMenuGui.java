@@ -1077,24 +1077,23 @@ public final class LoungeMenuGui implements Listener {
             return;
         }
         UUID playerId = player.getUniqueId();
-        Runnable fetchAndOpen = () -> {
-            StatsRecord selfStats = null;
-            List<StatsRecord> topBilliards = List.of();
-            List<StatsRecord> topDarts = List.of();
-            List<StatsRecord> topCountUp = List.of();
-            try {
-                selfStats = db.getStats(playerId).orElse(null);
-                topBilliards = db.topByBilliardsWins(5);
-                topDarts = db.topByDartsWins(5);
-                topCountUp = db.topByDartsBestCountUp(5);
-            } catch (IOException ignored) {
+        record StatsData(StatsRecord self, List<StatsRecord> topBilliards,
+                List<StatsRecord> topDarts, List<StatsRecord> topCountUp) {}
+        db.callAsync(() -> new StatsData(
+                        db.getStats(playerId).orElse(null),
+                        db.topByBilliardsWins(5),
+                        db.topByDartsWins(5),
+                        db.topByDartsBestCountUp(5)))
+                .whenComplete((data, ex) -> {
+            if (!plugin.isEnabled()) {
+                return;
             }
-            final StatsRecord fSelf = selfStats;
-            final List<StatsRecord> fTopB = topBilliards;
-            final List<StatsRecord> fTopD = topDarts;
-            final List<StatsRecord> fTopCu = topCountUp;
+            final StatsRecord fSelf = data == null ? null : data.self();
+            final List<StatsRecord> fTopB = data == null ? List.of() : data.topBilliards();
+            final List<StatsRecord> fTopD = data == null ? List.of() : data.topDarts();
+            final List<StatsRecord> fTopCu = data == null ? List.of() : data.topCountUp();
             Runnable openTask = () -> {
-                if (!player.isOnline()) {
+                if (!plugin.isEnabled() || !player.isOnline()) {
                     return;
                 }
                 StatsMenuHolder holder = new StatsMenuHolder(returnInstallId);
@@ -1137,6 +1136,12 @@ public final class LoungeMenuGui implements Listener {
                                     + "ハンド (BJ: " + fSelf.blackjackNaturals() + "回)",
                             NamedTextColor.AQUA));
                     selfLore.add(LoungeTexts.lore(
+                            "コイントス: " + fSelf.cointossWins() + "勝 / " + fSelf.cointossGames() + "戦",
+                            NamedTextColor.GRAY));
+                    selfLore.add(LoungeTexts.lore(
+                            "チンチロ: " + fSelf.chinchiroWins() + "勝 / " + fSelf.chinchiroGames() + "戦",
+                            NamedTextColor.GRAY));
+                    selfLore.add(LoungeTexts.lore(
                             "賭け収支: " + (fSelf.wagerNetMinor() >= 0 ? "+" : "")
                                     + LoungeTexts.formatCoins(fSelf.wagerNetMinor()),
                             fSelf.wagerNetMinor() >= 0 ? NamedTextColor.GOLD : NamedTextColor.RED));
@@ -1164,17 +1169,12 @@ public final class LoungeMenuGui implements Listener {
                 inv.setItem(SLOT_CLOSE, button(Material.DARK_OAK_DOOR, "閉じる", NamedTextColor.RED, List.of()));
                 player.openInventory(inv);
             };
-            if (Bukkit.isPrimaryThread()) {
+            if (Bukkit.getServer() == null || Bukkit.isPrimaryThread()) {
                 openTask.run();
             } else if (plugin.isEnabled()) {
                 Bukkit.getScheduler().runTask(plugin, openTask);
             }
-        };
-        if (plugin.isEnabled()) {
-            Bukkit.getScheduler().runTaskAsynchronously(plugin, fetchAndOpen);
-        } else {
-            fetchAndOpen.run();
-        }
+                });
     }
 
     // ---- Inventory Protection & Click Handling ----
