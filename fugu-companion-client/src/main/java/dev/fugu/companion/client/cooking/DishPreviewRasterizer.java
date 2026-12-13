@@ -252,12 +252,12 @@ public final class DishPreviewRasterizer {
                 snx = -snx; sny = -sny; snz = -snz;
             }
             double diffuse = Math.max(0.0, snx * lx + sny * ly + snz * lz);
-            double factor = 0.80 + 0.24 * diffuse;
+            double factor = 0.82 + 0.22 * diffuse;
             double ndoth = Math.max(0.0, snx * hx + sny * hy + snz * hz);
             double h2 = ndoth * ndoth;
             double h4 = h2 * h2;
             double h8 = h4 * h4;
-            double spec = (h8 * h8 * h2) * 0.14;
+            double spec = (h8 * h8 * h2) * 0.045;
             int shaded = studioShade(q.argb(), factor, spec);
 
             float[] xs = {q.x0(), q.x1(), q.x2(), q.x3()};

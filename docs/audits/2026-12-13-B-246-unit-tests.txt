@@ -1,4 +1,4 @@
-﻿GRADLE_EXIT=0
+GRADLE_EXIT=0
 XML fugu-cooking dir=wt-b246-cooking-ai-3d-29d1fd6c suites=20 tests=215 fail=0 err=0 skip=0
 XML fugu-companion-client dir=wt-b246-cooking-ai-3d-29d1fd6c suites=92 tests=461 fail=0 err=0 skip=0
 XML fugu-companion-fabric dir=wt-b246-cooking-ai-3d-29d1fd6c suites=44 tests=231 fail=0 err=0 skip=0
@@ -25,11 +25,19 @@ Fabric Loom: 1.17.19
 > Task :fugu-core-api:processResources NO-SOURCE
 > Task :fugu-core-api:classes
 > Task :fugu-core-api:jar
-WARNING: A restricted method in java.lang.System has been called
-WARNING: java.lang.System::load has been called by org.sqlite.SQLiteJDBCLoader in an unnamed module (file:/C:/gradle-home-fugu/caches/modules-2/files-2.1/org.xerial/sqlite-jdbc/3.50.3.0/220f0cdfe9c5b97926a417fa11848ce8817d2135/sqlite-jdbc-3.50.3.0.jar)
+gradlew.bat : WARNING: A restricted method in java.lang.System has been called
+発生場所 行:1 文字:97
++ ... gu'; $out = & .\gradlew.bat :fugu-cooking:jar :fugu-cooking:test :fug ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (WARNING: A rest...has been called:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+WARNING: java.lang.System::load has been called by org.sqlite.SQLiteJDBCLoader in an unnamed module (file:/C:/gradle-ho
+me-fugu/caches/modules-2/files-2.1/org.xerial/sqlite-jdbc/3.50.3.0/220f0cdfe9c5b97926a417fa11848ce8817d2135/sqlite-jdbc
+-3.50.3.0.jar)
 WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
 WARNING: Restricted methods will be blocked in a future release unless native access is enabled
-System.Management.Automation.RemoteException
+
 > Task :fugu-cooking:test
 > Task :fugu-map-core:compileJava
 > Task :fugu-companion-bridge:compileJava
@@ -53,27 +61,27 @@ System.Management.Automation.RemoteException
 > Task :fugu-companion-fabric:classes
 > Task :fugu-companion-fabric:compileClientJava
 > Task :fugu-companion-fabric:processClientResources
-> Task :fugu-jukebox-core:processResources NO-SOURCE
-> Task :fugu-jukebox-core:classes
-> Task :fugu-jukebox-core:jar
-> Task :fugu-companion-fabric:processIncludeJars
 > Task :fugu-companion-fabric:clientClasses
-> Task :fugu-companion-fabric:jar
 > Task :fugu-companion-fabric:compileTestJava
 > Task :fugu-companion-fabric:processTestResources NO-SOURCE
 > Task :fugu-companion-fabric:testClasses
+> Task :fugu-jukebox-core:processResources NO-SOURCE
+> Task :fugu-jukebox-core:classes
+> Task :fugu-jukebox-core:jar
 WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
-WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.joml.MemUtil$MemUtilUnsafe (file:/C:/gradle-home-fugu/caches/modules-2/files-2.1/org.joml/joml/1.10.8/fc0a71dad90a2cf41d82a76156a0e700af8e4f8d/joml-1.10.8.jar)
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.joml.MemUtil$MemUtilUnsafe (file:/C:/gradle-home-fug
+u/caches/modules-2/files-2.1/org.joml/joml/1.10.8/fc0a71dad90a2cf41d82a76156a0e700af8e4f8d/joml-1.10.8.jar)
 WARNING: Please consider reporting this to the maintainers of class org.joml.MemUtil$MemUtilUnsafe
 WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
 > Task :fugu-companion-fabric:test
 
 > Task :fugu-companion-fabric:compileClientBotJava
-繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b246-cooking-ai-3d\fugu-companion-fabric\src\clientBot\java\dev\fugu\companion\bot\FishingUiBotScenario.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b246-cooking-ai-3d\fugu-companion-fabric\src\clientBot\j
+ava\dev\fugu\companion\bot\FishingUiBotScenario.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
 繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
 
 [Incubating] Problems report is available at: file:///C:/Users/12100f/.local/share/opencode/worktree/779a04/wt-b246-cooking-ai-3d/build/reports/problems/problems-report.html
 
-BUILD SUCCESSFUL in 56s
-29 actionable tasks: 29 executed
+BUILD SUCCESSFUL in 46s
+27 actionable tasks: 27 executed
 Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.5.1/userguide/configuration_cache_enabling.html

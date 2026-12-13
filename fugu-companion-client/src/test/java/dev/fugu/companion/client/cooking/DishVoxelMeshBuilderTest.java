@@ -429,12 +429,12 @@ class DishVoxelMeshBuilderTest {
         record Case(String label, VoxelPart part, int expectedQuads) {}
         List<Case> cases = List.of(
                 new Case("box", new VoxelPart("box", 0.05f, 0.40f, -0.04f, 0.28f, 0.14f, 0.18f, 0.1f, 0f, 25f, 40f, -15f, 0xFFD94B2B), 6),
-                new Case("disc", new VoxelPart("disc", -0.08f, 0.35f, 0.06f, 0.2f, 0.10f, 0.2f, 0.18f, 0f, -18f, 55f, 22f, 0xFF4A9E42), 48),
-                new Case("cone-pointed", new VoxelPart("cone", 0f, 0.42f, 0f, 0.2f, 0.22f, 0.2f, 0.16f, 0f, 15f, 30f, -20f, 0xFFE23B3B), 32),
-                new Case("cone-frustum", new VoxelPart("cone", 0.1f, 0.45f, 0.05f, 0.2f, 0.18f, 0.2f, 0.20f, 0.10f, -12f, 80f, 35f, 0xFFFFAA33), 48),
-                new Case("cone-reverse-taper", new VoxelPart("cone", -0.1f, 0.45f, -0.05f, 0.2f, 0.20f, 0.2f, 0.10f, 0.22f, 20f, -45f, 10f, 0xFF8855DD), 48),
-                new Case("dome", new VoxelPart("dome", 0.02f, 0.38f, 0.03f, 0.2f, 0.18f, 0.2f, 0.22f, 0f, 28f, 120f, -33f, 0xFFFFF1DE), 96),
-                new Case("sphere", new VoxelPart("sphere", -0.04f, 0.50f, -0.02f, 0.2f, 0.22f, 0.2f, 0.16f, 0f, -35f, 210f, 42f, 0x8055AAFF), 96));
+                new Case("disc", new VoxelPart("disc", -0.08f, 0.35f, 0.06f, 0.2f, 0.10f, 0.2f, 0.18f, 0f, -18f, 55f, 22f, 0xFF4A9E42), 24),
+                new Case("cone-pointed", new VoxelPart("cone", 0f, 0.42f, 0f, 0.2f, 0.22f, 0.2f, 0.16f, 0f, 15f, 30f, -20f, 0xFFE23B3B), 16),
+                new Case("cone-frustum", new VoxelPart("cone", 0.1f, 0.45f, 0.05f, 0.2f, 0.18f, 0.2f, 0.20f, 0.10f, -12f, 80f, 35f, 0xFFFFAA33), 24),
+                new Case("cone-reverse-taper", new VoxelPart("cone", -0.1f, 0.45f, -0.05f, 0.2f, 0.20f, 0.2f, 0.10f, 0.22f, 20f, -45f, 10f, 0xFF8855DD), 24),
+                new Case("dome", new VoxelPart("dome", 0.02f, 0.38f, 0.03f, 0.2f, 0.18f, 0.2f, 0.22f, 0f, 28f, 120f, -33f, 0xFFFFF1DE), 32),
+                new Case("sphere", new VoxelPart("sphere", -0.04f, 0.50f, -0.02f, 0.2f, 0.22f, 0.2f, 0.16f, 0f, -35f, 210f, 42f, 0x8055AAFF), 32));
 
         for (Case c : cases) {
             DishVoxelSpec spec = new DishVoxelSpec(VesselType.NONE, 0, 0, 0, List.of(c.part()), c.label());
@@ -636,7 +636,7 @@ class DishVoxelMeshBuilderTest {
         assertEquals(0.008f, clamped.d(), 1e-6f);
 
         DishMesh mesh = DishVoxelMeshBuilder.buildFromVoxel(spec);
-        assertEquals(102, mesh.quadCount());
+        assertEquals(38, mesh.quadCount());
         assertTrue(allFinite(mesh));
         assertAllOutwardCcw(mesh, "micro garnish");
     }
@@ -673,7 +673,7 @@ class DishVoxelMeshBuilderTest {
     }
 
     @Test
-    void allUpgradedSixteenSidedVesselsMaintainInvariantsAndStrictCcw() {
+    void allUpgradedEightSidedVesselsMaintainInvariantsAndStrictCcw() {
         for (VesselType vessel : VesselType.values()) {
             if (vessel == VesselType.NONE) {
                 continue;
@@ -681,7 +681,7 @@ class DishVoxelMeshBuilderTest {
             DishVoxelSpec spec = DishVoxelSpec.ofVessel(vessel, "特製寿司");
             DishMesh mesh = DishVoxelMeshBuilder.buildFromVoxel(spec);
             assertTrue(allFinite(mesh), vessel + " must be finite");
-            assertAllOutwardCcw(mesh, vessel + " 16-sided upgraded");
+            assertAllOutwardCcw(mesh, vessel + " 8-sided chamfered");
         }
         // Verify parfait highlighted rim ring (alpha=195) is present alongside translucent body.
         DishMesh parfait = DishVoxelMeshBuilder.buildFromVoxel(DishVoxelSpec.ofVessel(VesselType.PARFAIT, "パフェ"));

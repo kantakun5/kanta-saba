@@ -6,8 +6,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Builds baked quad meshes (Minecraft-style directional shading) for the 8 16-sided vessel
- * presets, up to 96 AI voxel parts (5 primitives with 3-axis rotation and elliptical radii),
+ * Builds baked quad meshes (Minecraft-style directional shading) for the 8 8-sided chamfered
+ * vessel presets, up to 96 AI voxel parts (5 primitives with 3-axis rotation and elliptical radii),
  * and extruded pixel-art plates from transparent PNG pixels.
  * Coordinates use a 1-block frame: {@code x,z ∈ [-0.5, 0.5]}, {@code y} up from the ground.
  * Pure Java — Fabric passes {@code int[] argb} pixels directly (e.g. from
@@ -18,9 +18,9 @@ public final class DishVoxelMeshBuilder {
     public static final float PNG_PLATE_THICKNESS = 0.0625f;
     public static final int MAX_PNG_PIXELS_PER_DIM = 32;
 
-    private static final int SEGMENTS = 16;
+    private static final int SEGMENTS = 8;
     private static final double RING_STEP = (Math.PI * 2.0) / SEGMENTS;
-    private static final double RING_OFFSET = Math.PI / SEGMENTS; // 11.25 degrees, flat side facing front
+    private static final double RING_OFFSET = Math.PI / SEGMENTS; // 22.5 degrees, axis-aligned sides + 45-degree chamfered corners
 
     private DishVoxelMeshBuilder() {}
 
@@ -407,7 +407,7 @@ public final class DishVoxelMeshBuilder {
                 }
             }
             case PLATE -> {
-                addBottomCap(sink, 0.02f, 0.26f, shade(vesselColor, 0.66f), false);
+                addBottomCap(sink, 0.02f, 0.26f, shade(vesselColor, 0.58f), false);
                 addFrustum(sink, 0.02f, 0.07f, 0.26f, 0.44f, vesselColor, false, false);
                 addFrustum(sink, 0.07f, 0.112f, 0.44f, 0.470f, rimColor, false, false);
                 addRing(sink, 0.112f, 0.425f, 0.470f, shade(rimColor, 1.05f), false, true);
@@ -416,12 +416,12 @@ public final class DishVoxelMeshBuilder {
                 addTopCap(sink, 0.105f, 0.365f, shade(vesselColor, 1.04f), false);
             }
             case RAMEN -> {
-                // Stepped 16-sided foot ring.
-                addBottomCap(sink, 0.01f, 0.21f, shade(rimColor, 0.66f), false);
+                // Stepped 8-sided foot ring.
+                addBottomCap(sink, 0.01f, 0.21f, shade(rimColor, 0.58f), false);
                 addFrustum(sink, 0.01f, 0.035f, 0.21f, 0.23f, rimColor, false, false);
                 addFrustum(sink, 0.035f, 0.06f, 0.23f, 0.25f, shade(rimColor, 0.92f), false, false);
                 // Bowl outer body with accent band and thick rim.
-                addBottomCap(sink, 0.06f, 0.25f, shade(vesselColor, 0.66f), false);
+                addBottomCap(sink, 0.06f, 0.25f, shade(vesselColor, 0.58f), false);
                 addFrustum(sink, 0.06f, 0.26f, 0.25f, 0.405f, vesselColor, false, false);
                 addFrustum(sink, 0.26f, 0.285f, 0.405f, 0.420f, rimColor, false, false);
                 addFrustum(sink, 0.285f, 0.340f, 0.420f, 0.445f, vesselColor, false, false);
@@ -430,7 +430,7 @@ public final class DishVoxelMeshBuilder {
                 addTopCap(sink, 0.325f, 0.395f, fillColor, false); // unshaded soup surface
             }
             case SKILLET -> {
-                addBottomCap(sink, 0.03f, 0.24f, shade(vesselColor, 0.66f), false);
+                addBottomCap(sink, 0.03f, 0.24f, shade(vesselColor, 0.58f), false);
                 addFrustum(sink, 0.03f, 0.12f, 0.24f, 0.40f, vesselColor, false, false);
                 addFrustum(sink, 0.12f, 0.145f, 0.40f, 0.425f, rimColor, false, false);
                 addRing(sink, 0.145f, 0.365f, 0.425f, rimColor, false, true);
@@ -443,7 +443,7 @@ public final class DishVoxelMeshBuilder {
             }
             case DONABE -> {
                 // Legless clay pot resting flat on the ground (bottom radius <= 0.28 keeps leg check false).
-                addBottomCap(sink, 0.04f, 0.28f, shade(vesselColor, 0.66f), false);
+                addBottomCap(sink, 0.04f, 0.28f, shade(vesselColor, 0.58f), false);
                 addFrustum(sink, 0.04f, 0.26f, 0.28f, 0.42f, vesselColor, false, false);
                 addFrustum(sink, 0.26f, 0.300f, 0.42f, 0.440f, rimColor, false, false);
                 addRing(sink, 0.300f, 0.375f, 0.440f, rimColor, false, true);
@@ -462,7 +462,7 @@ public final class DishVoxelMeshBuilder {
                         addBox(sink, sx, 0.08f, sz, 0.09f, 0.16f, 0.09f, 0f, vesselColor, false);
                     }
                 }
-                addBottomCap(sink, 0.16f, 0.30f, shade(vesselColor, 0.66f), false);
+                addBottomCap(sink, 0.16f, 0.30f, shade(vesselColor, 0.58f), false);
                 addFrustum(sink, 0.16f, 0.27f, 0.30f, 0.405f, vesselColor, false, false);
                 // Mid-body reinforcing iron band.
                 addRing(sink, 0.27f, 0.405f, 0.415f, rimColor, false, false);
@@ -481,18 +481,18 @@ public final class DishVoxelMeshBuilder {
                 int glassRim = withAlpha(rimColor, 175);
                 int glassHighlight = withAlpha(rimColor, 195);
                 // Two-tier glass foot + slender stem.
-                addBottomCap(sink, 0.005f, 0.21f, withAlpha(shade(rimColor, 0.66f), 175), true);
+                addBottomCap(sink, 0.005f, 0.21f, withAlpha(shade(rimColor, 0.58f), 175), true);
                 addFrustum(sink, 0.005f, 0.025f, 0.21f, 0.19f, glassRim, true, false);
                 addRing(sink, 0.025f, 0.14f, 0.19f, glassRim, true, true);
                 addFrustum(sink, 0.025f, 0.045f, 0.14f, 0.065f, glass, true, false);
                 addFrustum(sink, 0.045f, 0.16f, 0.055f, 0.060f, glass, true, false);
                 // Two-tier opaque inner dessert layer (visible through glass; floor stays 0.360).
-                addBottomCap(sink, 0.19f, 0.125f, shade(fillColor, 0.66f), false);
+                addBottomCap(sink, 0.19f, 0.125f, shade(fillColor, 0.58f), false);
                 addFrustum(sink, 0.19f, 0.28f, 0.125f, 0.19f, shade(fillColor, 0.90f), false, false);
                 addFrustum(sink, 0.28f, 0.36f, 0.19f, 0.25f, fillColor, false, false);
                 addTopCap(sink, 0.36f, 0.25f, shade(fillColor, 1.05f), false);
                 // Glass cup + thick highlighted rim.
-                addBottomCap(sink, 0.16f, 0.11f, withAlpha(shade(glass, 0.66f), 160), true);
+                addBottomCap(sink, 0.16f, 0.11f, withAlpha(shade(glass, 0.58f), 160), true);
                 addFrustum(sink, 0.16f, 0.42f, 0.11f, 0.30f, glass, true, false);
                 addFrustum(sink, 0.42f, 0.45f, 0.30f, 0.315f, glassRim, true, false);
                 addRing(sink, 0.45f, 0.285f, 0.315f, glassHighlight, true, true);
@@ -698,14 +698,14 @@ public final class DishVoxelMeshBuilder {
         }
     }
 
-    /** Smooth Minecraft-style directional lighting: top 1.00 / N-S 0.86 / E-W 0.78 / bottom 0.66. */
+    /** Crisp Minecraft-style directional lighting: top 1.00 / N-S 0.84 / E-W 0.72 / bottom 0.58. */
     private static float directionalShade(float wnx, float wny, float wnz) {
         float h2 = wnx * wnx + wnz * wnz;
-        float horiz = h2 > 1e-6f ? (0.78f + 0.08f * (wnz * wnz / h2)) : 0.86f;
+        float horiz = h2 > 1e-6f ? (0.72f + 0.12f * (wnz * wnz / h2)) : 0.84f;
         if (wny >= 0f) {
             return horiz + (1.00f - horiz) * wny;
         }
-        return horiz + (0.66f - horiz) * (-wny);
+        return horiz + (0.58f - horiz) * (-wny);
     }
 
     private static void emitRotatedQuad(
@@ -894,8 +894,8 @@ public final class DishVoxelMeshBuilder {
         float height = Math.max(0.008f, h);
         float hh = height / 2f;
         Rot3 rot = Rot3.ofDeg(rxDeg, ryDeg, rzDeg);
-        // 5 latitude bands: phi = 0, 18, 36, 54, 72 deg + apex at 90 deg.
-        double[] phis = {0.0, 18.0, 36.0, 54.0, 72.0};
+        // 3 latitude bands: phi = 0, 30, 60 deg + apex at 90 deg.
+        double[] phis = {0.0, 30.0, 60.0};
         float[][][] rings = new float[phis.length][][];
         for (int b = 0; b < phis.length; b++) {
             double phiRad = Math.toRadians(phis[b]);
@@ -937,8 +937,8 @@ public final class DishVoxelMeshBuilder {
         float radZ = Math.max(0.004f, rz);
         float hh = Math.max(0.004f, h / 2f);
         Rot3 rot = Rot3.ofDeg(rxDeg, ryDeg, rzDeg);
-        // 6 latitude bands: phi = -90 (bottomApex), -60, -30, 0, +30, +60, +90 (topApex).
-        double[] phis = {-60.0, -30.0, 0.0, 30.0, 60.0};
+        // 4 latitude bands: phi = -90 (bottomApex), -45, 0, +45, +90 (topApex).
+        double[] phis = {-45.0, 0.0, 45.0};
         float[][][] rings = new float[phis.length][][];
         for (int b = 0; b < phis.length; b++) {
             double phiRad = Math.toRadians(phis[b]);
@@ -998,7 +998,7 @@ public final class DishVoxelMeshBuilder {
         }
         if (caps) {
             addCapFan(sink, cx, cz, yTop, rt, shade(argb, 1.0f), translucent, true);
-            addCapFan(sink, cx, cz, yBottom, rb, shade(argb, 0.66f), translucent, false);
+            addCapFan(sink, cx, cz, yBottom, rb, shade(argb, 0.58f), translucent, false);
         }
     }
 
@@ -1049,7 +1049,7 @@ public final class DishVoxelMeshBuilder {
         float ro = Math.max(ri + 0.002f, rOuter);
         float[][] inner = ringPoints(0f, 0f, y, ri, ri);
         float[][] outer = ringPoints(0f, 0f, y, ro, ro);
-        int shaded = shade(argb, up ? 1.0f : 0.66f);
+        int shaded = shade(argb, up ? 1.0f : 0.58f);
         for (int i = 0; i < SEGMENTS; i++) {
             int j = (i + 1) % SEGMENTS;
             if (up) {
