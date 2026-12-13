@@ -1,5 +1,7 @@
 # B-219: 静的リソースパック自動統合＆単一配信ホスト化（`FuguUnifiedPack.zip`）
 
+> **監査指摘を反映した修正版**: `C:\Users\12100f\Desktop\監査\B-219-UNIFIED-RESOURCEPACK-HOST.md`
+
 - **作成日**: 2026-12-10
 - **状態**: **設計完了・実装着手**
 - **ブランチ / worktree**: `feat/b219-unified-resourcepack` / `fugu-wt/wt-b219-unified-resourcepack`

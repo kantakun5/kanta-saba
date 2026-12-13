@@ -23,7 +23,7 @@ OpenCode で **Fugu Platform**（Minecraft 26.2 Paper＋Fabric Companion 44 モ�
 - **本番プレイヤーデータ保護**: **本番の**プレイヤー DB、`playerdata`、`bags.yml` をコピー・上書き・移行しない（検証スロット内のテストデータ操作は自由）。
 - **秘密の秘匿**: `secrets/`、`*.secret`、API キー（`typesafe-api-key.txt` / `kimi-api-key.txt` 等）、webhook URL、`ai-worker/` は **画面・ログ出力禁止＆git コミット禁止**（デバッグ等のローカル参照のみ許可）。
 - **ボット＆人の OP 名保護**: ボットは `fugubot1`〜`fugubot3` のみ。人の OP 名 5 名（`kanntakun05` / `poterian0818` / `kantatest` / `sato` / `ttmhs417`）をテストに使わない。`offline-mode` は `127.0.0.1` 限定。
-- **UAC（管理者昇格）絶対禁止**: ユーザー範囲ツール（`%LOCALAPPDATA%` 等）で代替し、必須時のみ `NEEDS-ADMIN.md` へ記録して止まる。
+- **実機操作・UAC（管理者昇格）方針（2026-12-13 改定）**: **現在はユーザーが実機 PC を直接操作・確認できる状況**（外出・実機非接触時の UAC 絶対禁止ルールは解除済み）。基本はユーザー範囲ツール（`%LOCALAPPDATA%` 等）を優先しつつ、管理者権限（UAC 昇格・Windows サービス・タスクスケジューラ・電源/FW 設定等）が必要な場合は **ユーザーへ事前確認したうえで実行してよい**（無断昇格はしない）。なお、参加プレイヤー（友達）PC 側で動く Companion / 補助ツールは引き続き UAC 不要設計を維持する。
 - **技術的運用制約・方針（3 点）**:
   1. **Companion MOD 必須運用（`companion-required: true` が既定・`B-200` で configuration-phase hello 実装＆実機検証済み）**: 未導入・バージョン/契約不一致クライアントはワールド入場前（CONFIGURATION フェーズ）に切断する。非 MOD の Mineflayer 2-Bot 検証（`live-test.ps1`）のみ一時的に `companion-required: false` へ退避し、終了時に SHA-256 バイト一致復元する（本番コードへユーザー名バイパス等は入れない）
   2. 廃止済み `fugu-server-shop` を復活させない（`B-142` で `fugu-villager-bridge` へ完全統合済み）

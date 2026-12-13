@@ -1,5 +1,7 @@
 # B-234: Fugu TV — マイクラ内 3D テレビ家具 × Fire TV 風ホーム UI × YouTube / ニコニコ同時視聴＆ローカルアカウント連携
 
+> **監査指摘を反映した修正版**: `C:\Users\12100f\Desktop\監査\B-234-FUGU-TV-FIRETV-SYNC-WATCH.md`
+
 - **作成日**: 2026-12-12
 - **状態**: `計画`（ユーザーヒアリング全項目確定・実装未着手）
 - **ブランチ / Worktree**: `feat/b234-fugu-tv` / `[fugu-wt]/wt-b234-fugu-tv`

@@ -1,5 +1,7 @@
 # B-233: AI カスタムブロック生成スタジオ（Fugu Block Studio）— 3D 回転・部位選択 AI 編集 × 動的スクリプト × 無限カタログ基盤
 
+> **監査指摘を反映した修正版**: `C:\Users\12100f\Desktop\監査\B-233-AI-CUSTOM-BLOCK-STUDIO.md`
+
 - **作成日**: 2026-12-12
 - **状態**: `計画`（ユーザー要件ヒアリング全 14 項目確定・数値テーブル最終確認待ち・実装未着手）
 - **ブランチ / Worktree**: `feat/b233-ai-block-studio` / `[fugu-wt]/wt-b233-ai-block-studio`

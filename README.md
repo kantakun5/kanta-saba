@@ -8,7 +8,7 @@ Minecraft Java Edition 26.2 / Paper + Fabric Companion monorepo。
 
 AI エージェント・開発者が最初に確認する入口文書です。
 
-1. **[AGENTS.md](AGENTS.md)** — OpenCode 運用ルール・保護ルール（本番/本番DB/秘密/ボット/UAC）・環境＆コマンド・複数セッション並列ルール
+1. **[AGENTS.md](AGENTS.md)** — OpenCode 運用ルール・保護ルール（本番/本番DB/秘密/ボット/管理者操作事前確認）・環境＆コマンド・複数セッション並列ルール
 2. **[docs/NEXT-CONTEXT.md](docs/NEXT-CONTEXT.md)** — いまの状態、最新完了ライン、やらないこと、次にやること
 3. **[docs/STATUS.md](docs/STATUS.md)** — 実装進捗の正本、現行 44 モジュール表、現役残件、ランタイム＆ピン
 4. **[docs/ops/PARALLEL-SESSIONS.md](docs/ops/PARALLEL-SESSIONS.md)** — 複数セッション並列開発・worktree 隔離・3 スロット予約キュー運用ガイド

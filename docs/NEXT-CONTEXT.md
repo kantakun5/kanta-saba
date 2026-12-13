@@ -21,8 +21,8 @@
   - `settings.gradle.kts` 全 44 モジュール（本番 1,781 ファイル・548,953 行／単体テスト 705＋`clientBot` 32 ファイル）を 8 並列グループ監査書（`2026-12-11-B-222-group1.md`〜`group8.md`）で **100% 実コード通読監査** し、単一正本 [2026-12-11-B-222-MASTER-DEFECT-LEDGER.md](audits/2026-12-11-B-222-MASTER-DEFECT-LEDGER.md) に **現存欠陥 272 件（`P0`: 36 / `P1`: 179 / `P2`: 57）＋テスト穴 204 件**（横断ペア名寄せ後 269 ユニーク事象）を記録。
   - 効率強化（`Efficiency`）一括破壊バグ **全 19 件（`P0`: 6 / `P1`: 8 / `P2`: 5）** の専任解剖＆統合リライト設計（[2026-12-11-B-222-efficiency-bulk-break.md](audits/2026-12-11-B-222-efficiency-bulk-break.md)）と、モジュール競合ゼロの **10 バッチ修正ロードマップ（`B-223`〜`B-232`：`B-092` 本番展開前の必須ゲート）** を策定。独立パトロール **`VERDICT: PASS`（`P0=0/P1=0`・`P2` 3 件微修正反映済み）**（本番/`pins.json`/`distribution/**`/実装コード未接触）。
 
-- **インフラ基盤マスター計画書策定（`B-221` 計画策定完了・`main` 統合 `773a6cb2`）**:
-  - `distribution/scripts/` 全 42 本と現行設定資産を実ファイル棚卸しし、ローカル別ドライブ＋クラウド同期バックアップ・playit TCP 2 本維持＋Jukebox のみ Cloudflare Tunnel HTTPS 分離・UAC 禁止（ユーザー権限完結）を織り込んだインフラ基盤マスター設計（[INFRASTRUCTURE-MASTER-PLAN.md](ops/INFRASTRUCTURE-MASTER-PLAN.md)）とサブバッチ `B-221a`〜`B-221f` を策定。独立パトロール Round 2 **PASS（`P0=0/P1=0/P2=0`）**（計画策定のみ・本番/`pins.json`/`distribution/**`/実装コード未接触）。
+- **インフラ基盤マスター計画書策定（`B-221` 計画策定完了・`main` 統合 `773a6cb2`・2026-12-13 権限方針改定）**:
+  - `distribution/scripts/` 全 42 本と現行設定資産を実ファイル棚卸しし、ローカル別ドライブ＋クラウド同期バックアップ・playit TCP 2 本維持＋Jukebox のみ Cloudflare Tunnel HTTPS 分離・標準ユーザー権限優先（2026-12-13 改定により実機直接操作＋事前確認付き管理者タスク/Windows サービス登録も選択肢として解禁）を織り込んだインフラ基盤マスター設計（[INFRASTRUCTURE-MASTER-PLAN.md](ops/INFRASTRUCTURE-MASTER-PLAN.md)）とサブバッチ `B-221a`〜`B-221f`（最終監査反映版: `C:\Users\12100f\Desktop\監査\B-221-INFRA-MASTER-PLAN.md`）を策定。独立パトロール Round 2 **PASS（`P0=0/P1=0/P2=0`）**（計画策定のみ・本番/`pins.json`/`distribution/**`/実装コード未接触）。
 
 - **主要ドキュメント整合性修復（`B-220` CLOSED PASS・`main` 統合 `feec0f98`）**:
   - `AGENTS.md` / `README.md` / `docs/README.md` / `docs/STATUS.md` / `docs/NEXT-CONTEXT.md` / `docs/ops/LIVE-TEST.md` / `docs/ops/PARALLEL-SESSIONS.md` / `docs/progress/ROUTE-VS-NOW.md` / バッチ計画書 4 本（`B-092`・`B-209`・`B-210`・`B-217`）の計 12 本を現行 44 モジュール・B-219 統合リソースパック単一ホスト・B-209〜B-218 統合実績へ整合修復し、独立パトロール PASS（P2 日付修正完了・本番/`pins.json`/`distribution/**`/実装コード未接触）。
@@ -133,7 +133,7 @@
   - `distribution/client-installer/pins.json` はその会話の明示 OK まで触らない。
 - **確認済み／未確認**:
   - 自動単体テスト・2-Bot・実クライアント Bot・独立パトロール・目視 Visual QA まで全通過。
-  - **ユーザー帰宅後の実機手触り確認待ち**: [USER-REAL-CLIENT-TEST-CHECKLIST.md](ops/USER-REAL-CLIENT-TEST-CHECKLIST.md)（および `B-145`〜`B-151` 商人 3D・`B-149`/`B-159`/`B-173`/`B-213` Fugu Raid Reborn＆Tier 4 深淵＆`/menu` 専用 Companion UI・`B-165`/`B-178`/`B-195`/`B-203` FuguJukebox・`B-168` Discord 動的絵文字＆通知音・`B-188` 看板店＆税国庫 UI・`B-199` 専用 3D 禁断の錬金炉・`B-202` エンチャント鍛造・`B-182`/`B-191`/`B-204`/`B-210`/`B-216`〜`B-218` Fugu Lounge 全ゲーム＆3D ワールド直操作・`B-209` 灰燼の覇王アシュヴァルド・`B-219` 統合リソースパック単一ホストの実機手触り・最終承認確認）。
+  - **ユーザー実機手触り確認待ち（現在は実機 PC を直接操作・確認可能）**: [USER-REAL-CLIENT-TEST-CHECKLIST.md](ops/USER-REAL-CLIENT-TEST-CHECKLIST.md)（および `B-145`〜`B-151` 商人 3D・`B-149`/`B-159`/`B-173`/`B-213` Fugu Raid Reborn＆Tier 4 深淵＆`/menu` 専用 Companion UI・`B-165`/`B-178`/`B-195`/`B-203` FuguJukebox・`B-168` Discord 動的絵文字＆通知音・`B-188` 看板店＆税国庫 UI・`B-199` 専用 3D 禁断の錬金炉・`B-202` エンチャント鍛造・`B-182`/`B-191`/`B-204`/`B-210`/`B-216`〜`B-218` Fugu Lounge 全ゲーム＆3D ワールド直操作・`B-209` 灰燼の覇王アシュヴァルド・`B-219` 統合リソースパック単一ホストの実機手触り・最終承認確認）。
 
 ---
 
@@ -153,7 +153,7 @@
 - **本番プレイヤーデータ保護**: **本番の**プレイヤー DB、`playerdata`、`bags.yml` をコピー・上書き・移行しない（検証スロット内のテストデータ操作は自由）。
 - **秘密ファイル**: `secrets/`、`*.secret`、API キー（`typesafe-api-key.txt` / `kimi-api-key.txt` 等）、webhook URL、`ai-worker/` は **画面・ログ出力禁止＆git コミット禁止**（ローカル参照のみ許可）。
 - **ボット＆人の OP 名保護**: ボットは `fugubot1`〜`fugubot3` 限定。人の OP 名 5 名（`kanntakun05` / `poterian0818` / `kantatest` / `sato` / `ttmhs417`）禁止。`offline-mode` は `127.0.0.1` 限定。
-- **UAC（管理者昇格）絶対禁止**: ユーザー権限ツールで代替し、必須時のみ `NEEDS-ADMIN.md` へ記録して止まる。
+- **実機操作・UAC（管理者昇格）方針（2026-12-13 改定）**: **現在は実機 PC を直接操作・UAC 承認できる状況**（外出・実機非接触時の UAC 絶対禁止ルールは解除済み）。基本はユーザー権限ツールを優先しつつ、必要な場合はユーザー事前確認のうえで管理者権限／UAC 操作を実行してよい（無断昇格はしない。友達 PC 側クライアントの UAC 不要設計は維持）。
 - **危険技術制約**: 参加は **Fugu Companion（Fabric 26.2 Mod）必須（`companion-required: true`・`B-200` 実装＆実機検証済み）**（バニラ参加不可・新機能の非 Mod 代替チェスト GUI 新規作成の必須化解除）。`fugu-server-shop` 復活禁止、`B-092` 本番配備手順（明示 OK・最新 `FuguCompanion-0.1.6-S9.jar` 同時配布＆`companion-required: true`・本番 `config.yml` 手動差分反映・`rollback-26.2.ps1` 確認・`/difficulty status` → `/difficulty setday <n>` → `-ApplyLevelledMobsRules`）。
 
 ---
