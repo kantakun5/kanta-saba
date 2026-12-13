@@ -926,6 +926,215 @@ class WebBundleIntegrityTest {
         assertEquals("", out.get("listened").get(1).asText());
     }
 
+    @Test
+    void minecraftUiV2TokensCreativeTabsAndTexturesArePresent() throws IOException {
+        String loginHtml = readResourceText("/web/login.html");
+        String loginCss = readResourceText("/web/assets/login.css");
+        String indexHtml = readResourceText("/web/index.html");
+        String mapCss = readResourceText("/web/assets/map.css");
+        String appJs = readResourceText("/web/assets/app.js");
+
+        for (String token : List.of("#c6c6c6", "#ece4d0", "#8b8b8b", "#e0a838")) {
+            assertTrue(mapCss.contains(token), "map.css must contain MC UI v2 token: " + token);
+            assertTrue(loginCss.contains(token), "login.css must contain MC UI v2 token: " + token);
+        }
+        for (String texture : List.of(
+                "/map/assets/ui/stone-panel.png",
+                "/map/assets/ui/spruce-header.png",
+                "/map/assets/ui/stone-tab-inactive.png",
+                "/map/assets/ui/stone-well.png",
+                "/map/assets/ui/dark-oak-wall.png",
+                "/map/assets/ui/slot.png",
+                "/map/assets/ui/oak-counter.png")) {
+            assertTrue(mapCss.contains(texture) || loginCss.contains(texture),
+                    "web CSS must reference UI texture: " + texture);
+        }
+        assertTrue(mapCss.contains("/map/assets/ui/stone-panel.png"), "map.css must use stone-panel texture");
+        assertTrue(mapCss.contains("/map/assets/ui/spruce-header.png"), "map.css must use spruce-header texture");
+        assertTrue(loginCss.contains("/map/assets/ui/stone-panel.png"), "login.css must use stone-panel texture");
+        assertTrue(loginCss.contains("/map/assets/ui/spruce-header.png"), "login.css must use spruce-header texture");
+        assertTrue(mapCss.contains("image-rendering: pixelated;"), "map.css must keep pixelated rendering");
+        assertTrue(loginCss.contains("image-rendering: pixelated;"), "login.css must keep pixelated rendering");
+        assertTrue(loginCss.contains("linear-gradient(180deg, rgba(16,16,16,0.56), rgba(16,16,16,0.66))"),
+                "login shell must use the dim vertical gradient over dark oak");
+        assertTrue(loginHtml.contains("<img src=\"/map/assets/ui/compass.png\" alt=\"\" class=\"brand-icon\" aria-hidden=\"true\">"),
+                "login emblem must use the compass pixel icon");
+        assertTrue(indexHtml.contains("<img src=\"/map/assets/ui/compass.png\" alt=\"\" class=\"brand-icon\" aria-hidden=\"true\">"),
+                "brand pill must use the compass pixel icon");
+
+        int loginHiddenIdx = loginCss.indexOf("[hidden] {");
+        assertTrue(loginHiddenIdx >= 0, "login.css must contain the global hidden rule");
+        assertTrue(loginHiddenIdx < loginCss.indexOf(".gate-shell"), "login hidden rule must precede .gate-shell");
+        int hiddenIdx = mapCss.indexOf("[hidden] {");
+        assertTrue(hiddenIdx >= 0, "map.css must contain the global hidden rule");
+        assertTrue(hiddenIdx < mapCss.indexOf(".viewport-layer"), "hidden rule must precede .viewport-layer");
+        assertTrue(hiddenIdx < mapCss.indexOf(".pov-hud"), "hidden rule must precede .pov-hud");
+        assertTrue(hiddenIdx < mapCss.indexOf(".control-group"), "hidden rule must precede .control-group");
+        assertTrue(hiddenIdx < mapCss.indexOf(".dock-pane"), "hidden rule must precede .dock-pane");
+        assertTrue(hiddenIdx < mapCss.indexOf(".emoji-picker-popover"), "hidden rule must precede .emoji-picker-popover");
+        assertTrue(hiddenIdx < mapCss.indexOf(".tab-unread-badge"), "hidden rule must precede .tab-unread-badge");
+        assertFalse(mapCss.contains(".emoji-picker-popover[hidden]"),
+                "per-component hidden override must stay removed");
+
+        for (String id : List.of("gate-title", "login-error", "discord-login-btn")) {
+            assertTrue(loginHtml.contains("id=\"" + id + "\""), "login.html must contain #" + id);
+        }
+
+        assertTrue(indexHtml.contains("role=\"tablist\""), "dock tab strip must be a tablist");
+        assertTrue(indexHtml.contains("aria-label=\"マップ操作タブ\""), "dock tablist must be labelled");
+        for (String[] tab : List.of(
+                new String[] {"tab-players", "players", "pane-players"},
+                new String[] {"tab-party", "party", "pane-party"},
+                new String[] {"tab-events", "events", "pane-events"},
+                new String[] {"tab-jukebox", "jukebox", "pane-jukebox"},
+                new String[] {"tab-chat", "chat", "pane-chat"})) {
+            assertTrue(indexHtml.contains("id=\"" + tab[0] + "\""), "index.html must contain #" + tab[0]);
+            assertTrue(indexHtml.contains("data-dock-tab=\"" + tab[1] + "\""),
+                    "tab must declare data-dock-tab=" + tab[1]);
+            assertTrue(indexHtml.contains("aria-controls=\"" + tab[2] + "\""),
+                    "tab must control " + tab[2]);
+            assertTrue(indexHtml.contains("id=\"" + tab[2] + "\""), "index.html must contain #" + tab[2]);
+            assertTrue(indexHtml.contains("aria-labelledby=\"" + tab[0] + "\""),
+                    "pane must be labelled by " + tab[0]);
+        }
+        assertTrue(indexHtml.contains("role=\"tab\""), "dock tabs must use role=tab");
+        assertTrue(indexHtml.contains("role=\"tabpanel\""), "dock panes must use role=tabpanel");
+        assertTrue(indexHtml.contains("class=\"dock-tab is-active\""), "players tab must start active");
+        assertTrue(indexHtml.contains("aria-selected=\"true\""), "active tab aria-selected=true missing");
+        assertTrue(indexHtml.contains("aria-selected=\"false\""), "inactive tab aria-selected=false missing");
+        assertTrue(indexHtml.contains("id=\"chat-unread-badge\""), "chat unread badge missing in HTML");
+        assertTrue(indexHtml.contains("class=\"tab-unread-badge\""), "chat unread badge class missing in HTML");
+        assertFalse(indexHtml.contains("mobile-only"), "panel toggle must not be mobile-only in HTML");
+        assertFalse(mapCss.contains(".mobile-only"), "panel toggle must stay visible on desktop");
+
+        for (String id : List.of(
+                "world-select", "btn-mode-3d", "btn-mode-2d", "nether-slice-wrap", "nether-y-slider",
+                "nether-y-value", "coords-readout", "ws-status", "viewer-name", "btn-panel-toggle",
+                "btn-logout", "viewport-3d", "viewport-2d", "hud-banner", "pov-hud", "pov-label",
+                "btn-pov-exit", "render-stats", "side-panel", "player-count", "player-list",
+                "party-summary", "party-list", "event-filter", "event-list", "jukebox-status",
+                "jukebox-player", "jukebox-cover", "jukebox-title", "jukebox-sub", "jukebox-compat-note",
+                "btn-jukebox-toggle", "jukebox-volume", "jukebox-list", "btn-chat-mode", "btn-whisper-mode",
+                "chat-log", "chat-form", "whisper-target-wrap", "whisper-target", "whisper-target-list",
+                "btn-emoji-picker", "chat-input", "btn-chat-send", "emoji-picker-popover", "emoji-search",
+                "emoji-grid")) {
+            assertTrue(indexHtml.contains("id=\"" + id + "\""), "index.html must preserve #" + id);
+        }
+        assertTrue(indexHtml.contains("<label class=\"control-label\" for=\"whisper-target\">宛先</label>"),
+                "whisper target label must be preserved");
+        assertTrue(indexHtml.contains("list=\"whisper-target-list\""),
+                "whisper-target must keep the datalist reference");
+
+        for (String[] ribbon : List.of(
+                new String[] {".ribbon-players", "#3a7d44"},
+                new String[] {".ribbon-party", "#3e618c"},
+                new String[] {".ribbon-events", "#a66321"},
+                new String[] {".ribbon-jukebox", "#6e4494"},
+                new String[] {".ribbon-chat", "#247870"})) {
+            int ribbonIdx = mapCss.indexOf(ribbon[0] + " {");
+            assertTrue(ribbonIdx >= 0, "panel-head ribbon rule missing: " + ribbon[0]);
+            String ribbonRule = mapCss.substring(ribbonIdx, mapCss.indexOf("}", ribbonIdx));
+            assertTrue(ribbonRule.contains("border-left: 3px solid " + ribbon[1] + ";"),
+                    "ribbon must use a 3px dye bar: " + ribbon[0]);
+        }
+        assertTrue(mapCss.contains(".dock-tab.is-active"), "active creative tab rule missing");
+        assertTrue(mapCss.contains("margin-bottom: -4px;"), "active tab must fuse into the dock body");
+
+        // Visual QA R1 polish: parchment inputs must not regress to a tiled slot grid.
+        int stoneInputIdx = mapCss.indexOf(".stone-select,");
+        assertTrue(stoneInputIdx >= 0, ".stone-select/.stone-input rule missing");
+        String stoneInputRule = mapCss.substring(stoneInputIdx, mapCss.indexOf("}", stoneInputIdx));
+        assertFalse(stoneInputRule.contains("slot.png"),
+                ".stone-select/.stone-input must not use tiled slot.png");
+        int dockActiveIdx = mapCss.indexOf(".dock-tab.is-active {");
+        assertTrue(dockActiveIdx >= 0, ".dock-tab.is-active rule missing");
+        String dockActiveRule = mapCss.substring(dockActiveIdx, mapCss.indexOf("}", dockActiveIdx));
+        assertTrue(dockActiveRule.contains("border-bottom: 0;"),
+                "active tab must have no bottom border seam");
+        assertTrue(dockActiveRule.contains("margin-bottom: -4px;"),
+                "active tab must overlap the dock body by 4px");
+        int goldIdx = mapCss.indexOf(".stone-btn.btn-gold {");
+        assertTrue(goldIdx >= 0, ".stone-btn.btn-gold rule missing");
+        int goldDisabledIdx = mapCss.indexOf(".stone-btn.btn-gold:disabled");
+        assertTrue(goldDisabledIdx > goldIdx,
+                ".stone-btn.btn-gold:disabled must appear after .stone-btn.btn-gold");
+        int stoneRangeIdx = mapCss.indexOf(".stone-range {");
+        assertTrue(stoneRangeIdx >= 0, ".stone-range rule missing");
+        String stoneRangeRule = mapCss.substring(stoneRangeIdx, mapCss.indexOf("}", stoneRangeIdx));
+        assertTrue(stoneRangeRule.contains("appearance: none;"),
+                ".stone-range must reset the native appearance");
+        assertTrue(mapCss.contains(".stone-range::-webkit-slider-thumb"),
+                ".stone-range must style the webkit slider thumb");
+        int loginBrandIconIdx = loginCss.indexOf(".brand-icon {");
+        assertTrue(loginBrandIconIdx >= 0, "login.css .brand-icon rule missing");
+        String loginBrandIconRule = loginCss.substring(
+                loginBrandIconIdx, loginCss.indexOf("}", loginBrandIconIdx));
+        assertTrue(loginBrandIconRule.contains("width: 32px;"), "login .brand-icon must be 32px wide");
+        assertTrue(loginBrandIconRule.contains("height: 32px;"), "login .brand-icon must be 32px tall");
+        int collapseIdx = appJs.indexOf("function setSidePanelCollapsed(collapsed)");
+        assertTrue(collapseIdx >= 0, "setSidePanelCollapsed missing");
+        String collapseSection = appJs.substring(
+                collapseIdx, appJs.indexOf("function switchDockTab", collapseIdx));
+        assertTrue(collapseSection.contains(".inert ="),
+                "setSidePanelCollapsed must set inert so collapsed controls cannot take focus");
+        assertTrue(mapCss.contains(".side-panel.is-collapsed"), "collapsed dock rule missing");
+        assertTrue(mapCss.contains("translateX(calc(100% + 24px))"), "collapsed dock must slide fully out");
+
+        assertTrue(appJs.contains("activeTab: 'players'"), "initial dock tab state missing");
+        assertTrue(appJs.contains("unreadChatCount: 0"), "unread chat counter state missing");
+        assertTrue(appJs.contains("chatHistoryLoaded: false"), "chat history gate state missing");
+        assertTrue(appJs.contains("state.chatHistoryLoaded = true;"), "chat history must be marked loaded after replay");
+        assertTrue(appJs.contains("function switchDockTab(tabName, { expandDock = false } = {})"),
+                "switchDockTab helper missing");
+        assertTrue(appJs.contains("getElementById('chat-unread-badge')"), "unread badge lookup missing");
+        assertTrue(appJs.contains("state.unreadChatCount > 99 ? '99+' : String(state.unreadChatCount)"),
+                "unread badge must cap the label at 99+");
+        assertTrue(appJs.contains("state.chatHistoryLoaded && state.activeTab !== 'chat' && !isHistory"),
+                "unread increments must require loaded history, a non-chat tab, and a live message");
+        assertTrue(appJs.contains("ArrowLeft") && appJs.contains("ArrowRight"),
+                "dock tabs must support ArrowLeft/ArrowRight navigation");
+        assertTrue(appJs.contains("window.innerWidth <= 900"), "dock must auto-collapse on narrow screens");
+        assertTrue(appJs.contains("setSidePanelCollapsed(true)"), "narrow-screen collapse call missing");
+        assertTrue(appJs.contains("'パネル格納'"), "expanded panel toggle label missing");
+        assertTrue(appJs.contains("'パネル開く'"), "collapsed panel toggle label missing");
+        assertTrue(appJs.contains("aria-expanded"), "panel toggle must sync aria-expanded");
+
+        int switchIdx = appJs.indexOf("function switchDockTab(tabName, { expandDock = false } = {})");
+        assertTrue(switchIdx >= 0, "switchDockTab missing for section check");
+        String switchSection = appJs.substring(switchIdx, appJs.indexOf("function setWhisperModeTarget", switchIdx));
+        assertTrue(switchSection.contains("setAttribute('aria-selected', String(isActive))"),
+                "switchDockTab must sync aria-selected");
+        assertTrue(switchSection.contains("paneEl.hidden = !isActive"),
+                "switchDockTab must toggle pane visibility via hidden");
+        assertTrue(switchSection.contains("state.unreadChatCount = 0;"),
+                "switching to chat must clear the unread counter");
+
+        int whisperIdx = appJs.indexOf("function setWhisperModeTarget(name)");
+        assertTrue(whisperIdx >= 0, "setWhisperModeTarget missing for section check");
+        String whisperSection = appJs.substring(whisperIdx, appJs.indexOf("function renderWhisperTargetList", whisperIdx));
+        assertTrue(whisperSection.contains("switchDockTab('chat', { expandDock: true })"),
+                "whisper shortcuts must expand the dock and switch to the chat tab");
+
+        int emojiGridIdx = appJs.indexOf("function renderEmojiGrid");
+        assertTrue(emojiGridIdx >= 0, "renderEmojiGrid missing for lazy-loading check");
+        String emojiGridSection = appJs.substring(emojiGridIdx, appJs.indexOf("async function loadEmojis()", emojiGridIdx));
+        assertTrue(emojiGridSection.contains("img.loading = 'lazy';"),
+                "renderEmojiGrid must set img.loading = 'lazy'; so the picker only fetches visible emoji tiles");
+        assertTrue(emojiGridSection.contains("img.decoding = 'async';"),
+                "renderEmojiGrid must set img.decoding = 'async'; for picker emoji tiles");
+        assertTrue(emojiGridSection.indexOf("img.loading = 'lazy';") < emojiGridSection.indexOf("img.src ="),
+                "renderEmojiGrid must set img.loading = 'lazy'; before img.src");
+
+        for (String content : List.of(loginHtml, loginCss, indexHtml, mapCss, appJs)) {
+            for (Pattern bad : FORBIDDEN_XSS_CSP_PATTERNS) {
+                assertFalse(bad.matcher(content).find(), "Forbidden XSS/CSP pattern in MC UI v2 bundle: " + bad.pattern());
+            }
+            for (Pattern cdn : FORBIDDEN_CDN_PATTERNS) {
+                assertFalse(cdn.matcher(content).find(), "Forbidden CDN pattern in MC UI v2 bundle: " + cdn.pattern());
+            }
+        }
+    }
+
     private static void assertQuadEquals(GreedySectionMesher.Quad expected, JsonNode actual) {
         assertNotNull(actual);
         assertEquals(expected.direction().id(), actual.get("direction").asInt());

@@ -574,4 +574,51 @@ class MapHttpRouterTest {
         assertEquals(503, request("POST", "/map/api/whisper", true, true,
                 "{\"reply\":true,\"message\":\"hi\"}").response().status());
     }
+
+    @Test
+    void uiTextureUnauthenticatedReturnsPngWithSecurityHeaders() {
+        for (String path : new String[] {
+                "/map/assets/ui/stone-panel.png", "/map/assets/ui/spruce-header.png"}) {
+            MapHttpRouter.RouteResult result = request("GET", path, false, false, null);
+            assertEquals(200, result.response().status(), path);
+            assertEquals("image/png", result.response().firstHeader("Content-Type"), path);
+            assertEquals("private, max-age=3600", result.response().firstHeader("Cache-Control"), path);
+            assertEquals(MapHttpRouter.CSP_VALUE,
+                    result.response().firstHeader("Content-Security-Policy"), path);
+            assertEquals("nosniff", result.response().firstHeader("X-Content-Type-Options"), path);
+            byte[] body = result.response().body();
+            assertTrue(body.length > 8, path);
+            assertEquals((byte) 0x89, body[0], path);
+            assertEquals((byte) 0x50, body[1], path);
+            assertEquals((byte) 0x4E, body[2], path);
+            assertEquals((byte) 0x47, body[3], path);
+        }
+
+        // HEAD is on the same unauthenticated allowlist: 200 image/png with the
+        // same cache and security headers as GET (body omission happens on the wire).
+        MapHttpRouter.RouteResult head = request("HEAD", "/map/assets/ui/stone-panel.png", false, false, null);
+        assertEquals(200, head.response().status());
+        assertEquals("image/png", head.response().firstHeader("Content-Type"));
+        assertEquals("private, max-age=3600", head.response().firstHeader("Cache-Control"));
+        assertEquals(MapHttpRouter.CSP_VALUE,
+                head.response().firstHeader("Content-Security-Policy"));
+        assertEquals("nosniff", head.response().firstHeader("X-Content-Type-Options"));
+        assertEquals("no-referrer", head.response().firstHeader("Referrer-Policy"));
+        assertEquals("DENY", head.response().firstHeader("X-Frame-Options"));
+    }
+
+    @Test
+    void uiTextureUnknownAndTraversalReturn404Unauthenticated() {
+        assertEquals(404, request("GET", "/map/assets/ui/nope.png", false, false, null)
+                .response().status());
+        assertEquals(404, request("GET", "/map/assets/ui/../login.html", false, false, null)
+                .response().status());
+        assertEquals(404, request("GET", "/map/assets/ui/%2e%2e%2flogin.html", false, false, null)
+                .response().status());
+        assertEquals(404, request("GET", "/map/assets/ui/..%5clogin.html", false, false, null)
+                .response().status());
+        // Only GET/HEAD are on the unauthenticated allowlist.
+        assertEquals(401, request("POST", "/map/assets/ui/stone-panel.png", false, false, null)
+                .response().status());
+    }
 }
