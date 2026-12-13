@@ -513,6 +513,91 @@ public final class CookingItems {
         return readUtensilType(item).filter(t -> t == UtensilType.IRON_SKILLET).isPresent();
     }
 
+    /** B-240: explicit custom visual key ({@code u_<16hex>}) or {@code ai:<hash>}; empty when absent. */
+    public static String readVisualId(ItemStack item) {
+        if (item == null || item.getType().isAir() || !item.hasItemMeta()) {
+            return "";
+        }
+        ItemMeta meta = item.getItemMeta();
+        if (meta == null) {
+            return "";
+        }
+        return readString(meta.getPersistentDataContainer(), CookingKeys.VISUAL_ID);
+    }
+
+    /** B-240: returns a copy of {@code stack} with {@code visual_id} set (blank removes the key). */
+    public static ItemStack withVisualId(ItemStack stack, String visualId) {
+        if (stack == null || stack.getType().isAir()) {
+            return stack;
+        }
+        ItemStack copy = stack.clone();
+        ItemMeta meta = copy.getItemMeta();
+        if (meta == null) {
+            return copy;
+        }
+        String safe = visualId == null ? "" : visualId.strip();
+        if (safe.isEmpty()) {
+            meta.getPersistentDataContainer().remove(CookingKeys.VISUAL_ID);
+        } else {
+            meta.getPersistentDataContainer().set(CookingKeys.VISUAL_ID, PersistentDataType.STRING, safe);
+        }
+        copy.setItemMeta(meta);
+        return copy;
+    }
+
+    /** B-240: returns a copy with {@code ai_combo_hash} set (blank removes the key). */
+    public static ItemStack withAiComboHash(ItemStack stack, String comboHash) {
+        if (stack == null || stack.getType().isAir()) {
+            return stack;
+        }
+        ItemStack copy = stack.clone();
+        ItemMeta meta = copy.getItemMeta();
+        if (meta == null) {
+            return copy;
+        }
+        String safe = comboHash == null ? "" : comboHash.strip();
+        if (safe.isEmpty()) {
+            meta.getPersistentDataContainer().remove(CookingKeys.AI_COMBO_HASH);
+        } else {
+            meta.getPersistentDataContainer().set(CookingKeys.AI_COMBO_HASH, PersistentDataType.STRING, safe);
+        }
+        copy.setItemMeta(meta);
+        return copy;
+    }
+
+    /**
+     * B-240 visual key resolution: explicit {@code visual_id} wins; otherwise
+     * {@code ai_combo_hash} resolves to {@code ai:<hash>} (already-prefixed hashes are kept).
+     * Returns empty string when neither is present.
+     */
+    public static String resolveVisualKey(ItemStack stack) {
+        String visualId = readVisualId(stack);
+        if (!visualId.isEmpty()) {
+            return visualId;
+        }
+        if (stack == null || stack.getType().isAir() || !stack.hasItemMeta()) {
+            return "";
+        }
+        ItemMeta meta = stack.getItemMeta();
+        if (meta == null) {
+            return "";
+        }
+        String hash = readString(meta.getPersistentDataContainer(), CookingKeys.AI_COMBO_HASH);
+        if (hash.isEmpty()) {
+            return "";
+        }
+        return hash.startsWith("ai:") ? hash : "ai:" + hash;
+    }
+
+    /** Normalizes an AI combo hash to the canonical {@code ai:<hash>} visual-key form. */
+    public static String normalizeAiVisualKey(String comboHash) {
+        String safe = comboHash == null ? "" : comboHash.strip();
+        if (safe.isEmpty()) {
+            return "";
+        }
+        return safe.startsWith("ai:") ? safe : "ai:" + safe;
+    }
+
     public static boolean isDish(ItemStack item) {
         return readDishMeta(item).isPresent();
     }

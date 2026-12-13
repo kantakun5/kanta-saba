@@ -9,13 +9,15 @@ import java.util.Map;
 import java.util.function.Function;
 import org.bukkit.Material;
 
-/** Cross-trader search across all 9 fixed traders, bags, and extreme potions. */
+/** Cross-trader search across all 9 fixed traders, bags, extreme potions, and cooking utensils. */
 public final class TraderSearch {
     private static final Map<Material, List<String>> MATERIAL_ALIASES = new HashMap<>();
     private static final Map<String, List<String>> ENCHANT_ALIASES = new HashMap<>();
     private static final Map<String, List<String>> POTION_TYPE_ALIASES = new HashMap<>();
     private static final Map<String, List<String>> BAG_ALIASES = new HashMap<>();
     private static final Map<String, List<String>> FUGU_POTION_ALIASES = new HashMap<>();
+    private static final Map<String, List<String>> FUGU_COOKING_ALIASES = new HashMap<>();
+    private static final List<String> COOKING_GENERIC_ALIASES = List.of("調理器具", "料理器具", "器具");
 
     static {
         // Core 54 aliases from former ShopSearch
@@ -213,6 +215,13 @@ public final class TraderSearch {
         fuguPotionAlias("poop_slip", "うんこ（スリップ）", "うんこ", "スリップ", "ポーション");
         fuguPotionAlias("fov_wide", "広視野ポーション", "広視野", "ポーション");
         fuguPotionAlias("fov_narrow", "狭視野ポーション", "狭視野", "ポーション");
+
+        // FuguCooking placeable utensils (mirroring UtensilType display names so tests work standalone)
+        cookingAlias("iron_skillet", "フライパン", "鉄フライパン", "スキレット");
+        cookingAlias("cutting_board", "まな板", "檜まな板", "包丁台");
+        cookingAlias("stone_oven", "石窯", "石窯オーブン", "レンガ石窯", "オーブン");
+        cookingAlias("cafe_counter", "喫茶", "喫茶台", "スイーツ台", "カフェ", "カフェカウンター");
+        cookingAlias("smoker_hearth", "燻製", "燻製器", "囲炉裏", "囲炉裏・燻製器");
     }
 
     public record Result(
@@ -220,9 +229,25 @@ public final class TraderSearch {
             TraderItem item,
             String potionKindId,
             String potionName,
+            String cookingUtensilId,
+            String cookingName,
             int traderSlotIndex) {
+        /** Legacy constructor kept for backwards compatibility (no cooking utensil). */
+        public Result(
+                TraderDefinition trader,
+                TraderItem item,
+                String potionKindId,
+                String potionName,
+                int traderSlotIndex) {
+            this(trader, item, potionKindId, potionName, null, null, traderSlotIndex);
+        }
+
         public boolean isPotion() {
             return potionKindId != null;
+        }
+
+        public boolean isCooking() {
+            return cookingUtensilId != null;
         }
     }
 
@@ -234,13 +259,25 @@ public final class TraderSearch {
         }
         List<String> potions =
                 PotionSoftDep.available() ? PotionSoftDep.pricedKinds() : List.of();
-        return search(catalog.all(), potions, PotionSoftDep::displayName, query);
+        List<String> cooking =
+                CookingSoftDep.available() ? CookingSoftDep.utensilIds() : List.of();
+        return search(catalog.all(), potions, PotionSoftDep::displayName, cooking, CookingSoftDep::displayName, query);
     }
 
     public static List<Result> search(
             Collection<TraderDefinition> traders,
             List<String> pricedPotionKinds,
             Function<String, String> potionNameResolver,
+            String query) {
+        return search(traders, pricedPotionKinds, potionNameResolver, List.of(), null, query);
+    }
+
+    public static List<Result> search(
+            Collection<TraderDefinition> traders,
+            List<String> pricedPotionKinds,
+            Function<String, String> potionNameResolver,
+            List<String> pricedCookingUtensils,
+            Function<String, String> cookingNameResolver,
             String query) {
         String q = normalize(query);
         if (q.isEmpty() || traders == null) {
@@ -262,6 +299,18 @@ public final class TraderSearch {
                             potionNameResolver == null ? kindId : potionNameResolver.apply(kindId);
                     if (traderHit || matchesFuguPotion(kindId, name, q)) {
                         results.add(new Result(def, null, kindId, name, idx));
+                    }
+                    idx++;
+                }
+            }
+            if (def.includeFuguCooking() && pricedCookingUtensils != null) {
+                for (String utensilId : pricedCookingUtensils) {
+                    String name =
+                            cookingNameResolver == null
+                                    ? utensilId
+                                    : cookingNameResolver.apply(utensilId);
+                    if (traderHit || matchesFuguCooking(utensilId, name, q)) {
+                        results.add(new Result(def, null, null, null, utensilId, name, idx));
                     }
                     idx++;
                 }
@@ -358,6 +407,24 @@ public final class TraderSearch {
         return false;
     }
 
+    private static boolean matchesFuguCooking(String utensilId, String name, String q) {
+        String key = utensilId == null ? "" : utensilId.trim().toLowerCase(Locale.ROOT);
+        if (normalize(key).contains(q) || normalize(name).contains(q)) {
+            return true;
+        }
+        for (String alias : FUGU_COOKING_ALIASES.getOrDefault(key, List.of())) {
+            if (normalize(alias).contains(q)) {
+                return true;
+            }
+        }
+        for (String alias : COOKING_GENERIC_ALIASES) {
+            if (normalize(alias).contains(q)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     static String normalize(String value) {
         if (value == null) {
             return "";
@@ -387,5 +454,9 @@ public final class TraderSearch {
 
     private static void fuguPotionAlias(String kindId, String... names) {
         FUGU_POTION_ALIASES.put(kindId, List.of(names));
+    }
+
+    private static void cookingAlias(String utensilId, String... names) {
+        FUGU_COOKING_ALIASES.put(utensilId, List.of(names));
     }
 }

@@ -23,8 +23,14 @@ import dev.fugu.cooking.farming.CropManager;
 import dev.fugu.cooking.farming.IngredientDropListener;
 import dev.fugu.cooking.feast.FeastDisplayManager;
 import dev.fugu.cooking.feast.FeastProtectionListener;
+import dev.fugu.cooking.api.CookingShopCatalogService;
+import dev.fugu.cooking.api.CookingShopCatalogServiceImpl;
+import dev.fugu.cooking.companion.CookingCompanionBridge;
 import dev.fugu.cooking.gui.CookingGui;
 import dev.fugu.cooking.gui.CookingTexts;
+import dev.fugu.cooking.hub.CookingHubPanelBridge;
+import dev.fugu.cooking.visual.CookingVisualAiClient;
+import dev.fugu.cooking.visual.CookingVisualService;
 import dev.fugu.cooking.items.CookingItems;
 import dev.fugu.cooking.pack.CookingResourcePackService;
 import dev.fugu.cooking.station.CauldronCookingManager;
@@ -93,6 +99,10 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
     private CauldronCookingManager cauldronManager;
     private SkilletCookingManager skilletManager;
     private KitchenStationManager kitchenStationManager;
+    private CookingVisualAiClient visualAiClient;
+    private CookingVisualService visualService;
+    private CookingCompanionBridge companionBridge;
+    private Runnable hubPanelUnregister;
     private final Map<UtensilType, NamespacedKey> utensilRecipeKeys = new EnumMap<>(UtensilType.class);
     private final Set<UUID> inFlightDeliveries = ConcurrentHashMap.newKeySet();
     // R4-P1-1: overflow remainders whose durable persist failed. The accepted
@@ -147,6 +157,45 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
                 (player, suppressedIds) -> deliverPendingForPlayer(player, suppressedIds));
         kitchenStationManager.start();
 
+        // B-240: visual AI pair generation + custom PNG studio backend.
+        visualAiClient = new CookingVisualAiClient(config, getDataFolder().toPath(), getLogger());
+        visualService = new CookingVisualService(config, database, visualAiClient);
+        companionBridge = new CookingCompanionBridge(
+                this, config, database, economy, aiRecipeService, cookingGui,
+                visualService, feastManager, kitchenStationManager);
+        visualService.setVisualUpdatedListener(companionBridge::notifyVisualUpdated);
+        visualService.setVisualDeletedListener(companionBridge::notifyVisualDeleted);
+        visualService.setVisualKeyClearedListener((visualKey, reason) -> {
+            Runnable clear = () -> {
+                if (feastManager != null) {
+                    feastManager.clearVisualIdOnPlacedFeasts(visualKey);
+                }
+            };
+            if (!Bukkit.isPrimaryThread()) {
+                Bukkit.getScheduler().runTask(this, clear);
+            } else {
+                clear.run();
+            }
+        });
+        companionBridge.start();
+        pmRegisterCompanion(companionBridge);
+
+        // B-240: shop catalog SPI for FuguVillagerBridge (マロン先行陳列).
+        Bukkit.getServicesManager().register(
+                CookingShopCatalogService.class,
+                new CookingShopCatalogServiceImpl(config),
+                this,
+                org.bukkit.plugin.ServicePriority.Normal);
+
+        // B-240: /menu hub panel (isolated so a missing FuguCore cannot break enable).
+        try {
+            hubPanelUnregister = CookingHubPanelBridge.register(
+                    this, database, cookingGui, companionBridge);
+        } catch (LinkageError | RuntimeException ex) {
+            getLogger().log(Level.WARNING, "cooking hub panel registration skipped", ex);
+            hubPanelUnregister = null;
+        }
+
         registerUtensilRecipes();
 
         PluginManager pm = getServer().getPluginManager();
@@ -169,7 +218,9 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
                 cauldronManager,
                 skilletManager,
                 kitchenStationManager,
-                cookingGui);
+                cookingGui,
+                companionBridge,
+                visualService);
         PluginCommand cookCommand = getCommand("cook");
         if (cookCommand != null) {
             cookCommand.setExecutor(command);
@@ -192,8 +243,66 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
                 + " ai=" + config.aiEnabled() + ":" + config.aiModel());
     }
 
+    private void pmRegisterCompanion(CookingCompanionBridge bridge) {
+        if (bridge != null) {
+            getServer().getPluginManager().registerEvents(bridge, this);
+        }
+    }
+
+    /** B-240 companion bridge accessor (used by {@code /cook} routing). */
+    public CookingCompanionBridge companionBridge() {
+        return companionBridge;
+    }
+
+    /** B-240 visual service accessor (used by {@code /cook} art/admin commands). */
+    public CookingVisualService visualService() {
+        return visualService;
+    }
+
     @Override
     public void onDisable() {
+        if (hubPanelUnregister != null) {
+            try {
+                hubPanelUnregister.run();
+            } catch (RuntimeException ex) {
+                getLogger().log(Level.WARNING, "cooking hub panel unregister failed", ex);
+            }
+            hubPanelUnregister = null;
+        }
+        if (companionBridge != null) {
+            try {
+                companionBridge.awaitPendingPurchases(1_000L);
+            } catch (RuntimeException ex) {
+                getLogger().log(Level.WARNING, "companionBridge awaitPendingPurchases failed", ex);
+            }
+            try {
+                companionBridge.stop();
+            } catch (RuntimeException ex) {
+                getLogger().log(Level.WARNING, "companionBridge stop failed", ex);
+            }
+            companionBridge = null;
+        }
+        try {
+            Bukkit.getServicesManager().unregisterAll(this);
+        } catch (RuntimeException ex) {
+            getLogger().log(Level.WARNING, "service unregisterAll failed", ex);
+        }
+        if (visualService != null) {
+            try {
+                visualService.close();
+            } catch (RuntimeException ex) {
+                getLogger().log(Level.WARNING, "visualService close failed", ex);
+            }
+        }
+        if (visualAiClient != null) {
+            try {
+                visualAiClient.close();
+            } catch (RuntimeException ex) {
+                getLogger().log(Level.WARNING, "visualAiClient close failed", ex);
+            }
+            visualAiClient = null;
+        }
+        visualService = null;
         getServer().getScheduler().cancelTasks(this);
         for (Map.Entry<UtensilType, NamespacedKey> entry : utensilRecipeKeys.entrySet()) {
             try {
@@ -1937,6 +2046,17 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
                 }
                 if (!ai.comment().isBlank()) {
                     CookingTexts.sendInfo(player, "[AI食レポ] 「" + ai.comment() + "」");
+                }
+                if (!ai.comboHash().isBlank() && config.visualEnabled()) {
+                    net.kyori.adventure.text.Component studioButton = net.kyori.adventure.text.Component
+                            .text("[見た目スタジオ]", net.kyori.adventure.text.format.NamedTextColor.GOLD)
+                            .clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand(
+                                    "/cook studio " + ai.comboHash()))
+                            .hoverEvent(net.kyori.adventure.text.event.HoverEvent.showText(
+                                    net.kyori.adventure.text.Component.text(
+                                            "この料理のAI見た目（24x24＋3D）を作成・編集します",
+                                            net.kyori.adventure.text.format.NamedTextColor.WHITE)));
+                    player.sendMessage(CookingTexts.prefix().append(studioButton));
                 }
                 if (!ai.fromCache()) {
                     CookingTexts.sendHighlight(

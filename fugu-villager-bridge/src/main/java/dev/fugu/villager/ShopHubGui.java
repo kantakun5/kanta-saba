@@ -155,13 +155,18 @@ public final class ShopHubGui {
                     def.includeFuguPotions() && PotionSoftDep.available()
                             ? PotionSoftDep.pricedKinds().size()
                             : 0;
+            int extraCooking =
+                    def.includeFuguCooking() && CookingSoftDep.available()
+                            ? CookingSoftDep.utensilIds().size()
+                            : 0;
             List<Component> lore = new ArrayList<>();
             lore.add(
                     Component.text(
                                     "取扱: "
                                             + def.items().size()
                                             + "品"
-                                            + (extraPotions > 0 ? " + 極端ポーション" + extraPotions + "種" : ""),
+                                            + (extraPotions > 0 ? " + 極端ポーション" + extraPotions + "種" : "")
+                                            + (extraCooking > 0 ? " + 調理器具" + extraCooking + "種（定価）" : ""),
                                     NamedTextColor.GRAY)
                             .decoration(TextDecoration.ITALIC, false));
             lore.add(
@@ -285,7 +290,42 @@ public final class ShopHubGui {
         int targetPage = result.traderSlotIndex() / VillagerTradeGuiLayout.MAX_ITEMS_PER_PAGE;
         ItemStack icon;
         List<Component> lore = new ArrayList<>();
-        if (result.isPotion()) {
+        if (result.isCooking()) {
+            ItemStack created = CookingSoftDep.createUtensil(result.cookingUtensilId());
+            icon = created != null ? created : new ItemStack(Material.PAPER);
+            ItemMeta meta = icon.getItemMeta();
+            if (meta != null && meta.lore() != null) {
+                lore.addAll(meta.lore());
+                lore.add(Component.empty());
+            }
+            long coins = CookingSoftDep.priceCoins(result.cookingUtensilId());
+            int scale = plugin.traders().scale();
+            long baseMinor = TraderCookingRules.fixedBuyMinor(coins, scale);
+            // Fixed list price: no tier/haggle discount is ever shown or applied here.
+            long buyMinor = plugin.traders().quoteFuguCookingMinor(player, def, result.cookingUtensilId());
+            lore.add(
+                    Component.text("取扱: " + def.displayName(), NamedTextColor.YELLOW)
+                            .decoration(TextDecoration.ITALIC, false));
+            if (buyMinor > 0L) {
+                lore.add(
+                        Component.text(
+                                        "価格: " + pricing.formatMajor(buyMinor) + " ふぐコイン",
+                                        NamedTextColor.GOLD)
+                                .decoration(TextDecoration.ITALIC, false));
+                lore.add(
+                        Component.text(
+                                        "定価固定: " + pricing.formatMajor(baseMinor) + "（割引なし）",
+                                        NamedTextColor.GRAY)
+                                .decoration(TextDecoration.ITALIC, false));
+                lore.add(
+                        Component.text("買うだけ・買取不可", NamedTextColor.DARK_GRAY)
+                                .decoration(TextDecoration.ITALIC, false));
+            } else {
+                lore.add(
+                        Component.text("価格未設定・購入不可", NamedTextColor.RED)
+                                .decoration(TextDecoration.ITALIC, false));
+            }
+        } else if (result.isPotion()) {
             ItemStack created = PotionSoftDep.create(result.potionKindId(), 1);
             icon = created != null ? created : new ItemStack(Material.POTION);
             ItemMeta meta = icon.getItemMeta();

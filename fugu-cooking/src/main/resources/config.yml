@@ -26,6 +26,24 @@ ai:
   cooldown-seconds: 10
   # 無料上限（当日30回）超過後の有料AI生成。0で無効。
   overflow-cost-coins: 100
+  # B-240 見た目AI（24x24アイコン＋3Dボクセル対生成）。主系はローカル互換API。
+  visual:
+    enabled: true
+    base-url: "http://127.0.0.1:28895/v1"
+    model: "gemini-4-hydrogen-high"
+    api-key-file: ""
+    api-key-env: "FUGU_VISUAL_AI_API_KEY"
+    reasoning-effort: "high"
+    max-completion-tokens: 12288
+    timeout-seconds: 90
+    max-concurrent: 2
+    daily-limit: 10
+    cooldown-seconds: 30
+    fallback-base-url: ""
+    fallback-model: ""
+    fallback-api-key-file: ""
+    fallback-api-key-env: ""
+    allow-external-user-image-grid: false
 
 limits:
   max-feasts-per-player: 4
@@ -41,6 +59,7 @@ limits:
   smoker-stage3-seconds: 360
 
 shop:
+  require-food-trader-unlock: true
   secret-dashi-coins: 100
   special-spice-coins: 200
   gold-leaf-coins: 500

@@ -152,6 +152,28 @@ public final class CookingEconomy {
         this.gateway = Objects.requireNonNull(gateway, "gateway");
     }
 
+    /** Current ledger balance in minor units, or {@code 0L} when unavailable (same safe pattern as FishingEconomy). */
+    public long balanceMinor(UUID playerUuid) {
+        if (playerUuid == null) {
+            return 0L;
+        }
+        Optional<CurrencyService> currency = gateway.currencyService();
+        Optional<ControlContext> ctx = gateway.activeControlContext();
+        if (currency.isEmpty() || ctx.isEmpty()) {
+            return 0L;
+        }
+        try {
+            CurrencyService.BalanceResult res = currency.get().getBalance(
+                    new CurrencyService.BalanceRequest(
+                            new PlayerId(playerUuid.toString()), currencyId, ctx.get()));
+            if (res != null && res.errorCode() == FuguErrorCode.OK && res.balance().isPresent()) {
+                return res.balance().get().amountMinor();
+            }
+        } catch (RuntimeException ignored) {
+        }
+        return 0L;
+    }
+
     public CompletableFuture<TxResult> chargeSeasoningAsync(
             UUID playerUuid, SeasoningType seasoning, UUID operationNonce) {
         Objects.requireNonNull(seasoning, "seasoning");

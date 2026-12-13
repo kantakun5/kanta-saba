@@ -260,7 +260,8 @@ public final class FeastDisplayManager {
                 meta.buffs(),
                 meta.satiety(),
                 meta.bizarre(),
-                meta.aiComment());
+                meta.aiComment(),
+                CookingItems.resolveVisualKey(handItem));
 
         try {
             database.insertFeast(row);
@@ -394,7 +395,8 @@ public final class FeastDisplayManager {
                         row.buffs(),
                         row.satiety(),
                         row.bizarre(),
-                        row.aiComment());
+                        row.aiComment(),
+                        row.visualId());
                 feastsById.put(feastId, updated);
                 if (world != null && world.isChunkLoaded(updated.x() >> 4, updated.z() >> 4)) {
                     syncVisuals(world, updated);
@@ -623,7 +625,7 @@ public final class FeastDisplayManager {
             itemDisplay = spawnItemDisplay(world, row, modelId);
             visuals.itemDisplayUuid = itemDisplay.getUniqueId();
         } else {
-            itemDisplay.setItemStack(CookingItems.createDisplayModelItem(modelId));
+            itemDisplay.setItemStack(displayItemFor(row, modelId));
         }
 
         TextDisplay textDisplay = findEntity(visuals.textDisplayUuid, TextDisplay.class);
@@ -651,7 +653,7 @@ public final class FeastDisplayManager {
                 row.dishId(), row.vesselKey(), row.servingsLeft(), row.maxServings());
         ItemDisplay itemDisplay = findEntity(visuals.itemDisplayUuid, ItemDisplay.class);
         if (itemDisplay != null && itemDisplay.isValid()) {
-            itemDisplay.setItemStack(CookingItems.createDisplayModelItem(modelId));
+            itemDisplay.setItemStack(displayItemFor(row, modelId));
         } else {
             ensureVisuals(world, row);
         }
@@ -661,6 +663,63 @@ public final class FeastDisplayManager {
         } else {
             ensureVisuals(world, row);
         }
+    }
+
+    /**
+     * B-240: feast display item carrying the persisted {@code visual_id} (and
+     * {@code ai_combo_hash} for AI dishes) so the Companion renderer resolves the
+     * same visual after restart.
+     */
+    private static ItemStack displayItemFor(PlacedFeastRow row, String modelId) {
+        ItemStack item = CookingItems.createDisplayModelItem(modelId);
+        if (row.visualId() != null && !row.visualId().isBlank()) {
+            item = CookingItems.withVisualId(item, row.visualId());
+        }
+        if (row.aiComboHash() != null && !row.aiComboHash().isBlank()) {
+            item = CookingItems.withAiComboHash(item, row.aiComboHash());
+        }
+        return item;
+    }
+
+    /**
+     * B-240: clears the persisted/displayed {@code visual_id} on every placed feast
+     * referencing {@code visualKey} (explicit id match, or the resolved {@code ai:<hash>}).
+     * Display entities are refreshed in place. Returns the number of feasts cleared.
+     */
+    public int clearVisualIdOnPlacedFeasts(String visualKey) {
+        String key = visualKey == null ? "" : visualKey.strip();
+        if (key.isEmpty()) {
+            return 0;
+        }
+        int cleared = 0;
+        for (PlacedFeastRow row : new ArrayList<>(feastsById.values())) {
+            String resolved = row.visualId() != null && !row.visualId().isBlank()
+                    ? row.visualId()
+                    : CookingItems.normalizeAiVisualKey(row.aiComboHash());
+            if (!key.equals(resolved)) {
+                continue;
+            }
+            PlacedFeastRow updated = new PlacedFeastRow(
+                    row.id(), row.world(), row.x(), row.y(), row.z(), row.yaw(),
+                    row.ownerUuid(), row.ownerName(), row.dishId(), row.displayName(),
+                    row.stars(), row.servingsLeft(), row.maxServings(), row.vesselKey(),
+                    row.fishCredit(), row.fishHabitat(), row.aiComboHash(), row.eaters(),
+                    row.placedAtMs(), row.buffs(), row.satiety(), row.bizarre(),
+                    row.aiComment(), "");
+            feastsById.put(row.id(), updated);
+            try {
+                database.updatePlacedFeastVisualId(row.id(), "");
+            } catch (SQLException ex) {
+                plugin.getLogger().log(Level.WARNING,
+                        "Failed to clear placed feast visual_id id=" + row.id(), ex);
+            }
+            World world = plugin.getServer().getWorld(updated.world());
+            if (world != null && world.isChunkLoaded(updated.x() >> 4, updated.z() >> 4)) {
+                syncVisuals(world, updated);
+            }
+            cleared++;
+        }
+        return cleared;
     }
 
     private void spawnVisuals(World world, PlacedFeastRow row) {
@@ -677,7 +736,7 @@ public final class FeastDisplayManager {
         // Model [0..16] bottom sits at y=0 while ItemDisplay origin is model center (8,8,8).
         Location loc = new Location(world, row.x() + 0.5, row.y() + 0.5, row.z() + 0.5, row.yaw(), 0.0f);
         return world.spawn(loc, ItemDisplay.class, display -> {
-            display.setItemStack(CookingItems.createDisplayModelItem(modelId));
+            display.setItemStack(displayItemFor(row, modelId));
             display.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
             display.setPersistent(false);
             display.setInvulnerable(true);
@@ -800,7 +859,7 @@ public final class FeastDisplayManager {
                 "");
         Optional<DishDefinition> stdOpt = DishCatalog.byId(row.dishId());
         if (stdOpt.isPresent()) {
-            return CookingItems.createStandardDish(
+            ItemStack dish = CookingItems.createStandardDish(
                     stdOpt.get(),
                     row.stars(),
                     row.maxServings(),
@@ -809,6 +868,8 @@ public final class FeastDisplayManager {
                     fishEval,
                     meta.buffs(),
                     meta.satiety());
+            return row.visualId() == null || row.visualId().isBlank()
+                    ? dish : CookingItems.withVisualId(dish, row.visualId());
         }
         AiRecipeRecord record = findAiRecord(row).orElseGet(() -> new AiRecipeRecord(
                 row.aiComboHash().isBlank() ? row.dishId() : row.aiComboHash(),
@@ -826,8 +887,10 @@ public final class FeastDisplayManager {
                 row.placedAtMs(),
                 !meta.aiComment().isBlank(),
                 false));
-        return CookingItems.createAiDish(
+        ItemStack dish = CookingItems.createAiDish(
                 record, row.stars(), row.maxServings(), chefUuid, row.ownerName(), fishEval, meta.buffs(), meta.satiety());
+        return row.visualId() == null || row.visualId().isBlank()
+                ? dish : CookingItems.withVisualId(dish, row.visualId());
     }
 
     private List<BuffSpec> resolveScaledBuffs(PlacedFeastRow row) {

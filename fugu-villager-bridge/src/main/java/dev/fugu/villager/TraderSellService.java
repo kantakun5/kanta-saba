@@ -236,6 +236,7 @@ public final class TraderSellService {
                 return;
             }
             if (TraderPotionRules.refusesSell(PotionSoftDep.isFuguPotion(current))
+                    || TraderCookingRules.refusesSell(CookingSoftDep.isCookingEquipment(current))
                     || TraderEnchantments.hasBlockedCustomPdc(current, BagSoftDep.available())) {
                 player.sendMessage("この品は買い取れません");
                 return;
@@ -321,7 +322,8 @@ public final class TraderSellService {
                                 affixEligible,
                                 affixBps,
                                 affixCapMajor,
-                                affixMinBaseMinor);
+                                affixMinBaseMinor,
+                                CookingSoftDep.isCookingEquipment(current));
                 if (!appraisal.sellable()) {
                     player.sendMessage(
                             "金額が大きすぎます".equals(appraisal.rejectReason())
@@ -526,6 +528,7 @@ public final class TraderSellService {
         ItemMeta meta = stack.hasItemMeta() ? stack.getItemMeta() : null;
         PersistentDataContainerView pdc = meta == null ? null : meta.getPersistentDataContainer();
         if (TraderPotionRules.refusesSell(PotionSoftDep.isFuguPotion(stack))
+                || TraderCookingRules.refusesSell(CookingSoftDep.isCookingEquipment(stack))
                 || TraderEnchantments.hasBlockedCustomPdc(pdc, BagSoftDep.available())) {
             return new SlotAppraisal(false, 0L, 0L, 0L, 0, gacha, false, "特殊品のため買取不可");
         }
@@ -613,7 +616,8 @@ public final class TraderSellService {
                 affixEligible,
                 affixBps,
                 affixCapMajor,
-                affixMinBaseMinor);
+                affixMinBaseMinor,
+                CookingSoftDep.isCookingEquipment(stack));
     }
 
     static SlotAppraisal appraiseBagSlot(
@@ -754,12 +758,51 @@ public final class TraderSellService {
             int affixBps,
             int affixCapMajor,
             long affixMinBaseMinor) {
+        return appraiseBlackmarketNonBag(
+                pdc,
+                material,
+                isFuguPotion,
+                bagServiceAvailable,
+                isNonEmptyContainer,
+                hasBagInstancePdc,
+                oracleUnitMinor,
+                sellRateBps,
+                enchantLevels,
+                enchantBaseMajor,
+                enchantCapMajor,
+                scale,
+                affixEligible,
+                affixBps,
+                affixCapMajor,
+                affixMinBaseMinor,
+                false);
+    }
+
+    static SlotAppraisal appraiseBlackmarketNonBag(
+            PersistentDataContainerView pdc,
+            Material material,
+            boolean isFuguPotion,
+            boolean bagServiceAvailable,
+            boolean isNonEmptyContainer,
+            boolean hasBagInstancePdc,
+            Long oracleUnitMinor,
+            int sellRateBps,
+            int[] enchantLevels,
+            int enchantBaseMajor,
+            int enchantCapMajor,
+            int scale,
+            boolean affixEligible,
+            int affixBps,
+            int affixCapMajor,
+            long affixMinBaseMinor,
+            boolean isCookingEquipment) {
         boolean gacha = TraderEnchantments.isGachaPrize(pdc);
         if (TraderEnchantments.hasBindingCurse(Map.of(), pdc)) {
             return new SlotAppraisal(
                     false, 0L, 0L, 0L, 0, gacha, false, "束縛の呪い付きアイテムは売却できません");
         }
         if (TraderPotionRules.refusesSell(isFuguPotion)
+                || TraderCookingRules.refusesSell(isCookingEquipment)
                 || TraderEnchantments.hasBlockedCustomPdc(pdc, bagServiceAvailable)) {
             return new SlotAppraisal(false, 0L, 0L, 0L, 0, gacha, false, "特殊品のため買取不可");
         }

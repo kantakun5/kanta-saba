@@ -23,6 +23,7 @@ public final class CookingKeys {
     public static final NamespacedKey UTENSIL_ID = key(NAMESPACE, "utensil_id");
     public static final NamespacedKey AI_COMBO_HASH = key(NAMESPACE, "ai_combo_hash");
     public static final NamespacedKey AI_VESSEL = key(NAMESPACE, "ai_vessel");
+    public static final NamespacedKey VISUAL_ID = key(NAMESPACE, "visual_id");
     public static final NamespacedKey FISH_CREDIT = key(NAMESPACE, "fish_credit");
     public static final NamespacedKey FISH_HABITAT = key(NAMESPACE, "fish_habitat");
 

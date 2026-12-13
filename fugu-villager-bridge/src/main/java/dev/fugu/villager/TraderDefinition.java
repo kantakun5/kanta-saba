@@ -13,10 +13,42 @@ public record TraderDefinition(
         double priceMultiplier,
         boolean buybackAll,
         boolean includeFuguPotions,
+        boolean includeFuguCooking,
         List<TraderItem> items,
         List<TraderBuyback> buyback,
         List<TraderDelivery> deliveries) {
 
+    /** Legacy constructor kept for backwards compatibility ({@code includeFuguCooking=false}). */
+    public TraderDefinition(
+            String id,
+            String name,
+            String genre,
+            String profession,
+            String type,
+            String model,
+            double priceMultiplier,
+            boolean buybackAll,
+            boolean includeFuguPotions,
+            List<TraderItem> items,
+            List<TraderBuyback> buyback,
+            List<TraderDelivery> deliveries) {
+        this(
+                id,
+                name,
+                genre,
+                profession,
+                type,
+                model,
+                priceMultiplier,
+                buybackAll,
+                includeFuguPotions,
+                false,
+                items,
+                buyback,
+                deliveries);
+    }
+
+    /** Legacy constructor kept for backwards compatibility (both soft-deps default to false). */
     public TraderDefinition(
             String id,
             String name,
@@ -38,6 +70,7 @@ public record TraderDefinition(
                 model,
                 priceMultiplier,
                 buybackAll,
+                false,
                 false,
                 items,
                 buyback,
