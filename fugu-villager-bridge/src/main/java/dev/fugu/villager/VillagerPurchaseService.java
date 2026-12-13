@@ -59,6 +59,8 @@ public final class VillagerPurchaseService {
             tryFixedOffer(player, holder, offer);
         } else if (VillagerTradeGui.KIND_FUGU_POTION.equals(offer.kind())) {
             tryFuguPotionOffer(player, holder, offer);
+        } else if (VillagerTradeGui.KIND_FUGU_COOKING.equals(offer.kind())) {
+            tryFuguCookingOffer(player, holder, offer);
         } else if (VillagerTradeGui.KIND_BARTER.equals(offer.kind())) {
             tryBarter(player, holder, offer);
         } else {
@@ -453,6 +455,186 @@ public final class VillagerPurchaseService {
             player.sendMessage(
                     "購入完了 "
                             + PotionSoftDep.displayName(kindId)
+                            + " ×1  -"
+                            + pricing.formatMajor(priceMinor)
+                            + " ふぐコイン");
+            player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.6f, 1.2f);
+            plugin.tradeGui().refresh(player, holder);
+        } finally {
+            inFlight.remove(player.getUniqueId());
+        }
+    }
+
+    private void tryFuguCookingOffer(
+            Player player, TraderGuiHolder holder, VillagerTradeGui.OfferMeta offer) {
+        if (inFlight.putIfAbsent(player.getUniqueId(), Boolean.TRUE) != null) {
+            player.sendMessage("購入処理中です…");
+            return;
+        }
+        boolean async = false;
+        String period = TraderRestockService.dayKey(Instant.now());
+        String traderId = offer.traderId();
+        String utensilId = offer.cookingUtensil();
+        String itemKey = TraderCookingRules.itemKey(utensilId);
+        boolean globalReserved = false;
+        boolean playerReserved = false;
+        try {
+            TraderDefinition def = plugin.traders().get(traderId).orElse(null);
+            if (def == null || !def.includeFuguCooking() || !CookingSoftDep.available()) {
+                player.sendMessage("この調理器具は現在購入できません");
+                plugin.tradeGui().refresh(player, holder);
+                return;
+            }
+            int tier = plugin.traders().tier(player, def.id());
+            // Fixed list price only: no tier discount, no AI haggle discount (0% by design).
+            long currentBuyMinor = plugin.traders().quoteFuguCookingMinor(player, def, utensilId);
+            if (!TraderCookingRules.priceMatches(offer.priceMinor(), currentBuyMinor)) {
+                player.sendMessage("価格が更新されました");
+                plugin.tradeGui().refresh(player, holder);
+                return;
+            }
+            ItemStack probe = CookingSoftDep.createUtensil(utensilId);
+            if (probe == null) {
+                player.sendMessage("この調理器具は購入できません");
+                plugin.tradeGui().refresh(player, holder);
+                return;
+            }
+            if (!InventoryFit.canFit(player.getInventory(), probe)) {
+                player.sendMessage("インベントリに空きがありません");
+                return;
+            }
+            Optional<ActiveEco> eco = economy();
+            if (eco.isEmpty()) {
+                player.sendMessage("経済が ACTIVE ではありません");
+                return;
+            }
+            int maxStock = TraderCookingRules.DEFAULT_STOCK;
+            int playerLimit =
+                    plugin.traders().purchaseLimit(tier, TraderCookingRules.DEFAULT_BASIC);
+            if (!plugin.traders().tryReserveGlobalStock(def.id(), itemKey, period, maxStock)) {
+                player.sendMessage("売り切れ — restock 待ち（在庫 0/" + maxStock + "）");
+                plugin.tradeGui().refresh(player, holder);
+                return;
+            }
+            globalReserved = true;
+            if (!plugin.traders()
+                    .tryRecordPurchase(player, def.id(), itemKey, period, playerLimit)) {
+                plugin.traders().releaseGlobalStock(def.id(), itemKey, period);
+                globalReserved = false;
+                int bought = plugin.traders().purchased(player, def.id(), itemKey, period);
+                player.sendMessage("本日の購入上限に達しました（" + bought + "/" + playerLimit + "）");
+                plugin.tradeGui().refresh(player, holder);
+                return;
+            }
+            playerReserved = true;
+
+            String idem =
+                    "trader-cooking-buy-"
+                            + def.id()
+                            + "-"
+                            + utensilId
+                            + "-"
+                            + player.getUniqueId()
+                            + "-"
+                            + System.currentTimeMillis()
+                            + "-"
+                            + UUID.randomUUID();
+            player.sendMessage(
+                    "購入中… "
+                            + CookingSoftDep.displayName(utensilId)
+                            + " @"
+                            + pricing.formatMajor(currentBuyMinor));
+            async = true;
+            eco.get()
+                    .currency()
+                    .postSinkChargeAsync(
+                            new CurrencyService.PostingRequest(
+                                    new IdempotencyKey(idem),
+                                    new PlayerId(player.getUniqueId().toString()),
+                                    UNUSED_SINK,
+                                    Money.ofMinor(currencyId, currentBuyMinor),
+                                    eco.get().ctx(),
+                                    "trader_buy"))
+                    .whenComplete(
+                            (result, error) ->
+                                    Bukkit.getScheduler()
+                                            .runTask(
+                                                    plugin,
+                                                    () ->
+                                                            afterFuguCookingBuy(
+                                                                    player,
+                                                                    holder,
+                                                                    def,
+                                                                    utensilId,
+                                                                    itemKey,
+                                                                    period,
+                                                                    currentBuyMinor,
+                                                                    result,
+                                                                    error)));
+        } catch (RuntimeException ex) {
+            async = false;
+            if (playerReserved) {
+                plugin.traders().releasePurchase(player, traderId, itemKey, period);
+            }
+            if (globalReserved) {
+                plugin.traders().releaseGlobalStock(traderId, itemKey, period);
+            }
+            plugin.getLogger().log(Level.WARNING, "cooking utensil purchase failed", ex);
+            player.sendMessage("購入処理に失敗しました");
+        } finally {
+            if (!async) {
+                inFlight.remove(player.getUniqueId());
+            }
+        }
+    }
+
+    private void afterFuguCookingBuy(
+            Player player,
+            TraderGuiHolder holder,
+            TraderDefinition def,
+            String utensilId,
+            String itemKey,
+            String period,
+            long priceMinor,
+            CurrencyService.PostingResult result,
+            Throwable error) {
+        try {
+            boolean chargeOk =
+                    error == null && result != null && result.errorCode() == FuguErrorCode.OK;
+            if (!chargeOk) {
+                plugin.traders().releasePurchase(player, def.id(), itemKey, period);
+                plugin.traders().releaseGlobalStock(def.id(), itemKey, period);
+                if (player.isOnline()) {
+                    FuguErrorCode code = result == null ? FuguErrorCode.INTERNAL : result.errorCode();
+                    player.sendMessage(
+                            code == FuguErrorCode.VALIDATION_FAILED
+                                    ? "残高が足りません"
+                                    : "購入できません: " + code.name());
+                    plugin.tradeGui().refresh(player, holder);
+                }
+                return;
+            }
+            if (!player.isOnline()) {
+                plugin.traders().releasePurchase(player, def.id(), itemKey, period);
+                plugin.traders().releaseGlobalStock(def.id(), itemKey, period);
+                refund(player.getUniqueId(), priceMinor, "trader_buy_refund");
+                return;
+            }
+            ItemStack give = CookingSoftDep.createUtensil(utensilId);
+            if (give == null) {
+                plugin.traders().releasePurchase(player, def.id(), itemKey, period);
+                plugin.traders().releaseGlobalStock(def.id(), itemKey, period);
+                refund(player.getUniqueId(), priceMinor, "trader_buy_refund");
+                player.sendMessage("調理器具を生成できなかったため返金しました");
+                return;
+            }
+            // No Oracle trade log for fixed-price SINK utensils (mirrors extreme potions).
+            deliverItem(player, give);
+            plugin.traders().addReputation(player, def.id(), 1);
+            recordDailyProgress(player, priceMinor);
+            player.sendMessage(
+                    "購入完了 "
+                            + CookingSoftDep.displayName(utensilId)
                             + " ×1  -"
                             + pricing.formatMajor(priceMinor)
                             + " ふぐコイン");
@@ -1021,7 +1203,11 @@ public final class VillagerPurchaseService {
                 def.includeFuguPotions() && PotionSoftDep.available()
                         ? PotionSoftDep.pricedKinds()
                         : List.of();
-        if (index < 0 || index >= items.size() + potions.size()) {
+        List<String> cooking =
+                def.includeFuguCooking() && CookingSoftDep.available()
+                        ? CookingSoftDep.utensilIds()
+                        : List.of();
+        if (index < 0 || index >= items.size() + potions.size() + cooking.size()) {
             if (onDone != null) {
                 onDone.accept(new CompanionBuyResult(false, "商品が見つかりません", "", 0L));
             }
@@ -1035,16 +1221,26 @@ public final class VillagerPurchaseService {
         }
         boolean async = false;
         String period = TraderRestockService.dayKey(Instant.now());
-        boolean isPotion = index >= items.size();
-        TraderItem fixedItem = isPotion ? null : items.get(index);
+        boolean isPotion = index >= items.size() && index < items.size() + potions.size();
+        boolean isCooking = index >= items.size() + potions.size();
+        TraderItem fixedItem = (isPotion || isCooking) ? null : items.get(index);
         String potionKindId = isPotion ? potions.get(index - items.size()) : null;
-        String itemKey = isPotion ? TraderPotionRules.itemKey(potionKindId) : fixedItem.key();
+        String cookingUtensilId =
+                isCooking ? cooking.get(index - items.size() - potions.size()) : null;
+        String itemKey =
+                isPotion
+                        ? TraderPotionRules.itemKey(potionKindId)
+                        : isCooking
+                                ? TraderCookingRules.itemKey(cookingUtensilId)
+                                : fixedItem.key();
         String itemName =
                 isPotion
                         ? PotionSoftDep.displayName(potionKindId)
-                        : (fixedItem.isBag()
-                                ? "バックパック[" + fixedItem.normalizedBagRarity() + "]"
-                                : fixedItem.material().name());
+                        : isCooking
+                                ? CookingSoftDep.displayName(cookingUtensilId)
+                                : (fixedItem.isBag()
+                                        ? "バックパック[" + fixedItem.normalizedBagRarity() + "]"
+                                        : fixedItem.material().name());
         int reservedGlobal = 0;
         int reservedPlayer = 0;
         try {
@@ -1064,6 +1260,20 @@ public final class VillagerPurchaseService {
                 fitProbe = PotionSoftDep.create(potionKindId, 1);
                 if (fitProbe == null) {
                     finishBuy(onDone, false, "このポーションは購入できません", itemName, 0L);
+                    return;
+                }
+            } else if (isCooking) {
+                // Fixed list price only: no tier discount, no AI haggle discount (0% by design).
+                unitPrice = plugin.traders().quoteFuguCookingMinor(player, def, cookingUtensilId);
+                if (unitPrice < 1L) {
+                    finishBuy(onDone, false, "この調理器具は現在購入できません", itemName, 0L);
+                    return;
+                }
+                basic = TraderCookingRules.DEFAULT_BASIC;
+                maxStock = TraderCookingRules.DEFAULT_STOCK;
+                fitProbe = CookingSoftDep.createUtensil(cookingUtensilId);
+                if (fitProbe == null) {
+                    finishBuy(onDone, false, "この調理器具は購入できません", itemName, 0L);
                     return;
                 }
             } else {
@@ -1197,7 +1407,9 @@ public final class VillagerPurchaseService {
                                                                 ItemStack give =
                                                                         isPotion
                                                                                 ? PotionSoftDep.create(potionKindId, 1)
-                                                                                : (fixedItem.isBag()
+                                                                                : isCooking
+                                                                                        ? CookingSoftDep.createUtensil(cookingUtensilId)
+                                                                                        : (fixedItem.isBag()
                                                                                         ? BagSoftDep.createEmptyBag(
                                                                                                 fixedItem.normalizedBagRarity())
                                                                                         : fixedItem.createStack());
@@ -1215,12 +1427,13 @@ public final class VillagerPurchaseService {
                                                                     return;
                                                                 }
                                                                 if (!isPotion
+                                                                        && !isCooking
                                                                         && !fixedItem.isBag()
                                                                         && fixedItem.enchantment() != null) {
                                                                     give = TraderEnchantments.stampTraderBought(give);
                                                                 }
                                                                 deliverItem(player, give);
-                                                                if (!isPotion && shouldRecordBuyTradeLog(fixedItem)) {
+                                                                if (!isPotion && !isCooking && shouldRecordBuyTradeLog(fixedItem)) {
                                                                     VillagerTradeLogDecision.afterCapture(
                                                                                     true,
                                                                                     VillagerPricing.targetId(give),

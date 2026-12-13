@@ -109,11 +109,44 @@ public final class CookingDatabase implements AutoCloseable {
             List<BuffSpec> buffs,
             boolean satiety,
             boolean bizarre,
-            String aiComment) {
+            String aiComment,
+            String visualId) {
 
         public PlacedFeastRow {
             buffs = buffs == null ? List.of() : List.copyOf(buffs);
             aiComment = Objects.requireNonNullElse(aiComment, "");
+            visualId = Objects.requireNonNullElse(visualId, "");
+        }
+
+        /** Backwards-compatible pre-B-240 constructor (visualId defaults to empty). */
+        public PlacedFeastRow(
+                String id,
+                String world,
+                int x,
+                int y,
+                int z,
+                float yaw,
+                String ownerUuid,
+                String ownerName,
+                String dishId,
+                String displayName,
+                int stars,
+                int servingsLeft,
+                int maxServings,
+                String vesselKey,
+                String fishCredit,
+                String fishHabitat,
+                String aiComboHash,
+                List<String> eaters,
+                long placedAtMs,
+                List<BuffSpec> buffs,
+                boolean satiety,
+                boolean bizarre,
+                String aiComment) {
+            this(
+                    id, world, x, y, z, yaw, ownerUuid, ownerName, dishId, displayName, stars,
+                    servingsLeft, maxServings, vesselKey, fishCredit, fishHabitat, aiComboHash,
+                    eaters, placedAtMs, buffs, satiety, bizarre, aiComment, "");
         }
 
         public PlacedFeastRow(
@@ -159,6 +192,7 @@ public final class CookingDatabase implements AutoCloseable {
                     List.of(),
                     false,
                     false,
+                    "",
                     "");
         }
     }
@@ -331,6 +365,63 @@ public final class CookingDatabase implements AutoCloseable {
 
     public record AiDailyUsageRow(String playerUuid, String dayKey, int count, long lastUsedMs) {}
 
+    /** B-240 dish visual row ({@code dish_visuals}); {@code deleted=1} rows are tombstones. */
+    public record DishVisualRow(
+            String visualKey,
+            String source,
+            String ownerUuid,
+            String ownerName,
+            String dishName,
+            String comboHash,
+            byte[] pngBytes,
+            int pngWidth,
+            int pngHeight,
+            String vessel,
+            String vesselColor,
+            String vesselRimColor,
+            String fillColor,
+            String voxelJson,
+            int revision,
+            int rerollCount,
+            boolean deleted,
+            long createdAtMs,
+            long updatedAtMs) {
+
+        public DishVisualRow {
+            visualKey = Objects.requireNonNullElse(visualKey, "");
+            source = Objects.requireNonNullElse(source, "ai");
+            ownerUuid = Objects.requireNonNullElse(ownerUuid, "");
+            ownerName = Objects.requireNonNullElse(ownerName, "");
+            dishName = Objects.requireNonNullElse(dishName, "");
+            comboHash = Objects.requireNonNullElse(comboHash, "");
+            pngBytes = pngBytes == null ? new byte[0] : pngBytes.clone();
+            pngWidth = Math.max(0, pngWidth);
+            pngHeight = Math.max(0, pngHeight);
+            vessel = Objects.requireNonNullElse(vessel, "plate");
+            vesselColor = Objects.requireNonNullElse(vesselColor, "");
+            vesselRimColor = Objects.requireNonNullElse(vesselRimColor, "");
+            fillColor = Objects.requireNonNullElse(fillColor, "");
+            voxelJson = Objects.requireNonNullElse(voxelJson, "");
+            revision = Math.max(1, revision);
+            rerollCount = Math.max(0, rerollCount);
+        }
+
+        @Override
+        public byte[] pngBytes() {
+            return pngBytes == null ? new byte[0] : pngBytes.clone();
+        }
+
+        public DishVisualRow withRevision(int newRevision) {
+            return new DishVisualRow(
+                    visualKey, source, ownerUuid, ownerName, dishName, comboHash, pngBytes,
+                    pngWidth, pngHeight, vessel, vesselColor, vesselRimColor, fillColor,
+                    voxelJson, newRevision, rerollCount, deleted, createdAtMs, updatedAtMs);
+        }
+    }
+
+    /** B-240 visual-AI daily usage row ({@code ai_visual_daily_usage}). */
+    public record VisualDailyUsageRow(String playerUuid, String dayKey, int count, long lastUsedMs) {}
+
     /** Atomic paid-overflow cooldown reservation result (P1-5). */
     public record PaidOverflowReservation(boolean reserved, long previousLastUsedMs, long cooldownRemainingMs) {}
 
@@ -401,7 +492,8 @@ public final class CookingDatabase implements AutoCloseable {
           buffs_json TEXT NOT NULL DEFAULT '[]',
           satiety INTEGER NOT NULL DEFAULT 0,
           bizarre INTEGER NOT NULL DEFAULT 0,
-          ai_comment TEXT NOT NULL DEFAULT '')
+          ai_comment TEXT NOT NULL DEFAULT '',
+          visual_id TEXT NOT NULL DEFAULT '')
         """,
         """
         CREATE TABLE IF NOT EXISTS pending_deliveries(
@@ -520,7 +612,39 @@ public final class CookingDatabase implements AutoCloseable {
         "CREATE INDEX IF NOT EXISTS idx_placed_stations_world ON placed_stations(world, x, y, z)",
         "CREATE INDEX IF NOT EXISTS idx_smoker_jobs_owner ON smoker_jobs(owner_uuid)",
         "CREATE INDEX IF NOT EXISTS idx_pending_refunds_player ON pending_refunds(player_uuid, created_at ASC)",
-        "CREATE INDEX IF NOT EXISTS idx_pending_ai_charges_player ON pending_ai_charges(player_uuid, created_at ASC)"
+        "CREATE INDEX IF NOT EXISTS idx_pending_ai_charges_player ON pending_ai_charges(player_uuid, created_at ASC)",
+        """
+        CREATE TABLE IF NOT EXISTS dish_visuals(
+          visual_key TEXT PRIMARY KEY,
+          source TEXT NOT NULL,
+          owner_uuid TEXT NOT NULL DEFAULT '',
+          owner_name TEXT NOT NULL DEFAULT '',
+          dish_name TEXT NOT NULL DEFAULT '',
+          combo_hash TEXT NOT NULL DEFAULT '',
+          png_bytes BLOB NOT NULL,
+          png_width INTEGER NOT NULL,
+          png_height INTEGER NOT NULL,
+          vessel TEXT NOT NULL DEFAULT 'plate',
+          vessel_color TEXT NOT NULL DEFAULT '#E6DFD3',
+          vessel_rim_color TEXT NOT NULL DEFAULT '#B8AD9E',
+          fill_color TEXT NOT NULL DEFAULT '',
+          voxel_json TEXT NOT NULL DEFAULT '',
+          revision INTEGER NOT NULL DEFAULT 1,
+          reroll_count INTEGER NOT NULL DEFAULT 0,
+          deleted INTEGER NOT NULL DEFAULT 0,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL)
+        """,
+        "CREATE INDEX IF NOT EXISTS idx_dish_visuals_owner ON dish_visuals(owner_uuid, source, deleted)",
+        "CREATE INDEX IF NOT EXISTS idx_dish_visuals_combo ON dish_visuals(combo_hash, deleted)",
+        """
+        CREATE TABLE IF NOT EXISTS ai_visual_daily_usage(
+          player_uuid TEXT NOT NULL,
+          day_key TEXT NOT NULL,
+          count INTEGER NOT NULL,
+          last_used_ms INTEGER NOT NULL,
+          PRIMARY KEY(player_uuid, day_key))
+        """
     };
 
     /** Default journal line count at which successful pending-row deletes trigger compaction (R3-P2-1). */
@@ -630,6 +754,9 @@ public final class CookingDatabase implements AutoCloseable {
             }
             if (!cols.contains("ai_comment")) {
                 st.execute("ALTER TABLE placed_feasts ADD COLUMN ai_comment TEXT NOT NULL DEFAULT ''");
+            }
+            if (!cols.contains("visual_id")) {
+                st.execute("ALTER TABLE placed_feasts ADD COLUMN visual_id TEXT NOT NULL DEFAULT ''");
             }
         }
     }
@@ -1108,8 +1235,8 @@ public final class CookingDatabase implements AutoCloseable {
                 INSERT INTO placed_feasts(
                   id, world, x, y, z, yaw, owner_uuid, owner_name, dish_id, display_name,
                   stars, servings_left, max_servings, vessel_key, fish_credit, fish_habitat,
-                  ai_combo_hash, eaters_json, placed_at, buffs_json, satiety, bizarre, ai_comment)
-                VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                  ai_combo_hash, eaters_json, placed_at, buffs_json, satiety, bizarre, ai_comment, visual_id)
+                VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """;
         try (PreparedStatement ps = connection.prepareStatement(sql)) {
             ps.setString(1, row.id());
@@ -1135,6 +1262,7 @@ public final class CookingDatabase implements AutoCloseable {
             ps.setInt(21, row.satiety() ? 1 : 0);
             ps.setInt(22, row.bizarre() ? 1 : 0);
             ps.setString(23, row.aiComment());
+            ps.setString(24, row.visualId() == null ? "" : row.visualId());
             ps.executeUpdate();
         }
     }
@@ -1247,7 +1375,16 @@ public final class CookingDatabase implements AutoCloseable {
                 decodeBuffs(rs.getString("buffs_json")),
                 rs.getInt("satiety") != 0,
                 rs.getInt("bizarre") != 0,
-                Objects.requireNonNullElse(rs.getString("ai_comment"), ""));
+                Objects.requireNonNullElse(rs.getString("ai_comment"), ""),
+                safeColumnString(rs, "visual_id"));
+    }
+
+    private static String safeColumnString(ResultSet rs, String column) throws SQLException {
+        try {
+            return Objects.requireNonNullElse(rs.getString(column), "");
+        } catch (SQLException ex) {
+            return "";
+        }
     }
 
     // =========================================================================
@@ -1724,6 +1861,521 @@ public final class CookingDatabase implements AutoCloseable {
             ps.setLong(4, expectedReservedMs);
             ps.executeUpdate();
         }
+    }
+
+    // =========================================================================
+    // 7b. B-240 dish_visuals + ai_visual_daily_usage
+    // =========================================================================
+
+    public synchronized Optional<DishVisualRow> findDishVisual(String visualKey) throws SQLException {
+        return findDishVisualInternal(visualKey, false);
+    }
+
+    public synchronized Optional<DishVisualRow> findDishVisualIncludingDeleted(String visualKey)
+            throws SQLException {
+        return findDishVisualInternal(visualKey, true);
+    }
+
+    private Optional<DishVisualRow> findDishVisualInternal(String visualKey, boolean includingDeleted)
+            throws SQLException {
+        ensureOpen();
+        if (visualKey == null || visualKey.isBlank()) {
+            return Optional.empty();
+        }
+        String sql = includingDeleted
+                ? "SELECT * FROM dish_visuals WHERE visual_key = ?"
+                : "SELECT * FROM dish_visuals WHERE visual_key = ? AND deleted = 0";
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setString(1, visualKey);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? Optional.of(readDishVisual(rs)) : Optional.empty();
+            }
+        }
+    }
+
+    public synchronized List<DishVisualRow> listCustomVisualsByOwner(UUID ownerUuid) throws SQLException {
+        ensureOpen();
+        Objects.requireNonNull(ownerUuid, "ownerUuid");
+        String sql = "SELECT * FROM dish_visuals WHERE owner_uuid = ? AND source = 'custom' AND deleted = 0 "
+                + "ORDER BY created_at DESC";
+        List<DishVisualRow> out = new ArrayList<>();
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setString(1, ownerUuid.toString());
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    out.add(readDishVisual(rs));
+                }
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    public synchronized int countCustomVisualsByOwner(UUID ownerUuid) throws SQLException {
+        ensureOpen();
+        Objects.requireNonNull(ownerUuid, "ownerUuid");
+        String sql = "SELECT COUNT(*) FROM dish_visuals WHERE owner_uuid = ? AND source = 'custom' AND deleted = 0";
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setString(1, ownerUuid.toString());
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getInt(1) : 0;
+            }
+        }
+    }
+
+    public synchronized Optional<VisualDailyUsageRow> getVisualDailyUsage(UUID playerUuid, String dayKey)
+            throws SQLException {
+        ensureOpen();
+        Objects.requireNonNull(playerUuid, "playerUuid");
+        Objects.requireNonNull(dayKey, "dayKey");
+        String sql = "SELECT player_uuid, day_key, count, last_used_ms FROM ai_visual_daily_usage "
+                + "WHERE player_uuid = ? AND day_key = ?";
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setString(1, playerUuid.toString());
+            ps.setString(2, dayKey);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    return Optional.empty();
+                }
+                return Optional.of(new VisualDailyUsageRow(
+                        rs.getString("player_uuid"), rs.getString("day_key"),
+                        rs.getInt("count"), rs.getLong("last_used_ms")));
+            }
+        }
+    }
+
+    /** B-240: latest {@code last_used_ms} across every day key (30s CD survives the JST 02:00 rollover). */
+    public synchronized long getLatestVisualLastUsedMs(UUID playerUuid) throws SQLException {
+        ensureOpen();
+        Objects.requireNonNull(playerUuid, "playerUuid");
+        String sql = "SELECT COALESCE(MAX(last_used_ms), 0) FROM ai_visual_daily_usage WHERE player_uuid = ?";
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setString(1, playerUuid.toString());
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getLong(1) : 0L;
+            }
+        }
+    }
+
+    private void upsertVisualCooldownInTx(UUID playerUuid, String dayKey, long nowMs) throws SQLException {
+        try (PreparedStatement ps = connection.prepareStatement("""
+                INSERT INTO ai_visual_daily_usage(player_uuid, day_key, count, last_used_ms)
+                VALUES(?, ?, 0, ?)
+                ON CONFLICT(player_uuid, day_key) DO UPDATE SET
+                  last_used_ms = excluded.last_used_ms
+                """)) {
+            ps.setString(1, playerUuid.toString());
+            ps.setString(2, dayKey);
+            ps.setLong(3, nowMs);
+            ps.executeUpdate();
+        }
+    }
+
+    private void upsertVisualUsageInTx(UUID playerUuid, String dayKey, long nowMs) throws SQLException {
+        try (PreparedStatement ps = connection.prepareStatement("""
+                INSERT INTO ai_visual_daily_usage(player_uuid, day_key, count, last_used_ms)
+                VALUES(?, ?, 1, ?)
+                ON CONFLICT(player_uuid, day_key) DO UPDATE SET
+                  count = ai_visual_daily_usage.count + 1,
+                  last_used_ms = excluded.last_used_ms
+                """)) {
+            ps.setString(1, playerUuid.toString());
+            ps.setString(2, dayKey);
+            ps.setLong(3, nowMs);
+            ps.executeUpdate();
+        }
+    }
+
+    /**
+     * B-240: atomically persists a validated AI visual and (only in the same transaction)
+     * consumes one daily visual quota use and/or the free reroll. A {@code deleted=1}
+     * tombstone always wins: the commit is rejected and nothing is consumed.
+     *
+     * @return {@code true} when committed
+     */
+    public synchronized boolean commitAiVisualWithQuota(
+            DishVisualRow row, UUID playerUuid, String dayKey,
+            boolean consumeQuota, boolean isReroll, long nowMs) throws SQLException {
+        ensureOpen();
+        if (row == null || row.visualKey() == null || row.visualKey().isBlank()) {
+            return false;
+        }
+        boolean prevAutoCommit = connection.getAutoCommit();
+        connection.setAutoCommit(false);
+        try {
+            int existingRevision = 0;
+            int existingReroll = 0;
+            boolean exists = false;
+            boolean deleted = false;
+            try (PreparedStatement sel = connection.prepareStatement(
+                    "SELECT revision, reroll_count, deleted FROM dish_visuals WHERE visual_key = ?")) {
+                sel.setString(1, row.visualKey());
+                try (ResultSet rs = sel.executeQuery()) {
+                    if (rs.next()) {
+                        exists = true;
+                        existingRevision = rs.getInt("revision");
+                        existingReroll = rs.getInt("reroll_count");
+                        deleted = rs.getInt("deleted") != 0;
+                    }
+                }
+            }
+            if (deleted) {
+                connection.rollback();
+                return false;
+            }
+            if (exists) {
+                String sql = """
+                        UPDATE dish_visuals SET source = ?, owner_uuid = ?, owner_name = ?,
+                          dish_name = ?, combo_hash = ?, png_bytes = ?, png_width = ?, png_height = ?,
+                          vessel = ?, vessel_color = ?, vessel_rim_color = ?, fill_color = ?,
+                          voxel_json = ?, revision = ?, reroll_count = ?, updated_at = ?
+                        WHERE visual_key = ?
+                        """;
+                try (PreparedStatement ps = connection.prepareStatement(sql)) {
+                    bindDishVisual(ps, row, existingRevision + 1, existingReroll + (isReroll ? 1 : 0), nowMs);
+                    ps.setString(17, row.visualKey());
+                    ps.executeUpdate();
+                }
+            } else {
+                String sql = """
+                        INSERT INTO dish_visuals(visual_key, source, owner_uuid, owner_name, dish_name,
+                          combo_hash, png_bytes, png_width, png_height, vessel, vessel_color,
+                          vessel_rim_color, fill_color, voxel_json, revision, reroll_count, deleted,
+                          created_at, updated_at)
+                        VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+                        """;
+                try (PreparedStatement ps = connection.prepareStatement(sql)) {
+                    ps.setString(1, row.visualKey());
+                    bindDishVisualTail(ps, row, Math.max(1, row.revision()), isReroll ? 1 : 0, 1);
+                    ps.setLong(17, row.createdAtMs() > 0L ? row.createdAtMs() : nowMs);
+                    ps.setLong(18, nowMs);
+                    ps.executeUpdate();
+                }
+            }
+            if (consumeQuota) {
+                upsertVisualUsageInTx(
+                        Objects.requireNonNull(playerUuid, "playerUuid"), dayKey, nowMs);
+            } else if (isReroll) {
+                // Free reroll: daily count untouched, but the 30s cooldown timestamp still advances.
+                upsertVisualCooldownInTx(
+                        Objects.requireNonNull(playerUuid, "playerUuid"), dayKey, nowMs);
+            }
+            connection.commit();
+            return true;
+        } catch (SQLException | RuntimeException ex) {
+            try {
+                connection.rollback();
+            } catch (SQLException ignored) {
+            }
+            throw ex;
+        } finally {
+            try {
+                connection.setAutoCommit(prevAutoCommit);
+            } catch (SQLException ignored) {
+            }
+        }
+    }
+
+    private static void bindDishVisual(PreparedStatement ps, DishVisualRow row,
+            int revision, int rerollCount, long nowMs) throws SQLException {
+        bindDishVisualTail(ps, row, revision, rerollCount, 0);
+        ps.setLong(16, nowMs);
+    }
+
+    private static void bindDishVisualTail(PreparedStatement ps, DishVisualRow row,
+            int revision, int rerollCount, int offset) throws SQLException {
+        ps.setString(offset + 1, row.source());
+        ps.setString(offset + 2, row.ownerUuid());
+        ps.setString(offset + 3, row.ownerName());
+        ps.setString(offset + 4, row.dishName());
+        ps.setString(offset + 5, row.comboHash());
+        ps.setBytes(offset + 6, row.pngBytes());
+        ps.setInt(offset + 7, row.pngWidth());
+        ps.setInt(offset + 8, row.pngHeight());
+        ps.setString(offset + 9, row.vessel());
+        ps.setString(offset + 10, row.vesselColor());
+        ps.setString(offset + 11, row.vesselRimColor());
+        ps.setString(offset + 12, row.fillColor());
+        ps.setString(offset + 13, row.voxelJson());
+        ps.setInt(offset + 14, revision);
+        ps.setInt(offset + 15, rerollCount);
+    }
+
+    /** B-240: inserts or updates a custom (user-uploaded) visual; tombstones reject the save. */
+    public synchronized boolean saveCustomVisual(DishVisualRow row) throws SQLException {
+        return saveCustomVisualWithLimit(row, Integer.MAX_VALUE);
+    }
+
+    /**
+     * B-240: like {@link #saveCustomVisual} but a brand-new custom row is inserted only when the
+     * owner's live custom count is below {@code maxPerOwner}, checked and inserted in the same
+     * transaction (no TOCTOU race). Updates of an existing row are not counted.
+     *
+     * @return {@code true} when saved; {@code false} when tombstoned or over the per-owner limit
+     */
+    public synchronized boolean saveCustomVisualWithLimit(DishVisualRow row, int maxPerOwner) throws SQLException {
+        ensureOpen();
+        if (row == null || row.visualKey() == null || row.visualKey().isBlank()) {
+            return false;
+        }
+        long nowMs = row.updatedAtMs() > 0L ? row.updatedAtMs() : System.currentTimeMillis();
+        boolean prevAutoCommit = connection.getAutoCommit();
+        connection.setAutoCommit(false);
+        try {
+            boolean exists = false;
+            boolean deleted = false;
+            int existingRevision = 0;
+            try (PreparedStatement sel = connection.prepareStatement(
+                    "SELECT revision, deleted FROM dish_visuals WHERE visual_key = ?")) {
+                sel.setString(1, row.visualKey());
+                try (ResultSet rs = sel.executeQuery()) {
+                    if (rs.next()) {
+                        exists = true;
+                        existingRevision = rs.getInt("revision");
+                        deleted = rs.getInt("deleted") != 0;
+                    }
+                }
+            }
+            if (deleted) {
+                connection.rollback();
+                return false;
+            }
+            if (exists) {
+                String sql = """
+                        UPDATE dish_visuals SET source = ?, owner_uuid = ?, owner_name = ?,
+                          dish_name = ?, combo_hash = ?, png_bytes = ?, png_width = ?, png_height = ?,
+                          vessel = ?, vessel_color = ?, vessel_rim_color = ?, fill_color = ?,
+                          voxel_json = ?, revision = ?, updated_at = ?
+                        WHERE visual_key = ?
+                        """;
+                try (PreparedStatement ps = connection.prepareStatement(sql)) {
+                    ps.setString(1, row.source());
+                    ps.setString(2, row.ownerUuid());
+                    ps.setString(3, row.ownerName());
+                    ps.setString(4, row.dishName());
+                    ps.setString(5, row.comboHash());
+                    ps.setBytes(6, row.pngBytes());
+                    ps.setInt(7, row.pngWidth());
+                    ps.setInt(8, row.pngHeight());
+                    ps.setString(9, row.vessel());
+                    ps.setString(10, row.vesselColor());
+                    ps.setString(11, row.vesselRimColor());
+                    ps.setString(12, row.fillColor());
+                    ps.setString(13, row.voxelJson());
+                    ps.setInt(14, existingRevision + 1);
+                    ps.setLong(15, nowMs);
+                    ps.setString(16, row.visualKey());
+                    ps.executeUpdate();
+                }
+            } else {
+                int ownerCustomCount;
+                try (PreparedStatement cnt = connection.prepareStatement(
+                        "SELECT COUNT(*) FROM dish_visuals WHERE owner_uuid = ? AND source = 'custom' AND deleted = 0")) {
+                    cnt.setString(1, row.ownerUuid());
+                    try (ResultSet rs = cnt.executeQuery()) {
+                        ownerCustomCount = rs.next() ? rs.getInt(1) : 0;
+                    }
+                }
+                if (ownerCustomCount >= maxPerOwner) {
+                    connection.rollback();
+                    return false;
+                }
+                String sql = """
+                        INSERT INTO dish_visuals(visual_key, source, owner_uuid, owner_name, dish_name,
+                          combo_hash, png_bytes, png_width, png_height, vessel, vessel_color,
+                          vessel_rim_color, fill_color, voxel_json, revision, reroll_count, deleted,
+                          created_at, updated_at)
+                        VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+                        """;
+                try (PreparedStatement ps = connection.prepareStatement(sql)) {
+                    ps.setString(1, row.visualKey());
+                    bindDishVisualTail(ps, row, Math.max(1, row.revision()), 0, 1);
+                    ps.setLong(17, row.createdAtMs() > 0L ? row.createdAtMs() : nowMs);
+                    ps.setLong(18, nowMs);
+                    ps.executeUpdate();
+                }
+            }
+            connection.commit();
+            return true;
+        } catch (SQLException | RuntimeException ex) {
+            try {
+                connection.rollback();
+            } catch (SQLException ignored) {
+            }
+            throw ex;
+        } finally {
+            try {
+                connection.setAutoCommit(prevAutoCommit);
+            } catch (SQLException ignored) {
+            }
+        }
+    }
+
+    public synchronized boolean updateDishVisualVessel(
+            String visualKey, String vessel, String vesselColor, String vesselRimColor,
+            String fillColor, long nowMs) throws SQLException {
+        ensureOpen();
+        if (visualKey == null || visualKey.isBlank()) {
+            return false;
+        }
+        String sql = """
+                UPDATE dish_visuals SET vessel = ?, vessel_color = ?, vessel_rim_color = ?,
+                  fill_color = ?, revision = revision + 1, updated_at = ?
+                WHERE visual_key = ? AND deleted = 0
+                """;
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setString(1, vessel == null ? "plate" : vessel);
+            ps.setString(2, vesselColor == null ? "" : vesselColor);
+            ps.setString(3, vesselRimColor == null ? "" : vesselRimColor);
+            ps.setString(4, fillColor == null ? "" : fillColor);
+            ps.setLong(5, nowMs);
+            ps.setString(6, visualKey);
+            return ps.executeUpdate() > 0;
+        }
+    }
+
+    /**
+     * B-240 PNG-to-voxel update: refreshes vessel/colors/voxel_json (keeping the source PNG)
+     * and, in the same transaction, consumes one visual quota use when requested.
+     */
+    public synchronized boolean updateDishVisualVoxelWithQuota(
+            String visualKey, String vessel, String vesselColor, String vesselRimColor,
+            String fillColor, String voxelJson, UUID playerUuid, String dayKey,
+            boolean consumeQuota, long nowMs) throws SQLException {
+        ensureOpen();
+        if (visualKey == null || visualKey.isBlank()) {
+            return false;
+        }
+        boolean prevAutoCommit = connection.getAutoCommit();
+        connection.setAutoCommit(false);
+        try {
+            boolean exists = false;
+            boolean deleted = false;
+            try (PreparedStatement sel = connection.prepareStatement(
+                    "SELECT deleted FROM dish_visuals WHERE visual_key = ?")) {
+                sel.setString(1, visualKey);
+                try (ResultSet rs = sel.executeQuery()) {
+                    if (rs.next()) {
+                        exists = true;
+                        deleted = rs.getInt("deleted") != 0;
+                    }
+                }
+            }
+            if (!exists || deleted) {
+                connection.rollback();
+                return false;
+            }
+            String sql = """
+                    UPDATE dish_visuals SET vessel = ?, vessel_color = ?, vessel_rim_color = ?,
+                      fill_color = ?, voxel_json = ?, revision = revision + 1, updated_at = ?
+                    WHERE visual_key = ?
+                    """;
+            try (PreparedStatement ps = connection.prepareStatement(sql)) {
+                ps.setString(1, vessel == null ? "plate" : vessel);
+                ps.setString(2, vesselColor == null ? "" : vesselColor);
+                ps.setString(3, vesselRimColor == null ? "" : vesselRimColor);
+                ps.setString(4, fillColor == null ? "" : fillColor);
+                ps.setString(5, voxelJson == null ? "" : voxelJson);
+                ps.setLong(6, nowMs);
+                ps.setString(7, visualKey);
+                ps.executeUpdate();
+            }
+            if (consumeQuota) {
+                upsertVisualUsageInTx(
+                        Objects.requireNonNull(playerUuid, "playerUuid"), dayKey, nowMs);
+            }
+            connection.commit();
+            return true;
+        } catch (SQLException | RuntimeException ex) {
+            try {
+                connection.rollback();
+            } catch (SQLException ignored) {
+            }
+            throw ex;
+        } finally {
+            try {
+                connection.setAutoCommit(prevAutoCommit);
+            } catch (SQLException ignored) {
+            }
+        }
+    }
+
+    /**
+     * B-240 tombstone delete: keeps the row with {@code deleted=1}, empty PNG and
+     * {@code revision + 1} so a late async save can never resurrect the visual.
+     */
+    public synchronized boolean markDishVisualDeleted(String visualKey, long nowMs) throws SQLException {
+        ensureOpen();
+        if (visualKey == null || visualKey.isBlank()) {
+            return false;
+        }
+        String sql = "UPDATE dish_visuals SET deleted = 1, png_bytes = X'', voxel_json = '', dish_name = '', "
+                + "revision = revision + 1, updated_at = ? WHERE visual_key = ?";
+        int updated;
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setLong(1, nowMs);
+            ps.setString(2, visualKey);
+            updated = ps.executeUpdate();
+        }
+        if (updated > 0) {
+            return true;
+        }
+        String source = visualKey.startsWith("u_") ? "custom" : "ai";
+        String combo = source.equals("ai") ? visualKey : "";
+        String insert = """
+                INSERT INTO dish_visuals(visual_key, source, owner_uuid, owner_name, dish_name,
+                  combo_hash, png_bytes, png_width, png_height, vessel, vessel_color,
+                  vessel_rim_color, fill_color, voxel_json, revision, reroll_count, deleted,
+                  created_at, updated_at)
+                VALUES(?, ?, '', '', '', ?, X'', 0, 0, 'plate', '', '', '', '', 1, 0, 1, ?, ?)
+                """;
+        try (PreparedStatement ps = connection.prepareStatement(insert)) {
+            ps.setString(1, visualKey);
+            ps.setString(2, source);
+            ps.setString(3, combo);
+            ps.setLong(4, nowMs);
+            ps.setLong(5, nowMs);
+            ps.executeUpdate();
+        }
+        return true;
+    }
+
+    /** B-240: clears/updates {@code placed_feasts.visual_id} for one feast (delete refresh). */
+    public synchronized boolean updatePlacedFeastVisualId(String feastId, String visualId)
+            throws SQLException {
+        ensureOpen();
+        if (feastId == null || feastId.isBlank()) {
+            return false;
+        }
+        String sql = "UPDATE placed_feasts SET visual_id = ? WHERE id = ?";
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setString(1, visualId == null ? "" : visualId);
+            ps.setString(2, feastId);
+            return ps.executeUpdate() > 0;
+        }
+    }
+
+    private static DishVisualRow readDishVisual(ResultSet rs) throws SQLException {
+        byte[] png = rs.getBytes("png_bytes");
+        return new DishVisualRow(
+                rs.getString("visual_key"),
+                rs.getString("source"),
+                Objects.requireNonNullElse(rs.getString("owner_uuid"), ""),
+                Objects.requireNonNullElse(rs.getString("owner_name"), ""),
+                Objects.requireNonNullElse(rs.getString("dish_name"), ""),
+                Objects.requireNonNullElse(rs.getString("combo_hash"), ""),
+                png == null ? new byte[0] : png,
+                rs.getInt("png_width"),
+                rs.getInt("png_height"),
+                Objects.requireNonNullElse(rs.getString("vessel"), "plate"),
+                Objects.requireNonNullElse(rs.getString("vessel_color"), ""),
+                Objects.requireNonNullElse(rs.getString("vessel_rim_color"), ""),
+                Objects.requireNonNullElse(rs.getString("fill_color"), ""),
+                Objects.requireNonNullElse(rs.getString("voxel_json"), ""),
+                rs.getInt("revision"),
+                rs.getInt("reroll_count"),
+                rs.getInt("deleted") != 0,
+                rs.getLong("created_at"),
+                rs.getLong("updated_at"));
     }
 
     // =========================================================================

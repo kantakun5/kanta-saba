@@ -362,6 +362,28 @@ class CookingEconomyTest {
         }
     }
 
+    @Test
+    void balanceMinorReturnsLedgerBalanceAndZeroWhenDisconnected() {
+        UUID player = UUID.randomUUID();
+        FakeCurrencyService currency = new FakeCurrencyService(123_456L);
+        assertEquals(123_456L, economyWith(currency).balanceMinor(player), "connected ledger balance");
+        assertEquals(0L, economyWith(currency).balanceMinor(null), "null player is safe zero");
+
+        CookingEconomy.LedgerGateway disconnected = new CookingEconomy.LedgerGateway() {
+            @Override
+            public Optional<CurrencyService> currencyService() {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<ControlContext> activeControlContext() {
+                return Optional.empty();
+            }
+        };
+        CookingEconomy offline = new CookingEconomy(CookingConfig.defaults(), disconnected);
+        assertEquals(0L, offline.balanceMinor(player), "unconnected ledger returns safe zero");
+    }
+
     private static final class FakeCurrencyService implements CurrencyService {
         long balanceMinor;
         boolean failSource;

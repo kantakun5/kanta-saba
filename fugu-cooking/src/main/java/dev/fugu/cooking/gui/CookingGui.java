@@ -1026,6 +1026,19 @@ public final class CookingGui implements Listener {
 
     private void purchaseUtensil(Player player, UtensilType type) {
         UUID uuid = player.getUniqueId();
+        // B-240: placeable utensils require the food trader (マロン) unlock when the
+        // gate is enabled and FuguVillagerBridge is active; no charge while locked.
+        dev.fugu.cooking.companion.CookingShopUnlockGate.GateResult gate =
+                dev.fugu.cooking.companion.CookingShopUnlockGate.checkWithLookup(
+                        config.requireFoodTraderUnlock(), true, this::resolveTraderService, uuid);
+        if (gate == dev.fugu.cooking.companion.CookingShopUnlockGate.GateResult.LOCKED) {
+            CookingTexts.sendWarn(player, dev.fugu.cooking.companion.CookingShopUnlockGate.LOCKED_MESSAGE);
+            return;
+        }
+        if (gate == dev.fugu.cooking.companion.CookingShopUnlockGate.GateResult.DENIED_ERROR) {
+            CookingTexts.sendError(player, "解放状態の確認に失敗しました（購入は中止されました）。");
+            return;
+        }
         if (!inFlightPurchases.add(uuid)) {
             CookingTexts.sendWarn(player, "購入処理中です。完了までお待ちください。");
             return;
@@ -1036,6 +1049,15 @@ public final class CookingGui implements Listener {
                 handlePurchaseComplete(
                         player, uuid, nonce, "utensil", type.id(), type.displayName(), coins,
                         () -> CookingItems.createUtensil(type, 1), res, err));
+    }
+
+    private dev.fugu.api.trader.TraderStateService resolveTraderService() {
+        org.bukkit.plugin.Plugin villager =
+                Bukkit.getServer().getPluginManager().getPlugin("FuguVillagerBridge");
+        if (villager == null || !villager.isEnabled()) {
+            return null;
+        }
+        return Bukkit.getServicesManager().load(dev.fugu.api.trader.TraderStateService.class);
     }
 
     private void handlePurchaseComplete(

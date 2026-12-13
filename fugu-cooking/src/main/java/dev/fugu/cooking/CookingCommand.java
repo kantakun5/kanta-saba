@@ -28,6 +28,8 @@ import dev.fugu.cooking.gui.CookingTexts;
 import dev.fugu.cooking.items.CookingItems;
 import dev.fugu.cooking.items.FishingPdcReader;
 import dev.fugu.cooking.pack.CookingResourcePackService;
+import dev.fugu.cooking.companion.CookingCompanionBridge;
+import dev.fugu.cooking.visual.CookingVisualService;
 import dev.fugu.cooking.station.CauldronCookingManager;
 import dev.fugu.cooking.station.KitchenStationManager;
 import dev.fugu.cooking.station.SkilletCookingManager;
@@ -40,6 +42,8 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.logging.Level;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.OfflinePlayer;
@@ -49,6 +53,7 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.Plugin;
 
 /**
@@ -56,7 +61,7 @@ import org.bukkit.plugin.Plugin;
  */
 public final class CookingCommand implements CommandExecutor, TabCompleter {
     private static final List<String> USER_SUBS =
-            List.of("dex", "ai", "recipes", "shop", "rank", "chef", "feast", "toggle", "help");
+            List.of("classic", "studio", "art", "dex", "ai", "recipes", "shop", "rank", "chef", "feast", "toggle", "help");
     private static final List<String> ADMIN_SUBS = List.of(
             "give",
             "giveing",
@@ -72,7 +77,10 @@ public final class CookingCommand implements CommandExecutor, TabCompleter {
             "clearstations",
             "fastforward-smokers",
             "status",
-            "ai-test");
+            "ai-test",
+            "visual-status",
+            "visual-test",
+            "visual-seed-png");
 
     private final Plugin plugin;
     private final CookingConfig config;
@@ -85,6 +93,8 @@ public final class CookingCommand implements CommandExecutor, TabCompleter {
     private final SkilletCookingManager skilletManager;
     private final KitchenStationManager kitchenStationManager;
     private final CookingGui cookingGui;
+    private final CookingCompanionBridge companionBridge;
+    private final CookingVisualService visualService;
 
     public CookingCommand(
             Plugin plugin,
@@ -97,7 +107,9 @@ public final class CookingCommand implements CommandExecutor, TabCompleter {
             CauldronCookingManager cauldronManager,
             SkilletCookingManager skilletManager,
             KitchenStationManager kitchenStationManager,
-            CookingGui cookingGui) {
+            CookingGui cookingGui,
+            CookingCompanionBridge companionBridge,
+            CookingVisualService visualService) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.config = config == null ? CookingConfig.defaults() : config;
         this.database = Objects.requireNonNull(database, "database");
@@ -109,6 +121,25 @@ public final class CookingCommand implements CommandExecutor, TabCompleter {
         this.skilletManager = Objects.requireNonNull(skilletManager, "skilletManager");
         this.kitchenStationManager = kitchenStationManager;
         this.cookingGui = Objects.requireNonNull(cookingGui, "cookingGui");
+        this.companionBridge = companionBridge;
+        this.visualService = visualService;
+    }
+
+    /** Backwards-compatible constructor without the B-240 companion/visual services. */
+    public CookingCommand(
+            Plugin plugin,
+            CookingConfig config,
+            CookingDatabase database,
+            CookingResourcePackService resourcePackService,
+            AiRecipeService aiRecipeService,
+            CropManager cropManager,
+            FeastDisplayManager feastManager,
+            CauldronCookingManager cauldronManager,
+            SkilletCookingManager skilletManager,
+            KitchenStationManager kitchenStationManager,
+            CookingGui cookingGui) {
+        this(plugin, config, database, resourcePackService, aiRecipeService, cropManager,
+                feastManager, cauldronManager, skilletManager, kitchenStationManager, cookingGui, null, null);
     }
 
     /** Backwards-compatible constructor without kitchen stations (admin station commands unavailable). */
@@ -135,7 +166,12 @@ public final class CookingCommand implements CommandExecutor, TabCompleter {
         }
         if (args.length == 0) {
             if (sender instanceof Player player) {
-                cookingGui.openDex(player);
+                if (companionBridge != null && companionBridge.hasHello(player)
+                        && (player.hasPermission("fugu.cooking.use") || hasAdminPermission(player))) {
+                    companionBridge.openUi(player, "classic");
+                } else {
+                    cookingGui.openDex(player);
+                }
             } else {
                 sendHelp(sender);
             }
@@ -144,6 +180,9 @@ public final class CookingCommand implements CommandExecutor, TabCompleter {
 
         String sub = args[0].toLowerCase(Locale.ROOT);
         switch (sub) {
+            case "classic" -> requirePlayer(sender, cookingGui::openDex);
+            case "studio" -> requirePlayer(sender, player -> handleStudio(player, args));
+            case "art" -> requirePlayer(sender, player -> handleArt(player, args));
             case "dex", "recipes" -> requirePlayer(sender, cookingGui::openDex);
             case "ai" -> requirePlayer(sender, p -> cookingGui.openAiDex(p, 0));
             case "shop" -> requirePlayer(sender, cookingGui::openShop);
@@ -204,6 +243,54 @@ public final class CookingCommand implements CommandExecutor, TabCompleter {
         }
     }
 
+    private void handleStudio(Player player, String[] args) {
+        String comboHash = args.length >= 2 ? args[1] : "";
+        if (companionBridge != null && companionBridge.isCompanionCapable(player)) {
+            companionBridge.openStudio(player, comboHash.isBlank() ? null : comboHash);
+        } else {
+            CookingTexts.sendWarn(player,
+                    "見た目スタジオは Companion 画面で利用できます（導入すると /cook で料理UIが開きます）。チェスト図鑑を開きました。");
+            cookingGui.openDex(player);
+        }
+    }
+
+    private void handleArt(Player player, String[] args) {
+        if (visualService == null) {
+            CookingTexts.sendError(player, "見た目サービスが利用できません。");
+            return;
+        }
+        String artSub = args.length >= 2 ? args[1].toLowerCase(Locale.ROOT) : "list";
+        switch (artSub) {
+            case "list" -> {
+                var arts = visualService.listCustomVisuals(player.getUniqueId());
+                if (arts.isEmpty()) {
+                    CookingTexts.sendInfo(player, "マイ登録アートはありません（見た目スタジオからPNGを登録できます）。");
+                    return;
+                }
+                CookingTexts.sendHighlight(player, "マイ登録アート（" + arts.size() + " 件）:");
+                for (var art : arts) {
+                    CookingTexts.sendInfo(player, "- " + art.visualKey() + " "
+                            + (art.dishName() == null || art.dishName().isBlank() ? "" : art.dishName() + " ")
+                            + art.pngWidth() + "x" + art.pngHeight()
+                            + " vessel=" + art.vessel() + " rev=" + art.revision());
+                }
+            }
+            case "delete" -> {
+                if (args.length < 3) {
+                    CookingTexts.sendWarn(player, "使用法: /cook art delete <visual_id>");
+                    return;
+                }
+                var result = visualService.deleteVisual(player.getUniqueId(), hasAdminPermission(player), args[2]);
+                if (result.ok()) {
+                    CookingTexts.sendSuccess(player, result.message() + " (" + args[2] + ")");
+                } else {
+                    CookingTexts.sendError(player, result.message());
+                }
+            }
+            default -> CookingTexts.sendWarn(player, "使用法: /cook art [list|delete <visual_id>]");
+        }
+    }
+
     private void sendHelp(CommandSender sender) {
         CookingTexts.sendHighlight(sender, "=== FuguCooking コマンド一覧 ===");
         CookingTexts.sendInfo(sender, "/cook [dex|recipes] - 定番料理図鑑（40種のお手本レシピ帳）を開く");
@@ -213,8 +300,11 @@ public final class CookingCommand implements CommandExecutor, TabCompleter {
         CookingTexts.sendInfo(sender, "/cook chef [consult] - AIシェフに手持ち食材で相談する");
         CookingTexts.sendInfo(sender, "/cook feast - 設置中のごちそう大皿一覧を見る");
         CookingTexts.sendInfo(sender, "/cook toggle - 調理ミニゲーム ON / 簡略化 を切替");
+        CookingTexts.sendInfo(sender, "/cook classic - 54枠チェスト図鑑を明示的に開く");
+        CookingTexts.sendInfo(sender, "/cook studio [comboHash] - 見た目スタジオ（AI 24x24＋3D・自作PNG）を開く");
+        CookingTexts.sendInfo(sender, "/cook art [list|delete <visual_id>] - マイ登録アートの一覧/削除");
         if (hasAdminPermission(sender)) {
-            CookingTexts.sendWarn(sender, "/cook admin <give|giveing|giveseed|giveseasoning|giveskillet|giveutensil|givefish|setrank|clearfeasts|clearcrops|clearskillets|clearstations|fastforward-smokers|status|ai-test>");
+            CookingTexts.sendWarn(sender, "/cook admin <give|giveing|giveseed|giveseasoning|giveskillet|giveutensil|givefish|setrank|clearfeasts|clearcrops|clearskillets|clearstations|fastforward-smokers|status|ai-test|visual-status|visual-test|visual-seed-png>");
         }
     }
 
@@ -260,6 +350,9 @@ public final class CookingCommand implements CommandExecutor, TabCompleter {
             case "fastforward-smokers" -> adminFastForwardSmokers(sender, args);
             case "status" -> adminStatus(sender);
             case "ai-test" -> adminAiTest(sender, args);
+            case "visual-status" -> adminVisualStatus(sender);
+            case "visual-test" -> adminVisualTest(sender, args);
+            case "visual-seed-png" -> adminVisualSeedPng(sender, args);
             default -> sendAdminHelp(sender);
         }
     }
@@ -277,6 +370,114 @@ public final class CookingCommand implements CommandExecutor, TabCompleter {
         CookingTexts.sendInfo(sender, "/cook admin clearfeasts | clearcrops | clearskillets | clearstations | status");
         CookingTexts.sendInfo(sender, "/cook admin fastforward-smokers <seconds>");
         CookingTexts.sendInfo(sender, "/cook admin ai-test <player> <CAULDRON|SKILLET|CUTTING_BOARD|STONE_OVEN|CAFE_COUNTER|SMOKER_HEARTH> <token1> <token2> ...");
+        CookingTexts.sendInfo(sender, "/cook admin visual-status | visual-test <comboHash> [reroll] | visual-seed-png <player> <name>");
+    }
+
+    private void adminVisualStatus(CommandSender sender) {
+        String remaining = "";
+        if (sender instanceof Player player && visualService != null) {
+            remaining = " remainingToday=" + visualService.visualRemainingToday(player.getUniqueId())
+                    + " cooldownSec=" + ((visualService.visualCooldownRemainingMs(player.getUniqueId()) + 999L) / 1000L);
+        }
+        sender.sendMessage(Component.text(String.format(Locale.ROOT,
+                "visual enabled=%s model=%s base=%s fallback=%s allowExternalGrid=%s dailyLimit=%d cooldownSec=%d maxConcurrent=%d%s",
+                config.visualEnabled(), config.visualModel(), config.visualBaseUrl(),
+                config.visualFallbackBaseUrl() == null || config.visualFallbackBaseUrl().isBlank() ? "(none)" : config.visualFallbackBaseUrl(),
+                config.visualAllowExternalUserImageGrid(), config.visualDailyLimit(),
+                config.visualCooldownSeconds(), config.visualMaxConcurrent(), remaining)));
+    }
+
+    private void adminVisualTest(CommandSender sender, String[] args) {
+        if (visualService == null) {
+            CookingTexts.sendError(sender, "見た目サービスが利用できません。");
+            return;
+        }
+        if (!(sender instanceof Player player)) {
+            CookingTexts.sendWarn(sender, "visual-test はプレイヤーとして実行してください。");
+            return;
+        }
+        if (args.length < 3) {
+            CookingTexts.sendWarn(sender, "使用法: /cook admin visual-test <comboHash> [reroll]");
+            return;
+        }
+        String comboHash = args[2];
+        boolean reroll = args.length >= 4 && ("reroll".equalsIgnoreCase(args[3]) || "true".equalsIgnoreCase(args[3]));
+        CookingTexts.sendInfo(sender, "AI見た目テスト生成中 (" + comboHash + ")...");
+        UUID targetUuid = player.getUniqueId();
+        visualService.generateAiVisualAsync(
+                        targetUuid, player.getName(), hasAdminPermission(player), comboHash, "", "", reroll)
+                .whenComplete((result, err) -> {
+                    if (!plugin.isEnabled()) {
+                        return;
+                    }
+                    plugin.getServer().getScheduler().runTask(plugin, () -> {
+                        if (err != null || result == null) {
+                            CookingTexts.sendError(sender, "visual-test に失敗しました。");
+                            return;
+                        }
+                        if (result.ok()) {
+                            CookingTexts.sendSuccess(sender, result.message()
+                                    + " key=" + (result.visual() == null ? "" : result.visual().visualKey())
+                                    + " consumed=" + result.consumedQuota()
+                                    + " rerollUsed=" + result.rerollUsed());
+                        } else {
+                            CookingTexts.sendError(sender, result.message());
+                        }
+                    });
+                });
+    }
+
+    private void adminVisualSeedPng(CommandSender sender, String[] args) {
+        if (visualService == null) {
+            CookingTexts.sendError(sender, "見た目サービスが利用できません。");
+            return;
+        }
+        if (args.length < 4) {
+            CookingTexts.sendWarn(sender, "使用法: /cook admin visual-seed-png <player> <name>");
+            return;
+        }
+        Player target = resolveOnlinePlayer(sender, args[2]);
+        if (target == null) {
+            return;
+        }
+        String name = String.join(" ", java.util.Arrays.copyOfRange(args, 3, args.length));
+        byte[] seedPng = seedCheckerPng();
+        var result = visualService.registerCustomVisualFromRaw(
+                target.getUniqueId(), target.getName(), name, seedPng, "plate");
+        if (result.ok() && result.visual() != null) {
+            CookingTexts.sendSuccess(sender, target.getName() + " へテストPNGアート "
+                    + result.visual().visualKey() + " を登録しました。");
+            ItemStack visualItem = CookingItems.createDisplayModelItem("dish_steam_rice");
+            ItemMeta visualMeta = visualItem.getItemMeta();
+            if (visualMeta != null) {
+                visualMeta.displayName(Component.text(name, NamedTextColor.GOLD)
+                        .decoration(TextDecoration.ITALIC, false));
+                visualMeta.lore(List.of(Component.text("カスタム見た目適用済み", NamedTextColor.GRAY)
+                        .decoration(TextDecoration.ITALIC, false)));
+                visualItem.setItemMeta(visualMeta);
+            }
+            giveOrDrop(target, CookingItems.withVisualId(visualItem, result.visual().visualKey()));
+        } else {
+            CookingTexts.sendError(sender, result.message());
+        }
+    }
+
+    private static byte[] seedCheckerPng() {
+        java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(
+                16, 16, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < 16; y++) {
+            for (int x = 0; x < 16; x++) {
+                boolean checker = ((x / 4) + (y / 4)) % 2 == 0;
+                img.setRGB(x, y, checker ? 0xFFD94B2B : 0xFFF4E2C6);
+            }
+        }
+        java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
+        try {
+            javax.imageio.ImageIO.write(img, "png", baos);
+        } catch (java.io.IOException ex) {
+            throw new IllegalStateException("seed png encode failed", ex);
+        }
+        return baos.toByteArray();
     }
 
     private void adminGiveDish(CommandSender sender, String[] args) {
@@ -639,6 +840,12 @@ public final class CookingCommand implements CommandExecutor, TabCompleter {
         if ("chef".equalsIgnoreCase(args[0]) && args.length == 2) {
             return prefixFilter(List.of("consult"), args[1]);
         }
+        if ("art".equalsIgnoreCase(args[0]) && args.length == 2) {
+            return prefixFilter(List.of("list", "delete"), args[1]);
+        }
+        if ("studio".equalsIgnoreCase(args[0])) {
+            return List.of();
+        }
         if (!"admin".equalsIgnoreCase(args[0]) || !hasAdminPermission(sender)) {
             return List.of();
         }
@@ -685,7 +892,7 @@ public final class CookingCommand implements CommandExecutor, TabCompleter {
 
     private static boolean expectsPlayerArg(String adminSub) {
         return switch (adminSub) {
-            case "give", "giveing", "giveseed", "giveseasoning", "giveskillet", "giveutensil", "givefish", "setrank", "ai-test" -> true;
+            case "give", "giveing", "giveseed", "giveseasoning", "giveskillet", "giveutensil", "givefish", "setrank", "ai-test", "visual-seed-png" -> true;
             default -> false;
         };
     }

@@ -13,7 +13,7 @@ commands:
     aliases:
       - cooking
       - ryori
-    usage: /cook [dex|ai|recipes|shop|rank|chef|feast|toggle|help]
+    usage: /cook [classic|studio|art|dex|ai|recipes|shop|rank|chef|feast|toggle|help] [admin visual-status|visual-test|visual-seed-png]
     permission: fugu.cooking.use
     permission-message: 権限がありません
 permissions:

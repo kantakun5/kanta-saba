@@ -52,7 +52,24 @@ public record CookingConfig(
         long cuttingBoardCoins,
         long stoneOvenCoins,
         long cafeCounterCoins,
-        long smokerHearthCoins) {
+        long smokerHearthCoins,
+        boolean visualEnabled,
+        String visualBaseUrl,
+        String visualModel,
+        String visualApiKeyFile,
+        String visualApiKeyEnv,
+        String visualReasoningEffort,
+        int visualMaxCompletionTokens,
+        int visualTimeoutSeconds,
+        int visualMaxConcurrent,
+        int visualDailyLimit,
+        int visualCooldownSeconds,
+        String visualFallbackBaseUrl,
+        String visualFallbackModel,
+        String visualFallbackApiKeyFile,
+        String visualFallbackApiKeyEnv,
+        boolean visualAllowExternalUserImageGrid,
+        boolean requireFoodTraderUnlock) {
 
     public CookingConfig {
         currencyId = blankOr(currencyId, "fugu_coin");
@@ -97,6 +114,21 @@ public record CookingConfig(
         stoneOvenCoins = Math.max(0L, stoneOvenCoins);
         cafeCounterCoins = Math.max(0L, cafeCounterCoins);
         smokerHearthCoins = Math.max(0L, smokerHearthCoins);
+        // B-240 visual AI defaults (config key blankness rules differ: api-key file/env may stay empty)
+        visualBaseUrl = blankOr(visualBaseUrl, "http://127.0.0.1:28895/v1");
+        visualModel = blankOr(visualModel, "gemini-4-hydrogen-high");
+        visualApiKeyFile = visualApiKeyFile == null ? "" : visualApiKeyFile.strip();
+        visualApiKeyEnv = visualApiKeyEnv == null ? "" : visualApiKeyEnv.strip();
+        visualReasoningEffort = visualReasoningEffort == null ? "" : visualReasoningEffort.strip();
+        visualMaxCompletionTokens = Math.max(64, Math.min(32768, visualMaxCompletionTokens));
+        visualTimeoutSeconds = Math.max(2, Math.min(300, visualTimeoutSeconds));
+        visualMaxConcurrent = Math.max(1, Math.min(32, visualMaxConcurrent));
+        visualDailyLimit = Math.max(0, Math.min(500, visualDailyLimit));
+        visualCooldownSeconds = Math.max(0, Math.min(600, visualCooldownSeconds));
+        visualFallbackBaseUrl = visualFallbackBaseUrl == null ? "" : visualFallbackBaseUrl.strip();
+        visualFallbackModel = visualFallbackModel == null ? "" : visualFallbackModel.strip();
+        visualFallbackApiKeyFile = visualFallbackApiKeyFile == null ? "" : visualFallbackApiKeyFile.strip();
+        visualFallbackApiKeyEnv = visualFallbackApiKeyEnv == null ? "" : visualFallbackApiKeyEnv.strip();
     }
 
     /**
@@ -188,7 +220,92 @@ public record CookingConfig(
                 500L,
                 800L,
                 400L,
-                600L);
+                600L,
+                true,
+                "http://127.0.0.1:28895/v1",
+                "gemini-4-hydrogen-high",
+                "",
+                "FUGU_VISUAL_AI_API_KEY",
+                "high",
+                12288,
+                90,
+                2,
+                10,
+                30,
+                "",
+                "",
+                "",
+                "",
+                false,
+                true);
+    }
+
+    /**
+     * Backwards-compatible pre-B-240 constructor (44 arguments, the pre-visual canonical form
+     * before the B-185 utensil fields were appended by {@link #CookingConfig} canonical).
+     * Visual/shop fields take their B-240 defaults.
+     */
+    public CookingConfig(
+            String currencyId,
+            int currencyScale,
+            boolean resourcePackEnabled,
+            String resourcePackFile,
+            int resourcePackPort,
+            String resourcePackHttpPath,
+            String resourcePackPublicBaseUrl,
+            String resourcePackPrompt,
+            boolean resourcePackRequired,
+            boolean resourcePackSendOnEnable,
+            boolean aiEnabled,
+            String aiBaseUrl,
+            String aiModel,
+            String aiKeyFile,
+            String aiKeyEnv,
+            String aiReasoningEffort,
+            int aiMaxCompletionTokens,
+            int aiTimeoutSeconds,
+            int aiMaxConcurrent,
+            int aiDailyLimit,
+            int aiCooldownSeconds,
+            int maxFeastsPerPlayer,
+            int maxSkilletsPerPlayer,
+            int maxCropsPerPlayer,
+            int feastBaseServings,
+            int feastMaxServings,
+            int feastGatheringBonusSeconds,
+            int cropStageSeconds,
+            long secretDashiCoins,
+            long specialSpiceCoins,
+            long goldLeafCoins,
+            long ironSkilletCoins,
+            long milestone10Coins,
+            long milestone20Coins,
+            long milestone30Coins,
+            long milestoneAll3StarCoins,
+            String all3StarTitle,
+            long aiOverflowCostCoins,
+            int maxStationsPerTypePerPlayer,
+            int smokerStage1Seconds,
+            int smokerStage2Seconds,
+            int smokerStage3Seconds,
+            long cuttingBoardCoins,
+            long stoneOvenCoins,
+            long cafeCounterCoins,
+            long smokerHearthCoins) {
+        this(
+                currencyId, currencyScale, resourcePackEnabled, resourcePackFile, resourcePackPort,
+                resourcePackHttpPath, resourcePackPublicBaseUrl, resourcePackPrompt,
+                resourcePackRequired, resourcePackSendOnEnable, aiEnabled, aiBaseUrl, aiModel,
+                aiKeyFile, aiKeyEnv, aiReasoningEffort, aiMaxCompletionTokens, aiTimeoutSeconds,
+                aiMaxConcurrent, aiDailyLimit, aiCooldownSeconds, maxFeastsPerPlayer,
+                maxSkilletsPerPlayer, maxCropsPerPlayer, feastBaseServings, feastMaxServings,
+                feastGatheringBonusSeconds, cropStageSeconds, secretDashiCoins, specialSpiceCoins,
+                goldLeafCoins, ironSkilletCoins, milestone10Coins, milestone20Coins,
+                milestone30Coins, milestoneAll3StarCoins, all3StarTitle, aiOverflowCostCoins,
+                maxStationsPerTypePerPlayer, smokerStage1Seconds, smokerStage2Seconds,
+                smokerStage3Seconds, cuttingBoardCoins, stoneOvenCoins, cafeCounterCoins,
+                smokerHearthCoins, true, "http://127.0.0.1:28895/v1", "gemini-4-hydrogen-high",
+                "", "FUGU_VISUAL_AI_API_KEY", "high", 12288, 90, 2, 10, 30, "", "", "", "", false, true);
     }
 
     public static CookingConfig defaults() {
@@ -238,7 +355,24 @@ public record CookingConfig(
                 500L,
                 800L,
                 400L,
-                600L);
+                600L,
+                true,
+                "http://127.0.0.1:28895/v1",
+                "gemini-4-hydrogen-high",
+                "",
+                "FUGU_VISUAL_AI_API_KEY",
+                "high",
+                12288,
+                90,
+                2,
+                10,
+                30,
+                "",
+                "",
+                "",
+                "",
+                false,
+                true);
     }
 
     public static CookingConfig fromConfig(FileConfiguration cfg) {
@@ -251,6 +385,7 @@ public record CookingConfig(
         ConfigurationSection lim = cfg.getConfigurationSection("limits");
         ConfigurationSection shop = cfg.getConfigurationSection("shop");
         ConfigurationSection rew = cfg.getConfigurationSection("rewards");
+        ConfigurationSection vis = ai != null ? ai.getConfigurationSection("visual") : null;
         return new CookingConfig(
                 cfg.getString("currency-id", d.currencyId()),
                 cfg.getInt("currency-scale", d.currencyScale()),
@@ -297,7 +432,24 @@ public record CookingConfig(
                 shop != null ? shop.getLong("cutting-board-coins", d.cuttingBoardCoins()) : d.cuttingBoardCoins(),
                 shop != null ? shop.getLong("stone-oven-coins", d.stoneOvenCoins()) : d.stoneOvenCoins(),
                 shop != null ? shop.getLong("cafe-counter-coins", d.cafeCounterCoins()) : d.cafeCounterCoins(),
-                shop != null ? shop.getLong("smoker-hearth-coins", d.smokerHearthCoins()) : d.smokerHearthCoins());
+                shop != null ? shop.getLong("smoker-hearth-coins", d.smokerHearthCoins()) : d.smokerHearthCoins(),
+                vis != null ? vis.getBoolean("enabled", d.visualEnabled()) : d.visualEnabled(),
+                vis != null ? vis.getString("base-url", d.visualBaseUrl()) : d.visualBaseUrl(),
+                vis != null ? vis.getString("model", d.visualModel()) : d.visualModel(),
+                vis != null ? vis.getString("api-key-file", d.visualApiKeyFile()) : d.visualApiKeyFile(),
+                vis != null ? vis.getString("api-key-env", d.visualApiKeyEnv()) : d.visualApiKeyEnv(),
+                vis != null ? vis.getString("reasoning-effort", d.visualReasoningEffort()) : d.visualReasoningEffort(),
+                vis != null ? vis.getInt("max-completion-tokens", d.visualMaxCompletionTokens()) : d.visualMaxCompletionTokens(),
+                vis != null ? vis.getInt("timeout-seconds", d.visualTimeoutSeconds()) : d.visualTimeoutSeconds(),
+                vis != null ? vis.getInt("max-concurrent", d.visualMaxConcurrent()) : d.visualMaxConcurrent(),
+                vis != null ? vis.getInt("daily-limit", d.visualDailyLimit()) : d.visualDailyLimit(),
+                vis != null ? vis.getInt("cooldown-seconds", d.visualCooldownSeconds()) : d.visualCooldownSeconds(),
+                vis != null ? vis.getString("fallback-base-url", d.visualFallbackBaseUrl()) : d.visualFallbackBaseUrl(),
+                vis != null ? vis.getString("fallback-model", d.visualFallbackModel()) : d.visualFallbackModel(),
+                vis != null ? vis.getString("fallback-api-key-file", d.visualFallbackApiKeyFile()) : d.visualFallbackApiKeyFile(),
+                vis != null ? vis.getString("fallback-api-key-env", d.visualFallbackApiKeyEnv()) : d.visualFallbackApiKeyEnv(),
+                vis != null ? vis.getBoolean("allow-external-user-image-grid", d.visualAllowExternalUserImageGrid()) : d.visualAllowExternalUserImageGrid(),
+                shop != null ? shop.getBoolean("require-food-trader-unlock", d.requireFoodTraderUnlock()) : d.requireFoodTraderUnlock());
     }
 
     /** Shop price (coins) for a placeable utensil; 0 for null. */
@@ -327,6 +479,10 @@ public record CookingConfig(
 
     public long aiCooldownMs() {
         return aiCooldownSeconds * 1000L;
+    }
+
+    public long visualCooldownMs() {
+        return visualCooldownSeconds * 1000L;
     }
 
     private static String blankOr(String value, String fallback) {
