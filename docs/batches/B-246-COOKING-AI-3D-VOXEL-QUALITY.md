@@ -1,0 +1,122 @@
+# B-246 グルメ料理 AI 3D ボクセル品質の抜本改善（案 A）
+
+- **状態**: `READY_FOR_MERGE`（単体 900/900 PASS・独立コードパトロール全 PASS・実ローカル LLM 7/7＆視覚パトロール R3 PASS・ライブテスト/main 統合待ち）
+- **作成日**: 2026-12-13
+- **前提バッチ**: [B-240](B-240-COOKING-COMPANION-UI-AND-AI-DISH-VISUAL.md)（`CLOSED PASS`・`main` 統合 `b3c1fcc4`）
+- **担当モジュール**: `fugu-cooking` / `fugu-companion-client`（`dev.fugu.companion.client.cooking` 配下のみ・他並列レーンの `rpg`/`lounge` とファイル非重複）
+- **作業ブランチ / worktree**: `feat/b246-cooking-ai-3d` / `wt-b246-cooking-ai-3d`
+
+---
+
+## 1. 背景と Before 実測ベンチマーク（2026-12-13 診断）
+
+実ローカル LLM（`gemini-4-hydrogen-high` @ `127.0.0.1:28895`）を用いた 3D 実測診断（`distribution/spikes/evidence/3d-diag/gallery.html`）により、AI 3D 生成（ペア生成 5 料理・自作 PNG→3D 化 2 料理）の品質を下げている構造的欠陥を特定した：
+
+| ケース | 希望器 (`vesselTopY`) | Before パーツ数 | Before 埋没 | Before めり込み | 主因 |
+|---|---|---:|---:|---:|---|
+| 特製濃厚豚骨チャーシューメン | `ramen` (`0.325`) | 17 | **15** | 2 | プロンプトに器の高さ仕様がなく麺・具材がスープ下に全滅 |
+| 苺たっぷり豪華フルーツパフェ | `parfait` (`0.425`) | 20 | **3** | 1 | グラス高さ・内層仕様欠落、丸み/円錐プリミティブ不足 |
+| 特選ふぐ刺しと握り寿司 | `board` (`0.085` / 上面 `0.093`) | 24 | 0 | 0 | 32 パーツ上限＆`rx`/`rz`傾き不可、`ry`ラジアン誤出力 |
+| 鉄板じゅうじゅう目玉焼きハンバーグ | `skillet` (`0.135`) | 11 | **1** | **4** | スキレット床面高さ不明、丸いハンバーグ表現不可 |
+| とろけるチーズのマルゲリータピザ | `plate` (`0.105`) | 17 | **1** | 1 | 皿上面にめり込み、立体感不足 |
+| 苺ショートケーキ (PNG→3D) | `plate` (`0.105`) | 21 | **1** | 0 | 底層が皿へ埋没、苺・クリームの丸み/円錐なし |
+| サーモン＆マグロ握り寿司 (PNG→3D) | `board` (`0.085`) | 14 | 0 | 0 | パーツ上限・形状不足 |
+
+---
+
+## 2. スコープ（案 A：AI 3D 抜本改善）
+
+本バッチは **AI 3D 生成・PNG→3D 化・ボクセル仕様およびメッシュ生成** の抜本改善に集中する（定番 40 品の B-185 実モデル読み込みや器メッシュ刷新・SSAA は別バッチ対象）。経済数値・生成枠・クールダウン・権限・外部通信ポリシーは一切変更しない。
+
+### 2.1. 8 器ジオメトリ定数の単一真実ソース同期
+
+`VesselPreset`（`fugu-cooking`）と `DishVoxelMeshBuilder.foodFloorY`（`fugu-companion-client`）で以下を 100% 同期する（既存の `DishVoxelMeshBuilder.vesselTopY` は後方互換のため維持）：
+
+| Vessel | `vesselTopY` (既存互換) | `foodFloorY` (食品接地床) | `rimTopY` (縁上端) | `innerRadius` (有効内径) | `maxTopY` (推奨上限) |
+|---|---:|---:|---:|---:|---:|
+| `board` | `0.085` | `0.093` | `0.093` | `0.36` (`x∈[-0.36,0.36], z∈[-0.21,0.21]`) | `0.85` |
+| `plate` | `0.105` | `0.105` | `0.105` | `0.38` | `0.85` |
+| `ramen` | `0.325` | `0.325` | `0.340` | `0.36` | `0.88` |
+| `skillet` | `0.135` | `0.135` | `0.145` | `0.33` | `0.85` |
+| `donabe` | `0.275` | `0.275` | `0.300` | `0.34` | `0.88` |
+| `cauldron` | `0.395` | `0.395` | `0.420` | `0.36` | `0.88` |
+| `parfait` | `0.425` | `0.360` | `0.450` | `0.24` | `0.92` |
+| `none` | `0.000` | `0.000` | `0.000` | `0.42` | `0.88` |
+
+- `board`: 上板 `cy=0.087, h=0.012` の天面 `0.093` を接地床とする。
+- `parfait`: 半透明ガラス内の不透明デザート層上端 `0.360` を接地床とし、グラス内部層（`0.360..0.425`）と口縁上トッピング（`0.425..0.92`）の両方を活かしつつ不透明内層への埋没を防ぐ。
+
+### 2.2. パーツ上限拡張（32 → 64）＆ 5 プリミティブ ＋ 3 軸回転
+
+- **上限**: `MAX_PARTS = 64`（`CookingVisualAiClient`・`DishVoxelSpec` 双方）。64 パーツのコンパクト JSON は約 6〜9 KiB で、`CookingProtocolCodec.MAX_S2C_BYTES = 131,072` に対して十分な余裕を保つ。
+- **5 プリミティブ**（＋言い揺れエイリアス正規化、未知形状は `box` へフォールバック）：
+  1. `box`（`cube`, `rect`, `slab`）: 直方体（`w, h, d`・6 quads）
+  2. `disc`（`cylinder`, `cyl`, `disk`, `ring`）: 八角円柱（`r, h`・24 quads）
+  3. `cone`（`taper`, `frustum`, `pyramid`, `spike`）: 八角円錐 / 切頭円錐（`r`=底半径, `r_top`/`rTop`=上半径 `[0.0, 0.85]` 既定 `0.0`, `h`・尖り 16 quads / 切頭 24 quads）
+  4. `dome`（`hemisphere`, `mound`, `half_sphere`, `cap`）: 底面平らな八角半球ドーム（`r, h`・3 段＋底蓋 = 32 quads）
+  5. `sphere`（`ball`, `ellipsoid`, `orb`, `egg`）: 八角球 / 楕円球（`r, h`・4 段 = 32 quads）
+- **3 軸回転（度数法）**:
+  - JSON キー: `rx`/`rxDeg`/`rotX`, `ry`/`ryDeg`/`rotY`, `rz`/`rzDeg`/`rotZ`（有限数チェック、非有限要素は既存契約通りスキップ、範囲 `[-360, 360]`・クライアント側 `[0, 360)` 正規化）。
+  - 回転順序は右手系特殊直交行列 `R = Ry(ry) * Rz(rz) * Rx(rx)`（`det(R) = +1`）。`rx = rz = 0` のとき既存 `ry` 回転と完全一致し、ローカル空間での外向き CCW（`dot((B-A)×(C-B), N) > 0`）を回転後も数学的に 100% 保存する。
+  - 回転後ワールド法線 `(nx, ny, nz)` から連続 Minecraft 風ディレクショナル明暗（上 `1.00` / 底 `0.55` / 南北 `0.80` / 東西 `0.65` と軸上で完全一致）を算出する。
+- **後方互換**:
+  - 旧 JSON（`r_top`/`rx`/`rz` なし、32 パーツ以下）はそのまま `rTop=0, rx=0, rz=0` で完全互換パース。
+  - `CookingVisualAiClient.VoxelPart`（11 引数）および `DishVoxelSpec.VoxelPart`（10 引数）の旧コンストラクタをオーバーロードで維持し既存呼び出し・テストを壊さない。
+
+### 2.3. 自動接地リフト補正（埋没ゼロ保証）
+
+1. **回転後縦半幅の厳密算出**: `R = Ry * Rz * Rx` の Y 行より `halfExtentY = |sin(rz)| * hx + |cos(rx)*cos(rz)| * hy + |sin(rx)*cos(rz)| * hz`（`box`: `w/2, h/2, d/2`、`cone`: `max(r, rTop), h/2, max(r, rTop)`、`disc`/`dome`/`sphere`: `r, h/2, r`）。
+2. **グループ一括接地シフト（相対構造の保持）**:
+   - `minBottom = min(y_i - halfY_i)` が `floorY - 0.005` 未満なら全パーツへ `+(floorY - minBottom)` を加算し、具材の重なり構造を潰さず丸ごと器の座面へリフトする。
+   - サーバー正規化時は `vessel != NONE` かつ `minBottom > floorY + 0.08`（明らかな宙浮き）なら `-(minBottom - floorY)` で器へ着地させる。
+3. **天井オーバー時の均等圧縮**: シフト後の最大上端 `maxTop > maxTopY` の場合のみ、`floorY` を不動点として高さと中心 Y を比例圧縮し画面枠内（`y <= 0.95`）へ収める。
+4. **個別埋没ゼロ最終保証**: 万一なお `y_i - halfY_i < floorY - 0.005` または `y_i + halfY_i <= floorY + 0.005` のパーツが残る場合、そのパーツの `y_i` を `floorY + halfY_i`（上限 `0.95`）へ引き上げる。
+5. **多層適用**:
+   - **サーバー正本**: `CookingVisualAiClient.parseVisualJson` 内で自動適用し DB 保存。さらに `CookingVisualService.setVessel` で器を変更した際、既存 `voxelJson` があれば新しい器に合わせて再接地し DB へ保存する。
+   - **クライアント多層防御**: `DishVoxelMeshBuilder.buildFromVoxel` でも、既存の旧 DB データ等に埋没パーツ（`minBottom < floorY - 0.015` または任意パーツ `top <= floorY + 0.005`）がある場合のみ冪等にリフト補正を適用する（既に接地済みのパーツ群は無変更）。
+
+### 2.4. プロンプトの抜本改善（ペア生成＆PNG→3D 化）
+
+- `buildPairSystemPrompt()`・`buildVoxelSystemPrompt()` に、全 8 器の座面 Y・縁高さ・内径テーブル、5 プリミティブの使い分け、`rx`/`ry`/`rz` が **必ず度数法（ラジアン禁止）** であること、**24〜56 パーツ（最大 64）の 4 レイヤー構成**（ベース → 主役具材 → 副菜/艶ソース → 薬味/アクセント）を明記。
+- ユーザープロンプトへも希望器（`vesselHint`）の実寸仕様 1 行を動的付与し、座標誤認を防止する。
+- PNG→3D 化では「2D ドット絵の配色・シルエットを維持しつつ、`dome`/`sphere`/`cone` と 3 軸回転で立体的な厚み・奥行き・層構造へ再構成する」指針を明記。
+
+---
+
+## 3. 検証計画・完了基準
+
+1. **単体テスト（全件 `--rerun-tasks` PASS）**: `fugu-cooking`, `fugu-companion-client`, `fugu-companion-fabric` 全スイート合格（`docs/audits/2026-12-13-B-246-unit-tests.txt` へ記録）。
+   - 64 パーツ上限、5 プリミティブ＋エイリアス、3 軸回転（`rx`/`ry`/`rz`）、`r_top`/`rTop` 切頭円錐＆尖り円錐の全クワッド厳密外向き CCW ＆有限値、旧 JSON 後方互換、埋没ラーメン自動リフト＆相対構造保持、宙浮き着地、天井圧縮、`setVessel` 器変更時の再接地、8 器 `foodFloorY` サーバー/クライアント同期契約。
+2. **実ローカル LLM Before vs After 実測比較（証拠必須）**:
+   - Before（`3d-diag`）と同一の 5 料理＋自作 PNG 2 種を改善後コードで生成し、埋没数・めり込み数・パーツ数・形状多様性・3 角度レンダリングを **Before/After 横並び比較ギャラリー**（`distribution/spikes/evidence/3d-diag-after/compare.html`）へ保存して実画像確認。
+3. **独立パトロール（モジュール分割並列＋After 視覚監査）**:
+   - 実装係（`Gemini 4 Hydrogen / high`）とは別の独立パトロール担当によるコード差分監査（`fugu-cooking` / `fugu-companion-client` 分割並列）および After 実測画像の目視視覚監査を全 PASS（`P0=0, P1=0`）。
+4. **実機検証（`main` 統合前に実施）**: `live-test.ps1 -Scenario b185-cooking`（2 連 PASS）および必要に応じて `real-client-test.ps1 -Scenario cooking-ui`。
+
+---
+
+## 4. 実装結果・Wave 2〜3 仕上げ・実測証拠（2026-12-13）
+
+### 4.1. 実測フィードバックに基づく追加仕上げ（Wave 2〜3）
+- **`icon_24` 行長ズレ（±2 文字）の自動救済**: LLM の 1〜2 文字数え間違い（22〜26 文字）を `.` 優先トリム／左右バランスパディングで 24 文字へ正規化し、正常な 3D 出力が 1 文字ズレで破棄される現象を根治（`21` 以下 / `27` 以上 / 未知文字 / `rows != 24` / 可視 `< 16` は厳格拒否を維持）。
+- **`cone` `r_top` 比率誤出力の二重防御**: プロンプトへ「`r_top` は比率ではなく絶対半径（すぼめる場合は必ず `r_top < r`）」を明記したうえで、AI パース層で `cone` かつ `r_top > r * 1.5` の異常出力を `r * r_top` へ自動救済（通常切頭円錐および緩やかな逆テーパーは保持、冪等）。
+- **視覚品質プロンプト強化**: 空中浮遊の白い湯気球を禁止、ピザ耳の数珠状／寿司ネタ上の球突出を禁止し連続シルエット造形へ誘導、上端余白ガイド（パフェ 0.86 以下）を追記。
+- **`CookingVisualService.setVessel` 非同期生成中ガード**: `inFlightKeys` 検査で非同期生成完了直前との自己競合を防止。
+
+### 4.2. After 実測ベンチマーク（Wave 3・実ローカル LLM 7/7 全件成功）
+
+| ケース | Before（パーツ / 埋没・めり込み） | After（パーツ / 埋没・めり込み / 形状・傾斜） | 視覚パトロール R3 |
+|---|---|---|---|
+| 豚骨チャーシューメン (`ramen`) | 17 / 埋没 15・めり込み 2 | **55** / **埋没 0・めり込み 0**（4 形状・傾斜 43・1194 quads・7.4 KB） | **PASS** |
+| 豪華フルーツパフェ (`parfait`) | 20 / 埋没 3・めり込み 1 | **48** / **埋没 0・めり込み 0**（全 5 形状・傾斜 25・1174 quads・6.3 KB） | **PASS** |
+| 特選ふぐ刺し＆握り寿司 (`board`) | 24（box/disc のみ） | **52** / **埋没 0・めり込み 0**（4 形状・傾斜 20・612 quads・6.6 KB） | **PASS** |
+| 鉄板目玉焼きハンバーグ (`skillet`) | 11 / 埋没 1・めり込み 4 | **50** / **埋没 0・めり込み 0**（全 5 形状・傾斜 16・1058 quads・6.3 KB） | **PASS** |
+| マルゲリータピザ (`plate`) | 17 / 埋没 1・めり込み 1 | **56** / **埋没 0・めり込み 0**（3 形状・傾斜 8・1122 quads・6.8 KB） | **PASS** |
+| 苺ショートケーキ (PNG→3D) | 21 / 埋没 1 | **42** / **埋没 0・めり込み 0**（全 5 形状・傾斜 6・746 quads・5.1 KB） | **PASS** |
+| 握り寿司 (PNG→3D) | 14 | **38** / **埋没 0・めり込み 0**（2 形状・傾斜 12・408 quads・4.7 KB） | **PASS** |
+
+### 4.3. 品質ゲート証跡
+- **単体テスト＆ビルド（`--rerun-tasks`）**: 156 スイート・**900/900 PASS**（`fugu-cooking` 214 / `fugu-companion-client` 455 / `fugu-companion-fabric` 231）— [2026-12-13-B-246-unit-tests.txt](../audits/2026-12-13-B-246-unit-tests.txt)
+- **独立コードパトロール（全件 `PASS`・`P0=0 / P1=0`）**: [client](../audits/2026-12-13-B-246-patrol-client.md) / [cooking R1](../audits/2026-12-13-B-246-patrol-cooking.md) / [cooking R2](../audits/2026-12-13-B-246-patrol-cooking-r2.md) / [cooking R3](../audits/2026-12-13-B-246-patrol-cooking-r3.md)
+- **独立視覚パトロール R3（Vision 32 枚目視）**: **`PASS`（`P0=0`・7/7 全品 PASS）** — [visual-audit-r3.md](../audits/2026-12-13-B-246-visual-audit-r3.md)（R1: [r1](../audits/2026-12-13-B-246-visual-audit.md) / R2: [r2](../audits/2026-12-13-B-246-visual-audit-r2.md)）
+- **Before vs After 比較ギャラリー**: `distribution/spikes/evidence/3d-diag-after/compare.html`（`.gitignore` 対象・ローカル保全済み）

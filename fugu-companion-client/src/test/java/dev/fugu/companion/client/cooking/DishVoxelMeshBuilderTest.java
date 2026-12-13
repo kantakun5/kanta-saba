@@ -163,17 +163,17 @@ class DishVoxelMeshBuilderTest {
     }
 
     @Test
-    void parseSkipsInvalidElementsAndCapsAt32Parts() {
+    void parseSkipsInvalidElementsAndCapsAt64Parts() {
         StringBuilder sb = new StringBuilder("{\"parts\":[");
         sb.append("\"junk\", 42, null,");
         sb.append("{\"shape\":\"box\",\"x\":1e999,\"y\":0.3,\"z\":0,\"w\":0.2,\"h\":0.1,\"d\":0.2},");
-        for (int i = 0; i < 40; i++) {
+        for (int i = 0; i < 80; i++) {
             if (i > 0) sb.append(',');
             sb.append("{\"shape\":\"box\",\"x\":0,\"y\":0.3,\"z\":0,\"w\":0.1,\"h\":0.05,\"d\":0.1,\"color\":\"#112233\"}");
         }
         sb.append("]}");
         DishVoxelSpec spec = DishVoxelSpec.parse("plate", null, null, null, sb.toString(), "x");
-        assertEquals(32, spec.parts().size(), "valid parts must be capped at the 32-part limit");
+        assertEquals(64, spec.parts().size(), "valid parts must be capped at the 64-part limit");
         assertTrue(allFinite(DishVoxelMeshBuilder.buildFromVoxel(spec)));
 
         // Malformed JSON degrades to a vessel-only spec instead of throwing.
@@ -411,5 +411,207 @@ class DishVoxelMeshBuilderTest {
         assertEquals(7, DishVoxelSpec.parseColorHex("not-a-color", 7));
         assertEquals(7, DishVoxelSpec.parseColorHex(null, 7));
         assertEquals(7, DishVoxelSpec.parseColorHex("", 7));
+    }
+
+    private static void assertOutwardFromCenter(DishMesh mesh, float cx, float cy, float cz, String label) {
+        for (BakedQuad q : mesh.allQuads()) {
+            assertFalse(q.isDegenerate(), label + ": quad must be non-degenerate: " + q);
+            double dx = q.centerX() - cx;
+            double dy = q.centerY() - cy;
+            double dz = q.centerZ() - cz;
+            double outward = dx * q.nx() + dy * q.ny() + dz * q.nz();
+            assertTrue(outward > 1e-6, label + ": normal must face outward from center, dot=" + outward + " q=" + q);
+        }
+    }
+
+    @Test
+    void allFivePrimitivesAndThreeAxisRotationsAreOutwardCcwAndNonDegenerate() {
+        record Case(String label, VoxelPart part, int expectedQuads) {}
+        List<Case> cases = List.of(
+                new Case("box", new VoxelPart("box", 0.05f, 0.40f, -0.04f, 0.28f, 0.14f, 0.18f, 0.1f, 0f, 25f, 40f, -15f, 0xFFD94B2B), 6),
+                new Case("disc", new VoxelPart("disc", -0.08f, 0.35f, 0.06f, 0.2f, 0.10f, 0.2f, 0.18f, 0f, -18f, 55f, 22f, 0xFF4A9E42), 24),
+                new Case("cone-pointed", new VoxelPart("cone", 0f, 0.42f, 0f, 0.2f, 0.22f, 0.2f, 0.16f, 0f, 15f, 30f, -20f, 0xFFE23B3B), 16),
+                new Case("cone-frustum", new VoxelPart("cone", 0.1f, 0.45f, 0.05f, 0.2f, 0.18f, 0.2f, 0.20f, 0.10f, -12f, 80f, 35f, 0xFFFFAA33), 24),
+                new Case("cone-reverse-taper", new VoxelPart("cone", -0.1f, 0.45f, -0.05f, 0.2f, 0.20f, 0.2f, 0.10f, 0.22f, 20f, -45f, 10f, 0xFF8855DD), 24),
+                new Case("dome", new VoxelPart("dome", 0.02f, 0.38f, 0.03f, 0.2f, 0.18f, 0.2f, 0.22f, 0f, 28f, 120f, -33f, 0xFFFFF1DE), 32),
+                new Case("sphere", new VoxelPart("sphere", -0.04f, 0.50f, -0.02f, 0.2f, 0.22f, 0.2f, 0.16f, 0f, -35f, 210f, 42f, 0x8055AAFF), 32));
+
+        for (Case c : cases) {
+            DishVoxelSpec spec = new DishVoxelSpec(VesselType.NONE, 0, 0, 0, List.of(c.part()), c.label());
+            DishMesh mesh = DishVoxelMeshBuilder.buildFromVoxel(spec);
+            assertEquals(c.expectedQuads(), mesh.quadCount(), c.label() + " quad count");
+            assertTrue(allFinite(mesh), c.label() + " must be finite");
+            assertAllOutwardCcw(mesh, c.label());
+            assertOutwardFromCenter(mesh, c.part().x(), c.part().y(), c.part().z(), c.label());
+        }
+    }
+
+    @Test
+    void shapeAliasesRotationsRTopAndLegacyJsonBackwardCompatibility() {
+        assertEquals("box", DishVoxelSpec.normalizeShape("cube"));
+        assertEquals("box", DishVoxelSpec.normalizeShape("RECT"));
+        assertEquals("box", DishVoxelSpec.normalizeShape("slab"));
+        assertEquals("box", DishVoxelSpec.normalizeShape("unknown"));
+        assertEquals("box", DishVoxelSpec.normalizeShape(null));
+        assertEquals("disc", DishVoxelSpec.normalizeShape("cylinder"));
+        assertEquals("disc", DishVoxelSpec.normalizeShape("cyl"));
+        assertEquals("disc", DishVoxelSpec.normalizeShape("disk"));
+        assertEquals("disc", DishVoxelSpec.normalizeShape("ring"));
+        assertEquals("cone", DishVoxelSpec.normalizeShape("taper"));
+        assertEquals("cone", DishVoxelSpec.normalizeShape("frustum"));
+        assertEquals("cone", DishVoxelSpec.normalizeShape("pyramid"));
+        assertEquals("cone", DishVoxelSpec.normalizeShape("spike"));
+        assertEquals("dome", DishVoxelSpec.normalizeShape("hemisphere"));
+        assertEquals("dome", DishVoxelSpec.normalizeShape("mound"));
+        assertEquals("dome", DishVoxelSpec.normalizeShape("half_sphere"));
+        assertEquals("dome", DishVoxelSpec.normalizeShape("cap"));
+        assertEquals("sphere", DishVoxelSpec.normalizeShape("ball"));
+        assertEquals("sphere", DishVoxelSpec.normalizeShape("ellipsoid"));
+        assertEquals("sphere", DishVoxelSpec.normalizeShape("orb"));
+        assertEquals("sphere", DishVoxelSpec.normalizeShape("egg"));
+
+        String json = "{\"vessel\":\"plate\",\"parts\":["
+                + "{\"shape\":\"frustum\",\"x\":0,\"y\":0.3,\"z\":0,\"r\":0.22,\"r_top\":0.11,\"h\":0.15,\"rx\":-30,\"ryDeg\":390,\"rotZ\":45,\"color\":\"#CC4422\"},"
+                + "{\"shape\":\"hemisphere\",\"x\":0.1,\"y\":0.35,\"z\":0,\"w\":0.30,\"d\":0.20,\"h\":0.12,\"rxDeg\":15,\"rotY\":-45,\"rz\":10,\"color\":\"#FFF0E0\"},"
+                + "{\"shape\":\"egg\",\"x\":-0.1,\"y\":0.35,\"z\":0,\"r\":0.08,\"h\":0.12,\"rotX\":20,\"rzDeg\":-10,\"color\":\"#FFAA00\"},"
+                + "{\"shape\":\"cone\",\"x\":0,\"y\":0.3,\"z\":0,\"r\":0.2,\"h\":0.1,\"rx\":1e999},"
+                + "{\"shape\":\"cone\",\"x\":0,\"y\":0.3,\"z\":0,\"r\":0.2,\"h\":0.1,\"r_top\":1e999},"
+                + "{\"shape\":\"box\",\"x\":0,\"y\":0.2,\"z\":0,\"w\":0.2,\"h\":0.1,\"d\":0.2,\"ry\":25,\"color\":\"#112233\"}"
+                + "]}";
+        DishVoxelSpec spec = DishVoxelSpec.parse(null, null, null, null, json, "テスト");
+        assertEquals(4, spec.parts().size(), "non-finite rx and r_top elements must be skipped");
+
+        VoxelPart cone = spec.parts().get(0);
+        assertTrue(cone.isCone());
+        assertEquals(0.22f, cone.r(), 1e-6f);
+        assertEquals(0.11f, cone.rTop(), 1e-6f);
+        assertEquals(330f, cone.rxDeg(), 1e-4f);
+        assertEquals(30f, cone.ryDeg(), 1e-4f);
+        assertEquals(45f, cone.rzDeg(), 1e-4f);
+
+        VoxelPart dome = spec.parts().get(1);
+        assertTrue(dome.isDome());
+        assertEquals(0.15f, dome.r(), 1e-6f, "omitted r derives from max(w, d) / 2");
+        assertEquals(15f, dome.rxDeg(), 1e-4f);
+        assertEquals(315f, dome.ryDeg(), 1e-4f);
+        assertEquals(10f, dome.rzDeg(), 1e-4f);
+
+        VoxelPart sphere = spec.parts().get(2);
+        assertTrue(sphere.isSphere());
+        assertEquals(20f, sphere.rxDeg(), 1e-4f);
+        assertEquals(350f, sphere.rzDeg(), 1e-4f);
+
+        VoxelPart legacy = spec.parts().get(3);
+        assertTrue(legacy.isBox());
+        assertEquals(0f, legacy.rTop(), 1e-6f);
+        assertEquals(0f, legacy.rxDeg(), 1e-6f);
+        assertEquals(25f, legacy.ryDeg(), 1e-4f);
+        assertEquals(0f, legacy.rzDeg(), 1e-6f);
+
+        VoxelPart ctor10 = new VoxelPart("disc", 0f, 0.2f, 0f, 0.2f, 0.05f, 0.2f, 0.1f, 12f, 0xFF123456);
+        assertTrue(ctor10.isDisc());
+        assertEquals(0f, ctor10.rTop(), 1e-6f);
+        assertEquals(0f, ctor10.rxDeg(), 1e-6f);
+        assertEquals(12f, ctor10.ryDeg(), 1e-4f);
+        assertEquals(0f, ctor10.rzDeg(), 1e-6f);
+    }
+
+    @Test
+    void sunkenLegacyPartsAreRescuedWhileGroundedPartsStayUntouched() {
+        String sunkenJson = "{\"vessel\":\"ramen\",\"parts\":["
+                + "{\"shape\":\"disc\",\"x\":0,\"y\":0.12,\"z\":0,\"r\":0.28,\"h\":0.06,\"color\":\"#F2D38B\"},"
+                + "{\"shape\":\"box\",\"x\":0.1,\"y\":0.18,\"z\":0,\"w\":0.14,\"h\":0.04,\"d\":0.12,\"color\":\"#C97B5E\"},"
+                + "{\"shape\":\"sphere\",\"x\":-0.1,\"y\":0.23,\"z\":0,\"r\":0.06,\"h\":0.08,\"color\":\"#FFA81F\"}"
+                + "]}";
+        DishVoxelSpec sunken = DishVoxelSpec.parse(null, null, null, null, sunkenJson, "ラーメン");
+        List<VoxelPart> rescued = DishVoxelMeshBuilder.resolveRenderParts(sunken);
+        assertEquals(3, rescued.size());
+        assertTrue(rescued.get(0).y() < rescued.get(1).y() && rescued.get(1).y() < rescued.get(2).y(),
+                "relative vertical order must be preserved after group lift");
+        for (VoxelPart p : rescued) {
+            float hy = DishVoxelMeshBuilder.partHalfExtentY(p);
+            assertTrue(p.y() - hy >= 0.325f - 1e-5f, "rescued part bottom must sit at or above ramen floor");
+        }
+        // Idempotent when run again on already-rescued parts.
+        DishVoxelSpec rescuedSpec = new DishVoxelSpec(
+                VesselType.RAMEN, sunken.vesselColor(), sunken.vesselRimColor(), sunken.fillColor(), rescued, "ラーメン");
+        assertEquals(rescued, DishVoxelMeshBuilder.resolveRenderParts(rescuedSpec));
+
+        // Verify pure food-part quads sit at or above ramen soup floor (0.325) and extend upward.
+        DishMesh vesselOnly = DishVoxelMeshBuilder.buildFromRgbaPixels(sunken, null, 0, 0);
+        DishMesh mesh = DishVoxelMeshBuilder.buildFromVoxel(sunken);
+        assertAllOutwardCcw(mesh, "rescued ramen");
+        List<BakedQuad> foodQuads = new java.util.ArrayList<>();
+        foodQuads.addAll(mesh.opaque().subList(vesselOnly.opaque().size(), mesh.opaque().size()));
+        foodQuads.addAll(mesh.translucent().subList(vesselOnly.translucent().size(), mesh.translucent().size()));
+        assertFalse(foodQuads.isEmpty(), "rescued ramen must emit food quads");
+        float maxFoodCenterY = Float.NEGATIVE_INFINITY;
+        for (BakedQuad q : foodQuads) {
+            assertTrue(q.centerY() >= 0.325f - 1e-5f,
+                    "rescued food quad must sit at or above ramen soup, got y=" + q.centerY());
+            maxFoodCenterY = Math.max(maxFoodCenterY, q.centerY());
+        }
+        assertTrue(maxFoodCenterY > 0.325f + 0.10f,
+                "rescued food stack must rise above ramen soup, maxCenterY=" + maxFoodCenterY);
+
+        // Already-grounded parts must remain untouched.
+        DishVoxelSpec grounded = new DishVoxelSpec(
+                VesselType.RAMEN,
+                VesselType.RAMEN.defaultVesselColor(),
+                VesselType.RAMEN.defaultRimColor(),
+                VesselType.RAMEN.defaultFillColor(),
+                List.of(
+                        new VoxelPart("disc", 0f, 0.36f, 0f, 0.2f, 0.06f, 0.2f, 0.24f, 0f, 0f, 0f, 0f, 0xFFF2D38B),
+                        new VoxelPart("dome", 0f, 0.44f, 0f, 0.2f, 0.10f, 0.2f, 0.15f, 0f, 0f, 0f, 0f, 0xFFC97B5E)),
+                "ラーメン");
+        assertEquals(grounded.parts(), DishVoxelMeshBuilder.resolveRenderParts(grounded));
+
+        // Tall sunken stack compresses proportionally to fit below vesselMaxTopY.
+        DishVoxelSpec tallSunken = new DishVoxelSpec(
+                VesselType.PARFAIT,
+                VesselType.PARFAIT.defaultVesselColor(),
+                VesselType.PARFAIT.defaultRimColor(),
+                VesselType.PARFAIT.defaultFillColor(),
+                List.of(
+                        new VoxelPart("disc", 0f, 0.15f, 0f, 0.2f, 0.20f, 0.2f, 0.15f, 0f, 0f, 0f, 0f, 0xFFFFC7D9),
+                        new VoxelPart("cone", 0f, 0.72f, 0f, 0.2f, 0.30f, 0.2f, 0.10f, 0f, 0f, 0f, 0f, 0xFFE23B3B)),
+                "パフェ");
+        List<VoxelPart> compressed = DishVoxelMeshBuilder.resolveRenderParts(tallSunken);
+        for (VoxelPart p : compressed) {
+            float hy = DishVoxelMeshBuilder.partHalfExtentY(p);
+            assertTrue(p.y() - hy >= 0.360f - 0.005f, "compressed bottom must not sink below parfait inner floor");
+            assertTrue(p.y() + hy <= DishVoxelMeshBuilder.vesselMaxTopY(VesselType.PARFAIT) + 1e-4f,
+                    "compressed top must fit inside vesselMaxTopY");
+        }
+    }
+
+    @Test
+    void vesselGeometryFloorAndMaxTopContractsMatchDesign() {
+        assertEquals(0.085f, DishVoxelMeshBuilder.vesselTopY(VesselType.BOARD), 1e-6f);
+        assertEquals(0.105f, DishVoxelMeshBuilder.vesselTopY(VesselType.PLATE), 1e-6f);
+        assertEquals(0.325f, DishVoxelMeshBuilder.vesselTopY(VesselType.RAMEN), 1e-6f);
+        assertEquals(0.135f, DishVoxelMeshBuilder.vesselTopY(VesselType.SKILLET), 1e-6f);
+        assertEquals(0.275f, DishVoxelMeshBuilder.vesselTopY(VesselType.DONABE), 1e-6f);
+        assertEquals(0.395f, DishVoxelMeshBuilder.vesselTopY(VesselType.CAULDRON), 1e-6f);
+        assertEquals(0.425f, DishVoxelMeshBuilder.vesselTopY(VesselType.PARFAIT), 1e-6f);
+        assertEquals(0.000f, DishVoxelMeshBuilder.vesselTopY(VesselType.NONE), 1e-6f);
+
+        assertEquals(0.093f, DishVoxelMeshBuilder.foodFloorY(VesselType.BOARD), 1e-6f);
+        assertEquals(0.105f, DishVoxelMeshBuilder.foodFloorY(VesselType.PLATE), 1e-6f);
+        assertEquals(0.325f, DishVoxelMeshBuilder.foodFloorY(VesselType.RAMEN), 1e-6f);
+        assertEquals(0.135f, DishVoxelMeshBuilder.foodFloorY(VesselType.SKILLET), 1e-6f);
+        assertEquals(0.275f, DishVoxelMeshBuilder.foodFloorY(VesselType.DONABE), 1e-6f);
+        assertEquals(0.395f, DishVoxelMeshBuilder.foodFloorY(VesselType.CAULDRON), 1e-6f);
+        assertEquals(0.360f, DishVoxelMeshBuilder.foodFloorY(VesselType.PARFAIT), 1e-6f);
+        assertEquals(0.000f, DishVoxelMeshBuilder.foodFloorY(VesselType.NONE), 1e-6f);
+
+        assertEquals(0.85f, DishVoxelMeshBuilder.vesselMaxTopY(VesselType.BOARD), 1e-6f);
+        assertEquals(0.85f, DishVoxelMeshBuilder.vesselMaxTopY(VesselType.PLATE), 1e-6f);
+        assertEquals(0.85f, DishVoxelMeshBuilder.vesselMaxTopY(VesselType.SKILLET), 1e-6f);
+        assertEquals(0.88f, DishVoxelMeshBuilder.vesselMaxTopY(VesselType.RAMEN), 1e-6f);
+        assertEquals(0.88f, DishVoxelMeshBuilder.vesselMaxTopY(VesselType.DONABE), 1e-6f);
+        assertEquals(0.88f, DishVoxelMeshBuilder.vesselMaxTopY(VesselType.CAULDRON), 1e-6f);
+        assertEquals(0.88f, DishVoxelMeshBuilder.vesselMaxTopY(VesselType.NONE), 1e-6f);
+        assertEquals(0.92f, DishVoxelMeshBuilder.vesselMaxTopY(VesselType.PARFAIT), 1e-6f);
     }
 }
