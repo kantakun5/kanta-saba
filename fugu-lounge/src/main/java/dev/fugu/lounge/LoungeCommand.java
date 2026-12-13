@@ -27,6 +27,14 @@ import dev.fugu.lounge.darts.DartSession;
 import dev.fugu.lounge.db.LoungeDatabase;
 import dev.fugu.lounge.db.LoungeDatabase.InstallationRecord;
 import dev.fugu.lounge.db.LoungeDatabase.StatsRecord;
+import dev.fugu.lounge.lifegame.LifeGameCompanionBridge;
+import dev.fugu.lounge.lifegame.LifeGameManager;
+import dev.fugu.lounge.lifegame.engine.LifeGameModels.BotPersonality;
+import dev.fugu.lounge.lifegame.engine.LifeGameModels.CourseType;
+import dev.fugu.lounge.lifegame.engine.LifeGameModels.OptionDef;
+import dev.fugu.lounge.lifegame.engine.LifeGameModels.Phase;
+import dev.fugu.lounge.lifegame.engine.LifeGameModels.RateTier;
+import dev.fugu.lounge.lifegame.engine.LifeGameModels.SeatState;
 import dev.fugu.lounge.pack.LoungeResourcePackService;
 import dev.fugu.lounge.roulette.RouletteBetSpot;
 import dev.fugu.lounge.roulette.RouletteCompanionBridge;
@@ -96,6 +104,8 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
     private final LoungeMenuGui menuGui;
     private final LoungeCompanionBridge companionBridge;
     private volatile RouletteCompanionBridge rouletteCompanionBridge;
+    private volatile LifeGameManager lifeGameManager;
+    private volatile LifeGameCompanionBridge lifeGameCompanionBridge;
     private volatile CoinTossCommand coinTossCommand;
     private volatile ChinchiroCommand chinchiroCommand;
     private volatile CoinTossManager coinTossManager;
@@ -172,6 +182,14 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
 
     public void setRouletteCompanionBridge(RouletteCompanionBridge rouletteCompanionBridge) {
         this.rouletteCompanionBridge = rouletteCompanionBridge;
+    }
+
+    public void setLifeGameManager(LifeGameManager lifeGameManager) {
+        this.lifeGameManager = lifeGameManager;
+    }
+
+    public void setLifeGameCompanionBridge(LifeGameCompanionBridge lifeGameCompanionBridge) {
+        this.lifeGameCompanionBridge = lifeGameCompanionBridge;
     }
 
     public void setCoinTossCommand(CoinTossCommand coinTossCommand) {
@@ -385,6 +403,7 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
             case "poker" -> handlePoker(sender, args);
             case "roulette", "rl" -> handleRoulette(sender, args);
             case "blackjack", "bj" -> handleBlackjack(sender, args);
+            case "lifegame", "life", "fugulife" -> handleLifeGame(sender, args);
             case "cointoss", "ct", "toss" -> {
                 if (coinTossCommand != null) {
                     String[] forwarded = args.length > 1 ? java.util.Arrays.copyOfRange(args, 1, args.length) : new String[0];
@@ -421,6 +440,7 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
             case "poker" -> LoungeType.POKER_TABLE;
             case "roulette", "rl" -> LoungeType.ROULETTE_TABLE;
             case "blackjack", "bj", "bj3d" -> LoungeType.BLACKJACK_TABLE;
+            case "lifegame", "life", "fugulife" -> LoungeType.LIFE_GAME_TABLE;
             default -> null;
         };
     }
@@ -470,18 +490,22 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
             return;
         }
         if (args.length < 2) {
-            LoungeTexts.sendWarn(player, "使い方: /lounge buy <billiards|darts|card|poker|roulette|blackjack>");
+            String lifeLabel = config.lifeGamePublicPurchaseEnabled()
+                    ? LoungeTexts.formatCoins(config.lifeGameTablePriceMinor())
+                    : "準備中(試遊のみ)";
+            LoungeTexts.sendWarn(player, "使い方: /lounge buy <billiards|darts|card|poker|roulette|blackjack|lifegame>");
             LoungeTexts.sendInfo(player, "価格: ビリヤード台 " + LoungeTexts.formatCoins(config.billiardsPriceMinor())
                     + " / ダーツボード " + LoungeTexts.formatCoins(config.dartsPriceMinor())
                     + " / カードテーブル " + LoungeTexts.formatCoins(config.cardTablePriceMinor())
                     + " / ポーカーテーブル " + LoungeTexts.formatCoins(config.pokerTablePriceMinor())
                     + " / ルーレットテーブル " + LoungeTexts.formatCoins(config.rouletteTablePriceMinor())
-                    + " / ブラックジャックテーブル " + LoungeTexts.formatCoins(config.blackjackTablePriceMinor()));
+                    + " / ブラックジャックテーブル " + LoungeTexts.formatCoins(config.blackjackTablePriceMinor())
+                    + " / フグ人生ゲーム卓 " + lifeLabel);
             return;
         }
         LoungeType type = LoungeType.parse(args[1]);
         if (type == null) {
-            LoungeTexts.sendError(player, "種類は billiards / darts / card / poker / roulette / blackjack のいずれかを指定してください。");
+            LoungeTexts.sendError(player, "種類は billiards / darts / card / poker / roulette / blackjack / lifegame のいずれかを指定してください。");
             return;
         }
         installationManager.purchase(player, type);
@@ -578,7 +602,8 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
                 LoungeType.CARD_TABLE,
                 LoungeType.POKER_TABLE,
                 LoungeType.ROULETTE_TABLE,
-                LoungeType.BLACKJACK_TABLE)) {
+                LoungeType.BLACKJACK_TABLE,
+                LoungeType.LIFE_GAME_TABLE)) {
             Optional<InstallationRecord> found = installationManager.findNearest(player.getLocation(), t, NEAR_RADIUS_METERS);
             if (found.isPresent()) {
                 return found;
@@ -775,6 +800,36 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
                 LoungeTexts.sendInfo(player, res.messageJp());
             } else {
                 LoungeTexts.sendError(player, res.messageJp());
+            }
+            return;
+        }
+        if (lifeGameManager != null && lifeGameManager.isPlayerInMatch(playerId)) {
+            String installId = lifeGameManager.activeInstallIdForPlayer(playerId);
+            if (forfeit) {
+                LifeGameManager.ActionResult res = lifeGameManager.forfeitMatch(playerId, installId, System.currentTimeMillis());
+                if (!res.ok() && "NOT_PLAYING".equals(res.eventKind())) {
+                    res = lifeGameManager.leaveSeat(player, installId);
+                }
+                if (res.ok()) {
+                    LoungeTexts.sendInfo(player, res.messageJp());
+                    if (lifeGameCompanionBridge != null && installId != null) {
+                        lifeGameCompanionBridge.sendCloseSnapshot(player, installId);
+                    }
+                } else {
+                    LoungeTexts.sendError(player, res.messageJp());
+                }
+            } else {
+                LifeGameManager.ActionResult res = lifeGameManager.leaveSeat(player, installId);
+                if (res.ok()) {
+                    LoungeTexts.sendInfo(player, res.messageJp());
+                    if (lifeGameCompanionBridge != null && installId != null) {
+                        lifeGameCompanionBridge.sendCloseSnapshot(player, installId);
+                    }
+                } else if ("USE_FORFEIT".equals(res.eventKind()) || "LOCKING".equals(res.eventKind())) {
+                    LoungeTexts.sendWarn(player, "対局中のため途中退席できません。途中棄権するには /lounge lifegame forfeit を実行してください。");
+                } else {
+                    LoungeTexts.sendError(player, res.messageJp());
+                }
             }
             return;
         }
@@ -1289,6 +1344,283 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
         }
     }
 
+    private void handleLifeGame(CommandSender sender, String[] args) {
+        Player player = requirePlayer(sender);
+        if (player == null) {
+            return;
+        }
+        if (lifeGameManager == null) {
+            LoungeTexts.sendError(player, "フグ人生ゲーム機能が利用できません。");
+            return;
+        }
+        UUID pid = player.getUniqueId();
+        String act = args.length >= 2 ? args[1].trim().toLowerCase(Locale.ROOT) : "open";
+
+        if ("open".equals(act)) {
+            Optional<InstallationRecord> recOpt = installationManager.findNearest(
+                    player.getLocation(), LoungeType.LIFE_GAME_TABLE, NEAR_RADIUS_METERS);
+            if (recOpt.isEmpty()) {
+                LoungeTexts.sendWarn(player, "近くにフグ人生ゲーム卓がありません (8m 以内)。");
+                return;
+            }
+            InstallationRecord rec = recOpt.get();
+            if (!lifeGameManager.validateTableAccess(player, rec)) {
+                LoungeTexts.sendError(player, "フグ人生ゲーム卓の近く(8m以内・同じワールド・許可ワールド)で操作してください。");
+                return;
+            }
+            if (lifeGameCompanionBridge != null && lifeGameCompanionBridge.openForPlayer(player, rec)) {
+                return;
+            }
+            printLifeGameStatus(player, rec);
+            sendLifeGameUsage(player);
+            return;
+        }
+
+        String activeId = !"join".equals(act) ? lifeGameManager.activeInstallIdForPlayer(pid) : null;
+        InstallationRecord rec = null;
+        if (activeId != null) {
+            rec = installationManager.get(activeId).orElse(null);
+            if (rec == null && ("leave".equals(act) || "forfeit".equals(act) || "status".equals(act))) {
+                rec = lifeGameManager.runtimeForInstall(activeId)
+                        .map(LifeGameManager.TableRuntime::record)
+                        .orElse(null);
+            }
+        }
+        if (rec == null) {
+            rec = installationManager.findNearest(
+                    player.getLocation(), LoungeType.LIFE_GAME_TABLE, NEAR_RADIUS_METERS).orElse(null);
+        }
+        if (rec == null) {
+            if ("leave".equals(act) || "forfeit".equals(act)) {
+                LoungeTexts.sendWarn(player, "現在フグ人生ゲーム卓に着席していません。");
+            } else {
+                LoungeTexts.sendWarn(player, "近くにフグ人生ゲーム卓がありません (8m 以内)。");
+            }
+            return;
+        }
+        boolean allowAwayExit = "leave".equals(act) || "forfeit".equals(act)
+                || ("status".equals(act) && activeId != null && activeId.equals(rec.id()));
+        if (!allowAwayExit && !lifeGameManager.validateTableAccess(player, rec)) {
+            LoungeTexts.sendError(player, "フグ人生ゲーム卓から離れすぎているか、利用できないワールドです (同じワールド・8m 以内)。");
+            return;
+        }
+
+        String installId = rec.id();
+        long now = System.currentTimeMillis();
+        var rtOpt = lifeGameManager.runtimeForInstall(installId);
+        long matchGen = rtOpt.map(LifeGameManager.TableRuntime::matchGeneration).orElse(-1L);
+
+        switch (act) {
+            case "join" -> {
+                int seatIdx = -1;
+                if (args.length >= 3) {
+                    try {
+                        seatIdx = Integer.parseInt(args[2]);
+                    } catch (NumberFormatException ex) {
+                        LoungeTexts.sendError(player, "席番号は 0〜5 の整数で指定してください。");
+                        return;
+                    }
+                }
+                sendLifeGameResult(player, lifeGameManager.joinSeat(player, rec, seatIdx));
+            }
+            case "leave" -> {
+                LifeGameManager.ActionResult res = lifeGameManager.leaveSeat(player, installId);
+                sendLifeGameResult(player, res);
+                if (res.ok() && lifeGameCompanionBridge != null) {
+                    lifeGameCompanionBridge.sendCloseSnapshot(player, installId);
+                }
+            }
+            case "ready" -> sendLifeGameResult(player, lifeGameManager.toggleReady(pid, installId, now));
+            case "start" -> sendLifeGameResult(player, lifeGameManager.startMatch(pid, installId, -1L, now));
+            case "spin" -> sendLifeGameResult(player, lifeGameManager.spinWheel(pid, installId, matchGen, -1L, -1L, now));
+            case "forfeit" -> {
+                LifeGameManager.ActionResult res = lifeGameManager.forfeitMatch(pid, installId, now);
+                sendLifeGameResult(player, res);
+                if (res.ok() && lifeGameCompanionBridge != null) {
+                    lifeGameCompanionBridge.sendCloseSnapshot(player, installId);
+                }
+            }
+            case "fastbot" -> sendLifeGameResult(player, lifeGameManager.toggleFastBotMode(pid, installId));
+            case "status" -> printLifeGameStatus(player, rec);
+            case "course" -> {
+                if (args.length < 3) {
+                    LoungeTexts.sendWarn(player, "使い方: /lounge lifegame course <short|long>");
+                    return;
+                }
+                String rawCourse = args[2].trim().toLowerCase(Locale.ROOT);
+                int courseOrd = switch (rawCourse) {
+                    case "short", "short_36", "36" -> CourseType.SHORT_36.ordinal();
+                    case "long", "long_68", "68" -> CourseType.LONG_68.ordinal();
+                    default -> -1;
+                };
+                if (courseOrd < 0) {
+                    LoungeTexts.sendError(player, "コースは short または long を指定してください。");
+                    return;
+                }
+                sendLifeGameResult(player, lifeGameManager.setCourse(pid, installId, courseOrd, now));
+            }
+            case "rate" -> {
+                if (args.length < 3) {
+                    LoungeTexts.sendWarn(player, "使い方: /lounge lifegame rate <0|1|2|3|4|free|light|standard|high|whale>");
+                    return;
+                }
+                Integer tierOrd = parseLifeGameRateTier(args[2]);
+                if (tierOrd == null) {
+                    LoungeTexts.sendError(player, "レートは 0..4 または free / light / standard / high / whale を指定してください。");
+                    return;
+                }
+                sendLifeGameResult(player, lifeGameManager.setRateTier(pid, installId, tierOrd, now));
+            }
+            case "addbot" -> {
+                int persOrd = BotPersonality.STEADY.ordinal();
+                if (args.length >= 3) {
+                    Integer parsed = parseLifeGameBotPersonality(args[2]);
+                    if (parsed == null) {
+                        LoungeTexts.sendError(player, "ボット性格は steady / gambler / raid のいずれかを指定してください。");
+                        return;
+                    }
+                    persOrd = parsed;
+                }
+                sendLifeGameResult(player, lifeGameManager.addBot(pid, installId, persOrd, now));
+            }
+            case "removebot" -> {
+                if (args.length < 3) {
+                    LoungeTexts.sendWarn(player, "使い方: /lounge lifegame removebot <seat 0..5>");
+                    return;
+                }
+                int seatIdx;
+                try {
+                    seatIdx = Integer.parseInt(args[2]);
+                } catch (NumberFormatException ex) {
+                    LoungeTexts.sendError(player, "席番号は 0〜5 の整数で指定してください。");
+                    return;
+                }
+                sendLifeGameResult(player, lifeGameManager.removeBot(pid, installId, seatIdx, now));
+            }
+            case "branch" -> {
+                if (args.length < 3) {
+                    LoungeTexts.sendWarn(player, "使い方: /lounge lifegame branch <index>");
+                    return;
+                }
+                int idx;
+                try {
+                    idx = Integer.parseInt(args[2]);
+                } catch (NumberFormatException ex) {
+                    LoungeTexts.sendError(player, "選択肢番号は整数で指定してください。");
+                    return;
+                }
+                sendLifeGameResult(player, lifeGameManager.chooseBranch(pid, installId, matchGen, -1L, -1L, idx, "", now));
+            }
+            case "option" -> {
+                if (args.length < 3) {
+                    LoungeTexts.sendWarn(player, "使い方: /lounge lifegame option <index>");
+                    return;
+                }
+                int idx;
+                try {
+                    idx = Integer.parseInt(args[2]);
+                } catch (NumberFormatException ex) {
+                    LoungeTexts.sendError(player, "選択肢番号は整数で指定してください。");
+                    return;
+                }
+                sendLifeGameResult(player, lifeGameManager.chooseOption(pid, installId, matchGen, -1L, -1L, idx, now));
+            }
+            case "predict" -> {
+                if (args.length < 3) {
+                    LoungeTexts.sendWarn(player, "使い方: /lounge lifegame predict <high|low>");
+                    return;
+                }
+                String g = args[2].trim().toLowerCase(Locale.ROOT);
+                Boolean high = switch (g) {
+                    case "high", "h" -> Boolean.TRUE;
+                    case "low", "l" -> Boolean.FALSE;
+                    default -> null;
+                };
+                if (high == null) {
+                    LoungeTexts.sendError(player, "予想は high または low を指定してください。");
+                    return;
+                }
+                long targetTurnSeq = rtOpt.map(r -> r.engine().nextPredictionTargetTurnSeq()).orElse(1L);
+                sendLifeGameResult(player, lifeGameManager.predictGoalHighLow(pid, installId, matchGen, -1L, targetTurnSeq, high, now));
+            }
+            default -> sendLifeGameUsage(player);
+        }
+    }
+
+    private static Integer parseLifeGameRateTier(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        return switch (raw.trim().toLowerCase(Locale.ROOT)) {
+            case "0", "free", "無料" -> RateTier.FREE.ordinal();
+            case "1", "light", "ライト" -> RateTier.LIGHT.ordinal();
+            case "2", "standard", "std", "スタンダード" -> RateTier.STANDARD.ordinal();
+            case "3", "high", "ハイ" -> RateTier.HIGH.ordinal();
+            case "4", "whale", "富豪" -> RateTier.WHALE.ordinal();
+            default -> null;
+        };
+    }
+
+    private static Integer parseLifeGameBotPersonality(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        return switch (raw.trim().toLowerCase(Locale.ROOT)) {
+            case "steady", "0" -> BotPersonality.STEADY.ordinal();
+            case "gambler", "1" -> BotPersonality.GAMBLER.ordinal();
+            case "raid", "raider", "raid_charger", "2" -> BotPersonality.RAIDER.ordinal();
+            default -> null;
+        };
+    }
+
+    private void printLifeGameStatus(Player player, InstallationRecord rec) {
+        var rtOpt = lifeGameManager.runtimeForInstall(rec.id());
+        if (rtOpt.isEmpty()) {
+            LoungeTexts.sendInfo(player, "フグ人生ゲーム卓 [ID:" + rec.id().substring(0, 8) + "] 待機中 (/lounge lifegame join で参加)");
+            return;
+        }
+        var rt = rtOpt.get();
+        var eng = rt.engine();
+        LoungeTexts.sendInfo(player, "フグ人生ゲーム状態: " + rt.state().name() + " / フェーズ=" + eng.getPhase().name()
+                + " | コース=" + eng.getCourse().displayName()
+                + " | レート=" + eng.getRateTier().displayName()
+                + " | 席=" + eng.getOccupiedCount() + "/6");
+        for (SeatState s : eng.getOccupiedSeats()) {
+            player.sendMessage(LoungeTexts.lore(
+                    "  席" + s.seatIndex() + ": " + s.displayName()
+                            + (s.bot() ? " [AI]" : (s.ready() ? " [準備OK]" : " [準備中]"))
+                            + " | $" + String.format(Locale.US, "%,d", s.cash())
+                            + " | 職業=" + s.job().displayName()
+                            + " | ピン=" + s.totalPins(),
+                    s.seatIndex() == eng.getCurrentSeatIndex() ? NamedTextColor.GOLD : NamedTextColor.GRAY));
+        }
+        List<OptionDef> opts = eng.getCurrentOptions();
+        if (!opts.isEmpty()) {
+            player.sendMessage(LoungeTexts.lore("  現在の選択肢:", NamedTextColor.AQUA));
+            for (OptionDef opt : opts) {
+                player.sendMessage(LoungeTexts.lore("    [" + opt.index() + "] " + opt.label(), NamedTextColor.YELLOW));
+            }
+        }
+    }
+
+    private static void sendLifeGameUsage(Player player) {
+        LoungeTexts.sendWarn(player, "使い方: /lounge lifegame <open|join|leave|ready|start|spin|forfeit|fastbot|status>");
+        player.sendMessage(LoungeTexts.lore(
+                "  ロビー設定: course <short|long> | rate <free|light|standard|high|whale> | addbot [steady|gambler|raid] | removebot <0..5>",
+                NamedTextColor.GRAY));
+        player.sendMessage(LoungeTexts.lore(
+                "  対局操作: branch <index> | option <index> | predict <high|low>",
+                NamedTextColor.GRAY));
+    }
+
+    private static void sendLifeGameResult(Player player, LifeGameManager.ActionResult res) {
+        if (res.ok()) {
+            LoungeTexts.sendSuccess(player, res.messageJp());
+        } else {
+            LoungeTexts.sendError(player, res.messageJp());
+        }
+    }
+
     /** Roulette actions that require the player to be at the table (same world, within 12m). */
     public static boolean isRouletteDistanceRequired(String action) {
         if (action == null) {
@@ -1499,6 +1831,10 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
                 "  チンチロ: " + s.chinchiroWins() + "勝 / " + s.chinchiroGames() + "戦",
                 NamedTextColor.GRAY));
         sender.sendMessage(LoungeTexts.lore(
+                "  フグ人生ゲーム: " + s.lifegameWins() + "勝 / " + s.lifegameGames()
+                        + "戦 (最高総資産 $" + String.format(Locale.US, "%,d", s.lifegameBestAsset()) + ")",
+                NamedTextColor.GOLD));
+        sender.sendMessage(LoungeTexts.lore(
                 "  賭け収支: " + (s.wagerNetMinor() >= 0 ? "+" : "") + LoungeTexts.formatCoins(s.wagerNetMinor()),
                 s.wagerNetMinor() >= 0 ? NamedTextColor.GOLD : NamedTextColor.RED));
     }
@@ -1512,7 +1848,7 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
                 : LoungeType.parse(args[1]);
         if (args.length >= 2 && filter == null && !coinTossFilter && !chinchiroFilter) {
             LoungeTexts.sendError(sender,
-                    "使い方: /lounge ranking [billiards|darts|card|poker|roulette|blackjack|cointoss|chinchiro]");
+                    "使い方: /lounge ranking [billiards|darts|card|poker|roulette|blackjack|lifegame|cointoss|chinchiro]");
             return;
         }
         boolean all = filterRaw == null;
@@ -1525,6 +1861,7 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
                 List<StatsRecord> topPoker,
                 List<StatsRecord> topRoulette,
                 List<StatsRecord> topBlackjack,
+                List<StatsRecord> topLifeGame,
                 List<StatsRecord> topCoinToss,
                 List<StatsRecord> topChinchiro) {}
         db.callAsync(() -> {
@@ -1536,6 +1873,7 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
                     List<StatsRecord> topPoker = List.of();
                     List<StatsRecord> topRoulette = List.of();
                     List<StatsRecord> topBlackjack = List.of();
+                    List<StatsRecord> topLifeGame = List.of();
                     List<StatsRecord> topCt = List.of();
                     List<StatsRecord> topChin = List.of();
                     if (all || filter == LoungeType.BILLIARDS) {
@@ -1558,6 +1896,9 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
                     if (all || filter == LoungeType.BLACKJACK_TABLE) {
                         topBlackjack = db.topByBlackjackWins(5);
                     }
+                    if (all || filter == LoungeType.LIFE_GAME_TABLE) {
+                        topLifeGame = db.topByLifeGameWins(5);
+                    }
                     if (all || coinTossFilter) {
                         topCt = db.topByCoinTossWins(5);
                     }
@@ -1565,7 +1906,7 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
                         topChin = db.topByChinchiroWins(5);
                     }
                     return new RankingData(topB, topD, topCu, topUno, topDf, topPoker,
-                            topRoulette, topBlackjack, topCt, topChin);
+                            topRoulette, topBlackjack, topLifeGame, topCt, topChin);
                 })
                 .whenComplete((data, ex) -> {
                     if (!plugin.isEnabled()) {
@@ -1607,6 +1948,10 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
                             LoungeTexts.sendInfo(sender, "ブラックジャック勝利数 TOP 5:");
                             printRankList(sender, data.topBlackjack(), 7);
                         }
+                        if (all || filter == LoungeType.LIFE_GAME_TABLE) {
+                            LoungeTexts.sendInfo(sender, "フグ人生ゲーム勝利数 TOP 5:");
+                            printRankList(sender, data.topLifeGame(), 10);
+                        }
                         if (all || coinTossFilter) {
                             LoungeTexts.sendInfo(sender, "コイントス勝利数 TOP 5:");
                             printRankList(sender, data.topCoinToss(), 8);
@@ -1636,6 +1981,7 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
                 case 6 -> r.rouletteWins() + "勝 / " + r.rouletteSpins() + "回転 (最高 " + LoungeTexts.formatCoins(r.rouletteBestPayoutMinor()) + ")";
                 case 7 -> r.blackjackWins() + "勝 / " + r.blackjackHands() + "ハンド (BJ: " + r.blackjackNaturals() + "回)";
                 case 8 -> r.cointossWins() + "勝 / " + r.cointossGames() + "戦";
+                case 10 -> r.lifegameWins() + "勝 / " + r.lifegameGames() + "戦 (最高総資産 $" + String.format(Locale.US, "%,d", r.lifegameBestAsset()) + ")";
                 default -> r.chinchiroWins() + "勝 / " + r.chinchiroGames() + "戦";
             };
             sender.sendMessage(LoungeTexts.lore("  " + (i + 1) + ". " + r.playerName() + " — " + metric, NamedTextColor.YELLOW));
@@ -1667,18 +2013,44 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
         String adminSub = args[1].toLowerCase(Locale.ROOT);
         switch (adminSub) {
             case "give" -> {
-                if (args.length < 4) {
-                    LoungeTexts.sendWarn(sender, "使い方: /lounge admin give <player> <billiards|darts|card|poker|roulette|blackjack>");
+                if (args.length < 3) {
+                    LoungeTexts.sendWarn(sender, "使い方: /lounge admin give <player> <billiards|darts|card|poker|roulette|blackjack|lifegame> または /lounge admin give lifegame [player]");
                     return;
                 }
-                Player target = Bukkit.getPlayerExact(args[2]);
-                if (target == null || !target.isOnline()) {
-                    LoungeTexts.sendError(sender, "オンラインのプレイヤー " + args[2] + " が見つかりません。");
-                    return;
+                LoungeType firstAsType = LoungeType.parse(args[2]);
+                LoungeType type;
+                Player target;
+                if (args.length == 3) {
+                    if (firstAsType == null) {
+                        LoungeTexts.sendWarn(sender, "使い方: /lounge admin give <player> <type> または /lounge admin give lifegame [player]");
+                        return;
+                    }
+                    type = firstAsType;
+                    target = requirePlayer(sender);
+                    if (target == null) {
+                        return;
+                    }
+                } else if (firstAsType != null && LoungeType.parse(args[3]) == null) {
+                    type = firstAsType;
+                    target = Bukkit.getPlayerExact(args[3]);
+                    if (target == null || !target.isOnline()) {
+                        LoungeTexts.sendError(sender, "オンラインのプレイヤー " + args[3] + " が見つかりません。");
+                        return;
+                    }
+                } else {
+                    target = Bukkit.getPlayerExact(args[2]);
+                    if (target == null || !target.isOnline()) {
+                        LoungeTexts.sendError(sender, "オンラインのプレイヤー " + args[2] + " が見つかりません。");
+                        return;
+                    }
+                    type = LoungeType.parse(args[3]);
+                    if (type == null) {
+                        LoungeTexts.sendError(sender, "種類は billiards / darts / card / poker / roulette / blackjack / lifegame のいずれかを指定してください。");
+                        return;
+                    }
                 }
-                LoungeType type = LoungeType.parse(args[3]);
-                if (type == null) {
-                    LoungeTexts.sendError(sender, "種類は billiards / darts / card / poker / roulette / blackjack のいずれかを指定してください。");
+                if (type == LoungeType.LIFE_GAME_TABLE && target.getInventory().firstEmpty() == -1) {
+                    LoungeTexts.sendError(sender, target.getName() + " のインベントリに空きがないため付与できません。");
                     return;
                 }
                 ItemStack item = LoungeItems.createPlaceableItem(type);
@@ -1819,11 +2191,12 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
             case POKER_TABLE -> "テキサスホールデム コマンド一覧:";
             case ROULETTE_TABLE -> "ヨーロピアンルーレット コマンド一覧:";
             case BLACKJACK_TABLE -> "ブラックジャック コマンド一覧:";
+            case LIFE_GAME_TABLE -> "3D フグ人生ゲーム コマンド一覧:";
             case null -> "Fugu Lounge コマンド一覧:";
         };
         LoungeTexts.sendInfo(sender, header);
         sender.sendMessage(LoungeTexts.lore("  /lounge — 近くの家具メニューを開く | /lounge classic — 旧UI切替", NamedTextColor.GRAY));
-        sender.sendMessage(LoungeTexts.lore("  /lounge buy <billiards|darts|card|poker|roulette|blackjack> — 家具購入 ("
+        sender.sendMessage(LoungeTexts.lore("  /lounge buy <billiards|darts|card|poker|roulette|blackjack|lifegame> — 家具購入 ("
                 + LoungeTexts.formatCoins(config.billiardsPriceMinor()) + " / "
                 + LoungeTexts.formatCoins(config.dartsPriceMinor()) + " / "
                 + LoungeTexts.formatCoins(config.cardTablePriceMinor()) + " / "
@@ -1831,12 +2204,13 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
                 + LoungeTexts.formatCoins(config.rouletteTablePriceMinor()) + " / "
                 + LoungeTexts.formatCoins(config.blackjackTablePriceMinor()) + ")", NamedTextColor.GRAY));
         sender.sendMessage(LoungeTexts.lore("  /lounge play <8ball|9ball|practice|501|301|countup|cricket|uno|daifugo|oldmaid|sevens|speed|poker> [solo|2p..6p|bots] [賭け金]", NamedTextColor.GRAY));
+        sender.sendMessage(LoungeTexts.lore("  /lounge lifegame <open|join|leave|ready|start|spin|course|rate|addbot|removebot|branch|option|predict|fastbot|forfeit|status>", NamedTextColor.GRAY));
         sender.sendMessage(LoungeTexts.lore("  /lounge roulette <join|leave|mode <real|practice>|bet <spot> <amt>|remove|undo|clear|rebet|double|spin|reset|status>", NamedTextColor.GRAY));
         sender.sendMessage(LoungeTexts.lore("  /lounge bj <bet|deal|hit|stand|double|split|surrender|insurance|mode|chip|refill|leave>", NamedTextColor.GRAY));
         sender.sendMessage(LoungeTexts.lore("  /lounge card <play|draw|pass|uno|catch|color|swap|pick|shuffle|speed|flip> | /lounge poker <fold|check|call|raise|allin|next|cashout>", NamedTextColor.GRAY));
         sender.sendMessage(LoungeTexts.lore("  /lounge join | start | leave | forfeit | rerack", NamedTextColor.GRAY));
         sender.sendMessage(LoungeTexts.lore("  /lounge theme <green|navy|wine> | /lounge lamp | /lounge remove [id]", NamedTextColor.GRAY));
-        sender.sendMessage(LoungeTexts.lore("  /lounge stats [player] | /lounge ranking [billiards|darts|card|poker|roulette|blackjack|cointoss|chinchiro] | /lounge pack", NamedTextColor.GRAY));
+        sender.sendMessage(LoungeTexts.lore("  /lounge stats [player] | /lounge ranking [billiards|darts|card|poker|roulette|blackjack|lifegame|cointoss|chinchiro] | /lounge pack", NamedTextColor.GRAY));
     }
 
     @Override
@@ -1845,7 +2219,7 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
             List<String> subs = new ArrayList<>(List.of(
                     "menu", "classic", "buy", "list", "remove", "theme", "lamp", "play",
                     "join", "accept", "start", "leave", "forfeit", "rerack",
-                    "shoot", "placecue", "throw", "card", "poker", "roulette", "blackjack", "bj", "cointoss", "ct", "chinchiro", "chin",
+                    "shoot", "placecue", "throw", "card", "poker", "roulette", "blackjack", "bj", "lifegame", "life", "cointoss", "ct", "chinchiro", "chin",
                     "stats", "ranking", "pack", "help"));
             if (sender.hasPermission("fugu.lounge.admin")) {
                 subs.add("admin");
@@ -1855,8 +2229,12 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
         String sub = args[0].toLowerCase(Locale.ROOT);
         if (args.length == 2) {
             return switch (sub) {
-                case "buy" -> prefixFilter(List.of("billiards", "darts", "card", "poker", "roulette", "blackjack"), args[1]);
-                case "ranking", "top" -> prefixFilter(List.of("billiards", "darts", "card", "poker", "roulette", "blackjack", "cointoss", "chinchiro"), args[1]);
+                case "buy" -> prefixFilter(List.of("billiards", "darts", "card", "poker", "roulette", "blackjack", "lifegame"), args[1]);
+                case "ranking", "top" -> prefixFilter(List.of("billiards", "darts", "card", "poker", "roulette", "blackjack", "lifegame", "cointoss", "chinchiro"), args[1]);
+                case "lifegame", "life", "fugulife" -> prefixFilter(
+                        List.of("open", "join", "leave", "ready", "start", "spin", "forfeit", "fastbot", "status",
+                                "course", "rate", "addbot", "removebot", "branch", "option", "predict"),
+                        args[1]);
                 case "theme" -> prefixFilter(List.of("green", "navy", "wine"), args[1]);
                 case "play" -> prefixFilter(
                         List.of("8ball", "9ball", "practice", "501", "301", "countup", "cricket",
@@ -1909,7 +2287,12 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
         }
         if ("admin".equals(sub) && sender.hasPermission("fugu.lounge.admin")) {
             String adminSub = args[1].toLowerCase(Locale.ROOT);
-            if (args.length == 3 && ("give".equals(adminSub) || "list".equals(adminSub))) {
+            if (args.length == 3 && "give".equals(adminSub)) {
+                List<String> opts = new ArrayList<>(onlineNames());
+                opts.addAll(List.of("lifegame", "billiards", "darts", "card", "poker", "roulette", "blackjack"));
+                return prefixFilter(opts, args[2]);
+            }
+            if (args.length == 3 && "list".equals(adminSub)) {
                 return prefixFilter(onlineNames(), args[2]);
             }
             if (args.length == 3 && "remove".equals(adminSub)) {
@@ -1920,7 +2303,23 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
                 return prefixFilter(ids, args[2]);
             }
             if (args.length == 4 && "give".equals(adminSub)) {
-                return prefixFilter(List.of("billiards", "darts", "card", "poker", "roulette", "blackjack"), args[3]);
+                if (LoungeType.parse(args[2]) != null) {
+                    return prefixFilter(onlineNames(), args[3]);
+                }
+                return prefixFilter(List.of("billiards", "darts", "card", "poker", "roulette", "blackjack", "lifegame"), args[3]);
+            }
+        }
+        if ("lifegame".equals(sub) || "life".equals(sub) || "fugulife".equals(sub)) {
+            String lgSub = args[1].toLowerCase(Locale.ROOT);
+            if (args.length == 3) {
+                return switch (lgSub) {
+                    case "course" -> prefixFilter(List.of("short", "long"), args[2]);
+                    case "rate" -> prefixFilter(List.of("free", "light", "standard", "high", "whale", "0", "1", "2", "3", "4"), args[2]);
+                    case "addbot" -> prefixFilter(List.of("steady", "gambler", "raid"), args[2]);
+                    case "removebot" -> prefixFilter(List.of("0", "1", "2", "3", "4", "5"), args[2]);
+                    case "predict" -> prefixFilter(List.of("high", "low"), args[2]);
+                    default -> List.of();
+                };
             }
         }
         if ("blackjack".equals(sub) || "bj".equals(sub)) {

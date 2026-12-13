@@ -31,6 +31,7 @@ public final class LoungeItems {
             case POKER_TABLE -> "poker_table";
             case ROULETTE_TABLE -> "roulette_table";
             case BLACKJACK_TABLE -> "blackjack_table";
+            case LIFE_GAME_TABLE -> "life_game_table";
         };
     }
 
@@ -43,6 +44,7 @@ public final class LoungeItems {
             case POKER_TABLE -> "poker_table_item";
             case ROULETTE_TABLE -> "roulette_table_item";
             case BLACKJACK_TABLE -> "blackjack_table_item";
+            case LIFE_GAME_TABLE -> "lifegame_table_item";
         };
     }
 
@@ -57,20 +59,28 @@ public final class LoungeItems {
             case "poker_table", "poker", "holdem" -> Optional.of(LoungeType.POKER_TABLE);
             case "roulette_table", "roulette", "rl" -> Optional.of(LoungeType.ROULETTE_TABLE);
             case "blackjack_table", "blackjack", "bj" -> Optional.of(LoungeType.BLACKJACK_TABLE);
+            case "life_game_table", "life_game", "lifegame", "life", "fugulife" -> Optional.of(LoungeType.LIFE_GAME_TABLE);
             default -> Optional.empty();
         };
     }
 
-    public static ItemStack createPlaceableItem(LoungeType type) {
+    /** Base vanilla material for a lounge furniture item (POLISHED_BLACKSTONE_SLAB for Life Game). */
+    public static Material baseMaterial(LoungeType type) {
         Objects.requireNonNull(type, "type");
-        Material material = switch (type) {
+        return switch (type) {
             case BILLIARDS -> Material.DARK_OAK_SLAB;
             case DARTS -> Material.TARGET;
             case CARD_TABLE -> Material.SPRUCE_SLAB;
             case POKER_TABLE -> Material.CRIMSON_SLAB;
             case ROULETTE_TABLE -> Material.MANGROVE_SLAB;
             case BLACKJACK_TABLE -> Material.WARPED_SLAB;
+            case LIFE_GAME_TABLE -> Material.POLISHED_BLACKSTONE_SLAB;
         };
+    }
+
+    public static ItemStack createPlaceableItem(LoungeType type) {
+        Objects.requireNonNull(type, "type");
+        Material material = baseMaterial(type);
         ItemStack item = new ItemStack(material);
         ItemMeta meta = item.getItemMeta();
         if (meta != null) {
@@ -108,6 +118,11 @@ public final class LoungeItems {
                         LoungeTexts.lore("設置: 水平な床の上面を右クリック", NamedTextColor.AQUA),
                         LoungeTexts.lore("回収: Shift + 左クリック / 設定: Shift + 右クリック", NamedTextColor.YELLOW),
                         LoungeTexts.lore("操作: テーブル上の席・シュー・チップトレイを直接クリック", NamedTextColor.GREEN)));
+                case LIFE_GAME_TABLE -> meta.lore(List.of(
+                        LoungeTexts.lore("3×2 立体盤面ジオラマ卓 (ショート36/ロング68・2〜6人・AI可)", NamedTextColor.GRAY),
+                        LoungeTexts.lore("設置: 水平な床の上面を右クリック", NamedTextColor.AQUA),
+                        LoungeTexts.lore("回収: Shift + 左クリック / 設定: Shift + 右クリック", NamedTextColor.YELLOW),
+                        LoungeTexts.lore("操作: 中央ルーレット直スピン・手前プレートで画面を開く", NamedTextColor.GREEN)));
             }
             item.setItemMeta(meta);
         }

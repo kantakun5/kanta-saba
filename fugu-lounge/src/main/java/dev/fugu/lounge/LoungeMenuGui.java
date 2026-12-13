@@ -18,10 +18,10 @@ import dev.fugu.lounge.darts.DartboardVisuals;
 import dev.fugu.lounge.db.LoungeDatabase;
 import dev.fugu.lounge.db.LoungeDatabase.InstallationRecord;
 import dev.fugu.lounge.db.LoungeDatabase.StatsRecord;
+import dev.fugu.lounge.lifegame.LifeGameManager;
 import dev.fugu.lounge.pack.LoungeResourcePackService;
 import dev.fugu.lounge.roulette.RouletteBetSpot;
 import dev.fugu.lounge.roulette.RouletteManager;
-import dev.fugu.lounge.roulette.RouletteManager.TableRuntime;
 import dev.fugu.lounge.roulette.RouletteTableEngine.ActionResult;
 import dev.fugu.lounge.roulette.RouletteTableEngine.Phase;
 import dev.fugu.lounge.roulette.RouletteTableEngine.PlayerSeat;
@@ -269,6 +269,24 @@ public final class LoungeMenuGui implements Listener {
         }
     }
 
+    public static final class LifeGameMenuHolder implements InventoryHolder {
+        private final String installId;
+        private Inventory inventory;
+
+        public LifeGameMenuHolder(String installId) {
+            this.installId = Objects.requireNonNull(installId, "installId");
+        }
+
+        public String installId() {
+            return installId;
+        }
+
+        @Override
+        public Inventory getInventory() {
+            return inventory;
+        }
+    }
+
     public static final class StatsMenuHolder implements InventoryHolder {
         private final String returnInstallId;
         private Inventory inventory;
@@ -296,6 +314,7 @@ public final class LoungeMenuGui implements Listener {
     private final CardGameManager cardGameManager;
     private final RouletteManager rouletteManager;
     private final BlackjackManager blackjackManager;
+    private volatile LifeGameManager lifeGameManager;
     private final LoungeResourcePackService resourcePackService;
 
     private final Map<UUID, Integer> billiardStakeIdx = new ConcurrentHashMap<>();
@@ -373,6 +392,10 @@ public final class LoungeMenuGui implements Listener {
         this.config = Objects.requireNonNull(config, "config");
     }
 
+    public void setLifeGameManager(LifeGameManager lifeGameManager) {
+        this.lifeGameManager = lifeGameManager;
+    }
+
     public void handlePlayerQuit(UUID playerId) {
         if (playerId == null) {
             return;
@@ -446,6 +469,10 @@ public final class LoungeMenuGui implements Listener {
         return LoungeTexts.guiTitle("ブラックジャックテーブル 設定");
     }
 
+    public static Component lifeGameMenuTitle() {
+        return LoungeTexts.guiTitle("フグ人生ゲーム卓 設定");
+    }
+
     public static Component statsMenuTitle() {
         return LoungeTexts.guiTitle("ラウンジ 戦績・ランキング");
     }
@@ -463,6 +490,7 @@ public final class LoungeMenuGui implements Listener {
             case POKER_TABLE -> openPokerMenu(player, rec);
             case ROULETTE_TABLE -> openRouletteMenu(player, rec);
             case BLACKJACK_TABLE -> openBlackjackMenu(player, rec);
+            case LIFE_GAME_TABLE -> openLifeGameMenu(player, rec);
         }
     }
 
@@ -902,7 +930,7 @@ public final class LoungeMenuGui implements Listener {
         fillFrame(inv);
 
         boolean isOwnerOrAdmin = viewerId.equals(rec.owner()) || player.hasPermission("fugu.lounge.admin");
-        TableRuntime rt = rouletteManager != null ? rouletteManager.runtimeForInstall(rec.id()).orElse(null) : null;
+        RouletteManager.TableRuntime rt = rouletteManager != null ? rouletteManager.runtimeForInstall(rec.id()).orElse(null) : null;
         PlayerSeat seat = rt != null ? rt.engine().seat(viewerId).orElse(null) : null;
         boolean practice = seat == null || seat.practiceMode();
         long chipCoins = ROULETTE_CHIPS[Math.floorMod(rouletteChipIdx.getOrDefault(viewerId, 0), ROULETTE_CHIPS.length)];
@@ -1063,6 +1091,77 @@ public final class LoungeMenuGui implements Listener {
         player.openInventory(inv);
     }
 
+    private static final int SLOT_LG_GUIDE = 11;
+    private static final int SLOT_LG_SHOP = 13;
+    private static final int SLOT_LG_LEAVE = 15;
+    private static final int SLOT_LG_THEME = 19;
+    private static final int SLOT_LG_LAMP = 20;
+    private static final int SLOT_LG_PICKUP = 21;
+
+    public void openLifeGameMenu(Player player, InstallationRecord rec) {
+        LifeGameMenuHolder holder = new LifeGameMenuHolder(rec.id());
+        Inventory inv = Bukkit.createInventory(holder, MENU_SIZE, lifeGameMenuTitle());
+        holder.inventory = inv;
+        fillFrame(inv);
+
+        UUID viewerId = player.getUniqueId();
+        boolean isOwnerOrAdmin = viewerId.equals(rec.owner()) || player.hasPermission("fugu.lounge.admin");
+        String ownerName = resolvePlayerName(rec.owner());
+        LifeGameManager.TableRuntime rt = lifeGameManager != null ? lifeGameManager.runtimeForInstall(rec.id()).orElse(null) : null;
+
+        List<Component> infoLore = new ArrayList<>();
+        infoLore.add(LoungeTexts.lore("ID: " + rec.id().substring(0, 8), NamedTextColor.GRAY));
+        infoLore.add(LoungeTexts.lore("所有者: " + ownerName, NamedTextColor.GRAY));
+        infoLore.add(LoungeTexts.lore("ラシャ色: " + rec.feltTheme().displayName(), NamedTextColor.AQUA));
+        infoLore.add(LoungeTexts.lore("ランプ: " + (rec.lampEnabled() ? "ON" : "OFF"), NamedTextColor.YELLOW));
+        if (rt != null) {
+            infoLore.add(LoungeTexts.lore("状態: " + rt.state().name() + " (着席 " + rt.engine().getOccupiedCount() + "/6)", NamedTextColor.GREEN));
+            infoLore.add(LoungeTexts.lore("コース: " + rt.engine().getCourse().displayName() + " | レート: " + rt.engine().getRateTier().displayName(), NamedTextColor.GOLD));
+        } else {
+            infoLore.add(LoungeTexts.lore("状態: 待機中 (プレイ可能)", NamedTextColor.GREEN));
+        }
+        inv.setItem(SLOT_INFO, button(Material.POLISHED_BLACKSTONE_SLAB, "3D フグ人生ゲーム卓", NamedTextColor.GOLD, infoLore));
+
+        inv.setItem(SLOT_LG_GUIDE, button(Material.WRITTEN_BOOK, "操作＆コマンドガイド", NamedTextColor.AQUA, List.of(
+                LoungeTexts.lore("中央ルーレット右クリック: 着席 / 手番即スピン", NamedTextColor.WHITE),
+                LoungeTexts.lore("手前プレート右クリック: 専用 3D 盤面 UI", NamedTextColor.WHITE),
+                LoungeTexts.lore("/lounge lifegame <join|ready|start|spin|status>", NamedTextColor.GOLD),
+                LoungeTexts.lore("/lounge lifegame <course|rate|addbot|branch|option>", NamedTextColor.GRAY))));
+
+        if (config.lifeGamePublicPurchaseEnabled()) {
+            inv.setItem(SLOT_LG_SHOP, button(Material.EMERALD, "フグ人生ゲーム卓を購入", NamedTextColor.GOLD, List.of(
+                    LoungeTexts.lore("価格: " + LoungeTexts.formatCoins(config.lifeGameTablePriceMinor()), NamedTextColor.AQUA),
+                    LoungeTexts.lore("クリックで購入 (100% SINK)", NamedTextColor.GREEN))));
+        } else {
+            inv.setItem(SLOT_LG_SHOP, button(Material.BARRIER, "一般購入: 準備中 (非公開)", NamedTextColor.RED, List.of(
+                    LoungeTexts.lore("建築士トビの解放準備中のため", NamedTextColor.GRAY),
+                    LoungeTexts.lore("現在は管理者試遊卓のみ利用可能です", NamedTextColor.YELLOW),
+                    LoungeTexts.lore("予定価格: " + LoungeTexts.formatCoins(config.lifeGameTablePriceMinor()), NamedTextColor.GOLD))));
+        }
+
+        inv.setItem(SLOT_LG_LEAVE, button(Material.IRON_DOOR, "ロビー退席", NamedTextColor.YELLOW, List.of(
+                LoungeTexts.lore("ロビー待機中の席を離れます", NamedTextColor.GRAY),
+                LoungeTexts.lore("※対局中は /lounge lifegame forfeit を使用", NamedTextColor.GRAY))));
+
+        inv.setItem(SLOT_LG_THEME, feltThemeButton(rec, isOwnerOrAdmin));
+        inv.setItem(SLOT_LG_LAMP, lampButton(rec, isOwnerOrAdmin));
+        inv.setItem(SLOT_LG_PICKUP, button(
+                Material.CHEST_MINECART,
+                "フグ人生ゲーム卓を回収",
+                isOwnerOrAdmin ? NamedTextColor.RED : NamedTextColor.GRAY,
+                isOwnerOrAdmin
+                        ? List.of(LoungeTexts.lore("クリックで安全に撤去・回収", NamedTextColor.GRAY))
+                        : List.of(LoungeTexts.lore("所有者/管理者のみ回収可", NamedTextColor.RED))));
+
+        inv.setItem(SLOT_STATS, button(Material.WRITABLE_BOOK, "戦績＆ランキング", NamedTextColor.AQUA, List.of(
+                LoungeTexts.lore("クリックで自分の戦績と TOP 5 を表示", NamedTextColor.GRAY))));
+        inv.setItem(SLOT_PACK, button(Material.ITEM_FRAME, "3D パック再送信", NamedTextColor.GREEN, List.of(
+                LoungeTexts.lore("モデルが見えない場合に再配信", NamedTextColor.GRAY))));
+        inv.setItem(SLOT_CLOSE, button(Material.DARK_OAK_DOOR, "閉じる", NamedTextColor.RED, List.of()));
+
+        player.openInventory(inv);
+    }
+
     private static ItemStack rouletteSpotButton(
             Material mat, String spotId, PlayerSeat seat, long chipCoins, String unit, NamedTextColor color) {
         RouletteBetSpot spot = RouletteBetSpot.requireById(spotId);
@@ -1142,6 +1241,10 @@ public final class LoungeMenuGui implements Listener {
                             "チンチロ: " + fSelf.chinchiroWins() + "勝 / " + fSelf.chinchiroGames() + "戦",
                             NamedTextColor.GRAY));
                     selfLore.add(LoungeTexts.lore(
+                            "フグ人生ゲーム: " + fSelf.lifegameWins() + "勝 / " + fSelf.lifegameGames()
+                                    + "戦 (最高総資産 $" + String.format(java.util.Locale.US, "%,d", fSelf.lifegameBestAsset()) + ")",
+                            NamedTextColor.GOLD));
+                    selfLore.add(LoungeTexts.lore(
                             "賭け収支: " + (fSelf.wagerNetMinor() >= 0 ? "+" : "")
                                     + LoungeTexts.formatCoins(fSelf.wagerNetMinor()),
                             fSelf.wagerNetMinor() >= 0 ? NamedTextColor.GOLD : NamedTextColor.RED));
@@ -1189,6 +1292,7 @@ public final class LoungeMenuGui implements Listener {
                 && !(holder instanceof PokerMenuHolder)
                 && !(holder instanceof RouletteMenuHolder)
                 && !(holder instanceof BlackjackMenuHolder)
+                && !(holder instanceof LifeGameMenuHolder)
                 && !(holder instanceof StatsMenuHolder)) {
             return;
         }
@@ -1214,6 +1318,8 @@ public final class LoungeMenuGui implements Listener {
             handleRouletteClick(player, rm.installId(), slot);
         } else if (holder instanceof BlackjackMenuHolder bjm) {
             handleBlackjackClick(player, bjm.installId(), slot);
+        } else if (holder instanceof LifeGameMenuHolder lgm) {
+            handleLifeGameClick(player, lgm.installId(), slot);
         } else if (holder instanceof StatsMenuHolder sm) {
             handleStatsClick(player, sm.returnInstallId(), slot);
         }
@@ -1228,6 +1334,7 @@ public final class LoungeMenuGui implements Listener {
                 || holder instanceof PokerMenuHolder
                 || holder instanceof RouletteMenuHolder
                 || holder instanceof BlackjackMenuHolder
+                || holder instanceof LifeGameMenuHolder
                 || holder instanceof StatsMenuHolder) {
             event.setCancelled(true);
         }
@@ -1671,6 +1778,53 @@ public final class LoungeMenuGui implements Listener {
         }
     }
 
+    private void handleLifeGameClick(Player player, String installId, int slot) {
+        if (handleCommonMenuSlots(player, installId, slot)) {
+            return;
+        }
+        InstallationRecord rec = installationManager.get(installId).orElse(null);
+        if (rec == null) {
+            player.closeInventory();
+            LoungeTexts.sendError(player, "このフグ人生ゲーム卓はすでに撤去されています。");
+            return;
+        }
+        switch (slot) {
+            case SLOT_LG_SHOP -> {
+                player.closeInventory();
+                installationManager.purchase(player, LoungeType.LIFE_GAME_TABLE);
+            }
+            case SLOT_LG_LEAVE -> {
+                player.closeInventory();
+                if (lifeGameManager != null) {
+                    var res = lifeGameManager.leaveSeat(player, installId);
+                    if (res.ok()) {
+                        LoungeTexts.sendInfo(player, res.messageJp());
+                    } else {
+                        LoungeTexts.sendWarn(player, res.messageJp());
+                    }
+                }
+            }
+            case SLOT_LG_THEME -> {
+                FeltTheme next = rec.feltTheme().next();
+                if (installationManager.updateTheme(player, installId, next)) {
+                    installationManager.get(installId).ifPresent(updated -> openLifeGameMenu(player, updated));
+                }
+            }
+            case SLOT_LG_LAMP -> {
+                if (installationManager.toggleLamp(player, installId)) {
+                    installationManager.get(installId).ifPresent(updated -> openLifeGameMenu(player, updated));
+                }
+            }
+            case SLOT_LG_PICKUP -> {
+                player.closeInventory();
+                boolean admin = player.hasPermission("fugu.lounge.admin");
+                installationManager.pickup(player, installId, admin);
+            }
+            default -> {
+            }
+        }
+    }
+
     private void handleRouletteClick(Player player, String installId, int slot) {
         if (slot == SLOT_RL_CLOSE) {
             player.closeInventory();
@@ -1731,7 +1885,7 @@ public final class LoungeMenuGui implements Listener {
 
         switch (slot) {
             case SLOT_RL_MODE -> {
-                TableRuntime rt = rouletteManager.runtimeForInstall(installId).orElse(null);
+                RouletteManager.TableRuntime rt = rouletteManager.runtimeForInstall(installId).orElse(null);
                 PlayerSeat seat = rt != null ? rt.engine().seat(viewerId).orElse(null) : null;
                 boolean currentlyPractice = seat == null || seat.practiceMode();
                 ActionResult res = rouletteManager.setMode(player, installId, !currentlyPractice);

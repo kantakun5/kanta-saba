@@ -19,12 +19,14 @@ public record LoungeConfig(
         long pokerTablePriceMinor,
         long rouletteTablePriceMinor,
         long blackjackTablePriceMinor,
+        long lifeGameTablePriceMinor,
         int billiardsLimit,
         int dartsLimit,
         int cardTableLimit,
         int pokerTableLimit,
         int rouletteTableLimit,
         int blackjackTableLimit,
+        int lifeGameTableLimit,
         List<Long> wagerStakesCoins,
         long maxWagerMinor,
         int reconnectGraceSeconds,
@@ -41,7 +43,8 @@ public record LoungeConfig(
         long blackjackPracticeStartingChips,
         UUID blackjackTreasuryUuid,
         int blackjackCountdownSeconds,
-        UUID wagerEscrowUuid) {
+        UUID wagerEscrowUuid,
+        boolean lifeGamePublicPurchaseEnabled) {
 
     public static final long MINOR_PER_COIN = 100L;
     public static final String DEFAULT_CURRENCY = "fugu_coin";
@@ -49,10 +52,13 @@ public record LoungeConfig(
     public static final long DEFAULT_POKER_TABLE_PRICE_MINOR = 20_000L * MINOR_PER_COIN;
     public static final long DEFAULT_ROULETTE_TABLE_PRICE_MINOR = 20_000L * MINOR_PER_COIN;
     public static final long DEFAULT_BLACKJACK_TABLE_PRICE_MINOR = 20_000L * MINOR_PER_COIN;
+    public static final long DEFAULT_LIFE_GAME_TABLE_PRICE_MINOR = 20_000L * MINOR_PER_COIN;
     public static final int DEFAULT_MAX_CARD_TABLES_PER_PLAYER = 3;
     public static final int DEFAULT_MAX_POKER_TABLES_PER_PLAYER = 2;
     public static final int DEFAULT_MAX_ROULETTE_TABLES_PER_PLAYER = 2;
     public static final int DEFAULT_MAX_BLACKJACK_TABLES_PER_PLAYER = 2;
+    public static final int DEFAULT_MAX_LIFE_GAME_TABLES_PER_PLAYER = 2;
+    public static final boolean DEFAULT_LIFE_GAME_PUBLIC_PURCHASE_ENABLED = false;
     public static final long DEFAULT_ROULETTE_MAX_SPIN_WAGER_MINOR = 50_000L * MINOR_PER_COIN;
     public static final long DEFAULT_ROULETTE_DAILY_WAGER_LIMIT_MINOR = 500_000L * MINOR_PER_COIN;
     public static final long DEFAULT_ROULETTE_PRACTICE_STARTING_CHIPS = 50_000L;
@@ -97,12 +103,14 @@ public record LoungeConfig(
         pokerTablePriceMinor = Math.max(0L, pokerTablePriceMinor);
         rouletteTablePriceMinor = Math.max(0L, rouletteTablePriceMinor);
         blackjackTablePriceMinor = Math.max(0L, blackjackTablePriceMinor);
+        lifeGameTablePriceMinor = Math.max(0L, lifeGameTablePriceMinor);
         billiardsLimit = clampInt(billiardsLimit, 1, 50);
         dartsLimit = clampInt(dartsLimit, 1, 50);
         cardTableLimit = clampInt(cardTableLimit, 1, 50);
         pokerTableLimit = clampInt(pokerTableLimit, 1, 50);
         rouletteTableLimit = clampInt(rouletteTableLimit, 1, 50);
         blackjackTableLimit = clampInt(blackjackTableLimit, 1, 50);
+        lifeGameTableLimit = clampInt(lifeGameTableLimit, 1, 50);
         wagerStakesCoins = wagerStakesCoins == null ? List.of(0L, 100L, 500L, 1000L, 5000L) : List.copyOf(wagerStakesCoins);
         maxWagerMinor = Math.max(0L, maxWagerMinor);
         reconnectGraceSeconds = clampInt(reconnectGraceSeconds, 5, 300);
@@ -125,6 +133,73 @@ public record LoungeConfig(
     /** Escrow (預かり先) account for group wager captures; never proof of per-match funds by itself. */
     public UUID escrowAccountUuid() {
         return wagerEscrowUuid;
+    }
+
+    public LoungeConfig(
+            String currency,
+            long billiardsPriceMinor,
+            long dartsPriceMinor,
+            long cardTablePriceMinor,
+            long pokerTablePriceMinor,
+            long rouletteTablePriceMinor,
+            long blackjackTablePriceMinor,
+            int billiardsLimit,
+            int dartsLimit,
+            int cardTableLimit,
+            int pokerTableLimit,
+            int rouletteTableLimit,
+            int blackjackTableLimit,
+            List<Long> wagerStakesCoins,
+            long maxWagerMinor,
+            int reconnectGraceSeconds,
+            ResourcePackConfig resourcePack,
+            List<String> disallowedWorldPrefixes,
+            long rouletteMaxSpinWagerMinor,
+            long rouletteDailyWagerLimitMinor,
+            long roulettePracticeStartingChips,
+            UUID rouletteTreasuryUuid,
+            int rouletteCountdownSeconds,
+            int rouletteSpinDurationTicks,
+            long blackjackMaxRoundWagerMinor,
+            long blackjackDailyWagerLimitMinor,
+            long blackjackPracticeStartingChips,
+            UUID blackjackTreasuryUuid,
+            int blackjackCountdownSeconds,
+            UUID wagerEscrowUuid) {
+        this(
+                currency,
+                billiardsPriceMinor,
+                dartsPriceMinor,
+                cardTablePriceMinor,
+                pokerTablePriceMinor,
+                rouletteTablePriceMinor,
+                blackjackTablePriceMinor,
+                DEFAULT_LIFE_GAME_TABLE_PRICE_MINOR,
+                billiardsLimit,
+                dartsLimit,
+                cardTableLimit,
+                pokerTableLimit,
+                rouletteTableLimit,
+                blackjackTableLimit,
+                DEFAULT_MAX_LIFE_GAME_TABLES_PER_PLAYER,
+                wagerStakesCoins,
+                maxWagerMinor,
+                reconnectGraceSeconds,
+                resourcePack,
+                disallowedWorldPrefixes,
+                rouletteMaxSpinWagerMinor,
+                rouletteDailyWagerLimitMinor,
+                roulettePracticeStartingChips,
+                rouletteTreasuryUuid,
+                rouletteCountdownSeconds,
+                rouletteSpinDurationTicks,
+                blackjackMaxRoundWagerMinor,
+                blackjackDailyWagerLimitMinor,
+                blackjackPracticeStartingChips,
+                blackjackTreasuryUuid,
+                blackjackCountdownSeconds,
+                wagerEscrowUuid,
+                DEFAULT_LIFE_GAME_PUBLIC_PURCHASE_ENABLED);
     }
 
     public LoungeConfig(
@@ -305,12 +380,15 @@ public record LoungeConfig(
         long pokerTableCoins = clampLong(cfg.getLong("prices.poker-table-coins", 20_000L), 1L, 10_000_000L, 20_000L);
         long rouletteTableCoins = clampLong(cfg.getLong("prices.roulette-table-coins", 20_000L), 1L, 10_000_000L, 20_000L);
         long blackjackTableCoins = clampLong(cfg.getLong("prices.blackjack-table-coins", 20_000L), 1L, 10_000_000L, 20_000L);
+        long lifeGameTableCoins = clampLong(cfg.getLong("prices.life-game-table-coins", 20_000L), 1L, 10_000_000L, 20_000L);
         int billiardsLimit = clampInt(cfg.getInt("placement-limits.billiards", d.billiardsLimit()), 1, 50);
         int dartsLimit = clampInt(cfg.getInt("placement-limits.darts", d.dartsLimit()), 1, 50);
         int cardTableLimit = clampInt(cfg.getInt("placement-limits.card-table", d.cardTableLimit()), 1, 50);
         int pokerTableLimit = clampInt(cfg.getInt("placement-limits.poker-table", d.pokerTableLimit()), 1, 50);
         int rouletteTableLimit = clampInt(cfg.getInt("placement-limits.roulette-table", d.rouletteTableLimit()), 1, 50);
         int blackjackTableLimit = clampInt(cfg.getInt("placement-limits.blackjack-table", d.blackjackTableLimit()), 1, 50);
+        int lifeGameTableLimit = clampInt(cfg.getInt("placement-limits.life-game-table", d.lifeGameTableLimit()), 1, 50);
+        boolean lifeGamePublicPurchaseEnabled = cfg.getBoolean("lifegame.public-purchase-enabled", d.lifeGamePublicPurchaseEnabled());
         long maxWagerCoins = clampLong(cfg.getLong("wager.max-wager-coins", 50_000L), 0L, 100_000_000L, 50_000L);
         int reconnectGrace = clampInt(cfg.getInt("wager.reconnect-grace-seconds", d.reconnectGraceSeconds()), 5, 300);
 
@@ -359,12 +437,14 @@ public record LoungeConfig(
                 Math.multiplyExact(pokerTableCoins, MINOR_PER_COIN),
                 Math.multiplyExact(rouletteTableCoins, MINOR_PER_COIN),
                 Math.multiplyExact(blackjackTableCoins, MINOR_PER_COIN),
+                Math.multiplyExact(lifeGameTableCoins, MINOR_PER_COIN),
                 billiardsLimit,
                 dartsLimit,
                 cardTableLimit,
                 pokerTableLimit,
                 rouletteTableLimit,
                 blackjackTableLimit,
+                lifeGameTableLimit,
                 stakes,
                 Math.multiplyExact(maxWagerCoins, MINOR_PER_COIN),
                 reconnectGrace,
@@ -381,7 +461,8 @@ public record LoungeConfig(
                 blackjackPracticeChips,
                 blackjackTreasury,
                 blackjackCountdown,
-                wagerEscrow);
+                wagerEscrow,
+                lifeGamePublicPurchaseEnabled);
     }
 
     public int maxCardTablesPerPlayer() {
@@ -400,11 +481,23 @@ public record LoungeConfig(
         return blackjackTableLimit;
     }
 
+    public int maxLifeGameTablesPerPlayer() {
+        return lifeGameTableLimit;
+    }
+
     public long priceMinorFor(LoungeType type) {
         return priceMinor(type);
     }
 
+    public long priceFor(LoungeType type) {
+        return priceMinor(type);
+    }
+
     public int maxPerPlayerFor(LoungeType type) {
+        return placementLimit(type);
+    }
+
+    public int limitFor(LoungeType type) {
         return placementLimit(type);
     }
 
@@ -416,6 +509,7 @@ public record LoungeConfig(
             case POKER_TABLE -> pokerTablePriceMinor;
             case ROULETTE_TABLE -> rouletteTablePriceMinor;
             case BLACKJACK_TABLE -> blackjackTablePriceMinor;
+            case LIFE_GAME_TABLE -> lifeGameTablePriceMinor;
         };
     }
 
@@ -427,6 +521,7 @@ public record LoungeConfig(
             case POKER_TABLE -> pokerTableLimit;
             case ROULETTE_TABLE -> rouletteTableLimit;
             case BLACKJACK_TABLE -> blackjackTableLimit;
+            case LIFE_GAME_TABLE -> lifeGameTableLimit;
         };
     }
 

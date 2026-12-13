@@ -25,6 +25,7 @@ import dev.fugu.lounge.economy.LoungeClaimService;
 import dev.fugu.lounge.economy.LoungeEconomy;
 import dev.fugu.lounge.economy.LoungeEconomy.Ledger;
 import dev.fugu.lounge.economy.LoungeEconomy.PayOutcome;
+import dev.fugu.lounge.lifegame.LifeGameManager;
 import dev.fugu.lounge.roulette.RouletteManager;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -91,6 +92,7 @@ public final class LoungeInstallationManager {
     private final CardGameManager cardGameManager;
     private final RouletteManager rouletteManager;
     private final BlackjackManager blackjackManager;
+    private volatile LifeGameManager lifeGameManager;
 
     private final Map<String, InstallationRecord> installationsById = new LinkedHashMap<>();
     private final Map<BlockPosKey, String> blockIndex = new HashMap<>();
@@ -115,6 +117,10 @@ public final class LoungeInstallationManager {
 
     public void setParticipationRegistry(LoungeParticipationRegistry participationRegistry) {
         this.participationRegistry = participationRegistry;
+    }
+
+    public void setLifeGameManager(LifeGameManager lifeGameManager) {
+        this.lifeGameManager = lifeGameManager;
     }
 
     public LoungeParticipationRegistry participationRegistry() {
@@ -231,6 +237,22 @@ public final class LoungeInstallationManager {
         }
     };
 
+    private boolean isPluginEnabled() {
+        return plugin == null || plugin.isEnabled();
+    }
+
+    private void logWarning(String message, Throwable err) {
+        if (plugin != null) {
+            plugin.getLogger().log(Level.WARNING, message, err);
+        }
+    }
+
+    private void logSevere(String message) {
+        if (plugin != null) {
+            plugin.getLogger().severe(message);
+        }
+    }
+
     private void runOnMainThread(Runnable task) {
         Objects.requireNonNull(task, "task");
         try {
@@ -242,7 +264,7 @@ public final class LoungeInstallationManager {
             task.run();
             return;
         }
-        if (!plugin.isEnabled()) {
+        if (plugin == null || !plugin.isEnabled()) {
             return;
         }
         try {
@@ -356,6 +378,24 @@ public final class LoungeInstallationManager {
         this.blackjackManager = blackjackManager;
     }
 
+    private LoungeInstallationManager(LoungeConfig config, LoungeDatabase db, Ledger ledger) {
+        this.plugin = null;
+        this.config = Objects.requireNonNull(config, "config");
+        this.db = Objects.requireNonNull(db, "db");
+        this.ledger = Objects.requireNonNull(ledger, "ledger");
+        this.billiardManager = null;
+        this.dartManager = null;
+        this.cardGameManager = null;
+        this.rouletteManager = null;
+        this.blackjackManager = null;
+    }
+
+    /** Test-only factory without a running Paper plugin instance. */
+    public static LoungeInstallationManager createForTest(
+            LoungeConfig config, LoungeDatabase db, Ledger ledger) {
+        return new LoungeInstallationManager(config, db, ledger);
+    }
+
     public void setConfig(LoungeConfig config) {
         this.config = Objects.requireNonNull(config, "config");
     }
@@ -380,7 +420,9 @@ public final class LoungeInstallationManager {
             plugin.getLogger().info("Loaded " + loaded.size() + " FuguLounge installations.");
         } catch (IOException ex) {
             dbLoadedSuccessfully = false;
-            plugin.getLogger().log(Level.SEVERE, "Failed to load FuguLounge installations from SQLite", ex);
+            if (plugin != null) {
+                plugin.getLogger().log(Level.SEVERE, "Failed to load FuguLounge installations from SQLite", ex);
+            }
         }
     }
 
@@ -406,7 +448,8 @@ public final class LoungeInstallationManager {
         if (type == LoungeType.BILLIARDS
                 || type == LoungeType.POKER_TABLE
                 || type == LoungeType.ROULETTE_TABLE
-                || type == LoungeType.BLACKJACK_TABLE) {
+                || type == LoungeType.BLACKJACK_TABLE
+                || type == LoungeType.LIFE_GAME_TABLE) {
             List<BlockPos> out = new ArrayList<>(18);
             out.addAll(LoungeGeometry.billiardSupportFloor(origin, facing));
             out.addAll(LoungeGeometry.billiardBodyAir(origin, facing));
@@ -473,6 +516,7 @@ public final class LoungeInstallationManager {
             case POKER_TABLE -> LoungeGeometry.pokerTableCenter(origin, facing);
             case ROULETTE_TABLE -> LoungeGeometry.rouletteTableCenter(origin, facing);
             case BLACKJACK_TABLE -> BlackjackWorldGeometry.tableCenter(origin, facing);
+            case LIFE_GAME_TABLE -> LoungeGeometry.billiardTableCenter(origin, facing);
         };
     }
 
@@ -601,7 +645,8 @@ public final class LoungeInstallationManager {
         if (type == LoungeType.BILLIARDS
                 || type == LoungeType.POKER_TABLE
                 || type == LoungeType.ROULETTE_TABLE
-                || type == LoungeType.BLACKJACK_TABLE) {
+                || type == LoungeType.BLACKJACK_TABLE
+                || type == LoungeType.LIFE_GAME_TABLE) {
             if (clickedFace != BlockFace.UP) {
                 LoungeTexts.sendWarn(player, type.displayName() + "は平らな床の上面を右クリックして設置してください。");
                 return false;
@@ -704,7 +749,7 @@ public final class LoungeInstallationManager {
             } catch (IOException ex) {
                 rollbackPlace(rec);
                 returnPlaceItemOnFailure(player, type, consumed);
-                plugin.getLogger().log(Level.WARNING, "Failed to insert lounge installation", ex);
+                logWarning("Failed to insert lounge installation", ex);
                 LoungeTexts.sendError(player, "家具の保存に失敗しました。しばらくしてからお試しください。");
                 return false;
             } finally {
@@ -719,7 +764,7 @@ public final class LoungeInstallationManager {
                 .whenComplete((ignored, ex) -> {
                     endPlacement(inFlightPlacements, playerId);
                     runOnMainThread(() -> {
-                        if (!plugin.isEnabled()) {
+                        if (!isPluginEnabled()) {
                             return;
                         }
                         if (ex == null) {
@@ -727,7 +772,7 @@ public final class LoungeInstallationManager {
                         } else {
                             rollbackPlace(rec);
                             returnPlaceItemOnFailure(player, type, consumed);
-                            plugin.getLogger().log(Level.WARNING, "Failed to insert lounge installation", ex);
+                            logWarning("Failed to insert lounge installation", ex);
                             if (player.isOnline()) {
                                 LoungeTexts.sendError(player, "家具の保存に失敗しました。しばらくしてからお試しください。");
                             }
@@ -780,7 +825,7 @@ public final class LoungeInstallationManager {
                     boolean held = err == null && outcome != null && outcome.isEntitled();
                     boolean delivered = err == null && outcome != null && outcome.isDelivered();
                     if (!held && !delivered) {
-                        plugin.getLogger().severe("Failed to preserve pre-consumed placement item: player="
+                        logSevere("Failed to preserve pre-consumed placement item: player="
                                 + playerId + " type=" + type + " opId=" + opId
                                 + (err != null ? " err=" + err : " outcome=" + outcome));
                     }
@@ -789,9 +834,11 @@ public final class LoungeInstallationManager {
 
     private void finishPlaceSuccess(Player player, LoungeType type, InstallationRecord rec) {
         spawnVisuals(rec);
-        World world = player.getWorld();
-        Location soundLoc = new Location(world, rec.x() + 0.5, rec.y() + 0.5, rec.z() + 0.5);
-        world.playSound(soundLoc, Sound.BLOCK_WOOD_PLACE, SoundCategory.BLOCKS, 0.9f, 1.0f);
+        if (Bukkit.getServer() != null) {
+            World world = player.getWorld();
+            Location soundLoc = new Location(world, rec.x() + 0.5, rec.y() + 0.5, rec.z() + 0.5);
+            world.playSound(soundLoc, Sound.BLOCK_WOOD_PLACE, SoundCategory.BLOCKS, 0.9f, 1.0f);
+        }
         if (player.isOnline()) {
             String shortId = rec.id().substring(0, 8);
             LoungeTexts.sendSuccess(player, type.displayName() + " [ID:" + shortId + "] を設置しました！");
@@ -829,6 +876,13 @@ public final class LoungeInstallationManager {
                 }
                 return false;
             }
+        } else if (adminOverride && rec.type() == LoungeType.LIFE_GAME_TABLE && lifeGameManager != null) {
+            if (!lifeGameManager.forceUnseatNonLockedPlayers(installId)) {
+                if (actor != null) {
+                    LoungeTexts.sendError(actor, "対局進行中または精算中のプレイヤーがいるため撤去できません。");
+                }
+                return false;
+            }
         }
         boolean activeMatch = switch (rec.type()) {
             case BILLIARDS -> billiardManager.hasActiveMatch(installId);
@@ -836,6 +890,7 @@ public final class LoungeInstallationManager {
             case CARD_TABLE, POKER_TABLE -> cardGameManager != null && cardGameManager.hasActiveMatch(installId);
             case ROULETTE_TABLE -> rouletteManager != null && rouletteManager.hasActiveMatch(installId);
             case BLACKJACK_TABLE -> blackjackManager != null && blackjackManager.hasActiveMatch(installId);
+            case LIFE_GAME_TABLE -> lifeGameManager != null && lifeGameManager.hasActiveMatch(installId);
         };
         if (activeMatch) {
             if (actor != null) {
@@ -882,7 +937,7 @@ public final class LoungeInstallationManager {
                                     return CompletableFuture.<LoungeClaimService.ClaimOutcome>completedFuture(null);
                                 }
                                 runOnMainThread(() -> {
-                                    if (plugin.isEnabled()) {
+                                    if (isPluginEnabled()) {
                                         installationsById.remove(installId);
                                         unindexInstallation(rec);
                                         despawnVisuals(rec);
@@ -895,7 +950,7 @@ public final class LoungeInstallationManager {
                 })
                 .whenComplete((outcome, err) -> runOnMainThread(() -> {
                     inFlightPickups.remove(installId);
-                    if (!plugin.isEnabled() || !actor.isOnline()) {
+                    if (!isPluginEnabled() || !actor.isOnline()) {
                         return;
                     }
                     if (err == null && outcome != null && outcome.isDelivered()) {
@@ -907,8 +962,7 @@ public final class LoungeInstallationManager {
                         LoungeTexts.sendInfo(actor,
                                 "インベントリ満杯のため受取権を保持しました。空きを作ると自動で受け取れます。");
                     } else {
-                        plugin.getLogger().log(Level.WARNING,
-                                "Failed to complete lounge pickup entitlement for " + installId, err);
+                        logWarning("Failed to complete lounge pickup entitlement for " + installId, err);
                         LoungeTexts.sendError(actor, "家具の回収保存に失敗しました。しばらくしてから再度お試しください。");
                     }
                 }));
@@ -921,7 +975,7 @@ public final class LoungeInstallationManager {
         db.callAsync(() -> db.deleteInstallation(installId))
                 .whenComplete((deleted, err) -> runOnMainThread(() -> {
                     inFlightPickups.remove(installId);
-                    if (!plugin.isEnabled()) {
+                    if (!isPluginEnabled()) {
                         return;
                     }
                     if (err == null && Boolean.TRUE.equals(deleted)) {
@@ -933,8 +987,7 @@ public final class LoungeInstallationManager {
                                     + " [ID:" + installId.substring(0, 8) + "] を撤去しました（管理者撤去）");
                         }
                     } else {
-                        plugin.getLogger().log(Level.WARNING,
-                                "Failed to delete lounge installation " + installId, err);
+                        logWarning("Failed to delete lounge installation " + installId, err);
                         if (actor != null && actor.isOnline()) {
                             LoungeTexts.sendError(actor, "家具の撤去保存に失敗しました。");
                         }
@@ -973,12 +1026,12 @@ public final class LoungeInstallationManager {
                 .whenComplete((ignored, ex) -> {
                     if (ex != null) {
                         runOnMainThread(() -> {
-                            if (!plugin.isEnabled()) {
+                            if (!isPluginEnabled()) {
                                 return;
                             }
                             installationsById.put(installId, rec);
                             refreshTableVisuals(rec);
-                            plugin.getLogger().log(Level.WARNING, "Failed to update felt theme for " + installId, ex);
+                            logWarning("Failed to update felt theme for " + installId, ex);
                             LoungeTexts.sendError(actor, "設定の保存に失敗しました。");
                         });
                     }
@@ -1018,12 +1071,12 @@ public final class LoungeInstallationManager {
                 .whenComplete((ignored, ex) -> {
                     if (ex != null) {
                         runOnMainThread(() -> {
-                            if (!plugin.isEnabled()) {
+                            if (!isPluginEnabled()) {
                                 return;
                             }
                             installationsById.put(installId, rec);
                             refreshTableVisuals(rec);
-                            plugin.getLogger().log(Level.WARNING, "Failed to toggle lamp for " + installId, ex);
+                            logWarning("Failed to toggle lamp for " + installId, ex);
                             LoungeTexts.sendError(actor, "設定の保存に失敗しました。");
                         });
                     }
@@ -1052,6 +1105,14 @@ public final class LoungeInstallationManager {
         if (rec.type() == LoungeType.BLACKJACK_TABLE && blackjackManager != null) {
             return blackjackManager.isRoundInProgress(installId);
         }
+        if (rec.type() == LoungeType.LIFE_GAME_TABLE && lifeGameManager != null) {
+            return lifeGameManager.runtimeForInstall(installId)
+                    .map(rt -> rt.state() == LifeGameManager.RuntimeState.LOCKING
+                            || rt.state() == LifeGameManager.RuntimeState.ROLLBACK_PENDING
+                            || rt.state() == LifeGameManager.RuntimeState.PLAYING
+                            || rt.state() == LifeGameManager.RuntimeState.SETTLEMENT_PENDING)
+                    .orElse(false);
+        }
         return false;
     }
 
@@ -1065,13 +1126,28 @@ public final class LoungeInstallationManager {
             rouletteManager.refreshVisuals(updated);
         } else if (updated.type() == LoungeType.BLACKJACK_TABLE && blackjackManager != null) {
             blackjackManager.refreshVisuals(updated);
+        } else if (updated.type() == LoungeType.LIFE_GAME_TABLE && lifeGameManager != null) {
+            lifeGameManager.refreshVisuals(updated);
         }
     }
 
     // ---- 100% SINK Purchase Flow ----
 
+    /** Pure public-purchase gate (B-235 §3.1: LIFE_GAME_TABLE stays locked until B-238 opens it). */
+    public static boolean isPublicPurchaseAllowed(LoungeConfig cfg, LoungeType type) {
+        if (cfg == null || type == null) {
+            return false;
+        }
+        return type != LoungeType.LIFE_GAME_TABLE || cfg.lifeGamePublicPurchaseEnabled();
+    }
+
     public void purchase(Player player, LoungeType type) {
         if (player == null || type == null) {
+            return;
+        }
+        if (!isPublicPurchaseAllowed(config, type)) {
+            LoungeTexts.sendWarn(player,
+                    type.displayName() + " は現在建築士トビの解放準備中のため一般購入できません（管理者試遊卓のみ利用可能）。");
             return;
         }
         UUID playerId = player.getUniqueId();
@@ -1102,11 +1178,11 @@ public final class LoungeInstallationManager {
         svc.purchase(opId, playerId, type, priceMinor, System.currentTimeMillis())
                 .whenComplete((outcome, err) -> {
                     inFlightPurchases.remove(playerId);
-                    if (shuttingDown || !plugin.isEnabled()) {
+                    if (shuttingDown || !isPluginEnabled()) {
                         // The durable INTENT/ENTITLED claim row survives in the DB and is resumed
                         // by retryDueClaims after restart; nothing is dropped or re-charged here.
                         if (err != null || outcome == null || outcome.outcome() == PayOutcome.UNKNOWN_RETRYABLE) {
-                            plugin.getLogger().severe("UNRESOLVED lounge purchase during shutdown: opId="
+                            logSevere("UNRESOLVED lounge purchase during shutdown: opId="
                                     + opId + " player=" + playerId);
                         }
                         return;
@@ -1118,7 +1194,7 @@ public final class LoungeInstallationManager {
     private void handlePurchaseOutcome(
             LoungeClaimService svc, UUID opId, UUID playerId, LoungeType type, long priceMinor,
             LoungeClaimService.ClaimOutcome outcome, Throwable err) {
-        if (!plugin.isEnabled() || shuttingDown) {
+        if (!isPluginEnabled() || shuttingDown) {
             return;
         }
         Player online = onlinePlayerOrNull(playerId);
@@ -1126,7 +1202,7 @@ public final class LoungeInstallationManager {
         if (err == null && outcome != null && outcome.isEntitled()) {
             svc.deliverPending(opId, itemDeliverer, System.currentTimeMillis())
                     .whenComplete((delivered, deliverErr) -> runOnMainThread(() -> {
-                        if (!plugin.isEnabled() || shuttingDown) {
+                        if (!isPluginEnabled() || shuttingDown) {
                             return;
                         }
                         Player current = onlinePlayerOrNull(playerId);
@@ -1209,14 +1285,14 @@ public final class LoungeInstallationManager {
     // ---- Chunk / World Lifecycle & Orphan Sweep ----
 
     public void onWorldLoad(WorldLoadEvent event) {
-        if (shuttingDown || !plugin.isEnabled() || event == null) {
+        if (shuttingDown || !isPluginEnabled() || event == null) {
             return;
         }
         spawnLoadedWorldInstallations(event.getWorld());
     }
 
     public void onEntitiesLoad(EntitiesLoadEvent event) {
-        if (shuttingDown || !plugin.isEnabled() || event == null) {
+        if (shuttingDown || !isPluginEnabled() || event == null) {
             return;
         }
         Chunk chunk = event.getChunk();
@@ -1296,6 +1372,11 @@ public final class LoungeInstallationManager {
                     blackjackManager.spawnVisuals(rec);
                 }
             }
+            case LIFE_GAME_TABLE -> {
+                if (lifeGameManager != null) {
+                    lifeGameManager.spawnVisuals(rec);
+                }
+            }
         }
     }
 
@@ -1316,6 +1397,11 @@ public final class LoungeInstallationManager {
             case BLACKJACK_TABLE -> {
                 if (blackjackManager != null) {
                     blackjackManager.despawnVisuals(rec.id());
+                }
+            }
+            case LIFE_GAME_TABLE -> {
+                if (lifeGameManager != null) {
+                    lifeGameManager.despawnVisuals(rec.id());
                 }
             }
         }
@@ -1442,6 +1528,14 @@ public final class LoungeInstallationManager {
             return false;
         }
         Material type = block.getType();
+        if (Bukkit.getServer() == null) {
+            return type != null
+                    && type != Material.AIR
+                    && type != Material.CAVE_AIR
+                    && type != Material.VOID_AIR
+                    && type != Material.TNT
+                    && !block.isPassable();
+        }
         return type.isSolid() && !type.hasGravity() && type != Material.TNT && !block.isPassable();
     }
 

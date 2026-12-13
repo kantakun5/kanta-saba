@@ -13,6 +13,9 @@ import dev.fugu.lounge.darts.DartManager;
 import dev.fugu.lounge.darts.DartSession;
 import dev.fugu.lounge.db.LoungeDatabase.InstallationRecord;
 import dev.fugu.lounge.economy.WagerEscrowCoordinator;
+import dev.fugu.lounge.lifegame.LifeGameCompanionBridge;
+import dev.fugu.lounge.lifegame.LifeGameManager;
+import dev.fugu.lounge.lifegame.LifeGameTableVisuals;
 import dev.fugu.lounge.pack.LoungeResourcePackService;
 import dev.fugu.lounge.roulette.RouletteCompanionBridge;
 import dev.fugu.lounge.roulette.RouletteManager;
@@ -77,6 +80,8 @@ public final class LoungeProtectionListener implements Listener {
     private final LoungeMenuGui menuGui;
     private final LoungeCompanionBridge companionBridge;
     private volatile RouletteCompanionBridge rouletteCompanionBridge;
+    private volatile LifeGameManager lifeGameManager;
+    private volatile LifeGameCompanionBridge lifeGameCompanionBridge;
     private volatile CoinTossManager coinTossManager;
     private volatile ChinchiroManager chinchiroManager;
     private volatile WagerEscrowCoordinator escrow;
@@ -132,6 +137,14 @@ public final class LoungeProtectionListener implements Listener {
 
     public void setRouletteCompanionBridge(RouletteCompanionBridge rouletteCompanionBridge) {
         this.rouletteCompanionBridge = rouletteCompanionBridge;
+    }
+
+    public void setLifeGameManager(LifeGameManager lifeGameManager) {
+        this.lifeGameManager = lifeGameManager;
+    }
+
+    public void setLifeGameCompanionBridge(LifeGameCompanionBridge lifeGameCompanionBridge) {
+        this.lifeGameCompanionBridge = lifeGameCompanionBridge;
     }
 
     public void setCoinTossManager(CoinTossManager coinTossManager) {
@@ -428,6 +441,9 @@ public final class LoungeProtectionListener implements Listener {
                 if (rouletteCompanionBridge != null && rec.type() == LoungeType.ROULETTE_TABLE) {
                     rouletteCompanionBridge.sendCloseSnapshot(player, installId);
                 }
+                if (lifeGameCompanionBridge != null && rec.type() == LoungeType.LIFE_GAME_TABLE) {
+                    lifeGameCompanionBridge.sendCloseSnapshot(player, installId);
+                }
             }
             return;
         }
@@ -446,6 +462,12 @@ public final class LoungeProtectionListener implements Listener {
                 if (blackjackManager != null) {
                     blackjackManager.handleWorldInteract(player, rec, false);
                 }
+            }
+            case LIFE_GAME_TABLE -> {
+                if (lifeGameCompanionBridge != null && lifeGameCompanionBridge.openForPlayer(player, rec)) {
+                    return;
+                }
+                LoungeTexts.sendInfo(player, "右クリックでフグ人生ゲームを開きます (回収は Shift+左クリック / 設定は Shift+右クリック)。");
             }
         }
     }
@@ -508,6 +530,41 @@ public final class LoungeProtectionListener implements Listener {
                 return;
             }
             blackjackManager.handleWorldInteract(player, rec, true);
+            return;
+        }
+        if (rec.type() == LoungeType.LIFE_GAME_TABLE) {
+            String zone = LifeGameTableVisuals.readZone(target);
+            if (player.isSneaking() || LifeGameTableVisuals.ZONE_SETTINGS.equals(zone)) {
+                menuGui.openForInstallation(player, rec);
+                return;
+            }
+            if (LifeGameTableVisuals.ZONE_SPINNER.equals(zone) && lifeGameManager != null) {
+                LifeGameManager.ActionResult res = lifeGameManager.handleSpinnerInteract(player, rec);
+                if (!res.ok()) {
+                    LoungeTexts.sendWarn(player, res.messageJp());
+                    return;
+                }
+                if ("SPINNING".equals(res.eventKind())) {
+                    LoungeTexts.sendSuccess(player, res.messageJp());
+                    return;
+                }
+                if ("JOINED_OPEN_UI".equals(res.eventKind())) {
+                    LoungeTexts.sendSuccess(player, res.messageJp());
+                }
+                if (lifeGameCompanionBridge != null && lifeGameCompanionBridge.openForPlayer(player, rec)) {
+                    return;
+                }
+                if (!"JOINED_OPEN_UI".equals(res.eventKind())) {
+                    LoungeTexts.sendInfo(player, "操作: /lounge lifegame <join|ready|start|spin|branch|option|status> (設定は Shift+右クリック)");
+                    menuGui.openForInstallation(player, rec);
+                }
+                return;
+            }
+            if (lifeGameCompanionBridge != null && lifeGameCompanionBridge.openForPlayer(player, rec)) {
+                return;
+            }
+            LoungeTexts.sendInfo(player, "3D フグ人生ゲーム: /lounge lifegame <join|ready|start|spin|status> で操作できます。");
+            menuGui.openForInstallation(player, rec);
             return;
         }
         if (companionBridge.shouldUseCompanionUi(player) && companionBridge.openForPlayer(player, rec)) {
@@ -586,6 +643,9 @@ public final class LoungeProtectionListener implements Listener {
         if (blackjackManager != null) {
             blackjackManager.handlePlayerJoin(player);
         }
+        if (lifeGameManager != null) {
+            lifeGameManager.handlePlayerJoin(player);
+        }
         companionBridge.handlePlayerJoin(player);
         UnifiedResourcePackService unified = null;
         try { unified = Bukkit.getServicesManager().load(UnifiedResourcePackService.class); } catch (Throwable ignored) {}
@@ -605,6 +665,9 @@ public final class LoungeProtectionListener implements Listener {
         }
         if (blackjackManager != null) {
             blackjackManager.handlePlayerQuit(playerId);
+        }
+        if (lifeGameManager != null) {
+            lifeGameManager.handlePlayerQuit(playerId, System.currentTimeMillis());
         }
         if (coinTossManager != null) {
             coinTossManager.handlePlayerQuit(playerId);

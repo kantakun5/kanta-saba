@@ -43,7 +43,8 @@ import java.util.stream.Stream;
  * and 10-generation VACUUM INTO startup backup rotation.
  */
 public final class LoungeDatabase implements AutoCloseable {
-    public static final int SCHEMA_VERSION = 2;
+    public static final int SCHEMA_VERSION = 3;
+    public static final int SCHEMA_VERSION_V2 = 2;
     public static final int SCHEMA_VERSION_V1 = 1;
     public static final int DEFAULT_BACKUP_GENERATIONS = 10;
 
@@ -750,6 +751,11 @@ public final class LoungeDatabase implements AutoCloseable {
         return runAsync(() -> recordLifeGameResult(playerUuid, playerName, won, bestAsset, netDeltaMinor, nowMs));
     }
 
+    public CompletableFuture<Void> recordLifeGameResultAsync(
+            UUID playerUuid, String playerName, boolean won, long finalNetWorth, long nowMs) {
+        return recordLifeGameResultAsync(playerUuid, playerName, won, finalNetWorth, 0L, nowMs);
+    }
+
     /** {@code PRAGMA synchronous} on this connection: 2 == FULL (never NORMAL). */
     public int synchronousMode() throws IOException {
         return inRead(conn -> {
@@ -821,8 +827,8 @@ public final class LoungeDatabase implements AutoCloseable {
                     throw new IOException("existing lounge db has uninitialized schema (user_version=0)");
                 }
                 createSchemaLatest(conn);
-            } else if (version == SCHEMA_VERSION_V1 || version == SCHEMA_VERSION) {
-                // Lossless in-place migration v1 -> v2 (idempotent CREATE IF NOT EXISTS / ADD COLUMN).
+            } else if (version == SCHEMA_VERSION_V1 || version == SCHEMA_VERSION_V2 || version == SCHEMA_VERSION) {
+                // Lossless in-place migration v1/v2 -> v3 (idempotent CREATE IF NOT EXISTS / ADD COLUMN).
                 ensureCardStatsColumns(conn);
                 ensureRouletteSchema(conn);
                 ensureBlackjackSchema(conn);
@@ -1610,10 +1616,15 @@ public final class LoungeDatabase implements AutoCloseable {
         });
     }
 
+    public void recordLifeGameResult(
+            UUID playerUuid, String playerName, boolean won, long finalNetWorth, long nowMs) throws IOException {
+        recordLifeGameResult(playerUuid, playerName, won, finalNetWorth, 0L, nowMs);
+    }
+
     public List<StatsRecord> topByLifeGameWins(int limit) throws IOException {
         int clamped = Math.max(1, Math.min(100, limit));
         return inRead(conn -> {
-            String sql = "SELECT * FROM lounge_stats WHERE lifegame_games > 0 ORDER BY lifegame_wins DESC, lifegame_games ASC LIMIT ?";
+            String sql = "SELECT * FROM lounge_stats WHERE lifegame_games > 0 ORDER BY lifegame_wins DESC, lifegame_best_asset DESC, lifegame_games ASC LIMIT ?";
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
                 ps.setInt(1, clamped);
                 try (ResultSet rs = ps.executeQuery()) {
@@ -1625,6 +1636,10 @@ public final class LoungeDatabase implements AutoCloseable {
                 }
             }
         });
+    }
+
+    public List<StatsRecord> topLifeGamePlayers(int limit) throws IOException {
+        return topByLifeGameWins(limit);
     }
 
     public List<StatsRecord> topByBlackjackWins(int limit) throws IOException {

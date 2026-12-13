@@ -14,6 +14,8 @@ import dev.fugu.lounge.db.LoungeDatabase;
 import dev.fugu.lounge.economy.LoungeClaimService;
 import dev.fugu.lounge.economy.LoungeEconomy;
 import dev.fugu.lounge.economy.WagerEscrowCoordinator;
+import dev.fugu.lounge.lifegame.LifeGameCompanionBridge;
+import dev.fugu.lounge.lifegame.LifeGameManager;
 import dev.fugu.lounge.pack.LoungeResourcePackService;
 import dev.fugu.lounge.roulette.RouletteCompanionBridge;
 import dev.fugu.lounge.roulette.RouletteManager;
@@ -50,8 +52,10 @@ public final class FuguLoungePlugin extends JavaPlugin {
     private ChinchiroCommand chinchiroCommand;
     private LoungeInstallationManager installationManager;
     private LoungeMenuGui menuGui;
+    private LifeGameManager lifeGameManager;
     private LoungeCompanionBridge companionBridge;
     private RouletteCompanionBridge rouletteCompanionBridge;
+    private LifeGameCompanionBridge lifeGameCompanionBridge;
     private LoungeCommand loungeCommand;
     private LoungeProtectionListener protectionListener;
 
@@ -98,6 +102,15 @@ public final class FuguLoungePlugin extends JavaPlugin {
             coinTossCommand = new CoinTossCommand(coinTossManager);
             chinchiroManager = new ChinchiroManager(this, loungeConfig, database, escrow);
             chinchiroCommand = new ChinchiroCommand(chinchiroManager);
+            lifeGameManager = new LifeGameManager(
+                    this,
+                    loungeConfig,
+                    escrow,
+                    participationRegistry,
+                    (uuid, name, won, netWorth, deltaMinor) ->
+                            database.recordLifeGameResultAsync(
+                                    uuid, name, won, netWorth, deltaMinor, System.currentTimeMillis()));
+            lifeGameManager.setLedger(economy.asLedger());
             billiardManager.setExternalMatchCheck(
                     id -> dartManager.isPlayerInMatch(id)
                             || cardGameManager.isPlayerInMatch(id)
@@ -105,6 +118,7 @@ public final class FuguLoungePlugin extends JavaPlugin {
                             || blackjackManager.isPlayerInMatch(id)
                             || coinTossManager.isPlayerInMatch(id)
                             || chinchiroManager.isPlayerInMatch(id)
+                            || lifeGameManager.isPlayerInMatch(id)
                             || escrow.isSettling(id)
                             || participationRegistry.isSettlementPending(id));
             dartManager.setExternalMatchCheck(
@@ -114,6 +128,7 @@ public final class FuguLoungePlugin extends JavaPlugin {
                             || blackjackManager.isPlayerInMatch(id)
                             || coinTossManager.isPlayerInMatch(id)
                             || chinchiroManager.isPlayerInMatch(id)
+                            || lifeGameManager.isPlayerInMatch(id)
                             || escrow.isSettling(id)
                             || participationRegistry.isSettlementPending(id));
             cardGameManager.setExternalMatchCheck(
@@ -123,6 +138,7 @@ public final class FuguLoungePlugin extends JavaPlugin {
                             || blackjackManager.isPlayerInMatch(id)
                             || coinTossManager.isPlayerInMatch(id)
                             || chinchiroManager.isPlayerInMatch(id)
+                            || lifeGameManager.isPlayerInMatch(id)
                             || escrow.isSettling(id)
                             || participationRegistry.isSettlementPending(id));
             rouletteManager.setExternalMatchCheck(
@@ -132,6 +148,7 @@ public final class FuguLoungePlugin extends JavaPlugin {
                             || blackjackManager.isPlayerInMatch(id)
                             || coinTossManager.isPlayerInMatch(id)
                             || chinchiroManager.isPlayerInMatch(id)
+                            || lifeGameManager.isPlayerInMatch(id)
                             || escrow.isSettling(id)
                             || participationRegistry.isSettlementPending(id));
             blackjackManager.setExternalMatchCheck(
@@ -141,6 +158,7 @@ public final class FuguLoungePlugin extends JavaPlugin {
                             || rouletteManager.isPlayerInMatch(id)
                             || coinTossManager.isPlayerInMatch(id)
                             || chinchiroManager.isPlayerInMatch(id)
+                            || lifeGameManager.isPlayerInMatch(id)
                             || escrow.isSettling(id)
                             || participationRegistry.isSettlementPending(id));
             coinTossManager.setExternalMatchCheck(
@@ -150,6 +168,7 @@ public final class FuguLoungePlugin extends JavaPlugin {
                             || rouletteManager.isPlayerInMatch(id)
                             || blackjackManager.isPlayerInMatch(id)
                             || chinchiroManager.isPlayerInMatch(id)
+                            || lifeGameManager.isPlayerInMatch(id)
                             || escrow.isSettling(id)
                             || participationRegistry.isSettlementPending(id));
             chinchiroManager.setExternalMatchCheck(
@@ -159,6 +178,17 @@ public final class FuguLoungePlugin extends JavaPlugin {
                             || rouletteManager.isPlayerInMatch(id)
                             || blackjackManager.isPlayerInMatch(id)
                             || coinTossManager.isPlayerInMatch(id)
+                            || lifeGameManager.isPlayerInMatch(id)
+                            || escrow.isSettling(id)
+                            || participationRegistry.isSettlementPending(id));
+            lifeGameManager.setExternalMatchCheck(
+                    id -> billiardManager.isPlayerInMatch(id)
+                            || dartManager.isPlayerInMatch(id)
+                            || cardGameManager.isPlayerInMatch(id)
+                            || rouletteManager.isPlayerInMatch(id)
+                            || blackjackManager.isPlayerInMatch(id)
+                            || coinTossManager.isPlayerInMatch(id)
+                            || chinchiroManager.isPlayerInMatch(id)
                             || escrow.isSettling(id)
                             || participationRegistry.isSettlementPending(id));
             installationManager = new LoungeInstallationManager(
@@ -174,17 +204,25 @@ public final class FuguLoungePlugin extends JavaPlugin {
                     this, loungeConfig, database, economy, installationManager, billiardManager, dartManager, cardGameManager, menuGui);
             rouletteCompanionBridge = new RouletteCompanionBridge(
                     this, installationManager, rouletteManager, menuGui, companionBridge);
+            lifeGameCompanionBridge = new LifeGameCompanionBridge(
+                    this, installationManager, lifeGameManager, companionBridge);
             companionBridge.setRouletteIntegration(rouletteManager, rouletteCompanionBridge);
+            companionBridge.setLifeGameIntegration(lifeGameManager, lifeGameCompanionBridge);
             companionBridge.register();
             rouletteCompanionBridge.register();
+            lifeGameCompanionBridge.register();
             protectionListener = new LoungeProtectionListener(
                     this, installationManager, billiardManager, dartManager, cardGameManager, rouletteManager, blackjackManager, menuGui, companionBridge, resourcePackService);
             protectionListener.setRouletteCompanionBridge(rouletteCompanionBridge);
+            protectionListener.setLifeGameManager(lifeGameManager);
+            protectionListener.setLifeGameCompanionBridge(lifeGameCompanionBridge);
             protectionListener.setCoinTossManager(coinTossManager);
             protectionListener.setChinchiroManager(chinchiroManager);
             loungeCommand = new LoungeCommand(
                     this, loungeConfig, database, installationManager, billiardManager, dartManager, cardGameManager, rouletteManager, blackjackManager, menuGui, companionBridge, resourcePackService);
             loungeCommand.setRouletteCompanionBridge(rouletteCompanionBridge);
+            loungeCommand.setLifeGameManager(lifeGameManager);
+            loungeCommand.setLifeGameCompanionBridge(lifeGameCompanionBridge);
             loungeCommand.setCoinTossCommand(coinTossCommand);
             loungeCommand.setChinchiroCommand(chinchiroCommand);
 
@@ -196,10 +234,14 @@ public final class FuguLoungePlugin extends JavaPlugin {
             blackjackManager.setParticipationRegistry(participationRegistry);
             coinTossManager.setParticipationRegistry(participationRegistry);
             chinchiroManager.setParticipationRegistry(participationRegistry);
+            lifeGameManager.setParticipationRegistry(participationRegistry);
             companionBridge.setParticipationRegistry(participationRegistry);
             rouletteCompanionBridge.setParticipationRegistry(participationRegistry);
+            lifeGameCompanionBridge.setParticipationRegistry(participationRegistry);
             installationManager.setParticipationRegistry(participationRegistry);
             installationManager.setClaimService(claimService);
+            installationManager.setLifeGameManager(lifeGameManager);
+            menuGui.setLifeGameManager(lifeGameManager);
             protectionListener.setEscrow(escrow);
             loungeCommand.setCoinTossManager(coinTossManager);
             loungeCommand.setChinchiroManager(chinchiroManager);
@@ -236,6 +278,7 @@ public final class FuguLoungePlugin extends JavaPlugin {
                 blackjackManager.tick();
                 coinTossManager.tick();
                 chinchiroManager.tick();
+                lifeGameManager.tick();
             }, 1L, 1L);
 
             pendingOpsTask = Bukkit.getScheduler().runTaskTimer(this, () -> {
@@ -341,6 +384,9 @@ public final class FuguLoungePlugin extends JavaPlugin {
         if (chinchiroManager != null) {
             chinchiroManager.setConfig(updated);
         }
+        if (lifeGameManager != null) {
+            lifeGameManager.setConfig(updated);
+        }
         if (installationManager != null) {
             installationManager.setConfig(updated);
         }
@@ -388,6 +434,13 @@ public final class FuguLoungePlugin extends JavaPlugin {
                 rouletteCompanionBridge.unregister();
             } catch (Exception ex) {
                 getLogger().log(Level.WARNING, "Error unregistering rouletteCompanionBridge", ex);
+            }
+        }
+        if (lifeGameCompanionBridge != null) {
+            try {
+                lifeGameCompanionBridge.unregister();
+            } catch (Exception ex) {
+                getLogger().log(Level.WARNING, "Error unregistering lifeGameCompanionBridge", ex);
             }
         }
         if (companionBridge != null) {
@@ -451,6 +504,13 @@ public final class FuguLoungePlugin extends JavaPlugin {
                 chinchiroManager.shutdown();
             } catch (Exception ex) {
                 getLogger().log(Level.WARNING, "Error shutting down chinchiroManager", ex);
+            }
+        }
+        if (lifeGameManager != null) {
+            try {
+                lifeGameManager.shutdown();
+            } catch (Exception ex) {
+                getLogger().log(Level.WARNING, "Error shutting down lifeGameManager", ex);
             }
         }
         if (resourcePackService != null) {

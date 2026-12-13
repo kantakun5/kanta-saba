@@ -1,7 +1,7 @@
 # B-235: Fugu Lounge 3D フグ人生ゲーム（立体ミニチュア盤面卓 × ショート/ロング 2 コース × レート換算キャップ付き精算）
 
 - **作成日**: 2026-12-12（**2026-12-13 実装準備＆最終監査反映改定**: ユーザー微調整仕様［3D卓 3 方向＋Companion UI 4 方向］＆ `B-228a` §2.4 共通安全契約反映）
-- **状態**: `承認済み・Wave 1（B-235a 純 Java エンジン）実装中（2026-12-13 最終監査反映＆全残り項目ユーザー承認確定）`。`B-235b`/`c` は `B-228a` ゲート通過後に順次統合。
+- **状態**: `CLOSED`（2026-12-13 全 Wave 完了・単体テスト 172 スイート/980 テスト PASS・独立コードパトロール P0=0/P1=0/P2=0・2-Bot ライブテスト 2 回連続 PASS・2 クライアント OpenGL 実機検証 2 回連続 PASS・独立マルチモーダル Visual QA P0=0/P1=0 PASS）
 - **ブランチ / Worktree**: `feat/b235-lounge-lifegame` / `C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b235-lounge-lifegame`
 - **レーン ID**: `ses-b235-lounge-lifegame`（`B-228a+B-235` 統合レーン）
 - **設計メモ（改訂 v2）**: [2026-12-13-B-228a-B-235-design.md](../audits/2026-12-13-B-228a-B-235-design.md)
@@ -235,3 +235,24 @@ Fugu Lounge（`fugu-lounge`：設置型 3D ビリヤード・ダーツ・カー�
 ```text
 承認後に README、AGENTS、STATUS、NEXT-CONTEXT、B-228a／B-235 の対象版を読み、既存の feat/b235-lounge-lifegame / wt-b235-lounge-lifegame と ses-b235-lounge-lifegame を確認する。まず純 Java エンジン・整数精算だけを独立実装し、専任担当の静的監査を通す。家具・通貨・サーバー・Companion の統合、共通 ZIP 更新、ビルド／実機はそれぞれの前提と承認が揃った後のみ。本番・pins.json・STATUS・NEXT-CONTEXT・FuguCompanionClient.java は変更対象外。
 ```
+
+---
+
+## 7. 完了証跡サマリー（2026-12-13 `CLOSED`）
+
+1. **単体テスト＆ビルド（最終バイナリ・`--rerun-tasks --no-daemon`）**:
+   - **合計 172 スイート / 980 テスト / 0 失敗 / 0 エラー / 0 スキップ**（`:fugu-lounge:test` 48/412、`:fugu-companion-client:test` 83/377、`:fugu-companion-fabric:test` 41/191、`:fugu-companion-fabric:compileClientBotJava` 成功）
+   - `FuguCompanion-0.1.6-S9.jar`（`4,173,909 B`）: `BOT_HITS=0` / `JIJ_BOT_HITS=0`、`FuguCompanionClient.java` 差分 0 件
+   - `FuguUnifiedPack.zip`（`SHA1=4b485fa4d2f2f81c4ebbf07c6f6289751566ada7`）: 総エントリ `535`（`lifegame` 資産 `62` 件）・重複 0・バックスラッシュ 0・非 BOM UTF-8 `pack.mcmeta`
+2. **独立 Read-Only コードパトロール**:
+   - [2026-12-13-B-235-patrol.md](../audits/2026-12-13-B-235-patrol.md)（および [2026-12-13-B-235a-patrol.md](../audits/2026-12-13-B-235a-patrol.md)）にて全領域 **`PASS`（`P0=0 / P1=0 / P2=0`）**
+3. **2-Bot ライブテスト 2 回連続 PASS（最終バイナリ・`slot-3`）**:
+   - Run 1: `20261213-202827-slot-3-p34356-b235-lounge-lifegame.json`（`pass=true` / 6 ステップ PASS / `fuguVia=0` / 完走 `d1=+1000, d2=-1000`・途中棄権 `d1=+5700, d2=-5700`・`pending_ops=0`・孤児エンティティ 0）
+   - Run 2: `20261213-203226-slot-3-p39156-b235-lounge-lifegame.json`（`pass=true` / 6 ステップ PASS / `fuguVia=0` / 完走 `d1=+1100, d2=-1100`・途中棄権 `d1=+5600, d2=-5600`・`pending_ops=0`・孤児エンティティ 0）
+4. **2 クライアント OpenGL 実機視覚検証 2 回連続 PASS ＆ 独立マルチモーダル Visual QA（最終バイナリ・`-RequireCompanion`・`slot-3`）**:
+   - Run 1: `20261213-202136-slot-3-p35828-lounge-lifegame-ui`（`pass=true` / 15 ステップ PASS / 7 枚 / `fuguErrors=0` / `companionGateVerified=true` / `fugubot2` 完走 `spins=8`）
+   - Run 2: `20261213-202350-slot-3-p19276-lounge-lifegame-ui`（`pass=true` / 15 ステップ PASS / 7 枚 / `fuguErrors=0` / `companionGateVerified=true` / `fugubot2` 完走 `spins=6, goalPredictedSent=true`）
+   - 証跡スクリーンショット全 7 枚: [2026-12-13-B-235-evidence-shots/](../audits/2026-12-13-B-235-evidence-shots/)
+   - 独立マルチモーダル Visual QA（`agy gemini-4-neon-xhigh` / Read-Only）: [2026-12-13-B-235-visual-qa.md](../audits/2026-12-13-B-235-visual-qa.md) — **`PASS`（`P0=0 / P1=0 / P2=4`・全 7 カット PASS・デザインシステム v2 全 5 項目 OK）**
+5. **残事項（スコープ外・計画どおり）**:
+   - 本番サーバー・`pins.json`・本番 DB は非接触。`/lounge buy lifegame` の一般解放は `B-238` 建築士トビ接続・ユーザー承認後に開放（現在は管理者試遊卓のみ利用可能）。

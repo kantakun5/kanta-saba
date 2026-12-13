@@ -43,6 +43,9 @@ import dev.fugu.lounge.db.LoungeDatabase;
 import dev.fugu.lounge.db.LoungeDatabase.InstallationRecord;
 import dev.fugu.lounge.db.LoungeDatabase.StatsRecord;
 import dev.fugu.lounge.economy.LoungeEconomy;
+import dev.fugu.lounge.lifegame.LifeGameCompanionBridge;
+import dev.fugu.lounge.lifegame.LifeGameManager;
+import dev.fugu.lounge.lifegame.engine.LifeGameModels;
 import dev.fugu.lounge.roulette.RouletteCompanionBridge;
 import dev.fugu.lounge.roulette.RouletteManager;
 import dev.fugu.lounge.roulette.RouletteManager.TableRuntime;
@@ -152,6 +155,13 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
                     this.ruleToggle2 = false;
                     this.ruleToggle3 = false;
                 }
+                case LIFE_GAME_TABLE -> {
+                    this.selectedGame = "LIFE_GAME";
+                    this.maxPlayers = 6;
+                    this.ruleToggle1 = false;
+                    this.ruleToggle2 = false;
+                    this.ruleToggle3 = false;
+                }
             }
         }
     }
@@ -168,6 +178,8 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
     private volatile RouletteManager rouletteManager;
     private volatile RouletteCompanionBridge rouletteBridge;
     private volatile BlackjackManager blackjackManager;
+    private volatile LifeGameManager lifeGameManager;
+    private volatile LifeGameCompanionBridge lifeGameBridge;
     private volatile LoungeParticipationRegistry participationRegistry;
 
     private final Set<UUID> companionPlayers = ConcurrentHashMap.newKeySet();
@@ -246,6 +258,11 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
 
     public void setBlackjackManager(BlackjackManager blackjackManager) {
         this.blackjackManager = blackjackManager;
+    }
+
+    public void setLifeGameIntegration(LifeGameManager lifeGameManager, LifeGameCompanionBridge lifeGameBridge) {
+        this.lifeGameManager = lifeGameManager;
+        this.lifeGameBridge = lifeGameBridge;
     }
 
     /**
@@ -340,6 +357,7 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
             case POKER_TABLE -> LoungeParticipationRegistry.GameKind.POKER;
             case ROULETTE_TABLE -> LoungeParticipationRegistry.GameKind.ROULETTE;
             case BLACKJACK_TABLE -> LoungeParticipationRegistry.GameKind.BLACKJACK;
+            case LIFE_GAME_TABLE -> LoungeParticipationRegistry.GameKind.LIFE_GAME;
         };
     }
 
@@ -518,6 +536,11 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
             if (rouletteManager.activeInstallIdForPlayer(playerId) != null
                     && rec.id().equals(rouletteManager.activeInstallIdForPlayer(playerId))) {
                 return rouletteBridge.openForPlayer(player, rec);
+            }
+        }
+        if (rec.type() == LoungeType.LIFE_GAME_TABLE && lifeGameBridge != null) {
+            if (lifeGameBridge.openForPlayer(player, rec)) {
+                return true;
             }
         }
 
@@ -1101,6 +1124,16 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
                 sendCloseSnapshot(player, rec.id());
                 LoungeTexts.sendInfo(player, "ブラックジャックは3Dテーブル上の席・シュー・チップトレイを直接クリックしてプレイしてください。");
             }
+            case LIFE_GAME_TABLE -> {
+                if (lifeGameManager == null || lifeGameBridge == null) {
+                    pushLauncherSnapshot(player, rec, draft, "フグ人生ゲーム機能が利用できません", "", true);
+                    return;
+                }
+                sendCloseSnapshot(player, rec.id());
+                if (!lifeGameBridge.openForPlayer(player, rec)) {
+                    LoungeTexts.sendWarn(player, "テーブルの近く(12m以内・同じワールド)から開いてください。");
+                }
+            }
         }
     }
 
@@ -1142,6 +1175,7 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
             }
             case ROULETTE_TABLE -> handleStartOrOpen(player, rec, draft);
             case BLACKJACK_TABLE -> handleStartOrOpen(player, rec, draft);
+            case LIFE_GAME_TABLE -> handleStartOrOpen(player, rec, draft);
         }
     }
 
@@ -1178,6 +1212,7 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
             }
             case ROULETTE_TABLE -> handleStartOrOpen(player, rec, draft);
             case BLACKJACK_TABLE -> handleStartOrOpen(player, rec, draft);
+            case LIFE_GAME_TABLE -> handleStartOrOpen(player, rec, draft);
         }
     }
 
@@ -1192,6 +1227,12 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
             cardGameManager.leaveOrForfeit(player, forfeit);
         } else if (rouletteManager != null && rouletteManager.isPlayerInMatch(pid)) {
             rouletteManager.unseatPlayer(player, rec.id());
+        } else if (lifeGameManager != null && lifeGameManager.isPlayerInMatch(pid)) {
+            if (forfeit) {
+                lifeGameManager.forfeitMatch(pid, rec.id(), System.currentTimeMillis());
+            } else {
+                lifeGameManager.leaveSeat(player, rec.id());
+            }
         }
         if ("TABLE".equals(wasScreen)) {
             sendCloseSnapshot(player, rec.id());
@@ -1356,6 +1397,28 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
             }
             case BLACKJACK_TABLE -> {
                 lobbySummary = "ブラックジャックテーブル — 3Dテーブル上を直接クリックしてプレイ";
+            }
+            case LIFE_GAME_TABLE -> {
+                LifeGameManager.TableRuntime lrt = lifeGameManager == null
+                        ? null
+                        : lifeGameManager.runtimeForInstall(rec.id()).orElse(null);
+                if (lrt != null && lrt.engine().getOccupiedCount() > 0) {
+                    lobbyState = lrt.state() == LifeGameManager.RuntimeState.PLAYING
+                            || lrt.state() == LifeGameManager.RuntimeState.LOCKING
+                            || lrt.state() == LifeGameManager.RuntimeState.SETTLEMENT_PENDING
+                            ? "PLAYING"
+                            : (lrt.state() == LifeGameManager.RuntimeState.SETTLED ? "IDLE" : "WAITING");
+                    lobbySummary = "着席: " + lrt.engine().getOccupiedCount() + "/6席 | "
+                            + lrt.engine().getCourse().displayName() + " | "
+                            + lrt.engine().getRateTier().displayName();
+                    viewerInMatch = lifeGameManager.isPlayerInMatch(playerId)
+                            && rec.id().equals(lifeGameManager.activeInstallIdForPlayer(playerId));
+                    for (LifeGameModels.SeatState seat : lrt.engine().getOccupiedSeats()) {
+                        lobbyPlayers.add(seat.bot() ? "[AI]" + seat.displayName() : seat.displayName());
+                    }
+                } else {
+                    lobbySummary = "3D フグ人生ゲーム卓 — 右クリックで 2〜6人ロビーを開く";
+                }
             }
         }
 
@@ -1834,7 +1897,11 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
                 new StatRow("ルーレット最高配当 / 収支", LoungeTexts.formatCoins(s.rouletteBestPayoutMinor()) + " / " + formatSignedCoins(s.rouletteNetMinor())),
                 new StatRow("ブラックジャック勝/ハンド", s.blackjackWins() + "勝 / " + s.blackjackHands() + "ハンド (BJ:" + s.blackjackNaturals() + "回)"),
                 new StatRow("コイントス勝/戦", s.cointossWins() + "勝 / " + s.cointossGames() + "戦"),
-                new StatRow("チンチロ勝/戦", s.chinchiroWins() + "勝 / " + s.chinchiroGames() + "戦"));
+                new StatRow("チンチロ勝/戦", s.chinchiroWins() + "勝 / " + s.chinchiroGames() + "戦"),
+                new StatRow("フグ人生ゲーム勝/戦", s.lifegameWins() + "勝 / " + s.lifegameGames() + "戦"),
+                new StatRow("人生ゲーム最高資産 / 収支",
+                        "$" + String.format(Locale.US, "%,d", s.lifegameBestAsset())
+                                + " / " + formatSignedCoins(s.lifegameNetMinor())));
     }
 
     private static List<StatRow> defaultEmptyStats() {
@@ -1846,7 +1913,8 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
                 new StatRow("ルーレット勝/回転", "0勝 / 0回"),
                 new StatRow("ブラックジャック勝/ハンド", "0勝 / 0ハンド (BJ:0回)"),
                 new StatRow("コイントス勝/戦", "0勝 / 0戦"),
-                new StatRow("チンチロ勝/戦", "0勝 / 0戦"));
+                new StatRow("チンチロ勝/戦", "0勝 / 0戦"),
+                new StatRow("フグ人生ゲーム勝/戦", "0勝 / 0戦"));
     }
 
     private static String formatSignedCoins(long minor) {
@@ -1883,8 +1951,12 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
         if (rouletteManager != null && installId.equals(rouletteManager.activeInstallIdForPlayer(playerId))) {
             return true;
         }
-        return blackjackManager != null
-                && installId.equals(blackjackManager.activeInstallIdForPlayer(playerId));
+        if (blackjackManager != null
+                && installId.equals(blackjackManager.activeInstallIdForPlayer(playerId))) {
+            return true;
+        }
+        return lifeGameManager != null
+                && installId.equals(lifeGameManager.activeInstallIdForPlayer(playerId));
     }
 
     private static boolean isWithinDistance(Player player, InstallationRecord rec, double maxDist) {
@@ -1995,6 +2067,10 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
             case BLACKJACK_TABLE -> {
                 draft.selectedGame = "BLACKJACK";
                 draft.maxPlayers = 5;
+            }
+            case LIFE_GAME_TABLE -> {
+                draft.selectedGame = "LIFE_GAME";
+                draft.maxPlayers = 6;
             }
         }
     }

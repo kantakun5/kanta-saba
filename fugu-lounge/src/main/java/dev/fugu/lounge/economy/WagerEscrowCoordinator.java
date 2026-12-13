@@ -30,6 +30,9 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -113,6 +116,9 @@ public final class WagerEscrowCoordinator {
     private final Set<UUID> decidedMatches = ConcurrentHashMap.newKeySet();
     private final Set<UUID> executingSettlements = ConcurrentHashMap.newKeySet();
     private final Set<UUID> lockingMatches = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> pendingRetryMatches = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> recoveringIntentMatches = ConcurrentHashMap.newKeySet();
+    private final CopyOnWriteArrayList<Consumer<UUID>> matchResolvedListeners = new CopyOnWriteArrayList<>();
     private volatile boolean shutdown;
 
     public WagerEscrowCoordinator(Ledger ledger, LoungeDatabase db) {
@@ -177,6 +183,23 @@ public final class WagerEscrowCoordinator {
         return matchId != null && (activeEscrows.containsKey(matchId) || activeGroupEscrows.containsKey(matchId));
     }
 
+    private boolean hasActiveEscrowForPlayer(UUID playerUuid) {
+        if (playerUuid == null) {
+            return false;
+        }
+        for (EscrowSession session : activeEscrows.values()) {
+            if (playerUuid.equals(session.playerA()) || playerUuid.equals(session.playerB())) {
+                return true;
+            }
+        }
+        for (GroupEscrowSession session : activeGroupEscrows.values()) {
+            if (session.players() != null && session.players().contains(playerUuid)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public boolean isSettling(UUID playerUuid) {
         if (playerUuid == null) {
             return false;
@@ -188,6 +211,25 @@ public final class WagerEscrowCoordinator {
     /** True while a lockBoth/lockGroup call for this match is still in flight. */
     public boolean isLocking(UUID matchId) {
         return matchId != null && lockingMatches.contains(matchId);
+    }
+
+    /** Registers a listener notified off-main-thread when a pending retry/rollback match fully resolves. */
+    public void addMatchResolvedListener(Consumer<UUID> listener) {
+        if (listener != null) {
+            matchResolvedListeners.add(listener);
+        }
+    }
+
+    /** Unregisters a previously registered match-resolved listener. */
+    public void removeMatchResolvedListener(Consumer<UUID> listener) {
+        if (listener != null) {
+            matchResolvedListeners.remove(listener);
+        }
+    }
+
+    /** True while this match has an unresolved retry or incomplete rollback tracked by this coordinator. */
+    public boolean isMatchPendingRetry(UUID matchId) {
+        return matchId != null && pendingRetryMatches.contains(matchId);
     }
 
     private String currency() {
@@ -467,7 +509,12 @@ public final class WagerEscrowCoordinator {
         lockingMatches.add(matchId);
         try {
             return lockGroupInternal(matchId, players, stakeMinorPerPlayer, nowMs)
-                    .whenComplete((result, ex) -> lockingMatches.remove(matchId));
+                    .whenComplete((result, ex) -> {
+                        if (ex != null || (result != null && !result.ok() && !result.rolledBackCleanly())) {
+                            pendingRetryMatches.add(matchId);
+                        }
+                        lockingMatches.remove(matchId);
+                    });
         } catch (RuntimeException ex) {
             lockingMatches.remove(matchId);
             throw ex;
@@ -593,13 +640,19 @@ public final class WagerEscrowCoordinator {
                     }));
         }
         return CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new))
-                .thenApply(ignored -> futures.stream().allMatch(future -> {
-                    try {
-                        return Boolean.TRUE.equals(future.join());
-                    } catch (RuntimeException ex) {
-                        return false;
+                .thenApply(ignored -> {
+                    boolean allClean = futures.stream().allMatch(future -> {
+                        try {
+                            return Boolean.TRUE.equals(future.join());
+                        } catch (RuntimeException ex) {
+                            return false;
+                        }
+                    });
+                    if (!allClean) {
+                        pendingRetryMatches.add(matchId);
                     }
-                }));
+                    return allClean;
+                });
     }
 
     private CompletableFuture<Boolean> persistPendingOpAsync(
@@ -775,13 +828,16 @@ public final class WagerEscrowCoordinator {
         UUID matchId = session.matchId();
         String settlementTxId = matchId + ":settlement";
         GroupPlan plan = buildGroupPlan(session, payoutsMinor, decisionPayload, nowMs);
+        AtomicBoolean planRecorded = new AtomicBoolean(false);
         return db.callAsync(() -> db.findWagerTx(settlementTxId))
                 .thenCompose(existing -> {
                     if (existing.isPresent()) {
+                        planRecorded.set(true);
                         return resumeRecordedSettlement(matchId, nowMs);
                     }
                     return db.callAsync(() -> db.saveWagerSettlementPlan(plan.tx(), plan.legs()))
                             .thenCompose(inserted -> {
+                                planRecorded.set(true);
                                 decidedMatches.add(matchId);
                                 return db.callAsync(() -> db.listWagerLegsByTx(plan.tx().txId()))
                                         .thenCompose(persisted -> executeLegs(matchId,
@@ -789,11 +845,18 @@ public final class WagerEscrowCoordinator {
                             });
                 })
                 .exceptionally(ex -> {
-                    // No (new) financial call was made by this attempt; restore the in-memory
-                    // session when the plan was never recorded, for a later retry.
-                    decidedMatches.remove(matchId);
-                    activeGroupEscrows.putIfAbsent(matchId, session);
+                    if (!planRecorded.get()) {
+                        // No (new) financial call was made by this attempt; restore the in-memory
+                        // session when the plan was never recorded, for a later retry.
+                        decidedMatches.remove(matchId);
+                        activeGroupEscrows.putIfAbsent(matchId, session);
+                    }
                     return new SettleResult(false, true);
+                })
+                .whenComplete((result, ex) -> {
+                    if (planRecorded.get() && (ex != null || result == null || !result.ok())) {
+                        pendingRetryMatches.add(matchId);
+                    }
                 });
     }
 
@@ -938,9 +1001,10 @@ public final class WagerEscrowCoordinator {
                                         return markAllHoldsTerminalAsync(current, nowMs)
                                                 .thenCompose(marked -> txTransitionAsync(
                                                         settlementTxId, WagerTxState.SETTLED, "", nowMs))
-                                                .thenApply(ignored2 -> {
+                                                .thenCompose(ignored2 -> {
                                                     decidedMatches.remove(matchId);
-                                                    return new SettleResult(true, false);
+                                                    return maybeNotifyResolvedPendingMatchAsync(matchId)
+                                                            .thenApply(ignored3 -> new SettleResult(true, false));
                                                 });
                                     }
                                     if (!current.isEmpty()) {
@@ -1108,7 +1172,8 @@ public final class WagerEscrowCoordinator {
                     WagerTxState state = txOpt.get().state();
                     if (state == WagerTxState.SETTLED) {
                         decidedMatches.remove(matchId);
-                        return CompletableFuture.completedFuture(new SettleResult(true, false));
+                        return maybeNotifyResolvedPendingMatchAsync(matchId)
+                                .thenApply(ignored -> new SettleResult(true, false));
                     }
                     if (state != WagerTxState.SETTLEMENT_DECIDED
                             && state != WagerTxState.CAPTURED
@@ -1123,9 +1188,10 @@ public final class WagerEscrowCoordinator {
                                     return markAllHoldsTerminalAsync(legs, nowMs)
                                             .thenCompose(marked -> txTransitionAsync(
                                                     txId, WagerTxState.SETTLED, "", nowMs))
-                                            .thenApply(ignored -> {
+                                            .thenCompose(ignored -> {
                                                 decidedMatches.remove(matchId);
-                                                return new SettleResult(true, false);
+                                                return maybeNotifyResolvedPendingMatchAsync(matchId)
+                                                        .thenApply(ignored2 -> new SettleResult(true, false));
                                             });
                                 }
                                 Set<UUID> legPlayers = new LinkedHashSet<>();
@@ -1500,6 +1566,7 @@ public final class WagerEscrowCoordinator {
         if (allConfirmed) {
             db.completeStartupRecovery();
         }
+        checkAndNotifyResolvedPendingMatches();
         return new StartupRecoveryReport(
                 players.size(), released, quarantined, resumed, pending, db.isAcceptingFinancialOps());
     }
@@ -1729,6 +1796,11 @@ public final class WagerEscrowCoordinator {
                                 });
                                 return new SettleResult(!queued, queued);
                             });
+                })
+                .whenComplete((result, ex) -> {
+                    if (ex != null || result == null || !result.ok()) {
+                        pendingRetryMatches.add(matchId);
+                    }
                 });
     }
 
@@ -1860,9 +1932,135 @@ public final class WagerEscrowCoordinator {
                 }
             }
         } catch (IOException ex) {
+            checkAndNotifyResolvedPendingMatches();
             return resolved;
         }
+        resolved += recoverPendingIntentHoldTxs(nowMs);
+        checkAndNotifyResolvedPendingMatches();
         return resolved;
+    }
+
+    private int recoverPendingIntentHoldTxs(long nowMs) {
+        if (pendingRetryMatches.isEmpty()) {
+            return 0;
+        }
+        int resolved = 0;
+        Map<UUID, List<WagerTxRecord>> intentsByMatch = new LinkedHashMap<>();
+        try {
+            for (WagerTxRecord tx : db.listOpenWagerTx()) {
+                if (!"HOLD".equals(tx.kind()) || tx.state() != WagerTxState.INTENT || tx.nextRetryMs() > nowMs) {
+                    continue;
+                }
+                UUID matchId = tx.matchId();
+                if (!pendingRetryMatches.contains(matchId)
+                        || lockingMatches.contains(matchId)
+                        || hasActiveEscrow(matchId)
+                        || executingSettlements.contains(matchId)
+                        || hasRecordedDecisionSync(matchId)) {
+                    continue;
+                }
+                intentsByMatch.computeIfAbsent(matchId, ignored -> new ArrayList<>()).add(tx);
+            }
+        } catch (IOException ex) {
+            return 0;
+        }
+        for (Map.Entry<UUID, List<WagerTxRecord>> entry : intentsByMatch.entrySet()) {
+            UUID matchId = entry.getKey();
+            if (!recoveringIntentMatches.add(matchId)) {
+                continue;
+            }
+            try {
+                if (lockingMatches.contains(matchId)
+                        || hasActiveEscrow(matchId)
+                        || executingSettlements.contains(matchId)
+                        || hasRecordedDecisionAsync(matchId).join()) {
+                    continue;
+                }
+                for (WagerTxRecord tx : entry.getValue()) {
+                    if (recoverSingleIntentHoldTx(tx, nowMs)) {
+                        resolved++;
+                    }
+                }
+            } finally {
+                recoveringIntentMatches.remove(matchId);
+            }
+        }
+        return resolved;
+    }
+
+    private boolean recoverSingleIntentHoldTx(WagerTxRecord tx, long nowMs) {
+        String step = "recover-intent-" + (tx.holdStep().isBlank() ? tx.txId() : tx.holdStep());
+        if (!tx.holdOpId().isBlank()) {
+            try {
+                HoldLookup lookup = ledger.holdStatus(tx.holdOpId()).join();
+                if (lookup == HoldLookup.RELEASED || lookup == HoldLookup.NOT_FOUND) {
+                    return db.transitionWagerTxState(tx.txId(), WagerTxState.RELEASED, tx.holdOpId(), nowMs);
+                }
+                if (lookup == HoldLookup.HELD) {
+                    if (Boolean.TRUE.equals(releaseHoldTx(tx.matchId(), step, tx.txId(), tx.holdOpId(), nowMs).join())) {
+                        return true;
+                    }
+                }
+            } catch (RuntimeException | IOException ignored) {
+            }
+            bumpTxSyncQuietly(tx, nowMs);
+            return false;
+        }
+        if (!lockingMatches.isEmpty()
+                || hasActiveEscrowForPlayer(tx.playerUuid())
+                || isSettling(tx.playerUuid())) {
+            bumpTxSyncQuietly(tx, nowMs);
+            return false;
+        }
+        try {
+            OpenHoldsQueryResult query = ledger.queryOpenHolds(tx.playerUuid(), "lounge").join();
+            if (!(query instanceof OpenHoldsQueryResult.Confirmed confirmed)) {
+                bumpTxSyncQuietly(tx, nowMs);
+                return false;
+            }
+            List<OpenHoldInfo> matches = new ArrayList<>();
+            for (OpenHoldInfo hold : confirmed.holds()) {
+                if (hold == null || hold.operationId() == null || hold.operationId().isBlank()) {
+                    continue;
+                }
+                if (!tx.playerUuid().equals(hold.buyer())
+                        || !tx.opponentUuid().equals(hold.seller())
+                        || tx.amountMinor() != hold.amountMinor()) {
+                    continue;
+                }
+                if (db.findWagerTxByHoldOpId(hold.operationId()).isEmpty()) {
+                    matches.add(hold);
+                }
+            }
+            if (!lockingMatches.isEmpty()
+                    || hasActiveEscrowForPlayer(tx.playerUuid())
+                    || isSettling(tx.playerUuid())
+                    || matches.size() > 1) {
+                bumpTxSyncQuietly(tx, nowMs);
+                return false;
+            }
+            if (matches.isEmpty()) {
+                return db.transitionWagerTxState(tx.txId(), WagerTxState.RELEASED, "", nowMs);
+            }
+            String holdId = matches.get(0).operationId();
+            if (!db.transitionWagerTxState(tx.txId(), WagerTxState.RELEASE_PENDING, holdId, nowMs)) {
+                return false;
+            }
+            if (Boolean.TRUE.equals(releaseHoldTx(tx.matchId(), step, tx.txId(), holdId, nowMs).join())) {
+                return true;
+            }
+        } catch (RuntimeException | IOException ignored) {
+        }
+        bumpTxSyncQuietly(tx, nowMs);
+        return false;
+    }
+
+    private void bumpTxSyncQuietly(WagerTxRecord tx, long nowMs) {
+        try {
+            int attempts = tx.attempts() + 1;
+            db.bumpWagerTxRetry(tx.txId(), attempts, nowMs + legBackoffMs(attempts), nowMs);
+        } catch (IOException ignored) {
+        }
     }
 
     private boolean hasRecordedDecisionSync(UUID matchId) {
@@ -1873,6 +2071,9 @@ public final class WagerEscrowCoordinator {
     private void markLegForLegacyOp(PendingOpRecord op, long nowMs) {
         try {
             UUID matchId = parseOpMatchId(op);
+            if (op.kind() == PendingOpKind.RELEASE_HOLD) {
+                markReleasedHoldTxsSync(op, matchId, nowMs);
+            }
             String settlementTxId = matchId + ":settlement";
             if (db.findWagerTx(settlementTxId).isEmpty()) {
                 return;
@@ -1896,6 +2097,35 @@ public final class WagerEscrowCoordinator {
                 decidedMatches.remove(matchId);
             }
         } catch (IOException ignored) {
+        }
+    }
+
+    private void markReleasedHoldTxsSync(PendingOpRecord op, UUID matchId, long nowMs) throws IOException {
+        if (op.holdOpId() != null && !op.holdOpId().isBlank()) {
+            Optional<WagerTxRecord> byHold = db.findWagerTxByHoldOpId(op.holdOpId());
+            if (byHold.isPresent()) {
+                WagerTxRecord tx = byHold.get();
+                if (matchId.equals(tx.matchId())
+                        && "HOLD".equals(tx.kind()) && !tx.state().isTerminal()
+                        && (tx.state() == WagerTxState.HELD
+                                || tx.state() == WagerTxState.RELEASE_PENDING
+                                || tx.state() == WagerTxState.INTENT)) {
+                    db.transitionWagerTxState(tx.txId(), WagerTxState.RELEASED, op.holdOpId(), nowMs);
+                }
+            }
+        }
+        for (WagerTxRecord tx : db.listWagerTxByMatch(matchId)) {
+            if (!"HOLD".equals(tx.kind()) || !op.playerUuid().equals(tx.playerUuid())) {
+                continue;
+            }
+            if (tx.state() != WagerTxState.HELD
+                    && tx.state() != WagerTxState.RELEASE_PENDING
+                    && tx.state() != WagerTxState.INTENT) {
+                continue;
+            }
+            if (op.holdOpId().isBlank() || tx.holdOpId().isBlank() || op.holdOpId().equals(tx.holdOpId())) {
+                db.transitionWagerTxState(tx.txId(), WagerTxState.RELEASED, op.holdOpId(), nowMs);
+            }
         }
     }
 
@@ -2043,7 +2273,94 @@ public final class WagerEscrowCoordinator {
             }
         }
         resolved += retryDueWagerSettlements(nowMs);
+        checkAndNotifyResolvedPendingMatches();
         return resolved;
+    }
+
+    private CompletableFuture<Void> maybeNotifyResolvedPendingMatchAsync(UUID matchId) {
+        if (matchId == null || !pendingRetryMatches.contains(matchId)) {
+            return CompletableFuture.completedFuture(null);
+        }
+        return db.<Void>callAsync(() -> {
+            if (isMatchFullyResolvedInDb(matchId)) {
+                if (pendingRetryMatches.remove(matchId)) {
+                    notifyMatchResolved(matchId);
+                }
+            }
+            return null;
+        }).exceptionally(ex -> null);
+    }
+
+    private void checkAndNotifyResolvedPendingMatches() {
+        if (pendingRetryMatches.isEmpty()) {
+            return;
+        }
+        List<UUID> snapshot = new ArrayList<>(pendingRetryMatches);
+        Set<UUID> matchesWithPendingOps;
+        try {
+            matchesWithPendingOps = new HashSet<>();
+            for (PendingOpRecord op : db.listAllPendingOps()) {
+                matchesWithPendingOps.add(parseOpMatchId(op));
+            }
+        } catch (IOException ex) {
+            return;
+        }
+        for (UUID matchId : snapshot) {
+            if (matchesWithPendingOps.contains(matchId)) {
+                continue;
+            }
+            if (isMatchFullyResolvedInDbWithoutPendingOps(matchId)) {
+                if (pendingRetryMatches.remove(matchId)) {
+                    notifyMatchResolved(matchId);
+                }
+            }
+        }
+    }
+
+    private boolean isMatchFullyResolvedInDb(UUID matchId) {
+        try {
+            for (PendingOpRecord op : db.listAllPendingOps()) {
+                if (matchId.equals(parseOpMatchId(op))) {
+                    return false;
+                }
+            }
+        } catch (IOException ex) {
+            return false;
+        }
+        return isMatchFullyResolvedInDbWithoutPendingOps(matchId);
+    }
+
+    private boolean isMatchFullyResolvedInDbWithoutPendingOps(UUID matchId) {
+        if (matchId == null
+                || hasActiveEscrow(matchId)
+                || lockingMatches.contains(matchId)
+                || executingSettlements.contains(matchId)) {
+            return false;
+        }
+        try {
+            for (WagerTxRecord tx : db.listWagerTxByMatch(matchId)) {
+                if (!tx.state().isTerminal()) {
+                    return false;
+                }
+            }
+            for (WagerLegRecord leg : db.listWagerLegsByMatch(matchId)) {
+                if (!leg.state().isTerminal()) {
+                    return false;
+                }
+            }
+            return true;
+        } catch (IOException ex) {
+            return false;
+        }
+    }
+
+    private void notifyMatchResolved(UUID matchId) {
+        for (Consumer<UUID> listener : matchResolvedListeners) {
+            try {
+                listener.accept(matchId);
+            } catch (RuntimeException ignored) {
+            }
+        }
     }
 
     private <T> CompletableFuture<T> withSettlingPlayer(

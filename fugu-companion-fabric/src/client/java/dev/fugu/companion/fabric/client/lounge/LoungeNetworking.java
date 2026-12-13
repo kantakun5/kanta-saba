@@ -1,5 +1,9 @@
 package dev.fugu.companion.fabric.client.lounge;
 
+import dev.fugu.companion.client.lounge.LifeGameAction;
+import dev.fugu.companion.client.lounge.LifeGameClientState;
+import dev.fugu.companion.client.lounge.LifeGameProtocolCodec;
+import dev.fugu.companion.client.lounge.LifeGameSnapshot;
 import dev.fugu.companion.client.lounge.LoungeAction;
 import dev.fugu.companion.client.lounge.LoungeClientState;
 import dev.fugu.companion.client.lounge.LoungeDismissedScreens;
@@ -43,6 +47,10 @@ public final class LoungeNetworking {
             Identifier.fromNamespaceAndPath("fugu", "lounge_roulette_s2c");
     public static final Identifier LOUNGE_ROULETTE_C2S_CHANNEL =
             Identifier.fromNamespaceAndPath("fugu", "lounge_roulette_c2s");
+    public static final Identifier LOUNGE_LIFE_S2C_CHANNEL =
+            Identifier.fromNamespaceAndPath("fugu", "lounge_life_s2c");
+    public static final Identifier LOUNGE_LIFE_C2S_CHANNEL =
+            Identifier.fromNamespaceAndPath("fugu", "lounge_life_c2s");
 
     /** Locally closed screens remembered to suppress delayed non-OPEN snapshot re-popups. */
     private static final LoungeDismissedScreens DISMISSED_SCREENS = new LoungeDismissedScreens();
@@ -74,6 +82,10 @@ public final class LoungeNetworking {
                 .register(RouletteSnapshotPayload.TYPE, RouletteSnapshotPayload.STREAM_CODEC);
         PayloadTypeRegistry.serverboundPlay()
                 .register(RouletteActionPayload.TYPE, RouletteActionPayload.STREAM_CODEC);
+        PayloadTypeRegistry.clientboundPlay()
+                .register(LifeGameSnapshotPayload.TYPE, LifeGameSnapshotPayload.STREAM_CODEC);
+        PayloadTypeRegistry.serverboundPlay()
+                .register(LifeGameActionPayload.TYPE, LifeGameActionPayload.STREAM_CODEC);
 
         ClientPlayNetworking.registerGlobalReceiver(
                 LoungeSnapshotPayload.TYPE,
@@ -107,6 +119,22 @@ public final class LoungeNetworking {
                                             }
                                         }));
 
+        ClientPlayNetworking.registerGlobalReceiver(
+                LifeGameSnapshotPayload.TYPE,
+                (payload, context) ->
+                        context.client()
+                                .execute(
+                                        () -> {
+                                            try {
+                                                LifeGameSnapshot snap =
+                                                        LifeGameClientState.get()
+                                                                .onSnapshotBytes(payload.data());
+                                                handleLifeGameSnapshot(context.client(), snap);
+                                            } catch (Exception ex) {
+                                                LOG.debug("lounge_life_s2c decode failed", ex);
+                                            }
+                                        }));
+
         ClientPlayConnectionEvents.DISCONNECT.register(
                 (handler, client) -> {
                     if (client != null) {
@@ -119,11 +147,13 @@ public final class LoungeNetworking {
                 (client, level) -> clearLoungeOnLeave(client));
 
         LOG.info(
-                "Lounge channels: {}, {}, {}, {}",
+                "Lounge channels: {}, {}, {}, {}, {}, {}",
                 LOUNGE_S2C_CHANNEL,
                 LOUNGE_C2S_CHANNEL,
                 LOUNGE_ROULETTE_S2C_CHANNEL,
-                LOUNGE_ROULETTE_C2S_CHANNEL);
+                LOUNGE_ROULETTE_C2S_CHANNEL,
+                LOUNGE_LIFE_S2C_CHANNEL,
+                LOUNGE_LIFE_C2S_CHANNEL);
     }
 
     /**
@@ -138,7 +168,8 @@ public final class LoungeNetworking {
             LoungeScreenCloseGuard.markAllServerClosed(closeGuardsOf(active));
             if (active instanceof FuguLoungeScreen
                     || active instanceof FuguCardTableScreen
-                    || active instanceof FuguRouletteScreen) {
+                    || active instanceof FuguRouletteScreen
+                    || active instanceof FuguLifeGameScreen) {
                 client.gui.setScreen(null);
             }
         }
@@ -147,6 +178,7 @@ public final class LoungeNetworking {
     private static void clearLoungeStates() {
         LoungeClientState.get().clear();
         RouletteClientState.get().clear();
+        LifeGameClientState.get().clear();
         DISMISSED_SCREENS.clear();
     }
 
@@ -158,6 +190,9 @@ public final class LoungeNetworking {
             return List.of(screen.closeGuard());
         }
         if (active instanceof FuguRouletteScreen screen) {
+            return List.of(screen.closeGuard());
+        }
+        if (active instanceof FuguLifeGameScreen screen) {
             return List.of(screen.closeGuard());
         }
         return List.of();
@@ -196,6 +231,10 @@ public final class LoungeNetworking {
                 client.gui.setScreen(new FuguLoungeScreen(null));
             } else if (active instanceof FuguRouletteScreen rouletteScreen) {
                 rouletteScreen.markServerClosed();
+                DISMISSED_SCREENS.clearDismissedFor(kind, snap.installId());
+                client.gui.setScreen(new FuguLoungeScreen(null));
+            } else if (active instanceof FuguLifeGameScreen) {
+                // Do NOT call markServerClosed(): let removed() emit CLOSE_UI cleanly.
                 DISMISSED_SCREENS.clearDismissedFor(kind, snap.installId());
                 client.gui.setScreen(new FuguLoungeScreen(null));
             } else if (canAutoOpenOver(active)
@@ -250,6 +289,44 @@ public final class LoungeNetworking {
                 && !DISMISSED_SCREENS.shouldSuppressAutoOpen("ROULETTE", snap.installId(), snap.lastEventKind())) {
             DISMISSED_SCREENS.clearDismissedFor("ROULETTE", snap.installId());
             client.gui.setScreen(new FuguRouletteScreen(null));
+        }
+    }
+
+    static boolean shouldOpenLifeGameScreen(Screen active, LifeGameSnapshot snap) {
+        if (snap == null || !snap.open() || active instanceof FuguLifeGameScreen) {
+            return false;
+        }
+        return (canAutoOpenOver(active) || active instanceof FuguLoungeScreen)
+                && LifeGameClientState.shouldAutoOpenLifeGame(snap.lastEventKind())
+                && !DISMISSED_SCREENS.shouldSuppressAutoOpen(
+                        "LIFE_GAME", snap.installId(), snap.lastEventKind());
+    }
+
+    private static void handleLifeGameSnapshot(Minecraft client, LifeGameSnapshot snap) {
+        if (client == null || snap == null) {
+            return;
+        }
+        Screen active = client.gui.screen();
+        if (!snap.open()) {
+            if (active instanceof FuguLifeGameScreen lifeScreen) {
+                String curId = lifeScreen.currentSnapshot().installId();
+                if (snap.installId().isEmpty() || snap.installId().equals(curId)) {
+                    lifeScreen.markServerClosed();
+                    client.gui.setScreen(null);
+                }
+            }
+            return;
+        }
+
+        if (active instanceof FuguLifeGameScreen lifeScreen) {
+            lifeScreen.onSnapshotUpdated(snap);
+            DISMISSED_SCREENS.clearDismissedFor("LIFE_GAME", snap.installId());
+        } else if (shouldOpenLifeGameScreen(active, snap)) {
+            if (active instanceof FuguLoungeScreen loungeScreen) {
+                loungeScreen.markServerClosed();
+            }
+            DISMISSED_SCREENS.clearDismissedFor("LIFE_GAME", snap.installId());
+            client.gui.setScreen(new FuguLifeGameScreen(null));
         }
     }
 
@@ -330,6 +407,77 @@ public final class LoungeNetworking {
         }
     }
 
+    public static boolean canSendLifeGame() {
+        Minecraft client = Minecraft.getInstance();
+        return client != null
+                && client.getConnection() != null
+                && ClientPlayNetworking.canSend(LifeGameActionPayload.TYPE);
+    }
+
+    public static boolean sendLifeGameAction(LifeGameAction action) {
+        if (action == null || !action.isValid()) {
+            LOG.debug("Rejecting invalid lounge_life_c2s action: {}", action);
+            return false;
+        }
+        if (!canSendLifeGame()) {
+            LOG.debug("lounge_life_c2s not sendable yet; dropping {}", action);
+            return false;
+        }
+        try {
+            byte[] encoded = LifeGameProtocolCodec.encodeActionC2S(action);
+            ClientPlayNetworking.send(new LifeGameActionPayload(encoded));
+            if (action.actionId() == LifeGameAction.ACT_CLOSE_UI) {
+                LifeGameSnapshot state = LifeGameClientState.get().current();
+                String install = action.installId().isEmpty()
+                        ? (state == null ? "" : state.installId())
+                        : action.installId();
+                DISMISSED_SCREENS.recordLocalCloseIfCurrent(
+                        "LIFE_GAME",
+                        install,
+                        action.screenGeneration(),
+                        state != null && state.open(),
+                        state == null ? "" : state.installId(),
+                        state == null ? 0L : state.statusBannerSeq());
+            }
+            return true;
+        } catch (Exception ex) {
+            LOG.debug("lounge_life_c2s send failed: {}", action, ex);
+            return false;
+        }
+    }
+
+    public record LifeGameSnapshotPayload(byte[] data) implements CustomPacketPayload {
+        public static final CustomPacketPayload.Type<LifeGameSnapshotPayload> TYPE =
+                new CustomPacketPayload.Type<>(LOUNGE_LIFE_S2C_CHANNEL);
+
+        public static final StreamCodec<FriendlyByteBuf, LifeGameSnapshotPayload> STREAM_CODEC =
+                StreamCodec.of(
+                        (buf, payload) -> buf.writeBytes(payload.data()),
+                        buf -> new LifeGameSnapshotPayload(
+                                readLifeGameRemainder(buf, LifeGameProtocolCodec.MAX_S2C_BYTES)));
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    public record LifeGameActionPayload(byte[] data) implements CustomPacketPayload {
+        public static final CustomPacketPayload.Type<LifeGameActionPayload> TYPE =
+                new CustomPacketPayload.Type<>(LOUNGE_LIFE_C2S_CHANNEL);
+
+        public static final StreamCodec<FriendlyByteBuf, LifeGameActionPayload> STREAM_CODEC =
+                StreamCodec.of(
+                        (buf, payload) -> buf.writeBytes(payload.data()),
+                        buf -> new LifeGameActionPayload(
+                                readLifeGameRemainder(buf, LifeGameProtocolCodec.MAX_C2S_BYTES)));
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
     public record RouletteSnapshotPayload(byte[] data) implements CustomPacketPayload {
         public static final CustomPacketPayload.Type<RouletteSnapshotPayload> TYPE =
                 new CustomPacketPayload.Type<>(LOUNGE_ROULETTE_S2C_CHANNEL);
@@ -402,6 +550,23 @@ public final class LoungeNetworking {
                 buf.skipBytes(readableBytes);
             }
             LOG.debug("Rejecting oversized lounge payload: {} bytes", readableBytes);
+            return new byte[0];
+        }
+        byte[] out = new byte[readableBytes];
+        buf.readBytes(out);
+        return out;
+    }
+
+    private static byte[] readLifeGameRemainder(FriendlyByteBuf buf, int maxBytes) {
+        int readableBytes = buf.readableBytes();
+        if (readableBytes < 0 || readableBytes > maxBytes) {
+            if (readableBytes > 0) {
+                buf.skipBytes(readableBytes);
+            }
+            LOG.debug(
+                    "Rejecting oversized lounge_life payload: {} bytes (max={})",
+                    readableBytes,
+                    maxBytes);
             return new byte[0];
         }
         byte[] out = new byte[readableBytes];
