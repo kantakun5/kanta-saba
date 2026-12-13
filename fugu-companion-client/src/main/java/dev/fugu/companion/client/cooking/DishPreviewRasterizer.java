@@ -7,18 +7,23 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * Pure Java software 3D preview: perspective projection with a Z-buffer, warm lantern
- * direction light, a soft ground-contact shadow ellipse and distance-sorted translucent
- * blending. Renders a 128x128 preview in roughly 1-3 ms.
+ * Pure Java software 3D preview: 2x2 supersampled perspective projection with a Z-buffer,
+ * neutral studio lighting with subtle specular gloss, auto-fit framing to prevent edge clipping,
+ * a soft ground-contact shadow ellipse and distance-sorted translucent blending.
  */
 public final class DishPreviewRasterizer {
 
     public static final int DEFAULT_SIZE = 128;
+    public static final int MAX_RENDER_DIM = 2048;
+    public static final long MAX_RENDER_PIXELS = 2_097_152L;
 
     private static final double CAMERA_DIST = 3.0;
     private static final double LIGHT_X = -0.45;
     private static final double LIGHT_Y = 0.75;
     private static final double LIGHT_Z = 0.55;
+    private static final double Y_CENTER_OFFSET = 0.22;
+    private static final double AUTO_FIT_MARGIN = 0.04;
+    private static final double MIN_AUTO_FIT_SCALE = 0.62;
 
     private DishPreviewRasterizer() {}
 
@@ -31,12 +36,15 @@ public final class DishPreviewRasterizer {
     }
 
     public static int[] render(DishMesh mesh, int width, int height, float yawDeg, float pitchDeg) {
-        if (width <= 0 || height <= 0) {
+        if (width <= 0
+                || height <= 0
+                || width > MAX_RENDER_DIM
+                || height > MAX_RENDER_DIM
+                || (long) width * (long) height > MAX_RENDER_PIXELS) {
             return new int[0];
         }
-        int[] pixels = new int[width * height]; // transparent background
         if (mesh == null || mesh.isEmpty()) {
-            return pixels;
+            return new int[width * height]; // transparent background
         }
         float yaw = Float.isFinite(yawDeg) ? yawDeg : 0f;
         float pitch = Float.isFinite(pitchDeg) ? pitchDeg : 0f;
@@ -47,31 +55,117 @@ public final class DishPreviewRasterizer {
         double cosPitch = Math.cos(pitchRad);
         double sinPitch = Math.sin(pitchRad);
 
-        double scale0 = Math.min(width, height) * 0.74;
-        double centerX = width * 0.5;
-        double centerY = height * 0.52;
+        int ssW = width * 2;
+        int ssH = height * 2;
+        int[] ssPixels = new int[ssW * ssH];
 
-        drawGroundShadow(pixels, width, height, centerX, centerY, scale0, cosPitch);
+        double baseScale = Math.min(ssW, ssH) * 0.74;
+        double baseCenterX = ssW * 0.5;
+        double baseCenterY = ssH * 0.52;
+        Framing framing = computeFraming(
+                mesh, cosYaw, sinYaw, cosPitch, sinPitch, ssW, ssH, baseCenterX, baseCenterY, baseScale);
 
-        float[] zBuffer = new float[width * height];
+        drawGroundShadow(ssPixels, ssW, ssH, framing.centerX(), framing.centerY(), framing.scale(), cosPitch);
+
+        float[] zBuffer = new float[ssW * ssH];
         java.util.Arrays.fill(zBuffer, Float.POSITIVE_INFINITY);
 
         // Per-quad pixel stamps: a pixel covered by both triangles of one quad (the
         // shared diagonal) must be blended at most once per quad.
-        int[] quadStamp = new int[width * height];
+        int[] quadStamp = new int[ssW * ssH];
         int stampSeq = 0;
 
-        List<Prepared> opaque = prepare(mesh.opaque(), cosYaw, sinYaw, cosPitch, sinPitch, centerX, centerY, scale0);
+        List<Prepared> opaque = prepare(
+                mesh.opaque(), cosYaw, sinYaw, cosPitch, sinPitch, framing.centerX(), framing.centerY(), framing.scale());
         for (Prepared q : opaque) {
-            rasterize(pixels, zBuffer, width, height, q, false, quadStamp, ++stampSeq);
+            rasterize(ssPixels, zBuffer, ssW, ssH, q, false, quadStamp, ++stampSeq);
         }
 
-        List<Prepared> translucent = prepare(mesh.translucent(), cosYaw, sinYaw, cosPitch, sinPitch, centerX, centerY, scale0);
+        List<Prepared> translucent = prepare(
+                mesh.translucent(), cosYaw, sinYaw, cosPitch, sinPitch, framing.centerX(), framing.centerY(), framing.scale());
         translucent.sort(Comparator.comparingDouble((Prepared q) -> q.avgDepth).reversed());
         for (Prepared q : translucent) {
-            rasterize(pixels, zBuffer, width, height, q, true, quadStamp, ++stampSeq);
+            rasterize(ssPixels, zBuffer, ssW, ssH, q, true, quadStamp, ++stampSeq);
         }
-        return pixels;
+        return downsample2x2(ssPixels, ssW, width, height);
+    }
+
+    private record Framing(double centerX, double centerY, double scale) {}
+
+    private static Framing computeFraming(
+            DishMesh mesh,
+            double cosYaw, double sinYaw, double cosPitch, double sinPitch,
+            int ssW, int ssH, double baseCenterX, double baseCenterY, double baseScale) {
+        double minPx = Double.POSITIVE_INFINITY;
+        double maxPx = Double.NEGATIVE_INFINITY;
+        double minPy = Double.POSITIVE_INFINITY;
+        double maxPy = Double.NEGATIVE_INFINITY;
+        for (int pass = 0; pass < 2; pass++) {
+            List<BakedQuad> list = pass == 0 ? mesh.opaque() : mesh.translucent();
+            for (BakedQuad q : list) {
+                if (q == null || q.isDegenerate()) {
+                    continue;
+                }
+                double[] xs = {q.x0(), q.x1(), q.x2(), q.x3()};
+                double[] ys = {q.y0() - Y_CENTER_OFFSET, q.y1() - Y_CENTER_OFFSET, q.y2() - Y_CENTER_OFFSET, q.y3() - Y_CENTER_OFFSET};
+                double[] zs = {q.z0(), q.z1(), q.z2(), q.z3()};
+                for (int i = 0; i < 4; i++) {
+                    double vx = xs[i], vy = ys[i], vz = zs[i];
+                    if (!Double.isFinite(vx) || !Double.isFinite(vy) || !Double.isFinite(vz)) {
+                        continue;
+                    }
+                    double rx = vx * cosYaw + vz * sinYaw;
+                    double rz = -vx * sinYaw + vz * cosYaw;
+                    double ry = vy * cosPitch - rz * sinPitch;
+                    double rz2 = vy * sinPitch + rz * cosPitch;
+                    double persp = CAMERA_DIST / Math.max(0.35, CAMERA_DIST - rz2);
+                    double px = baseCenterX + rx * baseScale * persp;
+                    double py = baseCenterY - ry * baseScale * persp;
+                    if (px < minPx) minPx = px;
+                    if (px > maxPx) maxPx = px;
+                    if (py < minPy) minPy = py;
+                    if (py > maxPy) maxPy = py;
+                }
+            }
+        }
+        if (!Double.isFinite(minPx)) {
+            return new Framing(baseCenterX, baseCenterY, baseScale);
+        }
+        double marginX = ssW * AUTO_FIT_MARGIN;
+        double marginY = ssH * AUTO_FIT_MARGIN;
+        if (minPx >= marginX && maxPx <= ssW - marginX && minPy >= marginY && maxPy <= ssH - marginY) {
+            return new Framing(baseCenterX, baseCenterY, baseScale);
+        }
+        double spanW = Math.max(1e-3, maxPx - minPx);
+        double spanH = Math.max(1e-3, maxPy - minPy);
+        double availW = Math.max(1.0, ssW - 2.0 * marginX);
+        double availH = Math.max(1.0, ssH - 2.0 * marginY);
+        double fit = Math.max(MIN_AUTO_FIT_SCALE, Math.min(1.0, Math.min(availW / spanW, availH / spanH)));
+        double sMinX = baseCenterX + (minPx - baseCenterX) * fit;
+        double sMaxX = baseCenterX + (maxPx - baseCenterX) * fit;
+        double sMinY = baseCenterY + (minPy - baseCenterY) * fit;
+        double sMaxY = baseCenterY + (maxPy - baseCenterY) * fit;
+        double shiftX = 0.0;
+        if (sMaxX - sMinX <= availW) {
+            if (sMinX < marginX) {
+                shiftX = marginX - sMinX;
+            } else if (sMaxX > ssW - marginX) {
+                shiftX = (ssW - marginX) - sMaxX;
+            }
+        } else {
+            shiftX = ssW * 0.5 - (sMinX + sMaxX) * 0.5;
+        }
+        double shiftY = 0.0;
+        if (sMaxY - sMinY <= availH) {
+            if (sMinY < marginY) {
+                shiftY = marginY - sMinY;
+            } else if (sMaxY > ssH - marginY) {
+                shiftY = (ssH - marginY) - sMaxY;
+            }
+        } else {
+            shiftY = ssH * 0.52 - (sMinY + sMaxY) * 0.5;
+        }
+        return new Framing(baseCenterX + shiftX, baseCenterY + shiftY, baseScale * fit);
     }
 
     public static int countVisiblePixels(int[] pixels) {
@@ -136,11 +230,16 @@ public final class DishPreviewRasterizer {
         double lx = LIGHT_X / lightLen;
         double ly = LIGHT_Y / lightLen;
         double lz = LIGHT_Z / lightLen;
+        // Half-vector between normalized light L and camera view V = (0, 0, 1).
+        double hLen = Math.sqrt(lx * lx + ly * ly + (lz + 1.0) * (lz + 1.0));
+        double hx = lx / hLen;
+        double hy = ly / hLen;
+        double hz = (lz + 1.0) / hLen;
         for (BakedQuad q : quads) {
             if (q == null || q.isDegenerate()) {
                 continue;
             }
-            // Rotate normal (yaw about Y, then pitch about X) for two-sided lantern lighting.
+            // Rotate normal (yaw about Y, then pitch about X) for two-sided studio lighting.
             double nx = q.nx() * cosYaw + q.nz() * sinYaw;
             double nz = -q.nx() * sinYaw + q.nz() * cosYaw;
             double ny = q.ny() * cosPitch - nz * sinPitch;
@@ -153,11 +252,16 @@ public final class DishPreviewRasterizer {
                 snx = -snx; sny = -sny; snz = -snz;
             }
             double diffuse = Math.max(0.0, snx * lx + sny * ly + snz * lz);
-            double factor = 0.55 + 0.45 * diffuse;
-            int shaded = warmShade(q.argb(), factor);
+            double factor = 0.80 + 0.24 * diffuse;
+            double ndoth = Math.max(0.0, snx * hx + sny * hy + snz * hz);
+            double h2 = ndoth * ndoth;
+            double h4 = h2 * h2;
+            double h8 = h4 * h4;
+            double spec = (h8 * h8 * h2) * 0.14;
+            int shaded = studioShade(q.argb(), factor, spec);
 
             float[] xs = {q.x0(), q.x1(), q.x2(), q.x3()};
-            float[] ys = {q.y0() - 0.22f, q.y1() - 0.22f, q.y2() - 0.22f, q.y3() - 0.22f};
+            float[] ys = {q.y0() - (float) Y_CENTER_OFFSET, q.y1() - (float) Y_CENTER_OFFSET, q.y2() - (float) Y_CENTER_OFFSET, q.y3() - (float) Y_CENTER_OFFSET};
             float[] zs = {q.z0(), q.z1(), q.z2(), q.z3()};
             float[] sx = new float[4];
             float[] sy = new float[4];
@@ -199,12 +303,60 @@ public final class DishPreviewRasterizer {
         return out;
     }
 
-    private static int warmShade(int argb, double factor) {
+    private static int studioShade(int argb, double factor, double spec) {
         int a = (argb >>> 24) & 0xFF;
-        int r = clamp8(Math.round(((argb >>> 16) & 0xFF) * factor * 1.05));
-        int g = clamp8(Math.round(((argb >>> 8) & 0xFF) * factor * 0.99));
-        int b = clamp8(Math.round((argb & 0xFF) * factor * 0.90));
+        double highlight = 255.0 * spec;
+        int r = clamp8(Math.round(((argb >>> 16) & 0xFF) * factor * 1.015 + highlight));
+        int g = clamp8(Math.round(((argb >>> 8) & 0xFF) * factor * 1.005 + highlight));
+        int b = clamp8(Math.round((argb & 0xFF) * factor * 0.985 + highlight));
         return (a << 24) | (r << 16) | (g << 8) | b;
+    }
+
+    /** Premultiplied-alpha 2x2 box downsample for fringe-free anti-aliasing. */
+    private static int[] downsample2x2(int[] ssPixels, int ssW, int width, int height) {
+        int[] out = new int[width * height];
+        for (int y = 0; y < height; y++) {
+            int sy0 = (y << 1) * ssW;
+            int sy1 = sy0 + ssW;
+            int outRow = y * width;
+            for (int x = 0; x < width; x++) {
+                int sx = x << 1;
+                int p00 = ssPixels[sy0 + sx];
+                int p10 = ssPixels[sy0 + sx + 1];
+                int p01 = ssPixels[sy1 + sx];
+                int p11 = ssPixels[sy1 + sx + 1];
+                int a0 = (p00 >>> 24) & 0xFF;
+                int a1 = (p10 >>> 24) & 0xFF;
+                int a2 = (p01 >>> 24) & 0xFF;
+                int a3 = (p11 >>> 24) & 0xFF;
+                int sumA = a0 + a1 + a2 + a3;
+                if (sumA == 0) {
+                    continue;
+                }
+                int outA = (sumA + 2) >>> 2;
+                if (outA == 0) {
+                    continue;
+                }
+                long sumR = ((p00 >>> 16) & 0xFF) * (long) a0
+                        + ((p10 >>> 16) & 0xFF) * (long) a1
+                        + ((p01 >>> 16) & 0xFF) * (long) a2
+                        + ((p11 >>> 16) & 0xFF) * (long) a3;
+                long sumG = ((p00 >>> 8) & 0xFF) * (long) a0
+                        + ((p10 >>> 8) & 0xFF) * (long) a1
+                        + ((p01 >>> 8) & 0xFF) * (long) a2
+                        + ((p11 >>> 8) & 0xFF) * (long) a3;
+                long sumB = (p00 & 0xFF) * (long) a0
+                        + (p10 & 0xFF) * (long) a1
+                        + (p01 & 0xFF) * (long) a2
+                        + (p11 & 0xFF) * (long) a3;
+                int half = sumA >>> 1;
+                int outR = clamp8((sumR + half) / sumA);
+                int outG = clamp8((sumG + half) / sumA);
+                int outB = clamp8((sumB + half) / sumA);
+                out[outRow + x] = (outA << 24) | (outR << 16) | (outG << 8) | outB;
+            }
+        }
+        return out;
     }
 
     private static int clamp8(long v) {
@@ -234,6 +386,7 @@ public final class DishPreviewRasterizer {
         if (!Float.isFinite(area2) || Math.abs(area2) < 1e-9f) {
             return;
         }
+        float invArea2 = 1.0f / area2;
         int minX = Math.max(0, (int) Math.floor(Math.min(ax, Math.min(bx, cx))));
         int maxX = Math.min(width - 1, (int) Math.ceil(Math.max(ax, Math.max(bx, cx))));
         int minY = Math.max(0, (int) Math.floor(Math.min(ay, Math.min(by, cy))));
@@ -246,8 +399,8 @@ public final class DishPreviewRasterizer {
             float py = y + 0.5f;
             for (int x = minX; x <= maxX; x++) {
                 float px = x + 0.5f;
-                float w0 = ((bx - px) * (cy - py) - (by - py) * (cx - px)) / area2;
-                float w1 = ((cx - px) * (ay - py) - (cy - py) * (ax - px)) / area2;
+                float w0 = ((bx - px) * (cy - py) - (by - py) * (cx - px)) * invArea2;
+                float w1 = ((cx - px) * (ay - py) - (cy - py) * (ax - px)) * invArea2;
                 float w2 = 1.0f - w0 - w1;
                 if (w0 < -0.001f || w1 < -0.001f || w2 < -0.001f) {
                     continue;
@@ -293,19 +446,24 @@ public final class DishPreviewRasterizer {
             return 0xFF000000 | (srcArgb & 0x00FFFFFF);
         }
         int dstA = (dstArgb >>> 24) & 0xFF;
+        if (dstA == 0) {
+            return (srcA << 24) | (srcR << 16) | (srcG << 8) | srcB;
+        }
+        int invSa = 255 - srcA;
+        int dstFactor = dstA * invSa;
+        int srcW = srcA * 255;
+        int numA = srcW + dstFactor;
+        if (numA <= 0) {
+            return 0;
+        }
         int dstR = (dstArgb >>> 16) & 0xFF;
         int dstG = (dstArgb >>> 8) & 0xFF;
         int dstB = dstArgb & 0xFF;
-        double sa = srcA / 255.0;
-        double da = dstA / 255.0;
-        double outA = sa + da * (1.0 - sa);
-        if (outA <= 1e-9) {
-            return 0;
-        }
-        int r = clamp8(Math.round((srcR * sa + dstR * da * (1.0 - sa)) / outA));
-        int g = clamp8(Math.round((srcG * sa + dstG * da * (1.0 - sa)) / outA));
-        int b = clamp8(Math.round((srcB * sa + dstB * da * (1.0 - sa)) / outA));
-        int a = clamp8(Math.round(outA * 255.0));
+        int half = numA >>> 1;
+        int r = clamp8((srcR * srcW + dstR * dstFactor + half) / numA);
+        int g = clamp8((srcG * srcW + dstG * dstFactor + half) / numA);
+        int b = clamp8((srcB * srcW + dstB * dstFactor + half) / numA);
+        int a = clamp8((numA + 127) / 255);
         return (a << 24) | (r << 16) | (g << 8) | b;
     }
 }

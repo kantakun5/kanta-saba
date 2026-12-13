@@ -35,7 +35,7 @@ public final class CookingVisualAiClient implements AutoCloseable {
         Result post(String url, String bearer, String body, Duration timeout) throws IOException, InterruptedException;
     }
 
-    public static final int MAX_PARTS = 64;
+    public static final int MAX_PARTS = 96;
 
     public record Result(int status, String body) {}
 
@@ -388,8 +388,8 @@ public final class CookingVisualAiClient implements AutoCloseable {
 
     private static String buildGeometryAndSculptPrompt(boolean isVoxelGrid) {
         String countGuide = isVoxelGrid
-                ? "- 2Dドット絵の色・輪郭を忠実に保ちつつ、単なる平面板にせず dome/sphere/cone と前後奥行き・層構造（20〜52パーツ、最大" + MAX_PARTS + "）で立体料理として再構成する。\n"
-                : "- 24〜56パーツ（最大" + MAX_PARTS + "）を目安に、細部まで立体的に作り込む。\n";
+                ? "- 2Dドット絵の色・輪郭を忠実に保ちつつ、単なる平面板にせず dome/sphere/cone と前後奥行き・層構造（26〜46パーツ、最大" + MAX_PARTS + "）で立体料理として再構成する。\n"
+                : "- 32〜54パーツ（最大" + MAX_PARTS + "）を目安に、無駄な重複を避けて細部まで立体的に作り込む。\n";
         return "【器の幾何仕様（全8種・必ず遵守）】\n"
                 + buildVesselSpecTable()
                 + "【座標系と接地ルール】\n"
@@ -397,23 +397,29 @@ public final class CookingVisualAiClient implements AutoCloseable {
                 + "- 全パーツの底面を必ず器の座面 foodFloorY 以上、上面を上限 maxTopY 以下に配置すること（器の底やスープ下に埋めない）。\n"
                 + "- 水平配置は器の innerRadius 内側（board は x∈[-0.36,0.36], z∈[-0.21,0.21]）に収める。\n"
                 + "【5プリミティブの使い分け】\n"
+                + "- disc/cone/dome/sphere は 16 角高精細曲面。w と d に異なる値を指定すると楕円（例: シャリ・味玉・ハンバーグ・切身に r:0.08, w:0.16, d:0.08）として滑らかに造形可能。\n"
                 + "- box: 直方体 (w, h, d) — 板・角切り肉・海苔・パン・シャリ等\n"
-                + "- disc: 八角円柱 (r, h) — ピザ生地・ハンバーグ・輪切り具材・グラス内層等\n"
-                + "- cone: 八角円錐/切頭円錐 (r=底半径, r_top=上端の絶対半径[比率ではない！尖る円錐は 0.0、すぼめる場合は必ず r_top < r。例: r=0.08 に対し r_top=0.03], h) — 苺・山盛り飯・コーン・クリーム絞り等\n"
-                + "- dome: 底面平らな八角半球ドーム (r, h) — アイス・半熟卵黄・盛り飯・オムライス等\n"
-                + "- sphere: 八角球/楕円球 (r, h) — トマト・団子・果物・肉団子・泡等\n"
+                + "- disc: 16角円柱 (r, h) — ピザ生地・ハンバーグ・輪切り具材・グラス内層等\n"
+                + "- cone: 16角円錐/切頭円錐 (r=底半径, r_top=上端の絶対半径[比率ではない！尖る円錐は 0.0、すぼめる場合は必ず r_top < r。例: r=0.08 に対し r_top=0.03], h) — 苺・山盛り飯・コーン・クリーム絞り等\n"
+                + "- dome: 底面平らな16角半球ドーム (r, h) — アイス・半熟卵黄・盛り飯・オムライス・シャリ等\n"
+                + "- sphere: 16角球/楕円球 (r, h) — トマト・団子・果物・肉団子・味玉等\n"
                 + "【回転指定（度数法厳守）】\n"
                 + "- rx, ry, rz は必ず度数法（degrees: -180〜180、例: 15, -30, 45, 90）。ラジアン（0.52 等）は絶対禁止。\n"
                 + "【造形ガイド（4レイヤー構成）】\n"
                 + countGuide
                 + "1. 土台/ベース: 麺・ご飯・生地・ソース・パフェ内層などを配置。\n"
                 + "2. 主役具材: 明暗2〜3色の陰影をつけ、dome/sphere/cone を活用して立体的に盛る。\n"
-                + "3. 副菜・艶ソース: alpha 180〜220 の半透明パーツでタレ・ゼリー・艶を表現。\n"
+                + "3. 副菜・艶ソース: alpha 150〜205 の半透明パーツでタレ・ゼリー・艶・ハイライト薄層を重ねる。\n"
                 + "4. 薬味・立て掛けアクセント: 海苔・ウエハース・ネギ・ミント・ピック等を rx/rz で傾斜配置。\n"
                 + "【視覚品質ルール（厳守）】\n"
                 + "- 空中浮遊・湯気球の禁止: 空中に浮く白い湯気・煙の球（sphere 等）は置かないこと。料理本体・ソース・付け合わせ・薬味のみを造形する。\n"
                 + "- 連続シルエット＆コブ突出の禁止: ピザの耳や丸い縁は小玉を離して数珠状に並べず、ベース disc＋内側層や隙間なく重なる扁平パーツで滑らかに繋ぐこと。寿司ネタや薄い切身の上面に球を突き出さず、扁平な box/dome と緩やかな傾き（rx/rz）で自然に包むこと。\n"
-                + "- 上端余白ガイド: 背の高い飾り（パフェのスティック等）も含め、全パーツの上端 y+h/2 は上限より 0.04 ほど低め（パフェなら 0.86 以下）に収めると見栄えが良い。\n";
+                + "- 上端余白ガイド: 背の高い飾り（パフェのスティック等）も含め、全パーツの上端 y+h/2 は上限より 0.04 ほど低め（パフェなら 0.86 以下）に収めると見栄えが良い。\n"
+                + "【細部仕上げ（荒っぽさ防止）】\n"
+                + "- 有機形状の丸み: 寿司シャリ・ハンバーグ・オムライス・味玉・肉厚ステーキ等は角張った box だけでなく、楕円 dome/sphere/disc＋傾斜を組み合わせて柔らかく造形する。\n"
+                + "- ミクロ薬味サイズ（0.008〜0.015）: 黒胡椒・ごま・苺の種・刻みネギ・パセリ・金箔等の小粒アクセントは 0.008〜0.015 の繊細サイズにする（0.02 以上にすると岩粒のように荒く見えるため禁止）。小粒パーツ（種・胡椒・ごま等）は必ず親具材の表面に接するよう配置し、宙に浮かせないこと。\n"
+                + "- 質感・陰影・艶重ね: 単色ベタ塗りを避け、焼き色・焦げ目・断面層・半透明（alpha: 150〜205）の艶ソースやハイライト薄層を重ねる。\n"
+                + "- 器との堂々としたバランス: 料理全体が器の有効内径（innerRadius / board 範囲）の 75〜92% をバランス良く満たすサイズ感に盛る（器に対して小さすぎないようにする）。\n";
     }
 
     static String buildPairSystemPrompt() {
@@ -604,11 +610,11 @@ public final class CookingVisualAiClient implements AutoCloseable {
             double x = clampFinite(MiniJson.getDouble(part, "x", 0.0), -0.55, 0.55, 0.0);
             double y = clampFinite(MiniJson.getDouble(part, "y", 0.2), 0.0, 0.95, 0.2);
             double z = clampFinite(MiniJson.getDouble(part, "z", 0.0), -0.55, 0.55, 0.0);
-            double w = clampFinite(MiniJson.getDouble(part, "w", 0.4), 0.02, 0.85, 0.4);
-            double h = clampFinite(MiniJson.getDouble(part, "h", 0.1), 0.02, 0.85, 0.1);
-            double d = clampFinite(MiniJson.getDouble(part, "d", 0.4), 0.02, 0.85, 0.4);
-            double defaultR = clampFinite(Math.max(w, d) / 2.0, 0.02, 0.85, 0.2);
-            double r = clampFinite(MiniJson.getDouble(part, "r", defaultR), 0.02, 0.85, defaultR);
+            double w = clampFinite(MiniJson.getDouble(part, "w", 0.4), 0.008, 0.85, 0.4);
+            double h = clampFinite(MiniJson.getDouble(part, "h", 0.1), 0.008, 0.85, 0.1);
+            double d = clampFinite(MiniJson.getDouble(part, "d", 0.4), 0.008, 0.85, 0.4);
+            double defaultR = clampFinite(Math.max(w, d) / 2.0, 0.008, 0.85, 0.2);
+            double r = clampFinite(MiniJson.getDouble(part, "r", defaultR), 0.008, 0.85, defaultR);
             double rTop = clampFinite(firstDouble(part, 0.0, "r_top", "rTop"), 0.0, 0.85, 0.0);
             if ("cone".equals(shape) && rTop > r * 1.5) {
                 rTop = clampFinite(r * rTop, 0.0, r, 0.0);
@@ -693,7 +699,7 @@ public final class CookingVisualAiClient implements AutoCloseable {
             double scale = (ceilingY - floorY) / (maxTop - floorY);
             for (int i = 0; i < n; i++) {
                 ys[i] = floorY + (ys[i] - floorY) * scale;
-                hs[i] = clampFinite(hs[i] * scale, 0.02, 0.85, hs[i]);
+                hs[i] = clampFinite(hs[i] * scale, 0.008, 0.85, hs[i]);
             }
         }
         List<VoxelPart> out = new ArrayList<>(n);

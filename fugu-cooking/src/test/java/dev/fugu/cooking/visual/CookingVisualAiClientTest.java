@@ -88,14 +88,15 @@ class CookingVisualAiClientTest {
     }
 
     @Test
-    void parseVisualJsonAllowsUpTo64PartsAndTruncates70To64() {
+    void parseVisualJsonAllowsUpTo96PartsAndTruncates110To96() {
         List<Map<String, Object>> input = new ArrayList<>();
-        for (int i = 0; i < 70; i++) {
-            input.add(partMap("box", (i % 7 - 3) * 0.08, 0.16, (i / 7 - 4) * 0.05, 0.06, 0.06, 0.06, 0.03));
+        for (int i = 0; i < 110; i++) {
+            input.add(partMap("box", (i % 10 - 5) * 0.06, 0.16, (i / 10 - 5) * 0.05, 0.04, 0.04, 0.04, 0.02));
         }
         var parsed = CookingVisualAiClient.parseVisualJson(voxelPayload("plate", input), false).orElseThrow();
-        assertEquals(64, CookingVisualAiClient.MAX_PARTS);
-        assertEquals(64, parsed.parts().size());
+        assertEquals(96, CookingVisualAiClient.MAX_PARTS);
+        assertEquals(96, parsed.parts().size());
+        assertTrue(parsed.voxelJson().length() < 20_000, "compact JSON len=" + parsed.voxelJson().length());
     }
 
     @Test
@@ -250,13 +251,19 @@ class CookingVisualAiClientTest {
                 assertTrue(prompt.contains(shape), "missing shape " + shape);
             }
             assertTrue(prompt.contains("度数法"), "missing degrees instruction");
-            assertTrue(prompt.contains("64"), "missing 64 part cap");
+            assertTrue(prompt.contains("96"), "missing 96 part cap");
+            assertTrue(prompt.contains("楕円"), "missing ellipse guidance");
+            assertTrue(prompt.contains("0.008"), "missing micro garnish size guidance");
+            assertTrue(prompt.contains("親具材の表面に接する"), "missing surface contact rule for seeds/garnish");
+            assertTrue(prompt.contains("75〜92%"), "missing vessel fill balance guidance");
             assertTrue(prompt.contains("湯気・煙の球"), "missing anti-steam-sphere rule");
             assertTrue(prompt.contains("数珠状に並べず"), "missing continuous silhouette rule");
             assertTrue(prompt.contains("0.86"), "missing top margin guide");
             assertTrue(prompt.contains("比率ではない"), "missing cone absolute r_top rule");
             assertFalse(prompt.contains("艶・湯気"), "legacy steam hint must be removed");
         }
+        assertTrue(pairPrompt.contains("32〜54パーツ"), "missing golden balance pair part count");
+        assertTrue(voxelPrompt.contains("26〜46パーツ"), "missing golden balance voxel part count");
         // Verify user prompt includes vessel geometry spec for hint.
         List<String> capturedBodies = new ArrayList<>();
         CookingVisualAiClient.Transport capture = (url, bearer, body, timeout) -> {
@@ -345,5 +352,52 @@ class CookingVisualAiClientTest {
         assertEquals(parsed.parts().get(1).rTop(), reparsed.parts().get(1).rTop(), 1e-4);
         assertEquals(0.04, reparsed.parts().get(2).rTop(), 1e-4);
         assertEquals(0.16, reparsed.parts().get(3).rTop(), 1e-4);
+    }
+
+    @Test
+    void parsesMicroSizes0008Clamps0001AndPreservesEllipticalWD() {
+        Map<String, Object> microPepper = partMap("sphere", 0.02, 0.16, 0.01, 0.008, 0.008, 0.008, 0.008);
+        Map<String, Object> subMinSesame = partMap("box", -0.02, 0.16, -0.01, 0.001, 0.001, 0.001, 0.001);
+        Map<String, Object> ellipseShari = partMap("dome", 0.0, 0.15, 0.0, 0.16, 0.07, 0.08, 0.08);
+        Map<String, Object> ellipseEgg = partMap("sphere", 0.08, 0.22, 0.04, 0.14, 0.09, 0.09, 0.07);
+
+        var parsed = CookingVisualAiClient.parseVisualJson(
+                voxelPayload("plate", List.of(microPepper, subMinSesame, ellipseShari, ellipseEgg)), false).orElseThrow();
+        assertEquals(4, parsed.parts().size());
+
+        var p0 = parsed.parts().get(0);
+        assertEquals(0.008, p0.w(), 1e-6);
+        assertEquals(0.008, p0.h(), 1e-6);
+        assertEquals(0.008, p0.d(), 1e-6);
+        assertEquals(0.008, p0.r(), 1e-6);
+
+        var p1 = parsed.parts().get(1);
+        assertEquals(0.008, p1.w(), 1e-6);
+        assertEquals(0.008, p1.h(), 1e-6);
+        assertEquals(0.008, p1.d(), 1e-6);
+        assertEquals(0.008, p1.r(), 1e-6);
+
+        var p2 = parsed.parts().get(2);
+        assertEquals("dome", p2.shape());
+        assertEquals(0.16, p2.w(), 1e-6);
+        assertEquals(0.08, p2.d(), 1e-6);
+        assertEquals(0.08, p2.r(), 1e-6);
+
+        var p3 = parsed.parts().get(3);
+        assertEquals("sphere", p3.shape());
+        assertEquals(0.14, p3.w(), 1e-6);
+        assertEquals(0.09, p3.d(), 1e-6);
+        assertEquals(0.07, p3.r(), 1e-6);
+
+        // Round-trip via regroundVoxelJson keeps micro 0.008 and elliptical w != d intact.
+        String regrounded = CookingVisualAiClient.regroundVoxelJson(VesselPreset.BOARD, parsed.voxelJson()).orElseThrow();
+        var reparsed = CookingVisualAiClient.parseVisualJson(
+                "{\"vessel\":\"board\",\"parts\":" + regrounded + "}", false).orElseThrow();
+        assertEquals(0.008, reparsed.parts().get(0).r(), 1e-4);
+        assertEquals(0.16, reparsed.parts().get(2).w(), 1e-4);
+        assertEquals(0.08, reparsed.parts().get(2).d(), 1e-4);
+        assertEquals(0.08, reparsed.parts().get(2).r(), 1e-4);
+        assertEquals(0.14, reparsed.parts().get(3).w(), 1e-4);
+        assertEquals(0.09, reparsed.parts().get(3).d(), 1e-4);
     }
 }

@@ -1,8 +1,8 @@
 ﻿GRADLE_EXIT=0
-XML fugu-cooking dir=wt-b246-cooking-ai-3d-29d1fd6c suites=20 tests=214 fail=0 err=0 skip=0
-XML fugu-companion-client dir=wt-b246-cooking-ai-3d-29d1fd6c suites=92 tests=455 fail=0 err=0 skip=0
+XML fugu-cooking dir=wt-b246-cooking-ai-3d-29d1fd6c suites=20 tests=215 fail=0 err=0 skip=0
+XML fugu-companion-client dir=wt-b246-cooking-ai-3d-29d1fd6c suites=92 tests=461 fail=0 err=0 skip=0
 XML fugu-companion-fabric dir=wt-b246-cooking-ai-3d-29d1fd6c suites=44 tests=231 fail=0 err=0 skip=0
-TOTAL suites=156 tests=900 fail=0 err=0 skip=0
+TOTAL suites=156 tests=907 fail=0 err=0 skip=0
 --- GRADLE OUTPUT ---
 To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.5.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
 Daemon will be stopped at the end of the build 
@@ -74,6 +74,6 @@ WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
 
 [Incubating] Problems report is available at: file:///C:/Users/12100f/.local/share/opencode/worktree/779a04/wt-b246-cooking-ai-3d/build/reports/problems/problems-report.html
 
-BUILD SUCCESSFUL in 57s
+BUILD SUCCESSFUL in 56s
 29 actionable tasks: 29 executed
 Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.5.1/userguide/configuration_cache_enabling.html

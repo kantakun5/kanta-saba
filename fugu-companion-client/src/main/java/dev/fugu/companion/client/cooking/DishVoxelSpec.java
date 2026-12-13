@@ -7,7 +7,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Parsed dish voxel specification: one of 8 octagonal vessel presets plus up to 64 AI parts.
+ * Parsed dish voxel specification: one of 8 vessel presets plus up to 96 AI parts.
  * Parsing is total and defensive — malformed JSON yields an empty part list, non-finite or
  * out-of-range numbers are clamped or the offending element is skipped.
  */
@@ -19,7 +19,7 @@ public record DishVoxelSpec(
         List<VoxelPart> parts,
         String dishName) {
 
-    public static final int MAX_PARTS = 64;
+    public static final int MAX_PARTS = 96;
 
     public enum VesselType {
         BOARD("board", 0xFFA9743F, 0xFF7A4E26, 0x00000000),
@@ -110,10 +110,10 @@ public record DishVoxelSpec(
             x = clampFinite(x, -0.55f, 0.55f, 0f);
             y = clampFinite(y, 0.0f, 0.95f, 0f);
             z = clampFinite(z, -0.55f, 0.55f, 0f);
-            w = clampFinite(w, 0.02f, 0.85f, 0.2f);
-            h = clampFinite(h, 0.02f, 0.85f, 0.08f);
-            d = clampFinite(d, 0.02f, 0.85f, 0.2f);
-            r = clampFinite(r, 0.02f, 0.85f, 0.2f);
+            w = clampFinite(w, 0.008f, 0.85f, 0.2f);
+            h = clampFinite(h, 0.008f, 0.85f, 0.08f);
+            d = clampFinite(d, 0.008f, 0.85f, 0.2f);
+            r = clampFinite(r, 0.008f, 0.85f, 0.2f);
             rTop = clampFinite(rTop, 0.0f, 0.85f, 0f);
             rxDeg = Float.isFinite(rxDeg) ? wrapDeg(rxDeg) : 0f;
             ryDeg = Float.isFinite(ryDeg) ? wrapDeg(ryDeg) : 0f;
@@ -323,10 +323,10 @@ public record DishVoxelSpec(
         float x = clampNum(num(m.get("x"), 0.0), -0.55, 0.55, 0f);
         float y = clampNum(num(m.get("y"), 0.0), 0.0, 0.95, 0f);
         float z = clampNum(num(m.get("z"), 0.0), -0.55, 0.55, 0f);
-        float w = clampNum(num(m.get("w"), radial ? 0.4 : 0.2), 0.02, 0.85, radial ? 0.4f : 0.2f);
-        float h = clampNum(num(m.get("h"), 0.08), 0.02, 0.85, 0.08f);
-        float d = clampNum(num(m.get("d"), radial ? 0.4 : 0.2), 0.02, 0.85, radial ? 0.4f : 0.2f);
-        float r = clampNum(num(m.get("r"), Math.max(w, d) / 2.0), 0.02, 0.85, 0.2f);
+        float w = clampNum(num(m.get("w"), radial ? 0.4 : 0.2), 0.008, 0.85, radial ? 0.4f : 0.2f);
+        float h = clampNum(num(m.get("h"), 0.08), 0.008, 0.85, 0.08f);
+        float d = clampNum(num(m.get("d"), radial ? 0.4 : 0.2), 0.008, 0.85, radial ? 0.4f : 0.2f);
+        float r = clampNum(num(m.get("r"), Math.max(w, d) / 2.0), 0.008, 0.85, 0.2f);
         double rTopRaw = num(m.get("r_top"), Double.NaN);
         if (Double.isNaN(rTopRaw)) {
             rTopRaw = num(m.get("rTop"), 0.0);

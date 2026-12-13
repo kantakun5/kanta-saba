@@ -6,9 +6,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Builds baked quad meshes (Minecraft-style directional shading) for the 8 octagonal vessel
- * presets, up to 64 AI voxel parts (5 primitives with 3-axis rotation), and extruded pixel-art
- * plates from transparent PNG pixels.
+ * Builds baked quad meshes (Minecraft-style directional shading) for the 8 16-sided vessel
+ * presets, up to 96 AI voxel parts (5 primitives with 3-axis rotation and elliptical radii),
+ * and extruded pixel-art plates from transparent PNG pixels.
  * Coordinates use a 1-block frame: {@code x,z ∈ [-0.5, 0.5]}, {@code y} up from the ground.
  * Pure Java — Fabric passes {@code int[] argb} pixels directly (e.g. from
  * {@code NativeImage#getPixelsABGR()} converted to ARGB) to {@link #buildFromRgbaPixels}.
@@ -18,7 +18,9 @@ public final class DishVoxelMeshBuilder {
     public static final float PNG_PLATE_THICKNESS = 0.0625f;
     public static final int MAX_PNG_PIXELS_PER_DIM = 32;
 
-    private static final double OCT_OFFSET = Math.PI / 8.0; // 22.5 degrees, flat side facing front
+    private static final int SEGMENTS = 16;
+    private static final double RING_STEP = (Math.PI * 2.0) / SEGMENTS;
+    private static final double RING_OFFSET = Math.PI / SEGMENTS; // 11.25 degrees, flat side facing front
 
     private DishVoxelMeshBuilder() {}
 
@@ -333,7 +335,7 @@ public final class DishVoxelMeshBuilder {
             float scale = Math.min(1.0f, available / (maxTop - floorY));
             for (int i = 0; i < n; i++) {
                 newY[i] = floorY + (newY[i] - floorY) * scale;
-                newH[i] = Math.max(0.02f, Math.min(0.85f, newH[i] * scale));
+                newH[i] = Math.max(0.008f, Math.min(0.85f, newH[i] * scale));
             }
         }
 
@@ -388,44 +390,70 @@ public final class DishVoxelMeshBuilder {
         int fillColor = spec.fillColor();
         switch (spec.vessel()) {
             case BOARD -> {
-                // Flat wooden board; sushi/sashimi dishes get two geta legs underneath.
+                // Flat wooden board with recessed frame trim and subtle grain stripes; top stays <= 0.093.
                 addBox(sink, 0f, 0.06f, 0f, 0.86f, 0.05f, 0.56f, 0f, vesselColor, false);
-                addBox(sink, 0f, 0.087f, 0f, 0.74f, 0.012f, 0.44f, 0f, shade(vesselColor, 1.12f), false);
+                addBox(sink, 0f, 0.0866f, 0f, 0.74f, 0.0112f, 0.44f, 0f, shade(vesselColor, 1.12f), false);
+                int trimColor = shade(rimColor, 1.05f);
+                addBox(sink, 0f, 0.087f, -0.245f, 0.80f, 0.012f, 0.03f, 0f, trimColor, false);
+                addBox(sink, 0f, 0.087f, 0.245f, 0.80f, 0.012f, 0.03f, 0f, trimColor, false);
+                addBox(sink, -0.385f, 0.087f, 0f, 0.03f, 0.012f, 0.52f, 0f, trimColor, false);
+                addBox(sink, 0.385f, 0.087f, 0f, 0.03f, 0.012f, 0.52f, 0f, trimColor, false);
+                int grainColor = shade(vesselColor, 0.96f);
+                addBox(sink, 0f, 0.0926f, -0.10f, 0.70f, 0.0008f, 0.018f, 0f, grainColor, false);
+                addBox(sink, 0f, 0.0926f, 0.10f, 0.70f, 0.0008f, 0.018f, 0f, grainColor, false);
                 if (spec.usesSushiGeta()) {
                     addBox(sink, -0.28f, 0.018f, 0f, 0.09f, 0.036f, 0.42f, 0f, rimColor, false);
                     addBox(sink, 0.28f, 0.018f, 0f, 0.09f, 0.036f, 0.42f, 0f, rimColor, false);
                 }
             }
             case PLATE -> {
+                addBottomCap(sink, 0.02f, 0.26f, shade(vesselColor, 0.66f), false);
                 addFrustum(sink, 0.02f, 0.07f, 0.26f, 0.44f, vesselColor, false, false);
-                addFrustum(sink, 0.07f, 0.105f, 0.44f, 0.465f, rimColor, false, false);
-                addTopCap(sink, 0.105f, 0.40f, shade(vesselColor, 1.06f), false);
-                addBottomCap(sink, 0.02f, 0.26f, shade(vesselColor, 0.55f), false);
+                addFrustum(sink, 0.07f, 0.112f, 0.44f, 0.470f, rimColor, false, false);
+                addRing(sink, 0.112f, 0.425f, 0.470f, shade(rimColor, 1.05f), false, true);
+                addInnerWall(sink, 0.105f, 0.112f, 0.390f, 0.425f, shade(vesselColor, 0.96f), false);
+                addRing(sink, 0.105f, 0.365f, 0.390f, shade(rimColor, 1.08f), false, true);
+                addTopCap(sink, 0.105f, 0.365f, shade(vesselColor, 1.04f), false);
             }
             case RAMEN -> {
-                addDisc(sink, 0f, 0.035f, 0f, 0.23f, 0.05f, rimColor, false); // foot ring
-                addFrustum(sink, 0.06f, 0.30f, 0.25f, 0.42f, vesselColor, false, false);
-                addFrustum(sink, 0.30f, 0.34f, 0.42f, 0.445f, rimColor, false, false);
-                addTopCap(sink, 0.325f, 0.385f, fillColor, false); // soup surface
-                addBottomCap(sink, 0.06f, 0.25f, shade(vesselColor, 0.55f), false);
+                // Stepped 16-sided foot ring.
+                addBottomCap(sink, 0.01f, 0.21f, shade(rimColor, 0.66f), false);
+                addFrustum(sink, 0.01f, 0.035f, 0.21f, 0.23f, rimColor, false, false);
+                addFrustum(sink, 0.035f, 0.06f, 0.23f, 0.25f, shade(rimColor, 0.92f), false, false);
+                // Bowl outer body with accent band and thick rim.
+                addBottomCap(sink, 0.06f, 0.25f, shade(vesselColor, 0.66f), false);
+                addFrustum(sink, 0.06f, 0.26f, 0.25f, 0.405f, vesselColor, false, false);
+                addFrustum(sink, 0.26f, 0.285f, 0.405f, 0.420f, rimColor, false, false);
+                addFrustum(sink, 0.285f, 0.340f, 0.420f, 0.445f, vesselColor, false, false);
+                addRing(sink, 0.340f, 0.395f, 0.445f, rimColor, false, true);
+                addInnerWall(sink, 0.325f, 0.340f, 0.395f, 0.395f, shade(vesselColor, 0.90f), false);
+                addTopCap(sink, 0.325f, 0.395f, fillColor, false); // unshaded soup surface
             }
             case SKILLET -> {
+                addBottomCap(sink, 0.03f, 0.24f, shade(vesselColor, 0.66f), false);
                 addFrustum(sink, 0.03f, 0.12f, 0.24f, 0.40f, vesselColor, false, false);
                 addFrustum(sink, 0.12f, 0.145f, 0.40f, 0.425f, rimColor, false, false);
-                addTopCap(sink, 0.135f, 0.355f, fillColor, false); // sauce surface
-                addBottomCap(sink, 0.03f, 0.24f, shade(vesselColor, 0.55f), false);
-                // Handle extending along +X.
-                addBox(sink, 0.55f, 0.11f, 0f, 0.34f, 0.035f, 0.09f, 0f, rimColor, false);
+                addRing(sink, 0.145f, 0.365f, 0.425f, rimColor, false, true);
+                addInnerWall(sink, 0.135f, 0.145f, 0.365f, 0.365f, shade(vesselColor, 0.90f), false);
+                addTopCap(sink, 0.135f, 0.365f, fillColor, false); // unshaded sauce surface
+                // Three-part sculpted handle along +X.
+                addBox(sink, 0.43f, 0.115f, 0f, 0.09f, 0.045f, 0.11f, 0f, vesselColor, false);
+                addBox(sink, 0.56f, 0.115f, 0f, 0.28f, 0.032f, 0.082f, 0f, rimColor, false);
+                addBox(sink, 0.67f, 0.117f, 0f, 0.11f, 0.038f, 0.092f, 0f, shade(rimColor, 1.25f), false);
             }
             case DONABE -> {
-                // Legless clay pot resting flat on the ground.
+                // Legless clay pot resting flat on the ground (bottom radius <= 0.28 keeps leg check false).
+                addBottomCap(sink, 0.04f, 0.28f, shade(vesselColor, 0.66f), false);
                 addFrustum(sink, 0.04f, 0.26f, 0.28f, 0.42f, vesselColor, false, false);
-                addFrustum(sink, 0.26f, 0.30f, 0.42f, 0.44f, rimColor, false, false);
-                addTopCap(sink, 0.275f, 0.37f, fillColor, false); // stew surface
-                addBottomCap(sink, 0.04f, 0.28f, shade(vesselColor, 0.55f), false);
-                // Two ear handles on ±X.
-                addBox(sink, -0.465f, 0.205f, 0f, 0.09f, 0.09f, 0.18f, 0f, rimColor, false);
-                addBox(sink, 0.465f, 0.205f, 0f, 0.09f, 0.09f, 0.18f, 0f, rimColor, false);
+                addFrustum(sink, 0.26f, 0.300f, 0.42f, 0.440f, rimColor, false, false);
+                addRing(sink, 0.300f, 0.375f, 0.440f, rimColor, false, true);
+                addInnerWall(sink, 0.275f, 0.300f, 0.375f, 0.375f, shade(vesselColor, 0.88f), false);
+                addTopCap(sink, 0.275f, 0.375f, fillColor, false); // unshaded broth surface
+                // Stepped ear handles on ±X.
+                for (float sx : new float[] {-1f, 1f}) {
+                    addBox(sink, sx * 0.445f, 0.205f, 0f, 0.08f, 0.055f, 0.18f, 0f, rimColor, false);
+                    addBox(sink, sx * 0.475f, 0.238f, 0f, 0.06f, 0.038f, 0.14f, 0f, shade(rimColor, 1.12f), false);
+                }
             }
             case CAULDRON -> {
                 // Four iron legs.
@@ -434,25 +462,41 @@ public final class DishVoxelMeshBuilder {
                         addBox(sink, sx, 0.08f, sz, 0.09f, 0.16f, 0.09f, 0f, vesselColor, false);
                     }
                 }
-                addFrustum(sink, 0.16f, 0.38f, 0.30f, 0.44f, vesselColor, false, false);
-                addFrustum(sink, 0.38f, 0.42f, 0.44f, 0.465f, rimColor, false, false);
-                addTopCap(sink, 0.395f, 0.39f, fillColor, false); // stew surface
-                addBottomCap(sink, 0.16f, 0.30f, shade(vesselColor, 0.55f), false);
-                addBox(sink, -0.475f, 0.31f, 0f, 0.07f, 0.08f, 0.16f, 0f, rimColor, false);
-                addBox(sink, 0.475f, 0.31f, 0f, 0.07f, 0.08f, 0.16f, 0f, rimColor, false);
+                addBottomCap(sink, 0.16f, 0.30f, shade(vesselColor, 0.66f), false);
+                addFrustum(sink, 0.16f, 0.27f, 0.30f, 0.405f, vesselColor, false, false);
+                // Mid-body reinforcing iron band.
+                addRing(sink, 0.27f, 0.405f, 0.415f, rimColor, false, false);
+                addFrustum(sink, 0.27f, 0.30f, 0.415f, 0.425f, rimColor, false, false);
+                addRing(sink, 0.30f, 0.405f, 0.425f, rimColor, false, true);
+                addFrustum(sink, 0.30f, 0.38f, 0.405f, 0.445f, vesselColor, false, false);
+                addFrustum(sink, 0.38f, 0.420f, 0.445f, 0.465f, rimColor, false, false);
+                addRing(sink, 0.420f, 0.395f, 0.465f, rimColor, false, true);
+                addInnerWall(sink, 0.395f, 0.420f, 0.395f, 0.395f, shade(vesselColor, 0.88f), false);
+                addTopCap(sink, 0.395f, 0.395f, fillColor, false); // unshaded stew surface
+                addBox(sink, -0.475f, 0.32f, 0f, 0.07f, 0.08f, 0.16f, 0f, rimColor, false);
+                addBox(sink, 0.475f, 0.32f, 0f, 0.07f, 0.08f, 0.16f, 0f, rimColor, false);
             }
             case PARFAIT -> {
                 int glass = withAlpha(vesselColor, 160);
-                int glassRim = withAlpha(rimColor, 170);
-                addDisc(sink, 0f, 0.02f, 0f, 0.20f, 0.035f, glassRim, true); // foot
-                addDisc(sink, 0f, 0.10f, 0f, 0.06f, 0.13f, glass, true); // stem
-                // Inner dessert layer (opaque, visible through the glass).
-                addFrustum(sink, 0.19f, 0.36f, 0.13f, 0.25f, fillColor, false, true);
+                int glassRim = withAlpha(rimColor, 175);
+                int glassHighlight = withAlpha(rimColor, 195);
+                // Two-tier glass foot + slender stem.
+                addBottomCap(sink, 0.005f, 0.21f, withAlpha(shade(rimColor, 0.66f), 175), true);
+                addFrustum(sink, 0.005f, 0.025f, 0.21f, 0.19f, glassRim, true, false);
+                addRing(sink, 0.025f, 0.14f, 0.19f, glassRim, true, true);
+                addFrustum(sink, 0.025f, 0.045f, 0.14f, 0.065f, glass, true, false);
+                addFrustum(sink, 0.045f, 0.16f, 0.055f, 0.060f, glass, true, false);
+                // Two-tier opaque inner dessert layer (visible through glass; floor stays 0.360).
+                addBottomCap(sink, 0.19f, 0.125f, shade(fillColor, 0.66f), false);
+                addFrustum(sink, 0.19f, 0.28f, 0.125f, 0.19f, shade(fillColor, 0.90f), false, false);
+                addFrustum(sink, 0.28f, 0.36f, 0.19f, 0.25f, fillColor, false, false);
                 addTopCap(sink, 0.36f, 0.25f, shade(fillColor, 1.05f), false);
-                // Glass wall (translucent) + rim.
+                // Glass cup + thick highlighted rim.
+                addBottomCap(sink, 0.16f, 0.11f, withAlpha(shade(glass, 0.66f), 160), true);
                 addFrustum(sink, 0.16f, 0.42f, 0.11f, 0.30f, glass, true, false);
                 addFrustum(sink, 0.42f, 0.45f, 0.30f, 0.315f, glassRim, true, false);
-                addBottomCap(sink, 0.16f, 0.11f, withAlpha(shade(glass, 0.55f), 160), true);
+                addRing(sink, 0.45f, 0.285f, 0.315f, glassHighlight, true, true);
+                addInnerWall(sink, 0.42f, 0.45f, 0.285f, 0.295f, glassRim, true);
             }
             case NONE -> {
                 // No vessel — food parts / PNG plate float at ground level.
@@ -586,19 +630,37 @@ public final class DishVoxelMeshBuilder {
 
     private static void addPart(Sink sink, VoxelPart part) {
         boolean translucent = part.isTranslucent();
+        float maxWD = Math.max(part.w(), part.d());
+        boolean elliptical = Math.abs(part.w() - part.d()) > 1e-4f && maxWD > 1e-6f;
+        float scaleX = elliptical ? (part.w() / maxWD) : 1.0f;
+        float scaleZ = elliptical ? (part.d() / maxWD) : 1.0f;
         switch (part.shape()) {
-            case "disc" -> addDisc(
-                    sink, part.x(), part.y(), part.z(), part.r(), part.h(),
-                    part.rxDeg(), part.ryDeg(), part.rzDeg(), part.argb(), translucent);
-            case "cone" -> addCone(
-                    sink, part.x(), part.y(), part.z(), part.r(), part.rTop(), part.h(),
-                    part.rxDeg(), part.ryDeg(), part.rzDeg(), part.argb(), translucent);
-            case "dome" -> addDome(
-                    sink, part.x(), part.y(), part.z(), part.r(), part.h(),
-                    part.rxDeg(), part.ryDeg(), part.rzDeg(), part.argb(), translucent);
-            case "sphere" -> addSphere(
-                    sink, part.x(), part.y(), part.z(), part.r(), part.h(),
-                    part.rxDeg(), part.ryDeg(), part.rzDeg(), part.argb(), translucent);
+            case "disc" -> {
+                float rx = Math.max(0.004f, part.r() * scaleX);
+                float rz = Math.max(0.004f, part.r() * scaleZ);
+                addDisc(sink, part.x(), part.y(), part.z(), rx, rz, part.h(),
+                        part.rxDeg(), part.ryDeg(), part.rzDeg(), part.argb(), translucent);
+            }
+            case "cone" -> {
+                float rx = Math.max(0.004f, part.r() * scaleX);
+                float rz = Math.max(0.004f, part.r() * scaleZ);
+                float rTopX = part.rTop() <= 0.005f ? 0f : Math.max(0.004f, part.rTop() * scaleX);
+                float rTopZ = part.rTop() <= 0.005f ? 0f : Math.max(0.004f, part.rTop() * scaleZ);
+                addCone(sink, part.x(), part.y(), part.z(), rx, rz, rTopX, rTopZ, part.h(),
+                        part.rxDeg(), part.ryDeg(), part.rzDeg(), part.argb(), translucent);
+            }
+            case "dome" -> {
+                float rx = Math.max(0.004f, part.r() * scaleX);
+                float rz = Math.max(0.004f, part.r() * scaleZ);
+                addDome(sink, part.x(), part.y(), part.z(), rx, rz, part.h(),
+                        part.rxDeg(), part.ryDeg(), part.rzDeg(), part.argb(), translucent);
+            }
+            case "sphere" -> {
+                float rx = Math.max(0.004f, part.r() * scaleX);
+                float rz = Math.max(0.004f, part.r() * scaleZ);
+                addSphere(sink, part.x(), part.y(), part.z(), rx, rz, part.h(),
+                        part.rxDeg(), part.ryDeg(), part.rzDeg(), part.argb(), translucent);
+            }
             default -> addBox(
                     sink, part.x(), part.y(), part.z(), part.w(), part.h(), part.d(),
                     part.rxDeg(), part.ryDeg(), part.rzDeg(), part.argb(), translucent);
@@ -636,14 +698,14 @@ public final class DishVoxelMeshBuilder {
         }
     }
 
-    /** Smooth Minecraft-style directional lighting matching 1.0 / 0.55 / 0.80 / 0.65 on axis faces. */
+    /** Smooth Minecraft-style directional lighting: top 1.00 / N-S 0.86 / E-W 0.78 / bottom 0.66. */
     private static float directionalShade(float wnx, float wny, float wnz) {
         float h2 = wnx * wnx + wnz * wnz;
-        float horiz = h2 > 1e-6f ? (0.65f + 0.15f * (wnz * wnz / h2)) : 0.80f;
+        float horiz = h2 > 1e-6f ? (0.78f + 0.08f * (wnz * wnz / h2)) : 0.86f;
         if (wny >= 0f) {
             return horiz + (1.00f - horiz) * wny;
         }
-        return horiz + (0.55f - horiz) * (-wny);
+        return horiz + (0.66f - horiz) * (-wny);
     }
 
     private static void emitRotatedQuad(
@@ -704,9 +766,9 @@ public final class DishVoxelMeshBuilder {
             Sink sink, float cx, float cy, float cz,
             float w, float h, float d, float rxDeg, float ryDeg, float rzDeg,
             int argb, boolean translucent) {
-        float hw = Math.max(0.005f, w / 2f);
-        float hh = Math.max(0.005f, h / 2f);
-        float hd = Math.max(0.005f, d / 2f);
+        float hw = Math.max(0.004f, w / 2f);
+        float hh = Math.max(0.004f, h / 2f);
+        float hd = Math.max(0.004f, d / 2f);
         Rot3 rot = Rot3.ofDeg(rxDeg, ryDeg, rzDeg);
         // Local corners: 0:(-x,-y,-z) 1:(+x,-y,-z) 2:(+x,-y,+z) 3:(-x,-y,+z)
         //                 4:(-x,+y,-z) 5:(+x,+y,-z) 6:(+x,+y,+z) 7:(-x,+y,+z)
@@ -747,20 +809,16 @@ public final class DishVoxelMeshBuilder {
     }
 
     private static void addDisc(
-            Sink sink, float cx, float cy, float cz, float r, float h, int argb, boolean translucent) {
-        addDisc(sink, cx, cy, cz, r, h, 0f, 0f, 0f, argb, translucent);
-    }
-
-    private static void addDisc(
-            Sink sink, float cx, float cy, float cz, float r, float h,
+            Sink sink, float cx, float cy, float cz, float rx, float rz, float h,
             float rxDeg, float ryDeg, float rzDeg, int argb, boolean translucent) {
-        float radius = Math.max(0.01f, r);
-        float hh = Math.max(0.005f, h / 2f);
+        float radX = Math.max(0.004f, rx);
+        float radZ = Math.max(0.004f, rz);
+        float hh = Math.max(0.004f, h / 2f);
         Rot3 rot = Rot3.ofDeg(rxDeg, ryDeg, rzDeg);
-        float[][] bottom = octPoints(0f, 0f, -hh, radius);
-        float[][] top = octPoints(0f, 0f, hh, radius);
-        for (int i = 0; i < 8; i++) {
-            int j = (i + 1) % 8;
+        float[][] bottom = ringPoints(0f, 0f, -hh, radX, radZ);
+        float[][] top = ringPoints(0f, 0f, hh, radX, radZ);
+        for (int i = 0; i < SEGMENTS; i++) {
+            int j = (i + 1) % SEGMENTS;
             emitRotatedQuad(sink, cx, cy, cz, rot,
                     bottom[i][0], bottom[i][1], bottom[i][2],
                     top[i][0], top[i][1], top[i][2],
@@ -781,15 +839,16 @@ public final class DishVoxelMeshBuilder {
     }
 
     private static void addCone(
-            Sink sink, float cx, float cy, float cz, float r, float rTop, float h,
+            Sink sink, float cx, float cy, float cz, float rx, float rz, float rTopX, float rTopZ, float h,
             float rxDeg, float ryDeg, float rzDeg, int argb, boolean translucent) {
-        float rBase = Math.max(0.01f, r);
-        float hh = Math.max(0.005f, h / 2f);
+        float radX = Math.max(0.004f, rx);
+        float radZ = Math.max(0.004f, rz);
+        float hh = Math.max(0.004f, h / 2f);
         Rot3 rot = Rot3.ofDeg(rxDeg, ryDeg, rzDeg);
-        float[][] bottom = octPoints(0f, 0f, -hh, rBase);
-        if (rTop <= 0.005f) {
-            for (int i = 0; i < 8; i++) {
-                int j = (i + 1) % 8;
+        float[][] bottom = ringPoints(0f, 0f, -hh, radX, radZ);
+        if (rTopX <= 0.004f || rTopZ <= 0.004f) {
+            for (int i = 0; i < SEGMENTS; i++) {
+                int j = (i + 1) % SEGMENTS;
                 emitRotatedTri(sink, cx, cy, cz, rot,
                         bottom[i][0], bottom[i][1], bottom[i][2],
                         0f, hh, 0f,
@@ -803,10 +862,11 @@ public final class DishVoxelMeshBuilder {
             }
             return;
         }
-        float rUpper = Math.max(0.005f, rTop);
-        float[][] top = octPoints(0f, 0f, hh, rUpper);
-        for (int i = 0; i < 8; i++) {
-            int j = (i + 1) % 8;
+        float upperX = Math.max(0.004f, rTopX);
+        float upperZ = Math.max(0.004f, rTopZ);
+        float[][] top = ringPoints(0f, 0f, hh, upperX, upperZ);
+        for (int i = 0; i < SEGMENTS; i++) {
+            int j = (i + 1) % SEGMENTS;
             emitRotatedQuad(sink, cx, cy, cz, rot,
                     bottom[i][0], bottom[i][1], bottom[i][2],
                     top[i][0], top[i][1], top[i][2],
@@ -827,81 +887,89 @@ public final class DishVoxelMeshBuilder {
     }
 
     private static void addDome(
-            Sink sink, float cx, float cy, float cz, float r, float h,
+            Sink sink, float cx, float cy, float cz, float rx, float rz, float h,
             float rxDeg, float ryDeg, float rzDeg, int argb, boolean translucent) {
-        float rBase = Math.max(0.01f, r);
-        float height = Math.max(0.01f, h);
+        float radX = Math.max(0.004f, rx);
+        float radZ = Math.max(0.004f, rz);
+        float height = Math.max(0.008f, h);
         float hh = height / 2f;
         Rot3 rot = Rot3.ofDeg(rxDeg, ryDeg, rzDeg);
-        // Latitude rings at phi = 0, 30, 60 deg; apex at phi = 90 deg (0, +hh, 0).
-        float[][] ring0 = octPoints(0f, 0f, -hh, rBase);
-        float[][] ring1 = octPoints(0f, 0f, -hh + height * (float) Math.sin(Math.toRadians(30.0)),
-                rBase * (float) Math.cos(Math.toRadians(30.0)));
-        float[][] ring2 = octPoints(0f, 0f, -hh + height * (float) Math.sin(Math.toRadians(60.0)),
-                rBase * (float) Math.cos(Math.toRadians(60.0)));
-        for (int i = 0; i < 8; i++) {
-            int j = (i + 1) % 8;
-            emitRotatedQuad(sink, cx, cy, cz, rot,
-                    ring0[i][0], ring0[i][1], ring0[i][2],
-                    ring1[i][0], ring1[i][1], ring1[i][2],
-                    ring1[j][0], ring1[j][1], ring1[j][2],
-                    ring0[j][0], ring0[j][1], ring0[j][2],
-                    argb, translucent);
-            emitRotatedQuad(sink, cx, cy, cz, rot,
-                    ring1[i][0], ring1[i][1], ring1[i][2],
-                    ring2[i][0], ring2[i][1], ring2[i][2],
-                    ring2[j][0], ring2[j][1], ring2[j][2],
-                    ring1[j][0], ring1[j][1], ring1[j][2],
-                    argb, translucent);
+        // 5 latitude bands: phi = 0, 18, 36, 54, 72 deg + apex at 90 deg.
+        double[] phis = {0.0, 18.0, 36.0, 54.0, 72.0};
+        float[][][] rings = new float[phis.length][][];
+        for (int b = 0; b < phis.length; b++) {
+            double phiRad = Math.toRadians(phis[b]);
+            float y = -hh + height * (float) Math.sin(phiRad);
+            float c = (float) Math.cos(phiRad);
+            rings[b] = ringPoints(0f, 0f, y, radX * c, radZ * c);
+        }
+        for (int i = 0; i < SEGMENTS; i++) {
+            int j = (i + 1) % SEGMENTS;
+            for (int b = 0; b < rings.length - 1; b++) {
+                float[][] low = rings[b];
+                float[][] high = rings[b + 1];
+                emitRotatedQuad(sink, cx, cy, cz, rot,
+                        low[i][0], low[i][1], low[i][2],
+                        high[i][0], high[i][1], high[i][2],
+                        high[j][0], high[j][1], high[j][2],
+                        low[j][0], low[j][1], low[j][2],
+                        argb, translucent);
+            }
+            float[][] topRing = rings[rings.length - 1];
             emitRotatedTri(sink, cx, cy, cz, rot,
-                    ring2[i][0], ring2[i][1], ring2[i][2],
+                    topRing[i][0], topRing[i][1], topRing[i][2],
                     0f, hh, 0f,
-                    ring2[j][0], ring2[j][1], ring2[j][2],
+                    topRing[j][0], topRing[j][1], topRing[j][2],
                     argb, translucent);
+            float[][] bottomRing = rings[0];
             emitRotatedTri(sink, cx, cy, cz, rot,
                     0f, -hh, 0f,
-                    ring0[i][0], ring0[i][1], ring0[i][2],
-                    ring0[j][0], ring0[j][1], ring0[j][2],
+                    bottomRing[i][0], bottomRing[i][1], bottomRing[i][2],
+                    bottomRing[j][0], bottomRing[j][1], bottomRing[j][2],
                     argb, translucent);
         }
     }
 
     private static void addSphere(
-            Sink sink, float cx, float cy, float cz, float r, float h,
+            Sink sink, float cx, float cy, float cz, float rx, float rz, float h,
             float rxDeg, float ryDeg, float rzDeg, int argb, boolean translucent) {
-        float rBase = Math.max(0.01f, r);
-        float hh = Math.max(0.01f, h) / 2f;
+        float radX = Math.max(0.004f, rx);
+        float radZ = Math.max(0.004f, rz);
+        float hh = Math.max(0.004f, h / 2f);
         Rot3 rot = Rot3.ofDeg(rxDeg, ryDeg, rzDeg);
-        // Latitude bands at phi = -90 (bottomApex), -45 (ring1), 0 (ring2), +45 (ring3), +90 (topApex).
-        float s45 = (float) Math.sin(Math.toRadians(45.0));
-        float c45 = (float) Math.cos(Math.toRadians(45.0));
-        float[][] ring1 = octPoints(0f, 0f, -hh * s45, rBase * c45);
-        float[][] ring2 = octPoints(0f, 0f, 0f, rBase);
-        float[][] ring3 = octPoints(0f, 0f, hh * s45, rBase * c45);
-        for (int i = 0; i < 8; i++) {
-            int j = (i + 1) % 8;
+        // 6 latitude bands: phi = -90 (bottomApex), -60, -30, 0, +30, +60, +90 (topApex).
+        double[] phis = {-60.0, -30.0, 0.0, 30.0, 60.0};
+        float[][][] rings = new float[phis.length][][];
+        for (int b = 0; b < phis.length; b++) {
+            double phiRad = Math.toRadians(phis[b]);
+            float y = hh * (float) Math.sin(phiRad);
+            float c = (float) Math.cos(phiRad);
+            rings[b] = ringPoints(0f, 0f, y, radX * c, radZ * c);
+        }
+        for (int i = 0; i < SEGMENTS; i++) {
+            int j = (i + 1) % SEGMENTS;
+            float[][] firstRing = rings[0];
             // Lower polar cap: (bottomApex, ring1[i], ring1[j]) is outward-downward CCW.
             emitRotatedTri(sink, cx, cy, cz, rot,
                     0f, -hh, 0f,
-                    ring1[i][0], ring1[i][1], ring1[i][2],
-                    ring1[j][0], ring1[j][1], ring1[j][2],
+                    firstRing[i][0], firstRing[i][1], firstRing[i][2],
+                    firstRing[j][0], firstRing[j][1], firstRing[j][2],
                     argb, translucent);
-            emitRotatedQuad(sink, cx, cy, cz, rot,
-                    ring1[i][0], ring1[i][1], ring1[i][2],
-                    ring2[i][0], ring2[i][1], ring2[i][2],
-                    ring2[j][0], ring2[j][1], ring2[j][2],
-                    ring1[j][0], ring1[j][1], ring1[j][2],
-                    argb, translucent);
-            emitRotatedQuad(sink, cx, cy, cz, rot,
-                    ring2[i][0], ring2[i][1], ring2[i][2],
-                    ring3[i][0], ring3[i][1], ring3[i][2],
-                    ring3[j][0], ring3[j][1], ring3[j][2],
-                    ring2[j][0], ring2[j][1], ring2[j][2],
-                    argb, translucent);
+            for (int b = 0; b < rings.length - 1; b++) {
+                float[][] low = rings[b];
+                float[][] high = rings[b + 1];
+                emitRotatedQuad(sink, cx, cy, cz, rot,
+                        low[i][0], low[i][1], low[i][2],
+                        high[i][0], high[i][1], high[i][2],
+                        high[j][0], high[j][1], high[j][2],
+                        low[j][0], low[j][1], low[j][2],
+                        argb, translucent);
+            }
+            float[][] lastRing = rings[rings.length - 1];
             emitRotatedTri(sink, cx, cy, cz, rot,
-                    ring3[i][0], ring3[i][1], ring3[i][2],
+                    lastRing[i][0], lastRing[i][1], lastRing[i][2],
                     0f, hh, 0f,
-                    ring3[j][0], ring3[j][1], ring3[j][2],
+                    lastRing[j][0], lastRing[j][1], lastRing[j][2],
                     argb, translucent);
         }
     }
@@ -915,43 +983,106 @@ public final class DishVoxelMeshBuilder {
     private static void addFrustumOffset(
             Sink sink, float cx, float cz, float yBottom, float yTop, float rBottom, float rTop,
             int argb, boolean translucent, boolean caps) {
-        float[][] bottom = octPoints(cx, cz, yBottom, Math.max(0.005f, rBottom));
-        float[][] top = octPoints(cx, cz, yTop, Math.max(0.005f, rTop));
-        for (int i = 0; i < 8; i++) {
-            int j = (i + 1) % 8;
-            float mx = (bottom[i][0] + bottom[j][0]) * 0.5f - cx;
-            float mz = (bottom[i][2] + bottom[j][2]) * 0.5f - cz;
-            double len = Math.sqrt(mx * mx + mz * mz);
-            float nx = len > 1e-6 ? (float) (mx / len) : 0f;
-            float nz = len > 1e-6 ? (float) (mz / len) : 0f;
-            float shadeFactor = (float) (0.65 + 0.15 * Math.abs(nz));
-            // Outward CCW: (bottom[i], top[i], top[j], bottom[j]).
-            sink.add(quad(
+        float rb = Math.max(0.004f, rBottom);
+        float rt = Math.max(0.004f, rTop);
+        float[][] bottom = ringPoints(cx, cz, yBottom, rb, rb);
+        float[][] top = ringPoints(cx, cz, yTop, rt, rt);
+        for (int i = 0; i < SEGMENTS; i++) {
+            int j = (i + 1) % SEGMENTS;
+            emitWallQuad(sink,
                     bottom[i][0], bottom[i][1], bottom[i][2],
                     top[i][0], top[i][1], top[i][2],
                     top[j][0], top[j][1], top[j][2],
                     bottom[j][0], bottom[j][1], bottom[j][2],
-                    nx, 0f, nz, shade(argb, shadeFactor), translucent));
+                    argb, translucent);
         }
         if (caps) {
-            addCapFan(sink, cx, cz, yTop, Math.max(0.005f, rTop), shade(argb, 1.0f), translucent, true);
-            addCapFan(sink, cx, cz, yBottom, Math.max(0.005f, rBottom), shade(argb, 0.55f), translucent, false);
+            addCapFan(sink, cx, cz, yTop, rt, shade(argb, 1.0f), translucent, true);
+            addCapFan(sink, cx, cz, yBottom, rb, shade(argb, 0.66f), translucent, false);
+        }
+    }
+
+    /** Inward-facing vessel inner wall: reversed winding (bottom[j], top[j], top[i], bottom[i]). */
+    private static void addInnerWall(
+            Sink sink, float yBottom, float yTop, float rBottom, float rTop,
+            int argb, boolean translucent) {
+        float rb = Math.max(0.004f, rBottom);
+        float rt = Math.max(0.004f, rTop);
+        float[][] bottom = ringPoints(0f, 0f, yBottom, rb, rb);
+        float[][] top = ringPoints(0f, 0f, yTop, rt, rt);
+        for (int i = 0; i < SEGMENTS; i++) {
+            int j = (i + 1) % SEGMENTS;
+            emitWallQuad(sink,
+                    bottom[j][0], bottom[j][1], bottom[j][2],
+                    top[j][0], top[j][1], top[j][2],
+                    top[i][0], top[i][1], top[i][2],
+                    bottom[i][0], bottom[i][1], bottom[i][2],
+                    argb, translucent);
+        }
+    }
+
+    private static void emitWallQuad(
+            Sink sink,
+            float ax, float ay, float az,
+            float bx, float by, float bz,
+            float cx, float cy, float cz,
+            float dx, float dy, float dz,
+            int argb, boolean translucent) {
+        double abx = (double) bx - ax, aby = (double) by - ay, abz = (double) bz - az;
+        double bcx = (double) cx - bx, bcy = (double) cy - by, bcz = (double) cz - bz;
+        double nx = aby * bcz - abz * bcy;
+        double ny = abz * bcx - abx * bcz;
+        double nz = abx * bcy - aby * bcx;
+        double len = Math.sqrt(nx * nx + ny * ny + nz * nz);
+        float fnx = len > 1e-8 ? (float) (nx / len) : 0f;
+        float fny = len > 1e-8 ? (float) (ny / len) : 1f;
+        float fnz = len > 1e-8 ? (float) (nz / len) : 0f;
+        float shadeFactor = directionalShade(fnx, fny, fnz);
+        sink.add(quad(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz,
+                fnx, fny, fnz, shade(argb, shadeFactor), translucent));
+    }
+
+    /** Horizontal annulus ring between rInner and rOuter at height y (strict outward CCW). */
+    private static void addRing(
+            Sink sink, float y, float rInner, float rOuter, int argb, boolean translucent, boolean up) {
+        float ri = Math.max(0.004f, rInner);
+        float ro = Math.max(ri + 0.002f, rOuter);
+        float[][] inner = ringPoints(0f, 0f, y, ri, ri);
+        float[][] outer = ringPoints(0f, 0f, y, ro, ro);
+        int shaded = shade(argb, up ? 1.0f : 0.66f);
+        for (int i = 0; i < SEGMENTS; i++) {
+            int j = (i + 1) % SEGMENTS;
+            if (up) {
+                sink.add(quad(
+                        inner[i][0], y, inner[i][2],
+                        inner[j][0], y, inner[j][2],
+                        outer[j][0], y, outer[j][2],
+                        outer[i][0], y, outer[i][2],
+                        0f, 1f, 0f, shaded, translucent));
+            } else {
+                sink.add(quad(
+                        outer[i][0], y, outer[i][2],
+                        outer[j][0], y, outer[j][2],
+                        inner[j][0], y, inner[j][2],
+                        inner[i][0], y, inner[i][2],
+                        0f, -1f, 0f, shaded, translucent));
+            }
         }
     }
 
     private static void addTopCap(Sink sink, float y, float r, int argb, boolean translucent) {
-        addCapFan(sink, 0f, 0f, y, Math.max(0.005f, r), argb, translucent, true);
+        addCapFan(sink, 0f, 0f, y, Math.max(0.004f, r), argb, translucent, true);
     }
 
     private static void addBottomCap(Sink sink, float y, float r, int argb, boolean translucent) {
-        addCapFan(sink, 0f, 0f, y, Math.max(0.005f, r), argb, translucent, false);
+        addCapFan(sink, 0f, 0f, y, Math.max(0.004f, r), argb, translucent, false);
     }
 
     private static void addCapFan(
             Sink sink, float cx, float cz, float y, float radius, int argb, boolean translucent, boolean up) {
-        float[][] pts = octPoints(cx, cz, y, radius);
-        for (int i = 0; i < 8; i++) {
-            int j = (i + 1) % 8;
+        float[][] pts = ringPoints(cx, cz, y, radius, radius);
+        for (int i = 0; i < SEGMENTS; i++) {
+            int j = (i + 1) % SEGMENTS;
             // Outward CCW fan triangles: up reads (center, pts[j], pts[i]), down the reverse.
             if (up) {
                 sink.add(quad(
@@ -971,13 +1102,13 @@ public final class DishVoxelMeshBuilder {
         }
     }
 
-    private static float[][] octPoints(float cx, float cz, float y, float radius) {
-        float[][] pts = new float[8][3];
-        for (int i = 0; i < 8; i++) {
-            double a = OCT_OFFSET + i * (Math.PI / 4.0);
-            pts[i][0] = cx + (float) (Math.cos(a) * radius);
+    private static float[][] ringPoints(float cx, float cz, float y, float rx, float rz) {
+        float[][] pts = new float[SEGMENTS][3];
+        for (int i = 0; i < SEGMENTS; i++) {
+            double a = RING_OFFSET + i * RING_STEP;
+            pts[i][0] = cx + (float) (Math.cos(a) * rx);
             pts[i][1] = y;
-            pts[i][2] = cz + (float) (Math.sin(a) * radius);
+            pts[i][2] = cz + (float) (Math.sin(a) * rz);
         }
         return pts;
     }

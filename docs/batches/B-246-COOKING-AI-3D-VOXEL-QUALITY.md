@@ -1,6 +1,6 @@
 # B-246 グルメ料理 AI 3D ボクセル品質の抜本改善（案 A）
 
-- **状態**: `READY_FOR_MERGE`（単体 900/900 PASS・独立コードパトロール全 PASS・実ローカル LLM 7/7＆視覚パトロール R3 PASS・ライブテスト/main 統合待ち）
+- **状態**: `READY_FOR_MERGE`（Wave 4 完了・単体 907/907 PASS・全コードパトロール PASS・実ローカル LLM 7/7 完走＆視覚パトロール W4 Final `P0=0/P1=0 PASS`・ライブテスト/main 統合待ち）
 - **作成日**: 2026-12-13
 - **前提バッチ**: [B-240](B-240-COOKING-COMPANION-UI-AND-AI-DISH-VISUAL.md)（`CLOSED PASS`・`main` 統合 `b3c1fcc4`）
 - **担当モジュール**: `fugu-cooking` / `fugu-companion-client`（`dev.fugu.companion.client.cooking` 配下のみ・他並列レーンの `rpg`/`lounge` とファイル非重複）
@@ -120,3 +120,40 @@
 - **独立コードパトロール（全件 `PASS`・`P0=0 / P1=0`）**: [client](../audits/2026-12-13-B-246-patrol-client.md) / [cooking R1](../audits/2026-12-13-B-246-patrol-cooking.md) / [cooking R2](../audits/2026-12-13-B-246-patrol-cooking-r2.md) / [cooking R3](../audits/2026-12-13-B-246-patrol-cooking-r3.md)
 - **独立視覚パトロール R3（Vision 32 枚目視）**: **`PASS`（`P0=0`・7/7 全品 PASS）** — [visual-audit-r3.md](../audits/2026-12-13-B-246-visual-audit-r3.md)（R1: [r1](../audits/2026-12-13-B-246-visual-audit.md) / R2: [r2](../audits/2026-12-13-B-246-visual-audit-r2.md)）
 - **Before vs After 比較ギャラリー**: `distribution/spikes/evidence/3d-diag-after/compare.html`（`.gitignore` 対象・ローカル保全済み）
+
+---
+
+## 5. Wave 4 細部精細化＆描画クオリティ刷新設計（2026-12-13 ユーザーフィードバック対応）
+
+ユーザー確認より「かなり良いが、細かいところが荒っぽいのでもう一段良くしたい」を受け、以下 5 点を追加実装する：
+
+1. **全円形プリミティブの 16 角高精細化＋楕円対応（`DishVoxelMeshBuilder`）**:
+   - `disc` / `cone` / `dome` / `sphere` を 8 角 → **16 角（22.5° 刻み）**、`dome` を緯度 3 段 → **5 段**、`sphere` を緯度 4 段 → **6 段** へ高精細化。
+   - `w != d` 指定時は長半径 `r` を保ちつつ比率 `(w/max(w,d), d/max(w,d))` で楕円断面を生成（`w == d` は真円完全互換、`partHalfExtentY` の保守上限も不変）。
+2. **全 7 器の 16 角立体造形アップグレード（`foodFloorY` / `vesselTopY` 完全維持）**:
+   - `PLATE` / `RAMEN` / `SKILLET` / `DONABE` / `CAULDRON` / `PARFAIT` を 16 角化＋内壁の窪み＆縁の立体リング厚み＋アクセント帯を追加。`BOARD` へ縁フレーム・控えめ木目ディテールを追加。
+3. **最小パーツサイズ緩和（`0.02 → 0.008`）＆ パーツ上限拡張（`64 → 96`）**:
+   - 黒胡椒・ごま・苺の種・刻みネギ等のミクロ薬味を岩粒にせず繊細に表現（`CookingVisualAiClient`・`DishVoxelSpec` 同期、96 パーツ JSON 約 10〜11 KiB ≪ 128 KiB）。
+4. **プロンプトのマイクロディテール指針強化（`CookingVisualAiClient`）**:
+   - 有機形状への楕円 `dome`/`sphere` 活用、小粒薬味の `0.008〜0.015` 指定、焼き色・照りハイライト重ね、器内径 75〜92% の堂々とした盛り付けバランスを追記。
+5. **プレビュー描画の 2× SSAA・スタジオ照明・艶スペキュラ・はみ出し防止自動フレーミング（`DishPreviewRasterizer` + `directionalShade` 適正化）**:
+   - 内部 2×2 スーパーサンプリング（プリマルチプライド平均）でジャギー完全撲滅。
+   - `directionalShade`（上 1.00 / 南北 0.86 / 東西 0.78 / 底 0.66）＋スタジオ光（`0.80 + 0.24 * diffuse`・中立白バランス＋穏やかなスペキュラハイライト）で二重減光＆黄ばみ解消。
+   - 投影頂点が画面端マージンを超えるメッシュ（スキレット取っ手等）のみ自動縮小＆微センタリングし、通常メッシュは既存フレーミングを維持（スキレット右端切れ P1 完全解消）。
+
+### 5.1. Wave 4 最終実測結果（本番 2 並列・90 秒タイムアウト 0・7/7 完走）
+
+| 料理 | 時間 | パーツ / Quads | 埋没・めり込み | 視覚パトロール W4 Final |
+|---|---:|---:|---:|---|
+| 豚骨チャーシューメン (`ramen`) | 50.3s | 53 / 2,548 | 0 / 0 | **PASS**（P0:0 P1:0 P2:0） |
+| 豪華フルーツパフェ (`parfait`) | 53.8s | 54 / 2,354 | 0 / 0 | **PASS**（P0:0 P1:0 P2:1） |
+| 特選ふぐ刺し＆握り寿司 (`board`) | 78.4s | 49 / 2,634 | 0 / 0 | **PASS**（P0:0 P1:0 P2:0） |
+| 鉄板目玉焼きハンバーグ (`skillet`) | 50.1s | 51 / 2,790 | 0 / 0 | **PASS**（P0:0 P1:0 P2:0） |
+| マルゲリータピザ (`plate`) | 82.2s | 54 / 3,934 | 0 / 0 | **PASS**（P0:0 P1:0 P2:0） |
+| 苺ショートケーキ (PNG→3D) | 86.5s | 46 / 3,214 | 0 / 0 | **PASS**（P0:0 P1:0 P2:1） |
+| 握り寿司 (PNG→3D) | 87.5s | 42 / 3,996 | 0 / 0 | **PASS**（P0:0 P1:0 P2:1） |
+
+### 5.2. Wave 4 品質ゲート証跡
+- **単体テスト＆ビルド（`--rerun-tasks`）**: 156 スイート・**907/907 PASS**（`fugu-cooking` 215 / `fugu-companion-client` 461 / `fugu-companion-fabric` 231）— [2026-12-13-B-246-unit-tests.txt](../audits/2026-12-13-B-246-unit-tests.txt)
+- **独立コードパトロール（全件 `PASS`・指摘 0 件）**: [cooking W4](../audits/2026-12-13-B-246-patrol-cooking-w4.md) / [cooking W4.5](../audits/2026-12-13-B-246-patrol-cooking-w45.md) / [client W4](../audits/2026-12-13-B-246-patrol-client-w4.md) / [client W4 R2](../audits/2026-12-13-B-246-patrol-client-w4-r2.md)
+- **独立視覚パトロール W4 Final（Vision 33 枚目視）**: **`PASS`（`P0=0 / P1=0 / P2=3`）** — [visual-audit-w4-final.md](../audits/2026-12-13-B-246-visual-audit-w4-final.md)
