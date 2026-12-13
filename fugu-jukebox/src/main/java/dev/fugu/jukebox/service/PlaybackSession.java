@@ -27,32 +27,33 @@ public final class PlaybackSession {
     private final String sessionId;
     private final UUID instanceId;
     private final UUID ownerUuid;
-    private String ownerName;
-    private Mode mode;
+    private volatile String ownerName;
+    private volatile Mode mode;
 
-    private UUID worldUuid;
-    private String worldName;
-    private double x;
-    private double y;
-    private double z;
+    private volatile UUID worldUuid;
+    private volatile String worldName;
+    private volatile String bukkitWorldName;
+    private volatile double x;
+    private volatile double y;
+    private volatile double z;
     private UUID lastBroadcastWorldUuid;
     private double lastBroadcastX;
     private double lastBroadcastY;
     private double lastBroadcastZ;
-    private double maxRange;
+    private final double maxRange;
 
-    private TrackMeta track;
+    private volatile TrackMeta track;
     private String albumId;
     private List<TrackMeta> queue;
     private int queueIndex;
 
-    private String discSoundId;
-    private String discDisplayTitle;
+    private volatile String discSoundId;
+    private volatile String discDisplayTitle;
     private long interruptEpoch;
 
-    private long startedAtServerMs;
-    private long positionMs;
-    private boolean paused;
+    private volatile long startedAtServerMs;
+    private volatile long positionMs;
+    private volatile boolean paused;
 
     private EqProfile emitterEq;
     private long emitterEqRevision;
@@ -60,6 +61,24 @@ public final class PlaybackSession {
 
     // Active listeners in range -> last token mint epoch millis
     private final Map<UUID, Long> listeners = new HashMap<>();
+
+    public record Snapshot(
+            String sessionId,
+            Mode mode,
+            String bukkitWorldName,
+            double x,
+            double y,
+            double z,
+            UUID ownerUuid,
+            String ownerName,
+            double maxRange,
+            TrackMeta track,
+            String discSoundId,
+            String discDisplayTitle,
+            long positionMs,
+            boolean paused
+    ) {
+    }
 
     public PlaybackSession(
             String sessionId,
@@ -86,6 +105,60 @@ public final class PlaybackSession {
             EqProfile emitterEq,
             long emitterEqRevision
     ) {
+        this(
+                sessionId,
+                instanceId,
+                ownerUuid,
+                ownerName,
+                mode,
+                worldUuid,
+                worldName,
+                "",
+                x,
+                y,
+                z,
+                maxRange,
+                track,
+                albumId,
+                queue,
+                queueIndex,
+                discSoundId,
+                discDisplayTitle,
+                interruptEpoch,
+                nowMs,
+                initialPositionMs,
+                paused,
+                emitterEq,
+                emitterEqRevision
+        );
+    }
+
+    public PlaybackSession(
+            String sessionId,
+            UUID instanceId,
+            UUID ownerUuid,
+            String ownerName,
+            Mode mode,
+            UUID worldUuid,
+            String worldName,
+            String bukkitWorldName,
+            double x,
+            double y,
+            double z,
+            double maxRange,
+            TrackMeta track,
+            String albumId,
+            List<TrackMeta> queue,
+            int queueIndex,
+            String discSoundId,
+            String discDisplayTitle,
+            long interruptEpoch,
+            long nowMs,
+            long initialPositionMs,
+            boolean paused,
+            EqProfile emitterEq,
+            long emitterEqRevision
+    ) {
         this.sessionId = Objects.requireNonNull(sessionId, "sessionId");
         this.instanceId = Objects.requireNonNull(instanceId, "instanceId");
         this.ownerUuid = Objects.requireNonNull(ownerUuid, "ownerUuid");
@@ -93,6 +166,7 @@ public final class PlaybackSession {
         this.mode = Objects.requireNonNull(mode, "mode");
         this.worldUuid = Objects.requireNonNull(worldUuid, "worldUuid");
         this.worldName = worldName == null ? "" : worldName;
+        this.bukkitWorldName = bukkitWorldName == null ? "" : bukkitWorldName;
         this.x = x;
         this.y = y;
         this.z = z;
@@ -115,14 +189,14 @@ public final class PlaybackSession {
         this.emitterEqRevision = emitterEqRevision;
     }
 
-    public long currentPositionMs(long nowMs) {
+    public synchronized long currentPositionMs(long nowMs) {
         if (paused) {
             return positionMs;
         }
         return Math.max(0L, nowMs - startedAtServerMs);
     }
 
-    public void setPaused(boolean nextPaused, long nowMs) {
+    public synchronized void setPaused(boolean nextPaused, long nowMs) {
         if (this.paused == nextPaused) {
             return;
         }
@@ -135,7 +209,7 @@ public final class PlaybackSession {
         }
     }
 
-    public void seekTo(long targetPosMs, long nowMs) {
+    public synchronized void seekTo(long targetPosMs, long nowMs) {
         long clamped = Math.max(0L, targetPosMs);
         if (track != null && track.durationMs() > 0L) {
             clamped = Math.min(clamped, track.durationMs());
@@ -144,7 +218,7 @@ public final class PlaybackSession {
         this.startedAtServerMs = nowMs - clamped;
     }
 
-    public void switchTrack(TrackMeta nextTrack, int nextQueueIndex, long nowMs) {
+    public synchronized void switchTrack(TrackMeta nextTrack, int nextQueueIndex, long nowMs) {
         this.track = nextTrack;
         this.queueIndex = Math.max(0, nextQueueIndex);
         this.positionMs = 0L;
@@ -152,9 +226,58 @@ public final class PlaybackSession {
         this.startedAtServerMs = nowMs;
     }
 
-    public void updateLocation(UUID worldUuid, String worldName, double x, double y, double z) {
+    public synchronized Snapshot captureSnapshot(long nowMs) {
+        return new Snapshot(
+                sessionId,
+                mode,
+                bukkitWorldName,
+                x,
+                y,
+                z,
+                ownerUuid,
+                ownerName,
+                maxRange,
+                track,
+                discSoundId,
+                discDisplayTitle,
+                currentPositionMs(nowMs),
+                paused
+        );
+    }
+
+    public synchronized void updateLocation(UUID worldUuid, String worldName, double x, double y, double z) {
+        updateLocation(worldUuid, worldName, this.bukkitWorldName, x, y, z);
+    }
+
+    public synchronized void updateLocation(
+            UUID worldUuid,
+            String worldName,
+            String bukkitWorldName,
+            double x,
+            double y,
+            double z
+    ) {
         this.worldUuid = Objects.requireNonNull(worldUuid, "worldUuid");
         this.worldName = worldName == null ? "" : worldName;
+        this.bukkitWorldName = bukkitWorldName == null ? "" : bukkitWorldName;
+        this.x = x;
+        this.y = y;
+        this.z = z;
+    }
+
+    public synchronized void transitionModeAndLocation(
+            Mode mode,
+            UUID worldUuid,
+            String worldName,
+            String bukkitWorldName,
+            double x,
+            double y,
+            double z
+    ) {
+        this.mode = Objects.requireNonNull(mode, "mode");
+        this.worldUuid = Objects.requireNonNull(worldUuid, "worldUuid");
+        this.worldName = worldName == null ? "" : worldName;
+        this.bukkitWorldName = bukkitWorldName == null ? "" : bukkitWorldName;
         this.x = x;
         this.y = y;
         this.z = z;
@@ -207,36 +330,37 @@ public final class PlaybackSession {
     public UUID instanceId() { return instanceId; }
     public UUID ownerUuid() { return ownerUuid; }
     public String ownerName() { return ownerName; }
-    public void setOwnerName(String name) { if (name != null) this.ownerName = name; }
+    public synchronized void setOwnerName(String name) { if (name != null) this.ownerName = name; }
     public Mode mode() { return mode; }
-    public void setMode(Mode mode) { this.mode = Objects.requireNonNull(mode); }
+    public synchronized void setMode(Mode mode) { this.mode = Objects.requireNonNull(mode); }
     public UUID worldUuid() { return worldUuid; }
     public String worldName() { return worldName; }
+    public String bukkitWorldName() { return bukkitWorldName; }
     public double x() { return x; }
     public double y() { return y; }
     public double z() { return z; }
     public double maxRange() { return maxRange; }
     public TrackMeta track() { return track; }
-    public void setTrack(TrackMeta track) { this.track = track; }
+    public synchronized void setTrack(TrackMeta track) { this.track = track; }
     public String albumId() { return albumId; }
     public List<TrackMeta> queue() { return Collections.unmodifiableList(queue); }
     public int queueIndex() { return queueIndex; }
     public String discSoundId() { return discSoundId; }
-    public void setDiscSoundId(String id) { this.discSoundId = id == null ? "" : id; }
+    public synchronized void setDiscSoundId(String id) { this.discSoundId = id == null ? "" : id; }
     public String discDisplayTitle() { return discDisplayTitle; }
-    public void setDiscDisplayTitle(String t) { this.discDisplayTitle = t == null ? "" : t; }
+    public synchronized void setDiscDisplayTitle(String t) { this.discDisplayTitle = t == null ? "" : t; }
     public long interruptEpoch() { return interruptEpoch; }
-    public void setInterruptEpoch(long epoch) { this.interruptEpoch = epoch; }
+    public synchronized void setInterruptEpoch(long epoch) { this.interruptEpoch = epoch; }
     public long startedAtServerMs() { return startedAtServerMs; }
     public boolean paused() { return paused; }
     public EqProfile emitterEq() { return emitterEq; }
     public long emitterEqRevision() { return emitterEqRevision; }
-    public void updateEmitterEq(EqProfile eq, long rev) {
+    public synchronized void updateEmitterEq(EqProfile eq, long rev) {
         this.emitterEq = Objects.requireNonNull(eq);
         this.emitterEqRevision = rev;
     }
     public long syncSeq() { return syncSeq; }
-    public void setSyncSeq(long syncSeq) { this.syncSeq = Math.max(1L, syncSeq); }
+    public synchronized void setSyncSeq(long syncSeq) { this.syncSeq = Math.max(1L, syncSeq); }
     public Map<UUID, Long> listenersMap() { return listeners; }
     public Set<UUID> listenerUuids() { return Collections.unmodifiableSet(listeners.keySet()); }
 }

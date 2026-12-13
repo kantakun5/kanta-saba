@@ -29,6 +29,7 @@ public final class VillagerTradeGui {
     public static final String KIND_BARTER = "barter";
     public static final String KIND_FIXED = "fixed";
     public static final String KIND_FUGU_POTION = "fugu_potion";
+    public static final String KIND_FUGU_COOKING = "fugu_cooking";
 
     public static final String ACTION_PREV = "page_prev";
     public static final String ACTION_NEXT = "page_next";
@@ -55,6 +56,7 @@ public final class VillagerTradeGui {
     private final NamespacedKey keyRecipe;
     private final NamespacedKey keyItemKey;
     private final NamespacedKey keyPotionKind;
+    private final NamespacedKey keyCookingUtensil;
     private final NamespacedKey keyBagRarity;
     private final NamespacedKey keyMinor;
     private final NamespacedKey keyVersion;
@@ -73,6 +75,7 @@ public final class VillagerTradeGui {
         this.keyRecipe = new NamespacedKey(plugin, "recipe_index");
         this.keyItemKey = new NamespacedKey(plugin, "trader_item_key");
         this.keyPotionKind = new NamespacedKey(plugin, "trader_potion_kind");
+        this.keyCookingUtensil = new NamespacedKey(plugin, "trader_cooking_utensil");
         this.keyBagRarity = new NamespacedKey(plugin, "trader_bag_rarity");
         this.keyMinor = new NamespacedKey(plugin, "price_minor");
         this.keyVersion = new NamespacedKey(plugin, "oracle_version");
@@ -219,7 +222,8 @@ public final class VillagerTradeGui {
         }
         int count = def.items().size();
         List<String> potions = potionKindsFor(def);
-        return count + potions.size();
+        List<String> cooking = cookingUtensilsFor(def);
+        return count + potions.size() + cooking.size();
     }
 
     private List<String> potionKindsFor(TraderDefinition def) {
@@ -229,6 +233,16 @@ public final class VillagerTradeGui {
         List<String> kinds = PotionSoftDep.pricedKinds();
         return TraderPotionRules.showPotions(def.includeFuguPotions(), true, kinds.size())
                 ? kinds
+                : List.of();
+    }
+
+    private List<String> cookingUtensilsFor(TraderDefinition def) {
+        if (!def.includeFuguCooking() || !CookingSoftDep.available()) {
+            return List.of();
+        }
+        List<String> ids = CookingSoftDep.utensilIds();
+        return TraderCookingRules.showCooking(def.includeFuguCooking(), true, ids.size())
+                ? ids
                 : List.of();
     }
 
@@ -253,7 +267,8 @@ public final class VillagerTradeGui {
         int tier = plugin.traders().tier(player, def.id());
         List<TraderItem> items = def.items();
         List<String> potions = potionKindsFor(def);
-        int total = items.size() + potions.size();
+        List<String> cooking = cookingUtensilsFor(def);
+        int total = items.size() + potions.size() + cooking.size();
         if (total == 0) {
             inv.setItem(4, infoBarrier("取扱商品がありません", List.of()));
             return;
@@ -265,9 +280,12 @@ public final class VillagerTradeGui {
                 inv.setItem(
                         slot++,
                         fixedItemDisplay(player, def, items.get(idx), idx, tier, period));
-            } else {
+            } else if (idx < items.size() + potions.size()) {
                 String kindId = potions.get(idx - items.size());
                 inv.setItem(slot++, fuguPotionDisplay(player, def, kindId, tier, period));
+            } else {
+                String utensilId = cooking.get(idx - items.size() - potions.size());
+                inv.setItem(slot++, fuguCookingDisplay(player, def, utensilId, tier, period));
             }
         }
     }
@@ -485,6 +503,135 @@ public final class VillagerTradeGui {
             display.setItemMeta(meta);
         }
         return display;
+    }
+
+    private ItemStack fuguCookingDisplay(
+            Player player, TraderDefinition def, String utensilId, int tier, String period) {
+        long priceCoins = CookingSoftDep.priceCoins(utensilId);
+        int scale = plugin.traders().scale();
+        long baseMinor = TraderCookingRules.fixedBuyMinor(priceCoins, scale);
+        // Fixed list price: quoteFuguCookingMinor applies no tier/haggle discount (0% by design).
+        long buyMinor = plugin.traders().quoteFuguCookingMinor(player, def, utensilId);
+        if (buyMinor < 1L) {
+            return unavailableDisplay(CookingSoftDep.displayName(utensilId), "価格未設定・購入不可");
+        }
+        String itemKey = TraderCookingRules.itemKey(utensilId);
+        int maxStock = TraderCookingRules.DEFAULT_STOCK;
+        int used = plugin.traders().globalUsed(def.id(), itemKey, period);
+        int remaining = Math.max(0, maxStock - used);
+        boolean soldOut = remaining <= 0;
+        ItemStack display =
+                soldOut ? new ItemStack(Material.BARRIER) : CookingSoftDep.createUtensil(utensilId);
+        if (display == null) {
+            return unavailableDisplay(CookingSoftDep.displayName(utensilId), "FuguCooking が無効です");
+        }
+        ItemMeta meta = display.getItemMeta();
+        if (meta != null) {
+            List<Component> lore = new ArrayList<>();
+            if (soldOut) {
+                meta.displayName(
+                        Component.text(
+                                CookingSoftDep.displayName(utensilId) + " 売り切れ",
+                                NamedTextColor.RED));
+                lore.add(Component.text("売り切れ（restock待ち）", NamedTextColor.RED));
+                lore.add(Component.text("全体在庫 0/" + maxStock, NamedTextColor.DARK_GRAY));
+            } else {
+                // B-240 P2-7: createUtensil() already carries its lore, so only fall back to
+                // loreLines() when meta has none; the price line below stays the single
+                // unified price (the fallback's trailing price line is dropped there).
+                lore.addAll(mergeCookingLore(meta.lore(), CookingSoftDep.loreLines(utensilId)));
+                lore.add(Component.empty());
+                lore.add(
+                        Component.text(
+                                "価格: " + pricing.formatMajor(buyMinor) + " ふぐコイン",
+                                NamedTextColor.GOLD));
+                lore.add(
+                        Component.text(
+                                "定価固定: " + pricing.formatMajor(baseMinor) + "（割引なし）",
+                                NamedTextColor.GRAY));
+                lore.add(Component.text("買うだけ・買取不可", NamedTextColor.DARK_GRAY));
+                int limit = plugin.traders().purchaseLimit(tier, TraderCookingRules.DEFAULT_BASIC);
+                int bought = plugin.traders().purchased(player, def.id(), itemKey, period);
+                lore.add(
+                        Component.text(
+                                "全体在庫 "
+                                        + remaining
+                                        + "/"
+                                        + maxStock
+                                        + " / 本日上限 "
+                                        + bought
+                                        + "/"
+                                        + limit
+                                        + "（基本資材）",
+                                NamedTextColor.GRAY));
+                int rep = plugin.traders().reputation(player, def.id());
+                int next = plugin.traders().progression().nextTierPoints(tier);
+                lore.add(
+                        Component.text(
+                                "なじみ度 "
+                                        + rep
+                                        + (next > 0 ? "/" + next : " (MAX)")
+                                        + "（"
+                                        + plugin.traders().progression().tierName(tier)
+                                        + "） 定価固定・割引なし",
+                                NamedTextColor.LIGHT_PURPLE));
+                if (bought >= limit) {
+                    lore.add(Component.text("本日の購入上限に達しました", NamedTextColor.RED));
+                } else {
+                    lore.add(Component.text("クリックで購入（残高から）", NamedTextColor.AQUA));
+                }
+                var pdc = meta.getPersistentDataContainer();
+                pdc.set(keyAction, PersistentDataType.STRING, ACTION_OFFER);
+                pdc.set(keyKind, PersistentDataType.STRING, KIND_FUGU_COOKING);
+                pdc.set(keyTrader, PersistentDataType.STRING, def.id());
+                pdc.set(keyCookingUtensil, PersistentDataType.STRING, utensilId);
+                pdc.set(keyItemKey, PersistentDataType.STRING, itemKey);
+                pdc.set(keyMinor, PersistentDataType.LONG, buyMinor);
+                pdc.set(keyVersion, PersistentDataType.LONG, 0L);
+                pdc.set(keySource, PersistentDataType.STRING, "fugu-cooking");
+            }
+            meta.lore(lore);
+            display.setItemMeta(meta);
+        }
+        return display;
+    }
+
+    /**
+     * B-240 P2-7: utensil lore for the cooking shelf, without duplication. When the created
+     * stack already carries lore it is used as-is and the fallback lines (the same
+     * placement/flavour/station lines) are not appended again. Only when it has none are
+     * the fallback lines used, minus a trailing duplicate price line — the shelf adds its
+     * own unified {@code 価格: ... ふぐコイン} line.
+     */
+    static List<Component> mergeCookingLore(
+            List<Component> existingLore, List<String> fallbackLines) {
+        List<Component> out = new ArrayList<>();
+        if (existingLore != null && !existingLore.isEmpty()) {
+            out.addAll(existingLore);
+            return out;
+        }
+        if (fallbackLines == null || fallbackLines.isEmpty()) {
+            return out;
+        }
+        int end = fallbackLines.size();
+        if (end > 0 && isCookingPriceLine(fallbackLines.get(end - 1))) {
+            end--;
+        }
+        for (int i = 0; i < end; i++) {
+            String line = fallbackLines.get(i);
+            if (line != null) {
+                out.add(Component.text(line, NamedTextColor.GRAY));
+            }
+        }
+        return out;
+    }
+
+    private static boolean isCookingPriceLine(String line) {
+        if (line == null) {
+            return false;
+        }
+        String trimmed = line.strip();
+        return trimmed.startsWith("価格:") || trimmed.startsWith("価格：");
     }
 
     private void populateFixedSell(
@@ -1186,12 +1333,41 @@ public final class VillagerTradeGui {
             int recipeIndex,
             String itemKey,
             String potionKind,
+            String cookingUtensil,
             String bagRarity,
             long priceMinor,
             long oracleVersion,
             String source,
             String kind,
-            List<ItemStack> give) {}
+            List<ItemStack> give) {
+        /** Legacy constructor kept for backwards compatibility (no cooking utensil). */
+        public OfferMeta(
+                UUID villagerId,
+                String traderId,
+                int recipeIndex,
+                String itemKey,
+                String potionKind,
+                String bagRarity,
+                long priceMinor,
+                long oracleVersion,
+                String source,
+                String kind,
+                List<ItemStack> give) {
+            this(
+                    villagerId,
+                    traderId,
+                    recipeIndex,
+                    itemKey,
+                    potionKind,
+                    null,
+                    bagRarity,
+                    priceMinor,
+                    oracleVersion,
+                    source,
+                    kind,
+                    give);
+        }
+    }
 
     public OptionalOffer readOffer(ItemStack stack) {
         if (stack == null || !stack.hasItemMeta()) {
@@ -1250,6 +1426,28 @@ public final class VillagerTradeGui {
                             ver,
                             source,
                             KIND_FUGU_POTION,
+                            List.of()));
+        }
+        if (KIND_FUGU_COOKING.equals(kind)) {
+            String traderId = pdc.get(keyTrader, PersistentDataType.STRING);
+            String utensilId = pdc.get(keyCookingUtensil, PersistentDataType.STRING);
+            String itemKey = pdc.get(keyItemKey, PersistentDataType.STRING);
+            if (traderId == null || utensilId == null || itemKey == null) {
+                return OptionalOffer.empty();
+            }
+            return OptionalOffer.of(
+                    new OfferMeta(
+                            null,
+                            traderId,
+                            -1,
+                            itemKey,
+                            null,
+                            utensilId,
+                            null,
+                            minor,
+                            ver,
+                            source,
+                            KIND_FUGU_COOKING,
                             List.of()));
         }
         String vid = pdc.get(keyVillager, PersistentDataType.STRING);

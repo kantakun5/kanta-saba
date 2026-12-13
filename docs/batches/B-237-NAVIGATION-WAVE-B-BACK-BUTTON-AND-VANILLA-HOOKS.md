@@ -1,5 +1,7 @@
 # B-237: 導線再編 Wave B — 全 Companion 専用 UI `← メニュー` 往復標準化 ＆ バニラ金床・醸造台・かまど右横石造りチップ
 
+> **監査指摘を反映した修正版**: `C:\Users\12100f\Desktop\監査\B-237-NAVIGATION-WAVE-B-BACK-BUTTON-AND-VANILLA-HOOKS.md`
+
 - **作成日**: 2026-12-12
 - **状態**: `計画`（ユーザーヒアリング全項目確定・実装未着手）
 - **ブランチ / Worktree**: `feat/b236-navigation-waves` / `[fugu-wt]/wt-b236-navigation-waves`（実装着手時は独立ブランチ `feat/b237-navigation-wave-b` 分離可）

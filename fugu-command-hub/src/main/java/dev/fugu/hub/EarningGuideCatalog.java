@@ -237,7 +237,18 @@ public final class EarningGuideCatalog {
                                     "/fugu claim で未受取をワンクリック一括回収",
                                     "中身の一覧は /fugu mailbox で確認"),
                             "fugu claim",
-                            "FuguCore"));
+                            "FuguCore"),
+                    new Card(
+                            31,
+                            "CAMPFIRE",
+                            "バフ飯＆大皿団らんで作業効率UP",
+                            "食べれば効率アップ",
+                            List.of(
+                                    "/cook で定番40種＆6大調理器具を使いこなす",
+                                    "採掘・釣り・戦闘バフ飯で普段プレイがはかどる",
+                                    "2人以上の大皿団らんでバフが延長される"),
+                            "cook",
+                            "FuguCooking"));
 
     private static final List<Card> ENDGAME_CARDS =
             List.of(
@@ -356,7 +367,17 @@ public final class EarningGuideCatalog {
                             "所要 10秒",
                             List.of("/tax・/treasury でJobs税区分（15k/50k）と国庫還元を確認", "国庫ブースト中はJobsキャッシュバック！対面 /trade は非課税0%"),
                             "tax",
-                            "FuguJobsBridge"));
+                            "FuguJobsBridge"),
+                    new Card(
+                            34,
+                            "COOKED_BEEF",
+                            "STEP 7：本日のまかない＆シェフ手帳",
+                            "毎日02:00更新",
+                            List.of(
+                                    "/cook で本日のまかないを確認（毎日02:00更新・料理XP 2倍）",
+                                    "シェフ手帳4軸を達成すると称号＆調味料がもらえる"),
+                            "cook",
+                            "FuguCooking"));
 
     private static final List<Card> SPEND_CARDS =
             List.of(
@@ -443,5 +464,16 @@ public final class EarningGuideCatalog {
                                     "バニラでもチャート＆最新NEWSが常時更新（最大6台/人）",
                                     "右クリックでその銘柄の /kabu 取引画面をすぐ開ける！"),
                             "kabu",
-                            "FuguMarket"));
+                            "FuguMarket"),
+                    new Card(
+                            37,
+                            "IRON_SHOVEL",
+                            "グルメ料理の器具＆調味料＆AI創作",
+                            "料理への先行投資",
+                            List.of(
+                                    "設置型5器具は400〜800C・調味料3種は100〜500C（/cook shop）",
+                                    "AI文字創作は30回を超えると100C/回（失敗時は返金）",
+                                    "レイドやボス戦の前にはバフ飯を準備しよう"),
+                            "cook shop",
+                            "FuguCooking"));
 }

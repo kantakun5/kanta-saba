@@ -9,6 +9,7 @@ import dev.fugu.companion.client.combat.CombatHudLayout.ScreenRect;
 import dev.fugu.companion.client.combat.CombatHudState;
 import dev.fugu.companion.client.combat.CombatStateSnapshot;
 import dev.fugu.companion.client.combat.CombatStateSnapshot.DummySnapshot;
+import dev.fugu.companion.client.combat.CombatStateSnapshot.TargetSnapshot;
 import dev.fugu.companion.client.jukebox.JukeboxHudLayout;
 import dev.fugu.companion.client.jukebox.JukeboxHudStyle;
 import dev.fugu.companion.fabric.client.jukebox.JukeboxNowPlayingHud;
@@ -33,19 +34,21 @@ public final class CombatHudLayoutScreen extends Screen {
     private static final int TOOLBAR_HEIGHT_COMPACT_2ROW = 64;
     private static final int TOOLBAR_HEIGHT_JUKEBOX_2ROW = 84;
     private static final int TOOLBAR_Y = 6;
-    private static final HudPart[] DRAW_ORDER = {
+    static final HudPart[] DRAW_ORDER = {
         HudPart.JUKEBOX_HUD,
         HudPart.SKILL_BAR,
         HudPart.HINT_PANEL,
         HudPart.DUMMY_PANEL,
+        HudPart.TARGET_BAR,
         HudPart.RAID_HUD,
         HudPart.RAID_BANNER,
         HudPart.PET_HUD
     };
-    private static final HudPart[] HIT_ORDER = {
+    static final HudPart[] HIT_ORDER = {
         HudPart.PET_HUD,
         HudPart.RAID_BANNER,
         HudPart.RAID_HUD,
+        HudPart.TARGET_BAR,
         HudPart.DUMMY_PANEL,
         HudPart.HINT_PANEL,
         HudPart.SKILL_BAR,
@@ -409,6 +412,8 @@ public final class CombatHudLayoutScreen extends Screen {
                 liveSnap != null && liveSnap.isCombatMode() ? liveSnap : CombatHudOverlay.previewSnapshot();
         DummySnapshot dummySnap =
                 liveSnap != null && liveSnap.dummy().active() ? liveSnap.dummy() : CombatHudOverlay.previewDummy();
+        TargetSnapshot targetSnap =
+                liveSnap != null && liveSnap.target().active() ? liveSnap.target() : CombatHudOverlay.previewTarget();
         long now = System.currentTimeMillis();
         long nowNanos = System.nanoTime();
         double dtSec = lastRenderNanos == 0L ? (1.0 / 60.0) : (nowNanos - lastRenderNanos) / 1_000_000_000.0;
@@ -427,7 +432,16 @@ public final class CombatHudLayoutScreen extends Screen {
         for (HudPart part : visibleOrder) {
             partRects.put(
                     part,
-                    renderPart(graphics, hudState, skillSnap, dummySnap, now, dtSec, settings, part));
+                    renderPart(
+                            graphics,
+                            hudState,
+                            skillSnap,
+                            dummySnap,
+                            targetSnap,
+                            now,
+                            dtSec,
+                            settings,
+                            part));
         }
 
         int ty = toolbarY();
@@ -727,7 +741,7 @@ public final class CombatHudLayoutScreen extends Screen {
     }
 
     private int toolbarY() {
-        if (isRaidPreviewMode()) {
+        if (isRaidPreviewMode() || selectedPart == HudPart.TARGET_BAR) {
             return Math.min(82, Math.max(TOOLBAR_Y, height - toolbarHeight() - 18));
         }
         return TOOLBAR_Y;
@@ -794,6 +808,7 @@ public final class CombatHudLayoutScreen extends Screen {
             CombatHudState hudState,
             CombatStateSnapshot skillSnap,
             DummySnapshot dummySnap,
+            TargetSnapshot targetSnap,
             long now,
             double dtSec,
             CombatClientSettings settings,
@@ -835,6 +850,14 @@ public final class CombatHudLayoutScreen extends Screen {
                     height,
                     dummySnap,
                     settings.hudLayout(HudPart.DUMMY_PANEL));
+            case TARGET_BAR -> CombatHudOverlay.renderTargetBarAt(
+                    graphics,
+                    font,
+                    width,
+                    height,
+                    targetSnap,
+                    settings.hudLayout(HudPart.TARGET_BAR),
+                    now);
             case RAID_HUD -> RaidHudOverlay.renderRightPanelPreviewAt(
                     graphics,
                     font,
@@ -910,12 +933,13 @@ public final class CombatHudLayoutScreen extends Screen {
         return Component.literal(trim(compact, maxTextW));
     }
 
-    private static String compactPartName(HudPart part) {
+    static String compactPartName(HudPart part) {
         return switch (part) {
             case JUKEBOX_HUD -> "再生バー";
             case SKILL_BAR -> "スキル";
             case HINT_PANEL -> "ガイド";
             case DUMMY_PANEL -> "DPS";
+            case TARGET_BAR -> "標的HP";
             case RAID_HUD -> "レイド";
             case RAID_BANNER -> "ボス";
             case PET_HUD -> "ペット";

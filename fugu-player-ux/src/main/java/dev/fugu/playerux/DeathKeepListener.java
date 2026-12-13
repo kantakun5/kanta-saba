@@ -1,5 +1,6 @@
 package dev.fugu.playerux;
 
+import dev.fugu.api.map.DeathLifecycleSpi;
 import dev.fugu.contracts.enchant.EnchantBridgeContract;
 import dev.fugu.core.api.BagCurseSpi;
 import io.papermc.paper.datacomponent.DataComponentTypes;
@@ -10,11 +11,13 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.function.ToIntFunction;
 import java.util.function.UnaryOperator;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -89,6 +92,7 @@ public final class DeathKeepListener implements Listener {
             return;
         }
         DeathEscrow escrow = escrowStore.create(player, loc, captured);
+        notifyEscrowCreated(event, player, escrow, captured);
         BagSoftDep.lockEscrow(captured);
         player.sendMessage(Component.text(
                 "アイテム "
@@ -105,11 +109,15 @@ public final class DeathKeepListener implements Listener {
     @EventHandler
     public void onRespawn(PlayerRespawnEvent event) {
         Player player = event.getPlayer();
+        DeathLifecycleSpi spi = loadDeathLifecycleSpi();
         deaths.last(player.getUniqueId())
                 .ifPresent(
                         e -> player.sendMessage(
-                                DeathCoordMessages.deathNotice(
-                                        e.displayName(), e.x(), e.y(), e.z())));
+                                spi != null
+                                        ? DeathCoordMessages.mapNavDeathLine(
+                                                e.displayName(), e.x(), e.y(), e.z())
+                                        : DeathCoordMessages.deathNotice(
+                                                e.displayName(), e.x(), e.y(), e.z())));
         if (!enabled) {
             return;
         }
@@ -124,6 +132,105 @@ public final class DeathKeepListener implements Listener {
                     },
                     20L);
         });
+    }
+
+    private void notifyEscrowCreated(
+            PlayerDeathEvent event, Player player, DeathEscrow escrow, List<ItemStack> captured) {
+        notifyEscrowCreated(
+                loadDeathLifecycleSpi(), deathCause(event), player.getUniqueId(), escrow, captured);
+    }
+
+    /** Core creation notification used by {@link #onDeath} (and unit tests with a fake SPI). */
+    static void notifyEscrowCreated(
+            DeathLifecycleSpi spi,
+            String cause,
+            UUID playerUuid,
+            DeathEscrow escrow,
+            List<ItemStack> captured) {
+        notifyEscrowCreatedWith(
+                spi,
+                cause,
+                playerUuid,
+                escrow,
+                captured,
+                DeathKeepPricing::isEmpty,
+                ItemStack::getAmount,
+                DeathItemSummaryBuilder::inputOf);
+    }
+
+    /**
+     * Generic core behind {@link #notifyEscrowCreated(DeathLifecycleSpi, String, UUID,
+     * DeathEscrow, List)}. Item inspection/extraction is injected so headless unit tests can drive
+     * the exact production counting/notification logic with pure fake stacks while production
+     * passes the real Bukkit functions.
+     */
+    static <T> void notifyEscrowCreatedWith(
+            DeathLifecycleSpi spi,
+            String cause,
+            UUID playerUuid,
+            DeathEscrow escrow,
+            List<T> captured,
+            Predicate<? super T> emptyFn,
+            ToIntFunction<? super T> amountFn,
+            Function<? super T, DeathItemSummaryBuilder.ItemInput> inputFn) {
+        if (spi == null) {
+            return;
+        }
+        List<DeathItemSummaryBuilder.ItemInput> inputs = new ArrayList<>();
+        int totalStacks = 0;
+        int totalItems = 0;
+        if (captured != null) {
+            for (T stack : captured) {
+                if (stack == null || emptyFn.test(stack)) {
+                    continue;
+                }
+                totalStacks++;
+                totalItems += amountFn.applyAsInt(stack);
+                DeathItemSummaryBuilder.ItemInput input = inputFn.apply(stack);
+                if (input != null) {
+                    inputs.add(input);
+                }
+            }
+        }
+        DeathLifecycleSpi.DeathEscrowCreatedEvent created =
+                DeathItemSummaryBuilder.createdEvent(
+                        escrow.escrowId(),
+                        playerUuid,
+                        escrow.worldName(),
+                        escrow.x(),
+                        escrow.y(),
+                        escrow.z(),
+                        cause,
+                        escrow.createdAtMs(),
+                        escrow.expiresAtMs(),
+                        totalStacks,
+                        totalItems,
+                        DeathItemSummaryBuilder.buildKeyItems(inputs));
+        DeathItemSummaryBuilder.notifyCreated(spi, created);
+    }
+
+    private static String deathCause(PlayerDeathEvent event) {
+        try {
+            var cause = event.getEntity().getLastDamageCause();
+            if (cause != null && cause.getCause() != null) {
+                return cause.getCause().name().toLowerCase(Locale.ROOT);
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            // fall through to the generic cause
+        }
+        return "death";
+    }
+
+    /** Soft-dependency load: {@code null} (no-op) when FuguMap is not registered. */
+    static DeathLifecycleSpi loadDeathLifecycleSpi() {
+        try {
+            if (Bukkit.getServer() == null) {
+                return null;
+            }
+            return Bukkit.getServicesManager().load(DeathLifecycleSpi.class);
+        } catch (RuntimeException | LinkageError ignored) {
+            return null;
+        }
     }
 
     static void filterDeathDrops(List<ItemStack> drops, List<ItemStack> captured) {

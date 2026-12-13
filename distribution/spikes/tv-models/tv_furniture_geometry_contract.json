@@ -1,0 +1,3225 @@
+{
+  "schemaVersion": 1,
+  "batch": "B-234a",
+  "namespace": "fugu_tv",
+  "packMinFormat": 88,
+  "currencyId": "fugu_coin",
+  "defaultCurrencyScale": 2,
+  "providerId": "fugu_tv",
+  "assignedTraderId": "blocks",
+  "maxTvsPerPlayer": 3,
+  "fullSink": true,
+  "screenFrontOffsetBlocks": 0.004,
+  "bezelMarginBlocks": 0.09375,
+  "coordinateSystem": {
+    "description": "TV-local right-handed frame: right axis origin at the CENTER of the origin block (col=0, leftmost when viewed from the front), up axis origin at the BOTTOM of the origin block (row=0), normal axis origin at the CENTER of the origin block along the facing normal. right x up = normal. Model-space mapping for a part placed at anchor offset [or, ou, on]: modelX = 8 + (right - or) * 16, modelY = 8 + (up - ou) * 16, modelZ = 8 + (normal - on) * 16. Part anchor world position = (origin.x + 0.5 + right.x*or + mod.x*on, origin.y + ou, origin.z + 0.5 + right.z*or + mod.z*on).",
+    "rightOrigin": "origin block center (col=0)",
+    "upOrigin": "origin block bottom (row=0)",
+    "normalOrigin": "origin block center along facing normal",
+    "occupiedBlocksRule": "STAND and WALL both occupy the full W x H plane: origin + col*right + row*up for col in [0,widthBlocks), row in [0,heightBlocks), depth 1 at normal row 0 (WIDE_3X2 STAND therefore occupies 6 blocks across origin.y and origin.y+1).",
+    "supportRule": "STAND: only the row=0 base row shifted y-1 (W x 1 floor cells directly beneath, deduplicated; WIDE_3X2 STAND support is 3 cells). WALL: all occupied plane blocks shifted -normal (wall behind), deduplicated."
+  },
+  "modelLayers": {
+    "wallPlateZ": [
+      4.5,
+      5.5
+    ],
+    "chassisZ": [
+      5.5,
+      8.5
+    ],
+    "standbyScreenZ": [
+      8.5,
+      9.1
+    ],
+    "bezelZ": [
+      8.5,
+      9.5
+    ],
+    "note": "Back chassis -> standby screen -> outer bezel; layer depths fully separated. Dynamic screen plane (future) sits at bezelFrontNormal + screenFrontOffsetBlocks (0.004)."
+  },
+  "facings": {
+    "NORTH": {
+      "mod": [
+        0,
+        -1
+      ],
+      "right": [
+        -1,
+        0
+      ],
+      "modX": 0,
+      "modZ": -1,
+      "rightX": -1,
+      "rightZ": 0,
+      "yaw": 180,
+      "itemDisplayYaw": 0
+    },
+    "SOUTH": {
+      "mod": [
+        0,
+        1
+      ],
+      "right": [
+        1,
+        0
+      ],
+      "modX": 0,
+      "modZ": 1,
+      "rightX": 1,
+      "rightZ": 0,
+      "yaw": 0,
+      "itemDisplayYaw": 180
+    },
+    "EAST": {
+      "mod": [
+        1,
+        0
+      ],
+      "right": [
+        0,
+        -1
+      ],
+      "modX": 1,
+      "modZ": 0,
+      "rightX": 0,
+      "rightZ": -1,
+      "yaw": -90,
+      "itemDisplayYaw": 90
+    },
+    "WEST": {
+      "mod": [
+        -1,
+        0
+      ],
+      "right": [
+        0,
+        1
+      ],
+      "modX": -1,
+      "modZ": 0,
+      "rightX": 0,
+      "rightZ": 1,
+      "yaw": 90,
+      "itemDisplayYaw": -90
+    }
+  },
+  "textures": [
+    {
+      "name": "tv_chassis_iron",
+      "role": "chassis"
+    },
+    {
+      "name": "tv_bezel_frame",
+      "role": "bezel"
+    },
+    {
+      "name": "tv_stand_wood_metal",
+      "role": "stand"
+    },
+    {
+      "name": "tv_screen_standby",
+      "role": "screen"
+    }
+  ],
+  "skus": [
+    {
+      "sizeType": "SMALL_1X1",
+      "skuId": "fugu_tv:tv_small_1x1",
+      "priceMajorCoins": 5000,
+      "widthBlocks": 1,
+      "heightBlocks": 1,
+      "guiItemId": "tv_small_1x1_item",
+      "allowedMounts": [
+        "STAND"
+      ],
+      "mounts": {
+        "STAND": {
+          "mountType": "STAND",
+          "parts": [
+            {
+              "partId": "tv_small_1x1_stand",
+              "offset": [
+                0.0,
+                0.5,
+                0.0
+              ],
+              "rightRange": [
+                -0.5,
+                0.5
+              ],
+              "upRange": [
+                0.0,
+                1.0
+              ]
+            }
+          ],
+          "screenOpening": {
+            "right": [
+              -0.40625,
+              0.40625
+            ],
+            "up": [
+              0.28125,
+              0.8125
+            ],
+            "rightMin": -0.40625,
+            "rightMax": 0.40625,
+            "upMin": 0.28125,
+            "upMax": 0.8125
+          },
+          "panel": {
+            "right": [
+              -0.5,
+              0.5
+            ],
+            "up": [
+              0.1875,
+              0.90625
+            ]
+          },
+          "bezelMarginBlocks": 0.09375,
+          "bezelFrontNormal": 0.09375,
+          "screenFrontNormal": 0.09775,
+          "hitbox": {
+            "right": [
+              -0.5,
+              0.5
+            ],
+            "up": [
+              0.0,
+              1.0
+            ],
+            "normal": [
+              -0.1875,
+              0.125
+            ],
+            "rightMin": -0.5,
+            "rightMax": 0.5,
+            "upMin": 0.0,
+            "upMax": 1.0,
+            "normalMin": -0.1875,
+            "normalMax": 0.125
+          },
+          "structure": [
+            {
+              "id": "chassis",
+              "role": "chassis",
+              "texture": "chassis",
+              "right": [
+                -0.5,
+                0.5
+              ],
+              "up": [
+                0.1875,
+                0.90625
+              ],
+              "normal": [
+                -0.15625,
+                0.03125
+              ]
+            },
+            {
+              "id": "standby_screen",
+              "role": "screen",
+              "texture": "screen",
+              "right": [
+                -0.40625,
+                0.40625
+              ],
+              "up": [
+                0.28125,
+                0.8125
+              ],
+              "normal": [
+                0.03125,
+                0.06875
+              ]
+            },
+            {
+              "id": "bezel_top",
+              "role": "bezel",
+              "texture": "bezel",
+              "right": [
+                -0.5,
+                0.5
+              ],
+              "up": [
+                0.8125,
+                0.90625
+              ],
+              "normal": [
+                0.03125,
+                0.09375
+              ]
+            },
+            {
+              "id": "bezel_bottom",
+              "role": "bezel",
+              "texture": "bezel",
+              "right": [
+                -0.5,
+                0.5
+              ],
+              "up": [
+                0.1875,
+                0.28125
+              ],
+              "normal": [
+                0.03125,
+                0.09375
+              ]
+            },
+            {
+              "id": "bezel_left",
+              "role": "bezel",
+              "texture": "bezel",
+              "right": [
+                -0.5,
+                -0.40625
+              ],
+              "up": [
+                0.28125,
+                0.8125
+              ],
+              "normal": [
+                0.03125,
+                0.09375
+              ]
+            },
+            {
+              "id": "bezel_right",
+              "role": "bezel",
+              "texture": "bezel",
+              "right": [
+                0.40625,
+                0.5
+              ],
+              "up": [
+                0.28125,
+                0.8125
+              ],
+              "normal": [
+                0.03125,
+                0.09375
+              ]
+            },
+            {
+              "id": "stand_base",
+              "role": "stand",
+              "texture": "stand",
+              "right": [
+                -0.40625,
+                0.40625
+              ],
+              "up": [
+                0.0,
+                0.0625
+              ],
+              "normal": [
+                -0.1875,
+                0.125
+              ]
+            },
+            {
+              "id": "stand_neck",
+              "role": "stand",
+              "texture": "stand",
+              "right": [
+                -0.125,
+                0.125
+              ],
+              "up": [
+                0.0625,
+                0.1875
+              ],
+              "normal": [
+                -0.125,
+                0.0
+              ]
+            },
+            {
+              "id": "soundbar",
+              "role": "stand",
+              "texture": "stand",
+              "right": [
+                -0.40625,
+                0.40625
+              ],
+              "up": [
+                0.09375,
+                0.1875
+              ],
+              "normal": [
+                0.03125,
+                0.09375
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sizeType": "WIDE_3X2",
+      "skuId": "fugu_tv:tv_wide_3x2",
+      "priceMajorCoins": 15000,
+      "widthBlocks": 3,
+      "heightBlocks": 2,
+      "guiItemId": "tv_wide_3x2_item",
+      "allowedMounts": [
+        "STAND",
+        "WALL"
+      ],
+      "mounts": {
+        "STAND": {
+          "mountType": "STAND",
+          "parts": [
+            {
+              "partId": "tv_wide_3x2_stand_left",
+              "offset": [
+                0.25,
+                1.0,
+                0.0
+              ],
+              "rightRange": [
+                -0.5,
+                1.0
+              ],
+              "upRange": [
+                0.0,
+                2.0
+              ]
+            },
+            {
+              "partId": "tv_wide_3x2_stand_right",
+              "offset": [
+                1.75,
+                1.0,
+                0.0
+              ],
+              "rightRange": [
+                1.0,
+                2.5
+              ],
+              "upRange": [
+                0.0,
+                2.0
+              ]
+            }
+          ],
+          "screenOpening": {
+            "right": [
+              -0.375,
+              2.375
+            ],
+            "up": [
+              0.34375,
+              1.84375
+            ],
+            "rightMin": -0.375,
+            "rightMax": 2.375,
+            "upMin": 0.34375,
+            "upMax": 1.84375
+          },
+          "panel": {
+            "right": [
+              -0.46875,
+              2.46875
+            ],
+            "up": [
+              0.25,
+              1.9375
+            ]
+          },
+          "bezelMarginBlocks": 0.09375,
+          "bezelFrontNormal": 0.09375,
+          "screenFrontNormal": 0.09775,
+          "hitbox": {
+            "right": [
+              -0.5,
+              2.5
+            ],
+            "up": [
+              0.0,
+              2.0
+            ],
+            "normal": [
+              -0.1875,
+              0.125
+            ],
+            "rightMin": -0.5,
+            "rightMax": 2.5,
+            "upMin": 0.0,
+            "upMax": 2.0,
+            "normalMin": -0.1875,
+            "normalMax": 0.125
+          },
+          "structure": [
+            {
+              "id": "chassis",
+              "role": "chassis",
+              "texture": "chassis",
+              "right": [
+                -0.46875,
+                2.46875
+              ],
+              "up": [
+                0.25,
+                1.9375
+              ],
+              "normal": [
+                -0.15625,
+                0.03125
+              ]
+            },
+            {
+              "id": "standby_screen",
+              "role": "screen",
+              "texture": "screen",
+              "right": [
+                -0.375,
+                2.375
+              ],
+              "up": [
+                0.34375,
+                1.84375
+              ],
+              "normal": [
+                0.03125,
+                0.06875
+              ]
+            },
+            {
+              "id": "bezel_top",
+              "role": "bezel",
+              "texture": "bezel",
+              "right": [
+                -0.46875,
+                2.46875
+              ],
+              "up": [
+                1.84375,
+                1.9375
+              ],
+              "normal": [
+                0.03125,
+                0.09375
+              ]
+            },
+            {
+              "id": "bezel_bottom",
+              "role": "bezel",
+              "texture": "bezel",
+              "right": [
+                -0.46875,
+                2.46875
+              ],
+              "up": [
+                0.25,
+                0.34375
+              ],
+              "normal": [
+                0.03125,
+                0.09375
+              ]
+            },
+            {
+              "id": "bezel_left",
+              "role": "bezel",
+              "texture": "bezel",
+              "right": [
+                -0.46875,
+                -0.375
+              ],
+              "up": [
+                0.34375,
+                1.84375
+              ],
+              "normal": [
+                0.03125,
+                0.09375
+              ]
+            },
+            {
+              "id": "bezel_right",
+              "role": "bezel",
+              "texture": "bezel",
+              "right": [
+                2.375,
+                2.46875
+              ],
+              "up": [
+                0.34375,
+                1.84375
+              ],
+              "normal": [
+                0.03125,
+                0.09375
+              ]
+            },
+            {
+              "id": "stand_base",
+              "role": "stand",
+              "texture": "stand",
+              "right": [
+                -0.375,
+                2.375
+              ],
+              "up": [
+                0.0,
+                0.0625
+              ],
+              "normal": [
+                -0.1875,
+                0.125
+              ]
+            },
+            {
+              "id": "stand_neck_tv_wide_3x2_stand_left",
+              "role": "stand",
+              "texture": "stand",
+              "right": [
+                0.0625,
+                0.4375
+              ],
+              "up": [
+                0.0625,
+                0.25
+              ],
+              "normal": [
+                -0.125,
+                0.0
+              ]
+            },
+            {
+              "id": "stand_neck_tv_wide_3x2_stand_right",
+              "role": "stand",
+              "texture": "stand",
+              "right": [
+                1.5625,
+                1.9375
+              ],
+              "up": [
+                0.0625,
+                0.25
+              ],
+              "normal": [
+                -0.125,
+                0.0
+              ]
+            },
+            {
+              "id": "soundbar",
+              "role": "stand",
+              "texture": "stand",
+              "right": [
+                -0.375,
+                2.375
+              ],
+              "up": [
+                0.15625,
+                0.25
+              ],
+              "normal": [
+                0.03125,
+                0.09375
+              ]
+            }
+          ]
+        },
+        "WALL": {
+          "mountType": "WALL",
+          "parts": [
+            {
+              "partId": "tv_wide_3x2_wall_left",
+              "offset": [
+                0.25,
+                1.0,
+                -0.28125
+              ],
+              "rightRange": [
+                -0.5,
+                1.0
+              ],
+              "upRange": [
+                0.0,
+                2.0
+              ]
+            },
+            {
+              "partId": "tv_wide_3x2_wall_right",
+              "offset": [
+                1.75,
+                1.0,
+                -0.28125
+              ],
+              "rightRange": [
+                1.0,
+                2.5
+              ],
+              "upRange": [
+                0.0,
+                2.0
+              ]
+            }
+          ],
+          "screenOpening": {
+            "right": [
+              -0.375,
+              2.375
+            ],
+            "up": [
+              0.21875,
+              1.78125
+            ],
+            "rightMin": -0.375,
+            "rightMax": 2.375,
+            "upMin": 0.21875,
+            "upMax": 1.78125
+          },
+          "panel": {
+            "right": [
+              -0.46875,
+              2.46875
+            ],
+            "up": [
+              0.125,
+              1.875
+            ]
+          },
+          "bezelMarginBlocks": 0.09375,
+          "bezelFrontNormal": -0.1875,
+          "screenFrontNormal": -0.1835,
+          "hitbox": {
+            "right": [
+              -0.5,
+              2.5
+            ],
+            "up": [
+              0.0,
+              2.0
+            ],
+            "normal": [
+              -0.5,
+              -0.15625
+            ],
+            "rightMin": -0.5,
+            "rightMax": 2.5,
+            "upMin": 0.0,
+            "upMax": 2.0,
+            "normalMin": -0.5,
+            "normalMax": -0.15625
+          },
+          "structure": [
+            {
+              "id": "chassis",
+              "role": "chassis",
+              "texture": "chassis",
+              "right": [
+                -0.46875,
+                2.46875
+              ],
+              "up": [
+                0.125,
+                1.875
+              ],
+              "normal": [
+                -0.4375,
+                -0.25
+              ]
+            },
+            {
+              "id": "standby_screen",
+              "role": "screen",
+              "texture": "screen",
+              "right": [
+                -0.375,
+                2.375
+              ],
+              "up": [
+                0.21875,
+                1.78125
+              ],
+              "normal": [
+                -0.25,
+                -0.2125
+              ]
+            },
+            {
+              "id": "bezel_top",
+              "role": "bezel",
+              "texture": "bezel",
+              "right": [
+                -0.46875,
+                2.46875
+              ],
+              "up": [
+                1.78125,
+                1.875
+              ],
+              "normal": [
+                -0.25,
+                -0.1875
+              ]
+            },
+            {
+              "id": "bezel_bottom",
+              "role": "bezel",
+              "texture": "bezel",
+              "right": [
+                -0.46875,
+                2.46875
+              ],
+              "up": [
+                0.125,
+                0.21875
+              ],
+              "normal": [
+                -0.25,
+                -0.1875
+              ]
+            },
+            {
+              "id": "bezel_left",
+              "role": "bezel",
+              "texture": "bezel",
+              "right": [
+                -0.46875,
+                -0.375
+              ],
+              "up": [
+                0.21875,
+                1.78125
+              ],
+              "normal": [
+                -0.25,
+                -0.1875
+              ]
+            },
+            {
+              "id": "bezel_right",
+              "role": "bezel",
+              "texture": "bezel",
+              "right": [
+                2.375,
+                2.46875
+              ],
+              "up": [
+                0.21875,
+                1.78125
+              ],
+              "normal": [
+                -0.25,
+                -0.1875
+              ]
+            },
+            {
+              "id": "wall_plate",
+              "role": "stand",
+              "texture": "stand",
+              "right": [
+                -0.375,
+                2.375
+              ],
+              "up": [
+                0.25,
+                1.75
+              ],
+              "normal": [
+                -0.5,
+                -0.4375
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sizeType": "THEATER_4X3",
+      "skuId": "fugu_tv:tv_theater_4x3",
+      "priceMajorCoins": 30000,
+      "widthBlocks": 4,
+      "heightBlocks": 3,
+      "guiItemId": "tv_theater_4x3_item",
+      "allowedMounts": [
+        "WALL"
+      ],
+      "mounts": {
+        "WALL": {
+          "mountType": "WALL",
+          "parts": [
+            {
+              "partId": "tv_theater_4x3_wall_bottom_left",
+              "offset": [
+                0.5,
+                0.75,
+                -0.28125
+              ],
+              "rightRange": [
+                -0.5,
+                1.5
+              ],
+              "upRange": [
+                0.0,
+                1.5
+              ]
+            },
+            {
+              "partId": "tv_theater_4x3_wall_bottom_right",
+              "offset": [
+                2.5,
+                0.75,
+                -0.28125
+              ],
+              "rightRange": [
+                1.5,
+                3.5
+              ],
+              "upRange": [
+                0.0,
+                1.5
+              ]
+            },
+            {
+              "partId": "tv_theater_4x3_wall_top_left",
+              "offset": [
+                0.5,
+                2.25,
+                -0.28125
+              ],
+              "rightRange": [
+                -0.5,
+                1.5
+              ],
+              "upRange": [
+                1.5,
+                3.0
+              ]
+            },
+            {
+              "partId": "tv_theater_4x3_wall_top_right",
+              "offset": [
+                2.5,
+                2.25,
+                -0.28125
+              ],
+              "rightRange": [
+                1.5,
+                3.5
+              ],
+              "upRange": [
+                1.5,
+                3.0
+              ]
+            }
+          ],
+          "screenOpening": {
+            "right": [
+              -0.375,
+              3.375
+            ],
+            "up": [
+              0.25,
+              2.875
+            ],
+            "rightMin": -0.375,
+            "rightMax": 3.375,
+            "upMin": 0.25,
+            "upMax": 2.875
+          },
+          "panel": {
+            "right": [
+              -0.46875,
+              3.46875
+            ],
+            "up": [
+              0.15625,
+              2.96875
+            ]
+          },
+          "bezelMarginBlocks": 0.09375,
+          "bezelFrontNormal": -0.1875,
+          "screenFrontNormal": -0.1835,
+          "hitbox": {
+            "right": [
+              -0.5,
+              3.5
+            ],
+            "up": [
+              0.0,
+              3.0
+            ],
+            "normal": [
+              -0.5,
+              -0.15625
+            ],
+            "rightMin": -0.5,
+            "rightMax": 3.5,
+            "upMin": 0.0,
+            "upMax": 3.0,
+            "normalMin": -0.5,
+            "normalMax": -0.15625
+          },
+          "structure": [
+            {
+              "id": "chassis",
+              "role": "chassis",
+              "texture": "chassis",
+              "right": [
+                -0.46875,
+                3.46875
+              ],
+              "up": [
+                0.15625,
+                2.96875
+              ],
+              "normal": [
+                -0.4375,
+                -0.25
+              ]
+            },
+            {
+              "id": "standby_screen",
+              "role": "screen",
+              "texture": "screen",
+              "right": [
+                -0.375,
+                3.375
+              ],
+              "up": [
+                0.25,
+                2.875
+              ],
+              "normal": [
+                -0.25,
+                -0.2125
+              ]
+            },
+            {
+              "id": "bezel_top",
+              "role": "bezel",
+              "texture": "bezel",
+              "right": [
+                -0.46875,
+                3.46875
+              ],
+              "up": [
+                2.875,
+                2.96875
+              ],
+              "normal": [
+                -0.25,
+                -0.1875
+              ]
+            },
+            {
+              "id": "bezel_bottom",
+              "role": "bezel",
+              "texture": "bezel",
+              "right": [
+                -0.46875,
+                3.46875
+              ],
+              "up": [
+                0.15625,
+                0.25
+              ],
+              "normal": [
+                -0.25,
+                -0.1875
+              ]
+            },
+            {
+              "id": "bezel_left",
+              "role": "bezel",
+              "texture": "bezel",
+              "right": [
+                -0.46875,
+                -0.375
+              ],
+              "up": [
+                0.25,
+                2.875
+              ],
+              "normal": [
+                -0.25,
+                -0.1875
+              ]
+            },
+            {
+              "id": "bezel_right",
+              "role": "bezel",
+              "texture": "bezel",
+              "right": [
+                3.375,
+                3.46875
+              ],
+              "up": [
+                0.25,
+                2.875
+              ],
+              "normal": [
+                -0.25,
+                -0.1875
+              ]
+            },
+            {
+              "id": "wall_plate",
+              "role": "stand",
+              "texture": "stand",
+              "right": [
+                -0.375,
+                3.375
+              ],
+              "up": [
+                0.25,
+                2.875
+              ],
+              "normal": [
+                -0.5,
+                -0.4375
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "placementModelIds": [
+    "tv_small_1x1_stand",
+    "tv_wide_3x2_stand_left",
+    "tv_wide_3x2_stand_right",
+    "tv_wide_3x2_wall_left",
+    "tv_wide_3x2_wall_right",
+    "tv_theater_4x3_wall_bottom_left",
+    "tv_theater_4x3_wall_bottom_right",
+    "tv_theater_4x3_wall_top_left",
+    "tv_theater_4x3_wall_top_right"
+  ],
+  "guiItemIds": [
+    "tv_small_1x1_item",
+    "tv_wide_3x2_item",
+    "tv_theater_4x3_item"
+  ],
+  "allModelIds": [
+    "tv_small_1x1_stand",
+    "tv_wide_3x2_stand_left",
+    "tv_wide_3x2_stand_right",
+    "tv_wide_3x2_wall_left",
+    "tv_wide_3x2_wall_right",
+    "tv_theater_4x3_wall_bottom_left",
+    "tv_theater_4x3_wall_bottom_right",
+    "tv_theater_4x3_wall_top_left",
+    "tv_theater_4x3_wall_top_right",
+    "tv_small_1x1_item",
+    "tv_wide_3x2_item",
+    "tv_theater_4x3_item"
+  ],
+  "verificationSamples": [
+    {
+      "sizeType": "SMALL_1X1",
+      "skuId": "fugu_tv:tv_small_1x1",
+      "mountType": "STAND",
+      "facing": "NORTH",
+      "originBlock": [
+        -10,
+        64,
+        -20
+      ],
+      "occupiedBlocks": [
+        [
+          -10,
+          64,
+          -20
+        ]
+      ],
+      "supportBlocks": [
+        [
+          -10,
+          63,
+          -20
+        ]
+      ],
+      "partWorldPositions": {
+        "tv_small_1x1_stand": [
+          -9.5,
+          64.5,
+          -19.5
+        ]
+      },
+      "screenCorners": {
+        "topLeft": [
+          -9.0938,
+          64.8125,
+          -19.5978
+        ],
+        "topRight": [
+          -9.9062,
+          64.8125,
+          -19.5978
+        ],
+        "bottomLeft": [
+          -9.0938,
+          64.2812,
+          -19.5978
+        ],
+        "bottomRight": [
+          -9.9062,
+          64.2812,
+          -19.5978
+        ]
+      },
+      "screenFrontNormal": 0.09775
+    },
+    {
+      "sizeType": "SMALL_1X1",
+      "skuId": "fugu_tv:tv_small_1x1",
+      "mountType": "STAND",
+      "facing": "SOUTH",
+      "originBlock": [
+        -10,
+        64,
+        -20
+      ],
+      "occupiedBlocks": [
+        [
+          -10,
+          64,
+          -20
+        ]
+      ],
+      "supportBlocks": [
+        [
+          -10,
+          63,
+          -20
+        ]
+      ],
+      "partWorldPositions": {
+        "tv_small_1x1_stand": [
+          -9.5,
+          64.5,
+          -19.5
+        ]
+      },
+      "screenCorners": {
+        "topLeft": [
+          -9.9062,
+          64.8125,
+          -19.4022
+        ],
+        "topRight": [
+          -9.0938,
+          64.8125,
+          -19.4022
+        ],
+        "bottomLeft": [
+          -9.9062,
+          64.2812,
+          -19.4022
+        ],
+        "bottomRight": [
+          -9.0938,
+          64.2812,
+          -19.4022
+        ]
+      },
+      "screenFrontNormal": 0.09775
+    },
+    {
+      "sizeType": "SMALL_1X1",
+      "skuId": "fugu_tv:tv_small_1x1",
+      "mountType": "STAND",
+      "facing": "EAST",
+      "originBlock": [
+        -10,
+        64,
+        -20
+      ],
+      "occupiedBlocks": [
+        [
+          -10,
+          64,
+          -20
+        ]
+      ],
+      "supportBlocks": [
+        [
+          -10,
+          63,
+          -20
+        ]
+      ],
+      "partWorldPositions": {
+        "tv_small_1x1_stand": [
+          -9.5,
+          64.5,
+          -19.5
+        ]
+      },
+      "screenCorners": {
+        "topLeft": [
+          -9.4023,
+          64.8125,
+          -19.0938
+        ],
+        "topRight": [
+          -9.4023,
+          64.8125,
+          -19.9062
+        ],
+        "bottomLeft": [
+          -9.4023,
+          64.2812,
+          -19.0938
+        ],
+        "bottomRight": [
+          -9.4023,
+          64.2812,
+          -19.9062
+        ]
+      },
+      "screenFrontNormal": 0.09775
+    },
+    {
+      "sizeType": "SMALL_1X1",
+      "skuId": "fugu_tv:tv_small_1x1",
+      "mountType": "STAND",
+      "facing": "WEST",
+      "originBlock": [
+        -10,
+        64,
+        -20
+      ],
+      "occupiedBlocks": [
+        [
+          -10,
+          64,
+          -20
+        ]
+      ],
+      "supportBlocks": [
+        [
+          -10,
+          63,
+          -20
+        ]
+      ],
+      "partWorldPositions": {
+        "tv_small_1x1_stand": [
+          -9.5,
+          64.5,
+          -19.5
+        ]
+      },
+      "screenCorners": {
+        "topLeft": [
+          -9.5977,
+          64.8125,
+          -19.9062
+        ],
+        "topRight": [
+          -9.5977,
+          64.8125,
+          -19.0938
+        ],
+        "bottomLeft": [
+          -9.5977,
+          64.2812,
+          -19.9062
+        ],
+        "bottomRight": [
+          -9.5977,
+          64.2812,
+          -19.0938
+        ]
+      },
+      "screenFrontNormal": 0.09775
+    },
+    {
+      "sizeType": "WIDE_3X2",
+      "skuId": "fugu_tv:tv_wide_3x2",
+      "mountType": "STAND",
+      "facing": "NORTH",
+      "originBlock": [
+        -10,
+        64,
+        -20
+      ],
+      "occupiedBlocks": [
+        [
+          -12,
+          64,
+          -20
+        ],
+        [
+          -12,
+          65,
+          -20
+        ],
+        [
+          -11,
+          64,
+          -20
+        ],
+        [
+          -11,
+          65,
+          -20
+        ],
+        [
+          -10,
+          64,
+          -20
+        ],
+        [
+          -10,
+          65,
+          -20
+        ]
+      ],
+      "supportBlocks": [
+        [
+          -12,
+          63,
+          -20
+        ],
+        [
+          -11,
+          63,
+          -20
+        ],
+        [
+          -10,
+          63,
+          -20
+        ]
+      ],
+      "partWorldPositions": {
+        "tv_wide_3x2_stand_left": [
+          -9.75,
+          65.0,
+          -19.5
+        ],
+        "tv_wide_3x2_stand_right": [
+          -11.25,
+          65.0,
+          -19.5
+        ]
+      },
+      "screenCorners": {
+        "topLeft": [
+          -9.125,
+          65.8438,
+          -19.5978
+        ],
+        "topRight": [
+          -11.875,
+          65.8438,
+          -19.5978
+        ],
+        "bottomLeft": [
+          -9.125,
+          64.3438,
+          -19.5978
+        ],
+        "bottomRight": [
+          -11.875,
+          64.3438,
+          -19.5978
+        ]
+      },
+      "screenFrontNormal": 0.09775
+    },
+    {
+      "sizeType": "WIDE_3X2",
+      "skuId": "fugu_tv:tv_wide_3x2",
+      "mountType": "STAND",
+      "facing": "SOUTH",
+      "originBlock": [
+        -10,
+        64,
+        -20
+      ],
+      "occupiedBlocks": [
+        [
+          -10,
+          64,
+          -20
+        ],
+        [
+          -10,
+          65,
+          -20
+        ],
+        [
+          -9,
+          64,
+          -20
+        ],
+        [
+          -9,
+          65,
+          -20
+        ],
+        [
+          -8,
+          64,
+          -20
+        ],
+        [
+          -8,
+          65,
+          -20
+        ]
+      ],
+      "supportBlocks": [
+        [
+          -10,
+          63,
+          -20
+        ],
+        [
+          -9,
+          63,
+          -20
+        ],
+        [
+          -8,
+          63,
+          -20
+        ]
+      ],
+      "partWorldPositions": {
+        "tv_wide_3x2_stand_left": [
+          -9.25,
+          65.0,
+          -19.5
+        ],
+        "tv_wide_3x2_stand_right": [
+          -7.75,
+          65.0,
+          -19.5
+        ]
+      },
+      "screenCorners": {
+        "topLeft": [
+          -9.875,
+          65.8438,
+          -19.4022
+        ],
+        "topRight": [
+          -7.125,
+          65.8438,
+          -19.4022
+        ],
+        "bottomLeft": [
+          -9.875,
+          64.3438,
+          -19.4022
+        ],
+        "bottomRight": [
+          -7.125,
+          64.3438,
+          -19.4022
+        ]
+      },
+      "screenFrontNormal": 0.09775
+    },
+    {
+      "sizeType": "WIDE_3X2",
+      "skuId": "fugu_tv:tv_wide_3x2",
+      "mountType": "STAND",
+      "facing": "EAST",
+      "originBlock": [
+        -10,
+        64,
+        -20
+      ],
+      "occupiedBlocks": [
+        [
+          -10,
+          64,
+          -22
+        ],
+        [
+          -10,
+          64,
+          -21
+        ],
+        [
+          -10,
+          64,
+          -20
+        ],
+        [
+          -10,
+          65,
+          -22
+        ],
+        [
+          -10,
+          65,
+          -21
+        ],
+        [
+          -10,
+          65,
+          -20
+        ]
+      ],
+      "supportBlocks": [
+        [
+          -10,
+          63,
+          -22
+        ],
+        [
+          -10,
+          63,
+          -21
+        ],
+        [
+          -10,
+          63,
+          -20
+        ]
+      ],
+      "partWorldPositions": {
+        "tv_wide_3x2_stand_left": [
+          -9.5,
+          65.0,
+          -19.75
+        ],
+        "tv_wide_3x2_stand_right": [
+          -9.5,
+          65.0,
+          -21.25
+        ]
+      },
+      "screenCorners": {
+        "topLeft": [
+          -9.4023,
+          65.8438,
+          -19.125
+        ],
+        "topRight": [
+          -9.4023,
+          65.8438,
+          -21.875
+        ],
+        "bottomLeft": [
+          -9.4023,
+          64.3438,
+          -19.125
+        ],
+        "bottomRight": [
+          -9.4023,
+          64.3438,
+          -21.875
+        ]
+      },
+      "screenFrontNormal": 0.09775
+    },
+    {
+      "sizeType": "WIDE_3X2",
+      "skuId": "fugu_tv:tv_wide_3x2",
+      "mountType": "STAND",
+      "facing": "WEST",
+      "originBlock": [
+        -10,
+        64,
+        -20
+      ],
+      "occupiedBlocks": [
+        [
+          -10,
+          64,
+          -20
+        ],
+        [
+          -10,
+          64,
+          -19
+        ],
+        [
+          -10,
+          64,
+          -18
+        ],
+        [
+          -10,
+          65,
+          -20
+        ],
+        [
+          -10,
+          65,
+          -19
+        ],
+        [
+          -10,
+          65,
+          -18
+        ]
+      ],
+      "supportBlocks": [
+        [
+          -10,
+          63,
+          -20
+        ],
+        [
+          -10,
+          63,
+          -19
+        ],
+        [
+          -10,
+          63,
+          -18
+        ]
+      ],
+      "partWorldPositions": {
+        "tv_wide_3x2_stand_left": [
+          -9.5,
+          65.0,
+          -19.25
+        ],
+        "tv_wide_3x2_stand_right": [
+          -9.5,
+          65.0,
+          -17.75
+        ]
+      },
+      "screenCorners": {
+        "topLeft": [
+          -9.5977,
+          65.8438,
+          -19.875
+        ],
+        "topRight": [
+          -9.5977,
+          65.8438,
+          -17.125
+        ],
+        "bottomLeft": [
+          -9.5977,
+          64.3438,
+          -19.875
+        ],
+        "bottomRight": [
+          -9.5977,
+          64.3438,
+          -17.125
+        ]
+      },
+      "screenFrontNormal": 0.09775
+    },
+    {
+      "sizeType": "WIDE_3X2",
+      "skuId": "fugu_tv:tv_wide_3x2",
+      "mountType": "WALL",
+      "facing": "NORTH",
+      "originBlock": [
+        -10,
+        64,
+        -20
+      ],
+      "occupiedBlocks": [
+        [
+          -12,
+          64,
+          -20
+        ],
+        [
+          -12,
+          65,
+          -20
+        ],
+        [
+          -11,
+          64,
+          -20
+        ],
+        [
+          -11,
+          65,
+          -20
+        ],
+        [
+          -10,
+          64,
+          -20
+        ],
+        [
+          -10,
+          65,
+          -20
+        ]
+      ],
+      "supportBlocks": [
+        [
+          -12,
+          64,
+          -19
+        ],
+        [
+          -12,
+          65,
+          -19
+        ],
+        [
+          -11,
+          64,
+          -19
+        ],
+        [
+          -11,
+          65,
+          -19
+        ],
+        [
+          -10,
+          64,
+          -19
+        ],
+        [
+          -10,
+          65,
+          -19
+        ]
+      ],
+      "partWorldPositions": {
+        "tv_wide_3x2_wall_left": [
+          -9.75,
+          65.0,
+          -19.2188
+        ],
+        "tv_wide_3x2_wall_right": [
+          -11.25,
+          65.0,
+          -19.2188
+        ]
+      },
+      "screenCorners": {
+        "topLeft": [
+          -9.125,
+          65.7812,
+          -19.3165
+        ],
+        "topRight": [
+          -11.875,
+          65.7812,
+          -19.3165
+        ],
+        "bottomLeft": [
+          -9.125,
+          64.2188,
+          -19.3165
+        ],
+        "bottomRight": [
+          -11.875,
+          64.2188,
+          -19.3165
+        ]
+      },
+      "screenFrontNormal": -0.1835
+    },
+    {
+      "sizeType": "WIDE_3X2",
+      "skuId": "fugu_tv:tv_wide_3x2",
+      "mountType": "WALL",
+      "facing": "SOUTH",
+      "originBlock": [
+        -10,
+        64,
+        -20
+      ],
+      "occupiedBlocks": [
+        [
+          -10,
+          64,
+          -20
+        ],
+        [
+          -10,
+          65,
+          -20
+        ],
+        [
+          -9,
+          64,
+          -20
+        ],
+        [
+          -9,
+          65,
+          -20
+        ],
+        [
+          -8,
+          64,
+          -20
+        ],
+        [
+          -8,
+          65,
+          -20
+        ]
+      ],
+      "supportBlocks": [
+        [
+          -10,
+          64,
+          -21
+        ],
+        [
+          -10,
+          65,
+          -21
+        ],
+        [
+          -9,
+          64,
+          -21
+        ],
+        [
+          -9,
+          65,
+          -21
+        ],
+        [
+          -8,
+          64,
+          -21
+        ],
+        [
+          -8,
+          65,
+          -21
+        ]
+      ],
+      "partWorldPositions": {
+        "tv_wide_3x2_wall_left": [
+          -9.25,
+          65.0,
+          -19.7812
+        ],
+        "tv_wide_3x2_wall_right": [
+          -7.75,
+          65.0,
+          -19.7812
+        ]
+      },
+      "screenCorners": {
+        "topLeft": [
+          -9.875,
+          65.7812,
+          -19.6835
+        ],
+        "topRight": [
+          -7.125,
+          65.7812,
+          -19.6835
+        ],
+        "bottomLeft": [
+          -9.875,
+          64.2188,
+          -19.6835
+        ],
+        "bottomRight": [
+          -7.125,
+          64.2188,
+          -19.6835
+        ]
+      },
+      "screenFrontNormal": -0.1835
+    },
+    {
+      "sizeType": "WIDE_3X2",
+      "skuId": "fugu_tv:tv_wide_3x2",
+      "mountType": "WALL",
+      "facing": "EAST",
+      "originBlock": [
+        -10,
+        64,
+        -20
+      ],
+      "occupiedBlocks": [
+        [
+          -10,
+          64,
+          -22
+        ],
+        [
+          -10,
+          64,
+          -21
+        ],
+        [
+          -10,
+          64,
+          -20
+        ],
+        [
+          -10,
+          65,
+          -22
+        ],
+        [
+          -10,
+          65,
+          -21
+        ],
+        [
+          -10,
+          65,
+          -20
+        ]
+      ],
+      "supportBlocks": [
+        [
+          -11,
+          64,
+          -22
+        ],
+        [
+          -11,
+          64,
+          -21
+        ],
+        [
+          -11,
+          64,
+          -20
+        ],
+        [
+          -11,
+          65,
+          -22
+        ],
+        [
+          -11,
+          65,
+          -21
+        ],
+        [
+          -11,
+          65,
+          -20
+        ]
+      ],
+      "partWorldPositions": {
+        "tv_wide_3x2_wall_left": [
+          -9.7812,
+          65.0,
+          -19.75
+        ],
+        "tv_wide_3x2_wall_right": [
+          -9.7812,
+          65.0,
+          -21.25
+        ]
+      },
+      "screenCorners": {
+        "topLeft": [
+          -9.6835,
+          65.7812,
+          -19.125
+        ],
+        "topRight": [
+          -9.6835,
+          65.7812,
+          -21.875
+        ],
+        "bottomLeft": [
+          -9.6835,
+          64.2188,
+          -19.125
+        ],
+        "bottomRight": [
+          -9.6835,
+          64.2188,
+          -21.875
+        ]
+      },
+      "screenFrontNormal": -0.1835
+    },
+    {
+      "sizeType": "WIDE_3X2",
+      "skuId": "fugu_tv:tv_wide_3x2",
+      "mountType": "WALL",
+      "facing": "WEST",
+      "originBlock": [
+        -10,
+        64,
+        -20
+      ],
+      "occupiedBlocks": [
+        [
+          -10,
+          64,
+          -20
+        ],
+        [
+          -10,
+          64,
+          -19
+        ],
+        [
+          -10,
+          64,
+          -18
+        ],
+        [
+          -10,
+          65,
+          -20
+        ],
+        [
+          -10,
+          65,
+          -19
+        ],
+        [
+          -10,
+          65,
+          -18
+        ]
+      ],
+      "supportBlocks": [
+        [
+          -9,
+          64,
+          -20
+        ],
+        [
+          -9,
+          64,
+          -19
+        ],
+        [
+          -9,
+          64,
+          -18
+        ],
+        [
+          -9,
+          65,
+          -20
+        ],
+        [
+          -9,
+          65,
+          -19
+        ],
+        [
+          -9,
+          65,
+          -18
+        ]
+      ],
+      "partWorldPositions": {
+        "tv_wide_3x2_wall_left": [
+          -9.2188,
+          65.0,
+          -19.25
+        ],
+        "tv_wide_3x2_wall_right": [
+          -9.2188,
+          65.0,
+          -17.75
+        ]
+      },
+      "screenCorners": {
+        "topLeft": [
+          -9.3165,
+          65.7812,
+          -19.875
+        ],
+        "topRight": [
+          -9.3165,
+          65.7812,
+          -17.125
+        ],
+        "bottomLeft": [
+          -9.3165,
+          64.2188,
+          -19.875
+        ],
+        "bottomRight": [
+          -9.3165,
+          64.2188,
+          -17.125
+        ]
+      },
+      "screenFrontNormal": -0.1835
+    },
+    {
+      "sizeType": "THEATER_4X3",
+      "skuId": "fugu_tv:tv_theater_4x3",
+      "mountType": "WALL",
+      "facing": "NORTH",
+      "originBlock": [
+        -10,
+        64,
+        -20
+      ],
+      "occupiedBlocks": [
+        [
+          -13,
+          64,
+          -20
+        ],
+        [
+          -13,
+          65,
+          -20
+        ],
+        [
+          -13,
+          66,
+          -20
+        ],
+        [
+          -12,
+          64,
+          -20
+        ],
+        [
+          -12,
+          65,
+          -20
+        ],
+        [
+          -12,
+          66,
+          -20
+        ],
+        [
+          -11,
+          64,
+          -20
+        ],
+        [
+          -11,
+          65,
+          -20
+        ],
+        [
+          -11,
+          66,
+          -20
+        ],
+        [
+          -10,
+          64,
+          -20
+        ],
+        [
+          -10,
+          65,
+          -20
+        ],
+        [
+          -10,
+          66,
+          -20
+        ]
+      ],
+      "supportBlocks": [
+        [
+          -13,
+          64,
+          -19
+        ],
+        [
+          -13,
+          65,
+          -19
+        ],
+        [
+          -13,
+          66,
+          -19
+        ],
+        [
+          -12,
+          64,
+          -19
+        ],
+        [
+          -12,
+          65,
+          -19
+        ],
+        [
+          -12,
+          66,
+          -19
+        ],
+        [
+          -11,
+          64,
+          -19
+        ],
+        [
+          -11,
+          65,
+          -19
+        ],
+        [
+          -11,
+          66,
+          -19
+        ],
+        [
+          -10,
+          64,
+          -19
+        ],
+        [
+          -10,
+          65,
+          -19
+        ],
+        [
+          -10,
+          66,
+          -19
+        ]
+      ],
+      "partWorldPositions": {
+        "tv_theater_4x3_wall_bottom_left": [
+          -10.0,
+          64.75,
+          -19.2188
+        ],
+        "tv_theater_4x3_wall_bottom_right": [
+          -12.0,
+          64.75,
+          -19.2188
+        ],
+        "tv_theater_4x3_wall_top_left": [
+          -10.0,
+          66.25,
+          -19.2188
+        ],
+        "tv_theater_4x3_wall_top_right": [
+          -12.0,
+          66.25,
+          -19.2188
+        ]
+      },
+      "screenCorners": {
+        "topLeft": [
+          -9.125,
+          66.875,
+          -19.3165
+        ],
+        "topRight": [
+          -12.875,
+          66.875,
+          -19.3165
+        ],
+        "bottomLeft": [
+          -9.125,
+          64.25,
+          -19.3165
+        ],
+        "bottomRight": [
+          -12.875,
+          64.25,
+          -19.3165
+        ]
+      },
+      "screenFrontNormal": -0.1835
+    },
+    {
+      "sizeType": "THEATER_4X3",
+      "skuId": "fugu_tv:tv_theater_4x3",
+      "mountType": "WALL",
+      "facing": "SOUTH",
+      "originBlock": [
+        -10,
+        64,
+        -20
+      ],
+      "occupiedBlocks": [
+        [
+          -10,
+          64,
+          -20
+        ],
+        [
+          -10,
+          65,
+          -20
+        ],
+        [
+          -10,
+          66,
+          -20
+        ],
+        [
+          -9,
+          64,
+          -20
+        ],
+        [
+          -9,
+          65,
+          -20
+        ],
+        [
+          -9,
+          66,
+          -20
+        ],
+        [
+          -8,
+          64,
+          -20
+        ],
+        [
+          -8,
+          65,
+          -20
+        ],
+        [
+          -8,
+          66,
+          -20
+        ],
+        [
+          -7,
+          64,
+          -20
+        ],
+        [
+          -7,
+          65,
+          -20
+        ],
+        [
+          -7,
+          66,
+          -20
+        ]
+      ],
+      "supportBlocks": [
+        [
+          -10,
+          64,
+          -21
+        ],
+        [
+          -10,
+          65,
+          -21
+        ],
+        [
+          -10,
+          66,
+          -21
+        ],
+        [
+          -9,
+          64,
+          -21
+        ],
+        [
+          -9,
+          65,
+          -21
+        ],
+        [
+          -9,
+          66,
+          -21
+        ],
+        [
+          -8,
+          64,
+          -21
+        ],
+        [
+          -8,
+          65,
+          -21
+        ],
+        [
+          -8,
+          66,
+          -21
+        ],
+        [
+          -7,
+          64,
+          -21
+        ],
+        [
+          -7,
+          65,
+          -21
+        ],
+        [
+          -7,
+          66,
+          -21
+        ]
+      ],
+      "partWorldPositions": {
+        "tv_theater_4x3_wall_bottom_left": [
+          -9.0,
+          64.75,
+          -19.7812
+        ],
+        "tv_theater_4x3_wall_bottom_right": [
+          -7.0,
+          64.75,
+          -19.7812
+        ],
+        "tv_theater_4x3_wall_top_left": [
+          -9.0,
+          66.25,
+          -19.7812
+        ],
+        "tv_theater_4x3_wall_top_right": [
+          -7.0,
+          66.25,
+          -19.7812
+        ]
+      },
+      "screenCorners": {
+        "topLeft": [
+          -9.875,
+          66.875,
+          -19.6835
+        ],
+        "topRight": [
+          -6.125,
+          66.875,
+          -19.6835
+        ],
+        "bottomLeft": [
+          -9.875,
+          64.25,
+          -19.6835
+        ],
+        "bottomRight": [
+          -6.125,
+          64.25,
+          -19.6835
+        ]
+      },
+      "screenFrontNormal": -0.1835
+    },
+    {
+      "sizeType": "THEATER_4X3",
+      "skuId": "fugu_tv:tv_theater_4x3",
+      "mountType": "WALL",
+      "facing": "EAST",
+      "originBlock": [
+        -10,
+        64,
+        -20
+      ],
+      "occupiedBlocks": [
+        [
+          -10,
+          64,
+          -23
+        ],
+        [
+          -10,
+          64,
+          -22
+        ],
+        [
+          -10,
+          64,
+          -21
+        ],
+        [
+          -10,
+          64,
+          -20
+        ],
+        [
+          -10,
+          65,
+          -23
+        ],
+        [
+          -10,
+          65,
+          -22
+        ],
+        [
+          -10,
+          65,
+          -21
+        ],
+        [
+          -10,
+          65,
+          -20
+        ],
+        [
+          -10,
+          66,
+          -23
+        ],
+        [
+          -10,
+          66,
+          -22
+        ],
+        [
+          -10,
+          66,
+          -21
+        ],
+        [
+          -10,
+          66,
+          -20
+        ]
+      ],
+      "supportBlocks": [
+        [
+          -11,
+          64,
+          -23
+        ],
+        [
+          -11,
+          64,
+          -22
+        ],
+        [
+          -11,
+          64,
+          -21
+        ],
+        [
+          -11,
+          64,
+          -20
+        ],
+        [
+          -11,
+          65,
+          -23
+        ],
+        [
+          -11,
+          65,
+          -22
+        ],
+        [
+          -11,
+          65,
+          -21
+        ],
+        [
+          -11,
+          65,
+          -20
+        ],
+        [
+          -11,
+          66,
+          -23
+        ],
+        [
+          -11,
+          66,
+          -22
+        ],
+        [
+          -11,
+          66,
+          -21
+        ],
+        [
+          -11,
+          66,
+          -20
+        ]
+      ],
+      "partWorldPositions": {
+        "tv_theater_4x3_wall_bottom_left": [
+          -9.7812,
+          64.75,
+          -20.0
+        ],
+        "tv_theater_4x3_wall_bottom_right": [
+          -9.7812,
+          64.75,
+          -22.0
+        ],
+        "tv_theater_4x3_wall_top_left": [
+          -9.7812,
+          66.25,
+          -20.0
+        ],
+        "tv_theater_4x3_wall_top_right": [
+          -9.7812,
+          66.25,
+          -22.0
+        ]
+      },
+      "screenCorners": {
+        "topLeft": [
+          -9.6835,
+          66.875,
+          -19.125
+        ],
+        "topRight": [
+          -9.6835,
+          66.875,
+          -22.875
+        ],
+        "bottomLeft": [
+          -9.6835,
+          64.25,
+          -19.125
+        ],
+        "bottomRight": [
+          -9.6835,
+          64.25,
+          -22.875
+        ]
+      },
+      "screenFrontNormal": -0.1835
+    },
+    {
+      "sizeType": "THEATER_4X3",
+      "skuId": "fugu_tv:tv_theater_4x3",
+      "mountType": "WALL",
+      "facing": "WEST",
+      "originBlock": [
+        -10,
+        64,
+        -20
+      ],
+      "occupiedBlocks": [
+        [
+          -10,
+          64,
+          -20
+        ],
+        [
+          -10,
+          64,
+          -19
+        ],
+        [
+          -10,
+          64,
+          -18
+        ],
+        [
+          -10,
+          64,
+          -17
+        ],
+        [
+          -10,
+          65,
+          -20
+        ],
+        [
+          -10,
+          65,
+          -19
+        ],
+        [
+          -10,
+          65,
+          -18
+        ],
+        [
+          -10,
+          65,
+          -17
+        ],
+        [
+          -10,
+          66,
+          -20
+        ],
+        [
+          -10,
+          66,
+          -19
+        ],
+        [
+          -10,
+          66,
+          -18
+        ],
+        [
+          -10,
+          66,
+          -17
+        ]
+      ],
+      "supportBlocks": [
+        [
+          -9,
+          64,
+          -20
+        ],
+        [
+          -9,
+          64,
+          -19
+        ],
+        [
+          -9,
+          64,
+          -18
+        ],
+        [
+          -9,
+          64,
+          -17
+        ],
+        [
+          -9,
+          65,
+          -20
+        ],
+        [
+          -9,
+          65,
+          -19
+        ],
+        [
+          -9,
+          65,
+          -18
+        ],
+        [
+          -9,
+          65,
+          -17
+        ],
+        [
+          -9,
+          66,
+          -20
+        ],
+        [
+          -9,
+          66,
+          -19
+        ],
+        [
+          -9,
+          66,
+          -18
+        ],
+        [
+          -9,
+          66,
+          -17
+        ]
+      ],
+      "partWorldPositions": {
+        "tv_theater_4x3_wall_bottom_left": [
+          -9.2188,
+          64.75,
+          -19.0
+        ],
+        "tv_theater_4x3_wall_bottom_right": [
+          -9.2188,
+          64.75,
+          -17.0
+        ],
+        "tv_theater_4x3_wall_top_left": [
+          -9.2188,
+          66.25,
+          -19.0
+        ],
+        "tv_theater_4x3_wall_top_right": [
+          -9.2188,
+          66.25,
+          -17.0
+        ]
+      },
+      "screenCorners": {
+        "topLeft": [
+          -9.3165,
+          66.875,
+          -19.875
+        ],
+        "topRight": [
+          -9.3165,
+          66.875,
+          -16.125
+        ],
+        "bottomLeft": [
+          -9.3165,
+          64.25,
+          -19.875
+        ],
+        "bottomRight": [
+          -9.3165,
+          64.25,
+          -16.125
+        ]
+      },
+      "screenFrontNormal": -0.1835
+    },
+    {
+      "sizeType": "SMALL_1X1",
+      "skuId": "fugu_tv:tv_small_1x1",
+      "mountType": "STAND",
+      "facing": "SOUTH",
+      "originBlock": [
+        5,
+        64,
+        7
+      ],
+      "occupiedBlocks": [
+        [
+          5,
+          64,
+          7
+        ]
+      ],
+      "supportBlocks": [
+        [
+          5,
+          63,
+          7
+        ]
+      ],
+      "partWorldPositions": {
+        "tv_small_1x1_stand": [
+          5.5,
+          64.5,
+          7.5
+        ]
+      },
+      "screenCorners": {
+        "topLeft": [
+          5.0938,
+          64.8125,
+          7.5977
+        ],
+        "topRight": [
+          5.9062,
+          64.8125,
+          7.5977
+        ],
+        "bottomLeft": [
+          5.0938,
+          64.2812,
+          7.5977
+        ],
+        "bottomRight": [
+          5.9062,
+          64.2812,
+          7.5977
+        ]
+      },
+      "screenFrontNormal": 0.09775
+    },
+    {
+      "sizeType": "WIDE_3X2",
+      "skuId": "fugu_tv:tv_wide_3x2",
+      "mountType": "WALL",
+      "facing": "EAST",
+      "originBlock": [
+        5,
+        64,
+        7
+      ],
+      "occupiedBlocks": [
+        [
+          5,
+          64,
+          5
+        ],
+        [
+          5,
+          64,
+          6
+        ],
+        [
+          5,
+          64,
+          7
+        ],
+        [
+          5,
+          65,
+          5
+        ],
+        [
+          5,
+          65,
+          6
+        ],
+        [
+          5,
+          65,
+          7
+        ]
+      ],
+      "supportBlocks": [
+        [
+          4,
+          64,
+          5
+        ],
+        [
+          4,
+          64,
+          6
+        ],
+        [
+          4,
+          64,
+          7
+        ],
+        [
+          4,
+          65,
+          5
+        ],
+        [
+          4,
+          65,
+          6
+        ],
+        [
+          4,
+          65,
+          7
+        ]
+      ],
+      "partWorldPositions": {
+        "tv_wide_3x2_wall_left": [
+          5.2188,
+          65.0,
+          7.25
+        ],
+        "tv_wide_3x2_wall_right": [
+          5.2188,
+          65.0,
+          5.75
+        ]
+      },
+      "screenCorners": {
+        "topLeft": [
+          5.3165,
+          65.7812,
+          7.875
+        ],
+        "topRight": [
+          5.3165,
+          65.7812,
+          5.125
+        ],
+        "bottomLeft": [
+          5.3165,
+          64.2188,
+          7.875
+        ],
+        "bottomRight": [
+          5.3165,
+          64.2188,
+          5.125
+        ]
+      },
+      "screenFrontNormal": -0.1835
+    },
+    {
+      "sizeType": "THEATER_4X3",
+      "skuId": "fugu_tv:tv_theater_4x3",
+      "mountType": "WALL",
+      "facing": "WEST",
+      "originBlock": [
+        5,
+        64,
+        7
+      ],
+      "occupiedBlocks": [
+        [
+          5,
+          64,
+          7
+        ],
+        [
+          5,
+          64,
+          8
+        ],
+        [
+          5,
+          64,
+          9
+        ],
+        [
+          5,
+          64,
+          10
+        ],
+        [
+          5,
+          65,
+          7
+        ],
+        [
+          5,
+          65,
+          8
+        ],
+        [
+          5,
+          65,
+          9
+        ],
+        [
+          5,
+          65,
+          10
+        ],
+        [
+          5,
+          66,
+          7
+        ],
+        [
+          5,
+          66,
+          8
+        ],
+        [
+          5,
+          66,
+          9
+        ],
+        [
+          5,
+          66,
+          10
+        ]
+      ],
+      "supportBlocks": [
+        [
+          6,
+          64,
+          7
+        ],
+        [
+          6,
+          64,
+          8
+        ],
+        [
+          6,
+          64,
+          9
+        ],
+        [
+          6,
+          64,
+          10
+        ],
+        [
+          6,
+          65,
+          7
+        ],
+        [
+          6,
+          65,
+          8
+        ],
+        [
+          6,
+          65,
+          9
+        ],
+        [
+          6,
+          65,
+          10
+        ],
+        [
+          6,
+          66,
+          7
+        ],
+        [
+          6,
+          66,
+          8
+        ],
+        [
+          6,
+          66,
+          9
+        ],
+        [
+          6,
+          66,
+          10
+        ]
+      ],
+      "partWorldPositions": {
+        "tv_theater_4x3_wall_bottom_left": [
+          5.7812,
+          64.75,
+          8.0
+        ],
+        "tv_theater_4x3_wall_bottom_right": [
+          5.7812,
+          64.75,
+          10.0
+        ],
+        "tv_theater_4x3_wall_top_left": [
+          5.7812,
+          66.25,
+          8.0
+        ],
+        "tv_theater_4x3_wall_top_right": [
+          5.7812,
+          66.25,
+          10.0
+        ]
+      },
+      "screenCorners": {
+        "topLeft": [
+          5.6835,
+          66.875,
+          7.125
+        ],
+        "topRight": [
+          5.6835,
+          66.875,
+          10.875
+        ],
+        "bottomLeft": [
+          5.6835,
+          64.25,
+          7.125
+        ],
+        "bottomRight": [
+          5.6835,
+          64.25,
+          10.875
+        ]
+      },
+      "screenFrontNormal": -0.1835
+    }
+  ]
+}

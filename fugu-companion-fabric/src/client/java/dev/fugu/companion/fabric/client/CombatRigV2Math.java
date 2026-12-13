@@ -74,6 +74,48 @@ public final class CombatRigV2Math {
             Vector3f initLeftArmPos,
             Vector3f initRightLegPos,
             Vector3f initLeftLegPos) {
+        return computeTorsoFk(
+                frame,
+                blendWeight,
+                leftHanded,
+                vanillaBody,
+                vanillaHead,
+                vanillaRightArm,
+                vanillaLeftArm,
+                vanillaRightLeg,
+                vanillaLeftLeg,
+                initBodyPos,
+                initHeadPos,
+                initRightArmPos,
+                initLeftArmPos,
+                initRightLegPos,
+                initLeftLegPos,
+                blendWeight,
+                false);
+    }
+
+    /**
+     * Computes hip-pivoted Torso FK transforms with separate lower-body {@code legBlendWeight}
+     * and optional {@code additiveHead} look preservation for locomotion-aware idle stances.
+     */
+    public static TorsoFkResult computeTorsoFk(
+            EvaluatedFrame frame,
+            float blendWeight,
+            boolean leftHanded,
+            PartTransform vanillaBody,
+            PartTransform vanillaHead,
+            PartTransform vanillaRightArm,
+            PartTransform vanillaLeftArm,
+            PartTransform vanillaRightLeg,
+            PartTransform vanillaLeftLeg,
+            Vector3f initBodyPos,
+            Vector3f initHeadPos,
+            Vector3f initRightArmPos,
+            Vector3f initLeftArmPos,
+            Vector3f initRightLegPos,
+            Vector3f initLeftLegPos,
+            float legBlendWeight,
+            boolean additiveHead) {
         float w = clamp01(blendWeight);
         if (frame == null || w <= 0.0f) {
             return new TorsoFkResult(
@@ -127,9 +169,13 @@ public final class CombatRigV2Math {
                         qBody,
                         w);
 
-        // Head is a rigid child of torso at the neck.
-        Quaternionf qHeadTarget = new Quaternionf(qBodyTarget).mul(toModelPartQuaternion(headDelta, false));
-        Quaternionf qHead = slerp(fromModelPartZyx(vanillaHead), qHeadTarget, w);
+        // Head is a rigid child of torso at the neck; idle stances keep vanilla look additive.
+        Quaternionf qHeadVanilla = fromModelPartZyx(vanillaHead);
+        Quaternionf qStanceHead =
+                new Quaternionf(qBodyTarget).mul(toModelPartQuaternion(headDelta, false));
+        Quaternionf qHeadTarget =
+                additiveHead ? new Quaternionf(qHeadVanilla).mul(qStanceHead) : qStanceHead;
+        Quaternionf qHead = slerp(qHeadVanilla, qHeadTarget, w);
         PartTransform solvedHead =
                 solveTorsoChild(
                         vanillaHead,
@@ -180,10 +226,11 @@ public final class CombatRigV2Math {
                         w);
 
         // Legs pivot independently from the hip sockets.
+        float wLeg = clamp01(legBlendWeight);
         PartTransform solvedRightLeg =
-                solveIndependentPart(vanillaRightLeg, initRightLegPos, rightLegDelta, false, w);
+                solveIndependentPart(vanillaRightLeg, initRightLegPos, rightLegDelta, false, wLeg);
         PartTransform solvedLeftLeg =
-                solveIndependentPart(vanillaLeftLeg, initLeftLegPos, leftLegDelta, false, w);
+                solveIndependentPart(vanillaLeftLeg, initLeftLegPos, leftLegDelta, false, wLeg);
 
         return new TorsoFkResult(
                 solvedBody,
@@ -458,6 +505,9 @@ public final class CombatRigV2Math {
             ModelPartDelta fullDelta,
             boolean mirrorX,
             float w) {
+        if (w <= 0.0f) {
+            return vanilla;
+        }
         float inv = 1.0f - w;
         float mirrorSign = mirrorX ? -1.0f : 1.0f;
         float tx = initPos.x + fullDelta.dx() * mirrorSign;

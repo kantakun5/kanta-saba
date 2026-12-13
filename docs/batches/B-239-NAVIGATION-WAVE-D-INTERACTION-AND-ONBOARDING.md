@@ -1,5 +1,7 @@
 # B-239: 導線再編 Wave D — 距離別マルチ対人導線（遠隔 TAB × 対面 Shift+右クリック）＆ 1 章完結オンボーディング・総合ガイド刷新
 
+> **監査指摘を反映した修正版**: `C:\Users\12100f\Desktop\監査\B-239-NAVIGATION-WAVE-D-INTERACTION-AND-ONBOARDING.md`
+
 - **作成日**: 2026-12-12
 - **状態**: `計画`（ユーザーヒアリング全項目確定・入門報酬数値のみ着手前最終確認・実装未着手）
 - **ブランチ / Worktree**: `feat/b236-navigation-waves` / `[fugu-wt]/wt-b236-navigation-waves`（実装着手時は独立ブランチ `feat/b239-navigation-wave-d` 分離可）

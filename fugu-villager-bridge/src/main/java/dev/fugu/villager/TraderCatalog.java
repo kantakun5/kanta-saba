@@ -789,6 +789,18 @@ public final class TraderCatalog {
                 haggleConfig.minFixedBuyBps());
     }
 
+    /**
+     * Quotes a FuguCooking utensil at 100% SINK list price. Unlike potions there is deliberately
+     * <b>no tier discount and no AI haggle discount</b> (both 0%): the result is exactly {@code
+     * priceCoins * 10^scale}, identical to the {@code /cook} shop price.
+     */
+    public long quoteFuguCookingMinor(Player player, TraderDefinition def, String utensilId) {
+        if (player == null || def == null || !def.includeFuguCooking() || !CookingSoftDep.available()) {
+            return 0L;
+        }
+        return TraderCookingRules.fixedBuyMinor(CookingSoftDep.priceCoins(utensilId), scale());
+    }
+
     /** Pure quote helper for unit tests (fail-closed when Oracle price is missing). */
     static Optional<Long> quoteFixedPure(
             TraderProgression progression,
@@ -1217,6 +1229,7 @@ public final class TraderCatalog {
         }
         boolean buybackAll = sec.getBoolean("buyback-all", false);
         boolean includeFuguPotions = sec.getBoolean("include-fugu-potions", false);
+        boolean includeFuguCooking = sec.getBoolean("include-fugu-cooking", false);
         List<Map<?, ?>> rawItems = sec.getMapList("items");
         if (rawItems.isEmpty()) {
             throw new IllegalArgumentException("items is empty");
@@ -1280,6 +1293,7 @@ public final class TraderCatalog {
                 multiplier,
                 buybackAll,
                 includeFuguPotions,
+                includeFuguCooking,
                 List.copyOf(items),
                 List.copyOf(buyback),
                 List.copyOf(deliveries));

@@ -1,6 +1,8 @@
 package dev.fugu.mob.koma;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.Iterator;
 import java.util.List;
@@ -113,6 +115,23 @@ public final class KomaBattleManager implements KomaBattleService {
     @Override
     public int activeSessionCount() {
         return sessionsByEncounter.size();
+    }
+
+    @Override
+    public List<ActiveBattleSummary> activeBattleSummaries() {
+        if (sessionsByEncounter.isEmpty()) {
+            return List.of();
+        }
+        List<ActiveBattleSummary> out = new ArrayList<>();
+        for (KomaBattleSession session : sessionsByEncounter.values()) {
+            if (session != null && !session.isFinished()) {
+                out.add(session.toSummary());
+            }
+        }
+        out.sort(
+                Comparator.comparingLong(ActiveBattleSummary::startedAtMs)
+                        .thenComparing(ActiveBattleSummary::encounterId));
+        return List.copyOf(out);
     }
 
     int activePlayerSessionCount(UUID playerId) {

@@ -58,6 +58,10 @@ public final class McUiPalette {
     public static final int STALL_LANTERN_GLOW_OUTER = 0x16FF9E2C;
     public static final int STAGE_BG_TOP = 0xFF1F1E1C;
     public static final int STAGE_BG_BOTTOM = 0xFF2E2C28;
+    // Dark stage chips (rotate/reset toggles) and their hover state: dark surfaces intended
+    // for DARK_TEXT_PRIMARY text at WCAG AA, unlike the light SLOT_TILE_HOVER parchment.
+    public static final int STAGE_CHIP_BG = 0xFF26262A;
+    public static final int STAGE_CHIP_HOVER_BG = 0xFF3A3A40;
     public static final int STAGE_FLOOR_SHADOW = 0x68000000;
     public static final int STAGE_BADGE_BG = 0xCC1E1D1B;
     public static final int PARCHMENT_BG = 0xFFECE4D0;
@@ -90,6 +94,9 @@ public final class McUiPalette {
     public static final int INK_GREEN = 0xFF14532D;
     public static final int INK_BLUE = 0xFF1E3A8A;
     public static final int INK_RED = 0xFF881337;
+    // Dark ambers that stay >= 4.5:1 on SLOT_TILE_BG (#B6B6B6) where TEXT_PRICE_GOLD fails.
+    public static final int INK_DARK_AMBER = 0xFF5A2B00;
+    public static final int INK_DEEP_AMBER = 0xFF632E00;
 
     // Dark-surface text (shadow=true)
     public static final int DARK_TEXT_PRIMARY = 0xFFF2F2F2;

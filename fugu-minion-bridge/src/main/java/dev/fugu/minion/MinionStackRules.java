@@ -20,6 +20,7 @@ import org.bukkit.persistence.PersistentDataType;
 /** Items the shop would not buy at the oracle price, or that must stay in the chest. */
 final class MinionStackRules {
     private static final String RAID_NAMESPACE = "fugu_raid";
+    private static final String COOKING_NAMESPACE = "fugu_cooking";
     private static final NamespacedKey BAG = NamespacedKey.fromString("fugu:bag_instance");
     private static final NamespacedKey TICKET = NamespacedKey.fromString("fugu:gacha_ticket_rarity");
     private static final NamespacedKey POTION = NamespacedKey.fromString("fugupotions:kind");
@@ -84,12 +85,29 @@ final class MinionStackRules {
                 || hasAnyType(pdc, TRAINING_DUMMY)) {
             return true;
         }
-        return hasRaidPdc(pdc) || hasCurse(Map.of(), pdc);
+        return hasRaidPdc(pdc) || hasCookingPdc(pdc) || hasCurse(Map.of(), pdc);
     }
 
     private static boolean hasRaidPdc(PersistentDataContainerView pdc) {
-        for (NamespacedKey key : pdc.getKeys()) {
+        var keys = pdc.getKeys();
+        if (keys == null) {
+            return false;
+        }
+        for (NamespacedKey key : keys) {
             if (key != null && RAID_NAMESPACE.equalsIgnoreCase(key.getNamespace())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasCookingPdc(PersistentDataContainerView pdc) {
+        var keys = pdc.getKeys();
+        if (keys == null) {
+            return false;
+        }
+        for (NamespacedKey key : keys) {
+            if (key != null && COOKING_NAMESPACE.equalsIgnoreCase(key.getNamespace())) {
                 return true;
             }
         }
@@ -252,18 +270,22 @@ final class MinionStackRules {
         String legacyTrueKey = null;
         Integer legacyTrueLevel = null;
         if (pdc != null) {
-            for (NamespacedKey key : pdc.getKeys()) {
-                if (key == null || !EnchantBridgeContract.PDC_NAMESPACE.equals(key.getNamespace())) {
-                    continue;
-                }
-                String enchantName =
-                        EnchantBridgeContract.extractEnchantKeyFromTruePdc(key.getKey());
-                if (enchantName == null || !pdc.has(key, PersistentDataType.INTEGER)) {
-                    continue;
-                }
-                Integer lv = pdc.get(key, PersistentDataType.INTEGER);
-                if (lv != null && lv > 0) {
-                    perEnchantTrue.merge(enchantName, lv, Math::max);
+            var keys = pdc.getKeys();
+            if (keys != null) {
+                for (NamespacedKey key : keys) {
+                    if (key == null
+                            || !EnchantBridgeContract.PDC_NAMESPACE.equals(key.getNamespace())) {
+                        continue;
+                    }
+                    String enchantName =
+                            EnchantBridgeContract.extractEnchantKeyFromTruePdc(key.getKey());
+                    if (enchantName == null || !pdc.has(key, PersistentDataType.INTEGER)) {
+                        continue;
+                    }
+                    Integer lv = pdc.get(key, PersistentDataType.INTEGER);
+                    if (lv != null && lv > 0) {
+                        perEnchantTrue.merge(enchantName, lv, Math::max);
+                    }
                 }
             }
             if (TRUE_LEVEL != null

@@ -216,6 +216,7 @@ traders:
     type: PLAINS
     model: "food"
     price-multiplier: 1.10
+    include-fugu-cooking: true
     items:
       - material: BREAD
         amount: 8

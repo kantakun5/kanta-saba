@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
@@ -23,12 +24,26 @@ public final class TraderSpawnService {
     private final TraderCatalog catalog;
     private final TraderKeys keys;
     private final BetterModelHook betterModel;
+    private volatile TraderLocationStore locationStore;
 
     public TraderSpawnService(
             TraderCatalog catalog, TraderKeys keys, BetterModelHook betterModel) {
+        this(catalog, keys, betterModel, null);
+    }
+
+    public TraderSpawnService(
+            TraderCatalog catalog,
+            TraderKeys keys,
+            BetterModelHook betterModel,
+            TraderLocationStore locationStore) {
         this.catalog = catalog;
         this.keys = keys;
         this.betterModel = betterModel;
+        this.locationStore = locationStore;
+    }
+
+    public void setLocationStore(TraderLocationStore locationStore) {
+        this.locationStore = locationStore;
     }
 
     public Villager spawn(Player player, String id) {
@@ -51,13 +66,16 @@ public final class TraderSpawnService {
         if (world == null) {
             throw new IllegalArgumentException("world is not loaded");
         }
-        return world.spawn(
-                location,
-                Villager.class,
-                villager -> {
-                    apply(villager, def, true);
-                    keys.restockDay(villager, TraderRestockService.dayKey(Instant.now()));
-                });
+        Villager spawned =
+                world.spawn(
+                        location,
+                        Villager.class,
+                        villager -> {
+                            apply(villager, def, true);
+                            keys.restockDay(villager, TraderRestockService.dayKey(Instant.now()));
+                        });
+        recordLocation(def.id(), spawned);
+        return spawned;
     }
 
     /** Re-applies names, professions, flags, and missing recipes to a loaded trader. */
@@ -80,6 +98,7 @@ public final class TraderSpawnService {
         if (keys.restockDay(villager) == null) {
             keys.restockDay(villager, TraderRestockService.dayKey(Instant.now()));
         }
+        recordLocation(id, villager);
     }
 
     public void reapplyAll() {
@@ -105,6 +124,7 @@ public final class TraderSpawnService {
                                     apply(villager, def, true);
                                     keys.restockDay(
                                             villager, TraderRestockService.dayKey(Instant.now()));
+                                    recordLocation(id, villager);
                                 });
             }
         }
@@ -127,8 +147,42 @@ public final class TraderSpawnService {
         String id = keys.traderId(villager);
         betterModel.remove(villager);
         villager.remove();
+        removeTraderLocationForRemovedEntity(locationStore, id, villager.getUniqueId());
         player.sendMessage("トレーダーを削除しました id=" + id);
         return true;
+    }
+
+    static void removeTraderLocationForRemovedEntity(
+            TraderLocationStore store, String traderId, UUID entityUuid) {
+        if (store == null) {
+            return;
+        }
+        int removed = store.removeByEntityUuid(entityUuid);
+        if (removed == 0 && traderId != null && !traderId.isBlank()) {
+            store.get(traderId)
+                    .filter(loc -> loc.entityUuid() == null)
+                    .ifPresent(loc -> store.remove(traderId));
+        }
+    }
+
+    private void recordLocation(String traderId, Villager villager) {
+        TraderLocationStore store = locationStore;
+        if (store == null || traderId == null || villager == null || !villager.isValid()) {
+            return;
+        }
+        Location loc = villager.getLocation();
+        World world = loc.getWorld();
+        if (world == null) {
+            return;
+        }
+        store.upsert(
+                traderId,
+                world.getName(),
+                loc.getX(),
+                loc.getY(),
+                loc.getZ(),
+                villager.getUniqueId(),
+                System.currentTimeMillis());
     }
 
     private void apply(Villager villager, TraderDefinition def, boolean resetRecipes) {

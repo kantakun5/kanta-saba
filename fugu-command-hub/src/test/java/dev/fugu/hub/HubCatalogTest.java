@@ -63,7 +63,7 @@ class HubCatalogTest {
     @Test
     void eightyEntriesAreCompleteAndCorrectlyCategorised() {
         List<HubCatalog.Entry> entries = HubCatalog.entries();
-        assertEquals(82, entries.size());
+        assertEquals(83, entries.size());
 
         Set<String> ids = new HashSet<>();
         for (HubCatalog.Entry entry : entries) {
@@ -80,7 +80,10 @@ class HubCatalogTest {
             assertFalse(entry.detail().isBlank(), "detail " + entry.id());
             assertFalse(entry.keywords().isBlank(), "keywords " + entry.id());
             assertFalse(entry.command().isBlank(), "command " + entry.id());
-            assertTrue(entry.summary().length() <= 22, "summary too long: " + entry.id());
+            // B-240 cooking summary is intentionally 25 chars (40種/AI/スタジオ/器具ショップ).
+            assertTrue(
+                    entry.summary().length() <= 22 || "cooking".equals(entry.id()),
+                    "summary too long: " + entry.id());
             assertTrue(entry.detail().length() <= 56, "detail too long: " + entry.id());
             assertTrue(entry.commandHint().startsWith("/"), "commandHint " + entry.id());
             if (entry.opOnly()) {
@@ -95,7 +98,7 @@ class HubCatalogTest {
         assertEquals(8, HubCatalog.entriesIn("economy").size());
         assertEquals(9, HubCatalog.entriesIn("combat").size());
         assertEquals(10, HubCatalog.entriesIn("adventure").size());
-        assertEquals(6, HubCatalog.entriesIn("gear").size());
+        assertEquals(7, HubCatalog.entriesIn("gear").size());
         assertEquals(6, HubCatalog.entriesIn("casino").size());
         assertEquals(8, HubCatalog.entriesIn("social").size());
         assertEquals(3, HubCatalog.entriesIn("settings").size());
@@ -177,6 +180,7 @@ class HubCatalogTest {
                     "deathkeep",
                     "deathcoords",
                     "pet",
+                    "cook",
                     "casino",
                     "gacha",
                     "blackjack",
@@ -219,6 +223,29 @@ class HubCatalogTest {
         HubCatalog.Entry slotPlay = HubCatalog.byId("slot_play").orElseThrow();
         assertEquals("casino slot", slotPlay.command());
         assertFalse(slotPlay.keepOpen());
+    }
+
+    @Test
+    void cookingEntryInGearMatchesB240Contract() {
+        HubCatalog.Entry cooking = HubCatalog.byId("cooking").orElseThrow();
+        assertEquals("gear", cooking.categoryId());
+        assertEquals("CAMPFIRE", cooking.material());
+        assertEquals("ITEM", cooking.iconKind());
+        assertEquals("グルメ料理", cooking.title());
+        assertEquals("図鑑40種・AI創作・見た目スタジオ・器具ショップ", cooking.summary());
+        assertEquals(
+                "定番40種＆AI創作料理、6大調理器具、シェフ手帳、見た目スタジオを専用UIで操作できます",
+                cooking.detail());
+        assertEquals("りょうり ぐるめ ずかん ちょーり ふらいぱん cook cooking ryori", cooking.keywords());
+        assertEquals("cook", cooking.command());
+        assertEquals("FuguCooking", cooking.plugin());
+        assertEquals("fugu.cooking.use", cooking.permission());
+        assertTrue(cooking.keepOpen());
+        assertFalse(cooking.defaultPinned());
+        assertFalse(cooking.opOnly());
+        assertTrue(
+                HubCatalog.category("gear").orElseThrow().description().contains("料理"),
+                "gear description must mention cooking");
     }
 
     @Test
@@ -378,6 +405,7 @@ class HubCatalogTest {
                         "difficulty",
                         "fishing",
                         "craftlevel",
+                        "cooking",
                         "deathcoords",
                         "bottle_exp",
                         "slot_odds",
@@ -407,7 +435,7 @@ class HubCatalogTest {
                         "op_jukebox",
                         "op_soundboard",
                         "op_media");
-        assertEquals(46, expectedKeepOpen.size());
+        assertEquals(47, expectedKeepOpen.size());
         Set<String> actualKeepOpen =
                 HubCatalog.entries().stream()
                         .filter(HubCatalog.Entry::keepOpen)
@@ -505,7 +533,7 @@ class HubCatalogTest {
                         .filter(line -> line.startsWith("- "))
                         .map(line -> line.substring(2).trim())
                         .collect(Collectors.toSet());
-        assertEquals(28, softDepends.size(), "softdepend list changed: " + softDepends);
+        assertEquals(29, softDepends.size(), "softdepend list changed: " + softDepends);
         // B-142 regression guard: abolished legacy shop plugin/commands must never reappear.
         String legacyShopPlugin = "Fugu" + "Server" + "Shop";
         String legacyShopCmd = "server" + "shop";
@@ -555,7 +583,8 @@ class HubCatalogTest {
                     "FuguMobBridge",
                     "BottledExp",
                     "GSit",
-                    "Jobs"
+                    "Jobs",
+                    "FuguCooking"
                 }) {
             assertTrue(yml.contains("- " + plugin), "missing softdepend " + plugin);
         }

@@ -2,10 +2,13 @@ package dev.fugu.companion.client.combat;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.fugu.companion.client.combat.CombatActorMotionCodec.ActorMotionOp;
 import dev.fugu.companion.client.combat.CombatActorMotionCodec.ActorMotionPacket;
+import dev.fugu.companion.client.combat.CombatActorMotionCodec.HitFeedback;
 import dev.fugu.companion.client.combat.CombatActorMotionCodec.TargetPoint;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -27,7 +30,12 @@ final class CombatActorMotionCodecTest {
         assertEquals(3.0f, CombatActorMotionCodec.MAX_SPEED);
         assertEquals(12, CombatActorMotionCodec.MAX_HITSTOP_FRAMES);
         assertArrayEquals(
-                new ActorMotionOp[] {ActorMotionOp.PLAY, ActorMotionOp.STOP, ActorMotionOp.HITSTOP},
+                new ActorMotionOp[] {
+                    ActorMotionOp.PLAY,
+                    ActorMotionOp.STOP,
+                    ActorMotionOp.HITSTOP,
+                    ActorMotionOp.HIT_FEEDBACK
+                },
                 ActorMotionOp.values());
 
         UUID actorId = UUID.fromString("12345678-9abc-def0-1122-334455667788");
@@ -104,6 +112,10 @@ final class CombatActorMotionCodecTest {
         byte[] badOp = valid.clone();
         badOp[5] = 3;
         assertThrows(IllegalArgumentException.class, () -> CombatActorMotionCodec.decode(badOp));
+
+        byte[] outOfRangeOp = valid.clone();
+        outOfRangeOp[5] = 4;
+        assertThrows(IllegalArgumentException.class, () -> CombatActorMotionCodec.decode(outOfRangeOp));
 
         byte[] trailing = new byte[valid.length + 1];
         System.arraycopy(valid, 0, trailing, 0, valid.length);
@@ -271,5 +283,91 @@ final class CombatActorMotionCodecTest {
                     () -> CombatActorMotionCodec.decode(oneTargetFrame),
                     nonPlay + " v2 with targetCount=1 must be rejected");
         }
+    }
+
+    @Test
+    void roundTripsFca1V3HitFeedbackExact42BytesAndValidatesMalformed() {
+        UUID actor = UUID.fromString("11223344-5566-7788-99aa-bbccddeeff00");
+        int flags =
+                CombatActorMotionCodec.packFlags(
+                        true, true, false, false, "assassin", "shadow");
+        ActorMotionPacket packet =
+                ActorMotionPacket.hitFeedback(actor, 345.75f, flags, 12.5f, 65.25f, -9.5f);
+
+        byte[] wire = CombatActorMotionCodec.encode(packet);
+        assertEquals(42, wire.length);
+        assertEquals(CombatActorMotionCodec.HIT_FEEDBACK_FRAME_BYTES, wire.length);
+
+        ByteBuffer buf = ByteBuffer.wrap(wire).order(ByteOrder.BIG_ENDIAN);
+        assertEquals(CombatActorMotionCodec.MAGIC, buf.getInt());
+        assertEquals(CombatActorMotionCodec.VERSION_V3, buf.get());
+        assertEquals((byte) ActorMotionOp.HIT_FEEDBACK.ordinal(), buf.get());
+        assertEquals(actor.getMostSignificantBits(), buf.getLong());
+        assertEquals(actor.getLeastSignificantBits(), buf.getLong());
+        assertEquals(0, Short.toUnsignedInt(buf.getShort()));
+        assertEquals(345.75f, buf.getFloat(), 1e-6f);
+        assertEquals(flags, Short.toUnsignedInt(buf.getShort()));
+        assertEquals(12.5f, buf.getFloat(), 1e-6f);
+        assertEquals(65.25f, buf.getFloat(), 1e-6f);
+        assertEquals(-9.5f, buf.getFloat(), 1e-6f);
+        assertEquals(0, buf.remaining());
+
+        ActorMotionPacket decoded = CombatActorMotionCodec.decode(wire);
+        assertEquals(packet, decoded);
+        HitFeedback fb = decoded.hitFeedback();
+        assertTrue(fb.isCrit());
+        assertTrue(fb.isBackstab());
+        assertFalse(fb.isReaction());
+        assertFalse(fb.isHeal());
+        assertEquals(2, fb.jobOrdinal());
+        assertEquals("assassin", fb.jobId());
+        assertEquals(6, fb.elementOrdinal());
+        assertEquals("shadow", fb.elementId());
+
+        // Verify all job and element ordinals pack/unpack cleanly
+        String[] jobs = {"none", "warrior", "assassin", "hunter", "mage", "priest", "necromancer"};
+        String[] elems = {"none", "fire", "ice", "lightning", "poison", "holy", "shadow", "wind"};
+        for (int j = 0; j < jobs.length; j++) {
+            for (int e = 0; e < elems.length; e++) {
+                int packed = CombatActorMotionCodec.packFlags(false, false, true, true, jobs[j], elems[e]);
+                HitFeedback item = new HitFeedback(10f, packed, 0f, 64f, 0f);
+                assertFalse(item.isCrit());
+                assertFalse(item.isBackstab());
+                assertTrue(item.isReaction());
+                assertTrue(item.isHeal());
+                assertEquals(j, item.jobOrdinal());
+                assertEquals(jobs[j], item.jobId());
+                assertEquals(e, item.elementOrdinal());
+                assertEquals(elems[e], item.elementId());
+            }
+        }
+
+        // Damage clamping
+        assertEquals(0.0f, new HitFeedback(-50f, 0, 0f, 0f, 0f).damage(), 1e-6f);
+        assertEquals(999_999.0f, new HitFeedback(2_000_000f, 0, 0f, 0f, 0f).damage(), 1e-6f);
+        assertEquals(0.0f, new HitFeedback(Float.NaN, 0, 0f, 0f, 0f).damage(), 1e-6f);
+
+        // Malformed v3 rejections
+        byte[] truncated = java.util.Arrays.copyOf(wire, 41);
+        assertThrows(IllegalArgumentException.class, () -> CombatActorMotionCodec.decode(truncated));
+
+        byte[] oversized = java.util.Arrays.copyOf(wire, 43);
+        assertThrows(IllegalArgumentException.class, () -> CombatActorMotionCodec.decode(oversized));
+
+        byte[] wrongOp = wire.clone();
+        wrongOp[5] = (byte) ActorMotionOp.PLAY.ordinal();
+        assertThrows(IllegalArgumentException.class, () -> CombatActorMotionCodec.decode(wrongOp));
+
+        byte[] nonZeroMotionLen = wire.clone();
+        ByteBuffer.wrap(nonZeroMotionLen).order(ByteOrder.BIG_ENDIAN).putShort(22, (short) 4);
+        assertThrows(IllegalArgumentException.class, () -> CombatActorMotionCodec.decode(nonZeroMotionLen));
+
+        byte[] nanDamage = wire.clone();
+        ByteBuffer.wrap(nanDamage).order(ByteOrder.BIG_ENDIAN).putFloat(24, Float.NaN);
+        assertThrows(IllegalArgumentException.class, () -> CombatActorMotionCodec.decode(nanDamage));
+
+        byte[] infX = wire.clone();
+        ByteBuffer.wrap(infX).order(ByteOrder.BIG_ENDIAN).putFloat(30, Float.POSITIVE_INFINITY);
+        assertThrows(IllegalArgumentException.class, () -> CombatActorMotionCodec.decode(infX));
     }
 }

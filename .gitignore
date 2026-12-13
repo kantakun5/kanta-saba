@@ -27,6 +27,7 @@ tools/*.zip
 tools/*.tar.gz
 tools/*.exe
 tools/ffmpeg/
+tools/blender/
 .gradle-home/
 minecraft-jukebox-music/
 .run/
@@ -43,12 +44,15 @@ secrets/
 **/kimi-api-key.txt
 *.pem
 *.key
+*.secret
 local/
 data/
 logs/
 *.db
 *.db-wal
 *.db-shm
+**/map-gateway/cache/
+**/map-gateway/sessions.db*
 backup/
 dist/
 distribution/artifacts/

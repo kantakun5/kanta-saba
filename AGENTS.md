@@ -16,6 +16,8 @@ OpenCode で **Fugu Platform**（Minecraft 26.2 Paper＋Fabric Companion 44 モ�
 - **計画書先行（毎回必須）**: 実装・改修前に必ず `docs/batches/` へ計画書を書いてから着手し、完了後 `CLOSED` 化する。
 - **数値・仕様は毎回ユーザー確認**: 値段・確率・税率・上限・倍率・時間・新機能優先度・外部サービス追加・友達に見える仕様変更は勝手に決めず、「いまの値 / 案 / 理由」を並べて確認する。
 - **品質ゲート＆証拠規律**: 触ったモジュールの単体テスト全実行（既知環境依存 2 件: `PlayerdataPathsTest.liveWorldFolderUsesModernLayoutWhenPresent`、`PhaseAClaimOrchestrationEvidenceTest.writesClaimedAndNosaveEvidence`）、ライブテスト 2 回連続 PASS、独立パトロール合格を完了基準とする。**ゲーム内検証はスクリーンショットや実測ログ等の証拠付きのみ「検証済み」**とし、推測を完了扱いにしない。実クライアントの手触り・最終目視合格はユーザー担当（[VISUAL-CHECKS.md](docs/ops/VISUAL-CHECKS.md) / [USER-REAL-CLIENT-TEST-CHECKLIST.md](docs/ops/USER-REAL-CLIENT-TEST-CHECKLIST.md)）。
+- **実装係の運用（既定モデル: `opencode/muse-ember-1.1-free#max`）**: 実装作業は指揮官が直接書かず、原則 `opencode/muse-ember-1.1-free#max`（Muse Ember 1.1 / max）をファイル非重複の並列サブエージェントとして委譲する（自己検証禁止・検証は独立パトロール担当）。
+- **パトロールの運用**: パトロールは対象バッチ／モジュール単位に分割し、複数体を並列で呼ぶこと。1 体のパトロールにリポジトリ全体や複数バッチをまとめて任せない。確認範囲は変更ファイルと関連する設計書の節に限定し、毎回の全走査は禁止。ルーチンの差分チェックは effort を落として呼び、Xhigh は難所の再検査専用とする。
 
 ## 安全・保護ルール（絶対厳守）
 
@@ -23,7 +25,7 @@ OpenCode で **Fugu Platform**（Minecraft 26.2 Paper＋Fabric Companion 44 モ�
 - **本番プレイヤーデータ保護**: **本番の**プレイヤー DB、`playerdata`、`bags.yml` をコピー・上書き・移行しない（検証スロット内のテストデータ操作は自由）。
 - **秘密の秘匿**: `secrets/`、`*.secret`、API キー（`typesafe-api-key.txt` / `kimi-api-key.txt` 等）、webhook URL、`ai-worker/` は **画面・ログ出力禁止＆git コミット禁止**（デバッグ等のローカル参照のみ許可）。
 - **ボット＆人の OP 名保護**: ボットは `fugubot1`〜`fugubot3` のみ。人の OP 名 5 名（`kanntakun05` / `poterian0818` / `kantatest` / `sato` / `ttmhs417`）をテストに使わない。`offline-mode` は `127.0.0.1` 限定。
-- **UAC（管理者昇格）絶対禁止**: ユーザー範囲ツール（`%LOCALAPPDATA%` 等）で代替し、必須時のみ `NEEDS-ADMIN.md` へ記録して止まる。
+- **実機操作・UAC（管理者昇格）方針（2026-12-13 改定）**: **現在はユーザーが実機 PC を直接操作・確認できる状況**（外出・実機非接触時の UAC 絶対禁止ルールは解除済み）。基本はユーザー範囲ツール（`%LOCALAPPDATA%` 等）を優先しつつ、管理者権限（UAC 昇格・Windows サービス・タスクスケジューラ・電源/FW 設定等）が必要な場合は **ユーザーへ事前確認したうえで実行してよい**（無断昇格はしない）。なお、参加プレイヤー（友達）PC 側で動く Companion / 補助ツールは引き続き UAC 不要設計を維持する。
 - **技術的運用制約・方針（3 点）**:
   1. **Companion MOD 必須運用（`companion-required: true` が既定・`B-200` で configuration-phase hello 実装＆実機検証済み）**: 未導入・バージョン/契約不一致クライアントはワールド入場前（CONFIGURATION フェーズ）に切断する。非 MOD の Mineflayer 2-Bot 検証（`live-test.ps1`）のみ一時的に `companion-required: false` へ退避し、終了時に SHA-256 バイト一致復元する（本番コードへユーザー名バイパス等は入れない）
   2. 廃止済み `fugu-server-shop` を復活させない（`B-142` で `fugu-villager-bridge` へ完全統合済み）

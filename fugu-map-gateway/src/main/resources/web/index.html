@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fugu Map — リアルタイム 3D/2D マップ</title>
+  <link rel="stylesheet" href="/map/assets/map.css">
+  <script type="module" src="/map/assets/app.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="top-bar">
+      <div class="top-left">
+        <span class="brand-pill">FUGU MAP</span>
+        <label class="control-group" for="world-select">
+          <span class="control-label">ワールド</span>
+          <select id="world-select" class="stone-select" aria-label="ワールド切替">
+            <option value="world">Overworld</option>
+            <option value="world_nether">Nether</option>
+            <option value="world_the_end">The End</option>
+          </select>
+        </label>
+
+        <div class="mode-switch" role="group" aria-label="表示モード切替">
+          <button id="btn-mode-3d" type="button" class="stone-btn is-active">3D</button>
+          <button id="btn-mode-2d" type="button" class="stone-btn">2D</button>
+        </div>
+
+        <label id="nether-slice-wrap" class="control-group slice-group" for="nether-y-slider" hidden>
+          <span class="control-label">Y スライス</span>
+          <input id="nether-y-slider" class="stone-range" type="range" min="0" max="128" value="122">
+          <span id="nether-y-value" class="mono-readout">122</span>
+        </label>
+      </div>
+
+      <div class="top-right">
+        <span id="coords-readout" class="mono-pill">X: 0 Y: 64 Z: 0</span>
+        <span id="ws-status" class="status-pill is-connecting">接続中...</span>
+        <span id="viewer-name" class="viewer-pill">未読込</span>
+        <button id="btn-panel-toggle" type="button" class="stone-btn mobile-only">パネル</button>
+        <button id="btn-logout" type="button" class="stone-btn btn-danger-outline">ログアウト</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="viewport-stage" aria-label="マップビューポート">
+        <div id="viewport-3d" class="viewport-layer"></div>
+        <canvas id="viewport-2d" class="viewport-layer" hidden></canvas>
+
+        <div id="hud-banner" class="hud-banner" role="status" hidden></div>
+
+        <div id="pov-hud" class="pov-hud" hidden>
+          <span id="pov-label" class="pov-label">視点視聴中</span>
+          <button id="btn-pov-exit" type="button" class="stone-btn btn-gold">視点解除</button>
+        </div>
+
+        <div class="viewport-footer">
+          <span id="render-stats" class="mono-caption">チャンク: 0 / モード: 3D</span>
+        </div>
+      </section>
+
+      <aside id="side-panel" class="side-panel" aria-label="情報＆操作パネル">
+        <section class="panel-card">
+          <header class="panel-head">
+            <h2>プレイヤー一覧</h2>
+            <span id="player-count" class="count-badge">0</span>
+          </header>
+          <ul id="player-list" class="item-list"></ul>
+        </section>
+
+        <section class="panel-card">
+          <header class="panel-head">
+            <h2>パーティ</h2>
+            <span id="party-summary" class="count-badge">未所属</span>
+          </header>
+          <ul id="party-list" class="item-list"></ul>
+        </section>
+
+        <section class="panel-card">
+          <header class="panel-head">
+            <h2>イベント</h2>
+            <select id="event-filter" class="stone-select select-compact" aria-label="イベントフィルタ">
+              <option value="all">すべて</option>
+              <option value="fishing">釣り / ナブラ</option>
+              <option value="hunt">ハント / 討伐</option>
+              <option value="mob">虹モブ / コマ</option>
+              <option value="trader">旅商人 / イベント</option>
+            </select>
+          </header>
+          <ul id="event-list" class="item-list"></ul>
+        </section>
+
+        <section class="panel-card">
+          <header class="panel-head">
+            <h2>Jukebox 同期</h2>
+            <span id="jukebox-status" class="count-badge">待機中</span>
+          </header>
+          <div id="jukebox-player" class="jukebox-box">
+            <div class="jukebox-meta">
+              <img id="jukebox-cover" class="jukebox-cover" alt="" hidden>
+              <div class="jukebox-text">
+                <div id="jukebox-title" class="jukebox-title">再生中の曲はありません</div>
+                <div id="jukebox-sub" class="jukebox-sub">セッションを選択すると同期再生できます</div>
+              </div>
+            </div>
+            <div id="jukebox-compat-note" class="compat-note" hidden></div>
+            <div class="jukebox-controls">
+              <button id="btn-jukebox-toggle" type="button" class="stone-btn btn-gold" disabled>同期開始</button>
+              <label class="volume-wrap" for="jukebox-volume">
+                <span class="control-label">音量</span>
+                <input id="jukebox-volume" class="stone-range" type="range" min="0" max="100" value="65">
+              </label>
+            </div>
+            <ul id="jukebox-list" class="item-list"></ul>
+          </div>
+        </section>
+
+        <section class="panel-card panel-chat">
+          <header class="panel-head">
+            <h2>チャット / ウィスパー</h2>
+            <div class="mode-switch" role="group" aria-label="送信モード">
+              <button id="btn-chat-mode" type="button" class="stone-btn btn-compact is-active">全体</button>
+              <button id="btn-whisper-mode" type="button" class="stone-btn btn-compact">個別 /w</button>
+            </div>
+          </header>
+          <div id="chat-log" class="chat-log" aria-live="polite"></div>
+          <form id="chat-form" class="chat-form">
+            <input id="whisper-target" class="stone-input" type="text" maxlength="32" placeholder="宛先 MC 名" hidden>
+            <div class="chat-input-row">
+              <input id="chat-input" class="stone-input" type="text" maxlength="256" placeholder="メッセージを入力 (最大256文字)" autocomplete="off">
+              <button id="btn-chat-send" type="submit" class="stone-btn btn-gold">送信</button>
+            </div>
+          </form>
+        </section>
+      </aside>
+    </main>
+  </div>
+</body>
+</html>

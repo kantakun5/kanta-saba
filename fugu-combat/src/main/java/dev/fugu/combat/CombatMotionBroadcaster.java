@@ -1,35 +1,52 @@
 package dev.fugu.combat;
 
+import dev.fugu.api.map.MapActorMotionListener;
+import dev.fugu.api.map.MapActorMotionListener.ActorMotionEvent;
+import dev.fugu.api.map.MapActorMotionListener.MotionTargetPoint;
 import dev.fugu.combat.core.CombatActorMotionCodec;
 import dev.fugu.combat.core.CombatActorMotionCodec.ActorMotionPacket;
 import dev.fugu.combat.core.CombatActorMotionCodec.TargetPoint;
 import dev.fugu.combat.core.CombatJob;
 import dev.fugu.combat.core.CombatSkills;
+import dev.fugu.combat.core.ElementType;
 import dev.fugu.combat.core.HunterSkills;
 import dev.fugu.combat.core.SkillDefinition;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
+import java.util.logging.Logger;
 import org.bukkit.Location;
+import org.bukkit.Server;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.Plugin;
+import org.bukkit.plugin.RegisteredServiceProvider;
+import org.bukkit.plugin.ServicesManager;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
  * Broadcasts {@code fugu:combat_actor_motion_s2c} ({@code FCA1} v1/v2) packets to the acting player
  * and nearby Companion-connected players within {@value #BROADCAST_RADIUS} blocks.
  */
-public final class CombatMotionBroadcaster {
+public final class CombatMotionBroadcaster implements Listener {
     public static final double BROADCAST_RADIUS = 48.0;
     public static final double BROADCAST_RADIUS_SQUARED = BROADCAST_RADIUS * BROADCAST_RADIUS;
     public static final double MAX_TARGET_DISTANCE = 40.0;
     public static final double MAX_TARGET_DISTANCE_SQUARED =
             MAX_TARGET_DISTANCE * MAX_TARGET_DISTANCE;
+    public static final long HIT_FEEDBACK_BURST_WINDOW_MS = 50L;
+    public static final int HIT_FEEDBACK_PER_WINDOW_CAP = 16;
 
     private static final Set<String> UTILITY_SKILL_SUFFIXES =
             Set.of(
@@ -84,14 +101,35 @@ public final class CombatMotionBroadcaster {
         DASH_ATTACK
     }
 
+    private record HitBurstState(long windowStartMs, int count) {}
+
     private final Plugin plugin;
+    private final LongSupplier clock;
+    private final Supplier<Collection<MapActorMotionListener>> mapMotionListenersSupplier;
+    private final Map<UUID, HitBurstState> hitFeedbackBursts = new ConcurrentHashMap<>();
 
     public CombatMotionBroadcaster(JavaPlugin plugin) {
-        this((Plugin) plugin);
+        this((Plugin) plugin, System::currentTimeMillis);
     }
 
     CombatMotionBroadcaster(Plugin plugin) {
+        this(plugin, System::currentTimeMillis);
+    }
+
+    CombatMotionBroadcaster(Plugin plugin, LongSupplier clock) {
+        this(plugin, clock, null);
+    }
+
+    CombatMotionBroadcaster(
+            Plugin plugin,
+            LongSupplier clock,
+            Supplier<Collection<MapActorMotionListener>> mapMotionListenersSupplier) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
+        this.clock = clock == null ? System::currentTimeMillis : clock;
+        this.mapMotionListenersSupplier =
+                mapMotionListenersSupplier != null
+                        ? mapMotionListenersSupplier
+                        : () -> resolveServiceListeners(this.plugin);
     }
 
     public void start() {
@@ -102,10 +140,26 @@ public final class CombatMotionBroadcaster {
     }
 
     public void stop() {
-        plugin.getServer()
-                .getMessenger()
-                .unregisterOutgoingPluginChannel(
-                        plugin, CombatActorMotionCodec.CHANNEL_ACTOR_MOTION_S2C);
+        hitFeedbackBursts.clear();
+        if (plugin.getServer() != null && plugin.getServer().getMessenger() != null) {
+            plugin.getServer()
+                    .getMessenger()
+                    .unregisterOutgoingPluginChannel(
+                            plugin, CombatActorMotionCodec.CHANNEL_ACTOR_MOTION_S2C);
+        }
+    }
+
+    public void clearPlayer(UUID playerId) {
+        if (playerId != null) {
+            hitFeedbackBursts.remove(playerId);
+        }
+    }
+
+    @EventHandler
+    public void onPlayerQuit(PlayerQuitEvent event) {
+        if (event != null && event.getPlayer() != null) {
+            clearPlayer(event.getPlayer().getUniqueId());
+        }
     }
 
     public void broadcastPlay(
@@ -216,6 +270,70 @@ public final class CombatMotionBroadcaster {
         broadcastPacket(actor, () -> CombatActorMotionCodec.stop(actorId));
     }
 
+    public void broadcastHitFeedback(
+            Player actor,
+            Location hitLoc,
+            double damage,
+            boolean crit,
+            boolean backstab,
+            boolean reaction,
+            boolean heal,
+            CombatJob job,
+            ElementType element) {
+        if (actor == null || !actor.isOnline() || hitLoc == null) {
+            return;
+        }
+        if (!Double.isFinite(damage) || damage <= 0.0) {
+            return;
+        }
+        double hx = hitLoc.getX();
+        double hy = hitLoc.getY();
+        double hz = hitLoc.getZ();
+        if (!Double.isFinite(hx) || !Double.isFinite(hy) || !Double.isFinite(hz)) {
+            return;
+        }
+        UUID actorId = actor.getUniqueId();
+        long nowMs = clock.getAsLong();
+        if (hitFeedbackBursts.size() > 128) {
+            hitFeedbackBursts.entrySet().removeIf(
+                    entry -> nowMs - entry.getValue().windowStartMs() > HIT_FEEDBACK_BURST_WINDOW_MS * 10L);
+        }
+        if (!tryAcquireHitFeedbackSlot(actorId, nowMs)) {
+            return;
+        }
+        String jobId = job == null ? "" : job.id();
+        String elemId = CombatActorMotionCodec.elementIdFor(element);
+        int flags = CombatActorMotionCodec.packFlags(crit, backstab, reaction, heal, jobId, elemId);
+        float dmg = (float) damage;
+        float fx = (float) hx;
+        float fy = (float) hy;
+        float fz = (float) hz;
+        if (!Float.isFinite(fx) || !Float.isFinite(fy) || !Float.isFinite(fz)) {
+            return;
+        }
+        broadcastPacket(
+                actor,
+                () -> CombatActorMotionCodec.hitFeedback(actorId, dmg, flags, fx, fy, fz));
+    }
+
+    boolean tryAcquireHitFeedbackSlot(UUID actorId, long nowMs) {
+        if (actorId == null) {
+            return false;
+        }
+        HitBurstState updated =
+                hitFeedbackBursts.compute(
+                        actorId,
+                        (id, prev) -> {
+                            if (prev == null
+                                    || nowMs - prev.windowStartMs() >= HIT_FEEDBACK_BURST_WINDOW_MS) {
+                                return new HitBurstState(nowMs, 1);
+                            }
+                            int nextCount = Math.min(HIT_FEEDBACK_PER_WINDOW_CAP + 1, prev.count() + 1);
+                            return new HitBurstState(prev.windowStartMs(), nextCount);
+                        });
+        return updated != null && updated.count() <= HIT_FEEDBACK_PER_WINDOW_CAP;
+    }
+
     public static String motionIdForSwordCombo(int comboIndex) {
         return motionIdForBasicCombo(CombatJob.HUNTER, comboIndex);
     }
@@ -296,15 +414,25 @@ public final class CombatMotionBroadcaster {
     }
 
     public static int hitstopFramesForMelee(
-            BasicAttackVariant variant, boolean hitTarget, boolean critical) {
-        if (!hitTarget || variant == null) {
+            BasicAttackVariant variant, boolean connected, boolean critical) {
+        if (!connected || variant == null) {
             return 0;
         }
-        return switch (variant) {
-            case PLUNGE -> critical ? 10 : 9;
-            case DASH_ATTACK, BASIC_3 -> critical ? 8 : 6;
-            case BASIC_1, BASIC_2 -> critical ? 5 : 2;
-        };
+        int base =
+                switch (variant) {
+                    case BASIC_1, BASIC_2 -> 2;
+                    case BASIC_3, DASH_ATTACK, PLUNGE -> 4;
+                };
+        return Math.min(CombatActorMotionCodec.MAX_HITSTOP_FRAMES, base + (critical ? 2 : 0));
+    }
+
+    public static int hitstopFramesForHeavy(
+            boolean comboEnhanced, boolean connected, boolean critical) {
+        if (!connected) {
+            return 0;
+        }
+        int base = comboEnhanced ? 6 : 5;
+        return Math.min(CombatActorMotionCodec.MAX_HITSTOP_FRAMES, base + (critical ? 2 : 0));
     }
 
     public static int hitstopFramesForSkill(String skillId, boolean evolved) {
@@ -376,9 +504,11 @@ public final class CombatMotionBroadcaster {
     }
 
     private void broadcastPacket(Player actor, Supplier<ActorMotionPacket> packetFactory) {
+        ActorMotionPacket pkt;
         byte[] payload;
         try {
-            payload = CombatActorMotionCodec.encode(packetFactory.get());
+            pkt = packetFactory.get();
+            payload = CombatActorMotionCodec.encode(pkt);
         } catch (RuntimeException ex) {
             plugin.getLogger().warning("combat_actor_motion_s2c encode failed: " + ex.getMessage());
             return;
@@ -388,27 +518,152 @@ public final class CombatMotionBroadcaster {
         }
         World world = actor.getWorld();
         Location origin = actor.getLocation();
-        if (world == null || origin == null) {
+        if (world != null && origin != null) {
+            List<Player> players = world.getPlayers();
+            if (players != null) {
+                UUID actorId = actor.getUniqueId();
+                for (Player recipient : players) {
+                    if (recipient == null
+                            || actorId.equals(recipient.getUniqueId())
+                            || !isListening(recipient)) {
+                        continue;
+                    }
+                    Location target = recipient.getLocation();
+                    if (withinBroadcastRange(
+                            target.getX() - origin.getX(),
+                            target.getY() - origin.getY(),
+                            target.getZ() - origin.getZ())) {
+                        sendPayload(recipient, payload);
+                    }
+                }
+            }
+        }
+        try {
+            notifyMapMotionListeners(pkt);
+        } catch (Throwable ex) {
+            rethrowIfFatal(ex);
+            Logger logger = plugin.getLogger();
+            if (logger != null) {
+                logger.warning("MapActorMotionListener dispatch failed: " + ex.getMessage());
+            }
+        }
+    }
+
+    void notifyMapMotionListeners(ActorMotionPacket pkt) {
+        if (pkt == null) {
             return;
         }
-        List<Player> players = world.getPlayers();
-        if (players == null) {
+        MapActorMotionListener.ActorMotionOp mappedOp =
+                switch (pkt.op()) {
+                    case PLAY -> MapActorMotionListener.ActorMotionOp.PLAY;
+                    case STOP -> MapActorMotionListener.ActorMotionOp.STOP;
+                    case HITSTOP -> MapActorMotionListener.ActorMotionOp.HITSTOP;
+                    case HIT_FEEDBACK -> null;
+                };
+        if (mappedOp == null) {
             return;
         }
-        UUID actorId = actor.getUniqueId();
-        for (Player recipient : players) {
-            if (recipient == null
-                    || actorId.equals(recipient.getUniqueId())
-                    || !isListening(recipient)) {
+        List<MapActorMotionListener> listenersSnapshot;
+        try {
+            Collection<MapActorMotionListener> listeners = mapMotionListenersSupplier.get();
+            if (listeners == null || listeners.isEmpty()) {
+                return;
+            }
+            listenersSnapshot = new ArrayList<>(listeners);
+        } catch (Throwable ex) {
+            rethrowIfFatal(ex);
+            Logger logger = plugin.getLogger();
+            if (logger != null) {
+                logger.warning("MapActorMotionListener lookup failed: " + ex.getMessage());
+            }
+            return;
+        }
+        List<TargetPoint> rawTargets = pkt.targets();
+        List<MotionTargetPoint> mappedTargets;
+        if (rawTargets == null || rawTargets.isEmpty()) {
+            mappedTargets = List.of();
+        } else {
+            List<MotionTargetPoint> buf =
+                    new ArrayList<>(Math.min(rawTargets.size(), ActorMotionEvent.MAX_TARGETS));
+            for (TargetPoint tp : rawTargets) {
+                if (buf.size() >= ActorMotionEvent.MAX_TARGETS) {
+                    break;
+                }
+                if (tp != null
+                        && Float.isFinite(tp.x())
+                        && Float.isFinite(tp.y())
+                        && Float.isFinite(tp.z())) {
+                    buf.add(new MotionTargetPoint(tp.x(), tp.y(), tp.z()));
+                }
+            }
+            mappedTargets = buf.isEmpty() ? List.of() : List.copyOf(buf);
+        }
+        float speed = Float.isFinite(pkt.speed()) ? Math.max(0.0f, pkt.speed()) : 1.0f;
+        int hitstopFrames = Math.max(0, pkt.hitstopFrames());
+        String motionId = pkt.motionId() == null ? "" : pkt.motionId();
+        long serverTimeMs = Math.max(0L, clock.getAsLong());
+        ActorMotionEvent event =
+                new ActorMotionEvent(
+                        pkt.actorId(),
+                        mappedOp,
+                        motionId,
+                        speed,
+                        hitstopFrames,
+                        mappedTargets,
+                        serverTimeMs);
+        for (MapActorMotionListener listener : listenersSnapshot) {
+            if (listener == null) {
                 continue;
             }
-            Location target = recipient.getLocation();
-            if (withinBroadcastRange(
-                    target.getX() - origin.getX(),
-                    target.getY() - origin.getY(),
-                    target.getZ() - origin.getZ())) {
-                sendPayload(recipient, payload);
+            try {
+                listener.onActorMotion(event);
+            } catch (Throwable ex) {
+                rethrowIfFatal(ex);
+                Logger logger = plugin.getLogger();
+                if (logger != null) {
+                    logger.warning("MapActorMotionListener failed: " + ex.getMessage());
+                }
             }
+        }
+    }
+
+    private static void rethrowIfFatal(Throwable ex) {
+        if (ex instanceof VirtualMachineError err) {
+            throw err;
+        }
+        if (ex instanceof ThreadDeath td) {
+            throw td;
+        }
+    }
+
+    private static Collection<MapActorMotionListener> resolveServiceListeners(Plugin plugin) {
+        try {
+            Server server = plugin.getServer();
+            if (server == null) {
+                return List.of();
+            }
+            ServicesManager servicesManager = server.getServicesManager();
+            if (servicesManager == null) {
+                return List.of();
+            }
+            Collection<RegisteredServiceProvider<MapActorMotionListener>> registrations =
+                    servicesManager.getRegistrations(MapActorMotionListener.class);
+            if (registrations == null || registrations.isEmpty()) {
+                return List.of();
+            }
+            List<MapActorMotionListener> listeners = new ArrayList<>(registrations.size());
+            for (RegisteredServiceProvider<MapActorMotionListener> registration : registrations) {
+                if (registration != null) {
+                    MapActorMotionListener provider = registration.getProvider();
+                    if (provider != null) {
+                        listeners.add(provider);
+                    }
+                }
+            }
+            return listeners.isEmpty() ? List.of() : listeners;
+        } catch (Throwable ex) {
+            rethrowIfFatal(ex);
+            return List.of();
         }
     }
 

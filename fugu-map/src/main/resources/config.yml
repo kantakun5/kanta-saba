@@ -1,0 +1,35 @@
+# FuguMap (B-242) configuration
+# 許可ワールドは明示ホワイトリスト方式 (Fail-Closed):
+# ここに列挙されたワールド以外はすべて制限ワールド扱いとなり、地形生成・座標表示を行わない。
+mapped-worlds:
+  - world
+  - world_nether
+  - world_the_end
+
+gateway:
+  # Paper <-> fugu-map-gateway 内部ストリームのバインドホスト (ループバック限定を強く推奨)
+  host: 127.0.0.1
+  # Paper <-> fugu-map-gateway 内部ストリームのポート (検証スロットでは 8890 / 8990 等へ変更)
+  internal-port: 8790
+  deployment-id: dev
+  # HMAC 共有秘密ファイル (プラグインのデータフォルダからの相対パス、git 管理外)
+  secret-file: map-gateway.secret
+  # 本番運用フラグ。true の間は開発用モック認証等を一切許可しない (Fail-Closed)
+  production: false
+
+mesher:
+  # 1 tick あたりにメッシュ生成へ投入する最大チャンク数
+  max-chunks-per-tick: 2
+  # メッシュキュー容量
+  queue-capacity: 256
+  # ブロック変更からメッシュ生成までのデバウンス時間 (ミリ秒)
+  debounce-ms: 1000
+  # この TPS を下回る間はメッシュ生成を一時停止する
+  min-tps: 19.5
+  # 初期スキャン時の同時実行数上限
+  initial-scan-max-concurrent: 16
+  # 初期スキャンの最大処理速度 (チャンク/秒)
+  initial-scan-chunks-per-sec: 10
+
+# /coords 実行時に自動生成される共有座標ピンの表示寿命 (ミリ秒、既定 3 分)
+shared-coord-pin-ttl-ms: 180000

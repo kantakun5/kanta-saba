@@ -12,8 +12,12 @@ public final class TraderKeys {
     private final NamespacedKey restockDay;
 
     public TraderKeys(JavaPlugin plugin) {
-        this.traderId = new NamespacedKey(plugin, "trader_id");
-        this.restockDay = new NamespacedKey(plugin, "trader_restock_day");
+        this(new NamespacedKey(plugin, "trader_id"), new NamespacedKey(plugin, "trader_restock_day"));
+    }
+
+    TraderKeys(NamespacedKey traderId, NamespacedKey restockDay) {
+        this.traderId = traderId;
+        this.restockDay = restockDay;
     }
 
     public String traderId(Entity entity) {

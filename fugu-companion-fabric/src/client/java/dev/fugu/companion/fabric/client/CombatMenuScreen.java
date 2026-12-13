@@ -3,6 +3,7 @@ package dev.fugu.companion.fabric.client;
 import dev.fugu.companion.client.combat.CombatClientSettings;
 import dev.fugu.companion.client.combat.CombatClientSettings.HintMode;
 import dev.fugu.companion.client.combat.CombatClientSettings.ShoulderSide;
+import dev.fugu.companion.client.combat.CombatClientSettings.VfxDensity;
 import dev.fugu.companion.client.combat.CombatHudLayout.HudPart;
 import dev.fugu.companion.client.combat.CombatHudLayout.HudPartConfig;
 import dev.fugu.companion.client.combat.CombatHudState;
@@ -41,7 +42,51 @@ public final class CombatMenuScreen extends Screen {
     private Button shoulderBtn;
     private Button hintModeBtn;
     private Button shoulderDistLabelBtn;
+    private Button vfxDensityBtn;
+    private Button virtualOffhandBtn;
+    private Button damagePopupsBtn;
+    private Button rangeTelegraphsBtn;
+    private Button jobAurasBtn;
+    private Button reticleHudBtn;
     private Button hudLayoutBtn;
+
+    record RightPaneLayout(
+            int rightX,
+            int rightW,
+            int halfW,
+            int rowH,
+            int rowStep,
+            int sectionGap,
+            int startY,
+            int[] rowY,
+            int bottomY) {}
+
+    static RightPaneLayout computeRightPaneLayout(int width, int height) {
+        int pad = 8;
+        int rightW = Math.min(168, Math.max(138, width / 3));
+        int rightX = width - rightW - pad;
+        int halfW = (rightW - 4) / 2;
+        boolean compactHeight = height < 294;
+        int rowH = compactHeight ? 14 : 17;
+        int rowStep = compactHeight ? 14 : 18;
+        int sectionGap = compactHeight ? 16 : 20;
+        int startY = compactHeight ? 28 : 34;
+        int[] rowY = new int[14];
+        int ry = startY;
+        for (int i = 0; i < 4; i++) {
+            rowY[i] = ry;
+            ry += rowStep;
+        }
+        rowY[4] = ry;
+        ry += sectionGap;
+        for (int i = 5; i < 14; i++) {
+            rowY[i] = ry;
+            ry += rowStep;
+        }
+        int bottomY = rowY[13] + rowH;
+        return new RightPaneLayout(
+                rightX, rightW, halfW, rowH, rowStep, sectionGap, startY, rowY, bottomY);
+    }
 
     private int previewX1;
     private int previewY1;
@@ -97,12 +142,11 @@ public final class CombatMenuScreen extends Screen {
                                 .build());
 
         // Right pane top: Server GUI & utility actions
-        boolean compactHeight = height < 252;
-        int rowH = compactHeight ? 16 : 18;
-        int rowStep = compactHeight ? 17 : 19;
-        int sectionGap = compactHeight ? 18 : 20;
-        int halfW = (rightW - 4) / 2;
-        int ry = compactHeight ? 28 : contentTop;
+        RightPaneLayout layout = computeRightPaneLayout(width, height);
+        int rowH = layout.rowH();
+        int halfW = layout.halfW();
+        int[] rowY = layout.rowY();
+        int ry = rowY[0];
         addRenderableWidget(
                 Button.builder(
                                 Component.literal("ロードアウト"),
@@ -115,7 +159,7 @@ public final class CombatMenuScreen extends Screen {
                                 btn -> openServerGui("OPEN:FORGE"))
                         .bounds(rightX + halfW + 4, ry, halfW, rowH)
                         .build());
-        ry += rowStep;
+        ry = rowY[1];
         addRenderableWidget(
                 Button.builder(
                                 Component.literal("ルーンツリー"),
@@ -128,7 +172,7 @@ public final class CombatMenuScreen extends Screen {
                                 btn -> openServerGui("OPEN:CLASS"))
                         .bounds(rightX + halfW + 4, ry, halfW, rowH)
                         .build());
-        ry += rowStep;
+        ry = rowY[2];
         addRenderableWidget(
                 Button.builder(
                                 Component.literal("最強自動装備"),
@@ -141,7 +185,7 @@ public final class CombatMenuScreen extends Screen {
                                 btn -> openServerGui("OPEN:MACRO"))
                         .bounds(rightX + halfW + 4, ry, halfW, rowH)
                         .build());
-        ry += rowStep;
+        ry = rowY[3];
         migrateButton =
                 addRenderableWidget(
                         Button.builder(
@@ -150,20 +194,20 @@ public final class CombatMenuScreen extends Screen {
                                 .bounds(rightX, ry, rightW, rowH)
                                 .tooltip(Tooltip.create(Component.literal("手持ち・インベントリの紙スキルを仮想ストレージへ無損失移行")))
                                 .build());
-        ry += rowStep;
+        ry = rowY[4];
         addRenderableWidget(
                 Button.builder(
                                 Component.literal("訓練かかし入手"),
                                 btn -> CombatNetworking.sendAction("GIVE_DUMMY"))
                         .bounds(rightX, ry, rightW, rowH)
                         .build());
-        ry += sectionGap;
 
-        // Right pane bottom: Camera & FOV settings (persisted to combat.properties)
+        // Right pane bottom: Camera, FOV & Visual settings (persisted to combat.properties)
         CombatClientSettings settings = CombatClientSettings.get();
         int stepW = 20;
         int stdW = 32;
         int lblW = Math.max(44, rightW - stepW * 2 - stdW - 6);
+        ry = rowY[5];
         addRenderableWidget(
                 Button.builder(Component.literal("-"), btn -> {
                             settings.stepLifeFov(-5);
@@ -194,8 +238,8 @@ public final class CombatMenuScreen extends Screen {
                         })
                         .bounds(rightX + stepW * 2 + lblW + 6, ry, stdW, rowH)
                         .build());
-        ry += rowStep;
 
+        ry = rowY[6];
         addRenderableWidget(
                 Button.builder(Component.literal("-"), btn -> {
                             settings.stepCombatFov(-5);
@@ -226,8 +270,8 @@ public final class CombatMenuScreen extends Screen {
                         })
                         .bounds(rightX + stepW * 2 + lblW + 6, ry, stdW, rowH)
                         .build());
-        ry += rowStep;
 
+        ry = rowY[7];
         rememberPerspBtn =
                 addRenderableWidget(
                         Button.builder(rememberLabel(), btn -> {
@@ -236,8 +280,8 @@ public final class CombatMenuScreen extends Screen {
                                 })
                                 .bounds(rightX, ry, rightW, rowH)
                                 .build());
-        ry += rowStep;
 
+        ry = rowY[8];
         shoulderBtn =
                 addRenderableWidget(
                         Button.builder(shoulderLabel(), btn -> {
@@ -254,8 +298,8 @@ public final class CombatMenuScreen extends Screen {
                                 })
                                 .bounds(rightX + halfW + 4, ry, halfW, rowH)
                                 .build());
-        ry += rowStep;
 
+        ry = rowY[9];
         addRenderableWidget(
                 Button.builder(Component.literal("-"), btn -> {
                             settings.stepShoulderDistance(-0.2);
@@ -288,8 +332,68 @@ public final class CombatMenuScreen extends Screen {
                         })
                         .bounds(rightX + stepW * 2 + lblW + 6, ry, stdW, rowH)
                         .build());
-        ry += rowStep;
 
+        ry = rowY[10];
+        vfxDensityBtn =
+                addRenderableWidget(
+                        Button.builder(vfxDensityLabel(), btn -> {
+                                    settings.cycleVfxDensity();
+                                    refreshDynamicLabels();
+                                })
+                                .bounds(rightX, ry, halfW, rowH)
+                                .tooltip(vfxDensityTooltip())
+                                .build());
+        virtualOffhandBtn =
+                addRenderableWidget(
+                        Button.builder(virtualOffhandLabel(), btn -> {
+                                    settings.toggleShowVirtualOffhand();
+                                    refreshDynamicLabels();
+                                })
+                                .bounds(rightX + halfW + 4, ry, halfW, rowH)
+                                .tooltip(virtualOffhandTooltip())
+                                .build());
+
+        ry = rowY[11];
+        damagePopupsBtn =
+                addRenderableWidget(
+                        Button.builder(damagePopupsLabel(), btn -> {
+                                    settings.toggleShowDamagePopups();
+                                    refreshDynamicLabels();
+                                })
+                                .bounds(rightX, ry, halfW, rowH)
+                                .tooltip(Tooltip.create(Component.literal("与ダメージ・会心・回復のフローティング数値表示を切替")))
+                                .build());
+        rangeTelegraphsBtn =
+                addRenderableWidget(
+                        Button.builder(rangeTelegraphsLabel(), btn -> {
+                                    settings.toggleShowRangeTelegraphs();
+                                    refreshDynamicLabels();
+                                })
+                                .bounds(rightX + halfW + 4, ry, halfW, rowH)
+                                .tooltip(Tooltip.create(Component.literal("スキル発動時の地面攻撃範囲・回復範囲リング表示を切替")))
+                                .build());
+
+        ry = rowY[12];
+        jobAurasBtn =
+                addRenderableWidget(
+                        Button.builder(jobAurasLabel(), btn -> {
+                                    settings.toggleShowJobAuras();
+                                    refreshDynamicLabels();
+                                })
+                                .bounds(rightX, ry, halfW, rowH)
+                                .tooltip(Tooltip.create(Component.literal("戦闘モード中の職別オーラ粒子・コンボ/ULT刃輝演出を切替")))
+                                .build());
+        reticleHudBtn =
+                addRenderableWidget(
+                        Button.builder(reticleHudLabel(), btn -> {
+                                    settings.toggleShowReticleHud();
+                                    refreshDynamicLabels();
+                                })
+                                .bounds(rightX + halfW + 4, ry, halfW, rowH)
+                                .tooltip(Tooltip.create(Component.literal("クロスヘア周辺のヒットマーカー・コンボ弧・連携重撃通知を切替")))
+                                .build());
+
+        ry = rowY[13];
         hudLayoutBtn =
                 addRenderableWidget(
                         Button.builder(Component.literal("HUD配置・サイズ編集"), btn -> openHudLayoutEditor())
@@ -317,6 +421,11 @@ public final class CombatMenuScreen extends Screen {
                     graphics.text(font, "状態: サーバー接続待機中", headerX, 12, 0xFF94A3B8, true);
                 } else {
                     String job = snap.jobDisplay().isEmpty() ? snap.job() : snap.jobDisplay();
+                    int textX = headerX;
+                    if (!snap.job().isEmpty()) {
+                        CombatSkillIcons.drawJobCrest(graphics, snap.job(), headerX, 10, 11, 1.0f);
+                        textX += 14;
+                    }
                     String info =
                             job
                                     + "  " + (snap.isCombatMode() ? "[戦闘]" : "[生活]")
@@ -324,7 +433,7 @@ public final class CombatMenuScreen extends Screen {
                                     + "  証:" + snap.proofs()
                                     + "  SP:" + snap.passivePoints();
                     int color = snap.isCombatMode() ? 0xFFFFB86C : 0xFF8BE9FD;
-                    graphics.text(font, trim(info, headerMaxRight - headerX), headerX, 12, color, true);
+                    graphics.text(font, trim(info, Math.max(24, headerMaxRight - textX)), textX, 12, color, true);
                 }
             }
 
@@ -373,6 +482,7 @@ public final class CombatMenuScreen extends Screen {
 
         ItemStack weapon = resolvePreviewWeapon(snap, player);
         ItemStack previous = player.getInventory().setSelectedItem(weapon);
+        CombatMotionRuntime.setPreviewJobOverride(snap == null ? "" : snap.job());
         try {
             InventoryScreen.extractEntityInInventoryFollowsMouse(
                     graphics,
@@ -386,6 +496,7 @@ public final class CombatMenuScreen extends Screen {
                     lookY,
                     player);
         } finally {
+            CombatMotionRuntime.clearPreviewJobOverride();
             player.getInventory().setSelectedItem(previous);
         }
     }
@@ -474,21 +585,24 @@ public final class CombatMenuScreen extends Screen {
             String key = CombatKeyBindings.skillKeyLabel(slot);
             String slotLabel = slot == 5 ? "ULT" : String.valueOf(slot + 1);
             if (s == null || s.name().isEmpty()) {
+                CombatSkillIcons.drawJobCrest(graphics, snap.job(), x1 + 8, y + 1, 12, 0.35f);
                 graphics.text(
                         font,
                         "[" + key + "] 枠" + slotLabel + ": 未装備",
-                        x1 + 9,
+                        x1 + 24,
                         y + 4,
                         0xFF94A3B8,
                         true);
             } else {
+                CombatSkillIcons.drawSkill(
+                        graphics, s.id(), snap.job(), s.element(), x1 + 8, y + 1, 12, 1.0f);
                 String evo = s.evolved() ? " ★" : "";
                 String title = "[" + key + "] " + s.name() + evo + " Lv." + s.level();
                 String meta =
                         (s.soulCost() > 0 ? "魂" + s.soulCost() + " " : "")
                                 + String.format(Locale.ROOT, "%.1fs", s.cdMaxMs() / 1000.0);
                 int metaW = font.width(meta);
-                graphics.text(font, trim(title, Math.max(24, panelW - metaW - 22)), x1 + 9, y + 4, border, true);
+                graphics.text(font, trim(title, Math.max(24, panelW - metaW - 37)), x1 + 24, y + 4, border, true);
                 graphics.text(font, meta, x2 - 9 - metaW, y + 4, 0xFFCBD5E1, true);
             }
             y += rowH;
@@ -613,6 +727,25 @@ public final class CombatMenuScreen extends Screen {
         if (shoulderDistLabelBtn != null) {
             shoulderDistLabelBtn.setMessage(shoulderDistLabel());
         }
+        if (vfxDensityBtn != null) {
+            vfxDensityBtn.setMessage(vfxDensityLabel());
+            vfxDensityBtn.setTooltip(vfxDensityTooltip());
+        }
+        if (virtualOffhandBtn != null) {
+            virtualOffhandBtn.setMessage(virtualOffhandLabel());
+        }
+        if (damagePopupsBtn != null) {
+            damagePopupsBtn.setMessage(damagePopupsLabel());
+        }
+        if (rangeTelegraphsBtn != null) {
+            rangeTelegraphsBtn.setMessage(rangeTelegraphsLabel());
+        }
+        if (jobAurasBtn != null) {
+            jobAurasBtn.setMessage(jobAurasLabel());
+        }
+        if (reticleHudBtn != null) {
+            reticleHudBtn.setMessage(reticleHudLabel());
+        }
         if (hudLayoutBtn != null) {
             hudLayoutBtn.setTooltip(hudLayoutTooltip());
         }
@@ -656,6 +789,53 @@ public final class CombatMenuScreen extends Screen {
     private static Component shoulderDistLabel() {
         double dist = CombatClientSettings.get().shoulderDistance();
         return Component.literal(String.format(Locale.ROOT, "肩距離: %.1fm", dist));
+    }
+
+    private static Component vfxDensityLabel() {
+        VfxDensity density = CombatClientSettings.get().vfxDensity();
+        String text =
+                switch (density) {
+                    case CLEAN -> "見やすい";
+                    case FULL -> "フル";
+                    case LOW -> "控えめ";
+                };
+        return Component.literal("演出: " + text);
+    }
+
+    private static Tooltip vfxDensityTooltip() {
+        return Tooltip.create(
+                Component.literal(
+                        "見やすい: カメラ近接粒子を軽減しカットイン暗転を省略（推奨）\nフル: 全エフェクト・残像・カットイン演出を表示\n控えめ: 軌跡と軽量粒子のみ表示し視認性を最優先"));
+    }
+
+    private static Component virtualOffhandLabel() {
+        boolean on = CombatClientSettings.get().showVirtualOffhand();
+        return Component.literal("左手装備: " + (on ? "ON" : "OFF"));
+    }
+
+    private static Component damagePopupsLabel() {
+        boolean on = CombatClientSettings.get().showDamagePopups();
+        return Component.literal("ダメージ: " + (on ? "ON" : "OFF"));
+    }
+
+    private static Component rangeTelegraphsLabel() {
+        boolean on = CombatClientSettings.get().showRangeTelegraphs();
+        return Component.literal("範囲表示: " + (on ? "ON" : "OFF"));
+    }
+
+    private static Component jobAurasLabel() {
+        boolean on = CombatClientSettings.get().showJobAuras();
+        return Component.literal("職オーラ: " + (on ? "ON" : "OFF"));
+    }
+
+    private static Component reticleHudLabel() {
+        boolean on = CombatClientSettings.get().showReticleHud();
+        return Component.literal("照準HUD: " + (on ? "ON" : "OFF"));
+    }
+
+    private static Tooltip virtualOffhandTooltip() {
+        return Tooltip.create(
+                Component.literal("戦闘中かつ左手が空のとき職専用の仮想左手装備を表示（実アイテム所持時は実アイテム優先）"));
     }
 
     private static Tooltip hudLayoutTooltip() {

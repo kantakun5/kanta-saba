@@ -13,6 +13,7 @@ import dev.fugu.companion.client.gacha.GachaClientState;
 import dev.fugu.companion.client.koma.KomaClientState;
 import dev.fugu.companion.client.lounge.LoungeClientState;
 import dev.fugu.companion.client.market.MarketClientState;
+import dev.fugu.companion.client.cooking.CookingClientState;
 import dev.fugu.companion.client.fishing.FishingClientState;
 import dev.fugu.companion.client.forge.ForgeClientState;
 import dev.fugu.companion.client.pet.PetBackAccessoryState;
@@ -28,6 +29,9 @@ import dev.fugu.companion.fabric.client.craft.WorkbenchOverlay;
 import dev.fugu.companion.fabric.client.alchemy.AlchemyNetworking;
 import dev.fugu.companion.fabric.client.auction.AuctionNetworking;
 import dev.fugu.companion.fabric.client.casino.CasinoNetworking;
+import dev.fugu.companion.fabric.client.cooking.CookingNetworking;
+import dev.fugu.companion.fabric.client.cooking.CookingVisualGpuCache;
+import dev.fugu.companion.fabric.client.cooking.FuguCookingScreen;
 import dev.fugu.companion.fabric.client.fishing.FishingNetworking;
 import dev.fugu.companion.fabric.client.fishing.FishingTerminalScreen;
 import dev.fugu.companion.fabric.client.forge.EnchantForgeScreen;
@@ -113,6 +117,8 @@ public final class FuguCompanionClient implements ClientModInitializer {
         MarketNetworking.register();
         PetNetworking.register();
         FishingNetworking.register();
+        CookingNetworking.register();
+        CookingVisualGpuCache.get().registerReloadListener();
         ForgeNetworking.register();
         CasinoNetworking.register();
         AlchemyNetworking.register();
@@ -177,6 +183,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                             MediaGatewayState.localServer(),
                                             MediaGatewayState.localGateway());
                                     CompanionNetworking.onPlayJoin();
+                                    CookingNetworking.onPlayJoin();
                                     HubClientMod.onPlayJoin(client);
                                     JukeboxClientMod.onPlayJoin(client);
                                     ClientUpdateProbe.onJoin(client);
@@ -198,10 +205,18 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                     MarketClientState.get().clear();
                                     PetClientState.get().clear();
                                     FishingClientState.get().clear();
+                                    CookingClientState.get().clear();
+                                    CookingVisualGpuCache.get().clear(client);
+                                    CookingNetworking.clearRequestCooldowns();
+                                    CookingNetworking.onDisconnect();
                                     ForgeClientState.get().clear();
                                     if (client.gui != null
                                             && client.gui.screen() instanceof FishingTerminalScreen screen) {
                                         screen.markClosedByServer();
+                                        client.gui.setScreen(null);
+                                    } else if (client.gui != null
+                                            && client.gui.screen() instanceof FuguCookingScreen cookingScreen) {
+                                        cookingScreen.markClosedByServer();
                                         client.gui.setScreen(null);
                                     } else if (client.gui != null
                                             && client.gui.screen() instanceof EnchantForgeScreen forgeScreen) {
@@ -230,6 +245,8 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                     CombatCameraController.reset();
                                     CombatStudioController.get().reset();
                                     CombatMotionRuntime.get().reset();
+                                    CombatHudOverlay.resetSessionState();
+                                    HitFeedbackRuntime.get().clear();
                                     CombatNetworking.clearBuffer();
                                     FovEffect.clear();
                                     InlineThumbs.clear(client);
@@ -243,6 +260,8 @@ public final class FuguCompanionClient implements ClientModInitializer {
                 (client, level) -> {
                     FovEffect.clear();
                     CombatMotionRuntime.get().reset();
+                    CombatHudOverlay.resetSessionState();
+                    HitFeedbackRuntime.get().clear();
                     AlchemyClientState.get().reset();
                     KomaClientState.get().reset();
                     RaidHudState.get().reset();
@@ -251,10 +270,17 @@ public final class FuguCompanionClient implements ClientModInitializer {
                     RaidUiClientState.get().reset();
                     PetClientState.get().clear();
                     FishingClientState.get().clear();
+                    CookingClientState.get().clear();
+                    CookingVisualGpuCache.get().clear(client);
+                    CookingNetworking.clearRequestCooldowns();
                     ForgeClientState.get().clear();
                     if (client.gui != null
                             && client.gui.screen() instanceof FishingTerminalScreen screen) {
                         screen.markClosedByServer();
+                        client.gui.setScreen(null);
+                    } else if (client.gui != null
+                            && client.gui.screen() instanceof FuguCookingScreen cookingScreen) {
+                        cookingScreen.markClosedByServer();
                         client.gui.setScreen(null);
                     } else if (client.gui != null
                             && client.gui.screen() instanceof EnchantForgeScreen forgeScreen) {
@@ -337,6 +363,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                     DiscordEmojiTextureCache.get().tick(client);
                     ChatEmojiRenderer.tick(client);
                     CompanionNetworking.clientTick();
+                    CookingNetworking.tick();
                     JukeboxClientMod.onClientTick(client);
                     while (uploadKey.consumeClick()) {
                         try {

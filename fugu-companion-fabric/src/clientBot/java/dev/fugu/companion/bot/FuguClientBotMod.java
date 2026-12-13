@@ -77,6 +77,13 @@ public final class FuguClientBotMod implements ClientModInitializer {
                     (handler, client) -> runner.onDisconnect(client));
             return;
         }
+        if ("cooking-ui".equals(scenario)) {
+            CookingUiBotScenario runner = new CookingUiBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
         if ("fishing-ui".equals(scenario)) {
             FishingUiBotScenario runner = new FishingUiBotScenario(scenario, outDir, host, port, user);
             ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
@@ -274,6 +281,14 @@ public final class FuguClientBotMod implements ClientModInitializer {
         }
         if ("combat-p3".equals(scenario)) {
             CombatP3BotScenario runner = new CombatP3BotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
+        if ("combat-b241".equals(scenario)) {
+            CombatB241BotScenario runner =
+                    new CombatB241BotScenario(scenario, outDir, host, port, user);
             ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
             ClientPlayConnectionEvents.DISCONNECT.register(
                     (handler, client) -> runner.onDisconnect(client));
