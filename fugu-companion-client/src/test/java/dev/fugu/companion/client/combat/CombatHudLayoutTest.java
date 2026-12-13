@@ -26,7 +26,7 @@ class CombatHudLayoutTest {
         assertEquals(0.85f, skill.scale(), 1e-6f);
         assertEquals(0.92f, skill.opacity(), 1e-6f);
         assertEquals(0.50f, skill.xRatio(), 1e-6f);
-        assertEquals(0.80f, skill.yRatio(), 1e-6f);
+        assertEquals(0.775f, skill.yRatio(), 1e-6f);
         assertEquals(85, skill.scalePercent());
         assertEquals(92, skill.opacityPercent());
 
@@ -79,6 +79,14 @@ class CombatHudLayoutTest {
         assertEquals(1.00f, pet.opacity(), 1e-6f);
         assertEquals(0.004f, pet.xRatio(), 1e-6f);
         assertEquals(0.014f, pet.yRatio(), 1e-6f);
+
+        HudPartConfig targetBar = HudPart.TARGET_BAR.defaultConfig();
+        assertEquals("targetBar", HudPart.TARGET_BAR.key());
+        assertEquals("ターゲットHP", HudPart.TARGET_BAR.displayName());
+        assertEquals(1.00f, targetBar.scale(), 1e-6f);
+        assertEquals(0.92f, targetBar.opacity(), 1e-6f);
+        assertEquals(0.50f, targetBar.xRatio(), 1e-6f);
+        assertEquals(0.075f, targetBar.yRatio(), 1e-6f);
     }
 
     @Test
@@ -200,6 +208,7 @@ class CombatHudLayoutTest {
         assertEquals(HudPart.RAID_HUD.defaultConfig(), settings.hudLayout(HudPart.RAID_HUD));
         assertEquals(HudPart.RAID_BANNER.defaultConfig(), settings.hudLayout(HudPart.RAID_BANNER));
         assertEquals(HudPart.PET_HUD.defaultConfig(), settings.hudLayout(HudPart.PET_HUD));
+        assertEquals(HudPart.TARGET_BAR.defaultConfig(), settings.hudLayout(HudPart.TARGET_BAR));
 
         settings.stepHudScale(HudPart.SKILL_BAR, CombatHudLayout.SCALE_STEP);
         settings.stepHudOpacity(HudPart.SKILL_BAR, -CombatHudLayout.OPACITY_STEP);
@@ -208,6 +217,7 @@ class CombatHudLayoutTest {
         settings.setHudLayout(HudPart.RAID_HUD, new HudPartConfig(0.85f, 0.70f, 0.90f, 0.12f));
         settings.setHudLayout(HudPart.RAID_BANNER, new HudPartConfig(1.10f, 0.80f, 0.45f, 0.15f));
         settings.setHudLayout(HudPart.PET_HUD, new HudPartConfig(0.80f, 0.70f, 0.90f, 0.30f));
+        settings.setHudLayout(HudPart.TARGET_BAR, new HudPartConfig(1.15f, 0.85f, 0.48f, 0.06f));
 
         CombatClientSettings reloaded = new CombatClientSettings();
         reloaded.ensureLoaded(tempDir);
@@ -220,6 +230,7 @@ class CombatHudLayoutTest {
         assertEquals(new HudPartConfig(0.85f, 0.70f, 0.90f, 0.12f), reloaded.hudLayout(HudPart.RAID_HUD));
         assertEquals(new HudPartConfig(1.10f, 0.80f, 0.45f, 0.15f), reloaded.hudLayout(HudPart.RAID_BANNER));
         assertEquals(new HudPartConfig(0.80f, 0.70f, 0.90f, 0.30f), reloaded.hudLayout(HudPart.PET_HUD));
+        assertEquals(new HudPartConfig(1.15f, 0.85f, 0.48f, 0.06f), reloaded.hudLayout(HudPart.TARGET_BAR));
 
         reloaded.resetHudPart(HudPart.SKILL_BAR);
         reloaded.resetHudPart(HudPart.RAID_HUD);
@@ -230,6 +241,7 @@ class CombatHudLayoutTest {
         assertEquals(HudPart.DUMMY_PANEL.defaultConfig(), reloaded.hudLayout(HudPart.DUMMY_PANEL));
         assertEquals(HudPart.RAID_BANNER.defaultConfig(), reloaded.hudLayout(HudPart.RAID_BANNER));
         assertEquals(HudPart.PET_HUD.defaultConfig(), reloaded.hudLayout(HudPart.PET_HUD));
+        assertEquals(HudPart.TARGET_BAR.defaultConfig(), reloaded.hudLayout(HudPart.TARGET_BAR));
 
         // Legacy combat.properties without any hud* keys
         Path legacyFile = tempDir.resolve("legacy-combat.properties");
@@ -249,6 +261,7 @@ class CombatHudLayoutTest {
         assertEquals(HudPart.RAID_HUD.defaultConfig(), legacy.hudLayout(HudPart.RAID_HUD));
         assertEquals(HudPart.RAID_BANNER.defaultConfig(), legacy.hudLayout(HudPart.RAID_BANNER));
         assertEquals(HudPart.PET_HUD.defaultConfig(), legacy.hudLayout(HudPart.PET_HUD));
+        assertEquals(HudPart.TARGET_BAR.defaultConfig(), legacy.hudLayout(HudPart.TARGET_BAR));
         assertEquals(dev.fugu.companion.client.jukebox.JukeboxHudStyle.STONE_FULL, legacy.jukeboxHudStyle());
         assertTrue(legacy.jukeboxHudShowCover());
         assertTrue(legacy.jukeboxHudShowVisualizer());
@@ -269,6 +282,12 @@ class CombatHudLayoutTest {
         assertEquals((1280 - 216) / 2, raidBannerRect.x());
         assertTrue(raidBannerRect.y() >= 24);
         assertTrue(raidBannerRect.x() + raidBannerRect.width() < raidHudRect.x());
+
+        ScreenRect targetBarRect =
+                CombatHudLayout.computeRect(1280, 720, 192, 34, HudPart.TARGET_BAR.defaultConfig());
+        assertEquals((1280 - 192) / 2, targetBarRect.x());
+        assertEquals(55, targetBarRect.y());
+        assertTrue(targetBarRect.y() >= 36);
     }
 
     @Test
@@ -335,5 +354,21 @@ class CombatHudLayoutTest {
         afterFlush.loadFromFile(propsFile);
         assertEquals(0.15f, afterFlush.hudLayout(HudPart.SKILL_BAR).xRatio(), 1e-6f);
         assertEquals(0.35f, afterFlush.hudLayout(HudPart.SKILL_BAR).yRatio(), 1e-6f);
+    }
+
+    @Test
+    void skillBarDefaultLayoutRemainsBoundedAndClearOfBottomAcrossResolutions() {
+        int[][] resolutions = {{320, 180}, {427, 240}, {480, 270}, {640, 360}, {1280, 720}};
+        HudPartConfig skillCfg = HudPart.SKILL_BAR.defaultConfig();
+        for (int[] res : resolutions) {
+            int w = res[0];
+            int h = res[1];
+            ScreenRect r = CombatHudLayout.computeRect(w, h, 278, 56, skillCfg);
+            assertTrue(r.x() >= 0 && r.x() + r.width() <= w, "x out of bounds at " + w + "x" + h);
+            assertTrue(r.y() >= 0 && r.y() + r.height() <= h, "y out of bounds at " + w + "x" + h);
+            assertTrue(
+                    r.y() + r.height() <= h - Math.round(h * 0.14f),
+                    "Skill bar sits too close to bottom vanilla bars at " + w + "x" + h + ": " + r);
+        }
     }
 }

@@ -40,6 +40,9 @@ import dev.fugu.paper.companion.HudCommand;
 import dev.fugu.paper.menu.AchievementGui;
 import dev.fugu.paper.menu.CoordsGui;
 import dev.fugu.paper.menu.CoreMenusListener;
+import dev.fugu.paper.pack.UnifiedResourcePackHost;
+import dev.fugu.paper.pack.UnifiedResourcePackListener;
+import dev.fugu.api.pack.UnifiedResourcePackService;
 import dev.fugu.paper.menu.DailyChallengeGui;
 import dev.fugu.paper.menu.DifficultyGui;
 import dev.fugu.paper.menu.EconomyMenuGui;
@@ -174,6 +177,8 @@ public final class FuguCorePlugin extends JavaPlugin {
     private ServerDayTicker serverDayTicker;
     private ServerDayQuery registeredServerDayQuery;
     private MobDayCap mobDayCap;
+    private UnifiedResourcePackHost unifiedResourcePackHost;
+    private UnifiedResourcePackListener unifiedResourcePackListener;
     private CoreHubPanelProvider hubPanelProvider;
     private boolean economyActive;
     /** buyer UUID → last hold for /fugu capture|release without UUID */
@@ -184,6 +189,11 @@ public final class FuguCorePlugin extends JavaPlugin {
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        unifiedResourcePackHost = new UnifiedResourcePackHost(this);
+        unifiedResourcePackHost.start();
+        unifiedResourcePackListener = new UnifiedResourcePackListener(unifiedResourcePackHost);
+        getServer().getPluginManager().registerEvents(unifiedResourcePackListener, this);
+        getServer().getServicesManager().register(UnifiedResourcePackService.class, unifiedResourcePackHost, this, ServicePriority.Highest);
         currencyId = new CurrencyId(getConfig().getString("currency-id", "fugu_coin"));
         // Core fixture currency is scale=2 (D-018).
         currencyScale = getConfig().getInt("currency-scale", 2);
@@ -844,6 +854,12 @@ public final class FuguCorePlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        getServer().getServicesManager().unregister(UnifiedResourcePackService.class, unifiedResourcePackHost);
+        if (unifiedResourcePackHost != null) {
+            unifiedResourcePackHost.stop();
+            unifiedResourcePackHost = null;
+        }
+        unifiedResourcePackListener = null;
         if (hubPanelProvider != null) {
             getServer().getServicesManager().unregister(HubPanelProvider.class, hubPanelProvider);
             hubPanelProvider.clearAll();
@@ -1066,9 +1082,57 @@ public final class FuguCorePlugin extends JavaPlugin {
                 }
                 yield requirePlayer(sender, player -> vaultProbe(sender, player));
             }
+            case "pack" -> {
+                if (unifiedResourcePackHost == null) {
+                    sender.sendMessage("unified resource pack host not available");
+                    yield true;
+                }
+                String sub2 = args.length >= 2 ? args[1].toLowerCase(Locale.ROOT) : "status";
+                boolean packAdmin = sender.hasPermission("fugu.admin") || sender.isOp();
+                switch (sub2) {
+                    case "status" -> {
+                        if (!packAdmin) {
+                            sender.sendMessage("permission fugu.admin が必要");
+                            yield true;
+                        }
+                        sender.sendMessage(
+                                "unified-pack active=" + unifiedResourcePackHost.isActive()
+                                        + " url=" + unifiedResourcePackHost.downloadUrl()
+                                        + " sha1=" + unifiedResourcePackHost.sha1Hex()
+                                        + " port=" + unifiedResourcePackHost.boundPort());
+                    }
+                    case "reload" -> {
+                        if (!packAdmin) {
+                            sender.sendMessage("permission fugu.admin が必要");
+                            yield true;
+                        }
+                        reloadConfig();
+                        unifiedResourcePackHost.reload(getConfig(), true);
+                        sender.sendMessage("unified resource pack reloaded");
+                    }
+                    case "resend" -> {
+                        if (args.length >= 3 && packAdmin) {
+                            Player target = resolveOnlinePlayer(args[2]);
+                            if (target != null) {
+                                unifiedResourcePackHost.sendTo(target);
+                                sender.sendMessage("unified resource pack re-sent to " + target.getName());
+                            } else {
+                                sender.sendMessage("player not online: " + args[2]);
+                            }
+                        } else if (sender instanceof Player player) {
+                            unifiedResourcePackHost.sendTo(player);
+                            sender.sendMessage("unified resource pack re-sent");
+                        } else {
+                            sender.sendMessage("usage: /fugu pack resend [player]");
+                        }
+                    }
+                    default -> sender.sendMessage("usage: /fugu pack <status|reload|resend>");
+                }
+                yield true;
+            }
             default -> {
                 sender.sendMessage(
-                        "不明なサブコマンド。 /fugu <balance|hold|capture|release|transfer|holds|reward|asyncreward|mailbox|claim|status|vault>");
+                        "不明なサブコマンド。 /fugu <balance|hold|capture|release|transfer|holds|reward|asyncreward|mailbox|claim|status|vault|pack>");
                 yield true;
             }
         };

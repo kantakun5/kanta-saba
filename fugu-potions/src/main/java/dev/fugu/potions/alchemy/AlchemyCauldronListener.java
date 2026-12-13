@@ -1,7 +1,9 @@
 package dev.fugu.potions.alchemy;
 
 import dev.fugu.potions.PotionKind;
+import dev.fugu.api.pack.UnifiedResourcePackService;
 import dev.fugu.potions.PotionResourcePackService;
+import org.bukkit.Bukkit;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -306,7 +308,11 @@ public final class AlchemyCauldronListener implements Listener {
     public void onJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
         if (resourcePackService != null) {
-            resourcePackService.sendTo(player);
+            UnifiedResourcePackService unified = null;
+            try { unified = Bukkit.getServicesManager().load(UnifiedResourcePackService.class); } catch (Throwable ignored) {}
+            if (unified == null || !unified.isActive()) {
+                resourcePackService.sendTo(player);
+            }
         }
         manager.tryRetryCompletionReward(player, true);
     }

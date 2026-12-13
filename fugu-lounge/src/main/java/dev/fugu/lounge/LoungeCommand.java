@@ -9,6 +9,8 @@ import dev.fugu.lounge.cards.CardGameSession;
 import dev.fugu.lounge.cards.CardModels.BotDifficulty;
 import dev.fugu.lounge.cards.CardModels.CardGameType;
 import dev.fugu.lounge.cards.CardModels.UnoColor;
+import dev.fugu.lounge.chinchiro.ChinchiroCommand;
+import dev.fugu.lounge.cointoss.CoinTossCommand;
 import dev.fugu.lounge.companion.LoungeCompanionBridge;
 import dev.fugu.lounge.core.BilliardRules;
 import dev.fugu.lounge.core.DartRules;
@@ -90,6 +92,8 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
     private final LoungeMenuGui menuGui;
     private final LoungeCompanionBridge companionBridge;
     private volatile RouletteCompanionBridge rouletteCompanionBridge;
+    private volatile CoinTossCommand coinTossCommand;
+    private volatile ChinchiroCommand chinchiroCommand;
     private final LoungeResourcePackService resourcePackService;
 
     public LoungeCommand(
@@ -162,6 +166,14 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
 
     public void setRouletteCompanionBridge(RouletteCompanionBridge rouletteCompanionBridge) {
         this.rouletteCompanionBridge = rouletteCompanionBridge;
+    }
+
+    public void setCoinTossCommand(CoinTossCommand coinTossCommand) {
+        this.coinTossCommand = coinTossCommand;
+    }
+
+    public void setChinchiroCommand(ChinchiroCommand chinchiroCommand) {
+        this.chinchiroCommand = chinchiroCommand;
     }
 
     public void setConfig(LoungeConfig config) {
@@ -359,6 +371,22 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
             case "poker" -> handlePoker(sender, args);
             case "roulette", "rl" -> handleRoulette(sender, args);
             case "blackjack", "bj" -> handleBlackjack(sender, args);
+            case "cointoss", "ct", "toss" -> {
+                if (coinTossCommand != null) {
+                    String[] forwarded = args.length > 1 ? java.util.Arrays.copyOfRange(args, 1, args.length) : new String[0];
+                    coinTossCommand.execute(sender, forwarded);
+                } else {
+                    LoungeTexts.sendWarn(sender, "コイントス機能は現在利用できません。");
+                }
+            }
+            case "chinchiro", "chin", "ccr" -> {
+                if (chinchiroCommand != null && sender instanceof org.bukkit.entity.Player p) {
+                    String[] forwarded = args.length > 1 ? java.util.Arrays.copyOfRange(args, 1, args.length) : new String[0];
+                    chinchiroCommand.handle(p, forwarded);
+                } else {
+                    LoungeTexts.sendWarn(sender, "チンチロ機能は現在利用できません。");
+                }
+            }
             case "stats" -> handleStats(sender, args);
             case "ranking", "top" -> handleRanking(sender, args);
             case "pack" -> handlePack(sender);
@@ -1591,7 +1619,7 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
             List<String> subs = new ArrayList<>(List.of(
                     "menu", "classic", "buy", "list", "remove", "theme", "lamp", "play",
                     "join", "accept", "start", "leave", "forfeit", "rerack",
-                    "shoot", "placecue", "throw", "card", "poker", "roulette", "blackjack", "bj",
+                    "shoot", "placecue", "throw", "card", "poker", "roulette", "blackjack", "bj", "cointoss", "ct", "chinchiro", "chin",
                     "stats", "ranking", "pack", "help"));
             if (sender.hasPermission("fugu.lounge.admin")) {
                 subs.add("admin");
@@ -1617,6 +1645,12 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
                 case "blackjack", "bj" -> prefixFilter(
                         List.of("bet", "deal", "hit", "stand", "double", "split", "surrender", "insurance", "mode", "chip", "refill", "leave"),
                         args[1]);
+                case "cointoss", "ct", "toss" -> coinTossCommand != null
+                        ? coinTossCommand.complete(sender, java.util.Arrays.copyOfRange(args, 1, args.length))
+                        : List.of();
+                case "chinchiro", "chin", "ccr" -> chinchiroCommand != null
+                        ? chinchiroCommand.complete(sender, java.util.Arrays.copyOfRange(args, 1, args.length))
+                        : List.of();
                 case "remove" -> {
                     List<String> opts = new ArrayList<>();
                     opts.add("near");

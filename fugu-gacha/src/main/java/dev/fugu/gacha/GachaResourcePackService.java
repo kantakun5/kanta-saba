@@ -18,8 +18,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import dev.fugu.api.pack.UnifiedResourcePackService;
 import org.bukkit.Bukkit;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.Player;
@@ -32,6 +34,7 @@ public final class GachaResourcePackService {
 
     private final JavaPlugin plugin;
     private final Logger logger;
+    private final Supplier<UnifiedResourcePackService> unifiedLoader;
     private HttpServer httpServer;
     private byte[] packBytes = new byte[0];
     private byte[] packSha1 = new byte[0];
@@ -40,14 +43,30 @@ public final class GachaResourcePackService {
     private boolean required;
     private boolean enabled;
     private String httpPath = "/" + DEFAULT_ZIP_NAME;
+    private int boundPort;
+    private UnifiedResourcePackService unified;
 
     public GachaResourcePackService(JavaPlugin plugin) {
+        this(plugin, plugin.getLogger(), GachaResourcePackService::loadUnified);
+    }
+
+    GachaResourcePackService(JavaPlugin plugin, Logger logger, Supplier<UnifiedResourcePackService> unifiedLoader) {
         this.plugin = plugin;
-        this.logger = plugin.getLogger();
+        this.logger = Objects.requireNonNull(logger, "logger");
+        this.unifiedLoader = Objects.requireNonNull(unifiedLoader, "unifiedLoader");
     }
 
     public void start() {
         stop();
+        UnifiedResourcePackService resolved = unifiedLoader.get();
+        if (resolved != null && resolved.isActive()) {
+            unified = resolved;
+            enabled = true;
+            downloadUrl = resolved.downloadUrl();
+            boundPort = resolved.boundPort();
+            logger.info("gacha resource pack delegated to unified host url=" + downloadUrl);
+            return;
+        }
         FileConfiguration config = plugin.getConfig();
         enabled = config.getBoolean("ticket-resource-pack.enabled", true);
         if (!enabled) {
@@ -122,21 +141,46 @@ public final class GachaResourcePackService {
             httpServer.stop(0);
             httpServer = null;
         }
+        unified = null;
+        boundPort = 0;
+        enabled = false;
     }
 
     public boolean enabled() {
+        if (unified != null && unified.isActive()) {
+            return true;
+        }
         return enabled;
     }
 
     public String downloadUrl() {
+        if (unified != null && unified.isActive()) {
+            return unified.downloadUrl();
+        }
         return downloadUrl;
     }
 
     public String sha1Hex() {
+        if (unified != null && unified.isActive()) {
+            return unified.sha1Hex();
+        }
         return toHex(packSha1);
     }
 
+    public int boundPort() {
+        if (unified != null && unified.isActive()) {
+            return unified.boundPort();
+        }
+        return boundPort;
+    }
+
     public void sendTo(Player player) {
+        if (unified != null && unified.isActive()) {
+            if (player != null) {
+                unified.sendToPlayer(player.getUniqueId());
+            }
+            return;
+        }
         if (!enabled || player == null || downloadUrl.isBlank() || packSha1.length == 0) {
             return;
         }
@@ -207,6 +251,17 @@ public final class GachaResourcePackService {
             return candidates.get(0);
         }
         return "127.0.0.1";
+    }
+
+    private static UnifiedResourcePackService loadUnified() {
+        try {
+            UnifiedResourcePackService svc = Bukkit.getServicesManager().load(UnifiedResourcePackService.class);
+            if (svc != null && svc.isActive()) {
+                return svc;
+            }
+        } catch (NoClassDefFoundError | Exception ignored) {
+        }
+        return null;
     }
 
     static byte[] sha1(byte[] data) {

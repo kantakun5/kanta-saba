@@ -507,6 +507,9 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
                     d.items().size()
                             + (d.includeFuguPotions() && PotionSoftDep.available()
                                     ? PotionSoftDep.pricedKinds().size()
+                                    : 0)
+                            + (d.includeFuguCooking() && CookingSoftDep.available()
+                                    ? CookingSoftDep.utensilIds().size()
                                     : 0);
             String delStatus =
                     catalog.deliveryFor(player, d)
@@ -659,8 +662,10 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
             TraderItem item = items.get(idx);
             out.add(toBuyEntry(player, catalog, pricing, def, item, idx, tier, period, true));
         }
+        int potionCount = 0;
         if (def.includeFuguPotions() && PotionSoftDep.available()) {
             List<String> kinds = PotionSoftDep.pricedKinds();
+            potionCount = kinds.size();
             for (int p = 0; p < kinds.size(); p++) {
                 out.add(
                         toPotionBuyEntry(
@@ -670,6 +675,22 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
                                 def,
                                 kinds.get(p),
                                 items.size() + p,
+                                tier,
+                                period,
+                                true));
+            }
+        }
+        if (def.includeFuguCooking() && CookingSoftDep.available()) {
+            List<String> utensils = CookingSoftDep.utensilIds();
+            for (int c = 0; c < utensils.size(); c++) {
+                out.add(
+                        toCookingBuyEntry(
+                                player,
+                                catalog,
+                                pricing,
+                                def,
+                                utensils.get(c),
+                                items.size() + potionCount + c,
                                 tier,
                                 period,
                                 true));
@@ -687,6 +708,18 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
         TraderDefinition def = r.trader();
         int tier = catalog.tier(player, def.id());
         String period = TraderRestockService.dayKey(Instant.now());
+        if (r.isCooking()) {
+            return toCookingBuyEntry(
+                    player,
+                    catalog,
+                    pricing,
+                    def,
+                    r.cookingUtensilId(),
+                    r.traderSlotIndex(),
+                    tier,
+                    period,
+                    traderUnlocked);
+        }
         if (r.isPotion()) {
             return toPotionBuyEntry(
                     player,
@@ -834,6 +867,79 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
                 def.id(),
                 def.displayName(),
                 traderUnlocked);
+    }
+
+    private BuyEntry toCookingBuyEntry(
+            Player player,
+            TraderCatalog catalog,
+            VillagerPricing pricing,
+            TraderDefinition def,
+            String utensilId,
+            int index,
+            int tier,
+            String period,
+            boolean traderUnlocked) {
+        String itemKey = TraderCookingRules.itemKey(utensilId);
+        long baseMinor =
+                TraderCookingRules.fixedBuyMinor(CookingSoftDep.priceCoins(utensilId), catalog.scale());
+        // Fixed list price only: quoteFuguCookingMinor never applies tier/haggle discounts.
+        long finalMinor = catalog.quoteFuguCookingMinor(player, def, utensilId);
+        int maxStock = TraderCookingRules.DEFAULT_STOCK;
+        int used = catalog.globalUsed(def.id(), itemKey, period);
+        int remaining = Math.max(0, maxStock - used);
+        int limit = catalog.purchaseLimit(tier, TraderCookingRules.DEFAULT_BASIC);
+        int bought = catalog.purchased(player, def.id(), itemKey, period);
+        String breakdown = cookingBuyBreakdown(pricing.formatMajor(baseMinor));
+        ItemStack sample = CookingSoftDep.createUtensil(utensilId);
+        String sampleMatName =
+                sample != null && !sample.getType().isAir() ? sample.getType().name() : null;
+        String materialName = cookingBuyMaterialName(sampleMatName, CookingSoftDep.iconMaterial(utensilId));
+        List<String> notes = cookingBuyNotes(utensilId);
+        return new BuyEntry(
+                index,
+                itemKey,
+                CookingSoftDep.displayName(utensilId),
+                materialName,
+                1,
+                baseMinor,
+                finalMinor,
+                breakdown,
+                remaining,
+                maxStock,
+                bought,
+                limit,
+                TraderCookingRules.DEFAULT_BASIC,
+                TraderCookingRules.MIN_TIER,
+                false,
+                true,
+                notes,
+                def.id(),
+                def.displayName(),
+                traderUnlocked);
+    }
+
+    static String cookingBuyBreakdown(String baseMajor) {
+        return "定価固定 " + baseMajor + "（割引なし）";
+    }
+
+    static String cookingBuyMaterialName(String sampleMaterialName, String iconMaterial) {
+        if (sampleMaterialName != null
+                && !sampleMaterialName.isBlank()
+                && !"AIR".equalsIgnoreCase(sampleMaterialName.trim())) {
+            return sampleMaterialName.trim();
+        }
+        if (iconMaterial != null && !iconMaterial.isBlank() && !"AIR".equalsIgnoreCase(iconMaterial.trim())) {
+            return iconMaterial.trim();
+        }
+        return "PAPER";
+    }
+
+    static List<String> cookingBuyNotes(String utensilId) {
+        List<String> lore = CookingSoftDep.loreLines(utensilId);
+        if (lore != null && !lore.isEmpty()) {
+            return lore;
+        }
+        return List.of("設置型調理器具・定価固定・買うだけ");
     }
 
     static String potionBuyMaterialName(String kindId, String sampleMaterialName) {

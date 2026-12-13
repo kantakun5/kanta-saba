@@ -27,7 +27,7 @@ if (($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu" -or $Scenario -
 if (($Scenario -eq "jukebox-sub-import" -or $Scenario -eq "jukebox-discover") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   $TimeoutSec = 420
 }
-if (($Scenario -eq "boss-models" -or $Scenario -eq "fishing-ui" -or $Scenario -eq "raid-menu-ui") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+if (($Scenario -eq "boss-models" -or $Scenario -eq "fishing-ui" -or $Scenario -eq "raid-menu-ui" -or $Scenario -eq "cooking-ui") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   $TimeoutSec = 240
 }
 

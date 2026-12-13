@@ -1,0 +1,49 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.5.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :fugu-companion-fabric
+Fabric Loom: 1.17.19
+
+> Task :fugu-contracts:compileJava
+> Task :fugu-contracts:processResources NO-SOURCE
+> Task :fugu-contracts:classes
+> Task :fugu-contracts:jar
+> Task :fugu-contracts:compileTestJava
+> Task :fugu-contracts:processTestResources NO-SOURCE
+> Task :fugu-contracts:testClasses
+> Task :fugu-contracts:test
+> Task :fugu-core-api:compileJava
+> Task :fugu-core-api:processResources NO-SOURCE
+> Task :fugu-core-api:classes
+> Task :fugu-core-api:compileTestJava
+> Task :fugu-core-api:processTestResources NO-SOURCE
+> Task :fugu-core-api:testClasses
+> Task :fugu-core-api:test
+> Task :fugu-blockgen-worker:compileJava
+> Task :fugu-blockgen-worker:processResources NO-SOURCE
+> Task :fugu-blockgen-worker:classes
+> Task :fugu-blockgen-worker:jar
+> Task :fugu-blockgen-worker:compileTestJava
+> Task :fugu-blockgen-worker:processTestResources NO-SOURCE
+> Task :fugu-blockgen-worker:testClasses
+> Task :fugu-blockgen-worker:test
+> Task :fugu-media-gateway:compileJava
+> Task :fugu-media-gateway:processResources NO-SOURCE
+> Task :fugu-media-gateway:classes
+> Task :fugu-media-gateway:jar
+> Task :fugu-media-gateway:compileTestJava
+> Task :fugu-media-gateway:processTestResources
+> Task :fugu-media-gateway:testClasses
+> Task :fugu-media-gateway:test
+
+BUILD SUCCESSFUL in 29s
+16 actionable tasks: 16 executed
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.5.1/userguide/configuration_cache_enabling.html
+GRADLE_EXIT=0
+fugu-contracts : tests=101 failures=0 errors=0 skipped=0
+fugu-core-api : tests=16 failures=0 errors=0 skipped=0
+fugu-blockgen-worker : tests=48 failures=0 errors=0 skipped=0
+fugu-media-gateway : tests=105 failures=0 errors=0 skipped=0
+TOTAL : tests=270 failures=0 errors=0 skipped=0
+JAR: FuguBlockGenWorker-0.1.0-S9.jar bytes=257533 sha256=C5A2AABC9F8F8EFD3A8491201454B464CFC6CEC71011A7229466BFFF76273840
+JAR: FuguMediaGateway-0.1.0-S9.jar bytes=527230 sha256=1B3A405F65016049B4EFF7147B621DB2EA94C95052B6CEF179C0C4CBE59888E8

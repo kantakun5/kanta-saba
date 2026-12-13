@@ -8,6 +8,7 @@ depend:
 softdepend:
   - FuguBags
   - FuguPotions
+  - FuguCooking
 commands:
   fuguvillager:
     description: Villager Oracle bridge / fixed traders / spawn commands

@@ -5,6 +5,8 @@ import dev.fugu.lounge.billiards.BilliardSession;
 import dev.fugu.lounge.blackjack.BlackjackManager;
 import dev.fugu.lounge.cards.CardGameManager;
 import dev.fugu.lounge.cards.CardGameSession;
+import dev.fugu.lounge.chinchiro.ChinchiroManager;
+import dev.fugu.lounge.cointoss.CoinTossManager;
 import dev.fugu.lounge.companion.LoungeCompanionBridge;
 import dev.fugu.lounge.core.LoungeType;
 import dev.fugu.lounge.darts.DartManager;
@@ -17,6 +19,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import dev.fugu.api.pack.UnifiedResourcePackService;
+import org.bukkit.Bukkit;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.BlockState;
@@ -63,6 +67,8 @@ public final class LoungeProtectionListener implements Listener {
     private final LoungeMenuGui menuGui;
     private final LoungeCompanionBridge companionBridge;
     private volatile RouletteCompanionBridge rouletteCompanionBridge;
+    private volatile CoinTossManager coinTossManager;
+    private volatile ChinchiroManager chinchiroManager;
     private final LoungeResourcePackService resourcePackService;
 
     public LoungeProtectionListener(
@@ -115,6 +121,14 @@ public final class LoungeProtectionListener implements Listener {
 
     public void setRouletteCompanionBridge(RouletteCompanionBridge rouletteCompanionBridge) {
         this.rouletteCompanionBridge = rouletteCompanionBridge;
+    }
+
+    public void setCoinTossManager(CoinTossManager coinTossManager) {
+        this.coinTossManager = coinTossManager;
+    }
+
+    public void setChinchiroManager(ChinchiroManager chinchiroManager) {
+        this.chinchiroManager = chinchiroManager;
     }
 
     // ---- Fail-Closed Block Protection ----
@@ -400,7 +414,11 @@ public final class LoungeProtectionListener implements Listener {
             blackjackManager.handlePlayerJoin(player);
         }
         companionBridge.handlePlayerJoin(player);
-        resourcePackService.sendTo(player);
+        UnifiedResourcePackService unified = null;
+        try { unified = Bukkit.getServicesManager().load(UnifiedResourcePackService.class); } catch (Throwable ignored) {}
+        if (unified == null || !unified.isActive()) {
+            resourcePackService.sendTo(player);
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -414,6 +432,12 @@ public final class LoungeProtectionListener implements Listener {
         }
         if (blackjackManager != null) {
             blackjackManager.handlePlayerQuit(playerId);
+        }
+        if (coinTossManager != null) {
+            coinTossManager.handlePlayerQuit(playerId);
+        }
+        if (chinchiroManager != null) {
+            chinchiroManager.onPlayerQuit(playerId);
         }
         installationManager.handlePlayerQuit(playerId);
         menuGui.handlePlayerQuit(playerId);

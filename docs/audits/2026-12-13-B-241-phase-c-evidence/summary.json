@@ -1,0 +1,264 @@
+{
+    "scenario":  "combat-b241",
+    "slot":  "slot-2",
+    "target":  "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-2",
+    "serverPort":  1124,
+    "rconPort":  25576,
+    "botUser":  "fugubot1",
+    "timeoutSec":  280,
+    "pass":  true,
+    "timedOut":  false,
+    "botPrepared":  true,
+    "botJoinedAt":  "2026-12-13T06:07:52.2766661Z",
+    "clientExitCode":  0,
+    "reportFound":  true,
+    "reportPass":  true,
+    "reportError":  null,
+    "report":  {
+                   "scenario":  "combat-b241",
+                   "pass":  true,
+                   "status":  "PASS",
+                   "user":  "fugubot1",
+                   "target":  "127.0.0.1:1124",
+                   "error":  null,
+                   "startedAtMs":  1797142065283,
+                   "finishedAtMs":  1797142086146,
+                   "elapsedMs":  20863,
+                   "metrics":  {
+                                   "receivedActorPacketCount":  14,
+                                   "totalSkeletalApplies":  278,
+                                   "totalTrailQuadsSubmitted":  7880,
+                                   "totalParticlesSubmitted":  9780,
+                                   "signatureQuadsSubmitted":  8948,
+                                   "telegraphQuadsSubmitted":  14930,
+                                   "ambientParticlesSubmitted":  6223,
+                                   "drawTransitionCount":  2,
+                                   "hitFeedbackCount":  6,
+                                   "hitPopupsRendered":  253,
+                                   "firstPersonOffhandPeekCount":  12,
+                                   "targetBarActiveObserved":  true,
+                                   "reticleMarkerObserved":  true,
+                                   "cameraImpactObserved":  true,
+                                   "hitFlashObserved":  true,
+                                   "observedWalkSpeed":  0.8804264,
+                                   "observedLegBlendWeight":  0.0,
+                                   "libraryErrorCount":  0
+                               },
+                   "steps":  [
+                                 {
+                                     "name":  "combat_menu_phase_b",
+                                     "status":  "PASS",
+                                     "detail":  "verified 6 B-241 buttons bounds/non-overlap, toggling, and combat.properties persistence",
+                                     "durationMs":  7673
+                                 },
+                                 {
+                                     "name":  "hud_layout_target_bar",
+                                     "status":  "PASS",
+                                     "detail":  "8 parts verified; TARGET_BAR selected and unobscured by toolbar (rect=ScreenRect[x=224, y=28, width=192, height=35])",
+                                     "durationMs":  390
+                                 },
+                                 {
+                                     "name":  "stance_assassin_aura_walk",
+                                     "status":  "PASS",
+                                     "detail":  "walkSpeed=0.880 legBlend=0.000 ambient=852 virtualOffhandActive=true",
+                                     "durationMs":  1001
+                                 },
+                                 {
+                                     "name":  "stance_mage_grimoire_spring",
+                                     "status":  "PASS",
+                                     "detail":  "virtualOffhandActive=true with spring inertia",
+                                     "durationMs":  855
+                                 },
+                                 {
+                                     "name":  "mage_real_offhand_shield",
+                                     "status":  "PASS",
+                                     "detail":  "real shield suppressed virtualOffhandActive",
+                                     "durationMs":  342
+                                 },
+                                 {
+                                     "name":  "first_person_mage_peek",
+                                     "status":  "PASS",
+                                     "detail":  "firstPersonOffhandPeekCount=12",
+                                     "durationMs":  493
+                                 },
+                                 {
+                                     "name":  "warrior_signature_telegraph_hit_clean",
+                                     "status":  "PASS",
+                                     "detail":  "signatureQuads\u003e0 telegraphQuads\u003e0 hitFeedback\u003e0 popupsRendered\u003e0 targetBarActive=true",
+                                     "durationMs":  1212
+                                 },
+                                 {
+                                     "name":  "warrior_vfx_full",
+                                     "status":  "PASS",
+                                     "detail":  "captured warrior_cleave CLEAN vs FULL",
+                                     "durationMs":  6292
+                                 },
+                                 {
+                                     "name":  "phase_c_reticle_combo_hit",
+                                     "status":  "PASS",
+                                     "detail":  "comboIndex=1 reticleMarker=true hitFlashes=1 kick=-0.045 fovDelta=-1.04",
+                                     "durationMs":  1003
+                                 },
+                                 {
+                                     "name":  "mage_signature_vfx_target",
+                                     "status":  "PASS",
+                                     "detail":  "mage_fireball orbiting crystals + target hit popup",
+                                     "durationMs":  703
+                                 },
+                                 {
+                                     "name":  "priest_signature_heal",
+                                     "status":  "PASS",
+                                     "detail":  "priest_heal cathedral sunbeams + green +heal popup",
+                                     "durationMs":  701
+                                 },
+                                 {
+                                     "name":  "cleanup",
+                                     "status":  "PASS",
+                                     "detail":  "restored hunter, life mode, Phase B/C defaults, and HUD layouts",
+                                     "durationMs":  198
+                                 }
+                             ],
+                   "screenshots":  [
+                                       {
+                                           "name":  "01-combat-menu-phase-b.png",
+                                           "path":  "C:\\fugu-wt\\wt-b241-combat-job-identity\\distribution\\spikes\\evidence\\real-client\\20261213-150702-slot-2-p15800-combat-b241\\01-combat-menu-phase-b.png",
+                                           "bytes":  179890
+                                       },
+                                       {
+                                           "name":  "02-hud-layout-target-bar.png",
+                                           "path":  "C:\\fugu-wt\\wt-b241-combat-job-identity\\distribution\\spikes\\evidence\\real-client\\20261213-150702-slot-2-p15800-combat-b241\\02-hud-layout-target-bar.png",
+                                           "bytes":  416228
+                                       },
+                                       {
+                                           "name":  "03-stance-assassin-aura-walk.png",
+                                           "path":  "C:\\fugu-wt\\wt-b241-combat-job-identity\\distribution\\spikes\\evidence\\real-client\\20261213-150702-slot-2-p15800-combat-b241\\03-stance-assassin-aura-walk.png",
+                                           "bytes":  770158
+                                       },
+                                       {
+                                           "name":  "04-stance-mage-grimoire-spring.png",
+                                           "path":  "C:\\fugu-wt\\wt-b241-combat-job-identity\\distribution\\spikes\\evidence\\real-client\\20261213-150702-slot-2-p15800-combat-b241\\04-stance-mage-grimoire-spring.png",
+                                           "bytes":  468272
+                                       },
+                                       {
+                                           "name":  "05-mage-real-offhand-shield.png",
+                                           "path":  "C:\\fugu-wt\\wt-b241-combat-job-identity\\distribution\\spikes\\evidence\\real-client\\20261213-150702-slot-2-p15800-combat-b241\\05-mage-real-offhand-shield.png",
+                                           "bytes":  451502
+                                       },
+                                       {
+                                           "name":  "06-first-person-mage-peek.png",
+                                           "path":  "C:\\fugu-wt\\wt-b241-combat-job-identity\\distribution\\spikes\\evidence\\real-client\\20261213-150702-slot-2-p15800-combat-b241\\06-first-person-mage-peek.png",
+                                           "bytes":  473376
+                                       },
+                                       {
+                                           "name":  "07-warrior-signature-telegraph-hit-clean.png",
+                                           "path":  "C:\\fugu-wt\\wt-b241-combat-job-identity\\distribution\\spikes\\evidence\\real-client\\20261213-150702-slot-2-p15800-combat-b241\\07-warrior-signature-telegraph-hit-clean.png",
+                                           "bytes":  706774
+                                       },
+                                       {
+                                           "name":  "08-warrior-vfx-full.png",
+                                           "path":  "C:\\fugu-wt\\wt-b241-combat-job-identity\\distribution\\spikes\\evidence\\real-client\\20261213-150702-slot-2-p15800-combat-b241\\08-warrior-vfx-full.png",
+                                           "bytes":  649382
+                                       },
+                                       {
+                                           "name":  "11-phase-c-reticle-combo-hit.png",
+                                           "path":  "C:\\fugu-wt\\wt-b241-combat-job-identity\\distribution\\spikes\\evidence\\real-client\\20261213-150702-slot-2-p15800-combat-b241\\11-phase-c-reticle-combo-hit.png",
+                                           "bytes":  350149
+                                       },
+                                       {
+                                           "name":  "09-mage-signature-vfx-target.png",
+                                           "path":  "C:\\fugu-wt\\wt-b241-combat-job-identity\\distribution\\spikes\\evidence\\real-client\\20261213-150702-slot-2-p15800-combat-b241\\09-mage-signature-vfx-target.png",
+                                           "bytes":  501236
+                                       },
+                                       {
+                                           "name":  "10-priest-signature-heal.png",
+                                           "path":  "C:\\fugu-wt\\wt-b241-combat-job-identity\\distribution\\spikes\\evidence\\real-client\\20261213-150702-slot-2-p15800-combat-b241\\10-priest-signature-heal.png",
+                                           "bytes":  488102
+                                       }
+                                   ]
+               },
+    "screenshotCount":  11,
+    "screenshots":  [
+                        {
+                            "name":  "01-combat-menu-phase-b.png",
+                            "bytes":  179890,
+                            "relativePath":  "01-combat-menu-phase-b.png"
+                        },
+                        {
+                            "name":  "02-hud-layout-target-bar.png",
+                            "bytes":  416228,
+                            "relativePath":  "02-hud-layout-target-bar.png"
+                        },
+                        {
+                            "name":  "03-stance-assassin-aura-walk.png",
+                            "bytes":  770158,
+                            "relativePath":  "03-stance-assassin-aura-walk.png"
+                        },
+                        {
+                            "name":  "04-stance-mage-grimoire-spring.png",
+                            "bytes":  468272,
+                            "relativePath":  "04-stance-mage-grimoire-spring.png"
+                        },
+                        {
+                            "name":  "05-mage-real-offhand-shield.png",
+                            "bytes":  451502,
+                            "relativePath":  "05-mage-real-offhand-shield.png"
+                        },
+                        {
+                            "name":  "06-first-person-mage-peek.png",
+                            "bytes":  473376,
+                            "relativePath":  "06-first-person-mage-peek.png"
+                        },
+                        {
+                            "name":  "07-warrior-signature-telegraph-hit-clean.png",
+                            "bytes":  706774,
+                            "relativePath":  "07-warrior-signature-telegraph-hit-clean.png"
+                        },
+                        {
+                            "name":  "08-warrior-vfx-full.png",
+                            "bytes":  649382,
+                            "relativePath":  "08-warrior-vfx-full.png"
+                        },
+                        {
+                            "name":  "09-mage-signature-vfx-target.png",
+                            "bytes":  501236,
+                            "relativePath":  "09-mage-signature-vfx-target.png"
+                        },
+                        {
+                            "name":  "10-priest-signature-heal.png",
+                            "bytes":  488102,
+                            "relativePath":  "10-priest-signature-heal.png"
+                        },
+                        {
+                            "name":  "11-phase-c-reticle-combo-hit.png",
+                            "bytes":  350149,
+                            "relativePath":  "11-phase-c-reticle-combo-hit.png"
+                        }
+                    ],
+    "logOffset":  57432,
+    "serverErrorCount":  0,
+    "serverFuguErrorCount":  0,
+    "excludedKnownVerifyErrorCount":  0,
+    "serverErrorLines":  [
+
+                         ],
+    "restoredFromPrevious":  false,
+    "previousRestoreOk":  false,
+    "exposureNote":  "no tunnel config pointed at port 1124",
+    "requireCompanion":  false,
+    "companionGateVerified":  true,
+    "companionGateNote":  "",
+    "restore":  {
+                    "configByteMatch":  true,
+                    "opsSha256After":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "restoreOk":  true,
+                    "opsSha256Before":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "opsJsonMatch":  true,
+                    "propertiesSha256Before":  "d9f160c30a1e0dc3847d78ce278b51041ba063f9938bc43bbfe4e1ffa0ef261d",
+                    "error":  null,
+                    "propertiesSha256After":  "d9f160c30a1e0dc3847d78ce278b51041ba063f9938bc43bbfe4e1ffa0ef261d",
+                    "propertiesByteMatch":  true,
+                    "attempted":  true
+                },
+    "fatalError":  null,
+    "finishedAt":  "2026-12-13T06:08:11.8887085Z"
+}

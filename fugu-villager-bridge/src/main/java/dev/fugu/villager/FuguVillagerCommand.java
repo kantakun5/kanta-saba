@@ -695,6 +695,41 @@ public final class FuguVillagerCommand implements CommandExecutor, TabCompleter 
                 idx++;
             }
         }
+        if (def.includeFuguCooking() && CookingSoftDep.available()) {
+            for (String utensilId : CookingSoftDep.utensilIds()) {
+                long buyMinor = plugin.traders().quoteFuguCookingMinor(player, def, utensilId);
+                String itemKey = TraderCookingRules.itemKey(utensilId);
+                int maxStock = TraderCookingRules.DEFAULT_STOCK;
+                int used = plugin.traders().globalUsed(def.id(), itemKey, period);
+                int remaining = Math.max(0, maxStock - used);
+                String label =
+                        "fugu:cooking/"
+                                + utensilId
+                                + " ("
+                                + CookingSoftDep.displayName(utensilId)
+                                + ")";
+                if (buyMinor < 1L) {
+                    player.sendMessage("  [" + idx + "] " + label + " (価格未設定)");
+                } else {
+                    player.sendMessage(
+                            "  ["
+                                    + idx
+                                    + "] "
+                                    + label
+                                    + " = "
+                                    + pricing.formatMajor(buyMinor)
+                                    + " (fugu-cooking fixed stock "
+                                    + remaining
+                                    + "/"
+                                    + maxStock
+                                    + " used "
+                                    + used
+                                    + (remaining <= 0 ? " SOLD_OUT" : "")
+                                    + ")");
+                }
+                idx++;
+            }
+        }
         if (idx == 0) {
             player.sendMessage("  （対象取引なし）");
         }

@@ -1,0 +1,39 @@
+{
+  "scenario": "combat-b241",
+  "pass": true,
+  "status": "PASS",
+  "user": "fugubot1",
+  "target": "127.0.0.1:1124",
+  "error": null,
+  "startedAtMs": 1797128542307,
+  "finishedAtMs": 1797128562456,
+  "elapsedMs": 20149,
+  "metrics": {
+    "receivedActorPacketCount": 4,
+    "totalSkeletalApplies": 120,
+    "totalTrailQuadsSubmitted": 2830,
+    "totalParticlesSubmitted": 891,
+    "observedWalkSpeed": 0.8453226,
+    "observedLegBlendWeight": 0.0,
+    "libraryErrorCount": 0
+  },
+  "steps": [
+    { "name": "combat_menu_ui", "status": "PASS", "detail": "vfx=CLEAN offhand=ON persisted", "durationMs": 8915 },
+    { "name": "stance_assassin_twinblades", "status": "PASS", "detail": "virtualOffhandActive=true idleStance=true", "durationMs": 349 },
+    { "name": "stance_mage_floating_tome", "status": "PASS", "detail": "virtualOffhandActive=true", "durationMs": 740 },
+    { "name": "mage_real_offhand_shield", "status": "PASS", "detail": "real shield suppressed virtualOffhandActive", "durationMs": 510 },
+    { "name": "walking_legs_animated", "status": "PASS", "detail": "walkSpeed=0.845 legBlendWeight=0.000", "durationMs": 992 },
+    { "name": "stance_necromancer_lantern", "status": "PASS", "detail": "virtualOffhandActive=true", "durationMs": 750 },
+    { "name": "vfx_clean_vs_full", "status": "PASS", "detail": "captured warrior_cleave CLEAN and FULL", "durationMs": 7608 },
+    { "name": "cleanup", "status": "PASS", "detail": "restored hunter, life mode, CLEAN density, virtual offhand ON", "durationMs": 285 }
+  ],
+  "screenshots": [
+    { "name": "01-combat-menu-ui.png", "path": "C:\\fugu-wt\\wt-b241-combat-job-identity\\distribution\\spikes\\evidence\\real-client\\20261213-112146-slot-2-p29712-combat-b241\\01-combat-menu-ui.png", "bytes": 201935 },
+    { "name": "02-stance-assassin-twinblades.png", "path": "C:\\fugu-wt\\wt-b241-combat-job-identity\\distribution\\spikes\\evidence\\real-client\\20261213-112146-slot-2-p29712-combat-b241\\02-stance-assassin-twinblades.png", "bytes": 485511 },
+    { "name": "03-stance-mage-floating-tome.png", "path": "C:\\fugu-wt\\wt-b241-combat-job-identity\\distribution\\spikes\\evidence\\real-client\\20261213-112146-slot-2-p29712-combat-b241\\03-stance-mage-floating-tome.png", "bytes": 483241 },
+    { "name": "04-mage-real-offhand-shield.png", "path": "C:\\fugu-wt\\wt-b241-combat-job-identity\\distribution\\spikes\\evidence\\real-client\\20261213-112146-slot-2-p29712-combat-b241\\04-mage-real-offhand-shield.png", "bytes": 464976 },
+    { "name": "05-stance-necromancer-lantern.png", "path": "C:\\fugu-wt\\wt-b241-combat-job-identity\\distribution\\spikes\\evidence\\real-client\\20261213-112146-slot-2-p29712-combat-b241\\05-stance-necromancer-lantern.png", "bytes": 411321 },
+    { "name": "06-vfx-warrior-clean.png", "path": "C:\\fugu-wt\\wt-b241-combat-job-identity\\distribution\\spikes\\evidence\\real-client\\20261213-112146-slot-2-p29712-combat-b241\\06-vfx-warrior-clean.png", "bytes": 595028 },
+    { "name": "07-vfx-warrior-full.png", "path": "C:\\fugu-wt\\wt-b241-combat-job-identity\\distribution\\spikes\\evidence\\real-client\\20261213-112146-slot-2-p29712-combat-b241\\07-vfx-warrior-full.png", "bytes": 556096 }
+  ]
+}

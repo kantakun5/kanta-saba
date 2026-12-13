@@ -1,5 +1,7 @@
 package dev.fugu.gacha;
 
+import dev.fugu.api.pack.UnifiedResourcePackService;
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -17,6 +19,10 @@ public final class GachaResourcePackListener implements Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
-        resourcePackService.sendTo(player);
+        UnifiedResourcePackService unified = null;
+        try { unified = Bukkit.getServicesManager().load(UnifiedResourcePackService.class); } catch (Throwable ignored) {}
+        if (unified == null || !unified.isActive()) {
+            resourcePackService.sendTo(player);
+        }
     }
 }

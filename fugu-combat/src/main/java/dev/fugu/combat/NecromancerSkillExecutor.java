@@ -662,6 +662,22 @@ final class NecromancerSkillExecutor {
         return true;
     }
 
+    boolean hasCurse(LivingEntity target) {
+        if (target == null) {
+            return false;
+        }
+        UUID targetId = target.getUniqueId();
+        CurseState curse = cursedTargets.get(targetId);
+        if (curse == null) {
+            return false;
+        }
+        if (System.currentTimeMillis() >= curse.expiryMs()) {
+            cursedTargets.remove(targetId, curse);
+            return false;
+        }
+        return true;
+    }
+
     private void applyCurse(
             Player owner, LivingEntity target, boolean evolved, long durationMs, double vulnBonus) {
         if (target == null || PetTargetGuard.isProtectedPet(target)) {

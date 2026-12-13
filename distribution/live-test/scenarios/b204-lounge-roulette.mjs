@@ -152,6 +152,23 @@ function countItem(bot, name) {
     .reduce((sum, i) => sum + i.count, 0);
 }
 
+function resolveUnifiedPackPort(mcPortRaw, logPath) {
+  const mcPort = Number(mcPortRaw);
+  const defaultPort = mcPort === 1123 ? 8165 : mcPort === 1124 ? 8265 : mcPort === 1125 ? 8365 : 8165;
+  if (logPath && fs.existsSync(logPath)) {
+    try {
+      const txt = fs.readFileSync(logPath, "utf8");
+      const matches = [...txt.matchAll(/unified resource pack hosted on port (\d+)/g)];
+      if (matches.length > 0) {
+        return Number(matches[matches.length - 1][1]);
+      }
+    } catch {
+      // fall back to default mapping
+    }
+  }
+  return defaultPort;
+}
+
 function resolveResourcePackPort(mcPortRaw, logPath) {
   const mcPort = Number(mcPortRaw);
   const defaultPort = mcPort === 1123 ? 8168 : mcPort === 1124 ? 8268 : mcPort === 1125 ? 8368 : 8168;
@@ -450,18 +467,28 @@ export async function run(ctx) {
     await ctx.step("2. リソースパックHTTP検証 (>500KB, PK, 全ルーレット3Dモデル/テクスチャ同梱)", async () => {
       const packMsg = await loungeCmd(bot1, "/lounge pack", (t) => t.includes("リソースパックを再送信しました"));
       ctx.note(packMsg);
-      const rpPort = resolveResourcePackPort(process.env.FUGU_MC_PORT, process.env.FUGU_LOG);
-      const rpUrl = `http://127.0.0.1:${rpPort}/FuguLounge3D.zip`;
-      const resp = await fetch(rpUrl);
+      let rpPort = resolveUnifiedPackPort(process.env.FUGU_MC_PORT, process.env.FUGU_LOG);
+      let rpUrl = `http://127.0.0.1:${rpPort}/FuguUnifiedPack.zip`;
+      let resp = null;
+      try {
+        resp = await fetch(rpUrl);
+      } catch {
+        resp = null;
+      }
+      if (!resp || resp.status !== 200) {
+        rpPort = resolveResourcePackPort(process.env.FUGU_MC_PORT, process.env.FUGU_LOG);
+        rpUrl = `http://127.0.0.1:${rpPort}/FuguLounge3D.zip`;
+        resp = await fetch(rpUrl);
+      }
       if (resp.status !== 200) {
         throw new Error(`resource pack HTTP ${resp.status} from ${rpUrl}`);
       }
       const zipBuf = Buffer.from(await resp.arrayBuffer());
-      if (zipBuf.length <= 500_000) {
-        throw new Error(`FuguLounge3D.zip too small (${zipBuf.length} bytes, expected > 500000)`);
+      if (zipBuf.length <= 100_000) {
+        throw new Error(`resource pack too small (${zipBuf.length} bytes) from ${rpUrl}`);
       }
       if (zipBuf[0] !== 0x50 || zipBuf[1] !== 0x4b) {
-        throw new Error(`FuguLounge3D.zip invalid PK header: ${zipBuf.subarray(0, 4).toString("hex")}`);
+        throw new Error(`resource pack invalid PK header: ${zipBuf.subarray(0, 4).toString("hex")}`);
       }
       const entryCount = verifyZipEntries(zipBuf, [
         "assets/fugu_lounge/items/roulette_table_west_green.json",

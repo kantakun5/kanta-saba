@@ -1,0 +1,56 @@
+# B-185 v2 + Wave 5 Unit Test Summary (3 Modules)
+Generated: 2026-12-13 09:31:01 +09:00
+Command: .\gradlew.bat :fugu-cooking:test :fugu-cooking:jar :fugu-minion-bridge:test :fugu-minion-bridge:jar :fugu-villager-bridge:test :fugu-villager-bridge:jar --no-daemon --rerun-tasks
+
+## fugu-cooking
+  - dev.fugu.cooking.ai.CookingAiAndServiceTest: tests=17 failures=0 errors=0 skipped=0 time=0.47s
+  - dev.fugu.cooking.buff.BuffProtectionLogicTest: tests=5 failures=0 errors=0 skipped=0 time=0.002s
+  - dev.fugu.cooking.catalog.CatalogAndMatchingTest: tests=11 failures=0 errors=0 skipped=0 time=0.012s
+  - dev.fugu.cooking.catalog.FishBonusLogicTest: tests=5 failures=0 errors=0 skipped=0 time=0.002s
+  - dev.fugu.cooking.core.CoreConfigRankAndCapsTest: tests=7 failures=0 errors=0 skipped=0 time=0.024s
+  - dev.fugu.cooking.db.CookingDatabaseTest: tests=27 failures=0 errors=0 skipped=0 time=1.129s
+  - dev.fugu.cooking.economy.CookingEconomyTest: tests=10 failures=0 errors=0 skipped=0 time=0.147s
+  - dev.fugu.cooking.farming.CropLogicTest: tests=5 failures=0 errors=0 skipped=0 time=0.004s
+  - dev.fugu.cooking.feast.FeastLogicTest: tests=5 failures=0 errors=0 skipped=0 time=0.002s
+  - dev.fugu.cooking.pack.CookingResourcePackServiceTest: tests=7 failures=0 errors=0 skipped=0 time=0.094s
+  - dev.fugu.cooking.PatrolRegressionTest: tests=32 failures=0 errors=0 skipped=0 time=1.856s
+  - dev.fugu.cooking.station.CookingMinigameEngineTest: tests=14 failures=0 errors=0 skipped=0 time=0.011s
+  => MODULE TOTAL: suites=12 tests=145 failures=0 errors=0 skipped=0
+
+## fugu-minion-bridge
+  - dev.fugu.minion.B158Lane3B2MinionEnchantSafetyTest: tests=7 failures=0 errors=0 skipped=0 time=0.09s
+  - dev.fugu.minion.MinionBatchRunnerTest: tests=2 failures=0 errors=0 skipped=0 time=0.056s
+  - dev.fugu.minion.MinionDayTest: tests=2 failures=0 errors=0 skipped=0 time=0.006s
+  - dev.fugu.minion.MinionHubPanelProviderTest: tests=3 failures=0 errors=0 skipped=0 time=0.009s
+  - dev.fugu.minion.MinionPriceMathTest: tests=8 failures=0 errors=0 skipped=0 time=0.004s
+  - dev.fugu.minion.MinionSellPlannerTest: tests=4 failures=0 errors=0 skipped=0 time=0.002s
+  - dev.fugu.minion.MinionStackRulesTest: tests=9 failures=0 errors=0 skipped=0 time=0.004s
+  - dev.fugu.minion.MinionTextsTest: tests=3 failures=0 errors=0 skipped=0 time=0.003s
+  - dev.fugu.minion.OwnerBookTest: tests=3 failures=0 errors=0 skipped=0 time=0.019s
+  - dev.fugu.minion.SellJournalTest: tests=1 failures=0 errors=0 skipped=0 time=0.018s
+  - dev.fugu.minion.ShopRatesReaderTest: tests=2 failures=0 errors=0 skipped=0 time=0.024s
+  => MODULE TOTAL: suites=11 tests=44 failures=0 errors=0 skipped=0
+
+## fugu-villager-bridge
+  - dev.fugu.villager.B158Lane3B1VillagerArbitrageAndSellTest: tests=13 failures=0 errors=0 skipped=0 time=0.16s
+  - dev.fugu.villager.ShopCompanionBridgeTest: tests=8 failures=0 errors=0 skipped=0 time=0.145s
+  - dev.fugu.villager.TraderAiClientTest: tests=9 failures=0 errors=0 skipped=0 time=0.122s
+  - dev.fugu.villager.TraderBuybackMathTest: tests=6 failures=0 errors=0 skipped=0 time=0.002s
+  - dev.fugu.villager.TraderCatalogTest: tests=9 failures=0 errors=0 skipped=0 time=0.135s
+  - dev.fugu.villager.TraderCraftAffixBuybackTest: tests=9 failures=0 errors=0 skipped=0 time=0.061s
+  - dev.fugu.villager.TraderEnchantmentsTest: tests=7 failures=0 errors=0 skipped=0 time=0.006s
+  - dev.fugu.villager.TraderHaggleRulesTest: tests=4 failures=0 errors=0 skipped=0 time=0.003s
+  - dev.fugu.villager.TraderHaggleStoreTest: tests=2 failures=0 errors=0 skipped=0 time=0.048s
+  - dev.fugu.villager.TraderPersonaDeepTest: tests=3 failures=0 errors=0 skipped=0 time=0.002s
+  - dev.fugu.villager.TraderPotionRulesTest: tests=3 failures=0 errors=0 skipped=0 time=0.001s
+  - dev.fugu.villager.TraderRestockServiceTest: tests=1 failures=0 errors=0 skipped=0 time=0.0s
+  - dev.fugu.villager.TraderSearchTest: tests=4 failures=0 errors=0 skipped=0 time=0.057s
+  - dev.fugu.villager.TraderSellServiceTest: tests=9 failures=0 errors=0 skipped=0 time=0.015s
+  - dev.fugu.villager.VillagerBarterTest: tests=3 failures=0 errors=0 skipped=0 time=0.002s
+  - dev.fugu.villager.VillagerPricingMathTest: tests=2 failures=0 errors=0 skipped=0 time=0.001s
+  - dev.fugu.villager.VillagerTradeGuiLayoutTest: tests=3 failures=0 errors=0 skipped=0 time=0.002s
+  - dev.fugu.villager.VillagerTradeLogDecisionTest: tests=3 failures=0 errors=0 skipped=0 time=0.002s
+  - dev.fugu.villager.VillagerVanillaAdjustMathTest: tests=3 failures=0 errors=0 skipped=0 time=0.001s
+  => MODULE TOTAL: suites=19 tests=101 failures=0 errors=0 skipped=0
+
+GRAND TOTAL: modules=3 suites=42 tests=290 failures=0 errors=0 skipped=0

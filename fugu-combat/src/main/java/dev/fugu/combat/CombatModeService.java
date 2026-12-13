@@ -127,6 +127,11 @@ public final class CombatModeService {
             if (passives != null) {
                 passives.apply(player);
             }
+            CombatSkillVfxEffects.playModeDrawSound(player, data.job(), true);
+            if (bridge != null) {
+                bridge.pushImmediate(player, "");
+                bridge.pushNearbyPeersImmediate(player);
+            }
         }
     }
 
@@ -174,6 +179,7 @@ public final class CombatModeService {
                 motionBroadcaster.broadcastStop(player);
             }
         }
+        CombatSkillVfxEffects.playModeDrawSound(player, data.job(), targetMode == CombatMode.COMBAT);
         String msg = targetMode.display();
         player.sendActionBar(
                 Component.text(
@@ -181,6 +187,7 @@ public final class CombatModeService {
                         targetMode == CombatMode.COMBAT ? NamedTextColor.GOLD : NamedTextColor.GREEN));
         if (bridge != null) {
             bridge.pushImmediate(player, msg);
+            bridge.pushNearbyPeersImmediate(player);
         }
         return true;
     }
@@ -303,6 +310,7 @@ public final class CombatModeService {
                     .spawnParticle(Particle.END_ROD, player.getLocation().add(0, 1, 0), 16, 0.35, 0.4, 0.35, 0.05);
             player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8f, 1.8f);
             player.playSound(player.getLocation(), Sound.ITEM_TRIDENT_RETURN, 0.7f, 1.5f);
+            CombatSkillVfxEffects.playJustDodgeAudio(player);
             String msg = "ジャスト回避！ ソウル+15 / 次攻撃+" + Math.round(counterBonus) + "%";
             player.sendActionBar(Component.text(msg, NamedTextColor.GOLD));
             if (motionBroadcaster != null) {
@@ -377,12 +385,8 @@ public final class CombatModeService {
             String motionId = CombatMotionBroadcaster.motionIdForHeavy(data.job(), comboEnhanced);
             float speed = CombatMotionBroadcaster.speedForCastSpeed(castSpeed);
             int hitstopFrames =
-                    outcome.hitAny()
-                            ? (comboEnhanced
-                                    ? 9
-                                    : CombatMotionBroadcaster.hitstopFramesForSkill(
-                                            motionId, false))
-                            : 0;
+                    CombatMotionBroadcaster.hitstopFramesForHeavy(
+                            comboEnhanced, outcome.hitAny(), false);
             motionBroadcaster.broadcastPlay(player, motionId, speed, hitstopFrames);
         }
         if (bridge != null) {
