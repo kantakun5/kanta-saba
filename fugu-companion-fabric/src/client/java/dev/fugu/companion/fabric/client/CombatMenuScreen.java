@@ -3,6 +3,7 @@ package dev.fugu.companion.fabric.client;
 import dev.fugu.companion.client.combat.CombatClientSettings;
 import dev.fugu.companion.client.combat.CombatClientSettings.HintMode;
 import dev.fugu.companion.client.combat.CombatClientSettings.ShoulderSide;
+import dev.fugu.companion.client.combat.CombatClientSettings.VfxDensity;
 import dev.fugu.companion.client.combat.CombatHudLayout.HudPart;
 import dev.fugu.companion.client.combat.CombatHudLayout.HudPartConfig;
 import dev.fugu.companion.client.combat.CombatHudState;
@@ -41,6 +42,8 @@ public final class CombatMenuScreen extends Screen {
     private Button shoulderBtn;
     private Button hintModeBtn;
     private Button shoulderDistLabelBtn;
+    private Button vfxDensityBtn;
+    private Button virtualOffhandBtn;
     private Button hudLayoutBtn;
 
     private int previewX1;
@@ -97,10 +100,10 @@ public final class CombatMenuScreen extends Screen {
                                 .build());
 
         // Right pane top: Server GUI & utility actions
-        boolean compactHeight = height < 252;
-        int rowH = compactHeight ? 16 : 18;
-        int rowStep = compactHeight ? 17 : 19;
-        int sectionGap = compactHeight ? 18 : 20;
+        boolean compactHeight = height < 268;
+        int rowH = compactHeight ? 15 : 18;
+        int rowStep = compactHeight ? 16 : 19;
+        int sectionGap = compactHeight ? 19 : 21;
         int halfW = (rightW - 4) / 2;
         int ry = compactHeight ? 28 : contentTop;
         addRenderableWidget(
@@ -290,6 +293,26 @@ public final class CombatMenuScreen extends Screen {
                         .build());
         ry += rowStep;
 
+        vfxDensityBtn =
+                addRenderableWidget(
+                        Button.builder(vfxDensityLabel(), btn -> {
+                                    settings.cycleVfxDensity();
+                                    refreshDynamicLabels();
+                                })
+                                .bounds(rightX, ry, halfW, rowH)
+                                .tooltip(vfxDensityTooltip())
+                                .build());
+        virtualOffhandBtn =
+                addRenderableWidget(
+                        Button.builder(virtualOffhandLabel(), btn -> {
+                                    settings.toggleShowVirtualOffhand();
+                                    refreshDynamicLabels();
+                                })
+                                .bounds(rightX + halfW + 4, ry, halfW, rowH)
+                                .tooltip(virtualOffhandTooltip())
+                                .build());
+        ry += rowStep;
+
         hudLayoutBtn =
                 addRenderableWidget(
                         Button.builder(Component.literal("HUD配置・サイズ編集"), btn -> openHudLayoutEditor())
@@ -373,6 +396,7 @@ public final class CombatMenuScreen extends Screen {
 
         ItemStack weapon = resolvePreviewWeapon(snap, player);
         ItemStack previous = player.getInventory().setSelectedItem(weapon);
+        CombatMotionRuntime.setPreviewJobOverride(snap == null ? "" : snap.job());
         try {
             InventoryScreen.extractEntityInInventoryFollowsMouse(
                     graphics,
@@ -386,6 +410,7 @@ public final class CombatMenuScreen extends Screen {
                     lookY,
                     player);
         } finally {
+            CombatMotionRuntime.clearPreviewJobOverride();
             player.getInventory().setSelectedItem(previous);
         }
     }
@@ -613,6 +638,13 @@ public final class CombatMenuScreen extends Screen {
         if (shoulderDistLabelBtn != null) {
             shoulderDistLabelBtn.setMessage(shoulderDistLabel());
         }
+        if (vfxDensityBtn != null) {
+            vfxDensityBtn.setMessage(vfxDensityLabel());
+            vfxDensityBtn.setTooltip(vfxDensityTooltip());
+        }
+        if (virtualOffhandBtn != null) {
+            virtualOffhandBtn.setMessage(virtualOffhandLabel());
+        }
         if (hudLayoutBtn != null) {
             hudLayoutBtn.setTooltip(hudLayoutTooltip());
         }
@@ -656,6 +688,33 @@ public final class CombatMenuScreen extends Screen {
     private static Component shoulderDistLabel() {
         double dist = CombatClientSettings.get().shoulderDistance();
         return Component.literal(String.format(Locale.ROOT, "肩距離: %.1fm", dist));
+    }
+
+    private static Component vfxDensityLabel() {
+        VfxDensity density = CombatClientSettings.get().vfxDensity();
+        String text =
+                switch (density) {
+                    case CLEAN -> "見やすい";
+                    case FULL -> "フル";
+                    case LOW -> "控えめ";
+                };
+        return Component.literal("演出: " + text);
+    }
+
+    private static Tooltip vfxDensityTooltip() {
+        return Tooltip.create(
+                Component.literal(
+                        "見やすい: カメラ近接粒子を軽減しカットイン暗転を省略（推奨）\nフル: 全エフェクト・残像・カットイン演出を表示\n控えめ: 軌跡と軽量粒子のみ表示し視認性を最優先"));
+    }
+
+    private static Component virtualOffhandLabel() {
+        boolean on = CombatClientSettings.get().showVirtualOffhand();
+        return Component.literal("左手装備: " + (on ? "ON" : "OFF"));
+    }
+
+    private static Tooltip virtualOffhandTooltip() {
+        return Tooltip.create(
+                Component.literal("戦闘中かつ左手が空のとき職専用の仮想左手装備を表示（実アイテム所持時は実アイテム優先）"));
     }
 
     private static Tooltip hudLayoutTooltip() {

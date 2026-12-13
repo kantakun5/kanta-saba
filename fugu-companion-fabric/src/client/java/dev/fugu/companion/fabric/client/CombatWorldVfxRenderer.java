@@ -2,6 +2,8 @@ package dev.fugu.companion.fabric.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import dev.fugu.companion.client.combat.CombatClientSettings;
+import dev.fugu.companion.client.combat.CombatClientSettings.VfxDensity;
 import dev.fugu.companion.client.combat.motion.MotionTimeline.Vec3f;
 import dev.fugu.companion.client.combat.motion.MotionTimelineEvaluator.BonePose;
 import dev.fugu.companion.client.combat.motion.MotionTimelineEvaluator.EvaluatedFrame;
@@ -96,7 +98,14 @@ public final class CombatWorldVfxRenderer {
 
             Path gameDir = client.gameDirectory == null ? null : client.gameDirectory.toPath();
             FovClientSettings.ensureLoaded(gameDir);
+            CombatClientSettings.get().ensureLoaded(gameDir);
             boolean reduceMotion = FovClientSettings.reduceMotion();
+            VfxDensity density = CombatClientSettings.get().vfxDensity();
+            boolean allowDecals = density != VfxDensity.LOW;
+            boolean allowMeshes = density != VfxDensity.LOW;
+            boolean allowAfterimages = !reduceMotion && density == VfxDensity.FULL;
+            boolean allowHalos = density == VfxDensity.FULL;
+            boolean trailReduce = reduceMotion || density == VfxDensity.LOW;
             float partialTick = client.getDeltaTracker().getGameTimeDeltaPartialTick(false);
             UUID localId = client.player.getUUID();
             Vec3 localPos = client.player.getPosition(partialTick);
@@ -130,13 +139,15 @@ public final class CombatWorldVfxRenderer {
                     continue;
                 }
 
-                boolean decalsFull = bodyDecals.size() + glowDecals.size() >= MAX_FRAME_DECAL_QUADS;
+                boolean decalsFull =
+                        !allowDecals || bodyDecals.size() + glowDecals.size() >= MAX_FRAME_DECAL_QUADS;
                 boolean trailsFull = outerTrails.size() + coreTrails.size() >= MAX_FRAME_TRAIL_QUADS;
-                boolean meshesFull = bodyMeshes.size() + glowMeshes.size() >= MAX_FRAME_MESH_QUADS;
+                boolean meshesFull =
+                        !allowMeshes || bodyMeshes.size() + glowMeshes.size() >= MAX_FRAME_MESH_QUADS;
                 boolean particlesFull = particles.size() >= MAX_FRAME_PARTICLES;
                 boolean afterimagesFull =
-                        reduceMotion || afterimages.size() >= MAX_FRAME_AFTERIMAGES;
-                boolean halosFull = bloomHalos.size() >= MAX_FRAME_BLOOM_HALOS;
+                        !allowAfterimages || afterimages.size() >= MAX_FRAME_AFTERIMAGES;
+                boolean halosFull = !allowHalos || bloomHalos.size() >= MAX_FRAME_BLOOM_HALOS;
                 if (decalsFull
                         && trailsFull
                         && meshesFull
@@ -187,7 +198,7 @@ public final class CombatWorldVfxRenderer {
                                     pz,
                                     bodyYawDeg,
                                     targetPoints,
-                                    reduceMotion);
+                                    trailReduce);
                     for (TrailQuad q : actorTrails) {
                         if (outerTrails.size() + coreTrails.size() >= MAX_FRAME_TRAIL_QUADS) {
                             break;
@@ -212,6 +223,9 @@ public final class CombatWorldVfxRenderer {
                                     bodyYawDeg,
                                     targetPoints,
                                     reduceMotion);
+                    if (density == VfxDensity.CLEAN) {
+                        actorMeshes = PixelVfxMath.scaleMeshQuadsAlpha(actorMeshes, 0.78f);
+                    }
                     for (MeshQuad q : actorMeshes) {
                         if (bodyMeshes.size() + glowMeshes.size() >= MAX_FRAME_MESH_QUADS) {
                             break;
@@ -236,6 +250,13 @@ public final class CombatWorldVfxRenderer {
                                     bodyYawDeg,
                                     targetPoints,
                                     reduceMotion);
+                    actorParticles =
+                            PixelVfxMath.filterParticlesForDensity(
+                                    actorParticles,
+                                    density,
+                                    (float) camPos.x,
+                                    (float) camPos.y,
+                                    (float) camPos.z);
                     int remaining = MAX_FRAME_PARTICLES - particles.size();
                     if (actorParticles.size() <= remaining) {
                         particles.addAll(actorParticles);

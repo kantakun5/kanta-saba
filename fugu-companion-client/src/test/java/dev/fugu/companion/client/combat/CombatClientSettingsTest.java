@@ -33,6 +33,8 @@ class CombatClientSettingsTest {
         assertEquals(CombatClientSettings.HintMode.FULL, settings.hintMode());
         assertTrue(settings.autoSwitchPerspective());
         assertTrue(settings.showInventoryStatsOverlay());
+        assertEquals(CombatClientSettings.VfxDensity.CLEAN, settings.vfxDensity());
+        assertTrue(settings.showVirtualOffhand());
 
         settings.setLifeFov(30); // clamped to 50
         assertEquals(50, settings.lifeFov());
@@ -59,6 +61,11 @@ class CombatClientSettingsTest {
         settings.toggleRememberCombatPerspective();
         settings.setAutoSwitchPerspective(false);
         assertFalse(settings.toggleInventoryStatsOverlay());
+        assertEquals(CombatClientSettings.VfxDensity.FULL, settings.cycleVfxDensity());
+        assertEquals(CombatClientSettings.VfxDensity.LOW, settings.cycleVfxDensity());
+        assertEquals(CombatClientSettings.VfxDensity.CLEAN, settings.cycleVfxDensity());
+        settings.setVfxDensity(CombatClientSettings.VfxDensity.LOW);
+        assertFalse(settings.toggleShowVirtualOffhand());
 
         CombatClientSettings reloaded = new CombatClientSettings();
         reloaded.ensureLoaded(tempDir);
@@ -76,10 +83,16 @@ class CombatClientSettingsTest {
         assertFalse(reloaded.showInventoryStatsOverlay());
         assertTrue(reloaded.toggleInventoryStatsOverlay());
         assertTrue(reloaded.showInventoryStatsOverlay());
+        assertEquals(CombatClientSettings.VfxDensity.LOW, reloaded.vfxDensity());
+        assertFalse(reloaded.showVirtualOffhand());
+        assertTrue(reloaded.toggleShowVirtualOffhand());
+        reloaded.setVfxDensity(CombatClientSettings.VfxDensity.FULL);
 
         CombatClientSettings reloadedOn = new CombatClientSettings();
         reloadedOn.ensureLoaded(tempDir);
         assertTrue(reloadedOn.showInventoryStatsOverlay());
+        assertEquals(CombatClientSettings.VfxDensity.FULL, reloadedOn.vfxDensity());
+        assertTrue(reloadedOn.showVirtualOffhand());
     }
 
     @Test
@@ -87,7 +100,7 @@ class CombatClientSettingsTest {
         Path cfg = tempDir.resolve("combat.properties");
         Files.writeString(
                 cfg,
-                "lifeFov=abc\ncombatFov=10\nlastCombatPerspective=NOPE\nhintMode=BAD\nshoulderDistance=NaN\nshoulderOffset=bad\nshoulderHeight=Infinity\nshowInventoryStatsOverlay=not_bool\n",
+                "lifeFov=abc\ncombatFov=10\nlastCombatPerspective=NOPE\nhintMode=BAD\nvfxDensity=INVALID\nshowVirtualOffhand=maybe\nshoulderDistance=NaN\nshoulderOffset=bad\nshoulderHeight=Infinity\nshowInventoryStatsOverlay=not_bool\n",
                 StandardCharsets.UTF_8);
         CombatClientSettings settings = new CombatClientSettings();
         settings.loadFromFile(cfg);
@@ -100,5 +113,7 @@ class CombatClientSettingsTest {
         assertEquals(0.22, settings.shoulderHeight(), 1e-6);
         assertEquals("", settings.motionDir());
         assertTrue(settings.showInventoryStatsOverlay());
+        assertEquals(CombatClientSettings.VfxDensity.CLEAN, settings.vfxDensity());
+        assertTrue(settings.showVirtualOffhand());
     }
 }

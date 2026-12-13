@@ -94,6 +94,38 @@ public record MotionTimeline(
         return false;
     }
 
+    /**
+     * Returns {@code true} if any keyframe on the {@code leftWeapon} bone track carries a
+     * non-identity transform or {@code space="root"}, keeping off-hand virtual gear visible across
+     * start/recovery {@code [0,0,0]} keyframes without pop-in/out.
+     */
+    public boolean hasAnyLeftWeapon() {
+        List<BoneKeyframe> leftTrack = bones.get("leftWeapon");
+        if (leftTrack == null || leftTrack.isEmpty()) {
+            return false;
+        }
+        for (BoneKeyframe kf : leftTrack) {
+            if (SPACE_ROOT.equals(kf.space())) {
+                return true;
+            }
+            Vec3f p = kf.pos();
+            Vec3f r = kf.rot();
+            Vec3f s = kf.scale();
+            if (Math.abs(p.x()) > 1e-5f
+                    || Math.abs(p.y()) > 1e-5f
+                    || Math.abs(p.z()) > 1e-5f
+                    || Math.abs(r.x()) > 1e-5f
+                    || Math.abs(r.y()) > 1e-5f
+                    || Math.abs(r.z()) > 1e-5f
+                    || Math.abs(s.x() - 1.0f) > 1e-5f
+                    || Math.abs(s.y() - 1.0f) > 1e-5f
+                    || Math.abs(s.z() - 1.0f) > 1e-5f) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public record Vec3f(float x, float y, float z) {
         public static final Vec3f ZERO = new Vec3f(0f, 0f, 0f);
         public static final Vec3f ONE = new Vec3f(1f, 1f, 1f);

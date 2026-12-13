@@ -3,15 +3,20 @@ package dev.fugu.companion.fabric.client;
 import dev.fugu.companion.client.combat.CombatActorMotionCodec.ActorMotionPacket;
 import dev.fugu.companion.client.combat.CombatActorMotionCodec.TargetPoint;
 import dev.fugu.companion.client.combat.CombatClientSettings;
+import dev.fugu.companion.client.combat.CombatClientSettings.VfxDensity;
 import dev.fugu.companion.client.combat.motion.ActorMotionManager;
 import dev.fugu.companion.client.combat.motion.ActorMotionManager.ActorSample;
+import dev.fugu.companion.client.combat.motion.JobVisualProfile;
 import dev.fugu.companion.client.combat.motion.MotionTimeline;
 import dev.fugu.companion.client.combat.motion.MotionTimeline.CutinEvent;
 import dev.fugu.companion.client.combat.motion.MotionTimeline.Vec3f;
+import dev.fugu.companion.client.combat.motion.MotionTimelineEvaluator.BonePose;
 import dev.fugu.companion.client.combat.motion.MotionTimelineEvaluator.CameraSample;
 import dev.fugu.companion.client.combat.motion.MotionTimelineEvaluator.EvaluatedFrame;
 import dev.fugu.companion.client.combat.motion.PixelVfxMath;
 import dev.fugu.companion.client.combat.motion.PixelVfxMath.ImpactFlash;
+import dev.fugu.companion.client.combat.motion.RigPoseMapper;
+import dev.fugu.companion.client.combat.motion.RigPoseMapper.WeaponTransform;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -21,8 +26,10 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.world.entity.Pose;
 
@@ -33,19 +40,61 @@ import net.minecraft.world.entity.Pose;
 public final class CombatMotionRuntime {
     public static final RenderStateDataKey<ActorRenderPose> RENDER_POSE_KEY =
             RenderStateDataKey.create(() -> "fugu:actor_motion_pose");
+    public static final RenderStateDataKey<JobVisualRenderState> JOB_VISUAL_KEY =
+            RenderStateDataKey.create(() -> "fugu:job_visual_state");
+
+    private static final ThreadLocal<String> PREVIEW_JOB_OVERRIDE = new ThreadLocal<>();
 
     private static final CombatMotionRuntime INSTANCE =
             new CombatMotionRuntime(
                     new ActorMotionManager(),
                     CombatStudioController.get().engine(),
-                    FovClientSettings::reduceMotion);
+                    FovClientSettings::reduceMotion,
+                    () -> CombatClientSettings.get().vfxDensity());
 
     public record ActorRenderPose(
             EvaluatedFrame frame,
             float blendWeight,
             boolean inHitstop,
             float hitstopJitterX,
-            float bodyYawDeg) {}
+            float bodyYawDeg,
+            boolean idleStance,
+            String jobId,
+            float legBlendWeight) {
+        public ActorRenderPose {
+            jobId = jobId == null ? "" : jobId;
+        }
+
+        public ActorRenderPose(
+                EvaluatedFrame frame,
+                float blendWeight,
+                boolean inHitstop,
+                float hitstopJitterX,
+                float bodyYawDeg) {
+            this(frame, blendWeight, inHitstop, hitstopJitterX, bodyYawDeg, false, "", blendWeight);
+        }
+
+        public ActorRenderPose(
+                EvaluatedFrame frame,
+                float blendWeight,
+                boolean inHitstop,
+                float hitstopJitterX,
+                float bodyYawDeg,
+                boolean idleStance,
+                String jobId) {
+            this(frame, blendWeight, inHitstop, hitstopJitterX, bodyYawDeg, idleStance, jobId, blendWeight);
+        }
+    }
+
+    public record JobVisualRenderState(
+            String jobId,
+            boolean combatVisualActive,
+            boolean virtualOffhandActive,
+            boolean idleStance) {
+        public JobVisualRenderState {
+            jobId = jobId == null ? "" : jobId;
+        }
+    }
 
     public record CutinCameraSample(
             CutinEvent event, double currentFrame, float progress, float blendWeight) {}
@@ -76,6 +125,7 @@ public final class CombatMotionRuntime {
     private final ActorMotionManager actors;
     private final CombatStudioEngine studioEngine;
     private final BooleanSupplier reduceMotionSupplier;
+    private final Supplier<VfxDensity> vfxDensitySupplier;
 
     private final AtomicLong receivedActorPacketCount = new AtomicLong();
     private final AtomicLong hitstopTriggerCount = new AtomicLong();
@@ -85,6 +135,8 @@ public final class CombatMotionRuntime {
     private final AtomicLong particlesSubmitted = new AtomicLong();
     private volatile float lastRightArmXRot;
     private volatile float lastFirstPersonWeaponRot;
+    private volatile ActorRenderPose lastLocalRenderPose;
+    private volatile JobVisualRenderState lastLocalJobVisualState;
 
     CombatMotionRuntime(ActorMotionManager actors, CombatStudioEngine studioEngine) {
         this(actors, studioEngine, FovClientSettings::reduceMotion);
@@ -94,10 +146,38 @@ public final class CombatMotionRuntime {
             ActorMotionManager actors,
             CombatStudioEngine studioEngine,
             BooleanSupplier reduceMotionSupplier) {
+        this(actors, studioEngine, reduceMotionSupplier, () -> VfxDensity.FULL);
+    }
+
+    public CombatMotionRuntime(
+            ActorMotionManager actors,
+            CombatStudioEngine studioEngine,
+            BooleanSupplier reduceMotionSupplier,
+            Supplier<VfxDensity> vfxDensitySupplier) {
         this.actors = Objects.requireNonNull(actors, "actors");
         this.studioEngine = Objects.requireNonNull(studioEngine, "studioEngine");
         this.reduceMotionSupplier =
                 Objects.requireNonNull(reduceMotionSupplier, "reduceMotionSupplier");
+        this.vfxDensitySupplier =
+                Objects.requireNonNull(vfxDensitySupplier, "vfxDensitySupplier");
+    }
+
+    public static void setPreviewJobOverride(String jobId) {
+        String norm = JobVisualProfile.normalizeJobId(jobId);
+        if (norm.isEmpty()) {
+            PREVIEW_JOB_OVERRIDE.remove();
+        } else {
+            PREVIEW_JOB_OVERRIDE.set(norm);
+        }
+    }
+
+    public static void clearPreviewJobOverride() {
+        PREVIEW_JOB_OVERRIDE.remove();
+    }
+
+    public static String previewJobOverride() {
+        String v = PREVIEW_JOB_OVERRIDE.get();
+        return v == null ? "" : v;
     }
 
     public static CombatMotionRuntime get() {
@@ -107,12 +187,62 @@ public final class CombatMotionRuntime {
     public static boolean isNormalStandingPose(AvatarRenderState state) {
         return state != null
                 && !state.isSpectator
+                && !state.isPassenger
                 && !state.isVisuallySwimming
                 && state.swimAmount <= 0f
                 && !state.isFallFlying
                 && !state.hasPose(Pose.SLEEPING)
                 && state.deathTime <= 0f
                 && !state.isAutoSpinAttack;
+    }
+
+    /** Returns true when a vanilla arm pose represents an active item/combat hold that must not be overwritten. */
+    public static boolean isCombatVisualActive(
+            boolean localInCombat,
+            boolean hasActivePose,
+            boolean busyWithForgeOrPet,
+            boolean busyWithAction) {
+        return hasActivePose || (localInCombat && !busyWithForgeOrPet && !busyWithAction);
+    }
+
+    public static boolean isVanillaBusyArmPose(HumanoidModel.ArmPose armPose) {
+        if (armPose == null) {
+            return false;
+        }
+        return switch (armPose) {
+            case BOW_AND_ARROW,
+                    CROSSBOW_HOLD,
+                    CROSSBOW_CHARGE,
+                    BLOCK,
+                    SPYGLASS,
+                    TOOT_HORN,
+                    BRUSH,
+                    THROW_TRIDENT -> true;
+            default -> false;
+        };
+    }
+
+    /**
+     * Resolves third-person weapon transform for either main hand or virtual off-hand.
+     * Real off-hand items ({@code virtualOffhandActive == false}) always return {@code null} so
+     * vanilla shields, torches, food, totems, and maps stay glued to the player's hand.
+     */
+    public static WeaponTransform resolveWeaponTransform(
+            ActorRenderPose pose,
+            boolean isMainHand,
+            JobVisualRenderState jobVisual,
+            boolean reduceMotion) {
+        if (pose == null || pose.frame() == null || pose.blendWeight() <= 0.0f) {
+            return null;
+        }
+        if (!isMainHand && (jobVisual == null || !jobVisual.virtualOffhandActive())) {
+            return null;
+        }
+        BonePose raw = pose.frame().bone(isMainHand ? "weapon" : "leftWeapon");
+        if (!isMainHand && !CombatRigV2Math.isWeaponBoneActive(raw)) {
+            return null;
+        }
+        return RigPoseMapper.toWeaponTransform(raw, pose.blendWeight(), reduceMotion);
     }
 
     public ActorMotionManager actors() {
@@ -183,7 +313,9 @@ public final class CombatMotionRuntime {
         if (actorId.equals(localPlayerId) && studioEngine.isActive()) {
             EvaluatedFrame studioFrame = studioEngine.evaluatedFrame();
             if (studioFrame != null) {
-                return new ActorRenderPose(studioFrame, 1.0f, false, 0.0f, bodyYawDeg);
+                String jobId = resolveClipJobId(studioEngine.activeClip());
+                return new ActorRenderPose(
+                        studioFrame, 1.0f, false, 0.0f, bodyYawDeg, false, jobId);
             }
         }
         Optional<ActorSample> sample = actors.sample(actorId);
@@ -191,8 +323,26 @@ public final class CombatMotionRuntime {
             return null;
         }
         ActorSample s = sample.get();
+        String jobId = resolveClipJobId(s.clip());
         return new ActorRenderPose(
-                s.frame(), s.blendWeight(), s.inHitstop(), s.hitstopJitterX(), bodyYawDeg);
+                s.frame(),
+                s.blendWeight(),
+                s.inHitstop(),
+                s.hitstopJitterX(),
+                bodyYawDeg,
+                false,
+                jobId);
+    }
+
+    private static String resolveClipJobId(MotionTimeline clip) {
+        if (clip == null) {
+            return "";
+        }
+        String byJob = JobVisualProfile.normalizeJobId(clip.job());
+        if (!byJob.isEmpty()) {
+            return byJob;
+        }
+        return JobVisualProfile.normalizeJobId(clip.id());
     }
 
     public WorldVfxSample sampleWorldVfx(UUID actorId, UUID localPlayerId) {
@@ -333,14 +483,25 @@ public final class CombatMotionRuntime {
 
     public ImpactFlash localImpactFlash(Minecraft client) {
         if (client != null && client.gameDirectory != null) {
-            FovClientSettings.ensureLoaded(client.gameDirectory.toPath());
+            Path gameDir = client.gameDirectory.toPath();
+            FovClientSettings.ensureLoaded(gameDir);
+            CombatClientSettings.get().ensureLoaded(gameDir);
         }
         return localImpactFlash(localPlayerId(client));
     }
 
+    /**
+     * Dramatic camera effects (Dutch roll, cut-in framing, camera shake, impact flash) are
+     * suppressed whenever {@code reduceMotion} is enabled or {@code vfxDensity != FULL}.
+     */
+    public static boolean shouldSuppressDramaticCamera(
+            boolean reduceMotion, VfxDensity density) {
+        return reduceMotion || density != VfxDensity.FULL;
+    }
+
     public ImpactFlash localImpactFlash(UUID localPlayerId) {
-        boolean reduceMotion = reduceMotionSupplier.getAsBoolean();
-        if (reduceMotion) {
+        if (shouldSuppressDramaticCamera(
+                reduceMotionSupplier.getAsBoolean(), vfxDensitySupplier.get())) {
             return ImpactFlash.NONE;
         }
         if (studioEngine.isActive()) {
@@ -394,6 +555,22 @@ public final class CombatMotionRuntime {
         particlesSubmitted.set(0L);
         lastRightArmXRot = 0f;
         lastFirstPersonWeaponRot = 0f;
+        lastLocalRenderPose = null;
+        lastLocalJobVisualState = null;
+    }
+
+    public void recordLocalVisualDiagnostic(
+            ActorRenderPose pose, JobVisualRenderState jobVisualState) {
+        this.lastLocalRenderPose = pose;
+        this.lastLocalJobVisualState = jobVisualState;
+    }
+
+    public ActorRenderPose lastLocalRenderPose() {
+        return lastLocalRenderPose;
+    }
+
+    public JobVisualRenderState lastLocalJobVisualState() {
+        return lastLocalJobVisualState;
     }
 
     public void recordSkeletalApply(float rightArmXRot) {

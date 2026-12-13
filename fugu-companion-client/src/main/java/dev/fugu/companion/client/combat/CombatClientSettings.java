@@ -46,6 +46,12 @@ public final class CombatClientSettings {
         OFF
     }
 
+    public enum VfxDensity {
+        CLEAN,
+        FULL,
+        LOW
+    }
+
     private int lifeFov = DEFAULT_LIFE_FOV;
     private int combatFov = DEFAULT_COMBAT_FOV;
     private boolean rememberCombatPerspective = true;
@@ -58,6 +64,8 @@ public final class CombatClientSettings {
     private HintMode hintMode = HintMode.FULL;
     private boolean autoSwitchPerspective = true;
     private boolean showInventoryStatsOverlay = true;
+    private VfxDensity vfxDensity = VfxDensity.CLEAN;
+    private boolean showVirtualOffhand = true;
     private JukeboxHudStyle jukeboxHudStyle = JukeboxHudStyle.STONE_FULL;
     private boolean jukeboxHudShowCover = true;
     private boolean jukeboxHudShowVisualizer = true;
@@ -134,6 +142,8 @@ public final class CombatClientSettings {
                     parseBoolean(p.getProperty("autoSwitchPerspective"), true);
             showInventoryStatsOverlay =
                     parseBoolean(p.getProperty("showInventoryStatsOverlay"), true);
+            vfxDensity = parseEnum(p.getProperty("vfxDensity"), VfxDensity.class, VfxDensity.CLEAN);
+            showVirtualOffhand = parseBoolean(p.getProperty("showVirtualOffhand"), true);
             jukeboxHudStyle = JukeboxHudStyle.fromKey(p.getProperty("jukeboxHudStyle"));
             jukeboxHudShowCover = parseBoolean(p.getProperty("jukeboxHudShowCover"), true);
             jukeboxHudShowVisualizer = parseBoolean(p.getProperty("jukeboxHudShowVisualizer"), true);
@@ -192,6 +202,14 @@ public final class CombatClientSettings {
 
     public synchronized boolean showInventoryStatsOverlay() {
         return showInventoryStatsOverlay;
+    }
+
+    public synchronized VfxDensity vfxDensity() {
+        return vfxDensity;
+    }
+
+    public synchronized boolean showVirtualOffhand() {
+        return showVirtualOffhand;
     }
 
     public synchronized void setLifeFov(int value) {
@@ -327,6 +345,37 @@ public final class CombatClientSettings {
         this.showInventoryStatsOverlay = !this.showInventoryStatsOverlay;
         save();
         return this.showInventoryStatsOverlay;
+    }
+
+    public synchronized void setVfxDensity(VfxDensity value) {
+        if (value != null && this.vfxDensity != value) {
+            this.vfxDensity = value;
+            save();
+        }
+    }
+
+    public synchronized VfxDensity cycleVfxDensity() {
+        this.vfxDensity =
+                switch (this.vfxDensity) {
+                    case CLEAN -> VfxDensity.FULL;
+                    case FULL -> VfxDensity.LOW;
+                    case LOW -> VfxDensity.CLEAN;
+                };
+        save();
+        return this.vfxDensity;
+    }
+
+    public synchronized void setShowVirtualOffhand(boolean value) {
+        if (this.showVirtualOffhand != value) {
+            this.showVirtualOffhand = value;
+            save();
+        }
+    }
+
+    public synchronized boolean toggleShowVirtualOffhand() {
+        this.showVirtualOffhand = !this.showVirtualOffhand;
+        save();
+        return this.showVirtualOffhand;
     }
 
     public synchronized HudPartConfig hudLayout(HudPart part) {
@@ -587,7 +636,9 @@ public final class CombatClientSettings {
                 .append("motionDir=").append(escapePropertyValue(motionDir)).append('\n')
                 .append("hintMode=").append(hintMode.name()).append('\n')
                 .append("autoSwitchPerspective=").append(autoSwitchPerspective).append('\n')
-                .append("showInventoryStatsOverlay=").append(showInventoryStatsOverlay).append('\n');
+                .append("showInventoryStatsOverlay=").append(showInventoryStatsOverlay).append('\n')
+                .append("vfxDensity=").append(vfxDensity.name()).append('\n')
+                .append("showVirtualOffhand=").append(showVirtualOffhand).append('\n');
         body.append("jukeboxHudStyle=").append(jukeboxHudStyle.key()).append('\n')
                 .append("jukeboxHudShowCover=").append(jukeboxHudShowCover).append('\n')
                 .append("jukeboxHudShowVisualizer=").append(jukeboxHudShowVisualizer).append('\n')

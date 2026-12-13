@@ -1,6 +1,7 @@
 package dev.fugu.companion.client.combat.motion;
 
 import dev.fugu.companion.client.combat.CombatActorMotionCodec;
+import dev.fugu.companion.client.combat.CombatClientSettings.VfxDensity;
 import dev.fugu.companion.client.combat.motion.MotionTimeline.CutinEvent;
 import dev.fugu.companion.client.combat.motion.MotionTimeline.HitboxEvent;
 import dev.fugu.companion.client.combat.motion.MotionTimeline.ParticleEvent;
@@ -57,7 +58,106 @@ public final class PixelVfxMath {
     private static final int REDUCED_RAIN_BAR_SEGMENTS = 3;
     private static final Vec3f DEFAULT_UP_DIR = new Vec3f(0f, 1f, 0f);
 
+    private static final double CAM_CULL_DIST = 1.10;
+    private static final double CAM_FADE_END_DIST = 2.30;
+    private static final double CAM_MIN_ATTEN = 0.18;
+
     private PixelVfxMath() {}
+
+    /**
+     * Deterministically filters and camera-front-attenuates particles for the configured
+     * {@link VfxDensity}.
+     */
+    public static List<ParticleSprite> filterParticlesForDensity(
+            List<ParticleSprite> particles,
+            VfxDensity density,
+            float camX,
+            float camY,
+            float camZ) {
+        if (particles == null || particles.isEmpty()) {
+            return List.of();
+        }
+        if (density == null || density == VfxDensity.FULL) {
+            return particles;
+        }
+        boolean finiteCam =
+                Float.isFinite(camX) && Float.isFinite(camY) && Float.isFinite(camZ);
+        double cullSq = CAM_CULL_DIST * CAM_CULL_DIST;
+        double fadeEndSq = CAM_FADE_END_DIST * CAM_FADE_END_DIST;
+        List<ParticleSprite> out = new ArrayList<>(particles.size());
+        for (int i = 0; i < particles.size(); i++) {
+            boolean keep =
+                    density == VfxDensity.LOW
+                            ? (i % 5 == 0)
+                            : ((i * 9) % 20 < 9);
+            if (!keep) {
+                continue;
+            }
+            ParticleSprite p = particles.get(i);
+            if (p == null) {
+                continue;
+            }
+            if (!finiteCam) {
+                out.add(p);
+                continue;
+            }
+            double dx = p.worldPos().x() - camX;
+            double dy = p.worldPos().y() - camY;
+            double dz = p.worldPos().z() - camZ;
+            double distSq = dx * dx + dy * dy + dz * dz;
+            if (distSq < cullSq) {
+                continue;
+            }
+            if (distSq < fadeEndSq) {
+                double dist = Math.sqrt(distSq);
+                double t = (dist - CAM_CULL_DIST) / (CAM_FADE_END_DIST - CAM_CULL_DIST);
+                double atten = CAM_MIN_ATTEN + (1.0 - CAM_MIN_ATTEN) * clamp(t, 0.0, 1.0);
+                int oldAlpha = (p.argb() >>> 24) & 0xFF;
+                int newAlpha = Math.max(0, Math.min(255, (int) Math.round(oldAlpha * atten)));
+                if (newAlpha <= 0) {
+                    continue;
+                }
+                int newArgb = (newAlpha << 24) | (p.argb() & 0x00FFFFFF);
+                out.add(
+                        new ParticleSprite(
+                                p.worldPos(),
+                                p.size(),
+                                p.rotRad(),
+                                newArgb,
+                                p.atlasIndex(),
+                                p.stretch(),
+                                p.velDir()));
+            } else {
+                out.add(p);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Scales the ARGB alpha channel of every {@link MeshQuad} by {@code alphaScale} (clamped to
+     * {@code [0, 1]}) so volumetric meshes stay crisp without obscuring the character.
+     */
+    public static List<MeshQuad> scaleMeshQuadsAlpha(List<MeshQuad> quads, float alphaScale) {
+        if (quads == null || quads.isEmpty()) {
+            return List.of();
+        }
+        float scale = Float.isFinite(alphaScale) ? Math.max(0.0f, Math.min(1.0f, alphaScale)) : 1.0f;
+        if (Math.abs(scale - 1.0f) <= 1.0e-4f) {
+            return quads;
+        }
+        List<MeshQuad> out = new ArrayList<>(quads.size());
+        for (MeshQuad q : quads) {
+            if (q == null) {
+                continue;
+            }
+            int oldAlpha = (q.argb() >>> 24) & 0xFF;
+            int newAlpha = Math.max(0, Math.min(255, Math.round(oldAlpha * scale)));
+            int newArgb = (newAlpha << 24) | (q.argb() & 0x00FFFFFF);
+            out.add(new MeshQuad(q.v0(), q.v1(), q.v2(), q.v3(), newArgb, q.additive()));
+        }
+        return out;
+    }
 
     /** Four horizontal texture bands in {@code trail_atlas.png} (128x128, 4x 128x32). */
     public enum TrailTextureBand {
@@ -4038,7 +4138,8 @@ public final class PixelVfxMath {
                 raw.camera(),
                 raw.hasCameraEffect(),
                 raw.activeCutins(),
-                raw.clipHasRootPos());
+                raw.clipHasRootPos(),
+                raw.clipHasLeftWeapon());
     }
 
     private static BonePose dampenAfterimageBone(BonePose bone, float rotScale, float posScale) {

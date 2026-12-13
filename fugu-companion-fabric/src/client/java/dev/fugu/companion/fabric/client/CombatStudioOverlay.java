@@ -1,8 +1,11 @@
 package dev.fugu.companion.fabric.client;
 
+import dev.fugu.companion.client.combat.CombatClientSettings;
+import dev.fugu.companion.client.combat.CombatClientSettings.VfxDensity;
 import dev.fugu.companion.client.combat.motion.MotionTimeline;
 import dev.fugu.companion.client.combat.motion.MotionTimeline.CutinEvent;
 import dev.fugu.companion.client.combat.motion.PixelVfxMath;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
@@ -66,7 +69,12 @@ public final class CombatStudioOverlay {
     }
 
     public static boolean shouldHideOtherHud(boolean hasOpenScreen, CutinEvent activeCutin) {
-        return !hasOpenScreen && activeCutin != null;
+        return shouldHideOtherHud(hasOpenScreen, activeCutin, VfxDensity.FULL);
+    }
+
+    public static boolean shouldHideOtherHud(
+            boolean hasOpenScreen, CutinEvent activeCutin, VfxDensity density) {
+        return !hasOpenScreen && activeCutin != null && density == VfxDensity.FULL;
     }
 
     public static boolean isCutinHidingOtherHud() {
@@ -74,9 +82,12 @@ public final class CombatStudioOverlay {
         if (client == null || client.gui == null) {
             return false;
         }
+        CombatClientSettings settings = CombatClientSettings.get();
+        settings.ensureLoaded(client.gameDirectory == null ? null : client.gameDirectory.toPath());
         return shouldHideOtherHud(
                 client.gui.screen() != null,
-                CombatMotionRuntime.get().localActiveCutin(client));
+                CombatMotionRuntime.get().localActiveCutin(client),
+                settings.vfxDensity());
     }
 
     private static final float[] IMPACT_VIGNETTE_STEP_WEIGHTS = {1.0f, 0.55f, 0.24f};
@@ -84,10 +95,20 @@ public final class CombatStudioOverlay {
     private static void extractRenderState(GuiGraphicsExtractor graphics, DeltaTracker tickCounter) {
         try {
             Minecraft client = Minecraft.getInstance();
+            Path gameDir =
+                    (client == null || client.gameDirectory == null)
+                            ? null
+                            : client.gameDirectory.toPath();
+            CombatClientSettings settings = CombatClientSettings.get();
+            settings.ensureLoaded(gameDir);
+            VfxDensity density = settings.vfxDensity();
             CombatStudioController ctrl = CombatStudioController.get();
             CombatMotionRuntime runtime = CombatMotionRuntime.get();
-            CutinEvent cutin = runtime.localActiveCutin(client);
-            PixelVfxMath.ImpactFlash flash = runtime.localImpactFlash(client);
+            CutinEvent cutin = density == VfxDensity.LOW ? null : runtime.localActiveCutin(client);
+            PixelVfxMath.ImpactFlash flash =
+                    density == VfxDensity.FULL
+                            ? runtime.localImpactFlash(client)
+                            : PixelVfxMath.ImpactFlash.NONE;
             boolean showFlash = flash != null && flash.alpha() > 0.005f;
             boolean showBadge = ctrl.isStudioMode() || ctrl.isPlaying();
             if (cutin == null && !showBadge && !showFlash) {
@@ -102,15 +123,15 @@ public final class CombatStudioOverlay {
 
             boolean reduceMotion = false;
             if (cutin != null || showFlash) {
-                FovClientSettings.ensureLoaded(
-                        client.gameDirectory == null ? null : client.gameDirectory.toPath());
+                FovClientSettings.ensureLoaded(gameDir);
                 reduceMotion = FovClientSettings.reduceMotion();
             }
             if (showFlash) {
                 renderImpactFlash(graphics, flash, sw, sh, reduceMotion);
             }
             if (cutin != null) {
-                renderCutin(graphics, font, cutin, sw, sh, reduceMotion);
+                boolean compactBannerOnly = reduceMotion || density != VfxDensity.FULL;
+                renderCutin(graphics, font, cutin, sw, sh, compactBannerOnly);
             }
             if (showBadge) {
                 renderStudioBadge(graphics, font, ctrl, sw);

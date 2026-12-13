@@ -1,20 +1,32 @@
 package dev.fugu.companion.fabric.client.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import dev.fugu.companion.client.combat.CombatClientSettings;
+import dev.fugu.companion.client.combat.CombatHudState;
+import dev.fugu.companion.client.combat.CombatStateSnapshot;
+import dev.fugu.companion.client.combat.motion.JobVisualProfile;
+import dev.fugu.companion.client.combat.motion.MotionTimelineEvaluator.EvaluatedFrame;
 import dev.fugu.companion.client.combat.motion.RigPoseMapper;
 import dev.fugu.companion.client.combat.motion.RigPoseMapper.RootTransform;
+import dev.fugu.companion.client.pet.PetBackAccessorySnapshot;
 import dev.fugu.companion.client.pet.PetBackAccessorySnapshot.BackEntry;
 import dev.fugu.companion.client.pet.PetBackAccessoryState;
 import dev.fugu.companion.fabric.client.CombatMotionRuntime;
 import dev.fugu.companion.fabric.client.CombatMotionRuntime.ActorRenderPose;
+import dev.fugu.companion.fabric.client.CombatMotionRuntime.JobVisualRenderState;
 import dev.fugu.companion.fabric.client.CombatRigV2Math;
 import dev.fugu.companion.fabric.client.FovClientSettings;
+import dev.fugu.companion.fabric.client.JobOffhandItems;
 import dev.fugu.companion.fabric.client.PetBackAccessoryLayer;
+import dev.fugu.companion.fabric.client.PetEmoteRuntime;
 import dev.fugu.companion.fabric.client.SplitLimbRig;
+import dev.fugu.companion.fabric.client.forge.ForgeWorldMotionRuntime;
+import java.nio.file.Path;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.ClientAvatarEntity;
+import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -22,11 +34,16 @@ import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.entity.player.AvatarRenderer;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Avatar;
+import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.item.ItemStack;
 import org.joml.Vector3f;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -51,16 +68,145 @@ public abstract class AvatarRendererMixin<AvatarlikeEntity extends Avatar & Clie
             at = @At("TAIL"))
     private void fugu$extractActorMotionPose(
             Avatar entity, AvatarRenderState state, float partialTick, CallbackInfo ci) {
-        if (!CombatMotionRuntime.isNormalStandingPose(state)) {
+        if (entity == null || !CombatMotionRuntime.isNormalStandingPose(state)) {
             state.setData(CombatMotionRuntime.RENDER_POSE_KEY, null);
+            state.setData(CombatMotionRuntime.JOB_VISUAL_KEY, null);
+            Minecraft mc = Minecraft.getInstance();
+            if (entity != null && mc != null && mc.player != null && mc.player.getUUID().equals(entity.getUUID())) {
+                CombatMotionRuntime.get().recordLocalVisualDiagnostic(null, null);
+            }
             return;
         }
         Minecraft client = Minecraft.getInstance();
+        Path gameDir =
+                (client == null || client.gameDirectory == null)
+                        ? null
+                        : client.gameDirectory.toPath();
+        FovClientSettings.ensureLoaded(gameDir);
+        CombatClientSettings.get().ensureLoaded(gameDir);
+
         UUID localId = (client != null && client.player != null) ? client.player.getUUID() : null;
+        boolean isLocalPlayer = localId != null && localId.equals(entity.getUUID());
+        String previewJob = isLocalPlayer ? CombatMotionRuntime.previewJobOverride() : "";
+        boolean hasPreviewOverride = !previewJob.isEmpty();
+        boolean localInCombat =
+                isLocalPlayer && (CombatHudState.get().isCombatMode() || hasPreviewOverride);
+
         float bodyYawDeg = Mth.rotLerp(partialTick, entity.yBodyRotO, entity.yBodyRot);
-        ActorRenderPose pose =
+        ActorRenderPose activePose =
                 CombatMotionRuntime.get().sampleForActor(entity.getUUID(), localId, bodyYawDeg);
-        state.setData(CombatMotionRuntime.RENDER_POSE_KEY, pose);
+
+        boolean forgeActive = ForgeWorldMotionRuntime.sampleForActor(entity.getUUID()) != null;
+        boolean petEmoteActive = PetEmoteRuntime.samplePlayerPose(entity.getUUID()) != null;
+        boolean petCarryActive = false;
+        Optional<BackEntry> backOpt = PetBackAccessoryState.get().entryForPlayer(entity.getUUID());
+        if (backOpt.isPresent()
+                && PetBackAccessorySnapshot.isFrontCradle(backOpt.get().carrierStyle())
+                && !entity.isFallFlying()) {
+            boolean armsBusy =
+                    entity.isUsingItem()
+                            || entity.getAttackAnim(partialTick) > 0.001f
+                            || entity.isAutoSpinAttack();
+            petCarryActive = !armsBusy;
+        }
+        boolean busyWithForgeOrPet = forgeActive || petEmoteActive || petCarryActive;
+        boolean busyWithAction =
+                !hasPreviewOverride
+                        && (state.isPassenger
+                                || entity.isPassenger()
+                                || entity.isUsingItem()
+                                || entity.getAttackAnim(partialTick) > 0.001f
+                                || entity.onClimbable()
+                                || fugu$isVanillaBusyArmPose(state.rightArmPose)
+                                || fugu$isVanillaBusyArmPose(state.leftArmPose));
+
+        String rawJob = "";
+        if (activePose != null && !activePose.jobId().isEmpty()) {
+            rawJob = activePose.jobId();
+        } else if (hasPreviewOverride) {
+            rawJob = previewJob;
+        } else if (isLocalPlayer) {
+            rawJob = CombatHudState.get().snapshot().map(CombatStateSnapshot::job).orElse("");
+        }
+        String jobId = JobVisualProfile.normalizeJobId(rawJob);
+
+        ActorRenderPose effectivePose = activePose;
+        if (effectivePose == null
+                && localInCombat
+                && !jobId.isEmpty()
+                && !busyWithForgeOrPet
+                && !busyWithAction) {
+            float timeSec = (entity.tickCount + partialTick) / 20.0f;
+            float walkSpeed = hasPreviewOverride ? 0.0f : entity.walkAnimation.speed(partialTick);
+            boolean sneaking = !hasPreviewOverride && entity.isCrouching();
+            float stand = JobVisualProfile.standFactor(walkSpeed);
+            EvaluatedFrame idleFrame =
+                    JobVisualProfile.evaluateCombatIdleStance(
+                            jobId, timeSec, walkSpeed, sneaking, FovClientSettings.reduceMotion());
+            if (idleFrame != null) {
+                effectivePose =
+                        new ActorRenderPose(
+                                idleFrame, 1.0f, false, 0.0f, bodyYawDeg, true, jobId, stand);
+            }
+        }
+        state.setData(CombatMotionRuntime.RENDER_POSE_KEY, effectivePose);
+
+        boolean combatVisualActive =
+                CombatMotionRuntime.isCombatVisualActive(
+                        localInCombat, activePose != null, busyWithForgeOrPet, busyWithAction);
+        boolean virtualOffhandActive = false;
+        if (CombatClientSettings.get().showVirtualOffhand()
+                && !jobId.isEmpty()
+                && !busyWithForgeOrPet
+                && !busyWithAction
+                && combatVisualActive) {
+            HumanoidArm offArm =
+                    (state.mainArm != null ? state.mainArm : HumanoidArm.RIGHT).getOpposite();
+            ItemStackRenderState offItemState =
+                    offArm == HumanoidArm.LEFT ? state.leftHandItemState : state.rightHandItemState;
+            ItemStack offItemStack =
+                    offArm == HumanoidArm.LEFT ? state.leftHandItemStack : state.rightHandItemStack;
+            if (offItemState != null
+                    && offItemState.isEmpty()
+                    && (offItemStack == null || offItemStack.isEmpty())) {
+                boolean hasActiveLeftBone =
+                        effectivePose != null
+                                && effectivePose.frame() != null
+                                && (effectivePose.frame().clipHasLeftWeapon()
+                                        || CombatRigV2Math.isWeaponBoneActive(
+                                                effectivePose.frame().bone("leftWeapon")));
+                boolean inCombatIdle = effectivePose != null && effectivePose.idleStance();
+                if (JobVisualProfile.shouldShowVirtualOffhand(
+                        jobId, hasActiveLeftBone, inCombatIdle)) {
+                    ItemStack virtualStack =
+                            JobOffhandItems.resolveStack(jobId, state.getMainHandItemStack());
+                    if (!virtualStack.isEmpty() && client != null) {
+                        ItemDisplayContext ctx =
+                                offArm == HumanoidArm.LEFT
+                                        ? ItemDisplayContext.THIRD_PERSON_LEFT_HAND
+                                        : ItemDisplayContext.THIRD_PERSON_RIGHT_HAND;
+                        client.getItemModelResolver()
+                                .updateForLiving(offItemState, virtualStack, ctx, entity);
+                        virtualOffhandActive = !offItemState.isEmpty();
+                    }
+                }
+            }
+        }
+        JobVisualRenderState jobVisualState =
+                new JobVisualRenderState(
+                        jobId,
+                        combatVisualActive,
+                        virtualOffhandActive,
+                        effectivePose != null && effectivePose.idleStance());
+        state.setData(CombatMotionRuntime.JOB_VISUAL_KEY, jobVisualState);
+        if (isLocalPlayer) {
+            CombatMotionRuntime.get().recordLocalVisualDiagnostic(effectivePose, jobVisualState);
+        }
+    }
+
+    @Unique
+    private static boolean fugu$isVanillaBusyArmPose(HumanoidModel.ArmPose armPose) {
+        return CombatMotionRuntime.isVanillaBusyArmPose(armPose);
     }
 
     @Inject(

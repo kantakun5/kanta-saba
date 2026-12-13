@@ -3,6 +3,7 @@ package dev.fugu.companion.fabric.client.mixin;
 import dev.fugu.companion.client.boss.BossRenderClientState;
 import dev.fugu.companion.client.combat.CombatClientSettings;
 import dev.fugu.companion.client.combat.CombatClientSettings.ShoulderSide;
+import dev.fugu.companion.client.combat.CombatClientSettings.VfxDensity;
 import dev.fugu.companion.client.combat.CombatHudState;
 import dev.fugu.companion.client.combat.ShoulderCameraMath;
 import dev.fugu.companion.client.combat.ShoulderCameraMath.ConvergenceAngles;
@@ -87,8 +88,10 @@ public abstract class CameraShoulderMixin {
             if (!CombatMotionRuntime.get().isLocalMotionCameraActive(this.minecraft)) {
                 return;
             }
+            CombatClientSettings fpSettings = CombatClientSettings.get();
+            fpSettings.ensureLoaded(gameDir);
             FovClientSettings.ensureLoaded(gameDir);
-            if (FovClientSettings.reduceMotion()) {
+            if (FovClientSettings.reduceMotion() || fpSettings.vfxDensity() != VfxDensity.FULL) {
                 return;
             }
             CameraSample fpCam = CombatMotionRuntime.get().sampleLocalCamera(this.minecraft);
@@ -137,11 +140,14 @@ public abstract class CameraShoulderMixin {
         // 3. Active motion camera track + shake + optional cinematic cut-in camera mode
         CombatMotionRuntime runtime = CombatMotionRuntime.get();
         CameraSample camTrack = runtime.sampleLocalCamera(this.minecraft);
+        boolean suppressDramaticCamera =
+                CombatMotionRuntime.shouldSuppressDramaticCamera(
+                        reduceMotion, settings.vfxDensity());
         CutinCameraSample cutinState =
-                reduceMotion ? null : runtime.sampleLocalCutinState(this.minecraft);
+                suppressDramaticCamera ? null : runtime.sampleLocalCutinState(this.minecraft);
         double elapsedSec = (System.nanoTime() - FUGU_EPOCH_NANOS) / 1_000_000_000.0;
         LocalOffset shake =
-                reduceMotion
+                suppressDramaticCamera
                         ? LocalOffset.ZERO
                         : ShoulderCameraMath.shakeOffset(camTrack.shake(), elapsedSec);
 
@@ -312,8 +318,11 @@ public abstract class CameraShoulderMixin {
         }
         setRotation(finalYRot, finalXRot);
 
-        // 7b. Dutch angle roll (skipped when reduceMotion is active); marks camera matrix dirty.
-        float rollDeg = reduceMotion ? 0.0f : CombatCameraV2Math.clampRollDegrees(camTrack.rollDelta());
+        // 7b. Dutch angle roll (skipped when reduceMotion or non-FULL vfxDensity is active); marks camera matrix dirty.
+        float rollDeg =
+                suppressDramaticCamera
+                        ? 0.0f
+                        : CombatCameraV2Math.clampRollDegrees(camTrack.rollDelta());
         if (Math.abs(rollDeg) > 1.0e-4f) {
             CombatCameraV2Math.applyDutchRoll(
                     this.rotation, rollDeg, this.forwards, this.up, this.left);
