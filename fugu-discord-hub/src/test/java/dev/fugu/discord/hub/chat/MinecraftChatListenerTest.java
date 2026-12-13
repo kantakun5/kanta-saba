@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.fugu.api.map.MapChatBridgeSpi;
 import io.papermc.paper.chat.ChatRenderer;
 import io.papermc.paper.event.player.AsyncChatEvent;
 import java.lang.reflect.Method;
@@ -131,6 +132,51 @@ class MinecraftChatListenerTest {
                                 Audience.empty());
         assertNotNull(findByInsertion(vipRendered, "fugu_emoji:" + vipId + ":vip"));
         assertNull(findByInsertion(vipRendered, "fugu_emoji:" + offId + ":off"));
+    }
+
+    @Test
+    void recordAndNotifyRelaysConfirmedMcChatToMapBridgeAfterDedupAndKeepFilter() {
+        String pubId = "123456789012345678";
+        String vipId = "123456789012345679";
+        EmojiCatalog catalog = new EmojiCatalog();
+        catalog.replace(
+                List.of(
+                        new EmojiCatalog.Entry("pub", pubId, false),
+                        new EmojiCatalog.Entry(
+                                "vip", vipId, false, "vip", true, Set.of("role-vip"))));
+        UUID vipUserId = UUID.randomUUID();
+        BidirectionalChatBridge bridge = new BidirectionalChatBridge(16);
+        List<String> sinkMessages = new ArrayList<>();
+        MinecraftChatListener listener =
+                new MinecraftChatListener(
+                        bridge,
+                        new DiscordUsernameResolver(Logger.getLogger("test")),
+                        new ChatSoundService(500),
+                        (source, sender, msg, ts) -> sinkMessages.add(msg),
+                        catalog,
+                        null,
+                        null,
+                        uuid -> vipUserId.equals(uuid) ? Set.of("role-vip") : Set.of(),
+                        vipUserId::equals);
+        List<MapChatBridgeSpi.ChatRelayEvent> relayed = new ArrayList<>();
+        listener.setMapChatNotifier(relayed::add);
+
+        listener.recordAndNotify(vipUserId, "Alex", "hi :pub: :vip:");
+        assertEquals(1, relayed.size());
+        MapChatBridgeSpi.ChatRelayEvent event = relayed.get(0);
+        assertEquals(MapChatBridgeSpi.SOURCE_MC, event.source());
+        assertEquals(vipUserId, event.senderUuid());
+        assertEquals("Alex", event.senderName());
+        assertEquals("hi <:pub:" + pubId + "> <:vip:" + vipId + ">", event.message());
+
+        // Duplicate within the 200ms window is suppressed before the relay.
+        listener.recordAndNotify(vipUserId, "Alex", "hi :pub: :vip:");
+        assertEquals(1, relayed.size());
+
+        // Commands are filtered by PublicChat.keep and never relayed.
+        listener.recordAndNotify(vipUserId, "Alex", "/spawn");
+        assertEquals(1, relayed.size());
+        assertEquals(1, bridge.recent().size());
     }
 
     private static Player mockPlayer(UUID uuid, String name) {

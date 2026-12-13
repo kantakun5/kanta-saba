@@ -145,6 +145,23 @@ public final class MapGatewayMain implements AutoCloseable {
                 }
 
                 @Override
+                public void onChatBroadcast(String source, String senderName, String message, long timestampMs) {
+                    WebSocketHub hub = hubRef.get();
+                    if (hub != null) {
+                        hub.broadcastChat(source, senderName, message, timestampMs);
+                    }
+                }
+
+                @Override
+                public void onEmojiCatalogUpdated(String version,
+                        List<GatewayWorldState.EmojiMetaEntry> entries) {
+                    WebSocketHub hub = hubRef.get();
+                    if (hub != null) {
+                        hub.broadcastEmojiCatalog(version);
+                    }
+                }
+
+                @Override
                 public void onWebWhisper(String fromName, UUID targetUuid, String message) {
                     WebSocketHub hub = hubRef.get();
                     if (hub != null) {

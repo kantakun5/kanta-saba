@@ -418,4 +418,94 @@ class GatewayWorldStateTest {
         assertEquals(90_000L, kept.durationMs());
         assertTrue(kept.paused());
     }
+
+    @Test
+    void emojiCatalogUnionChatHistoryRingAndOnlineSnapshots() {
+        GatewayWorldState state = new GatewayWorldState();
+        UUID alice = UUID.randomUUID();
+        UUID bob = UUID.randomUUID();
+        state.applyFullSync(new FullSyncDecoder.FullSyncSnapshot(
+                2,
+                SALT,
+                List.of(
+                        new GatewayWorldState.AuthoritativeActor(
+                                bob, "Bob", "world", true, 0, 64, 0, 0f, 0f,
+                                MapVisibilityEngine.VisibilitySetting.PUBLIC, false, false),
+                        new GatewayWorldState.AuthoritativeActor(
+                                alice, "Alice", "world", true, 0, 64, 0, 0f, 0f,
+                                MapVisibilityEngine.VisibilitySetting.PUBLIC, false, false)),
+                List.of(),
+                List.of(),
+                List.of(),
+                Map.of()));
+        state.registerKnownProfile(UUID.randomUUID(), "OfflineCarol", null);
+
+        assertEquals(List.of("Alice", "Bob"), state.snapshotOnlineActors().stream()
+                .map(GatewayWorldState.AuthoritativeActor::name).sorted().toList());
+        assertTrue(state.snapshotKnownActorNames().contains("OfflineCarol"));
+        assertTrue(state.snapshotKnownActorNames().contains("Alice"));
+
+        // Static allowlist via the legacy setter remains allowed after catalog replacement.
+        state.setAllowedEmojiIds(List.of("111111111111111111"));
+        assertTrue(state.isAllowedEmojiId("111111111111111111"));
+        assertFalse(state.isAllowedEmojiId("222222222222222222"));
+        state.setStaticAllowedEmojiIds(List.of("111111111111111111", "333333333333333333"));
+        state.setEmojiCatalog("v1", List.of(
+                new GatewayWorldState.EmojiMetaEntry("222222222222222222", "wave_hi", "wave_hi", false),
+                new GatewayWorldState.EmojiMetaEntry("222222222222222222", "wave_hi", "wave_hi", true)));
+        assertEquals("v1", state.emojiCatalogVersion());
+        assertEquals(1, state.snapshotEmojiCatalog().size());
+        assertTrue(state.isAllowedEmojiId("222222222222222222"));
+        assertTrue(state.isAllowedEmojiId("333333333333333333"));
+        state.setEmojiCatalog("v2", List.of(
+                new GatewayWorldState.EmojiMetaEntry("444444444444444444", "poke", "", true)));
+        assertEquals("poke", state.snapshotEmojiCatalog().get(0).alias());
+        assertFalse(state.isAllowedEmojiId("222222222222222222"));
+        assertTrue(state.isAllowedEmojiId("111111111111111111"));
+        assertTrue(state.snapshotAllowedEmojiIds().contains("444444444444444444"));
+        assertFalse(state.isAllowedEmojiId(null));
+        assertFalse(state.isAllowedEmojiId("  "));
+
+        for (int i = 0; i < 55; i++) {
+            state.appendChatHistory(i % 2 == 0 ? "MC" : "DISCORD", "Sender" + i, "msg" + i, 1_000L + i);
+        }
+        List<GatewayWorldState.ChatHistoryEntry> history = state.snapshotChatHistory();
+        assertEquals(50, history.size());
+        assertEquals("msg5", history.get(0).message());
+        assertEquals("msg54", history.get(49).message());
+        assertEquals("MC", history.get(49).source());
+    }
+
+    @Test
+    void emojiCatalogStateIsAtomicAndSetIfEmptyOnlyFillsUninitializedCatalog() {
+        GatewayWorldState state = new GatewayWorldState();
+        GatewayWorldState.EmojiCatalogState empty = state.snapshotEmojiCatalogState();
+        assertEquals("", empty.version());
+        assertTrue(empty.entries().isEmpty());
+        assertTrue(empty.syncedIds().isEmpty());
+
+        var first = new GatewayWorldState.EmojiMetaEntry("123456789012345678", "wave_hi", "wave_hi", false);
+        assertTrue(state.setEmojiCatalogIfEmpty("v1", List.of(first)));
+        GatewayWorldState.EmojiCatalogState applied = state.snapshotEmojiCatalogState();
+        assertEquals("v1", applied.version());
+        assertEquals(List.of(first), applied.entries());
+        assertEquals(java.util.Set.of("123456789012345678"), applied.syncedIds());
+        assertEquals(applied.entries(), state.snapshotEmojiCatalog());
+        assertEquals(applied.version(), state.emojiCatalogVersion());
+        assertTrue(state.isAllowedEmojiId("123456789012345678"));
+
+        // A later IfEmpty call must not roll back the already-applied catalog.
+        assertFalse(state.setEmojiCatalogIfEmpty("stale", List.of(
+                new GatewayWorldState.EmojiMetaEntry("223456789012345678", "poke", "poke", true))));
+        assertEquals("v1", state.emojiCatalogVersion());
+        assertEquals(List.of(first), state.snapshotEmojiCatalog());
+        assertFalse(state.isAllowedEmojiId("223456789012345678"));
+
+        // A legitimate empty catalog (non-empty version) also blocks IfEmpty backfill.
+        GatewayWorldState emptyCatalogState = new GatewayWorldState();
+        emptyCatalogState.setEmojiCatalog("empty", List.of());
+        assertFalse(emptyCatalogState.setEmojiCatalogIfEmpty("late", List.of(first)));
+        assertEquals("empty", emptyCatalogState.emojiCatalogVersion());
+        assertTrue(emptyCatalogState.snapshotEmojiCatalog().isEmpty());
+    }
 }

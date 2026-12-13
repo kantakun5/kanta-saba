@@ -89,6 +89,10 @@ public final class WebSocketHub implements AutoCloseable {
         List<?> snapshotEvents();
         List<GatewayWorldState.JukeboxEntry> projectJukeboxForViewer(UUID viewerMcUuid);
         Map<String, Long> snapshotChunkRevisions();
+
+        default List<GatewayWorldState.ChatHistoryEntry> snapshotChatHistory() {
+            return List.of();
+        }
     }
 
     public interface MeshCacheBackend {
@@ -104,6 +108,13 @@ public final class WebSocketHub implements AutoCloseable {
     }
 
     public record SlotReservation(String reservationId, UUID mcUuid) {
+    }
+
+    public record ConnectedViewer(UUID mcUuid, String mcName) {
+        public ConnectedViewer {
+            Objects.requireNonNull(mcUuid, "mcUuid");
+            mcName = mcName == null ? "" : mcName;
+        }
     }
 
     private final Settings settings;
@@ -230,6 +241,11 @@ public final class WebSocketHub implements AutoCloseable {
             @Override
             public Map<String, Long> snapshotChunkRevisions() {
                 return worldState.snapshotChunkRevisions();
+            }
+
+            @Override
+            public List<GatewayWorldState.ChatHistoryEntry> snapshotChatHistory() {
+                return worldState.snapshotChatHistory();
             }
         };
     }
@@ -608,6 +624,13 @@ public final class WebSocketHub implements AutoCloseable {
         node.set("jukebox", MAPPER.valueToTree(safeList(visibleJukeboxes)));
         Map<String, Long> revs = worldStateBackend.snapshotChunkRevisions();
         node.set("chunkRevisions", MAPPER.valueToTree(revs == null ? Map.of() : revs));
+        List<GatewayWorldState.ChatHistoryEntry> recentChats;
+        try {
+            recentChats = worldStateBackend.snapshotChatHistory();
+        } catch (RuntimeException ex) {
+            recentChats = List.of();
+        }
+        node.set("recentChats", MAPPER.valueToTree(recentChats == null ? List.of() : recentChats));
         sendJson(conn, node);
     }
 
@@ -726,6 +749,58 @@ public final class WebSocketHub implements AutoCloseable {
                 conn.sendText(json);
             }
         }
+    }
+
+    public void broadcastChat(String source, String senderName, String message, long timestampMs) {
+        ObjectNode node = MAPPER.createObjectNode();
+        node.put("type", "chat");
+        node.put("source", (source == null || source.isBlank()) ? "MC" : source);
+        node.put("senderName", senderName == null ? "" : senderName);
+        node.put("message", message == null ? "" : message);
+        node.put("timestampMs", timestampMs);
+        String json = serializeSafe(node);
+        if (json == null) {
+            return;
+        }
+        for (WebSocketConnection conn : snapshotConnections()) {
+            if (!conn.isClosed()) {
+                conn.sendText(json);
+            }
+        }
+    }
+
+    public void broadcastEmojiCatalog(String version) {
+        ObjectNode node = MAPPER.createObjectNode();
+        node.put("type", "emoji_catalog");
+        node.put("version", version == null ? "" : version);
+        String json = serializeSafe(node);
+        if (json == null) {
+            return;
+        }
+        for (WebSocketConnection conn : snapshotConnections()) {
+            if (!conn.isClosed()) {
+                conn.sendText(json);
+            }
+        }
+    }
+
+    /** Distinct authenticated Web viewers (one entry per member, across tabs), sorted by name. */
+    public List<ConnectedViewer> snapshotConnectedViewers() {
+        Map<UUID, String> byUuid = new LinkedHashMap<>();
+        synchronized (registryLock) {
+            for (WebSocketConnection conn : connectionsById.values()) {
+                if (conn != null && !conn.isClosed() && conn.mcUuid() != null) {
+                    byUuid.putIfAbsent(conn.mcUuid(), conn.mcName() == null ? "" : conn.mcName());
+                }
+            }
+        }
+        List<ConnectedViewer> out = new ArrayList<>(byUuid.size());
+        byUuid.forEach((uuid, name) -> out.add(new ConnectedViewer(uuid, name)));
+        out.sort((a, b) -> {
+            int byName = String.CASE_INSENSITIVE_ORDER.compare(a.mcName(), b.mcName());
+            return byName != 0 ? byName : a.mcUuid().compareTo(b.mcUuid());
+        });
+        return List.copyOf(out);
     }
 
     public void broadcastJukeboxSync(GatewayWorldState.JukeboxEntry entry) {

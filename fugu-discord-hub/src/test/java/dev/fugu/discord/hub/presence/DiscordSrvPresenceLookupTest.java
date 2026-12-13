@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -43,6 +44,123 @@ class DiscordSrvPresenceLookupTest {
 
         public List<FakeRole> getRoles() {
             return roles;
+        }
+    }
+
+    /** Member exposing only {@code isTimedOut()} (preferred JDA path). */
+    public static final class FakeTimedOutMember {
+        private final boolean timedOut;
+
+        FakeTimedOutMember(boolean timedOut) {
+            this.timedOut = timedOut;
+        }
+
+        public boolean isTimedOut() {
+            return timedOut;
+        }
+    }
+
+    /** Member whose {@code isTimedOut()} returns null / a non-Boolean and has no timeout-end. */
+    public static final class FakeNonBooleanTimedOutMember {
+        private final Object value;
+
+        FakeNonBooleanTimedOutMember(Object value) {
+            this.value = value;
+        }
+
+        public Object isTimedOut() {
+            return value;
+        }
+    }
+
+    /** Member exposing only {@code getTimeOutEnd()} (fallback JDA path). */
+    public static final class FakeTimeoutEndMember {
+        private final Object timeOutEnd;
+
+        FakeTimeoutEndMember(Object timeOutEnd) {
+            this.timeOutEnd = timeOutEnd;
+        }
+
+        public Object getTimeOutEnd() {
+            return timeOutEnd;
+        }
+    }
+
+    public static final class FakeGuildTimedOut {
+        private final String id;
+        private final Object member;
+        private final boolean loaded;
+
+        FakeGuildTimedOut(Object member) {
+            this("111111111111111111", member, true);
+        }
+
+        FakeGuildTimedOut(String id, Object member, boolean loaded) {
+            this.id = id;
+            this.member = member;
+            this.loaded = loaded;
+        }
+
+        public String getId() {
+            return id;
+        }
+
+        public boolean isLoaded() {
+            return loaded;
+        }
+
+        public Object getMember(FakeUser user) {
+            return member;
+        }
+
+        public Object getMemberById(String id) {
+            return member;
+        }
+    }
+
+    public static final class FakeJdaTimedOut {
+        private final FakeUser user;
+        private final List<FakeGuildTimedOut> guilds;
+        private final String status;
+
+        FakeJdaTimedOut(FakeUser user, List<FakeGuildTimedOut> guilds) {
+            this(user, guilds, "CONNECTED");
+        }
+
+        FakeJdaTimedOut(FakeUser user, List<FakeGuildTimedOut> guilds, String status) {
+            this.user = user;
+            this.guilds = guilds;
+            this.status = status;
+        }
+
+        public String getStatus() {
+            return status;
+        }
+
+        public FakeUser getUserById(String id) {
+            return user;
+        }
+
+        public FakeGuildTimedOut getGuildById(String id) {
+            return guilds.stream().filter(g -> g.getId().equals(id)).findFirst().orElse(null);
+        }
+    }
+
+    public static final class FakePluginTimedOut {
+        private final FakeJdaTimedOut jda;
+        private final FakeGuildTimedOut mainGuild;
+
+        FakePluginTimedOut(FakeJdaTimedOut jda, FakeGuildTimedOut mainGuild) {
+            this.jda = jda;
+            this.mainGuild = mainGuild;
+        }
+
+        public FakeJdaTimedOut getJda() {
+            return jda;
+        }
+
+        public FakeGuildTimedOut getMainGuild() {
+            return mainGuild;
         }
     }
 
@@ -259,6 +377,7 @@ class DiscordSrvPresenceLookupTest {
         assertEquals(Optional.empty(), failing.lookupUsername(snowflake));
         assertEquals(Optional.empty(), failing.lookupDisplayName(snowflake));
         assertEquals(Optional.empty(), failing.checkGuildMembership(snowflake, ""));
+        assertEquals(Optional.empty(), failing.checkMemberTimedOut(snowflake, ""));
         assertEquals(Optional.empty(), failing.lookupMainGuildId());
         assertEquals(Set.of(), failing.lookupMemberRoleIds(snowflake));
         assertEquals(Optional.empty(), failing.lookupMinecraftUuid(snowflake));
@@ -397,5 +516,110 @@ class DiscordSrvPresenceLookupTest {
         assertFalse(DiscordSrvPresenceLookup.isSnowflake("99999999999999999999"));
         assertEquals(Optional.empty(), lookup.checkGuildMembership("18446744073709551616", mainId));
         assertEquals(Optional.empty(), lookup.checkGuildMembership("99999999999999999999", mainId));
+    }
+
+    private static DiscordSrvPresenceLookup timedOutLookup(Object member) {
+        FakeGuildTimedOut guild = new FakeGuildTimedOut(member);
+        FakeUser user = new FakeUser("alice_dc", List.of());
+        FakePluginTimedOut plugin =
+                new FakePluginTimedOut(new FakeJdaTimedOut(user, List.of(guild)), guild);
+        return new DiscordSrvPresenceLookup(
+                Logger.getLogger("presence-test-timeout-" + UUID.randomUUID()), () -> plugin);
+    }
+
+    @Test
+    void checkMemberTimedOutPrefersIsTimedOut() {
+        String userId = "606298990576664596";
+        assertEquals(
+                Optional.of(true),
+                timedOutLookup(new FakeTimedOutMember(true)).checkMemberTimedOut(userId, ""));
+        assertEquals(
+                Optional.of(false),
+                timedOutLookup(new FakeTimedOutMember(false)).checkMemberTimedOut(userId, ""));
+    }
+
+    @Test
+    void checkMemberTimedOutFallsBackToTimeoutEndComparison() {
+        String userId = "606298990576664596";
+        OffsetDateTime future = OffsetDateTime.now().plusHours(2);
+        OffsetDateTime past = OffsetDateTime.now().minusHours(2);
+        assertEquals(
+                Optional.of(true),
+                timedOutLookup(new FakeTimeoutEndMember(future)).checkMemberTimedOut(userId, ""));
+        assertEquals(
+                Optional.of(false),
+                timedOutLookup(new FakeTimeoutEndMember(past)).checkMemberTimedOut(userId, ""));
+        assertEquals(
+                Optional.of(false),
+                timedOutLookup(new FakeTimeoutEndMember(null)).checkMemberTimedOut(userId, ""));
+    }
+
+    @Test
+    void checkMemberTimedOutEmptyWhenMemberHasNoTimeoutMethods() {
+        // FakeMember exposes neither isTimedOut() nor getTimeOutEnd()/getTimeoutEnd():
+        // that is UNAVAILABLE (empty), distinct from a null timeout-end (not timed out).
+        assertEquals(
+                Optional.empty(),
+                timedOutLookup(new FakeMember("ONLINE", List.of()))
+                        .checkMemberTimedOut("606298990576664596", ""));
+    }
+
+    @Test
+    void checkMemberTimedOutEmptyWhenIsTimedOutReturnsNullOrNonBooleanWithoutTimeoutEnd() {
+        String userId = "606298990576664596";
+        assertEquals(
+                Optional.empty(),
+                timedOutLookup(new FakeNonBooleanTimedOutMember(null))
+                        .checkMemberTimedOut(userId, ""));
+        assertEquals(
+                Optional.empty(),
+                timedOutLookup(new FakeNonBooleanTimedOutMember("true"))
+                        .checkMemberTimedOut(userId, ""));
+    }
+
+    @Test
+    void checkMemberTimedOutFailsClosedWhenUnavailable() {
+        String userId = "606298990576664596";
+        String guildId = "111111111111111111";
+
+        // Loaded guild without the member: definitely not timed out in that guild.
+        assertEquals(Optional.of(false), timedOutLookup(null).checkMemberTimedOut(userId, ""));
+
+        DiscordSrvPresenceLookup lookup = timedOutLookup(new FakeTimedOutMember(true));
+        assertEquals(Optional.empty(), lookup.checkMemberTimedOut("not-a-snowflake", guildId));
+        assertEquals(Optional.empty(), lookup.checkMemberTimedOut("", guildId));
+        assertEquals(Optional.empty(), lookup.checkMemberTimedOut(userId, "bad-guild"));
+        assertEquals(
+                Optional.empty(), lookup.checkMemberTimedOut(userId, "999999999999999999"));
+
+        // Pinned guild that cannot be resolved fails closed.
+        assertEquals(Optional.of(true), lookup.checkMemberTimedOut(userId, guildId));
+        assertEquals(
+                Optional.of(true), lookup.checkMemberTimedOut(" " + userId + " ", " " + guildId + " "));
+
+        // JDA not connected fails closed.
+        FakeGuildTimedOut guild = new FakeGuildTimedOut(new FakeTimedOutMember(true));
+        FakeUser user = new FakeUser("alice_dc", List.of());
+        FakePluginTimedOut disconnected =
+                new FakePluginTimedOut(
+                        new FakeJdaTimedOut(user, List.of(guild), "DISCONNECTED"), guild);
+        assertEquals(
+                Optional.empty(),
+                new DiscordSrvPresenceLookup(
+                                Logger.getLogger("presence-test-timeout-offline"), () -> disconnected)
+                        .checkMemberTimedOut(userId, guildId));
+
+        // Unloaded guild fails closed.
+        FakeGuildTimedOut unloaded =
+                new FakeGuildTimedOut(guildId, new FakeTimedOutMember(true), false);
+        FakePluginTimedOut unloadedPlugin =
+                new FakePluginTimedOut(
+                        new FakeJdaTimedOut(user, List.of(unloaded)), unloaded);
+        assertEquals(
+                Optional.empty(),
+                new DiscordSrvPresenceLookup(
+                                Logger.getLogger("presence-test-timeout-unloaded"),
+                                () -> unloadedPlugin)
+                        .checkMemberTimedOut(userId, guildId));
     }
 }

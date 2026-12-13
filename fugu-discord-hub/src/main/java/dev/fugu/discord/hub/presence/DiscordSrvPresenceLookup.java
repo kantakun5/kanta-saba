@@ -198,6 +198,101 @@ public final class DiscordSrvPresenceLookup {
         }
     }
 
+    /**
+     * Checks whether {@code discordUserId} is currently timed out in {@code targetGuildId} (or
+     * DiscordSRV's main guild when blank).
+     *
+     * <p>Prefers JDA {@code Member#isTimedOut()} and falls back to comparing {@code
+     * getTimeOutEnd()} against the current instant. Never logs the raw snowflake.
+     *
+     * @return {@code Optional.empty()} when DiscordSRV/JDA/the target guild is unavailable or
+     *     malformed (fail-closed {@code UNAVAILABLE}), {@code Optional.of(true)} when the member
+     *     is currently timed out, or {@code Optional.of(false)} when not timed out (including a
+     *     loaded guild where the user is not a member)
+     */
+    public Optional<Boolean> checkMemberTimedOut(String discordUserId, String targetGuildId) {
+        if (discordUserId == null || discordUserId.isBlank()) {
+            return Optional.empty();
+        }
+        String id = discordUserId.strip();
+        if (!isSnowflake(id)) {
+            return Optional.empty();
+        }
+        String pinned = targetGuildId == null ? "" : targetGuildId.strip();
+        if (!pinned.isEmpty() && !isValidGuildSnowflake(pinned)) {
+            return Optional.empty();
+        }
+        try {
+            Object plugin = pluginSupplier.get();
+            if (plugin == null) {
+                return Optional.empty();
+            }
+            Object jda = invokeNoArg(plugin, "getJda");
+            if (!isJdaReady(jda)) {
+                return Optional.empty();
+            }
+            Object guild = resolveTargetGuild(plugin, jda, pinned);
+            if (!isGuildLoaded(guild)) {
+                return Optional.empty();
+            }
+            Object user = userById(jda, id);
+            Object member = findMember(guild, user, id);
+            if (member == null) {
+                return Optional.of(false);
+            }
+            boolean hasIsTimedOut = hasNoArgMethod(member, "isTimedOut");
+            if (hasIsTimedOut) {
+                Object timedOut = invokeNoArgOptional(member, "isTimedOut");
+                if (timedOut instanceof Boolean timedOutFlag) {
+                    return Optional.of(timedOutFlag);
+                }
+            }
+            boolean hasTimeOutEnd = hasNoArgMethod(member, "getTimeOutEnd");
+            boolean hasTimeoutEnd = hasNoArgMethod(member, "getTimeoutEnd");
+            if (!hasTimeOutEnd && !hasTimeoutEnd) {
+                // isTimedOut() was absent, or present but returned null/a non-Boolean above:
+                // no usable timeout API remains, so this is UNAVAILABLE (empty), distinct from
+                // a present-but-null timeout end (interpreted as "not timed out" below).
+                return Optional.empty();
+            }
+            Object timeoutEnd =
+                    hasTimeOutEnd
+                            ? invokeNoArgOptional(member, "getTimeOutEnd")
+                            : invokeNoArgOptional(member, "getTimeoutEnd");
+            return interpretTimeoutEnd(timeoutEnd);
+        } catch (ReflectiveOperationException | RuntimeException ex) {
+            logger.fine("member timeout check failed: " + ex.getClass().getSimpleName());
+            return Optional.empty();
+        }
+    }
+
+    private static Optional<Boolean> interpretTimeoutEnd(Object timeoutEnd) {
+        if (timeoutEnd == null) {
+            return Optional.of(false);
+        }
+        java.time.Instant now = java.time.Instant.now();
+        if (timeoutEnd instanceof java.time.OffsetDateTime offsetEnd) {
+            return Optional.of(offsetEnd.toInstant().isAfter(now));
+        }
+        if (timeoutEnd instanceof java.time.Instant instantEnd) {
+            return Optional.of(instantEnd.isAfter(now));
+        }
+        if (timeoutEnd instanceof java.util.Date dateEnd) {
+            return Optional.of(dateEnd.getTime() > System.currentTimeMillis());
+        }
+        if (timeoutEnd instanceof Number epochMillis) {
+            return Optional.of(epochMillis.longValue() > System.currentTimeMillis());
+        }
+        try {
+            return Optional.of(
+                    java.time.OffsetDateTime.parse(timeoutEnd.toString().strip())
+                            .toInstant()
+                            .isAfter(now));
+        } catch (RuntimeException ignored) {
+            return Optional.empty();
+        }
+    }
+
     public Optional<String> lookupMainGuildId() {
         try {
             Object plugin = pluginSupplier.get();
@@ -308,6 +403,15 @@ public final class DiscordSrvPresenceLookup {
     private static Object invokeNoArg(Object target, String methodName)
             throws ReflectiveOperationException {
         return target.getClass().getMethod(methodName).invoke(target);
+    }
+
+    private static boolean hasNoArgMethod(Object target, String methodName) {
+        try {
+            target.getClass().getMethod(methodName);
+            return true;
+        } catch (NoSuchMethodException ignored) {
+            return false;
+        }
     }
 
     private static Object invokeNoArgOptional(Object target, String methodName)

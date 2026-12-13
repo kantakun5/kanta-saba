@@ -29,6 +29,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 html, body {
   margin: 0;
   padding: 0;
@@ -130,6 +134,17 @@ html, body {
 .mode-switch .stone-btn {
   border: none;
   border-radius: 0;
+  transition: none;
+}
+
+.mode-switch .stone-btn.is-active {
+  background-color: var(--gold);
+  color: var(--text-on-gold);
+}
+
+.mode-switch .stone-btn.is-active:hover:not(:disabled) {
+  background-color: var(--gold);
+  color: var(--text-on-gold);
 }
 
 .stone-btn {
@@ -499,6 +514,142 @@ html, body {
 .chat-input-row .stone-input {
   flex: 1 1 auto;
   min-width: 0;
+}
+
+.whisper-target-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.whisper-target-wrap .stone-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.chat-source-badge {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 0 5px;
+  border: 1px solid var(--stone-border);
+  border-radius: 3px;
+  background-color: var(--stone-elevated);
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.chat-source-badge.is-source-mc {
+  border-color: var(--good-border);
+  color: var(--good-text);
+}
+
+.chat-source-badge.is-source-discord {
+  border-color: #6d7fc4;
+  color: #c3cdf5;
+}
+
+.chat-source-badge.is-source-web {
+  border-color: var(--warn-border);
+  color: var(--warn-text);
+}
+
+.chat-source-badge.is-source-whisper {
+  border-color: #8c6bb0;
+  color: #e4ccff;
+}
+
+.chat-sender {
+  font-weight: 600;
+}
+
+.chat-webonly-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 5px;
+  border: 1px solid var(--warn-border);
+  border-radius: 3px;
+  background-color: var(--warn-bg);
+  color: var(--warn-text);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.chat-reply-btn {
+  margin-left: 6px;
+}
+
+.emoji-picker-popover {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px;
+  background-color: var(--stone-panel);
+  border: 1px solid var(--stone-border);
+  border-radius: 4px;
+}
+
+.emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(58px, 1fr));
+  gap: 5px;
+  max-height: 164px;
+  overflow-y: auto;
+}
+
+.emoji-picker-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 5px 3px;
+  background-color: var(--stone-well);
+  border: 1px solid var(--stone-border);
+  border-radius: 4px;
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 10px;
+  cursor: pointer;
+  word-break: break-all;
+}
+
+.emoji-picker-item:hover {
+  background-color: var(--stone-elevated);
+}
+
+.emoji-picker-img {
+  width: 24px;
+  height: 24px;
+}
+
+.emoji-picker-fallback {
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--stone-panel);
+  border: 1px solid var(--stone-border);
+  border-radius: 3px;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.emoji-picker-label {
+  color: var(--text-muted);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.emoji-empty {
+  grid-column: 1 / -1;
+  color: var(--text-muted);
+  font-size: 11px;
+  padding: 4px 2px;
 }
 
 .mobile-only {

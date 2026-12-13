@@ -20,7 +20,9 @@ import dev.fugu.map.gateway.proxy.VanillaTextureArrayPacker;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -28,10 +30,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 import java.util.regex.Pattern;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * HTTP and WebSocket upgrade router enforcing host normalization, /map/* isolation,
@@ -45,8 +50,10 @@ public final class MapHttpRouter {
     private static final Pattern SHA256_PATTERN = Pattern.compile("^[0-9a-f]{64}$");
     private static final Pattern EMOJI_ID_PATTERN = Pattern.compile("^\\d{17,20}$");
     private static final Pattern SAFE_ID_PATTERN = Pattern.compile("^[a-zA-Z0-9._-]{1,128}$");
+    private static final Logger LOG = LoggerFactory.getLogger(MapHttpRouter.class);
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final long RPC_TIMEOUT_MS = 3_000L;
+    public static final int MAX_WHISPER_TARGETS = 256;
 
     public record Settings(
             String publicOrigin,
@@ -114,6 +121,15 @@ public final class MapHttpRouter {
         Map<String, Long> snapshotChunkRevisions();
         CompletableFuture<Map<String, String>> callRpc(String method, Map<String, String> fields);
         default void registerKnownProfile(UUID mcUuid, String mcName, String skinUrl) {}
+        default List<GatewayWorldState.ChatHistoryEntry> snapshotChatHistory() { return List.of(); }
+        default List<GatewayWorldState.AuthoritativeActor> snapshotOnlineActors() { return List.of(); }
+        default List<String> snapshotKnownActorNames() { return List.of(); }
+        default void setEmojiCatalog(String version, List<GatewayWorldState.EmojiMetaEntry> entries) {}
+        default boolean setEmojiCatalogIfEmpty(String version, List<GatewayWorldState.EmojiMetaEntry> entries) {
+            return false;
+        }
+        default String emojiCatalogVersion() { return ""; }
+        default List<GatewayWorldState.EmojiMetaEntry> snapshotEmojiCatalog() { return List.of(); }
     }
 
     public interface MeshLookupBackend {
@@ -302,6 +318,42 @@ public final class MapHttpRouter {
                     worldState.registerKnownProfile(mcUuid, mcName, skinUrl);
                 }
             }
+
+            @Override
+            public List<GatewayWorldState.ChatHistoryEntry> snapshotChatHistory() {
+                return worldState.snapshotChatHistory();
+            }
+
+            @Override
+            public List<GatewayWorldState.AuthoritativeActor> snapshotOnlineActors() {
+                return worldState.snapshotOnlineActors();
+            }
+
+            @Override
+            public List<String> snapshotKnownActorNames() {
+                return worldState.snapshotKnownActorNames();
+            }
+
+            @Override
+            public void setEmojiCatalog(String version, List<GatewayWorldState.EmojiMetaEntry> entries) {
+                worldState.setEmojiCatalog(version, entries);
+            }
+
+            @Override
+            public boolean setEmojiCatalogIfEmpty(String version,
+                    List<GatewayWorldState.EmojiMetaEntry> entries) {
+                return worldState.setEmojiCatalogIfEmpty(version, entries);
+            }
+
+            @Override
+            public String emojiCatalogVersion() {
+                return worldState.emojiCatalogVersion();
+            }
+
+            @Override
+            public List<GatewayWorldState.EmojiMetaEntry> snapshotEmojiCatalog() {
+                return worldState.snapshotEmojiCatalog();
+            }
         };
     }
 
@@ -470,6 +522,12 @@ public final class MapHttpRouter {
         }
         if (path.startsWith("/map/api/skins/") && isGetOrHead(method)) {
             return handleSkin(path.substring("/map/api/skins/".length()));
+        }
+        if ("/map/api/emojis".equals(path) && isGetOrHead(method)) {
+            return handleEmojis(session);
+        }
+        if ("/map/api/whisper/targets".equals(path) && isGetOrHead(method)) {
+            return handleWhisperTargets(session);
         }
         if (path.startsWith("/map/api/emojis/") && isGetOrHead(method)) {
             return handleEmoji(path.substring("/map/api/emojis/".length()));
@@ -646,6 +704,13 @@ public final class MapHttpRouter {
         node.set("jukebox", MAPPER.valueToTree(safeList(stateBackend.projectJukeboxForViewer(session.mcUuid()))));
         Map<String, Long> revs = stateBackend.snapshotChunkRevisions();
         node.set("chunkRevisions", MAPPER.valueToTree(revs == null ? Map.of() : revs));
+        List<GatewayWorldState.ChatHistoryEntry> recentChats;
+        try {
+            recentChats = stateBackend.snapshotChatHistory();
+        } catch (RuntimeException ex) {
+            recentChats = List.of();
+        }
+        node.set("recentChats", MAPPER.valueToTree(recentChats == null ? List.of() : recentChats));
         return plain(HttpResponse.json(200, toJson(node)).setHeader("Cache-Control", "no-store"));
     }
 
@@ -716,6 +781,190 @@ public final class MapHttpRouter {
         return plain(fromProxyResponse(proxyBackend.fetchJukebox(session.mcUuid(), sessionId, kind, req.header("range"))));
     }
 
+    private RouteResult handleEmojis(SessionStore.WebSession session) {
+        ObjectNode node = MAPPER.createObjectNode();
+        node.put("ok", true);
+        if (!stateBackend.isPaperEstablished()) {
+            node.put("version", "");
+            node.set("emojis", MAPPER.createArrayNode());
+            return plain(HttpResponse.json(200, toJson(node)).setHeader("Cache-Control", "no-store"));
+        }
+        Map<String, String> fields = new LinkedHashMap<>();
+        fields.put("viewerUuid", session.mcUuid() == null ? "" : session.mcUuid().toString());
+        Map<String, String> rpcResp = callRpcOrNull("chat.emojis", fields);
+        if (rpcResp == null || !"true".equalsIgnoreCase(rpcResp.get("ok"))) {
+            node.put("version", "");
+            node.set("emojis", MAPPER.createArrayNode());
+            return plain(HttpResponse.json(200, toJson(node)).setHeader("Cache-Control", "no-store"));
+        }
+        String version = rpcResp.getOrDefault("version", "");
+        // Backfill the synced catalog (EmojiProxy allowlist) only while it is still
+        // uninitialized; never roll back a catalog applied via delta/RPC (E-P1-11).
+        try {
+            Optional<List<GatewayWorldState.EmojiMetaEntry>> allOpt =
+                    PaperStreamClient.tryParseEmojiChunks(rpcResp, "all.");
+            if (allOpt.isEmpty()) {
+                LOG.warn("discarding chat.emojis all.* emoji chunks with missing/invalid chunks");
+            } else {
+                stateBackend.setEmojiCatalogIfEmpty(version, allOpt.get());
+            }
+        } catch (RuntimeException ignored) {
+            // Catalog backfill is best-effort; the usable list below is authoritative.
+        }
+        Optional<List<GatewayWorldState.EmojiMetaEntry>> usableOpt =
+                PaperStreamClient.tryParseEmojiChunks(rpcResp, "usable.");
+        if (usableOpt.isEmpty()) {
+            LOG.warn("discarding chat.emojis usable.* emoji chunks with missing/invalid chunks");
+        }
+        List<GatewayWorldState.EmojiMetaEntry> usable = usableOpt.orElse(List.of());
+        var emojisNode = MAPPER.createArrayNode();
+        for (GatewayWorldState.EmojiMetaEntry entry : usable) {
+            ObjectNode one = MAPPER.createObjectNode();
+            one.put("id", entry.id());
+            one.put("name", entry.name());
+            one.put("alias", entry.alias());
+            one.put("animated", entry.animated());
+            emojisNode.add(one);
+        }
+        node.put("version", version);
+        node.set("emojis", emojisNode);
+        return plain(HttpResponse.json(200, toJson(node)).setHeader("Cache-Control", "no-store"));
+    }
+
+    private static final class WhisperTargetAcc {
+        private String name;
+        private UUID uuid;
+        private boolean onlineMc;
+        private boolean viewingWeb;
+
+        WhisperTargetAcc(String name, UUID uuid) {
+            this.name = name;
+            this.uuid = uuid;
+        }
+    }
+
+    private RouteResult handleWhisperTargets(SessionStore.WebSession session) {
+        Map<String, WhisperTargetAcc> byLowerName = new LinkedHashMap<>();
+        // 1) WorldState online actors (MC online).
+        try {
+            List<GatewayWorldState.AuthoritativeActor> actors = stateBackend.snapshotOnlineActors();
+            if (actors != null) {
+                for (GatewayWorldState.AuthoritativeActor actor : actors) {
+                    if (actor != null && actor.name() != null && !actor.name().isBlank()) {
+                        WhisperTargetAcc acc = byLowerName.computeIfAbsent(
+                                actor.name().trim().toLowerCase(Locale.ROOT),
+                                k -> new WhisperTargetAcc(actor.name().trim(), actor.playerUuid()));
+                        acc.onlineMc = true;
+                        if (acc.uuid == null) {
+                            acc.uuid = actor.playerUuid();
+                        }
+                    }
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // Fall through to the other sources.
+        }
+        // 2) Paper web.viewers RPC (registered Web viewers), when available.
+        if (stateBackend.isPaperEstablished()) {
+            Map<String, String> rpcResp = callRpcOrNull("web.viewers", Map.of());
+            if (rpcResp != null && "true".equalsIgnoreCase(rpcResp.get("ok"))) {
+                int count = -1;
+                try {
+                    count = Integer.parseInt(rpcResp.getOrDefault("count", "-1").trim());
+                } catch (NumberFormatException ignored) {
+                    count = -1;
+                }
+                int limit = (count >= 0 && count <= 256) ? count : 128;
+                for (int i = 0; i < limit; i++) {
+                    String name = rpcResp.get("viewer." + i + ".name");
+                    String uuidRaw = rpcResp.get("viewer." + i + ".uuid");
+                    if (count < 0 && (name == null || name.isBlank()) && (uuidRaw == null || uuidRaw.isBlank())) {
+                        break;
+                    }
+                    if (name == null || name.isBlank()) {
+                        continue;
+                    }
+                    UUID uuid = null;
+                    try {
+                        uuid = UUID.fromString(uuidRaw.trim());
+                    } catch (RuntimeException ignored) {
+                        uuid = null;
+                    }
+                    final UUID viewerUuid = uuid;
+                    WhisperTargetAcc acc = byLowerName.computeIfAbsent(
+                            name.trim().toLowerCase(Locale.ROOT),
+                            k -> new WhisperTargetAcc(name.trim(), viewerUuid));
+                    acc.viewingWeb = true;
+                    if (acc.uuid == null) {
+                        acc.uuid = viewerUuid;
+                    }
+                }
+            }
+        }
+        // 3) Gateway-local connected Web viewers (fallback / union).
+        try {
+            if (wsHub != null) {
+                for (WebSocketHub.ConnectedViewer viewer : wsHub.snapshotConnectedViewers()) {
+                    if (viewer != null && viewer.mcName() != null && !viewer.mcName().isBlank()) {
+                        WhisperTargetAcc acc = byLowerName.computeIfAbsent(
+                                viewer.mcName().trim().toLowerCase(Locale.ROOT),
+                                k -> new WhisperTargetAcc(viewer.mcName().trim(), viewer.mcUuid()));
+                        acc.viewingWeb = true;
+                        if (acc.uuid == null) {
+                            acc.uuid = viewer.mcUuid();
+                        }
+                    }
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // Local viewer snapshot is best-effort.
+        }
+
+        String selfName = session.mcName() == null ? "" : session.mcName().trim();
+        List<WhisperTargetAcc> targets = new ArrayList<>();
+        for (WhisperTargetAcc acc : byLowerName.values()) {
+            if (session.mcUuid() != null && session.mcUuid().equals(acc.uuid)) {
+                continue;
+            }
+            if (!selfName.isEmpty() && selfName.equalsIgnoreCase(acc.name)) {
+                continue;
+            }
+            targets.add(acc);
+        }
+        targets.sort(Comparator.comparing((WhisperTargetAcc a) -> a.name, String.CASE_INSENSITIVE_ORDER)
+                .thenComparing(a -> a.name));
+        if (targets.size() > MAX_WHISPER_TARGETS) {
+            targets.subList(MAX_WHISPER_TARGETS, targets.size()).clear();
+        }
+        var targetsNode = MAPPER.createArrayNode();
+        for (WhisperTargetAcc acc : targets) {
+            ObjectNode one = MAPPER.createObjectNode();
+            one.put("name", acc.name);
+            one.put("onlineMc", acc.onlineMc);
+            one.put("viewingWeb", acc.viewingWeb);
+            targetsNode.add(one);
+        }
+        ObjectNode node = MAPPER.createObjectNode();
+        node.put("ok", true);
+        node.set("targets", targetsNode);
+        return plain(HttpResponse.json(200, toJson(node)).setHeader("Cache-Control", "no-store"));
+    }
+
+    private Map<String, String> callRpcOrNull(String method, Map<String, String> fields) {
+        try {
+            CompletableFuture<Map<String, String>> future = stateBackend.callRpc(method, fields);
+            if (future == null) {
+                return null;
+            }
+            return future.get(RPC_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return null;
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
     private RouteResult handleWhisper(HttpRequest req, SessionStore.WebSession session) {
         if (!stateBackend.isPaperEstablished()) {
             return plain(errorJson(503, "paper_unavailable").setHeader("Cache-Control", "no-store"));
@@ -732,16 +981,21 @@ public final class MapHttpRouter {
         String targetName = body.path("targetName").asText("").trim();
         String targetUuid = body.path("targetUuid").asText("").trim();
         String message = body.path("message").asText("");
-        if (message.isBlank() || (targetName.isEmpty() && targetUuid.isEmpty())) {
+        boolean reply = isTrueJsonFlag(body.get("reply"));
+        if (message.isBlank() || (!reply && targetName.isEmpty() && targetUuid.isEmpty())) {
             return plain(errorJson(400, "missing_whisper_fields").setHeader("Cache-Control", "no-store"));
         }
         Map<String, String> fields = new LinkedHashMap<>();
         fields.put("senderName", session.mcName() == null ? "" : session.mcName());
         fields.put("senderUuid", session.mcUuid() == null ? "" : session.mcUuid().toString());
+        if (reply) {
+            fields.put("message", message);
+            return forwardRpc("whisper.replyFromWeb", fields, MapHttpRouter::whisperStatusFor);
+        }
         fields.put("targetName", targetName);
         fields.put("targetUuid", targetUuid);
         fields.put("message", message);
-        return forwardRpc("whisper.fromWeb", fields);
+        return forwardRpc("whisper.fromWeb", fields, MapHttpRouter::whisperStatusFor);
     }
 
     private RouteResult handleChat(HttpRequest req, SessionStore.WebSession session) {
@@ -765,17 +1019,70 @@ public final class MapHttpRouter {
         fields.put("senderName", session.mcName() == null ? "" : session.mcName());
         fields.put("senderUuid", session.mcUuid() == null ? "" : session.mcUuid().toString());
         fields.put("message", message);
-        return forwardRpc("chat.fromWeb", fields);
+        return forwardRpc("chat.fromWeb", fields, MapHttpRouter::chatStatusFor);
+    }
+
+    private static boolean isTrueJsonFlag(JsonNode node) {
+        if (node == null) {
+            return false;
+        }
+        if (node.isBoolean()) {
+            return node.asBoolean(false);
+        }
+        return node.isTextual() && "true".equalsIgnoreCase(node.asText("").trim());
+    }
+
+    private static int chatStatusFor(Map<String, String> rpcResp) {
+        String error = rpcResp.getOrDefault("error", "");
+        String normalized = error == null ? "" : error.trim().toLowerCase(Locale.ROOT);
+        int byError = switch (normalized) {
+            case "rate_limited" -> 429;
+            case "sender_muted", "sender_banned" -> 403;
+            case "chat_unavailable", "main_thread_unavailable" -> 503;
+            case "empty_message" -> 400;
+            default -> -1;
+        };
+        if (byError >= 0) {
+            return byError;
+        }
+        if (!normalized.isEmpty()) {
+            return 400;
+        }
+        return "true".equalsIgnoreCase(rpcResp.get("ok")) ? 200 : 400;
+    }
+
+    private static int whisperStatusFor(Map<String, String> rpcResp) {
+        String code = rpcResp.get("status");
+        if (code == null || code.isBlank()) {
+            code = rpcResp.getOrDefault("error", "");
+        }
+        String normalized = code == null ? "" : code.trim().toUpperCase(Locale.ROOT);
+        if (normalized.isEmpty()) {
+            return "true".equalsIgnoreCase(rpcResp.get("ok")) ? 200 : 400;
+        }
+        return switch (normalized) {
+            case "DELIVERED" -> 200;
+            case "RATE_LIMITED" -> 429;
+            case "SENDER_BANNED", "SENDER_MUTED" -> 403;
+            case "TARGET_NOT_FOUND" -> 404;
+            case "WHISPER_UNAVAILABLE", "MAIN_THREAD_UNAVAILABLE" -> 503;
+            default -> 400;
+        };
     }
 
     private RouteResult forwardRpc(String method, Map<String, String> fields) {
+        return forwardRpc(method, fields, resp -> "true".equalsIgnoreCase(resp.get("ok")) ? 200 : 400);
+    }
+
+    private RouteResult forwardRpc(String method, Map<String, String> fields,
+            Function<Map<String, String>, Integer> statusResolver) {
         try {
             Map<String, String> rpcResp = stateBackend.callRpc(method, fields).get(RPC_TIMEOUT_MS, TimeUnit.MILLISECONDS);
             if (rpcResp == null) {
                 return plain(errorJson(503, "rpc_unavailable").setHeader("Cache-Control", "no-store"));
             }
-            boolean ok = "true".equalsIgnoreCase(rpcResp.get("ok"));
-            int status = ok ? 200 : 400;
+            int status = statusResolver.apply(rpcResp);
+            boolean ok = status == 200;
             ObjectNode out = MAPPER.createObjectNode();
             out.put("ok", ok);
             for (Map.Entry<String, String> e : rpcResp.entrySet()) {
