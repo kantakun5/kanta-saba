@@ -13,6 +13,7 @@ import dev.fugu.cooking.catalog.IngredientId;
 import dev.fugu.cooking.catalog.IngredientToken;
 import dev.fugu.cooking.catalog.QualityLogic;
 import dev.fugu.cooking.catalog.SeasoningType;
+import dev.fugu.cooking.catalog.UtensilType;
 import dev.fugu.cooking.core.CookingBuffCaps;
 import dev.fugu.cooking.core.CookingConfig;
 import dev.fugu.cooking.core.CookingRank;
@@ -28,6 +29,7 @@ import dev.fugu.cooking.items.CookingItems;
 import dev.fugu.cooking.items.FishingPdcReader;
 import dev.fugu.cooking.pack.CookingResourcePackService;
 import dev.fugu.cooking.station.CauldronCookingManager;
+import dev.fugu.cooking.station.KitchenStationManager;
 import dev.fugu.cooking.station.SkilletCookingManager;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -66,6 +68,9 @@ public final class CookingCommand implements CommandExecutor, TabCompleter {
             "clearfeasts",
             "clearcrops",
             "clearskillets",
+            "giveutensil",
+            "clearstations",
+            "fastforward-smokers",
             "status",
             "ai-test");
 
@@ -78,6 +83,7 @@ public final class CookingCommand implements CommandExecutor, TabCompleter {
     private final FeastDisplayManager feastManager;
     private final CauldronCookingManager cauldronManager;
     private final SkilletCookingManager skilletManager;
+    private final KitchenStationManager kitchenStationManager;
     private final CookingGui cookingGui;
 
     public CookingCommand(
@@ -90,6 +96,7 @@ public final class CookingCommand implements CommandExecutor, TabCompleter {
             FeastDisplayManager feastManager,
             CauldronCookingManager cauldronManager,
             SkilletCookingManager skilletManager,
+            KitchenStationManager kitchenStationManager,
             CookingGui cookingGui) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.config = config == null ? CookingConfig.defaults() : config;
@@ -100,7 +107,24 @@ public final class CookingCommand implements CommandExecutor, TabCompleter {
         this.feastManager = Objects.requireNonNull(feastManager, "feastManager");
         this.cauldronManager = Objects.requireNonNull(cauldronManager, "cauldronManager");
         this.skilletManager = Objects.requireNonNull(skilletManager, "skilletManager");
+        this.kitchenStationManager = kitchenStationManager;
         this.cookingGui = Objects.requireNonNull(cookingGui, "cookingGui");
+    }
+
+    /** Backwards-compatible constructor without kitchen stations (admin station commands unavailable). */
+    public CookingCommand(
+            Plugin plugin,
+            CookingConfig config,
+            CookingDatabase database,
+            CookingResourcePackService resourcePackService,
+            AiRecipeService aiRecipeService,
+            CropManager cropManager,
+            FeastDisplayManager feastManager,
+            CauldronCookingManager cauldronManager,
+            SkilletCookingManager skilletManager,
+            CookingGui cookingGui) {
+        this(plugin, config, database, resourcePackService, aiRecipeService, cropManager,
+                feastManager, cauldronManager, skilletManager, null, cookingGui);
     }
 
     @Override
@@ -182,15 +206,15 @@ public final class CookingCommand implements CommandExecutor, TabCompleter {
 
     private void sendHelp(CommandSender sender) {
         CookingTexts.sendHighlight(sender, "=== FuguCooking コマンド一覧 ===");
-        CookingTexts.sendInfo(sender, "/cook [dex|recipes] - 定番料理図鑑（30種）を開く");
+        CookingTexts.sendInfo(sender, "/cook [dex|recipes] - 定番料理図鑑（40種のお手本レシピ帳）を開く");
         CookingTexts.sendInfo(sender, "/cook ai - サーバー共有 AI創作図鑑を開く");
-        CookingTexts.sendInfo(sender, "/cook shop - 調味料＆鉄フライパンショップを開く");
-        CookingTexts.sendInfo(sender, "/cook rank - 料理人ランク＆図鑑マイルストーン報酬");
+        CookingTexts.sendInfo(sender, "/cook shop - 調味料＆全5器具（鉄フライパン/まな板/石窯/喫茶台/燻製器）ショップを開く");
+        CookingTexts.sendInfo(sender, "/cook rank - 料理人ランク＆シェフ手帳（称号・調味料特典、コイン報酬なし）");
         CookingTexts.sendInfo(sender, "/cook chef [consult] - AIシェフに手持ち食材で相談する");
         CookingTexts.sendInfo(sender, "/cook feast - 設置中のごちそう大皿一覧を見る");
         CookingTexts.sendInfo(sender, "/cook toggle - 調理ミニゲーム ON / 簡略化 を切替");
         if (hasAdminPermission(sender)) {
-            CookingTexts.sendWarn(sender, "/cook admin <give|giveing|giveseed|giveseasoning|giveskillet|givefish|setrank|clearfeasts|clearcrops|clearskillets|status|ai-test>");
+            CookingTexts.sendWarn(sender, "/cook admin <give|giveing|giveseed|giveseasoning|giveskillet|giveutensil|givefish|setrank|clearfeasts|clearcrops|clearskillets|clearstations|fastforward-smokers|status|ai-test>");
         }
     }
 
@@ -210,6 +234,7 @@ public final class CookingCommand implements CommandExecutor, TabCompleter {
             case "giveseed" -> adminGiveSeed(sender, args);
             case "giveseasoning" -> adminGiveSeasoning(sender, args);
             case "giveskillet" -> adminGiveSkillet(sender, args);
+            case "giveutensil" -> adminGiveUtensil(sender, args);
             case "givefish" -> adminGiveFish(sender, args);
             case "setrank" -> adminSetRank(sender, args);
             case "clearfeasts" -> {
@@ -224,6 +249,15 @@ public final class CookingCommand implements CommandExecutor, TabCompleter {
                 int removed = skilletManager.clearAllSkillets();
                 CookingTexts.sendSuccess(sender, "設置済み鉄フライパンを全撤去しました（count=" + removed + "）。");
             }
+            case "clearstations" -> {
+                if (kitchenStationManager == null) {
+                    CookingTexts.sendError(sender, "キッチン器具マネージャーが利用できません。");
+                } else {
+                    int removed = kitchenStationManager.clearAllStations();
+                    CookingTexts.sendSuccess(sender, "設置済みキッチン器具を全撤去しました（count=" + removed + "）。");
+                }
+            }
+            case "fastforward-smokers" -> adminFastForwardSmokers(sender, args);
             case "status" -> adminStatus(sender);
             case "ai-test" -> adminAiTest(sender, args);
             default -> sendAdminHelp(sender);
@@ -237,10 +271,12 @@ public final class CookingCommand implements CommandExecutor, TabCompleter {
         CookingTexts.sendInfo(sender, "/cook admin giveseed <player> <cropType> [amount]");
         CookingTexts.sendInfo(sender, "/cook admin giveseasoning <player> <seasoningType> [amount]");
         CookingTexts.sendInfo(sender, "/cook admin giveskillet <player> [amount]");
+        CookingTexts.sendInfo(sender, "/cook admin giveutensil <player> <utensilId> [amount]");
         CookingTexts.sendInfo(sender, "/cook admin givefish <player> <fishId> [sizeCm] [catcherName]");
         CookingTexts.sendInfo(sender, "/cook admin setrank <player> <level>");
-        CookingTexts.sendInfo(sender, "/cook admin clearfeasts | clearcrops | clearskillets | status");
-        CookingTexts.sendInfo(sender, "/cook admin ai-test <player> <CAULDRON|SKILLET> <token1> <token2> ...");
+        CookingTexts.sendInfo(sender, "/cook admin clearfeasts | clearcrops | clearskillets | clearstations | status");
+        CookingTexts.sendInfo(sender, "/cook admin fastforward-smokers <seconds>");
+        CookingTexts.sendInfo(sender, "/cook admin ai-test <player> <CAULDRON|SKILLET|CUTTING_BOARD|STONE_OVEN|CAFE_COUNTER|SMOKER_HEARTH> <token1> <token2> ...");
     }
 
     private void adminGiveDish(CommandSender sender, String[] args) {
@@ -354,6 +390,49 @@ public final class CookingCommand implements CommandExecutor, TabCompleter {
         CookingTexts.sendSuccess(sender, target.getName() + " へ 鉄フライパン x" + amount + " を付与しました。");
     }
 
+    private void adminGiveUtensil(CommandSender sender, String[] args) {
+        if (args.length < 4) {
+            CookingTexts.sendWarn(sender, "使用法: /cook admin giveutensil <player> <utensilId> [amount]");
+            return;
+        }
+        Player target = resolveOnlinePlayer(sender, args[2]);
+        if (target == null) {
+            return;
+        }
+        Optional<UtensilType> utensilOpt = UtensilType.byId(args[3]);
+        if (utensilOpt.isEmpty()) {
+            CookingTexts.sendError(sender, "不明な器具IDです: " + args[3]);
+            return;
+        }
+        UtensilType utensil = utensilOpt.get();
+        int amount = args.length >= 5 ? clamp(parseIntOr(args[4], 1), 1, 16) : 1;
+        for (int i = 0; i < amount; i++) {
+            giveOrDrop(target, CookingItems.createUtensil(utensil, 1));
+        }
+        CookingTexts.sendSuccess(sender, target.getName() + " へ " + utensil.displayName() + " x" + amount + " を付与しました。");
+    }
+
+    private void adminFastForwardSmokers(CommandSender sender, String[] args) {
+        if (kitchenStationManager == null) {
+            CookingTexts.sendError(sender, "キッチン器具マネージャーが利用できません。");
+            return;
+        }
+        if (args.length < 3) {
+            CookingTexts.sendWarn(sender, "使用法: /cook admin fastforward-smokers <seconds>");
+            return;
+        }
+        long seconds = parseLongOr(args[2], 0L);
+        if (seconds < 0L) {
+            CookingTexts.sendError(sender, "秒数は0以上を指定してください: " + args[2]);
+            return;
+        }
+        int updated = kitchenStationManager.fastForwardAllSmokers(seconds);
+        CookingTexts.sendSuccess(
+                sender,
+                "燻製ジョブを " + seconds + " 秒巻き戻しました（updated=" + updated
+                        + ", active=" + kitchenStationManager.activeSmokerJobCount() + "）。");
+    }
+
     private void adminGiveFish(CommandSender sender, String[] args) {
         if (args.length < 4) {
             CookingTexts.sendWarn(sender, "使用法: /cook admin givefish <player> <fishId> [sizeCm] [catcherName]");
@@ -426,7 +505,10 @@ public final class CookingCommand implements CommandExecutor, TabCompleter {
         int skillets = skilletManager.countLoadedVisualEntities();
         int pots = cauldronManager.countLoadedVisualEntities();
         int feasts = feastManager.countLoadedVisualEntities();
-        int total = crops + skillets + pots + feasts;
+        int kitchens = kitchenStationManager == null ? 0 : kitchenStationManager.countLoadedVisualEntities();
+        int stations = kitchenStationManager == null ? 0 : kitchenStationManager.activeStationCount();
+        int smokers = kitchenStationManager == null ? 0 : kitchenStationManager.activeSmokerJobCount();
+        int total = crops + skillets + pots + feasts + kitchens;
         boolean dbOk = database.integrityCheck();
         int aiRecipes = 0;
         try {
@@ -435,17 +517,22 @@ public final class CookingCommand implements CommandExecutor, TabCompleter {
         }
         String statusLine = String.format(
                 Locale.ROOT,
-                "crops=%d skillets=%d pots=%d feasts=%d total=%d pack=%s:%d ai=%s:%s db=%s",
+                "crops=%d skillets=%d pots=%d feasts=%d kitchens=%d total=%d pack=%s:%d ai=%s:%s db=%s unified=%s stations=%d smokers=%d dishes=%d",
                 crops,
                 skillets,
                 pots,
                 feasts,
+                kitchens,
                 total,
                 resourcePackService.enabled(),
                 resourcePackService.boundPort(),
                 config.aiEnabled(),
                 config.aiModel(),
-                dbOk ? "ok" : "err");
+                dbOk ? "ok" : "err",
+                resourcePackService.isDelegatedToUnified(),
+                stations,
+                smokers,
+                DishCatalog.allDishes().size());
         sender.sendMessage(Component.text(statusLine));
         CookingTexts.sendInfo(
                 sender,
@@ -456,7 +543,7 @@ public final class CookingCommand implements CommandExecutor, TabCompleter {
 
     private void adminAiTest(CommandSender sender, String[] args) {
         if (args.length < 5) {
-            CookingTexts.sendWarn(sender, "使用法: /cook admin ai-test <player> <CAULDRON|SKILLET> <token1> [token2...]");
+            CookingTexts.sendWarn(sender, "使用法: /cook admin ai-test <player> <CAULDRON|SKILLET|CUTTING_BOARD|STONE_OVEN|CAFE_COUNTER|SMOKER_HEARTH> <token1> [token2...]");
             return;
         }
         Player target = resolveOnlinePlayer(sender, args[2]);
@@ -467,7 +554,7 @@ public final class CookingCommand implements CommandExecutor, TabCompleter {
         try {
             station = DishStation.valueOf(args[3].strip().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException ex) {
-            CookingTexts.sendError(sender, "器具は CAULDRON または SKILLET を指定してください: " + args[3]);
+            CookingTexts.sendError(sender, "器具は CAULDRON/SKILLET/CUTTING_BOARD/STONE_OVEN/CAFE_COUNTER/SMOKER_HEARTH のいずれかを指定してください: " + args[3]);
             return;
         }
         List<IngredientToken> tokens = new ArrayList<>();
@@ -559,6 +646,9 @@ public final class CookingCommand implements CommandExecutor, TabCompleter {
             return prefixFilter(ADMIN_SUBS, args[1]);
         }
         String adminSub = args[1].toLowerCase(Locale.ROOT);
+        if (args.length == 3 && "fastforward-smokers".equals(adminSub)) {
+            return prefixFilter(List.of("60", "120", "240", "360", "3600"), args[2]);
+        }
         if (args.length == 3 && expectsPlayerArg(adminSub)) {
             List<String> names = Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();
             return prefixFilter(names, args[2]);
@@ -569,9 +659,12 @@ public final class CookingCommand implements CommandExecutor, TabCompleter {
                 case "giveing" -> prefixFilter(java.util.Arrays.stream(IngredientId.values()).map(IngredientId::id).toList(), args[3]);
                 case "giveseed" -> prefixFilter(java.util.Arrays.stream(CropType.values()).map(CropType::id).toList(), args[3]);
                 case "giveseasoning" -> prefixFilter(java.util.Arrays.stream(SeasoningType.values()).map(SeasoningType::id).toList(), args[3]);
+                case "giveutensil" -> prefixFilter(
+                        java.util.Arrays.stream(UtensilType.values()).map(UtensilType::id).toList(), args[3]);
                 case "givefish" -> prefixFilter(FishBonusLogic.allSpecies().keySet(), args[3]);
                 case "setrank" -> prefixFilter(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10"), args[3]);
-                case "ai-test" -> prefixFilter(List.of("CAULDRON", "SKILLET"), args[3]);
+                case "ai-test" -> prefixFilter(
+                        java.util.Arrays.stream(DishStation.values()).map(DishStation::name).toList(), args[3]);
                 default -> List.of();
             };
         }
@@ -592,7 +685,7 @@ public final class CookingCommand implements CommandExecutor, TabCompleter {
 
     private static boolean expectsPlayerArg(String adminSub) {
         return switch (adminSub) {
-            case "give", "giveing", "giveseed", "giveseasoning", "giveskillet", "givefish", "setrank", "ai-test" -> true;
+            case "give", "giveing", "giveseed", "giveseasoning", "giveskillet", "giveutensil", "givefish", "setrank", "ai-test" -> true;
             default -> false;
         };
     }
@@ -669,6 +762,14 @@ public final class CookingCommand implements CommandExecutor, TabCompleter {
     private static int parseIntOr(String raw, int fallback) {
         try {
             return Integer.parseInt(raw.strip());
+        } catch (NumberFormatException ex) {
+            return fallback;
+        }
+    }
+
+    private static long parseLongOr(String raw, long fallback) {
+        try {
+            return Long.parseLong(raw.strip());
         } catch (NumberFormatException ex) {
             return fallback;
         }

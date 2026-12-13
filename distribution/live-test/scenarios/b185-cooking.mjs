@@ -1,15 +1,21 @@
-// B-185 Wave 4A verification: FuguCooking end-to-end live scenario.
+// B-185 v2 verification: FuguCooking end-to-end live scenario.
 // Bots: fugubot1 & fugubot2 only (human OP names forbidden).
-// Verifies: plugin/pack HTTP ZIP, 3D crops (plant/bonemeal/harvest), cauldron BotW cooking
-// (aged cheese + fugu_sashimi + minigame + /cook toggle + B-187 sneak+right-click safety),
-// Epic/Legendary fish guard, 3D iron skillet + upward pitch-flick flambe, AI recipes
-// (create + cache hit + bizarre), 1-slot buff replacement + superior potion protection +
-// satiety, 3D shared feast platter + 2nd-player gathering bonus + non-owner protection,
-// /cook 54-slot GUI + item protection + Shop SINK + chunk-reload restore + zero leftover entities.
+// Verifies: plugin/pack HTTP ZIP (B-219 unified pack delegation incl. assets/fugu_cooking/),
+// 3D crops (plant/bonemeal/harvest), cauldron BotW cooking
+// (aged cheese + CAULDRON fugu_ramen w/ torafugu 65.5cm + minigame + /cook toggle +
+// B-187 sneak+right-click safety), Epic/Legendary fish guard, 3D iron skillet + upward
+// pitch-flick flambe, B-185 v2 four new stations E2E (cutting_board fugu_sashimi rhythm-chop,
+// stone_oven margherita_pizza golden-band pull-out, cafe_counter matcha_latte 3-step assembly,
+// smoker_hearth smoked_salmon STAGE_0 -> fastforward-smokers 370 -> STAGE_3 ★3 force),
+// AI recipes (create + cache hit + bizarre), 1-slot buff replacement + superior potion
+// protection + satiety, 3D shared feast platter + 2nd-player gathering bonus + non-owner
+// protection + owner chef-journal hospitality count, /cook 54-slot GUI + item protection +
+// Shop SINK (seasoning + cafe_counter utensil) + chef-journal 4-axis rank tab +
+// chunk-reload restore (skillets/feasts/stations) + zero leftover entities.
 
 import path from "node:path";
 
-export const budgetMs = 12 * 60 * 1000;
+export const budgetMs = 18 * 60 * 1000;
 
 const BOT1 = "fugubot1";
 const BOT2 = "fugubot2";
@@ -76,8 +82,11 @@ function windowTitle(window) {
 
 function parseStatus(text) {
   const s = strip(text);
+  // B-185 v2 / CookingCommand.adminStatus exact format:
+  // crops=%d skillets=%d pots=%d feasts=%d kitchens=%d total=%d pack=%s:%d ai=%s:%s db=%s unified=%s stations=%d smokers=%d dishes=%d
+  // (total = crops+skillets+pots+feasts+kitchens visual entities; stations/smokers are DB-runtime counts, not in total)
   const m = s.match(
-    /crops=(\d+)\s+skillets=(\d+)\s+pots=(\d+)\s+feasts=(\d+)\s+total=(\d+)\s+pack=(true|false):(\d+)\s+ai=(true|false):(\S+)\s+db=(ok|err)/
+    /crops=(\d+)\s+skillets=(\d+)\s+pots=(\d+)\s+feasts=(\d+)\s+kitchens=(\d+)\s+total=(\d+)\s+pack=(true|false):(\d+)\s+ai=(true|false):(\S+)\s+db=(ok|err)\s+unified=(true|false)\s+stations=(\d+)\s+smokers=(\d+)\s+dishes=(\d+)/
   );
   if (!m) throw new Error(`unexpected /cook admin status output: ${s}`);
   return {
@@ -86,13 +95,41 @@ function parseStatus(text) {
     skillets: Number(m[2]),
     pots: Number(m[3]),
     feasts: Number(m[4]),
-    total: Number(m[5]),
-    packEnabled: m[6] === "true",
-    packPort: Number(m[7]),
-    aiEnabled: m[8] === "true",
-    aiModel: m[9],
-    dbOk: m[10] === "ok",
+    kitchens: Number(m[5]),
+    total: Number(m[6]),
+    packEnabled: m[7] === "true",
+    packPort: Number(m[8]),
+    aiEnabled: m[9] === "true",
+    aiModel: m[10],
+    dbOk: m[11] === "ok",
+    unified: m[12] === "true",
+    stations: Number(m[13]),
+    smokers: Number(m[14]),
+    dishes: Number(m[15]),
   };
+}
+
+function guiSlotText(item) {
+  if (!item) return "";
+  const parts = [
+    extractComponentText(item.customName),
+    extractComponentText(item.lore),
+    JSON.stringify(item.customName ?? ""),
+    JSON.stringify(item.lore ?? ""),
+  ];
+  // Modern mineflayer items carry display components under `components`; a bounded
+  // safe stringify keeps lore text searchable even when customName/lore are absent.
+  try {
+    parts.push(JSON.stringify(item).slice(0, 6000));
+  } catch {
+    // circular item graph — the explicit fields above are enough
+  }
+  return strip(parts.join("\n"));
+}
+
+function guiWindowText(win) {
+  if (!win || !Array.isArray(win.slots)) return "";
+  return win.slots.map((it) => guiSlotText(it)).join("\n");
 }
 
 function parseEntityCount(text) {
@@ -450,6 +487,70 @@ export async function run(ctx) {
     );
   }
 
+  // ---- B-185 v2 kitchen-station helpers (support block = stone at platform.y-1) ----
+  // KitchenStationManager.placeStation runs on sneak right-click of a solid block top;
+  // ingredient adds / cooking starts / minigame clicks all target the SAME support block
+  // (StationListener kitchen branch resolves the station by support coordinates).
+  async function placeStationAt(bot, utensilId, sx, sy, sz) {
+    await rcon(`cook admin giveutensil ${bot.username} ${utensilId} 1`);
+    await equipItem(bot, "paper"); // all utensil items are PAPER carrying fugu_cooking:utensil_id
+    await tpBot(bot, sx - 1.3, sy + 1, sz + 0.5);
+    await bot.lookAt(new (bot.entity.position.constructor)(sx + 0.5, sy + 1.2, sz + 0.5), true);
+    const mark = markMessages(bot);
+    await sneakOn(bot);
+    writeBlockPlace(bot, sx, sy, sz, 1, 1.0);
+    await waitMessageSince(bot, mark, (l) => l.includes("を設置しました！"), `station ${utensilId} placed`, 8_000);
+    await sneakOff(bot);
+    const st = await readStatus();
+    return st;
+  }
+
+  async function addStationIngredient(bot, sx, sy, sz, itemName, addedLabel) {
+    await equipItem(bot, itemName);
+    const mark = markMessages(bot);
+    writeBlockPlace(bot, sx, sy, sz, 1, 1.0);
+    await waitMessageSince(bot, mark, (l) => l.includes("投入:"), addedLabel, 8_000);
+  }
+
+  function clickStationSupport(bot, sx, sy, sz) {
+    writeBlockPlace(bot, sx, sy, sz, 1, 1.0);
+  }
+
+  async function recoverStationAt(bot, sx, sy, sz, utensilId) {
+    await rcon(`clear ${bot.username}`);
+    await ctx.sleep(200);
+    await tpBot(bot, sx + 1.5, sy + 1, sz + 0.5);
+    await bot.lookAt(new (bot.entity.position.constructor)(sx + 0.5, sy + 1.1, sz + 0.5), true);
+    const entity = await findInteractionNear(bot, sx + 0.5, sy + 1, sz + 0.5);
+    const mark = markMessages(bot);
+    await sneakOn(bot);
+    bot.attack(entity);
+    await waitMessageSince(bot, mark, (l) => l.includes("と未使用素材を回収しました"), `station ${utensilId} recovered`, 8_000);
+    await sneakOff(bot);
+    await waitItem(bot, "paper", 1, 5_000);
+    await ctx.sleep(150);
+    if (
+      messagesSince(bot, mark).some(
+        (l) => l.includes("オフライン中のショップ購入品") || l.includes("預かり中の料理・調理器具"),
+      )
+    ) {
+      throw new Error(
+        `station ${utensilId} recovery must not report an offline shop purchase or held item: ${messagesSince(bot, mark).join(" | ")}`,
+      );
+    }
+    const inv = await readItemPdcKey(bot.username, "paper", "fugu_cooking:utensil_id");
+    if (!inv.includes(utensilId)) {
+      throw new Error(`recovered utensil ${utensilId} PDC missing: ${inv.slice(0, 300)}`);
+    }
+  }
+
+  async function readStarsPdc(botName, itemId) {
+    // Actual PDC key is fugu_cooking:stars (CookingKeys.STARS, INTEGER) — there is no dish_stars key.
+    const out = await readItemPdcKey(botName, itemId, "fugu_cooking:stars");
+    const m = out.match(/data:\s*(-?\d+)/) || out.match(/:\s*(-?\d+)\s*$/);
+    return m ? Number(m[1]) : null;
+  }
+
   async function findFreePlatformSpot(bot) {
     const spots = [
       [25400, 200, 25400],
@@ -490,8 +591,8 @@ export async function run(ctx) {
   }
 
   try {
-    // 1. Plugin startup, resource pack HTTP ZIP check, bot join, isolated platform
-    await ctx.step("1. プラグイン起動・パックHTTP配信・隔離プラットフォーム準備", async () => {
+    // 1. Plugin startup, resource pack HTTP ZIP check (B-219 unified delegation), bot join, isolated platform
+    await ctx.step("1. プラグイン起動・パックHTTP配信(B-219統一)・隔離プラットフォーム準備", async () => {
       const status = await until(
         "/cook admin status db=ok & pack=true",
         async () => {
@@ -501,15 +602,56 @@ export async function run(ctx) {
         30_000,
         500
       );
-
-      const packUrl = `http://127.0.0.1:${status.packPort}/FuguCooking3D.zip`;
-      const res = await fetch(packUrl);
-      if (res.status !== 200) {
-        throw new Error(`pack HTTP status=${res.status} url=${packUrl}`);
+      if (status.dishes !== 40) {
+        throw new Error(`expected v2 catalog dishes=40, got dishes=${status.dishes}: ${status.raw}`);
       }
-      const buf = Buffer.from(await res.arrayBuffer());
-      if (buf.length < 100 || buf[0] !== 0x50 || buf[1] !== 0x4b) {
-        throw new Error(`invalid ZIP header from ${packUrl}: len=${buf.length} bytes=${buf[0]},${buf[1]}`);
+
+      // B-219: when unified=true, CookingResourcePackService delegates to the FuguCore
+      // unified host (boundPort = 8165/8265/8365) serving FuguUnifiedPack.zip, which the
+      // auto-detect builder fills from every distribution/resourcepack/<pack>/assets dir
+      // (incl. fugu-cooking -> assets/fugu_cooking/). ZIP entry names live in plain text
+      // in local headers, so a latin1 scan proves the cooking entries are bundled.
+      let packUrl = "";
+      let buf = null;
+      if (status.unified) {
+        const candidates = [
+          `http://127.0.0.1:${status.packPort}/FuguUnifiedPack.zip`,
+          `http://127.0.0.1:${status.packPort}/packs/FuguUnifiedPack.zip`,
+        ];
+        let lastErr = "";
+        for (const url of candidates) {
+          try {
+            const res = await fetch(url);
+            if (res.status !== 200) {
+              lastErr = `${url} status=${res.status}`;
+              continue;
+            }
+            packUrl = url;
+            buf = Buffer.from(await res.arrayBuffer());
+            break;
+          } catch (err) {
+            lastErr = `${url} err=${err && err.message ? err.message : String(err)}`;
+          }
+        }
+        if (!buf) {
+          throw new Error(`unified pack fetch failed (delegated port=${status.packPort}): ${lastErr}`);
+        }
+        if (buf.length < 50_000 || buf[0] !== 0x50 || buf[1] !== 0x4b) {
+          throw new Error(`invalid/too-small unified ZIP from ${packUrl}: len=${buf.length} bytes=${buf[0]},${buf[1]}`);
+        }
+        if (!buf.toString("latin1").includes("assets/fugu_cooking/")) {
+          throw new Error(`unified pack ${packUrl} (${buf.length}B) lacks assets/fugu_cooking/ entries; rebuild FuguUnifiedPack.zip`);
+        }
+      } else {
+        packUrl = `http://127.0.0.1:${status.packPort}/FuguCooking3D.zip`;
+        const res = await fetch(packUrl);
+        if (res.status !== 200) {
+          throw new Error(`pack HTTP status=${res.status} url=${packUrl}`);
+        }
+        buf = Buffer.from(await res.arrayBuffer());
+        if (buf.length < 100 || buf[0] !== 0x50 || buf[1] !== 0x4b) {
+          throw new Error(`invalid ZIP header from ${packUrl}: len=${buf.length} bytes=${buf[0]},${buf[1]}`);
+        }
       }
 
       bots[BOT1] = await ctx.bots.join(BOT1, 90_000);
@@ -525,6 +667,7 @@ export async function run(ctx) {
       await rcon("cook admin clearfeasts");
       await rcon("cook admin clearcrops");
       await rcon("cook admin clearskillets");
+      await rcon("cook admin clearstations");
 
       const spot = await findFreePlatformSpot(bots[BOT1]);
       forceload = { x1: spot.x - 16, z1: spot.z - 16, x2: spot.x + 16, z2: spot.z + 16 };
@@ -544,7 +687,7 @@ export async function run(ctx) {
       await tpBot(bots[BOT1], platform.cx + 0.5, platform.y, platform.cz + 0.5);
       await tpBot(bots[BOT2], platform.cx + 3.5, platform.y, platform.cz + 0.5);
 
-      return `db=ok pack=${packUrl} (${buf.length}B PK) platform=(${platform.cx},${platform.y},${platform.cz})`;
+      return `db=ok unified=${status.unified} dishes=${status.dishes} pack=${packUrl} (${buf.length}B PK) platform=(${platform.cx},${platform.y},${platform.cz})`;
     }, 180_000);
 
     // 2. 3D custom crops (plant, bonemeal, harvest, status count)
@@ -630,8 +773,12 @@ export async function run(ctx) {
       return `crop entities ${before.crops}->${plantedStatus.crops}->${harvestedStatus.crops} meal=${mealBefore}->${mealAfter} interactionId=${cropInteraction.id}`;
     }, 60_000);
 
-    // 3. BotW cauldron cooking, /cook toggle, aged cheese, fugu_sashimi + minigame, B-187 safety
-    await ctx.step("3. 大釜調理(/cook toggle・熟成チーズ・ふぐ刺し火加減・B-187共存)", async () => {
+    // 3. BotW cauldron cooking, /cook toggle, aged cheese, CAULDRON fugu_ramen + minigame, B-187 safety
+    // v2 allocation note: fugu_sashimi moved CAULDRON -> CUTTING_BOARD (verified in Step 5B).
+    // There is no fugu_chiri in DishCatalog; the CAULDRON dish consuming torafugu is
+    // fugu_ramen （特製ふぐラーメン）: mat:WHEAT + tag:ANY_FISH + ing:tonkotsu_bacon + ing:dashi_kombu,
+    // category HEARTY_MEAT -> base material cooked_beef.
+    await ctx.step("3. 大釜調理(/cook toggle・熟成チーズ・特製ふぐラーメン火加減・B-187共存)", async () => {
       const caulX = platform.cx + 2;
       const caulY = platform.y + 1;
       const caulZ = platform.cz;
@@ -707,9 +854,11 @@ export async function run(ctx) {
         throw new Error(`aged_cheese PDC missing from inventory: ${cheeseInv.slice(0, 300)}`);
       }
 
-      // Standard dish: fugu_sashimi (dashi_kombu + torafugu 65.5cm caught by fugubot2)
+      // Standard dish: fugu_ramen (wheat + tonkotsu_bacon + dashi_kombu + torafugu 65.5cm caught by fugubot2)
       await rcon(`clear ${BOT1}`);
       await rcon(`cook admin giveing ${BOT1} dashi_kombu 1`);
+      await rcon(`cook admin giveing ${BOT1} tonkotsu_bacon 1`);
+      await rcon(`give ${BOT1} minecraft:wheat 1`);
       await rcon(`cook admin givefish ${BOT1} torafugu 65.5 ${BOT2}`);
 
       await equipItem(bots[BOT1], "kelp");
@@ -728,6 +877,16 @@ export async function run(ctx) {
       if (b187Status.pots !== 1 || messagesSince(bots[BOT1], b187Mark2).some((l) => l.includes("火加減") || l.includes("完成"))) {
         throw new Error(`B-187 violation with loaded cauldron: pots=${b187Status.pots}`);
       }
+
+      await equipItem(bots[BOT1], "wheat");
+      const wheatMark = markMessages(bots[BOT1]);
+      writeBlockPlace(bots[BOT1], caulX, caulY, caulZ, 1, 1.0);
+      await waitMessageSince(bots[BOT1], wheatMark, (l) => l.includes("投入: 小麦"), "wheat added");
+
+      await equipItem(bots[BOT1], "paper");
+      const baconMark = markMessages(bots[BOT1]);
+      writeBlockPlace(bots[BOT1], caulX, caulY, caulZ, 1, 1.0);
+      await waitMessageSince(bots[BOT1], baconMark, (l) => l.includes("投入: 豚骨ベーコン"), "tonkotsu_bacon added");
 
       await equipItem(bots[BOT1], "pufferfish");
       const fishMark = markMessages(bots[BOT1]);
@@ -748,19 +907,20 @@ export async function run(ctx) {
       await waitMessageSince(
         bots[BOT1],
         cookMark,
-        (l) => l.includes("ふぐ刺し") || l.includes("本日のまかないボーナス"),
-        "fugu_sashimi complete",
+        (l) => l.includes("特製ふぐラーメン") || l.includes("本日のまかないボーナス"),
+        "fugu_ramen complete",
         12_000
       );
 
-      await waitItem(bots[BOT1], "cooked_salmon", 1, 5_000);
-      const sashDish = await readItemPdcKey(BOT1, "cooked_salmon", "fugu_cooking:dish_id");
-      const sashCredit = await readItemPdcKey(BOT1, "cooked_salmon", "fugu_cooking:fish_credit");
-      if (!sashDish.includes("fugu_sashimi") || !sashCredit.includes(BOT2) || !sashCredit.includes("65.5cm")) {
-        throw new Error(`fugu_sashimi missing dish/fish credit: dish=${sashDish} credit=${sashCredit}`);
+      // HEARTY_MEAT category base material is cooked_beef (CookingItems.baseMaterialForCategory)
+      await waitItem(bots[BOT1], "cooked_beef", 1, 5_000);
+      const ramenDish = await readItemPdcKey(BOT1, "cooked_beef", "fugu_cooking:dish_id");
+      const ramenCredit = await readItemPdcKey(BOT1, "cooked_beef", "fugu_cooking:fish_credit");
+      if (!ramenDish.includes("fugu_ramen") || !ramenCredit.includes(BOT2) || !ramenCredit.includes("65.5cm")) {
+        throw new Error(`fugu_ramen missing dish/fish credit: dish=${ramenDish} credit=${ramenCredit}`);
       }
-      await ctx.shot(bots[BOT1], "01-cauldron-fugu-sashimi");
-      return `toggle=(${toggle1} -> ${toggle2}) cheese+bucket ok; fugu_sashimi w/ ${BOT2} 65.5cm ok; B-187 ok`;
+      await ctx.shot(bots[BOT1], "01-cauldron-fugu-ramen");
+      return `toggle=(${toggle1} -> ${toggle2}) cheese+bucket ok; fugu_ramen w/ ${BOT2} 65.5cm ok; B-187 ok`;
     }, 90_000);
 
     // 4. Epic/Legendary fish confirmation guard
@@ -899,6 +1059,208 @@ export async function run(ctx) {
       await rcon(`clear ${BOT1}`);
       return `skillets=${afterPlace.skillets}->${loadedStatus.skillets}, pitchFlips=${pitchFlips}/3, lava_steak ok`;
     }, 90_000);
+
+    // 5B. B-185 v2 four new kitchen stations E2E (cutting board / stone oven / cafe counter / smoker hearth)
+    // Support blocks are the stone floor (platform.y-1); all interactions target the support block.
+    // Recipes (DishCatalog v2, exact tokens):
+    //   cutting_board  fugu_sashimi      = tag:ANY_FISH + ing:dashi_kombu                    -> cooked_salmon
+    //   stone_oven     margherita_pizza  = mat:WHEAT + ing:tomato + ing:aged_cheese + ing:herb -> cooked_beef
+    //   cafe_counter   matcha_latte      = ing:tea_leaf + mat:MILK_BUCKET + mat:HONEY_BOTTLE  -> pumpkin_pie
+    //   smoker_hearth  smoked_salmon     = tag:ANY_FISH + ing:rock_salt + ing:herb            -> cooked_salmon
+    // Minigame windows (CookingMinigameEngine): cutting [700,2100,3500]+1050ms/5200ms,
+    // cafe [650,2150,3650]+1150ms/5400ms, stone oven golden progress [0.48,0.72]/6500ms.
+    await ctx.step("5B. v2新4器具E2E(まな板リズム切り・石窯黄金帯・喫茶3段階・燻製★3早送り)", async () => {
+      const sy = platform.y - 1;
+      const cutPos = { x: platform.cx - 4, z: platform.cz - 2 };
+      const ovenPos = { x: platform.cx + 4, z: platform.cz - 2 };
+      const cafePos = { x: platform.cx + 4, z: platform.cz + 2 };
+      const smokerPos = { x: platform.cx - 4, z: platform.cz + 2 };
+      const bot = bots[BOT1];
+
+      await rcon(`clear ${BOT1}`);
+      const stationsStart = (await readStatus()).stations;
+
+      // --- cutting board: fugu_sashimi, 3 rhythm-chop clicks ---
+      const cutPlaced = await placeStationAt(bot, "cutting_board", cutPos.x, sy, cutPos.z);
+      if (cutPlaced.stations !== stationsStart + 1) {
+        throw new Error(`cutting_board placement did not bump stations: ${cutPlaced.raw}`);
+      }
+      await rcon(`cook admin giveing ${BOT1} dashi_kombu 1`);
+      await addStationIngredient(bot, cutPos.x, sy, cutPos.z, "kelp", "dashi_kombu -> cutting board");
+      await rcon(`cook admin givefish ${BOT1} torafugu 45.0 ${BOT2}`);
+      await addStationIngredient(bot, cutPos.x, sy, cutPos.z, "pufferfish", "torafugu -> cutting board");
+
+      await selectEmptyHotbarSlot(bot);
+      await bot.lookAt(new (bot.entity.position.constructor)(cutPos.x + 0.5, sy + 1.1, cutPos.z + 0.5), true);
+      const cutStartMark = markMessages(bot);
+      clickStationSupport(bot, cutPos.x, sy, cutPos.z);
+      await waitMessageSince(bot, cutStartMark, (l) => l.includes("リズム切りの合図"), "cutting minigame start", 8_000);
+      // 3 beats at elapsed ~900 / ~2300 / ~3700ms (windows +1050ms wide)
+      await ctx.sleep(750);
+      clickStationSupport(bot, cutPos.x, sy, cutPos.z);
+      await ctx.sleep(1_400);
+      clickStationSupport(bot, cutPos.x, sy, cutPos.z);
+      await ctx.sleep(1_400);
+      clickStationSupport(bot, cutPos.x, sy, cutPos.z);
+      await waitMessageSince(
+        bot,
+        cutStartMark,
+        (l) => l.includes("完成！") && l.includes("ふぐ刺し"),
+        "fugu_sashimi complete (cutting board)",
+        12_000
+      );
+      await waitItem(bot, "cooked_salmon", 1, 5_000);
+      const sashDish = await readItemPdcKey(BOT1, "cooked_salmon", "fugu_cooking:dish_id");
+      const sashCredit = await readItemPdcKey(BOT1, "cooked_salmon", "fugu_cooking:fish_credit");
+      if (!sashDish.includes("fugu_sashimi")) {
+        throw new Error(`cutting_board fugu_sashimi PDC missing: ${sashDish.slice(0, 300)}`);
+      }
+      if (!sashCredit.includes(BOT2)) {
+        throw new Error(`cutting_board fugu_sashimi fish credit missing (${BOT2}): ${sashCredit.slice(0, 300)}`);
+      }
+
+      // --- stone oven: margherita_pizza, pull out in the golden band ---
+      await rcon(`clear ${BOT1}`);
+      await placeStationAt(bot, "stone_oven", ovenPos.x, sy, ovenPos.z);
+      await rcon(`give ${BOT1} minecraft:wheat 1`);
+      await addStationIngredient(bot, ovenPos.x, sy, ovenPos.z, "wheat", "wheat -> stone oven");
+      await rcon(`cook admin giveing ${BOT1} tomato 1`);
+      await addStationIngredient(bot, ovenPos.x, sy, ovenPos.z, "paper", "tomato -> stone oven");
+      await rcon(`cook admin giveing ${BOT1} aged_cheese 1`);
+      await addStationIngredient(bot, ovenPos.x, sy, ovenPos.z, "paper", "aged_cheese -> stone oven");
+      await rcon(`cook admin giveing ${BOT1} herb 1`);
+      await addStationIngredient(bot, ovenPos.x, sy, ovenPos.z, "fern", "herb -> stone oven");
+
+      await selectEmptyHotbarSlot(bot);
+      await bot.lookAt(new (bot.entity.position.constructor)(ovenPos.x + 0.5, sy + 1.1, ovenPos.z + 0.5), true);
+      const ovenStartMark = markMessages(bot);
+      clickStationSupport(bot, ovenPos.x, sy, ovenPos.z);
+      await waitMessageSince(bot, ovenStartMark, (l) => l.includes("焼き色が黄金帯"), "stone oven minigame start", 8_000);
+      // Pull out exactly when the browning bar enters the golden band ("■こんがり帯")
+      const goldenMark = markMessages(bot);
+      await waitMessageSince(bot, goldenMark, (l) => l.includes("こんがり帯"), "stone oven golden band", 9_000);
+      clickStationSupport(bot, ovenPos.x, sy, ovenPos.z);
+      await waitMessageSince(
+        bot,
+        ovenStartMark,
+        (l) => l.includes("完成！") && l.includes("石窯マルゲリータ"),
+        "margherita_pizza complete (stone oven)",
+        12_000
+      );
+      await waitItem(bot, "cooked_beef", 1, 5_000);
+      const pizzaDish = await readItemPdcKey(BOT1, "cooked_beef", "fugu_cooking:dish_id");
+      if (!pizzaDish.includes("margherita_pizza")) {
+        throw new Error(`stone_oven margherita_pizza PDC missing: ${pizzaDish.slice(0, 300)}`);
+      }
+
+      // --- cafe counter: matcha_latte, 3-step assembly (shake -> cream -> finish) ---
+      await rcon(`clear ${BOT1}`);
+      await placeStationAt(bot, "cafe_counter", cafePos.x, sy, cafePos.z);
+      await rcon(`cook admin giveing ${BOT1} tea_leaf 1`);
+      await addStationIngredient(bot, cafePos.x, sy, cafePos.z, "paper", "tea_leaf -> cafe counter");
+      await rcon(`give ${BOT1} minecraft:milk_bucket 1`);
+      await addStationIngredient(bot, cafePos.x, sy, cafePos.z, "milk_bucket", "milk_bucket -> cafe counter");
+      await rcon(`give ${BOT1} minecraft:honey_bottle 1`);
+      await addStationIngredient(bot, cafePos.x, sy, cafePos.z, "honey_bottle", "honey_bottle -> cafe counter");
+
+      await selectEmptyHotbarSlot(bot);
+      await bot.lookAt(new (bot.entity.position.constructor)(cafePos.x + 0.5, sy + 1.1, cafePos.z + 0.5), true);
+      const cafeStartMark = markMessages(bot);
+      clickStationSupport(bot, cafePos.x, sy, cafePos.z);
+      await waitMessageSince(bot, cafeStartMark, (l) => l.includes("シェイク→クリーム→仕上げの合図"), "cafe minigame start", 8_000);
+      // 3 steps at elapsed ~900 / ~2350 / ~3800ms (windows +1150ms wide)
+      await ctx.sleep(750);
+      clickStationSupport(bot, cafePos.x, sy, cafePos.z);
+      await ctx.sleep(1_450);
+      clickStationSupport(bot, cafePos.x, sy, cafePos.z);
+      await ctx.sleep(1_450);
+      clickStationSupport(bot, cafePos.x, sy, cafePos.z);
+      await waitMessageSince(
+        bot,
+        cafeStartMark,
+        (l) => l.includes("完成！") && l.includes("特製抹茶ラテ"),
+        "matcha_latte complete (cafe counter)",
+        12_000
+      );
+      await waitItem(bot, "pumpkin_pie", 1, 5_000);
+      const latteDish = await readItemPdcKey(BOT1, "pumpkin_pie", "fugu_cooking:dish_id");
+      if (!latteDish.includes("matcha_latte")) {
+        throw new Error(`cafe_counter matcha_latte PDC missing: ${latteDish.slice(0, 300)}`);
+      }
+
+      // --- smoker hearth: smoked_salmon, STAGE_0 check -> fast-forward 370s -> STAGE_3 ★3 collect ---
+      await rcon(`clear ${BOT1}`);
+      await placeStationAt(bot, "smoker_hearth", smokerPos.x, sy, smokerPos.z);
+      await rcon(`cook admin givefish ${BOT1} torafugu 60.0 ${BOT2}`);
+      await addStationIngredient(bot, smokerPos.x, sy, smokerPos.z, "pufferfish", "torafugu -> smoker hearth");
+      await rcon(`cook admin giveing ${BOT1} rock_salt 1`);
+      await addStationIngredient(bot, smokerPos.x, sy, smokerPos.z, "paper", "rock_salt -> smoker hearth");
+      await rcon(`cook admin giveing ${BOT1} herb 1`);
+      await addStationIngredient(bot, smokerPos.x, sy, smokerPos.z, "fern", "herb -> smoker hearth");
+
+      await selectEmptyHotbarSlot(bot);
+      await bot.lookAt(new (bot.entity.position.constructor)(smokerPos.x + 0.5, sy + 1.1, smokerPos.z + 0.5), true);
+      const smokerStartMark = markMessages(bot);
+      clickStationSupport(bot, smokerPos.x, sy, smokerPos.z);
+      await waitMessageSince(bot, smokerStartMark, (l) => l.includes("燻製開始！"), "smoker job start", 8_000);
+      const smokerActive = await readStatus();
+      if (smokerActive.smokers !== 1) {
+        throw new Error(`expected smokers=1 after job start: ${smokerActive.raw}`);
+      }
+      // STAGE_0 confirmation: non-sneak right-click reports remaining aging time.
+      // (Sneak+right-click at STAGE_0 would CANCEL the job — never do that here.)
+      const stage0Mark = markMessages(bot);
+      clickStationSupport(bot, smokerPos.x, sy, smokerPos.z);
+      await waitMessageSince(
+        bot,
+        stage0Mark,
+        (l) => l.includes("燻製中") && l.includes("キャンセル"),
+        "smoker STAGE_0 aging status",
+        8_000
+      );
+      // Fast-forward past the 360s master threshold, then collect for forced ★★★
+      const ffOut = await rcon("cook admin fastforward-smokers 370");
+      if (!ffOut.includes("updated=1")) {
+        throw new Error(`fastforward-smokers 370 did not update the job: ${ffOut}`);
+      }
+      const collectMark = markMessages(bot);
+      clickStationSupport(bot, smokerPos.x, sy, smokerPos.z);
+      await waitMessageSince(
+        bot,
+        collectMark,
+        (l) => l.includes("完成！") && l.includes("熟成スモークサーモン"),
+        "smoked_salmon collect",
+        12_000
+      );
+      await waitItem(bot, "cooked_salmon", 1, 5_000);
+      const smokeDish = await readItemPdcKey(BOT1, "cooked_salmon", "fugu_cooking:dish_id");
+      if (!smokeDish.includes("smoked_salmon")) {
+        throw new Error(`smoker_hearth smoked_salmon PDC missing: ${smokeDish.slice(0, 300)}`);
+      }
+      const smokeStars = await readStarsPdc(BOT1, "cooked_salmon");
+      if (smokeStars !== 3) {
+        throw new Error(`smoker STAGE_3 collect expected stars=3 (fugu_cooking:stars), got ${smokeStars}`);
+      }
+      const smokerDone = await readStatus();
+      if (smokerDone.smokers !== 0) {
+        throw new Error(`expected smokers=0 after collect: ${smokerDone.raw}`);
+      }
+
+      await bot.lookAt(new (bot.entity.position.constructor)(smokerPos.x + 0.5, sy + 1.1, smokerPos.z + 0.5), true);
+      await ctx.sleep(250);
+      await ctx.shot(bot, "02b-v2-four-kitchen-stations");
+
+      // Recover cutting_board / stone_oven / cafe_counter (sneak+left-click, utensil item returned).
+      // smoker_hearth stays placed (stations=1) for the Step 9 chunk-reload restore check.
+      await recoverStationAt(bot, cutPos.x, sy, cutPos.z, "cutting_board");
+      await recoverStationAt(bot, ovenPos.x, sy, ovenPos.z, "stone_oven");
+      await recoverStationAt(bot, cafePos.x, sy, cafePos.z, "cafe_counter");
+      const afterRecover = await readStatus();
+      if (afterRecover.stations !== 1) {
+        throw new Error(`expected exactly 1 station left (smoker_hearth) for Step 9 reload check: ${afterRecover.raw}`);
+      }
+      return `4 stations E2E ok (sashimi/pizza/latte/smoked-salmon★3); recovered 3 utensils, stations=${afterRecover.stations}`;
+    }, 240_000);
 
     // 6. AI creative recipe (first generation + cache hit + bizarre dish)
     await ctx.step("6. AI創作レシピ（生成＋2回目キャッシュヒット＋ゲテモノ珍味）", async () => {
@@ -1106,6 +1468,20 @@ export async function run(ctx) {
         throw new Error(`expected strength buff on ${BOT2} from feast: ${bot2Str}`);
       }
 
+      // Chef-journal hospitality: BOT2 (non-owner, first eat on this plate) increments the
+      // OWNER's (BOT1) feastGuestsServed counter (FeastDisplayManager.recordFeastHospitality).
+      // No chat is guaranteed (first milestone unlocks at 3 guests), so the strict count
+      // assertion runs on the /cook rank tab in Step 9; here we only surface a milestone
+      // notification if one fires and otherwise continue.
+      const hospMark = markMessages(bots[BOT1]);
+      await waitMessageSince(
+        bots[BOT1],
+        hospMark,
+        (l) => l.includes("もてなし達成"),
+        "optional feast hospitality milestone notice",
+        1_500
+      ).catch(() => null);
+
       const feastList = await chatCmd(
         bots[BOT1],
         "/cook feast",
@@ -1118,26 +1494,34 @@ export async function run(ctx) {
       return `feasts=${afterPlace.feasts} nonOwnerRefused; 6->5->4/6 gathering+2m ok; ${feastList}`;
     }, 90_000);
 
-    // 9. /cook 54-slot GUI, item protection, Shop SINK, chunk-reload restore, zero leftover entities
-    await ctx.step("9. /cook 54枠GUI保護・ショップSINK・再読込復元・残留エンティティ0", async () => {
-      await rcon(`fugu grant ${BOT1} 1000`);
+    // 9. /cook 54-slot GUI, item protection, Shop SINK (seasoning + cafe_counter utensil),
+    // chef-journal 4-axis rank tab (plan-B: zero coins), chunk-reload restore, zero leftover entities.
+    // CookingGui slot map (v2): bottom bar 45=DEX 46=AI_DEX 47=SHOP 48=RANK(シェフ手帳) 49=CHEF;
+    // shop tab: 10=secret_dashi 12=special_spice 14=gold_leaf 16=iron_skillet 19=cutting_board
+    //           21=stone_oven 23=cafe_counter(400C) 25=smoker_hearth; rank tab header at slot 4.
+    await ctx.step("9. /cook 54枠GUI保護・ショップSINK(調味料+喫茶台)・シェフ手帳4軸・再読込復元・残留0", async () => {
+      await rcon(`fugu grant ${BOT1} 10000`);
       await rcon(`clear ${BOT1}`);
       await ctx.sleep(250);
 
-      const nextAt = (lastChatAt.get(BOT1) || 0) + COMMAND_GAP_MS;
-      if (nextAt > Date.now()) await ctx.sleep(nextAt - Date.now());
-      lastChatAt.set(BOT1, Date.now());
+      async function openCookGui() {
+        const nextAt = (lastChatAt.get(BOT1) || 0) + COMMAND_GAP_MS;
+        if (nextAt > Date.now()) await ctx.sleep(nextAt - Date.now());
+        lastChatAt.set(BOT1, Date.now());
+        const winPromise = waitWindow(bots[BOT1], 12_000);
+        bots[BOT1].chat("/cook");
+        const opened = await winPromise;
+        const openedTitle = windowTitle(opened);
+        if (!openedTitle.includes("グルメ料理図鑑")) {
+          throw new Error(`unexpected /cook GUI title: ${openedTitle}`);
+        }
+        if (opened.inventoryStart !== 54) {
+          throw new Error(`expected 54-slot chest GUI, got inventoryStart=${opened.inventoryStart}`);
+        }
+        return opened;
+      }
 
-      const winPromise = waitWindow(bots[BOT1], 12_000);
-      bots[BOT1].chat("/cook");
-      const win = await winPromise;
-      const title = windowTitle(win);
-      if (!title.includes("グルメ料理図鑑")) {
-        throw new Error(`unexpected /cook GUI title: ${title}`);
-      }
-      if (win.inventoryStart !== 54) {
-        throw new Error(`expected 54-slot chest GUI, got inventoryStart=${win.inventoryStart}`);
-      }
+      const win = await openCookGui();
 
       // Item protection check on slot 7 (noop display item: normal click + shift-click)
       await bots[BOT1].clickWindow(7, 0, 0);
@@ -1147,11 +1531,37 @@ export async function run(ctx) {
         throw new Error("GUI item protection failed on slot 7");
       }
 
-      // Switch to Shop tab (slot 47) & buy secret_dashi (slot 10)
+      // Shop tab (slot 47): buy cafe_counter utensil first (slot 23, 400C), verify utensil PDC
       await bots[BOT1].clickWindow(47, 0, 0);
       await until(
-        "shop tab slot 10 populated",
-        () => win.slots[10] && win.slots[10].name === "paper",
+        "shop tab slots 10/23 populated",
+        () => win.slots[10] && win.slots[10].name === "paper" && win.slots[23] && win.slots[23].name === "paper",
+        5_000
+      );
+      const utensilBuyMark = markMessages(bots[BOT1]);
+      await bots[BOT1].clickWindow(23, 0, 0); // CAFE_COUNTER shop button
+      await waitMessageSince(
+        bots[BOT1],
+        utensilBuyMark,
+        (l) => l.includes("喫茶・スイーツ台") && l.includes("購入しました"),
+        "cafe_counter shop purchase"
+      );
+      await closeWindowSafe(bots[BOT1]);
+      await waitItem(bots[BOT1], "paper", 1, 5_000);
+      const utensilInv = await readItemPdcKey(BOT1, "paper", "fugu_cooking:utensil_id");
+      if (!utensilInv.includes("cafe_counter")) {
+        throw new Error(`purchased cafe_counter missing utensil_id PDC: ${utensilInv.slice(0, 300)}`);
+      }
+
+      // Reopen shop and buy secret_dashi seasoning (slot 10); clear first so the paper
+      // stack read back has exactly one candidate.
+      await rcon(`clear ${BOT1}`);
+      await ctx.sleep(250);
+      const win2 = await openCookGui();
+      await bots[BOT1].clickWindow(47, 0, 0);
+      await until(
+        "shop tab slot 10 populated (2nd open)",
+        () => win2.slots[10] && win2.slots[10].name === "paper",
         5_000
       );
       const buyMark = markMessages(bots[BOT1]);
@@ -1166,9 +1576,78 @@ export async function run(ctx) {
         throw new Error(`purchased secret_dashi missing from inventory: ${shopInv.slice(0, 300)}`);
       }
 
-      // Chunk unload -> reload restoration check (skillet + feast still intact, no duplicates)
+      // Chef-journal rank tab (slot 48 / シェフ手帳): plan-B 4-axis display, zero coin rewards.
+      // Slot 4 lore carries the four journal counters; milestone items state コイン報酬: 0.
+      // Also strictly verifies Step 8 hospitality: BOT2's first feast eat incremented
+      // BOT1's 大皿おもてなし人数 to >= 1.
+      const win3 = await openCookGui();
+      await bots[BOT1].clickWindow(48, 0, 0);
+      await until(
+        "rank tab chef-journal header at slot 4",
+        () => guiSlotText(win3.slots[4]).includes("シェフ手帳"),
+        5_000
+      );
+      const journalText = guiSlotText(win3.slots[4]);
+      const allRankText = guiWindowText(win3);
+      for (const axisLabel of ["AI創作初考案", "★★★調理（丁寧）", "★★★熟練器具"]) {
+        if (!journalText.includes(axisLabel)) {
+          throw new Error(`chef-journal rank tab missing axis '${axisLabel}': ${journalText.slice(0, 400)}`);
+        }
+      }
+      const hospMatch = journalText.match(/大皿おもてなし人数:\s*(\d+)\s*人/);
+      if (!hospMatch || Number(hospMatch[1]) < 1) {
+        throw new Error(`chef-journal hospitality count for ${BOT1} expected >=1 after Step 8, got: ${journalText.slice(0, 400)}`);
+      }
+      if (!allRankText.includes("コイン報酬: 0")) {
+        throw new Error("chef-journal rank tab missing plan-B 'コイン報酬: 0' (zero coin rewards) line");
+      }
+      // R7-P2-5: act on a claimable/equippable milestone (emerald = achieved &
+      // unclaimed, lime_dye = claimed & equippable) so the 05 screenshot is
+      // not an inert duplicate of the other GUI shots. A claim grants only
+      // seasoning items (no coins/stations), so later status-count reload
+      // checks below are unaffected. The GUI redraws in place on click
+      // (claim/equip both re-fill the same window), so closeWindowSafe works
+      // whether it stays open or closes.
+      const rankMilestoneSlots = [19, 20, 21, 28, 29, 30, 37, 38, 39, 41, 42];
+      const rankTargetSlot = rankMilestoneSlots.find((slot) => {
+        const name = win3.slots[slot]?.name;
+        return name === "emerald" || name === "lime_dye";
+      });
+      if (rankTargetSlot !== undefined) {
+        const rankMark = markMessages(bots[BOT1]);
+        await bots[BOT1].clickWindow(rankTargetSlot, 0, 0);
+        await waitMessageSince(
+          bots[BOT1],
+          rankMark,
+          (l) => l.includes("称号「") || l.includes("シェフ手帳のご褒美"),
+          "chef journal title equip/claim",
+          5_000,
+        );
+      } else {
+        // Fresh/empty DB: no claimable milestone exists, so confirm the
+        // /cook rank guidance chat instead and keep 05 distinct.
+        await chatCmd(
+          bots[BOT1],
+          "/cook help",
+          (l) => l.includes("/cook rank"),
+          "cook help rank guidance",
+          5_000,
+        );
+      }
+      try {
+        const yaw = bots[BOT1].entity?.yaw ?? 0;
+        const pitch = bots[BOT1].entity?.pitch ?? 0;
+        await bots[BOT1].look(yaw + 0.15, pitch, true);
+      } catch {
+        // Camera nudge is best-effort; the chat confirmation above is the gate.
+      }
+      await ctx.sleep(150);
+      await ctx.shot(bots[BOT1], "05-chef-journal-rank");
+      await closeWindowSafe(bots[BOT1]);
+
+      // Chunk unload -> reload restoration check (skillet + feast + station intact, no duplicates)
       const beforeReload = await readStatus();
-      if (beforeReload.skillets !== 2 || beforeReload.feasts !== 3) {
+      if (beforeReload.skillets !== 2 || beforeReload.feasts !== 3 || beforeReload.stations !== 1) {
         throw new Error(`unexpected pre-reload entities: ${beforeReload.raw}`);
       }
       await rcon(`forceload remove ${forceload.x1} ${forceload.z1} ${forceload.x2} ${forceload.z2}`);
@@ -1182,20 +1661,26 @@ export async function run(ctx) {
       await ctx.sleep(1_200);
 
       const afterReload = await readStatus();
-      if (afterReload.skillets !== beforeReload.skillets || afterReload.feasts !== beforeReload.feasts) {
+      if (
+        afterReload.skillets !== beforeReload.skillets ||
+        afterReload.feasts !== beforeReload.feasts ||
+        afterReload.stations !== beforeReload.stations ||
+        afterReload.kitchens !== beforeReload.kitchens
+      ) {
         throw new Error(`reload restore mismatch: before=${beforeReload.raw} after=${afterReload.raw}`);
       }
 
-      // Full entity cleanup -> total=0
+      // Full entity cleanup -> total=0 and stations=0
       await rcon("cook admin clearfeasts");
       await rcon("cook admin clearcrops");
       await rcon("cook admin clearskillets");
+      await rcon("cook admin clearstations");
       const cleanStatus = await readStatus();
-      if (cleanStatus.total !== 0) {
-        throw new Error(`expected total=0 after clear commands, got: ${cleanStatus.raw}`);
+      if (cleanStatus.total !== 0 || cleanStatus.stations !== 0) {
+        throw new Error(`expected total=0 & stations=0 after clear commands, got: ${cleanStatus.raw}`);
       }
-      return `GUI 54-slot & Shop SINK ok; reload skillets=${afterReload.skillets} feasts=${afterReload.feasts}; total=0`;
-    }, 120_000);
+      return `GUI 54-slot & Shop SINK (cafe_counter+secret_dashi) ok; journal hospitality=${hospMatch[1]}; reload skillets=${afterReload.skillets} feasts=${afterReload.feasts} stations=${afterReload.stations}; total=0`;
+    }, 180_000);
   } finally {
     for (const unsub of cleanupHandlers) {
       try {
@@ -1220,6 +1705,7 @@ export async function run(ctx) {
       await rcon("cook admin clearfeasts");
       await rcon("cook admin clearcrops");
       await rcon("cook admin clearskillets");
+      await rcon("cook admin clearstations");
     } catch {
       // ignore
     }

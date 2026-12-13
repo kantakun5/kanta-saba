@@ -1,0 +1,18 @@
+﻿# B-185 v2 (:fugu-cooking:test --rerun-tasks) Unit Test Summary
+RunAt: 2026-12-13 09:08:25 +09:00
+GradleExitCode: 0
+
+- dev.fugu.cooking.ai.CookingAiAndServiceTest: tests=17 failures=0 errors=0 skipped=0 time=0.552s ts=2026-12-13T00:08:22.290Z
+- dev.fugu.cooking.buff.BuffProtectionLogicTest: tests=5 failures=0 errors=0 skipped=0 time=0.002s ts=2026-12-13T00:08:22.842Z
+- dev.fugu.cooking.catalog.CatalogAndMatchingTest: tests=11 failures=0 errors=0 skipped=0 time=0.017s ts=2026-12-13T00:08:22.844Z
+- dev.fugu.cooking.catalog.FishBonusLogicTest: tests=5 failures=0 errors=0 skipped=0 time=0.002s ts=2026-12-13T00:08:22.861Z
+- dev.fugu.cooking.core.CoreConfigRankAndCapsTest: tests=7 failures=0 errors=0 skipped=0 time=0.031s ts=2026-12-13T00:08:22.863Z
+- dev.fugu.cooking.db.CookingDatabaseTest: tests=27 failures=0 errors=0 skipped=0 time=1.289s ts=2026-12-13T00:08:22.894Z
+- dev.fugu.cooking.economy.CookingEconomyTest: tests=10 failures=0 errors=0 skipped=0 time=0.157s ts=2026-12-13T00:08:24.184Z
+- dev.fugu.cooking.farming.CropLogicTest: tests=5 failures=0 errors=0 skipped=0 time=0.004s ts=2026-12-13T00:08:24.341Z
+- dev.fugu.cooking.feast.FeastLogicTest: tests=5 failures=0 errors=0 skipped=0 time=0.003s ts=2026-12-13T00:08:24.345Z
+- dev.fugu.cooking.pack.CookingResourcePackServiceTest: tests=7 failures=0 errors=0 skipped=0 time=0.106s ts=2026-12-13T00:08:24.348Z
+- dev.fugu.cooking.PatrolRegressionTest: tests=31 failures=0 errors=0 skipped=0 time=2.296s ts=2026-12-13T00:08:19.992Z
+- dev.fugu.cooking.station.CookingMinigameEngineTest: tests=14 failures=0 errors=0 skipped=0 time=0.012s ts=2026-12-13T00:08:24.454Z
+
+TOTAL: suites=12 tests=144 failures=0 errors=0 skipped=0

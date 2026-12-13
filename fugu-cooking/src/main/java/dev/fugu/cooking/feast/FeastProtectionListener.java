@@ -1,5 +1,6 @@
 package dev.fugu.cooking.feast;
 
+import dev.fugu.cooking.core.CookingRegionGuard;
 import dev.fugu.cooking.db.CookingDatabase.PlacedFeastRow;
 import dev.fugu.cooking.gui.CookingTexts;
 import dev.fugu.cooking.items.CookingItems;
@@ -115,6 +116,9 @@ public final class FeastProtectionListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBlockPlace(BlockPlaceEvent event) {
+        if (CookingRegionGuard.isProbing()) {
+            return;
+        }
         Block placed = event.getBlockPlaced();
         if (feastManager.findFeastAt(placed.getWorld(), placed.getX(), placed.getY(), placed.getZ()).isPresent()) {
             event.setCancelled(true);

@@ -4,6 +4,7 @@ import dev.fugu.cooking.ai.AiRecipeRecord;
 import dev.fugu.cooking.ai.AiVesselType;
 import dev.fugu.cooking.catalog.BuffSpec;
 import dev.fugu.cooking.catalog.DishStation;
+import dev.fugu.cooking.catalog.UtensilType;
 import dev.fugu.cooking.core.CookingRank;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -17,20 +18,28 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * Thread-safe SQLite store ({@code plugins/FuguCooking/cooking.db}) enforcing WAL,
  * {@code synchronous=FULL}, {@code foreign_keys=ON}, and startup {@code integrity_check}.
  */
 public final class CookingDatabase implements AutoCloseable {
+    private static final Logger LOGGER = Logger.getLogger(CookingDatabase.class.getName());
+
     public record DexEntry(
             String playerUuid, String dishId, int bestStars, int cookCount, long firstCookedAtMs) {}
 
@@ -42,10 +51,38 @@ public final class CookingDatabase implements AutoCloseable {
             Set<String> claimedMilestones,
             String title,
             String dailyBonusDay,
-            long updatedAtMs) {
+            long updatedAtMs,
+            int threeStarCooks,
+            int feastGuestsServed,
+            Set<String> masteredStations) {
+
+        public ProfileRow {
+            claimedMilestones = claimedMilestones == null ? Set.of() : Set.copyOf(claimedMilestones);
+            masteredStations = masteredStations == null ? Set.of() : Set.copyOf(masteredStations);
+            threeStarCooks = Math.max(0, threeStarCooks);
+            feastGuestsServed = Math.max(0, feastGuestsServed);
+        }
+
+        /** Backwards-compatible pre-B-185 constructor (journal counters default to empty). */
+        public ProfileRow(
+                String playerUuid,
+                long xp,
+                int rankLevel,
+                boolean minigameEnabled,
+                Set<String> claimedMilestones,
+                String title,
+                String dailyBonusDay,
+                long updatedAtMs) {
+            this(playerUuid, xp, rankLevel, minigameEnabled, claimedMilestones, title, dailyBonusDay,
+                    updatedAtMs, 0, 0, Set.of());
+        }
 
         public boolean hasClaimedMilestone(String milestoneId) {
             return claimedMilestones != null && claimedMilestones.contains(milestoneId);
+        }
+
+        public boolean hasMasteredStation(DishStation station) {
+            return station != null && masteredStations != null && masteredStations.contains(station.name());
         }
     }
 
@@ -133,7 +170,58 @@ public final class CookingDatabase implements AutoCloseable {
             String itemId,
             int amount,
             long coinsPaid,
-            long createdAtMs) {}
+            long createdAtMs,
+            int deliveredCount) {
+
+        public PendingDeliveryRow {
+            deliveredCount = Math.max(0, deliveredCount);
+        }
+
+        /** Backwards-compatible constructor: {@code deliveredCount} defaults to 0. */
+        public PendingDeliveryRow(
+                String id,
+                String playerUuid,
+                String itemKind,
+                String itemId,
+                int amount,
+                long coinsPaid,
+                long createdAtMs) {
+            this(id, playerUuid, itemKind, itemId, amount, coinsPaid, createdAtMs, 0);
+        }
+    }
+
+    /**
+     * One item destined for the durable pending-delivery outbox (R2-P1-2). {@code kind} maps to
+     * {@code pending_deliveries.item_kind} and {@code itemId} to {@code item_id}.
+     */
+    public record OutboxEntry(UUID playerUuid, String kind, String itemId, int amount) {}
+
+    /** Result of a single-transaction outbox operation (R2-P1-2 / R2-P2-2). */
+    public record OutboxCommitResult(boolean committed, List<Long> deliveryIds) {
+        public OutboxCommitResult {
+            deliveryIds = deliveryIds == null ? List.of() : List.copyOf(deliveryIds);
+        }
+    }
+
+    /**
+     * Result of a single-transaction deterministic-id batch insert (R3-P1-2). {@code deliveryIds}
+     * holds the stable {@code batchKey:index} ids in entry order.
+     */
+    public record AtomicPendingBatchResult(boolean committed, List<String> deliveryIds) {
+        public AtomicPendingBatchResult {
+            deliveryIds = deliveryIds == null ? List.of() : List.copyOf(deliveryIds);
+        }
+    }
+
+    /**
+     * Test-only fault-injection hook invoked between the two statements of the single-transaction
+     * delete/outbox methods, so tests can raise a genuine {@link RuntimeException} on a real
+     * connection and verify rollback + autoCommit restoration (R2-P2-2).
+     */
+    @FunctionalInterface
+    public interface TxHook {
+        void beforeSecondStatement() throws SQLException;
+    }
 
     public record PlacedSkilletRow(
             String id, String world, int x, int y, int z, float yaw, String ownerUuid, long placedAtMs) {}
@@ -150,7 +238,111 @@ public final class CookingDatabase implements AutoCloseable {
             long plantedAtMs,
             long nextGrowAtMs) {}
 
+    /**
+     * One placed utensil station (B-185 v2). {@code stationType} is the
+     * {@link DishStation#name()} (e.g. {@code SMOKER_HEARTH}); see the overload below.
+     */
+    public record PlacedStationRow(
+            String id,
+            String stationType,
+            String world,
+            int x,
+            int y,
+            int z,
+            float yaw,
+            String ownerUuid,
+            long placedAtMs) {
+
+        public PlacedStationRow(
+                String id,
+                DishStation stationType,
+                String world,
+                int x,
+                int y,
+                int z,
+                float yaw,
+                String ownerUuid,
+                long placedAtMs) {
+            this(id,
+                    stationType == null ? DishStation.CAULDRON.name() : stationType.name(),
+                    world, x, y, z, yaw, ownerUuid, placedAtMs);
+        }
+
+        /** Convenience overload storing the utensil's station name (e.g. IRON_SKILLET -&gt; SKILLET). */
+        public PlacedStationRow(
+                String id,
+                UtensilType utensilType,
+                String world,
+                int x,
+                int y,
+                int z,
+                float yaw,
+                String ownerUuid,
+                long placedAtMs) {
+            this(id,
+                    utensilType == null ? DishStation.CAULDRON.name() : utensilType.station().name(),
+                    world, x, y, z, yaw, ownerUuid, placedAtMs);
+        }
+
+        public Optional<DishStation> station() {
+            if (stationType == null || stationType.isBlank()) {
+                return Optional.empty();
+            }
+            try {
+                return Optional.of(DishStation.valueOf(stationType.strip().toUpperCase(Locale.ROOT)));
+            } catch (IllegalArgumentException ignored) {
+                return Optional.empty();
+            }
+        }
+    }
+
+    /** One persistent smoker-aging job (B-185 v2 §3.4). JSON payloads are opaque snapshots. */
+    public record SmokerJobRow(
+            String stationId,
+            String ownerUuid,
+            String ownerName,
+            String ingredientsJson,
+            String seasoningsJson,
+            String fishJson,
+            int rankLevel,
+            long startedAtMs) {
+
+        public SmokerJobRow {
+            ownerName = Objects.requireNonNullElse(ownerName, "");
+            ingredientsJson = Objects.requireNonNullElse(ingredientsJson, "[]");
+            seasoningsJson = Objects.requireNonNullElse(seasoningsJson, "[]");
+            fishJson = Objects.requireNonNullElse(fishJson, "{}");
+        }
+    }
+
+    /** One durable pending refund obligation (B-222), retried under the same idempotency key. */
+    public record PendingRefundRow(
+            String idempotencyKey,
+            String playerUuid,
+            long coins,
+            String reason,
+            long createdAtMs) {
+
+        public PendingRefundRow {
+            coins = Math.max(0L, coins);
+            reason = Objects.requireNonNullElse(reason, "");
+        }
+    }
+
     public record AiDailyUsageRow(String playerUuid, String dayKey, int count, long lastUsedMs) {}
+
+    /** Atomic paid-overflow cooldown reservation result (P1-5). */
+    public record PaidOverflowReservation(boolean reserved, long previousLastUsedMs, long cooldownRemainingMs) {}
+
+    /** One durable unresolved AI-overflow charge awaiting same-key reconciliation (P1-6). */
+    public record PendingAiChargeRow(
+            String chargeKey, String refundKey, String playerUuid, long coins, String reason, long createdAtMs) {
+
+        public PendingAiChargeRow {
+            coins = Math.max(0L, coins);
+            reason = Objects.requireNonNullElse(reason, "");
+        }
+    }
 
     public enum QuotaDenyReason {
         NONE,
@@ -180,7 +372,10 @@ public final class CookingDatabase implements AutoCloseable {
           claimed_milestones TEXT NOT NULL,
           title TEXT NOT NULL,
           daily_bonus_day TEXT NOT NULL,
-          updated_at INTEGER NOT NULL)
+          updated_at INTEGER NOT NULL,
+          three_star_cooks INTEGER NOT NULL DEFAULT 0,
+          feast_guests_served INTEGER NOT NULL DEFAULT 0,
+          mastered_stations TEXT NOT NULL DEFAULT '')
         """,
         """
         CREATE TABLE IF NOT EXISTS placed_feasts(
@@ -216,7 +411,13 @@ public final class CookingDatabase implements AutoCloseable {
           item_id TEXT NOT NULL,
           amount INTEGER NOT NULL,
           coins_paid INTEGER NOT NULL,
-          created_at INTEGER NOT NULL)
+          created_at INTEGER NOT NULL,
+          delivered_count INTEGER NOT NULL DEFAULT 0)
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS pending_delivery_seq(
+          k INTEGER PRIMARY KEY CHECK(k = 1),
+          last_id INTEGER NOT NULL)
         """,
         """
         CREATE TABLE IF NOT EXISTS placed_skillets(
@@ -274,15 +475,71 @@ public final class CookingDatabase implements AutoCloseable {
         "CREATE INDEX IF NOT EXISTS idx_crops_world ON planted_crops(world, x, y, z)",
         "CREATE INDEX IF NOT EXISTS idx_crops_due ON planted_crops(next_grow_at)",
         "CREATE INDEX IF NOT EXISTS idx_ai_recipes_created ON ai_recipes(created_at DESC)",
-        "CREATE INDEX IF NOT EXISTS idx_pending_deliveries_player ON pending_deliveries(player_uuid, created_at ASC)"
+        "CREATE INDEX IF NOT EXISTS idx_pending_deliveries_player ON pending_deliveries(player_uuid, created_at ASC)",
+        """
+        CREATE TABLE IF NOT EXISTS placed_stations(
+          id TEXT PRIMARY KEY,
+          station_type TEXT NOT NULL,
+          world TEXT NOT NULL,
+          x INTEGER NOT NULL,
+          y INTEGER NOT NULL,
+          z INTEGER NOT NULL,
+          yaw REAL NOT NULL,
+          owner_uuid TEXT NOT NULL,
+          placed_at INTEGER NOT NULL)
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS smoker_jobs(
+          station_id TEXT PRIMARY KEY,
+          owner_uuid TEXT NOT NULL,
+          owner_name TEXT NOT NULL,
+          ingredients_json TEXT NOT NULL,
+          seasonings_json TEXT NOT NULL,
+          fish_json TEXT NOT NULL,
+          rank_level INTEGER NOT NULL,
+          started_at_ms INTEGER NOT NULL)
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS pending_refunds(
+          idempotency_key TEXT PRIMARY KEY,
+          player_uuid TEXT NOT NULL,
+          coins INTEGER NOT NULL,
+          reason TEXT NOT NULL,
+          created_at INTEGER NOT NULL)
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS pending_ai_charges(
+          charge_key TEXT PRIMARY KEY,
+          refund_key TEXT NOT NULL,
+          player_uuid TEXT NOT NULL,
+          coins INTEGER NOT NULL,
+          reason TEXT NOT NULL,
+          created_at INTEGER NOT NULL)
+        """,
+        "CREATE INDEX IF NOT EXISTS idx_placed_stations_owner ON placed_stations(owner_uuid, station_type)",
+        "CREATE INDEX IF NOT EXISTS idx_placed_stations_world ON placed_stations(world, x, y, z)",
+        "CREATE INDEX IF NOT EXISTS idx_smoker_jobs_owner ON smoker_jobs(owner_uuid)",
+        "CREATE INDEX IF NOT EXISTS idx_pending_refunds_player ON pending_refunds(player_uuid, created_at ASC)",
+        "CREATE INDEX IF NOT EXISTS idx_pending_ai_charges_player ON pending_ai_charges(player_uuid, created_at ASC)"
     };
+
+    /** Default journal line count at which successful pending-row deletes trigger compaction (R3-P2-1). */
+    public static final int DEFAULT_JOURNAL_COMPACT_THRESHOLD = 256;
 
     private final Path dbFile;
     private final Connection connection;
+    private final DurabilityJournal durabilityJournal;
+    private volatile TxHook txHook = () -> {};
+    private volatile int journalCompactThreshold = DEFAULT_JOURNAL_COMPACT_THRESHOLD;
     private boolean closed;
 
     public CookingDatabase(Path dbFile) throws IOException {
         this.dbFile = Objects.requireNonNull(dbFile, "dbFile").toAbsolutePath();
+        Path journalParent = this.dbFile.getParent();
+        this.durabilityJournal = new DurabilityJournal(
+                journalParent == null
+                        ? Path.of("cooking-durability-journal.jsonl")
+                        : journalParent.resolve("cooking-durability-journal.jsonl"));
         boolean existedBefore = Files.exists(this.dbFile);
         if (existedBefore) {
             if (Files.isDirectory(this.dbFile)) {
@@ -328,7 +585,10 @@ public final class CookingDatabase implements AutoCloseable {
                 }
             }
             migratePlacedFeastsColumns(conn);
+            migrateCookProfileColumns(conn);
+            migratePendingDeliveriesColumns(conn);
             this.connection = conn;
+            compactDurabilityJournalSafe();
         } catch (IOException ex) {
             closeQuietly(conn);
             throw ex;
@@ -374,6 +634,50 @@ public final class CookingDatabase implements AutoCloseable {
         }
     }
 
+    /** B-185 v2: add Chef's Journal columns to pre-existing {@code cook_profile} rows (§7.2). */
+    private static void migrateCookProfileColumns(Connection conn) throws SQLException {
+        Set<String> cols = new LinkedHashSet<>();
+        try (Statement st = conn.createStatement();
+                ResultSet rs = st.executeQuery("PRAGMA table_info(cook_profile)")) {
+            while (rs.next()) {
+                String name = rs.getString("name");
+                if (name != null) {
+                    cols.add(name.toLowerCase(Locale.ROOT));
+                }
+            }
+        }
+        try (Statement st = conn.createStatement()) {
+            if (!cols.contains("three_star_cooks")) {
+                st.execute("ALTER TABLE cook_profile ADD COLUMN three_star_cooks INTEGER NOT NULL DEFAULT 0");
+            }
+            if (!cols.contains("feast_guests_served")) {
+                st.execute("ALTER TABLE cook_profile ADD COLUMN feast_guests_served INTEGER NOT NULL DEFAULT 0");
+            }
+            if (!cols.contains("mastered_stations")) {
+                st.execute("ALTER TABLE cook_profile ADD COLUMN mastered_stations TEXT NOT NULL DEFAULT ''");
+            }
+        }
+    }
+
+    /** R2-P1-1: add {@code delivered_count} to pre-existing {@code pending_deliveries} tables. */
+    private static void migratePendingDeliveriesColumns(Connection conn) throws SQLException {
+        Set<String> cols = new LinkedHashSet<>();
+        try (Statement st = conn.createStatement();
+                ResultSet rs = st.executeQuery("PRAGMA table_info(pending_deliveries)")) {
+            while (rs.next()) {
+                String name = rs.getString("name");
+                if (name != null) {
+                    cols.add(name.toLowerCase(Locale.ROOT));
+                }
+            }
+        }
+        if (!cols.contains("delivered_count")) {
+            try (Statement st = conn.createStatement()) {
+                st.execute("ALTER TABLE pending_deliveries ADD COLUMN delivered_count INTEGER NOT NULL DEFAULT 0");
+            }
+        }
+    }
+
     private static boolean integrityCheckConn(Connection conn) {
         try (Statement st = conn.createStatement();
                 ResultSet rs = st.executeQuery("PRAGMA integrity_check")) {
@@ -388,6 +692,77 @@ public final class CookingDatabase implements AutoCloseable {
 
     public Path dbFile() {
         return dbFile;
+    }
+
+    /** Append-only file journal next to the DB file (R2-P1-1 / R2-P1-3 fallback durability). */
+    public DurabilityJournal durabilityJournal() {
+        return durabilityJournal;
+    }
+
+    /** Test-only: lowers/raises the auto-compaction threshold for the durability journal (R3-P2-1). */
+    public void setJournalCompactThresholdForTest(int threshold) {
+        this.journalCompactThreshold = threshold;
+    }
+
+    /**
+     * R3-P2-1: compacts the durability journal against the live DB row sets. Lock order is
+     * always CookingDatabase -&gt; DurabilityJournal (this method is synchronized on the DB and
+     * {@link DurabilityJournal#compact} synchronizes on the journal).
+     *
+     * @return {@code true} when the journal file was replaced by its compacted form
+     */
+    public synchronized boolean compactDurabilityJournal() throws SQLException {
+        ensureOpen();
+        Set<String> activeDeliveries = new HashSet<>();
+        try (Statement st = connection.createStatement();
+                ResultSet rs = st.executeQuery("SELECT id FROM pending_deliveries")) {
+            while (rs.next()) {
+                activeDeliveries.add(rs.getString(1));
+            }
+        }
+        Set<String> activeCharges = new HashSet<>();
+        try (Statement st = connection.createStatement();
+                ResultSet rs = st.executeQuery("SELECT charge_key FROM pending_ai_charges")) {
+            while (rs.next()) {
+                activeCharges.add(rs.getString(1));
+            }
+        }
+        Set<String> activeRefunds = new HashSet<>();
+        try (Statement st = connection.createStatement();
+                ResultSet rs = st.executeQuery("SELECT idempotency_key FROM pending_refunds")) {
+            while (rs.next()) {
+                activeRefunds.add(rs.getString(1));
+            }
+        }
+        return durabilityJournal.compact(activeDeliveries, activeCharges, activeRefunds);
+    }
+
+    /** Compaction that never fails the caller: failures are logged at WARNING (R3-P2-1). */
+    private void compactDurabilityJournalSafe() {
+        try {
+            compactDurabilityJournal();
+        } catch (Exception ex) {
+            LOGGER.log(Level.WARNING, "Failed to compact durability journal " + durabilityJournal.journalPath(), ex);
+        }
+    }
+
+    /** After a successful pending-row delete, compact once the journal history overflows (R3-P2-1). */
+    private void maybeCompactDurabilityJournal() {
+        if (durabilityJournal.totalAppliedLines() >= journalCompactThreshold) {
+            compactDurabilityJournalSafe();
+        }
+    }
+
+    /** Test-only fault injection between the statements of the single-TX delete/outbox methods. */
+    public void setTxHookForTest(TxHook hook) {
+        this.txHook = hook == null ? () -> {} : hook;
+    }
+
+    private void invokeTxHook() throws SQLException {
+        TxHook hook = txHook;
+        if (hook != null) {
+            hook.beforeSecondStatement();
+        }
     }
 
     public synchronized boolean isClosed() {
@@ -600,6 +975,87 @@ public final class CookingDatabase implements AutoCloseable {
         return getOrCreateProfile(playerUuid, nowMs);
     }
 
+    /** Chef's Journal: set the active (equipped) title. Alias of {@link #setTitle}. */
+    public synchronized ProfileRow setActiveTitle(UUID playerUuid, String title, long nowMs) throws SQLException {
+        return setTitle(playerUuid, title, nowMs);
+    }
+
+    /**
+     * Counts non-bizarre AI discoveries by this player (§4.3: bizarre recipes excluded).
+     */
+    public synchronized int countAiDiscoveriesByPlayer(UUID playerUuid) throws SQLException {
+        ensureOpen();
+        Objects.requireNonNull(playerUuid, "playerUuid");
+        String sql = "SELECT COUNT(*) FROM ai_recipes WHERE discoverer_uuid = ? AND bizarre = 0";
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setString(1, playerUuid.toString());
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getInt(1) : 0;
+            }
+        }
+    }
+
+    /**
+     * Records one non-bizarre ★★★ cook: increments {@code three_star_cooks} and adds the
+     * station to {@code mastered_stations} (§4.3 STATION_MASTERY / THREE_STAR_COOKS axes).
+     */
+    public synchronized ProfileRow recordThreeStarCook(UUID playerUuid, DishStation station, long nowMs)
+            throws SQLException {
+        ProfileRow current = getOrCreateProfile(playerUuid, nowMs);
+        Set<String> mastered = new LinkedHashSet<>(current.masteredStations());
+        if (station != null) {
+            mastered.add(station.name());
+        }
+        String sql = "UPDATE cook_profile SET three_star_cooks = three_star_cooks + 1, "
+                + "mastered_stations = ?, updated_at = ? WHERE player_uuid = ?";
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setString(1, String.join(",", mastered));
+            ps.setLong(2, nowMs);
+            ps.setString(3, playerUuid.toString());
+            ps.executeUpdate();
+        }
+        return getOrCreateProfile(playerUuid, nowMs);
+    }
+
+    /** §4.3 FEAST_HOSPITALITY: +1 guest served by this player's feast plates. */
+    public synchronized ProfileRow incrementFeastGuestsServed(UUID playerUuid, long nowMs) throws SQLException {
+        getOrCreateProfile(playerUuid, nowMs);
+        String sql = "UPDATE cook_profile SET feast_guests_served = feast_guests_served + 1, "
+                + "updated_at = ? WHERE player_uuid = ?";
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setLong(1, nowMs);
+            ps.setString(2, playerUuid.toString());
+            ps.executeUpdate();
+        }
+        return getOrCreateProfile(playerUuid, nowMs);
+    }
+
+    /**
+     * Records one paid AI-overflow usage in {@code ai_daily_usage} (count +1, last_used = now).
+     * SQLite only; never waits on futures or external I/O while holding the lock (§7.2).
+     */
+    public synchronized AiDailyUsageRow recordPaidAiUsage(UUID playerUuid, String dayKey, long nowMs)
+            throws SQLException {
+        ensureOpen();
+        Objects.requireNonNull(playerUuid, "playerUuid");
+        Objects.requireNonNull(dayKey, "dayKey");
+        String sql = """
+                INSERT INTO ai_daily_usage(player_uuid, day_key, count, last_used_ms)
+                VALUES(?, ?, 1, ?)
+                ON CONFLICT(player_uuid, day_key) DO UPDATE SET
+                  count = ai_daily_usage.count + 1,
+                  last_used_ms = excluded.last_used_ms
+                """;
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setString(1, playerUuid.toString());
+            ps.setString(2, dayKey);
+            ps.setLong(3, nowMs);
+            ps.executeUpdate();
+        }
+        return getAiUsage(playerUuid, dayKey)
+                .orElseGet(() -> new AiDailyUsageRow(playerUuid.toString(), dayKey, 1, nowMs));
+    }
+
     public synchronized boolean tryClaimDailyBonusDay(UUID playerUuid, String dayKey, long nowMs)
             throws SQLException {
         ProfileRow current = getOrCreateProfile(playerUuid, nowMs);
@@ -618,7 +1074,8 @@ public final class CookingDatabase implements AutoCloseable {
 
     private Optional<ProfileRow> findProfile(String playerUuid) throws SQLException {
         String sql = "SELECT player_uuid, xp, rank_level, minigame_enabled, claimed_milestones, "
-                + "title, daily_bonus_day, updated_at FROM cook_profile WHERE player_uuid = ?";
+                + "title, daily_bonus_day, updated_at, three_star_cooks, feast_guests_served, mastered_stations "
+                + "FROM cook_profile WHERE player_uuid = ?";
         try (PreparedStatement ps = connection.prepareStatement(sql)) {
             ps.setString(1, playerUuid);
             try (ResultSet rs = ps.executeQuery()) {
@@ -633,7 +1090,10 @@ public final class CookingDatabase implements AutoCloseable {
                         parseCsvSet(rs.getString("claimed_milestones")),
                         rs.getString("title"),
                         rs.getString("daily_bonus_day"),
-                        rs.getLong("updated_at")));
+                        rs.getLong("updated_at"),
+                        rs.getInt("three_star_cooks"),
+                        rs.getInt("feast_guests_served"),
+                        parseCsvSet(rs.getString("mastered_stations"))));
             }
         }
     }
@@ -1187,6 +1647,85 @@ public final class CookingDatabase implements AutoCloseable {
         }
     }
 
+    /**
+     * P1-5: atomically reserves a paid-overflow attempt. In one transaction, re-checks the
+     * cooldown against the persisted {@code last_used_ms}; when it has elapsed, reserves by
+     * setting {@code last_used_ms = nowMs} immediately ({@code count} unchanged) so a parallel
+     * request cannot also pass. When still cooling down, nothing is updated.
+     *
+     * @return {@code (true, previousLastUsedMs, 0)} when reserved, otherwise
+     *         {@code (false, lastUsedMs, cooldownRemainingMs)}
+     */
+    public synchronized PaidOverflowReservation tryReservePaidOverflow(
+            UUID playerUuid, String dayKey, long nowMs, long cooldownMs) throws SQLException {
+        ensureOpen();
+        Objects.requireNonNull(playerUuid, "playerUuid");
+        Objects.requireNonNull(dayKey, "dayKey");
+        String p = playerUuid.toString();
+        boolean prevAutoCommit = connection.getAutoCommit();
+        connection.setAutoCommit(false);
+        try {
+            long lastUsedMs = 0L;
+            try (PreparedStatement sel = connection.prepareStatement(
+                    "SELECT last_used_ms FROM ai_daily_usage WHERE player_uuid = ? AND day_key = ?")) {
+                sel.setString(1, p);
+                sel.setString(2, dayKey);
+                try (ResultSet rs = sel.executeQuery()) {
+                    if (rs.next()) {
+                        lastUsedMs = rs.getLong("last_used_ms");
+                    }
+                }
+            }
+            long elapsed = nowMs - lastUsedMs;
+            if (lastUsedMs > 0L && elapsed < cooldownMs) {
+                connection.rollback();
+                return new PaidOverflowReservation(false, lastUsedMs, cooldownMs - elapsed);
+            }
+            long prevLastUsedMs = lastUsedMs;
+            try (PreparedStatement upsert = connection.prepareStatement(
+                    "INSERT INTO ai_daily_usage(player_uuid, day_key, count, last_used_ms) VALUES(?,?,0,?) "
+                            + "ON CONFLICT(player_uuid, day_key) DO UPDATE SET last_used_ms = excluded.last_used_ms")) {
+                upsert.setString(1, p);
+                upsert.setString(2, dayKey);
+                upsert.setLong(3, nowMs);
+                upsert.executeUpdate();
+            }
+            connection.commit();
+            return new PaidOverflowReservation(true, prevLastUsedMs, 0L);
+        } catch (SQLException | RuntimeException ex) {
+            try {
+                connection.rollback();
+            } catch (SQLException ignored) {
+            }
+            throw ex;
+        } finally {
+            try {
+                connection.setAutoCommit(prevAutoCommit);
+            } catch (SQLException ignored) {
+            }
+        }
+    }
+
+    /**
+     * P1-5: releases a paid-overflow reservation, restoring {@code previousLastUsedMs} only
+     * while this reservation is still the latest {@code last_used_ms} value.
+     */
+    public synchronized void releasePaidOverflowReservation(
+            UUID playerUuid, String dayKey, long expectedReservedMs, long previousLastUsedMs) throws SQLException {
+        ensureOpen();
+        Objects.requireNonNull(playerUuid, "playerUuid");
+        Objects.requireNonNull(dayKey, "dayKey");
+        String sql = "UPDATE ai_daily_usage SET last_used_ms = ? "
+                + "WHERE player_uuid = ? AND day_key = ? AND last_used_ms = ?";
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setLong(1, previousLastUsedMs);
+            ps.setString(2, playerUuid.toString());
+            ps.setString(3, dayKey);
+            ps.setLong(4, expectedReservedMs);
+            ps.executeUpdate();
+        }
+    }
+
     // =========================================================================
     // 8. pending_deliveries (offline shop purchase durability)
     // =========================================================================
@@ -1195,8 +1734,8 @@ public final class CookingDatabase implements AutoCloseable {
         ensureOpen();
         Objects.requireNonNull(row, "row");
         String sql = """
-                INSERT OR IGNORE INTO pending_deliveries(id, player_uuid, item_kind, item_id, amount, coins_paid, created_at)
-                VALUES(?, ?, ?, ?, ?, ?, ?)
+                INSERT OR IGNORE INTO pending_deliveries(id, player_uuid, item_kind, item_id, amount, coins_paid, created_at, delivered_count)
+                VALUES(?, ?, ?, ?, ?, ?, ?, ?)
                 """;
         try (PreparedStatement ps = connection.prepareStatement(sql)) {
             ps.setString(1, row.id());
@@ -1206,39 +1745,917 @@ public final class CookingDatabase implements AutoCloseable {
             ps.setInt(5, Math.max(1, row.amount()));
             ps.setLong(6, Math.max(0L, row.coinsPaid()));
             ps.setLong(7, row.createdAtMs());
+            ps.setInt(8, Math.max(0, row.deliveredCount()));
             ps.executeUpdate();
+        }
+    }
+
+    /**
+     * R3-P1-2: inserts a whole batch of outbox entries into {@code pending_deliveries} in ONE
+     * transaction under stable deterministic ids ({@code batchKey:index}). A failure on any
+     * entry (SQL or runtime) rolls back the entire prefix, and retrying with the same
+     * {@code batchKey} reuses the same ids ({@code INSERT OR IGNORE}), so a retry can never
+     * duplicate an already-inserted prefix. The test hook fires before the second entry.
+     */
+    public synchronized AtomicPendingBatchResult insertPendingDeliveriesAtomic(
+            String batchKey, List<OutboxEntry> outboxEntries, long nowMs) throws SQLException {
+        if (outboxEntries == null || outboxEntries.isEmpty()) {
+            return new AtomicPendingBatchResult(true, List.of());
+        }
+        if (batchKey == null || batchKey.isBlank()) {
+            throw new IllegalArgumentException("batchKey must not be null or blank");
+        }
+        ensureOpen();
+        boolean prevAutoCommit = connection.getAutoCommit();
+        connection.setAutoCommit(false);
+        try {
+            List<String> ids = new ArrayList<>(outboxEntries.size());
+            String sql = """
+                    INSERT OR IGNORE INTO pending_deliveries(id, player_uuid, item_kind, item_id, amount, coins_paid, created_at, delivered_count)
+                    VALUES(?, ?, ?, ?, ?, 0, ?, 0)
+                    """;
+            try (PreparedStatement ps = connection.prepareStatement(sql)) {
+                for (int idx = 0; idx < outboxEntries.size(); idx++) {
+                    if (idx > 0) {
+                        invokeTxHook();
+                    }
+                    OutboxEntry entry = Objects.requireNonNull(outboxEntries.get(idx), "outbox entry");
+                    String id = batchKey + ":" + idx;
+                    ps.setString(1, id);
+                    ps.setString(2, Objects.requireNonNull(entry.playerUuid(), "outbox entry playerUuid").toString());
+                    ps.setString(3, entry.kind() == null ? "" : entry.kind());
+                    ps.setString(4, entry.itemId() == null ? "" : entry.itemId());
+                    ps.setInt(5, Math.max(1, entry.amount()));
+                    ps.setLong(6, nowMs);
+                    ps.executeUpdate();
+                    ids.add(id);
+                }
+            }
+            connection.commit();
+            return new AtomicPendingBatchResult(true, List.copyOf(ids));
+        } catch (SQLException | RuntimeException ex) {
+            try {
+                connection.rollback();
+            } catch (SQLException rollbackEx) {
+                ex.addSuppressed(rollbackEx);
+            }
+            throw ex;
+        } finally {
+            try {
+                connection.setAutoCommit(prevAutoCommit);
+            } catch (SQLException ignored) {
+            }
+        }
+    }
+
+    /**
+     * R4-P1-1/P1-3 shared contract: tries the single-transaction SQLite batch first; on any
+     * {@link SQLException} or {@link RuntimeException} (the SQLite transaction has already been
+     * fully rolled back, so no prefix survives) the same deterministic ids
+     * ({@code batchKey:index}) are fsynced into the durability journal as fallback rows.
+     * Returns {@code true} only when the batch is durable in either store. Lock order is always
+     * {@code CookingDatabase -> DurabilityJournal}.
+     */
+    public synchronized boolean persistPendingDeliveriesAtomicWithJournalFallback(
+            String batchKey,
+            List<OutboxEntry> outboxEntries,
+            long nowMs,
+            java.util.function.Consumer<String> warnLogger) {
+        if (outboxEntries == null || outboxEntries.isEmpty()) {
+            return true;
+        }
+        try {
+            AtomicPendingBatchResult result = insertPendingDeliveriesAtomic(batchKey, outboxEntries, nowMs);
+            return result.committed();
+        } catch (SQLException | RuntimeException ex) {
+            String message = "Atomic pending delivery insert failed for batchKey=" + batchKey
+                    + "; falling back to durability journal (SQLite transaction rolled back): " + ex;
+            if (warnLogger != null) {
+                try {
+                    warnLogger.accept(message);
+                } catch (RuntimeException ignored) {
+                    // A broken warn logger must never block the durable journal fallback.
+                }
+            }
+            LOGGER.log(Level.SEVERE, message, ex);
+            List<PendingDeliveryRow> fallbackRows = new ArrayList<>(outboxEntries.size());
+            try {
+                for (int idx = 0; idx < outboxEntries.size(); idx++) {
+                    OutboxEntry entry = Objects.requireNonNull(outboxEntries.get(idx), "outbox entry");
+                    fallbackRows.add(new PendingDeliveryRow(
+                            batchKey + ":" + idx,
+                            Objects.requireNonNull(entry.playerUuid(), "outbox entry playerUuid").toString(),
+                            entry.kind() == null ? "" : entry.kind(),
+                            entry.itemId() == null ? "" : entry.itemId(),
+                            Math.max(1, entry.amount()),
+                            0L,
+                            nowMs));
+                }
+            } catch (RuntimeException generationEx) {
+                LOGGER.log(Level.SEVERE, "Failed to build pending delivery journal fallback rows for batchKey="
+                        + batchKey + "; deliveries are NOT durable", generationEx);
+                return false;
+            }
+            return durabilityJournal.appendPendingDeliveryFallbackBatch(fallbackRows);
         }
     }
 
     public synchronized List<PendingDeliveryRow> listPendingDeliveries(UUID playerUuid) throws SQLException {
         ensureOpen();
-        String sql = "SELECT id, player_uuid, item_kind, item_id, amount, coins_paid, created_at "
+        String sql = "SELECT id, player_uuid, item_kind, item_id, amount, coins_paid, created_at, delivered_count "
                 + "FROM pending_deliveries WHERE player_uuid = ? ORDER BY created_at ASC";
-        List<PendingDeliveryRow> out = new ArrayList<>();
+        Map<String, PendingDeliveryRow> merged = new LinkedHashMap<>();
         try (PreparedStatement ps = connection.prepareStatement(sql)) {
             ps.setString(1, playerUuid.toString());
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
-                    out.add(new PendingDeliveryRow(
-                            rs.getString("id"),
-                            rs.getString("player_uuid"),
-                            rs.getString("item_kind"),
-                            rs.getString("item_id"),
-                            rs.getInt("amount"),
-                            rs.getLong("coins_paid"),
-                            rs.getLong("created_at")));
+                    PendingDeliveryRow row = readPendingDelivery(rs);
+                    merged.put(row.id(), row);
+                }
+            }
+        }
+        for (PendingDeliveryRow row : durabilityJournal.readPendingDeliveryFallbacks(playerUuid)) {
+            merged.putIfAbsent(row.id(), row);
+        }
+        List<PendingDeliveryRow> out = new ArrayList<>(merged.values());
+        out.sort(Comparator.comparingLong(PendingDeliveryRow::createdAtMs));
+        return List.copyOf(out);
+    }
+
+    /**
+     * Finds one pending delivery by numeric id (outbox rows use numeric-string ids, R2-P1-1).
+     * Delegates to the string-keyed variant so UUID-string shop ids work the same way.
+     */
+    public synchronized Optional<PendingDeliveryRow> findPendingDelivery(long id) throws SQLException {
+        return findPendingDelivery(String.valueOf(id));
+    }
+
+    /** Finds one pending delivery by its exact {@code pending_deliveries.id} string. */
+    public synchronized Optional<PendingDeliveryRow> findPendingDelivery(String id) throws SQLException {
+        ensureOpen();
+        String sql = "SELECT id, player_uuid, item_kind, item_id, amount, coins_paid, created_at, delivered_count "
+                + "FROM pending_deliveries WHERE id = ?";
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setString(1, id);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return Optional.of(readPendingDelivery(rs));
+                }
+            }
+        }
+        return durabilityJournal.readPendingDeliveryFallbackById(id);
+    }
+
+    /**
+     * R2-P1-1: monotonically records how many units of a pending delivery were already handed
+     * over, so a failure after partial handover never re-delivers the whole amount.
+     *
+     * @return {@code true} when a row was updated
+     */
+    public synchronized boolean updatePendingDeliveryProgress(long id, int deliveredCount) throws SQLException {
+        return updatePendingDeliveryProgress(String.valueOf(id), deliveredCount);
+    }
+
+    /** String-keyed variant covering UUID-string shop-purchase ids as well as numeric outbox ids. */
+    public synchronized boolean updatePendingDeliveryProgress(String id, int deliveredCount) throws SQLException {
+        ensureOpen();
+        String sql = "UPDATE pending_deliveries SET delivered_count = MAX(delivered_count, ?) WHERE id = ?";
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setInt(1, Math.max(0, deliveredCount));
+            ps.setString(2, id);
+            return ps.executeUpdate() > 0;
+        }
+    }
+
+    private static PendingDeliveryRow readPendingDelivery(ResultSet rs) throws SQLException {
+        return new PendingDeliveryRow(
+                rs.getString("id"),
+                rs.getString("player_uuid"),
+                rs.getString("item_kind"),
+                rs.getString("item_id"),
+                rs.getInt("amount"),
+                rs.getLong("coins_paid"),
+                rs.getLong("created_at"),
+                rs.getInt("delivered_count"));
+    }
+
+    public synchronized boolean deletePendingDelivery(String id) throws SQLException {
+        ensureOpen();
+        boolean deleted;
+        try (PreparedStatement ps = connection.prepareStatement("DELETE FROM pending_deliveries WHERE id = ?")) {
+            ps.setString(1, id);
+            deleted = ps.executeUpdate() > 0;
+        }
+        if (!deleted) {
+            deleted = durabilityJournal.consumeCompletedFallbackDelivery(id);
+        }
+        if (deleted) {
+            maybeCompactDurabilityJournal();
+        }
+        return deleted;
+    }
+
+    // =========================================================================
+    // 8. placed_stations (B-185 v2: all placeable utensil stations)
+    // =========================================================================
+
+    public synchronized void insertPlacedStation(PlacedStationRow row) throws SQLException {
+        ensureOpen();
+        Objects.requireNonNull(row, "row");
+        String sql = """
+                INSERT INTO placed_stations(id, station_type, world, x, y, z, yaw, owner_uuid, placed_at)
+                VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """;
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setString(1, row.id());
+            ps.setString(2, row.stationType());
+            ps.setString(3, row.world());
+            ps.setInt(4, row.x());
+            ps.setInt(5, row.y());
+            ps.setInt(6, row.z());
+            ps.setFloat(7, row.yaw());
+            ps.setString(8, row.ownerUuid());
+            ps.setLong(9, row.placedAtMs());
+            ps.executeUpdate();
+        }
+    }
+
+    public synchronized Optional<PlacedStationRow> findPlacedStation(String id) throws SQLException {
+        ensureOpen();
+        try (PreparedStatement ps = connection.prepareStatement("SELECT * FROM placed_stations WHERE id = ?")) {
+            ps.setString(1, id);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? Optional.of(readPlacedStation(rs)) : Optional.empty();
+            }
+        }
+    }
+
+    public synchronized Optional<PlacedStationRow> findPlacedStationAt(String world, int x, int y, int z)
+            throws SQLException {
+        ensureOpen();
+        String sql = "SELECT * FROM placed_stations WHERE world = ? AND x = ? AND y = ? AND z = ? LIMIT 1";
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setString(1, world);
+            ps.setInt(2, x);
+            ps.setInt(3, y);
+            ps.setInt(4, z);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? Optional.of(readPlacedStation(rs)) : Optional.empty();
+            }
+        }
+    }
+
+    public synchronized List<PlacedStationRow> listAllPlacedStations() throws SQLException {
+        ensureOpen();
+        List<PlacedStationRow> out = new ArrayList<>();
+        try (Statement st = connection.createStatement();
+                ResultSet rs = st.executeQuery("SELECT * FROM placed_stations ORDER BY placed_at ASC")) {
+            while (rs.next()) {
+                out.add(readPlacedStation(rs));
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    public synchronized List<PlacedStationRow> listPlacedStationsByOwner(UUID ownerUuid) throws SQLException {
+        ensureOpen();
+        List<PlacedStationRow> out = new ArrayList<>();
+        try (PreparedStatement ps = connection.prepareStatement(
+                "SELECT * FROM placed_stations WHERE owner_uuid = ? ORDER BY placed_at ASC")) {
+            ps.setString(1, ownerUuid.toString());
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    out.add(readPlacedStation(rs));
                 }
             }
         }
         return List.copyOf(out);
     }
 
-    public synchronized boolean deletePendingDelivery(String id) throws SQLException {
+    /** Count of stations of one type owned by a player (per-type cap: limits.max-stations-per-type-per-player). */
+    public synchronized int countOwnedByType(UUID ownerUuid, String stationType) throws SQLException {
         ensureOpen();
-        try (PreparedStatement ps = connection.prepareStatement("DELETE FROM pending_deliveries WHERE id = ?")) {
+        Objects.requireNonNull(ownerUuid, "ownerUuid");
+        String sql = "SELECT COUNT(*) FROM placed_stations WHERE owner_uuid = ? AND station_type = ?";
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setString(1, ownerUuid.toString());
+            ps.setString(2, stationType == null ? "" : stationType);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getInt(1) : 0;
+            }
+        }
+    }
+
+    public synchronized int countOwnedByType(UUID ownerUuid, DishStation stationType) throws SQLException {
+        return countOwnedByType(ownerUuid, stationType == null ? "" : stationType.name());
+    }
+
+    /**
+     * Count variant keyed by utensil; matches rows stored under the station name
+     * (canonical), the utensil enum name, or the utensil id.
+     */
+    public synchronized int countOwnedByType(UUID ownerUuid, UtensilType utensilType) throws SQLException {
+        ensureOpen();
+        Objects.requireNonNull(ownerUuid, "ownerUuid");
+        if (utensilType == null) {
+            return 0;
+        }
+        String sql = "SELECT COUNT(*) FROM placed_stations WHERE owner_uuid = ? AND station_type IN (?, ?, ?)";
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setString(1, ownerUuid.toString());
+            ps.setString(2, utensilType.station().name());
+            ps.setString(3, utensilType.name());
+            ps.setString(4, utensilType.id());
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getInt(1) : 0;
+            }
+        }
+    }
+
+    public synchronized int countPlacedStationsByOwner(UUID ownerUuid) throws SQLException {
+        ensureOpen();
+        try (PreparedStatement ps = connection.prepareStatement(
+                "SELECT COUNT(*) FROM placed_stations WHERE owner_uuid = ?")) {
+            ps.setString(1, ownerUuid.toString());
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getInt(1) : 0;
+            }
+        }
+    }
+
+    public synchronized boolean deletePlacedStation(String id) throws SQLException {
+        ensureOpen();
+        try (PreparedStatement ps = connection.prepareStatement("DELETE FROM placed_stations WHERE id = ?")) {
             ps.setString(1, id);
             return ps.executeUpdate() > 0;
         }
+    }
+
+    /**
+     * P1-3 support / R2-P2-2: atomically deletes a smoker job and its placed station in one
+     * transaction, so a failure cannot leave a stale job that resurrects refunded ingredients
+     * after restart. Rolls back on {@link SQLException} <b>or</b> {@link RuntimeException} and
+     * always restores the previous autoCommit value.
+     *
+     * @return {@code true} when the placed station existed and both rows were deleted;
+     *         {@code false} (after rollback) when no station row matched
+     */
+    public synchronized boolean deleteStationAndSmokerJob(String stationId) throws SQLException {
+        ensureOpen();
+        Objects.requireNonNull(stationId, "stationId");
+        boolean prevAutoCommit = connection.getAutoCommit();
+        connection.setAutoCommit(false);
+        try {
+            try (PreparedStatement ps = connection.prepareStatement(
+                    "DELETE FROM smoker_jobs WHERE station_id = ?")) {
+                ps.setString(1, stationId);
+                ps.executeUpdate();
+            }
+            invokeTxHook();
+            int removedStations;
+            try (PreparedStatement ps = connection.prepareStatement(
+                    "DELETE FROM placed_stations WHERE id = ?")) {
+                ps.setString(1, stationId);
+                removedStations = ps.executeUpdate();
+            }
+            if (removedStations == 0) {
+                connection.rollback();
+                return false;
+            }
+            connection.commit();
+            return true;
+        } catch (SQLException | RuntimeException ex) {
+            try {
+                connection.rollback();
+            } catch (SQLException rollbackEx) {
+                ex.addSuppressed(rollbackEx);
+            }
+            throw ex;
+        } finally {
+            try {
+                connection.setAutoCommit(prevAutoCommit);
+            } catch (SQLException ignored) {
+            }
+        }
+    }
+
+    /**
+     * R2-P1-2 durable outbox: deletes the smoker job and inserts every refund entry into
+     * {@code pending_deliveries} in ONE transaction. Either the job survives untouched (no
+     * entries written) or both the deletion and all outbox rows commit, so a crash can never
+     * lose the refund obligation. Generated delivery ids are numeric (stored as numeric strings
+     * in the legacy TEXT id column) and are returned for progress tracking / journal correlation.
+     */
+    public synchronized OutboxCommitResult cancelSmokerJobToOutbox(
+            String stationId, List<OutboxEntry> refundEntries, long nowMs) throws SQLException {
+        ensureOpen();
+        Objects.requireNonNull(stationId, "stationId");
+        List<OutboxEntry> entries = refundEntries == null ? List.of() : refundEntries;
+        boolean prevAutoCommit = connection.getAutoCommit();
+        connection.setAutoCommit(false);
+        try {
+            int removedJobs;
+            try (PreparedStatement ps = connection.prepareStatement(
+                    "DELETE FROM smoker_jobs WHERE station_id = ?")) {
+                ps.setString(1, stationId);
+                removedJobs = ps.executeUpdate();
+            }
+            if (removedJobs == 0) {
+                connection.rollback();
+                return new OutboxCommitResult(false, List.of());
+            }
+            invokeTxHook();
+            List<Long> deliveryIds = new ArrayList<>();
+            for (OutboxEntry entry : entries) {
+                deliveryIds.add(insertOutboxEntry(entry, nowMs));
+            }
+            if (!deliveryIds.isEmpty()) {
+                persistPendingDeliverySeq(deliveryIds.get(deliveryIds.size() - 1));
+            }
+            connection.commit();
+            return new OutboxCommitResult(true, deliveryIds);
+        } catch (SQLException | RuntimeException ex) {
+            try {
+                connection.rollback();
+            } catch (SQLException rollbackEx) {
+                ex.addSuppressed(rollbackEx);
+            }
+            throw ex;
+        } finally {
+            try {
+                connection.setAutoCommit(prevAutoCommit);
+            } catch (SQLException ignored) {
+            }
+        }
+    }
+
+    /**
+     * R2-P1-2 durable outbox: deletes the smoker job and inserts the finished result into
+     * {@code pending_deliveries} in ONE transaction (a {@code null} result entry deletes the job
+     * with an empty outbox). Nothing is handed over in-game by this method.
+     */
+    public synchronized OutboxCommitResult claimSmokerJobToOutbox(
+            String stationId, OutboxEntry resultEntry, long nowMs) throws SQLException {
+        ensureOpen();
+        Objects.requireNonNull(stationId, "stationId");
+        boolean prevAutoCommit = connection.getAutoCommit();
+        connection.setAutoCommit(false);
+        try {
+            int removedJobs;
+            try (PreparedStatement ps = connection.prepareStatement(
+                    "DELETE FROM smoker_jobs WHERE station_id = ?")) {
+                ps.setString(1, stationId);
+                removedJobs = ps.executeUpdate();
+            }
+            if (removedJobs == 0) {
+                connection.rollback();
+                return new OutboxCommitResult(false, List.of());
+            }
+            invokeTxHook();
+            List<Long> deliveryIds = new ArrayList<>();
+            if (resultEntry != null) {
+                deliveryIds.add(insertOutboxEntry(resultEntry, nowMs));
+            }
+            if (!deliveryIds.isEmpty()) {
+                persistPendingDeliverySeq(deliveryIds.get(deliveryIds.size() - 1));
+            }
+            connection.commit();
+            return new OutboxCommitResult(true, deliveryIds);
+        } catch (SQLException | RuntimeException ex) {
+            try {
+                connection.rollback();
+            } catch (SQLException rollbackEx) {
+                ex.addSuppressed(rollbackEx);
+            }
+            throw ex;
+        } finally {
+            try {
+                connection.setAutoCommit(prevAutoCommit);
+            } catch (SQLException ignored) {
+            }
+        }
+    }
+
+    /**
+     * R2-P1-2 durable outbox: deletes the smoker job and the placed station and inserts every
+     * outbox entry (material refunds + utensil return) into {@code pending_deliveries} in ONE
+     * transaction. Rolls back (job restored) when no station row matched.
+     */
+    public synchronized OutboxCommitResult removeStationAndJobToOutbox(
+            String stationId, List<OutboxEntry> outboxEntries, long nowMs) throws SQLException {
+        ensureOpen();
+        Objects.requireNonNull(stationId, "stationId");
+        List<OutboxEntry> entries = outboxEntries == null ? List.of() : outboxEntries;
+        boolean prevAutoCommit = connection.getAutoCommit();
+        connection.setAutoCommit(false);
+        try {
+            try (PreparedStatement ps = connection.prepareStatement(
+                    "DELETE FROM smoker_jobs WHERE station_id = ?")) {
+                ps.setString(1, stationId);
+                ps.executeUpdate();
+            }
+            invokeTxHook();
+            int removedStations;
+            try (PreparedStatement ps = connection.prepareStatement(
+                    "DELETE FROM placed_stations WHERE id = ?")) {
+                ps.setString(1, stationId);
+                removedStations = ps.executeUpdate();
+            }
+            if (removedStations == 0) {
+                connection.rollback();
+                return new OutboxCommitResult(false, List.of());
+            }
+            List<Long> deliveryIds = new ArrayList<>();
+            for (OutboxEntry entry : entries) {
+                deliveryIds.add(insertOutboxEntry(entry, nowMs));
+            }
+            if (!deliveryIds.isEmpty()) {
+                persistPendingDeliverySeq(deliveryIds.get(deliveryIds.size() - 1));
+            }
+            connection.commit();
+            return new OutboxCommitResult(true, deliveryIds);
+        } catch (SQLException | RuntimeException ex) {
+            try {
+                connection.rollback();
+            } catch (SQLException rollbackEx) {
+                ex.addSuppressed(rollbackEx);
+            }
+            throw ex;
+        } finally {
+            try {
+                connection.setAutoCommit(prevAutoCommit);
+            } catch (SQLException ignored) {
+            }
+        }
+    }
+
+    /**
+     * Inserts one outbox row under the next numeric-string id and returns that numeric id.
+     * Caller must already be inside the outbox transaction (autoCommit off); all database
+     * methods are synchronized on this single connection, so the max+1 computation cannot race.
+     */
+    private long insertOutboxEntry(OutboxEntry entry, long nowMs) throws SQLException {
+        Objects.requireNonNull(entry, "outbox entry");
+        Objects.requireNonNull(entry.playerUuid(), "outbox entry playerUuid");
+        long deliveryId = nextPendingDeliveryNumericId();
+        String sql = """
+                INSERT INTO pending_deliveries(id, player_uuid, item_kind, item_id, amount, coins_paid, created_at, delivered_count)
+                VALUES(?, ?, ?, ?, ?, 0, ?, 0)
+                """;
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setString(1, String.valueOf(deliveryId));
+            ps.setString(2, entry.playerUuid().toString());
+            ps.setString(3, entry.kind() == null ? "" : entry.kind());
+            ps.setString(4, entry.itemId() == null ? "" : entry.itemId());
+            ps.setInt(5, Math.max(1, entry.amount()));
+            ps.setLong(6, nowMs);
+            ps.executeUpdate();
+        }
+        return deliveryId;
+    }
+
+    /**
+     * Strictly monotonic outbox id allocation: max of (persisted sequence value, live
+     * {@code pending_deliveries} ids, ids recorded in the durability journal) + 1. The
+     * persisted sequence keeps ids unique even after completed deliveries empty the table,
+     * so an id the journal already holds as {@code DELIVERY_DONE} is never reissued.
+     */
+    private long nextPendingDeliveryNumericId() throws SQLException {
+        long lastSeq = 0L;
+        try (Statement st = connection.createStatement();
+                ResultSet rs = st.executeQuery(
+                        "SELECT COALESCE(last_id, 0) FROM pending_delivery_seq WHERE k = 1")) {
+            if (rs.next()) {
+                lastSeq = rs.getLong(1);
+            }
+        }
+        long maxPending = 0L;
+        try (Statement st = connection.createStatement();
+                ResultSet rs = st.executeQuery(
+                        "SELECT COALESCE(MAX(CAST(id AS INTEGER)), 0) FROM pending_deliveries")) {
+            if (rs.next()) {
+                maxPending = rs.getLong(1);
+            }
+        }
+        long maxJournal = durabilityJournal.maxNumericDeliveryId();
+        return Math.max(Math.max(lastSeq, maxPending), maxJournal) + 1L;
+    }
+
+    /**
+     * Persists the highest id allocated by the current outbox transaction. Call inside that
+     * transaction (before commit): rollback also rolls the sequence back with it, while every
+     * committed id is guaranteed never to be reissued.
+     */
+    private void persistPendingDeliverySeq(long lastAllocatedId) throws SQLException {
+        String sql = "INSERT INTO pending_delivery_seq(k, last_id) VALUES(1, ?) "
+                + "ON CONFLICT(k) DO UPDATE SET last_id = MAX(last_id, excluded.last_id)";
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setLong(1, lastAllocatedId);
+            ps.executeUpdate();
+        }
+    }
+
+    private static PlacedStationRow readPlacedStation(ResultSet rs) throws SQLException {
+        return new PlacedStationRow(
+                rs.getString("id"),
+                rs.getString("station_type"),
+                rs.getString("world"),
+                rs.getInt("x"),
+                rs.getInt("y"),
+                rs.getInt("z"),
+                rs.getFloat("yaw"),
+                rs.getString("owner_uuid"),
+                rs.getLong("placed_at"));
+    }
+
+    // =========================================================================
+    // 9. smoker_jobs (B-185 v2 §3.4: wall-clock aging survives restarts/unloads)
+    // =========================================================================
+
+    public synchronized void upsertSmokerJob(SmokerJobRow row) throws SQLException {
+        ensureOpen();
+        Objects.requireNonNull(row, "row");
+        String sql = """
+                INSERT INTO smoker_jobs(
+                  station_id, owner_uuid, owner_name, ingredients_json, seasonings_json,
+                  fish_json, rank_level, started_at_ms)
+                VALUES(?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(station_id) DO UPDATE SET
+                  owner_uuid = excluded.owner_uuid,
+                  owner_name = excluded.owner_name,
+                  ingredients_json = excluded.ingredients_json,
+                  seasonings_json = excluded.seasonings_json,
+                  fish_json = excluded.fish_json,
+                  rank_level = excluded.rank_level,
+                  started_at_ms = excluded.started_at_ms
+                """;
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setString(1, row.stationId());
+            ps.setString(2, row.ownerUuid());
+            ps.setString(3, row.ownerName());
+            ps.setString(4, row.ingredientsJson());
+            ps.setString(5, row.seasoningsJson());
+            ps.setString(6, row.fishJson());
+            ps.setInt(7, row.rankLevel());
+            ps.setLong(8, row.startedAtMs());
+            ps.executeUpdate();
+        }
+    }
+
+    public synchronized Optional<SmokerJobRow> findSmokerJob(String stationId) throws SQLException {
+        ensureOpen();
+        try (PreparedStatement ps = connection.prepareStatement("SELECT * FROM smoker_jobs WHERE station_id = ?")) {
+            ps.setString(1, stationId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? Optional.of(readSmokerJob(rs)) : Optional.empty();
+            }
+        }
+    }
+
+    public synchronized List<SmokerJobRow> listAllSmokerJobs() throws SQLException {
+        ensureOpen();
+        List<SmokerJobRow> out = new ArrayList<>();
+        try (Statement st = connection.createStatement();
+                ResultSet rs = st.executeQuery("SELECT * FROM smoker_jobs ORDER BY started_at_ms ASC")) {
+            while (rs.next()) {
+                out.add(readSmokerJob(rs));
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    public synchronized List<SmokerJobRow> listSmokerJobsByOwner(UUID ownerUuid) throws SQLException {
+        ensureOpen();
+        List<SmokerJobRow> out = new ArrayList<>();
+        try (PreparedStatement ps = connection.prepareStatement(
+                "SELECT * FROM smoker_jobs WHERE owner_uuid = ? ORDER BY started_at_ms ASC")) {
+            ps.setString(1, ownerUuid.toString());
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    out.add(readSmokerJob(rs));
+                }
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    public synchronized boolean deleteSmokerJob(String stationId) throws SQLException {
+        ensureOpen();
+        try (PreparedStatement ps = connection.prepareStatement("DELETE FROM smoker_jobs WHERE station_id = ?")) {
+            ps.setString(1, stationId);
+            return ps.executeUpdate() > 0;
+        }
+    }
+
+    /**
+     * Admin fast-forward (§3.4): moves every job's start {@code deltaMs} into the past.
+     *
+     * @return number of jobs updated
+     */
+    public synchronized int fastForwardAll(long deltaMs) throws SQLException {
+        ensureOpen();
+        try (PreparedStatement ps = connection.prepareStatement(
+                "UPDATE smoker_jobs SET started_at_ms = started_at_ms - ?")) {
+            ps.setLong(1, deltaMs);
+            return ps.executeUpdate();
+        }
+    }
+
+    private static SmokerJobRow readSmokerJob(ResultSet rs) throws SQLException {
+        return new SmokerJobRow(
+                rs.getString("station_id"),
+                rs.getString("owner_uuid"),
+                rs.getString("owner_name"),
+                rs.getString("ingredients_json"),
+                rs.getString("seasonings_json"),
+                rs.getString("fish_json"),
+                rs.getInt("rank_level"),
+                rs.getLong("started_at_ms"));
+    }
+
+    // =========================================================================
+    // 10. pending_refunds (B-222: durable refund obligations, same-key retry)
+    // =========================================================================
+
+    public synchronized void insertPendingRefund(PendingRefundRow row) throws SQLException {
+        ensureOpen();
+        Objects.requireNonNull(row, "row");
+        String sql = """
+                INSERT OR IGNORE INTO pending_refunds(idempotency_key, player_uuid, coins, reason, created_at)
+                VALUES(?, ?, ?, ?, ?)
+                """;
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setString(1, row.idempotencyKey());
+            ps.setString(2, row.playerUuid());
+            ps.setLong(3, Math.max(0L, row.coins()));
+            ps.setString(4, row.reason());
+            ps.setLong(5, row.createdAtMs());
+            ps.executeUpdate();
+        }
+    }
+
+    public synchronized void insertPendingRefund(
+            String idempotencyKey, UUID playerUuid, long coins, String reason, long createdAtMs)
+            throws SQLException {
+        insertPendingRefund(new PendingRefundRow(
+                idempotencyKey,
+                playerUuid == null ? "" : playerUuid.toString(),
+                coins,
+                reason == null ? "" : reason,
+                createdAtMs));
+    }
+
+    public synchronized List<PendingRefundRow> listAllPendingRefunds() throws SQLException {
+        ensureOpen();
+        List<PendingRefundRow> out = new ArrayList<>();
+        try (Statement st = connection.createStatement();
+                ResultSet rs = st.executeQuery("SELECT * FROM pending_refunds ORDER BY created_at ASC")) {
+            while (rs.next()) {
+                out.add(readPendingRefund(rs));
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    /** Alias for {@link #listAllPendingRefunds()}. */
+    public synchronized List<PendingRefundRow> listPendingRefunds() throws SQLException {
+        return listAllPendingRefunds();
+    }
+
+    public synchronized List<PendingRefundRow> listPendingRefundsForPlayer(UUID playerUuid) throws SQLException {
+        ensureOpen();
+        Objects.requireNonNull(playerUuid, "playerUuid");
+        List<PendingRefundRow> out = new ArrayList<>();
+        try (PreparedStatement ps = connection.prepareStatement(
+                "SELECT * FROM pending_refunds WHERE player_uuid = ? ORDER BY created_at ASC")) {
+            ps.setString(1, playerUuid.toString());
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    out.add(readPendingRefund(rs));
+                }
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    /** Alias for {@link #listPendingRefundsForPlayer(UUID)}. */
+    public synchronized List<PendingRefundRow> listForPlayer(UUID playerUuid) throws SQLException {
+        return listPendingRefundsForPlayer(playerUuid);
+    }
+
+    public synchronized boolean deletePendingRefund(String idempotencyKey) throws SQLException {
+        ensureOpen();
+        boolean removed;
+        try (PreparedStatement ps = connection.prepareStatement(
+                "DELETE FROM pending_refunds WHERE idempotency_key = ?")) {
+            ps.setString(1, idempotencyKey);
+            removed = ps.executeUpdate() > 0;
+        }
+        if (removed) {
+            maybeCompactDurabilityJournal();
+        }
+        return removed;
+    }
+
+    private static PendingRefundRow readPendingRefund(ResultSet rs) throws SQLException {
+        return new PendingRefundRow(
+                rs.getString("idempotency_key"),
+                rs.getString("player_uuid"),
+                rs.getLong("coins"),
+                rs.getString("reason"),
+                rs.getLong("created_at"));
+    }
+
+    // =========================================================================
+    // 11. pending_ai_charges (P1-6: unresolved COMMIT_UNKNOWN overflow charges)
+    // =========================================================================
+
+    public synchronized void insertPendingAiCharge(PendingAiChargeRow row) throws SQLException {
+        ensureOpen();
+        Objects.requireNonNull(row, "row");
+        String sql = """
+                INSERT OR IGNORE INTO pending_ai_charges(charge_key, refund_key, player_uuid, coins, reason, created_at)
+                VALUES(?, ?, ?, ?, ?, ?)
+                """;
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setString(1, row.chargeKey());
+            ps.setString(2, row.refundKey());
+            ps.setString(3, row.playerUuid());
+            ps.setLong(4, Math.max(0L, row.coins()));
+            ps.setString(5, row.reason());
+            ps.setLong(6, row.createdAtMs());
+            ps.executeUpdate();
+        }
+    }
+
+    public synchronized void insertPendingAiCharge(
+            String chargeKey, String refundKey, String playerUuid, long coins, String reason, long createdAtMs)
+            throws SQLException {
+        insertPendingAiCharge(new PendingAiChargeRow(chargeKey, refundKey, playerUuid, coins, reason, createdAtMs));
+    }
+
+    public synchronized void insertPendingAiCharge(
+            String chargeKey, String refundKey, UUID playerUuid, long coins, String reason, long createdAtMs)
+            throws SQLException {
+        insertPendingAiCharge(new PendingAiChargeRow(
+                chargeKey, refundKey, playerUuid == null ? "" : playerUuid.toString(), coins, reason, createdAtMs));
+    }
+
+    public synchronized List<PendingAiChargeRow> listAllPendingAiCharges() throws SQLException {
+        ensureOpen();
+        List<PendingAiChargeRow> out = new ArrayList<>();
+        try (Statement st = connection.createStatement();
+                ResultSet rs = st.executeQuery("SELECT * FROM pending_ai_charges ORDER BY created_at ASC")) {
+            while (rs.next()) {
+                out.add(readPendingAiCharge(rs));
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    /** Alias for {@link #listAllPendingAiCharges()}. */
+    public synchronized List<PendingAiChargeRow> listPendingAiCharges() throws SQLException {
+        return listAllPendingAiCharges();
+    }
+
+    public synchronized List<PendingAiChargeRow> listPendingAiChargesForPlayer(UUID playerUuid) throws SQLException {
+        ensureOpen();
+        Objects.requireNonNull(playerUuid, "playerUuid");
+        List<PendingAiChargeRow> out = new ArrayList<>();
+        try (PreparedStatement ps = connection.prepareStatement(
+                "SELECT * FROM pending_ai_charges WHERE player_uuid = ? ORDER BY created_at ASC")) {
+            ps.setString(1, playerUuid.toString());
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    out.add(readPendingAiCharge(rs));
+                }
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    public synchronized boolean deletePendingAiCharge(String chargeKey) throws SQLException {
+        ensureOpen();
+        boolean removed;
+        try (PreparedStatement ps = connection.prepareStatement(
+                "DELETE FROM pending_ai_charges WHERE charge_key = ?")) {
+            ps.setString(1, chargeKey);
+            removed = ps.executeUpdate() > 0;
+        }
+        if (removed) {
+            maybeCompactDurabilityJournal();
+        }
+        return removed;
+    }
+
+    private static PendingAiChargeRow readPendingAiCharge(ResultSet rs) throws SQLException {
+        return new PendingAiChargeRow(
+                rs.getString("charge_key"),
+                rs.getString("refund_key"),
+                rs.getString("player_uuid"),
+                rs.getLong("coins"),
+                rs.getString("reason"),
+                rs.getLong("created_at"));
     }
 
     @Override

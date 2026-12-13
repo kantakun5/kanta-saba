@@ -1,5 +1,6 @@
 package dev.fugu.cooking.core;
 
+import dev.fugu.cooking.catalog.UtensilType;
 import java.util.Objects;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
@@ -42,7 +43,16 @@ public record CookingConfig(
         long milestone20Coins,
         long milestone30Coins,
         long milestoneAll3StarCoins,
-        String all3StarTitle) {
+        String all3StarTitle,
+        long aiOverflowCostCoins,
+        int maxStationsPerTypePerPlayer,
+        int smokerStage1Seconds,
+        int smokerStage2Seconds,
+        int smokerStage3Seconds,
+        long cuttingBoardCoins,
+        long stoneOvenCoins,
+        long cafeCounterCoins,
+        long smokerHearthCoins) {
 
     public CookingConfig {
         currencyId = blankOr(currencyId, "fugu_coin");
@@ -78,6 +88,107 @@ public record CookingConfig(
         milestone30Coins = Math.max(0L, milestone30Coins);
         milestoneAll3StarCoins = Math.max(0L, milestoneAll3StarCoins);
         all3StarTitle = blankOr(all3StarTitle, "伝説の三ツ星シェフ");
+        aiOverflowCostCoins = Math.max(0L, aiOverflowCostCoins);
+        maxStationsPerTypePerPlayer = Math.max(1, maxStationsPerTypePerPlayer);
+        smokerStage1Seconds = Math.max(0, smokerStage1Seconds);
+        smokerStage2Seconds = Math.max(0, smokerStage2Seconds);
+        smokerStage3Seconds = Math.max(0, smokerStage3Seconds);
+        cuttingBoardCoins = Math.max(0L, cuttingBoardCoins);
+        stoneOvenCoins = Math.max(0L, stoneOvenCoins);
+        cafeCounterCoins = Math.max(0L, cafeCounterCoins);
+        smokerHearthCoins = Math.max(0L, smokerHearthCoins);
+    }
+
+    /**
+     * Backwards-compatible pre-B-185 constructor (37 arguments).
+     * New fields take their B-185 v2 defaults (AI overflow 100C, station limit 4,
+     * smoker stages 120/240/360s, utensil prices 500/800/400/600C).
+     */
+    public CookingConfig(
+            String currencyId,
+            int currencyScale,
+            boolean resourcePackEnabled,
+            String resourcePackFile,
+            int resourcePackPort,
+            String resourcePackHttpPath,
+            String resourcePackPublicBaseUrl,
+            String resourcePackPrompt,
+            boolean resourcePackRequired,
+            boolean resourcePackSendOnEnable,
+            boolean aiEnabled,
+            String aiBaseUrl,
+            String aiModel,
+            String aiKeyFile,
+            String aiKeyEnv,
+            String aiReasoningEffort,
+            int aiMaxCompletionTokens,
+            int aiTimeoutSeconds,
+            int aiMaxConcurrent,
+            int aiDailyLimit,
+            int aiCooldownSeconds,
+            int maxFeastsPerPlayer,
+            int maxSkilletsPerPlayer,
+            int maxCropsPerPlayer,
+            int feastBaseServings,
+            int feastMaxServings,
+            int feastGatheringBonusSeconds,
+            int cropStageSeconds,
+            long secretDashiCoins,
+            long specialSpiceCoins,
+            long goldLeafCoins,
+            long ironSkilletCoins,
+            long milestone10Coins,
+            long milestone20Coins,
+            long milestone30Coins,
+            long milestoneAll3StarCoins,
+            String all3StarTitle) {
+        this(
+                currencyId,
+                currencyScale,
+                resourcePackEnabled,
+                resourcePackFile,
+                resourcePackPort,
+                resourcePackHttpPath,
+                resourcePackPublicBaseUrl,
+                resourcePackPrompt,
+                resourcePackRequired,
+                resourcePackSendOnEnable,
+                aiEnabled,
+                aiBaseUrl,
+                aiModel,
+                aiKeyFile,
+                aiKeyEnv,
+                aiReasoningEffort,
+                aiMaxCompletionTokens,
+                aiTimeoutSeconds,
+                aiMaxConcurrent,
+                aiDailyLimit,
+                aiCooldownSeconds,
+                maxFeastsPerPlayer,
+                maxSkilletsPerPlayer,
+                maxCropsPerPlayer,
+                feastBaseServings,
+                feastMaxServings,
+                feastGatheringBonusSeconds,
+                cropStageSeconds,
+                secretDashiCoins,
+                specialSpiceCoins,
+                goldLeafCoins,
+                ironSkilletCoins,
+                milestone10Coins,
+                milestone20Coins,
+                milestone30Coins,
+                milestoneAll3StarCoins,
+                all3StarTitle,
+                100L,
+                4,
+                120,
+                240,
+                360,
+                500L,
+                800L,
+                400L,
+                600L);
     }
 
     public static CookingConfig defaults() {
@@ -114,11 +225,20 @@ public record CookingConfig(
                 200L,
                 500L,
                 500L,
-                1_000L,
-                3_000L,
-                10_000L,
-                20_000L,
-                "伝説の三ツ星シェフ");
+                0L,
+                0L,
+                0L,
+                0L,
+                "伝説の三ツ星シェフ",
+                100L,
+                4,
+                120,
+                240,
+                360,
+                500L,
+                800L,
+                400L,
+                600L);
     }
 
     public static CookingConfig fromConfig(FileConfiguration cfg) {
@@ -168,7 +288,30 @@ public record CookingConfig(
                 rew != null ? rew.getLong("milestone-20-coins", d.milestone20Coins()) : d.milestone20Coins(),
                 rew != null ? rew.getLong("milestone-30-coins", d.milestone30Coins()) : d.milestone30Coins(),
                 rew != null ? rew.getLong("milestone-all-3star-coins", d.milestoneAll3StarCoins()) : d.milestoneAll3StarCoins(),
-                rew != null ? rew.getString("all-3star-title", d.all3StarTitle()) : d.all3StarTitle());
+                rew != null ? rew.getString("all-3star-title", d.all3StarTitle()) : d.all3StarTitle(),
+                ai != null ? ai.getLong("overflow-cost-coins", d.aiOverflowCostCoins()) : d.aiOverflowCostCoins(),
+                lim != null ? lim.getInt("max-stations-per-type-per-player", d.maxStationsPerTypePerPlayer()) : d.maxStationsPerTypePerPlayer(),
+                lim != null ? lim.getInt("smoker-stage1-seconds", d.smokerStage1Seconds()) : d.smokerStage1Seconds(),
+                lim != null ? lim.getInt("smoker-stage2-seconds", d.smokerStage2Seconds()) : d.smokerStage2Seconds(),
+                lim != null ? lim.getInt("smoker-stage3-seconds", d.smokerStage3Seconds()) : d.smokerStage3Seconds(),
+                shop != null ? shop.getLong("cutting-board-coins", d.cuttingBoardCoins()) : d.cuttingBoardCoins(),
+                shop != null ? shop.getLong("stone-oven-coins", d.stoneOvenCoins()) : d.stoneOvenCoins(),
+                shop != null ? shop.getLong("cafe-counter-coins", d.cafeCounterCoins()) : d.cafeCounterCoins(),
+                shop != null ? shop.getLong("smoker-hearth-coins", d.smokerHearthCoins()) : d.smokerHearthCoins());
+    }
+
+    /** Shop price (coins) for a placeable utensil; 0 for null. */
+    public long utensilPriceCoins(UtensilType type) {
+        if (type == null) {
+            return 0L;
+        }
+        return switch (type) {
+            case IRON_SKILLET -> ironSkilletCoins;
+            case CUTTING_BOARD -> cuttingBoardCoins;
+            case STONE_OVEN -> stoneOvenCoins;
+            case CAFE_COUNTER -> cafeCounterCoins;
+            case SMOKER_HEARTH -> smokerHearthCoins;
+        };
     }
 
     public long toMinor(long coins) {

@@ -12,7 +12,10 @@ import dev.fugu.cooking.catalog.DishStation;
 import dev.fugu.cooking.catalog.FishBonusLogic;
 import dev.fugu.cooking.catalog.QualityLogic;
 import dev.fugu.cooking.catalog.RecipeMatcher;
+import dev.fugu.cooking.catalog.SeasoningType;
+import dev.fugu.cooking.catalog.UtensilType;
 import dev.fugu.cooking.core.CookingConfig;
+import dev.fugu.cooking.core.CookingRegionGuard;
 import dev.fugu.cooking.db.CookingDatabase.PlacedSkilletRow;
 import dev.fugu.cooking.items.CookingItems;
 import dev.fugu.cooking.items.ItemTokenResolver;
@@ -20,7 +23,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Location;
@@ -61,11 +66,21 @@ import org.bukkit.inventory.ItemStack;
 public final class StationListener implements Listener {
     private final CauldronCookingManager cauldronManager;
     private final SkilletCookingManager skilletManager;
+    private final KitchenStationManager kitchenStationManager;
 
     public StationListener(
-            CauldronCookingManager cauldronManager, SkilletCookingManager skilletManager) {
+            CauldronCookingManager cauldronManager,
+            SkilletCookingManager skilletManager,
+            KitchenStationManager kitchenStationManager) {
         this.cauldronManager = Objects.requireNonNull(cauldronManager, "cauldronManager");
         this.skilletManager = Objects.requireNonNull(skilletManager, "skilletManager");
+        this.kitchenStationManager = kitchenStationManager;
+    }
+
+    /** Backwards-compatible constructor without the unified kitchen stations (null-safe). */
+    public StationListener(
+            CauldronCookingManager cauldronManager, SkilletCookingManager skilletManager) {
+        this(cauldronManager, skilletManager, null);
     }
 
     @EventHandler(priority = EventPriority.HIGH)
@@ -79,6 +94,21 @@ public final class StationListener implements Listener {
             return;
         }
         if (skilletManager.handleMinigameAirClick(player)) {
+            event.setCancelled(true);
+            return;
+        }
+        if (kitchenStationManager != null && kitchenStationManager.handleMinigameAirClick(player)) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onLeftClickAir(PlayerInteractEvent event) {
+        if (event.getAction() != Action.LEFT_CLICK_AIR || event.getHand() != EquipmentSlot.HAND) {
+            return;
+        }
+        if (kitchenStationManager != null
+                && kitchenStationManager.handleMinigameAirClickLeft(event.getPlayer())) {
             event.setCancelled(true);
         }
     }
@@ -97,6 +127,23 @@ public final class StationListener implements Listener {
         }
 
         if (action == Action.LEFT_CLICK_BLOCK) {
+            if (kitchenStationManager != null) {
+                var kitchenRow = kitchenStationManager.findStationAt(
+                        clicked.getWorld(), clicked.getX(), clicked.getY(), clicked.getZ());
+                if (kitchenRow.isPresent()) {
+                    if (player.isSneaking()) {
+                        if (kitchenStationManager.handleShiftLeftClick(player, kitchenRow.get().id())) {
+                            event.setCancelled(true);
+                        }
+                        return;
+                    }
+                    if (kitchenStationManager.isMinigameCooking(kitchenRow.get().id())
+                            && kitchenStationManager.handleMinigameAirClickLeft(player)) {
+                        event.setCancelled(true);
+                    }
+                    return;
+                }
+            }
             if (!player.isSneaking()) {
                 return;
             }
@@ -118,6 +165,49 @@ public final class StationListener implements Listener {
 
         if (action != Action.RIGHT_CLICK_BLOCK) {
             return;
+        }
+
+        // B-185 v2: new-4 utensil placement on solid block tops (IRON_SKILLET keeps campfire path below).
+        if (kitchenStationManager != null && hand == EquipmentSlot.HAND) {
+            ItemStack mainHand = player.getInventory().getItemInMainHand();
+            ItemStack offHand = player.getInventory().getItemInOffHand();
+            var utensilOpt = CookingItems.readUtensilType(mainHand);
+            EquipmentSlot utensilHand = EquipmentSlot.HAND;
+            if (utensilOpt.isEmpty() && mainHand.getType().isAir()) {
+                utensilOpt = CookingItems.readUtensilType(offHand);
+                utensilHand = EquipmentSlot.OFF_HAND;
+            }
+            if (utensilOpt.isPresent() && utensilOpt.get() != UtensilType.IRON_SKILLET) {
+                event.setCancelled(true);
+                kitchenStationManager.placeStation(player, clicked, utensilOpt.get(), utensilHand);
+                return;
+            }
+        }
+
+        // B-185 v2: existing kitchen station on this support block.
+        if (kitchenStationManager != null) {
+            var kitchenRow = kitchenStationManager.findStationAt(
+                    clicked.getWorld(), clicked.getX(), clicked.getY(), clicked.getZ());
+            if (kitchenRow.isPresent()) {
+                if (hand != EquipmentSlot.HAND) {
+                    event.setCancelled(true);
+                    return;
+                }
+                boolean smoker = kitchenStationManager.hasSmokerJob(kitchenRow.get().id());
+                if (!player.isSneaking() || smoker) {
+                    event.setCancelled(true);
+                    ItemStack main = player.getInventory().getItemInMainHand();
+                    ItemStack off = player.getInventory().getItemInOffHand();
+                    if (!main.getType().isAir()) {
+                        kitchenStationManager.handleInteract(player, kitchenRow.get().id(), main, EquipmentSlot.HAND);
+                    } else if (!off.getType().isAir() && ItemTokenResolver.resolve(off).isPresent()) {
+                        kitchenStationManager.handleInteract(player, kitchenRow.get().id(), off, EquipmentSlot.OFF_HAND);
+                    } else {
+                        kitchenStationManager.handleInteract(player, kitchenRow.get().id(), main, EquipmentSlot.HAND);
+                    }
+                }
+                return;
+            }
         }
 
         // CRITICAL (B-187 alchemy cauldron compatibility): never touch or cancel sneak+right-click on cauldrons.
@@ -194,6 +284,30 @@ public final class StationListener implements Listener {
     public void onInteractEntity(PlayerInteractEntityEvent event) {
         Optional<String> skilletIdOpt = skilletManager.resolveSkilletId(event.getRightClicked());
         if (skilletIdOpt.isEmpty()) {
+            if (kitchenStationManager != null) {
+                Optional<String> stationIdOpt = kitchenStationManager.resolveStationId(event.getRightClicked());
+                if (stationIdOpt.isPresent()) {
+                    event.setCancelled(true);
+                    if (event.getHand() != EquipmentSlot.HAND) {
+                        return;
+                    }
+                    Player player = event.getPlayer();
+                    if (player.isSneaking() && !kitchenStationManager.hasSmokerJob(stationIdOpt.get())) {
+                        return;
+                    }
+                    ItemStack main = player.getInventory().getItemInMainHand();
+                    if (!main.getType().isAir()) {
+                        kitchenStationManager.handleInteract(player, stationIdOpt.get(), main, EquipmentSlot.HAND);
+                        return;
+                    }
+                    ItemStack off = player.getInventory().getItemInOffHand();
+                    if (!off.getType().isAir() && ItemTokenResolver.resolve(off).isPresent()) {
+                        kitchenStationManager.handleInteract(player, stationIdOpt.get(), off, EquipmentSlot.OFF_HAND);
+                        return;
+                    }
+                    kitchenStationManager.handleInteract(player, stationIdOpt.get(), main, EquipmentSlot.HAND);
+                }
+            }
             return;
         }
         event.setCancelled(true);
@@ -221,6 +335,20 @@ public final class StationListener implements Listener {
     public void onDamageEntity(EntityDamageByEntityEvent event) {
         Optional<String> skilletIdOpt = skilletManager.resolveSkilletId(event.getEntity());
         if (skilletIdOpt.isEmpty()) {
+            if (kitchenStationManager != null) {
+                Optional<String> stationIdOpt = kitchenStationManager.resolveStationId(event.getEntity());
+                if (stationIdOpt.isPresent()) {
+                    event.setCancelled(true);
+                    if (event.getDamager() instanceof Player player) {
+                        if (player.isSneaking()) {
+                            kitchenStationManager.handleShiftLeftClick(player, stationIdOpt.get());
+                        } else {
+                            // Cutting-board empty-swing chopping via entity left-click.
+                            kitchenStationManager.handleMinigameAirClickLeft(player);
+                        }
+                    }
+                }
+            }
             return;
         }
         event.setCancelled(true);
@@ -241,6 +369,9 @@ public final class StationListener implements Listener {
         float currPitch = event.getTo().getPitch();
         if (prevPitch != currPitch) {
             skilletManager.onPlayerMove(event.getPlayer(), prevPitch, currPitch);
+            if (kitchenStationManager != null) {
+                kitchenStationManager.onPlayerMove(event.getPlayer(), prevPitch, currPitch);
+            }
         }
     }
 
@@ -252,7 +383,9 @@ public final class StationListener implements Listener {
         Player player = event.getPlayer();
         boolean clearedCauldron = cauldronManager.clearPendingFishGuard(player);
         boolean clearedSkillet = skilletManager.clearPendingFishGuard(player);
-        if (clearedCauldron || clearedSkillet) {
+        boolean clearedKitchen = kitchenStationManager != null
+                && kitchenStationManager.clearPendingFishGuard(player);
+        if (clearedCauldron || clearedSkillet || clearedKitchen) {
             player.sendActionBar(Component.text("希少魚の調理をキャンセルしました", NamedTextColor.YELLOW));
         }
     }
@@ -262,15 +395,21 @@ public final class StationListener implements Listener {
         Player player = event.getPlayer();
         cauldronManager.refundPlayerPots(player);
         skilletManager.refundPlayerSkillets(player);
+        if (kitchenStationManager != null) {
+            kitchenStationManager.refundPlayerStations(player);
+        }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onCustomItemBlockPlace(BlockPlaceEvent event) {
+        if (CookingRegionGuard.isProbing()) {
+            return;
+        }
         ItemStack inHand = event.getItemInHand();
         if (CookingItems.readIngredientId(inHand).isPresent()
                 || CookingItems.readSeedCrop(inHand).isPresent()
                 || CookingItems.readSeasoningType(inHand).isPresent()
-                || CookingItems.isIronSkillet(inHand)
+                || CookingItems.readUtensilType(inHand).isPresent()
                 || CookingItems.isDish(inHand)) {
             event.setCancelled(true);
             return;
@@ -279,6 +418,11 @@ public final class StationListener implements Listener {
         Block below = placed.getRelative(BlockFace.DOWN);
         if (isCampfireType(below.getType())
                 && skilletManager.findSkilletAt(below.getWorld(), below.getX(), below.getY(), below.getZ()).isPresent()) {
+            event.setCancelled(true);
+            return;
+        }
+        if (kitchenStationManager != null
+                && kitchenStationManager.findStationAt(below.getWorld(), below.getX(), below.getY(), below.getZ()).isPresent()) {
             event.setCancelled(true);
         }
     }
@@ -292,6 +436,13 @@ public final class StationListener implements Listener {
                 event.setCancelled(true);
                 player.sendActionBar(Component.text("他プレイヤーが調理中の大釜は破壊できません", NamedTextColor.RED));
             }
+            return;
+        }
+        if (kitchenStationManager != null
+                && kitchenStationManager.findStationAt(block.getWorld(), block.getX(), block.getY(), block.getZ()).isPresent()
+                && !kitchenStationManager.canPlayerBreak(player, block)) {
+            event.setCancelled(true);
+            player.sendActionBar(Component.text("他プレイヤーの調理器具が乗ったブロックは破壊できません", NamedTextColor.RED));
             return;
         }
         if (isCampfireType(block.getType())) {
@@ -350,6 +501,9 @@ public final class StationListener implements Listener {
     public void onEntitiesLoad(EntitiesLoadEvent event) {
         cauldronManager.onEntitiesLoad(event);
         skilletManager.onEntitiesLoad(event);
+        if (kitchenStationManager != null) {
+            kitchenStationManager.onEntitiesLoad(event);
+        }
     }
 
     private void handleBlockLoss(Block block, Player actor) {
@@ -364,6 +518,9 @@ public final class StationListener implements Listener {
                 cauldronManager.removeOrRefundAt(world, above.getX(), above.getY(), above.getZ(), actor);
             }
             skilletManager.removeSkilletAt(world, block.getX(), block.getY(), block.getZ(), true);
+        }
+        if (kitchenStationManager != null) {
+            kitchenStationManager.removeStationAt(world, block.getX(), block.getY(), block.getZ(), true);
         }
     }
 
@@ -431,9 +588,89 @@ public final class StationListener implements Listener {
             int minigameSuccesses,
             boolean soulCampfire,
             int rankLevel) {
-        if (match == null) {
-            return;
+        deliverCookedResult(
+                config, callback, player, station, fxLoc, match, fishEval, aiFuture,
+                minigameSuccesses, soulCampfire, rankLevel, false);
+    }
+
+    /**
+     * A fully built cooked dish, before any handover. The item's chef metadata
+     * always names the chef (R2-P2-1); the collector only receives the item
+     * (directly, or through the durable outbox in the smoker claim route).
+     * {@code resultItem} may be null for attribution-only builds (server-free
+     * unit tests); {@link #toOutcome} then returns null instead of an outcome.
+     */
+    public record CookedDish(
+            ItemStack resultItem,
+            CookCompletionCallback.OutcomeKind kind,
+            DishStation station,
+            int stars,
+            int servings,
+            DishDefinition standardDish,
+            AiRecipeRecord aiRecord,
+            FishBonusLogic.FishEvaluation fishEvaluation,
+            boolean preferredStationMatched,
+            int minigameSuccesses,
+            List<SeasoningType> seasonings,
+            boolean bizarre) {
+
+        /** @return the outcome for {@code outcomePlayer}, or null for attribution-only dishes with no built item. */
+        public CookCompletionCallback.CookOutcome toOutcome(Player outcomePlayer) {
+            if (resultItem == null) {
+                return null;
+            }
+            return new CookCompletionCallback.CookOutcome(
+                    kind, outcomePlayer, station, stars, servings, resultItem,
+                    standardDish, aiRecord, fishEvaluation, preferredStationMatched,
+                    minigameSuccesses, seasonings, bizarre);
         }
+    }
+
+    /**
+     * Callback that also receives the chef/collector separation (R2-P2-1):
+     * XP/Dex/journal/title attribution always targets {@code chefUuid}, while
+     * {@code collector} is the player who physically received the dish.
+     */
+    public interface ChefAttributionCallback extends CookCompletionCallback {
+        void onCookCompleteWithChef(
+                CookCompletionCallback.CookOutcome outcome, UUID chefUuid, String chefName, Player collector);
+
+        @Override
+        default void onCookComplete(CookCompletionCallback.CookOutcome outcome) {
+            onCookCompleteWithChef(
+                    outcome,
+                    outcome.player().getUniqueId(),
+                    outcome.player().getName(),
+                    outcome.player());
+        }
+    }
+
+    /**
+     * Builds the finished dish item (chef metadata = chefUuid/chefName) without
+     * handing anything over, so callers can commit it to the durable outbox
+     * first (R2-P1-2). B-185 v2 delivery shared by cauldron/skillet/kitchen
+     * stations; {@code forceThreeStarsFromStation} (smoker STAGE_3_MASTER) feeds
+     * {@link QualityLogic.QualityInput} arg 8. {@code collector} is only used
+     * for the paid-overflow notice.
+     */
+    public static CookedDish buildCookedResult(
+            CookingConfig config,
+            UUID chefUuid,
+            String chefName,
+            DishStation station,
+            RecipeMatcher.MatchResult match,
+            FishBonusLogic.FishEvaluation fishEval,
+            CompletableFuture<AiRecipeRecord> aiFuture,
+            int minigameSuccesses,
+            boolean soulCampfire,
+            int rankLevel,
+            boolean forceThreeStarsFromStation,
+            Player collector) {
+        Objects.requireNonNull(match, "match");
+        UUID effectiveChefUuid = chefUuid != null ? chefUuid
+                : (collector != null ? collector.getUniqueId() : UUID.randomUUID());
+        String effectiveChefName = chefName != null && !chefName.isBlank() ? chefName
+                : (collector != null ? collector.getName() : "料理人");
         FishBonusLogic.FishEvaluation safeFish = fishEval == null ? FishBonusLogic.FishEvaluation.NONE : fishEval;
         QualityLogic.QualityResult quality = QualityLogic.evaluate(new QualityLogic.QualityInput(
                 station,
@@ -442,7 +679,8 @@ public final class StationListener implements Listener {
                 match.preferredStationMatched(),
                 rankLevel,
                 match.seasonings(),
-                safeFish));
+                safeFish,
+                forceThreeStarsFromStation));
         int servings = QualityLogic.computeFeastServings(
                 config.feastBaseServings(), config.feastMaxServings(), rankLevel, safeFish);
 
@@ -461,8 +699,8 @@ public final class StationListener implements Listener {
                     standardDish,
                     quality.stars(),
                     servings,
-                    player.getUniqueId(),
-                    player.getName(),
+                    effectiveChefUuid,
+                    effectiveChefName,
                     safeFish,
                     finalBuffs,
                     hasSatiety);
@@ -491,14 +729,20 @@ public final class StationListener implements Listener {
                         vessel,
                         draftBizarre,
                         AiRecipeService.computeDeterministicBuffs(fallbackReq, synergy, draftBizarre),
-                        player.getUniqueId().toString(),
-                        player.getName(),
+                        effectiveChefUuid.toString(),
+                        effectiveChefName,
                         1,
                         System.currentTimeMillis(),
                         false,
                         false);
             }
             bizarre = aiRecord.bizarre();
+            if (aiRecord.paidOverflow() && collector != null) {
+                long paidCoins = aiRecord.paidCoins() > 0L ? aiRecord.paidCoins() : config.aiOverflowCostCoins();
+                collector.sendMessage(Component.text(
+                        "AI創作の超過利用料として " + paidCoins + "C を消費しました（本日の無料枠を超えたAI生成です）。",
+                        NamedTextColor.GOLD));
+            }
             int effectiveStars = bizarre ? 1 : quality.stars();
             List<BuffSpec> finalBuffs = bizarre
                     ? aiRecord.buffs()
@@ -508,49 +752,154 @@ public final class StationListener implements Listener {
                     aiRecord,
                     effectiveStars,
                     servings,
-                    player.getUniqueId(),
-                    player.getName(),
+                    effectiveChefUuid,
+                    effectiveChefName,
                     safeFish,
                     finalBuffs,
                     hasSatiety);
         }
 
-        giveOrDrop(player, resultItem);
-        World world = fxLoc.getWorld();
-        if (world != null) {
-            if (bizarre) {
-                world.spawnParticle(Particle.SMOKE, fxLoc, 12, 0.25, 0.25, 0.25, 0.03);
-                world.playSound(fxLoc, Sound.BLOCK_NOTE_BLOCK_BASS, 0.85f, 0.6f);
-            } else if (quality.stars() >= 3) {
-                world.spawnParticle(Particle.HAPPY_VILLAGER, fxLoc, 16, 0.3, 0.3, 0.3, 0.02);
-                world.spawnParticle(Particle.FLAME, fxLoc, 8, 0.2, 0.2, 0.2, 0.03);
-                world.playSound(fxLoc, Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.7f, 1.3f);
-            } else {
-                world.spawnParticle(Particle.HAPPY_VILLAGER, fxLoc, 8, 0.25, 0.2, 0.25, 0.01);
-                world.playSound(fxLoc, Sound.ENTITY_PLAYER_LEVELUP, 0.65f, 1.4f);
+        int stars = bizarre ? 1 : quality.stars();
+        return new CookedDish(
+                resultItem, kind, station, stars, servings, standardDish, aiRecord, safeFish,
+                match.preferredStationMatched(), minigameSuccesses, match.seasonings(), bizarre);
+    }
+
+    /** Fires the completion callback with chef attribution separated from the collector (R2-P2-1). */
+    public static void fireCookComplete(
+            CookCompletionCallback callback,
+            CookedDish dish,
+            UUID chefUuid,
+            String chefName,
+            Player collector) {
+        if (callback == null || dish == null || collector == null) {
+            return;
+        }
+        UUID effectiveChefUuid = chefUuid != null ? chefUuid : collector.getUniqueId();
+        String effectiveChefName = chefName != null && !chefName.isBlank() ? chefName : collector.getName();
+        CookCompletionCallback.CookOutcome outcome = dish.toOutcome(collector);
+        if (callback instanceof ChefAttributionCallback chefCallback) {
+            // Outcome may be null for attribution-only dishes (no built item);
+            // chef-aware callbacks null-guard it (production builds always carry an item).
+            chefCallback.onCookCompleteWithChef(outcome, effectiveChefUuid, effectiveChefName, collector);
+        } else if (outcome != null) {
+            callback.onCookComplete(outcome);
+        }
+    }
+
+    private static void playCompletionFeedback(Location fxLoc, CookedDish dish, Player collector) {
+        if (fxLoc != null) {
+            World world = fxLoc.getWorld();
+            if (world != null) {
+                if (dish.bizarre()) {
+                    world.spawnParticle(Particle.SMOKE, fxLoc, 12, 0.25, 0.25, 0.25, 0.03);
+                    world.playSound(fxLoc, Sound.BLOCK_NOTE_BLOCK_BASS, 0.85f, 0.6f);
+                } else if (dish.stars() >= 3) {
+                    world.spawnParticle(Particle.HAPPY_VILLAGER, fxLoc, 16, 0.3, 0.3, 0.3, 0.02);
+                    world.spawnParticle(Particle.FLAME, fxLoc, 8, 0.2, 0.2, 0.2, 0.03);
+                    world.playSound(fxLoc, Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.7f, 1.3f);
+                } else {
+                    world.spawnParticle(Particle.HAPPY_VILLAGER, fxLoc, 8, 0.25, 0.2, 0.25, 0.01);
+                    world.playSound(fxLoc, Sound.ENTITY_PLAYER_LEVELUP, 0.65f, 1.4f);
+                }
             }
         }
+        if (collector != null) {
+            String name = dish.standardDish() != null ? dish.standardDish().displayName() : dish.aiRecord().displayName();
+            String starGlyphs = "★".repeat(dish.stars());
+            collector.sendActionBar(Component.text(
+                    "完成！ " + name + " [" + starGlyphs + "]",
+                    dish.stars() >= 3 ? NamedTextColor.GOLD : (dish.bizarre() ? NamedTextColor.DARK_PURPLE : NamedTextColor.GREEN)));
+        }
+    }
 
-        int stars = bizarre ? 1 : quality.stars();
-        String starGlyphs = "★".repeat(stars);
-        String name = standardDish != null ? standardDish.displayName() : aiRecord.displayName();
-        player.sendActionBar(Component.text(
-                "完成！ " + name + " [" + starGlyphs + "]",
-                stars >= 3 ? NamedTextColor.GOLD : (bizarre ? NamedTextColor.DARK_PURPLE : NamedTextColor.GREEN)));
+    /**
+     * Outbox-first delivery (R2-P1-2): the item is committed to the durable
+     * outbox via {@code outboxCommit} BEFORE any memory clear, feedback or
+     * callback. On failure nothing is handed over and {@code false} is returned.
+     */
+    public static boolean deliverCookedResultWithOutbox(
+            CookedDish dish,
+            CookCompletionCallback callback,
+            UUID chefUuid,
+            String chefName,
+            Player collector,
+            Location fxLoc,
+            Function<CookedDish, Boolean> outboxCommit,
+            Runnable afterCommit) {
+        if (dish == null || outboxCommit == null) {
+            return false;
+        }
+        boolean committed;
+        try {
+            committed = Boolean.TRUE.equals(outboxCommit.apply(dish));
+        } catch (RuntimeException ex) {
+            committed = false;
+        }
+        if (!committed) {
+            if (collector != null) {
+                collector.sendActionBar(Component.text(
+                        "回収の保存処理に失敗しました。燻製は保持されています（もう一度お試しください）", NamedTextColor.RED));
+            }
+            return false;
+        }
+        if (afterCommit != null) {
+            try {
+                afterCommit.run();
+            } catch (RuntimeException ignored) {
+            }
+        }
+        playCompletionFeedback(fxLoc, dish, collector);
+        fireCookComplete(callback, dish, chefUuid, chefName, collector);
+        return true;
+    }
 
-        callback.onCookComplete(new CookCompletionCallback.CookOutcome(
-                kind,
-                player,
-                station,
-                stars,
-                servings,
-                resultItem,
-                standardDish,
-                aiRecord,
-                safeFish,
-                match.preferredStationMatched(),
-                minigameSuccesses,
-                match.seasonings(),
-                bizarre));
+    /** Backwards-compatible overload: the player is both chef and collector. */
+    static void deliverCookedResult(
+            CookingConfig config,
+            CookCompletionCallback callback,
+            Player player,
+            DishStation station,
+            Location fxLoc,
+            RecipeMatcher.MatchResult match,
+            FishBonusLogic.FishEvaluation fishEval,
+            CompletableFuture<AiRecipeRecord> aiFuture,
+            int minigameSuccesses,
+            boolean soulCampfire,
+            int rankLevel,
+            boolean forceThreeStarsFromStation) {
+        deliverCookedResult(
+                config, callback,
+                player == null ? null : player.getUniqueId(),
+                player == null ? null : player.getName(),
+                player, station, fxLoc, match, fishEval, aiFuture,
+                minigameSuccesses, soulCampfire, rankLevel, forceThreeStarsFromStation);
+    }
+
+    /** Chef/collector-separated overload (R2-P2-1): item metadata and callback attribution name the chef. */
+    static void deliverCookedResult(
+            CookingConfig config,
+            CookCompletionCallback callback,
+            UUID chefUuid,
+            String chefName,
+            Player collector,
+            DishStation station,
+            Location fxLoc,
+            RecipeMatcher.MatchResult match,
+            FishBonusLogic.FishEvaluation fishEval,
+            CompletableFuture<AiRecipeRecord> aiFuture,
+            int minigameSuccesses,
+            boolean soulCampfire,
+            int rankLevel,
+            boolean forceThreeStarsFromStation) {
+        if (match == null || collector == null) {
+            return;
+        }
+        CookedDish dish = buildCookedResult(
+                config, chefUuid, chefName, station, match, fishEval, aiFuture,
+                minigameSuccesses, soulCampfire, rankLevel, forceThreeStarsFromStation, collector);
+        giveOrDrop(collector, dish.resultItem());
+        playCompletionFeedback(fxLoc, dish, collector);
+        fireCookComplete(callback, dish, chefUuid, chefName, collector);
     }
 }

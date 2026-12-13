@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """B-185 Fugu Cooking 3D Model, Texture, Item & Visual QA Preview Generator.
 
-Generates all 106 Minecraft 26.2 (pack_format 88) 3D item models, procedural 128x128
+Generates all 124 Minecraft 26.2 (pack_format 88) 3D item models, procedural 128x128
 pixel-art textures, items/*.json definitions, pack.mcmeta, automated validation, and
-3 software-rasterized isometric 3D preview sheets for Visual QA Gate #1.
+4 software-rasterized isometric 3D preview sheets for Visual QA Gate #1.
 """
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ ITEMS_DIR = PACK_ROOT / "assets" / "fugu_cooking" / "items"
 MODELS_DIR = PACK_ROOT / "assets" / "fugu_cooking" / "models" / "item"
 TEXTURES_DIR = PACK_ROOT / "assets" / "fugu_cooking" / "textures" / "item"
 PREVIEW_DIR = REPO_ROOT / "docs" / "audits" / "assets" / "b185"
+PREVIEW_V2_DIR = REPO_ROOT / "docs" / "audits" / "2026-12-12-B-185-v2-previews"
 
 TEX_SIZE = 128
 TILE_PX = 16
@@ -49,6 +50,18 @@ VESSELS = [
     "bowl", "ramen", "skillet_plate", "donabe", "funamori",
     "dessert", "drink", "platter", "bizarre", "platter_mid", "platter_low",
 ]
+# B-185 v2 Wave 1A: 4 new stations x idle/active (8) + 10 new classic dishes (10) = 18 -> 124 total
+NEW_STATIONS = [
+    "cutting_board", "cutting_board_active",
+    "stone_oven", "stone_oven_baking",
+    "cafe_counter", "cafe_counter_active",
+    "smoker_hearth", "smoker_hearth_smoking",
+]
+NEW_DISHES = [
+    "nigiri_sushi", "seafood_carpaccio", "smoked_salmon", "margherita_pizza",
+    "aged_smoked_bacon", "shrimp_doria", "herb_focaccia", "matcha_latte",
+    "fruit_crepe", "strawberry_shortcake",
+]
 
 
 def expected_all_ids() -> List[str]:
@@ -71,7 +84,11 @@ def expected_all_ids() -> List[str]:
             ids.append(f"feast_{f}_{st}")
     for v in VESSELS:
         ids.append(f"vessel_{v}")
-    assert len(ids) == 106, f"Expected 106 IDs, got {len(ids)}"
+    for s in NEW_STATIONS:
+        ids.append(s)
+    for d in NEW_DISHES:
+        ids.append(f"dish_{d}")
+    assert len(ids) == 124, f"Expected 124 IDs, got {len(ids)}"
     return ids
 
 
@@ -346,6 +363,56 @@ class TilePainter:
                 else:
                     self.px(x, y, shade(base, ((v % 3) - 1) * 6))
 
+    def brick(self, seed: int = 24) -> None:
+        mortar, b1, b2, b3 = hexc("#CBB9A3"), hexc("#A83E28"), hexc("#8E3220"), hexc("#BC4C32")
+        for y in range(TILE_PX):
+            course = y // 4
+            off = 3 if course % 2 else 0
+            for x in range(TILE_PX):
+                if y % 4 == 0 or (x + off) % 6 == 0:
+                    self.px(x, y, shade(mortar, ((h2d(x, y, seed) % 3) - 1) * 5))
+                else:
+                    v = h2d(x // 6, course, seed)
+                    base = b1 if v % 3 == 0 else (b2 if v % 3 == 1 else b3)
+                    self.px(x, y, shade(base, ((h2d(x, y, seed + 1) % 3) - 1) * 6))
+
+    def stone(self, base_col: str = "#6E6E72", seed: int = 25) -> None:
+        base, hi, dark = hexc(base_col), hexc("#98989C"), hexc("#3A3A40")
+        for y in range(TILE_PX):
+            for x in range(TILE_PX):
+                if x % 5 == 0 or y % 4 == 0:
+                    self.px(x, y, shade(dark, ((h2d(x, y, seed) % 3) - 1) * 4))
+                elif h2d(x, y, seed) % 11 == 0:
+                    self.px(x, y, shade(hi, 4))
+                else:
+                    self.px(x, y, shade(base, ((h2d(x, y, seed + 2) % 5) - 2) * 5))
+
+    def charcoal(self, glowing: bool = False, seed: int = 26) -> None:
+        base, dark = hexc("#232020"), hexc("#100E0E")
+        ember, hot, ash = hexc("#E85A16"), hexc("#FFB03A"), hexc("#9A8F86")
+        for y in range(TILE_PX):
+            for x in range(TILE_PX):
+                v = h2d(x, y, seed)
+                if glowing and v % 6 == 0:
+                    self.px(x, y, hot if v % 12 == 0 else ember)
+                elif v % 17 == 0:
+                    self.px(x, y, ash)
+                else:
+                    self.px(x, y, shade(base if v % 3 else dark, ((v % 3) - 1) * 5))
+
+    def ember_glow(self, seed: int = 27) -> None:
+        deep, mid, gold, yellow = hexc("#7A1E08"), hexc("#E85A16"), hexc("#FF9E2E"), hexc("#FFD84D")
+        for y in range(TILE_PX):
+            for x in range(TILE_PX):
+                v = h2d(x, y, seed)
+                centre = abs(x - 7) + abs(y - 7)
+                if centre <= 3 and v % 3 != 0:
+                    self.px(x, y, yellow if v % 5 == 0 else gold)
+                elif v % 4 == 0:
+                    self.px(x, y, mid)
+                else:
+                    self.px(x, y, shade(deep, ((v % 3) - 1) * 7))
+
 
 class MaterialAtlas:
     def __init__(self) -> None:
@@ -421,6 +488,13 @@ DISPLAY_PRESETS: Dict[str, dict] = {
         "firstperson_righthand": {"rotation": [0, 45, 0], "translation": [0, 2.5, 0], "scale": [0.45, 0.45, 0.45]},
         "thirdperson_righthand": {"rotation": [55, 45, 0], "translation": [0, 2.5, 1.5], "scale": [0.42, 0.42, 0.42]},
         "fixed": {"rotation": [0, 0, 0], "translation": [0, 1.5, 0], "scale": [0.72, 0.72, 0.72]},
+    },
+    "station": {
+        "gui": {"rotation": [30, 225, 0], "translation": [0, 1.0, 0], "scale": [0.58, 0.58, 0.58]},
+        "ground": {"rotation": [0, 0, 0], "translation": [0, 2, 0], "scale": [0.42, 0.42, 0.42]},
+        "firstperson_righthand": {"rotation": [0, 45, 0], "translation": [0, 2.5, 0], "scale": [0.45, 0.45, 0.45]},
+        "thirdperson_righthand": {"rotation": [55, 45, 0], "translation": [0, 2.5, 1.5], "scale": [0.42, 0.42, 0.42]},
+        "fixed": {"rotation": [0, 0, 0], "translation": [0, 1.5, 0], "scale": [0.65, 0.65, 0.65]},
     },
 }
 
@@ -572,6 +646,261 @@ def build_skillet(toss: bool) -> ModelBuilder:
         b.box(9.2, 8.3, 4.2, 10.4, 9.1, 5.4, herb, rot=((9.8, 8.7, 4.8), "z", -22.5))
         b.box(5.0, 10.8, 7.4, 5.7, 11.5, 8.1, butter)
         b.box(10.6, 12.1, 6.6, 11.2, 12.7, 7.2, butter)
+    return b
+
+
+# ---------------------------------------------------------------------------
+# 1B. B-185 v2 New Stations (8): cutting_board / stone_oven / cafe_counter / smoker_hearth
+# ---------------------------------------------------------------------------
+
+def build_cutting_board(active: bool) -> ModelBuilder:
+    mid = "cutting_board_active" if active else "cutting_board"
+    b = ModelBuilder(mid, "station")
+    hinoki = b.mat("hinoki", lambda p: p.wood(hexc("#EAC98F"), hexc("#C29A5B"), seed=901))
+    hinoki_top = b.mat("hinoki_top", lambda p: p.wood(hexc("#F2DAAB"), hexc("#D3AB6D"), seed=902))
+    darkwood = b.mat("dwood", lambda p: p.wood(hexc("#7A4E28"), hexc("#503016"), seed=903))
+    steel = b.mat("steel", lambda p: p.iron(hexc("#B9C4D2"), hexc("#FFFFFF"), seed=904))
+    steel_ghost = b.solid("steel_g", "#DCE8F2", var=4, alpha=130, seed=905)
+    handle = b.solid("handle", "#33241A", var=8, seed=906)
+    cloth = b.mat("cloth", lambda p: p.noise(hexc("#3E7FC4"), var=10, seed=907))
+    cloth_hi = b.solid("cloth_hi", "#7FB2E8", var=8, seed=908)
+    negi = b.mat("negi", lambda p: p.foliage(hexc("#4CAF4A"), hexc("#2E7D32"), hexc("#8ED081"), seed=909))
+    negi_w = b.solid("negi_w", "#EAF7D8", var=6, seed=910)
+    gleam = b.mat("gleam", lambda p: p.crystal(hexc("#FFF3C4"), hexc("#FFFFFF"), seed=911))
+    shaving = b.solid("shav", "#F5DEAF", var=8, seed=912)
+
+    # Legs + warm hinoki board (station models sit with base at y=0)
+    for lx, lz in [(2.6, 3.6), (12.4, 3.6), (2.6, 11.4), (12.4, 11.4)]:
+        b.box(lx, 0.0, lz, lx + 1.3, 2.0, lz + 1.3, darkwood)
+    b.box(2.0, 2.0, 3.0, 14.0, 3.25, 13.0, hinoki, faces={"up": gleam if active else hinoki_top})
+    # Groove trim around board top edge
+    b.box(2.4, 3.25, 3.4, 13.6, 3.5, 4.0, darkwood)
+    b.box(2.4, 3.25, 12.0, 13.6, 3.5, 12.6, darkwood)
+    b.box(2.4, 3.25, 4.0, 3.0, 3.5, 12.0, darkwood)
+    b.box(13.0, 3.25, 4.0, 13.6, 3.5, 12.0, darkwood)
+    # Blue wet cloth, folded over the front-left edge
+    b.box(2.8, 3.5, 9.6, 6.4, 4.1, 12.6, cloth)
+    b.box(3.2, 3.8, 10.2, 6.0, 4.25, 12.0, cloth_hi)
+    if not active:
+        b.box(2.8, 2.3, 12.6, 6.4, 3.5, 13.15, cloth)
+    # Rear knife rail / pegs
+    b.box(11.2, 3.5, 3.3, 13.8, 4.3, 4.3, darkwood)
+    # Negi / yakumi on the board
+    for i, (nx, nz, ang) in enumerate([(7.2, 5.2, -22.5), (7.6, 6.4, 22.5), (8.0, 7.6, -22.5)]):
+        b.box(nx, 3.5, nz, nx + 2.8, 4.15, nz + 0.7, negi, rot=((nx + 1.4, 3.8, nz + 0.35), "y", ang))
+    b.disc(10.2, 3.5, 9.8, 0.95, 0.6, negi_w)
+    b.disc(11.6, 3.5, 8.6, 0.8, 0.55, negi_w)
+
+    if not active:
+        # Stainless knife leaning upright against the rear rail
+        piv = (12.25, 4.3, 3.85)
+        b.box(11.85, 4.3, 3.55, 12.65, 9.6, 4.15, steel, rot=(piv, "z", 22.5))
+        b.box(11.7, 9.4, 3.45, 12.8, 11.6, 4.25, handle, rot=(piv, "z", 22.5))
+        # Wet sheen patch near the cloth
+        b.box(6.8, 3.5, 10.6, 9.4, 3.62, 11.8, gleam)
+    else:
+        # Knife swung down mid-chop (blade horizontal above board) + motion ghost
+        b.box(5.4, 6.6, 6.4, 10.6, 7.4, 7.2, steel, rot=((8.0, 7.0, 6.8), "x", -45))
+        b.box(5.0, 8.6, 5.4, 10.2, 9.2, 6.2, steel_ghost, rot=((7.6, 8.9, 5.8), "x", -45))
+        b.box(7.4, 8.8, 5.2, 9.6, 11.4, 6.2, handle, rot=((8.5, 8.8, 5.7), "x", -22.5))
+        # Chopped negi pieces + wood shavings / curls flying off the cut
+        for sx, sz, ang in [(5.2, 8.6, 22.5), (9.8, 8.8, -22.5), (6.4, 10.4, 45), (10.6, 6.2, 0)]:
+            b.box(sx, 3.5, sz, sx + 1.1, 4.1, sz + 0.8, negi if sx < 8 else negi_w, rot=((sx + 0.5, 3.8, sz + 0.4), "y", ang))
+        for sx, sz, ang in [(4.6, 5.0, 22.5), (11.0, 10.8, -22.5), (7.0, 11.6, 45)]:
+            b.box(sx, 3.5, sz, sx + 1.4, 3.95, sz + 0.6, shaving, rot=((sx + 0.7, 3.7, sz + 0.3), "y", ang))
+        b.box(6.2, 4.3, 9.4, 7.4, 5.1, 10.2, shaving, rot=((6.8, 4.3, 9.8), "z", 45))
+        b.box(9.4, 4.6, 8.2, 10.4, 5.3, 9.0, gleam, rot=((9.9, 4.6, 8.6), "z", -22.5))
+    return b
+
+
+def build_stone_oven(baking: bool) -> ModelBuilder:
+    mid = "stone_oven_baking" if baking else "stone_oven"
+    b = ModelBuilder(mid, "station")
+    brick = b.mat("brick", lambda p: p.brick(seed=921))
+    stone = b.mat("stone", lambda p: p.stone("#74747A", seed=922))
+    stone_d = b.mat("stone_d", lambda p: p.stone("#4A4A52", seed=923))
+    iron = b.mat("iron", lambda p: p.iron(hexc("#23262C"), hexc("#4E5566"), seed=924))
+    interior = b.mat("glow" if baking else "dark_in", (lambda p: p.ember_glow(seed=925)) if baking else (lambda p: p.charcoal(False, seed=926)))
+    crust = b.mat("crust", lambda p: p.crust(hexc("#D68C3B"), hexc("#F0B85B"), seed=927))
+    tomato = b.solid("tom", "#D92B1E", var=8, seed=928)
+    mozz = b.solid("mozz", "#FFFDF2", var=4, seed=929)
+    basil = b.solid("basil", "#2F8A3C", var=8, seed=930)
+    flame = b.mat("flame", lambda p: p.ember_glow(seed=931))
+    logm = b.mat("log", lambda p: p.wood(hexc("#8A5A30"), hexc("#5C371A"), seed=932))
+    log_end = b.solid("log_end", "#E3C08A", var=8, seed=933)
+
+    # Stone plinth + brick body built as pillars/top around a real arched opening
+    b.box(1.0, 0.0, 3.0, 15.0, 1.8, 13.0, stone_d)
+    b.box(2.0, 1.8, 3.5, 5.0, 9.5, 12.5, brick)
+    b.box(11.0, 1.8, 3.5, 14.0, 9.5, 12.5, brick)
+    b.box(5.0, 7.0, 3.5, 11.0, 9.5, 12.5, brick)
+    # Stepped arch shoulders at the mouth corners
+    b.box(5.0, 6.0, 11.6, 6.3, 7.0, 12.5, brick)
+    b.box(9.7, 6.0, 11.6, 11.0, 7.0, 12.5, brick)
+    # Interior back wall + floor (glowing when baking)
+    b.box(5.0, 1.8, 3.5, 11.0, 7.0, 4.8, brick, faces={"south": interior})
+    b.box(5.0, 1.8, 4.8, 11.0, 2.6, 12.5, stone_d, faces={"up": interior})
+    if baking:
+        b.box(5.0, 2.6, 6.0, 5.4, 6.0, 11.0, interior)
+        b.box(10.6, 2.6, 6.0, 11.0, 6.0, 11.0, interior)
+    # Roof slab + chimney with stone cap
+    b.box(1.5, 9.5, 3.0, 14.5, 10.2, 13.0, stone)
+    b.box(6.5, 10.2, 4.0, 9.5, 13.2, 7.0, brick)
+    b.box(6.0, 13.2, 3.6, 10.0, 13.9, 7.4, stone)
+    b.box(7.2, 13.9, 4.7, 8.8, 14.15, 6.2, stone_d)
+    # Black iron mouth frame
+    b.box(4.8, 7.0, 12.5, 11.2, 7.6, 13.05, iron)
+    b.box(4.8, 2.6, 12.5, 5.4, 7.0, 13.05, iron)
+    b.box(10.6, 2.6, 12.5, 11.2, 7.0, 13.05, iron)
+
+    if not baking:
+        # Closed iron grate door over the mouth
+        for gx in (6.2, 7.5, 8.8, 10.0):
+            b.box(gx, 2.6, 12.65, gx + 0.35, 7.0, 13.0, iron)
+        for gy in (3.6, 5.0, 6.4):
+            b.box(5.4, gy, 12.65, 10.6, gy + 0.35, 13.0, iron)
+        b.box(7.8, 4.6, 13.0, 8.4, 5.2, 13.35, stone_d)  # latch
+    else:
+        # Door swung open to the east side; pizza baking on the glowing floor
+        piv = (11.2, 2.6, 12.8)
+        b.box(11.2, 2.6, 12.8, 14.6, 6.8, 13.15, iron, rot=(piv, "y", 45))
+        b.box(12.0, 4.4, 12.9, 13.9, 4.7, 13.2, iron, rot=(piv, "y", 45))
+        b.disc(8.0, 2.6, 9.2, 2.3, 0.65, crust)
+        b.disc(8.0, 3.25, 9.2, 1.85, 0.4, tomato)
+        for px, pz in [(7.0, 8.4), (8.8, 9.0), (7.8, 10.0)]:
+            b.box(px, 3.65, pz, px + 0.9, 3.95, pz + 0.9, mozz, rot=((px + 0.45, 3.8, pz + 0.45), "y", 22.5))
+        b.box(8.3, 3.65, 8.6, 9.1, 3.9, 9.4, basil)
+        # Rising heat flames inside the vault
+        b.box(6.2, 3.8, 6.4, 7.2, 5.4, 7.4, flame, rot=((6.7, 3.8, 6.9), "z", -22.5))
+        b.box(8.9, 3.8, 6.2, 9.9, 5.8, 7.2, flame, rot=((9.4, 3.8, 6.7), "z", 22.5))
+        b.box(7.6, 4.4, 6.0, 8.4, 5.9, 6.8, flame)
+
+    # Side firewood stack on the ground at front-left of the plinth
+    for i, (ly, lx0) in enumerate([(0.0, 1.4), (0.0, 3.2), (1.05, 2.3)]):
+        b.box(lx0, ly, 13.3, lx0 + 1.55, ly + 0.95, 15.4, logm, faces={"north": log_end, "south": log_end})
+    return b
+
+
+def build_cafe_counter(active: bool) -> ModelBuilder:
+    mid = "cafe_counter_active" if active else "cafe_counter"
+    b = ModelBuilder(mid, "station")
+    wood_d = b.mat("wood_d", lambda p: p.wood(hexc("#6E4526"), hexc("#462A14"), seed=941))
+    wood_t = b.mat("wood_t", lambda p: p.wood(hexc("#A87B4A"), hexc("#7A5228"), seed=942))
+    brass = b.solid("brass", "#D9A836", var=8, seed=943)
+    steel = b.mat("steel", lambda p: p.iron(hexc("#B9C4D2"), hexc("#FFFFFF"), seed=944))
+    iron = b.mat("iron", lambda p: p.iron(hexc("#2C2F36"), hexc("#565E6E"), seed=945))
+    porc = b.mat("porc", lambda p: p.ceramic(hexc("#F4F2ED"), hexc("#8A5A3A"), seed=946))
+    glass = b.mat("glass", lambda p: p.glass_grad(hexc("#FFFFFF"), hexc("#DFF2FF"), alpha=150, seed=947))
+    coffee = b.solid("coffee", "#4A2A16", var=6, seed=948)
+    cream = b.solid("cream", "#FFFDF7", var=4, seed=949)
+    berry = b.solid("berry", "#D6244F", var=10, seed=950)
+    syrup_r = b.mat("syr_r", lambda p: p.glass_grad(hexc("#E83A4A"), hexc("#B81E30"), alpha=220, seed=951))
+    syrup_g = b.mat("syr_g", lambda p: p.glass_grad(hexc("#FFE8A3"), hexc("#E8A81E"), alpha=220, seed=952))
+    cork = b.solid("cork", "#C69A62", var=8, seed=953)
+    gold = b.mat("gold", lambda p: p.gold_foil(seed=954))
+
+    # Wooden counter body, inset front panels, brass foot rail, top slab
+    b.box(2.0, 0.0, 4.0, 14.0, 4.8, 12.0, wood_d)
+    for px in (3.2, 6.8, 10.4):
+        b.box(px, 1.2, 12.0, px + 2.4, 3.6, 12.35, wood_t)
+        b.box(px + 1.0, 2.2, 12.35, px + 1.4, 2.6, 12.6, brass)
+    b.box(2.0, 1.1, 12.4, 14.0, 1.5, 12.85, brass)
+    b.box(1.5, 4.8, 3.5, 14.5, 5.6, 12.5, wood_t)
+
+    # Syrup bottles (back-left) and dripper stand (centre-back)
+    for bx, bt in [(2.6, syrup_r), (4.2, syrup_g)]:
+        b.disc(bx + 0.8, 5.6, 5.0, 0.85, 2.2, bt)
+        b.box(bx + 0.45, 7.8, 4.65, bx + 1.15, 8.5, 5.35, cork)
+    for dx in (7.2, 9.6):
+        b.box(dx, 5.6, 5.6, dx + 0.45, 8.8, 6.05, iron)
+    b.box(7.2, 8.8, 5.6, 10.05, 9.2, 6.05, iron)
+    b.disc(8.5, 7.6, 5.85, 1.55, 0.9, porc)
+    b.disc(8.5, 8.5, 5.85, 1.05, 0.5, coffee)
+    b.disc(8.5, 5.6, 5.85, 1.6, 1.5, glass)
+    b.disc(8.5, 5.9, 5.85, 1.35, 1.1, coffee)
+
+    # Glass cake dome (right) over a berry cake
+    b.disc(12.3, 5.6, 9.6, 2.2, 0.45, porc)
+    b.disc(12.3, 6.05, 9.6, 1.7, 1.5, cream)
+    b.disc(12.3, 7.55, 9.6, 1.45, 0.5, berry)
+    b.box(10.6, 6.05, 7.9, 14.0, 6.35, 8.15, glass)
+    b.box(10.6, 6.05, 11.05, 14.0, 6.35, 11.3, glass)
+    b.box(10.6, 6.05, 7.9, 10.85, 9.2, 11.3, glass)
+    b.box(13.75, 6.05, 7.9, 14.0, 9.2, 11.3, glass)
+    b.box(10.7, 9.1, 8.0, 13.9, 9.45, 11.2, glass)
+    b.box(11.9, 9.45, 9.2, 12.7, 10.1, 10.0, brass)
+
+    if not active:
+        # Upright brass-capped steel shaker beside the dripper
+        b.disc(4.8, 5.6, 8.6, 1.35, 3.1, steel)
+        b.disc(4.8, 8.7, 8.6, 0.95, 0.9, steel)
+        b.box(4.25, 9.6, 8.05, 5.35, 10.2, 9.15, brass)
+        # Finished cup with a small cream dollop + berry
+        b.disc(8.5, 9.0, 8.8, 1.15, 0.8, cream)
+        b.box(8.1, 9.8, 8.4, 8.9, 10.5, 9.2, berry)
+    else:
+        # Shaker tilted mid-shake/pour, cream swirl + foam bubbles + gold sparkles
+        b.box(3.6, 5.6, 7.6, 5.6, 9.2, 9.6, steel, rot=((4.6, 5.6, 8.6), "z", 45))
+        b.box(4.9, 8.6, 8.0, 6.2, 10.0, 9.2, brass, rot=((4.6, 5.6, 8.6), "z", 45))
+        b.box(6.0, 7.4, 8.4, 6.5, 9.6, 8.9, cream, rot=((6.25, 8.5, 8.65), "z", 45))
+        b.disc(8.5, 7.1, 8.8, 1.5, 0.9, cream)
+        b.disc(8.5, 8.0, 8.8, 1.1, 0.9, cream)
+        b.disc(8.5, 8.9, 8.8, 0.65, 0.8, cream)
+        for fx, fz in [(6.8, 7.6), (10.2, 8.0), (9.6, 10.6), (7.2, 10.4)]:
+            b.box(fx, 8.6, fz, fx + 0.7, 9.3, fz + 0.7, cream)
+        b.box(8.0, 9.7, 8.3, 9.0, 10.5, 9.3, berry)
+        b.box(10.8, 10.2, 6.8, 11.5, 10.9, 7.5, gold, rot=((11.15, 10.55, 7.15), "z", 45))
+        b.box(6.2, 11.0, 10.8, 6.8, 11.6, 11.4, gold, rot=((6.5, 11.3, 11.1), "z", -22.5))
+    return b
+
+
+def build_smoker_hearth(smoking: bool) -> ModelBuilder:
+    mid = "smoker_hearth_smoking" if smoking else "smoker_hearth"
+    b = ModelBuilder(mid, "station")
+    deepslate = b.mat("deep", lambda p: p.stone("#5A626E", seed=961))
+    deepslate2 = b.mat("deep2", lambda p: p.stone("#767E8C", seed=962))
+    charcoal = b.mat("char", lambda p: p.charcoal(smoking, seed=963))
+    ember = b.mat("ember", lambda p: p.ember_glow(seed=964))
+    iron = b.mat("iron", lambda p: p.iron(hexc("#23262C"), hexc("#565E6E"), seed=965))
+    bacon = b.mat("bacon", lambda p: p.bacon(seed=966))
+    cured = b.mat("cured", lambda p: p.seared_steak(seed=967))
+    salmon = b.mat("salm", lambda p: p.sashimi(hexc("#E88A52"), hexc("#F7C39A"), seed=968))
+    chip = b.mat("chip", lambda p: p.wood(hexc("#C89A5E"), hexc("#9A6E3A"), seed=969))
+    smoke = b.solid("smoke", "#D8DEE8", var=4, alpha=205, seed=970)
+    smoke2 = b.solid("smoke2", "#EEF2F8", var=4, alpha=165, seed=971)
+
+    # Deepslate hearth frame with charcoal pit inset on top
+    b.box(2.0, 0.0, 3.0, 14.0, 2.8, 13.0, deepslate)
+    b.box(4.4, 2.8, 5.4, 11.6, 3.5, 10.6, charcoal, faces={"up": charcoal})
+    # Raised rim walls around the pit
+    b.box(3.4, 2.8, 4.6, 12.6, 4.3, 5.5, deepslate2)
+    b.box(3.4, 2.8, 10.5, 12.6, 4.3, 11.4, deepslate2)
+    b.box(3.4, 2.8, 5.5, 4.4, 4.3, 10.5, deepslate2)
+    b.box(11.6, 2.8, 5.5, 12.6, 4.3, 10.5, deepslate2)
+    # Iron grate bars across the pit
+    for gz in (6.2, 8.0, 9.8):
+        b.box(4.4, 4.3, gz, 11.6, 4.65, gz + 0.45, iron)
+    if smoking:
+        for ex, ez in [(5.6, 6.6), (8.0, 8.0), (10.0, 9.2)]:
+            b.box(ex, 3.5, ez, ex + 1.3, 4.25, ez + 1.2, ember, rot=((ex + 0.65, 3.5, ez + 0.6), "y", 22.5))
+    # Overhead hanging bar: two posts + top bar + hooks
+    b.box(3.0, 2.8, 7.5, 3.8, 11.2, 8.5, deepslate)
+    b.box(12.2, 2.8, 7.5, 13.0, 11.2, 8.5, deepslate)
+    b.box(3.0, 11.2, 7.55, 13.0, 12.0, 8.45, iron)
+    for hx, hm in [(5.2, cured if smoking else bacon), (8.0, bacon), (10.8, salmon)]:
+        b.box(hx, 9.9, 7.85, hx + 0.35, 11.2, 8.15, iron)
+        b.box(hx - 0.35, 9.55, 7.85, hx + 0.7, 9.95, 8.15, iron)
+        # Hanging cured meat / fish below each hook
+        b.box(hx - 0.75, 6.3, 7.55, hx + 1.1, 9.6, 8.45, hm)
+        b.box(hx - 0.4, 5.7, 7.7, hx + 0.75, 6.35, 8.3, hm)
+    if smoking:
+        # Smoke wisps rising (translucent) + brighter cured sheen on hooks handled above
+        b.box(5.8, 12.4, 7.2, 7.4, 16.2, 8.8, smoke, rot=((6.6, 12.4, 8.0), "z", 22.5))
+        b.box(8.6, 13.2, 7.0, 10.0, 17.4, 8.6, smoke2, rot=((9.3, 13.2, 7.8), "z", -22.5))
+        b.box(7.0, 16.4, 7.4, 8.6, 19.6, 8.8, smoke, rot=((7.8, 16.4, 8.1), "x", 22.5))
+    # Smoker chip pile at front-left
+    for cx, cz, ang in [(2.2, 13.4, 22.5), (3.6, 13.8, -22.5), (2.8, 14.6, 45)]:
+        b.box(cx, 0.0, cz, cx + 1.5, 0.7, cz + 0.8, chip, rot=((cx + 0.75, 0.35, cz + 0.4), "y", ang))
     return b
 
 
@@ -943,7 +1272,7 @@ def build_seasoning(s: str) -> ModelBuilder:
 # ---------------------------------------------------------------------------
 
 def build_dish(dish_id: str) -> ModelBuilder:
-    dkey = "tall_drink" if dish_id in ("golden_apple_juice", "matcha_parfait", "rainbow_soda") else "dish"
+    dkey = "tall_drink" if dish_id in ("golden_apple_juice", "matcha_parfait", "rainbow_soda", "matcha_latte") else "dish"
     b = ModelBuilder(f"dish_{dish_id}", dkey)
 
     # Shared lazy materials
@@ -1254,6 +1583,143 @@ def build_dish(dish_id: str) -> ModelBuilder:
         b.bowl(10.8, 0.6, 9.6, 1.5, 1.6, porc, gold_rim)
         b.disc(10.8, 0.6, 5.8, 2.0, 0.4, gold_rim)
         b.box(9.8, 1.0, 5.0, 11.8, 2.2, 6.6, berry)
+    elif dish_id == "nigiri_sushi":
+        # Wooden sushi board (geta) with 4 nigiri + wasabi & gari
+        shrimp_m = b.mat("shrimp", lambda p: p.sashimi(hexc("#F2A68F"), hexc("#FFD9C4"), seed=660))
+        gari = b.solid("gari", "#F5B8C8", var=6, seed=661)
+        wasabi = b.solid("wasabi", "#6DBE45", var=8, seed=662)
+        b.box(2.6, 0.0, 5.2, 4.2, 0.6, 10.8, wood)
+        b.box(11.8, 0.0, 5.2, 13.4, 0.6, 10.8, wood)
+        b.box(1.5, 0.6, 4.5, 14.5, 1.4, 11.5, wood)
+        toppings = [(3.6, tuna), (6.6, salmon), (9.6, egg), (12.4, shrimp_m)]
+        for cx, top_t in toppings:
+            b.box(cx - 1.05, 1.4, 6.1, cx + 1.05, 2.45, 9.9, rice)
+            b.box(cx - 1.2, 2.45, 6.0, cx + 1.2, 3.15, 10.0, top_t)
+        # Nori band on the tamago nigiri + curled shrimp tail on the ebi nigiri
+        b.box(9.3, 1.4, 6.1, 9.9, 3.15, 9.9, nori)
+        b.box(12.9, 2.6, 9.8, 13.7, 3.5, 10.7, shrimp_m, rot=((13.3, 2.8, 10.2), "z", 45))
+        # Wasabi mound + pink gari pile at the board corners
+        b.disc(3.0, 1.4, 5.4, 0.95, 0.85, wasabi)
+        for gx, ang in [(12.2, 22.5), (12.8, -22.5), (12.5, 0)]:
+            b.box(gx, 1.4, 5.1, gx + 1.1, 1.75, 5.9, gari, rot=((gx + 0.55, 1.55, 5.5), "y", ang))
+    elif dish_id == "seafood_carpaccio":
+        pale = b.mat("pale", lambda p: p.sashimi(hexc("#F0A8B8"), hexc("#D95F78"), seed=663))
+        gloss = b.solid("gloss", "#FFE9A3", var=4, alpha=200, seed=664)
+        tom = b.solid("tom", "#D92B1E", var=8, seed=665)
+        b.plate(8, 0, 8, 6.4, 6.4, porc, porc)
+        for ang in (-45, -22.5, 0, 22.5, 45):
+            b.box(5.4, 0.9, 7.2, 10.6, 1.35, 8.8, pale, rot=((8, 1.1, 8), "y", ang))
+            b.box(6.8, 1.35, 7.7, 9.2, 1.5, 8.3, gloss, rot=((8, 1.4, 8), "y", ang))
+        for tx, tz in [(4.2, 4.4), (11.4, 4.6), (4.6, 11.2), (11.0, 11.4)]:
+            b.disc(tx, 1.0, tz, 0.95, 0.7, tom)
+        for hx, hz in [(6.4, 5.6), (9.6, 10.2), (8.0, 8.0)]:
+            b.box(hx, 1.55, hz, hx + 1.1, 1.95, hz + 0.8, shiso, rot=((hx + 0.5, 1.7, hz + 0.4), "y", 22.5))
+    elif dish_id == "smoked_salmon":
+        smoked = b.mat("smoked", lambda p: p.sashimi(hexc("#E88A52"), hexc("#C96A3A"), seed=666))
+        lemon = b.solid("lemon", "#FFD83A", var=6, seed=667)
+        lemon_w = b.solid("lemon_w", "#FFF6C8", var=4, seed=668)
+        dill = b.mat("dill", lambda p: p.foliage(hexc("#3E8A4A"), hexc("#256030"), hexc("#74C484"), seed=669))
+        b.box(2.0, 0.0, 4.0, 14.0, 0.8, 12.0, wood)
+        for i, ang in enumerate((-22.5, 0, 22.5, -22.5)):
+            sx = 3.4 + i * 2.5
+            b.box(sx, 0.8, 5.4, sx + 2.2, 1.9, 10.6, smoked, rot=((sx + 1.1, 1.3, 8.0), "y", ang))
+        for dx, dz in [(5.0, 6.4), (8.2, 8.8), (10.6, 6.8)]:
+            b.box(dx, 1.9, dz, dx + 1.3, 2.25, dz + 0.45, dill, rot=((dx + 0.6, 2.05, dz + 0.2), "y", 22.5))
+        b.disc(12.4, 0.8, 5.0, 1.35, 0.65, lemon)
+        b.disc(12.4, 1.45, 5.0, 0.75, 0.35, lemon_w)
+        b.box(3.0, 0.8, 10.8, 4.6, 1.35, 11.6, dill)
+    elif dish_id == "margherita_pizza":
+        sauce_m = b.mat("sauce", lambda p: p.noise(hexc("#C92818"), var=10, seed=670))
+        mozz = b.solid("mozz", "#FFFDF2", var=4, seed=671)
+        basil_m = b.mat("basil", lambda p: p.foliage(hexc("#2F8A3C"), hexc("#1D5E28"), hexc("#5CC46A"), seed=672))
+        b.disc(7.6, 0.0, 8.0, 6.4, 0.7, wood)
+        b.box(13.2, 0.0, 7.2, 15.4, 0.7, 8.8, wood)
+        b.disc(7.6, 0.7, 8.0, 5.5, 0.85, crust)
+        b.disc(7.6, 1.55, 8.0, 4.7, 0.5, sauce_m)
+        for mx, mz, ang in [(5.4, 6.0, 22.5), (9.6, 6.2, -22.5), (6.2, 9.8, 45), (9.4, 9.6, 0), (7.6, 8.0, 22.5)]:
+            b.box(mx, 2.05, mz, mx + 1.5, 2.45, mz + 1.3, mozz, rot=((mx + 0.75, 2.25, mz + 0.65), "y", ang))
+        for bx, bz in [(6.4, 7.2), (8.8, 8.6), (7.2, 10.2)]:
+            b.box(bx, 2.45, bz, bx + 1.0, 2.75, bz + 0.8, basil_m, rot=((bx + 0.5, 2.6, bz + 0.4), "y", -22.5))
+    elif dish_id == "aged_smoked_bacon":
+        aged = b.mat("aged", lambda p: p.bacon(seed=673))
+        pepper = b.solid("pepper", "#241A16", var=6, seed=674)
+        b.box(2.0, 0.0, 4.0, 14.0, 0.8, 12.0, wood)
+        b.box(2.8, 0.8, 5.0, 7.6, 3.9, 11.0, aged)
+        b.box(2.8, 3.9, 5.0, 7.6, 4.35, 11.0, aged)
+        for i, ang in enumerate((22.5, 0, -22.5)):
+            sx = 8.2 + i * 1.55
+            b.box(sx, 0.8, 5.2, sx + 1.35, 3.1, 10.8, aged, rot=((sx + 0.65, 1.2, 8.0), "y", ang))
+        for px, pz in [(4.2, 6.2), (6.4, 9.4), (11.0, 6.0), (12.4, 9.8), (9.8, 11.2)]:
+            b.box(px, 4.35 if px < 7 else 0.85, pz, px + 0.45, 4.75 if px < 7 else 1.25, pz + 0.45, pepper)
+        b.box(4.4, 4.35, 7.4, 6.8, 4.85, 8.4, shiso, rot=((5.6, 4.6, 7.9), "y", 22.5))
+    elif dish_id == "shrimp_doria":
+        cheese_top = b.mat("chtop", lambda p: p.crust(hexc("#E8A83E"), hexc("#C97E22"), seed=675))
+        shrimpm = b.mat("shrimp", lambda p: p.sashimi(hexc("#F5A08A"), hexc("#FFD9C4"), seed=676))
+        b.bowl(8, 0, 8, 5.6, 2.9, porc, porc, rice, 2.2)
+        b.disc(8.0, 2.3, 8.0, 4.6, 1.0, cheese_top)
+        b.box(5.6, 3.3, 6.6, 7.8, 4.1, 8.2, shrimpm, rot=((6.7, 3.6, 7.4), "y", 22.5))
+        b.box(8.4, 3.3, 7.8, 10.4, 4.1, 9.4, shrimpm, rot=((9.4, 3.6, 8.6), "y", -22.5))
+        b.box(7.6, 4.1, 6.4, 8.3, 4.7, 7.1, shrimpm)
+        for px, pz in [(6.0, 9.6), (9.8, 9.8), (8.0, 10.4)]:
+            b.box(px, 3.3, pz, px + 0.55, 3.8, pz + 0.55, shiso)
+    elif dish_id == "herb_focaccia":
+        salt_w = b.solid("salt", "#FFFFFF", var=4, seed=677)
+        dimple = b.solid("dimple", "#8A5A22", var=6, seed=678)
+        herb_m = b.mat("herb", lambda p: p.foliage(hexc("#3E8A44"), hexc("#256030"), hexc("#74C484"), seed=679))
+        b.disc(8.0, 0.0, 8.0, 6.2, 0.7, slate)
+        b.disc(8.0, 0.7, 8.0, 5.3, 1.7, crust)
+        b.disc(8.0, 2.4, 8.0, 4.7, 0.55, crust)
+        for dx, dz in [(5.9, 6.1), (8.0, 5.7), (10.1, 6.1), (6.6, 8.6), (9.4, 8.8), (8.0, 10.3)]:
+            b.box(dx, 2.95, dz, dx + 0.75, 3.25, dz + 0.75, dimple)
+        for sx, sz in [(6.8, 7.4), (9.2, 7.0), (7.4, 9.6), (10.0, 10.0)]:
+            b.box(sx, 2.95, sz, sx + 0.5, 3.3, sz + 0.5, salt_w)
+            b.box(sx + 0.7, 2.95, sz + 0.3, sx + 1.7, 3.25, sz + 0.65, herb_m, rot=((sx + 1.2, 3.1, sz + 0.5), "y", 22.5))
+    elif dish_id == "matcha_latte":
+        glass_m = b.mat("gl", lambda p: p.glass_grad(hexc("#FFFFFF"), hexc("#E4F2E8"), alpha=165, seed=680))
+        matcha_m = b.solid("matcha", "#3F8A34", var=8, seed=681)
+        milk_m = b.solid("milk", "#FFFDF4", var=4, seed=682)
+        art_g = b.solid("artg", "#4E9441", var=6, seed=683)
+        b.disc(8.0, 0.0, 8.0, 4.3, 0.5, porc)
+        b.box(5.6, 0.5, 5.6, 10.4, 4.7, 10.4, matcha_m)
+        b.box(5.6, 4.7, 5.6, 10.4, 7.2, 10.4, milk_m)
+        b.disc(8.0, 7.2, 8.0, 2.45, 0.85, cream)
+        # Foam art: green leaf-heart on the cream top + white leaf on the front face
+        b.box(7.5, 8.05, 7.5, 8.9, 8.45, 8.9, art_g, rot=((8.2, 8.2, 8.2), "y", 45))
+        b.box(7.9, 8.45, 7.9, 8.5, 8.75, 8.5, cream)
+        b.box(7.7, 5.2, 10.4, 8.3, 6.8, 10.55, cream, rot=((8.0, 6.0, 10.45), "z", 22.5))
+        b.box(5.2, 0.4, 5.2, 10.8, 8.3, 10.8, glass_m)
+        b.box(10.9, 1.2, 7.4, 12.3, 2.0, 8.6, porc)
+        b.box(11.5, 2.0, 7.4, 12.3, 4.2, 8.6, porc)
+        b.box(10.9, 4.2, 7.4, 12.3, 5.0, 8.6, porc)
+    elif dish_id == "fruit_crepe":
+        kiwi = b.solid("kiwi", "#7AB648", var=8, seed=684)
+        blueb = b.solid("blueb", "#4A3A8A", var=8, seed=685)
+        straw = b.solid("straw", "#E8303E", var=8, seed=686)
+        b.plate(8, 0, 8, 6.2, 5.6, porc, porc)
+        # Folded crepe lying flat (half-moon) with a rolled cream edge
+        b.disc(7.4, 0.7, 8.0, 4.6, 1.15, crust)
+        b.disc(7.4, 1.85, 8.0, 3.9, 0.85, crust)
+        b.box(3.8, 1.5, 10.2, 11.0, 2.5, 11.3, cream, rot=((7.4, 2.0, 10.7), "y", 22.5))
+        b.disc(7.4, 2.7, 8.0, 2.5, 1.2, cream)
+        b.box(6.6, 3.9, 7.2, 8.2, 5.2, 8.8, straw, rot=((7.4, 3.9, 8.0), "z", 22.5))
+        b.box(7.0, 5.0, 7.6, 7.8, 5.5, 8.4, shiso)
+        b.disc(5.4, 2.8, 9.6, 1.0, 0.7, kiwi)
+        b.box(9.4, 2.8, 6.4, 10.2, 3.6, 7.2, blueb)
+        b.box(9.8, 2.4, 9.8, 10.6, 3.2, 10.6, straw)
+    elif dish_id == "strawberry_shortcake":
+        sponge = b.mat("sponge", lambda p: p.cake_cut(hexc("#F5D284"), hexc("#FFFDF8"), hexc("#D62B47"), seed=687))
+        straw = b.solid("straw2", "#E8303E", var=8, seed=688)
+        b.plate(8, 0, 8, 6.2, 6.2, porc, gold_rim)
+        # Triangular slice built as stepped layers so the cut face reads clearly
+        b.box(4.2, 0.7, 5.2, 11.8, 2.1, 10.8, sponge, faces={"south": sponge, "east": sponge})
+        b.box(4.5, 2.1, 5.5, 11.5, 2.9, 10.5, cream)
+        b.box(4.8, 2.9, 5.8, 11.2, 4.2, 10.2, sponge, faces={"south": sponge, "east": sponge})
+        b.box(5.2, 4.2, 6.2, 10.8, 5.0, 9.8, cream)
+        b.box(7.2, 5.0, 7.2, 8.8, 6.6, 8.8, straw, rot=((8.0, 5.0, 8.0), "z", 22.5))
+        b.box(7.5, 6.45, 7.5, 8.5, 6.95, 8.5, shiso, rot=((8.0, 6.4, 8.0), "z", 22.5))
+        b.disc(5.2, 0.9, 11.2, 1.1, 1.0, cream)
+        b.box(4.8, 1.9, 10.8, 5.6, 2.6, 11.6, straw)
+        b.box(11.0, 0.9, 11.2, 11.8, 1.7, 12.0, straw)
     return b
 
 
@@ -1529,6 +1995,22 @@ def build_vessel(v: str) -> ModelBuilder:
 
 
 def build_model(model_id: str) -> ModelBuilder:
+    if model_id == "cutting_board":
+        return build_cutting_board(False)
+    if model_id == "cutting_board_active":
+        return build_cutting_board(True)
+    if model_id == "stone_oven":
+        return build_stone_oven(False)
+    if model_id == "stone_oven_baking":
+        return build_stone_oven(True)
+    if model_id == "cafe_counter":
+        return build_cafe_counter(False)
+    if model_id == "cafe_counter_active":
+        return build_cafe_counter(True)
+    if model_id == "smoker_hearth":
+        return build_smoker_hearth(False)
+    if model_id == "smoker_hearth_smoking":
+        return build_smoker_hearth(True)
     if model_id == "iron_skillet":
         return build_skillet(False)
     if model_id == "iron_skillet_toss":
@@ -1808,7 +2290,50 @@ def generate_preview_sheets() -> List[Path]:
         _draw_card(s3, d3, x, y, cw2, ch2, label, sub, img, f_title, f_sub)
     p3 = PREVIEW_DIR / "preview_feasts_progressive.png"
     s3.save(p3)
-    return [p1, p2, p3]
+
+    # Sheet 4: B-185 v2 new assets — 8 stations (front + diagonal) + 10 new classic dishes.
+    # Also mirror Sheets 1-3 into the v2 preview folder for Visual QA Gate #1.
+    PREVIEW_V2_DIR.mkdir(parents=True, exist_ok=True)
+    for src_preview in (p1, p2, p3):
+        shutil.copyfile(src_preview, PREVIEW_V2_DIR / src_preview.name)
+    station_meta = {
+        "cutting_board": ("檜まな板＆包丁台", 7.0, 4.2),
+        "cutting_board_active": ("檜まな板 (刻み中)", 7.0, 4.4),
+        "stone_oven": ("レンガ石窯オーブン", 6.0, 5.4),
+        "stone_oven_baking": ("石窯 (焼き中)", 6.0, 5.4),
+        "cafe_counter": ("喫茶・スイーツ台", 6.2, 5.2),
+        "cafe_counter_active": ("喫茶台 (シェイク中)", 6.2, 5.4),
+        "smoker_hearth": ("囲炉裏・燻製器", 5.6, 5.8),
+        "smoker_hearth_smoking": ("囲炉裏 (燻製中)", 5.0, 6.8),
+    }
+    items_s4: List[Tuple[str, str, str]] = []
+    for stn in NEW_STATIONS:
+        label, _sc, _cy = station_meta[stn]
+        items_s4.append((stn, f"{label} (正面)", stn))
+        items_s4.append((stn, f"{label} (斜め)", stn))
+    for nd in NEW_DISHES:
+        items_s4.append((f"dish_{nd}", f"新定番: {nd}", f"dish_{nd}"))
+    cols4 = 6
+    rows4 = (len(items_s4) + cols4 - 1) // cols4
+    s4 = Image.new("RGBA", (pad + cols4 * (cw2 + pad), 52 + rows4 * (ch2 + pad) + pad), hexc("#161922"))
+    d4 = ImageDraw.Draw(s4)
+    d4.text((16, 14), "B-185 v2 Visual QA #4 — New Stations (front/diagonal) & 10 New Classic Dishes", fill=hexc("#F5D06B"), font=f_hdr)
+    for idx, (mid, label, sub) in enumerate(items_s4):
+        r, c = idx // cols4, idx % cols4
+        x = pad + c * (cw2 + pad)
+        y = 52 + r * (ch2 + pad)
+        if mid in station_meta:
+            _label, sc, cy = station_meta[mid]
+            is_front = idx % 2 == 0
+            img = render_model_from_disk(mid, yaw_deg=0 if is_front else -35, pitch_deg=18 if is_front else 28, size=(150, 142), scale=sc, center_y=cy)
+        else:
+            cy4 = 5.2 if mid == "dish_matcha_latte" else 3.4
+            sc4 = 6.2 if mid == "dish_matcha_latte" else 7.0
+            img = render_model_from_disk(mid, yaw_deg=-35, pitch_deg=29, size=(150, 142), scale=sc4, center_y=cy4)
+        _draw_card(s4, d4, x, y, cw2, ch2, label, sub, img, f_title, f_sub)
+    p4 = PREVIEW_V2_DIR / "cooking_preview_v2_new_assets.png"
+    s4.save(p4)
+    return [p1, p2, p3, p4]
 
 
 # ---------------------------------------------------------------------------
@@ -1816,7 +2341,7 @@ def generate_preview_sheets() -> List[Path]:
 # ---------------------------------------------------------------------------
 
 def self_check(all_ids: Sequence[str]) -> None:
-    assert len(all_ids) == 106, f"Expected 106 IDs, got {len(all_ids)}"
+    assert len(all_ids) == 124, f"Expected 124 IDs, got {len(all_ids)}"
     mcmeta = json.loads((PACK_ROOT / "pack.mcmeta").read_text(encoding="utf-8"))
     assert mcmeta["pack"]["min_format"] == 88 and mcmeta["pack"]["max_format"] == 88
     total_elems = 0
@@ -1863,7 +2388,7 @@ def self_check(all_ids: Sequence[str]) -> None:
         if mid in ("iron_skillet", "iron_skillet_toss", "ing_truffle"):
             print(f"  [min_y check] {mid}: rotated min_y = {model_min_y:.4f}")
         total_elems += len(mj["elements"])
-    print(f"SELF-CHECK PASS: {len(all_ids)}/106 models, {total_elems} total 3D elements, all bounds/rotations/min_y>=0/UVs/textures valid.")
+    print(f"SELF-CHECK PASS: {len(all_ids)}/124 models, {total_elems} total 3D elements, all bounds/rotations/min_y>=0/UVs/textures valid.")
 
 
 def main() -> None:

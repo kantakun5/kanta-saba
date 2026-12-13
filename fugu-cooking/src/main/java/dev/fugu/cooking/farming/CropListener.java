@@ -1,6 +1,7 @@
 package dev.fugu.cooking.farming;
 
 import dev.fugu.cooking.catalog.CropType;
+import dev.fugu.cooking.core.CookingRegionGuard;
 import dev.fugu.cooking.db.CookingDatabase.PlantedCropRow;
 import dev.fugu.cooking.items.CookingItems;
 import java.util.Objects;
@@ -125,6 +126,9 @@ public final class CropListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBlockPlace(BlockPlaceEvent event) {
+        if (CookingRegionGuard.isProbing()) {
+            return;
+        }
         Block placed = event.getBlockPlaced();
         if (cropManager.findCropAt(placed.getWorld(), placed.getX(), placed.getY(), placed.getZ()).isPresent()) {
             event.setCancelled(true);

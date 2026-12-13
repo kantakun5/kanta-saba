@@ -9,6 +9,7 @@ import dev.fugu.cooking.catalog.DishDefinition;
 import dev.fugu.cooking.catalog.FishBonusLogic;
 import dev.fugu.cooking.catalog.IngredientId;
 import dev.fugu.cooking.catalog.SeasoningType;
+import dev.fugu.cooking.catalog.UtensilType;
 import dev.fugu.cooking.core.CookingBuffCaps;
 import dev.fugu.cooking.core.CookingKeys;
 import io.papermc.paper.datacomponent.DataComponentTypes;
@@ -347,23 +348,53 @@ public final class CookingItems {
     }
 
     public static ItemStack createIronSkillet(int amount) {
-        int safeAmount = 1;
-        ItemStack stack = new ItemStack(Material.PAPER, safeAmount);
+        return createUtensil(UtensilType.IRON_SKILLET, 1);
+    }
+
+    /**
+     * Creates one placeable utensil (B-185 v2: all 5 types). Utensils never stack
+     * ({@code maxStackSize=1}) and carry their {@link UtensilType#id()} in
+     * {@code CookingKeys.UTENSIL_ID} so {@code ItemTokenResolver} rejects them as ingredients.
+     * The {@code amount} argument is accepted for call-site symmetry; the stack is always 1.
+     */
+    public static ItemStack createUtensil(UtensilType type, int amount) {
+        Objects.requireNonNull(type, "type");
+        ItemStack stack = new ItemStack(Material.PAPER, 1);
         ItemMeta meta = stack.getItemMeta();
         if (meta != null) {
-            meta.setItemModel(CookingKeys.modelKey("iron_skillet"));
+            meta.setItemModel(CookingKeys.modelKey(type.idleModelId()));
             meta.setMaxStackSize(1);
-            meta.displayName(Component.text("鉄フライパン", NamedTextColor.WHITE)
+            meta.displayName(Component.text(type.displayName(), NamedTextColor.WHITE)
                     .decoration(TextDecoration.ITALIC, false));
             meta.lore(List.of(
-                    Component.text("焚き火の上に右クリックで設置", NamedTextColor.GRAY)
+                    Component.text(placementHint(type), NamedTextColor.GRAY)
                             .decoration(TextDecoration.ITALIC, false),
-                    Component.text("視点を上に振って豪快フランベ調理！", NamedTextColor.GOLD)
+                    Component.text(utensilFlavor(type), NamedTextColor.GOLD)
+                            .decoration(TextDecoration.ITALIC, false),
+                    Component.text("対応器具: " + type.station().displayName(), NamedTextColor.DARK_GRAY)
                             .decoration(TextDecoration.ITALIC, false)));
-            meta.getPersistentDataContainer().set(CookingKeys.UTENSIL_ID, PersistentDataType.STRING, "iron_skillet");
+            meta.getPersistentDataContainer().set(CookingKeys.UTENSIL_ID, PersistentDataType.STRING, type.id());
             stack.setItemMeta(meta);
         }
         return stack;
+    }
+
+    private static String placementHint(UtensilType type) {
+        return switch (type) {
+            case IRON_SKILLET -> "焚き火の上に右クリックで設置";
+            case CUTTING_BOARD, STONE_OVEN, CAFE_COUNTER, SMOKER_HEARTH ->
+                    "固体ブロックの上面に右クリックで設置";
+        };
+    }
+
+    private static String utensilFlavor(UtensilType type) {
+        return switch (type) {
+            case IRON_SKILLET -> "視点を上に振って豪快フランベ調理！";
+            case CUTTING_BOARD -> "リズム切りで丁寧に下ごしらえ！";
+            case STONE_OVEN -> "黄金の焼き色帯で取り出す石窯焼き！";
+            case CAFE_COUNTER -> "シェイク→クリーム→仕上げの3段階盛り付け！";
+            case SMOKER_HEARTH -> "120秒から回収可・360秒で★3確定の燻製器！";
+        };
     }
 
     public static ItemStack createDisplayModelItem(String modelId) {
@@ -459,12 +490,27 @@ public final class CookingItems {
         return SeasoningType.byId(readString(meta.getPersistentDataContainer(), CookingKeys.SEASONING_ID));
     }
 
-    public static boolean isIronSkillet(ItemStack item) {
+    public static Optional<UtensilType> readUtensilType(ItemStack item) {
         if (item == null || item.getType().isAir() || !item.hasItemMeta()) {
-            return false;
+            return Optional.empty();
         }
         ItemMeta meta = item.getItemMeta();
-        return meta != null && "iron_skillet".equals(readString(meta.getPersistentDataContainer(), CookingKeys.UTENSIL_ID));
+        if (meta == null) {
+            return Optional.empty();
+        }
+        return UtensilType.byId(readString(meta.getPersistentDataContainer(), CookingKeys.UTENSIL_ID));
+    }
+
+    public static boolean isUtensil(ItemStack item) {
+        return readUtensilType(item).isPresent();
+    }
+
+    public static boolean isUtensil(ItemStack item, UtensilType type) {
+        return type != null && readUtensilType(item).filter(t -> t == type).isPresent();
+    }
+
+    public static boolean isIronSkillet(ItemStack item) {
+        return readUtensilType(item).filter(t -> t == UtensilType.IRON_SKILLET).isPresent();
     }
 
     public static boolean isDish(ItemStack item) {

@@ -1,108 +1,97 @@
-# B-185: グルメ料理＆ポイポイ大釜・マウス振りフライパン・AI 無限創作レシピ・3D 農業＆シェア食卓（`fugu-cooking` 新設）
+# B-185: グルメ料理システム完全版（6大3D調理器具・定番40種・シェフ手帳・AI創作超過SINK・B-219統合リソパ・B-222安全補強）
 
 作成: 2026-12-06  
-更新: 2026-12-06（全ゲート PASS・実機 2 回連続 PASS 完了）  
-状態: **CLOSED（PASS）**  
-対象モジュール: **`fugu-cooking` 新設単独**（他稼働レーンと完全ゼロ競合・共有編集は `settings.gradle.kts` と `stage-prod-26.2.ps1` のみ）  
+更新: 2026-12-13（v2 Step 1 全自動ゲート PASS・実機 2 回連続 PASS・独立最終パトロール 0/0/0 完了）  
+状態: **VERIFIED（v2 Step 1 完了・`main` 統合待ち）**  
+対象モジュール: **`fugu-cooking` 単独**（共有編集は `settings.gradle.kts`・`stage-prod-26.2.ps1`・`distribution/resourcepack/fugu-cooking/` のみ）  
 作業ブランチ / worktree: `feat/b185-gourmet-cooking` / `C:\fugu-wt\wt-b185-cooking`  
 レーン ID: `ses-b185-cooking`  
-詳細技術契約: [2026-12-06-B-185-design.md](../audits/2026-12-06-B-185-design.md)
+詳細技術契約: [2026-12-12-B-185-v2-design.md](../audits/2026-12-12-B-185-v2-design.md)（v1 履歴: [2026-12-06-B-185-design.md](../audits/2026-12-06-B-185-design.md)）  
+後続 Step 2 計画案: [B-240-AI-DISH-VISUAL-AND-CUSTOM-TEXTURE.md](B-240-AI-DISH-VISUAL-AND-CUSTOM-TEXTURE.md)
 
 ---
 
 ## 指揮体制・規律
 
-- **指揮官**: Gemini 4 Neon（設計判断・タスク分解・担当割当・進捗管理・最終受入判断に専念）
-- **爆速実装係**: `ag-local-bridge/gemini-4-hydrogen`（並列サブエージェントによるコード・3D アセット・テスト実装）
-- **独立パトロール＆Visual QA**: `ag-local-bridge/gemini-4-neon`（実装担当と完全分離してコード監査・3D/実機スクショ監査を実施）
-- **安全保護**: 本番 `26.2 - コピー`・`pins.json`・本番プレイヤーデータ・`secrets/`・`ai-worker/`・人 OP 名 5 名・UAC は一切触れない。
+- **指揮官**: Gemini 4 Neon（設計判断・タスク分解・担当割当・進捗管理・最終受入判断に専念。本番実装は行わない）
+- **爆速実装係**: Muse Ember 1.1-max（`opencode/muse-ember-1.1-free`、並列サブエージェント委任可）
+- **独立パトロール**: Kimi K3.1 Pro Max-Morph（`morph/morph-kimik31`、実装担当と完全分離してコード監査・整合性検証・Visual QA を実施）
+- **安全保護**: 本番 `C:\Users\12100f\Desktop\26.2 - コピー`・`pins.json`・本番プレイヤーデータ・`secrets/`・`ai-worker/`・人 OP 名 5 名・UAC は一切触れない。
 
 ---
 
-## 1. ゴール / 非ゴール
+## 1. ゴール / 非ゴール（Step 1 = B-185 v2）
 
 ### ゴール
-1. 完全独立プラグイン **`fugu-cooking`（`FuguCooking.jar`）** と専用自動配信 3D リソースパック **`FuguCooking3D.zip`**（`fugu_cooking:*`, `pack_format 88`）を新設する。
-2. **自給自足ループ**: 耕地で育つ 3D カスタム作物 6 種（稲・トマト・たまねぎ・唐辛子・茶葉・ハーブ、4 段階成長・骨粉対応・種ドロップ）＋採取/採掘/討伐/自作素材 6 種（和牛サーロイン・豚骨ベーコン・岩塩・だし昆布・香りトリュフ・熟成チーズ）を実装し、全 30 種レシピを 100% 自給自足可能にする。
-3. **2 大調理体験**:
-   - **BotW 風ポイポイ大釜**: 点火した焚き火（or 魂の焚き火）上の水入り大釜に食材を投げ込み/投入し、水面に浮かぶ 3D 具材＋湯気＆火加減ミニゲームで調理（スニーク右クリックは `B-187` 錬金釜へ譲る）。
-   - **マウス振り鉄フライパン**: 焚き火上へ 3D フライパンを設置し、食材を乗せて「▲ 上に振れ！」の合図でマウス（視点ピッチ）を上に振る（クリック補助も対応）と、フライパン傾き＋具材の空中一回転＋フランベ炎で調理。
-4. **`B-184` 釣り完全ソフト連携**: `fugu_fishing:*` PDC をゼロ依存で読み取り、全 35 種の魚レア度・100cm 超大物・釣り人銘・ドンピシャ魚種ボーナス・溶岩魚（火炎耐性）/エンド魚（暗視＋落下軽減）/伝説魚 2 種（★★★確定・全体告知・隠し称号）を反映。Epic/Legendary 魚の誤調理防止確認ガード付き。
-5. **定番 30 種 × AI 無限創作レシピ帳（`sarashina3-nano`）**:
-   - 定番 30 種（和食海鮮 6 / 麺ガッツリ 6 / 探索作業 6 / スイーツドリンク 6 / ごちそう大皿 6）は `/cook` 図鑑でレシピ確認可能。
-   - 定番外の組み合わせは調理中 5 秒の裏で `sarashina3-nano` が即席レシピ（料理名・食レポ・相性 1〜5・3D 器タイプ）を非同期生成し、SQLite `ai_recipes` へ永続キャッシュ（2 回目以降 0ms・初代考案者クレジット・サーバー共有図鑑）。バフ上限はサーバー Java 側が決定論で厳格クランプし、オフライン時は自動ローカル生成フォールバック。ゲテモノ投入時はネタ食レポ付き「珍味」にする。
-   - `/cook` に「AI シェフに手持ち食材で相談」機能を搭載。
-6. **戦闘前メシ（`c-2`）＆食べ進み 3D シェア食卓**:
-   - 料理バフ 1 枠制＋上位ポーション/ビーコン保護。上限: 攻 I / 耐 I / 採掘 II / 移動 II / 幸運 II ＋ 最大 HP +4（体力増強 I）/ 衝撃吸収 I / 腹持ち（空腹減少 50% 緩和）、持続 3〜10 分。
-   - 大皿設置（1 人 4 皿、6 回取り分け）は残量 `6/6 → 3/6 → 1/6` で 3D モデルの盛り付けが実際に減る。2 人以上共有で「乾杯！団らんボーナス（+2 分）」。
+1. **6 大 3D 調理器具システム（既存 2 種＋新規 4 種）**:
+   - 既存: **ポイポイ大釜**（`CAULDRON`・非スニーク、`B-187` 錬金炉と完全分離）＋**3D 鉄フライパン**（`SKILLET`・500C・クラフト可・1 人 4 台・マウス上振りフランベ）。
+   - 新規 4 種（全種クラフト可＋ショップ購入可＋各 1 人 4 台上限＋全 3D モデル 2 状態）:
+     1. **3D 檜まな板＆包丁台（`CUTTING_BOARD`・500C）**: リズム切り 3 拍ミニゲーム。
+     2. **3D レンガ石窯オーブン（`STONE_OVEN`・800C）**: 焼き色ゲージ取り出しミニゲーム（焦げロスト無し）。
+     3. **3D 喫茶・スイーツ台（`CAFE_COUNTER`・400C）**: 盛り付け＆シェイク 3 段階ミニゲーム。
+     4. **3D 囲炉裏・燻製器（`SMOKER_HEARTH`・600C）**: 放置熟成型（**120秒→★1 / 240秒→★2 / 360秒→★3**・放置焦げロスト無し・SQLite `smoker_jobs` 永続化でログアウト/再起動を跨いで熟成継続）。
+2. **定番 30→40 種拡充＋全 40 種の推奨器具最適配分**:
+   - 新規 10 種（特上握り寿司・鮮魚のカルパッチョ・石窯マルゲリータ・濃厚シーフードドリア・香りハーブフォカッチャ・特製抹茶ラテ・フルーツクレープ・いちごショートケーキ・熟成スモークサーモン・熟成燻製ベーコン）を追加。
+   - 既存 30 種も含めた **全 40 種の推奨器具を 6 器具へ最適再配分** し、40 種すべての一意食材マルチセット無衝突を JUnit で証明する。バフ上限は現行 `c-2`（1 枠制・上位保護・最大 10 分）を厳守。
+3. **案 B「シェフ手帳」導入＆図鑑大金報酬の廃止**:
+   - 定番図鑑のコイン大金報酬（計 34,000C）を撤廃し、作業埋めの金策化を防ぐ。定番 40 種図鑑は「お手本レシピ帳（思い出アルバム）」として閲覧・発見記録を維持する。
+   - 代わりに **シェフ手帳（4 軸・全 11 段階）** を導入: ①AI オリジナル初考案（珍味除く 3/10/25 品）、②丁寧な★★★調理（5/20/50 回）、③他プレイヤーへの大皿振る舞い（3/15/40 人・自演/連打防止）、④全 6 器具★★★熟練（3 器具 / 全 6 器具）。
+   - 達成ご褒美は **称号解放 ＋ 調味料アイテム（秘伝のダシ / 特選スパイス / 食用金箔）支給**（コイン発行 0・オフライン/満杯時は `pending_deliveries` 安全配送）。
+4. **AI テキスト創作の超過後コイン生成（100C/回 SINK）**:
+   - 現行 `sarashina3-nano`（無料 30 回/日・CD 10 秒・キャッシュ一致無料）を維持しつつ、30 回超過後も **100C/回（100% SINK）** で追加 AI 生成可能にする。
+   - 課金後に AI 通信が失敗・タイムアウトした場合は決定論的 `IdempotencyKey` で自動返金し、返金失敗時は SQLite `pending_refunds` へ永続退避して起動時/次回ログイン時に自動再試行する（`B-222` 基準）。
+5. **`B-219` 統合リソースパック単一ホスト委譲＆全 124 モデル化**:
+   - `CookingResourcePackService` は `FuguCore` の `UnifiedResourcePackService` 稼働時に自動委譲し、重複 HTTP ポート起動・二重パック送信を抑止する（未稼働時のみ単独フォールバック）。
+   - `generate_cooking_models.py` を 106→**124 モデル**（新器具 4 種×2 状態＋新料理 10 種）へ拡張し、`FuguCooking3D.zip` と `FuguUnifiedPack.zip` の両方をビルド検証する。
+6. **`B-222` 基準の安全補強**:
+   - 共有 `CookingRegionGuard` を導入し、大皿・作物・鉄フライパン・新 4 器具のすべての設置経路で `fugu_raid*`・`fugu_hunt_arena` 禁止＋擬似 `BlockPlaceEvent`（再入防止付き）による保護領域判定を実施する。
+   - SQLite `CookingDatabase` の `synchronized` を非同期経済/HTTP 完了待ちと完全分離し、起動時自動スキーママイグレーションを実装する。
 
-### 非ゴール
-- 他プラグインモジュール（`fugu-combat` / `fugu-raid` / `fugu-potions` / `fugu-fishing` / `fugu-command-hub` / `fugu-companion-*` / `fugu-villager-bridge` 等）は一切編集しない。
-- 料理の NPC 店売り転売による無限コイン生成は禁止。
-- 本番サーバー・`pins.json`・本番プレイヤーデータには触れない。`companion-required: false` を厳守する。
-- 作業ブランチでは `docs/STATUS.md` と `docs/NEXT-CONTEXT.md` を編集しない（`merge` 時のみ更新）。
+### 非ゴール（Step 2 `B-240` へ分離）
+- `/cook` の Companion 石造り UI 化・`/menu`（`fugu-command-hub`）統合・AI 24×24/3D 自動生成＆自作 PNG 暗転ゼロ描画（`fugu-companion-client` / `fugu-companion-fabric`）は Step 2（`B-240`）で実装する。
+- 本番サーバー・`pins.json`・本番 DB・`docs/STATUS.md`・`docs/NEXT-CONTEXT.md` は作業ブランチ上で編集しない。
 
 ---
 
-## 2. ユーザー確定仕様＆数値テーブル（ロック済み）
+## 2. ユーザー確定仕様・数値テーブル（2026-12-12 ロック済み）
 
 | 項目 | 確定値 |
 |---|---|
-| **調理方式** | ポイポイ投入大釜（非スニーク）＋焚き火設置 3D 鉄フライパン（マウス上振り＋クリック補助） |
-| **見た目** | 専用 3D リソースパック `FuguCooking3D.zip`（`fugu_cooking:*`, `pack_format 88`, `addResourcePack` 非強制配信、HTTP 自動ポート `8171/8271/8371`＋空ポートフォールバック）＋バニラフォールバック完全動作 |
-| **作物 6 種** | 稲(`rice`)・トマト(`tomato`)・たまねぎ(`onion`)・唐辛子(`chili`)・茶葉(`tea_leaf`)・ハーブ(`herb`) — 耕地 4 段階 3D 成長・骨粉対応・草刈り/バニラ収穫で種ドロップ |
-| **採取/討伐素材 6 種** | 和牛サーロイン(牛/ムーシュルーム)・豚骨ベーコン(豚/ホグリン)・岩塩(石/銅鉱石)・だし昆布(昆布/海草)・香りトリュフ(キノコ/ポドゾル)・熟成チーズ(大釜:牛乳+岩塩) |
-| **バフ上限（`c-2`）** | 1 枠制・上位バフ保護。攻 I / 耐 I / 採掘 II / 移動 II / 幸運 II / 体力増強 I(+4HP) / 衝撃吸収 I / 火炎耐性 / 水中呼吸 / 暗視 / 落下軽減 / 跳躍 II / 腹持ち（空腹減 50% 緩和）、3〜10 分（★3 最大 10 分） |
-| **AI 創作枠** | Sarashina `sarashina3-nano`（`../../ai-worker/sarashina-api-key.txt` / `SARASHINA_API_KEY`）。新規生成 1 人 10 秒 CD・1 日 30 回上限（キャッシュ一致は無制限、超過・不通時は決定論フォールバック）。ゲテモノは「珍味」 |
-| **調味料・器具 SINK** | 秘伝のダシ 100 / 特選スパイス 200 / 金箔トッピング 500 / 鉄フライパン 500 コイン（鉄インゴット×3＋棒のクラフトも可） |
-| **図鑑コンプ報酬（1 回限り）** | 定番 10 種 1,000 / 20 種 3,000 / 全 30 種 10,000 / 全 30 種 ★3 達成 20,000 コイン＋称号「伝説の三ツ星シェフ」 |
-| **シェア食卓＆設置上限** | 大皿 1 人 4 皿・最大 6 回取り分け（ランク・希少魚で +1〜+2）・団らんボーナス 2 人以上で +2 分（最大 10 分）。フライパン 1 人 4 台、作物 1 人 64 株。レイドワールド `fugu_raid*` 設置禁止 |
+| **調理器具（全 6 種）** | 大釜(`CAULDRON`) / 鉄フライパン(`SKILLET` 500C) / 檜まな板＆包丁台(`CUTTING_BOARD` 500C) / レンガ石窯オーブン(`STONE_OVEN` 800C) / 喫茶・スイーツ台(`CAFE_COUNTER` 400C) / 囲炉裏・燻製器(`SMOKER_HEARTH` 600C)。全設置型器具はバニラ素材クラフト可・各 1 人 4 台上限 |
+| **囲炉裏・燻製器 熟成時間** | **120 秒→★1 / 240 秒→★2 / 360 秒→★3**（放置焦げロスト無し・SQLite `smoker_jobs` 永続化・未熟成時はスニーク右クリックでキャンセル＆素材返却可） |
+| **定番レシピ＆バフ** | **定番 40 種**（既存 30＋新規 10）を全 6 器具へ最適配分（大釜 7 / フライパン 5 / まな板 6 / 石窯 8 / 喫茶台 9 / 囲炉裏 5）。バフ上限は現行 `c-2`（1 枠制・最大 10 分・上位保護・腹持ち）維持 |
+| **シェフ手帳（案 B）** | 定番図鑑コイン報酬廃止（0C）。4 軸（AI 珍味除外初考案 3/10/25、★3 調理 5/20/50、他者大皿振る舞い 3/15/40、器具★3 熟練 3/6 器具）全 11 段階。ご褒美は **称号＋調味料アイテム支給**（コイン 0） |
+| **AI 創作モデル＆上限** | `sarashina3-nano`（config 差し替え可）・無料 30 回/日・10 秒 CD・キャッシュ無料・**30 回超過後は 100C/回 SINK で追加生成可**（失敗時は自動返金＋`pending_refunds` 保証、残高不足/非設定時は決定論フォールバック） |
+| **リソースパック** | `B-219` `UnifiedResourcePackService` 優先委譲（`FuguUnifiedPack.zip` 統合配信、全 124 モデル `pack_format 88`）＋未稼働時のみ単独 HTTP フォールバック |
+| **安全補強（`B-222` 基準）** | 全設置物（大皿・作物・フライパン・新 4 器具）に `CookingRegionGuard`（`fugu_raid*`・`fugu_hunt_arena`・擬似 `BlockPlaceEvent`）適用、SQLite ロック非ブロッキング化、`pending_refunds` 永続化 |
 
 ---
 
-## 3. ロックした契約
+## 3. 実装・検証ウェーブ
 
-1. **PDC 契約**（詳細は設計メモ参照）:
-   - `fugu_cooking:dish_id` (STRING) — 定番 ID または `ai:<hash12>`
-   - `fugu_cooking:stars` (INTEGER `1..3`)
-   - `fugu_cooking:servings` (INTEGER `1..8`)
-   - `fugu_cooking:chef_uuid` / `fugu_cooking:chef_name` (STRING)
-   - `fugu_cooking:feast_table` (BYTE `1`)
-   - `fugu_cooking:ingredient_id` / `fugu_cooking:seed_id` / `fugu_cooking:seasoning_id` / `fugu_cooking:utensil_id` (STRING)
-   - `fugu_cooking:ai_combo_hash` / `fugu_cooking:ai_vessel` / `fugu_cooking:fish_credit` / `fugu_cooking:fish_habitat` (STRING)
-2. **永続化**: `plugins/FuguCooking/cooking.db`（SQLite WAL、`synchronous=FULL`、起動時 `integrity_check`）。テーブル: `cook_dex` / `cook_profile` / `placed_feasts` / `placed_skillets` / `planted_crops` / `ai_recipes` / `ai_daily_usage`。
-3. **Display Entity 規律**: 全 `ItemDisplay`/`TextDisplay`/`Interaction` は `setPersistent(false)`＋PDC 識別タグ＋`EntitiesLoadEvent` 再同期＋`onDisable` 掃除で残留エンティティ 0。`BARRIER` ブロック不使用。
-4. **GUI デザイン**: [MINECRAFT-UI-DESIGN-SYSTEM.md](../design/MINECRAFT-UI-DESIGN-SYSTEM.md) 準拠（54 枠チェスト、`#3F3F3F` タイトル、非ネオン、BMP 記号統一）。
-5. **コマンド**: `/cook [dex|ai|recipes|shop|rank|chef|feast|toggle|help]`（`fugu.cooking.use`）、`/cook admin <give|giveing|giveseed|giveskillet|givefish|setrank|clearfeasts|status|ai-test>`（`fugu.cooking.admin` `default: op`）。
-
----
-
-## 4. 実装・検証ウェーブ
-
-1. **Wave 1（並列 Hydrogen）**:
-   - `Lane 1A`: Python 3D リソースパック生成（`generate_cooking_models.py`、`FuguCooking3D.zip`、`build-cooking-resourcepack.ps1`、多角度プレビュー 3 枚）。
-   - `Lane 1B`: `fugu-cooking` コア・30 種定番カタログ・食材/作物定義・B-184 釣りソフト連携ロジック・AI クライアント＆フォールバック・SQLite WAL ストア・経済/リソパ配信サービス＋単体テスト。
-2. **Visual QA ゲート #1（独立 Neon）**: 3D プレビュー 3 枚・JSON モデル規格・ZIP スラッシュ検証・Wave 1 コア監査。
-3. **Wave 2（並列 Hydrogen）**:
-   - `Lane 2A`: アイテムビルダー（`FoodProperties.canAlwaysEat(true)`・`item_model`）・3D 作物成長/収穫・採取/討伐ドロップ。
-   - `Lane 2B`: ポイポイ大釜（浮遊 3D 具材＋火加減ミニゲーム）＆設置 3D フライパン（マウスピッチ上振り＋空中一回転＆フランベ＋クリック補助）＆Epic/Legendary 魚確認ガード。
-   - `Lane 2C`: 料理バフ 1 枠制/上位保護/腹持ち・食べ進み 3D シェア食卓＆団らんボーナス＆保護・`/cook` 54 枠 GUI（定番/AI 図鑑/ショップ/ランク/AI 相談）・プラグイン本体・コマンド・`stage-prod-26.2.ps1`・単体テスト。
-4. **Wave 3（単体テスト＆独立パトロール）**:
-   - `:fugu-cooking:test :fugu-cooking:jar --rerun-tasks --no-daemon` 全 PASS（ログ保存）。
-   - 独立 Gemini 4 Neon コードパトロール → `docs/audits/2026-12-06-B-185-patrol.md`（P0: 0 / P1: 0）。
-5. **Wave 4（実機 2-Bot ライブ 2 回連続 PASS＆実機スクショ Visual QA）**:
-   - `distribution/live-test/scenarios/b185-cooking.mjs` 新設、空きスロット配備 → 2 回連続 PASS（`fuguVia=0`・残留エンティティ 0）。
-   - スクショ証拠取得＆独立 Gemini 4 Neon Visual QA → `docs/audits/2026-12-06-B-185-visual-qa.md`・`docs/audits/2026-12-06-B-185-verification.md`。
-6. **Wave 5（`main` 安全統合＆片付け）**:
-   - `merge` リース取得 → `main` マージ → `STATUS.md` / `NEXT-CONTEXT.md` / 本計画書 `CLOSED` → マージ後テスト → リース解放・`lane-done`・worktree 片付け。
+1. **Wave 0（指揮官）**: `main` 同期、後続 Step 2 計画案を `B-240`（旧 B-233）へ分離、本計画書＋詳細設計書 `docs/audits/2026-12-12-B-185-v2-design.md` 作成。
+2. **Wave 1（並列 Muse Ember 1.1）**:
+   - **Lane 1A（3D アセット＆パック）**: `generate_cooking_models.py` 106→124 モデル拡張、プレビューシート 4 枚生成、`build-cooking-resourcepack.ps1` 更新＆実行、`build-unified-resourcepack.ps1` 実行。
+   - **Lane 1B（コア・カタログ・DB・経済・AI 超過・B-219・B-222 ガード）**: `DishStation`・`UtensilType`・`DishCatalog`(40種)・`QualityLogic`・`ChefJournalMilestone`・`CookingConfig`・`CookingDatabase`・`CookingEconomy`・`AiRecipeService`・`CookingResourcePackService`・`CookingRegionGuard`・`CookingItems`。
+3. **Wave 2（並列 Muse Ember 1.1）**:
+   - **Lane 2A（新 4 器具エンジン・マネージャー・安全連携）**: `CookingMinigameEngine`・`KitchenStationManager`・`StationListener`・`SkilletCookingManager`/`CropManager`/`FeastDisplayManager` ガード＆もてなし連携・`FuguCookingPlugin`。
+   - **Lane 2B（GUI・コマンド・AI 6 器具対応・JUnit 拡張）**: `CookingGui`（40種お手本・5器具ショップ・シェフ手帳＆称号装備）・`CookingCommand`・`FallbackRecipeGenerator`/`CookingAiClient`・全単体テスト更新＆新規追加。
+4. **Wave 3（ビルド＆単体テスト＋独立パトロール Kimi K3.1 Pro Max）**:
+   - `:fugu-cooking:test :fugu-cooking:jar --rerun-tasks --no-daemon` 全 PASS（結果を `docs/audits/2026-12-12-B-185-v2-unit-tests.txt` へ保存）。
+   - 独立パトロールによる 3D プレビュー Visual QA ゲート #1（`docs/audits/2026-12-12-B-185-v2-visual-qa.md`）＋コード監査 Round 1〜6（Kimi K3.1 Pro Max: `docs/audits/2026-12-12-B-185-v2-code-patrol-r6.md`）・最終監査 Round 7（Claude Opus 5.5: `docs/audits/2026-12-13-B-185-v2-code-patrol-r7.md`）・Round 8（Gemini 4 Neon XHigh: `docs/audits/2026-12-13-B-185-v2-code-patrol-r8-final.md`）で P0: 0 / P1: 0 / P2: 0 まで修正＆再監査。
+5. **Wave 4（実機 2-Bot ライブテスト 2 回連続 PASS＆ゲーム内検証証拠）**:
+   - `distribution/live-test/scenarios/b185-cooking.mjs` を新 4 器具・囲炉裏 120/240/360s SQLite 永続化・シェフ手帳・AI 超過 100C・B-219 統合パックまで拡張。
+   - `fugu-coord.ps1` 予約経由で `stage-prod-26.2.ps1 -Target auto` → `live-test.ps1 -Scenario b185-cooking` **2 回連続 PASS**（`fuguVia=0`・残留エンティティ 0）。
+   - 実クライアント検証・スクリーンショット証拠（または未検証部分の明記）を `docs/audits/2026-12-13-B-185-v2-verification.md` へ集約。
+6. **Wave 5（`main` 安全統合＆後片付け）**:
+   - `merge` リース確保 → `check-main-clean` → `main` マージ → `docs/STATUS.md` / `docs/NEXT-CONTEXT.md` / 本計画書 `CLOSED` → マージ後テスト → リース解放・`lane-done`。
 
 ---
 
-## 5. 完了条件
+## 4. 完了条件
 
-- [x] 3D プレビュー Visual QA ゲート #1 PASS（Round 2: P0: 0 / P1: 0 / P2: 3、全 106 モデル整合）。
-- [x] `:fugu-cooking:test` 全スイート PASS（12 スイート / 55 件全 PASS、`docs/audits/2026-12-06-B-185-unit-test.log`）。
-- [x] 独立コードパトロール **PASS（Round 3: P0: 0 / P1: 0 / P2: 0）**（`docs/audits/2026-12-06-B-185-patrol.md`）。
-- [x] 実 Paper 2-Bot ライブテスト `b185-cooking` **2 回連続 PASS**（Run #1 81.8s / Run #2 84.1s、各 9/9 PASS・`fuguVia=0`・残留エンティティ 0）。
-- [x] 実機証拠付き独立 Visual QA **PASS（Gate #1 + Gate #2: P0: 0 / P1: 0）**（`docs/audits/2026-12-06-B-185-visual-qa.md`）。
-- [x] `docs/audits/2026-12-06-B-185-verification.md` 作成、`main` 統合＆後片付け完了。
+- [x] 3D モデル 124 種（`FuguCooking3D.zip` ＆ `FuguUnifiedPack.zip`）生成・整合性チェック・Visual QA ゲート #1 PASS（`docs/audits/2026-12-12-B-185-v2-visual-qa.md`）。
+- [x] `:fugu-cooking:test` 全テストスイート PASS（12 スイート・144/144 件 PASS、40 種無衝突・6 器具・囲炉裏 120/240/360s・シェフ手帳・AI 超過 100C＆失敗返金・B-219 委譲・B-222 領域保護・耐久ジャーナル含む、`docs/audits/2026-12-12-B-185-v2-unit-tests.txt`）。
+- [x] 独立パトロール PASS（P0: 0 / P1: 0 / P2: 0、Visual QA `docs/audits/2026-12-12-B-185-v2-visual-qa.md`・コード監査 Round 1〜6 Kimi K3.1 Pro Max `docs/audits/2026-12-12-B-185-v2-code-patrol-r6.md`・最終差分 Round 7 Opus 5.5 `docs/audits/2026-12-13-B-185-v2-code-patrol-r7.md`・最終 Round 8 Gemini 4 Neon XHigh `docs/audits/2026-12-13-B-185-v2-code-patrol-r8-final.md`）。
+- [x] 実 Paper 2-Bot ライブテスト `b185-cooking` 2 回連続 PASS（`slot-3` Run 1 `20261213-090944` / Run 2 `20261213-091253`、全 10 ステップ PASS・`fuguVia=0`・残留エンティティ 0・スクショ 12 枚保存＆視覚監査済み）。
+- [ ] 検証証拠ドキュメント `docs/audits/2026-12-13-B-185-v2-verification.md` 作成済み。`main` 統合＆後片付けは `main` 未コミット 5 件および `3fcf4c45` との計画書調整後に実施。

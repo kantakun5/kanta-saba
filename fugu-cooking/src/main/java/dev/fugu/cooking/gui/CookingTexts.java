@@ -103,6 +103,15 @@ public final class CookingTexts {
         return String.format(Locale.US, "%,d コイン", Math.max(0L, coins));
     }
 
+    /** BMP-safe progress bar using only {@code ●} / {@code ○} glyphs (e.g. {@code ●●○○}). */
+    public static String progressBar(int current, int required, int segments) {
+        int safeSegments = Math.max(1, segments);
+        int safeRequired = Math.max(1, required);
+        int filled = (int) Math.round(Math.max(0.0, Math.min(1.0, (double) Math.max(0, current) / safeRequired)) * safeSegments);
+        filled = Math.max(0, Math.min(safeSegments, filled));
+        return "●".repeat(filled) + "○".repeat(safeSegments - filled);
+    }
+
     public static String formatBuffsSummary(List<BuffSpec> buffs, boolean satiety) {
         List<String> parts = new ArrayList<>();
         if (buffs != null) {

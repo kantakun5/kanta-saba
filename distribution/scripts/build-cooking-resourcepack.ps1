@@ -26,6 +26,18 @@ $Feasts = @("demon_king_feast", "fugu_nabe_party", "roast_beef_platter", "seafoo
 $Vessels = @("bowl", "ramen", "skillet_plate", "donabe", "funamori", "dessert", "drink", "platter", "bizarre", "platter_mid", "platter_low")
 $ExtraIngs = @("wagyu_sirloin", "tonkotsu_bacon", "rock_salt", "dashi_kombu", "truffle", "aged_cheese")
 $Seasonings = @("secret_dashi", "special_spice", "gold_leaf")
+# B-185 v2 Wave 1A: 4 new stations x idle/active (8) + 10 new classic dishes (prefixed dish_) = 18
+$NewStations = @(
+  "cutting_board", "cutting_board_active",
+  "stone_oven", "stone_oven_baking",
+  "cafe_counter", "cafe_counter_active",
+  "smoker_hearth", "smoker_hearth_smoking"
+)
+$NewDishes = @(
+  "nigiri_sushi", "seafood_carpaccio", "smoked_salmon", "margherita_pizza",
+  "aged_smoked_bacon", "shrimp_doria", "herb_focaccia", "matcha_latte",
+  "fruit_crepe", "strawberry_shortcake"
+)
 
 $RequiredIds = [System.Collections.Generic.List[string]]::new()
 $RequiredIds.Add("iron_skillet")
@@ -42,9 +54,11 @@ foreach ($f in $Feasts) {
   foreach ($st in @("full", "mid", "low")) { $RequiredIds.Add("feast_${f}_${st}") }
 }
 foreach ($v in $Vessels) { $RequiredIds.Add("vessel_${v}") }
+foreach ($s in $NewStations) { $RequiredIds.Add($s) }
+foreach ($d in $NewDishes) { $RequiredIds.Add("dish_${d}") }
 
-if ($RequiredIds.Count -ne 106) {
-  throw "Internal error: expected 106 required IDs, got $($RequiredIds.Count)"
+if ($RequiredIds.Count -ne 124) {
+  throw "Internal error: expected 124 required IDs, got $($RequiredIds.Count)"
 }
 
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
@@ -94,7 +108,7 @@ try {
     $stream.Dispose()
   }
 
-  # Sanity: every entry must use forward slashes only and all 106 models must exist
+  # Sanity: every entry must use forward slashes only and all 124 models must exist
   $check = [System.IO.Compression.ZipFile]::OpenRead($TmpZip)
   try {
     $bad = @($check.Entries | Where-Object { $_.FullName.Contains('\') } | Select-Object -ExpandProperty FullName)
@@ -135,7 +149,7 @@ try {
   }
 
   $hash = (Get-FileHash $Zip -Algorithm SHA1).Hash.ToLower()
-  Write-Host "Built $Zip (Entries=$entryCount, Models=106, Backslashes=0, SHA1=$hash)"
+  Write-Host "Built $Zip (Entries=$entryCount, Models=124, Backslashes=0, SHA1=$hash)"
 } finally {
   if (Test-Path -LiteralPath $TmpZip) {
     Remove-Item -LiteralPath $TmpZip -Force -ErrorAction SilentlyContinue

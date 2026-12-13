@@ -2,6 +2,7 @@ package dev.fugu.cooking.pack;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import dev.fugu.api.pack.UnifiedResourcePackService;
 import dev.fugu.cooking.core.CookingConfig;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -20,6 +21,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.bukkit.Bukkit;
@@ -30,6 +32,7 @@ import org.bukkit.plugin.java.JavaPlugin;
  * Self-hosts {@code FuguCooking3D.zip} via embedded HTTP and pushes it as a non-mandatory
  * ({@code required=false}) resource pack. Resolves ports {@code 1123->8171}, {@code 1124->8271},
  * {@code 1125->8371}, default {@code 8171}, with automatic ephemeral port {@code 0} fallback.
+ * B-219: when the unified pack host is active, delegates entirely to it (no own HTTP port).
  */
 public final class CookingResourcePackService implements AutoCloseable {
     public static final String DEFAULT_ZIP_NAME = "FuguCooking3D.zip";
@@ -38,6 +41,8 @@ public final class CookingResourcePackService implements AutoCloseable {
 
     private final JavaPlugin plugin;
     private final Logger logger;
+    private final Supplier<UnifiedResourcePackService> unifiedLoader;
+    private volatile UnifiedResourcePackService unified;
     private CookingConfig config;
     private Path serverRoot;
     private int serverPort;
@@ -50,10 +55,22 @@ public final class CookingResourcePackService implements AutoCloseable {
     private volatile boolean enabled;
     private volatile String httpPath = "/" + DEFAULT_ZIP_NAME;
     private volatile int boundPort;
+    /** P2-3: true only while centrally delegated to an active unified host. */
+    private volatile boolean delegatedToUnified;
+    /** P2-3: true between {@link #start()} and {@link #stop()}; gates dynamic re-discovery. */
+    private volatile boolean started;
 
     public CookingResourcePackService(JavaPlugin plugin, CookingConfig config) {
+        this(plugin, config, CookingResourcePackService::loadUnified);
+    }
+
+    public CookingResourcePackService(
+            JavaPlugin plugin,
+            CookingConfig config,
+            Supplier<UnifiedResourcePackService> unifiedLoader) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.logger = plugin.getLogger();
+        this.unifiedLoader = Objects.requireNonNull(unifiedLoader, "unifiedLoader");
         this.config = config == null ? CookingConfig.defaults() : config;
         this.serverRoot = Path.of(".").toAbsolutePath().normalize();
         this.serverPort = Bukkit.getServer() != null ? Bukkit.getPort() : 0;
@@ -62,8 +79,18 @@ public final class CookingResourcePackService implements AutoCloseable {
     /** Pure-Java constructor for unit testing without a Bukkit Server instance. */
     public CookingResourcePackService(
             CookingConfig config, Path serverRoot, int serverPort, Logger logger) {
+        this(config, serverRoot, serverPort, logger, CookingResourcePackService::loadUnified);
+    }
+
+    CookingResourcePackService(
+            CookingConfig config,
+            Path serverRoot,
+            int serverPort,
+            Logger logger,
+            Supplier<UnifiedResourcePackService> unifiedLoader) {
         this.plugin = null;
         this.logger = logger == null ? Logger.getLogger(CookingResourcePackService.class.getName()) : logger;
+        this.unifiedLoader = Objects.requireNonNull(unifiedLoader, "unifiedLoader");
         this.config = config == null ? CookingConfig.defaults() : config;
         this.serverRoot = serverRoot == null
                 ? Path.of(".").toAbsolutePath().normalize()
@@ -71,54 +98,29 @@ public final class CookingResourcePackService implements AutoCloseable {
         this.serverPort = serverPort;
     }
 
-    public void start() {
+    public synchronized void start() {
         stop();
+        started = true;
+        UnifiedResourcePackService resolved;
+        try {
+            resolved = unifiedLoader.get();
+        } catch (RuntimeException ignored) {
+            resolved = null;
+        }
+        if (resolved != null && resolved.isActive()) {
+            delegateToUnified(resolved);
+            logger.info("cooking resource pack delegated to unified host url=" + downloadUrl);
+            return;
+        }
+        unified = resolved;
+        delegatedToUnified = false;
         if (!config.resourcePackEnabled()) {
-            enabled = false;
+            clearHostingState();
             logger.info("cooking resource pack hosting disabled");
             return;
         }
 
-        Path packFile = resolvePackFile(serverRoot, config.resourcePackFile());
-        if (!Files.isRegularFile(packFile)) {
-            logger.warning("cooking resource pack missing at " + packFile);
-            enabled = false;
-            return;
-        }
-
-        try {
-            packBytes = Files.readAllBytes(packFile);
-            packSha1 = sha1(packBytes);
-        } catch (IOException ex) {
-            logger.log(Level.WARNING, "failed to read cooking resource pack", ex);
-            enabled = false;
-            return;
-        }
-
-        httpPath = normalizeHttpPath(config.resourcePackHttpPath());
-        prompt = config.resourcePackPrompt();
-        required = config.resourcePackRequired();
-
-        int targetPort = resolvePort(config.resourcePackPort(), serverPort);
-        boolean allowEphemeralFallback = config.resourcePackPort() <= 0;
-        try {
-            httpServer = createAndBindServer(targetPort, allowEphemeralFallback);
-            boundPort = httpServer.getAddress().getPort();
-            httpServer.createContext(httpPath, this::servePack);
-            httpServer.setExecutor(null);
-            httpServer.start();
-            enabled = true;
-            String publicBase = config.resourcePackPublicBaseUrl();
-            if (publicBase.isEmpty()) {
-                publicBase = "http://" + guessLanHost() + ":" + boundPort;
-            }
-            downloadUrl = joinUrl(publicBase, httpPath);
-            logger.info("cooking resource pack hosted on port " + boundPort
-                    + " url=" + downloadUrl + " sha1=" + toHex(packSha1));
-        } catch (IOException ex) {
-            logger.log(Level.WARNING, "failed to start cooking resource pack HTTP server", ex);
-            enabled = false;
-            boundPort = 0;
+        if (!tryStartOwnHostLocked()) {
             return;
         }
 
@@ -134,6 +136,158 @@ public final class CookingResourcePackService implements AutoCloseable {
         }
     }
 
+    /** Switches to unified delegation, stopping any own HTTP host and clearing own-pack state. */
+    private void delegateToUnified(UnifiedResourcePackService resolved) {
+        if (httpServer != null) {
+            httpServer.stop(0);
+            httpServer = null;
+        }
+        unified = resolved;
+        delegatedToUnified = true;
+        packBytes = new byte[0];
+        packSha1 = new byte[0];
+        enabled = true;
+        downloadUrl = resolved.downloadUrl() == null ? "" : resolved.downloadUrl();
+        boundPort = resolved.boundPort();
+    }
+
+    /** Clean disabled state: no stale URL, port, or SHA-1 may leak to status/send paths (P2-3). */
+    private void clearHostingState() {
+        enabled = false;
+        downloadUrl = "";
+        boundPort = 0;
+        packBytes = new byte[0];
+        packSha1 = new byte[0];
+    }
+
+    /**
+     * Starts the own ZIP HTTP host (used at startup and as the P2-3 fallback when unified
+     * delegation goes inactive). On any failure the service is left cleanly disabled.
+     *
+     * @return true when the own host is serving
+     */
+    private boolean tryStartOwnHostLocked() {
+        if (!config.resourcePackEnabled()) {
+            clearHostingState();
+            return false;
+        }
+        Path packFile = resolvePackFile(serverRoot, config.resourcePackFile());
+        if (!Files.isRegularFile(packFile)) {
+            logger.warning("cooking resource pack missing at " + packFile);
+            clearHostingState();
+            return false;
+        }
+
+        byte[] bytes;
+        byte[] digest;
+        try {
+            bytes = Files.readAllBytes(packFile);
+            digest = sha1(bytes);
+        } catch (IOException ex) {
+            logger.log(Level.WARNING, "failed to read cooking resource pack", ex);
+            clearHostingState();
+            return false;
+        }
+        packBytes = bytes;
+        packSha1 = digest;
+
+        httpPath = normalizeHttpPath(config.resourcePackHttpPath());
+        prompt = config.resourcePackPrompt();
+        required = config.resourcePackRequired();
+
+        int targetPort = resolvePort(config.resourcePackPort(), serverPort);
+        boolean allowEphemeralFallback = config.resourcePackPort() <= 0;
+        HttpServer server = null;
+        try {
+            server = createAndBindServer(targetPort, allowEphemeralFallback);
+            server.createContext(httpPath, this::servePack);
+            server.setExecutor(null);
+            server.start();
+            httpServer = server;
+            boundPort = httpServer.getAddress().getPort();
+            enabled = true;
+            String publicBase = config.resourcePackPublicBaseUrl();
+            if (publicBase.isEmpty()) {
+                publicBase = "http://" + guessLanHost() + ":" + boundPort;
+            }
+            downloadUrl = joinUrl(publicBase, httpPath);
+            logger.info("cooking resource pack hosted on port " + boundPort
+                    + " url=" + downloadUrl + " sha1=" + toHex(packSha1));
+            return true;
+        } catch (IOException ex) {
+            logger.log(Level.WARNING, "failed to start cooking resource pack HTTP server", ex);
+            if (server != null) {
+                try {
+                    server.stop(0);
+                } catch (RuntimeException ignored) {
+                }
+            }
+            httpServer = null;
+            clearHostingState();
+            return false;
+        }
+    }
+
+    /**
+     * P2-3: dynamically re-evaluates unified delegation. An active&rarr;inactive transition
+     * falls back to the own HTTP host when its ZIP exists, otherwise to a clean disabled
+     * state; an inactive&rarr;active transition re-delegates (stopping the own host).
+     * Called internally by every accessor, and safe to call externally.
+     */
+    public synchronized void refreshDelegation() {
+        refreshDelegationInternal();
+    }
+
+    private UnifiedResourcePackService loadUnifiedQuietly() {
+        try {
+            return unifiedLoader.get();
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    private void refreshDelegationInternal() {
+        if (delegatedToUnified) {
+            UnifiedResourcePackService current = unified;
+            if (current != null && current.isActive()) {
+                enabled = true;
+                downloadUrl = current.downloadUrl() == null ? "" : current.downloadUrl();
+                boundPort = current.boundPort();
+                return;
+            }
+            // Unified went inactive after startup: never serve its stale URL/port again.
+            // A replacement unified instance may already be active via the loader.
+            UnifiedResourcePackService fresh = loadUnifiedQuietly();
+            if (fresh != null && fresh != current && fresh.isActive()) {
+                delegateToUnified(fresh);
+                logger.info("cooking resource pack delegated to unified host url=" + downloadUrl);
+                return;
+            }
+            delegatedToUnified = false;
+            unified = null;
+            clearHostingState();
+            if (started) {
+                logger.warning("cooking resource pack unified host became inactive; "
+                        + "falling back to own HTTP host");
+                tryStartOwnHostLocked();
+            }
+            return;
+        }
+        if (!started) {
+            return;
+        }
+        UnifiedResourcePackService candidate = loadUnifiedQuietly();
+        if (candidate == null) {
+            candidate = unified;
+        } else {
+            unified = candidate;
+        }
+        if (candidate != null && candidate.isActive()) {
+            delegateToUnified(candidate);
+            logger.info("cooking resource pack delegated to unified host url=" + downloadUrl);
+        }
+    }
+
     private static HttpServer createAndBindServer(int targetPort, boolean allowEphemeralFallback)
             throws IOException {
         try {
@@ -146,13 +300,15 @@ public final class CookingResourcePackService implements AutoCloseable {
         }
     }
 
-    public void stop() {
+    public synchronized void stop() {
         if (httpServer != null) {
             httpServer.stop(0);
             httpServer = null;
         }
-        boundPort = 0;
-        enabled = false;
+        unified = null;
+        delegatedToUnified = false;
+        started = false;
+        clearHostingState();
     }
 
     @Override
@@ -161,30 +317,75 @@ public final class CookingResourcePackService implements AutoCloseable {
     }
 
     public boolean enabled() {
+        refreshDelegation();
+        if (delegatedToUnified && unified != null && unified.isActive()) {
+            return true;
+        }
         return enabled;
     }
 
+    public boolean isDelegatedToUnified() {
+        refreshDelegation();
+        return delegatedToUnified && unified != null && unified.isActive();
+    }
+
     public int boundPort() {
+        refreshDelegation();
+        if (delegatedToUnified && unified != null && unified.isActive()) {
+            return unified.boundPort();
+        }
         return boundPort;
     }
 
     public String downloadUrl() {
+        refreshDelegation();
+        if (delegatedToUnified && unified != null && unified.isActive()) {
+            String url = unified.downloadUrl();
+            return url == null ? "" : url;
+        }
         return downloadUrl;
     }
 
     public String sha1Hex() {
+        refreshDelegation();
+        if (delegatedToUnified && unified != null && unified.isActive()) {
+            String sha1 = unified.sha1Hex();
+            return sha1 == null ? "" : sha1;
+        }
         return toHex(packSha1);
     }
 
     public byte[] sha1Bytes() {
+        refreshDelegation();
         return packSha1.clone();
     }
 
     public void sendTo(Player player) {
+        refreshDelegation();
+        if (delegatedToUnified && unified != null && unified.isActive()) {
+            if (player != null) {
+                unified.sendToPlayer(player.getUniqueId());
+            }
+            return;
+        }
         if (!enabled || player == null || downloadUrl.isBlank() || packSha1.length == 0) {
             return;
         }
         player.addResourcePack(PACK_ID, downloadUrl, packSha1, prompt, required);
+    }
+
+    private static UnifiedResourcePackService loadUnified() {
+        try {
+            if (Bukkit.getServer() == null || Bukkit.getServicesManager() == null) {
+                return null;
+            }
+            UnifiedResourcePackService svc = Bukkit.getServicesManager().load(UnifiedResourcePackService.class);
+            if (svc != null && svc.isActive()) {
+                return svc;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
     }
 
     /** Resolves port: explicit positive port wins; otherwise maps 1123->8171, 1124->8271, 1125->8371, default->8171. */

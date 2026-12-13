@@ -1,5 +1,6 @@
 package dev.fugu.cooking.farming;
 
+import dev.fugu.cooking.core.CookingRegionGuard;
 import dev.fugu.cooking.items.CookingItems;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -46,15 +47,40 @@ public final class IngredientDropListener implements Listener {
         }
     };
 
+    /** Synthetic region-probe placements (and cancelled events) must never be recorded as player placements. */
+    public static boolean shouldRecordPlayerPlacedBlock(boolean probing, boolean cancelled) {
+        return !probing && !cancelled;
+    }
+
+    /**
+     * Records a placed block unless it came from a {@link CookingRegionGuard} probe
+     * or was cancelled. Returns {@code true} only when the block was actually tracked.
+     */
+    public boolean recordPlayerPlacedBlock(
+            boolean probing, boolean cancelled, String world, int x, int y, int z) {
+        if (!shouldRecordPlayerPlacedBlock(probing, cancelled)) {
+            return false;
+        }
+        playerPlacedBlocks.put(new PlacedPos(world, x, y, z), System.currentTimeMillis());
+        return true;
+    }
+
+    public int trackedPlacedBlockCount() {
+        return playerPlacedBlocks.size();
+    }
+
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBlockPlace(BlockPlaceEvent event) {
+        if (CookingRegionGuard.isProbing()) {
+            return;
+        }
         Block block = event.getBlockPlaced();
         if (CropLogic.isRaidWorld(block.getWorld().getName())) {
             return;
         }
-        playerPlacedBlocks.put(
-                new PlacedPos(block.getWorld().getName(), block.getX(), block.getY(), block.getZ()),
-                System.currentTimeMillis());
+        recordPlayerPlacedBlock(
+                CookingRegionGuard.isProbing(), event.isCancelled(),
+                block.getWorld().getName(), block.getX(), block.getY(), block.getZ());
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)

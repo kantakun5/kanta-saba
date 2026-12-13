@@ -45,8 +45,33 @@ public final class FallbackRecipeGenerator {
                     || "tea_leaf".equals(t.id())) hasLiquid = true;
         }
 
+        boolean hasEgg = ingredients.stream().anyMatch(t -> "EGG".equals(t.id()));
+        boolean hasBerries = ingredients.stream().anyMatch(t -> "SWEET_BERRIES".equals(t.id())
+                || "GLOW_BERRIES".equals(t.id()));
+
         AiVesselType vessel;
-        if (fishCount >= 2) {
+        if (req.station() == DishStation.CUTTING_BOARD) {
+            // Knife work: sashimi/funamori for fish, platter/bowl otherwise (bento etc.).
+            if (fishCount > 0) {
+                vessel = AiVesselType.FUNAMORI;
+            } else if (ingredients.size() >= 4) {
+                vessel = AiVesselType.PLATTER;
+            } else {
+                vessel = AiVesselType.BOWL;
+            }
+        } else if (req.station() == DishStation.STONE_OVEN) {
+            vessel = sweetCount >= 1 && fishCount == 0 && meatCount == 0
+                    ? AiVesselType.DESSERT
+                    : AiVesselType.PLATTER;
+        } else if (req.station() == DishStation.CAFE_COUNTER) {
+            if (hasEgg || hasBerries || !hasLiquid) {
+                vessel = AiVesselType.DESSERT;
+            } else {
+                vessel = AiVesselType.DRINK;
+            }
+        } else if (req.station() == DishStation.SMOKER_HEARTH) {
+            vessel = ingredients.size() >= 4 ? AiVesselType.PLATTER : AiVesselType.SKILLET_PLATE;
+        } else if (fishCount >= 2) {
             vessel = AiVesselType.FUNAMORI;
         } else if (hasWheat && (fishCount > 0 || meatCount > 0) && req.station() == DishStation.CAULDRON) {
             vessel = AiVesselType.RAMEN;
@@ -62,7 +87,30 @@ public final class FallbackRecipeGenerator {
             vessel = (hashSeed % 2 == 0) ? AiVesselType.DONABE : AiVesselType.BOWL;
         }
 
-        String suffix = switch (vessel) {
+        String suffix = stationSuffix(req.station(), vessel, fishCount);
+        String name = second.isEmpty()
+                ? clampName(lead + "の" + suffix)
+                : clampName(lead + "と" + second + "の" + suffix);
+
+        int synergy = Math.max(2, Math.min(5, 2 + (ingredients.size() >= 3 ? 1 : 0) + (hashSeed % 2)));
+        String comment = stationComment(req.station(), vessel);
+        return new CookingAiClient.GeneratedDraft(name, comment, synergy, vessel, false);
+    }
+
+    private static String stationSuffix(DishStation station, AiVesselType vessel, int fishCount) {
+        if (station == DishStation.CUTTING_BOARD) {
+            return fishCount > 0 ? "鮮魚の刺身盛り" : vessel == AiVesselType.PLATTER ? "彩り盛り合わせ" : "まかない膳";
+        }
+        if (station == DishStation.STONE_OVEN) {
+            return vessel == AiVesselType.DESSERT ? "石窯焼きスイーツ" : "石窯焼き";
+        }
+        if (station == DishStation.CAFE_COUNTER) {
+            return vessel == AiVesselType.DRINK ? "喫茶特製ドリンク" : "喫茶スイーツ";
+        }
+        if (station == DishStation.SMOKER_HEARTH) {
+            return vessel == AiVesselType.PLATTER ? "囲炉裏ごちそう盛り" : "燻製囲炉裏焼き";
+        }
+        return switch (vessel) {
             case RAMEN -> "特製ラーメン";
             case FUNAMORI -> "海鮮盛り";
             case DESSERT -> "スイーツプレート";
@@ -72,25 +120,36 @@ public final class FallbackRecipeGenerator {
             case DONABE -> "ほっこり鍋";
             default -> "まかない膳";
         };
-        String name = second.isEmpty()
-                ? clampName(lead + "の" + suffix)
-                : clampName(lead + "と" + second + "の" + suffix);
+    }
 
-        int synergy = Math.max(2, Math.min(5, 2 + (ingredients.size() >= 3 ? 1 : 0) + (hashSeed % 2)));
-        String comment = switch (vessel) {
+    private static String stationComment(DishStation station, AiVesselType vessel) {
+        if (station == DishStation.CUTTING_BOARD) {
+            return clampComment("檜まな板で丁寧に切った素材の鮮やかさが際立つ一皿");
+        }
+        if (station == DishStation.STONE_OVEN) {
+            return clampComment("レンガ石窯の熱で香ばしく焼き上がったこんがり仕上がり");
+        }
+        if (station == DishStation.CAFE_COUNTER) {
+            return vessel == AiVesselType.DRINK
+                    ? clampComment("喫茶台で丁寧に仕上げた香り豊かな特別な一杯")
+                    : clampComment("喫茶台で盛り付けたやさしい甘さのご褒美スイーツ");
+        }
+        if (station == DishStation.SMOKER_HEARTH) {
+            return clampComment("囲炉裏でじっくり燻された深い香りと旨みが凝縮した一皿");
+        }
+        return switch (vessel) {
             case SKILLET_PLATE -> clampComment("鉄フライパンの香ばしさが素材の旨みを引き立てる一皿");
             case FUNAMORI -> clampComment("海の幸の風味が口いっぱいに広がる贅沢な仕上がり");
             case DESSERT, DRINK -> clampComment("やさしい甘さと香りが疲れを癒やす特別な味わい");
             default -> clampComment("素材の持ち味がじんわり溶け合う心温まる創作料理");
         };
-        return new CookingAiClient.GeneratedDraft(name, comment, synergy, vessel, false);
     }
 
     public static AiChefSuggestion suggest(List<IngredientToken> heldTokens) {
         if (heldTokens == null || heldTokens.isEmpty()) {
             return new AiChefSuggestion(
                     "まずは食材を集めよう",
-                    "お米やだし昆布、お肉や魚を大釜やフライパンに入れると創作料理が生まれます",
+                    "お米やだし昆布、お肉や魚を大釜・フライパン・まな板・石窯・喫茶台・囲炉裏で調理すると創作料理が生まれます",
                     List.of(IngredientId.RICE.displayName(), IngredientId.DASHI_KOMBU.displayName()),
                     "",
                     false);
@@ -130,7 +189,7 @@ public final class FallbackRecipeGenerator {
         String lead = heldTokens.get(0).japaneseName();
         return new AiChefSuggestion(
                 clampName(lead + "のアレンジ創作"),
-                clampComment(lead + "を大釜かフライパンで調理すると限定AIレシピになります"),
+                clampComment(lead + "を大釜・フライパン・まな板・石窯・喫茶台・囲炉裏で調理すると限定AIレシピになります"),
                 List.of(),
                 "",
                 false);

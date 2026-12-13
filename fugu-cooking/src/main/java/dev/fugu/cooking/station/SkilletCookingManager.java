@@ -8,6 +8,7 @@ import dev.fugu.cooking.catalog.FishBonusLogic;
 import dev.fugu.cooking.catalog.RecipeMatcher;
 import dev.fugu.cooking.core.CookingConfig;
 import dev.fugu.cooking.core.CookingKeys;
+import dev.fugu.cooking.core.CookingRegionGuard;
 import dev.fugu.cooking.db.CookingDatabase;
 import dev.fugu.cooking.db.CookingDatabase.PlacedSkilletRow;
 import dev.fugu.cooking.farming.CropLogic;
@@ -249,6 +250,12 @@ public final class SkilletCookingManager {
         }
         if (!campfireBlock.getRelative(BlockFace.UP).getType().isAir()) {
             player.sendActionBar(Component.text("焚き火の上が空いていません", NamedTextColor.RED));
+            return false;
+        }
+        ItemStack heldItem = hand == null ? null : player.getInventory().getItem(hand);
+        if (!CookingRegionGuard.canPlace(
+                player, campfireBlock.getRelative(BlockFace.UP), campfireBlock, heldItem, hand)) {
+            player.sendActionBar(Component.text("保護領域のため、ここには設置できません", NamedTextColor.RED));
             return false;
         }
         BlockPosKey posKey = keyOf(campfireBlock);

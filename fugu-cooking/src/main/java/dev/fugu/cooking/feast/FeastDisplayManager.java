@@ -9,8 +9,10 @@ import dev.fugu.cooking.catalog.DishDefinition;
 import dev.fugu.cooking.catalog.DishStation;
 import dev.fugu.cooking.catalog.FishBonusLogic;
 import dev.fugu.cooking.core.CookingBuffCaps;
+import dev.fugu.cooking.core.ChefJournalMilestone;
 import dev.fugu.cooking.core.CookingConfig;
 import dev.fugu.cooking.core.CookingKeys;
+import dev.fugu.cooking.core.CookingRegionGuard;
 import dev.fugu.cooking.db.CookingDatabase;
 import dev.fugu.cooking.db.CookingDatabase.PlacedFeastRow;
 import dev.fugu.cooking.gui.CookingTexts;
@@ -215,6 +217,10 @@ public final class FeastDisplayManager {
             CookingTexts.sendWarn(player, "設置先の上に空きスペースが必要です。");
             return false;
         }
+        if (!CookingRegionGuard.canPlace(player, above, supportBlock, handItem, hand)) {
+            CookingTexts.sendWarn(player, "保護領域のため、ここには設置できません。");
+            return false;
+        }
         BlockPosKey posKey = new BlockPosKey(world.getName(), above.getX(), above.getY(), above.getZ());
         if (idByPos.containsKey(posKey)) {
             CookingTexts.sendWarn(player, "その場所にはすでに料理が置かれています。");
@@ -319,6 +325,7 @@ public final class FeastDisplayManager {
                 return false;
             }
 
+            recordFeastHospitality(row, player.getUniqueId().toString(), nowMs);
             lastEatMsByPlayer.put(player.getUniqueId(), nowMs);
             StoredDishMeta dishMeta = reconstructDishMeta(row);
             CookingBuffManager.ApplyResult applyResult = buffManager.applyDishBuff(player, dishMeta);
@@ -502,6 +509,62 @@ public final class FeastDisplayManager {
             if (worldName.equals(row.world()) && (row.x() >> 4) == cx && (row.z() >> 4) == cz) {
                 syncLoadedFeast(world, row);
             }
+        }
+    }
+
+    /**
+     * §4.3 FEAST_HOSPITALITY: only a non-owner eating this plate for the first time
+     * counts (+1 guest to the owner), notifying the owner of a newly achieved milestone.
+     */
+    private void recordFeastHospitality(PlacedFeastRow row, String eaterUuid, long nowMs) {
+        if (row == null || eaterUuid == null || eaterUuid.equalsIgnoreCase(row.ownerUuid())) {
+            return;
+        }
+        boolean firstOnThisPlate = row.eaters().stream().noneMatch(eaterUuid::equalsIgnoreCase);
+        if (!firstOnThisPlate) {
+            return;
+        }
+        UUID ownerUuid;
+        try {
+            ownerUuid = UUID.fromString(row.ownerUuid());
+        } catch (RuntimeException ex) {
+            return;
+        }
+        try {
+            CookingDatabase.ProfileRow before = database.getOrCreateProfile(ownerUuid, nowMs);
+            int aiDiscoveries = database.countAiDiscoveriesByPlayer(ownerUuid);
+            java.util.Set<ChefJournalMilestone> beforeUnlocked = new HashSet<>(ChefJournalMilestone.newlyUnlocked(
+                    before.claimedMilestones(),
+                    aiDiscoveries,
+                    before.threeStarCooks(),
+                    before.feastGuestsServed(),
+                    before.masteredStations().size()));
+            CookingDatabase.ProfileRow after = database.incrementFeastGuestsServed(ownerUuid, nowMs);
+            List<ChefJournalMilestone> newly = new ArrayList<>();
+            for (ChefJournalMilestone milestone : ChefJournalMilestone.newlyUnlocked(
+                    after.claimedMilestones(),
+                    aiDiscoveries,
+                    after.threeStarCooks(),
+                    after.feastGuestsServed(),
+                    after.masteredStations().size())) {
+                if (milestone.axis() == ChefJournalMilestone.Axis.FEAST_HOSPITALITY
+                        && !beforeUnlocked.contains(milestone)) {
+                    newly.add(milestone);
+                }
+            }
+            if (!newly.isEmpty()) {
+                Player owner = plugin.getServer().getPlayer(ownerUuid);
+                if (owner != null && owner.isOnline()) {
+                    ChefJournalMilestone milestone = newly.get(0);
+                    CookingTexts.sendHighlight(
+                            owner,
+                            "もてなし達成！シェフ手帳「" + milestone.title() + "」を解放しました。"
+                                    + "「/cook rank」で特典を受け取れます！");
+                    owner.playSound(owner.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.7f, 1.25f);
+                }
+            }
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "Failed to record feast hospitality for feast id=" + row.id(), ex);
         }
     }
 

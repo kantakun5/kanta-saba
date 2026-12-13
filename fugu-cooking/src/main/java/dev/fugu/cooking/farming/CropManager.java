@@ -3,6 +3,7 @@ package dev.fugu.cooking.farming;
 import dev.fugu.cooking.catalog.CropType;
 import dev.fugu.cooking.core.CookingConfig;
 import dev.fugu.cooking.core.CookingKeys;
+import dev.fugu.cooking.core.CookingRegionGuard;
 import dev.fugu.cooking.db.CookingDatabase;
 import dev.fugu.cooking.db.CookingDatabase.PlantedCropRow;
 import dev.fugu.cooking.items.CookingItems;
@@ -168,6 +169,11 @@ public final class CropManager {
         }
         Block above = farmlandBlock.getRelative(BlockFace.UP);
         if (!above.getType().isAir()) {
+            return false;
+        }
+        ItemStack heldItem = hand == null ? null : player.getInventory().getItem(hand);
+        if (!CookingRegionGuard.canPlace(player, above, farmlandBlock, heldItem, hand)) {
+            player.sendActionBar(Component.text("保護領域のため、ここには植えられません", NamedTextColor.RED));
             return false;
         }
         BlockPosKey posKey = new BlockPosKey(world.getName(), above.getX(), above.getY(), above.getZ());

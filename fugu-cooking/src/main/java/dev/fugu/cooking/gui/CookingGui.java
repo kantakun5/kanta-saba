@@ -11,7 +11,10 @@ import dev.fugu.cooking.catalog.DishDefinition;
 import dev.fugu.cooking.catalog.FishBonusLogic;
 import dev.fugu.cooking.catalog.IngredientId;
 import dev.fugu.cooking.catalog.IngredientToken;
+import dev.fugu.cooking.catalog.DishStation;
 import dev.fugu.cooking.catalog.SeasoningType;
+import dev.fugu.cooking.catalog.UtensilType;
+import dev.fugu.cooking.core.ChefJournalMilestone;
 import dev.fugu.cooking.core.CookingConfig;
 import dev.fugu.cooking.core.CookingRank;
 import dev.fugu.cooking.core.DailySpecial;
@@ -19,7 +22,6 @@ import dev.fugu.cooking.db.CookingDatabase;
 import dev.fugu.cooking.db.CookingDatabase.DexEntry;
 import dev.fugu.cooking.db.CookingDatabase.ProfileRow;
 import dev.fugu.cooking.economy.CookingEconomy;
-import dev.fugu.cooking.economy.CookingEconomy.MilestoneTier;
 import dev.fugu.cooking.items.CookingItems;
 import dev.fugu.cooking.items.ItemTokenResolver;
 import java.sql.SQLException;
@@ -55,8 +57,9 @@ import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
 
 /**
- * 54-slot Chest GUI for {@code /cook}: Standard Dex (30 dishes), shared AI Dex,
- * Coin-Sink Shop + Self-Sufficiency Guide, Chef Rank &amp; Milestone Rewards, and AI Chef Consultation.
+ * 54-slot Chest GUI for {@code /cook}: Standard Dex (40 dishes, memory-album style),
+ * shared AI Dex, Coin-Sink Shop (seasonings + all 5 placeable utensils) + Self-Sufficiency
+ * Guide, Chef's Journal (seasoning/title rewards, zero coins), and AI Chef Consultation.
  * Strictly cancels all clicks/drags across top and bottom inventories via custom {@link Holder}.
  */
 public final class CookingGui implements Listener {
@@ -248,6 +251,9 @@ public final class CookingGui implements Listener {
         if (!(event.getWhoClicked() instanceof Player player)) {
             return;
         }
+        if (!holder.viewerUuid().equals(player.getUniqueId())) {
+            return;
+        }
         if (event.getClickedInventory() == null
                 || event.getClickedInventory() != event.getView().getTopInventory()) {
             return;
@@ -338,11 +344,22 @@ public final class CookingGui implements Listener {
             return;
         }
         if ("buy:skillet".equals(action)) {
-            purchaseSkillet(player);
+            purchaseUtensil(player, UtensilType.IRON_SKILLET);
             return;
         }
-        if ("claim:milestones".equals(action)) {
-            claimMilestones(player, holder);
+        if (action.startsWith("buy:utensil:")) {
+            String id = action.substring("buy:utensil:".length());
+            UtensilType.byId(id).ifPresent(type -> purchaseUtensil(player, type));
+            return;
+        }
+        if (action.startsWith("journal:claim:")) {
+            String id = action.substring("journal:claim:".length());
+            ChefJournalMilestone.byId(id).ifPresent(m -> claimJournalMilestone(player, holder, m));
+            return;
+        }
+        if (action.startsWith("journal:equip:")) {
+            String id = action.substring("journal:equip:".length());
+            ChefJournalMilestone.byId(id).ifPresent(m -> equipJournalTitle(player, holder, m));
             return;
         }
         if ("chef:consult".equals(action)) {
@@ -392,12 +409,22 @@ public final class CookingGui implements Listener {
         }
 
         DishCategory currentFilter = holder.categoryFilter();
-        inv.setItem(0, categoryButton("ALL", "すべて (30)", Material.BOOK, currentFilter == null));
-        inv.setItem(1, categoryButton(DishCategory.JAPANESE_SEAFOOD.name(), "和食・海鮮", Material.COD, currentFilter == DishCategory.JAPANESE_SEAFOOD));
-        inv.setItem(2, categoryButton(DishCategory.HEARTY_MEAT.name(), "麺・ガッツリ肉", Material.COOKED_BEEF, currentFilter == DishCategory.HEARTY_MEAT));
-        inv.setItem(3, categoryButton(DishCategory.EXPLORATION_WORK.name(), "探索・作業飯", Material.IRON_PICKAXE, currentFilter == DishCategory.EXPLORATION_WORK));
-        inv.setItem(4, categoryButton(DishCategory.SWEETS_DRINKS.name(), "スイーツ・飲料", Material.CAKE, currentFilter == DishCategory.SWEETS_DRINKS));
-        inv.setItem(5, categoryButton(DishCategory.FEAST_PLATTER.name(), "ごちそう大皿", Material.BOWL, currentFilter == DishCategory.FEAST_PLATTER));
+        inv.setItem(0, categoryButton("ALL", "すべて (" + DishCatalog.allDishes().size() + ")", Material.BOOK, currentFilter == null));
+        inv.setItem(1, categoryButton(DishCategory.JAPANESE_SEAFOOD.name(),
+                "和食・海鮮 (" + DishCatalog.byCategory(DishCategory.JAPANESE_SEAFOOD).size() + ")",
+                Material.COD, currentFilter == DishCategory.JAPANESE_SEAFOOD));
+        inv.setItem(2, categoryButton(DishCategory.HEARTY_MEAT.name(),
+                "麺・ガッツリ肉 (" + DishCatalog.byCategory(DishCategory.HEARTY_MEAT).size() + ")",
+                Material.COOKED_BEEF, currentFilter == DishCategory.HEARTY_MEAT));
+        inv.setItem(3, categoryButton(DishCategory.EXPLORATION_WORK.name(),
+                "探索・作業飯 (" + DishCatalog.byCategory(DishCategory.EXPLORATION_WORK).size() + ")",
+                Material.IRON_PICKAXE, currentFilter == DishCategory.EXPLORATION_WORK));
+        inv.setItem(4, categoryButton(DishCategory.SWEETS_DRINKS.name(),
+                "スイーツ・飲料 (" + DishCatalog.byCategory(DishCategory.SWEETS_DRINKS).size() + ")",
+                Material.CAKE, currentFilter == DishCategory.SWEETS_DRINKS));
+        inv.setItem(5, categoryButton(DishCategory.FEAST_PLATTER.name(),
+                "ごちそう大皿 (" + DishCatalog.byCategory(DishCategory.FEAST_PLATTER).size() + ")",
+                Material.BOWL, currentFilter == DishCategory.FEAST_PLATTER));
 
         inv.setItem(7, button(
                 Material.CAMPFIRE,
@@ -414,9 +441,11 @@ public final class CookingGui implements Listener {
         inv.setItem(8, button(
                 Material.KNOWLEDGE_BOOK,
                 "noop",
-                "図鑑進捗: " + cookedStandard + " / " + DishCatalog.allDishes().size(),
+                "お手本レシピ帳（思い出アルバム）: " + cookedStandard + " / " + DishCatalog.allDishes().size(),
                 NamedTextColor.AQUA,
                 List.of(
+                        "思い出アルバムとして定番40種の発見・最高★・調理回数を記録します",
+                        "推奨器具: " + allStationNamesLine(),
                         "★★★ 達成: " + threeStarStandard + " / " + DishCatalog.allDishes().size(),
                         "現在ランク: Lv." + rank.level() + " " + rank.title()),
                 false));
@@ -456,6 +485,7 @@ public final class CookingGui implements Listener {
         List<Component> lore = new ArrayList<>();
         if (discovered) {
             lore.add(loreLine("発見済み " + CookingTexts.stars(bestStars) + " (調理 " + entry.cookCount() + " 回)", NamedTextColor.GOLD));
+            lore.add(loreLine("最高★: " + CookingTexts.stars(bestStars), NamedTextColor.GOLD));
         } else {
             lore.add(loreLine("未発見 ● 食材を集めて作ってみよう", NamedTextColor.DARK_GRAY));
         }
@@ -510,6 +540,9 @@ public final class CookingGui implements Listener {
                 List.of(
                         "登録レシピ総数: " + totalCount + " 件",
                         "ページ: " + (page + 1) + " / " + totalPages,
+                        "AI創作は無料 " + config.aiDailyLimit() + " 回/日、超過は "
+                                + CookingTexts.formatCoins(config.aiOverflowCostCoins()) + "/回 のSINK課金です（キャッシュ命中は無料）",
+                        "対応器具（全6種）: " + allStationNamesLine(),
                         "未登録の食材コンボで作ると新レシピとして共有登録されます"),
                 false));
 
@@ -526,7 +559,7 @@ public final class CookingGui implements Listener {
                     "noop",
                     "まだ AI 創作料理がありません",
                     NamedTextColor.GRAY,
-                    List.of("大釜や鉄フライパンへ自由な食材を入れてみよう！"),
+                    List.of("全6器具（大釜・鉄フライパン・まな板・石窯・喫茶台・囲炉裏）へ自由な食材を入れてみよう！"),
                     false));
             return totalPages;
         }
@@ -583,22 +616,28 @@ public final class CookingGui implements Listener {
         inv.setItem(4, button(
                 Material.GOLD_INGOT,
                 "noop",
-                "調味料・調理器具ショップ",
+                "調味料＆調理器具ショップ",
                 NamedTextColor.GOLD,
-                List.of("コインで隠し味調味料と鉄フライパンを購入できます", "作物・食材は下のガイドを参考に自給自足できます"),
+                List.of(
+                        "コインで隠し味調味料3種と設置型調理器具5種すべてを購入できます",
+                        "作物・食材は下のガイドを参考に自給自足できます"),
                 false));
 
         inv.setItem(10, shopSeasoningButton(SeasoningType.SECRET_DASHI, config.secretDashiCoins()));
         inv.setItem(12, shopSeasoningButton(SeasoningType.SPECIAL_SPICE, config.specialSpiceCoins()));
         inv.setItem(14, shopSeasoningButton(SeasoningType.GOLD_LEAF, config.goldLeafCoins()));
-        inv.setItem(16, shopSkilletButton(config.ironSkilletCoins()));
+        inv.setItem(16, shopUtensilButton(UtensilType.IRON_SKILLET));
+        inv.setItem(19, shopUtensilButton(UtensilType.CUTTING_BOARD));
+        inv.setItem(21, shopUtensilButton(UtensilType.STONE_OVEN));
+        inv.setItem(23, shopUtensilButton(UtensilType.CAFE_COUNTER));
+        inv.setItem(25, shopUtensilButton(UtensilType.SMOKER_HEARTH));
 
-        inv.setItem(22, button(
+        inv.setItem(26, button(
                 Material.COMPASS,
                 "noop",
-                "自給自足ガイド（作物6種 ＆ 採取6種）",
+                "自給自足ガイド（作物6種 ＆ 採取6種 ＆ 器具クラフト）",
                 NamedTextColor.YELLOW,
-                List.of("ショップで食材は販売していません", "ワールドの探索・農業・採掘で集めましょう！"),
+                selfSufficiencyGuideLore(),
                 false));
 
         CropType[] crops = CropType.values();
@@ -674,20 +713,79 @@ public final class CookingGui implements Listener {
         return icon;
     }
 
-    private ItemStack shopSkilletButton(long priceCoins) {
-        ItemStack icon = CookingItems.createIronSkillet(1);
+    private ItemStack shopUtensilButton(UtensilType type) {
+        long priceCoins = config.utensilPriceCoins(type);
+        ItemStack icon = CookingItems.createUtensil(type, 1);
         ItemMeta meta = icon.getItemMeta();
         if (meta != null) {
-            meta.displayName(Component.text("鉄フライパン を購入", NamedTextColor.WHITE)
+            meta.displayName(Component.text(type.displayName() + " を購入", NamedTextColor.WHITE)
                     .decoration(TextDecoration.ITALIC, false));
             meta.lore(List.of(
-                    loreLine("焚き火の上に右クリックで設置してフランベ調理", NamedTextColor.AQUA),
+                    loreLine("対応器具: " + type.station().displayName(), NamedTextColor.AQUA),
+                    loreLine("設置: " + utensilPlacementText(type), NamedTextColor.AQUA),
+                    loreLine("遊び方: " + utensilPlayText(type), NamedTextColor.GREEN),
+                    loreLine("クラフト: " + utensilRecipeText(type), NamedTextColor.GRAY),
                     loreLine("価格: " + CookingTexts.formatCoins(priceCoins), NamedTextColor.GOLD),
                     loreLine("▶ クリックして 1 個購入", NamedTextColor.GREEN)));
-            meta.getPersistentDataContainer().set(actionKey, PersistentDataType.STRING, "buy:skillet");
+            meta.getPersistentDataContainer().set(
+                    actionKey, PersistentDataType.STRING, "buy:utensil:" + type.id());
             icon.setItemMeta(meta);
         }
         return icon;
+    }
+
+    private static String utensilRecipeText(UtensilType type) {
+        return switch (type) {
+            case IRON_SKILLET -> "鉄3＋棒「III / _S_」";
+            case CUTTING_BOARD -> "鉄1＋木材3「_I_ / PPP」";
+            case STONE_OVEN -> "レンガ3＋窯＋丸石3「BBB / BFB / CCC」";
+            case CAFE_COUNTER -> "ガラス瓶2＋砂糖＋木材3「GSG / PPP」";
+            case SMOKER_HEARTH -> "鉄2＋丸石4＋燻製器「ICI / CSC / CCC」";
+        };
+    }
+
+    private static String utensilPlacementText(UtensilType type) {
+        return switch (type) {
+            case IRON_SKILLET -> "焚き火の上に右クリックで設置";
+            case CUTTING_BOARD, STONE_OVEN, CAFE_COUNTER, SMOKER_HEARTH ->
+                    "固体ブロックの上面に右クリックで設置";
+        };
+    }
+
+    private static String utensilPlayText(UtensilType type) {
+        return switch (type) {
+            case IRON_SKILLET -> "マウス上振りフランベ3回（＋クリック補助）";
+            case CUTTING_BOARD -> "右クリック刻みのリズム切り3拍ミニゲーム";
+            case STONE_OVEN -> "焼き色ゲージの黄金帯で取り出す石窯焼き（焦げロスト無し）";
+            case CAFE_COUNTER -> "シェイク→クリーム→仕上げの3段階盛り付けミニゲーム";
+            case SMOKER_HEARTH -> "放置熟成：120秒→★1 / 240秒→★2 / 360秒→★3（焦げロスト無し）";
+        };
+    }
+
+    private List<String> selfSufficiencyGuideLore() {
+        List<String> lore = new ArrayList<>();
+        lore.add("ショップで食材は販売していません");
+        lore.add("ワールドの探索・農業・採掘で集めましょう！");
+        lore.add("【調理器具クラフト（ショップ購入も可）】");
+        for (UtensilType type : UtensilType.values()) {
+            lore.add(type.displayName() + ": " + utensilRecipeText(type));
+        }
+        lore.add("【全6器具の特徴】");
+        lore.add("ポイポイ大釜: バニラ大釜＋熱源、火加減バー2拍");
+        lore.add("鉄フライパン: 焚き火上設置、フランベ3回");
+        lore.add("檜まな板＆包丁台: 固体上設置、リズム切り3拍");
+        lore.add("レンガ石窯オーブン: 固体上設置、焼き色帯で取り出し");
+        lore.add("喫茶・スイーツ台: 固体上設置、シェイク→クリーム→仕上げ");
+        lore.add("囲炉裏・燻製器: 固体上設置、120/240/360秒の熟成で★1→★3");
+        return lore;
+    }
+
+    private static String allStationNamesLine() {
+        List<String> names = new ArrayList<>();
+        for (DishStation station : DishStation.values()) {
+            names.add(station.displayName());
+        }
+        return String.join(" / ", names);
     }
 
     private void drawRankTab(Inventory inv, Player player, ProfileRow profile) {
@@ -698,22 +796,24 @@ public final class CookingGui implements Listener {
         int filledBars = Math.max(0, Math.min(10, (int) Math.round(ratio * 10.0)));
         String bar = "●".repeat(filledBars) + "○".repeat(10 - filledBars);
 
-        int cookedCount = 0;
-        int threeStarCount = 0;
-        try {
-            Set<String> stdIds = DishCatalog.allIds();
-            cookedCount = database.countStandardDishesCooked(player.getUniqueId(), stdIds);
-            threeStarCount = database.countStandardDishesThreeStar(player.getUniqueId(), stdIds);
-        } catch (SQLException ex) {
-            plugin.getLogger().log(Level.WARNING, "Failed to count dex progress", ex);
-        }
+        int[] journal = loadJournalCounters(player.getUniqueId(), profile);
+        int aiUsedToday = loadAiUsageTodaySafe(player.getUniqueId());
 
         inv.setItem(4, button(
                 Material.NETHER_STAR,
                 "noop",
-                "料理人ランク ＆ 図鑑コンプ報酬",
+                "シェフ手帳（料理人ランク＆称号）",
                 NamedTextColor.GOLD,
-                List.of("料理を完成させて XP を貯め、図鑑マイルストーンを達成しよう"),
+                List.of(
+                        "料理人ランク: Lv." + rank.level() + " " + rank.title(),
+                        "現在装備中の称号: " + (profile.title() == null || profile.title().isBlank()
+                                ? "（なし）" : "「" + profile.title() + "」"),
+                        "本日のAI創作利用: " + aiUsedToday + " / " + config.aiDailyLimit() + " 回（無料）",
+                        "超過分は " + CookingTexts.formatCoins(config.aiOverflowCostCoins()) + "/回 のSINK課金です",
+                        "AI創作初考案（珍味除く）: " + journal[0] + " 品",
+                        "★★★調理（丁寧）: " + journal[1] + " 回",
+                        "大皿おもてなし人数: " + journal[2] + " 人",
+                        "★★★熟練器具: " + journal[3] + " / 6"),
                 false));
 
         List<String> rankLore = new ArrayList<>();
@@ -723,9 +823,9 @@ public final class CookingGui implements Listener {
         if (rank.extraFeastServings() > 0) {
             rankLore.add("Lv.10特典: ごちそう大皿 +" + rank.extraFeastServings() + "人前");
         }
-        if (!profile.title().isBlank()) {
-            rankLore.add("獲得称号: 「" + profile.title() + "」");
-        }
+        rankLore.add("現在装備中の称号: " + (profile.title() == null || profile.title().isBlank()
+                ? "（なし）" : "「" + profile.title() + "」"));
+        rankLore.add("本日のAI創作利用: " + aiUsedToday + " / " + config.aiDailyLimit() + " 回（無料）");
         inv.setItem(11, button(
                 Material.EXPERIENCE_BOTTLE,
                 "noop",
@@ -761,42 +861,41 @@ public final class CookingGui implements Listener {
                         "対象料理の初回調理で XP 2倍ボーナス"),
                 true));
 
-        int[] milestoneSlots = {28, 30, 32, 34};
-        MilestoneTier[] tiers = MilestoneTier.values();
-        for (int i = 0; i < tiers.length && i < milestoneSlots.length; i++) {
-            MilestoneTier tier = tiers[i];
-            boolean claimed = profile.hasClaimedMilestone(tier.id());
-            int progress = tier.requiresAllThreeStar() ? threeStarCount : cookedCount;
-            boolean eligible = progress >= tier.requiredDishes();
-            long rewardCoins = tier.rewardCoins(config);
-            String label = switch (tier) {
-                case DEX_10 -> "図鑑 10種 達成報酬";
-                case DEX_20 -> "図鑑 20種 達成報酬";
-                case DEX_30 -> "図鑑 30種 コンプ報酬";
-                case DEX_ALL_3STAR -> "全30種 ★★★ マスター報酬";
-            };
+        int[] milestoneSlots = {19, 20, 21, 28, 29, 30, 37, 38, 39, 41, 42};
+        ChefJournalMilestone[] milestones = ChefJournalMilestone.values();
+        for (int i = 0; i < milestones.length && i < milestoneSlots.length; i++) {
+            ChefJournalMilestone milestone = milestones[i];
+            boolean claimed = profile.hasClaimedMilestone(milestone.id());
+            int progress = ChefJournalMilestone.progressFor(
+                    milestone, journal[0], journal[1], journal[2], journal[3]);
+            boolean achieved = milestone.isAchieved(progress);
+            String label = milestone.axis().displayName() + ": " + milestone.title();
             List<String> lore = new ArrayList<>();
-            lore.add("達成条件: " + (tier.requiresAllThreeStar() ? "全30種で ★3 達成" : tier.requiredDishes() + " 種類の定番料理を発見"));
-            lore.add("現在進捗: " + progress + " / " + tier.requiredDishes());
-            lore.add("報酬コイン: " + CookingTexts.formatCoins(rewardCoins));
-            if (tier == MilestoneTier.DEX_ALL_3STAR) {
-                lore.add("特別称号: 「" + config.all3StarTitle() + "」");
-            }
+            lore.add("達成条件: " + milestone.axis().displayName() + " "
+                    + milestone.requiredCount() + journalAxisUnit(milestone.axis()));
+            lore.add("現在進捗: " + progress + " / " + milestone.requiredCount() + " "
+                    + CookingTexts.progressBar(progress, milestone.requiredCount(), 10));
+            lore.add("解放称号: 「" + milestone.title() + "」");
+            lore.add("ご褒美調味料: " + seasoningRewardLine(milestone));
+            lore.add("コイン報酬: 0（コインは発行されません）");
             Material mat;
             NamedTextColor col;
             String action;
             boolean glint;
             if (claimed) {
+                boolean equipped = milestone.title().equals(profile.title());
                 mat = Material.LIME_DYE;
                 col = NamedTextColor.GREEN;
-                lore.add("状態: ● 受取済み");
-                action = "noop";
-                glint = false;
-            } else if (eligible) {
+                lore.add(equipped ? "状態: ● 獲得済み・装備中" : "状態: ● 獲得済み・クリックで称号を装備");
+                lore.add("▶ クリックで称号を付け替え");
+                action = "journal:equip:" + milestone.id();
+                glint = equipped;
+            } else if (achieved) {
                 mat = Material.EMERALD;
                 col = NamedTextColor.GOLD;
-                lore.add("▶ クリックして報酬を受け取る！");
-                action = "claim:milestones";
+                lore.add("状態: ● 達成済み・未受取");
+                lore.add("▶ クリックして調味料を受け取り称号を解放＆装備！");
+                action = "journal:claim:" + milestone.id();
                 glint = true;
             } else {
                 mat = Material.GRAY_DYE;
@@ -815,7 +914,11 @@ public final class CookingGui implements Listener {
                 "noop",
                 "AI シェフに相談",
                 NamedTextColor.GOLD,
-                List.of("現在の手持ち食材をスキャンし、おすすめ料理をチャット提案します"),
+                List.of(
+                        "現在の手持ち食材をスキャンし、おすすめ料理をチャット提案します",
+                        "AI創作は無料 " + config.aiDailyLimit() + " 回/日、超過は "
+                                + CookingTexts.formatCoins(config.aiOverflowCostCoins()) + "/回 のSINK課金です",
+                        "対応器具（全6種）: " + allStationNamesLine()),
                 false));
 
         List<IngredientToken> held = scanHeldIngredients(player, 18);
@@ -850,16 +953,19 @@ public final class CookingGui implements Listener {
                 NamedTextColor.GREEN,
                 List.of(
                         "手持ち食材（" + held.size() + " 種）をもとに提案を作成します",
+                        "AI創作は無料 " + config.aiDailyLimit() + " 回/日、超過は "
+                                + CookingTexts.formatCoins(config.aiOverflowCostCoins()) + "/回",
+                        "全6器具対応: " + allStationNamesLine(),
                         "結果はチャット欄へ通知されます（CD " + config.aiCooldownSeconds() + "秒）"),
                 true));
     }
 
     private void drawBottomBar(Inventory inv, Holder holder, ProfileRow profile, int totalPages) {
         Tab active = holder.activeTab();
-        inv.setItem(45, tabButton(Tab.DEX, "定番図鑑", Material.BOOK, active == Tab.DEX));
+        inv.setItem(45, tabButton(Tab.DEX, "お手本レシピ帳", Material.BOOK, active == Tab.DEX));
         inv.setItem(46, tabButton(Tab.AI_DEX, "AI創作図鑑", Material.NETHER_STAR, active == Tab.AI_DEX));
         inv.setItem(47, tabButton(Tab.SHOP, "ショップ＆素材", Material.GOLD_INGOT, active == Tab.SHOP));
-        inv.setItem(48, tabButton(Tab.RANK, "ランク＆報酬", Material.EXPERIENCE_BOTTLE, active == Tab.RANK));
+        inv.setItem(48, tabButton(Tab.RANK, "シェフ手帳", Material.EXPERIENCE_BOTTLE, active == Tab.RANK));
         inv.setItem(49, tabButton(Tab.CHEF, "AIシェフ相談", Material.WRITABLE_BOOK, active == Tab.CHEF));
 
         int page = holder.page();
@@ -918,18 +1024,18 @@ public final class CookingGui implements Listener {
                         () -> CookingItems.createSeasoning(type, 1), res, err));
     }
 
-    private void purchaseSkillet(Player player) {
+    private void purchaseUtensil(Player player, UtensilType type) {
         UUID uuid = player.getUniqueId();
         if (!inFlightPurchases.add(uuid)) {
             CookingTexts.sendWarn(player, "購入処理中です。完了までお待ちください。");
             return;
         }
-        long coins = config.ironSkilletCoins();
+        long coins = config.utensilPriceCoins(type);
         UUID nonce = UUID.randomUUID();
-        economy.chargeSkilletAsync(uuid, nonce).whenComplete((res, err) ->
+        economy.chargeUtensilAsync(uuid, type, nonce).whenComplete((res, err) ->
                 handlePurchaseComplete(
-                        player, uuid, nonce, "skillet", "iron_skillet", "鉄フライパン", coins,
-                        () -> CookingItems.createIronSkillet(1), res, err));
+                        player, uuid, nonce, "utensil", type.id(), type.displayName(), coins,
+                        () -> CookingItems.createUtensil(type, 1), res, err));
     }
 
     private void handlePurchaseComplete(
@@ -1011,46 +1117,116 @@ public final class CookingGui implements Listener {
         }
     }
 
-    private void claimMilestones(Player player, Holder holder) {
+    /**
+     * Chef's Journal claim (案 B): atomically marks the milestone claimed in the DB
+     * first, then grants seasoning items only (zero coins) and equips the unlocked title.
+     */
+    private void claimJournalMilestone(Player player, Holder holder, ChefJournalMilestone milestone) {
         UUID uuid = player.getUniqueId();
         if (!inFlightMilestones.add(uuid)) {
             CookingTexts.sendWarn(player, "報酬の受取処理中です。");
             return;
         }
-        economy.checkAndClaimMilestonesAsync(uuid, database, System.currentTimeMillis())
-                .whenComplete((claimed, err) -> {
-                    if (!plugin.isEnabled()) {
-                        inFlightMilestones.remove(uuid);
-                        return;
-                    }
-                    plugin.getServer().getScheduler().runTask(plugin, () -> {
-                    try {
-                        if (!plugin.isEnabled() || !player.isOnline()) {
-                            return;
-                        }
-                        if (err != null || claimed == null || claimed.isEmpty()) {
-                            CookingTexts.sendWarn(player, "現在受け取れる達成報酬はありません。");
-                            return;
-                        }
-                        long totalCoins = 0L;
-                        for (MilestoneTier tier : claimed) {
-                            totalCoins += tier.rewardCoins(config);
-                        }
-                        player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.8f, 1.25f);
-                        CookingTexts.sendSuccess(
-                                player,
-                                "図鑑コンプ報酬を受け取りました！ (+" + CookingTexts.formatCoins(totalCoins) + ")");
-                        if (claimed.contains(MilestoneTier.DEX_ALL_3STAR)) {
-                            CookingTexts.sendHighlight(player, "特別称号「" + config.all3StarTitle() + "」を獲得しました！");
-                        }
-                        if (player.getOpenInventory().getTopInventory().getHolder() == holder) {
-                            fill(player, holder.getInventory(), holder);
-                        }
-                    } finally {
-                        inFlightMilestones.remove(uuid);
-                    }
-                });
-                });
+        try {
+            long nowMs = System.currentTimeMillis();
+            ProfileRow profile = loadProfileSafe(uuid);
+            if (profile.hasClaimedMilestone(milestone.id())) {
+                CookingTexts.sendWarn(player, "その称号はすでに獲得済みです。クリックで装備できます。");
+                return;
+            }
+            int[] journal = loadJournalCounters(uuid, profile);
+            int progress = ChefJournalMilestone.progressFor(
+                    milestone, journal[0], journal[1], journal[2], journal[3]);
+            if (!milestone.isAchieved(progress)) {
+                CookingTexts.sendWarn(player, "まだ達成条件を満たしていません（現在 " + progress
+                        + " / " + milestone.requiredCount() + "）。");
+                return;
+            }
+            // Atomic claim first: only after this succeeds are items granted (never coins).
+            database.markMilestoneClaimed(uuid, milestone.id(), milestone.title(), nowMs);
+            for (Map.Entry<SeasoningType, Integer> reward : milestone.rewards().entrySet()) {
+                giveOrDrop(player, CookingItems.createSeasoning(reward.getKey(), reward.getValue()));
+            }
+            database.setActiveTitle(uuid, milestone.title(), System.currentTimeMillis());
+            player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.8f, 1.25f);
+            CookingTexts.sendSuccess(player, "シェフ手帳のご褒美を受け取りました！（" + seasoningRewardLine(milestone) + "）");
+            CookingTexts.sendHighlight(player, "称号「" + milestone.title() + "」を解放＆装備しました！");
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "Failed to claim chef journal milestone", ex);
+            CookingTexts.sendError(player, "報酬の受取に失敗しました。時間をおいて再度お試しください。");
+        } finally {
+            inFlightMilestones.remove(uuid);
+        }
+        if (player.getOpenInventory().getTopInventory().getHolder() == holder) {
+            fill(player, holder.getInventory(), holder);
+        }
+    }
+
+    private void equipJournalTitle(Player player, Holder holder, ChefJournalMilestone milestone) {
+        UUID uuid = player.getUniqueId();
+        try {
+            ProfileRow profile = loadProfileSafe(uuid);
+            if (!profile.hasClaimedMilestone(milestone.id())) {
+                CookingTexts.sendWarn(player, "まだその称号は解放されていません。");
+                return;
+            }
+            database.setActiveTitle(uuid, milestone.title(), System.currentTimeMillis());
+            CookingTexts.sendInfo(player, "称号「" + milestone.title() + "」を装備しました。");
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "Failed to equip chef journal title", ex);
+            CookingTexts.sendError(player, "称号の装備に失敗しました。");
+        }
+        if (player.getOpenInventory().getTopInventory().getHolder() == holder) {
+            fill(player, holder.getInventory(), holder);
+        }
+    }
+
+    /** [aiDiscoveries(excl. bizarre), threeStarCooks, feastGuestsServed, masteredStations]. */
+    private int[] loadJournalCounters(UUID uuid, ProfileRow profile) {
+        int aiDiscoveries = 0;
+        try {
+            aiDiscoveries = database.countAiDiscoveriesByPlayer(uuid);
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "Failed to count AI discoveries", ex);
+        }
+        int mastered = profile == null || profile.masteredStations() == null
+                ? 0 : Math.min(6, profile.masteredStations().size());
+        return new int[] {
+            aiDiscoveries,
+            profile == null ? 0 : profile.threeStarCooks(),
+            profile == null ? 0 : profile.feastGuestsServed(),
+            mastered
+        };
+    }
+
+    private int loadAiUsageTodaySafe(UUID uuid) {
+        try {
+            return database.getAiUsage(uuid, DailySpecial.currentDayKey())
+                    .map(CookingDatabase.AiDailyUsageRow::count)
+                    .orElse(0);
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "Failed to load AI daily usage", ex);
+            return 0;
+        }
+    }
+
+    private static String journalAxisUnit(ChefJournalMilestone.Axis axis) {
+        return switch (axis) {
+            case AI_DISCOVERIES -> "品（珍味除く）";
+            case THREE_STAR_COOKS -> "回";
+            case FEAST_HOSPITALITY -> "人";
+            case STATION_MASTERY -> "種の器具で★3";
+        };
+    }
+
+    private static String seasoningRewardLine(ChefJournalMilestone milestone) {
+        List<String> parts = new ArrayList<>();
+        for (Map.Entry<SeasoningType, Integer> entry : milestone.rewards().entrySet()) {
+            if (entry.getKey() != null && entry.getValue() != null && entry.getValue() > 0) {
+                parts.add(entry.getKey().displayName() + " ×" + entry.getValue());
+            }
+        }
+        return parts.isEmpty() ? "なし" : String.join(" / ", parts);
     }
 
     private void deliverChefSuggestion(Player player, AiChefSuggestion suggestion) {

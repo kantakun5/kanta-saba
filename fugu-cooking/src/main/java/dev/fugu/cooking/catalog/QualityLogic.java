@@ -17,7 +17,8 @@ public final class QualityLogic {
             boolean preferredStationMatched,
             int cookRankLevel,
             List<SeasoningType> seasonings,
-            FishBonusLogic.FishEvaluation fishEvaluation) {
+            FishBonusLogic.FishEvaluation fishEvaluation,
+            boolean forceThreeStarsFromStation) {
 
         public QualityInput {
             station = station == null ? DishStation.CAULDRON : station;
@@ -25,6 +26,19 @@ public final class QualityLogic {
             cookRankLevel = Math.max(1, Math.min(10, cookRankLevel));
             seasonings = seasonings == null ? List.of() : List.copyOf(seasonings);
             fishEvaluation = fishEvaluation == null ? FishBonusLogic.FishEvaluation.NONE : fishEvaluation;
+        }
+
+        /** Backwards-compatible 7-argument constructor (station force-three-stars = false). */
+        public QualityInput(
+                DishStation station,
+                int minigameSuccesses,
+                boolean soulCampfire,
+                boolean preferredStationMatched,
+                int cookRankLevel,
+                List<SeasoningType> seasonings,
+                FishBonusLogic.FishEvaluation fishEvaluation) {
+            this(station, minigameSuccesses, soulCampfire, preferredStationMatched,
+                    cookRankLevel, seasonings, fishEvaluation, false);
         }
     }
 
@@ -75,10 +89,13 @@ public final class QualityLogic {
         if (successes <= 0) {
             return 0;
         }
-        if (station == DishStation.CAULDRON) {
-            return successes >= 2 ? 2 : 1;
+        if (station == null) {
+            return successes >= 3 ? 2 : 1;
         }
-        return successes >= 3 ? 2 : 1;
+        return switch (station) {
+            case CAULDRON, STONE_OVEN, SMOKER_HEARTH -> successes >= 2 ? 2 : 1;
+            case SKILLET, CUTTING_BOARD, CAFE_COUNTER -> successes >= 3 ? 2 : 1;
+        };
     }
 
     public static QualityResult evaluate(QualityInput input) {
@@ -87,7 +104,7 @@ public final class QualityLogic {
         if (input.preferredStationMatched()) {
             score += 1;
         }
-        boolean forceThree = input.fishEvaluation().forceThreeStars();
+        boolean forceThree = input.forceThreeStarsFromStation() || input.fishEvaluation().forceThreeStars();
         int extraDurPct = 0;
         for (SeasoningType seasoning : input.seasonings()) {
             score += seasoning.qualityBonus();

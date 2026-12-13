@@ -24,25 +24,36 @@ ai:
   max-concurrent: 4
   daily-limit: 30
   cooldown-seconds: 10
+  # 無料上限（当日30回）超過後の有料AI生成。0で無効。
+  overflow-cost-coins: 100
 
 limits:
   max-feasts-per-player: 4
   max-skillets-per-player: 4
+  max-stations-per-type-per-player: 4
   max-crops-per-player: 64
   feast-base-servings: 6
   feast-max-servings: 8
   feast-gathering-bonus-seconds: 120
   crop-stage-seconds: 180
+  smoker-stage1-seconds: 120
+  smoker-stage2-seconds: 240
+  smoker-stage3-seconds: 360
 
 shop:
   secret-dashi-coins: 100
   special-spice-coins: 200
   gold-leaf-coins: 500
   iron-skillet-coins: 500
+  cutting-board-coins: 500
+  stone-oven-coins: 800
+  cafe-counter-coins: 400
+  smoker-hearth-coins: 600
 
 rewards:
-  milestone-10-coins: 1000
-  milestone-20-coins: 3000
-  milestone-30-coins: 10000
-  milestone-all-3star-coins: 20000
+  # B-185 v2 案B: 定番図鑑コイン報酬は廃止（既定0、シェフ手帳は調味料支給のみ）
+  milestone-10-coins: 0
+  milestone-20-coins: 0
+  milestone-30-coins: 0
+  milestone-all-3star-coins: 0
   all-3star-title: "伝説の三ツ星シェフ"

@@ -69,17 +69,16 @@ public final class RecipeMatcher {
                     MatchKind.AGED_CHEESE_SUB_RECIPE, Optional.empty(), true, canonicalMains, cleanSeasonings);
         }
 
-        // Prefer exact-station matches when scanning, though all 30 recipes are unique multisets.
+        // P1-1: standard dishes require a strict preferred-station match. A multiset
+        // match on any other station is an AI custom recipe, never STANDARD_DISH.
         DishDefinition bestMatch = null;
         for (DishDefinition candidate : DishCatalog.allDishes()) {
+            if (candidate.preferredStation() != station) {
+                continue;
+            }
             if (matchesMultiset(candidate.ingredients(), canonicalMains)) {
-                if (candidate.preferredStation() == station) {
-                    bestMatch = candidate;
-                    break;
-                }
-                if (bestMatch == null) {
-                    bestMatch = candidate;
-                }
+                bestMatch = candidate;
+                break;
             }
         }
 
