@@ -35,11 +35,19 @@ public final class CookingVisualAiClient implements AutoCloseable {
         Result post(String url, String bearer, String body, Duration timeout) throws IOException, InterruptedException;
     }
 
+    public static final int MAX_PARTS = 96;
+
     public record Result(int status, String body) {}
 
     public record VoxelPart(
-            String shape, double x, double y, double z, double w, double h, double d, double r,
-            double ry, String color, int alpha) {}
+            String shape, double x, double y, double z, double w, double h, double d,
+            double r, double rTop, double rx, double ry, double rz, String color, int alpha) {
+        public VoxelPart(
+                String shape, double x, double y, double z, double w, double h, double d,
+                double r, double ry, String color, int alpha) {
+            this(shape, x, y, z, w, h, d, r, 0.0, 0.0, ry, 0.0, color, alpha);
+        }
+    }
 
     public record GeneratedVisual(
             VesselPreset vessel,
@@ -133,10 +141,12 @@ public final class CookingVisualAiClient implements AutoCloseable {
      */
     public Optional<GeneratedVisual> generateAiVisualSync(
             String dishName, String comboHash, String vesselHint) {
+        VesselPreset hintPreset = VesselPreset.normalize(vesselHint);
         String system = buildPairSystemPrompt();
         String user = "料理名: " + safeText(dishName, "AI料理") + "\n"
                 + "combo_hash: " + safeText(comboHash, "") + "\n"
-                + "器の希望: " + safeText(vesselHint, "plate");
+                + "器の希望: " + safeText(vesselHint, "plate") + "\n"
+                + "器の仕様: " + hintPreset.promptGeometrySpec();
         return callSync(system, user, false, true);
     }
 
@@ -155,9 +165,11 @@ public final class CookingVisualAiClient implements AutoCloseable {
         if (grid == null) {
             return Optional.empty();
         }
+        VesselPreset hintPreset = VesselPreset.normalize(vesselHint);
         String system = buildVoxelSystemPrompt();
         String user = "料理名: " + safeText(dishName, "自作PNG") + "\n"
                 + "器の希望: " + safeText(vesselHint, "plate") + "\n"
+                + "器の仕様: " + hintPreset.promptGeometrySpec() + "\n"
                 + grid.toPromptText();
         return callSync(system, user, true, false);
     }
@@ -366,26 +378,75 @@ public final class CookingVisualAiClient implements AutoCloseable {
         return sb.toString();
     }
 
+    private static String buildVesselSpecTable() {
+        StringBuilder sb = new StringBuilder();
+        for (VesselPreset preset : VesselPreset.values()) {
+            sb.append("  - ").append(preset.promptGeometrySpec()).append('\n');
+        }
+        return sb.toString();
+    }
+
+    private static String buildGeometryAndSculptPrompt(boolean isVoxelGrid) {
+        String countGuide = isVoxelGrid
+                ? "- 2Dドット絵の色・輪郭・ブロック感を保ちつつ、平面板にせず box の層構造を軸に要所の段積みボクセル（dome/cone/disc）と前後奥行き（20〜36パーツ、最大" + MAX_PARTS + "）で、1つひとつの具材に塊感のある立体料理として再構成する。\n"
+                : "- 24〜42パーツ（最大" + MAX_PARTS + "）を目安に、過度な細分化を避け、1つひとつの具材にマイクラらしい塊感を持たせて重複なく立体的に作り込む。\n";
+        return "【器の幾何仕様（全8種・必ず遵守）】\n"
+                + buildVesselSpecTable()
+                + "【座標系と接地ルール】\n"
+                + "- x, z ∈ [-0.55, 0.55]（中央が 0.0, 0.0）、y はパーツ中心座標（底面 = y - halfExtentY、上面 = y + halfExtentY）。\n"
+                + "- 全パーツの底面を必ず器の座面 foodFloorY 以上、上面を上限 maxTopY 以下に配置すること（器の底やスープ下に埋めない）。\n"
+                + "- 水平配置は器の innerRadius 内側（board は x∈[-0.36,0.36], z∈[-0.21,0.21]）に収める。\n"
+                + "【5プリミティブの使い分け（真・Minecraft ボクセル表現）】\n"
+                + "- 全プリミティブが Minecraft の直方体ブロック／階段状ボクセル段積みで描画される（disc はドット円ブロック、dome/sphere/cone は 3段ボクセル段積み）。w と d に異なる値を指定すると楕円ブロック造形可能（例: 味玉・ハンバーグ・切身に r:0.08, w:0.16, d:0.08）。\n"
+                + "- box: 直方体ブロック (w, h, d) — スポンジ/クリーム層・シャリ土台・板・角切り肉・海苔・パン・メンマ・ポテト・具材の塊等（基本軸）\n"
+                + "- disc: ドット円ブロック (r, h) — ピザ生地・ハンバーグ・輪切り具材・グラス内層等\n"
+                + "- cone: 3段ボクセル段積み円錐/切頭円錐 (r=底半径, r_top=上端の絶対半径[比率ではない！尖る円錐は 0.0、すぼめる場合は必ず r_top < r。例: r=0.08 に対し r_top=0.03], h) — 苺・山盛り飯・コーン・クリーム絞り等\n"
+                + "- dome: 底面平らな3段ボクセル段積みドーム (r, h) — アイス・半熟卵黄・盛り飯・オムライス等\n"
+                + "- sphere: 3段ボクセル段積み球/楕円球 (r, h) — トマト・団子・果物・肉団子・味玉等\n"
+                + "【回転指定（度数法厳守）】\n"
+                + "- rx, ry, rz は必ず度数法（degrees: -180〜180、ラジアン絶対禁止）。基本は 0（水平・垂直にピシッと積む）とし、海苔・ポッキー・飾り等の斜めアクセントのみ Minecraft/Blockbench 基準の ±22.5 や ±45 を中心に使う。\n"
+                + "【造形ガイド（4レイヤー構成）】\n"
+                + countGuide
+                + "1. 土台/ベース: 麺・ご飯・生地・ソース・パフェ内層などを配置。\n"
+                + "2. 主役具材: 明暗2〜3色の陰影をつけ、box の層・段差を軸に要所で段積みボクセル（dome/sphere/cone/disc）を組み合わせて立体的に盛る。\n"
+                + "3. 副菜・艶ソース: alpha 150〜205 の半透明パーツでタレ・ゼリー・艶・ハイライト薄層を重ねる。\n"
+                + "4. 薬味・立て掛けアクセント: 海苔・ウエハース・ネギ・ミント・ピック等を ±22.5 や ±45 の rx/rz で傾斜配置。\n"
+                + "【視覚品質ルール（厳守）】\n"
+                + "- 空中浮遊・湯気球の禁止: 空中に浮く白い湯気・煙の球（sphere 等）は置かないこと。料理本体・ソース・付け合わせ・薬味のみを造形する。\n"
+                + "- 連続シルエット＆コブ突出の禁止: ピザの耳や丸い縁は小玉を離して数珠状に並べず、また斜め box を環状に手組みして角を重ねたりせず、軸平行のベース disc の上に一回り小さく少し高い内側 disc（ソース・チーズ等）を重ねて段差を作ること。薄いプレート同士を同一高さで密集重ねせず明確な Y 段差をつけ、寿司ネタや薄い切身の上面に球を突き出さず扁平な box と緩やかな傾きで自然に包むこと。\n"
+                + "- 上端余白ガイド: 背の高い飾り（パフェのスティック等）も含め、全パーツの上端 y+h/2 は上限より 0.04 ほど低め（パフェなら 0.86 以下）に収めると見栄えが良い。\n"
+                + "【細部仕上げ（Minecraft ブロック感 × 美味しそうさ）】\n"
+                + "- Minecraft ボクセル造形方針: Blockbench 製の高品質マイクラ料理モデルとして、角と面が立つ直方体 box を基本軸（約半分以上）に据え、丸みや盛り上がりが必要な具材（ハンバーグ・ピザ生地・卵黄・苺・ホイップ・輪切り）だけ段積みボクセル（必要に応じ楕円 w!=d）の disc/dome/cone/sphere を組み合わせる。過度な細分化を避け、ひと塊ごとの「マイクラらしいブロック感」を大切にする。\n"
+                + "- 薬味・小粒のドットサイズ（0.018〜0.032）: 黒胡椒・ごま・苺の種・刻みネギ・パセリ等は細かすぎる砂粒（0.01 未満）にせず、マイクラのドット粒サイズ（0.018〜0.032 の小 box）で必ず親具材の表面に接するよう配置する（宙に浮かせない）。\n"
+                + "- スープ・汁物面のフラット化: ラーメン・鍋・大釜のスープ本体は器の fill_color に任せ、上に多重同心円スープ板を重ねないこと。\n"
+                + "- 質感・陰影・艶重ね: 単色ベタ塗りを避け、焼き色・焦げ目・断面層・半透明（alpha: 150〜205）の艶ソースやハイライト薄層を重ねる。\n"
+                + "- 器との堂々としたバランス: 料理全体が器の有効内径（innerRadius / board 範囲）の 75〜92% をバランス良く満たすサイズ感に盛る（器に対して小さすぎないようにする）。\n";
+    }
+
     static String buildPairSystemPrompt() {
         return "あなたはMinecraft料理の見た目デザイナーAIです。料理名に合う器と24x24ドット絵アイコン、"
-                + "3Dボクセルパーツを同時に生成してください。\n"
+                + "立体感豊かな3Dボクセルパーツを同時に生成してください。\n"
+                + buildGeometryAndSculptPrompt(false)
                 + "必ず次の厳格なJSONオブジェクト1個のみを出力してください（前置き・Markdown不要）:\n"
                 + "{\"vessel\":\"board|plate|ramen|skillet|donabe|cauldron|parfait|none\","
                 + "\"vessel_color\":\"#RRGGBB\",\"vessel_rim_color\":\"#RRGGBB\",\"fill_color\":\"#RRGGBB\","
                 + "\"palette\":{\"1\":\"#RRGGBB\"},"
                 + "\"icon_24\":[\"24 strings of length 24 using '.' or palette keys\"],"
-                + "\"parts\":[{\"shape\":\"box|disc\",\"x\":0.0,\"y\":0.2,\"z\":0.0,"
-                + "\"w\":0.4,\"h\":0.1,\"d\":0.4,\"r\":0.2,\"ry\":0.0,\"color\":\"#RRGGBB\",\"alpha\":255}]}";
+                + "\"parts\":[{\"shape\":\"box|disc|cone|dome|sphere\",\"x\":0.0,\"y\":0.2,\"z\":0.0,"
+                + "\"w\":0.4,\"h\":0.1,\"d\":0.4,\"r\":0.2,\"r_top\":0.0,\"rx\":0.0,\"ry\":0.0,\"rz\":0.0,"
+                + "\"color\":\"#RRGGBB\",\"alpha\":255}]}";
     }
 
     static String buildVoxelSystemPrompt() {
         return "あなたはMinecraft料理の3Dボクセル化AIです。PALETTEとGRID（文字ピクセルグリッド）を読み取り、"
-                + "ドット絵の色・輪郭を忠実に再現する3Dパーツを生成してください。\n"
+                + "2Dドット絵の色・輪郭を忠実に保ちつつ立体料理として再構成した3Dパーツを生成してください。\n"
+                + buildGeometryAndSculptPrompt(true)
                 + "必ず次の厳格なJSONオブジェクト1個のみを出力してください（前置き・Markdown不要）:\n"
                 + "{\"vessel\":\"board|plate|ramen|skillet|donabe|cauldron|parfait|none\","
                 + "\"vessel_color\":\"#RRGGBB\",\"vessel_rim_color\":\"#RRGGBB\",\"fill_color\":\"#RRGGBB\","
-                + "\"parts\":[{\"shape\":\"box|disc\",\"x\":0.0,\"y\":0.2,\"z\":0.0,"
-                + "\"w\":0.4,\"h\":0.1,\"d\":0.4,\"r\":0.2,\"ry\":0.0,\"color\":\"#RRGGBB\",\"alpha\":255}]}";
+                + "\"parts\":[{\"shape\":\"box|disc|cone|dome|sphere\",\"x\":0.0,\"y\":0.2,\"z\":0.0,"
+                + "\"w\":0.4,\"h\":0.1,\"d\":0.4,\"r\":0.2,\"r_top\":0.0,\"rx\":0.0,\"ry\":0.0,\"rz\":0.0,"
+                + "\"color\":\"#RRGGBB\",\"alpha\":255}]}";
     }
 
     /** Strict parse + validation; clamps every numeric field into the design ranges. */
@@ -427,7 +488,11 @@ public final class CookingVisualAiClient implements AutoCloseable {
                 return Optional.empty();
             }
             for (Object rowObj : rows) {
-                if (!(rowObj instanceof String row) || row.length() != 24) {
+                if (!(rowObj instanceof String row)) {
+                    return Optional.empty();
+                }
+                String normalized = normalizeIcon24Row(row);
+                if (normalized == null) {
                     return Optional.empty();
                 }
                 for (int i = 0; i < row.length(); i++) {
@@ -436,7 +501,7 @@ public final class CookingVisualAiClient implements AutoCloseable {
                         return Optional.empty();
                     }
                 }
-                icon24.add(row);
+                icon24.add(normalized);
             }
             int visiblePixels = 0;
             for (String row : icon24) {
@@ -456,9 +521,85 @@ public final class CookingVisualAiClient implements AutoCloseable {
             }
         }
 
+        List<VoxelPart> parts = parseParts(MiniJson.getList(map, "parts"));
+        if (parts.isEmpty()) {
+            return Optional.empty();
+        }
+        parts = groundParts(vessel, parts);
+        return Optional.of(new GeneratedVisual(
+                vessel, vesselColor, rimColor, fillColor, palette, icon24, parts, partsToJson(parts)));
+    }
+
+    /**
+     * Rescues minor LLM off-by-1..2 column counting in {@code icon_24} rows (lengths 22..26 -> 24)
+     * while rejecting anything outside {@code 22..26}.
+     */
+    private static String normalizeIcon24Row(String row) {
+        if (row == null) {
+            return null;
+        }
+        int len = row.length();
+        if (len < 22 || len > 26) {
+            return null;
+        }
+        if (len == 24) {
+            return row;
+        }
+        if (len < 24) {
+            int pad = 24 - len;
+            int left = pad / 2;
+            int right = pad - left;
+            return ".".repeat(left) + row + ".".repeat(right);
+        }
+        int startIdx = 0;
+        int endIdx = len;
+        while (endIdx - startIdx > 24) {
+            boolean canLeft = row.charAt(startIdx) == '.';
+            boolean canRight = row.charAt(endIdx - 1) == '.';
+            if (canLeft && canRight) {
+                if ((endIdx - startIdx) % 2 == 1) {
+                    endIdx--;
+                } else {
+                    startIdx++;
+                }
+            } else if (canRight) {
+                endIdx--;
+            } else if (canLeft) {
+                startIdx++;
+            } else {
+                break;
+            }
+        }
+        String trimmed = row.substring(startIdx, endIdx);
+        if (trimmed.length() > 24) {
+            int centerStart = (trimmed.length() - 24) / 2;
+            trimmed = trimmed.substring(centerStart, centerStart + 24);
+        }
+        return trimmed;
+    }
+
+    /** Normalizes shape names and aliases into the 5 supported voxel primitives. */
+    public static String normalizeShape(String raw) {
+        if (raw == null) {
+            return "box";
+        }
+        return switch (raw.strip().toLowerCase(Locale.ROOT)) {
+            case "box", "cube", "rect", "slab" -> "box";
+            case "disc", "cylinder", "cyl", "disk", "ring" -> "disc";
+            case "cone", "taper", "frustum", "pyramid", "spike" -> "cone";
+            case "dome", "hemisphere", "mound", "half_sphere", "cap" -> "dome";
+            case "sphere", "ball", "ellipsoid", "orb", "egg" -> "sphere";
+            default -> "box";
+        };
+    }
+
+    private static List<VoxelPart> parseParts(List<?> rawParts) {
         List<VoxelPart> parts = new ArrayList<>();
-        for (Object partObj : MiniJson.getList(map, "parts")) {
-            if (parts.size() >= 32) {
+        if (rawParts == null) {
+            return parts;
+        }
+        for (Object partObj : rawParts) {
+            if (parts.size() >= MAX_PARTS) {
                 break;
             }
             if (!(partObj instanceof Map<?, ?> pm)) {
@@ -466,30 +607,169 @@ public final class CookingVisualAiClient implements AutoCloseable {
             }
             @SuppressWarnings("unchecked")
             Map<String, Object> part = (Map<String, Object>) pm;
-            String shape = MiniJson.getString(part, "shape", "box").strip().toLowerCase(Locale.ROOT);
-            if (!shape.equals("box") && !shape.equals("disc")) {
-                shape = "box";
-            }
+            String shape = normalizeShape(MiniJson.getString(part, "shape", "box"));
             double x = clampFinite(MiniJson.getDouble(part, "x", 0.0), -0.55, 0.55, 0.0);
             double y = clampFinite(MiniJson.getDouble(part, "y", 0.2), 0.0, 0.95, 0.2);
             double z = clampFinite(MiniJson.getDouble(part, "z", 0.0), -0.55, 0.55, 0.0);
-            double w = clampFinite(MiniJson.getDouble(part, "w", 0.4), 0.02, 0.85, 0.4);
-            double h = clampFinite(MiniJson.getDouble(part, "h", 0.1), 0.02, 0.85, 0.1);
-            double d = clampFinite(MiniJson.getDouble(part, "d", 0.4), 0.02, 0.85, 0.4);
-            double r = clampFinite(MiniJson.getDouble(part, "r", 0.2), 0.02, 0.85, 0.2);
-            double ry = clampFinite(MiniJson.getDouble(part, "ry", 0.0), -360.0, 360.0, 0.0);
-            if (!Double.isFinite(ry)) {
-                ry = 0.0;
+            double w = clampFinite(MiniJson.getDouble(part, "w", 0.4), 0.008, 0.85, 0.4);
+            double h = clampFinite(MiniJson.getDouble(part, "h", 0.1), 0.008, 0.85, 0.1);
+            double d = clampFinite(MiniJson.getDouble(part, "d", 0.4), 0.008, 0.85, 0.4);
+            double defaultR = clampFinite(Math.max(w, d) / 2.0, 0.008, 0.85, 0.2);
+            double r = clampFinite(MiniJson.getDouble(part, "r", defaultR), 0.008, 0.85, defaultR);
+            double rTop = clampFinite(firstDouble(part, 0.0, "r_top", "rTop"), 0.0, 0.85, 0.0);
+            if ("cone".equals(shape) && rTop > r * 1.5) {
+                rTop = clampFinite(r * rTop, 0.0, r, 0.0);
             }
+            double rx = clampFinite(firstDouble(part, 0.0, "rx", "rxDeg", "rotX"), -360.0, 360.0, 0.0);
+            double ry = clampFinite(firstDouble(part, 0.0, "ry", "ryDeg", "rotY"), -360.0, 360.0, 0.0);
+            double rz = clampFinite(firstDouble(part, 0.0, "rz", "rzDeg", "rotZ"), -360.0, 360.0, 0.0);
             String color = validColor(part.get("color"), "#FFFFFF");
             int alpha = (int) Math.round(clampFinite(MiniJson.getDouble(part, "alpha", 255.0), 32.0, 255.0, 255.0));
-            parts.add(new VoxelPart(shape, x, y, z, w, h, d, r, ry, color, alpha));
+            parts.add(new VoxelPart(shape, x, y, z, w, h, d, r, rTop, rx, ry, rz, color, alpha));
         }
-        if (parts.isEmpty()) {
+        return parts;
+    }
+
+    /** Exact vertical half-extent of {@code p} after {@code R = Ry(ry) * Rz(rz) * Rx(rx)}. */
+    public static double partHalfExtentY(VoxelPart p) {
+        if (p == null) {
+            return 0.0;
+        }
+        String shape = normalizeShape(p.shape());
+        double hx;
+        double hy = p.h() / 2.0;
+        double hz;
+        if ("box".equals(shape)) {
+            hx = p.w() / 2.0;
+            hz = p.d() / 2.0;
+        } else if ("cone".equals(shape)) {
+            double maxR = Math.max(p.r(), p.rTop());
+            hx = maxR;
+            hz = maxR;
+        } else {
+            hx = p.r();
+            hz = p.r();
+        }
+        if (Math.abs(p.rx()) < 1e-9 && Math.abs(p.rz()) < 1e-9) {
+            return hy;
+        }
+        double rxRad = Math.toRadians(p.rx());
+        double rzRad = Math.toRadians(p.rz());
+        return Math.abs(Math.sin(rzRad)) * hx
+                + Math.abs(Math.cos(rxRad) * Math.cos(rzRad)) * hy
+                + Math.abs(Math.sin(rxRad) * Math.cos(rzRad)) * hz;
+    }
+
+    /**
+     * Shifts and, if needed, compresses a dish's parts so no part sinks below the vessel's
+     * {@code foodFloorY} while preserving relative layered structure.
+     */
+    public static List<VoxelPart> groundParts(VesselPreset vessel, List<VoxelPart> rawParts) {
+        if (rawParts == null || rawParts.isEmpty()) {
+            return List.of();
+        }
+        VesselPreset v = vessel == null ? VesselPreset.PLATE : vessel;
+        double floorY = v.foodFloorY();
+        double ceilingY = v.maxTopY();
+        int n = rawParts.size();
+        double[] ys = new double[n];
+        double[] hs = new double[n];
+        double minBottom = Double.POSITIVE_INFINITY;
+        for (int i = 0; i < n; i++) {
+            VoxelPart p = rawParts.get(i);
+            double halfY = partHalfExtentY(p);
+            minBottom = Math.min(minBottom, p.y() - halfY);
+            ys[i] = p.y();
+            hs[i] = p.h();
+        }
+        double shift;
+        if (minBottom < floorY - 0.005) {
+            shift = floorY - minBottom;
+        } else if (v != VesselPreset.NONE && minBottom > floorY + 0.08) {
+            shift = -(minBottom - floorY);
+        } else {
+            shift = 0.0;
+        }
+        double maxTop = Double.NEGATIVE_INFINITY;
+        for (int i = 0; i < n; i++) {
+            ys[i] += shift;
+            double halfY = partHalfExtentY(withYH(rawParts.get(i), ys[i], hs[i]));
+            maxTop = Math.max(maxTop, ys[i] + halfY);
+        }
+        if (maxTop > ceilingY && maxTop > floorY + 0.04) {
+            double scale = (ceilingY - floorY) / (maxTop - floorY);
+            for (int i = 0; i < n; i++) {
+                ys[i] = floorY + (ys[i] - floorY) * scale;
+                hs[i] = clampFinite(hs[i] * scale, 0.008, 0.85, hs[i]);
+            }
+        }
+        List<VoxelPart> out = new ArrayList<>(n);
+        for (int i = 0; i < n; i++) {
+            VoxelPart p = rawParts.get(i);
+            double halfY = partHalfExtentY(withYH(p, ys[i], hs[i]));
+            if (ys[i] - halfY < floorY - 0.005 || ys[i] + halfY <= floorY + 0.005) {
+                ys[i] = Math.min(0.95, floorY + halfY);
+            }
+            ys[i] = clampFinite(ys[i], 0.0, 0.95, floorY);
+            out.add(withYH(p, ys[i], hs[i]));
+        }
+        return List.copyOf(out);
+    }
+
+    /** Re-grounds existing voxel JSON ({@code [...]} or {@code {"parts":[...]}}) onto a new vessel. */
+    public static Optional<String> regroundVoxelJson(VesselPreset newVessel, String existingVoxelJson) {
+        if (existingVoxelJson == null || existingVoxelJson.isBlank()) {
             return Optional.empty();
         }
-        return Optional.of(new GeneratedVisual(
-                vessel, vesselColor, rimColor, fillColor, palette, icon24, parts, partsToJson(parts)));
+        try {
+            Object parsed = MiniJson.parse(stripFences(existingVoxelJson));
+            List<?> rawList;
+            if (parsed instanceof List<?> list) {
+                rawList = list;
+            } else if (parsed instanceof Map<?, ?> map) {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> obj = (Map<String, Object>) map;
+                rawList = MiniJson.getList(obj, "parts");
+            } else {
+                return Optional.empty();
+            }
+            List<VoxelPart> parts = parseParts(rawList);
+            if (parts.isEmpty()) {
+                return Optional.empty();
+            }
+            List<VoxelPart> grounded = groundParts(newVessel == null ? VesselPreset.PLATE : newVessel, parts);
+            return Optional.of(partsToJson(grounded));
+        } catch (RuntimeException ex) {
+            return Optional.empty();
+        }
+    }
+
+    private static VoxelPart withYH(VoxelPart p, double y, double h) {
+        return new VoxelPart(
+                p.shape(), p.x(), y, p.z(), p.w(), h, p.d(),
+                p.r(), p.rTop(), p.rx(), p.ry(), p.rz(), p.color(), p.alpha());
+    }
+
+    private static double firstDouble(Map<String, Object> map, double fallback, String... keys) {
+        if (map != null) {
+            for (String key : keys) {
+                if (map.containsKey(key) && map.get(key) != null) {
+                    double v = MiniJson.getDouble(map, key, Double.NaN);
+                    if (Double.isFinite(v)) {
+                        return v;
+                    }
+                }
+            }
+        }
+        return fallback;
+    }
+
+    private static double round4(double v) {
+        if (!Double.isFinite(v)) {
+            return 0.0;
+        }
+        double rounded = Math.round(v * 10000.0) / 10000.0;
+        return rounded == 0.0 ? 0.0 : rounded;
     }
 
     public static String partsToJson(List<VoxelPart> parts) {
@@ -498,14 +778,23 @@ public final class CookingVisualAiClient implements AutoCloseable {
             for (VoxelPart p : parts) {
                 Map<String, Object> m = new LinkedHashMap<>();
                 m.put("shape", p.shape());
-                m.put("x", p.x());
-                m.put("y", p.y());
-                m.put("z", p.z());
-                m.put("w", p.w());
-                m.put("h", p.h());
-                m.put("d", p.d());
-                m.put("r", p.r());
-                m.put("ry", p.ry());
+                m.put("x", round4(p.x()));
+                m.put("y", round4(p.y()));
+                m.put("z", round4(p.z()));
+                m.put("w", round4(p.w()));
+                m.put("h", round4(p.h()));
+                m.put("d", round4(p.d()));
+                m.put("r", round4(p.r()));
+                if ("cone".equals(p.shape()) && p.rTop() > 0.0) {
+                    m.put("r_top", round4(p.rTop()));
+                }
+                if (Math.abs(p.rx()) > 1e-6) {
+                    m.put("rx", round4(p.rx()));
+                }
+                m.put("ry", round4(p.ry()));
+                if (Math.abs(p.rz()) > 1e-6) {
+                    m.put("rz", round4(p.rz()));
+                }
                 m.put("color", p.color());
                 m.put("alpha", p.alpha());
                 list.add(m);

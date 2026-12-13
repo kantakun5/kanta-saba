@@ -7,7 +7,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Parsed dish voxel specification: one of 8 octagonal vessel presets plus up to 32 AI parts.
+ * Parsed dish voxel specification: one of 8 vessel presets plus up to 96 AI parts.
  * Parsing is total and defensive — malformed JSON yields an empty part list, non-finite or
  * out-of-range numbers are clamped or the offending element is skipped.
  */
@@ -19,7 +19,7 @@ public record DishVoxelSpec(
         List<VoxelPart> parts,
         String dishName) {
 
-    public static final int MAX_PARTS = 32;
+    public static final int MAX_PARTS = 96;
 
     public enum VesselType {
         BOARD("board", 0xFFA9743F, 0xFF7A4E26, 0x00000000),
@@ -78,29 +78,70 @@ public record DishVoxelSpec(
         }
     }
 
-    /** One AI voxel part: an axis box (Y-rotated) or an octagonal disc. */
+    /** Normalizes primitive shape names and common AI aliases into one of the 5 supported primitives. */
+    public static String normalizeShape(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "box";
+        }
+        return switch (raw.trim().toLowerCase(Locale.ROOT)) {
+            case "box", "cube", "rect", "slab" -> "box";
+            case "disc", "cylinder", "cyl", "disk", "ring" -> "disc";
+            case "cone", "taper", "frustum", "pyramid", "spike" -> "cone";
+            case "dome", "hemisphere", "mound", "half_sphere", "cap" -> "dome";
+            case "sphere", "ball", "ellipsoid", "orb", "egg" -> "sphere";
+            default -> "box";
+        };
+    }
+
+    /** One AI voxel part: box, disc, cone/frustum, dome/hemisphere, or sphere/ellipsoid with 3-axis rotation. */
     public record VoxelPart(
-            String shape, float x, float y, float z, float w, float h, float d, float r, float ryDeg, int argb) {
+            String shape, float x, float y, float z, float w, float h, float d,
+            float r, float rTop, float rxDeg, float ryDeg, float rzDeg, int argb) {
+
+        /** Backward-compatible 10-arg constructor (defaults rTop=0, rxDeg=0, rzDeg=0). */
+        public VoxelPart(
+                String shape, float x, float y, float z, float w, float h, float d,
+                float r, float ryDeg, int argb) {
+            this(shape, x, y, z, w, h, d, r, 0f, 0f, ryDeg, 0f, argb);
+        }
 
         public VoxelPart {
-            String s = shape == null ? "" : shape.trim().toLowerCase(Locale.ROOT);
-            shape = "disc".equals(s) ? "disc" : "box";
+            shape = normalizeShape(shape);
             x = clampFinite(x, -0.55f, 0.55f, 0f);
             y = clampFinite(y, 0.0f, 0.95f, 0f);
             z = clampFinite(z, -0.55f, 0.55f, 0f);
-            w = clampFinite(w, 0.02f, 0.85f, 0.2f);
-            h = clampFinite(h, 0.02f, 0.85f, 0.08f);
-            d = clampFinite(d, 0.02f, 0.85f, 0.2f);
-            r = clampFinite(r, 0.02f, 0.85f, 0.2f);
+            w = clampFinite(w, 0.008f, 0.85f, 0.2f);
+            h = clampFinite(h, 0.008f, 0.85f, 0.08f);
+            d = clampFinite(d, 0.008f, 0.85f, 0.2f);
+            r = clampFinite(r, 0.008f, 0.85f, 0.2f);
+            rTop = clampFinite(rTop, 0.0f, 0.85f, 0f);
+            rxDeg = Float.isFinite(rxDeg) ? wrapDeg(rxDeg) : 0f;
             ryDeg = Float.isFinite(ryDeg) ? wrapDeg(ryDeg) : 0f;
+            rzDeg = Float.isFinite(rzDeg) ? wrapDeg(rzDeg) : 0f;
             int alpha = (argb >>> 24) & 0xFF;
             if (alpha == 0) {
                 argb |= 0xFF000000;
             }
         }
 
+        public boolean isBox() {
+            return "box".equals(shape);
+        }
+
         public boolean isDisc() {
             return "disc".equals(shape);
+        }
+
+        public boolean isCone() {
+            return "cone".equals(shape);
+        }
+
+        public boolean isDome() {
+            return "dome".equals(shape);
+        }
+
+        public boolean isSphere() {
+            return "sphere".equals(shape);
         }
 
         public boolean isTranslucent() {
@@ -122,6 +163,9 @@ public record DishVoxelSpec(
             float r = deg % 360f;
             if (r < 0f) {
                 r += 360f;
+            }
+            if (r >= 360f || r == -0.0f) {
+                r = 0f;
             }
             return r;
         }
@@ -265,29 +309,32 @@ public record DishVoxelSpec(
             return null;
         }
         // Reject the whole element when any present numeric field is non-finite (e.g. 1e999).
-        for (String key : new String[] {"x", "y", "z", "w", "h", "d", "r", "ry", "ryDeg", "rotY", "alpha"}) {
+        for (String key : new String[] {
+            "x", "y", "z", "w", "h", "d", "r", "r_top", "rTop",
+            "rx", "rxDeg", "rotX", "ry", "ryDeg", "rotY", "rz", "rzDeg", "rotZ", "alpha"
+        }) {
             Object v = m.get(key);
             if (v != null && !isFiniteNumber(v)) {
                 return null;
             }
         }
-        String shape = asString(m.get("shape")).trim().toLowerCase(Locale.ROOT);
-        boolean disc = "disc".equals(shape);
+        String shape = normalizeShape(asString(m.get("shape")));
+        boolean radial = !"box".equals(shape);
         float x = clampNum(num(m.get("x"), 0.0), -0.55, 0.55, 0f);
         float y = clampNum(num(m.get("y"), 0.0), 0.0, 0.95, 0f);
         float z = clampNum(num(m.get("z"), 0.0), -0.55, 0.55, 0f);
-        float w = clampNum(num(m.get("w"), disc ? 0.4 : 0.2), 0.02, 0.85, disc ? 0.4f : 0.2f);
-        float h = clampNum(num(m.get("h"), 0.08), 0.02, 0.85, 0.08f);
-        float d = clampNum(num(m.get("d"), disc ? 0.4 : 0.2), 0.02, 0.85, disc ? 0.4f : 0.2f);
-        float r = clampNum(num(m.get("r"), Math.max(w, d) / 2.0), 0.02, 0.85, 0.2f);
-        double ryRaw = num(m.get("ry"), Double.NaN);
-        if (Double.isNaN(ryRaw)) {
-            ryRaw = num(m.get("ryDeg"), Double.NaN);
+        float w = clampNum(num(m.get("w"), radial ? 0.4 : 0.2), 0.008, 0.85, radial ? 0.4f : 0.2f);
+        float h = clampNum(num(m.get("h"), 0.08), 0.008, 0.85, 0.08f);
+        float d = clampNum(num(m.get("d"), radial ? 0.4 : 0.2), 0.008, 0.85, radial ? 0.4f : 0.2f);
+        float r = clampNum(num(m.get("r"), Math.max(w, d) / 2.0), 0.008, 0.85, 0.2f);
+        double rTopRaw = num(m.get("r_top"), Double.NaN);
+        if (Double.isNaN(rTopRaw)) {
+            rTopRaw = num(m.get("rTop"), 0.0);
         }
-        if (Double.isNaN(ryRaw)) {
-            ryRaw = num(m.get("rotY"), 0.0);
-        }
-        float ry = Float.isFinite((float) ryRaw) ? (float) ryRaw : 0f;
+        float rTop = clampNum(rTopRaw, 0.0, 0.85, 0f);
+        float rx = readRotation(m, "rx", "rxDeg", "rotX");
+        float ry = readRotation(m, "ry", "ryDeg", "rotY");
+        float rz = readRotation(m, "rz", "rzDeg", "rotZ");
 
         int argb = partColor(m);
         // Alpha clamp [32, 255] per design §5.2.
@@ -298,7 +345,18 @@ public record DishVoxelSpec(
         }
         alpha = Math.max(32, Math.min(255, alpha));
         argb = (alpha << 24) | (argb & 0x00FFFFFF);
-        return new VoxelPart(disc ? "disc" : "box", x, y, z, w, h, d, r, ry, argb);
+        return new VoxelPart(shape, x, y, z, w, h, d, r, rTop, rx, ry, rz, argb);
+    }
+
+    private static float readRotation(Map<?, ?> m, String k1, String k2, String k3) {
+        double raw = num(m.get(k1), Double.NaN);
+        if (Double.isNaN(raw)) {
+            raw = num(m.get(k2), Double.NaN);
+        }
+        if (Double.isNaN(raw)) {
+            raw = num(m.get(k3), 0.0);
+        }
+        return Double.isFinite(raw) && Float.isFinite((float) raw) ? (float) raw : 0f;
     }
 
     private static int partColor(Map<?, ?> m) {

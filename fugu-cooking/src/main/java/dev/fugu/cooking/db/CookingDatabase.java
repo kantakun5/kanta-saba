@@ -2213,22 +2213,44 @@ public final class CookingDatabase implements AutoCloseable {
     public synchronized boolean updateDishVisualVessel(
             String visualKey, String vessel, String vesselColor, String vesselRimColor,
             String fillColor, long nowMs) throws SQLException {
+        return updateDishVisualVessel(
+                visualKey, vessel, vesselColor, vesselRimColor, fillColor, null, nowMs);
+    }
+
+    /**
+     * Updates vessel metadata and, when {@code voxelJson} is non-null, updates {@code voxel_json}
+     * atomically in the same statement (used when re-grounding parts for a new vessel).
+     */
+    public synchronized boolean updateDishVisualVessel(
+            String visualKey, String vessel, String vesselColor, String vesselRimColor,
+            String fillColor, String voxelJson, long nowMs) throws SQLException {
         ensureOpen();
         if (visualKey == null || visualKey.isBlank()) {
             return false;
         }
-        String sql = """
-                UPDATE dish_visuals SET vessel = ?, vessel_color = ?, vessel_rim_color = ?,
-                  fill_color = ?, revision = revision + 1, updated_at = ?
-                WHERE visual_key = ? AND deleted = 0
-                """;
+        boolean updateVoxel = voxelJson != null;
+        String sql = updateVoxel
+                ? """
+                  UPDATE dish_visuals SET vessel = ?, vessel_color = ?, vessel_rim_color = ?,
+                    fill_color = ?, voxel_json = ?, revision = revision + 1, updated_at = ?
+                  WHERE visual_key = ? AND deleted = 0
+                  """
+                : """
+                  UPDATE dish_visuals SET vessel = ?, vessel_color = ?, vessel_rim_color = ?,
+                    fill_color = ?, revision = revision + 1, updated_at = ?
+                  WHERE visual_key = ? AND deleted = 0
+                  """;
         try (PreparedStatement ps = connection.prepareStatement(sql)) {
             ps.setString(1, vessel == null ? "plate" : vessel);
             ps.setString(2, vesselColor == null ? "" : vesselColor);
             ps.setString(3, vesselRimColor == null ? "" : vesselRimColor);
             ps.setString(4, fillColor == null ? "" : fillColor);
-            ps.setLong(5, nowMs);
-            ps.setString(6, visualKey);
+            int idx = 5;
+            if (updateVoxel) {
+                ps.setString(idx++, voxelJson);
+            }
+            ps.setLong(idx++, nowMs);
+            ps.setString(idx, visualKey);
             return ps.executeUpdate() > 0;
         }
     }

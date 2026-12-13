@@ -205,4 +205,58 @@ class DishPreviewRasterizerTest {
         assertTrue(DishPreviewRasterizer.countVisiblePixels(pixels) > 300);
         assertFalse(DishPreviewRasterizer.render(mesh, 64, 64, 0f, 60f).length == 0);
     }
+
+    @Test
+    void skilletHandleDoesNotClipAtRightEdge() {
+        DishMesh skilletOnly = DishVoxelMeshBuilder.buildFromVoxel(DishVoxelSpec.ofVessel(VesselType.SKILLET, "ステーキ"));
+        DishMesh skilletWithFood = meshFor(VesselType.SKILLET);
+        float[][] angles = {{-32f, 22f}, {-20f, 55f}};
+        for (DishMesh mesh : new DishMesh[] {skilletOnly, skilletWithFood}) {
+            for (float[] ang : angles) {
+                int[] pixels = DishPreviewRasterizer.render(mesh, 128, 128, ang[0], ang[1]);
+                assertTrue(DishPreviewRasterizer.countVisiblePixels(pixels) > 300,
+                        "skillet must render visibly at yaw=" + ang[0] + " pitch=" + ang[1]);
+                for (int y = 0; y < 128; y++) {
+                    assertEquals(0, (pixels[y * 128 + 127] >>> 24) & 0xFF,
+                            "right edge x=127 must remain transparent (no handle clipping) at y=" + y
+                                    + " yaw=" + ang[0] + " pitch=" + ang[1]);
+                    assertEquals(0, (pixels[y * 128] >>> 24) & 0xFF,
+                            "left edge x=0 must remain transparent at y=" + y
+                                    + " yaw=" + ang[0] + " pitch=" + ang[1]);
+                }
+            }
+        }
+    }
+
+    @Test
+    void twoXSupersamplingProducesAntiAliasedEdges() {
+        DishVoxelSpec spec = new DishVoxelSpec(
+                VesselType.NONE, 0, 0, 0,
+                List.of(new VoxelPart("sphere", 0f, 0.35f, 0f, 0.36f, 0.36f, 0.36f, 0.28f, 0f, 15f, 35f, 10f, 0xFFD94B2B)),
+                "ボール");
+        DishMesh mesh = DishVoxelMeshBuilder.buildFromVoxel(spec);
+        int[] pixels = DishPreviewRasterizer.render(mesh, 128, 128, -32f, 22f);
+        int antiAliasedEdgePixels = 0;
+        // Scan above the ground shadow band (y < 82) for partial alpha produced by 2x2 SSAA.
+        for (int y = 10; y < 82; y++) {
+            for (int x = 10; x < 118; x++) {
+                int a = (pixels[y * 128 + x] >>> 24) & 0xFF;
+                if (a > 0 && a < 255) {
+                    antiAliasedEdgePixels++;
+                }
+            }
+        }
+        assertTrue(antiAliasedEdgePixels >= 10,
+                "2x SSAA must produce anti-aliased edge pixels on opaque silhouette, got " + antiAliasedEdgePixels);
+    }
+
+    @Test
+    void oversizedDimensionsAreRejectedSafely() {
+        DishMesh mesh = meshFor(VesselType.PLATE);
+        assertEquals(0, DishPreviewRasterizer.render(mesh, 32_768, 32_768, -32f, 22f).length);
+        assertEquals(0, DishPreviewRasterizer.render(mesh, 50_000, 50_000, -32f, 22f).length);
+        assertEquals(0, DishPreviewRasterizer.render(mesh, Integer.MAX_VALUE, 2, -32f, 22f).length);
+        assertEquals(0, DishPreviewRasterizer.render(mesh, DishPreviewRasterizer.MAX_RENDER_DIM + 1, 64, -32f, 22f).length);
+        assertEquals(0, DishPreviewRasterizer.render(mesh, DishPreviewRasterizer.MAX_RENDER_DIM, DishPreviewRasterizer.MAX_RENDER_DIM, -32f, 22f).length);
+    }
 }
