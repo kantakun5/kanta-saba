@@ -1,6 +1,6 @@
 # B-246 グルメ料理 AI 3D ボクセル品質の抜本改善（案 A）
 
-- **状態**: `READY_FOR_MERGE`（Wave 6 完了・単体 911/911 PASS・全コードパトロール `P0=0/P1=0/P2=0 PASS`・実ローカル LLM 7/7 一発完走＆視覚パトロール W6 Final 42 枚 `P0=0/P1=0/P2=3 PASS`・ライブテスト/main 統合待ち）
+- **状態**: `CLOSED`（2026-12-13 完了 — 単体 911/911 PASS・全コードパトロール `P0=0/P1=0/P2=0 PASS`・実ローカル LLM 7/7＆視覚パトロール 42 枚 `P0=0/P1=0 PASS`・`b185-cooking` ライブテスト 2 回連続 PASS・実 26.2 クライアント `cooking-ui` 11/11 PASS＆OpenGL 10 枚 `P0=0/P1=0/P2=0 PASS`）
 - **作成日**: 2026-12-13
 - **前提バッチ**: [B-240](B-240-COOKING-COMPANION-UI-AND-AI-DISH-VISUAL.md)（`CLOSED PASS`・`main` 統合 `b3c1fcc4`）
 - **担当モジュール**: `fugu-cooking` / `fugu-companion-client`（`dev.fugu.companion.client.cooking` 配下のみ・他並列レーンの `rpg`/`lounge` とファイル非重複）
@@ -238,3 +238,15 @@ Wave 5 確認にてユーザーより「今のやつと Before を足したぐ�
 - **単体テスト＆ビルド（`--rerun-tasks`）**: 156 スイート・**911/911 PASS**（`fugu-cooking` 215 / `fugu-companion-client` 465 / `fugu-companion-fabric` 231）— [2026-12-13-B-246-unit-tests.txt](../audits/2026-12-13-B-246-unit-tests.txt)
 - **独立コードパトロール（最終全件 `PASS`・`P0=0 / P1=0 / P2=0`）**: [cooking W6](../audits/2026-12-13-B-246-patrol-cooking-w6.md) / [cooking W6.2](../audits/2026-12-13-B-246-patrol-cooking-w62.md) / [client W6 R1](../audits/2026-12-13-B-246-patrol-client-w6.md) / [client W6 R2](../audits/2026-12-13-B-246-patrol-client-w6-r2.md)
 - **独立視覚パトロール W6 Final（Vision 42 枚目視）**: **`PASS`（`P0=0 / P1=0 / P2=3`）** — [visual-audit-w6-final.md](../audits/2026-12-13-B-246-visual-audit-w6-final.md)（R1: [part1](../audits/2026-12-13-B-246-visual-audit-w6-part1.md) / [pizza](../audits/2026-12-13-B-246-visual-audit-w6-pizza.md)）
+
+---
+
+## 8. 実機検証・クローズ証跡（2026-12-13 `slot-3`）
+
+- **2-Bot ライブテスト（`live-test.ps1 -Scenario b185-cooking`・2 回連続 PASS）**:
+  - 1 回目: `distribution/spikes/evidence/live-test/20261213-192357-slot-3-p36832-b185-cooking.json`（`pass=true`, `steps=10`, `fuguVia=0`, 復元 SHA-256 一致）
+  - 2 回目: `distribution/spikes/evidence/live-test/20261213-192645-slot-3-p35060-b185-cooking.json`（`pass=true`, `steps=10`, `fuguVia=0`, 復元 SHA-256 一致）
+- **実 26.2 Fabric クライアントテスト（`real-client-test.ps1 -Scenario cooking-ui`・PASS）**:
+  - 証跡: `distribution/spikes/evidence/real-client/20261213-193610-slot-3-p28312-cooking-ui/report.json`（`pass=true`, 11/11 ステップ PASS, `fuguErrors=0`, OpenGL スクショ 10 枚, 復元 SHA-256 一致）
+  - 独立視覚パトロール（OpenGL 10 枚直接目視）: **`PASS`（`P0=0 / P1=0 / P2=0`）** — [2026-12-13-B-246-real-client-visual-audit.md](../audits/2026-12-13-B-246-real-client-visual-audit.md)
+- **クローズ判定**: 全単体テスト・独立コード＆視覚パトロール・実ローカル LLM 7 料理ベンチマーク・2-Bot ライブテスト 2 連 PASS・実 26.2 クライアント OpenGL 実機監査のすべてを合格したため **`CLOSED`** とする。
