@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.fugu.api.party.PartyService;
 import dev.fugu.companion.bridge.CoordinateShareService;
 import dev.fugu.map.config.FuguMapConfig;
+import dev.fugu.map.core.protocol.MapActorDeltaCodec;
 import dev.fugu.map.core.visibility.MapVisibilityEngine;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -56,6 +57,11 @@ class PlayerVisibilityTrackerTest {
         double z;
         GameMode mode = GameMode.SURVIVAL;
         boolean invisibleFlag;
+        boolean sneaking;
+        boolean sprinting;
+        boolean swimming;
+        boolean gliding;
+        boolean insideVehicle;
         Player proxy;
 
         FakePlayerState(UUID uuid, String name) {
@@ -91,6 +97,11 @@ class PlayerVisibilityTrackerTest {
                     case "getWorld" -> fakeWorld(s.world);
                     case "getGameMode" -> s.mode;
                     case "isInvisible" -> s.invisibleFlag;
+                    case "isSneaking" -> s.sneaking;
+                    case "isSprinting" -> s.sprinting;
+                    case "isSwimming" -> s.swimming;
+                    case "isGliding" -> s.gliding;
+                    case "isInsideVehicle" -> s.insideVehicle;
                     case "hasPotionEffect" -> args[0] == PotionEffectType.INVISIBILITY && s.invisibleFlag;
                     case "isOnline" -> true;
                     case "toString" -> "FakePlayer(" + s.name + ")";
@@ -681,5 +692,45 @@ class PlayerVisibilityTrackerTest {
         assertEquals(100.0, nav.distanceBlocks(), 0.001);
         assertTrue(PlayerVisibilityTracker.isArrived(6.0));
         assertFalse(PlayerVisibilityTracker.isArrived(6.1));
+    }
+
+    @Test
+    void authoritativeSnapshotExtractsPoseFlagsInMappedWorldAndZeroesInRestrictedWorld() {
+        UUID mappedId = uuid(181);
+        UUID restrictedId = uuid(182);
+        FakePlayerState mapped = new FakePlayerState(mappedId, "Runner");
+        mapped.sneaking = true;
+        mapped.sprinting = true;
+        mapped.swimming = true;
+        mapped.gliding = true;
+        mapped.insideVehicle = true;
+        FakePlayerState restricted = new FakePlayerState(restrictedId, "Raider");
+        restricted.world = "fugu_raid";
+        restricted.sneaking = true;
+        restricted.sprinting = true;
+        restricted.swimming = true;
+        restricted.gliding = true;
+        restricted.insideVehicle = true;
+        setPlayers(mapped, restricted);
+
+        int expectedAll = MapActorDeltaCodec.FLAG_SNEAKING
+                | MapActorDeltaCodec.FLAG_DASHING
+                | MapActorDeltaCodec.FLAG_SWIMMING
+                | MapActorDeltaCodec.FLAG_FALL_FLYING
+                | MapActorDeltaCodec.FLAG_RIDING;
+        assertEquals(0x1F, expectedAll);
+
+        var mappedState = tracker.authoritativeStateOf(mappedId).orElseThrow();
+        assertTrue(mappedState.mappedWorld());
+        assertEquals(expectedAll, mappedState.poseFlags());
+
+        var restrictedState = tracker.authoritativeStateOf(restrictedId).orElseThrow();
+        assertFalse(restrictedState.mappedWorld());
+        assertEquals(0, restrictedState.poseFlags());
+
+        var compat = new PlayerVisibilityTracker.AuthoritativeActorState(
+                mappedId, "Compat", "world", true, 1.0, 2.0, 3.0, 0f, 0f,
+                MapVisibilityEngine.VisibilitySetting.PUBLIC, false, false);
+        assertEquals(0, compat.poseFlags());
     }
 }

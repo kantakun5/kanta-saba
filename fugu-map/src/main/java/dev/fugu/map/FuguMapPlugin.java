@@ -45,6 +45,9 @@ import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -52,6 +55,7 @@ import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import java.util.HexFormat;
@@ -73,6 +77,8 @@ public final class FuguMapPlugin extends JavaPlugin implements Listener {
 
     /** Permission required to change coordinate visibility via FMW1 SET_VISIBILITY. */
     public static final String COORDS_VISIBILITY_PERMISSION = "fugu.coords.visibility";
+    /** FMA2 v2 authoritative metadata bit (bit 15 fixed ON; pose flags occupy bits 0..7). */
+    public static final int AUTH_META_V2 = 0x8000;
 
     private volatile FuguMapConfig config;
     private volatile MapDatabase database;
@@ -91,10 +97,13 @@ public final class FuguMapPlugin extends JavaPlugin implements Listener {
     private final Set<String> registeredEventProviders = ConcurrentHashMap.newKeySet();
     private volatile FuguIdentityLookupService.IdentityRevocationListener identityRevocationListener;
     private volatile CoordinateShareService.CoordinateSharedListener coordinateSharedListener;
+    private volatile CoordinateShareService.VisibilityChangeListener visibilityFullSyncListener;
+    private volatile PartyService.PartyChangeListener partyFullSyncListener;
     private volatile CustomBlockMapQuerySpi customBlockSpi;
 
     private final Map<UUID, String> lastGatewayActorState = new ConcurrentHashMap<>();
     private volatile long lastGatewayActorSendMs;
+    private final AtomicBoolean fullSyncPending = new AtomicBoolean(false);
 
     // ------------------------------------------------------------------ lifecycle
 
@@ -172,6 +181,8 @@ public final class FuguMapPlugin extends JavaPlugin implements Listener {
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
+        partyFullSyncListener = (partyId, affectedPlayers) -> scheduleGatewayFullSync();
+        partyManager.addListener(partyFullSyncListener);
 
         visibilityTracker = new PlayerVisibilityTracker(this::currentConfig, partyManager, this::coordService);
         visibilityTracker.setExtraViewerUuidsSupplier(webViewers::allViewerUuids);
@@ -210,6 +221,7 @@ public final class FuguMapPlugin extends JavaPlugin implements Listener {
                                 }
                             },
                             navCancelled);
+                    scheduleGatewayFullSync();
                     return null;
                 }, null);
             }
@@ -278,7 +290,7 @@ public final class FuguMapPlugin extends JavaPlugin implements Listener {
         meshScheduler.addMeshUpdateListener(update -> {
             InternalGatewayServer gateway = gatewayServer;
             if (gateway != null) {
-                gateway.pushMeshDelta(update.fm3dBytes());
+                gateway.pushMeshDelta(update.world(), update.fm3dBytes());
             }
         });
 
@@ -407,7 +419,18 @@ public final class FuguMapPlugin extends JavaPlugin implements Listener {
                 if (coordinateSharedListener != null) {
                     coord.removeCoordinateSharedListener(coordinateSharedListener);
                 }
+                if (visibilityFullSyncListener != null) {
+                    coord.removeVisibilityChangeListener(visibilityFullSyncListener);
+                }
                 coord.setMappedWorldFilter(null);
+            } catch (RuntimeException ignored) {
+                // best effort
+            }
+        }
+        FuguPartyManager parties = partyManager;
+        if (parties != null && partyFullSyncListener != null) {
+            try {
+                parties.removeListener(partyFullSyncListener);
             } catch (RuntimeException ignored) {
                 // best effort
             }
@@ -461,9 +484,12 @@ public final class FuguMapPlugin extends JavaPlugin implements Listener {
         webViewers.clear();
         identityRevocationListener = null;
         coordinateSharedListener = null;
+        visibilityFullSyncListener = null;
+        partyFullSyncListener = null;
         customBlockSpi = null;
         registeredEventProviders.clear();
         lastGatewayActorState.clear();
+        fullSyncPending.set(false);
     }
 
     // ------------------------------------------------------------------ config / gateway wiring
@@ -760,6 +786,52 @@ public final class FuguMapPlugin extends JavaPlugin implements Listener {
                     getLogger().warning("coordinate shared listener registration failed: " + ex.getMessage());
                 }
             }
+            if (visibilityFullSyncListener == null) {
+                visibilityFullSyncListener = (playerId, before, after) -> scheduleGatewayFullSync();
+                try {
+                    coord.addVisibilityChangeListener(visibilityFullSyncListener);
+                } catch (RuntimeException ex) {
+                    visibilityFullSyncListener = null;
+                    getLogger().warning("visibility full-sync listener registration failed: " + ex.getMessage());
+                }
+            }
+        }
+    }
+
+    /**
+     * Schedules a 1-tick debounced FULL_SYNC push on the main thread when the gateway
+     * stream is established.
+     */
+    void scheduleGatewayFullSync() {
+        if (!isEnabled()) {
+            return;
+        }
+        scheduleDebouncedFullSync(fullSyncPending,
+                task -> getServer().getScheduler().runTaskLater(this, task, 1L),
+                () -> gatewayServer,
+                ex -> getLogger().warning("failed to schedule gateway FULL_SYNC: " + ex.getMessage()));
+    }
+
+    static boolean scheduleDebouncedFullSync(AtomicBoolean pending, Consumer<Runnable> scheduler,
+            Supplier<InternalGatewayServer> gatewaySupplier, Consumer<RuntimeException> onError) {
+        if (!pending.compareAndSet(false, true)) {
+            return false;
+        }
+        try {
+            scheduler.accept(() -> {
+                pending.set(false);
+                InternalGatewayServer gateway = gatewaySupplier.get();
+                if (gateway != null && gateway.isEstablished()) {
+                    gateway.pushFullSync();
+                }
+            });
+            return true;
+        } catch (RuntimeException ex) {
+            pending.set(false);
+            if (onError != null) {
+                onError.accept(ex);
+            }
+            return false;
         }
     }
 
@@ -797,6 +869,7 @@ public final class FuguMapPlugin extends JavaPlugin implements Listener {
         }, 20L);
         getServer().getScheduler().runTaskAsynchronously(this,
                 () -> updatePlayerProfile(uuid, name, capturedSkinUrl, capturedSkinModel, identity));
+        scheduleGatewayFullSync();
     }
 
     @EventHandler
@@ -818,6 +891,12 @@ public final class FuguMapPlugin extends JavaPlugin implements Listener {
             bridge.forgetPlayer(uuid);
         }
         lastGatewayActorState.remove(uuid);
+        scheduleGatewayFullSync();
+    }
+
+    @EventHandler
+    public void onPlayerChangedWorld(PlayerChangedWorldEvent event) {
+        scheduleGatewayFullSync();
     }
 
     private void updatePlayerProfile(UUID uuid, String name, String skinUrl, String skinModel,
@@ -927,22 +1006,27 @@ public final class FuguMapPlugin extends JavaPlugin implements Listener {
         }
     }
 
-    /** FMA2 flag layout for authoritative metadata: bits0-1 visibility, bit2 invisible, bit3 spectator, bit4 mappedWorld. */
+    /**
+     * FMA2 flag layout (v2): bit 15 {@link #AUTH_META_V2}, bits 8..9 visibility,
+     * bit 10 invisible, bit 11 spectator, bit 12 mappedWorld, bits 0..7 pose flags (0 when unmapped).
+     */
     static int visibilityFlagBits(PlayerVisibilityTracker.AuthoritativeActorState state) {
-        int bits = switch (state.visibility()) {
+        int visBits = switch (state.visibility()) {
             case PUBLIC -> 0;
             case APPROXIMATE -> 1;
             case PARTY -> 2;
             case HIDDEN -> 3;
         };
+        int bits = AUTH_META_V2 | ((visBits & 0x3) << 8);
         if (state.invisible()) {
-            bits |= 1 << 2;
+            bits |= 1 << 10;
         }
         if (state.spectator()) {
-            bits |= 1 << 3;
+            bits |= 1 << 11;
         }
         if (state.mappedWorld()) {
-            bits |= 1 << 4;
+            bits |= 1 << 12;
+            bits |= state.poseFlags() & 0xFF;
         }
         return bits;
     }
@@ -1148,6 +1232,9 @@ public final class FuguMapPlugin extends JavaPlugin implements Listener {
                     getLogger().warning("admin event create rejected: " + ex.getMessage());
                     return null;
                 }
+                if (row != null) {
+                    scheduleGatewayFullSync();
+                }
                 return row == null ? null : new MapCommand.EventView(row.eventId(), row.title(), row.world(),
                         row.x(), row.y(), row.z(), row.radius());
             }
@@ -1155,7 +1242,11 @@ public final class FuguMapPlugin extends JavaPlugin implements Listener {
             @Override
             public boolean removeAdminEvent(String eventId) {
                 MapEventAggregator aggregator = eventAggregator;
-                return aggregator != null && aggregator.removeAdminEvent(eventId);
+                boolean removed = aggregator != null && aggregator.removeAdminEvent(eventId);
+                if (removed) {
+                    scheduleGatewayFullSync();
+                }
+                return removed;
             }
 
             @Override

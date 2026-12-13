@@ -1,0 +1,165 @@
+:root {
+  --stone-bg: #1b1917;
+  --stone-surface: #262320;
+  --stone-well: #151311;
+  --stone-border: #3d3731;
+  --stone-bevel-light: #4e463e;
+  --wood-bg: #3b2a1e;
+  --wood-border: #221710;
+  --gold-accent: #d4a23c;
+  --gold-hover: #e2b453;
+  --text-primary: #f3efe8;
+  --text-secondary: #b8b0a4;
+  --text-on-gold: #1b1917;
+  --danger-bg: #3a1d1f;
+  --danger-border: #8c2d38;
+  --danger-text: #ffd6d9;
+  --font-sans: "Hiragino Sans", "Yu Gothic", "Meiryo", system-ui, -apple-system, sans-serif;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background-color: var(--stone-bg);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  line-height: 1.6;
+}
+
+.gate-shell {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  background-image: radial-gradient(circle at 50% 25%, #2c2722 0%, #1b1917 70%);
+}
+
+.stone-card {
+  width: 100%;
+  max-width: 480px;
+  background-color: var(--stone-surface);
+  border: 2px solid var(--stone-border);
+  box-shadow: inset 1px 1px 0 var(--stone-bevel-light), 0 16px 40px rgba(0, 0, 0, 0.55);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.wood-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 20px;
+  background-color: var(--wood-bg);
+  border-bottom: 2px solid var(--wood-border);
+  box-shadow: inset 0 1px 0 rgba(255, 224, 178, 0.14);
+}
+
+.brand-emblem {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  background-color: var(--stone-well);
+  border: 2px solid var(--gold-accent);
+  border-radius: 4px;
+  color: var(--gold-accent);
+  font-weight: 700;
+  font-size: 16px;
+  letter-spacing: 0.06em;
+}
+
+.brand-kicker {
+  margin: 0;
+  font-size: 12px;
+  color: var(--gold-accent);
+  letter-spacing: 0.08em;
+  font-weight: 600;
+}
+
+.brand-title {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.25;
+  color: var(--text-primary);
+}
+
+.card-body {
+  padding: 20px;
+}
+
+.gate-lead {
+  margin: 0 0 16px;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.error-banner {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  background-color: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  border-left: 4px solid var(--danger-border);
+  border-radius: 4px;
+  color: var(--danger-text);
+  font-size: 14px;
+}
+
+.action-row {
+  margin: 18px 0;
+}
+
+.btn-primary {
+  display: block;
+  width: 100%;
+  padding: 13px 18px;
+  text-align: center;
+  text-decoration: none;
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--text-on-gold);
+  background-color: var(--gold-accent);
+  border: 1px solid #8a641b;
+  border-radius: 4px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  transition: background-color 140ms ease;
+}
+
+.btn-primary:hover,
+.btn-primary:focus-visible {
+  background-color: var(--gold-hover);
+  outline: 2px solid var(--text-primary);
+  outline-offset: 2px;
+}
+
+.policy-list {
+  margin: 16px 0 0;
+  padding: 12px 14px;
+  background-color: var(--stone-well);
+  border: 1px solid var(--stone-border);
+  border-radius: 4px;
+}
+
+.policy-item + .policy-item {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #2b2723;
+}
+
+.policy-item dt {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--gold-accent);
+  margin: 0 0 2px;
+}
+
+.policy-item dd {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}

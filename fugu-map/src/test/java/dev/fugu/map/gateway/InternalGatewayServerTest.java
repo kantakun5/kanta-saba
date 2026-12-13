@@ -156,6 +156,28 @@ class InternalGatewayServerTest {
     }
 
     @Test
+    void pushMeshDeltaCarriesWorldNameInCorrelationId() throws Exception {
+        client = establishClient();
+        byte[] meshBytes = "FM3D-SAMPLE".getBytes(StandardCharsets.UTF_8);
+
+        assertTrue(server.pushMeshDelta("world_nether", meshBytes));
+        MapGatewayStreamCodec.Frame nether = client.readFrame();
+        assertEquals(MapGatewayStreamCodec.GatewayOp.MESH_DELTA, nether.op());
+        assertEquals("mesh:world_nether", nether.correlationId());
+        assertArrayEquals(meshBytes, nether.payload());
+
+        assertTrue(server.pushMeshDelta(meshBytes));
+        MapGatewayStreamCodec.Frame legacy = client.readFrame();
+        assertEquals(MapGatewayStreamCodec.GatewayOp.MESH_DELTA, legacy.op());
+        assertEquals("mesh", legacy.correlationId());
+        assertArrayEquals(meshBytes, legacy.payload());
+
+        assertTrue(server.pushMeshDelta("   ", meshBytes));
+        MapGatewayStreamCodec.Frame blank = client.readFrame();
+        assertEquals("mesh", blank.correlationId());
+    }
+
+    @Test
     void rpcIsSuppressedBeforeAckAndDispatchedAfter() throws Exception {
         client = new TestClient(server.actualPort());
         MapGatewayStreamCodec.Frame paperChallenge = client.readFrame();
