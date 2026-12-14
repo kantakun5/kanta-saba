@@ -1,0 +1,67 @@
+name: FuguQoL
+version: "${version}"
+main: dev.fugu.qol.FuguQolPlugin
+description: B-243a QoL foundation (23 features) - load STARTUP for Stage A static disk verification
+api-version: "1.21"
+authors:
+  - Fugu
+load: STARTUP
+softdepend:
+  - FuguCore
+  - FuguEnchantBridge
+  - FuguPotions
+  - FuguSignShop
+  - FuguMarket
+  - FuguGacha
+  - FuguCombat
+  - FuguRaid
+  - FuguFishing
+  - FuguJukebox
+  - FuguLounge
+  - FuguCooking
+  - FuguRpg
+  - FuguBags
+  - FuguPlayerUx
+  - FuguVillagerBridge
+  - CoreProtect
+commands:
+  qol:
+    description: QoL settings and diagnostics
+    usage: /qol [diag metrics|diag identity|reload|inspectstick|ops resolve ...]
+    permission: fugu.qol.use
+    permission-message: クォリティ・オブ・ライフ設定を使用する権限がありません。
+  chunkloader:
+    description: Fuel chunk loader commands
+    usage: /chunkloader [info|give <player>|claim <claimId>]
+    permission: fugu.qol.chunkloader
+    permission-message: チャンクローダーを使用する権限がありません。
+  beds:
+    description: Multiple bed spawn history
+    usage: /beds [list|delete <index>]
+    permission: fugu.qol.beds
+    permission-message: ベッド履歴を使用する権限がありません。
+permissions:
+  fugu.qol.use:
+    description: Basic QoL commands
+    default: true
+  fugu.qol.chunkloader:
+    description: Chunk loader commands
+    default: true
+  fugu.qol.chunkloader.give:
+    description: Give chunk loader items (OP only)
+    default: op
+  fugu.qol.beds:
+    description: Bed history commands
+    default: true
+  fugu.qol.inspectstick:
+    description: Issue/use the inspect stick bridge
+    default: true
+  fugu.qol.diag:
+    description: Read-only diagnostics (console/OP only)
+    default: op
+  fugu.qol.admin:
+    description: QoL administration (reload, ops resolve)
+    default: op
+  fugu.qol.reload:
+    description: Reload QoL config (OP only)
+    default: op

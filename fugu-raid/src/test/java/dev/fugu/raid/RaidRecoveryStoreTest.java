@@ -242,6 +242,38 @@ final class RaidRecoveryStoreTest {
     }
 
     @Test
+    void zeroByteFileIsCorruptQuarantinedAndResetsGeneration(@TempDir Path tempDir) throws IOException {
+        Path file = tempDir.resolve("pending-recoveries.yml");
+        RaidRecoveryStore store = new RaidRecoveryStore(file, LOGGER);
+        assertTrue(store.load().isEmpty());
+        assertEquals(1L, store.loadGeneration());
+        assertFalse(store.isDegraded(), "missing-file load explicitly clears degraded state");
+
+        Files.write(file, new byte[0]);
+        assertTrue(store.load().isEmpty());
+        assertFalse(store.loadedSuccessfully(), "0-byte truncated file must not be a success");
+        assertEquals(0L, store.loadGeneration());
+        assertNotNull(store.lastQuarantinedPath(), "0-byte file must be quarantined");
+        assertFalse(Files.exists(file));
+    }
+
+    @Test
+    void whitespaceOnlyFileIsCorruptQuarantinedAndResetsGeneration(@TempDir Path tempDir)
+            throws IOException {
+        Path file = tempDir.resolve("pending-recoveries.yml");
+        Files.writeString(file, "  \n\t ", StandardCharsets.UTF_8);
+        RaidRecoveryStore store = new RaidRecoveryStore(file, LOGGER);
+
+        assertTrue(store.load().isEmpty());
+        assertFalse(store.loadedSuccessfully(), "whitespace-only file must not be a success");
+        assertEquals(0L, store.loadGeneration());
+        assertNotNull(store.lastQuarantinedPath(), "whitespace-only file must be quarantined");
+        assertArrayEquals(
+                "  \n\t ".getBytes(StandardCharsets.UTF_8),
+                Files.readAllBytes(store.lastQuarantinedPath()));
+    }
+
+    @Test
     void quarantineFailureEntersDegradedModeAndRefusesEverySave(@TempDir Path tempDir)
             throws IOException {
         Path file = tempDir.resolve("pending-recoveries.yml");

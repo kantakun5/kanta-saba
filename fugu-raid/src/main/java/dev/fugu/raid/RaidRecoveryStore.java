@@ -133,6 +133,8 @@ public final class RaidRecoveryStore {
     private final FileOps fileOps;
     private volatile boolean readOnlyDegraded;
     private volatile Path lastQuarantinedPath;
+    private volatile boolean loadedSuccessfully;
+    private volatile long loadGeneration;
 
     public RaidRecoveryStore(Path storeFile) {
         this(storeFile, Logger.getLogger(RaidRecoveryStore.class.getName()), DEFAULT_FILE_OPS);
@@ -160,14 +162,28 @@ public final class RaidRecoveryStore {
         return lastQuarantinedPath;
     }
 
+    /** True only when the most recent {@link #load()} completed without quarantine/degradation. */
+    public synchronized boolean loadedSuccessfully() {
+        return loadedSuccessfully;
+    }
+
+    /** Monotonically increasing generation, incremented only on a successful {@link #load()}. */
+    public synchronized long loadGeneration() {
+        return loadGeneration;
+    }
+
     public synchronized Map<UUID, StoredRecoveryEntry> load() {
         if (!fileOps.exists(storeFile)) {
+            readOnlyDegraded = false;
+            loadedSuccessfully = true;
+            loadGeneration++;
             return new LinkedHashMap<>();
         }
         try {
             String content = fileOps.readString(storeFile);
             if (content == null || content.isBlank()) {
-                return new LinkedHashMap<>();
+                throw new CorruptStoreException(
+                        "Empty or whitespace-only pending-recoveries.yml is corrupt (truncated)");
             }
             YamlConfiguration yaml = new YamlConfiguration();
             yaml.loadFromString(content);
@@ -274,8 +290,12 @@ public final class RaidRecoveryStore {
                                 items));
             }
             readOnlyDegraded = false;
+            loadedSuccessfully = true;
+            loadGeneration++;
             return loaded;
         } catch (Exception ex) {
+            loadedSuccessfully = false;
+            loadGeneration = 0;
             quarantineCorruptStore(ex);
             return new LinkedHashMap<>();
         }

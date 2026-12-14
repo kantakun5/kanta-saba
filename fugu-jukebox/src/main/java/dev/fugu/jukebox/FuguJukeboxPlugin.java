@@ -59,6 +59,7 @@ public final class FuguJukeboxPlugin extends JavaPlugin {
     private JukeboxChannelHandler channelHandler;
     private TabAndPlaceholderHook placeholderHook;
     private StandaloneMediaServer standaloneServer;
+    private boolean enableCompleted = false;
 
     private BukkitTask mainTickTask;
     private BukkitTask flushTask;
@@ -145,11 +146,12 @@ public final class FuguJukeboxPlugin extends JavaPlugin {
                         }
                     })
             );
-        } catch (IOException ex) {
-            getLogger().severe("Failed to start ingest service: " + ex.getMessage());
-            Bukkit.getPluginManager().disablePlugin(this);
+        } catch (IOException | RuntimeException ex) {
+            handleEgressBindFailure(ex);
             return;
         }
+        getLogger().info(
+                "egressProxy bound host=127.0.0.1 port=" + this.ingestService.egressProxyPort());
         this.ingestService.setDetailedCompletionCallback((uid, tracks, album, autoPlay, instId) -> {
             if (!isEnabled()) {
                 return;
@@ -273,40 +275,118 @@ public final class FuguJukeboxPlugin extends JavaPlugin {
                 this, () -> libraryStore.flushDirtySettings(), 100L, 100L
         );
 
+        this.enableCompleted = true;
         getLogger().info("FuguJukebox enabled mode=" + jukeboxConfig.mediaMode()
                 + " mediaRoot=" + jukeboxConfig.mediaRoot()
                 + " deployment=" + jukeboxConfig.deploymentId());
     }
 
+    /** Package-private for tests: logs the bind failure and disables this plugin. */
+    void handleEgressBindFailure(Exception ex) {
+        getLogger().severe("Failed to start ingest service: " + ex.getMessage());
+        String bindReason =
+                ex.getMessage() == null || ex.getMessage().isBlank()
+                        ? "unknown"
+                        : ex.getMessage().replace('\n', ' ').replace('\r', ' ');
+        getLogger().severe("egressProxy bind_failed reason=" + bindReason);
+        Bukkit.getPluginManager().disablePlugin(this);
+    }
+
     @Override
     public void onDisable() {
-        if (mapSnapshotCleanup != null) {
-            try {
-                mapSnapshotCleanup.run();
-            } catch (LinkageError ignored) {
-                // FuguCore API unavailable.
+        String egressPort = "unavailable";
+        String egressCloseReason = enableCompleted ? "plugin_disable" : "enable_abort";
+        try {
+            if (ingestService != null) {
+                try {
+                    int capturedPort = ingestService.egressProxyPort();
+                    if (capturedPort > 0) {
+                        egressPort = String.valueOf(capturedPort);
+                    }
+                } catch (RuntimeException | LinkageError ignored) {
+                    egressPort = "unavailable";
+                }
             }
-            mapSnapshotCleanup = null;
-        }
-        if (hubPanelCleanup != null) {
-            try {
-                hubPanelCleanup.run();
-            } catch (LinkageError ignored) {
-                // FuguCore API unavailable.
+            if (mapSnapshotCleanup != null) {
+                try {
+                    mapSnapshotCleanup.run();
+                } catch (LinkageError | RuntimeException ignored) {
+                    // FuguCore API unavailable or cleanup failed; continue disabling.
+                } finally {
+                    mapSnapshotCleanup = null;
+                }
             }
-            hubPanelCleanup = null;
+            if (hubPanelCleanup != null) {
+                try {
+                    hubPanelCleanup.run();
+                } catch (LinkageError | RuntimeException ignored) {
+                    // FuguCore API unavailable or cleanup failed; continue disabling.
+                } finally {
+                    hubPanelCleanup = null;
+                }
+            }
+            if (mainTickTask != null) {
+                try { mainTickTask.cancel(); } catch (RuntimeException | LinkageError ignored) {
+                } finally { mainTickTask = null; }
+            }
+            if (flushTask != null) {
+                try { flushTask.cancel(); } catch (RuntimeException | LinkageError ignored) {
+                } finally { flushTask = null; }
+            }
+            if (placeholderHook != null) {
+                try { placeholderHook.unregister(); } catch (RuntimeException | LinkageError ignored) {
+                } finally { placeholderHook = null; }
+            }
+            if (backpackService != null) {
+                try { backpackService.shutdown(); } catch (RuntimeException | LinkageError ignored) {
+                }
+            }
+            if (playbackManager != null) {
+                try { playbackManager.shutdown(); } catch (RuntimeException | LinkageError ignored) {
+                }
+            }
+            if (hologramService != null) {
+                try { hologramService.forceCleanupAllTaggedDisplays(); } catch (RuntimeException | LinkageError ignored) {
+                }
+            }
+            if (channelHandler != null) {
+                try { channelHandler.unregister(); } catch (RuntimeException | LinkageError ignored) {
+                }
+            }
+            if (catalogSearchService != null) {
+                try { catalogSearchService.close(); } catch (RuntimeException | LinkageError ignored) {
+                } finally { catalogSearchService = null; }
+            }
+            try {
+                if (ingestService != null) {
+                    ingestService.close();
+                }
+            } catch (RuntimeException | LinkageError ex) {
+                egressCloseReason = "close_error";
+                try {
+                    getLogger().warning("Failed to close ingest service: " + ex.getMessage());
+                } catch (RuntimeException | LinkageError ignored) {
+                }
+            }
+            if (standaloneServer != null) {
+                try { standaloneServer.close(); } catch (RuntimeException | LinkageError ignored) {
+                } finally { standaloneServer = null; }
+            }
+            if (libraryStore != null) {
+                try { libraryStore.flushAll(); } catch (RuntimeException | LinkageError ignored) {
+                }
+            }
+        } finally {
+            ingestService = null;
+            enableCompleted = false;
+            try {
+                java.util.logging.Logger log = getLogger();
+                if (log != null) {
+                    log.info("egressProxy closed reason=" + egressCloseReason + " port=" + egressPort);
+                }
+            } catch (RuntimeException | LinkageError ignored) {
+            }
         }
-        if (mainTickTask != null) { mainTickTask.cancel(); mainTickTask = null; }
-        if (flushTask != null) { flushTask.cancel(); flushTask = null; }
-        if (placeholderHook != null) { placeholderHook.unregister(); placeholderHook = null; }
-        if (backpackService != null) { backpackService.shutdown(); }
-        if (playbackManager != null) { playbackManager.shutdown(); }
-        if (hologramService != null) { hologramService.forceCleanupAllTaggedDisplays(); }
-        if (channelHandler != null) { channelHandler.unregister(); }
-        if (catalogSearchService != null) { catalogSearchService.close(); catalogSearchService = null; }
-        if (ingestService != null) { ingestService.close(); }
-        if (standaloneServer != null) { standaloneServer.close(); standaloneServer = null; }
-        if (libraryStore != null) { libraryStore.flushAll(); }
     }
 
     public void reloadJukeboxConfig() {
@@ -412,6 +492,7 @@ public final class FuguJukeboxPlugin extends JavaPlugin {
     public QuotaManager quotaManager() { return quotaManager; }
     public CoverArtService coverArtService() { return coverArtService; }
     public YtDlpIngestService ingestService() { return ingestService; }
+    public boolean isEnableCompleted() { return enableCompleted; }
     public CatalogSearchService catalogSearchService() { return catalogSearchService; }
     public VanillaDiscCoordinator discCoordinator() { return discCoordinator; }
     public ListeningRosterService rosterService() { return rosterService; }
