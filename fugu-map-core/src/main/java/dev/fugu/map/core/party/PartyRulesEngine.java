@@ -185,6 +185,49 @@ public final class PartyRulesEngine {
 
     // ---- mutations ----
 
+    /**
+     * Restores a persisted party snapshot verbatim (startup recovery, B-242b):
+     * member {@code joinedAtMs} / {@code lastKnownName} / {@code online} are kept
+     * exactly as persisted, so later leader-leave delegation still picks the
+     * originally oldest member. No listener is notified for the restoration.
+     */
+    public synchronized PartySnapshot restoreParty(PartySnapshot snapshot) {
+        Objects.requireNonNull(snapshot, "snapshot");
+        if (snapshot.members().isEmpty()) {
+            throw new IllegalArgumentException("snapshot members must not be empty");
+        }
+        if (snapshot.members().size() > MAX_PARTY_SIZE) {
+            throw new IllegalArgumentException("snapshot members exceed max party size ("
+                    + MAX_PARTY_SIZE + "): " + snapshot.members().size());
+        }
+        if (partiesById.containsKey(snapshot.partyId())) {
+            throw new IllegalArgumentException("party id already exists: " + snapshot.partyId());
+        }
+        Set<UUID> seen = new HashSet<>();
+        boolean leaderPresent = false;
+        for (PartyMember member : snapshot.members()) {
+            if (!seen.add(member.playerUuid())) {
+                throw new IllegalArgumentException("duplicate member uuid in snapshot: " + member.playerUuid());
+            }
+            if (partyIdByMember.containsKey(member.playerUuid())) {
+                throw new IllegalArgumentException("member already belongs to a party: " + member.playerUuid());
+            }
+            if (member.playerUuid().equals(snapshot.leaderUuid())) {
+                leaderPresent = true;
+            }
+        }
+        if (!leaderPresent) {
+            throw new IllegalArgumentException("leader uuid not in snapshot members: " + snapshot.leaderUuid());
+        }
+        PartyState state = new PartyState(snapshot.partyId(), snapshot.leaderUuid(), snapshot.createdAtMs());
+        for (PartyMember member : snapshot.members()) {
+            state.members.put(member.playerUuid(), member);
+            partyIdByMember.put(member.playerUuid(), snapshot.partyId());
+        }
+        partiesById.put(snapshot.partyId(), state);
+        return snapshot(state);
+    }
+
     public PartyActionResult createParty(UUID leaderUuid, String leaderName) {
         return createParty(leaderUuid, leaderName, System.currentTimeMillis());
     }

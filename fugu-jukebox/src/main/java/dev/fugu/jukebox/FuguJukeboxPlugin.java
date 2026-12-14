@@ -11,6 +11,7 @@ import dev.fugu.jukebox.ingest.YtDlpIngestService;
 import dev.fugu.jukebox.net.JukeboxChannelHandler;
 import dev.fugu.jukebox.service.BackpackProtectionListener;
 import dev.fugu.jukebox.service.BackpackService;
+import dev.fugu.jukebox.service.JukeboxMapSnapshotBridge;
 import dev.fugu.jukebox.service.ListeningRosterService;
 import dev.fugu.jukebox.service.MobHeadbangService;
 import dev.fugu.jukebox.service.PlaybackManager;
@@ -40,7 +41,7 @@ import java.util.UUID;
  * Main Paper 26.2 entrypoint for FuguJukebox (B-131 Music Jukebox).
  */
 public final class FuguJukeboxPlugin extends JavaPlugin {
-    private JukeboxConfig jukeboxConfig;
+    private volatile JukeboxConfig jukeboxConfig;
     private LibraryStore libraryStore;
     private JukeboxRegistry registry;
     private QuotaManager quotaManager;
@@ -62,6 +63,7 @@ public final class FuguJukeboxPlugin extends JavaPlugin {
     private BukkitTask mainTickTask;
     private BukkitTask flushTask;
     private Runnable hubPanelCleanup;
+    private Runnable mapSnapshotCleanup;
 
     @Override
     public void onEnable() {
@@ -253,6 +255,7 @@ public final class FuguJukeboxPlugin extends JavaPlugin {
         this.placeholderHook = new TabAndPlaceholderHook(this, rosterService, getLogger());
         this.placeholderHook.registerIfAvailable();
         this.hubPanelCleanup = registerHubPanel();
+        this.mapSnapshotCleanup = registerMapSnapshotSpi();
 
         // 20Hz smooth mob headbang + 10Hz visualizer/hologram/backpack tick on main thread
         final long[] serverTicks = {0L};
@@ -277,6 +280,14 @@ public final class FuguJukeboxPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (mapSnapshotCleanup != null) {
+            try {
+                mapSnapshotCleanup.run();
+            } catch (LinkageError ignored) {
+                // FuguCore API unavailable.
+            }
+            mapSnapshotCleanup = null;
+        }
         if (hubPanelCleanup != null) {
             try {
                 hubPanelCleanup.run();
@@ -338,6 +349,31 @@ public final class FuguJukeboxPlugin extends JavaPlugin {
             Class.forName("dev.fugu.api.hub.HubPanelProvider", false, loader);
             Class.forName("dev.fugu.api.hub.HubPanelRequest", false, loader);
             Class.forName("dev.fugu.api.hub.HubPanelView", false, loader);
+            return true;
+        } catch (ClassNotFoundException | LinkageError ex) {
+            return false;
+        }
+    }
+
+    private Runnable registerMapSnapshotSpi() {
+        if (Bukkit.getPluginManager().getPlugin("FuguCore") == null || !isMapSnapshotSpiPresent()) {
+            getLogger().info("FuguCore JukeboxMapSnapshotSpi not available; skipping map snapshot SPI");
+            return null;
+        }
+        try {
+            return JukeboxMapSnapshotBridge.register(
+                    this, playbackManager, libraryStore, this::jukeboxConfig
+            );
+        } catch (LinkageError ex) {
+            getLogger().info("FuguCore JukeboxMapSnapshotSpi linkage unavailable; skipping map snapshot SPI");
+            return null;
+        }
+    }
+
+    private static boolean isMapSnapshotSpiPresent() {
+        ClassLoader loader = FuguJukeboxPlugin.class.getClassLoader();
+        try {
+            Class.forName("dev.fugu.api.map.JukeboxMapSnapshotSpi", false, loader);
             return true;
         } catch (ClassNotFoundException | LinkageError ex) {
             return false;

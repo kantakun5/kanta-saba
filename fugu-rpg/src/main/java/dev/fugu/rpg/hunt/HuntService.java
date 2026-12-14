@@ -1572,4 +1572,64 @@ public final class HuntService {
             return supportUse + supportEffective * 2;
         }
     }
+
+    public record HuntMapSnapshot(
+            String huntId,
+            String bossName,
+            String worldName,
+            double x,
+            double y,
+            double z,
+            double radius,
+            int participantCount,
+            long startedAtMs,
+            long expiresAtMs,
+            boolean colosseumMode) {}
+
+    public Optional<HuntMapSnapshot> mapSnapshot() {
+        Active enc = active;
+        if (enc == null) {
+            return Optional.empty();
+        }
+        Optional<Location> arenaLoc = store.arena();
+        String worldName;
+        double x;
+        double y;
+        double z;
+        boolean colosseumMode;
+        if (arenaLoc.isPresent() && arenaLoc.get().getWorld() != null) {
+            Location loc = arenaLoc.get();
+            worldName = loc.getWorld().getName();
+            colosseumMode = colosseum.isColosseumWorld(loc.getWorld());
+            x = Double.isFinite(loc.getX()) ? loc.getX() : 0.0d;
+            y = Double.isFinite(loc.getY()) ? loc.getY() : 64.0d;
+            z = Double.isFinite(loc.getZ()) ? loc.getZ() : 0.0d;
+        } else {
+            worldName = colosseum.worldName();
+            colosseumMode = true;
+            x = HuntColosseumService.CENTER_X + 0.5d;
+            y = HuntColosseumService.FLOOR_Y;
+            z = HuntColosseumService.CENTER_Z + 0.5d;
+        }
+        double rawRadius = arenaRadius();
+        double radius = Double.isFinite(rawRadius) ? Math.max(0.0d, rawRadius) : 0.0d;
+        long startedAtMs = Math.max(0L, enc.startedAtMs);
+        long expiresAtMs = Math.max(startedAtMs, startedAtMs + Math.max(0L, timeoutMs()));
+        int participantCount = Math.max(0, encounterGate.members().size());
+        String bossName =
+                enc.kit != null && enc.kit.kind() != null ? enc.kit.kind().displayName() : "";
+        return Optional.of(
+                new HuntMapSnapshot(
+                        enc.id,
+                        bossName,
+                        worldName,
+                        x,
+                        y,
+                        z,
+                        radius,
+                        participantCount,
+                        startedAtMs,
+                        expiresAtMs,
+                        colosseumMode));
+    }
 }

@@ -10,6 +10,7 @@ import dev.fugu.companion.client.lounge.LoungeCardLayoutMath.CardSlot;
 import dev.fugu.companion.client.lounge.LoungeCardLayoutMath.Rect;
 import dev.fugu.companion.client.lounge.LoungeCardLayoutMath.TableLayout;
 import dev.fugu.companion.client.lounge.LoungeClientState;
+import dev.fugu.companion.client.lounge.LoungeScreenCloseGuard;
 import dev.fugu.companion.client.lounge.LoungeSnapshot;
 import dev.fugu.companion.client.lounge.LoungeSnapshot.SeatView;
 import dev.fugu.companion.client.lounge.LoungeSnapshot.TableView;
@@ -66,8 +67,7 @@ public final class FuguCardTableScreen extends Screen {
     private long lastFrameNano = 0L;
     private long lastActionSentMs = 0L;
     private boolean lastClickDoubled;
-    private boolean serverClosed;
-    private boolean closeNotified;
+    private final LoungeScreenCloseGuard closeGuard = new LoungeScreenCloseGuard();
     private boolean renderWarned;
 
     public FuguCardTableScreen(Screen parent) {
@@ -75,13 +75,22 @@ public final class FuguCardTableScreen extends Screen {
         this.parent = parent;
         this.snapshot = LoungeClientState.get().current();
         if (this.snapshot != null) {
+            this.closeGuard.setGeneration(this.snapshot.statusBannerSeq());
             this.juiceEngine.primeSeq(this.snapshot.statusBannerSeq());
             syncRaiseDefault(this.snapshot.table());
         }
     }
 
     public void markServerClosed() {
-        this.serverClosed = true;
+        this.closeGuard.markServerClosed();
+    }
+
+    public boolean isServerClosed() {
+        return this.closeGuard.isServerClosed();
+    }
+
+    public LoungeScreenCloseGuard closeGuard() {
+        return this.closeGuard;
     }
 
     public LoungeSnapshot currentSnapshot() {
@@ -94,6 +103,7 @@ public final class FuguCardTableScreen extends Screen {
         }
         LoungeSnapshot prev = this.snapshot;
         this.snapshot = updated;
+        this.closeGuard.setGeneration(updated.statusBannerSeq());
         TableView tv = updated.table();
         if (tv != null) {
             int handSize = tv.viewerHand().size();
@@ -1249,6 +1259,7 @@ public final class FuguCardTableScreen extends Screen {
     private void renderPokerActionBar(
             GuiGraphicsExtractor g, TableView tv, Rect ab, int mouseX, int mouseY, boolean canInst) {
         if (tv.canNextHand()
+                || isPokerHandOverPhase(tv.phase())
                 || "SHOWDOWN".equalsIgnoreCase(tv.phase())
                 || "FINISHED".equalsIgnoreCase(tv.phase())) {
             List<Rect> rows = LoungeCardLayoutMath.computeActionBarRows(ab, 2);
@@ -1265,9 +1276,14 @@ public final class FuguCardTableScreen extends Screen {
                                 }
                             },
                             canNext));
+            // During HAND_OVER the same ACT_POKER_LEAVE is the personal cash-out
+            // （精算して離席）: only a seated viewer may press it; spectators see it disabled.
+            boolean canCashOut =
+                    canCashOutAtHandOver(tv.phase(), tv.viewerSeatIndex(), canInst);
+            boolean canLeaveBtn = canInst && (!isPokerHandOverPhase(tv.phase()) || canCashOut);
             Rect leaveBtn = rows.get(1);
             LoungeCardRenderer.drawMahoganyButton(
-                    g, font, leaveBtn, "テーブルを離れる", canInst && leaveBtn.contains(mouseX, mouseY), canInst, false, 0xFF6B2D2D);
+                    g, font, leaveBtn, pokerLeaveButtonLabel(tv.phase()), canLeaveBtn && leaveBtn.contains(mouseX, mouseY), canLeaveBtn, false, 0xFF6B2D2D);
             hitZones.add(
                     new HitZone(
                             leaveBtn,
@@ -1276,7 +1292,7 @@ public final class FuguCardTableScreen extends Screen {
                                     playUiSound("minecraft:ui.button.click", 0.55f, 0.9f);
                                 }
                             },
-                            canInst));
+                            canLeaveBtn));
             return;
         }
 
@@ -1547,10 +1563,12 @@ public final class FuguCardTableScreen extends Screen {
                 String txt = juiceEngine.bannerText();
                 int bw = Math.min(tf.w() - 12, font.width(txt) + 18);
                 int bx = tf.x() + (tf.w() - bw) / 2;
-                int by = layout.header().bottom() + 2;
+                boolean isPoker = isPokerGame(tv);
+                int bannerH = 16;
+                int by = computeJuiceBannerY(layout, isPoker, bannerH);
                 int a255 = Math.round(alpha * 225);
-                g.fill(bx, by, bx + bw, by + 16, LoungeCardRenderer.withAlpha(0xFF161310, a255));
-                g.outline(bx, by, bw, 16, LoungeCardRenderer.withAlpha(juiceEngine.bannerAccentArgb(), a255));
+                g.fill(bx, by, bx + bw, by + bannerH, LoungeCardRenderer.withAlpha(0xFF161310, a255));
+                g.outline(bx, by, bw, bannerH, LoungeCardRenderer.withAlpha(juiceEngine.bannerAccentArgb(), a255));
                 g.centeredText(
                         font,
                         LoungeCardRenderer.trim(font, txt, bw - 8),
@@ -1674,6 +1692,57 @@ public final class FuguCardTableScreen extends Screen {
         return Math.max(0, Math.min(LoungeCardLayoutMath.MAX_OPPONENTS, opponentCount));
     }
 
+    static boolean isPokerHandOverPhase(String phase) {
+        return phase != null && "HAND_OVER".equals(phase.trim().toUpperCase(Locale.ROOT));
+    }
+
+    /**
+     * Leave-button label for the poker action bar: during {@code HAND_OVER} {@code
+     * ACT_POKER_LEAVE} performs the personal cash-out, so the button reads 「精算して離席」.
+     */
+    static String pokerLeaveButtonLabel(String phase) {
+        return isPokerHandOverPhase(phase) ? "精算して離席" : "テーブルを離れる";
+    }
+
+    /** A seated viewer with a bound installation may cash out personally during HAND_OVER. */
+    static boolean canCashOutAtHandOver(String phase, int viewerSeatIndex, boolean hasInstallId) {
+        return hasInstallId && viewerSeatIndex >= 0 && isPokerHandOverPhase(phase);
+    }
+
+    /**
+     * Computes a non-overlapping Y coordinate on the table felt for the juice event banner,
+     * keeping all opponent seat boxes (and for poker, pot/community cards when room permits) clear.
+     */
+    static int computeJuiceBannerY(TableLayout layout, boolean isPoker, int bannerH) {
+        int maxOpponentBottom = Integer.MIN_VALUE;
+        for (Rect seat : layout.opponentSeats()) {
+            if (seat != null && !seat.isEmpty()) {
+                maxOpponentBottom = Math.max(maxOpponentBottom, seat.bottom());
+            }
+        }
+        if (maxOpponentBottom == Integer.MIN_VALUE) {
+            return layout.feltArea().y() + 2;
+        }
+        int minAllowedY = maxOpponentBottom + 2;
+        if (isPoker) {
+            Rect commR = layout.communityCardsArea();
+            int ch = Math.min(46, commR.h());
+            int cy = commR.y() + Math.max(0, (commR.h() - ch) / 2);
+            int belowCommY = cy + ch + 2;
+            if (belowCommY >= minAllowedY && belowCommY + bannerH <= layout.feltArea().bottom() - 1) {
+                return belowCommY;
+            }
+            int belowPotY = layout.potArea().bottom() + 2;
+            if (belowPotY >= minAllowedY && belowPotY + bannerH <= cy) {
+                return belowPotY;
+            }
+            return Math.max(minAllowedY, layout.centerFelt().bottom() - bannerH - 2);
+        }
+        int y = Math.max(minAllowedY, layout.centerFelt().y() + 2);
+        int maxY = layout.feltArea().bottom() - bannerH - 2;
+        return Math.max(minAllowedY, Math.min(y, maxY));
+    }
+
     @Override
     public boolean keyPressed(KeyEvent event) {
         if (event.key() == GLFW.GLFW_KEY_ESCAPE) {
@@ -1685,12 +1754,31 @@ public final class FuguCardTableScreen extends Screen {
 
     @Override
     public void onClose() {
-        if (!serverClosed && !closeNotified && snapshot != null && snapshot.open() && !snapshot.installId().isEmpty()) {
-            closeNotified = true;
-            LoungeNetworking.sendAction(LoungeAction.close(snapshot.installId()));
-        }
+        notifyCloseOnce();
         if (minecraft != null) {
             minecraft.gui.setScreen(parent);
+        }
+    }
+
+    @Override
+    public void removed() {
+        notifyCloseOnce();
+        super.removed();
+    }
+
+    /**
+     * Sends the UI-unsubscribe {@code CLOSE} at most once for this screen instance, whether the
+     * close arrives via {@link #onClose()} (ESC / close button) or only via {@link #removed()}
+     * (death screen, screen switch, forced close). Closing the screen never leaves/forfeits a
+     * confirmed match; server-initiated closes send nothing.
+     */
+    private void notifyCloseOnce() {
+        if (snapshot != null
+                && snapshot.open()
+                && !snapshot.installId().isEmpty()
+                && closeGuard.tryClaimCloseNotification()) {
+            LoungeNetworking.sendAction(
+                    LoungeAction.close(snapshot.installId(), closeGuard.generation()));
         }
     }
 
@@ -1791,6 +1879,7 @@ public final class FuguCardTableScreen extends Screen {
             case "TURN" -> "ターン";
             case "RIVER" -> "リバー";
             case "SHOWDOWN" -> "ショーダウン";
+            case "HAND_OVER" -> "ハンド終了（精算可）";
             case "FINISHED" -> "決着";
             default -> phase;
         };

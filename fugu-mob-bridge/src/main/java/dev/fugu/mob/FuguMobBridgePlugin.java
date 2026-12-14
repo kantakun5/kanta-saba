@@ -24,6 +24,8 @@ public final class FuguMobBridgePlugin extends JavaPlugin {
     private CrazyPackSpawner crazyPackSpawner;
     private CrazyMobSpawnListener crazyMobListener;
     private HealthNametagService healthNametags;
+    private RainbowMobHandler rainbowHandler;
+    private Runnable mapEventCleanup;
 
     @Override
     public void onEnable() {
@@ -44,7 +46,7 @@ public final class FuguMobBridgePlugin extends JavaPlugin {
                 .getPluginManager()
                 .registerEvents(new KomaBattleGuiListener(this, komaBattleManager, komaPendingStore), this);
 
-        RainbowMobHandler rainbowHandler = new RainbowMobHandler(bridgeConfig, this);
+        rainbowHandler = new RainbowMobHandler(bridgeConfig, this);
         rainbowMobListener =
                 new RainbowMobListener(
                         bridgeConfig,
@@ -99,6 +101,7 @@ public final class FuguMobBridgePlugin extends JavaPlugin {
                     .registerEvents(new HealthNametagListener(this, bridgeConfig, healthNametags), this);
             healthNametags.start();
         }
+        mapEventCleanup = registerMapEventProvider();
         getLogger()
                 .info(
                         "FuguMobBridge enabled (crazy chance="
@@ -116,6 +119,14 @@ public final class FuguMobBridgePlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (mapEventCleanup != null) {
+            try {
+                mapEventCleanup.run();
+            } catch (LinkageError | RuntimeException ignored) {
+            }
+            mapEventCleanup = null;
+        }
+        rainbowHandler = null;
         if (komaBattleManager != null) {
             komaBattleManager.shutdown();
             getServer()
@@ -147,6 +158,36 @@ public final class FuguMobBridgePlugin extends JavaPlugin {
             rainbowMobListener.shutdown();
         }
         crazyMobListener = null;
+    }
+
+    private Runnable registerMapEventProvider() {
+        if (getServer().getPluginManager().getPlugin("FuguCore") == null
+                || !isMapEventApiPresent()) {
+            getLogger()
+                    .info("FuguCore MapEventProvider not available; skipping mob/koma map events");
+            return null;
+        }
+        try {
+            return MobMapEventBridge.register(
+                    this, rainbowHandler, crazyPackTracker, komaBattleManager);
+        } catch (LinkageError ex) {
+            getLogger()
+                    .info(
+                            "FuguCore MapEventProvider linkage unavailable; skipping mob/koma map events");
+            return null;
+        }
+    }
+
+    private static boolean isMapEventApiPresent() {
+        try {
+            Class.forName(
+                    "dev.fugu.api.map.MapEventProvider",
+                    false,
+                    FuguMobBridgePlugin.class.getClassLoader());
+            return true;
+        } catch (ClassNotFoundException | LinkageError ex) {
+            return false;
+        }
     }
 
     public MobBridgeConfig bridgeConfig() {

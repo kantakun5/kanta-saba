@@ -71,6 +71,7 @@ public final class CoreHubPanelProvider implements HubPanelProvider {
     public static final String ACTION_SHARE_NOW = "share_now";
     public static final String ACTION_VIS_PUBLIC = "vis_public";
     public static final String ACTION_VIS_APPROX = "vis_approx";
+    public static final String ACTION_VIS_PARTY = "vis_party";
     public static final String ACTION_VIS_HIDDEN = "vis_hidden";
 
     // difficulty actions
@@ -914,7 +915,7 @@ public final class CoreHubPanelProvider implements HubPanelProvider {
                         new HubPanelView.Row(
                                 "TAB 可視性モード",
                                 modeLabel,
-                                "公開: 正確な座標 / だいたい: 100m単位 / 隠す: TAB非表示",
+                                "公開: 正確な座標 / だいたい: 100m単位 / パーティ限定: パーティのみ / 隠す: TAB非表示",
                                 visibilityTone(snap.visibility())));
 
         List<HubPanelView.Action> actions =
@@ -932,6 +933,13 @@ public final class CoreHubPanelProvider implements HubPanelProvider {
                                 ACTION_VIS_APPROX,
                                 "TAB: だいたい",
                                 snap.visibility() == CoordinateShareService.Visibility.APPROXIMATE
+                                        ? HubPanelView.STYLE_PRIMARY
+                                        : HubPanelView.STYLE_SECONDARY,
+                                snap.canChangeVisibility()),
+                        new HubPanelView.Action(
+                                ACTION_VIS_PARTY,
+                                "TAB: パーティ限定",
+                                snap.visibility() == CoordinateShareService.Visibility.PARTY
                                         ? HubPanelView.STYLE_PRIMARY
                                         : HubPanelView.STYLE_SECONDARY,
                                 snap.canChangeVisibility()),
@@ -973,6 +981,7 @@ public final class CoreHubPanelProvider implements HubPanelProvider {
                 switch (actionId) {
                     case ACTION_VIS_PUBLIC -> CoordinateShareService.Visibility.PUBLIC;
                     case ACTION_VIS_APPROX -> CoordinateShareService.Visibility.APPROXIMATE;
+                    case ACTION_VIS_PARTY -> CoordinateShareService.Visibility.PARTY;
                     case ACTION_VIS_HIDDEN -> CoordinateShareService.Visibility.HIDDEN;
                     default -> null;
                 };
@@ -1003,7 +1012,7 @@ public final class CoreHubPanelProvider implements HubPanelProvider {
             case PUBLIC -> "公開";
             case APPROXIMATE -> "だいたい";
             case HIDDEN -> "隠す";
-            case PARTY -> "パーティ";
+            case PARTY -> "パーティ限定";
         };
     }
 

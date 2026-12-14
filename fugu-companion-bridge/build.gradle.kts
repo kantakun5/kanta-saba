@@ -5,6 +5,7 @@ plugins {
 dependencies {
     api(project(":fugu-contracts"))
     api(project(":fugu-core-api"))
+    api(project(":fugu-map-core"))
     compileOnly(libs.paper.api)
 
     testImplementation(libs.junit.jupiter)

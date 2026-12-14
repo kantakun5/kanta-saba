@@ -130,6 +130,30 @@ public final class FuguClientBotMod implements ClientModInitializer {
                     (handler, client) -> runner.onDisconnect(client));
             return;
         }
+        if ("lounge-b228a-ui".equals(scenario)) {
+            LoungeB228aUiBotScenario runner =
+                    new LoungeB228aUiBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
+        if ("lounge-lifegame-ui".equals(scenario)) {
+            LoungeLifeGameUiBotScenario runner =
+                    new LoungeLifeGameUiBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
+        if ("lounge-lifegame-peer".equals(scenario)) {
+            LoungeLifeGamePeerBotScenario runner =
+                    new LoungeLifeGamePeerBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
         if ("jukebox-menu".equals(scenario)) {
             JukeboxMenuBotScenario runner = new JukeboxMenuBotScenario(scenario, outDir, host, port, user);
             ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
@@ -265,6 +289,13 @@ public final class FuguClientBotMod implements ClientModInitializer {
         if ("combat-b241".equals(scenario)) {
             CombatB241BotScenario runner =
                     new CombatB241BotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
+        if ("fugu-map-ui".equals(scenario)) {
+            MapUiBotScenario runner = new MapUiBotScenario(scenario, outDir, host, port, user);
             ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
             ClientPlayConnectionEvents.DISCONNECT.register(
                     (handler, client) -> runner.onDisconnect(client));

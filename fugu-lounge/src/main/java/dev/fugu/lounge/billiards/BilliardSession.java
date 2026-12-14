@@ -34,6 +34,10 @@ public final class BilliardSession {
     public static final double MIN_POWER = 0.15;
     public static final double MAX_POWER = 1.00;
     public static final int FINISH_RESET_TICKS = 100;
+    /** 45 seconds per shot in two-player matches ([G8-M43-08]). */
+    public static final long SHOT_TIMEOUT_MS = 45_000L;
+    /** Consecutive shot timeouts that lose the match. */
+    public static final int MAX_CONSECUTIVE_TIMEOUTS = 2;
 
     private final UUID matchId;
     private InstallationRecord installation;
@@ -70,6 +74,9 @@ public final class BilliardSession {
     private double previewCueX = BilliardPhysics.HEAD_SPOT_X;
     private double previewCueZ = 0.0;
     private boolean previewCueValid = true;
+
+    private long turnStartedMs = 0L;
+    private final int[] consecutiveTimeouts = new int[2];
 
     private UUID disconnectedPlayerUuid;
     private long disconnectDeadlineMs;
@@ -167,6 +174,9 @@ public final class BilliardSession {
         this.hasLastPlayerYaw = false;
         this.chargeTicks = 0;
         this.strokeTicksRemaining = 0;
+        this.turnStartedMs = 0L;
+        this.consecutiveTimeouts[0] = 0;
+        this.consecutiveTimeouts[1] = 0;
     }
 
     public void resetSoloRack(Random rng) {
@@ -411,7 +421,66 @@ public final class BilliardSession {
         return 0;
     }
 
+    // ---- Shot timeout tracking ([G8-M43-08], deterministic via caller-supplied clocks) ----
+
+    public void resetTurnClock(long nowMs) {
+        this.turnStartedMs = nowMs;
+    }
+
+    public long turnStartedMs() {
+        return turnStartedMs;
+    }
+
+    public boolean isTwoPlayer() {
+        return opponentUuid != null;
+    }
+
+    public boolean isTurnTimedOut(long nowMs) {
+        if (!isTwoPlayer() || turnStartedMs <= 0L) {
+            return false;
+        }
+        if (state != State.AIMING && state != State.CHARGING && state != State.BALL_IN_HAND) {
+            return false;
+        }
+        return nowMs - turnStartedMs >= SHOT_TIMEOUT_MS;
+    }
+
+    public int registerTimeout(UUID player) {
+        int idx = playerIndexOf(player);
+        if (idx < 0) {
+            return 0;
+        }
+        return ++consecutiveTimeouts[idx];
+    }
+
+    public int consecutiveTimeouts(UUID player) {
+        int idx = playerIndexOf(player);
+        return idx < 0 ? 0 : consecutiveTimeouts[idx];
+    }
+
+    public void resetConsecutiveTimeouts(UUID player) {
+        int idx = playerIndexOf(player);
+        if (idx >= 0) {
+            consecutiveTimeouts[idx] = 0;
+        }
+    }
+
+    private int playerIndexOf(UUID player) {
+        if (player == null) {
+            return -1;
+        }
+        if (player.equals(hostUuid)) {
+            return 0;
+        }
+        if (player.equals(opponentUuid)) {
+            return 1;
+        }
+        return -1;
+    }
+
     public void recordShotTaken(UUID shooter, boolean wasBreakShot) {
+        // A normal shot resets that player's consecutive-timeout count.
+        resetConsecutiveTimeouts(shooter);
         this.totalShotsTaken++;
         this.processedCollisionCount = 0;
         if (shooter != null) {

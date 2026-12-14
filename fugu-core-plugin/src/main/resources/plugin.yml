@@ -41,7 +41,7 @@ commands:
     permission: fugu.hud.use
   coords:
     description: Share coordinates / TAB visibility (I-020)
-    usage: /coords | /coords gui | /coords visibility <public|approximate|hidden>
+    usage: /coords | /coords gui | /coords visibility <public|approximate|party|hidden>
     permission: fugu.coords.share
   difficulty:
     description: Operating-day mob difficulty (I-063)

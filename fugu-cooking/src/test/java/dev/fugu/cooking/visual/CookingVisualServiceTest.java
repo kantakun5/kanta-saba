@@ -535,4 +535,56 @@ class CookingVisualServiceTest {
                     "remaining=" + service.visualCooldownRemainingMs(owner));
         }
     }
+
+    @Test
+    void setVesselRegroundsStoredVoxelsAcrossVesselsAndLeavesEmptyVoxelJsonEmpty() throws Exception {
+        CookingConfig cfg = CookingConfig.defaults();
+        MutableClock clock = new MutableClock(Instant.parse("2026-12-06T03:00:00Z"));
+        UUID owner = UUID.randomUUID();
+        try (CookingDatabase db = new CookingDatabase(temp.resolve("set-vessel-reground.db"));
+                CookingVisualAiClient client = clientWith(cfg, new AtomicBoolean(false), new AtomicInteger(), null)) {
+            CookingVisualService service = new CookingVisualService(cfg, db, client, clock);
+            seedRecipe(db, "ai:000000000777", owner, "Chef");
+
+            // Start on plate with low part (y=0.145, h=0.08 -> bottom=0.105).
+            String plateVoxel = CookingVisualAiClient.partsToJson(List.of(
+                    new CookingVisualAiClient.VoxelPart(
+                            "disc", 0.0, 0.145, 0.0, 0.30, 0.08, 0.30, 0.15, 0.0, 0.0, 0.0, 0.0, "#FFAA00", 255)));
+            long now = clock.millis();
+            CookingDatabase.DishVisualRow initial = new CookingDatabase.DishVisualRow(
+                    "ai:000000000777", "ai", owner.toString(), "Chef", "test", "ai:000000000777",
+                    new byte[] {1}, 24, 24, "plate", "#E6DFD3", "#B8AD9E", "", plateVoxel,
+                    1, 0, false, now, now);
+            assertTrue(db.commitAiVisualWithQuota(initial, owner, service.dayKey(), false, false, now));
+
+            // Switch plate -> ramen: bottom must lift to ramen foodFloorY (0.325), center=0.365.
+            var toRamen = service.setVessel(owner, false, "ai:000000000777", "ramen", null, null, null);
+            assertTrue(toRamen.ok(), toRamen.message());
+            assertEquals("ramen", toRamen.visual().vessel());
+            var ramenParsed = CookingVisualAiClient.parseVisualJson(
+                    "{\"vessel\":\"ramen\",\"parts\":" + toRamen.visual().voxelJson() + "}", false).orElseThrow();
+            double ramenBottom = ramenParsed.parts().get(0).y()
+                    - CookingVisualAiClient.partHalfExtentY(ramenParsed.parts().get(0));
+            assertEquals(VesselPreset.RAMEN.foodFloorY(), ramenBottom, 1e-4);
+
+            // Switch ramen -> plate: floating parts must land back to plate foodFloorY (0.105).
+            var toPlate = service.setVessel(owner, false, "ai:000000000777", "plate", null, null, null);
+            assertTrue(toPlate.ok(), toPlate.message());
+            assertEquals("plate", toPlate.visual().vessel());
+            var plateParsed = CookingVisualAiClient.parseVisualJson(
+                    "{\"vessel\":\"plate\",\"parts\":" + toPlate.visual().voxelJson() + "}", false).orElseThrow();
+            double plateBottom = plateParsed.parts().get(0).y()
+                    - CookingVisualAiClient.partHalfExtentY(plateParsed.parts().get(0));
+            assertEquals(VesselPreset.PLATE.foodFloorY(), plateBottom, 1e-4);
+
+            // Custom PNG-only visual (empty voxelJson) keeps voxelJson empty on setVessel.
+            var custom = service.registerCustomVisual(owner, "Chef", "pngOnly", checkerPng(), 16, 16, "plate");
+            assertTrue(custom.ok(), custom.message());
+            assertEquals("", custom.visual().voxelJson());
+            var customRamen = service.setVessel(owner, false, custom.visual().visualKey(), "ramen", null, null, null);
+            assertTrue(customRamen.ok(), customRamen.message());
+            assertEquals("ramen", customRamen.visual().vessel());
+            assertEquals("", customRamen.visual().voxelJson());
+        }
+    }
 }

@@ -67,4 +67,6 @@ include(
     "fugu-blockgen-worker",
     "fugu-map-core",
     "fugu-cooking",
+    "fugu-map",
+    "fugu-map-gateway",
 )

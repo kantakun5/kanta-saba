@@ -35,7 +35,7 @@ class FishingClientStateTest {
                         60L,
                         25_000L,
                         1,
-                        35,
+                        56,
                         1,
                         true,
                         false,

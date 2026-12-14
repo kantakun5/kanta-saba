@@ -25,6 +25,7 @@ dependencies {
 
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.paper.api)
+    testImplementation(files(File(artifactsDir, "PlaceholderAPI-2.12.3.jar")))
     testRuntimeOnly(libs.junit.platform.launcher)
     testCompileOnly(files(File(artifactsDir, "VaultUnlocked-2.20.2.jar")))
 }
@@ -41,6 +42,7 @@ tasks.jar {
         ":fugu-vault-bridge:jar",
         ":fugu-companion-bridge:jar",
         ":fugu-controller:jar",
+        ":fugu-map-core:jar",
     )
     from({
         configurations.runtimeClasspath.get()

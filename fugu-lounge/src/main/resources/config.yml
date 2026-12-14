@@ -8,6 +8,7 @@ prices:
   poker-table-coins: 20000
   roulette-table-coins: 20000
   blackjack-table-coins: 20000
+  life-game-table-coins: 20000
 
 placement-limits:
   billiards: 2
@@ -16,6 +17,10 @@ placement-limits:
   poker-table: 2
   roulette-table: 2
   blackjack-table: 2
+  life-game-table: 2
+
+lifegame:
+  public-purchase-enabled: false
 
 roulette:
   max-spin-wager-coins: 50000

@@ -27,6 +27,7 @@ tools/*.zip
 tools/*.tar.gz
 tools/*.exe
 tools/ffmpeg/
+tools/blender/
 .gradle-home/
 minecraft-jukebox-music/
 .run/

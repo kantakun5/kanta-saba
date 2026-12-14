@@ -64,6 +64,21 @@ public final class NaburaService {
         return spots.size();
     }
 
+    public List<NaburaSpot> activeSpots() {
+        pruneExpired(System.currentTimeMillis());
+        return List.copyOf(spots);
+    }
+
+    public double naburaRadiusBlocks() {
+        return config.naburaRadiusBlocks();
+    }
+
+    void addSpotForTest(NaburaSpot spot) {
+        if (spot != null) {
+            spots.add(spot);
+        }
+    }
+
     public boolean isInNabura(Location loc) {
         if (loc == null || loc.getWorld() == null) {
             return false;

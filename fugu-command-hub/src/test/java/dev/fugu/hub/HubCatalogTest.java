@@ -61,9 +61,9 @@ class HubCatalogTest {
     }
 
     @Test
-    void eightyEntriesAreCompleteAndCorrectlyCategorised() {
+    void eightyFiveEntriesAreCompleteAndCorrectlyCategorised() {
         List<HubCatalog.Entry> entries = HubCatalog.entries();
-        assertEquals(83, entries.size());
+        assertEquals(85, entries.size());
 
         Set<String> ids = new HashSet<>();
         for (HubCatalog.Entry entry : entries) {
@@ -97,10 +97,10 @@ class HubCatalogTest {
         assertEquals(6, HubCatalog.entriesIn("shop").size());
         assertEquals(8, HubCatalog.entriesIn("economy").size());
         assertEquals(9, HubCatalog.entriesIn("combat").size());
-        assertEquals(10, HubCatalog.entriesIn("adventure").size());
+        assertEquals(11, HubCatalog.entriesIn("adventure").size());
         assertEquals(7, HubCatalog.entriesIn("gear").size());
         assertEquals(6, HubCatalog.entriesIn("casino").size());
-        assertEquals(8, HubCatalog.entriesIn("social").size());
+        assertEquals(9, HubCatalog.entriesIn("social").size());
         assertEquals(3, HubCatalog.entriesIn("settings").size());
         assertEquals(20, HubCatalog.entriesIn("admin").size());
 
@@ -175,6 +175,7 @@ class HubCatalogTest {
                     "rtp",
                     "mirror",
                     "difficulty",
+                    "map",
                     "bag",
                     "craftlevel",
                     "deathkeep",
@@ -193,6 +194,7 @@ class HubCatalogTest {
                     "matome",
                     "coords gui",
                     "media status",
+                    "party",
                     "hud",
                     "hud layout",
                     "chatsound"
@@ -246,6 +248,47 @@ class HubCatalogTest {
         assertTrue(
                 HubCatalog.category("gear").orElseThrow().description().contains("料理"),
                 "gear description must mention cooking");
+    }
+
+    @Test
+    void fuguMapAndPartyEntriesMatchB242cContract() {
+        HubCatalog.Entry map = HubCatalog.byId("fugu_map").orElseThrow();
+        assertEquals("adventure", map.categoryId());
+        assertEquals("FILLED_MAP", map.material());
+        assertEquals("ITEM", map.iconKind());
+        assertEquals("minecraft:filled_map", map.icon());
+        assertEquals("全体マップ＆ナビ", map.title());
+        assertEquals("ミニマップ・ピン・死亡回収", map.summary());
+        assertEquals(
+                "全体マップを開いて現在地・個人ピン・パーティピン・死亡位置・イベントへの案内を確認できます（Mキーでも開閉）",
+                map.detail());
+        assertEquals("まっぷ ちず map なび ぴん しぼう", map.keywords());
+        assertEquals("map", map.command());
+        assertEquals("/map", map.commandHint());
+        assertEquals("FuguMap", map.plugin());
+        assertEquals("fugumap.use", map.permission());
+        assertFalse(map.keepOpen());
+        assertFalse(map.defaultPinned());
+        assertFalse(map.opOnly());
+
+        HubCatalog.Entry party = HubCatalog.byId("fugu_party").orElseThrow();
+        assertEquals("social", party.categoryId());
+        assertEquals("PLAYER_HEAD", party.material());
+        assertEquals("ITEM", party.iconKind());
+        assertEquals("minecraft:player_head", party.icon());
+        assertEquals("探索パーティ（8人）", party.title());
+        assertEquals("最大8人で位置共有・一時ピン", party.summary());
+        assertEquals(
+                "最大8人の探索パーティを作成・招待して位置や一時ピンを共有できます（レイド用4人パーティとは別管理）",
+                party.detail());
+        assertEquals("ぱーてぃ party ぐループ なかま いちきょうゆう", party.keywords());
+        assertEquals("party", party.command());
+        assertEquals("/party", party.commandHint());
+        assertEquals("FuguMap", party.plugin());
+        assertEquals("fugumap.use", party.permission());
+        assertTrue(party.keepOpen());
+        assertFalse(party.defaultPinned());
+        assertFalse(party.opOnly());
     }
 
     @Test
@@ -410,6 +453,7 @@ class HubCatalogTest {
                         "bottle_exp",
                         "slot_odds",
                         "jukebox_sync",
+                        "fugu_party",
                         "matome",
                         "coords_gui",
                         "media_status",
@@ -435,7 +479,7 @@ class HubCatalogTest {
                         "op_jukebox",
                         "op_soundboard",
                         "op_media");
-        assertEquals(47, expectedKeepOpen.size());
+        assertEquals(48, expectedKeepOpen.size());
         Set<String> actualKeepOpen =
                 HubCatalog.entries().stream()
                         .filter(HubCatalog.Entry::keepOpen)
@@ -533,7 +577,7 @@ class HubCatalogTest {
                         .filter(line -> line.startsWith("- "))
                         .map(line -> line.substring(2).trim())
                         .collect(Collectors.toSet());
-        assertEquals(29, softDepends.size(), "softdepend list changed: " + softDepends);
+        assertEquals(30, softDepends.size(), "softdepend list changed: " + softDepends);
         // B-142 regression guard: abolished legacy shop plugin/commands must never reappear.
         String legacyShopPlugin = "Fugu" + "Server" + "Shop";
         String legacyShopCmd = "server" + "shop";
@@ -584,7 +628,8 @@ class HubCatalogTest {
                     "BottledExp",
                     "GSit",
                     "Jobs",
-                    "FuguCooking"
+                    "FuguCooking",
+                    "FuguMap"
                 }) {
             assertTrue(yml.contains("- " + plugin), "missing softdepend " + plugin);
         }

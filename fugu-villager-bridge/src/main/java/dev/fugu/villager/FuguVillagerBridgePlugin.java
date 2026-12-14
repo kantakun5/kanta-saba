@@ -20,6 +20,8 @@ public final class FuguVillagerBridgePlugin extends JavaPlugin {
     private TraderHaggleService haggleService;
     private ShopCompanionBridge shopBridge;
     private DailyChallengeProgressService dailyProgress;
+    private TraderLocationStore locationStore;
+    private Runnable mapEventCleanup;
 
     @Override
     public void onEnable() {
@@ -40,7 +42,11 @@ public final class FuguVillagerBridgePlugin extends JavaPlugin {
         shopHubGui = new ShopHubGui(this);
         purchaseService = new VillagerPurchaseService(this);
         betterModel = new BetterModelHook(this);
-        traderSpawn = new TraderSpawnService(traders, traderKeys, betterModel);
+        locationStore =
+                new TraderLocationStore(
+                        getDataFolder().toPath().resolve("trader-locations.yml"), getLogger());
+        locationStore.load();
+        traderSpawn = new TraderSpawnService(traders, traderKeys, betterModel, locationStore);
         traderRestock = new TraderRestockService(this, traderKeys, traderSpawn, traders);
         traderDelivery = new TraderDeliveryService(this, traders);
         traderSell = new TraderSellService(this, traders);
@@ -59,9 +65,13 @@ public final class FuguVillagerBridgePlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new VillagerInteractListener(this), this);
         getServer().getPluginManager().registerEvents(new VillagerTradeGuiListener(this), this);
         getServer().getPluginManager().registerEvents(new TraderProtectionListener(traderKeys), this);
+        getServer()
+                .getPluginManager()
+                .registerEvents(new TraderLocationListener(traderKeys, locationStore), this);
         getServer().getPluginManager().registerEvents(traderRestock, this);
         getServer().getPluginManager().registerEvents(shopBridge, this);
         traderSpawn.reapplyAll();
+        mapEventCleanup = registerMapEventProvider();
         traderRestock.start();
         if (getCommand("fuguvillager") != null) {
             var cmd = new FuguVillagerCommand(this);
@@ -82,6 +92,16 @@ public final class FuguVillagerBridgePlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (mapEventCleanup != null) {
+            try {
+                mapEventCleanup.run();
+            } catch (LinkageError | RuntimeException ignored) {
+            }
+            mapEventCleanup = null;
+        }
+        if (locationStore != null) {
+            locationStore.flush();
+        }
         if (shopBridge != null) {
             shopBridge.stop();
         }
@@ -90,6 +110,35 @@ public final class FuguVillagerBridgePlugin extends JavaPlugin {
         }
         if (traderRestock != null) {
             traderRestock.stop();
+        }
+    }
+
+    private Runnable registerMapEventProvider() {
+        if (getServer().getPluginManager().getPlugin("FuguCore") == null
+                || !isMapEventApiPresent()) {
+            getLogger()
+                    .info("FuguCore MapEventProvider not available; skipping trader map events");
+            return null;
+        }
+        try {
+            return TraderMapEventBridge.register(this, locationStore, traders);
+        } catch (LinkageError ex) {
+            getLogger()
+                    .info(
+                            "FuguCore MapEventProvider linkage unavailable; skipping trader map events");
+            return null;
+        }
+    }
+
+    private static boolean isMapEventApiPresent() {
+        try {
+            Class.forName(
+                    "dev.fugu.api.map.MapEventProvider",
+                    false,
+                    FuguVillagerBridgePlugin.class.getClassLoader());
+            return true;
+        } catch (ClassNotFoundException | LinkageError ex) {
+            return false;
         }
     }
 
@@ -139,6 +188,10 @@ public final class FuguVillagerBridgePlugin extends JavaPlugin {
 
     public ShopCompanionBridge shopBridge() {
         return shopBridge;
+    }
+
+    public TraderLocationStore locationStore() {
+        return locationStore;
     }
 
     public DailyChallengeProgressService dailyProgress() {

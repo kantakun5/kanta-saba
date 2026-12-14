@@ -186,6 +186,7 @@ public final class FuguRpgPlugin extends JavaPlugin {
                                 + catchUpSettings.graceDays()
                                 + " mobCut="
                                 + (catchUpSettings.mobDamageReduction() ? "on" : "off"));
+        registerMapEventProvider();
     }
 
     @Override
@@ -198,6 +199,7 @@ public final class FuguRpgPlugin extends JavaPlugin {
             }
             hubPanelCleanup = null;
         }
+        unregisterMapEventProvider();
         if (huntPack != null) {
             huntPack.stop();
         }
@@ -311,6 +313,39 @@ public final class FuguRpgPlugin extends JavaPlugin {
             return true;
         } catch (ClassNotFoundException | LinkageError ex) {
             return false;
+        }
+    }
+
+    private dev.fugu.rpg.hunt.HuntMapEventProvider mapEventProvider;
+
+    private void registerMapEventProvider() {
+        if (getServer().getPluginManager().getPlugin("FuguCore") == null) {
+            return;
+        }
+        try {
+            Class.forName("dev.fugu.api.map.MapEventProvider", false, FuguRpgPlugin.class.getClassLoader());
+            mapEventProvider = new dev.fugu.rpg.hunt.HuntMapEventProvider(hunt);
+            getServer()
+                    .getServicesManager()
+                    .register(
+                            dev.fugu.api.map.MapEventProvider.class,
+                            mapEventProvider,
+                            this,
+                            org.bukkit.plugin.ServicePriority.Normal);
+        } catch (ClassNotFoundException | LinkageError ex) {
+            getLogger().info("FuguCore MapEventProvider unavailable; skipping hunt map events");
+        }
+    }
+
+    private void unregisterMapEventProvider() {
+        if (mapEventProvider != null) {
+            try {
+                getServer()
+                        .getServicesManager()
+                        .unregister(dev.fugu.api.map.MapEventProvider.class, mapEventProvider);
+            } catch (LinkageError ignored) {
+            }
+            mapEventProvider = null;
         }
     }
 }

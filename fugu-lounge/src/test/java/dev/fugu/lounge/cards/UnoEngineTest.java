@@ -207,4 +207,123 @@ class UnoEngineTest {
             assertEquals(0, engine.handSize(engine.winnerSeat()));
         }
     }
+
+    private static UnoEngine unoFixture(List<List<UnoCard>> hands, UnoCard top) {
+        List<SeatPlayer> seats = List.of(
+                SeatPlayer.bot("P0", BotDifficulty.NORMAL),
+                SeatPlayer.bot("P1", BotDifficulty.NORMAL),
+                SeatPlayer.bot("P2", BotDifficulty.NORMAL));
+        List<UnoCard> draw = List.of(
+                UnoCard.parse("U:Y1"), UnoCard.parse("U:Y2"), UnoCard.parse("U:Y3"), UnoCard.parse("U:Y4"));
+        return new UnoEngine(seats, UnoRulesConfig.DEFAULT, hands, draw, top, UnoColor.RED, new Random(1L));
+    }
+
+    private static int unoTotalCards(UnoEngine e) {
+        int total = e.drawPileSize() + e.discardPileSize();
+        for (int i = 0; i < 3; i++) {
+            total += e.handSize(i);
+        }
+        return total;
+    }
+
+    @Test
+    void forfeitReturnsCardsAndAdvancesTurnSafely() {
+        UnoEngine engine = unoFixture(List.of(
+                List.of(UnoCard.parse("U:R1"), UnoCard.parse("U:R2")),
+                List.of(UnoCard.parse("U:B1"), UnoCard.parse("U:B2"), UnoCard.parse("U:G3")),
+                List.of(UnoCard.parse("U:Y1"))), UnoCard.parse("U:R5"));
+        int before = unoTotalCards(engine);
+        int discardBefore = engine.discardPileSize();
+        int drawBefore = engine.drawPileSize();
+        assertEquals(0, engine.currentSeat());
+        assertTrue(engine.eliminateOrForfeitSeat(1));
+        assertTrue(engine.isSeatForfeited(1));
+        assertEquals(0, engine.handSize(1));
+        assertEquals(before, unoTotalCards(engine), "forfeited cards recycle into the discard pile bottom");
+        assertEquals(discardBefore + 3, engine.discardPileSize(), "hand returns to discard pile bottom");
+        assertEquals(drawBefore, engine.drawPileSize(), "draw pile untouched by the return");
+        assertEquals(0, engine.currentSeat(), "non-current forfeit keeps the turn");
+        assertTrue(engine.legalCardIndices(1).isEmpty());
+        assertThrows(IllegalStateException.class, () -> engine.playCard(1, 0));
+
+        // Current-seat forfeit advances to the next active seat (4-player fixture).
+        List<SeatPlayer> fourSeats = List.of(
+                SeatPlayer.bot("Q0", BotDifficulty.NORMAL),
+                SeatPlayer.bot("Q1", BotDifficulty.NORMAL),
+                SeatPlayer.bot("Q2", BotDifficulty.NORMAL),
+                SeatPlayer.bot("Q3", BotDifficulty.NORMAL));
+        UnoEngine four = new UnoEngine(fourSeats, UnoRulesConfig.DEFAULT, List.of(
+                List.of(UnoCard.parse("U:R1")),
+                List.of(UnoCard.parse("U:B1")),
+                List.of(UnoCard.parse("U:Y1")),
+                List.of(UnoCard.parse("U:G1"))),
+                List.of(UnoCard.parse("U:Y2")), UnoCard.parse("U:R5"), UnoColor.RED, new Random(1L));
+        assertTrue(four.eliminateOrForfeitSeat(0));
+        assertEquals(1, four.currentSeat());
+        assertTrue(four.eliminateOrForfeitSeat(1));
+        assertEquals(2, four.currentSeat());
+
+        // Down to one active seat -> that seat wins.
+        UnoEngine e2 = unoFixture(List.of(
+                List.of(UnoCard.parse("U:R1")),
+                List.of(UnoCard.parse("U:B1"), UnoCard.parse("U:B2")),
+                List.of(UnoCard.parse("U:Y1"), UnoCard.parse("U:Y2"))), UnoCard.parse("U:R5"));
+        assertTrue(e2.eliminateOrForfeitSeat(1));
+        assertFalse(e2.isFinished());
+        assertTrue(e2.eliminateOrForfeitSeat(2));
+        assertTrue(e2.isFinished());
+        assertEquals(0, e2.winnerSeat());
+    }
+
+    @Test
+    void forfeitDuringWildPickAndSwapPickAndZeroRotationExcludesSeat() {
+        // Wild colour pick in progress
+        UnoEngine wild = unoFixture(List.of(
+                List.of(UnoCard.parse("U:WWD"), UnoCard.parse("U:R2")),
+                List.of(UnoCard.parse("U:B1")),
+                List.of(UnoCard.parse("U:Y1"), UnoCard.parse("U:Y3"))), UnoCard.parse("U:R5"));
+        wild.playCard(0, 0);
+        assertEquals(Phase.PICK_WILD_COLOR, wild.phase());
+        assertTrue(wild.eliminateOrForfeitSeat(0));
+        assertEquals(Phase.PLAYING, wild.phase());
+        assertEquals(1, wild.currentSeat());
+
+        // Swap pick in progress: forfeited target rejected
+        UnoEngine swap = unoFixture(List.of(
+                List.of(UnoCard.parse("U:R7"), UnoCard.parse("U:R2")),
+                List.of(UnoCard.parse("U:B1")),
+                List.of(UnoCard.parse("U:Y1"), UnoCard.parse("U:Y3"))), UnoCard.parse("U:R5"));
+        swap.playCard(0, 0);
+        assertEquals(Phase.PICK_SWAP_TARGET, swap.phase());
+        assertTrue(swap.eliminateOrForfeitSeat(2));
+        assertThrows(IllegalArgumentException.class, () -> swap.pickSwapTarget(0, 2));
+        assertTrue(swap.eliminateOrForfeitSeat(0));
+        assertEquals(Phase.FINISHED, swap.phase(), "only seat1 remains active");
+        assertEquals(1, swap.winnerSeat());
+
+        // Zero rotation skips the forfeited seat entirely
+        UnoEngine zero = unoFixture(List.of(
+                List.of(UnoCard.parse("U:R0"), UnoCard.parse("U:R2")),
+                List.of(UnoCard.parse("U:B1"), UnoCard.parse("U:B2"), UnoCard.parse("U:B3")),
+                List.of(UnoCard.parse("U:Y1"))), UnoCard.parse("U:R5"));
+        assertTrue(zero.eliminateOrForfeitSeat(1));
+        zero.playCard(0, 0);
+        assertEquals(0, zero.handSize(1), "forfeited seat keeps empty hand through rotation");
+        assertEquals(1, zero.handSize(0), "hands rotate only among active seats");
+        assertEquals(1, zero.handSize(2));
+        assertFalse(zero.isSeatForfeited(0));
+    }
+
+    @Test
+    void reverseActsAsSkipWhenEffectivelyTwoPlayersRemain() {
+        UnoEngine engine = unoFixture(List.of(
+                List.of(UnoCard.parse("U:RRV"), UnoCard.parse("U:R2")),
+                List.of(UnoCard.parse("U:B1"), UnoCard.parse("U:B2")),
+                List.of(UnoCard.parse("U:Y1"))), UnoCard.parse("U:R5"));
+        assertTrue(engine.eliminateOrForfeitSeat(2));
+        assertEquals(1, engine.direction());
+        engine.playCard(0, 0); // REVERSE with only seats 0,1 active
+        assertEquals(1, engine.direction(), "direction must not flip with effectively 2 players");
+        assertEquals(0, engine.currentSeat(), "reverse acts as skip back to self in 2-player play");
+    }
 }

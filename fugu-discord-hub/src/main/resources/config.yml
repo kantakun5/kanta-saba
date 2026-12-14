@@ -20,6 +20,9 @@ emoji-max-frames: 32
 # Optional Discord Guild ID (17-20 digits) to pin custom emojis to a single server.
 # Blank = DiscordSRV main guild only (never scans other guilds). Invalid/missing pinned guild = empty (fail-closed).
 emoji-guild-id: ""
+# Optional Discord Guild ID (17-20 digits) for FuguIdentityLookupService guild membership checks.
+# Blank = DiscordSRV main guild only. Invalid/missing pinned guild = UNAVAILABLE (fail-closed).
+identity-guild-id: ""
 # Optional Discord TextChannel ID (17-20 digits) dedicated to server lifecycle & player event logs
 # (join, first-join, leave, death, advancement, startup/shutdown).
 # Blank = disabled (DiscordSRV default behavior). Invalid/missing channel = fail-closed (never falls back to chat channel).
@@ -57,3 +60,9 @@ discord-usernames: {}
 # Placeholder %fugudiscord_discordid% is always masked. Full ID requires this explicit opt-in.
 expose-discord-id: false
 allowlist-links: []
+# B-242e map web chat moderation. Paper bans and Discord timeouts always apply in addition;
+# these lists only add explicit mutes. UUIDs are Minecraft UUIDs, Discord IDs are 17-20 digit
+# snowflakes. Blank/invalid entries are ignored.
+map-chat:
+  muted-uuids: []
+  muted-discord-ids: []

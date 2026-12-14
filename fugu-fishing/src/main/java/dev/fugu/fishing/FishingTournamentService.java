@@ -97,6 +97,17 @@ public final class FishingTournamentService implements Listener {
 
     public record VoteOutcome(boolean accepted, boolean startedNow, String message, int votes, int needed) {}
 
+    public record ActiveTourneySnapshot(
+            String modeId,
+            String modeLabel,
+            String targetFishId,
+            String targetFishName,
+            long startedAtMs,
+            long endsAtMs,
+            int participantCount,
+            String topName,
+            String topScoreText) {}
+
     static final class ParticipantScore {
         final UUID playerId;
         String playerName;
@@ -387,6 +398,34 @@ public final class FishingTournamentService implements Listener {
         }
         Bukkit.broadcast(Component.text("§b[釣り大会] §f" + player.getName() + " が開催に投票しました (" + votes + "/" + needed + ")"));
         return new VoteOutcome(true, false, "釣り大会に投票しました (" + votes + "/" + needed + ")", votes, needed);
+    }
+
+    public synchronized TourneyStatus currentStatus() {
+        return statusFor(null);
+    }
+
+    public synchronized Optional<ActiveTourneySnapshot> activeTourneySnapshot() {
+        PureSession session = activeSession;
+        if (session == null) {
+            return Optional.empty();
+        }
+        List<LeaderboardEntry> board = session.leaderboard();
+        LeaderboardEntry top = board.isEmpty() ? null : board.get(0);
+        return Optional.of(
+                new ActiveTourneySnapshot(
+                        session.mode.name(),
+                        session.mode.jaLabel(),
+                        session.targetFishId,
+                        session.targetFishName,
+                        Math.max(0L, session.startedAtMs),
+                        Math.max(0L, session.endsAtMs),
+                        board.size(),
+                        top == null || top.playerName() == null ? "" : top.playerName(),
+                        top == null || top.scoreText() == null ? "" : top.scoreText()));
+    }
+
+    void setActiveSessionForTest(PureSession session) {
+        this.activeSession = session;
     }
 
     public synchronized TourneyStatus statusFor(UUID playerId) {

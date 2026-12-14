@@ -7,6 +7,7 @@ import dev.fugu.lounge.core.BilliardPhysics.BallState;
 import dev.fugu.lounge.core.BilliardPhysics.CollisionEvent;
 import dev.fugu.lounge.core.BilliardPhysics.ShotTelemetry;
 import dev.fugu.lounge.core.BilliardRules;
+import dev.fugu.lounge.LoungeParticipationRegistry;
 import dev.fugu.lounge.core.LoungeConfig;
 import dev.fugu.lounge.core.LoungeGeometry.Vec2;
 import dev.fugu.lounge.core.LoungeGeometry.Vec3;
@@ -47,6 +48,9 @@ import org.bukkit.util.Vector;
 public final class BilliardManager {
     private static final double INTERACT_MAX_DISTANCE = 4.5;
     private static final double AIM_MAX_DISTANCE = 5.5;
+    /** All throw/shot paths require the player within 8 m of the table centre ([G8-M43-02]). */
+    public static final double TABLE_MAX_DISTANCE_METERS = 8.0;
+    public static final String ADMIN_PERMISSION = "fugu.lounge.admin";
     private static final Particle.DustOptions GUIDE_WHITE_DUST =
             new Particle.DustOptions(Color.fromRGB(244, 244, 240), 0.32f);
     private static final Particle.DustOptions GUIDE_TARGET_DUST =
@@ -71,6 +75,7 @@ public final class BilliardManager {
     private final Map<UUID, Long> lastClickTick = new HashMap<>();
     private final List<BallState> idleRackBalls = BilliardPhysics.rackEightBall(new Random(182L)).balls();
 
+    private volatile LoungeParticipationRegistry participationRegistry;
     private volatile Predicate<UUID> externalMatchCheck = uuid -> false;
     private volatile boolean shuttingDown = false;
     private long tickCounter = 0L;
@@ -141,6 +146,127 @@ public final class BilliardManager {
         this.externalMatchCheck = check == null ? uuid -> false : check;
     }
 
+    /** Wires the single participation registry (Lane 0A); null-safe when unset. */
+    public void setParticipationRegistry(LoungeParticipationRegistry registry) {
+        this.participationRegistry = registry;
+    }
+
+    public LoungeParticipationRegistry participationRegistry() {
+        return participationRegistry;
+    }
+
+    /** Direct coordinate/power specification is admin + free-entry + solo only. */
+    public static boolean canUseDirectSpecification(boolean hasAdminPermission, long stakeMinor, boolean soloSession) {
+        return hasAdminPermission && stakeMinor == 0L && soloSession;
+    }
+
+    /** Same-world + within 8 m of the table centre (pure helper for tests). */
+    public static boolean isWithinTableRange(boolean sameWorld, double dx, double dy, double dz) {
+        if (!sameWorld) {
+            return false;
+        }
+        double max = TABLE_MAX_DISTANCE_METERS;
+        return dx * dx + dy * dy + dz * dz <= max * max;
+    }
+
+    private void registryReserveLobby(UUID playerId, String installId) {
+        LoungeParticipationRegistry reg = participationRegistry;
+        if (reg == null || playerId == null) {
+            return;
+        }
+        if (reg.reservationOf(playerId).isEmpty()) {
+            reg.tryReserveLobbySeat(playerId, LoungeParticipationRegistry.GameKind.BILLIARDS, installId,
+                    System.currentTimeMillis());
+        }
+    }
+
+    private void registryMarkLocking(UUID playerId, BilliardSession session) {
+        LoungeParticipationRegistry reg = participationRegistry;
+        if (reg == null || playerId == null || session == null) {
+            return;
+        }
+        registryReserveLobby(playerId, session.installId());
+        reg.markLockingHold(playerId, System.currentTimeMillis());
+    }
+
+    private void registryMarkActive(BilliardSession session) {
+        LoungeParticipationRegistry reg = participationRegistry;
+        if (reg == null || session == null) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        java.util.List<UUID> ids = new java.util.ArrayList<>();
+        ids.add(session.hostUuid());
+        if (session.opponentUuid() != null) {
+            ids.add(session.opponentUuid());
+        }
+        for (UUID id : ids) {
+            if (reg.reservationOf(id).isEmpty()) {
+                reg.tryReserve(id, LoungeParticipationRegistry.GameKind.BILLIARDS, session.installId(),
+                        session.matchId(), LoungeParticipationRegistry.State.ACTIVE_MATCH, now);
+            } else {
+                reg.markActiveMatch(id, session.matchId(), now);
+            }
+        }
+    }
+
+    private void registryMarkSettlement(BilliardSession session) {
+        LoungeParticipationRegistry reg = participationRegistry;
+        if (reg == null || session == null) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        reg.markSettlementPending(session.hostUuid(), now);
+        if (session.opponentUuid() != null) {
+            reg.markSettlementPending(session.opponentUuid(), now);
+        }
+    }
+
+    private void registryReleaseAll(BilliardSession session) {
+        LoungeParticipationRegistry reg = participationRegistry;
+        if (reg == null || session == null) {
+            return;
+        }
+        reg.release(session.hostUuid());
+        if (session.opponentUuid() != null) {
+            reg.release(session.opponentUuid());
+        }
+    }
+
+    private void registryReleaseChallenger(UUID challengerId, String installId) {
+        LoungeParticipationRegistry reg = participationRegistry;
+        if (reg == null || challengerId == null || installId == null) {
+            return;
+        }
+        reg.reservationOf(challengerId)
+                .filter(res -> res.gameKind() == LoungeParticipationRegistry.GameKind.BILLIARDS
+                        && installId.equals(res.installId()))
+                .ifPresent(res -> reg.release(challengerId, res.generation()));
+    }
+
+    private void registryRestoreHostLobbySeat(UUID hostId, BilliardSession session) {
+        LoungeParticipationRegistry reg = participationRegistry;
+        if (reg == null || hostId == null || session == null) {
+            return;
+        }
+        if (sessionsByInstall.get(session.installId()) != session || session.state() != State.LOBBY) {
+            return;
+        }
+        reg.reservationOf(hostId)
+                .filter(res -> res.gameKind() == LoungeParticipationRegistry.GameKind.BILLIARDS
+                        && session.installId().equals(res.installId())
+                        && res.state() == LoungeParticipationRegistry.State.LOCKING_HOLD)
+                .ifPresent(res -> reg.transition(hostId, res.generation(),
+                        LoungeParticipationRegistry.State.LOBBY_SEATED, System.currentTimeMillis()));
+    }
+
+    private void rollbackJoinLobbyReservations(BilliardSession session, UUID challengerId) {
+        if (session != null) {
+            registryRestoreHostLobbySeat(session.hostUuid(), session);
+            registryReleaseChallenger(challengerId, session.installId());
+        }
+    }
+
     public boolean isPlayerInMatch(UUID playerId) {
         if (playerId == null) {
             return false;
@@ -178,6 +304,8 @@ public final class BilliardManager {
         session.setAimAngleRad(BilliardSession.worldYawToTableAimRad(rec.facing(), player.getLocation().getYaw()));
         sessionsByInstall.put(rec.id(), session);
         playerToInstall.put(player.getUniqueId(), rec.id());
+        registryReserveLobby(player.getUniqueId(), rec.id());
+        registryMarkActive(session);
 
         BilliardTableVisuals visuals = ensureVisuals(rec);
         visuals.syncBalls(session.physics().balls(), List.of(), Map.of());
@@ -212,6 +340,7 @@ public final class BilliardManager {
                 rec, host.getUniqueId(), host.getName(), mode, stakeMinor, rng);
         sessionsByInstall.put(rec.id(), session);
         playerToInstall.put(host.getUniqueId(), rec.id());
+        registryReserveLobby(host.getUniqueId(), rec.id());
 
         BilliardTableVisuals visuals = ensureVisuals(rec);
         visuals.hideCue();
@@ -241,6 +370,7 @@ public final class BilliardManager {
             sendMsg(challenger, "§e[ビリヤード] ただいま賭け金を確認中です…");
             return;
         }
+        registryReserveLobby(challenger.getUniqueId(), installId);
 
         long stake = session.stakeMinor();
         if (stake <= 0L) {
@@ -253,15 +383,31 @@ public final class BilliardManager {
         String challengerName = challenger.getName();
         lockingChallengers.add(challengerId);
         session.setLockingInProgress(true);
+        registryMarkLocking(hostId, session);
+        registryMarkLocking(challengerId, session);
         BilliardTableVisuals visuals = visualsByInstall.get(installId);
         if (visuals != null) {
             visuals.setStatus(Component.text("賭け金ロック中…", NamedTextColor.YELLOW));
         }
 
-        escrow.lockBoth(session.matchId(), hostId, challengerId, stake, System.currentTimeMillis())
-                .whenComplete((result, err) -> {
+        java.util.concurrent.CompletableFuture<WagerEscrowCoordinator.LockResult> lockFuture;
+        try {
+            lockFuture = escrow.lockBoth(session.matchId(), hostId, challengerId, stake, System.currentTimeMillis());
+        } catch (RuntimeException ex) {
+            lockingChallengers.remove(challengerId);
+            session.setLockingInProgress(false);
+            rollbackJoinLobbyReservations(session, challengerId);
+            sendMsg(Bukkit.getPlayer(hostId), "§c[ビリヤード] 対戦開始できませんでした: 賭け金の仮押さえに失敗しました");
+            sendMsg(challenger, "§c[ビリヤード] 対戦開始できませんでした: 賭け金の仮押さえに失敗しました");
+            if (visuals != null) {
+                visuals.setStatus(statusComponent(session));
+            }
+            return;
+        }
+        lockFuture.whenComplete((result, err) -> {
                     if (shuttingDown || (plugin != null && !plugin.isEnabled())) {
                         lockingChallengers.remove(challengerId);
+                        rollbackJoinLobbyReservations(session, challengerId);
                         if (result != null && result.ok()) {
                             escrow.cancelAndReleaseBoth(session.matchId(), System.currentTimeMillis());
                         }
@@ -271,6 +417,7 @@ public final class BilliardManager {
                         lockingChallengers.remove(challengerId);
                         session.setLockingInProgress(false);
                         if (shuttingDown) {
+                            rollbackJoinLobbyReservations(session, challengerId);
                             if (result != null && result.ok()) {
                                 escrow.cancelAndReleaseBoth(session.matchId(), System.currentTimeMillis());
                             }
@@ -279,6 +426,7 @@ public final class BilliardManager {
                         boolean stillValid = sessionsByInstall.get(installId) == session
                                 && session.state() == State.LOBBY;
                         if (!stillValid) {
+                            rollbackJoinLobbyReservations(session, challengerId);
                             if (result != null && result.ok()) {
                                 escrow.cancelAndReleaseBoth(session.matchId(), System.currentTimeMillis());
                             }
@@ -286,6 +434,7 @@ public final class BilliardManager {
                         }
 
                         if (err != null || result == null || !result.ok()) {
+                            rollbackJoinLobbyReservations(session, challengerId);
                             String reason;
                             if (result != null && result.nsf()) {
                                 String who = hostId.equals(result.failedPlayer())
@@ -307,6 +456,7 @@ public final class BilliardManager {
                         Player hostOnline = Bukkit.getPlayer(hostId);
                         Player chalOnline = Bukkit.getPlayer(challengerId);
                         if (isPlayerInMatch(challengerId) || externalMatchCheck.test(challengerId)) {
+                            rollbackJoinLobbyReservations(session, challengerId);
                             escrow.cancelAndReleaseBoth(session.matchId(), System.currentTimeMillis());
                             sendMsg(hostOnline, "§c[ビリヤード] 相手が他のゲームに参加中のため賭け金を返金しました。");
                             sendMsg(chalOnline, "§c[ビリヤード] 他のゲームに参加中のため開始できません（賭け金は返金されました）。");
@@ -316,6 +466,7 @@ public final class BilliardManager {
                             return;
                         }
                         if (hostOnline == null || !hostOnline.isOnline() || chalOnline == null || !chalOnline.isOnline()) {
+                            rollbackJoinLobbyReservations(session, challengerId);
                             escrow.cancelAndReleaseBoth(session.matchId(), System.currentTimeMillis());
                             sendMsg(hostOnline, "§c[ビリヤード] 相手がオフラインになったため賭け金を返金しました。");
                             sendMsg(chalOnline, "§c[ビリヤード] ホストがオフラインになったため賭け金を返金しました。");
@@ -397,6 +548,17 @@ public final class BilliardManager {
     }
 
     public boolean shootFromCommand(Player player, int powerPercent, Double explicitYawDeg) {
+        return shootFromCommand(player, Integer.valueOf(powerPercent), explicitYawDeg);
+    }
+
+    /**
+     * Command shot entry point ([G8-M43-02]). Both arguments {@code null} means "confirm with
+     * the live gauge": AIMING starts charging, CHARGING fires at the oscillating gauge value.
+     * Any explicit power/yaw is a direct specification and is restricted to admin + free-entry
+     * solo practice sessions, so general players can never bypass the gauge with
+     * {@code /lounge shoot 100}.
+     */
+    public boolean shootFromCommand(Player player, Integer explicitPowerPercent, Double explicitYawDeg) {
         Objects.requireNonNull(player, "player");
         BilliardSession session = sessionForPlayer(player.getUniqueId()).orElse(null);
         if (session == null || !player.getUniqueId().equals(session.activePlayerUuid())) {
@@ -408,11 +570,47 @@ public final class BilliardManager {
         if (session.disconnectedPlayerUuid() != null) {
             return false;
         }
-        int clampedPct = Math.max(1, Math.min(100, powerPercent));
-        double power01 = Math.max(0.05, clampedPct / 100.0);
+        if (!isWithinDistance(player, session.installation(), TABLE_MAX_DISTANCE_METERS)) {
+            sendMsg(player, "§c[ビリヤード] テーブルから8m以内でしかショットできません。");
+            return false;
+        }
+        boolean directSpecification = explicitPowerPercent != null || explicitYawDeg != null;
+        if (directSpecification
+                && !canUseDirectSpecification(player.hasPermission(ADMIN_PERMISSION),
+                        session.stakeMinor(), session.opponentUuid() == null)) {
+            sendMsg(player, "§c[ビリヤード] 強さ・角度の直指定は管理者権限・非賭け・ソロ練習のみ利用できます。");
+            return false;
+        }
+        if (!directSpecification) {
+            // No explicit arguments: apply the current look yaw, then toggle the gauge.
+            session.setAimAngleRad(BilliardSession.worldYawToTableAimRad(
+                    session.installation().facing(), player.getLocation().getYaw()));
+            if (session.state() == State.AIMING) {
+                session.setState(State.CHARGING);
+                session.setChargeTicks(0);
+                player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, SoundCategory.PLAYERS, 0.45f, 1.25f);
+                sendActionBar(player, Component.text(
+                        "パワーゲージ開始！もう一度 /lounge shoot またはクリックでショット", NamedTextColor.GOLD));
+                return true;
+            }
+            double gaugePower01 = BilliardSession.oscillatePower01(session.chargeTicks());
+            return fireShot(session, player, gaugePower01);
+        }
+        // Authorized direct specification (admin + non-stake + solo practice only).
         if (explicitYawDeg != null) {
+            if (!Double.isFinite(explicitYawDeg)) {
+                sendMsg(player, "§c[ビリヤード] 角度は有限の数値で指定してください。");
+                return false;
+            }
             session.setAimAngleRad(BilliardSession.worldYawToTableAimRad(
                     session.installation().facing(), explicitYawDeg.floatValue()));
+        }
+        double power01;
+        if (explicitPowerPercent != null) {
+            int clampedPct = Math.max(1, Math.min(100, explicitPowerPercent.intValue()));
+            power01 = Math.max(0.05, clampedPct / 100.0);
+        } else {
+            power01 = BilliardSession.oscillatePower01(session.chargeTicks());
         }
         return fireShot(session, player, power01);
     }
@@ -424,6 +622,15 @@ public final class BilliardManager {
             return false;
         }
         if (session.state() != State.BALL_IN_HAND) {
+            return false;
+        }
+        if (!isWithinDistance(player, session.installation(), TABLE_MAX_DISTANCE_METERS)) {
+            sendMsg(player, "§c[ビリヤード] テーブルから8m以内でしか配置できません。");
+            return false;
+        }
+        if (!canUseDirectSpecification(player.hasPermission(ADMIN_PERMISSION),
+                session.stakeMinor(), session.opponentUuid() == null)) {
+            sendMsg(player, "§c[ビリヤード] 座標の直指定は管理者権限・非賭け・ソロ練習のみ利用できます。");
             return false;
         }
         return placeCueBall(session, player, localX, localZ);
@@ -453,6 +660,10 @@ public final class BilliardManager {
         }
         if (!player.getUniqueId().equals(session.activePlayerUuid())) {
             sendActionBar(player, Component.text("相手プレイヤーの手番です", NamedTextColor.GRAY));
+            return true;
+        }
+        if (!isWithinDistance(player, session.installation(), TABLE_MAX_DISTANCE_METERS)) {
+            sendActionBar(player, Component.text("テーブルから8m以内で操作してください", NamedTextColor.RED));
             return true;
         }
         markClickThisTick(player.getUniqueId());
@@ -489,6 +700,9 @@ public final class BilliardManager {
     public void handlePlayerQuit(UUID playerId) {
         if (playerId == null) {
             return;
+        }
+        if (participationRegistry != null) {
+            participationRegistry.handlePlayerQuit(playerId);
         }
         lastClickTick.remove(playerId);
         BilliardSession session = sessionForPlayer(playerId).orElse(null);
@@ -546,7 +760,11 @@ public final class BilliardManager {
 
     public void tick() {
         tickCounter++;
-        long nowMs = System.currentTimeMillis();
+        tick(System.currentTimeMillis());
+    }
+
+    /** Deterministic tick (tests drive shot timeouts with explicit clocks). */
+    public void tick(long nowMs) {
         List<BilliardSession> snapshot = new ArrayList<>(sessionsByInstall.values());
         for (BilliardSession session : snapshot) {
             tickSession(session, nowMs);
@@ -555,6 +773,26 @@ public final class BilliardManager {
 
     public void shutdown() {
         shuttingDown = true;
+        // Safe shutdown: visuals/tasks only. Active/settled escrow is never
+        // cancelled here; only lobby-seated reservations are released.
+        if (participationRegistry != null) {
+            for (BilliardSession session : new ArrayList<>(sessionsByInstall.values())) {
+                if (session.state() != State.LOBBY) {
+                    continue;
+                }
+                java.util.List<UUID> ids = new java.util.ArrayList<>();
+                ids.add(session.hostUuid());
+                if (session.opponentUuid() != null) {
+                    ids.add(session.opponentUuid());
+                }
+                for (UUID id : ids) {
+                    var res = participationRegistry.reservationOf(id);
+                    if (res.isPresent() && res.get().state() == LoungeParticipationRegistry.State.LOBBY_SEATED) {
+                        participationRegistry.release(id, res.get().generation());
+                    }
+                }
+            }
+        }
         for (BilliardSession session : new ArrayList<>(sessionsByInstall.values())) {
             cleanupSessionMappings(session);
         }
@@ -562,10 +800,6 @@ public final class BilliardManager {
         playerToInstall.clear();
         lockingChallengers.clear();
         lastClickTick.clear();
-        try {
-            escrow.cancelAllActive(System.currentTimeMillis()).get(5L, TimeUnit.SECONDS);
-        } catch (Exception ignored) {
-        }
         for (BilliardTableVisuals visuals : new ArrayList<>(visualsByInstall.values())) {
             visuals.despawn();
         }
@@ -599,6 +833,14 @@ public final class BilliardManager {
             return;
         }
 
+        if (session.isTwoPlayer() && session.turnStartedMs() <= 0L) {
+            session.resetTurnClock(nowMs);
+        }
+        if (session.isTurnTimedOut(nowMs)) {
+            handleShotTimeout(session, visuals, nowMs);
+            return;
+        }
+
         switch (session.state()) {
             case LOBBY -> {
                 if (visuals != null && age % 20 == 0) {
@@ -611,6 +853,39 @@ public final class BilliardManager {
             case SIMULATING -> tickSimulating(session, visuals, nowMs);
             case FINISHED -> tickFinished(session, visuals, age);
         }
+    }
+
+    private void handleShotTimeout(BilliardSession session, BilliardTableVisuals visuals, long nowMs) {
+        UUID active = session.activePlayerUuid();
+        UUID other = session.otherPlayer(active);
+        int count = session.registerTimeout(active);
+        session.setChargeTicks(0);
+        if (count >= BilliardSession.MAX_CONSECUTIVE_TIMEOUTS && other != null) {
+            finishMatch(session, other,
+                    session.nameFor(active) + " の2連続タイムアウトにより敗北", true);
+            return;
+        }
+        // Foul: opponent gets ball-in-hand and the turn passes (empty telemetry
+        // is a foul/no-hit shot in every mode).
+        if (session.rules() != null) {
+            session.rules().evaluateShot(ShotTelemetry.empty(), session.physics().balls());
+        }
+        if (session.rules() != null && session.rules().isFinished()) {
+            finishMatch(session, session.rules().winner(), session.rules().endReason(), false);
+            return;
+        }
+        boolean ballInHand = session.rules() != null && session.rules().isBallInHand();
+        session.setState(ballInHand ? State.BALL_IN_HAND : State.AIMING);
+        session.resetPlayerYawTracking();
+        session.resetTurnClock(nowMs);
+        if (visuals != null) {
+            if (ballInHand) {
+                visuals.hideCue();
+            }
+            visuals.setStatus(statusComponent(session));
+        }
+        broadcastToMatch(session, "§e[ビリヤード] §f" + session.nameFor(active)
+                + " の45秒タイムアウト（ファウル）→ " + (ballInHand ? "フリーボール" : "手番交代"));
     }
 
     private void tickAiming(BilliardSession session, BilliardTableVisuals visuals, int age) {
@@ -741,6 +1016,7 @@ public final class BilliardManager {
         }
 
         if (rules.isBallInHand()) {
+            session.resetTurnClock(nowMs);
             session.setState(State.BALL_IN_HAND);
             session.setPreviewCue(BilliardPhysics.HEAD_SPOT_X, 0.0,
                     phys.isCuePlacementValid(BilliardPhysics.HEAD_SPOT_X, 0.0, rules.isKitchenOnly()));
@@ -754,6 +1030,7 @@ public final class BilliardManager {
         }
 
         session.setState(State.AIMING);
+        session.resetTurnClock(nowMs);
         session.resetPlayerYawTracking();
         Player nextPlayer = Bukkit.getPlayer(rules.activePlayer());
         if (nextPlayer != null && nextPlayer.isOnline()) {
@@ -783,6 +1060,8 @@ public final class BilliardManager {
 
     private void startTwoPlayerMatch(BilliardSession session, Player challenger) {
         session.startTwoPlayer(challenger.getUniqueId(), challenger.getName(), rng);
+        session.resetTurnClock(System.currentTimeMillis());
+        registryMarkActive(session);
         playerToInstall.put(challenger.getUniqueId(), session.installId());
 
         Player host = Bukkit.getPlayer(session.hostUuid());
@@ -852,6 +1131,7 @@ public final class BilliardManager {
             session.rules().clearBallInHand();
         }
         session.setState(State.AIMING);
+        session.resetTurnClock(System.currentTimeMillis());
         session.resetPlayerYawTracking();
         session.setAimAngleRad(BilliardSession.worldYawToTableAimRad(
                 session.installation().facing(), player.getLocation().getYaw()));
@@ -902,6 +1182,7 @@ public final class BilliardManager {
         session.setState(State.FINISHED);
         session.setFinishCountdownTicks(BilliardSession.FINISH_RESET_TICKS);
         session.clearDisconnectedPlayer();
+        registryMarkSettlement(session);
         cleanupPlayerMappingsOnly(session);
 
         BilliardTableVisuals visuals = visualsByInstall.get(session.installId());
@@ -932,14 +1213,18 @@ public final class BilliardManager {
             boolean nineWin = session.mode() == BilliardRules.Mode.NINE_BALL;
             boolean runout = !byForfeit && session.isRunoutWin(winnerUuid);
             long stake = session.isWagerLocked() ? session.stakeMinor() : 0L;
-            try {
-                db.recordBilliardsGame(
-                        winnerUuid, session.nameFor(winnerUuid), true, eightWin, nineWin, runout, stake, nowMs);
-                db.recordBilliardsGame(
-                        loserUuid, session.nameFor(loserUuid), false, false, false, false, -stake, nowMs);
-            } catch (IOException ex) {
-                plugin.getLogger().warning("Failed to record billiards stats: " + ex.getMessage());
-            }
+            String winnerName = session.nameFor(winnerUuid);
+            String loserName = session.nameFor(loserUuid);
+            db.runAsync(() -> {
+                try {
+                    db.recordBilliardsGame(winnerUuid, winnerName, true, eightWin, nineWin, runout, stake, nowMs);
+                    db.recordBilliardsGame(loserUuid, loserName, false, false, false, false, -stake, nowMs);
+                } catch (IOException ex) {
+                    if (plugin != null && plugin.isEnabled()) {
+                        plugin.getLogger().warning("Failed to record billiards stats: " + ex.getMessage());
+                    }
+                }
+            });
         }
 
         String winnerLabel = winnerUuid != null ? session.nameFor(winnerUuid) : "完了";
@@ -970,6 +1255,7 @@ public final class BilliardManager {
     }
 
     private void cleanupAndResetToIdle(BilliardSession session) {
+        registryReleaseAll(session);
         cleanupSessionMappings(session);
         BilliardTableVisuals visuals = visualsByInstall.get(session.installId());
         if (visuals != null) {

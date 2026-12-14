@@ -11,6 +11,7 @@ import dev.fugu.lounge.cards.CardModels.UnoColor;
 import dev.fugu.lounge.cards.DaifugoEngine.DaifugoRulesConfig;
 import dev.fugu.lounge.cards.TexasHoldemEngine.HoldemConfig;
 import dev.fugu.lounge.cards.UnoEngine.UnoRulesConfig;
+import dev.fugu.lounge.LoungeParticipationRegistry;
 import dev.fugu.lounge.core.LoungeConfig;
 import dev.fugu.lounge.core.LoungeType;
 import dev.fugu.lounge.db.LoungeDatabase;
@@ -61,6 +62,7 @@ public final class CardGameManager {
     private final Map<UUID, String> playerToInstall = new HashMap<>();
     private final Set<UUID> lockingPlayers = ConcurrentHashMap.newKeySet();
 
+    private volatile LoungeParticipationRegistry participationRegistry;
     private volatile Predicate<UUID> externalMatchCheck = uuid -> false;
     private volatile BiConsumer<UUID, String> snapshotListener = (uuid, installId) -> {};
     private volatile boolean hasSnapshotListener = false;
@@ -182,6 +184,150 @@ public final class CardGameManager {
 
     public void setExternalMatchCheck(Predicate<UUID> check) {
         this.externalMatchCheck = check == null ? uuid -> false : check;
+    }
+
+    /** Wires the single participation registry (Lane 0A); null-safe when unset. */
+    public void setParticipationRegistry(LoungeParticipationRegistry registry) {
+        this.participationRegistry = registry;
+    }
+
+    public LoungeParticipationRegistry participationRegistry() {
+        return participationRegistry;
+    }
+
+    private LoungeParticipationRegistry.GameKind registryKind(CardGameSession session) {
+        return session != null && session.gameType().isPokerTable()
+                ? LoungeParticipationRegistry.GameKind.POKER
+                : LoungeParticipationRegistry.GameKind.CARDS;
+    }
+
+    private void registryReserveLobby(UUID playerId, CardGameSession session) {
+        LoungeParticipationRegistry reg = participationRegistry;
+        if (reg == null || playerId == null || session == null) {
+            return;
+        }
+        if (reg.reservationOf(playerId).isEmpty()) {
+            reg.tryReserveLobbySeat(playerId, registryKind(session), session.installId(),
+                    System.currentTimeMillis());
+        }
+    }
+
+    /**
+     * True when the player's current reservation belongs to this session's
+     * table (installId match, and matchId match whenever the reservation
+     * carries one). All registry transitions/releases are gated on this so a
+     * player who already moved to another table is never polluted or deleted.
+     */
+    private boolean registryMatches(UUID playerId, CardGameSession session) {
+        LoungeParticipationRegistry reg = participationRegistry;
+        if (reg == null || playerId == null || session == null) {
+            return false;
+        }
+        var res = reg.reservationOf(playerId);
+        if (res.isEmpty()) {
+            return false;
+        }
+        var r = res.get();
+        if (!session.installId().equals(r.installId())) {
+            return false;
+        }
+        return r.matchId() == null || r.matchId().equals(session.matchId());
+    }
+
+    private void registryMarkLocking(UUID playerId, CardGameSession session) {
+        LoungeParticipationRegistry reg = participationRegistry;
+        if (reg == null || playerId == null) {
+            return;
+        }
+        registryReserveLobby(playerId, session);
+        if (registryMatches(playerId, session)) {
+            reg.markLockingHold(playerId, System.currentTimeMillis());
+        }
+    }
+
+    private void registryMarkActive(CardGameSession session) {
+        LoungeParticipationRegistry reg = participationRegistry;
+        if (reg == null || session == null) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        for (UUID id : session.humanPlayerIds()) {
+            if (reg.reservationOf(id).isEmpty()) {
+                reg.tryReserve(id, registryKind(session), session.installId(), session.matchId(),
+                        LoungeParticipationRegistry.State.ACTIVE_MATCH, now);
+            } else if (registryMatches(id, session)) {
+                reg.markActiveMatch(id, session.matchId(), now);
+            }
+        }
+    }
+
+    private void registryMarkSettlement(CardGameSession session) {
+        LoungeParticipationRegistry reg = participationRegistry;
+        if (reg == null || session == null) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        for (UUID id : session.humanPlayerIds()) {
+            int seat = session.seatIndexOf(id);
+            if (seat >= 0 && session.isForfeited(seat)) {
+                continue; // departed seats are settled out; never touch their (possibly new) reservation
+            }
+            if (registryMatches(id, session)) {
+                reg.markSettlementPending(id, now);
+            }
+        }
+    }
+
+    private void registryReleaseHuman(UUID playerId, CardGameSession session) {
+        LoungeParticipationRegistry reg = participationRegistry;
+        if (reg == null || playerId == null || session == null) {
+            return;
+        }
+        var res = reg.reservationOf(playerId);
+        if (res.isPresent() && registryMatches(playerId, session)) {
+            reg.release(playerId, res.get().generation());
+        }
+    }
+
+    private void registryReleaseAll(CardGameSession session) {
+        if (session == null) {
+            return;
+        }
+        for (UUID id : session.humanPlayerIds()) {
+            registryReleaseHuman(id, session);
+        }
+    }
+
+    /** Returns LOCKING_HOLD reservations of this session's lobby members to LOBBY_SEATED. */
+    private void registryRestoreLobbySeated(CardGameSession session) {
+        LoungeParticipationRegistry reg = participationRegistry;
+        if (reg == null || session == null) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        for (UUID id : session.humanPlayerIds()) {
+            var res = reg.reservationOf(id);
+            if (res.isPresent() && registryMatches(id, session)
+                    && res.get().state() == LoungeParticipationRegistry.State.LOCKING_HOLD) {
+                reg.transition(id, LoungeParticipationRegistry.State.LOBBY_SEATED, now);
+            }
+        }
+    }
+
+    /** Reconnect within the grace period: restore this table's reservation state. */
+    private void registryRestoreOnRejoin(UUID playerId, CardGameSession session) {
+        LoungeParticipationRegistry reg = participationRegistry;
+        if (reg == null || playerId == null || session == null || !registryMatches(playerId, session)) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (session.state() == State.PLAYING) {
+            reg.markActiveMatch(playerId, session.matchId(), now);
+        } else if (session.isLockingInProgress()) {
+            reg.markLockingHold(playerId, now);
+        } else {
+            reg.transition(playerId, LoungeParticipationRegistry.State.LOBBY_SEATED, now);
+        }
     }
 
     /**
@@ -321,6 +467,7 @@ public final class CardGameManager {
         session.setHoldemConfig(holdemConfig);
         sessionsByInstall.put(rec.id(), session);
         playerToInstall.put(hostId, rec.id());
+        registryReserveLobby(hostId, session);
         ensureVisualsSpawned(rec);
         updateVisualsAndSnapshots(session);
 
@@ -362,6 +509,7 @@ public final class CardGameManager {
             return false;
         }
         playerToInstall.put(playerId, installId);
+        registryReserveLobby(playerId, session);
         notifyHumans(session, "§b[カード] §f" + (playerName == null ? "Player" : playerName) + " が参加しました ("
                 + session.seatCount() + "/" + session.maxSeats() + "人)。");
         updateVisualsAndSnapshots(session);
@@ -486,6 +634,7 @@ public final class CardGameManager {
         session.fillMissingSeatsWithBots(desiredTotal);
         sessionsByInstall.put(rec.id(), session);
         playerToInstall.put(playerId, rec.id());
+        registryReserveLobby(playerId, session);
         ensureVisualsSpawned(rec);
         startSessionMatchNow(session);
         return true;
@@ -517,6 +666,7 @@ public final class CardGameManager {
             } else {
                 session.removeHumanSeat(playerId);
                 playerToInstall.remove(playerId, session.installId());
+                registryReleaseHuman(playerId, session);
                 sendMsg(onlinePlayer(playerId), "§e[カード] ロビーから退出しました。");
                 notifySnapshot(playerId, session.installId());
                 updateVisualsAndSnapshots(session);
@@ -838,6 +988,57 @@ public final class CardGameManager {
         return true;
     }
 
+    public boolean cashOutPokerSeat(Player player) {
+        return player != null && cashOutPokerSeat(player.getUniqueId());
+    }
+
+    /**
+     * Personal poker cash-out during HAND_OVER ([G8-M43-06]). The seat's
+     * proportional share of the remaining pool is fixed forever; the seat
+     * leaves the table (no blinds/dealing/pots) and receives no snapshots.
+     */
+    public boolean cashOutPokerSeat(UUID playerId) {
+        CardGameSession session = activePlayingSession(playerId);
+        if (session == null || session.gameType() != CardGameType.TEXAS_HOLDEM) {
+            return false;
+        }
+        TexasHoldemEngine eng = session.holdemEngine();
+        if (eng == null || eng.phase() != TexasHoldemEngine.Phase.HAND_OVER) {
+            sendMsg(onlinePlayer(playerId), "§c[ポーカー] キャッシュアウトはハンド終了時（HAND_OVER）のみ可能です。");
+            return false;
+        }
+        int seat = session.seatIndexOf(playerId);
+        if (seat < 0 || session.isForfeited(seat)) {
+            return false;
+        }
+        long share;
+        try {
+            share = session.cashOutPokerSeat(seat);
+        } catch (RuntimeException ex) {
+            sendMsg(onlinePlayer(playerId), "§c[ポーカー] " + ex.getMessage());
+            return false;
+        }
+        session.recordPokerHandOutcomeIfNeeded();
+        // The cashed-out seat is already marked forfeited, so notifyHumans
+        // (active seats only) would never reach this player - notify directly.
+        sendMsg(onlinePlayer(playerId), "§a[ポーカー] キャッシュアウトしました（確定 " + share + " minor）。");
+        playerToInstall.remove(playerId, session.installId());
+        registryReleaseHuman(playerId, session);
+        notifySnapshot(playerId, session.installId());
+        if (eng.isMatchFinished()) {
+            finishMatch(session, -1, eng.lastEvent());
+        } else if (session.activeNonForfeitedHumans().isEmpty()) {
+            // Last human left (e.g. solo vs AI bots): finish now instead of
+            // letting bot-only play soft-lock the table in PLAYING forever.
+            finishMatch(session, -1, "全員のキャッシュアウトにより終了");
+        } else {
+            notifyHumans(session, "§e[ポーカー] " + session.seats().get(seat).name()
+                    + " がキャッシュアウトしました（確定 " + share + " minor）。");
+            updateVisualsAndSnapshots(session);
+        }
+        return true;
+    }
+
     // ---- Interaction, Quit, Join, Tick & Shutdown ----
 
     public boolean handleInteractEntity(Player player, String installId, boolean leftClick) {
@@ -874,6 +1075,9 @@ public final class CardGameManager {
         if (playerId == null) {
             return;
         }
+        if (participationRegistry != null) {
+            participationRegistry.handlePlayerQuit(playerId);
+        }
         CardGameSession session = sessionForPlayer(playerId).orElse(null);
         if (session == null) {
             return;
@@ -904,6 +1108,12 @@ public final class CardGameManager {
         long deadlineMs = System.currentTimeMillis() + config.reconnectGraceSeconds() * 1000L;
         session.markDisconnected(playerId, deadlineMs);
         if (session.allHumansDisconnected()) {
+            if (session.hasPokerCashOuts()) {
+                // Fixed personal cash-outs survive: settle the remaining pool
+                // instead of refunding every stake uniformly.
+                finishMatch(session, -1, "全員の切断により終了（キャッシュアウト確定分を保全）");
+                return;
+            }
             if (session.isWagerLocked() && session.stakeMinor() > 0L && session.markEscrowSettled()) {
                 escrow.cancelAndReleaseGroup(session.matchId(), System.currentTimeMillis());
             }
@@ -932,6 +1142,7 @@ public final class CardGameManager {
         }
         if (session.isDisconnected(playerId)) {
             session.clearDisconnected(playerId);
+            registryRestoreOnRejoin(playerId, session);
             int seat = session.seatIndexOf(playerId);
             String name = seat >= 0 ? session.seats().get(seat).name() : "Player";
             notifyHumans(session, "§a[カード] " + name + " が復帰しました！");
@@ -970,6 +1181,7 @@ public final class CardGameManager {
 
             if (session.gameType() == CardGameType.SPEED && session.speedEngine() != null) {
                 String beforeEv = session.speedEngine().lastEvent();
+                session.speedEngine().tickTimers(nowMs);
                 session.speedEngine().tickBot(rng, nowMs);
                 if (session.isEngineFinished()) {
                     finishMatch(session, -1, session.speedEngine().lastEvent());
@@ -1013,10 +1225,22 @@ public final class CardGameManager {
 
     public void shutdown() {
         shuttingDown = true;
-        long nowMs = System.currentTimeMillis();
-        for (CardGameSession session : new ArrayList<>(sessionsByInstall.values())) {
-            if (session.isWagerLocked() && session.stakeMinor() > 0L && session.markEscrowSettled()) {
-                escrow.cancelAndReleaseGroup(session.matchId(), nowMs);
+        // Safe shutdown: visuals/tasks only. Settled or in-flight escrow is
+        // never cancelled/refunded here; only lobby-seated reservations are
+        // released (unsettled lobby cleanup).
+        if (participationRegistry != null) {
+            long nowMs = System.currentTimeMillis();
+            for (CardGameSession session : new ArrayList<>(sessionsByInstall.values())) {
+                if (session.state() != State.LOBBY) {
+                    continue;
+                }
+                for (UUID id : session.humanPlayerIds()) {
+                    var res = participationRegistry.reservationOf(id);
+                    if (res.isPresent() && registryMatches(id, session)
+                            && res.get().state() == LoungeParticipationRegistry.State.LOBBY_SEATED) {
+                        participationRegistry.release(id, res.get().generation());
+                    }
+                }
             }
         }
         sessionsByInstall.clear();
@@ -1354,6 +1578,9 @@ public final class CardGameManager {
         }
         session.setLockingInProgress(true);
         lockingPlayers.addAll(humans);
+        for (UUID id : humans) {
+            registryMarkLocking(id, session);
+        }
         setVisualStatus(session.installId(), session.gameType().isPokerTable(),
                 Component.text("賭け金ロック中…", NamedTextColor.YELLOW));
 
@@ -1426,6 +1653,7 @@ public final class CardGameManager {
                 session.clearDisconnected(id);
                 session.removeHumanSeat(id);
                 playerToInstall.remove(id, session.installId());
+                registryReleaseHuman(id, session);
                 removedAny = true;
             }
         }
@@ -1437,6 +1665,8 @@ public final class CardGameManager {
         if (removedAny) {
             notifyHumans(session, "§c[カード] 切断した参加者をロビーから除外し、賭け金を返金しました。");
         }
+        // Lobby continues: remaining members return from LOCKING_HOLD to LOBBY_SEATED.
+        registryRestoreLobbySeated(session);
         updateVisualsAndSnapshots(session);
         return removedAny;
     }
@@ -1444,6 +1674,7 @@ public final class CardGameManager {
     private void startSessionMatchNow(CardGameSession session) {
         long nowMs = System.currentTimeMillis();
         session.startEngines(rng, nowMs);
+        registryMarkActive(session);
         updateVisualsAndSnapshots(session);
         notifyHumans(session, "§a[カード] §f" + session.gameType().displayNameJp() + " を開始しました！");
         if (!hasSnapshotListener) {
@@ -1486,6 +1717,7 @@ public final class CardGameManager {
     private void handleSeatDeparture(CardGameSession session, int seat, String reasonLabel) {
         UUID departedId = session.seats().get(seat).id();
         session.markForfeited(seat);
+        registryReleaseHuman(departedId, session);
         playerToInstall.remove(departedId, session.installId());
         notifySnapshot(departedId, session.installId());
 
@@ -1519,6 +1751,22 @@ public final class CardGameManager {
             return;
         }
 
+        // [G8-M43-07] In 3+ seat matches, truly eliminate the seat inside the
+        // engine (no ghost seat in turn order, swaps, or rankings).
+        if (session.seatCount() >= 3) {
+            boolean eliminated = switch (session.gameType()) {
+                case UNO -> session.unoEngine() != null && session.unoEngine().eliminateOrForfeitSeat(seat);
+                case OLD_MAID -> session.oldMaidEngine() != null && session.oldMaidEngine().eliminateOrForfeitSeat(seat);
+                case DAIFUGO -> session.daifugoEngine() != null && session.daifugoEngine().eliminateOrForfeitSeat(seat);
+                case SEVENS -> session.sevensEngine() != null && session.sevensEngine().eliminateOrForfeitSeat(seat);
+                default -> false;
+            };
+            if (eliminated && session.isEngineFinished()) {
+                finishMatch(session, -1, session.lastEvent());
+                return;
+            }
+        }
+
         List<UUID> remainingHumans = session.activeNonForfeitedHumans();
         if (!session.hasBots() && remainingHumans.size() == 1) {
             int survivorSeat = session.seatIndexOf(remainingHumans.get(0));
@@ -1526,6 +1774,10 @@ public final class CardGameManager {
             return;
         }
         if (remainingHumans.isEmpty()) {
+            if (session.hasPokerCashOuts()) {
+                finishMatch(session, -1, "全員の退出により終了（キャッシュアウト確定分を保全）");
+                return;
+            }
             if (session.isWagerLocked() && session.stakeMinor() > 0L && session.markEscrowSettled()) {
                 escrow.cancelAndReleaseGroup(session.matchId(), System.currentTimeMillis());
             }
@@ -1548,6 +1800,18 @@ public final class CardGameManager {
         }
     }
 
+    /** First non-forfeited seat other than {@code seat}, or -1 when none exists. */
+    static int pickTimeoutSwapTarget(UnoEngine uno, int seat) {
+        int size = uno.players().size();
+        for (int step = 1; step < size; step++) {
+            int candidate = (seat + step) % size;
+            if (!uno.isSeatForfeited(candidate)) {
+                return candidate;
+            }
+        }
+        return -1;
+    }
+
     private void autoActTimeoutSeat(CardGameSession session, int seat) {
         switch (session.gameType()) {
             case UNO -> {
@@ -1555,8 +1819,10 @@ public final class CardGameManager {
                 if (uno.phase() == UnoEngine.Phase.PICK_WILD_COLOR) {
                     uno.pickWildColor(seat, UnoColor.RED);
                 } else if (uno.phase() == UnoEngine.Phase.PICK_SWAP_TARGET) {
-                    int target = (seat + 1) % uno.players().size();
-                    uno.pickSwapTarget(seat, target);
+                    int target = pickTimeoutSwapTarget(uno, seat);
+                    if (target >= 0) {
+                        uno.pickSwapTarget(seat, target);
+                    }
                 } else {
                     uno.drawCard(seat);
                 }
@@ -1608,6 +1874,7 @@ public final class CardGameManager {
                 : "完了";
         String summary = winnerSeat >= 0 ? "勝者: " + winnerLabel : (reason == null ? "ゲーム終了" : reason);
         session.setFinalSummaryLine(summary);
+        registryMarkSettlement(session);
         cleanupPlayerMappings(session, false);
 
         if (session.isWagerLocked() && stake > 0L && session.markEscrowSettled()) {
@@ -1668,6 +1935,7 @@ public final class CardGameManager {
 
     private void cleanupAndResetToIdle(CardGameSession session) {
         sessionsByInstall.remove(session.installId(), session);
+        registryReleaseAll(session);
         cleanupPlayerMappings(session);
         if (session.gameType().isPokerTable()) {
             PokerTableVisuals vis = pokerVisualsByInstall.get(session.installId());

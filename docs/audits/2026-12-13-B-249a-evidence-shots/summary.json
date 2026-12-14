@@ -1,0 +1,1102 @@
+{
+    "scenario":  "combat-b241",
+    "slot":  "slot-2",
+    "target":  "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-2",
+    "serverPort":  1124,
+    "rconPort":  25576,
+    "botUser":  "fugubot1",
+    "timeoutSec":  300,
+    "pass":  true,
+    "timedOut":  false,
+    "botPrepared":  true,
+    "botJoinedAt":  "2026-12-13T22:40:38.3337248Z",
+    "clientExitCode":  0,
+    "reportFound":  true,
+    "reportPass":  true,
+    "reportError":  null,
+    "report":  {
+                   "scenario":  "combat-b241",
+                   "pass":  true,
+                   "status":  "PASS",
+                   "user":  "fugubot1",
+                   "target":  "127.0.0.1:1124",
+                   "error":  null,
+                   "startedAtMs":  1797201632429,
+                   "finishedAtMs":  1797201677543,
+                   "elapsedMs":  45114,
+                   "metrics":  {
+                                   "receivedActorPacketCount":  26,
+                                   "totalSkeletalApplies":  760,
+                                   "totalTrailQuadsSubmitted":  17388,
+                                   "totalParticlesSubmitted":  28577,
+                                   "signatureQuadsSubmitted":  17147,
+                                   "telegraphQuadsSubmitted":  27842,
+                                   "ambientParticlesSubmitted":  19780,
+                                   "drawTransitionCount":  2,
+                                   "hitFeedbackCount":  12,
+                                   "hitPopupsRendered":  601,
+                                   "firstPersonOffhandPeekCount":  12,
+                                   "targetBarActiveObserved":  true,
+                                   "reticleMarkerObserved":  true,
+                                   "cameraImpactObserved":  true,
+                                   "hitFlashObserved":  true,
+                                   "observedWalkSpeed":  0.8804264,
+                                   "observedLegBlendWeight":  0.0,
+                                   "libraryErrorCount":  0
+                               },
+                   "steps":  [
+                                 {
+                                     "name":  "combat_menu_phase_b",
+                                     "status":  "PASS",
+                                     "detail":  "verified 6 B-241 buttons bounds/non-overlap, toggling, and combat.properties persistence",
+                                     "durationMs":  6616
+                                 },
+                                 {
+                                     "name":  "hud_layout_target_bar",
+                                     "status":  "PASS",
+                                     "detail":  "8 parts verified; TARGET_BAR selected and unobscured by toolbar (rect=ScreenRect[x=224, y=28, width=192, height=35])",
+                                     "durationMs":  394
+                                 },
+                                 {
+                                     "name":  "stance_assassin_aura_walk",
+                                     "status":  "PASS",
+                                     "detail":  "walkSpeed=0.880 legBlend=0.000 ambient=887 virtualOffhandActive=true",
+                                     "durationMs":  995
+                                 },
+                                 {
+                                     "name":  "stance_mage_grimoire_spring",
+                                     "status":  "PASS",
+                                     "detail":  "virtualOffhandActive=true with spring inertia",
+                                     "durationMs":  866
+                                 },
+                                 {
+                                     "name":  "mage_real_offhand_shield",
+                                     "status":  "PASS",
+                                     "detail":  "real shield suppressed virtualOffhandActive",
+                                     "durationMs":  343
+                                 },
+                                 {
+                                     "name":  "first_person_mage_peek",
+                                     "status":  "PASS",
+                                     "detail":  "firstPersonOffhandPeekCount=12",
+                                     "durationMs":  498
+                                 },
+                                 {
+                                     "name":  "warrior_signature_telegraph_hit_clean",
+                                     "status":  "PASS",
+                                     "detail":  "signatureQuads\u003e0 telegraphQuads\u003e0 hitFeedback\u003e0 popupsRendered\u003e0 targetBarActive=true",
+                                     "durationMs":  1155
+                                 },
+                                 {
+                                     "name":  "warrior_vfx_full",
+                                     "status":  "PASS",
+                                     "detail":  "captured warrior_cleave CLEAN vs FULL",
+                                     "durationMs":  6448
+                                 },
+                                 {
+                                     "name":  "phase_c_reticle_combo_hit",
+                                     "status":  "PASS",
+                                     "detail":  "comboIndex=1 reticleMarker=true hitFlashes=1 kick=-0.045 fovDelta=-1.04",
+                                     "durationMs":  997
+                                 },
+                                 {
+                                     "name":  "anim_warrior_combo",
+                                     "status":  "PASS",
+                                     "detail":  "captured 60 frames of warrior 3-hit combo + warrior_cleave",
+                                     "durationMs":  7795
+                                 },
+                                 {
+                                     "name":  "mage_signature_vfx_target",
+                                     "status":  "PASS",
+                                     "detail":  "mage_fireball orbiting crystals + target hit popup",
+                                     "durationMs":  702
+                                 },
+                                 {
+                                     "name":  "anim_mage_grimoire",
+                                     "status":  "PASS",
+                                     "detail":  "captured 56 frames of mage strafe grimoire spring + mage_fireball",
+                                     "durationMs":  8104
+                                 },
+                                 {
+                                     "name":  "priest_signature_heal",
+                                     "status":  "PASS",
+                                     "detail":  "priest_heal cathedral sunbeams + green +heal popup",
+                                     "durationMs":  704
+                                 },
+                                 {
+                                     "name":  "anim_priest_heal",
+                                     "status":  "PASS",
+                                     "detail":  "captured 48 frames of priest holy stance + priest_heal",
+                                     "durationMs":  8947
+                                 },
+                                 {
+                                     "name":  "cleanup",
+                                     "status":  "PASS",
+                                     "detail":  "restored hunter, life mode, Phase B/C defaults, and HUD layouts",
+                                     "durationMs":  550
+                                 }
+                             ],
+                   "screenshots":  [
+                                       {
+                                           "name":  "01-combat-menu-phase-b.png",
+                                           "path":  "C:\\fugu-wt\\wt-b247-mocap-player-pilot\\distribution\\spikes\\evidence\\real-client\\20261214-073958-slot-2-p24792-combat-b241\\01-combat-menu-phase-b.png",
+                                           "bytes":  198036
+                                       },
+                                       {
+                                           "name":  "02-hud-layout-target-bar.png",
+                                           "path":  "C:\\fugu-wt\\wt-b247-mocap-player-pilot\\distribution\\spikes\\evidence\\real-client\\20261214-073958-slot-2-p24792-combat-b241\\02-hud-layout-target-bar.png",
+                                           "bytes":  405981
+                                       },
+                                       {
+                                           "name":  "03-stance-assassin-aura-walk.png",
+                                           "path":  "C:\\fugu-wt\\wt-b247-mocap-player-pilot\\distribution\\spikes\\evidence\\real-client\\20261214-073958-slot-2-p24792-combat-b241\\03-stance-assassin-aura-walk.png",
+                                           "bytes":  757690
+                                       },
+                                       {
+                                           "name":  "04-stance-mage-grimoire-spring.png",
+                                           "path":  "C:\\fugu-wt\\wt-b247-mocap-player-pilot\\distribution\\spikes\\evidence\\real-client\\20261214-073958-slot-2-p24792-combat-b241\\04-stance-mage-grimoire-spring.png",
+                                           "bytes":  458150
+                                       },
+                                       {
+                                           "name":  "05-mage-real-offhand-shield.png",
+                                           "path":  "C:\\fugu-wt\\wt-b247-mocap-player-pilot\\distribution\\spikes\\evidence\\real-client\\20261214-073958-slot-2-p24792-combat-b241\\05-mage-real-offhand-shield.png",
+                                           "bytes":  443575
+                                       },
+                                       {
+                                           "name":  "06-first-person-mage-peek.png",
+                                           "path":  "C:\\fugu-wt\\wt-b247-mocap-player-pilot\\distribution\\spikes\\evidence\\real-client\\20261214-073958-slot-2-p24792-combat-b241\\06-first-person-mage-peek.png",
+                                           "bytes":  461657
+                                       },
+                                       {
+                                           "name":  "07-warrior-signature-telegraph-hit-clean.png",
+                                           "path":  "C:\\fugu-wt\\wt-b247-mocap-player-pilot\\distribution\\spikes\\evidence\\real-client\\20261214-073958-slot-2-p24792-combat-b241\\07-warrior-signature-telegraph-hit-clean.png",
+                                           "bytes":  668087
+                                       },
+                                       {
+                                           "name":  "08-warrior-vfx-full.png",
+                                           "path":  "C:\\fugu-wt\\wt-b247-mocap-player-pilot\\distribution\\spikes\\evidence\\real-client\\20261214-073958-slot-2-p24792-combat-b241\\08-warrior-vfx-full.png",
+                                           "bytes":  606030
+                                       },
+                                       {
+                                           "name":  "11-phase-c-reticle-combo-hit.png",
+                                           "path":  "C:\\fugu-wt\\wt-b247-mocap-player-pilot\\distribution\\spikes\\evidence\\real-client\\20261214-073958-slot-2-p24792-combat-b241\\11-phase-c-reticle-combo-hit.png",
+                                           "bytes":  347039
+                                       },
+                                       {
+                                           "name":  "09-mage-signature-vfx-target.png",
+                                           "path":  "C:\\fugu-wt\\wt-b247-mocap-player-pilot\\distribution\\spikes\\evidence\\real-client\\20261214-073958-slot-2-p24792-combat-b241\\09-mage-signature-vfx-target.png",
+                                           "bytes":  476325
+                                       },
+                                       {
+                                           "name":  "10-priest-signature-heal.png",
+                                           "path":  "C:\\fugu-wt\\wt-b247-mocap-player-pilot\\distribution\\spikes\\evidence\\real-client\\20261214-073958-slot-2-p24792-combat-b241\\10-priest-signature-heal.png",
+                                           "bytes":  475404
+                                       }
+                                   ]
+               },
+    "screenshotCount":  175,
+    "screenshots":  [
+                        {
+                            "name":  "01-combat-menu-phase-b.png",
+                            "bytes":  198036,
+                            "relativePath":  "01-combat-menu-phase-b.png"
+                        },
+                        {
+                            "name":  "02-hud-layout-target-bar.png",
+                            "bytes":  405981,
+                            "relativePath":  "02-hud-layout-target-bar.png"
+                        },
+                        {
+                            "name":  "03-stance-assassin-aura-walk.png",
+                            "bytes":  757690,
+                            "relativePath":  "03-stance-assassin-aura-walk.png"
+                        },
+                        {
+                            "name":  "04-stance-mage-grimoire-spring.png",
+                            "bytes":  458150,
+                            "relativePath":  "04-stance-mage-grimoire-spring.png"
+                        },
+                        {
+                            "name":  "05-mage-real-offhand-shield.png",
+                            "bytes":  443575,
+                            "relativePath":  "05-mage-real-offhand-shield.png"
+                        },
+                        {
+                            "name":  "06-first-person-mage-peek.png",
+                            "bytes":  461657,
+                            "relativePath":  "06-first-person-mage-peek.png"
+                        },
+                        {
+                            "name":  "07-warrior-signature-telegraph-hit-clean.png",
+                            "bytes":  668087,
+                            "relativePath":  "07-warrior-signature-telegraph-hit-clean.png"
+                        },
+                        {
+                            "name":  "08-warrior-vfx-full.png",
+                            "bytes":  606030,
+                            "relativePath":  "08-warrior-vfx-full.png"
+                        },
+                        {
+                            "name":  "09-mage-signature-vfx-target.png",
+                            "bytes":  476325,
+                            "relativePath":  "09-mage-signature-vfx-target.png"
+                        },
+                        {
+                            "name":  "10-priest-signature-heal.png",
+                            "bytes":  475404,
+                            "relativePath":  "10-priest-signature-heal.png"
+                        },
+                        {
+                            "name":  "11-phase-c-reticle-combo-hit.png",
+                            "bytes":  347039,
+                            "relativePath":  "11-phase-c-reticle-combo-hit.png"
+                        },
+                        {
+                            "name":  "frame-000.png",
+                            "bytes":  458820,
+                            "relativePath":  "anim-mage-grimoire/frame-000.png"
+                        },
+                        {
+                            "name":  "frame-001.png",
+                            "bytes":  458507,
+                            "relativePath":  "anim-mage-grimoire/frame-001.png"
+                        },
+                        {
+                            "name":  "frame-002.png",
+                            "bytes":  465057,
+                            "relativePath":  "anim-mage-grimoire/frame-002.png"
+                        },
+                        {
+                            "name":  "frame-003.png",
+                            "bytes":  474662,
+                            "relativePath":  "anim-mage-grimoire/frame-003.png"
+                        },
+                        {
+                            "name":  "frame-004.png",
+                            "bytes":  485783,
+                            "relativePath":  "anim-mage-grimoire/frame-004.png"
+                        },
+                        {
+                            "name":  "frame-005.png",
+                            "bytes":  491520,
+                            "relativePath":  "anim-mage-grimoire/frame-005.png"
+                        },
+                        {
+                            "name":  "frame-006.png",
+                            "bytes":  497171,
+                            "relativePath":  "anim-mage-grimoire/frame-006.png"
+                        },
+                        {
+                            "name":  "frame-007.png",
+                            "bytes":  497574,
+                            "relativePath":  "anim-mage-grimoire/frame-007.png"
+                        },
+                        {
+                            "name":  "frame-008.png",
+                            "bytes":  507808,
+                            "relativePath":  "anim-mage-grimoire/frame-008.png"
+                        },
+                        {
+                            "name":  "frame-009.png",
+                            "bytes":  502936,
+                            "relativePath":  "anim-mage-grimoire/frame-009.png"
+                        },
+                        {
+                            "name":  "frame-010.png",
+                            "bytes":  507772,
+                            "relativePath":  "anim-mage-grimoire/frame-010.png"
+                        },
+                        {
+                            "name":  "frame-011.png",
+                            "bytes":  506614,
+                            "relativePath":  "anim-mage-grimoire/frame-011.png"
+                        },
+                        {
+                            "name":  "frame-012.png",
+                            "bytes":  504436,
+                            "relativePath":  "anim-mage-grimoire/frame-012.png"
+                        },
+                        {
+                            "name":  "frame-013.png",
+                            "bytes":  499488,
+                            "relativePath":  "anim-mage-grimoire/frame-013.png"
+                        },
+                        {
+                            "name":  "frame-014.png",
+                            "bytes":  491866,
+                            "relativePath":  "anim-mage-grimoire/frame-014.png"
+                        },
+                        {
+                            "name":  "frame-015.png",
+                            "bytes":  505199,
+                            "relativePath":  "anim-mage-grimoire/frame-015.png"
+                        },
+                        {
+                            "name":  "frame-016.png",
+                            "bytes":  506465,
+                            "relativePath":  "anim-mage-grimoire/frame-016.png"
+                        },
+                        {
+                            "name":  "frame-017.png",
+                            "bytes":  505164,
+                            "relativePath":  "anim-mage-grimoire/frame-017.png"
+                        },
+                        {
+                            "name":  "frame-018.png",
+                            "bytes":  499526,
+                            "relativePath":  "anim-mage-grimoire/frame-018.png"
+                        },
+                        {
+                            "name":  "frame-019.png",
+                            "bytes":  477208,
+                            "relativePath":  "anim-mage-grimoire/frame-019.png"
+                        },
+                        {
+                            "name":  "frame-020.png",
+                            "bytes":  487794,
+                            "relativePath":  "anim-mage-grimoire/frame-020.png"
+                        },
+                        {
+                            "name":  "frame-021.png",
+                            "bytes":  486651,
+                            "relativePath":  "anim-mage-grimoire/frame-021.png"
+                        },
+                        {
+                            "name":  "frame-022.png",
+                            "bytes":  481365,
+                            "relativePath":  "anim-mage-grimoire/frame-022.png"
+                        },
+                        {
+                            "name":  "frame-023.png",
+                            "bytes":  480877,
+                            "relativePath":  "anim-mage-grimoire/frame-023.png"
+                        },
+                        {
+                            "name":  "frame-024.png",
+                            "bytes":  465023,
+                            "relativePath":  "anim-mage-grimoire/frame-024.png"
+                        },
+                        {
+                            "name":  "frame-025.png",
+                            "bytes":  462281,
+                            "relativePath":  "anim-mage-grimoire/frame-025.png"
+                        },
+                        {
+                            "name":  "frame-026.png",
+                            "bytes":  461197,
+                            "relativePath":  "anim-mage-grimoire/frame-026.png"
+                        },
+                        {
+                            "name":  "frame-027.png",
+                            "bytes":  459320,
+                            "relativePath":  "anim-mage-grimoire/frame-027.png"
+                        },
+                        {
+                            "name":  "frame-028.png",
+                            "bytes":  459452,
+                            "relativePath":  "anim-mage-grimoire/frame-028.png"
+                        },
+                        {
+                            "name":  "frame-029.png",
+                            "bytes":  453749,
+                            "relativePath":  "anim-mage-grimoire/frame-029.png"
+                        },
+                        {
+                            "name":  "frame-030.png",
+                            "bytes":  470021,
+                            "relativePath":  "anim-mage-grimoire/frame-030.png"
+                        },
+                        {
+                            "name":  "frame-031.png",
+                            "bytes":  480381,
+                            "relativePath":  "anim-mage-grimoire/frame-031.png"
+                        },
+                        {
+                            "name":  "frame-032.png",
+                            "bytes":  478707,
+                            "relativePath":  "anim-mage-grimoire/frame-032.png"
+                        },
+                        {
+                            "name":  "frame-033.png",
+                            "bytes":  468456,
+                            "relativePath":  "anim-mage-grimoire/frame-033.png"
+                        },
+                        {
+                            "name":  "frame-034.png",
+                            "bytes":  466383,
+                            "relativePath":  "anim-mage-grimoire/frame-034.png"
+                        },
+                        {
+                            "name":  "frame-035.png",
+                            "bytes":  465946,
+                            "relativePath":  "anim-mage-grimoire/frame-035.png"
+                        },
+                        {
+                            "name":  "frame-036.png",
+                            "bytes":  462945,
+                            "relativePath":  "anim-mage-grimoire/frame-036.png"
+                        },
+                        {
+                            "name":  "frame-037.png",
+                            "bytes":  463519,
+                            "relativePath":  "anim-mage-grimoire/frame-037.png"
+                        },
+                        {
+                            "name":  "frame-038.png",
+                            "bytes":  463189,
+                            "relativePath":  "anim-mage-grimoire/frame-038.png"
+                        },
+                        {
+                            "name":  "frame-039.png",
+                            "bytes":  463083,
+                            "relativePath":  "anim-mage-grimoire/frame-039.png"
+                        },
+                        {
+                            "name":  "frame-040.png",
+                            "bytes":  463682,
+                            "relativePath":  "anim-mage-grimoire/frame-040.png"
+                        },
+                        {
+                            "name":  "frame-041.png",
+                            "bytes":  463032,
+                            "relativePath":  "anim-mage-grimoire/frame-041.png"
+                        },
+                        {
+                            "name":  "frame-042.png",
+                            "bytes":  461906,
+                            "relativePath":  "anim-mage-grimoire/frame-042.png"
+                        },
+                        {
+                            "name":  "frame-043.png",
+                            "bytes":  462442,
+                            "relativePath":  "anim-mage-grimoire/frame-043.png"
+                        },
+                        {
+                            "name":  "frame-044.png",
+                            "bytes":  462444,
+                            "relativePath":  "anim-mage-grimoire/frame-044.png"
+                        },
+                        {
+                            "name":  "frame-045.png",
+                            "bytes":  463383,
+                            "relativePath":  "anim-mage-grimoire/frame-045.png"
+                        },
+                        {
+                            "name":  "frame-046.png",
+                            "bytes":  462875,
+                            "relativePath":  "anim-mage-grimoire/frame-046.png"
+                        },
+                        {
+                            "name":  "frame-047.png",
+                            "bytes":  462447,
+                            "relativePath":  "anim-mage-grimoire/frame-047.png"
+                        },
+                        {
+                            "name":  "frame-048.png",
+                            "bytes":  462363,
+                            "relativePath":  "anim-mage-grimoire/frame-048.png"
+                        },
+                        {
+                            "name":  "frame-049.png",
+                            "bytes":  461976,
+                            "relativePath":  "anim-mage-grimoire/frame-049.png"
+                        },
+                        {
+                            "name":  "frame-050.png",
+                            "bytes":  462226,
+                            "relativePath":  "anim-mage-grimoire/frame-050.png"
+                        },
+                        {
+                            "name":  "frame-051.png",
+                            "bytes":  460962,
+                            "relativePath":  "anim-mage-grimoire/frame-051.png"
+                        },
+                        {
+                            "name":  "frame-052.png",
+                            "bytes":  461476,
+                            "relativePath":  "anim-mage-grimoire/frame-052.png"
+                        },
+                        {
+                            "name":  "frame-053.png",
+                            "bytes":  460828,
+                            "relativePath":  "anim-mage-grimoire/frame-053.png"
+                        },
+                        {
+                            "name":  "frame-054.png",
+                            "bytes":  461285,
+                            "relativePath":  "anim-mage-grimoire/frame-054.png"
+                        },
+                        {
+                            "name":  "frame-055.png",
+                            "bytes":  460118,
+                            "relativePath":  "anim-mage-grimoire/frame-055.png"
+                        },
+                        {
+                            "name":  "frame-000.png",
+                            "bytes":  577342,
+                            "relativePath":  "anim-priest-heal/frame-000.png"
+                        },
+                        {
+                            "name":  "frame-001.png",
+                            "bytes":  560869,
+                            "relativePath":  "anim-priest-heal/frame-001.png"
+                        },
+                        {
+                            "name":  "frame-002.png",
+                            "bytes":  523407,
+                            "relativePath":  "anim-priest-heal/frame-002.png"
+                        },
+                        {
+                            "name":  "frame-003.png",
+                            "bytes":  491415,
+                            "relativePath":  "anim-priest-heal/frame-003.png"
+                        },
+                        {
+                            "name":  "frame-004.png",
+                            "bytes":  467778,
+                            "relativePath":  "anim-priest-heal/frame-004.png"
+                        },
+                        {
+                            "name":  "frame-005.png",
+                            "bytes":  453639,
+                            "relativePath":  "anim-priest-heal/frame-005.png"
+                        },
+                        {
+                            "name":  "frame-006.png",
+                            "bytes":  451706,
+                            "relativePath":  "anim-priest-heal/frame-006.png"
+                        },
+                        {
+                            "name":  "frame-007.png",
+                            "bytes":  474164,
+                            "relativePath":  "anim-priest-heal/frame-007.png"
+                        },
+                        {
+                            "name":  "frame-008.png",
+                            "bytes":  477370,
+                            "relativePath":  "anim-priest-heal/frame-008.png"
+                        },
+                        {
+                            "name":  "frame-009.png",
+                            "bytes":  507460,
+                            "relativePath":  "anim-priest-heal/frame-009.png"
+                        },
+                        {
+                            "name":  "frame-010.png",
+                            "bytes":  514405,
+                            "relativePath":  "anim-priest-heal/frame-010.png"
+                        },
+                        {
+                            "name":  "frame-011.png",
+                            "bytes":  517239,
+                            "relativePath":  "anim-priest-heal/frame-011.png"
+                        },
+                        {
+                            "name":  "frame-012.png",
+                            "bytes":  511700,
+                            "relativePath":  "anim-priest-heal/frame-012.png"
+                        },
+                        {
+                            "name":  "frame-013.png",
+                            "bytes":  506170,
+                            "relativePath":  "anim-priest-heal/frame-013.png"
+                        },
+                        {
+                            "name":  "frame-014.png",
+                            "bytes":  505086,
+                            "relativePath":  "anim-priest-heal/frame-014.png"
+                        },
+                        {
+                            "name":  "frame-015.png",
+                            "bytes":  517193,
+                            "relativePath":  "anim-priest-heal/frame-015.png"
+                        },
+                        {
+                            "name":  "frame-016.png",
+                            "bytes":  509082,
+                            "relativePath":  "anim-priest-heal/frame-016.png"
+                        },
+                        {
+                            "name":  "frame-017.png",
+                            "bytes":  500002,
+                            "relativePath":  "anim-priest-heal/frame-017.png"
+                        },
+                        {
+                            "name":  "frame-018.png",
+                            "bytes":  447356,
+                            "relativePath":  "anim-priest-heal/frame-018.png"
+                        },
+                        {
+                            "name":  "frame-019.png",
+                            "bytes":  435792,
+                            "relativePath":  "anim-priest-heal/frame-019.png"
+                        },
+                        {
+                            "name":  "frame-020.png",
+                            "bytes":  436586,
+                            "relativePath":  "anim-priest-heal/frame-020.png"
+                        },
+                        {
+                            "name":  "frame-021.png",
+                            "bytes":  437723,
+                            "relativePath":  "anim-priest-heal/frame-021.png"
+                        },
+                        {
+                            "name":  "frame-022.png",
+                            "bytes":  437782,
+                            "relativePath":  "anim-priest-heal/frame-022.png"
+                        },
+                        {
+                            "name":  "frame-023.png",
+                            "bytes":  436018,
+                            "relativePath":  "anim-priest-heal/frame-023.png"
+                        },
+                        {
+                            "name":  "frame-024.png",
+                            "bytes":  451289,
+                            "relativePath":  "anim-priest-heal/frame-024.png"
+                        },
+                        {
+                            "name":  "frame-025.png",
+                            "bytes":  451183,
+                            "relativePath":  "anim-priest-heal/frame-025.png"
+                        },
+                        {
+                            "name":  "frame-026.png",
+                            "bytes":  450951,
+                            "relativePath":  "anim-priest-heal/frame-026.png"
+                        },
+                        {
+                            "name":  "frame-027.png",
+                            "bytes":  451919,
+                            "relativePath":  "anim-priest-heal/frame-027.png"
+                        },
+                        {
+                            "name":  "frame-028.png",
+                            "bytes":  451860,
+                            "relativePath":  "anim-priest-heal/frame-028.png"
+                        },
+                        {
+                            "name":  "frame-029.png",
+                            "bytes":  453068,
+                            "relativePath":  "anim-priest-heal/frame-029.png"
+                        },
+                        {
+                            "name":  "frame-030.png",
+                            "bytes":  453036,
+                            "relativePath":  "anim-priest-heal/frame-030.png"
+                        },
+                        {
+                            "name":  "frame-031.png",
+                            "bytes":  454238,
+                            "relativePath":  "anim-priest-heal/frame-031.png"
+                        },
+                        {
+                            "name":  "frame-032.png",
+                            "bytes":  454185,
+                            "relativePath":  "anim-priest-heal/frame-032.png"
+                        },
+                        {
+                            "name":  "frame-033.png",
+                            "bytes":  453568,
+                            "relativePath":  "anim-priest-heal/frame-033.png"
+                        },
+                        {
+                            "name":  "frame-034.png",
+                            "bytes":  453740,
+                            "relativePath":  "anim-priest-heal/frame-034.png"
+                        },
+                        {
+                            "name":  "frame-035.png",
+                            "bytes":  454031,
+                            "relativePath":  "anim-priest-heal/frame-035.png"
+                        },
+                        {
+                            "name":  "frame-036.png",
+                            "bytes":  452704,
+                            "relativePath":  "anim-priest-heal/frame-036.png"
+                        },
+                        {
+                            "name":  "frame-037.png",
+                            "bytes":  452432,
+                            "relativePath":  "anim-priest-heal/frame-037.png"
+                        },
+                        {
+                            "name":  "frame-038.png",
+                            "bytes":  452138,
+                            "relativePath":  "anim-priest-heal/frame-038.png"
+                        },
+                        {
+                            "name":  "frame-039.png",
+                            "bytes":  452218,
+                            "relativePath":  "anim-priest-heal/frame-039.png"
+                        },
+                        {
+                            "name":  "frame-040.png",
+                            "bytes":  451850,
+                            "relativePath":  "anim-priest-heal/frame-040.png"
+                        },
+                        {
+                            "name":  "frame-041.png",
+                            "bytes":  451434,
+                            "relativePath":  "anim-priest-heal/frame-041.png"
+                        },
+                        {
+                            "name":  "frame-042.png",
+                            "bytes":  450641,
+                            "relativePath":  "anim-priest-heal/frame-042.png"
+                        },
+                        {
+                            "name":  "frame-043.png",
+                            "bytes":  451467,
+                            "relativePath":  "anim-priest-heal/frame-043.png"
+                        },
+                        {
+                            "name":  "frame-044.png",
+                            "bytes":  450874,
+                            "relativePath":  "anim-priest-heal/frame-044.png"
+                        },
+                        {
+                            "name":  "frame-045.png",
+                            "bytes":  450253,
+                            "relativePath":  "anim-priest-heal/frame-045.png"
+                        },
+                        {
+                            "name":  "frame-046.png",
+                            "bytes":  451003,
+                            "relativePath":  "anim-priest-heal/frame-046.png"
+                        },
+                        {
+                            "name":  "frame-047.png",
+                            "bytes":  451506,
+                            "relativePath":  "anim-priest-heal/frame-047.png"
+                        },
+                        {
+                            "name":  "frame-000.png",
+                            "bytes":  493662,
+                            "relativePath":  "anim-warrior-combo/frame-000.png"
+                        },
+                        {
+                            "name":  "frame-001.png",
+                            "bytes":  494769,
+                            "relativePath":  "anim-warrior-combo/frame-001.png"
+                        },
+                        {
+                            "name":  "frame-002.png",
+                            "bytes":  495812,
+                            "relativePath":  "anim-warrior-combo/frame-002.png"
+                        },
+                        {
+                            "name":  "frame-003.png",
+                            "bytes":  494236,
+                            "relativePath":  "anim-warrior-combo/frame-003.png"
+                        },
+                        {
+                            "name":  "frame-004.png",
+                            "bytes":  493613,
+                            "relativePath":  "anim-warrior-combo/frame-004.png"
+                        },
+                        {
+                            "name":  "frame-005.png",
+                            "bytes":  494535,
+                            "relativePath":  "anim-warrior-combo/frame-005.png"
+                        },
+                        {
+                            "name":  "frame-006.png",
+                            "bytes":  502111,
+                            "relativePath":  "anim-warrior-combo/frame-006.png"
+                        },
+                        {
+                            "name":  "frame-007.png",
+                            "bytes":  499016,
+                            "relativePath":  "anim-warrior-combo/frame-007.png"
+                        },
+                        {
+                            "name":  "frame-008.png",
+                            "bytes":  498549,
+                            "relativePath":  "anim-warrior-combo/frame-008.png"
+                        },
+                        {
+                            "name":  "frame-009.png",
+                            "bytes":  531323,
+                            "relativePath":  "anim-warrior-combo/frame-009.png"
+                        },
+                        {
+                            "name":  "frame-010.png",
+                            "bytes":  560905,
+                            "relativePath":  "anim-warrior-combo/frame-010.png"
+                        },
+                        {
+                            "name":  "frame-011.png",
+                            "bytes":  589546,
+                            "relativePath":  "anim-warrior-combo/frame-011.png"
+                        },
+                        {
+                            "name":  "frame-012.png",
+                            "bytes":  550961,
+                            "relativePath":  "anim-warrior-combo/frame-012.png"
+                        },
+                        {
+                            "name":  "frame-013.png",
+                            "bytes":  501369,
+                            "relativePath":  "anim-warrior-combo/frame-013.png"
+                        },
+                        {
+                            "name":  "frame-014.png",
+                            "bytes":  486934,
+                            "relativePath":  "anim-warrior-combo/frame-014.png"
+                        },
+                        {
+                            "name":  "frame-015.png",
+                            "bytes":  495427,
+                            "relativePath":  "anim-warrior-combo/frame-015.png"
+                        },
+                        {
+                            "name":  "frame-016.png",
+                            "bytes":  499626,
+                            "relativePath":  "anim-warrior-combo/frame-016.png"
+                        },
+                        {
+                            "name":  "frame-017.png",
+                            "bytes":  477253,
+                            "relativePath":  "anim-warrior-combo/frame-017.png"
+                        },
+                        {
+                            "name":  "frame-018.png",
+                            "bytes":  461543,
+                            "relativePath":  "anim-warrior-combo/frame-018.png"
+                        },
+                        {
+                            "name":  "frame-019.png",
+                            "bytes":  440293,
+                            "relativePath":  "anim-warrior-combo/frame-019.png"
+                        },
+                        {
+                            "name":  "frame-020.png",
+                            "bytes":  453032,
+                            "relativePath":  "anim-warrior-combo/frame-020.png"
+                        },
+                        {
+                            "name":  "frame-021.png",
+                            "bytes":  518478,
+                            "relativePath":  "anim-warrior-combo/frame-021.png"
+                        },
+                        {
+                            "name":  "frame-022.png",
+                            "bytes":  492467,
+                            "relativePath":  "anim-warrior-combo/frame-022.png"
+                        },
+                        {
+                            "name":  "frame-023.png",
+                            "bytes":  487895,
+                            "relativePath":  "anim-warrior-combo/frame-023.png"
+                        },
+                        {
+                            "name":  "frame-024.png",
+                            "bytes":  497071,
+                            "relativePath":  "anim-warrior-combo/frame-024.png"
+                        },
+                        {
+                            "name":  "frame-025.png",
+                            "bytes":  495070,
+                            "relativePath":  "anim-warrior-combo/frame-025.png"
+                        },
+                        {
+                            "name":  "frame-026.png",
+                            "bytes":  493829,
+                            "relativePath":  "anim-warrior-combo/frame-026.png"
+                        },
+                        {
+                            "name":  "frame-027.png",
+                            "bytes":  496074,
+                            "relativePath":  "anim-warrior-combo/frame-027.png"
+                        },
+                        {
+                            "name":  "frame-028.png",
+                            "bytes":  511363,
+                            "relativePath":  "anim-warrior-combo/frame-028.png"
+                        },
+                        {
+                            "name":  "frame-029.png",
+                            "bytes":  508357,
+                            "relativePath":  "anim-warrior-combo/frame-029.png"
+                        },
+                        {
+                            "name":  "frame-030.png",
+                            "bytes":  521362,
+                            "relativePath":  "anim-warrior-combo/frame-030.png"
+                        },
+                        {
+                            "name":  "frame-031.png",
+                            "bytes":  521303,
+                            "relativePath":  "anim-warrior-combo/frame-031.png"
+                        },
+                        {
+                            "name":  "frame-032.png",
+                            "bytes":  512356,
+                            "relativePath":  "anim-warrior-combo/frame-032.png"
+                        },
+                        {
+                            "name":  "frame-033.png",
+                            "bytes":  489039,
+                            "relativePath":  "anim-warrior-combo/frame-033.png"
+                        },
+                        {
+                            "name":  "frame-034.png",
+                            "bytes":  496272,
+                            "relativePath":  "anim-warrior-combo/frame-034.png"
+                        },
+                        {
+                            "name":  "frame-035.png",
+                            "bytes":  504211,
+                            "relativePath":  "anim-warrior-combo/frame-035.png"
+                        },
+                        {
+                            "name":  "frame-036.png",
+                            "bytes":  504608,
+                            "relativePath":  "anim-warrior-combo/frame-036.png"
+                        },
+                        {
+                            "name":  "frame-037.png",
+                            "bytes":  517617,
+                            "relativePath":  "anim-warrior-combo/frame-037.png"
+                        },
+                        {
+                            "name":  "frame-038.png",
+                            "bytes":  471464,
+                            "relativePath":  "anim-warrior-combo/frame-038.png"
+                        },
+                        {
+                            "name":  "frame-039.png",
+                            "bytes":  473335,
+                            "relativePath":  "anim-warrior-combo/frame-039.png"
+                        },
+                        {
+                            "name":  "frame-040.png",
+                            "bytes":  473580,
+                            "relativePath":  "anim-warrior-combo/frame-040.png"
+                        },
+                        {
+                            "name":  "frame-041.png",
+                            "bytes":  485963,
+                            "relativePath":  "anim-warrior-combo/frame-041.png"
+                        },
+                        {
+                            "name":  "frame-042.png",
+                            "bytes":  490239,
+                            "relativePath":  "anim-warrior-combo/frame-042.png"
+                        },
+                        {
+                            "name":  "frame-043.png",
+                            "bytes":  520329,
+                            "relativePath":  "anim-warrior-combo/frame-043.png"
+                        },
+                        {
+                            "name":  "frame-044.png",
+                            "bytes":  513011,
+                            "relativePath":  "anim-warrior-combo/frame-044.png"
+                        },
+                        {
+                            "name":  "frame-045.png",
+                            "bytes":  522331,
+                            "relativePath":  "anim-warrior-combo/frame-045.png"
+                        },
+                        {
+                            "name":  "frame-046.png",
+                            "bytes":  509033,
+                            "relativePath":  "anim-warrior-combo/frame-046.png"
+                        },
+                        {
+                            "name":  "frame-047.png",
+                            "bytes":  500382,
+                            "relativePath":  "anim-warrior-combo/frame-047.png"
+                        },
+                        {
+                            "name":  "frame-048.png",
+                            "bytes":  500033,
+                            "relativePath":  "anim-warrior-combo/frame-048.png"
+                        },
+                        {
+                            "name":  "frame-049.png",
+                            "bytes":  499914,
+                            "relativePath":  "anim-warrior-combo/frame-049.png"
+                        },
+                        {
+                            "name":  "frame-050.png",
+                            "bytes":  500085,
+                            "relativePath":  "anim-warrior-combo/frame-050.png"
+                        },
+                        {
+                            "name":  "frame-051.png",
+                            "bytes":  500161,
+                            "relativePath":  "anim-warrior-combo/frame-051.png"
+                        },
+                        {
+                            "name":  "frame-052.png",
+                            "bytes":  500161,
+                            "relativePath":  "anim-warrior-combo/frame-052.png"
+                        },
+                        {
+                            "name":  "frame-053.png",
+                            "bytes":  497322,
+                            "relativePath":  "anim-warrior-combo/frame-053.png"
+                        },
+                        {
+                            "name":  "frame-054.png",
+                            "bytes":  496575,
+                            "relativePath":  "anim-warrior-combo/frame-054.png"
+                        },
+                        {
+                            "name":  "frame-055.png",
+                            "bytes":  495483,
+                            "relativePath":  "anim-warrior-combo/frame-055.png"
+                        },
+                        {
+                            "name":  "frame-056.png",
+                            "bytes":  494598,
+                            "relativePath":  "anim-warrior-combo/frame-056.png"
+                        },
+                        {
+                            "name":  "frame-057.png",
+                            "bytes":  495548,
+                            "relativePath":  "anim-warrior-combo/frame-057.png"
+                        },
+                        {
+                            "name":  "frame-058.png",
+                            "bytes":  495399,
+                            "relativePath":  "anim-warrior-combo/frame-058.png"
+                        },
+                        {
+                            "name":  "frame-059.png",
+                            "bytes":  495654,
+                            "relativePath":  "anim-warrior-combo/frame-059.png"
+                        }
+                    ],
+    "logOffset":  34010,
+    "serverErrorCount":  0,
+    "serverFuguErrorCount":  0,
+    "excludedKnownVerifyErrorCount":  0,
+    "serverErrorLines":  [
+
+                         ],
+    "restoredFromPrevious":  false,
+    "previousRestoreOk":  false,
+    "exposureNote":  "no tunnel config pointed at port 1124",
+    "requireCompanion":  false,
+    "companionGateVerified":  true,
+    "companionGateNote":  "",
+    "restore":  {
+                    "configByteMatch":  true,
+                    "opsSha256After":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "restoreOk":  true,
+                    "opsSha256Before":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "opsJsonMatch":  true,
+                    "propertiesSha256Before":  "4b893d2570b53d5e801153345a013ef8654e7b3773ed58e4ae728cbf603c11d4",
+                    "error":  null,
+                    "propertiesSha256After":  "4b893d2570b53d5e801153345a013ef8654e7b3773ed58e4ae728cbf603c11d4",
+                    "propertiesByteMatch":  true,
+                    "attempted":  true
+                },
+    "fatalError":  null,
+    "finishedAt":  "2026-12-13T22:41:23.5261991Z"
+}

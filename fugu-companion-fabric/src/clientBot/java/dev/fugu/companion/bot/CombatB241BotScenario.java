@@ -2039,6 +2039,8 @@ public final class CombatB241BotScenario {
                     case RAID_HUD -> "レイド";
                     case RAID_BANNER -> "ボス";
                     case PET_HUD -> "ペット";
+                    case MINIMAP_HUD -> "ミニマップ";
+                    case MAP_NAV_HUD -> "マップ案内";
                 };
         for (AbstractWidget widget : Screens.getWidgets(screen)) {
             if (widget instanceof Button button) {

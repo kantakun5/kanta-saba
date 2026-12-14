@@ -35,7 +35,7 @@ class FishingWireCodecTest {
                         7_200L,
                         25_000L,
                         18,
-                        35,
+                        56,
                         124,
                         true,
                         false,
@@ -115,7 +115,7 @@ class FishingWireCodecTest {
         assertEquals(42L, raw.get("generation"));
         assertEquals("TOURNEY", raw.get("tab"));
         assertEquals(25_000L, raw.get("dailyLimitMinor"));
-        assertEquals(35L, raw.get("totalSpecies"));
+        assertEquals(56L, raw.get("totalSpecies"));
         assertTrue(raw.get("dexEntries") instanceof List<?>);
         assertTrue(raw.get("tourney") instanceof Map<?, ?>);
     }

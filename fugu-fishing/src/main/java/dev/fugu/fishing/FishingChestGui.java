@@ -57,8 +57,8 @@ public final class FishingChestGui implements Listener {
     private static final int DEX_END = 35;
 
     private static final int SLOT_DEX_FILTER = 36;
-    private static final int[] MILESTONE_SLOTS = {38, 39, 40, 41};
-    private static final int[] MILESTONE_COUNTS = {10, 20, 30, 35};
+    private static final int[] MILESTONE_SLOTS = {38, 39, 40, 41, 42, 43};
+    private static final int[] MILESTONE_COUNTS = {10, 20, 30, 35, 45, 56};
 
     private static final int SLOT_PREV = 45;
     private static final int SLOT_STATUS = 49;
@@ -280,7 +280,16 @@ public final class FishingChestGui implements Listener {
             if (wr != null) {
                 lore.add(plain(String.format(Locale.US, "世界記録: %.1f cm (%s)", wr.sizeCm(), wr.holderName()), NamedTextColor.GOLD));
             }
-            inv.setItem(BODY_START + i, iconItem(mat, found ? sp.jaName() : "??? (" + sp.rarity().jaLabel() + ")", col, lore));
+            ItemStack dexIcon =
+                    iconItem(mat, found ? sp.jaName() : "??? (" + sp.rarity().jaLabel() + ")", col, lore);
+            if (found) {
+                ItemMeta dexMeta = dexIcon.getItemMeta();
+                if (dexMeta != null) {
+                    FishItems.applyFishItemModel(dexMeta, sp);
+                    dexIcon.setItemMeta(dexMeta);
+                }
+            }
+            inv.setItem(BODY_START + i, dexIcon);
         }
 
         inv.setItem(
@@ -332,6 +341,11 @@ public final class FishingChestGui implements Listener {
             lore.add(plain("クリックで売却", NamedTextColor.GREEN));
             String label = entry.amount() > 1 ? sp.jaName() + " ×" + entry.amount() : sp.jaName();
             ItemStack item = iconItem(sp.material(), label, rarityTextColor(sp.rarity()), lore);
+            ItemMeta marketMeta = item.getItemMeta();
+            if (marketMeta != null) {
+                FishItems.applyFishItemModel(marketMeta, sp);
+                item.setItemMeta(marketMeta);
+            }
             tagAction(item, "SELL_SLOT", Integer.toString(entry.slot()));
             inv.setItem(BODY_START + i, item);
         }

@@ -24,6 +24,7 @@ public final class FuguFishingPlugin extends JavaPlugin {
     private FishingCompanionBridge companionBridge;
     private FishingListener fishingListener;
     private Runnable hubPanelCleanup;
+    private Runnable mapEventCleanup;
 
     @Override
     public void onEnable() {
@@ -97,6 +98,7 @@ public final class FuguFishingPlugin extends JavaPlugin {
         companionBridge.start();
 
         this.hubPanelCleanup = registerHubPanel();
+        this.mapEventCleanup = registerMapEventProvider();
 
         FishCommand fishCmd =
                 new FishCommand(
@@ -119,6 +121,13 @@ public final class FuguFishingPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (mapEventCleanup != null) {
+            try {
+                mapEventCleanup.run();
+            } catch (LinkageError ignored) {
+            }
+            mapEventCleanup = null;
+        }
         if (hubPanelCleanup != null) {
             try {
                 hubPanelCleanup.run();
@@ -177,6 +186,39 @@ public final class FuguFishingPlugin extends JavaPlugin {
         } catch (LinkageError ex) {
             getLogger().info("FuguCore HubPanelProvider linkage unavailable; skipping fishing companion panel");
             return null;
+        }
+    }
+
+    private Runnable registerMapEventProvider() {
+        if (getServer().getPluginManager().getPlugin("FuguCore") == null
+                || !isMapEventApiPresent()) {
+            return null;
+        }
+        try {
+            FishingMapEventProvider provider =
+                    new FishingMapEventProvider(tourneyService, naburaService);
+            getServer()
+                    .getServicesManager()
+                    .register(
+                            dev.fugu.api.map.MapEventProvider.class,
+                            provider,
+                            this,
+                            org.bukkit.plugin.ServicePriority.Normal);
+            return () -> getServer()
+                    .getServicesManager()
+                    .unregister(dev.fugu.api.map.MapEventProvider.class, provider);
+        } catch (LinkageError ex) {
+            getLogger().info("FuguCore MapEventProvider linkage unavailable; skipping fishing map events");
+            return null;
+        }
+    }
+
+    private static boolean isMapEventApiPresent() {
+        try {
+            Class.forName("dev.fugu.api.map.MapEventProvider", false, FuguFishingPlugin.class.getClassLoader());
+            return true;
+        } catch (ClassNotFoundException | LinkageError ex) {
+            return false;
         }
     }
 

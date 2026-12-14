@@ -18,6 +18,7 @@ import org.bukkit.persistence.PersistentDataType;
 public final class LoungeItems {
     public static final String NAMESPACE = "fugu_lounge";
     public static final NamespacedKey KEY_PLACE_ITEM = new NamespacedKey(NAMESPACE, "place_item");
+    public static final NamespacedKey KEY_CLAIM_OP_ID = new NamespacedKey(NAMESPACE, "claim_op_id");
 
     private LoungeItems() {}
 
@@ -30,6 +31,7 @@ public final class LoungeItems {
             case POKER_TABLE -> "poker_table";
             case ROULETTE_TABLE -> "roulette_table";
             case BLACKJACK_TABLE -> "blackjack_table";
+            case LIFE_GAME_TABLE -> "life_game_table";
         };
     }
 
@@ -42,6 +44,7 @@ public final class LoungeItems {
             case POKER_TABLE -> "poker_table_item";
             case ROULETTE_TABLE -> "roulette_table_item";
             case BLACKJACK_TABLE -> "blackjack_table_item";
+            case LIFE_GAME_TABLE -> "lifegame_table_item";
         };
     }
 
@@ -56,20 +59,28 @@ public final class LoungeItems {
             case "poker_table", "poker", "holdem" -> Optional.of(LoungeType.POKER_TABLE);
             case "roulette_table", "roulette", "rl" -> Optional.of(LoungeType.ROULETTE_TABLE);
             case "blackjack_table", "blackjack", "bj" -> Optional.of(LoungeType.BLACKJACK_TABLE);
+            case "life_game_table", "life_game", "lifegame", "life", "fugulife" -> Optional.of(LoungeType.LIFE_GAME_TABLE);
             default -> Optional.empty();
         };
     }
 
-    public static ItemStack createPlaceableItem(LoungeType type) {
+    /** Base vanilla material for a lounge furniture item (POLISHED_BLACKSTONE_SLAB for Life Game). */
+    public static Material baseMaterial(LoungeType type) {
         Objects.requireNonNull(type, "type");
-        Material material = switch (type) {
+        return switch (type) {
             case BILLIARDS -> Material.DARK_OAK_SLAB;
             case DARTS -> Material.TARGET;
             case CARD_TABLE -> Material.SPRUCE_SLAB;
             case POKER_TABLE -> Material.CRIMSON_SLAB;
             case ROULETTE_TABLE -> Material.MANGROVE_SLAB;
             case BLACKJACK_TABLE -> Material.WARPED_SLAB;
+            case LIFE_GAME_TABLE -> Material.POLISHED_BLACKSTONE_SLAB;
         };
+    }
+
+    public static ItemStack createPlaceableItem(LoungeType type) {
+        Objects.requireNonNull(type, "type");
+        Material material = baseMaterial(type);
         ItemStack item = new ItemStack(material);
         ItemMeta meta = item.getItemMeta();
         if (meta != null) {
@@ -107,10 +118,70 @@ public final class LoungeItems {
                         LoungeTexts.lore("設置: 水平な床の上面を右クリック", NamedTextColor.AQUA),
                         LoungeTexts.lore("回収: Shift + 左クリック / 設定: Shift + 右クリック", NamedTextColor.YELLOW),
                         LoungeTexts.lore("操作: テーブル上の席・シュー・チップトレイを直接クリック", NamedTextColor.GREEN)));
+                case LIFE_GAME_TABLE -> meta.lore(List.of(
+                        LoungeTexts.lore("3×2 立体盤面ジオラマ卓 (ショート36/ロング68・2〜6人・AI可)", NamedTextColor.GRAY),
+                        LoungeTexts.lore("設置: 水平な床の上面を右クリック", NamedTextColor.AQUA),
+                        LoungeTexts.lore("回収: Shift + 左クリック / 設定: Shift + 右クリック", NamedTextColor.YELLOW),
+                        LoungeTexts.lore("操作: 中央ルーレット直スピン・手前プレートで画面を開く", NamedTextColor.GREEN)));
             }
             item.setItemMeta(meta);
         }
         return item;
+    }
+
+    /** Null/air-safe furniture-item check used by every protection handler. */
+    public static boolean isLoungeItem(ItemStack item) {
+        if (item == null || item.getType().isAir()) {
+            return false;
+        }
+        return parsePlaceableType(item).isPresent();
+    }
+
+    /**
+     * Pure token check behind {@link #isLoungeItem(ItemStack)}: true when the PDC place token
+     * names a furniture type. Kept ItemStack-free so the decision logic is unit-testable
+     * without a running server (Paper 26.2 ItemStack construction requires one).
+     */
+    public static boolean isLoungeItemToken(String token) {
+        return parsePlaceToken(token).isPresent();
+    }
+
+    /**
+     * Stamps the claim operation id onto a furniture item's PDC (null-safe no-op for null/air).
+     * The delivery layer uses this tag so a crash-redelivery can detect an already-granted item
+     * by operation id instead of granting a duplicate.
+     */
+    public static ItemStack tagClaimOpId(ItemStack item, java.util.UUID opId) {
+        if (item == null || item.getType().isAir() || opId == null || !item.hasItemMeta()) {
+            return item;
+        }
+        ItemMeta meta = item.getItemMeta();
+        if (meta == null) {
+            return item;
+        }
+        meta.getPersistentDataContainer().set(KEY_CLAIM_OP_ID, PersistentDataType.STRING, opId.toString());
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    /** Reads the claim operation id stamped by {@link #tagClaimOpId}; empty for null/air/untagged items. */
+    public static Optional<java.util.UUID> readClaimOpId(ItemStack item) {
+        if (item == null || item.getType().isAir() || !item.hasItemMeta()) {
+            return Optional.empty();
+        }
+        ItemMeta meta = item.getItemMeta();
+        if (meta == null) {
+            return Optional.empty();
+        }
+        String raw = meta.getPersistentDataContainer().get(KEY_CLAIM_OP_ID, PersistentDataType.STRING);
+        if (raw == null || raw.isBlank()) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(java.util.UUID.fromString(raw.trim()));
+        } catch (IllegalArgumentException ex) {
+            return Optional.empty();
+        }
     }
 
     public static Optional<LoungeType> parsePlaceableType(ItemStack item) {

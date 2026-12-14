@@ -46,6 +46,7 @@ class KomaBattleManagerTest {
 
         assertEquals(2, manager.activeSessionCount());
         assertEquals(2, manager.activePlayerSessionCount(p1));
+        assertEquals(2, manager.activeBattleSummaries().size());
         assertTrue(manager.hasActiveSession(p1));
         assertTrue(manager.statusSummary(p1).contains("他"));
 

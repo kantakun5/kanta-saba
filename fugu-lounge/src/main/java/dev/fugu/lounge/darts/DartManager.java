@@ -1,5 +1,6 @@
 package dev.fugu.lounge.darts;
 
+import dev.fugu.lounge.LoungeParticipationRegistry;
 import dev.fugu.lounge.core.DartRules;
 import dev.fugu.lounge.core.DartRules.Mode;
 import dev.fugu.lounge.core.DartRules.ThrowOutcome;
@@ -41,6 +42,9 @@ import org.bukkit.util.Vector;
 public final class DartManager {
     private static final int TURN_PAUSE_TICKS = 30;
     private static final int POST_MATCH_RESET_TICKS = 100;
+    /** All throw paths require the player within 8 m of the board centre ([G8-M43-02]). */
+    public static final double TABLE_MAX_DISTANCE_METERS = 8.0;
+    public static final String ADMIN_PERMISSION = "fugu.lounge.admin";
 
     private final JavaPlugin plugin;
     private volatile LoungeConfig config;
@@ -52,6 +56,7 @@ public final class DartManager {
     private final Map<String, DartSession> sessionsByInstall = new HashMap<>();
     private final Map<UUID, String> installByPlayer = new HashMap<>();
     private final Map<UUID, Long> lastClickTick = new ConcurrentHashMap<>();
+    private volatile LoungeParticipationRegistry participationRegistry;
     private volatile Predicate<UUID> externalMatchCheck = uuid -> false;
     private volatile boolean shuttingDown = false;
     private long tickCounter = 0L;
@@ -73,6 +78,116 @@ public final class DartManager {
 
     public void setExternalMatchCheck(Predicate<UUID> check) {
         this.externalMatchCheck = check != null ? check : uuid -> false;
+    }
+
+    /** Wires the single participation registry (Lane 0A); null-safe when unset. */
+    public void setParticipationRegistry(LoungeParticipationRegistry registry) {
+        this.participationRegistry = registry;
+    }
+
+    public LoungeParticipationRegistry participationRegistry() {
+        return participationRegistry;
+    }
+
+    /** Direct coordinate specification is admin + free-entry + solo only. */
+    public static boolean canUseDirectSpecification(boolean hasAdminPermission, long stakeMinor, boolean soloSession) {
+        return hasAdminPermission && stakeMinor == 0L && soloSession;
+    }
+
+    /** Same-world + within 8 m of the board centre (pure helper for tests). */
+    public static boolean isWithinTableRange(boolean sameWorld, double dx, double dy, double dz) {
+        if (!sameWorld) {
+            return false;
+        }
+        double max = TABLE_MAX_DISTANCE_METERS;
+        return dx * dx + dy * dy + dz * dz <= max * max;
+    }
+
+    private boolean isPlayerWithinRange(Player player, DartSession session) {
+        if (player == null || session == null || !player.isOnline()) {
+            return false;
+        }
+        InstallationRecord rec = session.installation();
+        if (player.getWorld() == null || !rec.world().equals(player.getWorld().getName())) {
+            return false;
+        }
+        LoungeGeometry.Vec3 center = LoungeGeometry.dartBoardFaceCenter(rec.origin(), rec.facing());
+        Location pl = player.getLocation();
+        return isWithinTableRange(true, pl.getX() - center.x(), pl.getY() - center.y(), pl.getZ() - center.z());
+    }
+
+    private void registryReserveLobby(UUID playerId, DartSession session) {
+        LoungeParticipationRegistry reg = participationRegistry;
+        if (reg == null || playerId == null || session == null) {
+            return;
+        }
+        if (reg.reservationOf(playerId).isEmpty()) {
+            reg.tryReserveLobbySeat(playerId, LoungeParticipationRegistry.GameKind.DARTS, session.installId(),
+                    System.currentTimeMillis());
+        }
+    }
+
+    private void registryMarkLocking(DartSession session) {
+        LoungeParticipationRegistry reg = participationRegistry;
+        if (reg == null || session == null) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        for (UUID id : session.playerUuids()) {
+            registryReserveLobby(id, session);
+            reg.markLockingHold(id, now);
+        }
+    }
+
+    private void registryMarkActive(DartSession session) {
+        LoungeParticipationRegistry reg = participationRegistry;
+        if (reg == null || session == null) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        for (UUID id : session.playerUuids()) {
+            if (reg.reservationOf(id).isEmpty()) {
+                reg.tryReserve(id, LoungeParticipationRegistry.GameKind.DARTS, session.installId(),
+                        session.matchId(), LoungeParticipationRegistry.State.ACTIVE_MATCH, now);
+            } else {
+                reg.markActiveMatch(id, session.matchId(), now);
+            }
+        }
+    }
+
+    private void registryMarkSettlement(DartSession session) {
+        LoungeParticipationRegistry reg = participationRegistry;
+        if (reg == null || session == null) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        for (UUID id : session.playerUuids()) {
+            reg.markSettlementPending(id, now);
+        }
+    }
+
+    private void registryReleaseAll(DartSession session) {
+        LoungeParticipationRegistry reg = participationRegistry;
+        if (reg == null || session == null) {
+            return;
+        }
+        for (UUID id : session.playerUuids()) {
+            reg.reservationOf(id)
+                    .filter(res -> res.gameKind() == LoungeParticipationRegistry.GameKind.DARTS
+                            && session.installId().equals(res.installId()))
+                    .ifPresent(res -> reg.release(id, res.generation()));
+        }
+    }
+
+    private void registryReleasePlayer(UUID playerId, String installId) {
+        LoungeParticipationRegistry reg = participationRegistry;
+        if (reg == null || playerId == null || installId == null) {
+            return;
+        }
+        reg.reservationOf(playerId)
+                .filter(res -> res.gameKind() == LoungeParticipationRegistry.GameKind.DARTS
+                        && installId.equals(res.installId()))
+                .ifPresent(res -> reg.release(playerId, res.generation()));
     }
 
     public void spawnVisuals(InstallationRecord rec) {
@@ -97,6 +212,7 @@ public final class DartManager {
         }
         DartSession session = sessionsByInstall.remove(installId);
         if (session != null) {
+            registryReleaseAll(session);
             cleanupPlayerMappings(session);
             if (session.stakeMinor() > 0L && !session.isEscrowSettled() && escrow.hasActiveEscrow(session.matchId())) {
                 session.markEscrowSettled();
@@ -170,6 +286,8 @@ public final class DartManager {
         session.initRules();
         sessionsByInstall.put(rec.id(), session);
         installByPlayer.put(playerId, rec.id());
+        registryReserveLobby(playerId, session);
+        registryMarkActive(session);
 
         DartboardVisuals vis = visualsByInstall.get(rec.id());
         if (vis != null) {
@@ -205,6 +323,7 @@ public final class DartManager {
             }
             existing.addLobbyPlayer(playerId, player.getName());
             installByPlayer.put(playerId, rec.id());
+            registryReserveLobby(playerId, existing);
             DartboardVisuals vis = visualsByInstall.get(rec.id());
             if (vis != null) {
                 updateSessionChalkboards(existing, vis);
@@ -241,6 +360,7 @@ public final class DartManager {
                 UUID.randomUUID(), rec, safeMode, doubleOut, clampedMax, safeStake, playerId, player.getName(), State.LOBBY);
         sessionsByInstall.put(rec.id(), lobby);
         installByPlayer.put(playerId, rec.id());
+        registryReserveLobby(playerId, lobby);
         DartboardVisuals vis = visualsByInstall.get(rec.id());
         if (vis != null) {
             updateSessionChalkboards(lobby, vis);
@@ -299,6 +419,7 @@ public final class DartManager {
             } else {
                 session.removeLobbyPlayer(playerId);
                 installByPlayer.remove(playerId);
+                registryReleasePlayer(playerId, session.installId());
                 DartboardVisuals vis = visualsByInstall.get(session.installId());
                 if (vis != null) {
                     updateSessionChalkboards(session, vis);
@@ -342,23 +463,44 @@ public final class DartManager {
             sendMsg(player, "今はあなたの番ではありません。", NamedTextColor.RED);
             return false;
         }
-        double targetU;
-        double targetV;
-        if (explicitU != null && explicitV != null) {
+        if (!isPlayerWithinRange(player, session)) {
+            sendMsg(player, "ダーツボードから8m以内でしか投げられません。", NamedTextColor.RED);
+            return false;
+        }
+        boolean hasExplicitU = explicitU != null;
+        boolean hasExplicitV = explicitV != null;
+        if (hasExplicitU != hasExplicitV) {
+            sendMsg(player, "座標はUとVの両方を指定してください。", NamedTextColor.RED);
+            return false;
+        }
+        if (hasExplicitU
+                && !canUseDirectSpecification(player.hasPermission(ADMIN_PERMISSION),
+                        session.stakeMinor(), session.playerUuids().size() <= 1)) {
+            sendMsg(player, "座標の直指定は管理者権限・非賭け・ソロ練習のみ利用できます。", NamedTextColor.RED);
+            return false;
+        }
+        if (hasExplicitU) {
             if (!Double.isFinite(explicitU) || !Double.isFinite(explicitV)) {
                 return false;
             }
             Vec2 clamped = DartboardVisuals.clampAim(explicitU, explicitV);
-            targetU = clamped.u();
-            targetV = clamped.v();
-        } else if (session.state() == State.TIMING) {
-            targetU = session.lockedAimU();
-            targetV = session.lockedAimV();
-        } else {
-            targetU = session.aimU();
-            targetV = session.aimV();
+            launchDartFlight(session, player, clamped.u(), clamped.v());
+            return true;
         }
-        launchDartFlight(session, player, targetU, targetV);
+        // No-argument general path: identical timing flow to a normal click, so the
+        // timing bar and scatter can never be bypassed via /lounge throw.
+        if (session.state() == State.AIMING) {
+            session.lockAimForTiming();
+            DartboardVisuals vis = visualsByInstall.get(session.installId());
+            if (vis != null) {
+                vis.updateReticle(session.lockedAimU(), session.lockedAimV(), true);
+            }
+            return true;
+        }
+        double angle = ThreadLocalRandom.current().nextDouble(Math.PI * 2.0);
+        double rFrac = Math.sqrt(ThreadLocalRandom.current().nextDouble());
+        Vec2 impact = timingImpact(session, angle, rFrac);
+        launchDartFlight(session, player, impact.u(), impact.v());
         return true;
     }
 
@@ -404,6 +546,10 @@ public final class DartManager {
         if (!playerId.equals(session.activePlayerUuid())) {
             return false;
         }
+        if (!isPlayerWithinRange(player, session)) {
+            player.sendActionBar(Component.text("ダーツボードから8m以内で操作してください", NamedTextColor.RED));
+            return false;
+        }
         Long prevTick = lastClickTick.get(playerId);
         if (isClickDebounced(tickCounter, prevTick)) {
             return true;
@@ -423,11 +569,9 @@ public final class DartManager {
                 player.sendActionBar(Component.text("タイミングをキャンセルしました", NamedTextColor.YELLOW));
                 return true;
             }
-            double cursor = DartboardVisuals.timingCursorAtTick(session.timingTicks());
             double angle = ThreadLocalRandom.current().nextDouble(Math.PI * 2.0);
             double rFrac = Math.sqrt(ThreadLocalRandom.current().nextDouble());
-            Vec2 impact = DartboardVisuals.applyTimingScatter(
-                    session.lockedAimU(), session.lockedAimV(), cursor, angle, rFrac);
+            Vec2 impact = timingImpact(session, angle, rFrac);
             launchDartFlight(session, player, impact.u(), impact.v());
             return true;
         }
@@ -437,6 +581,9 @@ public final class DartManager {
     public void handlePlayerQuit(UUID playerId) {
         if (playerId == null) {
             return;
+        }
+        if (participationRegistry != null) {
+            participationRegistry.handlePlayerQuit(playerId);
         }
         lastClickTick.remove(playerId);
         DartSession session = sessionForPlayer(playerId).orElse(null);
@@ -512,10 +659,14 @@ public final class DartManager {
 
     public void tick() {
         tickCounter++;
+        tick(System.currentTimeMillis());
+    }
+
+    /** Deterministic tick (tests drive throw timeouts with explicit clocks). */
+    public void tick(long nowMs) {
         if (shuttingDown || sessionsByInstall.isEmpty()) {
             return;
         }
-        long nowMs = System.currentTimeMillis();
         for (DartSession session : List.copyOf(sessionsByInstall.values())) {
             tickSession(session, nowMs);
         }
@@ -523,14 +674,20 @@ public final class DartManager {
 
     public void shutdown() {
         shuttingDown = true;
-        for (DartSession session : List.copyOf(sessionsByInstall.values())) {
-            if (session.stakeMinor() > 0L && !session.isEscrowSettled() && escrow.hasActiveEscrow(session.matchId())) {
-                session.markEscrowSettled();
+        // Safe shutdown: visuals/tasks only. Active/settled escrow is never
+        // cancelled here; only lobby-seated reservations are released.
+        if (participationRegistry != null) {
+            for (DartSession session : List.copyOf(sessionsByInstall.values())) {
+                if (session.state() != State.LOBBY) {
+                    continue;
+                }
+                for (UUID id : session.playerUuids()) {
+                    var res = participationRegistry.reservationOf(id);
+                    if (res.isPresent() && res.get().state() == LoungeParticipationRegistry.State.LOBBY_SEATED) {
+                        participationRegistry.release(id, res.get().generation());
+                    }
+                }
             }
-        }
-        try {
-            escrow.cancelAllActive(System.currentTimeMillis()).get(3, TimeUnit.SECONDS);
-        } catch (Exception ignored) {
         }
         sessionsByInstall.clear();
         installByPlayer.clear();
@@ -557,6 +714,15 @@ public final class DartManager {
             }
         }
 
+        if (session.playerUuids().size() >= 2 && session.turnStartedMs() <= 0L
+                && (session.state() == State.AIMING || session.state() == State.TIMING)) {
+            session.resetTurnClock(nowMs);
+        }
+        if (session.isTurnTimedOut(nowMs)) {
+            handleThrowTimeout(session, vis, nowMs);
+            return;
+        }
+
         switch (session.state()) {
             case LOBBY -> {
                 // Waiting for players or escrow lock.
@@ -564,7 +730,7 @@ public final class DartManager {
             case AIMING -> tickAiming(session, vis);
             case TIMING -> tickTiming(session, vis);
             case FLIGHT -> tickFlight(session, vis);
-            case TURN_PAUSE -> tickTurnPause(session, vis);
+            case TURN_PAUSE -> tickTurnPause(session, vis, nowMs);
             case FINISHED -> tickFinished(session);
         }
     }
@@ -658,7 +824,56 @@ public final class DartManager {
         onDartImpact(session, vis);
     }
 
-    private void tickTurnPause(DartSession session, DartboardVisuals vis) {
+    private void handleThrowTimeout(DartSession session, DartboardVisuals vis, long nowMs) {
+        UUID activeId = session.activePlayerUuid();
+        if (activeId == null || session.rules() == null) {
+            return;
+        }
+        int count = session.registerTimeout(activeId);
+        // Record a MISS throw for the timed-out dart.
+        ThrowOutcome outcome = session.rules().recordThrow(DartboardScoring.score(2.0, 0.0));
+
+        if (count >= DartSession.MAX_CONSECUTIVE_TIMEOUTS) {
+            List<UUID> remaining = session.remainingActivePlayers();
+            if (remaining.size() <= 2) {
+                UUID winner = remaining.stream().filter(id -> !id.equals(activeId)).findFirst().orElse(null);
+                notifyPlayers(session, session.playerName(activeId) + " の2連続タイムアウトにより敗北", NamedTextColor.YELLOW);
+                if (winner != null) {
+                    finalizeMatch(session, vis, winner, activeId);
+                } else {
+                    endSessionAndResetIdle(session);
+                }
+                return;
+            }
+            session.markEliminated(activeId);
+            while (!session.rules().isFinished() && session.isEliminated(session.rules().activePlayer())) {
+                session.rules().recordThrow(DartboardScoring.score(2.0, 0.0));
+            }
+            if (session.rules().isFinished()) {
+                finalizeMatch(session, vis, null, null);
+                return;
+            }
+        }
+
+        if (session.rules().isFinished() || outcome.won() || outcome.draw()) {
+            finalizeMatch(session, vis, null, null);
+            return;
+        }
+        session.resetTurnClock(nowMs);
+        if (outcome.turnEnded()) {
+            session.resetTurnPauseTicks();
+            session.setState(State.TURN_PAUSE);
+        } else {
+            session.setState(State.AIMING);
+        }
+        if (vis != null) {
+            vis.updateReticle(0, 0, false);
+            updateSessionChalkboards(session, vis);
+        }
+        notifyPlayers(session, session.playerName(activeId) + " の30秒タイムアウト（MISS記録）", NamedTextColor.YELLOW);
+    }
+
+    private void tickTurnPause(DartSession session, DartboardVisuals vis, long nowMs) {
         if (session.incrementTurnPauseTicks() < TURN_PAUSE_TICKS) {
             return;
         }
@@ -668,6 +883,7 @@ public final class DartManager {
         session.setLastHit(null);
         session.setLastCalloutOverride("");
         session.setState(State.AIMING);
+        session.resetTurnClock(nowMs);
         updateSessionChalkboards(session, vis);
         UUID nextId = session.activePlayerUuid();
         if (nextId != null) {
@@ -722,6 +938,8 @@ public final class DartManager {
         HitResult hit = DartboardScoring.score(session.flightImpactU(), session.flightImpactV());
         session.setLastHit(hit);
         ThrowOutcome outcome = session.rules().recordThrow(hit);
+        // A normal throw resets that player's consecutive-timeout count.
+        session.resetConsecutiveTimeouts(outcome.player());
         session.setLastCalloutOverride(outcome.callout());
         vis.playImpactFx(session.flightImpactU(), session.flightImpactV(), hit, outcome);
 
@@ -742,6 +960,7 @@ public final class DartManager {
             updateSessionChalkboards(session, vis);
         } else {
             session.setState(State.AIMING);
+            session.resetTurnClock(System.currentTimeMillis());
             updateSessionChalkboards(session, vis);
         }
     }
@@ -752,6 +971,7 @@ public final class DartManager {
             return;
         }
         session.setLockingEscrow(true);
+        registryMarkLocking(session);
         notifyPlayers(session, "賭け金 (" + LoungeConfig.formatCoins(session.stakeMinor()) + "C) を確認中...", NamedTextColor.YELLOW);
         long nowMs = System.currentTimeMillis();
         escrow.lockBoth(session.matchId(), ps.get(0), ps.get(1), session.stakeMinor(), nowMs)
@@ -801,6 +1021,8 @@ public final class DartManager {
 
     private void beginMatch(DartSession session) {
         session.initRules();
+        session.resetTurnClock(System.currentTimeMillis());
+        registryMarkActive(session);
         DartboardVisuals vis = visualsByInstall.get(session.installId());
         if (vis != null) {
             vis.clearDarts();
@@ -844,6 +1066,7 @@ public final class DartManager {
                 return;
             }
             session.setState(State.AIMING);
+            session.resetTurnClock(System.currentTimeMillis());
         }
         if (vis != null) {
             updateSessionChalkboards(session, vis);
@@ -885,6 +1108,7 @@ public final class DartManager {
         }
 
         session.setState(State.FINISHED);
+        registryMarkSettlement(session);
         session.resetPostMatchTicks();
         if (vis != null) {
             vis.updateReticle(0, 0, false);
@@ -937,6 +1161,7 @@ public final class DartManager {
 
     private void endSessionAndResetIdle(DartSession session) {
         sessionsByInstall.remove(session.installId(), session);
+        registryReleaseAll(session);
         cleanupPlayerMappings(session);
         if (session.stakeMinor() > 0L && !session.isEscrowSettled() && escrow.hasActiveEscrow(session.matchId())) {
             session.markEscrowSettled();
@@ -959,6 +1184,13 @@ public final class DartManager {
 
     static boolean isClickDebounced(long currentTick, Long previousClickTick) {
         return previousClickTick != null && previousClickTick == currentTick;
+    }
+
+    /** Timing-bar impact for the locked aim; shared by clicks and the no-argument command path. */
+    static Vec2 timingImpact(DartSession session, double angleRad, double radiusFrac) {
+        double cursor = DartboardVisuals.timingCursorAtTick(session.timingTicks());
+        return DartboardVisuals.applyTimingScatter(
+                session.lockedAimU(), session.lockedAimV(), cursor, angleRad, radiusFrac);
     }
 
     static boolean canCancelWithoutForfeit(boolean forfeit, State state, int totalDartsThrown) {

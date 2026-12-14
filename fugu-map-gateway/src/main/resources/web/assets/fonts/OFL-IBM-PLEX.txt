@@ -1,0 +1,8 @@
+IBM Plex Sans JP / IBM Plex Mono - SIL Open Font License 1.1
+
+The WOFF2 font files in this directory are sourced from
+@fontsource/ibm-plex-sans-jp@5.3.2 and @fontsource/ibm-plex-mono@5.3.2.
+IBM Plex Sans JP and IBM Plex Mono are licensed under the SIL Open Font
+License, Version 1.1 (see LICENSE files in the upstream Fontsource
+packages / https://openfontlicense.org). This notice is included for
+attribution; the license file itself is not served over HTTP.

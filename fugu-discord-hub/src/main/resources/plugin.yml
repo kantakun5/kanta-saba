@@ -5,9 +5,10 @@ description: Fugu S4 Discord Hub — required link gate + bidirectional text cha
 api-version: "1.21"
 authors:
   - Fugu
+depend:
+  - FuguCore
 softdepend:
   - DiscordSRV
-  - FuguCore
   - FuguCompanionBridge
   - PlaceholderAPI
   - TAB

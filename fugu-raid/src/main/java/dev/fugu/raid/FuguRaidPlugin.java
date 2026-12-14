@@ -33,6 +33,8 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
     private RaidCompanionBridge companionBridge;
     private RaidHubPanelProvider hubPanelProvider;
     private boolean hubPanelRegistered;
+    private RaidMapEventProvider mapEventProvider;
+    private boolean mapEventRegistered;
 
     @Override
     public void onEnable() {
@@ -157,6 +159,7 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
             raid.setTabCompleter(command);
         }
         registerHubPanel();
+        registerMapEventProvider();
         int swept = sweepResidualOnEnable();
         if (bossService != null && world != null && world.raidWorldOrNull() != null) {
             swept += bossService.purgeOwnedEntities(world.raidWorldOrNull());
@@ -283,6 +286,32 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
         }
     }
 
+    private void registerMapEventProvider() {
+        try {
+            Class.forName("dev.fugu.api.map.MapEventProvider", false, FuguRaidPlugin.class.getClassLoader());
+        } catch (ClassNotFoundException | LinkageError ex) {
+            getLogger().info("FuguCore MapEventProvider not available; skipping raid map events");
+            return;
+        }
+        if (getServer().getPluginManager().getPlugin("FuguCore") == null) {
+            getLogger().info("FuguCore not present; skipping raid map events");
+            return;
+        }
+        try {
+            mapEventProvider = new RaidMapEventProvider(runService);
+            getServer()
+                    .getServicesManager()
+                    .register(
+                            dev.fugu.api.map.MapEventProvider.class,
+                            mapEventProvider,
+                            this,
+                            org.bukkit.plugin.ServicePriority.Normal);
+            mapEventRegistered = true;
+        } catch (LinkageError ex) {
+            getLogger().info("FuguCore MapEventProvider linkage unavailable; skipping raid map events");
+        }
+    }
+
     @Override
     public void onDisable() {
         if (hubPanelRegistered && hubPanelProvider != null) {
@@ -294,6 +323,16 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
             }
             hubPanelRegistered = false;
             hubPanelProvider = null;
+        }
+        if (mapEventRegistered && mapEventProvider != null) {
+            try {
+                getServer()
+                        .getServicesManager()
+                        .unregister(dev.fugu.api.map.MapEventProvider.class, mapEventProvider);
+            } catch (LinkageError ignored) {
+            }
+            mapEventRegistered = false;
+            mapEventProvider = null;
         }
         if (companionBridge != null) {
             companionBridge.shutdown();

@@ -47,6 +47,26 @@ class HubWave1IntegrationTest {
     @TempDir Path temp;
 
     @Test
+    void pluginMapChatSnapshotsAndServicesAreVolatile() throws Exception {
+        // The async web-chat RPC path reads these fields from non-main threads; the guild
+        // supplier must read the volatile snapshot field (this.identityGuildId), never a
+        // startup-local capture.
+        for (String fieldName :
+                List.of(
+                        "identityGuildId",
+                        "mapChatMutedUuids",
+                        "mapChatMutedDiscordIds",
+                        "identityLookupService",
+                        "emojiBridge",
+                        "mapChatBridge")) {
+            var field = FuguDiscordHubPlugin.class.getDeclaredField(fieldName);
+            assertTrue(
+                    java.lang.reflect.Modifier.isVolatile(field.getModifiers()),
+                    fieldName + " must be volatile");
+        }
+    }
+
+    @Test
     void companionChatSoundNoticeEncodesAndDecodes() {
         byte[] encoded = FuguDiscordHubPlugin.encodeCompanionChatSoundNotice();
         NoticeS2C decoded = NoticeS2C.decode(encoded);
@@ -647,6 +667,17 @@ class HubWave1IntegrationTest {
         assertEquals(
                 Optional.empty(),
                 FuguDiscordHubPlugin.validateEmojiGuildIdWarning("18446744073709551615"));
+
+        Optional<String> identityWarning = FuguDiscordHubPlugin.validateIdentityGuildIdWarning(badId);
+        assertTrue(identityWarning.isPresent());
+        assertFalse(identityWarning.get().contains(badId));
+        assertEquals(
+                "identity-guild-id is malformed; identity guild checks will fail-closed (UNAVAILABLE)",
+                identityWarning.get());
+        assertEquals(Optional.empty(), FuguDiscordHubPlugin.validateIdentityGuildIdWarning(""));
+        assertEquals(
+                Optional.empty(),
+                FuguDiscordHubPlugin.validateIdentityGuildIdWarning("18446744073709551615"));
     }
 
     @Test

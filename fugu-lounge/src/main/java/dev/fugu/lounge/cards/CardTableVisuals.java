@@ -80,7 +80,9 @@ public final class CardTableVisuals {
         if (world == null) {
             return;
         }
-        despawnWorldEntities(world, installId);
+        despawnWorldEntities(world,
+                toLocation(world, LoungeGeometry.cardTableCenter(record.origin(), record.facing()), 0f, 0f),
+                installId);
         clearTrackedRefs();
 
         BlockPos origin = record.origin();
@@ -158,7 +160,9 @@ public final class CardTableVisuals {
 
         World world = Bukkit.getServer() == null ? null : Bukkit.getWorld(record.world());
         if (world != null) {
-            despawnWorldEntities(world, installId);
+            despawnWorldEntities(world,
+                toLocation(world, LoungeGeometry.cardTableCenter(record.origin(), record.facing()), 0f, 0f),
+                installId);
         }
     }
 
@@ -266,11 +270,12 @@ public final class CardTableVisuals {
         return block.getType().isAir() || block.isPassable();
     }
 
-    public static void despawnWorldEntities(World world, String installId) {
-        if (world == null || installId == null) {
+    public static void despawnWorldEntities(World world, Location center, String installId) {
+        if (world == null || center == null || installId == null) {
             return;
         }
-        for (Entity entity : world.getEntitiesByClasses(ItemDisplay.class, TextDisplay.class, Interaction.class)) {
+        for (Entity entity : world.getNearbyEntities(center, 6.0, 5.0, 6.0,
+                e -> e instanceof ItemDisplay || e instanceof TextDisplay || e instanceof Interaction)) {
             PersistentDataContainer pdc = entity.getPersistentDataContainer();
             Byte marker = pdc.get(BilliardTableVisuals.KEY_ENTITY_MARKER, PersistentDataType.BYTE);
             String ownerInstall = pdc.get(BilliardTableVisuals.KEY_INSTALL_ID, PersistentDataType.STRING);

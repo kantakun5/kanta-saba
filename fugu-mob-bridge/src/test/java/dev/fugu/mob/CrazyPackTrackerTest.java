@@ -127,4 +127,24 @@ class CrazyPackTrackerTest {
         assertNull(tracker.onMobDeath(m1, p1, "Alice", afterTtl));
         assertEquals(0, tracker.activePackCount());
     }
+
+    @Test
+    void activePacksSweepsExpiredAndReturnsImmutableAliveSnapshots() {
+        CrazyPackTracker tracker = new CrazyPackTracker();
+        UUID m1 = UUID.randomUUID();
+        UUID m2 = UUID.randomUUID();
+        UUID mOld = UUID.randomUUID();
+        long t0 = 1_000_000L;
+
+        tracker.registerPackIds("pack-old", List.of(mOld), t0);
+        tracker.registerPackIds("pack-live", List.of(m1, m2), t0 + 5_000L);
+
+        long checkAt = t0 + CrazyPackTracker.PACK_TTL_MS + 100L;
+        List<CrazyPackTracker.ActivePackSnapshot> active = tracker.activePacks(checkAt);
+        assertEquals(1, active.size());
+        assertEquals("pack-live", active.get(0).packId());
+        assertEquals(t0 + 5_000L, active.get(0).createdAtMs());
+        assertEquals(t0 + 5_000L + CrazyPackTracker.PACK_TTL_MS, active.get(0).expiresAtMs());
+        assertEquals(2, active.get(0).aliveMobIds().size());
+    }
 }

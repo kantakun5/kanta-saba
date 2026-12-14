@@ -25,6 +25,14 @@ public final class RaidRunSession {
             List<UUID> activeParticipants,
             List<UUID> pendingStarters) {}
 
+    public record ActiveRunSnapshot(
+            RaidRunState state,
+            String runId,
+            RaidTier tier,
+            int participantCount,
+            long remainingSeconds,
+            long startedAtEpochMs) {}
+
     private RaidRunState state = RaidRunState.IDLE;
     private String runId;
     private long seed;
@@ -33,6 +41,7 @@ public final class RaidRunSession {
     private long startNanos;
     private long deadlineNanos;
     private int durationSeconds;
+    private long startedAtEpochMs;
     private final Map<UUID, RaidParticipantState> participantStates = new LinkedHashMap<>();
     private final Set<UUID> pendingStarters = new LinkedHashSet<>();
 
@@ -82,6 +91,20 @@ public final class RaidRunSession {
         return tier;
     }
 
+    public synchronized long startedAtEpochMs() {
+        return startedAtEpochMs;
+    }
+
+    public synchronized ActiveRunSnapshot activeRunSnapshot(long nowNanos) {
+        return new ActiveRunSnapshot(
+                state,
+                runId,
+                tier,
+                participantCount(),
+                remainingSeconds(nowNanos),
+                startedAtEpochMs);
+    }
+
     public synchronized boolean beginStarting(String runId, long seed, long generationId) {
         return beginStarting(runId, seed, generationId, null);
     }
@@ -102,6 +125,7 @@ public final class RaidRunSession {
         this.startNanos = 0L;
         this.deadlineNanos = 0L;
         this.durationSeconds = 0;
+        this.startedAtEpochMs = 0L;
         this.participantStates.clear();
         this.pendingStarters.clear();
         return true;
@@ -154,6 +178,7 @@ public final class RaidRunSession {
         this.startNanos = nowNanos;
         this.durationSeconds = durationSeconds;
         this.deadlineNanos = nowNanos + durationSeconds * NANOS_PER_SECOND;
+        this.startedAtEpochMs = Math.max(0L, System.currentTimeMillis());
         return true;
     }
 
@@ -293,6 +318,7 @@ public final class RaidRunSession {
         startNanos = 0L;
         deadlineNanos = 0L;
         durationSeconds = 0;
+        startedAtEpochMs = 0L;
         participantStates.clear();
         pendingStarters.clear();
     }

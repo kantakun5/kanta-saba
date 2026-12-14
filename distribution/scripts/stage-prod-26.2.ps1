@@ -455,6 +455,8 @@ if (-not $SkipBuild) {
     $buildTasks += ":fugu-lounge:jar"
     $buildTasks += ":fugu-fishing:jar"
     $buildTasks += ":fugu-cooking:jar"
+    $buildTasks += ":fugu-map:jar"
+    $buildTasks += ":fugu-map-gateway:jar"
   }
   if ($StageS9) {
     $buildTasks += ":fugu-media-bridge:jar"
@@ -836,7 +838,8 @@ if ($StageNext) {
     @{ Module = "fugu-jukebox"; Name = "FuguJukebox.jar"; Pattern = "FuguJukebox*.jar" },
     @{ Module = "fugu-lounge"; Name = "FuguLounge.jar"; Pattern = "FuguLounge*.jar" },
     @{ Module = "fugu-fishing"; Name = "FuguFishing.jar"; Pattern = "FuguFishing*.jar" },
-    @{ Module = "fugu-cooking"; Name = "FuguCooking.jar"; Pattern = "FuguCooking*.jar" }
+    @{ Module = "fugu-cooking"; Name = "FuguCooking.jar"; Pattern = "FuguCooking*.jar" },
+    @{ Module = "fugu-map"; Name = "FuguMap.jar"; Pattern = "FuguMap*.jar" }
   )
   foreach ($entry in $nextJars) {
     $jar = Get-ChildItem "$BuildRoot\$($entry.Module)\libs\$($entry.Pattern)" -ErrorAction SilentlyContinue |
@@ -853,6 +856,120 @@ if ($StageNext) {
     } else {
       throw ("Missing " + $entry.Name + " — build :" + $entry.Module + ":jar")
     }
+  }
+  # B-242e: FuguMapGateway is a standalone JVM process next to Paper (map-gateway/).
+  $MapGwJar = Get-ChildItem "$BuildRoot\fugu-map-gateway\libs\FuguMapGateway*.jar" -ErrorAction SilentlyContinue |
+    Sort-Object LastWriteTime -Descending | Select-Object -First 1
+  if ($MapGwJar) {
+    $MapGwDir = Join-Path $Target "map-gateway"
+    New-Item -ItemType Directory -Force -Path $MapGwDir | Out-Null
+    Copy-Item $MapGwJar.FullName (Join-Path $MapGwDir "FuguMapGateway.jar") -Force
+    $startMapGw = @"
+@echo off
+setlocal
+cd /d "%~dp0"
+set "JAVA_HOME=$JavaHome"
+set PATH=%JAVA_HOME%\bin;%PATH%
+rem FuguMapGateway (B-242). Secret contents are never printed by this file.
+rem deployment-id must match plugins\FuguMap\config.yml gateway.deployment-id (seed default: dev).
+set "DEPLOYMENT_ID=dev"
+if not exist "%~dp0map-gateway.secret" (
+  echo map-gateway.secret is missing next to this script. Put the shared secret in it. Do not commit it.
+  exit /b 1
+)
+if not exist "%~dp0discord-oauth.secret" (
+  echo discord-oauth.secret is missing next to this script. Put the Discord OAuth client secret in it. Do not commit it.
+  exit /b 1
+)
+if not exist "%~dp0cookie-signing.secret" (
+  echo cookie-signing.secret is missing next to this script. Put a 32+ character signing secret in it. Do not commit it.
+  exit /b 1
+)
+if exist "%~dp0map-gateway.properties" goto with_config
+java -jar "%~dp0FuguMapGateway.jar" --public-host 127.0.0.1 --public-port 8789 --paper-host 127.0.0.1 --paper-port 8790 --public-origin https://knt5.com --deployment-id "%DEPLOYMENT_ID%" --production true --allow-dev-mock-auth false --map-gateway-secret-file "%~dp0map-gateway.secret" --discord-oauth-secret-file "%~dp0discord-oauth.secret" --cookie-signing-secret-file "%~dp0cookie-signing.secret" --data-dir "%~dp0."
+exit /b %ERRORLEVEL%
+:with_config
+java -jar "%~dp0FuguMapGateway.jar" --config "%~dp0map-gateway.properties" --production true --allow-dev-mock-auth false --map-gateway-secret-file "%~dp0map-gateway.secret" --discord-oauth-secret-file "%~dp0discord-oauth.secret" --cookie-signing-secret-file "%~dp0cookie-signing.secret" --data-dir "%~dp0."
+"@
+    Set-Content -Path (Join-Path $MapGwDir "start-map-gateway.bat") -Value $startMapGw -Encoding ascii
+    foreach ($exampleName in @("map-gateway.secret.example", "discord-oauth.secret.example", "cookie-signing.secret.example")) {
+      $examplePath = Join-Path $MapGwDir $exampleName
+      if (-not (Test-Path -LiteralPath $examplePath)) {
+        Set-Content -Path $examplePath -Value "change-me" -Encoding ascii
+      }
+    }
+    $paperMapSecret = Join-Path $Plugins "FuguMap\map-gateway.secret"
+    $gwMapSecret = Join-Path $MapGwDir "map-gateway.secret"
+    if ((Test-Path -LiteralPath $gwMapSecret) -and (Test-Path -LiteralPath $paperMapSecret)) {
+      $gwSecretHash = (Get-FileHash -LiteralPath $gwMapSecret -Algorithm SHA256).Hash
+      $paperSecretHash = (Get-FileHash -LiteralPath $paperMapSecret -Algorithm SHA256).Hash
+      if ($gwSecretHash -ne $paperSecretHash) {
+        Write-Host "WARN: map-gateway secret pair mismatch (map-gateway/map-gateway.secret vs plugins/FuguMap/map-gateway.secret have different content). Copy the same secret to both files; do not echo either value."
+      }
+    } else {
+      Write-Host "WARN: FuguMap gateway secret pair is incomplete (both map-gateway/map-gateway.secret and plugins/FuguMap/map-gateway.secret must exist with identical content). start-map-gateway.bat exits until they exist. Do not commit them. Do not echo them."
+    }
+    foreach ($requiredMapSecret in @("map-gateway.secret", "discord-oauth.secret", "cookie-signing.secret")) {
+      if (-not (Test-Path -LiteralPath (Join-Path $MapGwDir $requiredMapSecret))) {
+        Write-Host "WARN: map-gateway/$requiredMapSecret is missing. start-map-gateway.bat will exit until that file exists. Do not commit it. Do not echo it."
+      }
+    }
+    Write-Host "Staged map-gateway/FuguMapGateway.jar + start-map-gateway.bat"
+  } else {
+    throw "FuguMapGateway jar missing - build :fugu-map-gateway:jar"
+  }
+  $MapCfgPath = Join-Path $Plugins "FuguMap\config.yml"
+  if (-not (Test-Path -LiteralPath $MapCfgPath)) {
+    $MapCfgSrc = Join-Path $Root "fugu-map\src\main\resources\config.yml"
+    if (Test-Path -LiteralPath $MapCfgSrc) {
+      New-Item -ItemType Directory -Force -Path (Split-Path -Parent $MapCfgPath) | Out-Null
+      Copy-Item $MapCfgSrc $MapCfgPath
+      Write-Host "Seeded FuguMap/config.yml"
+      $mapSeedLeaf = Split-Path -Leaf ($Target.TrimEnd('\', '/'))
+      $mapSeedInternalPort = 0
+      if ($mapSeedLeaf -eq "slot-2") { $mapSeedInternalPort = 8890 }
+      elseif ($mapSeedLeaf -eq "slot-3") { $mapSeedInternalPort = 8990 }
+      if ($mapSeedInternalPort -gt 0) {
+        $mapSeedText = [System.IO.File]::ReadAllText($MapCfgPath, [System.Text.Encoding]::UTF8)
+        $mapSeedNl = "`n"
+        if ($mapSeedText.Contains("`r`n")) { $mapSeedNl = "`r`n" }
+        $mapSeedLines = New-Object System.Collections.ArrayList
+        foreach ($mapSeedLine in ($mapSeedText -split "`r`n|`n|`r", -1)) { [void]$mapSeedLines.Add($mapSeedLine) }
+        $mapSeedInGateway = $false
+        $mapSeedGatewayIdx = -1
+        $mapSeedFound = $false
+        for ($mapSeedI = 0; $mapSeedI -lt $mapSeedLines.Count; $mapSeedI++) {
+          $mapSeedCur = [string]$mapSeedLines[$mapSeedI]
+          if ($mapSeedCur -match "^gateway:\s*(#.*)?$") {
+            $mapSeedInGateway = $true
+            $mapSeedGatewayIdx = $mapSeedI
+            continue
+          }
+          if ($mapSeedInGateway -and ($mapSeedCur -match "^[^\s#]")) { $mapSeedInGateway = $false }
+          if ($mapSeedInGateway -and ($mapSeedCur.Trim().StartsWith("internal-port:"))) {
+            $mapSeedIndentLen = $mapSeedCur.Length - $mapSeedCur.TrimStart().Length
+            $mapSeedIndent = $mapSeedCur.Substring(0, $mapSeedIndentLen)
+            $mapSeedLines[$mapSeedI] = "${mapSeedIndent}internal-port: $mapSeedInternalPort"
+            $mapSeedFound = $true
+          }
+        }
+        if (-not $mapSeedFound -and $mapSeedGatewayIdx -ge 0) {
+          $mapSeedLines.Insert($mapSeedGatewayIdx + 1, "  internal-port: $mapSeedInternalPort")
+          $mapSeedFound = $true
+        }
+        if ($mapSeedFound) {
+          $mapSeedUtf8NoBom = New-Object System.Text.UTF8Encoding $false
+          [System.IO.File]::WriteAllText($MapCfgPath, ([string]::Join($mapSeedNl, @($mapSeedLines.ToArray()))), $mapSeedUtf8NoBom)
+          Write-Host "Seeded FuguMap/config.yml gateway.internal-port=$mapSeedInternalPort (slot $mapSeedLeaf)"
+        } else {
+          Write-Host "WARN: FuguMap/config.yml gateway section not found; internal-port left as seeded for slot $mapSeedLeaf"
+        }
+      }
+    } else {
+      Write-Host "WARN: FuguMap config seed missing: $MapCfgSrc"
+    }
+  } else {
+    Write-Host "Kept existing FuguMap/config.yml"
   }
   if (-not (Test-ProductionPath $Target)) {
     $VillagerTradersSrc = Join-Path $Root "fugu-villager-bridge\src\main\resources\traders.yml"
@@ -972,7 +1089,7 @@ if ($StageNext) {
     }
   }
 } else {
-  foreach ($name in @("FuguPlayerUx.jar", "FuguGacha.jar", "FuguEnchantBridge.jar", "FuguRpg.jar", "FuguVillagerBridge.jar", "FuguBags.jar", "FuguCommandHub.jar", "FuguTrade.jar", "FuguAuction.jar", "FuguHoldings.jar", "FuguPotions.jar", "FuguCrafting.jar", "FuguSoundboard.jar", "FuguMinionBridge.jar", "FuguMarket.jar", "FuguCombat.jar", "FuguRaid.jar", "FuguJukebox.jar", "FuguLounge.jar", "FuguFishing.jar", "FuguCooking.jar")) {
+  foreach ($name in @("FuguPlayerUx.jar", "FuguGacha.jar", "FuguEnchantBridge.jar", "FuguRpg.jar", "FuguVillagerBridge.jar", "FuguBags.jar", "FuguCommandHub.jar", "FuguTrade.jar", "FuguAuction.jar", "FuguHoldings.jar", "FuguPotions.jar", "FuguCrafting.jar", "FuguSoundboard.jar", "FuguMinionBridge.jar", "FuguMarket.jar", "FuguCombat.jar", "FuguRaid.jar", "FuguJukebox.jar", "FuguLounge.jar", "FuguFishing.jar", "FuguCooking.jar", "FuguMap.jar")) {
     $p = Join-Path $Plugins $name
     if (Test-Path $p) {
       Remove-Item $p -Force
@@ -1224,7 +1341,7 @@ foreach ($jar in (Get-ChildItem -LiteralPath $Plugins -Filter "*.jar" -File | So
     bytes = $jar.Length
   }
 }
-foreach ($extra in @("client-mods\FuguCompanion.jar", "media-gateway\FuguMediaGateway.jar", "ai-worker\FuguEconomyProposalWorker.jar")) {
+foreach ($extra in @("client-mods\FuguCompanion.jar", "media-gateway\FuguMediaGateway.jar", "ai-worker\FuguEconomyProposalWorker.jar", "map-gateway\FuguMapGateway.jar")) {
   $extraPath = Join-Path $Target $extra
   if (Test-Path -LiteralPath $extraPath) {
     $item = Get-Item -LiteralPath $extraPath
