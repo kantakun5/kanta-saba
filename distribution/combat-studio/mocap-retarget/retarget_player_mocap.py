@@ -147,6 +147,16 @@ PROFILE_DEFAULTS = {
     "one_hand_utility": {},
     "one_hand_ult_combo": {},
     "one_hand_ult_flurry": {},
+    # B-249d SCYTHE (necromancer) profiles. scythe_cast: hitbox-timed
+    # casting / curse / detonation / summon skills verified by the
+    # whole-body/right-hand action score inside the hitbox windows
+    # (blade-tip speed ratios, edge dot and two-hand grip are telemetry).
+    # scythe_buff: non-hitbox self-buff verified by the same action score
+    # inside the manifest actionWindow (generic for future priest/mage
+    # buff/heal clips). No numeric defaults: gates route on the profile
+    # name in verify_clip, exactly like warcry / one_hand_utility.
+    "scythe_cast": {},
+    "scythe_buff": {},
 }
 
 
@@ -1267,10 +1277,31 @@ def retarget_clip(spec_in, manifest_cfg, fbx_dir, backup_dir):
         original = json.load(fh)
     total = int(original["totalFrames"])
     weapon_kind = original.get("weapon", "")
-    is_axe = weapon_kind == "AXE"
+    # B-249d: the SCYTHE blade is -Y like the AXE edge (viewer3d.js
+    # buildVoxelReaperScythe: pole +Z real -0.45..+0.93 / hub +0.95; curved
+    # blade box centres y=-0.12..-0.58, solid -0.02..-0.63 on the -Y side).
+    # is_axe was True only for AXE before, so every existing AXE /
+    # GREATSWORD / DAGGER path stays bit-identical; SCYTHE now joins the
+    # positive-direction (pre-negation) edge transport + -Y verify edge.
+    is_axe = weapon_kind in ("AXE", "SCYTHE")
     hb_frames = [(int(h["startFrame"]), int(h["endFrame"])) for h in original["hitboxes"]]
-    min_hb_start = min(s for s, _ in hb_frames)
-    max_hb_end = max(e for _, e in hb_frames)
+    # B-249d scythe_buff: hitboxes=[] self-buff clips carry an explicit
+    # manifest actionWindow [start, end] that substitutes the hitbox
+    # windows for rec_start / critical frames / boost tapers / steering
+    # tolerances (verify_clip re-derives it from info). Empty for every
+    # hitbox clip: hb_frames_eff == hb_frames, so no behaviour change.
+    _action_window = spec.get("actionWindow")
+    if _action_window is not None:
+        assert len(_action_window) == 2, f"{clip_id}: actionWindow must be [start, end]"
+        _action_window = [int(_action_window[0]), int(_action_window[1])]
+        assert 0 <= _action_window[0] <= _action_window[1] <= total, \
+            f"{clip_id}: actionWindow {_action_window} outside [0, {total}]"
+    hb_frames_eff = hb_frames if hb_frames else (
+        [(_action_window[0], _action_window[1])] if _action_window else []
+    )
+    assert hb_frames_eff, f"{clip_id}: no hitboxes and no actionWindow (profile {profile!r})"
+    min_hb_start = min(s for s, _ in hb_frames_eff)
+    max_hb_end = max(e for _, e in hb_frames_eff)
     rec_start = max_hb_end + int(spec.get("recStartOffset", 2))
     assert rec_start < total, f"{clip_id}: recovery start {rec_start} >= total {total}"
 
@@ -1776,7 +1807,7 @@ def retarget_clip(spec_in, manifest_cfg, fbx_dir, backup_dir):
                 else 25.0 if (bone == "rightArm" and df in spec.get("tolBoostFrames", ()))
                 else early_tol if df <= 4
                 else 12.0 if df <= 8
-                else (hb_tol if any(s - 1 <= df <= e + 1 for s, e in hb_frames)
+                else (hb_tol if any(s - 1 <= df <= e + 1 for s, e in hb_frames_eff)
                       else (float(spec.get("windupTol", 30.0)) if bone != "weapon" else 30.0))
                 for df in decode_frames
             ]
@@ -1840,7 +1871,7 @@ def retarget_clip(spec_in, manifest_cfg, fbx_dir, backup_dir):
     _lfore_boost = float(spec.get("leftForearmBoostDeg", 0.0))
     if _lfore_boost:
         for idx, df in enumerate(decode_frames):
-            _dist = min(0 if s <= df <= e else min(abs(df - s), abs(df - e)) for s, e in hb_frames)
+            _dist = min(0 if s <= df <= e else min(abs(df - s), abs(df - e)) for s, e in hb_frames_eff)
             _t = smoothstep(1.0 - _dist / 3.0)
             if _t > 0.0:
                 eulers["leftForearm"][idx][0] = clamp(
@@ -1852,7 +1883,7 @@ def retarget_clip(spec_in, manifest_cfg, fbx_dir, backup_dir):
     _rfore_boost = float(spec.get("rightForearmBoostDeg", 0.0))
     if _rfore_boost:
         for idx, df in enumerate(decode_frames):
-            _dist = min(0 if s <= df <= e else min(abs(df - s), abs(df - e)) for s, e in hb_frames)
+            _dist = min(0 if s <= df <= e else min(abs(df - s), abs(df - e)) for s, e in hb_frames_eff)
             _t = smoothstep(1.0 - _dist / 3.0)
             if _t > 0.0:
                 eulers["rightForearm"][idx][0] = clamp(
@@ -1866,7 +1897,7 @@ def retarget_clip(spec_in, manifest_cfg, fbx_dir, backup_dir):
                 else float(spec.get("shinBoostRightDeg", 0.0))
             )
             for idx, df in enumerate(decode_frames):
-                _dist = min(0 if s <= df <= e else min(abs(df - s), abs(df - e)) for s, e in hb_frames)
+                _dist = min(0 if s <= df <= e else min(abs(df - s), abs(df - e)) for s, e in hb_frames_eff)
                 _t = smoothstep(1.0 - _dist / 3.0)
                 if _t > 0.0:
                     eulers[bone][idx][0] = clamp(
@@ -1883,7 +1914,7 @@ def retarget_clip(spec_in, manifest_cfg, fbx_dir, backup_dir):
             else:
                 _thigh_boost_bone = _thigh_boost
             for idx, df in enumerate(decode_frames):
-                _dist = min(0 if s <= df <= e else min(abs(df - s), abs(df - e)) for s, e in hb_frames)
+                _dist = min(0 if s <= df <= e else min(abs(df - s), abs(df - e)) for s, e in hb_frames_eff)
                 _t = smoothstep(1.0 - _dist / 3.0)
                 if _t > 0.0:
                     eulers[bone][idx][0] = clamp(
@@ -1943,7 +1974,7 @@ def retarget_clip(spec_in, manifest_cfg, fbx_dir, backup_dir):
                 break
             smoothed_e = [list(e) for e in series_e]
             for i in range(_lo, _hi + 1):
-                if any(s - 1 <= decode_frames[i] <= e + 1 for s, e in hb_frames):
+                if any(s - 1 <= decode_frames[i] <= e + 1 for s, e in hb_frames_eff):
                     continue
                 for c in range(3):
                     smoothed_e[i][c] = (
@@ -2051,7 +2082,9 @@ def retarget_clip(spec_in, manifest_cfg, fbx_dir, backup_dir):
     # cutting edge tracks tip velocity through the hitboxes, tapered to
     # zero outside. Fixes reconstruction-twist edge drift at hb boundary
     # frames (heavy f20/f31) without touching blade direction or grip.
-    if spec.get("edgeFix", True):
+    # B-249d: no hitboxes (scythe_buff) -> no edge-fix deltas (edge exempt);
+    # hitbox clips keep the historical path bit-identically.
+    if spec.get("edgeFix", True) and hb_frames:
         _deltas = [0.0] * len(decode_frames)
         for idx, df in enumerate(decode_frames):
             if not any(s <= df <= e for s, e in hb_frames):
@@ -2220,6 +2253,7 @@ def retarget_clip(spec_in, manifest_cfg, fbx_dir, backup_dir):
         "recoveryRatioMax": float(spec.get("recoveryRatioMax", 0.68)),
         "overheadSlam": bool(spec.get("overheadSlam", False)),
         "profile": profile,
+        "actionWindow": _action_window,
         "isOneHand": bool(profile.startswith("one_hand_")),
         "bladeAxisMode": blade_mode,
         "allowTurnedYawRef": bool(spec.get("allowTurnedYawRef", False)),
@@ -2311,15 +2345,34 @@ def verify_clip(info):
     _is_jump_profile = _profile in ("jump_slam", "one_hand_jump_slam")
     _is_utility = _profile == "one_hand_utility"
     _is_throw = _profile == "one_hand_throw"
+    # B-249d SCYTHE cast/buff profiles: non-swing skills verified by the
+    # whole-body/right-hand action score (see the cast/buff block below).
+    # scythe_buff has hitboxes=[]; its manifest actionWindow (carried in
+    # info) substitutes the hitbox windows everywhere below.
+    _is_scythe_cast = _profile == "scythe_cast"
+    _is_scythe_buff = _profile == "scythe_buff"
+    _is_cast_buff = _is_scythe_cast or _is_scythe_buff
     _is_multi_stage = _profile in (
         "one_hand_combo", "one_hand_ult_combo", "one_hand_flurry", "one_hand_ult_flurry"
+    ) or (
+        # B-249d Wave-2 (patrol P1): two-hand ult_combo clips with >=2
+        # hitboxes (necromancer_heavy_combo / necromancer_ult /
+        # necromancer_ult_evolved; also warrior_ult_evolved) must clear
+        # the same inter-hitbox speed-valley gate (<= 0.85) and record
+        # tipSpeedValleysBetweenHitboxes metrics as the one-hand
+        # multi-stage profiles above. Generation is unchanged (this
+        # only routes verify_clip); a single-hitbox ult_combo, if ever
+        # authored, is not multi-stage and stays valley-exempt.
+        _profile == "ult_combo" and len(clip.get("hitboxes") or []) >= 2
     )
     m["isOneHand"] = _is_one_hand
     m["bladeAxisMode"] = info.get("bladeAxisMode", "grip")
     m["allowTurnedYawRef"] = bool(info.get("allowTurnedYawRef", False))
     m["gripBladeLineExemptOneHand"] = _is_one_hand
-    m["edgeDotExempt"] = _profile in ("warcry", "one_hand_utility", "one_hand_throw")
-    m["tipSpeedRatioExempt"] = _profile in ("warcry", "one_hand_utility")
+    m["isScytheCastBuff"] = _is_cast_buff
+    m["actionWindow"] = info.get("actionWindow")
+    m["edgeDotExempt"] = _profile in ("warcry", "one_hand_utility", "one_hand_throw", "scythe_cast", "scythe_buff")
+    m["tipSpeedRatioExempt"] = _profile in ("warcry", "one_hand_utility", "scythe_cast", "scythe_buff")
     _root_cap = float(info.get("rootPosCap", 0.55))
     m["rootPosCap"] = _root_cap
     # Strict radial cap (plan section 4: dash <= 0.85m with no tolerance;
@@ -2450,6 +2503,15 @@ def verify_clip(info):
     # advance >= 0.12, and combined max(front, advance) >= 0.18.
     rec_start = info["recStart"]
     hb_list = [(int(h["startFrame"]), int(h["endFrame"])) for h in clip["hitboxes"]]
+    # B-249d: effective verification windows. Identical to hb_list for
+    # every hitbox clip; scythe_buff (hitboxes=[]) verifies its manifest
+    # actionWindow instead (generic for future priest/mage buff/heal).
+    if _is_scythe_buff:
+        assert info.get("actionWindow") is not None, f"{cid}: scythe_buff without actionWindow"
+    _hb_eff = hb_list or (
+        [(int(info["actionWindow"][0]), int(info["actionWindow"][1]))]
+        if info.get("actionWindow") else []
+    )
     knee_combined_min_hb = None
     knee_adv_min_hb = None
     knee_front_min_hb = None
@@ -2461,7 +2523,7 @@ def verify_clip(info):
         front = max(kz["right"], kz["left"])
         if f <= rec_start:
             knee_front_min_action = front if knee_front_min_action is None else min(knee_front_min_action, front)
-        if any(s <= f <= e for s, e in hb_list):
+        if any(s <= f <= e for s, e in _hb_eff):
             lead = max(adv["right"], adv["left"])
             combined = max(front, lead)
             knee_combined_min_hb = combined if knee_combined_min_hb is None else min(knee_combined_min_hb, combined)
@@ -2555,7 +2617,7 @@ def verify_clip(info):
         t0, _, _, _ = fk_weapon_tip_and_edge(clip, max(0.0, f - 1.0))
         t1, _, _, _ = fk_weapon_tip_and_edge(clip, min(float(total), f + 1.0))
         tip_speed_int[f] = math.dist(t0, t1)
-    hb = [(int(h["startFrame"]), int(h["endFrame"])) for h in clip["hitboxes"]]
+    hb = [(int(h["startFrame"]), int(h["endFrame"])) for h in clip["hitboxes"]] or ([(int(info["actionWindow"][0]), int(info["actionWindow"][1]))] if info.get("actionWindow") else [])
     min_hb_start = min(s for s, _ in hb)
     max_hb_end = max(e for _, e in hb)
     hb_max_int = max(tip_speed_int[f] for s, e in hb for f in range(s, e + 1))
@@ -2650,6 +2712,45 @@ def verify_clip(info):
         assert _in_hb(_action_peak), f"{cid}: utility action peak @{_action_peak} outside hitboxes {hb}"
         assert _action_windup < _action_hb, f"{cid}: utility windup {_action_windup} >= hitbox {_action_hb}"
         assert _action_rec <= 1.5 * _action_hb, f"{cid}: utility recovery {_action_rec} > 1.5*hitbox {_action_hb}"
+    if _is_cast_buff:
+        # B-249d scythe_cast / scythe_buff: non-swing casting and self-buff
+        # skills, so blade-tip speed ratios, edge dot and two-hand grip are
+        # telemetry only. The whole-body/right-hand action score (same
+        # physical definition as warcry/one_hand_utility: both wrists +
+        # body/head travel) must peak inside the verification window
+        # (hitboxes for scythe_cast, manifest actionWindow for
+        # scythe_buff) on the live segment, stay below the window max in
+        # windup, and stay within 1.5x in recovery return motion.
+        # Grounding, pure-hinge joints, blade-forearm and SLERP gates
+        # above/below stay strict for these profiles.
+        _action_cb = {}
+        for k in range(0, 2 * total + 1):
+            f = k / 2.0
+            _wa0 = fk_wrist_elbow_body(clip, max(0.0, f - 0.5))[0]
+            _wa1 = fk_wrist_elbow_body(clip, min(float(total), f + 0.5))[0]
+            _wl0 = fk_left_wrist(clip, max(0.0, f - 0.5))
+            _wl1 = fk_left_wrist(clip, min(float(total), f + 0.5))
+            _, _rb0 = eval_clip_bone(clip, "body", max(0.0, f - 0.5))
+            _, _rb1 = eval_clip_bone(clip, "body", min(float(total), f + 0.5))
+            _, _rh0 = eval_clip_bone(clip, "head", max(0.0, f - 0.5))
+            _, _rh1 = eval_clip_bone(clip, "head", min(float(total), f + 0.5))
+            _action_cb[f] = (
+                math.dist(_wa0, _wa1) + math.dist(_wl0, _wl1)
+                + 0.01 * (_quat_dot_angle_deg(_rb0, _rb1) + _quat_dot_angle_deg(_rh0, _rh1))
+            )
+        _live_cb = {f: v for f, v in _action_cb.items() if f <= rec_start}
+        _cb_peak = max(_live_cb, key=lambda kk: _live_cb[kk])
+        _cb_win = max(v for f, v in _action_cb.items() if _in_hb(f))
+        _cb_windup = max((v for f, v in _live_cb.items() if f < min_hb_start), default=0.0)
+        _cb_rec = max((v for f, v in _action_cb.items() if f > rec_start), default=0.0)
+        m["castBuffActionPeakFrame"] = _cb_peak
+        m["castBuffActionWindowMax"] = round(_cb_win, 4)
+        m["castBuffActionWindupMax"] = round(_cb_windup, 4)
+        m["castBuffActionRecoveryMax"] = round(_cb_rec, 4)
+        m["castBuffActionPeakInWindow"] = bool(_in_hb(_cb_peak))
+        assert _in_hb(_cb_peak), f"{cid}: cast/buff action peak @{_cb_peak} outside window {hb}"
+        assert _cb_windup < _cb_win, f"{cid}: cast/buff windup {_cb_windup} >= window {_cb_win}"
+        assert _cb_rec <= 1.5 * _cb_win, f"{cid}: cast/buff recovery {_cb_rec} > 1.5*window {_cb_win}"
     if _is_throw:
         # B-249c one_hand_throw (shuriken): edge dot exempt (telemetry), but
         # the right-wrist speed peak on the live segment must sit inside the
@@ -2665,11 +2766,11 @@ def verify_clip(info):
         m["throwRightWristPeakFrame"] = _wrist_peak
         m["throwRightWristHitboxMax"] = round(max(v for f, v in _wrist_spd.items() if _in_hb(f)), 4)
         assert _in_hb(_wrist_peak), f"{cid}: throw right-wrist peak @{_wrist_peak} outside hitboxes {hb}"
-    assert _in_hb(global_peak) or info.get("profile") == "warcry" or _is_utility, f"{cid}: global tip peak @{global_peak} outside hitboxes {hb}"
+    assert _in_hb(global_peak) or info.get("profile") == "warcry" or _is_utility or _is_cast_buff, f"{cid}: global tip peak @{global_peak} outside hitboxes {hb}"
     _is_warcry = info.get("profile") == "warcry"
     outside_max = max((v for f, v in tip_speed.items() if not _in_hb(f)), default=0.0)
     m["tipSpeedOutsideHitboxMax"] = round(outside_max, 4)
-    assert _is_warcry or _is_utility or outside_max < hb_half_max, f"{cid}: outside tip speed {outside_max} >= hitbox {hb_half_max}"
+    assert _is_warcry or _is_utility or _is_cast_buff or outside_max < hb_half_max, f"{cid}: outside tip speed {outside_max} >= hitbox {hb_half_max}"
     windup_ratio_max = float(info.get("windupRatioMax", 0.78))
     recovery_ratio_max = float(info.get("recoveryRatioMax", 0.68))
     m["windupRatioMax"] = windup_ratio_max
@@ -2678,10 +2779,10 @@ def verify_clip(info):
     windup_half_max = max(windup_half) if windup_half else 0.0
     m["tipSpeedWindupHalfMax"] = round(windup_half_max, 4)
     m["tipSpeedWindupRatio"] = round(windup_half_max / hb_half_max, 4) if hb_half_max > 0 else None
-    assert _is_warcry or _is_utility or windup_half_max <= windup_ratio_max * hb_half_max, \
+    assert _is_warcry or _is_utility or _is_cast_buff or windup_half_max <= windup_ratio_max * hb_half_max, \
         f"{cid}: windup {windup_half_max} > {windup_ratio_max}*hitbox {hb_half_max}"
     pre_hb_max = max((v for f, v in tip_speed.items() if f <= min_hb_start - 0.5), default=0.0)
-    assert _is_warcry or _is_utility or pre_hb_max < hb_half_max, f"{cid}: pre-hitbox tip speed {pre_hb_max} >= hitbox {hb_half_max}"
+    assert _is_warcry or _is_utility or _is_cast_buff or pre_hb_max < hb_half_max, f"{cid}: pre-hitbox tip speed {pre_hb_max} >= hitbox {hb_half_max}"
     f1_max = max(v for f, v in tip_speed.items() if f <= 2.0)
     m["tipSpeedF1Max"] = round(f1_max, 4)
     m["tipSpeedF1Ratio"] = round(f1_max / hb_half_max, 4) if hb_half_max > 0 else None
@@ -2694,18 +2795,19 @@ def verify_clip(info):
     m["tipSpeedHitboxHalfMax"] = round(hb_half_max, 4)
     m["tipSpeedRecoverySettleHalfMax"] = round(settle_max, 4)
     m["tipSpeedRecoverySettleRatio"] = round(settle_max / settle_base, 4) if settle_base > 0 else None
-    assert _is_warcry or _is_utility or settle_max <= recovery_ratio_max * settle_base, \
+    assert _is_warcry or _is_utility or _is_cast_buff or settle_max <= recovery_ratio_max * settle_base, \
         f"{cid}: recovery settle {settle_max} > {recovery_ratio_max}*base {settle_base}"
     post_hb_max = max((v for f, v in tip_speed.items() if f >= max_hb_end + 0.5), default=0.0)
-    assert _is_warcry or _is_utility or post_hb_max < hb_half_max, f"{cid}: post-hitbox tip speed {post_hb_max} >= hitbox {hb_half_max}"
+    assert _is_warcry or _is_utility or _is_cast_buff or post_hb_max < hb_half_max, f"{cid}: post-hitbox tip speed {post_hb_max} >= hitbox {hb_half_max}"
     if len(per_hit_half) >= 2:
         m["tipSpeedPerHitboxMax"] = m["tipSpeedPerHitboxHalfMax"]
-        assert _is_warcry or _is_utility or min(per_hit_half) > windup_half_max, \
+        assert _is_warcry or _is_utility or _is_cast_buff or min(per_hit_half) > windup_half_max, \
             f"{cid}: per-hit min {min(per_hit_half)} <= windup {windup_half_max}"
-        assert _is_warcry or _is_utility or min(per_hit_half) > settle_max, \
+        assert _is_warcry or _is_utility or _is_cast_buff or min(per_hit_half) > settle_max, \
             f"{cid}: per-hit min {min(per_hit_half)} <= settle {settle_max}"
     if _is_multi_stage:
-        # B-249c multi-stage one-hand profiles: EVERY hitbox window must
+        # B-249c multi-stage one-hand profiles + B-249d ult_combo (>=2
+        # hitboxes): EVERY hitbox window must
         # carry its own tip-speed peak (already bounded below by the
         # windup/settle asserts above) AND adjacent hitboxes must be
         # separated by a clear speed valley in the gap between them:
@@ -2817,15 +2919,15 @@ def verify_clip(info):
     _is_warcry_g = info.get("profile") == "warcry"
     _grip_cap = float(info.get("gripOutMaxAbs", 0.58))
     m["gripOutCap"] = _grip_cap
-    assert _is_warcry_g or _is_one_hand or max(grip_dists_out) <= _grip_cap, f"{cid}: output wrist dist {max(grip_dists_out)} > {_grip_cap}"
+    assert _is_warcry_g or _is_one_hand or _is_cast_buff or max(grip_dists_out) <= _grip_cap, f"{cid}: output wrist dist {max(grip_dists_out)} > {_grip_cap}"
     # bladeLineMaxAbs: per-clip override (default 0.38) for overhead-hold /
     # barrel-spin poses where the left hand stacks along the forearm axis
     # rather than the blade axis (wrist distance stays gated at 0.58).
     _blade_line_cap = float(info.get("bladeLineMaxAbs", 0.38))
     m["bladeLineCap"] = _blade_line_cap
-    assert _is_warcry_g or _is_one_hand or max(left_blade_line_dists) <= _blade_line_cap, f"{cid}: left wrist to blade line {max(left_blade_line_dists)} > {_blade_line_cap}"
+    assert _is_warcry_g or _is_one_hand or _is_cast_buff or max(left_blade_line_dists) <= _blade_line_cap, f"{cid}: left wrist to blade line {max(left_blade_line_dists)} > {_blade_line_cap}"
     # Edge alignment (signed; axe edge is local -Y).
-    is_axe = clip["weapon"] == "AXE"
+    is_axe = clip["weapon"] in ("AXE", "SCYTHE")
     edge_dots = []
     for s, e in hb:
         for f in range(s, e + 1):
@@ -2842,7 +2944,7 @@ def verify_clip(info):
             edge_dots.append(sum((evec[i] / en) * veln[i] for i in range(3)))
     m["hitboxEdgeDotMin"] = round(min(edge_dots), 4) if edge_dots else None
     m["hitboxEdgeDotMean"] = round(sum(edge_dots) / len(edge_dots), 4) if edge_dots else None
-    assert (info.get("profile") == "warcry" or _is_utility or _is_throw) or (edge_dots and min(edge_dots) >= 0.70), f"{cid}: edge dot min {m['hitboxEdgeDotMin']} < 0.70"
+    assert (info.get("profile") == "warcry" or _is_utility or _is_throw or _is_cast_buff) or (edge_dots and min(edge_dots) >= 0.70), f"{cid}: edge dot min {m['hitboxEdgeDotMin']} < 0.70"
     # Non-keyframe metadata identical to the immutable backup + SHA parity.
     def strip(c):
         return {k: v for k, v in c.items() if k not in ("bones", "keyFrames")}
@@ -2863,7 +2965,7 @@ def diag_clip(info):
     run surfaces every gate value at once (tuning aid; PASS runs identical)."""
     clip = info["_clip"]
     total = int(clip["totalFrames"])
-    hb = [(int(h["startFrame"]), int(h["endFrame"])) for h in clip["hitboxes"]]
+    hb = [(int(h["startFrame"]), int(h["endFrame"])) for h in clip["hitboxes"]] or ([(int(info["actionWindow"][0]), int(info["actionWindow"][1]))] if info.get("actionWindow") else [])
     lift = info["liftSeries"]
     decode = info["decodeFrames"]
     d = {}
@@ -2983,7 +3085,7 @@ def diag_clip(info):
     tipwz = []
     grip_out, blade_line = [], []
     edge_dots = []
-    is_axe = clip["weapon"] == "AXE"
+    is_axe = clip["weapon"] in ("AXE", "SCYTHE")
     for k in range(0, 2 * total + 1):
         f = k / 2.0
         wr, el, bo, bf, _, blade_w = fk_wrist_elbow_body(clip, f)
@@ -3046,7 +3148,7 @@ def diag_clip(info):
         d["diagRoarWindupMax"] = round(max((v for f, v in _live.items() if f < min(s for s, _ in hb)), default=0.0), 4)
         d["diagRoarRecoveryMax"] = round(max((v for f, v in roar.items() if f > info.get("recStart", 10**9)), default=0.0), 4)
         d["diagRoarOutsideMax"] = d["diagRoarWindupMax"]
-    if info.get("profile") in ("one_hand_utility", "one_hand_throw"):
+    if info.get("profile") in ("one_hand_utility", "one_hand_throw", "scythe_cast", "scythe_buff"):
         _act = {}
         _wr = {}
         for k in range(0, 2 * total + 1):
