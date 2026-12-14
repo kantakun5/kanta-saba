@@ -26,6 +26,8 @@ public final class FuguMarketPlugin extends JavaPlugin {
     private MarketSettings settings;
     private MarketCompanionBridge companionBridge;
     private MarketBoardManager boardManager;
+    private MarketQolQueryBridge qolBridge;
+    private long qolRegistrationGeneration;
     private final FxHttp http = new FxHttp();
     private final AtomicBoolean ticking = new AtomicBoolean(false);
     private final AtomicBoolean fetching = new AtomicBoolean(false);
@@ -79,6 +81,7 @@ public final class FuguMarketPlugin extends JavaPlugin {
         companionBridge.start();
         boardManager = new MarketBoardManager(this, broker, gui, settings, economy, companionBridge);
         boardManager.start();
+        registerQolSpi();
         MarketAmountPrompt prompts = new MarketAmountPrompt(this, broker, gui);
         getServer().getPluginManager().registerEvents(new MarketListener(gui, broker, prompts), this);
         getServer().getPluginManager().registerEvents(companionBridge, this);
@@ -114,8 +117,44 @@ public final class FuguMarketPlugin extends JavaPlugin {
         broker.save();
     }
 
+    private void registerQolSpi() {
+        unregisterQolSpi();
+        if (boardManager == null) {
+            return;
+        }
+        try {
+            qolBridge = new MarketQolQueryBridge(boardManager, ++qolRegistrationGeneration);
+            getServer()
+                    .getServicesManager()
+                    .register(
+                            dev.fugu.api.qol.ProtectedBlockQuerySpi.class,
+                            qolBridge,
+                            this,
+                            org.bukkit.plugin.ServicePriority.Normal);
+        } catch (LinkageError ex) {
+            qolBridge = null;
+            getLogger().warning("QoL SPI registration unavailable: " + ex.getMessage());
+        }
+    }
+
+    private void unregisterQolSpi() {
+        if (qolBridge == null) {
+            return;
+        }
+        try {
+            getServer()
+                    .getServicesManager()
+                    .unregister(dev.fugu.api.qol.ProtectedBlockQuerySpi.class, qolBridge);
+        } catch (LinkageError | RuntimeException ignored) {
+            // FuguCore API unavailable during shutdown; nothing left to unregister.
+        } finally {
+            qolBridge = null;
+        }
+    }
+
     @Override
     public void onDisable() {
+        unregisterQolSpi();
         if (boardManager != null) {
             boardManager.stop();
             boardManager = null;

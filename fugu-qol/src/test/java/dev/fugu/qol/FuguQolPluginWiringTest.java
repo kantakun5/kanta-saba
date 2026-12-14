@@ -193,8 +193,9 @@ class FuguQolPluginWiringTest {
     @Test
     void coreDbAndBagsPathResolutionIsFailClosedWhenAbsent() throws Exception {
         Path serverDir = tempDir.resolve("server");
+        // Real FuguCore DB file name (FuguCorePlugin opens getDataFolder()/fugu-core.db).
         assertEquals(
-                serverDir.resolve("plugins").resolve("FuguCore").resolve("core.db"),
+                serverDir.resolve("plugins").resolve("FuguCore").resolve("fugu-core.db"),
                 FuguQolPlugin.resolveCoreDbPath(serverDir));
         assertNull(FuguQolPlugin.resolveBagsYml(serverDir));
 
@@ -311,6 +312,14 @@ class FuguQolPluginWiringTest {
         assertEquals(
                 "[\"qol-a\",\"qol-b\"]",
                 FuguQolPlugin.spiMatrixJson(() -> List.of("qol-a", "qol-b")));
+        // Diag schema unification: JSON-object entries are embedded verbatim (object array),
+        // matching /enchantbridge diag identity.
+        String objectEntry =
+                "{\"contract\":\"ProtectedBlockQuerySpi\",\"plugin\":\"FuguQoL\",\"state\":\"REGISTERED_READY\","
+                        + "\"provider\":\"fuguqol-protected-block\",\"reg_gen\":2,\"load_gen\":1,\"reason\":\"\"}";
+        assertEquals(
+                "[" + objectEntry + "]",
+                FuguQolPlugin.spiMatrixJson(() -> List.of(objectEntry)));
         assertEquals(
                 "[]",
                 FuguQolPlugin.spiMatrixJson(
@@ -566,5 +575,85 @@ class FuguQolPluginWiringTest {
         // The database-side clamp helper follows the same never-negative rule.
         assertEquals(0L, QolDatabase.remainingMs(System.nanoTime() - 1_000_000L));
         assertTrue(QolDatabase.remainingMs(System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(60_000L)) > 0L);
+    }
+
+    // ---- Wave 1b-2 SPI wiring: mending fragment + vanilla level.dat preset gate ----
+
+    @Test
+    void mendingFragmentAppendsBeforeClosingBraceAndIgnoresBlankOrNonObject() {
+        String metrics = "{\"queue_depth\":1,\"db_health\":\"healthy\"}";
+        assertEquals(
+                "{\"queue_depth\":1,\"db_health\":\"healthy\",\"mending_tx_count\":42}",
+                QolCommand.withMendingFragment(metrics, ",\"mending_tx_count\":42"));
+        assertEquals(
+                "{\"queue_depth\":1,\"db_health\":\"healthy\",\"mending_tx_count\":42}",
+                QolCommand.withMendingFragment(metrics, "\"mending_tx_count\":42"));
+        assertEquals(metrics, QolCommand.withMendingFragment(metrics, null));
+        assertEquals(metrics, QolCommand.withMendingFragment(metrics, "  "));
+        assertEquals("not-json", QolCommand.withMendingFragment("not-json", ",\"mending_tx_count\":1"));
+        assertNull(QolCommand.withMendingFragment(null, ",\"mending_tx_count\":1"));
+    }
+
+    private Path writeLevelDat(String fileName, String settings) throws Exception {
+        return writeLevelDat(fileName, "minecraft:overworld", "minecraft:noise", settings);
+    }
+
+    private Path writeLevelDat(String fileName, String dimensionName, String type, String settings) throws Exception {
+        PureJavaNbt.Tag generator =
+                PureJavaNbt.Tag.ofCompound(
+                        "generator",
+                        Map.of(
+                                "type", PureJavaNbt.Tag.ofString("type", type),
+                                "settings", PureJavaNbt.Tag.ofString("settings", settings)));
+        PureJavaNbt.Tag dimension =
+                PureJavaNbt.Tag.ofCompound(dimensionName, Map.of("generator", generator));
+        PureJavaNbt.Tag dimensions =
+                PureJavaNbt.Tag.ofCompound("dimensions", Map.of(dimensionName, dimension));
+        PureJavaNbt.Tag worldGen =
+                PureJavaNbt.Tag.ofCompound("WorldGenSettings", Map.of("dimensions", dimensions));
+        PureJavaNbt.Tag root =
+                PureJavaNbt.Tag.ofCompound("", Map.of("Data", PureJavaNbt.Tag.ofCompound("Data", Map.of("WorldGenSettings", worldGen))));
+        Path file = tempDir.resolve(fileName);
+        Files.write(file, PureJavaNbt.gzip(root));
+        return file;
+    }
+
+    @Test
+    void vanillaLevelDatCheckerAcceptsStandardPresetsOnly() throws Exception {
+        Path standard = writeLevelDat("level-standard.dat", "minecraft:overworld");
+        assertTrue(VanillaLevelDatChecker.hasOnlyStandardGeneratorPresets(standard));
+
+        Path custom = writeLevelDat("level-custom.dat", "minecraft:custom_preset");
+        assertFalse(
+                VanillaLevelDatChecker.hasOnlyStandardGeneratorPresets(custom),
+                "non-standard datapack generator preset must fail closed");
+
+        assertFalse(VanillaLevelDatChecker.hasOnlyStandardGeneratorPresets(tempDir.resolve("missing.dat")));
+        Path garbage = tempDir.resolve("level-garbage.dat");
+        Files.write(garbage, new byte[] {1, 2, 3});
+        assertFalse(VanillaLevelDatChecker.hasOnlyStandardGeneratorPresets(garbage));
+        assertFalse(VanillaLevelDatChecker.hasOnlyStandardGeneratorPresets(null));
+    }
+
+    @Test
+    void vanillaLevelDatCheckerAcceptsNetherAndEndPresetAliases() throws Exception {
+        // Paper/vanilla spellings: nether = minecraft:nether | minecraft:the_nether,
+        // end = minecraft:end | minecraft:the_end. Both must be accepted.
+        assertTrue(VanillaLevelDatChecker.hasOnlyStandardGeneratorPresets(
+                writeLevelDat("level-nether.dat", "minecraft:the_nether", "minecraft:noise", "minecraft:nether")));
+        assertTrue(VanillaLevelDatChecker.hasOnlyStandardGeneratorPresets(
+                writeLevelDat("level-the-nether.dat", "minecraft:the_nether", "minecraft:noise", "minecraft:the_nether")));
+        assertTrue(VanillaLevelDatChecker.hasOnlyStandardGeneratorPresets(
+                writeLevelDat("level-end.dat", "minecraft:the_end", "minecraft:noise", "minecraft:end")));
+        assertTrue(VanillaLevelDatChecker.hasOnlyStandardGeneratorPresets(
+                writeLevelDat("level-the-end.dat", "minecraft:the_end", "minecraft:noise", "minecraft:the_end")));
+
+        // Abnormal: custom nether/end presets and non-noise generator types fail closed.
+        assertFalse(VanillaLevelDatChecker.hasOnlyStandardGeneratorPresets(
+                writeLevelDat("level-nether-custom.dat", "minecraft:the_nether", "minecraft:noise", "minecraft:custom_nether")));
+        assertFalse(VanillaLevelDatChecker.hasOnlyStandardGeneratorPresets(
+                writeLevelDat("level-end-custom.dat", "minecraft:the_end", "minecraft:noise", "minecraft:custom_end")));
+        assertFalse(VanillaLevelDatChecker.hasOnlyStandardGeneratorPresets(
+                writeLevelDat("level-flat.dat", "minecraft:overworld", "minecraft:flat", "minecraft:overworld")));
     }
 }

@@ -1,5 +1,9 @@
 package dev.fugu.potions;
 
+import dev.fugu.api.qol.BlockPosKey;
+import dev.fugu.api.qol.HandKind;
+import dev.fugu.api.qol.InteractActionKind;
+import dev.fugu.api.qol.InteractInputClaimService;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -408,15 +412,19 @@ public final class PotionSpecialEffects {
             double remain = Math.ceil((cdEnd - now) / 100.0d) / 10.0d;
             player.sendActionBar(PotionFeedback.actionBar(
                     PotionKind.DASH_WIND, "疾風ダッシュ：クールダウン残り " + remain + "秒"));
+            claimDashInput(event);
             return;
         }
         Location loc = player.getLocation();
         World world = loc.getWorld();
         if (world == null) {
+            // All dash gates already passed; the recognized dash input is consumed here too.
+            claimDashInput(event);
             return;
         }
         Vector look = loc.getDirection().setY(0.0d);
         if (look.lengthSquared() <= 1.0e-6d) {
+            claimDashInput(event);
             return;
         }
         look.normalize();
@@ -434,10 +442,12 @@ public final class PotionSpecialEffects {
                 });
         if (blocked) {
             player.sendActionBar(PotionFeedback.actionBar(PotionKind.DASH_WIND, "前方に壁があるため疾風ダッシュ中止"));
+            claimDashInput(event);
             return;
         }
         Vector dash = look.multiply(DASH_HORIZONTAL_SPEED).setY(Math.max(player.getVelocity().getY(), DASH_VERTICAL_SPEED));
         player.setVelocity(dash);
+        claimDashInput(event);
         dashCooldownEnds.put(player.getUniqueId(), now + DASH_COOLDOWN_MILLIS);
         world.spawnParticle(Particle.CLOUD, loc.clone().add(0.0d, 0.5d, 0.0d), 10, 0.25d, 0.25d, 0.25d, 0.04d);
         world.playSound(loc, Sound.ENTITY_BREEZE_WIND_BURST, SoundCategory.PLAYERS, 0.45f, 1.3f);
@@ -536,6 +546,45 @@ public final class PotionSpecialEffects {
     public boolean isOwnedDecoy(Entity entity) {
         return entity instanceof ArmorStand stand
                 && stand.getPersistentDataContainer().has(DECOY_OWNER_KEY, PersistentDataType.STRING);
+    }
+
+    /** Pure read: whether the coordinate is tracked temporary frosted ice. */
+    public boolean isTempIceBlock(UUID worldId, int x, int y, int z) {
+        return worldId != null && tempIce.contains(new BlockPos(worldId, x, y, z));
+    }
+
+    /**
+     * Records this dash input as consumed for other right-click consumers (B-243a).
+     * Caller-side {@link LinkageError} isolation keeps {@code dev.fugu.api.qol.*} non-exposed
+     * when FuguCore / fugu-core-api is absent ({@code softdepend}).
+     */
+    private void claimDashInput(PlayerInteractEvent event) {
+        try {
+            Player player = event.getPlayer();
+            if (player == null) {
+                return;
+            }
+            InteractInputClaimService claims = InteractInputClaimService.shared();
+            long tick = Bukkit.getCurrentTick();
+            Block clicked = event.getClickedBlock();
+            if (event.getAction() == Action.RIGHT_CLICK_BLOCK && clicked != null && clicked.getWorld() != null) {
+                claims.claimBlockInteract(
+                        player.getUniqueId(),
+                        tick,
+                        HandKind.MAIN_HAND,
+                        InteractActionKind.RIGHT_CLICK_BLOCK,
+                        new BlockPosKey(clicked.getWorld().getUID(), clicked.getX(), clicked.getY(), clicked.getZ()),
+                        "FuguPotions");
+            } else {
+                InteractActionKind kind = event.getAction() == Action.RIGHT_CLICK_BLOCK
+                        ? InteractActionKind.RIGHT_CLICK_BLOCK
+                        : InteractActionKind.RIGHT_CLICK_AIR;
+                claims.claimAirInteract(
+                        player.getUniqueId(), tick, HandKind.MAIN_HAND, kind, "FuguPotions");
+            }
+        } catch (LinkageError | RuntimeException ignored) {
+            // QoL claim service unavailable; dash behaviour is unchanged.
+        }
     }
 
     public void clearKind(UUID playerId, PotionKind kind) {

@@ -135,7 +135,12 @@ public final class QolStandaloneInventoryScanner {
             }
         }
         Optional<PluginDescriptorMeta> value = readDescriptorRecord(jar);
-        if (key != null) {
+        // Only successful reads are cached (DeployedPluginInventory parity): a failed descriptor
+        // must be retried on the next scan instead of poisoning the cache.
+        if (key != null && value.isPresent()) {
+            if (cache.size() >= 1024) {
+                cache.clear();
+            }
             cache.put(key, new CacheValue(value));
         }
         return value;
@@ -423,11 +428,35 @@ public final class QolStandaloneInventoryScanner {
             if ("--".equals(arg)) {
                 break;
             }
+            // An @argfile may carry further options we cannot see: fail closed (core parity).
+            if (arg.startsWith("@")) {
+                known = false;
+                continue;
+            }
+            // -P<attached> / -P=<path> are not the separated "-P" flag: fail closed.
+            if (arg.startsWith("-P") && !"-P".equals(arg)) {
+                known = false;
+                continue;
+            }
+            // Any other "--add-plugin*" spelling is unrecognized: fail closed, consume nothing.
+            boolean separatedFlag =
+                    "--add-plugin".equals(arg) || "--add-plugins".equals(arg) || "-P".equals(arg);
+            boolean inlineFlag = arg.startsWith("--add-plugin=") || arg.startsWith("--add-plugins=");
+            if (!separatedFlag && !inlineFlag && arg.startsWith("--add-plugin")) {
+                known = false;
+                continue;
+            }
             String value = null;
             boolean isFlag = false;
-            if ("--add-plugin".equals(arg) || "-P".equals(arg) || "--add-plugins".equals(arg)) {
+            if (separatedFlag) {
                 isFlag = true;
-                if (i + 1 >= argv.size() || argv.get(i + 1) == null || argv.get(i + 1).isBlank()) {
+                if (i + 1 >= argv.size()
+                        || argv.get(i + 1) == null
+                        || argv.get(i + 1).isBlank()
+                        || argv.get(i + 1).startsWith("-")
+                        || argv.get(i + 1).startsWith("@")) {
+                    // Missing value, or the next token looks like another option / @argfile:
+                    // never consume it as a path value.
                     known = false;
                 } else {
                     value = argv.get(++i);

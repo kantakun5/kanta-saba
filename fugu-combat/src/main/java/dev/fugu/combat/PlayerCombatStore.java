@@ -10,6 +10,7 @@ import dev.fugu.combat.core.StatKey;
 import dev.fugu.combat.core.StoredSkill;
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -18,20 +19,76 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.logging.Logger;
-import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.yaml.snakeyaml.LoaderOptions;
+import org.yaml.snakeyaml.Yaml;
 
-/** Player combat state in plugins/FuguCombat/players.yml. Atomic replace on save. */
+/**
+ * Player combat state in plugins/FuguCombat/players.yml. Atomic replace on save.
+ *
+ * <p>B-243a strict YAML contract (section 1.4): absent file or the canonical empty form ({@code
+ * players: {}}) loads successfully
+ * with an incremented {@code loadGeneration}. A 0-byte / blank file, duplicate YAML keys,
+ * unknown top-level or row keys, and any present key with a wrong raw type or out-of-range value
+ * fail the whole load: the running map is left untouched (fully staged into a temporary map
+ * first), {@code loadedSuccessfully=false} and {@code loadGeneration=0}, and while degraded
+ * {@code save()}/{@code flush()}/{@code saveAll()} are suppressed and {@code getOrCreate} never
+ * inserts new rows (it returns a transient, never-persisted instance). Successful loads swap
+ * the staged map in atomically under the store lock ({@code players} is a synchronized {@code
+ * LinkedHashMap} reference swap) and bump {@code loadGeneration}. Recovery: repair or move
+ * aside the corrupt YAML and reload/restart until {@code loadedSuccessfully=true} and {@code
+ * loadGeneration > 0}.
+ *
+ * <p>{@code loadedSuccessfully} starts {@code false} (generation {@code 0}); the first
+ * mutating entry point ({@code getOrCreate}/{@code save}/{@code flush}/{@code saveAll})
+ * lazily attempts one {@code load()} so bootstrap/test usage that never called {@code load()}
+ * still works, after which the strict success/failure state above applies.
+ */
 public final class PlayerCombatStore {
+    private static final Set<String> ROW_KEYS =
+            Set.of(
+                    "job",
+                    "mode",
+                    "souls",
+                    "passive-points",
+                    "proofs",
+                    "passives",
+                    "loadout",
+                    "loadout-uids",
+                    "job-loadouts",
+                    "pity",
+                    "first-clear",
+                    "combat-xp",
+                    "life-xp",
+                    "job-xp",
+                    "global-runes",
+                    "equipped-global-runes",
+                    "job-runes",
+                    "equipped-job-runes",
+                    "rpg-migrated",
+                    "migrated-lifetime-xp",
+                    "macro",
+                    "skills",
+                    "starter-claimed-jobs");
+
+    private static final Set<String> SKILL_ROW_KEYS =
+            Set.of("skill-id", "level", "rarity", "unique-tier", "evolved", "locked", "stats");
+
     private final File dataFolder;
     private final Logger logger;
     private final File file;
-    private final Map<UUID, CombatPlayer> players = new LinkedHashMap<>();
+    /** Guarded by {@code synchronized} methods; swapped atomically on successful load. */
+    private Map<UUID, CombatPlayer> players = new LinkedHashMap<>();
+
     private volatile boolean dirty;
+    private volatile boolean loadedSuccessfully = false;
+    private volatile long loadGeneration = 0L;
+    private volatile boolean loadAttempted = false;
 
     public PlayerCombatStore(JavaPlugin plugin) {
         this(plugin.getDataFolder(), plugin.getLogger());
@@ -43,180 +100,438 @@ public final class PlayerCombatStore {
         this.file = new File(dataFolder, "players.yml");
     }
 
+    public synchronized boolean isLoadedSuccessfully() {
+        return loadedSuccessfully;
+    }
+
+    public synchronized long loadGeneration() {
+        return loadGeneration;
+    }
+
+    /** One-time lazy load for entry points used before an explicit {@code load()}. */
+    private void ensureLoaded() {
+        if (!loadAttempted) {
+            load();
+        }
+    }
+
     public synchronized void load() {
-        players.clear();
-        if (!file.isFile()) {
+        loadAttempted = true;
+        Map<UUID, CombatPlayer> staging = new LinkedHashMap<>();
+        try {
+            if (!file.isFile()) {
+                players = staging;
+                loadedSuccessfully = true;
+                loadGeneration++;
+                return;
+            }
+            String raw = Files.readString(file.toPath(), StandardCharsets.UTF_8);
+            if (raw.isEmpty() || raw.isBlank()) {
+                throw new IllegalArgumentException("players.yml is empty or blank");
+            }
+            Object parsed = strictYamlLoad(raw);
+            if (parsed == null) {
+                throw new IllegalArgumentException("players.yml root is empty");
+            }
+            Map<String, Object> root = asStringKeyedMap(parsed, "root");
+            for (String key : root.keySet()) {
+                if (!"players".equals(key)) {
+                    throw new IllegalArgumentException("unknown top-level key: " + key);
+                }
+            }
+            if (root.isEmpty()) {
+                throw new IllegalArgumentException("players.yml root {} is not the canonical empty form");
+            }
+            {
+                Object playersObj = root.get("players");
+                if (playersObj == null) {
+                    throw new IllegalArgumentException("players value is null");
+                }
+                Map<String, Object> playersMap = asStringKeyedMap(playersObj, "players");
+                for (Map.Entry<String, Object> entry : playersMap.entrySet()) {
+                    UUID id;
+                    try {
+                        id = UUID.fromString(entry.getKey());
+                    } catch (IllegalArgumentException ex) {
+                        throw new IllegalArgumentException("invalid player uuid key: " + entry.getKey(), ex);
+                    }
+                    Map<String, Object> row = asStringKeyedMap(entry.getValue(), "players." + entry.getKey());
+                    if (staging.containsKey(id)) {
+                        throw new IllegalArgumentException(
+                                "duplicate player uuid key (case-insensitive): " + entry.getKey());
+                    }
+                    staging.put(id, parseRow(id, row));
+                }
+            }
+        } catch (Exception ex) {
+            loadedSuccessfully = false;
+            loadGeneration = 0L;
+            logger.warning("FuguCombat players.yml strict load failed (store degraded, writes suppressed): "
+                    + ex.getMessage());
             return;
         }
-        YamlConfiguration yaml = YamlConfiguration.loadConfiguration(file);
-        ConfigurationSection section = yaml.getConfigurationSection("players");
-        if (section == null) {
-            return;
+        players = staging;
+        loadedSuccessfully = true;
+        loadGeneration++;
+    }
+
+    private CombatPlayer parseRow(UUID id, Map<String, Object> row) {
+        for (String key : row.keySet()) {
+            if (!ROW_KEYS.contains(key)) {
+                throw new IllegalArgumentException("unknown player row key: " + key);
+            }
         }
-        for (String key : section.getKeys(false)) {
-            UUID id;
-            try {
-                id = UUID.fromString(key);
-            } catch (IllegalArgumentException ignored) {
-                continue;
+        CombatPlayer player = new CombatPlayer(id);
+        if (row.containsKey("job")) {
+            String jobRaw = stringValue(row.get("job"), "job");
+            if (!jobRaw.isEmpty()) {
+                CombatJob.fromId(jobRaw)
+                        .ifPresentOrElse(
+                                player::job,
+                                () -> {
+                                    throw new IllegalArgumentException("invalid job: " + jobRaw);
+                                });
             }
-            ConfigurationSection row = section.getConfigurationSection(key);
-            if (row == null) {
-                continue;
-            }
-            CombatPlayer player = new CombatPlayer(id);
-            CombatJob.fromId(row.getString("job", "")).ifPresent(player::job);
-            player.mode(CombatMode.fromId(row.getString("mode", "life")));
-            player.souls(row.getInt("souls", 0));
-            player.passivePoints(row.getInt("passive-points", 0));
-            player.proofs(row.getInt("proofs", 0));
-            for (String passive : row.getStringList("passives")) {
+        }
+        if (row.containsKey("mode")) {
+            player.mode(validMode(stringValue(row.get("mode"), "mode")));
+        }
+        if (row.containsKey("souls")) {
+            player.souls(intAtLeast(row.get("souls"), 0, "souls"));
+        }
+        if (row.containsKey("passive-points")) {
+            player.passivePoints(intAtLeast(row.get("passive-points"), 0, "passive-points"));
+        }
+        if (row.containsKey("proofs")) {
+            player.proofs(intAtLeast(row.get("proofs"), 0, "proofs"));
+        }
+        if (row.containsKey("passives")) {
+            for (String passive : stringList(row.get("passives"), "passives")) {
                 player.unlockPassive(passive);
             }
-            List<String> loadout = row.getStringList("loadout");
-            List<String> loadoutUids = row.getStringList("loadout-uids");
-            player.ensureLoadout();
-            for (int i = 0; i < Math.min(6, loadout.size()); i++) {
-                String uid = i < loadoutUids.size() ? loadoutUids.get(i) : "";
-                player.setLoadoutBinding(i, loadout.get(i), uid);
-            }
-            ConfigurationSection jobLoadoutsSection = row.getConfigurationSection("job-loadouts");
-            if (jobLoadoutsSection != null) {
-                for (String jobKey : jobLoadoutsSection.getKeys(false)) {
-                    ConfigurationSection jobRow = jobLoadoutsSection.getConfigurationSection(jobKey);
-                    if (jobRow == null) {
-                        continue;
+        }
+        List<String> loadout =
+                row.containsKey("loadout") ? stringList(row.get("loadout"), "loadout") : List.of();
+        if (loadout.size() > 6) {
+            throw new IllegalArgumentException("loadout length > 6: " + loadout.size());
+        }
+        List<String> loadoutUids =
+                row.containsKey("loadout-uids")
+                        ? stringList(row.get("loadout-uids"), "loadout-uids")
+                        : List.of();
+        if (loadoutUids.size() > 6) {
+            throw new IllegalArgumentException("loadout-uids length > 6: " + loadoutUids.size());
+        }
+        player.ensureLoadout();
+        for (int i = 0; i < Math.min(6, loadout.size()); i++) {
+            String uid = i < loadoutUids.size() ? loadoutUids.get(i) : "";
+            player.setLoadoutBinding(i, loadout.get(i), uid);
+        }
+        if (row.containsKey("job-loadouts")) {
+            Map<String, Object> jobLoadouts = asStringKeyedMap(row.get("job-loadouts"), "job-loadouts");
+            for (Map.Entry<String, Object> jobEntry : jobLoadouts.entrySet()) {
+                CombatJob targetJob = validJob(jobEntry.getKey(), "job-loadouts");
+                Map<String, Object> jobRow = asStringKeyedMap(jobEntry.getValue(), "job-loadouts." + jobEntry.getKey());
+                for (String key : jobRow.keySet()) {
+                    if (!"skills".equals(key) && !"uids".equals(key)) {
+                        throw new IllegalArgumentException("unknown job-loadouts key: " + key);
                     }
-                    CombatJob.fromId(jobKey)
-                            .ifPresent(
-                                    targetJob ->
-                                            player.putJobLoadout(
-                                                    targetJob,
-                                                    jobRow.getStringList("skills"),
-                                                    jobRow.getStringList("uids")));
+                }
+                List<String> skills =
+                        jobRow.containsKey("skills")
+                                ? stringList(jobRow.get("skills"), "job-loadouts.skills")
+                                : List.of();
+                List<String> uids =
+                        jobRow.containsKey("uids")
+                                ? stringList(jobRow.get("uids"), "job-loadouts.uids")
+                                : List.of();
+                if (skills.size() > 6 || uids.size() > 6) {
+                    throw new IllegalArgumentException("job-loadout length > 6 for job " + jobEntry.getKey());
+                }
+                player.putJobLoadout(targetJob, skills, uids);
+            }
+        }
+        if (row.containsKey("pity")) {
+            player.pity(intAtLeast(row.get("pity"), 0, "pity"));
+        }
+        if (row.containsKey("first-clear")) {
+            player.firstClear(booleanValue(row.get("first-clear"), "first-clear"));
+        }
+        if (row.containsKey("combat-xp")) {
+            player.combatXp(longAtLeast(row.get("combat-xp"), 0L, "combat-xp"));
+        }
+        if (row.containsKey("life-xp")) {
+            player.lifeXp(longAtLeast(row.get("life-xp"), 0L, "life-xp"));
+        }
+        if (row.containsKey("job-xp")) {
+            Map<String, Object> jobXp = asStringKeyedMap(row.get("job-xp"), "job-xp");
+            for (Map.Entry<String, Object> jobEntry : jobXp.entrySet()) {
+                CombatJob targetJob = validJob(jobEntry.getKey(), "job-xp");
+                player.jobXp(targetJob, longAtLeast(jobEntry.getValue(), 0L, "job-xp." + jobEntry.getKey()));
+            }
+        }
+        if (row.containsKey("global-runes")) {
+            for (String runeId : stringList(row.get("global-runes"), "global-runes")) {
+                player.unlockGlobalRune(runeId);
+            }
+        } else {
+            CombatTreeService.migrateLegacyAtkRunes(player);
+        }
+        if (row.containsKey("equipped-global-runes")) {
+            player.clearNonCoreEquippedGlobalRunes();
+            for (String runeId : stringList(row.get("equipped-global-runes"), "equipped-global-runes")) {
+                player.setGlobalRuneEquipped(runeId, true);
+            }
+        }
+        if (row.containsKey("job-runes")) {
+            Map<String, Object> jobRunes = asStringKeyedMap(row.get("job-runes"), "job-runes");
+            for (Map.Entry<String, Object> jobEntry : jobRunes.entrySet()) {
+                CombatJob targetJob = validJob(jobEntry.getKey(), "job-runes");
+                for (String runeId : stringList(jobEntry.getValue(), "job-runes." + jobEntry.getKey())) {
+                    player.unlockJobRune(targetJob, runeId);
                 }
             }
-            player.pity(row.getInt("pity", 0));
-            player.firstClear(row.getBoolean("first-clear", false));
-            player.combatXp(row.getLong("combat-xp", 0L));
-            player.lifeXp(row.getLong("life-xp", 0L));
-            ConfigurationSection jobXpSection = row.getConfigurationSection("job-xp");
-            if (jobXpSection != null) {
-                for (String jobKey : jobXpSection.getKeys(false)) {
-                    long xp = jobXpSection.getLong(jobKey, 0L);
-                    CombatJob.fromId(jobKey).ifPresent(targetJob -> player.jobXp(targetJob, xp));
+        }
+        if (row.containsKey("equipped-job-runes")) {
+            Map<String, Object> equipped =
+                    asStringKeyedMap(row.get("equipped-job-runes"), "equipped-job-runes");
+            for (Map.Entry<String, Object> jobEntry : equipped.entrySet()) {
+                CombatJob targetJob = validJob(jobEntry.getKey(), "equipped-job-runes");
+                player.clearNonCoreEquippedJobRunes(targetJob);
+                for (String runeId : stringList(jobEntry.getValue(), "equipped-job-runes." + jobEntry.getKey())) {
+                    player.setJobRuneEquipped(targetJob, runeId, true);
                 }
             }
-            if (row.contains("global-runes")) {
-                for (String runeId : row.getStringList("global-runes")) {
-                    player.unlockGlobalRune(runeId);
-                }
-            } else {
-                CombatTreeService.migrateLegacyAtkRunes(player);
+        }
+        player.ensureRuneCores();
+        if (row.containsKey("rpg-migrated")) {
+            player.rpgMigrated(booleanValue(row.get("rpg-migrated"), "rpg-migrated"));
+        }
+        if (row.containsKey("migrated-lifetime-xp")) {
+            player.migratedLifetimeXp(longAtLeast(row.get("migrated-lifetime-xp"), 0L, "migrated-lifetime-xp"));
+        }
+        if (row.containsKey("macro")) {
+            List<Object> macroRaw = asList(row.get("macro"), "macro");
+            List<Integer> macro = new ArrayList<>(macroRaw.size());
+            for (Object value : macroRaw) {
+                macro.add(strictInt(value, "macro"));
             }
-            if (row.contains("equipped-global-runes")) {
-                player.clearNonCoreEquippedGlobalRunes();
-                for (String runeId : row.getStringList("equipped-global-runes")) {
-                    player.setGlobalRuneEquipped(runeId, true);
-                }
-            }
-            ConfigurationSection jobRunesSection = row.getConfigurationSection("job-runes");
-            if (jobRunesSection != null) {
-                for (String jobKey : jobRunesSection.getKeys(false)) {
-                    CombatJob.fromId(jobKey)
-                            .ifPresent(
-                                    targetJob -> {
-                                        for (String runeId : jobRunesSection.getStringList(jobKey)) {
-                                            player.unlockJobRune(targetJob, runeId);
-                                        }
-                                    });
-                }
-            }
-            ConfigurationSection equippedJobRunesSection =
-                    row.getConfigurationSection("equipped-job-runes");
-            if (equippedJobRunesSection != null) {
-                for (String jobKey : equippedJobRunesSection.getKeys(false)) {
-                    CombatJob.fromId(jobKey)
-                            .ifPresent(
-                                    targetJob -> {
-                                        player.clearNonCoreEquippedJobRunes(targetJob);
-                                        for (String runeId :
-                                                equippedJobRunesSection.getStringList(jobKey)) {
-                                            player.setJobRuneEquipped(targetJob, runeId, true);
-                                        }
-                                    });
-                }
-            }
-            player.ensureRuneCores();
-            player.rpgMigrated(row.getBoolean("rpg-migrated", false));
-            player.migratedLifetimeXp(row.getLong("migrated-lifetime-xp", 0L));
-            player.macro(row.getIntegerList("macro"));
-            ConfigurationSection skillsSection = row.getConfigurationSection("skills");
-            if (skillsSection != null) {
-                for (String uid : skillsSection.getKeys(false)) {
-                    ConfigurationSection skillRow = skillsSection.getConfigurationSection(uid);
-                    if (skillRow == null) {
-                        continue;
+            player.macro(macro);
+        }
+        if (row.containsKey("skills")) {
+            Map<String, Object> skillsSection = asStringKeyedMap(row.get("skills"), "skills");
+            for (Map.Entry<String, Object> skillEntry : skillsSection.entrySet()) {
+                String uid = skillEntry.getKey();
+                Map<String, Object> skillRow = asStringKeyedMap(skillEntry.getValue(), "skills." + uid);
+                for (String key : skillRow.keySet()) {
+                    if (!SKILL_ROW_KEYS.contains(key)) {
+                        throw new IllegalArgumentException("unknown skills row key: " + key);
                     }
-                    String skillId = skillRow.getString("skill-id", "");
-                    if (skillId.isBlank()) {
-                        continue;
-                    }
-                    int level = skillRow.getInt("level", 1);
-                    Rarity rarity = Rarity.fromId(skillRow.getString("rarity", "common"));
-                    int uniqueTier = skillRow.getInt("unique-tier", rarity.uniqueTier());
-                    boolean evolved = skillRow.getBoolean("evolved", false);
-                    boolean locked = skillRow.getBoolean("locked", false);
-                    Map<StatKey, Integer> stats = new LinkedHashMap<>();
-                    ConfigurationSection statsSection = skillRow.getConfigurationSection("stats");
-                    if (statsSection != null) {
-                        for (String statName : statsSection.getKeys(false)) {
-                            StatKey statKey = StatKey.fromId(statName);
-                            int value = statsSection.getInt(statName, 0);
-                            if (statKey != null && value > 0) {
-                                stats.put(statKey, value);
-                            }
+                }
+                if (!skillRow.containsKey("skill-id")) {
+                    throw new IllegalArgumentException("skills." + uid + ".skill-id missing");
+                }
+                String skillId = stringValue(skillRow.get("skill-id"), "skills.skill-id");
+                if (skillId.isBlank()) {
+                    throw new IllegalArgumentException("skills." + uid + ".skill-id blank");
+                }
+                int level =
+                        skillRow.containsKey("level")
+                                ? intAtLeast(skillRow.get("level"), 1, "skills.level")
+                                : 1;
+                Rarity rarity =
+                        skillRow.containsKey("rarity")
+                                ? validRarity(stringValue(skillRow.get("rarity"), "skills.rarity"))
+                                : Rarity.COMMON;
+                int uniqueTier =
+                        skillRow.containsKey("unique-tier")
+                                ? intAtLeast(skillRow.get("unique-tier"), 0, "skills.unique-tier")
+                                : rarity.uniqueTier();
+                boolean evolved =
+                        skillRow.containsKey("evolved")
+                                ? booleanValue(skillRow.get("evolved"), "skills.evolved")
+                                : false;
+                boolean locked =
+                        skillRow.containsKey("locked")
+                                ? booleanValue(skillRow.get("locked"), "skills.locked")
+                                : false;
+                Map<StatKey, Integer> stats = new LinkedHashMap<>();
+                if (skillRow.containsKey("stats")) {
+                    Map<String, Object> statsSection = asStringKeyedMap(skillRow.get("stats"), "skills.stats");
+                    for (Map.Entry<String, Object> statEntry : statsSection.entrySet()) {
+                        StatKey statKey = StatKey.fromId(statEntry.getKey());
+                        if (statKey == null) {
+                            throw new IllegalArgumentException("invalid stats key: " + statEntry.getKey());
+                        }
+                        int value = intAtLeast(statEntry.getValue(), 0, "skills.stats." + statEntry.getKey());
+                        if (value > 0) {
+                            stats.put(statKey, value);
                         }
                     }
-                    try {
-                        SkillItem item = new SkillItem(skillId, level, rarity, uniqueTier, stats, evolved);
-                        player.addStoredSkill(new StoredSkill(uid, item, locked));
-                    } catch (IllegalArgumentException ex) {
-                        logger.warning("Skipping invalid stored skill uid=" + uid + ": " + ex.getMessage());
-                    }
+                }
+                try {
+                    SkillItem item = new SkillItem(skillId, level, rarity, uniqueTier, stats, evolved);
+                    player.addStoredSkill(new StoredSkill(uid, item, locked));
+                } catch (IllegalArgumentException ex) {
+                    throw new IllegalArgumentException("invalid stored skill uid=" + uid + ": " + ex.getMessage(), ex);
                 }
             }
-            if (row.contains("starter-claimed-jobs")) {
-                for (String jobId : row.getStringList("starter-claimed-jobs")) {
-                    CombatJob.fromId(jobId).ifPresent(player::markStarterClaimed);
-                }
-            } else {
-                if (player.job() != null) {
-                    player.markStarterClaimed(player.job());
-                }
-                for (StoredSkill stored : player.storage()) {
-                    CombatSkills.jobOf(stored.item().skillId())
-                            .ifPresent(player::markStarterClaimed);
-                }
-            }
-            players.put(id, player);
         }
+        if (row.containsKey("starter-claimed-jobs")) {
+            for (String jobId : stringList(row.get("starter-claimed-jobs"), "starter-claimed-jobs")) {
+                player.markStarterClaimed(validJob(jobId, "starter-claimed-jobs"));
+            }
+        } else {
+            if (player.job() != null) {
+                player.markStarterClaimed(player.job());
+            }
+            for (StoredSkill stored : player.storage()) {
+                CombatSkills.jobOf(stored.item().skillId()).ifPresent(player::markStarterClaimed);
+            }
+        }
+        return player;
+    }
+
+    // ---- Strict raw-YAML validation helpers (no Bukkit silent type coercion) ----
+
+    private static Object strictYamlLoad(String raw) {
+        LoaderOptions options = new LoaderOptions();
+        options.setAllowDuplicateKeys(false);
+        try {
+            return new Yaml(options).load(raw);
+        } catch (RuntimeException ex) {
+            throw new IllegalArgumentException("YAML parse failed (duplicate keys rejected): " + ex.getMessage(), ex);
+        }
+    }
+
+    private static Map<String, Object> asStringKeyedMap(Object value, String field) {
+        if (!(value instanceof Map<?, ?> rawMap)) {
+            throw new IllegalArgumentException(field + " must be a mapping");
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        for (Map.Entry<?, ?> entry : rawMap.entrySet()) {
+            if (!(entry.getKey() instanceof String key)) {
+                throw new IllegalArgumentException(field + " key must be a string: " + entry.getKey());
+            }
+            out.put(key, entry.getValue());
+        }
+        return out;
+    }
+
+    private static List<Object> asList(Object value, String field) {
+        if (!(value instanceof List<?> rawList)) {
+            throw new IllegalArgumentException(field + " must be a list");
+        }
+        return new ArrayList<>(rawList);
+    }
+
+    private static List<String> stringList(Object value, String field) {
+        List<Object> rawList = asList(value, field);
+        List<String> out = new ArrayList<>(rawList.size());
+        for (Object element : rawList) {
+            if (!(element instanceof String text)) {
+                throw new IllegalArgumentException(field + " elements must be strings");
+            }
+            out.add(text);
+        }
+        return out;
+    }
+
+    private static String stringValue(Object value, String field) {
+        if (!(value instanceof String text)) {
+            throw new IllegalArgumentException(field + " must be a string");
+        }
+        return text;
+    }
+
+    private static boolean booleanValue(Object value, String field) {
+        if (!(value instanceof Boolean bool)) {
+            throw new IllegalArgumentException(field + " must be a boolean");
+        }
+        return bool;
+    }
+
+    /** Integer-frame fields accept only integral {@link Number}s within the int range. */
+    private static int strictInt(Object value, String field) {
+        if (!(value instanceof Byte || value instanceof Short || value instanceof Integer || value instanceof Long)) {
+            throw new IllegalArgumentException(field + " must be an integer number");
+        }
+        long v = ((Number) value).longValue();
+        if (v < Integer.MIN_VALUE || v > Integer.MAX_VALUE) {
+            throw new IllegalArgumentException(field + " out of int range: " + v);
+        }
+        return (int) v;
+    }
+
+    private static int intAtLeast(Object value, int min, String field) {
+        int v = strictInt(value, field);
+        if (v < min) {
+            throw new IllegalArgumentException(field + " must be >= " + min + ": " + v);
+        }
+        return v;
+    }
+
+    /** Long-frame fields accept only integral {@link Number}s. */
+    private static long strictLong(Object value, String field) {
+        if (!(value instanceof Byte || value instanceof Short || value instanceof Integer || value instanceof Long)) {
+            throw new IllegalArgumentException(field + " must be an integer number");
+        }
+        return ((Number) value).longValue();
+    }
+
+    private static long longAtLeast(Object value, long min, String field) {
+        long v = strictLong(value, field);
+        if (v < min) {
+            throw new IllegalArgumentException(field + " must be >= " + min + ": " + v);
+        }
+        return v;
+    }
+
+    private static CombatJob validJob(String raw, String field) {
+        return CombatJob.fromId(raw)
+                .orElseThrow(() -> new IllegalArgumentException(field + " invalid job: " + raw));
+    }
+
+    private static CombatMode validMode(String raw) {
+        return java.util.Arrays.stream(CombatMode.values())
+                .filter(m -> m.id().equalsIgnoreCase(raw.trim()) || m.name().equalsIgnoreCase(raw.trim()))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("invalid mode: " + raw));
+    }
+
+    private static Rarity validRarity(String raw) {
+        return java.util.Arrays.stream(Rarity.values())
+                .filter(r -> r.id().equalsIgnoreCase(raw.trim()) || r.name().equalsIgnoreCase(raw.trim()))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("invalid rarity: " + raw));
     }
 
     public synchronized CombatPlayer getOrCreate(Player player) {
-        return players.computeIfAbsent(player.getUniqueId(), CombatPlayer::new);
+        return getOrCreate(player.getUniqueId());
     }
 
     public synchronized CombatPlayer getOrCreate(UUID id) {
+        ensureLoaded();
+        CombatPlayer existing = players.get(id);
+        if (existing != null) {
+            return existing;
+        }
+        if (!loadedSuccessfully) {
+            // Degraded (corrupt store): never insert a new persistent row; hand back a
+            // transient instance whose changes cannot be saved.
+            return new CombatPlayer(id);
+        }
         return players.computeIfAbsent(id, CombatPlayer::new);
     }
 
+    /** Pure read: returns the loaded row or {@code null}; never creates one. */
     public synchronized CombatPlayer get(UUID id) {
         return players.get(id);
     }
 
     public synchronized void save(Player player) {
-        if (player == null) {
+        ensureLoaded();
+        if (player == null || !loadedSuccessfully) {
             return;
         }
         save(players.computeIfAbsent(player.getUniqueId(), CombatPlayer::new));
@@ -224,7 +539,8 @@ public final class PlayerCombatStore {
 
     /** Marks the in-memory row dirty. The scheduler flushes every 20s and on quit. */
     public synchronized void save(CombatPlayer player) {
-        if (player == null) {
+        ensureLoaded();
+        if (player == null || !loadedSuccessfully) {
             return;
         }
         players.put(player.playerId(), player);
@@ -232,13 +548,25 @@ public final class PlayerCombatStore {
     }
 
     public synchronized void flush() {
+        ensureLoaded();
+        if (!loadedSuccessfully) {
+            return;
+        }
         if (dirty) {
             saveAll();
         }
     }
 
     public synchronized void saveAll() {
+        ensureLoaded();
+        if (!loadedSuccessfully) {
+            logger.warning("FuguCombat players.yml save suppressed: store degraded (strict load failed)");
+            return;
+        }
         YamlConfiguration yaml = new YamlConfiguration();
+        if (players.isEmpty()) {
+            yaml.set("players", new LinkedHashMap<>());
+        }
         for (CombatPlayer player : players.values()) {
             String base = "players." + player.playerId() + ".";
             yaml.set(base + "job", player.job() == null ? "" : player.job().id());

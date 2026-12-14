@@ -159,6 +159,25 @@ public final class JukeboxRegistry {
         return instanceId == null ? Optional.empty() : Optional.ofNullable(byId.get(instanceId));
     }
 
+    /**
+     * Pure read (B-243a Wave 1b-2): whether {@code (world,x,y,z)} is a placed jukebox body cell
+     * or the support cell directly below a placed jukebox. Reads the {@code byBlock} index only.
+     */
+    public synchronized boolean isProtectedBlock(UUID worldUuid, int x, int y, int z) {
+        if (worldUuid == null) {
+            return false;
+        }
+        if (byBlock.containsKey(new BlockKey(worldUuid, x, y, z))) {
+            return true;
+        }
+        return byBlock.containsKey(new BlockKey(worldUuid, x, y + 1, z));
+    }
+
+    /** Pure read (B-243a Wave 1b-2): placed jukebox body or its under-support at {@code key}. */
+    public synchronized boolean isProtectedBlock(BlockKey key) {
+        return key != null && isProtectedBlock(key.worldUuid(), key.x(), key.y(), key.z());
+    }
+
     public synchronized Optional<JukeboxInstance> findByBlock(BlockKey key) {
         if (key == null) {
             return Optional.empty();

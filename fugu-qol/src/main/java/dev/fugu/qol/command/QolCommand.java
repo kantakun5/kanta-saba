@@ -108,6 +108,7 @@ public final class QolCommand implements CommandExecutor, TabCompleter {
     private final BooleanSupplier standaloneSafeSupplier;
     private final Supplier<String> spiMatrixJsonSupplier;
     private final Supplier<DragonRewardsService> dragonServiceSupplier;
+    private final Supplier<String> mendingFragmentSupplier;
     private final Plugin plugin;
 
     public QolCommand(
@@ -143,6 +144,39 @@ public final class QolCommand implements CommandExecutor, TabCompleter {
             Supplier<String> spiMatrixJsonSupplier,
             Supplier<DragonRewardsService> dragonServiceSupplier,
             Plugin plugin) {
+        this(
+                prefsStore,
+                configSupplier,
+                databaseSupplier,
+                datVerifierSupplier,
+                chunkGuardSupplier,
+                creeperMetricsSupplier,
+                inspectStickFeature,
+                reloadAction,
+                serverDirHashSupplier,
+                standaloneSafeSupplier,
+                spiMatrixJsonSupplier,
+                dragonServiceSupplier,
+                plugin,
+                null);
+    }
+
+    /** Full wiring including the {@code mending-ops.db} fragment for {@code diag metrics} (nullable). */
+    public QolCommand(
+            PlayerPrefsStore prefsStore,
+            Supplier<QolConfig> configSupplier,
+            Supplier<QolDatabase> databaseSupplier,
+            Supplier<PlayerDatVerifier> datVerifierSupplier,
+            Supplier<ChunkActivationGuard> chunkGuardSupplier,
+            Supplier<CreeperMetrics> creeperMetricsSupplier,
+            InspectStickBridgeFeature inspectStickFeature,
+            BooleanSupplier reloadAction,
+            Supplier<String> serverDirHashSupplier,
+            BooleanSupplier standaloneSafeSupplier,
+            Supplier<String> spiMatrixJsonSupplier,
+            Supplier<DragonRewardsService> dragonServiceSupplier,
+            Plugin plugin,
+            Supplier<String> mendingFragmentSupplier) {
         this.prefsStore = prefsStore;
         this.configSupplier = configSupplier;
         this.databaseSupplier = databaseSupplier;
@@ -155,6 +189,7 @@ public final class QolCommand implements CommandExecutor, TabCompleter {
         this.standaloneSafeSupplier = standaloneSafeSupplier;
         this.spiMatrixJsonSupplier = spiMatrixJsonSupplier;
         this.dragonServiceSupplier = dragonServiceSupplier;
+        this.mendingFragmentSupplier = mendingFragmentSupplier;
         this.plugin = plugin;
     }
 
@@ -305,6 +340,26 @@ public final class QolCommand implements CommandExecutor, TabCompleter {
                 + ",\"creeper_sealed_chunk_count\":" + m.creeperSealedChunkCount()
                 + ",\"db_health\":\"" + CommandSupport.escapeJson(m.dbHealth()) + "\""
                 + "}";
+    }
+
+    /**
+     * Appends a {@code ,"mending_...":...} fragment (from {@code EnchantDurabilityQuerySpi.mendingMetrics()}
+     * via the SPI bridge) before the closing brace of a metrics JSON object. A null/blank fragment
+     * or a non-object JSON returns the input unchanged.
+     */
+    public static String withMendingFragment(String metricsJson, String fragment) {
+        if (metricsJson == null || fragment == null || fragment.isBlank()) {
+            return metricsJson;
+        }
+        String trimmed = metricsJson.strip();
+        if (!trimmed.endsWith("}")) {
+            return metricsJson;
+        }
+        String cleanFragment = fragment.strip();
+        if (!cleanFragment.startsWith(",")) {
+            cleanFragment = "," + cleanFragment;
+        }
+        return trimmed.substring(0, trimmed.length() - 1) + cleanFragment + "}";
     }
 
     /** Zero-safe snapshot: every missing source contributes 0 / {@code unknown}. */
@@ -558,7 +613,8 @@ public final class QolCommand implements CommandExecutor, TabCompleter {
             return;
         }
         switch (args[1].toLowerCase(Locale.ROOT)) {
-            case "metrics" -> sender.sendMessage(buildMetricsJson(currentMetrics()));
+            case "metrics" -> sender.sendMessage(
+                    withMendingFragment(buildMetricsJson(currentMetrics()), supplyOrNull(mendingFragmentSupplier)));
             case "identity" -> sender.sendMessage(buildIdentityJson(currentIdentity()));
             default -> sender.sendMessage("§c/qol diag metrics または /qol diag identity を指定してください。");
         }

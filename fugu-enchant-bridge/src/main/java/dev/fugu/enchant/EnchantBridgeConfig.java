@@ -65,8 +65,32 @@ public final class EnchantBridgeConfig {
     private final boolean statLore;
     private final boolean durabilityLore;
     private final EnchantSoftCaps softCaps;
+    private final boolean additionalFeaturesAllowed;
+    private final boolean betterMendingEnabled;
+    private final long betterMendingXpPerClick;
+    private final long betterMendingRepairPerXp;
+    private final long betterMendingCooldownMillis;
+    private final boolean anvilUnlockerEnabled;
+    private final int anvilUnlockerMaxRepairCost;
 
     public EnchantBridgeConfig(FileConfiguration config) {
+        this(config, true);
+    }
+
+    /**
+     * @param additionalFeaturesAllowed B-243a gate: {@code true} only when config.yml passed the
+     *     strict two-stage parse and version migration (default {@code true} for test/raw configs)
+     */
+    public EnchantBridgeConfig(FileConfiguration config, boolean additionalFeaturesAllowed) {
+        this.additionalFeaturesAllowed = additionalFeaturesAllowed;
+        this.betterMendingEnabled = config.getBoolean("better-mending.enabled", true);
+        this.betterMendingXpPerClick = Math.max(0L, config.getLong("better-mending.xp-per-click", 20L));
+        this.betterMendingRepairPerXp = Math.max(0L, config.getLong("better-mending.repair-per-xp", 2L));
+        this.betterMendingCooldownMillis =
+                Math.max(0L, config.getLong("better-mending.cooldown-millis", 0L));
+        this.anvilUnlockerEnabled = config.getBoolean("anvil-unlocker.enabled", true);
+        this.anvilUnlockerMaxRepairCost =
+                config.getInt("anvil-unlocker.max-repair-cost", 32767);
         this.enabled = config.getBoolean("enabled", true);
         this.bonusDamageCap = Math.max(0.0, config.getDouble("bonus-damage-cap", 0.0));
         this.fireTicksCap = Math.max(0, config.getInt("fire-ticks-cap", 0));
@@ -160,6 +184,35 @@ public final class EnchantBridgeConfig {
 
     public boolean enabled() {
         return enabled;
+    }
+
+    /** B-243a additional features (E-01/E-02) are allowed only when the strict config gate passed. */
+    public boolean additionalFeaturesAllowed() {
+        return additionalFeaturesAllowed;
+    }
+
+    public boolean betterMendingEnabled() {
+        return betterMendingEnabled;
+    }
+
+    public long betterMendingXpPerClick() {
+        return betterMendingXpPerClick;
+    }
+
+    public long betterMendingRepairPerXp() {
+        return betterMendingRepairPerXp;
+    }
+
+    public long betterMendingCooldownMillis() {
+        return betterMendingCooldownMillis;
+    }
+
+    public boolean anvilUnlockerEnabled() {
+        return anvilUnlockerEnabled;
+    }
+
+    public int anvilUnlockerMaxRepairCost() {
+        return anvilUnlockerMaxRepairCost;
     }
 
     public EnchantSoftCaps softCaps() {

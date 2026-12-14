@@ -109,6 +109,8 @@ public final class SkilletCookingManager {
     private final Map<UUID, Long> absorbCooldowns = new HashMap<>();
     private final Map<UUID, Long> rejectedDrops = new HashMap<>();
     private final Map<UUID, PitchTracker> pitchTrackers = new HashMap<>();
+    private volatile boolean loadedSuccessfully;
+    private volatile long loadGeneration;
     private BukkitTask tickTask;
     private long serverTickCounter;
 
@@ -134,7 +136,10 @@ public final class SkilletCookingManager {
                 runtimesById.put(row.id(), new SkilletRuntime(row));
                 idByPos.put(new BlockPosKey(row.world(), row.x(), row.y(), row.z()), row.id());
             }
+            loadedSuccessfully = true;
+            loadGeneration++;
         } catch (SQLException ex) {
+            loadedSuccessfully = false;
             plugin.getLogger().log(Level.WARNING, "Failed to load placed_skillets from database", ex);
         }
 
@@ -189,6 +194,29 @@ public final class SkilletCookingManager {
         }
         cleanupOrphanEntitiesInLoadedWorlds();
         return removed;
+    }
+
+    /** B-243a QoL bridge pure reads. */
+    public boolean isLoadedSuccessfully() {
+        return loadedSuccessfully;
+    }
+
+    public long loadGeneration() {
+        return loadGeneration;
+    }
+
+    /** Pure read: the player owns a skillet session that is cooking or in its minigame. */
+    public boolean isPlayerMinigaming(UUID playerId) {
+        if (playerId == null) {
+            return false;
+        }
+        for (SkilletRuntime runtime : runtimesById.values()) {
+            if (playerId.equals(runtime.state.ownerUuid())
+                    && (runtime.minigame != null || runtime.state.isCooking())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public Optional<String> resolveSkilletId(Entity entity) {

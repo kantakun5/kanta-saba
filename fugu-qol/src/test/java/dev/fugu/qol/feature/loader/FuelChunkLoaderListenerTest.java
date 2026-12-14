@@ -221,4 +221,52 @@ class FuelChunkLoaderListenerTest {
             assertFalse(FuelChunkLoaderListener.isPauseRetireEligibleStatus(null));
         }
     }
+
+    @Test
+    void primeAllNonRemovedLoadersIndexesOutOfFuelAndReviewRequiredRows() throws Exception {
+        try (Fixture fixture = new Fixture()) {
+            var outOfFuel = fixture.await(fixture.service.reservePlace(
+                    "prime-oof", owner(2), "session-1", WORLD, "world", -64, 319, 32, 64, 0, fixture.now));
+            assertTrue(outOfFuel.reserved(), outOfFuel.reason());
+            var review = fixture.await(fixture.service.reservePlace(
+                    "prime-review", owner(3), "session-1", WORLD, "world", -64, 319, 48, 64, 0, fixture.now));
+            assertTrue(review.reserved(), review.reason());
+            fixture.await(fixture.db.call(
+                    conn -> {
+                        try (var ps = conn.prepareStatement(
+                                "UPDATE chunk_loaders SET status = 'OUT_OF_FUEL' WHERE loader_id = 'prime-oof'")) {
+                            ps.executeUpdate();
+                        }
+                        try (var ps = conn.prepareStatement(
+                                "UPDATE chunk_loaders SET status = 'REVIEW_REQUIRED' WHERE loader_id = 'prime-review'")) {
+                            ps.executeUpdate();
+                        }
+                        return null;
+                    }));
+
+            // The synchronous index starts empty (fresh listener): priming must DB-index both
+            // non-paused, non-REMOVED rows before any own-SPI ready marking.
+            assertTrue(fixture.listener.indexedLoaders().isEmpty());
+            fixture.await(fixture.listener.primeAllNonRemovedLoaders());
+
+            Map<String, FuelChunkLoaderService.LoaderRow> indexed = new HashMap<>();
+            for (var row : fixture.listener.indexedLoaders()) {
+                indexed.put(row.loaderId(), row);
+            }
+            assertEquals("OUT_OF_FUEL", indexed.get("prime-oof").status());
+            assertEquals("REVIEW_REQUIRED", indexed.get("prime-review").status());
+
+            var ownSpi = new dev.fugu.qol.spi.QolOwnProtectionSpi(
+                    fixture.listener::indexedLoaders,
+                    (world, cx, cz) -> true,
+                    (world, entity) -> new int[] {32, 64, 0});
+            ownSpi.markReady();
+            assertEquals(
+                    dev.fugu.api.qol.OwnershipKind.OWNED,
+                    ownSpi.queryBlock(WORLD, 32, 64, 0).kind());
+            assertEquals(
+                    dev.fugu.api.qol.OwnershipKind.OWNED,
+                    ownSpi.queryBlock(WORLD, 48, 64, 0).kind());
+        }
+    }
 }

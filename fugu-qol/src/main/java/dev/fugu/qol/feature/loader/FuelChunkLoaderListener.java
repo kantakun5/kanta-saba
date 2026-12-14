@@ -1001,6 +1001,26 @@ public final class FuelChunkLoaderListener implements Listener {
      * from the in-memory index, which is empty for {@code PAUSED_SHUTDOWN} rows after a restart.
      * Each DB row is also primed into the synchronous protection index.
      */
+    /**
+     * Stage B protection-index priming (separate from {@link #enqueueAllPausedLoaders()}):
+     * indexes <b>every</b> non-{@code REMOVED} loader row from the DB — including
+     * {@code OUT_OF_FUEL} and {@code REVIEW_REQUIRED} rows that resume logic never touches —
+     * so the own QoL SPI must not become ready (or answer {@code PROVEN_UNOWNED}) while any
+     * protected loader coordinate is still missing from the synchronous index. The returned
+     * future completes only after every row has been indexed.
+     */
+    public CompletableFuture<Void> primeAllNonRemovedLoaders() {
+        return service.listNonRemovedLoaders()
+                .thenAccept(
+                        rows -> {
+                            for (FuelChunkLoaderService.LoaderRow row : rows) {
+                                if (row != null && FuelChunkLoaderService.isProtectedStatus(row.status())) {
+                                    indexLoader(row);
+                                }
+                            }
+                        });
+    }
+
     public CompletableFuture<Void> enqueueAllPausedLoaders() {
         return service.listPausedLoaders()
                 .thenCompose(

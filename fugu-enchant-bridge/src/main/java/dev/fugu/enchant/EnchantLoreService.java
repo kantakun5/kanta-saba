@@ -175,6 +175,134 @@ public final class EnchantLoreService {
         return true;
     }
 
+    /**
+     * Display-only refresh (B-243a E-01): updates Bridge lore / {@code HIDE_ENCHANTS} / {@code
+     * stat_lore_sig} only. Never calls {@code UnbreakingDurability.apply}/{@code resetToBase},
+     * {@code BindingDeaths.ensureInitialized}/{@code remaining}, or any hidden-PDC removal;
+     * build and binding reads go through the read-only variants.
+     */
+    public boolean refreshDisplayOnly(ItemStack stack) {
+        if (!enabled() || stack == null || stack.getType().isAir()) {
+            return false;
+        }
+        ItemMeta meta = stack.getItemMeta();
+        if (meta == null) {
+            return false;
+        }
+        boolean isStorageBook = meta instanceof EnchantmentStorageMeta;
+        Map<Enchantment, Integer> enchants = EnchantStatLore.enchantsOf(stack);
+        if (enchants.isEmpty()) {
+            boolean hadSig =
+                    meta.getPersistentDataContainer().has(loreSigKey, PersistentDataType.STRING);
+            List<Component> existingLore = meta.lore();
+            if (!hadSig && !hasBridgeLore(existingLore)) {
+                return false;
+            }
+            List<Component> merged = mergeLore(existingLore, List.of(), hadSig);
+            meta.lore(merged.isEmpty() ? null : merged);
+            meta.removeItemFlags(ItemFlag.HIDE_ENCHANTS, ItemFlag.HIDE_STORED_ENCHANTS);
+            meta.getPersistentDataContainer().remove(loreSigKey);
+            stack.setItemMeta(meta);
+            return true;
+        }
+        int unbreakingSoft = 0;
+        String durSig = "";
+        String infinitySig = "";
+        String bindingSig = "";
+        if (!isStorageBook) {
+            unbreakingSoft =
+                    EnchantHands.soft(
+                            EnchantLevels.level(stack, Enchantment.UNBREAKING),
+                            config.softCap(Enchantment.UNBREAKING));
+            if (config.durabilityLore()) {
+                durSig =
+                        DurabilityDisplay.read(stack)
+                                .map(d -> "|dur:" + d.remaining() + "/" + d.max())
+                                .orElse("");
+            }
+            int infinitySoft =
+                    EnchantHands.soft(
+                            EnchantLevels.level(stack, Enchantment.INFINITY),
+                            config.softCap(Enchantment.INFINITY));
+            if (infinitySoft > 0) {
+                infinitySig =
+                        InfinityDisplay.read(stack, infinitySoft, config.infinityUsesPerSoft(), plugin)
+                                .map(s -> "|inf:" + s.remaining() + "/" + s.budget())
+                                .orElse("");
+            }
+            int bindingSoft =
+                    EnchantHands.soft(
+                            EnchantLevels.level(stack, Enchantment.BINDING_CURSE),
+                            config.softCap(Enchantment.BINDING_CURSE));
+            if (bindingSoft > 0) {
+                bindingSig =
+                        "|bind:" + BindingDeaths.remainingReadOnly(stack, bindingSoft, plugin);
+            }
+        }
+        String sig =
+                signature(enchants)
+                        + "|v13-merge|"
+                        + isStorageBook
+                        + "|"
+                        + unbreakingSoft
+                        + durSig
+                        + infinitySig
+                        + bindingSig;
+        List<Component> existingLore = meta.lore();
+        String existing =
+                meta.getPersistentDataContainer().get(loreSigKey, PersistentDataType.STRING);
+        if (sig.equals(existing) && hasBridgeLore(existingLore)) {
+            return false;
+        }
+        boolean hadLegacySig = existing != null && !existing.isBlank();
+        List<Component> built = EnchantStatLore.buildAlwaysOnReadOnly(stack, config, plugin);
+        List<Component> merged = mergeLore(existingLore, built, hadLegacySig);
+        meta.lore(merged.isEmpty() ? null : merged);
+        meta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
+        if (meta instanceof EnchantmentStorageMeta) {
+            meta.addItemFlags(ItemFlag.HIDE_STORED_ENCHANTS);
+        }
+        meta.getPersistentDataContainer().set(loreSigKey, PersistentDataType.STRING, sig);
+        stack.setItemMeta(meta);
+        return true;
+    }
+
+    /**
+     * Pure read: true when the stack carries Bridge-managed display state ({@code stat_lore_sig}
+     * or a Bridge/legacy lore line). Never mutates the stack.
+     */
+    public boolean hasManagedBridgeDisplay(ItemStack stack) {
+        if (stack == null || stack.getType().isAir() || !stack.hasItemMeta()) {
+            return false;
+        }
+        ItemMeta meta = stack.getItemMeta();
+        if (meta == null) {
+            return false;
+        }
+        String sig = meta.getPersistentDataContainer().get(loreSigKey, PersistentDataType.STRING);
+        if (sig != null && !sig.isBlank()) {
+            return true;
+        }
+        List<Component> lore = meta.lore();
+        if (lore == null) {
+            return false;
+        }
+        for (Component line : lore) {
+            if (line == null) {
+                continue;
+            }
+            if (EnchantBridgeContract.isBridgeLoreInsertion(line.insertion())) {
+                return true;
+            }
+            String plain = PLAIN.serialize(line);
+            if (EnchantBridgeContract.isLegacyBridgeHeader(plain)
+                    || EnchantBridgeContract.isLegacyBridgeFooter(plain)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     static boolean hasBridgeLore(List<Component> lore) {
         if (lore == null || lore.isEmpty()) {
             return false;

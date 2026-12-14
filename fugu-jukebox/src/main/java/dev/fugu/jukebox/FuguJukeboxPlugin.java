@@ -28,6 +28,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.server.PluginEnableEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
@@ -40,7 +41,7 @@ import java.util.UUID;
 /**
  * Main Paper 26.2 entrypoint for FuguJukebox (B-131 Music Jukebox).
  */
-public final class FuguJukeboxPlugin extends JavaPlugin {
+public final class FuguJukeboxPlugin extends JavaPlugin implements Listener {
     private volatile JukeboxConfig jukeboxConfig;
     private LibraryStore libraryStore;
     private JukeboxRegistry registry;
@@ -60,6 +61,9 @@ public final class FuguJukeboxPlugin extends JavaPlugin {
     private TabAndPlaceholderHook placeholderHook;
     private StandaloneMediaServer standaloneServer;
     private boolean enableCompleted = false;
+    private JukeboxQolQueryBridge qolBridge;
+    private boolean qolRegistered;
+    private long qolRegistrationGeneration;
 
     private BukkitTask mainTickTask;
     private BukkitTask flushTask;
@@ -228,6 +232,7 @@ public final class FuguJukeboxPlugin extends JavaPlugin {
 
         Bukkit.getPluginManager().registerEvents(protectionListener, this);
         Bukkit.getPluginManager().registerEvents(fallbackGui, this);
+        Bukkit.getPluginManager().registerEvents(this, this);
         Bukkit.getPluginManager().registerEvents(new Listener() {
             @EventHandler
             public void onJoin(PlayerJoinEvent e) {
@@ -258,6 +263,7 @@ public final class FuguJukeboxPlugin extends JavaPlugin {
         this.placeholderHook.registerIfAvailable();
         this.hubPanelCleanup = registerHubPanel();
         this.mapSnapshotCleanup = registerMapSnapshotSpi();
+        registerQolSpi();
 
         // 20Hz smooth mob headbang + 10Hz visualizer/hologram/backpack tick on main thread
         final long[] serverTicks = {0L};
@@ -297,6 +303,7 @@ public final class FuguJukeboxPlugin extends JavaPlugin {
         String egressPort = "unavailable";
         String egressCloseReason = enableCompleted ? "plugin_disable" : "enable_abort";
         try {
+            unregisterQolSpi();
             if (ingestService != null) {
                 try {
                     int capturedPort = ingestService.egressProxyPort();
@@ -407,6 +414,69 @@ public final class FuguJukeboxPlugin extends JavaPlugin {
             } catch (IOException ex) {
                 getLogger().warning("Failed to reload jukebox library store: " + ex.getMessage());
             }
+        }
+    }
+
+    /**
+     * B-243a softdepend QoL SPI registration with {@code Class.forName}/{@code LinkageError}
+     * isolation: any previously registered bridge is unregistered first so re-registration
+     * (initial enable and {@link PluginEnableEvent} follow-up) always leaves exactly one
+     * registration. The R12 egress-proxy logs in {@code onEnable}/{@code onDisable} are
+     * unchanged by this registration.
+     */
+    private void registerQolSpi() {
+        unregisterQolSpi();
+        try {
+            ClassLoader loader = FuguJukeboxPlugin.class.getClassLoader();
+            Class.forName("dev.fugu.api.qol.ProtectedBlockQuerySpi", false, loader);
+        } catch (ClassNotFoundException | LinkageError ex) {
+            getLogger().info("FuguCore QoL SPI not available; skipping jukebox QoL registration");
+            return;
+        }
+        if (Bukkit.getPluginManager().getPlugin("FuguCore") == null) {
+            return;
+        }
+        try {
+            qolBridge = new JukeboxQolQueryBridge(registry, ++qolRegistrationGeneration);
+            getServer()
+                    .getServicesManager()
+                    .register(
+                            dev.fugu.api.qol.ProtectedBlockQuerySpi.class,
+                            qolBridge,
+                            this,
+                            org.bukkit.plugin.ServicePriority.Normal);
+            qolRegistered = true;
+        } catch (LinkageError ex) {
+            qolBridge = null;
+            qolRegistered = false;
+            getLogger().info(
+                    "FuguCore QoL SPI linkage unavailable; skipping jukebox QoL registration");
+        }
+    }
+
+    private void unregisterQolSpi() {
+        if (!qolRegistered || qolBridge == null) {
+            qolBridge = null;
+            qolRegistered = false;
+            return;
+        }
+        try {
+            getServer()
+                    .getServicesManager()
+                    .unregister(dev.fugu.api.qol.ProtectedBlockQuerySpi.class, qolBridge);
+        } catch (LinkageError | RuntimeException ignored) {
+            // FuguCore API unavailable during shutdown; continue disabling.
+        } finally {
+            qolBridge = null;
+            qolRegistered = false;
+        }
+    }
+
+    /** Softdepend follow-up: FuguCore enabling after this plugin re-registers the QoL bridge. */
+    @EventHandler
+    public void onPluginEnable(PluginEnableEvent event) {
+        if (event.getPlugin() != null && "FuguCore".equals(event.getPlugin().getName())) {
+            registerQolSpi();
         }
     }
 

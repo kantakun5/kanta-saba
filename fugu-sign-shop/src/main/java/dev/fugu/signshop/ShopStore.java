@@ -310,6 +310,35 @@ public final class ShopStore {
         return queryProtectedCoord(world, x, y, z);
     }
 
+    /**
+     * B-243a section 1.4 name for the chunk-load-free coordinate query: direct sign/chest cells
+     * come from the {@code bySign}/{@code byChest} indexes; only the attached face of a loaded
+     * {@code WallSign} and the partner half of a double chest are derived, and only when every
+     * relevant chunk is already loaded. Tri-state result, never collapsed to UNOWNED on doubt.
+     */
+    public synchronized CoordProtection isProtectedCoord(World world, int x, int y, int z) {
+        return queryProtectedCoord(world, x, y, z);
+    }
+
+    /** B-243a section 1.4 name for the chunk-load-free coordinate query by world id. */
+    public synchronized CoordProtection isProtectedCoord(UUID worldUid, int x, int y, int z) {
+        return queryProtectedCoord(worldUid, x, y, z);
+    }
+
+    /** Pure read: whether {@code entityId} is a shop floating display / price-label entity. */
+    public synchronized boolean isShopEntity(UUID entityId) {
+        if (entityId == null) {
+            return false;
+        }
+        for (ShopRecord record : byId.values()) {
+            if (entityId.equals(record.displayEntityId().orElse(null))
+                    || entityId.equals(record.priceLabelEntityId().orElse(null))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     synchronized CoordProtection queryProtectedCoord(World world, int x, int y, int z) {
         try {
             if (!isReady() || world == null || world.getName() == null) {

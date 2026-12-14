@@ -1,5 +1,9 @@
 package dev.fugu.potions.alchemy;
 
+import dev.fugu.api.qol.BlockPosKey;
+import dev.fugu.api.qol.HandKind;
+import dev.fugu.api.qol.InteractActionKind;
+import dev.fugu.api.qol.InteractInputClaimService;
 import dev.fugu.potions.PotionKind;
 import dev.fugu.api.pack.UnifiedResourcePackService;
 import dev.fugu.potions.PotionResourcePackService;
@@ -230,6 +234,7 @@ public final class AlchemyCauldronListener implements Listener {
             return;
         }
         event.setCancelled(true);
+        claimEntityInput(event);
         Player player = event.getPlayer();
         ItemStack held = event.getHand() == EquipmentSlot.OFF_HAND
                 ? player.getInventory().getItemInOffHand()
@@ -246,6 +251,7 @@ public final class AlchemyCauldronListener implements Listener {
         Action action = event.getAction();
         if (action == Action.RIGHT_CLICK_AIR && host.isAlchemyCauldronItem(event.getItem())) {
             event.setCancelled(true);
+            claimAirInput(event);
             return;
         }
         if (action != Action.LEFT_CLICK_AIR && action != Action.RIGHT_CLICK_AIR) {
@@ -256,6 +262,7 @@ public final class AlchemyCauldronListener implements Listener {
         }
         if (manager.handleStirAirOrBlockClick(event.getPlayer())) {
             event.setCancelled(true);
+            claimAirInput(event);
         }
     }
 
@@ -273,6 +280,7 @@ public final class AlchemyCauldronListener implements Listener {
 
         if (action == Action.RIGHT_CLICK_BLOCK && host.isAlchemyCauldronItem(event.getItem())) {
             event.setCancelled(true);
+            claimBlockInput(event);
             if (event.getHand() == EquipmentSlot.HAND) {
                 manager.tryPlaceFurnace(player, clicked, event.getBlockFace(), event.getHand());
             }
@@ -289,10 +297,12 @@ public final class AlchemyCauldronListener implements Listener {
         if (action == Action.RIGHT_CLICK_BLOCK) {
             if (manager.handleBlockRightClick(player, clicked, event.getItem(), event.getHand())) {
                 event.setCancelled(true);
+                claimBlockInput(event);
                 return;
             }
             if (event.getHand() == EquipmentSlot.HAND && manager.handleStirAirOrBlockClick(player)) {
                 event.setCancelled(true);
+                claimBlockInput(event);
             }
         }
     }
@@ -396,6 +406,76 @@ public final class AlchemyCauldronListener implements Listener {
             if (kind != null && recordedInCycle.add(kind)) {
                 manager.recordBrewDiscovery(actor, kind, host.isConcentrated(after), false);
             }
+        }
+    }
+
+    // ---- B-243a QoL input-consumption claims (caller-side LinkageError isolation) ----
+
+    private void claimEntityInput(PlayerInteractEntityEvent event) {
+        try {
+            Entity target = event.getRightClicked();
+            if (target == null || event.getPlayer() == null) {
+                return;
+            }
+            InteractInputClaimService.shared()
+                    .claimEntityInteract(
+                            event.getPlayer().getUniqueId(),
+                            Bukkit.getCurrentTick(),
+                            handKind(event.getHand()),
+                            target.getUniqueId(),
+                            "FuguPotions");
+        } catch (LinkageError | RuntimeException ignored) {
+            // QoL claim service unavailable; alchemy behaviour is unchanged.
+        }
+    }
+
+    private void claimAirInput(PlayerInteractEvent event) {
+        try {
+            if (event.getPlayer() == null) {
+                return;
+            }
+            InteractActionKind kind = event.getAction() == Action.LEFT_CLICK_AIR
+                    ? InteractActionKind.LEFT_CLICK_AIR
+                    : InteractActionKind.RIGHT_CLICK_AIR;
+            InteractInputClaimService.shared()
+                    .claimAirInteract(
+                            event.getPlayer().getUniqueId(),
+                            Bukkit.getCurrentTick(),
+                            handKind(event.getHand()),
+                            kind,
+                            "FuguPotions");
+        } catch (LinkageError | RuntimeException ignored) {
+        }
+    }
+
+    private void claimBlockInput(PlayerInteractEvent event) {
+        try {
+            Block clicked = event.getClickedBlock();
+            if (clicked == null || clicked.getWorld() == null || event.getPlayer() == null) {
+                claimAirInput(event);
+                return;
+            }
+            InteractActionKind kind = event.getAction() == Action.LEFT_CLICK_BLOCK
+                    ? InteractActionKind.LEFT_CLICK_BLOCK
+                    : InteractActionKind.RIGHT_CLICK_BLOCK;
+            InteractInputClaimService.shared()
+                    .claimBlockInteract(
+                            event.getPlayer().getUniqueId(),
+                            Bukkit.getCurrentTick(),
+                            handKind(event.getHand()),
+                            kind,
+                            new BlockPosKey(
+                                    clicked.getWorld().getUID(), clicked.getX(), clicked.getY(), clicked.getZ()),
+                            "FuguPotions");
+        } catch (LinkageError | RuntimeException ignored) {
+        }
+    }
+
+    private static HandKind handKind(EquipmentSlot hand) {
+        try {
+            return hand == EquipmentSlot.OFF_HAND ? HandKind.OFF_HAND : HandKind.MAIN_HAND;
+        } catch (LinkageError ignored) {
+            return HandKind.MAIN_HAND;
         }
     }
 

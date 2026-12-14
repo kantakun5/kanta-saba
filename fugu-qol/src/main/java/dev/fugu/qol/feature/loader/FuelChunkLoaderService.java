@@ -1954,6 +1954,29 @@ public final class FuelChunkLoaderService {
                 });
     }
 
+    /**
+     * Every non-{@code REMOVED} loader straight from the DB (oldest first): all eight remaining
+     * states ({@code RESERVED} / {@code OUT_OF_FUEL} / {@code ACTIVATING} / {@code ACTIVE} /
+     * {@code PAUSED_EMPTY} / {@code PAUSED_SHUTDOWN} / {@code REMOVING_PENDING_WORLD} /
+     * {@code REVIEW_REQUIRED}). Used only for Stage B protection-index priming so the own QoL
+     * SPI never reports {@code PROVEN_UNOWNED} for a loader that merely was not resumed.
+     */
+    public CompletableFuture<List<LoaderRow>> listNonRemovedLoaders() {
+        return db.call(
+                conn -> {
+                    List<LoaderRow> rows = new ArrayList<>();
+                    try (PreparedStatement ps = conn.prepareStatement(
+                                    "SELECT * FROM chunk_loaders WHERE status != 'REMOVED'"
+                                            + " ORDER BY created_ms ASC, loader_id ASC");
+                            ResultSet rs = ps.executeQuery()) {
+                        while (rs.next()) {
+                            rows.add(mapLoader(rs));
+                        }
+                    }
+                    return List.copyOf(rows);
+                });
+    }
+
     /** All currently running ({@code ACTIVE}/{@code ACTIVATING}) loaders from the DB, oldest first. */
     public CompletableFuture<List<LoaderRow>> listRunningLoaders() {
         return db.call(

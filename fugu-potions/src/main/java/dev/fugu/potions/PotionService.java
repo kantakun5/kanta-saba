@@ -81,6 +81,12 @@ public final class PotionService {
         return player != null && logic.has(player.getUniqueId(), kind, System.currentTimeMillis());
     }
 
+    /** Pure read for the QoL guard bridge (no {@code dev.fugu.api.qol.*} exposure). */
+    public boolean isDashWindActive(UUID playerId) {
+        return playerId != null
+                && logic.has(playerId, PotionKind.DASH_WIND, System.currentTimeMillis());
+    }
+
     public boolean canGrow(Player player) {
         if (active(player, PotionKind.GROW)) {
             return true;

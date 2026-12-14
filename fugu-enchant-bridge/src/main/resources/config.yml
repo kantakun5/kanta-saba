@@ -1,5 +1,5 @@
 # Soft caps keep level-2048 tickets from freezing the server.
-config-version: 3
+config-version: 4
 enabled: true
 
 # Result caps (final numbers after level math). 0 = unlimited.
@@ -178,3 +178,18 @@ durability-lore: true
 drop-recovery:
   enabled: true
   particles: true
+
+# BetterMending (E-01): sneak + main-hand right-click repairs a damaged Mending item with XP.
+better-mending:
+  enabled: true
+  # XP spent per click (capped by the XP actually needed for the repair).
+  xp-per-click: 20
+  # Durability repaired per XP point spent.
+  repair-per-xp: 2
+  # Minimum milliseconds between successful clicks per player (0 = no cooldown).
+  cooldown-millis: 0
+
+# AnvilUnlocker (E-02): normal (non-Bridge) anvil operations may exceed the vanilla cost cap.
+anvil-unlocker:
+  enabled: true
+  max-repair-cost: 32767

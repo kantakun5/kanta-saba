@@ -25,6 +25,8 @@ public final class FuguFishingPlugin extends JavaPlugin {
     private FishingListener fishingListener;
     private Runnable hubPanelCleanup;
     private Runnable mapEventCleanup;
+    private FishingQolQueryBridge qolBridge;
+    private long qolRegistrationGeneration;
 
     @Override
     public void onEnable() {
@@ -99,6 +101,7 @@ public final class FuguFishingPlugin extends JavaPlugin {
 
         this.hubPanelCleanup = registerHubPanel();
         this.mapEventCleanup = registerMapEventProvider();
+        registerQolSpi();
 
         FishCommand fishCmd =
                 new FishCommand(
@@ -119,8 +122,60 @@ public final class FuguFishingPlugin extends JavaPlugin {
         getLogger().info("FuguFishing enabled (species=" + FishCatalog.TOTAL_SPECIES + ", displays=" + displayManager.activeRecordCount() + ")");
     }
 
+    private void registerQolSpi() {
+        unregisterQolSpi();
+        if (displayManager == null) {
+            return;
+        }
+        try {
+            qolBridge =
+                    new FishingQolQueryBridge(
+                            displayManager, pullMinigameService, ++qolRegistrationGeneration);
+            getServer()
+                    .getServicesManager()
+                    .register(
+                            dev.fugu.api.qol.ProtectedBlockQuerySpi.class,
+                            qolBridge,
+                            this,
+                            org.bukkit.plugin.ServicePriority.Normal);
+            getServer()
+                    .getServicesManager()
+                    .register(
+                            dev.fugu.api.qol.PlayerActionGuardSpi.class,
+                            qolBridge,
+                            this,
+                            org.bukkit.plugin.ServicePriority.Normal);
+        } catch (LinkageError ex) {
+            qolBridge = null;
+            getLogger().warning("QoL SPI registration unavailable: " + ex.getMessage());
+        }
+    }
+
+    private void unregisterQolSpi() {
+        if (qolBridge == null) {
+            return;
+        }
+        try {
+            getServer()
+                    .getServicesManager()
+                    .unregister(dev.fugu.api.qol.ProtectedBlockQuerySpi.class, qolBridge);
+        } catch (LinkageError | RuntimeException ignored) {
+            // FuguCore API unavailable during shutdown; nothing left to unregister.
+        }
+        try {
+            getServer()
+                    .getServicesManager()
+                    .unregister(dev.fugu.api.qol.PlayerActionGuardSpi.class, qolBridge);
+        } catch (LinkageError | RuntimeException ignored) {
+            // FuguCore API unavailable during shutdown; nothing left to unregister.
+        } finally {
+            qolBridge = null;
+        }
+    }
+
     @Override
     public void onDisable() {
+        unregisterQolSpi();
         if (mapEventCleanup != null) {
             try {
                 mapEventCleanup.run();

@@ -19,6 +19,10 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.ShapedRecipe;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.server.PluginEnableEvent;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -32,6 +36,7 @@ public final class FuguPotionsPlugin extends JavaPlugin {
     private AlchemyCompanionBridge companionBridge;
     private PotionResourcePackService resourcePackService;
     private NamespacedKey cauldronRecipeKey;
+    private PotionsQolQueryBridge qolBridge;
 
     @Override
     public void onEnable() {
@@ -58,11 +63,14 @@ public final class FuguPotionsPlugin extends JavaPlugin {
         getServer().getScheduler().runTaskTimer(this, service::tick, 10L, 10L);
 
         initAlchemy(items, tuning);
+        registerQolBridgeListener();
+        registerQolBridges();
         getLogger().info("FuguPotions enabled mixes=" + brews.registered() + " kinds=" + catalog.kinds().size());
     }
 
     @Override
     public void onDisable() {
+        unregisterQolBridges();
         if (cauldronRecipeKey != null) {
             try {
                 Bukkit.removeRecipe(cauldronRecipeKey);
@@ -102,6 +110,74 @@ public final class FuguPotionsPlugin extends JavaPlugin {
         if (service != null) {
             service.shutdown();
             service = null;
+        }
+    }
+
+    /**
+     * Delayed QoL SPI registration (B-243a, {@code softdepend} on FuguCore): registers
+     * immediately when FuguCore is already enabled, otherwise on its later {@code
+     * PluginEnableEvent}. Caller-side {@link LinkageError} isolation keeps {@code
+     * dev.fugu.api.qol.*} unreachable while FuguCore / fugu-core-api is absent.
+     */
+    private void registerQolBridgeListener() {
+        getServer()
+                .getPluginManager()
+                .registerEvents(
+                        new Listener() {
+                            @EventHandler
+                            public void onPluginEnable(PluginEnableEvent event) {
+                                if ("FuguCore".equals(event.getPlugin().getName())) {
+                                    registerQolBridges();
+                                }
+                            }
+                        },
+                        this);
+    }
+
+    private void registerQolBridges() {
+        try {
+            Plugin core = getServer().getPluginManager().getPlugin("FuguCore");
+            if (core == null || !core.isEnabled()) {
+                return;
+            }
+            unregisterQolBridges();
+            qolBridge = new PotionsQolQueryBridge(service, cauldronManager);
+            qolBridge.markRegistered();
+            getServer()
+                    .getServicesManager()
+                    .register(
+                            dev.fugu.api.qol.ProtectedBlockQuerySpi.class,
+                            qolBridge,
+                            this,
+                            ServicePriority.Normal);
+            getServer()
+                    .getServicesManager()
+                    .register(
+                            dev.fugu.api.qol.PlayerActionGuardSpi.class,
+                            qolBridge,
+                            this,
+                            ServicePriority.Normal);
+        } catch (LinkageError | RuntimeException ex) {
+            qolBridge = null;
+            getLogger().fine("FuguPotions QoL SPI registration skipped: " + ex);
+        }
+    }
+
+    private void unregisterQolBridges() {
+        if (qolBridge == null) {
+            return;
+        }
+        try {
+            getServer()
+                    .getServicesManager()
+                    .unregister(dev.fugu.api.qol.ProtectedBlockQuerySpi.class, qolBridge);
+            getServer()
+                    .getServicesManager()
+                    .unregister(dev.fugu.api.qol.PlayerActionGuardSpi.class, qolBridge);
+        } catch (LinkageError | RuntimeException ignored) {
+            // Services may already be gone during shutdown.
+        } finally {
+            qolBridge = null;
         }
     }
 

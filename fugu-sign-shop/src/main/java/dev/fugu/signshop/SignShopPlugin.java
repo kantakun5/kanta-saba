@@ -50,6 +50,8 @@ public final class SignShopPlugin extends JavaPlugin {
     private ShopBrowserGui browserGui;
     private ShopQuickCreateGui quickCreateGui;
     private SignShopCompanionBridge companionBridge;
+    private SignShopQolQueryBridge qolBridge;
+    private long qolRegistrationGeneration;
     private int currencyScale;
     private int taxPercent;
 
@@ -116,6 +118,8 @@ public final class SignShopPlugin extends JavaPlugin {
                         20L * 30,
                         20L * 30);
 
+        registerQolSpi();
+
         getLogger()
                 .info(
                         "FuguSignShop enabled currency="
@@ -128,8 +132,44 @@ public final class SignShopPlugin extends JavaPlugin {
                                 + getConfig().getBoolean("oracle-enabled", true));
     }
 
+    private void registerQolSpi() {
+        unregisterQolSpi();
+        if (store == null) {
+            return;
+        }
+        try {
+            qolBridge = new SignShopQolQueryBridge(store, ++qolRegistrationGeneration);
+            getServer()
+                    .getServicesManager()
+                    .register(
+                            dev.fugu.api.qol.ProtectedBlockQuerySpi.class,
+                            qolBridge,
+                            this,
+                            org.bukkit.plugin.ServicePriority.Normal);
+        } catch (LinkageError ex) {
+            qolBridge = null;
+            getLogger().warning("QoL SPI registration unavailable: " + ex.getMessage());
+        }
+    }
+
+    private void unregisterQolSpi() {
+        if (qolBridge == null) {
+            return;
+        }
+        try {
+            getServer()
+                    .getServicesManager()
+                    .unregister(dev.fugu.api.qol.ProtectedBlockQuerySpi.class, qolBridge);
+        } catch (LinkageError | RuntimeException ignored) {
+            // FuguCore API unavailable during shutdown; nothing left to unregister.
+        } finally {
+            qolBridge = null;
+        }
+    }
+
     @Override
     public void onDisable() {
+        unregisterQolSpi();
         if (companionBridge != null) {
             companionBridge.stop();
             companionBridge = null;

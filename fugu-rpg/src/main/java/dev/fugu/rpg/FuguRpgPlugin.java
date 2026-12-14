@@ -45,6 +45,7 @@ public final class FuguRpgPlugin extends JavaPlugin {
     private HuntModelPack huntPack;
     private HuntLobbyCompanionBridge huntLobbyBridge;
     private CatchUpBonus catchUp;
+    private RpgQolQueryBridge qolBridge;
     private Runnable hubPanelCleanup;
     private volatile boolean attackDelegatedToCombat;
     private volatile Predicate<Player> combatModeChecker = p -> false;
@@ -186,10 +187,12 @@ public final class FuguRpgPlugin extends JavaPlugin {
                                 + " mobCut="
                                 + (catchUpSettings.mobDamageReduction() ? "on" : "off"));
         registerMapEventProvider();
+        registerQolBridges();
     }
 
     @Override
     public void onDisable() {
+        unregisterQolBridges();
         if (hubPanelCleanup != null) {
             try {
                 hubPanelCleanup.run();
@@ -280,6 +283,45 @@ public final class FuguRpgPlugin extends JavaPlugin {
         this.combatModeChecker = checker == null ? p -> false : checker;
         if (jobSkills != null) {
             jobSkills.setCombatModeChecker(this.combatModeChecker);
+        }
+    }
+
+    /** B-243a QoL SPI registration (depend on FuguCore): old bridge is unregistered first. */
+    private void registerQolBridges() {
+        unregisterQolBridges();
+        qolBridge = new RpgQolQueryBridge(attackTree, hunt);
+        qolBridge.markRegistered();
+        getServer()
+                .getServicesManager()
+                .register(
+                        dev.fugu.api.qol.ProtectedBlockQuerySpi.class,
+                        qolBridge,
+                        this,
+                        org.bukkit.plugin.ServicePriority.Normal);
+        getServer()
+                .getServicesManager()
+                .register(
+                        dev.fugu.api.qol.PlayerActionGuardSpi.class,
+                        qolBridge,
+                        this,
+                        org.bukkit.plugin.ServicePriority.Normal);
+    }
+
+    private void unregisterQolBridges() {
+        if (qolBridge == null) {
+            return;
+        }
+        try {
+            getServer()
+                    .getServicesManager()
+                    .unregister(dev.fugu.api.qol.ProtectedBlockQuerySpi.class, qolBridge);
+            getServer()
+                    .getServicesManager()
+                    .unregister(dev.fugu.api.qol.PlayerActionGuardSpi.class, qolBridge);
+        } catch (RuntimeException ignored) {
+            // Services may already be gone during shutdown.
+        } finally {
+            qolBridge = null;
         }
     }
 

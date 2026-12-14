@@ -11,7 +11,6 @@ import dev.fugu.qol.feature.concrete.frames.InvisibleFramesListener;
 import dev.fugu.qol.feature.concrete.frames.InvisibleFramesStore;
 import dev.fugu.qol.feature.creeper.ChunkSealTracker;
 import dev.fugu.qol.feature.creeper.CreeperMetrics;
-import dev.fugu.qol.feature.creeper.CreeperPorts;
 import dev.fugu.qol.feature.creeper.CreeperRecoverListener;
 import dev.fugu.qol.feature.creeper.CreeperRecoverService;
 import dev.fugu.qol.feature.creeper.CreeperStore;
@@ -29,7 +28,6 @@ import dev.fugu.qol.feature.light.DurabilityAlertFeature;
 import dev.fugu.qol.feature.light.FarmProtectFeature;
 import dev.fugu.qol.feature.light.InspectStickBridgeFeature;
 import dev.fugu.qol.feature.light.KnockOnDoorFeature;
-import dev.fugu.qol.feature.light.LightQolPorts;
 import dev.fugu.qol.feature.light.LightningBoostFeature;
 import dev.fugu.qol.feature.light.MultiBedRespawnFeature;
 import dev.fugu.qol.feature.light.NoEndermanGriefFeature;
@@ -44,6 +42,8 @@ import dev.fugu.qol.feature.loader.LoaderProtectionPort;
 import dev.fugu.qol.feature.loader.LoaderWorldPort;
 import dev.fugu.qol.recovery.ApplyStartedRegistry;
 import dev.fugu.qol.recovery.QolStageARecovery;
+import dev.fugu.qol.spi.QolSpiInstaller;
+import dev.fugu.qol.spi.SpiPortHolder;
 import dev.fugu.qol.store.PlayerBedStore;
 import dev.fugu.qol.store.PlayerPrefsStore;
 import java.lang.management.ManagementFactory;
@@ -62,6 +62,7 @@ import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
@@ -80,6 +81,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.server.PluginEnableEvent;
 import org.bukkit.event.server.ServerLoadEvent;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
@@ -95,10 +97,12 @@ import org.bukkit.scheduler.BukkitTask;
  * Stage B preparation and safe-stops when Stage A failed or the DB is not HEALTHY;
  * {@code intakeOpen} flips only on {@code ServerLoadEvent(STARTUP)};
  * {@link #isIntakeOpen()} re-checks live health on every call; {@link #onDisable()} runs the
- * bounded 5,000&nbsp;ms database stop last. No QoL SPI type exists yet
- * (Wave 1b), so every external port is wired to its fail-closed default implementation here;
- * the reflective bag adapter is the one port that carries a real (reflection-isolated)
- * implementation because it needs no SPI types.
+ * bounded 5,000&nbsp;ms database stop last. The QoL SPI types are never exposed by this class:
+ * Stage B lazily installs the real SPI ports through {@link QolSpiInstaller} into the
+ * {@link SpiPortHolder} every feature already delegates to (call-site
+ * {@code try/catch (LinkageError)}), and Profile S (no {@code FuguCore}) keeps the holder's
+ * fail-closed / vanilla-retreat defaults under {@code QolStandaloneGuard}; the reflective bag
+ * adapter likewise needs no SPI types.
  */
 public final class FuguQolPlugin extends JavaPlugin implements Listener {
 
@@ -109,6 +113,8 @@ public final class FuguQolPlugin extends JavaPlugin implements Listener {
     private ChunkActivationGuard chunkGuard;
     private QolConfig qolConfig;
     private QolStandaloneGuard standaloneGuard;
+    /** Dynamic SPI port holder (no QoL SPI type is ever exposed by this class; see {@link SpiPortHolder}). */
+    private SpiPortHolder spiHolder;
     private final QolStandaloneInventoryScanner inventoryScanner = new QolStandaloneInventoryScanner();
 
     private QolStageARecovery stageARecovery;
@@ -292,23 +298,29 @@ public final class FuguQolPlugin extends JavaPlugin implements Listener {
             }
             var decision = standaloneGuard.evaluate(inventory, loaded);
             getLogger().info("FuguQoL standalone 判定: safe=" + decision.standaloneSafe() + " (" + decision.reason() + ")");
+            if (spiHolder != null) {
+                spiHolder.setStandaloneVanilla(decision.standaloneSafe());
+            }
         } catch (RuntimeException ex) {
             getLogger().log(Level.WARNING, "FuguQoL 配備インベントリ走査に失敗しました (UNKNOWN として扱います)", ex);
         }
     }
 
     /**
-     * Wave 2c final wiring: every store/service/listener/command/periodic task. External ports use
-     * their fail-closed defaults (Wave 1b replaces them with SPI adapters); the concrete bag port
+     * Wave 2c final wiring: every store/service/listener/command/periodic task. External ports
+     * are dynamic delegating views over the {@link SpiPortHolder}: until the Stage B SPI install
+     * they answer fail-closed (Profile S vanilla retreat when standalone-safe), and the install
+     * swaps in the real SPI adapters without re-registering any feature. The concrete bag port
      * uses the reflection-isolated {@code BagQueryService} adapter and the concrete dat port is
      * backed by the real {@link PlayerDatVerifier}. Light features read the live config through
      * {@link #currentConfig()} so {@code /qol reload} takes effect without re-registering them.
      */
     private void wireFeatures() {
-        var lightPorts = LightQolPorts.Ports.FAIL_CLOSED;
-        var concretePorts = ConcreteMixerPorts.Ports.withBags(new ConcreteMixerPorts.ReflectiveBagContentsAdapter());
-        var creeperPorts = CreeperPorts.Ports.failClosed();
-        LoaderProtectionPort loaderProtection = LoaderProtectionPort.failClosed();
+        spiHolder = new SpiPortHolder(new ConcreteMixerPorts.ReflectiveBagContentsAdapter());
+        var lightPorts = spiHolder.lightPorts();
+        var concretePorts = spiHolder.concretePorts();
+        var creeperPorts = spiHolder.creeperPorts();
+        LoaderProtectionPort loaderProtection = spiHolder.loaderProtectionPort();
         long bootGen = database.bootGen();
 
         prefsStore = new PlayerPrefsStore(database);
@@ -362,7 +374,7 @@ public final class FuguQolPlugin extends JavaPlugin implements Listener {
                 });
         dragonService = new DragonRewardsService(
                 database,
-                DragonCorePort.failClosed(),
+                spiHolder.dragonCorePort(),
                 new CoreSqliteVerifier(resolveCoreDbPath(serverDirPath())),
                 dragonVerifierExecutor);
         dragonListener = new DragonRewardsListener(
@@ -459,7 +471,8 @@ public final class FuguQolPlugin extends JavaPlugin implements Listener {
                 () -> standaloneGuard != null && standaloneGuard.isStandaloneSafe(),
                 () -> spiMatrixJson(spiMatrixSupplier),
                 () -> dragonService,
-                this);
+                this,
+                () -> spiHolder == null ? "" : spiHolder.mendingFragment());
         var qolCommand = getCommand("qol");
         if (qolCommand != null) {
             qolCommand.setExecutor(qolCmd);
@@ -561,8 +574,16 @@ public final class FuguQolPlugin extends JavaPlugin implements Listener {
         }
     }
 
-    /** Stage B activation calls, each isolated so one failure never blocks the others. */
-    private void activateAfterStageB() {
+    /**
+     * Stage B activation calls, each isolated so one failure never blocks the others.
+     *
+     * @return the loader-index priming future from {@code primeAllNonRemovedLoaders()} (every
+     *     non-{@code REMOVED} row indexed; or {@code null} when the loader listener is absent)
+     *     so the own QoL SPI can be marked ready exactly when the priming completes. The
+     *     paused-resume queue ({@code enqueueAllPausedLoaders()}) is driven separately.
+     */
+    private CompletableFuture<Void> activateAfterStageB() {
+        CompletableFuture<Void> priming = null;
         if (concreteListener != null) {
             try {
                 int reapplied = concreteListener.reapplyAllLoadedHolds();
@@ -580,7 +601,20 @@ public final class FuguQolPlugin extends JavaPlugin implements Listener {
         }
         if (loaderListener != null) {
             try {
-                loaderListener.enqueueAllPausedLoaders();
+                // Priming first: every non-REMOVED loader (incl. OUT_OF_FUEL / REVIEW_REQUIRED)
+                // enters the synchronous protection index before the own QoL SPI may go ready.
+                priming = loaderListener.primeAllNonRemovedLoaders();
+            } catch (Throwable ex) {
+                getLogger().log(Level.WARNING, "FuguQoL Stage B: ローダー索引 priming に失敗しました", ex);
+            }
+            try {
+                loaderListener.enqueueAllPausedLoaders()
+                        .whenComplete(
+                                (ignored, ex) -> {
+                                    if (ex != null) {
+                                        getLogger().log(Level.WARNING, "FuguQoL Stage B: ローダー再開キュー投入に失敗しました", ex);
+                                    }
+                                });
             } catch (Throwable ex) {
                 getLogger().log(Level.WARNING, "FuguQoL Stage B: ローダー再開キュー投入に失敗しました", ex);
             }
@@ -592,6 +626,7 @@ public final class FuguQolPlugin extends JavaPlugin implements Listener {
                 getLogger().log(Level.WARNING, "FuguQoL Stage B: 定期連絡の開始に失敗しました", ex);
             }
         }
+        return priming;
     }
 
     /**
@@ -862,6 +897,19 @@ public final class FuguQolPlugin extends JavaPlugin implements Listener {
         shuttingDown = true;
         intakeOpen = false;
         loginSessions.clear();
+        // Unregister the own QoL SPI first (lazy adapter; LinkageError when FuguCore absent).
+        if (spiHolder != null) {
+            try {
+                QolSpiInstaller.tryUninstall(spiHolder, this);
+            } catch (LinkageError ex) {
+                try {
+                    spiHolder.clearInstalled();
+                } catch (Throwable ignored) {
+                    // Holder cleanup is best-effort during shutdown.
+                }
+                getLogger().warning("FuguQoL SPI 解除をスキップしました (FuguCore 不在): " + ex.getMessage());
+            }
+        }
         // ② periodic tasks + announcements cancel, plugin chunk tickets released immediately,
         //    verifier executor bounded-stopped — all before convergence spends the budget.
         cancelQuietly(tickTaskEveryTick);
@@ -1081,8 +1129,100 @@ public final class FuguQolPlugin extends JavaPlugin implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerQuit(PlayerQuitEvent event) {
         if (event != null && event.getPlayer() != null) {
-            revokeLoginSession(event.getPlayer().getUniqueId());
+            UUID playerId = event.getPlayer().getUniqueId();
+            revokeLoginSession(playerId);
+            // Shared input-claim cleanup (Q-11 same-tick double-fire record, lazy SPI holder).
+            if (spiHolder != null) {
+                try {
+                    spiHolder.clearPlayerClaims(playerId);
+                } catch (Throwable ignored) {
+                    // Best-effort: claims expire by tick retention regardless.
+                }
+            }
         }
+    }
+
+    /** {@code FuguCore} enable is a Stage B SPI sync trigger (softdepend late registration). */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPluginEnable(PluginEnableEvent event) {
+        if (event != null && event.getPlugin() != null && "FuguCore".equals(event.getPlugin().getName())) {
+            syncSpiBridge("PluginEnableEvent");
+        }
+    }
+
+    /**
+     * Stage B SPI sync: when {@code FuguCore} is enabled, lazily install the real SPI port
+     * bundle through {@link QolSpiInstaller} (call-site {@code LinkageError} isolation); when
+     * absent (or the install fails), clear the holder and re-evaluate the Profile S standalone
+     * retreat under {@link QolStandaloneGuard}. Never exposes any QoL SPI type from this class.
+     */
+    private void syncSpiBridge(String trigger) {
+        if (spiHolder == null) {
+            return;
+        }
+        boolean installed = false;
+        try {
+            Plugin core = getServer().getPluginManager().getPlugin("FuguCore");
+            if (core != null && core.isEnabled()) {
+                installed = QolSpiInstaller.tryInstall(
+                        spiHolder,
+                        this,
+                        () -> loaderListener == null ? List.of() : loaderListener.indexedLoaders(),
+                        resolveCoreDbPath(serverDirPath()));
+            }
+        } catch (LinkageError ex) {
+            installed = false;
+            getLogger()
+                    .warning(
+                            "FuguQoL SPI 結線をスキップしました (" + trigger + "): FuguCore/QoL SPI 不在のため Profile S 退避します: "
+                                    + ex.getMessage());
+        } catch (Throwable ex) {
+            installed = false;
+            getLogger().log(Level.WARNING, "FuguQoL SPI 結線に失敗しました (" + trigger + "): Profile S 退避します", ex);
+        }
+        if (installed) {
+            spiMatrixSupplier(() -> spiHolder.spiMatrixEntries());
+            getLogger().info("FuguQoL Stage B SPI 同期完了 (" + trigger + ")");
+        } else {
+            // Always unregister the previously installed own SPI before clearing the holder.
+            try {
+                QolSpiInstaller.tryUninstall(spiHolder, this);
+            } catch (LinkageError ex) {
+                spiHolder.clearInstalled();
+            }
+            spiMatrixSupplier(List::of);
+            refreshStandaloneVanillaFlag(trigger);
+        }
+    }
+
+    /** Re-evaluates the standalone decision (scanner x loaded plugins) and updates the holder retreat. */
+    private void refreshStandaloneVanillaFlag(String trigger) {
+        boolean safe = false;
+        try {
+            var addPluginArgs = resolveAddPluginArgs();
+            var inventory =
+                    inventoryScanner.scan(getServer().getPluginsFolder().toPath(), addPluginArgs.paths(), addPluginArgs.known());
+            List<String> loaded = new ArrayList<>();
+            for (var plugin : getServer().getPluginManager().getPlugins()) {
+                loaded.add(plugin.getName());
+            }
+            var decision = standaloneGuard.evaluate(inventory, loaded);
+            safe = decision.standaloneSafe();
+            getLogger()
+                    .info(
+                            "FuguQoL SPI 未結線 (" + trigger + "): standaloneSafe=" + safe + " (" + decision.reason() + ")");
+        } catch (Throwable ex) {
+            getLogger().log(Level.WARNING, "FuguQoL standalone 再判定に失敗しました (fail-closed)", ex);
+            safe = false;
+        }
+        if (spiHolder != null) {
+            spiHolder.setStandaloneVanilla(safe);
+        }
+    }
+
+    /** Read-only access to the dynamic SPI holder (never an SPI-typed bridge). */
+    public SpiPortHolder spiPortHolder() {
+        return spiHolder;
     }
 
     /** Seeds a login session for every player already online when the plugin enables. */
@@ -1157,7 +1297,13 @@ public final class FuguQolPlugin extends JavaPlugin implements Listener {
                 json.append(',');
             }
             first = false;
-            json.append('"').append(entry.replace("\\", "\\\\").replace("\"", "\\\"")).append('"');
+            String trimmed = entry.strip();
+            if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+                // Already a spi_matrix JSON object (shared diag schema): embed verbatim.
+                json.append(trimmed);
+            } else {
+                json.append('"').append(entry.replace("\\", "\\\\").replace("\"", "\\\"")).append('"');
+            }
         }
         return first ? "[]" : json.append(']').toString();
     }
@@ -1265,12 +1411,17 @@ public final class FuguQolPlugin extends JavaPlugin implements Listener {
         return Path.of(System.getProperty("user.dir")).toAbsolutePath().normalize();
     }
 
-    /** Standard FuguCore SQLite location; the verifier fails closed when the file is absent. */
+    /**
+     * Real FuguCore SQLite location: {@code FuguCorePlugin} opens
+     * {@code getDataFolder()/fugu-core.db}, whose standard data folder is
+     * {@code plugins/FuguCore}. The Stage B SPI installer cross-checks the same file through
+     * the live {@code FuguCore} plugin data folder; the verifier fails closed when absent.
+     */
     static Path resolveCoreDbPath(Path serverDir) {
         return Objects.requireNonNull(serverDir, "serverDir")
                 .resolve("plugins")
                 .resolve("FuguCore")
-                .resolve("core.db");
+                .resolve("fugu-core.db");
     }
 
     /** Static {@code plugins/FuguBags/bags.yml}, or {@code null} when absent (Stage A then quarantines BAG rows). */
@@ -1591,6 +1742,9 @@ public final class FuguQolPlugin extends JavaPlugin implements Listener {
                                         + ")");
                 return;
             }
+            // Stage B SPI registration/sync completes before intake opens (section 1.6);
+            // FuguCore absent (or LinkageError) keeps the Profile S standalone retreat.
+            syncSpiBridge("ServerLoadEvent");
             intakeOpen = true;
             stageBReached = true;
             getLogger().info("FuguQoL Stage B 完了: 受付を開始しました (boot_gen=" + database.bootGen() + ")");
@@ -1598,7 +1752,14 @@ public final class FuguQolPlugin extends JavaPlugin implements Listener {
             // capture/restore can compare against an unloaded 0 (WorldLoadEvent refreshes
             // later loads in parallel). Async DB reads; failures are logged, never blocking.
             preloadCreeperWorldEpochsOnStageB();
-            activateAfterStageB();
+            CompletableFuture<Void> priming = activateAfterStageB();
+            if (spiHolder != null) {
+                try {
+                    QolSpiInstaller.markOwnSpiPrimed(spiHolder, priming);
+                } catch (LinkageError ex) {
+                    getLogger().warning("FuguQoL own SPI ready 通知をスキップしました (FuguCore 不在): " + ex.getMessage());
+                }
+            }
         }
     }
 }

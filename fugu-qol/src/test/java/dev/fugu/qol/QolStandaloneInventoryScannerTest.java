@@ -190,4 +190,30 @@ class QolStandaloneInventoryScannerTest {
         assertFalse(extracted.known());
         assertTrue(extracted.paths().isEmpty());
     }
+
+    @Test
+    void argfileAttachedAndUnrecognizedFormsBecomeUnknown() {
+        // @argfile may hide further --add-plugin options: never assert known.
+        assertFalse(QolStandaloneInventoryScanner.extractAddPluginArgs(List.of("@launcher.args")).known());
+        // -P<attached> and -P=<path> are not the separated "-P" flag (core parity).
+        assertFalse(QolStandaloneInventoryScanner.extractAddPluginArgs(List.of("-Psome.jar")).known());
+        assertFalse(QolStandaloneInventoryScanner.extractAddPluginArgs(List.of("-P=some.jar")).known());
+        // Unrecognized --add-plugin* spellings fail closed and consume nothing.
+        assertFalse(QolStandaloneInventoryScanner.extractAddPluginArgs(List.of("--add-pluginfoo=some.jar")).known());
+        assertFalse(QolStandaloneInventoryScanner.extractAddPluginArgs(List.of("--add-pluginsx")).known());
+        // Separated flag whose next token looks like another option must not consume it as a path.
+        assertFalse(QolStandaloneInventoryScanner.extractAddPluginArgs(List.of("--add-plugin", "--other")).known());
+        assertFalse(QolStandaloneInventoryScanner.extractAddPluginArgs(List.of("-P", "@args.txt")).known());
+    }
+
+    @Test
+    void failedDescriptorReadsAreNotCached() throws Exception {
+        Path plugins = tempDir.resolve("plugins-cache-fail");
+        Files.createDirectories(plugins);
+        Files.write(plugins.resolve("Broken.jar"), new byte[] {1, 2, 3});
+        var scanner = new QolStandaloneInventoryScanner();
+        var inventory = scanner.scan(plugins, List.of(), true);
+        assertEquals(1, inventory.unreadableJars().size());
+        assertEquals(0, scanner.cacheSize(), "failed descriptor reads must not be cached (retry next scan)");
+    }
 }
