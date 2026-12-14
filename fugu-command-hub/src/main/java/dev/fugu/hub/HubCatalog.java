@@ -705,6 +705,20 @@ public final class HubCatalog {
                             "fugu.fishing.use",
                             true,
                             false),
+                    new Entry(
+                            "fugu_map",
+                            "adventure",
+                            "FILLED_MAP",
+                            "ITEM",
+                            "全体マップ＆ナビ",
+                            "ミニマップ・ピン・死亡回収",
+                            "全体マップを開いて現在地・個人ピン・パーティピン・死亡位置・イベントへの案内を確認できます（Mキーでも開閉）",
+                            "まっぷ ちず map なび ぴん しぼう",
+                            "map",
+                            "FuguMap",
+                            "fugumap.use",
+                            false,
+                            false),
                     // ---------------------------------------------------------------- gear
                     new Entry(
                             "bag",
@@ -1001,6 +1015,20 @@ public final class HubCatalog {
                             "GSit",
                             "GSit.Lay",
                             false,
+                            false),
+                    new Entry(
+                            "fugu_party",
+                            "social",
+                            "PLAYER_HEAD",
+                            "ITEM",
+                            "探索パーティ（8人）",
+                            "最大8人で位置共有・一時ピン",
+                            "最大8人の探索パーティを作成・招待して位置や一時ピンを共有できます（レイド用4人パーティとは別管理）",
+                            "ぱーてぃ party ぐループ なかま いちきょうゆう",
+                            "party",
+                            "FuguMap",
+                            "fugumap.use",
+                            true,
                             false),
                     // ---------------------------------------------------------------- settings
                     new Entry(
