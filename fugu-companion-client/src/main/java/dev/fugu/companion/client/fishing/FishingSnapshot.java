@@ -88,7 +88,7 @@ public record FishingSnapshot(
                     0L,
                     25_000L,
                     0,
-                    35,
+                    56,
                     0,
                     true,
                     false,
