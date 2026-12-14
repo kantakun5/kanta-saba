@@ -1,0 +1,51 @@
+{
+  "scenario": "ashvald-boss",
+  "pass": true,
+  "status": "PASS",
+  "user": "fugubot1",
+  "target": "127.0.0.1:1124",
+  "error": null,
+  "startedAtMs": 1797242455400,
+  "finishedAtMs": 1797242546327,
+  "elapsedMs": 90927,
+  "metrics": { "screenshotsCount": 6, "expectedScreenshots": 6, "animMode": true, "animClipsCaptured": 9, "animExpectedClips": 9, "animWebpGenerated": 9, "ffmpegPath": "C:\\fugu-work\\tools\\ffmpeg\\bin\\ffmpeg.exe" },
+  "steps": [
+    { "name": "hunt_gui_5bosses", "status": "PASS", "detail": "HuntLobbyScreen stone UI verified with 5 bosses and ashvald selected", "durationMs": 11031 },
+    { "name": "ashvald_phase1_front", "status": "PASS", "detail": "hp=10000/10000 phase=1 motion=0 (MOTION_IDLE shoulder-carry required) dist=8.4 relAngle=24.0 camDist=8.4 unfreezeSent=true", "durationMs": 1307 },
+    { "name": "ashvald_cleave_aoe", "status": "PASS", "detail": "motion=2 progress=0.37 trailQuadCount=11 zone=AshvaldZone[shape=CONE, x=-1.9734222873586156, y=64.0, z=-2.5397999798261934, dirX=-0.9247648757991195, dirZ=-0.38053899207339986, size=8.5, secondary=110.0, elapsedTicks=4, durationTicks=7] relAngle=0.0 camDist=12.6 warped=0.258", "durationMs": 4192 },
+    { "name": "ashvald_phase2_molten", "status": "PASS", "detail": "hp=3840/10000 phase=2 molten=true motion=6 progress=0.60 dist=12.8 relAngle=20.0", "durationMs": 2444 },
+    { "name": "ashvald_closeup_detail", "status": "PASS", "detail": "hp=3840/10000 phase=2 molten=true motion=0 dist=5.1 targetY=+3.65 relAngle=24.0", "durationMs": 3101 },
+    { "name": "ashvald_back_cape", "status": "PASS", "detail": "hp=3840/10000 phase=2 molten=true motion=0 dist=11.2 angle=152.0 targetY=+3.85 relAngle=152.0", "durationMs": 309 },
+    { "name": "anim_01_walk_drag", "status": "PASS", "detail": "frames=28 observedWalkDrag=true moved=1.94m maxSpeed=0.033", "durationMs": 4303 },
+    { "name": "anim_02_cleave_lunge", "status": "PASS", "detail": "frames=22 motionId=2 maxTrailQuads=33 sawBurst=true sawZone=true", "durationMs": 5853 },
+    { "name": "anim_05_ash_pillars", "status": "PASS", "detail": "frames=56 maxProgress=0.98 sawZone=true", "durationMs": 5247 },
+    { "name": "anim_03_phase2_ignite", "status": "PASS", "detail": "frames=46 phase=2 sawIgnite=true sawMolten=true sawBurst=true", "durationMs": 4001 },
+    { "name": "anim_04_parry_stagger", "status": "PASS", "detail": "frames=40 sawKneel=true sawFlinch=true stance=116.0..120.0", "durationMs": 8987 },
+    { "name": "anim_06_vertical_cleave", "status": "PASS", "detail": "frames=53 move=ASH_VERTICAL_CLEAVE motionId=11 maxProgress=0.98 sawZone=true", "durationMs": 4411 },
+    { "name": "anim_07_stomp_thrust", "status": "PASS", "detail": "frames=57 move=STOMP_THRUST motionId=12 maxProgress=0.98 sawZone=true", "durationMs": 5341 },
+    { "name": "anim_08_inferno_whirlwind", "status": "PASS", "detail": "frames=69 move=INFERNO_WHIRLWIND motionId=13 maxProgress=0.97 sawZone=true", "durationMs": 6274 },
+    { "name": "anim_09_cross_rend", "status": "PASS", "detail": "frames=73 move=CROSS_REND motionId=14 maxProgress=0.97 sawZone=true", "durationMs": 6239 },
+    { "name": "anim_flush", "status": "PASS", "detail": "flushed all sequential PNG frames for 9 clips", "durationMs": 1002 },
+    { "name": "anim_encode_webp", "status": "PASS", "detail": "webpOk=9/9 totalBytes=15920640 ffmpeg=C:\\fugu-work\\tools\\ffmpeg\\bin\\ffmpeg.exe", "durationMs": 16185 },
+    { "name": "cleanup_hunt_stop", "status": "PASS", "detail": "boss and zones cleared after /hunt stop", "durationMs": 700 }
+  ],
+  "screenshots": [
+    { "name": "01-hunt-gui-5bosses.png", "path": "C:\\fugu-wt\\wt-b209-ashvald-boss\\distribution\\spikes\\evidence\\real-client\\20261214-190014-slot-2-p20264-ashvald-boss\\01-hunt-gui-5bosses.png", "bytes": 285749 },
+    { "name": "02-ashvald-phase1-front.png", "path": "C:\\fugu-wt\\wt-b209-ashvald-boss\\distribution\\spikes\\evidence\\real-client\\20261214-190014-slot-2-p20264-ashvald-boss\\02-ashvald-phase1-front.png", "bytes": 872177 },
+    { "name": "03-ashvald-cleave-aoe.png", "path": "C:\\fugu-wt\\wt-b209-ashvald-boss\\distribution\\spikes\\evidence\\real-client\\20261214-190014-slot-2-p20264-ashvald-boss\\03-ashvald-cleave-aoe.png", "bytes": 823714 },
+    { "name": "04-ashvald-phase2-molten.png", "path": "C:\\fugu-wt\\wt-b209-ashvald-boss\\distribution\\spikes\\evidence\\real-client\\20261214-190014-slot-2-p20264-ashvald-boss\\04-ashvald-phase2-molten.png", "bytes": 780925 },
+    { "name": "05-ashvald-closeup-detail.png", "path": "C:\\fugu-wt\\wt-b209-ashvald-boss\\distribution\\spikes\\evidence\\real-client\\20261214-190014-slot-2-p20264-ashvald-boss\\05-ashvald-closeup-detail.png", "bytes": 773767 },
+    { "name": "06-ashvald-back-cape.png", "path": "C:\\fugu-wt\\wt-b209-ashvald-boss\\distribution\\spikes\\evidence\\real-client\\20261214-190014-slot-2-p20264-ashvald-boss\\06-ashvald-back-cape.png", "bytes": 836225 }
+  ],
+  "animations": [
+    { "name": "01-walk-drag-transition", "framesDir": "C:\\fugu-wt\\wt-b209-ashvald-boss\\distribution\\spikes\\evidence\\real-client\\20261214-190014-slot-2-p20264-ashvald-boss\\anim\\01-walk-drag-transition", "framesCaptured": 28, "targetFrames": 28, "webpName": "01-ashvald-walk-drag.webp", "webpPath": "C:\\fugu-wt\\wt-b209-ashvald-boss\\distribution\\spikes\\evidence\\real-client\\20261214-190014-slot-2-p20264-ashvald-boss\\01-ashvald-walk-drag.webp", "bytes": 1046832, "status": "OK", "error": null },
+    { "name": "02-cleave-lunge-physics", "framesDir": "C:\\fugu-wt\\wt-b209-ashvald-boss\\distribution\\spikes\\evidence\\real-client\\20261214-190014-slot-2-p20264-ashvald-boss\\anim\\02-cleave-lunge-physics", "framesCaptured": 22, "targetFrames": 22, "webpName": "02-ashvald-cleave-lunge.webp", "webpPath": "C:\\fugu-wt\\wt-b209-ashvald-boss\\distribution\\spikes\\evidence\\real-client\\20261214-190014-slot-2-p20264-ashvald-boss\\02-ashvald-cleave-lunge.webp", "bytes": 698298, "status": "OK", "error": null },
+    { "name": "03-phase2-ignite-cinematic", "framesDir": "C:\\fugu-wt\\wt-b209-ashvald-boss\\distribution\\spikes\\evidence\\real-client\\20261214-190014-slot-2-p20264-ashvald-boss\\anim\\03-phase2-ignite-cinematic", "framesCaptured": 46, "targetFrames": 46, "webpName": "03-ashvald-phase2-ignite.webp", "webpPath": "C:\\fugu-wt\\wt-b209-ashvald-boss\\distribution\\spikes\\evidence\\real-client\\20261214-190014-slot-2-p20264-ashvald-boss\\03-ashvald-phase2-ignite.webp", "bytes": 1545548, "status": "OK", "error": null },
+    { "name": "04-parry-stagger-kneel", "framesDir": "C:\\fugu-wt\\wt-b209-ashvald-boss\\distribution\\spikes\\evidence\\real-client\\20261214-190014-slot-2-p20264-ashvald-boss\\anim\\04-parry-stagger-kneel", "framesCaptured": 40, "targetFrames": 40, "webpName": "04-ashvald-parry-stagger.webp", "webpPath": "C:\\fugu-wt\\wt-b209-ashvald-boss\\distribution\\spikes\\evidence\\real-client\\20261214-190014-slot-2-p20264-ashvald-boss\\04-ashvald-parry-stagger.webp", "bytes": 1556282, "status": "OK", "error": null },
+    { "name": "05-ash-pillars-plant", "framesDir": "C:\\fugu-wt\\wt-b209-ashvald-boss\\distribution\\spikes\\evidence\\real-client\\20261214-190014-slot-2-p20264-ashvald-boss\\anim\\05-ash-pillars-plant", "framesCaptured": 56, "targetFrames": 56, "webpName": "05-ashvald-ash-pillars.webp", "webpPath": "C:\\fugu-wt\\wt-b209-ashvald-boss\\distribution\\spikes\\evidence\\real-client\\20261214-190014-slot-2-p20264-ashvald-boss\\05-ashvald-ash-pillars.webp", "bytes": 1938604, "status": "OK", "error": null },
+    { "name": "06-ash-vertical-cleave", "framesDir": "C:\\fugu-wt\\wt-b209-ashvald-boss\\distribution\\spikes\\evidence\\real-client\\20261214-190014-slot-2-p20264-ashvald-boss\\anim\\06-ash-vertical-cleave", "framesCaptured": 53, "targetFrames": 53, "webpName": "06-ashvald-vertical-cleave.webp", "webpPath": "C:\\fugu-wt\\wt-b209-ashvald-boss\\distribution\\spikes\\evidence\\real-client\\20261214-190014-slot-2-p20264-ashvald-boss\\06-ashvald-vertical-cleave.webp", "bytes": 1732814, "status": "OK", "error": null },
+    { "name": "07-stomp-thrust", "framesDir": "C:\\fugu-wt\\wt-b209-ashvald-boss\\distribution\\spikes\\evidence\\real-client\\20261214-190014-slot-2-p20264-ashvald-boss\\anim\\07-stomp-thrust", "framesCaptured": 57, "targetFrames": 57, "webpName": "07-ashvald-stomp-thrust.webp", "webpPath": "C:\\fugu-wt\\wt-b209-ashvald-boss\\distribution\\spikes\\evidence\\real-client\\20261214-190014-slot-2-p20264-ashvald-boss\\07-ashvald-stomp-thrust.webp", "bytes": 1971004, "status": "OK", "error": null },
+    { "name": "08-inferno-whirlwind", "framesDir": "C:\\fugu-wt\\wt-b209-ashvald-boss\\distribution\\spikes\\evidence\\real-client\\20261214-190014-slot-2-p20264-ashvald-boss\\anim\\08-inferno-whirlwind", "framesCaptured": 69, "targetFrames": 69, "webpName": "08-ashvald-inferno-whirlwind.webp", "webpPath": "C:\\fugu-wt\\wt-b209-ashvald-boss\\distribution\\spikes\\evidence\\real-client\\20261214-190014-slot-2-p20264-ashvald-boss\\08-ashvald-inferno-whirlwind.webp", "bytes": 2612034, "status": "OK", "error": null },
+    { "name": "09-cross-rend", "framesDir": "C:\\fugu-wt\\wt-b209-ashvald-boss\\distribution\\spikes\\evidence\\real-client\\20261214-190014-slot-2-p20264-ashvald-boss\\anim\\09-cross-rend", "framesCaptured": 73, "targetFrames": 73, "webpName": "09-ashvald-cross-rend.webp", "webpPath": "C:\\fugu-wt\\wt-b209-ashvald-boss\\distribution\\spikes\\evidence\\real-client\\20261214-190014-slot-2-p20264-ashvald-boss\\09-ashvald-cross-rend.webp", "bytes": 2819224, "status": "OK", "error": null }
+  ]
+}

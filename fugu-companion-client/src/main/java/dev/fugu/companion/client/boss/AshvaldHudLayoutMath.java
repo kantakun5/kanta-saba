@@ -11,12 +11,12 @@ import java.util.Locale;
  */
 public final class AshvaldHudLayoutMath {
     public static final float PHASE2_THRESHOLD_RATIO = 0.55f;
-    public static final int BAR_HEIGHT_PX = 9;
+    public static final int BAR_HEIGHT_PX = 10;
     public static final int FRAME_PADDING_PX = 2;
     public static final int MIN_BAR_WIDTH_PX = 180;
     public static final int MAX_BAR_WIDTH_PX = 360;
-    public static final int TOP_MARGIN_PX = 20;
-    public static final int TITLE_OFFSET_ABOVE_BAR_PX = 13;
+    public static final int TOP_MARGIN_PX = 22;
+    public static final int TITLE_OFFSET_ABOVE_BAR_PX = 14;
 
     private AshvaldHudLayoutMath() {}
 
@@ -94,7 +94,7 @@ public final class AshvaldHudLayoutMath {
         int titleX = barX;
         int titleY = barY - TITLE_OFFSET_ABOVE_BAR_PX;
         int subtitleX = barX;
-        int subtitleY = barY + BAR_HEIGHT_PX + 5;
+        int subtitleY = barY + BAR_HEIGHT_PX + 6;
         int damageTextX = barX + barWidth;
         int damageTextY = barY - TITLE_OFFSET_ABOVE_BAR_PX;
 

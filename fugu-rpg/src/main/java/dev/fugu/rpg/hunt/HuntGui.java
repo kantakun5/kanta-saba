@@ -99,7 +99,8 @@ public final class HuntGui {
         List<String> status = new ArrayList<>(hunt.menuLore());
         status.add("");
         status.add("選択中のボス: " + selected.displayName());
-        status.add("目安HP(" + partyPreview + "人): " + previewHp + "（人数補正 +45%/人）");
+        status.add(
+                "目安HP(" + partyPreview + "人): " + String.format(Locale.US, "%,d", previewHp) + "（人数補正 +45%/人）");
         status.add("遠いと瞬移。着地の円から出て回避");
         status.add("12職スキルで中断・防御・解毒が有効");
         status.add("討伐後: 確定BOSSスキル枠＋60fpsお宝コマバトル");

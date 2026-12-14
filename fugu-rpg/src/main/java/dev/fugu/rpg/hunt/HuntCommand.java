@@ -109,9 +109,20 @@ public final class HuntCommand implements CommandExecutor, TabCompleter {
                 }
                 sender.sendMessage(hunt.stop("admin"));
             }
+            case "force-move" -> {
+                if (!sender.hasPermission("fugu.hunt.admin")) {
+                    sender.sendMessage("§cOP のみ: /hunt force-move <move_name>");
+                    return true;
+                }
+                if (args.length < 2) {
+                    sender.sendMessage("§e/hunt force-move <move_name>（例: MOLTEN_JUDGMENT）");
+                    return true;
+                }
+                sender.sendMessage(hunt.forceAshvaldMove(args[1]));
+            }
             default ->
                     sender.sendMessage(
-                            "§e/hunt [status|join|leave|start [nikillum|chogath|ignis_rex|glacies_mech|ashvald]|vote|claim|arena [here|colosseum]|stop]");
+                            "§e/hunt [status|join|leave|start [nikillum|chogath|ignis_rex|glacies_mech|ashvald]|vote|claim|arena [here|colosseum]|stop|force-move <move_name>]");
         }
         return true;
     }
@@ -121,13 +132,28 @@ public final class HuntCommand implements CommandExecutor, TabCompleter {
             CommandSender sender, Command command, String alias, String[] args) {
         if (args.length == 1) {
             return filter(
-                    List.of("status", "join", "leave", "start", "vote", "claim", "arena", "stop", "encounter"),
+                    List.of(
+                            "status",
+                            "join",
+                            "leave",
+                            "start",
+                            "vote",
+                            "claim",
+                            "arena",
+                            "stop",
+                            "force-move",
+                            "encounter"),
                     args[0]);
         }
         if (args.length == 2
                 && ("start".equalsIgnoreCase(args[0]) || "force".equalsIgnoreCase(args[0]))) {
             List<String> kits = Arrays.stream(HuntKitKind.values()).map(HuntKitKind::id).toList();
             return filter(kits, args[1]);
+        }
+        if (args.length == 2 && "force-move".equalsIgnoreCase(args[0])) {
+            List<String> moves =
+                    Arrays.stream(HuntAshvaldMove.values()).map(HuntAshvaldMove::name).toList();
+            return filter(moves, args[1]);
         }
         if (args.length == 2 && "arena".equalsIgnoreCase(args[0])) {
             return filter(List.of("here", "colosseum"), args[1]);
