@@ -17,6 +17,10 @@
 
 ## 1. いまの到達点（2026-12-14 結論）
 
+- **協力ハント第 5 ボス「灰燼の覇王・アシュヴァルド」V3.42 全面刷新（`B-209` CLOSED PASS・`main` 統合 `0e86eb3b`）**:
+  - 純 Java glTF 2.0 (`.glb`) 4 ボーン CPU スキニング基盤（`dev.fugu.companion.client.gltf.*` / `ashvald_elden.glb` 15 クリップ・6 ソケット）・全 10 技（既存 6 技＋V3.41 新 4 技 `ASH_VERTICAL_CLEAVE` / `STOMP_THRUST` / `INFERNO_WHIRLWIND` / `CROSS_REND`）・V3.42 覚醒両手突き上げ＆腰高統一・B-241 ジャスト回避／見切り連携の体勢崩し（`STAGGER_KNEEL`, 3.0s, 1.5x）・地形破壊 VFX・灰燼の暗黒空＆霧を実装。
+  - 検証: `main` 統合前 5 モジュール単体テスト＆`compileClientBotJava`＆本番 JAR 検査（`BOT_HITS=0`, `GLB_HITS=1`）すべて PASS、独立コードパトロール全件 PASS、`slot-2` 実機 OpenGL `-RequireCompanion` **2 回連続 PASS（静止画 6/6＋動画 9/9・`fuguErrors=0`・SHA-256 完全復元一致）**（※ユーザー実クライアント手触り確認＆本番展開は別承認待ち・本番非接触 — [計画](batches/B-209-ASHVALD-BOSS.md) / [最終証跡](audits/2026-12-14-B-209-v342-evidence/)）。
+
 - **Fugu Map 統合マップ基盤 全 Wave 完結（`B-242a`〜`B-242g` CLOSED PASS・`main` 統合 `37b7d697`）**:
   - Wave 1 秘密保護・共通純 Java SPI 7 種・`fugu-map-core`、Wave 2 Paper 本体（SQLite WAL `map.db`・汎用 `/party`・3 状態死亡追跡・差分メッシャー・8790 HMAC）＋既存 8 モジュール SPI、Wave 4 `fugu-map-gateway`（OAuth2＋永続 `sessions.db`・Three.js 3D/2D）、Wave 5 双方向チャット/全経路ウィスパー、Web UI v2＋IBM Plex フォント、Wave 3 Companion ミニマップ HUD・全体マップ・HUD 10 パーツ統合・`M`/`B`/`N` 解放まで完了。
   - 検証: `B-242e` `slot-2` 2-Bot＋Playwright 実ブラウザ 2 回連続 PASS・Visual QA 7 枚 PASS、`B-242f`/`B-242g` `slot-2` 2 連 PASS・Visual QA 8 枚 PASS、`B-242c` 3 モジュール 830 テスト PASS・並列 4 体独立パトロール全 PASS・実クライアント `fugu-map-ui` 2 回連続 PASS・Visual QA 7 枚 PASS（※ユーザー実機手触り確認＆本番展開は別承認待ち・本番非接触 — [B-242](batches/B-242-FUGU-MAP-UNIFIED-SYSTEM.md) / [B-242c監査](audits/2026-12-14-B-242c-map-companion-audit.md)）。
