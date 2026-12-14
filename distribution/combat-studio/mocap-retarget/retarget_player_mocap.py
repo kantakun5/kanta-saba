@@ -9,7 +9,8 @@ Combat Studio directories plus the numerical audit metrics file.
 
 Hardened (B-247 patrol fixes):
 - True spatial X-mirroring (yaw0 removed on the UNMIRRORED skeleton first, then Sx
-  conjugation + full L/R label swap); mirror only allowed on two-handed clips.
+  conjugation + full L/R label swap); mirror allowed on two-handed clips and,
+  since B-249c, on one-hand profiles (left hand is a balance hand; grip exempt).
 - Bone matrices converted by LEFT multiplication only (M_studio = ref @ M_b2s @ m).
 - Head world-delta = R_cur_norm @ R_rest_norm.T (rest -> identity, no yaw/roll swap).
 - Pure-hinge forearms [rx, 0, 0]; blade axis auto-calibrated per clip against the
@@ -132,6 +133,20 @@ PROFILE_DEFAULTS = {
     "counter": {},
     "ult_heavy": {},
     "ult_combo": {},
+    # B-249c one-hand DAGGER profiles. Only defaults that the B-249b
+    # profiles already established are mirrored here: the dash root cap
+    # (0.85m, strictly verified) and the jump-slam overhead tip-apex
+    # timing. Grip/blade-line exemption for one-hand clips is enforced in
+    # verify_clip (telemetry only); it is not a numeric default.
+    "one_hand_swing": {},
+    "one_hand_combo": {},
+    "one_hand_flurry": {},
+    "one_hand_dash": {"rootPosCap": 0.85},
+    "one_hand_jump_slam": {"overheadSlam": True},
+    "one_hand_throw": {},
+    "one_hand_utility": {},
+    "one_hand_ult_combo": {},
+    "one_hand_ult_flurry": {},
 }
 
 
@@ -571,7 +586,10 @@ class ClipContext:
             joints_studio_unorm["mixamorig:LeftUpLeg"] - joints_studio_unorm["mixamorig:RightUpLeg"]
         )
         fwd = left.cross(up)
-        assert left.dot(Vector((1.0, 0.0, 0.0))) > 0, "Studio +X must be character LEFT"
+        # B-249c: yaw-spin sources (360 attacks) legitimately turn the
+        # pelvis past 90deg at the yaw-reference peak frame; those clips
+        # opt in via allowTurnedYawRef (assert stays strict by default).
+        assert getattr(self, "allow_turned_yaw0", False) or left.dot(Vector((1.0, 0.0, 0.0))) > 0, "Studio +X must be character LEFT"
         self.yaw0 = math.atan2(fwd.x, fwd.z)
         self.ref_mat = euler_yxz_matrix(0.0, -math.degrees(self.yaw0), 0.0)
         rest_norm = self.ref_mat @ self.m_b2s @ self.head_rest_blender
@@ -794,22 +812,60 @@ def calibrate_blade_axis(series):
     return best_label, best_stats
 
 
+def calibrate_blade_axis_anatomical(series):
+    """B-249c one-hand blade calibration: pick the signed RightHand axis
+    most aligned with the forearm extension (wrist - elbow) by median dot.
+    This is the anatomical finger/forearm axis for a one-hand dagger grip;
+    it never points back up the forearm by construction (the winning axis
+    maximises median(axis . awayDir)). Deterministic order on ties.
+    """
+    away_dots = {a: [] for a in ("+X", "-X", "+Y", "-Y", "+Z", "-Z")}
+    for J, M in series:
+        rh = J["mixamorig:RightHand"]
+        el = J["mixamorig:RightForeArm"]
+        away = rh - el
+        if away.length < 1e-9:
+            continue
+        away = norm_vec(away)
+        hm = M["mixamorig:RightHand"]
+        for ci, cn in enumerate(("X", "Y", "Z")):
+            ax = Vector((hm[0][ci], hm[1][ci], hm[2][ci]))
+            away_dots["+" + cn].append(ax.dot(away))
+            away_dots["-" + cn].append(-ax.dot(away))
+    best_label, best_score = "+Y", None
+    stats = {}
+    for label in ("+X", "-X", "+Y", "-Y", "+Z", "-Z"):
+        if not away_dots[label]:
+            continue
+        score = median(away_dots[label])
+        stats[label] = {"awayMed": round(score, 3)}
+        if best_score is None or score > best_score:
+            best_label, best_score = label, score
+    return best_label, stats
+
+
 def blade_axis_vector(hand_mat, label):
     ci = "XYZ".index(label[1])
     ax = Vector((hand_mat[0][ci], hand_mat[1][ci], hand_mat[2][ci]))
     return ax if label[0] == "+" else -ax
 
 
-def weapon_world_quats(series, is_axe, critical_idx=None, edge_mode="anatomical", world_cap=62.0):
+def weapon_world_quats(series, is_axe, critical_idx=None, edge_mode="anatomical", world_cap=62.0, blade_mode="grip"):
     """series: list of (J, M) converted. Returns (quats, rh_positions, blade_label, edge_label).
 
     Blade: calibrated signed hand axis, blended toward the grip line when both
     hands are close (grip sign anchored to the previous blade, frame 0: axis).
     Edge: anatomical hand-bone axis (calibrated), pulled at most 35% toward the
     tip-velocity direction. prev_edge stores the POSITIVE (pre-axe) direction.
+    blade_mode="anatomical" (B-249c one-hand sources): forearm-extension
+    calibration with no grip-line blending (the left hand is a balance hand,
+    never a second grip). Default "grip" preserves B-249a/B-249b exactly.
     """
     n = len(series)
-    blade_label, _stats = calibrate_blade_axis(series)
+    if blade_mode == "anatomical":
+        blade_label, _stats = calibrate_blade_axis_anatomical(series)
+    else:
+        blade_label, _stats = calibrate_blade_axis(series)
     rh_positions = [J["mixamorig:RightHand"] for J, _ in series]
     blades = []
     prev_blade = None
@@ -818,7 +874,7 @@ def weapon_world_quats(series, is_axe, critical_idx=None, edge_mode="anatomical"
         gripv = J["mixamorig:RightHand"] - J["mixamorig:LeftHand"]
         dist = gripv.length
         blade = axis.copy()
-        if dist < 0.45 and dist > 1e-9:
+        if blade_mode != "anatomical" and dist < 0.45 and dist > 1e-9:
             grip = norm_vec(gripv)
             # Sign anchored to the previous blade (frame 0: the calibrated axis)
             # so the grip line can never flip against the blade mid-swing.
@@ -1224,6 +1280,7 @@ def retarget_clip(spec_in, manifest_cfg, fbx_dir, backup_dir):
     scene = bpy.context.scene
     native_fps = scene.render.fps / max(1.0, scene.render.fps_base)
     ctx = ClipContext(arm, mirror)
+    ctx.allow_turned_yaw0 = bool(spec.get("allowTurnedYawRef", False))
 
     act = arm.animation_data.action if arm.animation_data else None
     fmin, fmax = [int(round(v)) for v in act.frame_range]
@@ -1258,8 +1315,12 @@ def retarget_clip(spec_in, manifest_cfg, fbx_dir, backup_dir):
         if win0 <= f <= win1
     ]
     grip_max = max(grip_dists) if grip_dists else 0.0
+    # B-249c: true spatial mirroring stays available to one-hand clips
+    # (the left hand is a balance hand, so grip distance is meaningless
+    # there); two-handed clips keep the strict gripMax < 0.40 eligibility.
+    _is_one_hand_profile = profile.startswith("one_hand_")
     if mirror:
-        assert grip_max < 0.40, f"{clip_id}: mirror on non-two-handed clip gripMax={grip_max:.3f}"
+        assert _is_one_hand_profile or grip_max < 0.40, f"{clip_id}: mirror on non-two-handed clip gripMax={grip_max:.3f}"
 
     rh = [J["mixamorig:RightHand"] for J, _ in series]
     speeds_raw = {}
@@ -1294,10 +1355,13 @@ def retarget_clip(spec_in, manifest_cfg, fbx_dir, backup_dir):
             if abs(src_series[dst] - f) <= 1.5:
                 critical_idx.add(idx_f)
                 break
+    blade_mode = str(spec.get("bladeAxisMode", "grip"))
+    assert blade_mode in ("grip", "anatomical"), f"{clip_id}: unknown bladeAxisMode {blade_mode!r}"
     weap_quats, _, blade_label, edge_label = weapon_world_quats(
         series, is_axe, critical_idx,
         edge_mode=spec.get("edgeMode", "anatomical"),
         world_cap=float(spec.get("worldCapDeg", 62.0)),
+        blade_mode=blade_mode,
     )
     min_foot_series = {
         f: min(J["mixamorig:RightFoot"].y, J["mixamorig:LeftFoot"].y)
@@ -1782,6 +1846,18 @@ def retarget_clip(spec_in, manifest_cfg, fbx_dir, backup_dir):
                 eulers["leftForearm"][idx][0] = clamp(
                     eulers["leftForearm"][idx][0] + _lfore_boost * _t, -132.0, 0.0
                 )
+    # B-249c mirror of the left-forearm boost for the right elbow
+    # (one-hand wrist-front gate at settle poses, tapered likewise).
+    # Absent in every B-249a/B-249b spec: no behaviour change there.
+    _rfore_boost = float(spec.get("rightForearmBoostDeg", 0.0))
+    if _rfore_boost:
+        for idx, df in enumerate(decode_frames):
+            _dist = min(0 if s <= df <= e else min(abs(df - s), abs(df - e)) for s, e in hb_frames)
+            _t = smoothstep(1.0 - _dist / 3.0)
+            if _t > 0.0:
+                eulers["rightForearm"][idx][0] = clamp(
+                    eulers["rightForearm"][idx][0] + _rfore_boost * _t, -132.0, 0.0
+                )
     _shin_boost = float(spec.get("shinBoostDeg", 0.0))
     if _shin_boost or "shinBoostLeftDeg" in spec or "shinBoostRightDeg" in spec:
         for bone in ("rightShin", "leftShin"):
@@ -2037,13 +2113,37 @@ def retarget_clip(spec_in, manifest_cfg, fbx_dir, backup_dir):
             # Anticipation ramp in the 4 gap frames before hitbox start so
             # the forward rate-limit can reach the entry delta in time.
             _s_idx = decode_frames.index(s)
+            # B-249c: when the delta chain has wound past a full turn by the
+            # previous hitbox end (multi-spin/multi-swing clips), ramping
+            # via 0 forces a >360deg unwind the rate limit cannot finish
+            # before the entry frame. Ramp instead from the pre-ramp chain
+            # value to the nearest 360deg-equivalent of the entry snap
+            # (shortest rotational path). Gated on |chain_ref| > 360 so
+            # every B-249a/B-249b entry (winding <= one turn) keeps the
+            # historical via-0 ramp byte-identically.
+            _ref = _deltas[_s_idx - 5] if _s_idx >= 5 else 0.0
+            _snap_eq = _snap[_s_idx] + 360.0 * round((_ref - _snap[_s_idx]) / 360.0)
+            _via_chain = abs(_ref) > 360.0 and abs(_snap_eq - _ref) < abs(_ref) + abs(_snap[_s_idx])
             for _k in range(1, 5):
                 _j = _s_idx - _k
                 if _j >= 0 and not any(ss <= decode_frames[_j] <= ee for ss, ee in hb_frames):
-                    _deltas[_j] = _snap[_s_idx] * smoothstep(1.0 - _k / 4.0)
+                    if _via_chain:
+                        _deltas[_j] = _ref + (_snap_eq - _ref) * smoothstep(1.0 - _k / 4.0)
+                    else:
+                        _deltas[_j] = _snap[_s_idx] * smoothstep(1.0 - _k / 4.0)
         for _i in range(1, len(_deltas)):
             _erl = float(spec.get("edgeRateLimitDeg", 20.0))
-            _deltas[_i] = clamp(_deltas[_i], _deltas[_i - 1] - _erl, _deltas[_i - 1] + _erl)
+            # B-249c: shortest-path rate limit on the 360deg-equivalent
+            # target. Edge-roll deltas are angles mod 360; when the chain
+            # has wound multiple turns through earlier hitboxes, the
+            # numeric distance to the next entry snap can exceed 180deg
+            # even though the ROTATION distance is small. Clamping toward
+            # the nearest equivalent target keeps the applied rotation
+            # (Rz(delta)) on the short path. Rotations are unchanged
+            # whenever the numeric distance is already <= 180deg (every
+            # B-249a/B-249b clip path is verified byte-identical).
+            _tgt = _deltas[_i] + 360.0 * round((_deltas[_i - 1] - _deltas[_i]) / 360.0)
+            _deltas[_i] = clamp(_tgt, _deltas[_i - 1] - _erl, _deltas[_i - 1] + _erl)
         _src_d = _deltas[:]
         for _i in range(1, len(_deltas) - 1):
             _deltas[_i] = 0.25 * _src_d[_i - 1] + 0.5 * _src_d[_i] + 0.25 * _src_d[_i + 1]
@@ -2120,6 +2220,9 @@ def retarget_clip(spec_in, manifest_cfg, fbx_dir, backup_dir):
         "recoveryRatioMax": float(spec.get("recoveryRatioMax", 0.68)),
         "overheadSlam": bool(spec.get("overheadSlam", False)),
         "profile": profile,
+        "isOneHand": bool(profile.startswith("one_hand_")),
+        "bladeAxisMode": blade_mode,
+        "allowTurnedYawRef": bool(spec.get("allowTurnedYawRef", False)),
         "yawRefSrcFrame": int(spec.get("yawRefSrcFrame", win0)),
         "rootPosCap": root_cap,
         "bodyRzMaxAbs": float(spec.get("bodyRzMaxAbs", 35.0)),
@@ -2201,6 +2304,22 @@ def verify_clip(info):
     m["rootPosMaxAbs"] = root_max
     m["rootPosHorizRadialMax"] = round(root_radial_max, 4)
     m["profile"] = info.get("profile", "")
+    # B-249c one-hand profile flags (telemetry + gate routing). Two-hand
+    # profiles (incl. all B-249a/B-249b clips) keep every historical gate.
+    _profile = info.get("profile", "")
+    _is_one_hand = bool(_profile.startswith("one_hand_"))
+    _is_jump_profile = _profile in ("jump_slam", "one_hand_jump_slam")
+    _is_utility = _profile == "one_hand_utility"
+    _is_throw = _profile == "one_hand_throw"
+    _is_multi_stage = _profile in (
+        "one_hand_combo", "one_hand_ult_combo", "one_hand_flurry", "one_hand_ult_flurry"
+    )
+    m["isOneHand"] = _is_one_hand
+    m["bladeAxisMode"] = info.get("bladeAxisMode", "grip")
+    m["allowTurnedYawRef"] = bool(info.get("allowTurnedYawRef", False))
+    m["gripBladeLineExemptOneHand"] = _is_one_hand
+    m["edgeDotExempt"] = _profile in ("warcry", "one_hand_utility", "one_hand_throw")
+    m["tipSpeedRatioExempt"] = _profile in ("warcry", "one_hand_utility")
     _root_cap = float(info.get("rootPosCap", 0.55))
     m["rootPosCap"] = _root_cap
     # Strict radial cap (plan section 4: dash <= 0.85m with no tolerance;
@@ -2373,7 +2492,7 @@ def verify_clip(info):
     # jump_slam: grounded band applies before takeoff / after landing
     # (lift ~ 0); airborne transition frames are covered by the separate
     # no-penetration gate below (plan gate 2).
-    _ground_lift_thr = 0.015 if info.get("profile") == "jump_slam" else 0.05
+    _ground_lift_thr = 0.015 if _is_jump_profile else 0.05
     worst_all = 0.0
     for k in range(0, 2 * total + 1):
         f = k / 2.0
@@ -2400,7 +2519,7 @@ def verify_clip(info):
     # (b) a real leap (maxFootY >= 0.15m), (c) the post-landing interval
     # grounded [-0.015, +0.015]m, (d) zero floor penetration on every 0.5F
     # sample (minFootY >= -0.015m). Airborne interval = lift >= 0.015 lane.
-    if info.get("profile") == "jump_slam":
+    if _is_jump_profile:
         _footy = {k / 2.0: fk_min_foot_y(clip, k / 2.0)[0] for k in range(0, 2 * total + 1)}
         _min_foot_all = min(_footy.values())
         _max_foot_all = max(_footy.values())
@@ -2497,11 +2616,60 @@ def verify_clip(info):
         assert _in_hb(_roar_peak), f"{cid}: roar peak @{_roar_peak} outside hitboxes {hb}"
         assert _roar_windup < _roar_hb, f"{cid}: roar windup {_roar_windup} >= hitbox {_roar_hb}"
         assert _roar_rec <= 1.5 * _roar_hb, f"{cid}: roar recovery {_roar_rec} > 1.5*hitbox {_roar_hb}"
-    assert _in_hb(global_peak) or info.get("profile") == "warcry", f"{cid}: global tip peak @{global_peak} outside hitboxes {hb}"
+    if _is_utility:
+        # B-249c one_hand_utility (smoke/detonate): non-swing skills, so the
+        # blade-tip speed ratios and edge dot are exempt (telemetry). The
+        # whole-body/right-hand action score (same physical definition as
+        # the warcry roar score: both wrists + body/head travel) must peak
+        # inside the hitbox on the live segment, stay below the hitbox max
+        # in windup, and stay within 1.5x in recovery return motion.
+        _action = {}
+        for k in range(0, 2 * total + 1):
+            f = k / 2.0
+            _wa0 = fk_wrist_elbow_body(clip, max(0.0, f - 0.5))[0]
+            _wa1 = fk_wrist_elbow_body(clip, min(float(total), f + 0.5))[0]
+            _wl0 = fk_left_wrist(clip, max(0.0, f - 0.5))
+            _wl1 = fk_left_wrist(clip, min(float(total), f + 0.5))
+            _, _rb0 = eval_clip_bone(clip, "body", max(0.0, f - 0.5))
+            _, _rb1 = eval_clip_bone(clip, "body", min(float(total), f + 0.5))
+            _, _rh0 = eval_clip_bone(clip, "head", max(0.0, f - 0.5))
+            _, _rh1 = eval_clip_bone(clip, "head", min(float(total), f + 0.5))
+            _action[f] = (
+                math.dist(_wa0, _wa1) + math.dist(_wl0, _wl1)
+                + 0.01 * (_quat_dot_angle_deg(_rb0, _rb1) + _quat_dot_angle_deg(_rh0, _rh1))
+            )
+        _live_a = {f: v for f, v in _action.items() if f <= rec_start}
+        _action_peak = max(_live_a, key=lambda kk: _live_a[kk])
+        _action_hb = max(v for f, v in _action.items() if _in_hb(f))
+        _action_windup = max((v for f, v in _live_a.items() if f < min_hb_start), default=0.0)
+        _action_rec = max((v for f, v in _action.items() if f > rec_start), default=0.0)
+        m["utilityActionPeakFrame"] = _action_peak
+        m["utilityActionHitboxMax"] = round(_action_hb, 4)
+        m["utilityActionWindupMax"] = round(_action_windup, 4)
+        m["utilityActionRecoveryMax"] = round(_action_rec, 4)
+        assert _in_hb(_action_peak), f"{cid}: utility action peak @{_action_peak} outside hitboxes {hb}"
+        assert _action_windup < _action_hb, f"{cid}: utility windup {_action_windup} >= hitbox {_action_hb}"
+        assert _action_rec <= 1.5 * _action_hb, f"{cid}: utility recovery {_action_rec} > 1.5*hitbox {_action_hb}"
+    if _is_throw:
+        # B-249c one_hand_throw (shuriken): edge dot exempt (telemetry), but
+        # the right-wrist speed peak on the live segment must sit inside the
+        # hitbox together with the tip peak (tip gates below stay strict).
+        _wrist_spd = {}
+        for k in range(0, 2 * total + 1):
+            f = k / 2.0
+            _w0 = fk_wrist_elbow_body(clip, max(0.0, f - 0.5))[0]
+            _w1 = fk_wrist_elbow_body(clip, min(float(total), f + 0.5))[0]
+            _wrist_spd[f] = math.dist(_w0, _w1)
+        _live_w = {f: v for f, v in _wrist_spd.items() if f <= rec_start}
+        _wrist_peak = max(_live_w, key=lambda kk: _live_w[kk])
+        m["throwRightWristPeakFrame"] = _wrist_peak
+        m["throwRightWristHitboxMax"] = round(max(v for f, v in _wrist_spd.items() if _in_hb(f)), 4)
+        assert _in_hb(_wrist_peak), f"{cid}: throw right-wrist peak @{_wrist_peak} outside hitboxes {hb}"
+    assert _in_hb(global_peak) or info.get("profile") == "warcry" or _is_utility, f"{cid}: global tip peak @{global_peak} outside hitboxes {hb}"
     _is_warcry = info.get("profile") == "warcry"
     outside_max = max((v for f, v in tip_speed.items() if not _in_hb(f)), default=0.0)
     m["tipSpeedOutsideHitboxMax"] = round(outside_max, 4)
-    assert _is_warcry or outside_max < hb_half_max, f"{cid}: outside tip speed {outside_max} >= hitbox {hb_half_max}"
+    assert _is_warcry or _is_utility or outside_max < hb_half_max, f"{cid}: outside tip speed {outside_max} >= hitbox {hb_half_max}"
     windup_ratio_max = float(info.get("windupRatioMax", 0.78))
     recovery_ratio_max = float(info.get("recoveryRatioMax", 0.68))
     m["windupRatioMax"] = windup_ratio_max
@@ -2510,10 +2678,10 @@ def verify_clip(info):
     windup_half_max = max(windup_half) if windup_half else 0.0
     m["tipSpeedWindupHalfMax"] = round(windup_half_max, 4)
     m["tipSpeedWindupRatio"] = round(windup_half_max / hb_half_max, 4) if hb_half_max > 0 else None
-    assert _is_warcry or windup_half_max <= windup_ratio_max * hb_half_max, \
+    assert _is_warcry or _is_utility or windup_half_max <= windup_ratio_max * hb_half_max, \
         f"{cid}: windup {windup_half_max} > {windup_ratio_max}*hitbox {hb_half_max}"
     pre_hb_max = max((v for f, v in tip_speed.items() if f <= min_hb_start - 0.5), default=0.0)
-    assert _is_warcry or pre_hb_max < hb_half_max, f"{cid}: pre-hitbox tip speed {pre_hb_max} >= hitbox {hb_half_max}"
+    assert _is_warcry or _is_utility or pre_hb_max < hb_half_max, f"{cid}: pre-hitbox tip speed {pre_hb_max} >= hitbox {hb_half_max}"
     f1_max = max(v for f, v in tip_speed.items() if f <= 2.0)
     m["tipSpeedF1Max"] = round(f1_max, 4)
     m["tipSpeedF1Ratio"] = round(f1_max / hb_half_max, 4) if hb_half_max > 0 else None
@@ -2526,16 +2694,44 @@ def verify_clip(info):
     m["tipSpeedHitboxHalfMax"] = round(hb_half_max, 4)
     m["tipSpeedRecoverySettleHalfMax"] = round(settle_max, 4)
     m["tipSpeedRecoverySettleRatio"] = round(settle_max / settle_base, 4) if settle_base > 0 else None
-    assert _is_warcry or settle_max <= recovery_ratio_max * settle_base, \
+    assert _is_warcry or _is_utility or settle_max <= recovery_ratio_max * settle_base, \
         f"{cid}: recovery settle {settle_max} > {recovery_ratio_max}*base {settle_base}"
     post_hb_max = max((v for f, v in tip_speed.items() if f >= max_hb_end + 0.5), default=0.0)
-    assert _is_warcry or post_hb_max < hb_half_max, f"{cid}: post-hitbox tip speed {post_hb_max} >= hitbox {hb_half_max}"
+    assert _is_warcry or _is_utility or post_hb_max < hb_half_max, f"{cid}: post-hitbox tip speed {post_hb_max} >= hitbox {hb_half_max}"
     if len(per_hit_half) >= 2:
         m["tipSpeedPerHitboxMax"] = m["tipSpeedPerHitboxHalfMax"]
-        assert _is_warcry or min(per_hit_half) > windup_half_max, \
+        assert _is_warcry or _is_utility or min(per_hit_half) > windup_half_max, \
             f"{cid}: per-hit min {min(per_hit_half)} <= windup {windup_half_max}"
-        assert _is_warcry or min(per_hit_half) > settle_max, \
+        assert _is_warcry or _is_utility or min(per_hit_half) > settle_max, \
             f"{cid}: per-hit min {min(per_hit_half)} <= settle {settle_max}"
+    if _is_multi_stage:
+        # B-249c multi-stage one-hand profiles: EVERY hitbox window must
+        # carry its own tip-speed peak (already bounded below by the
+        # windup/settle asserts above) AND adjacent hitboxes must be
+        # separated by a clear speed valley in the gap between them:
+        # the gap minimum (strictly between the windows) must dip to at
+        # most 85% of the smaller adjacent per-window peak.
+        assert len(hb) >= 2, f"{cid}: multi-stage profile with <2 hitboxes {hb}"
+        _valleys = []
+        for _hi in range(len(hb) - 1):
+            _s1, _e1 = hb[_hi]
+            _s2, _e2 = hb[_hi + 1]
+            _gap = {f: v for f, v in tip_speed.items() if _e1 < f < _s2}
+            assert _gap, f"{cid}: multi-stage windows {_hi}/{_hi + 1} have no gap frames"
+            _vf = min(_gap, key=lambda kk: _gap[kk])
+            _vv = _gap[_vf]
+            _adj = min(per_hit_half[_hi], per_hit_half[_hi + 1])
+            _valleys.append({
+                "betweenHitboxes": [_hi, _hi + 1],
+                "valleyFrame": _vf,
+                "valleySpeed": round(_vv, 4),
+                "adjacentPeakMin": round(_adj, 4),
+                "valleyRatioToAdjacentMin": round(_vv / _adj, 4) if _adj > 0 else None,
+            })
+            assert _vv < _adj, f"{cid}: no speed valley between hitboxes {_hi}/{_hi + 1} (valley {_vv} >= adjacent peak {_adj})"
+            assert _vv <= 0.85 * _adj, f"{cid}: speed valley between hitboxes {_hi}/{_hi + 1} not clear (valley {_vv} > 0.85*adjacent {_adj})"
+        m["tipSpeedValleysBetweenHitboxes"] = _valleys
+        m["tipSpeedValleyMaxRatio"] = round(max(v["valleyRatioToAdjacentMin"] for v in _valleys), 4)
     # Overhead-slam timing (basic_3): tip-height apex before the hitbox.
     tip_y_peak_frame = max(tip_world_y, key=lambda kk: tip_world_y[kk])
     m["tipWorldYMax"] = round(tip_world_y[tip_y_peak_frame], 4)
@@ -2615,16 +2811,19 @@ def verify_clip(info):
     assert max(blade_up_all) <= 0.45, f"{cid}: blade up forearm (all frames) {max(blade_up_all)} > 0.45"
     # warcry (Roar source): one-hand raised roar + claw, not a two-hand grip;
     # wrist distance / blade-line are reported telemetry for this profile.
+    # B-249c: every one-hand profile exempts the two-hand grip/blade-line
+    # gates the same way (telemetry recorded above as outputWristDist /
+    # outputLeftWristToBladeLine maxima plus isOneHand/gripBladeLineExempt).
     _is_warcry_g = info.get("profile") == "warcry"
     _grip_cap = float(info.get("gripOutMaxAbs", 0.58))
     m["gripOutCap"] = _grip_cap
-    assert _is_warcry_g or max(grip_dists_out) <= _grip_cap, f"{cid}: output wrist dist {max(grip_dists_out)} > {_grip_cap}"
+    assert _is_warcry_g or _is_one_hand or max(grip_dists_out) <= _grip_cap, f"{cid}: output wrist dist {max(grip_dists_out)} > {_grip_cap}"
     # bladeLineMaxAbs: per-clip override (default 0.38) for overhead-hold /
     # barrel-spin poses where the left hand stacks along the forearm axis
     # rather than the blade axis (wrist distance stays gated at 0.58).
     _blade_line_cap = float(info.get("bladeLineMaxAbs", 0.38))
     m["bladeLineCap"] = _blade_line_cap
-    assert _is_warcry_g or max(left_blade_line_dists) <= _blade_line_cap, f"{cid}: left wrist to blade line {max(left_blade_line_dists)} > {_blade_line_cap}"
+    assert _is_warcry_g or _is_one_hand or max(left_blade_line_dists) <= _blade_line_cap, f"{cid}: left wrist to blade line {max(left_blade_line_dists)} > {_blade_line_cap}"
     # Edge alignment (signed; axe edge is local -Y).
     is_axe = clip["weapon"] == "AXE"
     edge_dots = []
@@ -2643,7 +2842,7 @@ def verify_clip(info):
             edge_dots.append(sum((evec[i] / en) * veln[i] for i in range(3)))
     m["hitboxEdgeDotMin"] = round(min(edge_dots), 4) if edge_dots else None
     m["hitboxEdgeDotMean"] = round(sum(edge_dots) / len(edge_dots), 4) if edge_dots else None
-    assert (info.get("profile") == "warcry") or (edge_dots and min(edge_dots) >= 0.70), f"{cid}: edge dot min {m['hitboxEdgeDotMin']} < 0.70"
+    assert (info.get("profile") == "warcry" or _is_utility or _is_throw) or (edge_dots and min(edge_dots) >= 0.70), f"{cid}: edge dot min {m['hitboxEdgeDotMin']} < 0.70"
     # Non-keyframe metadata identical to the immutable backup + SHA parity.
     def strip(c):
         return {k: v for k, v in c.items() if k not in ("bones", "keyFrames")}
@@ -2743,7 +2942,7 @@ def diag_clip(info):
             kf_min = front if kf_min is None else min(kf_min, front)
         fy = fk_min_foot_y(clip, f)[0]
         min_foot = min(min_foot, fy)
-        if lift_at(f) < (0.015 if info.get("profile") == "jump_slam" else 0.05):
+        if lift_at(f) < (0.015 if info.get("profile") in ("jump_slam", "one_hand_jump_slam") else 0.05):
             worst_g = max(worst_g, abs(fy))
         t0 = fk_weapon_tip_and_edge(clip, max(0.0, f - 0.5))[0]
         t1 = fk_weapon_tip_and_edge(clip, min(float(total), f + 0.5))[0]
@@ -2847,6 +3046,29 @@ def diag_clip(info):
         d["diagRoarWindupMax"] = round(max((v for f, v in _live.items() if f < min(s for s, _ in hb)), default=0.0), 4)
         d["diagRoarRecoveryMax"] = round(max((v for f, v in roar.items() if f > info.get("recStart", 10**9)), default=0.0), 4)
         d["diagRoarOutsideMax"] = d["diagRoarWindupMax"]
+    if info.get("profile") in ("one_hand_utility", "one_hand_throw"):
+        _act = {}
+        _wr = {}
+        for k in range(0, 2 * total + 1):
+            f = k / 2.0
+            wa0 = fk_wrist_elbow_body(clip, max(0.0, f - 0.5))[0]
+            wa1 = fk_wrist_elbow_body(clip, min(float(total), f + 0.5))[0]
+            wl0 = fk_left_wrist(clip, max(0.0, f - 0.5))
+            wl1 = fk_left_wrist(clip, min(float(total), f + 0.5))
+            _, rb0 = eval_clip_bone(clip, "body", max(0.0, f - 0.5))
+            _, rb1 = eval_clip_bone(clip, "body", min(float(total), f + 0.5))
+            _, rh0 = eval_clip_bone(clip, "head", max(0.0, f - 0.5))
+            _, rh1 = eval_clip_bone(clip, "head", min(float(total), f + 0.5))
+            _act[f] = math.dist(wa0, wa1) + math.dist(wl0, wl1) + 0.01 * (_quat_dot_angle_deg(rb0, rb1) + _quat_dot_angle_deg(rh0, rh1))
+            _wr[f] = math.dist(wa0, wa1)
+        _live_u = {f: v for f, v in _act.items() if f <= info.get("recStart", 10**9)}
+        _live_wr = {f: v for f, v in _wr.items() if f <= info.get("recStart", 10**9)}
+        d["diagActionPeakFrame"] = max(_live_u, key=lambda kk: _live_u[kk])
+        d["diagActionHbMax"] = round(max(v for f, v in _act.items() if any(s <= f <= e for s, e in hb)), 4)
+        d["diagActionWindupMax"] = round(max((v for f, v in _live_u.items() if f < min(s for s, _ in hb)), default=0.0), 4)
+        d["diagActionRecoveryMax"] = round(max((v for f, v in _act.items() if f > info.get("recStart", 10**9)), default=0.0), 4)
+        d["diagRightWristPeakFrame"] = max(_live_wr, key=lambda kk: _live_wr[kk])
+        d["diagRightWristHbMax"] = round(max(v for f, v in _wr.items() if any(s <= f <= e for s, e in hb)), 4)
     return d
 
 
