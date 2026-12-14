@@ -148,6 +148,10 @@ public final class HuntSpawner {
                                 Zombie.class,
                                 z -> {
                                     prepZombie(z, entityHealth, 10.0, true, scale);
+                                    if (kit == HuntKitKind.ASHVALD) {
+                                        // V3.39 heavy sovereign march (~1.7 m/s, ~1.0s/step): deliberate ground-planting stride synced with 3.6m GLB walk cycle.
+                                        setAttr(z, Attribute.MOVEMENT_SPEED, 0.165d);
+                                    }
                                     z.addScoreboardTag(BOSS_TAG);
                                     z.addScoreboardTag("boss");
                                     z.addScoreboardTag(ENCOUNTER_TAG);

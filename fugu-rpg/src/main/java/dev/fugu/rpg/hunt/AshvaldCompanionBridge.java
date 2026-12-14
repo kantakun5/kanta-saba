@@ -26,6 +26,7 @@ public final class AshvaldCompanionBridge {
     public static final String ZONE_CHANNEL = "fugu:ashvald_zones";
     public static final byte[] MAGIC = {'F', 'B', 'R', '1'};
     public static final byte VERSION = 1;
+    public static final byte VERSION_V2 = 2;
     public static final byte KIND_CLEAR = 0;
     public static final byte KIND_STATE = 1;
     public static final double VIEW_RADIUS = 64.0d;
@@ -40,11 +41,20 @@ public final class AshvaldCompanionBridge {
     public static final byte MOTION_SKY_METEOR_SLAM = 7;
     public static final byte MOTION_MOLTEN_JUDGMENT = 8;
     public static final byte MOTION_DEFEAT = 9;
+    public static final byte MOTION_STAGGER_KNEEL = 10;
+    public static final byte MOTION_ASH_VERTICAL_CLEAVE = 11;
+    public static final byte MOTION_STOMP_THRUST = 12;
+    public static final byte MOTION_INFERNO_WHIRLWIND = 13;
+    public static final byte MOTION_CROSS_REND = 14;
 
     public static final int FLAG_MOLTEN_IGNITED = 1 << 0;
     public static final int FLAG_WEAPON_DRAGGING = 1 << 1;
     public static final int FLAG_STAGGER_WINDOW = 1 << 2;
     public static final int FLAG_SLASH_BURST = 1 << 3;
+    public static final int FLAG_PARRY_FLASH = 1 << 4;
+    public static final int FLAG_STANCE_BROKEN = 1 << 5;
+    public static final int FLAG_AIRBORNE = 1 << 6;
+    public static final int FLAG_HIT_FLINCH = 1 << 7;
 
     public record StatePayload(
             UUID entityUuid,
@@ -139,11 +149,76 @@ public final class AshvaldCompanionBridge {
         }
     }
 
+    /**
+     * Encodes a {@code FBR1} v2 STATE packet: identical field layout to v1
+     * (version byte {@code 2}), with {@code stance} and {@code maxStance}
+     * floats appended after {@code eventSeq}.
+     */
+    public static byte[] encodeStateV2(StatePayload state, float stance, float maxStance) {
+        if (state == null || state.entityUuid() == null) {
+            throw new IllegalArgumentException("state and entityUuid must be non-null");
+        }
+        ByteArrayOutputStream baos = new ByteArrayOutputStream(200);
+        try (DataOutputStream out = new DataOutputStream(baos)) {
+            out.write(MAGIC);
+            out.writeByte(VERSION_V2);
+            out.writeByte(KIND_STATE);
+            out.writeLong(state.entityUuid().getMostSignificantBits());
+            out.writeLong(state.entityUuid().getLeastSignificantBits());
+            out.writeUTF(nonNull(state.bossId()));
+            out.writeUTF(nonNull(state.displayName()));
+            out.writeUTF(nonNull(state.subtitle()));
+            out.writeDouble(finite(state.x()));
+            out.writeDouble(finite(state.y()));
+            out.writeDouble(finite(state.z()));
+            out.writeFloat(finiteFloat(state.yawDeg()));
+            out.writeFloat(Math.max(0.0f, finiteFloat(state.speed())));
+            out.writeDouble(Math.max(0.0d, finite(state.currentHp())));
+            out.writeDouble(Math.max(1.0d, finite(state.maxHp())));
+            out.writeByte(state.phase());
+            out.writeByte(state.motionId());
+            out.writeInt(Math.max(0, state.motionElapsedMs()));
+            out.writeInt(Math.max(0, state.motionDurationMs()));
+            out.writeDouble(finite(state.targetX()));
+            out.writeDouble(finite(state.targetY()));
+            out.writeDouble(finite(state.targetZ()));
+            out.writeFloat(clamp01(state.cameraShake()));
+            out.writeByte(state.flags());
+            out.writeInt(state.eventSeq());
+            out.writeFloat(Math.max(0.0f, finiteFloat(stance)));
+            out.writeFloat(Math.max(0.0f, finiteFloat(maxStance)));
+            out.flush();
+            return baos.toByteArray();
+        } catch (IOException ex) {
+            throw new IllegalStateException("Failed to encode FBR1 STATE v2", ex);
+        }
+    }
+
     public void broadcastState(Location bossLocation, Collection<UUID> participants, StatePayload payload) {
         if (plugin == null || payload == null) {
             return;
         }
-        byte[] stateBytes = encodeState(payload);
+        broadcastStateBytes(bossLocation, participants, encodeState(payload));
+    }
+
+    /**
+     * Sends the v2 packet (with stance values) when {@code maxStance > 0};
+     * otherwise falls back to the legacy v1 packet for compatibility.
+     */
+    public void broadcastState(
+            Location bossLocation,
+            Collection<UUID> participants,
+            StatePayload payload,
+            float stance,
+            float maxStance) {
+        if (plugin == null || payload == null) {
+            return;
+        }
+        byte[] stateBytes = maxStance > 0.0f ? encodeStateV2(payload, stance, maxStance) : encodeState(payload);
+        broadcastStateBytes(bossLocation, participants, stateBytes);
+    }
+
+    private void broadcastStateBytes(Location bossLocation, Collection<UUID> participants, byte[] stateBytes) {
         Set<UUID> recipients = resolveRecipients(bossLocation, participants);
         for (UUID id : recipients) {
             Player player = Bukkit.getPlayer(id);

@@ -339,6 +339,14 @@ class AshvaldCapeAndTrailTest {
     void managesGroundFissuresAndBouncingRockDebrisLifecycle() {
         AshvaldSlashTrailMath vfx = new AshvaldSlashTrailMath();
 
+        // V3.16 patrol P2: non-finite fissure coordinates / yaw / dimensions
+        // must be rejected instead of spawning invisible NaN geometry.
+        vfx.spawnGroundFissure(Double.NaN, 64.0, -5.0, 90.0f, 18.0f, 2.2f, 1_000L, 1_500L, true);
+        vfx.spawnGroundFissure(10.0, 64.0, -5.0, Float.NaN, 18.0f, 2.2f, 1_000L, 1_500L, true);
+        vfx.spawnGroundFissure(10.0, 64.0, -5.0, 90.0f, Float.POSITIVE_INFINITY, 2.2f, 1_000L, 1_500L, true);
+        vfx.spawnGroundFissure(10.0, 64.0, -5.0, 90.0f, 18.0f, Float.NaN, 1_000L, 1_500L, true);
+        assertTrue(vfx.activeFissures(1_000L).isEmpty());
+
         vfx.spawnGroundFissure(10.0, 64.0, -5.0, 90.0f, 18.0f, 2.2f, 1_000L, 1_500L, true);
         var active = vfx.activeFissures(1_400L);
         assertEquals(1, active.size());
@@ -346,6 +354,13 @@ class AshvaldCapeAndTrailTest {
         assertTrue(vfx.activeFissures(2_600L).isEmpty());
 
         vfx.spawnDebrisBurst(10.0, 64.0, -5.0, 12, 1.0f, true, 12345L);
+        assertEquals(12, vfx.activeDebris().size());
+
+        // Non-finite debris origin / speedScale must not add NaN debris.
+        vfx.spawnDebrisBurst(Double.NaN, 64.0, -5.0, 4, 1.0f, true, 999L);
+        vfx.spawnDebrisBurst(10.0, Double.POSITIVE_INFINITY, -5.0, 4, 1.0f, true, 999L);
+        vfx.spawnDebrisBurst(10.0, 64.0, -5.0, 4, Float.NaN, true, 999L);
+        vfx.spawnDebrisBurst(10.0, 64.0, -5.0, 4, Float.POSITIVE_INFINITY, true, 999L);
         assertEquals(12, vfx.activeDebris().size());
 
         for (int i = 0; i < 30; i++) {
@@ -476,5 +491,72 @@ class AshvaldCapeAndTrailTest {
         AshvaldSlashTrailMath empty = new AshvaldSlashTrailMath();
         empty.updateLatestSwordSample(liveBase, liveTip, 2_000L, true);
         assertEquals(1, empty.ribbonSampleCount());
+    }
+
+    @Test
+    void cappedLifespanFiltersOldNodesAndNormalizesAgeAgainstCap() {
+        // Tight 0.10m tip flare (V3.16): the ribbon edge hugs the blade in a
+        // sharp crescent instead of bulging past the tip.
+        assertEquals(0.10f, AshvaldSlashTrailMath.TIP_FLARE_METERS, 1e-9f);
+
+        AshvaldSlashTrailMath trail = new AshvaldSlashTrailMath();
+        for (int i = 0; i < 6; i++) {
+            trail.recordSwordSample(
+                    new Vec3f(i * 0.2f, 1.5f, 0.0f),
+                    new Vec3f(i * 0.8f, 1.5f, 5.0f),
+                    1_000L + i * 20L,
+                    true,
+                    false);
+        }
+
+        // 210ms cap at t=1250: only timestamps >= 1040 survive -> 4 nodes ->
+        // 3 quads, vs 5 quads at the 420ms cap.
+        var capped = trail.buildRibbonQuads(1_250L, false, 210L);
+        assertEquals(3, capped.size());
+        var full = trail.buildRibbonQuads(1_250L, false);
+        assertEquals(5, full.size());
+        // Age alpha is normalized against the 210ms cap, so even the newest
+        // capped quad has faded well past the full-lifespan equivalent.
+        assertTrue(capped.getLast().alpha() < full.getLast().alpha(),
+                "capped alpha=" + capped.getLast().alpha() + " full=" + full.getLast().alpha());
+
+        // Non-positive caps fall back to TRAIL_LIFETIME_MS and over-long caps
+        // clamp to it: both reproduce the two-argument ribbon exactly.
+        for (long cap : new long[] {0L, -1L, 9_999L, AshvaldSlashTrailMath.TRAIL_LIFETIME_MS}) {
+            var viaCap = trail.buildRibbonQuads(1_250L, false, cap);
+            assertEquals(full.size(), viaCap.size(), "cap " + cap);
+            for (int i = 0; i < full.size(); i++) {
+                assertEquals(full.get(i).alpha(), viaCap.get(i).alpha(), 1e-6f, "cap " + cap);
+            }
+        }
+
+        // The 210ms cap expires the whole ribbon while the 420ms default lives.
+        assertTrue(trail.buildRibbonQuads(1_310L, false, 210L).isEmpty());
+        assertEquals(5, trail.buildRibbonQuads(1_310L, false).size());
+    }
+
+    @Test
+    void bowtieQuadsFromBladeFlipOrBaseCrossingAreSuppressed() {
+        // Blade flips ~180deg within a single segment (tip keeps travelling
+        // +x while base->tip reverses): normalized axis dot ~= -1 < 0.25.
+        AshvaldSlashTrailMath flipped = new AshvaldSlashTrailMath();
+        flipped.recordSwordSample(new Vec3f(0.0f, 1.5f, 0.0f), new Vec3f(0.0f, 1.5f, 0.5f), 1_000L, true, false);
+        flipped.recordSwordSample(new Vec3f(0.2f, 1.5f, 0.0f), new Vec3f(0.2f, 1.5f, 0.5f), 1_020L, true, false);
+        flipped.recordSwordSample(new Vec3f(0.4f, 1.5f, 0.5f), new Vec3f(0.4f, 1.5f, 0.0f), 1_040L, true, false);
+        var flippedQuads = flipped.buildRibbonQuads(1_040L, false);
+        assertEquals(1, flippedQuads.size());
+        assertEquals(0.0f, flippedQuads.get(0).b0().x(), 1e-5f);
+        assertEquals(0.2f, flippedQuads.get(0).b1().x(), 1e-5f);
+
+        // Blade axes stay aligned, but the base steps backward under a
+        // forward-moving tip so the two triangle normals oppose each other
+        // (twisted bowtie): cross-normal dot <= 0.
+        AshvaldSlashTrailMath crossed = new AshvaldSlashTrailMath();
+        crossed.recordSwordSample(new Vec3f(0.0f, 1.5f, 0.0f), new Vec3f(0.0f, 1.5f, 5.0f), 1_000L, true, false);
+        crossed.recordSwordSample(new Vec3f(0.3f, 1.5f, 0.0f), new Vec3f(0.3f, 1.5f, 5.0f), 1_020L, true, false);
+        crossed.recordSwordSample(new Vec3f(0.1f, 1.5f, 0.0f), new Vec3f(0.6f, 1.5f, 5.0f), 1_040L, true, false);
+        var crossedQuads = crossed.buildRibbonQuads(1_040L, false);
+        assertEquals(1, crossedQuads.size());
+        assertEquals(0.3f, crossedQuads.get(0).b1().x(), 1e-5f);
     }
 }

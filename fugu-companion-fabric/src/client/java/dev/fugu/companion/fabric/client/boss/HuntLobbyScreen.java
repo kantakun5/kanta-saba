@@ -35,6 +35,9 @@ import org.slf4j.LoggerFactory;
 public final class HuntLobbyScreen extends Screen {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-companion");
 
+    // Header title: brighter warm ivory than body text on the wood header
+    // (WOOD_HEADER_TEXT 0xFFFFF7E6 / DARK_TEXT_PRIMARY 0xFFF2F2F2), so it never sinks.
+    private static final int HEADER_TITLE_COLOR = 0xFFFFFFFF;
     private static final int HEADER_ACCENT_CRIMSON = 0xFF9E1F28;
     private static final int ASHVALD_ACCENT_MOLTEN = 0xFFE04824;
     private static final int ASHVALD_CARD_BG = 0xFF34181C;
@@ -47,15 +50,15 @@ public final class HuntLobbyScreen extends Screen {
     private static final int DETAIL_WELL_BG = 0xFF1F1E22;
     private static final int BADGE_IDLE_BG = 0xFF254B34;
     private static final int BADGE_ACTIVE_BG = 0xFF8C1E26;
-    private static final int BADGE_SELECTED_BG = 0xFFC4881C;
+    private static final int BADGE_SELECTED_BG = 0xFF8C6322;
     private static final int BADGE_ASHVALD_BG = 0xFFB8321E;
 
     private static final int BTN_STONE_BG = 0xFF9E9E9E;
     private static final int BTN_STONE_HOVER = 0xFFB5B2A8;
     private static final int BTN_START_BG = 0xFF2E7D47;
     private static final int BTN_START_HOVER = 0xFF3A9858;
-    private static final int BTN_START_ASHVALD_BG = 0xFF9A232B;
-    private static final int BTN_START_ASHVALD_HOVER = 0xFFB82D37;
+    private static final int BTN_START_ASHVALD_BG = 0xFFB85E1A;
+    private static final int BTN_START_ASHVALD_HOVER = 0xFFD47426;
     private static final int BTN_JOIN_BG = 0xFF335B85;
     private static final int BTN_JOIN_HOVER = 0xFF4272A3;
     private static final int BTN_VOTE_BG = 0xFF8C6322;
@@ -241,8 +244,10 @@ public final class HuntLobbyScreen extends Screen {
         // 01 P2: drop-shadowed warm-white title on a slightly dark cushion band
         // so it stays readable against the wood-grain header (shadow alone
         // loses to the grain in the 01 screenshot).
-        g.fill(titleX - 4, ty - 2, titleX + font.width(title) + 4, ty + 10, 0x80180F08);
-        g.text(font, title, titleX, ty, McUiPalette.WOOD_HEADER_TEXT, true);
+        // V3.11: deepened cushion (0x80 -> 0x99) so the warm-white wood-header
+        // title stays legible against the bright grain streaks.
+        g.fill(titleX - 4, ty - 2, titleX + font.width(title) + 4, ty + 10, 0x99180F08);
+        g.text(font, title, titleX, ty, HEADER_TITLE_COLOR, true);
     }
 
     private List<Component> renderStatusBar(GuiGraphicsExtractor g, int mouseX, int mouseY) {
@@ -425,7 +430,7 @@ public final class HuntLobbyScreen extends Screen {
                 String shortName = compactBossName(boss.displayName(), textMaxW);
                 int nameColor =
                         isAshvald
-                                ? 0xFFFFB28A
+                                ? (selected ? 0xFFFFF5E4 : 0xFFFFC5A3)
                                 : (selected ? McUiPalette.TAB_ACTIVE_LIGHT : McUiPalette.DARK_TEXT_PRIMARY);
                 drawText1f(g, shortName, card.x() + 4, nameY, textMaxW, nameColor, true);
 

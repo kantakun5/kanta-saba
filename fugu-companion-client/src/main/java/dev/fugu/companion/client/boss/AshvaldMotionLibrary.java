@@ -73,7 +73,12 @@ public final class AshvaldMotionLibrary {
                     case BossRenderSnapshot.MOTION_PHASE2_IGNITE -> evalPhase2Ignite(p);
                     case BossRenderSnapshot.MOTION_SKY_METEOR_SLAM -> evalSkyMeteorSlam(p);
                     case BossRenderSnapshot.MOTION_MOLTEN_JUDGMENT -> evalMoltenJudgment(p);
+                    case BossRenderSnapshot.MOTION_ASH_VERTICAL_CLEAVE -> evalVerticalCleave(p, p2);
+                    case BossRenderSnapshot.MOTION_STOMP_THRUST -> evalStompThrust(p, p2);
+                    case BossRenderSnapshot.MOTION_INFERNO_WHIRLWIND -> evalInfernoWhirlwind(p, p2);
+                    case BossRenderSnapshot.MOTION_CROSS_REND -> evalCrossRend(p, p2);
                     case BossRenderSnapshot.MOTION_DEFEAT -> evalDefeat(p, p2);
+                    case BossRenderSnapshot.MOTION_STAGGER_KNEEL -> evalStaggerKneel(p, p2);
                     default -> evalIdle(p, p2);
                 };
         EnumMap<BoneId, BonePose> poses = sample.bonePoses();
@@ -122,6 +127,14 @@ public final class AshvaldMotionLibrary {
                     ramp(p, 0.09f, 0.20f) * (1.0f - ramp(p, 0.50f, 0.75f));
             case BossRenderSnapshot.MOTION_MOLTEN_JUDGMENT ->
                     ramp(p, 0.02f, 0.13f) * (1.0f - ramp(p, 0.81f, 0.95f));
+            case BossRenderSnapshot.MOTION_ASH_VERTICAL_CLEAVE ->
+                    ramp(p, 0.02f, 0.20f) * (1.0f - ramp(p, 0.80f, 0.97f));
+            case BossRenderSnapshot.MOTION_STOMP_THRUST ->
+                    ramp(p, 0.34f, 0.46f) * (1.0f - ramp(p, 0.90f, 1.0f));
+            case BossRenderSnapshot.MOTION_INFERNO_WHIRLWIND ->
+                    ramp(p, 0.18f, 0.24f) * (1.0f - ramp(p, 0.62f, 0.82f));
+            case BossRenderSnapshot.MOTION_CROSS_REND ->
+                    ramp(p, 0.02f, 0.16f) * (1.0f - ramp(p, 0.88f, 1.0f));
             default -> 0.0f;
         };
     }
@@ -774,6 +787,25 @@ public final class AshvaldMotionLibrary {
         m.put(BoneId.R_FOOT, BonePose.rotDeg(-36, 0, 0));
         // Reduced sword pitch keeps the tip grazing the ground in the deepened lunge pitch.
         m.put(BoneId.GREATSWORD, BonePose.rotDeg(74, -8, 0));
+        return m;
+    }
+
+    /**
+     * Stomp-thrust foot lift (B-209 V3.41): the left leg is raised forward with the
+     * knee bent (thigh -58deg like the proven lunge front leg, shin +72deg) while the
+     * right boot stays planted in the carry stance and the greatsword keeps its
+     * verified shoulder-carry pose, so the tip/head clearances of {@link #stance()}
+     * hold unchanged through the lift and the rapid stomp back down.
+     */
+    private static EnumMap<BoneId, BonePose> stompLiftPose() {
+        EnumMap<BoneId, BonePose> m = stance();
+        m.put(BoneId.PELVIS, BonePose.ofDeg(0, -0.04f, 0, -3, 0, 0));
+        m.put(BoneId.L_THIGH, BonePose.rotDeg(-58, 0, 14));
+        m.put(BoneId.L_SHIN, BonePose.rotDeg(72, 0, 0));
+        m.put(BoneId.L_FOOT, BonePose.rotDeg(-14, 0, 0));
+        m.put(BoneId.R_THIGH, BonePose.rotDeg(-10, 0, -14));
+        m.put(BoneId.R_SHIN, BonePose.rotDeg(18, 0, 0));
+        m.put(BoneId.R_FOOT, BonePose.rotDeg(-8, 0, 0));
         return m;
     }
 
@@ -1797,5 +1829,355 @@ public final class AshvaldMotionLibrary {
         float emberFade = (p2 ? 0.8f : 0.35f) * (1.0f - slump);
         return new MotionSample(
                 BossRenderSnapshot.MOTION_DEFEAT, p, m, false, false, false, 0.05f, p2 ? (1.0f - slump) : 0.0f, emberFade);
+    }
+
+    private static MotionSample evalStaggerKneel(float p, boolean p2) {
+        EnumMap<BoneId, BonePose> stance = stance();
+        EnumMap<BoneId, BonePose> kneel = feintPose();
+        EnumMap<BoneId, BonePose> m;
+        if (p < 0.18f) {
+            m = lerpMap(stance, kneel, easeOutCubic(seg(p, 0.0f, 0.18f)));
+        } else if (p < 0.82f) {
+            float breath = (float) Math.sin(seg(p, 0.18f, 0.82f) * Math.PI * 4.0);
+            m = lerpMap(kneel, kneel, 0.0f);
+            rotAdd(m, BoneId.SPINE_UPPER, 3.0f + breath * 1.5f, 0, 0);
+            rotAdd(m, BoneId.HEAD, 6.0f + breath * 1.2f, 0, 0);
+        } else {
+            m = lerpMap(kneel, stance, easeInOutCubic(seg(p, 0.82f, 1.0f)));
+        }
+        return new MotionSample(
+                BossRenderSnapshot.MOTION_STAGGER_KNEEL, p, m, false, false, false, 0.08f, p2 ? 1.0f : 0.0f, p2 ? 0.45f : 0.2f);
+    }
+
+    // --- B-209 V3.41 new moves ---
+    // Each evaluator reuses only keyframe poses and inter-key segments already
+    // FK-verified by the existing clips (molten overhead raise/slam, cleave
+    // windup/outward/reverse swings, feint coil/spin), retimed to the new server
+    // impact ticks, so the all-clip ground/head-clearance sweep keeps holding.
+
+    private static MotionSample evalVerticalCleave(float p, boolean p2) {
+        // Server ticks (clip 56t): tracking lock at 14t, straight-line impact at 21t.
+        // Slow overhead charge -> explosive vertical swing-down completing exactly
+        // at the 21t impact -> hitstop hold -> recovery to the carry stance.
+        final float impact = 21.0f / 56.0f;
+        var stance = STANCE;
+        var windup = MOLTEN_WINDUP;
+        var end = MOLTEN_END;
+        EnumMap<BoneId, BonePose> m;
+        boolean slash = false;
+        float wind;
+        float emissive = p2 ? 0.7f : 0.3f;
+
+        if (p < 0.22f) {
+            m = lerpMap(stance, windup, easeOutCubic(seg(p, 0.0f, 0.22f)));
+            wind = 0.25f * seg(p, 0.0f, 0.22f);
+        } else if (p < 0.30f) {
+            // Tense delay hold: micro-tremor while emissive climbs toward the snap.
+            float t = seg(p, 0.22f, 0.30f);
+            float tremor = (float) Math.sin(t * Math.PI * 10.0) * 1.4f;
+            m = lerpMap(windup, windup, 0.0f);
+            rotAdd(m, BoneId.SPINE_UPPER, 0, tremor, 0);
+            rotAdd(m, BoneId.GREATSWORD, tremor * 0.7f, 0, tremor * 0.5f);
+            wind = 0.15f;
+            emissive = 0.3f + 0.6f * t;
+        } else if (p < impact) {
+            // Vertical swing-down (molten overhead -> slam end), heavy at once and
+            // accelerating into the 21t line impact (same blend as the cleave).
+            float s = seg(p, 0.30f, impact);
+            float t = 0.20f * s + 0.80f * s * s * s;
+            m = lerpMap(windup, end, t);
+            slash = true;
+            wind = 1.0f;
+            emissive = 1.0f;
+        } else if (p < 0.44f) {
+            // Hitstop hold at the slam end (blade planted on the locked line).
+            m = lerpMap(end, end, 0.0f);
+            wind = 0.45f;
+            emissive = 0.85f;
+        } else if (p < 0.85f) {
+            float t = easeInOutCubic(seg(p, 0.44f, 0.85f));
+            m = lerpMap(end, stance, t);
+            wind = 0.3f * (1.0f - t);
+            emissive = 0.85f - 0.35f * t;
+        } else {
+            float t = seg(p, 0.85f, 1.0f);
+            m = lerpMap(stance, stance, 0.0f);
+            wind = 0.05f;
+            emissive = (p2 ? 0.7f : 0.3f) + 0.15f * (1.0f - t);
+        }
+        boolean impactFrame = p >= impact && p < 0.44f;
+
+        return new MotionSample(
+                BossRenderSnapshot.MOTION_ASH_VERTICAL_CLEAVE,
+                p, m, slash, false, impactFrame, wind,
+                p2 ? easeOutCubic(seg(p, impact, 0.70f)) : 0.0f, emissive);
+    }
+
+    private static MotionSample evalStompThrust(float p, boolean p2) {
+        // Server ticks (clip 60t): footprint stomp circle at 16t, forward thrust
+        // line impact at 34t (re-lock at 27t). Foot lift -> rapid stomp down ->
+        // pull-back coil -> explosive thrust -> cleave-style recovery chain.
+        final float stomp = 16.0f / 60.0f;
+        final float thrust = 34.0f / 60.0f;
+        EnumMap<BoneId, BonePose> stance = stance();
+        EnumMap<BoneId, BonePose> lift = stompLiftPose();
+        var windup = WINDUP;
+        var end = END;
+        var unwind = UNWIND;
+        var second = SECOND;
+        var secondUnwind = SECOND_UNWIND;
+        var guard = GUARD;
+        EnumMap<BoneId, BonePose> m;
+        boolean slash = false;
+        float wind;
+        float emissive = p2 ? 0.7f : 0.3f;
+
+        if (p < 0.20f) {
+            float t = easeOutCubic(seg(p, 0.0f, 0.20f));
+            m = lerpMap(stance, lift, t);
+            wind = 0.3f * t;
+        } else if (p < stomp) {
+            // Rapid stomp down, foot meeting the earth exactly at the 16t circle.
+            float t = easeInQuad(seg(p, 0.20f, stomp));
+            m = lerpMap(lift, stance, t);
+            wind = 0.8f;
+            emissive = 0.45f + 0.35f * t;
+        } else if (p < 0.34f) {
+            // Settle through the stomp shockwave while the boss re-tracks.
+            m = lerpMap(stance, stance, 0.0f);
+            wind = 0.3f;
+            emissive = 0.85f;
+        } else if (p < 0.46f) {
+            // Pull back into the cleave windup coil for the thrust (lock at 27t).
+            float t = seg(p, 0.34f, 0.46f);
+            m = lerpMap(stance, windup, easeOutCubic(t));
+            wind = 0.3f;
+            emissive = (p2 ? 0.65f : 0.45f) + 0.35f * t;
+        } else if (p < thrust) {
+            // Explosive forward thrust completing exactly at the 34t line impact.
+            float s = seg(p, 0.46f, thrust);
+            float t = 0.20f * s + 0.80f * s * s * s;
+            m = outwardCleave(t);
+            slash = true;
+            wind = 1.05f;
+            emissive = 1.0f;
+        } else if (p < 0.62f) {
+            m = lerpMap(end, end, 0.0f);
+            wind = 0.45f;
+            emissive = 0.85f;
+        } else if (p < 0.68f) {
+            float t = easeInOutCubic(seg(p, 0.62f, 0.68f));
+            m = lerpMap(end, unwind, t);
+            wind = 0.35f * (1.0f - t);
+            emissive = 0.85f - 0.10f * t;
+        } else if (p < 0.78f) {
+            float t = seg(p, 0.68f, 0.78f);
+            m = reverseDirect(t);
+            wind = 0.25f * (1.0f - t);
+            emissive = 0.75f - 0.10f * t;
+        } else if (p < 0.86f) {
+            float t = easeInOutCubic(seg(p, 0.78f, 0.86f));
+            m = lerpMap(second, secondUnwind, t);
+            wind = 0.2f * (1.0f - t);
+            emissive = 0.65f - 0.05f * t;
+        } else if (p < 0.93f) {
+            float t = easeInOutCubic(seg(p, 0.86f, 0.93f));
+            m = lerpMap(secondUnwind, guard, t);
+            wind = 0.15f * (1.0f - t);
+            emissive = (p2 ? 0.65f : 0.45f);
+        } else {
+            float t = easeOutCubic(seg(p, 0.93f, 1.0f));
+            m = lerpMap(guard, stance, t);
+            wind = 0.1f * (1.0f - t);
+            emissive = (p2 ? 0.65f : 0.45f) - 0.1f * t;
+        }
+        boolean impactFrame = (p >= stomp && p < 0.31f) || (p >= thrust && p < 0.62f);
+
+        return new MotionSample(
+                BossRenderSnapshot.MOTION_STOMP_THRUST,
+                p, m, slash, false, impactFrame, wind,
+                p2 ? easeOutCubic(seg(p, thrust, 0.85f)) : 0.0f, emissive);
+    }
+
+    private static MotionSample evalInfernoWhirlwind(float p, boolean p2) {
+        // Server ticks (clip 74t): first circle impact at 22t, 3.5m advancing
+        // spin through 34t, second circle impact at 40t. Two full root-yaw spins
+        // reuse the feint coil->spinEnd pair (second spin is the same locals with
+        // the root offset by +360deg), with a fold/re-coil between the circles.
+        final float spin1 = 22.0f / 74.0f;
+        final float spin2 = 40.0f / 74.0f;
+        EnumMap<BoneId, BonePose> stance = stance();
+        EnumMap<BoneId, BonePose> coil = coilPose();
+        EnumMap<BoneId, BonePose> spinEnd = spinEndPose();
+        EnumMap<BoneId, BonePose> spinEnd2 = new EnumMap<>(spinEnd);
+        spinEnd2.put(BoneId.ROOT, BonePose.rotDeg(0, 650, 0));
+        EnumMap<BoneId, BonePose> coilAtSpinEnd = coilPose();
+        coilAtSpinEnd.put(BoneId.ROOT, BonePose.rotDeg(0, 290, 0));
+        EnumMap<BoneId, BonePose> coilAtSecondSpinEnd = coilPose();
+        coilAtSecondSpinEnd.put(BoneId.ROOT, BonePose.rotDeg(0, 650, 0));
+        EnumMap<BoneId, BonePose> stanceAfterSpins = stance();
+        stanceAfterSpins.put(BoneId.ROOT, BonePose.rotDeg(0, 720, 0));
+        EnumMap<BoneId, BonePose> m;
+        boolean slash = false;
+        float wind;
+        float emissive = p2 ? 0.65f : 0.45f;
+
+        if (p < 0.22f) {
+            // Drawn coil: twist -70deg on the root, blade cocked behind the shoulder.
+            float t = easeOutCubic(seg(p, 0.0f, 0.22f));
+            m = lerpMap(stance, coil, t);
+            wind = 0.3f * t;
+            emissive = (p2 ? 0.65f : 0.45f) + 0.10f * t;
+        } else if (p < spin1) {
+            // Explosive first spin completing exactly at the 22t circle impact.
+            float t = easeInQuint(seg(p, 0.22f, spin1));
+            m = lerpMap(coil, spinEnd, t);
+            slash = true;
+            wind = 1.15f;
+            emissive = 1.0f;
+        } else if (p < 0.34f) {
+            m = lerpMap(spinEnd, spinEnd, 0.0f);
+            wind = 0.5f;
+            emissive = 1.0f;
+        } else if (p < 0.40f) {
+            // Fold the extended blade back to the coil (at the spin-end root yaw)
+            // while the server advances the boss toward the nearest player.
+            float t = easeInOutCubic(seg(p, 0.34f, 0.40f));
+            m = lerpMap(spinEnd, coilAtSpinEnd, t);
+            wind = 0.5f * (1.0f - t);
+            emissive = 0.9f - 0.05f * t;
+        } else if (p < spin2) {
+            // Explosive second spin (root 290deg -> 650deg) landing at 40t.
+            float t = easeInQuint(seg(p, 0.40f, spin2));
+            m = lerpMap(coilAtSpinEnd, spinEnd2, t);
+            slash = true;
+            wind = 1.2f;
+            emissive = 1.0f;
+        } else if (p < 0.59f) {
+            m = lerpMap(spinEnd2, spinEnd2, 0.0f);
+            wind = 0.5f;
+            emissive = 1.0f;
+        } else if (p < 0.78f) {
+            // Residual fold back to the coil at the second spin-end root yaw…
+            float t = easeInOutCubic(seg(p, 0.59f, 0.78f));
+            m = lerpMap(spinEnd2, coilAtSecondSpinEnd, t);
+            wind = 0.3f * (1.0f - t);
+            emissive = 0.9f - 0.35f * t;
+        } else {
+            // …then unwind the root 650deg -> 720deg into the carry stance.
+            float t = easeInOutCubic(seg(p, 0.78f, 1.0f));
+            m = lerpMap(coilAtSecondSpinEnd, stanceAfterSpins, t);
+            wind = 0.2f * (1.0f - t);
+            emissive = (p2 ? 0.55f : 0.35f) + 0.10f * (1.0f - t);
+        }
+        boolean impactFrame = (p >= spin1 && p < 0.34f) || (p >= spin2 && p < 0.59f);
+
+        return new MotionSample(
+                BossRenderSnapshot.MOTION_INFERNO_WHIRLWIND,
+                p, m, slash, false, impactFrame, wind,
+                p2 ? easeOutCubic(seg(p, spin1, 0.65f)) : 0.0f, emissive);
+    }
+
+    private static MotionSample evalCrossRend(float p, boolean p2) {
+        // Server ticks (clip 78t): fan impacts at 20t/30t, crossing-line blast
+        // at 52t after a 22t warning. Twin cleave fans (outward + reverseDirect,
+        // with the rigid unwind between) -> overhead explosion charge -> vertical
+        // blast sweep completing exactly at 52t -> slump and recovery.
+        final float fan1 = 20.0f / 78.0f;
+        final float fan2 = 30.0f / 78.0f;
+        final float blast = 52.0f / 78.0f;
+        var stance = STANCE;
+        var windup = WINDUP;
+        var end = END;
+        var unwind = UNWIND;
+        var second = SECOND;
+        var blastWindup = MOLTEN_WINDUP;
+        var blastEnd = MOLTEN_END;
+        var stagger = STAGGER;
+        EnumMap<BoneId, BonePose> m;
+        boolean slash = false;
+        float wind;
+        float emissive = p2 ? 0.65f : 0.45f;
+
+        if (p < 0.16f) {
+            float t = seg(p, 0.0f, 0.16f);
+            m = lerpMap(stance, windup, easeOutCubic(t));
+            wind = 0.25f * t;
+        } else if (p < 0.20f) {
+            float t = seg(p, 0.16f, 0.20f);
+            float tremor = (float) Math.sin(t * Math.PI * 10.0) * 1.4f;
+            m = lerpMap(windup, windup, 0.0f);
+            rotAdd(m, BoneId.SPINE_UPPER, 0, tremor, 0);
+            rotAdd(m, BoneId.GREATSWORD, tremor * 0.7f, 0, tremor * 0.5f);
+            wind = 0.15f;
+            emissive = 0.3f + 0.5f * t;
+        } else if (p < fan1) {
+            float s = seg(p, 0.20f, fan1);
+            float t = 0.20f * s + 0.80f * s * s * s;
+            m = outwardCleave(t);
+            slash = true;
+            wind = 1.0f;
+            emissive = 1.0f;
+        } else if (p < 0.30f) {
+            m = lerpMap(end, end, 0.0f);
+            wind = 0.45f;
+            emissive = 0.85f;
+        } else if (p < 0.33f) {
+            float t = easeInOutCubic(seg(p, 0.30f, 0.33f));
+            m = lerpMap(end, unwind, t);
+            slash = true;
+            wind = 0.8f;
+            emissive = 1.0f;
+        } else if (p < fan2) {
+            float s = seg(p, 0.33f, fan2);
+            float t = 0.20f * s + 0.80f * s * s * s;
+            m = reverseDirect(t);
+            slash = true;
+            wind = 0.95f;
+            emissive = 1.0f;
+        } else if (p < 0.44f) {
+            m = lerpMap(second, second, 0.0f);
+            wind = 0.4f;
+            emissive = 0.85f;
+        } else if (p < 0.60f) {
+            // Explosion charge: raise overhead (molten hit-3 windup) while the
+            // crossing lines are telegraphed, emissive building the whole way.
+            float t = seg(p, 0.44f, 0.60f);
+            m = lerpMap(second, blastWindup, easeOutCubic(t));
+            wind = 0.25f;
+            emissive = (p2 ? 0.60f : 0.40f) + 0.35f * t;
+        } else if (p < blast) {
+            float t = easeInQuint(seg(p, 0.60f, blast));
+            m = lerpMap(blastWindup, blastEnd, t);
+            slash = true;
+            wind = 1.35f;
+            emissive = 1.0f;
+        } else if (p < 0.72f) {
+            m = lerpMap(blastEnd, blastEnd, 0.0f);
+            wind = 0.4f;
+            emissive = 0.85f;
+        } else if (p < 0.80f) {
+            float t = easeInOutCubic(seg(p, 0.72f, 0.80f));
+            m = lerpMap(blastEnd, stagger, t);
+            wind = 0.15f;
+            emissive = 0.85f - 0.25f * t;
+        } else if (p < 0.90f) {
+            float t = easeInOutCubic(seg(p, 0.80f, 0.90f));
+            m = lerpMap(stagger, blastEnd, t);
+            wind = 0.10f;
+            emissive = (p2 ? 0.6f : 0.4f);
+        } else {
+            float t = easeInOutCubic(seg(p, 0.90f, 1.0f));
+            m = lerpMap(blastEnd, stance, t);
+            wind = 0.08f * (1.0f - t);
+            emissive = (p2 ? 0.6f : 0.4f) - 0.1f * t;
+        }
+        boolean impactFrame =
+                (p >= fan1 && p < 0.30f) || (p >= fan2 && p < 0.44f) || (p >= blast && p < 0.72f);
+
+        return new MotionSample(
+                BossRenderSnapshot.MOTION_CROSS_REND,
+                p, m, slash, false, impactFrame, wind,
+                p2 ? easeOutCubic(seg(p, blast, 0.90f)) : 0.0f, emissive);
     }
 }

@@ -714,6 +714,33 @@ public final class HuntService {
         return PREFIX + "停止した";
     }
 
+    /** OP専用デバッグ（{@code /hunt force-move}）: 進行中の Ashvald に指定技を即座に発動させる。 */
+    public String forceAshvaldMove(String moveName) {
+        Active enc = active;
+        if (enc == null || enc.kit == null || enc.kit.kind() != HuntKitKind.ASHVALD) {
+            return PREFIX + "§c進行中のAshvald戦闘がないため技を強制発動できない";
+        }
+        if (moveName == null || moveName.isBlank()) {
+            return PREFIX + "§e/hunt force-move <move_name>（例: MOLTEN_JUDGMENT）";
+        }
+        String normalized =
+                moveName.trim().toUpperCase(Locale.ROOT).replace('-', '_').replace(' ', '_');
+        HuntAshvaldMove move;
+        try {
+            move = HuntAshvaldMove.valueOf(normalized);
+        } catch (IllegalArgumentException e) {
+            return PREFIX + "§c不明な技: " + moveName + "（大文字・アンダースコア表記の技名を指定）";
+        }
+        Entity bossEntity = Bukkit.getEntity(enc.bossId);
+        if (!(bossEntity instanceof LivingEntity boss) || !boss.isValid() || boss.isDead()) {
+            return PREFIX + "§cボスが見つからないため技を強制発動できない";
+        }
+        if (!enc.kit.forceAshvaldMove(boss, move)) {
+            return PREFIX + "§c技を強制発動できなかった: " + move.name();
+        }
+        return PREFIX + "§a技を強制発動した: " + move.name() + "（" + enc.kit.ashvaldPhaseLabel() + "）";
+    }
+
     public String vote(Player player) {
         if (!enabled()) {
             return PREFIX + "§cHuntは無効";
@@ -806,6 +833,35 @@ public final class HuntService {
     public double incomingBossMultiplier() {
         Active enc = active;
         return enc == null ? 1.0d : enc.kit.incomingMultiplier();
+    }
+
+    public boolean isAshvaldStaggered() {
+        Active enc = active;
+        return enc != null && enc.kit.isAshvaldStaggered();
+    }
+
+    /** B-241 just-dodge parry routed to the Ashvald stance tracker. */
+    public void onPlayerParriedBoss(Player player, LivingEntity bossDamager) {
+        Active enc = active;
+        if (enc == null || player == null) {
+            return;
+        }
+        if (bossDamager != null && !enc.bossId.equals(bossDamager.getUniqueId())) {
+            return;
+        }
+        enc.kit.onPlayerJustDodgedAshvald(player);
+    }
+
+    /** Applies hit stance damage for a boss hit that was already scaled by {@link #incomingBossMultiplier()}. */
+    public void onBossDamagedForStance(Player attacker, LivingEntity boss, double appliedDamage) {
+        Active enc = active;
+        if (enc == null || attacker == null || boss == null || appliedDamage <= 0.0d) {
+            return;
+        }
+        if (!enc.bossId.equals(boss.getUniqueId())) {
+            return;
+        }
+        enc.kit.onAshvaldDamaged(attacker, appliedDamage);
     }
 
     public boolean hasVirtualHealthPool(Entity entity) {

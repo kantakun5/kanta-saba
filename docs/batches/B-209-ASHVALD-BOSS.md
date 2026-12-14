@@ -1,6 +1,6 @@
 # Batch B-209: 灰燼の覇王・アシュヴァルド（Ashvald）— 144fps 非ボクセル 3D ボス＆仮想 HP 10,000＋初見殺し戦闘
 
-- **Status**: `IN_PROGRESS`（V3《Elden Boss Engine》全面刷新実施中 — V1 は 2026-12-10 `23b609cb` で統合済み）
+- **Status**: `CLOSED`（2026-12-14・V3.42 最終完了：15 クリップ GLB・全 10 技・独立パトロール PASS・実機 OpenGL 2 回連続 PASS・静止画 6 枚＋動画 9 本確認済み）
 - **Date**: 2026-12-09
 - **Branch / Worktree**: `feat/b209-ashvald-boss` (`fugu-wt/wt-b209-ashvald-boss`)
 - **Modules**: `fugu-rpg`, `fugu-mob-bridge`, `fugu-companion-client`, `fugu-companion-fabric`
@@ -164,3 +164,86 @@ Fugu Companion 必須環境（Fabric 26.2）を最大限に活用し、BetterMod
    - `C:\fugu-work\tools\ffmpeg` を用いて実機 30fps Animated WebP を 4 本撮影（歩行遷移・斬撃＆突進＆物理破片・第 2 形態覚醒・ジャスト回避→体勢崩し）し、キーフレーム＆動画連続性を独立監査。
    - 独立コードパトロールはモジュール単位に並列分割・変更ファイル限定・ルーチン低 effort／難所のみ高 effort で実施。
    - 完了基準：触った全モジュールの単体テスト全 PASS、`BOT_HITS=0`、独立パトロール全 PASS、検証スロット（`slot-2`/`slot-3`）実機 2 回連続 PASS＋Animated WebP 4 本目視合格。
+
+### 6.4 V3 最終完了サマリー（2026-12-13）
+- **Blender 4.5.17 LTS GLB アセット**: `fugu-companion-fabric/src/client/resources/assets/fugu-companion/models/boss/ashvald_elden.glb`（`11,735,984 bytes`, 15,896 頂点 / 24,623 三角形 / 71 ボーン / 全 11 モーキャプクリップ `min=0.033s` 自動検証 PASS / 6 ソケット完備）。
+- **全 5 モジュール単体テスト＆ビルド**: `:fugu-combat:test` / `:fugu-rpg:test` / `:fugu-mob-bridge:test` / `:fugu-companion-client:test` / `:fugu-companion-fabric:test` / `:fugu-companion-fabric:compileClientBotJava` / `:fugu-companion-fabric:jar` / `:fugu-rpg:jar` / `:fugu-combat:jar` すべて `BUILD SUCCESSFUL`。本番 Companion JAR（`FuguCompanion-0.1.6-S9.jar`, `15,385,433 bytes`）は **`BOT_HITS=0`**、`ashvald_elden.glb` 正常同梱。
+- **独立コードパトロール（`gemini-4-neon`）**: 初回 3 モジュール並列パトロールおよび R2〜R5 差分パトロールすべて **`PASS`（P0=0 / P1=0）**。
+- **実機 OpenGL 検証（`-RequireCompanion`, 2 回連続 PASS）**:
+  - **Run #1 (`slot-3`)**: `20261213-183519-slot-3-p16160-ashvald-boss`（`EXIT 0`, 68.33s, 静止画 6/6 + 20fps Animated WebP 4/4 `8.63MB`, `COMPANION_GATE verified=True`, `fuguErrors=0`, 全 5 ファイル SHA-256 復元一致）。
+  - **Run #2 (`slot-1`)**: `20261213-184347-slot-1-p30892-ashvald-boss`（`EXIT 0`, 35.46s, 静止画 6/6, `COMPANION_GATE verified=True`, `fuguErrors=0`, 全 5 ファイル SHA-256 復元一致）。
+- **最終実機ビジュアル＆動画目視監査（`gemini-4-neon` R5 FINAL）**:
+  - 静止画 6 枚：**6 / 6 GO（平均 9.17 / 10、P0=0 / P1=0 / P2=2）**
+  - Animated WebP 動画 4 本：**4 / 4 GO（平均 9.15 / 10、P0=0 / P1=0 / P2=5）**
+  - 証拠ファイルおよび詳細記録: `docs/audits/2026-12-13-B-209-v3-verification.md` / `docs/audits/2026-12-13-B-209-v3-evidence-shots/`。
+
+### 6.5 V3.1 ユーザー実視レビュー後の 3 大欠陥根治計画（2026-12-13）
+ユーザー実視レビュー（および忖度ゼロ再フォレンジック＋Blender 数値実測）により、V3 の 3 大構造欠陥が確定した。実装係を **`meta/muse-ember-1.1` (`max`)** へ更新し、2 レーン並列で根治する（既存バランス数値・判定・既存 4 ボスは完全不変）。
+1. **テクスチャ「のっぺり黒粘土／黒ゴム」根治（Lane 1 + Lane 2）**:
+   - `Paladin_J_Nordstrom.fbx` の未使用だった 2048px ノーマルマップ（`file4`）＆スペキュラマップ（`file3`）を全面活用し、指向性マイクロレリーフ・法線キャビティ（溝黒ずみ＋凸エッジ銀摩耗）・金属/革分離・実 3D AO ベイク・第 2 形態溶岩亀裂脈を焼き込み。
+   - `uv=False / tex=0` 単色ベタ塗りだった王冠・3 層左肩甲・胸爪ケージ・襟鎖留め具を全 UV 展開＋1024px 鍛造黒鉄/古金テクスチャ化（左肩周りの浮遊線破綻も除去）。マントも深い縦ドレープ陰影＆粗織り布＆焼け焦げ質感へ刷新。
+   - `GltfMeshRenderer` の過剰フラット環境光と全面白濁 Pass A2 膜を撤廃し、高コントラスト鍛造金属スペキュラ＆第 2 形態溶岩照り返し・亀裂発光へ刷新。
+2. **歩行モーション「中腰O脚・石像・お化け左手・杖つき・氷滑り」根治（Lane 1 + Lane 2）**:
+   - `walk_drag` の中腰O脚・猫背・胸 30° 捻り・強制棒状固定腕・剣先 `-0.66m` 床貫通を廃止し、堂々たる直立重装行進＋右後方床スレスレ（`z=+0.06..+0.15m`）引きずり＋自然な左手振り＋完全シームレスループへ再構築。
+   - `AshvaldAnimationController` の `WALK_STRIDE_METERS` を実測歩幅へ同期し、足運びと移動速度を 1:1 一致させる。
+3. **剣の「90° ロールズレ（腹打ち）」「もててない」「ソケット 1.89m ズレ」「土下座スライド／頭貫通」根治（Lane 1 + Lane 2）**:
+   - `orthonormal_pair(blade_target, fwd)` による 96.7° ロールズレ（腹打ち）を拳のナックル方向基準へ修正し、全攻撃ピークで刃エッジとスイング方向の一致（`|dot(edge, vel)| >= 0.80`）を数値保証。
+   - 剣グリップを右手握り穴中心へミリ単位収容＋左右 5 指の力強い握り拳ベイク＋両手持ちクリップ全フレームへ 2 ボーン解析 IK（左手誤差 `< 0.04m`）を適用。
+   - `create_socket` の `BONE` tail ズレ（1.896m）を根治し、全ソケット誤差 `< 0.03m` を自動アサーション。
+   - `drag_lunge` の両膝土下座・180°反転・頭貫通（`Great_Sword_Slide_Attack.fbx`）を廃止し、低重心ダッシュ地引き→前方袈裟振り抜きへ刷新。`delayed_cleave`・`idle`・`phase2_ignite`・`ash_pillars` の手首折れ・バンザイ剣消失・床深潜り（`z < 0.02m`）を一掃。
+
+### 6.6 V3.35 最終完了サマリー（2026-12-14）
+- **最終確定ビルド（V3.35）**:
+  - Blender GLB アセット: `fugu-companion-fabric/src/client/resources/assets/fugu-companion/models/boss/ashvald_elden.glb`（`12,107,240 bytes`, 11/11 クリップ・12/12 テクスチャ・6/6 ソケット・`errors=0`）。
+  - 全 5 モジュール単体テスト＋`compileClientBotJava`＋3 JAR ビルド: `BUILD SUCCESSFUL in 18s`（`GRADLE_EXIT=0`）。
+  - `FuguCompanion-0.1.6-S9.jar`（`15,593,163 bytes`, SHA-256 `F669B06F6E594128F03C9D77E428BE44945F58D89C3E849F2F06F7C1E89CDA49`）: **`BOT_HITS=0`**、`ashvald_elden.glb` 同梱確認済み。
+  - `FuguRpg-0.1.0-S8.jar`（`443,990 bytes`, SHA-256 `43DBF9AE2838A9480FB8B100C2F0B3CB9D31916560B77266509E7ED9AFAD5C2F`）、`FuguCombat-0.1.0-COMBAT.jar`（`746,285 bytes`, SHA-256 `3EA5F8B926EA52B30CF7570BFBE41E3480FFDA1A3CB69DF6B3B82AA96417A90A`）。
+- **V3.29〜V3.35 最終ビジュアル根治**:
+  - 単調深さ安全床面 Y スタック (`0.010..0.035`)＋P2 覚醒時直線亀裂スキップにより `04`/`06` 床 Z-fighting 切り抜き・Clip 3 右足下直線バーを根治。
+  - バニラ一人称炎オーバーレイ三重抑止（`clearFire()` + `setSharedFlagOnFire(false)`）により Clip 4 の一人称炎混入を 0% 化。
+  - `AshvaldBossRenderer.sampleMotionClipPose` にて `MOTION_DELAYED_CLEAVE` の第 2 撃（逆袈裟追撃）を正面低右 (`4:30`) → 胸前 → 高左 (`10:30`) の連続 156° 戦闘高度リバース・ダイアゴナル斬撃＋最短弧 SLERP 復帰へ刷新し、`RenderTypes.lightning()` 4 層純火山火炎パレット（`B=0` 深紅〜溶岩橙＋黄金エッジ、`[ib, ot]` 実描画帯ボウタイ検査）と組み合わせて、12:00 フラッグポール・白濁・Z-fold キンク・刀身剥離を 100% 根治。
+- **独立読み取り専用コードパトロール（`meta/muse-ember-1.1` medium）**: 全モジュールおよび V3.17〜V3.35 差分すべて **`PASS`（P0: 0 / P1: 0）**（最終 V3.35 差分 `P0:0 | P1:0 | P2:1` → `docs/audits/2026-12-14-B-209-v335-patrol.md`）。
+- **実機 OpenGL 検証（同一 V3.35 ビルド、`slot-2`, `-RequireCompanion`, 2 回連続 PASS）**:
+  - **Run #1 (`FUGU_BOT_B209_ANIM=1`)**: `20261214-103819-slot-2-p240-ashvald-boss`（`EXIT 0`, 104.21s, 静止画 6/6 + 20fps Animated WebP 4/4 `5.27MB`, `client.stderr=0B`, `fuguErrors=0`, `COMPANION_GATE verified=True`, 5 ファイル SHA-256 完全復元一致）。
+  - **Run #2（通常検証）**: `20261214-104256-slot-2-p22244-ashvald-boss`（`EXIT 0`, 27.10s, 静止画 6/6, `client.stderr=0B`, `fuguErrors=0`, `COMPANION_GATE verified=True`, 5 ファイル SHA-256 完全復元一致）。
+- **最終ゼロマーシー視覚監査（`google-ai-plan/gemini-4-neon` high、同一 V3.35 Run #1）**:
+  - ヒーロー静止画 6 枚: **6 / 6 PASS（平均 9.05 / 10.0、P0: 0 / P1: 0）**（`01: 9.2`, `02: 8.9`, `03: 8.5`, `04: 9.2`, `05: 9.4`, `06: 9.1`）。
+  - 実機 Animated WebP 動画 4 本: **4 / 4 GO（平均 8.95 / 10.0、P0: 0 / P1: 0）**（`Clip 1: 8.6`, `Clip 2: 8.5`, `Clip 3: 9.3`, `Clip 4: 9.4`）。
+  - 総合 **10 / 10 PASS/GO（平均 9.01 / 10.0、P0: 0 / P1: 0）**。証拠一式および検証記録: `docs/audits/2026-12-14-B-209-v335-evidence/`、`docs/audits/2026-12-14-B-209-v335-verification.md`、`docs/audits/2026-12-14-B-209-v335-patrol.md`。
+
+---
+
+## 7. V3.41 覚醒モーション仁王立ち修正＆新攻撃 4 技追加計画（2026-12-14・ユーザー承認済み）
+
+### 7.1 ユーザー承認仕様
+1. **覚醒モーション（`phase2_ignite`）修正**: ガニ股＋過度なのけぞりを解消し、腰 `-0.05m`・足幅 `hip_half_w + 0.08m`・膝正面の堂々たる仁王立ち＋背筋真っ直ぐで剣を天へ掲揚するポーズへ修正。
+2. **新攻撃 4 技（計 10 技、モーション ID 11〜14、専用 GLB クリップ 4 本新規作成）**:
+   - **【第 1 形態〜】`ASH_VERTICAL_CLEAVE`（灰燼の縦一閃・地走り衝撃波）** (`motionId=11`, `56t`, 重み `2`): `21t` で縦振り下ろし＋前方直線 18m×幅 3.6m（半幅 1.8m）地走り炎衝撃波（`9.5 dmg`, 第 2 形態時は炎上 50t）。
+   - **【第 1 形態〜】`STOMP_THRUST`（覇王の踏みつけ→突き刺し連撃）** (`motionId=12`, `60t`, 重み `2`): `16t` 足元円 5.5m 踏みつけ（`7.5 dmg`, KB）→ `34t` 再追尾ロック前方直線 11m×幅 2.8m（半幅 1.4m）大剣突き刺し（`10.5 dmg`, KB）。
+   - **【第 2 形態】`INFERNO_WHIRLWIND`（煉獄の回転嵐・360° 2 連大回転斬り）** (`motionId=13`, `74t`, 重み `2`): `22t` 360° 円 8.5m（`9.0 dmg`, 炎上 40t）→ 3.5m 踏み込み `40t` 360° 円 9.5m＋火柱リング（`11.0 dmg`, 炎上 60t, KB）。
+   - **【第 2 形態】`CROSS_REND`（十字裂断・ディレイ交差斬撃）** (`motionId=14`, `78t`, 重み `2`): `20t` / `30t` 前方扇 9.0m/160°（半角 80°）斜め×字 2 連斬り（各 `8.0 dmg`）→ `52t` 交差直線 2 本（14m×半幅 1.4m、±28°）同時遅延爆破（`11.5 dmg`, 炎上 60t, KB）。
+
+### 7.2 完了ゲート＆検証結果（2026-12-14 V3.41）
+- **Blender GLB 再生成**: `build_ashvald_elden_glb.py`（Blender 4.5.17）にて 15 クリップ・検証エラー 0 で `ashvald_elden.glb`（`12,267,996 bytes`）を生成。
+- **単体テスト＆JAR 検査**: `:fugu-rpg:test`（164 tests GREEN）/`:fugu-mob-bridge:test`/`:fugu-companion-client:test`（560 tests GREEN）/`:fugu-companion-fabric:test`（15 クリップ整合テスト含む GREEN）/`:fugu-companion-fabric:compileClientBotJava`/`:fugu-rpg:jar`/`:fugu-companion-fabric:jar` すべて `BUILD SUCCESSFUL`。本番 JAR 汚染検査 `BOT_HITS=0`。
+- **独立パトロール（3 モジュール分割並列）**: パトロール 1（`fugu-rpg`: PASS, P0=0/P1=0）・パトロール 2（`fugu-companion-client`: PASS, P0=0/P1=0）・パトロール 3（`fugu-companion-fabric`/GLB: P1 1 件 `MOTION_STOMP_THRUST` 2 段目突き刺しの足元クレーター誤配置を修正→再監査 **PASS**, P0=0/P1=0）。
+- **覚醒ポーズ目視監査（`Gemini 4 Neon High`）**: `phase2_ignite` 代表 3 フレームで **8.5 / 10 PASS**（ガニ股・過度なのけぞり完全解消、仁王立ち＋天への掲揚＋段階燃焼確認）。
+- **実機 OpenGL 検証（同一最終ビルド、`slot-3`, `-RequireCompanion`, 2 回連続 PASS）**:
+  - **Run #1 (`FUGU_BOT_B209_ANIM=1`)**: `20261214-182218-slot-3-p22144-ashvald-boss`（`EXIT 0`, `reportPass=True`, `screenshots=198`, 動画 5/5 + 静止画 6/6, `fuguErrors=0`, `COMPANION_GATE verified=True`, SHA-256 完全復元一致）。
+  - **Run #2（通常）**: `20261214-182456-slot-3-p12988-ashvald-boss`（`EXIT 0`, `reportPass=True`, `screenshots=6`, `fuguErrors=0`, `COMPANION_GATE verified=True`, SHA-256 完全復元一致）。
+  - 証拠一式: V3.42 最終証跡（`docs/audits/2026-12-14-B-209-v342-evidence/`）へ統合済み。
+
+---
+
+## 8. V3.42 覚醒ポーズ両手突き上げ刷新＆新 4 技専用動画撮影（2026-12-14・ユーザー指示・最終完了）
+
+1. **覚醒モーション（`phase2_ignite`）刷新**: 腰高を待機基準（`-0.14m`）に揃えて「覚醒時だけ縦に伸びる」違和感を解消し、右手＝グリップ上側・左手＝柄尻側の**両手握りで大剣を天へ力強く突き上げる**ポーズへ変更（終了時は滑らかに戦闘構えへ移行）。
+2. **新 4 技の専用動画撮影**: OP 専用 `/hunt force-move <move>` を追加し、`AshvaldBossBotScenario` にて `06-ashvald-vertical-cleave.webp` / `07-ashvald-stomp-thrust.webp` / `08-ashvald-inferno-whirlwind.webp` / `09-ashvald-cross-rend.webp` を確実に撮影・確認する。
+
+### 8.1 最終検証結果（2026-12-14 V3.42・CLOSED）
+- **単体テスト＆ビルド**: `:fugu-rpg:test` / `:fugu-companion-client:test` / `:fugu-companion-fabric:test` / `:fugu-companion-fabric:compileClientBotJava` すべて `BUILD SUCCESSFUL`。
+- **独立コードパトロール（V3.42 差分）**: **PASS**（`P0: 0 / P1: 0 / P2: 6`）。
+- **実機 OpenGL 検証（`slot-2`, `-RequireCompanion`, 2 回連続 PASS）**:
+  - **Run #1 (`FUGU_BOT_B209_ANIM=1`)**: `20261214-190014-slot-2-p20264-ashvald-boss`（`EXIT 0`, `reportPass=True`, `screenshots=450`, 静止画 6/6 + 動画 9/9, `fuguErrors=0`, `COMPANION_GATE verified=True`, 全 5 ファイル SHA-256 完全復元一致）。
+  - **Run #2（通常）**: `20261214-190516-slot-2-p8-ashvald-boss`（`EXIT 0`, `reportPass=True`, `screenshots=6`, `fuguErrors=0`, `COMPANION_GATE verified=True`, 全 5 ファイル SHA-256 完全復元一致）。
+- **最終証跡一式**: `docs/audits/2026-12-14-B-209-v342-evidence/`（静止画 6 枚＋Animated WebP 9 本）。ユーザー承認（B 案）により `CLOSED` 確定。

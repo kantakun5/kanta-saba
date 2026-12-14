@@ -147,17 +147,17 @@ public final class AshvaldAtmosphereClient {
             double radius = 4.0 + rng.nextDouble() * 12.0;
             double x = cx + Math.cos(angle) * radius;
             double z = cz + Math.sin(angle) * radius;
-            double y = cy + 2.0 + rng.nextDouble() * 6.0;
+            double y = cy + 4.8 + rng.nextDouble() * 5.5;
             double vx = (rng.nextDouble() - 0.5) * 0.02;
             double vz = (rng.nextDouble() - 0.5) * 0.02;
             double vy = -0.04 - rng.nextDouble() * 0.08;
-            // B-209 V4: coarse vanilla ASH squares only in the distant background -
-            // skip spawns within 9.5m of the eye and within 5.5m of the boss so they
-            // never photobomb the camera or the boss silhouette.
+            // B-209 V3.24: keep coarse vanilla ASH squares high in the distant upper haze
+            // (>=11.5m from camera eye and >=5.5m from boss) so they never drift into
+            // eye-level camera lenses as flat monochrome gray squares.
             double pdx = x - playerX;
             double pdy = y - (playerY + 1.6);
             double pdz = z - playerZ;
-            if (pdx * pdx + pdy * pdy + pdz * pdz < 90.25) {
+            if (pdx * pdx + pdy * pdy + pdz * pdz < 132.25) {
                 continue;
             }
             double bdx = x - sample.renderX();
@@ -179,13 +179,13 @@ public final class AshvaldAtmosphereClient {
                 double radius = 3.0 + rng.nextDouble() * 10.0;
                 double x = sample.renderX() + Math.cos(angle) * radius;
                 double z = sample.renderZ() + Math.sin(angle) * radius;
-                double y = sample.renderY() + 0.3 + rng.nextDouble() * 1.5;
-                // B-209 V4: gentle dark-ash rise instead of pink square dots; same
-                // >=9.5m eye-distance and >=5.5m boss-distance guards as falling ash.
+                double y = sample.renderY() + 3.6 + rng.nextDouble() * 2.5;
+                // B-209 V3.24: keep rising vanilla ASH squares above eye-level and
+                // >=11.5m from the camera eye / >=5.5m from the boss silhouette.
                 double pdx = x - playerX;
                 double pdy = y - (playerY + 1.6);
                 double pdz = z - playerZ;
-                if (pdx * pdx + pdy * pdy + pdz * pdz < 90.25) {
+                if (pdx * pdx + pdy * pdy + pdz * pdz < 132.25) {
                     continue;
                 }
                 double bdx = x - sample.renderX();

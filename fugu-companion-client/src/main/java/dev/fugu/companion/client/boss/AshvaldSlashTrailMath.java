@@ -22,7 +22,7 @@ public final class AshvaldSlashTrailMath {
     public static final int MAX_DEBRIS = 96;
     public static final int MAX_SHOCKWAVES = 12;
     /** Extra flare beyond the sword tip (meters) that widens the slash ribbon. */
-    public static final float TIP_FLARE_METERS = 0.72f;
+    public static final float TIP_FLARE_METERS = 0.10f;
     public static final float GRAVITY_MPS2 = -18.0f;
 
     public static final int PHASE1_CORE_ARGB = 0xFFFFF5E0;
@@ -321,6 +321,21 @@ public final class AshvaldSlashTrailMath {
     }
 
     public List<TrailQuad> buildRibbonQuads(long nowMs, boolean moltenPhase) {
+        return buildRibbonQuads(nowMs, moltenPhase, TRAIL_LIFETIME_MS);
+    }
+
+    /**
+     * Ribbon with a caller-capped node age: only nodes no older than
+     * {@code effectiveLife} (and not from the future) are bridged, and age
+     * alpha is normalized against {@code effectiveLife} instead of the full
+     * {@link #TRAIL_LIFETIME_MS}, so a short cap (e.g. 210ms) yields a crisp
+     * arc that dies with the swing instead of lingering in mid-air. Caps
+     * above {@link #TRAIL_LIFETIME_MS} clamp down to it; a non-positive cap
+     * falls back to it.
+     */
+    public List<TrailQuad> buildRibbonQuads(long nowMs, boolean moltenPhase, long maxAgeMs) {
+        long effectiveLife =
+                maxAgeMs > 0L ? Math.min(maxAgeMs, TRAIL_LIFETIME_MS) : TRAIL_LIFETIME_MS;
         pruneExpiredNodes(nowMs);
         if (count < 2) {
             return List.of();
@@ -329,7 +344,7 @@ public final class AshvaldSlashTrailMath {
         int oldest = Math.floorMod(head - count, RING_CAPACITY);
         for (int i = 0; i < count; i++) {
             TrailNode node = ring[(oldest + i) % RING_CAPACITY];
-            if (node != null) {
+            if (node != null && nowMs >= node.timestampMs() && (nowMs - node.timestampMs()) <= effectiveLife) {
                 ordered.add(node);
             }
         }
@@ -425,7 +440,7 @@ public final class AshvaldSlashTrailMath {
                 float curU = ((float) i + t) / (float) segs;
                 long midAge = Math.max(0L, nowMs - (prevTs + curTs) / 2L);
                 float lifeAlpha =
-                        Math.clamp(1.0f - (float) midAge / (float) TRAIL_LIFETIME_MS, 0.0f, 1.0f);
+                        Math.clamp(1.0f - (float) midAge / (float) effectiveLife, 0.0f, 1.0f);
                 float shapedLife = (float) Math.pow(lifeAlpha, 0.85);
                 float taper = (prevU + curU) * 0.5f;
                 // The slash texture already decays along its length (vDecay), so a strong
@@ -436,8 +451,15 @@ public final class AshvaldSlashTrailMath {
                 // along the base->tip blade direction for a broad dramatic band.
                 Vec3f tip0 = flareTip(prevBase, prevTip);
                 Vec3f tip1 = flareTip(curBase, curTip);
-                quads.add(
-                        new TrailQuad(prevBase, tip0, tip1, curBase, prevU, curU, alpha, coreArgb, edgeArgb));
+                // Self-intersection (bowtie/pinch) guard: a blade that flips
+                // within one quad (normalized base->tip dot < 0.25) or twists
+                // past perpendicular (triangle-normal dot <= 0) would fold the
+                // ribbon through itself, so the anomalous quad is skipped
+                // (the subdivision cursor still advances past it).
+                if (!isSelfIntersectingQuad(prevBase, tip0, tip1, curBase)) {
+                    quads.add(
+                            new TrailQuad(prevBase, tip0, tip1, curBase, prevU, curU, alpha, coreArgb, edgeArgb));
+                }
                 prevBase = curBase;
                 prevTip = curTip;
                 prevTs = curTs;
@@ -457,7 +479,9 @@ public final class AshvaldSlashTrailMath {
             long nowMs,
             long durationMs,
             boolean molten) {
-        if (durationMs <= 0L || length <= 0.0f || width <= 0.0f) {
+        if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)
+                || !Float.isFinite(yawDeg) || !Float.isFinite(length) || !Float.isFinite(width)
+                || durationMs <= 0L || length <= 0.0f || width <= 0.0f) {
             return;
         }
         fissures.removeIf(f -> (nowMs - f.spawnedAtMs()) >= f.durationMs());
@@ -563,6 +587,104 @@ public final class AshvaldSlashTrailMath {
         return linear.add(deviation.scale(maxDev / devLen));
     }
 
+    /**
+     * True when quad {@code (prevBase, tip0, tip1, curBase)} folds through
+     * itself: the blade-axis vectors {@code tip0-prevBase} / {@code tip1-curBase}
+     * point too far apart (normalized dot {@code < 0.25f}), or opposite
+     * perimeter edges genuinely cross mid-edge (a twisted bowtie). A
+     * zero-length blade axis (degenerate first sample) has no normalized dot
+     * and keeps the legacy emission. The twist is tested by actual edge
+     * crossing rather than the raw triangle-normal dot
+     * ({@code (tip0-prevBase) x (tip1-tip0)} vs
+     * {@code (tip1-curBase) x (curBase-prevBase)}), measured on the motion
+     * library: on a guard-pivot swing the base barely travels while the
+     * blade rotates, so those normals oppose on every quad of an otherwise
+     * simple fan ribbon (a normal-dot test erases the whole low-fps arc and
+     * breaks the continuous cleave), and opposite blade edges of pivot fans
+     * only meet near the guard endpoints or as skew projection misses
+     * (1-7cm apart). A genuine bowtie crosses near both edges' midpoints
+     * with the segments actually meeting in 3D.
+     */
+    private static boolean isSelfIntersectingQuad(Vec3f prevBase, Vec3f tip0, Vec3f tip1, Vec3f curBase) {
+        Vec3f e0 = tip0.sub(prevBase);
+        Vec3f e1 = tip1.sub(curBase);
+        float len0 = e0.length();
+        float len1 = e1.length();
+        if (len0 <= 1e-6f || len1 <= 1e-6f) {
+            return false;
+        }
+        float axisDot = dot(e0, e1) / (len0 * len1);
+        if (axisDot < 0.25f) {
+            return true;
+        }
+        float coplanarityTol =
+                0.1f * Math.min(tip1.sub(tip0).length(), curBase.sub(prevBase).length());
+        return segmentsGenuinelyCross(prevBase, tip0, tip1, curBase, coplanarityTol)
+                || segmentsGenuinelyCross(tip0, tip1, curBase, prevBase, coplanarityTol);
+    }
+
+    private static float dot(Vec3f a, Vec3f b) {
+        return a.x() * b.x() + a.y() * b.y() + a.z() * b.z();
+    }
+
+    private static Vec3f cross(Vec3f a, Vec3f b) {
+        return new Vec3f(
+                a.y() * b.z() - a.z() * b.y(),
+                a.z() * b.x() - a.x() * b.z(),
+                a.x() * b.y() - a.y() * b.x());
+    }
+
+    /**
+     * True when segments {@code a-b} and {@code c-d} cross near the middle of
+     * both (parameters within {@code [0.2, 0.8]}) and actually meet in 3D
+     * (dropped-axis gap at the projected crossing within {@code tol}),
+     * tested on the quad's dominant projection plane (the axis with the
+     * largest absolute fan-normal component is dropped). Endpoint-region
+     * meetings are guard-pivot fan artifacts, and skew projection misses
+     * (gap beyond {@code tol}) are simple quads seen at an angle.
+     */
+    private static boolean segmentsGenuinelyCross(Vec3f a, Vec3f b, Vec3f c, Vec3f d, float tol) {
+        // Fan (Newell) normal of perimeter a-b-c-d from vertex a; stays
+        // well-defined on guard-pivot quads where the base edge is a sliver.
+        Vec3f n = cross(b.sub(a), c.sub(a)).add(cross(c.sub(a), d.sub(a)));
+        if (n.length() <= 1e-9f) {
+            return false;
+        }
+        float nx = Math.abs(n.x());
+        float ny = Math.abs(n.y());
+        float nz = Math.abs(n.z());
+        int drop = (nx >= ny && nx >= nz) ? 0 : (ny >= nz ? 1 : 2);
+        float ax = proj(a, drop, 0);
+        float ay = proj(a, drop, 1);
+        float rx = proj(b, drop, 0) - ax;
+        float ry = proj(b, drop, 1) - ay;
+        float sx = proj(d, drop, 0) - proj(c, drop, 0);
+        float sy = proj(d, drop, 1) - proj(c, drop, 1);
+        float den = rx * sy - ry * sx;
+        if (Math.abs(den) <= 1e-12f) {
+            return false;
+        }
+        float qx = proj(c, drop, 0) - ax;
+        float qy = proj(c, drop, 1) - ay;
+        float s = (qx * sy - qy * sx) / den;
+        float t = (qx * ry - qy * rx) / den;
+        if (s < 0.2f || s > 0.8f || t < 0.2f || t > 0.8f) {
+            return false;
+        }
+        Vec3f pa = a.add(b.sub(a).scale(s));
+        Vec3f pc = c.add(d.sub(c).scale(t));
+        float gap = drop == 0 ? Math.abs(pa.x() - pc.x()) : drop == 1 ? Math.abs(pa.y() - pc.y()) : Math.abs(pa.z() - pc.z());
+        return gap <= tol;
+    }
+
+    /** 2D projection coordinate: drops axis {@code drop} (0=x, 1=y, 2=z), {@code which} 0=u / 1=v. */
+    private static float proj(Vec3f p, int drop, int which) {
+        if (which == 1) {
+            return drop == 2 ? p.y() : p.z();
+        }
+        return drop == 0 ? p.y() : p.x();
+    }
+
     private static Vec3f flareTip(Vec3f base, Vec3f tip) {
         Vec3f dir = tip.sub(base);
         float len = dir.length();
@@ -582,6 +704,10 @@ public final class AshvaldSlashTrailMath {
             float speedScale,
             boolean moltenEdge,
             long seed) {
+        if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)
+                || !Float.isFinite(speedScale)) {
+            return;
+        }
         int clampedCount = Math.clamp(pieceCount, 0, 32);
         if (clampedCount == 0) {
             return;

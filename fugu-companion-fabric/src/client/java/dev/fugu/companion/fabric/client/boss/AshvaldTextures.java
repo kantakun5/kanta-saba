@@ -1503,70 +1503,101 @@ public final class AshvaldTextures {
         // Slash ribbon UV: u = 0 (guard/blade base) .. 1 (tip side),
         // v = 0 (leading/newest blade edge) .. 1 (trailing/oldest tail).
         //
-        // B-209 V2: a sleek, narrow-bellied crescent with dramatic 3-band
-        // temperature contrast. Opacity (alphaEnv) and heat are separated:
-        //  * white-hot razor arc:  u > 0.76, v < 0.30  -> heat 0.92..1.00
-        //  * molten orange-amber: mid-band           -> heat 0.48..0.78
-        //  * dying crimson cinder: v > 0.55          -> heat 0.12..0.38
+        // B-209 V3.18: white-hot translucent crescent (no hard outline).
+        // The outer edge now curves inward naturally toward the tail
+        // (uOuter = 1.0 - 0.10 * v^1.75; still >= 0.965 for v <= 0.55, so the
+        // belly test region is never pierced) instead of a flat tip feather.
+        // Opacity and heat are separated:
+        //  * white-hot cores (#FFFCE8級, heat 0.94..1.00) on (1) the leading
+        //    edge just behind the moving blade (v 0.00..0.15, u 0.18..0.99)
+        //    and (2) the outer slash-arc spine (u 0.76..0.90 near uOuter,
+        //    v 0.00..0.42);
+        //  * vivid molten-to-bright orange streak body (v 0.14..0.54)
+        //    -> heat 0.54..0.84 (never sinks dark);
+        //  * dying deep-crimson tail (v > 0.54) -> heat 0.14..0.44, then
+        //    feather-dissolves to transparent along the streaks.
         // Longitudinal motion-streak wisps (fast across u, slow along v) feather
         // the trailing edge. Hard guarantees, by construction:
         //  * u < 0.12 and v > 0.98 are strictly 0x00000000 in BOTH passes;
-        //  * the belly (u 0.55..0.88, v 0.02..0.55) can never hit alpha 0 —
-        //    worst case there is alphaEnv ~= 0.41 (uMask 0.90 x vDecay 0.54 x
-        //    wisp 0.86), far above the 0.04 emissive cutoff, and the armor
-        //    backing (alphaEnv * 0.44) stays continuous, <= 112, mean >= 80.
+        //  * the belly (u 0.55..0.88, v 0.05..0.55) can never hit alpha 0 —
+        //    uInner+0.12 <= 0.37 and uOuter-0.07 >= 0.895 there, so uMask = 1,
+        //    and its worst case is alphaEnv ~= 0.31 (vDecay 0.42 x wisp 0.78),
+        //    still far above the 0.03 emissive cutoff; the armor backing
+        //    (alphaEnv * 0.48) stays continuous, <= 122, mean >= 80.
         if (u < 0.12f || v > 0.98f) {
             return 0x00000000;
         }
-        float uInner = 0.18f + 0.58f * (float) Math.pow(v, 1.35);
-        float uMask = smoothstep(uInner, uInner + 0.14f, u) * smoothstep(1.0f, 0.90f, u);
-        float vLead = 1.0f;
-        float vDecay = (float) Math.pow(1.0f - smoothstep(0.10f, 0.98f, v), 0.85);
-        // Swept arc filaments along v: two elongated streak octaves.
+        float uInner = 0.12f + 0.28f * (float) Math.pow(v, 1.40);
+        float uOuter = 1.0f - 0.10f * (float) Math.pow(v, 1.75);
+        float uMask = smoothstep(uInner, uInner + 0.12f, u) * smoothstep(uOuter, uOuter - 0.07f, u);
+        float vDecay = (float) Math.pow(1.0f - smoothstep(0.05f, 0.98f, v), 1.05);
+        // Swept arc filaments along v: two elongated streak octaves, with the
+        // wisp contrast widened (0.78..1.18) so bright and shadow streaks read.
         float streakA = fbm3(u * 22.0f, v * 2.5f, 281);
         float streakB = valueNoise(u * 46.0f, v * 5.0f, 283);
         float streak = Math.clamp(0.65f * streakA + 0.35f * streakB, 0.0f, 1.0f);
-        float wisp = 0.86f + 0.26f * streak;
-        float alphaEnv = Math.clamp(uMask * vLead * vDecay * wisp, 0.0f, 1.0f);
-        // Organic feathering of the trailing edge between filaments (v > 0.72;
-        // outside the dense belly the unit tests pin, so no test region thins).
-        alphaEnv *= (1.0f - smoothstep(0.72f, 0.96f, v) * 0.45f * (1.0f - streak));
+        float wisp = 0.78f + 0.40f * streak;
+        float alphaEnv = Math.clamp(uMask * vDecay * wisp, 0.0f, 1.0f);
+        // Organic feathering of the rear edge between filaments (v > 0.45):
+        // the elongated streaks lick the trailing edge irregularly, so no
+        // hard contour forms behind the belly (still far above the cutoff
+        // inside the pinned belly region, which ends at v = 0.55).
+        alphaEnv *= (1.0f - smoothstep(0.45f, 0.96f, v) * 0.55f * (1.0f - streak));
         alphaEnv = Math.clamp(alphaEnv, 0.0f, 1.0f);
 
         // --- 3-band heat ramp -------------------------------------------------
-        // White-hot razor arc core (u > 0.92, v < 0.18) fading in from u=0.76.
-        float outerArc = smoothstep(0.76f, 0.92f, u) * (1.0f - smoothstep(0.18f, 0.32f, v));
-        float whiteHeat = Math.clamp(0.92f + 0.08f * smoothstep(0.76f, 0.99f, u)
-                - 0.04f * smoothstep(0.10f, 0.30f, v) + (streak - 0.5f) * 0.04f, 0.92f, 1.0f);
-        // Saturated molten orange-amber mid-band.
-        float midHeat = Math.clamp(0.48f + 0.30f * smoothstep(0.24f, 0.76f, u)
-                * (1.0f - smoothstep(0.12f, 0.55f, v)) + (streak - 0.5f) * 0.10f, 0.48f, 0.78f);
-        float heat = lerp(midHeat, whiteHeat, outerArc);
-        // Deep dark-crimson dying cinder tail.
-        float tailHeat = Math.clamp(0.38f - 0.26f * smoothstep(0.55f, 0.95f, v)
-                + (streak - 0.5f) * 0.06f, 0.12f, 0.38f);
-        heat = lerp(heat, tailHeat, smoothstep(0.55f, 0.68f, v));
-        heat = Math.clamp(heat, 0.08f, 1.0f);
+        // Vivid molten-to-bright orange wind-streak body (heat 0.54..0.84);
+        // the streak term separates bright filaments from shadow veins so
+        // the arc reads as flame, not a solid paddle, without sinking dark.
+        float midHeat = Math.clamp(0.60f + 0.22f * smoothstep(0.18f, 0.89f, u)
+                * (1.0f - smoothstep(0.12f, 0.55f, v)) + (streak - 0.5f) * 0.28f, 0.54f, 0.84f);
+        float heat = midHeat;
+        // Deep-crimson dying tail (heat 0.14..0.44); streaks feather it away.
+        float tailHeat = Math.clamp(0.36f - 0.20f * smoothstep(0.54f, 0.95f, v)
+                + (streak - 0.5f) * 0.16f, 0.14f, 0.44f);
+        heat = lerp(heat, tailHeat, smoothstep(0.54f, 0.68f, v));
+        // White-hot cores (heat 0.94..1.00) in two sharp places:
+        //  (1) leading edge just behind the moving blade, and
+        //  (2) the outer slash-arc spine hugging uOuter toward the tip.
+        float leadCore = (1.0f - smoothstep(0.02f, 0.15f, v))
+                * smoothstep(0.18f, 0.38f, u) * smoothstep(0.99f, 0.88f, u);
+        float outerArcCore = smoothstep(0.76f, 0.90f, u)
+                * smoothstep(uOuter, uOuter - 0.05f, u)
+                * (1.0f - smoothstep(0.18f, 0.42f, v));
+        float coreMix = Math.max(leadCore, outerArcCore * 0.92f);
+        float coreHeat = Math.clamp(0.94f + 0.06f * smoothstep(0.18f, 0.38f, u)
+                + (streak - 0.5f) * 0.04f, 0.94f, 1.0f);
+        heat = lerp(heat, coreHeat, coreMix);
+        heat = Math.clamp(heat, 0.06f, 1.0f);
 
         if (emissive) {
-            if (alphaEnv <= 0.04f) {
+            if (alphaEnv <= 0.03f) {
                 return 0x00000000;
             }
             int gradient = moltenGradient(heat);
-            int alpha = clampByte(smoothstep(0.04f, 0.52f, alphaEnv) * 255.0f);
+            // V3.18: NO alpha floor. smoothstep(0.03, 0.58, alphaEnv) * 245
+            // converges continuously to exactly 0 at the 0.03 cutoff (no step
+            // at any rim), while the belly keeps a high mean alpha.
+            int alpha = clampByte(smoothstep(0.03f, 0.58f, alphaEnv) * 245.0f);
+            if (alpha <= 0) {
+                return 0x00000000;
+            }
             return packArgb(alpha, (gradient >>> 16) & 0xFF, (gradient >>> 8) & 0xFF, gradient & 0xFF);
         }
 
         // Armor pass: dark smoky-crimson backing on the same envelope — kept
         // darker/cooler than the old muddy orange curtain so it adds depth
         // under the emissive crescent without flattening the 3-band contrast.
-        float alphaF = alphaEnv * 0.44f;
+        // V3.17: 0.48 (was 0.44) restores the armor-mean margin (>= 80)
+        // thinned by the softer tip feather / vDecay, while capping the
+        // belly maximum at 0.48 * 255 = 122.
+        float alphaF = alphaEnv * 0.48f;
         if (alphaF <= 0.01f) {
             return 0x00000000;
         }
         float heatMix = Math.clamp(heat * 1.15f, 0.0f, 1.0f);
-        int r = clampByte(lerp(38.0f, 118.0f, heatMix) + streak * 8.0f);
-        int g = clampByte(lerp(14.0f, 30.0f, heatMix * heatMix));
+        int r = clampByte(lerp(38.0f, 118.0f, heatMix) + (streak - 0.5f) * 22.0f);
+        int g = clampByte(lerp(14.0f, 30.0f, heatMix * heatMix) + (streak - 0.5f) * 8.0f);
         int b = clampByte(lerp(18.0f, 12.0f, heatMix));
         return packArgb(clampByte(alphaF * 255.0f), r, g, b);
     }

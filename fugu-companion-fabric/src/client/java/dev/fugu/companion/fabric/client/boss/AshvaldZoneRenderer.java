@@ -201,7 +201,9 @@ public final class AshvaldZoneRenderer {
         double innerAngle = half - edgeAng;
         double[][] cols = {{-half, -innerAngle}, {-innerAngle, innerAngle}, {innerAngle, half}};
 
-        int segs = Math.clamp((int) Math.ceil(2.0 * half * length / 0.14), 72, 224);
+        // Fine angular grid (96..256): the outer arc must read as a smooth
+        // curve, not a faceted polygon with kinked corners.
+        int segs = Math.clamp((int) Math.ceil(2.0 * half * length / 0.10), 96, 256);
         for (RadialBand band : bands) {
             float n0 = clamp01((float) (band.r0() / length));
             float n1 = clamp01((float) (band.r1() / length));
@@ -212,7 +214,7 @@ public final class AshvaldZoneRenderer {
                 double a1rel = cols[col][1];
                 int colSegs =
                         Math.max(
-                                (col == 0 || col == 2) ? 3 : 1,
+                                (col == 0 || col == 2) ? 8 : 1,
                                 (int) Math.round(segs * (a1rel - a0rel) / (2.0 * half)));
                 double colStep = (a1rel - a0rel) / colSegs;
                 for (int i = 0; i < colSegs; i++) {
@@ -367,29 +369,31 @@ public final class AshvaldZoneRenderer {
 
     /**
      * Single smooth field colour at normalised radius {@code normR}: a dark-crimson
-     * volcanic wash (alpha 42..68, rising gently with {@code normR}) so the arena floor
-     * stays visible, plus a raised-cosine molten-ember bell riding {@code normR ~= progress}
-     * (half-width 0.16, peak alpha 148 toward (232,92,24), zero-slope at both feet so it
-     * melts into the wash), plus a rim ramp over {@code normR in [0.92, 1.00]} into the
-     * crisp perimeter (228,52,26), alpha 195..230 with a subtle flare over the last 20%
-     * of charge. Every channel is a continuous blend, so adjacent samples interpolate
-     * with no cliff anywhere. Minimum alpha is 42, so no band is ever skipped.
+     * volcanic wash (alpha 40..84, rising gently with {@code normR} and deepening
+     * slightly with charge {@code progress}) so the arena floor stays visible, plus a
+     * subtle raised-cosine deep-crimson ember swell riding {@code normR ~= progress}
+     * (half-width 0.16, +26 alpha toward (184,30,18), zero-slope at both feet so it
+     * melts into the wash; strictly deep crimson with ZERO bright-orange ring), plus a
+     * rim ramp over {@code normR in [0.92, 1.00]} into the crisp perimeter (228,52,26),
+     * alpha 195..230 with a subtle flare over the last 20% of charge. Every channel is
+     * a continuous blend, so adjacent samples interpolate with no cliff anywhere.
+     * Minimum alpha is 40, so no band is ever skipped.
      */
     private static int sampleZoneArgb(float normR, float progress, boolean bothEdgeRims) {
         float norm = clamp01(normR);
         float prog = clamp01(progress);
-        float a = 42.0f + 26.0f * norm;
+        float a = 40.0f + 26.0f * norm + 18.0f * prog;
         float r = 142.0f;
-        float g = 20.0f;
-        float b = 18.0f;
+        float g = 18.0f;
+        float b = 16.0f;
 
         float d = norm - prog;
         if (Math.abs(d) < 0.16f) {
             float w = 0.5f + 0.5f * (float) Math.cos(Math.PI * (double) (d / 0.16f));
-            a += (148.0f - a) * w;
-            r += (232.0f - r) * w;
-            g += (92.0f - g) * w;
-            b += (24.0f - b) * w;
+            a += 26.0f * w;
+            r += (184.0f - r) * w;
+            g += (30.0f - g) * w;
+            b += (18.0f - b) * w;
         }
 
         float rimT = smoothstep(0.92f, 1.0f, norm);

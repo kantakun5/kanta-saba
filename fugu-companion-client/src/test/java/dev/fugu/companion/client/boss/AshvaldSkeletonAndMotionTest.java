@@ -92,7 +92,7 @@ class AshvaldSkeletonAndMotionTest {
     }
 
     @Test
-    void allTenMotionClipsEvaluateCleanlyAt144FpsAndPreserveSwordLength() {
+    void allFifteenMotionClipsEvaluateCleanlyAt144FpsAndPreserveSwordLength() {
         for (int motionId = 0; motionId < BossRenderSnapshot.MOTION_COUNT; motionId++) {
             for (int step = 0; step <= 20; step++) {
                 float p = step / 20.0f;
@@ -219,6 +219,125 @@ class AshvaldSkeletonAndMotionTest {
         var stagger = AshvaldMotionLibrary.evaluate(BossRenderSnapshot.MOTION_MOLTEN_JUDGMENT, 0.95f, 2);
         assertFalse(stagger.slashActive());
         assertTrue(stagger.swordWindForce() < 0.2f, "Stagger window must be punishable: wind=" + stagger.swordWindForce());
+    }
+
+    @Test
+    void newFourMotionsSlashAndImpactOnTheirServerTicks() {
+        // V3.41 ash vertical cleave (56t): slash completes at the 21t line impact.
+        assertFalse(AshvaldMotionLibrary.evaluate(
+                        BossRenderSnapshot.MOTION_ASH_VERTICAL_CLEAVE, 0.29f, 1)
+                .slashActive());
+        assertTrue(AshvaldMotionLibrary.evaluate(
+                        BossRenderSnapshot.MOTION_ASH_VERTICAL_CLEAVE, 0.34f, 1)
+                .slashActive());
+        assertFalse(AshvaldMotionLibrary.evaluate(
+                        BossRenderSnapshot.MOTION_ASH_VERTICAL_CLEAVE, 0.37f, 1)
+                .impactFrame());
+        assertTrue(AshvaldMotionLibrary.evaluate(
+                        BossRenderSnapshot.MOTION_ASH_VERTICAL_CLEAVE, 21.0f / 56.0f, 1)
+                .impactFrame());
+        float verticalArc = tipAt(BossRenderSnapshot.MOTION_ASH_VERTICAL_CLEAVE, 0.30f, 1)
+                .distanceTo(tipAt(BossRenderSnapshot.MOTION_ASH_VERTICAL_CLEAVE, 21.0f / 56.0f, 1));
+        assertTrue(verticalArc > 3.0f, "Vertical cleave arc too small: " + verticalArc);
+        assertTrue(AshvaldMotionLibrary.evaluate(
+                        BossRenderSnapshot.MOTION_ASH_VERTICAL_CLEAVE, 0.34f, 1)
+                        .swordWindForce()
+                > AshvaldMotionLibrary.evaluate(
+                        BossRenderSnapshot.MOTION_ASH_VERTICAL_CLEAVE, 0.24f, 1)
+                        .swordWindForce());
+
+        // V3.41 stomp thrust (60t): the lifted foot is visibly raised at p=0.20 and
+        // stomps down at 16t (impact frame, no blade slash); the thrust slashes
+        // to the 34t line impact.
+        assertTrue(skeletonAt(BossRenderSnapshot.MOTION_STOMP_THRUST, 0.20f, 1)
+                        .position(BoneId.L_FOOT)
+                        .y()
+                > skeletonAt(BossRenderSnapshot.MOTION_STOMP_THRUST, 0.30f, 1)
+                        .position(BoneId.L_FOOT)
+                        .y() + 0.20f,
+                "Stomp foot lift too small: lift="
+                        + skeletonAt(BossRenderSnapshot.MOTION_STOMP_THRUST, 0.20f, 1)
+                                .position(BoneId.L_FOOT)
+                        + " landed="
+                        + skeletonAt(BossRenderSnapshot.MOTION_STOMP_THRUST, 0.30f, 1)
+                                .position(BoneId.L_FOOT));
+        assertTrue(AshvaldMotionLibrary.evaluate(
+                        BossRenderSnapshot.MOTION_STOMP_THRUST, 16.0f / 60.0f, 1)
+                .impactFrame());
+        assertFalse(AshvaldMotionLibrary.evaluate(
+                        BossRenderSnapshot.MOTION_STOMP_THRUST, 0.24f, 1)
+                .slashActive());
+        assertTrue(AshvaldMotionLibrary.evaluate(
+                        BossRenderSnapshot.MOTION_STOMP_THRUST, 0.50f, 1)
+                .slashActive());
+        assertTrue(AshvaldMotionLibrary.evaluate(
+                        BossRenderSnapshot.MOTION_STOMP_THRUST, 34.0f / 60.0f, 1)
+                .impactFrame());
+        assertFalse(AshvaldMotionLibrary.evaluate(
+                        BossRenderSnapshot.MOTION_STOMP_THRUST, 34.0f / 60.0f - 0.01f, 1)
+                .impactFrame());
+        float thrustArc = tipAt(BossRenderSnapshot.MOTION_STOMP_THRUST, 0.46f, 1)
+                .distanceTo(tipAt(BossRenderSnapshot.MOTION_STOMP_THRUST, 34.0f / 60.0f, 1));
+        assertTrue(thrustArc > 3.0f, "Stomp thrust arc too small: " + thrustArc);
+
+        // V3.41 inferno whirlwind (74t): two full spins slash to the 22t/40t circle
+        // impacts; the re-coil fold between them is not a slash.
+        assertTrue(AshvaldMotionLibrary.evaluate(
+                        BossRenderSnapshot.MOTION_INFERNO_WHIRLWIND, 0.27f, 2)
+                .slashActive());
+        assertFalse(AshvaldMotionLibrary.evaluate(
+                        BossRenderSnapshot.MOTION_INFERNO_WHIRLWIND, 0.37f, 2)
+                .slashActive());
+        assertTrue(AshvaldMotionLibrary.evaluate(
+                        BossRenderSnapshot.MOTION_INFERNO_WHIRLWIND, 0.47f, 2)
+                .slashActive());
+        assertTrue(AshvaldMotionLibrary.evaluate(
+                        BossRenderSnapshot.MOTION_INFERNO_WHIRLWIND, 22.0f / 74.0f, 2)
+                .impactFrame());
+        assertTrue(AshvaldMotionLibrary.evaluate(
+                        BossRenderSnapshot.MOTION_INFERNO_WHIRLWIND, 40.0f / 74.0f, 2)
+                .impactFrame());
+        float spin1Arc = tipAt(BossRenderSnapshot.MOTION_INFERNO_WHIRLWIND, 0.22f, 2)
+                .distanceTo(tipAt(BossRenderSnapshot.MOTION_INFERNO_WHIRLWIND, 22.0f / 74.0f, 2));
+        assertTrue(spin1Arc > 3.0f, "Whirlwind spin 1 arc too small: " + spin1Arc);
+        float spin2Arc = tipAt(BossRenderSnapshot.MOTION_INFERNO_WHIRLWIND, 0.40f, 2)
+                .distanceTo(tipAt(BossRenderSnapshot.MOTION_INFERNO_WHIRLWIND, 40.0f / 74.0f, 2));
+        assertTrue(spin2Arc > 3.0f, "Whirlwind spin 2 arc too small: " + spin2Arc);
+
+        // V3.41 cross rend (78t): twin fans slash to 20t/30t, the explosion charge
+        // does not slash, and the blast sweep lands exactly at 52t.
+        assertTrue(AshvaldMotionLibrary.evaluate(
+                        BossRenderSnapshot.MOTION_CROSS_REND, 0.23f, 2)
+                .slashActive());
+        assertTrue(AshvaldMotionLibrary.evaluate(
+                        BossRenderSnapshot.MOTION_CROSS_REND, 0.36f, 2)
+                .slashActive());
+        assertFalse(AshvaldMotionLibrary.evaluate(
+                        BossRenderSnapshot.MOTION_CROSS_REND, 0.50f, 2)
+                .slashActive());
+        assertTrue(AshvaldMotionLibrary.evaluate(
+                        BossRenderSnapshot.MOTION_CROSS_REND, 0.63f, 2)
+                .slashActive());
+        assertTrue(AshvaldMotionLibrary.evaluate(
+                        BossRenderSnapshot.MOTION_CROSS_REND, 20.0f / 78.0f, 2)
+                .impactFrame());
+        assertTrue(AshvaldMotionLibrary.evaluate(
+                        BossRenderSnapshot.MOTION_CROSS_REND, 30.0f / 78.0f, 2)
+                .impactFrame());
+        assertTrue(AshvaldMotionLibrary.evaluate(
+                        BossRenderSnapshot.MOTION_CROSS_REND, 52.0f / 78.0f, 2)
+                .impactFrame());
+        float fan1Arc = tipAt(BossRenderSnapshot.MOTION_CROSS_REND, 0.20f, 2)
+                .distanceTo(tipAt(BossRenderSnapshot.MOTION_CROSS_REND, 20.0f / 78.0f, 2));
+        assertTrue(fan1Arc > 3.0f, "Cross fan 1 arc too small: " + fan1Arc);
+        // Measured from the fan-1 end pose (like molten hit 2): the reverse swing's
+        // chord from the unwound pose is short, but the tip travels from END across.
+        float fan2Arc = tipAt(BossRenderSnapshot.MOTION_CROSS_REND, 0.30f, 2)
+                .distanceTo(tipAt(BossRenderSnapshot.MOTION_CROSS_REND, 30.0f / 78.0f, 2));
+        assertTrue(fan2Arc > 3.0f, "Cross fan 2 arc too small: " + fan2Arc);
+        float blastArc = tipAt(BossRenderSnapshot.MOTION_CROSS_REND, 0.60f, 2)
+                .distanceTo(tipAt(BossRenderSnapshot.MOTION_CROSS_REND, 52.0f / 78.0f, 2));
+        assertTrue(blastArc > 3.0f, "Cross blast arc too small: " + blastArc);
     }
 
     @Test
@@ -383,6 +502,13 @@ class AshvaldSkeletonAndMotionTest {
             {BossRenderSnapshot.MOTION_MOLTEN_JUDGMENT, 22.0f / 96.0f, 2},
             {BossRenderSnapshot.MOTION_MOLTEN_JUDGMENT, 32.0f / 96.0f, 2},
             {BossRenderSnapshot.MOTION_MOLTEN_JUDGMENT, 58.0f / 96.0f, 2},
+            {BossRenderSnapshot.MOTION_ASH_VERTICAL_CLEAVE, 21.0f / 56.0f, 1},
+            {BossRenderSnapshot.MOTION_STOMP_THRUST, 34.0f / 60.0f, 1},
+            {BossRenderSnapshot.MOTION_INFERNO_WHIRLWIND, 22.0f / 74.0f, 2},
+            {BossRenderSnapshot.MOTION_INFERNO_WHIRLWIND, 40.0f / 74.0f, 2},
+            {BossRenderSnapshot.MOTION_CROSS_REND, 20.0f / 78.0f, 2},
+            {BossRenderSnapshot.MOTION_CROSS_REND, 30.0f / 78.0f, 2},
+            {BossRenderSnapshot.MOTION_CROSS_REND, 52.0f / 78.0f, 2},
         };
         for (float[] key : keys) {
             int motionId = (int) key[0];
