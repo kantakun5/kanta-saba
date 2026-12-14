@@ -250,6 +250,9 @@ public final class QolDatabase {
     private final AtomicLong shutdownGen = new AtomicLong(0L);
     private final AtomicLong txCount = new AtomicLong();
     private final AtomicLong errorCount = new AtomicLong();
+    /** Infrastructure-only error tally: business failures (CAS/constraint/validation) count in
+     * {@link #errorCount} for metrics but never block the clean-shutdown barrier or degrade health. */
+    private final AtomicLong infrastructureErrorCount = new AtomicLong();
     private final AtomicInteger queuedPublicCount = new AtomicInteger(0);
     private final ConcurrentLinkedDeque<Double> writeDurationsMs = new ConcurrentLinkedDeque<>();
     private final AtomicInteger writeDurationCount = new AtomicInteger(0);
@@ -313,6 +316,7 @@ public final class QolDatabase {
             // Step-3 barrier could never pass).
             dbHealth = DbHealth.HEALTHY;
             errorCount.set(0L);
+            infrastructureErrorCount.set(0L);
         } catch (Exception ex) {
             // Never leave opened=true after a failed open: a retry must re-attempt honestly and
             // public submit() must reject work against a database that never opened.
@@ -320,6 +324,7 @@ public final class QolDatabase {
             dbHealth = DbHealth.DEGRADED;
             if (!initEnqueued) {
                 errorCount.incrementAndGet();
+                infrastructureErrorCount.incrementAndGet();
             }
             logger.log(Level.SEVERE, "qol.db 初期化に失敗しました: " + dbFile, ex);
             stopWriterAfterFailedOpen();
@@ -775,8 +780,13 @@ public final class QolDatabase {
                             }
                         }
                         errorCount.incrementAndGet();
-                        if (kind != TaskKind.INIT) {
-                            dbHealth = DbHealth.DEGRADED;
+                        // 業務例外（CAS競合・検証・制約違反）は計測には残すが健康度と
+                        // クリーンバリアは落とさない。インフラ障害のみ DEGRADED にする。
+                        if (!isBusinessLevelFailure(ex)) {
+                            infrastructureErrorCount.incrementAndGet();
+                            if (kind != TaskKind.INIT) {
+                                dbHealth = DbHealth.DEGRADED;
+                            }
                         }
                         future.completeExceptionally(ex);
                     } finally {
@@ -803,6 +813,7 @@ public final class QolDatabase {
                 if (queuedPublicCount.incrementAndGet() > QUEUE_CAPACITY) {
                     queuedPublicCount.decrementAndGet();
                     errorCount.incrementAndGet();
+                    infrastructureErrorCount.incrementAndGet();
                     dbHealth = DbHealth.DEGRADED;
                     logger.warning("qol.db ライタキューが満杯のため書込を拒否しました (depth=" + queueDepth() + ")");
                     future.completeExceptionally(
@@ -815,6 +826,61 @@ public final class QolDatabase {
             queue.add(wrapper);
         }
         return future;
+    }
+
+    /**
+     * Business-level failure classification (Patrol 4 P2-12): CAS conflicts and argument/state
+     * validation ({@link IllegalArgumentException} / {@link IllegalStateException}) and SQLite
+     * constraint violations (primary result code 19 / {@code SQLITE_CONSTRAINT}, SQLState
+     * {@code 23xxx}) anywhere in the cause chain are expected control flow — the transaction
+     * rolled back cleanly, so health stays {@code HEALTHY}. Everything else (I/O, corruption,
+     * busy/locked, disk full, dead connection, other {@link SQLException}s, failed rollbacks)
+     * is infrastructure and degrades health.
+     */
+    static boolean isBusinessLevelFailure(Throwable ex) {
+        if (ex == null) {
+            return false;
+        }
+        boolean business = false;
+        Throwable current = ex;
+        for (int depth = 0; current != null && depth < 32; depth++) {
+            if (current instanceof SQLException sql) {
+                if (isConstraintViolation(sql)) {
+                    business = true;
+                } else {
+                    return false;
+                }
+            } else if (current instanceof IOException) {
+                return false;
+            } else if (current instanceof IllegalArgumentException
+                    || current instanceof IllegalStateException) {
+                business = true;
+            }
+            for (Throwable suppressed : current.getSuppressed()) {
+                if (suppressed instanceof IOException) {
+                    return false;
+                }
+                if (suppressed instanceof SQLException sql && !isConstraintViolation(sql)) {
+                    return false;
+                }
+            }
+            current = current.getCause();
+        }
+        return business;
+    }
+
+    private static boolean isConstraintViolation(SQLException ex) {
+        int code = ex.getErrorCode();
+        if (code != 0 && (code & 0xFF) == 19) {
+            return true;
+        }
+        String state = ex.getSQLState();
+        return state != null && state.startsWith("23");
+    }
+
+    /** Infrastructure-only tally backing the clean-shutdown barrier (see field doc). */
+    long infrastructureErrorCount() {
+        return infrastructureErrorCount.get();
     }
 
     private String publicAdmissionRejectReason() {
@@ -929,10 +995,20 @@ public final class QolDatabase {
     }
 
     public void onDisable(boolean markCleanShutdown) {
+        onDisable(markCleanShutdown, System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(SHUTDOWN_DEADLINE_MS));
+    }
+
+    /**
+     * Bounded stop against a caller-supplied shared deadline (never mints a fresh
+     * {@value #SHUTDOWN_DEADLINE_MS}ms): the drain deadline is {@code deadlineNanos - 500ms}
+     * and every wait (barrier, clean marker, writer join) is clamped to the remaining time
+     * before that same deadline (minimum 0ms), so a tight/expired deadline returns promptly
+     * and leaves the clean marker unwritten instead of extending the shutdown.
+     */
+    public void onDisable(boolean markCleanShutdown, long deadlineNanos) {
         if (!shutdownDone.compareAndSet(false, true)) {
             return;
         }
-        long deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(SHUTDOWN_DEADLINE_MS);
         long drainDeadlineNanos = deadlineNanos - TimeUnit.MILLISECONDS.toNanos(500L);
         CompletableFuture<Boolean> barrierFuture = null;
         long gen;
@@ -967,7 +1043,7 @@ public final class QolDatabase {
                     if (Boolean.TRUE.equals(eligible)
                             && fencesOk
                             && dbHealth == DbHealth.HEALTHY
-                            && errorCount.get() == 0L) {
+                            && infrastructureErrorCount.get() == 0L) {
                         CompletableFuture<Integer> cleanFuture =
                                 enqueueSql(conn -> executeCleanMarker(conn), true, TaskKind.CLEAN_MARKER, false, gen);
                         long cleanRemMs = remainingMs(drainDeadlineNanos);
@@ -998,6 +1074,8 @@ public final class QolDatabase {
                                         + dbHealth
                                         + ", errorCount="
                                         + errorCount.get()
+                                        + ", infrastructureErrorCount="
+                                        + infrastructureErrorCount.get()
                                         + ")");
                     }
                 }
@@ -1072,7 +1150,7 @@ public final class QolDatabase {
         if (queueDepth() != 0) {
             return false;
         }
-        if (errorCount.get() != 0L) {
+        if (infrastructureErrorCount.get() != 0L) {
             return false;
         }
         if (dbHealth != DbHealth.HEALTHY) {
@@ -1082,6 +1160,11 @@ public final class QolDatabase {
             return false;
         }
         if (countRows(conn, "SELECT COUNT(*) FROM dragon_payouts WHERE status = 'DISPATCHING'") != 0L) {
+            return false;
+        }
+        // Re-Patrol 4 P2-8: an in-flight CLAIMING return row means a claim grant may have
+        // physically started without a durable CLAIMED transition — clean is undetermined.
+        if (countRows(conn, "SELECT COUNT(*) FROM pending_loader_returns WHERE status = 'CLAIMING'") != 0L) {
             return false;
         }
         if (countRows(conn, "SELECT COUNT(*) FROM concrete_mix_ops WHERE drop_state = 'HOLDING_UNPERSISTED'") != 0L) {
@@ -1118,7 +1201,8 @@ public final class QolDatabase {
         }
     }
 
-    private static long remainingMs(long deadlineNanos) {
+    /** Remaining milliseconds until {@code deadlineNanos}, clamped at 0 (never negative). */
+    static long remainingMs(long deadlineNanos) {
         return Math.max(0L, TimeUnit.NANOSECONDS.toMillis(deadlineNanos - System.nanoTime()));
     }
 

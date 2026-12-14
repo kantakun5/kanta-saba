@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -491,6 +492,182 @@ class QolDatabaseTest {
             assertFalse(shutdownThread.isAlive(), "onDisable must return inside its single 5s deadline");
             assertNotEquals(QolDatabase.DbHealth.CLOSED, db.dbHealth(), "unclosed writer must not be reported CLOSED");
             assertTrue(db.submit(conn -> {}).isCompletedExceptionally(), "submit during/after shutdown must reject");
+        } finally {
+            release.countDown();
+        }
+    }
+
+    @Test
+    void businessLevelFailuresKeepDbHealthyAndDoNotBlockCleanShutdown() throws Exception {
+        Path file = tempDir.resolve("business-health.db");
+        QolDatabase db = open(file);
+        // CHECK constraint violation.
+        assertThrows(ExecutionException.class, () -> insertOp(db, "op-bad-check", "NOT_A_STATUS"));
+        assertEquals(QolDatabase.DbHealth.HEALTHY, db.dbHealth());
+
+        // UNIQUE constraint violation (duplicate player bed).
+        db.submit(
+                        conn -> {
+                            try (Statement st = conn.createStatement()) {
+                                st.execute(
+                                        "INSERT INTO player_beds(player_uuid, world_uuid, x, y, z, updated_ms, bed_gen) VALUES ('p','w',1,2,3,1,1)");
+                            }
+                        })
+                .get(5, TimeUnit.SECONDS);
+        assertThrows(
+                ExecutionException.class,
+                () ->
+                        db.submit(
+                                        conn -> {
+                                            try (Statement st = conn.createStatement()) {
+                                                st.execute(
+                                                        "INSERT INTO player_beds(player_uuid, world_uuid, x, y, z, updated_ms, bed_gen) VALUES ('p','w',1,2,3,2,2)");
+                                            }
+                                        })
+                                .get(5, TimeUnit.SECONDS));
+        assertEquals(QolDatabase.DbHealth.HEALTHY, db.dbHealth());
+
+        // FK constraint violation: concrete_mix_ops.op_id references a missing qol_ops row.
+        assertThrows(ExecutionException.class, () -> insertConcreteMixOp(db, "op-missing-parent", "NONE"));
+        assertEquals(QolDatabase.DbHealth.HEALTHY, db.dbHealth());
+
+        // CAS-style IllegalStateException and argument validation stay HEALTHY (metrics only).
+        assertThrows(
+                ExecutionException.class,
+                () ->
+                        db.submit(
+                                        conn -> {
+                                            throw new IllegalStateException("chunk_loaders CAS failed for l1");
+                                        })
+                                .get(5, TimeUnit.SECONDS));
+        assertEquals(QolDatabase.DbHealth.HEALTHY, db.dbHealth());
+        assertThrows(
+                ExecutionException.class,
+                () ->
+                        db.submit(
+                                        conn -> {
+                                            throw new IllegalArgumentException("unknown feature key: bogus");
+                                        })
+                                .get(5, TimeUnit.SECONDS));
+        assertEquals(QolDatabase.DbHealth.HEALTHY, db.dbHealth());
+        assertTrue(db.errorCount() > 0, "business failures are still counted for metrics");
+        assertEquals(0L, db.infrastructureErrorCount());
+
+        // Classifier: real SQLite constraint codes are business, I/O-style codes are infra.
+        assertTrue(QolDatabase.isBusinessLevelFailure(
+                new java.sql.SQLException("UNIQUE constraint failed", "23000", 2067)));
+        assertTrue(QolDatabase.isBusinessLevelFailure(new IllegalStateException("CAS failed")));
+        assertFalse(QolDatabase.isBusinessLevelFailure(
+                new java.sql.SQLException("disk I/O error", null, 10)));
+        assertFalse(QolDatabase.isBusinessLevelFailure(new IOException("disk full")));
+        assertFalse(QolDatabase.isBusinessLevelFailure(new RuntimeException("boom")));
+
+        // The DB is still fully usable and the rolled-back business failures do not block
+        // the clean-shutdown marker (Step-3 state counts are all settled here).
+        insertSettledOp(db, "op-after-business");
+        assertEquals(QolDatabase.DbHealth.HEALTHY, db.dbHealth());
+        db.onDisable(true);
+        QolDatabase second = open(file);
+        try {
+            assertTrue(second.previousCleanShutdown(), "business failures must not block clean_shutdown");
+        } finally {
+            second.onDisable(false);
+        }
+    }
+
+    @Test
+    void infrastructureFailureDegradesDbHealth() throws Exception {
+        Path file = tempDir.resolve("infra-health.db");
+        QolDatabase db = open(file);
+        try {
+            assertThrows(
+                    ExecutionException.class,
+                    () ->
+                            db.submit(
+                                            conn -> {
+                                                throw new IOException("disk full");
+                                            })
+                                    .get(5, TimeUnit.SECONDS));
+            assertEquals(QolDatabase.DbHealth.DEGRADED, db.dbHealth());
+            assertEquals(1L, db.infrastructureErrorCount());
+        } finally {
+            db.onDisable(false);
+        }
+    }
+
+    @Test
+    void claimingLoaderReturnBlocksCleanShutdownMarker() throws Exception {
+        Path file = tempDir.resolve("claiming.db");
+        QolDatabase first = open(file);
+        first.submit(
+                        conn -> {
+                            try (Statement st = conn.createStatement()) {
+                                st.execute(
+                                        "INSERT INTO chunk_loaders(loader_id, owner_uuid, world_uuid, world_folder_relpath, chunk_x, chunk_z, block_x, block_y, block_z, status, remaining_ms, runtime_gen, checkpoint_seq, created_ms, updated_ms) VALUES ('loader-claim', 'owner-1', 'world-1', 'world', 0, 0, 0, 64, 0, 'OUT_OF_FUEL', 0, 1, 0, 1, 1)");
+                                st.execute(
+                                        "INSERT INTO pending_loader_returns(claim_id, loader_id, owner_uuid, status, claim_gen, claim_op_id, created_ms, updated_ms) VALUES ('claim-1', 'loader-claim', 'owner-1', 'CLAIMING', 1, NULL, 1, 1)");
+                            }
+                        })
+                .get(5, TimeUnit.SECONDS);
+        first.onDisable(true);
+        QolDatabase second = open(file);
+        try {
+            assertFalse(
+                    second.previousCleanShutdown(),
+                    "Step-3 CLAIMING!=0 must block clean_shutdown (Re-Patrol 4 P2-8)");
+        } finally {
+            second.onDisable(false);
+        }
+    }
+
+    @Test
+    void onDisableWithExpiredDeadlineReturnsQuicklyAndDoesNotWriteClean() throws Exception {
+        Path file = tempDir.resolve("expired-deadline.db");
+        QolDatabase db = open(file);
+        insertSettledOp(db, "op-expired");
+        long startNanos = System.nanoTime();
+        // Already-expired shared deadline: must NOT mint a fresh 5,000ms budget.
+        db.onDisable(true, System.nanoTime() - 1_000_000L);
+        long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
+        assertTrue(elapsedMs < 2_000L, "expired deadline must return promptly, elapsedMs=" + elapsedMs);
+        Thread.sleep(300L);
+        QolDatabase second = open(file);
+        try {
+            assertFalse(
+                    second.previousCleanShutdown(), "an expired deadline can never confirm a clean shutdown");
+        } finally {
+            second.onDisable(false);
+        }
+    }
+
+    @Test
+    void onDisableWithTightDeadlineReturnsQuicklyEvenWithBlockedWriter() throws Exception {
+        Path file = tempDir.resolve("tight-deadline.db");
+        QolDatabase db = open(file);
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        try {
+            db.submit(
+                    conn -> {
+                        started.countDown();
+                        if (!release.await(10, TimeUnit.SECONDS)) {
+                            throw new IllegalStateException("test latch timeout");
+                        }
+                    });
+            assertTrue(started.await(5, TimeUnit.SECONDS));
+            long startNanos = System.nanoTime();
+            Thread shutdownThread =
+                    new Thread(
+                            () -> db.onDisable(
+                                    true, System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(200L)),
+                            "test-tight-shutdown");
+            shutdownThread.start();
+            shutdownThread.join(3_000L);
+            long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
+            assertFalse(shutdownThread.isAlive(), "tight deadline must not wait a fresh 5,000ms");
+            assertTrue(elapsedMs < 3_000L, "tight deadline returned too slowly: elapsedMs=" + elapsedMs);
+            assertNotEquals(
+                    QolDatabase.DbHealth.CLOSED, db.dbHealth(), "blocked writer must not be reported CLOSED");
         } finally {
             release.countDown();
         }
