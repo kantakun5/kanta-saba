@@ -1,6 +1,6 @@
 # NEXT-CONTEXT — いまの状態・やらないこと（2026-12-13）
 
-更新: 2026-12-13  
+更新: 2026-12-14  
 役割: **このファイルだけ 1 回読めば、いまの状態と「触らないこと」が全部わかる** 引き継ぎサマリー。詳細設計・履歴は各計画書と [STATUS.md](STATUS.md) へ。
 
 ---
@@ -16,6 +16,10 @@
 ---
 
 ## 1. いまの到達点（2026-12-14 結論）
+
+- **Fugu Map 統合マップ基盤 全 Wave 完結（`B-242a`〜`B-242g` CLOSED PASS・`main` 統合 `37b7d697`）**:
+  - Wave 1 秘密保護・共通純 Java SPI 7 種・`fugu-map-core`、Wave 2 Paper 本体（SQLite WAL `map.db`・汎用 `/party`・3 状態死亡追跡・差分メッシャー・8790 HMAC）＋既存 8 モジュール SPI、Wave 4 `fugu-map-gateway`（OAuth2＋永続 `sessions.db`・Three.js 3D/2D）、Wave 5 双方向チャット/全経路ウィスパー、Web UI v2＋IBM Plex フォント、Wave 3 Companion ミニマップ HUD・全体マップ・HUD 10 パーツ統合・`M`/`B`/`N` 解放まで完了。
+  - 検証: `B-242e` `slot-2` 2-Bot＋Playwright 実ブラウザ 2 回連続 PASS・Visual QA 7 枚 PASS、`B-242f`/`B-242g` `slot-2` 2 連 PASS・Visual QA 8 枚 PASS、`B-242c` 3 モジュール 830 テスト PASS・並列 4 体独立パトロール全 PASS・実クライアント `fugu-map-ui` 2 回連続 PASS・Visual QA 7 枚 PASS（※ユーザー実機手触り確認＆本番展開は別承認待ち・本番非接触 — [B-242](batches/B-242-FUGU-MAP-UNIFIED-SYSTEM.md) / [B-242c監査](audits/2026-12-14-B-242c-map-companion-audit.md)）。
 
 - **プレイヤー戦闘モーション Mixamo モーキャプ刷新 — 戦士主力 15/18 技全面移行完了（`B-249a` `2453e7eb` ＋ `B-249b` `adeae859` 全 CLOSED PASS → 次は他 5 職 `B-249c`〜 へ継続展開）**:
   - **`B-249a`（戦士主力 5 技パイロット）**: Blender 4.5.17 LTS CLI 決定性リターゲット（`distribution/combat-studio/mocap-retarget/retarget_player_mocap.py`）で `warrior_basic_1/2/3`, `heavy_combo`, `cleave` を刷新。並列 3 体パトロール 3/3 PASS、`slot-2` 実機 OpenGL `combat-b241` PASS、Before/After 同期 WebP 独立目視 Visual QA PASS（ユーザー承認済 — [計画](batches/B-249a-MOCAP-PLAYER-MOTIONS-PILOT.md) / [検証](audits/2026-12-13-B-249a-verification.md)）。
