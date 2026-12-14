@@ -1,5 +1,5 @@
 // B-184 FuguFishing live verification:
-// (a) Plugin load, 35 species / status, SQLite WAL schema v1 & integrity_check
+// (a) Plugin load, 56 species / status, SQLite WAL schema v1 & integrity_check
 // (b) Simulated catches (incl. Nether lava fish), world record, dex & 10-species milestone claim
 // (c) Fish market sell & 25,000 daily cap enforcement
 // (d) Bait & display kit shop purchase (100% SINK)
@@ -219,7 +219,7 @@ export async function run(ctx) {
 
       const statusOut = await rcon("fish admin status");
       ctx.note(statusOut);
-      if (!statusOut.includes("species=35") || !statusOut.includes("db=ok")) {
+      if (!statusOut.includes("species=56") || !statusOut.includes("db=ok")) {
         throw new Error(`unexpected fish admin status: ${statusOut}`);
       }
 
