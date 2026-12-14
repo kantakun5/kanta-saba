@@ -30,6 +30,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.concurrent.CompletableFuture;
@@ -48,6 +49,15 @@ public final class MapHttpRouter {
             "default-src 'self'; img-src 'self' data: blob:; connect-src 'self' wss:; "
                     + "script-src 'self'; style-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'";
 
+    private static final Set<String> ALLOWED_FONT_FILES = Set.of(
+            "ibm-plex-sans-jp-japanese-400-normal.woff2",
+            "ibm-plex-sans-jp-japanese-600-normal.woff2",
+            "ibm-plex-sans-jp-japanese-700-normal.woff2",
+            "ibm-plex-sans-jp-latin-400-normal.woff2",
+            "ibm-plex-sans-jp-latin-600-normal.woff2",
+            "ibm-plex-sans-jp-latin-700-normal.woff2",
+            "ibm-plex-mono-latin-400-normal.woff2",
+            "ibm-plex-mono-latin-500-normal.woff2");
     private static final Pattern SHA256_PATTERN = Pattern.compile("^[0-9a-f]{64}$");
     private static final Pattern EMOJI_ID_PATTERN = Pattern.compile("^\\d{17,20}$");
     private static final Pattern SAFE_ID_PATTERN = Pattern.compile("^[a-zA-Z0-9._-]{1,128}$");
@@ -507,6 +517,12 @@ public final class MapHttpRouter {
         }
         if ("/map/assets/login.css".equals(path) && isGetOrHead(method)) {
             return serveStaticAsset("assets/login.css", "private, max-age=300");
+        }
+        if ("/map/assets/fonts.css".equals(path) && isGetOrHead(method)) {
+            return serveStaticAsset("assets/fonts.css", "private, max-age=3600");
+        }
+        if (path.startsWith("/map/assets/fonts/") && isGetOrHead(method)) {
+            return serveFontAsset(path.substring("/map/assets/fonts/".length()));
         }
         if (path.startsWith("/map/assets/ui/") && isGetOrHead(method)) {
             return serveUiTexture(path.substring("/map/assets/ui/".length()));
@@ -1182,6 +1198,19 @@ public final class MapHttpRouter {
         } catch (Exception ex) {
             return plain(errorJson(503, "rpc_failed").setHeader("Cache-Control", "no-store"));
         }
+    }
+
+    private RouteResult serveFontAsset(String name) {
+        if (name == null || name.isEmpty()
+                || name.indexOf('/') >= 0
+                || name.indexOf('\\') >= 0
+                || name.indexOf('%') >= 0
+                || name.contains("..")
+                || name.indexOf('\0') >= 0
+                || !ALLOWED_FONT_FILES.contains(name)) {
+            return plain(errorJson(404, "not_found").setHeader("Cache-Control", "no-store"));
+        }
+        return serveStaticAsset("assets/fonts/" + name, "private, max-age=86400");
     }
 
     private RouteResult serveUiTexture(String name) {

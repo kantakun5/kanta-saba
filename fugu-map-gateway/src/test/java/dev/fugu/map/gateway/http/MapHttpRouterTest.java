@@ -16,6 +16,8 @@ import dev.fugu.map.gateway.auth.SessionStore;
 import dev.fugu.map.gateway.paper.GatewayWorldState;
 import dev.fugu.map.gateway.proxy.ProxyResponse;
 import dev.fugu.map.gateway.proxy.VanillaTextureArrayPacker;
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -324,7 +326,19 @@ class MapHttpRouterTest {
 
         router = new MapHttpRouter(
                 new MapHttpRouter.Settings(ORIGIN, "www.knt5.com", true, 300_000L, List.of()),
-                new StaticAssetRegistry(path -> null),
+                new StaticAssetRegistry(path -> {
+                    if ("assets/fonts.css".equals(path) || path.startsWith("assets/fonts/")) {
+                        try (InputStream in = MapHttpRouterTest.class.getClassLoader()
+                                .getResourceAsStream("web/" + path)) {
+                            if (in != null) {
+                                return in.readAllBytes();
+                            }
+                        } catch (IOException ignored) {
+                            // Missing classpath asset resolves to 404 below.
+                        }
+                    }
+                    return null;
+                }),
                 authBackend,
                 csrfBackend,
                 stateBackend,
@@ -619,6 +633,68 @@ class MapHttpRouterTest {
                 .response().status());
         // Only GET/HEAD are on the unauthenticated allowlist.
         assertEquals(401, request("POST", "/map/assets/ui/stone-panel.png", false, false, null)
+                .response().status());
+    }
+
+    @Test
+    void fontsCssUnauthenticatedReturnsCssWithSecurityHeaders() {
+        MapHttpRouter.RouteResult result = request("GET", "/map/assets/fonts.css", false, false, null);
+        assertEquals(200, result.response().status());
+        assertEquals("text/css; charset=utf-8", result.response().firstHeader("Content-Type"));
+        assertEquals("private, max-age=3600", result.response().firstHeader("Cache-Control"));
+        assertEquals(MapHttpRouter.CSP_VALUE,
+                result.response().firstHeader("Content-Security-Policy"));
+        assertEquals("nosniff", result.response().firstHeader("X-Content-Type-Options"));
+    }
+
+    @Test
+    void fontFilesUnauthenticatedReturnWoff2WithSecurityHeaders() {
+        for (String path : new String[] {
+                "/map/assets/fonts/ibm-plex-sans-jp-japanese-400-normal.woff2",
+                "/map/assets/fonts/ibm-plex-mono-latin-400-normal.woff2"}) {
+            MapHttpRouter.RouteResult result = request("GET", path, false, false, null);
+            assertEquals(200, result.response().status(), path);
+            assertEquals("font/woff2", result.response().firstHeader("Content-Type"), path);
+            assertEquals("private, max-age=86400", result.response().firstHeader("Cache-Control"), path);
+            assertEquals(MapHttpRouter.CSP_VALUE,
+                    result.response().firstHeader("Content-Security-Policy"), path);
+            assertEquals("nosniff", result.response().firstHeader("X-Content-Type-Options"), path);
+            byte[] body = result.response().body();
+            assertTrue(body.length > 4, path);
+            assertEquals((byte) 0x77, body[0], path);
+            assertEquals((byte) 0x4F, body[1], path);
+            assertEquals((byte) 0x46, body[2], path);
+            assertEquals((byte) 0x32, body[3], path);
+        }
+
+        // HEAD is on the same unauthenticated allowlist with the same headers as GET.
+        MapHttpRouter.RouteResult head = request(
+                "HEAD", "/map/assets/fonts/ibm-plex-sans-jp-japanese-400-normal.woff2", false, false, null);
+        assertEquals(200, head.response().status());
+        assertEquals("font/woff2", head.response().firstHeader("Content-Type"));
+        assertEquals("private, max-age=86400", head.response().firstHeader("Cache-Control"));
+        assertEquals(MapHttpRouter.CSP_VALUE,
+                head.response().firstHeader("Content-Security-Policy"));
+        assertEquals("nosniff", head.response().firstHeader("X-Content-Type-Options"));
+    }
+
+    @Test
+    void fontUnknownAndTraversalReturn404NoStoreUnauthenticated() {
+        for (String path : new String[] {
+                "/map/assets/fonts/OFL-IBM-PLEX.txt",
+                "/map/assets/fonts/unknown.woff2",
+                "/map/assets/fonts/../login.css",
+                "/map/assets/fonts/%2e%2e/login.css"}) {
+            MapHttpRouter.RouteResult result = request("GET", path, false, false, null);
+            assertEquals(404, result.response().status(), path);
+            assertEquals("no-store", result.response().firstHeader("Cache-Control"), path);
+        }
+    }
+
+    @Test
+    void fontPostUnauthenticatedReturns401() {
+        assertEquals(401, request(
+                "POST", "/map/assets/fonts/ibm-plex-sans-jp-latin-400-normal.woff2", false, false, null)
                 .response().status());
     }
 }

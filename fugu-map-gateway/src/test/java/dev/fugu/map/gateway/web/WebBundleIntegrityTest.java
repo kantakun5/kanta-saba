@@ -1135,6 +1135,82 @@ class WebBundleIntegrityTest {
         }
     }
 
+    @Test
+    void selfHostedIbmPlexFontsAreBundledAndWiredWithoutCdn() throws IOException {
+        String fontsCss = readResourceText("/web/assets/fonts.css");
+        assertFalse(fontsCss.contains("http://"), "fonts.css must not reference http://");
+        assertFalse(fontsCss.contains("https://"), "fonts.css must not reference https://");
+        assertFalse(fontsCss.contains("@import"), "fonts.css must not use @import");
+
+        // Each family/weight pair must be declared by an @font-face block.
+        String[][] expectedFaces = {
+                {"IBM Plex Sans JP", "400"},
+                {"IBM Plex Sans JP", "600"},
+                {"IBM Plex Sans JP", "700"},
+                {"IBM Plex Mono", "400"},
+                {"IBM Plex Mono", "500"}
+        };
+        String[] fontFaceBlocks = fontsCss.split("@font-face");
+        for (String[] familyWeight : expectedFaces) {
+            boolean found = false;
+            for (String block : fontFaceBlocks) {
+                if (block.contains(familyWeight[0])
+                        && block.contains("font-weight: " + familyWeight[1])) {
+                    found = true;
+                    break;
+                }
+            }
+            assertTrue(found, "fonts.css must declare @font-face for "
+                    + familyWeight[0] + " weight " + familyWeight[1]);
+        }
+
+        List<String> fontFiles = List.of(
+                "ibm-plex-sans-jp-japanese-400-normal.woff2",
+                "ibm-plex-sans-jp-japanese-600-normal.woff2",
+                "ibm-plex-sans-jp-japanese-700-normal.woff2",
+                "ibm-plex-sans-jp-latin-400-normal.woff2",
+                "ibm-plex-sans-jp-latin-600-normal.woff2",
+                "ibm-plex-sans-jp-latin-700-normal.woff2",
+                "ibm-plex-mono-latin-400-normal.woff2",
+                "ibm-plex-mono-latin-500-normal.woff2");
+        for (String file : fontFiles) {
+            assertTrue(fontsCss.contains("/map/assets/fonts/" + file),
+                    "fonts.css must reference /map/assets/fonts/" + file);
+            byte[] bytes = readResourceBytes("/web/assets/fonts/" + file);
+            assertTrue(bytes.length > 0, "empty font file: " + file);
+            assertTrue(bytes.length >= 4
+                            && bytes[0] == 0x77 && bytes[1] == 0x4F && bytes[2] == 0x46 && bytes[3] == 0x32,
+                    "font file must start with WOFF2 magic wOF2: " + file);
+        }
+
+        String loginHtml = readResourceText("/web/login.html");
+        int loginFontsIdx = loginHtml.indexOf("/map/assets/fonts.css");
+        assertTrue(loginFontsIdx >= 0, "login.html must link fonts.css");
+        assertTrue(loginFontsIdx < loginHtml.indexOf("/map/assets/login.css"),
+                "login.html must link fonts.css before login.css");
+
+        String indexHtml = readResourceText("/web/index.html");
+        int indexFontsIdx = indexHtml.indexOf("/map/assets/fonts.css");
+        assertTrue(indexFontsIdx >= 0, "index.html must link fonts.css");
+        assertTrue(indexFontsIdx < indexHtml.indexOf("/map/assets/map.css"),
+                "index.html must link fonts.css before map.css");
+
+        String loginCss = readResourceText("/web/assets/login.css");
+        assertTrue(loginCss.contains("--font-sans:"), "login.css must define --font-sans");
+        assertTrue(loginCss.contains("\"IBM Plex Sans JP\""),
+                "login.css --font-sans must lead with IBM Plex Sans JP");
+
+        String mapCss = readResourceText("/web/assets/map.css");
+        assertTrue(mapCss.contains("--font-sans:"), "map.css must define --font-sans");
+        assertTrue(mapCss.contains("\"IBM Plex Sans JP\""),
+                "map.css --font-sans must lead with IBM Plex Sans JP");
+        assertTrue(mapCss.contains("--font-mono:"), "map.css must define --font-mono");
+        assertTrue(mapCss.contains("\"IBM Plex Mono\""),
+                "map.css --font-mono must lead with IBM Plex Mono");
+        assertTrue(mapCss.contains("font-family: var(--font-mono);"),
+                "map.css must apply var(--font-mono) to HUD/badge/coordinate elements");
+    }
+
     private static void assertQuadEquals(GreedySectionMesher.Quad expected, JsonNode actual) {
         assertNotNull(actual);
         assertEquals(expected.direction().id(), actual.get("direction").asInt());
