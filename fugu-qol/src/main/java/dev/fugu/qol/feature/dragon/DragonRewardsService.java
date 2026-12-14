@@ -98,6 +98,21 @@ public final class DragonRewardsService {
 
     public record ResolveResult(boolean resolved, String reason, String evidenceHash) {}
 
+    /** One pending (non-terminal) payout row backing {@code /qol dragon status} {@code pending_ops}. */
+    public record PendingPayoutOp(String opId, String status, String playerUuid) {}
+
+    /**
+     * Snapshot backing {@code /qol dragon status}: the latest payout's parent op id/status
+     * ({@code null}/{@code "NONE"} when no payout exists), the {@code UNKNOWN_NEEDS_REVIEW} count,
+     * and the non-terminal payouts ({@code DISPATCHING} / {@code UNKNOWN_NEEDS_REVIEW}).
+     */
+    public record DragonStatusSnapshot(
+            String latestOpId, String status, int unknownNeedsReviewCount, List<PendingPayoutOp> pendingOps) {
+        public DragonStatusSnapshot {
+            pendingOps = pendingOps == null ? List.of() : List.copyOf(pendingOps);
+        }
+    }
+
     private record Aggregate(String status, List<DragonPayoutPlanner.Participant> participants) {}
 
     private record PayoutProof(boolean proven, String evidenceHash, String detail) {}
@@ -931,6 +946,50 @@ public final class DragonRewardsService {
                             return rs.next() ? selectPayout(conn, rs.getString(1)) : null;
                         }
                     }
+                });
+    }
+
+    /**
+     * Read-only latest-payout snapshot for {@code /qol dragon status} (Wave 3B): latest row by
+     * {@code created_ms} DESC ({@code updated_ms}/{@code qol_op_id} DESC as deterministic
+     * tie-breaks), the {@code UNKNOWN_NEEDS_REVIEW} total, and every non-terminal payout
+     * ({@code DISPATCHING} / {@code UNKNOWN_NEEDS_REVIEW}) in creation order. No payout yields
+     * {@code latestOpId=null} / {@code status="NONE"} / {@code 0} / empty pending list.
+     */
+    public CompletableFuture<DragonStatusSnapshot> getDragonStatus() {
+        return db.call(
+                conn -> {
+                    String latestOpId = null;
+                    String status = "NONE";
+                    try (PreparedStatement ps = conn.prepareStatement(
+                            "SELECT qol_op_id, status FROM dragon_payouts"
+                                    + " ORDER BY created_ms DESC, updated_ms DESC, qol_op_id DESC LIMIT 1");
+                            ResultSet rs = ps.executeQuery()) {
+                        if (rs.next()) {
+                            latestOpId = rs.getString(1);
+                            String latestStatus = rs.getString(2);
+                            status = latestStatus == null || latestStatus.isBlank() ? "NONE" : latestStatus;
+                        }
+                    }
+                    int unknownCount = 0;
+                    try (PreparedStatement ps = conn.prepareStatement(
+                                    "SELECT COUNT(*) FROM dragon_payouts WHERE status = 'UNKNOWN_NEEDS_REVIEW'");
+                            ResultSet rs = ps.executeQuery()) {
+                        if (rs.next()) {
+                            unknownCount = rs.getInt(1);
+                        }
+                    }
+                    List<PendingPayoutOp> pending = new ArrayList<>();
+                    try (PreparedStatement ps = conn.prepareStatement(
+                                    "SELECT qol_op_id, status, player_uuid FROM dragon_payouts"
+                                            + " WHERE status IN ('DISPATCHING', 'UNKNOWN_NEEDS_REVIEW')"
+                                            + " ORDER BY created_ms ASC, qol_op_id ASC");
+                            ResultSet rs = ps.executeQuery()) {
+                        while (rs.next()) {
+                            pending.add(new PendingPayoutOp(rs.getString(1), rs.getString(2), rs.getString(3)));
+                        }
+                    }
+                    return new DragonStatusSnapshot(latestOpId, status, unknownCount, pending);
                 });
     }
 

@@ -7,6 +7,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.logging.Logger;
 
 /**
  * Q-10 orchestration (§3.1 Q-10, §4.1, §4.5). World mutation stays in the listener; this service
@@ -15,6 +16,8 @@ import java.util.concurrent.CompletableFuture;
  * with zero world changes.
  */
 public final class ConcreteMixerService {
+
+    private static final Logger LOGGER = Logger.getLogger(ConcreteMixerService.class.getName());
 
     @FunctionalInterface
     public interface DatVerificationPort {
@@ -255,7 +258,19 @@ public final class ConcreteMixerService {
                         opId,
                         ConcreteMixerStore.DropState.valueOf(initialDropState),
                         nowMs)
-                .thenApply(v -> Optional.of(plan));
+                .thenApply(
+                        v -> {
+                            if ("HOLDING_UNPERSISTED".equals(initialDropState)) {
+                                // Same key order as DragonRewardsService's [QOL-LIFECYCLE] line;
+                                // emitted only after the reservation TX committed (Wave 3B).
+                                LOGGER.info(
+                                        "[QOL-LIFECYCLE] op=CONCRETE_MIX state=HOLDING_UNPERSISTED op_id="
+                                                + opId
+                                                + " player="
+                                                + playerUuid);
+                            }
+                            return Optional.of(plan);
+                        });
     }
 
     public Optional<ThrowInPlanResult> planThrowIn(
@@ -322,7 +337,17 @@ public final class ConcreteMixerService {
                         opId,
                         ConcreteMixerStore.DropState.HOLDING_UNPERSISTED,
                         nowMs)
-                .thenApply(v -> Optional.of(plan));
+                .thenApply(
+                        v -> {
+                            // Same key order as DragonRewardsService's [QOL-LIFECYCLE] line;
+                            // emitted only after the reservation TX committed (Wave 3B).
+                            LOGGER.info(
+                                    "[QOL-LIFECYCLE] op=CONCRETE_MIX state=HOLDING_UNPERSISTED op_id="
+                                            + opId
+                                            + " player="
+                                            + throwerUuid);
+                            return Optional.of(plan);
+                        });
     }
 
     /** Right-click .dat verification helper: full-slot count including equipment.offhand (single-count). */

@@ -10,6 +10,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.NamespacedKey;
 import org.bukkit.command.ConsoleCommandSender;
+import org.bukkit.command.RemoteConsoleCommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.persistence.PersistentDataContainer;
@@ -133,6 +134,54 @@ final class FakeSenders {
                                         case "isOp" -> true;
                                         case "hasPermission" -> true;
                                         case "getName" -> "CONSOLE";
+                                        case "sendMessage" -> {
+                                            if (methodArgs != null
+                                                    && methodArgs.length >= 1
+                                                    && methodArgs[0] instanceof String text) {
+                                                messages.add(text);
+                                            }
+                                            yield null;
+                                        }
+                                        default -> defaultValue(method.getReturnType());
+                                    });
+        }
+
+        boolean awaitMessage(String needle, long timeoutMs) throws InterruptedException {
+            long deadline = System.currentTimeMillis() + timeoutMs;
+            while (System.currentTimeMillis() < deadline) {
+                synchronized (messages) {
+                    for (String message : messages) {
+                        if (message.contains(needle)) {
+                            return true;
+                        }
+                    }
+                }
+                Thread.sleep(20L);
+            }
+            return false;
+        }
+
+        String joined() {
+            synchronized (messages) {
+                return String.join("\n", messages);
+            }
+        }
+    }
+
+    /** RCON sender fake: a non-player, non-console {@code CommandSender} (OP, as RCON is). */
+    static final class FakeRemoteConsole {
+        final List<String> messages = Collections.synchronizedList(new ArrayList<>());
+
+        RemoteConsoleCommandSender asRemoteConsole() {
+            return (RemoteConsoleCommandSender)
+                    Proxy.newProxyInstance(
+                            FakeSenders.class.getClassLoader(),
+                            new Class<?>[] {RemoteConsoleCommandSender.class},
+                            (proxy, method, methodArgs) ->
+                                    switch (method.getName()) {
+                                        case "isOp" -> true;
+                                        case "hasPermission" -> true;
+                                        case "getName" -> "RCON";
                                         case "sendMessage" -> {
                                             if (methodArgs != null
                                                     && methodArgs.length >= 1

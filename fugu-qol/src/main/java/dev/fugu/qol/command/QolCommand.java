@@ -5,6 +5,7 @@ import dev.fugu.qol.PlayerDatVerifier;
 import dev.fugu.qol.QolConfig;
 import dev.fugu.qol.QolDatabase;
 import dev.fugu.qol.feature.creeper.CreeperMetrics;
+import dev.fugu.qol.feature.dragon.DragonCorePort;
 import dev.fugu.qol.feature.dragon.DragonRewardsService;
 import dev.fugu.qol.feature.light.InspectStickBridgeFeature;
 import dev.fugu.qol.store.PlayerPrefsStore;
@@ -13,8 +14,14 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
@@ -33,6 +40,15 @@ import org.bukkit.plugin.Plugin;
  * a missing store/service renders guidance instead of failing open.
  */
 public final class QolCommand implements CommandExecutor, TabCompleter {
+
+    private static final Logger LOGGER = Logger.getLogger(QolCommand.class.getName());
+
+    /**
+     * Bounded wait for non-player (console/RCON) {@code /qol dragon status} callers: the RCON
+     * response packet is flushed when {@code onCommand} returns, so the JSON must be sent
+     * synchronously before then instead of via the async {@code runOnMain} hop used for players.
+     */
+    private static final long DRAGON_STATUS_SYNC_TIMEOUT_SECONDS = 2L;
 
     /**
      * Features an individual player may switch on/off via {@code /qol toggle}. Server-wide or
@@ -247,16 +263,57 @@ public final class QolCommand implements CommandExecutor, TabCompleter {
         return PERSONAL_TOGGLE_FEATURES.contains(feature) ? ToggleVerdict.OK : ToggleVerdict.NOT_TOGGLEABLE;
     }
 
-    /** Parses {@code /qol ops resolve <op_id> <paid|void>} decision (null when invalid). */
+    /**
+     * Parses {@code /qol ops resolve <op_id> <decision>} (null when invalid). Accepts both the
+     * legacy {@code paid}/{@code void} spellings and the §4.4 spellings
+     * {@code CONFIRMED_PAID}/{@code CONFIRMED_UNPAID_VOID}, case-insensitively.
+     */
     public static DragonRewardsService.ResolveDecision parseOpsResolveDecision(String raw) {
         if (raw == null) {
             return null;
         }
         return switch (raw.trim().toLowerCase(Locale.ROOT)) {
-            case "paid" -> DragonRewardsService.ResolveDecision.CONFIRMED_PAID;
-            case "void" -> DragonRewardsService.ResolveDecision.CONFIRMED_UNPAID_VOID;
+            case "paid", "confirmed_paid" -> DragonRewardsService.ResolveDecision.CONFIRMED_PAID;
+            case "void", "confirmed_unpaid_void" -> DragonRewardsService.ResolveDecision.CONFIRMED_UNPAID_VOID;
             default -> null;
         };
+    }
+
+    /** One-line {@code /qol dragon status} JSON (Wave 3B); a null snapshot degrades to NONE/0/[]. */
+    public static String buildDragonStatusJson(DragonRewardsService.DragonStatusSnapshot snapshot) {
+        String latestOpId = snapshot == null ? null : snapshot.latestOpId();
+        String status =
+                snapshot == null || snapshot.status() == null || snapshot.status().isBlank()
+                        ? "NONE"
+                        : snapshot.status();
+        int unknownCount = snapshot == null ? 0 : snapshot.unknownNeedsReviewCount();
+        StringBuilder out = new StringBuilder(128);
+        out.append("{\"latest_op_id\":");
+        if (latestOpId == null) {
+            out.append("null");
+        } else {
+            out.append('"').append(CommandSupport.escapeJson(latestOpId)).append('"');
+        }
+        out.append(",\"status\":\"").append(CommandSupport.escapeJson(status)).append('"');
+        out.append(",\"unknown_needs_review_count\":").append(unknownCount);
+        out.append(",\"pending_ops\":[");
+        List<DragonRewardsService.PendingPayoutOp> pending =
+                snapshot == null || snapshot.pendingOps() == null ? List.of() : snapshot.pendingOps();
+        for (int i = 0; i < pending.size(); i++) {
+            DragonRewardsService.PendingPayoutOp op = pending.get(i);
+            if (i > 0) {
+                out.append(',');
+            }
+            out.append("{\"op_id\":\"")
+                    .append(CommandSupport.escapeJson(op.opId()))
+                    .append("\",\"status\":\"")
+                    .append(CommandSupport.escapeJson(op.status()))
+                    .append("\",\"player_uuid\":\"")
+                    .append(CommandSupport.escapeJson(op.playerUuid()))
+                    .append("\"}");
+        }
+        out.append("]}");
+        return out.toString();
     }
 
     /** Toggleable feature config keys in enum order (list display + tab completion). */
@@ -409,6 +466,7 @@ public final class QolCommand implements CommandExecutor, TabCompleter {
             case "toggle" -> handleToggle(sender, args);
             case "inspectstick" -> handleInspectStick(sender);
             case "ops" -> handleOps(sender, args);
+            case "dragon" -> handleDragon(sender, args);
             case "reload" -> handleReload(sender);
             case "diag" -> handleDiag(sender, args);
             case "help" -> sendUsage(sender);
@@ -422,7 +480,7 @@ public final class QolCommand implements CommandExecutor, TabCompleter {
 
     private void sendUsage(CommandSender sender) {
         sender.sendMessage(
-                "§e/qol §7- list | toggle <feature> | inspectstick | diag metrics|identity | ops resolve <op_id> <paid|void> | reload");
+                "§e/qol §7- list | toggle <feature> | inspectstick | diag metrics|identity | ops resolve <op_id> <paid|void|CONFIRMED_PAID|CONFIRMED_UNPAID_VOID> [coreEvidenceHash] [note...] | dragon status | reload");
     }
 
     private void showToggleList(CommandSender sender) {
@@ -532,13 +590,102 @@ public final class QolCommand implements CommandExecutor, TabCompleter {
     }
 
     /**
-     * {@code /qol ops resolve <op_id> <paid|void>} (OP/console only): looks the payout child up by
-     * parent op id, then delegates to {@link DragonRewardsService#resolvePayout}, which re-verifies
-     * Core proof before writing anything.
+     * {@code /qol dragon status} (console/RCON/OP only, Wave 3B): one-line JSON snapshot of the
+     * latest {@code dragon_payouts} row plus {@code UNKNOWN_NEEDS_REVIEW} / pending counts. The
+     * read runs on the QoL writer thread via {@link DragonRewardsService#getDragonStatus()} and
+     * is rendered back on the main thread; a missing/unavailable source degrades to the NONE JSON.
+     *
+     * <p>Non-player senders (console / RCON, {@code !(sender instanceof Player)}) are answered
+     * synchronously: the RCON response packet is flushed when {@code onCommand} returns, so an
+     * async {@code runOnMain} hop would send after the packet was already returned empty. For
+     * those callers this waits a bounded time ({@value #DRAGON_STATUS_SYNC_TIMEOUT_SECONDS}s) for
+     * the snapshot and sends the JSON before {@code onCommand} returns {@code true}; a timeout or
+     * failure degrades to the NONE JSON with a warning log. Player callers keep the async path.
+     */
+    private void handleDragon(CommandSender sender, String[] args) {
+        if (args.length < 2 || !"status".equalsIgnoreCase(args[1])) {
+            sender.sendMessage("§c使い方: /qol dragon status");
+            return;
+        }
+        if (!CommandSupport.isAdminAllowed(sender)) {
+            sender.sendMessage("§c/qol dragon status は OP またはコンソールのみ使用できます。");
+            return;
+        }
+        DragonRewardsService dragonService = supplyOrNull(dragonServiceSupplier);
+        if (dragonService == null) {
+            // Read-only fallback when the service is not wired but the DB is: this query uses
+            // only the DB, so a fail-closed port (never dispatching) cannot mutate payouts.
+            QolDatabase database = supplyOrNull(databaseSupplier);
+            if (database != null) {
+                dragonService = new DragonRewardsService(database, DragonCorePort.failClosed(), null, Runnable::run);
+            }
+        }
+        if (dragonService == null) {
+            sender.sendMessage(buildDragonStatusJson(null));
+            return;
+        }
+        CompletableFuture<DragonRewardsService.DragonStatusSnapshot> statusFuture;
+        try {
+            statusFuture = dragonService.getDragonStatus();
+        } catch (RuntimeException ex) {
+            LOGGER.log(Level.WARNING, "/qol dragon status の取得開始に失敗したため NONE JSON を返します", ex);
+            sender.sendMessage(buildDragonStatusJson(null));
+            return;
+        }
+        if (statusFuture == null) {
+            LOGGER.warning("/qol dragon status の取得が null のため NONE JSON を返します");
+            sender.sendMessage(buildDragonStatusJson(null));
+            return;
+        }
+        if (sender instanceof Player) {
+            // Player callers keep the conventional async path (message after onCommand returns).
+            statusFuture.whenComplete(
+                    (snapshot, ex) ->
+                            CommandSupport.runOnMain(
+                                    plugin,
+                                    () ->
+                                            sender.sendMessage(
+                                                    buildDragonStatusJson(ex == null ? snapshot : null))));
+            return;
+        }
+        // Console/RCON callers: wait (bounded) and send before onCommand returns true, otherwise
+        // the RCON packet flushed at return time would be empty.
+        DragonRewardsService.DragonStatusSnapshot snapshot = null;
+        try {
+            snapshot = statusFuture.get(DRAGON_STATUS_SYNC_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            LOGGER.log(
+                    Level.WARNING,
+                    "/qol dragon status の同期待機が割り込みされました (timeout="
+                            + DRAGON_STATUS_SYNC_TIMEOUT_SECONDS
+                            + "s) — NONE JSON を返します",
+                    ex);
+        } catch (ExecutionException | TimeoutException | RuntimeException ex) {
+            LOGGER.log(
+                    Level.WARNING,
+                    "/qol dragon status の同期取得に失敗しました (timeout="
+                            + DRAGON_STATUS_SYNC_TIMEOUT_SECONDS
+                            + "s) — NONE JSON を返します",
+                    ex);
+        }
+        sender.sendMessage(buildDragonStatusJson(snapshot));
+    }
+
+    /**
+     * {@code /qol ops resolve <op_id> <paid|void>} and the §4.4 form
+     * {@code /qol ops resolve <op_id> CONFIRMED_PAID|CONFIRMED_UNPAID_VOID [coreEvidenceHash] [note...]}
+     * (OP/console only): looks the payout child up by parent op id, then delegates to
+     * {@link DragonRewardsService#resolvePayout}, which re-verifies Core proof before writing
+     * anything. An operator-supplied evidence hash is never trusted as proof — it is carried in
+     * the audit note only, while resolution still requires the service-side Core re-verification.
+     * Unknown op ids and bad decisions answer with an explicit handler-level validation error
+     * (never a bare {@code Unknown command}), so RCON/console callers can tell the handler ran.
      */
     private void handleOps(CommandSender sender, String[] args) {
         if (args.length < 2 || !"resolve".equalsIgnoreCase(args[1])) {
-            sender.sendMessage("§c使い方: /qol ops resolve <op_id> <paid|void>");
+            sender.sendMessage(
+                    "§c使い方: /qol ops resolve <op_id> <paid|void|CONFIRMED_PAID|CONFIRMED_UNPAID_VOID> [coreEvidenceHash] [note...]");
             return;
         }
         if (!CommandSupport.isAdminAllowed(sender)) {
@@ -546,13 +693,17 @@ public final class QolCommand implements CommandExecutor, TabCompleter {
             return;
         }
         if (args.length < 4) {
-            sender.sendMessage("§c使い方: /qol ops resolve <op_id> <paid|void>");
+            sender.sendMessage(
+                    "§c使い方: /qol ops resolve <op_id> <paid|void|CONFIRMED_PAID|CONFIRMED_UNPAID_VOID> [coreEvidenceHash] [note...]");
             return;
         }
         String opId = args[2].trim();
         DragonRewardsService.ResolveDecision decision = parseOpsResolveDecision(args[3]);
         if (decision == null) {
-            sender.sendMessage("§c解決方法は paid または void を指定してください。");
+            sender.sendMessage(
+                    "§c/qol ops resolve: 解決方法が不正です ("
+                            + args[3]
+                            + ")。paid | void | CONFIRMED_PAID | CONFIRMED_UNPAID_VOID のいずれかを指定してください。");
             return;
         }
         DragonRewardsService dragonService = supplyOrNull(dragonServiceSupplier);
@@ -561,16 +712,25 @@ public final class QolCommand implements CommandExecutor, TabCompleter {
             return;
         }
         String resolverUuid = sender instanceof Player player ? player.getUniqueId().toString() : "CONSOLE";
-        String note = "manual resolve via /qol ops resolve (" + args[3].toLowerCase(Locale.ROOT) + ")";
+        StringBuilder note =
+                new StringBuilder("manual resolve via /qol ops resolve (" + decision.name());
+        if (args.length > 4 && !args[4].isBlank()) {
+            note.append(", core_evidence_hash=").append(args[4].trim());
+        }
+        if (args.length > 5) {
+            note.append(", note=").append(String.join(" ", java.util.Arrays.copyOfRange(args, 5, args.length)));
+        }
+        note.append(')');
         dragonService
                 .getPayoutByOpId(opId)
                 .thenCompose(
                         payout -> payout == null
                                 ? java.util.concurrent.CompletableFuture.completedFuture(
-                                        new DragonRewardsService.ResolveResult(false, "payout not found for op_id", ""))
+                                        new DragonRewardsService.ResolveResult(
+                                                false, "payout not found for op_id=" + opId + " (存在しない op_id です)", ""))
                                 : dragonService.resolvePayout(
                                         opId, payout.payoutId(), payout.dispatchAttemptId(),
-                                        decision, resolverUuid, note, System.currentTimeMillis()))
+                                        decision, resolverUuid, note.toString(), System.currentTimeMillis()))
                 .whenComplete(
                         (result, ex) -> CommandSupport.runOnMain(
                                 plugin,
@@ -658,6 +818,7 @@ public final class QolCommand implements CommandExecutor, TabCompleter {
             List<String> candidates = new java.util.ArrayList<>(List.of("list", "toggle", "inspectstick", "help"));
             if (CommandSupport.isAdminAllowed(sender)) {
                 candidates.add("ops");
+                candidates.add("dragon");
             }
             if (CommandSupport.isDiagAllowed(sender)) {
                 candidates.add("diag");
@@ -682,11 +843,18 @@ public final class QolCommand implements CommandExecutor, TabCompleter {
             }
             return CommandSupport.filterCandidates(List.of("resolve"), args[1]);
         }
+        if (args.length == 2 && "dragon".equalsIgnoreCase(args[0])) {
+            if (!CommandSupport.isAdminAllowed(sender)) {
+                return List.of();
+            }
+            return CommandSupport.filterCandidates(List.of("status"), args[1]);
+        }
         if (args.length == 4 && "ops".equalsIgnoreCase(args[0]) && "resolve".equalsIgnoreCase(args[1])) {
             if (!CommandSupport.isAdminAllowed(sender)) {
                 return List.of();
             }
-            return CommandSupport.filterCandidates(List.of("paid", "void"), args[3]);
+            return CommandSupport.filterCandidates(
+                    List.of("paid", "void", "CONFIRMED_PAID", "CONFIRMED_UNPAID_VOID"), args[3]);
         }
         return List.of();
     }

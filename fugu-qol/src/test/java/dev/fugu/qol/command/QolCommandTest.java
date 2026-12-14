@@ -222,6 +222,15 @@ class QolCommandTest {
                 QolCommand.parseOpsResolveDecision(" PAID "));
         assertEquals(DragonRewardsService.ResolveDecision.CONFIRMED_UNPAID_VOID,
                 QolCommand.parseOpsResolveDecision("void"));
+        // §4.4 spellings (Wave 3B): case-insensitive.
+        assertEquals(DragonRewardsService.ResolveDecision.CONFIRMED_PAID,
+                QolCommand.parseOpsResolveDecision("CONFIRMED_PAID"));
+        assertEquals(DragonRewardsService.ResolveDecision.CONFIRMED_PAID,
+                QolCommand.parseOpsResolveDecision("confirmed_paid"));
+        assertEquals(DragonRewardsService.ResolveDecision.CONFIRMED_UNPAID_VOID,
+                QolCommand.parseOpsResolveDecision("CONFIRMED_UNPAID_VOID"));
+        assertEquals(DragonRewardsService.ResolveDecision.CONFIRMED_UNPAID_VOID,
+                QolCommand.parseOpsResolveDecision("Confirmed_Unpaid_Void"));
         assertNull(QolCommand.parseOpsResolveDecision("bogus"));
         assertNull(QolCommand.parseOpsResolveDecision(null));
     }
@@ -251,10 +260,207 @@ class QolCommandTest {
         assertTrue(cmd.onTabComplete(op, null, "qol", new String[] {""}).contains("ops"));
         assertEquals(java.util.List.of("resolve"),
                 cmd.onTabComplete(op, null, "qol", new String[] {"ops", ""}));
-        assertEquals(java.util.List.of("paid", "void"),
+        assertEquals(java.util.List.of("paid", "void", "CONFIRMED_PAID", "CONFIRMED_UNPAID_VOID"),
                 cmd.onTabComplete(op, null, "qol", new String[] {"ops", "resolve", "some-op", ""}));
         assertTrue(cmd.onTabComplete(player, null, "qol",
                 new String[] {"ops", "resolve", "some-op", ""}).isEmpty());
+    }
+
+    @Test
+    void opsResolveConfirmedFormsWithEvidenceAndNoteReachHandlerForUnknownOp() throws Exception {
+        // §4.4 form with an operator evidence hash + free-text note: the handler (not
+        // "Unknown command") must answer, discriminating the missing op_id.
+        String missingOp = UUID.randomUUID().toString();
+        var fake = new FakeSenders.FakePlayer(playerUuid, true, Set.of());
+        dragonCommand().onCommand(fake.asPlayer(), null, "qol",
+                new String[] {"ops", "resolve", missingOp, "CONFIRMED_PAID", "abc123evidence", "note", "words"});
+        assertTrue(fake.awaitMessage("payout not found for op_id=" + missingOp, 5_000L), fake.joined());
+        assertFalse(fake.joined().contains("不明なサブコマンド"), fake.joined());
+
+        fake.messages.clear();
+        dragonCommand().onCommand(fake.asPlayer(), null, "qol",
+                new String[] {"ops", "resolve", missingOp, "confirmed_unpaid_void", "def456evidence"});
+        assertTrue(fake.awaitMessage("payout not found for op_id=" + missingOp, 5_000L), fake.joined());
+    }
+
+    @Test
+    void opsResolveInvalidDecisionReturnsHandlerValidationError() {
+        var fake = new FakeSenders.FakePlayer(playerUuid, true, Set.of());
+        dragonCommand().onCommand(fake.asPlayer(), null, "qol",
+                new String[] {"ops", "resolve", UUID.randomUUID().toString(), "bogus"});
+        assertTrue(fake.joined().contains("解決方法が不正です"), fake.joined());
+        assertTrue(fake.joined().contains("CONFIRMED_PAID"), fake.joined());
+        assertFalse(fake.joined().contains("不明なサブコマンド"), fake.joined());
+
+        fake.messages.clear();
+        dragonCommand().onCommand(fake.asPlayer(), null, "qol",
+                new String[] {"ops", "resolve", UUID.randomUUID().toString()});
+        assertTrue(fake.joined().contains("使い方: /qol ops resolve"), fake.joined());
+        assertTrue(fake.joined().contains("CONFIRMED_UNPAID_VOID"), fake.joined());
+    }
+
+    @Test
+    void dragonStatusJsonBuilderDegradesToNone() {
+        assertEquals(
+                "{\"latest_op_id\":null,\"status\":\"NONE\",\"unknown_needs_review_count\":0,\"pending_ops\":[]}",
+                QolCommand.buildDragonStatusJson(null));
+    }
+
+    @Test
+    void dragonStatusOnEmptyDbReturnsNoneJsonForConsole() throws Exception {
+        var console = new FakeSenders.FakeConsole();
+        dragonCommand().onCommand(console.asConsole(), null, "qol", new String[] {"dragon", "status"});
+        assertTrue(console.awaitMessage("\"latest_op_id\":null", 5_000L), console.joined());
+        assertTrue(
+                console
+                        .joined()
+                        .contains(
+                                "{\"latest_op_id\":null,\"status\":\"NONE\",\"unknown_needs_review_count\":0,\"pending_ops\":[]}"),
+                console.joined());
+    }
+
+    @Test
+    void dragonStatusConsoleSendsJsonSynchronouslyBeforeOnCommandReturns() {
+        var console = new FakeSenders.FakeConsole();
+        boolean handled =
+                dragonCommand().onCommand(console.asConsole(), null, "qol", new String[] {"dragon", "status"});
+        assertTrue(handled);
+        // Immediate check (no awaitMessage/polling): the console/RCON packet is flushed when
+        // onCommand returns, so the JSON must already be sent at this point (Savant H3 P1-5).
+        assertEquals(
+                "{\"latest_op_id\":null,\"status\":\"NONE\",\"unknown_needs_review_count\":0,\"pending_ops\":[]}",
+                console.joined());
+    }
+
+    @Test
+    void dragonStatusRconSendsJsonSynchronouslyBeforeOnCommandReturns() throws Exception {
+        String opId = UUID.randomUUID().toString();
+        seedDragonPayoutForStatus(
+                "enc-rcon-" + UUID.randomUUID(), opId, 2, UUID.randomUUID(), "UNKNOWN_NEEDS_REVIEW", 5000L);
+        var rcon = new FakeSenders.FakeRemoteConsole();
+        boolean handled =
+                dragonCommand()
+                        .onCommand(rcon.asRemoteConsole(), null, "qol", new String[] {"dragon", "status"});
+        assertTrue(handled);
+        // No awaitMessage: the seeded snapshot must already be sent when onCommand returns.
+        String joined = rcon.joined();
+        assertTrue(joined.contains("\"latest_op_id\":\"" + opId + "\""), joined);
+        assertTrue(joined.contains("\"status\":\"UNKNOWN_NEEDS_REVIEW\""), joined);
+        assertTrue(joined.contains("\"unknown_needs_review_count\":1"), joined);
+    }
+
+    @Test
+    void dragonStatusRejectsNonOpAndBadSubcommand() {
+        var fake = new FakeSenders.FakePlayer(playerUuid, false, Set.of());
+        dragonCommand().onCommand(fake.asPlayer(), null, "qol", new String[] {"dragon", "status"});
+        assertTrue(fake.joined().contains("OP またはコンソール"), fake.joined());
+        assertFalse(fake.joined().contains("latest_op_id"), fake.joined());
+
+        var op = new FakeSenders.FakePlayer(playerUuid, true, Set.of());
+        dragonCommand().onCommand(op.asPlayer(), null, "qol", new String[] {"dragon"});
+        assertTrue(op.joined().contains("使い方: /qol dragon status"), op.joined());
+    }
+
+    private void seedDragonPayoutForStatus(
+            String encounterId, String opId, int rank, UUID player, String status, long createdMs) throws Exception {
+        long amount = switch (rank) {
+            case 1 -> 300_000L;
+            case 2 -> 150_000L;
+            default -> 50_000L;
+        };
+        String payoutId = UUID.randomUUID().toString();
+        db.submit(
+                        conn -> {
+                            try (var ps = conn.prepareStatement(
+                                    "INSERT OR IGNORE INTO dragon_encounters(encounter_id, dragon_uuid, world_uuid,"
+                                            + " boot_gen, origin_verified, initial_hp, final_hp, status, started_ms, updated_ms)"
+                                            + " VALUES (?, ?, ?, ?, 1, 200.0, 0.0, 'FROZEN', ?, ?)")) {
+                                ps.setString(1, encounterId);
+                                ps.setString(2, UUID.randomUUID().toString());
+                                ps.setString(3, UUID.randomUUID().toString());
+                                ps.setLong(4, db.bootGen());
+                                ps.setLong(5, createdMs);
+                                ps.setLong(6, createdMs);
+                                ps.executeUpdate();
+                            }
+                            try (var ps = conn.prepareStatement(
+                                    "INSERT INTO qol_ops(op_id, op_type, actor_uuid, target_key, coord_op_gen, op_gen,"
+                                            + " boot_gen, player_dat_state, world_entity_state, status, created_ms, updated_ms)"
+                                            + " VALUES (?, 'DRAGON_PAYOUT', 'SYSTEM', ?, 1, 1, ?, 'NOT_APPLICABLE',"
+                                            + " 'NOT_APPLICABLE', 'REVIEW_REQUIRED', ?, ?)")) {
+                                ps.setString(1, opId);
+                                ps.setString(2, "dragon_payout:" + payoutId);
+                                ps.setLong(3, db.bootGen());
+                                ps.setLong(4, createdMs);
+                                ps.setLong(5, createdMs);
+                                ps.executeUpdate();
+                            }
+                            try (var ps = conn.prepareStatement(
+                                    "INSERT INTO dragon_payouts(payout_id, qol_op_id, encounter_id, rank, player_uuid,"
+                                            + " currency_id, sink_account_id, amount_minor, idempotency_key, reason,"
+                                            + " payload_hash, status, created_ms, updated_ms)"
+                                            + " VALUES (?, ?, ?, ?, ?, 'fugu_coin', ?, ?, ?, ?, 'hash', ?, ?, ?)")) {
+                                ps.setString(1, payoutId);
+                                ps.setString(2, opId);
+                                ps.setString(3, encounterId);
+                                ps.setInt(4, rank);
+                                ps.setString(5, player.toString());
+                                ps.setString(6, "player:" + player + ":fugu_coin");
+                                ps.setLong(7, amount);
+                                ps.setString(8, "idem-" + opId);
+                                ps.setString(9, "fuguqol.dragon_dmg.rank_" + rank);
+                                ps.setString(10, status);
+                                ps.setLong(11, createdMs);
+                                ps.setLong(12, createdMs);
+                                ps.executeUpdate();
+                            }
+                        })
+                .get(5, java.util.concurrent.TimeUnit.SECONDS);
+    }
+
+    @Test
+    void dragonStatusReportsLatestUnknownCountAndPendingOps() throws Exception {
+        String encounterId = "enc-status-" + UUID.randomUUID();
+        UUID playerB = UUID.randomUUID();
+        UUID playerC = UUID.randomUUID();
+        String paidOp = UUID.randomUUID().toString();
+        String unknownOp = UUID.randomUUID().toString();
+        String dispatchingOp = UUID.randomUUID().toString();
+        seedDragonPayoutForStatus(encounterId, paidOp, 1, UUID.randomUUID(), "PAID", 1000L);
+        seedDragonPayoutForStatus(encounterId, unknownOp, 2, playerB, "UNKNOWN_NEEDS_REVIEW", 2000L);
+        seedDragonPayoutForStatus(encounterId, dispatchingOp, 3, playerC, "DISPATCHING", 3000L);
+
+        var fake = new FakeSenders.FakePlayer(playerUuid, true, Set.of());
+        dragonCommand().onCommand(fake.asPlayer(), null, "qol", new String[] {"dragon", "status"});
+        assertTrue(fake.awaitMessage("\"latest_op_id\":\"" + dispatchingOp + "\"", 5_000L), fake.joined());
+        String json = fake.joined();
+        assertTrue(json.contains("\"status\":\"DISPATCHING\""), json);
+        assertTrue(json.contains("\"unknown_needs_review_count\":1"), json);
+        assertTrue(
+                json.contains(
+                        "{\"op_id\":\"" + unknownOp + "\",\"status\":\"UNKNOWN_NEEDS_REVIEW\",\"player_uuid\":\""
+                                + playerB + "\"}"),
+                json);
+        assertTrue(
+                json.contains(
+                        "{\"op_id\":\"" + dispatchingOp + "\",\"status\":\"DISPATCHING\",\"player_uuid\":\""
+                                + playerC + "\"}"),
+                json);
+        // The terminal PAID payout is neither latest nor pending.
+        assertFalse(json.contains("\"op_id\":\"" + paidOp + "\""), json);
+    }
+
+    @Test
+    void dragonTabCompletionOnlyForAdmin() {
+        QolCommand cmd = dragonCommand();
+        var op = new FakeSenders.FakePlayer(playerUuid, true, Set.of()).asPlayer();
+        assertTrue(cmd.onTabComplete(op, null, "qol", new String[] {""}).contains("dragon"));
+        assertEquals(
+                java.util.List.of("status"),
+                cmd.onTabComplete(op, null, "qol", new String[] {"dragon", ""}));
+        var player = new FakeSenders.FakePlayer(playerUuid, false, Set.of()).asPlayer();
+        assertFalse(cmd.onTabComplete(player, null, "qol", new String[] {""}).contains("dragon"));
+        assertTrue(cmd.onTabComplete(player, null, "qol", new String[] {"dragon", ""}).isEmpty());
     }
 
     @Test

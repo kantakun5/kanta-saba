@@ -8,9 +8,17 @@ import dev.fugu.qol.PlayerDatVerifier;
 import dev.fugu.qol.QolConfig;
 import dev.fugu.qol.QolDatabase;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 import org.bukkit.NamespacedKey;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -18,6 +26,29 @@ import org.junit.jupiter.api.io.TempDir;
 class ConcreteServiceAndPdcTest {
 
     @TempDir Path tempDir;
+
+    private static final class CapturingHandler extends Handler {
+        final List<String> messages = Collections.synchronizedList(new ArrayList<>());
+
+        @Override
+        public void publish(LogRecord record) {
+            messages.add(record.getMessage());
+        }
+
+        @Override
+        public void flush() {}
+
+        @Override
+        public void close() {}
+    }
+
+    private static ConcreteMixerPorts.Ports allowingPorts() {
+        return new ConcreteMixerPorts.Ports(
+                (w, x, y, z) -> ConcreteMixerPorts.ProtectionVerdict.PROVEN_UNOWNED,
+                p -> ConcreteMixerPorts.GuardDecision.ALLOWED,
+                ConcreteMixerPorts.InputClaimPort.NOOP,
+                ConcreteMixerPorts.BagContentsPort.unavailable());
+    }
 
     @Test
     void holdAndTrackKeysAreSeparated() {
@@ -80,6 +111,83 @@ class ConcreteServiceAndPdcTest {
         } finally {
             db.onDisable(false);
         }
+    }
+
+    @Test
+    void reserveThrowInLogsHoldingUnpersistedLifecycle() throws Exception {
+        QolDatabase db = new QolDatabase(tempDir.resolve("svc-throwin.db"));
+        db.open();
+        Logger logger = Logger.getLogger(ConcreteMixerService.class.getName());
+        var handler = new CapturingHandler();
+        handler.setLevel(Level.INFO);
+        logger.addHandler(handler);
+        UUID thrower = UUID.randomUUID();
+        String opId = "op-throwin-lifecycle-1";
+        try {
+            var store = new ConcreteMixerStore(db);
+            var service = new ConcreteMixerService(store, allowingPorts(), QolConfig.defaults(), () -> true, () -> 1L);
+            var result =
+                    service.reserveThrowIn(
+                                    thrower, "session-1", UUID.randomUUID(), 1L,
+                                    UUID.randomUUID(), "world", 1, 64, 2,
+                                    "WHITE_CONCRETE_POWDER", 10, "minecraft:water_cauldron[level=2]",
+                                    opId, 1L, 1L, "world",
+                                    UUID.randomUUID().toString(), 1000L)
+                            .get(5, TimeUnit.SECONDS);
+            assertTrue(result.isPresent());
+        } finally {
+            logger.removeHandler(handler);
+            db.onDisable(false);
+        }
+        assertTrue(
+                handler.messages.contains(
+                        "[QOL-LIFECYCLE] op=CONCRETE_MIX state=HOLDING_UNPERSISTED op_id=" + opId + " player=" + thrower),
+                handler.messages.toString());
+    }
+
+    @Test
+    void reserveRightClickOverflowLogsHoldingLifecycleButNoOverflowDoesNot() throws Exception {
+        QolDatabase db = new QolDatabase(tempDir.resolve("svc-rightclick.db"));
+        db.open();
+        Logger logger = Logger.getLogger(ConcreteMixerService.class.getName());
+        var handler = new CapturingHandler();
+        handler.setLevel(Level.INFO);
+        logger.addHandler(handler);
+        UUID player = UUID.randomUUID();
+        try {
+            var store = new ConcreteMixerStore(db);
+            var service = new ConcreteMixerService(store, allowingPorts(), QolConfig.defaults(), () -> true, () -> 1L);
+            UUID world = UUID.randomUUID();
+            var overflow =
+                    service.reserveRightClick(
+                                    world, "world", 1, 64, 2, player, "session-1",
+                                    "WHITE_CONCRETE_POWDER", 64, "minecraft:water_cauldron[level=2]", 10,
+                                    "op-rightclick-lifecycle-1", 1L, 1L, "world",
+                                    UUID.randomUUID().toString(), 1000L)
+                            .get(5, TimeUnit.SECONDS);
+            assertTrue(overflow.isPresent());
+            assertTrue(overflow.get().dropPlan().dropped() > 0);
+            var noOverflow =
+                    service.reserveRightClick(
+                                    world, "world", 3, 64, 2, player, "session-1",
+                                    "WHITE_CONCRETE_POWDER", 10, "minecraft:water_cauldron[level=2]", 64,
+                                    "op-rightclick-lifecycle-2", 1L, 1L, "world",
+                                    UUID.randomUUID().toString(), 2000L)
+                            .get(5, TimeUnit.SECONDS);
+            assertTrue(noOverflow.isPresent());
+            assertEquals(0, noOverflow.get().dropPlan().dropped());
+        } finally {
+            logger.removeHandler(handler);
+            db.onDisable(false);
+        }
+        assertTrue(
+                handler.messages.contains(
+                        "[QOL-LIFECYCLE] op=CONCRETE_MIX state=HOLDING_UNPERSISTED op_id=op-rightclick-lifecycle-1 player="
+                                + player),
+                handler.messages.toString());
+        assertTrue(
+                handler.messages.stream().noneMatch(m -> m.contains("op_id=op-rightclick-lifecycle-2")),
+                handler.messages.toString());
     }
 
     @Test

@@ -12,11 +12,18 @@ import dev.fugu.qol.QolDatabase;
 import java.nio.file.Path;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
@@ -27,6 +34,21 @@ class FuelChunkLoaderServiceTest {
     private static final UUID WORLD = UUID.fromString("00000000-0000-0000-0000-0000000000aa");
 
     @TempDir Path tempDir;
+
+    private static final class CapturingHandler extends Handler {
+        final List<String> messages = Collections.synchronizedList(new ArrayList<>());
+
+        @Override
+        public void publish(LogRecord record) {
+            messages.add(record.getMessage());
+        }
+
+        @Override
+        public void flush() {}
+
+        @Override
+        public void close() {}
+    }
 
     private static UUID owner(int n) {
         return UUID.fromString(String.format("00000000-0000-0000-0000-%012d", n));
@@ -232,6 +254,27 @@ class FuelChunkLoaderServiceTest {
             throws Exception {
         return fixture.await(fixture.service.reservePlace(
                 loaderId, ownerUuid, "session-1", WORLD, "world", -64, 319, x, y, z, fixture.now));
+    }
+
+    @Test
+    void applyBreakSavePoint1LogsLifecycleLine() throws Exception {
+        Logger logger = Logger.getLogger(FuelChunkLoaderService.class.getName());
+        var handler = new CapturingHandler();
+        handler.setLevel(Level.INFO);
+        logger.addHandler(handler);
+        UUID ownerUuid = owner(91);
+        try (Fixture fixture = new Fixture()) {
+            fixture.placeOutOfFuel("loader-lifecycle-1", ownerUuid, 40, 64, 40);
+            fixture.breakToRemoving("loader-lifecycle-1", ownerUuid, false, "claim-lifecycle-1");
+            assertEquals("REMOVING_PENDING_WORLD", fixture.row("loader-lifecycle-1").status());
+        } finally {
+            logger.removeHandler(handler);
+        }
+        assertTrue(
+                handler.messages.contains(
+                        "[QOL-LIFECYCLE] op=LOADER_BREAK state=REMOVING_PENDING_WORLD op_id=loader-lifecycle-1 player="
+                                + ownerUuid),
+                handler.messages.toString());
     }
 
     @Test

@@ -20,7 +20,9 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
+import java.util.logging.Logger;
 
 /**
  * Q-22 FuelChunkLoader persistence and state machine (§4.3, §4.5).
@@ -41,6 +43,8 @@ import java.util.function.Supplier;
  * performed through the main-thread ports between the async steps, exactly as in §4.3.
  */
 public final class FuelChunkLoaderService {
+
+    private static final Logger LOGGER = Logger.getLogger(FuelChunkLoaderService.class.getName());
 
     public static final String LOADER_ID_KEY = "fuguqol:loader_id";
     public static final String LOADER_POS_KEY = "fuguqol:loader_pos";
@@ -1483,6 +1487,9 @@ public final class FuelChunkLoaderService {
     public CompletableFuture<Boolean> applyBreakSavePoint1(
             String loaderId, String opId, String claimId, String expectedStatus, long expectedRuntimeGen,
             long expectedCheckpointSeq, long breakGameTime, long nowMs) {
+        // Captured inside the TX so the post-commit [QOL-LIFECYCLE] line can name the owner
+        // without a second read (Wave 3B, Step 4-4 ①-A).
+        AtomicReference<UUID> transitioningOwner = new AtomicReference<>();
         CompletableFuture<Boolean> result = db.call(
                 conn -> {
                     LoaderRow row = selectLoader(conn, loaderId);
@@ -1498,6 +1505,7 @@ public final class FuelChunkLoaderService {
                     if (!opMatches(conn, opId, "APPLYING", "NOT_APPLICABLE")) {
                         return false;
                     }
+                    transitioningOwner.set(row.ownerUuid());
                     updateLoader(conn, loaderId, "REMOVING_PENDING_WORLD", 0L, row.status(), row.runtimeGen(), row.checkpointSeq(),
                             row.runtimeGen(), row.checkpointSeq() + 1, opId, breakGameTime, nowMs);
                     updateOp(conn, opId, "LIVE_APPLIED", "NOT_APPLICABLE", "PENDING", null, nowMs);
@@ -1511,6 +1519,13 @@ public final class FuelChunkLoaderService {
                 .thenCompose(
                         applied -> {
                             if (Boolean.TRUE.equals(applied)) {
+                                // Same key order as DragonRewardsService's [QOL-LIFECYCLE] line
+                                // (op/state/op_id/...); emitted only after the TX committed.
+                                LOGGER.info(
+                                        "[QOL-LIFECYCLE] op=LOADER_BREAK state=REMOVING_PENDING_WORLD op_id="
+                                                + loaderId
+                                                + " player="
+                                                + transitioningOwner.get());
                                 clearApplyStarted(loaderId, opId);
                                 releaseDbOp(loaderId);
                                 return CompletableFuture.completedFuture(true);
