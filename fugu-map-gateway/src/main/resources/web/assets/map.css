@@ -1,6 +1,6 @@
 :root {
-  --font-sans: "Hiragino Sans", "Yu Gothic", "Meiryo", system-ui, -apple-system, sans-serif;
-  --font-mono: ui-monospace, "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  --font-sans: "IBM Plex Sans JP", "Hiragino Sans", "Yu Gothic", "Meiryo", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Code", "SFMono-Regular", Consolas, monospace;
 }
 
 *, *::before, *::after {
@@ -314,6 +314,7 @@ html, body {
 .mono-pill,
 .viewer-pill,
 .status-pill {
+  font-family: var(--font-mono);
   padding: 3px 8px;
   border-radius: 0;
   background-color: #1a1a1c;
@@ -513,6 +514,7 @@ html, body {
 }
 
 .tab-unread-badge {
+  font-family: var(--font-mono);
   position: absolute;
   top: 2px;
   right: 2px;
@@ -601,6 +603,7 @@ html, body {
 }
 
 .count-badge {
+  font-family: var(--font-mono);
   padding: 2px 7px;
   background-color: #1a1a1c;
   border: 2px solid #000000;
@@ -665,6 +668,7 @@ html, body {
 }
 
 .list-row-sub {
+  font-family: var(--font-mono);
   font-size: 11px;
   color: #404040;
   text-shadow: none;
@@ -884,6 +888,7 @@ html, body {
 }
 
 .chat-source-badge {
+  font-family: var(--font-mono);
   display: inline-block;
   margin-right: 4px;
   padding: 0 5px;
@@ -919,6 +924,7 @@ html, body {
 }
 
 .chat-webonly-badge {
+  font-family: var(--font-mono);
   display: inline-block;
   margin-left: 6px;
   padding: 0 5px;

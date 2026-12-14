@@ -1,5 +1,5 @@
 :root {
-  --font-sans: "Hiragino Sans", "Yu Gothic", "Meiryo", system-ui, -apple-system, sans-serif;
+  --font-sans: "IBM Plex Sans JP", "Hiragino Sans", "Yu Gothic", "Meiryo", system-ui, -apple-system, sans-serif;
 }
 
 *, *::before, *::after {

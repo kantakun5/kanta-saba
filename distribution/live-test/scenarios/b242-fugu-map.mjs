@@ -926,6 +926,58 @@ export async function run(ctx) {
         "ui textures verified unauth: stone-panel.png,spruce-header.png HTTP 200 image/png PNG signature, nonexistent-uiv2.png HTTP 404"
       );
 
+      // B-242g: self-hosted IBM Plex fonts must be reachable without cookies
+      // (the unauthenticated login page needs them); unknown / OFL files stay 404.
+      const fontsCssRes = await fetch(`${gwUrl}/map/assets/fonts.css`, { redirect: "manual" });
+      const fontsCssContentType = fontsCssRes.headers.get("content-type") || "";
+      const fontsCssBody = await fontsCssRes.text();
+      if (fontsCssRes.status !== 200) {
+        throw new Error(`unauth fonts.css expected HTTP 200, got ${fontsCssRes.status}`);
+      }
+      if (!fontsCssContentType.includes("text/css")) {
+        throw new Error(`unauth fonts.css expected Content-Type text/css, got ${fontsCssContentType}`);
+      }
+      if (!fontsCssBody.includes("IBM Plex Sans JP") || !fontsCssBody.includes("IBM Plex Mono")) {
+        throw new Error(
+          `unauth fonts.css body missing IBM Plex Sans JP / IBM Plex Mono: ${fontsCssBody.slice(0, 300)}`
+        );
+      }
+      for (const woff2Name of [
+        "ibm-plex-sans-jp-latin-400-normal.woff2",
+        "ibm-plex-mono-latin-400-normal.woff2",
+      ]) {
+        const woff2Res = await fetch(`${gwUrl}/map/assets/fonts/${woff2Name}`, { redirect: "manual" });
+        const woff2ContentType = woff2Res.headers.get("content-type") || "";
+        const woff2Body = new Uint8Array(await woff2Res.arrayBuffer());
+        if (woff2Res.status !== 200) {
+          throw new Error(`unauth font ${woff2Name} expected HTTP 200, got ${woff2Res.status}`);
+        }
+        if (!woff2ContentType.includes("font/woff2")) {
+          throw new Error(`unauth font ${woff2Name} expected Content-Type font/woff2, got ${woff2ContentType}`);
+        }
+        const WOFF2_SIGNATURE = [0x77, 0x4f, 0x46, 0x32]; // "wOF2"
+        if (
+          woff2Body.length < WOFF2_SIGNATURE.length ||
+          WOFF2_SIGNATURE.some((byte, i) => woff2Body[i] !== byte)
+        ) {
+          throw new Error(
+            `unauth font ${woff2Name} body does not start with WOFF2 signature wOF2 (len=${woff2Body.length} first4=${Array.from(woff2Body.slice(0, 4)).join(",")})`
+          );
+        }
+      }
+      for (const fontMissingName of ["nonexistent-b242g.woff2", "OFL-IBM-PLEX.txt"]) {
+        const fontMissingRes = await fetch(`${gwUrl}/map/assets/fonts/${fontMissingName}`, {
+          redirect: "manual",
+        });
+        await fontMissingRes.arrayBuffer().catch(() => new ArrayBuffer(0));
+        if (fontMissingRes.status !== 404) {
+          throw new Error(`unauth font ${fontMissingName} expected HTTP 404, got ${fontMissingRes.status}`);
+        }
+      }
+      ctx.note(
+        "ibm fonts verified unauth: fonts.css HTTP 200 text/css (IBM Plex Sans JP + IBM Plex Mono), ibm-plex-sans-jp-latin-400-normal.woff2 + ibm-plex-mono-latin-400-normal.woff2 HTTP 200 font/woff2 wOF2 signature, nonexistent-b242g.woff2 + OFL-IBM-PLEX.txt HTTP 404"
+      );
+
       const forwarded = await devLogin(identity1, { "X-Forwarded-For": "127.0.0.1" });
       if (forwarded.status !== 403) {
         throw new Error(`dev-login with forwarded header expected 403, got ${forwarded.status} body=${forwarded.text.slice(0, 200)}`);
@@ -1450,6 +1502,51 @@ export async function run(ctx) {
         await assertComputedDisplay(page1, "#pov-hud", "none", "05 before shot");
         await assertComputedDisplay(page1, "#viewport-2d", "none", "05 before shot");
         await assertComputedDisplay(page1, "#nether-slice-wrap", "none", "05 before shot");
+        // B-242g: IBM Plex Sans JP must actually be loaded/applied before the
+        // 05 screenshot, not merely declared in fonts.css.
+        const ibmFontDiag = await page1.evaluate(async () => {
+          await document.fonts.ready;
+          const collect = () => {
+            const faces = Array.from(document.fonts).map((face) => ({
+              family: String(face.family || ""),
+              status: String(face.status || ""),
+              weight: String(face.weight || ""),
+              style: String(face.style || ""),
+            }));
+            const hasSansLoaded = faces.some(
+              (face) =>
+                face.family.replace(/^['"]|['"]$/g, "").trim().toLowerCase().includes("ibm plex sans jp") &&
+                face.status === "loaded"
+            );
+            return {
+              fontFamily: window.getComputedStyle(document.body).fontFamily || "",
+              hasSansLoaded,
+              faces: faces.slice(0, 24),
+              faceCount: faces.length,
+            };
+          };
+          let diag = collect();
+          const deadline = Date.now() + 10_000;
+          while (
+            !(diag.fontFamily.includes("IBM Plex Sans JP") && diag.hasSansLoaded) &&
+            Date.now() < deadline
+          ) {
+            await document.fonts.ready;
+            await new Promise((resolve) => setTimeout(resolve, 250));
+            diag = collect();
+          }
+          return diag;
+        });
+        const ibmFontPass =
+          ibmFontDiag.fontFamily.includes("IBM Plex Sans JP") && ibmFontDiag.hasSansLoaded;
+        ctx.note(
+          `05 ibm font check: computedFontFamily="${ibmFontDiag.fontFamily}" hasSansLoaded=${ibmFontDiag.hasSansLoaded} faceCount=${ibmFontDiag.faceCount} faces=${JSON.stringify(ibmFontDiag.faces).slice(0, 800)} pass=${ibmFontPass}`
+        );
+        if (!ibmFontPass) {
+          throw new Error(
+            `B-242g IBM Plex Sans JP not loaded/applied on /map: computedFontFamily="${ibmFontDiag.fontFamily}" hasSansLoaded=${ibmFontDiag.hasSansLoaded} faceCount=${ibmFontDiag.faceCount} faces=${JSON.stringify(ibmFontDiag.faces).slice(0, 800)}`
+          );
+        }
         const cut5a = await shot(page1, "05-web-map-3d-2d.png");
 
         // B-242f UIv2: 5 creative tabs + floating dock toggle (05d on jukebox tab).
