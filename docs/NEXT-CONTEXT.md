@@ -15,7 +15,10 @@
 
 ---
 
-## 1. いまの到達点（2026-12-13 結論）
+## 1. いまの到達点（2026-12-14 結論）
+
+- **プレイヤー戦闘モーション Mixamo モーキャプ刷新パイロット（`B-249a` CLOSED PASS・`main` 統合 `2453e7eb`・ユーザー承認済 → `B-249b` へ継続展開中）**:
+  - Blender 4.5.17 LTS CLI 決定性リターゲットパイプライン（`distribution/combat-studio/mocap-retarget/retarget_player_mocap.py`・左乗算・真ミラー・線形オイラー乖離 `<=1.60°`・全 0.5F 接地・ディスク書込後検証）で戦士主力 5 技（`warrior_basic_1/2/3`, `heavy_combo`, `cleave`）を刷新（Java ソース変更 0・非キーフレーム完全不変）。独立 `meta/muse-ember-1.1#max` 並列 3 体パトロール **3/3 PASS（`P0=0/P1=0`）**、`slot-2` 実機 OpenGL `combat-b241` **PASS（`fuguErrors=0`）**＆Before/After 同期 WebP 独立目視 Visual QA **PASS（`P0=0/P1=0`）**。ユーザー承認を受け、後続 **`B-249b`**（戦士残り主力戦闘 10 技および他職展開）へ継続移行（[計画](batches/B-249a-MOCAP-PLAYER-MOTIONS-PILOT.md) / [検証](audits/2026-12-13-B-249a-verification.md)）。
 
 - **Fugu Lounge 全 14 件基盤改修＆3D フグ人生ゲーム全領域 完全統合（`B-228a` ＋ `B-235`・`main` 統合 `3b4d91b6`・全 CLOSED PASS）**:
   - **`B-228a`（ラウンジ基盤改修・`fugu-lounge` / `fugu-companion-*`）**: SQLite WAL/`synchronous=FULL`・`LoungeClaimService` 満杯受取権保全・Write-Ahead エスクロー＆再起動復旧・`LoungeParticipationRegistry` クロスゲーム相互排他・家具クラフト/燃料/オフハンド保護・Companion 3 画面の世代/多重 close/画面切替再表示ガードを完了（実機 7 枚・2-Bot 検証済み）。
