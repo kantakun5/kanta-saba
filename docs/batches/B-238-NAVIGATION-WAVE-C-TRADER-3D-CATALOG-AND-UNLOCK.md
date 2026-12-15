@@ -1,101 +1,110 @@
-# B-238: 導線再編 Wave C — 初期スポーン街アンロック連動 × `/shop` 4 商人への全 3D 設備集約＆解放連動ハイブリッド購入導線
+# B-238: 導線再編 Wave C — 街の商人解放連動 × 4 商人最大 21 設備集約＆Core 原子的 1-TX 郵便購入基盤
 
-> **監査指摘を反映した修正版**: `C:\Users\12100f\Desktop\監査\B-238-NAVIGATION-WAVE-C-TRADER-3D-CATALOG-AND-UNLOCK.md`
+> **2026-12-14 V8 改訂（Dot V7 修正版取り込み＋独立パトロール 4 体［`Muse Ember 1.1 ×3`＋`SubQ Savant 1.4 ×1`］全 P0/P1/P2 指摘閉鎖版）**:
+> - 2026-12-14 ユーザー明示決定 **案 1-A** に基づき、`fugu-core.db` へ安全追加の **V15 マイグレーション（`MigrationRunner.java`＋`V15__b238_claim_intent_and_npc_encounter.sql`）** を解禁し、① 受取の投入前予定前後像と排他状態（`claim_attempt_intents`：`FIXED`/`START_GRANTED`/`CANCELLED_PRE_START`・`fugu-contracts` 非変更維持）、② NPC 同一遭遇 ID の初回結果（`trader_npc_encounter_results`）、③ 取引ログ冪等重複排除（`item_trade_log_dedup`）を単一 Core TX で成立させた。
+> - 2026-12-13〜14 ユーザー確定事項 **全 11 点**（かかし案 A・共有モジュール確認・パトロール編成 `Muse Ember 1.1 ×3＋SubQ Savant 1.4 ×1`・Core V15 案 1-A 含む）を全面維持。なお、事前合意および静的監査は **着工・試験・統合・一般販売・本番の自動承認ではない**。
 
-- **作成日**: 2026-12-12
-- **状態**: `計画`（ユーザーヒアリング全項目確定・実装未着手）
-- **ブランチ / Worktree**: `feat/b236-navigation-waves` / `[fugu-wt]/wt-b236-navigation-waves`（実装着手時は独立ブランチ `feat/b238-navigation-wave-c` 分離可）
-- **レーン ID**: `ses-b236-navigation-waves`
-- **本計画フェーズ対象**: `docs`（計画書作成のみ。`docs/STATUS.md`・`docs/NEXT-CONTEXT.md`・実装コード・本番・`pins.json` 未接触）
-- **実装フェーズ対象モジュール（予定）**:
-  - `fugu-core-api`（必要時のみ：3D 設備カタログ提供用軽量 SPI `PlaceableCatalogProvider` または既存サービス参照）
-  - `fugu-villager-bridge`（4 商人 `blocks` / `potion` / `food` / `weapons` への全 3D 設備ラインナップ集約・100% SINK 定価販売・値切り＆転売封鎖）
-  - `fugu-lounge`, `fugu-fishing`, `fugu-market`, `fugu-combat`（および合流後 `fugu-cooking`, `fugu-tv`：専用 UI 内購入ボタンの `TraderStateService#isUnlocked` 連動＆未解放時の街案内表示）
-  - `fugu-companion-client` / `fugu-companion-fabric`（未解放時の購入ボタンツールチップ／案内表示の文言対応が必要な箇所のみ最小更新）
-
----
-
-## 1. 状態・位置づけ
-
-導線再編 4 ウェーブの第 3 弾（Wave C）。
-これまで 3D 設置家具・アトリエ設備の購入導線は、「禁断の錬金炉＝薬屋リラ」「ラウンジ卓＝`/lounge`」「水槽・魚拓＝`/fish`」「壁掛け株価ボード＝`/kabu board buy`」「調理器具＝`/cook`」「テレビ＝`/tv`」とモジュールごとに完全に分散しており、プレイヤーが「このサーバーにどんな 3D 家具・設備があって、どこで買えるのか」を一望できなかった。
-
-ユーザー確定方針に基づき、**① 初期スポーンの街での現地アンロック対象は「9 商人（`/shop`）」のみに絞る（他機能は初期から遠隔 OK、街には無料の共用 3D 卓・共用 TV・案内所を設置）**、**② 全 3D 設置設備を世界観に沿って 4 人の商人（建築士トビ・薬屋リラ・食料品マロン・武器屋ガルド）の売場へ集約する**、**③ 街で該当商人に話しかけて解放した後は `/shop` でも各専用 UI 内の購入ボタンでも両方そのまま買える「解放連動ハイブリッド」にする** という統一空間・買い物導線を確立する。
-
-### 既存バッチとの前後・並列関係
-- `B-185`（料理 5 器具）、`B-234`（Fugu TV 3 サイズ）、`B-235`（3D フグ人生ゲーム卓）とは `SoftDep`（プラグイン有効時のみ動的商品登録）で疎結合に接続するため、本バッチが先でも後でもコンパイル依存ゼロで安全に合流できる。
-- `B-222` 経済・商人監査修正バッチと `fugu-villager-bridge` が重なる場合は、`fugu-coord.ps1 status` で順次実行する。
+- **作成日**: 2026-12-12（**2026-12-14 V8 改訂・パトロール 4 体全閉鎖版**）
+- **状態**: Gate 0 再提出待ち（C0 含むコード実装は未着手・保留。引き続き B-238 で Fugu TV は非販売）
+- **基線コミット併記**:
+  - 作業木 HEAD（提出時）: `6ca7d0e830030d94248a115d887f8e3206347a27`（コード変更 0 件・作業木差分は提出 2 文書のみ）
+  - 現 `main` HEAD（2026-12-14 V8 作成時点）: `a241d972f969632f58383b407791665952fa5243`（未同期。提出正本は作業木ファイル SHA-256 で固定）
+  - **着工直前ルール**: Gate 0 承認およびユーザー明示の着工指示取得後のみ C0 に着工する。Gate 1 前に `git rev-parse main` と `fugu-coord.ps1 status` を再照合して最新 `main` を同期し、変更範囲と本レーン登録（`fugu-core-paper,fugu-core-plugin,fugu-rewards-bridge` 追加、および稼働中 `B-250` との `fugu-fishing`/`fugu-core-plugin` 重複確認）を再確認してから着手する。承認前は現状読取だけに限定し、共有レーンの登録・変更は Gate 0 とユーザー明示着工の両方を確認した後にのみ行い、反映を再読する。案 1-A は設計上の変更範囲であり実行権限ではない。
+- **ブランチ / Worktree / レーン ID**: `feat/b238-navigation-wave-c` / `C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b238-navigation-wave-c` / `ses-b238-navigation-wave-c`
+- **技術設計正本（V8）**: [2026-12-13-B-238-design.md](../audits/2026-12-13-B-238-design.md)
+- **参照**: [Wave A 共通契約](B-236-NAVIGATION-WAVE-A-MENU-AND-KEYS.md) / [UI デザイン正本](../design/MINECRAFT-UI-DESIGN-SYSTEM.md) v2 / [VISUAL-CHECKS.md](../ops/VISUAL-CHECKS.md) / [USER-REAL-CLIENT-TEST-CHECKLIST.md](../ops/USER-REAL-CLIENT-TEST-CHECKLIST.md)
+- **対象モジュール（15 モジュール・許可ファイル一覧は設計書 V8 §9.2 と一対一同期・表外変更は追加承認必須）**:
+  - `fugu-core-api`（`TraderEquipmentService` 共通見積/注文 facade, `TrainingDummyLedgerService`, `PlayerdataSnapshotReader`, `WorldChunkSaveVerifier`, `ClaimProofJournalReader`, `ItemTradeLogService` 含む）, `fugu-core-paper`（`FuguCore`, `CoreOperationControlRegistry`, `OperationAuthorizationCore`, `EntitlementCore`, `DeliveryCore`, `TraderStateCore`, `ItemTradeLogCore`, **`MigrationRunner.java`＋`V15__b238_claim_intent_and_npc_encounter.sql`**, `PlayerdataBarrierSpikeTest` 安全 `@TempDir` 化含む）, `fugu-core-plugin`（`config.yml`, `CoreHubPanelProvider`, `PlayerdataPaths`, `PlayerdataNbtInspector`, `ClaimReceiptJournal`, `ClaimProofAnchorStore`, `ExternalRestoreLedgerStore`, `PaperWorldChunkSaveVerifier` 含む・`FuguCore-0.1.0-S3.jar` 再構築）, `fugu-rewards-bridge`（`MailboxClaimOrchestrator.java` の予約/完了/隔離境界統一）
+  - `fugu-villager-bridge`（`ShopCommand` `/shop sell` 非同期化・`TraderRestockService`・`EquipmentOrderStore` `view_epoch`/`option_arg`/`trader_sell_orders` 含む）, `fugu-minion-bridge`（`FuguMinionBridgePlugin`, `MinionStackRules`, `MinionBatchRunner`, `SellJournal` v2, `MinionTradeLog`, `OwnerBook`）
+  - 6 提供元: `fugu-lounge`（`config.yml` テンプレート新規既定 `true` 含む）, `fugu-potions`, `fugu-fishing`, `fugu-cooking`（`CookingCommand.java` は非変更）, `fugu-market`（サイズ＋銘柄 PDC 同一性固定・`auto`→`""` 正規化）, `fugu-combat`（**`build.gradle.kts` `sqlite.jdbc` 追加**・設置永続台帳 `TrainingDummyPlacementStore`＋バックフィル完了ゲート新設）
+  - `fugu-companion-client`, `fugu-companion-fabric`（**`FuguCompanionClient.java` 完全非接触・差分 0**）
+  - `distribution`（**`scripts/b238-ephemeral-verify.ps1` 新設**, `scripts/real-client-test.ps1` `-NoAutoOp` 非 OP 分離, `live-test/scenarios/b238-trader-3d-unlock-catalog.mjs`, 影響 2-Bot 18 シナリオ静的整合）
+  - **完全非接触**: `fugu-contracts`、本番サーバー（`26.2 - コピー`）、`pins.json`、本番 DB、`docs/STATUS.md`、`docs/NEXT-CONTEXT.md`、`FuguCompanionClient.java`、`CookingCommand.java`
 
 ---
 
-## 2. ゴール / 非ゴール
+## 1. ユーザー確定事項（2026-12-13〜14 全 11 点・ロック済み）
 
-### ゴール（ユーザー確定仕様）
-1. **4 商人（トビ・リラ・マロン・ガルド）への全 3D 設置設備ラインナップ集約**:
-   - `traders.yml` の実トレーダー ID と 100% 整合する以下の分担で、`/shop`（`TraderShopScreen` および 54 枠代替 GUI・`/shop search` 横断検索）に全 3D 設置設備を陳列する：
-
-   | 担当商人（`traders.yml` ID） | ジャンル | 陳列する 3D 設置家具・設備ラインナップ | 販売価格（現行正本値維持・100% SINK） |
-   |---|---|---|---|
-   | **建築士 トビ** (`blocks`) | 建材＆3Dインテリア総合 | ・3D ビリヤード台（3色）<br>・3D ダーツボード<br>・2×2 八角カードテーブル<br>・3×2 専用楕円ポーカーテーブル<br>・3×2 欧州ルーレットテーブル<br>・3×2 ブラックジャックテーブル<br>・3×2 フグ人生ゲーム卓（`B-235` 合流時）<br>・Fugu TV 3 サイズ（`1×1` / `3×2` / `4×3`・`B-234` 合流時）<br>・生きているガラス水槽 ＆ サイズ比例魚拓フレーム<br>・リアルタイム壁掛け株価ボード（`1×1` / `2×2` / `4×4` / `6×2` / `2×6`） | ・ビリヤード: `15,000 C`<br>・ダーツ: `5,000 C`<br>・カード卓: `8,000 C`<br>・ポーカー/ルーレット/BJ/人生ゲーム卓: 各 `20,000 C`<br>・TV: `5,000` / `15,000` / `30,000 C`<br>・水槽: `5,000 C` / 魚拓: `1,500 C`<br>・株価ボード: `fugu-market` 現行設定定価 |
-   | **薬屋 リラ** (`potion`) | 霊薬＆錬金工房 | ・2×2 専用 3D「禁断の錬金炉」（`B-199` 実装済・維持） | `5,000 C`（既存維持） |
-   | **食料品 マロン** (`food`) | 食材＆調理器具 | ・3D 鉄フライパン / 3D 檜まな板＆包丁台 / 3D レンガ石窯オーブン / 3D 喫茶・スイーツ台 / 3D 囲炉裏・燻製器（`B-185` 合流時自動出現） | フライパン `500 C` / まな板 `500 C` / 石窯 `800 C` / 喫茶台 `400 C` / 囲炉裏 `600 C` |
-   | **武器屋 ガルド** (`weapons`) | 武器＆訓練設備 | ・設置型 訓練かかし（`fugu-combat`） | `fugu-combat` 現行設定定価 |
-
-2. **「解放連動ハイブリッド」購入ルール**:
-   - 初期スポーンの街で該当商人 NPC（例：建築士トビ）を右クリックして `TraderStateService#unlockTrader` が完了したプレイヤーは、**① `/shop` のトビの購入棚** と **② 各専用 UI（`/lounge`・`/fish`・`/kabu`・`/cook`・`/tv`）内の既存購入ボタン** の **両方からいつでも直接購入できる**。
-   - 該当商人が **未解放** のプレイヤーが専用 UI 内の購入ボタンを押した場合（または購入タブを開いた場合）は、コインを引き落とさず **`「初期スポーンの街にいる『建築士 トビ』に話しかけると購入が解放されます！」`**（設定された街スポーン座標がある場合は座標案内付き）を通知する。
-3. **初期スポーン街の共用フリー設備運用サポート**:
-   - OP が初期スポーンの街に設置した共用 3D ラウンジ卓・共用 Fugu TV・設置 Jukebox は、商人を未解放の初参加プレイヤーでも **その場で右クリックして無料試遊・同時視聴できる** 状態を維持する（購入のみ商人解放連動、現地プレイは初期から全員開放）。
-
-### 非ゴール（今回やらないこと）
-- 9 商人以外の機能（ログイン報酬・Jobs・戦闘・ハント・レイド・ガチャ等）への現地ロック追加（ユーザー確定により 9 商人のみ現地解放）。
-- 10 人目の新規商人モデル作成（既存の建築士トビ `blocks` をインテリア総合商人に拡張することで世界観とコストを最適化する）。
-- 各 3D 設備の既存価格や個人設置上限数の変更（すべて現行バッチで確定済みの価格・上限値を 100% そのまま参照する）。
+| # | 確定項目 | 決定内容 |
+|---:|---|---|
+| 1 | 武器屋ガルド (`weapons`) 訓練かかし | **有料化＆ガルド解放必須・既定定価 `500 C`（`50,000 minor`・100% SINK・`dummy.price-coins` 連動）**。設置 **固定上限 2 体**（`MAX_DUMMIES_PER_PLAYER = 2`・設定による上限逸脱禁止・永続台帳 `training-dummies.db`＋非永続スタジオ個体除外済みの既存ワールド全走査バックフィル `COMPLETE` 必須）と購入時アクティブ所有上限 **案 A 確定**（設置＋手持ち＋Core `AVAILABLE` 郵便＋未終端注文の **`originKey` 重複排除和集合 `<= 2`**・回収時同一 `originKey` 保持・`PLACING`/`REMOVING` 未確認時は上限内と判定しない）を分離定義。OP/RCON 無料配布は `fugu.combat.admin` の `/combat admin dummy <player>` へ分離。 |
+| 2 | Core / 解放 / 認可サービス不在・異常時 | **Fail-Closed（購入停止）を既定**（閲覧・検索・共用 3D 卓無料プレイのみ維持）。テスト専用互換 `trader-unlock-gate.allow-when-service-absent`（`FuguVillagerBridge/config.yml`）は既定 `false`＋非本番 JVM フラグ `-Dfugu.test.allowAbsentTraderService=true` 併用必須。 |
+| 3 | 専用 UI 購入統合＋`/kabu` 第 5 タブ | 全既存専用 UI（`Lounge`/`Fishing`/`Cooking`/`Combat`）を共通購入＋商人解放へ統一し、**`MarketTerminalScreen`（`/kabu`）へ第 5 タブ「ボード」を新設**（MC UI v2 準拠・既存 4 タブ文言不変）。 |
+| 4 | 4 商人・候補最大 21 設備 | 建築士トビ最大 14 品（人生ゲーム卓含む）・薬屋リラ最大 1 品・食料品マロン最大 5 品・武器屋ガルド最大 1 品。全 21 SKU で数量 1・束 1 固定。Fugu TV（`B-234b`）は許可表外・非販売。 |
+| 5 | 保護・隔離境界 | 本番サーバー・`pins.json`・本番 DB・`docs/STATUS.md`・`docs/NEXT-CONTEXT.md`・`FuguCompanionClient.java`・`fugu-contracts`・`CookingCommand.java` は完全非接触。 |
+| 6 | 3D 設備の受取方式（単一出口） | **FuguCore 郵便（`/fugu claim`）1 経路へ統一＋購入前インベントリ満杯チェック維持**。予約 (`startClaimAsync`)・予定前後像の V15 Core 耐久固定 (`recordClaimIntentAsync`)・投入開始権取得 (`grantClaimStartAsync`)・未投入取消 (`cancelUnstartedAttemptAsync`)・完了 (`completeClaimAsync`＋`ClaimProofToken`)・隔離 (`quarantineClaimAsync`) の非同期別型化（`fugu-contracts` 非変更維持）、3 状態＋状態 A 異常隔離＋新規試行前既存 receipts 検査、配備外復元台帳 (`ExternalRestoreLedgerStore`)＋独立外部アンカー＋`restoreCheckpointId` 連続性、剪定実保存再確認 (`pruned_dat_sha256`)、1 tick 1 権利逐次パイプライン、全 3 入口統一を C0 必須前提とする。 |
+| 7 | 人生ゲーム卓 `config.yml` 移行 | **新規既定 `true`（`fugu-lounge/src/main/resources/config.yml` テンプレートおよび `LoungeConfig` 既定の双方を `true` 化しトビ 14 品／最大 21 品）、既存配置済み `config.yml` の `false` は無断上書きせず尊重（トビ 13 品／20 品）**。本番切替は `B-092` 別承認手動差分のみ。 |
+| 8 | 専用コマンド購入の確認手順 | **全専用購入コマンド（`/lounge buy`, `/kabu board buy`, `/combat dummy`）を 2 段階確認化**（Step 1 で耐久単回見積 `quoteId` 発行、Step 2 `confirm <quoteId>` で不変契約決済）。 |
+| 9 | 共有モジュール重複着工の事前確認 | **2026-12-13 ユーザー確認済み**（編集ファイル非重複・`FuguCompanionClient.java` 非接触）。※Gate 0 承認＋着工指示後にのみ着工。 |
+| 10 | 独立コードパトロール 2 段階ゼロ欠陥探索 | ユーザー指定の **Muse Ember 1.1 ×3＋SubQ Savant 1.4 ×1** 編成：第 1 段 **`meta/muse-ember-1.1#max` 3 体並列パトロール**完了・是正後、第 2 段として **`opencode-go/subq-savant-1.4-free#max`（SubQ Savant 1.4）単独 1 体（B-238 変更境界限定 Read-Only）** を **検出問題 0 件（`P0=0 / P1=0 / P2=0`）** になるまで反復探索・是正する。 |
+| 11 | Core DB スキーマ方針（2026-12-14 案 1-A 確定） | **`fugu-core.db` へ安全追加の V15 マイグレーション（`V15__b238_claim_intent_and_npc_encounter.sql`）を許可表へ追加**し、受取の投入前予定前後像・排他状態（`claim_attempt_intents`）、NPC 同一遭遇 ID 結果（`trader_npc_encounter_results`）、取引ログ冪等重複排除（`item_trade_log_dedup`）を Core 同一 TX で永続化する（既存 V1〜V14 破壊変更 0・旧 V14 JAR 起動は `MigrationRunner` のスキーマ版検査で構造的拒否）。 |
 
 ---
 
-## 3. ロックした判断（経済不変条件・アーキテクチャ・安全契約）
+## 2. ゴール・対象最大 21 SKU 正本（実ソース照合済み・数量 1 固定・株価ボード銘柄同一性固定）
 
-1. **経済破綻ゼロ契約（100% SINK 定価固定・値切り＆好感度割引除外・転売封鎖）**:
-   - 商人の通常商品にはティア割引（最大 8%）と AI 交渉割引（`TraderHaggleService`）が存在するが、**3D 設置設備アイテムを割引対象にすると「専用 UI の定価」と「`/shop` の割引価格」に二重価格が生じる**。
-   - そのため、3D 設置設備カテゴリの商品は **`fixed-sink-price: true`（ティア割引 0%・AI 値切り対象外・日次在庫制限なし、ただし個人設置上限や所持警告知は表示）** として扱い、`/shop` と各専用 UI の価格を 1 minor の誤差もなく完全一致させる。
-   - 購入代金は全額 `postSinkChargeAsync`（100% SINK・`item_trade_log` Oracle 非汚染）で処理し、購入した全 3D 設備アイテムは全 9 商人・ミニオン自動売却での買取を完全拒否する。
-2. **コンパイル非結合（`PotionSoftDep` パターンの横展開）**:
-   - `fugu-villager-bridge` から `fugu-lounge` / `fugu-fishing` / `fugu-market` / `fugu-combat` / `fugu-cooking` / `fugu-tv` への硬い Gradle 依存は作らず、`fugu-core-api` の軽量 SPI（または `PotionSoftDep` と同じサービスレジストリ経由の動的解決）で商品一覧・定価・`ItemStack` ファクトリを取得する。
-   - 逆方向（`fugu-lounge` 等 → 商人解放判定）も `fugu-core-api` 既存の `TraderStateService#isUnlocked(PlayerId, traderId)` のみを参照し、`TraderStateService` 未登録環境（単独モジュール単体テストや `FuguVillagerBridge` 無効時）では既存テストを壊さないよう設定フラグ（既定：サービス稼働時は厳密検査、サービス不在時はフォールバック許可）で安全に扱う。
-3. **満杯インベントリ＆Write-Ahead 配送保護（`B-222` 基準）**:
-   - `/shop` で 3D 設備を購入した際にインベントリに空きがない場合は購入前に拒否（または郵便 `Entitlement` 安全配送）し、アイテム消失や地面ドロップによる他人横取りをゼロにする。
+街の権威登録済み担当 NPC と対面会話して解放すると、同じ商品・同じ定価（`fugu_coin` / scale=2・100% SINK・割引 0%・価格上限 `1_000_000_000L minor` 共通判定・全品 `quantity=1, bundleAmount=1`）・同じ実アイテム契約で、`/shop` 棚（Companion／クラシック／検索）と各専用 UI・2 段階コマンドの双方から購入できる（詳細は設計書 V8 §2.1）。
 
----
-
-## 4. 手順 / レーン分割（並列非重複）
-
-1. **Wave C-0（薄い共通契約・必要な場合のみ `fugu-core-api`）**:
-   - 各 3D 設備プラグインが自分の販売可能設備（`itemId`, `assignedTraderId` [`blocks`/`potion`/`food`/`weapons`], `displayName`, `priceMinor`, `lore`, `createItemStack(Player)`）を公開する軽量 SPI `TraderEquipmentProvider` を `fugu-core-api` に定義する。
-2. **並列実装レーン**:
-   - **Lane C1（`fugu-villager-bridge` — 4 商人棚統合＆検索・定価 SINK 決済）**:
-     - `TraderCatalog` / `ShopCompanionBridge` / `ShopHubGui` / `TraderSearch` / `VillagerPurchaseService` に `TraderEquipmentProvider` 動的収集商品を統合。
-     - `/shop search テレビ` `/shop search ルーレット` `/shop search 水槽` `/shop search フライパン` 等で該当商人が即ヒットするようにし、ティア割引・AI 値切り除外ガードと単体テストを実装する。
-   - **Lane C2（`fugu-lounge`, `fugu-fishing`, `fugu-market`, `fugu-combat` — 専用 UI 購入の解放連動）**:
-     - 各プラグインの `TraderEquipmentProvider` 登録と、専用 UI / コマンド購入時の `TraderStateService#isUnlocked` 検査（トビ=`blocks`、ガルド=`weapons` 等）＆未解放時の日本語案内メッセージを実装する（`B-185` 料理＝`food`、`B-234` TV＝`blocks` も合流時に同じ 1 クラス実装で自動接続）。
+| 担当商人 (`traderId`) | 提供元 (`providerId`) | 最大 SKU | 正本ラインナップ＆実設定キー・既定定価・実素材/モデル | 個別公開条件・特記事項 |
+|---|---|---:|---|---|
+| **建築士 トビ** (`blocks`) | `fugu-lounge` | 6 + 1 | ビリヤード `15,000 C` (`DARK_OAK_SLAB`/`billiard_item`) / ダーツ `5,000 C` (`TARGET`/`dart_item`) / カード卓 `8,000 C` (`SPRUCE_SLAB`/`card_table_item`) / ポーカー (`CRIMSON_SLAB`)・ルーレット (`MANGROVE_SLAB`)・ブラックジャック (`WARPED_SLAB`) 各 `20,000 C` / **フグ人生ゲーム卓 `20,000 C`** (`POLISHED_BLACKSTONE_SLAB`/`lifegame_table_item`) | 正本 `prices.*-coins` / `LoungeConfig#priceMinor` / `fugu_lounge:place_item`。人生ゲーム卓は `lifegame.public-purchase-enabled=true` のみ公開（テンプレート＆コード既定 `true`・既存 `false` 尊重）。旧 `lounge_claims` `PURCHASE` 切替ゲート完了後のみ開放（`PICKUP` 100% 維持） |
+| **建築士 トビ** (`blocks`) | `fugu-fishing` | 2 | ガラス水槽キット `5,000 C` (`AQUARIUM` / `LIGHT_BLUE_STAINED_GLASS`) / 魚拓フレーム `1,500 C` (`GYOTAKU` / `ITEM_FRAME`) | 正本 `DisplayKitKind#priceCoins()` を 1 回だけ `×100`・ItemModel なし・`fugu_fishing:kit_kind`。餌・釣魚は非対象 |
+| **建築士 トビ** (`blocks`) | `fugu-market` | 5 | 壁掛け株価ボード 5 サイズ（`1×1` `1,000 C` / `2×2` `3,000 C` / `6×2` `8,000 C` / `2×6` `8,000 C` / `4×4` `10,000 C`、全 `GLOW_ITEM_FRAME`・ItemModel なし） | 正本 `board-price-*-coins` / `MarketSettings#boardPriceMinor` / **`fugumarket:board_item_size`＋`fugumarket:board_item_instrument`（選択銘柄・既定 `""` 自動巡回・`"auto"` 別名は `""` へ正規化・同サイズ異銘柄を別契約固定）**。株/FX 非対象 |
+| **薬屋 リラ** (`potion`) | `fugu-potions` | 1 | 2×2「禁断の錬金炉」（`alchemy_cauldron`・既定 `5,000 C`・`CAULDRON` / `fugu_potions:alchemy_furnace_item`） | 正本 `alchemy.furnace-shop-price` / `PotionCatalog#price`×100 / `fugu_potions:alchemy_cauldron=1`。旧 `shopKinds()` 分離・重複 0 |
+| **食料品 マロン** (`food`) | `fugu-cooking` | 5 | 鉄フライパン `500 C` (`IRON_SKILLET`) / 檜まな板＆包丁台 `500 C` (`CUTTING_BOARD`) / レンガ石窯オーブン `800 C` (`STONE_OVEN`) / 喫茶・スイーツ台 `400 C` (`CAFE_COUNTER`) / 囲炉裏・燻製器 `600 C` (`SMOKER_HEARTH`)（全 `PAPER`＋`fugu_cooking:<id>`） | 正本 `shop.*-coins` / `utensilPriceCoins`×100 / `fugu_cooking:utensil_id`。旧 `CookingSoftDep` 重複・旧 fail-open 全廃、マロン棚 27 件維持 |
+| **武器屋 ガルド** (`weapons`) | `fugu-combat` | 1 | 設置型 訓練かかし（`training_dummy`・既定 `500 C`・`ARMOR_STAND`・ItemModel なし） | 新設 `dummy.enabled=true && dummy.price-coins > 0` / `fugucombat:training_dummy_item=1`＋`dummy_origin_id`。固定上限 2 体・非永続スタジオ個体除外済みバックフィル `COMPLETE` 必須・回収時同一 `originKey` 保持・案 A 上限 2 体。旧 `GIVE_DUMMY` 0 課金拒否 |
+| **（許可表外・将来枠）** | `fugu-tv` (`B-234b`) | 0 | **B-238 では非登録・非販売** | 許可表 6 プラグイン外。`B-234b` 統合・独立検証・別途公開承認の 3 条件完了後のみ |
 
 ---
 
-## 5. 完了条件（品質ゲート＆証跡規律）
+## 3. V8 で構造的に閉じたコア技術契約（詳細は設計書 V8 §§3–8）
 
-1. **単体テスト＆ビルド完全通過**:
-   - 触った全モジュールの `./gradlew ... test --rerun-tasks --no-daemon` が 100% PASS。
-   - 単体テストで ① `/shop` 価格と各専用 UI 価格の完全一致（ティア 4・最大 haggle 状態でも 3D 設備が割引されないこと）、② 未解放時の購入拒否＆残高非減少、③ 解放後の `/shop`・専用 UI 双方での購入成功＆Oracle ログ非汚染、④ 購入した 3D 設備の商人売却拒否が証明されていること。
-2. **独立 Read-Only コードパトロール合格**:
-   - `docs/audits/YYYY-MM-DD-B-238-patrol.md` にて **`P0=0 / P1=0`**。
-3. **検証スロット 2-Bot ＆ 実クライアント検証 2 回連続 PASS**:
-   - 新規シナリオ `b238-trader-3d-unlock-catalog`（未解放プレイヤーが `/lounge` 購入試行→トビ案内で拒否 → 街のトビ NPC 右クリックで解放 → `/shop` トビ棚および `/lounge` 双方から 100% SINK 購入成功）**2 回連続 PASS**（`fuguVia=0`）。
-   - 実クライアント OpenGL で `TraderShopScreen`（建築士トビの 3D 設備陳列・`/shop search` 検索ヒット・未解放時の案内表示）を撮影し、`docs/audits/YYYY-MM-DD-B-238-evidence-shots/` 保存＆Visual QA `P0=0 / P1=0`。
+1. **Core 共通郵便受取の単一証明境界（V15 `claim_attempt_intents`＋非同期 6 別型 API・`fugu-contracts` 非変更維持）**:
+   - 予約 (`startClaimAsync`＋`ClaimReservationToken`［TTL 60 秒・単回束縛］)・予定固定 (`recordClaimIntentAsync`)・投入開始権取得 (`grantClaimStartAsync`: `FIXED -> START_GRANTED`)・未投入中断取消 (`cancelUnstartedAttemptAsync`: `FIXED -> CANCELLED_PRE_START` 1 行 CAS＋未投入 `claim_attempts` 行の同一 TX 物理削除、`fugu-contracts` `ClaimStatus` 非変更維持)・完了 (`completeClaimAsync`＋`ClaimProofToken`)・最終証明なし隔離 (`quarantineClaimAsync`・終端ガード付き) を完全別型化し、旧真偽値 `claim(ClaimRequest)` に加え**同期 `startClaim`/`completeClaim` も例外送出で全面閉鎖**。取消は初回の在庫/PDC 変更前（`FIXED`）に限り、開始権取得後・結果不明・変更開始後・クラッシュ再開時は取消・権利再開放をせず隔離する。
+   - 投入前に仮想コピー在庫（副作用 0）で決めた予定前後像（`expectedSlotDeltas`, `expectedSlotDeltasSha256`）と `restoreCheckpointId`・`datasetFingerprintSha256` を非同期 Core TX で V15 表 **`claim_attempt_intents`** へ先行耐久固定（メインスレッド同期 SQLite 待機 0）。`startClaimAsync` 呼出時にライブ `fugu:claim_receipts` の `entitlementId`/`attemptId` 集合および手持ち現物 PDC `fugu:claim_attempt_id` 集合（剪定済み現物の DB 単独巻戻し検出用・各上限 256 件）を渡し、Core TX 内で新規予約行 INSERT 前に ① 復元整合（`currentCoreOperationsCount >= minCoreOperationsCount` 含む）、② ECO-C10 既存隔離/未取消 `intent` 不在、③ ライブ `fugu:claim_receipts` に同一 `entitlementId` 不在、④ 全 `attemptId` 既知を原子検証し（違反時は予約せず即 `PARTIAL_RESTORE_SUSPECTED` / `QUARANTINED_ENTITLEMENT` 拒否）、部分復元や隔離再受取による二重配置を防ぐ。
+   - `fugu:claim_receipts` のタプル `{a,e,o,p,h,bg,eg,bc,d,m,sdh}` で `sdh` は **`expectedSlotDeltasSha256`**（保存前決定値・自己参照 0）と固定し、ライブ側・`.dat` 側で同一の `CanonicalSlotFingerprint` 正準符号化を照合。
+   - 再開は **状態 A（原本あり正常） / 状態 A 異常（原本あり・読取不能/世代巻戻り/データ組不一致 → `quarantineClaimAsync`） / 状態 B（原本未保全・`intent_phase=START_GRANTED`・初回世代 `expectedSaveGen` かつ事前固定予定前後像＆4 条件＆来歴一致） / 状態 C（それ以外 → `quarantineClaimAsync`・再付与全面禁止）** で全空間を排他網羅。剪定は `.dat` 再読戻し（`pruned_dat_sha256`）＋`restoreCheckpointId`・データ組連続性確認後にのみ `PRUNED`。配備外の追記専用台帳（**`ExternalRestoreLedgerStore`**・`claim-proofs.external-ledger-path`）で復元世代と同一断面資産組を独立確認できない場合は受取・確定・剪定・受取リンクを OFF とする。
+2. **Core 主導制御権・権限分離・実ソース一致 6 契約・2 軸独立照会**:
+   - `fugu-core-api` の `OperationAuthorizationService.registerPrincipal(Object)`（`FuguCorePlugin` 実装・`StackWalker` 呼出元クラスローダ検証・`MAINTENANCE` 早期 return 前に `ControlPlaneService`/`OperationService` 含む計 6 サービスを前倒し登録・内部登録 `coreClaimPrincipal` 含む）でマーカー型 **`PrincipalHandle`**（`IdentityHashMap` 参照等価・`disable` 時即失効）を発行し、接続エポック正本 (`currentConnectionEpoch`)・NPC 同期 (`syncNpcAuthority`)・提供元失効 (`invalidateProvider`)・共通見積/注文 (`TraderEquipmentService`)・かかし設置台帳 (`TrainingDummyLedgerService`)・かかし郵便監査 (`MailboxItemPayloadVerifier.inspectAvailableDummyOriginsAsync`) をすべて `fugu-core-api` 経由へ統一（他モジュール間の直接依存 0）。停止スイッチ `equipment-shop.purchases-enabled` は `FuguCore/config.yml` が正本。
+   - `CHARGE_NEW_PURCHASE` / `ABORT_EXISTING_CONTRACT` / `LEGACY_MIGRATION_ENTITLEMENT` を完全分離し、6 契約のハッシュ式を実ソースへ完全固定（新規 2 契約は `CanonicalJson`、既存 legacy 4 契約は `CurrencyCore.java:287–296,323–334` 実式）、脚種別も `CurrencyCore.java:591–613` 実値（`applySourceRewardLegs` のプレイヤー脚も `leg_kind="SINK"`）へ一致。
+   - 軸 2 は単一正常条件より矛盾・隔離を優先評価し、2 ストア間の観測世代ずれは `DELIVERY_LOOKUP_UNAVAILABLE` として再照合。決済確定告知（`COMPLETED`＋ID 3 点）と受取リンク（`UNCLAIMED_AVAILABLE` のみ）を分離。`OperationService`/`TraderStateService` 新規メソッドは `default` 化して表外テスト偽物を非破壊維持。
+3. **NPC 同一遭遇 ID の Core 同一 TX 永続化（V15 `trader_npc_encounter_results`）＆`/shop` 一括非同期化**:
+   - `TraderStateCore.unlockTraderAsync` が単一 Core TX 内で `trader_player_unlock` 更新と V15 表 **`trader_npc_encounter_results`**（PK `encounter_id`・指紋・結果 `NEWLY_UNLOCKED`/`ALREADY_UNLOCKED`/`REJECTED_STALE_PRECONDITION`）追記を原子実行。
+   - 応答喪失時は `findEncounterResultAsync(encounterId, expectedFingerprint)` で同一遭遇 ID の耐久結果のみ照会し、未確定・到達不能時は `equipment-orders.db` の `trader_npc_encounters`（PK `encounter_id`）を **`audit_state='CORE_UNKNOWN'`, `unlock_outcome=NULL`** のまま保持（既存解放からの推定禁止・再遭遇による初回行上書き禁止）。
+4. **全 5 ワイヤ両端厳密版合意・売却全経路の同一操作実保存証明・旧移行保全**:
+   - 全 5 チャネルの S2C ルート直下 **`equipmentContractVersion == 2`**（厳密一致・未知将来版を v2 と等価にしない）＋対象要素内非空 `quoteId` でのみ購入 UI 有効化。`EquipmentRejectReason` を両端独立ファイルとして §9.2 へ固定。`equipment_quotes`/`equipment_orders` に `view_epoch` 列を保持し、Phase E は `MANUAL_REVIEW` を絶対に自動取得・上書きしない。
+   - **`TraderSellService`** 全 3 入口へ `trader_sell_orders`（`PREPARING`→抜取＆`PlayerdataSnapshotReader` 経由 `.dat` 実保存証明 `REMOVED_SAVED_PROVEN`［`saved_dat_sha256` 64 文字非 NULL 制約］→`postSourceRewardAsync`→`PAID_COMPLETED`＋再起動復旧）を導入し、ライブ抜取のみでの初回支払・再送を禁止。Core 未送出の確定同期エラー時は同期原スロット復帰＋`PREPARING` 削除のみ、Core 送出後の失敗・不明時のみ `TraderSellSourceContract` 正規墓石 `ABORTED_FENCED` 証明後に地面ドロップ禁止・オフライン郵便／オンライン `.dat` 保存証明付きの **`returnOrMailVerifiedAsync`** 成功確認後にのみ `ABORTED_FENCED` 終端（復元/返却失敗・矛盾・照会不能は `MANUAL_REVIEW` 永続隔離）。
+   - **`MinionBatchRunner`**＋`SellJournal` v2（`save_proof_id` 欄新設・既存 v1 未終端は自動隔離）＋`WorldChunkSaveVerifier`（チャンクロード確認＋ディスク `.mca` 読戻し実保存証明）＋`ItemTradeLogService.recordDurableAsync`（V15 `item_trade_log_dedup(op_id, entry_index, entry_fingerprint_sha256)` 変更行数条件付き冪等 INSERT・失敗時 `false` 返却）＋`MinionTradeLog`（`CompletableFuture<Boolean>`）＋`OwnerBook`（日次跨ぎ耐性 `trade-logged-ops.txt`＋v1 互換）で、実保存証明・Core 確定・TradeLog・OwnerBook の全点一致後にのみ終端削除（一時 I/O 失敗は `PAID_PENDING_CLEANUP` 保持で再起動再試行、不一致・指紋矛盾・証明欠落は `QUARANTINED`）。
+   - 旧 `FuguLounge` は自動新規郵便作成を全面禁止し、管理移行コマンドへ `--evidence-id <id>` を必須化、隔離行は旧表へ未定義値を書かず別表 `lounge_claims_legacy_quarantine` へ保全。
 
 ---
 
-## 6. 実装チャットへの依頼文（着手用テンプレート）
+## 4. 実装 Wave 構成（C0 → C1 → C2 → C3 → C4）
 
-```text
-最新の AGENTS.md・docs/NEXT-CONTEXT.md・docs/batches/B-238-NAVIGATION-WAVE-C-TRADER-3D-CATALOG-AND-UNLOCK.md を読み、fugu-coord.ps1 status と check-main-clean を確認したうえで、専用 worktree 上で B-238（導線再編 Wave C：TraderEquipmentProvider SPI による建築士トビ・薬屋リラ・食料品マロン・武器屋ガルドへの全3D設置設備集約、100% SINK 定価固定＆値切り/転売封鎖、および TraderStateService#isUnlocked 連動ハイブリッド購入導線）を実装し、単体テスト全PASS・独立パトロール・2-Bot＆実クライアント検証2回連続PASSまで完了させてください。本番環境・pins.json・docs/STATUS.md・docs/NEXT-CONTEXT.md には触れないでください。
-```
+| Wave | 対象モジュール | 主な作業内容 |
+|---|---|---|
+| **Wave C0** | `fugu-core-api`, `fugu-core-paper`, `fugu-core-plugin`, `fugu-rewards-bridge` | V15 マイグレーション（`MigrationRunner.java`＋`V15__b238_claim_intent_and_npc_encounter.sql`）、`TraderEquipmentProvider`/`Service`（共通見積/注文 facade＋かかし未終端照会含む）・`TrainingDummyLedgerService`・`EquipmentRejectReason`・`MailboxItemPayloadVerifier`、`CoreOperationControlRegistry` (`PrincipalHandle`・`FuguCore/config.yml`)・`OperationAuthorizationService`・`OperationContractHashes`（実式 6 契約）・`OperationService`（1-TX・墓石・移行・非待機 2 軸照会）、`DeliveryService`/`DeliveryCore`（予約/予定固定/完了/隔離/未投入取消の別型化・旧 `claim` 閉鎖）・`MailboxClaimRunner`（1 tick 1 権利・`CanonicalSlotFingerprint`・状態 A/A異常/B/C・外部アンカー＋`restoreCheckpointId`・剪定実保存確認）・`CoreHubPanelProvider`・`MailboxClaimOrchestrator` 統一、`TraderStateCore`（`unlockTraderAsync`・`findEncounterResultAsync`・V15 同一 TX）、`PlayerdataBarrierSpikeTest` 安全 `@TempDir` 化（`FuguCore-0.1.0-S3.jar` 再構築） |
+| **Wave C1a** | `fugu-villager-bridge` | `EquipmentOrderStore`（`view_epoch`・`option_arg`・`trader_npc_encounters` PK `encounter_id`・`trader_sell_orders`・NPC レジストリ・管理解放監査）、`EquipmentOrderCoordinator`（Phase A–E・`MANUAL_REVIEW` 除外）、`TraderEquipmentRegistry`、`ShopCommand` `/shop sell` 非同期化、`ShopWireCodec` v2 厳密合意、厳密旧位置拒否、`TraderSellService`（共通保護＋`trader_sell_orders` 実保存証明＋墓石限定 `returnOrMail`） |
+| **Wave C1b** | `fugu-minion-bridge` | `FuguMinionBridgePlugin`（`PrincipalHandle` 登録）＋`MinionStackRules` (`EquipmentProtectionPolicy` 統合)＋`SellJournal` v2（`save_proof_id` 欄含む）＋`MinionTradeLog` (`CompletableFuture<Boolean>`)＋`OwnerBook`（`opId` 冪等記録）＋`MinionBatchRunner`（実保存証明×Core×TradeLog×OwnerBook 全点一致終端＆墓石） |
+| **Wave C2a** | `fugu-lounge`, `fugu-potions` | `LoungeEquipmentProvider`（7 卓実正本・`config.yml` テンプレート＆既定 `true`/既存 `false` 尊重・旧 `PURCHASE` 切替ゲート＆別表隔離＆`--evidence-id` 明示コマンド移行＆`PICKUP` 維持・2 段階 `/lounge buy`＆`LoungeMenuGui`）、`PotionEquipmentProvider`（`fugu_potions:alchemy_furnace_item`・旧 `shopKinds()` 分離） |
+| **Wave C2b** | `fugu-fishing`, `fugu-cooking` | `FishingEquipmentProvider`（`AQUARIUM`/`GYOTAKU`・旧 `BUY_ITEM` 設備直指定拒否・餌維持）、`CookingEquipmentProvider`（5 器具実正本・旧 `SHOP_BUY` 設備直指定拒否・旧分岐全廃・マロン 27 件維持・`CookingCommand.java` 非変更） |
+| **Wave C2c** | `fugu-market`, `fugu-combat` | `MarketEquipmentProvider`（5 サイズ＋銘柄 PDC 同一性固定・`auto`→`""` 正規化・旧インメモリ未決撤去・2 段階 `/kabu board buy`＆`BUY_BOARD`）、`CombatEquipmentProvider`（**`build.gradle.kts` `sqlite.jdbc` 追加**・新設 `dummy.*`・固定上限 2 体・`TrainingDummyPlacementStore`＋スタジオ個体除外バックフィル完了ゲート・回収時同一 `originKey` 保持・保存境界分離・案 A 上限・2 段階 `/combat dummy`・`/combat admin dummy`・旧 `GIVE_DUMMY` 0 課金遮断） |
+| **Wave C3** | `fugu-companion-client`, `fugu-companion-fabric` | 全 5 チャネル（ルート直下 `equipmentContractVersion == 2` 厳密一致＋要素内 `quoteId`・`EquipmentRejectReason` 独立型・`Combat FCI1 v2`・`Market` 第 5 タブ「ボード」銘柄選択）両端同期＆双方向旧新ガード、ClientBot `Trader3dCatalogUiBotScenario`＋`FuguClientBotMod.java` 明示登録、影響 ClientBot 9 ファイル整合（**`FuguCompanionClient.java` 差分 0**） |
+| **Wave C4** | `distribution` | **`scripts/b238-ephemeral-verify.ps1` 新設**（起動直前プリフライト・固定ポート共通排他ロック・補助待受閉域確認・全断面復元・Paper 実ロード突合）、`scripts/real-client-test.ps1` `-NoAutoOp` 非 OP 分離、`b238-trader-3d-unlock-catalog.mjs`、影響 2-Bot 18 シナリオ静的整合、隔離検証・2 段階パトロール・Visual QA |
+
+---
+
+## 5. 5 段階ゲート・検証・統合・公開基準（各段階の厳格分離）
+
+| ゲート | 合格の最小条件（未達時は次段階へ進まない） |
+|---|---|
+| **Gate 0: 設計承認** | 独立パトロール 4 体 `P0=0 / P1=0 / P2=0` 確認＋Dot 独立監査による本計画書 V8＋技術設計書 V8 の確認、およびユーザー明示の着工指示。**承認前の C0 着工禁止**。 |
+| **Gate 1: 基線再確認＆C0 基盤完了** | 着工前に最新 `main` 同期・変更範囲＆レーン登録を再確認したうえで、`fugu-core-api` / `fugu-core-paper` / `fugu-core-plugin` / `fugu-rewards-bridge` 全単体テスト（`--rerun-tasks`、V15 マイグレーション回帰＆旧 V14 互換拒否テスト・既存共通郵便テスト 10 クラス［`PlayerdataBarrierSpikeTest` 安全 `@TempDir` 化済み］・環境依存 2 メソッドの代替 `@TempDir` 独立証明テスト・新設 Core 主導制御/権限分離/実式 6 契約/2 軸照会/予約・予定固定・完了・隔離・未投入取消/`CanonicalSlotFingerprint`/独立外部アンカー・`restoreCheckpointId`/剪定実保存確認/NPC 同一遭遇 ID V15 テスト）100% PASS（除外あり結果を全件 PASS と表記しない）、`FuguCore-0.1.0-S3.jar` ビルド成功。 V15 の 3 表（`claim_attempt_intents`, `trader_npc_encounter_results`, `item_trade_log_dedup`）と履歴は同じ原子コミット、コミット成否不明や部分適用は受付停止。統合先のマイグレーション番号・履歴・名前衝突を着工前と統合前に読取照合する。 |
+| **Gate 2: C1〜C4 実装＆単体** | 最新 `main` 同期済みブランチで全 14 Java モジュール `--rerun-tasks` 単体テスト PASS、影響 ClientBot 9 ファイル含む `compileClientBotJava` 成功、影響 2-Bot 18 シナリオ構文整合（`node --check`）、`b238-ephemeral-verify.ps1` / `real-client-test.ps1` PowerShell 構文エラー 0、全 JAR 再構築、`FuguCompanion` JAR `BOT_HITS=0 / JIJ_BOT_HITS=0`、`FuguCompanionClient.java` 差分 0、`fugu-contracts` 差分 0、`CookingCommand.java` 差分 0、許可ファイル表（設計書 V8 §9.2）外の変更 0。 |
+| **Gate 3: 専用隔離試験＆独立審査（別承認段階）** | ① **`meta/muse-ember-1.1#max` 3 体並列独立 Read-Only コードパトロール**完了・是正後、さらに **`opencode-go/subq-savant-1.4-free#max`（SubQ Savant 1.4）単独 1 体（B-238 変更境界限定）を検出問題 0 件（`P0=0 / P1=0 / P2=0`）に達するまで反復探索・是正**（全ラウンド記録を `docs/audits/2026-12-13-B-238-patrol.md` へ保存）。② **共有枠 (`slot-1/2/3`) での直接破壊実行および `-Target` 省略直叩きを禁止し、専用隔離ラッパー `b238-ephemeral-verify.ps1`（起動直前プリフライト＋固定ポート共通排他＋補助待受閉域確認合格必須）のみ**で 2-Bot `b238-trader-3d-unlock-catalog` **2 回連続 PASS**（`fuguViaCount=0`・両回未解放初期状態・Run 間全 11 資産群同一断面復元＆読戻 SHA-256 一致・起動ごと実 Target/配備 SHA/実ロード元突合）＋代表重要回帰 4 本（`trader-progression.mjs` マロン 27 件、`b235-lounge-lifegame.mjs`、`b166-market-boards.mjs`、`combat-reborn-p1.mjs`）実機 PASS（**棚卸し全 27 ファイルのうち残り 23 本は静的整合・コンパイル／構文確認済み［実機未実行］**と分離明記）。③ 同ラッパー＋`-NoAutoOp -RequireCompanion`＋`gui-client` 排他で実クライアント OpenGL `b238-trader-ui` **2 回連続 PASS**（`fuguErrors=0`・非 OP `isOpBefore=false && isOpAfter=false`・`ops.json` に bot エントリ不在・管理準備/掃除は RCON のみ・全資産復元 SHA-256 一致）。④ 独立マルチモーダル Visual QA（`harness_bus_call_agy` `gemini-4-neon-xhigh`・`docs/audits/2026-12-13-B-238-visual-qa.md`）全証拠ショット **`P0=0 / P1=0`**（外観確認であり保存証明の代替にしない）。終了時は隔離基線を破棄する。 |
+| **Gate 4: 統合許可＆別枠本番公開（別承認段階）** | Gate 3 全合格・現行 `main` 再照合・統合許可確認・`merge` リース確保・`check-main-clean` 確認後に `main` 統合 → 計画書 `CLOSED` 化。**`CLOSED` だけで本番配備・一般販売開始・既存 `lifegame.public-purchase-enabled: false` の本番切替は行わない**（ユーザー本人の実クライアント目視確認および別会話/明示 OK の `B-092` 手順後のみ。V15 適用後の旧 V14 JAR 起動は `MigrationRunner` により構造的に拒否される）。 V15 に触れた運用状態の V14 への切戻しはこの計画の対象外・OFF。停止と証拠保全のみとし、旧版復元を別途承認せず行わない。 |
+
+### 必須証拠項目（設計書 V8 §10.3 構造化スキーマ準拠）
+- 注文系ケース全行: `(runId, serverBootId, gitHead, targetDir, preflightPassed, stagedJarSha256s, loadedPluginsVerified, initialUnlockState, restoreSha256Match, fuguViaCount, caseId, playerUuid, isOpBefore, isOpAfter, traderId, skuKey, optionArg, quoteId, orderId, coreOperationId, entitlementId, claimAttemptId, savedDatSha256, prunedDatSha256, ledgerStatus, deliveryProofStatus, beforeBalance, afterBalance, claimedItemVerified, outcomeCode, pass)`。
+- 拒否・保留系ケース厳密 5 分類: `UNACCEPTED_REJECTED` / `EXISTING_ORDER_REJECTED` / `ACCEPTED_THEN_FENCED` / `AWAITING_CONFIRM`（追認・剪定進行中: `FULFILLED_AWAITING_JOURNAL_CONFIRM`） / `HELD_RECONCILING_OR_QUARANTINED`（`RECONCILING`・`QUARANTINED`・`MANUAL_REVIEW`・`LOOKUP_UNAVAILABLE`・`FULFILLED_UNPROVEN_ANOMALY`：自動終端・上書き 0 件）。
+- 検証対象網羅: (1) 4 商人最大 21 SKU 実正本（株価ボードサイズ＋銘柄 PDC 同一性・`auto`→`""` 正規化・同サイズ異銘柄別契約、Tier4＋値切り割引 0、錬金炉/料理重複 0、マロン 27 件維持）、(2) 全 5 ワイヤ両端統一（ルート直下 `equipmentContractVersion == 2` 厳密一致＋要素内 `quoteId`・`Combat FCI1 v2`・独立 `EquipmentRejectReason`）・厳密旧位置拒否・かかし固定上限 2 体＆スタジオ除外バックフィル完了ゲート＆回収時同一 `originKey` 保持＆保存境界分離、(3) V15 `claim_attempt_intents`＋予約/完了/隔離/未投入取消の別型化・`CanonicalSlotFingerprint`・`sdh = expectedSlotDeltasSha256`・状態 A/A異常/B/C・外部アンカー＋`restoreCheckpointId`・剪定実保存確認・`PrincipalHandle`・実式 6 契約・2 軸照会、(4) V15 `trader_npc_encounter_results` 同一 Core TX 永続化＆`findEncounterResultAsync` 回復（未確定 `CORE_UNKNOWN`/NULL・既存解放から推定禁止）・`/shop sell` 非同期化、(5) 実 PDC 保護・`TraderSellService` `trader_sell_orders` 実保存証明＆墓石限定 `returnOrMail`（未送出同期エラー時は原スロット復帰のみ）・ミニオン `SellJournal` v2 実保存証明×Core×`MinionTradeLog`×`OwnerBook` 全点一致終端、(6) 旧 `FuguLounge` 自動郵便禁止＆別表隔離＆`--evidence-id` 明示移行・旧 `FuguMarket` 全件走査・V15 適用後の旧 V14 JAR 構造的拒否、(7) 実クライアント証拠ショット 6 カット以上（`docs/audits/2026-12-13-B-238-evidence-shots/`）。
