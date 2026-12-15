@@ -1,6 +1,6 @@
 # NEXT-CONTEXT — いまの状態・やらないこと（2026-12-13）
 
-更新: 2026-12-14  
+更新: 2026-12-15
 役割: **このファイルだけ 1 回読めば、いまの状態と「触らないこと」が全部わかる** 引き継ぎサマリー。詳細設計・履歴は各計画書と [STATUS.md](STATUS.md) へ。
 
 ---
@@ -15,7 +15,12 @@
 
 ---
 
-## 1. いまの到達点（2026-12-14 結論）
+## 1. いまの到達点（2026-12-15 結論）
+
+- **B-248 ガチャ券確定天井 5 経路＋本体上振れ天井 50 連化＋Companion UI・B-222 既知欠陥是正（CLOSED PASS・`main` 統合 `ce52c251`）**:
+  - `fugu-gacha` / `fugu-enchant-bridge` / `fugu-mob-bridge` / `fugu-rpg` / `fugu-companion-client` / `fugu-companion-fabric` / `distribution` に、宝箱10 / シルク10 / 釣り12〜50 / イカれモブ10 / スロット35 の 5 経路天井、本体 50 回目確定（`config-schema-version:2` 移行）、Companion 4 組互換・狭幅 `360×226`、`B222-D011` / `B222-D014` 是正を実装。
+  - 検証: Gate3 `runId=20261215T165231-slot-2-04e017d3` が `VERIFIED_PENDING_MERGE` で全 inner step exit 0、再起動既存 PENDING_DELIVERY 保持、09 相関 exact、完全復元一致。単体 1,446 PASS、独立パトロール 4 体 PASS、Visual QA 2 連 PASS（`P0=0 / P1=0 / P2=0`）、JAR 汚染 `BOT_HITS=0` / `JIJ_BOT_HITS=0`。
+  - **本番 `26.2 - コピー` は未反映**のため B-222 欠陥閉鎖件数には算入せず `DEFECT_OPEN_PENDING_PRODUCTION`。`B-224` / `B-227` の残存項目は別バッチ担当として分離記録を維持。ユーザー実クライアント最終手触り確認は残課題（[計画](batches/B-248-GACHA-TICKET-PITY-AND-HARDENING.md) / [Visual QA](audits/2026-12-13-B-248-visual-qa.md) / [統合記録](audits/2026-12-15-B-248-main-integration.md) / [検証来歴](audits/2026-12-13-B-248-verification-provenance.json)）。
 
 - **協力ハント第 5 ボス「灰燼の覇王・アシュヴァルド」V3.42 全面刷新（`B-209` CLOSED PASS・`main` 統合 `0e86eb3b`）**:
   - 純 Java glTF 2.0 (`.glb`) 4 ボーン CPU スキニング基盤（`dev.fugu.companion.client.gltf.*` / `ashvald_elden.glb` 15 クリップ・6 ソケット）・全 10 技（既存 6 技＋V3.41 新 4 技 `ASH_VERTICAL_CLEAVE` / `STOMP_THRUST` / `INFERNO_WHIRLWIND` / `CROSS_REND`）・V3.42 覚醒両手突き上げ＆腰高統一・B-241 ジャスト回避／見切り連携の体勢崩し（`STAGGER_KNEEL`, 3.0s, 1.5x）・地形破壊 VFX・灰燼の暗黒空＆霧を実装。
