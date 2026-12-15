@@ -647,6 +647,45 @@ class Stage2AnchorWiringTest {
         assertEquals(players2.observedGen(), pEvidence.targetObservedGen());
     }
 
+    @Test
+    void liteWorldRegionAbsentUnderExistingFolderIsReadableEmpty() throws Exception {
+        // Fresh Paper world: the world (dimension) folder exists but Paper
+        // has not saved spawn chunks yet, so no region directory exists.
+        // Zero .mca files is a readable empty area, not FILE_ABSENT.
+        Path freshWorld = tempDir.resolve("world-fresh-no-region");
+        Files.createDirectories(freshWorld);
+        var absentRegion = FuguBlocksPlugin.inspectWorldRegionLite(freshWorld);
+        assertEquals(StartupClassifier.AreaAvailability.READABLE, absentRegion.availability());
+        assertTrue(absentRegion.anomalies().isEmpty(), absentRegion.anomalies().toString());
+        assertEquals(Sha256.hexOfUtf8("world-region|"), absentRegion.digestSha256());
+        assertEquals(FuguBlocksPlugin.observedGenFromDigest(absentRegion.digestSha256()),
+                absentRegion.observedGen());
+
+        // Identical to an existing empty region directory (content/path
+        // independent): same empty digest and same observed generation.
+        Path emptyWorld = tempDir.resolve("world-empty-region");
+        Files.createDirectories(emptyWorld.resolve("region"));
+        var emptyRegion = FuguBlocksPlugin.inspectWorldRegionLite(emptyWorld);
+        assertEquals(StartupClassifier.AreaAvailability.READABLE, emptyRegion.availability());
+        assertTrue(emptyRegion.anomalies().isEmpty(), emptyRegion.anomalies().toString());
+        assertEquals(emptyRegion.digestSha256(), absentRegion.digestSha256(),
+                "absent region in a fresh world must digest like an empty region directory");
+        assertEquals(emptyRegion.observedGen(), absentRegion.observedGen());
+
+        // A missing/null world folder is still FILE_ABSENT, and a region
+        // path that exists as a file is UNREADABLE_UNKNOWN (not empty).
+        assertEquals(StartupClassifier.AreaAvailability.FILE_ABSENT,
+                FuguBlocksPlugin.inspectWorldRegionLite(null).availability());
+        assertEquals(StartupClassifier.AreaAvailability.FILE_ABSENT,
+                FuguBlocksPlugin.inspectWorldRegionLite(tempDir.resolve("world-missing")).availability());
+        Path fileWorld = tempDir.resolve("world-region-file");
+        Files.createDirectories(fileWorld);
+        Files.write(fileWorld.resolve("region"), new byte[] {1});
+        var fileRegion = FuguBlocksPlugin.inspectWorldRegionLite(fileWorld);
+        assertEquals(StartupClassifier.AreaAvailability.UNREADABLE_UNKNOWN, fileRegion.availability());
+        assertFalse(fileRegion.anomalies().isEmpty());
+    }
+
     /**
      * P2-6 (Round 3): the N-9 content digest must be a full streaming
      * SHA-256. A 200 KiB {@code .mca} with a single byte flipped at

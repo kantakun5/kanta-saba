@@ -8,6 +8,7 @@ import dev.fugu.blocks.anchor.DelegatingExternalEvidenceReader;
 import dev.fugu.blocks.anchor.ExternalEvidenceReader;
 import dev.fugu.blocks.anchor.ExternalWalStore;
 import dev.fugu.blocks.anchor.GatewayDiskFileProbe;
+import dev.fugu.blocks.anchor.InitialEmptyEligibility;
 import dev.fugu.blocks.anchor.RuntimeExecutionGate;
 import dev.fugu.blocks.anchor.StartupClassifier;
 import dev.fugu.blocks.db.SqliteReadOnlyOpener;
@@ -69,6 +70,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
@@ -88,6 +90,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
@@ -509,7 +512,9 @@ public final class FuguBlocksPlugin extends JavaPlugin implements PluginMessageL
         DbStudioActionPort.WalAnchorPublisher publisher = new DbStudioActionPort.WalAnchorPublisher(
                 walStore, new AnchorPublishGate(walStore, executionGate), executionGate,
                 this::databaseOrNull, realEvidenceReader(config),
-                config.deploymentId(), config.controlEpoch(), System::currentTimeMillis);
+                config.deploymentId(), config.controlEpoch(), System::currentTimeMillis,
+                config.initMode() == FuguBlocksConfig.InitMode.INIT_EMPTY
+                        ? config.sealedRestoreSetId().orElse(null) : null);
         this.anchorPublisher = publisher;
         CoreCurrencyConfigAdapter currencyAdapter = new CoreCurrencyConfigAdapter();
         BooleanSupplier rank1 = rank1Probe(config);
@@ -539,12 +544,46 @@ public final class FuguBlocksPlugin extends JavaPlugin implements PluginMessageL
                 chunkSyncManager,
                 executionGate);
 
+        // B-233b BASELINE-INIT-EMPTY: set only by a rank-5 INIT_EMPTY eligibility proof
+        // in this onEnable; writer promotion re-proves eligibility before genesis.
+        AtomicBoolean initEmptyPathProved = new AtomicBoolean(false);
         FuguBlocksRuntime.GateFacts facts = new FuguBlocksRuntime.GateFacts(
                 rank1,
                 () -> vaultObservation(rank1),
                 () -> dependencyVerdict(currencyAdapter),
                 this::copresencePresence,
-                () -> classifyStartup(config, classifier, walStore),
+                () -> {
+                    if (config.initMode() != FuguBlocksConfig.InitMode.INIT_EMPTY) {
+                        return classifyStartup(config, classifier, walStore);
+                    }
+                    InitialEmptyEligibility.Result eligibility = evaluateInitEmpty(config);
+                    if (eligibility.fallbackToExistingHistory()) {
+                        return classifyStartup(config, classifier, walStore);
+                    }
+                    if (eligibility.eligible()) {
+                        initEmptyPathProved.set(true);
+                        getLogger().info("[FuguBlocks] INIT_EMPTY eligibility proved "
+                                + "(fresh-empty path; worldChunks="
+                                + eligibility.facts().getOrDefault("worldChunkCount", "?")
+                                + " worldMarkers="
+                                + eligibility.facts().getOrDefault("worldMarkerCount", "?")
+                                + " coreVerified="
+                                + eligibility.facts().getOrDefault("coreCopyVerified", "?") + ")");
+                        return StartupClassificationReport.normalStart();
+                    }
+                    initEmptyPathProved.set(false);
+                    getLogger().severe("[FuguBlocks] INIT_EMPTY ineligible (fail-closed): "
+                            + eligibility.problems());
+                    List<String> observed = new ArrayList<>();
+                    observed.add(HaltCode.DB_OR_PRAGMA_UNREADABLE.haltCode());
+                    observed.add("INIT_EMPTY-INELIGIBLE");
+                    for (String problem : eligibility.problems()) {
+                        observed.add("INIT_EMPTY_INELIGIBLE:" + problem);
+                    }
+                    return StartupClassificationReport.halt(
+                            HaltCode.DB_OR_PRAGMA_UNREADABLE, observed,
+                            List.of("Step 1b", "Step 2a/2b/2c", "Step 3", "Step 4a", "Step 4b/4c"));
+                },
                 () -> preflightProved(config, walStore),
                 () -> UpstreamDrainAttestationVerifier.verify(
                         config.upstreamDrainAttestationPath(),
@@ -553,7 +592,14 @@ public final class FuguBlocksPlugin extends JavaPlugin implements PluginMessageL
                                 config.runExecutionId(), config.upstreamControllerId(),
                                 System.currentTimeMillis() / 1000L),
                         config.upstreamDrainHmacSecret()),
-                () -> writerPromotionLiveSourceProved(config));
+                () -> {
+                    if (config.initMode() == FuguBlocksConfig.InitMode.INIT_EMPTY
+                            && initEmptyPathProved.get()) {
+                        InitialEmptyEligibility.Result recheck = evaluateInitEmpty(config);
+                        return recheck.eligible() && !recheck.fallbackToExistingHistory();
+                    }
+                    return writerPromotionLiveSourceProved(config);
+                });
         FuguBlocksRuntime rt = new FuguBlocksRuntime(facts, ports,
                 line -> getLogger().info("[FuguBlocks gate] " + line));
         rt.setAnchorPublishPort(publisher);
@@ -568,15 +614,29 @@ public final class FuguBlocksPlugin extends JavaPlugin implements PluginMessageL
         // NORMAL_START only: writer promotion happens here, never inside the gate chain.
         try {
             database = BlocksDatabase.open(config.blocksDbPath());
-            database.verifySchema();
-            long anchorSeq = Math.max(1L, walStore.lastSeq());
-            if (!tokenEligibilityPort.refreshFromDatabase(anchorSeq)) {
-                throw new SQLException("initial token-eligibility projection refresh failed");
+            if (config.initMode() == FuguBlocksConfig.InitMode.INIT_EMPTY
+                    && initEmptyPathProved.get()) {
+                // BASELINE-INIT-EMPTY genesis: fresh schema + schema_meta, seq-1
+                // INIT_EMPTY anchor with the sealed restore-set id, then verify the
+                // strict WAL and the DB checkpoint row agree before any writer traffic.
+                database.initializeFreshSchema(System.currentTimeMillis());
+                publisher.ensureInitialized();
+                verifyInitEmptyGenesis(config, walStore);
+                if (!tokenEligibilityPort.refreshFromDatabase(1L)) {
+                    throw new SQLException("initial token-eligibility projection refresh failed");
+                }
+                registerSharedChunks(ports);
+            } else {
+                database.verifySchema();
+                long anchorSeq = Math.max(1L, walStore.lastSeq());
+                if (!tokenEligibilityPort.refreshFromDatabase(anchorSeq)) {
+                    throw new SQLException("initial token-eligibility projection refresh failed");
+                }
+                // P1-1: the anchor publisher must load (and tail-match) before any
+                // writer traffic; failure here halts promotion below.
+                publisher.ensureInitialized();
+                registerSharedChunks(ports);
             }
-            // P1-1: the anchor publisher must load (and tail-match) before any
-            // writer traffic; failure here halts promotion below.
-            publisher.ensureInitialized();
-            registerSharedChunks(ports);
         } catch (Exception ex) {
             rt.halt("writer-promotion-failed:" + ex.getMessage());
             getLogger().severe("[FuguBlocks] writer promotion failed (HALTED): " + ex.getMessage());
@@ -1176,6 +1236,96 @@ public final class FuguBlocksPlugin extends JavaPlugin implements PluginMessageL
         return false;
     }
 
+    /**
+     * INIT_EMPTY eligibility inputs from this onEnable's config and the loaded
+     * worlds: {@code worldFoldersByUuid} values were registered on the main thread
+     * by {@link #registerLoadedWorldFolders()} before config load, and the primary
+     * world folder drives the canonical playerdata directory resolution.
+     */
+    private InitialEmptyEligibility.Inputs initEmptyInputs(FuguBlocksConfig config) {
+        List<Path> worldFolders = worldFoldersByUuid.values().stream()
+                .sorted(Comparator.naturalOrder())
+                .toList();
+        Path primaryWorldFolder = primaryWorldFolderOrNull();
+        if (primaryWorldFolder == null && !worldFolders.isEmpty()) {
+            primaryWorldFolder = worldFolders.get(0);
+        }
+        if (worldFolders.isEmpty() && primaryWorldFolder != null) {
+            worldFolders = List.of(primaryWorldFolder);
+        }
+        return new InitialEmptyEligibility.Inputs(
+                config.runInitManifestPath().orElse(null),
+                config.blocksDbPath(),
+                config.externalAnchorDir(),
+                config.gatewayBlocksRoot(),
+                worldFolders,
+                playerDataDir(primaryWorldFolder),
+                config.coreInspectionCopySet().dbPath(),
+                config.coreInspectionCopySet().inspectionCopySetId(),
+                config.coreInspectionCopySet().sourceGenerationProof(),
+                config.deploymentId(),
+                config.controlEpoch(),
+                config.configProfileId(),
+                config.runExecutionId(),
+                config.sealedRestoreSetId().orElse(null));
+    }
+
+    private InitialEmptyEligibility.Result evaluateInitEmpty(FuguBlocksConfig config) {
+        return InitialEmptyEligibility.evaluate(initEmptyInputs(config));
+    }
+
+    /**
+     * Post-genesis INIT_EMPTY proof: strict WAL holds exactly one seq-1
+     * INIT_EMPTY entry carrying the configured sealed restore-set id, and the DB
+     * {@code integrity_checkpoints} table holds the single matching seq-1 row.
+     */
+    private void verifyInitEmptyGenesis(FuguBlocksConfig config, ExternalWalStore walStore)
+            throws IOException, SQLException {
+        String sealedRestoreSetId = config.sealedRestoreSetId()
+                .orElseThrow(() -> new IllegalStateException(
+                        "INIT_EMPTY sealed restore-set id missing at genesis verification"));
+        List<ExternalWalStore.WalEntry> entries = walStore.readWalEntriesStrict();
+        if (entries.size() != 1) {
+            throw new IllegalStateException(
+                    "INIT_EMPTY genesis WAL must hold exactly 1 entry, found " + entries.size());
+        }
+        var entry = entries.get(0);
+        var checkpoint = entry.checkpoint();
+        if (checkpoint.anchorSeq() != 1L
+                || !"INIT_EMPTY".equals(checkpoint.boundaryPhase())
+                || !sealedRestoreSetId.equals(checkpoint.restoreSetId())) {
+            throw new IllegalStateException("INIT_EMPTY genesis WAL entry mismatch: seq="
+                    + checkpoint.anchorSeq() + " phase=" + checkpoint.boundaryPhase()
+                    + " restoreSetId=" + checkpoint.restoreSetId());
+        }
+        BlocksDatabase db = database;
+        if (db == null) {
+            throw new IllegalStateException("INIT_EMPTY genesis verification requires the promoted DB");
+        }
+        synchronized (db) {
+            try (PreparedStatement ps = db.connection().prepareStatement(
+                    "SELECT COUNT(*) FROM integrity_checkpoints");
+                 ResultSet rs = ps.executeQuery()) {
+                long count = rs.next() ? rs.getLong(1) : -1L;
+                if (count != 1L) {
+                    throw new IllegalStateException(
+                            "INIT_EMPTY genesis DB must hold exactly 1 checkpoint row, found " + count);
+                }
+            }
+            try (PreparedStatement ps = db.connection().prepareStatement(
+                    "SELECT boundary_phase, restore_set_id FROM integrity_checkpoints"
+                            + " WHERE anchor_seq = 1");
+                 ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()
+                        || !"INIT_EMPTY".equals(rs.getString(1))
+                        || !sealedRestoreSetId.equals(rs.getString(2))) {
+                    throw new IllegalStateException(
+                            "INIT_EMPTY genesis DB checkpoint row mismatch at seq 1");
+                }
+            }
+        }
+    }
+
     private StartupClassificationReport classifyStartup(
             FuguBlocksConfig config, StartupClassifier classifier, ExternalWalStore walStore) {
         try {
@@ -1537,11 +1687,25 @@ public final class FuguBlocksPlugin extends JavaPlugin implements PluginMessageL
      * the observed generation derives from that real content digest.
      */
     static AreaInspection inspectWorldRegionLite(Path worldFolder) {
-        if (worldFolder == null || !Files.isDirectory(worldFolder.resolve("region"), LinkOption.NOFOLLOW_LINKS)) {
+        if (worldFolder == null || !Files.isDirectory(worldFolder, LinkOption.NOFOLLOW_LINKS)) {
             return new AreaInspection(StartupClassifier.AreaAvailability.FILE_ABSENT,
-                    List.of("world-region-absent"), null);
+                    List.of("world-folder-absent"), null);
         }
         Path region = worldFolder.resolve("region");
+        if (!Files.exists(region, LinkOption.NOFOLLOW_LINKS)) {
+            // Fresh Paper world: the dimension folder exists but Paper has
+            // not saved spawn chunks yet, so no region directory (and zero
+            // .mca files) exists at onEnable time. That is a readable empty
+            // world, identical to an existing empty region directory - not
+            // an absent/unreadable area.
+            String emptyDigest = Sha256.hexOfUtf8("world-region|");
+            return new AreaInspection(StartupClassifier.AreaAvailability.READABLE, List.of(),
+                    emptyDigest, observedGenFromDigest(emptyDigest));
+        }
+        if (!Files.isDirectory(region, LinkOption.NOFOLLOW_LINKS)) {
+            return new AreaInspection(StartupClassifier.AreaAvailability.UNREADABLE_UNKNOWN,
+                    List.of("world-region-not-directory"), null);
+        }
         StringBuilder digestInput = new StringBuilder("world-region|");
         try (Stream<Path> stream = Files.list(region)) {
             for (Path file : stream.sorted().toList()) {

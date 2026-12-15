@@ -8,9 +8,13 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HexFormat;
@@ -19,8 +23,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Properties;
 import java.util.TreeMap;
 import java.util.logging.Level;
+import org.sqlite.SQLiteConfig;
+import org.sqlite.SQLiteConnection;
+import org.sqlite.SQLiteErrorCode;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.Material;
@@ -46,6 +54,10 @@ public final class PreflightProbePlugin extends JavaPlugin {
 
     private static final String PROBE_DIR_PROPERTY = "fugu.preflight.probe.dir";
     private static final String REPORT_FILE = "probe-report.json";
+    private static final String BASELINE_REPORT_FILE = "baseline-probe-report.json";
+    private static final String BASELINE_MODE_PROPERTY = "fugu.baseline.mode";
+    private static final String LIVE_DB_PROPERTY = "fugu.core.live.db";
+    private static final String INSPECTION_COPY_PROPERTY = "fugu.core.inspection.copy";
     private static final int MAX_PART_BYTES = 32_768;
     private static final int MAX_PARTS = 32;
     private static final int MAX_INDEX_JSON_BYTES = 1_024;
@@ -59,6 +71,10 @@ public final class PreflightProbePlugin extends JavaPlugin {
 
     @Override
     public void onEnable() {
+        if (Boolean.parseBoolean(System.getProperty(BASELINE_MODE_PROPERTY))) {
+            enableBaselineMode();
+            return;
+        }
         getLogger().info("FuguBlocksPreflightProbe: scheduling live measurement (30 ticks)");
         getServer().getScheduler().runTaskLater(this, () -> {
             Map<String, Object> report = new LinkedHashMap<>();
@@ -85,6 +101,352 @@ public final class PreflightProbePlugin extends JavaPlugin {
                 }
             }
         }, 30L);
+    }
+
+    /**
+     * B-233b BASELINE-INIT-EMPTY mode: make the single consistent Core
+     * inspection copy synchronously in onEnable (this probe loads before
+     * FuguBlocks via plugin.yml loadbefore, and depends on FuguCore, so
+     * FuguCore is already initialised), never touch world/blocks/chunks,
+     * then write baseline-probe-report.json ~30 ticks later.
+     */
+    private void enableBaselineMode() {
+        BaselineCopyState state = new BaselineCopyState();
+        try {
+            performBaselineCopy(state);
+        } catch (Throwable ex) {
+            if (state.originalAfter == null && state.originalDbPath != null
+                    && state.originalBefore != null) {
+                try {
+                    state.originalAfter = identities(Path.of(state.originalDbPath));
+                    // db/wal only; "-shm" excluded (see dbAndWalUnchanged).
+                    state.originalSidecarsUnchanged =
+                            dbAndWalUnchanged(state.originalBefore, state.originalAfter);
+                } catch (Throwable ignored) {
+                    // Report still written with empty after-identities below.
+                }
+            }
+            state.errors.add(ex.getClass().getName() + ": " + ex.getMessage());
+            getLogger().log(Level.SEVERE,
+                    "baseline inspection-copy failed; report will be completed=false", ex);
+        }
+        getLogger().info("FuguBlocksPreflightProbe: baseline mode scheduling report (30 ticks)");
+        getServer().getScheduler().runTaskLater(this, () -> {
+            Map<String, Object> report = new LinkedHashMap<>();
+            report.put("schema", "b233b-baseline-probe/v1");
+            report.put("completed", Boolean.FALSE);
+            List<Object> errors = new ArrayList<>(state.errors);
+            report.put("errors", errors);
+            try {
+                fillBaselineReport(report, state, errors);
+                report.put("completed", Boolean.valueOf(errors.isEmpty()));
+            } catch (Throwable ex) {
+                errors.add(ex.getClass().getName() + ": " + ex.getMessage());
+                report.put("completed", Boolean.FALSE);
+                report.put("errors", errors);
+                getLogger().log(Level.SEVERE,
+                        "baseline probe failed; writing completed=false baseline-probe-report.json", ex);
+            }
+            try {
+                writeNamedReport(report, BASELINE_REPORT_FILE, "baseline-probe-");
+                getLogger().info("baseline-probe-report.json written: completed="
+                        + report.get("completed"));
+            } catch (Throwable writeEx) {
+                getLogger().log(Level.SEVERE,
+                        "failed to write baseline-probe-report.json", writeEx);
+            }
+        }, 30L);
+    }
+
+    private void fillBaselineReport(
+            Map<String, Object> report, BaselineCopyState state, List<Object> errors) throws Exception {
+        report.put("paperVersion", Bukkit.getVersion());
+        report.put("bukkitVersion", Bukkit.getBukkitVersion());
+        report.put("onlineMode", Boolean.valueOf(Bukkit.getOnlineMode()));
+        report.put("dataVersion", Integer.valueOf(Bukkit.getUnsafe().getDataVersion()));
+
+        Map<String, Object> worldInfo = new LinkedHashMap<>();
+        if (Bukkit.getWorlds().isEmpty()) {
+            errors.add("no world loaded");
+            worldInfo.put("name", null);
+            worldInfo.put("uuid", null);
+            worldInfo.put("key", null);
+            worldInfo.put("folder", null);
+            worldInfo.put("root", null);
+            worldInfo.put("playersDataDir", null);
+            worldInfo.put("playersDataDirExists", Boolean.FALSE);
+            worldInfo.put("minHeight", null);
+            worldInfo.put("maxHeight", null);
+        } else {
+            World world = Bukkit.getWorlds().get(0);
+            Path folderPath = world.getWorldFolder().toPath().toAbsolutePath().normalize();
+            Path rootPath = Bukkit.getWorldContainer().toPath().resolve(world.getName())
+                    .toAbsolutePath().normalize();
+            Path playersDataDirPath = rootPath.resolve("players").resolve("data")
+                    .toAbsolutePath().normalize();
+            worldInfo.put("name", world.getName());
+            worldInfo.put("uuid", world.getUID().toString().toLowerCase(Locale.ROOT));
+            worldInfo.put("key", world.getKey().toString());
+            worldInfo.put("folder", folderPath.toString());
+            worldInfo.put("root", rootPath.toString());
+            worldInfo.put("playersDataDir", playersDataDirPath.toString());
+            worldInfo.put("playersDataDirExists", Boolean.valueOf(Files.exists(playersDataDirPath)));
+            worldInfo.put("minHeight", Integer.valueOf(world.getMinHeight()));
+            worldInfo.put("maxHeight", Integer.valueOf(world.getMaxHeight()));
+        }
+        report.put("world", worldInfo);
+
+        Map<String, Object> copyInfo = new LinkedHashMap<>();
+        copyInfo.put("method", state.method);
+        copyInfo.put("copyPath", state.copyPath);
+        copyInfo.put("copySha256", state.copySha256);
+        copyInfo.put("copySize", state.copySize);
+        copyInfo.put("originalDbPath", state.originalDbPath);
+        copyInfo.put("originalBefore", state.originalBefore != null
+                ? state.originalBefore : emptyIdentities());
+        copyInfo.put("originalAfter", state.originalAfter != null
+                ? state.originalAfter : emptyIdentities());
+        copyInfo.put("originalSidecarsUnchanged",
+                Boolean.valueOf(state.originalSidecarsUnchanged));
+        copyInfo.put("copyQuickCheck", state.copyQuickCheck);
+        copyInfo.put("tableCount", state.tableCount);
+        copyInfo.put("schemaHistoryRows", state.schemaHistoryRows);
+        report.put("coreInspectionCopy", copyInfo);
+
+        boolean coreEnabled = isPluginEnabled("FuguCore");
+        boolean blocksEnabled = isPluginEnabled("FuguBlocks");
+        boolean probeEnabled = isEnabled();
+        Map<String, Object> plugins = new LinkedHashMap<>();
+        plugins.put("fuguCoreEnabled", Boolean.valueOf(coreEnabled));
+        plugins.put("fuguBlocksEnabled", Boolean.valueOf(blocksEnabled));
+        plugins.put("probeEnabled", Boolean.valueOf(probeEnabled));
+        report.put("plugins", plugins);
+        if (!coreEnabled || !blocksEnabled || !probeEnabled) {
+            errors.add("expected plugins not enabled at report time: fuguCoreEnabled="
+                    + coreEnabled + ", fuguBlocksEnabled=" + blocksEnabled
+                    + ", probeEnabled=" + probeEnabled);
+        }
+        report.put("errors", errors);
+    }
+
+    private static boolean isPluginEnabled(String name) {
+        org.bukkit.plugin.Plugin plugin = Bukkit.getPluginManager().getPlugin(name);
+        return plugin != null && plugin.isEnabled();
+    }
+
+    private void performBaselineCopy(BaselineCopyState state) throws Exception {
+        String liveValue = System.getProperty(LIVE_DB_PROPERTY);
+        String copyValue = System.getProperty(INSPECTION_COPY_PROPERTY);
+        if (liveValue == null || liveValue.isBlank()
+                || copyValue == null || copyValue.isBlank()) {
+            throw new IllegalStateException(
+                    LIVE_DB_PROPERTY + " and " + INSPECTION_COPY_PROPERTY
+                            + " system properties are required in baseline mode");
+        }
+        Path livePath = Path.of(liveValue).toAbsolutePath().normalize();
+        Path copyPath = Path.of(copyValue).toAbsolutePath().normalize();
+        state.originalDbPath = livePath.toString();
+        state.copyPath = copyPath.toString();
+
+        if (!Files.exists(livePath, LinkOption.NOFOLLOW_LINKS)
+                || Files.isSymbolicLink(livePath)
+                || !Files.isRegularFile(livePath, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IllegalStateException(
+                    "live Core DB must exist as a regular non-symlink file: " + livePath);
+        }
+        if (Files.exists(copyPath, LinkOption.NOFOLLOW_LINKS)
+                || Files.isSymbolicLink(copyPath)) {
+            throw new IllegalStateException("inspection copy path already exists: " + copyPath);
+        }
+        Path copyParent = copyPath.getParent();
+        if (copyParent != null) {
+            Files.createDirectories(copyParent);
+        }
+
+        state.originalBefore = identities(livePath);
+        try {
+            backupLiveDb(state, livePath, copyPath);
+        } catch (Throwable ex) {
+            deleteQuietly(copyPath);
+            deleteQuietly(sidecarPath(copyPath, "-wal"));
+            deleteQuietly(sidecarPath(copyPath, "-shm"));
+            throw ex;
+        }
+        state.originalAfter = identities(livePath);
+        // Compare only "db" and "wal" (see dbAndWalUnchanged): the live "-shm"
+        // file is excluded here but still recorded in originalBefore/After.
+        state.originalSidecarsUnchanged =
+                dbAndWalUnchanged(state.originalBefore, state.originalAfter);
+        if (!state.originalSidecarsUnchanged) {
+            throw new IllegalStateException(
+                    "original Core DB sidecars changed during inspection-copy backup");
+        }
+        // backupLiveDb has verified SQLITE_OK; explicitly require a non-empty
+        // regular copy file before verifyCopy() opens it.
+        if (!Files.isRegularFile(copyPath, LinkOption.NOFOLLOW_LINKS)
+                || Files.isSymbolicLink(copyPath)
+                || Files.size(copyPath) <= 0L) {
+            throw new IllegalStateException(
+                    "inspection copy missing or empty after sqlite backup: " + copyPath);
+        }
+        verifyCopy(state, copyPath);
+        state.copySize = Long.valueOf(Files.size(copyPath));
+        state.copySha256 = sha256Hex(copyPath);
+        state.copySucceeded = true;
+    }
+
+    private static void backupLiveDb(BaselineCopyState state, Path livePath, Path copyPath)
+            throws Exception {
+        SQLiteConfig config = new SQLiteConfig();
+        config.setReadOnly(true);
+        config.setBusyTimeout(5000);
+        Properties props = config.toProperties();
+        String url = "jdbc:sqlite:" + livePath.toString();
+        try (Connection connection = java.sql.DriverManager.getConnection(url, props)) {
+            int rc = ((SQLiteConnection) connection).getDatabase()
+                    .backup("main", copyPath.toString(), null);
+            if (rc != SQLiteErrorCode.SQLITE_OK.code) {
+                throw new IllegalStateException(
+                        "sqlite backup returned non-OK code: " + rc);
+            }
+        }
+        // backup() returned SQLITE_OK above; the destination must now exist
+        // as a non-empty regular file before verifyCopy() opens it.
+        if (!Files.isRegularFile(copyPath, LinkOption.NOFOLLOW_LINKS)
+                || Files.isSymbolicLink(copyPath)
+                || Files.size(copyPath) <= 0L) {
+            throw new IllegalStateException(
+                    "inspection copy missing or empty after sqlite backup: " + copyPath);
+        }
+        state.method = "sqlite-jdbc-backup";
+    }
+
+    private static void verifyCopy(BaselineCopyState state, Path copyPath) throws Exception {
+        SQLiteConfig config = new SQLiteConfig();
+        config.setReadOnly(true);
+        config.setBusyTimeout(5000);
+        Properties props = config.toProperties();
+        String url = "jdbc:sqlite:" + copyPath.toString();
+        try (Connection connection = java.sql.DriverManager.getConnection(url, props);
+                PreparedStatement quick = connection.prepareStatement("PRAGMA quick_check(1)");
+                ResultSet quickRs = quick.executeQuery()) {
+            if (!quickRs.next()) {
+                throw new IllegalStateException("copy quick_check returned no row");
+            }
+            state.copyQuickCheck = quickRs.getString(1);
+            if (!"ok".equals(state.copyQuickCheck)) {
+                throw new IllegalStateException(
+                        "copy quick_check is not ok: " + state.copyQuickCheck);
+            }
+        }
+        try (Connection connection = java.sql.DriverManager.getConnection(url, props);
+                PreparedStatement tables = connection.prepareStatement(
+                        "SELECT COUNT(*) FROM sqlite_master WHERE type='table'"
+                                + " AND name NOT LIKE 'sqlite_%'");
+                ResultSet tablesRs = tables.executeQuery()) {
+            if (tablesRs.next()) {
+                state.tableCount = Long.valueOf(tablesRs.getLong(1));
+            }
+        }
+        try (Connection connection = java.sql.DriverManager.getConnection(url, props);
+                PreparedStatement history = connection.prepareStatement(
+                        "SELECT COUNT(*) FROM schema_history");
+                ResultSet historyRs = history.executeQuery()) {
+            if (historyRs.next()) {
+                state.schemaHistoryRows = Long.valueOf(historyRs.getLong(1));
+            }
+        }
+    }
+
+    private static Path sidecarPath(Path dbPath, String suffix) {
+        return dbPath.resolveSibling(dbPath.getFileName().toString() + suffix);
+    }
+
+    private static Map<String, Object> identities(Path livePath) throws Exception {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("db", identity(livePath));
+        result.put("wal", identity(sidecarPath(livePath, "-wal")));
+        result.put("shm", identity(sidecarPath(livePath, "-shm")));
+        return result;
+    }
+
+    /**
+     * Compares only the "db" and "wal" identity maps (exists/size/mtime/sha256)
+     * for {@code originalSidecarsUnchanged}. The live "-shm" file is deliberately
+     * excluded: even our own read-only WAL open can update shared-memory read
+     * marks in "-shm", so requiring "-shm" unchanged would fail spuriously. The
+     * "-shm" identity is still recorded in originalBefore/originalAfter for audit.
+     */
+    private static boolean dbAndWalUnchanged(
+            Map<String, Object> before, Map<String, Object> after) {
+        if (before == null || after == null) {
+            return false;
+        }
+        return Objects.equals(before.get("db"), after.get("db"))
+                && Objects.equals(before.get("wal"), after.get("wal"));
+    }
+
+    private static Map<String, Object> emptyIdentities() {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("db", emptyIdentity());
+        result.put("wal", emptyIdentity());
+        result.put("shm", emptyIdentity());
+        return result;
+    }
+
+    private static Map<String, Object> emptyIdentity() {
+        Map<String, Object> identity = new LinkedHashMap<>();
+        identity.put("exists", Boolean.FALSE);
+        identity.put("size", Long.valueOf(0L));
+        identity.put("mtimeEpochMs", Long.valueOf(0L));
+        identity.put("sha256", null);
+        return identity;
+    }
+
+    private static Map<String, Object> identity(Path path) throws Exception {
+        Map<String, Object> identity = new LinkedHashMap<>();
+        boolean exists = Files.exists(path, LinkOption.NOFOLLOW_LINKS)
+                || Files.isSymbolicLink(path);
+        identity.put("exists", Boolean.valueOf(exists));
+        if (!exists) {
+            identity.put("size", Long.valueOf(0L));
+            identity.put("mtimeEpochMs", Long.valueOf(0L));
+            identity.put("sha256", null);
+            return identity;
+        }
+        identity.put("size", Long.valueOf(Files.size(path)));
+        identity.put("mtimeEpochMs",
+                Long.valueOf(Files.getLastModifiedTime(path, LinkOption.NOFOLLOW_LINKS).toMillis()));
+        if (Files.isRegularFile(path) && !Files.isSymbolicLink(path)) {
+            identity.put("sha256", sha256Hex(path));
+        } else {
+            identity.put("sha256", null);
+        }
+        return identity;
+    }
+
+    private static void deleteQuietly(Path path) {
+        try {
+            Files.deleteIfExists(path);
+        } catch (Throwable ignored) {
+            // Best-effort partial-copy cleanup; the backup error is already recorded.
+        }
+    }
+
+    private static final class BaselineCopyState {
+        private String method = "sqlite-jdbc-backup";
+        private String copyPath;
+        private String copySha256;
+        private Long copySize;
+        private String originalDbPath;
+        private Map<String, Object> originalBefore;
+        private Map<String, Object> originalAfter;
+        private boolean originalSidecarsUnchanged;
+        private String copyQuickCheck;
+        private Long tableCount;
+        private Long schemaHistoryRows;
+        private boolean copySucceeded;
+        private final List<Object> errors = new ArrayList<>();
     }
 
     private void runProbe(Map<String, Object> report) throws Exception {
@@ -408,6 +770,31 @@ public final class PreflightProbePlugin extends JavaPlugin {
         byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
         Path target = dir.resolve(REPORT_FILE);
         Path tmp = Files.createTempFile(dir, "probe-report-", ".tmp");
+        boolean moved = false;
+        try {
+            Files.write(tmp, bytes);
+            try {
+                Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE,
+                        StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException ex) {
+                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+            moved = true;
+        } finally {
+            if (!moved) {
+                Files.deleteIfExists(tmp);
+            }
+        }
+    }
+
+    private void writeNamedReport(Map<String, Object> report, String fileName, String tmpPrefix)
+            throws Exception {
+        Path dir = resolveProbeDir();
+        Files.createDirectories(dir);
+        String json = Json.encode(report);
+        byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
+        Path target = dir.resolve(fileName);
+        Path tmp = Files.createTempFile(dir, tmpPrefix, ".tmp");
         boolean moved = false;
         try {
             Files.write(tmp, bytes);

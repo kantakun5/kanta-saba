@@ -57,6 +57,18 @@ public final class FuguBlocksConfig {
     public static final String KEY_TEXTURE_TOKEN_SECRET = "texture-token-master-secret";
     public static final String KEY_WORKER_SECRET = "worker-secret";
     public static final String KEY_GATEWAY_SECRET = "gateway-media-secret";
+    /** Optional init mode (B-233b BASELINE-INIT-EMPTY): absent means EXISTING_HISTORY. */
+    public static final String KEY_INIT_MODE = "init-mode";
+    /** Sealed restore-set id minted for the one-off INIT_EMPTY genesis (required in INIT_EMPTY). */
+    public static final String KEY_SEALED_RESTORE_SET_ID = "sealed-restore-set-id";
+    /** Layer-2 run-init manifest path bound to the INIT_EMPTY run (required in INIT_EMPTY). */
+    public static final String KEY_RUN_INIT_MANIFEST_PATH = "run-init-manifest-path";
+
+    /** Startup history mode: existing anchor history, or the one-off fresh-empty genesis. */
+    public enum InitMode {
+        EXISTING_HISTORY,
+        INIT_EMPTY
+    }
 
     /** The exact key set accepted by {@link #load(Map)}; anything else is rejected. */
     public static final List<String> KNOWN_KEYS = List.of(
@@ -68,7 +80,8 @@ public final class FuguBlocksConfig {
             KEY_CORE_COPY_GENERATION_PROOF, KEY_CORE_COPY_PATH, KEY_CORE_DB_PATH, KEY_GATEWAY_BLOCKS_ROOT,
             KEY_WORKER_BASE_URI, KEY_GATEWAY_BASE_URI, KEY_ISOLATED_VERIFICATION_MODE,
             KEY_ADVERTISE_CHUNK_SPLIT, KEY_PROTECTED_WORLDS, KEY_TEXTURE_TOKEN_SECRET,
-            KEY_WORKER_SECRET, KEY_GATEWAY_SECRET);
+            KEY_WORKER_SECRET, KEY_GATEWAY_SECRET,
+            KEY_INIT_MODE, KEY_SEALED_RESTORE_SET_ID, KEY_RUN_INIT_MANIFEST_PATH);
 
     private final String deploymentId;
     private final long controlEpoch;
@@ -92,6 +105,9 @@ public final class FuguBlocksConfig {
     private final String gatewayMediaSecret;
     private final Path coreDbPath;
     private final byte[] upstreamDrainHmacSecret;
+    private final InitMode initMode;
+    private final String sealedRestoreSetId;
+    private final Path runInitManifestPath;
 
     private FuguBlocksConfig(
             String deploymentId, long controlEpoch, String configProfileId, String runExecutionId,
@@ -103,7 +119,8 @@ public final class FuguBlocksConfig {
             boolean isolatedVerificationMode, boolean advertiseChunkSplit,
             List<String> protectedWorlds, String textureTokenMasterSecret,
             String workerSecret, String gatewayMediaSecret, Path coreDbPath,
-            byte[] upstreamDrainHmacSecret) {
+            byte[] upstreamDrainHmacSecret, InitMode initMode,
+            String sealedRestoreSetId, Path runInitManifestPath) {
         this.deploymentId = deploymentId;
         this.controlEpoch = controlEpoch;
         this.configProfileId = configProfileId;
@@ -127,6 +144,9 @@ public final class FuguBlocksConfig {
         this.coreDbPath = coreDbPath;
         this.upstreamDrainHmacSecret = upstreamDrainHmacSecret == null
                 ? null : upstreamDrainHmacSecret.clone();
+        this.initMode = initMode == null ? InitMode.EXISTING_HISTORY : initMode;
+        this.sealedRestoreSetId = sealedRestoreSetId;
+        this.runInitManifestPath = runInitManifestPath;
     }
 
     /**
@@ -154,9 +174,17 @@ public final class FuguBlocksConfig {
         Path blocksDbPath = requirePath(flat, KEY_BLOCKS_DB_PATH);
         Path gatewayBlocksRoot = requirePath(flat, KEY_GATEWAY_BLOCKS_ROOT);
 
-        SqliteReadOnlyOpener.InspectionCopySet blocksCopy = copySet(
-                flat, KEY_BLOCKS_COPY_SET_ID, KEY_BLOCKS_COPY_GENERATION_PROOF, KEY_BLOCKS_COPY_PATH,
-                blocksDbPath);
+        // B-233b BASELINE-INIT-EMPTY: init-mode defaults to EXISTING_HISTORY; INIT_EMPTY
+        // additionally requires the sealed restore-set id + run-init manifest path.
+        InitMode initMode = parseInitMode(flat);
+        String sealedRestoreSetId = parseSealedRestoreSetId(flat, initMode);
+        Path runInitManifestPath = parseRunInitManifestPath(flat, initMode);
+
+        // Blocks inspection copy: required as before in EXISTING_HISTORY; in INIT_EMPTY the
+        // fresh path never classification-reads an existing Blocks DB, so all three keys may
+        // be absent (partial presence still fails closed below).
+        SqliteReadOnlyOpener.InspectionCopySet blocksCopy = copySetBlocks(
+                flat, blocksDbPath, initMode);
         Path coreCopyPath = requirePath(flat, KEY_CORE_COPY_PATH);
         SqliteReadOnlyOpener.InspectionCopySet coreCopy = copySet(
                 flat, KEY_CORE_COPY_SET_ID, KEY_CORE_COPY_GENERATION_PROOF, KEY_CORE_COPY_PATH, null);
@@ -164,7 +192,7 @@ public final class FuguBlocksConfig {
             throw new IllegalArgumentException(
                     "core inspection copy must not be the Blocks DB original: " + coreCopyPath);
         }
-        if (samePath(blocksCopy.dbPath(), blocksDbPath)) {
+        if (blocksCopy != null && samePath(blocksCopy.dbPath(), blocksDbPath)) {
             throw new IllegalArgumentException(
                     "Blocks inspection copy must not be the Blocks DB original: " + blocksCopy.dbPath());
         }
@@ -198,7 +226,7 @@ public final class FuguBlocksConfig {
                 attestationPath, preflightProofPath, externalAnchorDir, blocksDbPath,
                 blocksCopy, coreCopy, gatewayBlocksRoot, workerUri, gatewayUri,
                 isolated, advertiseSplit, protectedWorlds, secret, workerSecret, gatewaySecret,
-                coreDbPath, hmacSecret);
+                coreDbPath, hmacSecret, initMode, sealedRestoreSetId, runInitManifestPath);
     }
 
     private static SqliteReadOnlyOpener.InspectionCopySet copySet(
@@ -209,6 +237,77 @@ public final class FuguBlocksConfig {
         return sourceDbPath == null
                 ? new SqliteReadOnlyOpener.InspectionCopySet(setId, generationProof, copyPath)
                 : new SqliteReadOnlyOpener.InspectionCopySet(setId, generationProof, copyPath, sourceDbPath);
+    }
+
+    private static final java.util.regex.Pattern SEALED_RESTORE_SET_ID_PATTERN =
+            java.util.regex.Pattern.compile("^sealed-[0-9a-f]{32}$");
+
+    private static InitMode parseInitMode(Map<String, String> flat) {
+        if (!flat.containsKey(KEY_INIT_MODE)) {
+            return InitMode.EXISTING_HISTORY;
+        }
+        String value = flat.get(KEY_INIT_MODE);
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException("FuguBlocks config key must be a non-blank token: " + KEY_INIT_MODE);
+        }
+        String token = value.strip();
+        if (InitMode.EXISTING_HISTORY.name().equals(token)) {
+            return InitMode.EXISTING_HISTORY;
+        }
+        if (InitMode.INIT_EMPTY.name().equals(token)) {
+            return InitMode.INIT_EMPTY;
+        }
+        throw new IllegalArgumentException(
+                "FuguBlocks config key must be EXISTING_HISTORY or INIT_EMPTY: " + KEY_INIT_MODE);
+    }
+
+    private static String parseSealedRestoreSetId(Map<String, String> flat, InitMode initMode) {
+        if (!flat.containsKey(KEY_SEALED_RESTORE_SET_ID)) {
+            if (initMode == InitMode.INIT_EMPTY) {
+                throw new IllegalArgumentException(
+                        "FuguBlocks config key must be present in INIT_EMPTY: " + KEY_SEALED_RESTORE_SET_ID);
+            }
+            return null;
+        }
+        // Present in either mode: validated as a strict token plus the sealed form.
+        String value = requireToken(flat, KEY_SEALED_RESTORE_SET_ID);
+        if (!SEALED_RESTORE_SET_ID_PATTERN.matcher(value).matches()) {
+            throw new IllegalArgumentException(
+                    "FuguBlocks config key must match ^sealed-[0-9a-f]{32}$: " + KEY_SEALED_RESTORE_SET_ID);
+        }
+        return value;
+    }
+
+    private static Path parseRunInitManifestPath(Map<String, String> flat, InitMode initMode) {
+        if (!flat.containsKey(KEY_RUN_INIT_MANIFEST_PATH)) {
+            if (initMode == InitMode.INIT_EMPTY) {
+                throw new IllegalArgumentException(
+                        "FuguBlocks config key must be present in INIT_EMPTY: " + KEY_RUN_INIT_MANIFEST_PATH);
+            }
+            return null;
+        }
+        return requirePath(flat, KEY_RUN_INIT_MANIFEST_PATH);
+    }
+
+    /**
+     * Blocks inspection copy set: mandatory triple in EXISTING_HISTORY; in INIT_EMPTY the
+     * whole triple may be absent (the fresh path never opens an existing Blocks DB for
+     * classification), but a partial triple is a config error, never a silent half-binding.
+     */
+    private static SqliteReadOnlyOpener.InspectionCopySet copySetBlocks(
+            Map<String, String> flat, Path blocksDbPath, InitMode initMode) {
+        if (initMode != InitMode.INIT_EMPTY) {
+            return copySet(flat, KEY_BLOCKS_COPY_SET_ID, KEY_BLOCKS_COPY_GENERATION_PROOF,
+                    KEY_BLOCKS_COPY_PATH, blocksDbPath);
+        }
+        boolean anyPresent = flat.containsKey(KEY_BLOCKS_COPY_SET_ID)
+                || flat.containsKey(KEY_BLOCKS_COPY_GENERATION_PROOF)
+                || flat.containsKey(KEY_BLOCKS_COPY_PATH);
+        if (!anyPresent) {
+            return null;
+        }
+        return copySet(flat, KEY_BLOCKS_COPY_SET_ID, KEY_BLOCKS_COPY_GENERATION_PROOF,
+                KEY_BLOCKS_COPY_PATH, blocksDbPath);
     }
 
     private static Path optPath(Map<String, String> flat, String key) {
@@ -352,6 +451,15 @@ public final class FuguBlocksConfig {
 
     // ----- accessors -----
 
+    /** Init mode (EXISTING_HISTORY when {@code init-mode} is absent). */
+    public InitMode initMode() { return initMode; }
+
+    /** Sealed restore-set id for the INIT_EMPTY genesis; empty when not configured. */
+    public Optional<String> sealedRestoreSetId() { return Optional.ofNullable(sealedRestoreSetId); }
+
+    /** Layer-2 run-init manifest path for INIT_EMPTY eligibility; empty when not configured. */
+    public Optional<Path> runInitManifestPath() { return Optional.ofNullable(runInitManifestPath); }
+
     public String deploymentId() { return deploymentId; }
     public long controlEpoch() { return controlEpoch; }
     public String configProfileId() { return configProfileId; }
@@ -361,6 +469,12 @@ public final class FuguBlocksConfig {
     public Path preflightProofPath() { return preflightProofPath; }
     public Path externalAnchorDir() { return externalAnchorDir; }
     public Path blocksDbPath() { return blocksDbPath; }
+    /**
+     * Blocks inspection copy set, or null only in INIT_EMPTY when the three
+     * blocks-db inspection-copy keys were omitted. Callers that need a real set
+     * must use {@link #boundBlocksInspectionCopySet()} / {@link #blocksDbAccess()},
+     * which fail closed in that case.
+     */
     public SqliteReadOnlyOpener.InspectionCopySet blocksInspectionCopySet() { return blocksInspectionCopySet; }
     public SqliteReadOnlyOpener.InspectionCopySet coreInspectionCopySet() { return coreInspectionCopySet; }
     public Path gatewayBlocksRoot() { return gatewayBlocksRoot; }
@@ -399,6 +513,10 @@ public final class FuguBlocksConfig {
      * Blocks DB and the inspection copy are byte-identical at bind time.
      */
     public SqliteReadOnlyOpener.InspectionCopySet boundBlocksInspectionCopySet() throws IOException {
+        if (blocksInspectionCopySet == null) {
+            throw new IOException("Blocks inspection copy is not configured in INIT_EMPTY mode "
+                    + "(fail-closed: no existing-history classification access)");
+        }
         return SqliteReadOnlyOpener.InspectionCopySet.bindFromLiveSource(
                 blocksInspectionCopySet.inspectionCopySetId(),
                 blocksInspectionCopySet.sourceGenerationProof(),
@@ -436,11 +554,16 @@ public final class FuguBlocksConfig {
      * set. Binding failure is fail-closed (the classifier caller halts).
      */
     public dev.fugu.blocks.anchor.StartupClassifier.BlocksDbAccess blocksDbAccess() {
+        if (blocksInspectionCopySet == null) {
+            throw new IllegalStateException("Blocks inspection copy is not configured in INIT_EMPTY mode "
+                    + "(fail-closed: existing-history classification requires a bound inspection copy)");
+        }
         try {
             return dev.fugu.blocks.anchor.StartupClassifier.BlocksDbAccess.inspectionCopy(
                     blocksDbPath, boundBlocksInspectionCopySet());
         } catch (IOException ex) {
-            throw new IllegalStateException("Blocks inspection copy binding failed (fail-closed)", ex);
+            throw new IllegalStateException(
+                    "Blocks inspection copy binding failed (fail-closed): " + ex.getMessage(), ex);
         }
     }
 }

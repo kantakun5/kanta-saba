@@ -215,7 +215,8 @@ $InitManifest = [ordered]@{
     ports             = $Ports
     injectedFault     = if ([string]::IsNullOrWhiteSpace($InjectedFaultJson)) { $null } else { $InjectedFaultJson | ConvertFrom-Json }
     injectedFaultKind = if ($IsMulti) { 'MULTI_FAULT_REPORT_TEST' } else { $null }
-    expectedGateCode  = $ExpectedGateCode
+    # null/absent when no gate code expected (baseline verifier requires null, not "")
+    expectedGateCode  = if ([string]::IsNullOrWhiteSpace($ExpectedGateCode)) { $null } else { $ExpectedGateCode }
     outerGatesBypassed = [bool]$IsInner
 }
 $InitManifest | ConvertTo-Json -Depth 6 | Set-Content -Encoding UTF8 (Join-Path $WorkDir 'run-init-manifest.json')
@@ -407,6 +408,109 @@ if (-not [string]::IsNullOrWhiteSpace($PluginsDir) -and (Test-Path -LiteralPath 
     }
 }
 if ($Ok) { Mark-Passed 'O4' }
+
+# --- BASELINE-INIT-EMPTY dedicated fresh-empty gate (no O5/O6) ---------------
+# The first-empty control must not pass through the existing-history O5/O6
+# gates: instead O1-O4 are followed by INIT_EMPTY_FRESH, which proves the
+# pre-launch WorkDir is genuinely fresh-empty (no Blocks DB / external WAL /
+# mirror / snapshot anywhere, inspection & blocks-db absent-or-empty, an
+# empty non-symlink Gateway root, existing world/players dirs, and a
+# well-formed layer-2 manifest for this profile/init-mode). External
+# evidence is not required on this branch. P1-PREFLIGHT and every other
+# profile keep the O5/O6 behaviour below unchanged.
+if ($Profile -eq 'BASELINE-INIT-EMPTY') {
+    $InitEmptyReasons = @()
+    if ($InitMode -ne 'INIT_EMPTY') {
+        $InitEmptyReasons += "INIT_EMPTY: initMode must be INIT_EMPTY actual=$InitMode"
+    }
+    $workFiles = @()
+    try {
+        $workFiles = @(Get-ChildItem -LiteralPath $WorkDir -Recurse -File -Force -ErrorAction Stop)
+    } catch {
+        $InitEmptyReasons += "INIT_EMPTY: cannot enumerate WorkDir recursively: $($_.Exception.Message)"
+    }
+    foreach ($workFile in $workFiles) {
+        if ($workFile.Name -in @('blocks.db', 'blocks.db-wal', 'blocks.db-shm', 'external-anchor.wal.jsonl', 'external-anchor.json')) {
+            $InitEmptyReasons += "INIT_EMPTY: forbidden file present under WorkDir: $($workFile.FullName)"
+        } elseif ($workFile.Name -like 'anchor-*.json' -and $workFile.Directory.Name -eq 'inventory-snapshots') {
+            $InitEmptyReasons += "INIT_EMPTY: forbidden inventory snapshot present under WorkDir: $($workFile.FullName)"
+        }
+    }
+    $inspectionDir = Join-Path $WorkDir 'inspection'
+    if (Test-Path -LiteralPath $inspectionDir) {
+        if (-not (Test-Path -LiteralPath $inspectionDir -PathType Container)) {
+            $InitEmptyReasons += "INIT_EMPTY: inspection path exists but is not a directory: $inspectionDir"
+        } else {
+            $inspectionFiles = @(Get-ChildItem -LiteralPath $inspectionDir -Recurse -File -Force -ErrorAction SilentlyContinue)
+            if ($inspectionFiles.Count -gt 0) {
+                $InitEmptyReasons += "INIT_EMPTY: inspection directory must contain zero regular files, found $($inspectionFiles.Count)"
+            }
+        }
+    }
+    $blocksDbDir = Join-Path $WorkDir 'blocks-db'
+    if (Test-Path -LiteralPath $blocksDbDir) {
+        if (-not (Test-Path -LiteralPath $blocksDbDir -PathType Container)) {
+            $InitEmptyReasons += "INIT_EMPTY: blocks-db path exists but is not a directory: $blocksDbDir"
+        } else {
+            $blocksDbFiles = @(Get-ChildItem -LiteralPath $blocksDbDir -Recurse -File -Force -ErrorAction SilentlyContinue)
+            if ($blocksDbFiles.Count -gt 0) {
+                $InitEmptyReasons += "INIT_EMPTY: blocks-db directory must be absent or empty, found $($blocksDbFiles.Count) regular file(s)"
+            }
+        }
+    }
+    if ([string]::IsNullOrWhiteSpace($GatewayBlocksRoot)) {
+        $InitEmptyReasons += 'INIT_EMPTY: GatewayBlocksRoot is required for the fresh-empty gate'
+    } elseif (-not (Test-Path -LiteralPath $GatewayBlocksRoot -PathType Container)) {
+        $InitEmptyReasons += "INIT_EMPTY: GatewayBlocksRoot must exist as a directory: $GatewayBlocksRoot"
+    } else {
+        $gatewayItem = Get-Item -LiteralPath $GatewayBlocksRoot -Force
+        if (([int]$gatewayItem.Attributes -band [int][System.IO.FileAttributes]::ReparsePoint) -ne 0) {
+            $InitEmptyReasons += "INIT_EMPTY: GatewayBlocksRoot must not be a symlink/reparse point: $GatewayBlocksRoot"
+        }
+        $gatewayFiles = @(Get-ChildItem -LiteralPath $GatewayBlocksRoot -Recurse -File -Force -ErrorAction SilentlyContinue)
+        if ($gatewayFiles.Count -gt 0) {
+            $InitEmptyReasons += "INIT_EMPTY: GatewayBlocksRoot must contain zero regular files, found $($gatewayFiles.Count)"
+        }
+    }
+    foreach ($freshPair in @(@('WorldDir', $WorldDir), @('PlayersDir', $PlayersDir))) {
+        if ([string]::IsNullOrWhiteSpace([string]$freshPair[1]) -or -not (Test-Path -LiteralPath ([string]$freshPair[1]) -PathType Container)) {
+            $InitEmptyReasons += "INIT_EMPTY: $($freshPair[0]) must exist as a directory: $($freshPair[1])"
+        }
+    }
+    $freshManifestPath = Join-Path $WorkDir 'run-init-manifest.json'
+    if (-not (Test-Path -LiteralPath $freshManifestPath -PathType Leaf)) {
+        $InitEmptyReasons += "INIT_EMPTY: run-init-manifest.json missing: $freshManifestPath"
+    } else {
+        try {
+            $freshManifest = Get-Content -Raw -LiteralPath $freshManifestPath | ConvertFrom-Json
+            if ([string]$freshManifest.profile -ne 'BASELINE-INIT-EMPTY') {
+                $InitEmptyReasons += "INIT_EMPTY: run-init-manifest profile mismatch: actual=$($freshManifest.profile)"
+            }
+            if ([string]$freshManifest.initMode -ne 'INIT_EMPTY') {
+                $InitEmptyReasons += "INIT_EMPTY: run-init-manifest initMode mismatch: actual=$($freshManifest.initMode)"
+            }
+            $freshSealedId = [string]$freshManifest.sealedRestoreSetId
+            if ([string]::IsNullOrWhiteSpace($freshSealedId) -or ($freshSealedId -notmatch '^sealed-[0-9a-f]{32}$')) {
+                $InitEmptyReasons += "INIT_EMPTY: run-init-manifest sealedRestoreSetId missing or malformed: $freshSealedId"
+            }
+        } catch {
+            $InitEmptyReasons += "INIT_EMPTY: run-init-manifest.json unreadable: $($_.Exception.Message)"
+        }
+    }
+    if ($InitEmptyReasons.Count -gt 0) {
+        $Ok = Stop-AtGate 'INIT_EMPTY_FRESH' 'GATE_OUTER_ANCHOR_STATE_3' $InitEmptyReasons @('Core DB (not started)', 'Paper launch (not allowed)')
+        if (-not $IsMulti) { exit 1 }
+    }
+    if ($Ok) {
+        Mark-Passed 'INIT_EMPTY_FRESH'
+        $Report.primaryHaltCode = $null
+        $Report.paperLaunched = $false
+        $Report | ConvertTo-Json -Depth 6 | Set-Content -Encoding UTF8 (Join-Path $WorkDir 'supervisor-report.json')
+        Write-Host "SUPERVISOR_PREFLIGHT_PASS profile=$Profile runExecutionId=$RunExecutionId configProfileId=$configProfileId workDir=$ResolvedWork paperLaunched=false"
+        Write-Host 'NOTE: preflight pass is not a launch approval; Paper launch requires the separate per-profile approval.'
+        exit 0
+    }
+}
 
 # --- O5: anchor state (INIT_EMPTY strictly separated from EXISTING_HISTORY) --
 if ($InitMode -eq 'INIT_EMPTY') {

@@ -99,3 +99,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File fugu-blocks\tools\isolat
 ```
 
 `-PaperRuntimeDir` 指定時は `libraries`/`versions`/`cache` を起動前に隔離コピーし `artifacts/paper-runtime-manifest.json`（全ファイルのSHA-256一覧）を層1へ固定することで Paperclip の初回ダウンロードを防ぐ。あわせて Paper `update-checker`/`spark`、Vault `update-check`、bStats、FastStats の無効化設定（`templates/paper-global-baseline.yml` ほか固定テンプレート）を起動前に配置し層1 SHAへ固定する（閉域外送信0の前提）。
+
+## 5-2. 工程1 対照A `BASELINE-INIT-EMPTY` 実行オーケストレーター（`run-baseline-init-empty.ps1`・別承認後にのみ）
+
+`BASELINE-INIT-EMPTY` 専用。隔離 `WorkDir`（`%LOCALAPPDATA%\Temp\opencode\b233b-live-<runId>\BASELINE-INIT-EMPTY\`）へ全入力jarをコピーし、`isolation-supervisor.ps1 -Profile BASELINE-INIT-EMPTY -InitMode INIT_EMPTY -SealedRestoreSetId <sealed-<32hex>>`（O1〜O4＋専用ゲート `INIT_EMPTY_FRESH`、O5/O6は通さない、外部証跡不要）→ 共有テンプレート（`templates/FuguBlocks-config.yml`・`templates/server.properties`、P1と同一バイトで層1 SHA一致）から実効 `plugins/FuguBlocks/config.yml` と upstream-drain attestation を生成 → Mock AI / Worker / Gateway / Paper（`-Dfugu.baseline.mode=true`）起動 → baseline probe完了確認 → `BaselineWireProbe`（CONFIGURATION hello＋`FBA1 client_hello`）→ 待受・閉域外送信実測 → クリーン停止 → `BaselineInitEmptyVerifier` → `ExternalEvidenceVerifier --sealed-manifest` → 全合格時のみ `sealed-baseline-a-manifest.candidate.json` を `sealed-baseline-a-manifest.json` へ正式化する。入力はP1と同一jar群に加え、同一 `configProfileId` の `-P1ProofPath`（`p1-preflight-proof.json`）とCoreテスト要約が必須。いずれか失敗時は封印マニフェストを残さず `BASELINE_INIT_EMPTY_RESULT verdict=FAIL` で終了する。秘密（Worker/Gateway/HMAC/texture等）は `WorkDir` 内ファイルにのみ書き、コンソール・ログ・JSONへ出力しない。

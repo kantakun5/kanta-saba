@@ -21,7 +21,8 @@ param(
     [string]$OutputDir,
     [string]$JavaHome,
     [string]$ContractsJar,
-    [string]$PaperApiJar
+    [string]$PaperApiJar,
+    [string]$SqliteJdbcJar
 )
 
 $ErrorActionPreference = 'Stop'
@@ -206,8 +207,34 @@ if (Test-Path -LiteralPath $gradleHomeForProbe) {
 if ([string]::IsNullOrWhiteSpace($probeGuavaJar)) {
     Fail 'Guava jar not found in Gradle cache (required to read Material signatures); refusing to fake the probe plugin classes'
 }
-$ProbeCp = (@($ProbePaperJar) + $probeKyoriJars + @($probeAnnotationsJar, $probeGuavaJar)) -join ';'
-Write-Host "BUILD probe classpath paper=$ProbePaperJar annotations=$probeAnnotationsJar guava=$probeGuavaJar kyoriCount=$($probeKyoriJars.Count)"
+# sqlite-jdbc is compile-only for the baseline inspection-copy backup path in
+# the probe (Paper runtime supplies it at runtime); never bundled into the JAR.
+$ResolvedSqliteJdbcJar = $null
+if (-not [string]::IsNullOrWhiteSpace($SqliteJdbcJar)) {
+    if (-not (Test-Path -LiteralPath $SqliteJdbcJar)) {
+        Fail "sqlite-jdbc jar not found at -SqliteJdbcJar path: $SqliteJdbcJar"
+    }
+    $ResolvedSqliteJdbcJar = [System.IO.Path]::GetFullPath($SqliteJdbcJar)
+} elseif (-not [string]::IsNullOrWhiteSpace($env:SQLITE_JDBC_JAR) -and (Test-Path -LiteralPath $env:SQLITE_JDBC_JAR)) {
+    $ResolvedSqliteJdbcJar = [System.IO.Path]::GetFullPath($env:SQLITE_JDBC_JAR)
+} else {
+    $stagedRoot = Join-Path $env:LOCALAPPDATA 'Temp\opencode\b233b-p1-stage\paper-runtime\libraries\org\xerial\sqlite-jdbc'
+    if (Test-Path -LiteralPath $stagedRoot) {
+        $staged = Get-ChildItem -LiteralPath $stagedRoot -Recurse -Filter 'sqlite-jdbc-*.jar' -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -notmatch 'sources|javadoc' } | Sort-Object -Property Name -Descending | Select-Object -First 1
+        if ($staged) { $ResolvedSqliteJdbcJar = $staged.FullName }
+    }
+    if ([string]::IsNullOrWhiteSpace($ResolvedSqliteJdbcJar) -and (Test-Path -LiteralPath $gradleHomeForProbe)) {
+        $cached = Get-ChildItem -LiteralPath $gradleHomeForProbe -Recurse -Filter 'sqlite-jdbc-*.jar' -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -notmatch 'sources|javadoc' } | Sort-Object -Property Name -Descending | Select-Object -First 1
+        if ($cached) { $ResolvedSqliteJdbcJar = $cached.FullName }
+    }
+}
+if ([string]::IsNullOrWhiteSpace($ResolvedSqliteJdbcJar)) {
+    Fail 'sqlite-jdbc jar not found (set -SqliteJdbcJar, SQLITE_JDBC_JAR, or stage it under the b233b-p1-stage paper-runtime libraries / Gradle cache); refusing to fake the probe plugin classes'
+}
+$ProbeCp = (@($ProbePaperJar) + $probeKyoriJars + @($probeAnnotationsJar, $probeGuavaJar, $ResolvedSqliteJdbcJar)) -join ';'
+Write-Host "BUILD probe classpath paper=$ProbePaperJar annotations=$probeAnnotationsJar guava=$probeGuavaJar sqliteJdbc=$ResolvedSqliteJdbcJar kyoriCount=$($probeKyoriJars.Count)"
 $ProbeJar = Join-Path $ResolvedOut 'FuguBlocks-preflight-probe.jar'
 $probeJavacArgs = @('-encoding', 'UTF-8', '-cp', $ProbeCp, '-d', $ProbeClasses) + @($probeSources)
 Invoke-Native $Javac $probeJavacArgs 'preflight-probe javac'

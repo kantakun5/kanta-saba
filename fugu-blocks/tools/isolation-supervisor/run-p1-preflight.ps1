@@ -361,6 +361,10 @@ try {
     if (-not (Test-Path -LiteralPath $supervisorScript -PathType Leaf)) { throw "isolation-supervisor.ps1 missing next to this script" }
     $paperGlobalBaselineSource = Join-Path $PSScriptRoot 'templates\paper-global-baseline.yml'
     if (-not (Test-Path -LiteralPath $paperGlobalBaselineSource -PathType Leaf)) { throw "paper-global baseline template missing: templates/paper-global-baseline.yml" }
+    $sharedBlocksTemplateSource = Join-Path $PSScriptRoot 'templates\FuguBlocks-config.yml'
+    if (-not (Test-Path -LiteralPath $sharedBlocksTemplateSource -PathType Leaf)) { throw "shared FuguBlocks config template missing: templates/FuguBlocks-config.yml" }
+    $sharedServerPropsSource = Join-Path $PSScriptRoot 'templates\server.properties'
+    if (-not (Test-Path -LiteralPath $sharedServerPropsSource -PathType Leaf)) { throw "shared server.properties template missing: templates/server.properties" }
     # Optional pre-seeded Paperclip runtime (libraries/versions/cache): when
     # given, it is copied into WorkDir before Paper starts so Paperclip never
     # downloads on first boot. Source is read-only; overlap with the fresh
@@ -495,22 +499,11 @@ try {
     Copy-Item -LiteralPath $coreTemplatePath -Destination $coreConfigPathLive
 
     # FuguBlocks layer-1 template: plugin is not launched in P1-PREFLIGHT; pin
-    # only. Keys stay within FuguBlocksConfig.KNOWN_KEYS; secrets are placeholders.
+    # only. Byte-identical copy of the shared repo template (also used by
+    # BASELINE-INIT-EMPTY) so configProfileId matches for the same inputs.
+    # No placeholder rendering happens here (the plugin is never launched).
     $blocksTemplatePath = Join-Path $templatesDir 'FuguBlocks-config.yml'
-    $blocksTemplateText = @'
-# B-233b P1-PREFLIGHT layer-1 template (FuguBlocks plugin is NOT launched; template pin only, no real secrets)
-deployment-id: deploy-s3-paper-26.2-87
-control-epoch: 1
-preflight-proof-path: "${FUGU_RUN_DIR}/p1-preflight-proof.json"
-upstream-drain-controller:
-  id: "${FUGU_UPSTREAM_CONTROLLER_ID}"
-  attestation-path: "${FUGU_RUN_DIR}/upstream-drain-attestation.json"
-  hmac-secret: "${FUGU_UPSTREAM_HMAC_SECRET}"
-texture-token-master-secret: "${FUGU_TEXTURE_TOKEN_MASTER_SECRET}"
-worker-secret: "${FUGU_WORKER_SECRET}"
-gateway-media-secret: "${FUGU_GATEWAY_MEDIA_SECRET}"
-'@
-    Write-Utf8NoBom $blocksTemplatePath ($blocksTemplateText + "`n")
+    Copy-Item -LiteralPath $sharedBlocksTemplateSource -Destination $blocksTemplatePath
 
     # supervisor O2 reads .state; FuguCore DesiredStateSnapshot reads .desiredState.
     # Include both (same ACTIVE) so neither gate is starved.
@@ -521,19 +514,7 @@ gateway-media-secret: "${FUGU_GATEWAY_MEDIA_SECRET}"
     Write-Utf8NoBom $externalEvidencePath '{"externalAnomalies":[],"expiredDraftCandidates":[]}'
 
     $serverPropsTemplatePath = Join-Path $templatesDir 'server.properties'
-    $serverPropsText = @'
-server-ip=127.0.0.1
-server-port=${PAPER_PORT}
-online-mode=false
-enable-rcon=false
-white-list=true
-level-name=world
-max-players=1
-view-distance=2
-simulation-distance=2
-spawn-protection=0
-'@
-    Write-Utf8NoBom $serverPropsTemplatePath $serverPropsText
+    Copy-Item -LiteralPath $sharedServerPropsSource -Destination $serverPropsTemplatePath
     $serverPropsPath = Join-Path $WorkDir 'server.properties'
     Copy-Item -LiteralPath $serverPropsTemplatePath -Destination $serverPropsPath
     Write-Utf8NoBom (Join-Path $WorkDir 'eula.txt') "eula=true`n"

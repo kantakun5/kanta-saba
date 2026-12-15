@@ -1,16 +1,16 @@
 {
     "schema":  "b233b-preflight-evidence-sha256/v1",
-    "runId":  "run-20261215-p1preflight-06",
-    "runExecutionId":  "runexec-run-20261215-p1preflight-06",
-    "configProfileId":  "88bae580681482dbb53b06944d08871137eaff0aa48b22d28dedb3b47f303bf1",
+    "runId":  "run-20261215-p1preflight-10",
+    "runExecutionId":  "runexec-run-20261215-p1preflight-10",
+    "configProfileId":  "ad44b610ac2a24592d7f110b015c548b56f564f88a74f644fdb371513b9de92f",
     "files":  [
                   {
                       "path":  "base-manifest.json",
-                      "sha256":  "3bc6b8027c402af9727306e6dfdb3f99d4d110cd104ae518399b6a654605e914"
+                      "sha256":  "838b0cc5bb1a508f0a2293e33b691d0aba3732a3f2de481ca85cb338d38021b5"
                   },
                   {
                       "path":  "run-init-manifest.json",
-                      "sha256":  "3ae3b6243ce8ce93ee01cf0985431d8d2d14482e984f89f6681c4c149d89cd07"
+                      "sha256":  "57c880c893b7776c11e0d8d4eabff6f38dd29e4a519e1af40be4dbacd6378564"
                   },
                   {
                       "path":  "supervisor-report.json",
@@ -18,39 +18,39 @@
                   },
                   {
                       "path":  "supervisor.log",
-                      "sha256":  "7e1fa8dabeb519d4be194f628c06e920edae019e54222bd42bb9db03a7f9355f"
+                      "sha256":  "e966f7d6b534a44db1e3d7d1643e1a9680116e648aefa8aba8cc0fad0e7d82a8"
                   },
                   {
                       "path":  "runtime-observations.json",
-                      "sha256":  "79d01a7cc21595bb34b866d7de652e59753a40fe1b43415fa3328a86f7a598df"
+                      "sha256":  "cdb3dd3f5c4b8bf6475d55b35e6d4fb0413ca2f3e4a3e18caa9bc112b015d483"
                   },
                   {
                       "path":  "run-evidence.json",
-                      "sha256":  "11432bd4f44e045cdc9c699a330e9cfc26aff0caae40e3431c1a18b74248a97d"
+                      "sha256":  "b28bf090855f7adad486890bbdcf828e0551ab2d50c8691842da294baeede691"
                   },
                   {
                       "path":  "probe\\probe-report.json",
-                      "sha256":  "497943491103b7bf5f85b90461c6ad3e4c44143d15f3b9d7cace080e3dc7f9c2"
+                      "sha256":  "9b9edb2e661a2233a6f939ddb0d709d468621d5cf4064285e5074b453b5cd2c3"
                   },
                   {
                       "path":  "preflight-verification-report.json",
-                      "sha256":  "a6a7636403686f9c99adb5891c73be70cee1e6ccfd621f5961ee78c86478a2ba"
+                      "sha256":  "20eb4497c534a60e1f83bc3b472e5b266d15e9a35cc1dcc8bf168c7bdae8ce02"
                   },
                   {
                       "path":  "p1-preflight-proof.json",
-                      "sha256":  "8b4b41328066532261892ba58236de190ea83b18c2f9fb6d84dc7689d9dea70c"
+                      "sha256":  "a594c09e2e308cd2ef014f2d60a386e54375565b099cbaa48cf26e4141faf3e1"
                   },
                   {
                       "path":  "preflight-verifier.log",
-                      "sha256":  "89845ab8c82942404c5fccd58f1454af3782b4e318f434d4159bd2b65e5ba3c1"
+                      "sha256":  "b0263efe40e35ae28e8f8eebb7ccbc69fc03b14b1572a4aad52ffc2b7e5cd42a"
                   },
                   {
                       "path":  "external-verifier.log",
-                      "sha256":  "d34ff71852c09cdca709b67602e6074778f0b2873bd128c76e0714a4d406a358"
+                      "sha256":  "cb6ce18315e230dd307dddfc2192502b0b42392e4226bd19c69aefaf8342119b"
                   },
                   {
                       "path":  "server.properties",
-                      "sha256":  "ea3d074d7424d428ced3c266b28be3165a9767befcb1bda39ce9be739a4f852a"
+                      "sha256":  "f308b6cca000f5a46089453f0e19715780b13104d14df21d397b177ec54a5d62"
                   },
                   {
                       "path":  "plugins\\FuguCore\\config.yml",
@@ -58,7 +58,7 @@
                   },
                   {
                       "path":  "logs\\latest.log",
-                      "sha256":  "c1b4fbc90216a463ca5b4b078eb931fcf6907aeef85038684008c490992b2cb3"
+                      "sha256":  "84f717a37986f0d8393f97e8ebc73d41ffaee75f5370105458d76e3bfd0e803a"
                   }
               ]
 }

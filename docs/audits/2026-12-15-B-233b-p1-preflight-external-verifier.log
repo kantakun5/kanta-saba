@@ -15,11 +15,11 @@ VERIFY_PASS L2 runExecutionId != sealedRestoreSetId (copy must not mutate seal)
 VERIFY_PASS L2 configProfileId matches L1 configProfileId
 VERIFY_PASS L2 profile present
 VERIFY_PASS L2 C-ALLOW is unconditionally refused in Wave 2 (APR-27)
-VERIFY_PASS L2 port is not a shared/server port: 38104
-VERIFY_PASS L2 port is not a shared/server port: 38105
-VERIFY_PASS L2 port is not a shared/server port: 38106
-VERIFY_PASS L2 port is not a shared/server port: 38107
-VERIFY_PASS L2 port is not a shared/server port: 38108
+VERIFY_PASS L2 port is not a shared/server port: 31429
+VERIFY_PASS L2 port is not a shared/server port: 31430
+VERIFY_PASS L2 port is not a shared/server port: 31431
+VERIFY_PASS L2 port is not a shared/server port: 31432
+VERIFY_PASS L2 port is not a shared/server port: 31433
 VERIFY_PASS L2 dedicated loopback ports declared
 VERIFY_PASS L2 workDir isolated under b233b-live-<runId> (never a shared slot)
 VERIFY_PASS L3 evidence bound to runExecutionId

@@ -1,0 +1,29 @@
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.sqlite.SQLiteJDBCLoader in an unnamed module (file:/C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261215-baselineinit-07/BASELINE-INIT-EMPTY/artifacts/FuguCore-0.1.0-S3.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+System.Management.Automation.RemoteException
+PASS outputs-inside-workdir :: all output paths resolve inside the work dir
+PASS env-base-manifest :: layer1 base manifest strict-parsed with pinned unified-resource-pack=false
+PASS env-init-manifest :: layer2 run-init manifest binds profile/initMode/ids and null fault fields
+PASS env-config-profile-recomputed :: configProfileId recomputes from sorted artifact name:sha256 pins; mandatory artifacts present
+PASS env-workdir-ports :: workDir is the isolated b233b-live run dir; dedicated ports valid and non-shared
+PASS p1-proof :: P1 proof strict-parsed, PASS bound to the layer1 configProfileId at restoreGen 0
+PASS live-blocks-config :: live FuguBlocks config rendered with matching ids/paths/ports; secrets present (values never emitted)
+PASS supervisor-report :: supervisor passed O1-O4 plus the INIT_EMPTY fresh gate without launching Paper
+PASS core-db :: quiescence-proved immutable Core read passes post-run validation: schema+seeds intact, operations/postings zero, only bounded fugubot1 player-session rows; INIT_EMPTY startup proof is the inspection copy, control_contract ACTIVE
+PASS core-inspection-copy :: inspection copy matches probe pins and passes INIT_EMPTY via bound copy set
+PASS blocks-db :: read-only Blocks DB passes frozen schema; singleton meta/checkpoint and all digest recomputations match
+PASS external-anchor :: external WAL/mirror/snapshot agree with the DB seq1 row and self-consistency passes
+PASS gateway-blocks-root :: gateway blocks-root contains zero regular files recursively
+PASS world-custom-markers :: every world folder scans readable with zero fugu_blocks custom markers
+PASS player-data-clean :: every player .dat probes clean with owner match and zero custom markers
+PASS areas-measured-digests :: four-area measured custom inventory is empty and digests match the sealed checkpoint
+PASS probe-report :: baseline probe report completed on Paper 26.2-87 with all plugins enabled
+PASS wire-report :: wire probe completed CONFIGURATION hello and PLAY blocks server_hello with v1_base
+PASS paper-log :: Paper log shows FuguBlocks gates 1..7 passed and Core CONFIGURE accept without failures
+PASS observations :: runtime observations bind this run with all processes stopped, ports freed, zero egress
+PASS core-config :: FuguCore config pins unified pack off and companion-required with matching contract facts
+PASS credentials-no-leak :: no credential-shaped material or live config secret values in scanned inputs
+PASS sealed-image :: sealed baseline-A image copied with per-file hash verification
+BASELINE_VERIFIER_VERDICT PASS

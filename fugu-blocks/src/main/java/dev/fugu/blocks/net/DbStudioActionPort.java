@@ -176,6 +176,8 @@ public final class DbStudioActionPort implements BlocksWireRouter.StudioActionPo
         private final String deploymentId;
         private final long controlEpoch;
         private final LongSupplier nowEpochMs;
+        /** INIT_EMPTY sealed restore-set id for genesis; null in existing-history mode. */
+        private final String sealedRestoreSetId;
 
         private boolean initialized;
         private long lastSeq;
@@ -216,6 +218,21 @@ public final class DbStudioActionPort implements BlocksWireRouter.StudioActionPo
                 ExternalWalStore walStore, AnchorPublishGate publishGate, RuntimeExecutionGate gate,
                 Supplier<BlocksDatabase> databaseSupplier, ExternalEvidenceReader evidenceReader,
                 String deploymentId, long controlEpoch, LongSupplier nowEpochMs) {
+            this(walStore, publishGate, gate, databaseSupplier, evidenceReader,
+                    deploymentId, controlEpoch, nowEpochMs, null);
+        }
+
+        /**
+         * INIT_EMPTY form (B-233b BASELINE-INIT-EMPTY): a non-blank
+         * {@code sealedRestoreSetId} is minted as the genesis restore-set id (checkpoint,
+         * snapshot and prev-chain digest all use it); null/blank keeps the legacy
+         * deployment-derived {@code rset-...} genesis id.
+         */
+        public WalAnchorPublisher(
+                ExternalWalStore walStore, AnchorPublishGate publishGate, RuntimeExecutionGate gate,
+                Supplier<BlocksDatabase> databaseSupplier, ExternalEvidenceReader evidenceReader,
+                String deploymentId, long controlEpoch, LongSupplier nowEpochMs,
+                String sealedRestoreSetId) {
             this.walStore = Objects.requireNonNull(walStore, "walStore");
             this.publishGate = Objects.requireNonNull(publishGate, "publishGate");
             this.gate = Objects.requireNonNull(gate, "gate");
@@ -224,6 +241,7 @@ public final class DbStudioActionPort implements BlocksWireRouter.StudioActionPo
             this.deploymentId = Objects.requireNonNull(deploymentId, "deploymentId");
             this.controlEpoch = controlEpoch;
             this.nowEpochMs = Objects.requireNonNull(nowEpochMs, "nowEpochMs");
+            this.sealedRestoreSetId = sealedRestoreSetId;
         }
 
         public WalAnchorPublisher(
@@ -231,7 +249,22 @@ public final class DbStudioActionPort implements BlocksWireRouter.StudioActionPo
                 Supplier<BlocksDatabase> databaseSupplier, ExternalEvidenceReader evidenceReader,
                 String deploymentId, long controlEpoch, LongSupplier nowEpochMs) {
             this(walStore, new AnchorPublishGate(walStore, gate), gate, databaseSupplier,
-                    evidenceReader, deploymentId, controlEpoch, nowEpochMs);
+                    evidenceReader, deploymentId, controlEpoch, nowEpochMs, null);
+        }
+
+        /** INIT_EMPTY convenience form delegating to the full constructor with the sealed id. */
+        public WalAnchorPublisher(
+                ExternalWalStore walStore, RuntimeExecutionGate gate,
+                Supplier<BlocksDatabase> databaseSupplier, ExternalEvidenceReader evidenceReader,
+                String deploymentId, long controlEpoch, LongSupplier nowEpochMs,
+                String sealedRestoreSetId) {
+            this(walStore, new AnchorPublishGate(walStore, gate), gate, databaseSupplier,
+                    evidenceReader, deploymentId, controlEpoch, nowEpochMs, sealedRestoreSetId);
+        }
+
+        /** Configured INIT_EMPTY sealed restore-set id, or empty in existing-history mode. */
+        public java.util.Optional<String> sealedRestoreSetId() {
+            return java.util.Optional.ofNullable(sealedRestoreSetId);
         }
 
         public ExternalWalStore walStore() {
@@ -325,7 +358,10 @@ public final class DbStudioActionPort implements BlocksWireRouter.StudioActionPo
             if (db == null) {
                 throw new IllegalStateException("anchor genesis requires the promoted blocks DB");
             }
-            String rset = "rset-" + deploymentId.replaceAll("[^A-Za-z0-9_-]", "-");
+            String specified = sealedRestoreSetId == null ? null : sealedRestoreSetId.strip();
+            String rset = specified != null && !specified.isEmpty()
+                    ? specified
+                    : "rset-" + deploymentId.replaceAll("[^A-Za-z0-9_-]", "-");
             AtomicReference<CanonicalStateDigest.AnchorCheckpoint> ref = new AtomicReference<>();
             try {
                 db.inImmediateTransactionVoid(conn -> {

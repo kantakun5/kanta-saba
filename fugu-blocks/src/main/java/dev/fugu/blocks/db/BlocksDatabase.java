@@ -199,6 +199,37 @@ public final class BlocksDatabase implements AutoCloseable {
         }
     }
 
+    /**
+     * One-off INIT_EMPTY fresh-schema initialization (B-233b BASELINE-INIT-EMPTY):
+     * refuses fail-closed unless the database has zero user tables, then applies the
+     * frozen schema and the single {@code schema_meta} row inside one
+     * {@code BEGIN IMMEDIATE} transaction and verifies the result afterwards.
+     * Never touches a non-empty database (no DDL is issued before the emptiness check
+     * passes inside the same transaction).
+     */
+    public synchronized BlocksSchemaDdl.SchemaInfo initializeFreshSchema(long nowEpochMs) throws SQLException {
+        inImmediateTransactionVoid(conn -> {
+            long userTables;
+            try (Statement st = conn.createStatement();
+                    ResultSet rs = st.executeQuery(
+                            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")) {
+                userTables = rs.next() ? rs.getLong(1) : -1L;
+            }
+            if (userTables != 0L) {
+                throw new SQLException("initializeFreshSchema refused: database is not empty"
+                        + " (user table count=" + userTables + ")");
+            }
+            BlocksSchemaDdl.applySchema(conn);
+            try (var ps = conn.prepareStatement(
+                    "INSERT INTO schema_meta(id, version, schema_sha256, applied_at) VALUES (1, 1, ?, ?)")) {
+                ps.setString(1, BlocksSchemaDdl.EXPECTED_SCHEMA_SHA256);
+                ps.setLong(2, nowEpochMs);
+                ps.executeUpdate();
+            }
+        });
+        return verifySchema();
+    }
+
     /** Verifies the frozen 24/32/2 schema inventory (and pragmas) on this connection. */
     public BlocksSchemaDdl.SchemaInfo verifySchema() throws SQLException {
         return BlocksSchemaDdl.verifySchema(connection, true);

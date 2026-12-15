@@ -142,6 +142,21 @@ public final class RegionMcaFileReader {
         }
     }
 
+    /**
+     * Whole-world custom-marker scan outcome (B-233b BASELINE-INIT-EMPTY):
+     * {@code readable} is false when any region file/chunk was corrupt,
+     * truncated or over-budget (violations then explain why); {@code chunkCount}
+     * counts present chunks that parsed successfully; {@code markerCount} counts
+     * every compound key starting {@code fugu_blocks:} found in parsed chunks.
+     * A missing region directory is a readable empty scan (0/0), never a failure.
+     */
+    public record CustomMarkerScan(
+            boolean readable, int chunkCount, int markerCount, List<String> violations, String error) {
+        public CustomMarkerScan {
+            violations = violations == null ? List.of() : List.copyOf(violations);
+        }
+    }
+
     // ------------------------------------------------------------------ paths
 
     /** Canonical region file for a chunk: {@code <worldFolder>/region/r.<rx>.<rz>.mca}. */
@@ -197,6 +212,223 @@ public final class RegionMcaFileReader {
             return new ChunkObservation(cell.chunkX(), cell.chunkZ(), cell.x(), cell.y(), cell.z(),
                     mcaFile, false, false, false, List.of("unreadable .mca: " + message),
                     null, null, null, false, false, message);
+        }
+    }
+
+    /**
+     * Scans every region {@code *.mca} file under {@code worldFolder} (sorted) and every
+     * present chunk location entry, reusing the same bounded decompression/NBT parser as
+     * {@link #readChunk}. Any compound key starting {@code fugu_blocks:} anywhere in a
+     * parsed chunk counts as a custom marker. Corrupt, truncated or over-budget files make
+     * the scan unreadable with violations; a missing region directory is a readable empty
+     * scan. Never throws for I/O or format problems (only for a null argument).
+     */
+    public static CustomMarkerScan scanCustomMarkers(Path worldFolder) {
+        Objects.requireNonNull(worldFolder, "worldFolder");
+        List<String> violations = new ArrayList<>();
+        boolean readable = true;
+        int chunkCount = 0;
+        int markerCount = 0;
+        List<Path> regionDirs;
+        try {
+            regionDirs = regionDirectoryCandidates(worldFolder);
+        } catch (IOException | RuntimeException ex) {
+            addScanViolation(violations, "unreadable world folder: " + worldFolder + ": " + ex.getMessage());
+            return new CustomMarkerScan(false, 0, 0, violations,
+                    "unreadable world folder: " + ex.getMessage());
+        }
+        for (Path regionDir : regionDirs) {
+            if (Files.isSymbolicLink(regionDir)) {
+                readable = false;
+                addScanViolation(violations, "region directory is a symlink: " + regionDir);
+                continue;
+            }
+            if (!Files.exists(regionDir, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                continue;
+            }
+            if (!Files.isDirectory(regionDir, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                readable = false;
+                addScanViolation(violations, "region path is not a directory: " + regionDir);
+                continue;
+            }
+            List<Path> regionFiles;
+            try (var stream = Files.list(regionDir)) {
+                regionFiles = stream
+                        .filter(p -> p.getFileName() != null && p.getFileName().toString().endsWith(".mca"))
+                        .sorted(Comparator.naturalOrder())
+                        .toList();
+            } catch (IOException | RuntimeException ex) {
+                readable = false;
+                addScanViolation(violations,
+                        "unreadable region directory: " + regionDir + ": " + ex.getMessage());
+                continue;
+            }
+            for (Path regionFile : regionFiles) {
+                RegionScan scan = scanRegionFile(regionFile, violations);
+                chunkCount += scan.chunkCount();
+                markerCount += scan.markerCount();
+                if (!scan.readable()) {
+                    readable = false;
+                }
+            }
+        }
+        String error = readable ? null
+                : (violations.isEmpty() ? "custom marker scan unreadable" : violations.get(0));
+        return new CustomMarkerScan(readable, chunkCount, markerCount, violations, error);
+    }
+
+    private record RegionScan(boolean readable, int chunkCount, int markerCount) {}
+
+    private static final int MAX_SCAN_VIOLATIONS = 128;
+
+    private static void addScanViolation(List<String> violations, String violation) {
+        if (violations.size() < MAX_SCAN_VIOLATIONS) {
+            violations.add(violation);
+        }
+    }
+
+    /**
+     * Candidate region directories: the canonical {@code <world>/region}, each immediate
+     * subdirectory's {@code region} (dimension layouts, mirroring
+     * {@link #resolveRegionFile}), and {@code dimensions/<ns>/<dim>/region} when the passed
+     * folder is a level root. Deduplicated, in deterministic order; missing candidates are
+     * filtered by the caller (a missing region directory is a readable empty scan).
+     */
+    private static List<Path> regionDirectoryCandidates(Path worldFolder) throws IOException {
+        java.util.LinkedHashSet<Path> candidates = new java.util.LinkedHashSet<>();
+        candidates.add(worldFolder.resolve("region"));
+        if (!Files.isDirectory(worldFolder, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                || Files.isSymbolicLink(worldFolder)) {
+            return List.copyOf(candidates);
+        }
+        try (var stream = Files.list(worldFolder)) {
+            for (Path sub : stream.sorted(Comparator.naturalOrder()).toList()) {
+                if (Files.isDirectory(sub, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                        && !Files.isSymbolicLink(sub)) {
+                    candidates.add(sub.resolve("region"));
+                }
+            }
+        }
+        Path dimensions = worldFolder.resolve("dimensions");
+        if (Files.isDirectory(dimensions, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                && !Files.isSymbolicLink(dimensions)) {
+            try (var namespaces = Files.list(dimensions)) {
+                for (Path namespace : namespaces.sorted(Comparator.naturalOrder()).toList()) {
+                    if (!Files.isDirectory(namespace, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                            || Files.isSymbolicLink(namespace)) {
+                        continue;
+                    }
+                    try (var dims = Files.list(namespace)) {
+                        for (Path dim : dims.sorted(Comparator.naturalOrder()).toList()) {
+                            if (Files.isDirectory(dim, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                                    && !Files.isSymbolicLink(dim)) {
+                                candidates.add(dim.resolve("region"));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return List.copyOf(candidates);
+    }
+
+    private static RegionScan scanRegionFile(Path regionFile, List<String> violations) {
+        boolean readable = true;
+        int chunkCount = 0;
+        int markerCount = 0;
+        if (Files.isSymbolicLink(regionFile)
+                || !Files.isRegularFile(regionFile, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            addScanViolation(violations, "region file is not a regular non-symlink file: " + regionFile);
+            return new RegionScan(false, 0, 0);
+        }
+        try (RandomAccessFile raf = new RandomAccessFile(regionFile.toFile(), "r")) {
+            long fileLength = raf.length();
+            if (fileLength < REGION_HEADER_BYTES) {
+                addScanViolation(violations,
+                        "region file shorter than 8192-byte header: " + regionFile + " size=" + fileLength);
+                return new RegionScan(false, 0, 0);
+            }
+            for (int index = 0; index < 1024; index++) {
+                raf.seek(index * 4L);
+                int offsetSectors = (raf.readUnsignedByte() << 16)
+                        | (raf.readUnsignedByte() << 8)
+                        | raf.readUnsignedByte();
+                int sectorCount = raf.readUnsignedByte();
+                if (offsetSectors == 0 && sectorCount == 0) {
+                    continue;
+                }
+                if (offsetSectors < 2 || sectorCount < 1) {
+                    readable = false;
+                    addScanViolation(violations, "invalid location entry in " + regionFile
+                            + " index=" + index + " offset=" + offsetSectors + " sectors=" + sectorCount);
+                    continue;
+                }
+                long sectorByteOffset = offsetSectors * 4096L;
+                long sectorByteLength = sectorCount * 4096L;
+                if (sectorByteOffset + sectorByteLength > fileLength) {
+                    readable = false;
+                    addScanViolation(violations,
+                            "chunk sector extends beyond region file: " + regionFile + " index=" + index);
+                    continue;
+                }
+                try {
+                    raf.seek(sectorByteOffset);
+                    int length = raf.readInt();
+                    if (length < 1 || length - 1 > MAX_COMPRESSED_BYTES) {
+                        throw new McaReadException("chunk compressed length out of budget: " + length);
+                    }
+                    if (4L + length > sectorByteLength) {
+                        throw new McaReadException("chunk length exceeds its sector allocation");
+                    }
+                    int compression = raf.readUnsignedByte();
+                    byte[] compressed = new byte[length - 1];
+                    raf.readFully(compressed);
+                    byte[] decompressed;
+                    try {
+                        decompressed = decompressBounded(compression, compressed);
+                    } catch (IOException ex) {
+                        throw new McaReadException("chunk decompression failed: " + ex.getMessage(), ex);
+                    }
+                    Map<String, Object> root = parseChunkNbt(decompressed);
+                    chunkCount++;
+                    List<String> foundKeys = new ArrayList<>();
+                    collectCustomMarkerKeys(root, foundKeys, 0);
+                    markerCount += foundKeys.size();
+                    for (String key : foundKeys) {
+                        addScanViolation(violations,
+                                "custom-marker:" + regionFile.getFileName() + "#" + index + ":" + key);
+                    }
+                } catch (IOException | RuntimeException ex) {
+                    readable = false;
+                    String message = ex.getMessage() == null ? ex.toString() : ex.getMessage();
+                    addScanViolation(violations,
+                            "unreadable chunk in " + regionFile + " index=" + index + ": " + message);
+                }
+            }
+        } catch (IOException | RuntimeException ex) {
+            addScanViolation(violations, "region file unreadable: " + regionFile + ": " + ex.getMessage());
+            return new RegionScan(false, chunkCount, markerCount);
+        }
+        return new RegionScan(readable, chunkCount, markerCount);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void collectCustomMarkerKeys(Object node, List<String> foundKeys, int depth) {
+        if (node == null || depth > MAX_NESTING_DEPTH) {
+            return;
+        }
+        if (node instanceof Map) {
+            Map<String, Object> map = (Map<String, Object>) node;
+            for (Map.Entry<String, Object> entry : map.entrySet()) {
+                if (entry.getKey() != null && entry.getKey().startsWith("fugu_blocks:")) {
+                    foundKeys.add(entry.getKey());
+                }
+                collectCustomMarkerKeys(entry.getValue(), foundKeys, depth + 1);
+            }
+        } else if (node instanceof NbtList list) {
+            for (Object element : list.values()) {
+                collectCustomMarkerKeys(element, foundKeys, depth + 1);
+            }
         }
     }
 
