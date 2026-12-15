@@ -31,6 +31,7 @@ public sealed interface TvPurchaseAction extends TvClientAction
             long expectedUnitPriceMinor) implements TvPurchaseAction {
         public RequestQuote {
             requireNonBlank(requestId, "requestId");
+            TvStateAnchorFrame.requireUtf8Within(requestId, "requestId", 64);
             requireNonBlank(buyerUuid, "buyerUuid");
             requireNonBlank(skuId, "skuId");
             requireNonBlank(expectedCurrencyId, "expectedCurrencyId");
@@ -61,6 +62,7 @@ public sealed interface TvPurchaseAction extends TvClientAction
             long quoteExpiresAtEpochMs) implements TvPurchaseAction {
         public SubmitOrder {
             requireNonBlank(requestId, "requestId");
+            TvStateAnchorFrame.requireUtf8Within(requestId, "requestId", 64);
             requireNonBlank(buyerUuid, "buyerUuid");
             requireNonBlank(stableOrderId, "stableOrderId");
             requireNonBlank(quoteId, "quoteId");
@@ -89,6 +91,7 @@ public sealed interface TvPurchaseAction extends TvClientAction
             String stableOrderId) implements TvPurchaseAction {
         public QueryOrderStatus {
             requireNonBlank(requestId, "requestId");
+            TvStateAnchorFrame.requireUtf8Within(requestId, "requestId", 64);
             requireNonBlank(buyerUuid, "buyerUuid");
             requireNonBlank(stableOrderId, "stableOrderId");
         }

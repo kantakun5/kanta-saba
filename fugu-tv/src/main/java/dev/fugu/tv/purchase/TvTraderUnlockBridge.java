@@ -1,0 +1,79 @@
+package dev.fugu.tv.purchase;
+
+import dev.fugu.api.trader.TraderStateService;
+import dev.fugu.contracts.ids.PlayerId;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Supplier;
+
+/**
+ * blocks-unlock check. TraderStateService comes from :fugu-core-api; the
+ * FuguVillagerBridgePlugin#traders().get("blocks") existence check is closed
+ * inside constant-pool-isolated reflection. Missing softdepend => fail-closed.
+ */
+public final class TvTraderUnlockBridge {
+
+    public static final String BLOCKS_TRADER_ID = "blocks";
+
+    private final Supplier<TraderStateService> traderService;
+    private final Supplier<Object> villagerBridgePlugin;
+
+    public TvTraderUnlockBridge(Supplier<TraderStateService> traderService,
+            Supplier<Object> villagerBridgePlugin) {
+        this.traderService = traderService;
+        this.villagerBridgePlugin = villagerBridgePlugin;
+    }
+
+    /** Production wiring: Bukkit plugin lookup wrapped as Object (no implementation type referenced). */
+    public static TvTraderUnlockBridge fromBukkit(Supplier<TraderStateService> traderService) {
+        return new TvTraderUnlockBridge(traderService, () -> {
+            try {
+                return org.bukkit.Bukkit.getPluginManager().getPlugin("FuguVillagerBridge");
+            } catch (Throwable e) {
+                return null;
+            }
+        });
+    }
+
+    public boolean villagerBridgeBlocksPresent() {
+        Object plugin = null;
+        try {
+            plugin = villagerBridgePlugin == null ? null : villagerBridgePlugin.get();
+        } catch (Throwable ignored) {
+            return false;
+        }
+        if (plugin == null) {
+            return false;
+        }
+        Optional<Object> traders = TvPluginReflection.invokeNoArg(plugin, "traders");
+        if (traders.isEmpty()) {
+            return false;
+        }
+        Object value = traders.get();
+        if (value instanceof Map<?, ?> map) {
+            return map.get(BLOCKS_TRADER_ID) != null;
+        }
+        return false;
+    }
+
+    public boolean isBlocksUnlocked(UUID playerUuid) {
+        if (playerUuid == null || !villagerBridgeBlocksPresent()) {
+            return false;
+        }
+        TraderStateService service;
+        try {
+            service = traderService == null ? null : traderService.get();
+        } catch (Throwable e) {
+            return false;
+        }
+        if (service == null) {
+            return false;
+        }
+        try {
+            return service.isUnlocked(new PlayerId(playerUuid.toString()), BLOCKS_TRADER_ID);
+        } catch (Throwable e) {
+            return false;
+        }
+    }
+}

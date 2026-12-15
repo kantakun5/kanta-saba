@@ -1,0 +1,53 @@
+currency-id: "fugu_coin"
+currency-scale: 2
+
+# Physical seals (Wave 2A): general JAR forces all 7 OFF regardless of these values.
+# Verify JAR forces 6 OFF; only purchase.verify-harness-enabled may be effective
+# (and only with a VALID VerifyEphemeralPurchaseGate in phase=main).
+purchase:
+  enabled: false
+  verify-harness-enabled: false
+  quote-ttl-ms: 60000
+  catalog-generation: "b234b-v1"
+  town-spawn-hint: ""
+  auto-refund-on-delivery-failure: false
+
+external-catalog:
+  enabled: false
+
+public-history:
+  enabled: false
+  max-entries: 50
+  retention-days: 30
+
+admin:
+  issue-commands-enabled: false
+  no-return-remove-enabled: false
+
+limits:
+  player-max-tvs: 3
+  admin-max-tvs: 20
+  queue-max-total: 50
+  queue-max-per-non-owner: 10
+
+audio:
+  default-radius-blocks: 24
+  min-radius-blocks: 12
+  max-radius-blocks: 36
+
+subscription:
+  nearby-radius-blocks: 36
+
+interaction:
+  max-control-radius-blocks: 12
+
+placement:
+  policy-schema-version: 1
+  disallowed-world-prefixes: ["fugu_raid", "fugu_hunt_arena"]
+  disallowed-worlds: []
+  max-reach-blocks: 5.5
+  protection-freshness-max-ms: 5000
+  protection-adapter-max-micros: 5000
+  protection-total-max-micros: 15000
+  approved-non-region-plugins: []
+  world-protection-policies: {}

@@ -17,8 +17,8 @@ public record TvQueuePageFrame(
         List<TvSharedMediaView> items) {
 
     public TvQueuePageFrame {
-        TvStateAnchorFrame.requireNonBlank(connectionId, "connectionId");
-        TvStateAnchorFrame.requireNonBlank(tvId, "tvId");
+        TvStateAnchorFrame.requireNonBlankWithin(connectionId, "connectionId", 64);
+        TvStateAnchorFrame.requireNonBlankWithin(tvId, "tvId", 64);
         if (subscriptionGeneration < 0 || queueRevision < 0) {
             throw new IllegalArgumentException("generations must not be negative");
         }
