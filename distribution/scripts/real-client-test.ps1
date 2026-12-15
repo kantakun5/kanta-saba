@@ -35,8 +35,11 @@ if (($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu" -or $Scenario -
 if (($Scenario -eq "jukebox-sub-import" -or $Scenario -eq "jukebox-discover" -or $Scenario -eq "lounge-lifegame-ui") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   $TimeoutSec = 420
 }
-if (($Scenario -eq "boss-models" -or $Scenario -eq "fishing-ui" -or $Scenario -eq "raid-menu-ui" -or $Scenario -eq "cooking-ui") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+if (($Scenario -eq "boss-models" -or $Scenario -eq "fishing-ui" -or $Scenario -eq "raid-menu-ui" -or $Scenario -eq "cooking-ui" -or $Scenario -eq "fugu-map-ui") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   $TimeoutSec = 240
+}
+if ($Scenario -eq "auction-gacha-ui" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+  $TimeoutSec = 300
 }
 
 $EnvScript = Join-Path $PSScriptRoot "fugu-env.ps1"
@@ -124,10 +127,27 @@ $script:FatalError = $null
 $script:ConfigItems = @()
 $script:CompanionGateVerified = $true
 $script:CompanionGateNote = ""
+$script:B248AuctionGacha = @{
+  attempted = $false
+  uuid = ""
+  ok = $false
+  responses = @()
+  seedError = ""
+}
 $script:CoordLeaseId = ""
 $script:CoordSlot = ""
 $script:CoordServerPort = 0
 $script:CoordRconPort = 0
+$NeedsMapGateway = ($Scenario -eq "fugu-map-ui")
+$script:NeedsMapGateway = $NeedsMapGateway
+$script:MapGwProc = $null
+$script:MapGwPid = 0
+$script:MapGwCreated = ""
+$script:MapGwPublicPort = 8789
+$script:MapGwInternalPort = 8790
+$script:MapGwDataDir = ""
+$script:MapGwDevToken = ""
+$script:MapGwStarted = $false
 
 function Json-String([string]$Value) {
   if ($null -eq $Value) { $Value = "" }
@@ -523,6 +543,67 @@ function Invoke-FuguRcon([string]$HostName, [int]$Port, [string]$Password, [stri
   }
 }
 
+function Invoke-B248AuctionGachaPitySeed {
+  if ($Scenario -ne "auction-gacha-ui") { return }
+  $script:B248AuctionGacha.attempted = $true
+  $sectionSign = [char]0x00A7
+  $latestLog = Join-Path $script:TargetFull "logs\latest.log"
+  $uuid = ""
+  $deadline = (Get-Date).AddSeconds(30)
+  while ((Get-Date) -lt $deadline -and -not $uuid) {
+    $text = ""
+    try { $text = Read-Utf8Shared $latestLog } catch { $text = "" }
+    if ($text) {
+      $pattern = "UUID of player " + [regex]::Escape($BotUser) + " is ([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})"
+      $found = [regex]::Matches($text, $pattern)
+      if ($found.Count -gt 0) {
+        $uuid = $found[$found.Count - 1].Groups[1].Value.ToLowerInvariant()
+      }
+    }
+    if (-not $uuid) { Start-Sleep -Seconds 1 }
+  }
+  if (-not $uuid) {
+    throw "B248 auction-gacha-ui: bot UUID not found in join log for $BotUser"
+  }
+  $script:B248AuctionGacha.uuid = $uuid
+  $seeds = @(
+    @{ Source = "CHEST"; Count = 7 },
+    @{ Source = "SILK"; Count = 6 },
+    @{ Source = "FISHING"; Count = 11 },
+    @{ Source = "CRAZY_MOB"; Count = 4 },
+    @{ Source = "SLOT"; Count = 20 }
+  )
+  foreach ($seed in $seeds) {
+    $cmd = "gacha pity drop set $uuid $($seed.Source) $($seed.Count)"
+    $resp = Invoke-FuguRcon -HostName "127.0.0.1" -Port $script:RconPort -Password $script:RconPassword -Command $cmd
+    $clean = ($resp -replace ([regex]::Escape([string]$sectionSign) + "."), "")
+    $line = (($clean -split "`r|`n") | Where-Object { $_.Trim().Length -gt 0 } | Select-Object -First 1)
+    if ($null -eq $line) { $line = "" }
+    $line = $line.Trim()
+    $script:B248AuctionGacha.responses += $line
+    $expect = "^OK pity-drop-set " + [regex]::Escape($uuid) + " " + $seed.Source + "=" + $seed.Count + "$"
+    if ($line -cnotmatch $expect) {
+      throw "B248 auction-gacha-ui: pity seed ^OK mismatch cmd=[$cmd] resp=[$line]"
+    }
+    Write-Host "B248 pity seed $line"
+  }
+  $getResp = Invoke-FuguRcon -HostName "127.0.0.1" -Port $script:RconPort -Password $script:RconPassword -Command "gacha pity drop get $uuid"
+  $getClean = ($getResp -replace ([regex]::Escape([string]$sectionSign) + "."), "")
+  $getLine = (($getClean -split "`r|`n") | Where-Object { $_.Trim().Length -gt 0 } | Select-Object -First 1)
+  if ($null -eq $getLine) { $getLine = "" }
+  $getLine = $getLine.Trim()
+  if ($getLine -cnotmatch ("^OK pity-drop-get " + [regex]::Escape($uuid) + "\s")) {
+    throw "B248 auction-gacha-ui: pity get ^OK mismatch resp=[$getLine]"
+  }
+  foreach ($seed in $seeds) {
+    if ($getLine -notmatch ($seed.Source + "=" + $seed.Count + "/")) {
+      throw "B248 auction-gacha-ui: pity get does not reflect seed $($seed.Source)=$($seed.Count): [$getLine]"
+    }
+  }
+  $script:B248AuctionGacha.ok = $true
+  Write-Host "B248 pity seed complete uuid=$uuid get=[$getLine]"
+}
+
 function Get-FileHead([string]$Path) {
   if (-not (Test-Path -LiteralPath $Path)) { return "" }
   $stream = [System.IO.File]::Open($Path, "Open", "Read", "ReadWrite")
@@ -758,6 +839,184 @@ function Restore-FromMarker([string]$MarkerFile) {
   $script:RestoredFromPrevious = $true
   $script:PreviousRestoreOk = $true
   Write-Host "RESTORE ok properties=$propsHash ops=$opsHash"
+}
+
+function Get-MapGatewayPorts([string]$SlotName) {
+  switch ($SlotName) {
+    "slot-2" { return @{ PublicPort = 8889; InternalPort = 8890 } }
+    "slot-3" { return @{ PublicPort = 8989; InternalPort = 8990 } }
+    default { return @{ PublicPort = 8789; InternalPort = 8790 } }
+  }
+}
+
+function Update-FuguMapLiveConfig([string]$ConfigPath, [int]$InternalPort) {
+  if (-not (Test-Path -LiteralPath $ConfigPath)) { return }
+  $text = Read-Utf8 $ConfigPath
+  if ($text.Length -gt 0 -and $text[0] -eq [char]0xFEFF) { $text = $text.Substring(1) }
+  $nl = "`n"
+  if ($text.Contains("`r`n")) { $nl = "`r`n" }
+  $lines = New-Object System.Collections.ArrayList
+  foreach ($ln in ($text -split "`r`n|`n|`r", -1)) { [void]$lines.Add($ln) }
+  $want = [ordered]@{
+    "internal-port" = [string]$InternalPort
+    "production" = "false"
+    "deployment-id" = "dev"
+  }
+  $found = @{}
+  $inGateway = $false
+  $gatewayIdx = -1
+  for ($i = 0; $i -lt $lines.Count; $i++) {
+    $cur = [string]$lines[$i]
+    if ($cur -match "^gateway:\s*(#.*)?$") {
+      $inGateway = $true
+      $gatewayIdx = $i
+      continue
+    }
+    if ($inGateway -and ($cur -match "^[^\s#]")) { $inGateway = $false }
+    if ($inGateway) {
+      $trimmed = $cur.Trim()
+      foreach ($k in $want.Keys) {
+        if ($trimmed.StartsWith($k + ":")) {
+          $indentLen = $cur.Length - $cur.TrimStart().Length
+          $indent = $cur.Substring(0, $indentLen)
+          $lines[$i] = "${indent}${k}: $($want[$k])"
+          $found[$k] = $true
+        }
+      }
+    }
+  }
+  if ($gatewayIdx -ge 0) {
+    $insertAt = $gatewayIdx + 1
+    foreach ($k in $want.Keys) {
+      if (-not $found.ContainsKey($k)) {
+        $lines.Insert($insertAt, "  ${k}: $($want[$k])")
+        $insertAt++
+      }
+    }
+  } else {
+    [void]$lines.Add("gateway:")
+    foreach ($k in $want.Keys) { [void]$lines.Add("  ${k}: $($want[$k])") }
+    [void]$lines.Add("")
+  }
+  $outText = [string]::Join($nl, @($lines.ToArray()))
+  Write-Utf8 $ConfigPath $outText
+}
+
+function Start-MapGatewayForRealClient([int]$PublicPort, [int]$InternalPort) {
+  $script:MapGwPublicPort = $PublicPort
+  $script:MapGwInternalPort = $InternalPort
+  $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+  try {
+    $tokenBytes = New-Object byte[] 32
+    $rng.GetBytes($tokenBytes)
+  } finally {
+    $rng.Dispose()
+  }
+  $script:MapGwDevToken = -join ($tokenBytes | ForEach-Object { $_.ToString("x2") })
+  $jarPath = Join-Path $script:TargetFull "map-gateway\FuguMapGateway.jar"
+  if (-not (Test-Path -LiteralPath $jarPath)) {
+    Write-Host "MAPGW jar missing, skipping gateway start: $jarPath (scenario fugu-map-ui will fail its gateway checks)"
+    return $false
+  }
+  Assert-NotProduction $jarPath
+  if (Test-PortListen $PublicPort) {
+    throw "MAPGW public port $PublicPort is already listening; refusing to start a second gateway"
+  }
+  $dataDir = Join-Path $script:EvidenceDir "mapgw-data"
+  New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
+  $script:MapGwDataDir = $dataDir
+  $secretFile = Join-Path $script:TargetFull "plugins\FuguMap\map-gateway.secret"
+  $stdoutLog = Join-Path $script:EvidenceDir "mapgw.log"
+  $stderrLog = Join-Path $script:EvidenceDir "mapgw.err.log"
+  $argLine = "-jar `"$jarPath`" --public-host 127.0.0.1 --public-port $PublicPort --paper-host 127.0.0.1 --paper-port $InternalPort --public-origin http://127.0.0.1:$PublicPort --deployment-id dev --production false --allow-dev-mock-auth true --map-gateway-secret-file `"$secretFile`" --data-dir `"$dataDir`""
+  Write-Host "MAPGW starting public=$PublicPort internal=$InternalPort dataDir=$dataDir stdout=$stdoutLog stderr=$stderrLog"
+  $prevDevMockTokenEnv = $env:FUGU_MAP_DEV_MOCK_TOKEN
+  try {
+    $env:FUGU_MAP_DEV_MOCK_TOKEN = $script:MapGwDevToken
+    $script:MapGwProc = Start-Process -FilePath $JavaExe -ArgumentList $argLine -WorkingDirectory $script:TargetFull -RedirectStandardOutput $stdoutLog -RedirectStandardError $stderrLog -PassThru -WindowStyle Hidden
+  } finally {
+    if ($null -eq $prevDevMockTokenEnv) {
+      Remove-Item Env:\FUGU_MAP_DEV_MOCK_TOKEN -ErrorAction SilentlyContinue
+    } else {
+      $env:FUGU_MAP_DEV_MOCK_TOKEN = $prevDevMockTokenEnv
+    }
+  }
+  $script:MapGwPid = [int]$script:MapGwProc.Id
+  $script:MapGwCreated = Get-ProcessCreated $script:MapGwPid
+  $script:MapGwStarted = $true
+  Write-Host "MAPGW started pid=$($script:MapGwPid)"
+  $deadline = (Get-Date).AddSeconds(30)
+  $healthOk = $false
+  while ((Get-Date) -lt $deadline) {
+    try { $script:MapGwProc.Refresh() } catch { }
+    if ($script:MapGwProc.HasExited) {
+      throw "MAPGW exited during startup code=$($script:MapGwProc.ExitCode); see $stderrLog"
+    }
+    try {
+      $health = Invoke-RestMethod -Uri ("http://127.0.0.1:" + $PublicPort + "/map/health") -TimeoutSec 2 -ErrorAction Stop
+      if ($health -and $health.ok -eq $true -and $health.paperConnected -eq $true) {
+        $healthOk = $true
+        break
+      }
+    } catch { }
+    Start-Sleep -Milliseconds 500
+  }
+  if (-not $healthOk) {
+    throw "MAPGW /map/health did not report ok+paperConnected within 30s; see $stdoutLog and $stderrLog"
+  }
+  Write-Host "MAPGW health ok public=$PublicPort paperConnected=true"
+  return $true
+}
+
+function Stop-MapGatewayForRealClient {
+  try {
+    $procObj = $script:MapGwProc
+    if (-not $procObj -and $script:MapGwPid -gt 0) {
+      $procObj = Get-Process -Id $script:MapGwPid -ErrorAction SilentlyContinue
+    }
+    if ($procObj) {
+      try { $procObj.Refresh() } catch { }
+      if (-not $procObj.HasExited) {
+        $cim = Get-CimInstance Win32_Process -Filter "ProcessId=$($procObj.Id)" -ErrorAction SilentlyContinue
+        $cmd = ""
+        if ($cim) { $cmd = [string]$cim.CommandLine }
+        if ($cmd -match "FuguMapGateway\.jar") {
+          if ((Test-HasProdCopyMarker $cmd) -or ($cmd -match "26\.2 - ")) {
+            Write-Host "MAPGW pid $($procObj.Id) looks like production; not stopping it"
+          } else {
+            Write-Host "MAPGW stopping pid=$($procObj.Id)"
+            try { Stop-Process -Id $procObj.Id -ErrorAction Stop } catch { }
+            try { $procObj.WaitForExit(10000) | Out-Null } catch { }
+            try { $procObj.Refresh() } catch { }
+            if ($procObj -and -not $procObj.HasExited) {
+              try { Stop-Process -Id $procObj.Id -Force -ErrorAction Stop } catch { }
+              try { $procObj.WaitForExit(10000) | Out-Null } catch { }
+            }
+          }
+        } else {
+          Write-Host "MAPGW pid $($procObj.Id) command line does not match FuguMapGateway.jar; not stopping it"
+        }
+      }
+    }
+  } catch {
+    Write-Host "MAPGW stop warn: $($_.Exception.Message)"
+  }
+  $script:MapGwProc = $null
+  $script:MapGwPid = 0
+  $script:MapGwCreated = ""
+  $script:MapGwDevToken = ""
+  if ($script:MapGwDataDir -and (Test-Path -LiteralPath $script:MapGwDataDir)) {
+    try {
+      $resolvedData = ConvertTo-LiveFullPath $script:MapGwDataDir
+      if ($resolvedData -like "*mapgw-data*") {
+        Remove-Item -LiteralPath $resolvedData -Recurse -Force -ErrorAction Stop
+        Write-Host "MAPGW temp data dir removed"
+      }
+    } catch {
+      Write-Host "MAPGW data dir cleanup warn: $($_.Exception.Message)"
+    }
+  }
+  $script:MapGwDataDir = ""
 }
 
 function Write-BotOptions([string]$RunDir, [switch]$HostLowSpec) {
@@ -1019,6 +1278,9 @@ function New-ClientBotArgFile {
   [void]$tokens.Add("-Dfugu.bot.host=$BotHost")
   [void]$tokens.Add("-Dfugu.bot.port=$BotPort")
   [void]$tokens.Add("-Dfugu.bot.user=$BotUserName")
+  if (-not [string]::IsNullOrWhiteSpace([string]$env:FUGU_B248_RUN_ID)) {
+    [void]$tokens.Add("-Dfugu.bot.runId=$env:FUGU_B248_RUN_ID")
+  }
   [void]$tokens.Add("-cp")
   [void]$tokens.Add((@($Spec.classpath) | ForEach-Object { [string]$_ }) -join ";")
   [void]$tokens.Add([string]$Spec.mainClass)
@@ -1084,6 +1346,7 @@ function Invoke-Cleanup {
   if ($HasPeerClient -and ($botsToDeop -notcontains "fugubot2")) {
     $botsToDeop += "fugubot2"
   }
+  Stop-MapGatewayForRealClient
   try {
     if ($script:PaperProc) {
       Stop-MarkedPaper -Proc $script:PaperProc -Password $script:RconPassword -RconPort $script:RconPort -ExpectedCreated $script:PaperCreated -BotsToDeop $botsToDeop
@@ -1211,9 +1474,13 @@ function Write-SummaryJson([bool]$OverallPass) {
     restoredFromPrevious = $script:RestoredFromPrevious
     previousRestoreOk = $script:PreviousRestoreOk
     exposureNote = $script:ExposureNote
+    mapGatewayPublicPort = [int]$script:MapGwPublicPort
+    mapGatewayInternalPort = [int]$script:MapGwInternalPort
+    mapGatewayStarted = [bool]$script:MapGwStarted
     requireCompanion = [bool]$RequireCompanion
     companionGateVerified = [bool]$script:CompanionGateVerified
     companionGateNote = $script:CompanionGateNote
+    b248AuctionGachaPitySeed = $script:B248AuctionGacha
     restore = $script:RestoreResult
     fatalError = $script:FatalError
     finishedAt = (Get-Date).ToUniversalTime().ToString("o")
@@ -1400,6 +1667,31 @@ try {
     }
     $script:ConfigItems += [pscustomobject]@{ Target = $coreCfg; Backup = $coreBackup; Sha = $coreSha }
   }
+  if ($NeedsMapGateway) {
+    $mapSlotName = $script:CoordSlot
+    if ([string]::IsNullOrWhiteSpace($mapSlotName)) {
+      $resolvedMapSlotName = Resolve-CoordSlotForPath $script:TargetFull
+      if ($resolvedMapSlotName) { $mapSlotName = $resolvedMapSlotName }
+    }
+    $mapPortsForSlot = Get-MapGatewayPorts $mapSlotName
+    $script:MapGwPublicPort = [int]$mapPortsForSlot.PublicPort
+    $script:MapGwInternalPort = [int]$mapPortsForSlot.InternalPort
+    $mapCfgFile = Join-Path $script:TargetFull "plugins\FuguMap\config.yml"
+    if (Test-Path -LiteralPath $mapCfgFile) {
+      Assert-NotProduction $mapCfgFile
+      $mapCfgSha = Get-Sha256 $mapCfgFile
+      $mapCfgIndex = @($script:ConfigItems).Count
+      $mapCfgBackup = Join-Path $script:BackupDir ("config-" + $mapCfgIndex + "-FuguMap-config.yml")
+      Copy-Item -LiteralPath $mapCfgFile -Destination $mapCfgBackup -Force
+      if ((Get-Sha256 $mapCfgBackup) -ne $mapCfgSha) {
+        throw "backup hash does not match FuguMap config.yml"
+      }
+      $script:ConfigItems += [pscustomobject]@{ Target = $mapCfgFile; Backup = $mapCfgBackup; Sha = $mapCfgSha; MapGatewayInternalPort = $script:MapGwInternalPort }
+      Write-Host "MAPGW temp FuguMap config backup registered public=$($script:MapGwPublicPort) internal=$($script:MapGwInternalPort) slot=$mapSlotName (restored byte-for-byte on exit)"
+    } else {
+      Write-Host "MAPGW FuguMap config not found at $mapCfgFile; gateway will use slot ports public=$($script:MapGwPublicPort) internal=$($script:MapGwInternalPort)"
+    }
+  }
   if ($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu" -or $Scenario -eq "jukebox-hud-customizer" -or $Scenario -eq "jukebox-sub-import" -or $Scenario -eq "jukebox-discover") {
     if (-not (Test-Path -LiteralPath $JukeboxSeedScript)) {
       throw "missing jukebox seed script: $JukeboxSeedScript"
@@ -1432,6 +1724,14 @@ try {
     }
     Write-Utf8 $coreCfg $cfgText
     Write-Host "TEMP FuguCore companion-required=true (restored byte-for-byte on exit)"
+  }
+  if ($NeedsMapGateway) {
+    foreach ($mapItem in @($script:ConfigItems)) {
+      if ($mapItem -and $mapItem.MapGatewayInternalPort) {
+        Update-FuguMapLiveConfig $mapItem.Target ([int]$mapItem.MapGatewayInternalPort)
+        Write-Host "TEMP FuguMap config gateway.internal-port=$($mapItem.MapGatewayInternalPort) (restored byte-for-byte on exit)"
+      }
+    }
   }
 
   $updated = Set-ServerProps $propsText @{
@@ -1488,6 +1788,16 @@ try {
   }
   if (-not $rconReady) { throw "rcon did not accept connections" }
   Write-Host "RCON ready"
+
+  if ($NeedsMapGateway) {
+    [void](Start-MapGatewayForRealClient $script:MapGwPublicPort $script:MapGwInternalPort)
+    $env:FUGU_MAP_GW_URL = "http://127.0.0.1:$($script:MapGwPublicPort)"
+    $env:FUGU_MAP_GW_PORT = [string]$script:MapGwPublicPort
+    $env:FUGU_MAP_PAPER_PORT = [string]$script:MapGwInternalPort
+    $env:FUGU_MAP_GW_DEV_TOKEN = $script:MapGwDevToken
+    $env:FUGU_MAP_SHOTS_DIR = $script:EvidenceDir
+    Write-Host "MAPGW env exported public=$($script:MapGwPublicPort) internal=$($script:MapGwInternalPort) evidence=$($script:EvidenceDir)"
+  }
 
   Write-BotOptions $BotRunDir
   $combatPropsPath = Join-Path $BotRunDir "config\fugu-companion\combat.properties"
@@ -1621,9 +1931,27 @@ try {
             $resp = Invoke-FuguRcon -HostName "127.0.0.1" -Port $script:RconPort -Password $script:RconPassword -Command $cmd
             Write-Host "RCON $cmd => $resp"
           }
+          if ($Scenario -eq "auction-gacha-ui") {
+            try {
+              Invoke-B248AuctionGachaPitySeed
+            } catch {
+              # Seed failure is fatal, not a poll warning: mark it and rethrow with a
+              # stable prefix so the polling catch below propagates it to the outer
+              # try immediately instead of swallowing it and retrying the loop.
+              $script:B248AuctionGacha.seedError = [string]$_.Exception.Message
+              throw "B248_SEED_FATAL: $($_.Exception.Message)"
+            }
+          }
           $script:BotPrepared = $true
         }
       } catch {
+        if ([string]$_.Exception.Message.StartsWith("B248_SEED_FATAL:")) {
+          Write-Host "B248_SEED_FATAL propagating (no poll retry): $($_.Exception.Message)"
+          throw
+        }
+        if ($Scenario -eq "auction-gacha-ui" -and $script:B248AuctionGacha.attempted -and -not [string]::IsNullOrWhiteSpace([string]$script:B248AuctionGacha.seedError)) {
+          throw "B248_SEED_FATAL: $($script:B248AuctionGacha.seedError)"
+        }
         Write-Host "WARN rcon poll: $($_.Exception.Message)"
       }
     }
@@ -1673,6 +2001,12 @@ try {
     $script:ExitCode = 1
   }
 } finally {
+  try { Stop-MapGatewayForRealClient } catch { Write-Host "MAPGW stop warn: $($_.Exception.Message)" }
+  Remove-Item Env:\FUGU_MAP_GW_URL -ErrorAction SilentlyContinue
+  Remove-Item Env:\FUGU_MAP_GW_PORT -ErrorAction SilentlyContinue
+  Remove-Item Env:\FUGU_MAP_PAPER_PORT -ErrorAction SilentlyContinue
+  Remove-Item Env:\FUGU_MAP_GW_DEV_TOKEN -ErrorAction SilentlyContinue
+  Remove-Item Env:\FUGU_MAP_SHOTS_DIR -ErrorAction SilentlyContinue
   Remove-Item Env:\FUGU_BOT_OUT -ErrorAction SilentlyContinue
   if ($script:HostClientProc -and $script:EvidenceDir -and (Test-Path -LiteralPath $script:EvidenceDir)) {
     $doneFlag = Join-Path $script:EvidenceDir "done.flag"
@@ -1728,7 +2062,8 @@ try {
     } else {
       $true
     }
-    $overallPass = (-not $script:FatalError) -and (-not $script:TimedOut) -and ($script:ClientExitCode -eq 0) -and $script:ReportPass -and $peerGateOk -and ([int]$script:LogScan.fuguErrorCount -eq 0) -and $script:RestoreResult.restoreOk -and $script:CompanionGateVerified
+    $b248SeedGateOk = if ($Scenario -eq "auction-gacha-ui") { [bool]$script:B248AuctionGacha.ok } else { $true }
+    $overallPass = (-not $script:FatalError) -and (-not $script:TimedOut) -and ($script:ClientExitCode -eq 0) -and $script:ReportPass -and $peerGateOk -and ([int]$script:LogScan.fuguErrorCount -eq 0) -and $script:RestoreResult.restoreOk -and $script:CompanionGateVerified -and $b248SeedGateOk
     if ($overallPass) {
       $script:ExitCode = 0
     } else {

@@ -27,6 +27,7 @@ public final class EnchantBridgeConfig {
     private final double depthStriderWaterSpeedCap;
     private final double swiftSneakSpeedCap;
     private final int lootingRollsCap;
+    private final java.util.Set<String> lootingAllowedWorlds;
     private final int fortuneRollsCap;
     private final double silkChestProcChanceCap;
     private final double sweepingEdgeRadiusAtMax;
@@ -99,6 +100,10 @@ public final class EnchantBridgeConfig {
                 Math.max(0.0, config.getDouble("depth-strider-water-speed-cap", 5.0));
         this.swiftSneakSpeedCap = Math.max(0.0, config.getDouble("swift-sneak-speed-cap", 5.0));
         this.lootingRollsCap = Math.max(0, config.getInt("looting-rolls-cap", 128));
+        this.lootingAllowedWorlds =
+                config.contains("looting.allowed-worlds")
+                        ? java.util.Set.copyOf(config.getStringList("looting.allowed-worlds"))
+                        : java.util.Set.of("world", "world_nether", "world_the_end");
         this.fortuneRollsCap = Math.max(0, config.getInt("fortune-rolls-cap", 128));
         this.silkChestProcChanceCap =
                 Math.max(0.0, config.getDouble("silk-chest-proc-chance-cap", 0.005));
@@ -348,6 +353,14 @@ public final class EnchantBridgeConfig {
     /** 0 = unlimited looting rolls. */
     public int lootingRollsCap() {
         return lootingRollsCap;
+    }
+
+    /**
+     * Worlds where native Looting (B-248 condition 2) may grant extras. Empty = deny-all.
+     * {@code fugu_raid*}/{@code fugu_hunt*} are always refused by the policy itself.
+     */
+    public java.util.Set<String> lootingAllowedWorlds() {
+        return lootingAllowedWorlds;
     }
 
     /** 0 = unlimited looting rolls. */

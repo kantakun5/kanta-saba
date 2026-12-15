@@ -8,6 +8,10 @@ import dev.fugu.api.map.MapActorMotionListener;
 import dev.fugu.api.map.MapEventProvider;
 import dev.fugu.api.party.PartyService;
 import dev.fugu.companion.bridge.CoordinateShareService;
+import dev.fugu.map.chat.LocalChatRelayEvent;
+import dev.fugu.map.chat.MapChatBridgePort;
+import dev.fugu.map.chat.McChatFallbackListener;
+import dev.fugu.map.chat.WebChatRelayService;
 import dev.fugu.map.command.MapCommand;
 import dev.fugu.map.config.FuguMapConfig;
 import dev.fugu.map.core.protocol.MapActorDeltaCodec;
@@ -16,6 +20,7 @@ import dev.fugu.map.core.visibility.MapVisibilityEngine;
 import dev.fugu.map.db.MapDatabase;
 import dev.fugu.map.death.DeathTrackingService;
 import dev.fugu.map.event.MapEventAggregator;
+import dev.fugu.map.gateway.GatewayPayloadCodec;
 import dev.fugu.map.gateway.InternalGatewayServer;
 import dev.fugu.map.gateway.PaperGatewayRpc;
 import dev.fugu.map.mesh.ChunkMeshScheduler;
@@ -36,6 +41,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -46,6 +52,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
@@ -54,6 +61,7 @@ import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
@@ -62,6 +70,8 @@ import java.util.HexFormat;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.ServicePriority;
+import org.bukkit.event.server.ServiceRegisterEvent;
+import org.bukkit.event.server.ServiceUnregisterEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
@@ -75,10 +85,29 @@ import org.bukkit.scheduler.BukkitTask;
  */
 public final class FuguMapPlugin extends JavaPlugin implements Listener {
 
+    /** FQCN of the optional DiscordHub chat SPI (looked up by name only; see E-P1-05). */
+    private static final String MAP_CHAT_SPI_CLASS_NAME = "dev.fugu.api.map.MapChatBridgeSpi";
     /** Permission required to change coordinate visibility via FMW1 SET_VISIBILITY. */
     public static final String COORDS_VISIBILITY_PERMISSION = "fugu.coords.visibility";
     /** FMA2 v2 authoritative metadata bit (bit 15 fixed ON; pose flags occupy bits 0..7). */
     public static final int AUTH_META_V2 = 0x8000;
+    /**
+     * FULL_SYNC payload format version: v3 adds event {@code title} / {@code startsAtMs} /
+     * {@code expiresAtMs} to Section 4 (must match the gateway-side FullSyncDecoder exactly).
+     */
+    static final int FULL_SYNC_FORMAT_VERSION = 3;
+    /** Initial-scan radius (chunks) around each mapped world's spawn point. */
+    static final int INITIAL_SCAN_SPAWN_RADIUS_CHUNKS = 4;
+    /** Initial-scan radius (chunks) around each online player in a mapped world. */
+    static final int INITIAL_SCAN_PLAYER_RADIUS_CHUNKS = 2;
+
+    /** A world + chunk coordinate (spawn point or online-player position, pre-scan). */
+    record WorldChunkRef(String worldName, int chunkX, int chunkZ) {
+    }
+
+    /** One queued initial-scan request for {@code ChunkMeshScheduler.beginInitialScan}. */
+    record InitialScanTarget(String worldName, int chunkX, int chunkZ, int radiusChunks) {
+    }
 
     private volatile FuguMapConfig config;
     private volatile MapDatabase database;
@@ -100,6 +129,13 @@ public final class FuguMapPlugin extends JavaPlugin implements Listener {
     private volatile CoordinateShareService.VisibilityChangeListener visibilityFullSyncListener;
     private volatile PartyService.PartyChangeListener partyFullSyncListener;
     private volatile CustomBlockMapQuerySpi customBlockSpi;
+    private volatile WebChatRelayService webChatRelayService;
+    private volatile MapChatBridgePort attachedMapChatBridgePort;
+    private volatile Consumer<LocalChatRelayEvent> mapChatRelayListener;
+    private volatile BiConsumer<String, List<GatewayPayloadCodec.EmojiEntry>> mapEmojiCatalogListener;
+    private volatile McChatFallbackListener mcChatFallbackListener;
+    /** Cached chat-SPI class presence: 0=unknown, 1=present, -1=absent (warned once). */
+    private volatile int mapChatSpiPresenceState;
 
     private final Map<UUID, String> lastGatewayActorState = new ConcurrentHashMap<>();
     private volatile long lastGatewayActorSendMs;
@@ -155,6 +191,12 @@ public final class FuguMapPlugin extends JavaPlugin implements Listener {
                 uuid -> callOnMainThread(() -> {
                     FuguIdentityLookupService identity = loadService(FuguIdentityLookupService.class);
                     return identity != null && uuid != null && identity.isMinecraftBanned(uuid);
+                }, false),
+                // E-P2-07: mute probing marshals to the main thread exactly like the BAN probe,
+                // and only ever consults the listener-attached bridge port (E-P1-06).
+                uuid -> callOnMainThread(() -> {
+                    MapChatBridgePort port = currentMapChatBridgePort();
+                    return port != null && uuid != null && port.isMutedForChat(uuid);
                 }, false));
         new WhisperCommandRegistrar(whisperService, this::onlinePlayerNames).register(this);
         // NOTE: /map and /party PluginCommands are bound in onEnable (after all services
@@ -237,6 +279,13 @@ public final class FuguMapPlugin extends JavaPlugin implements Listener {
         meshScheduler.start();
 
         getServer().getPluginManager().registerEvents(this, this);
+
+        // MC -> Web chat fallback: active only while no chat bridge port is listener-attached;
+        // the listener re-checks per event (attached port identity only, E-P1-06) so hub
+        // hot-plug disables it instantly and duplicate delivery stays at zero.
+        mcChatFallbackListener = new McChatFallbackListener(
+                this::currentMapChatBridgePort, gatewayChatPusher(), System::currentTimeMillis);
+        getServer().getPluginManager().registerEvents(mcChatFallbackListener, this);
 
         // Companion bridge ports delegate to the band-2/3 services above.
         companionBridge = new MapCompanionBridge(this, new MapCompanionBridge.MessageSink() {
@@ -395,6 +444,17 @@ public final class FuguMapPlugin extends JavaPlugin implements Listener {
             }
         }
         tasks.clear();
+        detachMapChatBridgePort();
+        McChatFallbackListener fallbackListener = mcChatFallbackListener;
+        mcChatFallbackListener = null;
+        if (fallbackListener != null) {
+            try {
+                HandlerList.unregisterAll(fallbackListener);
+            } catch (RuntimeException ignored) {
+                // best effort
+            }
+        }
+        webChatRelayService = null;
         MapCompanionBridge bridge = companionBridge;
         companionBridge = null;
         if (bridge != null) {
@@ -534,16 +594,178 @@ public final class FuguMapPlugin extends JavaPlugin implements Listener {
 
     private InternalGatewayServer createGatewayServer(FuguMapConfig cfg) {
         Path secretFile = getDataFolder().toPath().resolve(cfg.gatewaySecretFile());
+        WebChatRelayService relay = webChatRelayService();
         PaperGatewayRpc rpc = new PaperGatewayRpc(
                 () -> loadService(FuguIdentityLookupService.class),
                 () -> loadService(JukeboxMapSnapshotSpi.class),
                 whisperService, webViewers, null, System::currentTimeMillis,
                 this::currentConfig, () -> visibilityTracker, this::callOnMainThread,
-                uuid -> callOnMainThread(() -> Bukkit.getPlayer(uuid) != null, false));
+                uuid -> callOnMainThread(() -> Bukkit.getPlayer(uuid) != null, false),
+                relay::send,
+                this::currentMapChatBridgePort);
         InternalGatewayServer server = new InternalGatewayServer(secretFile, cfg.production(), cfg.deploymentId(),
                 cfg.gatewayHost(), cfg.gatewayInternalPort(), this::buildFullSyncPayload, rpc);
         server.setOnDisconnect(() -> webViewers.clear());
+        // On (re)establish, push the current emoji catalog so a reconnecting gateway (which
+        // already received FULL_SYNC) also learns the latest catalog without waiting for the
+        // next hub-side catalog update, and kick off the initial chunk-mesh scan so the web
+        // map immediately has terrain around spawns/players (previously never triggered).
+        server.setOnEstablished(() -> {
+            pushCurrentEmojiCatalog(server);
+            triggerInitialMeshScanOnMainThread();
+        });
         return server;
+    }
+
+    /** Lazily creates the single web-chat relay (rate-limit buckets survive gateway restarts). */
+    private WebChatRelayService webChatRelayService() {
+        WebChatRelayService existing = webChatRelayService;
+        if (existing != null) {
+            return existing;
+        }
+        WebChatRelayService created = new WebChatRelayService(
+                this::currentMapChatBridgePort,
+                component -> Bukkit.broadcast(component),
+                gatewayChatPusher(),
+                uuid -> callOnMainThread(() -> {
+                    FuguIdentityLookupService identity = loadService(FuguIdentityLookupService.class);
+                    return identity != null && uuid != null && identity.isMinecraftBanned(uuid);
+                }, false),
+                // E-P2-07: mute probing marshals to the main thread exactly like the BAN probe,
+                // and only ever consults the listener-attached bridge port (E-P1-06).
+                uuid -> callOnMainThread(() -> {
+                    MapChatBridgePort port = currentMapChatBridgePort();
+                    return port != null && uuid != null && port.isMutedForChat(uuid);
+                }, false));
+        webChatRelayService = created;
+        return created;
+    }
+
+    private WebChatRelayService.GatewayChatPusher gatewayChatPusher() {
+        return (source, senderName, message, timestampMs) -> {
+            InternalGatewayServer gateway = gatewayServer;
+            return gateway != null && gateway.pushChatBroadcast(source, senderName, message, timestampMs);
+        };
+    }
+
+    private void pushCurrentEmojiCatalog(InternalGatewayServer server) {
+        if (server == null) {
+            return;
+        }
+        MapChatBridgePort port = currentMapChatBridgePort();
+        if (port == null) {
+            return;
+        }
+        pushEmojiCatalogNow(server, port);
+    }
+
+    private void pushEmojiCatalogNow(InternalGatewayServer server, MapChatBridgePort port) {
+        try {
+            server.pushEmojiCatalog(port.emojiCatalogVersion(), port.snapshotAllEmojis());
+        } catch (RuntimeException | LinkageError ex) {
+            getLogger().warning("emoji catalog initial push failed: " + ex.getMessage());
+        }
+    }
+
+    /**
+     * Schedules the initial chunk-mesh scan on the main thread (the gateway-established
+     * callback runs on the socket thread and must never touch Bukkit directly).
+     */
+    private void triggerInitialMeshScanOnMainThread() {
+        try {
+            getServer().getScheduler().runTask(this, this::triggerInitialMeshScan);
+        } catch (RuntimeException | LinkageError ex) {
+            try {
+                getLogger().warning("initial mesh scan scheduling failed: " + ex.getMessage());
+            } catch (RuntimeException | LinkageError ignored) {
+                // best effort (plugin may already be disabled)
+            }
+        }
+    }
+
+    private void triggerInitialMeshScan() {
+        ChunkMeshScheduler mesher = meshScheduler;
+        if (mesher == null) {
+            return;
+        }
+        List<InitialScanTarget> targets;
+        try {
+            FuguMapConfig cfg = currentConfig();
+            List<WorldChunkRef> spawnChunks = new ArrayList<>();
+            for (String worldName : cfg.mappedWorlds()) {
+                if (worldName == null) {
+                    continue;
+                }
+                World world = getServer().getWorld(worldName);
+                if (world == null) {
+                    continue;
+                }
+                Location spawn = world.getSpawnLocation();
+                if (spawn == null) {
+                    continue;
+                }
+                spawnChunks.add(new WorldChunkRef(worldName, spawn.getBlockX() >> 4, spawn.getBlockZ() >> 4));
+            }
+            List<WorldChunkRef> playerChunks = new ArrayList<>();
+            for (Player player : getServer().getOnlinePlayers()) {
+                if (player == null) {
+                    continue;
+                }
+                Location location = player.getLocation();
+                if (location == null || location.getWorld() == null) {
+                    continue;
+                }
+                playerChunks.add(new WorldChunkRef(location.getWorld().getName(),
+                        location.getBlockX() >> 4, location.getBlockZ() >> 4));
+            }
+            targets = initialMeshScanTargets(cfg.mappedWorlds(), spawnChunks, playerChunks);
+        } catch (RuntimeException | LinkageError ex) {
+            getLogger().warning("initial mesh scan target collection failed: " + ex.getMessage());
+            return;
+        }
+        for (InitialScanTarget target : targets) {
+            try {
+                // The scheduler itself re-checks the mapped-world allowlist and only queues
+                // already-generated chunks (isChunkGenerated), so ungenerated/restricted
+                // chunks can never be forced/generated from here.
+                mesher.beginInitialScan(target.worldName(), target.chunkX(), target.chunkZ(),
+                        target.radiusChunks());
+            } catch (RuntimeException | LinkageError ex) {
+                getLogger().warning("initial mesh scan failed for " + target.worldName()
+                        + ": " + ex.getMessage());
+            }
+        }
+    }
+
+    /**
+     * Pure target extraction for the initial mesh scan (unit-testable without a live server):
+     * spawn chunks (radius {@link #INITIAL_SCAN_SPAWN_RADIUS_CHUNKS}) and online-player chunks
+     * (radius {@link #INITIAL_SCAN_PLAYER_RADIUS_CHUNKS}), restricted to mapped worlds only.
+     * Null collections/entries are skipped; an empty mapped set yields no targets.
+     */
+    static List<InitialScanTarget> initialMeshScanTargets(Collection<String> mappedWorlds,
+            Collection<WorldChunkRef> spawnChunks, Collection<WorldChunkRef> onlinePlayerChunks) {
+        Set<String> mapped = mappedWorlds == null ? Set.of() : new LinkedHashSet<>(mappedWorlds);
+        List<InitialScanTarget> out = new ArrayList<>();
+        if (spawnChunks != null) {
+            for (WorldChunkRef ref : spawnChunks) {
+                if (ref == null || ref.worldName() == null || !mapped.contains(ref.worldName())) {
+                    continue;
+                }
+                out.add(new InitialScanTarget(ref.worldName(), ref.chunkX(), ref.chunkZ(),
+                        INITIAL_SCAN_SPAWN_RADIUS_CHUNKS));
+            }
+        }
+        if (onlinePlayerChunks != null) {
+            for (WorldChunkRef ref : onlinePlayerChunks) {
+                if (ref == null || ref.worldName() == null || !mapped.contains(ref.worldName())) {
+                    continue;
+                }
+                out.add(new InitialScanTarget(ref.worldName(), ref.chunkX(), ref.chunkZ(),
+                        INITIAL_SCAN_PLAYER_RADIUS_CHUNKS));
+            }
+        }
+        return List.copyOf(out);
     }
 
     /** Reloads config, refreshes soft dependencies and restart cycles the gateway stream. */
@@ -556,6 +778,10 @@ public final class FuguMapPlugin extends JavaPlugin implements Listener {
             old.close();
             gatewayServer = null;
         }
+        // E-P2-06: the old gateway is gone (its disconnect callback only fires when a peer was
+        // connected), so drop any stale viewer registrations explicitly — the new gateway
+        // re-syncs the live viewer set.
+        webViewers.clear();
         try {
             gatewayServer = createGatewayServer(next);
             gatewayServer.start();
@@ -578,7 +804,7 @@ public final class FuguMapPlugin extends JavaPlugin implements Listener {
         try {
             ByteArrayOutputStream baos = new ByteArrayOutputStream();
             DataOutputStream dos = new DataOutputStream(baos);
-            dos.writeInt(2); // full-sync format version (authoritative actors + dailySaltHex)
+            dos.writeInt(FULL_SYNC_FORMAT_VERSION); // v3: authoritative actors + dailySaltHex + event title/period
             PlayerVisibilityTracker tracker = visibilityTracker;
             writeUtf8(dos, tracker == null ? "" : dailySaltHex(tracker.currentDailySalt()));
             // Section 1: authoritative actors (no per-viewer SELF-union projection).
@@ -648,23 +874,7 @@ public final class FuguMapPlugin extends JavaPlugin implements Listener {
             MapEventAggregator aggregator = eventAggregator;
             List<MapEventProvider.MapEventMarker> events =
                     aggregator == null ? List.of() : aggregator.snapshotAll(System.currentTimeMillis());
-            dos.writeInt(events.size());
-            for (MapEventProvider.MapEventMarker e : events) {
-                writeUtf8(dos, e.eventId());
-                writeUtf8(dos, e.category().name());
-                writeUtf8(dos, e.worldName());
-                dos.writeByte(e.locationVisible() ? 1 : 0);
-                if (e.locationVisible()) {
-                    dos.writeDouble(e.x());
-                    dos.writeDouble(e.y());
-                    dos.writeDouble(e.z());
-                } else {
-                    dos.writeDouble(0d);
-                    dos.writeDouble(0d);
-                    dos.writeDouble(0d);
-                }
-                dos.writeDouble(e.radius());
-            }
+            writeFullSyncEventsSection(dos, events);
             // Section 5: chunk revisions (opaque "world:cx:cz" keys -> revision).
             MapDatabase db = database;
             Map<String, Long> revisions = db == null ? Map.of() : db.loadAllChunkRevisions();
@@ -677,6 +887,37 @@ public final class FuguMapPlugin extends JavaPlugin implements Listener {
             return baos.toByteArray();
         } catch (IOException ex) {
             throw new IllegalStateException("FULL_SYNC payload build failed", ex);
+        }
+    }
+
+    /**
+     * FULL_SYNC Section 4 (events) writer, v3 field order — must match the gateway-side
+     * FullSyncDecoder exactly: count, then per event {@code eventId, category, title, worldName,
+     * locationVisible(1B), x, y, z (zeroed when hidden), radius, startsAtMs, expiresAtMs}.
+     * Extracted as a pure static so the wire format is unit-testable without a live server.
+     */
+    static void writeFullSyncEventsSection(DataOutputStream dos,
+            List<MapEventProvider.MapEventMarker> events) throws IOException {
+        List<MapEventProvider.MapEventMarker> safe = events == null ? List.of() : events;
+        dos.writeInt(safe.size());
+        for (MapEventProvider.MapEventMarker e : safe) {
+            writeUtf8(dos, e.eventId());
+            writeUtf8(dos, e.category().name());
+            writeUtf8(dos, e.title());
+            writeUtf8(dos, e.worldName());
+            dos.writeByte(e.locationVisible() ? 1 : 0);
+            if (e.locationVisible()) {
+                dos.writeDouble(e.x());
+                dos.writeDouble(e.y());
+                dos.writeDouble(e.z());
+            } else {
+                dos.writeDouble(0d);
+                dos.writeDouble(0d);
+                dos.writeDouble(0d);
+            }
+            dos.writeDouble(e.radius());
+            dos.writeLong(e.startsAtMs());
+            dos.writeLong(e.expiresAtMs());
         }
     }
 
@@ -795,6 +1036,197 @@ public final class FuguMapPlugin extends JavaPlugin implements Listener {
                     getLogger().warning("visibility full-sync listener registration failed: " + ex.getMessage());
                 }
             }
+        }
+        // Chat/emoji bridge (DiscordHub): attach relay + catalog listeners exactly once per
+        // bridge instance; while attached, the MC->Web fallback listener stays silent. The
+        // ServiceRegister/Unregister handlers below attach/detach immediately on hub hot-plug;
+        // this periodic refresh is the safety net.
+        attachMapChatBridgePort(resolveMapChatBridgePort());
+    }
+
+    /**
+     * One-time presence probe for the optional chat SPI class (E-P1-05): looked up by name with
+     * {@code initialize=false} so an old FuguCore jar without the SPI only costs one warning —
+     * the bridge class is never loaded in that case.
+     */
+    private boolean mapChatSpiClassPresent() {
+        int state = mapChatSpiPresenceState;
+        if (state != 0) {
+            return state > 0;
+        }
+        boolean present;
+        try {
+            Class.forName(MAP_CHAT_SPI_CLASS_NAME, false, getClass().getClassLoader());
+            present = true;
+        } catch (ClassNotFoundException | RuntimeException | LinkageError ex) {
+            present = false;
+            getLogger().warning("chat bridge SPI class unavailable; web-chat fallback only: "
+                    + ex.getMessage());
+        }
+        mapChatSpiPresenceState = present ? 1 : -1;
+        return present;
+    }
+
+    /** Raw ServicesManager lookup of the chat SPI service as {@link Object} (no SPI type ref). */
+    private Object loadMapChatSpiRawService() {
+        if (!mapChatSpiClassPresent()) {
+            return null;
+        }
+        try {
+            Class<?> spiClass = Class.forName(MAP_CHAT_SPI_CLASS_NAME, false, getClass().getClassLoader());
+            return getServer().getServicesManager().load(spiClass);
+        } catch (ClassNotFoundException | RuntimeException | LinkageError ex) {
+            return null;
+        }
+    }
+
+    /** Resolves the currently registered chat SPI service to its cached local bridge port. */
+    private MapChatBridgePort resolveMapChatBridgePort() {
+        if (!mapChatSpiClassPresent()) {
+            return null;
+        }
+        try {
+            return MapChatSpiBridge.resolve(loadMapChatSpiRawService());
+        } catch (RuntimeException | LinkageError ex) {
+            return null;
+        }
+    }
+
+    /**
+     * The only port the relay, fallback listener, RPC emoji query and mute probes may see
+     * (E-P1-06): the listener-attached bridge, and only while it is still the
+     * ServicesManager-latest instance (bridge instances are cached per raw service, so identity
+     * comparison is meaningful).
+     */
+    private MapChatBridgePort currentMapChatBridgePort() {
+        MapChatBridgePort attached = attachedMapChatBridgePort;
+        if (attached == null) {
+            return null;
+        }
+        try {
+            return resolveMapChatBridgePort() == attached ? attached : null;
+        } catch (RuntimeException | LinkageError ex) {
+            return null;
+        }
+    }
+
+    /** Immediate attach when the DiscordHub registers its chat bridge (no 1s polling window). */
+    @EventHandler
+    public void onMapChatServiceRegister(ServiceRegisterEvent event) {
+        if (event == null || event.getProvider() == null || event.getProvider().getService() == null
+                || !MAP_CHAT_SPI_CLASS_NAME.equals(event.getProvider().getService().getName())) {
+            return;
+        }
+        attachMapChatBridgePort(resolveMapChatBridgePort());
+    }
+
+    /** Immediate detach when the DiscordHub unregisters its chat bridge (fallback resumes). */
+    @EventHandler
+    public void onMapChatServiceUnregister(ServiceUnregisterEvent event) {
+        if (event == null || event.getProvider() == null || event.getProvider().getService() == null
+                || !MAP_CHAT_SPI_CLASS_NAME.equals(event.getProvider().getService().getName())) {
+            return;
+        }
+        detachMapChatBridgePort();
+        // Attach a replacement provider immediately if one is already registered.
+        attachMapChatBridgePort(resolveMapChatBridgePort());
+    }
+
+    private void attachMapChatBridgePort(MapChatBridgePort port) {
+        if (port == attachedMapChatBridgePort) {
+            return;
+        }
+        detachMapChatBridgePort();
+        if (port == null) {
+            return;
+        }
+        if (mapChatRelayListener == null) {
+            mapChatRelayListener = event -> {
+                if (event == null) {
+                    return;
+                }
+                InternalGatewayServer gateway = gatewayServer;
+                if (gateway != null) {
+                    try {
+                        gateway.pushChatBroadcast(event.source(), event.senderName(),
+                                event.message(), event.timestampMs());
+                    } catch (RuntimeException | LinkageError ex) {
+                        getLogger().warning("chat relay gateway push failed: " + ex.getMessage());
+                    }
+                }
+            };
+        }
+        if (mapEmojiCatalogListener == null) {
+            mapEmojiCatalogListener = (catalogVersion, entries) -> {
+                InternalGatewayServer gateway = gatewayServer;
+                if (gateway != null) {
+                    try {
+                        gateway.pushEmojiCatalog(catalogVersion, entries);
+                    } catch (RuntimeException | LinkageError ex) {
+                        getLogger().warning("emoji catalog gateway push failed: " + ex.getMessage());
+                    }
+                }
+            };
+        }
+        boolean chatOk = false;
+        boolean emojiOk = false;
+        try {
+            port.addChatRelayListener(mapChatRelayListener);
+            chatOk = true;
+        } catch (RuntimeException | LinkageError ex) {
+            getLogger().warning("chat relay listener registration failed: " + ex.getMessage());
+        }
+        try {
+            port.addEmojiCatalogListener(mapEmojiCatalogListener);
+            emojiOk = true;
+        } catch (RuntimeException | LinkageError ex) {
+            getLogger().warning("emoji catalog listener registration failed: " + ex.getMessage());
+        }
+        if (!chatOk || !emojiOk) {
+            // Roll back any partial registration: the port is only "attached" once BOTH
+            // listeners are live, so suppliers keep serving the fallback until then.
+            if (chatOk) {
+                try {
+                    port.removeChatRelayListener(mapChatRelayListener);
+                } catch (RuntimeException | LinkageError ignored) {
+                    // best effort rollback
+                }
+            }
+            if (emojiOk) {
+                try {
+                    port.removeEmojiCatalogListener(mapEmojiCatalogListener);
+                } catch (RuntimeException | LinkageError ignored) {
+                    // best effort rollback
+                }
+            }
+            return;
+        }
+        attachedMapChatBridgePort = port;
+        InternalGatewayServer gateway = gatewayServer;
+        if (gateway != null && gateway.isEstablished()) {
+            pushEmojiCatalogNow(gateway, port);
+        }
+    }
+
+    private void detachMapChatBridgePort() {
+        MapChatBridgePort old = attachedMapChatBridgePort;
+        attachedMapChatBridgePort = null;
+        if (old == null) {
+            return;
+        }
+        try {
+            if (mapChatRelayListener != null) {
+                old.removeChatRelayListener(mapChatRelayListener);
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            // best effort (bridge may already be unregistered by its owner)
+        }
+        try {
+            if (mapEmojiCatalogListener != null) {
+                old.removeEmojiCatalogListener(mapEmojiCatalogListener);
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            // best effort
         }
     }
 

@@ -1,5 +1,6 @@
 package dev.fugu.discord.hub.chat;
 
+import dev.fugu.api.map.MapChatBridgeSpi;
 import io.papermc.paper.event.player.AsyncChatEvent;
 import java.util.Iterator;
 import java.util.Map;
@@ -40,6 +41,7 @@ public final class MinecraftChatListener implements Listener {
     private final Consumer<Player> wave2Cue;
     private final Function<UUID, Set<String>> mcToRoles;
     private final Predicate<UUID> isLinked;
+    private volatile Consumer<MapChatBridgeSpi.ChatRelayEvent> mapChatNotifier = event -> {};
     private final ConcurrentHashMap<UUID, RecentChat> recentByPlayer = new ConcurrentHashMap<>();
 
     public MinecraftChatListener(
@@ -89,6 +91,11 @@ public final class MinecraftChatListener implements Listener {
         this.wave2Cue = wave2Cue;
         this.mcToRoles = mcToRoles == null ? uuid -> Set.of() : mcToRoles;
         this.isLinked = isLinked == null ? uuid -> false : isLinked;
+    }
+
+    /** Wires confirmed Minecraft chat to the map web-chat relay (no-op by default). */
+    public void setMapChatNotifier(Consumer<MapChatBridgeSpi.ChatRelayEvent> mapChatNotifier) {
+        this.mapChatNotifier = mapChatNotifier == null ? event -> {} : mapChatNotifier;
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -169,8 +176,29 @@ public final class MinecraftChatListener implements Listener {
             bridge.record(
                     BidirectionalChatBridge.Direction.MINECRAFT_TO_DISCORD, name, raw);
             sink.accept("mc", name, raw, now);
+            notifyMapChat(playerId, name, raw, now);
         }
         chatSound.notifyOthers(playerId, plugin, wave2Cue);
+    }
+
+    private void notifyMapChat(UUID playerId, String playerName, String raw, long now) {
+        try {
+            String web =
+                    DiscordHubMapChatBridge.mcToWebMessage(
+                            raw, catalog, safeRoles(mcToRoles, playerId), safeLinked(isLinked, playerId));
+            if (web.isEmpty()) {
+                return;
+            }
+            mapChatNotifier.accept(
+                    new MapChatBridgeSpi.ChatRelayEvent(
+                            MapChatBridgeSpi.SOURCE_MC,
+                            playerId,
+                            DiscordHubMapChatBridge.sanitizeSenderName(playerName),
+                            web,
+                            now));
+        } catch (RuntimeException ignored) {
+            // Web relay must never break Minecraft chat recording.
+        }
     }
 
     private void pruneStale(long now) {

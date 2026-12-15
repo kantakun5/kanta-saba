@@ -4,9 +4,10 @@ import { createRenderer2D } from './renderer2d.js';
 import { createJukeboxController } from './jukebox.js';
 
 const MAX_SUBSCRIBE_RADIUS = 12;
-const SUBSCRIBE_THROTTLE_MS = 250; // max 4 requests/sec
+const SUBSCRIBE_THROTTLE_MS = 320; // server allows max 4 requests/sec; headroom avoids boundary jitter
 const MAX_CHAT_LINES = 120;
 const MAX_KNOWN_ACTOR_NAMES = 512;
+const WHISPER_TARGETS_DEBOUNCE_MS = 2000;
 
 const state = {
   me: null,
@@ -23,6 +24,18 @@ const state = {
   chunkRevisions: {},
   pov: null, // { targetUuid, mode }
   chatMode: 'chat',
+  emojis: [],
+  emojiCatalogVersion: '',
+  whisperTargets: [],
+  whisperTargetsInFlight: false,
+  whisperTargetsPending: false,
+  whisperTargetsLastFetchMs: 0,
+  whisperTargetsTimer: 0,
+  lastWhisperFrom: '',
+  activeTab: 'players',
+  unreadChatCount: 0,
+  chatHistoryLoaded: false,
+  renderedChatKeys: new Set(),
   ws: null,
   wsRetries: 0,
   wsClosedIntentionally: false,
@@ -30,6 +43,8 @@ const state = {
   pendingSubscribeTimer: 0,
   pendingSubscribeTarget: null,
   lastSubscribeKey: '',
+  subscribeRateLimitRetries: 0,
+  subscribeRetryTimer: 0,
   pingSentAtMs: new Map(),
 };
 
@@ -72,7 +87,30 @@ const els = {
   btnWhisperMode: document.getElementById('btn-whisper-mode'),
   chatForm: document.getElementById('chat-form'),
   whisperTarget: document.getElementById('whisper-target'),
+  whisperTargetWrap: document.getElementById('whisper-target-wrap'),
+  whisperTargetList: document.getElementById('whisper-target-list'),
   chatInput: document.getElementById('chat-input'),
+  btnEmojiPicker: document.getElementById('btn-emoji-picker'),
+  emojiPickerPopover: document.getElementById('emoji-picker-popover'),
+  emojiSearch: document.getElementById('emoji-search'),
+  emojiGrid: document.getElementById('emoji-grid'),
+  chatUnreadBadge: document.getElementById('chat-unread-badge'),
+};
+
+const dockTabEls = {
+  players: document.getElementById('tab-players'),
+  party: document.getElementById('tab-party'),
+  events: document.getElementById('tab-events'),
+  jukebox: document.getElementById('tab-jukebox'),
+  chat: document.getElementById('tab-chat'),
+};
+
+const dockPaneEls = {
+  players: document.getElementById('pane-players'),
+  party: document.getElementById('pane-party'),
+  events: document.getElementById('pane-events'),
+  jukebox: document.getElementById('pane-jukebox'),
+  chat: document.getElementById('pane-chat'),
 };
 
 let r3d = null;
@@ -127,6 +165,251 @@ async function apiPostJson(url, payload) {
   return res;
 }
 
+function isWebOnlyNotice(value) {
+  return value === true || value === 'true';
+}
+
+function showChatError(status) {
+  const messages = {
+    429: '送信が集中しています。少し待ってから再試行してください（レート制限）。',
+    403: '送信できません（ミュートまたは利用制限の可能性があります）。',
+    404: '宛先プレイヤーが見つかりませんでした。',
+    400: 'メッセージまたは宛先が不正です。内容を確認してください。',
+    503: 'チャットサービスが利用できません。しばらく待ってから再試行してください。',
+  };
+  showBanner(messages[status] || `送信に失敗しました (${status})`);
+}
+
+function chatKeyOf(entry) {
+  if (!entry || typeof entry !== 'object') return '';
+  const source = entry.source || 'MC';
+  const senderName = entry.senderName || 'Player';
+  return `${source}|${senderName}|${entry.message || ''}|${entry.timestampMs ?? ''}`;
+}
+
+function rememberRenderedChatKey(key) {
+  if (!key) return;
+  while (state.renderedChatKeys.size >= 500) {
+    const oldest = state.renderedChatKeys.values().next().value;
+    if (oldest === undefined) break;
+    state.renderedChatKeys.delete(oldest);
+  }
+  state.renderedChatKeys.add(key);
+}
+
+function syncWhisperTargetVisibility(visible) {
+  if (els.whisperTargetWrap) els.whisperTargetWrap.hidden = !visible;
+  if (els.whisperTarget) els.whisperTarget.hidden = !visible;
+}
+
+function setSidePanelCollapsed(collapsed) {
+  if (els.sidePanel) {
+    els.sidePanel.classList.toggle('is-collapsed', collapsed);
+    els.sidePanel.inert = collapsed;
+    els.sidePanel.setAttribute('aria-hidden', String(collapsed));
+  }
+  if (els.btnPanelToggle) {
+    els.btnPanelToggle.setAttribute('aria-expanded', String(!collapsed));
+    els.btnPanelToggle.textContent = collapsed ? 'パネル開く' : 'パネル格納';
+  }
+}
+
+function switchDockTab(tabName, { expandDock = false } = {}) {
+  const tabOrder = ['players', 'party', 'events', 'jukebox', 'chat'];
+  if (!tabOrder.includes(tabName)) return;
+  state.activeTab = tabName;
+  for (const name of tabOrder) {
+    const isActive = name === tabName;
+    const tabEl = dockTabEls[name];
+    const paneEl = dockPaneEls[name];
+    if (tabEl) {
+      tabEl.classList.toggle('is-active', isActive);
+      tabEl.setAttribute('aria-selected', String(isActive));
+      tabEl.tabIndex = isActive ? 0 : -1;
+    }
+    if (paneEl) paneEl.hidden = !isActive;
+  }
+  if (tabName === 'chat') {
+    state.unreadChatCount = 0;
+    if (els.chatUnreadBadge) {
+      els.chatUnreadBadge.hidden = true;
+      els.chatUnreadBadge.textContent = '0';
+    }
+  } else if (els.emojiPickerPopover) {
+    els.emojiPickerPopover.hidden = true;
+  }
+  if (expandDock) setSidePanelCollapsed(false);
+}
+
+function setWhisperModeTarget(name) {
+  state.chatMode = 'whisper';
+  els.btnWhisperMode?.classList.add('is-active');
+  els.btnChatMode?.classList.remove('is-active');
+  if (els.whisperTarget) {
+    els.whisperTarget.value = name || '';
+  }
+  syncWhisperTargetVisibility(true);
+  switchDockTab('chat', { expandDock: true });
+  els.chatInput?.focus();
+}
+
+function renderWhisperTargetList() {
+  const list = els.whisperTargetList;
+  if (!list) return;
+  const frag = document.createDocumentFragment();
+  for (const target of state.whisperTargets) {
+    if (!target || typeof target.name !== 'string' || !target.name.trim()) continue;
+    const opt = document.createElement('option');
+    opt.value = target.name;
+    opt.textContent = target.viewingWeb
+      ? `${target.name} (Web閲覧中)`
+      : (target.onlineMc ? `${target.name} (MCオンライン)` : target.name);
+    frag.appendChild(opt);
+  }
+  list.replaceChildren(frag);
+}
+
+function scheduleWhisperTargetsRefresh(delayMs) {
+  if (state.whisperTargetsTimer) return;
+  state.whisperTargetsTimer = window.setTimeout(() => {
+    state.whisperTargetsTimer = 0;
+    loadWhisperTargets();
+  }, Math.max(0, delayMs));
+}
+
+async function loadWhisperTargets() {
+  if (state.whisperTargetsInFlight) {
+    state.whisperTargetsPending = true;
+    return;
+  }
+  const now = Date.now();
+  if (state.whisperTargetsLastFetchMs) {
+    const elapsed = now - state.whisperTargetsLastFetchMs;
+    if (elapsed < WHISPER_TARGETS_DEBOUNCE_MS) {
+      scheduleWhisperTargetsRefresh(WHISPER_TARGETS_DEBOUNCE_MS - elapsed);
+      return;
+    }
+  }
+  state.whisperTargetsInFlight = true;
+  state.whisperTargetsLastFetchMs = Date.now();
+  try {
+    const data = await apiGetJson('/map/api/whisper/targets');
+    if (data && Array.isArray(data.targets)) {
+      const seen = new Set();
+      const targets = [];
+      for (const t of data.targets) {
+        if (!t || typeof t.name !== 'string') continue;
+        const name = t.name.trim();
+        if (!name || seen.has(name.toLowerCase())) continue;
+        seen.add(name.toLowerCase());
+        targets.push({ name, onlineMc: Boolean(t.onlineMc), viewingWeb: Boolean(t.viewingWeb) });
+      }
+      state.whisperTargets = targets;
+      renderWhisperTargetList();
+    }
+  } catch (_err) {
+    // Keep the previous candidate list when the refresh fails.
+  } finally {
+    state.whisperTargetsInFlight = false;
+    if (state.whisperTargetsPending) {
+      state.whisperTargetsPending = false;
+      scheduleWhisperTargetsRefresh(0);
+    }
+  }
+}
+
+function insertEmojiAlias(alias) {
+  const input = els.chatInput;
+  if (!input || !alias) return;
+  const token = `:${alias}:`;
+  const value = input.value || '';
+  const start = typeof input.selectionStart === 'number' ? input.selectionStart : value.length;
+  const end = typeof input.selectionEnd === 'number' ? input.selectionEnd : value.length;
+  const before = value.slice(0, start);
+  const after = value.slice(end);
+  const prefixSpace = before && !/\s$/.test(before) ? ' ' : '';
+  const suffixSpace = after && !/^\s/.test(after) ? ' ' : '';
+  const inserted = `${prefixSpace}${token}${suffixSpace}`;
+  input.value = `${before}${inserted}${after}`;
+  const cursor = before.length + inserted.length;
+  try {
+    input.setSelectionRange(cursor, cursor);
+  } catch (_err) {
+    // Cursor placement is best-effort.
+  }
+  input.focus();
+}
+
+function renderEmojiGrid(query) {
+  const grid = els.emojiGrid;
+  if (!grid) return;
+  const q = String(query || '').trim().toLowerCase();
+  const filtered = state.emojis.filter((e) => {
+    if (!q) return true;
+    return String(e.name || '').toLowerCase().includes(q) || String(e.alias || '').toLowerCase().includes(q);
+  });
+  const frag = document.createDocumentFragment();
+  if (filtered.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'emoji-empty';
+    empty.textContent = state.emojis.length > 0 ? '検索条件に一致する絵文字はありません' : '利用可能な絵文字はありません';
+    frag.appendChild(empty);
+  } else {
+    for (const entry of filtered) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'emoji-picker-item';
+      btn.title = `:${entry.alias}:`;
+      const img = document.createElement('img');
+      img.className = 'emoji-picker-img';
+      img.alt = `:${entry.name}:`;
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      img.src = `/map/api/emojis/${encodeURIComponent(entry.id)}`;
+      img.addEventListener('error', () => {
+        const fallback = document.createElement('span');
+        fallback.className = 'emoji-picker-fallback';
+        fallback.setAttribute('aria-hidden', 'true');
+        fallback.textContent = '?';
+        img.replaceWith(fallback);
+      });
+      const label = document.createElement('span');
+      label.className = 'emoji-picker-label';
+      label.textContent = `:${entry.alias}:`;
+      btn.appendChild(img);
+      btn.appendChild(label);
+      btn.addEventListener('click', () => {
+        insertEmojiAlias(entry.alias);
+        if (els.emojiPickerPopover) els.emojiPickerPopover.hidden = true;
+      });
+      frag.appendChild(btn);
+    }
+  }
+  grid.replaceChildren(frag);
+}
+
+async function loadEmojis() {
+  try {
+    const data = await apiGetJson('/map/api/emojis');
+    if (!data || !Array.isArray(data.emojis)) return;
+    const validated = [];
+    for (const e of data.emojis) {
+      if (!e || typeof e !== 'object') continue;
+      const id = String(e.id || '');
+      const name = String(e.name || '');
+      const alias = String(e.alias || name);
+      if (!/^\d{17,20}$/.test(id)) continue;
+      if (!/^[A-Za-z0-9_]{2,32}$/.test(name) || !/^[A-Za-z0-9_]{2,32}$/.test(alias)) continue;
+      validated.push({ id, name, alias, animated: Boolean(e.animated) });
+    }
+    state.emojis = validated;
+    state.emojiCatalogVersion = typeof data.version === 'string' ? data.version : '';
+    renderEmojiGrid(els.emojiSearch?.value || '');
+  } catch (_err) {
+    // Keep the previous emoji list when the refresh fails.
+  }
+}
+
 function sendWsJson(obj) {
   if (state.ws && state.ws.readyState === WebSocket.OPEN) {
     state.ws.send(JSON.stringify(obj));
@@ -135,9 +418,18 @@ function sendWsJson(obj) {
   return false;
 }
 
-function scheduleChunkSubscription(cx, cz) {
+function scheduleChunkSubscription(cx, cz, { isRetry = false } = {}) {
   const radius = state.mode === '3D' ? MAX_SUBSCRIBE_RADIUS : 8;
   const key = `${state.world}:${cx}:${cz}:${radius}`;
+  if (!isRetry) {
+    if (state.subscribeRetryTimer) {
+      window.clearTimeout(state.subscribeRetryTimer);
+      state.subscribeRetryTimer = 0;
+    }
+    if (key !== state.lastSubscribeKey) {
+      state.subscribeRateLimitRetries = 0;
+    }
+  }
   if (key === state.lastSubscribeKey && !state.pendingSubscribeTimer) {
     return;
   }
@@ -187,6 +479,11 @@ function updateWorldControls() {
   r3d?.updateMarkers(state.events, state.jukebox);
   r2d?.updateState({ actors: state.actors, events: state.events, jukeboxes: state.jukebox });
   state.lastSubscribeKey = '';
+  state.subscribeRateLimitRetries = 0;
+  if (state.subscribeRetryTimer) {
+    window.clearTimeout(state.subscribeRetryTimer);
+    state.subscribeRetryTimer = 0;
+  }
   const center = state.mode === '3D' && r3d ? r3d.getCenter() : r2d?.getCenter() || { x: 0, z: 0 };
   scheduleChunkSubscription(Math.floor(center.x / 16), Math.floor(center.z / 16));
 }
@@ -200,6 +497,8 @@ function setViewMode(nextMode) {
   const is3d = nextMode === '3D';
   els.btnMode3d?.classList.toggle('is-active', is3d);
   els.btnMode2d?.classList.toggle('is-active', !is3d);
+  els.btnMode3d?.setAttribute('aria-pressed', String(is3d));
+  els.btnMode2d?.setAttribute('aria-pressed', String(!is3d));
   if (!is3d && state.pov) {
     stopPov(true);
   }
@@ -242,11 +541,23 @@ function stopPov(notifyServer = true) {
   }
 }
 
+function povRevokedReasonLabel(reason) {
+  const labels = {
+    visibility_changed: '公開設定の変更',
+    target_offline: '対象の退出',
+    restricted_world: '制限ワールドへ移動',
+    unauthorized: '権限不足',
+    party_left: 'パーティ脱退',
+    session_revoked: '認証失効',
+  };
+  return Object.hasOwn(labels, reason) ? labels[reason] : reason;
+}
+
 function handlePovRevoked(msg) {
   state.pov = null;
   r3d?.clearPov(true);
   if (els.povHud) els.povHud.hidden = true;
-  const reason = msg?.reason ? `（${msg.reason}）` : '';
+  const reason = msg?.reason ? `（${povRevokedReasonLabel(String(msg.reason))}）` : '';
   showBanner(`視点視聴の権限が解除されたため安全視点へ戻りました${reason}`);
 }
 
@@ -294,10 +605,21 @@ function renderPlayers() {
     main.appendChild(sub);
     li.appendChild(main);
 
-    if (!isRestricted && !(actor.approximate || actor.flagBits?.approximate)) {
-      const actions = document.createElement('div');
-      actions.className = 'list-row-actions';
+    const actions = document.createElement('div');
+    actions.className = 'list-row-actions';
+    const isSelfActor = Boolean(
+      actor.self || actor.flagBits?.self || (state.me?.mcName && actor.name === state.me.mcName)
+    );
+    if (!isSelfActor && actor.name) {
+      const whisperBtn = document.createElement('button');
+      whisperBtn.type = 'button';
+      whisperBtn.className = 'stone-btn btn-compact';
+      whisperBtn.textContent = '囁き';
+      whisperBtn.addEventListener('click', () => setWhisperModeTarget(actor.name));
+      actions.appendChild(whisperBtn);
+    }
 
+    if (!isRestricted && !(actor.approximate || actor.flagBits?.approximate)) {
       const focusBtn = document.createElement('button');
       focusBtn.type = 'button';
       focusBtn.className = 'stone-btn btn-compact';
@@ -330,6 +652,8 @@ function renderPlayers() {
         actions.appendChild(b1p);
         actions.appendChild(b3p);
       }
+    }
+    if (actions.childElementCount > 0) {
       li.appendChild(actions);
     }
     frag.appendChild(li);
@@ -443,15 +767,58 @@ function renderEvents() {
   list.replaceChildren(frag);
 }
 
-function appendChatMessage({ senderName, source, message, kind = 'chat' }) {
+function appendChatMessage({
+  senderName,
+  source,
+  message,
+  kind = 'chat',
+  timestampMs,
+  fromName,
+  webOnlyNotice,
+  canReply = false,
+  chatKey,
+  isHistory = false,
+}) {
   const log = els.chatLog;
   if (!log) return;
   const line = document.createElement('div');
   line.className = `chat-line${kind === 'whisper' ? ' is-whisper' : kind === 'system' ? ' is-system' : ''}`;
 
-  const prefix = document.createElement('span');
-  prefix.textContent = source ? `[${source}] ${senderName}: ` : `${senderName}: `;
-  line.appendChild(prefix);
+  const rawSource = source ? String(source) : '';
+  let badgeText = '';
+  let badgeClass = 'chat-source-badge';
+  if (kind === 'whisper') {
+    badgeText = '[囁き]';
+    badgeClass += ' is-source-whisper';
+  } else {
+    const upper = rawSource.toUpperCase();
+    if (upper === 'MC') {
+      badgeText = '[MC]';
+      badgeClass += ' is-source-mc';
+    } else if (upper === 'DISCORD') {
+      badgeText = '[Discord]';
+      badgeClass += ' is-source-discord';
+    } else if (upper === 'WEB') {
+      badgeText = '[Web]';
+      badgeClass += ' is-source-web';
+    } else if (rawSource) {
+      badgeText = `[${rawSource}]`;
+    } else if (kind === 'chat') {
+      badgeText = '[MC]';
+      badgeClass += ' is-source-mc';
+    }
+  }
+  if (badgeText) {
+    const badge = document.createElement('span');
+    badge.className = badgeClass;
+    badge.textContent = badgeText;
+    line.appendChild(badge);
+  }
+
+  const sender = document.createElement('span');
+  sender.className = 'chat-sender';
+  sender.textContent = `${senderName || ''}: `;
+  line.appendChild(sender);
 
   // Safely render Discord custom emoji tokens (<:name:id> or <a:name:id>) via <img>, plain text via Text nodes
   const raw = String(message || '');
@@ -459,13 +826,18 @@ function appendChatMessage({ senderName, source, message, kind = 'chat' }) {
   let lastIdx = 0;
   let m;
   while ((m = regex.exec(raw)) !== null) {
+    const emojiName = m[1];
+    const emojiId = m[2];
     if (m.index > lastIdx) {
       line.appendChild(document.createTextNode(raw.slice(lastIdx, m.index)));
     }
     const img = document.createElement('img');
     img.className = 'chat-emoji';
-    img.alt = `:${m[1]}:`;
-    img.src = `/map/api/emojis/${encodeURIComponent(m[2])}`;
+    img.alt = `:${emojiName}:`;
+    img.src = `/map/api/emojis/${encodeURIComponent(emojiId)}`;
+    img.addEventListener('error', () => {
+      img.replaceWith(document.createTextNode(`:${emojiName}:`));
+    });
     line.appendChild(img);
     lastIdx = m.index + m[0].length;
   }
@@ -473,11 +845,38 @@ function appendChatMessage({ senderName, source, message, kind = 'chat' }) {
     line.appendChild(document.createTextNode(raw.slice(lastIdx)));
   }
 
+  if (isWebOnlyNotice(webOnlyNotice)) {
+    const webOnlyBadge = document.createElement('span');
+    webOnlyBadge.className = 'chat-webonly-badge';
+    webOnlyBadge.textContent = '[Web閲覧中へ送信]';
+    line.appendChild(webOnlyBadge);
+  }
+
+  if (kind === 'whisper' && canReply && fromName) {
+    const replyBtn = document.createElement('button');
+    replyBtn.type = 'button';
+    replyBtn.className = 'stone-btn btn-compact chat-reply-btn';
+    replyBtn.textContent = '返信';
+    replyBtn.addEventListener('click', () => setWhisperModeTarget(fromName));
+    line.appendChild(replyBtn);
+  }
+
   log.appendChild(line);
+  const key = chatKey || (timestampMs != null
+    ? chatKeyOf({ source: rawSource, senderName: senderName || '', message: raw, timestampMs })
+    : '');
+  rememberRenderedChatKey(key);
   while (log.childElementCount > MAX_CHAT_LINES) {
     log.firstElementChild?.remove();
   }
   log.scrollTop = log.scrollHeight;
+  if (state.chatHistoryLoaded && state.activeTab !== 'chat' && !isHistory) {
+    state.unreadChatCount += 1;
+    if (els.chatUnreadBadge) {
+      els.chatUnreadBadge.textContent = state.unreadChatCount > 99 ? '99+' : String(state.unreadChatCount);
+      els.chatUnreadBadge.hidden = false;
+    }
+  }
 }
 
 function rememberActorName(uuid, name) {
@@ -542,6 +941,24 @@ function applyStateSnapshot(snapshot) {
   if (snapshot.chunkRevisions && typeof snapshot.chunkRevisions === 'object') {
     state.chunkRevisions = snapshot.chunkRevisions;
   }
+  if (Array.isArray(snapshot.recentChats)) {
+    for (const entry of snapshot.recentChats) {
+      if (!entry || typeof entry !== 'object') continue;
+      const key = chatKeyOf(entry);
+      if (key && state.renderedChatKeys.has(key)) continue;
+      appendChatMessage({
+        senderName: entry.senderName || 'Player',
+        source: entry.source || 'MC',
+        message: entry.message || '',
+        kind: 'chat',
+        timestampMs: entry.timestampMs,
+        chatKey: key,
+        isHistory: true,
+      });
+    }
+    state.chatHistoryLoaded = true;
+  }
+  loadWhisperTargets();
   r2d?.updateState({ actors: state.actors, events: state.events, jukeboxes: state.jukebox });
   r3d?.updateMarkers(state.events, state.jukebox);
 }
@@ -551,6 +968,7 @@ function handleBinaryFrame(arrayBuffer) {
   const view = new DataView(arrayBuffer);
   const magic = view.getUint32(0, false);
   if (magic === MAGIC_FM3D) {
+    state.subscribeRateLimitRetries = 0;
     const worldAtReceive = state.world;
     decodeFm3d(arrayBuffer)
       .then((decoded) => {
@@ -630,20 +1048,39 @@ function handleWsJson(msg) {
     case 'jukebox_revoke':
       jukeboxCtrl?.handleRevoke(msg);
       break;
-    case 'chat':
-      appendChatMessage({
-        senderName: msg.senderName || 'Player',
+    case 'chat': {
+      const chatEntry = {
         source: msg.source || 'MC',
+        senderName: msg.senderName || 'Player',
         message: msg.message || '',
+        timestampMs: msg.timestampMs,
+      };
+      const key = msg.timestampMs != null ? chatKeyOf(chatEntry) : '';
+      if (key && state.renderedChatKeys.has(key)) break;
+      appendChatMessage({
+        senderName: chatEntry.senderName,
+        source: chatEntry.source,
+        message: chatEntry.message,
         kind: 'chat',
+        timestampMs: chatEntry.timestampMs,
+        chatKey: key || undefined,
       });
       break;
+    }
+    case 'emoji_catalog':
+      state.emojiCatalogVersion = typeof msg.version === 'string' ? msg.version : '';
+      loadEmojis();
+      break;
     case 'whisper':
+      if (msg.fromName) state.lastWhisperFrom = String(msg.fromName);
       appendChatMessage({
         senderName: `${msg.fromName || '不明'} -> あなた`,
         source: '囁き',
         message: msg.message || '',
         kind: 'whisper',
+        fromName: msg.fromName || '',
+        webOnlyNotice: msg.webOnlyNotice,
+        canReply: Boolean(msg.fromName),
       });
       break;
     case 'pong': {
@@ -655,9 +1092,25 @@ function handleWsJson(msg) {
       }
       break;
     }
-    case 'error':
-      showBanner(`サーバー通知: ${msg.code || 'error'}`);
+    case 'error': {
+      if (msg.code === 'rate_limited' || msg.error === 'rate_limited') {
+        state.lastSubscribeKey = '';
+        if (state.subscribeRateLimitRetries < 3) {
+          state.subscribeRateLimitRetries += 1;
+          if (state.subscribeRetryTimer) window.clearTimeout(state.subscribeRetryTimer);
+          state.subscribeRetryTimer = window.setTimeout(() => {
+            state.subscribeRetryTimer = 0;
+            const center = state.mode === '3D' && r3d ? r3d.getCenter() : r2d?.getCenter() || { x: 0, z: 0 };
+            scheduleChunkSubscription(Math.floor(center.x / 16), Math.floor(center.z / 16), { isRetry: true });
+          }, 600);
+        } else {
+          showBanner('チャンク購読の再試行上限に達しました。しばらく待ってからワールドを切り替えてください。');
+        }
+        break;
+      }
+      showBanner(`サーバー通知: ${msg.code || msg.error || 'error'}`);
       break;
+    }
     default:
       break;
   }
@@ -678,6 +1131,14 @@ function connectWebSocket() {
     state.wsRetries = 0;
     setWsBadge('connected', '接続済み');
     state.lastSubscribeKey = '';
+    state.subscribeRateLimitRetries = 0;
+    if (state.subscribeRetryTimer) {
+      window.clearTimeout(state.subscribeRetryTimer);
+      state.subscribeRetryTimer = 0;
+    }
+    if (state.pov && state.pov.targetUuid) {
+      sendWsJson({ type: 'pov_start', targetUuid: state.pov.targetUuid, mode: state.pov.mode });
+    }
     const center = state.mode === '3D' && r3d ? r3d.getCenter() : r2d?.getCenter() || { x: 0, z: 0 };
     scheduleChunkSubscription(Math.floor(center.x / 16), Math.floor(center.z / 16));
     const sendPing = () => {
@@ -706,6 +1167,15 @@ function connectWebSocket() {
   });
 
   ws.addEventListener('close', (ev) => {
+    if (state.subscribeRetryTimer) {
+      window.clearTimeout(state.subscribeRetryTimer);
+      state.subscribeRetryTimer = 0;
+    }
+    if (state.pendingSubscribeTimer) {
+      window.clearTimeout(state.pendingSubscribeTimer);
+      state.pendingSubscribeTimer = 0;
+    }
+    state.pendingSubscribeTarget = null;
     if (pingTimer) window.clearInterval(pingTimer);
     if (ev.code === 4401) {
       state.wsClosedIntentionally = true;
@@ -736,8 +1206,24 @@ function bindUiEvents() {
   els.btnPovExit?.addEventListener('click', () => stopPov(true));
   els.eventFilter?.addEventListener('change', renderEvents);
   els.btnPanelToggle?.addEventListener('click', () => {
-    els.sidePanel?.classList.toggle('is-collapsed');
+    const currentlyCollapsed = Boolean(els.sidePanel?.classList.contains('is-collapsed'));
+    setSidePanelCollapsed(!currentlyCollapsed);
   });
+  const dockTabOrder = ['players', 'party', 'events', 'jukebox', 'chat'];
+  for (const tabName of dockTabOrder) {
+    const tabButton = dockTabEls[tabName];
+    tabButton?.addEventListener('click', () => switchDockTab(tabName));
+    tabButton?.addEventListener('keydown', (ev) => {
+      if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
+      ev.preventDefault();
+      const currentIndex = dockTabOrder.indexOf(state.activeTab);
+      const delta = ev.key === 'ArrowRight' ? 1 : -1;
+      const nextIndex = (currentIndex + delta + dockTabOrder.length) % dockTabOrder.length;
+      const nextTabName = dockTabOrder[nextIndex];
+      switchDockTab(nextTabName);
+      dockTabEls[nextTabName]?.focus();
+    });
+  }
   els.btnLogout?.addEventListener('click', async () => {
     state.wsClosedIntentionally = true;
     try { state.ws?.close(1000, 'logout'); } catch (_e) {}
@@ -749,13 +1235,38 @@ function bindUiEvents() {
     state.chatMode = 'chat';
     els.btnChatMode.classList.add('is-active');
     els.btnWhisperMode?.classList.remove('is-active');
-    if (els.whisperTarget) els.whisperTarget.hidden = true;
+    syncWhisperTargetVisibility(false);
   });
   els.btnWhisperMode?.addEventListener('click', () => {
     state.chatMode = 'whisper';
     els.btnWhisperMode.classList.add('is-active');
     els.btnChatMode?.classList.remove('is-active');
-    if (els.whisperTarget) els.whisperTarget.hidden = false;
+    syncWhisperTargetVisibility(true);
+  });
+
+  els.btnEmojiPicker?.addEventListener('click', () => {
+    if (!els.emojiPickerPopover) return;
+    els.emojiPickerPopover.hidden = !els.emojiPickerPopover.hidden;
+    if (!els.emojiPickerPopover.hidden) {
+      loadEmojis();
+      els.emojiSearch?.focus();
+    }
+  });
+  els.emojiSearch?.addEventListener('input', () => {
+    renderEmojiGrid(els.emojiSearch?.value || '');
+  });
+  document.addEventListener('click', (ev) => {
+    if (!els.emojiPickerPopover || els.emojiPickerPopover.hidden) return;
+    const target = ev.target;
+    if (els.emojiPickerPopover.contains(target)) return;
+    if (els.btnEmojiPicker && (target === els.btnEmojiPicker || els.btnEmojiPicker.contains(target))) return;
+    els.emojiPickerPopover.hidden = true;
+  });
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape' && els.emojiPickerPopover && !els.emojiPickerPopover.hidden) {
+      els.emojiPickerPopover.hidden = true;
+      els.btnEmojiPicker?.focus();
+    }
   });
 
   els.chatForm?.addEventListener('submit', async (ev) => {
@@ -765,25 +1276,40 @@ function bindUiEvents() {
     try {
       if (state.chatMode === 'whisper') {
         const target = (els.whisperTarget?.value || '').trim();
-        if (!target) {
+        const useReply = !target && Boolean(state.lastWhisperFrom);
+        if (!target && !useReply) {
           showBanner('ウィスパーの宛先 MC 名を入力してください。');
           return;
         }
-        const res = await apiPostJson('/map/api/whisper', { targetName: target, message: msg });
+        const payload = useReply
+          ? { reply: true, message: msg }
+          : { targetName: target, message: msg };
+        const res = await apiPostJson('/map/api/whisper', payload);
+        let data = null;
+        try {
+          data = await res.json();
+        } catch (_err) {
+          data = null;
+        }
         if (!res.ok) {
-          showBanner(`ウィスパー送信に失敗しました (${res.status})`);
+          showChatError(res.status);
           return;
         }
+        const resolvedTarget = (typeof data?.targetName === 'string' && data.targetName.trim())
+          ? data.targetName.trim()
+          : (useReply ? state.lastWhisperFrom : target);
+        if (resolvedTarget) state.lastWhisperFrom = resolvedTarget;
         appendChatMessage({
-          senderName: `あなた -> ${target}`,
+          senderName: `あなた -> ${resolvedTarget}`,
           source: '囁き',
           message: msg,
           kind: 'whisper',
+          webOnlyNotice: data?.webOnlyNotice,
         });
       } else {
         const res = await apiPostJson('/map/api/chat', { message: msg });
         if (!res.ok) {
-          showBanner(`チャット送信に失敗しました (${res.status})`);
+          showChatError(res.status);
           return;
         }
       }
@@ -852,6 +1378,12 @@ async function init() {
   }
 
   bindUiEvents();
+  switchDockTab('players');
+  if (window.innerWidth <= 900) {
+    setSidePanelCollapsed(true);
+  } else {
+    setSidePanelCollapsed(false);
+  }
 
   try {
     const me = await apiGetJson('/map/api/me');
@@ -867,12 +1399,17 @@ async function init() {
       fetch('/map/api/textures/array.bin', { credentials: 'same-origin' }),
     ]);
     applyStateSnapshot(initialState);
+    state.chatHistoryLoaded = true;
     if (r3d && manifestRes.ok) {
       const manifest = await manifestRes.json();
       const arrayBuf = arrayRes.ok ? await arrayRes.arrayBuffer() : null;
       r3d.setTextures(manifest, arrayBuf);
     }
     updateWorldControls();
+    loadEmojis();
+    window.setInterval(() => {
+      loadWhisperTargets();
+    }, 30000);
     connectWebSocket();
   } catch (_err) {
     setWsBadge('error', '読込失敗');

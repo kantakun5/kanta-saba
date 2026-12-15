@@ -79,7 +79,8 @@ public final class UnifiedWhisperService {
         EMPTY_MESSAGE,
         NO_RECENT_CONVERSATION,
         INVALID_TARGET,
-        SENDER_BANNED
+        SENDER_BANNED,
+        SENDER_MUTED
     }
 
     public record WhisperResult(Status status, boolean deliveredMc, boolean deliveredWeb,
@@ -130,8 +131,14 @@ public final class UnifiedWhisperService {
     private final WebWhisperDelivery webDelivery;
     private final WebViewerRegistry webViewers;
     private final Predicate<UUID> banChecker;
+    private final Predicate<UUID> muteChecker;
     private final ConcurrentHashMap<String, TokenBucket> buckets = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Identity> lastInterlocutor = new ConcurrentHashMap<>();
+    /** Minimum interval between idle-bucket sweeps (see {@link #cleanupIdleBuckets}). */
+    private static final long CLEANUP_MIN_INTERVAL_MS = 1_000L;
+    private final Object cleanupLock = new Object();
+    private long lastCleanupMs;
+    private boolean cleanupRan;
 
     public UnifiedWhisperService(McPlayerDirectory directory, McWhisperDelivery mcDelivery,
             WebWhisperDelivery webDelivery, WebViewerRegistry webViewers) {
@@ -140,11 +147,23 @@ public final class UnifiedWhisperService {
 
     public UnifiedWhisperService(McPlayerDirectory directory, McWhisperDelivery mcDelivery,
             WebWhisperDelivery webDelivery, WebViewerRegistry webViewers, Predicate<UUID> banChecker) {
+        this(directory, mcDelivery, webDelivery, webViewers, banChecker, null);
+    }
+
+    /**
+     * @param muteChecker optional mute probe (e.g. the chat bridge's muted-for-chat check);
+     *                    a {@code true} result rejects the send with {@link Status#SENDER_MUTED}
+     *                    on every entry point (MC whisper/reply and web-origin deliveries)
+     */
+    public UnifiedWhisperService(McPlayerDirectory directory, McWhisperDelivery mcDelivery,
+            WebWhisperDelivery webDelivery, WebViewerRegistry webViewers, Predicate<UUID> banChecker,
+            Predicate<UUID> muteChecker) {
         this.directory = directory;
         this.mcDelivery = mcDelivery;
         this.webDelivery = webDelivery;
         this.webViewers = webViewers == null ? new WebViewerRegistry() : webViewers;
         this.banChecker = banChecker == null ? uuid -> false : banChecker;
+        this.muteChecker = muteChecker == null ? uuid -> false : muteChecker;
     }
 
     public WebViewerRegistry webViewers() {
@@ -164,6 +183,12 @@ public final class UnifiedWhisperService {
         String sanitized = sanitize(rawMessage);
         if (sanitized.isEmpty()) {
             return WhisperResult.error(Status.EMPTY_MESSAGE, "", "empty message");
+        }
+        if (isBanned(senderUuid)) {
+            return WhisperResult.error(Status.SENDER_BANNED, "", "sender is banned");
+        }
+        if (senderUuid != null && isMuted(senderUuid)) {
+            return WhisperResult.error(Status.SENDER_MUTED, "", "sender is muted");
         }
         if (!tryAcquire(sender, nowMs)) {
             return WhisperResult.error(Status.RATE_LIMITED, "", "rate limited");
@@ -192,8 +217,13 @@ public final class UnifiedWhisperService {
         if (targetName != null && isSelectorTarget(targetName)) {
             return WhisperResult.error(Status.SELECTOR_REJECTED, targetName, "selector target refused");
         }
-        if (senderUuid != null && banChecker.test(senderUuid)) {
+        if (isBanned(senderUuid)) {
             return WhisperResult.error(Status.SENDER_BANNED, targetName, "sender is banned");
+        }
+        // Fail-closed (E-P2-08): web-origin senders must be authenticated UUIDs; a missing UUID
+        // cannot be mute-checked or rate-attributed, so reject exactly like a muted sender.
+        if (senderUuid == null || isMuted(senderUuid)) {
+            return WhisperResult.error(Status.SENDER_MUTED, targetName, "sender is muted");
         }
         if (!tryAcquire(sender, nowMs)) {
             return WhisperResult.error(Status.RATE_LIMITED, targetName, "rate limited");
@@ -213,6 +243,38 @@ public final class UnifiedWhisperService {
         return perform(sender, target, sanitized, nowMs, false);
     }
 
+    /**
+     * Web-origin {@code /r} equivalent ({@code whisper.replyFromWeb}): replies to the most
+     * recent interlocutor regardless of that conversation's origin (rule ④ across MC/Web).
+     * Empty-message, BAN, mute and rate-limit checks run before delivery, in the same order
+     * as {@link #deliverFromWeb}; no MC echo is sent to the (web) sender.
+     */
+    public WhisperResult replyFromWeb(UUID senderUuid, String senderName, String rawMessage, long nowMs) {
+        Identity sender = senderIdentity(senderUuid, senderName);
+        String sanitized = sanitize(rawMessage);
+        if (sanitized.isEmpty()) {
+            return WhisperResult.error(Status.EMPTY_MESSAGE, "", "empty message");
+        }
+        if (isBanned(senderUuid)) {
+            return WhisperResult.error(Status.SENDER_BANNED, "", "sender is banned");
+        }
+        // Fail-closed (E-P2-08): same authenticated-UUID rule as deliverFromWeb.
+        if (senderUuid == null || isMuted(senderUuid)) {
+            return WhisperResult.error(Status.SENDER_MUTED, "", "sender is muted");
+        }
+        if (!tryAcquire(sender, nowMs)) {
+            return WhisperResult.error(Status.RATE_LIMITED, "", "rate limited");
+        }
+        Identity target = lastInterlocutor.get(keyOf(sender));
+        if (target == null && sender.uuid() != null) {
+            target = lastInterlocutor.get(keyOf(new Identity(null, sender.name())));
+        }
+        if (target == null) {
+            return WhisperResult.error(Status.NO_RECENT_CONVERSATION, "", "no recent conversation");
+        }
+        return perform(sender, target, sanitized, nowMs, false);
+    }
+
     private WhisperResult whisperInternal(Identity sender, String targetName, UUID targetUuid,
             String rawMessage, long nowMs, boolean echoToSenderMc) {
         String sanitized = sanitize(rawMessage);
@@ -224,6 +286,12 @@ public final class UnifiedWhisperService {
         }
         if (targetName == null || targetName.isBlank()) {
             return WhisperResult.error(Status.INVALID_TARGET, "", "missing target");
+        }
+        if (isBanned(sender.uuid())) {
+            return WhisperResult.error(Status.SENDER_BANNED, targetName, "sender is banned");
+        }
+        if (sender.uuid() != null && isMuted(sender.uuid())) {
+            return WhisperResult.error(Status.SENDER_MUTED, targetName, "sender is muted");
         }
         if (!tryAcquire(sender, nowMs)) {
             return WhisperResult.error(Status.RATE_LIMITED, targetName, "rate limited");
@@ -282,6 +350,36 @@ public final class UnifiedWhisperService {
 
     // ------------------------------------------------------------ resolution helpers
 
+    /**
+     * BAN probe shared by all four entry points (MC {@code /w}·{@code /r} and web-origin
+     * {@code deliverFromWeb}·{@code replyFromWeb}), always consulted before the mute probe.
+     * A throwing probe (broken soft dependency, incl. {@link LinkageError}) is treated as
+     * "not banned" — the same fail-open handling as {@link #isMuted}; production checkers
+     * additionally marshal to the main thread with a fail-closed fallback.
+     */
+    private boolean isBanned(UUID senderUuid) {
+        if (senderUuid == null) {
+            return false;
+        }
+        try {
+            return banChecker.test(senderUuid);
+        } catch (RuntimeException | LinkageError ex) {
+            return false;
+        }
+    }
+
+    /** Mute probe; a throwing probe (absent soft dependency) is treated as "not muted". */
+    private boolean isMuted(UUID senderUuid) {
+        if (senderUuid == null) {
+            return false;
+        }
+        try {
+            return muteChecker.test(senderUuid);
+        } catch (RuntimeException | LinkageError ex) {
+            return false;
+        }
+    }
+
     private Optional<McUser> resolveByName(String name) {
         if (directory == null || name == null || name.isBlank()) {
             return Optional.empty();
@@ -308,12 +406,29 @@ public final class UnifiedWhisperService {
         if (buckets.size() >= MAX_BUCKETS) {
             cleanupIdleBuckets(nowMs);
         }
-        TokenBucket bucket = buckets.computeIfAbsent(keyOf(sender), k -> new TokenBucket(nowMs));
+        String key = keyOf(sender);
+        // Hard cap (E-P1-08): a new sender identity is fail-closed while the table is full of
+        // non-idle buckets; existing buckets may still spend their tokens.
+        if (!buckets.containsKey(key) && buckets.size() >= MAX_BUCKETS) {
+            return false;
+        }
+        TokenBucket bucket = buckets.computeIfAbsent(key, k -> new TokenBucket(nowMs));
         return bucket.tryAcquire(nowMs);
     }
 
-    /** Evicts token buckets idle for over two windows (bounds memory under random-name floods). */
+    /**
+     * Evicts token buckets idle for over two windows (bounds memory under random-name floods).
+     * Sweeps are throttled to at most once per {@link #CLEANUP_MIN_INTERVAL_MS} so a flood of
+     * distinct senders at the cap cannot force a full-table scan per message.
+     */
     void cleanupIdleBuckets(long nowMs) {
+        synchronized (cleanupLock) {
+            if (cleanupRan && nowMs - lastCleanupMs < CLEANUP_MIN_INTERVAL_MS) {
+                return;
+            }
+            cleanupRan = true;
+            lastCleanupMs = nowMs;
+        }
         long cutoff = nowMs - WINDOW_MS * 2L;
         Iterator<java.util.Map.Entry<String, TokenBucket>> it = buckets.entrySet().iterator();
         while (it.hasNext()) {

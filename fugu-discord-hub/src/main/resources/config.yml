@@ -60,3 +60,9 @@ discord-usernames: {}
 # Placeholder %fugudiscord_discordid% is always masked. Full ID requires this explicit opt-in.
 expose-discord-id: false
 allowlist-links: []
+# B-242e map web chat moderation. Paper bans and Discord timeouts always apply in addition;
+# these lists only add explicit mutes. UUIDs are Minecraft UUIDs, Discord IDs are 17-20 digit
+# snowflakes. Blank/invalid entries are ignored.
+map-chat:
+  muted-uuids: []
+  muted-discord-ids: []

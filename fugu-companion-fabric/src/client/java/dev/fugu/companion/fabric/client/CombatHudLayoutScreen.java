@@ -12,7 +12,10 @@ import dev.fugu.companion.client.combat.CombatStateSnapshot.DummySnapshot;
 import dev.fugu.companion.client.combat.CombatStateSnapshot.TargetSnapshot;
 import dev.fugu.companion.client.jukebox.JukeboxHudLayout;
 import dev.fugu.companion.client.jukebox.JukeboxHudStyle;
+import dev.fugu.companion.client.map.MapClientSettings;
 import dev.fugu.companion.fabric.client.jukebox.JukeboxNowPlayingHud;
+import dev.fugu.companion.fabric.client.map.MapNavHudOverlay;
+import dev.fugu.companion.fabric.client.map.MinimapHudOverlay;
 import dev.fugu.companion.fabric.client.raid.RaidHudOverlay;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -31,8 +34,10 @@ import org.lwjgl.glfw.GLFW;
 public final class CombatHudLayoutScreen extends Screen {
     private static final int TOOLBAR_HEIGHT_COMPACT_1ROW = 44;
     private static final int TOOLBAR_HEIGHT_JUKEBOX_1ROW = 64;
-    private static final int TOOLBAR_HEIGHT_COMPACT_2ROW = 64;
-    private static final int TOOLBAR_HEIGHT_JUKEBOX_2ROW = 84;
+    // 2-row toolbar: Row1a/Row1b (5 parts each) + Row2 (scale/opacity/align) + action row
+    // (全リセット/保存). Context Row3 (jukebox or minimap settings) adds one more row.
+    private static final int TOOLBAR_HEIGHT_COMPACT_2ROW = 84;
+    private static final int TOOLBAR_HEIGHT_JUKEBOX_2ROW = 104;
     private static final int TOOLBAR_Y = 6;
     static final HudPart[] DRAW_ORDER = {
         HudPart.JUKEBOX_HUD,
@@ -42,9 +47,13 @@ public final class CombatHudLayoutScreen extends Screen {
         HudPart.TARGET_BAR,
         HudPart.RAID_HUD,
         HudPart.RAID_BANNER,
-        HudPart.PET_HUD
+        HudPart.PET_HUD,
+        HudPart.MINIMAP_HUD,
+        HudPart.MAP_NAV_HUD
     };
     static final HudPart[] HIT_ORDER = {
+        HudPart.MAP_NAV_HUD,
+        HudPart.MINIMAP_HUD,
         HudPart.PET_HUD,
         HudPart.RAID_BANNER,
         HudPart.RAID_HUD,
@@ -62,6 +71,7 @@ public final class CombatHudLayoutScreen extends Screen {
     private final List<Button> row1bButtons = new ArrayList<>();
     private final List<Button> row2Buttons = new ArrayList<>();
     private final List<Button> row3Buttons = new ArrayList<>();
+    private final List<Button> rowActionButtons = new ArrayList<>();
 
     private HudPart selectedPart;
     private HudPart draggingPart;
@@ -77,6 +87,11 @@ public final class CombatHudLayoutScreen extends Screen {
     private Button jbCoverBtn;
     private Button jbVizBtn;
     private Button jbPosModeBtn;
+    private Button mapShapeBtn;
+    private Button mapRotationBtn;
+    private Button mapCaveBtn;
+    private Button mapZoomBtn;
+    private int actionRowY;
     private int scaleLabelX;
     private int scaleLabelW;
     private int opacityLabelX;
@@ -100,10 +115,15 @@ public final class CombatHudLayoutScreen extends Screen {
         row1bButtons.clear();
         row2Buttons.clear();
         row3Buttons.clear();
+        rowActionButtons.clear();
         CombatClientSettings settings = CombatClientSettings.get();
         if (minecraft != null && minecraft.gameDirectory != null) {
             settings.ensureLoaded(minecraft.gameDirectory.toPath());
+            MapClientSettings.get().ensureLoaded(minecraft.gameDirectory.toPath());
         }
+        // Suppress live map overlays while the editor draws its own previews.
+        MinimapHudOverlay.setExternalEditorSuppressed(true);
+        MapNavHudOverlay.setExternalEditorSuppressed(true);
 
         boolean twoPartRows = useTwoPartRows();
         // Keep width <= 348px in 2-row mode so default top-left PET_HUD (right=142) and top-right RAID_HUD (left=500)
@@ -143,17 +163,11 @@ public final class CombatHudLayoutScreen extends Screen {
                 rx += btnW + gap;
             }
 
-            int total1b = row1bCount + 2;
-            int avail1b = Math.max(total1b, innerW - gap * (total1b - 1));
-            int wSave = Math.max(24, Math.min(40, avail1b * 11 / 100));
-            int wResetAll = Math.max(40, Math.min(56, avail1b * 16 / 100));
-            if (wSave + wResetAll + row1bCount > avail1b) {
-                wSave = Math.max(1, avail1b / total1b);
-                wResetAll = Math.max(1, avail1b / total1b);
-            }
-            int parts1bBudget = Math.max(row1bCount, avail1b - wResetAll - wSave);
-            int base1bW = row1bCount > 0 ? parts1bBudget / row1bCount : 0;
-            int extra1b = row1bCount > 0 ? parts1bBudget - base1bW * row1bCount : 0;
+            // Row1b: remaining 5 parts only. 全リセット/保存 live on the compact action
+            // row below Row2/context so every part label fits at 640x360 (no clipping).
+            int avail1b = Math.max(row1bCount, innerW - gap * (row1bCount - 1));
+            int base1bW = row1bCount > 0 ? avail1b / row1bCount : 0;
+            int extra1b = row1bCount > 0 ? avail1b - base1bW * row1bCount : 0;
             rx = innerX;
             for (int i = 0; i < row1bCount; i++) {
                 HudPart part = DRAW_ORDER[row1aCount + i];
@@ -167,20 +181,24 @@ public final class CombatHudLayoutScreen extends Screen {
                 row1bButtons.add(btn);
                 rx += btnW + gap;
             }
-            row1bButtons.add(
+            // Compact action row (y synced in syncToolbarPositions): 全リセット | 保存.
+            int actionAvail = Math.max(2, innerW - gap);
+            int wResetAllWide = actionAvail * 46 / 100;
+            int wSaveWide = actionAvail - wResetAllWide;
+            int actionPlaceholderY = ty + 62;
+            rowActionButtons.add(
                     addRenderableWidget(
                             Button.builder(Component.literal("全リセット"), btn -> {
                                         settings.resetAllHudLayouts();
+                                        MapClientSettings.get().resetToDefaults();
                                         refreshToolbarLabels();
                                     })
-                                    .bounds(rx, row1bY, wResetAll, 18)
+                                    .bounds(innerX, actionPlaceholderY, wResetAllWide, 18)
                                     .build()));
-            rx += wResetAll + gap;
-            int finalSaveW = Math.max(1, (innerX + innerW) - rx);
-            row1bButtons.add(
+            rowActionButtons.add(
                     addRenderableWidget(
                             Button.builder(Component.literal("保存"), btn -> onClose())
-                                    .bounds(rx, row1bY, finalSaveW, 18)
+                                    .bounds(innerX + wResetAllWide + gap, actionPlaceholderY, wSaveWide, 18)
                                     .build()));
         } else {
             int row1Y = ty + 2;
@@ -212,6 +230,7 @@ public final class CombatHudLayoutScreen extends Screen {
                     addRenderableWidget(
                             Button.builder(Component.literal("全リセット"), btn -> {
                                         settings.resetAllHudLayouts();
+                                        MapClientSettings.get().resetToDefaults();
                                         refreshToolbarLabels();
                                     })
                                     .bounds(rx, row1Y, wResetAll, 18)
@@ -313,6 +332,9 @@ public final class CombatHudLayoutScreen extends Screen {
                 addRenderableWidget(
                         Button.builder(Component.literal("標準"), btn -> {
                                     settings.resetHudPart(selectedPart);
+                                    if (selectedPart == HudPart.MINIMAP_HUD) {
+                                        MapClientSettings.get().resetToDefaults();
+                                    }
                                     refreshToolbarLabels();
                                 })
                                 .bounds(rx, row2Y, alignW, 18)
@@ -366,6 +388,52 @@ public final class CombatHudLayoutScreen extends Screen {
                                 .bounds(rx, row3Y, wPos, 18)
                                 .build());
         row3Buttons.add(jbPosModeBtn);
+
+        // Row 3 (MINIMAP_HUD selected only): 4 minimap settings editing MapClientSettings
+        // directly (形状 / 回転 / 洞窟 / ズーム). Shown instead of the jukebox controls.
+        int mapBtnAvail = Math.max(4, innerW - gap * 3);
+        int mapBtnW = mapBtnAvail / 4;
+        int mapBtnExtra = mapBtnAvail - mapBtnW * 4;
+        rx = innerX;
+        mapShapeBtn =
+                addRenderableWidget(
+                        Button.builder(Component.empty(), btn -> {
+                                    MapClientSettings.get().cycleShape();
+                                    refreshToolbarLabels();
+                                })
+                                .bounds(rx, row3Y, mapBtnW + (mapBtnExtra > 0 ? 1 : 0), 18)
+                                .build());
+        row3Buttons.add(mapShapeBtn);
+        rx += mapBtnW + (mapBtnExtra > 0 ? 1 : 0) + gap;
+        mapRotationBtn =
+                addRenderableWidget(
+                        Button.builder(Component.empty(), btn -> {
+                                    MapClientSettings.get().cycleRotation();
+                                    refreshToolbarLabels();
+                                })
+                                .bounds(rx, row3Y, mapBtnW + (mapBtnExtra > 1 ? 1 : 0), 18)
+                                .build());
+        row3Buttons.add(mapRotationBtn);
+        rx += mapBtnW + (mapBtnExtra > 1 ? 1 : 0) + gap;
+        mapCaveBtn =
+                addRenderableWidget(
+                        Button.builder(Component.empty(), btn -> {
+                                    MapClientSettings.get().cycleCaveMode();
+                                    refreshToolbarLabels();
+                                })
+                                .bounds(rx, row3Y, mapBtnW + (mapBtnExtra > 2 ? 1 : 0), 18)
+                                .build());
+        row3Buttons.add(mapCaveBtn);
+        rx += mapBtnW + (mapBtnExtra > 2 ? 1 : 0) + gap;
+        mapZoomBtn =
+                addRenderableWidget(
+                        Button.builder(Component.empty(), btn -> {
+                                    MapClientSettings.get().cycleZoom();
+                                    refreshToolbarLabels();
+                                })
+                                .bounds(rx, row3Y, Math.max(1, (innerX + innerW) - rx), 18)
+                                .build());
+        row3Buttons.add(mapZoomBtn);
 
         refreshToolbarLabels();
     }
@@ -692,9 +760,19 @@ public final class CombatHudLayoutScreen extends Screen {
         snappedX = false;
         snappedY = false;
         CombatClientSettings.get().flush();
+        MapClientSettings.get().flush();
+        MinimapHudOverlay.setExternalEditorSuppressed(false);
+        MapNavHudOverlay.setExternalEditorSuppressed(false);
         if (minecraft != null) {
             minecraft.gui.setScreen(returnScreen);
         }
+    }
+
+    @Override
+    public void removed() {
+        MinimapHudOverlay.setExternalEditorSuppressed(false);
+        MapNavHudOverlay.setExternalEditorSuppressed(false);
+        super.removed();
     }
 
     @Override
@@ -735,21 +813,34 @@ public final class CombatHudLayoutScreen extends Screen {
             return false;
         }
         if (isRaidPreviewMode()) {
-            return part != HudPart.DUMMY_PANEL && part != HudPart.JUKEBOX_HUD;
+            // Hide map parts during raid preview to avoid clutter over RAID_HUD.
+            return part != HudPart.DUMMY_PANEL
+                    && part != HudPart.JUKEBOX_HUD
+                    && part != HudPart.MINIMAP_HUD
+                    && part != HudPart.MAP_NAV_HUD;
         }
         return !isRaidPart(part);
     }
 
+    private boolean hasContextRow() {
+        return selectedPart == HudPart.JUKEBOX_HUD || selectedPart == HudPart.MINIMAP_HUD;
+    }
+
     private int toolbarY() {
-        if (isRaidPreviewMode() || selectedPart == HudPart.TARGET_BAR) {
-            return Math.min(82, Math.max(TOOLBAR_Y, height - toolbarHeight() - 18));
+        // Top-center/top parts (MAP_NAV_HUD, TARGET_BAR, RAID_BANNER, RAID_HUD) would sit
+        // behind the top toolbar: move the toolbar to the bottom of the screen instead.
+        if (selectedPart == HudPart.MAP_NAV_HUD
+                || selectedPart == HudPart.TARGET_BAR
+                || selectedPart == HudPart.RAID_BANNER
+                || selectedPart == HudPart.RAID_HUD) {
+            return Math.max(TOOLBAR_Y, height - toolbarHeight() - 16);
         }
         return TOOLBAR_Y;
     }
 
     private int toolbarHeight() {
         boolean twoPartRows = useTwoPartRows();
-        if (selectedPart == HudPart.JUKEBOX_HUD) {
+        if (hasContextRow()) {
             return twoPartRows ? TOOLBAR_HEIGHT_JUKEBOX_2ROW : TOOLBAR_HEIGHT_JUKEBOX_1ROW;
         }
         return twoPartRows ? TOOLBAR_HEIGHT_COMPACT_2ROW : TOOLBAR_HEIGHT_COMPACT_1ROW;
@@ -766,6 +857,7 @@ public final class CombatHudLayoutScreen extends Screen {
         int row1bY = ty + 22;
         row2Y = ty + (useTwoPartRows() ? 42 : 22);
         int row3Y = row2Y + 20;
+        actionRowY = hasContextRow() ? row3Y + 20 : row2Y + 20;
         for (Button btn : row1aButtons) {
             btn.setY(row1aY);
         }
@@ -777,6 +869,9 @@ public final class CombatHudLayoutScreen extends Screen {
         }
         for (Button btn : row3Buttons) {
             btn.setY(row3Y);
+        }
+        for (Button btn : rowActionButtons) {
+            btn.setY(actionRowY);
         }
     }
 
@@ -876,7 +971,25 @@ public final class CombatHudLayoutScreen extends Screen {
                     width,
                     height,
                     settings.hudLayout(HudPart.PET_HUD));
+            case MINIMAP_HUD -> renderMapPreview(graphics, settings, HudPart.MINIMAP_HUD);
+            case MAP_NAV_HUD -> renderMapPreview(graphics, settings, HudPart.MAP_NAV_HUD);
         };
+    }
+
+    private ScreenRect renderMapPreview(
+            GuiGraphicsExtractor graphics, CombatClientSettings settings, HudPart part) {
+        HudPartConfig cfg = settings.hudLayout(part);
+        boolean minimap = part == HudPart.MINIMAP_HUD;
+        int[] base = minimap ? MinimapHudOverlay.measureBaseSize() : MapNavHudOverlay.measureBaseSize();
+        int baseW = base != null && base.length > 0 && base[0] > 0 ? base[0] : (minimap ? 120 : 216);
+        int baseH = base != null && base.length > 1 && base[1] > 0 ? base[1] : (minimap ? 120 : 33);
+        ScreenRect rect = CombatHudLayout.computeRect(width, height, baseW, baseH, cfg);
+        if (minimap) {
+            MinimapHudOverlay.renderAt(graphics, minecraft, rect.x(), rect.y(), cfg.scale(), cfg.opacity(), true);
+        } else {
+            MapNavHudOverlay.renderAt(graphics, minecraft, rect.x(), rect.y(), cfg.scale(), cfg.opacity(), true);
+        }
+        return rect;
     }
 
     private void refreshToolbarLabels() {
@@ -913,6 +1026,29 @@ public final class CombatHudLayoutScreen extends Screen {
             jbPosModeBtn.active = jbSelected;
             jbPosModeBtn.setMessage(Component.literal(settings.jukeboxHudCustomPosition() ? "配置: 自由" : "配置: 自動"));
         }
+
+        boolean mapSelected = selectedPart == HudPart.MINIMAP_HUD;
+        MapClientSettings mapSettings = MapClientSettings.get();
+        if (mapShapeBtn != null) {
+            mapShapeBtn.visible = mapSelected;
+            mapShapeBtn.active = mapSelected;
+            mapShapeBtn.setMessage(Component.literal("形状:" + mapSettings.shape().displayName()));
+        }
+        if (mapRotationBtn != null) {
+            mapRotationBtn.visible = mapSelected;
+            mapRotationBtn.active = mapSelected;
+            mapRotationBtn.setMessage(Component.literal("回転:" + mapSettings.rotation().displayName()));
+        }
+        if (mapCaveBtn != null) {
+            mapCaveBtn.visible = mapSelected;
+            mapCaveBtn.active = mapSelected;
+            mapCaveBtn.setMessage(Component.literal("洞窟:" + mapSettings.caveMode().displayName()));
+        }
+        if (mapZoomBtn != null) {
+            mapZoomBtn.visible = mapSelected;
+            mapZoomBtn.active = mapSelected;
+            mapZoomBtn.setMessage(Component.literal("ズーム:" + mapSettings.zoomLevel().displayName()));
+        }
     }
 
     private Component partLabel(HudPart part, int buttonWidth) {
@@ -943,6 +1079,8 @@ public final class CombatHudLayoutScreen extends Screen {
             case RAID_HUD -> "レイド";
             case RAID_BANNER -> "ボス";
             case PET_HUD -> "ペット";
+            case MINIMAP_HUD -> "ミニマップ";
+            case MAP_NAV_HUD -> "マップ案内";
         };
     }
 

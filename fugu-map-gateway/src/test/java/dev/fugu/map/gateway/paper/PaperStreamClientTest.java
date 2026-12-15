@@ -477,6 +477,300 @@ class PaperStreamClientTest {
         }
     }
 
+    @Test
+    void parseEmojiChunksValidatesStrictlyAndSkipsInvalidEntries() {
+        Map<String, String> fields = new LinkedHashMap<>();
+        fields.put("chunkCount", "2");
+        fields.put("chunk.0", "123456789012345678:wave_hi:wave_hi:0;bad-entry;"
+                + "223456789012345678:poke:poke:2;short:na:na:1;"
+                + "323456789012345678:bad-name!:alias_x:1;423456789012345678:ok_name:ok_alias:1");
+        fields.put("chunk.1", "123456789012345678:dup_name:dup_alias:1;523456789012345678:second_ok:second_ok:0");
+        List<GatewayWorldState.EmojiMetaEntry> parsed = PaperStreamClient.parseEmojiChunks(fields, "");
+        assertEquals(3, parsed.size());
+        assertEquals("123456789012345678", parsed.get(0).id());
+        assertFalse(parsed.get(0).animated());
+        assertEquals("423456789012345678", parsed.get(1).id());
+        assertTrue(parsed.get(1).animated());
+        assertEquals("second_ok", parsed.get(2).name());
+
+        Map<String, String> prefixed = Map.of(
+                "usable.chunkCount", "1",
+                "usable.chunk.0", "623456789012345678:usable_ok:usable_ok:1");
+        assertEquals(1, PaperStreamClient.parseEmojiChunks(prefixed, "usable.").size());
+        assertTrue(PaperStreamClient.parseEmojiChunks(prefixed, "all.").isEmpty());
+        assertTrue(PaperStreamClient.parseEmojiChunks(Map.of("chunkCount", "17"), "").isEmpty());
+        assertTrue(PaperStreamClient.parseEmojiChunks(Map.of("chunkCount", "-1"), "").isEmpty());
+        assertTrue(PaperStreamClient.parseEmojiChunks(Map.of(), "").isEmpty());
+        assertTrue(PaperStreamClient.parseEmojiChunks(null, "").isEmpty());
+    }
+
+    @Test
+    void chatAndEmojiCatalogDeltasAndInitialEmojiSyncAfterFullSync() throws Exception {
+        UUID actorId = UUID.randomUUID();
+        GatewayWorldState worldState = new GatewayWorldState();
+        worldState.setStaticAllowedEmojiIds(List.of("111111111111111111"));
+        CountDownLatch established = new CountDownLatch(1);
+        CountDownLatch initialEmojiLatch = new CountDownLatch(1);
+        CountDownLatch chatLatch = new CountDownLatch(1);
+        CountDownLatch catalogV2Latch = new CountDownLatch(1);
+        AtomicReference<String> chatSeen = new AtomicReference<>();
+        AtomicReference<String> catalogSeenIds = new AtomicReference<>();
+
+        PaperStreamClient.PaperEventListener listener = new PaperStreamClient.PaperEventListener() {
+            @Override public void onFullSyncEstablished() { established.countDown(); }
+            @Override public void onPaperDisconnected() {}
+            @Override public void onActorDeltaUpdated(long frameTimeMs) {}
+            @Override public void onMeshDelta(String w, int cx, int sy, int cz, int rev, byte[] b) {}
+            @Override public void onPovRevoked(UUID v, UUID t, String r) {}
+            @Override public void onActorMotion(UUID a, String op, String id, float sp, int hs, String tg) {}
+            @Override public void onWebWhisper(String f, UUID t, String m) {}
+            @Override public void onIdentityRevoked(UUID mc, String d, String r, long at) {}
+            @Override public void onChatBroadcast(String source, String senderName, String message, long timestampMs) {
+                chatSeen.set(source + "|" + senderName + "|" + message + "|" + timestampMs);
+                chatLatch.countDown();
+            }
+            @Override public void onEmojiCatalogUpdated(String version,
+                    List<GatewayWorldState.EmojiMetaEntry> entries) {
+                catalogSeenIds.set(version + ":" + entries.stream().map(e -> e.id()).reduce("", (a, b) -> a + "," + b));
+                if ("init-v1".equals(version)) {
+                    initialEmojiLatch.countDown();
+                }
+                if ("v2".equals(version)) {
+                    catalogV2Latch.countDown();
+                }
+            }
+        };
+
+        try (MockPaperServer mock = new MockPaperServer(false, actorId)) {
+            try (PaperStreamClient client = new PaperStreamClient(
+                    "127.0.0.1", mock.port(), SECRET, DEPLOYMENT, worldState, null, listener,
+                    System::currentTimeMillis, 1_500L, 5_000L, 15_000L, 3_000L, 50L, 200L)) {
+                client.start();
+                assertTrue(established.await(5, TimeUnit.SECONDS));
+                assertTrue(initialEmojiLatch.await(5, TimeUnit.SECONDS),
+                        "FULL_SYNC must trigger an initial chat.emojis sync");
+                assertEquals("init-v1", worldState.emojiCatalogVersion());
+                assertTrue(worldState.isAllowedEmojiId("123456789012345678"));
+                assertTrue(worldState.isAllowedEmojiId("111111111111111111"));
+
+                mock.sendFrame(MapGatewayStreamCodec.GatewayOp.DELTA_STATE, "chat1",
+                        GatewayPayloadWire.encodeFields(Map.of(
+                                "_kind", "chat",
+                                "source", "DISCORD",
+                                "senderName", "Alice",
+                                "message", "hello <:wave_hi:123456789012345678>",
+                                "timestampMs", "424242")));
+                assertTrue(chatLatch.await(3, TimeUnit.SECONDS));
+                assertEquals("DISCORD|Alice|hello <:wave_hi:123456789012345678>|424242", chatSeen.get());
+                assertEquals(1, worldState.snapshotChatHistory().size());
+                assertEquals(424242L, worldState.snapshotChatHistory().get(0).timestampMs());
+
+                mock.sendFrame(MapGatewayStreamCodec.GatewayOp.DELTA_STATE, "emojicat",
+                        GatewayPayloadWire.encodeFields(Map.of(
+                                "_kind", "emoji_catalog",
+                                "version", "v2",
+                                "chunkCount", "1",
+                                "chunk.0", "223456789012345678:poke:poke:1;invalid-entry")));
+                assertTrue(catalogV2Latch.await(3, TimeUnit.SECONDS));
+                assertEquals("v2", worldState.emojiCatalogVersion());
+                assertTrue(worldState.isAllowedEmojiId("223456789012345678"));
+                assertTrue(worldState.isAllowedEmojiId("111111111111111111"), "static allowlist must survive replacement");
+                assertFalse(worldState.isAllowedEmojiId("123456789012345678"));
+                assertEquals(1, worldState.snapshotEmojiCatalog().size());
+                assertTrue(worldState.snapshotEmojiCatalog().get(0).animated());
+            }
+        }
+    }
+
+    @Test
+    void tryParseEmojiChunksRequiresEveryDeclaredChunkPresent() {
+        Map<String, String> missingSecond = new LinkedHashMap<>();
+        missingSecond.put("chunkCount", "2");
+        missingSecond.put("chunk.0", "123456789012345678:wave_hi:wave_hi:0");
+        assertTrue(PaperStreamClient.tryParseEmojiChunks(missingSecond, "").isEmpty());
+        assertTrue(PaperStreamClient.parseEmojiChunks(missingSecond, "").isEmpty());
+
+        Map<String, String> complete = new LinkedHashMap<>(missingSecond);
+        complete.put("chunk.1", "223456789012345678:poke:poke:1");
+        var parsed = PaperStreamClient.tryParseEmojiChunks(complete, "");
+        assertTrue(parsed.isPresent());
+        assertEquals(2, parsed.get().size());
+
+        // A present-but-empty chunk still counts as present; count 0 is a legit empty catalog.
+        Map<String, String> emptyChunk = Map.of("chunkCount", "1", "chunk.0", "");
+        assertTrue(PaperStreamClient.tryParseEmojiChunks(emptyChunk, "").isPresent());
+        assertTrue(PaperStreamClient.tryParseEmojiChunks(emptyChunk, "").get().isEmpty());
+        assertTrue(PaperStreamClient.tryParseEmojiChunks(Map.of("chunkCount", "0"), "").isPresent());
+        assertTrue(PaperStreamClient.tryParseEmojiChunks(Map.of("chunkCount", "0"), "").get().isEmpty());
+
+        assertTrue(PaperStreamClient.tryParseEmojiChunks(Map.of("chunkCount", "17", "chunk.0", ""), "").isEmpty());
+        assertTrue(PaperStreamClient.tryParseEmojiChunks(Map.of("chunkCount", "bogus"), "").isEmpty());
+        assertTrue(PaperStreamClient.tryParseEmojiChunks(Map.of(), "").isEmpty());
+        assertTrue(PaperStreamClient.tryParseEmojiChunks(null, "").isEmpty());
+        Map<String, String> prefixedMissing = Map.of(
+                "usable.chunkCount", "2",
+                "usable.chunk.1", "123456789012345678:wave_hi:wave_hi:0");
+        assertTrue(PaperStreamClient.tryParseEmojiChunks(prefixedMissing, "usable.").isEmpty());
+    }
+
+    @Test
+    void invalidEmojiCatalogPayloadsDoNotOverwriteSyncedCatalog() throws Exception {
+        UUID actorId = UUID.randomUUID();
+        GatewayWorldState worldState = new GatewayWorldState();
+        CountDownLatch established = new CountDownLatch(1);
+        CountDownLatch initialLatch = new CountDownLatch(1);
+        CountDownLatch v2Latch = new CountDownLatch(1);
+        CountDownLatch emptyLatch = new CountDownLatch(1);
+        PaperStreamClient.PaperEventListener listener = new PaperStreamClient.PaperEventListener() {
+            @Override public void onFullSyncEstablished() { established.countDown(); }
+            @Override public void onPaperDisconnected() {}
+            @Override public void onActorDeltaUpdated(long frameTimeMs) {}
+            @Override public void onMeshDelta(String w, int cx, int sy, int cz, int rev, byte[] b) {}
+            @Override public void onPovRevoked(UUID v, UUID t, String r) {}
+            @Override public void onActorMotion(UUID a, String op, String id, float sp, int hs, String tg) {}
+            @Override public void onWebWhisper(String f, UUID t, String m) {}
+            @Override public void onIdentityRevoked(UUID mc, String d, String r, long at) {}
+            @Override public void onEmojiCatalogUpdated(String version,
+                    List<GatewayWorldState.EmojiMetaEntry> entries) {
+                if ("init-v1".equals(version)) {
+                    initialLatch.countDown();
+                } else if ("v2".equals(version)) {
+                    v2Latch.countDown();
+                } else if ("emptycat".equals(version)) {
+                    emptyLatch.countDown();
+                }
+            }
+        };
+
+        try (MockPaperServer mock = new MockPaperServer(false, actorId)) {
+            try (PaperStreamClient client = new PaperStreamClient(
+                    "127.0.0.1", mock.port(), SECRET, DEPLOYMENT, worldState, null, listener,
+                    System::currentTimeMillis, 1_500L, 5_000L, 15_000L, 3_000L, 50L, 200L)) {
+                client.start();
+                assertTrue(established.await(5, TimeUnit.SECONDS));
+                assertTrue(initialLatch.await(5, TimeUnit.SECONDS));
+                assertEquals("init-v1", worldState.emojiCatalogVersion());
+
+                // RPC path: all.* declares 2 chunks but chunk.1 is missing -> discard, keep init-v1.
+                mock.emojiInvalidAllChunks = true;
+                assertTrue(client.fetchEmojiCatalogSnapshot().isEmpty());
+                mock.emojiInvalidAllChunks = false;
+                assertEquals("init-v1", worldState.emojiCatalogVersion());
+                assertTrue(worldState.isAllowedEmojiId("123456789012345678"));
+
+                // DELTA path: missing chunk.1 -> discard, keep init-v1.
+                mock.sendFrame(MapGatewayStreamCodec.GatewayOp.DELTA_STATE, "badcat",
+                        GatewayPayloadWire.encodeFields(Map.of(
+                                "_kind", "emoji_catalog",
+                                "version", "bad-v",
+                                "chunkCount", "2",
+                                "chunk.0", "223456789012345678:poke:poke:1")));
+                Thread.sleep(200);
+                assertEquals("init-v1", worldState.emojiCatalogVersion());
+                assertTrue(worldState.isAllowedEmojiId("123456789012345678"));
+                assertFalse(worldState.isAllowedEmojiId("223456789012345678"));
+
+                // DELTA path: invalid chunkCount -> discard, keep init-v1.
+                mock.sendFrame(MapGatewayStreamCodec.GatewayOp.DELTA_STATE, "badcat2",
+                        GatewayPayloadWire.encodeFields(Map.of(
+                                "_kind", "emoji_catalog",
+                                "version", "bad-v2",
+                                "chunkCount", "99",
+                                "chunk.0", "223456789012345678:poke:poke:1")));
+                Thread.sleep(200);
+                assertEquals("init-v1", worldState.emojiCatalogVersion());
+
+                // Valid delta replaces the catalog.
+                mock.sendFrame(MapGatewayStreamCodec.GatewayOp.DELTA_STATE, "goodcat",
+                        GatewayPayloadWire.encodeFields(Map.of(
+                                "_kind", "emoji_catalog",
+                                "version", "v2",
+                                "chunkCount", "1",
+                                "chunk.0", "223456789012345678:poke:poke:1")));
+                assertTrue(v2Latch.await(3, TimeUnit.SECONDS));
+                assertEquals("v2", worldState.emojiCatalogVersion());
+
+                // A legitimate count=0 delta clears entries (present, not discarded).
+                mock.sendFrame(MapGatewayStreamCodec.GatewayOp.DELTA_STATE, "emptycat",
+                        GatewayPayloadWire.encodeFields(Map.of(
+                                "_kind", "emoji_catalog",
+                                "version", "emptycat",
+                                "chunkCount", "0")));
+                assertTrue(emptyLatch.await(3, TimeUnit.SECONDS));
+                assertEquals("emptycat", worldState.emojiCatalogVersion());
+                assertTrue(worldState.snapshotEmojiCatalog().isEmpty());
+                assertFalse(worldState.isAllowedEmojiId("223456789012345678"));
+            }
+        }
+    }
+
+    @Test
+    void inFlightEmojiFetchCannotRollBackNewerDeltaCatalog() throws Exception {
+        UUID actorId = UUID.randomUUID();
+        GatewayWorldState worldState = new GatewayWorldState();
+        CountDownLatch established = new CountDownLatch(1);
+        CountDownLatch initialLatch = new CountDownLatch(1);
+        CountDownLatch v2Latch = new CountDownLatch(1);
+        PaperStreamClient.PaperEventListener listener = new PaperStreamClient.PaperEventListener() {
+            @Override public void onFullSyncEstablished() { established.countDown(); }
+            @Override public void onPaperDisconnected() {}
+            @Override public void onActorDeltaUpdated(long frameTimeMs) {}
+            @Override public void onMeshDelta(String w, int cx, int sy, int cz, int rev, byte[] b) {}
+            @Override public void onPovRevoked(UUID v, UUID t, String r) {}
+            @Override public void onActorMotion(UUID a, String op, String id, float sp, int hs, String tg) {}
+            @Override public void onWebWhisper(String f, UUID t, String m) {}
+            @Override public void onIdentityRevoked(UUID mc, String d, String r, long at) {}
+            @Override public void onEmojiCatalogUpdated(String version,
+                    List<GatewayWorldState.EmojiMetaEntry> entries) {
+                if ("init-v1".equals(version)) {
+                    initialLatch.countDown();
+                } else if ("v2".equals(version)) {
+                    v2Latch.countDown();
+                }
+            }
+        };
+
+        try (MockPaperServer mock = new MockPaperServer(false, actorId)) {
+            try (PaperStreamClient client = new PaperStreamClient(
+                    "127.0.0.1", mock.port(), SECRET, DEPLOYMENT, worldState, null, listener,
+                    System::currentTimeMillis, 3_000L, 5_000L, 15_000L, 3_000L, 50L, 200L)) {
+                client.start();
+                assertTrue(established.await(5, TimeUnit.SECONDS));
+                assertTrue(initialLatch.await(5, TimeUnit.SECONDS));
+                assertEquals("init-v1", worldState.emojiCatalogVersion());
+
+                // Start a fetch whose RPC response is held by the mock, then apply a newer delta.
+                mock.emojiRequestSeen = new CountDownLatch(1);
+                CountDownLatch gate = new CountDownLatch(1);
+                mock.emojiResponseGate = gate;
+                AtomicReference<List<GatewayWorldState.EmojiMetaEntry>> fetchResult = new AtomicReference<>();
+                Thread fetchThread = Thread.ofVirtual().start(
+                        () -> fetchResult.set(client.fetchEmojiCatalogSnapshot()));
+                assertTrue(mock.emojiRequestSeen.await(3, TimeUnit.SECONDS),
+                        "held chat.emojis request must reach the mock");
+                mock.sendFrame(MapGatewayStreamCodec.GatewayOp.DELTA_STATE, "v2cat",
+                        GatewayPayloadWire.encodeFields(Map.of(
+                                "_kind", "emoji_catalog",
+                                "version", "v2",
+                                "chunkCount", "1",
+                                "chunk.0", "223456789012345678:poke:poke:1")));
+                assertTrue(v2Latch.await(3, TimeUnit.SECONDS));
+                assertEquals("v2", worldState.emojiCatalogVersion());
+
+                // Release the stale init-v1 response; the generation check must discard it.
+                gate.countDown();
+                fetchThread.join(4_000L);
+                assertFalse(fetchThread.isAlive());
+                mock.emojiResponseGate = null;
+                assertEquals("v2", worldState.emojiCatalogVersion());
+                assertTrue(worldState.isAllowedEmojiId("223456789012345678"));
+                assertFalse(worldState.isAllowedEmojiId("123456789012345678"));
+                assertEquals(1, worldState.snapshotEmojiCatalog().size());
+                assertEquals("223456789012345678", worldState.snapshotEmojiCatalog().get(0).id());
+            }
+        }
+    }
+
     private static byte[] buildFullSyncV2Payload(
             UUID actorId, String actorName, String world, boolean mapped, double x, double y, double z)
             throws IOException {
@@ -554,6 +848,9 @@ class PaperStreamClientTest {
         private final CountDownLatch rpcHeld = new CountDownLatch(1);
         private final CountDownLatch viewerRpcCount = new CountDownLatch(3);
         private volatile boolean holdNextRpc;
+        private volatile boolean emojiInvalidAllChunks;
+        private volatile CountDownLatch emojiResponseGate;
+        private volatile CountDownLatch emojiRequestSeen;
         private volatile boolean snapshotEmpty;
         private volatile String nextMemberCheckError;
         private volatile String snapshotTitle = "";
@@ -676,6 +973,34 @@ class PaperStreamClientTest {
                                                 "mcName", "Steve",
                                                 "discordName", "SteveDisc")));
                             }
+                        } else if ("chat.emojis".equals(method)) {
+                            CountDownLatch seen = emojiRequestSeen;
+                            if (seen != null) {
+                                seen.countDown();
+                            }
+                            CountDownLatch gate = emojiResponseGate;
+                            if (gate != null) {
+                                try {
+                                    gate.await(5, TimeUnit.SECONDS);
+                                } catch (InterruptedException interrupted) {
+                                    Thread.currentThread().interrupt();
+                                }
+                            }
+                            Map<String, String> emojis = new LinkedHashMap<>();
+                            emojis.put("ok", "true");
+                            emojis.put("version", "init-v1");
+                            if (emojiInvalidAllChunks) {
+                                // chunkCount promises 2 chunks but chunk.1 is missing.
+                                emojis.put("all.chunkCount", "2");
+                                emojis.put("all.chunk.0", "123456789012345678:wave_hi:wave_hi:0");
+                            } else {
+                                emojis.put("all.chunkCount", "1");
+                                emojis.put("all.chunk.0", "123456789012345678:wave_hi:wave_hi:0");
+                            }
+                            emojis.put("usable.chunkCount", "1");
+                            emojis.put("usable.chunk.0", "123456789012345678:wave_hi:wave_hi:0");
+                            sendFrame(MapGatewayStreamCodec.GatewayOp.RPC_RESPONSE, frame.correlationId(),
+                                    GatewayPayloadWire.encodeFields(emojis));
                         } else if ("jukebox.snapshot".equals(method)) {
                             if (snapshotEmpty) {
                                 sendFrame(MapGatewayStreamCodec.GatewayOp.RPC_RESPONSE, frame.correlationId(),

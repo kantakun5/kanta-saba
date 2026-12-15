@@ -1,6 +1,7 @@
 package dev.fugu.discord.hub;
 
 import dev.fugu.api.map.FuguIdentityLookupService;
+import dev.fugu.api.map.MapChatBridgeSpi;
 import dev.fugu.api.summary.LifeKind;
 import dev.fugu.api.summary.PlayerLifeLog;
 import dev.fugu.companion.protocol.NoticeS2C;
@@ -9,6 +10,7 @@ import dev.fugu.discord.hub.chat.BidirectionalChatBridge;
 import dev.fugu.discord.hub.chat.ChatSoundService;
 import dev.fugu.discord.hub.chat.DiscordEmojiWireCodec;
 import dev.fugu.discord.hub.chat.DiscordSrvChatHook;
+import dev.fugu.discord.hub.chat.DiscordHubMapChatBridge;
 import dev.fugu.discord.hub.chat.DiscordSrvEmojiBridge;
 import dev.fugu.discord.hub.chat.DiscordUsernameResolver;
 import dev.fugu.discord.hub.chat.EmojiCatalog;
@@ -120,7 +122,7 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
     private IdentityRegistry identityRegistry;
     private LinkIdentityAdopter identityAdopter;
     private IdentityAdoptJoinListener identityAdoptListener;
-    private DiscordHubIdentityLookupService identityLookupService;
+    private volatile DiscordHubIdentityLookupService identityLookupService;
     private IdentityRevocationMonitor identityRevocationMonitor;
     private org.bukkit.scheduler.BukkitTask identityHookTask;
     private org.bukkit.scheduler.BukkitTask identityBanPollTask;
@@ -134,7 +136,13 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
     private EmojiCatalog emojiCatalog;
     private EmojiSyncController emojiSync;
     private org.bukkit.scheduler.BukkitTask gatewayEmojiSyncTask;
-    private DiscordSrvEmojiBridge emojiBridge;
+    private volatile DiscordSrvEmojiBridge emojiBridge;
+    private volatile DiscordHubMapChatBridge mapChatBridge;
+    // Immutable config snapshots refreshed on the main thread (onEnable / after reloadConfig)
+    // so asynchronous web-chat RPC threads never call getConfig() directly.
+    private volatile Set<UUID> mapChatMutedUuids = Set.of();
+    private volatile Set<String> mapChatMutedDiscordIds = Set.of();
+    private volatile String identityGuildId = "";
     private boolean emojiHooked;
     private boolean emojiGaveUp;
     private ChatLog chatLog;
@@ -209,15 +217,17 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
         AllowlistDiscordLinkSource fallback = buildAllowlist();
         linkSource.set(fallback);
         linkGate = new DiscordLinkGate(linkRequired, new DelegatingLinkSource(linkSource));
-        String identityGuildId = readIdentityGuildId();
-        warnIfMalformedIdentityGuildId(identityGuildId);
+        String initialIdentityGuildId = readIdentityGuildId();
+        warnIfMalformedIdentityGuildId(initialIdentityGuildId);
         identityLookupService =
                 new DiscordHubIdentityLookupService(
                         identityRegistry,
                         linkSource::get,
-                        discordId -> presenceLookup.checkGuildMembership(discordId, identityGuildId),
+                        discordId ->
+                                presenceLookup.checkGuildMembership(discordId, initialIdentityGuildId),
                         this::lookupLinkedMcUuid,
-                        discordId -> presenceLookup.lookupDisplayName(discordId, identityGuildId),
+                        discordId ->
+                                presenceLookup.lookupDisplayName(discordId, initialIdentityGuildId),
                         this::isMinecraftUuidBanned,
                         this::lookupMinecraftPlayerName,
                         System::currentTimeMillis,
@@ -225,7 +235,7 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
         identityRevocationMonitor =
                 new IdentityRevocationMonitor(
                         identityLookupService,
-                        identityGuildId,
+                        initialIdentityGuildId,
                         () -> presenceLookup.lookupMainGuildId(),
                         identityLookupService::findMinecraftUuidForRevocation,
                         getLogger());
@@ -248,20 +258,70 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
                         identityRevocationMonitor::notifyConflictKick);
         getServer().getPluginManager().registerEvents(identityAdoptListener, this);
 
-        getServer()
-                .getPluginManager()
-                .registerEvents(
-                        new MinecraftChatListener(
-                                chatBridge,
-                                usernameResolver,
-                                chatSound,
-                                publicChat(),
-                                emojiCatalog,
-                                this,
-                                this::sendCompanionChatSound,
-                                this::lookupMemberRoleIds,
-                                this::isPlayerLinked),
-                        this);
+        refreshMapChatConfigSnapshots();
+        mapChatBridge =
+                new DiscordHubMapChatBridge(
+                        emojiCatalog,
+                        this::lookupMemberRoleIds,
+                        this::isPlayerLinked,
+                        uuid ->
+                                identityLookupService == null
+                                        ? isMinecraftUuidBanned(uuid)
+                                        : identityLookupService.isMinecraftBanned(uuid),
+                        uuid -> {
+                            DiscordLinkSource src = linkSource.get();
+                            return src == null ? Optional.empty() : src.discordId(uuid);
+                        },
+                        (discordId, guildId) ->
+                                presenceLookup.checkMemberTimedOut(discordId, guildId),
+                        () -> this.identityGuildId,
+                        () -> this.mapChatMutedUuids,
+                        () -> this.mapChatMutedDiscordIds,
+                        getLogger());
+        mapChatBridge.setMcBroadcaster(
+                component -> runSync(() -> Bukkit.broadcast(component)));
+        mapChatBridge.setChatSoundNotifier(
+                senderUuid -> {
+                    if (chatSound != null) {
+                        chatSound.notifyOthers(senderUuid, this, this::sendCompanionChatSound);
+                    }
+                });
+        mapChatBridge.setPublicChatSink(publicChat());
+        DiscordHubMapChatBridge.DiscordMainChannelSender discordMainChannelSender;
+        try {
+            discordMainChannelSender =
+                    new DiscordHubMapChatBridge.JdaDiscordMainChannelSender(
+                            () -> emojiBridge, getLogger());
+        } catch (LinkageError | RuntimeException ex) {
+            discordMainChannelSender = (content, onSentMessageId) -> false;
+        }
+        mapChatBridge.setDiscordMainChannelSender(discordMainChannelSender);
+        mapChatBridge.setSeenMessageSink(
+                messageId -> {
+                    DiscordSrvEmojiBridge bridge = emojiBridge;
+                    if (bridge != null) {
+                        bridge.markMessageSeen(messageId);
+                    }
+                });
+        MinecraftChatListener minecraftChatListener =
+                new MinecraftChatListener(
+                        chatBridge,
+                        usernameResolver,
+                        chatSound,
+                        publicChat(),
+                        emojiCatalog,
+                        this,
+                        this::sendCompanionChatSound,
+                        this::lookupMemberRoleIds,
+                        this::isPlayerLinked);
+        minecraftChatListener.setMapChatNotifier(
+                event -> {
+                    DiscordHubMapChatBridge bridge = mapChatBridge;
+                    if (bridge != null) {
+                        bridge.publishChatRelay(event);
+                    }
+                });
+        getServer().getPluginManager().registerEvents(minecraftChatListener, this);
 
         getServer()
                 .getPluginManager()
@@ -299,6 +359,18 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
                                                     shown,
                                                     System.currentTimeMillis());
                                 }
+                                DiscordHubMapChatBridge bridge = mapChatBridge;
+                                if (bridge != null) {
+                                    try {
+                                        bridge.notifyDiscordChat(
+                                                null,
+                                                sender,
+                                                event.message(),
+                                                System.currentTimeMillis());
+                                    } catch (RuntimeException ignored) {
+                                        // Web relay must never break the inject path.
+                                    }
+                                }
                             });
                 });
 
@@ -318,6 +390,17 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
                                 chatSound.notifyOthers(
                                         linkedMcUuid, this, this::sendCompanionChatSound),
                         () -> emojiSync != null && emojiSync.isEmojiGuildPinned());
+        emojiBridge.setMapChatNotifier(
+                event -> {
+                    DiscordHubMapChatBridge bridge = mapChatBridge;
+                    if (bridge != null) {
+                        bridge.publishChatRelay(event);
+                    }
+                });
+        // Register only after every relay dependency (emoji bridge included) is wired.
+        getServer()
+                .getServicesManager()
+                .register(MapChatBridgeSpi.class, mapChatBridge, this, ServicePriority.Normal);
 
         EmojiCommand emojiCommand =
                 new EmojiCommand(emojiCatalog, this::lookupMemberRoleIds, this::isPlayerLinked);
@@ -683,6 +766,46 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
                 .orElse(Set.of());
     }
 
+    /**
+     * Refreshes the immutable map-chat config snapshots. Must run on the main thread (called from
+     * {@code onEnable} and right after every {@code reloadConfig()}) so asynchronous web-chat RPC
+     * threads only read volatile snapshots and never touch {@code getConfig()} directly.
+     */
+    private void refreshMapChatConfigSnapshots() {
+        identityGuildId = readIdentityGuildId();
+        mapChatMutedUuids = readMapChatMutedUuids();
+        mapChatMutedDiscordIds = readMapChatMutedDiscordIds();
+    }
+
+    private Set<UUID> readMapChatMutedUuids() {
+        LinkedHashSet<UUID> muted = new LinkedHashSet<>();
+        for (String raw : getConfig().getStringList("map-chat.muted-uuids")) {
+            if (raw == null || raw.isBlank()) {
+                continue;
+            }
+            try {
+                muted.add(UUID.fromString(raw.strip()));
+            } catch (IllegalArgumentException ignored) {
+                // Skip malformed muted UUID entries.
+            }
+        }
+        return Set.copyOf(muted);
+    }
+
+    private Set<String> readMapChatMutedDiscordIds() {
+        LinkedHashSet<String> muted = new LinkedHashSet<>();
+        for (String raw : getConfig().getStringList("map-chat.muted-discord-ids")) {
+            if (raw == null || raw.isBlank()) {
+                continue;
+            }
+            String value = raw.strip();
+            if (LinkedChatFormatter.isSnowflake(value)) {
+                muted.add(value);
+            }
+        }
+        return Set.copyOf(muted);
+    }
+
     private boolean isPlayerLinked(UUID minecraftUuid) {
         if (minecraftUuid == null) {
             return false;
@@ -823,6 +946,22 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        // Unpublish the map chat SPI and drop its listeners before shutting anything else down.
+        if (mapChatBridge != null) {
+            try {
+                getServer()
+                        .getServicesManager()
+                        .unregister(MapChatBridgeSpi.class, mapChatBridge);
+            } catch (RuntimeException ignored) {
+                // Already unregistered during shutdown.
+            }
+            try {
+                mapChatBridge.clearAllListeners();
+            } catch (RuntimeException ignored) {
+                // Listener clearing is best-effort during shutdown.
+            }
+            mapChatBridge = null;
+        }
         if (eventLogService != null) {
             try {
                 eventLogService.handleShutdown();
@@ -1114,6 +1253,7 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
         }
         if (args.length >= 2 && args[1].equalsIgnoreCase("reload")) {
             reloadConfig();
+            refreshMapChatConfigSnapshots();
             String nextGuildId = readEmojiGuildId();
             warnIfMalformedEmojiGuildId(nextGuildId);
             EmojiSyncController.RefreshTicket ticket = emojiSync.beginReload(nextGuildId);
@@ -1161,6 +1301,7 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
         }
         if (args[1].equalsIgnoreCase("reload")) {
             reloadConfig();
+            refreshMapChatConfigSnapshots();
             EventLogConfig next = EventLogConfig.fromSection(getConfig());
             EventLogService.ReloadResult result = eventLogService.reload(next);
             sender.sendMessage(result.formatAdminReply());
@@ -1189,6 +1330,10 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
         }
         broadcastEmojiCatalogAsync();
         syncEmojiCatalogToMediaGatewayAsync();
+        DiscordHubMapChatBridge bridge = mapChatBridge;
+        if (bridge != null) {
+            bridge.notifyEmojiCatalogUpdated();
+        }
         sender.sendMessage("injected emoji :" + name + ": count=" + count);
         return true;
     }
@@ -1498,6 +1643,10 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
                 count -> {
                     getLogger().info("emoji catalog count=" + count);
                     broadcastEmojiCatalogAsync();
+                    DiscordHubMapChatBridge bridge = mapChatBridge;
+                    if (bridge != null) {
+                        bridge.notifyEmojiCatalogUpdated();
+                    }
                 },
                 this::syncEmojiCatalogToMediaGatewayAsync,
                 onComplete);
@@ -1962,6 +2111,10 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
 
     public BidirectionalChatBridge chatBridge() {
         return chatBridge;
+    }
+
+    public DiscordHubMapChatBridge mapChatBridge() {
+        return mapChatBridge;
     }
 
     public DiscordLinkGate linkGate() {

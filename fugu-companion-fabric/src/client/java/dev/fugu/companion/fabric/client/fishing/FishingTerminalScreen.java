@@ -1,6 +1,7 @@
 package dev.fugu.companion.fabric.client.fishing;
 
 import dev.fugu.companion.client.fishing.FishingClientState;
+import dev.fugu.companion.client.fishing.FishingCustomModels;
 import dev.fugu.companion.client.fishing.FishingLayoutMath;
 import dev.fugu.companion.client.fishing.FishingLayoutMath.Layout;
 import dev.fugu.companion.client.fishing.FishingLayoutMath.Rect;
@@ -30,6 +31,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -476,7 +478,7 @@ public final class FishingTerminalScreen extends Screen {
         int wellSize = 24;
         McGuiChrome.drawInsetWell(g, px, pc.y() + 4, wellSize, wellSize, McUiPalette.WELL_BG);
         if (sel.discovered()) {
-            drawScaledItem(g, resolveFishStack(sel.material()), px + 2, pc.y() + 6, 1.25f);
+            drawScaledItem(g, resolveFishStack(sel.fishId(), sel.material()), px + 2, pc.y() + 6, 1.25f);
         } else {
             g.fill(px + 2, pc.y() + 6, px + wellSize - 2, pc.y() + 4 + wellSize - 2, 0xFF333338);
             int qw = font.width("?");
@@ -700,7 +702,7 @@ public final class FishingTerminalScreen extends Screen {
             Rect icon = FishingLayoutMath.slotIconRect(c);
             McGuiChrome.drawVanillaItemSlot(g, icon.x(), icon.y(), hovered && discovered, !discovered);
             if (discovered) {
-                g.item(resolveFishStack(entry.material()), icon.x() + 1, icon.y() + 1);
+                g.item(resolveFishStack(entry.fishId(), entry.material()), icon.x() + 1, icon.y() + 1);
             } else {
                 g.fill(icon.x() + 2, icon.y() + 2, icon.x() + 16, icon.y() + 16, 0xFF333338);
                 int qw = font.width("?");
@@ -759,7 +761,7 @@ public final class FishingTerminalScreen extends Screen {
                     g, strip.x(), strip.y(), strip.width(), strip.height(), strip.x() + 10, false, false);
             g.text(
                     font,
-                    trim("図鑑達成マイルストーン: 10 / 20 / 30 / 35種で報酬解放", Math.max(16, strip.width() - 12)),
+                    trim("図鑑達成マイルストーン: 10 / 20 / 30 / 35 / 45 / 56種で報酬解放", Math.max(16, strip.width() - 12)),
                     strip.x() + 6,
                     strip.y() + Math.max(1, (strip.height() - 8) / 2),
                     McUiPalette.INK_SECONDARY,
@@ -792,17 +794,39 @@ public final class FishingTerminalScreen extends Screen {
                         m.claimed(),
                         m.claimed() ? McUiPalette.INK_GREEN : McUiPalette.ACCENT_NONE);
             }
-            String label =
+            // Six chips share the strip (~44px each), so full labels ellipsized and hid the
+            // reward. Pick the longest candidate that actually fits this chip
+            // (font.width <= maxLabelW): full "56種 ¥60k" when wide, otherwise compact forms
+            // ("56 ¥60k" / "56 60k", "20 受取!" / "20!", "10種✓" / "10✓") with 種/¥ dropped.
+            // The full detail stays available in the hover tooltip (buildMilestoneTooltip).
+            String reward = formatMilestoneCompact(m.rewardMinor());
+            String[] candidates =
                     m.claimed()
-                            ? (m.count() + "種 ✓")
+                            ? new String[] {m.count() + "種 ✓", m.count() + "種✓", m.count() + "✓"}
                             : (claimable
-                                    ? (m.count() + "種 受取!")
-                                    : (m.count() + "種 ¥" + formatMilestoneCompact(m.rewardMinor())));
+                                    ? new String[] {
+                                        m.count() + "種 受取!", m.count() + " 受取!", m.count() + "!"
+                                    }
+                                    : new String[] {
+                                        m.count() + "種 ¥" + reward,
+                                        m.count() + " ¥" + reward,
+                                        m.count() + " " + reward
+                                    });
+            int maxLabelW = Math.max(12, w - 6);
+            String label = candidates[candidates.length - 1];
+            for (String candidate : candidates) {
+                if (font.width(candidate) <= maxLabelW) {
+                    label = candidate;
+                    break;
+                }
+            }
             int col =
                     m.claimed()
                             ? McUiPalette.TEXT_ON_DISABLED
-                            : (claimable ? McUiPalette.INK_AMBER : McUiPalette.INK_PRIMARY);
-            String shown = trim(label, Math.max(10, w - 6));
+                            : (claimable
+                                    ? McUiPalette.INK_DARK_AMBER
+                                    : McUiPalette.INK_PRIMARY);
+            String shown = trim(label, maxLabelW);
             int lw = font.width(shown);
             g.text(
                     font,
@@ -861,7 +885,7 @@ public final class FishingTerminalScreen extends Screen {
 
             Rect icon = FishingLayoutMath.slotIconRect(c);
             McGuiChrome.drawVanillaItemSlot(g, icon.x(), icon.y(), hovered, false);
-            g.item(resolveFishStack(fish.material()), icon.x() + 1, icon.y() + 1);
+            g.item(resolveFishStack(fish.fishId(), fish.material()), icon.x() + 1, icon.y() + 1);
             McGuiChrome.drawVanillaItemSlotOverlay(g, icon.x(), icon.y(), hovered);
 
             g.text(
@@ -1015,7 +1039,7 @@ public final class FishingTerminalScreen extends Screen {
             int slotY = r.y() + Math.max(2, (r.height() - 18) / 2);
             McGuiChrome.drawVanillaItemSlot(g, slotX, slotY, hovered, !e.discovered());
             if (e.discovered() || hasRecord) {
-                g.item(resolveFishStack(e.material()), slotX + 1, slotY + 1);
+                g.item(resolveFishStack(e.fishId(), e.material()), slotX + 1, slotY + 1);
             }
             McGuiChrome.drawVanillaItemSlotOverlay(g, slotX, slotY, hovered);
 
@@ -1747,12 +1771,12 @@ public final class FishingTerminalScreen extends Screen {
 
     private static String filterTooltipLabel(String filterId) {
         return switch (filterId) {
-            case FishingSnapshot.FILTER_COMMON -> "Common (12種)";
-            case FishingSnapshot.FILTER_UNCOMMON -> "Uncommon (10種)";
-            case FishingSnapshot.FILTER_RARE -> "Rare (7種)";
-            case FishingSnapshot.FILTER_EPIC -> "Epic (4種)";
-            case FishingSnapshot.FILTER_LEGENDARY -> "Legendary (2種)";
-            default -> "全レア度 (35種)";
+            case FishingSnapshot.FILTER_COMMON -> "Common (18種)";
+            case FishingSnapshot.FILTER_UNCOMMON -> "Uncommon (15種)";
+            case FishingSnapshot.FILTER_RARE -> "Rare (11種)";
+            case FishingSnapshot.FILTER_EPIC -> "Epic (9種)";
+            case FishingSnapshot.FILTER_LEGENDARY -> "Legendary (3種)";
+            default -> "全レア度 (56種)";
         };
     }
 
@@ -1911,8 +1935,15 @@ public final class FishingTerminalScreen extends Screen {
         return font.plainSubstrByWidth(text, limit, false) + ell;
     }
 
-    private static ItemStack resolveFishStack(String material) {
-        return resolveItemStack(material, Items.COD);
+    private static ItemStack resolveFishStack(String fishId, String material) {
+        ItemStack stack = resolveItemStack(material, Items.COD);
+        String modelPath = FishingCustomModels.modelPathForFishId(fishId);
+        if (modelPath != null) {
+            stack.set(
+                    DataComponents.ITEM_MODEL,
+                    Identifier.fromNamespaceAndPath(FishingCustomModels.MODEL_NAMESPACE, modelPath));
+        }
+        return stack;
     }
 
     private static ItemStack resolveShopStack(String material) {

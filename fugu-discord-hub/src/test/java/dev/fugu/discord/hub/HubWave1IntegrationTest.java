@@ -47,6 +47,26 @@ class HubWave1IntegrationTest {
     @TempDir Path temp;
 
     @Test
+    void pluginMapChatSnapshotsAndServicesAreVolatile() throws Exception {
+        // The async web-chat RPC path reads these fields from non-main threads; the guild
+        // supplier must read the volatile snapshot field (this.identityGuildId), never a
+        // startup-local capture.
+        for (String fieldName :
+                List.of(
+                        "identityGuildId",
+                        "mapChatMutedUuids",
+                        "mapChatMutedDiscordIds",
+                        "identityLookupService",
+                        "emojiBridge",
+                        "mapChatBridge")) {
+            var field = FuguDiscordHubPlugin.class.getDeclaredField(fieldName);
+            assertTrue(
+                    java.lang.reflect.Modifier.isVolatile(field.getModifiers()),
+                    fieldName + " must be volatile");
+        }
+    }
+
+    @Test
     void companionChatSoundNoticeEncodesAndDecodes() {
         byte[] encoded = FuguDiscordHubPlugin.encodeCompanionChatSoundNotice();
         NoticeS2C decoded = NoticeS2C.decode(encoded);

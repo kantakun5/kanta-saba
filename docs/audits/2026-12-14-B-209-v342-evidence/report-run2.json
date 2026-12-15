@@ -1,0 +1,31 @@
+{
+  "scenario": "ashvald-boss",
+  "pass": true,
+  "status": "PASS",
+  "user": "fugubot1",
+  "target": "127.0.0.1:1124",
+  "error": null,
+  "startedAtMs": 1797242752854,
+  "finishedAtMs": 1797242788924,
+  "elapsedMs": 36070,
+  "metrics": { "screenshotsCount": 6, "expectedScreenshots": 6, "animMode": false, "animClipsCaptured": 0, "animExpectedClips": 0, "animWebpGenerated": 0, "ffmpegPath": null },
+  "steps": [
+    { "name": "hunt_gui_5bosses", "status": "PASS", "detail": "HuntLobbyScreen stone UI verified with 5 bosses and ashvald selected", "durationMs": 9966 },
+    { "name": "ashvald_phase1_front", "status": "PASS", "detail": "hp=10000/10000 phase=1 motion=0 (MOTION_IDLE shoulder-carry required) dist=8.4 relAngle=24.0 camDist=8.4 unfreezeSent=true", "durationMs": 1290 },
+    { "name": "ashvald_cleave_aoe", "status": "PASS", "detail": "motion=2 progress=0.55 trailQuadCount=16 zone=AshvaldZone[shape=CONE, x=1.5393026793406666, y=64.0, z=10.522286207216252, dirX=-0.9079024158561199, dirZ=0.41918158748043943, size=8.5, secondary=110.0, elapsedTicks=4, durationTicks=7] relAngle=-0.0 camDist=12.6 warped=0.507", "durationMs": 18801 },
+    { "name": "ashvald_phase2_molten", "status": "PASS", "detail": "hp=3840/10000 phase=2 molten=true motion=6 progress=0.61 dist=12.8 relAngle=20.0", "durationMs": 1905 },
+    { "name": "ashvald_closeup_detail", "status": "PASS", "detail": "hp=3840/10000 phase=2 molten=true motion=0 dist=5.1 targetY=+3.65 relAngle=24.0", "durationMs": 3098 },
+    { "name": "ashvald_back_cape", "status": "PASS", "detail": "hp=3840/10000 phase=2 molten=true motion=0 dist=11.2 angle=152.0 targetY=+3.85 relAngle=152.0", "durationMs": 291 },
+    { "name": "cleanup_hunt_stop", "status": "PASS", "detail": "boss and zones cleared after /hunt stop", "durationMs": 719 }
+  ],
+  "screenshots": [
+    { "name": "01-hunt-gui-5bosses.png", "path": "C:\\fugu-wt\\wt-b209-ashvald-boss\\distribution\\spikes\\evidence\\real-client\\20261214-190516-slot-2-p8-ashvald-boss\\01-hunt-gui-5bosses.png", "bytes": 289187 },
+    { "name": "02-ashvald-phase1-front.png", "path": "C:\\fugu-wt\\wt-b209-ashvald-boss\\distribution\\spikes\\evidence\\real-client\\20261214-190516-slot-2-p8-ashvald-boss\\02-ashvald-phase1-front.png", "bytes": 890226 },
+    { "name": "03-ashvald-cleave-aoe.png", "path": "C:\\fugu-wt\\wt-b209-ashvald-boss\\distribution\\spikes\\evidence\\real-client\\20261214-190516-slot-2-p8-ashvald-boss\\03-ashvald-cleave-aoe.png", "bytes": 821214 },
+    { "name": "04-ashvald-phase2-molten.png", "path": "C:\\fugu-wt\\wt-b209-ashvald-boss\\distribution\\spikes\\evidence\\real-client\\20261214-190516-slot-2-p8-ashvald-boss\\04-ashvald-phase2-molten.png", "bytes": 815676 },
+    { "name": "05-ashvald-closeup-detail.png", "path": "C:\\fugu-wt\\wt-b209-ashvald-boss\\distribution\\spikes\\evidence\\real-client\\20261214-190516-slot-2-p8-ashvald-boss\\05-ashvald-closeup-detail.png", "bytes": 816884 },
+    { "name": "06-ashvald-back-cape.png", "path": "C:\\fugu-wt\\wt-b209-ashvald-boss\\distribution\\spikes\\evidence\\real-client\\20261214-190516-slot-2-p8-ashvald-boss\\06-ashvald-back-cape.png", "bytes": 873793 }
+  ],
+  "animations": [
+  ]
+}

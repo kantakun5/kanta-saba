@@ -257,6 +257,50 @@ function Update-SlotPluginHttpPortConfig(
   }
 }
 
+function Update-SlotMapGatewayProperties([string]$PropsPath, [int]$PublicPort, [int]$PaperPort) {
+  if (-not (Test-Path -LiteralPath $PropsPath)) { return }
+  $utf8NoBom = New-Object System.Text.UTF8Encoding $false
+  $bytes = [System.IO.File]::ReadAllBytes($PropsPath)
+  $offset = 0
+  if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) {
+    $offset = 3
+  }
+  $text = $utf8NoBom.GetString($bytes, $offset, $bytes.Length - $offset)
+  $nl = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
+  $lines = New-Object System.Collections.ArrayList
+  foreach ($ln in ($text -split "`r`n|`n|`r", -1)) {
+    [void]$lines.Add($ln)
+  }
+
+  $updates = [ordered]@{
+    "publicPort" = [string]$PublicPort
+    "paperPort" = [string]$PaperPort
+  }
+  $found = @{}
+  for ($i = 0; $i -lt $lines.Count; $i++) {
+    $cur = [string]$lines[$i]
+    $keyMatch = $null
+    if ($cur -match "^\s*([^=\s][^=]*)\s*=") { $keyMatch = $matches[1].Trim() }
+    if (-not $keyMatch) { continue }
+    $canon = ($keyMatch -replace "[-_.]", "").ToLowerInvariant()
+    foreach ($k in $updates.Keys) {
+      $canonWant = ($k -replace "[-_.]", "").ToLowerInvariant()
+      if ($canon -eq $canonWant) {
+        $lines[$i] = "$k=$($updates[$k])"
+        $found[$k] = $true
+      }
+    }
+  }
+  foreach ($k in $updates.Keys) {
+    if (-not $found.ContainsKey($k)) {
+      [void]$lines.Add("$k=$($updates[$k])")
+    }
+  }
+
+  $outText = [string]::Join($nl, @($lines.ToArray()))
+  Write-BytesAtomic $PropsPath ($utf8NoBom.GetBytes($outText))
+}
+
 # --- メイン処理 ---
 Assert-SafeNonProductionPath $Source
 $resolvedSource = ConvertTo-FuguFullPath $Source
@@ -280,8 +324,8 @@ Assert-ServerStopped $resolvedSource 1123 25575
 
 # slot-1 既定値: ServerPort=1123, RconPort=25575, GachaHttpPort=8165, RpgHuntHttpPort=8166, SoundboardHttpPort=8167
 $slotConfigMap = @{
-  "slot-2" = @{ ServerPort = 1124; RconPort = 25576; GachaHttpPort = 8265; RpgHuntHttpPort = 8266; SoundboardHttpPort = 8267 }
-  "slot-3" = @{ ServerPort = 1125; RconPort = 25577; GachaHttpPort = 8365; RpgHuntHttpPort = 8366; SoundboardHttpPort = 8367 }
+  "slot-2" = @{ ServerPort = 1124; RconPort = 25576; GachaHttpPort = 8265; RpgHuntHttpPort = 8266; SoundboardHttpPort = 8267; MapGatewayPublicPort = 8889; MapGatewayInternalPort = 8890 }
+  "slot-3" = @{ ServerPort = 1125; RconPort = 25577; GachaHttpPort = 8365; RpgHuntHttpPort = 8366; SoundboardHttpPort = 8367; MapGatewayPublicPort = 8989; MapGatewayInternalPort = 8990 }
 }
 
 $targetSlots = New-Object System.Collections.ArrayList
@@ -315,7 +359,7 @@ foreach ($slotName in $targetSlots) {
   }
 
   if ($DryRun) {
-    Write-Host "[verify-slots-init][DryRun] $resolvedSource -> $destDir (server-port=$($cfg.ServerPort), rcon.port=$($cfg.RconPort), gacha-http=$($cfg.GachaHttpPort), rpg-hunt-http=$($cfg.RpgHuntHttpPort), soundboard-http=$($cfg.SoundboardHttpPort), server-ip=127.0.0.1)"
+    Write-Host "[verify-slots-init][DryRun] $resolvedSource -> $destDir (server-port=$($cfg.ServerPort), rcon.port=$($cfg.RconPort), gacha-http=$($cfg.GachaHttpPort), rpg-hunt-http=$($cfg.RpgHuntHttpPort), soundboard-http=$($cfg.SoundboardHttpPort), map-gateway-public=$($cfg.MapGatewayPublicPort), map-gateway-internal=$($cfg.MapGatewayInternalPort), server-ip=127.0.0.1)"
     continue
   }
 
@@ -398,7 +442,11 @@ foreach ($slotName in $targetSlots) {
     Update-SlotPluginHttpPortConfig $destRpgCfg "hunt" $cfg.RpgHuntHttpPort "model-pack-port"
     $destSoundboardCfg = Join-Path $destDir "plugins\FuguSoundboard\config.yml"
     Update-SlotPluginHttpPortConfig $destSoundboardCfg "custom-pack" $cfg.SoundboardHttpPort
-    Write-Host "[verify-slots-init] 初期化完了: $slotName -> $destDir (port=$($cfg.ServerPort), rcon=$($cfg.RconPort), gachaHttp=$($cfg.GachaHttpPort), rpgHuntHttp=$($cfg.RpgHuntHttpPort), soundboardHttp=$($cfg.SoundboardHttpPort), robocopy=$rc)"
+    $destMapCfg = Join-Path $destDir "plugins\FuguMap\config.yml"
+    Update-SlotPluginHttpPortConfig $destMapCfg "gateway" $cfg.MapGatewayInternalPort "internal-port"
+    $destMapGwProps = Join-Path $destDir "map-gateway\map-gateway.properties"
+    Update-SlotMapGatewayProperties $destMapGwProps $cfg.MapGatewayPublicPort $cfg.MapGatewayInternalPort
+    Write-Host "[verify-slots-init] 初期化完了: $slotName -> $destDir (port=$($cfg.ServerPort), rcon=$($cfg.RconPort), gachaHttp=$($cfg.GachaHttpPort), rpgHuntHttp=$($cfg.RpgHuntHttpPort), soundboardHttp=$($cfg.SoundboardHttpPort), mapGatewayPublic=$($cfg.MapGatewayPublicPort), mapGatewayInternal=$($cfg.MapGatewayInternalPort), robocopy=$rc)"
   } finally {
     if ($hasCoordScript -and (-not [string]::IsNullOrWhiteSpace($leaseId))) {
       try {

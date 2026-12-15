@@ -27,6 +27,13 @@ ingress:
     service: http://127.0.0.1:8000
 
   - hostname: knt5.com
+    path: '^/map(/.*)?$'
+    service: http://127.0.0.1:8789
+  - hostname: www.knt5.com
+    path: '^/map(/.*)?$'
+    service: http://127.0.0.1:8789
+
+  - hostname: knt5.com
     service: http://127.0.0.1:8780
   - hostname: www.knt5.com
     service: http://127.0.0.1:8780

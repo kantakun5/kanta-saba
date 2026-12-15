@@ -1,0 +1,14 @@
+﻿=== B-248 FuguCompanion production JAR bot contamination check ===
+checkedAt=2026-12-15T17:16:51+09:00
+jar=C:\Users\12100f\AppData\Local\Temp\fugu-build\b248-gacha-ticket-pity-bbd536f0\fugu-companion-fabric\libs\FuguCompanion-0.1.6-S9.jar
+JAR=C:\Users\12100f\AppData\Local\Temp\fugu-build\b248-gacha-ticket-pity-bbd536f0\fugu-companion-fabric\libs\FuguCompanion-0.1.6-S9.jar
+OUTER_ENTRIES=554 OUTER_NAME_HITS=0 OUTER_CONTENT_HITS=0
+NESTED=META-INF/jars/FuguCompanionClient-0.1.0-S0.jar entries=672 hits=0
+NESTED=META-INF/jars/concentus-1.0.2.jar entries=149 hits=0
+NESTED=META-INF/jars/fugu-companion-bridge-0.1.0-S0.jar entries=41 hits=0
+NESTED=META-INF/jars/fugu-contracts-0.1.0-S0.jar entries=117 hits=0
+NESTED=META-INF/jars/fugu-jukebox-core-0.1.0-JUKEBOX.jar entries=85 hits=0
+NESTED_TOTAL_HITS=0
+BOT_HITS=0
+JIJ_BOT_HITS=0
+SHA256=68be55411468791b100bf3d4d4b4a26eeab648eb3a6b8a37c2efc8348e9586cb

@@ -39,64 +39,64 @@ public final class GachaSessionStore {
             long createdAtMs,
             boolean revealed,
             boolean rerollUsed,
-            boolean freeSpin) {
+            boolean freeSpin,
+            String sessionId,
+            String origin,
+            long version,
+            boolean legacyLocked) {
+
+        /** Legacy 13-arg constructor: CLASSIC origin, version 0 (YAML-loaded rows override origin). */
+        public Session(
+                UUID playerId, String ticketRarity, int level, boolean upside, boolean pityForced,
+                String materialName, String enchantLabel, String enchantKey, ItemStack prize,
+                long createdAtMs, boolean revealed, boolean rerollUsed, boolean freeSpin) {
+            this(
+                    playerId, ticketRarity, level, upside, pityForced, materialName, enchantLabel,
+                    enchantKey, prize, createdAtMs, revealed, rerollUsed, freeSpin,
+                    "legacy:" + createdAtMs, "CLASSIC", 0L, false);
+        }
+
+        public Session {
+            sessionId =
+                    sessionId == null || sessionId.isBlank()
+                            ? "legacy:" + createdAtMs
+                            : sessionId;
+            origin = origin == null || origin.isBlank() ? "CLASSIC" : origin.trim().toUpperCase(java.util.Locale.ROOT);
+            version = Math.max(0L, version);
+        }
 
         public Session withRevealed(boolean value) {
             return new Session(
-                    playerId,
-                    ticketRarity,
-                    level,
-                    upside,
-                    pityForced,
-                    materialName,
-                    enchantLabel,
-                    enchantKey,
-                    prize,
-                    createdAtMs,
-                    value,
-                    rerollUsed,
-                    freeSpin);
+                    playerId, ticketRarity, level, upside, pityForced, materialName, enchantLabel,
+                    enchantKey, prize, createdAtMs, value, rerollUsed, freeSpin, sessionId, origin,
+                    version, legacyLocked);
         }
 
         public Session withRerollUsed(boolean value) {
             return new Session(
-                    playerId,
-                    ticketRarity,
-                    level,
-                    upside,
-                    pityForced,
-                    materialName,
-                    enchantLabel,
-                    enchantKey,
-                    prize,
-                    createdAtMs,
-                    revealed,
-                    value,
-                    freeSpin);
+                    playerId, ticketRarity, level, upside, pityForced, materialName, enchantLabel,
+                    enchantKey, prize, createdAtMs, revealed, value, freeSpin, sessionId, origin,
+                    version, legacyLocked);
         }
 
         public Session withResult(
-                int newLevel,
-                boolean newUpside,
-                String newMaterial,
-                String newEnchantLabel,
-                String newEnchantKey,
-                ItemStack newPrize,
-                boolean markRerollUsed) {
+                int newLevel, boolean newUpside, String newMaterial, String newEnchantLabel,
+                String newEnchantKey, ItemStack newPrize, boolean markRerollUsed) {
             return new Session(
-                    playerId,
-                    ticketRarity,
-                    newLevel,
-                    newUpside,
-                    pityForced,
-                    newMaterial,
-                    newEnchantLabel,
-                    newEnchantKey,
-                    newPrize,
-                    createdAtMs,
-                    false,
-                    markRerollUsed || rerollUsed,
-                    freeSpin);
+                    playerId, ticketRarity, newLevel, newUpside, pityForced, newMaterial,
+                    newEnchantLabel, newEnchantKey, newPrize, createdAtMs, false,
+                    markRerollUsed || rerollUsed, freeSpin, sessionId, origin, version + 1L,
+                    legacyLocked);
+        }
+
+        public Session withSessionMeta(String newSessionId, String newOrigin, long newVersion,
+                boolean newLegacyLocked) {
+            return new Session(
+                    playerId, ticketRarity, level, upside, pityForced, materialName, enchantLabel,
+                    enchantKey, prize, createdAtMs, revealed, rerollUsed, freeSpin,
+                    newSessionId == null || newSessionId.isBlank() ? sessionId : newSessionId,
+                    newOrigin == null || newOrigin.isBlank() ? origin : newOrigin, newVersion,
+                    newLegacyLocked);
         }
     }
 
@@ -105,6 +105,7 @@ public final class GachaSessionStore {
     private final Logger logger;
     private final Function<Session, ItemStack> prizeRebuilder;
     private final ConcurrentHashMap<UUID, Session> byPlayer = new ConcurrentHashMap<>();
+    private volatile GachaLedgerDb ledger;
 
     public GachaSessionStore(File dataFolder, Logger logger) {
         this(dataFolder, logger, GachaSessionStore::defaultRebuildPrize);
@@ -118,11 +119,131 @@ public final class GachaSessionStore {
         loadAll();
     }
 
+    /** B-248: ledger becomes the session authority; reload all rows from gacha_sessions. */
+    public void bindLedger(GachaLedgerDb ledgerDb) {
+        this.ledger = ledgerDb;
+        if (ledgerDb != null && ledgerDb.isOpen() && !ledgerDb.isFailClosed()) {
+            byPlayer.clear();
+            for (GachaLedgerDb.SessionRow row : ledgerDb.listSessions()) {
+                Session session = fromRow(row);
+                if (session != null) {
+                    byPlayer.put(session.playerId(), session);
+                }
+            }
+        }
+    }
+
+    public boolean ledgerBacked() {
+        return ledger != null;
+    }
+
+    private void requireLedger() {
+        if (ledger == null || !ledger.isOpen() || ledger.isFailClosed()) {
+            throw new IllegalStateException("gacha ledger unavailable for sessions (fail-closed)");
+        }
+    }
+
     public void put(Session session) {
         Objects.requireNonNull(session, "session");
+        if (ledger != null) {
+            requireLedger();
+            String existingPayment = null;
+            String existingConsumption = null;
+            String existingLastReroll = null;
+            try {
+                var existing = ledger.getSessionByPlayer(session.playerId().toString());
+                if (existing.isPresent()) {
+                    var row = existing.get();
+                    existingPayment = row.paymentAttemptId();
+                    existingConsumption = row.consumptionAttemptId();
+                    existingLastReroll = row.lastRerollPaymentAttemptId();
+                }
+            } catch (RuntimeException ignored) {
+                existingPayment = null;
+                existingConsumption = null;
+                existingLastReroll = null;
+            }
+            ledger.upsertSession(
+                    toRow(session, existingPayment, existingConsumption, existingLastReroll));
+            byPlayer.put(session.playerId(), session);
+            return;
+        }
         byPlayer.put(session.playerId(), session);
         writeSection(session);
         save();
+    }
+
+    /** Memory-only put used after the caller already committed the row in its own TX. */
+    public void putMemory(Session session) {
+        Objects.requireNonNull(session, "session");
+        byPlayer.put(session.playerId(), session);
+        if (ledger == null) {
+            writeSection(session);
+            save();
+        }
+    }
+
+    public GachaLedgerDb.SessionRow toRow(Session session, String paymentAttemptId,
+            String consumptionAttemptId) {
+        return toRow(session, paymentAttemptId, consumptionAttemptId, null);
+    }
+
+    public GachaLedgerDb.SessionRow toRow(Session session, String paymentAttemptId,
+            String consumptionAttemptId, String lastRerollPaymentAttemptId) {
+        byte[] bytes = null;
+        if (session.prize() != null) {
+            try {
+                bytes = session.prize().serializeAsBytes();
+            } catch (RuntimeException ignored) {
+                bytes = null;
+            }
+        }
+        long now = System.currentTimeMillis();
+        return new GachaLedgerDb.SessionRow(
+                session.playerId().toString(), session.sessionId(), session.version(),
+                session.origin(), session.legacyLocked(), 0L, paymentAttemptId,
+                lastRerollPaymentAttemptId,
+                consumptionAttemptId, session.pityForced(), session.revealed(),
+                session.rerollUsed(), session.freeSpin(), session.freeSpin() ? "GRANTED" : null,
+                null, 0L, bytes, session.ticketRarity(), session.level(), session.upside(),
+                session.materialName(), session.enchantLabel(), session.enchantKey(),
+                session.createdAtMs(), now);
+    }
+
+    public Session fromRow(GachaLedgerDb.SessionRow row) {
+        UUID playerId;
+        try {
+            playerId = UUID.fromString(row.playerUuid());
+        } catch (RuntimeException ex) {
+            return null;
+        }
+        ItemStack prize = null;
+        if (row.prizeBytes() != null && row.prizeBytes().length > 0) {
+            try {
+                prize = ItemStack.deserializeBytes(row.prizeBytes());
+            } catch (RuntimeException ignored) {
+                prize = null;
+            }
+        }
+        Session draft =
+                new Session(
+                        playerId, row.ticketRarity(), Math.max(1, row.level()), row.upside(),
+                        row.pityForced(), row.materialName(), row.enchantLabel(), row.enchantKey(),
+                        prize, row.createdAtMs(), row.revealed(), row.rerollUsed(), row.freeSpin(),
+                        row.sessionId(), row.origin(), row.version(), row.legacyLocked());
+        if (prize == null) {
+            ItemStack rebuilt = prizeRebuilder.apply(draft);
+            if (rebuilt == null || rebuilt.getType().isAir()) {
+                logger.warning("ledger session could not rebuild prize for " + playerId);
+                return null;
+            }
+            return new Session(
+                    playerId, row.ticketRarity(), Math.max(1, row.level()), row.upside(),
+                    row.pityForced(), row.materialName(), row.enchantLabel(), row.enchantKey(),
+                    rebuilt, row.createdAtMs(), row.revealed(), row.rerollUsed(), row.freeSpin(),
+                    row.sessionId(), row.origin(), row.version(), row.legacyLocked());
+        }
+        return draft;
     }
 
     public Session get(UUID playerId) {
@@ -131,11 +252,20 @@ public final class GachaSessionStore {
 
     public Session take(UUID playerId) {
         Session removed = byPlayer.remove(playerId);
+        if (ledger != null) {
+            requireLedger();
+            ledger.deleteSession(playerId.toString());
+            return removed;
+        }
         if (removed != null) {
             yaml.set(playerId.toString(), null);
             save();
         }
         return removed;
+    }
+
+    public void removeMemory(UUID playerId) {
+        byPlayer.remove(playerId);
     }
 
     public void markRevealed(UUID playerId) {
@@ -155,6 +285,13 @@ public final class GachaSessionStore {
     }
 
     public void save() {
+        if (ledger != null) {
+            return; // ledger rows are written synchronously by put/take
+        }
+        if (file.getParentFile() != null
+                && new File(file.getParentFile(), "gacha-ledger.db").isFile()) {
+            return; // migrated to ledger gacha_sessions; do not recreate legacy YAML
+        }
         try {
             yaml.save(file);
         } catch (IOException ex) {
@@ -244,7 +381,11 @@ public final class GachaSessionStore {
                         createdAtMs,
                         revealed,
                         rerollUsed,
-                        freeSpin);
+                        freeSpin,
+                        "legacy:" + createdAtMs,
+                        "LEGACY_CLASSIC",
+                        0L,
+                        true);
         if (prize == null) {
             ItemStack rebuilt = prizeRebuilder.apply(draft);
             if (rebuilt == null || rebuilt.getType().isAir()) {
@@ -264,7 +405,11 @@ public final class GachaSessionStore {
                     createdAtMs,
                     revealed,
                     rerollUsed,
-                    freeSpin);
+                    freeSpin,
+                    "legacy:" + createdAtMs,
+                    "LEGACY_CLASSIC",
+                    0L,
+                    true);
         }
         return draft;
     }

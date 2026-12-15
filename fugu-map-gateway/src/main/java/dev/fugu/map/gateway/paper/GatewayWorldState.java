@@ -4,12 +4,16 @@ import dev.fugu.map.core.protocol.MapActorDeltaCodec;
 import dev.fugu.map.core.visibility.ApproximateCoordinateObfuscator;
 import dev.fugu.map.core.visibility.MapVisibilityEngine;
 import java.security.SecureRandom;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -163,6 +167,36 @@ public final class GatewayWorldState {
         static final ActorPose EMPTY = new ActorPose(0, 0, 0, 0, 0);
     }
 
+    public record EmojiMetaEntry(String id, String name, String alias, boolean animated) {
+        public EmojiMetaEntry {
+            Objects.requireNonNull(id, "id");
+            Objects.requireNonNull(name, "name");
+            alias = (alias == null || alias.isBlank()) ? name : alias;
+        }
+    }
+
+    /**
+     * Immutable atomic emoji-catalog snapshot: version, entries and the derived
+     * synced-ID set always move together in a single atomic reference (E-P1-11).
+     */
+    public record EmojiCatalogState(String version, List<EmojiMetaEntry> entries, Set<String> syncedIds) {
+        public static final EmojiCatalogState EMPTY = new EmojiCatalogState("", List.of(), Set.of());
+
+        public EmojiCatalogState {
+            version = version == null ? "" : version;
+            entries = entries == null ? List.of() : List.copyOf(entries);
+            syncedIds = syncedIds == null ? Set.of() : Set.copyOf(syncedIds);
+        }
+    }
+
+    public record ChatHistoryEntry(String source, String senderName, String message, long timestampMs) {
+        public ChatHistoryEntry {
+            source = (source == null || source.isBlank()) ? "MC" : source;
+            senderName = senderName == null ? "" : senderName;
+            message = message == null ? "" : message;
+        }
+    }
+
     private record KnownProfile(UUID mcUuid, String mcName, String skinUrl) {
     }
 
@@ -177,8 +211,14 @@ public final class GatewayWorldState {
     private final Map<String, Long> chunkRevisions = new LinkedHashMap<>();
     private ApproximateCoordinateObfuscator obfuscator;
 
+    public static final int MAX_CHAT_HISTORY = 50;
+
     private final ConcurrentHashMap<UUID, KnownProfile> knownProfiles = new ConcurrentHashMap<>();
-    private final AtomicReference<Set<String>> allowedEmojiIds = new AtomicReference<>(Set.of());
+    private final AtomicReference<Set<String>> staticAllowedEmojiIds = new AtomicReference<>(Set.of());
+    private final AtomicReference<EmojiCatalogState> emojiCatalogState =
+            new AtomicReference<>(EmojiCatalogState.EMPTY);
+    private final Object chatHistoryLock = new Object();
+    private final Deque<ChatHistoryEntry> chatHistory = new ArrayDeque<>();
 
     public GatewayWorldState() {
         this(DEFAULT_MAPPED_WORLDS);
@@ -343,9 +383,9 @@ public final class GatewayWorldState {
         return Optional.of(profile.skinUrl());
     }
 
-    public void setAllowedEmojiIds(Collection<String> emojiIds) {
+    public void setStaticAllowedEmojiIds(Collection<String> emojiIds) {
         if (emojiIds == null || emojiIds.isEmpty()) {
-            allowedEmojiIds.set(Set.of());
+            staticAllowedEmojiIds.set(Set.of());
             return;
         }
         Set<String> clean = ConcurrentHashMap.newKeySet();
@@ -354,11 +394,132 @@ public final class GatewayWorldState {
                 clean.add(id.trim());
             }
         }
-        allowedEmojiIds.set(Set.copyOf(clean));
+        staticAllowedEmojiIds.set(Set.copyOf(clean));
+    }
+
+    /** Backward-compatible alias: the legacy setter configured the static allowlist. */
+    public void setAllowedEmojiIds(Collection<String> emojiIds) {
+        setStaticAllowedEmojiIds(emojiIds);
+    }
+
+    public void setEmojiCatalog(String version, List<EmojiMetaEntry> entries) {
+        emojiCatalogState.set(buildEmojiCatalogState(version, entries));
+    }
+
+    /**
+     * CAS-style first-fill used by HTTP backfill: applies only while the catalog is
+     * still uninitialized ({@code version.isEmpty() && entries.isEmpty()}), so a late
+     * HTTP response can never roll back a delta/RPC-applied catalog (E-P1-11).
+     *
+     * @return true when this call installed the catalog
+     */
+    public boolean setEmojiCatalogIfEmpty(String version, List<EmojiMetaEntry> entries) {
+        EmojiCatalogState next = buildEmojiCatalogState(version, entries);
+        while (true) {
+            EmojiCatalogState current = emojiCatalogState.get();
+            if (!(current.version().isEmpty() && current.entries().isEmpty())) {
+                return false;
+            }
+            if (emojiCatalogState.compareAndSet(current, next)) {
+                return true;
+            }
+        }
+    }
+
+    private static EmojiCatalogState buildEmojiCatalogState(String version, List<EmojiMetaEntry> entries) {
+        List<EmojiMetaEntry> clean = new ArrayList<>();
+        Set<String> ids = ConcurrentHashMap.newKeySet();
+        if (entries != null) {
+            for (EmojiMetaEntry entry : entries) {
+                if (entry == null || entry.id() == null || entry.id().isBlank()) {
+                    continue;
+                }
+                String id = entry.id().trim();
+                if (!ids.add(id)) {
+                    continue;
+                }
+                String name = entry.name() == null ? "" : entry.name();
+                String alias = (entry.alias() == null || entry.alias().isBlank()) ? name : entry.alias();
+                clean.add(new EmojiMetaEntry(id, name, alias, entry.animated()));
+            }
+        }
+        return new EmojiCatalogState(version == null ? "" : version, List.copyOf(clean), Set.copyOf(ids));
+    }
+
+    public EmojiCatalogState snapshotEmojiCatalogState() {
+        return emojiCatalogState.get();
+    }
+
+    public List<EmojiMetaEntry> snapshotEmojiCatalog() {
+        return emojiCatalogState.get().entries();
+    }
+
+    public String emojiCatalogVersion() {
+        return emojiCatalogState.get().version();
+    }
+
+    public Set<String> snapshotStaticAllowedEmojiIds() {
+        return staticAllowedEmojiIds.get();
+    }
+
+    /** Union of the static allowlist and the Paper-synced catalog IDs. */
+    public Set<String> snapshotAllowedEmojiIds() {
+        Set<String> union = ConcurrentHashMap.newKeySet();
+        union.addAll(staticAllowedEmojiIds.get());
+        union.addAll(emojiCatalogState.get().syncedIds());
+        return Set.copyOf(union);
     }
 
     public boolean isAllowedEmojiId(String emojiId) {
-        return emojiId != null && allowedEmojiIds.get().contains(emojiId);
+        if (emojiId == null || emojiId.isBlank()) {
+            return false;
+        }
+        String id = emojiId.trim();
+        return staticAllowedEmojiIds.get().contains(id)
+                || emojiCatalogState.get().syncedIds().contains(id);
+    }
+
+    public void appendChatHistory(String source, String senderName, String message, long timestampMs) {
+        ChatHistoryEntry entry = new ChatHistoryEntry(source, senderName, message, timestampMs);
+        synchronized (chatHistoryLock) {
+            while (chatHistory.size() >= MAX_CHAT_HISTORY) {
+                chatHistory.removeFirst();
+            }
+            chatHistory.addLast(entry);
+        }
+    }
+
+    public List<ChatHistoryEntry> snapshotChatHistory() {
+        synchronized (chatHistoryLock) {
+            return List.copyOf(chatHistory);
+        }
+    }
+
+    /** Online (FULL_SYNC / delta-reflected) actors, in insertion order. */
+    public List<AuthoritativeActor> snapshotOnlineActors() {
+        synchronized (stateLock) {
+            return List.copyOf(actors.values());
+        }
+    }
+
+    /** Distinct non-blank names of online actors plus known profiles, sorted. */
+    public List<String> snapshotKnownActorNames() {
+        Map<String, String> byLower = new LinkedHashMap<>();
+        synchronized (stateLock) {
+            for (AuthoritativeActor actor : actors.values()) {
+                if (actor.name() != null && !actor.name().isBlank()) {
+                    byLower.putIfAbsent(actor.name().toLowerCase(Locale.ROOT), actor.name());
+                }
+            }
+        }
+        for (KnownProfile profile : knownProfiles.values()) {
+            if (profile.mcName() != null && !profile.mcName().isBlank()) {
+                byLower.putIfAbsent(profile.mcName().toLowerCase(Locale.ROOT), profile.mcName());
+            }
+        }
+        List<String> out = new ArrayList<>(byLower.values());
+        out.sort(Comparator.naturalOrder());
+        return List.copyOf(out);
     }
 
     public void updateJukeboxSessions(List<JukeboxEntry> sessions) {

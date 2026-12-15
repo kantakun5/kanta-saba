@@ -1,32 +1,21 @@
 :root {
-  --stone-bg: #1b1917;
-  --stone-surface: #262320;
-  --stone-well: #151311;
-  --stone-border: #3d3731;
-  --stone-bevel-light: #4e463e;
-  --wood-bg: #3b2a1e;
-  --wood-border: #221710;
-  --gold-accent: #d4a23c;
-  --gold-hover: #e2b453;
-  --text-primary: #f3efe8;
-  --text-secondary: #b8b0a4;
-  --text-on-gold: #1b1917;
-  --danger-bg: #3a1d1f;
-  --danger-border: #8c2d38;
-  --danger-text: #ffd6d9;
-  --font-sans: "Hiragino Sans", "Yu Gothic", "Meiryo", system-ui, -apple-system, sans-serif;
+  --font-sans: "IBM Plex Sans JP", "Hiragino Sans", "Yu Gothic", "Meiryo", system-ui, -apple-system, sans-serif;
 }
 
 *, *::before, *::after {
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 html, body {
   margin: 0;
   padding: 0;
   min-height: 100%;
-  background-color: var(--stone-bg);
-  color: var(--text-primary);
+  background-color: #2e2015;
+  color: #222222;
   font-family: var(--font-sans);
   line-height: 1.6;
 }
@@ -37,16 +26,22 @@ html, body {
   align-items: center;
   justify-content: center;
   padding: 24px 16px;
-  background-image: radial-gradient(circle at 50% 25%, #2c2722 0%, #1b1917 70%);
+  background-color: #2e2015;
+  background-image: linear-gradient(180deg, rgba(16,16,16,0.56), rgba(16,16,16,0.66)), url("/map/assets/ui/dark-oak-wall.png");
+  background-size: auto, 64px 64px;
+  image-rendering: pixelated;
 }
 
 .stone-card {
   width: 100%;
   max-width: 480px;
-  background-color: var(--stone-surface);
-  border: 2px solid var(--stone-border);
-  box-shadow: inset 1px 1px 0 var(--stone-bevel-light), 0 16px 40px rgba(0, 0, 0, 0.55);
-  border-radius: 6px;
+  background-color: #c6c6c6;
+  background-image: url("/map/assets/ui/stone-panel.png");
+  background-size: 32px 32px;
+  image-rendering: pixelated;
+  border: 2px solid #000000;
+  border-radius: 0;
+  box-shadow: inset 2px 2px 0 #ffffff, inset -2px -2px 0 #555555, 0 12px 28px rgba(0,0,0,0.48);
   overflow: hidden;
 }
 
@@ -54,59 +49,81 @@ html, body {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 16px 20px;
-  background-color: var(--wood-bg);
-  border-bottom: 2px solid var(--wood-border);
-  box-shadow: inset 0 1px 0 rgba(255, 224, 178, 0.14);
+  padding: 14px 18px;
+  background-color: #4a3522;
+  background-image: url("/map/assets/ui/spruce-header.png");
+  background-size: 32px 32px;
+  image-rendering: pixelated;
+  border-left: 3px solid #247870;
+  border-bottom: 2px solid #24170e;
+  border-radius: 0;
+  box-shadow: inset 2px 2px 0 #8e6442, inset -2px -2px 0 #362214;
 }
 
 .brand-emblem {
   width: 42px;
   height: 42px;
+  flex-shrink: 0;
   display: grid;
   place-items: center;
-  background-color: var(--stone-well);
-  border: 2px solid var(--gold-accent);
-  border-radius: 4px;
-  color: var(--gold-accent);
-  font-weight: 700;
-  font-size: 16px;
-  letter-spacing: 0.06em;
+  background-color: #8b8b8b;
+  background-image: url("/map/assets/ui/slot.png");
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  border: 2px solid #24170e;
+  border-radius: 0;
+}
+
+.brand-icon {
+  width: 32px;
+  height: 32px;
+  image-rendering: pixelated;
 }
 
 .brand-kicker {
   margin: 0;
   font-size: 12px;
-  color: var(--gold-accent);
+  font-weight: 700;
   letter-spacing: 0.08em;
-  font-weight: 600;
+  color: #ffaa00;
+  text-shadow: 1px 1px 0 #24170e;
 }
 
 .brand-title {
   margin: 0;
   font-size: 22px;
   line-height: 1.25;
-  color: var(--text-primary);
+  color: #fff7e6;
+  text-shadow: 1px 1px 0 #24170e;
 }
 
 .card-body {
-  padding: 20px;
+  padding: 18px;
 }
 
 .gate-lead {
   margin: 0 0 16px;
+  padding: 10px 12px;
   font-size: 14px;
-  color: var(--text-secondary);
+  background-color: #ece4d0;
+  border: 2px solid #5c5244;
+  border-radius: 0;
+  box-shadow: inset 2px 2px 0 #f8f3e6, inset -2px -2px 0 #d2c7ae;
+  color: #2b241b;
+  text-shadow: none;
 }
 
+#login-error,
 .error-banner {
   margin: 0 0 16px;
-  padding: 12px 14px;
-  background-color: var(--danger-bg);
-  border: 1px solid var(--danger-border);
-  border-left: 4px solid var(--danger-border);
-  border-radius: 4px;
-  color: var(--danger-text);
+  padding: 10px 12px;
+  background-color: #26262a;
+  border: 2px solid #8c2d38;
+  border-left: 4px solid #c44040;
+  border-radius: 0;
+  color: #ffd6d9;
+  text-shadow: 1px 1px 0 #121214;
   font-size: 14px;
 }
 
@@ -114,52 +131,72 @@ html, body {
   margin: 18px 0;
 }
 
+#discord-login-btn,
 .btn-primary {
   display: block;
   width: 100%;
-  padding: 13px 18px;
+  padding: 12px 18px;
   text-align: center;
   text-decoration: none;
   font-weight: 700;
   font-size: 15px;
-  color: var(--text-on-gold);
-  background-color: var(--gold-accent);
-  border: 1px solid #8a641b;
-  border-radius: 4px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
-  transition: background-color 140ms ease;
+  color: #222222;
+  text-shadow: none;
+  background-color: #e0a838;
+  border: 2px solid #000000;
+  border-radius: 0;
+  box-shadow: inset 2px 2px 0 #fff4c2, inset -2px -2px 0 #8a5c10;
 }
 
+#discord-login-btn:hover,
+#discord-login-btn:focus-visible,
 .btn-primary:hover,
 .btn-primary:focus-visible {
-  background-color: var(--gold-hover);
-  outline: 2px solid var(--text-primary);
+  background-color: #ecc05c;
+  outline: 2px solid #222222;
   outline-offset: 2px;
 }
 
 .policy-list {
   margin: 16px 0 0;
-  padding: 12px 14px;
-  background-color: var(--stone-well);
-  border: 1px solid var(--stone-border);
-  border-radius: 4px;
+  padding: 10px;
+  background-color: #8b8b8b;
+  background-image: url("/map/assets/ui/stone-well.png");
+  background-size: 32px 32px;
+  image-rendering: pixelated;
+  border: 2px solid #373737;
+  border-radius: 0;
+  box-shadow: inset 2px 2px 0 #373737, inset -2px -2px 0 #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
-.policy-item + .policy-item {
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid #2b2723;
+.policy-item {
+  padding: 8px 10px;
+  background-color: #ece4d0;
+  border: 2px solid #5c5244;
+  border-radius: 0;
+  box-shadow: inset 2px 2px 0 #f8f3e6, inset -2px -2px 0 #d2c7ae;
 }
 
 .policy-item dt {
   font-size: 12px;
   font-weight: 700;
-  color: var(--gold-accent);
+  color: #754400;
+  text-shadow: none;
   margin: 0 0 2px;
 }
 
 .policy-item dd {
   margin: 0;
   font-size: 13px;
-  color: var(--text-secondary);
+  color: #2b241b;
+  text-shadow: none;
+}
+
+.policy-list .policy-item + .policy-item {
+  margin-top: 0;
+  padding-top: 8px;
+  border-top: 2px solid #5c5244;
 }

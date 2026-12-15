@@ -4,6 +4,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.TreeMap;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 
@@ -154,24 +155,21 @@ public final class FishingConfig {
         long p3 = clampLong(cfg.getLong("tourney-prizes.third", DEFAULT_PRIZE_THIRD_COINS), 0L, 1_000_000L, DEFAULT_PRIZE_THIRD_COINS);
         long pPart = clampLong(cfg.getLong("tourney-prizes.participation", DEFAULT_PRIZE_PARTICIPATION_COINS), 0L, 1_000_000L, DEFAULT_PRIZE_PARTICIPATION_COINS);
 
-        Map<Integer, Long> milestones = defaultMilestones();
+        Map<Integer, Long> milestones = new TreeMap<>(defaultMilestones());
         ConfigurationSection section = cfg.getConfigurationSection("dex-milestones");
         if (section != null) {
-            Map<Integer, Long> parsed = new LinkedHashMap<>();
             for (String key : section.getKeys(false)) {
                 try {
                     int count = Integer.parseInt(key.trim());
                     long reward = section.getLong(key, 0L);
                     if (count > 0 && count <= FishCatalog.TOTAL_SPECIES && reward > 0L) {
-                        parsed.put(count, reward);
+                        milestones.put(count, reward);
                     }
                 } catch (NumberFormatException ignored) {
                 }
             }
-            if (!parsed.isEmpty()) {
-                milestones = parsed;
-            }
         }
+        milestones = new LinkedHashMap<>(milestones);
 
         return new FishingConfig(
                 currency,
@@ -203,6 +201,8 @@ public final class FishingConfig {
         map.put(20, 5_000L);
         map.put(30, 12_000L);
         map.put(35, 30_000L);
+        map.put(45, 40_000L);
+        map.put(56, 60_000L);
         return map;
     }
 

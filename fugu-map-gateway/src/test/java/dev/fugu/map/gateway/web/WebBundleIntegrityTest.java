@@ -153,6 +153,377 @@ class WebBundleIntegrityTest {
     }
 
     @Test
+    void emojiPickerWhisperTargetsAndChatEnhancementsPresentWithoutDangerousSinks() throws IOException {
+        String indexHtml = readResourceText("/web/index.html");
+        for (String id : List.of(
+                "btn-emoji-picker",
+                "emoji-picker-popover",
+                "emoji-search",
+                "emoji-grid",
+                "whisper-target-list",
+                "whisper-target",
+                "chat-input",
+                "chat-log")) {
+            assertTrue(indexHtml.contains("id=\"" + id + "\""), "index.html must contain #" + id);
+        }
+        assertTrue(indexHtml.contains("list=\"whisper-target-list\""),
+                "whisper-target input must reference the datalist");
+
+        String appJs = readResourceText("/web/assets/app.js");
+        for (String token : List.of(
+                "/map/api/emojis",
+                "emoji_catalog",
+                "recentChats",
+                "webOnlyNotice",
+                "/map/api/whisper/targets",
+                "whisper-target-list",
+                "btn-emoji-picker",
+                "emoji-picker-popover",
+                "emoji-search",
+                "emoji-grid",
+                "[Web閲覧中へ送信]",
+                "返信",
+                "囁き")) {
+            assertTrue(appJs.contains(token), "app.js must contain token: " + token);
+        }
+        // CSP sink checks are also enforced for the whole bundle by strictCspAndNoExternalCdnOrDangerousDomSinks.
+        for (Pattern bad : FORBIDDEN_XSS_CSP_PATTERNS) {
+            assertFalse(bad.matcher(appJs).find(), "Forbidden pattern in app.js: " + bad.pattern());
+            assertFalse(bad.matcher(indexHtml).find(), "Forbidden pattern in index.html: " + bad.pattern());
+        }
+
+        String mapCss = readResourceText("/web/assets/map.css");
+        for (String token : List.of(
+                ".emoji-picker-popover", ".emoji-grid", ".chat-source-badge", ".chat-webonly-badge")) {
+            assertTrue(mapCss.contains(token), "map.css must contain: " + token);
+        }
+    }
+
+    @Test
+    void visualQaRound2SubscribeThrottleRetryAndEmojiFallbackFixesArePresent() throws IOException {
+        String appJs = readResourceText("/web/assets/app.js");
+        String mapCss = readResourceText("/web/assets/map.css");
+
+        // P1-2: throttle raised above the server's 4/sec boundary and rate_limited auto-retry.
+        assertTrue(appJs.contains("SUBSCRIBE_THROTTLE_MS = 320"), "subscribe throttle must be 320ms");
+        assertFalse(appJs.contains("SUBSCRIBE_THROTTLE_MS = 250"), "old 250ms throttle must be gone");
+        assertTrue(appJs.contains("msg.code === 'rate_limited' || msg.error === 'rate_limited'"),
+                "rate_limited must be detected via code or error");
+        int errorCaseIdx = appJs.indexOf("case 'error':");
+        assertTrue(errorCaseIdx >= 0, "WS error case missing");
+        String errorCase = appJs.substring(errorCaseIdx, appJs.indexOf("default:", errorCaseIdx));
+        assertTrue(errorCase.contains("state.lastSubscribeKey = '';"),
+                "rate_limited must reset lastSubscribeKey so the retry is not deduped away");
+        assertTrue(errorCase.contains("subscribeRateLimitRetries < 3"),
+                "rate_limited retry must be capped at 3 attempts");
+        assertTrue(errorCase.contains("subscribeRateLimitRetries += 1"), "retry counter must increment");
+        assertTrue(errorCase.contains("}, 600);"), "retry must fire after 600ms");
+        assertTrue(errorCase.contains("scheduleChunkSubscription(Math.floor(center.x / 16), Math.floor(center.z / 16), { isRetry: true })"),
+                "retry must resubscribe around the current center as isRetry so the 3-retry cap is not reset on send");
+        assertTrue(appJs.contains("state.subscribeRateLimitRetries = 0;"),
+                "retry counter must reset on FM3D receipt / world switch / WS open (not inside emit())");
+
+        // P1-3/P2-1: picker image failures render a single '?' tile instead of duplicating the label text.
+        int pickerIdx = appJs.indexOf("function renderEmojiGrid");
+        int chatImgIdx = appJs.indexOf("img.replaceWith(document.createTextNode(`:${emojiName}:`))");
+        assertTrue(pickerIdx >= 0 && chatImgIdx > pickerIdx, "renderEmojiGrid / chat fallback not found");
+        String pickerSection = appJs.substring(pickerIdx, appJs.indexOf("async function loadEmojis()", pickerIdx));
+        assertTrue(pickerSection.contains("emoji-picker-fallback"), "picker fallback element missing");
+        assertTrue(pickerSection.contains("fallback.setAttribute('aria-hidden', 'true')"),
+                "picker fallback must be aria-hidden");
+        assertTrue(pickerSection.contains("fallback.textContent = '?';"), "picker fallback must render '?'");
+        assertFalse(pickerSection.contains("createTextNode(`:${entry.name}:`)"),
+                "picker fallback must not duplicate the :alias: label text");
+        // Chat-body emoji failures keep the :name: text fallback (outside the picker function).
+        assertTrue(appJs.contains("img.replaceWith(document.createTextNode(`:${emojiName}:`))"),
+                "chat body emoji text fallback must be preserved");
+
+        assertTrue(mapCss.contains(".emoji-picker-fallback {"), "fallback tile CSS missing");
+        assertTrue(mapCss.contains("width: 24px;") && mapCss.contains("height: 24px;"),
+                "fallback tile must be 24x24px");
+        int labelIdx = mapCss.indexOf(".emoji-picker-label {");
+        assertTrue(labelIdx >= 0, "emoji-picker-label rule missing");
+        String labelRule = mapCss.substring(labelIdx, mapCss.indexOf("}", labelIdx));
+        assertTrue(labelRule.contains("max-width: 100%;"), "label must cap its width");
+        assertTrue(labelRule.contains("overflow: hidden;"), "label must hide overflow");
+        assertTrue(labelRule.contains("text-overflow: ellipsis;"), "label must ellipsize");
+        assertTrue(labelRule.contains("white-space: nowrap;"), "label must stay on one line");
+    }
+
+    @Test
+    void patrolRateLimitRetryCapAndWsLifecycleFixesArePresent() throws IOException {
+        String appJs = readResourceText("/web/assets/app.js");
+
+        // P1-1: emit() must not reset the retry counter (that made the 3-retry cap unreachable).
+        int scheduleIdx = appJs.indexOf("function scheduleChunkSubscription(cx, cz, { isRetry = false } = {})");
+        assertTrue(scheduleIdx >= 0, "scheduleChunkSubscription must accept an isRetry option");
+        int updateWorldIdx = appJs.indexOf("function updateWorldControls()", scheduleIdx);
+        assertTrue(updateWorldIdx > scheduleIdx, "updateWorldControls must follow scheduleChunkSubscription");
+        String scheduleSection = appJs.substring(scheduleIdx, updateWorldIdx);
+        int emitIdx = scheduleSection.indexOf("const emit = () => {");
+        assertTrue(emitIdx >= 0, "emit() missing in scheduleChunkSubscription");
+        String emitSection = scheduleSection.substring(emitIdx, scheduleSection.indexOf("const elapsed =", emitIdx));
+        assertFalse(emitSection.contains("subscribeRateLimitRetries = 0"),
+                "emit() must not reset subscribeRateLimitRetries on send (3-retry cap would never apply)");
+        int notRetryIdx = scheduleSection.indexOf("if (!isRetry)");
+        assertTrue(notRetryIdx >= 0, "non-retry subscribe calls must be distinguished via isRetry");
+        int retryClearIdx = scheduleSection.indexOf("window.clearTimeout(state.subscribeRetryTimer);");
+        int retryZeroIdx = scheduleSection.indexOf("state.subscribeRetryTimer = 0;");
+        assertTrue(retryClearIdx >= 0 && retryZeroIdx > retryClearIdx,
+                "non-retry subscribe must clearTimeout(state.subscribeRetryTimer) before zeroing it");
+        int keyCheckIdx = scheduleSection.indexOf("if (key !== state.lastSubscribeKey)");
+        assertTrue(keyCheckIdx >= 0, "new-target check via lastSubscribeKey missing");
+        int resetIdx = scheduleSection.indexOf("state.subscribeRateLimitRetries = 0;", keyCheckIdx);
+        assertTrue(resetIdx > keyCheckIdx && resetIdx < emitIdx,
+                "retry counter must reset for a new target before emit(), not inside emit()");
+        assertTrue(notRetryIdx < keyCheckIdx && keyCheckIdx < resetIdx && resetIdx < emitIdx,
+                "if (!isRetry) < key !== state.lastSubscribeKey < subscribeRateLimitRetries = 0 < const emit = must hold");
+        int notRetryBraceIdx = scheduleSection.indexOf('{', notRetryIdx);
+        assertTrue(notRetryBraceIdx > notRetryIdx, "if (!isRetry) opening brace missing");
+        int notRetryDepth = 0;
+        int notRetryCloseIdx = -1;
+        for (int i = notRetryBraceIdx; i < scheduleSection.length(); i++) {
+            char c = scheduleSection.charAt(i);
+            if (c == '{') {
+                notRetryDepth++;
+            } else if (c == '}') {
+                notRetryDepth--;
+                if (notRetryDepth == 0) {
+                    notRetryCloseIdx = i;
+                    break;
+                }
+            }
+        }
+        assertTrue(notRetryCloseIdx > resetIdx,
+                "if (!isRetry) block must close after the retry-counter reset");
+        assertTrue(keyCheckIdx > notRetryIdx && keyCheckIdx < notRetryCloseIdx,
+                "key !== state.lastSubscribeKey must be inside the if (!isRetry) block");
+        assertTrue(resetIdx > notRetryIdx && resetIdx < notRetryCloseIdx,
+                "subscribeRateLimitRetries = 0 must be inside the if (!isRetry) block");
+        assertTrue(retryClearIdx > notRetryIdx && retryClearIdx < notRetryCloseIdx,
+                "window.clearTimeout(state.subscribeRetryTimer) must be inside the if (!isRetry) block");
+        assertTrue(retryZeroIdx > notRetryIdx && retryZeroIdx < notRetryCloseIdx,
+                "state.subscribeRetryTimer = 0 must be inside the if (!isRetry) block");
+        assertTrue(notRetryIdx < retryClearIdx && retryClearIdx < retryZeroIdx && retryZeroIdx < notRetryCloseIdx,
+                "if (!isRetry) < clearTimeout(state.subscribeRetryTimer) < state.subscribeRetryTimer = 0 < block close must hold");
+
+        // P1-1: rate_limited retry re-enters as isRetry so it does not reset the counter.
+        int errorCaseIdx = appJs.indexOf("case 'error':");
+        assertTrue(errorCaseIdx >= 0, "WS error case missing");
+        String errorCase = appJs.substring(errorCaseIdx, appJs.indexOf("default:", errorCaseIdx));
+        assertTrue(errorCase.contains(
+                        "scheduleChunkSubscription(Math.floor(center.x / 16), Math.floor(center.z / 16), { isRetry: true })"),
+                "rate_limited retry must call scheduleChunkSubscription with { isRetry: true }");
+
+        // P1-1: receiving an FM3D frame proves the server accepted the subscription.
+        int binaryIdx = appJs.indexOf("function handleBinaryFrame");
+        assertTrue(binaryIdx >= 0, "handleBinaryFrame missing");
+        int fm3dIdx = appJs.indexOf("if (magic === MAGIC_FM3D) {", binaryIdx);
+        assertTrue(fm3dIdx >= 0, "MAGIC_FM3D branch missing");
+        String fm3dSection = appJs.substring(fm3dIdx, appJs.indexOf("} else if (magic === MAGIC_FMA2) {", fm3dIdx));
+        assertTrue(fm3dSection.contains("state.subscribeRateLimitRetries = 0;"),
+                "MAGIC_FM3D receipt must reset subscribeRateLimitRetries");
+
+        // P2-1: WS open resets retry state, clears stale retry timer, and resyncs POV.
+        int connectIdx = appJs.indexOf("function connectWebSocket()");
+        assertTrue(connectIdx >= 0, "connectWebSocket missing");
+        int openIdx = appJs.indexOf("ws.addEventListener('open', () => {", connectIdx);
+        assertTrue(openIdx >= 0, "WS open handler missing");
+        String openSection = appJs.substring(openIdx, appJs.indexOf("ws.addEventListener('message'", openIdx));
+        assertTrue(openSection.contains("state.subscribeRateLimitRetries = 0;"),
+                "WS open must reset subscribeRateLimitRetries");
+        assertTrue(openSection.contains("window.clearTimeout(state.subscribeRetryTimer);"),
+                "WS open must clear a leftover subscribeRetryTimer");
+        assertTrue(openSection.contains("state.subscribeRetryTimer = 0;"),
+                "WS open must zero subscribeRetryTimer after clearing");
+        assertTrue(openSection.contains("if (state.pov && state.pov.targetUuid)"),
+                "WS open must guard POV resync on an active pov target");
+        assertTrue(openSection.contains(
+                        "sendWsJson({ type: 'pov_start', targetUuid: state.pov.targetUuid, mode: state.pov.mode })"),
+                "WS open must resend pov_start to resync server-side POV state");
+        int openRetryClearIdx = openSection.indexOf("clearTimeout(state.subscribeRetryTimer)");
+        int openRetryZeroIdx = openSection.indexOf("state.subscribeRetryTimer = 0;");
+        assertTrue(openRetryClearIdx >= 0 && openRetryZeroIdx > openRetryClearIdx,
+                "WS open must clearTimeout(state.subscribeRetryTimer) before zeroing it");
+        int povGuardIdx = openSection.indexOf("if (state.pov && state.pov.targetUuid)");
+        int povStartIdx = openSection.indexOf(
+                "sendWsJson({ type: 'pov_start', targetUuid: state.pov.targetUuid, mode: state.pov.mode })");
+        assertTrue(povGuardIdx >= 0 && povStartIdx > povGuardIdx,
+                "WS open pov_start must follow the state.pov guard");
+        int povGuardBraceIdx = openSection.indexOf('{', povGuardIdx);
+        assertTrue(povGuardBraceIdx > povGuardIdx, "state.pov guard opening brace missing");
+        int povDepth = 0;
+        int povCloseIdx = -1;
+        for (int i = povGuardBraceIdx; i < openSection.length(); i++) {
+            char c = openSection.charAt(i);
+            if (c == '{') {
+                povDepth++;
+            } else if (c == '}') {
+                povDepth--;
+                if (povDepth == 0) {
+                    povCloseIdx = i;
+                    break;
+                }
+            }
+        }
+        assertTrue(povCloseIdx > povStartIdx,
+                "pov_start must be before the state.pov guard closing brace");
+        assertTrue(povGuardIdx < povStartIdx && povStartIdx < povCloseIdx,
+                "state.pov guard < pov_start < guard close must hold");
+
+        // P2-1: WS close clears pending subscribe/retry timers and the pending target.
+        int closeIdx = appJs.indexOf("ws.addEventListener('close',", connectIdx);
+        assertTrue(closeIdx >= 0, "WS close handler missing");
+        String closeSection = appJs.substring(closeIdx, appJs.indexOf("function bindUiEvents()", closeIdx));
+        assertTrue(closeSection.contains("window.clearTimeout(state.subscribeRetryTimer);"),
+                "WS close must clear subscribeRetryTimer");
+        assertTrue(closeSection.contains("state.subscribeRetryTimer = 0;"),
+                "WS close must zero subscribeRetryTimer");
+        assertTrue(closeSection.contains("window.clearTimeout(state.pendingSubscribeTimer);"),
+                "WS close must clear pendingSubscribeTimer");
+        assertTrue(closeSection.contains("state.pendingSubscribeTimer = 0;"),
+                "WS close must zero pendingSubscribeTimer");
+        assertTrue(closeSection.contains("state.pendingSubscribeTarget = null;"),
+                "WS close must drop pendingSubscribeTarget");
+        int closeRetryClearIdx = closeSection.indexOf("clearTimeout(state.subscribeRetryTimer)");
+        int closeRetryZeroIdx = closeSection.indexOf("state.subscribeRetryTimer = 0;");
+        assertTrue(closeRetryClearIdx >= 0 && closeRetryZeroIdx > closeRetryClearIdx,
+                "WS close must clearTimeout(state.subscribeRetryTimer) before zeroing it");
+        int closePendingClearIdx = closeSection.indexOf("clearTimeout(state.pendingSubscribeTimer)");
+        int closePendingZeroIdx = closeSection.indexOf("state.pendingSubscribeTimer = 0;");
+        assertTrue(closePendingClearIdx >= 0 && closePendingZeroIdx > closePendingClearIdx,
+                "WS close must clearTimeout(state.pendingSubscribeTimer) before zeroing it");
+    }
+
+    @Test
+    void visualQaHiddenModeSwitchPovReasonAndWhisperLabelFixesArePresent() throws IOException {
+        String mapCss = readResourceText("/web/assets/map.css");
+        String appJs = readResourceText("/web/assets/app.js");
+        String indexHtml = readResourceText("/web/index.html");
+
+        // P0-2/P1-1/P2-2: the global [hidden] guard sits at the top of the stylesheet,
+        // before display-setting classes that used to override the hidden attribute.
+        int hiddenRuleIdx = mapCss.indexOf("[hidden] {");
+        assertTrue(hiddenRuleIdx >= 0, "global [hidden] rule missing");
+        assertTrue(mapCss.contains("display: none !important;"), "[hidden] must win with !important");
+        assertTrue(hiddenRuleIdx < mapCss.indexOf(".viewport-layer"), "[hidden] must precede .viewport-layer");
+        assertTrue(hiddenRuleIdx < mapCss.indexOf(".pov-hud"), "[hidden] must precede .pov-hud");
+        assertTrue(hiddenRuleIdx < mapCss.indexOf(".control-group"), "[hidden] must precede .control-group");
+        assertFalse(mapCss.contains(".emoji-picker-popover[hidden]"),
+                "per-component [hidden] override must be removed (covered by the global rule)");
+
+        // P1-2: instant, unambiguous 3D/2D toggle state (no transition, gold active, aria-pressed synced).
+        assertTrue(mapCss.contains(".mode-switch .stone-btn {"), "mode-switch button rule missing");
+        assertTrue(mapCss.contains("transition: none;"), "mode-switch buttons must switch instantly");
+        assertTrue(mapCss.contains(".mode-switch .stone-btn.is-active"), "mode-switch active rule missing");
+        assertTrue(appJs.contains("setAttribute('aria-pressed', String(is3d))"), "3D aria-pressed sync missing");
+        assertTrue(appJs.contains("setAttribute('aria-pressed', String(!is3d))"), "2D aria-pressed sync missing");
+        assertTrue(indexHtml.contains("aria-pressed=\"true\""), "initial pressed state missing in HTML");
+        assertTrue(indexHtml.contains("aria-pressed=\"false\""), "initial unpressed state missing in HTML");
+
+        // P2-1: pov_revoked reason codes render in Japanese, unknown codes fall back verbatim.
+        assertTrue(appJs.contains("function povRevokedReasonLabel(reason)"), "reason label helper missing");
+        for (String pair : List.of(
+                "visibility_changed: '公開設定の変更'",
+                "target_offline: '対象の退出'",
+                "restricted_world: '制限ワールドへ移動'",
+                "unauthorized: '権限不足'",
+                "party_left: 'パーティ脱退'",
+                "session_revoked: '認証失効'")) {
+            assertTrue(appJs.contains(pair), "pov reason label missing: " + pair);
+        }
+        int povLabelIdx = appJs.indexOf("function povRevokedReasonLabel(reason)");
+        assertTrue(povLabelIdx >= 0, "reason label helper missing");
+        String povLabelSection = appJs.substring(povLabelIdx, appJs.indexOf("function handlePovRevoked", povLabelIdx));
+        assertTrue(povLabelSection.contains("Object.hasOwn(labels, reason) ? labels[reason] : reason"),
+                "unknown reason codes must fall back verbatim via Object.hasOwn guard");
+        assertTrue(povLabelSection.contains("Object.hasOwn(labels, reason)"),
+                "povRevokedReasonLabel must use Object.hasOwn(labels, reason) to avoid prototype-inherited labels");
+        assertFalse(povLabelSection.contains("labels[reason] || reason"),
+                "povRevokedReasonLabel must not use labels[reason] || reason (prototype-inherited keys leak)");
+        assertTrue(appJs.contains("povRevokedReasonLabel(String(msg.reason))"),
+                "handlePovRevoked must localize the reason code");
+
+        // P2-3: whisper target input has a visible label wrapper synced with the input's hidden state.
+        assertTrue(indexHtml.contains("id=\"whisper-target-wrap\""), "whisper-target-wrap missing in HTML");
+        assertTrue(indexHtml.contains("class=\"whisper-target-wrap\""), "whisper-target-wrap class missing in HTML");
+        assertTrue(indexHtml.contains("<label class=\"control-label\" for=\"whisper-target\">宛先</label>"),
+                "whisper target label missing in HTML");
+        int wrapIdx = indexHtml.indexOf("id=\"whisper-target-wrap\"");
+        int inputIdx = indexHtml.indexOf("id=\"whisper-target\"");
+        assertTrue(wrapIdx >= 0 && inputIdx > wrapIdx, "input must be nested inside the wrap");
+        assertTrue(mapCss.contains(".whisper-target-wrap {"), "whisper-target-wrap CSS missing");
+        assertTrue(mapCss.contains(".whisper-target-wrap .stone-input"), "whisper-target-wrap input CSS missing");
+        assertTrue(appJs.contains("getElementById('whisper-target-wrap')"), "wrap element lookup missing");
+        assertTrue(appJs.contains("els.whisperTargetWrap.hidden = !visible"), "wrap hidden sync missing");
+        assertTrue(appJs.contains("els.whisperTarget.hidden = !visible"), "input hidden sync missing");
+        int syncCalls = 0;
+        int cursor = 0;
+        while (true) {
+            int idx = appJs.indexOf("syncWhisperTargetVisibility(", cursor);
+            if (idx < 0) {
+                break;
+            }
+            syncCalls++;
+            cursor = idx + 1;
+        }
+        assertTrue(syncCalls >= 4,
+                "visibility helper must be declared and called for chat/whisper toggle and target shortcuts, calls=" + syncCalls);
+    }
+
+    @Test
+    void round1PatrolChatWhisperAndPickerRegressionsAreFixedInAppJs() throws IOException {
+        String appJs = readResourceText("/web/assets/app.js");
+
+        // E-P1-09: emoji name/id are captured permatch into locals before the async error handler runs.
+        assertTrue(appJs.contains("const emojiName = m[1];"), "emojiName local capture missing");
+        assertTrue(appJs.contains("const emojiId = m[2];"), "emojiId local capture missing");
+        assertFalse(appJs.contains("img.replaceWith(document.createTextNode(`:${m[1]}:`))"),
+                "error handler must not dereference the shared regex match after exec() advances");
+
+        // E-P1-12: chatKeyOf normalizes defaults and the live WS chat case dedups before rendering.
+        assertTrue(appJs.contains("const source = entry.source || 'MC';"), "chatKeyOf source default missing");
+        assertTrue(appJs.contains("const senderName = entry.senderName || 'Player';"),
+                "chatKeyOf senderName default missing");
+        int chatCaseIdx = appJs.indexOf("case 'chat':");
+        assertTrue(chatCaseIdx >= 0, "WS chat case missing");
+        String chatCase = appJs.substring(chatCaseIdx, appJs.indexOf("case 'emoji_catalog':", chatCaseIdx));
+        assertTrue(chatCase.contains("state.renderedChatKeys.has(key)"),
+                "live WS chat must dedup via renderedChatKeys");
+        assertTrue(chatCase.contains("chatKeyOf(chatEntry)"), "live WS chat must share chatKeyOf normalization");
+
+        // E-P1-13: resolved whisper target (server targetName wins) updates lastWhisperFrom.
+        assertTrue(appJs.contains("data.targetName.trim()"), "resolvedTarget must prefer data.targetName");
+        assertTrue(appJs.contains("state.lastWhisperFrom = resolvedTarget"),
+                "lastWhisperFrom must update to the resolved target");
+        assertTrue(appJs.contains("`あなた -> ${resolvedTarget}`"), "whisper echo must use resolvedTarget");
+
+        // E-P1-14: Escape closes the emoji picker and returns focus to its button.
+        assertTrue(appJs.contains("ev.key === 'Escape'"), "Escape handler missing");
+        assertTrue(appJs.contains("els.btnEmojiPicker?.focus()"), "Escape focus return missing");
+
+        // E-P2-11: loadWhisperTargets is inflight-guarded + debounced, and init() has no duplicate call.
+        assertTrue(appJs.contains("WHISPER_TARGETS_DEBOUNCE_MS = 2000"), "2s debounce constant missing");
+        assertTrue(appJs.contains("whisperTargetsInFlight"), "inflight guard missing");
+        assertTrue(appJs.contains("scheduleWhisperTargetsRefresh"), "debounce scheduler missing");
+        int initIdx = appJs.indexOf("async function init()");
+        assertTrue(initIdx >= 0, "init() missing");
+        String initBody = appJs.substring(initIdx);
+        int explicitCalls = 0;
+        int cursor = 0;
+        while (true) {
+            int idx = initBody.indexOf("loadWhisperTargets();", cursor);
+            if (idx < 0) {
+                break;
+            }
+            explicitCalls++;
+            cursor = idx + 1;
+        }
+        assertEquals(1, explicitCalls,
+                "init() must only fetch whisper targets via the periodic timer (applyStateSnapshot covers the first load)");
+    }
+
+    @Test
     void allFirstPartyJsModulesPassNodeSyntaxCheck(@TempDir Path tempDir) throws Exception {
         for (String resPath : FIRST_PARTY_JS_MODULES) {
             String base = resPath.substring(resPath.lastIndexOf('/') + 1).replace(".js", ".mjs");
@@ -553,6 +924,291 @@ class WebBundleIntegrityTest {
         assertEquals(2, out.get("listened").size());
         assertEquals("jb-paused", out.get("listened").get(0).asText());
         assertEquals("", out.get("listened").get(1).asText());
+    }
+
+    @Test
+    void minecraftUiV2TokensCreativeTabsAndTexturesArePresent() throws IOException {
+        String loginHtml = readResourceText("/web/login.html");
+        String loginCss = readResourceText("/web/assets/login.css");
+        String indexHtml = readResourceText("/web/index.html");
+        String mapCss = readResourceText("/web/assets/map.css");
+        String appJs = readResourceText("/web/assets/app.js");
+
+        for (String token : List.of("#c6c6c6", "#ece4d0", "#8b8b8b", "#e0a838")) {
+            assertTrue(mapCss.contains(token), "map.css must contain MC UI v2 token: " + token);
+            assertTrue(loginCss.contains(token), "login.css must contain MC UI v2 token: " + token);
+        }
+        for (String texture : List.of(
+                "/map/assets/ui/stone-panel.png",
+                "/map/assets/ui/spruce-header.png",
+                "/map/assets/ui/stone-tab-inactive.png",
+                "/map/assets/ui/stone-well.png",
+                "/map/assets/ui/dark-oak-wall.png",
+                "/map/assets/ui/slot.png",
+                "/map/assets/ui/oak-counter.png")) {
+            assertTrue(mapCss.contains(texture) || loginCss.contains(texture),
+                    "web CSS must reference UI texture: " + texture);
+        }
+        assertTrue(mapCss.contains("/map/assets/ui/stone-panel.png"), "map.css must use stone-panel texture");
+        assertTrue(mapCss.contains("/map/assets/ui/spruce-header.png"), "map.css must use spruce-header texture");
+        assertTrue(loginCss.contains("/map/assets/ui/stone-panel.png"), "login.css must use stone-panel texture");
+        assertTrue(loginCss.contains("/map/assets/ui/spruce-header.png"), "login.css must use spruce-header texture");
+        assertTrue(mapCss.contains("image-rendering: pixelated;"), "map.css must keep pixelated rendering");
+        assertTrue(loginCss.contains("image-rendering: pixelated;"), "login.css must keep pixelated rendering");
+        assertTrue(loginCss.contains("linear-gradient(180deg, rgba(16,16,16,0.56), rgba(16,16,16,0.66))"),
+                "login shell must use the dim vertical gradient over dark oak");
+        assertTrue(loginHtml.contains("<img src=\"/map/assets/ui/compass.png\" alt=\"\" class=\"brand-icon\" aria-hidden=\"true\">"),
+                "login emblem must use the compass pixel icon");
+        assertTrue(indexHtml.contains("<img src=\"/map/assets/ui/compass.png\" alt=\"\" class=\"brand-icon\" aria-hidden=\"true\">"),
+                "brand pill must use the compass pixel icon");
+
+        int loginHiddenIdx = loginCss.indexOf("[hidden] {");
+        assertTrue(loginHiddenIdx >= 0, "login.css must contain the global hidden rule");
+        assertTrue(loginHiddenIdx < loginCss.indexOf(".gate-shell"), "login hidden rule must precede .gate-shell");
+        int hiddenIdx = mapCss.indexOf("[hidden] {");
+        assertTrue(hiddenIdx >= 0, "map.css must contain the global hidden rule");
+        assertTrue(hiddenIdx < mapCss.indexOf(".viewport-layer"), "hidden rule must precede .viewport-layer");
+        assertTrue(hiddenIdx < mapCss.indexOf(".pov-hud"), "hidden rule must precede .pov-hud");
+        assertTrue(hiddenIdx < mapCss.indexOf(".control-group"), "hidden rule must precede .control-group");
+        assertTrue(hiddenIdx < mapCss.indexOf(".dock-pane"), "hidden rule must precede .dock-pane");
+        assertTrue(hiddenIdx < mapCss.indexOf(".emoji-picker-popover"), "hidden rule must precede .emoji-picker-popover");
+        assertTrue(hiddenIdx < mapCss.indexOf(".tab-unread-badge"), "hidden rule must precede .tab-unread-badge");
+        assertFalse(mapCss.contains(".emoji-picker-popover[hidden]"),
+                "per-component hidden override must stay removed");
+
+        for (String id : List.of("gate-title", "login-error", "discord-login-btn")) {
+            assertTrue(loginHtml.contains("id=\"" + id + "\""), "login.html must contain #" + id);
+        }
+
+        assertTrue(indexHtml.contains("role=\"tablist\""), "dock tab strip must be a tablist");
+        assertTrue(indexHtml.contains("aria-label=\"マップ操作タブ\""), "dock tablist must be labelled");
+        for (String[] tab : List.of(
+                new String[] {"tab-players", "players", "pane-players"},
+                new String[] {"tab-party", "party", "pane-party"},
+                new String[] {"tab-events", "events", "pane-events"},
+                new String[] {"tab-jukebox", "jukebox", "pane-jukebox"},
+                new String[] {"tab-chat", "chat", "pane-chat"})) {
+            assertTrue(indexHtml.contains("id=\"" + tab[0] + "\""), "index.html must contain #" + tab[0]);
+            assertTrue(indexHtml.contains("data-dock-tab=\"" + tab[1] + "\""),
+                    "tab must declare data-dock-tab=" + tab[1]);
+            assertTrue(indexHtml.contains("aria-controls=\"" + tab[2] + "\""),
+                    "tab must control " + tab[2]);
+            assertTrue(indexHtml.contains("id=\"" + tab[2] + "\""), "index.html must contain #" + tab[2]);
+            assertTrue(indexHtml.contains("aria-labelledby=\"" + tab[0] + "\""),
+                    "pane must be labelled by " + tab[0]);
+        }
+        assertTrue(indexHtml.contains("role=\"tab\""), "dock tabs must use role=tab");
+        assertTrue(indexHtml.contains("role=\"tabpanel\""), "dock panes must use role=tabpanel");
+        assertTrue(indexHtml.contains("class=\"dock-tab is-active\""), "players tab must start active");
+        assertTrue(indexHtml.contains("aria-selected=\"true\""), "active tab aria-selected=true missing");
+        assertTrue(indexHtml.contains("aria-selected=\"false\""), "inactive tab aria-selected=false missing");
+        assertTrue(indexHtml.contains("id=\"chat-unread-badge\""), "chat unread badge missing in HTML");
+        assertTrue(indexHtml.contains("class=\"tab-unread-badge\""), "chat unread badge class missing in HTML");
+        assertFalse(indexHtml.contains("mobile-only"), "panel toggle must not be mobile-only in HTML");
+        assertFalse(mapCss.contains(".mobile-only"), "panel toggle must stay visible on desktop");
+
+        for (String id : List.of(
+                "world-select", "btn-mode-3d", "btn-mode-2d", "nether-slice-wrap", "nether-y-slider",
+                "nether-y-value", "coords-readout", "ws-status", "viewer-name", "btn-panel-toggle",
+                "btn-logout", "viewport-3d", "viewport-2d", "hud-banner", "pov-hud", "pov-label",
+                "btn-pov-exit", "render-stats", "side-panel", "player-count", "player-list",
+                "party-summary", "party-list", "event-filter", "event-list", "jukebox-status",
+                "jukebox-player", "jukebox-cover", "jukebox-title", "jukebox-sub", "jukebox-compat-note",
+                "btn-jukebox-toggle", "jukebox-volume", "jukebox-list", "btn-chat-mode", "btn-whisper-mode",
+                "chat-log", "chat-form", "whisper-target-wrap", "whisper-target", "whisper-target-list",
+                "btn-emoji-picker", "chat-input", "btn-chat-send", "emoji-picker-popover", "emoji-search",
+                "emoji-grid")) {
+            assertTrue(indexHtml.contains("id=\"" + id + "\""), "index.html must preserve #" + id);
+        }
+        assertTrue(indexHtml.contains("<label class=\"control-label\" for=\"whisper-target\">宛先</label>"),
+                "whisper target label must be preserved");
+        assertTrue(indexHtml.contains("list=\"whisper-target-list\""),
+                "whisper-target must keep the datalist reference");
+
+        for (String[] ribbon : List.of(
+                new String[] {".ribbon-players", "#3a7d44"},
+                new String[] {".ribbon-party", "#3e618c"},
+                new String[] {".ribbon-events", "#a66321"},
+                new String[] {".ribbon-jukebox", "#6e4494"},
+                new String[] {".ribbon-chat", "#247870"})) {
+            int ribbonIdx = mapCss.indexOf(ribbon[0] + " {");
+            assertTrue(ribbonIdx >= 0, "panel-head ribbon rule missing: " + ribbon[0]);
+            String ribbonRule = mapCss.substring(ribbonIdx, mapCss.indexOf("}", ribbonIdx));
+            assertTrue(ribbonRule.contains("border-left: 3px solid " + ribbon[1] + ";"),
+                    "ribbon must use a 3px dye bar: " + ribbon[0]);
+        }
+        assertTrue(mapCss.contains(".dock-tab.is-active"), "active creative tab rule missing");
+        assertTrue(mapCss.contains("margin-bottom: -4px;"), "active tab must fuse into the dock body");
+
+        // Visual QA R1 polish: parchment inputs must not regress to a tiled slot grid.
+        int stoneInputIdx = mapCss.indexOf(".stone-select,");
+        assertTrue(stoneInputIdx >= 0, ".stone-select/.stone-input rule missing");
+        String stoneInputRule = mapCss.substring(stoneInputIdx, mapCss.indexOf("}", stoneInputIdx));
+        assertFalse(stoneInputRule.contains("slot.png"),
+                ".stone-select/.stone-input must not use tiled slot.png");
+        int dockActiveIdx = mapCss.indexOf(".dock-tab.is-active {");
+        assertTrue(dockActiveIdx >= 0, ".dock-tab.is-active rule missing");
+        String dockActiveRule = mapCss.substring(dockActiveIdx, mapCss.indexOf("}", dockActiveIdx));
+        assertTrue(dockActiveRule.contains("border-bottom: 0;"),
+                "active tab must have no bottom border seam");
+        assertTrue(dockActiveRule.contains("margin-bottom: -4px;"),
+                "active tab must overlap the dock body by 4px");
+        int goldIdx = mapCss.indexOf(".stone-btn.btn-gold {");
+        assertTrue(goldIdx >= 0, ".stone-btn.btn-gold rule missing");
+        int goldDisabledIdx = mapCss.indexOf(".stone-btn.btn-gold:disabled");
+        assertTrue(goldDisabledIdx > goldIdx,
+                ".stone-btn.btn-gold:disabled must appear after .stone-btn.btn-gold");
+        int stoneRangeIdx = mapCss.indexOf(".stone-range {");
+        assertTrue(stoneRangeIdx >= 0, ".stone-range rule missing");
+        String stoneRangeRule = mapCss.substring(stoneRangeIdx, mapCss.indexOf("}", stoneRangeIdx));
+        assertTrue(stoneRangeRule.contains("appearance: none;"),
+                ".stone-range must reset the native appearance");
+        assertTrue(mapCss.contains(".stone-range::-webkit-slider-thumb"),
+                ".stone-range must style the webkit slider thumb");
+        int loginBrandIconIdx = loginCss.indexOf(".brand-icon {");
+        assertTrue(loginBrandIconIdx >= 0, "login.css .brand-icon rule missing");
+        String loginBrandIconRule = loginCss.substring(
+                loginBrandIconIdx, loginCss.indexOf("}", loginBrandIconIdx));
+        assertTrue(loginBrandIconRule.contains("width: 32px;"), "login .brand-icon must be 32px wide");
+        assertTrue(loginBrandIconRule.contains("height: 32px;"), "login .brand-icon must be 32px tall");
+        int collapseIdx = appJs.indexOf("function setSidePanelCollapsed(collapsed)");
+        assertTrue(collapseIdx >= 0, "setSidePanelCollapsed missing");
+        String collapseSection = appJs.substring(
+                collapseIdx, appJs.indexOf("function switchDockTab", collapseIdx));
+        assertTrue(collapseSection.contains(".inert ="),
+                "setSidePanelCollapsed must set inert so collapsed controls cannot take focus");
+        assertTrue(mapCss.contains(".side-panel.is-collapsed"), "collapsed dock rule missing");
+        assertTrue(mapCss.contains("translateX(calc(100% + 24px))"), "collapsed dock must slide fully out");
+
+        assertTrue(appJs.contains("activeTab: 'players'"), "initial dock tab state missing");
+        assertTrue(appJs.contains("unreadChatCount: 0"), "unread chat counter state missing");
+        assertTrue(appJs.contains("chatHistoryLoaded: false"), "chat history gate state missing");
+        assertTrue(appJs.contains("state.chatHistoryLoaded = true;"), "chat history must be marked loaded after replay");
+        assertTrue(appJs.contains("function switchDockTab(tabName, { expandDock = false } = {})"),
+                "switchDockTab helper missing");
+        assertTrue(appJs.contains("getElementById('chat-unread-badge')"), "unread badge lookup missing");
+        assertTrue(appJs.contains("state.unreadChatCount > 99 ? '99+' : String(state.unreadChatCount)"),
+                "unread badge must cap the label at 99+");
+        assertTrue(appJs.contains("state.chatHistoryLoaded && state.activeTab !== 'chat' && !isHistory"),
+                "unread increments must require loaded history, a non-chat tab, and a live message");
+        assertTrue(appJs.contains("ArrowLeft") && appJs.contains("ArrowRight"),
+                "dock tabs must support ArrowLeft/ArrowRight navigation");
+        assertTrue(appJs.contains("window.innerWidth <= 900"), "dock must auto-collapse on narrow screens");
+        assertTrue(appJs.contains("setSidePanelCollapsed(true)"), "narrow-screen collapse call missing");
+        assertTrue(appJs.contains("'パネル格納'"), "expanded panel toggle label missing");
+        assertTrue(appJs.contains("'パネル開く'"), "collapsed panel toggle label missing");
+        assertTrue(appJs.contains("aria-expanded"), "panel toggle must sync aria-expanded");
+
+        int switchIdx = appJs.indexOf("function switchDockTab(tabName, { expandDock = false } = {})");
+        assertTrue(switchIdx >= 0, "switchDockTab missing for section check");
+        String switchSection = appJs.substring(switchIdx, appJs.indexOf("function setWhisperModeTarget", switchIdx));
+        assertTrue(switchSection.contains("setAttribute('aria-selected', String(isActive))"),
+                "switchDockTab must sync aria-selected");
+        assertTrue(switchSection.contains("paneEl.hidden = !isActive"),
+                "switchDockTab must toggle pane visibility via hidden");
+        assertTrue(switchSection.contains("state.unreadChatCount = 0;"),
+                "switching to chat must clear the unread counter");
+
+        int whisperIdx = appJs.indexOf("function setWhisperModeTarget(name)");
+        assertTrue(whisperIdx >= 0, "setWhisperModeTarget missing for section check");
+        String whisperSection = appJs.substring(whisperIdx, appJs.indexOf("function renderWhisperTargetList", whisperIdx));
+        assertTrue(whisperSection.contains("switchDockTab('chat', { expandDock: true })"),
+                "whisper shortcuts must expand the dock and switch to the chat tab");
+
+        int emojiGridIdx = appJs.indexOf("function renderEmojiGrid");
+        assertTrue(emojiGridIdx >= 0, "renderEmojiGrid missing for lazy-loading check");
+        String emojiGridSection = appJs.substring(emojiGridIdx, appJs.indexOf("async function loadEmojis()", emojiGridIdx));
+        assertTrue(emojiGridSection.contains("img.loading = 'lazy';"),
+                "renderEmojiGrid must set img.loading = 'lazy'; so the picker only fetches visible emoji tiles");
+        assertTrue(emojiGridSection.contains("img.decoding = 'async';"),
+                "renderEmojiGrid must set img.decoding = 'async'; for picker emoji tiles");
+        assertTrue(emojiGridSection.indexOf("img.loading = 'lazy';") < emojiGridSection.indexOf("img.src ="),
+                "renderEmojiGrid must set img.loading = 'lazy'; before img.src");
+
+        for (String content : List.of(loginHtml, loginCss, indexHtml, mapCss, appJs)) {
+            for (Pattern bad : FORBIDDEN_XSS_CSP_PATTERNS) {
+                assertFalse(bad.matcher(content).find(), "Forbidden XSS/CSP pattern in MC UI v2 bundle: " + bad.pattern());
+            }
+            for (Pattern cdn : FORBIDDEN_CDN_PATTERNS) {
+                assertFalse(cdn.matcher(content).find(), "Forbidden CDN pattern in MC UI v2 bundle: " + cdn.pattern());
+            }
+        }
+    }
+
+    @Test
+    void selfHostedIbmPlexFontsAreBundledAndWiredWithoutCdn() throws IOException {
+        String fontsCss = readResourceText("/web/assets/fonts.css");
+        assertFalse(fontsCss.contains("http://"), "fonts.css must not reference http://");
+        assertFalse(fontsCss.contains("https://"), "fonts.css must not reference https://");
+        assertFalse(fontsCss.contains("@import"), "fonts.css must not use @import");
+
+        // Each family/weight pair must be declared by an @font-face block.
+        String[][] expectedFaces = {
+                {"IBM Plex Sans JP", "400"},
+                {"IBM Plex Sans JP", "600"},
+                {"IBM Plex Sans JP", "700"},
+                {"IBM Plex Mono", "400"},
+                {"IBM Plex Mono", "500"}
+        };
+        String[] fontFaceBlocks = fontsCss.split("@font-face");
+        for (String[] familyWeight : expectedFaces) {
+            boolean found = false;
+            for (String block : fontFaceBlocks) {
+                if (block.contains(familyWeight[0])
+                        && block.contains("font-weight: " + familyWeight[1])) {
+                    found = true;
+                    break;
+                }
+            }
+            assertTrue(found, "fonts.css must declare @font-face for "
+                    + familyWeight[0] + " weight " + familyWeight[1]);
+        }
+
+        List<String> fontFiles = List.of(
+                "ibm-plex-sans-jp-japanese-400-normal.woff2",
+                "ibm-plex-sans-jp-japanese-600-normal.woff2",
+                "ibm-plex-sans-jp-japanese-700-normal.woff2",
+                "ibm-plex-sans-jp-latin-400-normal.woff2",
+                "ibm-plex-sans-jp-latin-600-normal.woff2",
+                "ibm-plex-sans-jp-latin-700-normal.woff2",
+                "ibm-plex-mono-latin-400-normal.woff2",
+                "ibm-plex-mono-latin-500-normal.woff2");
+        for (String file : fontFiles) {
+            assertTrue(fontsCss.contains("/map/assets/fonts/" + file),
+                    "fonts.css must reference /map/assets/fonts/" + file);
+            byte[] bytes = readResourceBytes("/web/assets/fonts/" + file);
+            assertTrue(bytes.length > 0, "empty font file: " + file);
+            assertTrue(bytes.length >= 4
+                            && bytes[0] == 0x77 && bytes[1] == 0x4F && bytes[2] == 0x46 && bytes[3] == 0x32,
+                    "font file must start with WOFF2 magic wOF2: " + file);
+        }
+
+        String loginHtml = readResourceText("/web/login.html");
+        int loginFontsIdx = loginHtml.indexOf("/map/assets/fonts.css");
+        assertTrue(loginFontsIdx >= 0, "login.html must link fonts.css");
+        assertTrue(loginFontsIdx < loginHtml.indexOf("/map/assets/login.css"),
+                "login.html must link fonts.css before login.css");
+
+        String indexHtml = readResourceText("/web/index.html");
+        int indexFontsIdx = indexHtml.indexOf("/map/assets/fonts.css");
+        assertTrue(indexFontsIdx >= 0, "index.html must link fonts.css");
+        assertTrue(indexFontsIdx < indexHtml.indexOf("/map/assets/map.css"),
+                "index.html must link fonts.css before map.css");
+
+        String loginCss = readResourceText("/web/assets/login.css");
+        assertTrue(loginCss.contains("--font-sans:"), "login.css must define --font-sans");
+        assertTrue(loginCss.contains("\"IBM Plex Sans JP\""),
+                "login.css --font-sans must lead with IBM Plex Sans JP");
+
+        String mapCss = readResourceText("/web/assets/map.css");
+        assertTrue(mapCss.contains("--font-sans:"), "map.css must define --font-sans");
+        assertTrue(mapCss.contains("\"IBM Plex Sans JP\""),
+                "map.css --font-sans must lead with IBM Plex Sans JP");
+        assertTrue(mapCss.contains("--font-mono:"), "map.css must define --font-mono");
+        assertTrue(mapCss.contains("\"IBM Plex Mono\""),
+                "map.css --font-mono must lead with IBM Plex Mono");
+        assertTrue(mapCss.contains("font-family: var(--font-mono);"),
+                "map.css must apply var(--font-mono) to HUD/badge/coordinate elements");
     }
 
     private static void assertQuadEquals(GreedySectionMesher.Quad expected, JsonNode actual) {

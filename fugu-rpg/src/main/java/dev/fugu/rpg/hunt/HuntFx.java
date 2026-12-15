@@ -66,6 +66,8 @@ public final class HuntFx {
             new Particle.DustOptions(Color.fromRGB(70, 255, 140), 2.0f);
     private static final Particle.DustOptions ABYSS =
             new Particle.DustOptions(Color.fromRGB(190, 65, 255), 2.1f);
+    private static final Particle.DustOptions EMBER_DARK =
+            new Particle.DustOptions(Color.fromRGB(196, 52, 18), 1.6f);
 
     private static final Color FLASH_WHITE = Color.fromRGB(255, 245, 220);
     private static final Color FLASH_CYAN = Color.fromRGB(120, 230, 255);
@@ -363,6 +365,76 @@ public final class HuntFx {
         burst(high, Particle.SCULK_SOUL, 24, 1.4, 0.6, 1.4, 0.02, null);
         burst(ground, Particle.SOUL, 20, 1.4, 0.18, 1.4, 0.01, null);
         ring(ground, 4.0, RAGE, 36);
+    }
+
+    // ------------------------------------------------------------------ Ashvald dark-fantasy FX (no vanilla confetti)
+    // Dedicated to Ashvald only; the shared overture/presence/cagePulse above stay untouched for
+    // the other four bosses. Particles hug the ground or sit high so they never blind the camera
+    // or fight the Companion 3D renderer (molten glow / slash arcs / ash space).
+
+    public static void ashvaldOverture(Location arena) {
+        World world = world(arena);
+        if (world == null) {
+            return;
+        }
+        double gy = HuntGroundAoE.resolveGroundY(arena);
+        Location ground = new Location(world, arena.getX(), gy + 0.30d, arena.getZ());
+        playSound(world, ground, () -> Sound.ENTITY_WITHER_AMBIENT, 2.2f, 0.45f);
+        playSound(world, ground, () -> Sound.ENTITY_WARDEN_EMERGE, 2.0f, 0.55f);
+        playSound(world, ground, () -> Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 2.0f, 0.6f);
+    }
+
+    public static void ashvaldPresence(LivingEntity boss) {
+        Location base = boss.getLocation();
+        World world = world(base);
+        if (world == null) {
+            return;
+        }
+        double gy = HuntGroundAoE.resolveGroundY(base);
+        Location ground = new Location(world, base.getX(), gy + 0.25d, base.getZ());
+        playSound(world, ground, () -> Sound.ENTITY_WARDEN_EMERGE, 1.8f, 0.55f);
+    }
+
+    public static void ashvaldCagePulse(Location arena, double radius, double height) {
+        World world = world(arena);
+        if (world == null) {
+            return;
+        }
+    }
+
+    public static void ashvaldSlashImpact(
+            JavaPlugin plugin, Location origin, Vector dir, double range, double halfAngleDeg, boolean molten) {
+        World world = world(origin);
+        if (world == null || dir == null) {
+            return;
+        }
+        double gy = HuntGroundAoE.resolveGroundY(origin);
+        Location ground = new Location(world, origin.getX(), gy + 0.25d, origin.getZ());
+        playSound(world, ground, () -> Sound.ENTITY_PLAYER_ATTACK_SWEEP, 2.0f, 0.5f);
+        playSound(world, ground, () -> Sound.ENTITY_IRON_GOLEM_ATTACK, 1.7f, 0.55f);
+    }
+
+    public static void ashvaldFissureImpact(JavaPlugin plugin, Location origin, Vector dir, double length) {
+        World world = world(origin);
+        if (world == null || dir == null) {
+            return;
+        }
+        double gy = HuntGroundAoE.resolveGroundY(origin);
+        Location anchor = new Location(world, origin.getX(), gy + 0.30d, origin.getZ());
+        playSound(world, anchor, () -> Sound.BLOCK_BASALT_BREAK, 2.0f, 0.65f);
+        playSound(world, anchor, () -> Sound.ENTITY_GENERIC_EXPLODE, 1.8f, 0.65f);
+    }
+
+    public static void ashvaldShockwaveImpact(
+            JavaPlugin plugin, Location origin, double radius, boolean molten) {
+        World world = world(origin);
+        if (world == null) {
+            return;
+        }
+        double gy = HuntGroundAoE.resolveGroundY(origin);
+        Location ground = new Location(world, origin.getX(), gy + 0.25d, origin.getZ());
+        playSound(world, ground, () -> Sound.ENTITY_GENERIC_EXPLODE, 1.9f, 0.55f);
+        playSound(world, ground, () -> Sound.ITEM_MACE_SMASH_GROUND, 1.7f, 0.5f);
     }
 
     public static void addPop(Location at) {

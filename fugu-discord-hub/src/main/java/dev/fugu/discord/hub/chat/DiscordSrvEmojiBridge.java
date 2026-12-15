@@ -1,5 +1,6 @@
 package dev.fugu.discord.hub.chat;
 
+import dev.fugu.api.map.MapChatBridgeSpi;
 import dev.fugu.discord.hub.summary.SummarySources;
 import github.scarsz.discordsrv.api.ListenerPriority;
 import github.scarsz.discordsrv.api.Subscribe;
@@ -13,6 +14,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -28,6 +31,8 @@ import org.bukkit.entity.Player;
  */
 public final class DiscordSrvEmojiBridge {
     private static final int MAX_SEEN_MESSAGE_IDS = 256;
+    private static final long PENDING_ECHO_TTL_MS = 15_000L;
+    private static final int MAX_PENDING_ECHOES = 256;
     private static final String EMOJI_CHAR_CLASS =
             "[\\x{1F000}-\\x{1FAFF}"
                     + "\\u00A9\\u00AE\\u203C\\u2049\\u2122\\u2139"
@@ -60,6 +65,7 @@ public final class DiscordSrvEmojiBridge {
     private final Function<UUID, Set<String>> mcToRoles;
     private final Predicate<UUID> isLinked;
     private final Consumer<UUID> onDiscordSound;
+    private volatile Consumer<MapChatBridgeSpi.ChatRelayEvent> mapChatNotifier = event -> {};
     private final BooleanSupplier forceExplicitOutboundTags;
     private final Map<String, Boolean> seenMessageIds =
             new LinkedHashMap<>(64, 0.75f, true) {
@@ -68,6 +74,12 @@ public final class DiscordSrvEmojiBridge {
                     return size() > MAX_SEEN_MESSAGE_IDS;
                 }
             };
+    private record PendingEcho(String fingerprint, long expiresAtMs, long sequence) {}
+
+    // Keyed by per-send token so identical contents sent back-to-back each keep their own entry.
+    private final ConcurrentHashMap<String, PendingEcho> pendingOutboundEchoes =
+            new ConcurrentHashMap<>();
+    private final AtomicLong pendingEchoSequence = new AtomicLong();
     private Object api;
     private Object listener;
 
@@ -223,6 +235,11 @@ public final class DiscordSrvEmojiBridge {
         return body;
     }
 
+    /** Wires confirmed Discord chat to the map web-chat relay (no-op by default). */
+    public void setMapChatNotifier(Consumer<MapChatBridgeSpi.ChatRelayEvent> mapChatNotifier) {
+        this.mapChatNotifier = mapChatNotifier == null ? event -> {} : mapChatNotifier;
+    }
+
     boolean recordDiscordToGame(
             String messageId,
             String raw,
@@ -231,6 +248,11 @@ public final class DiscordSrvEmojiBridge {
             String authorId,
             String channelId) {
         if (!markMessageSeen(messageId)) {
+            return false;
+        }
+        if (consumePendingOutboundEcho(channelId, raw, System.currentTimeMillis())) {
+            // Echo of our own outbound (web-originated) message that arrived before the JDA
+            // success callback could register its message ID. Suppress it exactly once.
             return false;
         }
         if (bot || !PublicChat.keep(raw)) {
@@ -248,10 +270,35 @@ public final class DiscordSrvEmojiBridge {
                         ? null
                         : discordToMc.apply(authorId).orElse(null);
         onDiscordSound.accept(linkedMcUuid);
+        notifyMapChat(linkedMcUuid, safeAuthor, raw);
         return true;
     }
 
-    private boolean markMessageSeen(String messageId) {
+    private void notifyMapChat(UUID linkedMcUuid, String safeAuthor, String raw) {
+        try {
+            String web = DiscordHubMapChatBridge.discordToWebMessage(raw, catalog);
+            if (web.isEmpty()) {
+                return;
+            }
+            mapChatNotifier.accept(
+                    new MapChatBridgeSpi.ChatRelayEvent(
+                            MapChatBridgeSpi.SOURCE_DISCORD,
+                            linkedMcUuid,
+                            DiscordHubMapChatBridge.sanitizeSenderName(safeAuthor),
+                            web,
+                            System.currentTimeMillis()));
+        } catch (RuntimeException ignored) {
+            // Web relay must never break the Discord-to-game bridge.
+        }
+    }
+
+    /**
+     * Registers a Discord message ID as already seen so its echo back through DiscordSRV is
+     * deduplicated (used for web-originated messages posted by the map chat bridge).
+     *
+     * @return {@code true} when the ID was newly recorded (or blank), {@code false} on duplicate
+     */
+    public boolean markMessageSeen(String messageId) {
         if (messageId == null || messageId.isBlank()) {
             return true;
         }
@@ -262,6 +309,127 @@ public final class DiscordSrvEmojiBridge {
             seenMessageIds.put(messageId, Boolean.TRUE);
             return true;
         }
+    }
+
+    /**
+     * Pre-registers an outbound message fingerprint before it is queued to Discord, so the
+     * DiscordSRV echo is suppressed even when it arrives before the send-success callback has
+     * registered the Discord message ID via {@link #markMessageSeen(String)}.
+     *
+     * <p>Every send gets its own token, so back-to-back sends of identical content never
+     * overwrite each other: cancelling or clearing one send leaves the others intact. The
+     * caller should {@link #clearPendingOutboundEcho(String) clear} the returned token once the
+     * send settles (success callback, after ID registration, or failure) and rely on {@link
+     * #consumePendingOutboundEcho} only while the echo is still in flight.
+     *
+     * @return the per-send token, or {@code null} when nothing was registered
+     */
+    public String registerPendingOutboundEcho(String channelId, String content) {
+        if (content == null || content.isEmpty()) {
+            return null;
+        }
+        long now = System.currentTimeMillis();
+        prunePendingOutboundEchoes(now);
+        while (pendingOutboundEchoes.size() >= MAX_PENDING_ECHOES) {
+            String eldestToken = null;
+            long eldestSequence = Long.MAX_VALUE;
+            for (Map.Entry<String, PendingEcho> entry : pendingOutboundEchoes.entrySet()) {
+                long sequence = entry.getValue().sequence();
+                if (sequence < eldestSequence) {
+                    eldestSequence = sequence;
+                    eldestToken = entry.getKey();
+                }
+            }
+            if (eldestToken == null) {
+                break;
+            }
+            pendingOutboundEchoes.remove(eldestToken);
+        }
+        String token = UUID.randomUUID().toString();
+        pendingOutboundEchoes.put(
+                token,
+                new PendingEcho(
+                        echoFingerprint(channelId, content),
+                        now + PENDING_ECHO_TTL_MS,
+                        pendingEchoSequence.incrementAndGet()));
+        return token;
+    }
+
+    /**
+     * Cancels the oldest pending echo for this fingerprint (e.g. after a send failure). Removes
+     * at most one token, so a second in-flight send of the same content keeps its fingerprint.
+     */
+    public void cancelPendingOutboundEcho(String channelId, String content) {
+        if (content == null || content.isEmpty()) {
+            return;
+        }
+        removeOldestPendingEcho(echoFingerprint(channelId, content));
+    }
+
+    /**
+     * Removes exactly the pending echo registered for {@code token} (send settled: success
+     * callback after message-ID registration, or failure). No-op for unknown/blank tokens.
+     */
+    public void clearPendingOutboundEcho(String token) {
+        if (token == null || token.isEmpty()) {
+            return;
+        }
+        pendingOutboundEchoes.remove(token);
+    }
+
+    boolean consumePendingOutboundEcho(String channelId, String content, long nowMs) {
+        if (content == null || content.isEmpty()) {
+            return false;
+        }
+        String fingerprint = echoFingerprint(channelId, content);
+        while (true) {
+            Map.Entry<String, PendingEcho> oldest = oldestPendingEcho(fingerprint);
+            if (oldest == null) {
+                return false;
+            }
+            if (!pendingOutboundEchoes.remove(oldest.getKey(), oldest.getValue())) {
+                continue;
+            }
+            if (nowMs <= oldest.getValue().expiresAtMs()) {
+                return true;
+            }
+            // Expired head dropped; check the next token for this fingerprint.
+        }
+    }
+
+    private Map.Entry<String, PendingEcho> oldestPendingEcho(String fingerprint) {
+        Map.Entry<String, PendingEcho> oldest = null;
+        for (Map.Entry<String, PendingEcho> entry : pendingOutboundEchoes.entrySet()) {
+            PendingEcho pending = entry.getValue();
+            if (!pending.fingerprint().equals(fingerprint)) {
+                continue;
+            }
+            if (oldest == null || pending.sequence() < oldest.getValue().sequence()) {
+                oldest = entry;
+            }
+        }
+        return oldest;
+    }
+
+    private void removeOldestPendingEcho(String fingerprint) {
+        Map.Entry<String, PendingEcho> oldest = oldestPendingEcho(fingerprint);
+        if (oldest != null) {
+            pendingOutboundEchoes.remove(oldest.getKey(), oldest.getValue());
+        }
+    }
+
+    private void prunePendingOutboundEchoes(long nowMs) {
+        pendingOutboundEchoes
+                .entrySet()
+                .removeIf(entry -> nowMs > entry.getValue().expiresAtMs());
+    }
+
+    private static String echoFingerprint(String channelId, String content) {
+        return (channelId == null ? "" : channelId) + "\n" + content;
+    }
+
+    int pendingOutboundEchoCount() {
+        return pendingOutboundEchoes.size();
     }
 
     private static Set<String> safeRoles(Function<UUID, Set<String>> lookup, UUID uuid) {
@@ -528,9 +696,10 @@ public final class DiscordSrvEmojiBridge {
             }
             String messageId = "";
             String raw = "";
-            boolean bot = false;
+            boolean bot = true;
             String author = "discord";
             String authorId = "";
+            boolean authorResolved = false;
             try {
                 if (event.getMessage() != null) {
                     if (event.getMessage().getId() != null) {
@@ -540,18 +709,24 @@ public final class DiscordSrvEmojiBridge {
                         raw = event.getMessage().getContentRaw();
                     }
                 }
-                if (event.getAuthor() != null) {
-                    bot = event.getAuthor().isBot();
-                    if (event.getAuthor().getName() != null
-                            && !event.getAuthor().getName().isBlank()) {
-                        author = event.getAuthor().getName();
+                var discordAuthor = event.getAuthor();
+                if (discordAuthor != null) {
+                    bot = discordAuthor.isBot();
+                    if (discordAuthor.getName() != null
+                            && !discordAuthor.getName().isBlank()) {
+                        author = discordAuthor.getName();
                     }
-                    if (event.getAuthor().getId() != null) {
-                        authorId = event.getAuthor().getId();
+                    if (discordAuthor.getId() != null) {
+                        authorId = discordAuthor.getId();
                     }
+                    authorResolved = true;
                 }
             } catch (RuntimeException ex) {
                 bridge.logger.fine("emoji discord read failed");
+            }
+            if (!authorResolved) {
+                // Fail closed: never rewrite or relay a message whose author is unverified.
+                return;
             }
             if (bridge.emojiEnabled.getAsBoolean()) {
                 var mcMessage = event.getMinecraftMessage();

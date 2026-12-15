@@ -25,7 +25,9 @@ public final class CombatHudLayout {
         RAID_HUD("raidHud", "レイドHUD", 1.00f, 1.00f, 1.00f, 0.00f),
         RAID_BANNER("raidBanner", "レイドボス", 1.00f, 1.00f, 0.50f, 0.09f),
         PET_HUD("petHud", "ペットHUD", 1.00f, 1.00f, 0.004f, 0.014f),
-        TARGET_BAR("targetBar", "ターゲットHP", 1.00f, 0.92f, 0.50f, 0.075f);
+        TARGET_BAR("targetBar", "ターゲットHP", 1.00f, 0.92f, 0.50f, 0.075f),
+        MINIMAP_HUD("minimapHud", "ミニマップ", 1.00f, 0.95f, 0.992f, 0.014f),
+        MAP_NAV_HUD("mapNavHud", "マップ案内", 1.00f, 0.95f, 0.50f, 0.015f);
 
         private final String key;
         private final String displayName;

@@ -39,8 +39,38 @@ casino-jackpot-contrib-bps: 1000
 enchant-max-level: 2048
 level-band-main-weight: 90
 level-band-upside-weight: 10
-pity-threshold: 90
+pity-threshold: 50
 reel-gui-enabled: true
+
+# B-248 drop pity (5 routes). CHEST stays OFF until independent natural-chest provenance is
+# proven in the effective server configuration; cast-net pity stays OFF unless JobSkillCastNet
+# wiring is approved/enabled. Thresholds are the inclusive firing counts.
+drop-pity:
+  enabled: true
+  chest:
+    enabled: false
+    threshold: 10
+    # 空リスト = deny-all。fugu_raid*/fugu_hunt* は常時拒否。
+    allowed-worlds:
+      - world
+      - world_nether
+      - world_the_end
+  silk:
+    enabled: true
+    threshold: 10
+  fishing:
+    enabled: true
+    cast-net-enabled: true
+  crazy-mob:
+    enabled: true
+    threshold: 10
+  slot:
+    enabled: true
+    threshold: 35
+
+# B-248: Core-mail delivery entries are abolished in ledger mode. true = startup Fail-Closed.
+delivery:
+  core-mail-transfer-enabled: false
 
 # 再抽選: 土レア基準（minor）×レア倍率。全部=3種合計。開封あたり1回
 reroll-enabled: true
