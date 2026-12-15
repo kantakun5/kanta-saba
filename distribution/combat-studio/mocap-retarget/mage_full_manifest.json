@@ -1,0 +1,947 @@
+{
+  "batch": "B-249f",
+  "purpose": "Mage main 16-clip Mixamo retarget manifest (B-249f Wave 1). Extends the B-249a/B-249b/B-249c/B-249d/B-249e deterministic Blender 4.5.17 LTS CLI pipeline with STAFF handling (viewer3d.js buildVoxelArcaneStaff: +Z shaft (centre z=+0.25, base -0.38, collar +0.72) with +-X/+-Y symmetric cradle prongs (+-0.09 at z=0.88) around a 0.14 crystal orb at z=0.98, tip z=1.08, no single cutting edge) and one_hand_cast / one_hand_buff profiles (inherited from B-249e, sharing the scythe_cast / scythe_buff action-score gates). For STAFF clips the edge dot is telemetry only (isStaff/edgeDotExempt recorded in metrics; is_axe remains (AXE, SCYTHE) only) and the two-hand grip/blade-line gates are exempt via the one_hand_* profiles (left hand is grimoire/balance hand); tip-speed, wrist-Z, tip-world-Z, blade-forearm, grounding, pure-hinge and SLERP gates stay strict on swing-family clips. Magic-casting hitbox skills (basics/heavy/heavy_combo/fireball/arcane_orb/chain_lightning/frost_nova/gravity) use one_hand_cast (action-score peak inside hitbox windows); dash/plunge/ult/ult_evolved use one_hand_dash/one_hand_jump_slam/one_hand_ult_combo; the two non-hitbox utilities (blink/sanctuary) use one_hand_buff with explicit actionWindow. Detached leftWeapon grimoire keyframes (backup space=\"root\" pos, 15/16 clips) are preserved verbatim on the dst frame axis (preserveLeftWeaponDetached=true, spec-gated: backup pos/space sampled at the dst frame, exact keys verbatim so F0/final match the backup, uniform-space segments linear; frost_nova backup is attached, no-op) so the runtime detached-weapon coverage (26 clips >= 20) and the authored floating-grimoire orbit survive; weapon-bone detached keyframes in 4 backups are superseded by the hand-attached mocap staff as in every prior retarget. Every candidate FBX in the local 34-file set was probe-measured in Blender (right/left hand speed profiles, grip distance, foot lift, hip drift, torso pitch); windows and exact warp anchors below place tip-speed (swing) or action-score (cast/buff) peaks inside each clip's existing hitbox windows (or manifest actionWindow for blink/sanctuary), valleys between multi-stage windows, and follow-throughs on calm settles. Non-keyframe metadata is sourced from the immutable B-249f pre-mocap backup (20261215-pre-mocap/client). Identities finalized to match the measured final metrics after tuning.",
+  "fbxVarietyInspection": "Probe summary of the 34 local FBXs (all 30fps; full candidate set measured in Blender for B-249f: right/left hand speed profiles, grip distance, foot lift, hip drift, torso pitch), aligned 1:1 with the final adopted composition in the clips below. Adopted (10 unique sources): Standing_Melee_Attack_Downward anatomical (mage_basic_1 cast src13-33, RH peak src26 8.0m/s grip 0.69-1.34m), Great_Sword_Slash_5 (mage_basic_2 cast unmirrored src6-25 peak src18 7.7m/s; mage_dash_attack TRUE-spatial-mirrored one_hand_dash same source distinct warp; mage_blink one_hand_buff mirrored third warp peak src18), Great_Sword_Slash_2 (mage_heavy cast swing 2 src28-50 apex src35 peak src44; mage_heavy_combo cast same segment on a slower charge warp; mage_gravity cast same segment on a third stretched warp with the src39 local action peak diluted below the src44 peak (action @30.5 in window)), Standing_Melee_Combo_Attack_Ver._2 first cut anatomical (mage_basic_3 cast src19-39 peak src29 8.8m/s), Great_Sword_Jump_Attack (mage_plunge; grounded takeoff src15, apex src24-25, slam peak src32), Great_Sword_Casting burst 1 (mage_fireball cast src8-24 action peak src15), Mutant_Roaring burst 2 (mage_arcane_orb cast src42-56 action peak src47), Great_Sword_Slash_4 spin 1 (mage_chain_lightning cast src10-33 peak src23) and spins 1+2 on a long warp (mage_ult_evolved src10-62 peaks src23/src51 valley src41), Two_Hand_Sword_Combo (mage_ult src6-57 peaks src19/src40 valley src28), Roar.fbx burst 1 (mage_frost_nova cast src18-40 action peak src27) and burst 2 (mage_sanctuary buff src42-56 action peak src47). Not adopted (24): Heavy_Weapon_Swing (mage_heavy_combo trial src68-88: kneecap front 0.096-0.101m / combined 0.101m < gates at the src82-88 tail frames despite thigh/shin boosts; bodyRz 42.9deg needed the 45deg override; superseded by Slash_2), Standing_Melee_Attack_360_Low (mage_gravity trial: wristZ -0.0444m on a pure-mocap spin pose (identical under leadIn 22/16) and spin-averaged tip-world-Z mean -0.58m; superseded by Slash_2), Great_Sword_Slide_Attack (mage_blink trial: twin hand peaks src34/src45 put the action peak @19.5 outside actionWindow [10,18]; superseded by mirrored Slash_5), Standing_Melee_Attack_Horizontal (true one-hand source, RH peak src29 9.9m/s grip 0.83-1.41m; probe-measured candidate not assigned - cross-body zone rejected in the B-249e priest trial on wristZ/weapon-step gates), Standing_Melee_Attack_360_High (limb euler step / SLERP / wristZ / settle rejections in B-249c/B-249e trials), Standing_Melee_Combo_Attack_Ver._1 (two-hand closed grip, hip drift), Great_Sword_Slash plain (blade-up-forearm 0.40 on the B-249e priest_purify trial), Great_Sword_Slash_3 (deep-crouch low sweep hips 0.47-0.60m, RH peaks <=3.1m/s), Great_Sword_Casting burst 2 (torso pitch probe max 73.6deg; rejected in B-249d on the bodyRx gate), Great_Sword_Power_Up (near-static, hand peaks <=1.3m/s), Great_Sword_Impact_2 (near-static flinch, peak 1.0m/s), Great_Sword_High_Spin_Attack (rejected in B-249b on step/knee/settle gates), all Idle/Walk/Run sources including Warrior_Idle and Great_Sword_Idle/_2/_3/_4/_5/Walk/Walk_2/Run (hand peaks <2m/s), Kneeling_Down/Kneeling_Idle (folded kneeling legs) and Two_Handed_Sword_Death(_2) (fall-to-ground poses).",
+  "characters": {
+    "nativeFps": 30,
+    "fbxDir": "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b209-v3-assets\\anims",
+    "targetCharacterHeightM": 1.8
+  },
+  "clips": [
+    {
+      "clipId": "mage_basic_1",
+      "skill": "魔弾・初式",
+      "profile": "one_hand_cast",
+      "fbx": "Standing_Melee_Attack_Downward.fbx",
+      "window": [
+        13,
+        33
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 13,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 20,
+          "dstFrame": 6,
+          "exact": true
+        },
+        {
+          "srcFrame": 24,
+          "dstFrame": 10,
+          "exact": true
+        },
+        {
+          "srcFrame": 26,
+          "dstFrame": 13,
+          "exact": true
+        },
+        {
+          "srcFrame": 28,
+          "dstFrame": 19,
+          "exact": true
+        },
+        {
+          "srcFrame": 33,
+          "dstFrame": 24,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 16,
+      "guardPoseScale": 0.6,
+      "bladeAxisMode": "anatomical",
+      "mirror": false,
+      "edgeFix": false,
+      "armTol": 10,
+      "tolBoostFrames": [
+        11
+      ],
+      "recoveryMode": "quat",
+      "recBlendFrames": 10,
+      "localCapDeg": 32,
+      "thighBoostDeg": -32,
+      "thighBoostLeftDeg": -46,
+      "shinBoostDeg": 20,
+      "shinBoostRightDeg": 31,
+      "shinBoostLeftDeg": 28,
+      "recStartOffset": -4,
+      "preserveLeftWeaponDetached": true,
+      "identity": "Downward staff-thrust magic-bullet shot (anatomical) (unmirrored, one_hand_cast): Standing_Melee_Attack_Downward.fbx src13-33 warped as src13->dst0, src20->dst6, src24->dst10, src26->dst13, src28->dst19, src33->dst24. Measured output: whole-body/right-hand action peak @12.5 inside window [(10, 17)] (window action max 0.2655, windup max 0.2605, recovery max 0.2465 <= 1.5x window). STAFF symmetric cradle+orb head (buildVoxelArcaneStaff: +-X/+-Y prongs +-0.09 at z=0.88 around a 0.14 crystal orb at z=0.98, tip z=1.08, no single cutting edge): edge dot min 0.0181 and blade-tip speed ratios are telemetry only for this profile; two-hand grip/blade-line exempt via the one_hand_* profile (left hand is grimoire/balance hand). Cast/buff gates: action peak inside window, windup below the window action max, recovery action <= 1.5x the window max, plus grounding, pure-hinge joints, blade-forearm non-interference and linear-vs-SLERP deviation strict. Anatomical blade calibration (bladeAxisMode=anatomical: forearm-extension/finger axis, no grip blend) for the true one-hand source. Detached leftWeapon grimoire preserved (preserveLeftWeaponDetached=true: backup space=\"root\" pos sampled verbatim on the dst frame axis (F0/final match backup), writer rot to rest). Guard lead-in leadInFrames=16. Guard pose scaled (guardPoseScale=0.6). Overrides: guardPoseScale=0.6, bladeAxisMode=\"anatomical\", edgeFix=false, armTol=10, tolBoostFrames=[11], recoveryMode=\"quat\", recBlendFrames=10, localCapDeg=32, thighBoostDeg=-32, thighBoostLeftDeg=-46, shinBoostDeg=20, shinBoostRightDeg=31, shinBoostLeftDeg=28, recStartOffset=-4, preserveLeftWeaponDetached=true."
+    },
+    {
+      "clipId": "mage_basic_2",
+      "skill": "魔弾・弐式",
+      "profile": "one_hand_cast",
+      "fbx": "Great_Sword_Slash_5.fbx",
+      "window": [
+        6,
+        25
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 6,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 9,
+          "dstFrame": 5,
+          "exact": true
+        },
+        {
+          "srcFrame": 16,
+          "dstFrame": 11,
+          "exact": true
+        },
+        {
+          "srcFrame": 19,
+          "dstFrame": 13,
+          "exact": true
+        },
+        {
+          "srcFrame": 25,
+          "dstFrame": 20,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 10,
+      "recStartOffset": 2,
+      "armTol": 10,
+      "recStagger": false,
+      "mirror": false,
+      "shinBoostDeg": 16,
+      "shinBoostRightDeg": 20,
+      "shinBoostLeftDeg": 20,
+      "thighBoostDeg": -12,
+      "thighBoostLeftDeg": -18,
+      "edgeFix": false,
+      "weaponRxClampDeg": 0,
+      "preserveLeftWeaponDetached": true,
+      "identity": "Diagonal cut-back magic-bullet shot (unmirrored, one_hand_cast): Great_Sword_Slash_5.fbx src6-25 warped as src6->dst0, src9->dst5, src16->dst11, src19->dst13, src25->dst20. Measured output: whole-body/right-hand action peak @11.5 inside window [(10, 18)] (window action max 0.7575, windup max 0.306, recovery max 0.4974 <= 1.5x window). STAFF symmetric cradle+orb head (buildVoxelArcaneStaff: +-X/+-Y prongs +-0.09 at z=0.88 around a 0.14 crystal orb at z=0.98, tip z=1.08, no single cutting edge): edge dot min 0.6071 and blade-tip speed ratios are telemetry only for this profile; two-hand grip/blade-line exempt via the one_hand_* profile (left hand is grimoire/balance hand). Cast/buff gates: action peak inside window, windup below the window action max, recovery action <= 1.5x the window max, plus grounding, pure-hinge joints, blade-forearm non-interference and linear-vs-SLERP deviation strict. Detached leftWeapon grimoire preserved (preserveLeftWeaponDetached=true: backup space=\"root\" pos sampled verbatim on the dst frame axis (F0/final match backup), writer rot to rest). Guard lead-in leadInFrames=10. Overrides: recStartOffset=2, armTol=10, recStagger=false, shinBoostDeg=16, shinBoostRightDeg=20, shinBoostLeftDeg=20, thighBoostDeg=-12, thighBoostLeftDeg=-18, edgeFix=false, weaponRxClampDeg=0, preserveLeftWeaponDetached=true."
+    },
+    {
+      "clipId": "mage_basic_3",
+      "skill": "魔弾・三連星",
+      "profile": "one_hand_cast",
+      "fbx": "Standing_Melee_Combo_Attack_Ver._2.fbx",
+      "window": [
+        19,
+        39
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 19,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 24,
+          "dstFrame": 9,
+          "exact": true
+        },
+        {
+          "srcFrame": 29,
+          "dstFrame": 18,
+          "exact": true
+        },
+        {
+          "srcFrame": 39,
+          "dstFrame": 27,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 11,
+      "guardPoseScale": 0.6,
+      "bladeAxisMode": "anatomical",
+      "mirror": false,
+      "edgeFix": false,
+      "yawRefSrcFrame": 29,
+      "allowTurnedYawRef": true,
+      "armTol": 12,
+      "recBlendFrames": 8,
+      "tolBoostFrames": [
+        16,
+        17
+      ],
+      "localCapDeg": 64,
+      "recoveryMode": "quat",
+      "rootZBias": 0.15,
+      "preserveLeftWeaponDetached": true,
+      "identity": "Triple-star combo-cut cast (anatomical) (unmirrored, one_hand_cast): Standing_Melee_Combo_Attack_Ver._2.fbx src19-39 warped as src19->dst0, src24->dst9, src29->dst18, src39->dst27. Measured output: whole-body/right-hand action peak @18.5 inside window [(15, 23)] (window action max 0.4897, windup max 0.3889, recovery max 0.3193 <= 1.5x window). STAFF symmetric cradle+orb head (buildVoxelArcaneStaff: +-X/+-Y prongs +-0.09 at z=0.88 around a 0.14 crystal orb at z=0.98, tip z=1.08, no single cutting edge): edge dot min 0.9041 and blade-tip speed ratios are telemetry only for this profile; two-hand grip/blade-line exempt via the one_hand_* profile (left hand is grimoire/balance hand). Cast/buff gates: action peak inside window, windup below the window action max, recovery action <= 1.5x the window max, plus grounding, pure-hinge joints, blade-forearm non-interference and linear-vs-SLERP deviation strict. Anatomical blade calibration (bladeAxisMode=anatomical: forearm-extension/finger axis, no grip blend) for the true one-hand source. Detached leftWeapon grimoire preserved (preserveLeftWeaponDetached=true: backup space=\"root\" pos sampled verbatim on the dst frame axis (F0/final match backup), writer rot to rest). Guard lead-in leadInFrames=11. Guard pose scaled (guardPoseScale=0.6). Overrides: guardPoseScale=0.6, bladeAxisMode=\"anatomical\", edgeFix=false, yawRefSrcFrame=29, allowTurnedYawRef=true, armTol=12, recBlendFrames=8, tolBoostFrames=[16, 17], localCapDeg=64, recoveryMode=\"quat\", rootZBias=0.15, preserveLeftWeaponDetached=true."
+    },
+    {
+      "clipId": "mage_heavy",
+      "skill": "アルカナ貫通波",
+      "profile": "one_hand_cast",
+      "fbx": "Great_Sword_Slash_2.fbx",
+      "window": [
+        28,
+        50
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 28,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 32,
+          "dstFrame": 9,
+          "exact": true
+        },
+        {
+          "srcFrame": 35,
+          "dstFrame": 14,
+          "exact": true
+        },
+        {
+          "srcFrame": 44,
+          "dstFrame": 21,
+          "exact": true
+        },
+        {
+          "srcFrame": 45,
+          "dstFrame": 24,
+          "exact": true
+        },
+        {
+          "srcFrame": 50,
+          "dstFrame": 30,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 16,
+      "guardPoseScale": 0.6,
+      "mirror": false,
+      "edgeFix": false,
+      "recStartOffset": 2,
+      "weaponRxClampDeg": 10,
+      "shinBoostDeg": 6,
+      "shinBoostRightDeg": 21,
+      "shinBoostLeftDeg": 7,
+      "thighBoostDeg": -12.5,
+      "thighBoostLeftDeg": -22,
+      "tipZMeanMin": 0.0,
+      "preserveLeftWeaponDetached": true,
+      "identity": "Heavy piercing-wave slash cast (unmirrored, one_hand_cast): Great_Sword_Slash_2.fbx src28-50 warped as src28->dst0, src32->dst9, src35->dst14, src44->dst21, src45->dst24, src50->dst30. Measured output: whole-body/right-hand action peak @18.5 inside window [(17, 25)] (window action max 0.2939, windup max 0.2912, recovery max 0.4327 <= 1.5x window). STAFF symmetric cradle+orb head (buildVoxelArcaneStaff: +-X/+-Y prongs +-0.09 at z=0.88 around a 0.14 crystal orb at z=0.98, tip z=1.08, no single cutting edge): edge dot min 0.8581 and blade-tip speed ratios are telemetry only for this profile; two-hand grip/blade-line exempt via the one_hand_* profile (left hand is grimoire/balance hand). Cast/buff gates: action peak inside window, windup below the window action max, recovery action <= 1.5x the window max, plus grounding, pure-hinge joints, blade-forearm non-interference and linear-vs-SLERP deviation strict. Detached leftWeapon grimoire preserved (preserveLeftWeaponDetached=true: backup space=\"root\" pos sampled verbatim on the dst frame axis (F0/final match backup), writer rot to rest). Guard lead-in leadInFrames=16. Guard pose scaled (guardPoseScale=0.6). Overrides: guardPoseScale=0.6, edgeFix=false, recStartOffset=2, weaponRxClampDeg=10, shinBoostDeg=6, shinBoostRightDeg=21, shinBoostLeftDeg=7, thighBoostDeg=-12.5, thighBoostLeftDeg=-22, tipZMeanMin=0.0, preserveLeftWeaponDetached=true."
+    },
+    {
+      "clipId": "mage_heavy_combo",
+      "skill": "連携・元素収束砲",
+      "profile": "one_hand_cast",
+      "fbx": "Great_Sword_Slash_2.fbx",
+      "window": [
+        28,
+        50
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 28,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 32,
+          "dstFrame": 10,
+          "exact": true
+        },
+        {
+          "srcFrame": 35,
+          "dstFrame": 18,
+          "exact": true
+        },
+        {
+          "srcFrame": 44,
+          "dstFrame": 28,
+          "exact": true
+        },
+        {
+          "srcFrame": 45,
+          "dstFrame": 30,
+          "exact": true
+        },
+        {
+          "srcFrame": 50,
+          "dstFrame": 39,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 20,
+      "guardPoseScale": 0.6,
+      "mirror": false,
+      "edgeFix": false,
+      "recStartOffset": -2,
+      "weaponRxClampDeg": 10,
+      "shinBoostDeg": 6,
+      "shinBoostRightDeg": 21,
+      "shinBoostLeftDeg": 7,
+      "thighBoostDeg": -12.5,
+      "thighBoostLeftDeg": -22,
+      "tipZMeanMin": 0.0,
+      "recBlendFrames": 12,
+      "preserveLeftWeaponDetached": true,
+      "identity": "Elemental convergence-cannon overhead cast (unmirrored, one_hand_cast): Great_Sword_Slash_2.fbx src28-50 warped as src28->dst0, src32->dst10, src35->dst18, src44->dst28, src45->dst30, src50->dst39. Measured output: whole-body/right-hand action peak @27.5 inside window [(21, 31)] (window action max 0.229, windup max 0.1729, recovery max 0.3387 <= 1.5x window). STAFF symmetric cradle+orb head (buildVoxelArcaneStaff: +-X/+-Y prongs +-0.09 at z=0.88 around a 0.14 crystal orb at z=0.98, tip z=1.08, no single cutting edge): edge dot min -0.8367 and blade-tip speed ratios are telemetry only for this profile; two-hand grip/blade-line exempt via the one_hand_* profile (left hand is grimoire/balance hand). Cast/buff gates: action peak inside window, windup below the window action max, recovery action <= 1.5x the window max, plus grounding, pure-hinge joints, blade-forearm non-interference and linear-vs-SLERP deviation strict. Detached leftWeapon grimoire preserved (preserveLeftWeaponDetached=true: backup space=\"root\" pos sampled verbatim on the dst frame axis (F0/final match backup), writer rot to rest). Guard lead-in leadInFrames=20. Guard pose scaled (guardPoseScale=0.6). Overrides: guardPoseScale=0.6, edgeFix=false, recStartOffset=-2, weaponRxClampDeg=10, shinBoostDeg=6, shinBoostRightDeg=21, shinBoostLeftDeg=7, thighBoostDeg=-12.5, thighBoostLeftDeg=-22, tipZMeanMin=0.0, recBlendFrames=12, preserveLeftWeaponDetached=true."
+    },
+    {
+      "clipId": "mage_dash_attack",
+      "skill": "位相閃光スウィープ",
+      "profile": "one_hand_dash",
+      "fbx": "Great_Sword_Slash_5.fbx",
+      "window": [
+        6,
+        25
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 6,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 9,
+          "dstFrame": 8,
+          "exact": true
+        },
+        {
+          "srcFrame": 18,
+          "dstFrame": 16,
+          "exact": true
+        },
+        {
+          "srcFrame": 25,
+          "dstFrame": 23,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 11,
+      "mirror": true,
+      "edgeFix": false,
+      "tipZMeanMin": -0.15,
+      "shinBoostDeg": 24,
+      "shinBoostRightDeg": 20,
+      "shinBoostLeftDeg": 20,
+      "thighBoostDeg": -12,
+      "thighBoostLeftDeg": -18,
+      "weaponRxClampDeg": 0,
+      "recStagger": false,
+      "preserveLeftWeaponDetached": true,
+      "identity": "Phase-sweep drive-by slash (TRUE spatial mirror, one_hand_dash): Great_Sword_Slash_5.fbx src6-25 warped as src6->dst0, src9->dst8, src18->dst16, src25->dst23. Measured output: global tip-speed peak @15.5 inside the hitbox window(s) (per-hitbox tip-speed half-frame peaks [0.6328]); windup ratio 0.6156 (gate <=0.78), recovery settle ratio 0.6088 (gate <=0.68), edge dot min 0.7525 (telemetry only for STAFF: symmetric cradle+orb head, no single cutting edge). STAFF one-hand gates: two-hand grip/blade-line exempt (telemetry only, left hand is grimoire/balance hand); tip-speed windup/settle, wrist-Z, tip-world-Z, blade-forearm and grounding gates strict. Dash root cap rootPosCap=0.85m (profile default) strictly verified (rootPosHorizRadialMax=0.3257m). True spatial mirroring with full L/R label swap (mirror=true). Detached leftWeapon grimoire preserved (preserveLeftWeaponDetached=true: backup space=\"root\" pos sampled verbatim on the dst frame axis (F0/final match backup), writer rot to rest). Guard lead-in leadInFrames=11. Overrides: edgeFix=false, tipZMeanMin=-0.15, shinBoostDeg=24, shinBoostRightDeg=20, shinBoostLeftDeg=20, thighBoostDeg=-12, thighBoostLeftDeg=-18, weaponRxClampDeg=0, recStagger=false, preserveLeftWeaponDetached=true."
+    },
+    {
+      "clipId": "mage_plunge",
+      "skill": "星墜メテオドロップ",
+      "profile": "one_hand_jump_slam",
+      "fbx": "Great_Sword_Jump_Attack.fbx",
+      "window": [
+        15,
+        40
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 15,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 19,
+          "dstFrame": 7,
+          "exact": true
+        },
+        {
+          "srcFrame": 24,
+          "dstFrame": 14,
+          "exact": true
+        },
+        {
+          "srcFrame": 25,
+          "dstFrame": 16,
+          "exact": true
+        },
+        {
+          "srcFrame": 32,
+          "dstFrame": 23,
+          "exact": true
+        },
+        {
+          "srcFrame": 36,
+          "dstFrame": 33,
+          "exact": true
+        },
+        {
+          "srcFrame": 40,
+          "dstFrame": 44,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 16,
+      "yawRefSrcFrame": 24,
+      "rootWindowFull": true,
+      "liftRampLo": 0.05,
+      "liftRampHi": 0.05,
+      "weaponRxClampDeg": 0,
+      "guardPoseScale": 0.65,
+      "overheadSlam": false,
+      "localCapDeg": 100,
+      "worldCapDeg": 85,
+      "recoveryMode": "quat",
+      "weaponWindowFull": true,
+      "armWindowFull": true,
+      "recStartOffset": -2,
+      "recBlendFrames": 12,
+      "mirror": false,
+      "edgeFix": false,
+      "preserveLeftWeaponDetached": true,
+      "identity": "Grounded-takeoff meteor plunge dive (unmirrored, one_hand_jump_slam): Great_Sword_Jump_Attack.fbx src15-40 warped as src15->dst0, src19->dst7, src24->dst14, src25->dst16, src32->dst23, src36->dst33, src40->dst44. Measured output: global tip-speed peak @21.5 inside the hitbox window(s) (per-hitbox tip-speed half-frame peaks [0.4782]); windup ratio 0.4144 (gate <=0.78), recovery settle ratio 0.4916 (gate <=0.68), edge dot min -0.3513 (telemetry only for STAFF: symmetric cradle+orb head, no single cutting edge). STAFF one-hand gates: two-hand grip/blade-line exempt (telemetry only, left hand is grimoire/balance hand); tip-speed windup/settle, wrist-Z, tip-world-Z, blade-forearm and grounding gates strict. Jump gates measured: maxFootY 0.3233m (gate >= 0.15m), pre-takeoff grounded maxAbs 0.0096m, post-landing grounded maxAbs 0.0037m, minFootY all frames -0.0037m (gate >= -0.015m). Detached leftWeapon grimoire preserved (preserveLeftWeaponDetached=true: backup space=\"root\" pos sampled verbatim on the dst frame axis (F0/final match backup), writer rot to rest). Guard lead-in leadInFrames=16. Guard pose scaled (guardPoseScale=0.65). Overrides: yawRefSrcFrame=24, rootWindowFull=true, liftRampLo=0.05, liftRampHi=0.05, weaponRxClampDeg=0, guardPoseScale=0.65, overheadSlam=false, localCapDeg=100, worldCapDeg=85, recoveryMode=\"quat\", weaponWindowFull=true, armWindowFull=true, recStartOffset=-2, recBlendFrames=12, edgeFix=false, preserveLeftWeaponDetached=true."
+    },
+    {
+      "clipId": "mage_fireball",
+      "skill": "紅蓮火球",
+      "profile": "one_hand_cast",
+      "fbx": "Great_Sword_Casting.fbx",
+      "window": [
+        8,
+        24
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 8,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 10,
+          "dstFrame": 8,
+          "exact": true
+        },
+        {
+          "srcFrame": 11,
+          "dstFrame": 16,
+          "exact": true
+        },
+        {
+          "srcFrame": 15,
+          "dstFrame": 20,
+          "exact": true
+        },
+        {
+          "srcFrame": 19,
+          "dstFrame": 25,
+          "exact": true
+        },
+        {
+          "srcFrame": 24,
+          "dstFrame": 32,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 10,
+      "recStartOffset": -4,
+      "recLinear": true,
+      "tipZMeanMin": 0.1,
+      "mirror": false,
+      "edgeFix": false,
+      "guardPoseScale": 0.6,
+      "weaponRxClampDeg": 10,
+      "shinBoostDeg": 10,
+      "shinBoostRightDeg": 10,
+      "shinBoostLeftDeg": 10,
+      "thighBoostDeg": -10,
+      "thighBoostLeftDeg": -14,
+      "recBlendFrames": 14,
+      "preserveLeftWeaponDetached": true,
+      "identity": "Casting-burst fireball surge cast (unmirrored, one_hand_cast): Great_Sword_Casting.fbx src8-24 warped as src8->dst0, src10->dst8, src11->dst16, src15->dst20, src19->dst25, src24->dst32. Measured output: whole-body/right-hand action peak @20.5 inside window [(17, 25)] (window action max 0.2616, windup max 0.1761, recovery max 0.1954 <= 1.5x window). STAFF symmetric cradle+orb head (buildVoxelArcaneStaff: +-X/+-Y prongs +-0.09 at z=0.88 around a 0.14 crystal orb at z=0.98, tip z=1.08, no single cutting edge): edge dot min 0.3382 and blade-tip speed ratios are telemetry only for this profile; two-hand grip/blade-line exempt via the one_hand_* profile (left hand is grimoire/balance hand). Cast/buff gates: action peak inside window, windup below the window action max, recovery action <= 1.5x the window max, plus grounding, pure-hinge joints, blade-forearm non-interference and linear-vs-SLERP deviation strict. Detached leftWeapon grimoire preserved (preserveLeftWeaponDetached=true: backup space=\"root\" pos sampled verbatim on the dst frame axis (F0/final match backup), writer rot to rest). Guard lead-in leadInFrames=10. Guard pose scaled (guardPoseScale=0.6). Overrides: recStartOffset=-4, recLinear=true, tipZMeanMin=0.1, edgeFix=false, guardPoseScale=0.6, weaponRxClampDeg=10, shinBoostDeg=10, shinBoostRightDeg=10, shinBoostLeftDeg=10, thighBoostDeg=-10, thighBoostLeftDeg=-14, recBlendFrames=14, preserveLeftWeaponDetached=true."
+    },
+    {
+      "clipId": "mage_arcane_orb",
+      "skill": "魔力追尾弾",
+      "profile": "one_hand_cast",
+      "fbx": "Mutant_Roaring.fbx",
+      "window": [
+        42,
+        56
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 42,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 44,
+          "dstFrame": 17,
+          "exact": true
+        },
+        {
+          "srcFrame": 47,
+          "dstFrame": 20,
+          "exact": true
+        },
+        {
+          "srcFrame": 52,
+          "dstFrame": 25,
+          "exact": true
+        },
+        {
+          "srcFrame": 56,
+          "dstFrame": 30,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 14,
+      "recStartOffset": 0,
+      "tipZMeanMin": 0.1,
+      "mirror": false,
+      "guardPoseScale": 0.6,
+      "recLinear": true,
+      "recBlendFrames": 12,
+      "edgeFix": false,
+      "preserveLeftWeaponDetached": true,
+      "identity": "Mutant-surge arcane-orb cast (unmirrored, one_hand_cast): Mutant_Roaring.fbx src42-56 warped as src42->dst0, src44->dst17, src47->dst20, src52->dst25, src56->dst30. Measured output: whole-body/right-hand action peak @19.5 inside window [(18, 28)] (window action max 0.2012, windup max 0.1632, recovery max 0.1861 <= 1.5x window). STAFF symmetric cradle+orb head (buildVoxelArcaneStaff: +-X/+-Y prongs +-0.09 at z=0.88 around a 0.14 crystal orb at z=0.98, tip z=1.08, no single cutting edge): edge dot min 0.7677 and blade-tip speed ratios are telemetry only for this profile; two-hand grip/blade-line exempt via the one_hand_* profile (left hand is grimoire/balance hand). Cast/buff gates: action peak inside window, windup below the window action max, recovery action <= 1.5x the window max, plus grounding, pure-hinge joints, blade-forearm non-interference and linear-vs-SLERP deviation strict. Detached leftWeapon grimoire preserved (preserveLeftWeaponDetached=true: backup space=\"root\" pos sampled verbatim on the dst frame axis (F0/final match backup), writer rot to rest). Guard lead-in leadInFrames=14. Guard pose scaled (guardPoseScale=0.6). Overrides: recStartOffset=0, tipZMeanMin=0.1, guardPoseScale=0.6, recLinear=true, recBlendFrames=12, edgeFix=false, preserveLeftWeaponDetached=true."
+    },
+    {
+      "clipId": "mage_chain_lightning",
+      "skill": "連鎖雷撃",
+      "profile": "one_hand_cast",
+      "fbx": "Great_Sword_Slash_4.fbx",
+      "window": [
+        10,
+        33
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 10,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 19,
+          "dstFrame": 8,
+          "exact": true
+        },
+        {
+          "srcFrame": 23,
+          "dstFrame": 17,
+          "exact": true
+        },
+        {
+          "srcFrame": 28,
+          "dstFrame": 21,
+          "exact": true
+        },
+        {
+          "srcFrame": 33,
+          "dstFrame": 27,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 9,
+      "recStartOffset": 2,
+      "rootWindowFull": true,
+      "recBlendFrames": 12,
+      "armTol": 4,
+      "bodyRxMaxAbs": 62,
+      "bodyRzMaxAbs": 58,
+      "recLinear": true,
+      "tipZMeanMin": 0.0,
+      "weaponRxClampDeg": 10,
+      "leftForearmBoostDeg": -20,
+      "shinBoostDeg": 6,
+      "shinBoostRightDeg": 21,
+      "shinBoostLeftDeg": 7,
+      "thighBoostDeg": -10,
+      "thighBoostLeftDeg": -16,
+      "mirror": false,
+      "edgeFix": false,
+      "guardPoseScale": 0.6,
+      "preserveLeftWeaponDetached": true,
+      "identity": "Barrel-spin lightning whip cast (unmirrored, one_hand_cast): Great_Sword_Slash_4.fbx src10-33 warped as src10->dst0, src19->dst8, src23->dst17, src28->dst21, src33->dst27. Measured output: whole-body/right-hand action peak @17.5 inside window [(15, 23)] (window action max 0.643, windup max 0.3091, recovery max 0.3739 <= 1.5x window). STAFF symmetric cradle+orb head (buildVoxelArcaneStaff: +-X/+-Y prongs +-0.09 at z=0.88 around a 0.14 crystal orb at z=0.98, tip z=1.08, no single cutting edge): edge dot min 0.798 and blade-tip speed ratios are telemetry only for this profile; two-hand grip/blade-line exempt via the one_hand_* profile (left hand is grimoire/balance hand). Cast/buff gates: action peak inside window, windup below the window action max, recovery action <= 1.5x the window max, plus grounding, pure-hinge joints, blade-forearm non-interference and linear-vs-SLERP deviation strict. Detached leftWeapon grimoire preserved (preserveLeftWeaponDetached=true: backup space=\"root\" pos sampled verbatim on the dst frame axis (F0/final match backup), writer rot to rest). Guard lead-in leadInFrames=9. Guard pose scaled (guardPoseScale=0.6). Overrides: recStartOffset=2, rootWindowFull=true, recBlendFrames=12, armTol=4, bodyRxMaxAbs=62, bodyRzMaxAbs=58, recLinear=true, tipZMeanMin=0.0, weaponRxClampDeg=10, leftForearmBoostDeg=-20, shinBoostDeg=6, shinBoostRightDeg=21, shinBoostLeftDeg=7, thighBoostDeg=-10, thighBoostLeftDeg=-16, edgeFix=false, guardPoseScale=0.6, preserveLeftWeaponDetached=true."
+    },
+    {
+      "clipId": "mage_frost_nova",
+      "skill": "氷結ノヴァ",
+      "profile": "one_hand_cast",
+      "fbx": "Roar.fbx",
+      "window": [
+        18,
+        40
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 18,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 20,
+          "dstFrame": 12,
+          "exact": true
+        },
+        {
+          "srcFrame": 21,
+          "dstFrame": 15,
+          "exact": true
+        },
+        {
+          "srcFrame": 27,
+          "dstFrame": 21,
+          "exact": true
+        },
+        {
+          "srcFrame": 31,
+          "dstFrame": 25,
+          "exact": true
+        },
+        {
+          "srcFrame": 34,
+          "dstFrame": 28,
+          "exact": true
+        },
+        {
+          "srcFrame": 40,
+          "dstFrame": 34,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 15,
+      "recStartOffset": 0,
+      "recLinear": true,
+      "mirror": false,
+      "guardPoseScale": 0.6,
+      "rootZBias": 0.35,
+      "recBlendFrames": 14,
+      "edgeFix": false,
+      "preserveLeftWeaponDetached": true,
+      "identity": "Roar-burst frost-nova cast (unmirrored, one_hand_cast): Roar.fbx src18-40 warped as src18->dst0, src20->dst12, src21->dst15, src27->dst21, src31->dst25, src34->dst28, src40->dst34. Measured output: whole-body/right-hand action peak @21.5 inside window [(18, 27)] (window action max 0.1698, windup max 0.1616, recovery max 0.2424 <= 1.5x window). STAFF symmetric cradle+orb head (buildVoxelArcaneStaff: +-X/+-Y prongs +-0.09 at z=0.88 around a 0.14 crystal orb at z=0.98, tip z=1.08, no single cutting edge): edge dot min 0.6819 and blade-tip speed ratios are telemetry only for this profile; two-hand grip/blade-line exempt via the one_hand_* profile (left hand is grimoire/balance hand). Cast/buff gates: action peak inside window, windup below the window action max, recovery action <= 1.5x the window max, plus grounding, pure-hinge joints, blade-forearm non-interference and linear-vs-SLERP deviation strict. LeftWeapon backup is attached (preserveLeftWeaponDetached=true, no-op). Guard lead-in leadInFrames=15. Guard pose scaled (guardPoseScale=0.6). Overrides: recStartOffset=0, recLinear=true, guardPoseScale=0.6, rootZBias=0.35, recBlendFrames=14, edgeFix=false, preserveLeftWeaponDetached=true."
+    },
+    {
+      "clipId": "mage_gravity",
+      "skill": "重力崩壊",
+      "profile": "one_hand_cast",
+      "fbx": "Great_Sword_Slash_2.fbx",
+      "window": [
+        28,
+        50
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 28,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 32,
+          "dstFrame": 10,
+          "exact": true
+        },
+        {
+          "srcFrame": 35,
+          "dstFrame": 18,
+          "exact": true
+        },
+        {
+          "srcFrame": 40,
+          "dstFrame": 27,
+          "exact": true
+        },
+        {
+          "srcFrame": 44,
+          "dstFrame": 31,
+          "exact": true
+        },
+        {
+          "srcFrame": 45,
+          "dstFrame": 33,
+          "exact": true
+        },
+        {
+          "srcFrame": 50,
+          "dstFrame": 42,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 20,
+      "guardPoseScale": 0.6,
+      "mirror": false,
+      "edgeFix": false,
+      "recStartOffset": -4,
+      "weaponRxClampDeg": 10,
+      "shinBoostDeg": 6,
+      "shinBoostRightDeg": 21,
+      "shinBoostLeftDeg": 7,
+      "thighBoostDeg": -12.5,
+      "thighBoostLeftDeg": -22,
+      "tipZMeanMin": 0.0,
+      "recBlendFrames": 14,
+      "preserveLeftWeaponDetached": true,
+      "identity": "Slow-charge overhead gravity crush cast (unmirrored, one_hand_cast): Great_Sword_Slash_2.fbx src28-50 warped as src28->dst0, src32->dst10, src35->dst18, src40->dst27, src44->dst31, src45->dst33, src50->dst42. Measured output: whole-body/right-hand action peak @30.5 inside window [(25, 35)] (window action max 0.2549, windup max 0.167, recovery max 0.3148 <= 1.5x window). STAFF symmetric cradle+orb head (buildVoxelArcaneStaff: +-X/+-Y prongs +-0.09 at z=0.88 around a 0.14 crystal orb at z=0.98, tip z=1.08, no single cutting edge): edge dot min -0.9474 and blade-tip speed ratios are telemetry only for this profile; two-hand grip/blade-line exempt via the one_hand_* profile (left hand is grimoire/balance hand). Cast/buff gates: action peak inside window, windup below the window action max, recovery action <= 1.5x the window max, plus grounding, pure-hinge joints, blade-forearm non-interference and linear-vs-SLERP deviation strict. Detached leftWeapon grimoire preserved (preserveLeftWeaponDetached=true: backup space=\"root\" pos sampled verbatim on the dst frame axis (F0/final match backup), writer rot to rest). Guard lead-in leadInFrames=20. Guard pose scaled (guardPoseScale=0.6). Overrides: guardPoseScale=0.6, edgeFix=false, recStartOffset=-4, weaponRxClampDeg=10, shinBoostDeg=6, shinBoostRightDeg=21, shinBoostLeftDeg=7, thighBoostDeg=-12.5, thighBoostLeftDeg=-22, tipZMeanMin=0.0, recBlendFrames=14, preserveLeftWeaponDetached=true."
+    },
+    {
+      "clipId": "mage_ult",
+      "skill": "星墜・メテオストーム",
+      "profile": "one_hand_ult_combo",
+      "fbx": "Two_Hand_Sword_Combo.fbx",
+      "window": [
+        6,
+        57
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 6,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 10,
+          "dstFrame": 20,
+          "exact": true
+        },
+        {
+          "srcFrame": 19,
+          "dstFrame": 36,
+          "exact": true
+        },
+        {
+          "srcFrame": 28,
+          "dstFrame": 43,
+          "exact": true
+        },
+        {
+          "srcFrame": 35,
+          "dstFrame": 46,
+          "exact": true
+        },
+        {
+          "srcFrame": 40,
+          "dstFrame": 52,
+          "exact": true
+        },
+        {
+          "srcFrame": 57,
+          "dstFrame": 68,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 24,
+      "rightForearmBoostDeg": 65,
+      "tipZMeanMin": 0.15,
+      "localCapDeg": 96,
+      "guardPoseScale": 0.6,
+      "mirror": false,
+      "edgeFix": false,
+      "recBlendFrames": 18,
+      "shinBoostDeg": 24,
+      "shinBoostRightDeg": 27,
+      "shinBoostLeftDeg": 24,
+      "thighBoostDeg": -12.5,
+      "thighBoostLeftDeg": -22,
+      "tolBoostFrames": [
+        36,
+        37,
+        42,
+        43,
+        44,
+        51,
+        52
+      ],
+      "armTol": 12,
+      "yawRefSrcFrame": 40,
+      "recoveryMode": "quat",
+      "recStartOffset": -10,
+      "weaponBlendDelayFrames": 4,
+      "armBlendDelayFrames": 4,
+      "recBlendDelayFrames": 4,
+      "weaponWindowFull": true,
+      "armWindowFull": true,
+      "preserveLeftWeaponDetached": true,
+      "identity": "Twin-swing meteor-storm ultimate (unmirrored, one_hand_ult_combo): Two_Hand_Sword_Combo.fbx src6-57 warped as src6->dst0, src10->dst20, src19->dst36, src28->dst43, src35->dst46, src40->dst52, src57->dst68. Measured output: global tip-speed peak @37.5 inside the hitbox window(s) (per-hitbox tip-speed half-frame peaks [0.8463, 0.6391]); windup ratio 0.3781 (gate <=0.78), recovery settle ratio 0.5328 (gate <=0.68), edge dot min -0.1168 (telemetry only for STAFF: symmetric cradle+orb head, no single cutting edge). STAFF one-hand gates: two-hand grip/blade-line exempt (telemetry only, left hand is grimoire/balance hand); tip-speed windup/settle, wrist-Z, tip-world-Z, blade-forearm and grounding gates strict. Multi-stage speed valley @44.5 speed 0.3061 (ratio 0.479 <= 0.85 gate) between the hitbox windows. Detached leftWeapon grimoire preserved (preserveLeftWeaponDetached=true: backup space=\"root\" pos sampled verbatim on the dst frame axis (F0/final match backup), writer rot to rest). Guard lead-in leadInFrames=24. Guard pose scaled (guardPoseScale=0.6). Overrides: rightForearmBoostDeg=65, tipZMeanMin=0.15, localCapDeg=96, guardPoseScale=0.6, edgeFix=false, recBlendFrames=18, shinBoostDeg=24, shinBoostRightDeg=27, shinBoostLeftDeg=24, thighBoostDeg=-12.5, thighBoostLeftDeg=-22, tolBoostFrames=[36, 37, 42, 43, 44, 51, 52], armTol=12, yawRefSrcFrame=40, recoveryMode=\"quat\", recStartOffset=-10, weaponBlendDelayFrames=4, armBlendDelayFrames=4, recBlendDelayFrames=4, weaponWindowFull=true, armWindowFull=true, preserveLeftWeaponDetached=true."
+    },
+    {
+      "clipId": "mage_ult_evolved",
+      "skill": "創世・星辰大崩壊",
+      "profile": "one_hand_ult_combo",
+      "fbx": "Great_Sword_Slash_4.fbx",
+      "window": [
+        10,
+        62
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 10,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 16,
+          "dstFrame": 18,
+          "exact": true
+        },
+        {
+          "srcFrame": 19,
+          "dstFrame": 28,
+          "exact": true
+        },
+        {
+          "srcFrame": 23,
+          "dstFrame": 36,
+          "exact": true
+        },
+        {
+          "srcFrame": 33,
+          "dstFrame": 44,
+          "exact": true
+        },
+        {
+          "srcFrame": 41,
+          "dstFrame": 46,
+          "exact": true
+        },
+        {
+          "srcFrame": 50,
+          "dstFrame": 54,
+          "exact": true
+        },
+        {
+          "srcFrame": 51,
+          "dstFrame": 55,
+          "exact": true
+        },
+        {
+          "srcFrame": 58,
+          "dstFrame": 66,
+          "exact": true
+        },
+        {
+          "srcFrame": 62,
+          "dstFrame": 74,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 28,
+      "mirror": false,
+      "edgeFix": false,
+      "rootYawGain": 0.85,
+      "armTol": 4,
+      "bodyRxMaxAbs": 58,
+      "bodyRzMaxAbs": 55,
+      "tipZMeanMin": 0.2,
+      "weaponRxClampDeg": 10,
+      "leftForearmBoostDeg": -20,
+      "shinBoostDeg": 24,
+      "shinBoostRightDeg": 27,
+      "shinBoostLeftDeg": 24,
+      "thighBoostDeg": -20,
+      "thighBoostLeftDeg": -30,
+      "weaponWindowFull": true,
+      "armWindowFull": true,
+      "rootWindowFull": true,
+      "recBlendFrames": 16,
+      "localCapDeg": 48,
+      "recStartOffset": 2,
+      "preserveLeftWeaponDetached": true,
+      "identity": "Twin-spin genesis-collapse evolved ultimate (unmirrored, one_hand_ult_combo): Great_Sword_Slash_4.fbx src10-62 warped as src10->dst0, src16->dst18, src19->dst28, src23->dst36, src33->dst44, src41->dst46, src50->dst54, src51->dst55, src58->dst66, src62->dst74. Measured output: global tip-speed peak @38.5 inside the hitbox window(s) (per-hitbox tip-speed half-frame peaks [0.7561, 0.5484]); windup ratio 0.199 (gate <=0.78), recovery settle ratio 0.4047 (gate <=0.68), edge dot min -0.6829 (telemetry only for STAFF: symmetric cradle+orb head, no single cutting edge). STAFF one-hand gates: two-hand grip/blade-line exempt (telemetry only, left hand is grimoire/balance hand); tip-speed windup/settle, wrist-Z, tip-world-Z, blade-forearm and grounding gates strict. Multi-stage speed valley @47.0 speed 0.1992 (ratio 0.3631 <= 0.85 gate) between the hitbox windows. Detached leftWeapon grimoire preserved (preserveLeftWeaponDetached=true: backup space=\"root\" pos sampled verbatim on the dst frame axis (F0/final match backup), writer rot to rest). Guard lead-in leadInFrames=28. Overrides: edgeFix=false, rootYawGain=0.85, armTol=4, bodyRxMaxAbs=58, bodyRzMaxAbs=55, tipZMeanMin=0.2, weaponRxClampDeg=10, leftForearmBoostDeg=-20, shinBoostDeg=24, shinBoostRightDeg=27, shinBoostLeftDeg=24, thighBoostDeg=-20, thighBoostLeftDeg=-30, weaponWindowFull=true, armWindowFull=true, rootWindowFull=true, recBlendFrames=16, localCapDeg=48, recStartOffset=2, preserveLeftWeaponDetached=true."
+    },
+    {
+      "clipId": "mage_blink",
+      "skill": "空間転移",
+      "profile": "one_hand_buff",
+      "fbx": "Great_Sword_Slash_5.fbx",
+      "window": [
+        6,
+        25
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 6,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 9,
+          "dstFrame": 6,
+          "exact": true
+        },
+        {
+          "srcFrame": 18,
+          "dstFrame": 13,
+          "exact": true
+        },
+        {
+          "srcFrame": 25,
+          "dstFrame": 19,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 9,
+      "mirror": true,
+      "edgeFix": false,
+      "tipZMeanMin": -0.15,
+      "shinBoostDeg": 32,
+      "shinBoostRightDeg": 20,
+      "shinBoostLeftDeg": 20,
+      "thighBoostDeg": -12,
+      "thighBoostLeftDeg": -18,
+      "weaponRxClampDeg": 0,
+      "recStagger": false,
+      "actionWindow": [
+        9,
+        17
+      ],
+      "recStartOffset": 0,
+      "preserveLeftWeaponDetached": true,
+      "identity": "Mirrored phase-step blink buff (TRUE spatial mirror, one_hand_buff): Great_Sword_Slash_5.fbx src6-25 warped as src6->dst0, src9->dst6, src18->dst13, src25->dst19. Measured output: whole-body/right-hand action peak @12.5 inside window [9, 17] (window action max 0.7774, windup max 0.2805, recovery max 0.4064 <= 1.5x window). STAFF symmetric cradle+orb head (buildVoxelArcaneStaff: +-X/+-Y prongs +-0.09 at z=0.88 around a 0.14 crystal orb at z=0.98, tip z=1.08, no single cutting edge): edge dot min 0.5913 and blade-tip speed ratios are telemetry only for this profile; two-hand grip/blade-line exempt via the one_hand_* profile (left hand is grimoire/balance hand). Cast/buff gates: action peak inside window, windup below the window action max, recovery action <= 1.5x the window max, plus grounding, pure-hinge joints, blade-forearm non-interference and linear-vs-SLERP deviation strict. True spatial mirroring with full L/R label swap (mirror=true). Detached leftWeapon grimoire preserved (preserveLeftWeaponDetached=true: backup space=\"root\" pos sampled verbatim on the dst frame axis (F0/final match backup), writer rot to rest). Guard lead-in leadInFrames=9. Overrides: edgeFix=false, tipZMeanMin=-0.15, shinBoostDeg=32, shinBoostRightDeg=20, shinBoostLeftDeg=20, thighBoostDeg=-12, thighBoostLeftDeg=-18, weaponRxClampDeg=0, recStagger=false, actionWindow=[9, 17], recStartOffset=0, preserveLeftWeaponDetached=true."
+    },
+    {
+      "clipId": "mage_sanctuary",
+      "skill": "聖域の結界",
+      "profile": "one_hand_buff",
+      "fbx": "Roar.fbx",
+      "window": [
+        42,
+        56
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 42,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 44,
+          "dstFrame": 13,
+          "exact": true
+        },
+        {
+          "srcFrame": 47,
+          "dstFrame": 15,
+          "exact": true
+        },
+        {
+          "srcFrame": 49,
+          "dstFrame": 19,
+          "exact": true
+        },
+        {
+          "srcFrame": 56,
+          "dstFrame": 28,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 14,
+      "recStartOffset": 0,
+      "recLinear": true,
+      "mirror": false,
+      "edgeFix": false,
+      "guardPoseScale": 0.5,
+      "recBlendFrames": 14,
+      "rootZBias": 0.35,
+      "actionWindow": [
+        13,
+        26
+      ],
+      "preserveLeftWeaponDetached": true,
+      "identity": "Second-roar sanctuary barrier buff (unmirrored, one_hand_buff): Roar.fbx src42-56 warped as src42->dst0, src44->dst13, src47->dst15, src49->dst19, src56->dst28. Measured output: whole-body/right-hand action peak @14.5 inside window [13, 26] (window action max 0.2308, windup max 0.193, recovery max 0.176 <= 1.5x window). STAFF symmetric cradle+orb head (buildVoxelArcaneStaff: +-X/+-Y prongs +-0.09 at z=0.88 around a 0.14 crystal orb at z=0.98, tip z=1.08, no single cutting edge): edge dot min 0.8012 and blade-tip speed ratios are telemetry only for this profile; two-hand grip/blade-line exempt via the one_hand_* profile (left hand is grimoire/balance hand). Cast/buff gates: action peak inside window, windup below the window action max, recovery action <= 1.5x the window max, plus grounding, pure-hinge joints, blade-forearm non-interference and linear-vs-SLERP deviation strict. Detached leftWeapon grimoire preserved (preserveLeftWeaponDetached=true: backup space=\"root\" pos sampled verbatim on the dst frame axis (F0/final match backup), writer rot to rest). Guard lead-in leadInFrames=14. Guard pose scaled (guardPoseScale=0.5). Overrides: recStartOffset=0, recLinear=true, edgeFix=false, guardPoseScale=0.5, recBlendFrames=14, rootZBias=0.35, actionWindow=[13, 26], preserveLeftWeaponDetached=true."
+    }
+  ]
+}

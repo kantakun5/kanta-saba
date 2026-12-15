@@ -1,0 +1,211 @@
+{
+    "scenario":  "fishing-ui",
+    "slot":  "slot-2",
+    "target":  "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-2",
+    "serverPort":  1124,
+    "rconPort":  25576,
+    "botUser":  "fugubot1",
+    "timeoutSec":  240,
+    "pass":  true,
+    "timedOut":  false,
+    "botPrepared":  true,
+    "botJoinedAt":  "2026-12-14T09:52:34.2603548Z",
+    "clientExitCode":  0,
+    "reportFound":  true,
+    "reportPass":  true,
+    "reportError":  null,
+    "report":  {
+                   "scenario":  "fishing-ui",
+                   "pass":  true,
+                   "status":  "PASS",
+                   "user":  "fugubot1",
+                   "target":  "127.0.0.1:1124",
+                   "error":  null,
+                   "startedAtMs":  1797241947730,
+                   "finishedAtMs":  1797241975030,
+                   "elapsedMs":  27300,
+                   "metrics":  {
+                                   "dexEntriesObserved":  56,
+                                   "discoveredObserved":  21,
+                                   "inventoryFishObserved":  9,
+                                   "shopItemsObserved":  6,
+                                   "displaysObserved":  2,
+                                   "tourneyActiveObserved":  true
+                               },
+                   "steps":  [
+                                 {
+                                     "name":  "menu_fishing_panel",
+                                     "status":  "PASS",
+                                     "detail":  "entry=fishing title=本格釣り・図鑑・水槽",
+                                     "durationMs":  18643
+                                 },
+                                 {
+                                     "name":  "fishing_terminal_dex",
+                                     "status":  "PASS",
+                                     "detail":  "species=56 discovered=21",
+                                     "durationMs":  599
+                                 },
+                                 {
+                                     "name":  "fishing_terminal_market",
+                                     "status":  "PASS",
+                                     "detail":  "invFish=9",
+                                     "durationMs":  548
+                                 },
+                                 {
+                                     "name":  "fishing_terminal_shop",
+                                     "status":  "PASS",
+                                     "detail":  "shopItems=6",
+                                     "durationMs":  551
+                                 },
+                                 {
+                                     "name":  "fishing_terminal_tourney",
+                                     "status":  "PASS",
+                                     "detail":  "active=true mode=BIGGEST_SIZE",
+                                     "durationMs":  562
+                                 },
+                                 {
+                                     "name":  "fishing_terminal_tanks",
+                                     "status":  "PASS",
+                                     "detail":  "displays=2",
+                                     "durationMs":  3636
+                                 },
+                                 {
+                                     "name":  "fishing_classic_chest",
+                                     "status":  "PASS",
+                                     "detail":  "title=本格釣り｜魚図鑑 slots=54",
+                                     "durationMs":  608
+                                 },
+                                 {
+                                     "name":  "fishing_world_aquarium_gyotaku",
+                                     "status":  "PASS",
+                                     "detail":  "displays=2",
+                                     "durationMs":  1500
+                                 },
+                                 {
+                                     "name":  "cleanup",
+                                     "status":  "PASS",
+                                     "detail":  "removed test displays and restored arena cleanly",
+                                     "durationMs":  653
+                                 }
+                             ],
+                   "screenshots":  [
+                                       {
+                                           "name":  "01-menu-fishing-panel.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b250-friend-fish-textures\\distribution\\spikes\\evidence\\real-client\\20261214-185146-slot-2-p10124-fishing-ui\\01-menu-fishing-panel.png",
+                                           "bytes":  202687
+                                       },
+                                       {
+                                           "name":  "02-fishing-dex.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b250-friend-fish-textures\\distribution\\spikes\\evidence\\real-client\\20261214-185146-slot-2-p10124-fishing-ui\\02-fishing-dex.png",
+                                           "bytes":  214889
+                                       },
+                                       {
+                                           "name":  "03-fishing-market.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b250-friend-fish-textures\\distribution\\spikes\\evidence\\real-client\\20261214-185146-slot-2-p10124-fishing-ui\\03-fishing-market.png",
+                                           "bytes":  204169
+                                       },
+                                       {
+                                           "name":  "04-fishing-shop.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b250-friend-fish-textures\\distribution\\spikes\\evidence\\real-client\\20261214-185146-slot-2-p10124-fishing-ui\\04-fishing-shop.png",
+                                           "bytes":  206183
+                                       },
+                                       {
+                                           "name":  "05-fishing-tourney.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b250-friend-fish-textures\\distribution\\spikes\\evidence\\real-client\\20261214-185146-slot-2-p10124-fishing-ui\\05-fishing-tourney.png",
+                                           "bytes":  199317
+                                       },
+                                       {
+                                           "name":  "06-fishing-tanks.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b250-friend-fish-textures\\distribution\\spikes\\evidence\\real-client\\20261214-185146-slot-2-p10124-fishing-ui\\06-fishing-tanks.png",
+                                           "bytes":  213665
+                                       },
+                                       {
+                                           "name":  "07-fishing-classic-chest.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b250-friend-fish-textures\\distribution\\spikes\\evidence\\real-client\\20261214-185146-slot-2-p10124-fishing-ui\\07-fishing-classic-chest.png",
+                                           "bytes":  249357
+                                       },
+                                       {
+                                           "name":  "08-fishing-world-aquarium-gyotaku.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b250-friend-fish-textures\\distribution\\spikes\\evidence\\real-client\\20261214-185146-slot-2-p10124-fishing-ui\\08-fishing-world-aquarium-gyotaku.png",
+                                           "bytes":  361420
+                                       }
+                                   ]
+               },
+    "peerReportFound":  false,
+    "peerReportPass":  null,
+    "peerReportError":  null,
+    "peerReport":  null,
+    "screenshotCount":  8,
+    "screenshots":  [
+                        {
+                            "name":  "01-menu-fishing-panel.png",
+                            "bytes":  202687,
+                            "relativePath":  "01-menu-fishing-panel.png"
+                        },
+                        {
+                            "name":  "02-fishing-dex.png",
+                            "bytes":  214889,
+                            "relativePath":  "02-fishing-dex.png"
+                        },
+                        {
+                            "name":  "03-fishing-market.png",
+                            "bytes":  204169,
+                            "relativePath":  "03-fishing-market.png"
+                        },
+                        {
+                            "name":  "04-fishing-shop.png",
+                            "bytes":  206183,
+                            "relativePath":  "04-fishing-shop.png"
+                        },
+                        {
+                            "name":  "05-fishing-tourney.png",
+                            "bytes":  199317,
+                            "relativePath":  "05-fishing-tourney.png"
+                        },
+                        {
+                            "name":  "06-fishing-tanks.png",
+                            "bytes":  213665,
+                            "relativePath":  "06-fishing-tanks.png"
+                        },
+                        {
+                            "name":  "07-fishing-classic-chest.png",
+                            "bytes":  249357,
+                            "relativePath":  "07-fishing-classic-chest.png"
+                        },
+                        {
+                            "name":  "08-fishing-world-aquarium-gyotaku.png",
+                            "bytes":  361420,
+                            "relativePath":  "08-fishing-world-aquarium-gyotaku.png"
+                        }
+                    ],
+    "logOffset":  35239,
+    "serverErrorCount":  0,
+    "serverFuguErrorCount":  0,
+    "excludedKnownVerifyErrorCount":  0,
+    "serverErrorLines":  [
+
+                         ],
+    "restoredFromPrevious":  false,
+    "previousRestoreOk":  false,
+    "exposureNote":  "no tunnel config pointed at port 1124",
+    "mapGatewayPublicPort":  8789,
+    "mapGatewayInternalPort":  8790,
+    "mapGatewayStarted":  false,
+    "requireCompanion":  false,
+    "companionGateVerified":  true,
+    "companionGateNote":  "",
+    "restore":  {
+                    "configByteMatch":  true,
+                    "opsSha256After":  "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+                    "restoreOk":  true,
+                    "opsSha256Before":  "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+                    "opsJsonMatch":  true,
+                    "propertiesSha256Before":  "b502acc2de6c553ce788c943d259fc71c4a4d9034393fbd50f765697e5005983",
+                    "error":  null,
+                    "propertiesSha256After":  "b502acc2de6c553ce788c943d259fc71c4a4d9034393fbd50f765697e5005983",
+                    "propertiesByteMatch":  true,
+                    "attempted":  true
+                },
+    "fatalError":  null,
+    "finishedAt":  "2026-12-14T09:53:01.5871423Z"
+}

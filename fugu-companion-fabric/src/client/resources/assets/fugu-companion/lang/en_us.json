@@ -28,5 +28,9 @@
   "key.fugu-companion.jukebox_vol_down": "Jukebox Volume Down",
   "options.fugu.jukebox.header": "Jukebox",
   "options.fugu-companion.jukebox_own_volume": "Own Jukebox",
-  "options.fugu-companion.jukebox_others_volume": "Others' Jukebox"
+  "options.fugu-companion.jukebox_others_volume": "Others' Jukebox",
+  "key.category.fugu-companion.map": "Fugu Map",
+  "key.fugu-companion.map_open": "Toggle Full Map",
+  "key.fugu-companion.map_quick_pin": "Quick-Create Personal Pin",
+  "key.fugu-companion.map_toggle_minimap": "Toggle Minimap HUD"
 }

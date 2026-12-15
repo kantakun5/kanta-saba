@@ -10,8 +10,8 @@ import java.util.List;
  * from 427x240 (1280x720 @ GUI Scale 3) through 640x360 (GUI Scale 2) and larger.
  */
 public final class HuntLobbyLayoutMath {
-    public static final int MAX_PANEL_WIDTH = 440;
-    public static final int MAX_PANEL_HEIGHT = 256;
+    public static final int MAX_PANEL_WIDTH = 480;
+    public static final int MAX_PANEL_HEIGHT = 284;
     public static final int MIN_OUTER_MARGIN_X = 6;
     public static final int MIN_OUTER_MARGIN_Y = 6;
     public static final int INNER_PAD_X = 8;
@@ -91,20 +91,52 @@ public final class HuntLobbyLayoutMath {
         int innerH = Math.max(1, panelH - padY * 2);
 
         int gap = VERTICAL_GAP;
-        boolean roomy = panelH >= 244;
-        int headerH = roomy ? 24 : 22;
-        int statusH = roomy ? 26 : 24;
-        int cardH = roomy ? 62 : 56;
-        int btnH = roomy ? 24 : 22;
+        // 1.0f font (9px) tiers: full spec heights on roomy panels (640x360 => panel 480x284,
+        // detail 110px), compact-but-1.0f-readable heights on small panels (427x240).
+        int headerH;
+        int statusH;
+        int cardH;
+        int btnH;
+        if (panelH >= 268) {
+            headerH = 22;
+            statusH = 26;
+            cardH = 76;
+            btnH = 22;
+        } else if (panelH >= 240) {
+            headerH = 22;
+            statusH = 26;
+            cardH = 68;
+            btnH = 22;
+        } else {
+            headerH = 20;
+            statusH = 24;
+            cardH = 60;
+            btnH = 20;
+        }
 
         int fixedTotal = headerH + statusH + cardH + btnH + gap * 4;
         int detailH = innerH - fixedTotal;
-        if (detailH < 48) {
-            int deficit = 48 - detailH;
-            int shrinkCard = Math.min(deficit, Math.max(0, cardH - 36));
+        if (detailH < 64) {
+            int deficit = 64 - detailH;
+            int shrinkCard = Math.min(deficit, Math.max(0, cardH - 56));
             cardH -= shrinkCard;
             deficit -= shrinkCard;
-            int shrinkStatus = Math.min(deficit, Math.max(0, statusH - 16));
+            int shrinkStatus = Math.min(deficit, Math.max(0, statusH - 22));
+            statusH -= shrinkStatus;
+            deficit -= shrinkStatus;
+            int shrinkHeader = Math.min(deficit, Math.max(0, headerH - 18));
+            headerH -= shrinkHeader;
+            deficit -= shrinkHeader;
+            int shrinkBtn = Math.min(deficit, Math.max(0, btnH - 18));
+            btnH -= shrinkBtn;
+            detailH = innerH - (headerH + statusH + cardH + btnH + gap * 4);
+        }
+        if (detailH < 40) {
+            int deficit = 40 - detailH;
+            int shrinkCard = Math.min(deficit, Math.max(0, cardH - 44));
+            cardH -= shrinkCard;
+            deficit -= shrinkCard;
+            int shrinkStatus = Math.min(deficit, Math.max(0, statusH - 18));
             statusH -= shrinkStatus;
             deficit -= shrinkStatus;
             int shrinkHeader = Math.min(deficit, Math.max(0, headerH - 16));
@@ -196,5 +228,114 @@ public final class HuntLobbyLayoutMath {
             result[5] = Rect.EMPTY;
         }
         return result;
+    }
+
+    /**
+     * Display-only compaction of one lobby status fragment (pure Java, font-agnostic).
+     * Strips long English ids, drops the redundant {@code 状態:} label (the header badge
+     * already shows 待機中/戦闘中), shortens arena/participant wording and the selected
+     * boss name (prefix before {@code ・} dropped, matching the boss cards) so the joined
+     * first status line fits the bar at unscaled 1.0f even at 427x240. Wire text and
+     * numbers are untouched; the screen keeps the raw lines for its hover tooltip.
+     */
+    public static String compactStatusLine(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String s = raw.trim();
+        s = s.replaceAll("\\([A-Za-z0-9_:\\-./ ]+\\)", " ");
+        s = s.replaceAll("[A-Za-z][A-Za-z0-9_]*:[A-Za-z0-9_./\\-]+", " ");
+        s = s.replace("選択中のボス: ", "選択中: ");
+        s = s.replace("選択中ボス: ", "選択中: ");
+        s = s.replace("現在のボス", "ボス");
+        s = s.replace("目安の仮想HP", "目安HP");
+        s = s.replace("パーティ目安HP", "目安HP(4人)");
+        if (s.startsWith("状態: ")) {
+            s = s.substring("状態: ".length());
+        } else if (s.startsWith("状態：")) {
+            s = s.substring("状態：".length());
+        }
+        if (s.startsWith("アリーナ ")) {
+            String rest = s.substring("アリーナ ".length()).trim();
+            s =
+                    rest.contains("専用コロシアム") || rest.contains("自動生成")
+                            ? "専用アリーナ"
+                            : "アリーナ";
+        }
+        s = s.replace("（アリーナ参加者）", "");
+        s = s.replace("アリーナ参加者 ", "参加者");
+        s = s.replace("アリーナ参加者", "参加者");
+        if (s.startsWith("選択中: ")) {
+            String name = s.substring("選択中: ".length()).trim();
+            int dot = name.indexOf('・');
+            if (dot >= 0 && dot + 1 < name.length()) {
+                name = name.substring(dot + 1);
+            }
+            s = "選択中: " + name;
+        }
+        s = s.replaceAll(" {2,}", " ").trim();
+        s = s.replaceAll("(?<!:) ([0-9])", "$1");
+        return s.trim();
+    }
+
+    /**
+     * Display-only short form of one boss move-guide line, used by the screen only when
+     * the original line does not fit its column at 1.0f (the full original stays on the
+     * hover tooltip). Ashvald lines have hand-written short forms preserving every move
+     * name and core mechanic. Other bosses keep the {@code ・名前: 対処} countermeasure
+     * tail when the line carries one; otherwise the line is returned unchanged.
+     */
+    public static String compactGuideLine(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String s = raw.trim();
+        switch (s) {
+            case "・灰燼の大振り / 地引き突進: 溜めディレイ二連薙ぎと14m突進斬り上げ":
+                return "・灰燼の大振り／地引き突進: 二連斬りと14m突進";
+            case "・偽装硬直 / 灰の落雷: 片膝の罠から360°逆襲＆同一座標の時間差二次爆発":
+                return "・偽装硬直／灰の落雷: 360°反撃と時間差の再爆発";
+            case "・溶鉄覚醒〔55%〕: 大剣を突き立て無敵点火、第2形態へ移行":
+                return "・溶鉄覚醒〔55%〕: 第2形態への移行中は無敵";
+            case "・天墜滅砕 / 処刑三連〔第2形態〕: 急降下→外周衝撃波＆超ディレイ三連＋溶鉄裂波":
+                return "・天墜滅砕／処刑三連: 外周の衝撃波と遅い三撃目";
+            default:
+                break;
+        }
+        int colon = s.indexOf(": ");
+        if (s.startsWith("・") && colon > 1 && s.endsWith("）")) {
+            int open = s.indexOf('（', colon);
+            if (open > colon) {
+                String advice = s.substring(open + 1, s.length() - 1).replace(" / ", "・").trim();
+                if (!advice.isEmpty()) {
+                    return s.substring(0, colon) + ": " + advice;
+                }
+            }
+        }
+        return s;
+    }
+
+    /**
+     * Conservative unscaled-1.0f width estimate in px for compaction budgets (fullwidth
+     * glyphs 8px, printable ASCII 6px, space 4px). The screen always measures with the
+     * real font; this estimate only guards the pure-Java layout budgets in tests.
+     */
+    public static int estimateTextWidthPx(String text) {
+        if (text == null || text.isEmpty()) {
+            return 0;
+        }
+        int width = 0;
+        for (int i = 0; i < text.length(); ) {
+            int cp = text.codePointAt(i);
+            i += Character.charCount(cp);
+            if (cp == ' ') {
+                width += 4;
+            } else if (cp < 128 || cp < 0x2000) {
+                width += 6;
+            } else {
+                width += 8;
+            }
+        }
+        return width;
     }
 }

@@ -35,6 +35,9 @@ import org.slf4j.LoggerFactory;
 public final class HuntLobbyScreen extends Screen {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-companion");
 
+    // Header title: brighter warm ivory than body text on the wood header
+    // (WOOD_HEADER_TEXT 0xFFFFF7E6 / DARK_TEXT_PRIMARY 0xFFF2F2F2), so it never sinks.
+    private static final int HEADER_TITLE_COLOR = 0xFFFFFFFF;
     private static final int HEADER_ACCENT_CRIMSON = 0xFF9E1F28;
     private static final int ASHVALD_ACCENT_MOLTEN = 0xFFE04824;
     private static final int ASHVALD_CARD_BG = 0xFF34181C;
@@ -47,15 +50,15 @@ public final class HuntLobbyScreen extends Screen {
     private static final int DETAIL_WELL_BG = 0xFF1F1E22;
     private static final int BADGE_IDLE_BG = 0xFF254B34;
     private static final int BADGE_ACTIVE_BG = 0xFF8C1E26;
-    private static final int BADGE_SELECTED_BG = 0xFFC4881C;
+    private static final int BADGE_SELECTED_BG = 0xFF8C6322;
     private static final int BADGE_ASHVALD_BG = 0xFFB8321E;
 
     private static final int BTN_STONE_BG = 0xFF9E9E9E;
     private static final int BTN_STONE_HOVER = 0xFFB5B2A8;
     private static final int BTN_START_BG = 0xFF2E7D47;
     private static final int BTN_START_HOVER = 0xFF3A9858;
-    private static final int BTN_START_ASHVALD_BG = 0xFF9A232B;
-    private static final int BTN_START_ASHVALD_HOVER = 0xFFB82D37;
+    private static final int BTN_START_ASHVALD_BG = 0xFFB85E1A;
+    private static final int BTN_START_ASHVALD_HOVER = 0xFFD47426;
     private static final int BTN_JOIN_BG = 0xFF335B85;
     private static final int BTN_JOIN_HOVER = 0xFF4272A3;
     private static final int BTN_VOTE_BG = 0xFF8C6322;
@@ -64,6 +67,35 @@ public final class HuntLobbyScreen extends Screen {
     private static final int BTN_STOP_HOVER = 0xFFA82730;
     private static final int BTN_CLOSE_BG = 0xFF7B2626;
     private static final int BTN_CLOSE_HOVER = 0xFF9C3232;
+
+    // Ashvald-only gothic emblem (custom pixel-art vector, drawn with g.fill — never a vanilla item)
+    private static final int EMBLEM_BG = 0xFF2A1216;
+    private static final int EMBLEM_GOLD = 0xFFC9A86A;
+    private static final int EMBLEM_IRON = 0xFF45404E;
+    private static final int EMBLEM_CORE_DARK = 0xFF9E2B12;
+    private static final int EMBLEM_CORE = 0xFFFF6A26;
+    private static final int EMBLEM_BLADE = 0xFFE8E2D4;
+    private static final int EMBLEM_BLADE_DARK = 0xFF8A8578;
+    // 16x16: gold crown spires / black-iron band / molten core diamond / vertical greatsword.
+    // G=gold K=black iron R=core-dark O=core-bright S=blade D=blade-shadow .=dark-red well
+    private static final String[] ASHVALD_EMBLEM = {
+        "..G....GG....G..",
+        "..G....GG....G..",
+        "..GG...GG...GG..",
+        ".GGG..GGGG..GGG.",
+        ".KKKKKKKKKKKKKK.",
+        "..KK.RRSDRR.KK..",
+        "...KROOSDOORK...",
+        "...KROOSDOORK...",
+        "....ROOSDOOR....",
+        ".....ROSDOR.....",
+        "......OSDO......",
+        "....GGGSDGGG....",
+        ".......KK.......",
+        ".......KK.......",
+        ".......GG.......",
+        ".......KK......."
+    };
 
     private record HitZone(Rect rect, Runnable action, boolean enabled) {}
 
@@ -154,12 +186,16 @@ public final class HuntLobbyScreen extends Screen {
                     g, panel.x(), panel.y(), panel.width(), panel.height());
 
             renderHeader(g, mouseX, mouseY);
-            renderStatusBar(g);
+            List<Component> hoveredTooltip = new ArrayList<>();
+            hoveredTooltip.addAll(renderStatusBar(g, mouseX, mouseY));
             renderBossCards(g, mouseX, mouseY);
-            renderDetailWell(g);
+            hoveredTooltip.addAll(renderDetailWell(g, mouseX, mouseY));
             renderActionButtons(g, mouseX, mouseY);
 
             super.extractRenderState(g, mouseX, mouseY, partialTick);
+            if (!hoveredTooltip.isEmpty()) {
+                g.setComponentTooltipForNextFrame(font, hoveredTooltip, mouseX, mouseY);
+            }
         } catch (Throwable t) {
             if (!renderWarned) {
                 renderWarned = true;
@@ -205,57 +241,109 @@ public final class HuntLobbyScreen extends Screen {
         int titleMaxW = Math.max(32, badgeX - 6 - titleX);
         String title = trimText(font, "協力ハント ロビー", titleMaxW);
         int ty = h.y() + Math.max(2, (h.height() - 8) / 2);
-        g.text(font, title, titleX, ty, McUiPalette.WOOD_HEADER_TEXT, true);
+        // 01 P2: drop-shadowed warm-white title on a slightly dark cushion band
+        // so it stays readable against the wood-grain header (shadow alone
+        // loses to the grain in the 01 screenshot).
+        // V3.11: deepened cushion (0x80 -> 0x99) so the warm-white wood-header
+        // title stays legible against the bright grain streaks.
+        g.fill(titleX - 4, ty - 2, titleX + font.width(title) + 4, ty + 10, 0x99180F08);
+        g.text(font, title, titleX, ty, HEADER_TITLE_COLOR, true);
     }
 
-    private void renderStatusBar(GuiGraphicsExtractor g) {
+    private List<Component> renderStatusBar(GuiGraphicsExtractor g, int mouseX, int mouseY) {
         Rect s = layout.statusBar();
         McGuiChrome.drawInsetWell(g, s.x(), s.y(), s.width(), s.height(), STATUS_WELL_BG);
 
         List<String> lines = snapshot.statusLines();
         if (lines.isEmpty()) {
             String fallback = snapshot.inArena() ? "闘技場に待機中 — ボスを選んで開始" : "ボスを選択して闘技場へ参加してください";
+            if (s.contains(mouseX, mouseY)
+                    && font.width(fallback) > Math.max(12, s.width() - 10)) {
+                return List.of(Component.literal(fallback));
+            }
             g.text(
                     font,
                     trimText(font, fallback, Math.max(12, s.width() - 10)),
                     s.x() + 5,
-                    s.y() + Math.max(2, (s.height() - 8) / 2),
+                    s.y() + Math.max(2, (s.height() - 9) / 2),
                     McUiPalette.DARK_TEXT_MUTED,
                     true);
-            return;
+            return List.of();
         }
 
+        // Organize into exactly two clean 1.0f lines: arena status + selected boss on line 1,
+        // HP guideline + reward summary on line 2. Long English ids are stripped first so
+        // nothing trails off the right edge mid-token.
+        List<String> cleaned = new ArrayList<>();
+        boolean shortened = false;
+        for (String raw : lines) {
+            String c = compactStatusLine(raw);
+            if (raw != null && !c.equals(raw.trim())) {
+                shortened = true;
+            }
+            if (!c.isEmpty()) {
+                cleaned.add(c);
+            }
+        }
+        if (cleaned.isEmpty()) {
+            cleaned.add("ボスを選択してください");
+        }
         String line1;
         String line2 = "";
-        if (lines.size() == 1) {
-            line1 = lines.get(0);
-        } else if (lines.size() == 2) {
-            line1 = lines.get(0);
-            line2 = lines.get(1);
+        if (cleaned.size() == 1) {
+            line1 = cleaned.get(0);
+        } else if (cleaned.size() == 2) {
+            line1 = cleaned.get(0);
+            line2 = cleaned.get(1);
         } else {
-            int split = Math.max(1, lines.size() - 2);
-            line1 = String.join(" / ", lines.subList(0, split));
-            line2 = String.join(" / ", lines.subList(split, lines.size()));
+            int hpIndex = -1;
+            for (int i = 0; i < cleaned.size(); i++) {
+                String c = cleaned.get(i);
+                if (c.contains("HP") || c.contains("目安") || c.contains("報酬")) {
+                    hpIndex = i;
+                    break;
+                }
+            }
+            if (hpIndex > 0) {
+                List<String> head = new ArrayList<>(cleaned.subList(0, hpIndex));
+                List<String> tail = new ArrayList<>(cleaned.subList(hpIndex, cleaned.size()));
+                line1 = String.join(" / ", head);
+                line2 = String.join(" / ", tail);
+            } else {
+                int split = Math.max(1, cleaned.size() - 2);
+                line1 = String.join(" / ", cleaned.subList(0, split));
+                line2 = String.join(" / ", cleaned.subList(split, cleaned.size()));
+            }
         }
 
         int maxW = Math.max(16, s.width() - 10);
         g.enableScissor(s.x() + 2, s.y() + 1, s.right() - 2, s.bottom() - 1);
         try {
-            if (line2.isEmpty() || s.height() < 20) {
-                int ty = s.y() + Math.max(2, (s.height() - 8) / 2);
-                drawScaledOrTrimmed(
-                        g, line1, s.x() + 5, ty, maxW, 0.80f, McUiPalette.DARK_TEXT_PRIMARY, true);
+            if (line2.isEmpty() || s.height() < 22) {
+                int ty = s.y() + Math.max(2, (s.height() - 9) / 2);
+                drawText1f(g, line1, s.x() + 5, ty, maxW, McUiPalette.DARK_TEXT_PRIMARY, true);
             } else {
-                int y1 = s.y() + 3;
-                int y2 = s.y() + Math.min(s.height() - 10, 13);
-                drawScaledOrTrimmed(
-                        g, line1, s.x() + 5, y1, maxW, 0.80f, McUiPalette.DARK_TEXT_MUTED, true);
-                drawScaledOrTrimmed(
-                        g, line2, s.x() + 5, y2, maxW, 0.80f, McUiPalette.DARK_GOLD, true);
+                int y1 = s.y() + (s.height() >= 26 ? 3 : 2);
+                int y2 = y1 + 10;
+                drawText1f(g, line1, s.x() + 5, y1, maxW, McUiPalette.DARK_TEXT_MUTED, true);
+                drawText1f(g, line2, s.x() + 5, y2, maxW, McUiPalette.DARK_GOLD, true);
             }
         } finally {
             g.disableScissor();
         }
+
+        boolean trimmed =
+                font.width(line1) > maxW || (!line2.isEmpty() && font.width(line2) > maxW);
+        if (s.contains(mouseX, mouseY) && (shortened || trimmed)) {
+            List<Component> tip = new ArrayList<>();
+            for (String raw : lines) {
+                if (raw != null && !raw.isBlank()) {
+                    tip.add(Component.literal(raw));
+                }
+            }
+            return tip;
+        }
+        return List.of();
     }
 
     private void renderBossCards(GuiGraphicsExtractor g, int mouseX, int mouseY) {
@@ -305,10 +393,13 @@ public final class HuntLobbyScreen extends Screen {
 
             g.enableScissor(card.x() + 1, card.y() + 1, card.right() - 1, card.bottom() - 1);
             try {
-                ItemStack icon = resolveIcon(boss.iconItemId());
                 int iconX = card.x() + 4;
                 int iconY = card.y() + 5;
-                g.item(icon, iconX, iconY);
+                if (isAshvald) {
+                    drawAshvaldEmblem(g, iconX, iconY, 16);
+                } else {
+                    g.item(resolveIcon(boss.iconItemId()), iconX, iconY);
+                }
 
                 if (selected) {
                     String selLabel = "選択中";
@@ -318,8 +409,8 @@ public final class HuntLobbyScreen extends Screen {
                     int by = card.y() + 6;
                     g.fill(bx, by, bx + bw, by + bh, isAshvald ? BADGE_ASHVALD_BG : BADGE_SELECTED_BG);
                     g.outline(bx, by, bw, bh, 0xFFFFE082);
-                    drawCenteredScaled(
-                            g, selLabel, bx, by, bw, bh, 0.78f, McUiPalette.DARK_TEXT_PRIMARY, true);
+                    drawCentered1f(
+                            g, selLabel, bx, by, bw, bh, McUiPalette.DARK_TEXT_PRIMARY, true);
                 } else {
                     String keyHint = "[" + (i + 1) + "]";
                     int kw = font.width(keyHint);
@@ -333,24 +424,25 @@ public final class HuntLobbyScreen extends Screen {
                 }
 
                 int textMaxW = Math.max(16, card.width() - 8);
-                int nameY = card.y() + 24;
+                int nameY = card.y() + (card.height() < 58 ? 23 : 24);
+                // Three 1.0f rows (name / difficulty / HP) spread evenly to the card bottom.
+                int rowStep = Math.max(10, Math.min(17, (card.bottom() - 3 - nameY - 9) / 2));
                 String shortName = compactBossName(boss.displayName(), textMaxW);
                 int nameColor =
                         isAshvald
-                                ? 0xFFFFB28A
+                                ? (selected ? 0xFFFFF5E4 : 0xFFFFC5A3)
                                 : (selected ? McUiPalette.TAB_ACTIVE_LIGHT : McUiPalette.DARK_TEXT_PRIMARY);
-                drawScaledOrTrimmed(g, shortName, card.x() + 4, nameY, textMaxW, 0.78f, nameColor, true);
+                drawText1f(g, shortName, card.x() + 4, nameY, textMaxW, nameColor, true);
 
-                int diffY = card.y() + 35;
+                int diffY = nameY + rowStep;
                 int diffColor = ensureBrightOnDark(0xFF000000 | (boss.difficultyColorRgb() & 0x00FFFFFF));
-                drawScaledOrTrimmed(
-                        g, boss.difficulty(), card.x() + 4, diffY, textMaxW, 0.78f, diffColor, true);
+                drawText1f(g, boss.difficulty(), card.x() + 4, diffY, textMaxW, diffColor, true);
 
-                int hpY = card.bottom() - 11;
-                if (hpY >= diffY + 9) {
+                int hpY = diffY + rowStep;
+                if (hpY + 9 <= card.bottom() - 2) {
                     String hpLabel = "HP " + formatHp(boss.soloHp());
                     int hpColor = boss.virtualHp() ? 0xFFFF9A66 : McUiPalette.DARK_GOLD;
-                    drawScaledOrTrimmed(g, hpLabel, card.x() + 4, hpY, textMaxW, 0.80f, hpColor, true);
+                    drawText1f(g, hpLabel, card.x() + 4, hpY, textMaxW, hpColor, true);
                 }
             } finally {
                 g.disableScissor();
@@ -368,7 +460,7 @@ public final class HuntLobbyScreen extends Screen {
         }
     }
 
-    private void renderDetailWell(GuiGraphicsExtractor g) {
+    private List<Component> renderDetailWell(GuiGraphicsExtractor g, int mouseX, int mouseY) {
         Rect d = layout.detailWell();
         McGuiChrome.drawInsetWell(g, d.x(), d.y(), d.width(), d.height(), DETAIL_WELL_BG);
 
@@ -381,7 +473,7 @@ public final class HuntLobbyScreen extends Screen {
                     d.y() + Math.max(4, (d.height() - 8) / 2),
                     McUiPalette.DARK_TEXT_MUTED,
                     true);
-            return;
+            return List.of();
         }
 
         boolean isAshvald = isAshvald(boss);
@@ -391,137 +483,147 @@ public final class HuntLobbyScreen extends Screen {
             g.fill(d.x() + 1, d.y() + 1, d.x() + 3, d.bottom() - 1, McUiPalette.CREATIVE_TAB_GOLD);
         }
 
+        List<Component> tooltip = List.of();
         g.enableScissor(d.x() + 3, d.y() + 2, d.right() - 2, d.bottom() - 2);
         try {
             boolean twoColumn = d.width() >= 250;
             if (twoColumn) {
-                int leftW = Math.min(168, Math.max(122, (d.width() - 16) * 41 / 100));
+                int leftW = Math.min(184, Math.max(130, (d.width() - 16) * 42 / 100));
                 int leftX = d.x() + 6;
                 int divX = leftX + leftW + 4;
                 int rightX = divX + 6;
                 int rightW = Math.max(40, d.right() - 5 - rightX);
 
-                renderDetailLeftColumn(g, boss, leftX, d.y() + 4, leftW, d.height() - 8, isAshvald);
+                boolean rewards = renderDetailLeftColumn(
+                        g, boss, leftX, d.y() + 4, leftW, d.height() - 8, isAshvald, mouseX, mouseY);
 
                 g.fill(divX, d.y() + 5, divX + 1, d.bottom() - 5, 0xFF3E3B42);
                 g.fill(divX + 1, d.y() + 5, divX + 2, d.bottom() - 5, 0xFF121114);
 
-                renderDetailRightColumn(g, boss, rightX, d.y() + 4, rightW, d.height() - 8);
+                tooltip = renderDetailRightColumn(
+                        g, boss, rightX, d.y() + 4, rightW, d.height() - 8, mouseX, mouseY);
+                if (rewards) tooltip = rewardTooltip();
             } else {
                 int innerW = Math.max(40, d.width() - 12);
                 int topH = Math.max(28, d.height() / 2);
-                renderDetailLeftColumn(g, boss, d.x() + 6, d.y() + 3, innerW, topH, isAshvald);
-                renderDetailRightColumn(
-                        g, boss, d.x() + 6, d.y() + 3 + topH, innerW, Math.max(16, d.height() - topH - 6));
+                boolean rewards = renderDetailLeftColumn(
+                        g, boss, d.x() + 6, d.y() + 3, innerW, topH, isAshvald, mouseX, mouseY);
+                tooltip =
+                        renderDetailRightColumn(
+                                g,
+                                boss,
+                                d.x() + 6,
+                                d.y() + 3 + topH,
+                                innerW,
+                                Math.max(16, d.height() - topH - 6),
+                                mouseX,
+                                mouseY);
+                if (rewards) tooltip = rewardTooltip();
             }
         } finally {
             g.disableScissor();
         }
+        return tooltip;
     }
 
-    private void renderDetailLeftColumn(
+    private static List<Component> rewardTooltip() {
+        return List.of(
+                Component.literal("討伐報酬: ボススキル枠＋ふぐコイン"),
+                Component.literal("お宝コマバトル"),
+                Component.literal("限定装備・ガチャチケット・狩人の証"));
+    }
+
+    private boolean renderDetailLeftColumn(
             GuiGraphicsExtractor g,
             BossEntry boss,
             int x,
             int y,
             int w,
             int h,
-            boolean isAshvald) {
+            boolean isAshvald, int mouseX, int mouseY) {
         int slotSize = 20;
-        McGuiChrome.drawInsetWell(
-                g, x, y, slotSize, slotSize, isAshvald ? 0xFF3B1A1E : 0xFF2D2B30);
-        g.item(resolveIcon(boss.iconItemId()), x + 2, y + 2);
+        if (isAshvald) {
+            drawAshvaldEmblem(g, x, y, slotSize);
+        } else {
+            McGuiChrome.drawInsetWell(g, x, y, slotSize, slotSize, 0xFF2D2B30);
+            g.item(resolveIcon(boss.iconItemId()), x + 2, y + 2);
+        }
 
         int tx = x + slotSize + 5;
         int tw = Math.max(20, w - slotSize - 5);
         int nameColor = isAshvald ? 0xFFFFB28A : McUiPalette.WOOD_HEADER_TEXT;
-        drawScaledOrTrimmed(g, boss.displayName(), tx, y + 1, tw, 0.76f, nameColor, true);
+        drawText1f(g, boss.displayName(), tx, y + 1, tw, nameColor, true);
 
         int diffColor = ensureBrightOnDark(0xFF000000 | (boss.difficultyColorRgb() & 0x00FFFFFF));
-        drawScaledOrTrimmed(g, boss.difficulty(), tx, y + 11, tw, 0.78f, diffColor, true);
+        drawText1f(g, boss.difficulty(), tx, y + 11, tw, diffColor, true);
 
         int cy = y + slotSize + 4;
         int bottom = y + h;
-        int step = h >= 76 ? 11 : 10;
+        int lineCount = isAshvald ? 5 : 4;
+        int step = detailRowStep(Math.max(0, bottom - cy), lineCount);
 
-        if (cy + 8 <= bottom) {
-            drawScaledOrTrimmed(
-                    g,
-                    "推奨: " + boss.recommendedPlayers(),
-                    x,
-                    cy,
-                    w,
-                    0.78f,
-                    McUiPalette.DARK_TEXT_PRIMARY,
-                    true);
+        if (cy + 9 <= bottom) {
+            drawText1f(
+                    g, "推奨: " + boss.recommendedPlayers(), x, cy, w, McUiPalette.DARK_TEXT_PRIMARY, true);
             cy += step;
         }
-        if (cy + 8 <= bottom) {
-            String hpText =
-                    boss.virtualHp()
-                            ? "仮想HP: ソロ " + formatHp(boss.soloHp()) + " / 4人 " + formatHp(boss.partyHp())
-                            : "HP: ソロ " + formatHp(boss.soloHp()) + " / 4人 " + formatHp(boss.partyHp());
-            drawScaledOrTrimmed(
-                    g,
-                    hpText,
-                    x,
-                    cy,
-                    w,
-                    0.74f,
-                    boss.virtualHp() ? 0xFFFF9A66 : McUiPalette.DARK_GOLD,
-                    true);
+        if (cy + 9 <= bottom) {
+            String hpText = "HP: ソロ " + formatHp(boss.soloHp()) + "・4人 " + formatHp(boss.partyHp());
+            drawText1f(
+                    g, hpText, x, cy, w, boss.virtualHp() ? 0xFFFF9A66 : McUiPalette.DARK_GOLD, true);
             cy += step;
         }
-        if (cy + 8 <= bottom) {
-            drawScaledOrTrimmed(
-                    g,
-                    "確定: BOSSスキル枠＋コイン",
-                    x,
-                    cy,
-                    w,
-                    0.74f,
-                    McUiPalette.DARK_GREEN,
-                    true);
+        int rewardTop = cy;
+        if (cy + 9 <= bottom) {
+            drawText1f(g, "確定: ボススキル枠＋コイン", x, cy, w, 0xFFD8B870, true);
             cy += step;
         }
-        if (cy + 8 <= bottom) {
-            drawScaledOrTrimmed(
-                    g,
-                    "報酬演出: 60fps お宝コマバトル",
-                    x,
-                    cy,
-                    w,
-                    0.74f,
-                    McUiPalette.DARK_AQUA,
-                    true);
+        if (cy + 9 <= bottom) {
+            drawText1f(g, "お宝コマバトル: 限定装備など", x, cy, w, McUiPalette.DARK_GOLD, true);
+            cy += step;
         }
+        if (isAshvald && cy + 9 <= bottom) {
+            drawText1f(g, "残りHP 55%で大剣が発火", x, cy, w, 0xFFFF9A66, true);
+        }
+        return new Rect(x, rewardTop, w, Math.max(0, Math.min(cy, bottom) - rewardTop)).contains(mouseX, mouseY);
     }
 
-    private void renderDetailRightColumn(
-            GuiGraphicsExtractor g, BossEntry boss, int x, int y, int w, int h) {
+    private List<Component> renderDetailRightColumn(
+            GuiGraphicsExtractor g, BossEntry boss, int x, int y, int w, int h, int mouseX, int mouseY) {
         g.text(font, "【技ガイド】", x, y, McUiPalette.DARK_GOLD, true);
 
         List<String> lore = boss.moveLoreLines();
         if (lore.isEmpty()) {
             g.text(font, "技データなし", x, y + 12, McUiPalette.DARK_TEXT_MUTED, true);
-            return;
+            return List.of();
         }
 
         int listTop = y + 11;
         int availH = Math.max(12, h - 11);
-        int rowStep = Math.max(9, Math.min(14, availH / Math.max(1, lore.size())));
+        int rowStep = detailRowStep(availH, lore.size());
         int cy = listTop;
+        List<Component> tooltip = List.of();
         for (String line : lore) {
-            if (cy + 7 > y + h) {
+            if (cy + 9 > y + h) {
                 break;
             }
             int color =
                     line.contains("溶鉄覚醒") || line.contains("第2形態") || line.contains("40%")
                             ? 0xFFFFC599
                             : McUiPalette.DARK_TEXT_PRIMARY;
-            drawScaledOrTrimmed(g, line, x, cy, w, 0.70f, color, true);
+            // Keep the original line verbatim when it fits; otherwise show the natural
+            // short form (never shrunken text) and offer the full line on hover.
+            String shown = "ashvald".equals(boss.id()) || font.width(line) > w
+                    ? HuntLobbyLayoutMath.compactGuideLine(line) : line;
+            drawText1f(g, shown, x, cy, w, color, true);
+            if (tooltip.isEmpty()
+                    && !shown.equals(line)
+                    && new Rect(x, cy, w, Math.max(10, rowStep)).contains(mouseX, mouseY)) {
+                tooltip = List.of(Component.literal(line));
+            }
             cy += rowStep;
         }
+        return tooltip;
     }
 
     private void renderActionButtons(GuiGraphicsExtractor g, int mouseX, int mouseY) {
@@ -651,14 +753,13 @@ public final class HuntLobbyScreen extends Screen {
             g.fill(r.right() - 2, r.y() + 2, r.right() - 1, r.bottom() - 2, 0x45000000);
         }
         g.outline(r.x(), r.y(), r.width(), r.height(), outline);
-        drawCenteredScaled(
+        drawCentered1f(
                 g,
                 label,
                 r.x(),
                 r.y(),
                 r.width(),
                 r.height(),
-                0.78f,
                 enabled ? textArgb : McUiPalette.DISABLED_BTN_TEXT,
                 shadow);
     }
@@ -723,78 +824,88 @@ public final class HuntLobbyScreen extends Screen {
         return false;
     }
 
-    private void drawScaledOrTrimmed(
-            GuiGraphicsExtractor g,
-            String text,
-            int x,
-            int y,
-            int maxWidth,
-            float minScale,
-            int colorArgb,
-            boolean shadow) {
+    // All lobby text is drawn at integer 1.0f scale; overflow is trimmed with an ellipsis.
+    private void drawText1f(
+            GuiGraphicsExtractor g, String text, int x, int y, int maxWidth, int colorArgb, boolean shadow) {
         if (text == null || text.isEmpty() || maxWidth <= 0) {
             return;
         }
-        int tw = font.width(text);
-        if (tw <= maxWidth) {
-            g.text(font, text, x, y, colorArgb, shadow);
-            return;
-        }
-        float scale = Math.max(minScale, (float) maxWidth / (float) tw);
-        String shown =
-                tw * scale <= maxWidth
-                        ? text
-                        : trimText(font, text, Math.max(8, (int) Math.floor(maxWidth / scale)));
-        var pose = g.pose();
-        pose.pushMatrix();
-        try {
-            pose.translate(x, y + (1.0f - scale) * 4.0f);
-            pose.scale(scale, scale);
-            g.text(font, shown, 0, 0, colorArgb, shadow);
-        } finally {
-            pose.popMatrix();
-        }
+        g.text(font, trimText(font, text, maxWidth), x, y, colorArgb, shadow);
     }
 
-    private void drawCenteredScaled(
+    private void drawCentered1f(
             GuiGraphicsExtractor g,
             String text,
             int x,
             int y,
             int w,
             int h,
-            float minScale,
             int colorArgb,
             boolean shadow) {
         if (text == null || text.isEmpty() || w <= 4 || h <= 4) {
             return;
         }
-        int maxW = w - 4;
-        int tw = font.width(text);
-        if (tw <= maxW) {
-            int tx = x + (w - tw) / 2;
-            int ty = y + Math.max(1, (h - 8) / 2);
-            g.text(font, text, tx, ty, colorArgb, shadow);
+        String shown = trimText(font, text, Math.max(6, w - 4));
+        int tx = x + Math.max(1, (w - font.width(shown)) / 2);
+        int ty = y + Math.max(1, (h - 9) / 2);
+        g.text(font, shown, tx, ty, colorArgb, shadow);
+    }
+
+    private static int detailRowStep(int availH, int lines) {
+        if (lines <= 0) {
+            return 11;
+        }
+        return Math.max(10, Math.min(13, availH / lines));
+    }
+
+    // Display compaction lives in HuntLobbyLayoutMath (pure Java, unit-tested there);
+    // raw status lines stay untouched on the wire and in the hover tooltip.
+    private static String compactStatusLine(String raw) {
+        return HuntLobbyLayoutMath.compactStatusLine(raw);
+    }
+
+    // Ashvald gothic emblem: dark-crimson well + antique-gold rim, black-iron crown spires,
+    // molten core diamond and the vertical greatsword silhouette, all as 1px g.fill cells
+    // mapped onto the requested size (16 in cards, 20 in the detail well).
+    private static void drawAshvaldEmblem(GuiGraphicsExtractor g, int x, int y, int size) {
+        if (size <= 0) {
             return;
         }
-        float scale = Math.max(minScale, (float) maxW / (float) tw);
-        String shown =
-                tw * scale <= maxW
-                        ? text
-                        : trimText(font, text, Math.max(6, (int) Math.floor(maxW / scale)));
-        float scaledW = font.width(shown) * scale;
-        float scaledH = 8.0f * scale;
-        float tx = x + Math.max(1.0f, (w - scaledW) * 0.5f);
-        float ty = y + Math.max(1.0f, (h - scaledH) * 0.5f);
-        var pose = g.pose();
-        pose.pushMatrix();
-        try {
-            pose.translate(tx, ty);
-            pose.scale(scale, scale);
-            g.text(font, shown, 0, 0, colorArgb, shadow);
-        } finally {
-            pose.popMatrix();
+        g.fill(x, y, x + size, y + size, EMBLEM_BG);
+        g.outline(x, y, size, size, EMBLEM_GOLD);
+        int cells = ASHVALD_EMBLEM.length;
+        for (int row = 0; row < ASHVALD_EMBLEM.length; row++) {
+            String line = ASHVALD_EMBLEM[row];
+            int cellY0 = y + row * size / cells;
+            int cellY1 = y + (row + 1) * size / cells;
+            if (cellY1 <= cellY0) {
+                cellY1 = cellY0 + 1;
+            }
+            for (int col = 0; col < line.length(); col++) {
+                int color = emblemColor(line.charAt(col));
+                if (color == 0) {
+                    continue;
+                }
+                int cellX0 = x + col * size / cells;
+                int cellX1 = x + (col + 1) * size / cells;
+                if (cellX1 <= cellX0) {
+                    cellX1 = cellX0 + 1;
+                }
+                g.fill(cellX0, cellY0, cellX1, cellY1, color);
+            }
         }
+    }
+
+    private static int emblemColor(char c) {
+        return switch (c) {
+            case 'G' -> EMBLEM_GOLD;
+            case 'K' -> EMBLEM_IRON;
+            case 'R' -> EMBLEM_CORE_DARK;
+            case 'O' -> EMBLEM_CORE;
+            case 'S' -> EMBLEM_BLADE;
+            case 'D' -> EMBLEM_BLADE_DARK;
+            default -> 0;
+        };
     }
 
     private String compactBossName(String displayName, int maxWidth) {

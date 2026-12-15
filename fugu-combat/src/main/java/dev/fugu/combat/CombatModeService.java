@@ -290,6 +290,9 @@ public final class CombatModeService {
                         || cause == EntityDamageEvent.DamageCause.SONIC_BOOM;
         if (enemyAttack && !Boolean.TRUE.equals(dodgeJustTriggered.get(id))) {
             dodgeJustTriggered.put(id, true);
+            if (skillService != null && skillService.plugin() != null) {
+                player.setMetadata("fugu_just_dodge_at_ms", new org.bukkit.metadata.FixedMetadataValue(skillService.plugin(), now));
+            }
             souls.add(player, JUST_DODGE_SOULS);
             damageListener.keepComboAlive(id);
             CombatPlayer data = store.getOrCreate(player);
@@ -431,6 +434,12 @@ public final class CombatModeService {
         justDodgeBonusUntilMs.remove(playerId);
         justDodgeBonusPercentMap.remove(playerId);
         heavyCdUntilMs.remove(playerId);
+        if (skillService != null && skillService.plugin() != null) {
+            Player online = org.bukkit.Bukkit.getPlayer(playerId);
+            if (online != null) {
+                online.removeMetadata("fugu_just_dodge_at_ms", skillService.plugin());
+            }
+        }
     }
 
     public static double dodgeHorizontalSpeed(CombatJob job) {

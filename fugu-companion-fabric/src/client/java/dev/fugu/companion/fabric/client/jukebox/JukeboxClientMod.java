@@ -38,8 +38,8 @@ public final class JukeboxClientMod {
     public static final KeyMapping.Category JUKEBOX_CATEGORY =
             KeyMapping.Category.register(Identifier.fromNamespaceAndPath("fugu-companion", "jukebox"));
 
-    public static final int DEFAULT_OPEN_UI_KEY = GLFW.GLFW_KEY_K;
-    public static final int DEFAULT_PLAY_PAUSE_KEY = GLFW.GLFW_KEY_M;
+    public static final int DEFAULT_OPEN_UI_KEY = GLFW.GLFW_KEY_COMMA;
+    public static final int DEFAULT_PLAY_PAUSE_KEY = GLFW.GLFW_KEY_PERIOD;
     public static final int DEFAULT_NEXT_KEY = GLFW.GLFW_KEY_RIGHT_BRACKET;
     public static final int DEFAULT_PREV_KEY = GLFW.GLFW_KEY_LEFT_BRACKET;
     public static final int DEFAULT_VOL_UP_KEY = GLFW.GLFW_KEY_EQUAL;

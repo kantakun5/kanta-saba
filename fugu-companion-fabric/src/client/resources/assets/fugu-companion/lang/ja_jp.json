@@ -28,5 +28,9 @@
   "key.fugu-companion.jukebox_vol_down": "ジュークボックス音量ダウン",
   "options.fugu.jukebox.header": "ジュークボックス",
   "options.fugu-companion.jukebox_own_volume": "自分のジュークボックス",
-  "options.fugu-companion.jukebox_others_volume": "他人のジュークボックス"
+  "options.fugu-companion.jukebox_others_volume": "他人のジュークボックス",
+  "key.category.fugu-companion.map": "Fugu マップ",
+  "key.fugu-companion.map_open": "全体マップを開く / 閉じる",
+  "key.fugu-companion.map_quick_pin": "現在地に個人ピンを即作成",
+  "key.fugu-companion.map_toggle_minimap": "ミニマップ表示の切替"
 }

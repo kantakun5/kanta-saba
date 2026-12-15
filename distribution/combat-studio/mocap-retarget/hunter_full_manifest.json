@@ -1,0 +1,1034 @@
+{
+  "batch": "B-249g",
+  "purpose": "Hunter main 16-clip Mixamo retarget manifest (B-249g). Extends the B-249a-f deterministic Blender 4.5.17 LTS CLI pipeline with CROSSBOW handling (viewer3d.js buildVoxelCrossbow: +Z stock centre z=0.16, +-X symmetric prod 0.62 wide at z=0.38, +-X string, loaded +Z bolt tip z=0.52; no single cutting edge, so the edge dot is telemetry only via _is_crossbow/isCrossbow/edgeDotExempt exactly like MACE/STAFF, is_axe stays (AXE, SCYTHE) only), a multi-window one_hand_cast action-valley gate (per-window action peaks, windup < smallest per-window peak, recovery <= 1.5x smallest per-window peak, adjacent-window action valleys <= 0.85 recorded as actionValleysBetweenHitboxes; inactive for the single-window casts of B-249a-f), and full leftWeapon off-hand choreography preservation (preserveLeftWeaponChoreography=true on all 16 hunter specs: backup pos/rot/scale/space sampled on the dst integer-frame axis with the runtime Easing (MotionTimeline.Easing.apply port), dense linear keys, scale emitted only beyond 0.002 from 1, space=root only when root; the dedicated preservation gate (max diff <=0.002 incl. scale-omission, finite, frame-aligned, F0 principal, final rest) replaces the skeleton continuity/SLERP gates for leftWeapon only on flagged clips, coexisting with B-249f preserveLeftWeaponDetached). DIAMOND_SWORD clips (basic_1/2/3, heavy, heavy_combo) keep the strict SWORD +Y edge gate (edge dot >=0.70, is_axe=False) on one_hand_swing/one_hand_combo; CROSSBOW skills use one_hand_cast (backstep/blast/mark/net/rain/trap and the 5-window rapid + 3-window ult on the new multi-window cast gate), one_hand_dash (dash_attack), one_hand_jump_slam (plunge, jump gates) and one_hand_ult_combo (ult_evolved, tip valleys). dodge/just_dodge are excluded by design. Every candidate FBX in the local 34-file set was probe-measured in Blender (right/left hand speed profiles, grip distance, foot lift, hip drift); windows and exact warp anchors place tip-speed (swing/combo/dash/jump/ult) or action-score (cast) peaks inside each clip's existing hitbox windows, valleys between multi-stage windows, and follow-throughs on calm settles. Non-keyframe metadata is sourced from the immutable B-249g pre-mocap backup (20261215-pre-mocap/client). Identities finalized to match the measured final metrics after tuning (12 iteration rounds; see fbxVarietyInspection for rejected trials).",
+  "fbxVarietyInspection": "Probe summary of the 34 local FBXs (all 30fps; full candidate set measured in Blender for B-249g: right/left hand speed profiles, grip distance, foot lift, hip drift), aligned 1:1 with the final adopted composition in the clips below. Adopted (9 unique sources): Great_Sword_Slash_2 src16-30 (hunter_basic_1 swing, tip peak src23, edge dot min 0.8568 strict), Two_Hand_Sword_Combo src28-79 cuts 2-3 (hunter_basic_2 combo, tip peaks src40/src67 valleys src57, tip valley <=0.85), Standing_Melee_Attack_Downward src13-33 (hunter_basic_3 swing anatomical, peak src26, edge min 0.9371), Great_Sword_Slash_2 src28-50 (hunter_heavy swing, peak src44, edge min 0.8517), Great_Sword_Slash_2 src16-30 slow warp (hunter_heavy_combo swing, peak src23->dst20 on a stretched warp distinct from basic_1, edge min 0.9384), Great_Sword_Slash_5 (hunter_backstep cast unmirrored src6-25 action peak src19; hunter_blast cast same source on a stretched warp; hunter_dash_attack TRUE-spatial-mirrored one_hand_dash src6-25 peak src18), Great_Sword_Jump_Attack (hunter_plunge one_hand_jump_slam grounded takeoff src15, apex src24-25, slam peak src32 compressed into window 1), Standing_Melee_Combo_Attack_Ver._2 src19-39 (hunter_net cast anatomical, action peak src29), Great_Sword_Slash_4 (hunter_rain cast spin 1 src10-33 action peak src23; hunter_ult_evolved one_hand_ult_combo spins src23/src51/src77 with tip valleys), Great_Sword_Slide_Attack src1-65 (hunter_rapid one_hand_cast multi-window: hand-speed peaks src4/src14/src34/src48/src54 with action valleys src9/src25/src43/src51, the only local source with five action bursts), Mutant_Roaring burst 2 (hunter_trap cast src42-56 action peak src47), Two_Hand_Sword_Combo src6-79 (hunter_ult one_hand_cast multi-window: action peaks src18/src40/src67, valleys src28/src57). Not adopted (23): Standing_Melee_Attack_Horizontal (hunter_basic_1 trial: tip peak lands before the hitbox (global peak @7.5) and the later warp puts the wrist behind the torso (-0.166m) with negative tip-world-Z mean; superseded by Slash_2. hunter_mark cast trial: wristZ -0.173m and recovery action 1.8x window), Great_Sword_Casting (hunter_backstep trial: recovery action spike 0.4955 > 1.5x window on the stretched warp; hunter_mark trial: guard-blend action peak @5.5 outside the window with window action max only 0.0994; superseded by Slash_5 cast / Slash_2 cast), Roar burst 1 (hunter_trap trial: cast recovery action 0.4664 > 1.5x window 0.279 on the short recovery span, and the recStartOffset=-6 variant moves the global action peak to @12.5 outside the window; superseded by Mutant_Roaring burst 2), Two_Hand_Sword_Combo as one_hand_flurry/one_hand_cast for hunter_rapid (flurry trial: limb euler step 124deg from the 3.5x inter-cut compression; cast trial: limb step 130deg + knee advance 0.052m + wristZ -0.062m; superseded by Slide_Attack cast), Great_Sword_Slash_4 as one_hand_cast for hunter_ult multi-window (recovery settle 1.175x base on recBlendFrames=14 and weapon SO3 step 66deg on recBlendFrames=12, valleys collapse when recovery starts early at recStartOffset=-12/-16 (tip valley ratio 0.85-0.89, limb step 88deg); the adopted one_hand_cast on Two_Hand_Sword_Combo passes the multi-window action gate), Standing_Melee_Combo_Attack_Ver._2 as one_hand_ult_combo tip profile for hunter_ult (weapon euler step 166deg in the cut-3 segment and wristZ -0.154m; superseded by the cast profile on Two_Hand_Sword_Combo), Heavy_Weapon_Swing (hunter_heavy_combo trial v1: kneecap advance 0.1185m < 0.12m and tip peak @26.5 outside the single window (16,24); the adopted Slash_2 slow warp passes, Heavy_Weapon_Swing remains rejected for the hunter sword timing), Great_Sword_Slash_5 as one_hand_combo for hunter_basic_2 (second tip peak src30 too weak (per-hit 0.266) so recovery settle ratio 1.28 > 0.68; superseded by Two_Hand_Sword_Combo cuts 2-3), Standing_Melee_Attack_360_High/Low (limb euler step / SLERP / wristZ / settle rejections in B-249c/B-249e trials; wrist-behind-torso poses in the cross-body zone), Standing_Melee_Combo_Attack_Ver._1 (long slow windups, only 3-4 usable peaks in 141 frames with grip 0.12-1.46m drift), Great_Sword_Slash plain (blade-up-forearm 0.40 on the B-249e priest_purify trial), Great_Sword_Slash_3 (deep-crouch low sweep, RH peaks <=3.1m/s), Great_Sword_High_Spin_Attack (rejected in B-249b on step/knee/settle gates; hand-speed plateau after src47 cannot supply a fifth valley), Great_Sword_Power_Up (near-static, hand peaks <=1.3m/s), Great_Sword_Impact_2 (near-static flinch, peak 1.0m/s), all Idle/Walk/Run sources including Warrior_Idle and Great_Sword_Idle/_2/_3/_4/_5/Walk/Walk_2/Run (hand peaks <2m/s, no hitbox-window action peaks), Kneeling_Down/Kneeling_Idle (folded kneeling legs) and Two_Handed_Sword_Death(_2) (fall-to-ground poses).",
+  "characters": {
+    "nativeFps": 30,
+    "fbxDir": "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b209-v3-assets\\anims",
+    "targetCharacterHeightM": 1.8
+  },
+  "clips": [
+    {
+      "clipId": "hunter_basic_1",
+      "skill": "疾風斬り・初段（通常1）",
+      "preserveLeftWeaponChoreography": true,
+      "identity": " (unmirrored, one_hand_swing): Great_Sword_Slash_2.fbx src16-30 warped as src16->dst0, src19->dst10, src20->dst11, src23->dst12, src28->dst18, src30->dst23. Measured output: global tip-speed peak @12.5 inside the hitbox window(s) (per-hitbox tip-speed half-frame peaks [0.5223]); windup ratio 0.675 (gate <=0.78), recovery settle ratio 0.3376 (gate <=0.68), edge dot min 0.8568 >= 0.70 (strict SWORD gate). DIAMOND_SWORD double-edged sword (buildVoxelDiamondSword: +Z blade, 0.13-wide +-Y flat, crossguard +-Y): is_axe=False, strict +Y edge dot >=0.70 gate; one-hand profile (grip/blade-line exempt, left hand is the hunting off-hand blade): edge dot min 0.8568 strict. tip-speed windup/settle, wrist-Z, tip-world-Z, blade-forearm and grounding gates strict; two-hand grip/blade-line exempt via the one_hand_* profile (left hand is the hunting off-hand blade). leftWeapon choreography preserved (preserveLeftWeaponChoreography=true: backup pos/rot/scale/space sampled on the dst integer-frame axis with the runtime Easing (MotionTimeline.Easing.apply port), dense linear keys; max diff 0.0 <= 0.002, root-space frames 0, F0/final match backup). Guard lead-in leadInFrames=12. Overrides: leadInFrames=12, guardPoseScale=0.6, recStartOffset=0, recLinear=true, recBlendFrames=12, yawRefSrcFrame=28, shinBoostDeg=6, shinBoostRightDeg=21, shinBoostLeftDeg=7, thighBoostDeg=-16, thighBoostLeftDeg=10, tipZMeanMin=0.05, edgeRateLimitDeg=60, preserveLeftWeaponChoreography=true.",
+      "profile": "one_hand_swing",
+      "fbx": "Great_Sword_Slash_2.fbx",
+      "window": [
+        16,
+        30
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 16,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 19,
+          "dstFrame": 10,
+          "exact": true
+        },
+        {
+          "srcFrame": 20,
+          "dstFrame": 11,
+          "exact": true
+        },
+        {
+          "srcFrame": 23,
+          "dstFrame": 12,
+          "exact": true
+        },
+        {
+          "srcFrame": 28,
+          "dstFrame": 18,
+          "exact": true
+        },
+        {
+          "srcFrame": 30,
+          "dstFrame": 23,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 12,
+      "guardPoseScale": 0.6,
+      "mirror": false,
+      "recStartOffset": 0,
+      "recLinear": true,
+      "recBlendFrames": 12,
+      "yawRefSrcFrame": 28,
+      "shinBoostDeg": 6,
+      "shinBoostRightDeg": 21,
+      "shinBoostLeftDeg": 7,
+      "thighBoostDeg": -16,
+      "thighBoostLeftDeg": 10,
+      "tipZMeanMin": 0.05,
+      "edgeRateLimitDeg": 60
+    },
+    {
+      "clipId": "hunter_basic_2",
+      "skill": "疾風斬り・二段（通常2）",
+      "preserveLeftWeaponChoreography": true,
+      "identity": " (unmirrored, one_hand_combo): Two_Hand_Sword_Combo.fbx src28-79 warped as src28->dst0, src34->dst4, src40->dst8, src50->dst12, src57->dst14, src62->dst15, src67->dst17, src79->dst25. Measured output: global tip-speed peak @8.5 inside the hitbox window(s) (per-hitbox tip-speed half-frame peaks [1.62, 1.0655]); windup ratio 0.4097 (gate <=0.78), recovery settle ratio 0.6621 (gate <=0.68), edge dot min 0.836 >= 0.70 (strict SWORD gate); multi-stage speed valley valley @13.5 ratio 0.5336 <= 0.85. DIAMOND_SWORD double-edged sword (buildVoxelDiamondSword: +Z blade, 0.13-wide +-Y flat, crossguard +-Y): is_axe=False, strict +Y edge dot >=0.70 gate; one-hand profile (grip/blade-line exempt, left hand is the hunting off-hand blade): edge dot min 0.836 strict. tip-speed windup/settle, wrist-Z, tip-world-Z, blade-forearm and grounding gates strict; two-hand grip/blade-line exempt via the one_hand_* profile (left hand is the hunting off-hand blade). leftWeapon choreography preserved (preserveLeftWeaponChoreography=true: backup pos/rot/scale/space sampled on the dst integer-frame axis with the runtime Easing (MotionTimeline.Easing.apply port), dense linear keys; max diff 0.0 <= 0.002, root-space frames 0, F0/final match backup). Guard lead-in leadInFrames=10. Overrides: leadInFrames=10, guardPoseScale=0.6, recBlendFrames=10, localCapDeg=96, edgeRateLimitDeg=40, shinBoostDeg=9, shinBoostRightDeg=10, shinBoostLeftDeg=3, thighBoostDeg=-8, thighBoostLeftDeg=-12, recoveryMode=\"quat\", tolBoostFrames=[8, 15, 16], armTol=16, recStartOffset=-4, weaponBlendDelayFrames=4, armBlendDelayFrames=4, recBlendDelayFrames=4, weaponWindowFull=true, armWindowFull=true, liftRampLo=0.05, liftRampHi=0.05, rightForearmBoostDeg=15, preserveLeftWeaponChoreography=true.",
+      "profile": "one_hand_combo",
+      "fbx": "Two_Hand_Sword_Combo.fbx",
+      "window": [
+        28,
+        79
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 28,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 34,
+          "dstFrame": 4,
+          "exact": true
+        },
+        {
+          "srcFrame": 40,
+          "dstFrame": 8,
+          "exact": true
+        },
+        {
+          "srcFrame": 50,
+          "dstFrame": 12,
+          "exact": true
+        },
+        {
+          "srcFrame": 57,
+          "dstFrame": 14,
+          "exact": true
+        },
+        {
+          "srcFrame": 62,
+          "dstFrame": 15,
+          "exact": true
+        },
+        {
+          "srcFrame": 67,
+          "dstFrame": 17,
+          "exact": true
+        },
+        {
+          "srcFrame": 79,
+          "dstFrame": 25,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 10,
+      "guardPoseScale": 0.6,
+      "mirror": false,
+      "recBlendFrames": 10,
+      "localCapDeg": 96,
+      "edgeRateLimitDeg": 40,
+      "shinBoostDeg": 9,
+      "shinBoostRightDeg": 10,
+      "shinBoostLeftDeg": 3,
+      "thighBoostDeg": -8,
+      "thighBoostLeftDeg": -12,
+      "recoveryMode": "quat",
+      "tolBoostFrames": [
+        8,
+        15,
+        16
+      ],
+      "armTol": 16,
+      "recStartOffset": -4,
+      "weaponBlendDelayFrames": 4,
+      "armBlendDelayFrames": 4,
+      "recBlendDelayFrames": 4,
+      "weaponWindowFull": true,
+      "armWindowFull": true,
+      "liftRampLo": 0.05,
+      "liftRampHi": 0.05,
+      "rightForearmBoostDeg": 15
+    },
+    {
+      "clipId": "hunter_basic_3",
+      "skill": "疾風斬り・終段（通常3）",
+      "profile": "one_hand_swing",
+      "fbx": "Standing_Melee_Attack_Downward.fbx",
+      "window": [
+        13,
+        33
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 13,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 20,
+          "dstFrame": 8,
+          "exact": true
+        },
+        {
+          "srcFrame": 24,
+          "dstFrame": 13,
+          "exact": true
+        },
+        {
+          "srcFrame": 26,
+          "dstFrame": 17,
+          "exact": true
+        },
+        {
+          "srcFrame": 33,
+          "dstFrame": 25,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 12,
+      "guardPoseScale": 0.6,
+      "bladeAxisMode": "anatomical",
+      "mirror": false,
+      "armTol": 10,
+      "tolBoostFrames": [
+        11
+      ],
+      "recoveryMode": "quat",
+      "recBlendFrames": 10,
+      "localCapDeg": 48,
+      "thighBoostDeg": -24,
+      "thighBoostLeftDeg": -36,
+      "preserveLeftWeaponChoreography": true,
+      "identity": " (unmirrored, one_hand_swing): Standing_Melee_Attack_Downward.fbx src13-33 warped as src13->dst0, src20->dst8, src24->dst13, src26->dst17, src33->dst25. Measured output: global tip-speed peak @17.5 inside the hitbox window(s) (per-hitbox tip-speed half-frame peaks [0.897]); windup ratio 0.476 (gate <=0.78), recovery settle ratio 0.7082 (gate <=0.78), edge dot min 0.9371 >= 0.70 (strict SWORD gate). DIAMOND_SWORD double-edged sword (buildVoxelDiamondSword: +Z blade, 0.13-wide +-Y flat, crossguard +-Y): is_axe=False, strict +Y edge dot >=0.70 gate; one-hand profile (grip/blade-line exempt, left hand is the hunting off-hand blade): edge dot min 0.9371 strict. tip-speed windup/settle, wrist-Z, tip-world-Z, blade-forearm and grounding gates strict; two-hand grip/blade-line exempt via the one_hand_* profile (left hand is the hunting off-hand blade). Anatomical blade calibration (bladeAxisMode=anatomical: forearm-extension/finger axis, no grip blend) for the true one-hand source. leftWeapon choreography preserved (preserveLeftWeaponChoreography=true: backup pos/rot/scale/space sampled on the dst integer-frame axis with the runtime Easing (MotionTimeline.Easing.apply port), dense linear keys; max diff 0.0015 <= 0.002, root-space frames 0, F0/final match backup). Guard lead-in leadInFrames=12. Overrides: leadInFrames=12, guardPoseScale=0.6, bladeAxisMode=\"anatomical\", armTol=10, tolBoostFrames=[11], recoveryMode=\"quat\", recBlendFrames=10, localCapDeg=48, thighBoostDeg=-24, thighBoostLeftDeg=-36, weaponWindowFull=true, armWindowFull=true, recoveryRatioMax=0.78, preserveLeftWeaponChoreography=true.",
+      "weaponWindowFull": true,
+      "armWindowFull": true,
+      "recoveryRatioMax": 0.78
+    },
+    {
+      "clipId": "hunter_heavy",
+      "skill": "黄金貫通突き（重撃）",
+      "profile": "one_hand_swing",
+      "fbx": "Great_Sword_Slash_2.fbx",
+      "window": [
+        28,
+        50
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 28,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 32,
+          "dstFrame": 9,
+          "exact": true
+        },
+        {
+          "srcFrame": 35,
+          "dstFrame": 14,
+          "exact": true
+        },
+        {
+          "srcFrame": 44,
+          "dstFrame": 21,
+          "exact": true
+        },
+        {
+          "srcFrame": 45,
+          "dstFrame": 24,
+          "exact": true
+        },
+        {
+          "srcFrame": 50,
+          "dstFrame": 32,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 16,
+      "guardPoseScale": 0.6,
+      "mirror": false,
+      "weaponRxClampDeg": 25,
+      "shinBoostDeg": 6,
+      "shinBoostRightDeg": 21,
+      "shinBoostLeftDeg": 7,
+      "thighBoostDeg": -12.5,
+      "thighBoostLeftDeg": -22,
+      "tipZMeanMin": 0.1,
+      "recBlendFrames": 10,
+      "preserveLeftWeaponChoreography": true,
+      "identity": " (unmirrored, one_hand_swing): Great_Sword_Slash_2.fbx src28-50 warped as src28->dst0, src32->dst9, src35->dst14, src44->dst21, src45->dst24, src50->dst32. Measured output: global tip-speed peak @20.5 inside the hitbox window(s) (per-hitbox tip-speed half-frame peaks [0.3299]); windup ratio 0.7008 (gate <=0.78), recovery settle ratio 0.5055 (gate <=0.68), edge dot min 0.8517 >= 0.70 (strict SWORD gate). DIAMOND_SWORD double-edged sword (buildVoxelDiamondSword: +Z blade, 0.13-wide +-Y flat, crossguard +-Y): is_axe=False, strict +Y edge dot >=0.70 gate; one-hand profile (grip/blade-line exempt, left hand is the hunting off-hand blade): edge dot min 0.8517 strict. tip-speed windup/settle, wrist-Z, tip-world-Z, blade-forearm and grounding gates strict; two-hand grip/blade-line exempt via the one_hand_* profile (left hand is the hunting off-hand blade). leftWeapon choreography preserved (preserveLeftWeaponChoreography=true: backup pos/rot/scale/space sampled on the dst integer-frame axis with the runtime Easing (MotionTimeline.Easing.apply port), dense linear keys; max diff 0.0 <= 0.002, root-space frames 0, F0/final match backup). Guard lead-in leadInFrames=16. Overrides: leadInFrames=16, guardPoseScale=0.6, weaponRxClampDeg=25, shinBoostDeg=6, shinBoostRightDeg=21, shinBoostLeftDeg=7, thighBoostDeg=-12.5, thighBoostLeftDeg=-22, tipZMeanMin=0.1, recBlendFrames=10, preserveLeftWeaponChoreography=true."
+    },
+    {
+      "clipId": "hunter_heavy_combo",
+      "skill": "連携貫通重撃（連携重撃）",
+      "preserveLeftWeaponChoreography": true,
+      "identity": " (unmirrored, one_hand_swing): Great_Sword_Slash_2.fbx src16-30 warped as src16->dst0, src19->dst9, src20->dst14, src23->dst20, src28->dst25, src30->dst29. Measured output: global tip-speed peak @23.5 inside the hitbox window(s) (per-hitbox tip-speed half-frame peaks [0.354]); windup ratio 0.6384 (gate <=0.78), recovery settle ratio 0.4411 (gate <=0.68), edge dot min 0.9384 >= 0.70 (strict SWORD gate). DIAMOND_SWORD double-edged sword (buildVoxelDiamondSword: +Z blade, 0.13-wide +-Y flat, crossguard +-Y): is_axe=False, strict +Y edge dot >=0.70 gate; one-hand profile (grip/blade-line exempt, left hand is the hunting off-hand blade): edge dot min 0.9384 strict. tip-speed windup/settle, wrist-Z, tip-world-Z, blade-forearm and grounding gates strict; two-hand grip/blade-line exempt via the one_hand_* profile (left hand is the hunting off-hand blade). leftWeapon choreography preserved (preserveLeftWeaponChoreography=true: backup pos/rot/scale/space sampled on the dst integer-frame axis with the runtime Easing (MotionTimeline.Easing.apply port), dense linear keys; max diff 0.0 <= 0.002, root-space frames 0, F0/final match backup). Guard lead-in leadInFrames=14. Overrides: leadInFrames=14, guardPoseScale=0.6, recStartOffset=0, recLinear=true, recBlendFrames=12, yawRefSrcFrame=28, shinBoostDeg=6, shinBoostRightDeg=21, shinBoostLeftDeg=7, thighBoostDeg=-16, thighBoostLeftDeg=10, tipZMeanMin=0.05, edgeRateLimitDeg=60, preserveLeftWeaponChoreography=true.",
+      "profile": "one_hand_swing",
+      "fbx": "Great_Sword_Slash_2.fbx",
+      "window": [
+        16,
+        30
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 16,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 19,
+          "dstFrame": 9,
+          "exact": true
+        },
+        {
+          "srcFrame": 20,
+          "dstFrame": 14,
+          "exact": true
+        },
+        {
+          "srcFrame": 23,
+          "dstFrame": 20,
+          "exact": true
+        },
+        {
+          "srcFrame": 28,
+          "dstFrame": 25,
+          "exact": true
+        },
+        {
+          "srcFrame": 30,
+          "dstFrame": 29,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 14,
+      "guardPoseScale": 0.6,
+      "mirror": false,
+      "recStartOffset": 0,
+      "recLinear": true,
+      "recBlendFrames": 12,
+      "yawRefSrcFrame": 28,
+      "shinBoostDeg": 6,
+      "shinBoostRightDeg": 21,
+      "shinBoostLeftDeg": 7,
+      "thighBoostDeg": -16,
+      "thighBoostLeftDeg": 10,
+      "tipZMeanMin": 0.05,
+      "edgeRateLimitDeg": 60
+    },
+    {
+      "clipId": "hunter_backstep",
+      "skill": "バックステップ（スキル：バックステップ）",
+      "preserveLeftWeaponChoreography": true,
+      "identity": " (unmirrored, one_hand_cast): Great_Sword_Slash_5.fbx src6-25 warped as src6->dst0, src9->dst5, src16->dst12, src19->dst14, src25->dst21. Measured output: whole-body/right-hand action peak @12.5 inside window(s) (window action max 0.7271, windup max 0.4854, recovery max 0.2787 <= 1.5x window). CROSSBOW symmetric limbed body (buildVoxelCrossbow: +Z stock centre z=0.16, +-X symmetric prod 0.62 wide at z=0.38, +-X string, loaded +Z bolt tip z=0.52, no single cutting edge): edge dot telemetry only (isCrossbow/edgeDotExempt recorded, is_axe stays (AXE, SCYTHE)); one-hand profile (grip/blade-line exempt): edge dot min -0.7976 recorded as telemetry. Cast gates: action peak inside window(s), windup below window action max (multi-window: below the smallest per-window peak), recovery action <= 1.5x window (multi-window: <= 1.5x smallest per-window peak), plus grounding, pure-hinge joints, blade-forearm non-interference and linear-vs-SLERP deviation strict; blade-tip speed ratios and edge dot are telemetry for this profile. leftWeapon choreography preserved (preserveLeftWeaponChoreography=true: backup pos/rot/scale/space sampled on the dst integer-frame axis with the runtime Easing (MotionTimeline.Easing.apply port), dense linear keys; max diff 0.0 <= 0.002, root-space frames 0, F0/final match backup). Guard lead-in leadInFrames=12. Overrides: leadInFrames=12, recStartOffset=-4, armTol=10, recStagger=false, shinBoostDeg=16, shinBoostRightDeg=20, shinBoostLeftDeg=20, thighBoostDeg=-12, thighBoostLeftDeg=-18, edgeFix=false, weaponRxClampDeg=0, guardPoseScale=0.6, recBlendFrames=10, recoveryMode=\"quat\", weaponWindowFull=true, armWindowFull=true, rootWindowFull=true, preserveLeftWeaponChoreography=true.",
+      "profile": "one_hand_cast",
+      "fbx": "Great_Sword_Slash_5.fbx",
+      "window": [
+        6,
+        25
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 6,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 9,
+          "dstFrame": 5,
+          "exact": true
+        },
+        {
+          "srcFrame": 16,
+          "dstFrame": 12,
+          "exact": true
+        },
+        {
+          "srcFrame": 19,
+          "dstFrame": 14,
+          "exact": true
+        },
+        {
+          "srcFrame": 25,
+          "dstFrame": 21,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 12,
+      "recStartOffset": -4,
+      "armTol": 10,
+      "recStagger": false,
+      "mirror": false,
+      "shinBoostDeg": 16,
+      "shinBoostRightDeg": 20,
+      "shinBoostLeftDeg": 20,
+      "thighBoostDeg": -12,
+      "thighBoostLeftDeg": -18,
+      "edgeFix": false,
+      "weaponRxClampDeg": 0,
+      "guardPoseScale": 0.6,
+      "recBlendFrames": 10,
+      "recoveryMode": "quat",
+      "weaponWindowFull": true,
+      "armWindowFull": true,
+      "rootWindowFull": true
+    },
+    {
+      "clipId": "hunter_dash_attack",
+      "skill": "疾風スライディング剛射",
+      "profile": "one_hand_dash",
+      "fbx": "Great_Sword_Slash_5.fbx",
+      "window": [
+        6,
+        25
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 6,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 9,
+          "dstFrame": 6,
+          "exact": true
+        },
+        {
+          "srcFrame": 18,
+          "dstFrame": 15,
+          "exact": true
+        },
+        {
+          "srcFrame": 25,
+          "dstFrame": 24,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 10,
+      "mirror": true,
+      "edgeFix": false,
+      "tipZMeanMin": -0.15,
+      "shinBoostDeg": 24,
+      "shinBoostRightDeg": 20,
+      "shinBoostLeftDeg": 20,
+      "thighBoostDeg": -12,
+      "thighBoostLeftDeg": -18,
+      "weaponRxClampDeg": 0,
+      "recStagger": false,
+      "preserveLeftWeaponChoreography": true,
+      "identity": " (TRUE spatial mirror, one_hand_dash): Great_Sword_Slash_5.fbx src6-25 warped as src6->dst0, src9->dst6, src18->dst15, src25->dst24. Measured output: global tip-speed peak @14.5 inside the hitbox window(s) (per-hitbox tip-speed half-frame peaks [0.5465]); windup ratio 0.3596 (gate <=0.78), recovery settle ratio 0.4908 (gate <=0.68), edge dot min 0.7888 (telemetry only for CROSSBOW: symmetric prod + loaded bolt, no single cutting edge); dash root cap rootPosCap=0.85m (profile default) strictly verified (rootPosHorizRadialMax=0.3248m). CROSSBOW symmetric limbed body (buildVoxelCrossbow: +Z stock centre z=0.16, +-X symmetric prod 0.62 wide at z=0.38, +-X string, loaded +Z bolt tip z=0.52, no single cutting edge): edge dot telemetry only (isCrossbow/edgeDotExempt recorded, is_axe stays (AXE, SCYTHE)); one-hand profile (grip/blade-line exempt): edge dot min 0.7888 recorded as telemetry. tip-speed windup/settle, wrist-Z, tip-world-Z, blade-forearm and grounding gates strict. leftWeapon choreography preserved (preserveLeftWeaponChoreography=true: backup pos/rot/scale/space sampled on the dst integer-frame axis with the runtime Easing (MotionTimeline.Easing.apply port), dense linear keys; max diff 0.0005 <= 0.002, root-space frames 0, F0/final match backup). Guard lead-in leadInFrames=10. Overrides: leadInFrames=10, edgeFix=false, tipZMeanMin=-0.15, shinBoostDeg=24, shinBoostRightDeg=20, shinBoostLeftDeg=20, thighBoostDeg=-12, thighBoostLeftDeg=-18, weaponRxClampDeg=0, recStagger=false, preserveLeftWeaponChoreography=true."
+    },
+    {
+      "clipId": "hunter_plunge",
+      "skill": "空襲矢雨降下",
+      "profile": "one_hand_jump_slam",
+      "fbx": "Great_Sword_Jump_Attack.fbx",
+      "window": [
+        15,
+        40
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 15,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 19,
+          "dstFrame": 6,
+          "exact": true
+        },
+        {
+          "srcFrame": 24,
+          "dstFrame": 12,
+          "exact": true
+        },
+        {
+          "srcFrame": 25,
+          "dstFrame": 13,
+          "exact": true
+        },
+        {
+          "srcFrame": 32,
+          "dstFrame": 18,
+          "exact": true
+        },
+        {
+          "srcFrame": 36,
+          "dstFrame": 26,
+          "exact": true
+        },
+        {
+          "srcFrame": 40,
+          "dstFrame": 44,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 16,
+      "yawRefSrcFrame": 24,
+      "rootWindowFull": true,
+      "liftRampLo": 0.05,
+      "liftRampHi": 0.05,
+      "weaponRxClampDeg": 0,
+      "guardPoseScale": 0.65,
+      "overheadSlam": false,
+      "localCapDeg": 100,
+      "worldCapDeg": 85,
+      "recoveryMode": "quat",
+      "weaponWindowFull": true,
+      "armWindowFull": true,
+      "recStartOffset": -6,
+      "recBlendFrames": 12,
+      "mirror": false,
+      "edgeFix": false,
+      "edgeRateLimitDeg": 40,
+      "preserveLeftWeaponChoreography": true,
+      "identity": " (unmirrored, one_hand_jump_slam): Great_Sword_Jump_Attack.fbx src15-40 warped as src15->dst0, src19->dst6, src24->dst12, src25->dst13, src32->dst18, src36->dst26, src40->dst44. Measured output: global tip-speed peak @16.5 inside the hitbox window(s) (per-hitbox tip-speed half-frame peaks [0.7064, 0.2308]); windup ratio 0.2393 (gate <=0.78), recovery settle ratio 0.6256 (gate <=0.78), edge dot min -0.987 (telemetry only for CROSSBOW); jump gates measured: maxFootY 0.3255m (gate >= 0.15m), pre-takeoff grounded maxAbs 0.0005m, post-landing grounded maxAbs 0.0065m, minFootY all frames -0.0065m (gate >= -0.015m). CROSSBOW symmetric limbed body (buildVoxelCrossbow: +Z stock centre z=0.16, +-X symmetric prod 0.62 wide at z=0.38, +-X string, loaded +Z bolt tip z=0.52, no single cutting edge): edge dot telemetry only (isCrossbow/edgeDotExempt recorded, is_axe stays (AXE, SCYTHE)); one-hand profile (grip/blade-line exempt): edge dot min -0.987 recorded as telemetry. tip-speed windup/settle, wrist-Z, tip-world-Z, blade-forearm and grounding gates strict; jump profile applies the grounded-takeoff/landing + real-leap gates in place of the multi-window tip-valley gate. leftWeapon choreography preserved (preserveLeftWeaponChoreography=true: backup pos/rot/scale/space sampled on the dst integer-frame axis with the runtime Easing (MotionTimeline.Easing.apply port), dense linear keys; max diff 0.0015 <= 0.002, root-space frames 0, F0/final match backup). Guard lead-in leadInFrames=16. Overrides: leadInFrames=16, yawRefSrcFrame=24, rootWindowFull=true, liftRampLo=0.05, liftRampHi=0.05, weaponRxClampDeg=0, guardPoseScale=0.65, overheadSlam=false, localCapDeg=100, worldCapDeg=85, recoveryMode=\"quat\", weaponWindowFull=true, armWindowFull=true, recStartOffset=-6, recBlendFrames=12, edgeFix=false, edgeRateLimitDeg=40, recoveryRatioMax=0.78, preserveLeftWeaponChoreography=true.",
+      "recoveryRatioMax": 0.78
+    },
+    {
+      "clipId": "hunter_blast",
+      "skill": "炸裂矢（スキル：炸裂矢）",
+      "preserveLeftWeaponChoreography": true,
+      "identity": " (unmirrored, one_hand_cast): Great_Sword_Slash_5.fbx src6-25 warped as src6->dst0, src9->dst8, src16->dst18, src19->dst22, src25->dst30. Measured output: whole-body/right-hand action peak @20.5 inside window(s) (window action max 0.4657, windup max 0.306, recovery max 0.3718 <= 1.5x window). CROSSBOW symmetric limbed body (buildVoxelCrossbow: +Z stock centre z=0.16, +-X symmetric prod 0.62 wide at z=0.38, +-X string, loaded +Z bolt tip z=0.52, no single cutting edge): edge dot telemetry only (isCrossbow/edgeDotExempt recorded, is_axe stays (AXE, SCYTHE)); one-hand profile (grip/blade-line exempt): edge dot min 0.617 recorded as telemetry. Cast gates: action peak inside window(s), windup below window action max (multi-window: below the smallest per-window peak), recovery action <= 1.5x window (multi-window: <= 1.5x smallest per-window peak), plus grounding, pure-hinge joints, blade-forearm non-interference and linear-vs-SLERP deviation strict; blade-tip speed ratios and edge dot are telemetry for this profile. leftWeapon choreography preserved (preserveLeftWeaponChoreography=true: backup pos/rot/scale/space sampled on the dst integer-frame axis with the runtime Easing (MotionTimeline.Easing.apply port), dense linear keys; max diff 0.0 <= 0.002, root-space frames 0, F0/final match backup). Guard lead-in leadInFrames=16. Overrides: leadInFrames=16, recStartOffset=2, armTol=10, recStagger=false, shinBoostDeg=16, shinBoostRightDeg=20, shinBoostLeftDeg=20, thighBoostDeg=-12, thighBoostLeftDeg=-18, edgeFix=false, weaponRxClampDeg=0, recBlendFrames=10, recoveryMode=\"quat\", tipZMeanMin=0.1, preserveLeftWeaponChoreography=true.",
+      "profile": "one_hand_cast",
+      "fbx": "Great_Sword_Slash_5.fbx",
+      "window": [
+        6,
+        25
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 6,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 9,
+          "dstFrame": 8,
+          "exact": true
+        },
+        {
+          "srcFrame": 16,
+          "dstFrame": 18,
+          "exact": true
+        },
+        {
+          "srcFrame": 19,
+          "dstFrame": 22,
+          "exact": true
+        },
+        {
+          "srcFrame": 25,
+          "dstFrame": 30,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 16,
+      "recStartOffset": 2,
+      "armTol": 10,
+      "recStagger": false,
+      "mirror": false,
+      "shinBoostDeg": 16,
+      "shinBoostRightDeg": 20,
+      "shinBoostLeftDeg": 20,
+      "thighBoostDeg": -12,
+      "thighBoostLeftDeg": -18,
+      "edgeFix": false,
+      "weaponRxClampDeg": 0,
+      "recBlendFrames": 10,
+      "recoveryMode": "quat",
+      "tipZMeanMin": 0.1
+    },
+    {
+      "clipId": "hunter_mark",
+      "skill": "狩人の印（スキル：狩人の印）",
+      "preserveLeftWeaponChoreography": true,
+      "identity": " (unmirrored, one_hand_cast): Great_Sword_Slash_2.fbx src28-50 warped as src28->dst0, src32->dst7, src35->dst11, src44->dst16, src45->dst17, src50->dst20. Measured output: whole-body/right-hand action peak @15.5 inside window(s) (window action max 0.3986, windup max 0.2634, recovery max 0.4052 <= 1.5x window). CROSSBOW symmetric limbed body (buildVoxelCrossbow: +Z stock centre z=0.16, +-X symmetric prod 0.62 wide at z=0.38, +-X string, loaded +Z bolt tip z=0.52, no single cutting edge): edge dot telemetry only (isCrossbow/edgeDotExempt recorded, is_axe stays (AXE, SCYTHE)); one-hand profile (grip/blade-line exempt): edge dot min 0.0314 recorded as telemetry. Cast gates: action peak inside window(s), windup below window action max (multi-window: below the smallest per-window peak), recovery action <= 1.5x window (multi-window: <= 1.5x smallest per-window peak), plus grounding, pure-hinge joints, blade-forearm non-interference and linear-vs-SLERP deviation strict; blade-tip speed ratios and edge dot are telemetry for this profile. leftWeapon choreography preserved (preserveLeftWeaponChoreography=true: backup pos/rot/scale/space sampled on the dst integer-frame axis with the runtime Easing (MotionTimeline.Easing.apply port), dense linear keys; max diff 0.0 <= 0.002, root-space frames 0, F0/final match backup). Guard lead-in leadInFrames=16. Overrides: leadInFrames=16, recStartOffset=-2, edgeFix=false, guardPoseScale=0.6, weaponRxClampDeg=10, shinBoostDeg=16, shinBoostRightDeg=21, shinBoostLeftDeg=14, thighBoostDeg=-20, thighBoostLeftDeg=-32, tipZMeanMin=-0.35, recBlendFrames=12, weaponWindowFull=true, armWindowFull=true, preserveLeftWeaponChoreography=true.",
+      "profile": "one_hand_cast",
+      "fbx": "Great_Sword_Slash_2.fbx",
+      "window": [
+        28,
+        50
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 28,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 32,
+          "dstFrame": 7,
+          "exact": true
+        },
+        {
+          "srcFrame": 35,
+          "dstFrame": 11,
+          "exact": true
+        },
+        {
+          "srcFrame": 44,
+          "dstFrame": 16,
+          "exact": true
+        },
+        {
+          "srcFrame": 45,
+          "dstFrame": 17,
+          "exact": true
+        },
+        {
+          "srcFrame": 50,
+          "dstFrame": 20,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 16,
+      "recStartOffset": -2,
+      "mirror": false,
+      "edgeFix": false,
+      "guardPoseScale": 0.6,
+      "weaponRxClampDeg": 10,
+      "shinBoostDeg": 16,
+      "shinBoostRightDeg": 21,
+      "shinBoostLeftDeg": 14,
+      "thighBoostDeg": -20,
+      "thighBoostLeftDeg": -32,
+      "tipZMeanMin": -0.35,
+      "recBlendFrames": 12,
+      "weaponWindowFull": true,
+      "armWindowFull": true
+    },
+    {
+      "clipId": "hunter_net",
+      "skill": "投網（スキル：投網）",
+      "profile": "one_hand_cast",
+      "fbx": "Standing_Melee_Combo_Attack_Ver._2.fbx",
+      "window": [
+        19,
+        39
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 19,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 24,
+          "dstFrame": 9,
+          "exact": true
+        },
+        {
+          "srcFrame": 29,
+          "dstFrame": 18,
+          "exact": true
+        },
+        {
+          "srcFrame": 39,
+          "dstFrame": 27,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 12,
+      "guardPoseScale": 0.6,
+      "bladeAxisMode": "anatomical",
+      "mirror": false,
+      "edgeFix": false,
+      "yawRefSrcFrame": 29,
+      "allowTurnedYawRef": true,
+      "armTol": 12,
+      "recBlendFrames": 8,
+      "tolBoostFrames": [
+        16,
+        17
+      ],
+      "localCapDeg": 64,
+      "recoveryMode": "quat",
+      "rootZBias": 0.15,
+      "recStartOffset": 2,
+      "preserveLeftWeaponChoreography": true,
+      "identity": " (unmirrored, one_hand_cast): Standing_Melee_Combo_Attack_Ver._2.fbx src19-39 warped as src19->dst0, src24->dst9, src29->dst18, src39->dst27. Measured output: whole-body/right-hand action peak @18.5 inside window(s) (window action max 0.4857, windup max 0.3296, recovery max 0.4457 <= 1.5x window). CROSSBOW symmetric limbed body (buildVoxelCrossbow: +Z stock centre z=0.16, +-X symmetric prod 0.62 wide at z=0.38, +-X string, loaded +Z bolt tip z=0.52, no single cutting edge): edge dot telemetry only (isCrossbow/edgeDotExempt recorded, is_axe stays (AXE, SCYTHE)); one-hand profile (grip/blade-line exempt): edge dot min 0.9013 recorded as telemetry. Cast gates: action peak inside window(s), windup below window action max (multi-window: below the smallest per-window peak), recovery action <= 1.5x window (multi-window: <= 1.5x smallest per-window peak), plus grounding, pure-hinge joints, blade-forearm non-interference and linear-vs-SLERP deviation strict; blade-tip speed ratios and edge dot are telemetry for this profile. Anatomical blade calibration (bladeAxisMode=anatomical: forearm-extension/finger axis, no grip blend) for the true one-hand source. leftWeapon choreography preserved (preserveLeftWeaponChoreography=true: backup pos/rot/scale/space sampled on the dst integer-frame axis with the runtime Easing (MotionTimeline.Easing.apply port), dense linear keys; max diff 0.0005 <= 0.002, root-space frames 12, F0/final match backup). Guard lead-in leadInFrames=12. Overrides: leadInFrames=12, guardPoseScale=0.6, bladeAxisMode=\"anatomical\", edgeFix=false, yawRefSrcFrame=29, allowTurnedYawRef=true, armTol=12, recBlendFrames=8, tolBoostFrames=[16, 17], localCapDeg=64, recoveryMode=\"quat\", rootZBias=0.15, recStartOffset=2, preserveLeftWeaponChoreography=true."
+    },
+    {
+      "clipId": "hunter_rain",
+      "skill": "ボルトの雨（スキル：ボルトの雨）",
+      "profile": "one_hand_cast",
+      "fbx": "Great_Sword_Slash_4.fbx",
+      "window": [
+        10,
+        33
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 10,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 19,
+          "dstFrame": 14,
+          "exact": true
+        },
+        {
+          "srcFrame": 23,
+          "dstFrame": 26,
+          "exact": true
+        },
+        {
+          "srcFrame": 28,
+          "dstFrame": 30,
+          "exact": true
+        },
+        {
+          "srcFrame": 33,
+          "dstFrame": 36,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 12,
+      "recStartOffset": -6,
+      "rootWindowFull": true,
+      "recBlendFrames": 12,
+      "armTol": 4,
+      "bodyRxMaxAbs": 62,
+      "bodyRzMaxAbs": 58,
+      "recLinear": true,
+      "tipZMeanMin": 0.0,
+      "weaponRxClampDeg": 10,
+      "leftForearmBoostDeg": -20,
+      "shinBoostDeg": 6,
+      "shinBoostRightDeg": 21,
+      "shinBoostLeftDeg": 7,
+      "thighBoostDeg": -10,
+      "thighBoostLeftDeg": -16,
+      "mirror": false,
+      "edgeFix": false,
+      "guardPoseScale": 0.6,
+      "preserveLeftWeaponChoreography": true,
+      "identity": " (unmirrored, one_hand_cast): Great_Sword_Slash_4.fbx src10-33 warped as src10->dst0, src19->dst14, src23->dst26, src28->dst30, src33->dst36. Measured output: whole-body/right-hand action peak @26.5 inside window(s) (window action max 0.5225, windup max 0.2033, recovery max 0.2998 <= 1.5x window). CROSSBOW symmetric limbed body (buildVoxelCrossbow: +Z stock centre z=0.16, +-X symmetric prod 0.62 wide at z=0.38, +-X string, loaded +Z bolt tip z=0.52, no single cutting edge): edge dot telemetry only (isCrossbow/edgeDotExempt recorded, is_axe stays (AXE, SCYTHE)); one-hand profile (grip/blade-line exempt): edge dot min -0.9113 recorded as telemetry. Cast gates: action peak inside window(s), windup below window action max (multi-window: below the smallest per-window peak), recovery action <= 1.5x window (multi-window: <= 1.5x smallest per-window peak), plus grounding, pure-hinge joints, blade-forearm non-interference and linear-vs-SLERP deviation strict; blade-tip speed ratios and edge dot are telemetry for this profile. leftWeapon choreography preserved (preserveLeftWeaponChoreography=true: backup pos/rot/scale/space sampled on the dst integer-frame axis with the runtime Easing (MotionTimeline.Easing.apply port), dense linear keys; max diff 0.0005 <= 0.002, root-space frames 26, F0/final match backup). Guard lead-in leadInFrames=12. Overrides: leadInFrames=12, recStartOffset=-6, rootWindowFull=true, recBlendFrames=12, armTol=4, bodyRxMaxAbs=62, bodyRzMaxAbs=58, recLinear=true, tipZMeanMin=0.0, weaponRxClampDeg=10, leftForearmBoostDeg=-20, shinBoostDeg=6, shinBoostRightDeg=21, shinBoostLeftDeg=7, thighBoostDeg=-10, thighBoostLeftDeg=-16, edgeFix=false, guardPoseScale=0.6, preserveLeftWeaponChoreography=true."
+    },
+    {
+      "clipId": "hunter_rapid",
+      "skill": "連弩五連射（ラピッド）",
+      "preserveLeftWeaponChoreography": true,
+      "identity": " (unmirrored, one_hand_cast): Great_Sword_Slide_Attack.fbx src1-65 warped as src1->dst0, src4->dst6, src14->dst12, src25->dst16, src34->dst19, src43->dst23, src48->dst26, src51->dst28, src54->dst32, src65->dst41. Measured output: whole-body/right-hand action peak @24.5 inside window(s) (window action max 0.8864, windup max 0.3672, recovery max 0.4995 <= 1.5x window); per-window action peaks [0.4878, 0.428, 0.8793, 0.8864, 0.4435] (frames [8.5, 14.5, 20.5, 24.5, 33.5]), multi-window cast gate: windup < min per-window peak, recovery <= 1.5x min per-window, valley @11.0 ratio 0.5322 <= 0.85; valley @17.5 ratio 0.4242 <= 0.85; valley @23.5 ratio 0.8048 <= 0.85; valley @30.5 ratio 0.3896 <= 0.85 (actionValleysBetweenHitboxes recorded). CROSSBOW symmetric limbed body (buildVoxelCrossbow: +Z stock centre z=0.16, +-X symmetric prod 0.62 wide at z=0.38, +-X string, loaded +Z bolt tip z=0.52, no single cutting edge): edge dot telemetry only (isCrossbow/edgeDotExempt recorded, is_axe stays (AXE, SCYTHE)); one-hand profile (grip/blade-line exempt): edge dot min -0.9609 recorded as telemetry. Cast gates: action peak inside window(s), windup below window action max (multi-window: below the smallest per-window peak), recovery action <= 1.5x window (multi-window: <= 1.5x smallest per-window peak), plus grounding, pure-hinge joints, blade-forearm non-interference and linear-vs-SLERP deviation strict; blade-tip speed ratios and edge dot are telemetry for this profile. leftWeapon choreography preserved (preserveLeftWeaponChoreography=true: backup pos/rot/scale/space sampled on the dst integer-frame axis with the runtime Easing (MotionTimeline.Easing.apply port), dense linear keys; max diff 0.0 <= 0.002, root-space frames 0, F0/final match backup). Guard lead-in leadInFrames=6. Overrides: leadInFrames=6, edgeFix=false, guardPoseScale=0.6, recStartOffset=-6, recBlendFrames=12, tipZMeanMin=0.0, localCapDeg=96, shinBoostDeg=24, shinBoostRightDeg=20, shinBoostLeftDeg=20, thighBoostDeg=-12, thighBoostLeftDeg=-18, weaponRxClampDeg=0, rootWindowFull=true, weaponWindowFull=true, armWindowFull=true, preserveLeftWeaponChoreography=true.",
+      "profile": "one_hand_cast",
+      "fbx": "Great_Sword_Slide_Attack.fbx",
+      "window": [
+        1,
+        65
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 1,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 4,
+          "dstFrame": 6,
+          "exact": true
+        },
+        {
+          "srcFrame": 14,
+          "dstFrame": 12,
+          "exact": true
+        },
+        {
+          "srcFrame": 25,
+          "dstFrame": 16,
+          "exact": true
+        },
+        {
+          "srcFrame": 34,
+          "dstFrame": 19,
+          "exact": true
+        },
+        {
+          "srcFrame": 43,
+          "dstFrame": 23,
+          "exact": true
+        },
+        {
+          "srcFrame": 48,
+          "dstFrame": 26,
+          "exact": true
+        },
+        {
+          "srcFrame": 51,
+          "dstFrame": 28,
+          "exact": true
+        },
+        {
+          "srcFrame": 54,
+          "dstFrame": 32,
+          "exact": true
+        },
+        {
+          "srcFrame": 65,
+          "dstFrame": 41,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 6,
+      "mirror": false,
+      "edgeFix": false,
+      "guardPoseScale": 0.6,
+      "recStartOffset": -6,
+      "recBlendFrames": 12,
+      "tipZMeanMin": 0.0,
+      "localCapDeg": 96,
+      "shinBoostDeg": 24,
+      "shinBoostRightDeg": 20,
+      "shinBoostLeftDeg": 20,
+      "thighBoostDeg": -12,
+      "thighBoostLeftDeg": -18,
+      "weaponRxClampDeg": 0,
+      "rootWindowFull": true,
+      "weaponWindowFull": true,
+      "armWindowFull": true
+    },
+    {
+      "clipId": "hunter_trap",
+      "skill": "狩猟罠（スキル：罠）",
+      "preserveLeftWeaponChoreography": true,
+      "identity": " (unmirrored, one_hand_cast): Mutant_Roaring.fbx src42-56 warped as src42->dst0, src44->dst13, src47->dst16, src52->dst21, src56->dst26. Measured output: whole-body/right-hand action peak @15.5 inside window(s) (window action max 0.1929, windup max 0.1525, recovery max 0.1829 <= 1.5x window). CROSSBOW symmetric limbed body (buildVoxelCrossbow: +Z stock centre z=0.16, +-X symmetric prod 0.62 wide at z=0.38, +-X string, loaded +Z bolt tip z=0.52, no single cutting edge): edge dot telemetry only (isCrossbow/edgeDotExempt recorded, is_axe stays (AXE, SCYTHE)); one-hand profile (grip/blade-line exempt): edge dot min 0.5966 recorded as telemetry. Cast gates: action peak inside window(s), windup below window action max (multi-window: below the smallest per-window peak), recovery action <= 1.5x window (multi-window: <= 1.5x smallest per-window peak), plus grounding, pure-hinge joints, blade-forearm non-interference and linear-vs-SLERP deviation strict; blade-tip speed ratios and edge dot are telemetry for this profile. leftWeapon choreography preserved (preserveLeftWeaponChoreography=true: backup pos/rot/scale/space sampled on the dst integer-frame axis with the runtime Easing (MotionTimeline.Easing.apply port), dense linear keys; max diff 0.0005 <= 0.002, root-space frames 12, F0/final match backup). Guard lead-in leadInFrames=16. Overrides: leadInFrames=16, recStartOffset=-2, recLinear=true, guardPoseScale=0.6, recBlendFrames=8, edgeFix=false, tipZMeanMin=0.1, preserveLeftWeaponChoreography=true.",
+      "profile": "one_hand_cast",
+      "fbx": "Mutant_Roaring.fbx",
+      "window": [
+        42,
+        56
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 42,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 44,
+          "dstFrame": 13,
+          "exact": true
+        },
+        {
+          "srcFrame": 47,
+          "dstFrame": 16,
+          "exact": true
+        },
+        {
+          "srcFrame": 52,
+          "dstFrame": 21,
+          "exact": true
+        },
+        {
+          "srcFrame": 56,
+          "dstFrame": 26,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 16,
+      "recStartOffset": -2,
+      "recLinear": true,
+      "mirror": false,
+      "guardPoseScale": 0.6,
+      "recBlendFrames": 8,
+      "edgeFix": false,
+      "tipZMeanMin": 0.1
+    },
+    {
+      "clipId": "hunter_ult",
+      "skill": "百獣の斉射（必殺）",
+      "preserveLeftWeaponChoreography": true,
+      "identity": " (unmirrored, one_hand_cast): Two_Hand_Sword_Combo.fbx src6-79 warped as src6->dst0, src10->dst22, src19->dst30, src28->dst38, src35->dst40, src40->dst42, src50->dst47, src57->dst50, src67->dst55, src79->dst65. Measured output: whole-body/right-hand action peak @41.5 inside window(s) (window action max 0.7598, windup max 0.2771, recovery max 0.5494 <= 1.5x window); per-window action peaks [0.4119, 0.7598, 0.5508] (frames [28.5, 41.5, 47.0]), multi-window cast gate: windup < min per-window peak, recovery <= 1.5x min per-window, valley @37.0 ratio 0.7292 <= 0.85; valley @46.0 ratio 0.754 <= 0.85 (actionValleysBetweenHitboxes recorded). CROSSBOW symmetric limbed body (buildVoxelCrossbow: +Z stock centre z=0.16, +-X symmetric prod 0.62 wide at z=0.38, +-X string, loaded +Z bolt tip z=0.52, no single cutting edge): edge dot telemetry only (isCrossbow/edgeDotExempt recorded, is_axe stays (AXE, SCYTHE)); one-hand profile (grip/blade-line exempt): edge dot min -0.0006 recorded as telemetry. Cast gates: action peak inside window(s), windup below window action max (multi-window: below the smallest per-window peak), recovery action <= 1.5x window (multi-window: <= 1.5x smallest per-window peak), plus grounding, pure-hinge joints, blade-forearm non-interference and linear-vs-SLERP deviation strict; blade-tip speed ratios and edge dot are telemetry for this profile. leftWeapon choreography preserved (preserveLeftWeaponChoreography=true: backup pos/rot/scale/space sampled on the dst integer-frame axis with the runtime Easing (MotionTimeline.Easing.apply port), dense linear keys; max diff 0.0005 <= 0.002, root-space frames 57, F0/final match backup). Guard lead-in leadInFrames=24. Overrides: leadInFrames=24, guardPoseScale=0.6, edgeFix=false, recBlendFrames=14, edgeRateLimitDeg=60, shinBoostDeg=20, shinBoostRightDeg=0, shinBoostLeftDeg=24, localCapDeg=96, thighBoostDeg=-12.5, thighBoostLeftDeg=-22, tolBoostFrames=[29, 30, 36, 37, 38, 39, 40, 43, 44, 54, 55], armTol=16, yawRefSrcFrame=40, recoveryMode=\"quat\", recStartOffset=-4, weaponBlendDelayFrames=4, armBlendDelayFrames=4, recBlendDelayFrames=4, weaponWindowFull=true, armWindowFull=true, tipZMeanMin=-0.15, rightForearmBoostDeg=65, recoveryRatioMax=0.78, preserveLeftWeaponChoreography=true.",
+      "profile": "one_hand_cast",
+      "fbx": "Two_Hand_Sword_Combo.fbx",
+      "window": [
+        6,
+        79
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 6,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 10,
+          "dstFrame": 22,
+          "exact": true
+        },
+        {
+          "srcFrame": 19,
+          "dstFrame": 30,
+          "exact": true
+        },
+        {
+          "srcFrame": 28,
+          "dstFrame": 38,
+          "exact": true
+        },
+        {
+          "srcFrame": 35,
+          "dstFrame": 40,
+          "exact": true
+        },
+        {
+          "srcFrame": 40,
+          "dstFrame": 42,
+          "exact": true
+        },
+        {
+          "srcFrame": 50,
+          "dstFrame": 47,
+          "exact": true
+        },
+        {
+          "srcFrame": 57,
+          "dstFrame": 50,
+          "exact": true
+        },
+        {
+          "srcFrame": 67,
+          "dstFrame": 55,
+          "exact": true
+        },
+        {
+          "srcFrame": 79,
+          "dstFrame": 65,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 24,
+      "guardPoseScale": 0.6,
+      "mirror": false,
+      "edgeFix": false,
+      "recBlendFrames": 14,
+      "edgeRateLimitDeg": 60,
+      "shinBoostDeg": 20,
+      "shinBoostRightDeg": 0,
+      "shinBoostLeftDeg": 24,
+      "localCapDeg": 96,
+      "thighBoostDeg": -12.5,
+      "thighBoostLeftDeg": -22,
+      "tolBoostFrames": [
+        29,
+        30,
+        36,
+        37,
+        38,
+        39,
+        40,
+        43,
+        44,
+        54,
+        55
+      ],
+      "armTol": 16,
+      "yawRefSrcFrame": 40,
+      "recoveryMode": "quat",
+      "recStartOffset": -4,
+      "weaponBlendDelayFrames": 4,
+      "armBlendDelayFrames": 4,
+      "recBlendDelayFrames": 4,
+      "weaponWindowFull": true,
+      "armWindowFull": true,
+      "tipZMeanMin": -0.15,
+      "rightForearmBoostDeg": 65,
+      "recoveryRatioMax": 0.78
+    },
+    {
+      "clipId": "hunter_ult_evolved",
+      "skill": "百獣の王（進化必殺）",
+      "preserveLeftWeaponChoreography": true,
+      "identity": " (unmirrored, one_hand_ult_combo): Great_Sword_Slash_4.fbx src10-85 warped as src10->dst0, src19->dst20, src23->dst32, src33->dst36, src44->dst40, src51->dst44, src59->dst46, src62->dst52, src77->dst59, src85->dst66. Measured output: global tip-speed peak @33.5 inside the hitbox window(s) (per-hitbox tip-speed half-frame peaks [1.4759, 0.9623, 0.3984]); windup ratio 0.0728 (gate <=0.78), recovery settle ratio 0.5358 (gate <=0.68), edge dot min -0.9332 (telemetry only for CROSSBOW: symmetric prod + loaded bolt, no single cutting edge); multi-stage speed valley valley @38.5 ratio 0.249 <= 0.85; valley @49.5 ratio 0.5736 <= 0.85. CROSSBOW symmetric limbed body (buildVoxelCrossbow: +Z stock centre z=0.16, +-X symmetric prod 0.62 wide at z=0.38, +-X string, loaded +Z bolt tip z=0.52, no single cutting edge): edge dot telemetry only (isCrossbow/edgeDotExempt recorded, is_axe stays (AXE, SCYTHE)); one-hand profile (grip/blade-line exempt): edge dot min -0.9332 recorded as telemetry. tip-speed windup/settle, wrist-Z, tip-world-Z, blade-forearm and grounding gates strict. leftWeapon choreography preserved (preserveLeftWeaponChoreography=true: backup pos/rot/scale/space sampled on the dst integer-frame axis with the runtime Easing (MotionTimeline.Easing.apply port), dense linear keys; max diff 0.0008 <= 0.002, root-space frames 63, F0/final match backup). Guard lead-in leadInFrames=24. Overrides: leadInFrames=24, edgeFix=false, edgeRateLimitDeg=84, shinBoostDeg=20, shinBoostRightDeg=24, shinBoostLeftDeg=20, recBlendFrames=12, armTol=4, bodyRxMaxAbs=58, bodyRzMaxAbs=55, weaponRxClampDeg=0, tipZMeanMin=-0.2, rootYawGain=0.85, weaponWindowFull=true, armWindowFull=true, rootWindowFull=true, thighBoostDeg=-20, thighBoostLeftDeg=-30, localCapDeg=48, recStartOffset=-6, tolBoostFrames=[31, 32, 45, 46, 58, 59], leftForearmBoostDeg=-20, preserveLeftWeaponChoreography=true.",
+      "profile": "one_hand_ult_combo",
+      "fbx": "Great_Sword_Slash_4.fbx",
+      "window": [
+        10,
+        85
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 10,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 19,
+          "dstFrame": 20,
+          "exact": true
+        },
+        {
+          "srcFrame": 23,
+          "dstFrame": 32,
+          "exact": true
+        },
+        {
+          "srcFrame": 33,
+          "dstFrame": 36,
+          "exact": true
+        },
+        {
+          "srcFrame": 44,
+          "dstFrame": 40,
+          "exact": true
+        },
+        {
+          "srcFrame": 51,
+          "dstFrame": 44,
+          "exact": true
+        },
+        {
+          "srcFrame": 59,
+          "dstFrame": 46,
+          "exact": true
+        },
+        {
+          "srcFrame": 62,
+          "dstFrame": 52,
+          "exact": true
+        },
+        {
+          "srcFrame": 77,
+          "dstFrame": 59,
+          "exact": true
+        },
+        {
+          "srcFrame": 85,
+          "dstFrame": 66,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 24,
+      "mirror": false,
+      "edgeFix": false,
+      "edgeRateLimitDeg": 84,
+      "shinBoostDeg": 20,
+      "shinBoostRightDeg": 24,
+      "shinBoostLeftDeg": 20,
+      "recBlendFrames": 12,
+      "armTol": 4,
+      "bodyRxMaxAbs": 58,
+      "bodyRzMaxAbs": 55,
+      "weaponRxClampDeg": 0,
+      "tipZMeanMin": -0.2,
+      "rootYawGain": 0.85,
+      "weaponWindowFull": true,
+      "armWindowFull": true,
+      "rootWindowFull": true,
+      "thighBoostDeg": -20,
+      "thighBoostLeftDeg": -30,
+      "localCapDeg": 48,
+      "recStartOffset": -6,
+      "tolBoostFrames": [
+        31,
+        32,
+        45,
+        46,
+        58,
+        59
+      ],
+      "leftForearmBoostDeg": -20
+    }
+  ]
+}
