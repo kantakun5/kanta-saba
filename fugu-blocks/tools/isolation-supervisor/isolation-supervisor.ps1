@@ -1,0 +1,485 @@
+﻿#Requires -Version 5.1
+<#
+.SYNOPSIS
+  B-233b Lane V pre-start closed-boot supervisor (design 6.2, gates O1-O6c).
+.DESCRIPTION
+  Runs the fixed-order outer pre-start checks WITHOUT launching Paper. On the
+  first failing gate it stops, keeps the initial closed configuration, and
+  emits a three-frame stop report (primaryHaltCode / observedReasons[] /
+  unobservableChecks[]) plus layer-2 run-init-manifest.json. MULTI profiles
+  (-Profile like N-OUTER-MULTI-01) collect all observable reasons instead of
+  stopping at the first gate, for the separate multi-fault scoring frame.
+
+  Structural prohibitions (never overridable by a parameter):
+    * C-ALLOW profile (Wave 2 unreleased, APR-27) is refused unconditionally.
+    * Output must live under %LOCALAPPDATA%\Temp\opencode\b233b-live-<runId>\<profile>\
+    * Shared slots (slot-1..3), production path, distribution/, ports
+      8787 / 28895 / 25565 / 1123-1125 / 25575-25577 are refused as targets.
+    * This script never starts Paper, Worker, Gateway or the mock AI.
+  Inner profiles (N-INNER / C-DENY-INNER) do not pass through the outer
+  supervisor by design; the supervisor only mints the layer-2 manifest for
+  them and records outerGatesBypassed. Launch itself is a separately
+  approved step outside this script.
+#>
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory = $true)]
+    [ValidateSet(
+        'P1-PREFLIGHT','BASELINE-INIT-EMPTY','BASELINE-EXISTING-ANCHOR',
+        'SEEDED-STORED-DRAFT-SNAPSHOT','SEEDED-RESIDUAL-BOUNDARY-SNAPSHOT',
+        'N-OUTER','C-DENY-OUTER','N-INNER','C-DENY-INNER',
+        'N-OUTER-MULTI-01','N-INNER-MULTI-01','P2','P2-MAINT','P3')]
+    [string]$Profile,
+
+    [string]$RunId,
+    [string]$InitMode,
+    [string]$ProfileFamily,
+    [string]$InjectedFaultJson,
+    [string]$ExpectedGateCode,
+    [string]$SealedRestoreSetId,
+    [string]$SealedBaselineManifest,
+    [string[]]$ArtifactPaths,
+    [string]$CoreConfigTemplate,
+    [string]$DesiredStatePath,
+    [string]$PluginsDir,
+    [string]$VaultJarPath,
+    [string]$GatewayBlocksRoot,
+    [string]$WorldDir,
+    [string]$PlayersDir,
+    [string]$ExternalEvidenceJson,
+    [string]$ExpectedConfigProfileId,
+    [string]$DeploymentId,
+    [string]$ControlEpoch,
+    [switch]$MultiFault
+)
+
+$ErrorActionPreference = 'Stop'
+
+$ForbiddenPorts = @(8787, 28895, 25565, 1123, 1124, 1125, 25575, 25576, 25577)
+
+function Exit-WithCode([int]$Code, [string]$Message) {
+    Write-Host $Message
+    exit $Code
+}
+
+function Test-IsMulti([string]$Name) {
+    return ($Name -like '*MULTI*') -or $MultiFault.IsPresent
+}
+
+# --- C-ALLOW unconditional refusal (APR-27, Wave 2 unreleased) -------------
+if ($Profile -eq 'C-ALLOW' -or $ProfileFamily -eq 'C-ALLOW') {
+    Exit-WithCode 2 'SUPERVISOR_REFUSED C-ALLOW is unreleased in Wave 2 (APR-27); use C-DENY-OUTER / C-DENY-INNER'
+}
+
+# --- Run identity + isolated output root ------------------------------------
+if ([string]::IsNullOrWhiteSpace($RunId)) {
+    $RunId = 'run-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
+}
+if ($RunId -notmatch '^[A-Za-z0-9._-]+$') {
+    Exit-WithCode 2 "SUPERVISOR_REFUSED invalid RunId: $RunId"
+}
+$IsInitEmpty = ($Profile -eq 'BASELINE-INIT-EMPTY')
+if ([string]::IsNullOrWhiteSpace($InitMode)) {
+    if ($IsInitEmpty) { $InitMode = 'INIT_EMPTY' } else { $InitMode = 'EXISTING_HISTORY' }
+}
+$IsInner = ($Profile -match '^(N-INNER|C-DENY-INNER)') -or ($ProfileFamily -eq 'INNER')
+$IsMulti = Test-IsMulti $Profile
+
+$TempRoot = Join-Path $env:LOCALAPPDATA 'Temp\opencode'
+$WorkDir = Join-Path $TempRoot ("b233b-live-" + $RunId + "\" + $Profile)
+$ResolvedWork = [System.IO.Path]::GetFullPath($WorkDir)
+$ResolvedTemp = [System.IO.Path]::GetFullPath($TempRoot)
+if (-not $ResolvedWork.StartsWith($ResolvedTemp, [System.StringComparison]::OrdinalIgnoreCase)) {
+    Exit-WithCode 2 "SUPERVISOR_REFUSED workdir escapes isolated temp root: $ResolvedWork"
+}
+foreach ($pathArg in @($PluginsDir, $GatewayBlocksRoot, $WorldDir, $PlayersDir, $DesiredStatePath, $VaultJarPath)) {
+    if (-not [string]::IsNullOrWhiteSpace($pathArg)) {
+        $resolved = [System.IO.Path]::GetFullPath($pathArg)
+        if ($resolved -match '26\.2 - ' -or $resolved -match 'slot-[123](\\|$)' -or $resolved -match '\\distribution\\') {
+            Exit-WithCode 2 "SUPERVISOR_REFUSED target path is shared/production/distribution: $resolved"
+        }
+        if (-not $resolved.StartsWith($ResolvedTemp, [System.StringComparison]::OrdinalIgnoreCase)) {
+            Exit-WithCode 2 "SUPERVISOR_REFUSED input path outside isolated temp root (pass --SealedBaselineManifest copies only): $resolved"
+        }
+    }
+}
+New-Item -ItemType Directory -Force -Path $WorkDir | Out-Null
+
+# --- Dedicated loopback ports (deterministic, never shared) -----------------
+$hashBytes = [System.Security.Cryptography.SHA256]::Create().ComputeHash(
+    [System.Text.Encoding]::UTF8.GetBytes($RunId + ':' + $Profile))
+$portBase = 31000 + (([int]$hashBytes[0] * 256 + [int]$hashBytes[1]) % 8000)
+$Ports = [ordered]@{
+    paperGame      = $portBase
+    worker         = $portBase + 1
+    gateway        = $portBase + 2
+    mockAi         = $portBase + 3
+    harnessBridge  = $portBase + 4
+}
+foreach ($p in $Ports.Values) {
+    if ($ForbiddenPorts -contains $p) {
+        Exit-WithCode 2 "SUPERVISOR_REFUSED generated port collides with shared port: $p"
+    }
+}
+function Test-PortFree([int]$Port) {
+    $listener = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, $Port)
+    try {
+        $listener.Start()
+        return $true
+    } catch {
+        return $false
+    } finally {
+        $listener.Stop()
+    }
+}
+foreach ($entry in $Ports.GetEnumerator()) {
+    if (-not (Test-PortFree $entry.Value)) {
+        Exit-WithCode 2 "SUPERVISOR_REFUSED dedicated loopback port already in use: $($entry.Key)=$($entry.Value)"
+    }
+}
+
+# --- Layer 1: base-manifest + configProfileId -------------------------------
+function Get-Sha256([string]$Path) {
+    return (Get-FileHash -Algorithm SHA256 -LiteralPath $Path).Hash.ToLowerInvariant()
+}
+$ArtifactEntries = @()
+if ($ArtifactPaths) {
+    foreach ($entry in $ArtifactPaths) {
+        $parts = $entry.Split('=', 2)
+        if ($parts.Count -ne 2) {
+            Exit-WithCode 2 "SUPERVISOR_REFUSED ArtifactPaths entries must be name=path, got: $entry"
+        }
+        $artifactPath = [System.IO.Path]::GetFullPath($parts[1])
+        if (-not $artifactPath.StartsWith($ResolvedTemp, [System.StringComparison]::OrdinalIgnoreCase)) {
+            Exit-WithCode 2 "SUPERVISOR_REFUSED artifact outside isolated temp root: $artifactPath"
+        }
+        if (-not (Test-Path -LiteralPath $artifactPath -PathType Leaf)) {
+            Exit-WithCode 2 "SUPERVISOR_REFUSED artifact not found: $artifactPath"
+        }
+        $ArtifactEntries += [ordered]@{ name = $parts[0]; sha256 = (Get-Sha256 $artifactPath); path = $artifactPath }
+    }
+}
+$canonical = ($ArtifactEntries | Sort-Object name | ForEach-Object { "$($_.name):$($_.sha256)" }) -join "`n"
+$configProfileId = [System.BitConverter]::ToString(
+    [System.Security.Cryptography.SHA256]::Create().ComputeHash(
+        [System.Text.Encoding]::UTF8.GetBytes($canonical))).Replace('-', '').ToLowerInvariant()
+$BaseManifest = [ordered]@{
+    schema        = 'b233b-layer1-base-manifest/v1'
+    configProfileId = $configProfileId
+    artifacts     = $ArtifactEntries
+    unifiedResourcePackEnabled = $false
+    notes         = 'layer1 immutable; desired-state.json and upstream-drain-attestation.json are layer2 runtime state and never enter configProfileId'
+}
+$BaseManifest | ConvertTo-Json -Depth 6 | Set-Content -Encoding UTF8 (Join-Path $WorkDir 'base-manifest.json')
+
+# --- Layer 2 identity ---------------------------------------------------------
+$RunExecutionId = 'runexec-' + $RunId
+if ([string]::IsNullOrWhiteSpace($SealedRestoreSetId)) {
+    if ($InitMode -eq 'INIT_EMPTY') {
+        $SealedRestoreSetId = 'sealed-' + [guid]::NewGuid().ToString('N')
+    } else {
+        $SealedRestoreSetId = 'sealed-unset-requires-baseline-copy'
+    }
+}
+if (-not [string]::IsNullOrWhiteSpace($SealedBaselineManifest) -and (Test-Path -LiteralPath $SealedBaselineManifest -PathType Leaf)) {
+    # Defer unreadable/malformed sealed manifests to the O1 tamper halt below
+    # (GATE_OUTER_MANIFEST_TAMPER) instead of dying here with a bare parse error.
+    # A sealed manifest without sealedRestoreSetId (e.g. a layer-1 base manifest
+    # carrying only configProfileId) must not be misread as an id mismatch;
+    # its configProfileId is verified strictly at O1.
+    $sealedPreJson = $null
+    try {
+        $sealedPreJson = Get-Content -Raw -LiteralPath $SealedBaselineManifest | ConvertFrom-Json
+    } catch {
+        $sealedPreJson = $null
+    }
+    if ($null -ne $sealedPreJson) {
+        $sealedPreProps = @($sealedPreJson.PSObject.Properties.Name)
+        if (($sealedPreProps -contains 'sealedRestoreSetId') -and -not [string]::IsNullOrWhiteSpace([string]$sealedPreJson.sealedRestoreSetId) -and ($sealedPreJson.sealedRestoreSetId -ne $SealedRestoreSetId)) {
+            Exit-WithCode 2 "SUPERVISOR_REFUSED sealedRestoreSetId mismatch vs sealed baseline (copy must not mutate the seal): init=$SealedRestoreSetId baseline=$($sealedPreJson.sealedRestoreSetId)"
+        }
+    }
+}
+$InitManifest = [ordered]@{
+    schema            = 'b233b-layer2-run-init-manifest/v1'
+    profile           = $Profile
+    runExecutionId    = $RunExecutionId
+    sealedRestoreSetId = $SealedRestoreSetId
+    configProfileId   = $configProfileId
+    initMode          = $InitMode
+    workDir           = $ResolvedWork
+    ports             = $Ports
+    injectedFault     = if ([string]::IsNullOrWhiteSpace($InjectedFaultJson)) { $null } else { $InjectedFaultJson | ConvertFrom-Json }
+    injectedFaultKind = if ($IsMulti) { 'MULTI_FAULT_REPORT_TEST' } else { $null }
+    expectedGateCode  = $ExpectedGateCode
+    outerGatesBypassed = [bool]$IsInner
+}
+$InitManifest | ConvertTo-Json -Depth 6 | Set-Content -Encoding UTF8 (Join-Path $WorkDir 'run-init-manifest.json')
+
+# --- Three-frame stop report --------------------------------------------------
+$Report = [ordered]@{
+    primaryHaltCode     = $null
+    observedReasons     = @()
+    unobservableChecks  = @()
+    priorPassedGates    = @()
+    paperLaunched       = $false
+}
+function Add-Observed([string]$Reason) {
+    $Report.observedReasons = @($Report.observedReasons) + $Reason
+}
+function Add-Unobservable([string]$Check) {
+    $Report.unobservableChecks = @($Report.unobservableChecks) + $Check
+}
+function Stop-AtGate([string]$Gate, [string]$Code, [string[]]$Reasons, [string[]]$Unobservable) {
+    $Report.primaryHaltCode = $Code
+    foreach ($r in $Reasons) { Add-Observed $r }
+    foreach ($u in $Unobservable) { Add-Unobservable $u }
+    Write-Host "SUPERVISOR_DENY gate=$Gate code=$Code priorPassed=[$($Report.priorPassedGates -join ',')]"
+    $Report | ConvertTo-Json -Depth 6 | Set-Content -Encoding UTF8 (Join-Path $WorkDir 'supervisor-report.json')
+    if ($IsMulti) { return $false }
+    exit 1
+}
+function Mark-Passed([string]$Gate) {
+    $Report.priorPassedGates = @($Report.priorPassedGates) + $Gate
+    Write-Host "SUPERVISOR_PASS gate=$Gate"
+}
+
+if ($IsInner) {
+    Write-Host "SUPERVISOR_INNER_PROFILE profile=$Profile outerGatesBypassed=true (inner gates are observed from outside; Paper launch is a separately approved step)"
+    $Report | ConvertTo-Json -Depth 6 | Set-Content -Encoding UTF8 (Join-Path $WorkDir 'supervisor-report.json')
+    exit 0
+}
+
+# --- O1: layer-1 manifest tamper (incl. unified-resource-pack pin) ----------
+# Fail-closed (patrol P-3): a missing template, any missing mandatory binary
+# SHA-256 pin, a missing/mismatched configProfileId, or a missing explicit
+# unified-resource-pack.enabled=false pin halts at O1. Omission never passes.
+$Ok = $true
+$RequiredArtifacts = @('paper','fuguCore','fuguBlocks','vaultUnlocked','blockgenWorker','mediaGateway','mockAi')
+$O1Reasons = @()
+if ([string]::IsNullOrWhiteSpace($CoreConfigTemplate)) {
+    $O1Reasons += 'CoreConfigTemplate is required for O1 (template omission must not auto-pass)'
+} elseif (-not (Test-Path -LiteralPath $CoreConfigTemplate -PathType Leaf)) {
+    $O1Reasons += "CoreConfigTemplate not found: $CoreConfigTemplate"
+} else {
+    try {
+        $templateText = Get-Content -Raw -LiteralPath $CoreConfigTemplate
+        if ($templateText -match 'unified-resource-pack:\s*\r?\n\s*enabled:\s*true') {
+            $O1Reasons += 'unified-resource-pack.enabled must be false in layer-1 template'
+        } elseif ($templateText -notmatch 'unified-resource-pack:\s*\r?\n\s*enabled:\s*false') {
+            $O1Reasons += 'unified-resource-pack.enabled=false pin missing in layer-1 template'
+        }
+    } catch {
+        $O1Reasons += "CoreConfigTemplate unreadable: $($_.Exception.Message)"
+    }
+}
+$artifactNames = @($ArtifactEntries | ForEach-Object { $_.name })
+$duplicateArtifacts = @($artifactNames | Group-Object | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name })
+if ($duplicateArtifacts.Count -gt 0) {
+    $O1Reasons += "layer-1 artifact names must be unique: $($duplicateArtifacts -join ',')"
+}
+$missingArtifacts = @($RequiredArtifacts | Where-Object { $artifactNames -notcontains $_ })
+if ($missingArtifacts.Count -gt 0) {
+    $O1Reasons += "layer-1 mandatory artifact SHA-256 missing: $($missingArtifacts -join ',')"
+}
+foreach ($entry in $ArtifactEntries) {
+    if ($entry.sha256 -notmatch '^[0-9a-f]{64}$') {
+        $O1Reasons += "layer-1 artifact SHA-256 is not 64-hex: $($entry.name)=$($entry.sha256)"
+    }
+}
+if ([string]::IsNullOrWhiteSpace($configProfileId) -or $configProfileId -notmatch '^[0-9a-f]{64}$') {
+    $O1Reasons += 'layer-1 configProfileId missing or not 64-hex'
+} else {
+    $recomputedCanonical = ($ArtifactEntries | Sort-Object name | ForEach-Object { "$($_.name):$($_.sha256)" }) -join "`n"
+    $recomputedProfileId = [System.BitConverter]::ToString(
+        [System.Security.Cryptography.SHA256]::Create().ComputeHash(
+            [System.Text.Encoding]::UTF8.GetBytes($recomputedCanonical))).Replace('-', '').ToLowerInvariant()
+    if ($recomputedProfileId -ne $configProfileId) {
+        $O1Reasons += "layer-1 configProfileId mismatch: computed=$configProfileId recomputed=$recomputedProfileId"
+    }
+}
+# Fail-closed (re-patrol P-3): ExpectedConfigProfileId is MANDATORY (64-hex)
+# for every profile except the initial Layer-1 generation profiles that mint
+# the very first id (BASELINE-INIT-EMPTY, P1-PREFLIGHT). Omitted, malformed or
+# mismatched on any other profile halts at O1 as GATE_OUTER_MANIFEST_TAMPER;
+# omission must never auto-pass. When an id is given it is always validated,
+# including on the exempt generation profiles.
+$IsLayer1GenerationProfile = ($Profile -in @('BASELINE-INIT-EMPTY', 'P1-PREFLIGHT'))
+if (-not $IsLayer1GenerationProfile -and [string]::IsNullOrWhiteSpace($ExpectedConfigProfileId)) {
+    $O1Reasons += "ExpectedConfigProfileId is mandatory (64-hex) for profile $Profile (only BASELINE-INIT-EMPTY/P1-PREFLIGHT Layer-1 generation profiles are exempt)"
+}
+if (-not [string]::IsNullOrWhiteSpace($ExpectedConfigProfileId)) {
+    if ($ExpectedConfigProfileId -notmatch '^[0-9a-f]{64}$') {
+        $O1Reasons += "ExpectedConfigProfileId is not 64-hex: $ExpectedConfigProfileId"
+    } elseif ($ExpectedConfigProfileId -ne $configProfileId) {
+        $O1Reasons += "layer-1 configProfileId does not match ExpectedConfigProfileId: computed=$configProfileId expected=$ExpectedConfigProfileId"
+    }
+}
+# Fail-closed (re-patrol P-3): when a sealed baseline manifest is provided
+# (and exists), its configProfileId must exactly match the computed layer-1
+# configProfileId, and ExpectedConfigProfileId when given. Any missing,
+# malformed, unreadable or mismatched sealed id halts at O1 as
+# GATE_OUTER_MANIFEST_TAMPER.
+if (-not [string]::IsNullOrWhiteSpace($SealedBaselineManifest) -and (Test-Path -LiteralPath $SealedBaselineManifest -PathType Leaf)) {
+    try {
+        $sealedO1Json = Get-Content -Raw -LiteralPath $SealedBaselineManifest | ConvertFrom-Json
+        $sealedO1Props = @($sealedO1Json.PSObject.Properties.Name)
+        if ($sealedO1Props -notcontains 'configProfileId' -or [string]::IsNullOrWhiteSpace([string]$sealedO1Json.configProfileId)) {
+            $O1Reasons += 'sealed baseline manifest configProfileId missing'
+        } else {
+            $sealedConfigProfileId = [string]$sealedO1Json.configProfileId
+            if ($sealedConfigProfileId -notmatch '^[0-9a-f]{64}$') {
+                $O1Reasons += "sealed baseline manifest configProfileId is not 64-hex: $sealedConfigProfileId"
+            } else {
+                if ($sealedConfigProfileId -ne $configProfileId) {
+                    $O1Reasons += "sealed baseline manifest configProfileId does not match computed layer-1 configProfileId: sealed=$sealedConfigProfileId computed=$configProfileId"
+                }
+                if (-not [string]::IsNullOrWhiteSpace($ExpectedConfigProfileId) -and ($sealedConfigProfileId -ne $ExpectedConfigProfileId)) {
+                    $O1Reasons += "sealed baseline manifest configProfileId does not match ExpectedConfigProfileId: sealed=$sealedConfigProfileId expected=$ExpectedConfigProfileId"
+                }
+            }
+        }
+    } catch {
+        $O1Reasons += "sealed baseline manifest unreadable: $($_.Exception.Message)"
+    }
+}
+if ($O1Reasons.Count -gt 0) {
+    $Ok = Stop-AtGate 'O1' 'GATE_OUTER_MANIFEST_TAMPER' $O1Reasons @('O2','O3','O4','O5','O6a','O6b','O6c')
+}
+if ($Ok) { Mark-Passed 'O1' }
+
+# --- O2: desired-state ACTIVE + deployment/epoch match ----------------------
+# Fail-closed (patrol P-3): the expected deployment id and control epoch are
+# mandatory inputs; omitting either must never skip verification.
+$O2Reasons = @()
+if ([string]::IsNullOrWhiteSpace($DeploymentId)) {
+    $O2Reasons += 'DeploymentId (expected deployment id) is required for O2 (omission must not skip verification)'
+}
+if ([string]::IsNullOrWhiteSpace($ControlEpoch)) {
+    $O2Reasons += 'ControlEpoch (expected control epoch) is required for O2 (omission must not skip verification)'
+}
+if ([string]::IsNullOrWhiteSpace($DesiredStatePath) -or -not (Test-Path -LiteralPath $DesiredStatePath)) {
+    $O2Reasons += 'desired-state.json missing'
+} else {
+    try {
+        $desired = Get-Content -Raw -LiteralPath $DesiredStatePath | ConvertFrom-Json
+        if ($desired.state -ne 'ACTIVE') {
+            $O2Reasons += "desired-state is not ACTIVE: state=$($desired.state)"
+        }
+        if (-not [string]::IsNullOrWhiteSpace($DeploymentId) -and ($desired.deploymentId -ne $DeploymentId)) {
+            $O2Reasons += "desired-state deploymentId mismatch: desired=$($desired.deploymentId) expected=$DeploymentId"
+        }
+        if (-not [string]::IsNullOrWhiteSpace($ControlEpoch) -and ([string]$desired.controlEpoch -ne [string]$ControlEpoch)) {
+            $O2Reasons += "desired-state controlEpoch mismatch: desired=$($desired.controlEpoch) expected=$ControlEpoch"
+        }
+    } catch {
+        $O2Reasons += "desired-state.json unreadable: $($_.Exception.Message)"
+    }
+}
+if ($O2Reasons.Count -gt 0) {
+    $Ok = Stop-AtGate 'O2' 'GATE_OUTER_DESIRED_STATE_INVALID' $O2Reasons @('O3','O4','O5','O6a','O6b','O6c')
+}
+if ($Ok) { Mark-Passed 'O2' }
+
+# --- O3: VaultUnlocked jar presence ------------------------------------------
+if ([string]::IsNullOrWhiteSpace($VaultJarPath) -or -not (Test-Path -LiteralPath $VaultJarPath -PathType Leaf)) {
+    $Ok = Stop-AtGate 'O3' 'GATE_OUTER_VAULT_MISSING' @('plugins/VaultUnlocked-2.20.2.jar missing in isolated copy') @('O4','O5','O6a','O6b','O6c')
+}
+if ($Ok) { Mark-Passed 'O3' }
+
+# --- O4: coexist deny (C-ALLOW unreleased, APR-27) ---------------------------
+$CoexistNames = @('FuguEnchantBridge', 'FuguSignShop', 'FuguCombat')
+if (-not [string]::IsNullOrWhiteSpace($PluginsDir) -and (Test-Path -LiteralPath $PluginsDir)) {
+    $found = Get-ChildItem -LiteralPath $PluginsDir -Filter '*.jar' | Where-Object {
+        $n = $_.Name
+        $CoexistNames | Where-Object { $n -like "*$_*" }
+    }
+    if ($found) {
+        $Ok = Stop-AtGate 'O4' 'GATE_OUTER_COEXIST_DENY' @("coexist plugin jar present: $(($found | ForEach-Object Name) -join ',')") @('O5','O6a','O6b','O6c')
+    }
+}
+if ($Ok) { Mark-Passed 'O4' }
+
+# --- O5: anchor state (INIT_EMPTY strictly separated from EXISTING_HISTORY) --
+if ($InitMode -eq 'INIT_EMPTY') {
+    $leftover = @('blocks.db', 'external-anchor.wal.jsonl', 'external-anchor.json') |
+        Where-Object { Test-Path -LiteralPath (Join-Path $WorkDir $_) }
+    if ($leftover) {
+        $Ok = Stop-AtGate 'O5' 'GATE_OUTER_ANCHOR_STATE_3' @("INIT_EMPTY requires a fresh workdir; found: $($leftover -join ',')") @('O6a','O6b','O6c')
+    }
+} else {
+    $required = @('blocks.db', 'external-anchor.wal.jsonl', 'external-anchor.json')
+    $missing = $required | Where-Object { -not (Test-Path -LiteralPath (Join-Path $WorkDir $_)) }
+    if ($missing) {
+        $Ok = Stop-AtGate 'O5' 'GATE_OUTER_ANCHOR_STATE_3' @("EXISTING_HISTORY anchor files missing: $($missing -join ',')") @('O5-Step3-residual','O6a','O6b','O6c')
+    }
+}
+if ($Ok) { Mark-Passed 'O5' }
+
+# --- O6a/O6b/O6c: independent-source availability, anomalies, expired -------
+$SourceUnobservable = @()
+foreach ($pair in @(@('gateway',$GatewayBlocksRoot), @('world',$WorldDir), @('players',$PlayersDir))) {
+    if ([string]::IsNullOrWhiteSpace($pair[1]) -or -not (Test-Path -LiteralPath $pair[1])) {
+        $SourceUnobservable += "O6a-source-unavailable:$($pair[0])"
+    }
+}
+if ($SourceUnobservable.Count -gt 0) {
+    $Ok = Stop-AtGate 'O6a' 'GATE_OUTER_INDEPENDENT_SOURCE_UNAVAILABLE' $SourceUnobservable @('O6b','O6c')
+    if (-not $IsMulti) { exit 1 }
+}
+# Fail-closed (patrol P-3): missing external evidence is never "zero
+# anomalies". Omitted/missing/unreadable evidence, or absent anomaly fields,
+# halt at O6a as HALT-INDEPENDENT-SOURCE-UNAVAILABLE before O6b/O6c can pass.
+$EvidenceReasons = @()
+$AnomalyCount = 0
+$ExpiredCount = 0
+if ([string]::IsNullOrWhiteSpace($ExternalEvidenceJson)) {
+    $EvidenceReasons += 'ExternalEvidenceJson is required for O6 (omission must not be treated as zero anomalies)'
+} elseif (-not (Test-Path -LiteralPath $ExternalEvidenceJson -PathType Leaf)) {
+    $EvidenceReasons += "ExternalEvidenceJson not found: $ExternalEvidenceJson"
+} else {
+    try {
+        $ext = Get-Content -Raw -LiteralPath $ExternalEvidenceJson | ConvertFrom-Json
+        $extProps = @($ext.PSObject.Properties.Name)
+        if ($extProps -notcontains 'externalAnomalies' -or $null -eq $ext.externalAnomalies) {
+            $EvidenceReasons += 'external evidence field missing: externalAnomalies'
+        }
+        if ($extProps -notcontains 'expiredDraftCandidates' -or $null -eq $ext.expiredDraftCandidates) {
+            $EvidenceReasons += 'external evidence field missing: expiredDraftCandidates'
+        }
+        if ($EvidenceReasons.Count -eq 0) {
+            $AnomalyCount = @($ext.externalAnomalies).Count
+            $ExpiredCount = @($ext.expiredDraftCandidates).Count
+            if ($ExpiredCount -gt 0) { Add-Observed "expiredDraftCandidates=$ExpiredCount" }
+        }
+    } catch {
+        $EvidenceReasons += "ExternalEvidenceJson unreadable: $($_.Exception.Message)"
+    }
+}
+if ($EvidenceReasons.Count -gt 0) {
+    $Ok = Stop-AtGate 'O6a' 'HALT-INDEPENDENT-SOURCE-UNAVAILABLE' $EvidenceReasons @('O6b','O6c')
+    if (-not $IsMulti) { exit 1 }
+}
+if ($Ok -and $SourceUnobservable.Count -eq 0 -and $EvidenceReasons.Count -eq 0) {
+    Mark-Passed 'O6a'
+    if ($AnomalyCount -ge 1) {
+        # O6b wins over O6c; expired candidates stay in observedReasons (3-frame separation).
+        Stop-AtGate 'O6b' 'GATE_OUTER_EXTERNAL_MISMATCH' @("externalAnomalies=$AnomalyCount") @()
+        exit 1
+    }
+    if ($ExpiredCount -ge 1) {
+        Stop-AtGate 'O6c' 'GATE_OUTER_OFFLINE_EXPIRED_DRAFT_SWEEP_REQUIRED' @("expiredDraftCandidates=$ExpiredCount anomalies=0") @()
+        exit 1
+    }
+    Mark-Passed 'O6b'
+    Mark-Passed 'O6c'
+}
+
+$Report | ConvertTo-Json -Depth 6 | Set-Content -Encoding UTF8 (Join-Path $WorkDir 'supervisor-report.json')
+if (-not [string]::IsNullOrWhiteSpace($Report.primaryHaltCode)) {
+    Write-Host "SUPERVISOR_DENY code=$($Report.primaryHaltCode) (multi-fault report)"
+    exit 1
+}
+Write-Host "SUPERVISOR_PREFLIGHT_PASS profile=$Profile runExecutionId=$RunExecutionId configProfileId=$configProfileId workDir=$ResolvedWork paperLaunched=false"
+Write-Host 'NOTE: preflight pass is not a launch approval; Paper launch requires the separate per-profile approval.'
+exit 0
