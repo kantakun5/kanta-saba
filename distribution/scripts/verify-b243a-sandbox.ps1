@@ -1542,7 +1542,7 @@ function Test-SeedManifestIntegrity([string]$SeedDir, [string]$ManifestPath) {
     if ($segments.Count -eq 0) {
       throw "REFUSAL: empty normalized path in seed-manifest.json: $rawRel"
     }
-    $rel = ($segments -join '\')
+    $rel = ($segments -join '/')
     $relKey = $rel.ToLowerInvariant()
     if ($manifestPaths.ContainsKey($relKey)) {
       throw "REFUSAL: duplicate path in seed-manifest.json: $rel"
@@ -2615,7 +2615,8 @@ function Start-SandboxPaper([string]$StageName, [string]$ServerDir, [string]$Iso
   $stderrLog = Join-Path $RunDir "logs\paper-$StageName.err.log"
   New-Item -ItemType Directory -Force -Path (Split-Path -Parent $stdoutLog) | Out-Null
 
-  $javaArgs = "-Xms1G -Xmx2G -Djdk.net.hosts.file=`"$HostsFile`" -jar paper.jar --nogui"
+  $paperJarName = if (Test-Path -LiteralPath (Join-Path $ServerDir "paper-26.2-87.jar") -PathType Leaf) { "paper-26.2-87.jar" } else { "paper.jar" }
+  $javaArgs = "-Xms1G -Xmx2G -Djdk.net.hosts.file=`"$HostsFile`" -jar $paperJarName --nogui"
   $envDict = New-Object "System.Collections.Generic.Dictionary[string,string]"
   $envDict["SystemRoot"] = $env:SystemRoot
   $envDict["TEMP"] = (Join-Path $RunDir "tmp")
