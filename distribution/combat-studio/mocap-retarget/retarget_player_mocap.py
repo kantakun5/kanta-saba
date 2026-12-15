@@ -157,6 +157,18 @@ PROFILE_DEFAULTS = {
     # name in verify_clip, exactly like warcry / one_hand_utility.
     "scythe_cast": {},
     "scythe_buff": {},
+    # B-249e one-hand MACE (priest) cast/buff profiles. one_hand_cast:
+    # hitbox-timed casting skills verified by the whole-body/right-hand
+    # action score inside the hitbox windows (same gates as scythe_cast;
+    # blade-tip speed ratios, edge dot and two-hand grip are telemetry).
+    # one_hand_buff: non-hitbox heal/buff clips verified by the same
+    # action score inside the manifest actionWindow (same gates as
+    # scythe_buff). No numeric defaults: gates route on the profile name
+    # in verify_clip, exactly like scythe_cast / scythe_buff /
+    # one_hand_utility. MACE clips on swing profiles keep the strict
+    # tip-speed gates; only the edge dot is telemetry (see verify_clip).
+    "one_hand_cast": {},
+    "one_hand_buff": {},
 }
 
 
@@ -1283,6 +1295,9 @@ def retarget_clip(spec_in, manifest_cfg, fbx_dir, backup_dir):
     # is_axe was True only for AXE before, so every existing AXE /
     # GREATSWORD / DAGGER path stays bit-identical; SCYTHE now joins the
     # positive-direction (pre-negation) edge transport + -Y verify edge.
+    # B-249e MACE: symmetric blunt head, no single edge; is_axe stays
+    # False (edge roll is telemetry in verify_clip via _is_mace) and
+    # the +Z tip axis is calibrated per clip as for every weapon.
     is_axe = weapon_kind in ("AXE", "SCYTHE")
     hb_frames = [(int(h["startFrame"]), int(h["endFrame"])) for h in original["hitboxes"]]
     # B-249d scythe_buff: hitboxes=[] self-buff clips carry an explicit
@@ -2351,7 +2366,19 @@ def verify_clip(info):
     # info) substitutes the hitbox windows everywhere below.
     _is_scythe_cast = _profile == "scythe_cast"
     _is_scythe_buff = _profile == "scythe_buff"
-    _is_cast_buff = _is_scythe_cast or _is_scythe_buff
+    # B-249e: one_hand_cast / one_hand_buff share the scythe_cast /
+    # scythe_buff action-score gates exactly (new profile names only;
+    # existing scythe behaviour is unchanged).
+    _is_cast_buff = _profile in (
+        "scythe_cast", "scythe_buff", "one_hand_cast", "one_hand_buff"
+    )
+    _is_buff_profile = _profile in ("scythe_buff", "one_hand_buff")
+    # B-249e: the holy MACE (viewer3d.js buildVoxelHolyMace) is a
+    # symmetric +-X/+-Y four-flange blunt head on a +Z shaft with no
+    # single cutting edge, so the edge dot is telemetry only for MACE
+    # clips on every profile. No pre-existing clip uses MACE, so all
+    # B-249a..d edge gates are unchanged.
+    _is_mace = clip.get("weapon") == "MACE"
     _is_multi_stage = _profile in (
         "one_hand_combo", "one_hand_ult_combo", "one_hand_flurry", "one_hand_ult_flurry"
     ) or (
@@ -2370,9 +2397,10 @@ def verify_clip(info):
     m["allowTurnedYawRef"] = bool(info.get("allowTurnedYawRef", False))
     m["gripBladeLineExemptOneHand"] = _is_one_hand
     m["isScytheCastBuff"] = _is_cast_buff
+    m["isMace"] = _is_mace
     m["actionWindow"] = info.get("actionWindow")
-    m["edgeDotExempt"] = _profile in ("warcry", "one_hand_utility", "one_hand_throw", "scythe_cast", "scythe_buff")
-    m["tipSpeedRatioExempt"] = _profile in ("warcry", "one_hand_utility", "scythe_cast", "scythe_buff")
+    m["edgeDotExempt"] = _is_mace or _profile in ("warcry", "one_hand_utility", "one_hand_throw", "scythe_cast", "scythe_buff") or _is_cast_buff
+    m["tipSpeedRatioExempt"] = _profile in ("warcry", "one_hand_utility", "scythe_cast", "scythe_buff") or _is_cast_buff
     _root_cap = float(info.get("rootPosCap", 0.55))
     m["rootPosCap"] = _root_cap
     # Strict radial cap (plan section 4: dash <= 0.85m with no tolerance;
@@ -2506,8 +2534,8 @@ def verify_clip(info):
     # B-249d: effective verification windows. Identical to hb_list for
     # every hitbox clip; scythe_buff (hitboxes=[]) verifies its manifest
     # actionWindow instead (generic for future priest/mage buff/heal).
-    if _is_scythe_buff:
-        assert info.get("actionWindow") is not None, f"{cid}: scythe_buff without actionWindow"
+    if _is_buff_profile:
+        assert info.get("actionWindow") is not None, f"{cid}: buff profile without actionWindow"
     _hb_eff = hb_list or (
         [(int(info["actionWindow"][0]), int(info["actionWindow"][1]))]
         if info.get("actionWindow") else []
@@ -2944,7 +2972,7 @@ def verify_clip(info):
             edge_dots.append(sum((evec[i] / en) * veln[i] for i in range(3)))
     m["hitboxEdgeDotMin"] = round(min(edge_dots), 4) if edge_dots else None
     m["hitboxEdgeDotMean"] = round(sum(edge_dots) / len(edge_dots), 4) if edge_dots else None
-    assert (info.get("profile") == "warcry" or _is_utility or _is_throw or _is_cast_buff) or (edge_dots and min(edge_dots) >= 0.70), f"{cid}: edge dot min {m['hitboxEdgeDotMin']} < 0.70"
+    assert (info.get("profile") == "warcry" or _is_utility or _is_throw or _is_cast_buff or _is_mace) or (edge_dots and min(edge_dots) >= 0.70), f"{cid}: edge dot min {m['hitboxEdgeDotMin']} < 0.70"
     # Non-keyframe metadata identical to the immutable backup + SHA parity.
     def strip(c):
         return {k: v for k, v in c.items() if k not in ("bones", "keyFrames")}
@@ -3148,7 +3176,7 @@ def diag_clip(info):
         d["diagRoarWindupMax"] = round(max((v for f, v in _live.items() if f < min(s for s, _ in hb)), default=0.0), 4)
         d["diagRoarRecoveryMax"] = round(max((v for f, v in roar.items() if f > info.get("recStart", 10**9)), default=0.0), 4)
         d["diagRoarOutsideMax"] = d["diagRoarWindupMax"]
-    if info.get("profile") in ("one_hand_utility", "one_hand_throw", "scythe_cast", "scythe_buff"):
+    if info.get("profile") in ("one_hand_utility", "one_hand_throw", "scythe_cast", "scythe_buff", "one_hand_cast", "one_hand_buff"):
         _act = {}
         _wr = {}
         for k in range(0, 2 * total + 1):
