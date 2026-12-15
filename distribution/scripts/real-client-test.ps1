@@ -38,6 +38,9 @@ if (($Scenario -eq "jukebox-sub-import" -or $Scenario -eq "jukebox-discover" -or
 if (($Scenario -eq "boss-models" -or $Scenario -eq "fishing-ui" -or $Scenario -eq "raid-menu-ui" -or $Scenario -eq "cooking-ui" -or $Scenario -eq "fugu-map-ui") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   $TimeoutSec = 240
 }
+if ($Scenario -eq "auction-gacha-ui" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+  $TimeoutSec = 300
+}
 
 $EnvScript = Join-Path $PSScriptRoot "fugu-env.ps1"
 if (Test-Path -LiteralPath $EnvScript) {
@@ -124,6 +127,13 @@ $script:FatalError = $null
 $script:ConfigItems = @()
 $script:CompanionGateVerified = $true
 $script:CompanionGateNote = ""
+$script:B248AuctionGacha = @{
+  attempted = $false
+  uuid = ""
+  ok = $false
+  responses = @()
+  seedError = ""
+}
 $script:CoordLeaseId = ""
 $script:CoordSlot = ""
 $script:CoordServerPort = 0
@@ -531,6 +541,67 @@ function Invoke-FuguRcon([string]$HostName, [int]$Port, [string]$Password, [stri
   } finally {
     $client.Close()
   }
+}
+
+function Invoke-B248AuctionGachaPitySeed {
+  if ($Scenario -ne "auction-gacha-ui") { return }
+  $script:B248AuctionGacha.attempted = $true
+  $sectionSign = [char]0x00A7
+  $latestLog = Join-Path $script:TargetFull "logs\latest.log"
+  $uuid = ""
+  $deadline = (Get-Date).AddSeconds(30)
+  while ((Get-Date) -lt $deadline -and -not $uuid) {
+    $text = ""
+    try { $text = Read-Utf8Shared $latestLog } catch { $text = "" }
+    if ($text) {
+      $pattern = "UUID of player " + [regex]::Escape($BotUser) + " is ([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})"
+      $found = [regex]::Matches($text, $pattern)
+      if ($found.Count -gt 0) {
+        $uuid = $found[$found.Count - 1].Groups[1].Value.ToLowerInvariant()
+      }
+    }
+    if (-not $uuid) { Start-Sleep -Seconds 1 }
+  }
+  if (-not $uuid) {
+    throw "B248 auction-gacha-ui: bot UUID not found in join log for $BotUser"
+  }
+  $script:B248AuctionGacha.uuid = $uuid
+  $seeds = @(
+    @{ Source = "CHEST"; Count = 7 },
+    @{ Source = "SILK"; Count = 6 },
+    @{ Source = "FISHING"; Count = 11 },
+    @{ Source = "CRAZY_MOB"; Count = 4 },
+    @{ Source = "SLOT"; Count = 20 }
+  )
+  foreach ($seed in $seeds) {
+    $cmd = "gacha pity drop set $uuid $($seed.Source) $($seed.Count)"
+    $resp = Invoke-FuguRcon -HostName "127.0.0.1" -Port $script:RconPort -Password $script:RconPassword -Command $cmd
+    $clean = ($resp -replace ([regex]::Escape([string]$sectionSign) + "."), "")
+    $line = (($clean -split "`r|`n") | Where-Object { $_.Trim().Length -gt 0 } | Select-Object -First 1)
+    if ($null -eq $line) { $line = "" }
+    $line = $line.Trim()
+    $script:B248AuctionGacha.responses += $line
+    $expect = "^OK pity-drop-set " + [regex]::Escape($uuid) + " " + $seed.Source + "=" + $seed.Count + "$"
+    if ($line -cnotmatch $expect) {
+      throw "B248 auction-gacha-ui: pity seed ^OK mismatch cmd=[$cmd] resp=[$line]"
+    }
+    Write-Host "B248 pity seed $line"
+  }
+  $getResp = Invoke-FuguRcon -HostName "127.0.0.1" -Port $script:RconPort -Password $script:RconPassword -Command "gacha pity drop get $uuid"
+  $getClean = ($getResp -replace ([regex]::Escape([string]$sectionSign) + "."), "")
+  $getLine = (($getClean -split "`r|`n") | Where-Object { $_.Trim().Length -gt 0 } | Select-Object -First 1)
+  if ($null -eq $getLine) { $getLine = "" }
+  $getLine = $getLine.Trim()
+  if ($getLine -cnotmatch ("^OK pity-drop-get " + [regex]::Escape($uuid) + "\s")) {
+    throw "B248 auction-gacha-ui: pity get ^OK mismatch resp=[$getLine]"
+  }
+  foreach ($seed in $seeds) {
+    if ($getLine -notmatch ($seed.Source + "=" + $seed.Count + "/")) {
+      throw "B248 auction-gacha-ui: pity get does not reflect seed $($seed.Source)=$($seed.Count): [$getLine]"
+    }
+  }
+  $script:B248AuctionGacha.ok = $true
+  Write-Host "B248 pity seed complete uuid=$uuid get=[$getLine]"
 }
 
 function Get-FileHead([string]$Path) {
@@ -1207,6 +1278,9 @@ function New-ClientBotArgFile {
   [void]$tokens.Add("-Dfugu.bot.host=$BotHost")
   [void]$tokens.Add("-Dfugu.bot.port=$BotPort")
   [void]$tokens.Add("-Dfugu.bot.user=$BotUserName")
+  if (-not [string]::IsNullOrWhiteSpace([string]$env:FUGU_B248_RUN_ID)) {
+    [void]$tokens.Add("-Dfugu.bot.runId=$env:FUGU_B248_RUN_ID")
+  }
   [void]$tokens.Add("-cp")
   [void]$tokens.Add((@($Spec.classpath) | ForEach-Object { [string]$_ }) -join ";")
   [void]$tokens.Add([string]$Spec.mainClass)
@@ -1406,6 +1480,7 @@ function Write-SummaryJson([bool]$OverallPass) {
     requireCompanion = [bool]$RequireCompanion
     companionGateVerified = [bool]$script:CompanionGateVerified
     companionGateNote = $script:CompanionGateNote
+    b248AuctionGachaPitySeed = $script:B248AuctionGacha
     restore = $script:RestoreResult
     fatalError = $script:FatalError
     finishedAt = (Get-Date).ToUniversalTime().ToString("o")
@@ -1856,9 +1931,27 @@ try {
             $resp = Invoke-FuguRcon -HostName "127.0.0.1" -Port $script:RconPort -Password $script:RconPassword -Command $cmd
             Write-Host "RCON $cmd => $resp"
           }
+          if ($Scenario -eq "auction-gacha-ui") {
+            try {
+              Invoke-B248AuctionGachaPitySeed
+            } catch {
+              # Seed failure is fatal, not a poll warning: mark it and rethrow with a
+              # stable prefix so the polling catch below propagates it to the outer
+              # try immediately instead of swallowing it and retrying the loop.
+              $script:B248AuctionGacha.seedError = [string]$_.Exception.Message
+              throw "B248_SEED_FATAL: $($_.Exception.Message)"
+            }
+          }
           $script:BotPrepared = $true
         }
       } catch {
+        if ([string]$_.Exception.Message.StartsWith("B248_SEED_FATAL:")) {
+          Write-Host "B248_SEED_FATAL propagating (no poll retry): $($_.Exception.Message)"
+          throw
+        }
+        if ($Scenario -eq "auction-gacha-ui" -and $script:B248AuctionGacha.attempted -and -not [string]::IsNullOrWhiteSpace([string]$script:B248AuctionGacha.seedError)) {
+          throw "B248_SEED_FATAL: $($script:B248AuctionGacha.seedError)"
+        }
         Write-Host "WARN rcon poll: $($_.Exception.Message)"
       }
     }
@@ -1969,7 +2062,8 @@ try {
     } else {
       $true
     }
-    $overallPass = (-not $script:FatalError) -and (-not $script:TimedOut) -and ($script:ClientExitCode -eq 0) -and $script:ReportPass -and $peerGateOk -and ([int]$script:LogScan.fuguErrorCount -eq 0) -and $script:RestoreResult.restoreOk -and $script:CompanionGateVerified
+    $b248SeedGateOk = if ($Scenario -eq "auction-gacha-ui") { [bool]$script:B248AuctionGacha.ok } else { $true }
+    $overallPass = (-not $script:FatalError) -and (-not $script:TimedOut) -and ($script:ClientExitCode -eq 0) -and $script:ReportPass -and $peerGateOk -and ([int]$script:LogScan.fuguErrorCount -eq 0) -and $script:RestoreResult.restoreOk -and $script:CompanionGateVerified -and $b248SeedGateOk
     if ($overallPass) {
       $script:ExitCode = 0
     } else {

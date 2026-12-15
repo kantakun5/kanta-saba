@@ -105,6 +105,41 @@ public final class CasinoStatsStore implements AutoCloseable {
                         """);
                 st.execute(
                         "INSERT OR IGNORE INTO casino_meta (meta_key, meta_value) VALUES ('jackpot_pool_minor', 0)");
+                // B-248 leg 4b/5 idempotency tables (design contract 5.4): spin_id PK rows must
+                // match the frozen ledger snapshot field-for-field on redrive.
+                st.execute(
+                        """
+                        CREATE TABLE IF NOT EXISTS round_records (
+                            spin_id TEXT PRIMARY KEY,
+                            player_uuid TEXT NOT NULL,
+                            wager_minor INTEGER NOT NULL,
+                            payout_minor INTEGER NOT NULL,
+                            push INTEGER NOT NULL DEFAULT 0,
+                            pool_contrib_minor INTEGER NOT NULL DEFAULT 0,
+                            stats_applied INTEGER NOT NULL DEFAULT 0,
+                            created_ms INTEGER NOT NULL DEFAULT 0
+                        )
+                        """);
+                st.execute(
+                        """
+                        CREATE TABLE IF NOT EXISTS jackpot_claims (
+                            spin_id TEXT PRIMARY KEY,
+                            player_uuid TEXT NOT NULL,
+                            claim_minor INTEGER NOT NULL DEFAULT 0,
+                            slice_bps INTEGER NOT NULL DEFAULT 0,
+                            min_claim_minor INTEGER NOT NULL DEFAULT 0,
+                            state TEXT NOT NULL,
+                            op_id TEXT,
+                            created_ms INTEGER NOT NULL DEFAULT 0,
+                            updated_ms INTEGER NOT NULL DEFAULT 0
+                        )
+                        """);
+                // Tolerate tables created by an earlier partial build without stats_applied.
+                try {
+                    st.execute("ALTER TABLE round_records ADD COLUMN stats_applied INTEGER NOT NULL DEFAULT 0");
+                } catch (SQLException ignored) {
+                    // column already present
+                }
                 }
                 return new CasinoStatsStore(conn, logger, jackpotCapMinor, contribBps);
             } catch (Exception initEx) {
@@ -260,6 +295,404 @@ public final class CasinoStatsStore implements AutoCloseable {
         }
     }
 
+    public enum RoundRecordResult {
+        RECORDED,
+        ALREADY_RECORDED,
+        CONFLICT_FROZEN
+    }
+
+    public record JackpotClaimRecord(
+            String spinId, String playerUuid, long claimMinor, int sliceBps,
+            long minClaimMinor, String state, String opId) {}
+
+    public record JackpotClaimResult(String state, long claimMinor) {
+        public static final String CLAIMED = "CLAIMED";
+        public static final String SKIPPED_BELOW_MIN = "SKIPPED_BELOW_MIN";
+        public static final String REFUNDED = "REFUNDED";
+        public static final String CONFLICT = "CONFLICT";
+    }
+
+    /** Pool contribution leg 4a freezes into the snapshot (same formula/cap as {@link #recordRound}). */
+    public synchronized long expectedPoolContribMinor(long wagerMinor, long payoutMinor, boolean push) {
+        if (push || payoutMinor >= wagerMinor) {
+            return 0L;
+        }
+        long loss = wagerMinor - payoutMinor;
+        long contrib = Math.floorDiv(loss * contribBps, 10_000L);
+        long headroom = Math.max(0L, jackpotCapMinor - getJackpotPoolMinor());
+        return Math.min(contrib, headroom);
+    }
+
+    /**
+     * Leg 4b: idempotently records one frozen round snapshot. An existing {@code spin_id} row
+     * only passes when every frozen field matches; any mismatch/missing data freezes (no
+     * re-aggregation, no {@code stats_recorded=1} upstream).
+     */
+    public synchronized RoundRecordResult recordRoundBySpinId(String spinId, RoundStatsSnapshot snapshot) {
+        if (spinId == null || spinId.isBlank() || snapshot == null) {
+            return RoundRecordResult.CONFLICT_FROZEN;
+        }
+        boolean prevAuto = true;
+        try {
+            prevAuto = conn.getAutoCommit();
+            conn.setAutoCommit(false);
+            RoundStatsSnapshot existing = readRoundRecordLocked(spinId);
+            if (existing != null) {
+                if (!existing.matches(snapshot)) {
+                    conn.rollback();
+                    return RoundRecordResult.CONFLICT_FROZEN;
+                }
+                if (readRoundStatsAppliedLocked(spinId)) {
+                    conn.commit();
+                    return RoundRecordResult.ALREADY_RECORDED;
+                }
+            } else {
+                try (PreparedStatement ps =
+                        conn.prepareStatement(
+                                "INSERT INTO round_records(spin_id, player_uuid, wager_minor, payout_minor,"
+                                        + " push, pool_contrib_minor, stats_applied, created_ms)"
+                                        + " VALUES(?,?,?,?,?,?,0,?)")) {
+                    ps.setString(1, spinId);
+                    ps.setString(2, snapshot.playerUuid());
+                    ps.setLong(3, snapshot.wagerMinor());
+                    ps.setLong(4, snapshot.payoutMinor());
+                    ps.setInt(5, snapshot.push() ? 1 : 0);
+                    ps.setLong(6, snapshot.poolContribMinor());
+                    ps.setLong(7, System.currentTimeMillis());
+                    ps.executeUpdate();
+                }
+            }
+            // Aggregate exactly once in the SAME transaction, using the frozen pool
+            // contribution from the leg-4a snapshot (never recomputed here).
+            UUID playerId = UUID.fromString(snapshot.playerUuid());
+            PlayerStats prev = getStats(playerId);
+            boolean win = !snapshot.push() && snapshot.payoutMinor() > snapshot.wagerMinor();
+            boolean loss = !snapshot.push() && snapshot.payoutMinor() < snapshot.wagerMinor();
+            long games = prev.gamesPlayed() + 1L;
+            long wins = prev.wins() + (win ? 1L : 0L);
+            long losses = prev.losses() + (loss ? 1L : 0L);
+            long totalWager = safeAdd(prev.totalWageredMinor(), snapshot.wagerMinor());
+            long totalPayout = safeAdd(prev.totalPayoutMinor(), snapshot.payoutMinor());
+            long bestPayout = Math.max(prev.bestPayoutMinor(), snapshot.payoutMinor());
+            int nextStreak = win ? prev.currentStreak() + 1 : (snapshot.push() ? prev.currentStreak() : 0);
+            int bestStreak = Math.max(prev.bestStreak(), nextStreak);
+            boolean enteredFever =
+                    win && nextStreak >= FEVER_STREAK_THRESHOLD && prev.currentStreak() < FEVER_STREAK_THRESHOLD;
+            long feverHits = prev.feverHits() + (enteredFever ? 1L : 0L);
+            long poolBefore = getJackpotPoolMinor();
+            long poolAfter =
+                    Math.min(jackpotCapMinor, safeAdd(poolBefore, Math.max(0L, snapshot.poolContribMinor())));
+            try (PreparedStatement ps =
+                    conn.prepareStatement(
+                            """
+                            INSERT INTO casino_player_stats (
+                                player_uuid, games_played, wins, losses, total_wagered_minor,
+                                total_payout_minor, best_payout_minor, current_streak, best_streak,
+                                fever_hits, jackpot_wins, updated_ms
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            ON CONFLICT(player_uuid) DO UPDATE SET
+                                games_played = excluded.games_played,
+                                wins = excluded.wins,
+                                losses = excluded.losses,
+                                total_wagered_minor = excluded.total_wagered_minor,
+                                total_payout_minor = excluded.total_payout_minor,
+                                best_payout_minor = excluded.best_payout_minor,
+                                current_streak = excluded.current_streak,
+                                best_streak = excluded.best_streak,
+                                fever_hits = excluded.fever_hits,
+                                updated_ms = excluded.updated_ms
+                            """)) {
+                ps.setString(1, playerId.toString());
+                ps.setLong(2, games);
+                ps.setLong(3, wins);
+                ps.setLong(4, losses);
+                ps.setLong(5, totalWager);
+                ps.setLong(6, totalPayout);
+                ps.setLong(7, bestPayout);
+                ps.setInt(8, nextStreak);
+                ps.setInt(9, bestStreak);
+                ps.setLong(10, feverHits);
+                ps.setLong(11, prev.jackpotWins());
+                ps.setLong(12, System.currentTimeMillis());
+                ps.executeUpdate();
+            }
+            if (poolAfter != poolBefore) {
+                try (PreparedStatement ps =
+                        conn.prepareStatement(
+                                "UPDATE casino_meta SET meta_value = ? WHERE meta_key = 'jackpot_pool_minor'")) {
+                    ps.setLong(1, poolAfter);
+                    ps.executeUpdate();
+                }
+            }
+            try (PreparedStatement ps =
+                    conn.prepareStatement(
+                            "UPDATE round_records SET stats_applied=1 WHERE spin_id=?")) {
+                ps.setString(1, spinId);
+                ps.executeUpdate();
+            }
+            conn.commit();
+            RoundStatsSnapshot readback = readRoundRecordLocked(spinId);
+            return readback != null && readback.matches(snapshot)
+                    ? RoundRecordResult.RECORDED
+                    : RoundRecordResult.CONFLICT_FROZEN;
+        } catch (SQLException ex) {
+            rollbackQuiet();
+            logWarn("recordRoundBySpinId failed spin=" + spinId, ex);
+            return RoundRecordResult.CONFLICT_FROZEN;
+        } finally {
+            restoreAutoCommit(prevAuto);
+        }
+    }
+
+    public synchronized java.util.Optional<RoundStatsSnapshot> getRoundRecord(String spinId) {
+        if (spinId == null || spinId.isBlank()) {
+            return java.util.Optional.empty();
+        }
+        try {
+            return java.util.Optional.ofNullable(readRoundRecordLocked(spinId));
+        } catch (SQLException ex) {
+            logWarn("getRoundRecord failed", ex);
+            return java.util.Optional.empty();
+        }
+    }
+
+    private RoundStatsSnapshot readRoundRecordLocked(String spinId) throws SQLException {
+        try (PreparedStatement ps =
+                conn.prepareStatement(
+                        "SELECT player_uuid, wager_minor, payout_minor, push, pool_contrib_minor"
+                                + " FROM round_records WHERE spin_id=?")) {
+            ps.setString(1, spinId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    return null;
+                }
+                return new RoundStatsSnapshot(
+                        rs.getString(1), rs.getLong(2), rs.getLong(3), rs.getInt(4) != 0, rs.getLong(5));
+            }
+        }
+    }
+
+    private boolean readRoundStatsAppliedLocked(String spinId) throws SQLException {
+        try (PreparedStatement ps =
+                conn.prepareStatement("SELECT stats_applied FROM round_records WHERE spin_id=?")) {
+            ps.setString(1, spinId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() && rs.getInt(1) != 0;
+            }
+        }
+    }
+
+    /**
+     * Leg 5 cross-DB claim: {@code claim < minClaim} (including 0) freezes as {@code
+     * SKIPPED_BELOW_MIN} without touching the pool; otherwise the slice is deducted exactly once
+     * per {@code spin_id}. A pre-existing row only passes when player/slice/min/amount all match.
+     */
+    public synchronized JackpotClaimResult claimJackpotBySpinId(
+            String spinId, UUID playerId, int sliceBps, long minClaimMinor) {
+        if (spinId == null || spinId.isBlank() || playerId == null || sliceBps <= 0) {
+            return new JackpotClaimResult(JackpotClaimResult.CONFLICT, 0L);
+        }
+        boolean prevAuto = true;
+        try {
+            JackpotClaimRecord existing = readJackpotClaimLocked(spinId);
+            if (existing != null) {
+                boolean sameIdentity =
+                        existing.playerUuid().equalsIgnoreCase(playerId.toString())
+                                && existing.sliceBps() == Math.min(10_000, sliceBps)
+                                && existing.minClaimMinor() == minClaimMinor;
+                if (!sameIdentity) {
+                    return new JackpotClaimResult(JackpotClaimResult.CONFLICT, existing.claimMinor());
+                }
+                return new JackpotClaimResult(existing.state(), existing.claimMinor());
+            }
+            prevAuto = conn.getAutoCommit();
+            conn.setAutoCommit(false);
+            long pool = getJackpotPoolMinor();
+            int bps = Math.min(10_000, sliceBps);
+            long claim = Math.floorDiv(pool * bps, 10_000L);
+            long now = System.currentTimeMillis();
+            if (claim < Math.max(1L, minClaimMinor)) {
+                // Below-minimum: record amount 0, pool untouched, no transfer follows.
+                try (PreparedStatement ps =
+                        conn.prepareStatement(
+                                "INSERT INTO jackpot_claims(spin_id, player_uuid, claim_minor, slice_bps,"
+                                        + " min_claim_minor, state, op_id, created_ms, updated_ms)"
+                                        + " VALUES(?,?,?,?,?,?,NULL,?,?)")) {
+                    ps.setString(1, spinId);
+                    ps.setString(2, playerId.toString());
+                    ps.setLong(3, 0L);
+                    ps.setInt(4, bps);
+                    ps.setLong(5, minClaimMinor);
+                    ps.setString(6, JackpotClaimResult.SKIPPED_BELOW_MIN);
+                    ps.setLong(7, now);
+                    ps.setLong(8, now);
+                    ps.executeUpdate();
+                }
+                conn.commit();
+                return new JackpotClaimResult(JackpotClaimResult.SKIPPED_BELOW_MIN, 0L);
+            }
+            long remaining = Math.max(0L, pool - claim);
+            try (PreparedStatement ps =
+                    conn.prepareStatement(
+                            "UPDATE casino_meta SET meta_value = ? WHERE meta_key = 'jackpot_pool_minor'")) {
+                ps.setLong(1, remaining);
+                ps.executeUpdate();
+            }
+            try (PreparedStatement ps =
+                    conn.prepareStatement(
+                            """
+                            INSERT INTO casino_player_stats (
+                                player_uuid, total_payout_minor, best_payout_minor, jackpot_wins, updated_ms
+                            ) VALUES (?, ?, ?, 1, ?)
+                            ON CONFLICT(player_uuid) DO UPDATE SET
+                                total_payout_minor = total_payout_minor + excluded.total_payout_minor,
+                                best_payout_minor = MAX(best_payout_minor, excluded.best_payout_minor),
+                                jackpot_wins = jackpot_wins + 1,
+                                updated_ms = excluded.updated_ms
+                            """)) {
+                ps.setString(1, playerId.toString());
+                ps.setLong(2, claim);
+                ps.setLong(3, claim);
+                ps.setLong(4, now);
+                ps.executeUpdate();
+            }
+            try (PreparedStatement ps =
+                    conn.prepareStatement(
+                            "INSERT INTO jackpot_claims(spin_id, player_uuid, claim_minor, slice_bps,"
+                                    + " min_claim_minor, state, op_id, created_ms, updated_ms)"
+                                    + " VALUES(?,?,?,?,?,?,NULL,?,?)")) {
+                ps.setString(1, spinId);
+                ps.setString(2, playerId.toString());
+                ps.setLong(3, claim);
+                ps.setInt(4, bps);
+                ps.setLong(5, minClaimMinor);
+                ps.setString(6, JackpotClaimResult.CLAIMED);
+                ps.setLong(7, now);
+                ps.setLong(8, now);
+                ps.executeUpdate();
+            }
+            conn.commit();
+            return new JackpotClaimResult(JackpotClaimResult.CLAIMED, claim);
+        } catch (SQLException ex) {
+            rollbackQuiet();
+            logWarn("claimJackpotBySpinId failed spin=" + spinId, ex);
+            return new JackpotClaimResult(JackpotClaimResult.CONFLICT, 0L);
+        } finally {
+            restoreAutoCommit(prevAuto);
+        }
+    }
+
+    public synchronized java.util.Optional<JackpotClaimRecord> getJackpotClaim(String spinId) {
+        if (spinId == null || spinId.isBlank()) {
+            return java.util.Optional.empty();
+        }
+        try {
+            return java.util.Optional.ofNullable(readJackpotClaimLocked(spinId));
+        } catch (SQLException ex) {
+            logWarn("getJackpotClaim failed", ex);
+            return java.util.Optional.empty();
+        }
+    }
+
+    /** Idempotent leg-5 refund: only a {@code CLAIMED} row refunds, exactly once. */
+    public synchronized boolean refundJackpotClaimBySpinId(String spinId) {
+        if (spinId == null || spinId.isBlank()) {
+            return false;
+        }
+        boolean prevAuto = true;
+        try {
+            JackpotClaimRecord existing = readJackpotClaimLocked(spinId);
+            if (existing == null || !JackpotClaimResult.CLAIMED.equals(existing.state())) {
+                return false;
+            }
+            prevAuto = conn.getAutoCommit();
+            conn.setAutoCommit(false);
+            int updated;
+            try (PreparedStatement ps =
+                    conn.prepareStatement(
+                            "UPDATE jackpot_claims SET state=?, updated_ms=? WHERE spin_id=? AND state=?")) {
+                ps.setString(1, JackpotClaimResult.REFUNDED);
+                ps.setLong(2, System.currentTimeMillis());
+                ps.setString(3, spinId);
+                ps.setString(4, JackpotClaimResult.CLAIMED);
+                updated = ps.executeUpdate();
+            }
+            if (updated != 1) {
+                conn.rollback();
+                return false;
+            }
+            long amount = existing.claimMinor();
+            if (amount > 0L) {
+                long next = Math.min(jackpotCapMinor, safeAdd(getJackpotPoolMinor(), amount));
+                try (PreparedStatement ps =
+                        conn.prepareStatement(
+                                "UPDATE casino_meta SET meta_value = ? WHERE meta_key = 'jackpot_pool_minor'")) {
+                    ps.setLong(1, next);
+                    ps.executeUpdate();
+                }
+                try (PreparedStatement ps =
+                        conn.prepareStatement(
+                                "UPDATE casino_player_stats "
+                                        + "SET jackpot_wins = MAX(0, jackpot_wins - 1), "
+                                        + "total_payout_minor = MAX(0, total_payout_minor - ?), "
+                                        + "updated_ms = ? WHERE player_uuid = ?")) {
+                    ps.setLong(1, amount);
+                    ps.setLong(2, System.currentTimeMillis());
+                    ps.setString(3, existing.playerUuid());
+                    ps.executeUpdate();
+                }
+            }
+            conn.commit();
+            return true;
+        } catch (SQLException ex) {
+            rollbackQuiet();
+            logWarn("refundJackpotClaimBySpinId failed spin=" + spinId, ex);
+            return false;
+        } finally {
+            restoreAutoCommit(prevAuto);
+        }
+    }
+
+    /** Marks a confirmed jackpot transfer: state CLAIMED -> TRANSFERRED with the Core op id. */
+    public synchronized boolean markJackpotClaimTransferred(String spinId, String opId) {
+        if (spinId == null || opId == null || opId.isBlank()) {
+            return false;
+        }
+        try (PreparedStatement ps =
+                conn.prepareStatement(
+                        "UPDATE jackpot_claims SET state='TRANSFERRED', op_id=?, updated_ms=? "
+                                + "WHERE spin_id=? AND state IN ('CLAIMED','TRANSFERRED')")) {
+            ps.setString(1, opId);
+            ps.setLong(2, System.currentTimeMillis());
+            ps.setString(3, spinId);
+            return ps.executeUpdate() == 1;
+        } catch (SQLException ex) {
+            logWarn("markJackpotClaimTransferred failed", ex);
+            return false;
+        }
+    }
+
+    public synchronized boolean markJackpotClaimOpId(String spinId, String opId) {
+        return markJackpotClaimTransferred(spinId, opId);
+    }
+
+    private JackpotClaimRecord readJackpotClaimLocked(String spinId) throws SQLException {
+        try (PreparedStatement ps =
+                conn.prepareStatement(
+                        "SELECT spin_id, player_uuid, claim_minor, slice_bps, min_claim_minor, state, op_id"
+                                + " FROM jackpot_claims WHERE spin_id=?")) {
+            ps.setString(1, spinId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    return null;
+                }
+                return new JackpotClaimRecord(
+                        rs.getString(1), rs.getString(2), rs.getLong(3), rs.getInt(4),
+                        rs.getLong(5), rs.getString(6), rs.getString(7));
+            }
+        }
+    }
+
     /**
      * Atomically claims {@code sliceBps / 10000} of the current jackpot pool (e.g. 10000 = 100%,
      * 2500 = 25% mini-jackpot). Returns the claimed minor amount (0 if pool is below minimum).
@@ -378,6 +811,23 @@ public final class CasinoStatsStore implements AutoCloseable {
     public synchronized void close() {
         try {
             if (conn != null && !conn.isClosed()) {
+                try (var st = conn.createStatement();
+                        var rs = st.executeQuery("PRAGMA wal_checkpoint(TRUNCATE)")) {
+                    if (rs.next()) {
+                        long busy = rs.getLong(1);
+                        long log = rs.getLong(2);
+                        long checkpointed = rs.getLong(3);
+                        logWarn(
+                                "casino.db wal_checkpoint(TRUNCATE): busy=" + busy + " log=" + log
+                                        + " checkpointed=" + checkpointed,
+                                null);
+                        if (!(busy == 0L && checkpointed == log)) {
+                            logWarn("casino.db wal_checkpoint(TRUNCATE) not clean on close", null);
+                        }
+                    }
+                } catch (SQLException ex) {
+                    logWarn("casino.db checkpoint on close failed", ex);
+                }
                 conn.close();
             }
         } catch (SQLException ex) {

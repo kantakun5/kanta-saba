@@ -1,29 +1,21 @@
 package dev.fugu.enchant;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.ArrayList;
 import org.junit.jupiter.api.Test;
 
+/**
+ * Killer pre-gate arithmetic retained from the legacy listener. Drop/XP generation itself now
+ * lives in {@code LootingNativeLootPolicyTest} (B-248 / B222-D014): the listener appends only
+ * policy-generated native items and never clones {@code event.getDrops()}.
+ */
 final class LootingEnchantListenerTest {
     @Test
-    void nullIsNotMultipliable() {
-        assertFalse(LootingEnchantListener.lootingMultipliable(null));
-    }
-
-    @Test
-    void rollExtrasUsesFiftyPercent() {
-        assertEquals(0, LootingEnchantListener.rollExtras(0, () -> 0.0));
-        assertEquals(4, LootingEnchantListener.rollExtras(4, () -> 0.0));
-        assertEquals(0, LootingEnchantListener.rollExtras(8, () -> 0.50));
-        assertEquals(8, LootingEnchantListener.rollExtras(8, () -> 0.49));
-    }
-
-    @Test
-    void applyExtrasBeyondStackNoopsOnNull() {
-        LootingEnchantListener.applyExtrasBeyondStack(null, 10, new ArrayList<>());
-        assertTrue(true);
+    void bridgePowerSubtractsOnlyVanillaWeapon() {
+        assertEquals(2048, LootingEnchantListener.bridgeLootingPower(2048, 255, false));
+        assertEquals(1793, LootingEnchantListener.bridgeLootingPower(2048, 255, true));
+        assertEquals(0, LootingEnchantListener.bridgeLootingPower(5, 5, true));
+        assertEquals(0, LootingEnchantListener.bridgeLootingPower(-3, 255, true));
+        assertEquals(100, LootingEnchantListener.bridgeLootingPower(100, 0, true));
     }
 }

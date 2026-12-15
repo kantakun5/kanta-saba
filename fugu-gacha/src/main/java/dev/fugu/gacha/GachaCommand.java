@@ -9,6 +9,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.UUID;
 import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
@@ -143,7 +144,13 @@ public final class GachaCommand implements CommandExecutor, TabCompleter {
                 pullService.resume(player);
                 yield true;
             }
-            case "pity" -> pity(sender, args);
+            case "pity" -> {
+                if (args.length >= 2 && "drop".equalsIgnoreCase(args[1])) {
+                    yield pityDrop(sender, args);
+                }
+                yield pity(sender, args);
+            }
+            case "admin" -> admin(sender, args);
             case "ticket" -> ticket(sender, args);
             case "gokujo", "極上" -> gokujo(sender, args);
             case "resourcepack", "pack" -> resourcePack(sender, args);
@@ -270,7 +277,747 @@ public final class GachaCommand implements CommandExecutor, TabCompleter {
         return true;
     }
 
+    // ---- B-248 RCON/admin (strict ^OK/^ERR one-line contract, design 7.5) ----
+
+    private void rconOk(CommandSender sender, String body) {
+        sender.sendMessage(GachaRconResponse.ok(body));
+    }
+
+    private void rconErr(CommandSender sender, String code, String detail) {
+        sender.sendMessage(GachaRconResponse.err(code, detail));
+    }
+
+    private static boolean isAdmin(CommandSender sender) {
+        return sender.isOp() || sender.hasPermission("fugu.gacha.admin");
+    }
+
+    private GachaLedgerDb ledger() {
+        org.bukkit.plugin.Plugin plugin = Bukkit.getPluginManager().getPlugin("FuguGacha");
+        if (plugin instanceof FuguGachaPlugin gacha) {
+            GachaLedgerDb db = gacha.gachaLedgerDb();
+            return db != null && db.isOpen() && !db.isFailClosed() ? db : null;
+        }
+        return null;
+    }
+
+    private GachaDropPityPolicy dropPolicy() {
+        org.bukkit.plugin.Plugin plugin = Bukkit.getPluginManager().getPlugin("FuguGacha");
+        if (plugin instanceof FuguGachaPlugin gacha && gacha.dropPityPolicy() != null) {
+            return gacha.dropPityPolicy();
+        }
+        return GachaDropPityPolicy.defaults();
+    }
+
+    private static final java.util.regex.Pattern STRICT_UUID =
+            java.util.regex.Pattern.compile(
+                    "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
+
+    static Optional<java.util.UUID> resolveTargetUuid(String arg) {
+        if (arg == null || arg.isBlank()) {
+            return Optional.empty();
+        }
+        String trimmed = arg.trim();
+        // Strict 36-char hyphenated UUIDs are accepted as-is (online or not); anything else is a name.
+        if (STRICT_UUID.matcher(trimmed).matches()) {
+            try {
+                return Optional.of(java.util.UUID.fromString(trimmed));
+            } catch (RuntimeException ex) {
+                return Optional.empty();
+            }
+        }
+        try {
+            Player online = Bukkit.getPlayerExact(trimmed);
+            if (online != null) {
+                return Optional.of(online.getUniqueId());
+            }
+            org.bukkit.OfflinePlayer cached = Bukkit.getOfflinePlayerIfCached(trimmed);
+            return cached == null ? Optional.empty() : Optional.of(cached.getUniqueId());
+        } catch (RuntimeException ex) {
+            return Optional.empty();
+        }
+    }
+
+    static GachaDropPitySource parseSource(String raw) {
+        try {
+            return GachaDropPitySource.fromId(raw);
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+
+    private static boolean targetFrozen(GachaLedgerDb db, java.util.UUID playerId) {
+        try {
+            return db.hasUnresolvedTicketConsumption(playerId)
+                    || db.hasNonTerminalPayment(playerId)
+                    || db.hasUnresolvedSlotSpin(playerId)
+                    || db.hasFrozenWagerHold(playerId)
+                    || db.hasVerifyingDelivery(playerId);
+        } catch (RuntimeException ex) {
+            return true; // unreadable ledger state: fail closed
+        }
+    }
+
+    /**
+     * {@code /gacha pity drop get|set|reset <player|uuid> <SOURCE> [count]} and reset-ALL forms:
+     * {@code reset ALL <SOURCE>} / {@code reset <player|uuid> ALL}. Change operations share the
+     * {@code ERR LEDGER_FROZEN} guard.
+     */
+    private boolean pityDrop(CommandSender sender, String[] args) {
+        if (!isAdmin(sender)) {
+            rconErr(sender, GachaRconResponse.PERMISSION_DENIED, "fugu.gacha.admin required");
+            return true;
+        }
+        if (args.length < 3) {
+            rconErr(sender, GachaRconResponse.INVALID_SOURCE, "usage: pity drop get|set|reset ...");
+            return true;
+        }
+        String op = args[2].toLowerCase(Locale.ROOT);
+        GachaLedgerDb db = ledger();
+        if (db == null) {
+            rconErr(sender, GachaRconResponse.LEDGER_FROZEN, "ledger unavailable");
+            return true;
+        }
+        GachaDropPityPolicy policy = dropPolicy();
+        switch (op) {
+            case "get" -> {
+                if (args.length != 4) {
+                    rconErr(sender, GachaRconResponse.INVALID_SOURCE, "usage: pity drop get <player|uuid>");
+                    return true;
+                }
+                Optional<java.util.UUID> target = resolveTargetUuid(args[3]);
+                if (target.isEmpty()) {
+                    rconErr(sender, GachaRconResponse.UNKNOWN_PLAYER, "unknown player: " + args[3]);
+                    return true;
+                }
+                StringBuilder sb = new StringBuilder();
+                sb.append("pity-drop-get ").append(target.get());
+                for (GachaDropPitySource source : GachaDropPitySource.values()) {
+                    sb.append(' ')
+                            .append(source.name())
+                            .append('=')
+                            .append(db.getMissStreak(target.get(), source))
+                            .append('/')
+                            .append(policy.threshold(source));
+                }
+                rconOk(sender, sb.toString());
+                return true;
+            }
+            case "set" -> {
+                if (args.length != 6) {
+                    rconErr(sender, GachaRconResponse.INVALID_COUNT, "usage: pity drop set <player|uuid> <SOURCE> <count>");
+                    return true;
+                }
+                GachaDropPitySource source = parseSource(args[4]);
+                if (source == null) {
+                    rconErr(sender, GachaRconResponse.INVALID_SOURCE, "unknown source: " + args[4]);
+                    return true;
+                }
+                Optional<java.util.UUID> target = resolveTargetUuid(args[3]);
+                if (target.isEmpty()) {
+                    rconErr(sender, GachaRconResponse.UNKNOWN_PLAYER, "unknown player: " + args[3]);
+                    return true;
+                }
+                int count;
+                try {
+                    count = Integer.parseInt(args[5]);
+                } catch (NumberFormatException ex) {
+                    rconErr(sender, GachaRconResponse.INVALID_COUNT, "count is not an integer: " + args[5]);
+                    return true;
+                }
+                if (count < 0) {
+                    rconErr(sender, GachaRconResponse.NEGATIVE_COUNT, "count=" + count);
+                    return true;
+                }
+                if (count > 10_000) {
+                    rconErr(sender, GachaRconResponse.INVALID_COUNT, "count>10000: " + count);
+                    return true;
+                }
+                if (targetFrozen(db, target.get())) {
+                    rconErr(sender, GachaRconResponse.LEDGER_FROZEN, "target has unresolved/frozen ledger state");
+                    return true;
+                }
+                final int setCount = count;
+                db.inTransaction(
+                        conn -> {
+                            GachaLedgerDb.setMissStreakLocked(
+                                    conn, target.get(), source, setCount, policy.configGeneration());
+                            GachaLedgerDb.insertAdminAuditLocked(
+                                    conn, sender.getName(), "pity-drop-set", "drop_pity_counters",
+                                    target.get() + "/" + source.name(), "", String.valueOf(setCount),
+                                    "rcon");
+                            return null;
+                        });
+                rconOk(sender, "pity-drop-set " + target.get() + " " + source.name() + "=" + count);
+                return true;
+            }
+            case "reset" -> {
+                if (args.length != 5) {
+                    rconErr(sender, GachaRconResponse.INVALID_SOURCE, "usage: pity drop reset <player|uuid> <SOURCE|ALL>");
+                    return true;
+                }
+                Optional<java.util.UUID> target = resolveTargetUuid(args[3]);
+                if (target.isEmpty()) {
+                    rconErr(sender, GachaRconResponse.UNKNOWN_PLAYER, "unknown player: " + args[3]);
+                    return true;
+                }
+                boolean allSources = "ALL".equalsIgnoreCase(args[4]);
+                List<GachaDropPitySource> sources = new ArrayList<>();
+                if (allSources) {
+                    sources.addAll(List.of(GachaDropPitySource.values()));
+                } else {
+                    GachaDropPitySource source = parseSource(args[4]);
+                    if (source == null) {
+                        rconErr(sender, GachaRconResponse.INVALID_SOURCE, "unknown source: " + args[4]);
+                        return true;
+                    }
+                    sources.add(source);
+                }
+                if (targetFrozen(db, target.get())) {
+                    rconErr(sender, GachaRconResponse.LEDGER_FROZEN,
+                            "target has unresolved/frozen ledger state: " + target.get());
+                    return true;
+                }
+                db.inTransaction(
+                        conn -> {
+                            for (GachaDropPitySource source : sources) {
+                                GachaLedgerDb.setMissStreakLocked(
+                                        conn, target.get(), source, 0, policy.configGeneration());
+                            }
+                            GachaLedgerDb.insertAdminAuditLocked(
+                                    conn, sender.getName(), "pity-drop-reset", "drop_pity_counters",
+                                    target.get() + "/" + args[4].toUpperCase(Locale.ROOT), "", "0",
+                                    "rcon");
+                            return null;
+                        });
+                if (allSources) {
+                    rconOk(
+                            sender,
+                            "pity-drop-reset " + target.get()
+                                    + " CHEST=0 SILK=0 FISHING=0 CRAZY_MOB=0 SLOT=0");
+                } else {
+                    rconOk(
+                            sender,
+                            "pity-drop-reset " + target.get() + " " + sources.get(0).name() + "=0");
+                }
+                return true;
+            }
+            default -> {
+                rconErr(sender, GachaRconResponse.INVALID_SOURCE, "unknown op: " + op);
+                return true;
+            }
+        }
+    }
+
+    /**
+     * Target-specified {@code pity set} form: console/RCON in any arity, or a player with exactly
+     * {@code pity set <player|uuid> <rarity> <count>} (5 args). The legacy 4-arg player form
+     * ({@code pity set <rarity> <count>}) never routes here.
+     */
+    static boolean isPitySetTargetedForm(CommandSender sender, String[] args) {
+        return args != null
+                && args.length >= 2
+                && "set".equalsIgnoreCase(args[1])
+                && (!(sender instanceof Player) || args.length == 5);
+    }
+
+    /**
+     * {@code /gacha pity set <player|uuid> <rarity> <count>} — same check order and single-TX
+     * ledger+audit write as {@code pity drop set}. Returns the strict one-line RCON response.
+     * Package-private and ledger/threshold-injected so unit tests can drive it without Bukkit.
+     */
+    static String executePitySetTargeted(
+            boolean admin,
+            java.util.function.Supplier<GachaLedgerDb> ledgerSupplier,
+            java.util.function.IntSupplier pityThreshold,
+            String actorName,
+            String[] args) {
+        if (!admin) {
+            return GachaRconResponse.err(
+                    GachaRconResponse.PERMISSION_DENIED, "fugu.gacha.admin required");
+        }
+        if (args.length != 5) {
+            return GachaRconResponse.err(
+                    GachaRconResponse.INVALID_COUNT,
+                    "usage: pity set <player|uuid> <rarity> <count>");
+        }
+        Optional<GachaTicketItems.Rarity> rarity = GachaTicketItems.Rarity.parse(args[3]);
+        if (rarity.isEmpty() || rarity.get() == GachaTicketItems.Rarity.GOKUJO) {
+            return GachaRconResponse.err(
+                    GachaRconResponse.INVALID_SOURCE, "unknown rarity: " + args[3]);
+        }
+        Optional<java.util.UUID> target = resolveTargetUuid(args[2]);
+        if (target.isEmpty()) {
+            return GachaRconResponse.err(
+                    GachaRconResponse.UNKNOWN_PLAYER, "unknown player: " + args[2]);
+        }
+        int count;
+        try {
+            count = Integer.parseInt(args[4]);
+        } catch (NumberFormatException ex) {
+            return GachaRconResponse.err(
+                    GachaRconResponse.INVALID_COUNT, "count is not an integer: " + args[4]);
+        }
+        if (count < 0) {
+            return GachaRconResponse.err(GachaRconResponse.NEGATIVE_COUNT, "count=" + count);
+        }
+        if (count > 10_000) {
+            return GachaRconResponse.err(
+                    GachaRconResponse.INVALID_COUNT, "count>10000: " + count);
+        }
+        GachaLedgerDb db = ledgerSupplier.get();
+        if (db == null) {
+            return GachaRconResponse.err(GachaRconResponse.LEDGER_FROZEN, "ledger unavailable");
+        }
+        if (targetFrozen(db, target.get())) {
+            return GachaRconResponse.err(
+                    GachaRconResponse.LEDGER_FROZEN,
+                    "target has unresolved/frozen ledger state");
+        }
+        final int setCount = count;
+        final GachaTicketItems.Rarity targetRarity = rarity.get();
+        db.inTransaction(
+                conn -> {
+                    GachaLedgerDb.setUpsideStreakLocked(
+                            conn, target.get(), targetRarity.name(), setCount, 0L);
+                    GachaLedgerDb.insertAdminAuditLocked(
+                            conn, actorName, "pity-set", "gacha_upside_pity",
+                            target.get() + "/" + targetRarity.name(), "", String.valueOf(setCount),
+                            "rcon");
+                    return null;
+                });
+        return GachaRconResponse.ok(
+                "pity-set " + target.get() + " " + targetRarity.name() + "=" + setCount + "/"
+                        + pityThreshold.getAsInt());
+    }
+
+    private boolean admin(CommandSender sender, String[] args) {
+        if (!isAdmin(sender)) {
+            rconErr(sender, GachaRconResponse.PERMISSION_DENIED, "fugu.gacha.admin required");
+            return true;
+        }
+        if (args.length < 2) {
+            rconErr(sender, GachaRconResponse.INVALID_STATE_OR_CAS, "usage: admin payments|casino|ledger ...");
+            return true;
+        }
+        GachaLedgerDb db = ledger();
+        if (db == null) {
+            rconErr(sender, GachaRconResponse.LEDGER_FROZEN, "ledger unavailable");
+            return true;
+        }
+        String area = args[1].toLowerCase(Locale.ROOT);
+        return switch (area) {
+            case "payments" -> adminPayments(sender, args, db);
+            case "casino" -> adminCasino(sender, args, db);
+            case "ledger" -> adminLedger(sender, args, db);
+            default -> {
+                rconErr(sender, GachaRconResponse.INVALID_STATE_OR_CAS, "unknown admin area: " + area);
+                yield true;
+            }
+        };
+    }
+
+    private static String joinTail(String[] args, int from) {
+        if (args.length <= from) {
+            return "";
+        }
+        return String.join(" ", Arrays.copyOfRange(args, from, args.length)).strip();
+    }
+
+    private boolean adminPayments(CommandSender sender, String[] args, GachaLedgerDb db) {
+        if (args.length < 3) {
+            rconErr(sender, GachaRconResponse.INVALID_STATE_OR_CAS, "usage: admin payments list|resolve-fulfilled|reissue-refund|mark-rejected ...");
+            return true;
+        }
+        String sub = args[2].toLowerCase(Locale.ROOT);
+        switch (sub) {
+            case "list" -> {
+                if (args.length < 4) {
+                    rconErr(sender, GachaRconResponse.INVALID_STATE_OR_CAS, "usage: admin payments list <player|uuid>");
+                    return true;
+                }
+                Optional<java.util.UUID> target = resolveTargetUuid(args[3]);
+                if (target.isEmpty()) {
+                    rconErr(sender, GachaRconResponse.UNKNOWN_PLAYER, "unknown player: " + args[3]);
+                    return true;
+                }
+                List<GachaLedgerDb.PaymentAttemptRow> rows =
+                        db.listPaymentAttempts(target.get().toString(), 50);
+                StringBuilder ids = new StringBuilder();
+                for (GachaLedgerDb.PaymentAttemptRow row : rows) {
+                    if (ids.length() > 0) {
+                        ids.append(',');
+                    }
+                    ids.append(row.attemptId());
+                }
+                rconOk(
+                        sender,
+                        "payments-list " + target.get() + " count=" + rows.size() + " ids=" + ids);
+                return true;
+            }
+            case "resolve-fulfilled" -> {
+                if (args.length < 5) {
+                    rconErr(sender, GachaRconResponse.INVALID_STATE_OR_CAS, "usage: admin payments resolve-fulfilled <attemptId> <coreOpId> <evidence>");
+                    return true;
+                }
+                String evidence = joinTail(args, 5);
+                if (evidence.isEmpty()) {
+                    rconErr(sender, GachaRconResponse.EMPTY_EVIDENCE, "evidence note required");
+                    return true;
+                }
+                String attemptId = args[3];
+                String coreOpId = args[4];
+                GachaLedgerDb.ResolveFulfilledResult result =
+                        db.resolveFulfilledTx(attemptId, coreOpId, sender.getName(), evidence);
+                switch (result) {
+                    case OK -> rconOk(sender, "payments-resolve-fulfilled " + attemptId);
+                    case NOT_FOUND -> rconErr(sender, GachaRconResponse.INVALID_STATE_OR_CAS, "unknown attempt: " + attemptId);
+                    case BUSINESS_EXISTS -> rconErr(sender, GachaRconResponse.CONTRADICTION_REQUIRES_AUDIT, "business completion exists: " + attemptId);
+                    case REFUND_BLOCKED -> rconErr(sender, GachaRconResponse.INVALID_STATE_OR_CAS, "refund already started/confirmed: " + attemptId);
+                    case CHARGE_MISMATCH -> rconErr(sender, GachaRconResponse.INVALID_STATE_OR_CAS, "charge projection mismatch: " + attemptId);
+                    case INVALID_STATE -> rconErr(sender, GachaRconResponse.INVALID_STATE_OR_CAS, "state is not CHARGE_CONFIRMED_PENDING_FULFILL: " + attemptId);
+                }
+                return true;
+            }
+            case "mark-rejected" -> {
+                if (args.length < 4) {
+                    rconErr(sender, GachaRconResponse.INVALID_STATE_OR_CAS, "usage: admin payments mark-rejected <attemptId> <evidence>");
+                    return true;
+                }
+                String evidence = joinTail(args, 4);
+                if (evidence.isEmpty()) {
+                    rconErr(sender, GachaRconResponse.EMPTY_EVIDENCE, "evidence note required");
+                    return true;
+                }
+                String attemptId = args[3];
+                boolean ok = db.markRejectedTx(attemptId, sender.getName(), evidence);
+                if (!ok) {
+                    rconErr(sender, GachaRconResponse.INVALID_STATE_OR_CAS, "state/business guard rejected: " + attemptId);
+                    return true;
+                }
+                rconOk(sender, "payments-mark-rejected " + attemptId);
+                return true;
+            }
+            case "reissue-refund" -> {
+                if (args.length < 4) {
+                    rconErr(sender, GachaRconResponse.INVALID_STATE_OR_CAS, "usage: admin payments reissue-refund <attemptId> <evidence>");
+                    return true;
+                }
+                String evidence = joinTail(args, 4);
+                if (evidence.isEmpty()) {
+                    rconErr(sender, GachaRconResponse.EMPTY_EVIDENCE, "evidence note required");
+                    return true;
+                }
+                String attemptId = args[3];
+                Optional<GachaLedgerDb.PaymentAttemptRow> found = db.getPaymentAttempt(attemptId);
+                if (found.isEmpty()) {
+                    rconErr(sender, GachaRconResponse.INVALID_STATE_OR_CAS, "unknown attempt: " + attemptId);
+                    return true;
+                }
+                GachaLedgerDb.PaymentAttemptRow row = found.get();
+                if (!GachaPaymentPolicy.STATE_CHARGE_CONFIRMED_UNFULFILLED_FROZEN.equals(row.state())
+                        && !GachaPaymentPolicy.STATE_CHARGE_CONFIRMED_PENDING_FULFILL.equals(row.state())) {
+                    rconErr(sender, GachaRconResponse.INVALID_STATE_OR_CAS, "state=" + row.state());
+                    return true;
+                }
+                List<GachaLedgerDb.RefundHistoryRow> history = db.listRefundHistory(attemptId);
+                var guard = GachaPaymentPolicy.evaluateRefundGuard(
+                        history, db.listRefundHistoryEvidence(attemptId),
+                        db.hasConfirmedRefundEvidence(attemptId), row.refundStatus());
+                if (!guard.allowed()) {
+                    rconErr(sender, GachaRconResponse.CONTRADICTION_REQUIRES_AUDIT, guard.reason());
+                    return true;
+                }
+                String refundIdem = "gacha-refund:" + UUID.randomUUID();
+                String refundHash = GachaPaymentPolicy.refundPayloadHash(
+                        refundIdem, row.playerUuid(), row.currencyId(), row.amountMinor(),
+                        GachaPaymentPolicy.REASON_REFUND);
+                long bootGen = db.currentBootGeneration();
+                long seq = db.reserveRefundTx(
+                        attemptId, refundIdem, refundHash, findControlEpoch(), bootGen,
+                        sender.getName(), evidence);
+                if (seq < 0) {
+                    rconErr(sender, GachaRconResponse.INVALID_STATE_OR_CAS, "reserve CAS/guard failed state=" + row.state());
+                    return true;
+                }
+                executeRefundReissue(db, row, attemptId, seq, refundIdem, bootGen);
+                rconOk(sender, "payments-reissue-refund " + attemptId + " " + refundIdem);
+                return true;
+            }
+            default -> {
+                rconErr(sender, GachaRconResponse.INVALID_STATE_OR_CAS, "unknown payments subcommand: " + sub);
+                return true;
+            }
+        }
+    }
+
+    /**
+     * Executes one reserved refund reissue against Core (source reward, unprefixed hash) and
+     * records the RESULT evidence append-only. Definitive not-sent returns the attempt to {@code
+     * CHARGE_CONFIRMED_UNFULFILLED_FROZEN}; anything unknown freezes as {@code REFUND_UNKNOWN_FROZEN}.
+     */
+    private void executeRefundReissue(
+            GachaLedgerDb db, GachaLedgerDb.PaymentAttemptRow row, String attemptId, long seq,
+            String refundIdem, long bootGen) {
+        String unknown = GachaPaymentPolicy.STATE_REFUND_UNKNOWN_FROZEN;
+        try {
+            var currencyRsp = Bukkit.getServicesManager().getRegistration(dev.fugu.api.currency.CurrencyService.class);
+            var controlRsp = Bukkit.getServicesManager().getRegistration(dev.fugu.api.control.ControlPlaneService.class);
+            if (currencyRsp == null || controlRsp == null) {
+                db.recordRefundResultTx(attemptId, seq, unknown, null, "CORE_UNAVAILABLE", false,
+                        "{\"dispatch\":\"core-unavailable\"}", bootGen);
+                return;
+            }
+            var status = controlRsp.getProvider().status();
+            if (status.errorCode() != dev.fugu.contracts.error.FuguErrorCode.OK
+                    || status.adoptedContext().isEmpty()) {
+                db.recordRefundResultTx(attemptId, seq, unknown, null, "CORE_UNAVAILABLE", false,
+                        "{\"dispatch\":\"control-inactive\"}", bootGen);
+                return;
+            }
+            var ctx = status.adoptedContext().get();
+            var currencyId = new dev.fugu.contracts.ids.CurrencyId(row.currencyId());
+            currencyRsp.getProvider()
+                    .postSourceRewardAsync(
+                            new dev.fugu.api.currency.CurrencyService.PostingRequest(
+                                    new dev.fugu.contracts.ids.IdempotencyKey(refundIdem),
+                                    new dev.fugu.contracts.ids.PlayerId(row.playerUuid()),
+                                    new dev.fugu.contracts.ids.AccountId("system:source"),
+                                    dev.fugu.contracts.money.Money.ofMinor(currencyId, row.amountMinor()),
+                                    ctx,
+                                    GachaPaymentPolicy.REASON_REFUND))
+                    .whenComplete(
+                            (result, err) -> {
+                                String classified =
+                                        GachaPaymentPolicy.classifyRefund(
+                                                err != null,
+                                                result == null || result.errorCode() == null
+                                                        ? ""
+                                                        : result.errorCode().name(),
+                                                result != null && result.replay(),
+                                                result == null ? null : result.status().map(Enum::name).orElse(null),
+                                                result != null && result.operationId().isPresent());
+                                db.recordRefundResultTx(
+                                        attemptId, seq, classified,
+                                        result == null ? null
+                                                : result.operationId()
+                                                        .map(dev.fugu.contracts.ids.OperationId::value)
+                                                        .orElse(null),
+                                        result == null || result.errorCode() == null
+                                                ? ""
+                                                : result.errorCode().name(),
+                                        result != null && result.replay(),
+                                        "{\"source\":\"admin-reissue-refund\"}",
+                                        bootGen);
+                            });
+        } catch (RuntimeException ex) {
+            Bukkit.getLogger().warning("refund reissue dispatch failed attempt=" + attemptId + ": " + ex.getMessage());
+            try {
+                db.recordRefundResultTx(attemptId, seq, unknown, null, "DISPATCH_EXCEPTION", false,
+                        "{\"exception\":\"" + ex.getClass().getSimpleName() + "\"}", bootGen);
+            } catch (RuntimeException ignored) {
+                // stays REFUND_PENDING for startup freezing; never auto-retried
+            }
+        }
+    }
+
+    private Long findControlEpoch() {
+        try {
+            var controlRsp = Bukkit.getServicesManager().getRegistration(dev.fugu.api.control.ControlPlaneService.class);
+            if (controlRsp != null) {
+                var status = controlRsp.getProvider().status();
+                if (status.errorCode() == dev.fugu.contracts.error.FuguErrorCode.OK
+                        && status.adoptedContext().isPresent()) {
+                    return status.adoptedContext().get().controlEpoch();
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // best effort: history row keeps null epoch when Core is unavailable
+        }
+        return null;
+    }
+
+    private boolean adminCasino(CommandSender sender, String[] args, GachaLedgerDb db) {
+        if (args.length < 3) {
+            rconErr(sender, GachaRconResponse.INVALID_STATE_OR_CAS, "usage: admin casino list|release-hold|mark-spin-resolved ...");
+            return true;
+        }
+        String sub = args[2].toLowerCase(Locale.ROOT);
+        switch (sub) {
+            case "list" -> {
+                if (args.length < 4) {
+                    rconErr(sender, GachaRconResponse.INVALID_STATE_OR_CAS, "usage: admin casino list <player|uuid>");
+                    return true;
+                }
+                Optional<java.util.UUID> target = resolveTargetUuid(args[3]);
+                if (target.isEmpty()) {
+                    rconErr(sender, GachaRconResponse.UNKNOWN_PLAYER, "unknown player: " + args[3]);
+                    return true;
+                }
+                rconOk(
+                        sender,
+                        "casino-list " + target.get()
+                                + " spins=" + db.countNonTerminalSlotSpins(target.get())
+                                + " holds=" + db.countUnresolvedWagerHolds(target.get()));
+                return true;
+            }
+            case "release-hold" -> {
+                if (args.length < 4) {
+                    rconErr(sender, GachaRconResponse.INVALID_STATE_OR_CAS, "usage: admin casino release-hold <reservationId|holdOpId> <evidence>");
+                    return true;
+                }
+                String evidence = joinTail(args, 4);
+                if (evidence.isEmpty()) {
+                    rconErr(sender, GachaRconResponse.EMPTY_EVIDENCE, "evidence note required");
+                    return true;
+                }
+                String key = args[3];
+                Optional<GachaLedgerDb.WagerHoldRow> hold =
+                        db.getWagerHoldByReservation(key).isPresent()
+                                ? db.getWagerHoldByReservation(key)
+                                : db.getWagerHoldByOp(key);
+                if (hold.isEmpty()) {
+                    rconErr(sender, GachaRconResponse.INVALID_STATE_OR_CAS, "unknown hold: " + key);
+                    return true;
+                }
+                String reservationId = hold.get().reservationId();
+                boolean ok = db.releaseHoldTx(reservationId, sender.getName(), evidence);
+                if (!ok) {
+                    rconErr(sender, GachaRconResponse.INVALID_STATE_OR_CAS, "hold/spin guard rejected: " + reservationId);
+                    return true;
+                }
+                rconOk(sender, "casino-release-hold " + reservationId);
+                return true;
+            }
+            case "mark-spin-resolved" -> {
+                if (args.length < 4) {
+                    rconErr(sender, GachaRconResponse.INVALID_STATE_OR_CAS, "usage: admin casino mark-spin-resolved <spinId> <evidence>");
+                    return true;
+                }
+                String evidence = joinTail(args, 4);
+                if (evidence.isEmpty()) {
+                    rconErr(sender, GachaRconResponse.EMPTY_EVIDENCE, "evidence note required");
+                    return true;
+                }
+                String spinId = args[3];
+                boolean ok = db.markSpinResolvedTx(spinId, sender.getName(), evidence);
+                if (!ok) {
+                    rconErr(sender, GachaRconResponse.INVALID_STATE_OR_CAS, "spin not frozen: " + spinId);
+                    return true;
+                }
+                rconOk(sender, "casino-mark-spin-resolved " + spinId);
+                return true;
+            }
+            default -> {
+                rconErr(sender, GachaRconResponse.INVALID_STATE_OR_CAS, "unknown casino subcommand: " + sub);
+                return true;
+            }
+        }
+    }
+
+    private boolean adminLedger(CommandSender sender, String[] args, GachaLedgerDb db) {
+        if (args.length < 3) {
+            rconErr(sender, GachaRconResponse.INVALID_STATE_OR_CAS, "usage: admin ledger resume-delivery|reconcile-unknown ...");
+            return true;
+        }
+        String sub = args[2].toLowerCase(Locale.ROOT);
+        switch (sub) {
+            case "reconcile-unknown" -> {
+                if (args.length < 4) {
+                    rconErr(sender, GachaRconResponse.INVALID_STATE_OR_CAS, "usage: admin ledger reconcile-unknown <deliveryId> <evidence>");
+                    return true;
+                }
+                String evidence = joinTail(args, 4);
+                if (evidence.isEmpty()) {
+                    rconErr(sender, GachaRconResponse.EMPTY_EVIDENCE, "evidence note required");
+                    return true;
+                }
+                String deliveryId = args[3];
+                if (db.getDeliveryEntitlement(deliveryId).isEmpty()) {
+                    rconErr(sender, GachaRconResponse.INVALID_STATE_OR_CAS, "unknown delivery: " + deliveryId);
+                    return true;
+                }
+                // Evidence-append only: quantities/state are never rewritten here.
+                db.appendDeliveryEvidence(deliveryId,
+                        "reconcile-unknown by=" + sender.getName() + " note=" + evidence);
+                db.insertAdminAudit(sender.getName(), "ledger-reconcile-unknown", "delivery_entitlements",
+                        deliveryId, "", "", evidence);
+                rconOk(sender, "ledger reconcile-unknown " + deliveryId + " (evidence appended, quantities unchanged)");
+                return true;
+            }
+            case "resume-delivery" -> {
+                if (args.length < 5) {
+                    rconErr(sender, GachaRconResponse.INVALID_STATE_OR_CAS, "usage: admin ledger resume-delivery <deliveryId> <expectedGen> <evidence>");
+                    return true;
+                }
+                long gen;
+                try {
+                    gen = Long.parseLong(args[4]);
+                } catch (NumberFormatException ex) {
+                    rconErr(sender, GachaRconResponse.INVALID_STATE_OR_CAS, "expectedGen is not a number: " + args[4]);
+                    return true;
+                }
+                String evidence = joinTail(args, 5);
+                if (evidence.isEmpty()) {
+                    rconErr(sender, GachaRconResponse.EMPTY_EVIDENCE, "evidence note required");
+                    return true;
+                }
+                String deliveryId = args[3];
+                Optional<GachaLedgerDb.DeliveryEntitlementRow> found = db.getDeliveryEntitlement(deliveryId);
+                if (found.isEmpty()) {
+                    rconErr(sender, GachaRconResponse.INVALID_STATE_OR_CAS, "unknown delivery: " + deliveryId);
+                    return true;
+                }
+                GachaLedgerDb.DeliveryEntitlementRow row = found.get();
+                if (row.unknownQty() > 0) {
+                    rconErr(sender, GachaRconResponse.LEDGER_FROZEN, "unknown_qty>0 cannot resume");
+                    return true;
+                }
+                // Owner resolution: direct delivery_entitlements.player_uuid first, then the
+                // indirect parent linkage (payment / consumption / session / slot spin /
+                // PLAYER_DELIVERY parent) for legacy rows with an empty owner column.
+                java.util.UUID owner = null;
+                if (row.playerUuid() != null && !row.playerUuid().isBlank()) {
+                    try {
+                        owner = java.util.UUID.fromString(row.playerUuid().trim());
+                    } catch (RuntimeException ignored) {
+                        owner = null;
+                    }
+                }
+                if (owner == null) {
+                    owner = db.resolveDeliveryOwnerUuid(deliveryId).orElse(null);
+                }
+                if (owner == null || Bukkit.getPlayer(owner) == null) {
+                    rconErr(sender, GachaRconResponse.INVALID_STATE_OR_CAS, "delivery owner offline");
+                    return true;
+                }
+                boolean ok = pullService.resumeDeliveryEntitlement(owner, deliveryId, gen, evidence);
+                if (!ok) {
+                    rconErr(sender, GachaRconResponse.INVALID_STATE_OR_CAS, "CAS/gen/state guard failed");
+                    return true;
+                }
+                db.insertAdminAudit(sender.getName(), "ledger-resume-delivery", "delivery_entitlements",
+                        deliveryId, row.state(), "DELIVERY_DISPATCHED_VERIFYING", evidence);
+                rconOk(sender, "ledger resume-delivery " + deliveryId);
+                return true;
+            }
+            default -> {
+                rconErr(sender, GachaRconResponse.INVALID_STATE_OR_CAS, "unknown ledger subcommand: " + sub);
+                return true;
+            }
+        }
+    }
+
     private boolean pity(CommandSender sender, String[] args) {
+        if (isPitySetTargetedForm(sender, args)) {
+            sender.sendMessage(
+                    executePitySetTargeted(
+                            isAdmin(sender),
+                            this::ledger,
+                            () -> pullService.pity().threshold(),
+                            sender.getName(),
+                            args));
+            return true;
+        }
         if (!(sender instanceof Player player)) {
             sender.sendMessage("§cプレイヤーのみ実行できます");
             return true;
@@ -397,6 +1144,7 @@ public final class GachaCommand implements CommandExecutor, TabCompleter {
                             "resume",
                             "ticket",
                             "pity",
+                            "admin",
                             "gokujo",
                             "resourcepack"),
                     args[0]);
@@ -423,7 +1171,13 @@ public final class GachaCommand implements CommandExecutor, TabCompleter {
             return filter(List.of("give"), args[1]);
         }
         if (args.length == 2 && "pity".equalsIgnoreCase(args[0])) {
-            return filter(List.of("set"), args[1]);
+            return filter(List.of("set", "drop"), args[1]);
+        }
+        if (args.length == 2 && "admin".equalsIgnoreCase(args[0])) {
+            return filter(List.of("payments", "casino", "ledger"), args[1]);
+        }
+        if (args.length == 3 && "pity".equalsIgnoreCase(args[0]) && "drop".equalsIgnoreCase(args[1])) {
+            return filter(List.of("get", "set", "reset"), args[2]);
         }
         if (args.length == 3 && "ticket".equalsIgnoreCase(args[0]) && "give".equalsIgnoreCase(args[1])) {
             return filter(

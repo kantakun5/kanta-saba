@@ -17,8 +17,15 @@ import org.bukkit.event.player.PlayerFishEvent;
  */
 public final class GachaFishingListener implements Listener {
     private final GachaPullService pullService;
+    private final org.bukkit.plugin.java.JavaPlugin plugin;
 
     public GachaFishingListener(GachaPullService pullService) {
+        this(null, pullService);
+    }
+
+    public GachaFishingListener(
+            org.bukkit.plugin.java.JavaPlugin plugin, GachaPullService pullService) {
+        this.plugin = plugin;
         this.pullService = pullService;
     }
 
@@ -27,13 +34,18 @@ public final class GachaFishingListener implements Listener {
         if (event.getState() != PlayerFishEvent.State.CAUGHT_FISH) {
             return;
         }
-        if (!(event.getCaught() instanceof Item)) {
+        if (!(event.getCaught() instanceof Item caughtItem)) {
             return;
         }
         if (!(event.getPlayer() instanceof Player player)) {
             return;
         }
         boolean openWater = event.getHook() != null && event.getHook().isInOpenWater();
+        if (plugin instanceof FuguGachaPlugin gacha) {
+            // B-248: authoritative rod dedup fish-rod:<caughtEntityUuid> through the pity resolver.
+            gacha.rollFishingCatchTickets(player, openWater, caughtItem.getUniqueId());
+            return;
+        }
         roll(pullService, player, openWater);
     }
 
