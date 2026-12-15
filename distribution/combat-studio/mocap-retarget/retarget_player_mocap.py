@@ -1298,6 +1298,12 @@ def retarget_clip(spec_in, manifest_cfg, fbx_dir, backup_dir):
     # B-249e MACE: symmetric blunt head, no single edge; is_axe stays
     # False (edge roll is telemetry in verify_clip via _is_mace) and
     # the +Z tip axis is calibrated per clip as for every weapon.
+    # B-249f STAFF: buildVoxelArcaneStaff is a +Z shaft (centre z=+0.25,
+    # base -0.38, collar +0.72) with +-X/+-Y symmetric cradle prongs
+    # (+-0.09 at z=0.88) around a crystal orb (0.14 cube at z=0.98, tip
+    # z=1.08) - no single cutting edge either. is_axe stays False (edge
+    # roll is telemetry in verify_clip via _is_staff); is_axe remains
+    # ("AXE", "SCYTHE") only.
     is_axe = weapon_kind in ("AXE", "SCYTHE")
     hb_frames = [(int(h["startFrame"]), int(h["endFrame"])) for h in original["hitboxes"]]
     # B-249d scythe_buff: hitboxes=[] self-buff clips carry an explicit
@@ -2087,6 +2093,56 @@ def retarget_clip(spec_in, manifest_cfg, fbx_dir, backup_dir):
                 sc = weapon_scales[idx]
                 if max(abs(sc[c] - 1.0) for c in range(3)) > 0.002:
                     kf["scale"] = [fmt_num(v) for v in sc]
+            # B-249f (spec-gated, mage only): preserve the hand-authored
+            # detached left-weapon choreography (space="root" grimoire
+            # orbit) VERBATIM on the clip/dst frame axis. Backup
+            # leftWeapon keys live on the dst axis (0..totalFrames), NOT
+            # the FBX source axis, so pos/space are sampled at df (never
+            # src_series[df]): exact backup keys keep their exact
+            # pos/space (F0/final therefore match the backup F0/final
+            # pos), intermediate frames lerp linearly between the
+            # surrounding backup keys and adopt a space only when BOTH
+            # segment ends agree on it (mixed-space segments are never
+            # interpolated into root). rot/ease stay on the writer path
+            # (guard-decay to rest), so every python gate (which never
+            # reads leftWeapon pos/space) and every non-flagged clip
+            # are bit-identical. Mage backups author space="root" on
+            # all 15/16 leftWeapon tracks (frost_nova attached ->
+            # no-op); the runtime coverage guard
+            # (CombatSixJobsMotionsTest >=20 detached clips) depends
+            # on this preservation.
+            if bone == "leftWeapon" and spec.get("preserveLeftWeaponDetached", False):
+                _bk = original["bones"]["leftWeapon"]
+                _st = float(df)
+                _bp = None
+                _bsp = None
+                if _st <= float(_bk[0]["frame"]):
+                    _bp = list(_bk[0]["pos"])
+                    _bsp = _bk[0].get("space")
+                elif _st >= float(_bk[-1]["frame"]):
+                    _bp = list(_bk[-1]["pos"])
+                    _bsp = _bk[-1].get("space")
+                else:
+                    for _bi in range(len(_bk) - 1):
+                        _ba, _bb = _bk[_bi], _bk[_bi + 1]
+                        _fa, _fb = float(_ba["frame"]), float(_bb["frame"])
+                        if _fa <= _st <= _fb:
+                            if _st == _fa:
+                                _bp = list(_ba["pos"])
+                                _bsp = _ba.get("space")
+                            elif _st == _fb:
+                                _bp = list(_bb["pos"])
+                                _bsp = _bb.get("space")
+                            elif _ba.get("space") == _bb.get("space"):
+                                _bt = (_st - _fa) / max(1.0, _fb - _fa)
+                                _bp = [_ba["pos"][j] + (_bb["pos"][j] - _ba["pos"][j]) * _bt for j in range(3)]
+                                _bsp = _ba.get("space")
+                            # else: mixed-space segment -> leave _bp/_bsp
+                            # None (never interpolate into root space).
+                            break
+                if _bsp == "root" and _bp is not None:
+                    kf["pos"] = [fmt_num(v) for v in _bp]
+                    kf["space"] = "root"
             track.append(kf)
         bones_out[bone] = track
     out["keyFrames"] = [int(f) for f in decode_frames]
@@ -2379,6 +2435,14 @@ def verify_clip(info):
     # clips on every profile. No pre-existing clip uses MACE, so all
     # B-249a..d edge gates are unchanged.
     _is_mace = clip.get("weapon") == "MACE"
+    # B-249f: the arcane STAFF (viewer3d.js buildVoxelArcaneStaff) is a
+    # +Z shaft with +-X/+-Y symmetric cradle prongs (+-0.09 at z=0.88)
+    # around a centre crystal orb (0.14 cube at z=0.98, tip z=1.08):
+    # rotationally symmetric about the blade axis with no single
+    # cutting edge, so the edge dot is telemetry only for STAFF clips
+    # on every profile (same treatment as MACE above). No pre-existing
+    # clip uses STAFF, so all B-249a..e edge gates are unchanged.
+    _is_staff = clip.get("weapon") == "STAFF"
     _is_multi_stage = _profile in (
         "one_hand_combo", "one_hand_ult_combo", "one_hand_flurry", "one_hand_ult_flurry"
     ) or (
@@ -2398,8 +2462,9 @@ def verify_clip(info):
     m["gripBladeLineExemptOneHand"] = _is_one_hand
     m["isScytheCastBuff"] = _is_cast_buff
     m["isMace"] = _is_mace
+    m["isStaff"] = _is_staff
     m["actionWindow"] = info.get("actionWindow")
-    m["edgeDotExempt"] = _is_mace or _profile in ("warcry", "one_hand_utility", "one_hand_throw", "scythe_cast", "scythe_buff") or _is_cast_buff
+    m["edgeDotExempt"] = _is_mace or _is_staff or _profile in ("warcry", "one_hand_utility", "one_hand_throw", "scythe_cast", "scythe_buff") or _is_cast_buff
     m["tipSpeedRatioExempt"] = _profile in ("warcry", "one_hand_utility", "scythe_cast", "scythe_buff") or _is_cast_buff
     _root_cap = float(info.get("rootPosCap", 0.55))
     m["rootPosCap"] = _root_cap
@@ -2972,7 +3037,7 @@ def verify_clip(info):
             edge_dots.append(sum((evec[i] / en) * veln[i] for i in range(3)))
     m["hitboxEdgeDotMin"] = round(min(edge_dots), 4) if edge_dots else None
     m["hitboxEdgeDotMean"] = round(sum(edge_dots) / len(edge_dots), 4) if edge_dots else None
-    assert (info.get("profile") == "warcry" or _is_utility or _is_throw or _is_cast_buff or _is_mace) or (edge_dots and min(edge_dots) >= 0.70), f"{cid}: edge dot min {m['hitboxEdgeDotMin']} < 0.70"
+    assert (info.get("profile") == "warcry" or _is_utility or _is_throw or _is_cast_buff or _is_mace or _is_staff) or (edge_dots and min(edge_dots) >= 0.70), f"{cid}: edge dot min {m['hitboxEdgeDotMin']} < 0.70"
     # Non-keyframe metadata identical to the immutable backup + SHA parity.
     def strip(c):
         return {k: v for k, v in c.items() if k not in ("bones", "keyFrames")}
