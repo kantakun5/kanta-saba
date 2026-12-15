@@ -25,23 +25,41 @@ final class CasinoWagerBook {
         this.logger = Objects.requireNonNull(logger, "logger");
     }
 
+    /**
+     * Strict load (B-248 priority rule 1): any syntax/type/range corruption, invalid day, or
+     * {@code wageredTotal < sum(pending)} fails closed for the whole file without modifying it.
+     */
     static CasinoWagerBook load(File file, Logger logger) {
         CasinoWagerBook book = new CasinoWagerBook(file, logger);
         if (!file.isFile()) {
             return book;
         }
-        YamlConfiguration yaml = YamlConfiguration.loadConfiguration(file);
+        YamlConfiguration yaml = new YamlConfiguration();
+        try {
+            yaml.load(file);
+        } catch (Exception ex) {
+            throw new IllegalStateException("casino-wagers.yml corrupted (fail-closed): " + file, ex);
+        }
         ConfigurationSection wageredSec = yaml.getConfigurationSection("wagered");
         if (wageredSec != null) {
             for (String playerId : wageredSec.getKeys(false)) {
                 ConfigurationSection days = wageredSec.getConfigurationSection(playerId);
                 if (days == null) {
-                    continue;
+                    throw corrupted(file, "wagered." + playerId + " is not a section");
                 }
                 for (String storedDay : days.getKeys(false)) {
-                    long amount = days.getLong(storedDay, 0L);
+                    Object raw = days.get(storedDay);
+                    if (!(raw instanceof Number number)) {
+                        throw corrupted(file, "wagered amount is not numeric: " + playerId + "." + storedDay);
+                    }
+                    long amount = number.longValue();
+                    if (amount < 0L) {
+                        throw corrupted(file, "negative wagered amount: " + playerId + "." + storedDay);
+                    }
+                    String iso = isoDay(storedDay);
+                    validateIsoDay(file, iso);
                     if (amount > 0L) {
-                        book.wagered.put(key(playerId, isoDay(storedDay)), amount);
+                        book.wagered.put(key(playerId, iso), amount);
                     }
                 }
             }
@@ -51,18 +69,49 @@ final class CasinoWagerBook {
             for (String operationId : pendingSec.getKeys(false)) {
                 ConfigurationSection row = pendingSec.getConfigurationSection(operationId);
                 if (row == null) {
-                    continue;
+                    throw corrupted(file, "pending." + operationId + " is not a section");
+                }
+                if (row.getKeys(false).isEmpty()) {
+                    continue; // "{}" husk carries no reservation data
                 }
                 String playerId = row.getString("player");
                 String dayKey = isoDay(row.getString("day"));
-                long amount = row.getLong("amount", 0L);
-                if (playerId == null || playerId.isBlank() || dayKey == null || dayKey.isBlank() || amount <= 0L) {
-                    continue;
+                Object rawAmount = row.get("amount");
+                if (playerId == null || playerId.isBlank() || !(rawAmount instanceof Number)) {
+                    throw corrupted(file, "pending row incomplete/non-numeric: " + operationId);
                 }
+                long amount = ((Number) rawAmount).longValue();
+                if (amount <= 0L) {
+                    throw corrupted(file, "pending amount <= 0: " + operationId);
+                }
+                validateIsoDay(file, dayKey);
                 book.pending.put(operationId, new Reservation(playerId, dayKey, amount));
             }
         }
+        // wageredTotal >= sum(pending) per (player, day), else the file is inconsistent.
+        Map<String, Long> pendingSums = new LinkedHashMap<>();
+        for (Reservation reservation : book.pending.values()) {
+            pendingSums.merge(key(reservation.playerId(), reservation.dayKey()), reservation.amountMinor(), Long::sum);
+        }
+        for (Map.Entry<String, Long> entry : pendingSums.entrySet()) {
+            long total = book.wagered.getOrDefault(entry.getKey(), 0L);
+            if (total < entry.getValue()) {
+                throw corrupted(file, "wageredTotal < sum(pending) for " + entry.getKey());
+            }
+        }
         return book;
+    }
+
+    private static IllegalStateException corrupted(File file, String detail) {
+        return new IllegalStateException("casino-wagers.yml corrupted (fail-closed): " + detail + " file=" + file);
+    }
+
+    private static void validateIsoDay(File file, String isoDay) {
+        try {
+            java.time.LocalDate.parse(isoDay);
+        } catch (RuntimeException ex) {
+            throw corrupted(file, "invalid day key: " + isoDay);
+        }
     }
 
     synchronized long wagered(String playerId, String dayKey) {
@@ -146,6 +195,10 @@ final class CasinoWagerBook {
     }
 
     synchronized void save() {
+        if (file.getParentFile() != null
+                && new File(file.getParentFile(), "gacha-ledger.db").isFile()) {
+            return; // migrated to ledger wager tables; do not recreate legacy YAML
+        }
         YamlConfiguration yaml = new YamlConfiguration();
         for (Map.Entry<String, Long> entry : wagered.entrySet()) {
             int split = entry.getKey().indexOf('|');

@@ -24,6 +24,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -51,6 +52,13 @@ public final class GachaCompanionBridge implements Listener, PluginMessageListen
         long seq;
         long eventId;
         long lastActionMs;
+        long connectionEpoch;
+        long screenGen;
+        String lastAckRequestId = "";
+        String lastAckStatus = "";
+        String confirmedSessionKey = "";
+        String companionSessionKey = "";
+        String pendingAckRequestId = "";
     }
 
     private final JavaPlugin plugin;
@@ -61,6 +69,40 @@ public final class GachaCompanionBridge implements Listener, PluginMessageListen
     private final Set<UUID> classicOptOut = ConcurrentHashMap.newKeySet();
     private final Map<UUID, SessionState> sessions = new ConcurrentHashMap<>();
     private final AtomicLong eventCounter = new AtomicLong(1L);
+    private final AtomicLong connectionCounter = new AtomicLong(1L);
+    private volatile GachaLedgerDb ledger;
+    private volatile GachaDropPityPolicy dropPityPolicy;
+
+    /** B-248: bind ledger + drop-pity policy for durable companion requests and snapshot tail. */
+    public void bindLedger(GachaLedgerDb ledgerDb, GachaDropPityPolicy policy) {
+        this.ledger = ledgerDb;
+        this.dropPityPolicy = policy;
+    }
+
+    private boolean ledgerBacked() {
+        return ledger != null && ledger.isOpen() && !ledger.isFailClosed();
+    }
+
+    /** Screen-gen strict match: client gen 0 (legacy) passes; otherwise exact equality required. */
+    static boolean screenGenMatches(long serverGen, long clientGen) {
+        return clientGen == 0L || serverGen == clientGen;
+    }
+
+    /**
+     * Session-origin gate matrix (design contract 4.4): COMPANION-origin sessions may reroll
+     * directly; CLASSIC / LEGACY_CLASSIC sessions require a prior CONFIRM_SESSION for the same
+     * session key. Legacy clients (no caps) keep the pre-B-248 direct path.
+     */
+    static boolean rerollOriginAllowed(
+            boolean newClient, String companionSessionKey, String confirmedSessionKey, String sessionKey) {
+        if (!newClient) {
+            return true;
+        }
+        if (sessionKey == null || sessionKey.isEmpty()) {
+            return false;
+        }
+        return sessionKey.equals(companionSessionKey) || sessionKey.equals(confirmedSessionKey);
+    }
 
     public GachaCompanionBridge(
             JavaPlugin plugin, GachaPullService pullService, GachaMenuGui menuGui) {
@@ -125,8 +167,22 @@ public final class GachaCompanionBridge implements Listener, PluginMessageListen
         st.open = true;
         st.animPhase = "IDLE";
         st.notice = "";
+        // connectionEpoch is assigned once per PlayerJoin (onJoin) and stays fixed for the whole
+        // connection; the initial server push carries (epoch, screenGen=0) until OPEN adopts a gen.
+        if (st.connectionEpoch <= 0L) {
+            st.connectionEpoch = connectionCounter.getAndIncrement();
+        }
         selectDefaultRarityIfEmpty(player, st);
         pushSnapshot(player, st);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onJoin(PlayerJoinEvent event) {
+        SessionState st =
+                sessions.computeIfAbsent(event.getPlayer().getUniqueId(), k -> new SessionState());
+        if (st.connectionEpoch <= 0L) {
+            st.connectionEpoch = connectionCounter.getAndIncrement();
+        }
     }
 
     public void close(Player player) {
@@ -179,12 +235,215 @@ public final class GachaCompanionBridge implements Listener, PluginMessageListen
         handleAction(player, st, action);
     }
 
+    /**
+     * B-248 pre-gates (design contract 4.4): durable request-ledger inquiry vs execution,
+     * screenGen strict match (RESUME rebinds), and expectedCostMinor total pinning. Returns false
+     * when the action must not execute (snapshot already pushed where appropriate).
+     */
+    private boolean preGate(Player player, SessionState st, GachaAction action) {
+        String type = action.type();
+        boolean durableAction = GachaLedgerDb.isDurableCompanionAction(type);
+        boolean validRequestId = GachaWireCodec.isValidRequestId(action.requestId());
+        // 1) Read-only inquiry (no state change, never re-executes).
+        if (durableAction && validRequestId && ledgerBacked()) {
+            try {
+                Optional<GachaLedgerDb.CompanionRequestRow> existing =
+                        ledger.getCompanionRequest(player.getUniqueId().toString(), action.requestId());
+                if (existing.isPresent()) {
+                    GachaLedgerDb.CompanionRequestRow row = existing.get();
+                    st.lastAckRequestId = action.requestId();
+                    String fingerprint = GachaWireCodec.requestFingerprint(action);
+                    if (!fingerprint.equals(row.requestFingerprint())) {
+                        st.lastAckStatus = "REJECTED_DEFINITIVE";
+                        st.notice = "REQUEST_ID_CONFLICT";
+                    } else {
+                        st.lastAckStatus = row.ackStatus();
+                        st.notice = "";
+                    }
+                    pushSnapshot(player, st);
+                    return false;
+                }
+            } catch (RuntimeException ex) {
+                plugin.getLogger().log(Level.WARNING, "companion request inquiry failed", ex);
+                st.notice = "処理を記録できませんでした";
+                pushSnapshot(player, st);
+                return false;
+            }
+        }
+        boolean newClient = action.isNewClient();
+        // 2) New-client required fields: reject without creating any ledger row (no legacy degrade).
+        if (newClient) {
+            boolean missingCost =
+                    (type.equals("PULL_COIN") || type.equals("BUY_TICKET") || type.startsWith("REROLL_"))
+                            && action.expectedCostMinor() < 0L;
+            boolean missingSession =
+                    (type.equals("CONFIRM_SESSION") || type.startsWith("REROLL_"))
+                            && (action.expectedSessionId() == null
+                                    || action.expectedSessionId().isEmpty()
+                                    || action.expectedSessionVersion() < 0L);
+            if ((durableAction && !validRequestId)
+                    || missingCost
+                    || missingSession
+                    || (!type.equals("OPEN") && action.screenGen() <= 0L)) {
+                st.notice = "MISSING_REQUIRED_FIELD";
+                pushSnapshot(player, st);
+                return false;
+            }
+        }
+        // 3) Screen generation gate (OPEN excluded; RESUME adopts nothing here).
+        if (!type.equals("OPEN")) {
+            boolean genMismatch = newClient
+                    ? action.screenGen() != st.screenGen
+                    : (action.screenGen() != 0L && action.screenGen() != st.screenGen);
+            if (genMismatch) {
+                st.notice = "STALE_OR_UNADOPTED_SCREEN_GEN";
+                pushSnapshot(player, st);
+                return false;
+            }
+        }
+        // 4) Execution locks: all pre-validation happens BEFORE any PENDING row exists
+        //    (the business TX creates it together with the reservation).
+        UUID pid = player.getUniqueId();
+        boolean spinWatch = type.equals("PULL_COIN") || type.equals("OPEN_TICKET")
+                || type.equals("OPEN_MULTI") || type.equals("BUY_TICKET")
+                || type.equals("CLAIM") || type.equals("CONFIRM_SESSION") || type.startsWith("REROLL_");
+        if (spinWatch && (st.pendingSpin || pullService.isBusy(pid))) {
+            st.notice = "ガチャ処理中です — 少し待ってからもう一度";
+            pushSnapshot(player, st);
+            return false;
+        }
+        if ((type.equals("PULL_COIN") || type.equals("OPEN_TICKET") || type.equals("OPEN_MULTI"))
+                && pullService.sessions().get(pid) != null) {
+            st.notice = "未完了のガチャがあります — /gacha resume";
+            pushSnapshot(player, st);
+            return false;
+        }
+        if (durableAction && pullService.hasBlockingLedgerState(pid)) {
+            st.notice = "未確定の処理があります — 運営確認中です";
+            pushSnapshot(player, st);
+            return false;
+        }
+        // 5) Expected total-cost pinning.
+        long expected = expectedCostMinor(player, st, action);
+        if (expected >= 0L && action.expectedCostMinor() >= 0L
+                && expected != action.expectedCostMinor()) {
+            st.notice = "金額が一致しません（再表示からやり直してください）";
+            pushSnapshot(player, st);
+            return false;
+        }
+        if (durableAction && validRequestId) {
+            st.pendingAckRequestId = action.requestId();
+        }
+        return true;
+    }
+
+    private GachaPullService.CompanionTxContext companionCtxOf(GachaAction action, SessionState st) {
+        if (!GachaWireCodec.isValidRequestId(action.requestId())) {
+            return null;
+        }
+        return new GachaPullService.CompanionTxContext(
+                action.requestId(), st.connectionEpoch, action.screenGen(), action.type(),
+                GachaWireCodec.requestFingerprint(action), action.isNewClient());
+    }
+
+    private void rejectPendingAck(SessionState st, Player player) {
+        if (!st.pendingAckRequestId.isEmpty() && ledgerBacked()) {
+            try {
+                ledger.updateCompanionAck(
+                        player.getUniqueId().toString(), st.pendingAckRequestId, "PENDING",
+                        "REJECTED_DEFINITIVE", "{\"error\":\"pregate\"}");
+                st.lastAckRequestId = st.pendingAckRequestId;
+                st.lastAckStatus = "REJECTED_DEFINITIVE";
+            } catch (RuntimeException ignored) {
+                // best effort ack path
+            }
+            st.pendingAckRequestId = "";
+        }
+    }
+
+    private void completePendingAck(SessionState st, Player player, boolean ok) {
+        if (!st.pendingAckRequestId.isEmpty() && ledgerBacked()) {
+            String status = ok ? "OK" : "REJECTED_DEFINITIVE";
+            try {
+                ledger.updateCompanionAck(
+                        player.getUniqueId().toString(), st.pendingAckRequestId, "PENDING", status, "{}");
+                st.lastAckRequestId = st.pendingAckRequestId;
+                st.lastAckStatus = status;
+            } catch (RuntimeException ignored) {
+                // best effort ack path
+            }
+            st.pendingAckRequestId = "";
+        }
+    }
+
+    private static String derivedTargetRecordId(UUID playerId, GachaAction action) {
+        String pid = playerId.toString();
+        String req = action.requestId();
+        return switch (action.type()) {
+            case "PULL_COIN", "BUY_TICKET", "REROLL_ITEM", "REROLL_ENCHANT", "REROLL_LEVEL",
+                    "REROLL_FULL" -> GachaLedgerDb.derivedChargeIdemKey(pid, req);
+            case "OPEN_TICKET", "OPEN_MULTI" -> GachaLedgerDb.derivedTicketAttemptId(pid, req);
+            case "CLAIM" -> GachaLedgerDb.derivedClaimAttemptId(pid, req);
+            case "CONFIRM_SESSION" -> GachaLedgerDb.derivedConfirmIdempotencyKey(pid, req);
+            default -> "";
+        };
+    }
+
+    private long expectedCostMinor(Player player, SessionState st, GachaAction action) {
+        return switch (action.type()) {
+            case "PULL_COIN" -> pullService.pullCostMinor();
+            case "BUY_TICKET" -> {
+                int n = action.count() <= 0 ? 1 : action.count();
+                yield pullService.unitCostMinor() * (long) n;
+            }
+            case "REROLL_ITEM", "REROLL_ENCHANT", "REROLL_LEVEL", "REROLL_FULL" -> {
+                GachaSessionStore.Session session = pullService.sessions().get(player.getUniqueId());
+                GachaTicketItems.Rarity rarity =
+                        session == null
+                                ? st.selectedRarity
+                                : GachaPullService.parseRarity(session.ticketRarity())
+                                        .orElse(st.selectedRarity);
+                GachaRerollMode mode =
+                        switch (action.type()) {
+                            case "REROLL_ITEM" -> GachaRerollMode.ITEM;
+                            case "REROLL_ENCHANT" -> GachaRerollMode.ENCHANT;
+                            case "REROLL_LEVEL" -> GachaRerollMode.LEVEL;
+                            default -> GachaRerollMode.FULL;
+                        };
+                yield pullService.rerollCostMinor(rarity, mode);
+            }
+            default -> -1L;
+        };
+    }
+
+    private static String sessionKeyOf(GachaSessionStore.Session session) {
+        return session == null ? "" : session.sessionId();
+    }
+
     private void handleAction(Player player, SessionState st, GachaAction action) {
+        if (!preGate(player, st, action)) {
+            return;
+        }
         switch (action.type()) {
             case "OPEN" -> {
-                st.open = true;
-                st.animPhase = "IDLE";
-                st.notice = "";
+                if (action.isNewClient()) {
+                    long gen = action.screenGen();
+                    if (gen > st.screenGen) {
+                        st.screenGen = gen;
+                    } else if (!(gen == st.screenGen && gen > 0L)) {
+                        st.notice = "STALE_OR_UNADOPTED_SCREEN_GEN";
+                        pushSnapshot(player, st);
+                        return;
+                    }
+                    st.open = true;
+                    st.animPhase = "IDLE";
+                    st.notice = "";
+                } else {
+                    st.open = true;
+                    st.animPhase = "IDLE";
+                    st.notice = "";
+                    st.screenGen++;
+                }
                 Optional<GachaTicketItems.Rarity> req = GachaPullService.parseRarity(action.rarity());
                 if (req.isPresent()) {
                     st.selectedRarity = req.get();
@@ -220,7 +479,8 @@ public final class GachaCompanionBridge implements Listener, PluginMessageListen
                         result -> {
                             st.pendingSpin = false;
                             applyPullResult(player, st, result);
-                        });
+                        },
+                        companionCtxOf(action, st));
             }
             case "OPEN_TICKET" -> {
                 if (st.pendingSpin || pullService.isBusy(player.getUniqueId())) {
@@ -237,7 +497,8 @@ public final class GachaCompanionBridge implements Listener, PluginMessageListen
                 st.open = true;
                 st.selectedRarity = target;
                 pullService.openTicketBatch(
-                        player, target, 1, result -> applyPullResult(player, st, result));
+                        player, target, 1, result -> applyPullResult(player, st, result),
+                        companionCtxOf(action, st));
             }
             case "OPEN_MULTI" -> {
                 if (st.pendingSpin || pullService.isBusy(player.getUniqueId())) {
@@ -260,7 +521,8 @@ public final class GachaCompanionBridge implements Listener, PluginMessageListen
                                 ? Math.max(2, requested)
                                 : GachaPullService.clampBatchCount(requested);
                 pullService.openTicketBatch(
-                        player, target, effective, result -> applyPullResult(player, st, result));
+                        player, target, effective, result -> applyPullResult(player, st, result),
+                        companionCtxOf(action, st));
             }
             case "BUY_TICKET" -> {
                 int amount =
@@ -291,12 +553,14 @@ public final class GachaCompanionBridge implements Listener, PluginMessageListen
                                 } else {
                                     st.notice = "購入できませんでした（残高または日次上限を確認）";
                                 }
+                                completePendingAck(st, player, delta > 0);
                                 pushSnapshot(player, st);
                             }
-                        });
+                        },
+                        companionCtxOf(action, st));
             }
             case "CLAIM" -> {
-                int claimed = pullService.claimPending(player);
+                int claimed = pullService.claimPending(player, companionCtxOf(action, st));
                 int remaining = pullService.pending().size(player.getUniqueId());
                 if (claimed > 0) {
                     st.notice = "未受取 " + claimed + " 件を受け取りました";
@@ -308,39 +572,98 @@ public final class GachaCompanionBridge implements Listener, PluginMessageListen
                 pushSnapshot(player, st);
             }
             case "RESUME" -> {
+                GachaSessionStore.Session resumeSession = pullService.sessions().get(player.getUniqueId());
                 if (st.pendingSpin || pullService.isBusy(player.getUniqueId())) {
                     st.notice = "ガチャ処理中です — 少し待ってからもう一度";
                     pushSnapshot(player, st);
-                } else if (pullService.sessions().get(player.getUniqueId()) == null) {
+                } else if (resumeSession == null) {
                     st.notice = "再開できるガチャはありません";
+                    pushSnapshot(player, st);
+                } else if (resumeSession.legacyLocked()
+                        || "LEGACY_CLASSIC".equals(resumeSession.origin())) {
+                    st.notice = "旧セッションがあります。/gacha resume で確定受取してください";
+                    pushSnapshot(player, st);
+                } else if (!"COMPANION".equals(resumeSession.origin())) {
+                    st.notice = "クラシック未受取あり。/gacha resume で再開してください";
+                    pushSnapshot(player, st);
+                } else {
+                    // COMPANION: rebind screen generation server-side and re-display the reveal.
+                    pullService.rebindCompanionSessionScreenGen(player.getUniqueId(), st.screenGen);
+                    st.open = true;
+                    st.pendingSpin = false;
+                    st.animPhase = "REVEAL";
+                    st.outcomes = List.of(pullService.sessionOutcome(resumeSession));
+                    st.notice = "";
+                    pushSnapshot(player, st);
+                }
+            }
+            case "CLASSIC" -> {
+                if (st.pendingSpin || pullService.isBusy(player.getUniqueId())) {
+                    st.notice = "ガチャ処理中です — 少し待ってからもう一度";
                     pushSnapshot(player, st);
                 } else {
                     st.open = false;
                     st.pendingSpin = false;
                     pushSnapshot(player, st);
-                    pullService.resume(player);
+                    menuGui.open(player);
                 }
-            }
-            case "CLASSIC" -> {
-                st.open = false;
-                st.pendingSpin = false;
-                pushSnapshot(player, st);
-                menuGui.open(player);
             }
             case "CLOSE" -> {
                 st.open = false;
                 st.pendingSpin = false;
                 pushSnapshot(player, st);
             }
-            case "REROLL_ITEM" -> handleReroll(player, st, GachaRerollMode.ITEM);
-            case "REROLL_ENCHANT" -> handleReroll(player, st, GachaRerollMode.ENCHANT);
-            case "REROLL_LEVEL" -> handleReroll(player, st, GachaRerollMode.LEVEL);
-            case "REROLL_FULL" -> handleReroll(player, st, GachaRerollMode.FULL);
+            case "CONFIRM_SESSION" -> {
+                GachaSessionStore.Session session = pullService.sessions().get(player.getUniqueId());
+                if (session == null) {
+                    st.notice = "確定できるセッションがありません";
+                } else if (session.legacyLocked() || "LEGACY_CLASSIC".equals(session.origin())) {
+                    st.notice = "LEGACY_SESSION_LOCKED";
+                } else if (!"COMPANION".equals(session.origin())) {
+                    st.notice = "SESSION_ORIGIN_CLASSIC_ONLY";
+                } else if (!session.sessionId().equals(action.expectedSessionId())
+                        || session.version() != action.expectedSessionVersion()) {
+                    st.notice = "SESSION_VERSION_MISMATCH";
+                } else {
+                    String error =
+                            pullService.confirmCompanionSession(
+                                    player, session.sessionId(), session.version(),
+                                    companionCtxOf(action, st));
+                    st.notice = error == null ? "" : error;
+                    if (error == null) {
+                        st.confirmedSessionKey = session.sessionId();
+                        if (GachaWireCodec.isValidRequestId(action.requestId())) {
+                            st.lastAckRequestId = action.requestId();
+                            st.lastAckStatus = "OK";
+                        }
+                    } else if (GachaWireCodec.isValidRequestId(action.requestId())) {
+                        st.lastAckRequestId = action.requestId();
+                        st.lastAckStatus = "REJECTED_DEFINITIVE";
+                    }
+                }
+                pushSnapshot(player, st);
+            }
+            case "REROLL_ITEM" -> handleReroll(player, st, GachaRerollMode.ITEM, action);
+            case "REROLL_ENCHANT" -> handleReroll(player, st, GachaRerollMode.ENCHANT, action);
+            case "REROLL_LEVEL" -> handleReroll(player, st, GachaRerollMode.LEVEL, action);
+            case "REROLL_FULL" -> handleReroll(player, st, GachaRerollMode.FULL, action);
             default -> {}
+        }
+        boolean asyncAck =
+                action.type().startsWith("REROLL_")
+                        || switch (action.type()) {
+                            case "PULL_COIN", "OPEN_TICKET", "OPEN_MULTI", "BUY_TICKET",
+                                    "CONFIRM_SESSION" -> true;
+                            default -> false;
+                        };
+        if (!asyncAck) {
+            boolean ok = !"確定できるセッションがありません".equals(st.notice);
+            completePendingAck(st, player, ok);
         }
     }
 
-    private void handleReroll(Player player, SessionState st, GachaRerollMode mode) {
+    private void handleReroll(
+            Player player, SessionState st, GachaRerollMode mode, GachaAction action) {
         if (st.pendingSpin || pullService.isBusy(player.getUniqueId())) {
             st.notice = "ガチャ処理中です — 少し待ってからもう一度";
             pushSnapshot(player, st);
@@ -350,6 +673,57 @@ public final class GachaCompanionBridge implements Listener, PluginMessageListen
         if (session == null || !session.revealed() || session.rerollUsed() || !pullService.rerollEnabled()) {
             st.notice = "再抽選できる結果がありません";
             pushSnapshot(player, st);
+            return;
+        }
+        if (session.legacyLocked() || "LEGACY_CLASSIC".equals(session.origin())) {
+            st.notice = "LEGACY_SESSION_LOCKED";
+            pushSnapshot(player, st);
+            return;
+        }
+        boolean newClient = action.isNewClient();
+        if (newClient && !"COMPANION".equals(session.origin())) {
+            st.notice = "SESSION_ORIGIN_CLASSIC_ONLY";
+            pushSnapshot(player, st);
+            return;
+        }
+        if (!newClient
+                && !rerollOriginAllowed(
+                        false, st.companionSessionKey, st.confirmedSessionKey, sessionKeyOf(session))) {
+            st.notice = "先にCONFIRM_SESSIONで確定してください";
+            pushSnapshot(player, st);
+            return;
+        }
+        if (newClient) {
+            st.pendingSpin = true;
+            st.notice = "再抽選中…";
+            pushSnapshot(player, st);
+            pullService.requestReroll(
+                    player, mode, companionCtxOf(action, st),
+                    result -> {
+                        st.pendingSpin = false;
+                        if (GachaWireCodec.isValidRequestId(action.requestId())) {
+                            st.lastAckRequestId = action.requestId();
+                            st.lastAckStatus =
+                                    result != null && result.success() ? "OK" : "REJECTED_DEFINITIVE";
+                        }
+                        if (result != null && result.success()) {
+                            // COMPANION reroll already finalized in the payment TX.
+                            st.animPhase = result.outcomes().size() > 1 ? "MULTI_REVEAL" : "REVEAL";
+                            st.outcomes = result.outcomes();
+                            st.showcaseTier = result.showcaseTier();
+                            st.fakeoutUpgrade = result.fakeoutUpgrade();
+                            st.pityTriggered = result.pityTriggered();
+                            st.freeSpinTriggered = result.freeSpinTriggered();
+                            st.reelStripMaterials = result.reelStripMaterials();
+                            st.notice = GachaPullService.stripLegacyFormatting(result.notice());
+                        } else {
+                            st.notice =
+                                    result == null
+                                            ? "再抽選失敗"
+                                            : GachaPullService.stripLegacyFormatting(result.notice());
+                        }
+                        pushSnapshot(player, st);
+                    });
             return;
         }
         st.open = false;
@@ -369,9 +743,15 @@ public final class GachaCompanionBridge implements Listener, PluginMessageListen
                     result == null
                             ? "ガチャ失敗"
                             : GachaPullService.stripLegacyFormatting(result.notice());
+            completePendingAck(st, player, false);
             pushSnapshot(player, st);
             return;
         }
+        GachaSessionStore.Session storeSession = pullService.sessions().get(player.getUniqueId());
+        if (storeSession != null) {
+            st.companionSessionKey = sessionKeyOf(storeSession);
+        }
+        completePendingAck(st, player, true);
         st.eventId = eventCounter.getAndIncrement();
         st.animPhase = result.outcomes().size() > 1 ? "MULTI_REVEAL" : "REVEAL";
         st.showcaseTier = result.showcaseTier();
@@ -428,20 +808,33 @@ public final class GachaCompanionBridge implements Listener, PluginMessageListen
         GachaSessionStore.Session resumeSession = pullService.sessions().get(id);
         boolean hasResumeSession = resumeSession != null;
         boolean inFlight = st.pendingSpin || pullService.isBusy(id);
+        boolean companionOriginSession =
+                resumeSession != null
+                        && "COMPANION".equals(resumeSession.origin())
+                        && !resumeSession.legacyLocked();
         boolean canReroll =
-                pullService.rerollEnabled()
-                        && resumeSession != null
+                companionOriginSession
+                        && pullService.rerollEnabled()
                         && resumeSession.revealed()
                         && !resumeSession.rerollUsed();
         GachaTicketItems.Rarity rerollRarity =
                 resumeSession != null
                         ? GachaPullService.parseRarity(resumeSession.ticketRarity()).orElse(sel)
                         : sel;
-        long rerollItem = pullService.rerollCostMinor(rerollRarity, GachaRerollMode.ITEM);
-        long rerollEnchant = pullService.rerollCostMinor(rerollRarity, GachaRerollMode.ENCHANT);
-        long rerollLevel = pullService.rerollCostMinor(rerollRarity, GachaRerollMode.LEVEL);
+        long rerollItem =
+                companionOriginSession
+                        ? pullService.rerollCostMinor(rerollRarity, GachaRerollMode.ITEM)
+                        : -1L;
+        long rerollEnchant =
+                companionOriginSession
+                        ? pullService.rerollCostMinor(rerollRarity, GachaRerollMode.ENCHANT)
+                        : -1L;
+        long rerollLevel =
+                companionOriginSession
+                        ? pullService.rerollCostMinor(rerollRarity, GachaRerollMode.LEVEL)
+                        : -1L;
         st.seq++;
-        return new GachaSnapshot(
+        GachaSnapshot snapshot = new GachaSnapshot(
                 st.open,
                 st.seq,
                 st.eventId,
@@ -470,6 +863,44 @@ public final class GachaCompanionBridge implements Listener, PluginMessageListen
                 rerollEnchant,
                 rerollLevel,
                 st.notice);
+        // B-248 tail: inclusive pity flag, five drop-pity rows, boot/screen generations, last ack,
+        // active-session sentinel, and the FULL reroll total (-1 unavailable / 0 free / >0 paid).
+        boolean present = ledgerBacked();
+        List<GachaWireCodec.DropPity> pits = new ArrayList<>();
+        if (present) {
+            for (GachaDropPitySource source : GachaDropPitySource.values()) {
+                int streak = 0;
+                try {
+                    streak = ledger.getMissStreak(id, source);
+                } catch (RuntimeException ignored) {
+                    streak = 0;
+                }
+                int threshold =
+                        dropPityPolicy == null
+                                ? source.defaultThreshold()
+                                : dropPityPolicy.threshold(source);
+                pits.add(new GachaWireCodec.DropPity(source.name(), streak, threshold));
+            }
+        }
+        long rerollFull =
+                (companionOriginSession
+                                && pullService.rerollEnabled()
+                                && !resumeSession.rerollUsed()
+                                && rerollItem >= 0L)
+                        ? rerollItem + rerollEnchant + rerollLevel
+                        : -1L;
+        String activeId = companionOriginSession ? sessionKeyOf(resumeSession) : "";
+        long activeVer = companionOriginSession ? resumeSession.version() : -1L;
+        return snapshot
+                .withUpsidePityInclusive(true)
+                .withDropPities(
+                        present,
+                        present && dropPityPolicy != null && dropPityPolicy.enabled(),
+                        pits)
+                .withConnectionEpochScreenGen(st.connectionEpoch, st.screenGen)
+                .withLastAck(st.lastAckRequestId, st.lastAckStatus)
+                .withActiveSession(activeId, activeVer)
+                .withRerollFullCostMinor(rerollFull);
     }
 
     private void pushSnapshot(Player player, SessionState st) {

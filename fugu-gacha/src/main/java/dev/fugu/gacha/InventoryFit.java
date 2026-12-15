@@ -32,7 +32,7 @@ final class InventoryFit {
             if (slot == null || slot.getType().isAir()) {
                 remaining -= max;
             } else if (slot.isSimilar(item)) {
-                remaining -= (max - slot.getAmount());
+                remaining -= Math.max(0, max - slot.getAmount());
             }
             if (remaining <= 0) {
                 return true;

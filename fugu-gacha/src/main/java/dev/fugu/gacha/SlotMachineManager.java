@@ -529,28 +529,38 @@ public final class SlotMachineManager {
         slotService.spinWithShow(
                 player,
                 stake,
-                (p, result, done) ->
+                new SlotService.SpinShow() {
+                    @Override
+                    public void show(
+                            org.bukkit.entity.Player p, SlotMath.SpinResult result, Runnable done) {
+                        // Placeholder animation only (B-248): finale FX waits for onSettled.
                         live.visuals.playSpin(
                                 p,
                                 result,
                                 () -> {
                                     live.spinning = false;
                                     live.spinner = null;
-                                    try {
-                                        if (result.coinWin()) {
-                                            SlotFx.win(plugin, p, live.visuals.center(), result);
-                                        }
-                                        if (result.hasTicketBonus()) {
-                                            SlotFx.ticketBonus(plugin, p, live.visuals.center(), result);
-                                        }
-                                        paintStatus(live, p, stake);
-                                    } catch (RuntimeException ex) {
-                                        plugin.getLogger()
-                                                .warning("slot settle fx failed: " + ex.getMessage());
-                                    } finally {
-                                        done.run();
-                                    }
-                                }),
+                                    done.run();
+                                });
+                    }
+
+                    @Override
+                    public void onSettled(
+                            org.bukkit.entity.Player p, SlotMath.SpinResult result) {
+                        try {
+                            if (result.coinWin()) {
+                                SlotFx.win(plugin, p, live.visuals.center(), result);
+                            }
+                            if (result.hasTicketBonus()) {
+                                SlotFx.ticketBonus(plugin, p, live.visuals.center(), result);
+                            }
+                            paintStatus(live, p, stake);
+                        } catch (RuntimeException ex) {
+                            plugin.getLogger()
+                                    .warning("slot settle fx failed: " + ex.getMessage());
+                        }
+                    }
+                },
                 () -> {
                     live.spinning = false;
                     live.spinner = null;
