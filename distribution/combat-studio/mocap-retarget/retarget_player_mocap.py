@@ -169,6 +169,11 @@ PROFILE_DEFAULTS = {
     # tip-speed gates; only the edge dot is telemetry (see verify_clip).
     "one_hand_cast": {},
     "one_hand_buff": {},
+    # B-249g CROSSBOW (hunter) reuses the B-249e one_hand_* profiles
+    # (one_hand_swing / one_hand_combo / one_hand_dash / one_hand_cast /
+    # one_hand_jump_slam / one_hand_ult_combo, etc.); no new profile name
+    # is needed. CROSSBOW edge-dot exemption is weapon-based in
+    # verify_clip (see _is_crossbow), exactly like MACE/STAFF.
 }
 
 
@@ -200,6 +205,119 @@ def fmt_num(v):
 def wrap180(v):
     """Wrap degrees to [-180, 180) — kills every +-360 residual by construction."""
     return ((float(v) + 180.0) % 360.0) - 180.0
+
+
+def easing_apply(ease_name, t):
+    """B-249g: exact port of Java MotionTimeline.Easing.apply (double math).
+
+    ease names accepted case-insensitively, with underscores removed, so
+    both JSON names (easeInQuad) and enum/snake names (EASE_IN_QUAD /
+    ease_in_quad) resolve. Unknown/blank names fall back to LINEAR,
+    mirroring Easing.fromString's default branch.
+    """
+    x = clamp(float(t) if t is not None else 0.0, 0.0, 1.0)
+    raw = str(ease_name or "linear").strip().lower().replace("_", "").replace(" ", "")
+    if raw in ("", "linear"):
+        return x
+    if raw == "easeinquad":
+        return x * x
+    if raw == "easeoutquad":
+        return 1.0 - (1.0 - x) * (1.0 - x)
+    if raw == "easeincubic":
+        return x * x * x
+    if raw == "easeinoutcubic":
+        return 4.0 * x * x * x if x < 0.5 else (2.0 - math.pow(-2.0 * x + 2.0, 3.0)) / 2.0
+    if raw == "easeoutcubic":
+        return 1.0 - math.pow(1.0 - x, 3.0)
+    if raw == "easeinquart":
+        return x * x * x * x
+    if raw == "easeoutquart":
+        return 1.0 - math.pow(1.0 - x, 4.0)
+    if raw == "easeinexpo":
+        return 0.0 if x <= 0.0 else math.pow(2.0, 10.0 * (x - 1.0))
+    if raw == "easeoutexpo":
+        return 1.0 if x >= 1.0 else 1.0 - math.pow(2.0, -10.0 * x)
+    if raw == "easeinoutexpo":
+        if x <= 0.0:
+            return 0.0
+        if x >= 1.0:
+            return 1.0
+        return (math.pow(2.0, 20.0 * x - 10.0) / 2.0 if x < 0.5
+                else (2.0 - math.pow(2.0, -20.0 * x + 10.0)) / 2.0)
+    if raw == "easeinback":
+        c1 = 1.70158
+        c3 = c1 + 1.0
+        return c3 * x * x * x - c1 * x * x
+    if raw == "easeoutback":
+        c1 = 1.70158
+        c3 = c1 + 1.0
+        return 1.0 + c3 * math.pow(x - 1.0, 3.0) + c1 * math.pow(x - 1.0, 2.0)
+    if raw == "easeinoutback":
+        c1 = 1.70158
+        c2 = c1 * 1.525
+        if x < 0.5:
+            return (math.pow(2.0 * x, 2.0) * ((c2 + 1.0) * 2.0 * x - c2)) / 2.0
+        return (math.pow(2.0 * x - 2.0, 2.0) * ((c2 + 1.0) * (x * 2.0 - 2.0) + c2) + 2.0) / 2.0
+    if raw == "easeoutelastic":
+        if x <= 0.0:
+            return 0.0
+        if x >= 1.0:
+            return 1.0
+        return math.pow(2.0, -10.0 * x) * math.sin((x * 10.0 - 0.75) * ((2.0 * math.pi) / 3.0)) + 1.0
+    if raw == "snapout":
+        return 1.0 - math.pow(1.0 - x, 5.0)
+    if raw == "step":
+        return 1.0 if x >= 1.0 else 0.0
+    return x
+
+
+def _norm_space(space):
+    return "root" if str(space or "").strip().lower() == "root" else "hand"
+
+
+def _kf_vec3(kf, key, default):
+    v = kf.get(key) if isinstance(kf, dict) else None
+    if v is None:
+        return list(default)
+    return [float(v[0]), float(v[1]), float(v[2])]
+
+
+def sample_backup_track(track, frame_f):
+    """B-249g: runtime evaluateBoneTrack sampling of a hand-authored backup
+    track at an integer frame. Mirrors MotionTimelineEvaluator exactly:
+    before-first / after-last clamp to the end key; inside a segment the
+    k0 ease is applied to u and pos/rot/scale lerp; space is k1 only when
+    u>=1 else k0 (so an exact interior key yields that key's values for
+    every easing whose apply(1)==1, which is all of them). Missing scale
+    defaults to [1,1,1] and missing space to "hand", as at runtime.
+    """
+    f = float(frame_f)
+    first, last = track[0], track[-1]
+    if f <= float(first["frame"]):
+        return (_kf_vec3(first, "pos", (0.0, 0.0, 0.0)), _kf_vec3(first, "rot", (0.0, 0.0, 0.0)),
+                _kf_vec3(first, "scale", (1.0, 1.0, 1.0)), _norm_space(first.get("space")))
+    if f >= float(last["frame"]):
+        return (_kf_vec3(last, "pos", (0.0, 0.0, 0.0)), _kf_vec3(last, "rot", (0.0, 0.0, 0.0)),
+                _kf_vec3(last, "scale", (1.0, 1.0, 1.0)), _norm_space(last.get("space")))
+    for i in range(len(track) - 1):
+        k0, k1 = track[i], track[i + 1]
+        f0, f1 = float(k0["frame"]), float(k1["frame"])
+        if f0 <= f <= f1:
+            span = f1 - f0
+            if span <= 0.0:
+                return (_kf_vec3(k1, "pos", (0.0, 0.0, 0.0)), _kf_vec3(k1, "rot", (0.0, 0.0, 0.0)),
+                        _kf_vec3(k1, "scale", (1.0, 1.0, 1.0)), _norm_space(k1.get("space")))
+            u = (f - f0) / span
+            e = easing_apply(k0.get("ease"), u)
+            space = _norm_space(k1.get("space")) if u >= 1.0 else _norm_space(k0.get("space"))
+            out = []
+            for key, default in (("pos", (0.0, 0.0, 0.0)), ("rot", (0.0, 0.0, 0.0)), ("scale", (1.0, 1.0, 1.0))):
+                a = _kf_vec3(k0, key, default)
+                b = _kf_vec3(k1, key, default)
+                out.append([a[j] + (b[j] - a[j]) * e for j in range(3)])
+            return out[0], out[1], out[2], space
+    return (_kf_vec3(last, "pos", (0.0, 0.0, 0.0)), _kf_vec3(last, "rot", (0.0, 0.0, 0.0)),
+            _kf_vec3(last, "scale", (1.0, 1.0, 1.0)), _norm_space(last.get("space")))
 
 
 def mat3_rows(m):
@@ -1304,6 +1422,12 @@ def retarget_clip(spec_in, manifest_cfg, fbx_dir, backup_dir):
     # z=1.08) - no single cutting edge either. is_axe stays False (edge
     # roll is telemetry in verify_clip via _is_staff); is_axe remains
     # ("AXE", "SCYTHE") only.
+    # B-249g CROSSBOW: viewer3d.js buildVoxelCrossbow is a symmetric
+    # limbed body with no single cutting edge (+Z stock centre z=0.16,
+    # +-X prod 0.62 wide at z=0.38, string along +-X, loaded bolt +Z tip
+    # z=0.52) - is_axe stays False and the edge dot is telemetry in
+    # verify_clip via _is_crossbow (same treatment as MACE/STAFF).
+    # DIAMOND_SWORD keeps is_axe=False with the strict +Y edge gate.
     is_axe = weapon_kind in ("AXE", "SCYTHE")
     hb_frames = [(int(h["startFrame"]), int(h["endFrame"])) for h in original["hitboxes"]]
     # B-249d scythe_buff: hitboxes=[] self-buff clips carry an explicit
@@ -2093,6 +2217,26 @@ def retarget_clip(spec_in, manifest_cfg, fbx_dir, backup_dir):
                 sc = weapon_scales[idx]
                 if max(abs(sc[c] - 1.0) for c in range(3)) > 0.002:
                     kf["scale"] = [fmt_num(v) for v in sc]
+            # B-249g (spec-gated, hunter only): preserve the full
+            # hand-authored leftWeapon off-hand/projectile choreography
+            # (pos/rot/scale/space) sampled on the dst integer-frame axis
+            # with the runtime Easing (MotionTimeline.Easing.apply port
+            # above; see sample_backup_track). Output keys are dense
+            # linear keys, values fmt_num-rounded; scale is emitted only
+            # when it deviates from 1 by >0.002 and space only for root,
+            # matching the runtime defaults (ONE / hand) so F0/final match
+            # the backup exactly. Spec-gated: every non-flagged clip keeps
+            # the historical generated leftWeapon track byte-identically.
+            if bone == "leftWeapon" and spec.get("preserveLeftWeaponChoreography", False):
+                _sp_pos, _sp_rot, _sp_scale, _sp_space = sample_backup_track(
+                    original["bones"]["leftWeapon"], df
+                )
+                kf["pos"] = [fmt_num(v) for v in _sp_pos]
+                kf["rot"] = [fmt_num(v) for v in _sp_rot]
+                if max(abs(_sp_scale[c] - 1.0) for c in range(3)) > 0.002:
+                    kf["scale"] = [fmt_num(v) for v in _sp_scale]
+                if _sp_space == "root":
+                    kf["space"] = "root"
             # B-249f (spec-gated, mage only): preserve the hand-authored
             # detached left-weapon choreography (space="root" grimoire
             # orbit) VERBATIM on the clip/dst frame axis. Backup
@@ -2336,6 +2480,11 @@ def retarget_clip(spec_in, manifest_cfg, fbx_dir, backup_dir):
         "tipZMeanMin": float(spec.get("tipZMeanMin", 0.25)),
         "gripOutMaxAbs": float(spec.get("gripOutMaxAbs", 0.58)),
         "weaponSmoothIters": weapon_smooth_iters,
+        # B-249g: internal-only flag for verify_clip's leftWeapon
+        # choreography-preservation gate (never written to motion JSON;
+        # verify_clip records it in metrics as plain telemetry).
+        "preserveLeftWeaponChoreography": bool(spec.get("preserveLeftWeaponChoreography", False)),
+        "_preserveLeftWeaponChoreography": bool(spec.get("preserveLeftWeaponChoreography", False)),
         "sha256": sha256(data_bytes).hexdigest(),
         "_clip": ordered,
         "_backup": original,
@@ -2443,6 +2592,21 @@ def verify_clip(info):
     # on every profile (same treatment as MACE above). No pre-existing
     # clip uses STAFF, so all B-249a..e edge gates are unchanged.
     _is_staff = clip.get("weapon") == "STAFF"
+    # B-249g CROSSBOW (viewer3d.js buildVoxelCrossbow): +Z stock (centre
+    # z=0.16), +-X symmetric prod (0.62 wide at z=0.38) + +-X string and a
+    # loaded +Z bolt (tip z=0.52). There is no single cutting edge, so
+    # the edge dot is telemetry only for CROSSBOW clips on every profile
+    # (same treatment as MACE/STAFF above; is_axe stays ("AXE","SCYTHE")).
+    # No pre-existing clip uses CROSSBOW, so B-249a..f gates are unchanged.
+    # DIAMOND_SWORD is deliberately NOT exempted: it keeps the strict
+    # SWORD +Y edge gate (is_axe=False, edge dot >= 0.70).
+    _is_crossbow = clip.get("weapon") == "CROSSBOW"
+    # B-249g leftWeapon choreography preservation (hunter only): the
+    # backup leftWeapon track is an intentional multi-turn VFX dance
+    # (root-space projectile orbit/spin/scale), not skeleton motion, so
+    # for flagged clips it leaves the continuity/SLERP loops and is
+    # checked by the dedicated preservation gate below instead.
+    _preserve_lw = bool(info.get("_preserveLeftWeaponChoreography", info.get("preserveLeftWeaponChoreography", False)))
     _is_multi_stage = _profile in (
         "one_hand_combo", "one_hand_ult_combo", "one_hand_flurry", "one_hand_ult_flurry"
     ) or (
@@ -2463,8 +2627,10 @@ def verify_clip(info):
     m["isScytheCastBuff"] = _is_cast_buff
     m["isMace"] = _is_mace
     m["isStaff"] = _is_staff
+    m["isCrossbow"] = _is_crossbow
+    m["preserveLeftWeaponChoreography"] = _preserve_lw
     m["actionWindow"] = info.get("actionWindow")
-    m["edgeDotExempt"] = _is_mace or _is_staff or _profile in ("warcry", "one_hand_utility", "one_hand_throw", "scythe_cast", "scythe_buff") or _is_cast_buff
+    m["edgeDotExempt"] = _is_mace or _is_staff or _is_crossbow or _profile in ("warcry", "one_hand_utility", "one_hand_throw", "scythe_cast", "scythe_buff") or _is_cast_buff
     m["tipSpeedRatioExempt"] = _profile in ("warcry", "one_hand_utility", "scythe_cast", "scythe_buff") or _is_cast_buff
     _root_cap = float(info.get("rootPosCap", 0.55))
     m["rootPosCap"] = _root_cap
@@ -2483,6 +2649,8 @@ def verify_clip(info):
     # F0 principal-range gates (zero +-360 residuals).
     f0_max = 0.0
     for bone in BONES:
+        if bone == "leftWeapon" and _preserve_lw:
+            continue  # B-249g dedicated gate asserts its F0 principal range
         for v in clip["bones"][bone][0]["rot"]:
             f0_max = max(f0_max, abs(v))
     m["f0MaxAbsEuler"] = round(f0_max, 3)
@@ -2505,6 +2673,11 @@ def verify_clip(info):
             comp_step = max(abs(tr[i]["rot"][c] - tr[i - 1]["rot"][c]) for c in range(3))
             if bone == "weapon":
                 max_weapon_euler = max(max_weapon_euler, comp_step)
+            elif bone == "leftWeapon" and _preserve_lw:
+                # B-249g: intentional multi-turn VFX spin (may exceed the
+                # 55deg skeleton step bound); covered by the dedicated
+                # preservation gate below instead.
+                pass
             else:
                 max_step = max(max_step, comp_step)
             ang = _quat_dot_angle_deg(tr[i - 1]["rot"], tr[i]["rot"])
@@ -2541,6 +2714,8 @@ def verify_clip(info):
     # interval, EVERY bone including weapon.
     max_dev = 0.0
     for bone in BONES:
+        if bone == "leftWeapon" and _preserve_lw:
+            continue  # B-249g: intentional multi-turn spin; dedicated gate below
         trk = clip["bones"][bone]
         for i in range(1, len(trk)):
             ra, rb = trk[i - 1]["rot"], trk[i]["rot"]
@@ -2555,6 +2730,40 @@ def verify_clip(info):
                 max_dev = max(max_dev, dev)
     m["maxLinearVsSlerpDevDeg"] = round(max_dev, 3)
     assert max_dev <= 10.0, f"{cid}: linear-vs-slerp dev {max_dev} > 10"
+    if _preserve_lw:
+        # B-249g dedicated gate: every dense integer frame of leftWeapon
+        # must reproduce the backup track sampled with the runtime
+        # Easing (sample_backup_track) in pos/rot/scale/space within
+        # rounding (<= 0.002), stay finite, be frame-aligned with
+        # keyFrames, start in the principal box and end at rest.
+        _lw_trk = clip["bones"]["leftWeapon"]
+        assert [kf["frame"] for kf in _lw_trk] == list(clip["keyFrames"]), \
+            f"{cid}.leftWeapon: frame alignment vs keyFrames"
+        _lw_max_diff = 0.0
+        _lw_root_frames = 0
+        for kf in _lw_trk:
+            _ep, _er, _es, _esp = sample_backup_track(backup["bones"]["leftWeapon"], kf["frame"])
+            _wp = [float(v) for v in kf["pos"]]
+            _wr = [float(v) for v in kf["rot"]]
+            _ws = [float(v) for v in kf.get("scale", [1.0, 1.0, 1.0])]
+            for _v in _wp + _wr + _ws:
+                assert math.isfinite(_v), f"{cid}.leftWeapon@{kf['frame']}: non-finite preserved value {_v}"
+            _lw_max_diff = max(_lw_max_diff, max(abs(_wp[j] - _ep[j]) for j in range(3)))
+            _lw_max_diff = max(_lw_max_diff, max(abs(_wr[j] - _er[j]) for j in range(3)))
+            _lw_max_diff = max(_lw_max_diff, max(abs(_ws[j] - _es[j]) for j in range(3)))
+            _wsp = _norm_space(kf.get("space"))
+            assert _wsp == _esp, f"{cid}.leftWeapon@{kf['frame']}: space {_wsp} != backup {_esp}"
+            if _wsp == "root":
+                _lw_root_frames += 1
+        m["leftWeaponPreserveMaxAbsDiff"] = round(_lw_max_diff, 4)
+        m["leftWeaponPreserveFrameCount"] = len(_lw_trk)
+        m["leftWeaponRootSpaceFrameCount"] = _lw_root_frames
+        assert _lw_max_diff <= 0.002, f"{cid}: leftWeapon preservation diff {_lw_max_diff} > 0.002"
+        _lw_f0_max = max(abs(v) for v in _lw_trk[0]["rot"])
+        m["leftWeaponF0MaxAbsEuler"] = round(_lw_f0_max, 3)
+        assert _lw_f0_max <= 180.0, f"{cid}: leftWeapon F0 euler {_lw_f0_max} > 180"
+        assert all(abs(v) < 1e-9 for v in _lw_trk[-1]["rot"]), f"{cid}: leftWeapon final rot not rest {_lw_trk[-1]['rot']}"
+        assert all(abs(v) < 1e-9 for v in _lw_trk[-1]["pos"]), f"{cid}: leftWeapon final pos not rest {_lw_trk[-1]['pos']}"
     # Body pitch/roll ranges + head clamp pinning.
     body_rx = [kf["rot"][0] for kf in clip["bones"]["body"]]
     body_rz_max = max(abs(kf["rot"][2]) for kf in clip["bones"]["body"])
@@ -2844,6 +3053,48 @@ def verify_clip(info):
         assert _in_hb(_cb_peak), f"{cid}: cast/buff action peak @{_cb_peak} outside window {hb}"
         assert _cb_windup < _cb_win, f"{cid}: cast/buff windup {_cb_windup} >= window {_cb_win}"
         assert _cb_rec <= 1.5 * _cb_win, f"{cid}: cast/buff recovery {_cb_rec} > 1.5*window {_cb_win}"
+        if len(hb) >= 2:
+            # B-249g multi-window cast gate (general _is_cast_buff route;
+            # every B-249a-f cast clip has a single window, so this block
+            # is inactive there and no existing metric changes). Each
+            # hitbox window must carry its own action peak, windup must
+            # stay below the SMALLEST per-window peak, recovery within
+            # 1.5x that minimum, and adjacent windows must be separated
+            # by an action valley <= 0.85x the smaller adjacent peak.
+            _per_win_cb = []
+            _per_win_cb_frames = []
+            for _s, _e in hb:
+                _seg = {f: v for f, v in _action_cb.items() if _s <= f <= _e}
+                _pf = max(_seg, key=lambda kk: _seg[kk])
+                _per_win_cb.append(_seg[_pf])
+                _per_win_cb_frames.append(_pf)
+            _cb_win_min = min(_per_win_cb)
+            m["castBuffActionPerWindowMax"] = [round(v, 4) for v in _per_win_cb]
+            m["castBuffActionPerWindowPeakFrames"] = _per_win_cb_frames
+            assert _cb_windup < _cb_win_min, \
+                f"{cid}: cast/buff windup {_cb_windup} >= min per-window peak {_cb_win_min}"
+            assert _cb_rec <= 1.5 * _cb_win_min, \
+                f"{cid}: cast/buff recovery {_cb_rec} > 1.5*min per-window peak {_cb_win_min}"
+            _action_valleys = []
+            for _hi in range(len(hb) - 1):
+                _e1 = hb[_hi][1]
+                _s2 = hb[_hi + 1][0]
+                _gap_a = {f: v for f, v in _action_cb.items() if _e1 < f < _s2}
+                assert _gap_a, f"{cid}: cast/buff windows {_hi}/{_hi + 1} have no gap frames"
+                _vf = min(_gap_a, key=lambda kk: _gap_a[kk])
+                _vv = _gap_a[_vf]
+                _adj_a = min(_per_win_cb[_hi], _per_win_cb[_hi + 1])
+                _action_valleys.append({
+                    "betweenHitboxes": [_hi, _hi + 1],
+                    "valleyFrame": _vf,
+                    "valleyAction": round(_vv, 4),
+                    "adjacentPeakMin": round(_adj_a, 4),
+                    "valleyRatioToAdjacentMin": round(_vv / _adj_a, 4) if _adj_a > 0 else None,
+                })
+                assert _vv <= 0.85 * _adj_a, \
+                    f"{cid}: cast/buff action valley between hitboxes {_hi}/{_hi + 1} not clear (valley {_vv} > 0.85*adjacent {_adj_a})"
+            m["actionValleysBetweenHitboxes"] = _action_valleys
+            m["actionValleyMaxRatio"] = round(max(v["valleyRatioToAdjacentMin"] for v in _action_valleys), 4)
     if _is_throw:
         # B-249c one_hand_throw (shuriken): edge dot exempt (telemetry), but
         # the right-wrist speed peak on the live segment must sit inside the
@@ -3037,7 +3288,7 @@ def verify_clip(info):
             edge_dots.append(sum((evec[i] / en) * veln[i] for i in range(3)))
     m["hitboxEdgeDotMin"] = round(min(edge_dots), 4) if edge_dots else None
     m["hitboxEdgeDotMean"] = round(sum(edge_dots) / len(edge_dots), 4) if edge_dots else None
-    assert (info.get("profile") == "warcry" or _is_utility or _is_throw or _is_cast_buff or _is_mace or _is_staff) or (edge_dots and min(edge_dots) >= 0.70), f"{cid}: edge dot min {m['hitboxEdgeDotMin']} < 0.70"
+    assert (info.get("profile") == "warcry" or _is_utility or _is_throw or _is_cast_buff or _is_mace or _is_staff or _is_crossbow) or (edge_dots and min(edge_dots) >= 0.70), f"{cid}: edge dot min {m['hitboxEdgeDotMin']} < 0.70"
     # Non-keyframe metadata identical to the immutable backup + SHA parity.
     def strip(c):
         return {k: v for k, v in c.items() if k not in ("bones", "keyFrames")}
