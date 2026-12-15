@@ -90,6 +90,12 @@ class CoreSchemaAndStartupGateTest {
                         + " VALUES ('system:source', NULL, 'SOURCE', 'fugu_coin')");
                 st.executeUpdate("INSERT INTO accounts(account_id, player_id, account_kind, currency_id)"
                         + " VALUES ('system:sink', NULL, 'SINK', 'fugu_coin')");
+                // Real FuguCore.open() seeds these two zero-balance system
+                // balance_projections rows alongside the fixture accounts.
+                st.executeUpdate("INSERT INTO balance_projections(account_id, currency_id, balance_minor)"
+                        + " VALUES ('system:source', 'fugu_coin', 0)");
+                st.executeUpdate("INSERT INTO balance_projections(account_id, currency_id, balance_minor)"
+                        + " VALUES ('system:sink', 'fugu_coin', 0)");
                 st.executeUpdate("INSERT INTO server_day_state(id, cumulative_uptime_ms, current_day,"
                         + " updated_at_utc) VALUES (1, 0, 1, '1970-01-01T00:00:00Z')");
                 st.executeUpdate("INSERT INTO price_oracle_control(id, jev_paused_until_epoch_sec)"
@@ -130,6 +136,7 @@ class CoreSchemaAndStartupGateTest {
         assertEquals(14L, (long) result.tableCounts().get("schema_history"));
         assertEquals(1L, (long) result.tableCounts().get("currencies"));
         assertEquals(2L, (long) result.tableCounts().get("accounts"));
+        assertEquals(2L, (long) result.tableCounts().get("balance_projections"));
         assertEquals((long) CoreSchemaVerifier.EXPECTED_PRICE_ORACLE_SEED_PRICES.size(),
                 (long) result.tableCounts().get("price_oracle_catalog"));
         assertEquals(0L, (long) result.tableCounts().get("operations"));
@@ -255,6 +262,87 @@ class CoreSchemaAndStartupGateTest {
         assertTrue(controlResult.problems().stream()
                         .anyMatch(p -> p.contains("control_contract-missing-id-1")),
                 controlResult.problems().toString());
+    }
+
+    @Test
+    void initialEmptyAllowsPositiveUptimeWithDay1() throws Exception {
+        // Real Paper run + clean stop flush advances cumulative_uptime_ms
+        // while current_day stays 1: that is still the INIT_EMPTY template.
+        Path original = createCoreDb("core-uptime-positive", connection -> {
+            try (Statement st = connection.createStatement()) {
+                st.executeUpdate("UPDATE server_day_state SET cumulative_uptime_ms = 123456,"
+                        + " current_day = 1 WHERE id = 1");
+            }
+        });
+        var result = CoreSchemaVerifier.verifyInitialEmpty(
+                original, copySetFor(original, "core-uptime-positive"),
+                new CoreSchemaVerifier.ExpectedControl("dep-test", 3L));
+        assertTrue(result.passed(), result.problems().toString());
+    }
+
+    @Test
+    void initialEmptyRejectsNegativeUptime() throws Exception {
+        Path original = createCoreDb("core-uptime-negative", connection -> {
+            try (Statement st = connection.createStatement()) {
+                st.executeUpdate("UPDATE server_day_state SET cumulative_uptime_ms = -1"
+                        + " WHERE id = 1");
+            }
+        });
+        var result = CoreSchemaVerifier.verifyInitialEmpty(
+                original, copySetFor(original, "core-uptime-negative"),
+                new CoreSchemaVerifier.ExpectedControl("dep-test", 3L));
+        assertFalse(result.passed());
+        assertTrue(result.problems().stream()
+                        .anyMatch(p -> p.contains("server_day_state-template-mismatch")),
+                result.problems().toString());
+    }
+
+    @Test
+    void initialEmptyRejectsExtraNonZeroOrMissingBalanceProjection() throws Exception {
+        // Extra projection row.
+        Path extra = createCoreDb("core-balance-extra", connection -> {
+            try (Statement st = connection.createStatement()) {
+                st.executeUpdate("INSERT INTO balance_projections(account_id, currency_id,"
+                        + " balance_minor) VALUES ('player:x', 'fugu_coin', 0)");
+            }
+        });
+        var extraResult = CoreSchemaVerifier.verifyInitialEmpty(
+                extra, copySetFor(extra, "core-balance-extra"),
+                new CoreSchemaVerifier.ExpectedControl("dep-test", 3L));
+        assertFalse(extraResult.passed());
+        assertTrue(extraResult.problems().stream()
+                        .anyMatch(p -> p.contains("balance_projections")),
+                extraResult.problems().toString());
+
+        // Non-zero balance on a seeded system row.
+        Path nonZero = createCoreDb("core-balance-nonzero", connection -> {
+            try (Statement st = connection.createStatement()) {
+                st.executeUpdate("UPDATE balance_projections SET balance_minor = 100"
+                        + " WHERE account_id = 'system:sink'");
+            }
+        });
+        var nonZeroResult = CoreSchemaVerifier.verifyInitialEmpty(
+                nonZero, copySetFor(nonZero, "core-balance-nonzero"),
+                new CoreSchemaVerifier.ExpectedControl("dep-test", 3L));
+        assertFalse(nonZeroResult.passed());
+        assertTrue(nonZeroResult.problems().stream()
+                        .anyMatch(p -> p.contains("balance_projections-template-mismatch")),
+                nonZeroResult.problems().toString());
+
+        // Missing seeded system row.
+        Path missing = createCoreDb("core-balance-missing", connection -> {
+            try (Statement st = connection.createStatement()) {
+                st.executeUpdate("DELETE FROM balance_projections"
+                        + " WHERE account_id = 'system:source'");
+            }
+        });
+        var missingResult = CoreSchemaVerifier.verifyInitialEmpty(
+                missing, copySetFor(missing, "core-balance-missing"),
+                new CoreSchemaVerifier.ExpectedControl("dep-test", 3L));
+        assertFalse(missingResult.passed());
+        assertTrue(missingResult.problems().stream()
+                        .anyMatch(p -> p.contains("balance_projections")),
+                missingResult.problems().toString());
     }
 
     @Test

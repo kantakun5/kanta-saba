@@ -1,0 +1,123 @@
+{
+    "schema":  "b233b-preflight-runtime-observations/v1",
+    "profile":  "P1-PREFLIGHT",
+    "runId":  "run-20261215-p1preflight-06",
+    "runExecutionId":  "runexec-run-20261215-p1preflight-06",
+    "configProfileId":  "88bae580681482dbb53b06944d08871137eaff0aa48b22d28dedb3b47f303bf1",
+    "workDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261215-p1preflight-06\\P1-PREFLIGHT",
+    "serverDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261215-p1preflight-06\\P1-PREFLIGHT",
+    "workerWorkDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261215-p1preflight-06\\aux\\worker-work",
+    "paperPid":  13952,
+    "workerPid":  17124,
+    "gatewayPid":  18752,
+    "mockAiPid":  24708,
+    "ports":  {
+                  "paperGame":  38104,
+                  "worker":  38105,
+                  "gateway":  38106,
+                  "mockAi":  38107,
+                  "harnessBridge":  38108
+              },
+    "paperListeningPorts":  [
+                                {
+                                    "address":  "127.0.0.1",
+                                    "port":  38104,
+                                    "pid":  13952
+                                }
+                            ],
+    "workerListeningPorts":  [
+                                 {
+                                     "address":  "127.0.0.1",
+                                     "port":  38105,
+                                     "pid":  17124
+                                 }
+                             ],
+    "gatewayListeningPorts":  [
+                                  {
+                                      "address":  "127.0.0.1",
+                                      "port":  38106,
+                                      "pid":  18752
+                                  }
+                              ],
+    "mockAiListeningPorts":  [
+                                 {
+                                     "address":  "127.0.0.1",
+                                     "port":  38107,
+                                     "pid":  24708
+                                 }
+                             ],
+    "nonLoopbackListeners":  [
+
+                             ],
+    "forbiddenPortListeners":  [
+
+                               ],
+    "unexpectedListeners":  [
+
+                            ],
+    "resourcePackListening":  false,
+    "unifiedResourcePackConfigEnabled":  false,
+    "externalEgressConnections":  0,
+    "externalEgressDetails":  [
+
+                              ],
+    "authlibLoopbackPinned":  true,
+    "authlibHostsPinned":  "http://127.0.0.1:1",
+    "sharedGateway8787Accesses":  0,
+    "realAi28895Accesses":  0,
+    "ownedProcessLogs":  [
+                             "logs\\mock-ai.out.log",
+                             "logs\\mock-ai.err.log",
+                             "logs\\worker.out.log",
+                             "logs\\worker.err.log",
+                             "logs\\gateway.out.log",
+                             "logs\\gateway.err.log",
+                             "logs\\paper.out.log",
+                             "logs\\paper.err.log"
+                         ],
+    "coreConfigPath":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261215-p1preflight-06\\P1-PREFLIGHT\\plugins\\FuguCore\\config.yml",
+    "probeReportPath":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261215-p1preflight-06\\P1-PREFLIGHT\\probe\\probe-report.json",
+    "serverPropertiesSha256":  "367e7cefd228c63536360bff0f0dea6964ce0464814c4df072cfb1501ddaf9e9",
+    "paperStartedAtUtc":  "2026-12-15T03:37:15.676Z",
+    "paperEndedAtUtc":  "2026-12-15T03:37:27.651Z",
+    "workerStartedAtUtc":  "2026-12-15T03:37:14.275Z",
+    "workerEndedAtUtc":  "2026-12-15T03:37:27.661Z",
+    "gatewayStartedAtUtc":  "2026-12-15T03:37:14.973Z",
+    "gatewayEndedAtUtc":  "2026-12-15T03:37:27.665Z",
+    "mockAiStartedAtUtc":  "2026-12-15T03:37:13.603Z",
+    "mockAiEndedAtUtc":  "2026-12-15T03:37:27.671Z",
+    "processes":  [
+                      {
+                          "name":  "paper",
+                          "pid":  13952,
+                          "startedAtUtc":  "2026-12-15T03:37:15.676Z",
+                          "endedAtUtc":  "2026-12-15T03:37:27.651Z",
+                          "exitCode":  0
+                      },
+                      {
+                          "name":  "worker",
+                          "pid":  17124,
+                          "startedAtUtc":  "2026-12-15T03:37:14.275Z",
+                          "endedAtUtc":  "2026-12-15T03:37:27.661Z",
+                          "exitCode":  -1
+                      },
+                      {
+                          "name":  "gateway",
+                          "pid":  18752,
+                          "startedAtUtc":  "2026-12-15T03:37:14.973Z",
+                          "endedAtUtc":  "2026-12-15T03:37:27.665Z",
+                          "exitCode":  -1
+                      },
+                      {
+                          "name":  "mockAi",
+                          "pid":  24708,
+                          "startedAtUtc":  "2026-12-15T03:37:13.603Z",
+                          "endedAtUtc":  "2026-12-15T03:37:27.671Z",
+                          "exitCode":  -1
+                      }
+                  ],
+    "allOwnedProcessesStopped":  true,
+    "portsFreed":  true,
+    "paperCleanStop":  true,
+    "stoppedAtUtc":  "2026-12-15T03:37:27.701Z"
+}

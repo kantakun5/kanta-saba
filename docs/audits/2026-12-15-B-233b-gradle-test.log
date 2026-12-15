@@ -115,7 +115,7 @@ System.Management.Automation.RemoteException
 
 [Incubating] Problems report is available at: file:///C:/Users/12100f/.local/share/opencode/worktree/779a04/wt-b233b-fugu-blocks-paper/build/reports/problems/problems-report.html
 
-BUILD SUCCESSFUL in 1m 7s
+BUILD SUCCESSFUL in 1m 20s
 34 actionable tasks: 34 executed
 Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.5.1/userguide/configuration_cache_enabling.html
 EXIT=0
@@ -215,7 +215,7 @@ System.Management.Automation.RemoteException
 
 [Incubating] Problems report is available at: file:///C:/Users/12100f/.local/share/opencode/worktree/779a04/wt-b233b-fugu-blocks-paper/build/reports/problems/problems-report.html
 
-BUILD SUCCESSFUL in 22s
+BUILD SUCCESSFUL in 23s
 25 actionable tasks: 25 executed
 Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.5.1/userguide/configuration_cache_enabling.html
 EXIT=0

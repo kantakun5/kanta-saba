@@ -81,3 +81,21 @@ java -cp <FuguBlocks-test-harness.jar および fugu-contracts.jar> dev.fugu.blo
   --base base-manifest.json --init run-init-manifest.json --evidence run-evidence.json `
   --sealed-manifest seeded-baseline-b1-manifest.json --core-test-summary <gradle-test.log>
 ```
+
+## 5-1. 工程0 `P1-PREFLIGHT` 実行オーケストレーター（`run-p1-preflight.ps1`・別承認後にのみ）
+
+`P1-PREFLIGHT` 専用（他プロファイルは受け付けない）。全入力jarは隔離 `WorkDir`（`%LOCALAPPDATA%\Temp\opencode\b233b-live-<runId>\P1-PREFLIGHT\`）へコピーしてのみ使用し、原本・共有スロット・本番・`distribution/`・共有ポート（`8787`/`28895`/`25565`/`1123-1125`/`25575-25577`）には一切アクセスしない。流れは隔離初期像準備 → `isolation-supervisor.ps1 -Profile P1-PREFLIGHT -InitMode INIT_EMPTY`（O1〜O6c）→ 専用ループバックポートの Mock AI / Worker / Gateway / Paper 起動・待受実測 → クリーン停止・ポート解放確認 → `P1PreflightVerifier` コンパイル＆実行 → `ExternalEvidenceVerifier` 非循環照合 → 全合格時のみ `p1-preflight-proof.candidate.json` を `p1-preflight-proof.json` へ正式化。いずれか失敗時はproofを残さず `P1_PREFLIGHT_RESULT verdict=FAIL` で終了する（証跡・ログは `WorkDir` に保存）。実行前に全jar（Paper/Vault/FuguCore/FuguBlocks/Worker/Gateway/Harness/Probe/SQLite JDBC）とCoreテスト要約の実パスを指揮官が揃えること。`-RunId` 省略時は `run-<yyyyMMdd>-p1preflight-<8hex>` を採番し、既存 `WorkDir` がある場合は上書きせず終了コード2。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File fugu-blocks\tools\isolation-supervisor\run-p1-preflight.ps1 `
+  -RunId <runId> -RepoRoot <repoRoot> `
+  -PaperJar <paper-26.2-87.jar> -VaultJar <VaultUnlocked-2.20.2.jar> `
+  -FuguCoreJar <FuguCore.jar> -FuguBlocksJar <FuguBlocks.jar> `
+  -WorkerJar <FuguBlockGenWorker.jar> -GatewayJar <FuguMediaGateway.jar> `
+  -HarnessJar <FuguBlocks-test-harness.jar> -ProbeJar <FuguBlocks-preflight-probe.jar> `
+  -SqliteJdbcJar <sqlite-jdbc.jar> -CoreTestSummary <core-test-summary.log> `
+  -PaperRuntimeDir <libraries/versions/cache を含むPaper実行時ディレクトリ> `
+  -JavaHome 'C:\fugu-work\tools\jdk-25'
+```
+
+`-PaperRuntimeDir` 指定時は `libraries`/`versions`/`cache` を起動前に隔離コピーし `artifacts/paper-runtime-manifest.json`（全ファイルのSHA-256一覧）を層1へ固定することで Paperclip の初回ダウンロードを防ぐ。あわせて Paper `update-checker`/`spark`、Vault `update-check`、bStats、FastStats の無効化設定（`templates/paper-global-baseline.yml` ほか固定テンプレート）を起動前に配置し層1 SHAへ固定する（閉域外送信0の前提）。

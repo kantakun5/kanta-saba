@@ -96,13 +96,40 @@ public final class PlayerDatFileProbe {
         }
     }
 
+    /**
+     * Resolves the level (world) root for a Paper world folder. On Paper
+     * 26.2 {@code World#getWorldFolder()} returns the dimension folder
+     * ({@code <levelRoot>/dimensions/<namespace>/<dimension>}), while player
+     * {@code .dat} files live under the level root
+     * ({@code <levelRoot>/players/data/<uuid>.dat}). When the normalized path
+     * has that dimension shape, the level root is returned; otherwise the
+     * passed path is returned unchanged (callers may pass a level root
+     * directly). Normalization only -- symlinks are never resolved.
+     */
+    public static Path resolveLevelRoot(Path worldFolder) {
+        Objects.requireNonNull(worldFolder, "worldFolder");
+        Path normalized = worldFolder.normalize();
+        Path namespaceFolder = normalized.getParent();
+        if (namespaceFolder == null || namespaceFolder.getFileName() == null) {
+            return worldFolder;
+        }
+        Path dimensionsFolder = namespaceFolder.getParent();
+        if (dimensionsFolder == null || dimensionsFolder.getFileName() == null
+                || !"dimensions".equals(dimensionsFolder.getFileName().toString())) {
+            return worldFolder;
+        }
+        Path levelRoot = dimensionsFolder.getParent();
+        return levelRoot == null ? worldFolder : levelRoot;
+    }
+
     /** Canonical candidate paths in read order (modern layout first, legacy second). */
     public static List<Path> candidatePaths(Path worldFolder, String uuid) {
         Objects.requireNonNull(worldFolder, "worldFolder");
         Objects.requireNonNull(uuid, "uuid");
+        Path levelRoot = resolveLevelRoot(worldFolder);
         return List.of(
-                worldFolder.resolve("players").resolve("data").resolve(uuid + ".dat"),
-                worldFolder.resolve("playerdata").resolve(uuid + ".dat"));
+                levelRoot.resolve("players").resolve("data").resolve(uuid + ".dat"),
+                levelRoot.resolve("playerdata").resolve(uuid + ".dat"));
     }
 
     public Probe probe(Path worldFolder, String uuid) {

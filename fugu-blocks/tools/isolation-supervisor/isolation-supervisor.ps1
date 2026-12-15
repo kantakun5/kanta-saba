@@ -159,7 +159,11 @@ if ($ArtifactPaths) {
         $ArtifactEntries += [ordered]@{ name = $parts[0]; sha256 = (Get-Sha256 $artifactPath); path = $artifactPath }
     }
 }
-$canonical = ($ArtifactEntries | Sort-Object name | ForEach-Object { "$($_.name):$($_.sha256)" }) -join "`n"
+$names = [string[]]@($ArtifactEntries | ForEach-Object { [string]$_.name })
+[Array]::Sort($names, [System.StringComparer]::Ordinal)
+$shaByName = @{}
+foreach ($entry in $ArtifactEntries) { $shaByName[[string]$entry.name] = [string]$entry.sha256 }
+$canonical = ($names | ForEach-Object { "$($_):$($shaByName[$_])" }) -join "`n"
 $configProfileId = [System.BitConverter]::ToString(
     [System.Security.Cryptography.SHA256]::Create().ComputeHash(
         [System.Text.Encoding]::UTF8.GetBytes($canonical))).Replace('-', '').ToLowerInvariant()
@@ -290,7 +294,11 @@ foreach ($entry in $ArtifactEntries) {
 if ([string]::IsNullOrWhiteSpace($configProfileId) -or $configProfileId -notmatch '^[0-9a-f]{64}$') {
     $O1Reasons += 'layer-1 configProfileId missing or not 64-hex'
 } else {
-    $recomputedCanonical = ($ArtifactEntries | Sort-Object name | ForEach-Object { "$($_.name):$($_.sha256)" }) -join "`n"
+    $recomputedNames = [string[]]@($ArtifactEntries | ForEach-Object { [string]$_.name })
+    [Array]::Sort($recomputedNames, [System.StringComparer]::Ordinal)
+    $recomputedShaByName = @{}
+    foreach ($entry in $ArtifactEntries) { $recomputedShaByName[[string]$entry.name] = [string]$entry.sha256 }
+    $recomputedCanonical = ($recomputedNames | ForEach-Object { "$($_):$($recomputedShaByName[$_])" }) -join "`n"
     $recomputedProfileId = [System.BitConverter]::ToString(
         [System.Security.Cryptography.SHA256]::Create().ComputeHash(
             [System.Text.Encoding]::UTF8.GetBytes($recomputedCanonical))).Replace('-', '').ToLowerInvariant()

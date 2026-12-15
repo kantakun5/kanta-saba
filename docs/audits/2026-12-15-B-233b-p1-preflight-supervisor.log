@@ -1,0 +1,10 @@
+SUPERVISOR_PASS gate=O1
+SUPERVISOR_PASS gate=O2
+SUPERVISOR_PASS gate=O3
+SUPERVISOR_PASS gate=O4
+SUPERVISOR_PASS gate=O5
+SUPERVISOR_PASS gate=O6a
+SUPERVISOR_PASS gate=O6b
+SUPERVISOR_PASS gate=O6c
+SUPERVISOR_PREFLIGHT_PASS profile=P1-PREFLIGHT runExecutionId=runexec-run-20261215-p1preflight-06 configProfileId=88bae580681482dbb53b06944d08871137eaff0aa48b22d28dedb3b47f303bf1 workDir=C:\Users\12100f\AppData\Local\Temp\opencode\b233b-live-run-20261215-p1preflight-06\P1-PREFLIGHT paperLaunched=false
+NOTE: preflight pass is not a launch approval; Paper launch requires the separate per-profile approval.

@@ -1,0 +1,64 @@
+{
+    "schema":  "b233b-preflight-evidence-sha256/v1",
+    "runId":  "run-20261215-p1preflight-06",
+    "runExecutionId":  "runexec-run-20261215-p1preflight-06",
+    "configProfileId":  "88bae580681482dbb53b06944d08871137eaff0aa48b22d28dedb3b47f303bf1",
+    "files":  [
+                  {
+                      "path":  "base-manifest.json",
+                      "sha256":  "3bc6b8027c402af9727306e6dfdb3f99d4d110cd104ae518399b6a654605e914"
+                  },
+                  {
+                      "path":  "run-init-manifest.json",
+                      "sha256":  "3ae3b6243ce8ce93ee01cf0985431d8d2d14482e984f89f6681c4c149d89cd07"
+                  },
+                  {
+                      "path":  "supervisor-report.json",
+                      "sha256":  "dd098cd920809285cdae840a96b82ac7e10f7332c4e10e2ff00df88acee4f7a4"
+                  },
+                  {
+                      "path":  "supervisor.log",
+                      "sha256":  "7e1fa8dabeb519d4be194f628c06e920edae019e54222bd42bb9db03a7f9355f"
+                  },
+                  {
+                      "path":  "runtime-observations.json",
+                      "sha256":  "79d01a7cc21595bb34b866d7de652e59753a40fe1b43415fa3328a86f7a598df"
+                  },
+                  {
+                      "path":  "run-evidence.json",
+                      "sha256":  "11432bd4f44e045cdc9c699a330e9cfc26aff0caae40e3431c1a18b74248a97d"
+                  },
+                  {
+                      "path":  "probe\\probe-report.json",
+                      "sha256":  "497943491103b7bf5f85b90461c6ad3e4c44143d15f3b9d7cace080e3dc7f9c2"
+                  },
+                  {
+                      "path":  "preflight-verification-report.json",
+                      "sha256":  "a6a7636403686f9c99adb5891c73be70cee1e6ccfd621f5961ee78c86478a2ba"
+                  },
+                  {
+                      "path":  "p1-preflight-proof.json",
+                      "sha256":  "8b4b41328066532261892ba58236de190ea83b18c2f9fb6d84dc7689d9dea70c"
+                  },
+                  {
+                      "path":  "preflight-verifier.log",
+                      "sha256":  "89845ab8c82942404c5fccd58f1454af3782b4e318f434d4159bd2b65e5ba3c1"
+                  },
+                  {
+                      "path":  "external-verifier.log",
+                      "sha256":  "d34ff71852c09cdca709b67602e6074778f0b2873bd128c76e0714a4d406a358"
+                  },
+                  {
+                      "path":  "server.properties",
+                      "sha256":  "ea3d074d7424d428ced3c266b28be3165a9767befcb1bda39ce9be739a4f852a"
+                  },
+                  {
+                      "path":  "plugins\\FuguCore\\config.yml",
+                      "sha256":  "2d9eda35923ea893f07fa32019819d22b30ab7b9199e5b4798ab671f66bbb661"
+                  },
+                  {
+                      "path":  "logs\\latest.log",
+                      "sha256":  "c1b4fbc90216a463ca5b4b078eb931fcf6907aeef85038684008c490992b2cb3"
+                  }
+              ]
+}

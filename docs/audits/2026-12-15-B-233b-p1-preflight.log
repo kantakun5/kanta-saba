@@ -1,0 +1,115 @@
+=== B-233b P1-PREFLIGHT execution evidence log (UTF-8) ===
+date=2026-12-15
+profile=P1-PREFLIGHT
+run05=PASS runId=run-20261215-p1preflight-05 runExecutionId=runexec-run-20261215-p1preflight-05 configProfileId=88bae580681482dbb53b06944d08871137eaff0aa48b22d28dedb3b47f303bf1
+run06=PASS runId=run-20261215-p1preflight-06 runExecutionId=runexec-run-20261215-p1preflight-06 configProfileId=88bae580681482dbb53b06944d08871137eaff0aa48b22d28dedb3b47f303bf1
+external_verifier=VERIFY_RESULT verdict=PASS passes=38 failures=0
+preflight_verifier=21/21 PASS
+
+=== supervisor.log (run-06) ===
+SUPERVISOR_PASS gate=O1
+SUPERVISOR_PASS gate=O2
+SUPERVISOR_PASS gate=O3
+SUPERVISOR_PASS gate=O4
+SUPERVISOR_PASS gate=O5
+SUPERVISOR_PASS gate=O6a
+SUPERVISOR_PASS gate=O6b
+SUPERVISOR_PASS gate=O6c
+SUPERVISOR_PREFLIGHT_PASS profile=P1-PREFLIGHT runExecutionId=runexec-run-20261215-p1preflight-06 configProfileId=88bae580681482dbb53b06944d08871137eaff0aa48b22d28dedb3b47f303bf1 workDir=C:\Users\12100f\AppData\Local\Temp\opencode\b233b-live-run-20261215-p1preflight-06\P1-PREFLIGHT paperLaunched=false
+NOTE: preflight pass is not a launch approval; Paper launch requires the separate per-profile approval.
+
+=== preflight-verifier.log (run-06) ===
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.sqlite.SQLiteJDBCLoader in an unnamed module (file:/C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261215-p1preflight-06/P1-PREFLIGHT/artifacts/FuguCore-0.1.0-S3.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+System.Management.Automation.RemoteException
+PASS env-manifests :: layer1 configProfileId consistent across base/init manifests
+PASS env-probe-report :: probe report header matches fixed contract (26.2-87, offline, completed)
+PASS env-observations-stop :: runExecutionId bound; all owned processes stopped and ports freed
+PASS env-observations-isolation :: no resource-pack listener, zero egress/shared-port access, unified pack disabled
+PASS env-resource-pack-config :: plugins/FuguCore/config.yml pins unified-resource-pack.enabled=false
+PASS core-desired-state :: controller/desired-state.json loaded with deployment/epoch
+PASS core-immutable-init-empty :: immutable verified read; CoreSchemaVerifier INIT_EMPTY passed (31 tables, 7 seeds, 23 zero business tables, balance_projections 2 system zero rows, fugu-blocks 0)
+PASS core-copy-adopt :: disposable copy: ControlPlane.adoptContract regular upsert executed once (fresh INIT_EMPTY sequence: loadOrInit inserts nothing before the first adoption, so the production adoption count is 1; the constructor MAINTENANCE reset on an already-adopted copy is counted separately=1)
+PASS mca-empty :: production RegionMcaFileReader three-point observation matches probe report
+PASS mca-split511 :: 511/512 split payload formula, cellCount/totalBytes/partCount=3 and sha256 all match
+PASS mca-split512 :: 511/512 split payload formula, cellCount/totalBytes/partCount=3 and sha256 all match
+PASS mca-negative-y :: negative-Y three-point verification proved for -64,-17,-16,-1,0,319 (section tags -4,-2,-1,-1,0,19)
+PASS mca-region-resave :: r.0.0.mca present on disk and changed between probe saves; verification-time sha recorded (postProbeShutdownSaveChanged=true means the clean-shutdown final save updated the file after the probe)
+PASS dat-clean-genesis :: synthetic clean .dat probes READABLE_CLEAN_NO_CUSTOM_MARKERS with owner match (single modern-layout candidate)
+PASS dat-absent-reject :: FILE_ABSENT is never a genesis candidate and classifyPhase1 rejects it
+PASS dat-markers :: dummy-inventory/mock-receipt .dat probes READABLE_WITH_CUSTOM_MARKERS with genesis marker, nonce and receipt
+PASS dat-normal-save :: ordinary .dat re-save changed the file sha while marker state/marker/nonce/receipt were preserved
+PASS areas-independent-digests :: four independent area records built from primary sources; per-area digests computed
+PASS anchor-genesis :: genesis INIT_EMPTY published; mirror/snapshot/self-consistency checked
+PASS anchor-local-commit :: seq2 LOCAL_COMMIT published; strict WAL=2, mirror matches, DB rows=2, canonical digest matches
+PASS anchor-inventory-snapshot :: seq3 four-area inventory snapshot published; strict read-back, snapshot sha, digest recomputation and mirror all match
+P1_PREFLIGHT_VERDICT PASS
+
+=== external-verifier.log (run-06) ===
+VERIFY_PASS L1 configProfileId is 64-hex
+VERIFY_PASS L1 artifacts array present and non-empty
+VERIFY_PASS L1 artifact sha256 present: paper
+VERIFY_PASS L1 artifact sha256 present: fuguCore
+VERIFY_PASS L1 artifact sha256 present: fuguBlocks
+VERIFY_PASS L1 artifact sha256 present: vaultUnlocked
+VERIFY_PASS L1 artifact sha256 present: blockgenWorker
+VERIFY_PASS L1 artifact sha256 present: mediaGateway
+VERIFY_PASS L1 artifact sha256 present: mockAi
+VERIFY_PASS L1 configProfileId matches recomputed artifact pins
+VERIFY_PASS L1 unified-resource-pack.enabled=false pinned
+VERIFY_PASS L2 runExecutionId present
+VERIFY_PASS L2 sealedRestoreSetId present
+VERIFY_PASS L2 runExecutionId != sealedRestoreSetId (copy must not mutate seal)
+VERIFY_PASS L2 configProfileId matches L1 configProfileId
+VERIFY_PASS L2 profile present
+VERIFY_PASS L2 C-ALLOW is unconditionally refused in Wave 2 (APR-27)
+VERIFY_PASS L2 port is not a shared/server port: 38104
+VERIFY_PASS L2 port is not a shared/server port: 38105
+VERIFY_PASS L2 port is not a shared/server port: 38106
+VERIFY_PASS L2 port is not a shared/server port: 38107
+VERIFY_PASS L2 port is not a shared/server port: 38108
+VERIFY_PASS L2 dedicated loopback ports declared
+VERIFY_PASS L2 workDir isolated under b233b-live-<runId> (never a shared slot)
+VERIFY_PASS L3 evidence bound to runExecutionId
+VERIFY_PASS L3 original writes == 0 (originals/shared/prod untouched)
+VERIFY_PASS L3 disposable-copy Core control_contract updates counted separately
+VERIFY_PASS L3 all owned processes stopped
+VERIFY_PASS L3 resource pack not listening
+VERIFY_PASS L3 external egress connections == 0
+VERIFY_PASS L3 shared gateway 8787 accesses == 0
+VERIFY_PASS L3 real AI 28895 accesses == 0
+VERIFY_PASS L1-L3 no credential material (Bearer/Authorization/api-key shapes)
+VERIFY_PASS CORE excluded_by_policy = 10 fully separated
+VERIFY_PASS CORE run containing excluded methods is never labelled all-pass
+VERIFY_PASS CORE excluded method named: liveWorldFolderUsesModernLayoutWhenPresent
+VERIFY_PASS CORE excluded method named: writesClaimedAndNosaveEvidence
+VERIFY_PASS CORE excluded method named: UnifiedResourcePackHostTest
+VERIFY_RESULT verdict=PASS passes=38 failures=0
+
+=== proof summary (run-06) ===
+configProfileId=88bae580681482dbb53b06944d08871137eaff0aa48b22d28dedb3b47f303bf1 issuedRestoreGen=0 minValidRestoreAnchorSeq=0 issuedRestoreSetId=rset-deploy-s3-paper-26-2-87 passed=True result=PASS checks=21 evidenceSha256=11432bd4f44e045cdc9c699a330e9cfc26aff0caae40e3431c1a18b74248a97d
+=== probe-report.json (run-06) ===
+{"bukkitVersion":"26.2.build.87-stable","chunks":[{"cellCount":0,"chunkX":10,"chunkZ":10,"contentVersion":0,"intentId":"p1preflight-empty","kind":"empty","mirrorGen":1,"partCount":0,"probeCell":{"x":161,"y":64,"z":161},"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","totalBytes":0},{"cellCount":511,"chunkX":12,"chunkZ":12,"contentVersion":7,"intentId":"p1preflight-511","kind":"split511","mirrorGen":2,"partCount":3,"probeCell":{"x":193,"y":64,"z":193},"sha256":"e6aa330cde4d7b2b44df56c8dc709508f7768cf636f0a043ac09bf4a38aa1bfd","totalBytes":91980},{"cellCount":512,"chunkX":14,"chunkZ":14,"contentVersion":8,"intentId":"p1preflight-512","kind":"split512","mirrorGen":3,"partCount":3,"probeCell":{"x":225,"y":64,"z":225},"sha256":"46b1d3eeb4e5c27376a477a407227c87b2551caa21afe1027a8f1f30b1133315","totalBytes":92160},{"blocks":[{"expectedBlockData":"minecraft:stone","y":-64},{"expectedBlockData":"minecraft:stone","y":-17},{"expectedBlockData":"minecraft:stone","y":-16},{"expectedBlockData":"minecraft:stone","y":-1},{"expectedBlockData":"minecraft:stone","y":0},{"expectedBlockData":"minecraft:stone","y":319}],"cellCount":0,"chunkX":1,"chunkZ":1,"contentVersion":0,"intentId":"p1preflight-neg-y","kind":"negY","mirrorGen":4,"partCount":0,"probeCell":{"x":20,"y":64,"z":20},"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","totalBytes":0}],"completed":true,"dataVersion":4903,"errors":[],"onlineMode":false,"paperVersion":"26.2-87-a95ae8d (MC: 26.2)","regionFiles":[{"changed":false,"path":"C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261215-p1preflight-06\\P1-PREFLIGHT\\world\\dimensions\\minecraft\\overworld\\region\\r.-1.-1.mca","sha256AfterFirstSave":"c5aca88ce7e732710d39624481dee26231986fd6b640c2cf6bcdcb9f33ac01b0","sha256AfterSecondSave":"c5aca88ce7e732710d39624481dee26231986fd6b640c2cf6bcdcb9f33ac01b0"},{"changed":false,"path":"C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261215-p1preflight-06\\P1-PREFLIGHT\\world\\dimensions\\minecraft\\overworld\\region\\r.-1.0.mca","sha256AfterFirstSave":"e5e13fe36e347bfd27cdd34794690f75e28a1a86de9422546b27f2bd85f388f2","sha256AfterSecondSave":"e5e13fe36e347bfd27cdd34794690f75e28a1a86de9422546b27f2bd85f388f2"},{"changed":false,"path":"C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261215-p1preflight-06\\P1-PREFLIGHT\\world\\dimensions\\minecraft\\overworld\\region\\r.0.-1.mca","sha256AfterFirstSave":"60ce5ec2b572dbf9a809252d459ab092e23243b07403250a43356d9e1e3409b6","sha256AfterSecondSave":"60ce5ec2b572dbf9a809252d459ab092e23243b07403250a43356d9e1e3409b6"},{"changed":true,"path":"C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261215-p1preflight-06\\P1-PREFLIGHT\\world\\dimensions\\minecraft\\overworld\\region\\r.0.0.mca","sha256AfterFirstSave":"55d1471120d7009639d51553b8c432d82aa955a4c95a2f73d6506b59d15dd118","sha256AfterSecondSave":"caa342f232ba57cbf8230b861160afd88b575a28841cecef1b2011658e5dbaf7"}],"schema":"b233b-preflight-probe/v1","secondSaveMutation":{"material":"minecraft:dirt","x":21,"y":100,"z":21},"world":{"container":"C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261215-p1preflight-06\\P1-PREFLIGHT","folder":"C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261215-p1preflight-06\\P1-PREFLIGHT\\world\\dimensions\\minecraft\\overworld","key":"minecraft:overworld","maxHeight":320,"minHeight":-64,"name":"world","playersDataDir":"C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261215-p1preflight-06\\P1-PREFLIGHT\\world\\players\\data","playersDataDirExists":true,"root":"C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261215-p1preflight-06\\P1-PREFLIGHT\\world","uuid":"0db5d17a-948e-4b4a-978f-46835313ae5f"}}
+=== runtime observations key fields (run-06) ===
+externalEgressConnections=0 authlibLoopbackPinned=True allOwnedProcessesStopped=True portsFreed=True paperCleanStop=True resourcePackListening=False unifiedResourcePackConfigEnabled=False sharedGateway8787Accesses=0 realAi28895Accesses=0
+ports=paperGame=38104,worker=38105,gateway=38106,mockAi=38107,harnessBridge=38108
+=== 6-module test summary (final run) ===
+5 modules full: fugu-contracts=158/158 fugu-core-api=61/61 fugu-blockgen-worker=48/48 fugu-media-gateway=105/105 fugu-blocks=446/446 (failed=0 errors=0 skipped=0)
+fugu-core-plugin allowlist=123/123 (excluded_by_policy=10: PlayerdataPathsTest.liveWorldFolderUsesModernLayoutWhenPresent, PhaseAClaimOrchestrationEvidenceTest.writesClaimedAndNosaveEvidence, UnifiedResourcePackHostTest.* 8 methods) - not labelled all-pass
+FuguBlocks-0.1.0-BLOCKS.jar size=1059493 sha256=969ed783798e789970c5fa67b5471a2ab7df035d0259308ab60205671527cff6
+=== audit evidence files SHA-256 ===
+2026-12-15-B-233b-gradle-test.log 19568 1a979526a464bcb5293a243f5e2cf73d0dad8709f9fa3f73aa741453b55947c4
+2026-12-15-B-233b-p1-preflight-base-manifest.json 6611 3bc6b8027c402af9727306e6dfdb3f99d4d110cd104ae518399b6a654605e914
+2026-12-15-B-233b-p1-preflight-evidence-sha256-manifest.json 3118 d46c2d1837e8c493114b458733b4b8c4627d6e2567369929211783ec2bb9bfe5
+2026-12-15-B-233b-p1-preflight-external-verifier.log 2237 d34ff71852c09cdca709b67602e6074778f0b2873bd128c76e0714a4d406a358
+2026-12-15-B-233b-p1-preflight-probe-report.json 3825 497943491103b7bf5f85b90461c6ad3e4c44143d15f3b9d7cace080e3dc7f9c2
+2026-12-15-B-233b-p1-preflight-proof.json 15784 8b4b41328066532261892ba58236de190ea83b18c2f9fb6d84dc7689d9dea70c
+2026-12-15-B-233b-p1-preflight-run-evidence.json 18466 11432bd4f44e045cdc9c699a330e9cfc26aff0caae40e3431c1a18b74248a97d
+2026-12-15-B-233b-p1-preflight-run-init-manifest.json 834 3ae3b6243ce8ce93ee01cf0985431d8d2d14482e984f89f6681c4c149d89cd07
+2026-12-15-B-233b-p1-preflight-runtime-observations.json 5627 79d01a7cc21595bb34b866d7de652e59753a40fe1b43415fa3328a86f7a598df
+2026-12-15-B-233b-p1-preflight-supervisor.log 612 7e1fa8dabeb519d4be194f628c06e920edae019e54222bd42bb9db03a7f9355f
+2026-12-15-B-233b-p1-preflight-supervisor-report.json 536 dd098cd920809285cdae840a96b82ac7e10f7332c4e10e2ff00df88acee4f7a4
+2026-12-15-B-233b-p1-preflight-verification-report.json 15904 a6a7636403686f9c99adb5891c73be70cee1e6ccfd621f5961ee78c86478a2ba
+2026-12-15-B-233b-p1-preflight-verifier.log 3294 89845ab8c82942404c5fccd58f1454af3782b4e318f434d4159bd2b65e5ba3c1

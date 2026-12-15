@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.fugu.blocks.anchor.StartupClassifier;
 import dev.fugu.blocks.client.GatewayTextureClient;
 import dev.fugu.blocks.client.HttpTransportPort;
 import dev.fugu.blocks.client.WorkerLoopbackClient;
@@ -35,6 +36,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
+import java.util.zip.GZIPOutputStream;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -431,6 +433,37 @@ class Fix3PluginPortsTest {
         } finally {
             writer.shutdownNow();
         }
+    }
+
+    @Test
+    void inspectPlayerDataResolvesDimensionFolderToLevelRoot() throws Exception {
+        // Paper 26.2: World#getWorldFolder() is the dimension folder, but
+        // the .dat lives at <levelRoot>/players/data/<uuid>.dat.
+        String uuid = "123e4567-e89b-42d3-a456-426614174000";
+        Path levelRoot = tempDir.resolve("world");
+        Path dimFolder = levelRoot.resolve("dimensions").resolve("minecraft").resolve("overworld");
+        Files.createDirectories(dimFolder);
+        Path modernDir = levelRoot.resolve("players").resolve("data");
+        Files.createDirectories(modernDir);
+        ByteArrayOutputStream nbtBytes = new ByteArrayOutputStream();
+        try (java.io.DataOutputStream out = new java.io.DataOutputStream(nbtBytes)) {
+            out.writeByte(10);
+            out.writeUTF("");
+            out.writeByte(8);
+            out.writeUTF("UUID");
+            out.writeUTF(uuid);
+            out.writeByte(0);
+        }
+        try (GZIPOutputStream gz = new GZIPOutputStream(
+                Files.newOutputStream(modernDir.resolve(uuid + ".dat")))) {
+            gz.write(nbtBytes.toByteArray());
+        }
+
+        var inspected = FuguBlocksPlugin.inspectPlayerData(dimFolder, new PlayerDatFileProbe());
+        assertEquals(StartupClassifier.AreaAvailability.READABLE, inspected.availability());
+        assertTrue(inspected.anomalies().isEmpty(), inspected.anomalies().toString());
+        assertEquals(StartupClassifier.AreaAvailability.READABLE,
+                FuguBlocksPlugin.inspectPlayerDataLite(dimFolder).availability());
     }
 
     @Test

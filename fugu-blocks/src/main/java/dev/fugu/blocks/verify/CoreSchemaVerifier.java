@@ -21,9 +21,11 @@ import java.util.TreeSet;
 /**
  * Core schema verifier (B-233b design 1.2/6.2): checks the REAL Core schema
  * (migrations V1..V14, 31 tables) and the INIT_EMPTY layer-A/layer-B seed
- * template -- 7 seed tables carrying their regular initial rows and the
- * remaining 24 business tables at zero rows, with {@code fugu-blocks:*}
- * operations/postings at zero (layer B, checked separately from layer A).
+ * template -- 7 seed tables carrying their regular initial rows,
+ * {@code balance_projections} carrying exactly the two zero-balance system
+ * rows real {@code FuguCore.open()} seeds, and the remaining 23 business
+ * tables at zero rows, with {@code fugu-blocks:*} operations/postings at
+ * zero (layer B, checked separately from layer A).
  *
  * <p>Path-based entry points accept ONLY approved read-only routes:
  * a {@link SqliteReadOnlyOpener.QuiescenceProof} (immutable=1, clean quiescent
@@ -397,13 +399,14 @@ minecraft:yellow_shulker_box=2411.52;minecraft:yellow_stained_glass=1.50;minecra
                 "player_id", "period_id", "idempotency_key", "amount_minor",
                 "definition_id", "definition_version", "claimed_at_utc"));
         columns.put("login_reward_milestones", List.of(
-                "player_id", "period_id", "idempotency_key", "claimed_at_utc", "milestone_days"));
+                "player_id", "milestone_days", "period_id", "idempotency_key", "claimed_at_utc"));
         columns.put("online_bonus_state", List.of(
                 "player_id", "cumulative_online_ms", "pending_15", "pending_60"));
         columns.put("online_bonus_day", List.of("player_id", "period_id", "claimed_15", "claimed_60"));
-        columns.put("daily_shared_assignment", List.of("period_id", "objective_key", "target_n"));
+        columns.put("daily_shared_assignment", List.of(
+                "period_id", "objective_key", "target_n", "assigned_at_utc"));
         columns.put("daily_personal_assignment", List.of(
-                "period_id", "player_id", "slot_index", "objective_key", "target_n"));
+                "period_id", "player_id", "slot_index", "objective_key", "target_n", "assigned_at_utc"));
         columns.put("daily_progress", List.of(
                 "period_id", "player_id", "slot", "progress", "completed_at_utc"));
         columns.put("daily_claims", List.of(
@@ -498,8 +501,9 @@ minecraft:yellow_shulker_box=2411.52;minecraft:yellow_stained_glass=1.50;minecra
     // ------------------------------------------------------------ INIT_EMPTY
 
     /**
-     * Full INIT_EMPTY template check (layer A seeds + 24 zero business tables,
-     * layer B {@code fugu-blocks:*} zero). On an already-approved connection.
+     * Full INIT_EMPTY template check (layer A seeds + the two system
+     * {@code balance_projections} rows + 23 zero business tables, layer B
+     * {@code fugu-blocks:*} zero). On an already-approved connection.
      */
     public static VerificationResult verifyInitialEmpty(
             Connection connection, ExpectedControl expectedControl) {
@@ -602,9 +606,34 @@ minecraft:yellow_shulker_box=2411.52;minecraft:yellow_stained_glass=1.50;minecra
                     problems.add("accounts-template-mismatch:actual=" + accounts);
                 }
             }
+            // balance_projections: real FuguCore.open() seeds exactly the two
+            // system rows (paired 1:1 with the seed accounts) at balance 0 --
+            // any extra/missing row or non-zero balance fails.
+            if (countRows(connection, "balance_projections") != 2L) {
+                problems.add("balance_projections-count-not-2:"
+                        + countRows(connection, "balance_projections"));
+            } else {
+                Set<String> projections = new TreeSet<>();
+                try (Statement st = connection.createStatement();
+                        ResultSet rs = st.executeQuery(
+                                "SELECT account_id, currency_id, balance_minor FROM balance_projections")) {
+                    while (rs.next()) {
+                        projections.add(rs.getString(1) + "|" + rs.getString(2) + "|"
+                                + rs.getLong(3));
+                    }
+                }
+                Set<String> expectedProjections = Set.of(
+                        "system:source|fugu_coin|0",
+                        "system:sink|fugu_coin|0");
+                if (!projections.equals(expectedProjections)) {
+                    problems.add("balance_projections-template-mismatch:actual=" + projections);
+                }
+            }
             // server_day_state: exactly one row and it must be the V8 seed row
-            // id=1 with cumulative_uptime_ms=0, current_day=1 (P2-16) -- a
-            // count-only check would accept a row under any other id.
+            // id=1 with current_day=1 (P2-16) -- a count-only check would
+            // accept a row under any other id. cumulative_uptime_ms may
+            // advance past 0 during normal run / stop flush, but never
+            // negative.
             if (countRows(connection, "server_day_state") != 1L) {
                 problems.add("server_day_state-count-not-1");
             } else {
@@ -613,7 +642,7 @@ minecraft:yellow_shulker_box=2411.52;minecraft:yellow_stained_glass=1.50;minecra
                                 "SELECT cumulative_uptime_ms, current_day FROM server_day_state WHERE id = 1")) {
                     if (!rs.next()) {
                         problems.add("server_day_state-missing-id-1");
-                    } else if (rs.getLong(1) != 0L || rs.getLong(2) != 1L) {
+                    } else if (rs.getLong(1) < 0L || rs.getLong(2) != 1L) {
                         problems.add("server_day_state-template-mismatch:cumulative_uptime_ms="
                                 + rs.getLong(1) + ",current_day=" + rs.getLong(2));
                     }
@@ -687,9 +716,11 @@ minecraft:yellow_shulker_box=2411.52;minecraft:yellow_stained_glass=1.50;minecra
                             + ",priceMismatch=" + priceMismatch.size() + sampleOf(priceMismatch));
                 }
             }
-            // Remaining 24 business tables must be empty (layer A).
+            // Remaining 23 business tables must be empty (layer A).
+            // balance_projections is checked separately above (exactly the
+            // two seeded system rows) and excluded from this zero-row loop.
             for (String table : CORE_TABLES) {
-                if (SEED_TABLES.contains(table)) {
+                if (SEED_TABLES.contains(table) || "balance_projections".equals(table)) {
                     continue;
                 }
                 long rows = counts.getOrDefault(table, -1L);

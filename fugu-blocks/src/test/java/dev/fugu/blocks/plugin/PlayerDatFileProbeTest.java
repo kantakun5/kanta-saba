@@ -104,6 +104,14 @@ class PlayerDatFileProbeTest {
         return file;
     }
 
+    private Path writeGzippedTo(Path file, byte[] decompressed) throws Exception {
+        Files.createDirectories(file.getParent());
+        try (var gz = new GZIPOutputStream(Files.newOutputStream(file))) {
+            gz.write(decompressed);
+        }
+        return file;
+    }
+
     private Path writeDat(Path world, UUID owner, String extraText) throws Exception {
         byte[] uuidTag = tagString("UUID", (owner == null ? ACTOR : owner).toString());
         byte[] root = extraText == null
@@ -128,6 +136,48 @@ class PlayerDatFileProbeTest {
         assertEquals(PlayerDatProbeState.READABLE_CLEAN_NO_CUSTOM_MARKERS, probe.state());
         assertTrue(probe.ownerMatched());
         assertNull(probe.assetGenMarker());
+    }
+
+    @Test
+    void dimensionFolderResolvesModernPlayersDataAtLevelRoot() throws Exception {
+        // Paper 26.2: probe receives <level>/dimensions/minecraft/overworld
+        // but the .dat lives at <level>/players/data/<uuid>.dat.
+        Path levelRoot = tempDir.resolve("world");
+        Path dimFolder = levelRoot.resolve("dimensions").resolve("minecraft").resolve("overworld");
+        Files.createDirectories(dimFolder);
+        Path modernFile = levelRoot.resolve("players").resolve("data").resolve(UUID_TEXT + ".dat");
+        byte[] root = rootCompound(
+                tagString("UUID", UUID_TEXT),
+                tagString("CustomText", "vanilla player data"));
+        writeGzippedTo(modernFile, root);
+
+        assertEquals(levelRoot, PlayerDatFileProbe.resolveLevelRoot(dimFolder));
+        assertEquals(modernFile, PlayerDatFileProbe.candidatePaths(dimFolder, UUID_TEXT).get(0));
+        var probe = new PlayerDatFileProbe().probe(dimFolder, UUID_TEXT);
+        assertEquals(PlayerDatProbeState.READABLE_CLEAN_NO_CUSTOM_MARKERS, probe.state());
+        assertTrue(probe.ownerMatched());
+        assertEquals(modernFile, probe.file());
+    }
+
+    @Test
+    void dimensionFolderResolvesLegacyPlayerdataAtLevelRoot() throws Exception {
+        Path levelRoot = tempDir.resolve("world");
+        Path dimFolder = levelRoot.resolve("dimensions").resolve("minecraft").resolve("overworld");
+        Files.createDirectories(dimFolder);
+        writeDat(levelRoot, ACTOR, "vanilla player data");
+
+        assertEquals(levelRoot, PlayerDatFileProbe.resolveLevelRoot(dimFolder));
+        var probe = new PlayerDatFileProbe().probe(dimFolder, UUID_TEXT);
+        assertEquals(PlayerDatProbeState.READABLE_CLEAN_NO_CUSTOM_MARKERS, probe.state());
+        assertTrue(probe.ownerMatched());
+        assertEquals(levelRoot.resolve("playerdata").resolve(UUID_TEXT + ".dat"), probe.file());
+    }
+
+    @Test
+    void levelRootPassesThroughResolveLevelRootUnchanged() {
+        assertEquals(tempDir, PlayerDatFileProbe.resolveLevelRoot(tempDir));
+        Path notDimension = tempDir.resolve("world").resolve("region");
+        assertEquals(notDimension, PlayerDatFileProbe.resolveLevelRoot(notDimension));
     }
 
     @Test

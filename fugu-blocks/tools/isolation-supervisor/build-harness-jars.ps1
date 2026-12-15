@@ -3,12 +3,15 @@
 .SYNOPSIS
   B-233b Lane V standalone harness builder (no Gradle, no production JAR touch).
 .DESCRIPTION
-  Builds two isolated artifacts into %LOCALAPPDATA%\Temp\opencode\b233b-harness-build\ :
+  Builds three isolated artifacts into %LOCALAPPDATA%\Temp\opencode\b233b-harness-build\ :
     * FuguBlocks-test-harness.jar  - MockBlockGenAiServer + BlocksWireTestHarness
       + ExternalEvidenceVerifier (compiled against fugu-contracts sources or a
       prebuilt contracts jar; compiled with plain javac, never via gradlew).
     * VaultApiOnlyStub.jar         - Vault API classes + inert stub plugin
       (N-INNER-02b fixture; registers no Economy provider).
+    * FuguBlocks-preflight-probe.jar - P1-PREFLIGHT live Paper measurement probe
+      (FuguBlocksPreflightProbe plugin; compiled against paper-api + Kyori +
+      JetBrains annotations from the Gradle cache, never via gradlew).
   The production FuguBlocks-0.1.0-BLOCKS.jar is never read as an output and
   never modified; output filenames deliberately differ from it, and any output
   path inside the repository or distribution/ is refused.
@@ -143,10 +146,81 @@ if (Test-Path -LiteralPath $VaultJar) { Remove-Item -LiteralPath $VaultJar -Forc
 if ($LASTEXITCODE -ne 0) { Fail 'vault stub jar packaging failed' }
 Write-Host "BUILD vault stub jar: $VaultJar sha256=$(Get-Sha256 $VaultJar)"
 
+# --- FuguBlocks-preflight-probe.jar ----------------------------------------------
+$ProbeSrc = Join-Path $RepoRoot 'fugu-blocks\src\harness\preflight-probe'
+$ProbeClasses = Join-Path $WorkRoot 'probe-classes'
+New-Item -ItemType Directory -Force -Path $ProbeClasses | Out-Null
+$probeSources = Get-ChildItem -LiteralPath $ProbeSrc -Recurse -Filter '*.java' -ErrorAction SilentlyContinue | ForEach-Object FullName
+if (-not $probeSources) { Fail "no preflight-probe sources under $ProbeSrc" }
+$probePluginYml = Join-Path $ProbeSrc 'plugin.yml'
+if (-not (Test-Path -LiteralPath $probePluginYml)) { Fail "preflight-probe plugin.yml not found: $probePluginYml" }
+$gradleHomeForProbe = $env:GRADLE_USER_HOME
+if ([string]::IsNullOrWhiteSpace($gradleHomeForProbe)) { $gradleHomeForProbe = 'C:\gradle-home-fugu' }
+$ProbePaperJar = $null
+if (-not [string]::IsNullOrWhiteSpace($PaperApiJar) -and (Test-Path -LiteralPath $PaperApiJar)) {
+    $ProbePaperJar = [System.IO.Path]::GetFullPath($PaperApiJar)
+} elseif (Test-Path -LiteralPath $gradleHomeForProbe) {
+    $exact = Get-ChildItem -LiteralPath $gradleHomeForProbe -Recurse -Filter 'paper-api-26.2.build.87-stable.jar' -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -notmatch 'sources|javadoc|shaded' } | Select-Object -First 1
+    if ($exact) {
+        $ProbePaperJar = $exact.FullName
+    } else {
+        $fallback = Get-ChildItem -LiteralPath $gradleHomeForProbe -Recurse -Filter 'paper-api-*.jar' -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -notmatch 'sources|javadoc|shaded' } | Select-Object -First 1
+        if ($fallback) { $ProbePaperJar = $fallback.FullName }
+    }
+}
+if ([string]::IsNullOrWhiteSpace($ProbePaperJar)) {
+    Fail 'paper-api-26.2.build.87-stable.jar not found in Gradle cache (set -PaperApiJar or GRADLE_USER_HOME); refusing to fake the probe plugin classes'
+}
+$probeKyoriRoot = Join-Path $gradleHomeForProbe 'caches\modules-2\files-2.1\net.kyori'
+$probeKyoriJars = @()
+if (Test-Path -LiteralPath $probeKyoriRoot) {
+    $probeKyoriJars = @(Get-ChildItem -LiteralPath $probeKyoriRoot -Recurse -Filter '*.jar' -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -notmatch 'sources|javadoc' } | ForEach-Object FullName)
+}
+if (-not $probeKyoriJars) {
+    Fail "Kyori jars not found under $probeKyoriRoot (GRADLE_USER_HOME cache required for the probe compile classpath)"
+}
+$probeAnnotationsJar = $null
+if (Test-Path -LiteralPath $gradleHomeForProbe) {
+    $annotationsFound = Get-ChildItem -LiteralPath $gradleHomeForProbe -Recurse -Filter 'annotations-*.jar' -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -match '\\org\.jetbrains\\' -and $_.Name -notmatch 'sources|javadoc' } |
+        Sort-Object -Property Name -Descending | Select-Object -First 1
+    if ($annotationsFound) { $probeAnnotationsJar = $annotationsFound.FullName }
+}
+if ([string]::IsNullOrWhiteSpace($probeAnnotationsJar)) {
+    Fail 'org.jetbrains annotations jar not found in Gradle cache; refusing to fake the probe plugin classes'
+}
+# Material.class (26.2) references Guava Multimap in its signatures, so plain
+# javac against paper-api+Kyori+annotations alone fails to read Material;
+# Guava is a paper-api transitive provided by the Paper runtime at runtime,
+# so it is added compile-only here (never bundled into the probe JAR).
+$probeGuavaJar = $null
+if (Test-Path -LiteralPath $gradleHomeForProbe) {
+    $guavaFound = Get-ChildItem -LiteralPath $gradleHomeForProbe -Recurse -Filter 'guava-*.jar' -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -notmatch 'sources|javadoc|android' } |
+        Sort-Object -Property Name -Descending | Select-Object -First 1
+    if ($guavaFound) { $probeGuavaJar = $guavaFound.FullName }
+}
+if ([string]::IsNullOrWhiteSpace($probeGuavaJar)) {
+    Fail 'Guava jar not found in Gradle cache (required to read Material signatures); refusing to fake the probe plugin classes'
+}
+$ProbeCp = (@($ProbePaperJar) + $probeKyoriJars + @($probeAnnotationsJar, $probeGuavaJar)) -join ';'
+Write-Host "BUILD probe classpath paper=$ProbePaperJar annotations=$probeAnnotationsJar guava=$probeGuavaJar kyoriCount=$($probeKyoriJars.Count)"
+$ProbeJar = Join-Path $ResolvedOut 'FuguBlocks-preflight-probe.jar'
+$probeJavacArgs = @('-encoding', 'UTF-8', '-cp', $ProbeCp, '-d', $ProbeClasses) + @($probeSources)
+Invoke-Native $Javac $probeJavacArgs 'preflight-probe javac'
+Copy-Item -LiteralPath $probePluginYml -Destination (Join-Path $ProbeClasses 'plugin.yml') -Force
+if (Test-Path -LiteralPath $ProbeJar) { Remove-Item -LiteralPath $ProbeJar -Force }
+& $Jar 'cf' $ProbeJar '-C' $ProbeClasses '.'
+if ($LASTEXITCODE -ne 0) { Fail 'preflight probe jar packaging failed' }
+Write-Host "BUILD probe jar: $ProbeJar sha256=$(Get-Sha256 $ProbeJar)"
+
 # --- Guard: production artifact untouched ---------------------------------------
 $prodName = 'FuguBlocks-0.1.0-BLOCKS.jar'
-if ((Split-Path $HarnessJar -Leaf) -eq $prodName -or (Split-Path $VaultJar -Leaf) -eq $prodName) {
+if ((Split-Path $HarnessJar -Leaf) -eq $prodName -or (Split-Path $VaultJar -Leaf) -eq $prodName -or (Split-Path $ProbeJar -Leaf) -eq $prodName) {
     Fail 'output filename collides with the production JAR name'
 }
-Write-Host 'BUILD_OK production FuguBlocks-0.1.0-BLOCKS.jar was not modified (outputs are FuguBlocks-test-harness.jar / VaultApiOnlyStub.jar only)'
-Write-Host "BUILD_OK outDir=$ResolvedOut harnessSha256=$(Get-Sha256 $HarnessJar) vaultStubSha256=$(Get-Sha256 $VaultJar)"
+Write-Host 'BUILD_OK production FuguBlocks-0.1.0-BLOCKS.jar was not modified (outputs are FuguBlocks-test-harness.jar / VaultApiOnlyStub.jar / FuguBlocks-preflight-probe.jar only)'
+Write-Host "BUILD_OK outDir=$ResolvedOut harnessSha256=$(Get-Sha256 $HarnessJar) vaultStubSha256=$(Get-Sha256 $VaultJar) probeSha256=$(Get-Sha256 $ProbeJar)"

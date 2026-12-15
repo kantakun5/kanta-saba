@@ -1,0 +1,5 @@
+name: FuguBlocksPreflightProbe
+version: "0.1.0-PREFLIGHT"
+main: dev.fugu.blocks.harness.preflight.PreflightProbePlugin
+api-version: '26.2'
+description: "B-233b P1-PREFLIGHT live Paper measurement probe (empty world only; never for production)."

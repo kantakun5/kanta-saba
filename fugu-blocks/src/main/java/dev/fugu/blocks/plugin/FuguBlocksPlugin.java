@@ -1655,11 +1655,15 @@ public final class FuguBlocksPlugin extends JavaPlugin implements PluginMessageL
         if (worldFolder == null) {
             return null;
         }
-        Path modern = worldFolder.resolve("players").resolve("data");
+        // Paper 26.2 world folders are dimension folders; player data lives
+        // under the level root (see PlayerDatFileProbe.resolveLevelRoot).
+        // The .mca world-folder resolution (worldFoldersByUuid) is unchanged.
+        Path levelRoot = PlayerDatFileProbe.resolveLevelRoot(worldFolder);
+        Path modern = levelRoot.resolve("players").resolve("data");
         if (Files.isDirectory(modern, LinkOption.NOFOLLOW_LINKS)) {
             return modern;
         }
-        Path legacy = worldFolder.resolve("playerdata");
+        Path legacy = levelRoot.resolve("playerdata");
         return Files.isDirectory(legacy, LinkOption.NOFOLLOW_LINKS) ? legacy : null;
     }
 
