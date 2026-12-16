@@ -26,7 +26,7 @@ Fugu Platform（Paper 26.2 + Fabric 26.2 `FuguCompanion` 必須環境 `B-200`）
 - **導線再編 4 ウェーブ（`B-236`〜`B-239`）との完全整合**:
   - `B-236`（`/menu` 9 カテゴリ＆キー再編）に合わせ、`/menu` の `social` カテゴリへ `FuguTv`（`/tv`）を動的プラグインフィルタ付きで登録し、シアター拡大ホットキー `V` は **「非戦闘モードかつ 3D テレビ注視中のみ発火」**（戦闘中のウルト `V` キーと完全非競合）とする。
   - `B-237`（`← メニュー` 帰還標準化）に合わせ、`FireTvHomeScreen` 左上へ `/menu`（`H` キー案内整合）へのワンクリック帰還ボタンを備える。
-  - `B-238`（4 商人への 3D 設備集約＆初期街対面アンロック）に合わせ、3 サイズの 3D テレビ家具を **建築士 トビ（`blocks`）** のカタログへ `TraderEquipmentProvider`（`SoftDep` 疎結合）で提供し、`/tv` からの直接購入時も `TraderStateService#isUnlocked("blocks")` 検査と連動させる（`B-238` 未導入時は単体購入へ安全フォールバック）。
+  - `B-238`（4 商人への 3D 設備集約＆初期街対面アンロック）に合わせ、3 サイズの 3D テレビ家具を **建築士 トビ（`blocks`）** のカタログへ `TraderEquipmentProvider`（`SoftDep` 疎結合）で提供し、`/tv` からの直接購入時も `TraderStateService#isUnlocked("blocks")` 検査と連動させる（**2026-12-14 Wave 2A 先行例外承認〔承認①＋②〕**: Wave 2A `B-234b` では一般販売・外部取得・公開履歴・`/menu` 公開・`FTC1` 購入配線・管理者発行・管理者無返却削除・自動返金・中断後郵便自動再送をすべて物理封止 OFF とし、単体購入フォールバックは採用しない。建築士トビ棚統合・`B-238` 共通購入応答契約確定・一般販売は Wave 2B `B-234b-2` 以降の独立ゲートへ分離する）。
 - **既存レーンとの排他調整**: `B-222` 監査是正ロードマップ（特に `B-231` Companion Client/Fabric）や `B-233`（AI カスタムブロック）・`B-236`〜`B-239` と `fugu-companion-*` / `fugu-command-hub` を触るタイミングが重なる場合は、`fugu-coord.ps1 status` でレーン排他を確認しながらサブバッチ（`B-234a`〜`B-234d`）を進行する。
 
 ---
@@ -140,7 +140,7 @@ Fugu Platform（Paper 26.2 + Fabric 26.2 `FuguCompanion` 必須環境 `B-200`）
 |---|---|---|---|
 | **B-234a（Wave 1: 純 Java コア契約・3D 家具素材・制御動画フィクスチャ）** | Lane A1 | `fugu-tv-core`（新設）, `settings.gradle.kts`（B-233a と統合直列化） | URL 構造化（パース直後 `UNVERIFIED`/`UNKNOWN`）・注入 DNS/SSRF 検査（`src/test` ループバック隔離）、5 フレーム契約（`FTV1`/`FTQ1`/`FTH1`/`FTK1`/`FTC1`・秘密非保持）、`B-238` 見積・注文照合フィクスチャ、`TvSyncClock`（単調 `stateRevision`・確認済みライフサイクル遷移）、ニコニコ `nvComment` 弾幕パーサー＆12 レーン、補助ツール台帳＆固定引数、C 建て定価＆`currencyScale` 厳密換算、共有幾何適合試験（※個人認証/OAuth PKCE は Wave 1 非対象） |
 | 同 Wave 1 並列 | Lane A2 | `distribution`（新規ファイルのみ・共有 `build-unified-resourcepack.ps1` 非改変） | 独立共有幾何契約 JSON（A2 唯一編集）・3 サイズ 12 モデル（`4×3` 2×2＝4 分割）・4 テクスチャ決定論生成＆3D プレビュー、`build-tv-resourcepack.ps1` による使い捨て 2 ツリー隔離統合検証（`fugu-gacha`/`fugu-lounge`/`fugu-potions`）、`generate-tv-test-fixture.ps1` によるオフライン制御動画＆共通 PTS 全数デコード実測 |
-| **B-234b（Wave 2: `fugu-tv` サーバープラグイン・SQLite・権限＆キュー・100% SINK）** | Lane B1 | `fugu-tv`（新設）, `fugu-command-hub`, `distribution/scripts/stage-prod-26.2.ps1` | SQLite WAL `tv.db`（設置台帳・共有キュー・公開視聴履歴・100% SINK 購入 `COMMIT_UNKNOWN` 冪等保護）、3 サイズ設置/マルチブロック保護/`Shift+左クリック` ゼロロスト回収（上限 3 台・制限ワールド遮断）、建築士トビ（`blocks`）`TraderEquipmentProvider` ＆アンロック連動（`B-238` SoftDep）、再生同期ステートマシン＆3 権限モード（`EVERYONE`/`QUEUE_ONLY`/`OWNER_ONLY`）、`SafeEgressProxy` 経由のログイン不要検索＆ニコニコランキングキャッシュ、`/tv` コマンド、`/menu`（`social`）導線＆定数プール隔離 `TvHubPanelProvider` |
+| **B-234b（Wave 2A 先行中核基盤 / Wave 2B `B-234b-2` 分離）** | Lane B1〜B3 | Wave 2A: `fugu-tv-core`, `fugu-tv`（新設）, `settings.gradle.kts`, ゲート 2 専用ハーネス新規 3 ファイル（Wave 2B: `fugu-command-hub`, トビ棚統合等） | **2026-12-14 Wave 2A 先行例外承認（承認①＋②）**: Wave 2A (`B-234b`) は一般販売・外部取得・公開履歴・`/menu` 公開・`FTC1` 購入配線・管理者発行・管理者無返却削除・自動返金・中断後郵便自動再送を物理封止 OFF とした中核基盤（SQLite WAL・3 サイズ設置/保護/ゼロロスト回収・上限 3 台・再生同期/権限 3 モード・隔離検証 JAR 購入検証）のみ先行。建築士トビ棚統合・`/menu` 公開・公開履歴・外部検索・`B-238` 配送不成立時の単一返金/郵便再送の実運用/実測・一般販売は Wave 2B (`B-234b-2`) 以降の独立ゲートへ分離 |
 | **B-234c（Wave 3: クライアント動画デコーダ・3D テレビ描画・弾幕・Jukebox ミュート）** | Lane C1 | `fugu-companion-client`, `fugu-companion-fabric` | `TvBinaryBootstrap`（`%LOCALAPPDATA%\fugu-companion\bin\` への SHA-256 検証付き `yt-dlp`/`ffmpeg` 自動配置・UAC ゼロ）、`TvMediaPlayer`（raw RGBA フレーム→`DynamicTexture` ＆ PCM→OpenAL 3D/2D 空間音声＋プロセスツリー完全終了保証・最大 1〜2 台同時デコード制御）、`TvWorldScreenRenderer`（3D スクリーン面描画＋ニコニコ弾幕オーバーレイ）、シアター拡大固定視点（`V` キー）、Watch Along 同期、`JukeboxAudioEngine` 自動ミュート連動 |
 | **B-234d（Wave 4: Fire TV 風ホーム UI・YouTube/ニコニコ個人アカウント連携・総合実機検証）** | Lane D1 | `fugu-companion-client`, `fugu-companion-fabric` | `FireTvHomeScreen`（黒鉄ベゼル＋Fire TV 風ダークシネマ UI・ヒーロー枠・横スクロール棚・リモコン＆共有キュー操作・弾幕/画質/同時デコード設定）、YouTube OAuth PKCE 連携棚（登録新着・マイ再生リスト・高評価）、ニコニコ DPAPI/AES-GCM 暗号化ローカルフル連携棚（非公開マイリスト・フォロー新着・履歴・認証ストリーム再生）、`TvUiBotScenario`（`src/clientBot`）＆フル実機検証 |
 
@@ -160,7 +160,7 @@ Fugu Platform（Paper 26.2 + Fabric 26.2 `FuguCompanion` 必須環境 `B-200`）
 2. **独立 Read-Only コードパトロール合格**:
    - Server 班・Client/Security 班の独立パトロール（`docs/audits/YYYY-MM-DD-B-234-patrol.md`）にて **`P0=0 / P1=0`**（トークン/Cookie のサーバー送信ゼロ・ログ露出ゼロ、VRAM `DynamicTexture` / OpenAL バッファ / サブプロセスリークゼロ、コマンドインジェクションゼロ）。
 3. **隔離検証スロット（`slot-2` / `slot-3`）2-Bot ライブテスト 2 回連続 PASS**:
-   - `fugu-coord.ps1` 予約キュー経由で `live-test.ps1 -Scenario b234-fugu-tv` を **2 回連続 PASS**（3 サイズ購入 `-5,000C`/`-15,000C`/`-30,000C` 100% SINK 確認 → 4 台目上限拒否 → `QUEUE_ONLY` で他プレイヤーのキュー追加成功＆不正スキップ拒否 → 2 人同期タイムスタンプ進行＆途中合流シーク一致 → `Shift+左クリック` ゼロロスト回収、`fuguVia=0`）。
+   - `fugu-coord.ps1` 予約キュー経由で `live-test.ps1 -Scenario b234-fugu-tv` を **2 回連続 PASS**（3 サイズ購入 `-5,000C`/`-15,000C`/`-30,000C` 100% SINK 確認 → 4 台目上限拒否 → `QUEUE_ONLY` で他プレイヤーのキュー追加成功＆不正スキップ拒否 → 2 人同期タイムスタンプ進行＆途中合流シーク一致 → `Shift+左クリック` ゼロロスト回収、`fuguVia=0`）。※Wave 2A (`B-234b`) では一般販売・実クライアント項目を Wave 2B (`B-234b-2`) 以降へ分離し、隔離検証 JAR＋専用自己完結ハーネス（承認③＋④a＋④b 後）で中核基盤を検証する。
 4. **実クライアント OpenGL 視覚検証 2 回連続 PASS ＆ 独立 Visual QA**:
    - `real-client-test.ps1 -Scenario fugu-tv-ui -RequireCompanion` を **2 回連続 PASS**（`fuguErrors=0`）し、`docs/audits/YYYY-MM-DD-B-234-evidence-shots/` に以下のスクリーンショット証跡を保存：
      1. ワールド内に設置された 3 サイズ（`1×1` / `3×2` / `4×3`）の 3D テレビ家具外観（紫黒欠損ゼロ・Z-fighting ゼロ）

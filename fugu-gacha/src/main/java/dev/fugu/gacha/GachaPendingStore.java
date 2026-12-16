@@ -79,6 +79,10 @@ public final class GachaPendingStore {
     }
 
     public synchronized void save() {
+        if (file.getParentFile() != null
+                && new File(file.getParentFile(), "gacha-ledger.db").isFile()) {
+            return; // migrated to ledger entitlements; do not recreate legacy YAML
+        }
         try {
             yaml.save(file);
         } catch (IOException ex) {

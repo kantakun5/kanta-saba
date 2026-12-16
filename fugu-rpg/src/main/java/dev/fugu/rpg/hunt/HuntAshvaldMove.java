@@ -14,7 +14,11 @@ public enum HuntAshvaldMove {
     FEINT_COUNTER(1, 2, 54L, AshvaldCompanionBridge.MOTION_FEINT_COUNTER),
     DELAYED_ASH_PILLARS(1, 2, 68L, AshvaldCompanionBridge.MOTION_DELAYED_ASH_PILLARS),
     SKY_METEOR_SLAM(2, 3, 66L, AshvaldCompanionBridge.MOTION_SKY_METEOR_SLAM),
-    MOLTEN_JUDGMENT(2, 3, 96L, AshvaldCompanionBridge.MOTION_MOLTEN_JUDGMENT);
+    MOLTEN_JUDGMENT(2, 3, 96L, AshvaldCompanionBridge.MOTION_MOLTEN_JUDGMENT),
+    ASH_VERTICAL_CLEAVE(1, 2, 56L, AshvaldCompanionBridge.MOTION_ASH_VERTICAL_CLEAVE),
+    STOMP_THRUST(1, 2, 60L, AshvaldCompanionBridge.MOTION_STOMP_THRUST),
+    INFERNO_WHIRLWIND(2, 2, 74L, AshvaldCompanionBridge.MOTION_INFERNO_WHIRLWIND),
+    CROSS_REND(2, 2, 78L, AshvaldCompanionBridge.MOTION_CROSS_REND);
 
     public static final double PHASE2_THRESHOLD = 0.55d;
 

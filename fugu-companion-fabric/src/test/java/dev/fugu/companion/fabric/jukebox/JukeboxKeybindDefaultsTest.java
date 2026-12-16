@@ -13,8 +13,9 @@ import org.lwjgl.glfw.GLFW;
 
 class JukeboxKeybindDefaultsTest {
     @Test
-    void playPauseDefaultKeyUsesMAndJukeboxKeybindsAreDistinctFromBaseCompanionKeys() {
-        assertEquals(GLFW.GLFW_KEY_M, JukeboxClientMod.DEFAULT_PLAY_PAUSE_KEY);
+    void playPauseDefaultKeyUsesPeriodAndJukeboxKeybindsAreDistinctFromBaseCompanionKeys() {
+        assertEquals(GLFW.GLFW_KEY_PERIOD, JukeboxClientMod.DEFAULT_PLAY_PAUSE_KEY);
+        assertEquals(GLFW.GLFW_KEY_COMMA, JukeboxClientMod.DEFAULT_OPEN_UI_KEY);
         assertNotEquals(GLFW.GLFW_KEY_P, JukeboxClientMod.DEFAULT_PLAY_PAUSE_KEY);
         assertNotEquals(GLFW.GLFW_KEY_O, JukeboxClientMod.DEFAULT_PLAY_PAUSE_KEY);
 
@@ -22,7 +23,8 @@ class JukeboxKeybindDefaultsTest {
                 List.of(
                         GLFW.GLFW_KEY_U,
                         GLFW.GLFW_KEY_J,
-                        GLFW.GLFW_KEY_R,
+                        GLFW.GLFW_KEY_SEMICOLON,
+                        GLFW.GLFW_KEY_APOSTROPHE,
                         GLFW.GLFW_KEY_H,
                         JukeboxClientMod.DEFAULT_OPEN_UI_KEY,
                         JukeboxClientMod.DEFAULT_PREV_KEY,

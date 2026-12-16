@@ -48,7 +48,7 @@ public final class GachaTicketUpgrade {
         GachaTicketItems.Rarity found = null;
         int count = 0;
         for (ItemStack stack : matrix) {
-            if (stack == null || stack.getType().isAir() || stack.getAmount() < 1) {
+            if (stack == null || GachaTicketPdc.isAirType(stack.getType()) || stack.getAmount() < 1) {
                 continue;
             }
             count++;
@@ -104,7 +104,7 @@ public final class GachaTicketUpgrade {
         GachaTicketItems.Rarity found = null;
         for (int i = 0; i < INPUT_COUNT; i++) {
             ItemStack stack = matrix[i];
-            if (stack == null || stack.getType().isAir() || stack.getAmount() < 1) {
+            if (stack == null || GachaTicketPdc.isAirType(stack.getType()) || stack.getAmount() < 1) {
                 return Optional.empty();
             }
             Optional<GachaTicketItems.Rarity> rarity =

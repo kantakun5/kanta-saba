@@ -3,8 +3,8 @@ package dev.fugu.enchant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.function.DoubleSupplier;
 import org.bukkit.enchantments.Enchantment;
+import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -15,6 +15,11 @@ import org.bukkit.inventory.ItemStack;
 /**
  * Looting from main × off on mob deaths only. Player inventory must never be multiplied — vanilla
  * Looting does not apply to PvP either.
+ *
+ * <p>B-248 / B222-D014: extras are generated independently by {@link LootingNativeLootPolicy}
+ * (six design conditions, closed native-material table). {@code event.getDrops()} is never read
+ * as a copy source, cleared, or rebuilt — vanilla drops/XP stay untouched, and loot the mob
+ * picked up from the ground can never be duplicated.
  */
 public final class LootingEnchantListener implements Listener {
     private final EnchantBridgeConfig config;
@@ -28,7 +33,7 @@ public final class LootingEnchantListener implements Listener {
         if (!config.enabled()) {
             return;
         }
-        // Never multiply a player's inventory / death drops.
+        // Never multiply a player's inventory / death drops (killer pre-gate kept).
         if (event.getEntity() instanceof Player) {
             return;
         }
@@ -55,64 +60,31 @@ public final class LootingEnchantListener implements Listener {
         }
 
         int rolls = config.lootingRolls(bridgePower);
-        event.setDroppedExp(event.getDroppedExp() + rolls);
-
-        List<ItemStack> drops = event.getDrops();
-        if (drops.isEmpty()) {
+        if (rolls <= 0) {
             return;
         }
-        DoubleSupplier rng = () -> ThreadLocalRandom.current().nextDouble();
-        List<ItemStack> preserved = new ArrayList<>();
-        List<DropGroup> groups = new ArrayList<>();
-        for (ItemStack drop : drops) {
-            if (!lootingMultipliable(drop)) {
-                if (drop != null && !drop.getType().isAir()) {
-                    preserved.add(drop);
-                }
-                continue;
-            }
-            if (drop.getAmount() <= 0) {
-                continue;
-            }
-            DropGroup existing = null;
-            for (DropGroup group : groups) {
-                if (group.template.isSimilar(drop)) {
-                    existing = group;
-                    break;
-                }
-            }
-            if (existing == null) {
-                ItemStack template = drop.clone();
-                template.setAmount(1);
-                groups.add(new DropGroup(template, drop.getAmount()));
-            } else {
-                existing.amount += drop.getAmount();
-            }
-        }
-        if (groups.isEmpty()) {
+        LivingEntity entity = event.getEntity();
+        LootingNativeLootPolicy.Snapshot snapshot = LootingNativeLootPolicy.fromEntity(entity);
+        LootingNativeLootPolicy.Result result =
+                LootingNativeLootPolicy.resolve(
+                        snapshot,
+                        config.lootingAllowedWorlds(),
+                        rolls,
+                        () -> ThreadLocalRandom.current().nextDouble());
+        if (result.items().isEmpty() && result.addedXp() <= 0) {
+            // Any of the six conditions failed: vanilla drops and XP are preserved as-is.
             return;
         }
-        drops.clear();
-        drops.addAll(preserved);
-        for (DropGroup group : groups) {
-            int extras = rollExtras(rolls, rng);
-            long total = group.amount + (long) extras;
-            for (int chunk : packStackAmounts(total, group.template.getMaxStackSize())) {
-                ItemStack stack = group.template.clone();
-                stack.setAmount(chunk);
-                drops.add(stack);
+        // Append only: existing (vanilla) drops are never cloned, removed, or multiplied.
+        List<ItemStack> generated = new ArrayList<>();
+        for (LootingNativeLootPolicy.DropAmount drop : result.items()) {
+            int maxStack = Math.max(1, new ItemStack(drop.material()).getMaxStackSize());
+            for (int chunk : packStackAmounts(drop.amount(), maxStack)) {
+                generated.add(new ItemStack(drop.material(), chunk));
             }
         }
-    }
-
-    private static final class DropGroup {
-        final ItemStack template;
-        long amount;
-
-        DropGroup(ItemStack template, long amount) {
-            this.template = template;
-            this.amount = amount;
-        }
+        event.getDrops().addAll(generated);
+        event.setDroppedExp(event.getDroppedExp() + result.addedXp());
     }
 
     static int bridgeLootingPower(
@@ -137,55 +109,6 @@ public final class LootingEnchantListener implements Listener {
             remaining -= chunk;
         }
         return chunks;
-    }
-
-    /** Stackable, non-enchanted mob drops only — never clone unique gear. */
-    static boolean lootingMultipliable(ItemStack drop) {
-        if (drop == null || drop.getType().isAir()) {
-            return false;
-        }
-        if (drop.getMaxStackSize() <= 1) {
-            return false;
-        }
-        return !EnchantLevels.hasAny(drop);
-    }
-
-    static int rollExtras(int rolls, DoubleSupplier rng) {
-        if (rolls <= 0 || rng == null) {
-            return 0;
-        }
-        int extras = 0;
-        for (int i = 0; i < rolls; i++) {
-            if (rng.getAsDouble() < 0.50) {
-                extras++;
-            }
-        }
-        return extras;
-    }
-
-    /**
-     * Adds {@code extras} to {@code drop}, spilling past max stack size into {@code overflow} as
-     * full additional stacks.
-     */
-    static void applyExtrasBeyondStack(ItemStack drop, int extras, List<ItemStack> overflow) {
-        if (drop == null || extras <= 0 || overflow == null) {
-            return;
-        }
-        int max = Math.max(1, drop.getMaxStackSize());
-        long total = (long) drop.getAmount() + (long) extras;
-        if (total <= max) {
-            drop.setAmount((int) total);
-            return;
-        }
-        drop.setAmount(max);
-        long remaining = total - max;
-        while (remaining > 0) {
-            int chunk = (int) Math.min(max, remaining);
-            ItemStack extra = drop.clone();
-            extra.setAmount(chunk);
-            overflow.add(extra);
-            remaining -= chunk;
-        }
     }
 
     private static boolean vanillaLootingWeapon(ItemStack stack) {

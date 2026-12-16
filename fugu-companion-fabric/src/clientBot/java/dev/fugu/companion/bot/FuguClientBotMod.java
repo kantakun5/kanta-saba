@@ -294,6 +294,13 @@ public final class FuguClientBotMod implements ClientModInitializer {
                     (handler, client) -> runner.onDisconnect(client));
             return;
         }
+        if ("fugu-map-ui".equals(scenario)) {
+            MapUiBotScenario runner = new MapUiBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
         CombatP1BotScenario runner = new CombatP1BotScenario(scenario, outDir, host, port, user);
         ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
         ClientPlayConnectionEvents.DISCONNECT.register(
