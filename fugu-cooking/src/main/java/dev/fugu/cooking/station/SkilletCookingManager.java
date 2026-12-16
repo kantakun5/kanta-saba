@@ -730,7 +730,7 @@ public final class SkilletCookingManager {
 
     private void startCooking(Player player, World world, Block campfire, SkilletRuntime runtime) {
         boolean soul = StationListener.isSoulCampfire(campfire);
-        RecipeMatcher.MatchResult match = RecipeMatcher.match(DishStation.SKILLET, runtime.state.tokens());
+        RecipeMatcher.MatchResult match = RecipeMatcher.match(DishStation.SKILLET, runtime.state.tokens(), config.bossDishesEnabled());
         FishBonusLogic.FishEvaluation fishEval = FishBonusLogic.evaluate(
                 runtime.state.fishInputs(), match.dish().orElse(null));
         CompletableFuture<AiRecipeRecord> aiFuture = null;

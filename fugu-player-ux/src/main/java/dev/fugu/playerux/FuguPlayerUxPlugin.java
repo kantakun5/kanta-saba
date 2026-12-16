@@ -11,6 +11,8 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
     private EconomyClient economy;
     private DeathLocationStore deathLocations;
     private DeathEscrowStore deathEscrowStore;
+    private DeathKeptResidueStore<org.bukkit.inventory.ItemStack> deathKeptResidueStore;
+    private DeathKeepListener deathKeepListener;
     private DeathKeepPricing deathKeepPricing;
     private DeathKeepGui deathKeepGui;
     private DeathKeepService deathKeepService;
@@ -31,6 +33,9 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
         economy = new EconomyClient(this);
         deathLocations = new DeathLocationStore(this);
         deathEscrowStore = new DeathEscrowStore(this);
+        // Loads death-kept-residues.yml here (onEnable): residue pending across a restart
+        // is restored and handed out via the listener's onJoin/onRespawn paths.
+        deathKeptResidueStore = DeathKeptResidueStore.paper(this);
         deathKeepPricing = new DeathKeepPricing(this);
         deathKeepGui = new DeathKeepGui(this, deathKeepPricing, economy);
         deathKeepService = new DeathKeepService(this, deathEscrowStore, deathKeepPricing);
@@ -97,11 +102,10 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
                         new PetInteractListener(
                                 petGearGui, petGearTexts, petRpgService, petGearKeys, petCompanionBridge),
                         this);
-        getServer()
-                .getPluginManager()
-                .registerEvents(
-                        new DeathKeepListener(this, deathLocations, deathEscrowStore, deathKeepGui),
-                        this);
+        deathKeepListener =
+                new DeathKeepListener(
+                        this, deathLocations, deathEscrowStore, deathKeepGui, deathKeptResidueStore);
+        getServer().getPluginManager().registerEvents(deathKeepListener, this);
         getServer()
                 .getPluginManager()
                 .registerEvents(
@@ -179,6 +183,9 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
         expiryTaskId = -1;
         if (deathEscrowStore != null) {
             deathEscrowStore.saveSync();
+        }
+        if (deathKeptResidueStore != null) {
+            deathKeptResidueStore.saveSync();
         }
     }
 

@@ -1,6 +1,7 @@
 package dev.fugu.cooking.gui;
 
 import dev.fugu.cooking.ai.AiChefSuggestion;
+import dev.fugu.cooking.buff.BossDishPrepApplier;
 import dev.fugu.cooking.ai.AiRecipeRecord;
 import dev.fugu.cooking.ai.AiRecipeService;
 import dev.fugu.cooking.catalog.BuffSpec;
@@ -396,9 +397,12 @@ public final class CookingGui implements Listener {
     private int drawDexTab(Inventory inv, Player player, Holder holder, ProfileRow profile) {
         Map<String, DexEntry> dexById = loadDexMapSafe(player.getUniqueId());
         DishDefinition todaySpecial = DailySpecial.forToday();
+        // B-251: boss-dishes.enabled（既定OFF）のときはボス料理4種を一切表示しない。
+        boolean bossDishesEnabled = config.bossDishesEnabled();
+        List<DishDefinition> visibleAll = DishCatalog.visibleDishes(bossDishesEnabled);
         int cookedStandard = 0;
         int threeStarStandard = 0;
-        for (DishDefinition def : DishCatalog.allDishes()) {
+        for (DishDefinition def : visibleAll) {
             DexEntry entry = dexById.get(def.id());
             if (entry != null) {
                 cookedStandard++;
@@ -409,7 +413,10 @@ public final class CookingGui implements Listener {
         }
 
         DishCategory currentFilter = holder.categoryFilter();
-        inv.setItem(0, categoryButton("ALL", "すべて (" + DishCatalog.allDishes().size() + ")", Material.BOOK, currentFilter == null));
+        if (!bossDishesEnabled && currentFilter == DishCategory.BOSS_FEAST) {
+            currentFilter = null;
+        }
+        inv.setItem(0, categoryButton("ALL", "すべて (" + visibleAll.size() + ")", Material.BOOK, currentFilter == null));
         inv.setItem(1, categoryButton(DishCategory.JAPANESE_SEAFOOD.name(),
                 "和食・海鮮 (" + DishCatalog.byCategory(DishCategory.JAPANESE_SEAFOOD).size() + ")",
                 Material.COD, currentFilter == DishCategory.JAPANESE_SEAFOOD));
@@ -425,6 +432,12 @@ public final class CookingGui implements Listener {
         inv.setItem(5, categoryButton(DishCategory.FEAST_PLATTER.name(),
                 "ごちそう大皿 (" + DishCatalog.byCategory(DishCategory.FEAST_PLATTER).size() + ")",
                 Material.BOWL, currentFilter == DishCategory.FEAST_PLATTER));
+        if (bossDishesEnabled) {
+            // B-251: 既存DEXタブ内の区分追加（新規タブ・画面は作らない）。スロット6は従来未使用。
+            inv.setItem(6, categoryButton(DishCategory.BOSS_FEAST.name(),
+                    "覇王の饗宴 (" + DishCatalog.byCategory(DishCategory.BOSS_FEAST).size() + ")",
+                    Material.NETHERITE_INGOT, currentFilter == DishCategory.BOSS_FEAST));
+        }
 
         inv.setItem(7, button(
                 Material.CAMPFIRE,
@@ -441,17 +454,17 @@ public final class CookingGui implements Listener {
         inv.setItem(8, button(
                 Material.KNOWLEDGE_BOOK,
                 "noop",
-                "お手本レシピ帳（思い出アルバム）: " + cookedStandard + " / " + DishCatalog.allDishes().size(),
+                "お手本レシピ帳（思い出アルバム）: " + cookedStandard + " / " + visibleAll.size(),
                 NamedTextColor.AQUA,
                 List.of(
-                        "思い出アルバムとして定番40種の発見・最高★・調理回数を記録します",
+                        "思い出アルバムとして定番" + visibleAll.size() + "種の発見・最高★・調理回数を記録します",
                         "推奨器具: " + allStationNamesLine(),
-                        "★★★ 達成: " + threeStarStandard + " / " + DishCatalog.allDishes().size(),
+                        "★★★ 達成: " + threeStarStandard + " / " + visibleAll.size(),
                         "現在ランク: Lv." + rank.level() + " " + rank.title()),
                 false));
 
         List<DishDefinition> list = currentFilter == null
-                ? DishCatalog.allDishes()
+                ? visibleAll
                 : DishCatalog.byCategory(currentFilter);
         int totalPages = Math.max(1, (list.size() + PAGE_SIZE - 1) / PAGE_SIZE);
         int page = Math.max(0, Math.min(holder.page(), totalPages - 1));
@@ -492,6 +505,10 @@ public final class CookingGui implements Listener {
         lore.add(loreLine("カテゴリ: " + dish.category().displayName() + " / 推奨: " + dish.preferredStation().displayName(), NamedTextColor.GRAY));
         lore.add(loreLine("必要食材: " + CookingTexts.formatIngredients(dish.ingredients()), NamedTextColor.WHITE));
         lore.add(loreLine("効果(★1): " + CookingTexts.formatBuffsSummary(dish.buffs(), dish.satiety()), NamedTextColor.GREEN));
+        String bossPrepLine = BossDishPrepApplier.formatBossPrep(dish.bossPrep());
+        if (!bossPrepLine.isEmpty()) {
+            lore.add(loreLine("対ボス効果(10分): " + bossPrepLine, NamedTextColor.AQUA));
+        }
         if (!dish.preferredFishIds().isEmpty()) {
             List<String> fishNames = new ArrayList<>();
             for (String fishId : dish.preferredFishIds()) {
@@ -1256,7 +1273,10 @@ public final class CookingGui implements Listener {
         CookingTexts.sendHighlight(player, "【AIシェフの提案】" + suggestion.title());
         CookingTexts.sendInfo(player, suggestion.advice());
         if (!suggestion.targetDishId().isBlank()) {
-            DishCatalog.byId(suggestion.targetDishId()).ifPresent(dish -> {
+            // ゲートOFF時はボス料理をおすすめ表示しない（AI側でも受理しない二重防御）。
+            DishCatalog.byId(suggestion.targetDishId())
+                    .filter(dish -> DishCatalog.isVisibleOnGate(dish, config.bossDishesEnabled()))
+                    .ifPresent(dish -> {
                 CookingTexts.sendInfo(
                         player,
                         "おすすめ定番: " + dish.displayName()

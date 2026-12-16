@@ -1,5 +1,6 @@
 package dev.fugu.playerux;
 
+import dev.fugu.api.item.BossResidueCatalog;
 import dev.fugu.api.map.DeathLifecycleSpi;
 import dev.fugu.contracts.enchant.EnchantBridgeContract;
 import dev.fugu.core.api.BagCurseSpi;
@@ -14,6 +15,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -31,6 +33,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
@@ -46,23 +49,47 @@ public final class DeathKeepListener implements Listener {
     private static final NamespacedKey BAG_INSTANCE_KEY =
             NamespacedKey.fromString(
                     EnchantBridgeContract.PDC_NAMESPACE + ":" + EnchantBridgeContract.BAG_INSTANCE_KEY);
+    /** Ground-fallback pickup owner (B-251 C2→C1 contract: {@code fugu_bosslife:death_owner}). */
+    static final String DEATH_OWNER_PDC_KEY = "death_owner";
+    static final NamespacedKey DEATH_OWNER_KEY =
+            NamespacedKey.fromString(BossResidueCatalog.PDC_NAMESPACE + ":" + DEATH_OWNER_PDC_KEY);
 
     private final JavaPlugin plugin;
     private final DeathLocationStore deaths;
     private final DeathEscrowStore escrowStore;
     private final DeathKeepGui gui;
     private final boolean enabled;
+    // Boss-residue stacks removed from death drops, returned on respawn/join (B-251).
+    // Persisted in death-kept-residues.yml so a restart between death and respawn loses nothing.
+    private final DeathKeptResidueStore<ItemStack> keptResidueStore;
 
     public DeathKeepListener(
             JavaPlugin plugin,
             DeathLocationStore deaths,
             DeathEscrowStore escrowStore,
             DeathKeepGui gui) {
+        this(plugin, deaths, escrowStore, gui, DeathKeptResidueStore.paper(plugin));
+    }
+
+    public DeathKeepListener(
+            JavaPlugin plugin,
+            DeathLocationStore deaths,
+            DeathEscrowStore escrowStore,
+            DeathKeepGui gui,
+            DeathKeptResidueStore<ItemStack> keptResidueStore) {
         this.plugin = plugin;
         this.deaths = deaths;
         this.escrowStore = escrowStore;
         this.gui = gui;
         this.enabled = plugin.getConfig().getBoolean("deathkeep-enabled", true);
+        this.keptResidueStore = keptResidueStore;
+    }
+
+    /** Flushes pending boss residue to disk (plugin disable). */
+    public void flushKeptResidue() {
+        if (keptResidueStore != null) {
+            keptResidueStore.saveSync();
+        }
     }
 
     /**
@@ -77,18 +104,39 @@ public final class DeathKeepListener implements Listener {
         String worldKey = loc.getWorld() == null ? "world" : loc.getWorld().getName();
         deaths.record(player.getUniqueId(), worldKey, display, loc.getX(), loc.getY(), loc.getZ());
 
-        if (!enabled || event.getKeepInventory()) {
+        if (event.getKeepInventory()) {
             return;
         }
         List<ItemStack> captured = new ArrayList<>();
-        BagCurseSpi spi = loadBagCurseSpi();
-        filterDeathDrops(
-                event.getDrops(),
-                captured,
-                DeathKeepPricing::isEmpty,
-                stack -> shouldExcludeFromDeathEscrow(stack, spi),
-                ItemStack::clone);
-        if (captured.isEmpty()) {
+        List<ItemStack> keptResidue = new ArrayList<>();
+        if (enabled) {
+            BagCurseSpi spi = loadBagCurseSpi();
+            filterDeathDrops(
+                    event.getDrops(),
+                    captured,
+                    keptResidue,
+                    DeathKeepPricing::isEmpty,
+                    stack -> shouldExcludeFromDeathEscrow(stack, spi),
+                    DeathKeepListener::containsBossResidue,
+                    ItemStack::clone);
+        } else {
+            // Death-keep off: only boss residue is pulled from the vanilla drops (never vanishes).
+            extractBossResidue(
+                    event.getDrops(),
+                    keptResidue,
+                    DeathKeepPricing::isEmpty,
+                    DeathKeepListener::containsBossResidue,
+                    ItemStack::clone);
+        }
+        // Encode-failure fallback (P11): residue that could not be persisted goes back into the
+        // vanilla drops instead of vanishing with the already-removed filter copies. Each such
+        // stack gets fugu_bosslife:death_owner = the dead player's UUID so the pickup guard
+        // (C1) lets only that player re-acquire it from the ground.
+        List<ItemStack> unstashable = stashPendingBossResidue(player.getUniqueId(), keptResidue);
+        if (!unstashable.isEmpty()) {
+            event.getDrops().addAll(withDeathOwnerAll(unstashable, player.getUniqueId()));
+        }
+        if (!enabled || captured.isEmpty()) {
             return;
         }
         DeathEscrow escrow = escrowStore.create(player, loc, captured);
@@ -109,6 +157,7 @@ public final class DeathKeepListener implements Listener {
     @EventHandler
     public void onRespawn(PlayerRespawnEvent event) {
         Player player = event.getPlayer();
+        deliverPendingBossResidue(player);
         DeathLifecycleSpi spi = loadDeathLifecycleSpi();
         deaths.last(player.getUniqueId())
                 .ifPresent(
@@ -132,6 +181,93 @@ public final class DeathKeepListener implements Listener {
                     },
                     20L);
         });
+    }
+
+    /** Safety net: a player who disconnected on the death screen still gets residue on rejoin. */
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        deliverPendingBossResidue(event.getPlayer());
+    }
+
+    /** @return stacks that failed to encode and were NOT stored (caller keeps them in drops). */
+    private List<ItemStack> stashPendingBossResidue(UUID playerId, List<ItemStack> keptResidue) {
+        if (playerId == null || keptResidue == null || keptResidue.isEmpty()) {
+            return List.of();
+        }
+        // Persisted synchronously inside the store: a restart before respawn cannot lose it.
+        return keptResidueStore.stash(playerId, keptResidue);
+    }
+
+    /** Outcome of {@link #distribute}: stacks fully accepted + flattened leftovers. */
+    record Distribution<T>(List<T> accepted, List<T> leftover) {}
+
+    /**
+     * Offers each stack to {@code addFn} (production: {@code Inventory#addItem}). Stacks whose
+     * leftover map is empty count as accepted; every leftover value is collected for re-stash.
+     */
+    static <T> Distribution<T> distribute(
+            List<T> stacks,
+            Predicate<? super T> isEmpty,
+            Function<? super T, ? extends Map<?, T>> addFn) {
+        List<T> accepted = new ArrayList<>();
+        List<T> leftover = new ArrayList<>();
+        if (stacks != null) {
+            for (T stack : stacks) {
+                if (stack == null || isEmpty.test(stack)) {
+                    continue;
+                }
+                Map<?, T> rest = addFn.apply(stack);
+                if (rest == null || rest.isEmpty()) {
+                    accepted.add(stack);
+                } else {
+                    for (T r : rest.values()) {
+                        if (r != null && !isEmpty.test(r)) {
+                            leftover.add(r);
+                        }
+                    }
+                }
+            }
+        }
+        return new Distribution<>(List.copyOf(accepted), List.copyOf(leftover));
+    }
+
+    /**
+     * Returns stashed boss residue to the player's inventory exactly once. The store persists
+     * the removal before returning the stacks (save-then-distribute), so a crash mid-delivery
+     * can never cause a double hand-out after restart. Anything that does not fit (full
+     * inventory) is re-stashed for the next join/respawn instead of being dropped on the ground
+     * (P11: ground drops would be unrecoverable behind the soulbind pickup guard).
+     */
+    private void deliverPendingBossResidue(Player player) {
+        if (player == null) {
+            return;
+        }
+        List<ItemStack> kept = keptResidueStore.takeForDelivery(player.getUniqueId());
+        if (kept.isEmpty()) {
+            return;
+        }
+        Distribution<ItemStack> result =
+                distribute(
+                        kept,
+                        DeathKeepPricing::isEmpty,
+                        stack -> player.getInventory().addItem(stack.clone()));
+        if (!result.leftover().isEmpty()) {
+            List<ItemStack> failures =
+                    keptResidueStore.stash(player.getUniqueId(), result.leftover());
+            if (!failures.isEmpty()) {
+                // Should be impossible (these stacks were decoded from the same codec), but
+                // never ground-drop: log loudly; the stacks are lost rather than duplicated.
+                plugin.getLogger().warning(
+                        "death-kept residue re-stash encode failed player="
+                                + player.getUniqueId()
+                                + " count="
+                                + failures.size());
+            }
+        }
+        if (!result.accepted().isEmpty()) {
+            player.sendMessage(
+                    Component.text("ボス残滓は死亡しても保持されました", NamedTextColor.AQUA));
+        }
     }
 
     private void notifyEscrowCreated(
@@ -233,12 +369,18 @@ public final class DeathKeepListener implements Listener {
         }
     }
 
+    /**
+     * Convenience overload without a {@code kept} list: residue is still excluded from escrow and
+     * drops, but not retained — production {@code onDeath} uses the three-list overload.
+     */
     static void filterDeathDrops(List<ItemStack> drops, List<ItemStack> captured) {
         filterDeathDrops(
                 drops,
                 captured,
+                null,
                 DeathKeepPricing::isEmpty,
                 DeathKeepListener::hasVanishing,
+                DeathKeepListener::containsBossResidue,
                 ItemStack::clone);
     }
 
@@ -248,6 +390,27 @@ public final class DeathKeepListener implements Listener {
             Predicate<T> isEmpty,
             Predicate<T> hasVanishing,
             UnaryOperator<T> cloneFn) {
+        filterDeathDrops(drops, captured, null, isEmpty, hasVanishing, item -> false, cloneFn);
+    }
+
+    /**
+     * Three-way death-drop partition: boss residue (B-251) is pulled from the drops into {@code
+     * kept} (returned on respawn — never escrowed, never ground-dropped, never vanished),
+     * vanishing items are removed and discarded, everything else is cloned into {@code captured}
+     * for escrow. Null/empty slots stay untouched in {@code drops}. Residue is checked first so
+     * the "no vanish on death" guarantee holds even if a residue stack somehow carries a curse.
+     * The residue predicate ({@link #containsBossResidue}) also matches a container holding
+     * residue in its direct contents (depth 1 only, see there): such a container is kept whole
+     * instead of escrowed.
+     */
+    static <T> void filterDeathDrops(
+            List<T> drops,
+            List<T> captured,
+            List<T> kept,
+            Predicate<T> isEmpty,
+            Predicate<T> hasVanishing,
+            Predicate<T> isBossResidue,
+            UnaryOperator<T> cloneFn) {
         if (drops == null || drops.isEmpty()) {
             return;
         }
@@ -255,6 +418,13 @@ public final class DeathKeepListener implements Listener {
         while (it.hasNext()) {
             T stack = it.next();
             if (stack == null || isEmpty.test(stack)) {
+                continue;
+            }
+            if (isBossResidue != null && isBossResidue.test(stack)) {
+                if (kept != null) {
+                    kept.add(cloneFn.apply(stack));
+                }
+                it.remove();
                 continue;
             }
             if (hasVanishing.test(stack)) {
@@ -266,6 +436,170 @@ public final class DeathKeepListener implements Listener {
             }
             it.remove();
         }
+    }
+
+    /** Pulls only boss-residue stacks out of {@code drops} into {@code kept}; the rest stay. */
+    static <T> void extractBossResidue(
+            List<T> drops,
+            List<T> kept,
+            Predicate<T> isEmpty,
+            Predicate<T> isBossResidue,
+            UnaryOperator<T> cloneFn) {
+        if (drops == null || drops.isEmpty() || kept == null) {
+            return;
+        }
+        Iterator<T> it = drops.iterator();
+        while (it.hasNext()) {
+            T stack = it.next();
+            if (stack == null || isEmpty.test(stack)) {
+                continue;
+            }
+            if (isBossResidue != null && isBossResidue.test(stack)) {
+                kept.add(cloneFn.apply(stack));
+                it.remove();
+            }
+        }
+    }
+
+    /**
+     * True when the stack itself is boss residue, or is a container whose <b>direct</b> contents
+     * (one level deep: shulker/block-container inventory, bundle contents, Paper container/bundle
+     * data components, or FuguBags stored prototypes) include boss residue (B-251 P11). Such a
+     * container is kept whole on death instead of escrowed.
+     *
+     * <p>Depth limit: grandchildren are NOT inspected — residue inside a container nested inside
+     * this container does not trigger keeping (the outer container follows the normal
+     * escrow/vanishing rules). The scan runs only during death handling, iterates the direct
+     * children once without recursion, so it cannot loop.
+     */
+    static boolean containsBossResidue(ItemStack stack) {
+        if (DeathKeepPricing.isEmpty(stack)) {
+            return false;
+        }
+        if (isBossResidue(stack)) {
+            return true;
+        }
+        try {
+            if (BagSoftDep.isBag(stack) && BagSoftDep.bagContainsBossResidue(stack)) {
+                return true;
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            // Bag soft-dependency unavailable: fall through to vanilla container contents.
+        }
+        return containsBossResidueInDirectChildren(
+                stack,
+                DeathKeepPricing::isEmpty,
+                DeathKeepListener::isBossResidue,
+                DeathKeepListener::containerChildren);
+    }
+
+    /**
+     * Generic depth-1 container scan behind {@link #containsBossResidue}: direct children are
+     * judged by {@code isDirectResidue} only (never recursed into), which bounds the cost to one
+     * pass over the immediate contents — death-time only, no infinite recursion.
+     */
+    static <T> boolean containsBossResidueInDirectChildren(
+            T item,
+            Predicate<T> isEmpty,
+            Predicate<T> isDirectResidue,
+            Function<T, Iterable<T>> childrenOf) {
+        if (item == null || isEmpty.test(item)) {
+            return false;
+        }
+        Iterable<T> children = childrenOf.apply(item);
+        if (children == null) {
+            return false;
+        }
+        for (T child : children) {
+            if (child != null && !isEmpty.test(child) && isDirectResidue.test(child)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Applies {@code death_owner} to every stack (encode-failure ground fallback, caller-owned copies). */
+    static List<ItemStack> withDeathOwnerAll(List<ItemStack> stacks, UUID ownerId) {
+        if (stacks == null || stacks.isEmpty() || ownerId == null) {
+            return stacks;
+        }
+        List<ItemStack> out = new ArrayList<>(stacks.size());
+        for (ItemStack stack : stacks) {
+            out.add(withDeathOwnerCopy(
+                    stack, ownerId, ItemStack::clone, ItemStack::hasItemMeta,
+                    DeathKeepListener::applyDeathOwner));
+        }
+        return out;
+    }
+
+    private static void applyDeathOwner(ItemStack stack, UUID ownerId) {
+        ItemMeta meta = stack.getItemMeta();
+        if (meta == null || DEATH_OWNER_KEY == null) {
+            throw new IllegalStateException("no meta for death_owner");
+        }
+        meta.getPersistentDataContainer()
+                .set(DEATH_OWNER_KEY, PersistentDataType.STRING, ownerId.toString());
+        stack.setItemMeta(meta);
+    }
+
+    /**
+     * Generic core behind the ground-fallback owner tagging (production wiring in {@link
+     * #withDeathOwnerAll}): clones the stack and lets {@code setter} add the owner entry on the
+     * copy — existing PDC entries ride along in the clone untouched. When tagging is impossible
+     * (no meta, null owner, any failure) the original stack is returned unchanged; the C1 pickup
+     * guard treats a missing key as nobody-picks-up (fail-closed), so never half-apply.
+     */
+    static <T> T withDeathOwnerCopy(
+            T stack,
+            UUID ownerId,
+            UnaryOperator<T> cloner,
+            Predicate<T> hasMeta,
+            BiConsumer<T, UUID> setter) {
+        if (stack == null || ownerId == null) {
+            return stack;
+        }
+        try {
+            if (!hasMeta.test(stack)) {
+                return stack;
+            }
+            T copy = cloner.apply(stack);
+            if (copy == null) {
+                return stack;
+            }
+            setter.accept(copy, ownerId);
+            return copy;
+        } catch (RuntimeException | LinkageError ignored) {
+            return stack;
+        }
+    }
+
+    /** True when the stack itself carries any PDC key in the {@code fugu_bosslife} namespace. */
+    static boolean isBossResidue(ItemStack stack) {
+        if (DeathKeepPricing.isEmpty(stack) || !stack.hasItemMeta()) {
+            return false;
+        }
+        ItemMeta meta = stack.getItemMeta();
+        if (meta == null) {
+            return false;
+        }
+        return hasBossResidueNamespace(meta.getPersistentDataContainer());
+    }
+
+    /** Namespace-wide residue check over {@code getKeys()} (no per-key enumeration, B-251). */
+    static boolean hasBossResidueNamespace(PersistentDataContainerView pdc) {
+        if (pdc == null) {
+            return false;
+        }
+        try {
+            for (NamespacedKey key : pdc.getKeys()) {
+                if (key != null && BossResidueCatalog.PDC_NAMESPACE.equals(key.getNamespace())) {
+                    return true;
+                }
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            return false;
+        }
+        return false;
     }
 
     static boolean hasVanishing(ItemStack stack) {

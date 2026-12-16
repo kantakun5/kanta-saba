@@ -80,7 +80,7 @@ final class PotionCommand implements CommandExecutor, TabCompleter {
             return;
         }
         PotionKind kind = PotionKind.byId(args[2]);
-        if (kind == null) {
+        if (kind == null || (kind.isBossPrep() && !service.isBossPotionsEnabled())) {
             sender.sendMessage(PotionFeedback.chat(PotionTexts.unknownKind()));
             return;
         }
@@ -203,9 +203,12 @@ final class PotionCommand implements CommandExecutor, TabCompleter {
         return names;
     }
 
-    private static List<String> kindIds() {
+    private List<String> kindIds() {
         ArrayList<String> ids = new ArrayList<>();
         for (PotionKind kind : PotionKind.values()) {
+            if (kind.isBossPrep() && !service.isBossPotionsEnabled()) {
+                continue;
+            }
             ids.add(kind.id());
         }
         return ids;

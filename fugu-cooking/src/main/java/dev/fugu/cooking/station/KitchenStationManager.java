@@ -1085,7 +1085,7 @@ public final class KitchenStationManager {
                     runtime.pendingSmokerFish, runtime.pendingSmokerAiFuture, runtime.pendingSmokerRank, nowMs);
             return;
         }
-        RecipeMatcher.MatchResult match = RecipeMatcher.match(runtime.station(), runtime.state.tokens());
+        RecipeMatcher.MatchResult match = RecipeMatcher.match(runtime.station(), runtime.state.tokens(), config.bossDishesEnabled());
         FishBonusLogic.FishEvaluation fishEval = FishBonusLogic.evaluate(
                 runtime.state.fishInputs(), match.dish().orElse(null));
         // P2-4 + R2-P2-1: completion rank and AI generation/discovery/quota
@@ -1226,7 +1226,7 @@ public final class KitchenStationManager {
             return;
         }
         DishStation station = runtime.station();
-        RecipeMatcher.MatchResult match = RecipeMatcher.match(station, runtime.state.tokens());
+        RecipeMatcher.MatchResult match = RecipeMatcher.match(station, runtime.state.tokens(), config.bossDishesEnabled());
         FishBonusLogic.FishEvaluation fishEval = FishBonusLogic.evaluate(
                 runtime.state.fishInputs(), match.dish().orElse(null));
         CompletableFuture<AiRecipeRecord> aiFuture = null;

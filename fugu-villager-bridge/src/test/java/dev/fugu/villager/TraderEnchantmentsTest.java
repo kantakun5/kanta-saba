@@ -5,14 +5,18 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.fugu.api.item.BossResidueCatalog;
 import io.papermc.paper.persistence.PersistentDataContainerView;
 import java.lang.reflect.Proxy;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 import org.junit.jupiter.api.Test;
 
@@ -120,6 +124,82 @@ class TraderEnchantmentsTest {
         assertFalse(TraderEnchantments.hasBlockedCustomPdc(pdcWithNullKeys(), true));
         assertFalse(TraderEnchantments.hasBlockedCustomPdc(pdcWithNullKeys(), false));
         assertEquals(0L, TraderEnchantments.raidArtifactValueMinor(pdcWithNullKeys()));
+    }
+
+    @Test
+    void bossLifePdcNamespaceIsBlockedRegardlessOfBagServiceAndKeyOrValueType() {
+        assertEquals("fugu_bosslife", BossResidueCatalog.PDC_NAMESPACE);
+        String ns = BossResidueCatalog.PDC_NAMESPACE + ":";
+        assertTrue(TraderEnchantments.hasBlockedCustomPdc(
+                pdcOf(ns + BossResidueCatalog.PDC_RESIDUE_ID, "nikillum_blade_residue"), true));
+        assertTrue(TraderEnchantments.hasBlockedCustomPdc(
+                pdcOf(ns + BossResidueCatalog.PDC_RESIDUE_ID, "nikillum_blade_residue"), false));
+        assertTrue(TraderEnchantments.hasBlockedCustomPdc(
+                pdcOf(ns + BossResidueCatalog.PDC_REFINED_ID, "nikillum_refined"), true));
+        assertTrue(TraderEnchantments.hasBlockedCustomPdc(
+                pdcOf(ns + BossResidueCatalog.PDC_BOSS_ONLY, (byte) 1), true));
+        assertTrue(TraderEnchantments.hasBlockedCustomPdc(
+                pdcOf(ns + BossResidueCatalog.PDC_BOSS_ID, "nikillum"), true));
+        assertTrue(TraderEnchantments.hasBlockedCustomPdc(
+                pdcOf(ns + BossResidueCatalog.PDC_TIER, 2), true));
+        // Namespace-unit rule: future processed items in the same namespace are covered.
+        assertTrue(TraderEnchantments.hasBlockedCustomPdc(
+                pdcOf("fugu_bosslife:future_processed_id", "boss_dish"), true));
+        assertTrue(TraderEnchantments.hasBlockedCustomPdc(pdcWith("fugu_bosslife:residue_id"), true));
+        // Value type changes must NOT bypass protection.
+        assertTrue(TraderEnchantments.hasBlockedCustomPdc(pdcOf("fugu_bosslife:residue_id", 42), true));
+        assertTrue(TraderEnchantments.hasBlockedCustomPdc(pdcOf("fugu_bosslife:boss_only", "yes"), false));
+        assertEquals(0L, TraderEnchantments.raidArtifactValueMinor(
+                pdcOf(ns + BossResidueCatalog.PDC_RESIDUE_ID, "nikillum_blade_residue")));
+
+        Map<NamespacedKey, Object> mixed = artifactMap("mixed_bosslife", 2, 100_000L);
+        mixed.put(NamespacedKey.fromString(ns + BossResidueCatalog.PDC_RESIDUE_ID), "nikillum_blade_residue");
+        PersistentDataContainerView mixedView = pdcFromMap(mixed);
+        assertTrue(TraderEnchantments.hasBlockedCustomPdc(mixedView, true));
+        assertTrue(TraderEnchantments.hasBlockedCustomPdc(mixedView, false));
+        assertEquals(0L, TraderEnchantments.raidArtifactValueMinor(mixedView));
+    }
+
+    @Test
+    void bossLifeProtectionLeavesPlainAndOtherNamespaceItemsUnchanged() {
+        assertFalse(TraderEnchantments.hasBlockedCustomPdc((ItemStack) null, true));
+        assertFalse(TraderEnchantments.hasBlockedCustomPdc((PersistentDataContainerView) null, true));
+        assertFalse(TraderEnchantments.hasBlockedCustomPdc(pdcWith(), true));
+        assertFalse(TraderEnchantments.hasBlockedCustomPdc(pdcWith(), false));
+        assertFalse(TraderEnchantments.hasBlockedCustomPdc(pdcWith("fugu:gacha_prize"), true));
+        assertFalse(TraderEnchantments.hasBlockedCustomPdc(
+                pdcOf("fugu_bosslife_other:residue_id", "x"), true));
+        assertFalse(TraderEnchantments.hasBlockedCustomPdc(
+                pdcOf("fugu_bosslife_other:residue_id", "x"), false));
+        assertFalse(TraderEnchantments.hasBlockedCustomPdc(pdcOf("fugu:residue_id", "x"), true));
+        assertFalse(TraderEnchantments.hasBlockedCustomPdc(pdcWithNullKeys(), true));
+        assertFalse(TraderEnchantments.hasBlockedCustomPdc(pdcWithNullKeys(), false));
+        assertEquals(0L, TraderEnchantments.raidArtifactValueMinor(pdcWithNullKeys()));
+        // Existing protections are unchanged.
+        assertTrue(TraderEnchantments.hasBlockedCustomPdc(pdcWith("fugu_raid:raid_loot"), true));
+        assertTrue(TraderEnchantments.hasBlockedCustomPdc(pdcWith("fugu_raid:sealed_skill_tier"), true));
+        assertTrue(TraderEnchantments.hasBlockedCustomPdc(pdcOf("fugu_cooking:dish_id", "fried_rice"), true));
+        assertTrue(TraderEnchantments.hasBlockedCustomPdc(pdcWith("fugu:gacha_ticket_rarity"), true));
+        assertFalse(TraderEnchantments.hasBlockedCustomPdc(pdcWith("fugu:bag_instance"), true));
+        assertTrue(TraderEnchantments.hasBlockedCustomPdc(pdcWith("fugu:bag_instance"), false));
+    }
+
+    @Test
+    void bossLifeItemStackOverloadMatchesSellPlayerSlotPredicate() {
+        // sellPlayerSlot / sellEmptyBagSlot branch on this ItemStack overload.
+        assertFalse(TraderEnchantments.hasBossLifePdc((ItemStack) null));
+        assertFalse(TraderEnchantments.hasBossLifePdc((PersistentDataContainerView) null));
+        assertFalse(TraderEnchantments.hasBossLifePdc(stackWithMeta(Material.PAPER, null)));
+        assertFalse(TraderEnchantments.hasBossLifePdc(stackWithMeta(Material.AIR,
+                pdcContainerOf("fugu_bosslife:residue_id", "nikillum_blade_residue"))));
+        assertTrue(TraderEnchantments.hasBossLifePdc(stackWithMeta(Material.PAPER,
+                pdcContainerOf("fugu_bosslife:residue_id", "nikillum_blade_residue"))));
+        assertTrue(TraderEnchantments.hasBossLifePdc(stackWithMeta(Material.PAPER,
+                pdcContainerOf("fugu_bosslife:refined_id", "nikillum_refined"))));
+        assertFalse(TraderEnchantments.hasBossLifePdc(stackWithMeta(Material.PAPER,
+                pdcContainerOf("fugu_bosslife_other:residue_id", "x"))));
+        assertFalse(TraderEnchantments.hasBossLifePdc(stackWithMeta(Material.PAPER,
+                pdcContainerOf("fugu:gacha_prize", (byte) 1))));
     }
 
     @Test
@@ -251,6 +331,121 @@ class TraderEnchantmentsTest {
                             if ("has".equals(name) && args != null && args.length >= 1) {
                                 NamespacedKey key = (NamespacedKey) args[0];
                                 Object val = store.get(key);
+                                if (val == null) {
+                                    return false;
+                                }
+                                if (args.length >= 2
+                                        && args[1] instanceof PersistentDataType<?, ?> type) {
+                                    return type.getComplexType().isInstance(val);
+                                }
+                                return true;
+                            }
+                            if ("get".equals(name) && args != null && args.length >= 2) {
+                                Object val = store.get((NamespacedKey) args[0]);
+                                if (val == null) {
+                                    return null;
+                                }
+                                if (args[1] instanceof PersistentDataType<?, ?> type
+                                        && !type.getComplexType().isInstance(val)) {
+                                    throw new IllegalArgumentException(
+                                            "Type mismatch for " + args[0]);
+                                }
+                                return val;
+                            }
+                            if ("getKeys".equals(name)) {
+                                return Set.copyOf(store.keySet());
+                            }
+                            if ("isEmpty".equals(name)) {
+                                return store.isEmpty();
+                            }
+                            throw new UnsupportedOperationException(name);
+                        });
+    }
+
+    private static ItemStack stackWithMeta(Material type, PersistentDataContainer pdc) {
+        ItemMeta meta = pdc == null ? null : metaWithPdc(pdc);
+        return new ItemStack() {
+            @Override
+            public Material getType() {
+                return type;
+            }
+
+            @Override
+            public int getAmount() {
+                return 1;
+            }
+
+            @Override
+            public boolean hasItemMeta() {
+                return meta != null;
+            }
+
+            @Override
+            public ItemMeta getItemMeta() {
+                return meta;
+            }
+
+            @Override
+            public ItemStack clone() {
+                return this;
+            }
+        };
+    }
+
+    private static ItemMeta metaWithPdc(PersistentDataContainer pdc) {
+        return (ItemMeta)
+                Proxy.newProxyInstance(
+                        ItemMeta.class.getClassLoader(),
+                        new Class<?>[] {ItemMeta.class},
+                        (proxy, method, args) ->
+                                switch (method.getName()) {
+                                    case "getPersistentDataContainer" -> pdc;
+                                    case "getEnchants" -> Map.of();
+                                    case "equals" -> proxy == args[0];
+                                    case "hashCode" -> System.identityHashCode(proxy);
+                                    default -> defaultReturn(method.getReturnType());
+                                });
+    }
+
+    private static Object defaultReturn(Class<?> type) {
+        if (type == boolean.class) {
+            return false;
+        }
+        if (type == byte.class) {
+            return (byte) 0;
+        }
+        if (type == short.class) {
+            return (short) 0;
+        }
+        if (type == int.class) {
+            return 0;
+        }
+        if (type == long.class) {
+            return 0L;
+        }
+        if (type == float.class) {
+            return 0f;
+        }
+        if (type == double.class) {
+            return 0d;
+        }
+        if (type == char.class) {
+            return '\0';
+        }
+        return null;
+    }
+
+    private static PersistentDataContainer pdcContainerOf(String key, Object value) {
+        Map<NamespacedKey, Object> store = new LinkedHashMap<>();
+        store.put(NamespacedKey.fromString(key), value);
+        return (PersistentDataContainer)
+                Proxy.newProxyInstance(
+                        PersistentDataContainer.class.getClassLoader(),
+                        new Class<?>[] {PersistentDataContainer.class},
+                        (proxy, method, args) -> {
+                            String name = method.getName();
+                            if ("has".equals(name) && args != null && args.length >= 1) {
+                                Object val = store.get((NamespacedKey) args[0]);
                                 if (val == null) {
                                     return false;
                                 }

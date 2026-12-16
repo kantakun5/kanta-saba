@@ -23,7 +23,8 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
- * Persistent store for player alchemy XP, ranks, 23-kind dex discoveries, and completion reward flags.
+ * Persistent store for player alchemy XP, ranks, dex discoveries, and completion reward flags.
+ * コンプリート判定は従来 23 種ベースのまま（王殺し霊薬は解禁ゲート配下で図鑑完了条件に含めない）。
  * Saves atomically via temp file + move with Windows retry.
  */
 public final class AlchemyProgressStore {
@@ -74,7 +75,7 @@ public final class AlchemyProgressStore {
                     AlchemyRank.nextRankXp(tier.level()),
                     tier.baseConcentratePct(),
                     Collections.unmodifiableMap(new LinkedHashMap<>(discovered)),
-                    discovered.size(),
+                    legacyDiscoveredCount(discovered),
                     totalBrews,
                     concentratedBrews,
                     minigameEnabled,
@@ -149,7 +150,7 @@ public final class AlchemyProgressStore {
                             p.discovered.put(kindId, cnt);
                         }
                     }
-                    if (p.discovered.size() >= PotionKind.values().length) {
+                    if (legacyDiscoveredCount(p.discovered) >= PotionKind.legacyCount()) {
                         p.masterTitleUnlocked = true;
                     }
                     players.put(uuid, p);
@@ -194,12 +195,12 @@ public final class AlchemyProgressStore {
             p.xp += gained;
             int newLevel = AlchemyRank.levelForXp(p.xp);
             boolean justCompleted = false;
-            if (!p.masterTitleUnlocked && p.discovered.size() >= PotionKind.values().length) {
+            if (!p.masterTitleUnlocked && legacyDiscoveredCount(p.discovered) >= PotionKind.legacyCount()) {
                 p.masterTitleUnlocked = true;
                 justCompleted = true;
             }
             result = new BrewProgressResult(
-                    isNew, gained, oldLevel, newLevel, p.discovered.size(), justCompleted);
+                    isNew, gained, oldLevel, newLevel, legacyDiscoveredCount(p.discovered), justCompleted);
             seq = ++pendingSeq;
             yamlText = serializeLocked();
         }
@@ -219,7 +220,8 @@ public final class AlchemyProgressStore {
             int gained = XP_VANILLA_BREW + (perfectStir ? XP_VANILLA_PERFECT_BONUS : 0);
             p.xp += gained;
             int newLevel = AlchemyRank.levelForXp(p.xp);
-            result = new BrewProgressResult(false, gained, oldLevel, newLevel, p.discovered.size(), false);
+            result = new BrewProgressResult(
+                    false, gained, oldLevel, newLevel, legacyDiscoveredCount(p.discovered), false);
             seq = ++pendingSeq;
             yamlText = serializeLocked();
         }
@@ -252,7 +254,8 @@ public final class AlchemyProgressStore {
             if (p == null) {
                 return false;
             }
-            return p.discovered.size() >= PotionKind.values().length && !p.completionRewardClaimed;
+            return legacyDiscoveredCount(p.discovered) >= PotionKind.legacyCount()
+                    && !p.completionRewardClaimed;
         }
     }
 
@@ -301,6 +304,18 @@ public final class AlchemyProgressStore {
             Thread.currentThread().interrupt();
         }
         saveSync();
+    }
+
+    /** 図鑑完了カウント（従来 23 種のみ。王殺し霊薬の発見は完了条件に影響しない）。 */
+    private static int legacyDiscoveredCount(Map<String, Integer> discovered) {
+        int count = 0;
+        for (String kindId : discovered.keySet()) {
+            PotionKind kind = PotionKind.byId(kindId);
+            if (kind != null && !kind.isBossPrep()) {
+                count++;
+            }
+        }
+        return count;
     }
 
     private void scheduleSave(long seq, String yamlText) {

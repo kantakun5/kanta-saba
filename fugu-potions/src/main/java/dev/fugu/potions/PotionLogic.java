@@ -114,6 +114,7 @@ public final class PotionLogic {
             case SHRINK, GROW, POOP_SMELL, FOV_WIDE, FOV_NARROW, ORE_SONAR, DASH_WIND, FEATHER_STEP, MYSTERY_BREW -> 45;
             case DEALT_UP, TAKEN_UP, POOP_SLIP, DECOY_CLONE -> 30;
             case FOOD_DOUBLE, FOOD_HALF, RAINBOW_AURA, DOUBLE_XP -> 90;
+            case BOSS_SLAYER_GUARD, BOSS_SLAYER_FOCUS, BOSS_SLAYER_PURGE, ABYSS_ELIXIR -> 300;
         };
     }
 
@@ -149,7 +150,11 @@ public final class PotionLogic {
                     TITAN_REACH,
                     FEATHER_STEP,
                     DOUBLE_XP,
-                    MYSTERY_BREW -> null;
+                    MYSTERY_BREW,
+                    BOSS_SLAYER_GUARD,
+                    BOSS_SLAYER_FOCUS,
+                    BOSS_SLAYER_PURGE,
+                    ABYSS_ELIXIR -> null;
         };
     }
 
@@ -476,7 +481,8 @@ public final class PotionLogic {
         }
         LinkedHashSet<PotionKind> unique = new LinkedHashSet<>();
         for (PotionKind candidate : candidates) {
-            if (candidate != null && candidate != PotionKind.MYSTERY_BREW) {
+            // 禁断の闇鍋は従来 22 種から選ぶ。王殺し霊薬は闇鍋の対象外（既存仕様を不変に保つ）。
+            if (candidate != null && candidate != PotionKind.MYSTERY_BREW && !candidate.isBossPrep()) {
                 unique.add(candidate);
             }
         }

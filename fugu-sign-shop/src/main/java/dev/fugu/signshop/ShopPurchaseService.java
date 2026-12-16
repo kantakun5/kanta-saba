@@ -1681,9 +1681,11 @@ public final class ShopPurchaseService {
         if (meta == null) {
             return null;
         }
+        var pdc = meta.getPersistentDataContainer();
         return ShopItemRules.rejectReason(
-                ShopItemRules.hasBagPdc(meta.getPersistentDataContainer()),
-                ShopItemRules.hasContainerContents(meta));
+                ShopItemRules.hasBagPdc(pdc),
+                ShopItemRules.hasContainerContents(meta),
+                ShopItemRules.hasBossLifePdc(pdc));
     }
 
     private MailOutcome mailOrDrop(

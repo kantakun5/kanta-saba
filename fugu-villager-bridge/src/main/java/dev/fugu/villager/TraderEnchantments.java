@@ -1,5 +1,6 @@
 package dev.fugu.villager;
 
+import dev.fugu.api.item.BossResidueCatalog;
 import dev.fugu.contracts.enchant.EnchantBridgeContract;
 import io.papermc.paper.persistence.PersistentDataContainerView;
 import java.util.ArrayList;
@@ -24,7 +25,8 @@ import org.bukkit.persistence.PersistentDataType;
  * Enchant level totals and custom PDC appraisal/guards for blackmarket buyback. Supports vanilla
  * enchants, stored book enchants, per-enchant {@code fugu:enchant_true_<name>} keys, legacy {@code
  * fugu:enchant_true_level}/{@code fugu:enchant_true_key}, and extracted {@code fugu_raid}
- * appraised artifacts while rejecting unextracted raid loot, sealed skill scrolls, and raid keys.
+ * appraised artifacts while rejecting unextracted raid loot, sealed skill scrolls, raid keys, and
+ * boss residue ({@code fugu_bosslife} namespace, B-251).
  * Gacha prizes ({@code fugu:gacha_prize}) and trader-bought items ({@code fugu:trader_bought})
  * receive zero enchant bonus.
  */
@@ -51,6 +53,7 @@ final class TraderEnchantments {
                             + EnchantBridgeContract.TRADER_BOUGHT_KEY);
 
     private static final String COOKING_NAMESPACE = "fugu_cooking";
+    private static final String BOSS_LIFE_NAMESPACE = BossResidueCatalog.PDC_NAMESPACE;
     private static final NamespacedKey FUGU_POTION_KIND = NamespacedKey.fromString("fugupotions:kind");
     private static final NamespacedKey FUGU_ALCHEMY_CAULDRON =
             NamespacedKey.fromString("fugu_potions:alchemy_cauldron");
@@ -172,6 +175,9 @@ final class TraderEnchantments {
         if (hasCookingPdc(pdc)) {
             return true;
         }
+        if (hasBossLifePdc(pdc)) {
+            return true;
+        }
         return !bagServiceAvailable && FUGU_BAG_INSTANCE != null && pdc.has(FUGU_BAG_INSTANCE);
     }
 
@@ -185,6 +191,31 @@ final class TraderEnchantments {
         }
         for (NamespacedKey key : keys) {
             if (key != null && COOKING_NAMESPACE.equalsIgnoreCase(key.getNamespace())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static boolean hasBossLifePdc(ItemStack stack) {
+        if (stack == null || isAir(stack.getType()) || !stack.hasItemMeta()) {
+            return false;
+        }
+        ItemMeta meta = stack.getItemMeta();
+        return meta != null && hasBossLifePdc(meta.getPersistentDataContainer());
+    }
+
+    // B-251: boss residue is unsellable; protect by namespace so refined/future items are covered.
+    static boolean hasBossLifePdc(PersistentDataContainerView pdc) {
+        if (pdc == null) {
+            return false;
+        }
+        Set<NamespacedKey> keys = pdc.getKeys();
+        if (keys == null) {
+            return false;
+        }
+        for (NamespacedKey key : keys) {
+            if (key != null && BOSS_LIFE_NAMESPACE.equals(key.getNamespace())) {
                 return true;
             }
         }

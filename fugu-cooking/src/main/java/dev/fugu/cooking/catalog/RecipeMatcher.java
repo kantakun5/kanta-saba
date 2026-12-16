@@ -44,7 +44,17 @@ public final class RecipeMatcher {
 
     private RecipeMatcher() {}
 
+    /** 既存 40 種のみを対象とする照合（ボス料理は解禁ゲート OFF として扱う。従来動作を完全維持）。 */
     public static MatchResult match(DishStation station, List<IngredientToken> rawTokens) {
+        return match(station, rawTokens, false);
+    }
+
+    /**
+     * @param bossDishesEnabled {@code boss-dishes.enabled}（既定 OFF）。ON のときのみ
+     *        B-251 ボス料理 4 種を照合対象に含める。OFF のときボス料理の食材集合は
+     *        従来どおり {@link MatchKind#AI_CUSTOM} に倒れる（定番 40 種とは衝突しない）。
+     */
+    public static MatchResult match(DishStation station, List<IngredientToken> rawTokens, boolean bossDishesEnabled) {
         Objects.requireNonNull(station, "station");
         List<IngredientToken> mains = new ArrayList<>();
         List<SeasoningType> seasonings = new ArrayList<>();
@@ -72,7 +82,7 @@ public final class RecipeMatcher {
         // P1-1: standard dishes require a strict preferred-station match. A multiset
         // match on any other station is an AI custom recipe, never STANDARD_DISH.
         DishDefinition bestMatch = null;
-        for (DishDefinition candidate : DishCatalog.allDishes()) {
+        for (DishDefinition candidate : DishCatalog.visibleDishes(bossDishesEnabled)) {
             if (candidate.preferredStation() != station) {
                 continue;
             }

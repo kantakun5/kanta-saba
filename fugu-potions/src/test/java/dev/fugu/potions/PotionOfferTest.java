@@ -17,10 +17,18 @@ import java.util.Set;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.configuration.file.YamlConfiguration;
+import dev.fugu.potions.alchemy.AlchemyRecipeCatalog;
 import org.bukkit.persistence.PersistentDataType;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 class PotionOfferTest {
+    @AfterEach
+    void resetBossGate() {
+        // PotionCatalog.load の静的ゲート副作用をクラス間で残留させない（P2-4）。
+        AlchemyRecipeCatalog.setBossPotionsEnabled(false);
+    }
+
     @Test
     void defaultPricesMatchThePlan() {
         assertOffer(PotionKind.AMPLIFY, 600, "amethyst_shard");
@@ -52,14 +60,18 @@ class PotionOfferTest {
     void defaultsCoverEveryKindOnceInEnumOrder() {
         List<PotionOffers.Offer> offers = PotionOffers.defaults();
         PotionKind[] kinds = PotionKind.values();
-        assertEquals(23, kinds.length);
+        assertEquals(27, kinds.length);
         assertEquals(kinds.length, offers.size());
         Set<String> ingredients = new HashSet<>();
         for (int i = 0; i < kinds.length; i++) {
             PotionOffers.Offer offer = offers.get(i);
             assertEquals(kinds[i].id(), offer.kindId());
             assertTrue(offer.enabled());
-            assertTrue(offer.shopPrice() > 0L);
+            if (kinds[i].isBossPrep()) {
+                assertEquals(0L, offer.shopPrice(), offer.kindId());
+            } else {
+                assertTrue(offer.shopPrice() > 0L);
+            }
             if (i < 13) {
                 assertFalse(offer.ingredient().isEmpty(), offer.kindId());
                 assertTrue(ingredients.add(offer.ingredient()), offer.ingredient());

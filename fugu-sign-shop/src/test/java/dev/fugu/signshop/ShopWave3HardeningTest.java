@@ -655,6 +655,19 @@ class ShopWave3HardeningTest {
                                     && args[0] instanceof NamespacedKey nk) {
                                 return set.contains(nk.asString());
                             }
+                            if ("getKeys".equals(method.getName())) {
+                                java.util.Set<NamespacedKey> parsedKeys = new java.util.HashSet<>();
+                                for (String raw : set) {
+                                    NamespacedKey parsed = NamespacedKey.fromString(raw);
+                                    if (parsed != null) {
+                                        parsedKeys.add(parsed);
+                                    }
+                                }
+                                return parsedKeys;
+                            }
+                            if ("isEmpty".equals(method.getName())) {
+                                return set.isEmpty();
+                            }
                             return false;
                         });
     }

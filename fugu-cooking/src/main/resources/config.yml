@@ -69,6 +69,11 @@ shop:
   cafe-counter-coins: 400
   smoker-hearth-coins: 600
 
+boss-dishes:
+  # B-251 ボス料理「覇王の饗宴」4種の解禁ゲート。既定false（OFF時は一覧・クラフト・成果物に出ない）。
+  # B-245合流後の生活職Lv（農林料理師Lv10/30）判定接続まではこのゲートで停止する。
+  enabled: false
+
 rewards:
   # B-185 v2 案B: 定番図鑑コイン報酬は廃止（既定0、シェフ手帳は調味料支給のみ）
   milestone-10-coins: 0

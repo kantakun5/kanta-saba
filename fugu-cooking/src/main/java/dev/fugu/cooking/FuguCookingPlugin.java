@@ -134,7 +134,7 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
         aiClient = new CookingAiClient(config, getDataFolder().toPath(), getLogger());
         aiRecipeService = new AiRecipeService(config, database, aiClient, economy);
 
-        buffManager = new CookingBuffManager(this);
+        buffManager = new CookingBuffManager(this, () -> config.bossDishesEnabled());
         buffManager.start();
 
         cropManager = new CropManager(this, config, database);

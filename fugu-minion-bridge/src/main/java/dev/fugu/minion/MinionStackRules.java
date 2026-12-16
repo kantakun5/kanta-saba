@@ -1,6 +1,7 @@
 package dev.fugu.minion;
 
 import com.artillexstudios.axminions.api.utils.Keys;
+import dev.fugu.api.item.BossResidueCatalog;
 import dev.fugu.contracts.enchant.EnchantBridgeContract;
 import io.papermc.paper.persistence.PersistentDataContainerView;
 import java.util.LinkedHashMap;
@@ -21,6 +22,7 @@ import org.bukkit.persistence.PersistentDataType;
 final class MinionStackRules {
     private static final String RAID_NAMESPACE = "fugu_raid";
     private static final String COOKING_NAMESPACE = "fugu_cooking";
+    private static final String BOSS_LIFE_NAMESPACE = BossResidueCatalog.PDC_NAMESPACE;
     private static final NamespacedKey BAG = NamespacedKey.fromString("fugu:bag_instance");
     private static final NamespacedKey TICKET = NamespacedKey.fromString("fugu:gacha_ticket_rarity");
     private static final NamespacedKey POTION = NamespacedKey.fromString("fugupotions:kind");
@@ -85,29 +87,32 @@ final class MinionStackRules {
                 || hasAnyType(pdc, TRAINING_DUMMY)) {
             return true;
         }
-        return hasRaidPdc(pdc) || hasCookingPdc(pdc) || hasCurse(Map.of(), pdc);
+        return hasRaidPdc(pdc)
+                || hasCookingPdc(pdc)
+                || hasBossLifePdc(pdc)
+                || hasCurse(Map.of(), pdc);
     }
 
     private static boolean hasRaidPdc(PersistentDataContainerView pdc) {
-        var keys = pdc.getKeys();
-        if (keys == null) {
-            return false;
-        }
-        for (NamespacedKey key : keys) {
-            if (key != null && RAID_NAMESPACE.equalsIgnoreCase(key.getNamespace())) {
-                return true;
-            }
-        }
-        return false;
+        return hasNamespacePdc(pdc, RAID_NAMESPACE);
     }
 
     private static boolean hasCookingPdc(PersistentDataContainerView pdc) {
+        return hasNamespacePdc(pdc, COOKING_NAMESPACE);
+    }
+
+    // B-251: protect by namespace so residue, refined and future processed items are all covered.
+    private static boolean hasBossLifePdc(PersistentDataContainerView pdc) {
+        return hasNamespacePdc(pdc, BOSS_LIFE_NAMESPACE);
+    }
+
+    private static boolean hasNamespacePdc(PersistentDataContainerView pdc, String namespace) {
         var keys = pdc.getKeys();
         if (keys == null) {
             return false;
         }
         for (NamespacedKey key : keys) {
-            if (key != null && COOKING_NAMESPACE.equalsIgnoreCase(key.getNamespace())) {
+            if (key != null && namespace.equalsIgnoreCase(key.getNamespace())) {
                 return true;
             }
         }

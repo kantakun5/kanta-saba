@@ -42,6 +42,7 @@ import dev.fugu.paper.menu.CoordsGui;
 import dev.fugu.paper.menu.CoreMenusListener;
 import dev.fugu.paper.pack.UnifiedResourcePackHost;
 import dev.fugu.paper.pack.UnifiedResourcePackListener;
+import dev.fugu.paper.protect.BossSoulbindGuardListener;
 import dev.fugu.api.pack.UnifiedResourcePackService;
 import dev.fugu.paper.menu.DailyChallengeGui;
 import dev.fugu.paper.menu.DifficultyGui;
@@ -193,6 +194,7 @@ public final class FuguCorePlugin extends JavaPlugin {
         unifiedResourcePackHost.start();
         unifiedResourcePackListener = new UnifiedResourcePackListener(unifiedResourcePackHost);
         getServer().getPluginManager().registerEvents(unifiedResourcePackListener, this);
+        getServer().getPluginManager().registerEvents(new BossSoulbindGuardListener(this), this);
         getServer().getServicesManager().register(UnifiedResourcePackService.class, unifiedResourcePackHost, this, ServicePriority.Highest);
         currencyId = new CurrencyId(getConfig().getString("currency-id", "fugu_coin"));
         // Core fixture currency is scale=2 (D-018).

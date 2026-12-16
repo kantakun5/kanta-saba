@@ -109,6 +109,7 @@ public final class RaidRunService {
     private volatile RaidStatsStore statsStore;
     private volatile RaidEntryBillingService entryBillingService;
     private volatile RaidCombatSoftDep combatSoftDep;
+    private volatile RaidResidueService residueService;
     private volatile double initialChestLootMultiplier = 1.0;
     private volatile long activeRunSeed;
     private volatile List<RaidMutator> activeMutators = List.of();
@@ -319,6 +320,10 @@ public final class RaidRunService {
         this.combatSoftDep = combatSoftDep;
     }
 
+    public void bindResidueService(RaidResidueService residueService) {
+        this.residueService = residueService;
+    }
+
     void onFirstChestOpened(org.bukkit.block.Chest chest, RaidGimmickService.BlockPos pos) {
         if (chest == null || pos == null || !isRunActive()) {
             return;
@@ -511,6 +516,10 @@ public final class RaidRunService {
 
     RaidRunSession sessionForTest() {
         return session;
+    }
+
+    RaidResidueService residueServiceForTest() {
+        return residueService;
     }
 
     public boolean isActiveParticipant(UUID uuid) {
@@ -1538,6 +1547,7 @@ public final class RaidRunService {
                                     || (worldService.isPlacing() && worldService.isInRaid(online))) {
                                 return;
                             }
+                            deliverPendingResidueOnJoin(online);
                             if (!session.isParticipant(uuid)) {
                                 clearPlayerDownedState(online);
                                 clearPlayerTacticalState(online);
@@ -1573,6 +1583,8 @@ public final class RaidRunService {
     }
 
     public void shutdown() {
+        // B-251 安全側仕様: 強制停止（shutdown）時はレイド残滓の MVP 特典（+1）を付与しない。
+        // 停止中に精算順序が崩れて二重付与・誤付与になるのを避けるため、基本付与もここでは行わない。
         shuttingDown = true;
         stopMobDrops();
         stopTickTask();
@@ -1683,6 +1695,13 @@ public final class RaidRunService {
         purgeAfterSettlement(null, finishing != null ? finishing.runId() : null);
         if (!persistRecoveries()) {
             plugin.getLogger().severe("Failed persisting pending-recoveries.yml during shutdown");
+        }
+        if (residueService != null) {
+            try {
+                residueService.flush();
+            } catch (Throwable ex) {
+                plugin.getLogger().log(Level.WARNING, "Failed flushing raid-residue.yml during shutdown", ex);
+            }
         }
         if (finishing != null) {
             session.finishToIdle();
@@ -1987,6 +2006,7 @@ public final class RaidRunService {
                             + "）戦利品 "
                             + plan.lootUnits()
                             + " 個を持ち帰りました！");
+            grantResidueOnExtract(player, runId, extractTier);
             plugin.getLogger()
                     .info(
                             "Raid P4 extract player="
@@ -2006,6 +2026,77 @@ public final class RaidRunService {
             } else if (session.participantState(uuid) == RaidParticipantState.SETTLING) {
                 session.rollbackSettlingToActive(uuid, runId);
             }
+        }
+    }
+
+    private void grantResidueOnExtract(Player player, String runId, RaidTier tier) {
+        RaidResidueService service = this.residueService;
+        if (service == null || player == null) {
+            return;
+        }
+        try {
+            // settleExtract の確定点（committed）到達後のため精算結果は EXTRACTED として扱う。
+            service.grantBaseOnExtracted(
+                    player, runId, RaidResidueRules.effectiveTier(tier), RaidParticipantState.EXTRACTED);
+        } catch (Throwable ex) {
+            plugin.getLogger()
+                    .log(
+                            Level.WARNING,
+                            "Failed granting raid boss residue player="
+                                    + player.getName()
+                                    + " runId="
+                                    + runId,
+                            ex);
+        }
+    }
+
+    private void grantResidueMvpBonusIfExtracted(String runId, RaidTier tier) {
+        RaidResidueService service = this.residueService;
+        RaidMvpTracker tracker = this.mvpTracker;
+        if (service == null || tracker == null || runId == null || runId.isBlank()) {
+            return;
+        }
+        // ティア既定補完は基本付与側（settleExtract の extractTier）と同一規約に統一する。
+        RaidTier effectiveTier = RaidResidueRules.effectiveTier(tier);
+        try {
+            // 表示MVP（ダメージ/お宝/救助・同一人物は1回）のうち脱出成功した人だけが対象。
+            // 表示と付与対象は同一の summarize() 結果が単一情報源。
+            List<UUID> recipients =
+                    RaidResidueRules.bonusRecipients(tracker.summarize(), session::participantState);
+            for (UUID mvpId : recipients) {
+                try {
+                    service.grantMvpBonus(runId, effectiveTier, mvpId, true);
+                } catch (Throwable ex) {
+                    // 1人の失敗で他のMVPへの付与を止めない。
+                    plugin.getLogger()
+                            .log(
+                                    Level.WARNING,
+                                    "Failed granting raid residue MVP bonus runId="
+                                            + runId
+                                            + " mvp="
+                                            + mvpId,
+                                    ex);
+                }
+            }
+        } catch (Throwable ex) {
+            plugin.getLogger()
+                    .log(Level.WARNING, "Failed granting raid residue MVP bonus runId=" + runId, ex);
+        }
+    }
+
+    private void deliverPendingResidueOnJoin(Player player) {
+        RaidResidueService service = this.residueService;
+        if (service == null || player == null) {
+            return;
+        }
+        try {
+            service.deliverPending(player);
+        } catch (Throwable ex) {
+            plugin.getLogger()
+                    .log(
+                            Level.WARNING,
+                            "Failed delivering pending raid residue player=" + player.getName(),
+                            ex);
         }
     }
 
@@ -2057,6 +2148,7 @@ public final class RaidRunService {
 
         try {
             broadcastMvpSummary(session.tier(), finishing.runId());
+            grantResidueMvpBonusIfExtracted(finishing.runId(), session.tier());
             clearAllBossBars();
             stopHudAndSendInactive();
             clearWave3RunServices();
@@ -3273,6 +3365,7 @@ public final class RaidRunService {
         if (session.state() == RaidRunState.ACTIVE && session.activeParticipants().isEmpty()) {
             stopTickTask();
             broadcastMvpSummary(session.tier(), session.runId());
+            grantResidueMvpBonusIfExtracted(session.runId(), session.tier());
             clearAllBossBars();
             stopHudAndSendInactive();
             clearWave3RunServices();

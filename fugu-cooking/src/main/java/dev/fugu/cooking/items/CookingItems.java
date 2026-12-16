@@ -1,6 +1,9 @@
 package dev.fugu.cooking.items;
 
+import dev.fugu.api.combat.BossPrepService;
+import dev.fugu.api.item.BossResidueCatalog;
 import dev.fugu.cooking.ai.AiRecipeRecord;
+import dev.fugu.cooking.buff.BossDishPrepApplier;
 import dev.fugu.cooking.ai.AiVesselType;
 import dev.fugu.cooking.catalog.BuffSpec;
 import dev.fugu.cooking.catalog.CropType;
@@ -66,6 +69,15 @@ public final class CookingItems {
     private static final NamespacedKey KEY_DISH_BIZARRE = NamespacedKey.fromString(CookingKeys.NAMESPACE + ":dish_bizarre");
     private static final NamespacedKey KEY_DISPLAY_NAME = NamespacedKey.fromString(CookingKeys.NAMESPACE + ":display_name");
 
+    /**
+     * B-251: ボス料理アイテムの保護マーカー（計画書 §3.2.1「加工品も取引不可・売却0C」）。
+     * 名前空間は {@code fugu_bosslife}（{@link BossResidueCatalog#PDC_NAMESPACE}）を直接使い、
+     * 中央ソウルバインドガード（同名前空間を保護対象とする）に拾わせる。キー名はここに集約する。
+     */
+    public static final String BOSS_PREP_ITEM_KEY_NAME = "boss_prep_item";
+    public static final NamespacedKey KEY_BOSS_PREP_ITEM =
+            NamespacedKey.fromString(BossResidueCatalog.PDC_NAMESPACE + ":" + BOSS_PREP_ITEM_KEY_NAME);
+
     private static final Map<String, String> EFFECT_JP_NAMES = Map.ofEntries(
             Map.entry("STRENGTH", "攻撃力上昇"),
             Map.entry("RESISTANCE", "ダメージ軽減"),
@@ -120,7 +132,8 @@ public final class CookingItems {
                 false,
                 fishEval,
                 finalBuffs,
-                hasSatiety);
+                hasSatiety,
+                dish.bossPrep());
     }
 
     public static ItemStack createAiDish(
@@ -156,7 +169,8 @@ public final class CookingItems {
                 bizarre,
                 fishEval,
                 finalBuffs,
-                hasSatiety);
+                hasSatiety,
+                Map.of());
     }
 
     private static ItemStack buildDishItem(
@@ -176,7 +190,8 @@ public final class CookingItems {
             boolean bizarre,
             FishBonusLogic.FishEvaluation fishEval,
             List<BuffSpec> finalBuffs,
-            boolean hasSatiety) {
+            boolean hasSatiety,
+            Map<BossPrepService.Kind, Double> bossPrep) {
         ItemStack stack = new ItemStack(baseMaterial, 1);
         ItemMeta meta = stack.getItemMeta();
         String safeChefUuid = chefUuid == null ? "" : chefUuid.toString();
@@ -228,6 +243,11 @@ public final class CookingItems {
                 lore.add(Component.text("特性: 腹持ち (空腹減少 50% 軽減)", NamedTextColor.YELLOW)
                         .decoration(TextDecoration.ITALIC, false));
             }
+            String bossPrepLine = BossDishPrepApplier.formatBossPrep(bossPrep);
+            if (!bossPrepLine.isEmpty()) {
+                lore.add(Component.text("対ボス効果 (10分): " + bossPrepLine, NamedTextColor.AQUA)
+                        .decoration(TextDecoration.ITALIC, false));
+            }
             if (feastTable) {
                 lore.add(Component.text("スニーク+右クリックで食卓設置 (全" + servings + "人前)", NamedTextColor.GOLD)
                         .decoration(TextDecoration.ITALIC, false));
@@ -260,6 +280,8 @@ public final class CookingItems {
             }
             pdc.set(KEY_DISH_BUFFS, PersistentDataType.STRING, encodeBuffs(safeBuffs));
             pdc.set(KEY_DISH_SATIETY, PersistentDataType.BYTE, effectiveSatiety ? (byte) 1 : (byte) 0);
+            // B-251: ボス料理の生成アイテムにのみ保護マーカーを付ける（既存40種・AI料理には付けない）。
+            applyBossPrepMarker(pdc, bossPrep);
 
             stack.setItemMeta(meta);
         }
@@ -406,6 +428,43 @@ public final class CookingItems {
             stack.setItemMeta(meta);
         }
         return stack;
+    }
+
+    /**
+     * 生成PDCへボス料理保護マーカー（{@code fugu_bosslife:boss_prep_item}=Byte 1）を付ける。
+     * 判定は {@code bossPrep} の有無のみ（ボス料理の生成経路は全て本メソッドを通る）。
+     *
+     * @return マーカーを付けた場合は {@code true}
+     */
+    public static boolean applyBossPrepMarker(
+            PersistentDataContainer pdc, Map<BossPrepService.Kind, Double> bossPrep) {
+        if (pdc == null || !shouldMarkBossPrep(bossPrep)) {
+            return false;
+        }
+        pdc.set(KEY_BOSS_PREP_ITEM, PersistentDataType.BYTE, (byte) 1);
+        return true;
+    }
+
+    /** 保護マーカーを付けるべき料理か（ボス料理 = bossPrep 非空）。 */
+    public static boolean shouldMarkBossPrep(Map<BossPrepService.Kind, Double> bossPrep) {
+        return bossPrep != null && !bossPrep.isEmpty();
+    }
+
+    /** 料理アイテムがボス料理保護マーカーを持つか。 */
+    public static boolean hasBossPrepMarker(ItemStack item) {
+        if (item == null || item.getType().isAir() || !item.hasItemMeta()) {
+            return false;
+        }
+        try {
+            ItemMeta meta = item.getItemMeta();
+            if (meta == null) {
+                return false;
+            }
+            Byte v = meta.getPersistentDataContainer().get(KEY_BOSS_PREP_ITEM, PersistentDataType.BYTE);
+            return v != null && v == (byte) 1;
+        } catch (RuntimeException ex) {
+            return false;
+        }
     }
 
     public static Optional<StoredDishMeta> readDishMeta(ItemStack item) {
@@ -646,7 +705,7 @@ public final class CookingItems {
             case JAPANESE_SEAFOOD -> Material.COOKED_SALMON;
             case EXPLORATION_WORK -> Material.BREAD;
             case SWEETS_DRINKS -> Material.PUMPKIN_PIE;
-            case HEARTY_MEAT, FEAST_PLATTER -> Material.COOKED_BEEF;
+            case HEARTY_MEAT, FEAST_PLATTER, BOSS_FEAST -> Material.COOKED_BEEF;
         };
     }
 

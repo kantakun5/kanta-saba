@@ -543,7 +543,7 @@ public final class CauldronCookingManager {
 
     private void startCooking(Player player, Block cauldronBlock, ActivePot pot) {
         boolean soul = StationListener.isSoulCampfire(cauldronBlock.getRelative(BlockFace.DOWN));
-        RecipeMatcher.MatchResult match = RecipeMatcher.match(DishStation.CAULDRON, pot.state.tokens());
+        RecipeMatcher.MatchResult match = RecipeMatcher.match(DishStation.CAULDRON, pot.state.tokens(), config.bossDishesEnabled());
         FishBonusLogic.FishEvaluation fishEval = FishBonusLogic.evaluate(
                 pot.state.fishInputs(), match.dish().orElse(null));
         CompletableFuture<AiRecipeRecord> aiFuture = null;

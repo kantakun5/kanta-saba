@@ -43,6 +43,7 @@ public final class FuguPotionsPlugin extends JavaPlugin {
         PotionItems items = new PotionItems(this, tuning);
         catalog = PotionCatalog.load(this, items);
         service = new PotionService(this, items, tuning);
+        service.setBossPotionsEnabled(catalog.bossPotionsEnabled());
         getServer()
                 .getServicesManager()
                 .register(PotionItemService.class, catalog, this, ServicePriority.Normal);
