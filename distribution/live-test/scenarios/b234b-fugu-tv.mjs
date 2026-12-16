@@ -1118,6 +1118,37 @@ export function runSelfCheck() {
     return "byte-wise/7B/coalesced reassembly identical";
   });
 
+  check("rcon-sentinel-after-first-response", () => {
+    const fakeSocket = {
+      writes: [],
+      write(buf) { this.writes.push(Buffer.from(buf)); },
+    };
+    const rcon = new SelfContainedRcon({});
+    rcon.socket = fakeSocket;
+    const pendingPromise = rcon.exchange(2, "help", { timeoutMs: 5_000 });
+    pendingPromise.catch(() => {});
+    assert(fakeSocket.writes.length === 1,
+      `sentinel pipelined behind command: writes=${fakeSocket.writes.length}`);
+    const decodeOne = (buf) => {
+      const packets = new RconFrameSplitter().feed(buf);
+      assert(packets.length === 1, `expected exactly 1 frame, got ${packets.length}`);
+      return packets[0];
+    };
+    const cmdFrame = decodeOne(fakeSocket.writes[0]);
+    assert(cmdFrame.type === 2 && cmdFrame.body === "help",
+      `first write is not the command frame: ${JSON.stringify(cmdFrame)}`);
+    rcon.onPacket({ id: cmdFrame.id, type: 0, body: "chunk-1" });
+    assert(fakeSocket.writes.length === 2, "sentinel not sent after first response packet");
+    const sentinelFrame = decodeOne(fakeSocket.writes[1]);
+    assert(sentinelFrame.type === 0 && sentinelFrame.body === "" && sentinelFrame.id !== cmdFrame.id,
+      `second write is not an empty sentinel: ${JSON.stringify(sentinelFrame)}`);
+    rcon.onPacket({ id: cmdFrame.id, type: 0, body: "chunk-2" });
+    assert(rcon.pending !== null, "exchange settled before sentinel response");
+    rcon.onPacket({ id: sentinelFrame.id, type: 0, body: "Unknown request 0" });
+    assert(rcon.pending === null, "exchange did not settle on sentinel response");
+    return "1 write at exchange, sentinel after first response chunk, settle on sentinel id";
+  });
+
   const sampleFrames = () => {
     const ftv1 = encodeTvFrame("FTV1", TV_DIRECTION_S2C, {
       connectionId: "conn-1", tvId: "tv-1", subscriptionGeneration: 1,
@@ -2138,7 +2169,20 @@ class SelfContainedRcon {
       }
       return;
     }
-    if (packet.id === pending.id && packet.type === 0) pending.parts.push(packet.body);
+    if (packet.id === pending.id && packet.type === 0) {
+      pending.parts.push(packet.body);
+      // Send the sentinel only after the first command-response packet.
+      // Paper's RconClient performs a single read() (<=1460 bytes) per packet
+      // and closes the connection when one read returns a partial or
+      // coalesced packet, so the sentinel must never be pipelined directly
+      // behind the command. The server emits the full response (all chunks)
+      // before its next read, and the sentinel response (type 0 reaches its
+      // default branch) still arrives after every command chunk.
+      if (!pending.sentinelSent) {
+        pending.sentinelSent = true;
+        this.socket.write(encodeRconFrame(pending.sentinelId, 0, ""));
+      }
+    }
     if (packet.id === pending.sentinelId) this.settlePending(null, pending.parts.join(""));
   }
 
@@ -2159,9 +2203,11 @@ class SelfContainedRcon {
       const timer = setTimeout(() => {
         this.settlePending(new Error(rconExchangeTimeoutMessage(type, body, auth, timeoutMs)));
       }, timeoutMs);
-      this.pending = { id, sentinelId, auth, parts: [], resolve, reject, timer };
+      this.pending = { id, sentinelId, auth, parts: [], sentinelSent: false, resolve, reject, timer };
+      // One frame per write, and no sentinel yet: see onPacket. Pipelining
+      // the sentinel behind the command can coalesce into a single server
+      // read() and get the connection closed by Paper's RconClient.
       this.socket.write(encodeRconFrame(id, type, body));
-      if (!auth) this.socket.write(encodeRconFrame(sentinelId, 0, ""));
     });
   }
 

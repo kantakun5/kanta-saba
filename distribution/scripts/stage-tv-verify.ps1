@@ -2629,17 +2629,20 @@ function Sync-TvFilesToArchive {
 # ---------------- RCON (self-contained, gate3 only) ----------------
 function Write-TvRconPacket {
     param($Stream, [int]$Id, [int]$Type, [string]$Body)
+    # Paper's RconClient performs a single read() (<=1460 bytes) per packet and
+    # closes the connection when one read returns a partial packet
+    # (read<=10 or length != read-4). The whole packet must therefore go out
+    # in ONE Stream.Write so it cannot arrive fragmented.
     $bodyBytes = [System.Text.Encoding]::UTF8.GetBytes($Body)
     $payloadLen = 4 + 4 + $bodyBytes.Length + 2
-    $header = New-Object byte[] 4
-    [void][System.BitConverter]::GetBytes([int32]$payloadLen).CopyTo($header, 0)
-    $idBytes = [System.BitConverter]::GetBytes([int32]$Id)
-    $typeBytes = [System.BitConverter]::GetBytes([int32]$Type)
-    $Stream.Write($header, 0, 4)
-    $Stream.Write($idBytes, 0, 4)
-    $Stream.Write($typeBytes, 0, 4)
-    if ($bodyBytes.Length -gt 0) { $Stream.Write($bodyBytes, 0, $bodyBytes.Length) }
-    $Stream.Write([byte[]]@(0, 0), 0, 2)
+    $packet = New-Object byte[] (4 + $payloadLen)
+    [System.BitConverter]::GetBytes([int32]$payloadLen).CopyTo($packet, 0)
+    [System.BitConverter]::GetBytes([int32]$Id).CopyTo($packet, 4)
+    [System.BitConverter]::GetBytes([int32]$Type).CopyTo($packet, 8)
+    if ($bodyBytes.Length -gt 0) { [System.Array]::Copy($bodyBytes, 0, $packet, 12, $bodyBytes.Length) }
+    $packet[12 + $bodyBytes.Length] = 0
+    $packet[13 + $bodyBytes.Length] = 0
+    $Stream.Write($packet, 0, $packet.Length)
     $Stream.Flush()
 }
 function Read-TvRconPacket {
@@ -2705,8 +2708,18 @@ function Send-TvRconCommand {
         if ($authResp.id -eq -1) { throw 'RCON auth failed' }
         Write-TvRconPacket $stream 2 2 $Command
         $commandSent = $true
-        Write-TvRconPacket $stream 999 0 ''
         $parts = New-Object System.Collections.ArrayList
+        # The sentinel must not be pipelined directly behind the command
+        # packet: the server's single read() per packet would close the
+        # connection if both packets coalesced into one read. The server
+        # sends the complete command response (all chunks, on its connection
+        # thread) before reading the next packet, so once the first response
+        # packet has arrived, the sentinel can no longer coalesce with the
+        # command packet server-side. 'stop' may close the socket before or
+        # during this exchange; that stays planned via $commandSent.
+        $firstResp = Read-TvRconPacket $stream
+        if ($firstResp.id -ne 999 -and $firstResp.body) { [void]$parts.Add($firstResp.body) }
+        Write-TvRconPacket $stream 999 0 ''
         while ($true) {
             $pkt = Read-TvRconPacket $stream
             if ($pkt.id -eq 999) { break }
@@ -5897,6 +5910,19 @@ function Invoke-SelfTest {
         if (Get-TvRconPlannedClose '/tv admin status' $false $true) { throw 'non-stop command closed before sentinel must stay unexpected' }
         if (-not (Get-TvRconPlannedClose '/tv admin status' $true $true)) { throw 'completed round-trip must be planned' }
         'measured monitor + parent validation + stop planned-terminal wired; pre-send disconnect stays unexpected'
+    }
+    Step 'Paper RCON single-read contract: one Write per packet, sentinel after first response' {
+        $rconText = Get-PreSelfTestText
+        $writeStart = $rconText.IndexOf('function Write-TvRconPacket', [System.StringComparison]::Ordinal)
+        $writeEnd = $rconText.IndexOf('function Read-TvRconPacket', [System.StringComparison]::Ordinal)
+        if ($writeStart -lt 0 -or $writeEnd -le $writeStart) { throw 'Write-TvRconPacket segment not found' }
+        $writeSeg = $rconText.Substring($writeStart, $writeEnd - $writeStart)
+        $writeCount = ([regex]::Matches($writeSeg, [regex]::Escape('$Stream.Write('))).Count
+        if ($writeCount -ne 1) { throw "Write-TvRconPacket must assemble one packet and Write once, found $writeCount Write call(s)" }
+        $firstIdx = $rconText.IndexOf('$firstResp = Read-TvRconPacket $stream', [System.StringComparison]::Ordinal)
+        $sentinelIdx = $rconText.IndexOf("Write-TvRconPacket `$stream 999 0 ''", [System.StringComparison]::Ordinal)
+        if ($firstIdx -lt 0 -or $sentinelIdx -lt 0 -or $sentinelIdx -le $firstIdx) { throw 'sentinel is not sent after the first response packet read' }
+        'single assembled Write per packet; sentinel strictly after first response read'
     }
     Step 'planned reconnect regate (pure function): regated passes; not-regated / after-unexpected / before-prev-close rejected' {
         $mkSessPure = {
