@@ -658,16 +658,38 @@ export async function run(ctx) {
           throw new Error(`diamond_spear lore missing LUNGE/2048: ${spearLore}`);
         }
 
-        const dummyReply = await command(
-          bot1,
-          "/combat dummy",
-          (t) => t.includes("訓練かかし"),
-          20_000
-        );
-        if (!dummyReply.includes("入手しました")) {
-          throw new Error(`/combat dummy failed: ${dummyReply}`);
+        // B-238 fixture: /combat dummy is a paid two-step purchase; fixtures use the
+        // RCON admin grant instead (free distribution, fugu.combat.admin console path).
+        await rcon("combat admin dummy-backfill-scan");
+        // B-238: dummy-backfill-scan walks unloaded chunks asynchronously, so
+        // an immediate `combat admin dummy` is fail-closed until the scan
+        // completes. Retry the grant for up to 45s (2s arrival wait per try);
+        // only an explicit refusal in the sync reply aborts immediately.
+        const dummyDeadline = Date.now() + 45_000;
+        let dummyGranted = false;
+        while (Date.now() < dummyDeadline && !dummyGranted) {
+          if (countItem(bot1, "armor_stand") >= 1) {
+            dummyGranted = true;
+            break;
+          }
+          const dummyReply = await rcon(`combat admin dummy ${BOT1}`);
+          ctx.note(`admin dummy -> ${dummyReply}`);
+          // grantAdminDummyIfWithinLimit is async: the sync RCON reply is "" while
+          // the ownership count -> main-thread grant is in flight, so only an
+          // explicit refusal is an error; await the item arrival itself below.
+          if (/できません|失敗|見つかりません|上限|OPのみ/.test(dummyReply)) {
+            throw new Error(`admin dummy grant failed: ${dummyReply}`);
+          }
+          try {
+            await waitCount(bot1, "armor_stand", 1, 2_000);
+            dummyGranted = true;
+          } catch {
+            // Scan still in flight (fail-closed, no item): retry the grant.
+          }
         }
-        await waitCount(bot1, "armor_stand", 1);
+        if (!dummyGranted) {
+          throw new Error("training dummy in inventory timed out after 45s of combat admin dummy retries");
+        }
         await selectServerItem(bot1, "armor_stand");
         const dummyPdc = await rcon(
           `data get entity ${BOT1} SelectedItem.components."minecraft:custom_data".PublicBukkitValues."fugucombat:training_dummy_item"`

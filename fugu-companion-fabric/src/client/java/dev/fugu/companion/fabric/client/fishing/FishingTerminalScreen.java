@@ -1,5 +1,6 @@
 package dev.fugu.companion.fabric.client.fishing;
 
+import dev.fugu.companion.client.common.EquipmentRejectReason;
 import dev.fugu.companion.client.fishing.FishingClientState;
 import dev.fugu.companion.client.fishing.FishingCustomModels;
 import dev.fugu.companion.client.fishing.FishingLayoutMath;
@@ -946,7 +947,16 @@ public final class FishingTerminalScreen extends Screen {
             }
             Rect c = cards.get(i);
             ShopItemEntry item = items.get(idx);
-            boolean canAfford = snapshot.balanceMinor() >= item.priceMinor();
+            // Gate 3 (patrol P1-4): bait and equipment priceMinor are both minor units now
+            // (coins * 100 server-side); compare and display in that single minor unit.
+            boolean canAfford = snapshot.balanceMinor() >= shopPriceMinor(item);
+            // B-238: equipment kits are buyable only under the strict v2 quote guard.
+            EquipmentRejectReason equipReject =
+                    item.equipment()
+                            ? item.resolveEquipmentRejectReason(snapshot.equipmentContractVersion())
+                            : null;
+            boolean equipBlocked = equipReject != null;
+            boolean cardDisabled = !canAfford || equipBlocked;
             boolean hovered = c.contains(mouseX, mouseY);
             McGuiChrome.drawStoneCard(
                     g,
@@ -955,14 +965,14 @@ public final class FishingTerminalScreen extends Screen {
                     c.width(),
                     c.height(),
                     hovered,
-                    !canAfford,
+                    cardDisabled,
                     shopCategoryAccent(item.category()));
 
             int slotX = c.x() + 5;
             int slotY = c.y() + 5;
-            McGuiChrome.drawVanillaItemSlot(g, slotX, slotY, hovered && canAfford, !canAfford);
+            McGuiChrome.drawVanillaItemSlot(g, slotX, slotY, hovered && !cardDisabled, cardDisabled);
             g.item(resolveShopStack(item.material()), slotX + 1, slotY + 1);
-            McGuiChrome.drawVanillaItemSlotOverlay(g, slotX, slotY, hovered && canAfford);
+            McGuiChrome.drawVanillaItemSlotOverlay(g, slotX, slotY, hovered && !cardDisabled);
 
             int tx = slotX + 21;
             int tw = Math.max(20, c.right() - 4 - tx);
@@ -992,20 +1002,23 @@ public final class FishingTerminalScreen extends Screen {
                     pillY,
                     pillW,
                     11,
-                    "¥" + formatComma(item.priceMinor()),
+                    formatShopPriceCoins(item),
                     canAfford ? McUiPalette.DARK_GOLD : McUiPalette.DARK_CORAL_RED);
 
-            String hint = canAfford ? "クリック購入" : "コイン不足";
+            String hint =
+                    equipBlocked
+                            ? (equipReject == EquipmentRejectReason.TRADER_LOCKED ? "未解放" : "購入不可")
+                            : canAfford ? "クリック購入" : "コイン不足";
             int hintMaxW = Math.max(12, pillX - (c.x() + 5) - 3);
             g.text(
                     font,
                     trim(hint, hintMaxW),
                     c.x() + 5,
                     c.bottom() - 12,
-                    canAfford ? McUiPalette.INK_GREEN : McUiPalette.TEXT_DANGER,
+                    !cardDisabled ? McUiPalette.INK_GREEN : McUiPalette.TEXT_DANGER,
                     false);
 
-            clickBoxes.add(new ClickBox(c, () -> onBuyItem(item.itemId())));
+            clickBoxes.add(new ClickBox(c, () -> onBuyShopItem(item)));
             hoverTooltips.add(new TooltipBox(c, buildShopItemTooltip(item, canAfford)));
         }
     }
@@ -1444,6 +1457,29 @@ public final class FishingTerminalScreen extends Screen {
         FishingNetworking.buyItem(itemId, generation());
     }
 
+    /** B-238: equipment kits use the strict v2 quote-bound purchase; bait keeps legacy BUY_ITEM. */
+    private void onBuyShopItem(ShopItemEntry item) {
+        if (item == null || transitioningOut) {
+            return;
+        }
+        if (item.equipment()) {
+            EquipmentRejectReason reject =
+                    item.resolveEquipmentRejectReason(snapshot.equipmentContractVersion());
+            if (reject != null) {
+                localFeedback = reject.displayMessageJa();
+                localFeedbackTone = FishingSnapshot.TONE_WARN;
+                return;
+            }
+            if (!allowDebouncedAction()) {
+                return;
+            }
+            clearLocalFeedback();
+            FishingNetworking.buyEquipment(item, generation());
+            return;
+        }
+        onBuyItem(item.itemId());
+    }
+
     private void onToggleMinigame() {
         if (transitioningOut) {
             return;
@@ -1607,8 +1643,27 @@ public final class FishingTerminalScreen extends Screen {
             tip.add(Component.literal(item.description()).withStyle(ChatFormatting.WHITE));
         }
         tip.add(
-                Component.literal("価格: ¥" + formatComma(item.priceMinor()))
+                Component.literal("価格: " + formatShopPriceCoins(item))
                         .withStyle(canAfford ? ChatFormatting.GREEN : ChatFormatting.RED));
+        if (item.equipment()) {
+            // B-238 equipment kit: shared reject reason, or the mail-claim guidance.
+            EquipmentRejectReason reject =
+                    item.resolveEquipmentRejectReason(snapshot.equipmentContractVersion());
+            if (reject != null) {
+                tip.add(
+                        Component.literal(reject.displayMessageJa())
+                                .withStyle(ChatFormatting.RED));
+                if (!item.traderLocationHint().isBlank()) {
+                    tip.add(Component.literal(item.traderLocationHint()).withStyle(ChatFormatting.YELLOW));
+                }
+            } else {
+                tip.add(Component.literal("クリックで購入").withStyle(ChatFormatting.YELLOW));
+                tip.add(
+                        Component.literal("購入確定後は郵便で届きます: " + EquipmentRejectReason.CLAIM_HINT_JA)
+                                .withStyle(ChatFormatting.AQUA));
+            }
+            return tip;
+        }
         tip.add(
                 Component.literal(canAfford ? "クリックで購入" : "所持コインが不足しています")
                         .withStyle(canAfford ? ChatFormatting.YELLOW : ChatFormatting.DARK_RED));
@@ -1844,6 +1899,26 @@ public final class FishingTerminalScreen extends Screen {
 
     private static String formatComma(long value) {
         return NumberFormat.getIntegerInstance(Locale.US).format(Math.max(0L, value));
+    }
+
+    /**
+     * Gate 3 (patrol P1-4): unified shop price in minor units. Bait and equipment rows both
+     * carry {@code priceMinor} (coins * 100); equipment rows bind the quote price via {@code
+     * expectedPriceMinor} when present.
+     */
+    private static long shopPriceMinor(ShopItemEntry item) {
+        if (item == null) {
+            return 0L;
+        }
+        if (item.equipment() && item.expectedPriceMinor() > 0L) {
+            return item.expectedPriceMinor();
+        }
+        return Math.max(0L, item.priceMinor());
+    }
+
+    /** Displays a minor-unit shop price back in coins: {@code priceMinor / 100} C. */
+    private static String formatShopPriceCoins(ShopItemEntry item) {
+        return formatComma(shopPriceMinor(item) / 100L) + "C";
     }
 
     private static String formatCompact(long value) {

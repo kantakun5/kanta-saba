@@ -27,6 +27,28 @@ public final class ShopWireCodec {
     public static final int MAX_S2C_BYTES = 262_144;
     public static final int MAX_C2S_BYTES = 4_096;
 
+    /**
+     * B-238 equipment wire contract version (design §6.1): emitted at the S2C root as {@code
+     * equipmentContractVersion} and required verbatim ({@code == 2}) on equipment C2S actions.
+     * Unknown future versions are never treated as v2.
+     */
+    public static final int EQUIPMENT_CONTRACT_VERSION = 2;
+
+    /** Strict root-version guard: only exactly {@code 2} enables equipment purchase UI paths. */
+    public static boolean isStrictEquipmentContractVersion(long version) {
+        return version == EQUIPMENT_CONTRACT_VERSION;
+    }
+
+    /** An equipment element is purchasable server-side only with a non-blank durable quote id. */
+    public static boolean hasUsableQuoteId(String quoteId) {
+        return quoteId != null && !quoteId.isBlank();
+    }
+
+    /** Both halves of the strict equipment guard (root version == 2 and element quote id). */
+    public static boolean isUsableEquipmentQuote(int contractVersion, String quoteId) {
+        return isStrictEquipmentContractVersion(contractVersion) && hasUsableQuoteId(quoteId);
+    }
+
     public static final Set<String> VALID_ACTION_TYPES =
             Set.of(
                     "OPEN_HUB",
@@ -79,7 +101,165 @@ public final class ShopWireCodec {
             List<String> lore,
             String traderId,
             String traderName,
-            boolean traderUnlocked) {}
+            boolean traderUnlocked,
+            boolean equipment,
+            String itemKey,
+            String optionArg,
+            String quoteId,
+            long expectedPriceMinor,
+            long catalogGeneration,
+            long providerRegEpoch,
+            long viewEpoch,
+            String lockedReason,
+            String traderLocationHint) {
+        public BuyEntry {
+            lore = lore == null ? List.of() : List.copyOf(lore);
+        itemKey = itemKey == null ? "" : itemKey;
+        optionArg = optionArg == null ? "" : optionArg;
+        quoteId = quoteId == null ? "" : quoteId;
+        lockedReason = lockedReason == null ? "" : lockedReason;
+        traderLocationHint = traderLocationHint == null ? "" : traderLocationHint;
+    }
+
+    /** Legacy (pre-B-238) construction: a non-equipment entry with no quote binding. */
+    public BuyEntry(
+            int index,
+            String key,
+            String displayName,
+            String material,
+            int amount,
+            long basePriceMinor,
+            long finalPriceMinor,
+            String priceBreakdown,
+            int stockRemaining,
+            int stockMax,
+            int dailyBought,
+            int dailyLimit,
+            boolean basic,
+            int minTier,
+            boolean lockedByTier,
+            boolean buyOnly,
+            List<String> lore,
+            String traderId,
+            String traderName,
+            boolean traderUnlocked) {
+        this(
+                index,
+                key,
+                displayName,
+                material,
+                amount,
+                basePriceMinor,
+                finalPriceMinor,
+                priceBreakdown,
+                stockRemaining,
+                stockMax,
+                dailyBought,
+                dailyLimit,
+                basic,
+                minTier,
+                lockedByTier,
+                buyOnly,
+                lore,
+                traderId,
+                traderName,
+                traderUnlocked,
+                false,
+                "",
+                "",
+                "",
+                0L,
+                0L,
+                0L,
+                0L,
+                "",
+                "");
+    }
+
+    /**
+     * Marks this entry as a non-equipment row bindable to a strict v2 normal BUY (B-238 Gate-3
+     * P1): {@code itemKey} echoes the row's stable key ({@code key} when not already set) and
+     * {@code viewEpoch} echoes the session epoch that built the snapshot, so the client can send
+     * {@code contractVersion=2 + itemKey + viewEpoch} for ordinary items on every shelf.
+     */
+    public BuyEntry asNormalV2(long viewEpoch) {
+        return new BuyEntry(
+                index,
+                key,
+                displayName,
+                material,
+                amount,
+                basePriceMinor,
+                finalPriceMinor,
+                priceBreakdown,
+                stockRemaining,
+                stockMax,
+                dailyBought,
+                dailyLimit,
+                basic,
+                minTier,
+                lockedByTier,
+                buyOnly,
+                lore,
+                traderId,
+                traderName,
+                traderUnlocked,
+                false,
+                itemKey == null || itemKey.isBlank() ? key : itemKey,
+                "",
+                "",
+                0L,
+                0L,
+                0L,
+                viewEpoch,
+                lockedReason,
+                traderLocationHint);
+    }
+
+    /** Marks this entry as a B-238 equipment SKU bound to a durable quote (empty until issued). */
+    public BuyEntry asEquipment(
+            String itemKey,
+            String optionArg,
+            String quoteId,
+            long expectedPriceMinor,
+            long catalogGeneration,
+            long providerRegEpoch,
+            long viewEpoch,
+            String lockedReason,
+            String traderLocationHint) {
+        return new BuyEntry(
+                index,
+                key,
+                displayName,
+                material,
+                amount,
+                basePriceMinor,
+                finalPriceMinor,
+                priceBreakdown,
+                stockRemaining,
+                stockMax,
+                dailyBought,
+                dailyLimit,
+                basic,
+                minTier,
+                lockedByTier,
+                buyOnly,
+                lore,
+                traderId,
+                traderName,
+                traderUnlocked,
+                true,
+                itemKey,
+                optionArg,
+                quoteId,
+                expectedPriceMinor,
+                catalogGeneration,
+                providerRegEpoch,
+                viewEpoch,
+                lockedReason,
+                traderLocationHint);
+    }
+    }
 
     public record SellEntry(
             int playerSlot,
@@ -181,11 +361,65 @@ public final class ShopWireCodec {
         }
     }
 
-    public record ShopAction(String type, String traderId, String arg, int index, int quantity) {
+    public record ShopAction(
+            String type,
+            String traderId,
+            String arg,
+            int index,
+            int quantity,
+            int contractVersion,
+            String itemKey,
+            String optionArg,
+            String quoteId,
+            String orderOpId,
+            long expectedPriceMinor,
+            long catalogGeneration,
+            long viewEpoch) {
         public ShopAction {
             type = type == null ? "" : type.trim().toUpperCase(Locale.ROOT);
             traderId = traderId == null ? "" : traderId.trim();
             arg = arg == null ? "" : arg;
+            itemKey = itemKey == null ? "" : itemKey.trim();
+            optionArg = optionArg == null ? "" : optionArg;
+            quoteId = quoteId == null ? "" : quoteId.trim();
+            orderOpId = orderOpId == null ? "" : orderOpId.trim();
+        }
+
+        /** Legacy (pre-B-238) construction: no equipment contract binding. */
+        public ShopAction(String type, String traderId, String arg, int index, int quantity) {
+            this(type, traderId, arg, index, quantity, 0, "", "", "", "", 0L, 0L, 0L);
+        }
+
+        /** Strict v2 equipment request shape (design §6.1 C2S column). */
+        public boolean isStrictEquipmentRequest() {
+            return "BUY".equals(type)
+                    && isUsableEquipmentQuote(contractVersion, quoteId)
+                    && itemKey.startsWith("EQ:")
+                    && !orderOpId.isBlank()
+                    && expectedPriceMinor > 0L;
+        }
+
+        /**
+         * Strict v2 non-equipment (normal) request shape (B-238 Gate-3 P1): {@code
+         * contractVersion=2} with a non-{@code EQ:} {@code itemKey} and no durable quote. The
+         * server additionally requires the snapshot row for {@code itemKey} to exist, carry the
+         * same {@code viewEpoch}, and resolve to a non-equipment entry before delegating to the
+         * ordinary purchase service. Legacy {@code contractVersion=0} position buys never match.
+         */
+        public boolean isStrictNormalV2Request() {
+            return "BUY".equals(type)
+                    && contractVersion == EQUIPMENT_CONTRACT_VERSION
+                    && !itemKey.isBlank()
+                    && !itemKey.startsWith("EQ:")
+                    && quoteId.isBlank();
+        }
+
+        /** True when the action attempts an equipment purchase in any contract framing. */
+        public boolean isEquipmentAttempt() {
+            return "BUY".equals(type)
+                    && (itemKey.startsWith("EQ:")
+                            || !quoteId.isBlank()
+                            || (contractVersion != 0 && !isStrictNormalV2Request()));
         }
 
         public boolean isValid() {
@@ -193,6 +427,16 @@ public final class ShopWireCodec {
                 return false;
             }
             if (traderId.length() > 64 || arg.length() > 256) {
+                return false;
+            }
+            if (contractVersion < 0
+                    || itemKey.length() > 128
+                    || optionArg.length() > 128
+                    || quoteId.length() > 128
+                    || orderOpId.length() > 128
+                    || expectedPriceMinor < 0L
+                    || catalogGeneration < 0L
+                    || viewEpoch < 0L) {
                 return false;
             }
             if ("OPEN_TRADER".equals(type) && traderId.isEmpty()) {
@@ -236,6 +480,14 @@ public final class ShopWireCodec {
         appendField(sb, "arg", action.arg(), false);
         appendField(sb, "index", action.index(), false);
         appendField(sb, "quantity", action.quantity(), false);
+        appendField(sb, "contractVersion", action.contractVersion(), false);
+        appendField(sb, "itemKey", action.itemKey(), false);
+        appendField(sb, "optionArg", action.optionArg(), false);
+        appendField(sb, "quoteId", action.quoteId(), false);
+        appendField(sb, "orderOpId", action.orderOpId(), false);
+        appendField(sb, "expectedPriceMinor", action.expectedPriceMinor(), false);
+        appendField(sb, "catalogGeneration", action.catalogGeneration(), false);
+        appendField(sb, "viewEpoch", action.viewEpoch(), false);
         sb.append('}');
         byte[] utf8 = sb.toString().getBytes(StandardCharsets.UTF_8);
         if (HEADER_BYTES + utf8.length > MAX_C2S_BYTES) {
@@ -272,7 +524,15 @@ public final class ShopWireCodec {
                         asString(map.get("traderId")),
                         asString(map.get("arg")),
                         asInt(map.get("index"), 0),
-                        asInt(map.get("quantity"), 0));
+                        asInt(map.get("quantity"), 0),
+                        asInt(map.get("contractVersion"), 0),
+                        asString(map.get("itemKey")),
+                        asString(map.get("optionArg")),
+                        asString(map.get("quoteId")),
+                        asString(map.get("orderOpId")),
+                        asLong(map.get("expectedPriceMinor"), 0L),
+                        asLong(map.get("catalogGeneration"), 0L),
+                        asLong(map.get("viewEpoch"), 0L));
         if (!action.isValid()) {
             throw new IllegalArgumentException("invalid shop_c2s action: " + action.type());
         }
@@ -282,7 +542,8 @@ public final class ShopWireCodec {
     private static String toJson(ShopSnapshot s) {
         StringBuilder sb = new StringBuilder(2048);
         sb.append('{');
-        appendField(sb, "open", s.open(), true);
+        appendField(sb, "equipmentContractVersion", EQUIPMENT_CONTRACT_VERSION, true);
+        appendField(sb, "open", s.open(), false);
         appendField(sb, "view", s.view(), false);
         appendField(sb, "traderId", s.traderId(), false);
         appendField(sb, "traderName", s.traderName(), false);
@@ -353,6 +614,16 @@ public final class ShopWireCodec {
             appendField(sb, "traderId", b.traderId(), false);
             appendField(sb, "traderName", b.traderName(), false);
             appendField(sb, "traderUnlocked", b.traderUnlocked(), false);
+            appendField(sb, "equipment", b.equipment(), false);
+            appendField(sb, "itemKey", b.itemKey(), false);
+            appendField(sb, "optionArg", b.optionArg(), false);
+            appendField(sb, "quoteId", b.quoteId(), false);
+            appendField(sb, "expectedPriceMinor", b.expectedPriceMinor(), false);
+            appendField(sb, "catalogGeneration", b.catalogGeneration(), false);
+            appendField(sb, "providerRegEpoch", b.providerRegEpoch(), false);
+            appendField(sb, "viewEpoch", b.viewEpoch(), false);
+            appendField(sb, "lockedReason", b.lockedReason(), false);
+            appendField(sb, "traderLocationHint", b.traderLocationHint(), false);
             sb.append('}');
         }
         sb.append("],\"sellItems\":[");
@@ -474,6 +745,13 @@ public final class ShopWireCodec {
     }
 
     private static String asString(Object v) { return v instanceof String s ? s : ""; }
+    private static long asLong(Object v, long fallback) {
+        if (v instanceof Long l) return l;
+        if (v instanceof Integer i) return i.longValue();
+        if (v instanceof Double d && Double.isFinite(d) && d == Math.rint(d)) return d.longValue();
+        if (v == null) return fallback;
+        throw new IllegalArgumentException("expected integer, got: " + v);
+    }
     private static int asInt(Object v, int fallback) {
         if (v == null) {
             return fallback;

@@ -4,6 +4,8 @@ import dev.fugu.companion.client.fishing.FishingAction;
 import dev.fugu.companion.client.fishing.FishingClientState;
 import dev.fugu.companion.client.fishing.FishingProtocolCodec;
 import dev.fugu.companion.client.fishing.FishingSnapshot;
+import dev.fugu.companion.client.fishing.FishingSnapshot.ShopItemEntry;
+import java.util.UUID;
 import dev.fugu.companion.fabric.client.hub.HubMenuScreen;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -145,6 +147,33 @@ public final class FishingNetworking {
 
     public static boolean buyItem(String itemId, long generation) {
         return sendAction(FishingAction.buyItem(itemId, generation));
+    }
+
+    /**
+     * B-238 strict v2 equipment kit purchase (aquarium/gyotaku). Sends nothing (returns {@code
+     * false}) unless the latest snapshot passes the strict guard (root {@code
+     * equipmentContractVersion == 2} plus a usable row {@code quoteId}) and the row is unlocked
+     * with no reject reason. Bait rows must use {@link #buyItem(String, long)} instead.
+     */
+    public static boolean buyEquipment(ShopItemEntry entry, long generation) {
+        if (entry == null || !entry.equipment()) {
+            return false;
+        }
+        FishingClientState state = FishingClientState.get();
+        if (!state.isEquipmentPurchasable(entry)) {
+            LOG.debug("fishing equipment buy blocked: {}", state.equipmentRejectReason(entry));
+            return false;
+        }
+        return sendAction(
+                FishingAction.buyEquipment(
+                        entry.itemId(),
+                        generation,
+                        entry.itemKey(),
+                        entry.quoteId(),
+                        UUID.randomUUID().toString(),
+                        entry.expectedPriceMinor(),
+                        entry.catalogGeneration(),
+                        entry.viewEpoch()));
     }
 
     public static boolean claimMilestone(int count) {

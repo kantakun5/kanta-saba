@@ -187,6 +187,21 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
                 this,
                 org.bukkit.plugin.ServicePriority.Normal);
 
+        // B-238 Wave C2b: common equipment provider (food / マロン, 5 utensils).
+        try {
+            if (Class.forName("dev.fugu.api.trader.TraderEquipmentProvider", false,
+                    FuguCookingPlugin.class.getClassLoader()) != null) {
+                Bukkit.getServicesManager().register(
+                        dev.fugu.api.trader.TraderEquipmentProvider.class,
+                        new CookingEquipmentProvider(config),
+                        this,
+                        org.bukkit.plugin.ServicePriority.Normal);
+            }
+        } catch (LinkageError | ClassNotFoundException ex) {
+            getLogger().log(Level.WARNING,
+                    "TraderEquipmentProvider linkage unavailable; skipping cooking equipment provider", ex);
+        }
+
         // B-240: /menu hub panel (isolated so a missing FuguCore cannot break enable).
         try {
             hubPanelUnregister = CookingHubPanelBridge.register(

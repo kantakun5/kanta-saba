@@ -493,7 +493,8 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
             String lifeLabel = config.lifeGamePublicPurchaseEnabled()
                     ? LoungeTexts.formatCoins(config.lifeGameTablePriceMinor())
                     : "準備中(試遊のみ)";
-            LoungeTexts.sendWarn(player, "使い方: /lounge buy <billiards|darts|card|poker|roulette|blackjack|lifegame>");
+            LoungeTexts.sendWarn(player, "使い方: /lounge buy <billiards|darts|card|poker|roulette|blackjack|lifegame>"
+                    + " で見積発行 (Step 1) / /lounge buy confirm <quoteId> で確定 (Step 2)");
             LoungeTexts.sendInfo(player, "価格: ビリヤード台 " + LoungeTexts.formatCoins(config.billiardsPriceMinor())
                     + " / ダーツボード " + LoungeTexts.formatCoins(config.dartsPriceMinor())
                     + " / カードテーブル " + LoungeTexts.formatCoins(config.cardTablePriceMinor())
@@ -503,12 +504,62 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
                     + " / フグ人生ゲーム卓 " + lifeLabel);
             return;
         }
+        if ("confirm".equalsIgnoreCase(args[1])) {
+            if (args.length < 3 || args[2].isBlank()) {
+                LoungeTexts.sendWarn(player, "使い方: /lounge buy confirm <quoteId>");
+                return;
+            }
+            installationManager.confirmEquipmentPurchase(player, args[2]);
+            return;
+        }
         LoungeType type = LoungeType.parse(args[1]);
         if (type == null) {
             LoungeTexts.sendError(player, "種類は billiards / darts / card / poker / roulette / blackjack / lifegame のいずれかを指定してください。");
             return;
         }
-        installationManager.purchase(player, type);
+        installationManager.requestEquipmentQuote(player, type);
+    }
+
+    /** Parsed {@code /lounge admin legacy-migrate-entitlement} arguments (B-238 §8.2). */
+    public record LegacyMigrationParse(UUID opId, String evidenceId, boolean confirmUndelivered, String errorOrNull) {}
+
+    /**
+     * Pure parser for {@code legacy-migrate-entitlement <opId> --confirm-undelivered --evidence-id <id>}.
+     * Both {@code --confirm-undelivered} and a non-blank {@code --evidence-id <id>} are mandatory;
+     * any missing piece yields {@code errorOrNull} and the migration is never started.
+     */
+    public static LegacyMigrationParse parseLegacyMigrationArgs(String[] args) {
+        if (args == null || args.length < 3) {
+            return new LegacyMigrationParse(null, null, false, "missing-op-id");
+        }
+        UUID opId;
+        try {
+            opId = UUID.fromString(args[2].trim());
+        } catch (IllegalArgumentException ex) {
+            return new LegacyMigrationParse(null, null, false, "invalid-op-id");
+        }
+        boolean confirm = false;
+        String evidenceId = null;
+        for (int i = 3; i < args.length; i++) {
+            String token = args[i];
+            if ("--confirm-undelivered".equals(token)) {
+                confirm = true;
+            } else if ("--evidence-id".equals(token)) {
+                if (i + 1 >= args.length || args[i + 1] == null || args[i + 1].isBlank()) {
+                    return new LegacyMigrationParse(opId, null, confirm, "missing-evidence-id-value");
+                }
+                evidenceId = args[++i].trim();
+            } else {
+                return new LegacyMigrationParse(opId, evidenceId, confirm, "unknown-option:" + token);
+            }
+        }
+        if (!confirm) {
+            return new LegacyMigrationParse(opId, evidenceId, false, "missing-confirm-undelivered");
+        }
+        if (evidenceId == null || evidenceId.isBlank()) {
+            return new LegacyMigrationParse(opId, null, true, "missing-evidence-id");
+        }
+        return new LegacyMigrationParse(opId, evidenceId, true, null);
     }
 
     private void handleList(CommandSender sender) {
@@ -2007,7 +2058,7 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
             return;
         }
         if (args.length < 2) {
-            LoungeTexts.sendWarn(sender, "使い方: /lounge admin <give|remove|list|reload>");
+            LoungeTexts.sendWarn(sender, "使い方: /lounge admin <give|remove|list|reload|legacy-migrate-entitlement>");
             return;
         }
         String adminSub = args[1].toLowerCase(Locale.ROOT);
@@ -2128,7 +2179,17 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
                         + LoungeTexts.formatCoins(reloaded.cardTablePriceMinor()) + " / ポーカー "
                         + LoungeTexts.formatCoins(reloaded.pokerTablePriceMinor()) + ")。");
             }
-            default -> LoungeTexts.sendWarn(sender, "使い方: /lounge admin <give|remove|list|reload>");
+            case "legacy-migrate-entitlement" -> {
+                LegacyMigrationParse parsed = parseLegacyMigrationArgs(args);
+                if (parsed.errorOrNull() != null) {
+                    LoungeTexts.sendWarn(sender,
+                            "使い方: /lounge admin legacy-migrate-entitlement <opId> --confirm-undelivered --evidence-id <evidenceId> ("
+                                    + parsed.errorOrNull() + ")");
+                    return;
+                }
+                plugin.migrateLegacyPurchaseEntitlement(sender, parsed.opId(), parsed.evidenceId());
+            }
+            default -> LoungeTexts.sendWarn(sender, "使い方: /lounge admin <give|remove|list|reload|legacy-migrate-entitlement>");
         }
     }
 
@@ -2196,7 +2257,7 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
         };
         LoungeTexts.sendInfo(sender, header);
         sender.sendMessage(LoungeTexts.lore("  /lounge — 近くの家具メニューを開く | /lounge classic — 旧UI切替", NamedTextColor.GRAY));
-        sender.sendMessage(LoungeTexts.lore("  /lounge buy <billiards|darts|card|poker|roulette|blackjack|lifegame> — 家具購入 ("
+        sender.sendMessage(LoungeTexts.lore("  /lounge buy <billiards|darts|card|poker|roulette|blackjack|lifegame> — 見積発行 (Step 1) / /lounge buy confirm <quoteId> — 購入確定 (Step 2) ("
                 + LoungeTexts.formatCoins(config.billiardsPriceMinor()) + " / "
                 + LoungeTexts.formatCoins(config.dartsPriceMinor()) + " / "
                 + LoungeTexts.formatCoins(config.cardTablePriceMinor()) + " / "
@@ -2229,7 +2290,7 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
         String sub = args[0].toLowerCase(Locale.ROOT);
         if (args.length == 2) {
             return switch (sub) {
-                case "buy" -> prefixFilter(List.of("billiards", "darts", "card", "poker", "roulette", "blackjack", "lifegame"), args[1]);
+                case "buy" -> prefixFilter(List.of("confirm", "billiards", "darts", "card", "poker", "roulette", "blackjack", "lifegame"), args[1]);
                 case "ranking", "top" -> prefixFilter(List.of("billiards", "darts", "card", "poker", "roulette", "blackjack", "lifegame", "cointoss", "chinchiro"), args[1]);
                 case "lifegame", "life", "fugulife" -> prefixFilter(
                         List.of("open", "join", "leave", "ready", "start", "spin", "forfeit", "fastbot", "status",
@@ -2268,10 +2329,13 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
                 }
                 case "stats" -> prefixFilter(onlineNames(), args[1]);
                 case "admin" -> sender.hasPermission("fugu.lounge.admin")
-                        ? prefixFilter(List.of("give", "remove", "list", "reload"), args[1])
+                        ? prefixFilter(List.of("give", "remove", "list", "reload", "legacy-migrate-entitlement"), args[1])
                         : List.of();
                 default -> List.of();
             };
+        }
+        if (args.length == 3 && "buy".equals(sub) && "confirm".equalsIgnoreCase(args[1])) {
+            return prefixFilter(List.of("<quoteId>"), args[2]);
         }
         if (args.length == 3 && "play".equals(sub)) {
             return prefixFilter(List.of("solo", "versus", "2p", "3p", "4p", "5p", "6p", "bots"), args[2]);
@@ -2307,6 +2371,31 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
                     return prefixFilter(onlineNames(), args[3]);
                 }
                 return prefixFilter(List.of("billiards", "darts", "card", "poker", "roulette", "blackjack", "lifegame"), args[3]);
+            }
+            if ("legacy-migrate-entitlement".equals(adminSub)) {
+                if (args.length == 3) {
+                    List<String> quarantinedIds = new ArrayList<>();
+                    try {
+                        for (var row : db.listLegacyQuarantine()) {
+                            quarantinedIds.add(row.opId().toString());
+                        }
+                    } catch (java.io.IOException ignored) {
+                        // Tab completion is best-effort; the command itself validates strictly.
+                    }
+                    return prefixFilter(quarantinedIds, args[2]);
+                }
+                if (args.length == 4) {
+                    return prefixFilter(List.of("--confirm-undelivered", "--evidence-id"), args[3]);
+                }
+                if (args.length == 5) {
+                    if ("--evidence-id".equals(args[3])) {
+                        return prefixFilter(List.of("<evidenceId>"), args[4]);
+                    }
+                    return prefixFilter(List.of("--evidence-id"), args[4]);
+                }
+                if (args.length == 6 && "--evidence-id".equals(args[4])) {
+                    return prefixFilter(List.of("<evidenceId>"), args[5]);
+                }
             }
         }
         if ("lifegame".equals(sub) || "life".equals(sub) || "fugulife".equals(sub)) {

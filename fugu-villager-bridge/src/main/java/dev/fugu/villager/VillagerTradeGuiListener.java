@@ -78,23 +78,35 @@ public final class VillagerTradeGuiListener implements Listener {
                 if (bm == null) {
                     return;
                 }
-                if (!plugin.traders().isUnlocked(player, bm.id())) {
-                    player.sendMessage(
-                            Component.text(
-                                    bm.displayName() + " は未解放です。拠点の闇市NPCに話しかけて解放してください",
-                                    NamedTextColor.RED));
-                    return;
-                }
-                Bukkit.getScheduler()
-                        .runTask(
-                                plugin,
-                                () ->
-                                        plugin.tradeGui()
-                                                .openTrader(
-                                                        player,
-                                                        bm,
-                                                        VillagerTradeGui.Tab.SELL,
-                                                        0));
+                // B-238 §5.3: unlock verdict resolves async; GUI opens on the main thread only
+                // when unlocked (fail-closed on error/absent Core).
+                plugin.traders()
+                        .isUnlockedAsync(player, bm.id())
+                        .whenComplete(
+                                (unlocked, error) ->
+                                        Bukkit.getScheduler()
+                                                .runTask(
+                                                        plugin,
+                                                        () -> {
+                                                            if (!player.isOnline()) {
+                                                                return;
+                                                            }
+                                                            if (error != null
+                                                                    || !Boolean.TRUE.equals(unlocked)) {
+                                                                player.sendMessage(
+                                                                        Component.text(
+                                                                                bm.displayName()
+                                                                                        + " は未解放です。拠点の闇市NPCに話しかけて解放してください",
+                                                                                NamedTextColor.RED));
+                                                                return;
+                                                            }
+                                                            plugin.tradeGui()
+                                                                    .openTrader(
+                                                                            player,
+                                                                            bm,
+                                                                            VillagerTradeGui.Tab.SELL,
+                                                                            0);
+                                                        }));
             }
             case ShopHubGui.ACTION_OPEN_TRADER -> {
                 String traderId = plugin.shopHubGui().readTraderId(current);
@@ -103,24 +115,33 @@ public final class VillagerTradeGuiListener implements Listener {
                 if (def == null) {
                     return;
                 }
-                if (!plugin.traders().isUnlocked(player, def.id())) {
-                    player.sendMessage(
-                            Component.text(
-                                    def.displayName()
-                                            + " は未解放です。拠点のNPCに話しかけると /shop から遠隔利用できます",
-                                    NamedTextColor.RED));
-                    return;
-                }
-                Bukkit.getScheduler()
-                        .runTask(
-                                plugin,
-                                () ->
-                                        plugin.tradeGui()
-                                                .openTrader(
-                                                        player,
-                                                        def,
-                                                        VillagerTradeGui.Tab.BUY,
-                                                        targetPage));
+                plugin.traders()
+                        .isUnlockedAsync(player, def.id())
+                        .whenComplete(
+                                (unlocked, error) ->
+                                        Bukkit.getScheduler()
+                                                .runTask(
+                                                        plugin,
+                                                        () -> {
+                                                            if (!player.isOnline()) {
+                                                                return;
+                                                            }
+                                                            if (error != null
+                                                                    || !Boolean.TRUE.equals(unlocked)) {
+                                                                player.sendMessage(
+                                                                        Component.text(
+                                                                                def.displayName()
+                                                                                        + " は未解放です。拠点のNPCに話しかけると /shop から遠隔利用できます",
+                                                                                NamedTextColor.RED));
+                                                                return;
+                                                            }
+                                                            plugin.tradeGui()
+                                                                    .openTrader(
+                                                                            player,
+                                                                            def,
+                                                                            VillagerTradeGui.Tab.BUY,
+                                                                            targetPage);
+                                                        }));
             }
             default -> {}
         }
@@ -140,7 +161,7 @@ public final class VillagerTradeGuiListener implements Listener {
                         || click == ClickType.SHIFT_RIGHT) {
                     ItemStack stack = event.getCurrentItem();
                     if (stack != null && !stack.getType().isAir()) {
-                        if (!player.hasPermission("fugu.villager.sell") && !player.isOp()) {
+                        if (!player.hasPermission("fugu.villager.sell")) {
                             player.sendMessage("permission fugu.villager.sell が必要");
                             return;
                         }
@@ -236,7 +257,7 @@ public final class VillagerTradeGuiListener implements Listener {
                 if (sell.isEmpty()) {
                     return;
                 }
-                if (!player.hasPermission("fugu.villager.sell") && !player.isOp()) {
+                if (!player.hasPermission("fugu.villager.sell")) {
                     player.sendMessage("permission fugu.villager.sell が必要");
                     return;
                 }
@@ -251,7 +272,7 @@ public final class VillagerTradeGuiListener implements Listener {
                 if (!offer.isPresent()) {
                     return;
                 }
-                if (!player.hasPermission("fugu.villager.buy") && !player.isOp()) {
+                if (!player.hasPermission("fugu.villager.buy")) {
                     player.sendMessage("permission fugu.villager.buy が必要");
                     return;
                 }

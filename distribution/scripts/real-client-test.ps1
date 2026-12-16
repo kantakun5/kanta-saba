@@ -16,7 +16,12 @@ param(
   [int]$EstimateMinutes = 10,
   [switch]$NoCoord,
   [string]$CoordDir = "",
-  [switch]$RequireCompanion
+  [switch]$RequireCompanion,
+  # B-238 Gate 3: non-OP separation. When set, the bot is never granted OP (no "op <bot>" prep
+  # command) and never deopped during cleanup; all prep/cleanup stays on RCON (console).
+  # ops.json must contain no bot entry before start and after Paper stops
+  # (isOpBefore=false and isOpAfter=false are recorded in summary.json and gate the pass).
+  [switch]$NoAutoOp
 )
 
 $ErrorActionPreference = "Stop"
@@ -39,6 +44,9 @@ if (($Scenario -eq "boss-models" -or $Scenario -eq "fishing-ui" -or $Scenario -e
   $TimeoutSec = 240
 }
 if ($Scenario -eq "auction-gacha-ui" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+  $TimeoutSec = 300
+}
+if ($Scenario -eq "b238-trader-ui" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   $TimeoutSec = 300
 }
 
@@ -134,6 +142,10 @@ $script:B248AuctionGacha = @{
   responses = @()
   seedError = ""
 }
+$script:IsOpBefore = $null
+$script:IsOpAfter = $null
+$script:BotOpsEntryBefore = $null
+$script:BotOpsEntryAfter = $null
 $script:CoordLeaseId = ""
 $script:CoordSlot = ""
 $script:CoordServerPort = 0
@@ -179,6 +191,34 @@ function Read-Utf8Shared([string]$Path) {
 function Write-Utf8([string]$Path, [string]$Text) {
   $enc = New-Object System.Text.UTF8Encoding $false
   [System.IO.File]::WriteAllBytes($Path, $enc.GetBytes($Text))
+}
+
+function Test-OpsEntryPresent([string]$OpsPath, [string]$UserName) {
+  if (-not (Test-Path -LiteralPath $OpsPath)) { return $true }
+  try {
+    $raw = Read-Utf8Shared $OpsPath
+    if ([string]::IsNullOrWhiteSpace($raw)) { return $true }
+    $entries = @($raw | ConvertFrom-Json)
+    foreach ($entry in $entries) {
+      if ($entry -and $entry.name -and ([string]$entry.name -ieq $UserName)) { return $true }
+    }
+    return $false
+  } catch {
+    return $true
+  }
+}
+
+function Get-NoAutoOpBotUsers {
+  $users = @($BotUser)
+  if ($HasPeerClient -and ($users -notcontains "fugubot2")) { $users += "fugubot2" }
+  return $users
+}
+
+function Test-AnyBotOpsEntry([string]$OpsPath) {
+  foreach ($userName in @(Get-NoAutoOpBotUsers)) {
+    if (Test-OpsEntryPresent $OpsPath $userName) { return $true }
+  }
+  return $false
 }
 
 function Test-HasProdCopyMarker([string]$Text) {
@@ -678,6 +718,7 @@ function Write-LiveMarker {
   "serverPort": $($script:ServerPort),
   "lockPath": $(Json-String $script:LockPath),
   "botUser": $(Json-String $BotUser),
+  "noAutoOp": $(if ($NoAutoOp) { "true" } else { "false" }),
   "jukeboxSeedState": $(Json-String $script:JukeboxSeedState),
   "viaJars": [],
   "configBackups": $configJson
@@ -769,6 +810,10 @@ function Restore-FromMarker([string]$MarkerFile) {
   $botsToDeop = @("fugubot1", "fugubot2", "fugubot3")
   if ($marker.botUser -and ($botsToDeop -notcontains [string]$marker.botUser)) {
     $botsToDeop += [string]$marker.botUser
+  }
+  # B-238: a previous -NoAutoOp run never granted OP, so it must not deop either.
+  if (($marker.PSObject.Properties.Name -contains "noAutoOp") -and ($marker.noAutoOp -eq $true)) {
+    $botsToDeop = @()
   }
   if ($paperPid -gt 0) {
     Stop-MarkedPaper -Proc $paperPid -Password $password -RconPort $rconPort -ExpectedCreated ([string]$marker.paperCreated) -BotsToDeop $botsToDeop
@@ -1082,6 +1127,17 @@ function Write-BotOptions([string]$RunDir, [switch]$HostLowSpec) {
       Write-Host "RESOURCEPACK copied $bmBuildZip -> $rpDst"
     }
   }
+  if ($Scenario -eq "b238-trader-ui") {
+    $unifiedZip = Join-Path $Root "distribution\resourcepack\FuguUnifiedPack.zip"
+    if (Test-Path -LiteralPath $unifiedZip) {
+      $rpDir = Join-Path $RunDir "resourcepacks"
+      New-Item -ItemType Directory -Force -Path $rpDir | Out-Null
+      $rpDst = Join-Path $rpDir "fugu-unified.zip"
+      Copy-Item -LiteralPath $unifiedZip -Destination $rpDst -Force
+      $lines += 'resourcePacks:["vanilla","file/fugu-unified.zip"]'
+      Write-Host "RESOURCEPACK copied local unified pack $unifiedZip -> $rpDst (isolated aux HTTP hosts stay disabled)"
+    }
+  }
   Write-Utf8 $optionsPath (($lines -join "`n") + "`n")
   Write-Host "OPTIONS prepared $optionsPath"
 }
@@ -1346,6 +1402,8 @@ function Invoke-Cleanup {
   if ($HasPeerClient -and ($botsToDeop -notcontains "fugubot2")) {
     $botsToDeop += "fugubot2"
   }
+  # B-238 -NoAutoOp: never granted OP, so cleanup deop is suppressed too (RCON stop still runs).
+  if ($NoAutoOp) { $botsToDeop = @() }
   Stop-MapGatewayForRealClient
   try {
     if ($script:PaperProc) {
@@ -1369,6 +1427,12 @@ function Invoke-Cleanup {
   }
 
   Start-Sleep -Seconds 2
+  # B-238 -NoAutoOp: capture ops.json state after Paper stopped but before byte-for-byte restore.
+  if ($NoAutoOp -and $script:OpsFile -and (Test-Path -LiteralPath $script:OpsFile)) {
+    $script:BotOpsEntryAfter = Test-AnyBotOpsEntry $script:OpsFile
+    $script:IsOpAfter = [bool]$script:BotOpsEntryAfter
+    Write-Host "NOAUTOOP ops check after stop: botEntryPresent=$($script:BotOpsEntryAfter) isOpAfter=$($script:IsOpAfter)"
+  }
   if ($script:PropsBackup -and $script:PropsFile -and (Test-Path -LiteralPath $script:PropsBackup)) {
     Copy-Item -LiteralPath $script:PropsBackup -Destination $script:PropsFile -Force
   }
@@ -1481,6 +1545,11 @@ function Write-SummaryJson([bool]$OverallPass) {
     companionGateVerified = [bool]$script:CompanionGateVerified
     companionGateNote = $script:CompanionGateNote
     b248AuctionGachaPitySeed = $script:B248AuctionGacha
+    noAutoOp = [bool]$NoAutoOp
+    isOpBefore = $script:IsOpBefore
+    isOpAfter = $script:IsOpAfter
+    botOpsEntryBefore = $script:BotOpsEntryBefore
+    botOpsEntryAfter = $script:BotOpsEntryAfter
     restore = $script:RestoreResult
     fatalError = $script:FatalError
     finishedAt = (Get-Date).ToUniversalTime().ToString("o")
@@ -1598,6 +1667,16 @@ try {
 
   if (Test-Path -LiteralPath $script:MarkerPath) {
     Restore-FromMarker $script:MarkerPath
+  }
+
+  # B-238 -NoAutoOp precondition: ops.json exists (possibly "[]") but holds no bot entry.
+  if ($NoAutoOp) {
+    $script:BotOpsEntryBefore = Test-AnyBotOpsEntry $script:OpsFile
+    $script:IsOpBefore = [bool]$script:BotOpsEntryBefore
+    Write-Host "NOAUTOOP ops check before start: botEntryPresent=$($script:BotOpsEntryBefore) isOpBefore=$($script:IsOpBefore) bots=$(@(Get-NoAutoOpBotUsers) -join ',')"
+    if ($script:BotOpsEntryBefore) {
+      throw "REFUSAL: -NoAutoOp requires ops.json without bot entries before start ($script:OpsFile)"
+    }
   }
 
   $propsText = Read-Utf8 $script:PropsFile
@@ -1815,7 +1894,6 @@ try {
 
   Write-Host "ARENA prep via RCON"
   $prepCmds = @(
-    "op $BotUser",
     "forceload add 9990 9990 10010 10010",
     "fill 9990 149 9990 10010 149 10010 minecraft:stone",
     "fill 9990 150 9990 10010 155 10010 minecraft:air",
@@ -1823,8 +1901,12 @@ try {
     "time set noon",
     "weather clear"
   )
-  if ($HasPeerClient) {
-    $prepCmds += "op fugubot2"
+  # B-238 -NoAutoOp: skip bot OP grants entirely; every prep/cleanup action stays on RCON.
+  if (-not $NoAutoOp) {
+    $prepCmds = @("op $BotUser") + $prepCmds
+    if ($HasPeerClient) {
+      $prepCmds += "op fugubot2"
+    }
   }
   foreach ($cmd in $prepCmds) {
     $resp = Invoke-FuguRcon -HostName "127.0.0.1" -Port $script:RconPort -Password $script:RconPassword -Command $cmd
@@ -2063,7 +2145,8 @@ try {
       $true
     }
     $b248SeedGateOk = if ($Scenario -eq "auction-gacha-ui") { [bool]$script:B248AuctionGacha.ok } else { $true }
-    $overallPass = (-not $script:FatalError) -and (-not $script:TimedOut) -and ($script:ClientExitCode -eq 0) -and $script:ReportPass -and $peerGateOk -and ([int]$script:LogScan.fuguErrorCount -eq 0) -and $script:RestoreResult.restoreOk -and $script:CompanionGateVerified -and $b248SeedGateOk
+    $noAutoOpGateOk = if ($NoAutoOp) { ($script:IsOpBefore -eq $false) -and ($script:IsOpAfter -eq $false) -and (-not $script:BotOpsEntryBefore) -and (-not $script:BotOpsEntryAfter) } else { $true }
+    $overallPass = (-not $script:FatalError) -and (-not $script:TimedOut) -and ($script:ClientExitCode -eq 0) -and $script:ReportPass -and $peerGateOk -and ([int]$script:LogScan.fuguErrorCount -eq 0) -and $script:RestoreResult.restoreOk -and $script:CompanionGateVerified -and $b248SeedGateOk -and $noAutoOpGateOk
     if ($overallPass) {
       $script:ExitCode = 0
     } else {

@@ -868,7 +868,8 @@ public final class CombatB241BotScenario {
         }
         if (!sentDummyCmd) {
             dummyItemsBefore = countDummyItems(player);
-            sendCommand(client, "combat dummy");
+            // B-238: /combat dummy is a paid 2-step purchase; bots use the admin grant path.
+            sendCommand(client, "combat admin dummy " + user);
             sentDummyCmd = true;
             subTicks = 0;
         }
@@ -881,10 +882,11 @@ public final class CombatB241BotScenario {
         if (slot < 0 && countDummyItems(player) <= dummyItemsBefore) {
             subTicks++;
             if (subTicks == 20) {
-                sendCommand(client, "combat dummy");
+                // B-238: /combat dummy is a paid 2-step purchase; bots use the admin grant path.
+            sendCommand(client, "combat admin dummy " + user);
             }
             if (subTicks > 40) {
-                throw new IllegalStateException("Training dummy item was not granted by /combat dummy");
+                throw new IllegalStateException("Training dummy item was not granted by /combat admin dummy");
             }
             return;
         }

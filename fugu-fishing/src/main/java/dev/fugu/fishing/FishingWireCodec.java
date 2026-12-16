@@ -58,6 +58,60 @@ public final class FishingWireCodec {
             long sellPriceMinor,
             String catcherName) {}
 
+    /**
+     * B-238 equipment wire contract version (design §6.1): emitted at the S2C root as {@code
+     * equipmentContractVersion} and required verbatim ({@code == 2}) on equipment C2S actions.
+     * Unknown future versions are never treated as v2.
+     */
+    public static final int EQUIPMENT_CONTRACT_VERSION = 2;
+
+    public static final String EQUIPMENT_STABLE_KEY_PREFIX = "EQ:fugu-fishing:";
+
+    /** Strict root-version guard: only exactly {@code 2} enables equipment purchase UI paths. */
+    public static boolean isStrictEquipmentContractVersion(long version) {
+        return version == EQUIPMENT_CONTRACT_VERSION;
+    }
+
+    /** An equipment element is purchasable only with a non-blank durable quote id. */
+    public static boolean hasUsableQuoteId(String quoteId) {
+        return quoteId != null && !quoteId.isBlank();
+    }
+
+    /** Both halves of the strict equipment guard (root version == 2 and element quote id). */
+    public static boolean isUsableEquipmentQuote(int contractVersion, String quoteId) {
+        return isStrictEquipmentContractVersion(contractVersion) && hasUsableQuoteId(quoteId);
+    }
+
+    /**
+     * The single coins-to-minor conversion for every {@code priceMinor} wire field (baits and
+     * equipment kits alike): catalog prices are whole coins, the wire carries minor units
+     * ({@code coins * 100L}). Never emit a raw coin amount as {@code priceMinor}.
+     */
+    public static long priceMinorFromCoins(long priceCoins) {
+        return Math.multiplyExact(priceCoins, 100L);
+    }
+
+    public static boolean isEquipmentStableKey(String stableKey) {
+        if (stableKey == null || !stableKey.startsWith(EQUIPMENT_STABLE_KEY_PREFIX)) {
+            return false;
+        }
+        String id = stableKey.substring(EQUIPMENT_STABLE_KEY_PREFIX.length());
+        return "aquarium".equals(id) || "gyotaku".equals(id);
+    }
+
+    /** True when an item id or stable key denotes one of the two fishing equipment kits. */
+    public static boolean isEquipmentItemId(String itemId) {
+        if (itemId == null || itemId.isBlank()) {
+            return false;
+        }
+        String norm = itemId.trim().toLowerCase(Locale.ROOT);
+        String lowerPrefix = EQUIPMENT_STABLE_KEY_PREFIX.toLowerCase(Locale.ROOT);
+        if (norm.startsWith(lowerPrefix)) {
+            norm = norm.substring(lowerPrefix.length());
+        }
+        return "aquarium".equals(norm) || "gyotaku".equals(norm);
+    }
+
     public record ShopItemEntry(
             String itemId,
             String nameJa,
@@ -65,7 +119,89 @@ public final class FishingWireCodec {
             String material,
             long priceMinor,
             int bundleCount,
-            String description) {}
+            String description,
+            boolean equipment,
+            String itemKey,
+            boolean unlocked,
+            String quoteId,
+            long expectedPriceMinor,
+            long catalogGeneration,
+            long providerRegEpoch,
+            long viewEpoch,
+            String traderLocationHint,
+            String lockedReason) {
+        public ShopItemEntry {
+            itemKey = itemKey == null ? "" : itemKey;
+            quoteId = quoteId == null ? "" : quoteId;
+            traderLocationHint = traderLocationHint == null ? "" : traderLocationHint;
+            lockedReason = lockedReason == null ? "" : lockedReason;
+        }
+
+        /** Legacy (pre-B-238) construction: a non-equipment entry with no quote binding. */
+        public ShopItemEntry(
+                String itemId,
+                String nameJa,
+                String category,
+                String material,
+                long priceMinor,
+                int bundleCount,
+                String description) {
+            this(
+                    itemId,
+                    nameJa,
+                    category,
+                    material,
+                    priceMinor,
+                    bundleCount,
+                    description,
+                    false,
+                    "",
+                    true,
+                    "",
+                    priceMinor,
+                    0L,
+                    0L,
+                    0L,
+                    "",
+                    "");
+        }
+
+        /** Marks this entry as a B-238 equipment SKU bound to a durable quote (empty until issued). */
+        public ShopItemEntry asEquipment(
+                String itemKey,
+                boolean unlocked,
+                String quoteId,
+                long expectedPriceMinor,
+                long catalogGeneration,
+                long providerRegEpoch,
+                long viewEpoch,
+                String traderLocationHint,
+                String lockedReason) {
+            return new ShopItemEntry(
+                    itemId,
+                    nameJa,
+                    category,
+                    material,
+                    expectedPriceMinor > 0L ? expectedPriceMinor : priceMinor,
+                    bundleCount,
+                    description,
+                    true,
+                    itemKey == null ? "" : itemKey,
+                    unlocked,
+                    quoteId == null ? "" : quoteId,
+                    expectedPriceMinor,
+                    catalogGeneration,
+                    providerRegEpoch,
+                    viewEpoch,
+                    traderLocationHint == null ? "" : traderLocationHint,
+                    lockedReason == null ? "" : lockedReason);
+        }
+
+        /** True only for an equipment entry carrying a usable durable quote. */
+        public boolean hasUsableEquipmentQuote() {
+            return equipment && hasUsableQuoteId(quoteId);
+        }
+    }
 
     public record MilestoneEntry(
             int count,
@@ -189,7 +325,17 @@ public final class FishingWireCodec {
         }
     }
 
-    public record FishingAction(String type, String arg, long generation) {
+    public record FishingAction(
+            String type,
+            String arg,
+            long generation,
+            int contractVersion,
+            String itemKey,
+            String quoteId,
+            String orderOpId,
+            long expectedPriceMinor,
+            long catalogGeneration,
+            long viewEpoch) {
         public static final int MAX_ARG_CHARS = 128;
 
         public static final String SELECT_TAB = "SELECT_TAB";
@@ -198,6 +344,8 @@ public final class FishingWireCodec {
         public static final String SELL_SLOT = "SELL_SLOT";
         public static final String SELL_ALL = "SELL_ALL";
         public static final String BUY_ITEM = "BUY_ITEM";
+        /** B-238 strict equipment purchase (common {@code TraderEquipmentService} commit). */
+        public static final String BUY_EQUIPMENT = "BUY_EQUIPMENT";
         public static final String CLAIM_MILESTONE = "CLAIM_MILESTONE";
         public static final String VOTE_TOURNEY = "VOTE_TOURNEY";
         public static final String TOGGLE_MINIGAME = "TOGGLE_MINIGAME";
@@ -213,6 +361,7 @@ public final class FishingWireCodec {
                         SELL_SLOT,
                         SELL_ALL,
                         BUY_ITEM,
+                        BUY_EQUIPMENT,
                         CLAIM_MILESTONE,
                         VOTE_TOURNEY,
                         TOGGLE_MINIGAME,
@@ -229,6 +378,33 @@ public final class FishingWireCodec {
                 normalizedArg = normalizedArg.toUpperCase(Locale.ROOT);
             }
             arg = normalizedArg;
+            itemKey = itemKey == null ? "" : itemKey.trim();
+            quoteId = quoteId == null ? "" : quoteId.trim();
+            orderOpId = orderOpId == null ? "" : orderOpId.trim();
+        }
+
+        /** Legacy (pre-B-238) construction: no equipment contract binding. */
+        public FishingAction(String type, String arg, long generation) {
+            this(type, arg, generation, 0, "", "", "", 0L, 0L, 0L);
+        }
+
+        /** Strict v2 equipment request shape (design §6.1 C2S column). */
+        public boolean isStrictEquipmentPurchase() {
+            return (BUY_ITEM.equals(type) || BUY_EQUIPMENT.equals(type))
+                    && isStrictEquipmentContractVersion(contractVersion)
+                    && isEquipmentStableKey(itemKey)
+                    && hasUsableQuoteId(quoteId)
+                    && !orderOpId.isBlank()
+                    && expectedPriceMinor > 0L;
+        }
+
+        /** True when the action attempts an equipment purchase in any contract framing. */
+        public boolean isEquipmentPurchaseAttempt() {
+            return (BUY_ITEM.equals(type) || BUY_EQUIPMENT.equals(type))
+                    && (isEquipmentItemId(arg)
+                            || isEquipmentStableKey(itemKey)
+                            || contractVersion != 0
+                            || !quoteId.isBlank());
         }
 
         public boolean isValid() {
@@ -236,6 +412,17 @@ public final class FishingWireCodec {
                 return false;
             }
             if (arg.length() > MAX_ARG_CHARS || generation < 0L) {
+                return false;
+            }
+            if (itemKey.length() > MAX_ARG_CHARS
+                    || quoteId.length() > 128
+                    || orderOpId.length() > 128) {
+                return false;
+            }
+            if (contractVersion < 0
+                    || expectedPriceMinor < 0L
+                    || catalogGeneration < 0L
+                    || viewEpoch < 0L) {
                 return false;
             }
             return switch (type) {
@@ -274,6 +461,13 @@ public final class FishingWireCodec {
         appendField(sb, "type", action.type(), true);
         appendField(sb, "arg", action.arg(), false);
         appendField(sb, "generation", action.generation(), false);
+        appendField(sb, "contractVersion", action.contractVersion(), false);
+        appendField(sb, "itemKey", action.itemKey(), false);
+        appendField(sb, "quoteId", action.quoteId(), false);
+        appendField(sb, "orderOpId", action.orderOpId(), false);
+        appendField(sb, "expectedPriceMinor", action.expectedPriceMinor(), false);
+        appendField(sb, "catalogGeneration", action.catalogGeneration(), false);
+        appendField(sb, "viewEpoch", action.viewEpoch(), false);
         sb.append('}');
         return frame(MAGIC_C2S, sb.toString(), MAX_C2S_BYTES, "fishing_c2s");
     }
@@ -284,7 +478,14 @@ public final class FishingWireCodec {
                 new FishingAction(
                         asString(root.get("type")),
                         asString(root.get("arg")),
-                        asLong(root.get("generation"), 0L));
+                        asLong(root.get("generation"), 0L),
+                        asIntExact(root.get("contractVersion"), 0L),
+                        asString(root.get("itemKey")),
+                        asString(root.get("quoteId")),
+                        asString(root.get("orderOpId")),
+                        asLong(root.get("expectedPriceMinor"), 0L),
+                        asLong(root.get("catalogGeneration"), 0L),
+                        asLong(root.get("viewEpoch"), 0L));
         if (!action.isValid()) {
             throw new IllegalArgumentException("invalid fishing_c2s action: " + action);
         }
@@ -339,6 +540,7 @@ public final class FishingWireCodec {
         StringBuilder sb = new StringBuilder(4096);
         sb.append('{');
         appendField(sb, "open", s.open(), true);
+        appendField(sb, "equipmentContractVersion", EQUIPMENT_CONTRACT_VERSION, false);
         appendField(sb, "generation", s.generation(), false);
         appendField(sb, "tab", FishingSnapshot.normalizeTab(s.tab()), false);
         appendField(sb, "selectedFishId", s.selectedFishId(), false);
@@ -414,6 +616,16 @@ public final class FishingWireCodec {
             appendField(sb, "priceMinor", e.priceMinor(), false);
             appendField(sb, "bundleCount", e.bundleCount(), false);
             appendField(sb, "description", e.description(), false);
+            appendField(sb, "equipment", e.equipment(), false);
+            appendField(sb, "itemKey", e.itemKey(), false);
+            appendField(sb, "unlocked", e.unlocked(), false);
+            appendField(sb, "quoteId", e.quoteId(), false);
+            appendField(sb, "expectedPriceMinor", e.expectedPriceMinor(), false);
+            appendField(sb, "catalogGeneration", e.catalogGeneration(), false);
+            appendField(sb, "providerRegEpoch", e.providerRegEpoch(), false);
+            appendField(sb, "viewEpoch", e.viewEpoch(), false);
+            appendField(sb, "traderLocationHint", e.traderLocationHint(), false);
+            appendField(sb, "lockedReason", e.lockedReason(), false);
             sb.append('}');
         }
         sb.append(']');
@@ -565,6 +777,16 @@ public final class FishingWireCodec {
             return i.longValue();
         }
         throw new IllegalArgumentException("expected integer long, got: " + value);
+    }
+
+    /** Overflow-checked long-to-int cast: an out-of-range wire value is rejected, never truncated. */
+    private static int asIntExact(Object value, long fallback) {
+        long raw = asLong(value, fallback);
+        try {
+            return Math.toIntExact(raw);
+        } catch (ArithmeticException ex) {
+            throw new IllegalArgumentException("integer out of range: " + raw, ex);
+        }
     }
 
     private static final class JsonParser {

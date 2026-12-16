@@ -1,5 +1,12 @@
 package dev.fugu.market;
 
+import dev.fugu.api.control.ControlPlaneService;
+import dev.fugu.api.operation.OperationAuthorizationService;
+import dev.fugu.api.trader.EquipmentRejectReason;
+import dev.fugu.api.trader.TraderEquipmentService;
+import dev.fugu.contracts.control.ControlContext;
+import dev.fugu.contracts.error.FuguErrorCode;
+import dev.fugu.contracts.state.CoreLocalState;
 import dev.fugu.market.MarketBoardGeometry.BlockPos;
 import dev.fugu.market.MarketBoardGeometry.BoardRecord;
 import dev.fugu.market.MarketBoardGeometry.Facing;
@@ -19,14 +26,18 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
 import java.util.logging.Level;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -81,6 +92,7 @@ import org.bukkit.map.MapView;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.IllegalPluginAccessException;
+import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
@@ -94,52 +106,12 @@ public final class MarketBoardManager implements Listener, MarketNews.Listener {
     private static final int MAX_NEWS = 6;
     private static final long INTERACT_THROTTLE_MS = 200L;
     private static final double NEAR_COMMAND_RADIUS_SQ = 14.0 * 14.0;
-    private static final int MAX_PURCHASE_RETRIES = 6;
-    private static final int MAX_REFUND_RETRIES = 6;
     private static final long RENDER_CACHE_TTL_MS = 2_500L;
     private static final long DB_WARN_COOLDOWN_MS = 30_000L;
 
     private record PosKey(String world, int x, int y, int z) {}
 
     public record BoardItemSpec(MarketBoardSize size, String instrument) {}
-
-    private record PendingPurchase(
-            UUID purchaseId,
-            String step,
-            UUID playerId,
-            MarketBoardSize size,
-            String instId,
-            long priceMinor,
-            int attempts,
-            long nextRetryMs,
-            boolean retryingNow) {
-        PendingPurchase withNextAttempt(long retryAtMs) {
-            return new PendingPurchase(
-                    purchaseId, step, playerId, size, instId, priceMinor, attempts + 1, retryAtMs, false);
-        }
-
-        PendingPurchase markInFlight() {
-            return new PendingPurchase(
-                    purchaseId, step, playerId, size, instId, priceMinor, attempts, nextRetryMs, true);
-        }
-    }
-
-    private record PendingRefund(
-            UUID purchaseId,
-            String step,
-            UUID playerId,
-            long priceMinor,
-            int attempts,
-            long nextRetryMs,
-            boolean retryingNow) {
-        PendingRefund withNextAttempt(long retryAtMs) {
-            return new PendingRefund(purchaseId, step, playerId, priceMinor, attempts + 1, retryAtMs, false);
-        }
-
-        PendingRefund markInFlight() {
-            return new PendingRefund(purchaseId, step, playerId, priceMinor, attempts, nextRetryMs, true);
-        }
-    }
 
     private record CachedCandles(List<CandleView> candles, long expiresAtMs) {}
 
@@ -260,7 +232,6 @@ public final class MarketBoardManager implements Listener, MarketNews.Listener {
     private final MarketBroker broker;
     private final MarketGui gui;
     private final MarketSettings settings;
-    private final MarketEconomy economy;
     private final MarketCompanionBridge companionBridge;
 
     private final NamespacedKey keyItemSize;
@@ -268,14 +239,14 @@ public final class MarketBoardManager implements Listener, MarketNews.Listener {
     private final NamespacedKey keyEntityBoardId;
     private final NamespacedKey keyEntityTile;
     private final NamespacedKey keyMapMarker;
+    private final NamespacedKey keyTraderEquipment;
 
     private final Map<String, BoardRuntime> boardsById = new LinkedHashMap<>();
     private final Map<UUID, String> boardIdByEntity = new HashMap<>();
     private final Map<PosKey, String> boardIdByAirPos = new HashMap<>();
     private final Map<PosKey, Set<String>> boardIdsByBackingPos = new HashMap<>();
-    private final Set<UUID> inFlightPurchases = ConcurrentHashMap.newKeySet();
-    private final Map<UUID, PendingPurchase> pendingPurchases = new HashMap<>();
-    private final Map<UUID, PendingRefund> pendingRefunds = new LinkedHashMap<>();
+    private final Map<String, EquipmentQuoteInfo> equipmentQuotesById = new ConcurrentHashMap<>();
+    private final Map<UUID, AtomicLong> commandViewEpochs = new ConcurrentHashMap<>();
     private final Map<UUID, Long> interactThrottleMs = new HashMap<>();
     private final ConcurrentHashMap<String, CachedCandles> candleCache = new ConcurrentHashMap<>();
     private volatile CachedNews newsCache;
@@ -292,19 +263,19 @@ public final class MarketBoardManager implements Listener, MarketNews.Listener {
             MarketBroker broker,
             MarketGui gui,
             MarketSettings settings,
-            MarketEconomy economy,
             MarketCompanionBridge companionBridge) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.broker = Objects.requireNonNull(broker, "broker");
         this.gui = Objects.requireNonNull(gui, "gui");
         this.settings = Objects.requireNonNull(settings, "settings");
-        this.economy = Objects.requireNonNull(economy, "economy");
         this.companionBridge = companionBridge;
         this.keyItemSize = new NamespacedKey(plugin, "board_item_size");
         this.keyItemInstrument = new NamespacedKey(plugin, "board_item_instrument");
         this.keyEntityBoardId = new NamespacedKey(plugin, "board_entity_id");
         this.keyEntityTile = new NamespacedKey(plugin, "board_entity_tile");
         this.keyMapMarker = new NamespacedKey(plugin, "board_map_marker");
+        this.keyTraderEquipment =
+                Objects.requireNonNull(NamespacedKey.fromString("fugu:trader_equipment"));
     }
 
     public void start() {
@@ -342,19 +313,6 @@ public final class MarketBoardManager implements Listener, MarketNews.Listener {
             }
             renderExecutor = null;
         }
-        for (PendingPurchase p : pendingPurchases.values()) {
-            plugin.getLogger().severe(
-                    "UNRESOLVED board purchase at shutdown: purchaseId=" + p.purchaseId()
-                            + " player=" + p.playerId()
-                            + " size=" + p.size().token()
-                            + " minor=" + p.priceMinor());
-        }
-        for (PendingRefund r : pendingRefunds.values()) {
-            plugin.getLogger().severe(
-                    "UNRESOLVED board refund at shutdown: purchaseId=" + r.purchaseId()
-                            + " player=" + r.playerId()
-                            + " minor=" + r.priceMinor());
-        }
         for (BoardRuntime rt : boardsById.values()) {
             detachRenderers(rt);
         }
@@ -362,12 +320,11 @@ public final class MarketBoardManager implements Listener, MarketNews.Listener {
         boardIdByEntity.clear();
         boardIdByAirPos.clear();
         boardIdsByBackingPos.clear();
-        inFlightPurchases.clear();
-        pendingPurchases.clear();
-        pendingRefunds.clear();
         candleCache.clear();
         newsCache = null;
         interactThrottleMs.clear();
+        equipmentQuotesById.clear();
+        commandViewEpochs.clear();
     }
 
     @Override
@@ -494,265 +451,514 @@ public final class MarketBoardManager implements Listener, MarketNews.Listener {
         return new BoardItemSpec(size, normalizeOptionalInstrument(inst));
     }
 
-    public void buyBoard(Player player, MarketBoardSize size, String rawInstrument) {
-        if (player == null) {
+    /**
+     * Creates the equipment-order board item: the legacy board item plus the shared {@code
+     * fugu:trader_equipment} stable-key marker the Core payload verifier requires. Placement and
+     * removal return items keep using {@link #createBoardItem} (identity PDC only).
+     */
+    public ItemStack createEquipmentBoardItem(
+            MarketBoardSize size, String instrumentId, String stableKey) {
+        ItemStack stack = createBoardItem(size, instrumentId);
+        ItemMeta meta = stack.getItemMeta();
+        if (meta != null) {
+            meta.getPersistentDataContainer()
+                    .set(keyTraderEquipment, PersistentDataType.STRING, stableKey);
+            stack.setItemMeta(meta);
+        }
+        return stack;
+    }
+
+    // ======================== Equipment purchase (B-238 common quote/order) ========================
+    //
+    // The legacy direct sink charge, its in-memory unresolved purchase /
+    // refund maps and the automatic-refund path were removed in B-238: board purchases now go
+    // through the durable two-step TraderEquipmentService quote -> commit flow and delivery is
+    // FuguCore mail (/fugu claim) only. MarketEconomy itself is unchanged and stays for stock/FX.
+
+    /** Cached durable-quote snapshot used to bind the command confirm step. */
+    public record EquipmentQuoteInfo(
+            String quoteId,
+            String playerUuid,
+            String stableKey,
+            String optionArg,
+            long priceMinor,
+            long catalogGeneration,
+            long providerRegEpoch,
+            long viewEpoch,
+            long connectionEpoch,
+            long expiresAtMs) {
+        public boolean isExpiredAt(long nowMs) {
+            return expiresAtMs > 0L && nowMs >= expiresAtMs;
+        }
+    }
+
+    public EquipmentQuoteInfo cachedQuote(String quoteId) {
+        if (quoteId == null || quoteId.isBlank()) {
+            return null;
+        }
+        EquipmentQuoteInfo info = equipmentQuotesById.get(quoteId);
+        if (info == null || info.isExpiredAt(System.currentTimeMillis())) {
+            if (info != null) {
+                equipmentQuotesById.remove(quoteId, info);
+            }
+            return null;
+        }
+        return info;
+    }
+
+    /** Drops every cached equipment quote of the player (board instrument switch discards stale quotes). */
+    public void evictCachedQuotesFor(UUID playerId) {
+        if (playerId == null) {
+            return;
+        }
+        String owner = playerId.toString();
+        equipmentQuotesById.values().removeIf(info -> owner.equals(info.playerUuid()));
+    }
+
+    public EquipmentQuoteInfo cachedQuoteFor(UUID playerId, MarketBoardSize size, String optionArg) {
+        if (playerId == null || size == null) {
+            return null;
+        }
+        String stableKey = MarketEquipmentProvider.stableKeyFor(size);
+        String option = optionArg == null ? "" : optionArg;
+        long now = System.currentTimeMillis();
+        EquipmentQuoteInfo best = null;
+        for (EquipmentQuoteInfo info : equipmentQuotesById.values()) {
+            if (info.isExpiredAt(now)) {
+                continue;
+            }
+            if (!playerId.toString().equals(info.playerUuid())
+                    || !stableKey.equals(info.stableKey())
+                    || !option.equals(info.optionArg())) {
+                continue;
+            }
+            if (best == null || info.expiresAtMs() > best.expiresAtMs()) {
+                best = info;
+            }
+        }
+        return best;
+    }
+
+    /** Step 1 for {@code /kabu board buy}: issues a durable quote and tells the player how to confirm. */
+    public void requestBoardQuoteFromCommand(Player player, MarketBoardSize size, String rawInstrument) {
+        if (player == null || size == null) {
+            return;
+        }
+        long viewEpoch =
+                commandViewEpochs.computeIfAbsent(player.getUniqueId(), k -> new AtomicLong(0L))
+                        .incrementAndGet();
+        requestBoardQuote(
+                player,
+                size,
+                rawInstrument,
+                "command",
+                viewEpoch,
+                info ->
+                        player.sendMessage(
+                                "株価ボード ["
+                                        + size.displayName()
+                                        + "] の見積を発行しました: "
+                                        + MarketMath.formatMinor(info.priceMinor())
+                                        + "（見積ID: "
+                                        + info.quoteId()
+                                        + "）\n購入を確定するには /kabu board buy "
+                                        + size.token()
+                                        + (info.optionArg().isEmpty() ? "" : " " + info.optionArg())
+                                        + " confirm "
+                                        + info.quoteId()
+                                        + " を実行してください（60秒有効）。決済確定後は /fugu claim で受け取ります。"),
+                error -> player.sendMessage(error));
+    }
+
+    /**
+     * Step 2 for {@code /kabu board buy ... confirm <quoteId>}: commits the cached quote. The
+     * size parsed from the command must match the quote's {@code stableKey}; a quote issued for
+     * a different size is never committed under the specified size.
+     */
+    public void confirmBoardQuoteFromCommand(
+            Player player, MarketBoardSize size, String quoteId, String rawInstrument) {
+        if (player == null || quoteId == null || quoteId.isBlank()) {
+            if (player != null) {
+                player.sendMessage(
+                        "使い方: /kabu board buy <1x1|2x2|4x4|6x2|2x6> [銘柄|auto] confirm <見積ID>");
+            }
+            return;
+        }
+        EquipmentQuoteInfo info = cachedQuote(quoteId);
+        if (info == null) {
+            player.sendMessage(
+                    "見積が見つかりません（期限切れの可能性があります）。再度 /kabu board buy <サイズ> [銘柄] で見積を取得してください");
+            return;
+        }
+        if (!player.getUniqueId().toString().equals(info.playerUuid())) {
+            player.sendMessage("この見積はあなたのものではありません");
+            return;
+        }
+        if (size == null || !MarketEquipmentProvider.stableKeyFor(size).equals(info.stableKey())) {
+            player.sendMessage("PRICE_OR_GENERATION_MISMATCH: サイズが見積時と異なります");
+            return;
+        }
+        if (rawInstrument != null && !rawInstrument.isBlank()) {
+            var normalized = MarketEquipmentProvider.normalizeOptionArg(rawInstrument);
+            if (normalized.isEmpty()) {
+                player.sendMessage("OPTION_ARG_MISMATCH: 銘柄が見積時と異なります");
+                return;
+            }
+            if (!normalized.get().equals(info.optionArg())) {
+                player.sendMessage("OPTION_ARG_MISMATCH: 銘柄が見積時と異なります");
+                return;
+            }
+        }
+        confirmBoardQuote(
+                player,
+                info.quoteId(),
+                info.quoteId(),
+                info.optionArg(),
+                "command",
+                info.priceMinor(),
+                info.catalogGeneration(),
+                info.viewEpoch(),
+                result -> player.sendMessage(purchaseResultMessage(result)));
+    }
+
+    /**
+     * Issues a durable equipment quote for one board size/instrument. Pre-checks (boards enabled,
+     * permissions, instrument validity, inventory space) fail before any service call; the
+     * coordinator re-checks unlock/eligibility/price and persists the quote.
+     */
+    public void requestBoardQuote(
+            Player player,
+            MarketBoardSize size,
+            String rawInstrument,
+            String surfaceId,
+            long viewEpoch,
+            Consumer<EquipmentQuoteInfo> onQuote,
+            Consumer<String> onError) {
+        Objects.requireNonNull(onQuote, "onQuote");
+        Objects.requireNonNull(onError, "onError");
+        if (player == null || size == null) {
+            onError.accept("SERVER_CONTRACT_UNSUPPORTED: 対象の株価ボードを指定してください");
             return;
         }
         if (!settings.boardEnabled()) {
-            player.sendMessage("いまは株価ボードを購入・設置できません");
+            onError.accept("PURCHASES_DISABLED: いまは株価ボードを購入できません");
             return;
         }
-        if (!player.hasPermission("fugu.market.use")) {
-            player.sendMessage(MarketTexts.noPerm());
+        if (!player.hasPermission("fugu.market.use") || !player.hasPermission("fugu.villager.buy")) {
+            onError.accept("PURCHASES_DISABLED: 購入権限がありません (fugu.market.use / fugu.villager.buy)");
             return;
         }
-        String instId;
-        if (rawInstrument == null || rawInstrument.isBlank() || "auto".equalsIgnoreCase(rawInstrument.trim())) {
-            instId = "";
-        } else {
-            MarketCatalog.Def def = MarketCatalog.find(rawInstrument);
-            if (def == null) {
-                player.sendMessage(MarketTexts.refuse(MarketBook.Refuse.UNKNOWN));
-                return;
-            }
-            instId = def.id();
+        var normalized = MarketEquipmentProvider.normalizeOptionArg(rawInstrument);
+        if (normalized.isEmpty()) {
+            onError.accept("OPTION_ARG_MISMATCH: 指定できる銘柄は MarketCatalog の銘柄IDか auto です");
+            return;
+        }
+        String optionArg = normalized.get();
+        if (player.getInventory().firstEmpty() == -1) {
+            onError.accept("インベントリに空きがありません（1枠以上空けてから購入してください）");
+            return;
+        }
+        TraderEquipmentService service = equipmentService();
+        if (service == null) {
+            onError.accept("SERVER_CONTRACT_UNSUPPORTED: 共通購入サービスが利用できません");
+            return;
+        }
+        Optional<ControlContext> ctx = activeControlContext();
+        if (ctx.isEmpty()) {
+            onError.accept("PURCHASES_DISABLED: Core制御情報が取得できません");
+            return;
+        }
+        OptionalLong epoch = currentConnectionEpoch(player.getUniqueId());
+        if (epoch.isEmpty()) {
+            onError.accept("PRICE_OR_GENERATION_MISMATCH: 接続情報が取得できません");
+            return;
+        }
+        String stableKey = MarketEquipmentProvider.stableKeyFor(size);
+        CompletableFuture<TraderEquipmentService.EquipmentQuoteResult> future;
+        try {
+            future =
+                    service.createEquipmentQuoteAsync(
+                            new TraderEquipmentService.EquipmentQuoteRequest(
+                                    player.getUniqueId(),
+                                    MarketEquipmentProvider.PROVIDER_ID,
+                                    stableKey,
+                                    optionArg,
+                                    surfaceId == null || surfaceId.isBlank() ? "market" : surfaceId,
+                                    epoch.getAsLong(),
+                                    viewEpoch,
+                                    ctx.get()));
+        } catch (RuntimeException ex) {
+            plugin.getLogger().warning("market board quote issuance failed: " + ex.getMessage());
+            onError.accept("SERVER_CONTRACT_UNSUPPORTED: 見積発行に失敗しました");
+            return;
+        }
+        if (future == null) {
+            onError.accept("SERVER_CONTRACT_UNSUPPORTED: 見積発行に失敗しました");
+            return;
+        }
+        future.whenComplete(
+                (result, err) ->
+                        runOnMain(
+                                () -> {
+                                    if (stopped || !plugin.isEnabled()) {
+                                        return;
+                                    }
+                                    if (err != null || result == null) {
+                                        plugin.getLogger()
+                                                .warning(
+                                                        "market board quote failed: "
+                                                                + (err == null ? "null result" : err.getMessage()));
+                                        onError.accept("SERVER_CONTRACT_UNSUPPORTED: 見積発行に失敗しました");
+                                        return;
+                                    }
+                                    if (!result.ok()) {
+                                        onError.accept(quoteRejectMessage(result.rejectReasonOrNull()));
+                                        return;
+                                    }
+                                    if (result.quoteIdOrNull() == null
+                                            || result.quoteIdOrNull().isBlank()) {
+                                        onError.accept("SERVER_CONTRACT_UNSUPPORTED: 見積発行に失敗しました");
+                                        return;
+                                    }
+                                    EquipmentQuoteInfo info =
+                                            new EquipmentQuoteInfo(
+                                                    result.quoteIdOrNull(),
+                                                    player.getUniqueId().toString(),
+                                                    stableKey,
+                                                    optionArg,
+                                                    result.priceMinor(),
+                                                    result.catalogGeneration(),
+                                                    result.providerRegEpoch(),
+                                                    result.viewEpoch(),
+                                                    epoch.getAsLong(),
+                                                    parseExpiresAtMs(result.expiresAtUtcOrNull()));
+                                    equipmentQuotesById.put(info.quoteId(), info);
+                                    if (player.isOnline()) {
+                                        onQuote.accept(info);
+                                    }
+                                }));
+    }
+
+    /** Commits a previously issued quote through the common equipment order service. */
+    public void confirmBoardQuote(
+            Player player,
+            String quoteId,
+            String orderOpId,
+            String optionArg,
+            String surfaceId,
+            long expectedPriceMinor,
+            long catalogGeneration,
+            long viewEpoch,
+            Consumer<TraderEquipmentService.EquipmentPurchaseResult> onDone) {
+        Objects.requireNonNull(onDone, "onDone");
+        if (quoteId == null || quoteId.isBlank()) {
+            onDone.accept(
+                    TraderEquipmentService.EquipmentPurchaseResult.rejected(
+                            EquipmentRejectReason.QUOTE_REQUIRED_OR_EXPIRED,
+                            "QUOTE_REQUIRED_OR_EXPIRED"));
+            return;
+        }
+        if (orderOpId == null || orderOpId.isBlank()) {
+            // No quoteId substitution: a strict purchase must carry its own order operation id.
+            onDone.accept(
+                    TraderEquipmentService.EquipmentPurchaseResult.rejected(
+                            EquipmentRejectReason.CONTRACT_VERSION_MISMATCH,
+                            "CONTRACT_VERSION_MISMATCH"));
+            return;
+        }
+        if (player == null
+                || !player.hasPermission("fugu.market.use")
+                || !player.hasPermission("fugu.villager.buy")) {
+            onDone.accept(
+                    TraderEquipmentService.EquipmentPurchaseResult.rejected(
+                            EquipmentRejectReason.PURCHASES_DISABLED, "PURCHASES_DISABLED"));
+            return;
+        }
+        var normalized = MarketEquipmentProvider.normalizeOptionArg(optionArg);
+        if (normalized.isEmpty()) {
+            onDone.accept(
+                    TraderEquipmentService.EquipmentPurchaseResult.rejected(
+                            EquipmentRejectReason.OPTION_ARG_MISMATCH, "OPTION_ARG_MISMATCH"));
+            return;
         }
         if (player.getInventory().firstEmpty() == -1) {
-            player.sendMessage("インベントリに空きがありません（1枠以上空けてから購入してください）");
+            onDone.accept(
+                    TraderEquipmentService.EquipmentPurchaseResult.rejected(
+                            EquipmentRejectReason.INELIGIBLE_OWNERSHIP_LIMIT, "NO_INVENTORY_SPACE"));
             return;
         }
-        UUID playerId = player.getUniqueId();
-        PendingPurchase existingPending = pendingPurchases.get(playerId);
-        if (existingPending != null) {
-            player.sendMessage(
-                    "前回の株価ボード決済を確認中です（ID:"
-                            + existingPending.purchaseId().toString().substring(0, 8)
-                            + "）。完了までお待ちください");
+        TraderEquipmentService service = equipmentService();
+        if (service == null) {
+            onDone.accept(
+                    TraderEquipmentService.EquipmentPurchaseResult.rejected(
+                            EquipmentRejectReason.SERVER_CONTRACT_UNSUPPORTED,
+                            "SERVER_CONTRACT_UNSUPPORTED"));
             return;
         }
-        if (!inFlightPurchases.add(playerId)) {
-            player.sendMessage(MarketTexts.refuse(MarketBook.Refuse.BUSY));
+        Optional<ControlContext> ctx = activeControlContext();
+        if (ctx.isEmpty()) {
+            onDone.accept(
+                    TraderEquipmentService.EquipmentPurchaseResult.rejected(
+                            EquipmentRejectReason.PURCHASES_DISABLED, "PURCHASES_DISABLED"));
             return;
         }
-        long priceMinor = settings.boardPriceMinor(size);
-        UUID purchaseId = UUID.randomUUID();
-        PendingPurchase purchase = new PendingPurchase(
-                purchaseId, "board-buy-" + size.token(), playerId, size, instId, priceMinor, 1, 0L, true);
-        pendingPurchases.put(playerId, purchase);
-        dispatchSinkPurchase(purchase);
-    }
-
-    private void dispatchSinkPurchase(PendingPurchase purchase) {
-        economy.sinkCharge(purchase.purchaseId(), purchase.step(), purchase.playerId(), purchase.priceMinor())
-                .whenComplete((pay, err) -> {
-                    boolean ok = err == null && pay != null && pay.ok();
-                    boolean nsf = err == null && pay != null && pay.nsf();
-                    boolean retryableUnknown =
-                            err != null || pay == null || pay.isRetryableUnknown();
-                    if (stopped || !plugin.isEnabled()) {
-                        inFlightPurchases.remove(purchase.playerId());
-                        if (ok) {
-                            issueShutdownRefund(
-                                    purchase.purchaseId(),
-                                    "board-refund-" + purchase.size().token(),
-                                    purchase.playerId(),
-                                    purchase.priceMinor());
-                        } else if (retryableUnknown) {
-                            plugin.getLogger().severe(
-                                    "UNRESOLVED board purchase during shutdown: purchaseId=" + purchase.purchaseId()
-                                            + " player=" + purchase.playerId()
-                                            + " size=" + purchase.size().token()
-                                            + " minor=" + purchase.priceMinor());
-                        }
-                        return;
-                    }
-                    try {
-                        plugin.getServer().getScheduler().runTask(plugin, () ->
-                                finishSinkPurchase(purchase, ok, nsf, retryableUnknown, pay, err));
-                    } catch (RuntimeException ex) {
-                        inFlightPurchases.remove(purchase.playerId());
-                        if (ok) {
-                            issueShutdownRefund(
-                                    purchase.purchaseId(),
-                                    "board-refund-" + purchase.size().token(),
-                                    purchase.playerId(),
-                                    purchase.priceMinor());
-                        } else if (retryableUnknown) {
-                            plugin.getLogger().severe(
-                                    "UNRESOLVED board purchase (scheduler rejected): purchaseId=" + purchase.purchaseId()
-                                            + " player=" + purchase.playerId()
-                                            + " minor=" + purchase.priceMinor());
-                        }
-                    }
-                });
-    }
-
-    private void finishSinkPurchase(
-            PendingPurchase purchase,
-            boolean ok,
-            boolean nsf,
-            boolean retryableUnknown,
-            MarketEconomy.Pay pay,
-            Throwable err) {
-        UUID playerId = purchase.playerId();
-        Player online = Bukkit.getPlayer(playerId);
-        String shortId = purchase.purchaseId().toString().substring(0, 8);
-        if (ok) {
-            pendingPurchases.remove(playerId);
-            inFlightPurchases.remove(playerId);
-            if (online == null || !online.isOnline()) {
-                enqueueRefund(
-                        purchase.purchaseId(),
-                        "board-refund-" + purchase.size().token(),
-                        playerId,
-                        purchase.priceMinor());
-                return;
-            }
-            ItemStack item = createBoardItem(purchase.size(), purchase.instId());
-            boolean dropped = giveOrDrop(online, item);
-            String suffix = dropped ? "（インベントリ満杯のため足元にドロップしました）" : "";
-            online.sendMessage(
-                    "株価ボード ["
-                            + purchase.size().displayName()
-                            + "] を購入しました（"
-                            + MarketMath.formatMinor(purchase.priceMinor())
-                            + "）"
-                            + suffix);
+        OptionalLong epoch = currentConnectionEpoch(player.getUniqueId());
+        if (epoch.isEmpty()) {
+            onDone.accept(
+                    TraderEquipmentService.EquipmentPurchaseResult.rejected(
+                            EquipmentRejectReason.PRICE_OR_GENERATION_MISMATCH,
+                            "PRICE_OR_GENERATION_MISMATCH"));
             return;
         }
-        if (retryableUnknown) {
-            String reason = err != null ? err.getMessage() : (pay == null ? "null" : String.valueOf(pay.errorCode()));
-            if (purchase.attempts() < MAX_PURCHASE_RETRIES) {
-                long backoffMs = Math.min(20_000L, 3_000L * purchase.attempts());
-                pendingPurchases.put(playerId, purchase.withNextAttempt(System.currentTimeMillis() + backoffMs));
-                plugin.getLogger().warning(
-                        "board purchase outcome unknown (attempt=" + purchase.attempts()
-                                + "/" + MAX_PURCHASE_RETRIES
-                                + "), scheduling idempotent replay: purchaseId=" + purchase.purchaseId()
-                                + " player=" + playerId + " reason=" + reason);
-                if (purchase.attempts() == 1 && online != null && online.isOnline()) {
-                    online.sendMessage(
-                            "決済結果を確認中です（購入ID:" + shortId + "）。二重課金を防ぐため自動で再照会します");
-                }
-                return;
-            }
-            pendingPurchases.remove(playerId);
-            inFlightPurchases.remove(playerId);
-            plugin.getLogger().severe(
-                    "UNRESOLVED board purchase after " + MAX_PURCHASE_RETRIES
-                            + " attempts: purchaseId=" + purchase.purchaseId()
-                            + " player=" + playerId
-                            + " size=" + purchase.size().token()
-                            + " minor=" + purchase.priceMinor()
-                            + " reason=" + reason);
-            if (online != null && online.isOnline()) {
-                online.sendMessage(
-                        "決済の確認がタイムアウトしました（購入ID:" + shortId + "）。二重購入を避けるため管理者に購入IDを伝えてください");
-            }
+        String stableOrderOpId = orderOpId.trim();
+        CompletableFuture<TraderEquipmentService.EquipmentPurchaseResult> future;
+        try {
+            future =
+                    service.commitEquipmentPurchaseAsync(
+                            new TraderEquipmentService.EquipmentPurchaseRequest(
+                                    player.getUniqueId(),
+                                    quoteId.trim(),
+                                    stableOrderOpId,
+                                    normalized.get(),
+                                    surfaceId == null || surfaceId.isBlank() ? "market" : surfaceId,
+                                    expectedPriceMinor,
+                                    catalogGeneration,
+                                    viewEpoch,
+                                    epoch.getAsLong(),
+                                    ctx.get()));
+        } catch (RuntimeException ex) {
+            plugin.getLogger().warning("market board purchase commit failed: " + ex.getMessage());
+            onDone.accept(
+                    TraderEquipmentService.EquipmentPurchaseResult.rejected(
+                            EquipmentRejectReason.EXISTING_ORDER_CONFLICT, "RECONCILING"));
             return;
         }
-        pendingPurchases.remove(playerId);
-        inFlightPurchases.remove(playerId);
-        if (online != null && online.isOnline()) {
-            online.sendMessage(nsf ? MarketTexts.notEnoughCoins() : MarketTexts.economy());
+        if (future == null) {
+            onDone.accept(
+                    TraderEquipmentService.EquipmentPurchaseResult.rejected(
+                            EquipmentRejectReason.EXISTING_ORDER_CONFLICT, "RECONCILING"));
+            return;
+        }
+        future.whenComplete(
+                (result, err) ->
+                        runOnMain(
+                                () -> {
+                                    if (err != null || result == null) {
+                                        plugin.getLogger()
+                                                .warning(
+                                                        "market board purchase outcome unknown: "
+                                                                + (err == null ? "null result" : err.getMessage()));
+                                        onDone.accept(
+                                                TraderEquipmentService.EquipmentPurchaseResult.rejected(
+                                                        EquipmentRejectReason.EXISTING_ORDER_CONFLICT,
+                                                        "RECONCILING"));
+                                        return;
+                                    }
+                                    onDone.accept(result);
+                                }));
+    }
+
+    static String quoteRejectMessage(EquipmentRejectReason reason) {
+        if (reason == null) {
+            return "SERVER_CONTRACT_UNSUPPORTED: 見積を発行できませんでした";
+        }
+        String detail =
+                switch (reason) {
+                    case TRADER_LOCKED -> "建築士トビが未解放です（対面で解放してください）";
+                    case PURCHASES_DISABLED -> "現在購入できません";
+                    case OPTION_ARG_MISMATCH -> "銘柄の指定が不正です";
+                    case INELIGIBLE_OWNERSHIP_LIMIT -> "購入条件を満たしていません";
+                    case INSUFFICIENT_FUNDS -> "残高が不足しています";
+                    case QUOTE_REQUIRED_OR_EXPIRED -> "見積が期限切れです。再度見積を取得してください";
+                    case PRICE_OR_GENERATION_MISMATCH -> "価格・世代情報が一致しません。再度見積を取得してください";
+                    case EXISTING_ORDER_CONFLICT -> "既存の注文と競合しています";
+                    default -> "購入できません";
+                };
+        return reason.name() + ": " + detail;
+    }
+
+    static String purchaseResultMessage(TraderEquipmentService.EquipmentPurchaseResult result) {
+        if (result == null) {
+            return "SERVER_CONTRACT_UNSUPPORTED: 購入結果を確認できませんでした";
+        }
+        if (result.ok()) {
+            return "株価ボードの決済が確定しました（注文ID: "
+                    + result.orderIdOrNull()
+                    + " / 郵便ID: "
+                    + result.entitlementIdOrNull()
+                    + "）。/fugu claim で受け取ってください";
+        }
+        return quoteRejectMessage(result.rejectReasonOrNull())
+                + (result.outcomeCode() == null ? "" : " [" + result.outcomeCode() + "]");
+    }
+
+    private TraderEquipmentService equipmentService() {
+        try {
+            RegisteredServiceProvider<TraderEquipmentService> rsp =
+                    Bukkit.getServicesManager().getRegistration(TraderEquipmentService.class);
+            return rsp == null ? null : rsp.getProvider();
+        } catch (RuntimeException | LinkageError ex) {
+            return null;
         }
     }
 
-    private void enqueueRefund(UUID purchaseId, String step, UUID playerId, long priceMinor) {
-        PendingRefund refund = new PendingRefund(purchaseId, step, playerId, priceMinor, 1, 0L, true);
-        pendingRefunds.put(purchaseId, refund);
-        dispatchRefund(refund);
-    }
-
-    private void dispatchRefund(PendingRefund refund) {
-        economy.source(refund.purchaseId(), refund.step(), refund.playerId(), refund.priceMinor())
-                .whenComplete((pay, err) -> {
-                    boolean ok = err == null && pay != null && pay.ok();
-                    boolean retryableUnknown = err != null || pay == null || pay.isRetryableUnknown();
-                    String reason = err != null ? err.getMessage() : (pay == null ? "null" : String.valueOf(pay.errorCode()));
-                    if (stopped || !plugin.isEnabled()) {
-                        if (!ok) {
-                            plugin.getLogger().severe(
-                                    "CRITICAL: board refund failed during shutdown: purchaseId=" + refund.purchaseId()
-                                            + " player=" + refund.playerId()
-                                            + " minor=" + refund.priceMinor()
-                                            + " reason=" + reason);
-                        }
-                        return;
-                    }
-                    try {
-                        plugin.getServer().getScheduler().runTask(plugin, () -> {
-                            if (ok) {
-                                pendingRefunds.remove(refund.purchaseId());
-                                plugin.getLogger().info(
-                                        "board refund succeeded: purchaseId=" + refund.purchaseId()
-                                                + " player=" + refund.playerId()
-                                                + " minor=" + refund.priceMinor());
-                                return;
-                            }
-                            if (retryableUnknown && refund.attempts() < MAX_REFUND_RETRIES) {
-                                long backoffMs = Math.min(20_000L, 3_000L * refund.attempts());
-                                pendingRefunds.put(
-                                        refund.purchaseId(),
-                                        refund.withNextAttempt(System.currentTimeMillis() + backoffMs));
-                                plugin.getLogger().warning(
-                                        "board refund outcome unknown (attempt=" + refund.attempts()
-                                                + "/" + MAX_REFUND_RETRIES
-                                                + "), retrying idempotently: purchaseId=" + refund.purchaseId()
-                                                + " reason=" + reason);
-                                return;
-                            }
-                            pendingRefunds.remove(refund.purchaseId());
-                            plugin.getLogger().severe(
-                                    "CRITICAL: board refund failed permanently: purchaseId=" + refund.purchaseId()
-                                            + " player=" + refund.playerId()
-                                            + " minor=" + refund.priceMinor()
-                                            + " reason=" + reason);
-                        });
-                    } catch (RuntimeException ex) {
-                        if (!ok) {
-                            plugin.getLogger().severe(
-                                    "CRITICAL: board refund callback failed: purchaseId=" + refund.purchaseId()
-                                            + " player=" + refund.playerId()
-                                            + " minor=" + refund.priceMinor()
-                                            + " reason=" + reason);
-                        }
-                    }
-                });
-    }
-
-    private void issueShutdownRefund(UUID purchaseId, String step, UUID playerId, long priceMinor) {
-        economy.source(purchaseId, step, playerId, priceMinor).whenComplete((pay, err) -> {
-            boolean ok = err == null && pay != null && pay.ok();
-            if (!ok) {
-                String reason = err != null ? err.getMessage() : (pay == null ? "null" : String.valueOf(pay.errorCode()));
-                plugin.getLogger().severe(
-                        "CRITICAL: shutdown board refund failed: purchaseId=" + purchaseId
-                                + " player=" + playerId
-                                + " minor=" + priceMinor
-                                + " reason=" + reason);
+    private Optional<ControlContext> activeControlContext() {
+        try {
+            RegisteredServiceProvider<ControlPlaneService> rsp =
+                    Bukkit.getServicesManager().getRegistration(ControlPlaneService.class);
+            if (rsp == null || rsp.getProvider() == null) {
+                return Optional.empty();
             }
-        });
+            ControlPlaneService.StatusResult status = rsp.getProvider().status();
+            if (status == null
+                    || status.errorCode() != FuguErrorCode.OK
+                    || status.localState() != CoreLocalState.ACTIVE
+                    || status.adoptedContext() == null
+                    || status.adoptedContext().isEmpty()) {
+                return Optional.empty();
+            }
+            return status.adoptedContext();
+        } catch (RuntimeException | LinkageError ex) {
+            return Optional.empty();
+        }
     }
 
-    private void processPendingBilling(long now) {
-        if (!pendingPurchases.isEmpty()) {
-            for (PendingPurchase p : List.copyOf(pendingPurchases.values())) {
-                if (!p.retryingNow() && now >= p.nextRetryMs()) {
-                    PendingPurchase running = p.markInFlight();
-                    pendingPurchases.put(p.playerId(), running);
-                    dispatchSinkPurchase(running);
-                }
+    private OptionalLong currentConnectionEpoch(UUID playerId) {
+        try {
+            RegisteredServiceProvider<OperationAuthorizationService> rsp =
+                    Bukkit.getServicesManager().getRegistration(OperationAuthorizationService.class);
+            if (rsp == null || rsp.getProvider() == null || playerId == null) {
+                return OptionalLong.empty();
+            }
+            OptionalLong epoch = rsp.getProvider().currentConnectionEpoch(playerId);
+            return epoch == null ? OptionalLong.empty() : epoch;
+        } catch (RuntimeException | LinkageError ex) {
+            return OptionalLong.empty();
+        }
+    }
+
+    private void runOnMain(Runnable task) {
+        if (Bukkit.isPrimaryThread()) {
+            task.run();
+            return;
+        }
+        try {
+            plugin.getServer().getScheduler().runTask(plugin, task);
+        } catch (RuntimeException ex) {
+            if (plugin.isEnabled()) {
+                task.run();
             }
         }
-        if (!pendingRefunds.isEmpty()) {
-            for (PendingRefund r : List.copyOf(pendingRefunds.values())) {
-                if (!r.retryingNow() && now >= r.nextRetryMs()) {
-                    PendingRefund running = r.markInFlight();
-                    pendingRefunds.put(r.purchaseId(), running);
-                    dispatchRefund(running);
-                }
-            }
+    }
+
+    private static long parseExpiresAtMs(String expiresAtUtcOrNull) {
+        if (expiresAtUtcOrNull == null || expiresAtUtcOrNull.isBlank()) {
+            return System.currentTimeMillis() + 60_000L;
+        }
+        try {
+            return java.time.Instant.parse(expiresAtUtcOrNull).toEpochMilli();
+        } catch (RuntimeException ex) {
+            return System.currentTimeMillis() + 60_000L;
         }
     }
 
@@ -1408,7 +1614,6 @@ public final class MarketBoardManager implements Listener, MarketNews.Listener {
             return;
         }
         long now = System.currentTimeMillis();
-        processPendingBilling(now);
         if (boardsById.isEmpty()) {
             return;
         }

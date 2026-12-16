@@ -35,7 +35,7 @@ function assertVerify(serverHome) {
   if (
     serverHome.includes("コピー") ||
     serverHome.includes("26.2 - ") ||
-    !(folder === "26.2" || /^slot-[1-9]\d*$/.test(folder))
+    !(folder === "26.2" || /^slot-[1-9]\d*$/.test(folder) || /^b238-ephemeral(?:-[a-z0-9]+)+$/i.test(folder))
   ) {
     throw new Error(`refusing non-verify server path: ${serverHome}`);
   }

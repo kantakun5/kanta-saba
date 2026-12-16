@@ -111,6 +111,7 @@ class FishingWireCodecTest {
         assertEquals(FishingWireCodec.PROTOCOL_VERSION, Byte.toUnsignedInt(buf.get()));
 
         Map<String, Object> raw = FishingWireCodec.decodeSnapshotRawForTest(wire);
+        assertEquals(2L, raw.get("equipmentContractVersion"));
         assertEquals(Boolean.TRUE, raw.get("open"));
         assertEquals(42L, raw.get("generation"));
         assertEquals("TOURNEY", raw.get("tab"));
@@ -118,6 +119,195 @@ class FishingWireCodecTest {
         assertEquals(56L, raw.get("totalSpecies"));
         assertTrue(raw.get("dexEntries") instanceof List<?>);
         assertTrue(raw.get("tourney") instanceof Map<?, ?>);
+
+        List<?> shopItems = (List<?>) raw.get("shopItems");
+        Map<?, ?> shop0 = (Map<?, ?>) shopItems.get(0);
+        assertEquals(Boolean.FALSE, shop0.get("equipment"));
+        assertEquals("", shop0.get("quoteId"));
+    }
+
+    @Test
+    void equipmentShopEntryCarriesStrictV2QuoteFields() {
+        ShopItemEntry equipment =
+                new ShopItemEntry(
+                                "aquarium",
+                                "ガラス水槽キット",
+                                "DISPLAY",
+                                "LIGHT_BLUE_STAINED_GLASS",
+                                5_000L,
+                                1,
+                                "泳ぐ生体水槽")
+                        .asEquipment(
+                                "EQ:fugu-fishing:aquarium",
+                                true,
+                                "quote-123",
+                                500_000L,
+                                9L,
+                                4L,
+                                12L,
+                                "",
+                                "");
+        assertTrue(equipment.equipment());
+        assertTrue(equipment.hasUsableEquipmentQuote());
+        assertEquals(500_000L, equipment.priceMinor());
+        assertEquals(500_000L, equipment.expectedPriceMinor());
+
+        FishingSnapshot snap =
+                new FishingSnapshot(
+                        true,
+                        1L,
+                        FishingSnapshot.TAB_SHOP,
+                        "",
+                        FishingSnapshot.FILTER_ALL,
+                        "",
+                        FishingSnapshot.TONE_INFO,
+                        0L,
+                        0L,
+                        0L,
+                        0,
+                        56,
+                        0,
+                        true,
+                        false,
+                        "",
+                        "",
+                        0,
+                        false,
+                        0,
+                        6,
+                        List.of(),
+                        List.of(),
+                        List.of(equipment),
+                        List.of(),
+                        TourneyState.EMPTY,
+                        List.of());
+        Map<String, Object> raw =
+                FishingWireCodec.decodeSnapshotRawForTest(FishingWireCodec.encodeSnapshotS2C(snap));
+        assertEquals(2L, raw.get("equipmentContractVersion"));
+        Map<?, ?> entry = (Map<?, ?>) ((List<?>) raw.get("shopItems")).get(0);
+        assertEquals(Boolean.TRUE, entry.get("equipment"));
+        assertEquals("EQ:fugu-fishing:aquarium", entry.get("itemKey"));
+        assertEquals(Boolean.TRUE, entry.get("unlocked"));
+        assertEquals("quote-123", entry.get("quoteId"));
+        assertEquals(500_000L, entry.get("expectedPriceMinor"));
+        assertEquals(9L, entry.get("catalogGeneration"));
+        assertEquals(12L, entry.get("viewEpoch"));
+
+        assertTrue(FishingWireCodec.isStrictEquipmentContractVersion(2L));
+        assertFalse(FishingWireCodec.isStrictEquipmentContractVersion(1L));
+        assertFalse(FishingWireCodec.isStrictEquipmentContractVersion(3L));
+        assertFalse(FishingWireCodec.hasUsableQuoteId(""));
+        assertFalse(FishingWireCodec.hasUsableQuoteId(null));
+    }
+
+    @Test
+    void strictEquipmentActionRoundTripsAndLegacyBuyItemIsEquipmentAttempt() {
+        FishingAction strict =
+                new FishingAction(
+                        FishingAction.BUY_EQUIPMENT,
+                        "aquarium",
+                        5L,
+                        2,
+                        "EQ:fugu-fishing:aquarium",
+                        "quote-123",
+                        "order-op-1",
+                        500_000L,
+                        9L,
+                        12L);
+        assertTrue(strict.isStrictEquipmentPurchase());
+        assertTrue(strict.isEquipmentPurchaseAttempt());
+        assertEquals(
+                strict,
+                FishingWireCodec.decodeActionC2S(FishingWireCodec.encodeActionC2S(strict)));
+        assertTrue(FishingCompanionBridge.isStrictEquipmentAction(strict));
+
+        FishingAction legacyEquipment =
+                new FishingAction(FishingAction.BUY_ITEM, "aquarium", 6L);
+        assertTrue(legacyEquipment.isEquipmentPurchaseAttempt());
+        assertFalse(legacyEquipment.isStrictEquipmentPurchase());
+        assertTrue(FishingCompanionBridge.isLegacyEquipmentBuyAttempt(legacyEquipment));
+        assertEquals(
+                legacyEquipment,
+                FishingWireCodec.decodeActionC2S(FishingWireCodec.encodeActionC2S(legacyEquipment)));
+
+        FishingAction bait = new FishingAction(FishingAction.BUY_ITEM, "worm", 7L);
+        assertFalse(bait.isEquipmentPurchaseAttempt());
+        assertFalse(bait.isStrictEquipmentPurchase());
+    }
+
+    @Test
+    void actionValidityRejectsNegativeEquipmentFieldsAndDecodeRejectsOverflow() {
+        // Mirror of the client FishingAction.isValid negative checks (contractVersion/prices/epochs).
+        assertFalse(
+                new FishingAction(
+                                FishingAction.BUY_EQUIPMENT,
+                                "aquarium",
+                                5L,
+                                -1,
+                                "EQ:fugu-fishing:aquarium",
+                                "quote-123",
+                                "order-op-1",
+                                500_000L,
+                                9L,
+                                12L)
+                        .isValid());
+        assertFalse(
+                new FishingAction(
+                                FishingAction.BUY_EQUIPMENT,
+                                "aquarium",
+                                5L,
+                                2,
+                                "EQ:fugu-fishing:aquarium",
+                                "quote-123",
+                                "order-op-1",
+                                -1L,
+                                9L,
+                                12L)
+                        .isValid());
+        assertFalse(
+                new FishingAction(
+                                FishingAction.BUY_EQUIPMENT,
+                                "aquarium",
+                                5L,
+                                2,
+                                "EQ:fugu-fishing:aquarium",
+                                "quote-123",
+                                "order-op-1",
+                                500_000L,
+                                -1L,
+                                12L)
+                        .isValid());
+        assertFalse(
+                new FishingAction(
+                                FishingAction.BUY_EQUIPMENT,
+                                "aquarium",
+                                5L,
+                                2,
+                                "EQ:fugu-fishing:aquarium",
+                                "quote-123",
+                                "order-op-1",
+                                500_000L,
+                                9L,
+                                -1L)
+                        .isValid());
+
+        // Safe int cast: a contractVersion beyond int range must be rejected, never truncated to 2.
+        byte[] overflow =
+                FishingWireCodec.encodeActionC2S(
+                        new FishingAction(FishingAction.CLOSE, "", 1L));
+        String json = new String(overflow, java.nio.charset.StandardCharsets.UTF_8);
+        String tampered =
+                json.replace("\"contractVersion\":0", "\"contractVersion\":4294967298");
+        assertFalse(tampered.equals(json));
+        assertThrows(
+                IllegalArgumentException.class,
+                () ->
+                        FishingWireCodec.decodeActionC2S(
+                                tampered.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+
+        // priceMinor unification: catalog coins convert exactly once (x100) for bait and kits.
+        assertEquals(5_000L, FishingWireCodec.priceMinorFromCoins(50L));
+        assertEquals(500_000L, FishingWireCodec.priceMinorFromCoins(5_000L));
     }
 
     @Test

@@ -25,6 +25,7 @@ public final class TraderSpawnService {
     private final TraderKeys keys;
     private final BetterModelHook betterModel;
     private volatile TraderLocationStore locationStore;
+    private volatile TraderAuthorityStore authorityStore;
 
     public TraderSpawnService(
             TraderCatalog catalog, TraderKeys keys, BetterModelHook betterModel) {
@@ -44,6 +45,10 @@ public final class TraderSpawnService {
 
     public void setLocationStore(TraderLocationStore locationStore) {
         this.locationStore = locationStore;
+    }
+
+    public void setAuthorityStore(TraderAuthorityStore authorityStore) {
+        this.authorityStore = authorityStore;
     }
 
     public Villager spawn(Player player, String id) {
@@ -74,6 +79,18 @@ public final class TraderSpawnService {
                             apply(villager, def, true);
                             keys.restockDay(villager, TraderRestockService.dayKey(Instant.now()));
                         });
+        // §5.1 route ①: an admin-spawned trader becomes the authoritative NPC for its trader id.
+        TraderAuthorityStore authority = authorityStore;
+        if (authority != null) {
+            authority.bind(
+                    def.id(),
+                    spawned.getUniqueId(),
+                    world.getName(),
+                    location.getX(),
+                    location.getY(),
+                    location.getZ(),
+                    "spawn");
+        }
         recordLocation(def.id(), spawned);
         return spawned;
     }
@@ -147,6 +164,11 @@ public final class TraderSpawnService {
         String id = keys.traderId(villager);
         betterModel.remove(villager);
         villager.remove();
+        TraderAuthorityStore authority = authorityStore;
+        if (authority != null
+                && authority.isActiveMatch(id, villager.getUniqueId())) {
+            authority.revoke(id, "remove:" + player.getUniqueId());
+        }
         removeTraderLocationForRemovedEntity(locationStore, id, villager.getUniqueId());
         player.sendMessage("トレーダーを削除しました id=" + id);
         return true;
@@ -165,9 +187,22 @@ public final class TraderSpawnService {
         }
     }
 
+    /**
+     * Fail-closed location-cache gate (design §5.1): no authority store wired means no cache
+     * update at all; with one, only an active registry match qualifies. Pure for unit tests.
+     */
+    static boolean shouldRecordLocation(
+            TraderAuthorityStore authority, String traderId, UUID entityUuid) {
+        return authority != null && authority.isActiveMatch(traderId, entityUuid);
+    }
+
     private void recordLocation(String traderId, Villager villager) {
         TraderLocationStore store = locationStore;
         if (store == null || traderId == null || villager == null || !villager.isValid()) {
+            return;
+        }
+        TraderAuthorityStore authority = authorityStore;
+        if (!shouldRecordLocation(authority, traderId, villager.getUniqueId())) {
             return;
         }
         Location loc = villager.getLocation();

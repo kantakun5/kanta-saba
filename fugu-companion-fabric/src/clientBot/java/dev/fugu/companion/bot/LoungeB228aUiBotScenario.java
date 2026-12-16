@@ -262,13 +262,14 @@ public final class LoungeB228aUiBotScenario {
         switch (phase) {
             case JOIN_AND_PREPARE -> tickJoinAndPrepare(client);
             case BUY_POKER_SEND -> {
-                sendCommand(client, "lounge buy poker");
+                // B-238: /lounge buy is a paid 2-step purchase; bots use the admin give path.
+                sendCommand(client, "lounge admin give poker");
                 subTicks = 0;
                 phase = Phase.BUY_POKER_WAIT;
             }
             case BUY_POKER_WAIT -> tickBuyPokerWait(client, now);
             case BUY_ROULETTE_SEND -> {
-                sendCommand(client, "lounge buy roulette");
+                sendCommand(client, "lounge admin give roulette");
                 subTicks = 0;
                 phase = Phase.BUY_ROULETTE_WAIT;
             }
@@ -455,7 +456,7 @@ public final class LoungeB228aUiBotScenario {
         if (slot < 0) {
             subTicks++;
             if (subTicks > 300) {
-                throw new IllegalStateException("Poker Table item (crimson_slab) not received after /lounge buy poker");
+                throw new IllegalStateException("Poker Table item (crimson_slab) not received after /lounge admin give poker");
             }
             return;
         }
@@ -472,7 +473,7 @@ public final class LoungeB228aUiBotScenario {
             subTicks++;
             if (subTicks > 300) {
                 throw new IllegalStateException(
-                        "Roulette Table item (mangrove_slab) not received after /lounge buy roulette");
+                        "Roulette Table item (mangrove_slab) not received after /lounge admin give roulette");
             }
             return;
         }

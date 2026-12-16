@@ -633,11 +633,12 @@ public final class FishingUiBotScenario {
         int aqSlot = findInventorySlot(player, aquariumKitItem(), "水槽");
         if (aqSlot < 0) {
             if (!aquariumBuySent || subTicks == 25) {
-                String aqId = findShopItemId(snap, "aquarium", "水槽", aquariumKitItem());
-                if (aqId != null) {
-                    FishingNetworking.buyItem(aqId, snap.generation());
-                }
+                buyShopKit(snap, "aquarium", "水槽", aquariumKitItem());
                 aquariumBuySent = true;
+            }
+            // B-238: equipment kits arrive as Core mail; claim them into the inventory.
+            if (subTicks == 15 || subTicks == 35 || subTicks == 50) {
+                sendCommand(client, "fugu claim");
             }
             subTicks++;
             if (subTicks > 65) {
@@ -650,18 +651,15 @@ public final class FishingUiBotScenario {
         if (gySlot < 0) {
             if (!gyotakuBuySent) {
                 subTicks = 0;
-                String gyId = findShopItemId(snap, "gyotaku", "魚拓", Items.ITEM_FRAME);
-                if (gyId != null) {
-                    FishingNetworking.buyItem(gyId, snap.generation());
-                }
+                buyShopKit(snap, "gyotaku", "魚拓", Items.ITEM_FRAME);
                 gyotakuBuySent = true;
                 return;
             }
             if (subTicks == 25) {
-                String gyId = findShopItemId(snap, "gyotaku", "魚拓", Items.ITEM_FRAME);
-                if (gyId != null) {
-                    FishingNetworking.buyItem(gyId, snap.generation());
-                }
+                buyShopKit(snap, "gyotaku", "魚拓", Items.ITEM_FRAME);
+            }
+            if (subTicks == 15 || subTicks == 35 || subTicks == 50) {
+                sendCommand(client, "fugu claim");
             }
             subTicks++;
             if (subTicks > 65) {
@@ -1218,18 +1216,76 @@ public final class FishingUiBotScenario {
         return entries.isEmpty() ? -1 : 0;
     }
 
-    private static String findShopItemId(
+    /**
+     * B-238: aquarium/gyotaku are equipment kits now. Buys the strict v2 quote-bound row when the
+     * snapshot carries one; falls back to legacy BUY_ITEM only for non-equipment rows.
+     *
+     * <p>Gate 3 (patrol P2-7): before any equipment purchase the row's {@code quoteId} / {@code
+     * lockedReason} guard is checked explicitly. A locked trader or a missing/expired quote
+     * fails immediately with a diagnostic message instead of timing out waiting for a kit that
+     * can never arrive.
+     */
+    private static void buyShopKit(
+            FishingSnapshot snap, String idHint, String nameHint, Item fallbackMat) {
+        var entry = findShopEntry(snap, idHint, nameHint, fallbackMat);
+        if (entry == null) {
+            throw new IllegalStateException(
+                    "Fishing shop kit row not found (diagnostic): idHint="
+                            + idHint
+                            + " nameHint="
+                            + nameHint
+                            + " shopItems="
+                            + snap.shopItems().size()
+                            + " itemIds="
+                            + snap.shopItems().stream().map(row -> row.itemId()).toList());
+        }
+        if (!entry.equipment()) {
+            FishingNetworking.buyItem(entry.itemId(), snap.generation());
+            return;
+        }
+        var reject = entry.resolveEquipmentRejectReason(snap.equipmentContractVersion());
+        boolean usableQuote = entry.hasUsableEquipmentQuote(snap.equipmentContractVersion());
+        if (reject != null || !usableQuote) {
+            throw new IllegalStateException(
+                    "Fishing equipment kit not purchasable (diagnostic), aborting purchase instead of timing out: itemId="
+                            + entry.itemId()
+                            + " nameJa="
+                            + entry.nameJa()
+                            + " unlocked="
+                            + entry.unlocked()
+                            + " quoteIdPresent="
+                            + (!entry.quoteId().isBlank())
+                            + " lockedReason='"
+                            + entry.lockedReason()
+                            + "' reject="
+                            + (reject == null ? "null" : reject.name())
+                            + " contractVersion="
+                            + snap.equipmentContractVersion()
+                            + " traderLocationHint='"
+                            + entry.traderLocationHint()
+                            + "'");
+        }
+        if (!FishingNetworking.buyEquipment(entry, snap.generation())) {
+            throw new IllegalStateException(
+                    "Fishing equipment buy send rejected (diagnostic): itemId="
+                            + entry.itemId()
+                            + " quoteIdPresent=true generation="
+                            + snap.generation());
+        }
+    }
+
+    private static FishingSnapshot.ShopItemEntry findShopEntry(
             FishingSnapshot snap, String idHint, String nameHint, Item fallbackMat) {
         for (var item : snap.shopItems()) {
             if (item.itemId().toLowerCase(Locale.ROOT).contains(idHint)
                     || item.nameJa().contains(nameHint)) {
-                return item.itemId();
+                return item;
             }
         }
         String key = fallbackMat.builtInRegistryHolder().key().identifier().getPath();
         for (var item : snap.shopItems()) {
             if (item.material().equalsIgnoreCase(key)) {
-                return item.itemId();
+                return item;
             }
         }
         return null;

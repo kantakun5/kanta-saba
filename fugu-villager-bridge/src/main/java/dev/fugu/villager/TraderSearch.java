@@ -231,7 +231,9 @@ public final class TraderSearch {
             String potionName,
             String cookingUtensilId,
             String cookingName,
-            int traderSlotIndex) {
+            int traderSlotIndex,
+            dev.fugu.api.trader.TraderEquipmentProvider.EquipmentOffer equipmentOffer,
+            String equipmentName) {
         /** Legacy constructor kept for backwards compatibility (no cooking utensil). */
         public Result(
                 TraderDefinition trader,
@@ -239,7 +241,28 @@ public final class TraderSearch {
                 String potionKindId,
                 String potionName,
                 int traderSlotIndex) {
-            this(trader, item, potionKindId, potionName, null, null, traderSlotIndex);
+            this(trader, item, potionKindId, potionName, null, null, traderSlotIndex, null, null);
+        }
+
+        /** Pre-equipment-aggregation constructor kept for backwards compatibility. */
+        public Result(
+                TraderDefinition trader,
+                TraderItem item,
+                String potionKindId,
+                String potionName,
+                String cookingUtensilId,
+                String cookingName,
+                int traderSlotIndex) {
+            this(
+                    trader,
+                    item,
+                    potionKindId,
+                    potionName,
+                    cookingUtensilId,
+                    cookingName,
+                    traderSlotIndex,
+                    null,
+                    null);
         }
 
         public boolean isPotion() {
@@ -249,11 +272,26 @@ public final class TraderSearch {
         public boolean isCooking() {
             return cookingUtensilId != null;
         }
+
+        public boolean isEquipment() {
+            return equipmentOffer != null;
+        }
     }
 
     private TraderSearch() {}
 
     public static List<Result> search(TraderCatalog catalog, String query) {
+        return search(catalog, null, query);
+    }
+
+    /**
+     * Registry-aware search (B-238): equipment offers from the {@link TraderEquipmentRegistry}
+     * are aggregated per trader after the legacy sections, deduplicated against the cooking
+     * shelf representation, and indexed with the same per-trader slot order the Companion
+     * shelf and classic GUI use.
+     */
+    public static List<Result> search(
+            TraderCatalog catalog, TraderEquipmentRegistry registry, String query) {
         if (catalog == null) {
             return List.of();
         }
@@ -261,7 +299,25 @@ public final class TraderSearch {
                 PotionSoftDep.available() ? PotionSoftDep.pricedKinds() : List.of();
         List<String> cooking =
                 CookingSoftDep.available() ? CookingSoftDep.utensilIds() : List.of();
-        return search(catalog.all(), potions, PotionSoftDep::displayName, cooking, CookingSoftDep::displayName, query);
+        Map<String, List<dev.fugu.api.trader.TraderEquipmentProvider.EquipmentOffer>>
+                equipmentByTrader = new HashMap<>();
+        if (registry != null) {
+            for (TraderDefinition def : catalog.all()) {
+                List<dev.fugu.api.trader.TraderEquipmentProvider.EquipmentOffer> offers =
+                        registry.offersForTrader(def.id());
+                if (!offers.isEmpty()) {
+                    equipmentByTrader.put(def.id(), offers);
+                }
+            }
+        }
+        return search(
+                catalog.all(),
+                potions,
+                PotionSoftDep::displayName,
+                cooking,
+                CookingSoftDep::displayName,
+                equipmentByTrader,
+                query);
     }
 
     public static List<Result> search(
@@ -278,6 +334,25 @@ public final class TraderSearch {
             Function<String, String> potionNameResolver,
             List<String> pricedCookingUtensils,
             Function<String, String> cookingNameResolver,
+            String query) {
+        return search(
+                traders,
+                pricedPotionKinds,
+                potionNameResolver,
+                pricedCookingUtensils,
+                cookingNameResolver,
+                null,
+                query);
+    }
+
+    public static List<Result> search(
+            Collection<TraderDefinition> traders,
+            List<String> pricedPotionKinds,
+            Function<String, String> potionNameResolver,
+            List<String> pricedCookingUtensils,
+            Function<String, String> cookingNameResolver,
+            Map<String, List<dev.fugu.api.trader.TraderEquipmentProvider.EquipmentOffer>>
+                    equipmentByTrader,
             String query) {
         String q = normalize(query);
         if (q.isEmpty() || traders == null) {
@@ -303,8 +378,21 @@ public final class TraderSearch {
                     idx++;
                 }
             }
+            List<dev.fugu.api.trader.TraderEquipmentProvider.EquipmentOffer> equipmentOffers =
+                    equipmentByTrader == null
+                            ? List.of()
+                            : equipmentByTrader.getOrDefault(def.id(), List.of());
+            java.util.Set<String> equipmentKeys = new java.util.LinkedHashSet<>();
+            for (dev.fugu.api.trader.TraderEquipmentProvider.EquipmentOffer offer : equipmentOffers) {
+                equipmentKeys.add(offer.stableKey());
+            }
             if (def.includeFuguCooking() && pricedCookingUtensils != null) {
                 for (String utensilId : pricedCookingUtensils) {
+                    // Dedup: utensils supplied by the registry are represented once, in the
+                    // equipment section below (never in both sections).
+                    if (equipmentKeys.contains(CookingSoftDep.equipmentStableKey(utensilId))) {
+                        continue;
+                    }
                     String name =
                             cookingNameResolver == null
                                     ? utensilId
@@ -315,8 +403,33 @@ public final class TraderSearch {
                     idx++;
                 }
             }
+            // Equipment section (registry offers not already represented above).
+            java.util.Set<String> represented = new java.util.LinkedHashSet<>();
+            if (def.includeFuguPotions() && pricedPotionKinds != null) {
+                for (String kindId : pricedPotionKinds) {
+                    if (PotionSoftDep.isAlchemyCauldronKind(kindId)) {
+                        represented.add("EQ:fugu-potions:alchemy_cauldron");
+                    }
+                }
+            }
+            for (dev.fugu.api.trader.TraderEquipmentProvider.EquipmentOffer offer :
+                    TraderEquipmentRegistry.unrepresentedOffers(equipmentOffers, represented)) {
+                String name = TraderEquipmentRegistry.equipmentDisplayName(offer.stableKey());
+                if (traderHit || matchesEquipment(offer, name, q)) {
+                    results.add(new Result(def, null, null, null, null, null, idx, offer, name));
+                }
+                idx++;
+            }
         }
         return List.copyOf(results);
+    }
+
+    private static boolean matchesEquipment(
+            dev.fugu.api.trader.TraderEquipmentProvider.EquipmentOffer offer, String name, String q) {
+        return normalize(offer.stableKey()).contains(q)
+                || normalize(name).contains(q)
+                || normalize(offer.materialKey()).contains(q)
+                || normalize(offer.providerId()).contains(q);
     }
 
     private static boolean matchesTrader(TraderDefinition def, String q) {

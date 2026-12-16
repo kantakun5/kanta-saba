@@ -1,5 +1,7 @@
 package dev.fugu.companion.client.market;
 
+import dev.fugu.companion.client.common.EquipmentRejectReason;
+import dev.fugu.companion.client.market.MarketSnapshot.BoardCatalogRow;
 import dev.fugu.companion.client.market.MarketSnapshot.CandleBar;
 import dev.fugu.companion.client.market.MarketSnapshot.DividendSummary;
 import dev.fugu.companion.client.market.MarketSnapshot.HoldingRow;
@@ -36,6 +38,25 @@ public final class MarketProtocolCodec {
     public static final int MAX_C2S_BYTES = 4_096;
     public static final int MAX_TOAST_S2C_BYTES = 8_192;
 
+    /** B-238 equipment wire contract version (design §6.1); mirrors the server {@code MarketWireCodec}. */
+    public static final int EQUIPMENT_CONTRACT_VERSION =
+            EquipmentRejectReason.EQUIPMENT_CONTRACT_VERSION;
+
+    /** Strict root-version guard: only exactly {@code 2} enables board purchase paths. */
+    public static boolean isStrictEquipmentContractVersion(long version) {
+        return EquipmentRejectReason.isStrictEquipmentContractVersion(version);
+    }
+
+    /** An equipment element is purchasable only with a non-blank durable quote id. */
+    public static boolean hasUsableQuoteId(String quoteId) {
+        return EquipmentRejectReason.hasUsableQuoteId(quoteId);
+    }
+
+    /** Both halves of the strict equipment guard (root version == 2 and element quote id). */
+    public static boolean isUsableEquipmentQuote(int contractVersion, String quoteId) {
+        return EquipmentRejectReason.isUsableEquipmentQuote(contractVersion, quoteId);
+    }
+
     private MarketProtocolCodec() {}
 
     public static byte[] encodeSnapshotS2C(MarketSnapshot snapshot) {
@@ -59,13 +80,31 @@ public final class MarketProtocolCodec {
 
     public static MarketAction decodeActionC2S(byte[] payload) {
         Map<?, ?> root = unframeObject(payload, MAGIC_C2S, MAX_C2S_BYTES, "market_c2s");
+        // B-238 Gate 3: SELECT_BOARD_INSTRUMENT uses the contract keys action/instrument;
+        // accept them as aliases of the legacy type/instrumentId fields on decode.
+        String decodedType = firstNonEmpty(asString(root.get("type")), asString(root.get("action")));
+        String decodedInstrument =
+                firstNonEmpty(asString(root.get("instrumentId")), asString(root.get("instrument")));
+        String decodedOptionArg = asString(root.get("optionArg"));
+        if (MarketAction.TYPE_SELECT_BOARD_INSTRUMENT.equalsIgnoreCase(decodedType)
+                && decodedOptionArg.isEmpty()) {
+            decodedOptionArg = decodedInstrument;
+        }
         MarketAction action =
                 new MarketAction(
-                        asString(root.get("type")),
-                        asString(root.get("instrumentId")),
+                        decodedType,
+                        decodedInstrument,
                         asString(root.get("arg")),
                         asLong(root.get("amountCoins"), 0L),
-                        asLong(root.get("generation"), 0L));
+                        asLong(root.get("generation"), 0L),
+                        asInt(root.get("contractVersion"), 0),
+                        decodedOptionArg,
+                        asString(root.get("itemKey")),
+                        asString(root.get("quoteId")),
+                        asString(root.get("orderOpId")),
+                        asLong(root.get("expectedPriceMinor"), 0L),
+                        asLong(root.get("catalogGeneration"), 0L),
+                        asLong(root.get("viewEpoch"), 0L));
         if (!action.isValid()) {
             throw new IllegalArgumentException("invalid market_c2s action: " + action);
         }
@@ -130,6 +169,7 @@ public final class MarketProtocolCodec {
     }
 
     private static String toJson(MarketAction a) {
+        // Field order (and the BUY_BOARD-only equipment tail) mirrors the server encoder exactly.
         StringBuilder sb = new StringBuilder(160);
         sb.append('{');
         appendField(sb, "type", a.type(), true);
@@ -137,6 +177,24 @@ public final class MarketProtocolCodec {
         appendField(sb, "arg", a.arg(), false);
         appendField(sb, "amountCoins", a.amountCoins(), false);
         appendField(sb, "generation", a.generation(), false);
+        if (MarketAction.TYPE_SELECT_BOARD_INSTRUMENT.equals(a.type())) {
+            // Gate 3 contract (server Group B): {"action":"SELECT_BOARD_INSTRUMENT","instrument":"<symbol or empty>"}
+            // The legacy type/instrumentId fields above carry the same values for older decoders.
+            String symbol = a.boardInstrumentSelection();
+            appendField(sb, "action", a.type(), false);
+            appendField(sb, "instrument", symbol, false);
+            appendField(sb, "optionArg", symbol, false);
+        }
+        if (MarketAction.TYPE_BUY_BOARD.equals(a.type())) {
+            appendField(sb, "contractVersion", a.contractVersion(), false);
+            appendField(sb, "optionArg", a.optionArg(), false);
+            appendField(sb, "itemKey", a.itemKey(), false);
+            appendField(sb, "quoteId", a.quoteId(), false);
+            appendField(sb, "orderOpId", a.orderOpId(), false);
+            appendField(sb, "expectedPriceMinor", a.expectedPriceMinor(), false);
+            appendField(sb, "catalogGeneration", a.catalogGeneration(), false);
+            appendField(sb, "viewEpoch", a.viewEpoch(), false);
+        }
         sb.append('}');
         return sb.toString();
     }
@@ -162,6 +220,7 @@ public final class MarketProtocolCodec {
         StringBuilder sb = new StringBuilder(4096);
         sb.append('{');
         appendField(sb, "open", s.open(), true);
+        appendField(sb, "equipmentContractVersion", s.equipmentContractVersion(), false);
         appendField(sb, "tab", s.tab(), false);
         appendField(sb, "selectedId", s.selectedId(), false);
         appendField(sb, "timeframe", s.timeframe(), false);
@@ -208,8 +267,32 @@ public final class MarketProtocolCodec {
         }
         sb.append("],\"dividend\":");
         appendDividend(sb, s.dividend());
-        sb.append('}');
+        sb.append(",\"boardCatalog\":[");
+        for (int i = 0; i < s.boardCatalog().size(); i++) {
+            if (i > 0) sb.append(',');
+            appendBoardCatalogRow(sb, s.boardCatalog().get(i));
+        }
+        sb.append("]}");
         return sb.toString();
+    }
+
+    private static void appendBoardCatalogRow(StringBuilder sb, BoardCatalogRow r) {
+        sb.append('{');
+        appendField(sb, "size", r.size(), true);
+        appendField(sb, "selectedInstrumentId", r.selectedInstrumentId(), false);
+        appendField(sb, "itemKey", r.itemKey(), false);
+        appendField(sb, "optionArg", r.optionArg(), false);
+        appendField(sb, "priceMinor", r.priceMinor(), false);
+        appendField(sb, "expectedPriceMinor", r.expectedPriceMinor(), false);
+        appendField(sb, "quoteId", r.quoteId(), false);
+        appendField(sb, "catalogGeneration", r.catalogGeneration(), false);
+        appendField(sb, "providerRegEpoch", r.providerRegEpoch(), false);
+        appendField(sb, "viewEpoch", r.viewEpoch(), false);
+        appendField(sb, "unlocked", r.unlocked(), false);
+        appendField(sb, "eligible", r.eligible(), false);
+        appendField(sb, "reason", r.reason(), false);
+        appendField(sb, "traderLocationHint", r.traderLocationHint(), false);
+        sb.append('}');
     }
 
     private static void appendInstrument(StringBuilder sb, InstrumentRow r) {
@@ -373,6 +456,14 @@ public final class MarketProtocolCodec {
         }
         DividendSummary dividend =
                 root.get("dividend") instanceof Map<?, ?> dm ? toDividend(dm) : DividendSummary.EMPTY;
+        List<BoardCatalogRow> boardCatalog = new ArrayList<>();
+        if (root.get("boardCatalog") instanceof List<?> list) {
+            for (Object item : list) {
+                if (item instanceof Map<?, ?> m) {
+                    boardCatalog.add(toBoardCatalogRow(m));
+                }
+            }
+        }
         return new MarketSnapshot(
                 asBoolean(root.get("open"), false),
                 asString(root.get("tab")),
@@ -394,7 +485,27 @@ public final class MarketProtocolCodec {
                 pendings,
                 trades,
                 news,
-                dividend);
+                dividend,
+                asInt(root.get("equipmentContractVersion"), 0),
+                boardCatalog);
+    }
+
+    private static BoardCatalogRow toBoardCatalogRow(Map<?, ?> m) {
+        return new BoardCatalogRow(
+                asString(m.get("size")),
+                asString(m.get("selectedInstrumentId")),
+                asString(m.get("itemKey")),
+                asString(m.get("optionArg")),
+                asLong(m.get("priceMinor"), 0L),
+                asLong(m.get("expectedPriceMinor"), 0L),
+                asString(m.get("quoteId")),
+                asLong(m.get("catalogGeneration"), 0L),
+                asLong(m.get("providerRegEpoch"), 0L),
+                asLong(m.get("viewEpoch"), 0L),
+                asBoolean(m.get("unlocked"), false),
+                asBoolean(m.get("eligible"), false),
+                asString(m.get("reason")),
+                asString(m.get("traderLocationHint")));
     }
 
     private static InstrumentRow toInstrument(Map<?, ?> m) {
@@ -567,6 +678,10 @@ public final class MarketProtocolCodec {
 
     private static String asString(Object value) {
         return value instanceof String s ? s : "";
+    }
+
+    private static String firstNonEmpty(String first, String second) {
+        return first != null && !first.isEmpty() ? first : (second == null ? "" : second);
     }
 
     private static int asInt(Object value, int fallback) {

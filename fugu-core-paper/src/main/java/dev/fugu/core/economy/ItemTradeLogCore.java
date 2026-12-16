@@ -12,6 +12,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 import java.util.logging.Logger;
 
 /** Single-writer append of {@code item_trade_log}. Failures never propagate to the trade. */
@@ -52,6 +53,75 @@ public final class ItemTradeLogCore implements ItemTradeLogService {
                             });
         } catch (RuntimeException ex) {
             LOG.warning("item trade log write failed: " + ex);
+        }
+    }
+
+    /**
+     * B-238 durable idempotent insert (design §7.3.4, V15 {@code item_trade_log_dedup}): inside one
+     * writer TX, {@code INSERT OR IGNORE} the fingerprint-bound dedup row; only a changed-row count of
+     * 1 inserts into {@code item_trade_log}. Same-fingerprint replays complete {@code true} without
+     * re-inserting; a different fingerprint on the same {@code (op_id, entry_index)} completes
+     * {@code false}. Validation/SQL failures also complete {@code false} — never an exception.
+     */
+    @Override
+    public CompletableFuture<Boolean> recordDurableAsync(
+            String opId, int entryIndex, String targetId, String channel, String direction,
+            int quantity, long amountMinor) {
+        if (opId == null || opId.isBlank() || entryIndex < 0
+                || reject(targetId, channel, direction, quantity, amountMinor) != null) {
+            return CompletableFuture.completedFuture(Boolean.FALSE);
+        }
+        String fingerprint;
+        try {
+            fingerprint = ItemTradeLogService.durableEntryFingerprint(
+                    opId, entryIndex, targetId, channel, direction, quantity, amountMinor);
+        } catch (RuntimeException ex) {
+            return CompletableFuture.completedFuture(Boolean.FALSE);
+        }
+        String createdAt = formatUtcMillis(Instant.now());
+        return engine.submit(() -> recordDurableLocked(
+                        opId, entryIndex, fingerprint, targetId, channel, direction, quantity, amountMinor, createdAt))
+                .handle((result, error) -> {
+                    if (error != null) {
+                        LOG.warning("item trade log durable write failed: " + error);
+                        return Boolean.FALSE;
+                    }
+                    return result;
+                });
+    }
+
+    private Boolean recordDurableLocked(
+            String opId, int entryIndex, String fingerprint, String targetId, String channel,
+            String direction, int quantity, long amountMinor, String createdAt) throws Exception {
+        Connection c = engine.connection();
+        int changed;
+        try (PreparedStatement ps = c.prepareStatement(
+                """
+                INSERT OR IGNORE INTO item_trade_log_dedup(
+                  op_id, entry_index, entry_fingerprint_sha256, recorded_at_utc)
+                VALUES (?, ?, ?, ?)
+                """)) {
+            ps.setString(1, opId);
+            ps.setInt(2, entryIndex);
+            ps.setString(3, fingerprint);
+            ps.setString(4, createdAt);
+            changed = ps.executeUpdate();
+        }
+        if (changed == 1) {
+            insert(targetId, channel, direction, quantity, amountMinor, createdAt);
+            return Boolean.TRUE;
+        }
+        // Replay: idempotent true only when the stored fingerprint matches exactly.
+        try (PreparedStatement ps = c.prepareStatement(
+                """
+                SELECT entry_fingerprint_sha256 FROM item_trade_log_dedup
+                WHERE op_id = ? AND entry_index = ?
+                """)) {
+            ps.setString(1, opId);
+            ps.setInt(2, entryIndex);
+            try (ResultSet rs = ps.executeQuery()) {
+                return Boolean.valueOf(rs.next() && fingerprint.equals(rs.getString(1)));
+            }
         }
     }
 

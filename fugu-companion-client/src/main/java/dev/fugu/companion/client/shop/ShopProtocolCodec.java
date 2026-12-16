@@ -1,5 +1,6 @@
 package dev.fugu.companion.client.shop;
 
+import dev.fugu.companion.client.common.EquipmentRejectReason;
 import dev.fugu.companion.client.shop.ShopSnapshot.BuyEntry;
 import dev.fugu.companion.client.shop.ShopSnapshot.ChatLine;
 import dev.fugu.companion.client.shop.ShopSnapshot.DeliveryCard;
@@ -32,6 +33,29 @@ public final class ShopProtocolCodec {
 
     public static final int MAX_S2C_BYTES = 262_144;
     public static final int MAX_C2S_BYTES = 4_096;
+
+    /**
+     * B-238 equipment wire contract version (design §6.1): emitted at the S2C root as {@code
+     * equipmentContractVersion} and required verbatim ({@code == 2}) on equipment C2S actions.
+     * Unknown future versions are never treated as v2. Mirrors the server {@code ShopWireCodec}.
+     */
+    public static final int EQUIPMENT_CONTRACT_VERSION =
+            EquipmentRejectReason.EQUIPMENT_CONTRACT_VERSION;
+
+    /** Strict root-version guard: only exactly {@code 2} enables equipment purchase UI paths. */
+    public static boolean isStrictEquipmentContractVersion(long version) {
+        return EquipmentRejectReason.isStrictEquipmentContractVersion(version);
+    }
+
+    /** An equipment element is purchasable only with a non-blank durable quote id. */
+    public static boolean hasUsableQuoteId(String quoteId) {
+        return EquipmentRejectReason.hasUsableQuoteId(quoteId);
+    }
+
+    /** Both halves of the strict equipment guard (root version == 2 and element quote id). */
+    public static boolean isUsableEquipmentQuote(int contractVersion, String quoteId) {
+        return EquipmentRejectReason.isUsableEquipmentQuote(contractVersion, quoteId);
+    }
 
     private ShopProtocolCodec() {}
 
@@ -122,7 +146,15 @@ public final class ShopProtocolCodec {
                         asString(rawMap.get("traderId")),
                         asString(rawMap.get("arg")),
                         asInt(rawMap.get("index"), 0),
-                        asInt(rawMap.get("quantity"), 0));
+                        asInt(rawMap.get("quantity"), 0),
+                        asInt(rawMap.get("contractVersion"), 0),
+                        asString(rawMap.get("itemKey")),
+                        asString(rawMap.get("optionArg")),
+                        asString(rawMap.get("quoteId")),
+                        asString(rawMap.get("orderOpId")),
+                        asLong(rawMap.get("expectedPriceMinor"), 0L),
+                        asLong(rawMap.get("catalogGeneration"), 0L),
+                        asLong(rawMap.get("viewEpoch"), 0L));
         if (!action.isValid()) {
             throw new IllegalArgumentException("invalid shop_c2s action: " + action);
         }
@@ -130,6 +162,7 @@ public final class ShopProtocolCodec {
     }
 
     private static String toJson(ShopAction a) {
+        // Field order mirrors the server ShopWireCodec.encodeActionC2S exactly.
         StringBuilder sb = new StringBuilder(128);
         sb.append('{');
         appendField(sb, "type", a.type(), true);
@@ -137,14 +170,24 @@ public final class ShopProtocolCodec {
         appendField(sb, "arg", a.arg(), false);
         appendField(sb, "index", a.index(), false);
         appendField(sb, "quantity", a.quantity(), false);
+        appendField(sb, "contractVersion", a.contractVersion(), false);
+        appendField(sb, "itemKey", a.itemKey(), false);
+        appendField(sb, "optionArg", a.optionArg(), false);
+        appendField(sb, "quoteId", a.quoteId(), false);
+        appendField(sb, "orderOpId", a.orderOpId(), false);
+        appendField(sb, "expectedPriceMinor", a.expectedPriceMinor(), false);
+        appendField(sb, "catalogGeneration", a.catalogGeneration(), false);
+        appendField(sb, "viewEpoch", a.viewEpoch(), false);
         sb.append('}');
         return sb.toString();
     }
 
     private static String toJson(ShopSnapshot s) {
+        // Field order mirrors the server ShopWireCodec S2C root exactly.
         StringBuilder sb = new StringBuilder(2048);
         sb.append('{');
-        appendField(sb, "open", s.open(), true);
+        appendField(sb, "equipmentContractVersion", s.equipmentContractVersion(), true);
+        appendField(sb, "open", s.open(), false);
         appendField(sb, "view", s.view(), false);
         appendField(sb, "traderId", s.traderId(), false);
         appendField(sb, "traderName", s.traderName(), false);
@@ -237,6 +280,16 @@ public final class ShopProtocolCodec {
         appendField(sb, "traderId", b.traderId(), false);
         appendField(sb, "traderName", b.traderName(), false);
         appendField(sb, "traderUnlocked", b.traderUnlocked(), false);
+        appendField(sb, "equipment", b.equipment(), false);
+        appendField(sb, "itemKey", b.itemKey(), false);
+        appendField(sb, "optionArg", b.optionArg(), false);
+        appendField(sb, "quoteId", b.quoteId(), false);
+        appendField(sb, "expectedPriceMinor", b.expectedPriceMinor(), false);
+        appendField(sb, "catalogGeneration", b.catalogGeneration(), false);
+        appendField(sb, "providerRegEpoch", b.providerRegEpoch(), false);
+        appendField(sb, "viewEpoch", b.viewEpoch(), false);
+        appendField(sb, "lockedReason", b.lockedReason(), false);
+        appendField(sb, "traderLocationHint", b.traderLocationHint(), false);
         sb.append('}');
     }
 
@@ -350,7 +403,8 @@ public final class ShopProtocolCodec {
                 buyItems,
                 sellItems,
                 delivery,
-                chatLog);
+                chatLog,
+                asInt(root.get("equipmentContractVersion"), 0));
     }
 
     private static TraderCard toTraderCard(Map<?, ?> m) {
@@ -392,7 +446,17 @@ public final class ShopProtocolCodec {
                 parseStringList(m.get("lore")),
                 asString(m.get("traderId")),
                 asString(m.get("traderName")),
-                asBoolean(m.get("traderUnlocked"), false));
+                asBoolean(m.get("traderUnlocked"), false),
+                asBoolean(m.get("equipment"), false),
+                asString(m.get("itemKey")),
+                asString(m.get("optionArg")),
+                asString(m.get("quoteId")),
+                asLong(m.get("expectedPriceMinor"), 0L),
+                asLong(m.get("catalogGeneration"), 0L),
+                asLong(m.get("providerRegEpoch"), 0L),
+                asLong(m.get("viewEpoch"), 0L),
+                asString(m.get("lockedReason")),
+                asString(m.get("traderLocationHint")));
     }
 
     private static SellEntry toSellEntry(Map<?, ?> m) {

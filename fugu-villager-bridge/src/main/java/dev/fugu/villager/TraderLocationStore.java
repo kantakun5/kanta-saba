@@ -30,6 +30,10 @@ import org.bukkit.configuration.file.YamlConfiguration;
  *
  * <p>Allows {@link TraderMapEventProvider} to expose trader markers even while trader chunks are
  * unloaded, without force-loading any chunk.
+ *
+ * <p>B-238: this cache is guidance coordinates only. It is never an unlock authority and is
+ * never auto-promoted into {@code trader_npc_registry}; writes are gated on the authoritative
+ * registry by {@link TraderLocationListener}/{@link TraderSpawnService}.
  */
 public final class TraderLocationStore {
     public static final double MIN_MOVE_DISTANCE_BLOCKS = 0.5;

@@ -56,23 +56,45 @@ public final class ShopCommand implements CommandExecutor, TabCompleter {
                 player.sendMessage("闇市トレーダーが見つかりません");
                 return true;
             }
-            if (!plugin.traders().isUnlocked(player, bm.id())) {
-                if (companion) {
-                    plugin.shopBridge().openHub(player);
-                } else {
-                    plugin.shopHubGui().openHub(player);
-                }
-                player.sendMessage(
-                        Component.text(
-                                bm.displayName() + " は未解放です。拠点の闇市NPCを訪問してください",
-                                NamedTextColor.RED));
-                return true;
-            }
-            if (companion) {
-                plugin.shopBridge().openTrader(player, bm, "SELL", 0);
-            } else {
-                plugin.tradeGui().openTrader(player, bm, VillagerTradeGui.Tab.SELL, 0);
-            }
+            // B-238 §5.3: /shop sell reads unlock state asynchronously (no main-thread Core wait);
+            // the GUI opens only on the main thread after the verdict, failing closed on error.
+            plugin.traders()
+                    .isUnlockedAsync(player, bm.id())
+                    .whenComplete(
+                            (unlocked, error) ->
+                                    org.bukkit.Bukkit.getScheduler()
+                                            .runTask(
+                                                    plugin,
+                                                    () -> {
+                                                        if (!player.isOnline()) {
+                                                            return;
+                                                        }
+                                                        if (error != null
+                                                                || !Boolean.TRUE.equals(unlocked)) {
+                                                            if (companion) {
+                                                                plugin.shopBridge().openHub(player);
+                                                            } else {
+                                                                plugin.shopHubGui().openHub(player);
+                                                            }
+                                                            player.sendMessage(
+                                                                    Component.text(
+                                                                            bm.displayName()
+                                                                                    + " は未解放です。拠点の闇市NPCを訪問してください",
+                                                                            NamedTextColor.RED));
+                                                            return;
+                                                        }
+                                                        if (companion) {
+                                                            plugin.shopBridge()
+                                                                    .openTrader(player, bm, "SELL", 0);
+                                                        } else {
+                                                            plugin.tradeGui()
+                                                                    .openTrader(
+                                                                            player,
+                                                                            bm,
+                                                                            VillagerTradeGui.Tab.SELL,
+                                                                            0);
+                                                        }
+                                                    }));
             return true;
         }
         if ("search".equals(action)) {

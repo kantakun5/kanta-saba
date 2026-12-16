@@ -1,5 +1,6 @@
 package dev.fugu.companion.fabric.client;
 
+import dev.fugu.companion.client.common.EquipmentRejectReason;
 import dev.fugu.companion.client.combat.CombatClientSettings;
 import dev.fugu.companion.client.combat.CombatClientSettings.HintMode;
 import dev.fugu.companion.client.combat.CombatClientSettings.ShoulderSide;
@@ -36,6 +37,7 @@ public final class CombatMenuScreen extends Screen {
 
     private Button modeButton;
     private Button migrateButton;
+    private Button dummyButton;
     private Button lifeFovLabelBtn;
     private Button combatFovLabelBtn;
     private Button rememberPerspBtn;
@@ -195,12 +197,11 @@ public final class CombatMenuScreen extends Screen {
                                 .tooltip(Tooltip.create(Component.literal("手持ち・インベントリの紙スキルを仮想ストレージへ無損失移行")))
                                 .build());
         ry = rowY[4];
-        addRenderableWidget(
-                Button.builder(
-                                Component.literal("訓練かかし入手"),
-                                btn -> CombatNetworking.sendAction("GIVE_DUMMY"))
-                        .bounds(rightX, ry, rightW, rowH)
-                        .build());
+        dummyButton =
+                addRenderableWidget(
+                        new McGuiChrome.McLightDisabledButton(
+                                rightX, ry, rightW, rowH, dummyButtonLabel(), btn -> CombatNetworking.buyDummy()));
+        dummyButton.setTooltip(dummyButtonTooltip());
 
         // Right pane bottom: Camera, FOV & Visual settings (persisted to combat.properties)
         CombatClientSettings settings = CombatClientSettings.get();
@@ -709,6 +710,11 @@ public final class CombatMenuScreen extends Screen {
         if (migrateButton != null) {
             migrateButton.setMessage(migrateButtonLabel());
         }
+        if (dummyButton != null) {
+            dummyButton.setMessage(dummyButtonLabel());
+            dummyButton.setTooltip(dummyButtonTooltip());
+            dummyButton.active = CombatHudState.get().isDummyPurchasable();
+        }
         if (lifeFovLabelBtn != null) {
             lifeFovLabelBtn.setMessage(lifeFovLabel());
         }
@@ -749,6 +755,39 @@ public final class CombatMenuScreen extends Screen {
         if (hudLayoutBtn != null) {
             hudLayoutBtn.setTooltip(hudLayoutTooltip());
         }
+    }
+
+    private static Component dummyButtonLabel() {
+        var shop = CombatHudState.get().snapshot().map(CombatStateSnapshot::dummyShop).orElse(null);
+        if (shop == null || shop.priceMinor() <= 0L) {
+            return Component.literal("訓練かかし入手 (未解放)");
+        }
+        long coins = shop.priceMinor() / 100L;
+        if (CombatHudState.get().isDummyPurchasable()) {
+            return Component.literal("訓練かかし購入 ¥" + coins);
+        }
+        if (CombatHudState.get().dummyRejectReason() != null) {
+            return Component.literal("訓練かかし入手 (未解放)");
+        }
+        return Component.literal("訓練かかし (¥" + coins + ")");
+    }
+
+    private static Tooltip dummyButtonTooltip() {
+        EquipmentRejectReason reject = CombatHudState.get().dummyRejectReason();
+        var shop = CombatHudState.get().snapshot().map(CombatStateSnapshot::dummyShop).orElse(null);
+        String text;
+        if (reject == null) {
+            text = "購入確定後は郵便で届きます: " + EquipmentRejectReason.CLAIM_HINT_JA;
+        } else {
+            text = reject.displayMessageJa();
+            if (shop != null && !shop.traderLocationHint().isBlank()) {
+                text += "\n" + shop.traderLocationHint();
+            }
+            if (shop != null && shop.ownedCount() > 0) {
+                text += "\n所有 " + shop.ownedCount() + "/" + shop.maxOwned() + "体（上限あり）";
+            }
+        }
+        return Tooltip.create(Component.literal(text));
     }
 
     private static Component modeButtonLabel() {

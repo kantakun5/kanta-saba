@@ -1,10 +1,18 @@
 package dev.fugu.companion.client.combat;
 
+import dev.fugu.companion.client.common.EquipmentRejectReason;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-/** Immutable snapshot decoded from {@code fugu:combat_state_s2c}. */
+/**
+ * Immutable snapshot decoded from {@code fugu:combat_state_s2c}.
+ *
+ * <p>B-238 (design §6.1): the S2C root carries {@code equipmentContractVersion} plus a {@code
+ * dummyShop} row. The pre-B-238 23-argument and 21-argument constructions remain as secondary
+ * constructors (equipment fields default to {@code 0}/{@code null}) so out-of-scope callers
+ * ({@code CombatHudOverlay}, {@code CombatB241PhaseB3dTest}) keep compiling unmodified.
+ */
 public record CombatStateSnapshot(
         int v,
         String job,
@@ -28,9 +36,14 @@ public record CombatStateSnapshot(
         DummySnapshot dummy,
         String notice,
         TargetSnapshot target,
-        List<PeerActorState> peers) {
+        List<PeerActorState> peers,
+        int equipmentContractVersion,
+        DummyShop dummyShop) {
 
     public static final int MAX_PEERS = 24;
+
+    /** B-238 training-dummy item key (fixed; the FCI1 {@code BUY_DUMMY:v2} action implies it). */
+    public static final String DUMMY_STABLE_KEY = "EQ:fugu-combat:training_dummy";
 
     public CombatStateSnapshot {
         job = nonNull(job);
@@ -90,7 +103,71 @@ public record CombatStateSnapshot(
                 dummy,
                 notice,
                 TargetSnapshot.EMPTY,
-                List.of());
+                List.of(),
+                0,
+                null);
+    }
+
+    /**
+     * Pre-B-238 extended construction (with target/peers). Kept source-compatible for
+     * out-of-scope callers ({@code CombatHudOverlay.java:898}, {@code
+     * CombatB241PhaseB3dTest.java:294}): equipment fields default to {@code 0} / {@code null}.
+     */
+    public CombatStateSnapshot(
+            int v,
+            String job,
+            String jobDisplay,
+            String weaponIcon,
+            String mode,
+            int souls,
+            int soulCap,
+            int comboIndex,
+            long comboRemainMs,
+            long comboMaxMs,
+            int proofs,
+            int passivePoints,
+            long dodgeCdMs,
+            long dodgeMaxMs,
+            long justDodgeMs,
+            List<SkillSlotState> slots,
+            int storageCount,
+            int paperSkillsCount,
+            CombatStatsSnapshot stats,
+            DummySnapshot dummy,
+            String notice,
+            TargetSnapshot target,
+            List<PeerActorState> peers) {
+        this(
+                v,
+                job,
+                jobDisplay,
+                weaponIcon,
+                mode,
+                souls,
+                soulCap,
+                comboIndex,
+                comboRemainMs,
+                comboMaxMs,
+                proofs,
+                passivePoints,
+                dodgeCdMs,
+                dodgeMaxMs,
+                justDodgeMs,
+                slots,
+                storageCount,
+                paperSkillsCount,
+                stats,
+                dummy,
+                notice,
+                target,
+                peers,
+                0,
+                null);
+    }
+
+    /** Strict B-238 guard: only {@code equipmentContractVersion == 2} enables the dummy buy. */
+    public boolean hasStrictEquipmentContract() {
+        return EquipmentRejectReason.isStrictEquipmentContractVersion(equipmentContractVersion);
     }
 
     public boolean isCombatMode() {
@@ -184,6 +261,67 @@ public record CombatStateSnapshot(
 
         public DummySnapshot {
             profile = nonNull(profile);
+        }
+    }
+
+    /**
+     * B-238 training-dummy shop row (design §6.1), mirroring the server {@code
+     * CombatProtocolCodec.DummyShop} field-for-field. {@code quoteId} stays empty until a
+     * durable quote exists; the client must keep the purchase action disabled while it is empty.
+     */
+    public record DummyShop(
+            boolean enabled,
+            boolean unlocked,
+            String itemKey,
+            String optionArg,
+            long priceMinor,
+            String quoteId,
+            long catalogGeneration,
+            long providerRegEpoch,
+            long viewEpoch,
+            int placedCount,
+            int maxPlaced,
+            int ownedCount,
+            int maxOwned,
+            boolean eligible,
+            String reason,
+            String traderLocationHint) {
+        public DummyShop {
+            itemKey = nonNull(itemKey);
+            optionArg = nonNull(optionArg);
+            quoteId = nonNull(quoteId);
+            reason = nonNull(reason);
+            traderLocationHint = nonNull(traderLocationHint);
+        }
+
+        public static DummyShop disabled() {
+            return new DummyShop(false, false, "", "", 0L, "", 0L, 0L, 0L, 0, 2, 0, 2, false, "", "");
+        }
+
+        /** True only when the strict root version and this row's quote id both allow buying. */
+        public boolean hasUsableEquipmentQuote(int contractVersion) {
+            return EquipmentRejectReason.isUsableEquipmentQuote(contractVersion, quoteId);
+        }
+
+        /** Player-facing reject reason for this row, or {@code null} when purchasable. */
+        public EquipmentRejectReason resolveRejectReason(int contractVersion) {
+            if (!EquipmentRejectReason.isStrictEquipmentContractVersion(contractVersion)) {
+                return EquipmentRejectReason.SERVER_CONTRACT_UNSUPPORTED;
+            }
+            if (!enabled) {
+                return EquipmentRejectReason.PURCHASES_DISABLED;
+            }
+            EquipmentRejectReason parsed = EquipmentRejectReason.parseOrNull(reason);
+            if (parsed != null) {
+                return parsed;
+            }
+            if (!unlocked) {
+                return EquipmentRejectReason.TRADER_LOCKED;
+            }
+            if (!EquipmentRejectReason.hasUsableQuoteId(quoteId)) {
+                return EquipmentRejectReason.QUOTE_REQUIRED_OR_EXPIRED;
+            }
+            return null;
         }
     }
 

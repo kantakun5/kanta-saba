@@ -215,7 +215,7 @@ public final class FishingChestGui implements Listener {
         int maxPage = switch (holder.tab) {
             case FishingSnapshot.TAB_DEX -> fillDex(player, holder, inv);
             case FishingSnapshot.TAB_MARKET -> fillMarket(player, holder, inv);
-            case FishingSnapshot.TAB_SHOP -> fillShop(inv);
+            case FishingSnapshot.TAB_SHOP -> fillShop(player, inv);
             case FishingSnapshot.TAB_RECORDS -> fillRecords(holder, inv);
             case FishingSnapshot.TAB_TOURNEY -> fillTourney(player, inv);
             case FishingSnapshot.TAB_TANKS -> fillTanks(player, holder, inv);
@@ -360,7 +360,7 @@ public final class FishingChestGui implements Listener {
         return maxPage;
     }
 
-    private int fillShop(Inventory inv) {
+    private int fillShop(Player player, Inventory inv) {
         List<FishingShopCatalog.ShopItem> items = FishingShopCatalog.all();
         int[] cardSlots = {11, 12, 14, 15, 29, 33};
         for (int i = 0; i < items.size() && i < cardSlots.length; i++) {
@@ -369,6 +369,9 @@ public final class FishingChestGui implements Listener {
             lore.add(plain(s.description(), NamedTextColor.GRAY));
             lore.add(plain("数量: ×" + s.bundleCount(), NamedTextColor.AQUA));
             lore.add(plain("価格: " + FishingRodHelper.formatCoins(s.priceCoins()) + " コイン", NamedTextColor.GOLD));
+            if (s.displayKitKind() != null) {
+                lore.add(plain("設備: 建築士『トビ』解放後の共通購入（郵便 /fugu claim で受取）", NamedTextColor.YELLOW));
+            }
             lore.add(plain("クリックで購入", NamedTextColor.GREEN));
             ItemStack btn = iconItem(s.material(), s.jaName(), NamedTextColor.AQUA, lore);
             tagAction(btn, "BUY", s.id());
@@ -621,9 +624,13 @@ public final class FishingChestGui implements Listener {
                 fill(player, holder);
             }
             case "BUY" -> {
-                var res = gameplayService.buyShopItem(player, arg);
-                player.sendMessage(plain(res.message(), res.ok() ? NamedTextColor.GREEN : NamedTextColor.RED));
-                fill(player, holder);
+                if (FishingEquipmentProvider.isEquipmentItemId(arg)) {
+                    handleEquipmentBuy(player, holder, arg);
+                } else {
+                    var res = gameplayService.buyShopItem(player, arg);
+                    player.sendMessage(plain(res.message(), res.ok() ? NamedTextColor.GREEN : NamedTextColor.RED));
+                    fill(player, holder);
+                }
             }
             case "VOTE_TOURNEY" -> {
                 var res = tourneyService.voteToStart(player);
@@ -641,6 +648,63 @@ public final class FishingChestGui implements Listener {
             }
             default -> {}
         }
+    }
+
+    /** B-238: equipment kits purchase only via the common facade (Fail-Closed, Core mail). */
+    private void handleEquipmentBuy(Player player, Holder holder, String itemId) {
+        if (!player.hasPermission("fugu.villager.buy")) {
+            player.sendMessage(plain("設備購入の権限がありません", NamedTextColor.RED));
+            return;
+        }
+        player.sendMessage(plain("購入手続き中...", NamedTextColor.AQUA));
+        gameplayService
+                .buyEquipmentCommonAsync(player, itemId, 0L)
+                .whenComplete(
+                        (result, err) -> {
+                            if (!plugin.isEnabled()) {
+                                return;
+                            }
+                            try {
+                                Bukkit.getScheduler()
+                                        .runTask(
+                                                plugin,
+                                                () -> {
+                                                    if (err == null && result != null && result.ok()) {
+                                                        player.sendMessage(
+                                                                plain(
+                                                                        "購入が確定しました。`/fugu claim` で受け取れます",
+                                                                        NamedTextColor.GREEN));
+                                                        player.playSound(
+                                                                player.getLocation(),
+                                                                org.bukkit.Sound.ENTITY_VILLAGER_YES,
+                                                                0.8f,
+                                                                1.15f);
+                                                    } else {
+                                                        dev.fugu.api.trader.EquipmentRejectReason reason =
+                                                                result != null
+                                                                                && result
+                                                                                        .rejectReasonOrNull()
+                                                                                != null
+                                                                        ? result.rejectReasonOrNull()
+                                                                        : dev.fugu.api.trader
+                                                                                .EquipmentRejectReason
+                                                                                .SERVER_CONTRACT_UNSUPPORTED;
+                                                        player.sendMessage(
+                                                                plain(
+                                                                        FishingEquipmentProvider
+                                                                                .rejectMessage(reason),
+                                                                        NamedTextColor.RED));
+                                                    }
+                                                    fill(player, holder);
+                                                });
+                            } catch (RuntimeException ex) {
+                                plugin.getLogger()
+                                        .log(
+                                                java.util.logging.Level.FINE,
+                                                "equipment purchase completion scheduling failed",
+                                                ex);
+                            }
+                        });
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)

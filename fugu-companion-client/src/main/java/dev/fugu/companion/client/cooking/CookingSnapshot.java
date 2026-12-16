@@ -1,5 +1,6 @@
 package dev.fugu.companion.client.cooking;
 
+import dev.fugu.companion.client.common.EquipmentRejectReason;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -23,7 +24,8 @@ public record CookingSnapshot(
         ChefConsult chefConsult,
         Studio studio,
         Shop shop,
-        Settings settings) {
+        Settings settings,
+        int equipmentContractVersion) {
 
     public static final String TAB_CLASSIC = "classic";
     public static final String TAB_AI = "ai";
@@ -73,6 +75,45 @@ public record CookingSnapshot(
         studio = studio == null ? Studio.EMPTY : studio;
         shop = shop == null ? Shop.EMPTY : shop;
         settings = settings == null ? Settings.EMPTY : settings;
+    }
+
+    /** Legacy (pre-B-238) construction: no equipment contract version (defaults to {@code 0}). */
+    public CookingSnapshot(
+            boolean open,
+            long generation,
+            String tab,
+            String notice,
+            String noticeTone,
+            PlayerState player,
+            DailySpecial dailySpecial,
+            ClassicDex classicDex,
+            ChefJournal chefJournal,
+            AiDex aiDex,
+            ChefConsult chefConsult,
+            Studio studio,
+            Shop shop,
+            Settings settings) {
+        this(
+                open,
+                generation,
+                tab,
+                notice,
+                noticeTone,
+                player,
+                dailySpecial,
+                classicDex,
+                chefJournal,
+                aiDex,
+                chefConsult,
+                studio,
+                shop,
+                settings,
+                0);
+    }
+
+    /** Strict B-238 guard: only {@code equipmentContractVersion == 2} enables utensil buys. */
+    public boolean hasStrictEquipmentContract() {
+        return EquipmentRejectReason.isStrictEquipmentContractVersion(equipmentContractVersion);
     }
 
     public static CookingSnapshot empty() {
@@ -447,6 +488,13 @@ public record CookingSnapshot(
         }
     }
 
+    /**
+     * Shop row mirroring the server utensil/seasoning JSON, including the B-238 equipment
+     * binding for the five utensils ({@code equipment}, {@code itemKey}, {@code unlocked}, {@code
+     * quoteId}, {@code expectedPriceMinor}, {@code catalogGeneration}, {@code providerRegEpoch},
+     * {@code viewEpoch}, {@code traderLocationHint}, {@code lockedReason}). Seasonings keep
+     * {@code equipment=false} and the legacy purchase path.
+     */
     public record ShopItem(
             String sku,
             String kind,
@@ -458,7 +506,17 @@ public record CookingSnapshot(
             String modelId,
             boolean lockedByTrader,
             int ownedPlacedCount,
-            int maxPlacedCount) {
+            int maxPlacedCount,
+            boolean equipment,
+            String itemKey,
+            boolean unlocked,
+            String quoteId,
+            long expectedPriceMinor,
+            long catalogGeneration,
+            long providerRegEpoch,
+            long viewEpoch,
+            String traderLocationHint,
+            String lockedReason) {
 
         public ShopItem {
             sku = safe(sku);
@@ -471,6 +529,109 @@ public record CookingSnapshot(
             modelId = safe(modelId);
             ownedPlacedCount = Math.max(0, ownedPlacedCount);
             maxPlacedCount = Math.max(0, maxPlacedCount);
+            itemKey = safe(itemKey);
+            quoteId = safe(quoteId);
+            traderLocationHint = safe(traderLocationHint);
+            lockedReason = safe(lockedReason);
+        }
+
+        /** Legacy (pre-B-238) construction: a non-equipment row with no quote binding. */
+        public ShopItem(
+                String sku,
+                String kind,
+                String name,
+                String description,
+                long priceCoins,
+                long priceMinor,
+                String materialId,
+                String modelId,
+                boolean lockedByTrader,
+                int ownedPlacedCount,
+                int maxPlacedCount) {
+            this(
+                    sku,
+                    kind,
+                    name,
+                    description,
+                    priceCoins,
+                    priceMinor,
+                    materialId,
+                    modelId,
+                    lockedByTrader,
+                    ownedPlacedCount,
+                    maxPlacedCount,
+                    false,
+                    "",
+                    true,
+                    "",
+                    priceMinor,
+                    0L,
+                    0L,
+                    0L,
+                    "",
+                    "");
+        }
+
+        /** Marks this row as a B-238 equipment utensil bound to a durable quote. */
+        public ShopItem asEquipment(
+                String newItemKey,
+                boolean newUnlocked,
+                String newQuoteId,
+                long newExpectedPriceMinor,
+                long newCatalogGeneration,
+                long newProviderRegEpoch,
+                long newViewEpoch,
+                String newTraderLocationHint,
+                String newLockedReason) {
+            return new ShopItem(
+                    sku,
+                    kind,
+                    name,
+                    description,
+                    priceCoins,
+                    priceMinor,
+                    materialId,
+                    modelId,
+                    lockedByTrader,
+                    ownedPlacedCount,
+                    maxPlacedCount,
+                    true,
+                    newItemKey,
+                    newUnlocked,
+                    newQuoteId,
+                    newExpectedPriceMinor,
+                    newCatalogGeneration,
+                    newProviderRegEpoch,
+                    newViewEpoch,
+                    newTraderLocationHint,
+                    newLockedReason);
+        }
+
+        /** True only when the strict root version and this row's quote id both allow buying. */
+        public boolean hasUsableEquipmentQuote(int contractVersion) {
+            return equipment
+                    && EquipmentRejectReason.isUsableEquipmentQuote(contractVersion, quoteId);
+        }
+
+        /** Player-facing reject reason for this row, or {@code null} when purchasable. */
+        public EquipmentRejectReason resolveEquipmentRejectReason(int contractVersion) {
+            if (!equipment) {
+                return null;
+            }
+            if (!EquipmentRejectReason.isStrictEquipmentContractVersion(contractVersion)) {
+                return EquipmentRejectReason.SERVER_CONTRACT_UNSUPPORTED;
+            }
+            EquipmentRejectReason parsed = EquipmentRejectReason.parseOrNull(lockedReason);
+            if (parsed != null) {
+                return parsed;
+            }
+            if (!unlocked || lockedByTrader) {
+                return EquipmentRejectReason.TRADER_LOCKED;
+            }
+            if (!EquipmentRejectReason.hasUsableQuoteId(quoteId)) {
+                return EquipmentRejectReason.QUOTE_REQUIRED_OR_EXPIRED;
+            }
+            return null;
         }
     }
 

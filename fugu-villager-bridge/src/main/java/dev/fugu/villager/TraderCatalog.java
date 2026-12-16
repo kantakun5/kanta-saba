@@ -15,6 +15,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -453,6 +454,98 @@ public final class TraderCatalog {
         }
         return state.unlockTrader(
                 new PlayerId(playerId.toString()), traderId, Instant.now());
+    }
+
+    /**
+     * Async unlock read for /shop entry points (B-238 design §5.3): never blocks the main thread
+     * on Core when the async API is implemented; older test doubles without it fall back to the
+     * synchronous read <em>off the calling thread</em> (same pattern as {@link
+     * #unlockedTradersAsync}), never inline on the (usually main) caller. Absent/failing Core
+     * fails closed ({@code false}).
+     */
+    public CompletableFuture<Boolean> isUnlockedAsync(Player player, String traderId) {
+        TraderStateService state = state();
+        if (state == null || player == null || traderId == null) {
+            return CompletableFuture.completedFuture(Boolean.FALSE);
+        }
+        PlayerId playerId = new PlayerId(player.getUniqueId().toString());
+        try {
+            CompletableFuture<Boolean> future = state.isUnlockedAsync(playerId, traderId);
+            if (future == null) {
+                return CompletableFuture.completedFuture(Boolean.FALSE);
+            }
+            return future.exceptionally(ex -> Boolean.FALSE);
+        } catch (UnsupportedOperationException ex) {
+            return isUnlockedSyncFallbackAsync(state, playerId, traderId);
+        } catch (RuntimeException ex) {
+            return CompletableFuture.completedFuture(Boolean.FALSE);
+        }
+    }
+
+    /**
+     * Off-thread synchronous-read fallback for implementations without the async API (pure
+     * delegation point for unit tests): the blocking read runs via {@code supplyAsync} and any
+     * failure fails closed to {@code false}.
+     */
+    static CompletableFuture<Boolean> isUnlockedSyncFallbackAsync(
+            TraderStateService state, PlayerId playerId, String traderId) {
+        return CompletableFuture.supplyAsync(
+                () -> {
+                    try {
+                        return state.isUnlocked(playerId, traderId);
+                    } catch (RuntimeException ex) {
+                        return Boolean.FALSE;
+                    }
+                });
+    }
+
+    /**
+     * Async unlocked-trader set for snapshot building (B-238 §5.3): rides the Core shop-view
+     * snapshot so the main thread never waits on SQLite. Absent/failing Core fails closed
+     * (empty set). Test doubles without the async snapshot fall back to an off-thread sync read.
+     */
+    public CompletableFuture<Set<String>> unlockedTradersAsync(Player player) {
+        TraderStateService state = state();
+        if (state == null || player == null) {
+            return CompletableFuture.completedFuture(Set.of());
+        }
+        PlayerId playerId = new PlayerId(player.getUniqueId().toString());
+        try {
+            Set<String> traderIds = new java.util.LinkedHashSet<>();
+            for (TraderDefinition def : all()) {
+                traderIds.add(def.id());
+            }
+            CompletableFuture<TraderStateService.ShopViewSnapshot> future =
+                    state.loadShopViewSnapshotAsync(
+                            playerId,
+                            TraderRestockService.dayKey(Instant.now()),
+                            traderIds,
+                            Map.of(),
+                            0L,
+                            0L);
+            if (future == null) {
+                return CompletableFuture.completedFuture(Set.of());
+            }
+            return future
+                    .thenApply(
+                            snapshot ->
+                                    snapshot == null
+                                            ? Set.<String>of()
+                                            : snapshot.unlockedTraderIds())
+                    .exceptionally(ex -> Set.of());
+        } catch (UnsupportedOperationException ex) {
+            return CompletableFuture.supplyAsync(
+                    () -> {
+                        try {
+                            Set<String> unlocked = state.unlockedTraders(playerId);
+                            return unlocked == null ? Set.of() : Set.copyOf(unlocked);
+                        } catch (RuntimeException ignored) {
+                            return Set.of();
+                        }
+                    });
+        } catch (RuntimeException ex) {
+            return CompletableFuture.completedFuture(Set.of());
+        }
     }
 
     public int addReputation(Player player, String traderId, int delta) {
