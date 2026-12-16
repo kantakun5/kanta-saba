@@ -2,7 +2,7 @@
 
 # B-248 ガチャ券確定天井（5 経路）＆既存上振れ天井 50 連化＆Companion UI ＆ B-222 既知欠陥是正（V5.4）
 
-- **状態**: 実装着工中（V5.4 Dot 独立監査 R4 全文修正版取り込み＋4 体異種パトロール P0=0/P1=0/P2=9 解消＋Gate 1/Gate 2 承認取得［投網 `fugu-rpg` 変更許可］・2026-12-14 17:15 JST）
+- **状態**: **`B-248_INTEGRATION_CLOSED`（`main` 統合 `ce52c2514098e30c0d7bec309de1bfcc2feef1e7`・2026-12-15）**。Gate 3 `VERIFIED_PENDING_MERGE` ＋独立 Visual QA PASS ＋統合後単体テスト PASS まで完了。**本番 `26.2 - コピー` は未反映**のため既知欠陥閉鎖件数には算入せず、実クライアント最終手触り確認はユーザー担当。
 - **作成日 / 改訂日**: 2026-12-13（V5.4-R4 着工確定: 2026-12-14 17:17 JST）
 - **ブランチ / 隔離 worktree**: `feat/b248-gacha-ticket-pity` (`C:\Users\12100f\.local\share\opencode\worktree\779a04\b248-gacha-ticket-pity`)
 - **着工時基線コミット**: `HEAD == main == a241d972f969632f58383b407791665952fa5243`（最新 `AGENTS.md` 4 体異種パトロール規定まで Fast-Forward 同期済み。Dot R4 監査時基線は `1189582bf0ce51ac61e553fb93e7179ac866f7d5`。各ゲート直前に `git rev-parse main` を再照合する）
@@ -157,8 +157,8 @@
 - [x] Gate 3: 実機検証事前パッケージ別承認取得（指定固定スロット・計画 ID・予定実行一覧［異常隔離最後尾］・解決済み全書込先＆ハッシュ対象/除外定義・`b248-verify-session.ps1` 単一外側リース＋`-SkipCoord`/`-NoCoord`・3 DB WAL チェックポイント成功後同一整合点完全復元・隔離手順。実リース/起動 ID は承認後の実績ログへ紐付け）
 - [x] 新規 2-Bot `b248-gacha-ticket-pity`（5 経路独立・屋内プール投網負対照・既知 P0×2 分岐別証明・券保護・Core/台帳/`players/data` 読戻し照合）・計画再起動シーケンス・回帰 1-Bot `b175-gacha-reborn-core` 各 2 連 PASS（`fuguVia=0`）＋最後尾専用 UUID 異常隔離シーケンス PASS（`runId=20261215T165231-slot-2-04e017d3`、全 inner step exit 0）
 - [x] 実クライアント OpenGL `auction-gacha-ui -RequireCompanion` 2 連 PASS（`fuguErrors=0`）＋ 実連動 `09`（`09-gacha-drop-pity-s2c.json`＆`09-gacha-drop-pity-ledger.json` 値一致相関付き）・デモ狭幅造形 `10`（`720×452`→論理 `360×226` 寸法検証＆金額/保存非転用）保存 ＋ 独立 Visual QA PASS（`P0=0 / P1=0 / P2=0`、`docs/audits/2026-12-13-B-248-visual-qa.md`）＋ 固定スロット全書込先完全復元 SHA-256 読戻し一致 → **`VERIFIED_PENDING_MERGE`** 到達（`runId=20261215T165231-slot-2-04e017d3`）
-- [ ] Gate 4: `main` 最新再照合・統合・統合後単体テスト再 PASS・基線同等性/ロード来歴照合・台帳更新 → **`B-248_INTEGRATION_CLOSED`**（統合の完了に限定。個別欠陥は本番の独立証拠まで `DEFECT_OPEN_PENDING_PRODUCTION`）
-- [ ] 本番 `26.2 - コピー`・`pins.json`・本番 DB・秘密情報・OP 名 5 名が完全未接触であり、稼働未反映の変更を既知欠陥閉鎖件数へ算入していないこと
+- [x] Gate 4: `main` 最新再照合（`47e744e` → 統合 `ce52c251`）・`--no-ff` 統合・統合後単体テスト再 PASS（6 モジュール 282 suites / 1,646 tests / failures=0 / errors=0、ASCII 一時 worktree で同一 commit を実行）・B-222 台帳更新（`DEFECT_OPEN_PENDING_PRODUCTION` 注記・`B-224`/`B-227` 残存分離）→ **`B-248_INTEGRATION_CLOSED`**（統合の完了に限定。個別欠陥は本番の独立証拠まで `DEFECT_OPEN_PENDING_PRODUCTION`）
+- [x] 本番 `26.2 - コピー`・`pins.json`・本番 DB・秘密情報・OP 名 5 名が完全未接触であり、稼働未反映の変更を既知欠陥閉鎖件数へ算入していないこと
 - [ ] （実クライアントの最終手触り・目視合格はユーザー担当として残課題明記）
 
 ### R3 の追加負対照（Gate 2 以降、未実行）
