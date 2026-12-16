@@ -1,3 +1,5 @@
+> **履歴注意（2026-12-16）**: 本書の対照 A 封印像・proof（`configProfileId=ad44b610…`）は B1〜B3 実装に伴う成果物更新で失効した。最新正本は [2026-12-16-B-233b-b1-b3-baselines.md](2026-12-16-B-233b-b1-b3-baselines.md)（対照 A 再封印 run-02、`sealed-8ef40dd3…`、`configProfileId=2117a089…`）。
+
 # B-233b 工程 1 対照 A（BASELINE-INIT-EMPTY）実行監査報告書
 
 - **実施日**: 2026-12-15

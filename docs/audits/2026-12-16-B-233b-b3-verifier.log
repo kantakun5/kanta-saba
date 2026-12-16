@@ -1,0 +1,36 @@
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.sqlite.SQLiteJDBCLoader in an unnamed module (file:/C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261216-b3-01/SEEDED-RESIDUAL-BOUNDARY-SNAPSHOT/artifacts/FuguCore-0.1.0-S3.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+System.Management.Automation.RemoteException
+PASS outputs-inside-workdir :: all output paths resolve inside the work dir; sealed dir is outside the source image
+PASS source-manifest :: sealed source manifest schema/profile/initMode/ids bind this run (new runExecutionId distinct); every source file size+sha256 verified read-only
+PASS env-base-manifest :: layer1 base manifest strict-parsed with pinned unified-resource-pack=false
+PASS env-init-manifest :: layer2 run-init manifest binds profile/EXISTING_HISTORY/new run id; sealed id inherited unchanged; null faults
+PASS env-config-profile-recomputed :: configProfileId recomputes from sorted artifact name:sha256 pins; mandatory artifacts present
+PASS env-workdir-ports :: workDir is the isolated b233b-live run dir; dedicated ports valid and non-shared
+PASS p1-proof :: P1 proof strict-parsed, PASS bound to the layer1 configProfileId at restoreGen 0
+PASS live-blocks-config :: live FuguBlocks config rendered EXISTING_HISTORY with matching ids/paths/ports; secrets present (values never emitted)
+PASS supervisor-report :: supervisor passed O1-O6c without a halt code; log shows the profile PASS line and no DENY
+PASS core-db :: quiescence-proved immutable Core read: schema 31 + exact seeds, control ACTIVE, operations/postings zero, only bounded fugubot1 player-session rows
+PASS core-inspection-copy :: B3 launches no Paper and takes no startup Core inspection copy; live Core DB validated instead
+PASS blocks-db-schema :: read-only Blocks DB passes frozen schema 24/32/2 with singleton schema_meta
+PASS blocks-checkpoints :: checkpoint chain linkage/genesis/canonical recomputation match for profile SEEDED-RESIDUAL-BOUNDARY-SNAPSHOT
+PASS blocks-business :: Blocks business tables match the SEEDED-RESIDUAL-BOUNDARY-SNAPSHOT seeded state exactly
+PASS blocks-inspection-copy :: Blocks inspection copy is a valid read-only schema snapshot bound from live config
+PASS external-anchor :: external WAL/mirror/snapshots agree with DB checkpoints and self-consistency passes
+PASS gateway-blocks-root :: gateway blocks-root contains zero regular files recursively
+PASS world-custom-markers :: every world folder scans readable with zero fugu_blocks custom markers
+PASS player-data-clean :: every player .dat probes clean with owner match and zero custom markers
+PASS areas-measured-digests :: four-area measured inventory matches the final checkpoint digests
+PASS probe-report :: B3 launches no Paper and produces no baseline probe report; absence is not a failure
+PASS wire-report :: B3 launches no Paper and runs no wire probe; absence is not a failure
+PASS seed-report :: B3 residual seeder report binds boundary/intent/fence at seq 1->2 and world identity to the sealed source
+PASS b3-startup-classifier :: production StartupClassifier on a read-only copy reaches Step3 HALT-RESIDUAL-UNFINISHED only
+PASS paper-log :: B3 launches no Paper; paper log gates are not applicable
+PASS observations :: runtime observations bind this run/ports/config/sealed id with clean stop and zero egress
+PASS core-config :: FuguCore config pins unified pack off and companion-required with matching contract facts
+PASS credentials-no-leak :: no credential-shaped material or live config secret values in scanned inputs
+PASS source-image-unchanged :: sealed source manifest and every source file are byte-identical after verification (read-only)
+PASS sealed-image :: seeded baseline image copied with per-file hash verification
+SEEDED_BASELINE_VERIFIER_VERDICT PASS

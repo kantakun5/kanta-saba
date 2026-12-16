@@ -1,6 +1,7 @@
 package dev.fugu.blocks.net;
 
 import dev.fugu.api.blocks.PublicCatalogBlockView;
+import dev.fugu.blocks.anchor.AnchorInventorySource;
 import dev.fugu.blocks.anchor.AnchorPublishGate;
 import dev.fugu.blocks.anchor.EffectLaunchPermit;
 import dev.fugu.blocks.anchor.ExternalEvidenceReader;
@@ -178,6 +179,15 @@ public final class DbStudioActionPort implements BlocksWireRouter.StudioActionPo
         private final LongSupplier nowEpochMs;
         /** INIT_EMPTY sealed restore-set id for genesis; null in existing-history mode. */
         private final String sealedRestoreSetId;
+        /**
+         * Optional production inventory source (B-233b SEEDED-STORED-DRAFT-SNAPSHOT):
+         * null keeps the legacy behavior byte-for-byte — checkpoints reuse the
+         * baseline snapshot and its four digests and never capture inventory.
+         * Non-null captures the current records inside every
+         * {@link #nextCheckpoint} and issues a fresh inventory snapshot only
+         * when the records differ from the baseline snapshot's records.
+         */
+        private final AnchorInventorySource inventorySource;
 
         private boolean initialized;
         private long lastSeq;
@@ -187,6 +197,61 @@ public final class DbStudioActionPort implements BlocksWireRouter.StudioActionPo
         private long baseSeq;
         private String baseManifestSha;
         private Map<IndependentEvidenceArea, String> baselineDigests;
+        /** Records of the baseline (latest snapshot-issuing) snapshot; empty at genesis. */
+        private List<ExternalWalStore.InventoryRecord> baselineRecords = List.of();
+
+        /** Pending inventory decision for one built-but-not-yet-published checkpoint seq. */
+        private record PendingInventory(
+                boolean issuing,
+                List<ExternalWalStore.InventoryRecord> records,
+                Map<IndependentEvidenceArea, String> digests) {}
+
+        /**
+         * (anchorSeq, boundaryId) -> pending inventory decision recorded by
+         * {@link #nextCheckpoint}. Keying by both keeps a rolled-back
+         * transaction that computed the same seq under a different boundary
+         * from overwriting (and later misbinding) the surviving boundary's
+         * decision; regenerating the same boundary+seq overwrites only its
+         * own entry. Entries are removed by {@link #publishCheckpoint} on
+         * both success and failure.
+         */
+        private record PendingKey(long anchorSeq, String boundaryId) {}
+
+        private final ConcurrentHashMap<PendingKey, PendingInventory> pendingInventoryByKey =
+                new ConcurrentHashMap<>();
+
+        private static List<ExternalWalStore.InventoryRecord> sortedByCanonicalLine(
+                List<ExternalWalStore.InventoryRecord> records) {
+            List<ExternalWalStore.InventoryRecord> sorted = new ArrayList<>(
+                    Objects.requireNonNull(records, "inventory records"));
+            sorted.sort((a, b) -> a.canonicalLine().compareTo(b.canonicalLine()));
+            return List.copyOf(sorted);
+        }
+
+        private static List<String> canonicalLines(
+                List<ExternalWalStore.InventoryRecord> records) {
+            List<String> lines = new ArrayList<>(records.size());
+            for (ExternalWalStore.InventoryRecord record : records) {
+                lines.add(record.canonicalLine());
+            }
+            lines.sort(String::compareTo);
+            return lines;
+        }
+
+        /** Whether this publisher captures production inventory (false = legacy baseline-only mode). */
+        public boolean hasInventorySource() {
+            return inventorySource != null;
+        }
+
+        /** Immutable records of the current baseline snapshot (empty at genesis / legacy seq-1). */
+        public synchronized List<ExternalWalStore.InventoryRecord> baselineInventoryRecords() {
+            return baselineRecords;
+        }
+
+        /** Number of built-but-unpublished pending inventory decisions (diagnostic/test seam). */
+        public int pendingInventoryCount() {
+            return pendingInventoryByKey.size();
+        }
 
         /**
          * N-7: boundaryId -&gt; latest boundary phase, built once from the strict
@@ -219,7 +284,7 @@ public final class DbStudioActionPort implements BlocksWireRouter.StudioActionPo
                 Supplier<BlocksDatabase> databaseSupplier, ExternalEvidenceReader evidenceReader,
                 String deploymentId, long controlEpoch, LongSupplier nowEpochMs) {
             this(walStore, publishGate, gate, databaseSupplier, evidenceReader,
-                    deploymentId, controlEpoch, nowEpochMs, null);
+                    deploymentId, controlEpoch, nowEpochMs, null, null);
         }
 
         /**
@@ -233,6 +298,32 @@ public final class DbStudioActionPort implements BlocksWireRouter.StudioActionPo
                 Supplier<BlocksDatabase> databaseSupplier, ExternalEvidenceReader evidenceReader,
                 String deploymentId, long controlEpoch, LongSupplier nowEpochMs,
                 String sealedRestoreSetId) {
+            this(walStore, publishGate, gate, databaseSupplier, evidenceReader,
+                    deploymentId, controlEpoch, nowEpochMs, sealedRestoreSetId, null);
+        }
+
+        /** Inventory-source form without a sealed restore-set id (null source = legacy mode). */
+        public WalAnchorPublisher(
+                ExternalWalStore walStore, AnchorPublishGate publishGate, RuntimeExecutionGate gate,
+                Supplier<BlocksDatabase> databaseSupplier, ExternalEvidenceReader evidenceReader,
+                String deploymentId, long controlEpoch, LongSupplier nowEpochMs,
+                AnchorInventorySource inventorySource) {
+            this(walStore, publishGate, gate, databaseSupplier, evidenceReader,
+                    deploymentId, controlEpoch, nowEpochMs, null, inventorySource);
+        }
+
+        /**
+         * Canonical full form (B-233b SEEDED-STORED-DRAFT-SNAPSHOT): when
+         * {@code inventorySource} is non-null, every checkpoint captures the
+         * current inventory over its own connection and issues a new
+         * immutable snapshot whenever the records differ from the baseline;
+         * when null, behavior is exactly the legacy baseline-only mode.
+         */
+        public WalAnchorPublisher(
+                ExternalWalStore walStore, AnchorPublishGate publishGate, RuntimeExecutionGate gate,
+                Supplier<BlocksDatabase> databaseSupplier, ExternalEvidenceReader evidenceReader,
+                String deploymentId, long controlEpoch, LongSupplier nowEpochMs,
+                String sealedRestoreSetId, AnchorInventorySource inventorySource) {
             this.walStore = Objects.requireNonNull(walStore, "walStore");
             this.publishGate = Objects.requireNonNull(publishGate, "publishGate");
             this.gate = Objects.requireNonNull(gate, "gate");
@@ -242,6 +333,7 @@ public final class DbStudioActionPort implements BlocksWireRouter.StudioActionPo
             this.controlEpoch = controlEpoch;
             this.nowEpochMs = Objects.requireNonNull(nowEpochMs, "nowEpochMs");
             this.sealedRestoreSetId = sealedRestoreSetId;
+            this.inventorySource = inventorySource;
         }
 
         public WalAnchorPublisher(
@@ -249,7 +341,7 @@ public final class DbStudioActionPort implements BlocksWireRouter.StudioActionPo
                 Supplier<BlocksDatabase> databaseSupplier, ExternalEvidenceReader evidenceReader,
                 String deploymentId, long controlEpoch, LongSupplier nowEpochMs) {
             this(walStore, new AnchorPublishGate(walStore, gate), gate, databaseSupplier,
-                    evidenceReader, deploymentId, controlEpoch, nowEpochMs, null);
+                    evidenceReader, deploymentId, controlEpoch, nowEpochMs, null, null);
         }
 
         /** INIT_EMPTY convenience form delegating to the full constructor with the sealed id. */
@@ -259,7 +351,28 @@ public final class DbStudioActionPort implements BlocksWireRouter.StudioActionPo
                 String deploymentId, long controlEpoch, LongSupplier nowEpochMs,
                 String sealedRestoreSetId) {
             this(walStore, new AnchorPublishGate(walStore, gate), gate, databaseSupplier,
-                    evidenceReader, deploymentId, controlEpoch, nowEpochMs, sealedRestoreSetId);
+                    evidenceReader, deploymentId, controlEpoch, nowEpochMs, sealedRestoreSetId, null);
+        }
+
+        /** Inventory-source convenience form (null source = legacy mode). */
+        public WalAnchorPublisher(
+                ExternalWalStore walStore, RuntimeExecutionGate gate,
+                Supplier<BlocksDatabase> databaseSupplier, ExternalEvidenceReader evidenceReader,
+                String deploymentId, long controlEpoch, LongSupplier nowEpochMs,
+                AnchorInventorySource inventorySource) {
+            this(walStore, new AnchorPublishGate(walStore, gate), gate, databaseSupplier,
+                    evidenceReader, deploymentId, controlEpoch, nowEpochMs, null, inventorySource);
+        }
+
+        /** INIT_EMPTY + inventory-source convenience form (null source = legacy mode). */
+        public WalAnchorPublisher(
+                ExternalWalStore walStore, RuntimeExecutionGate gate,
+                Supplier<BlocksDatabase> databaseSupplier, ExternalEvidenceReader evidenceReader,
+                String deploymentId, long controlEpoch, LongSupplier nowEpochMs,
+                String sealedRestoreSetId, AnchorInventorySource inventorySource) {
+            this(walStore, new AnchorPublishGate(walStore, gate), gate, databaseSupplier,
+                    evidenceReader, deploymentId, controlEpoch, nowEpochMs,
+                    sealedRestoreSetId, inventorySource);
         }
 
         /** Configured INIT_EMPTY sealed restore-set id, or empty in existing-history mode. */
@@ -305,6 +418,7 @@ public final class DbStudioActionPort implements BlocksWireRouter.StudioActionPo
                 throw new IllegalStateException("no snapshot-issuing WAL row (fail-closed halt)");
             }
             Map<IndependentEvidenceArea, String> digests;
+            List<ExternalWalStore.InventoryRecord> baseline;
             try {
                 byte[] bytes = Files.readAllBytes(walStore.snapshotPath(issuing.checkpoint().anchorSeq()));
                 String sha = Sha256.hex(Sha256.digest(bytes));
@@ -312,8 +426,8 @@ public final class DbStudioActionPort implements BlocksWireRouter.StudioActionPo
                     gate.triggerHalt("ANCHOR_BASE_SNAPSHOT_SHA_MISMATCH");
                     throw new IllegalStateException("base snapshot sha mismatch (fail-closed halt)");
                 }
-                digests = ExternalWalStore.computeDigests(
-                        ExternalWalStore.parseSnapshotBytes(bytes).records());
+                baseline = ExternalWalStore.parseSnapshotBytes(bytes).records();
+                digests = ExternalWalStore.computeDigests(baseline);
             } catch (IOException ex) {
                 gate.triggerHalt("ANCHOR_BASE_SNAPSHOT_UNREADABLE:" + ex.getMessage());
                 throw new IllegalStateException("base snapshot unreadable (fail-closed halt)", ex);
@@ -347,6 +461,7 @@ public final class DbStudioActionPort implements BlocksWireRouter.StudioActionPo
             this.baseSeq = issuing.checkpoint().anchorSeq();
             this.baseManifestSha = issuing.inventorySnapshotManifestSha256();
             this.baselineDigests = digests;
+            this.baselineRecords = List.copyOf(baseline);
             for (ExternalWalStore.WalEntry entry : entries) {
                 indexBoundary(entry.checkpoint());
             }
@@ -426,6 +541,7 @@ public final class DbStudioActionPort implements BlocksWireRouter.StudioActionPo
             this.baseSeq = 1L;
             this.baseManifestSha = ExternalWalStore.snapshotManifestSha256(snapshot);
             this.baselineDigests = ExternalWalStore.computeDigests(List.of());
+            this.baselineRecords = List.of();
             indexBoundary(cp);
             this.boundaryIndexReady = true;
         }
@@ -440,22 +556,66 @@ public final class DbStudioActionPort implements BlocksWireRouter.StudioActionPo
         public CanonicalStateDigest.AnchorCheckpoint nextCheckpoint(
                 Connection connection, String boundaryId, long stepSeq, String phase,
                 String outcome, String domain, String refId) throws SQLException {
-            String rset;
-            String prev;
-            Map<IndependentEvidenceArea, String> digests;
+            if (inventorySource == null) {
+                // Legacy mode (byte-compatible): baseline snapshot digests only,
+                // never capture inventory and never issue a new snapshot.
+                String rset;
+                String prev;
+                Map<IndependentEvidenceArea, String> digests;
+                synchronized (this) {
+                    ensureInitialized();
+                    rset = restoreSetId;
+                    prev = prevChainDigest;
+                    digests = baselineDigests;
+                }
+                long seq;
+                synchronized (this) {
+                    seq = lastSeq + 1L;
+                }
+                String canonical = CanonicalStateDigest.computeCanonicalStateDigest(connection);
+                return buildCheckpoint(seq, boundaryId, stepSeq, phase, outcome, domain, refId,
+                        prev, canonical, digests, rset);
+            }
+            // Inventory-source mode: seq allocation, the same-connection capture,
+            // the baseline comparison and the pending decision are one atomic
+            // step under the publisher monitor (publishCheckpoint is
+            // synchronized on the same monitor), so no concurrent publish can
+            // move the baseline between capture and decision.
             synchronized (this) {
                 ensureInitialized();
-                rset = restoreSetId;
-                prev = prevChainDigest;
-                digests = baselineDigests;
+                long seq = lastSeq + 1L;
+                List<ExternalWalStore.InventoryRecord> captured;
+                try {
+                    captured = inventorySource.capture(connection);
+                } catch (IOException ex) {
+                    gate.triggerHalt("ANCHOR_INVENTORY_CAPTURE_FAILED:" + ex.getMessage());
+                    throw new SQLException(
+                            "anchor inventory capture failed (fail-closed halt)", ex);
+                } catch (SQLException ex) {
+                    gate.triggerHalt("ANCHOR_INVENTORY_CAPTURE_FAILED:" + ex.getMessage());
+                    throw ex;
+                } catch (RuntimeException ex) {
+                    gate.triggerHalt("ANCHOR_INVENTORY_CAPTURE_FAILED:" + ex.getMessage());
+                    throw ex;
+                }
+                Objects.requireNonNull(captured, "inventorySource returned null records");
+                List<ExternalWalStore.InventoryRecord> records = sortedByCanonicalLine(captured);
+                Map<IndependentEvidenceArea, String> digests;
+                try {
+                    digests = ExternalWalStore.computeDigests(records);
+                } catch (RuntimeException ex) {
+                    gate.triggerHalt("ANCHOR_INVENTORY_DIGEST_FAILED:" + ex.getMessage());
+                    throw ex;
+                }
+                boolean issuing = !canonicalLines(records).equals(canonicalLines(baselineRecords));
+                String canonical = CanonicalStateDigest.computeCanonicalStateDigest(connection);
+                var checkpoint = buildCheckpoint(seq, boundaryId, stepSeq, phase, outcome, domain,
+                        refId, prevChainDigest, canonical, digests, restoreSetId);
+                pendingInventoryByKey.put(
+                        new PendingKey(checkpoint.anchorSeq(), checkpoint.boundaryId()),
+                        new PendingInventory(issuing, records, digests));
+                return checkpoint;
             }
-            long seq;
-            synchronized (this) {
-                seq = lastSeq + 1L;
-            }
-            String canonical = CanonicalStateDigest.computeCanonicalStateDigest(connection);
-            return buildCheckpoint(seq, boundaryId, stepSeq, phase, outcome, domain, refId,
-                    prev, canonical, digests, rset);
         }
 
         @Override
@@ -464,47 +624,92 @@ public final class DbStudioActionPort implements BlocksWireRouter.StudioActionPo
             Objects.requireNonNull(checkpoint, "checkpoint");
             Objects.requireNonNull(permit, "permit");
             ensureInitialized();
-            long baseAtPublish = lastSeq;
-            long genAtPublish = restoreGen;
-            long base = baseSeq;
-            String manifest = baseManifestSha;
-            // N-9: pre-capture the real observed generation (lock-out) instead
-            // of hardcoding 0L: if any independent area drifts between this
-            // capture and the publish gate's re-capture, the generation CAS
-            // mismatches and the publish below is refused (halted here).
-            var preCapture = evidenceReader.capture(
-                    new ExternalEvidenceReader.EvidenceRequest(
-                            checkpoint.boundaryId(), baseAtPublish, genAtPublish, 0L));
-            if (preCapture == null || !preCapture.allReadable()) {
-                gate.triggerHalt("ANCHOR_PUBLISH_EVIDENCE_UNREADABLE:" + checkpoint.boundaryId());
-                throw new IllegalStateException("anchor publish evidence unreadable on pre-capture"
-                        + " for boundary " + checkpoint.boundaryId() + " (fail-closed halt)");
+            PendingKey pendingKey = new PendingKey(checkpoint.anchorSeq(), checkpoint.boundaryId());
+            PendingInventory pending = inventorySource == null
+                    ? null : pendingInventoryByKey.get(pendingKey);
+            if (inventorySource != null && pending == null) {
+                // Inventory mode proves a checkpoint only through the decision
+                // recorded by nextCheckpoint for its (seq, boundaryId): without
+                // one there is no captured record set to bind the checkpoint
+                // digests to.
+                gate.triggerHalt("ANCHOR_INVENTORY_PENDING_MISSING:" + checkpoint.boundaryId());
+                throw new IllegalStateException("no pending inventory decision for anchor seq "
+                        + checkpoint.anchorSeq() + " boundary " + checkpoint.boundaryId()
+                        + " (fail-closed halt)");
             }
-            long expectedGen = preCapture.targetObservedGen();
-            var command = AnchorPublishGate.PublishCommand.builder(
-                    evidenceReader,
-                    new ExternalEvidenceReader.EvidenceRequest(
-                            checkpoint.boundaryId(), baseAtPublish, genAtPublish, expectedGen), permit)
-                    .purpose(RuntimeExecutionGate.LinearizePurpose.SAME_BOUNDARY_TERMINAL)
-                    .expectedTargetObservedGen(expectedGen)
-                    .expectedUnresolvedIds(Set.of())
-                    .checkpointFactory(evidence -> checkpoint)
-                    .inventoryBaseAnchorSeq(base)
-                    .inventorySnapshotManifestSha256(manifest)
-                    .deltaFactory(evidence -> "")
-                    .build();
-            var result = publishGate.publishWithEvidence(command);
-            if (result.status() != AnchorPublishGate.PublishStatus.ANCHOR_COMMIT_PROVED) {
-                gate.triggerHalt("ANCHOR_PUBLISH_FAILED:" + checkpoint.boundaryId()
-                        + ":" + result.status());
-                throw new IllegalStateException("anchor publish failed for boundary "
-                        + checkpoint.boundaryId() + ": " + result.detail());
+            try {
+                long baseAtPublish = lastSeq;
+                long genAtPublish = restoreGen;
+                String rsetAtPublish = restoreSetId;
+                long base = baseSeq;
+                String manifest = baseManifestSha;
+                boolean issuing = pending != null && pending.issuing();
+                // N-9: pre-capture the real observed generation (lock-out) instead
+                // of hardcoding 0L: if any independent area drifts between this
+                // capture and the publish gate's re-capture, the generation CAS
+                // mismatches and the publish below is refused (halted here).
+                var preCapture = evidenceReader.capture(
+                        new ExternalEvidenceReader.EvidenceRequest(
+                                checkpoint.boundaryId(), baseAtPublish, genAtPublish, 0L));
+                if (preCapture == null || !preCapture.allReadable()) {
+                    gate.triggerHalt("ANCHOR_PUBLISH_EVIDENCE_UNREADABLE:" + checkpoint.boundaryId());
+                    throw new IllegalStateException("anchor publish evidence unreadable on pre-capture"
+                            + " for boundary " + checkpoint.boundaryId() + " (fail-closed halt)");
+                }
+                long expectedGen = preCapture.targetObservedGen();
+                var builder = AnchorPublishGate.PublishCommand.builder(
+                        evidenceReader,
+                        new ExternalEvidenceReader.EvidenceRequest(
+                                checkpoint.boundaryId(), baseAtPublish, genAtPublish, expectedGen), permit)
+                        .purpose(RuntimeExecutionGate.LinearizePurpose.SAME_BOUNDARY_TERMINAL)
+                        .expectedTargetObservedGen(expectedGen)
+                        .expectedUnresolvedIds(Set.of())
+                        .checkpointFactory(evidence -> checkpoint)
+                        .deltaFactory(evidence -> "");
+                ExternalWalStore.InventorySnapshot issuingSnapshot = null;
+                if (issuing) {
+                    // Snapshot-issuing row: the production ExternalWalStore
+                    // writes the immutable snapshot FIRST, validates the
+                    // checkpoint digests against these records, then appends
+                    // WAL + mirror. The delta stays empty (snapshot = baseline).
+                    issuingSnapshot = new ExternalWalStore.InventorySnapshot(
+                            checkpoint.anchorSeq(), rsetAtPublish, genAtPublish, pending.records());
+                    final ExternalWalStore.InventorySnapshot snapshot = issuingSnapshot;
+                    builder.inventoryBaseAnchorSeq(checkpoint.anchorSeq())
+                            .inventorySnapshotManifestSha256(null)
+                            .snapshotFactory(evidence -> snapshot);
+                } else {
+                    // Non-issuing row (legacy mode and unchanged inventory):
+                    // reference the existing baseline snapshot, no new snapshot.
+                    builder.inventoryBaseAnchorSeq(base)
+                            .inventorySnapshotManifestSha256(manifest);
+                }
+                var result = publishGate.publishWithEvidence(builder.build());
+                if (result.status() != AnchorPublishGate.PublishStatus.ANCHOR_COMMIT_PROVED) {
+                    gate.triggerHalt("ANCHOR_PUBLISH_FAILED:" + checkpoint.boundaryId()
+                            + ":" + result.status());
+                    throw new IllegalStateException("anchor publish failed for boundary "
+                            + checkpoint.boundaryId() + ": " + result.detail());
+                }
+                // Only a proved publish moves the baseline: seq/manifest,
+                // retained records and digests now describe the new snapshot.
+                if (issuing) {
+                    this.baseSeq = checkpoint.anchorSeq();
+                    this.baseManifestSha =
+                            ExternalWalStore.snapshotManifestSha256(issuingSnapshot);
+                    this.baselineRecords = pending.records();
+                    this.baselineDigests = pending.digests();
+                }
+                this.lastSeq = checkpoint.anchorSeq();
+                this.prevChainDigest = checkpoint.eventChainDigest();
+                indexBoundary(checkpoint);
+                this.boundaryIndexReady = true;
+                return result.anchorSeq();
+            } finally {
+                if (pending != null) {
+                    pendingInventoryByKey.remove(pendingKey, pending);
+                }
             }
-            this.lastSeq = checkpoint.anchorSeq();
-            this.prevChainDigest = checkpoint.eventChainDigest();
-            indexBoundary(checkpoint);
-            this.boundaryIndexReady = true;
-            return result.anchorSeq();
         }
 
         /**

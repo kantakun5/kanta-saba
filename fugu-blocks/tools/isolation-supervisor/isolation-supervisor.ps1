@@ -324,11 +324,16 @@ if (-not [string]::IsNullOrWhiteSpace($ExpectedConfigProfileId)) {
         $O1Reasons += "layer-1 configProfileId does not match ExpectedConfigProfileId: computed=$configProfileId expected=$ExpectedConfigProfileId"
     }
 }
-# Fail-closed (re-patrol P-3): when a sealed baseline manifest is provided
-# (and exists), its configProfileId must exactly match the computed layer-1
-# configProfileId, and ExpectedConfigProfileId when given. Any missing,
-# malformed, unreadable or mismatched sealed id halts at O1 as
-# GATE_OUTER_MANIFEST_TAMPER.
+# Fail-closed (re-patrol P-3): when a sealed baseline manifest path is
+# provided, it must exist (a dangling path must never silently skip the
+# sealed checks below) and its configProfileId must exactly match the
+# computed layer-1 configProfileId, and ExpectedConfigProfileId when given.
+# Any missing, malformed, unreadable or mismatched sealed id halts at O1 as
+# GATE_OUTER_MANIFEST_TAMPER. P1-PREFLIGHT / BASELINE-INIT-EMPTY pass no
+# sealed manifest (null) and are unaffected.
+if (-not [string]::IsNullOrWhiteSpace($SealedBaselineManifest) -and -not (Test-Path -LiteralPath $SealedBaselineManifest -PathType Leaf)) {
+    $O1Reasons += "sealed baseline manifest not found: $SealedBaselineManifest"
+}
 if (-not [string]::IsNullOrWhiteSpace($SealedBaselineManifest) -and (Test-Path -LiteralPath $SealedBaselineManifest -PathType Leaf)) {
     try {
         $sealedO1Json = Get-Content -Raw -LiteralPath $SealedBaselineManifest | ConvertFrom-Json
@@ -346,6 +351,20 @@ if (-not [string]::IsNullOrWhiteSpace($SealedBaselineManifest) -and (Test-Path -
                 if (-not [string]::IsNullOrWhiteSpace($ExpectedConfigProfileId) -and ($sealedConfigProfileId -ne $ExpectedConfigProfileId)) {
                     $O1Reasons += "sealed baseline manifest configProfileId does not match ExpectedConfigProfileId: sealed=$sealedConfigProfileId expected=$ExpectedConfigProfileId"
                 }
+            }
+        }
+        # sealedRestoreSetId immutability: when the sealed manifest carries
+        # the field it must be non-empty and equal to this run's effective
+        # SealedRestoreSetId (a copy must not mutate the seal). A manifest
+        # without the field (e.g. a layer-1 base manifest carrying only
+        # configProfileId) is tolerated here exactly as in the pre-check
+        # above; its configProfileId is still verified strictly.
+        if ($sealedO1Props -contains 'sealedRestoreSetId') {
+            $sealedO1RestoreSetId = [string]$sealedO1Json.sealedRestoreSetId
+            if ([string]::IsNullOrWhiteSpace($sealedO1RestoreSetId)) {
+                $O1Reasons += 'sealed baseline manifest sealedRestoreSetId is present but empty'
+            } elseif ($sealedO1RestoreSetId -ne $SealedRestoreSetId) {
+                $O1Reasons += "sealed baseline manifest sealedRestoreSetId does not match run sealedRestoreSetId: sealed=$sealedO1RestoreSetId run=$SealedRestoreSetId"
             }
         }
     } catch {
@@ -520,7 +539,12 @@ if ($InitMode -eq 'INIT_EMPTY') {
         $Ok = Stop-AtGate 'O5' 'GATE_OUTER_ANCHOR_STATE_3' @("INIT_EMPTY requires a fresh workdir; found: $($leftover -join ',')") @('O6a','O6b','O6c')
     }
 } else {
-    $required = @('blocks.db', 'external-anchor.wal.jsonl', 'external-anchor.json')
+    # Actual runtime layout (B-233b seeded baselines B1/B2/B3): the anchor DB
+    # lives in blocks-db/ and the external anchor files in external-anchor/,
+    # never at the WorkDir root. The INIT_EMPTY branch above keeps its
+    # root-level leftover check unchanged (the dedicated INIT_EMPTY_FRESH
+    # gate already forbids these names anywhere under WorkDir).
+    $required = @('blocks-db\blocks.db', 'external-anchor\external-anchor.wal.jsonl', 'external-anchor\external-anchor.json')
     $missing = $required | Where-Object { -not (Test-Path -LiteralPath (Join-Path $WorkDir $_)) }
     if ($missing) {
         $Ok = Stop-AtGate 'O5' 'GATE_OUTER_ANCHOR_STATE_3' @("EXISTING_HISTORY anchor files missing: $($missing -join ',')") @('O5-Step3-residual','O6a','O6b','O6c')

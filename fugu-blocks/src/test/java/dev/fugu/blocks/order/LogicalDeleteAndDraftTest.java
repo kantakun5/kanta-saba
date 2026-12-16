@@ -233,6 +233,97 @@ class LogicalDeleteAndDraftTest {
         }
     }
 
+    /**
+     * P1-2: {@code applyGenerationResult} maintains {@code unique_sha_count}
+     * from the stored draft assets (the dispatch port inserts the asset row
+     * before applying): first stored asset -> 1, second -> 2; a stale
+     * duplicate changes nothing, an apply with no stored assets leaves
+     * the count at 0, and more than 32 stored assets clamp to 32 (the
+     * schema CHECK bound) instead of failing.
+     */
+    @Test
+    void applyGenerationResultMaintainsUniqueShaCount() throws Exception {
+        try (BlocksDatabase db = BlocksDbTestSupport.openFresh(tempDir)) {
+            Connection c = db.connection();
+            DraftLifecycleService drafts = new DraftLifecycleService(SCRIPT_POLICY);
+            drafts.createDraft(c, new DraftLifecycleService.CreateCommand(
+                    "draft-1", BlocksDbTestSupport.UUID1, "one", 16L, "{}", 100L));
+            drafts.createDraft(c, new DraftLifecycleService.CreateCommand(
+                    "draft-2", BlocksDbTestSupport.UUID1, "two", 16L, "{}", 100L));
+
+            drafts.submitGeneration(c, new DraftLifecycleService.GenerationSubmitCommand(
+                    "req-1", "draft-1", BlocksDbTestSupport.UUID1, "hash-1", 1000L, 100_000L));
+            insertDraftAsset(c, "draft-1", BlocksDbTestSupport.SHA_A);
+            DraftLifecycleService.GenerationResultOutcome first = drafts.applyGenerationResult(c,
+                    new DraftLifecycleService.GenerationResultCommand(
+                            "req-1", "draft-1", BlocksDbTestSupport.UUID1, 1L,
+                            BlocksDbTestSupport.SHA_A, "{\"faces\":[]}", 1100L));
+            assertTrue(first.applied());
+            assertEquals(1L, first.draft().uniqueShaCount());
+            assertEquals(1L, BlocksDbTestSupport.count(c,
+                    "SELECT unique_sha_count FROM block_drafts WHERE draft_id = 'draft-1'"));
+
+            drafts.submitGeneration(c, new DraftLifecycleService.GenerationSubmitCommand(
+                    "req-2", "draft-1", BlocksDbTestSupport.UUID1, "hash-2", 1106L, 106_000L));
+            insertDraftAsset(c, "draft-1", BlocksDbTestSupport.SHA_B);
+            DraftLifecycleService.GenerationResultOutcome second = drafts.applyGenerationResult(c,
+                    new DraftLifecycleService.GenerationResultCommand(
+                            "req-2", "draft-1", BlocksDbTestSupport.UUID1, 2L,
+                            BlocksDbTestSupport.SHA_B, "{\"faces\":[]}", 1200L));
+            assertTrue(second.applied());
+            assertEquals(2L, second.draft().uniqueShaCount(),
+                    "two stored assets must seal unique_sha_count=2");
+            assertEquals(2L, BlocksDbTestSupport.count(c,
+                    "SELECT unique_sha_count FROM block_drafts WHERE draft_id = 'draft-1'"));
+
+            // Stale duplicate result: discarded, count and current sha unchanged.
+            DraftLifecycleService.GenerationResultOutcome stale = drafts.applyGenerationResult(c,
+                    new DraftLifecycleService.GenerationResultCommand(
+                            "req-2", "draft-1", BlocksDbTestSupport.UUID1, 2L,
+                            BlocksDbTestSupport.SHA_A, null, 1300L));
+            assertTrue(stale.stale());
+            assertEquals(2L, BlocksDbTestSupport.count(c,
+                    "SELECT unique_sha_count FROM block_drafts WHERE draft_id = 'draft-1'"));
+            assertEquals(BlocksDbTestSupport.SHA_B, queryString(c,
+                    "SELECT current_sha256 FROM block_drafts WHERE draft_id = 'draft-1'"));
+
+            // Apply with no stored assets at all: count stays a consistent 0.
+            drafts.submitGeneration(c, new DraftLifecycleService.GenerationSubmitCommand(
+                    "req-3", "draft-2", BlocksDbTestSupport.UUID1, "hash-3", 3000L, 200_000L));
+            DraftLifecycleService.GenerationResultOutcome noAssets = drafts.applyGenerationResult(c,
+                    new DraftLifecycleService.GenerationResultCommand(
+                            "req-3", "draft-2", BlocksDbTestSupport.UUID1, 1L,
+                            BlocksDbTestSupport.SHA_C, "{\"faces\":[]}", 3100L));
+            assertTrue(noAssets.applied());
+            assertEquals(0L, noAssets.draft().uniqueShaCount());
+            assertEquals(0L, BlocksDbTestSupport.count(c,
+                    "SELECT unique_sha_count FROM block_drafts WHERE draft_id = 'draft-2'"));
+
+            // SubQ P2: more than 32 stored assets must clamp to the schema
+            // CHECK bound (0..32) instead of violating it. draft-1 already
+            // holds 2 stored assets; add 31 distinct ones (33 total), then
+            // submit + apply again: it must succeed with unique_sha_count=32.
+            for (int i = 100; i < 131; i++) {
+                insertDraftAsset(c, "draft-1", String.format("%064d", i));
+            }
+            assertEquals(33L, BlocksDbTestSupport.count(c,
+                    "SELECT COUNT(DISTINCT sha256) FROM draft_assets WHERE draft_id = 'draft-1'"
+                            + " AND status = 'STORED' AND put_phase = 'FINISHED'"));
+            drafts.submitGeneration(c, new DraftLifecycleService.GenerationSubmitCommand(
+                    "req-4", "draft-1", BlocksDbTestSupport.UUID1, "hash-4", 4000L, 300_000L));
+            DraftLifecycleService.GenerationResultOutcome clamped = drafts.applyGenerationResult(c,
+                    new DraftLifecycleService.GenerationResultCommand(
+                            "req-4", "draft-1", BlocksDbTestSupport.UUID1, 3L,
+                            BlocksDbTestSupport.SHA_A, "{\"faces\":[]}", 4100L));
+            assertTrue(clamped.applied(),
+                    "apply with 33 stored assets must succeed (clamped), not roll back");
+            assertEquals(32L, clamped.draft().uniqueShaCount(),
+                    "unique_sha_count must clamp to the CHECK bound of 32");
+            assertEquals(32L, BlocksDbTestSupport.count(c,
+                    "SELECT unique_sha_count FROM block_drafts WHERE draft_id = 'draft-1'"));
+        }
+    }
+
     @Test
     void cancelGenerationLocalPreBoundaryThenStaleResult() throws Exception {
         try (BlocksDatabase db = BlocksDbTestSupport.openFresh(tempDir)) {

@@ -22,7 +22,9 @@ param(
     [string]$JavaHome,
     [string]$ContractsJar,
     [string]$PaperApiJar,
-    [string]$SqliteJdbcJar
+    [string]$SqliteJdbcJar,
+    [string]$FuguBlocksJar,
+    [string]$FuguCoreJar
 )
 
 $ErrorActionPreference = 'Stop'
@@ -92,12 +94,56 @@ if (-not [string]::IsNullOrWhiteSpace($ContractsJar) -and (Test-Path -LiteralPat
 Write-Host "BUILD contracts classpath: $ContractsCp"
 
 # --- FuguBlocks-test-harness.jar ----------------------------------------------
+# BaselineResidualSeeder (B-233b B3) calls production FuguBlocks public APIs, so
+# the harness compile classpath additionally carries the production FuguBlocks jar
+# (compile-only; output artifact names/hashes logic unchanged). The FuguCore and
+# sqlite-jdbc jars are added when locatable, mirroring the seeder runtime classpath.
+$BlocksJarForHarness = $null
+if (-not [string]::IsNullOrWhiteSpace($FuguBlocksJar) -and (Test-Path -LiteralPath $FuguBlocksJar)) {
+    $BlocksJarForHarness = [System.IO.Path]::GetFullPath($FuguBlocksJar)
+} else {
+    $stagedBlocks = Join-Path $env:LOCALAPPDATA 'Temp\opencode\b233b-baseline-stage\FuguBlocks-0.1.0-BLOCKS.jar'
+    if (Test-Path -LiteralPath $stagedBlocks) {
+        $BlocksJarForHarness = $stagedBlocks
+    } else {
+        $repoBlocks = Get-ChildItem -LiteralPath (Join-Path $RepoRoot 'fugu-blocks\build\libs') -Filter 'FuguBlocks-0.1.0-BLOCKS.jar' -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($repoBlocks) { $BlocksJarForHarness = $repoBlocks.FullName }
+    }
+}
+if ([string]::IsNullOrWhiteSpace($BlocksJarForHarness)) {
+    Fail 'FuguBlocks production jar not found for harness compile (set -FuguBlocksJar, stage it under b233b-baseline-stage, or build fugu-blocks); refusing to fake the seeder production API classes'
+}
+$CoreJarForHarness = $null
+if (-not [string]::IsNullOrWhiteSpace($FuguCoreJar) -and (Test-Path -LiteralPath $FuguCoreJar)) {
+    $CoreJarForHarness = [System.IO.Path]::GetFullPath($FuguCoreJar)
+} else {
+    $stagedCore = Join-Path $env:LOCALAPPDATA 'Temp\opencode\b233b-baseline-stage\FuguCore-0.1.0-S3.jar'
+    if (Test-Path -LiteralPath $stagedCore) { $CoreJarForHarness = $stagedCore }
+}
+$SqliteJarForHarness = $null
+if (-not [string]::IsNullOrWhiteSpace($SqliteJdbcJar) -and (Test-Path -LiteralPath $SqliteJdbcJar)) {
+    $SqliteJarForHarness = [System.IO.Path]::GetFullPath($SqliteJdbcJar)
+} elseif (-not [string]::IsNullOrWhiteSpace($env:SQLITE_JDBC_JAR) -and (Test-Path -LiteralPath $env:SQLITE_JDBC_JAR)) {
+    $SqliteJarForHarness = $env:SQLITE_JDBC_JAR
+} else {
+    $stagedSqliteRoot = Join-Path $env:LOCALAPPDATA 'Temp\opencode\b233b-p1-stage\paper-runtime\libraries\org\xerial\sqlite-jdbc'
+    if (Test-Path -LiteralPath $stagedSqliteRoot) {
+        $stagedSqlite = Get-ChildItem -LiteralPath $stagedSqliteRoot -Recurse -Filter 'sqlite-jdbc-*.jar' -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -notmatch 'sources|javadoc' } | Sort-Object -Property Name -Descending | Select-Object -First 1
+        if ($stagedSqlite) { $SqliteJarForHarness = $stagedSqlite.FullName }
+    }
+}
+$HarnessCpParts = @($ContractsCp, $BlocksJarForHarness)
+if (-not [string]::IsNullOrWhiteSpace($CoreJarForHarness)) { $HarnessCpParts += $CoreJarForHarness }
+if (-not [string]::IsNullOrWhiteSpace($SqliteJarForHarness)) { $HarnessCpParts += $SqliteJarForHarness }
+$HarnessCp = $HarnessCpParts -join ';'
+Write-Host "BUILD harness classpath: $HarnessCp"
 $HarnessSrc = Join-Path $RepoRoot 'fugu-blocks\src\harness\java'
 $HarnessClasses = Join-Path $WorkRoot 'harness-classes'
 New-Item -ItemType Directory -Force -Path $HarnessClasses | Out-Null
 $harnessSources = Get-ChildItem -LiteralPath $HarnessSrc -Recurse -Filter '*.java' | ForEach-Object FullName
 if (-not $harnessSources) { Fail "no harness sources under $HarnessSrc" }
-$harnessJavacArgs = @('-encoding', 'UTF-8', '-cp', $ContractsCp, '-d', $HarnessClasses) + $harnessSources
+$harnessJavacArgs = @('-encoding', 'UTF-8', '-cp', $HarnessCp, '-d', $HarnessClasses) + $harnessSources
 Invoke-Native $Javac $harnessJavacArgs 'harness javac'
 $HarnessJar = Join-Path $ResolvedOut 'FuguBlocks-test-harness.jar'
 if (Test-Path -LiteralPath $HarnessJar) { Remove-Item -LiteralPath $HarnessJar -Force }

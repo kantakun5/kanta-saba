@@ -419,14 +419,18 @@ public final class DraftLifecycleService {
         int updated;
         try (PreparedStatement ps = connection.prepareStatement(
                 "UPDATE block_drafts SET current_sha256 = ?, current_texture_ast_json = ?,"
-                        + " status = 'ready', active_request_id = NULL, updated_epoch_sec = ?"
+                        + " status = 'ready', active_request_id = NULL, updated_epoch_sec = ?,"
+                        + " unique_sha_count = MIN(32, COALESCE((SELECT COUNT(DISTINCT sha256)"
+                        + " FROM draft_assets WHERE draft_id = ?"
+                        + " AND status = 'STORED' AND put_phase = 'FINISHED'), 0))"
                         + " WHERE draft_id = ? AND processing_gen = ? AND active_request_id = ?")) {
             ps.setString(1, command.resultSha256());
             ps.setString(2, command.textureAstJson());
             ps.setLong(3, command.nowEpochSec());
             ps.setString(4, command.draftId());
-            ps.setLong(5, command.expectedProcessingGen());
-            ps.setString(6, command.requestId());
+            ps.setString(5, command.draftId());
+            ps.setLong(6, command.expectedProcessingGen());
+            ps.setString(7, command.requestId());
             updated = ps.executeUpdate();
         }
         if (updated != 1) {

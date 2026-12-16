@@ -3,6 +3,7 @@ package dev.fugu.blocks.plugin;
 import dev.fugu.api.currency.CurrencyService;
 import dev.fugu.api.control.ControlPlaneService;
 import dev.fugu.api.operation.OperationService;
+import dev.fugu.blocks.anchor.AnchorInventorySource;
 import dev.fugu.blocks.anchor.AnchorPublishGate;
 import dev.fugu.blocks.anchor.DelegatingExternalEvidenceReader;
 import dev.fugu.blocks.anchor.ExternalEvidenceReader;
@@ -492,6 +493,276 @@ public final class FuguBlocksPlugin extends JavaPlugin implements PluginMessageL
         return new ConfirmedWorldInventory(Math.max(0L, snapshot.anchorSeq()), cells);
     }
 
+    // ------------------------------------------------- production anchor inventory (B-233b seeded baselines)
+
+    /**
+     * Production {@link AnchorInventorySource} (B-233b B1-B3 §2.2): captures
+     * the real current inventory over the checkpoint connection — Gateway
+     * draft/world files verified on disk, confirmed world cells, committed
+     * player generations, and the approved Core inspection-copy operations.
+     * The confirmed-inventory supplier is read at capture time (the plugin
+     * field is wired after the publisher), and the Core copy set is bound
+     * fresh per capture through the approved copy-only route; any mismatch
+     * or unreadable evidence fails closed instead of returning partial
+     * records. No test bypass exists on this route.
+     */
+    static AnchorInventorySource productionAnchorInventorySource(
+            FuguBlocksConfig config, Supplier<ConfirmedWorldInventory> confirmedInventorySupplier) {
+        Objects.requireNonNull(config, "config");
+        Objects.requireNonNull(confirmedInventorySupplier, "confirmedInventorySupplier");
+        return connection -> {
+            if (config.coreInspectionCopySet() == null) {
+                throw new IllegalStateException(
+                        "core inspection copy is not configured (fail-closed anchor inventory)");
+            }
+            var coreCopySet = config.boundCoreCopyOnlySet();
+            return captureAnchorInventoryRecords(
+                    connection, config.gatewayBlocksRoot(),
+                    confirmedInventorySupplier.get(), coreCopySet);
+        };
+    }
+
+    /**
+     * Deterministic production inventory capture: Gateway draft/world
+     * records only after real-disk {@code PRESENT_VERIFIED} agreement with
+     * the Blocks DB rows, confirmed WORLD cells, committed PLAYERS rows and
+     * CORE {@code fugu-blocks:*} operations/postings from the approved
+     * inspection copy. Records are sorted by canonical line before return.
+     */
+    static List<ExternalWalStore.InventoryRecord> captureAnchorInventoryRecords(
+            Connection connection, Path gatewayBlocksRoot, ConfirmedWorldInventory confirmedInventory,
+            SqliteReadOnlyOpener.InspectionCopySet coreCopySet) throws SQLException, IOException {
+        Objects.requireNonNull(connection, "connection");
+        Objects.requireNonNull(gatewayBlocksRoot, "gatewayBlocksRoot");
+        if (coreCopySet == null) {
+            throw new IllegalStateException(
+                    "core inspection copy set is not configured (fail-closed anchor inventory)");
+        }
+        List<ExternalWalStore.InventoryRecord> records = new ArrayList<>();
+        records.addAll(captureGatewayDraftRecords(connection, gatewayBlocksRoot));
+        records.addAll(captureGatewayWorldRecords(connection, gatewayBlocksRoot));
+        records.addAll(captureWorldRecords(confirmedInventory));
+        records.addAll(capturePlayerRecords(connection));
+        records.addAll(captureCoreRecords(coreCopySet));
+        records.sort((a, b) -> a.canonicalLine().compareTo(b.canonicalLine()));
+        return List.copyOf(records);
+    }
+
+    private static ExternalWalStore.InventoryRecord inventoryRecord(
+            IndependentEvidenceArea area, String key, String value) {
+        requireInventoryToken(key, "key");
+        requireInventoryToken(value, "value");
+        return new ExternalWalStore.InventoryRecord(area, key, value);
+    }
+
+    /** ExternalWalStore token discipline (no '|'/newlines, <= 512 chars): violations fail closed. */
+    private static void requireInventoryToken(String token, String field) {
+        if (token == null || token.isBlank() || token.length() > 512
+                || token.contains("|") || token.contains("\n") || token.contains("\r")) {
+            throw new IllegalStateException(
+                    "anchor inventory " + field + " token invalid (fail-closed): value=" + token);
+        }
+    }
+
+    private record GatewayDraftRow(String draftId, String sha256, long bytes) {}
+
+    private record GatewayWorldRow(String sha256, long bytes) {}
+
+    private static List<ExternalWalStore.InventoryRecord> captureGatewayDraftRecords(
+            Connection connection, Path gatewayBlocksRoot) throws SQLException {
+        List<GatewayDraftRow> rows = new ArrayList<>();
+        try (PreparedStatement ps = connection.prepareStatement(
+                "SELECT draft_id, sha256, bytes FROM draft_assets"
+                        + " WHERE status = 'STORED' AND put_phase = 'FINISHED'"
+                        + " AND delete_phase IN ('OPEN', 'CLOSED', 'SUBMITTED', 'UNKNOWN')"
+                        + " ORDER BY draft_id, sha256");
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                rows.add(new GatewayDraftRow(rs.getString(1), rs.getString(2), rs.getLong(3)));
+            }
+        }
+        List<ExternalWalStore.InventoryRecord> records = new ArrayList<>(rows.size());
+        for (GatewayDraftRow row : rows) {
+            var disk = GatewayDiskFileProbe.draftFile(
+                    gatewayBlocksRoot, row.draftId(), row.sha256()).observe();
+            if (disk.state() != GatewayDiskProbeState.PRESENT_VERIFIED
+                    || !Objects.equals(disk.diskSha256(), row.sha256())
+                    || disk.diskBytes() != row.bytes()
+                    || disk.metaOwnerUuid() == null
+                    || disk.metaCreatedEpochSec() == null
+                    || disk.metaExpiresEpochSec() == null) {
+                throw new IllegalStateException(
+                        "gateway draft inventory mismatch (fail-closed): draft=" + row.draftId()
+                                + " sha=" + row.sha256() + " dbBytes=" + row.bytes()
+                                + " diskState=" + disk.state()
+                                + " diskSha=" + disk.diskSha256()
+                                + " diskBytes=" + disk.diskBytes());
+            }
+            String value = "v1"
+                    + ";bytes=" + disk.diskBytes()
+                    + ";sha256=" + disk.diskSha256()
+                    + ";width=" + disk.pngWidth()
+                    + ";height=" + disk.pngHeight()
+                    + ";owner=" + disk.metaOwnerUuid()
+                    + ";created=" + disk.metaCreatedEpochSec()
+                    + ";expires=" + disk.metaExpiresEpochSec();
+            records.add(inventoryRecord(IndependentEvidenceArea.GATEWAY,
+                    "draft/" + row.draftId() + "/" + row.sha256(), value));
+        }
+        return records;
+    }
+
+    private static List<ExternalWalStore.InventoryRecord> captureGatewayWorldRecords(
+            Connection connection, Path gatewayBlocksRoot) throws SQLException {
+        List<GatewayWorldRow> rows = new ArrayList<>();
+        try (PreparedStatement ps = connection.prepareStatement(
+                "SELECT sha256, bytes FROM world_texture_assets"
+                        + " WHERE asset_status IN ('UPLOADED_REFERENCED', 'ORPHAN_UNRECLAIMED')"
+                        + " ORDER BY sha256");
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                rows.add(new GatewayWorldRow(rs.getString(1), rs.getLong(2)));
+            }
+        }
+        List<ExternalWalStore.InventoryRecord> records = new ArrayList<>(rows.size());
+        for (GatewayWorldRow row : rows) {
+            var disk = GatewayDiskFileProbe.world(gatewayBlocksRoot, row.sha256()).observe();
+            if (disk.state() != GatewayDiskProbeState.PRESENT_VERIFIED
+                    || !Objects.equals(disk.diskSha256(), row.sha256())
+                    || disk.diskBytes() != row.bytes()) {
+                throw new IllegalStateException(
+                        "gateway world inventory mismatch (fail-closed): sha=" + row.sha256()
+                                + " dbBytes=" + row.bytes()
+                                + " diskState=" + disk.state()
+                                + " diskSha=" + disk.diskSha256()
+                                + " diskBytes=" + disk.diskBytes());
+            }
+            String value = "v1"
+                    + ";bytes=" + disk.diskBytes()
+                    + ";sha256=" + disk.diskSha256()
+                    + ";width=" + disk.pngWidth()
+                    + ";height=" + disk.pngHeight();
+            records.add(inventoryRecord(IndependentEvidenceArea.GATEWAY,
+                    "world/" + row.sha256() + ".png", value));
+        }
+        return records;
+    }
+
+    private static List<ExternalWalStore.InventoryRecord> captureWorldRecords(
+            ConfirmedWorldInventory confirmedInventory) {
+        if (confirmedInventory == null) {
+            // Before wire initialization the confirmed inventory does not
+            // exist yet: empty is the only honest capture (never stale).
+            return List.of();
+        }
+        List<ConfirmedWorldInventory.ConfirmedCell> cells =
+                new ArrayList<>(confirmedInventory.snapshot().cells());
+        cells.sort(Comparator.comparing(ConfirmedWorldInventory.ConfirmedCell::sortKey));
+        List<ExternalWalStore.InventoryRecord> records = new ArrayList<>(cells.size());
+        for (ConfirmedWorldInventory.ConfirmedCell cell : cells) {
+            String key = cell.worldUuid() + ":" + cell.x() + ":" + cell.y() + ":" + cell.z();
+            String value = "v1"
+                    + ";placementId=" + cell.placementId()
+                    + ";placementGen=" + cell.placementGen()
+                    + ";blockDefId=" + cell.blockDefId()
+                    + ";defRevision=" + cell.defRevision();
+            records.add(inventoryRecord(IndependentEvidenceArea.WORLD, key, value));
+        }
+        return records;
+    }
+
+    private static List<ExternalWalStore.InventoryRecord> capturePlayerRecords(
+            Connection connection) throws SQLException {
+        List<ExternalWalStore.InventoryRecord> records = new ArrayList<>();
+        try (PreparedStatement ps = connection.prepareStatement(
+                "SELECT actor_uuid, next_alloc_gen, min_committed_gen, last_op_kind,"
+                        + " last_committed_ref_id, last_committed_fingerprint,"
+                        + " last_tracked_state_digest"
+                        + " FROM player_asset_generations"
+                        + " WHERE min_committed_gen >= 1 ORDER BY actor_uuid");
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                String actorUuid = rs.getString(1);
+                long nextAllocGen = rs.getLong(2);
+                long minCommittedGen = rs.getLong(3);
+                String lastOpKind = rs.getString(4);
+                String lastRefId = rs.getString(5);
+                String lastFingerprint = rs.getString(6);
+                String lastDigest = rs.getString(7);
+                if (lastOpKind == null || lastRefId == null
+                        || lastFingerprint == null || lastDigest == null) {
+                    throw new IllegalStateException(
+                            "player inventory row has null committed fields (fail-closed): "
+                                    + actorUuid);
+                }
+                String value = "v1"
+                        + ";nextAllocGen=" + nextAllocGen
+                        + ";minCommittedGen=" + minCommittedGen
+                        + ";lastOpKind=" + lastOpKind
+                        + ";lastRefId=" + lastRefId
+                        + ";lastFingerprint=" + lastFingerprint
+                        + ";lastTrackedStateDigest=" + lastDigest;
+                records.add(inventoryRecord(IndependentEvidenceArea.PLAYERS, actorUuid, value));
+            }
+        }
+        return records;
+    }
+
+    private static List<ExternalWalStore.InventoryRecord> captureCoreRecords(
+            SqliteReadOnlyOpener.InspectionCopySet coreCopySet) throws IOException {
+        List<ExternalWalStore.InventoryRecord> records = new ArrayList<>();
+        Connection core;
+        try {
+            core = SqliteReadOnlyOpener.openInspectionCopy(coreCopySet);
+        } catch (SQLException ex) {
+            throw new IOException(
+                    "core anchor inventory copy unreadable (fail-closed)", ex);
+        }
+        try (core) {
+            try (PreparedStatement ps = core.prepareStatement(
+                    "SELECT operation_id, idempotency_key, payload_hash, status,"
+                            + " deployment_id, control_epoch FROM operations"
+                            + " WHERE idempotency_key LIKE 'fugu-blocks:%'"
+                            + " ORDER BY operation_id");
+                 ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    String operationId = rs.getString(1);
+                    String value = "v1;op"
+                            + ";idempotencyKey=" + rs.getString(2)
+                            + ";payloadHash=" + rs.getString(3)
+                            + ";status=" + rs.getString(4)
+                            + ";deployment=" + rs.getString(5)
+                            + ";epoch=" + rs.getLong(6);
+                    records.add(inventoryRecord(
+                            IndependentEvidenceArea.CORE, operationId, value));
+                }
+            }
+            try (PreparedStatement ps = core.prepareStatement(
+                    "SELECT p.operation_id, p.posting_id, p.account_id, p.currency_id,"
+                            + " p.amount_minor, p.leg_kind"
+                            + " FROM postings p"
+                            + " JOIN operations o ON o.operation_id = p.operation_id"
+                            + " JOIN accounts a ON a.account_id = p.account_id"
+                            + " WHERE o.idempotency_key LIKE 'fugu-blocks:%'"
+                            + " ORDER BY p.operation_id, p.posting_id");
+                 ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    String key = rs.getString(1) + ":" + rs.getLong(2);
+                    String value = "v1;posting"
+                            + ";account=" + rs.getString(3)
+                            + ";currency=" + rs.getString(4)
+                            + ";amountMinor=" + rs.getLong(5)
+                            + ";legKind=" + rs.getString(6);
+                    records.add(inventoryRecord(
+                            IndependentEvidenceArea.CORE, key, value));
+                }
+            }
+        } catch (SQLException ex) {
+            throw new IOException("core anchor inventory copy unreadable (fail-closed)", ex);
+        }
+        return records;
+    }
+
     @Override
     public void onEnable() {
         // Round 3 (main thread): pre-register loaded world folders so
@@ -514,7 +785,8 @@ public final class FuguBlocksPlugin extends JavaPlugin implements PluginMessageL
                 this::databaseOrNull, realEvidenceReader(config),
                 config.deploymentId(), config.controlEpoch(), System::currentTimeMillis,
                 config.initMode() == FuguBlocksConfig.InitMode.INIT_EMPTY
-                        ? config.sealedRestoreSetId().orElse(null) : null);
+                        ? config.sealedRestoreSetId().orElse(null) : null,
+                productionAnchorInventorySource(config, () -> confirmedInventory));
         this.anchorPublisher = publisher;
         CoreCurrencyConfigAdapter currencyAdapter = new CoreCurrencyConfigAdapter();
         BooleanSupplier rank1 = rank1Probe(config);

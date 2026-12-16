@@ -40,20 +40,31 @@ public final class MockBlockGenAiServer {
     private static final Pattern EDGE_PATTERN = Pattern.compile("Resolution edge:\\s*(16|32|64)");
     private static final int MAX_REQUEST_BYTES = 1024 * 1024;
 
+    /** Fixed fixture colour (default behaviour, unchanged): {@code 11250678} = {@code 0xABA1F6}. */
+    static final int FIXED_COLOR_RGB = 11250678;
+
     public enum Fault { NONE, ERROR_500, ERROR_429, MALFORMED, DELAY }
 
     private final HttpServer server;
     private final int requestedPort;
+    private final boolean distinctSequence;
     private volatile Fault fault = Fault.NONE;
     private volatile long delayMillis;
     private final AtomicLong requestCount = new AtomicLong();
     private final AtomicLong clientCancelCount = new AtomicLong();
+    /** Atomic 1-based sequence used only for {@code --distinct-sequence} colour assignment. */
+    private final AtomicLong distinctSequenceCounter = new AtomicLong();
 
     public MockBlockGenAiServer(int port) throws IOException {
         this(port, Fault.NONE, 0L);
     }
 
     public MockBlockGenAiServer(int port, Fault fault, long delayMillis) throws IOException {
+        this(port, fault, delayMillis, false);
+    }
+
+    public MockBlockGenAiServer(int port, Fault fault, long delayMillis, boolean distinctSequence)
+            throws IOException {
         if (port == REAL_AI_PORT || port == SHARED_GATEWAY_PORT) {
             throw new IllegalArgumentException(
                     "refusing shared port " + port + " (real AI 28895 / shared gateway 8787 are forbidden)");
@@ -62,6 +73,7 @@ public final class MockBlockGenAiServer {
             throw new IllegalArgumentException("port out of range: " + port);
         }
         this.requestedPort = port;
+        this.distinctSequence = distinctSequence;
         this.fault = fault == null ? Fault.NONE : fault;
         this.delayMillis = Math.max(0L, delayMillis);
         this.server = HttpServer.create(
@@ -91,6 +103,11 @@ public final class MockBlockGenAiServer {
 
     public int requestedPort() {
         return requestedPort;
+    }
+
+    /** Whether {@code --distinct-sequence} colour assignment is enabled. */
+    public boolean distinctSequence() {
+        return distinctSequence;
     }
 
     public void setFault(Fault fault, long delayMillis) {
@@ -172,7 +189,7 @@ public final class MockBlockGenAiServer {
                 case ERROR_500 -> respond(ex, 500, "{\"error\":\"mock_ai_error_500\"}");
                 case ERROR_429 -> respond(ex, 429, "{\"error\":\"mock_ai_error_429\"}");
                 case MALFORMED -> respond(ex, 200, "this-is-not-json");
-                default -> respond(ex, 200, chatCompletionJson(body));
+                default -> respond(ex, 200, chatCompletionJsonForRequest(body));
             }
         } catch (IOException clientGone) {
             // Client cancelled (timeout / worker cancel): count it, never retry.
@@ -241,6 +258,10 @@ public final class MockBlockGenAiServer {
      * prompt text itself is never stored or logged.
      */
     static String chatCompletionJson(String requestBody) {
+        return chatCompletionJson(requestBody, FIXED_COLOR_RGB);
+    }
+
+    static String chatCompletionJson(String requestBody, int colorRgb) {
         int edge = 16;
         if (requestBody != null) {
             Matcher m = EDGE_PATTERN.matcher(requestBody);
@@ -248,13 +269,33 @@ public final class MockBlockGenAiServer {
                 edge = Integer.parseInt(m.group(1));
             }
         }
-        String ast = deterministicAstJson(edge);
+        String ast = deterministicAstJson(edge, colorRgb);
         return "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":"
                 + jsonString(ast) + "}}]}";
     }
 
+    /**
+     * Per-request completion. Default (flag off) keeps the fixed {@code 11250678}
+     * colour for every request exactly as before. With {@code --distinct-sequence},
+     * the atomic counter assigns request sequence {@code N} (1-based) the colour
+     * {@code (11250678 + (N - 1)) &amp; 0xFFFFFF} (N=1: {@code 11250678}, N=2:
+     * {@code 11250679}, ...), so concurrent requests never share a sequence slot.
+     */
+    String chatCompletionJsonForRequest(String requestBody) {
+        if (!distinctSequence) {
+            return chatCompletionJson(requestBody);
+        }
+        long n = distinctSequenceCounter.incrementAndGet();
+        int colorRgb = (int) ((FIXED_COLOR_RGB + (n - 1L)) & 0xFFFFFFL);
+        return chatCompletionJson(requestBody, colorRgb);
+    }
+
     /** Fixed 6-face FILL fixture in strip order UP,DOWN,NORTH,SOUTH,EAST,WEST. */
     static String deterministicAstJson(int edge) {
+        return deterministicAstJson(edge, FIXED_COLOR_RGB);
+    }
+
+    static String deterministicAstJson(int edge, int colorRgb) {
         String res = switch (edge) {
             case 32 -> "R32";
             case 64 -> "R64";
@@ -269,7 +310,7 @@ public final class MockBlockGenAiServer {
             }
             // FILL requires only colorRgb (BlockTextureAst.validateOp).
             sb.append("{\"face\":\"").append(faces[i])
-                    .append("\",\"ops\":[{\"kind\":\"FILL\",\"colorRgb\":11250678}]}");
+                    .append("\",\"ops\":[{\"kind\":\"FILL\",\"colorRgb\":").append(colorRgb).append("}]}");
         }
         sb.append("]}");
         return sb.toString();
@@ -303,6 +344,7 @@ public final class MockBlockGenAiServer {
         int port = 0;
         long delay = 0L;
         Fault fault = Fault.NONE;
+        boolean distinctSequence = false;
         for (int i = 0; i < args.length; i++) {
             String a = args[i];
             if (a.equals("--port") && i + 1 < args.length) {
@@ -312,19 +354,27 @@ public final class MockBlockGenAiServer {
                 fault = Fault.DELAY;
             } else if (a.equals("--fault") && i + 1 < args.length) {
                 fault = Fault.valueOf(args[++i].trim().toUpperCase(Locale.ROOT));
+            } else if (a.equals("--distinct-sequence")) {
+                distinctSequence = true;
             } else if (a.equals("--help") || a.equals("-h")) {
-                System.out.println("usage: MockBlockGenAiServer [--port N] [--fault NONE|ERROR_500|ERROR_429|MALFORMED|DELAY] [--delay-ms N]");
+                System.out.println("usage: MockBlockGenAiServer [--port N] [--fault NONE|ERROR_500|ERROR_429|MALFORMED|DELAY] [--delay-ms N] [--distinct-sequence]");
                 System.out.println("binds 127.0.0.1 only; ports 28895 and 8787 are refused");
+                System.out.println("--distinct-sequence: request N (1-based) returns colour (11250678 + N - 1) & 0xFFFFFF instead of the fixed 11250678");
                 return;
             } else {
                 System.err.println("MOCK_AI_FAIL unknown arg: " + a);
                 System.exit(2);
             }
         }
-        MockBlockGenAiServer server = new MockBlockGenAiServer(port, fault, delay);
+        MockBlockGenAiServer server = new MockBlockGenAiServer(port, fault, delay, distinctSequence);
         server.start();
-        System.out.printf(Locale.ROOT, "MOCK_AI_LISTENING host=127.0.0.1 port=%d fault=%s%n",
-                server.boundPort(), fault.name());
+        if (distinctSequence) {
+            System.out.printf(Locale.ROOT, "MOCK_AI_LISTENING host=127.0.0.1 port=%d fault=%s distinctSequence=true%n",
+                    server.boundPort(), fault.name());
+        } else {
+            System.out.printf(Locale.ROOT, "MOCK_AI_LISTENING host=127.0.0.1 port=%d fault=%s%n",
+                    server.boundPort(), fault.name());
+        }
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             server.stop();
             System.out.printf(Locale.ROOT,
