@@ -69,4 +69,6 @@ include(
     "fugu-cooking",
     "fugu-map",
     "fugu-map-gateway",
+    "fugu-life-core",
+    "fugu-life",
 )

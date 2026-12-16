@@ -1,0 +1,26 @@
+name: FuguLife
+version: "${version}"
+main: dev.fugu.life.plugin.FuguLifePlugin
+api-version: "1.21"
+authors: [Fugu]
+description: Fugu Life Reborn sandbox isolated plugin (no live registration or world effects).
+depend: [FuguCore]
+
+commands:
+  life:
+    description: 生活職の状態確認（読取専用）
+    usage: /life
+    permission: fugulife.use
+  life1:
+    description: 生活職スロット1技の適格性確認（読取専用）
+    usage: /life1
+    permission: fugulife.use
+  life2:
+    description: 生活職スロット2技の適格性確認（読取専用）
+    usage: /life2
+    permission: fugulife.use
+
+permissions:
+  fugulife.use:
+    description: FuguLife の基本機能を使用
+    default: true
