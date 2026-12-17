@@ -2217,6 +2217,13 @@ function Test-TvWriterAttribution {
             totalJavaNodeObserved = [int]$observedCount
         })
 }
+function Test-TvJsonPropPresent {
+    param($Obj, [string]$Name)
+    if ($null -eq $Obj) { return $false }
+    if ($Obj -is [System.Collections.IDictionary]) { return $Obj.Contains($Name) }
+    if ($Obj.PSObject -and $Obj.PSObject.Properties) { return $null -ne $Obj.PSObject.Properties[$Name] }
+    return $false
+}
 function Get-TvScenarioResultErrors {
     param($ScenarioResult)
     $errors = New-Object System.Collections.ArrayList
@@ -2226,16 +2233,21 @@ function Get-TvScenarioResultErrors {
     }
     $passVal = Get-TvProp $ScenarioResult 'pass'
     $failuresRaw = Get-TvProp $ScenarioResult 'failures'
+    $failuresMissing = -not (Test-TvJsonPropPresent $ScenarioResult 'failures')
     $failuresList = @()
-    if ($null -ne $failuresRaw) { $failuresList = @($failuresRaw) }
-    if (-not (Test-TvTrue $passVal) -or $failuresList.Count -gt 0) {
+    if (-not $failuresMissing) { $failuresList = @($failuresRaw) }
+    if (-not (Test-TvTrue $passVal) -or $failuresMissing -or $failuresList.Count -gt 0) {
         [void]$errors.Add("scenario-result failed: pass=$passVal failures=[$($failuresList -join '; ')]")
     }
+    if ($failuresMissing) { [void]$errors.Add('scenario-result failures missing') }
     $cleanupObj = Get-TvProp $ScenarioResult 'cleanup'
     $unclosedRaw = Get-TvProp $cleanupObj 'unclosedSocketSessionIds'
+    $unclosedMissing = -not (Test-TvJsonPropPresent $cleanupObj 'unclosedSocketSessionIds')
     $unclosedList = @()
-    if ($null -ne $unclosedRaw) { $unclosedList = @($unclosedRaw) }
-    if ($unclosedList.Count -gt 0) {
+    if (-not $unclosedMissing) { $unclosedList = @($unclosedRaw) }
+    if ($unclosedMissing) {
+        [void]$errors.Add('scenario-result cleanup.unclosedSocketSessionIds missing')
+    } elseif ($unclosedList.Count -gt 0) {
         [void]$errors.Add("scenario-result cleanup.unclosedSocketSessionIds non-empty: [$($unclosedList -join ',')]")
     }
     return @($errors.ToArray())
@@ -3035,8 +3047,8 @@ function Start-TvNamedPipeServerJob {
             $token = ([BitConverter]::ToString($hash)).Replace('-', '').ToLowerInvariant()
         } finally { $hmac.Dispose() }
         $pipeName = 'fugu-tv-verify-' + ($runId -replace '[^A-Za-z0-9_-]', '_')
-        [System.IO.File]::WriteAllText($readyFilePath, 'ready')
         $server = [System.IO.Pipes.NamedPipeServerStream]::new($pipeName, [System.IO.Pipes.PipeDirection]::InOut, 2, [System.IO.Pipes.PipeTransmissionMode]::Byte, [System.IO.Pipes.PipeOptions]::None)
+        [System.IO.File]::WriteAllText($readyFilePath, 'ready')
         while ($true) {
             # Prime the NEXT pipe instance before serving the current one. The
             # Java token readers never retry a busy/missing pipe instance, and
@@ -3263,7 +3275,7 @@ function Invoke-TvLaunch {
         # originals capture (after baseline establishment, before this launch mutates targets)
         $originalsBackup = Join-Path $stageRoot ('.originals\' + $RunCtx.outerRunId + '\' + [string]$Def.id)
         $targetRels = New-Object System.Collections.ArrayList
-        foreach ($r in @('server.properties', 'ops.json', 'eula.txt', 'controller\desired-state.json', 'plugins\FuguCore\config.yml', 'plugins\FuguTv\config.yml', $intentRel)) { [void]$targetRels.Add($r) }
+        foreach ($r in @('server.properties', 'ops.json', 'eula.txt', 'config\paper-global.yml', 'controller\desired-state.json', 'plugins\FuguCore\config.yml', 'plugins\FuguTv\config.yml', $intentRel)) { [void]$targetRels.Add($r) }
         if ($isRestart) { [void]$targetRels.Add('.verify-launch-intent-main.json') }
         foreach ($je in @($runtimeEntries.ToArray())) {
             $jarName = [System.IO.Path]::GetFileName(([string](Get-TvProp $je 'path')))
@@ -3469,6 +3481,7 @@ function Invoke-TvLaunch {
             }
             Write-TvJsonAtomic (Join-Path $evidenceDirAbs 'pipe-server-state.json') $pipeStateEvidence
             if (-not $pipeStateEvidence.pipeReadyExists) { [void]$errors.Add("named pipe server not ready within 30s (jobState=$pipeJobStateNow)") }
+            elseif ($pipeJobStateNow -in @('Failed', 'Completed', 'Stopped')) { [void]$errors.Add("named pipe server job abnormal state=$pipeJobStateNow") }
         }
         $expectedBootId = [string]$bootCheck.expectedBootInstanceId
         $sockCheck1 = Test-TvSocketObservation $obs1 25578 $paperPid $RunCtx.javaExe $stageRealForIntent
@@ -3573,7 +3586,8 @@ function Invoke-TvLaunch {
 
         # Node scenario-result + socket continuity evidence (when reported)
         $scenarioResults = @(Get-ChildItem -LiteralPath $evidenceDirAbs -File -Filter ('scenario-result-' + $label + '-*.json') -ErrorAction SilentlyContinue)
-        if ($scenarioResults.Count -eq 0) { [void]$errors.Add('scenario-result file missing from Node') }
+        if ($scenarioResults.Count -ne 1) { [void]$errors.Add("scenario-result file count=$($scenarioResults.Count) expected=1 (label=$label)") }
+        elseif ($scenarioResults[0].Name -cne ('scenario-result-' + $label + '-' + $launchNonce + '.json')) { [void]$errors.Add("scenario-result file name mismatch: got=$($scenarioResults[0].Name) expected=scenario-result-$label-$launchNonce.json") }
         else {
             try {
                 $sr = Read-TvJsonFile $scenarioResults[0].FullName
@@ -3853,7 +3867,7 @@ function Invoke-TvLaunch {
             } catch { [void]$errors.Add("originals restore exception: $($_.Exception.Message)") }
         }
     } finally {
-        Stop-TvNamedPipeServerJob $pipeJob
+        try { Stop-TvNamedPipeServerJob $pipeJob } catch { [void]$errors.Add("named pipe server stop failed: $($_.Exception.Message)") }
         foreach ($ename in @($savedEnv.Keys)) { try { [System.Environment]::SetEnvironmentVariable($ename, $savedEnv[$ename]) } catch { } }
         $pidFileCleanup = Join-Path $stageRoot '.fugu-tv-paper-pid.txt'
         if (Test-Path -LiteralPath $pidFileCleanup) { Remove-Item -LiteralPath $pidFileCleanup -Force -ErrorAction SilentlyContinue }
@@ -3868,7 +3882,7 @@ function Invoke-TvLaunch {
         if (-not $stageLockReleasedHere -and $null -ne $stageLockEntry -and ($stageLockOwnedHere -or $RunCtx.stageLocks.ContainsKey([string]$Def.stage))) {
             $keepForRestart = ($RunCtx.keepStageLocks -contains [string]$Def.stage) -and ($Def.id -eq 'verify-run1-main' -or $Def.id -eq 'verify-run1-restart-check')
             if (-not $keepForRestart) {
-                Exit-TvFileLock $stageLockEntry.stream
+                try { Exit-TvFileLock $stageLockEntry.stream } catch { [void]$errors.Add("stage lock release failed: $($_.Exception.Message)") }
                 $stageLockReleasedHere = $true
                 if ($RunCtx.stageLocks.ContainsKey([string]$Def.stage)) { $RunCtx.stageLocks.Remove([string]$Def.stage) }
             }
@@ -6691,18 +6705,41 @@ function Invoke-SelfTest {
         $unclosedErrsSt = @(Get-TvScenarioResultErrors $unclosedResultSt)
         if ($unclosedErrsSt.Count -eq 0 -or ($unclosedErrsSt -join ' ') -notmatch 'unclosedSocketSessionIds') { throw "unclosedSocketSessionIds not detected: $($unclosedErrsSt -join '; ')" }
         if (@(Get-TvScenarioResultErrors $null).Count -eq 0) { throw 'null scenario-result accepted' }
+        $missingFailuresSt = [pscustomobject]@{ pass = $true; cleanup = [pscustomobject]@{ unclosedSocketSessionIds = @() } }
+        $mfErrsSt = @(Get-TvScenarioResultErrors $missingFailuresSt)
+        if ($mfErrsSt.Count -eq 0 -or ($mfErrsSt -join ' ') -notmatch 'failures missing') { throw "missing failures field not detected: $($mfErrsSt -join '; ')" }
+        $missingCleanupSt = [pscustomobject]@{ pass = $true; failures = @() }
+        $mcErrsSt = @(Get-TvScenarioResultErrors $missingCleanupSt)
+        if ($mcErrsSt.Count -eq 0 -or ($mcErrsSt -join ' ') -notmatch 'unclosedSocketSessionIds missing') { throw "missing cleanup not detected: $($mcErrsSt -join '; ')" }
+        $missingUnclosedSt = [pscustomobject]@{ pass = $true; failures = @(); cleanup = [pscustomobject]@{ notes = @() } }
+        $muErrsSt = @(Get-TvScenarioResultErrors $missingUnclosedSt)
+        if ($muErrsSt.Count -eq 0 -or ($muErrsSt -join ' ') -notmatch 'unclosedSocketSessionIds missing') { throw "missing unclosedSocketSessionIds field not detected: $($muErrsSt -join '; ')" }
         $preNodeTextSt = Get-PreSelfTestText
         if ($preNodeTextSt.IndexOf('$null = $nodeProc.Handle', [System.StringComparison]::Ordinal) -lt 0) { throw 'node ExitCode Handle acquisition not wired' }
         if ($preNodeTextSt.IndexOf('$nodeProc.ExitCode', [System.StringComparison]::Ordinal) -lt 0) { throw 'node ExitCode read not wired' }
         if ($preNodeTextSt.IndexOf('Get-TvScenarioResultErrors $sr', [System.StringComparison]::Ordinal) -lt 0) { throw 'scenario-result verdict call not wired' }
-        'pass=false / failures / unclosed / null all detected; valid result accepted; Handle+ExitCode wiring verified'
+        if ($preNodeTextSt.IndexOf('expected=1 (label=', [System.StringComparison]::Ordinal) -lt 0) { throw 'scenario-result exactly-one selection not wired' }
+        if ($preNodeTextSt.IndexOf('scenario-result file name mismatch', [System.StringComparison]::Ordinal) -lt 0) { throw 'scenario-result launchNonce name check not wired' }
+        if ($preNodeTextSt.IndexOf('scenario-result failures missing', [System.StringComparison]::Ordinal) -lt 0) { throw 'missing-failures fail-closed not wired' }
+        if ($preNodeTextSt.IndexOf('unclosedSocketSessionIds missing', [System.StringComparison]::Ordinal) -lt 0) { throw 'missing-unclosed fail-closed not wired' }
+        'pass=false / failures / unclosed / null / missing fields all detected; exact-one+nonce selection wired; Handle+ExitCode wiring verified'
     }
     Step 'pipe server readiness: bounded wait + evidence wired before first verify gate use' {
         $prePipeTextSt = Get-PreSelfTestText
         if ($prePipeTextSt.IndexOf('pipe-server-state.json', [System.StringComparison]::Ordinal) -lt 0) { throw 'pipe server state evidence not wired' }
         if ($prePipeTextSt.IndexOf('named pipe server not ready within 30s', [System.StringComparison]::Ordinal) -lt 0) { throw 'pipe readiness bounded wait not wired' }
         if ($prePipeTextSt.IndexOf('.fugu-tv-pipe-ready.txt', $prePipeTextSt.IndexOf('boot-identity check failed', [System.StringComparison]::Ordinal), [System.StringComparison]::Ordinal) -lt 0) { throw 'pipe readiness wait is not after boot-identity check' }
-        'bounded 30s pipe-ready wait + pipe-server-state.json evidence wired after boot-identity'
+        if ($prePipeTextSt.IndexOf('named pipe server job abnormal state=', [System.StringComparison]::Ordinal) -lt 0) { throw 'pipe job abnormal-state error not wired' }
+        if ($prePipeTextSt.IndexOf('named pipe server stop failed:', [System.StringComparison]::Ordinal) -lt 0) { throw 'finally pipe-stop protection not wired' }
+        if ($prePipeTextSt.IndexOf('stage lock release failed:', [System.StringComparison]::Ordinal) -lt 0) { throw 'finally stage-lock release protection not wired' }
+        $pipeFnIdxSt = $prePipeTextSt.IndexOf('function Start-TvNamedPipeServerJob', [System.StringComparison]::Ordinal)
+        $pipeFnEndSt = $prePipeTextSt.IndexOf('function Get-TvSelfChildPids', $pipeFnIdxSt, [System.StringComparison]::Ordinal)
+        if ($pipeFnIdxSt -lt 0 -or $pipeFnEndSt -lt 0) { throw 'pipe server job function segment missing' }
+        $pipeFnTextSt = $prePipeTextSt.Substring($pipeFnIdxSt, $pipeFnEndSt - $pipeFnIdxSt)
+        $readyWriteIdxSt = $pipeFnTextSt.IndexOf('[System.IO.File]::WriteAllText($readyFilePath', [System.StringComparison]::Ordinal)
+        $serverCreateIdxSt = $pipeFnTextSt.IndexOf('NamedPipeServerStream', [System.StringComparison]::Ordinal)
+        if ($readyWriteIdxSt -lt 0 -or $serverCreateIdxSt -lt 0 -or $readyWriteIdxSt -lt $serverCreateIdxSt) { throw 'pipe ready write is not after first server instance creation' }
+        'bounded 30s pipe-ready wait + abnormal-state error + ready-after-create order + finally protections + pipe-server-state.json evidence wired after boot-identity'
     }
     Step 'stage spam limiter: ephemeral paper-global thresholds raised for bot bursts (source wiring)' {
         $preSpamTextSt = Get-PreSelfTestText
@@ -6711,7 +6748,11 @@ function Invoke-SelfTest {
         if ($preSpamTextSt.IndexOf('spam-limiter.recipe-spam-limit', [System.StringComparison]::Ordinal) -lt 0) { throw 'recipe spam limit raise not wired' }
         $spamYamlSt = Set-TvYamlScalar '' 'spam-limiter.incoming-packet-threshold' '1500'
         if ($spamYamlSt -notmatch 'spam-limiter:' -or $spamYamlSt -notmatch 'incoming-packet-threshold: 1500') { throw "spam yaml flattening wrong: $spamYamlSt" }
-        'ephemeral stage spam thresholds wired; yaml parent creation verified'
+        $targetRelsIdxSt = $preSpamTextSt.IndexOf('$targetRels = New-Object', [System.StringComparison]::Ordinal)
+        if ($targetRelsIdxSt -lt 0) { throw 'originals target list missing' }
+        $targetRelsWindowSt = $preSpamTextSt.Substring($targetRelsIdxSt, [Math]::Min(600, $preSpamTextSt.Length - $targetRelsIdxSt))
+        if ($targetRelsWindowSt.IndexOf('config\paper-global.yml', [System.StringComparison]::Ordinal) -lt 0) { throw 'paper-global.yml not in originals target list' }
+        'ephemeral stage spam thresholds wired; paper-global.yml in originals targets; yaml parent creation verified'
     }
 
     Wait-TvSelfChildrenZero 15
