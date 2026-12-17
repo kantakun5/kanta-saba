@@ -17,6 +17,12 @@
 
 ## 1. いまの到達点（2026-12-17 結論）
 
+- **Fugu Life Wave 3 専用 Companion UI・生活モード HUD・FLV1 3D 補助描画・サーバー配線（`B-245c` CLOSED PASS・`main` 統合 `e1bd0538`）**:
+  - `fugu-companion-client` / `fugu-companion-fabric` / `fugu-command-hub` / `fugu-life`（`fugu-life-core` は既存同梱・仕様不変）へ、石造り 2 ペイン 5 タブ `FuguLifeScreen`（442×256・`← メニュー`・王冠メイン職切替・直通コマンド・同意バー）、生活モード専用 `LifeHudOverlay`（`HUDPart.LIFE_HUD` 11 パート目・既定 `0.85/0.92/0.01/0.99`・既存 10 パート設定保持移行・受信失効時旧チップ復帰）、`FLV1` 3D 補助描画、`FuguLifePlugin` 実登録・`FLF1`/`FLH1`/`FLV1`/`FLK1` 配線・検証 fixture・同意検証アダプタ、`/menu` `life`（economy）・`/kasegi` 生活職案内を実装。実経済・実支給・有料切替・実スキル効果・Wave 2 SPI/Jobs/RPG/保護は OFF 固定（`featureFlagsMask=0x00000000`）。
+  - 独立 Visual QA 初回指摘（受益者側同意バーの承認後残留・peer 低解像度・生活 HUD のホットバー重なり）を是正。同意バーは `ACTION_RESULT` 照合でローカル解決、`LIFE_HUD` は確定既定値を維持して内部ベース幅 200 へ適正化、peer は通常解像度化、`/life vfx` 撮影前にチャット消去。
+  - 検証: 5 モジュール単体 **1,457 テスト全 PASS**（client 689 / fabric 352 / hub 71 / life 221 / life-core 124）・`:fugu-life:verifyLifeArtifacts` PASS・独立パトロール 8 班（実装後 4＋QA 修正後 4、異種混成）全 `P0=0/P1=0`・`slot-3` 実クライアント OpenGL `-RequireCompanion` **2 回連続 PASS**（各 12 枚・`fuguErrors=0`・`companionGateVerified=true`）・2-Bot ライブテスト **2 回連続 PASS**（5 ステップ・`fuguOrViaErrorCount=0`）・独立 Visual QA 初回 FAIL（P1=3）是正後 **PASS（`P0=0/P1=0/P2=6`）**・`slot-3` 完全復元（2,256 ファイル差分 0）・利用権解放済み。
+  - 本番 `26.2 - コピー` 未配備、ユーザー実クライアント手触り確認待ち（[計画](batches/B-245c-LIFE-UI-HUD-WAVE3.md) / [検証](audits/2026-12-17-B-245c-p1-11-verification-evidence.md) / [Visual QA](audits/2026-12-17-B-245c-visual-qa.md) / [P2-02](audits/2026-12-16-B-245c-p2-02-ownership-contract.md) / [P1-11](audits/2026-12-16-B-245c-p1-11-verification-env-approval-request.md)）。
+
 - **Fugu Fishing 56 種化＆料理×釣り魚カタログ単一ソース同期（`B-250` `ea03ef50` ＋ `B-252` `d56dd032` 全 CLOSED PASS）**:
   - `B-250`: 友達作 16×16 テクスチャ 30 種を既存 9 種差替＋新魚種 21 種追加＝全 56 種（Common 18 / Uncommon 15 / Rare 11 / Epic 9 / Legendary 3）、4 改名（しょう油差し / うお(笑) / カジキ / Q:お前を消す方法）、図鑑マイルストーン 10/20/30/35/45/56（45:40,000C / 56:60,000C＋称号「海神の釣り師」）、カスタム `item_model` を釣果・水槽・魚拓・Chest GUI・Companion `/fish` UI へ反映。`FuguUnifiedPack.zip` に `fugu_fishing` 90 ファイル統合。
   - `B-252`: 新設純 Java `fugu-fishing-core` に 56 種共有属性（id/名前/レア度/生息地タグ）を単一ソース化し、`fugu-cooking` の `FishBonusLogic` を旧 35 種ハードコードから共有カタログ構築へ移行。新 21 種の料理釣獲クレジット「新鮮な魚」フォールバック・END/NETHER 補助バフ欠落を解消し、`DishCatalog` の死んだ好み魚 `katsuo` を `suzuki` に修正、同期テスト追加。
