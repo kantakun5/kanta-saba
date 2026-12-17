@@ -2513,6 +2513,7 @@ function attachWire(ctx, handle) {
         record.ok = true;
         updateHandleFromFrame(handle, decoded);
         ctx.wireDecodes.push({
+          username: handle.username,
           magic: decoded.magic,
           channel,
           atEpochMs: record.atEpochMs,
@@ -2526,7 +2527,7 @@ function attachWire(ctx, handle) {
       } catch (err) {
         record.error = String(err?.message ?? err);
         handle.wireError = record.error;
-        ctx.wireDecodes.push({ magic, channel, atEpochMs: record.atEpochMs, rawLength: buffer.length, ok: false, error: record.error });
+        ctx.wireDecodes.push({ username: handle.username, magic, channel, atEpochMs: record.atEpochMs, rawLength: buffer.length, ok: false, error: record.error });
         noteFailure(ctx, `wire decode failed on ${channel} (${magic}): ${record.error}`);
       }
       handle.frames.push(record);
@@ -2544,7 +2545,7 @@ async function waitForFrame(ctx, handle, predicate, { timeoutMs = 15_000, label 
     await sleep(50);
   }
   const recent = handle.frames.slice(-8).map((f) => `${f.magic ?? "?"}:${f.ok ? "ok" : f.error}`).join(", ");
-  throw new Error(`timeout waiting for ${label}; recent=[${recent || "none"}]`);
+  throw new Error(`timeout waiting for ${label} (bot=${handle.username}); recent=[${recent || "none"}]`);
 }
 
 function sendTvAction(handle, payload) {
