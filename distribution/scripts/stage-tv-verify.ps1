@@ -3882,13 +3882,17 @@ function Invoke-TvRunAll {
                     $restartShaPairErrors = @(Test-TvRestartSnapshotShaPair $script:TvT0Json $t1Info.json ([string]$ctx['t0Sha256']))
                     if ($restartShaPairErrors.Count -gt 0) { throw "restart-check T0/T1 tv.db SHA validation failed BEFORE Paper spawn: $($restartShaPairErrors -join '; ')" }
                     if ($script:TvT0Json -and $script:TvT1Json -cne $script:TvT0Json) { throw 'restart-check T0!=T1 protected snapshot mismatch' }
-                }.GetNewClosure()
+                }
+                # NOTE: do NOT closure-bind these hooks. A closure
+                # scriptblock runs in a fresh session state where script-scope
+                # functions (Get-TvWriterProcesses etc.) are not visible, which
+                # fails restart-check with CommandNotFoundException.
                 $duringHook = {
                     param($stageRootPath, $ctx)
                     $t2Info = Write-TvProtectedSnapshotFile $stageRootPath 'T2' (Join-Path $stageRootPath 'evidence\restart-check')
                     $script:TvT2Json = [string]$t2Info.json
                     $ctx['t2Sha256'] = [string]$t2Info.sha256
-                }.GetNewClosure()
+                }
             }
             if ($IsolationMode -eq 'A') {
                 try {
@@ -5954,6 +5958,12 @@ function Invoke-SelfTest {
         $setIdx = $hookSeg.IndexOf('client.setSocket(sock);', [System.StringComparison]::Ordinal)
         if ($monitorIdx -lt 0 -or $setIdx -le $monitorIdx) { throw 'setSocket is not synchronous in hook after monitor attach (inside sock connect handler it is too late: handshake never sent)' }
         'setSocket exactly once, synchronous in connect hook after monitor attach'
+    }
+    Step 'restart-check hooks: no GetNewClosure (script functions must stay callable in hooks)' {
+        $hookText = Get-PreSelfTestText
+        $closureCount = ([regex]::Matches($hookText, [regex]::Escape('GetNewClosure()'))).Count
+        if ($closureCount -ne 0) { throw "GetNewClosure() found $closureCount time(s) in run path: closure session state hides script-scope functions from hooks" }
+        '0 GetNewClosure in run path; hooks resolve script functions'
     }
     Step 'planned reconnect regate (pure function): regated passes; not-regated / after-unexpected / before-prev-close rejected' {
         $mkSessPure = {
