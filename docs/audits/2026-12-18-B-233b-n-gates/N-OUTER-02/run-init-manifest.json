@@ -1,0 +1,38 @@
+{
+    "schema":  "b233b-layer2-run-init-manifest/v1",
+    "profile":  "N-OUTER",
+    "runExecutionId":  "runexec-run-20261218-n-outer02-final",
+    "sealedRestoreSetId":  "sealed-8ef40dd34703eb74d42a2910f7834f03",
+    "configProfileId":  "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+    "initMode":  "EXISTING_HISTORY",
+    "workDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-outer02-final\\N-OUTER",
+    "ports":  {
+                  "paperGame":  36931,
+                  "worker":  36932,
+                  "gateway":  36933,
+                  "mockAi":  36934,
+                  "harnessBridge":  36935
+              },
+    "injectedFault":  {
+                          "caseId":  "N-OUTER-02",
+                          "kind":  "SINGLE_FAULT",
+                          "faults":  [
+                                         {
+                                             "kind":  "PLUGIN_JAR_DELETED",
+                                             "path":  "plugins/VaultUnlocked-2.20.2.jar",
+                                             "detail":  "plugins Vault jar deleted (artifacts layer1 copy retained)"
+                                         }
+                                     ],
+                          "sourceProfile":  "BASELINE-EXISTING-ANCHOR",
+                          "expectedGateCode":  "GATE_OUTER_VAULT_MISSING",
+                          "expectedPriorPassedGates":  [
+                                                           "O1",
+                                                           "O2"
+                                                       ],
+                          "lowLevelCode":  null,
+                          "step":  null
+                      },
+    "injectedFaultKind":  null,
+    "expectedGateCode":  "GATE_OUTER_VAULT_MISSING",
+    "outerGatesBypassed":  false
+}

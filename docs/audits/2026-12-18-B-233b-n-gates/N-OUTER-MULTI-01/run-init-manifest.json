@@ -1,0 +1,47 @@
+{
+    "schema":  "b233b-layer2-run-init-manifest/v1",
+    "profile":  "N-OUTER-MULTI-01",
+    "runExecutionId":  "runexec-run-20261218-n-outermulti01-final",
+    "sealedRestoreSetId":  "sealed-8ef40dd34703eb74d42a2910f7834f03",
+    "configProfileId":  "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+    "initMode":  "EXISTING_HISTORY",
+    "workDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-outermulti01-final\\N-OUTER-MULTI-01",
+    "ports":  {
+                  "paperGame":  37224,
+                  "worker":  37225,
+                  "gateway":  37226,
+                  "mockAi":  37227,
+                  "harnessBridge":  37228
+              },
+    "injectedFault":  {
+                          "caseId":  "N-OUTER-MULTI-01",
+                          "kind":  "MULTI_FAULT_REPORT_TEST",
+                          "faults":  [
+                                         {
+                                             "kind":  "DRAFT_DIR_DELETED",
+                                             "path":  "blocks-root/draft/draft-b2-seed-create-1",
+                                             "detail":  "draft directory deleted (expired draft sweep required)"
+                                         },
+                                         {
+                                             "kind":  "GATEWAY_PNG_ADDED",
+                                             "path":  "blocks-root/world/0000000000000000000000000000000000000000000000000000000000000000.png",
+                                             "detail":  "zero-hex filename png with nonmatching content added"
+                                         }
+                                     ],
+                          "sourceProfile":  "SEEDED-STORED-DRAFT-SNAPSHOT",
+                          "expectedGateCode":  "GATE_OUTER_EXTERNAL_MISMATCH",
+                          "expectedPriorPassedGates":  [
+                                                           "O1",
+                                                           "O2",
+                                                           "O3",
+                                                           "O4",
+                                                           "O5",
+                                                           "O6a"
+                                                       ],
+                          "lowLevelCode":  "HALT-PREMATURE-EXTERNAL-ADVANCE",
+                          "step":  "Step4b"
+                      },
+    "injectedFaultKind":  "MULTI_FAULT_REPORT_TEST",
+    "expectedGateCode":  "GATE_OUTER_EXTERNAL_MISMATCH",
+    "outerGatesBypassed":  false
+}

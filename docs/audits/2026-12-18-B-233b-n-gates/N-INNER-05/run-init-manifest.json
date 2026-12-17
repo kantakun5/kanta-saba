@@ -1,0 +1,40 @@
+{
+    "schema":  "b233b-layer2-run-init-manifest/v1",
+    "profile":  "N-INNER",
+    "runExecutionId":  "runexec-run-20261218-n-inner05-final",
+    "sealedRestoreSetId":  "sealed-8ef40dd34703eb74d42a2910f7834f03",
+    "configProfileId":  "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+    "initMode":  "EXISTING_HISTORY",
+    "workDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-inner05-final\\N-INNER",
+    "ports":  {
+                  "paperGame":  31917,
+                  "worker":  31918,
+                  "gateway":  31919,
+                  "mockAi":  31920,
+                  "harnessBridge":  31921
+              },
+    "injectedFault":  {
+                          "caseId":  "N-INNER-05",
+                          "kind":  "SEALED_SOURCE_STATE",
+                          "faults":  [
+                                         {
+                                             "kind":  "SEALED_SOURCE_STATE",
+                                             "path":  "blocks-db/blocks.db",
+                                             "detail":  "no additional fault; B3 residual boundary sealed state"
+                                         }
+                                     ],
+                          "sourceProfile":  "SEEDED-RESIDUAL-BOUNDARY-SNAPSHOT",
+                          "expectedGateCode":  "GATE_INNER_HALT_RESIDUAL",
+                          "expectedPriorPassedGates":  [
+                                                           1,
+                                                           2,
+                                                           3,
+                                                           4
+                                                       ],
+                          "lowLevelCode":  "HALT-RESIDUAL-UNFINISHED",
+                          "step":  "Step3"
+                      },
+    "injectedFaultKind":  null,
+    "expectedGateCode":  "GATE_INNER_HALT_RESIDUAL",
+    "outerGatesBypassed":  true
+}

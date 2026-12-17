@@ -1,0 +1,88 @@
+{
+    "schema":  "b233b-layer1-base-manifest/v1",
+    "configProfileId":  "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+    "artifacts":  [
+                      {
+                          "name":  "paper",
+                          "sha256":  "3ab7536642d04c504a06fe43174b8a94f8c5f25d5847d4672212413f6e54b906",
+                          "path":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-outer04b-final\\N-OUTER\\paper.jar"
+                      },
+                      {
+                          "name":  "fuguCore",
+                          "sha256":  "5a991609f41e83ad94d40c88fd27f04dbfada3ececd779fdcbc7f2a131ee702c",
+                          "path":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-outer04b-final\\N-OUTER\\plugins\\FuguCore-0.1.0-S3.jar"
+                      },
+                      {
+                          "name":  "fuguBlocks",
+                          "sha256":  "622a9d572701f155ed537f4a74f512c42c29bc8d71464e8f4483665ea4c1d9b6",
+                          "path":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-outer04b-final\\N-OUTER\\artifacts\\FuguBlocks-0.1.0-BLOCKS.jar"
+                      },
+                      {
+                          "name":  "vaultUnlocked",
+                          "sha256":  "bd9e7a31f1b2d31a591497174887eea7ae7e632c6b179da13e4f0ad732de2df7",
+                          "path":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-outer04b-final\\N-OUTER\\artifacts\\VaultUnlocked-2.20.2.jar"
+                      },
+                      {
+                          "name":  "blockgenWorker",
+                          "sha256":  "dd3317d30247aa53245159e07e73d78b81f6420f84afb9dc63a1ab69a8f5ca3f",
+                          "path":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-outer04b-final\\N-OUTER\\artifacts\\FuguBlockGenWorker-0.1.0-S9.jar"
+                      },
+                      {
+                          "name":  "mediaGateway",
+                          "sha256":  "d7d986063cfed0cd28972c3a74c6ab4668fcd846cd92063c3ba792943e5c2053",
+                          "path":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-outer04b-final\\N-OUTER\\artifacts\\FuguMediaGateway-0.1.0-S9.jar"
+                      },
+                      {
+                          "name":  "mockAi",
+                          "sha256":  "7b2d8ee3e3d829db9b292026f352fe4dab71326523ba0ede99ae1607a580ac0d",
+                          "path":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-outer04b-final\\N-OUTER\\artifacts\\FuguBlocks-test-harness.jar"
+                      },
+                      {
+                          "name":  "preflightProbe",
+                          "sha256":  "caea53d8f97c64db599990c7a9522fc49f9fa539a18fb6ad0ccce1207004f5c5",
+                          "path":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-outer04b-final\\N-OUTER\\artifacts\\FuguBlocks-preflight-probe.jar"
+                      },
+                      {
+                          "name":  "coreConfigTemplate",
+                          "sha256":  "2d9eda35923ea893f07fa32019819d22b30ab7b9199e5b4798ab671f66bbb661",
+                          "path":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-outer04b-final\\N-OUTER\\templates\\FuguCore-config.yml"
+                      },
+                      {
+                          "name":  "fuguBlocksConfigTemplate",
+                          "sha256":  "21b80540edb0b7210bf673327e67a62cfc2b12e95020d24751bf9426d1df5f75",
+                          "path":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-outer04b-final\\N-OUTER\\templates\\FuguBlocks-config.yml"
+                      },
+                      {
+                          "name":  "serverPropertiesTemplate",
+                          "sha256":  "8be1eda0677e911510c68729e6493912e8f839318ec3bc0f89a48f0d30c46d57",
+                          "path":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-outer04b-final\\N-OUTER\\templates\\server.properties"
+                      },
+                      {
+                          "name":  "paperGlobalConfigTemplate",
+                          "sha256":  "62589bf0b9f6ece81056cda190c1d3fdad411c47d73284670675d94dd4fe674a",
+                          "path":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-outer04b-final\\N-OUTER\\templates\\paper-global.yml"
+                      },
+                      {
+                          "name":  "vaultConfigTemplate",
+                          "sha256":  "426a4bc680a8cf4a1cc868c12543035545c8628e336e2f363b53fac50c6416fe",
+                          "path":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-outer04b-final\\N-OUTER\\templates\\Vault-config.yml"
+                      },
+                      {
+                          "name":  "bStatsConfigTemplate",
+                          "sha256":  "67b6bd0eba14ef1b9444040925bbf9a22a68d382eb66825ab4c7632531930f0d",
+                          "path":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-outer04b-final\\N-OUTER\\templates\\bStats-config.yml"
+                      },
+                      {
+                          "name":  "fastStatsConfigTemplate",
+                          "sha256":  "5c14655ef9ca574f277fa46ec5c9e22e759c5fa023592564eaaa17e9cc0d56f3",
+                          "path":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-outer04b-final\\N-OUTER\\templates\\faststats-config.properties"
+                      },
+                      {
+                          "name":  "paperRuntimeManifest",
+                          "sha256":  "7c16ee313a56544b8eb524bb5a962ff470ffeafc25a1fe7cdfdee42b5bedceac",
+                          "path":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-outer04b-final\\N-OUTER\\artifacts\\paper-runtime-manifest.json"
+                      }
+                  ],
+    "unifiedResourcePackEnabled":  false,
+    "notes":  "layer1 immutable; desired-state.json and upstream-drain-attestation.json are layer2 runtime state and never enter configProfileId"
+}

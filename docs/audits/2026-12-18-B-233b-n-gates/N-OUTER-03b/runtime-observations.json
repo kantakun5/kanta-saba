@@ -1,0 +1,93 @@
+{
+    "schema":  "b233b-baseline-runtime-observations/v1",
+    "profile":  "N-OUTER",
+    "caseId":  "N-OUTER-03b",
+    "runId":  "run-20261218-n-outer03b-final",
+    "runExecutionId":  "runexec-run-20261218-n-outer03b-final",
+    "configProfileId":  "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+    "sealedRestoreSetId":  "sealed-8ef40dd34703eb74d42a2910f7834f03",
+    "sourceSealedManifestPath":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261216-b3-01\\SEEDED-RESIDUAL-BOUNDARY-SNAPSHOT\\seeded-baseline-b3-manifest.json",
+    "sourceSealedImageDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261216-b3-01\\SEEDED-RESIDUAL-BOUNDARY-SNAPSHOT\\seeded-baseline-b3",
+    "residualSourceManifestPath":  null,
+    "residualSourceImageDir":  null,
+    "workDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-outer03b-final\\N-OUTER",
+    "serverDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-outer03b-final\\N-OUTER",
+    "workerWorkDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-outer03b-final\\aux\\worker-work",
+    "paperLaunched":  false,
+    "paperPid":  null,
+    "workerPid":  null,
+    "gatewayPid":  null,
+    "mockAiPid":  null,
+    "ports":  {
+                  "paperGame":  35920,
+                  "worker":  35921,
+                  "gateway":  35922,
+                  "mockAi":  35923,
+                  "harnessBridge":  35924
+              },
+    "paperListeningPorts":  [
+
+                            ],
+    "workerListeningPorts":  [
+
+                             ],
+    "gatewayListeningPorts":  [
+
+                              ],
+    "mockAiListeningPorts":  [
+
+                             ],
+    "nonLoopbackListeners":  [
+
+                             ],
+    "forbiddenPortListeners":  [
+
+                               ],
+    "unexpectedListeners":  [
+
+                            ],
+    "resourcePackListening":  false,
+    "unifiedResourcePackConfigEnabled":  false,
+    "externalEgressConnections":  0,
+    "externalEgressDetails":  [
+
+                              ],
+    "authlibLoopbackPinned":  true,
+    "authlibHostsPinned":  "http://127.0.0.1:1",
+    "sharedGateway8787Accesses":  0,
+    "realAi28895Accesses":  0,
+    "ownedProcessLogs":  [
+
+                         ],
+    "coreConfigPath":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-outer03b-final\\N-OUTER\\plugins\\FuguCore\\config.yml",
+    "probeReportPath":  null,
+    "wireProbeReportPath":  null,
+    "wireProbeLogPath":  null,
+    "seedReportPath":  null,
+    "seededDraftId":  null,
+    "fuguBlocksConfigPath":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-outer03b-final\\N-OUTER\\plugins\\FuguBlocks\\config.yml",
+    "fuguBlocksConfigSha256":  "fe846b8361d56e3c07f6e5c1481ebb436d2f474962dbfaa2ca9b6f36118d765a",
+    "serverPropertiesSha256":  "dcf848e1d94007a25c867924fda303e760bec689b93e5e2cf128f157547e982d",
+    "blocksInspectionCopyPath":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-outer03b-final\\N-OUTER\\inspection\\blocks-inspection-copy.db",
+    "blocksInspectionCopySha256":  "cc2e27fb337ddb09c026b13f85c17fb0cee98793b274f8ec2fc4eb6e10cd5ae9",
+    "supervisorExitCode":  1,
+    "expectedGateCode":  "GATE_OUTER_HALT_RESIDUAL",
+    "paperLaunchMode":  "none",
+    "paperMainClass":  null,
+    "additionalLaunchClasspath":  null,
+    "paperStartedAtUtc":  null,
+    "paperEndedAtUtc":  null,
+    "workerStartedAtUtc":  null,
+    "workerEndedAtUtc":  null,
+    "gatewayStartedAtUtc":  null,
+    "gatewayEndedAtUtc":  null,
+    "mockAiStartedAtUtc":  null,
+    "mockAiEndedAtUtc":  null,
+    "processes":  [
+
+                  ],
+    "allOwnedProcessesStopped":  true,
+    "portsFreed":  true,
+    "paperCleanStop":  null,
+    "stoppedAtUtc":  "2026-12-17T16:13:04.939Z"
+}

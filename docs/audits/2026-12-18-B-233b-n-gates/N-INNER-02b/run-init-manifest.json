@@ -1,0 +1,37 @@
+{
+    "schema":  "b233b-layer2-run-init-manifest/v1",
+    "profile":  "N-INNER",
+    "runExecutionId":  "runexec-run-20261218-n-inner02b-final",
+    "sealedRestoreSetId":  "sealed-8ef40dd34703eb74d42a2910f7834f03",
+    "configProfileId":  "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+    "initMode":  "EXISTING_HISTORY",
+    "workDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-inner02b-final\\N-INNER",
+    "ports":  {
+                  "paperGame":  38210,
+                  "worker":  38211,
+                  "gateway":  38212,
+                  "mockAi":  38213,
+                  "harnessBridge":  38214
+              },
+    "injectedFault":  {
+                          "caseId":  "N-INNER-02b",
+                          "kind":  "SINGLE_FAULT",
+                          "faults":  [
+                                         {
+                                             "kind":  "VAULT_JAR_REPLACED_WITH_STUB",
+                                             "path":  "plugins/VaultApiOnlyStub.jar",
+                                             "detail":  "Vault jar replaced with VaultApiOnlyStub (API classes only, no Economy provider)"
+                                         }
+                                     ],
+                          "sourceProfile":  "BASELINE-EXISTING-ANCHOR",
+                          "expectedGateCode":  "GATE_INNER_VAULT_MISSING",
+                          "expectedPriorPassedGates":  [
+                                                           1
+                                                       ],
+                          "lowLevelCode":  null,
+                          "step":  null
+                      },
+    "injectedFaultKind":  null,
+    "expectedGateCode":  "GATE_INNER_VAULT_MISSING",
+    "outerGatesBypassed":  true
+}

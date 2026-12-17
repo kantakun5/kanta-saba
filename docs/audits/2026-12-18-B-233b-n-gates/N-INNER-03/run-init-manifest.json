@@ -1,0 +1,38 @@
+{
+    "schema":  "b233b-layer2-run-init-manifest/v1",
+    "profile":  "N-INNER",
+    "runExecutionId":  "runexec-run-20261218-n-inner03-final",
+    "sealedRestoreSetId":  "sealed-8ef40dd34703eb74d42a2910f7834f03",
+    "configProfileId":  "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+    "initMode":  "EXISTING_HISTORY",
+    "workDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-inner03-final\\N-INNER",
+    "ports":  {
+                  "paperGame":  35757,
+                  "worker":  35758,
+                  "gateway":  35759,
+                  "mockAi":  35760,
+                  "harnessBridge":  35761
+              },
+    "injectedFault":  {
+                          "caseId":  "N-INNER-03",
+                          "kind":  "SINGLE_FAULT",
+                          "faults":  [
+                                         {
+                                             "kind":  "BROKEN_PLUGIN_JAR_ADDED",
+                                             "path":  "plugins/FuguEnchantBridge-broken.jar",
+                                             "detail":  "valid plugin.yml with missing main class (load failure jar)"
+                                         }
+                                     ],
+                          "sourceProfile":  "BASELINE-EXISTING-ANCHOR",
+                          "expectedGateCode":  "GATE_INNER_DEPENDENCY_INVALID",
+                          "expectedPriorPassedGates":  [
+                                                           1,
+                                                           2
+                                                       ],
+                          "lowLevelCode":  null,
+                          "step":  null
+                      },
+    "injectedFaultKind":  null,
+    "expectedGateCode":  "GATE_INNER_DEPENDENCY_INVALID",
+    "outerGatesBypassed":  true
+}

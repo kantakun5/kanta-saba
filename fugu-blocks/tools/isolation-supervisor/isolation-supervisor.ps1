@@ -1,4 +1,4 @@
-﻿#Requires -Version 5.1
+#Requires -Version 5.1
 <#
 .SYNOPSIS
   B-233b Lane V pre-start closed-boot supervisor (design 6.2, gates O1-O6c).
@@ -50,6 +50,9 @@ param(
     [string]$ExpectedConfigProfileId,
     [string]$DeploymentId,
     [string]$ControlEpoch,
+    [string]$StateInspectorClasspath,
+    [string]$StateInspectorMain,
+    [string]$StateInspectorJavaExe,
     [switch]$MultiFault
 )
 
@@ -367,6 +370,54 @@ if (-not [string]::IsNullOrWhiteSpace($SealedBaselineManifest) -and (Test-Path -
                 $O1Reasons += "sealed baseline manifest sealedRestoreSetId does not match run sealedRestoreSetId: sealed=$sealedO1RestoreSetId run=$SealedRestoreSetId"
             }
         }
+        # Live FuguCore config tamper (B-233b N-OUTER-00): when a sealed
+        # baseline manifest is provided, the live config copied into this
+        # WorkDir must be a regular non-symlink file matching the sealed
+        # files[] entry plugins/FuguCore/config.yml (size + SHA-256) and must
+        # pin unified-resource-pack.enabled=false. desired-state.json is an
+        # O2 fault target and is deliberately NOT hash-checked here.
+        $liveCoreConfigPath = Join-Path $WorkDir 'plugins\FuguCore\config.yml'
+        $sealedCoreConfigEntry = $null
+        if ($sealedO1Props -contains 'files' -and $null -ne $sealedO1Json.files) {
+            foreach ($sealedFileEntry in @($sealedO1Json.files)) {
+                if ($null -ne $sealedFileEntry -and ([string]$sealedFileEntry.path).Replace('\', '/') -eq 'plugins/FuguCore/config.yml') {
+                    $sealedCoreConfigEntry = $sealedFileEntry
+                    break
+                }
+            }
+        }
+        if ($null -eq $sealedCoreConfigEntry) {
+            $O1Reasons += 'sealed baseline manifest files[] entry missing: plugins/FuguCore/config.yml'
+        } elseif (-not (Test-Path -LiteralPath $liveCoreConfigPath -PathType Leaf)) {
+            $O1Reasons += "live plugins/FuguCore/config.yml missing in isolated copy: $liveCoreConfigPath"
+        } else {
+            $liveCoreConfigItem = Get-Item -LiteralPath $liveCoreConfigPath -Force
+            if (([int]$liveCoreConfigItem.Attributes -band [int][System.IO.FileAttributes]::ReparsePoint) -ne 0) {
+                $O1Reasons += 'live plugins/FuguCore/config.yml must not be a symlink/reparse point'
+            } else {
+                $sealedCoreConfigSize = [long]$sealedCoreConfigEntry.size
+                $sealedCoreConfigSha = ([string]$sealedCoreConfigEntry.sha256).ToLowerInvariant()
+                if ($sealedCoreConfigSha -notmatch '^[0-9a-f]{64}$') {
+                    $O1Reasons += "sealed baseline manifest plugins/FuguCore/config.yml sha256 is not 64-hex: $sealedCoreConfigSha"
+                }
+                if ([long]$liveCoreConfigItem.Length -ne $sealedCoreConfigSize) {
+                    $O1Reasons += "live plugins/FuguCore/config.yml size mismatch: live=$([long]$liveCoreConfigItem.Length) sealed=$sealedCoreConfigSize"
+                }
+                if ($sealedCoreConfigSha -match '^[0-9a-f]{64}$' -and ((Get-Sha256 $liveCoreConfigPath) -ne $sealedCoreConfigSha)) {
+                    $O1Reasons += 'live plugins/FuguCore/config.yml sha256 mismatch vs sealed manifest'
+                }
+                try {
+                    $liveCoreConfigText = Get-Content -Raw -LiteralPath $liveCoreConfigPath
+                    if ($liveCoreConfigText -match 'unified-resource-pack:\s*\r?\n\s*enabled:\s*true') {
+                        $O1Reasons += 'live plugins/FuguCore/config.yml unified-resource-pack.enabled must be false'
+                    } elseif ($liveCoreConfigText -notmatch 'unified-resource-pack:\s*\r?\n\s*enabled:\s*false') {
+                        $O1Reasons += 'live plugins/FuguCore/config.yml unified-resource-pack.enabled=false pin missing'
+                    }
+                } catch {
+                    $O1Reasons += "live plugins/FuguCore/config.yml unreadable: $($_.Exception.Message)"
+                }
+            }
+        }
     } catch {
         $O1Reasons += "sealed baseline manifest unreadable: $($_.Exception.Message)"
     }
@@ -550,8 +601,112 @@ if ($InitMode -eq 'INIT_EMPTY') {
         $Ok = Stop-AtGate 'O5' 'GATE_OUTER_ANCHOR_STATE_3' @("EXISTING_HISTORY anchor files missing: $($missing -join ',')") @('O5-Step3-residual','O6a','O6b','O6c')
     }
 }
-if ($Ok) { Mark-Passed 'O5' }
+# --- O5 deep inspection via OuterGateInspector (-StateInspector* optional) ----
+# Backward compatible: when no -StateInspector* parameter is supplied, the
+# existing O5 presence result above and the legacy O6 path below are used
+# unchanged. When any -StateInspector* parameter is supplied, all three are
+# required and the helper maps onto O5/O6a/O6b/O6c (plan section 2.5); partial
+# parameters, helper failure, or malformed helper JSON fail closed at O5 as
+# GATE_OUTER_ANCHOR_STATE_3 (reason state-inspector-failed). The helper runs
+# only when the O5 presence checks above passed ($Ok still true); on a
+# multi-fault early stop $Ok is false, the helper is never invoked (no
+# null-helper continuation), and the legacy O6 block is skipped so the
+# already-recorded primary/three-frame report is preserved to the final exit.
+$HasStateInspector = (-not [string]::IsNullOrWhiteSpace($StateInspectorClasspath)) -or (-not [string]::IsNullOrWhiteSpace($StateInspectorMain)) -or (-not [string]::IsNullOrWhiteSpace($StateInspectorJavaExe))
+$StateInspectorHandled = $false
+if ($HasStateInspector) {
+    $StateInspectorHandled = $true
+    if ($Ok) {
+        $gateInspectionPath = Join-Path $WorkDir 'gate-inspection.json'
+        $helperOk = $false
+        $helperStep = ''
+        $helperPrimary = ''
+        $helperObserved = [string[]]@()
+        $helperUnobservable = [string[]]@()
+        $helperExternalAnomalies = [string[]]@()
+        $helperEligible = [string[]]@()
+        $helperO6aFailed = $false
+        $inspectorParamsComplete = (-not [string]::IsNullOrWhiteSpace($StateInspectorClasspath)) -and (-not [string]::IsNullOrWhiteSpace($StateInspectorMain)) -and (-not [string]::IsNullOrWhiteSpace($StateInspectorJavaExe))
+        $inspectorExitCode = 1
+        if ($inspectorParamsComplete -and -not [string]::IsNullOrWhiteSpace($DeploymentId) -and -not [string]::IsNullOrWhiteSpace($ControlEpoch)) {
+            $inspectorArgs = @('-cp', $StateInspectorClasspath, $StateInspectorMain, '--work-dir', $WorkDir, '--out', $gateInspectionPath, '--deployment-id', [string]$DeploymentId, '--control-epoch', [string]$ControlEpoch)
+            $inspectorOutput = $null
+            try {
+                $ErrorActionPreference = 'Continue'
+                $inspectorOutput = & $StateInspectorJavaExe $inspectorArgs 2>&1
+                $inspectorExitCode = $LASTEXITCODE
+                if ($null -eq $inspectorExitCode) { $inspectorExitCode = 1 }
+            } catch {
+                $inspectorExitCode = 1
+                $inspectorOutput = @($_.Exception.Message)
+            } finally {
+                $ErrorActionPreference = 'Stop'
+            }
+            if ($null -ne $inspectorOutput) {
+                Write-Host ("STATE_INSPECTOR " + ((@($inspectorOutput) | ForEach-Object { [string]$_ }) -join ' '))
+            }
+        }
+        if ($inspectorExitCode -eq 0 -and (Test-Path -LiteralPath $gateInspectionPath -PathType Leaf)) {
+            try {
+                $gateInspectionItem = Get-Item -LiteralPath $gateInspectionPath -Force
+                if (([int]$gateInspectionItem.Attributes -band [int][System.IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'gate-inspection.json is a symlink/reparse point' }
+                $helper = Get-Content -Raw -LiteralPath $gateInspectionPath | ConvertFrom-Json
+                $helperProps = @($helper.PSObject.Properties.Name)
+                foreach ($requiredProp in @('schema','completed','primaryHaltCode','step','observedReasons','unobservableChecks','areaAvailability','externalAnomalies','eligibleExpiredDraftIds')) {
+                    if ($helperProps -notcontains $requiredProp) { throw "gate-inspection.json missing field: $requiredProp" }
+                }
+                if ([string]$helper.schema -ne 'b233b-outer-gate-inspection/v1') { throw "gate-inspection.json schema mismatch: $($helper.schema)" }
+                $helperCompletedOk = ($helper.completed -eq $true) -or ([string]$helper.completed -eq 'true')
+                if (-not $helperCompletedOk) { throw 'gate-inspection.json completed is not true' }
+                $helperStep = [string]$helper.step
+                $helperPrimary = [string]$helper.primaryHaltCode
+                if ([string]::IsNullOrWhiteSpace($helperStep) -or [string]::IsNullOrWhiteSpace($helperPrimary)) { throw 'gate-inspection.json step/primaryHaltCode blank' }
+                if ($null -ne $helper.observedReasons) { $helperObserved = [string[]]@($helper.observedReasons | ForEach-Object { [string]$_ }) }
+                if ($null -ne $helper.unobservableChecks) { $helperUnobservable = [string[]]@($helper.unobservableChecks | ForEach-Object { [string]$_ }) }
+                if ($null -ne $helper.externalAnomalies) { $helperExternalAnomalies = [string[]]@($helper.externalAnomalies | ForEach-Object { [string]$_ }) }
+                if ($null -ne $helper.eligibleExpiredDraftIds) { $helperEligible = [string[]]@($helper.eligibleExpiredDraftIds | ForEach-Object { [string]$_ }) }
+                if ($null -eq $helper.areaAvailability) { throw 'gate-inspection.json areaAvailability missing' }
+                foreach ($areaName in @('CORE','GATEWAY','WORLD','PLAYERS')) {
+                    $areaProp = $helper.areaAvailability.PSObject.Properties[$areaName]
+                    if ($null -eq $areaProp) { throw "gate-inspection.json areaAvailability missing area: $areaName" }
+                    if ([string]::IsNullOrWhiteSpace([string]$areaProp.Value)) { throw "gate-inspection.json areaAvailability blank area: $areaName" }
+                    if ([string]$areaProp.Value -ne 'READABLE') { $helperO6aFailed = $true }
+                }
+                $helperOk = $true
+            } catch {
+                $helperOk = $false
+                Write-Host "STATE_INSPECTOR_MALFORMED $($_.Exception.Message)"
+            }
+        }
+        if (-not $helperOk) {
+            $Ok = Stop-AtGate 'O5' 'GATE_OUTER_ANCHOR_STATE_3' @('state-inspector-failed') @('O5-Step3-residual','O6a','O6b','O6c')
+        } elseif (($helperStep -eq 'Step 3') -or ($helperPrimary -eq 'HALT-RESIDUAL-UNFINISHED')) {
+            $Ok = Stop-AtGate 'O5' 'GATE_OUTER_HALT_RESIDUAL' $helperObserved $helperUnobservable
+        } elseif (($helperStep -in @('Step 4a','Step 4b','Step 4c','Step 5')) -or ($helperPrimary -in @('HALT-INDEPENDENT-SOURCE-UNAVAILABLE','HALT-PREMATURE-EXTERNAL-ADVANCE','HALT-OFFLINE-EXPIRED-DRAFT-SWEEP-REQUIRED','NORMAL_START'))) {
+            Mark-Passed 'O5'
+            if ($helperO6aFailed) {
+                $Ok = Stop-AtGate 'O6a' 'GATE_OUTER_INDEPENDENT_SOURCE_UNAVAILABLE' $helperObserved $helperUnobservable
+            } else {
+                Mark-Passed 'O6a'
+                if ($helperExternalAnomalies.Count -gt 0) {
+                    $Ok = Stop-AtGate 'O6b' 'GATE_OUTER_EXTERNAL_MISMATCH' $helperObserved $helperUnobservable
+                } else {
+                    Mark-Passed 'O6b'
+                    if ($helperEligible.Count -gt 0) {
+                        $Ok = Stop-AtGate 'O6c' 'GATE_OUTER_OFFLINE_EXPIRED_DRAFT_SWEEP_REQUIRED' $helperObserved $helperUnobservable
+                    } else {
+                        Mark-Passed 'O6c'
+                    }
+                }
+            }
+        } else {
+            $Ok = Stop-AtGate 'O5' 'GATE_OUTER_ANCHOR_STATE_3' $helperObserved $helperUnobservable
+        }
+    }
+}
+if (-not $StateInspectorHandled -and $Ok) { Mark-Passed 'O5' }
 
+if (-not $StateInspectorHandled) {
 # --- O6a/O6b/O6c: independent-source availability, anomalies, expired -------
 $SourceUnobservable = @()
 foreach ($pair in @(@('gateway',$GatewayBlocksRoot), @('world',$WorldDir), @('players',$PlayersDir))) {
@@ -610,6 +765,7 @@ if ($Ok -and $SourceUnobservable.Count -eq 0 -and $EvidenceReasons.Count -eq 0) 
     Mark-Passed 'O6b'
     Mark-Passed 'O6c'
 }
+} # end legacy O6 (skipped when -StateInspector* handled O5/O6 above)
 
 $Report | ConvertTo-Json -Depth 6 | Set-Content -Encoding UTF8 (Join-Path $WorkDir 'supervisor-report.json')
 if (-not [string]::IsNullOrWhiteSpace($Report.primaryHaltCode)) {

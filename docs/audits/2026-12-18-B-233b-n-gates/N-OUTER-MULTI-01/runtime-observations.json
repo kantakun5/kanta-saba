@@ -1,0 +1,93 @@
+{
+    "schema":  "b233b-baseline-runtime-observations/v1",
+    "profile":  "N-OUTER-MULTI-01",
+    "caseId":  "N-OUTER-MULTI-01",
+    "runId":  "run-20261218-n-outermulti01-final",
+    "runExecutionId":  "runexec-run-20261218-n-outermulti01-final",
+    "configProfileId":  "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+    "sealedRestoreSetId":  "sealed-8ef40dd34703eb74d42a2910f7834f03",
+    "sourceSealedManifestPath":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261216-b2-01\\SEEDED-STORED-DRAFT-SNAPSHOT\\seeded-baseline-b2-manifest.json",
+    "sourceSealedImageDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261216-b2-01\\SEEDED-STORED-DRAFT-SNAPSHOT\\seeded-baseline-b2",
+    "residualSourceManifestPath":  null,
+    "residualSourceImageDir":  null,
+    "workDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-outermulti01-final\\N-OUTER-MULTI-01",
+    "serverDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-outermulti01-final\\N-OUTER-MULTI-01",
+    "workerWorkDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-outermulti01-final\\aux\\worker-work",
+    "paperLaunched":  false,
+    "paperPid":  null,
+    "workerPid":  null,
+    "gatewayPid":  null,
+    "mockAiPid":  null,
+    "ports":  {
+                  "paperGame":  37224,
+                  "worker":  37225,
+                  "gateway":  37226,
+                  "mockAi":  37227,
+                  "harnessBridge":  37228
+              },
+    "paperListeningPorts":  [
+
+                            ],
+    "workerListeningPorts":  [
+
+                             ],
+    "gatewayListeningPorts":  [
+
+                              ],
+    "mockAiListeningPorts":  [
+
+                             ],
+    "nonLoopbackListeners":  [
+
+                             ],
+    "forbiddenPortListeners":  [
+
+                               ],
+    "unexpectedListeners":  [
+
+                            ],
+    "resourcePackListening":  false,
+    "unifiedResourcePackConfigEnabled":  false,
+    "externalEgressConnections":  0,
+    "externalEgressDetails":  [
+
+                              ],
+    "authlibLoopbackPinned":  true,
+    "authlibHostsPinned":  "http://127.0.0.1:1",
+    "sharedGateway8787Accesses":  0,
+    "realAi28895Accesses":  0,
+    "ownedProcessLogs":  [
+
+                         ],
+    "coreConfigPath":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-outermulti01-final\\N-OUTER-MULTI-01\\plugins\\FuguCore\\config.yml",
+    "probeReportPath":  null,
+    "wireProbeReportPath":  null,
+    "wireProbeLogPath":  null,
+    "seedReportPath":  null,
+    "seededDraftId":  "draft-b2-seed-create-1",
+    "fuguBlocksConfigPath":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-outermulti01-final\\N-OUTER-MULTI-01\\plugins\\FuguBlocks\\config.yml",
+    "fuguBlocksConfigSha256":  "ad83c86cee95a672cb0c450e05b2c872b89c74e398565beaa0b9b0a0c6ffec97",
+    "serverPropertiesSha256":  "81a49394583d4c37250cc26416b54e6bfe870f716ecfa06c0670fc6d5478e716",
+    "blocksInspectionCopyPath":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-outermulti01-final\\N-OUTER-MULTI-01\\inspection\\blocks-inspection-copy.db",
+    "blocksInspectionCopySha256":  "6b1b26ac3a61a78a2de51c8d3008c7dd5f1f2e4791fb60fc31303f03a2950a0d",
+    "supervisorExitCode":  1,
+    "expectedGateCode":  "GATE_OUTER_EXTERNAL_MISMATCH",
+    "paperLaunchMode":  "none",
+    "paperMainClass":  null,
+    "additionalLaunchClasspath":  null,
+    "paperStartedAtUtc":  null,
+    "paperEndedAtUtc":  null,
+    "workerStartedAtUtc":  null,
+    "workerEndedAtUtc":  null,
+    "gatewayStartedAtUtc":  null,
+    "gatewayEndedAtUtc":  null,
+    "mockAiStartedAtUtc":  null,
+    "mockAiEndedAtUtc":  null,
+    "processes":  [
+
+                  ],
+    "allOwnedProcessesStopped":  true,
+    "portsFreed":  true,
+    "paperCleanStop":  null,
+    "stoppedAtUtc":  "2026-12-17T16:13:31.745Z"
+}
