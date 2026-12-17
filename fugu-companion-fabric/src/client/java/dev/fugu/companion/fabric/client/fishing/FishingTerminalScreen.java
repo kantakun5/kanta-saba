@@ -1003,7 +1003,7 @@ public final class FishingTerminalScreen extends Screen {
                     pillW,
                     11,
                     formatShopPriceCoins(item),
-                    canAfford ? McUiPalette.DARK_GOLD : McUiPalette.DARK_CORAL_RED);
+                    cardDisabled ? McUiPalette.DARK_CORAL_RED : McUiPalette.DARK_GOLD);
 
             String hint =
                     equipBlocked
