@@ -3294,10 +3294,10 @@ async function buildPlots(ctx) {
     ctx.budget.check(`build:${i}`);
     const p = plotDef(i);
     replies[p.id] = {};
-    // /fill refuses unloaded chunks ("That position is not loaded"); teleport
-    // the bot to the plot first so its chunks are loaded deterministically.
-    await ctx.rcon.command(`tp ${ctx.config.bot1} ${p.standPoint.x} ${p.standPoint.y} ${p.standPoint.z}`, 15_000).catch(() => "");
-    await sleep(600);
+    // /fill refuses unloaded chunks ("That position is not loaded"). Force
+    // load the plot chunks server-side first (teleporting the bot into
+    // unloaded chunks instead makes it fall to its death).
+    await ctx.rcon.command(`forceload add ${p.cx - 16} ${p.cz - 16} ${p.cx + 16} ${p.cz + 16}`, 15_000).catch(() => "");
     replies[p.id].platform = await ctx.rcon.command(
       `fill ${p.cx - 4} ${p.floorY} ${p.cz - 4} ${p.cx + 4} ${p.floorY} ${p.cz + 4} minecraft:stone`, 15_000);
     assert(String(replies[p.id].platform).includes("Successfully filled"),
