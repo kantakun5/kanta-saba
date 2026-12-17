@@ -11,7 +11,10 @@ import dev.fugu.companion.client.combat.CombatHudState;
 import dev.fugu.companion.client.combat.CombatStateSnapshot;
 import dev.fugu.companion.client.combat.CombatStateSnapshot.CombatStatsSnapshot;
 import dev.fugu.companion.client.combat.CombatStateSnapshot.SkillSlotState;
+import dev.fugu.companion.client.ui.McUiPalette;
 import java.util.Locale;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
@@ -199,7 +202,7 @@ public final class CombatMenuScreen extends Screen {
         ry = rowY[4];
         dummyButton =
                 addRenderableWidget(
-                        new McGuiChrome.McLightDisabledButton(
+                        new CombatDummyButton(
                                 rightX, ry, rightW, rowH, dummyButtonLabel(), btn -> CombatNetworking.buyDummy()));
         dummyButton.setTooltip(dummyButtonTooltip());
 
@@ -911,5 +914,62 @@ public final class CombatMenuScreen extends Screen {
             return ellipsis;
         }
         return font.plainSubstrByWidth(text, limit, false) + ellipsis;
+    }
+
+    /**
+     * Dark-theme variant of {@code McGuiChrome.McLightDisabledButton}: enabled state keeps the
+     * vanilla button sprite, while disabled state sinks into the dark combat menu palette instead
+     * of a bright light-stone slab.
+     */
+    private static final class CombatDummyButton extends Button {
+        CombatDummyButton(
+                int x, int y, int width, int height, Component message, OnPress onPress) {
+            super(x, y, width, height, message, onPress, DEFAULT_NARRATION);
+        }
+
+        @Override
+        protected void extractContents(
+                GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+            if (this.active) {
+                this.extractDefaultSprite(g);
+                this.extractDefaultLabel(
+                        g.textRendererForWidget(this, GuiGraphicsExtractor.HoveredTextEffects.NONE));
+                return;
+            }
+            int x = getX();
+            int y = getY();
+            int w = getWidth();
+            int h = getHeight();
+            if (w <= 0 || h <= 0) {
+                return;
+            }
+            g.fill(x, y, x + w, y + h, 0xFF3C3C3C);
+            g.outline(x, y, w, h, 0xFF1A1A1A);
+            if (w >= 4 && h >= 4) {
+                g.fill(x + 1, y + 1, x + w - 2, y + 2, 0xFF4A4A4A);
+                g.fill(x + 1, y + 2, x + 2, y + h - 2, 0xFF4A4A4A);
+                g.fill(x + 2, y + h - 2, x + w - 1, y + h - 1, 0xFF2A2A2A);
+                g.fill(x + w - 2, y + 2, x + w - 1, y + h - 2, 0xFF2A2A2A);
+            }
+            Font font = Minecraft.getInstance().font;
+            String label = trimLabel(font, getMessage().getString(), Math.max(8, w - 4));
+            int tx = x + Math.max(2, (w - font.width(label)) / 2);
+            int ty = y + Math.max(1, (h - 8) / 2);
+            g.text(font, label, tx, ty, McUiPalette.DARK_TEXT_MUTED, false);
+        }
+
+        private static String trimLabel(Font font, String text, int maxWidth) {
+            if (text == null || text.isEmpty() || maxWidth <= 0) {
+                return "";
+            }
+            if (font.width(text) <= maxWidth) {
+                return text;
+            }
+            int ellW = font.width("…");
+            if (maxWidth <= ellW) {
+                return font.plainSubstrByWidth(text, maxWidth);
+            }
+            return font.plainSubstrByWidth(text, maxWidth - ellW) + "…";
+        }
     }
 }
