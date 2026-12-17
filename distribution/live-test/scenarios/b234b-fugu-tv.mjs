@@ -4363,6 +4363,12 @@ async function runWireScenarios(ctx, handle1, handle2, tvId) {
     assert(modeNow.permissionMode === "OWNER_ONLY", `initial mode=${modeNow.permissionMode}`);
     const setQueueOnly = await setMode("QUEUE_ONLY");
     assert(setQueueOnly.accepted === true, `set QUEUE_ONLY must accept: ${JSON.stringify(setQueueOnly)}`);
+    // Bot2's subscription was delivery-invalidated while OWNER_ONLY was in
+    // effect; re-subscribe explicitly (generation strictly progresses) so
+    // its sync_query/enqueue actions below act on a live session.
+    await subscribeWire(ctx, handle2, tvId, {
+      previousSubscriptionGeneration: handle2.lastConfirmedSubGen, watchAlong: false,
+    });
 
     async function enqueueBy(handle, normalizedId) {
       await refreshState(ctx, handle, tvId);
