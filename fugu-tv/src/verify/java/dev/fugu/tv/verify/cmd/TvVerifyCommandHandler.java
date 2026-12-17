@@ -159,8 +159,35 @@ public final class TvVerifyCommandHandler implements TvVerifyDelegate {
                 return bridge != null && bridge.fuguCoreCurrencyMatches();
             }
             @Override public boolean traderUnlocked(UUID player) {
-                var bridge = plugin.traderUnlockBridge();
-                return bridge != null && player != null && bridge.isBlocksUnlocked(player);
+                // FuguVillagerBridgePlugin#traders() returns a TraderCatalog
+                // (get(String) -> Optional), not a Map, so the shared bridge's
+                // Map-based presence check never matches live. Verify the
+                // catalog's blocks entry directly, then the TraderStateService
+                // unlock state. Fail-closed on any reflective failure.
+                if (player == null) {
+                    return false;
+                }
+                try {
+                    var villager = Bukkit.getPluginManager().getPlugin("FuguVillagerBridge");
+                    if (villager == null) {
+                        return false;
+                    }
+                    Object catalog = villager.getClass().getMethod("traders").invoke(villager);
+                    if (catalog == null) {
+                        return false;
+                    }
+                    Object def = catalog.getClass().getMethod("get", String.class)
+                            .invoke(catalog, TvTraderUnlockBridge.BLOCKS_TRADER_ID);
+                    boolean present = def instanceof Optional<?> opt ? opt.isPresent() : def != null;
+                    if (!present) {
+                        return false;
+                    }
+                } catch (Throwable e) {
+                    return false;
+                }
+                var trader = service(TraderStateService.class);
+                return trader != null
+                        && trader.isUnlocked(new PlayerId(player.toString()), TvTraderUnlockBridge.BLOCKS_TRADER_ID);
             }
             @Override public int freeSlots(UUID player) {
                 if (player == null) {
