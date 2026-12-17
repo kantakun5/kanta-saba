@@ -5,7 +5,7 @@
 > - 2026-12-13〜14 ユーザー確定事項 **全 11 点**（かかし案 A・共有モジュール確認・パトロール編成 `Muse Ember 1.1 ×3＋SubQ Savant 1.4 ×1`・Core V15 案 1-A 含む）を全面維持。なお、事前合意および静的監査は **着工・試験・統合・一般販売・本番の自動承認ではない**。
 
 - **作成日**: 2026-12-12（**2026-12-14 V8 改訂・パトロール 4 体全閉鎖版**）
-- **状態**: **CLOSED（2026-12-16 Gate 3 全合格・main 統合）** — 独立パトロール 2 段階（`docs/audits/2026-12-13-B-238-patrol.md`）、隔離検証 `b238-trader-3d-unlock-catalog` 連続 2/2 PASS（`b238-live-final3`）＋代表回帰 4 本 PASS、実クライアント `b238-trader-ui` 連続 2/2 PASS（`b238-ui-final3`）、独立 Visual QA `P0=0 / P1=0`（`docs/audits/2026-12-13-B-238-visual-qa.md`）。本番配備・一般販売・`lifegame.public-purchase-enabled` 本番切替は未実施（別承認）。
+- **状態**: **CLOSED（2026-12-16 Gate 3 全合格・main 統合 `057b2139`）** — 独立パトロール 2 段階（`docs/audits/2026-12-13-B-238-patrol.md`）、隔離検証 `b238-trader-3d-unlock-catalog` 連続 2/2 PASS（`b238-live-final3`）＋代表回帰 4 本 PASS、実クライアント `b238-trader-ui` 連続 2/2 PASS（最終 `b238-ui-final4`）、独立 Visual QA `P0=0 / P1=0 / P2=0`（`docs/audits/2026-12-13-B-238-visual-qa.md`）、モバイル対応ギャラリー `gallery.html`（`95728d4f`）。本番配備・一般販売・`lifegame.public-purchase-enabled` 本番切替は未実施（別承認）。
 - **基線コミット併記**:
   - 作業木 HEAD（提出時）: `6ca7d0e830030d94248a115d887f8e3206347a27`（コード変更 0 件・作業木差分は提出 2 文書のみ）
   - 現 `main` HEAD（2026-12-14 V8 作成時点）: `a241d972f969632f58383b407791665952fa5243`（未同期。提出正本は作業木ファイル SHA-256 で固定）

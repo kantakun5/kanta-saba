@@ -30,6 +30,7 @@ $PeerScenarioMap = @{
   "jukebox-v2" = "jukebox-host"
   "jukebox-menu" = "jukebox-host"
   "lounge-lifegame-ui" = "lounge-lifegame-peer"
+  "b245c-life-ui" = "b245c-life-peer"
 }
 $PeerBotScenario = if ($PeerScenarioMap.ContainsKey($Scenario)) { $PeerScenarioMap[$Scenario] } else { "" }
 $HasPeerClient = -not [string]::IsNullOrWhiteSpace($PeerBotScenario)
@@ -37,7 +38,7 @@ $HasPeerClient = -not [string]::IsNullOrWhiteSpace($PeerBotScenario)
 if (($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu" -or $Scenario -eq "jukebox-hud-customizer") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   $TimeoutSec = 300
 }
-if (($Scenario -eq "jukebox-sub-import" -or $Scenario -eq "jukebox-discover" -or $Scenario -eq "lounge-lifegame-ui") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+if (($Scenario -eq "jukebox-sub-import" -or $Scenario -eq "jukebox-discover" -or $Scenario -eq "lounge-lifegame-ui" -or $Scenario -eq "b245c-life-ui") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   $TimeoutSec = 420
 }
 if (($Scenario -eq "boss-models" -or $Scenario -eq "fishing-ui" -or $Scenario -eq "raid-menu-ui" -or $Scenario -eq "cooking-ui" -or $Scenario -eq "fugu-map-ui") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
@@ -1497,7 +1498,7 @@ function Read-PeerReport {
       $script:PeerReportError = $_.Exception.Message
       $script:PeerReportPass = $false
     }
-  } elseif ($Scenario -eq "lounge-lifegame-ui") {
+  } elseif ($Scenario -eq "lounge-lifegame-ui" -or $Scenario -eq "b245c-life-ui") {
     $script:PeerReportFound = $false
     $script:PeerReportPass = $false
     $script:PeerReportError = "missing peer-report.json"
@@ -1923,7 +1924,8 @@ try {
   $env:FUGU_BOT_OUT = $script:EvidenceDir
   if ($HasPeerClient) {
     $launchSpec = Invoke-BuildClientBotLaunchSpec
-    Write-BotOptions $HostBotRunDir -HostLowSpec
+    # B-245c P1-11: b245c-life-ui peer needs normal resolution (1280x720/guiScale2) so the consent prompt text is readable (Visual QA P1-2); other scenarios keep -HostLowSpec.
+    if ($Scenario -eq "b245c-life-ui") { Write-BotOptions $HostBotRunDir } else { Write-BotOptions $HostBotRunDir -HostLowSpec }
     $hostCombatProps = Join-Path $HostBotRunDir "config\fugu-companion\combat.properties"
     if (Test-Path -LiteralPath $hostCombatProps) {
       Remove-Item -LiteralPath $hostCombatProps -Force
@@ -2095,7 +2097,7 @@ try {
     if (-not (Test-Path -LiteralPath $doneFlag)) {
       try { Write-Utf8 $doneFlag "status=cleanup`n" } catch { }
     }
-    if ($Scenario -eq "lounge-lifegame-ui") {
+    if ($Scenario -eq "lounge-lifegame-ui" -or $Scenario -eq "b245c-life-ui") {
       $hostStopFlag = Join-Path $script:EvidenceDir "host-stop.flag"
       if (-not (Test-Path -LiteralPath $hostStopFlag)) {
         try { Write-Utf8 $hostStopFlag "status=cleanup`n" } catch { }
@@ -2137,7 +2139,7 @@ try {
   if ($script:Refused) {
     $script:ExitCode = 2
   } else {
-    $peerGateOk = if ($Scenario -eq "lounge-lifegame-ui") {
+    $peerGateOk = if ($Scenario -eq "lounge-lifegame-ui" -or $Scenario -eq "b245c-life-ui") {
       ($script:PeerReportFound -and ($script:PeerReportPass -eq $true))
     } elseif ($script:PeerReportFound) {
       ($script:PeerReportPass -eq $true)

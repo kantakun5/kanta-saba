@@ -14,6 +14,7 @@ import dev.fugu.companion.client.combat.CombatStateSnapshot.SkillSlotState;
 import dev.fugu.companion.client.combat.CombatStateSnapshot.TargetSnapshot;
 import dev.fugu.companion.client.combat.SkillIconCatalog;
 import dev.fugu.companion.fabric.client.HitFeedbackRuntime.ReticleMarkerView;
+import dev.fugu.companion.fabric.client.life.LifeClientState;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -135,7 +136,10 @@ public final class CombatHudOverlay {
 
             if (!snap.isCombatMode()) {
                 resetSessionState();
-                if (!(client.gui.screen() instanceof ChatScreen)) {
+                // FLH1 received: LifeHudOverlay draws instead of the legacy chip.
+                // Unreceived / cleared / disconnected: legacy chip returns.
+                if (!(client.gui.screen() instanceof ChatScreen)
+                        && !LifeClientState.get().isHudOpen()) {
                     renderLifeChip(graphics, font, sh, snap);
                 }
                 if (snap.dummy().active()) {

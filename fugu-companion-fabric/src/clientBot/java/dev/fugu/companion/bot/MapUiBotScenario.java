@@ -954,6 +954,7 @@ public final class MapUiBotScenario {
             case TARGET_BAR -> label.contains("HP");
             case MINIMAP_HUD -> label.contains("ミニマップ");
             case MAP_NAV_HUD -> label.contains("マップ案内") || label.contains("案内") || label.contains("ナビ");
+            case LIFE_HUD -> label.contains("生活HUD") || label.contains("生活");
         };
     }
 

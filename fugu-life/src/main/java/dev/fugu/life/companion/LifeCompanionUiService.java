@@ -1,0 +1,1759 @@
+package dev.fugu.life.companion;
+
+import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
+import dev.fugu.life.consent.BindingKey;
+import dev.fugu.life.consent.ConsentDecision;
+import dev.fugu.life.consent.ConsentIssueRequest;
+import dev.fugu.life.consent.ConsentRecord;
+import dev.fugu.life.consent.ConsentResponseRequest;
+import dev.fugu.life.consent.ConsentService;
+import dev.fugu.life.consent.ConsentStatusEvent;
+import dev.fugu.life.consent.PartyMembershipSnapshot;
+import dev.fugu.life.consent.SafetyRevocationStore;
+import dev.fugu.life.core.LifeJobId;
+import dev.fugu.life.core.LifePayoutCalculator;
+import dev.fugu.life.core.LifeQuestDrawer;
+import dev.fugu.life.core.LifeWireCodec;
+import dev.fugu.life.core.LifeXpCurve;
+import dev.fugu.life.db.LifeDatabase;
+import dev.fugu.life.db.LifeSingleWriterSqliteEngine;
+import dev.fugu.life.ledger.LedgerSqlSupport;
+import dev.fugu.life.ledger.LifeClock;
+import dev.fugu.life.ledger.RequestJournalService;
+import dev.fugu.life.quest.QuestPayloadJson;
+import dev.fugu.life.skill.LifeSkillCatalog;
+
+/**
+ * Wave 3 server-side Companion UI service for Fugu Life (B-245c Lane 4a):
+ * pure Java, Bukkit-independent. Owns one {@link LifeSingleWriterSqliteEngine}
+ * over the sandbox SQLite file and serves FLF1/FLH1/FLV1 encodings plus FLK1
+ * handling for the Companion Life UI/HUD.
+ *
+ * <p>Simplifications fixed for Wave 3 (all documented, no fabrication):
+ * <ul>
+ *   <li>Server settings ({@code hudEnabled}, {@code wandPreviewMode},
+ *       {@code autoConsentDeny}, {@code pinnedQuestSlot}) are memory-only and
+ *       reset to defaults on process restart; only {@code state_version}
+ *       (+ journal) is persisted by TOGGLE_SETTING.</li>
+ *   <li>{@code hasPendingSwitch} is always {@code false} and
+ *       {@code featureFlagsMask} is {@code 0x00000000} (paid switch OFF).</li>
+ *   <li>QuestBonusStatus (section 4) is omitted; MilestoneList derives only
+ *       LOCKED/CLAIMABLE from job levels (no milestone-claim table exists).</li>
+ *   <li>Real skill effects, quest claim/reroll/bonus and milestone claim stay
+ *       OFF ({@code FEATURE_DISABLED}); paid main switch is
+ *       {@code FEATURE_DISABLED_PAID_SWITCH}.</li>
+ *   <li>Consent verification adaptation uses an in-memory safety store and a
+ *       synthetic two-member party; it assumes no session reset between
+ *       issue and response (Wave 3 verification scope).</li>
+ * </ul>
+ *
+ * <p>Ordering inside a mutating {@code handleC2S} transaction: clock-regression
+ * gate first (before any bootstrap write; a regressed request writes nothing
+ * and is rejected) → bootstrap (profile/7 jobs) → journal idempotency →
+ * feature-disabled / version / business validation → mutation. Successful
+ * mutations only are journaled ({@code c2s:<requestId>}); rejections never bump
+ * {@code state_version}. Read paths ({@code encodeStatePages},
+ * {@code encodeHudSnapshot}, SYNC_STATE_REQUEST) are strictly read-only
+ * ({@code engine.read}): they never bootstrap/seed and throw/return
+ * {@link UiStateUnavailableException} when unbootstrapped. The only deferred
+ * write entry point is {@link #openUi(UUID)} (called from {@code /life} and
+ * join initialisation), which bootstraps profile/jobs/verification quest set
+ * in one clock-gated transaction. {@code SwitchMainJobs} job ids are
+ * normalised to ascending sorted order (duplicates/out-of-range rejected)
+ * before fingerprint/journal/DB update, so {@code [3,0]} and {@code [0,3]}
+ * are the same request. CONSENT_RESPONSE delegates idempotency/clock
+ * handling to {@link ConsentService} (REVOKE is exempt from the clock gate
+ * there); caster-directed CONSENT_STATUS frames are produced from
+ * {@code ConsentService.drainConsentStatusEvents()} and addressed to the
+ * caster via {@link OutboundFrame}.
+ */
+public final class LifeCompanionUiService implements AutoCloseable {
+
+    public static final int OUTCOME_CONFIRMED = 1;
+    public static final int OUTCOME_REJECTED = 3;
+
+    public static final String REASON_OK = "OK";
+    public static final String REASON_CLOCK_REGRESSION_BLOCKED = "CLOCK_REGRESSION_BLOCKED";
+    public static final String REASON_STALE_STATE_VERSION = "STALE_STATE_VERSION";
+    public static final String REASON_REQUEST_ID_CONFLICT = "REQUEST_ID_CONFLICT";
+    public static final String REASON_FEATURE_DISABLED = "FEATURE_DISABLED";
+    public static final String REASON_FEATURE_DISABLED_PAID_SWITCH = "FEATURE_DISABLED_PAID_SWITCH";
+    public static final String REASON_FREE_SWITCH_ALREADY_USED = "FREE_SWITCH_ALREADY_USED";
+    public static final String REASON_DAY_KEY_MISMATCH = "DAY_KEY_MISMATCH";
+    public static final String REASON_INVALID_JOB_IDS = "INVALID_JOB_IDS";
+    public static final String REASON_SKILL_NOT_UNLOCKED = "SKILL_NOT_UNLOCKED";
+    public static final String REASON_CONSENT_NOT_FOUND = "CONSENT_NOT_FOUND";
+
+    public static final int VERIFICATION_QUEST_DEF_VERSION = 1;
+    public static final String VERIFICATION_TAX_POLICY_VERSION = "v1";
+
+    private static final int[] MILESTONE_LEVELS = {10, 25, 40, 60, 80, 100};
+
+    /** Immutable per-player server settings (memory-only; see class doc). */
+    public record ServerSettings(boolean hudEnabled, int wandPreviewMode,
+                                 boolean autoConsentDeny, int pinnedQuestSlot) {
+        public static final ServerSettings DEFAULTS = new ServerSettings(true, 0, false, -1);
+    }
+
+    /**
+     * One outgoing frame plus its intended recipient. {@code handleC2S} and
+     * consent issuance return these so the bridge can deliver each frame to
+     * the correct player (e.g. CONSENT_PROMPT to the beneficiary and
+     * CONSENT_STATUS to the caster) and drop stale frames after a
+     * session/world change instead of sending them to the requester.
+     */
+    public record OutboundFrame(UUID recipientId, byte[] frame) {
+        public OutboundFrame {
+            Objects.requireNonNull(recipientId, "recipientId");
+            Objects.requireNonNull(frame, "frame");
+            frame = frame.clone();
+        }
+
+        @Override
+        public byte[] frame() {
+            return frame.clone();
+        }
+    }
+
+    /**
+     * Result of {@link #openUi(UUID)}: on success the STATE_PAGE frames for
+     * the player; otherwise an explicit refusal ({@code UI_STATE_NOT_AVAILABLE}
+     * when unbootstrapped without a fixture quest set, or
+     * {@code CLOCK_REGRESSION_BLOCKED}) with no frames and no DB writes for
+     * the unavailable case.
+     */
+    public record OpenUiResult(boolean success, String reasonCode, long stateVersion,
+                               List<OutboundFrame> frames) {
+        public OpenUiResult {
+            Objects.requireNonNull(reasonCode, "reasonCode");
+            frames = frames == null ? List.of() : List.copyOf(frames);
+        }
+
+        public static OpenUiResult opened(long stateVersion, List<OutboundFrame> frames) {
+            return new OpenUiResult(true, REASON_OK, stateVersion, frames);
+        }
+
+        public static OpenUiResult unavailable(long stateVersion) {
+            return new OpenUiResult(false, UiStateUnavailableException.REASON_CODE,
+                    stateVersion, List.of());
+        }
+
+        public static OpenUiResult clockBlocked(long stateVersion) {
+            return new OpenUiResult(false, REASON_CLOCK_REGRESSION_BLOCKED,
+                    stateVersion, List.of());
+        }
+    }
+
+    /**
+     * Result of a verification consent issuance: prompt frame, the tuple a C2S
+     * response needs, and every addressed outbound frame (CONSENT_PROMPT to
+     * the beneficiary plus the drained PENDING CONSENT_STATUS to the caster).
+     */
+    public record ConsentIssueVerification(byte[] promptFrame, String consentId,
+                                           long consentGen, long effectBindingEpoch,
+                                           List<OutboundFrame> frames) {
+        public ConsentIssueVerification {
+            Objects.requireNonNull(promptFrame, "promptFrame");
+            promptFrame = promptFrame.clone();
+            Objects.requireNonNull(consentId, "consentId");
+            frames = frames == null ? List.of() : List.copyOf(frames);
+        }
+
+        public ConsentIssueVerification(byte[] promptFrame, String consentId,
+                                        long consentGen, long effectBindingEpoch) {
+            this(promptFrame, consentId, consentGen, effectBindingEpoch, List.of());
+        }
+
+        @Override
+        public byte[] promptFrame() {
+            return promptFrame.clone();
+        }
+    }
+
+    private record ProfileData(Integer mainJob0, Integer mainJob1, long stateVersion,
+                               long mainJobsVersion) {
+    }
+
+    private record JobData(int jobId, int level, long xpInLevel, long totalXp,
+                           int slot1SkillOrd, int slot2SkillOrd, long skillAssignVersion) {
+    }
+
+    private record QuestSetData(int questDefVersion, int bonusTargetJob,
+                                int rerollUsed, Integer rerolledSlot) {
+    }
+
+    private record QuestData(int slot, int tier, int jobId, String templateId, int goal,
+                             int progress, long rewardMinor, long rewardXp, int status,
+                             long questSlotVersion) {
+    }
+
+    private record SnapshotData(ProfileData profile, List<JobData> jobs, QuestSetData questSet,
+                                List<QuestData> quests, boolean freeSwitchUsedToday,
+                                long dailyGrossMinor, long dailyTaxMinor) {
+    }
+
+    private record StatePagesResult(List<byte[]> frames, long stateVersion) {
+    }
+
+    private record MutationOutcome(int outcome, String reasonCode, long latestVersion,
+                                   boolean changed, boolean confirmed) {
+        static MutationOutcome rejected(String reason, long latest) {
+            return new MutationOutcome(OUTCOME_REJECTED, reason, latest, false, false);
+        }
+
+        static MutationOutcome confirmed(long latest, boolean changed) {
+            return new MutationOutcome(OUTCOME_CONFIRMED, REASON_OK, latest, changed, true);
+        }
+    }
+
+    private static final class SessionState {
+        private SessionGens gens;
+        private final AtomicLong hudSeq = new AtomicLong(0L);
+        private final AtomicLong vfxSeq = new AtomicLong(0L);
+
+        SessionState(SessionGens gens) {
+            this.gens = gens;
+        }
+
+        synchronized SessionGens gens() {
+            return gens;
+        }
+
+        synchronized void replaceGens(SessionGens next) {
+            this.gens = next;
+        }
+
+        void resetSequences() {
+            hudSeq.set(0L);
+            vfxSeq.set(0L);
+        }
+    }
+
+    private final LifeSingleWriterSqliteEngine engine;
+    private final LifeClock clock;
+    private final boolean verificationFixture;
+    private final ConsentService consentService;
+    private final AtomicBoolean closed = new AtomicBoolean(false);
+    private final AtomicLong consentSerial = new AtomicLong(0L);
+    private final Map<UUID, SessionState> sessions = new ConcurrentHashMap<>();
+    private final Map<UUID, ServerSettings> settingsByPlayer = new ConcurrentHashMap<>();
+
+    /**
+     * Opens the single-writer engine over {@code dbFile} (creating schema on a
+     * fresh file in the verify/sandbox slot only; never touches production).
+     */
+    public LifeCompanionUiService(java.nio.file.Path dbFile, LifeClock clock,
+                                  boolean verificationFixture) throws SQLException {
+        Objects.requireNonNull(dbFile, "dbFile");
+        this.clock = Objects.requireNonNull(clock, "clock");
+        this.verificationFixture = verificationFixture;
+        this.engine = LifeSingleWriterSqliteEngine.open(dbFile);
+        final LifeSingleWriterSqliteEngine engineRef = this.engine;
+        final LifeClock clockRef = this.clock;
+        // Bridge the ledger clock (Instant based) to the consent skill clock.
+        // Reads run on the caller thread via engine.read(); this service never
+        // invokes ConsentService from inside an engine transaction.
+        dev.fugu.life.skill.LifeClock consentClock = new dev.fugu.life.skill.LifeClock() {
+            @Override
+            public long nowMs() {
+                return clockRef.now().toEpochMilli();
+            }
+
+            @Override
+            public boolean isRegressionBlocked() {
+                try {
+                    Instant now = clockRef.now();
+                    return Boolean.TRUE.equals(engineRef.read(conn ->
+                            LifeDatabase.isClockRegressed(conn, now.toEpochMilli(),
+                                    LifePayoutCalculator.dayKey(now))).get());
+                } catch (Exception e) {
+                    return true;
+                }
+            }
+
+            @Override
+            public long maxAcceptedAtMs() {
+                try {
+                    LifeDatabase.ClockWatermark watermark = engineRef.read(
+                            LifeDatabase::readClock).get();
+                    return watermark == null ? 0L : watermark.maxAcceptedAtMs();
+                } catch (Exception e) {
+                    return clockRef.now().toEpochMilli();
+                }
+            }
+        };
+        this.consentService = new ConsentService(consentClock, new SafetyRevocationStore.InMemory());
+    }
+
+    public LifeSingleWriterSqliteEngine engine() {
+        return engine;
+    }
+
+    public boolean verificationFixture() {
+        return verificationFixture;
+    }
+
+    public boolean isClosed() {
+        return closed.get();
+    }
+
+    @Override
+    public void close() {
+        if (closed.compareAndSet(false, true)) {
+            engine.close();
+        }
+    }
+
+    private void requireOpen() {
+        if (closed.get()) {
+            throw new IllegalStateException("life companion ui service closed");
+        }
+    }
+
+    // ---------- sessions ----------
+
+    /**
+     * Registers (or idempotently returns) the player's session. First call
+     * yields {@code sessionGen=1, worldTransitionGen=1}; repeat calls with the
+     * same world keep both generations, a different world advances the world
+     * generation by one (see {@link #onWorldChanged}).
+     */
+    public SessionGens onPlayerSession(UUID playerId, UUID worldId) {
+        requireOpen();
+        Objects.requireNonNull(playerId, "playerId");
+        Objects.requireNonNull(worldId, "worldId");
+        SessionState existing = sessions.get(playerId);
+        if (existing == null) {
+            SessionGens created = new SessionGens(playerId, worldId, 1L, 1L);
+            SessionState fresh = new SessionState(created);
+            SessionState raced = sessions.putIfAbsent(playerId, fresh);
+            if (raced == null) {
+                registerConsentPlayer(created);
+                return created;
+            }
+            existing = raced;
+        }
+        SessionGens current = existing.gens();
+        if (current.worldId().equals(worldId)) {
+            return current;
+        }
+        return onWorldChanged(playerId, worldId);
+    }
+
+    /** Same world keeps the world generation; a different world increments it by one. */
+    public SessionGens onWorldChanged(UUID playerId, UUID worldId) {
+        requireOpen();
+        Objects.requireNonNull(playerId, "playerId");
+        Objects.requireNonNull(worldId, "worldId");
+        SessionState state = sessions.computeIfAbsent(playerId,
+                id -> new SessionState(new SessionGens(id, worldId, 1L, 1L)));
+        SessionGens current = state.gens();
+        if (current.worldId().equals(worldId)) {
+            return current;
+        }
+        SessionGens next = new SessionGens(playerId, worldId,
+                current.sessionGen(), Math.addExact(current.worldTransitionGen(), 1L));
+        state.replaceGens(next);
+        registerConsentPlayer(next);
+        return next;
+    }
+
+    /**
+     * Explicit reconnect: {@code sessionGen + 1}, world generation restarts at
+     * 1, HUD/VFX sequences restart (client watermarks reset on session switch).
+     */
+    public SessionGens resetPlayerSession(UUID playerId, UUID worldId) {
+        requireOpen();
+        Objects.requireNonNull(playerId, "playerId");
+        Objects.requireNonNull(worldId, "worldId");
+        SessionState state = sessions.get(playerId);
+        if (state == null) {
+            SessionGens created = new SessionGens(playerId, worldId, 1L, 1L);
+            state = new SessionState(created);
+            SessionState raced = sessions.putIfAbsent(playerId, state);
+            if (raced == null) {
+                registerConsentPlayer(created);
+                return created;
+            }
+            state = raced;
+        }
+        SessionGens current = state.gens();
+        SessionGens next = new SessionGens(playerId, worldId,
+                Math.addExact(current.sessionGen(), 1L), 1L);
+        state.replaceGens(next);
+        state.resetSequences();
+        registerConsentPlayer(next);
+        return next;
+    }
+
+    public Optional<SessionGens> findSession(UUID playerId) {
+        Objects.requireNonNull(playerId, "playerId");
+        SessionState state = sessions.get(playerId);
+        return state == null ? Optional.empty() : Optional.of(state.gens());
+    }
+
+    /** Current server settings for the player (defaults until toggled; memory-only). */
+    public ServerSettings settingsOf(UUID playerId) {
+        Objects.requireNonNull(playerId, "playerId");
+        return settingsByPlayer.getOrDefault(playerId, ServerSettings.DEFAULTS);
+    }
+
+    private SessionState requireSessionState(UUID playerId) {
+        SessionState state = sessions.get(playerId);
+        if (state == null) {
+            // Encoding fallback: generations 1/1 with a fresh world id. Callers
+            // serving a real client must register the true world first via
+            // onPlayerSession/onWorldChanged (VFX world checks depend on it).
+            SessionGens created = new SessionGens(playerId, UUID.randomUUID(), 1L, 1L);
+            state = new SessionState(created);
+            SessionState raced = sessions.putIfAbsent(playerId, state);
+            if (raced != null) {
+                state = raced;
+            } else {
+                registerConsentPlayer(created);
+            }
+        }
+        return state;
+    }
+
+    private void registerConsentPlayer(SessionGens gens) {
+        try {
+            consentService.registerPlayerSession(gens.playerId(), gens.sessionGen(),
+                    gens.worldTransitionGen());
+        } catch (IllegalArgumentException ignored) {
+            // Downgrade (e.g. world generation restart after an explicit session
+            // reset): the consent adapter keeps its last registration. Wave 3
+            // verification assumes no reset between consent issue and response.
+        }
+    }
+
+    // ---------- state pages / HUD / VFX encoding ----------
+
+    /**
+     * The single write entry point for UI initialisation (called from
+     * {@code /life} and join handling only). In one clock-gated transaction it
+     * bootstraps profile + 7 jobs and, when {@code verificationFixture} is on,
+     * the verification quest set (qgen bumps {@code state_version} by 1 and
+     * upserts the clock watermark in the same transaction). When the fixture
+     * is off and no quest set exists for today it writes nothing and returns
+     * an unavailable result; during clock regression it also writes nothing
+     * and returns {@code CLOCK_REGRESSION_BLOCKED}.
+     */
+    public OpenUiResult openUi(UUID playerId) {
+        requireOpen();
+        Objects.requireNonNull(playerId, "playerId");
+        SessionState session = requireSessionState(playerId);
+        String player = playerId.toString();
+        OpenSnapshot opened;
+        try {
+            opened = engine.execute(conn -> {
+                Instant acceptedAt = clock.now();
+                long acceptedMs = acceptedAt.toEpochMilli();
+                String dayKey = LifeClock.dayKey(acceptedAt);
+                ProfileData before = loadProfile(conn, player);
+                if (LifeDatabase.isClockRegressed(conn, acceptedMs, dayKey)) {
+                    return new OpenSnapshot(null, REASON_CLOCK_REGRESSION_BLOCKED,
+                            before.stateVersion());
+                }
+                boolean questExists = existsQuestSet(conn, player, dayKey);
+                if (!verificationFixture && !questExists) {
+                    return new OpenSnapshot(null, UiStateUnavailableException.REASON_CODE,
+                            before.stateVersion());
+                }
+                ensureBootstrap(conn, player, acceptedMs);
+                boolean seeded = false;
+                if (verificationFixture) {
+                    seeded = seedVerificationSetIfAbsent(conn, playerId, player, dayKey,
+                            acceptedMs);
+                }
+                if (!seeded) {
+                    LifeDatabase.upsertClock(conn, acceptedMs, dayKey);
+                }
+                SnapshotData snapshot = loadSnapshot(conn, player, dayKey);
+                if (snapshot.questSet() == null || snapshot.quests().size() != 3) {
+                    return new OpenSnapshot(null, UiStateUnavailableException.REASON_CODE,
+                            snapshot.profile().stateVersion());
+                }
+                return new OpenSnapshot(snapshot, REASON_OK, snapshot.profile().stateVersion());
+            });
+        } catch (Exception e) {
+            throw new IllegalStateException("life companion ui openUi failed", e);
+        }
+        if (opened.snapshot() == null) {
+            if (REASON_CLOCK_REGRESSION_BLOCKED.equals(opened.reasonCode())) {
+                return OpenUiResult.clockBlocked(opened.stateVersion());
+            }
+            return OpenUiResult.unavailable(opened.stateVersion());
+        }
+        StatePagesResult pages = buildStatePages(playerId, session, opened.snapshot());
+        List<OutboundFrame> frames = new ArrayList<>(pages.frames().size());
+        for (byte[] frame : pages.frames()) {
+            frames.add(new OutboundFrame(playerId, frame));
+        }
+        return OpenUiResult.opened(pages.stateVersion(), frames);
+    }
+
+    /** Alias kept readable at call sites that mean player initialisation. */
+    public OpenUiResult preparePlayer(UUID playerId) {
+        return openUi(playerId);
+    }
+
+    private record OpenSnapshot(SnapshotData snapshot, String reasonCode, long stateVersion) {
+    }
+
+    private static boolean existsQuestSet(Connection conn, String player, String dayKey)
+            throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT EXISTS(SELECT 1 FROM life_daily_quest_sets "
+                        + "WHERE player_uuid=? AND day_key=?)")) {
+            ps.setString(1, player);
+            ps.setString(2, dayKey);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() && rs.getInt(1) != 0;
+            }
+        }
+    }
+
+    /** Current persisted {@code state_version} (read-only; 0 when no profile row). */
+    public long latestStateVersion(UUID playerId) {
+        requireOpen();
+        Objects.requireNonNull(playerId, "playerId");
+        return readStateVersionOrZero(playerId.toString());
+    }
+
+    /**
+     * Encodes the full current STATE_PAGE set (single page) for the player.
+     * Read-only: never bootstraps or seeds.
+     *
+     * @throws UiStateUnavailableException when the player is not bootstrapped
+     *         or no quest set exists for today (never fabricates)
+     */
+    public List<byte[]> encodeStatePages(UUID playerId) {
+        requireOpen();
+        Objects.requireNonNull(playerId, "playerId");
+        return buildStatePages(playerId).frames();
+    }
+
+    private StatePagesResult buildStatePages(UUID playerId) {
+        SessionState session = requireSessionState(playerId);
+        SnapshotData snapshot = loadSnapshotReadOnly(playerId);
+        return buildStatePages(playerId, session, snapshot);
+    }
+
+    private StatePagesResult buildStatePages(UUID playerId, SessionState session,
+                                             SnapshotData snapshot) {
+        if (snapshot.questSet() == null || snapshot.quests().size() != 3) {
+            throw new UiStateUnavailableException(playerId.toString(),
+                    LifeClock.dayKey(clock.now()), snapshot.profile().stateVersion());
+        }
+        SessionGens gens = session.gens();
+        SnapshotData s = snapshot;
+        List<Integer> mains = mainJobIds(s.profile());
+        Set<Integer> mainSet = new HashSet<>(mains);
+        List<LifeWireCodec.JobProgressRow> jobRows = new ArrayList<>(7);
+        for (JobData job : s.jobs()) {
+            jobRows.add(new LifeWireCodec.JobProgressRow(job.jobId(), job.level(),
+                    LifeXpCurve.rankTier(job.level()), job.xpInLevel(),
+                    LifeXpCurve.xpToNextLevel(job.level()), job.totalXp(),
+                    mainSet.contains(job.jobId()), job.slot1SkillOrd(), job.slot2SkillOrd(),
+                    LifeSkillCatalog.isSlot2Unlocked(job.level()), job.skillAssignVersion()));
+        }
+        List<LifeWireCodec.QuestRow> questRows = new ArrayList<>(3);
+        String dayKey = LifeClock.dayKey(clock.now());
+        for (QuestData q : s.quests()) {
+            questRows.add(new LifeWireCodec.QuestRow(dayKey, q.slot(), q.tier(), q.jobId(),
+                    q.templateId(), s.questSet().questDefVersion(), q.questSlotVersion(),
+                    q.progress(), q.goal(), q.rewardMinor(), q.rewardXp(), q.status()));
+        }
+        LifeWireCodec.QuestList questList = new LifeWireCodec.QuestList(
+                s.questSet().rerollUsed() == 1,
+                s.questSet().rerolledSlot() == null ? -1 : s.questSet().rerolledSlot(),
+                questRows);
+        List<LifeWireCodec.MilestoneRow> milestoneRows = new ArrayList<>(42);
+        for (JobData job : s.jobs()) {
+            for (int level : MILESTONE_LEVELS) {
+                int status = job.level() >= level ? 1 : 0;
+                milestoneRows.add(new LifeWireCodec.MilestoneRow(job.jobId(), level,
+                        LifePayoutCalculator.milestoneRewardMinor(level), status));
+            }
+        }
+        ServerSettings settings = settingsOf(playerId);
+        LifeWireCodec.StatePage page = new LifeWireCodec.StatePage(
+                gens.sessionGen(), gens.worldTransitionGen(), s.profile().stateVersion(), 0, 1,
+                List.of(
+                        new LifeWireCodec.SectionEntry(1, new LifeWireCodec.ProfileHeader(
+                                dayKey, s.freeSwitchUsedToday(), mains,
+                                s.dailyGrossMinor(), s.dailyTaxMinor(),
+                                LifePayoutCalculator.taxTier(s.dailyGrossMinor()), false)),
+                        new LifeWireCodec.SectionEntry(2,
+                                new LifeWireCodec.JobProgressList(jobRows)),
+                        new LifeWireCodec.SectionEntry(3, questList),
+                        new LifeWireCodec.SectionEntry(5,
+                                new LifeWireCodec.MilestoneList(milestoneRows)),
+                        new LifeWireCodec.SectionEntry(6, new LifeWireCodec.SettingsAndFlags(
+                                settings.hudEnabled(), settings.wandPreviewMode(),
+                                settings.autoConsentDeny(), settings.pinnedQuestSlot(), 0L))));
+        return new StatePagesResult(List.of(LifeWireCodec.encode(page)),
+                s.profile().stateVersion());
+    }
+
+    /**
+     * Encodes one HUD snapshot (monotone per-session seq; see class doc).
+     * Read-only: never bootstraps.
+     *
+     * @throws UiStateUnavailableException when the player has no bootstrapped
+     *         profile/7 jobs yet (call {@link #openUi(UUID)} from /life/join)
+     */
+    public byte[] encodeHudSnapshot(UUID playerId) {
+        requireOpen();
+        Objects.requireNonNull(playerId, "playerId");
+        SessionState session = requireSessionState(playerId);
+        SnapshotData s = loadSnapshotReadOnly(playerId);
+        if (s.jobs().size() != 7) {
+            throw new UiStateUnavailableException(playerId.toString(),
+                    LifeClock.dayKey(clock.now()), s.profile().stateVersion());
+        }
+        Map<Integer, JobData> byJob = new java.util.HashMap<>();
+        for (JobData job : s.jobs()) {
+            byJob.put(job.jobId(), job);
+        }
+        List<LifeWireCodec.MainJobEntry> mains = new ArrayList<>();
+        for (int jobId : mainJobIds(s.profile())) {
+            JobData job = byJob.get(jobId);
+            if (job != null) {
+                mains.add(new LifeWireCodec.MainJobEntry(jobId, job.level(), job.xpInLevel(),
+                        LifeXpCurve.xpToNextLevel(job.level())));
+            }
+        }
+        boolean hasPinned = false;
+        LifeWireCodec.PinnedQuest pinned = null;
+        int pinnedSlot = settingsOf(playerId).pinnedQuestSlot();
+        if (pinnedSlot >= 0 && pinnedSlot <= 2) {
+            for (QuestData q : s.quests()) {
+                if (q.slot() == pinnedSlot) {
+                    hasPinned = true;
+                    pinned = new LifeWireCodec.PinnedQuest(q.slot(), q.progress(), q.goal(),
+                            q.status());
+                    break;
+                }
+            }
+        }
+        SessionGens gens = session.gens();
+        LifeWireCodec.HudSnapshot snapshot = new LifeWireCodec.HudSnapshot(
+                gens.sessionGen(), gens.worldTransitionGen(),
+                session.hudSeq.incrementAndGet(), mains, List.of(), hasPinned, pinned, List.of());
+        return LifeWireCodec.encode(snapshot);
+    }
+
+    /** Encodes one HUD clear; {@code reason} must be the wire range 1..4. */
+    public byte[] encodeHudClear(UUID playerId, int reason) {
+        requireOpen();
+        Objects.requireNonNull(playerId, "playerId");
+        if (reason < 1 || reason > 4) {
+            throw new IllegalArgumentException("hud clear reason must be 1..4: " + reason);
+        }
+        SessionState session = requireSessionState(playerId);
+        SessionGens gens = session.gens();
+        return LifeWireCodec.encode(new LifeWireCodec.HudClear(
+                gens.sessionGen(), gens.worldTransitionGen(),
+                session.hudSeq.incrementAndGet(), reason));
+    }
+
+    /** Encodes SONAR_POINTS for the player's current world (shared monotone vfxSeq). */
+    public List<byte[]> encodeVfxSonar(UUID playerId, List<LifeWireCodec.SonarPoint> points,
+                                       int ttlMs) {
+        requireOpen();
+        Objects.requireNonNull(playerId, "playerId");
+        SessionState session = requireSessionState(playerId);
+        SessionGens gens = session.gens();
+        LifeWireCodec.SonarPoints message = new LifeWireCodec.SonarPoints(
+                gens.sessionGen(), gens.worldTransitionGen(),
+                session.vfxSeq.incrementAndGet(), gens.worldId(), ttlMs,
+                points == null ? List.of() : List.copyOf(points));
+        return List.of(LifeWireCodec.encode(message));
+    }
+
+    /** Encodes WAND_GHOST for the player's current world (shared monotone vfxSeq). */
+    public List<byte[]> encodeWandGhost(UUID playerId, List<LifeWireCodec.WandCell> cells,
+                                        int ttlMs, int wandMode) {
+        requireOpen();
+        Objects.requireNonNull(playerId, "playerId");
+        SessionState session = requireSessionState(playerId);
+        SessionGens gens = session.gens();
+        LifeWireCodec.WandGhost message = new LifeWireCodec.WandGhost(
+                gens.sessionGen(), gens.worldTransitionGen(),
+                session.vfxSeq.incrementAndGet(), gens.worldId(), ttlMs, wandMode,
+                cells == null ? List.of() : List.copyOf(cells));
+        return List.of(LifeWireCodec.encode(message));
+    }
+
+    /** Convenience overload with {@code wandMode=0}. */
+    public List<byte[]> encodeWandGhost(UUID playerId, List<LifeWireCodec.WandCell> cells,
+                                        int ttlMs) {
+        return encodeWandGhost(playerId, cells, ttlMs, 0);
+    }
+
+    /** Encodes VFX_CLEAR ({@code kind} 0=all, 1=sonar, 2=wand; shared monotone vfxSeq). */
+    public List<byte[]> encodeVfxClear(UUID playerId, int kind) {
+        requireOpen();
+        Objects.requireNonNull(playerId, "playerId");
+        SessionState session = requireSessionState(playerId);
+        SessionGens gens = session.gens();
+        LifeWireCodec.VfxClear message = new LifeWireCodec.VfxClear(
+                gens.sessionGen(), gens.worldTransitionGen(),
+                session.vfxSeq.incrementAndGet(), kind);
+        return List.of(LifeWireCodec.encode(message));
+    }
+
+    // ---------- C2S handling ----------
+
+    /** Handles one FLK1 frame without a world check (generation check still applies). */
+    public List<OutboundFrame> handleC2S(UUID playerId, byte[] frame) {
+        return handleC2S(playerId, null, frame);
+    }
+
+    /**
+     * Handles one FLK1 frame and returns recipient-addressed outbound frames.
+     * Undecodable frames, non-C2S frames, unknown sessions and
+     * session/world generation mismatches (including a non-null
+     * {@code worldId} different from the registered world) are discarded as an
+     * empty list; no exception escapes. Successful/confirmed handling returns
+     * {@code [ACTION_RESULT, STATE_PAGE..., HUD_SNAPSHOT]} addressed to the
+     * requester (pages/HUD omitted only when that read-only state is
+     * unavailable); rejections return the single ACTION_RESULT. Consent
+     * responses additionally return caster-addressed CONSENT_STATUS frames
+     * drained from {@link ConsentService}.
+     */
+    public List<OutboundFrame> handleC2S(UUID playerId, UUID worldId, byte[] frame) {
+        if (closed.get() || playerId == null || frame == null) {
+            return List.of();
+        }
+        LifeWireCodec.WireMessage decoded;
+        try {
+            decoded = LifeWireCodec.decode(frame);
+        } catch (RuntimeException e) {
+            return List.of();
+        }
+        if (decoded.channel() != LifeWireCodec.Channel.C2S) {
+            return List.of();
+        }
+        SessionState session = sessions.get(playerId);
+        if (session == null) {
+            return List.of();
+        }
+        SessionGens gens = session.gens();
+        if (decoded.sessionGen() != gens.sessionGen()
+                || decoded.worldTransitionGen() != gens.worldTransitionGen()) {
+            return List.of();
+        }
+        if (worldId != null && !worldId.equals(gens.worldId())) {
+            return List.of();
+        }
+        try {
+            if (decoded instanceof LifeWireCodec.SyncStateRequest m) {
+                return handleSync(playerId, gens, m);
+            }
+            if (decoded instanceof LifeWireCodec.ToggleSetting m) {
+                return handleToggle(playerId, gens, m);
+            }
+            if (decoded instanceof LifeWireCodec.SwitchMainJobs m) {
+                return handleSwitch(playerId, gens, m);
+            }
+            if (decoded instanceof LifeWireCodec.AssignSkill m) {
+                return handleAssign(playerId, gens, m);
+            }
+            if (decoded instanceof LifeWireCodec.CastSkill m) {
+                return handleDisabled(playerId, gens, m.requestId(), m.expectedVersion(),
+                        "cast_skill", castFingerprint(playerId, m));
+            }
+            if (decoded instanceof LifeWireCodec.QuestClaim m) {
+                return handleDisabled(playerId, gens, m.requestId(), m.expectedVersion(),
+                        "quest_claim", LedgerSqlSupport.sha256Hex("quest_claim:v1:"
+                                + playerId + ":" + m.dayKey() + ":" + m.slot() + ":"
+                                + m.questDefVersion() + ":" + m.targetVersion()));
+            }
+            if (decoded instanceof LifeWireCodec.QuestReroll m) {
+                return handleDisabled(playerId, gens, m.requestId(), m.expectedVersion(),
+                        "quest_reroll", LedgerSqlSupport.sha256Hex("quest_reroll:v1:"
+                                + playerId + ":" + m.dayKey() + ":" + m.slot() + ":"
+                                + m.questDefVersion() + ":" + m.targetVersion() + ":"
+                                + m.confirmDiscardProgress()));
+            }
+            if (decoded instanceof LifeWireCodec.QuestBonusQuery m) {
+                return handleDisabled(playerId, gens, m.requestId(), m.expectedVersion(),
+                        "quest_bonus_query", LedgerSqlSupport.sha256Hex("quest_bonus_query:v1:"
+                                + playerId + ":" + m.dayKey()));
+            }
+            if (decoded instanceof LifeWireCodec.MilestoneClaim m) {
+                return handleDisabled(playerId, gens, m.requestId(), m.expectedVersion(),
+                        "milestone_claim", LedgerSqlSupport.sha256Hex("milestone_claim:v1:"
+                                + playerId + ":" + m.jobId() + ":" + m.milestoneLevel()));
+            }
+            if (decoded instanceof LifeWireCodec.ConsentResponse m) {
+                return handleConsent(playerId, gens, m);
+            }
+            return List.of();
+        } catch (UiStateUnavailableException unavailable) {
+            return List.of(new OutboundFrame(playerId, actionResultFrame(gens, requestIdOf(decoded),
+                    OUTCOME_REJECTED, unavailable.reasonCode(), unavailable.latestVersion())));
+        } catch (RuntimeException e) {
+            return List.of();
+        }
+    }
+
+    private static String requestIdOf(LifeWireCodec.WireMessage message) {
+        if (message instanceof LifeWireCodec.SwitchMainJobs m) {
+            return m.requestId();
+        }
+        if (message instanceof LifeWireCodec.AssignSkill m) {
+            return m.requestId();
+        }
+        if (message instanceof LifeWireCodec.CastSkill m) {
+            return m.requestId();
+        }
+        if (message instanceof LifeWireCodec.ConsentResponse m) {
+            return m.requestId();
+        }
+        if (message instanceof LifeWireCodec.QuestClaim m) {
+            return m.requestId();
+        }
+        if (message instanceof LifeWireCodec.QuestReroll m) {
+            return m.requestId();
+        }
+        if (message instanceof LifeWireCodec.QuestBonusQuery m) {
+            return m.requestId();
+        }
+        if (message instanceof LifeWireCodec.MilestoneClaim m) {
+            return m.requestId();
+        }
+        if (message instanceof LifeWireCodec.ToggleSetting m) {
+            return m.requestId();
+        }
+        if (message instanceof LifeWireCodec.SyncStateRequest m) {
+            return m.requestId();
+        }
+        return "unknown";
+    }
+
+    private static String castFingerprint(UUID playerId, LifeWireCodec.CastSkill m) {
+        return LedgerSqlSupport.sha256Hex("cast_skill:v1:" + playerId + ":" + m.jobId()
+                + ":" + m.slot() + ":" + m.expectedSkillId() + ":"
+                + m.expectedSkillAssignVersion());
+    }
+
+    private byte[] actionResultFrame(SessionGens gens, String requestId, int outcome,
+                                     String reasonCode, long latestVersion) {
+        return LifeWireCodec.encode(new LifeWireCodec.ActionResult(
+                gens.sessionGen(), gens.worldTransitionGen(), requestId, outcome,
+                reasonCode, latestVersion, false, null));
+    }
+
+    private List<OutboundFrame> framesWithState(UUID playerId, SessionGens gens, String requestId,
+                                                MutationOutcome outcome, boolean includeState) {
+        List<OutboundFrame> out = new ArrayList<>(4);
+        out.add(new OutboundFrame(playerId, actionResultFrame(gens, requestId, outcome.outcome(),
+                outcome.reasonCode(), outcome.latestVersion())));
+        if (includeState && outcome.confirmed()) {
+            try {
+                for (byte[] frame : buildStatePages(playerId).frames()) {
+                    out.add(new OutboundFrame(playerId, frame));
+                }
+            } catch (UiStateUnavailableException unavailable) {
+                // No quest catalog state: ACTION_RESULT + HUD only (never fabricate pages).
+            }
+            try {
+                out.add(new OutboundFrame(playerId, encodeHudSnapshot(playerId)));
+            } catch (UiStateUnavailableException unavailable) {
+                // Unbootstrapped profile: ACTION_RESULT (+pages if any) only.
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    private List<OutboundFrame> handleSync(UUID playerId, SessionGens gens,
+                                           LifeWireCodec.SyncStateRequest m) {
+        StatePagesResult pages = buildStatePages(playerId);
+        MutationOutcome outcome = MutationOutcome.confirmed(pages.stateVersion(), false);
+        List<OutboundFrame> out = new ArrayList<>(4);
+        out.add(new OutboundFrame(playerId, actionResultFrame(gens, m.requestId(), outcome.outcome(),
+                outcome.reasonCode(), outcome.latestVersion())));
+        for (byte[] frame : pages.frames()) {
+            out.add(new OutboundFrame(playerId, frame));
+        }
+        out.add(new OutboundFrame(playerId, encodeHudSnapshot(playerId)));
+        return List.copyOf(out);
+    }
+
+    private List<OutboundFrame> handleToggle(UUID playerId, SessionGens gens,
+                                             LifeWireCodec.ToggleSetting m) {
+        String player = playerId.toString();
+        String fingerprint = LedgerSqlSupport.sha256Hex("toggle_setting:v1:" + player + ":"
+                + m.settingKey() + ":" + m.desiredValue());
+        MutationOutcome outcome = executeMutation(conn -> {
+            Instant acceptedAt = clock.now();
+            long acceptedMs = acceptedAt.toEpochMilli();
+            String acceptedDay = LifeClock.dayKey(acceptedAt);
+            if (LifeDatabase.isClockRegressed(conn, acceptedMs, acceptedDay)) {
+                return MutationOutcome.rejected(REASON_CLOCK_REGRESSION_BLOCKED,
+                        profileVersion(conn, player));
+            }
+            ensureBootstrap(conn, player, acceptedMs);
+            long current = profileVersion(conn, player);
+            String prefixed = RequestJournalService.c2sRequestId(m.requestId());
+            RequestJournalService.JournalRow existing =
+                    RequestJournalService.loadInTx(conn, player, prefixed);
+            RequestJournalService.JournalMatch match =
+                    RequestJournalService.classify(existing, "toggle_setting", fingerprint);
+            if (match == RequestJournalService.JournalMatch.MATCH) {
+                return replayOutcome(existing, current);
+            }
+            if (match == RequestJournalService.JournalMatch.CONFLICT) {
+                insertConflictAudit(conn, prefixed, player);
+                return MutationOutcome.rejected(REASON_REQUEST_ID_CONFLICT, current);
+            }
+            if (m.expectedVersion() != current) {
+                return MutationOutcome.rejected(REASON_STALE_STATE_VERSION, current);
+            }
+            long post = Math.addExact(current, 1L);
+            updateProfileVersion(conn, player, post, acceptedMs);
+            insertJournal(conn, player, prefixed, "toggle_setting", fingerprint, current, post,
+                    acceptedMs, acceptedDay, REASON_OK,
+                    "{\"outcome\":1,\"reasonCode\":\"" + REASON_OK + "\",\"postVersion\":" + post
+                            + ",\"settingKey\":" + m.settingKey()
+                            + ",\"desiredValue\":" + m.desiredValue() + "}");
+            LifeDatabase.upsertClock(conn, acceptedMs, acceptedDay);
+            return MutationOutcome.confirmed(post, true);
+        });
+        if (outcome.confirmed()) {
+            settingsByPlayer.put(playerId, applyToggle(settingsOf(playerId), m));
+        }
+        return framesWithState(playerId, gens, m.requestId(), outcome, true);
+    }
+
+    private List<OutboundFrame> handleSwitch(UUID playerId, SessionGens gens,
+                                             LifeWireCodec.SwitchMainJobs m) {
+        String player = playerId.toString();
+        // Normalise once: ascending order, duplicates/out-of-range/size>2 invalid.
+        // Fingerprint, journal, DB update and response all use this list, so
+        // [3,0] and [0,3] are the same request (idempotent replay).
+        Optional<List<Integer>> normalized = normalizeJobIds(m.jobIds());
+        String jobCsv = normalized.map(LifeCompanionUiService::joinJobIds)
+                .orElseGet(() -> joinJobIds(m.jobIds()));
+        String fingerprint = LedgerSqlSupport.sha256Hex("switch_main_jobs:v1:" + player + ":"
+                + m.switchMode() + ":" + m.targetDayKey() + ":" + jobCsv);
+        MutationOutcome outcome = executeMutation(conn -> {
+            Instant acceptedAt = clock.now();
+            long acceptedMs = acceptedAt.toEpochMilli();
+            String acceptedDay = LifeClock.dayKey(acceptedAt);
+            if (LifeDatabase.isClockRegressed(conn, acceptedMs, acceptedDay)) {
+                return MutationOutcome.rejected(REASON_CLOCK_REGRESSION_BLOCKED,
+                        profileVersion(conn, player));
+            }
+            ensureBootstrap(conn, player, acceptedMs);
+            ProfileData profile = loadProfile(conn, player);
+            long current = profile.stateVersion();
+            String prefixed = RequestJournalService.c2sRequestId(m.requestId());
+            String kind = m.switchMode() == 1 ? "paid_main_switch_quote" : "free_main_switch";
+            RequestJournalService.JournalRow existing =
+                    RequestJournalService.loadInTx(conn, player, prefixed);
+            RequestJournalService.JournalMatch match =
+                    RequestJournalService.classify(existing, kind, fingerprint);
+            if (match == RequestJournalService.JournalMatch.MATCH) {
+                return replayOutcome(existing, current);
+            }
+            if (match == RequestJournalService.JournalMatch.CONFLICT) {
+                insertConflictAudit(conn, prefixed, player);
+                return MutationOutcome.rejected(REASON_REQUEST_ID_CONFLICT, current);
+            }
+            if (m.switchMode() == 1) {
+                return MutationOutcome.rejected(REASON_FEATURE_DISABLED_PAID_SWITCH, current);
+            }
+            if (m.expectedVersion() != current) {
+                return MutationOutcome.rejected(REASON_STALE_STATE_VERSION, current);
+            }
+            if (!acceptedDay.equals(m.targetDayKey())) {
+                return MutationOutcome.rejected(REASON_DAY_KEY_MISMATCH, current);
+            }
+            if (normalized.isEmpty()) {
+                return MutationOutcome.rejected(REASON_INVALID_JOB_IDS, current);
+            }
+            List<Integer> jobIds = normalized.get();
+            List<Integer> currentMains = mainJobIds(profile);
+            if (currentMains.equals(jobIds)) {
+                return MutationOutcome.confirmed(current, false);
+            }
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "INSERT INTO life_free_switch_usage(player_uuid, day_key, request_id, "
+                            + "accepted_at_ms) VALUES(?,?,?,?)")) {
+                ps.setString(1, player);
+                ps.setString(2, acceptedDay);
+                ps.setString(3, prefixed);
+                ps.setLong(4, acceptedMs);
+                ps.executeUpdate();
+            } catch (SQLException duplicate) {
+                if (isUniqueViolation(duplicate)) {
+                    return MutationOutcome.rejected(REASON_FREE_SWITCH_ALREADY_USED, current);
+                }
+                throw duplicate;
+            }
+            Set<Integer> affected = new HashSet<>(currentMains);
+            for (int jobId : jobIds) {
+                if (!affected.remove(jobId)) {
+                    affected.add(jobId);
+                }
+            }
+            Integer main0 = jobIds.size() > 0 ? jobIds.get(0) : null;
+            Integer main1 = jobIds.size() > 1 ? jobIds.get(1) : null;
+            long post = Math.addExact(current, 1L);
+            long postMainJobs = Math.addExact(profile.mainJobsVersion(), 1L);
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "UPDATE life_profiles SET main_job_0=?, main_job_1=?, state_version=?, "
+                            + "main_jobs_version=?, updated_at_ms=? WHERE player_uuid=?")) {
+                setNullableInt(ps, 1, main0);
+                setNullableInt(ps, 2, main1);
+                ps.setLong(3, post);
+                ps.setLong(4, postMainJobs);
+                ps.setLong(5, acceptedMs);
+                ps.setString(6, player);
+                ps.executeUpdate();
+            }
+            for (int jobId : affected) {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "UPDATE life_job_progress SET skill_assign_version="
+                                + "skill_assign_version+1 WHERE player_uuid=? AND job_id=?")) {
+                    ps.setString(1, player);
+                    ps.setInt(2, jobId);
+                    ps.executeUpdate();
+                }
+            }
+            insertJournal(conn, player, prefixed, "free_main_switch", fingerprint, current, post,
+                    acceptedMs, acceptedDay, REASON_OK,
+                    "{\"outcome\":1,\"reasonCode\":\"" + REASON_OK + "\",\"postVersion\":" + post
+                            + ",\"jobIds\":\"" + jobCsv + "\"}");
+            LifeDatabase.upsertClock(conn, acceptedMs, acceptedDay);
+            return MutationOutcome.confirmed(post, true);
+        });
+        return framesWithState(playerId, gens, m.requestId(), outcome, true);
+    }
+
+    private List<OutboundFrame> handleAssign(UUID playerId, SessionGens gens,
+                                             LifeWireCodec.AssignSkill m) {
+        String player = playerId.toString();
+        String fingerprint = LedgerSqlSupport.sha256Hex("assign_skill:v1:" + player + ":"
+                + m.jobId() + ":" + m.slot() + ":" + m.skillOrdinal());
+        MutationOutcome outcome = executeMutation(conn -> {
+            Instant acceptedAt = clock.now();
+            long acceptedMs = acceptedAt.toEpochMilli();
+            String acceptedDay = LifeClock.dayKey(acceptedAt);
+            if (LifeDatabase.isClockRegressed(conn, acceptedMs, acceptedDay)) {
+                return MutationOutcome.rejected(REASON_CLOCK_REGRESSION_BLOCKED,
+                        profileVersion(conn, player));
+            }
+            ensureBootstrap(conn, player, acceptedMs);
+            long current = profileVersion(conn, player);
+            String prefixed = RequestJournalService.c2sRequestId(m.requestId());
+            RequestJournalService.JournalRow existing =
+                    RequestJournalService.loadInTx(conn, player, prefixed);
+            RequestJournalService.JournalMatch match =
+                    RequestJournalService.classify(existing, "assign_skill", fingerprint);
+            if (match == RequestJournalService.JournalMatch.MATCH) {
+                return replayOutcome(existing, current);
+            }
+            if (match == RequestJournalService.JournalMatch.CONFLICT) {
+                insertConflictAudit(conn, prefixed, player);
+                return MutationOutcome.rejected(REASON_REQUEST_ID_CONFLICT, current);
+            }
+            if (m.expectedVersion() != current) {
+                return MutationOutcome.rejected(REASON_STALE_STATE_VERSION, current);
+            }
+            JobData job = loadJob(conn, player, m.jobId());
+            // Catalog validation (spec 3.6.2 ASSIGN_SKILL business rule).
+            int resolved = LifeSkillCatalog.resolvedSkillId(m.jobId(), m.skillOrdinal());
+            if (resolved < 0 || resolved > 13) {
+                return MutationOutcome.rejected(REASON_SKILL_NOT_UNLOCKED, current);
+            }
+            if (!LifeSkillCatalog.isSlot2Unlocked(job.level())
+                    && (m.slot() == 2 || m.skillOrdinal() == 1)) {
+                return MutationOutcome.rejected(REASON_SKILL_NOT_UNLOCKED, current);
+            }
+            int currentOrd = m.slot() == 1 ? job.slot1SkillOrd() : job.slot2SkillOrd();
+            int otherOrd = m.slot() == 1 ? job.slot2SkillOrd() : job.slot1SkillOrd();
+            if (m.skillOrdinal() == currentOrd) {
+                return MutationOutcome.confirmed(current, false);
+            }
+            String setOther;
+            int newOtherOrd;
+            boolean swap = LifeSkillCatalog.isSlot2Unlocked(job.level())
+                    && m.skillOrdinal() == otherOrd;
+            if (swap) {
+                setOther = m.slot() == 1 ? "slot2_skill_ord=?" : "slot1_skill_ord=?";
+                newOtherOrd = currentOrd;
+            } else {
+                setOther = null;
+                newOtherOrd = otherOrd;
+            }
+            String setTarget = m.slot() == 1 ? "slot1_skill_ord=?" : "slot2_skill_ord=?";
+            String sql = "UPDATE life_job_progress SET " + setTarget
+                    + (setOther == null ? "" : ", " + setOther)
+                    + ", skill_assign_version=skill_assign_version+1 "
+                    + "WHERE player_uuid=? AND job_id=?";
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                int idx = 1;
+                ps.setInt(idx++, m.skillOrdinal());
+                if (setOther != null) {
+                    ps.setInt(idx++, newOtherOrd);
+                }
+                ps.setString(idx++, player);
+                ps.setInt(idx, m.jobId());
+                ps.executeUpdate();
+            }
+            long post = Math.addExact(current, 1L);
+            updateProfileVersion(conn, player, post, acceptedMs);
+            insertJournal(conn, player, prefixed, "assign_skill", fingerprint, current, post,
+                    acceptedMs, acceptedDay, REASON_OK,
+                    "{\"outcome\":1,\"reasonCode\":\"" + REASON_OK + "\",\"postVersion\":" + post
+                            + ",\"jobId\":" + m.jobId() + ",\"slot\":" + m.slot()
+                            + ",\"skillOrdinal\":" + m.skillOrdinal() + "}");
+            LifeDatabase.upsertClock(conn, acceptedMs, acceptedDay);
+            return MutationOutcome.confirmed(post, true);
+        });
+        return framesWithState(playerId, gens, m.requestId(), outcome, true);
+    }
+
+    private List<OutboundFrame> handleDisabled(UUID playerId, SessionGens gens, String requestId,
+                                               long expectedVersion, String kind, String fingerprint) {
+        String player = playerId.toString();
+        MutationOutcome outcome = executeMutation(conn -> {
+            Instant acceptedAt = clock.now();
+            long acceptedMs = acceptedAt.toEpochMilli();
+            String acceptedDay = LifeClock.dayKey(acceptedAt);
+            if (LifeDatabase.isClockRegressed(conn, acceptedMs, acceptedDay)) {
+                return MutationOutcome.rejected(REASON_CLOCK_REGRESSION_BLOCKED,
+                        profileVersion(conn, player));
+            }
+            ensureBootstrap(conn, player, acceptedMs);
+            long current = profileVersion(conn, player);
+            String prefixed = RequestJournalService.c2sRequestId(requestId);
+            RequestJournalService.JournalRow existing =
+                    RequestJournalService.loadInTx(conn, player, prefixed);
+            RequestJournalService.JournalMatch match =
+                    RequestJournalService.classify(existing, kind, fingerprint);
+            if (match == RequestJournalService.JournalMatch.MATCH) {
+                return replayOutcome(existing, current);
+            }
+            if (match == RequestJournalService.JournalMatch.CONFLICT) {
+                insertConflictAudit(conn, prefixed, player);
+                return MutationOutcome.rejected(REASON_REQUEST_ID_CONFLICT, current);
+            }
+            return MutationOutcome.rejected(REASON_FEATURE_DISABLED, current);
+        });
+        return framesWithState(playerId, gens, requestId, outcome, false);
+    }
+
+    // ---------- consent verification adapter ----------
+
+    /**
+     * Issues one verification consent (Wave 3 UI check only; effects stay OFF).
+     * Requires both players to have registered sessions. Returned frames are
+     * recipient-addressed: CONSENT_PROMPT to the beneficiary and the drained
+     * PENDING CONSENT_STATUS to the caster.
+     *
+     * @throws IllegalStateException when issuance is rejected (already active,
+     *         clock blocked, sessions missing, ...)
+     */
+    public ConsentIssueVerification issueConsentForVerification(UUID caster, UUID beneficiary,
+                                                                int jobId, int slot) {
+        requireOpen();
+        Objects.requireNonNull(caster, "caster");
+        Objects.requireNonNull(beneficiary, "beneficiary");
+        if (caster.equals(beneficiary)) {
+            throw new IllegalArgumentException("caster and beneficiary must differ");
+        }
+        BindingKey key = new BindingKey(caster, beneficiary, jobId, slot);
+        SessionGens casterGens = sessions.get(caster) == null ? null : sessions.get(caster).gens();
+        SessionGens beneficiaryGens = sessions.get(beneficiary) == null ? null
+                : sessions.get(beneficiary).gens();
+        if (casterGens == null || beneficiaryGens == null) {
+            throw new IllegalStateException(
+                    "consent verification requires registered sessions for caster and beneficiary");
+        }
+        String casterStr = caster.toString();
+        long acceptedMs = clock.now().toEpochMilli();
+        JobData job;
+        ProfileData profile;
+        try {
+            JobData[] holder = new JobData[1];
+            ProfileData[] profileHolder = new ProfileData[1];
+            boolean[] clockBlocked = new boolean[1];
+            engine.execute(conn -> {
+                Instant acceptedAt = clock.now();
+                if (LifeDatabase.isClockRegressed(conn, acceptedAt.toEpochMilli(),
+                        LifeClock.dayKey(acceptedAt))) {
+                    clockBlocked[0] = true;
+                    return null;
+                }
+                ensureBootstrap(conn, casterStr, acceptedMs);
+                holder[0] = loadJob(conn, casterStr, jobId);
+                profileHolder[0] = loadProfile(conn, casterStr);
+                return null;
+            });
+            if (clockBlocked[0]) {
+                throw new IllegalStateException(
+                        "consent verification issuance rejected: CLOCK_REGRESSION_BLOCKED");
+            }
+            job = holder[0];
+            profile = profileHolder[0];
+        } catch (IllegalStateException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException("consent verification bootstrap failed", e);
+        }
+        boolean isMain = mainJobIds(profile).contains(jobId);
+        boolean evolved = LifeSkillCatalog.isEvolved(job.level(), isMain);
+        int currentOrd = slot == 1 ? job.slot1SkillOrd() : job.slot2SkillOrd();
+        int resolvedSkillId = LifeSkillCatalog.resolvedSkillId(jobId, currentOrd);
+        UUID partyId = UUID.nameUUIDFromBytes(("life-party-verify:" + caster + ":" + beneficiary)
+                .getBytes(StandardCharsets.UTF_8));
+        long partyCreatedAt = Math.max(1L, acceptedMs);
+        PartyMembershipSnapshot party = new PartyMembershipSnapshot(partyId, partyCreatedAt,
+                List.of(caster, beneficiary), 1L, 1L, 1L);
+        String targetRef = "player:" + beneficiary;
+        String consentId = "con-verify-" + consentSerial.incrementAndGet();
+        ConsentIssueRequest request = new ConsentIssueRequest(key, consentId,
+                casterGens.sessionGen(), beneficiaryGens.sessionGen(),
+                casterGens.worldTransitionGen(), beneficiaryGens.worldTransitionGen(),
+                resolvedSkillId, evolved, job.skillAssignVersion(), 1, targetRef,
+                beneficiaryGens.worldId(), party, ConsentService.DEFAULT_CONSENT_TTL_MS,
+                false, 0L);
+        ConsentService.IssueResult result;
+        try {
+            result = consentService.issueConsent(request);
+        } catch (RuntimeException e) {
+            throw new IllegalStateException("consent verification issuance failed: "
+                    + e.getMessage(), e);
+        }
+        if (result.outcome() != ConsentService.Outcome.CONFIRMED || result.record() == null) {
+            throw new IllegalStateException("consent verification issuance rejected: "
+                    + result.reasonCode());
+        }
+        ConsentRecord record = result.record();
+        LifeWireCodec.ConsentPrompt prompt = new LifeWireCodec.ConsentPrompt(
+                beneficiaryGens.sessionGen(), beneficiaryGens.worldTransitionGen(),
+                record.casterSessionGen(), record.casterWorldTransitionGen(),
+                record.consentId(), record.consentGen(), record.effectBindingEpoch(),
+                record.casterUuid(), record.beneficiaryUuid(), record.jobId(), record.slot(),
+                record.resolvedSkillId(), record.skillAssignVersion(), record.targetKind(),
+                record.targetRef(), record.membershipSnapshotHash(), record.expiresAtMs());
+        byte[] promptFrame = LifeWireCodec.encode(prompt);
+        List<OutboundFrame> frames = new ArrayList<>();
+        frames.add(new OutboundFrame(beneficiary, promptFrame));
+        frames.addAll(drainConsentStatusFrames());
+        return new ConsentIssueVerification(promptFrame, record.consentId(),
+                record.consentGen(), record.effectBindingEpoch(), frames);
+    }
+
+    /**
+     * Drains caster-directed consent status events and encodes each as a
+     * CONSENT_STATUS frame addressed to that event's caster, enclosed in the
+     * caster's current session/world generations.
+     */
+    private List<OutboundFrame> drainConsentStatusFrames() {
+        List<ConsentStatusEvent> events = consentService.drainConsentStatusEvents();
+        List<OutboundFrame> out = new ArrayList<>(events.size());
+        for (ConsentStatusEvent event : events) {
+            SessionState casterState = sessions.get(event.casterUuid());
+            SessionGens casterGens = casterState == null ? null : casterState.gens();
+            long envSession = casterGens != null ? casterGens.sessionGen()
+                    : event.casterSessionGen();
+            long envWorld = casterGens != null ? casterGens.worldTransitionGen()
+                    : event.casterWorldTransitionGen();
+            LifeWireCodec.ConsentStatus status = new LifeWireCodec.ConsentStatus(
+                    envSession, envWorld, event.consentId(), event.consentGen(),
+                    event.effectBindingEpoch(), event.casterUuid(), event.beneficiaryUuid(),
+                    event.jobId(), event.slot(), event.resolvedSkillId(),
+                    event.skillAssignVersion(), event.consentState(),
+                    event.expiresAtMs(), event.effectExpiresAtMs());
+            out.add(new OutboundFrame(event.casterUuid(), LifeWireCodec.encode(status)));
+        }
+        return List.copyOf(out);
+    }
+
+    private List<OutboundFrame> handleConsent(UUID playerId, SessionGens gens,
+                                              LifeWireCodec.ConsentResponse m) {
+        long latest = readStateVersionOrZero(playerId.toString());
+        Optional<ConsentRecord> found = consentService.findByConsentId(m.consentId());
+        if (found.isEmpty()) {
+            return List.of(new OutboundFrame(playerId, actionResultFrame(gens, m.requestId(),
+                    OUTCOME_REJECTED, REASON_CONSENT_NOT_FOUND, latest)));
+        }
+        ConsentDecision decision;
+        try {
+            decision = ConsentDecision.fromWire(m.decision());
+        } catch (IllegalArgumentException e) {
+            return List.of(new OutboundFrame(playerId, actionResultFrame(gens, m.requestId(),
+                    OUTCOME_REJECTED, REASON_CONSENT_NOT_FOUND, latest)));
+        }
+        ConsentService.ResponseResult result;
+        try {
+            result = consentService.handleConsentResponse(new ConsentResponseRequest(
+                    playerId, m.requestId(), m.consentId(), m.consentGen(),
+                    m.expectedEffectBindingEpoch(), decision));
+        } catch (RuntimeException e) {
+            return List.of(new OutboundFrame(playerId, actionResultFrame(gens, m.requestId(),
+                    OUTCOME_REJECTED, "INTERNAL_ERROR", latest)));
+        }
+        int outcomeWire = result.outcome() == ConsentService.Outcome.CONFIRMED
+                ? OUTCOME_CONFIRMED : OUTCOME_REJECTED;
+        List<OutboundFrame> out = new ArrayList<>(3);
+        out.add(new OutboundFrame(playerId, actionResultFrame(gens, m.requestId(), outcomeWire,
+                result.reasonCode(), latest)));
+        // Caster-directed status (APPROVE/DENY/REVOKE transitions) goes to the
+        // caster, never to the responder unless the responder is the caster.
+        out.addAll(drainConsentStatusFrames());
+        return List.copyOf(out);
+    }
+
+    // ---------- verification fixture catalog ----------
+
+    /**
+     * Fixed verification-only quest catalog (Wave 3): tier goals/rewards are
+     * the frozen fixture amounts (tier0 10 / 100000 minor / 250 XP, tier1
+     * 5 / 250000 / 600, tier2 3 / 400000 / 1200). Template ids follow the
+     * existing {@code b_}/{@code i_}/{@code e_} fixture pattern and cover
+     * every job per tier so deterministic drawing never starves.
+     */
+    public static List<LifeQuestDrawer.QuestCandidate> verificationCatalog() {
+        return List.of(
+                candidate(0, 0, "b_miner_coal", 10, 100_000L, 250L),
+                candidate(0, 0, "b_miner_stone", 10, 100_000L, 250L),
+                candidate(0, 1, "b_chef_wheat", 10, 100_000L, 250L),
+                candidate(0, 2, "b_fish_perch", 10, 100_000L, 250L),
+                candidate(0, 3, "b_smith_coal", 10, 100_000L, 250L),
+                candidate(0, 4, "b_alch_herb", 10, 100_000L, 250L),
+                candidate(0, 5, "b_arch_stone", 10, 100_000L, 250L),
+                candidate(0, 6, "b_explore_map", 10, 100_000L, 250L),
+                candidate(1, 0, "i_miner_iron", 5, 250_000L, 600L),
+                candidate(1, 1, "i_chef_feast", 5, 250_000L, 600L),
+                candidate(1, 2, "i_fish_koi", 5, 250_000L, 600L),
+                candidate(1, 3, "i_smith_anvil", 5, 250_000L, 600L),
+                candidate(1, 3, "i_smith_iron", 5, 250_000L, 600L),
+                candidate(1, 3, "i_smith_repair", 5, 250_000L, 600L),
+                candidate(1, 4, "i_alch_elixir", 5, 250_000L, 600L),
+                candidate(1, 5, "i_arch_bridge", 5, 250_000L, 600L),
+                candidate(1, 6, "i_explore_relic", 5, 250_000L, 600L),
+                candidate(2, 0, "e_miner_diamond", 3, 400_000L, 1_200L),
+                candidate(2, 1, "e_chef_golden", 3, 400_000L, 1_200L),
+                candidate(2, 2, "e_fish_leviathan", 3, 400_000L, 1_200L),
+                candidate(2, 3, "e_smith_meteor", 3, 400_000L, 1_200L),
+                candidate(2, 4, "e_alch_brew", 3, 400_000L, 1_200L),
+                candidate(2, 5, "e_arch_build", 3, 400_000L, 1_200L),
+                candidate(2, 6, "e_explore_abyss", 3, 400_000L, 1_200L));
+    }
+
+    public static String verificationCatalogFingerprint() {
+        return LifeQuestDrawer.catalogFingerprintSha256(
+                VERIFICATION_QUEST_DEF_VERSION, verificationCatalog());
+    }
+
+    private static LifeQuestDrawer.QuestCandidate candidate(int tier, int job, String template,
+                                                            int goal, long rewardMinor,
+                                                            long rewardXp) {
+        return new LifeQuestDrawer.QuestCandidate(
+                LifeQuestDrawer.QuestTier.fromOrdinal(tier), LifeJobId.fromOrdinal(job),
+                template, goal, rewardMinor, rewardXp);
+    }
+
+    // ---------- DB helpers (writer-thread only) ----------
+
+    private interface TxBody<T> {
+        T run(Connection conn) throws Exception;
+    }
+
+    private <T> T executeMutation(TxBody<T> body) {
+        try {
+            return engine.execute(body::run);
+        } catch (Exception e) {
+            throw new IllegalStateException("life companion ui transaction failed", e);
+        }
+    }
+
+    /** Read-only snapshot load ({@code engine.read}); never bootstraps or seeds. */
+    private SnapshotData loadSnapshotReadOnly(UUID playerId) {
+        String player = playerId.toString();
+        String dayKey = LifeClock.dayKey(clock.now());
+        try {
+            return engine.read(conn -> loadSnapshot(conn, player, dayKey)).get();
+        } catch (Exception e) {
+            throw new IllegalStateException("life companion ui snapshot load failed", e);
+        }
+    }
+
+    private static void ensureBootstrap(Connection conn, String player, long acceptedMs)
+            throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "INSERT OR IGNORE INTO life_profiles(player_uuid, state_version, "
+                        + "main_jobs_version, payout_carry_rem, updated_at_ms) "
+                        + "VALUES(?,0,0,0,?)")) {
+            ps.setString(1, player);
+            ps.setLong(2, acceptedMs);
+            ps.executeUpdate();
+        }
+        try (PreparedStatement ps = conn.prepareStatement(
+                "INSERT OR IGNORE INTO life_job_progress(player_uuid, job_id, level, "
+                        + "xp_in_level, total_xp, xp_carry_rem, slot1_skill_ord, "
+                        + "slot2_skill_ord, skill_assign_version) "
+                        + "VALUES(?, ?,1,0,0,0,0,0,0)")) {
+            for (int jobId = 0; jobId <= 6; jobId++) {
+                ps.setString(1, player);
+                ps.setInt(2, jobId);
+                ps.executeUpdate();
+            }
+        }
+    }
+
+    /**
+     * Seeds the verification quest set if absent. On seeding, the same
+     * transaction bumps {@code life_profiles.state_version} by 1, journals
+     * {@code qgen:<dayKey>} with the real prev/post versions, and upserts
+     * {@code life_clock_state}. Returns {@code true} when seeded.
+     */
+    private static boolean seedVerificationSetIfAbsent(Connection conn, UUID playerUuid,
+                                                       String player, String dayKey,
+                                                       long acceptedMs) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT COUNT(*) FROM life_daily_quest_sets "
+                        + "WHERE player_uuid=? AND day_key=?")) {
+            ps.setString(1, player);
+            ps.setString(2, dayKey);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next() && rs.getLong(1) > 0L) {
+                    return false;
+                }
+            }
+        }
+        ProfileData profile = loadProfile(conn, player);
+        LifeJobId initialMain0 = profile.mainJob0() == null ? null
+                : LifeJobId.fromOrdinal(profile.mainJob0());
+        LifeJobId initialMain1 = profile.mainJob1() == null ? null
+                : LifeJobId.fromOrdinal(profile.mainJob1());
+        List<LifeQuestDrawer.QuestCandidate> drawn = LifeQuestDrawer.drawInitial(
+                dayKey, playerUuid, VERIFICATION_QUEST_DEF_VERSION,
+                initialMain0, initialMain1, verificationCatalog());
+        int bonusTarget = LifeQuestDrawer.bonusTargetJob(
+                initialMain0, drawn.get(0).jobId()).ordinal();
+        String fingerprint = verificationCatalogFingerprint();
+        try (PreparedStatement ps = conn.prepareStatement(
+                "INSERT INTO life_daily_quest_sets(player_uuid, day_key, quest_def_version, "
+                        + "catalog_fingerprint_sha256, tax_policy_version, initial_main_job_0, "
+                        + "initial_main_job_1, bonus_target_job) VALUES(?,?,?,?,?,?,?,?)")) {
+            ps.setString(1, player);
+            ps.setString(2, dayKey);
+            ps.setInt(3, VERIFICATION_QUEST_DEF_VERSION);
+            ps.setString(4, fingerprint);
+            ps.setString(5, VERIFICATION_TAX_POLICY_VERSION);
+            setNullableInt(ps, 6, profile.mainJob0());
+            setNullableInt(ps, 7, profile.mainJob1());
+            ps.setInt(8, bonusTarget);
+            ps.executeUpdate();
+        }
+        StringBuilder templates = new StringBuilder();
+        for (int slot = 0; slot <= 2; slot++) {
+            LifeQuestDrawer.QuestCandidate c = drawn.get(slot);
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "INSERT INTO life_daily_quests(player_uuid, day_key, slot, tier, job_id, "
+                            + "initial_template_id, template_id, goal, progress, reward_minor, "
+                            + "reward_xp, status) VALUES(?,?,?,?,?,?,?,?,?,?,?,0)")) {
+                ps.setString(1, player);
+                ps.setString(2, dayKey);
+                ps.setInt(3, slot);
+                ps.setInt(4, slot);
+                ps.setInt(5, c.jobOrdinal());
+                ps.setString(6, c.templateId());
+                ps.setString(7, c.templateId());
+                ps.setInt(8, c.goal());
+                ps.setInt(9, 0);
+                ps.setLong(10, c.rewardMinor());
+                ps.setLong(11, c.rewardXp());
+                ps.executeUpdate();
+            }
+            if (slot > 0) {
+                templates.append(',');
+            }
+            templates.append('"').append(QuestPayloadJson.escape(c.templateId())).append('"');
+        }
+        String payload = "{\"dayKey\":\"" + QuestPayloadJson.escape(dayKey)
+                + "\",\"questDefVersion\":" + VERIFICATION_QUEST_DEF_VERSION
+                + ",\"catalogFingerprintSha256\":\"" + fingerprint + "\""
+                + ",\"taxPolicyVersion\":\"" + VERIFICATION_TAX_POLICY_VERSION + "\""
+                + ",\"initialTemplateIds\":[" + templates + "]"
+                + ",\"bonusTargetJob\":" + bonusTarget + "}";
+        long prevVersion = profile.stateVersion();
+        long postVersion = Math.addExact(prevVersion, 1L);
+        try (PreparedStatement ps = conn.prepareStatement(
+                "UPDATE life_profiles SET state_version=?, updated_at_ms=? "
+                        + "WHERE player_uuid=?")) {
+            ps.setLong(1, postVersion);
+            ps.setLong(2, acceptedMs);
+            ps.setString(3, player);
+            ps.executeUpdate();
+        }
+        RequestJournalService.insertInTx(conn, new RequestJournalService.JournalRow(
+                player, RequestJournalService.qgenRequestId(dayKey), "quest_generate",
+                LedgerSqlSupport.newTxAttemptToken(),
+                LedgerSqlSupport.sha256Hex("qgen:" + dayKey + ":" + player + ":" + fingerprint),
+                prevVersion, postVersion, acceptedMs, dayKey, "ACCEPTED", payload));
+        LifeDatabase.upsertClock(conn, acceptedMs, dayKey);
+        return true;
+    }
+
+    private static SnapshotData loadSnapshot(Connection conn, String player, String dayKey)
+            throws SQLException {
+        ProfileData profile = loadProfile(conn, player);
+        List<JobData> jobs = new ArrayList<>(7);
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT job_id, level, xp_in_level, total_xp, slot1_skill_ord, "
+                        + "slot2_skill_ord, skill_assign_version FROM life_job_progress "
+                        + "WHERE player_uuid=? ORDER BY job_id")) {
+            ps.setString(1, player);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    jobs.add(new JobData(rs.getInt(1), rs.getInt(2), rs.getLong(3),
+                            rs.getLong(4), rs.getInt(5), rs.getInt(6), rs.getLong(7)));
+                }
+            }
+        }
+        QuestSetData set = null;
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT quest_def_version, bonus_target_job, reroll_used, rerolled_slot "
+                        + "FROM life_daily_quest_sets WHERE player_uuid=? AND day_key=?")) {
+            ps.setString(1, player);
+            ps.setString(2, dayKey);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    set = new QuestSetData(rs.getInt(1), rs.getInt(2), rs.getInt(3),
+                            LedgerSqlSupport.getNullableInt(rs, 4));
+                }
+            }
+        }
+        List<QuestData> quests = new ArrayList<>(3);
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT slot, tier, job_id, template_id, goal, progress, reward_minor, "
+                        + "reward_xp, status, quest_slot_version FROM life_daily_quests "
+                        + "WHERE player_uuid=? AND day_key=? ORDER BY slot")) {
+            ps.setString(1, player);
+            ps.setString(2, dayKey);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    quests.add(new QuestData(rs.getInt(1), rs.getInt(2), rs.getInt(3),
+                            rs.getString(4), rs.getInt(5), rs.getInt(6), rs.getLong(7),
+                            rs.getLong(8), rs.getInt(9), rs.getLong(10)));
+                }
+            }
+        }
+        boolean freeUsed;
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT EXISTS(SELECT 1 FROM life_free_switch_usage "
+                        + "WHERE player_uuid=? AND day_key=?)")) {
+            ps.setString(1, player);
+            ps.setString(2, dayKey);
+            try (ResultSet rs = ps.executeQuery()) {
+                freeUsed = rs.next() && rs.getInt(1) != 0;
+            }
+        }
+        long gross = 0L;
+        long tax = 0L;
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT COALESCE(SUM(gross_minor),0), COALESCE(SUM(tax_delta_minor),0) "
+                        + "FROM life_payout_outbox WHERE player_uuid=? AND day_key=?")) {
+            ps.setString(1, player);
+            ps.setString(2, dayKey);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    gross = rs.getLong(1);
+                    tax = rs.getLong(2);
+                }
+            }
+        }
+        return new SnapshotData(profile, List.copyOf(jobs), set, List.copyOf(quests),
+                freeUsed, gross, tax);
+    }
+
+    private static ProfileData loadProfile(Connection conn, String player) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT main_job_0, main_job_1, state_version, main_jobs_version "
+                        + "FROM life_profiles WHERE player_uuid=?")) {
+            ps.setString(1, player);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    return new ProfileData(null, null, 0L, 0L);
+                }
+                return new ProfileData(LedgerSqlSupport.getNullableInt(rs, 1),
+                        LedgerSqlSupport.getNullableInt(rs, 2), rs.getLong(3), rs.getLong(4));
+            }
+        }
+    }
+
+    private static JobData loadJob(Connection conn, String player, int jobId)
+            throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT job_id, level, xp_in_level, total_xp, slot1_skill_ord, "
+                        + "slot2_skill_ord, skill_assign_version FROM life_job_progress "
+                        + "WHERE player_uuid=? AND job_id=?")) {
+            ps.setString(1, player);
+            ps.setInt(2, jobId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    return new JobData(jobId, 1, 0L, 0L, 0, 0, 0L);
+                }
+                return new JobData(rs.getInt(1), rs.getInt(2), rs.getLong(3), rs.getLong(4),
+                        rs.getInt(5), rs.getInt(6), rs.getLong(7));
+            }
+        }
+    }
+
+    private long readStateVersionOrZero(String player) {
+        try {
+            return engine.read(conn -> profileVersion(conn, player)).get();
+        } catch (Exception e) {
+            return 0L;
+        }
+    }
+
+    private static long profileVersion(Connection conn, String player) throws SQLException {
+        return loadProfile(conn, player).stateVersion();
+    }
+
+    private static void updateProfileVersion(Connection conn, String player, long post,
+                                             long acceptedMs) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "UPDATE life_profiles SET state_version=?, updated_at_ms=? "
+                        + "WHERE player_uuid=?")) {
+            ps.setLong(1, post);
+            ps.setLong(2, acceptedMs);
+            ps.setString(3, player);
+            ps.executeUpdate();
+        }
+    }
+
+    private static void insertJournal(Connection conn, String player, String prefixed,
+                                      String kind, String fingerprint, long prev, long post,
+                                      long acceptedMs, String dayKey, String status,
+                                      String payload) throws SQLException {
+        RequestJournalService.insertInTx(conn, new RequestJournalService.JournalRow(
+                player, prefixed, kind, LedgerSqlSupport.newTxAttemptToken(), fingerprint,
+                prev, post, acceptedMs, dayKey, status, payload));
+    }
+
+    private void insertConflictAudit(Connection conn, String prefixed, String player)
+            throws SQLException {
+        LedgerSqlSupport.insertAudit(conn, "S3_REQUEST_ID_CONFLICT", prefixed, player,
+                REASON_REQUEST_ID_CONFLICT, "{}", clock.diagnosticNowMs());
+    }
+
+    private static MutationOutcome replayOutcome(RequestJournalService.JournalRow existing,
+                                                 long currentVersion) {
+        Integer outcome = QuestPayloadJson.extractInt(existing.resultPayloadJson(), "outcome");
+        String reason = QuestPayloadJson.extractString(existing.resultPayloadJson(), "reasonCode");
+        Long post = QuestPayloadJson.extractLong(existing.resultPayloadJson(), "postVersion");
+        long latest = post != null ? post.longValue()
+                : existing.postStateVersion() != null ? existing.postStateVersion()
+                : currentVersion;
+        int wire = outcome != null ? outcome.intValue() : OUTCOME_CONFIRMED;
+        return new MutationOutcome(wire, reason == null || reason.isEmpty() ? REASON_OK : reason,
+                latest, false, wire == OUTCOME_CONFIRMED);
+    }
+
+    private static List<Integer> mainJobIds(ProfileData profile) {
+        List<Integer> out = new ArrayList<>(2);
+        if (profile.mainJob0() != null) {
+            out.add(profile.mainJob0());
+        }
+        if (profile.mainJob1() != null) {
+            out.add(profile.mainJob1());
+        }
+        return List.copyOf(out);
+    }
+
+    private static ServerSettings applyToggle(ServerSettings base,
+                                              LifeWireCodec.ToggleSetting m) {
+        return switch (m.settingKey()) {
+            case 1 -> new ServerSettings(m.desiredValue() == 1, base.wandPreviewMode(),
+                    base.autoConsentDeny(), base.pinnedQuestSlot());
+            case 2 -> new ServerSettings(base.hudEnabled(), m.desiredValue(),
+                    base.autoConsentDeny(), base.pinnedQuestSlot());
+            case 3 -> new ServerSettings(base.hudEnabled(), base.wandPreviewMode(),
+                    m.desiredValue() == 1, base.pinnedQuestSlot());
+            case 4 -> new ServerSettings(base.hudEnabled(), base.wandPreviewMode(),
+                    base.autoConsentDeny(), m.desiredValue());
+            default -> base;
+        };
+    }
+
+    /**
+     * Normalises switch job ids to ascending sorted order. Empty when the
+     * request is invalid: null/oversized (&gt;2), duplicate, or outside 0..6.
+     * Received order is never preserved: {@code [3,0]} normalises to
+     * {@code [0,3]}.
+     */
+    private static Optional<List<Integer>> normalizeJobIds(List<Integer> jobIds) {
+        if (jobIds == null || jobIds.size() > 2) {
+            return Optional.empty();
+        }
+        List<Integer> sorted = new ArrayList<>(jobIds.size());
+        for (Integer jobId : jobIds) {
+            if (jobId == null || jobId < 0 || jobId > 6) {
+                return Optional.empty();
+            }
+            sorted.add(jobId);
+        }
+        sorted.sort(Integer::compareTo);
+        for (int i = 1; i < sorted.size(); i++) {
+            if (sorted.get(i).equals(sorted.get(i - 1))) {
+                return Optional.empty();
+            }
+        }
+        return Optional.of(List.copyOf(sorted));
+    }
+
+    private static String joinJobIds(List<Integer> jobIds) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < jobIds.size(); i++) {
+            if (i > 0) {
+                sb.append(',');
+            }
+            sb.append(jobIds.get(i));
+        }
+        return sb.toString();
+    }
+
+    private static void setNullableInt(PreparedStatement ps, int index, Integer value)
+            throws SQLException {
+        if (value == null) {
+            ps.setNull(index, java.sql.Types.INTEGER);
+        } else {
+            ps.setInt(index, value.intValue());
+        }
+    }
+
+    private static boolean isUniqueViolation(SQLException e) {
+        String message = e.getMessage() == null ? "" : e.getMessage().toLowerCase(Locale.ROOT);
+        return message.contains("unique") || message.contains("constraint");
+    }
+}
