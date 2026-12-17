@@ -106,12 +106,24 @@ class CombatHudLayoutTest {
         assertEquals(0.50f, mapNav.xRatio(), 1e-6f);
         assertEquals(0.015f, mapNav.yRatio(), 1e-6f);
 
-        assertEquals(10, HudPart.values().length);
+        HudPartConfig lifeHud = HudPart.LIFE_HUD.defaultConfig();
+        assertEquals("lifeHud", HudPart.LIFE_HUD.key());
+        assertEquals("生活HUD", HudPart.LIFE_HUD.displayName());
+        assertEquals(0.85f, lifeHud.scale(), 1e-6f);
+        assertEquals(0.92f, lifeHud.opacity(), 1e-6f);
+        assertEquals(0.01f, lifeHud.xRatio(), 1e-6f);
+        assertEquals(0.99f, lifeHud.yRatio(), 1e-6f);
+        assertEquals(85, lifeHud.scalePercent());
+        assertEquals(92, lifeHud.opacityPercent());
+
+        assertEquals(11, HudPart.values().length);
+        assertEquals(9, HudPart.MAP_NAV_HUD.ordinal());
+        assertEquals(10, HudPart.LIFE_HUD.ordinal());
     }
 
     @Test
-    void allTenHudPartsHaveBoundedDefaultsAndStayInBoundsAt640x360() {
-        assertEquals(10, HudPart.values().length);
+    void allElevenHudPartsHaveBoundedDefaultsAndStayInBoundsAt640x360() {
+        assertEquals(11, HudPart.values().length);
         for (HudPart part : HudPart.values()) {
             HudPartConfig cfg = part.defaultConfig();
             assertTrue(cfg.scale() >= CombatHudLayout.MIN_SCALE && cfg.scale() <= CombatHudLayout.MAX_SCALE, part.key());
@@ -260,6 +272,7 @@ class CombatHudLayoutTest {
         assertEquals(HudPart.TARGET_BAR.defaultConfig(), settings.hudLayout(HudPart.TARGET_BAR));
         assertEquals(HudPart.MINIMAP_HUD.defaultConfig(), settings.hudLayout(HudPart.MINIMAP_HUD));
         assertEquals(HudPart.MAP_NAV_HUD.defaultConfig(), settings.hudLayout(HudPart.MAP_NAV_HUD));
+        assertEquals(HudPart.LIFE_HUD.defaultConfig(), settings.hudLayout(HudPart.LIFE_HUD));
 
         settings.stepHudScale(HudPart.SKILL_BAR, CombatHudLayout.SCALE_STEP);
         settings.stepHudOpacity(HudPart.SKILL_BAR, -CombatHudLayout.OPACITY_STEP);
@@ -271,6 +284,7 @@ class CombatHudLayoutTest {
         settings.setHudLayout(HudPart.TARGET_BAR, new HudPartConfig(1.15f, 0.85f, 0.48f, 0.06f));
         settings.setHudLayout(HudPart.MINIMAP_HUD, new HudPartConfig(0.90f, 0.85f, 0.85f, 0.10f));
         settings.setHudLayout(HudPart.MAP_NAV_HUD, new HudPartConfig(1.10f, 0.90f, 0.45f, 0.05f));
+        settings.setHudLayout(HudPart.LIFE_HUD, new HudPartConfig(1.00f, 0.80f, 0.05f, 0.95f));
 
         CombatClientSettings reloaded = new CombatClientSettings();
         reloaded.ensureLoaded(tempDir);
@@ -286,6 +300,7 @@ class CombatHudLayoutTest {
         assertEquals(new HudPartConfig(1.15f, 0.85f, 0.48f, 0.06f), reloaded.hudLayout(HudPart.TARGET_BAR));
         assertEquals(new HudPartConfig(0.90f, 0.85f, 0.85f, 0.10f), reloaded.hudLayout(HudPart.MINIMAP_HUD));
         assertEquals(new HudPartConfig(1.10f, 0.90f, 0.45f, 0.05f), reloaded.hudLayout(HudPart.MAP_NAV_HUD));
+        assertEquals(new HudPartConfig(1.00f, 0.80f, 0.05f, 0.95f), reloaded.hudLayout(HudPart.LIFE_HUD));
 
         reloaded.resetHudPart(HudPart.SKILL_BAR);
         reloaded.resetHudPart(HudPart.RAID_HUD);
@@ -299,6 +314,7 @@ class CombatHudLayoutTest {
         assertEquals(HudPart.TARGET_BAR.defaultConfig(), reloaded.hudLayout(HudPart.TARGET_BAR));
         assertEquals(HudPart.MINIMAP_HUD.defaultConfig(), reloaded.hudLayout(HudPart.MINIMAP_HUD));
         assertEquals(HudPart.MAP_NAV_HUD.defaultConfig(), reloaded.hudLayout(HudPart.MAP_NAV_HUD));
+        assertEquals(HudPart.LIFE_HUD.defaultConfig(), reloaded.hudLayout(HudPart.LIFE_HUD));
 
         // Legacy combat.properties without any hud* keys
         Path legacyFile = tempDir.resolve("legacy-combat.properties");
@@ -321,6 +337,7 @@ class CombatHudLayoutTest {
         assertEquals(HudPart.TARGET_BAR.defaultConfig(), legacy.hudLayout(HudPart.TARGET_BAR));
         assertEquals(HudPart.MINIMAP_HUD.defaultConfig(), legacy.hudLayout(HudPart.MINIMAP_HUD));
         assertEquals(HudPart.MAP_NAV_HUD.defaultConfig(), legacy.hudLayout(HudPart.MAP_NAV_HUD));
+        assertEquals(HudPart.LIFE_HUD.defaultConfig(), legacy.hudLayout(HudPart.LIFE_HUD));
         assertEquals(dev.fugu.companion.client.jukebox.JukeboxHudStyle.STONE_FULL, legacy.jukeboxHudStyle());
         assertTrue(legacy.jukeboxHudShowCover());
         assertTrue(legacy.jukeboxHudShowVisualizer());

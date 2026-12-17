@@ -2284,6 +2284,7 @@ public final class CombatB241BotScenario {
                     case PET_HUD -> "ペット";
                     case MINIMAP_HUD -> "ミニマップ";
                     case MAP_NAV_HUD -> "マップ案内";
+                    case LIFE_HUD -> "生活HUD";
                 };
         for (AbstractWidget widget : Screens.getWidgets(screen)) {
             if (widget instanceof Button button) {

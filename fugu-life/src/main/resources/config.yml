@@ -1,0 +1,7 @@
+# FuguLife Wave 3 設定（B-245c Lane 4b）
+# 実経済・税・保護・鍛造・修理・外部プラグイン連携・実スキル効果は OFF です（Wave 2 接続前）。
+# SQLite ファイル名（プラグインのデータフォルダ内に配置されます）。
+database-file: life.db
+# 検証専用フィクスチャ（クエスト雛形投入・同意検証プロンプト・/life vfx 描画検証）。
+# 本番既定は false（OFF）。検証スロットでのみ true にしてください。
+verification-fixture: false
