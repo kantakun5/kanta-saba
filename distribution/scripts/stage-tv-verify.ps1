@@ -3036,14 +3036,22 @@ function Start-TvNamedPipeServerJob {
         } finally { $hmac.Dispose() }
         $pipeName = 'fugu-tv-verify-' + ($runId -replace '[^A-Za-z0-9_-]', '_')
         [System.IO.File]::WriteAllText($readyFilePath, 'ready')
+        $server = [System.IO.Pipes.NamedPipeServerStream]::new($pipeName, [System.IO.Pipes.PipeDirection]::InOut, 2, [System.IO.Pipes.PipeTransmissionMode]::Byte, [System.IO.Pipes.PipeOptions]::None)
         while ($true) {
-            $server = [System.IO.Pipes.NamedPipeServerStream]::new($pipeName, [System.IO.Pipes.PipeDirection]::InOut, 1, [System.IO.Pipes.PipeTransmissionMode]::Byte, [System.IO.Pipes.PipeOptions]::None)
+            # Prime the NEXT pipe instance before serving the current one. The
+            # Java token readers never retry a busy/missing pipe instance, and
+            # a fresh validation read immediately follows the cached-token
+            # refresh read; the next instance must already exist (created, not
+            # merely waited on) when the current serve ends, otherwise the
+            # follow-up open fails with pipe-busy/missing and the gate rejects.
+            $nextServer = [System.IO.Pipes.NamedPipeServerStream]::new($pipeName, [System.IO.Pipes.PipeDirection]::InOut, 2, [System.IO.Pipes.PipeTransmissionMode]::Byte, [System.IO.Pipes.PipeOptions]::None)
             try {
                 $server.WaitForConnection()
                 $bytes = [System.Text.Encoding]::UTF8.GetBytes($token + "`n")
                 $server.Write($bytes, 0, $bytes.Length)
                 $server.Flush()
-            } catch { break } finally { $server.Dispose() }
+            } catch { try { $nextServer.Dispose() } catch { }; break } finally { $server.Dispose() }
+            $server = $nextServer
         }
     } -ArgumentList @($OuterRunIdValue, $PidFile, $SecretHex, $Phase, $ReadyFile)
     return $job
@@ -5964,19 +5972,25 @@ function Invoke-SelfTest {
             while ((Get-Date) -lt $readyDeadline -and -not (Test-Path -LiteralPath $readyFilePipe)) { Start-Sleep -Milliseconds 200 }
             if (-not (Test-Path -LiteralPath $readyFilePipe)) { throw 'named pipe ready file timeout' }
             $pipeNameTest = 'fugu-tv-verify-' + ($pipeRunId -replace '[^A-Za-z0-9_-]', '_')
-            $tokenLine = $null
-            $clientPipe = New-Object System.IO.Pipes.NamedPipeClientStream('.', $pipeNameTest, [System.IO.Pipes.PipeDirection]::InOut)
-            try {
-                $clientPipe.Connect(5000)
-                $readerPipe = New-Object System.IO.StreamReader($clientPipe)
-                try { $tokenLine = $readerPipe.ReadLine() } finally { try { $readerPipe.Dispose() } catch { } }
-            } finally { try { $clientPipe.Dispose() } catch { } }
-            if (-not $tokenLine) { throw 'named pipe returned empty token' }
-            $tokenClean = $tokenLine.Trim()
-            if (-not (Test-TvHmacSha256Hex $secretPipe ($pipeRunId + '|main|4242') $tokenClean)) { throw 'pipe round-trip token rejected by HMAC verify' }
+            $tokenClean = $null
+            for ($connIdxPipe = 0; $connIdxPipe -lt 2; $connIdxPipe++) {
+                $tokenLine = $null
+                $clientPipe = New-Object System.IO.Pipes.NamedPipeClientStream('.', $pipeNameTest, [System.IO.Pipes.PipeDirection]::InOut)
+                try {
+                    $clientPipe.Connect(5000)
+                    $readerPipe = New-Object System.IO.StreamReader($clientPipe)
+                    try { $tokenLine = $readerPipe.ReadLine() } finally { try { $readerPipe.Dispose() } catch { } }
+                } finally { try { $clientPipe.Dispose() } catch { } }
+                if (-not $tokenLine) { throw 'named pipe returned empty token' }
+                $tokenClean = $tokenLine.Trim()
+                if (-not (Test-TvHmacSha256Hex $secretPipe ($pipeRunId + '|main|4242') $tokenClean)) { throw 'pipe round-trip token rejected by HMAC verify' }
+            }
             if (Test-TvHmacSha256Hex $secretPipe ($pipeRunId + '|main|4242') ($tokenClean + 'x')) { throw 'tampered pipe token accepted' }
             if (Test-TvHmacSha256Hex $secretPipe ($pipeRunId + '|restart-check|4242') $tokenClean) { throw 'wrong-phase pipe token accepted' }
-            '1 connection round-trip; valid only'
+            $prePipePrimeTextSt = Get-PreSelfTestText
+            if ($prePipePrimeTextSt.IndexOf('$nextServer =', [System.StringComparison]::Ordinal) -lt 0) { throw 'next pipe instance priming not wired' }
+            if ($prePipePrimeTextSt.IndexOf('PipeDirection]::InOut, 2,', [System.StringComparison]::Ordinal) -lt 0) { throw 'two-instance pipe server not wired' }
+            '2 immediate connection round-trips; valid only; next-instance priming wired'
         } finally { Stop-TvNamedPipeServerJob $pipeJobTest }
     }
     Step 'first-status identity: real plugin status keys strictly matched; paperPid/deploymentId proven outside status' {
