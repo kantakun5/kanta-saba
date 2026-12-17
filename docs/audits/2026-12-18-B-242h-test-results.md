@@ -22,6 +22,7 @@ $env:JAVA_HOME='C:\fugu-work\tools\jdk-25'; $env:GRADLE_USER_HOME='C:\gradle-hom
 
 - 成果物検査（`FuguCompanion-0.1.6-S9.jar`）: **`BOT_HITS=0`** / **`MAP_CORE_JIJ=1`**
 - 新規契約テスト: `MapUiDesignPolishContractTest`（座標フル表示・幅実測フォールバック・タブ比例配分・未解決メンバー名・死亡タイトル短縮・2 段階確認・マーカー衝突回避・2×2 面積平均・コンパス目盛り/色ドット・ネオン除去・13 引数 blit 回帰防止 等）
+- **main 取り込み後の最終ゲート（`d434bea0`）**: `fugu-companion-fabric` **58 クラス / 374 テスト** PASS（B-245c 等 main 追加分を含む）・`fugu-map-gateway` 18 クラス / 136 テスト PASS・`BOT_HITS=0`・`MAP_CORE_JIJ=1`（`CombatHudLayoutScreen` の `LIFE_HUD` 追加との自動マージ後も全 PASS）。
 - `WebBundleIntegrityTest`: B-242h 契約（2D 時 1P/3P 無効化・情報カード・絵文字 aria/2 行クランプ/「未対応」フォールバック・コントラスト AA 実測・囁き送信ラベル）＋ Node 実走によるラベル衝突回避検証（tiny/過密/端/40 名）
 - 構文確認: `node --check`（`app.js` / `renderer2d.js` / `renderer3d.js` / `distribution/live-test/scenarios/b242-fugu-map.mjs`）全 OK
 

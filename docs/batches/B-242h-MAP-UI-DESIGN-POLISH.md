@@ -90,11 +90,11 @@
   - 実機 Run 目視で論理幅 542（1084×720）の狭幅省略（タブ `パー...`・`メンバー #...`・`保管中 ...`）を検出したため、**地図/サイド比率を `68/32` → `64/36`** へ変更し、タブ幅をラベル実測の比例配分（`layoutTabWidths`）、未解決メンバー名を `メンバー #末尾4桁`→収まらなければ `#末尾4桁`、死亡状態行を幅実測で `ドロップ 残5`→`ドロップ5` にフォールバックするよう調整（`…` 不使用）。パネル占有率 92%・初期 bpp 1.0・ミニマップ BASE_HEIGHT 114・確認 3000ms・15°/30°チックは計画どおり。
   - Visual QA 検出の円形ミニマップはみ出しは、`gui.blit` を **13 引数版**（dest と UV ソース領域を分離）に修正し 128×128 テクスチャ全体を 100×100 へ正しく縮小（`MinimapHudOverlay` / `MapTileAtlas`）＋回帰契約テストを追加。
   - シナリオ `b242-fugu-map.mjs` は B-242h 新規アサーション（2D 時 1P/3P 無効化・3D 復帰再有効化・囁き送信ラベル切替/復帰）＋失敗時 wsTrace 診断のみ追加（既存 8 カット・ステップ不変）。
-- **品質ゲート**: `fugu-companion-fabric` 51 クラス / **312 テスト** PASS、`fugu-map-gateway` 18 クラス / **136 テスト** PASS、`BOT_HITS=0`・`MAP_CORE_JIJ=1`。
+- **品質ゲート**: `fugu-companion-fabric` 51 クラス / **312 テスト** PASS、`fugu-map-gateway` 18 クラス / **136 テスト** PASS、`BOT_HITS=0`・`MAP_CORE_JIJ=1`（main 取り込み後は B-245c 追加分を含め **58 クラス / 374 テスト** PASS）。
 - **独立パトロール**: 異種混成 4 体（Ember 1.1 max ×3 ＋ SubQ Savant 1.4 max ×1）＋差分再パトロール＋最終 blit 再確認まで **P0=0 / P1=0**（詳細: [2026-12-18-B-242h-patrol.md](../audits/2026-12-18-B-242h-patrol.md)）。
 - **実クライアント（`slot-2`・`-RequireCompanion`）**: 2 回連続 PASS（`20261218-001442` / `20261218-001553`・各 7 枚・`fuguErrors=0`・SHA-256 復元一致）。
 - **Visual QA（`gemini-4-neon-high`）**: 初回 FAIL P1 → 修正後 **PASS（P0=0/P1=0/P2=1 既知非ブロッキング）**。
-- **Web ライブテスト（`slot-3`）**: 2 回連続 PASS（`20261218-004603` / `20261218-004726`・各 8 カット・`fuguSteps=5/5`・`fuguVia=0`）。検証環境メモは [テスト結果](../audits/2026-12-18-B-242h-test-results.md) §4 参照。
+- **Web ライブテスト（`slot-3`）**: 2 回連続 PASS（`20261218-004603` / `20261218-004726`・各 8 カット・`steps=5/5`・`fuguVia=0`）。検証環境メモは [テスト結果](../audits/2026-12-18-B-242h-test-results.md) §4 参照。
 - **証跡**: [2026-12-18-B-242h-evidence/](../audits/2026-12-18-B-242h-evidence/)（実機 7 枚＋Web 8 枚＋各 JSON）。
 - **非接触**: 本番サーバー・`pins.json`・`secrets/`・人の OP 名 5 名・`docs/STATUS.md`・`docs/NEXT-CONTEXT.md`・`fugu-companion-client`・`fugu-map-core`・`fugu-map`・gateway Java ロジックは未接触。
 
