@@ -2232,19 +2232,17 @@ function Get-TvScenarioResultErrors {
         return @($errors.ToArray())
     }
     $passVal = Get-TvProp $ScenarioResult 'pass'
-    $failuresRaw = Get-TvProp $ScenarioResult 'failures'
     $failuresMissing = -not (Test-TvJsonPropPresent $ScenarioResult 'failures')
-    $failuresList = @()
-    if (-not $failuresMissing) { $failuresList = @($failuresRaw) }
+    $failuresList = @(Get-TvProp $ScenarioResult 'failures')
+    if ($failuresMissing) { $failuresList = @() }
     if (-not (Test-TvTrue $passVal) -or $failuresMissing -or $failuresList.Count -gt 0) {
         [void]$errors.Add("scenario-result failed: pass=$passVal failures=[$($failuresList -join '; ')]")
     }
     if ($failuresMissing) { [void]$errors.Add('scenario-result failures missing') }
     $cleanupObj = Get-TvProp $ScenarioResult 'cleanup'
-    $unclosedRaw = Get-TvProp $cleanupObj 'unclosedSocketSessionIds'
     $unclosedMissing = -not (Test-TvJsonPropPresent $cleanupObj 'unclosedSocketSessionIds')
-    $unclosedList = @()
-    if (-not $unclosedMissing) { $unclosedList = @($unclosedRaw) }
+    $unclosedList = @(Get-TvProp $cleanupObj 'unclosedSocketSessionIds')
+    if ($unclosedMissing) { $unclosedList = @() }
     if ($unclosedMissing) {
         [void]$errors.Add('scenario-result cleanup.unclosedSocketSessionIds missing')
     } elseif ($unclosedList.Count -gt 0) {
