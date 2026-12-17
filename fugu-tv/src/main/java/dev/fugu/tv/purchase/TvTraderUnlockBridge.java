@@ -54,7 +54,15 @@ public final class TvTraderUnlockBridge {
         if (value instanceof Map<?, ?> map) {
             return map.get(BLOCKS_TRADER_ID) != null;
         }
-        return false;
+        // Live FuguVillagerBridgePlugin#traders() returns a TraderCatalog
+        // (get(String) -> Optional<TraderDefinition>), not a Map. Probe the
+        // catalog reflectively; any failure stays fail-closed.
+        Optional<Object> def = TvPluginReflection.invokeWithStringArg(value, "get", BLOCKS_TRADER_ID);
+        if (def.isEmpty()) {
+            return false;
+        }
+        Object result = def.get();
+        return result instanceof Optional<?> opt ? opt.isPresent() : result != null;
     }
 
     public boolean isBlocksUnlocked(UUID playerUuid) {

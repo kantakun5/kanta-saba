@@ -25,6 +25,19 @@ final class TvPluginReflection {
         }
     }
 
+    static Optional<Object> invokeWithStringArg(Object target, String methodName, String arg) {
+        if (target == null || methodName == null || arg == null) {
+            return Optional.empty();
+        }
+        try {
+            Method m = target.getClass().getMethod(methodName, String.class);
+            m.setAccessible(true);
+            return Optional.ofNullable(m.invoke(target, arg));
+        } catch (Throwable e) {
+            return Optional.empty();
+        }
+    }
+
     static boolean invokeBooleanNoArg(Object target, String methodName) {
         Optional<Object> v = invokeNoArg(target, methodName);
         return v.isPresent() && v.get() instanceof Boolean b && b;

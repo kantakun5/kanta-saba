@@ -138,6 +138,42 @@ class TvPurchaseServiceTest {
         public Map<String, Object> traders() { return Map.of(); }
     }
 
+    /** TraderCatalog-shaped fake: non-Map holder whose get(String) returns Optional. */
+    public static final class FakeTraderCatalogLike {
+        public Optional<Object> get(String id) {
+            return "blocks".equals(id) ? Optional.of(new Object()) : Optional.empty();
+        }
+    }
+
+    public static final class FakeVillagerPluginCatalog {
+        public FakeTraderCatalogLike traders() { return new FakeTraderCatalogLike(); }
+    }
+
+    public static final class FakeTraderCatalogEmpty {
+        public Optional<Object> get(String id) { return Optional.empty(); }
+    }
+
+    public static final class FakeVillagerPluginCatalogEmpty {
+        public FakeTraderCatalogEmpty traders() { return new FakeTraderCatalogEmpty(); }
+    }
+
+    public static final class FakeTraderCatalogThrowing {
+        public Optional<Object> get(String id) { throw new IllegalStateException("boom"); }
+    }
+
+    public static final class FakeVillagerPluginCatalogThrowing {
+        public FakeTraderCatalogThrowing traders() { return new FakeTraderCatalogThrowing(); }
+    }
+
+    /** Plain (non-Optional) get(String) catalog variant. */
+    public static final class FakeTraderCatalogPlain {
+        public Object get(String id) { return "blocks".equals(id) ? new Object() : null; }
+    }
+
+    public static final class FakeVillagerPluginCatalogPlain {
+        public FakeTraderCatalogPlain traders() { return new FakeTraderCatalogPlain(); }
+    }
+
     private record Fixture(TvDatabase db, TvDbWriter writer, DispatchGate gate,
             FakeCurrency currency, FakeOperation operation, TvEconomyBridge bridge,
             TvPurchaseService service, ControlContext ctx) {}
@@ -296,6 +332,26 @@ class TvPurchaseServiceTest {
         assertFalse(absent.isBlocksUnlocked(UUID.randomUUID()));
         trader.unlocked = false;
         assertFalse(unlocked.isBlocksUnlocked(UUID.randomUUID()));
+    }
+
+    @Test
+    void traderCatalogLikeBridge() {
+        var trader = new FakeTrader();
+        var catalog = new TvTraderUnlockBridge(() -> trader, FakeVillagerPluginCatalog::new);
+        assertTrue(catalog.villagerBridgeBlocksPresent());
+        assertTrue(catalog.isBlocksUnlocked(UUID.randomUUID()));
+        var catalogEmpty = new TvTraderUnlockBridge(() -> trader, FakeVillagerPluginCatalogEmpty::new);
+        assertFalse(catalogEmpty.villagerBridgeBlocksPresent());
+        assertFalse(catalogEmpty.isBlocksUnlocked(UUID.randomUUID()));
+        var catalogThrowing = new TvTraderUnlockBridge(() -> trader, FakeVillagerPluginCatalogThrowing::new);
+        assertFalse(catalogThrowing.villagerBridgeBlocksPresent());
+        assertFalse(catalogThrowing.isBlocksUnlocked(UUID.randomUUID()));
+        var plain = new TvTraderUnlockBridge(() -> trader, FakeVillagerPluginCatalogPlain::new);
+        assertTrue(plain.villagerBridgeBlocksPresent());
+        assertTrue(plain.isBlocksUnlocked(UUID.randomUUID()));
+        trader.unlocked = false;
+        assertTrue(plain.villagerBridgeBlocksPresent());
+        assertFalse(plain.isBlocksUnlocked(UUID.randomUUID()));
     }
 
     // ---------- charge / mail flows ----------
