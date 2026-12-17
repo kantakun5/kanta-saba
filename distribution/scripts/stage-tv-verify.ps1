@@ -5940,6 +5940,21 @@ function Invoke-SelfTest {
         if ($firstIdx -lt 0 -or $sentinelIdx -lt 0 -or $sentinelIdx -le $firstIdx) { throw 'sentinel is not sent after the first response packet read' }
         'single assembled Write per packet; sentinel strictly after first response read'
     }
+    Step 'bot connect hook: client.setSocket(sock) synchronous in hook (handshake contract)' {
+        $repoForScenario = Resolve-TvRepoRoot ''
+        $scenarioText = [System.IO.File]::ReadAllText((Join-Path $repoForScenario 'distribution\live-test\scenarios\b234b-fugu-tv.mjs'), [System.Text.Encoding]::UTF8)
+        $hookStart = $scenarioText.IndexOf('connect: (client) => {', [System.StringComparison]::Ordinal)
+        if ($hookStart -lt 0) { throw 'joinBot connect hook not found in scenario' }
+        $retIdx = $scenarioText.IndexOf('return sock;', $hookStart, [System.StringComparison]::Ordinal)
+        if ($retIdx -lt 0) { throw 'joinBot connect hook return not found' }
+        $hookSeg = $scenarioText.Substring($hookStart, $retIdx - $hookStart + 12)
+        $setCount = ([regex]::Matches($hookSeg, [regex]::Escape('client.setSocket(sock);'))).Count
+        if ($setCount -ne 1) { throw "connect hook must call client.setSocket(sock); exactly once, found $setCount" }
+        $monitorIdx = $hookSeg.IndexOf('session.monitorAttachedAtEpochMs = Date.now();', [System.StringComparison]::Ordinal)
+        $setIdx = $hookSeg.IndexOf('client.setSocket(sock);', [System.StringComparison]::Ordinal)
+        if ($monitorIdx -lt 0 -or $setIdx -le $monitorIdx) { throw 'setSocket is not synchronous in hook after monitor attach (inside sock connect handler it is too late: handshake never sent)' }
+        'setSocket exactly once, synchronous in connect hook after monitor attach'
+    }
     Step 'planned reconnect regate (pure function): regated passes; not-regated / after-unexpected / before-prev-close rejected' {
         $mkSessPure = {
             param([string]$Sid, [long]$StartMs, [long]$ClosedMs, [bool]$RegatedFlag, [bool]$UnexpectedFlag)

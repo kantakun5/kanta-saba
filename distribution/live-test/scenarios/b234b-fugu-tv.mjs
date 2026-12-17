@@ -2388,12 +2388,19 @@ async function joinBot(ctx, username) {
             try { sock.destroy(); } catch { /* already gone */ }
             return;
           }
-          client.setSocket(sock);
         });
         sock.on("close", () => onSocketGone("close"));
         sock.on("error", (err) => onSocketGone("error", err));
         sock.on("end", () => onSocketGone("end"));
         session.monitorAttachedAtEpochMs = Date.now();
+        // minecraft-protocol ignores the connect hook's return value: the
+        // hook must call client.setSocket(sock) itself, synchronously, while
+        // the socket is still connecting. setSocket registers the listener
+        // that re-emits the client 'connect' event triggering
+        // handshake+login_start; calling it from our own 'connect' handler
+        // is too late (that dispatch already happened) and login is never
+        // sent, so the server closes the socket at its login timeout.
+        client.setSocket(sock);
         return sock;
       },
     });
