@@ -130,7 +130,7 @@ cd C:\fugu-work
 | `fugu-jukebox-core` | Jukebox 純 Java 契約・プロトコル・Ogg/Opus DSP・10 バンド EQ・同期ドリフト・SSRF 防御 |
 | `fugu-jukebox` | Paper ジュークボックス（設置/背負い・同期聴取・再生バー 5 デザイン・曲検索＆サブスク連携） |
 | `fugu-lounge` | Fugu Lounge（3D ビリヤード・ダーツ・カード・ポーカー・ルーレット・BJ・コイントス・チンチロリン） |
-| `fugu-fishing` | Fugu Fishing（35 種魚図鑑・生きている水槽＆魚拓・10 分大会・専用石造り UI） |
+| `fugu-fishing` | Fugu Fishing（56 種魚図鑑・生きている水槽＆魚拓・10 分大会・専用石造り UI） |
 
 ## Distribution
 
