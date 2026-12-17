@@ -213,6 +213,16 @@ public final class TvVerifyCommandHandler implements TvVerifyDelegate {
             @Override public ItemTradeLogService tradeLogService() { return service(ItemTradeLogService.class); }
             @Override public TraderStateService traderService() { return service(TraderStateService.class); }
             @Override public Optional<FuguTvPlugin.AdminStatusSnapshot> adminSnapshot() {
+                // /tv list serves the playback snapshot cache only; placement
+                // and pickup commits republish into it via the writer-side
+                // status refresh. Triggering that async refresh from this
+                // diagnostic read keeps subsequent list results accurate
+                // without waiting for the periodic (~100s) timer refresh.
+                try {
+                    plugin.refreshStatusCacheAsync();
+                } catch (Throwable ignored) {
+                    // Refresh is best-effort; the snapshot cache stays as-is.
+                }
                 return Optional.ofNullable(plugin.adminStatusSnapshot());
             }
             @Override public Executor asyncExecutor() {

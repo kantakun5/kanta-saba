@@ -3132,6 +3132,12 @@ async function myTokenStatus(ctx, handle) {
 }
 
 async function listTvIds(ctx, handle) {
+  // /tv list reads the playback snapshot cache only; placement/pickup commits
+  // republish into it via the writer-side status refresh, which the verify
+  // admin-diag snapshot read triggers. Refresh first (console, not bot chat)
+  // so the listing reflects the latest commits instead of waiting ~100s.
+  try { await snapshotDiag(ctx); } catch { /* cache refresh is best-effort */ }
+  await sleep(250);
   const lines = await botCommand(ctx, handle, "/tv list", {
     timeoutMs: 15_000,
     until: (ls) => ls.some((l) => l.includes("tv list:")),
@@ -3344,7 +3350,7 @@ async function placeTvItem(ctx, handle, plot, skuKey, { expectRefusal = false } 
     placedId = now.ids.find((id) => !before.ids.includes(id)) ?? null;
     if (placedId && countSku(handle.bot, skuKey) === beforeCount - 1) break;
     placedId = placedId ?? null;
-    await sleep(400);
+    await sleep(900);
   }
   assert(placedId, `placement at ${plot.id} (${skuKey}) produced no new tvId within 25s`);
   assert(countSku(handle.bot, skuKey) === beforeCount - 1,
