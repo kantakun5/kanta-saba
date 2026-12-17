@@ -7,6 +7,8 @@ const FAR_LOD_RADIUS = 48;
 const MAX_CUSTOM_BLOCK_TEXTURES = 256;
 const OVERVIEW_SWITCH_HEIGHT = 260;
 const AO_CURVE = Object.freeze([0.52, 0.7, 0.85, 1.0]);
+// B-242h W2: MC UI v2 dark-stone tone for unloaded/empty areas (no pure black).
+const MAP_EMPTY_BACKGROUND = 0x1f1e1c;
 const DEG2RAD = Math.PI / 180;
 
 const TERRAIN_VERT = `
@@ -346,9 +348,17 @@ export function createRenderer3D(container, callbacks = {}) {
 
   const renderer = new THREE.WebGLRenderer({ canvas, context: gl2, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.setClearColor(0x161412, 1);
+  renderer.setClearColor(MAP_EMPTY_BACKGROUND, 1);
 
   const scene = new THREE.Scene();
+  scene.background = new THREE.Color(MAP_EMPTY_BACKGROUND);
+  // Calm distance fade into the same dark-stone tone. Note: THREE.Fog only
+  // applies to built-in materials (MeshLambertMaterial far-LOD chunks,
+  // actor/marker basic materials); the custom ShaderMaterial terrain
+  // (opaque/cutout/translucent/custom-block shaders) does not implement
+  // fog in this build, so near terrain shading and camera/POV behaviour
+  // are unchanged. Fogging the terrain shaders is out of scope for W2.
+  scene.fog = new THREE.Fog(MAP_EMPTY_BACKGROUND, 200, 700);
   const camera = new THREE.PerspectiveCamera(60, 1, 0.2, 1600);
   camera.position.set(24, 96, 48);
 

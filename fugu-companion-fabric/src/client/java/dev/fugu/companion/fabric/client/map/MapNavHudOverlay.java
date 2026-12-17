@@ -9,8 +9,10 @@ import dev.fugu.companion.client.ui.McUiPalette;
 import dev.fugu.companion.fabric.client.CombatHudLayoutScreen;
 import dev.fugu.companion.fabric.client.CombatStudioOverlay;
 import dev.fugu.companion.fabric.client.McGuiChrome;
+import dev.fugu.map.core.protocol.MapDyeColor;
 import dev.fugu.map.core.protocol.MapStateCodec;
 import java.lang.reflect.Field;
+import java.util.Locale;
 import java.util.Map;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.client.DeltaTracker;
@@ -44,6 +46,7 @@ public final class MapNavHudOverlay {
     private static final int TRACK_H = 10;
     private static final int TEXT_Y = 15;
     private static final double COMPASS_SPAN_DEGREES = 60.0;
+    private static final double COMPASS_TICK_STEP_DEGREES = 15.0;
     private static final int BOSS_BAR_CLEARANCE_PX = 30;
 
     // Minecraft yaw of the four cardinal directions (0 = south, 90 = west, 180 = north, 270 = east).
@@ -247,6 +250,14 @@ public final class MapNavHudOverlay {
         drawInsetWellWithOpacity(gui, TRACK_X, TRACK_Y, TRACK_W, TRACK_H, McUiPalette.COUNTER_BG, op);
         double centerX = TRACK_X + TRACK_W / 2.0;
         if (font != null) {
+            // Fine 15-degree ticks along the bottom of the track (30-degree ticks are taller).
+            int tickColor = applyOp(McUiPalette.DARK_TEXT_MUTED, Math.max(op, 0.92f));
+            int trackBottom = TRACK_Y + TRACK_H;
+            for (double rel = -COMPASS_SPAN_DEGREES; rel <= COMPASS_SPAN_DEGREES; rel += COMPASS_TICK_STEP_DEGREES) {
+                int tickX = (int) Math.round(centerX + (rel / COMPASS_SPAN_DEGREES) * (TRACK_W / 2.0 - 4.0));
+                int tickH = ((int) Math.round(rel) % 30 == 0) ? 3 : 2;
+                gui.fill(tickX, trackBottom - tickH, tickX + 1, trackBottom, tickColor);
+            }
             for (Object[] cardinal : CARDINALS) {
                 String letter = (String) cardinal[0];
                 double cardinalYaw = (Double) cardinal[1];
@@ -256,9 +267,9 @@ public final class MapNavHudOverlay {
                 }
                 int tickX = (int) Math.round(centerX + (relative / COMPASS_SPAN_DEGREES) * (TRACK_W / 2.0 - 4.0));
                 int color =
-                        "N".equals(letter) ? McUiPalette.DARK_RED : McUiPalette.DARK_TEXT_MUTED;
+                        "N".equals(letter) ? McUiPalette.DARK_CORAL_RED : McUiPalette.DARK_TEXT_MUTED;
                 int textX = tickX - font.width(letter) / 2;
-                gui.text(font, letter, textX, TRACK_Y + 1, applyOp(color, Math.max(op, 0.92f)), true);
+                gui.text(font, letter, textX, TRACK_Y, applyOp(color, Math.max(op, 0.92f)), true);
             }
             // Target marker at the relative bearing (clamped to the track edges).
             if (showTargetMarker) {
@@ -270,21 +281,28 @@ public final class MapNavHudOverlay {
                 gui.fill(markerX - 2, top + 1, markerX + 3, top + 2, gold);
                 gui.fill(markerX - 1, top + 2, markerX + 2, top + 3, gold);
             }
-            // Centre caret = player facing.
+            // Centre caret = player facing, pinned to the track bottom clear of the cardinal letters.
             int caretX = TRACK_X + TRACK_W / 2;
             int caretColor = applyOp(McUiPalette.DARK_TEXT_PRIMARY, Math.max(op, 0.92f));
-            gui.fill(caretX - 2, TRACK_Y + TRACK_H - 3, caretX + 3, TRACK_Y + TRACK_H - 2, caretColor);
-            gui.fill(caretX - 1, TRACK_Y + TRACK_H - 4, caretX + 2, TRACK_Y + TRACK_H - 3, caretColor);
-            gui.fill(caretX, TRACK_Y + TRACK_H - 5, caretX + 1, TRACK_Y + TRACK_H - 4, caretColor);
+            gui.fill(caretX - 2, TRACK_Y + TRACK_H - 2, caretX + 3, TRACK_Y + TRACK_H - 1, caretColor);
+            gui.fill(caretX - 1, TRACK_Y + TRACK_H - 1, caretX + 2, TRACK_Y + TRACK_H, caretColor);
         }
 
-        // Label (left) + distance (right) on the stone strip, 1.0x shadowless ink.
+        // Label (left, with destination-kind dot) + distance (right) on the stone strip, 1.0x shadowless ink.
         if (font != null) {
             String distance = distanceText == null ? "" : distanceText;
             int distanceW = distance.isEmpty() ? 0 : font.width(distance);
-            int labelMaxPx = Math.max(16, BASE_WIDTH - 12 - distanceW - (distanceW > 0 ? 6 : 0));
+            int dotColor = destinationDotColor(state, guidance, preview);
+            int dotX = 6;
+            int dotY = TEXT_Y + 1;
+            int dotArgb = applyOp(dotColor, Math.max(op, 0.92f));
+            gui.fill(dotX + 1, dotY, dotX + 4, dotY + 1, dotArgb);
+            gui.fill(dotX, dotY + 1, dotX + 5, dotY + 4, dotArgb);
+            gui.fill(dotX + 1, dotY + 4, dotX + 4, dotY + 5, dotArgb);
+            int labelX = dotX + 8;
+            int labelMaxPx = Math.max(16, BASE_WIDTH - 6 - distanceW - (distanceW > 0 ? 6 : 0) - labelX);
             String shownLabel = trim(font, label, labelMaxPx);
-            gui.text(font, shownLabel, 6, TEXT_Y, applyOp(McUiPalette.TEXT_TITLE, op), false);
+            gui.text(font, shownLabel, labelX, TEXT_Y, applyOp(McUiPalette.TEXT_PRIMARY, op), false);
             if (!distance.isEmpty()) {
                 gui.text(
                         font,
@@ -309,13 +327,40 @@ public final class MapNavHudOverlay {
                 }
             }
         }
-        String kind = guidance == null || guidance.kind() == null ? "" : guidance.kind();
-        return switch (kind) {
+        return switch (normalizeKind(guidance)) {
             case "pin" -> "ピン";
             case "player" -> "プレイヤー";
             case "death" -> "死亡地点";
             default -> "目的地";
         };
+    }
+
+    static int destinationDotColor(MapClientState state, MapClientState.NavGuidance guidance, boolean preview) {
+        if (state != null && guidance != null && guidance.active()) {
+            for (MapStateCodec.PinEntry pin : state.pins()) {
+                if (pin.worldName().equals(guidance.worldName())
+                        && Double.compare(pin.x(), guidance.targetX()) == 0
+                        && Double.compare(pin.z(), guidance.targetZ()) == 0) {
+                    return MapDyeColor.fromIdOrDefault(pin.dyeColorId()).argb();
+                }
+            }
+        }
+        if (preview && (guidance == null || !guidance.active())) {
+            return MapDyeColor.FOREST_GREEN.argb();
+        }
+        return switch (normalizeKind(guidance)) {
+            case "death" -> McUiPalette.DARK_CORAL_RED;
+            case "player" -> MapDyeColor.STEEL_BLUE.argb();
+            case "pin" -> MapDyeColor.FOREST_GREEN.argb();
+            default -> McUiPalette.CREATIVE_TAB_GOLD;
+        };
+    }
+
+    static String normalizeKind(MapClientState.NavGuidance guidance) {
+        if (guidance == null || guidance.kind() == null) {
+            return "";
+        }
+        return guidance.kind().trim().toLowerCase(Locale.ROOT);
     }
 
     private static double normalize180(double degrees) {
