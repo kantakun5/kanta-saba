@@ -1374,7 +1374,7 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
         String emotion = st.aiThinking ? "THINKING" : haggle.lastEmotion();
         String speech =
                 active == null
-                        ? "ようこそ！気になる商人を選んでね！"
+                        ? "ようこそ！気になる商人を選んでね"
                         : haggle.lastSpeech();
         List<ChatLine> chatLog = new ArrayList<>();
         for (TraderHaggleStore.ChatEntry e : haggle.chatLog()) {
