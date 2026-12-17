@@ -23,6 +23,7 @@ import dev.fugu.core.operation.OperationCoordinator;
 import dev.fugu.paper.claim.ClaimEvidenceWriter;
 import dev.fugu.paper.claim.ClaimStorageFit;
 import dev.fugu.paper.claim.EntitlementItemPayload;
+import dev.fugu.paper.claim.EntitlementServiceRegistrar;
 import dev.fugu.paper.claim.MailboxClaimRunner;
 import dev.fugu.paper.claim.MailboxCounts;
 import dev.fugu.paper.claim.MailboxPendingQueryRegistrar;
@@ -167,6 +168,7 @@ public final class FuguCorePlugin extends JavaPlugin {
     private DailyChallengeProgressService registeredDailyProgress;
     private ControlPlaneService registeredControlPlane;
     private OperationService registeredOperationService;
+    private EntitlementService registeredEntitlements;
     private MailboxPendingQuery registeredMailboxPendingQuery;
     private PlayerdataSaveBarrier saveBarrier;
     private ClaimEvidenceWriter claimEvidence;
@@ -346,6 +348,8 @@ public final class FuguCorePlugin extends JavaPlugin {
             ControlPlaneServiceRegistrar.register(this, registeredControlPlane);
             registeredOperationService = core.operations();
             OperationServiceRegistrar.register(this, registeredOperationService);
+            registeredEntitlements = core.entitlements();
+            EntitlementServiceRegistrar.register(this, registeredEntitlements);
             mailboxCounts =
                     new MailboxCounts(
                             this,
@@ -917,6 +921,8 @@ public final class FuguCorePlugin extends JavaPlugin {
         registeredControlPlane = null;
         OperationServiceRegistrar.unregister(this, registeredOperationService);
         registeredOperationService = null;
+        EntitlementServiceRegistrar.unregister(this, registeredEntitlements);
+        registeredEntitlements = null;
         PriceOracleServiceRegistrar.unregister(this, registeredPriceOracle);
         registeredPriceOracle = null;
         JobsDailyIncomeServiceRegistrar.unregister(this, registeredJobsDailyIncome);
