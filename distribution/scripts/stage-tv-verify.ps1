@@ -3429,6 +3429,25 @@ function Invoke-TvLaunch {
         }
         $bootCheck = Test-TvBootIdentity $boot $preLaunch $obs1 $RunCtx.javaExe
         if (-not $bootCheck.ok) { throw "boot-identity check failed: $($bootCheck.errors -join '; ')" }
+        if ($kind -eq 'verify') {
+            # The named-pipe server job must be serving before any verify gate
+            # validation reads a token; wait bounded and record evidence so a
+            # slow/failed job is distinguishable from a plugin gate rejection.
+            $pipeReadyWaitSw = [System.Diagnostics.Stopwatch]::StartNew()
+            $pipeReadyPathNow = Join-Path $stageRoot '.fugu-tv-pipe-ready.txt'
+            while ($pipeReadyWaitSw.Elapsed.TotalSeconds -lt 30 -and -not (Test-Path -LiteralPath $pipeReadyPathNow)) { Start-Sleep -Milliseconds 200 }
+            $pipeJobStateNow = ''
+            if ($null -ne $pipeJob) { try { $pipeJobStateNow = [string]$pipeJob.State } catch { $pipeJobStateNow = 'unknown' } }
+            $pipeStateEvidence = [pscustomobject][ordered]@{
+                checkedAtEpochMs = Get-TvEpochMs
+                pipeReadyExists = [bool](Test-Path -LiteralPath $pipeReadyPathNow)
+                pipeReadyWaitedMs = [long]$pipeReadyWaitSw.ElapsedMilliseconds
+                pipeJobState = $pipeJobStateNow
+                pidFileExists = [bool](Test-Path -LiteralPath $pidFile)
+            }
+            Write-TvJsonAtomic (Join-Path $evidenceDirAbs 'pipe-server-state.json') $pipeStateEvidence
+            if (-not $pipeStateEvidence.pipeReadyExists) { [void]$errors.Add("named pipe server not ready within 30s (jobState=$pipeJobStateNow)") }
+        }
         $expectedBootId = [string]$bootCheck.expectedBootInstanceId
         $sockCheck1 = Test-TvSocketObservation $obs1 25578 $paperPid $RunCtx.javaExe $stageRealForIntent
         if (-not $sockCheck1.ok) { throw "pre-connect OS ownership gate failed: $($sockCheck1.errors -join '; ')" }
@@ -6649,6 +6668,13 @@ function Invoke-SelfTest {
         if ($preNodeTextSt.IndexOf('$nodeProc.ExitCode', [System.StringComparison]::Ordinal) -lt 0) { throw 'node ExitCode read not wired' }
         if ($preNodeTextSt.IndexOf('Get-TvScenarioResultErrors $sr', [System.StringComparison]::Ordinal) -lt 0) { throw 'scenario-result verdict call not wired' }
         'pass=false / failures / unclosed / null all detected; valid result accepted; Handle+ExitCode wiring verified'
+    }
+    Step 'pipe server readiness: bounded wait + evidence wired before first verify gate use' {
+        $prePipeTextSt = Get-PreSelfTestText
+        if ($prePipeTextSt.IndexOf('pipe-server-state.json', [System.StringComparison]::Ordinal) -lt 0) { throw 'pipe server state evidence not wired' }
+        if ($prePipeTextSt.IndexOf('named pipe server not ready within 30s', [System.StringComparison]::Ordinal) -lt 0) { throw 'pipe readiness bounded wait not wired' }
+        if ($prePipeTextSt.IndexOf('.fugu-tv-pipe-ready.txt', $prePipeTextSt.IndexOf('boot-identity check failed', [System.StringComparison]::Ordinal), [System.StringComparison]::Ordinal) -lt 0) { throw 'pipe readiness wait is not after boot-identity check' }
+        'bounded 30s pipe-ready wait + pipe-server-state.json evidence wired after boot-identity'
     }
 
     Wait-TvSelfChildrenZero 15
