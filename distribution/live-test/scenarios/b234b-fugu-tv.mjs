@@ -3946,8 +3946,8 @@ async function subscribeWire(ctx, handle, tvId, { previousSubscriptionGeneration
   return p;
 }
 
-async function wirePlayback(ctx, handle, tvId, command, { explicitSeekSeq = 0, targetVideoPosMs = 0, playbackRate = 1 } = {}) {
-  const fresh = await refreshState(ctx, handle, tvId);
+async function wirePlayback(ctx, handle, tvId, command, { explicitSeekSeq = 0, targetVideoPosMs = 0, playbackRate = 1, skipRefresh = false } = {}) {
+  const fresh = skipRefresh ? null : await refreshState(ctx, handle, tvId);
   const requestId = crypto.randomUUID();
   const since = handle.frames.length;
   sendTvAction(handle, {
@@ -4148,12 +4148,33 @@ async function runWireScenarios(ctx, handle1, handle2, tvId) {
     });
     const restoredOwnerOnly = await setModeWire("OWNER_ONLY");
     assert(restoredOwnerOnly.accepted === true, `restore OWNER_ONLY must accept: ${JSON.stringify(restoredOwnerOnly)}`);
-    // Owner-only permission: bot2 playback denied while OWNER_ONLY.
-    const denied = await wirePlayback(ctx, handle2, tvId, "PLAY");
+    // Design section 5.1/471 + S5: restoring OWNER_ONLY revokes bot2's
+    // viewing right, so its subscription is invalidated server-side and no
+    // further frames are delivered to it. Verify non-delivery, then expect
+    // the PLAY probe to be answered STALE_SUBSCRIPTION_GENERATION (S5 gate)
+    // rather than a sync_query FTV1 refresh (which is never sent).
+    const bot2FramesAfterRestore = handle2.frames.length;
+    await sleep(1200);
+    assert(handle2.frames.length === bot2FramesAfterRestore,
+      `bot2 must receive no frames while its subscription is revoked under OWNER_ONLY (frames ${bot2FramesAfterRestore} -> ${handle2.frames.length})`);
+    const denied = await wirePlayback(ctx, handle2, tvId, "PLAY", { skipRefresh: true });
     assert(denied.result.accepted === false
-      && denied.result.rejectionCode === "PERMISSION_DENIED",
-      `bot2 PLAY under OWNER_ONLY must be PERMISSION_DENIED: ${JSON.stringify(denied.result)}`);
-    note("owner-only-denial", { rejectionCode: denied.result.rejectionCode });
+      && denied.result.rejectionCode === "STALE_SUBSCRIPTION_GENERATION",
+      `bot2 PLAY after OWNER_ONLY revocation must be STALE_SUBSCRIPTION_GENERATION: ${JSON.stringify(denied.result)}`);
+    note("owner-only-denial", {
+      rejectionCode: denied.result.rejectionCode,
+      subscriptionRevoked: true,
+      ftv1SuppressedWhileRevoked: true,
+    });
+    // Re-grant viewing (EVERYONE) and explicitly re-subscribe bot2 with the
+    // strict generation progression so later wire steps act on a live session.
+    const toEveryoneAgain = await setModeWire("EVERYONE");
+    assert(toEveryoneAgain.accepted === true, `re-set EVERYONE for bot2 resubscribe must accept: ${JSON.stringify(toEveryoneAgain)}`);
+    const b2Resub = await subscribeWire(ctx, handle2, tvId, {
+      previousSubscriptionGeneration: handle2.lastConfirmedSubGen, watchAlong: false,
+    });
+    assert(b2Resub.subscriptionGeneration === handle2.subGen,
+      "bot2 resubscribe generation must advance strictly by one");
   }
 
   // PAUSE / SEEK / resume / NEXT over FTC1.
