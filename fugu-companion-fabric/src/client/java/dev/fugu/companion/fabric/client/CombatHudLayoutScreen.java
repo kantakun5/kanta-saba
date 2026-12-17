@@ -14,6 +14,7 @@ import dev.fugu.companion.client.jukebox.JukeboxHudLayout;
 import dev.fugu.companion.client.jukebox.JukeboxHudStyle;
 import dev.fugu.companion.client.map.MapClientSettings;
 import dev.fugu.companion.fabric.client.jukebox.JukeboxNowPlayingHud;
+import dev.fugu.companion.fabric.client.life.LifeHudOverlay;
 import dev.fugu.companion.fabric.client.map.MapNavHudOverlay;
 import dev.fugu.companion.fabric.client.map.MinimapHudOverlay;
 import dev.fugu.companion.fabric.client.raid.RaidHudOverlay;
@@ -34,7 +35,7 @@ import org.lwjgl.glfw.GLFW;
 public final class CombatHudLayoutScreen extends Screen {
     private static final int TOOLBAR_HEIGHT_COMPACT_1ROW = 44;
     private static final int TOOLBAR_HEIGHT_JUKEBOX_1ROW = 64;
-    // 2-row toolbar: Row1a/Row1b (5 parts each) + Row2 (scale/opacity/align) + action row
+    // 2-row toolbar: Row1a/Row1b (part selectors split across two rows) + Row2 (scale/opacity/align) + action row
     // (全リセット/保存). Context Row3 (jukebox or minimap settings) adds one more row.
     private static final int TOOLBAR_HEIGHT_COMPACT_2ROW = 84;
     private static final int TOOLBAR_HEIGHT_JUKEBOX_2ROW = 104;
@@ -49,9 +50,11 @@ public final class CombatHudLayoutScreen extends Screen {
         HudPart.RAID_BANNER,
         HudPart.PET_HUD,
         HudPart.MINIMAP_HUD,
-        HudPart.MAP_NAV_HUD
+        HudPart.MAP_NAV_HUD,
+        HudPart.LIFE_HUD
     };
     static final HudPart[] HIT_ORDER = {
+        HudPart.LIFE_HUD,
         HudPart.MAP_NAV_HUD,
         HudPart.MINIMAP_HUD,
         HudPart.PET_HUD,
@@ -163,7 +166,7 @@ public final class CombatHudLayoutScreen extends Screen {
                 rx += btnW + gap;
             }
 
-            // Row1b: remaining 5 parts only. 全リセット/保存 live on the compact action
+            // Row1b: remaining parts only. 全リセット/保存 live on the compact action
             // row below Row2/context so every part label fits at 640x360 (no clipping).
             int avail1b = Math.max(row1bCount, innerW - gap * (row1bCount - 1));
             int base1bW = row1bCount > 0 ? avail1b / row1bCount : 0;
@@ -973,6 +976,12 @@ public final class CombatHudLayoutScreen extends Screen {
                     settings.hudLayout(HudPart.PET_HUD));
             case MINIMAP_HUD -> renderMapPreview(graphics, settings, HudPart.MINIMAP_HUD);
             case MAP_NAV_HUD -> renderMapPreview(graphics, settings, HudPart.MAP_NAV_HUD);
+            case LIFE_HUD -> LifeHudOverlay.renderPreviewAt(
+                    graphics,
+                    font,
+                    width,
+                    height,
+                    settings.hudLayout(HudPart.LIFE_HUD));
         };
     }
 
@@ -1081,6 +1090,7 @@ public final class CombatHudLayoutScreen extends Screen {
             case PET_HUD -> "ペット";
             case MINIMAP_HUD -> "ミニマップ";
             case MAP_NAV_HUD -> "マップ案内";
+            case LIFE_HUD -> "生活HUD";
         };
     }
 

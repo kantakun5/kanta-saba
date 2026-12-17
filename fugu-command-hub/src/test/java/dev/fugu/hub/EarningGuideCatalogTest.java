@@ -157,6 +157,75 @@ class EarningGuideCatalogTest {
     }
 
     @Test
+    void lifeCardInMidTabMatchesB245cContractWithoutUnconfirmedNumbers() {
+        // Exactly one life card, in MID; its plugin field drives the GUI availability
+        // check (EarningGuideGui greys the card out when FuguLife is absent).
+        long lifeCardCount =
+                java.util.Arrays.stream(Tab.values())
+                        .flatMap(tab -> EarningGuideCatalog.cardsFor(tab).stream())
+                        .filter(card -> "life".equals(card.command()))
+                        .count();
+        assertEquals(1, lifeCardCount);
+
+        Card life =
+                EarningGuideCatalog.cardsFor(Tab.MID).stream()
+                        .filter(card -> "life".equals(card.command()))
+                        .findFirst()
+                        .orElseThrow();
+        assertEquals(37, life.slot());
+        assertEquals("WHEAT", life.material());
+        assertEquals("生活職（FuguLife）で7職＋依頼を回す", life.title());
+        assertEquals("FuguLife", life.plugin());
+
+        String joined = life.title() + " " + life.tag() + " " + String.join(" ", life.lines());
+        for (String job :
+                new String[] {"採掘師", "農林料理師", "漁師", "鍛冶職人", "錬金術師", "建築士", "探検家"}) {
+            assertTrue(joined.contains(job), "missing life job " + job);
+        }
+        assertTrue(joined.contains("7職"), "must mention the 7 life jobs");
+        assertTrue(joined.contains("メイン専門職2枠"), "must mention 2 main-job slots");
+        assertTrue(joined.contains("+20%"), "must mention the +20% bonus");
+        assertTrue(joined.contains("無料切替は1日1回"), "must mention the free daily switch");
+        assertTrue(joined.contains("ギルド依頼3枠"), "must mention the 3 guild quests");
+        assertTrue(joined.contains("税引前額面"), "must label amounts as pre-tax face value");
+        assertTrue(joined.contains("10,000C"), "must mention the 10,000C quest total");
+        assertTrue(joined.contains("1,000C+250XP"), "missing quest reward 1");
+        assertTrue(joined.contains("2,500C+600XP"), "missing quest reward 2");
+        assertTrue(joined.contains("4,000C+1,200XP"), "missing quest reward 3");
+        assertTrue(joined.contains("2,500C+500XP"), "missing completion bonus");
+        assertTrue(joined.contains("目標時給10,000〜20,000C"), "must mention the target hourly band");
+        assertTrue(joined.contains("/life"), "must guide players to /life");
+        assertTrue(joined.contains("← メニュー"), "must mention returning via the menu button");
+
+        // OFF features (paid switch / extra payouts) must never be advertised as usable.
+        assertFalse(joined.contains("有料切替できます"), "paid switch must not be advertised");
+        assertFalse(joined.contains("有料切替が利用可能"), "paid switch must not be advertised");
+        assertFalse(joined.contains("実支給できます"), "extra payouts must not be advertised");
+        assertFalse(joined.contains("利用可能"), "life card must not claim OFF features are usable");
+        assertTrue(joined.contains("有料切替は案内していません"), "paid switch disclaimer must stay");
+        // B-P2-1: actual payout is likewise OFF (Wave 2) and must not read as available.
+        assertTrue(
+                joined.contains("報酬の実支給はWave 2まで準備中（OFF）"),
+                "payout must be labelled preparation/OFF until Wave 2");
+        assertTrue(
+                joined.contains("報酬の実支給はWave 2まで準備中（OFF）のため案内していません"),
+                "payout disclaimer must stay explicit");
+
+        // Every number in the life card must be one of the confirmed B-245c values.
+        Set<Long> allowed =
+                Set.of(1L, 2L, 3L, 7L, 20L, 250L, 500L, 600L, 1_000L, 1_200L, 2_500L, 4_000L, 10_000L, 20_000L);
+        java.util.regex.Matcher numbers =
+                java.util.regex.Pattern.compile("\\d[\\d,]*").matcher(joined);
+        boolean sawNumber = false;
+        while (numbers.find()) {
+            sawNumber = true;
+            long value = Long.parseLong(numbers.group().replace(",", ""));
+            assertTrue(allowed.contains(value), "unconfirmed number in life card: " + value);
+        }
+        assertTrue(sawNumber, "life card must carry the confirmed numbers");
+    }
+
+    @Test
     void pluginYmlRegistersKasegiCommandWithoutForbiddenKeywords() throws Exception {
         String yml = Files.readString(Path.of("src/main/resources/plugin.yml"));
         assertTrue(yml.contains("kasegi:"));

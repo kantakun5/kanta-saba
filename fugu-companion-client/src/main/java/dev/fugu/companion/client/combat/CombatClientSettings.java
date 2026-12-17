@@ -794,6 +794,7 @@ public final class CombatClientSettings {
             case TARGET_BAR -> "hudTargetBar";
             case MINIMAP_HUD -> "hudMinimap";
             case MAP_NAV_HUD -> "hudMapNav";
+            case LIFE_HUD -> "hudLifeHud";
         };
     }
 

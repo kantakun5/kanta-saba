@@ -437,6 +437,20 @@ public final class HubCatalog {
                             "fugu.minion.sell",
                             true,
                             false),
+                    new Entry(
+                            "life",
+                            "economy",
+                            "WHEAT",
+                            "ITEM",
+                            "生活職ハブ",
+                            "生活職7職・依頼・育成を確認",
+                            "メイン2枠やギルド依頼の状況を生活職専用画面で確認できます",
+                            "せいかつしょく はぶ life しょくぎょう ぎるど いらい",
+                            "life",
+                            "FuguLife",
+                            "fugu.life.use",
+                            false,
+                            false),
                     // ---------------------------------------------------------------- combat
                     new Entry(
                             "jobs_browse",
