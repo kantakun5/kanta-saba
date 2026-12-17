@@ -3364,13 +3364,23 @@ async function placeTvItem(ctx, handle, plot, skuKey, { expectRefusal = false } 
   await sleep(800);
   await handle.bot.lookAt(new Vec(look.x, look.y, look.z), true);
   await sleep(400);
-  await handle.bot.activateBlock(block);
+  // mineflayer's activateBlock defaults the clicked face to UP; WALL plots
+  // must send the actual face normal (stand side of the clicked block) or
+  // the server treats the click as a STAND placement and rejects the mount.
+  const faceDx = Math.sign(plot.standPoint.x - plot.clicked.x);
+  const faceDz = Math.sign(plot.standPoint.z - plot.clicked.z);
+  const faceDir = plot.mount === "WALL"
+    ? (Math.abs(plot.standPoint.x - plot.clicked.x) >= Math.abs(plot.standPoint.z - plot.clicked.z)
+      ? new Vec(faceDx, 0, 0)
+      : new Vec(0, 0, faceDz))
+    : undefined;
+  await handle.bot.activateBlock(block, faceDir);
   if (!expectRefusal) {
     await sleep(1200);
     if (countSku(handle.bot, skuKey) === beforeCount) {
       await handle.bot.lookAt(new Vec(look.x, look.y, look.z), true);
       await sleep(400);
-      await handle.bot.activateBlock(block);
+      await handle.bot.activateBlock(block, faceDir);
     }
   }
   if (expectRefusal) {
