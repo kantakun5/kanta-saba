@@ -4104,6 +4104,25 @@ async function runWireScenarios(ctx, handle1, handle2, tvId) {
     const lines = await botCommand(ctx, handle1, `/tv play ${FIXTURE_MEDIA_ID}`, {
       timeoutMs: 15_000, until: (ls) => ls.some((l) => l.includes("tv: ")) });
     assert(lines.join(" | ").includes("tv: accepted"), `explicit play must accept: ${lines.join(" | ")}`);
+    // OWNER_ONLY viewing is owner/admin-only in the implemented permission
+    // matrix, so the non-owner mid-join subscribe must run under EVERYONE;
+    // restore OWNER_ONLY before the PLAY denial check below.
+    async function setModeWire(mode) {
+      await refreshState(ctx, handle1, tvId);
+      const tuple = expectedTuple(handle1);
+      const requestId = crypto.randomUUID();
+      const since = handle1.frames.length;
+      sendTvAction(handle1, {
+        kind: "set_permission_mode", tvId, requestId,
+        expectedSubscriptionGeneration: tuple.expectedSubscriptionGeneration,
+        expectedTimelineGeneration: tuple.expectedTimelineGeneration,
+        expectedStateRevision: tuple.expectedStateRevision,
+        permissionMode: mode,
+      });
+      return waitResult(ctx, handle1, requestId, { sinceIndex: since });
+    }
+    const toEveryone = await setModeWire("EVERYONE");
+    assert(toEveryone.accepted === true, `set EVERYONE for mid-join subscribe must accept: ${JSON.stringify(toEveryone)}`);
     await teleportFacing(ctx, handle2, plot.standPoint, {
       x: plot.clicked.x + 0.5, y: plot.clicked.y + 0.5, z: plot.clicked.z + 0.5,
     });
@@ -4126,6 +4145,8 @@ async function runWireScenarios(ctx, handle1, handle2, tvId) {
       bot2: { s: b2Initial.stateRevision, q: b2Initial.queueRevision },
       currentMedia: b2Initial.currentMedia.normalizedId,
     });
+    const restoredOwnerOnly = await setModeWire("OWNER_ONLY");
+    assert(restoredOwnerOnly.accepted === true, `restore OWNER_ONLY must accept: ${JSON.stringify(restoredOwnerOnly)}`);
     // Owner-only permission: bot2 playback denied while OWNER_ONLY.
     const denied = await wirePlayback(ctx, handle2, tvId, "PLAY");
     assert(denied.result.accepted === false
