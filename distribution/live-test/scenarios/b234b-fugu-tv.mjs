@@ -4175,6 +4175,8 @@ async function runWireScenarios(ctx, handle1, handle2, tvId) {
     });
     assert(b2Resub.subscriptionGeneration === handle2.subGen,
       "bot2 resubscribe generation must advance strictly by one");
+    const restoredOwnerOnlyAgain = await setModeWire("OWNER_ONLY");
+    assert(restoredOwnerOnlyAgain.accepted === true, `restore OWNER_ONLY after resubscribe must accept: ${JSON.stringify(restoredOwnerOnlyAgain)}`);
   }
 
   // PAUSE / SEEK / resume / NEXT over FTC1.
