@@ -3294,8 +3294,14 @@ async function buildPlots(ctx) {
     ctx.budget.check(`build:${i}`);
     const p = plotDef(i);
     replies[p.id] = {};
+    // /fill refuses unloaded chunks ("That position is not loaded"); teleport
+    // the bot to the plot first so its chunks are loaded deterministically.
+    await ctx.rcon.command(`tp ${ctx.config.bot1} ${p.standPoint.x} ${p.standPoint.y} ${p.standPoint.z}`, 15_000).catch(() => "");
+    await sleep(600);
     replies[p.id].platform = await ctx.rcon.command(
       `fill ${p.cx - 4} ${p.floorY} ${p.cz - 4} ${p.cx + 4} ${p.floorY} ${p.cz + 4} minecraft:stone`, 15_000);
+    assert(String(replies[p.id].platform).includes("Successfully filled"),
+      `${p.id} platform fill failed: ${replies[p.id].platform}`);
     if (p.mount === "WALL") {
       replies[p.id].wall = await ctx.rcon.command(
         `fill ${p.cx} 100 ${p.cz - 3} ${p.cx} 104 ${p.cz + 2} minecraft:stone`, 15_000);
