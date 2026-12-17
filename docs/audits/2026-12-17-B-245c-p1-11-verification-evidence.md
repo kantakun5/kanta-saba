@@ -1,7 +1,7 @@
 # B-245c スコープ B 実機検証 証跡文書（P1-11 検証環境排他・2026-12-17）
 
 - **作成日**: 2026-12-17
-- **状態**: **完了（実装・単体テスト・独立パトロール・実クライアント 2 回連続・2-Bot ライブテスト 2 回連続・独立 Visual QA・検証環境復元まで完了）**。コミット・`main` 統合はユーザー指示待ち（未実施）。
+- **状態**: **完了（実装・単体テスト・独立パトロール・実クライアント 2 回連続・2-Bot ライブテスト 2 回連続・独立 Visual QA・検証環境復元・コミット・`main` 統合まで完了）**。`feat` コミット `8c367ed5` → `main` 統合 `e1bd0538`（`main` 取り込み `4a9cacb7`）→ `STATUS.md` / `NEXT-CONTEXT.md` 更新 `32c30792`。
 - **対象バッチ**: [B-245c-LIFE-UI-HUD-WAVE3.md](../batches/B-245c-LIFE-UI-HUD-WAVE3.md)（B-245 Life Wave 3・スコープ B）
 - **P1-11 承認**: [2026-12-16-B-245c-p1-11-verification-env-approval-request.md](2026-12-16-B-245c-p1-11-verification-env-approval-request.md)（2026-12-16 ユーザー承認済み・2026-12-17 実施）
 - **P2-02 所有者契約**: [2026-12-16-B-245c-p2-02-ownership-contract.md](2026-12-16-B-245c-p2-02-ownership-contract.md)
@@ -21,7 +21,7 @@
 | 2-Bot ライブテスト | **PASS（2 回連続）** | `20261217-232238-custom-p972-b245c-life.json` / `20261217-232322-custom-p10628-b245c-life.json`。各 `pass=true`, 5 ステップ全 PASS, `fuguOrViaErrorCount=0` |
 | 独立 Visual QA（画像入力モデル） | **PASS** | 初回 FAIL（P0=0 / P1=3 / P2=7）→ 3 件是正・再撮影 → 最終 **P0=0 / P1=0 / P2=6** |
 | `slot-3` 最終復元・利用権解放 | **PASS** | バックアップ実体 2,256 ファイル全一致（missing=0 / extra=0 / diff=0）、Paper/クライアント残存 0、coord リース解放済み |
-| コミット・`main` 統合 | **未実施** | ユーザー指示待ち |
+| コミット・`main` 統合 | **完了（2026-12-17）** | feat `8c367ed5` / main 取り込み `4a9cacb7` / `main` 統合 `e1bd0538` / STATUS・NEXT-CONTEXT `32c30792`（ユーザー指示「統合以降」）。統合後テスト・verifyLifeArtifacts も PASS |
 
 ---
 
@@ -179,5 +179,5 @@
 - **本番・保護対象**: `C:\Users\12100f\Desktop\26.2 - コピー`、`distribution/client-installer/pins.json`、本番 Gateway/playit、本番プレイヤーデータ・`playerdata`・`bags.yml`、凍結 3 文書（内容不変）、`fugu-life-core` の DDL・仕様、既存 B-235/B-240/B-241/B-246 画面・戦闘 HUD は本変更で退行させていない。
 - **秘密情報**: `secrets/`・`*.secret`・API キー・webhook URL・`ai-worker/` は未参照・差分なし。人 OP 名は未使用（検証ボットは `fugubot1` / `fugubot2` のみ）。
 - **スコープ外・OFF 固定**: 実経済支給、有料メイン切替、実スキル効果、Wave 2 SPI/Jobs/RPG/保護/修理、Wave 4 安全委託工房、本番配備。`featureFlagsMask = 0x00000000` 固定。
-- **未実施（ユーザー指示待ち）**: git コミット、`main` へのマージ・統合、`docs/STATUS.md` / `docs/NEXT-CONTEXT.md` の更新（作業ブランチ制約により未編集）、進捗 Discord 投稿（指示時のみ）。
+- **実施済み（2026-12-17 ユーザー指示「統合以降」）**: `feat/b245c-life-ui-hud` を `8c367ed5` でコミット、`main` 取り込み `4a9cacb7`、`main` へ `--no-ff` 統合 `e1bd0538`、`STATUS.md` / `NEXT-CONTEXT.md` 更新 `32c30792`。統合後 5 モジュール単体テスト・`verifyLifeArtifacts` 再実行 PASS。進捗 Discord 投稿は指示時のみのため未実施。
 - 検証用バックアップ・ログ・証跡は `C:\Users\12100f\AppData\Local\Temp\opencode\` および `distribution/spikes/evidence/` に保持（成果物・証跡として削除しない）。

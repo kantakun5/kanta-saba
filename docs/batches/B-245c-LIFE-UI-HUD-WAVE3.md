@@ -1,7 +1,7 @@
 # B-245c: Fugu Life Wave 3 — 専用 Companion UI・生活モード HUD・FLV1 3D 補助描画 計画書
 
 - **作成日**: 2026-12-16
-- **状態**: **`CLOSED`（2026-12-17）** — 実装・単体テスト・独立パトロール・実クライアント 2 回連続・2-Bot ライブテスト 2 回連続・独立 Visual QA（P0=0/P1=0）・検証環境復元まで完了。コミット・`main` 統合はユーザー指示待ち（未実施）
+- **状態**: **`CLOSED`（2026-12-17）** — 実装・単体テスト・独立パトロール・実クライアント 2 回連続・2-Bot ライブテスト 2 回連続・独立 Visual QA（P0=0/P1=0）・検証環境復元・コミット・`main` 統合まで完了（feat `8c367ed5` / main 統合 `e1bd0538`）
 - **親計画（凍結・未改変）**: [B-245-FUGU-LIFE-REBORN.md](B-245-FUGU-LIFE-REBORN.md) §4.4
 - **設計（凍結・未改変）**: [B-245-LIFE-JOBS-REVIVAL-DESIGN.md](../design/B-245-LIFE-JOBS-REVIVAL-DESIGN.md) §6
 - **UI デザイン**: [MINECRAFT-UI-DESIGN-SYSTEM.md](../design/MINECRAFT-UI-DESIGN-SYSTEM.md) v2
@@ -158,7 +158,7 @@ Lane 4 は Lane 1 の画面モデル・Lane 2 の受信プロトコルと並行�
 - **2-Bot ライブテスト**: `20261217-232238-custom-p972-b245c-life.json` / `20261217-232322-custom-p10628-b245c-life.json` の **2 回連続 PASS**（各 5 ステップ PASS、`fuguOrViaErrorCount=0`、fixture DB 整合）。
 - **独立 Visual QA**: 初回 FAIL（P0=0 / P1=3 / P2=7）→ 同意バー残留・peer 低解像度・生活 HUD 重なりを是正 → 再撮影で **PASS（P0=0 / P1=0 / P2=6）**（[Visual QA 票](../audits/2026-12-17-B-245c-visual-qa.md)）。
 - **検証環境復元**: `slot-3` をバックアップへ完全復元（2,256 ファイル missing=0 / extra=0 / diff=0）、Paper/クライアント残存 0、`coord` リース解放。
-- **コミット・`main` 統合**: 未実施（ユーザー指示待ち）。詳細は [2026-12-17-B-245c-p1-11-verification-evidence.md](../audits/2026-12-17-B-245c-p1-11-verification-evidence.md)。
+- **コミット・`main` 統合（2026-12-17 ユーザー指示「統合以降」で実施）**: ブランチ `feat/b245c-life-ui-hud` コミット `8c367ed5`、`main` 取り込み `4a9cacb7`、`main` への `--no-ff` 統合 `e1bd0538`、`docs/STATUS.md` / `docs/NEXT-CONTEXT.md` 更新 `32c30792`。統合後 5 モジュール単体テスト・`:fugu-life:verifyLifeArtifacts` 再実行 PASS。詳細は [2026-12-17-B-245c-p1-11-verification-evidence.md](../audits/2026-12-17-B-245c-p1-11-verification-evidence.md)。
 
 ---
 
