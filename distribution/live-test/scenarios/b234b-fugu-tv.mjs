@@ -109,6 +109,13 @@ export const TV_SKUS = {
   theater: { key: "theater", skuId: "fugu_tv:tv_theater_4x3", priceMajor: 30_000, display: "Fugu TV 4x3" },
 };
 export const FUND_MAJOR = 55_000;
+// The funding table CHECKs stage IN ('verify-run1','verify-run2'), so the
+// other-key singleton retry must vary outerRunId AND switch to the other
+// schema-valid stage; appending an arbitrary suffix would violate the CHECK
+// constraint and never reach the singleton_slot UNIQUE rejection.
+export function otherFundStage(stage) {
+  return stage === "verify-run2" ? "verify-run1" : "verify-run2";
+}
 export const PLOT_COUNT = 16;
 export const PLOT_CYCLES = 2;
 
@@ -1814,6 +1821,12 @@ export function runSelfCheck() {
     const budget = new ScenarioBudget(50);
     budget.check("within");
     return `scenario budgets strict; launch cap sum=${capTotal}s<=2400s`;
+  });
+
+  check("fund-other-key-stage", () => {
+    assert(otherFundStage("verify-run1") === "verify-run2", "run1 other-key stage must be schema-valid verify-run2");
+    assert(otherFundStage("verify-run2") === "verify-run1", "run2 other-key stage must be schema-valid verify-run1");
+    return "other-key stage stays within CHECK(stage IN verify-run1/verify-run2) so the singleton UNIQUE is what rejects";
   });
 
   check("expectation-table-arithmetic", () => {
@@ -3526,7 +3539,7 @@ async function runVerifyMainScenario(ctx) {
       && mapsEqual(afterFund.bootApiInvocations, counters2.bootApiInvocations),
       "same-key retry changed CAS/API counters (must be +0)");
     const otherKey = await fundOnce(
-      `tv verify fund ${config.bot1} ${config.outerRunId}-retry ${config.stage}-retry`);
+      `tv verify fund ${config.bot1} ${config.outerRunId}-retry ${otherFundStage(config.stage)}`);
     assert(otherKey.includes("rejected singleton"), `other-key retry must hit singleton entry: ${otherKey}`);
     const counters3 = await coreBusinessSnapshot(ctx);
     assert(counters3.players[config.bot1].balance.amountMinor === 5_500_000,
