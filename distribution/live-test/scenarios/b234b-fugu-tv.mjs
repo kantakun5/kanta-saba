@@ -2602,6 +2602,13 @@ async function refreshState(ctx, handle, tvId) {
 
 async function botCommand(ctx, handle, cmd, { timeoutMs = 15_000, until = null, settleMs = 350 } = {}) {
   assertAlive(ctx);
+  // Pace bot chats: sustained rapid command bursts trip Paper's packet/chat
+  // spam limiter and kick the bot (disconnect.spam). Enforce a minimum
+  // interval between chat sends per bot; console/RCON traffic is unaffected.
+  const lastChatAt = handle.lastBotChatAtMs ?? 0;
+  const paceWaitMs = 900 - (Date.now() - lastChatAt);
+  if (paceWaitMs > 0) await sleep(paceWaitMs);
+  handle.lastBotChatAtMs = Date.now();
   const lines = [];
   const onMsg = (message) => lines.push(stripColor(String(message ?? "")));
   handle.bot.on("messagestr", onMsg);

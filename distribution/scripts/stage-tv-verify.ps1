@@ -3333,6 +3333,20 @@ function Invoke-TvLaunch {
         [System.IO.File]::WriteAllText($propsPath, (($propsLines -join "`n") + "`n"), (New-Object System.Text.UTF8Encoding($false)))
         [System.IO.File]::WriteAllText((Join-Path $stageRoot 'ops.json'), "[]`n", (New-Object System.Text.UTF8Encoding($false)))
         [System.IO.File]::WriteAllText((Join-Path $stageRoot 'eula.txt'), "eula=true`n", (New-Object System.Text.UTF8Encoding($false)))
+        # Ephemeral-stage Paper spam limits: mineflayer bot bursts (equip /
+        # activate / rapid command cycles) trip the default packet spam
+        # limiter (300) and recipe spam limit (20) with disconnect.spam
+        # kicks that no real player produces. Raise them only inside this
+        # disposable stage config (Paper merges missing keys with defaults).
+        $paperGlobalDir = Join-Path $stageRoot 'config'
+        if (-not (Test-Path -LiteralPath $paperGlobalDir)) { [void](New-Item -ItemType Directory -Path $paperGlobalDir -Force) }
+        $paperGlobalPath = Join-Path $paperGlobalDir 'paper-global.yml'
+        $paperGlobalText = ''
+        if (Test-Path -LiteralPath $paperGlobalPath -PathType Leaf) { $paperGlobalText = [System.IO.File]::ReadAllText($paperGlobalPath, [System.Text.Encoding]::UTF8) }
+        $paperGlobalText = Set-TvYamlScalar $paperGlobalText 'spam-limiter.incoming-packet-threshold' '1500'
+        $paperGlobalText = Set-TvYamlScalar $paperGlobalText 'spam-limiter.recipe-spam-limit' '200'
+        $paperGlobalText = Set-TvYamlScalar $paperGlobalText 'spam-limiter.tab-spam-limit' '1500'
+        [System.IO.File]::WriteAllText($paperGlobalPath, $paperGlobalText, (New-Object System.Text.UTF8Encoding($false)))
         $controllerDir = Join-Path $stageRoot 'controller'
         if (-not (Test-Path -LiteralPath $controllerDir)) { [void](New-Item -ItemType Directory -Path $controllerDir -Force) }
         Write-TvJsonAtomic (Join-Path $controllerDir 'desired-state.json') ([pscustomobject][ordered]@{ deploymentId = $deploymentId; controlEpoch = 1; desiredState = 'ACTIVE' })
@@ -6689,6 +6703,15 @@ function Invoke-SelfTest {
         if ($prePipeTextSt.IndexOf('named pipe server not ready within 30s', [System.StringComparison]::Ordinal) -lt 0) { throw 'pipe readiness bounded wait not wired' }
         if ($prePipeTextSt.IndexOf('.fugu-tv-pipe-ready.txt', $prePipeTextSt.IndexOf('boot-identity check failed', [System.StringComparison]::Ordinal), [System.StringComparison]::Ordinal) -lt 0) { throw 'pipe readiness wait is not after boot-identity check' }
         'bounded 30s pipe-ready wait + pipe-server-state.json evidence wired after boot-identity'
+    }
+    Step 'stage spam limiter: ephemeral paper-global thresholds raised for bot bursts (source wiring)' {
+        $preSpamTextSt = Get-PreSelfTestText
+        if ($preSpamTextSt.IndexOf('paper-global.yml', [System.StringComparison]::Ordinal) -lt 0) { throw 'paper-global spam config not wired' }
+        if ($preSpamTextSt.IndexOf('spam-limiter.incoming-packet-threshold', [System.StringComparison]::Ordinal) -lt 0) { throw 'incoming packet threshold raise not wired' }
+        if ($preSpamTextSt.IndexOf('spam-limiter.recipe-spam-limit', [System.StringComparison]::Ordinal) -lt 0) { throw 'recipe spam limit raise not wired' }
+        $spamYamlSt = Set-TvYamlScalar '' 'spam-limiter.incoming-packet-threshold' '1500'
+        if ($spamYamlSt -notmatch 'spam-limiter:' -or $spamYamlSt -notmatch 'incoming-packet-threshold: 1500') { throw "spam yaml flattening wrong: $spamYamlSt" }
+        'ephemeral stage spam thresholds wired; yaml parent creation verified'
     }
 
     Wait-TvSelfChildrenZero 15
