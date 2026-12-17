@@ -1100,7 +1100,17 @@ public final class TvVerifyCommandHandler implements TvVerifyDelegate {
         // Two-axis counters, never reset and never synthesized as zero when unavailable.
         var service = ctx.purchaseService();
         if (service == null) {
-            sender.sendMessage("tv verify admin-diag core-business-snapshot persistedCasReservations: UNAVAILABLE");
+            // Read-only restart-check never constructs TvPurchaseService;
+            // fall back to the plugin status cache, which republishes the
+            // same persisted DB sums on the writer refresh.
+            Map<String, Long> cached = ctx.adminSnapshot()
+                    .map(s -> s.persistedCasReservations()).orElse(null);
+            if (cached != null && !cached.isEmpty()) {
+                sender.sendMessage("tv verify admin-diag core-business-snapshot persistedCasReservations="
+                        + cached);
+            } else {
+                sender.sendMessage("tv verify admin-diag core-business-snapshot persistedCasReservations: UNAVAILABLE");
+            }
         } else {
             try {
                 sender.sendMessage("tv verify admin-diag core-business-snapshot persistedCasReservations="
