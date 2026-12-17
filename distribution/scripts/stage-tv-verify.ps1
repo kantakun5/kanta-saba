@@ -143,6 +143,23 @@ function Get-TvIntValueOrNull {
     if ($txt -notmatch '^-?\d+$') { return $null }
     try { return [int]$txt } catch { return $null }
 }
+function Get-TvLongValueOrNull {
+    # Long variant of Get-TvIntValueOrNull for epoch-ms fields (13 digits):
+    # Int32 conversion overflows on every real session timestamp.
+    param($Value)
+    if ($null -eq $Value) { return $null }
+    if ($Value -is [bool]) { return $null }
+    if ($Value -is [long]) { return [long]$Value }
+    if ($Value -is [int]) { return [long]$Value }
+    if ($Value -is [double] -or $Value -is [decimal]) {
+        $d = [double]$Value
+        if ($d -ne [Math]::Floor($d)) { return $null }
+        return [long]$d
+    }
+    $txt = ([string]$Value).Trim()
+    if ($txt -notmatch '^-?\d+$') { return $null }
+    try { return [long]$txt } catch { return $null }
+}
 function Get-TvEmergencyStopEvidenceCount {
     # -1 = measurement failed / dir missing (never conflated with a clean 0).
     param([string]$EvidenceDirAbs)
@@ -1311,15 +1328,18 @@ function Get-TvRealSocketObservation {
     $conn = $null
     foreach ($c in $conns) { if ([string]$c.LocalAddress -eq '127.0.0.1') { $conn = $c; break } }
     if ($null -eq $conn -and $conns.Count -gt 0) { $conn = $conns[0] }
-    $observedAt = Get-TvEpochMs
     if ($null -eq $conn) {
-        return ([pscustomobject][ordered]@{ present = $false; localAddress = $null; localPort = $Port; owningProcess = 0; observedAtEpochMs = $observedAt; executablePath = $null; commandLine = $null; creationDate = $null; wildcardCount = $wildcardCount; listenerCount = $conns.Count; allLocalAddresses = @($allLocalAddresses.ToArray()) })
+        return ([pscustomobject][ordered]@{ present = $false; localAddress = $null; localPort = $Port; owningProcess = 0; observedAtEpochMs = (Get-TvEpochMs); executablePath = $null; commandLine = $null; creationDate = $null; wildcardCount = $wildcardCount; listenerCount = $conns.Count; allLocalAddresses = @($allLocalAddresses.ToArray()) })
     }
     $pidVal = if ($PaperPid -gt 0) { $PaperPid } else { [int]$conn.OwningProcess }
     $proc = $null
     try { $proc = @(Get-CimInstance Win32_Process -Filter "ProcessId=$pidVal" -ErrorAction SilentlyContinue) | Select-Object -First 1 } catch { $proc = $null }
     $exe = $null; $cmd = $null; $created = $null
     if ($null -ne $proc) { $exe = $proc.ExecutablePath; $cmd = $proc.CommandLine; $created = [string]$proc.CreationDate }
+    # Timestamp at observation completion (after the CIM process query): the
+    # 2,000ms freshness budget is consumed between this stamp and the Node
+    # connect check, so slow measurement work must not sit after the stamp.
+    $observedAt = Get-TvEpochMs
     return ([pscustomobject][ordered]@{
             present = $true; localAddress = [string]$conn.LocalAddress; localPort = [int]$conn.LocalPort
             owningProcess = [int]$conn.OwningProcess; observedAtEpochMs = $observedAt
@@ -1362,16 +1382,16 @@ function Test-TvPlannedReconnectRegate {
             if ($perRoleUnexpected.ContainsKey($roleVal) -and [bool]$perRoleUnexpected[$roleVal]) {
                 [void]$errors.Add("plannedReconnect:reconnect-after-unexpected-close:$sid role=$roleVal")
             }
-            $startVal = Get-TvIntValueOrNull (Get-TvProp $session 'connectStartedAtEpochMs')
+            $startVal = Get-TvLongValueOrNull (Get-TvProp $session 'connectStartedAtEpochMs')
             if ($perRoleLastClosed.ContainsKey($roleVal) -and $null -ne $startVal -and $null -ne $perRoleLastClosed[$roleVal]) {
-                if ($startVal -lt [int]$perRoleLastClosed[$roleVal]) {
+                if ($startVal -lt [long]$perRoleLastClosed[$roleVal]) {
                     [void]$errors.Add("plannedReconnect:new-session-before-prev-close:$sid role=$roleVal")
                 }
             }
         }
         $perRoleSeen[$roleVal] = $true
         if (Test-TvTrue (Get-TvProp $session 'unexpectedClose')) { $perRoleUnexpected[$roleVal] = $true }
-        $closedVal = Get-TvIntValueOrNull (Get-TvProp $session 'closedAtEpochMs')
+        $closedVal = Get-TvLongValueOrNull (Get-TvProp $session 'closedAtEpochMs')
         if ($null -ne $closedVal) { $perRoleLastClosed[$roleVal] = $closedVal }
     }
     return @($errors.ToArray())
@@ -4353,15 +4373,11 @@ function Invoke-VerifySocketOwnershipReal {
     $nodeExpected = ''
     try { $nodeExpected = Resolve-TvNodeExe } catch { $nodeExpected = '' }
     $obs = Get-TvRealSocketObservation $Port $PaperPid
+    # Wildcard count comes from the observation's own enumeration. A second
+    # Get-NetTCPConnection scan here would only consume the 2,000ms
+    # connect-freshness budget after observedAtEpochMs.
     $wildcardAll = 0
-    try {
-        foreach ($listenConn in @(Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object { [int]$_.LocalPort -eq $Port })) {
-            if ([string]$listenConn.LocalAddress -in @('0.0.0.0', '::')) { $wildcardAll++ }
-        }
-    } catch {
-        [void]$extraErrs.Add("wildcard-measurement-failed: $($_.Exception.Message)")
-        $wildcardAll = 0
-    }
+    try { $wildcardAll = [int](Get-TvProp $obs 'wildcardCount') } catch { [void]$extraErrs.Add("wildcard-measurement-failed: $($_.Exception.Message)"); $wildcardAll = 0 }
     $nowMs = if ([long]$ObservedAtEpochMs -gt 0) { [long]$ObservedAtEpochMs } else { Get-TvEpochMs }
     $freshnessLimitValue = if ([int]$FreshnessMs -gt 0) { [int]$FreshnessMs } else { 2000 }
     $outObj = New-TvVerifySocketOwnershipResult $Port $PaperPid $ExpectedBootInstanceId $LaunchNonce $DeploymentId $stagePathValue $javaExpected $nodeExpected $obs $wildcardAll $nowMs $freshnessLimitValue @($extraErrs.ToArray())
@@ -5932,6 +5948,11 @@ function Invoke-SelfTest {
         $validPure = @((& $mkSessPure 'p1' 100 500 $false $false), (& $mkSessPure 'p2' 600 900 $true $false))
         if (@(Test-TvPlannedReconnectRegate $validPure).Count -ne 0) { throw "planned regated reconnect rejected by pure function: $(@(Test-TvPlannedReconnectRegate $validPure) -join '; ')" }
         if (@(Test-TvSocketSessions $validPure).Count -ne 0) { throw "planned regated reconnect rejected on Run-path validator: $(@(Test-TvSocketSessions $validPure) -join '; ')" }
+        $epochPure = @((& $mkSessPure 'ep1' 1797414198762 1797414198845 $false $false), (& $mkSessPure 'ep2' 1797414209997 1797414210100 $true $false))
+        if (@(Test-TvPlannedReconnectRegate $epochPure).Count -ne 0) { throw "epoch-ms-scale regate rejected (Int32 overflow regression): $(@(Test-TvPlannedReconnectRegate $epochPure) -join '; ')" }
+        if (@(Test-TvSocketSessions $epochPure).Count -ne 0) { throw "epoch-ms-scale sessions rejected on Run-path validator: $(@(Test-TvSocketSessions $epochPure) -join '; ')" }
+        $epochBadOrder = @((& $mkSessPure 'eo1' 1797414198762 1797414199000 $false $false), (& $mkSessPure 'eo2' 1797414198999 1797414200000 $true $false))
+        if (@(Test-TvPlannedReconnectRegate $epochBadOrder).Count -eq 0) { throw 'epoch-ms-scale start-before-prev-close not detected' }
         $eNotRegated = @(Test-TvPlannedReconnectRegate @((& $mkSessPure 'p1' 100 500 $false $false), (& $mkSessPure 'p2' 600 900 $false $false)))
         if (-not ($eNotRegated -join ' ' -match 'not-regated')) { throw "pure regate missing not-regated rejection: $($eNotRegated -join '; ')" }
         $eAfterUnexpected = @(Test-TvPlannedReconnectRegate @((& $mkSessPure 'p1' 100 500 $false $true), (& $mkSessPure 'p2' 600 900 $true $false)))
