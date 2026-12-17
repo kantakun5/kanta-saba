@@ -285,8 +285,55 @@ public final class TvVerifyCommandHandler implements TvVerifyDelegate {
 
     // ---------------- dispatch ----------------
 
+    /**
+     * Console-sender wrapper mirroring every {@code /tv verify} console message
+     * to the server log ({@code logs/latest.log} via Bukkit logger) in addition
+     * to the original sender. RCON responses only carry what is buffered when
+     * the blocking command dispatch finishes, so the asynchronous verify
+     * replies would otherwise never reach an RCON client; the log mirror lets
+     * log readers (and the harness) observe them. Player senders are never
+     * wrapped. Logging failures are swallowed (e.g. no Bukkit server in unit
+     * tests) and never change command behaviour.
+     */
+    private static TvCommand.TvSender consoleLogMirror(TvCommand.TvSender delegate) {
+        return new TvCommand.TvSender() {
+            @Override public boolean isConsole() { return delegate.isConsole(); }
+            @Override public java.util.UUID uuid() { return delegate.uuid(); }
+            @Override public String name() { return delegate.name(); }
+            @Override public boolean isOp() { return delegate.isOp(); }
+            @Override public boolean hasPermission(String node) { return delegate.hasPermission(node); }
+            @Override public boolean online() { return delegate.online(); }
+            @Override public boolean dead() { return delegate.dead(); }
+            @Override public String worldName() { return delegate.worldName(); }
+            @Override public double x() { return delegate.x(); }
+            @Override public double y() { return delegate.y(); }
+            @Override public double z() { return delegate.z(); }
+            @Override public void sendMessage(String message) {
+                delegate.sendMessage(message);
+                try {
+                    Bukkit.getLogger().info(message);
+                } catch (Throwable ignored) {
+                    // No live Bukkit server (unit tests) or logger unavailable: swallow.
+                }
+            }
+            @Override public java.util.Set<String> listeningChannels() { return delegate.listeningChannels(); }
+            @Override public Player bukkitPlayer() { return delegate.bukkitPlayer(); }
+        };
+    }
+
     @Override
     public boolean handle(TvCommand.TvSender sender, String[] args) {
+        if (sender != null) {
+            boolean console = false;
+            try {
+                console = sender.isConsole();
+            } catch (Throwable ignored) {
+                console = false;
+            }
+            if (console) {
+                sender = consoleLogMirror(sender);
+            }
+        }
         VerifyContext ctx = context;
         if (ctx == null || sender == null) {
             if (sender != null) {

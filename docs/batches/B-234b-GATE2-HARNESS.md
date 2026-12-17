@@ -90,6 +90,12 @@
 - **予算期限の導出**: `deadlineSum` は `LaunchDefs` の `fixedDeadlineSec`/`sharedWindowSec` から導出して検算する（ハードコードしない）。起動内 `budget.json` のpost-finally再書出失敗はエラーとして記録する。
 - **Finalize名称集合**: 本番経路（依存50本）では成果物4 JAR名と依存50本の名称集合が期待集合と一致することを検証する。
 
+#### 固定契約（ゲート 3 Fix-G3-A 修正・PS⇄Node⇄verify JAR）
+
+- **T1 書込元帰属**: restart-check の T1 時点では全 java/node 0 を要求しない。書込候補は「現プロセス＋祖先＋子孫の自ツリー外」かつ「保護対象（stageRoot / runRoot / repoRoot / archiveDir 設定時）のいずれかを commandLine が参照する」プロセス、または commandLine 不明（空）で無関係と証明できないプロセス（fail-closed）。候補が 1 件でもあれば起動前に不合格とし、judge できない列挙失敗は例外で伝播する。commandLine が判明し保護対象を参照しない外部 java/node は不合格にせず、証跡 `evidence\restart-check\t1-writer-check.json`（`checkedAtEpochMs` / `totalJavaNodeObserved` / `selfTreePids` / `writerCandidates` / `unrelated` / `protectedPaths`）へ記録のみとする（共有 PC の他セッションの無関係プロセスは正当な活動として扱う）。T0==T1 保護スナップショット照合は従来どおり維持する。
+- **RCON ログミラー**: `/tv verify` のコンソール（RCON 含む）宛メッセージは verify JAR 内で Bukkit ログへもミラー出力する（元の sender への送信は従来どおり1回のみ。プレイヤー宛はラッパーなしで従来どおり）。RCON 応答はブロッキング実行直後のバッファのみを返すため、非同期の verify 応答は RCON クライアントへ届かず、ログ（`logs/latest.log`）経由でのみ観測できるため。
+- **Node 成否判定**: PS はNode起動直後に `.Handle` を取得して終了後の `.ExitCode` を正しく取得し、`scenario-result` の `pass` が真でない場合・`failures` が空でない場合・`cleanup.unclosedSocketSessionIds` が空でない場合は不合格とする。Node は `main()` 解決後に `process.exit(process.exitCode ?? 0)` で即終了し（`--self-check` は従来の exitCode 終了）、mineflayer タイマーによる残留を防ぐ。
+
 ### 2.3 `-SelfTest` 立証マトリクス（設計 §6.3 行617 の全項目）
 
 1. 禁止経路（共有スクリプト名の呼出検出・共有スロットパス書込検出で即失敗）

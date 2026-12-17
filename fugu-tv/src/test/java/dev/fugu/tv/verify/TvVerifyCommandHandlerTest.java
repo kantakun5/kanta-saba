@@ -500,6 +500,21 @@ class TvVerifyCommandHandlerTest {
     }
 
     @Test
+    void consoleSenderMessagesStillReachOriginalSenderViaLogMirrorWrapper() throws Exception {
+        var f = newFixture("console-mirror");
+        try {
+            var console = FakeSender.console();
+            f.handler().handle(console, new String[]{"no-such-subcommand"});
+            // The console log-mirror wrapper must still deliver exactly once
+            // to the original sender (Bukkit logging is swallowed without a server).
+            long delivered = console.messages.stream()
+                    .filter(m -> m.equals("tv verify: unknown or unavailable command")).count();
+            assertEquals(1L, delivered, console.messages.toString());
+            assertTrue(console.isConsole());
+        } finally { close(f); }
+    }
+
+    @Test
     void coreBusinessSnapshotApiErrorsAreNotZero() throws Exception {
         var f = newFixture("snapshot");
         try {

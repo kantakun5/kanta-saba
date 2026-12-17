@@ -5273,5 +5273,14 @@ if (runningAsScript) {
   main().catch((err) => {
     console.error(`b234b-fugu-tv fatal: ${err?.message ?? err}`);
     process.exitCode = 3;
+  }).finally(() => {
+    // mineflayer timers can keep the event loop alive long after main()
+    // finishes (even on failure), so exit explicitly with the recorded code.
+    // writeReport above is a synchronous write, so nothing is lost.
+    // --self-check keeps the traditional exitCode-only termination (it loads
+    // no mineflayer and must not risk truncating its stdout JSON).
+    if (!process.argv.includes("--self-check")) {
+      process.exit(process.exitCode ?? 0);
+    }
   });
 }

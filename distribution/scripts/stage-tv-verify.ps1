@@ -2119,6 +2119,127 @@ function Get-TvWriterProcesses {
     }
     return @($writers.ToArray())
 }
+function Get-TvSelfProcessTreePids {
+    # PID set of the current process, its ancestors (ParentProcessId chain)
+    # and its descendants. Enumeration failure throws (never a partial tree).
+    param($ProcessRows = $null, [int]$RootPid = 0)
+    $rootPidVal = $RootPid
+    if ($rootPidVal -le 0) { $rootPidVal = $PID }
+    $rowsList = @()
+    if ($null -ne $ProcessRows) { $rowsList = @($ProcessRows) }
+    else { $rowsList = @(Get-CimInstance Win32_Process -ErrorAction Stop) }
+    $ppidByPid = @{}
+    foreach ($rowOne in @($rowsList)) {
+        if ($null -eq $rowOne) { continue }
+        $rowPid = Get-TvIntValueOrNull (Get-TvFootprintRowValue $rowOne @('pid', 'ProcessId'))
+        $rowPpid = Get-TvIntValueOrNull (Get-TvFootprintRowValue $rowOne @('parentPid', 'ParentProcessId', 'ppid'))
+        if ($null -eq $rowPid) { continue }
+        $ppidByPid[[int]$rowPid] = $rowPpid
+    }
+    $tree = @{}
+    $tree[[int]$rootPidVal] = $true
+    # Ancestors: walk the parent chain from the root, cycle-safe.
+    $cursorPid = [int]$rootPidVal
+    $guardCount = 0
+    while ($ppidByPid.ContainsKey($cursorPid) -and $guardCount -lt 128) {
+        $parentPidVal = $ppidByPid[$cursorPid]
+        if ($null -eq $parentPidVal -or [int]$parentPidVal -le 0) { break }
+        if ($tree.ContainsKey([int]$parentPidVal)) { break }
+        $tree[[int]$parentPidVal] = $true
+        $cursorPid = [int]$parentPidVal
+        $guardCount++
+    }
+    # Descendants via the shared ParentProcessId-chain helper.
+    foreach ($descPidOne in @(Get-TvDescendantPids $rowsList $rootPidVal)) { $tree[[int]$descPidOne] = $true }
+    return @($tree.Keys | ForEach-Object { [int]$_ } | Sort-Object)
+}
+function Test-TvWriterAttribution {
+    # Pure T1 writer attribution over a java/node process table.
+    # - self-tree PIDs (current process + ancestors + descendants) are excluded;
+    # - a process whose commandLine references a protected path is a writer candidate;
+    # - a process with a KNOWN commandLine referencing no protected path is unrelated
+    #   (evidence only; on this shared PC other sessions legitimately run java/node);
+    # - a process with an UNKNOWN (blank) commandLine cannot be proven unrelated, so
+    #   it stays a writer candidate (fail-closed, mirroring CleanupStale's precedent).
+    #   Legitimate same-user java/node processes expose their commandLine and are
+    #   classified by the protected-path rule above, so only uninspectable
+    #   processes (e.g. other-user/elevated) block T1.
+    param($ProcessRows, [string[]]$ProtectedPaths, $SelfTreePids)
+    $selfSet = @{}
+    foreach ($selfPidOne in @($SelfTreePids)) {
+        $selfPidVal = Get-TvIntValueOrNull $selfPidOne
+        if ($null -ne $selfPidVal) { $selfSet[[int]$selfPidVal] = $true }
+    }
+    $protectedNorm = New-Object System.Collections.ArrayList
+    foreach ($protectedOne in @($ProtectedPaths)) {
+        if (-not [string]::IsNullOrWhiteSpace([string]$protectedOne)) { [void]$protectedNorm.Add((Normalize-TvPath ([string]$protectedOne))) }
+    }
+    $candidates = New-Object System.Collections.ArrayList
+    $unrelated = New-Object System.Collections.ArrayList
+    $selfExcluded = New-Object System.Collections.ArrayList
+    $observedCount = 0
+    foreach ($rowOne in @($ProcessRows)) {
+        if ($null -eq $rowOne) { continue }
+        $nameVal = [string](Get-TvFootprintRowValue $rowOne @('name', 'Name'))
+        if ($nameVal -ine 'java.exe' -and $nameVal -ine 'node.exe') { continue }
+        $observedCount++
+        $pidVal = Get-TvIntValueOrNull (Get-TvFootprintRowValue $rowOne @('pid', 'ProcessId'))
+        $pidOut = 0
+        if ($null -ne $pidVal) { $pidOut = [int]$pidVal }
+        $cmdLineVal = [string](Get-TvFootprintRowValue $rowOne @('commandLine', 'CommandLine'))
+        $exeVal = [string](Get-TvFootprintRowValue $rowOne @('executablePath', 'ExecutablePath'))
+        $entry = [pscustomobject][ordered]@{ pid = $pidOut; name = $nameVal; executablePath = $exeVal; commandLine = $cmdLineVal; reason = '' }
+        if ($null -ne $pidVal -and $selfSet.ContainsKey([int]$pidVal)) {
+            $entry.reason = 'self-tree-excluded'
+            [void]$selfExcluded.Add($entry)
+            continue
+        }
+        $normalizedCmd = $cmdLineVal.Replace('/', '\')
+        $hitsProtected = $false
+        foreach ($protectedNormOne in @($protectedNorm.ToArray())) {
+            if ($normalizedCmd.IndexOf([string]$protectedNormOne, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) { $hitsProtected = $true; break }
+        }
+        if ($hitsProtected) {
+            $entry.reason = 'protected-path-match'
+            [void]$candidates.Add($entry)
+        } elseif ([string]::IsNullOrWhiteSpace($cmdLineVal)) {
+            $entry.reason = 'unknown-command-line'
+            [void]$candidates.Add($entry)
+        } else {
+            $entry.reason = 'unrelated-no-protected-path'
+            [void]$unrelated.Add($entry)
+        }
+    }
+    return ([pscustomobject][ordered]@{
+            writerCandidates = @($candidates.ToArray())
+            unrelated = @($unrelated.ToArray())
+            selfTreeExcluded = @($selfExcluded.ToArray())
+            totalJavaNodeObserved = [int]$observedCount
+        })
+}
+function Get-TvScenarioResultErrors {
+    param($ScenarioResult)
+    $errors = New-Object System.Collections.ArrayList
+    if ($null -eq $ScenarioResult) {
+        [void]$errors.Add('scenario-result failed: pass=missing failures=[result-missing]')
+        return @($errors.ToArray())
+    }
+    $passVal = Get-TvProp $ScenarioResult 'pass'
+    $failuresRaw = Get-TvProp $ScenarioResult 'failures'
+    $failuresList = @()
+    if ($null -ne $failuresRaw) { $failuresList = @($failuresRaw) }
+    if (-not (Test-TvTrue $passVal) -or $failuresList.Count -gt 0) {
+        [void]$errors.Add("scenario-result failed: pass=$passVal failures=[$($failuresList -join '; ')]")
+    }
+    $cleanupObj = Get-TvProp $ScenarioResult 'cleanup'
+    $unclosedRaw = Get-TvProp $cleanupObj 'unclosedSocketSessionIds'
+    $unclosedList = @()
+    if ($null -ne $unclosedRaw) { $unclosedList = @($unclosedRaw) }
+    if ($unclosedList.Count -gt 0) {
+        [void]$errors.Add("scenario-result cleanup.unclosedSocketSessionIds non-empty: [$($unclosedList -join ',')]")
+    }
+    return @($errors.ToArray())
+}
 function Get-TvParticipantSockets {
     param([int[]]$Pids)
     $rows = New-Object System.Collections.ArrayList
@@ -3372,6 +3493,9 @@ function Invoke-TvLaunch {
             $nodeOut = Join-Path $evidenceDirAbs ('node-stdout-' + $label + '-' + $launchNonce.Substring(0, 8) + '.log')
             $nodeErr = Join-Path $evidenceDirAbs ('node-stderr-' + $label + '-' + $launchNonce.Substring(0, 8) + '.log')
             $nodeProc = Start-Process -FilePath $RunCtx.nodeExe -ArgumentList ('"' + $RunCtx.scenarioPath + '"') -WorkingDirectory $stageRoot -RedirectStandardOutput $nodeOut -RedirectStandardError $nodeErr -PassThru -NoNewWindow
+            # Touching .Handle first is required on Windows PowerShell, otherwise
+            # .ExitCode reads $null after exit and [int]$null silently becomes 0.
+            $null = $nodeProc.Handle
             $nodePid = [int]$nodeProc.Id
             $nodeObsDeadline = (Get-Date).AddSeconds(5)
             $nodeExeObserved = ''
@@ -3412,6 +3536,7 @@ function Invoke-TvLaunch {
         else {
             try {
                 $sr = Read-TvJsonFile $scenarioResults[0].FullName
+                foreach ($srErrOne in @(Get-TvScenarioResultErrors $sr)) { [void]$errors.Add([string]$srErrOne) }
                 $socketSessions = Get-TvProp $sr 'socketSessions'
                 $sessionErrors = @(Test-TvSocketSessions $socketSessions)
                 if ($sessionErrors.Count -gt 0) { [void]$errors.Add("socketSessions: $($sessionErrors -join '; ')") }
@@ -3827,7 +3952,7 @@ function Invoke-TvRunAll {
         }
 
         $runCtx = @{
-            repoRoot = $repoRootResolved; runRoot = $runRoot; ephemeralRoot = $ephemeralRoot
+            repoRoot = $repoRootResolved; runRoot = $runRoot; ephemeralRoot = $ephemeralRoot; archiveDir = $ArchiveDir
             outerRunId = $OuterRunId; javaExe = $javaExe; nodeExe = $nodeExe
             isolationMode = $IsolationMode; manifest = $manifest; paperSeedDir = (Normalize-TvPath $PaperSeedDir)
             overlayPath = (Join-Path $repoRootResolved 'distribution\live-test\overlays\b234b-tv-verify-purchase.yml')
@@ -3861,9 +3986,24 @@ function Invoke-TvRunAll {
                 $preHook = {
                     param($stageRootPath, $ctx)
                     $writers = @(Get-TvWriterProcesses @())
-                    $stageWriters = @($writers | Where-Object { $_.commandLine -and ($_.commandLine.Replace('/', '\').IndexOf((Normalize-TvPath $stageRootPath), [System.StringComparison]::OrdinalIgnoreCase) -ge 0) })
-                    if ($stageWriters.Count -gt 0 -or $writers.Count -gt 0) {
-                        throw "restart-check T1 writer check failed: java/node processes present=$($writers.Count)"
+                    $selfTreePidsT1 = @(Get-TvSelfProcessTreePids)
+                    $archiveDirT1 = ''
+                    if ($ctx.ContainsKey('archiveDir') -and $ctx['archiveDir']) { $archiveDirT1 = [string]$ctx['archiveDir'] }
+                    elseif ($ArchiveDir) { $archiveDirT1 = [string]$ArchiveDir }
+                    $protectedPathsT1 = @(@($stageRootPath, [string]$ctx['runRoot'], [string]$ctx['repoRoot']) | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) })
+                    if (-not [string]::IsNullOrWhiteSpace($archiveDirT1)) { $protectedPathsT1 += $archiveDirT1 }
+                    $attributionT1 = Test-TvWriterAttribution $writers $protectedPathsT1 $selfTreePidsT1
+                    $t1WriterEvidence = [pscustomobject][ordered]@{
+                        checkedAtEpochMs = Get-TvEpochMs
+                        totalJavaNodeObserved = [int]$attributionT1.totalJavaNodeObserved
+                        selfTreePids = @($selfTreePidsT1)
+                        writerCandidates = @($attributionT1.writerCandidates)
+                        unrelated = @($attributionT1.unrelated)
+                        protectedPaths = @($protectedPathsT1 | ForEach-Object { Normalize-TvPath ([string]$_) })
+                    }
+                    Write-TvJsonAtomic (Join-Path $stageRootPath 'evidence\restart-check\t1-writer-check.json') $t1WriterEvidence
+                    if (@($attributionT1.writerCandidates).Count -gt 0) {
+                        throw "restart-check T1 writer check failed: writerCandidates=$(@($attributionT1.writerCandidates).Count) pids=$(@($attributionT1.writerCandidates | ForEach-Object { $_.pid }) -join ',')"
                     }
                     $reparse = @(Get-ChildItem -LiteralPath $stageRootPath -Recurse -Force -ErrorAction SilentlyContinue | Where-Object { ($_.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0 })
                     if ($reparse.Count -gt 0) { throw 'restart-check T1 reparse points present in stage' }
@@ -6448,6 +6588,67 @@ function Invoke-SelfTest {
         if ($budgetTableWindowMeas.IndexOf('fixedDeadlineSec', [System.StringComparison]::Ordinal) -lt 0 -or $budgetTableWindowMeas.IndexOf('sharedWindowSec', [System.StringComparison]::Ordinal) -lt 0) { throw 'deadlineSum not derived from LaunchDefs windows' }
         if ($budgetTableWindowMeas.IndexOf('60 + 295 + 295 + 1020 + 720', [System.StringComparison]::Ordinal) -ge 0) { throw 'deadlineSum still hard-coded literal' }
         "writer/FW/socket measurement throws wired; trio sync calls with budget.json=$syncCallCountMeas; 1020 break + modeB exit2 + jar set + coord archive + 15s poll wired"
+    }
+    Step 'T1 writer attribution: protected-path candidate / unrelated / self-tree excluded / unknown fail-closed (pure + wiring)' {
+        $attrRows = @(
+            [pscustomobject]@{ pid = 5001; name = 'java.exe'; commandLine = 'java -jar C:\fake\stage\paper.jar'; executablePath = 'C:\fake\jdk\bin\java.exe' },
+            [pscustomobject]@{ pid = 5002; name = 'node.exe'; commandLine = 'node C:\other\agent.js'; executablePath = 'C:\node\node.exe' },
+            [pscustomobject]@{ pid = 4001; name = 'node.exe'; commandLine = 'node C:\fake\stage\server.js'; executablePath = 'C:\node\node.exe' },
+            [pscustomobject]@{ pid = 4002; name = 'java.exe'; commandLine = 'java -jar C:\fake\stage\paper2.jar'; executablePath = 'C:\fake\jdk\bin\java.exe' },
+            [pscustomobject]@{ pid = 5003; name = 'java.exe'; commandLine = ''; executablePath = '' },
+            [pscustomobject]@{ pid = 5004; name = 'java.exe'; commandLine = 'java -jar c:/FAKE/STAGE/paper3.jar'; executablePath = 'C:\fake\jdk\bin\java.exe' }
+        )
+        $attrSt = Test-TvWriterAttribution $attrRows @('C:\fake\stage') @(4001, 4002, 4999)
+        $candPidsSt = (@($attrSt.writerCandidates | ForEach-Object { [int]$_.pid } | Sort-Object) -join ',')
+        if ($candPidsSt -cne '5001,5003,5004') { throw "writerCandidates wrong: $candPidsSt (want 5001,5003,5004)" }
+        $unrelPidsSt = (@($attrSt.unrelated | ForEach-Object { [int]$_.pid }) -join ',')
+        if ($unrelPidsSt -cne '5002') { throw "unrelated wrong: $unrelPidsSt (want 5002)" }
+        $selfExclPidsSt = (@($attrSt.selfTreeExcluded | ForEach-Object { [int]$_.pid } | Sort-Object) -join ',')
+        if ($selfExclPidsSt -cne '4001,4002') { throw "selfTreeExcluded wrong: $selfExclPidsSt (want 4001,4002)" }
+        if ([int]$attrSt.totalJavaNodeObserved -ne 6) { throw "totalJavaNodeObserved wrong: $($attrSt.totalJavaNodeObserved)" }
+        $attrUnrelOnlySt = Test-TvWriterAttribution @($attrRows[1]) @('C:\fake\stage') @()
+        if (@($attrUnrelOnlySt.writerCandidates).Count -ne 0) { throw 'unrelated-only table falsely produced a writer candidate' }
+        $attrUnknownSt = Test-TvWriterAttribution @($attrRows[4]) @('C:\fake\stage') @()
+        if (@($attrUnknownSt.writerCandidates).Count -ne 1) { throw 'unknown-commandLine process not fail-closed as candidate' }
+        $attrTreeRowsSt = @(
+            [pscustomobject]@{ pid = 100; parentPid = 99; name = 'powershell.exe'; commandLine = '' },
+            [pscustomobject]@{ pid = 99; parentPid = 50; name = 'node.exe'; commandLine = '' },
+            [pscustomobject]@{ pid = 50; parentPid = 0; name = 'opencode.exe'; commandLine = '' },
+            [pscustomobject]@{ pid = 101; parentPid = 100; name = 'java.exe'; commandLine = '' },
+            [pscustomobject]@{ pid = 102; parentPid = 101; name = 'node.exe'; commandLine = '' },
+            [pscustomobject]@{ pid = 200; parentPid = 300; name = 'java.exe'; commandLine = '' }
+        )
+        $treePidsSt = (@(Get-TvSelfProcessTreePids $attrTreeRowsSt 100) -join ',')
+        if ($treePidsSt -cne '50,99,100,101,102') { throw "self tree wrong: $treePidsSt (want 50,99,100,101,102)" }
+        $preAttrTextSt = Get-PreSelfTestText
+        if ($preAttrTextSt.IndexOf('t1-writer-check.json', [System.StringComparison]::Ordinal) -lt 0) { throw 'T1 writer evidence file not wired' }
+        if ($preAttrTextSt.IndexOf('Test-TvWriterAttribution $writers', [System.StringComparison]::Ordinal) -lt 0) { throw 'T1 attribution call not wired' }
+        if ($preAttrTextSt.IndexOf('Get-TvSelfProcessTreePids', [System.StringComparison]::Ordinal) -lt 0) { throw 'T1 self-tree computation not wired' }
+        if ($preAttrTextSt.IndexOf('java/node processes present=', [System.StringComparison]::Ordinal) -ge 0) { throw 'old global java/node presence throw still wired' }
+        $selfTreeSegIdxSt = $preAttrTextSt.IndexOf('function Get-TvSelfProcessTreePids', [System.StringComparison]::Ordinal)
+        $attrSegIdxSt = $preAttrTextSt.IndexOf('function Test-TvWriterAttribution', $selfTreeSegIdxSt, [System.StringComparison]::Ordinal)
+        if ($selfTreeSegIdxSt -lt 0 -or $attrSegIdxSt -lt 0) { throw 'self-tree/attribution function segments missing' }
+        $selfTreeWindowSt = $preAttrTextSt.Substring($selfTreeSegIdxSt, $attrSegIdxSt - $selfTreeSegIdxSt)
+        if ($selfTreeWindowSt.IndexOf('-ErrorAction Stop', [System.StringComparison]::Ordinal) -lt 0) { throw 'self-tree enumeration does not fail on measurement error' }
+        "protected-path+unknown candidates ($candPidsSt) / unrelated ($unrelPidsSt) / self-tree excluded ($selfExclPidsSt) / tree ($treePidsSt) / enumeration-throws wiring verified"
+    }
+    Step 'Node scenario-result verdict + exit-code Handle (pure + wiring)' {
+        $okResultSt = [pscustomobject]@{ pass = $true; failures = @(); cleanup = [pscustomobject]@{ unclosedSocketSessionIds = @() } }
+        if (@(Get-TvScenarioResultErrors $okResultSt).Count -ne 0) { throw 'valid scenario-result falsely rejected' }
+        $failResultSt = [pscustomobject]@{ pass = $false; failures = @('boom'); cleanup = [pscustomobject]@{ unclosedSocketSessionIds = @() } }
+        $failErrsSt = @(Get-TvScenarioResultErrors $failResultSt)
+        if ($failErrsSt.Count -eq 0 -or ($failErrsSt -join ' ') -notmatch 'scenario-result failed') { throw "pass=false/failures non-empty not detected: $($failErrsSt -join '; ')" }
+        $failOnlySt = [pscustomobject]@{ pass = $true; failures = @('x'); cleanup = [pscustomobject]@{ unclosedSocketSessionIds = @() } }
+        if (@(Get-TvScenarioResultErrors $failOnlySt).Count -eq 0) { throw 'pass=true with non-empty failures accepted' }
+        $unclosedResultSt = [pscustomobject]@{ pass = $true; failures = @(); cleanup = [pscustomobject]@{ unclosedSocketSessionIds = @(7) } }
+        $unclosedErrsSt = @(Get-TvScenarioResultErrors $unclosedResultSt)
+        if ($unclosedErrsSt.Count -eq 0 -or ($unclosedErrsSt -join ' ') -notmatch 'unclosedSocketSessionIds') { throw "unclosedSocketSessionIds not detected: $($unclosedErrsSt -join '; ')" }
+        if (@(Get-TvScenarioResultErrors $null).Count -eq 0) { throw 'null scenario-result accepted' }
+        $preNodeTextSt = Get-PreSelfTestText
+        if ($preNodeTextSt.IndexOf('$null = $nodeProc.Handle', [System.StringComparison]::Ordinal) -lt 0) { throw 'node ExitCode Handle acquisition not wired' }
+        if ($preNodeTextSt.IndexOf('$nodeProc.ExitCode', [System.StringComparison]::Ordinal) -lt 0) { throw 'node ExitCode read not wired' }
+        if ($preNodeTextSt.IndexOf('Get-TvScenarioResultErrors $sr', [System.StringComparison]::Ordinal) -lt 0) { throw 'scenario-result verdict call not wired' }
+        'pass=false / failures / unclosed / null all detected; valid result accepted; Handle+ExitCode wiring verified'
     }
 
     Wait-TvSelfChildrenZero 15
