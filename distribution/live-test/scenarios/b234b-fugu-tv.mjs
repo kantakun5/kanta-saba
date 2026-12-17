@@ -3351,8 +3351,28 @@ async function placeTvItem(ctx, handle, plot, skuKey, { expectRefusal = false } 
   }
   assert(block && block.name === "stone",
     `support block at ${JSON.stringify(plot.clicked)} is ${block?.name ?? "unknown"}, want stone`);
+  // Tighten position before interacting: the loose teleport tolerance can
+  // leave the bot beyond item-use reach of the clicked block.
+  const posDeadline = Date.now() + 10_000;
+  while (Date.now() < posDeadline) {
+    const posNow = handle.bot.entity?.position;
+    if (posNow && Math.abs(posNow.x - plot.standPoint.x) < 0.6
+      && Math.abs(posNow.z - plot.standPoint.z) < 0.6
+      && Math.abs(posNow.y - plot.standPoint.y) < 1.0) break;
+    await sleep(200);
+  }
+  await sleep(800);
   await handle.bot.lookAt(new Vec(look.x, look.y, look.z), true);
+  await sleep(400);
   await handle.bot.activateBlock(block);
+  if (!expectRefusal) {
+    await sleep(1200);
+    if (countSku(handle.bot, skuKey) === beforeCount) {
+      await handle.bot.lookAt(new Vec(look.x, look.y, look.z), true);
+      await sleep(400);
+      await handle.bot.activateBlock(block);
+    }
+  }
   if (expectRefusal) {
     await sleep(3000);
     const after = await listTvIds(ctx, handle);
