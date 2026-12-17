@@ -3340,7 +3340,15 @@ async function placeTvItem(ctx, handle, plot, skuKey, { expectRefusal = false } 
   const look = { x: plot.clicked.x + 0.5, y: plot.clicked.y + 0.5, z: plot.clicked.z + 0.5 };
   await teleportFacing(ctx, handle, plot.standPoint, look);
   const Vec = handle.bot.entity.position.constructor;
+  // Chunk data can lag the teleport position sync on the client; poll until
+  // the support block is observable instead of failing on a transient miss.
   let block = handle.bot.blockAt(new Vec(plot.clicked.x, plot.clicked.y, plot.clicked.z));
+  const blockDeadline = Date.now() + 15_000;
+  while ((!block || block.name !== "stone") && Date.now() < blockDeadline) {
+    assertAlive(ctx);
+    await sleep(300);
+    block = handle.bot.blockAt(new Vec(plot.clicked.x, plot.clicked.y, plot.clicked.z));
+  }
   assert(block && block.name === "stone",
     `support block at ${JSON.stringify(plot.clicked)} is ${block?.name ?? "unknown"}, want stone`);
   await handle.bot.lookAt(new Vec(look.x, look.y, look.z), true);
