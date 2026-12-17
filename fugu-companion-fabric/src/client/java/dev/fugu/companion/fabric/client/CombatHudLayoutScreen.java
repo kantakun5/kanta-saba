@@ -13,6 +13,7 @@ import dev.fugu.companion.client.combat.CombatStateSnapshot.TargetSnapshot;
 import dev.fugu.companion.client.jukebox.JukeboxHudLayout;
 import dev.fugu.companion.client.jukebox.JukeboxHudStyle;
 import dev.fugu.companion.client.map.MapClientSettings;
+import dev.fugu.companion.client.ui.McUiPalette;
 import dev.fugu.companion.fabric.client.jukebox.JukeboxNowPlayingHud;
 import dev.fugu.companion.fabric.client.map.MapNavHudOverlay;
 import dev.fugu.companion.fabric.client.map.MinimapHudOverlay;
@@ -440,7 +441,7 @@ public final class CombatHudLayoutScreen extends Screen {
 
     @Override
     public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-        graphics.fill(0, 0, width, height, 0x5E060B14);
+        McGuiChrome.drawScreenBackdrop(graphics, width, height);
     }
 
     @Override
@@ -459,18 +460,19 @@ public final class CombatHudLayoutScreen extends Screen {
             graphics.fill(0, gy, width, gy + 1, 0x18FFFFFF);
         }
 
-        // Horizontal and vertical center guide lines (bright cyan when snapped during drag)
+        // Horizontal and vertical center guide lines (warm oak gold when snapped during drag)
         int cx = width / 2;
         int cy = height / 2;
+        int guideIdle = (0x38 << 24) | (McUiPalette.CREATIVE_TAB_GOLD & 0x00FFFFFF);
         if (snappedX) {
-            graphics.fill(cx - 1, 0, cx + 1, height, 0xDD38BDF8);
+            graphics.fill(cx - 1, 0, cx + 1, height, McUiPalette.CREATIVE_TAB_GOLD);
         } else {
-            graphics.fill(cx, 0, cx + 1, height, 0x3838BDF8);
+            graphics.fill(cx, 0, cx + 1, height, guideIdle);
         }
         if (snappedY) {
-            graphics.fill(0, cy - 1, width, cy + 1, 0xDD38BDF8);
+            graphics.fill(0, cy - 1, width, cy + 1, McUiPalette.CREATIVE_TAB_GOLD);
         } else {
-            graphics.fill(0, cy, width, cy + 1, 0x3838BDF8);
+            graphics.fill(0, cy, width, cy + 1, guideIdle);
         }
 
         // Render live HUD previews identically to gameplay
@@ -522,7 +524,12 @@ public final class CombatHudLayoutScreen extends Screen {
         int exclW = toolbarW + 4;
         int exclH = (helperBot + 2) - exclY;
 
-        HudPart hovered = draggingPart != null ? draggingPart : partAt(mouseX, mouseY);
+        HudPart hovered =
+                draggingPart != null
+                        ? draggingPart
+                        : (rectsOverlap(mouseX, mouseY, 1, 1, exclX, exclY, exclW, exclH)
+                                ? null
+                                : partAt(mouseX, mouseY));
         for (HudPart part : visibleOrder) {
             ScreenRect rect = partRects.get(part);
             if (rect == null || rect.width() <= 0 || rect.height() <= 0) {
@@ -530,22 +537,31 @@ public final class CombatHudLayoutScreen extends Screen {
             }
             boolean selected = part == selectedPart;
             boolean isHovered = part == hovered;
-            int frameColor = selected ? 0xFF38BDF8 : (isHovered ? 0xFFE2E8F0 : 0x8894A3B8);
+            int frameIdle = (0x88 << 24) | (McUiPalette.SLOT_TILE_OUTLINE & 0x00FFFFFF);
+            int frameColor =
+                    selected
+                            ? McUiPalette.CREATIVE_TAB_GOLD
+                            : (isHovered ? McUiPalette.PANEL_BEVEL_LIGHT : frameIdle);
             graphics.outline(rect.x() - 1, rect.y() - 1, rect.width() + 2, rect.height() + 2, frameColor);
             if (selected) {
-                drawCornerHandle(graphics, rect.x() - 2, rect.y() - 2, 4, 0xFF38BDF8);
-                drawCornerHandle(graphics, rect.x() + rect.width() - 2, rect.y() - 2, 4, 0xFF38BDF8);
-                drawCornerHandle(graphics, rect.x() - 2, rect.y() + rect.height() - 2, 4, 0xFF38BDF8);
-                drawCornerHandle(graphics, rect.x() + rect.width() - 2, rect.y() + rect.height() - 2, 4, 0xFF38BDF8);
+                drawCornerHandle(graphics, rect.x() - 2, rect.y() - 2, 4, McUiPalette.CREATIVE_TAB_GOLD);
+                drawCornerHandle(graphics, rect.x() + rect.width() - 2, rect.y() - 2, 4, McUiPalette.CREATIVE_TAB_GOLD);
+                drawCornerHandle(graphics, rect.x() - 2, rect.y() + rect.height() - 2, 4, McUiPalette.CREATIVE_TAB_GOLD);
+                drawCornerHandle(graphics, rect.x() + rect.width() - 2, rect.y() + rect.height() - 2, 4, McUiPalette.CREATIVE_TAB_GOLD);
             } else {
-                drawCornerHandle(graphics, rect.x() - 1, rect.y() - 1, 3, 0xAA94A3B8);
-                drawCornerHandle(graphics, rect.x() + rect.width() - 2, rect.y() - 1, 3, 0xAA94A3B8);
-                drawCornerHandle(graphics, rect.x() - 1, rect.y() + rect.height() - 2, 3, 0xAA94A3B8);
-                drawCornerHandle(graphics, rect.x() + rect.width() - 2, rect.y() + rect.height() - 2, 3, 0xAA94A3B8);
+                int handleIdle = (0xAA << 24) | (McUiPalette.SLOT_TILE_OUTLINE & 0x00FFFFFF);
+                drawCornerHandle(graphics, rect.x() - 1, rect.y() - 1, 3, handleIdle);
+                drawCornerHandle(graphics, rect.x() + rect.width() - 2, rect.y() - 1, 3, handleIdle);
+                drawCornerHandle(graphics, rect.x() - 1, rect.y() + rect.height() - 2, 3, handleIdle);
+                drawCornerHandle(graphics, rect.x() + rect.width() - 2, rect.y() + rect.height() - 2, 3, handleIdle);
             }
 
+            boolean showPill = selected || isHovered;
+            if (!showPill) {
+                continue;
+            }
             HudPartConfig cfg = settings.hudLayout(part);
-            String pill = part.displayName() + " " + cfg.scalePercent() + "% " + cfg.opacityPercent() + "%";
+            String pill = part.displayName() + " 拡大" + cfg.scalePercent() + "% 透明" + cfg.opacityPercent() + "%";
             int pillW = Math.min(width - 8, font.width(pill) + 8);
             int pillH = 12;
             int px = Math.max(2, Math.min(width - pillW - 2, rect.x()));
@@ -565,14 +581,13 @@ public final class CombatHudLayoutScreen extends Screen {
             } else {
                 py = Math.max(2, Math.min(Math.max(2, height - pillH - 2), rect.y() + 2));
             }
-            graphics.fill(px, py, px + pillW, py + pillH, selected ? 0xE80C2238 : 0xD80B101A);
-            graphics.outline(px, py, pillW, pillH, frameColor);
-            graphics.text(font, pill, px + 4, py + 2, selected ? 0xFFE0F2FE : 0xFFCBD5E1, true);
+            graphics.fill(px, py, px + pillW, py + pillH, selected ? McUiPalette.SLOT_TILE_HOVER : McUiPalette.PANEL_BG);
+            graphics.outline(px, py, pillW, pillH, selected ? McUiPalette.CREATIVE_TAB_GOLD : McUiPalette.CARD_OUTLINE);
+            graphics.text(font, pill, px + 4, py + 2, McUiPalette.TEXT_PRIMARY, false);
         }
 
-        // Floating toolbar card
-        graphics.fill(toolbarX, ty, toolbarX + toolbarW, toolbarBot, 0xE40B111C);
-        graphics.outline(toolbarX, ty, toolbarW, toolbarH, 0xFF38BDF8);
+        // Floating toolbar card (stone panel, MC UI v2)
+        McGuiChrome.drawTexturedContainerPanel(graphics, toolbarX, ty, toolbarW, toolbarH);
         drawToolbarReadoutPill(graphics, scaleLabelX, row2Y, scaleLabelW, 18, scaleLabelText());
         drawToolbarReadoutPill(graphics, opacityLabelX, row2Y, opacityLabelW, 18, opacityLabelText());
 
@@ -581,8 +596,9 @@ public final class CombatHudLayoutScreen extends Screen {
         String trimmedHelper = trim(helper, Math.max(40, width - 16));
         int hw = font.width(trimmedHelper) + 10;
         int hx = (width - hw) / 2;
-        graphics.fill(hx, hy, hx + hw, hy + 11, 0xCC080C14);
-        graphics.centeredText(font, trimmedHelper, width / 2, hy + 2, 0xFFCBD5E1);
+        graphics.fill(hx, hy, hx + hw, hy + 11, McUiPalette.COUNTER_BG);
+        graphics.outline(hx, hy, hw, 11, McUiPalette.PANEL_OUTLINE);
+        graphics.centeredText(font, trimmedHelper, width / 2, hy + 2, McUiPalette.DARK_TEXT_PRIMARY);
 
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
     }
@@ -981,8 +997,14 @@ public final class CombatHudLayoutScreen extends Screen {
         HudPartConfig cfg = settings.hudLayout(part);
         boolean minimap = part == HudPart.MINIMAP_HUD;
         int[] base = minimap ? MinimapHudOverlay.measureBaseSize() : MapNavHudOverlay.measureBaseSize();
-        int baseW = base != null && base.length > 0 && base[0] > 0 ? base[0] : (minimap ? 120 : 216);
-        int baseH = base != null && base.length > 1 && base[1] > 0 ? base[1] : (minimap ? 120 : 33);
+        int baseW =
+                base != null && base.length > 0 && base[0] > 0
+                        ? base[0]
+                        : (minimap ? MinimapHudOverlay.BASE_WIDTH : MapNavHudOverlay.BASE_WIDTH);
+        int baseH =
+                base != null && base.length > 1 && base[1] > 0
+                        ? base[1]
+                        : (minimap ? MinimapHudOverlay.BASE_HEIGHT : MapNavHudOverlay.BASE_HEIGHT);
         ScreenRect rect = CombatHudLayout.computeRect(width, height, baseW, baseH, cfg);
         if (minimap) {
             MinimapHudOverlay.renderAt(graphics, minecraft, rect.x(), rect.y(), cfg.scale(), cfg.opacity(), true);
@@ -1086,24 +1108,22 @@ public final class CombatHudLayoutScreen extends Screen {
 
     private String scaleLabelText() {
         HudPartConfig cfg = CombatClientSettings.get().hudLayout(selectedPart);
-        return "サイズ:" + cfg.scalePercent() + "%";
+        return "拡大" + cfg.scalePercent() + "%";
     }
 
     private String opacityLabelText() {
         HudPartConfig cfg = CombatClientSettings.get().hudLayout(selectedPart);
-        return "透明:" + cfg.opacityPercent() + "%";
+        return "透明" + cfg.opacityPercent() + "%";
     }
 
     private void drawToolbarReadoutPill(
             GuiGraphicsExtractor g, int x, int y, int w, int h, String text) {
-        g.fill(x, y, x + w, y + h, 0xD0131C2E);
-        g.outline(x, y, w, h, 0xFF3B4861);
-        g.centeredText(
-                font,
-                trim(text, Math.max(8, w - 4)),
-                x + w / 2,
-                y + (h - 8) / 2,
-                0xFFE2E8F0);
+        g.fill(x, y, x + w, y + h, McUiPalette.WELL_BG);
+        g.outline(x, y, w, h, McUiPalette.SLOT_SHADOW);
+        String shown = trim(text, Math.max(8, w - 4));
+        int tx = x + Math.max(1, (w - font.width(shown)) / 2);
+        int ty2 = y + Math.max(1, (h - 8) / 2);
+        g.text(font, shown, tx, ty2, McUiPalette.INK_PRIMARY, false);
     }
 
     private static void drawCornerHandle(

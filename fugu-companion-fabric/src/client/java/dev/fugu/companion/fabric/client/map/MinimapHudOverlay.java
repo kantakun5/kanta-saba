@@ -26,7 +26,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Minecraft-native ({@code /menu} stone container) minimap HUD for Fugu Map (B-242c): stone frame
- * {@code #C6C6C6}, spruce wooden header, inset terrain well, cardinal {@code N} marker, centre
+ * {@code #C6C6C6}, inset terrain well, centre
  * player arrow, nearby pin / party / death markers, coordinate strip and brief toasts. Driven by
  * {@link MapClientState}, {@link MapClientSettings} (4 settings only) and {@link MapTileAtlas};
  * Japanese text is drawn at native {@code 1.0x} (only the whole HUD is scaled by the layout editor).
@@ -39,15 +39,11 @@ public final class MinimapHudOverlay {
     private static final Identifier HUD_ID = Identifier.fromNamespaceAndPath("fugu", "minimap_hud");
 
     public static final int BASE_WIDTH = 112;
-    public static final int BASE_HEIGHT = 128;
-    private static final int HEADER_X = 3;
-    private static final int HEADER_Y = 2;
-    private static final int HEADER_W = 106;
-    private static final int HEADER_H = 12;
+    public static final int BASE_HEIGHT = 114;
     private static final int MAP_X = 6;
-    private static final int MAP_Y = 16;
+    private static final int MAP_Y = 4;
     private static final int MAP_SIZE = 100;
-    private static final int COORD_Y = 118;
+    private static final int COORD_Y = 105;
     private static final int MINIMAP_CANVAS_PX = 128;
 
     private static volatile boolean externalEditorSuppressed;
@@ -162,28 +158,18 @@ public final class MinimapHudOverlay {
         boolean hasWorld = client != null && client.player != null && client.level != null;
         MapClientState state = MapClientState.get();
 
-        // Wooden header strip over clean stone bezel.
-        if (op >= 0.999f) {
-            McGuiChrome.drawWoodHeaderBar(
-                    gui, HEADER_X, HEADER_Y, HEADER_W, HEADER_H, MapDyeColor.FOREST_GREEN.argb());
-        } else {
-            gui.fill(HEADER_X, HEADER_Y, HEADER_X + HEADER_W, HEADER_Y + HEADER_H, applyOp(McUiPalette.WOOD_BEVEL_DARK, op));
-            gui.fill(HEADER_X + 1, HEADER_Y + 1, HEADER_X + HEADER_W - 1, HEADER_Y + 2, applyOp(McUiPalette.WOOD_BEVEL_LIGHT, op));
-            gui.outline(HEADER_X, HEADER_Y, HEADER_W, HEADER_H, applyOp(McUiPalette.WOOD_BORDER_DARK, op));
-        }
-        if (font != null) {
-            String title = "ミニマップ";
-            int titleX = (BASE_WIDTH - font.width(title)) / 2;
-            gui.text(font, title, titleX, HEADER_Y + 2, applyOp(McUiPalette.WOOD_HEADER_TEXT, Math.max(op, 0.92f)), true);
-        }
-
-        // Inset terrain well + minimap texture.
-        drawInsetWellWithOpacity(gui, MAP_X, MAP_Y, MAP_SIZE, MAP_SIZE, McUiPalette.WELL_BG, op);
+        // Inset terrain well + minimap texture (no wooden header; the map gets the full height).
+        boolean circle = settings.shape() == MapClientSettings.Shape.CIRCLE;
         Identifier texture =
                 hasWorld
                         ? MapTileAtlas.get().renderMinimapTexture(client, settings, state, MINIMAP_CANVAS_PX)
                         : null;
+        if (texture == null || !circle) {
+            drawInsetWellWithOpacity(gui, MAP_X, MAP_Y, MAP_SIZE, MAP_SIZE, McUiPalette.WELL_BG, op);
+        }
         if (texture != null) {
+            // 13-arg blit: dest size (100x100) is distinct from the UV source region
+            // (the full 128x128 canvas), so the whole texture scales into the map well.
             gui.blit(
                     RenderPipelines.GUI_TEXTURED,
                     texture,
@@ -193,6 +179,8 @@ public final class MinimapHudOverlay {
                     0.0f,
                     MAP_SIZE,
                     MAP_SIZE,
+                    MINIMAP_CANVAS_PX,
+                    MINIMAP_CANVAS_PX,
                     MINIMAP_CANVAS_PX,
                     MINIMAP_CANVAS_PX,
                     applyOp(0xFFFFFFFF, op));
@@ -206,6 +194,12 @@ public final class MinimapHudOverlay {
                     MAP_Y + MAP_SIZE / 2 - 4,
                     applyOp(McUiPalette.DARK_TEXT_PRIMARY, op),
                     true);
+        }
+
+        if (circle) {
+            drawCircleBezel(gui, op);
+        } else {
+            gui.outline(MAP_X, MAP_Y, MAP_SIZE, MAP_SIZE, applyOp(McUiPalette.PANEL_OUTLINE, op));
         }
 
         if (hasWorld) {
@@ -242,6 +236,26 @@ public final class MinimapHudOverlay {
             String shown = trim(font, toast, toastW - 6);
             int toastTextX = toastX + (toastW - font.width(shown)) / 2;
             gui.text(font, shown, toastTextX, toastY + 1, applyOp(McUiPalette.DARK_YELLOW, Math.max(op, 0.92f)), true);
+        }
+    }
+
+    private static void drawCircleBezel(GuiGraphicsExtractor gui, float op) {
+        double centerX = MAP_X + MAP_SIZE / 2.0;
+        double centerY = MAP_Y + MAP_SIZE / 2.0;
+        double outerRadius = MAP_SIZE / 2.0 - 1.0;
+        double innerRadius = outerRadius - 1.5;
+        int outline = applyOp(McUiPalette.PANEL_OUTLINE, op);
+        int highlight = applyOp(McUiPalette.PANEL_BEVEL_LIGHT, op);
+        for (int deg = 0; deg < 360; deg += 2) {
+            double rad = Math.toRadians(deg);
+            double cos = Math.cos(rad);
+            double sin = Math.sin(rad);
+            int ox = (int) Math.round(centerX + cos * outerRadius);
+            int oy = (int) Math.round(centerY + sin * outerRadius);
+            gui.fill(ox, oy, ox + 2, oy + 2, outline);
+            int ix = (int) Math.round(centerX + cos * innerRadius);
+            int iy = (int) Math.round(centerY + sin * innerRadius);
+            gui.fill(ix, iy, ix + 1, iy + 1, highlight);
         }
     }
 
@@ -285,7 +299,7 @@ public final class MinimapHudOverlay {
                     continue;
                 }
                 int color = MapDyeColor.fromIdOrDefault(pin.dyeColorId()).argb();
-                drawMarker(gui, (int) Math.round(projected[0]), (int) Math.round(projected[1]), color, op, 5);
+                drawMarker(gui, (int) Math.round(projected[0]), (int) Math.round(projected[1]), color, op, 4);
             }
 
             // Deaths: active item deaths in coral red, empty deaths dimmed at the bottom tier.
@@ -323,7 +337,7 @@ public final class MinimapHudOverlay {
                         (int) Math.round(projected[1]),
                         MapDyeColor.STEEL_BLUE.argb(),
                         op,
-                        5);
+                        4);
             }
 
             // Navigation target: warm gold diamond, clamped to the map edge when out of range.
@@ -358,26 +372,21 @@ public final class MinimapHudOverlay {
                         (int) Math.round(projected[1]),
                         McUiPalette.CREATIVE_TAB_GOLD,
                         op,
-                        7);
+                        6);
             }
 
-            // Cardinal N: rotated with the map when following the player, pinned top when north-locked.
-            if (font != null) {
-                double northRight;
-                double northForward;
-                if (follow) {
-                    northRight = -rightZ;
-                    northForward = -forwardZ;
-                } else {
-                    northRight = 0.0;
-                    northForward = 1.0;
-                }
-                double markerDistance = Math.max(8.0, radius - 6.0);
-                int nx = (int) Math.round(centerX + northRight * markerDistance);
-                int ny = (int) Math.round(centerY - northForward * markerDistance);
+            // North badge: top-centre only while NORTH_LOCKED (hidden while PLAYER_FOLLOW).
+            if (!follow && font != null) {
+                int badgeW = 11;
+                int badgeH = 10;
+                int badgeX = (int) Math.round(centerX - badgeW / 2.0);
+                int badgeY = MAP_Y + 2;
+                float badgeOp = Math.max(op, 0.92f);
+                gui.fill(badgeX, badgeY, badgeX + badgeW, badgeY + badgeH, applyOp(McUiPalette.COUNTER_BG, badgeOp));
+                gui.outline(badgeX, badgeY, badgeW, badgeH, applyOp(McUiPalette.PANEL_OUTLINE, badgeOp));
                 String north = "N";
-                int northX = nx - font.width(north) / 2;
-                gui.text(font, north, northX, ny - 4, applyOp(McUiPalette.DARK_RED, Math.max(op, 0.92f)), true);
+                int northX = badgeX + (badgeW - font.width(north)) / 2;
+                gui.text(font, north, northX, badgeY + 1, applyOp(McUiPalette.DARK_CORAL_RED, badgeOp), true);
             }
 
             // Centre player arrow: always up when following; rotated to facing when north-locked.
@@ -428,7 +437,7 @@ public final class MinimapHudOverlay {
 
     private static void drawMarker(GuiGraphicsExtractor gui, int cx, int cy, int fillArgb, float op, int size) {
         int half = size / 2;
-        int border = applyOp(McUiPalette.PANEL_OUTLINE, op);
+        int border = applyOp(McUiPalette.SLOT_SHADOW, op);
         gui.fill(cx - half, cy - half, cx - half + size, cy - half + size, border);
         int inner = Math.max(1, size - 2);
         gui.fill(cx - inner / 2, cy - inner / 2, cx - inner / 2 + inner, cy - inner / 2 + inner, applyOp(fillArgb, op));

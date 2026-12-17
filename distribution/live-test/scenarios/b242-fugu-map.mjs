@@ -1750,6 +1750,18 @@ export async function run(ctx) {
         await assertComputedDisplay(page1, "#viewport-3d", "none", "05c before shot");
         await assertComputedDisplay(page1, "#viewport-2d", "not-none", "05c before shot");
         await assertComputedDisplay(page1, "#pov-hud", "none", "05c before shot");
+        // B-242h W2: 1P/3P は 2D モードでは無効化される（3D へ戻すと再有効化）。
+        await page1.waitForFunction(
+          () => {
+            const btns = Array.from(document.querySelectorAll("#player-list button")).filter(
+              (b) => b.textContent.trim() === "1P" || b.textContent.trim() === "3P"
+            );
+            return btns.length > 0 && btns.every((b) => b.disabled);
+          },
+          null,
+          { timeout: 15_000 }
+        );
+        ctx.note("05c 2D mode: all 1P/3P buttons in #player-list are disabled (B-242h W2)");
         await delay(600);
         const cut5c = await shot(page1, "05c-web-map-2d-overworld.png");
 
@@ -1900,6 +1912,7 @@ export async function run(ctx) {
           const monitorConsoleCount = monitors.reduce((n, m) => n + (m.consoleErrors?.length || 0), 0);
           const monitorPageErrorCount = monitors.reduce((n, m) => n + (m.pageErrors?.length || 0), 0);
           const monitor5xxCount = monitors.reduce((n, m) => n + (m.http5xx?.length || 0), 0);
+          if (povDiag && typeof povDiag === "object") povDiag.wsTrace = pageB2.wsTrace;
           throw new Error(
             `pov_revoked timeout on page2 (hud hidden + banner visible): ${
               povRevokedErr instanceof Error ? povRevokedErr.message : String(povRevokedErr)
@@ -1956,6 +1969,19 @@ export async function run(ctx) {
         }
         await assertElementClass(page1, "#btn-mode-3d", "is-active", true, "07 overworld restore before shot");
         await assertComputedDisplay(page1, "#nether-slice-wrap", "none", "07 overworld restore before shot");
+        // B-242h W2 (Patrol follow-up): back in 3D, the 1P/3P buttons that
+        // were disabled in 2D (checked at 05c) must be re-enabled.
+        await page1.waitForFunction(
+          () => {
+            const btns = Array.from(document.querySelectorAll("#player-list button")).filter(
+              (b) => b.textContent.trim() === "1P" || b.textContent.trim() === "3P"
+            );
+            return btns.length > 0 && btns.every((b) => b.disabled === false);
+          },
+          null,
+          { timeout: 15_000 }
+        );
+        ctx.note("07 back in 3D: all 1P/3P buttons in #player-list are re-enabled (B-242h W2)");
         const focusBtnFor07 = page1
           .locator("#player-list li", { hasText: BOT1 })
           .locator("button", { hasText: "注目" })
@@ -2160,6 +2186,9 @@ export async function run(ctx) {
             } catch (diagErr) {
               realEmojiDiagError = diagErr instanceof Error ? diagErr.message : String(diagErr);
             }
+            if (realEmojiDiag && typeof realEmojiDiag === "object") {
+              realEmojiDiag.wsTrace = pageB1.wsTrace;
+            }
             const monitorConsoleCount = monitors.reduce((n, m) => n + (m.consoleErrors?.length || 0), 0);
             const monitor5xxCount = monitors.reduce((n, m) => n + (m.http5xx?.length || 0), 0);
             const realEmojiDiagText =
@@ -2215,6 +2244,16 @@ export async function run(ctx) {
         const mcMark2Whisper = col2.mark();
         await page1.locator("#btn-whisper-mode").click();
         await page1.locator("#whisper-target").waitFor({ state: "visible", timeout: 10_000 });
+        // B-242h W3: 個別（囁き）モードでは送信ボタンが「囁き送信」になる。
+        await page1.waitForFunction(
+          () => {
+            const btn = document.querySelector("#btn-chat-send");
+            return Boolean(btn && (btn.textContent || "").trim() === "囁き送信");
+          },
+          null,
+          { timeout: 15_000 }
+        );
+        ctx.note("07 whisper mode: #btn-chat-send label is 囁き送信 (B-242h W3)");
         await page1.locator("#whisper-target").fill(BOT2);
         await page1.locator("#chat-input").fill("画面ウィスパーテスト");
         await page1.locator("#btn-chat-send").click();
@@ -2233,6 +2272,18 @@ export async function run(ctx) {
           "画面ウィスパーテスト",
           { timeout: 15_000 }
         );
+        // B-242h W3 (Patrol follow-up): returning to normal chat mode must
+        // restore the send button label from 囁き送信 back to 送信.
+        await page1.locator("#btn-chat-mode").click();
+        await page1.waitForFunction(
+          () => {
+            const btn = document.querySelector("#btn-chat-send");
+            return Boolean(btn && (btn.textContent || "").trim() === "送信");
+          },
+          null,
+          { timeout: 15_000 }
+        );
+        ctx.note("07 back in chat mode: #btn-chat-send label restored to 送信 (B-242h W3)");
         const popoverDisplayBefore = await page1.evaluate(() => {
           const el = document.querySelector("#emoji-picker-popover");
           return el ? window.getComputedStyle(el).display : null;
