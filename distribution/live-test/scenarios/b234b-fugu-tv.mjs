@@ -3970,6 +3970,20 @@ async function runWireScenarios(ctx, handle1, handle2, tvId) {
   attachWire(ctx, handle1);
   attachWire(ctx, handle2);
   await sleep(400);
+  async function setModeWire(mode) {
+    await refreshState(ctx, handle1, tvId);
+    const tuple = expectedTuple(handle1);
+    const requestId = crypto.randomUUID();
+    const since = handle1.frames.length;
+    sendTvAction(handle1, {
+      kind: "set_permission_mode", tvId, requestId,
+      expectedSubscriptionGeneration: tuple.expectedSubscriptionGeneration,
+      expectedTimelineGeneration: tuple.expectedTimelineGeneration,
+      expectedStateRevision: tuple.expectedStateRevision,
+      permissionMode: mode,
+    });
+    return waitResult(ctx, handle1, requestId, { sinceIndex: since });
+  }
 
   const plot = plotDef(1);
   await teleportFacing(ctx, handle1, plot.standPoint, {
@@ -4108,20 +4122,6 @@ async function runWireScenarios(ctx, handle1, handle2, tvId) {
     // OWNER_ONLY viewing is owner/admin-only in the implemented permission
     // matrix, so the non-owner mid-join subscribe must run under EVERYONE;
     // restore OWNER_ONLY before the PLAY denial check below.
-    async function setModeWire(mode) {
-      await refreshState(ctx, handle1, tvId);
-      const tuple = expectedTuple(handle1);
-      const requestId = crypto.randomUUID();
-      const since = handle1.frames.length;
-      sendTvAction(handle1, {
-        kind: "set_permission_mode", tvId, requestId,
-        expectedSubscriptionGeneration: tuple.expectedSubscriptionGeneration,
-        expectedTimelineGeneration: tuple.expectedTimelineGeneration,
-        expectedStateRevision: tuple.expectedStateRevision,
-        permissionMode: mode,
-      });
-      return waitResult(ctx, handle1, requestId, { sinceIndex: since });
-    }
     const toEveryone = await setModeWire("EVERYONE");
     assert(toEveryone.accepted === true, `set EVERYONE for mid-join subscribe must accept: ${JSON.stringify(toEveryone)}`);
     await teleportFacing(ctx, handle2, plot.standPoint, {
@@ -4452,6 +4452,10 @@ async function runWireScenarios(ctx, handle1, handle2, tvId) {
   // Remote watchAlong: read-only even after moving near; only an explicit
   // near unsubscribe + resubscribe (watchAlong=false) restores reads.
   {
+    // Remote viewing also requires the viewing right; run this block under
+    // EVERYONE (the preceding block restored OWNER_ONLY).
+    const remoteEveryone = await setModeWire("EVERYONE");
+    assert(remoteEveryone.accepted === true, `set EVERYONE for remote watchAlong must accept: ${JSON.stringify(remoteEveryone)}`);
     const far = { x: plot.cx + 140, y: 100, z: plot.cz };
     await teleportFacing(ctx, handle2, far, {
       x: plot.clicked.x + 0.5, y: plot.clicked.y + 0.5, z: plot.clicked.z + 0.5,
@@ -4517,12 +4521,11 @@ async function runWireScenarios(ctx, handle1, handle2, tvId) {
       queueRevision: nearInitial.queueRevision, queueLength: nearInitial.queueLength,
     });
     // After the near resubscribe the remote read-only restriction is lifted:
-    // a further PLAY must no longer be REMOTE_WATCH_ALONG_READ_ONLY (under
-    // OWNER_ONLY the non-owner is still permission-denied, which is fine).
+    // under EVERYONE the non-owner PLAY is now accepted, proving the
+    // watchAlong restriction (not the permission mode) was what blocked it.
     const nearResubPlay = await wirePlayback(ctx, handle2, tvId, "PLAY");
-    assert(nearResubPlay.result.accepted === false
-      && nearResubPlay.result.rejectionCode !== "REMOTE_WATCH_ALONG_READ_ONLY",
-      `near-resubscribe PLAY must escape remote read-only: ${JSON.stringify(nearResubPlay.result)}`);
+    assert(nearResubPlay.result.accepted === true,
+      `near-resubscribe PLAY must accept under EVERYONE: ${JSON.stringify(nearResubPlay.result)}`);
     note("remote-watchalong-and-near-resubscribe", {
       remoteSubGen: remoteInitial.subscriptionGeneration,
       remotePlayRejection: remotePlay.result.rejectionCode,
