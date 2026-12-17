@@ -1,6 +1,6 @@
 # NEXT-CONTEXT — いまの状態・やらないこと（2026-12-13）
 
-更新: 2026-12-15
+更新: 2026-12-16
 役割: **このファイルだけ 1 回読めば、いまの状態と「触らないこと」が全部わかる** 引き継ぎサマリー。詳細設計・履歴は各計画書と [STATUS.md](STATUS.md) へ。
 
 ---
@@ -15,7 +15,12 @@
 
 ---
 
-## 1. いまの到達点（2026-12-15 結論）
+## 1. いまの到達点（2026-12-16 結論）
+
+- **B-238 導線再編 Wave C — 4 商人最大 21 設備集約＆Core V15 原子的 1-TX 郵便購入基盤（CLOSED PASS・`main` 統合 `057b2139`）**:
+  - `fugu-core-api` / `fugu-core-paper` / `fugu-core-plugin` / `fugu-rewards-bridge` / `fugu-villager-bridge` / `fugu-minion-bridge` / `fugu-lounge` / `fugu-potions` / `fugu-fishing` / `fugu-cooking` / `fugu-market` / `fugu-combat` / `fugu-companion-client` / `fugu-companion-fabric` / `distribution` の 15 モジュールに、4 商人最大 21 設備 SKU 集約（数量1・束1・正本価格・100% SINK）、Core V15 3 表＋履歴の単一原子コミット、共通見積/注文/受取 1-TX 郵便基盤（`FIXED`/`START_GRANTED`/`CANCELLED_PRE_START`・`CanonicalSlotFingerprint`・独立外部アンカー・剪定実保存確認・Fail-Closed）、`equipment-orders.db` WAL + `synchronous=FULL` 5 フェーズ所有契約、5 ワイヤ両端協約（`equipmentContractVersion=2` 厳密一致・旧位置拒否・`EquipmentRejectReason`）、訓練かかし永続設置台帳（ディスク証明有界リトライ Fail-Closed・固定上限2）、旧 `FuguLounge`/`FuguMarket` 切替ゲート、専用隔離ラッパー `b238-ephemeral-verify.ps1` を実装。
+  - 検証: 独立パトロール 2 段階（`Muse Ember 1.1 ×3` → `SubQ Savant 1.4` 反復ゼロ欠陥）、全 14 モジュール `--rerun-tasks` 単体 PASS・`compileClientBotJava` PASS、隔離 `b238-trader-3d-unlock-catalog` 連続 2/2 PASS（`b238-live-final3`）＋代表回帰 4 本 PASS、実クライアント OpenGL `b238-trader-ui` 連続 2/2 PASS（最終 `b238-ui-final4`・`fuguErrors=0`・`-NoAutoOp` 非 OP・全資産復元一致）、独立 Visual QA **`P0=0 / P1=0 / P2=0`**、モバイル対応ギャラリー `gallery.html`（`95728d4f`）。
+  - 本番 `26.2 - コピー` 未配備・一般販売・`lifegame.public-purchase-enabled` 本番切替は未実施（別承認）。ユーザー実機手触り確認・実機スクショ確認は残課題（[計画](batches/B-238-NAVIGATION-WAVE-C-TRADER-3D-CATALOG-AND-UNLOCK.md) / [設計](audits/2026-12-13-B-238-design.md) / [パトロール](audits/2026-12-13-B-238-patrol.md) / [Visual QA](audits/2026-12-13-B-238-visual-qa.md) / [実機スクショ](audits/2026-12-13-B-238-evidence-shots/gallery.html)）。
 
 - **B-248 ガチャ券確定天井 5 経路＋本体上振れ天井 50 連化＋Companion UI・B-222 既知欠陥是正（CLOSED PASS・`main` 統合 `ce52c251`）**:
   - `fugu-gacha` / `fugu-enchant-bridge` / `fugu-mob-bridge` / `fugu-rpg` / `fugu-companion-client` / `fugu-companion-fabric` / `distribution` に、宝箱10 / シルク10 / 釣り12〜50 / イカれモブ10 / スロット35 の 5 経路天井、本体 50 回目確定（`config-schema-version:2` 移行）、Companion 4 組互換・狭幅 `360×226`、`B222-D011` / `B222-D014` 是正を実装。
