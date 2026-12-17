@@ -1,7 +1,7 @@
 # Batch B-252: 料理×釣り魚カタログ単一ソース同期＆B-250文書反映
 
-- **状態**: `進行中`
-- **作業日**: 2026-12-16
+- **状態**: `CLOSED`
+- **作業日**: 2026-12-16（完了 2026-12-17）
 - **対象モジュール**: `fugu-fishing-core`（新設）, `fugu-fishing`, `fugu-cooking`, `settings.gradle.kts`, `README.md`
 - **ブランチ / worktree**: `feat/b252-fish-catalog-sync` / `wt-b252-fish-catalog-sync`
 - **関連**: [B-250](B-250-FRIEND-FISH-TEXTURES.md), [B-185](B-185-GOURMET-COOKING-CAULDRON-BUFF-FEAST.md), `AGENTS.md`
@@ -55,7 +55,7 @@ B-250 で釣り図鑑が 35 種 → 56 種（Common 18 / Uncommon 15 / Rare 11 /
   - `testImplementation(project(":fugu-fishing-core"))`
   - `tasks.jar` で `fugu-fishing-core` の JAR 内容を同梱（`fugu-life` / `fugu-life-core` と同方式）。プラグイン実行時に外部依存を増やさない。
 - `catalog/FishBonusLogic.java`:
-  - ハードコード `CATALOG`（33 件）を廃止し、`FishCoreCatalog.all()` から `FishSpecies` マップを構築。
+  - ハードコード `CATALOG`（35 件）を廃止し、`FishCoreCatalog.all()` から `FishSpecies` マップを構築。
   - `FishCoreRarity` → 既存 `FishRarity` は `valueOf` で変換。
   - 生息地は `habitats.contains(NETHER_LAVA)` → `NETHER_LAVA`、`contains(END)` → `END`、それ以外 `OVERWORLD`。
   - `displayNameFor` / `findSpecies` / `allSpecies` / `resolveHabitat` のシグネチャと既存挙動は維持（戻り値データのみ 56 種化）。
@@ -107,15 +107,24 @@ B-250 で釣り図鑑が 35 種 → 56 種（Common 18 / Uncommon 15 / Rare 11 /
 ---
 
 ## 5. 完了条件（Acceptance Criteria）
-- [ ] `fugu-fishing-core` が新設され、56 種の共有カタログを持つ
-- [ ] `fugu-fishing` の同期テストが 56 種完全一致を保証する
-- [ ] `fugu-cooking` が共有カタログから 56 種を構築し、新魚の表示名・END/NETHER バフが正しく動く
-- [ ] `DishCatalog` の `preferredFishIds` 全 ID が実在魚を指す（`katsuo`→`suzuki`）
-- [ ] 3 モジュールの単体テスト全 PASS、JAR ビルド成功・`dev/fugu/fishing/core` 同梱確認
-- [ ] `b185-cooking` 2 回連続 PASS、`b184-fishing` 2 回連続 PASS
-- [ ] 独立パトロール 4 体 全員 `P0=0 / P1=0`
-- [ ] `README.md` を 56 種表記へ更新
-- [ ] merge 統合時に `docs/STATUS.md` / `docs/NEXT-CONTEXT.md` を反映し、本計画書を `CLOSED` 化
+- [x] `fugu-fishing-core` が新設され、56 種の共有カタログを持つ
+- [x] `fugu-fishing` の同期テストが 56 種完全一致を保証する
+- [x] `fugu-cooking` が共有カタログから 56 種を構築し、新魚の表示名・END/NETHER バフが正しく動く
+- [x] `DishCatalog` の `preferredFishIds` 全 ID が実在魚を指す（`katsuo`→`suzuki`）
+- [x] 3 モジュールの単体テスト全 PASS、JAR ビルド成功・`dev/fugu/fishing/core` 同梱確認（4 / 58 / 227 tests PASS、FuguCooking.jar に core 4 クラス同梱）
+- [x] `b185-cooking` 2 回連続 PASS、`b184-fishing` 2 回連続 PASS（slot-1・`fuguVia=0`）
+- [x] 独立パトロール 4 体 全員 `P0=0 / P1=0`（異種混成 `ember`×3＋`subq-savant`×1）
+- [x] `README.md` を 56 種表記へ更新
+- [x] 作業ブランチで本計画書を `CLOSED` 化（`docs/STATUS.md` / `docs/NEXT-CONTEXT.md` は merge 統合時に main 側で反映）
+
+### 完了証跡
+- 実装コミット: `707e3d44`（ブランチ `feat/b252-fish-catalog-sync`）
+- 検証レポート: [2026-12-17-B-252-verification.md](../audits/2026-12-17-B-252-verification.md)
+- パトロール: [1](2026-12-17-B-252-patrol-1-core-fishing.md) / [2](2026-12-17-B-252-patrol-2-cooking.md) / [3](2026-12-17-B-252-patrol-3-cross.md) / [4](2026-12-17-B-252-patrol-4-subq.md)
+- ライブテスト:
+  - `b184-fishing`: `20261217-233125-slot-1-p12128-b184-fishing.json` / `20261217-233518-slot-1-p21924-b184-fishing.json`
+  - `b185-cooking`: `20261217-233838-slot-1-p18648-b185-cooking.json` / `20261217-234204-slot-1-p3052-b185-cooking.json`
+- パトロール指摘の扱い: P0/P1 = 0。P2 1 件（`FuguCooking.jar` 同梱クラスの自動検証タスク）・P3 11 件（テスト追加余地、README モジュール表の既存ドリフト等）は次回改善候補として監査ログに記録し、本バッチのスコープ外とした。
 
 ---
 
