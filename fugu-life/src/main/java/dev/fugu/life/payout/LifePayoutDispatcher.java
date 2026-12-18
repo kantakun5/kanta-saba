@@ -36,7 +36,11 @@ import dev.fugu.life.quest.QuestBonusReconciler;
  * the one-time {@code LIFE_QUEST_BONUS} outbox is enqueued atomically. A
  * settled {@code LIFE_QUEST} row additionally moves its quest slot
  * {@code CLAIMING} → {@code CLAIMED} (or {@code QUARANTINED} when quarantined)
- * in that same transaction (spec §3.2.4).
+ * in that same transaction (spec §3.2.4). Slice 2B: when that slot transition
+ * actually lands, the settled player is reported to the quest-settled
+ * notifier exactly once, only after the status transaction commits, so the
+ * plugin layer can push the refreshed state page / HUD immediately
+ * ({@code CLAIMED} immediate reflection without reopening {@code /life}).
  * All DB writes go through {@link LifeSingleWriterSqliteEngine} transactions;
  * gateway completion is applied from the future callback (already-completed
  * futures apply synchronously), failures are logged and never escape.
@@ -73,11 +77,24 @@ public final class LifePayoutDispatcher {
     private final PayoutGateway gateway;
     private final Consumer<String> log;
     private final long timeoutMillis;
+    private final Consumer<UUID> questSettledNotifier;
     private final AtomicBoolean dispatching = new AtomicBoolean(false);
 
     public LifePayoutDispatcher(LifeSingleWriterSqliteEngine engine, LifeClock clock,
                                 PayoutGateway gateway, Consumer<String> log) {
-        this(engine, clock, gateway, log, DEFAULT_TIMEOUT_MILLIS);
+        this(engine, clock, gateway, log, DEFAULT_TIMEOUT_MILLIS,
+                (Consumer<UUID>) null);
+    }
+
+    /**
+     * Slice 2B constructor with a quest-settled notifier (default timeout).
+     * The notifier fires only after a committed settle transaction moved a
+     * {@code LIFE_QUEST} slot to CLAIMED/QUARANTINED; {@code null} is a no-op.
+     */
+    public LifePayoutDispatcher(LifeSingleWriterSqliteEngine engine, LifeClock clock,
+                                PayoutGateway gateway, Consumer<String> log,
+                                Consumer<UUID> questSettledNotifier) {
+        this(engine, clock, gateway, log, DEFAULT_TIMEOUT_MILLIS, questSettledNotifier);
     }
 
     /**
@@ -86,11 +103,28 @@ public final class LifePayoutDispatcher {
     public LifePayoutDispatcher(LifeSingleWriterSqliteEngine engine, LifeClock clock,
                                 PayoutGateway gateway, Consumer<String> log,
                                 long timeoutMillis) {
+        this(engine, clock, gateway, log, timeoutMillis, (Consumer<UUID>) null);
+    }
+
+    /**
+     * Full constructor.
+     *
+     * @param timeoutMillis gateway completion timeout; values below 1 clamp to 1
+     * @param questSettledNotifier invoked once per settled quest slot after
+     *                             the status transaction commits; {@code null}
+     *                             is normalised to a no-op
+     */
+    public LifePayoutDispatcher(LifeSingleWriterSqliteEngine engine, LifeClock clock,
+                                PayoutGateway gateway, Consumer<String> log,
+                                long timeoutMillis,
+                                Consumer<UUID> questSettledNotifier) {
         this.engine = Objects.requireNonNull(engine, "engine");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.gateway = Objects.requireNonNull(gateway, "gateway");
         this.log = log == null ? ignored -> { } : log;
         this.timeoutMillis = Math.max(1L, timeoutMillis);
+        this.questSettledNotifier = questSettledNotifier == null
+                ? ignored -> { } : questSettledNotifier;
     }
 
     /**
@@ -310,10 +344,14 @@ public final class LifePayoutDispatcher {
      * (5) on quarantine, bumping {@code quest_slot_version} and the profile
      * {@code state_version} exactly once (spec §3.2.4). Slots already settled
      * (status != 2) and rows without a claim acceptance are left untouched.
+     * Slice 2B: when the slot transition actually landed, the settled player
+     * is handed to {@code questSettledNotifier} only after this transaction
+     * commits; a notifier failure is logged and swallowed so it can never
+     * undo or block the committed settle.
      */
     private void applyStatus(String businessId, Attempt attempt, String targetStatus, long nowMs) {
         try {
-            engine.execute(conn -> {
+            UUID settledPlayer = engine.execute(conn -> {
                 int updated;
                 try (PreparedStatement ps = conn.prepareStatement(
                         "UPDATE life_payout_outbox SET status=?, dispatched_at_ms=? "
@@ -326,13 +364,22 @@ public final class LifePayoutDispatcher {
                     ps.setInt(5, attempt.fenceEpoch());
                     updated = ps.executeUpdate();
                 }
+                UUID settled = null;
                 if (updated == 1 && ("CONFIRMED".equals(targetStatus)
                         || "UNPROVABLE_QUARANTINED".equals(targetStatus))) {
-                    applyLifeQuestSlotTransition(conn, businessId, targetStatus, nowMs);
+                    settled = applyLifeQuestSlotTransition(conn, businessId, targetStatus, nowMs);
                     QuestBonusReconciler.reconcileAllWaitingInTx(conn, true, nowMs);
                 }
-                return null;
+                return settled;
             });
+            if (settledPlayer != null) {
+                try {
+                    questSettledNotifier.accept(settledPlayer);
+                } catch (RuntimeException ex) {
+                    log.accept("life payout quest settled notify failed businessId="
+                            + businessId + " player=" + settledPlayer + ": " + describe(ex));
+                }
+            }
         } catch (Throwable failure) {
             log.accept("life payout status apply failed businessId=" + businessId
                     + " target=" + targetStatus + ": " + describe(failure));
@@ -348,8 +395,12 @@ public final class LifePayoutDispatcher {
      * only when that update landed — the profile {@code state_version} +1 /
      * {@code updated_at_ms} refresh. Other payout kinds, rows without an
      * acceptance, and slots no longer CLAIMING are left untouched (idempotent).
+     *
+     * @return the settled {@code player_uuid} when the slot update landed
+     *         exactly one row (Slice 2B, for the post-commit notifier), or
+     *         {@code null} otherwise / for an unparseable stored UUID
      */
-    private static void applyLifeQuestSlotTransition(Connection conn, String businessId,
+    private static UUID applyLifeQuestSlotTransition(Connection conn, String businessId,
                                                      String targetStatus, long nowMs)
             throws SQLException {
         String payoutKind;
@@ -358,13 +409,13 @@ public final class LifePayoutDispatcher {
             ps.setString(1, businessId);
             try (ResultSet rs = ps.executeQuery()) {
                 if (!rs.next()) {
-                    return;
+                    return null;
                 }
                 payoutKind = rs.getString(1);
             }
         }
         if (!"LIFE_QUEST".equals(payoutKind)) {
-            return;
+            return null;
         }
         String playerUuid;
         String dayKey;
@@ -375,7 +426,7 @@ public final class LifePayoutDispatcher {
             ps.setString(1, businessId);
             try (ResultSet rs = ps.executeQuery()) {
                 if (!rs.next()) {
-                    return;
+                    return null;
                 }
                 playerUuid = rs.getString(1);
                 dayKey = rs.getString(2);
@@ -393,14 +444,20 @@ public final class LifePayoutDispatcher {
             ps.setInt(4, slot);
             updatedQuest = ps.executeUpdate();
         }
-        if (updatedQuest == 1) {
-            try (PreparedStatement ps = conn.prepareStatement(
-                    "UPDATE life_profiles SET state_version=state_version+1, updated_at_ms=? "
-                            + "WHERE player_uuid=?")) {
-                ps.setLong(1, nowMs);
-                ps.setString(2, playerUuid);
-                ps.executeUpdate();
-            }
+        if (updatedQuest != 1) {
+            return null;
+        }
+        try (PreparedStatement ps = conn.prepareStatement(
+                "UPDATE life_profiles SET state_version=state_version+1, updated_at_ms=? "
+                        + "WHERE player_uuid=?")) {
+            ps.setLong(1, nowMs);
+            ps.setString(2, playerUuid);
+            ps.executeUpdate();
+        }
+        try {
+            return UUID.fromString(playerUuid);
+        } catch (RuntimeException unparseable) {
+            return null;
         }
     }
 

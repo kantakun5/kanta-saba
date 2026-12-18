@@ -15,7 +15,7 @@ import dev.fugu.life.ledger.LifeClock;
 import dev.fugu.life.payout.LifePayoutDispatcher;
 
 /**
- * FuguLife plugin entry point (Wave 3 UI/HUD base + B-245b Slice 2A
+ * FuguLife plugin entry point (Wave 3 UI/HUD base + B-245b Slice 2B
  * wiring): registers the {@code /life} / {@code /life1} / {@code /life2}
  * commands, the {@code fugu:life_c2s} incoming channel with the three
  * outgoing channels ({@code fugu:life_s2c} / {@code fugu:life_hud_s2c} /
@@ -26,15 +26,21 @@ import dev.fugu.life.payout.LifePayoutDispatcher;
  * on the bounded {@link BukkitLifePluginRuntime} executor shared by the
  * bridge, the command executor and the mining listener — the main thread
  * only captures sessions/blocks and delivers results; life-rune XP grants
- * hop back to the main thread inside {@link DynamicLifeRuneXpSpi}. Slice 2A
- * connects the miner activity recording, quest claim, coin/treasury payout
- * and life-rune XP return plus placed/furnace/brewing lot tracking; every
- * other feature stays OFF ({@code featureFlagsMask=0x00000000}).
+ * hop back to the main thread inside {@link DynamicLifeRuneXpSpi}. Slice 2B
+ * additionally connects the smelting/brewing reward routes (furnace and
+ * brewing lot listeners record real manual-claim activity through
+ * {@link LifeCompanionUiService}) and pushes the refreshed state page/HUD
+ * to the settled player as soon as a {@code LIFE_QUEST} payout commits
+ * ({@code CLAIMED} immediate reflection, no {@code /life} reopen), on top
+ * of the Slice 2A miner recording, quest claim, coin/treasury payout,
+ * life-rune XP return and placed/furnace/brewing lot tracking; every other
+ * feature stays OFF ({@code featureFlagsMask=0x00000000}).
  * {@code onEnable} is guarded against double invocation and
  * {@code onDisable} is idempotent (retry task cancelled, dispatcher
  * reference dropped, placed-block memory stopped, channels unregistered,
  * executor shut down, service closed exactly once, preserving the existing
- * shutdown order).
+ * shutdown order; the quest-settled notifier also null-checks the bridge
+ * field so a late commit during shutdown cannot push).
  */
 public final class FuguLifePlugin extends JavaPlugin {
 
@@ -95,7 +101,13 @@ public final class FuguLifePlugin extends JavaPlugin {
         BukkitLifeCurrencyGateway payoutGateway =
                 new BukkitLifeCurrencyGateway(this, settings.currencyId());
         LifePayoutDispatcher dispatcher = new LifePayoutDispatcher(service.engine(), clock,
-                payoutGateway, message -> getLogger().info(message));
+                payoutGateway, message -> getLogger().info(message),
+                playerId -> {
+                    LifeCompanionBridge b = bridge;
+                    if (b != null) {
+                        b.pushStateToPlayer(playerId);
+                    }
+                });
         payoutDispatcher = dispatcher;
         LifePlacedBlockStore placedBlocks = new LifePlacedBlockStore(this);
         placedBlockStore = placedBlocks;
@@ -104,16 +116,16 @@ public final class FuguLifePlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(
                 new LifeMiningListener(service, runtime, placedBlocks, getLogger()), this);
         getServer().getPluginManager().registerEvents(
-                new LifeFurnaceLotListener(this), this);
+                new LifeFurnaceLotListener(this, service, runtime, getLogger()), this);
         getServer().getPluginManager().registerEvents(
-                new LifeBrewingLotListener(this), this);
+                new LifeBrewingLotListener(this, service, runtime, getLogger()), this);
         payoutRetryTask = Bukkit.getScheduler().runTaskTimer(this, this::triggerPayoutDispatch,
                 20L, settings.payoutRetryTicks());
         // Single initial dispatch: the DB task piggybacks the one-time startup
         // recovery (see triggerPayoutDispatch), so no separate recovery-only
         // submission exists and nothing is submitted twice here.
         triggerPayoutDispatch();
-        getLogger().info("FuguLife Wave 2 Slice 2A を有効化しました（採掘師の活動記録・依頼受取・コイン/国庫支給・生活ルーンXP還元・設置/炉/醸造ロット追跡、他は OFF）");
+        getLogger().info("FuguLife Wave 2 Slice 2B を有効化しました（採掘師の採掘・精錬、錬金術師のバニラ醸造の報酬導線・依頼受取・コイン/国庫支給・生活ルーンXP還元・設置/炉/醸造ロット追跡・CLAIMED 即時反映、他は OFF）");
     }
 
     /**

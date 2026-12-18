@@ -14,17 +14,22 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.logging.Logger;
 import org.bukkit.block.Block;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.junit.jupiter.api.Test;
+import dev.fugu.life.companion.LifeCompanionUiService;
 import dev.fugu.life.placed.LifeContainerLotModel;
 
 /**
  * Source/class contract for the furnace and brewing lot listeners
- * (B-245b Slice 2A): required Bukkit events and PDC keys are wired, the
- * forbidden extract event and every reward/XP/quest linkage stay absent, and
- * automation plus survival-only manual handling is present. No Bukkit server
- * is started; Paper API classes are only inspected.
+ * (B-245b Slice 2A + Slice 2B reward connection): required Bukkit events and
+ * PDC keys are wired, the forbidden extract event stays absent, automation
+ * plus survival-only manual handling is present, and actual hand-claimed
+ * counts ({@code claimed > 0}) are forwarded only via
+ * {@code LifeCompanionUiService} on the DB executor ({@code submitDbTask}),
+ * never through any direct currency/quest/rune linkage. No Bukkit server is
+ * started; Paper API classes are only inspected.
  */
 class LifeContainerLotListenerContractTest {
 
@@ -97,36 +102,75 @@ class LifeContainerLotListenerContractTest {
     }
 
     @Test
-    void listenersHaveNoRewardXpOrQuestLinkage() throws Exception {
+    void listenersConnectRewardsOnlyViaCompanionUiServiceOnDbTask() throws Exception {
+        String furnace = readSource(FURNACE_SOURCE);
+        for (String required : List.of(
+                "LifeCompanionUiService", "LifePluginRuntime", "recordSmeltingActivity",
+                "submitDbTask", "Instant", "completedAt", "claimFurnace", "claimed > 0",
+                "findFurnaceLot", "inputKey()")) {
+            assertTrue(furnace.contains(required), "furnace listener missing reward wiring: " + required);
+        }
+        String brewing = readSource(BREWING_SOURCE);
+        for (String required : List.of(
+                "LifeCompanionUiService", "LifePluginRuntime", "recordBrewingActivity",
+                "submitDbTask", "Instant", "completedAt", "claimBrew", "totalClaimed > 0")) {
+            assertTrue(brewing.contains(required), "brewing listener missing reward wiring: " + required);
+        }
+        // Rewards go through the companion UI service only: no direct
+        // mining/currency/quest/rune linkage from either lot listener.
         List<String> forbidden = List.of(
-                "LifeCompanionUiService", "recordMiningActivity", "CurrencyService",
-                "QuestClaimService", "brew_rewarded", "LifeRuneXpSpi", "giveExp", "addExp");
+                "recordMiningActivity", "CurrencyService",
+                "QuestClaimService", "LifeRuneXpSpi", "giveExp", "addExp");
         for (Path path : List.of(FURNACE_SOURCE, BREWING_SOURCE)) {
             String source = readSource(path);
             for (String banned : forbidden) {
                 assertFalse(source.contains(banned),
                         path + " must not reference " + banned);
             }
+            assertFalse(source.contains("FurnaceExtractEvent"),
+                    path + " must not reference the extract event");
+        }
+        String furnacePool = classPool("LifeFurnaceLotListener");
+        for (String required : List.of(
+                "LifeCompanionUiService", "LifePluginRuntime", "recordSmeltingActivity",
+                "submitDbTask", "furnace_lot", "furnace_lots")) {
+            assertTrue(furnacePool.contains(required), "furnace class missing: " + required);
+        }
+        String brewPool = classPool("LifeBrewingLotListener");
+        for (String required : List.of(
+                "LifeCompanionUiService", "LifePluginRuntime", "recordBrewingActivity",
+                "submitDbTask", "brew_lot", "brew_lots", "brew_rewarded", "stampRewarded")) {
+            assertTrue(brewPool.contains(required), "brewing class missing: " + required);
         }
         for (String className : List.of("LifeFurnaceLotListener", "LifeBrewingLotListener")) {
             String pool = classPool(className);
             for (String banned : List.of(
-                    "LifeCompanionUiService", "recordMiningActivity",
-                    "dev/fugu/api/currency/CurrencyService", "QuestClaimService", "brew_rewarded")) {
+                    "recordMiningActivity", "CurrencyService",
+                    "QuestClaimService", "LifeRuneXpSpi", "FurnaceExtractEvent")) {
                 assertFalse(pool.contains(banned),
                         className + ".class must not reference " + banned);
             }
         }
-        String furnacePool = classPool("LifeFurnaceLotListener");
-        assertFalse(furnacePool.contains("FurnaceExtractEvent"),
-                "LifeFurnaceLotListener.class must not reference the extract event");
-        for (String required : List.of("furnace_lot", "furnace_lots")) {
-            assertTrue(furnacePool.contains(required), "furnace class missing key: " + required);
+    }
+
+    @Test
+    void brewingListenerStampsBrewRewardedAndSkipsAlreadyRewardedBottles() throws Exception {
+        String brewing = readSource(BREWING_SOURCE);
+        for (String required : List.of(
+                "brew_rewarded", "new NamespacedKey(\"fugu_life\", \"brew_rewarded\")",
+                "PersistentDataType.BYTE", "stampRewarded", "stampedRewardedClone",
+                "getContents()", "setItem(", "getItemOnCursor", "setItemOnCursor",
+                "preBottleRewarded", "isRewarded")) {
+            assertTrue(brewing.contains(required), "brewing listener missing rewarded handling: " + required);
         }
-        String brewPool = classPool("LifeBrewingLotListener");
-        for (String required : List.of("brew_lot", "brew_lots")) {
-            assertTrue(brewPool.contains(required), "brewing class missing key: " + required);
-        }
+        // Pre-snapshot rewarded flags exclude bottles from the claim loop,
+        // and brew completion never re-produces/re-stamps rewarded bottles.
+        assertTrue(brewing.contains("pending.preBottleRewarded[slot]"),
+                "claim loop must skip already-rewarded pre bottles");
+        assertTrue(brewing.contains("if (isRewarded(post))"),
+                "brew completion must skip already-rewarded bottles");
+        assertTrue(brewing.contains("preBottleRewarded[slot] = isRewarded(preBottles[slot])"),
+                "click snapshot must record the pre rewarded flag per bottle slot");
     }
 
     @Test
@@ -137,6 +181,8 @@ class LifeContainerLotListenerContractTest {
                 "furnace stamp key must use the explicit fugu_life namespace");
         assertTrue(brewing.contains("new NamespacedKey(\"fugu_life\", \"brew_lot\")"),
                 "brewing stamp key must use the explicit fugu_life namespace");
+        assertTrue(brewing.contains("new NamespacedKey(\"fugu_life\", \"brew_rewarded\")"),
+                "brew rewarded key must use the explicit fugu_life namespace");
         for (String source : List.of(furnace, brewing)) {
             assertFalse(source.contains("new NamespacedKey(plugin, ITEM_KEY_NAME)"),
                     "item stamp key must not be plugin-name derived");
@@ -153,8 +199,13 @@ class LifeContainerLotListenerContractTest {
 
     @Test
     void publicApiMatchesPluginWiringContract() throws Exception {
+        // Legacy single-argument constructors stay (reward sink = none)...
         Constructor<?> furnaceCtor = LifeFurnaceLotListener.class.getConstructor(JavaPlugin.class);
         assertNotNull(furnaceCtor);
+        // ...and the Slice 2B reward-wiring constructors exist alongside.
+        Constructor<?> furnaceRewardCtor = LifeFurnaceLotListener.class.getConstructor(
+                JavaPlugin.class, LifeCompanionUiService.class, LifePluginRuntime.class, Logger.class);
+        assertNotNull(furnaceRewardCtor);
         Method furnaceUnclaimed = LifeFurnaceLotListener.class.getMethod("unclaimedFor", Block.class, UUID.class);
         assertEquals(int.class, furnaceUnclaimed.getReturnType());
         Method furnaceFind = LifeFurnaceLotListener.class.getMethod("findLot", Block.class, UUID.class);
@@ -162,6 +213,9 @@ class LifeContainerLotListenerContractTest {
 
         Constructor<?> brewCtor = LifeBrewingLotListener.class.getConstructor(JavaPlugin.class);
         assertNotNull(brewCtor);
+        Constructor<?> brewRewardCtor = LifeBrewingLotListener.class.getConstructor(
+                JavaPlugin.class, LifeCompanionUiService.class, LifePluginRuntime.class, Logger.class);
+        assertNotNull(brewRewardCtor);
         Method brewUnclaimed = LifeBrewingLotListener.class.getMethod("unclaimedFor", Block.class, UUID.class);
         assertEquals(int.class, brewUnclaimed.getReturnType());
         Method brewFind = LifeBrewingLotListener.class.getMethod("findLot", Block.class, UUID.class);
