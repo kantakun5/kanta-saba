@@ -894,7 +894,9 @@ public final class NavigationWaveDBotScenario {
         }
         client.options.keyShift.setDown(true);
         player.setShiftKeyDown(true);
-        client.options.keyUse.setDown(true);
+        // keyUse is deliberately NOT pressed/held: a held right-click leaks vanilla use
+        // to the server from tick 2 on (guard cooldown rejects the 2nd click, then GSit
+        // mounts the host on the peer). One reflection startUseItem() click is enough.
         // Reflection fallback so the real Minecraft.startUseItem() path (where the
         // quick-action guard listens) runs even if key-state alone yields no click.
         // No compile-time dependency on that method's signature beyond its name.
@@ -905,7 +907,6 @@ public final class NavigationWaveDBotScenario {
         }
         subTicks = 0;
         tickWait = 2;
-        // Next ticks (via QUICK_TRY re-entry with subTicks counting) hold then release.
         phase = Phase.QUICK_SHOT;
         quickHoldTicks = 0;
     }
@@ -913,25 +914,20 @@ public final class NavigationWaveDBotScenario {
     private int quickHoldTicks;
 
     private void tickQuickShot(Minecraft client, long now) {
-        quickHoldTicks++;
-        if (quickHoldTicks <= 10) {
-            LocalPlayer player = client.player;
-            if (player != null) {
-                Player peer = findPeerPlayer(client);
-                if (peer != null) {
-                    aimAtPlayer(player, peer);
-                }
+        // Wait up to 20 ticks for the menu, re-aiming every tick. keyUse/startUseItem are
+        // never held or repeated here (see tickQuickTry): only the single click in
+        // tickQuickTry may reach the server, so GSit cannot mount the host on the peer.
+        LocalPlayer player = client.player;
+        if (player != null) {
+            Player peer = findPeerPlayer(client);
+            if (peer != null) {
+                aimAtPlayer(player, peer);
             }
-            return;
         }
-        client.options.keyUse.setDown(false);
-        client.options.keyShift.setDown(false);
-        if (client.player != null) {
-            client.player.setShiftKeyDown(false);
-        }
-        quickHoldTicks = 0;
+        quickHoldTicks++;
         String screen = screenName(client);
         if (isQuickActionScreen(screen)) {
+            releaseKeys(client);
             quickScreenClass = screen;
             quickActionShown = true;
             captureScreenshot(client, "07-quick-action-menu.png");
@@ -943,16 +939,21 @@ public final class NavigationWaveDBotScenario {
             quickAimTicks = 0;
             tickWait = 10;
             phase = Phase.QUICK_CLICK_INVITE;
+            quickHoldTicks = 0;
             return;
         }
-        if (quickAttempts >= 3) {
-            throw new IllegalStateException(
-                    "Quick action menu did not open after " + quickAttempts
-                            + " shift+right-click attempts (screen=" + screen + ")");
+        if (quickHoldTicks >= 20) {
+            releaseKeys(client);
+            quickHoldTicks = 0;
+            if (quickAttempts >= 3) {
+                throw new IllegalStateException(
+                        "Quick action menu did not open after " + quickAttempts
+                                + " shift+right-click attempts (screen=" + screen + ")");
+            }
+            tickWait = 15; // >300ms guard cooldown before the next attempt
+            phase = Phase.FACE_PEER_AIM;
+            subTicks = 0;
         }
-        tickWait = 15;
-        phase = Phase.FACE_PEER_AIM;
-        subTicks = 0;
     }
 
     private void tickQuickClickInvite(Minecraft client, long now) {

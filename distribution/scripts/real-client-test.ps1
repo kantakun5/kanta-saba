@@ -2562,31 +2562,7 @@ try {
         Write-Host "WARN rcon poll: $($_.Exception.Message)"
       }
     }
-    if ($Scenario -eq "navigation-wave-d" -and $script:BotPrepared) {
-      # Peer pinning (unconditional): the Pos-based watchdog was defeated by
-      # "No entity was found" responses while the peer kept falling ~86m right before
-      # the host's quick action. Re-assert the peer position every loop iteration
-      # (~0.5s cadence, see sleep below) regardless of Pos readability. Log first +
-      # every 20th pin; warn once on failure. Initial Pos verification loop (before
-      # host launch) is unchanged.
-      try {
-        $script:PeerPinCount = if ($null -eq $script:PeerPinCount) { 1 } else { [int]$script:PeerPinCount + 1 }
-        $respPin = Invoke-FuguRcon -HostName "127.0.0.1" -Port $script:RconPort -Password $script:RconPassword -Command "tp fugubot2 10002.5 150 10000.5 90 0"
-        if ($script:PeerPinCount -eq 1 -or ($script:PeerPinCount % 20 -eq 0)) {
-          Write-Host "PEER pin #$($script:PeerPinCount) => $respPin"
-        }
-      } catch {
-        if (-not $script:PeerPinWarned) {
-          $script:PeerPinWarned = $true
-          Write-Host "WARN peer pin: $($_.Exception.Message)"
-        }
-      }
-    }
-    if ($Scenario -eq "navigation-wave-d" -and $script:BotPrepared) {
-      Start-Sleep -Milliseconds 500
-    } else {
-      Start-Sleep -Seconds 1
-    }
+    Start-Sleep -Seconds 1
   }
 
   $reportPath = Join-Path $script:EvidenceDir "report.json"
