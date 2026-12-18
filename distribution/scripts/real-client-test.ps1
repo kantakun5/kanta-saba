@@ -2563,32 +2563,30 @@ try {
       }
     }
     if ($Scenario -eq "navigation-wave-d" -and $script:BotPrepared) {
-      # Peer watchdog: re-assert the peer position if it fell out of the arena band
-      # (chunk-not-loaded fall after tp). Runs about once per loop second; any failure
-      # is swallowed so the host wait loop continues. Initial Pos verification loop
-      # (before host launch) is unchanged.
+      # Peer pinning (unconditional): the Pos-based watchdog was defeated by
+      # "No entity was found" responses while the peer kept falling ~86m right before
+      # the host's quick action. Re-assert the peer position every loop iteration
+      # (~0.5s cadence, see sleep below) regardless of Pos readability. Log first +
+      # every 20th pin; warn once on failure. Initial Pos verification loop (before
+      # host launch) is unchanged.
       try {
-        $peerPosRaw = [string](Invoke-FuguRcon -HostName "127.0.0.1" -Port $script:RconPort -Password $script:RconPassword -Command "data get entity fugubot2 Pos")
-        $mPeerPos = [regex]::Match($peerPosRaw, "\[\s*(-?[\d.]+)d?\s*,\s*(-?[\d.]+)d?\s*,\s*(-?[\d.]+)d?\s*\]")
-        if ($mPeerPos.Success) {
-          $peerX = [double]::Parse($mPeerPos.Groups[1].Value, [System.Globalization.CultureInfo]::InvariantCulture)
-          $peerY = [double]::Parse($mPeerPos.Groups[2].Value, [System.Globalization.CultureInfo]::InvariantCulture)
-          $peerZ = [double]::Parse($mPeerPos.Groups[3].Value, [System.Globalization.CultureInfo]::InvariantCulture)
-          if ($peerY -lt 149.5 -or $peerY -gt 151.5 -or [Math]::Abs($peerX - 10002.5) -gt 0.5 -or [Math]::Abs($peerZ - 10000.5) -gt 0.5) {
-            $wdAttempt = if ($null -eq $script:PeerWatchdogAttempts) { 1 } else { [int]$script:PeerWatchdogAttempts + 1 }
-            $script:PeerWatchdogAttempts = $wdAttempt
-            $respWd = Invoke-FuguRcon -HostName "127.0.0.1" -Port $script:RconPort -Password $script:RconPassword -Command "tp fugubot2 10002.5 150 10000.5 90 0"
-            Write-Host "PEER watchdog retp x_before=$peerX y_before=$peerY z_before=$peerZ attempt=$wdAttempt => $respWd"
-          }
-        } elseif (-not $script:PeerWatchdogParseWarned) {
-          $script:PeerWatchdogParseWarned = $true
-          Write-Host "WARN peer watchdog pos parse-failed raw=$peerPosRaw"
+        $script:PeerPinCount = if ($null -eq $script:PeerPinCount) { 1 } else { [int]$script:PeerPinCount + 1 }
+        $respPin = Invoke-FuguRcon -HostName "127.0.0.1" -Port $script:RconPort -Password $script:RconPassword -Command "tp fugubot2 10002.5 150 10000.5 90 0"
+        if ($script:PeerPinCount -eq 1 -or ($script:PeerPinCount % 20 -eq 0)) {
+          Write-Host "PEER pin #$($script:PeerPinCount) => $respPin"
         }
       } catch {
-        Write-Host "WARN peer watchdog: $($_.Exception.Message)"
+        if (-not $script:PeerPinWarned) {
+          $script:PeerPinWarned = $true
+          Write-Host "WARN peer pin: $($_.Exception.Message)"
+        }
       }
     }
-    Start-Sleep -Seconds 1
+    if ($Scenario -eq "navigation-wave-d" -and $script:BotPrepared) {
+      Start-Sleep -Milliseconds 500
+    } else {
+      Start-Sleep -Seconds 1
+    }
   }
 
   $reportPath = Join-Path $script:EvidenceDir "report.json"

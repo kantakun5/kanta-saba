@@ -811,7 +811,14 @@ public final class NavigationWaveDBotScenario {
             subTicks++;
             if (subTicks > 400) {
                 throw new IllegalStateException(
-                        "Peer too far for quick action: dist=" + dist + " (peer must be teleported within <=5m by harness prep)");
+                        "Peer too far for quick action: dist=" + dist
+                                + " host=(" + String.format(Locale.ROOT, "%.2f", player.getX()) + ","
+                                + String.format(Locale.ROOT, "%.2f", player.getY()) + ","
+                                + String.format(Locale.ROOT, "%.2f", player.getZ()) + ")"
+                                + " peer=(" + String.format(Locale.ROOT, "%.2f", peer.getX()) + ","
+                                + String.format(Locale.ROOT, "%.2f", peer.getY()) + ","
+                                + String.format(Locale.ROOT, "%.2f", peer.getZ()) + ")"
+                                + " (peer must be teleported within <=5m by harness prep)");
             }
             return;
         }

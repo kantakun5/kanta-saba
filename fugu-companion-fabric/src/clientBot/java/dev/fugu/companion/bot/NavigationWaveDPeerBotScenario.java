@@ -80,6 +80,7 @@ public final class NavigationWaveDPeerBotScenario {
     private int readyStableTicks;
     private int readyGroundTicks;
     private boolean hostStopSeen;
+    private boolean peerFellWarned;
     private boolean finished;
     private boolean reportWritten;
     private String errorMessage = null;
@@ -305,6 +306,12 @@ public final class NavigationWaveDPeerBotScenario {
         }
         // Keep facing the host so the quick-action menu targets this peer.
         LocalPlayer player = client.player;
+        if (!peerFellWarned && player != null && player.getY() < 149.0) {
+            peerFellWarned = true;
+            LOG.warn(
+                    "navigation-wave-d-peer fell below arena y={} at ({},{},{}) (diagnostic only)",
+                    player.getY(), player.getX(), player.getY(), player.getZ());
+        }
         if (player != null && subTicks % 60 == 0) {
             Player hostPlayer = findOtherPlayer(client);
             if (hostPlayer != null) {
