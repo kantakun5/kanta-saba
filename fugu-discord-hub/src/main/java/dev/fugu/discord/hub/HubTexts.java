@@ -11,6 +11,10 @@ public final class HubTexts {
     public static final String SUMMARY_FAIL = "まとめを作れませんでした";
     public static final String SUMMARY_WORKING = "まとめを作っています";
     public static final String PLAYERS_ONLY = "プレイヤーだけ使えます";
+    public static final String PRESENCE_UNAVAILABLE = "Discord状態の公開設定を読めません";
+    public static final String PRESENCE_SAVE_FAILED =
+            "保存できなかったため、Discord状態の公開設定は変えていません";
+    public static final String PRESENCE_USAGE = "/discordstatus <status|toggle>";
     public static final String CHAT_SOUND_ON = "チャット通知音をオンにしました";
     public static final String CHAT_SOUND_OFF = "チャット通知音をオフにしました";
     public static final String CHAT_SOUND_UNAVAILABLE = "チャット通知音は現在使えません";
@@ -22,6 +26,17 @@ public final class HubTexts {
     public static final String IDENTITY_CONFLICT_KICK = "アカウント連携に競合が見つかりました。管理者に連絡してください";
 
     private HubTexts() {}
+
+    public static String presenceVisibility(boolean publicPresence) {
+        return "Discord状態の公開: " + (publicPresence ? "オン" : "オフ");
+    }
+
+    public static String presenceStatus(boolean publicPresence, boolean corrupt) {
+        if (corrupt) {
+            return "Discord状態の公開: 設定ファイルが壊れているため非公開です";
+        }
+        return "Discord状態の公開: " + (publicPresence ? "オン" : "オフ");
+    }
 
     public static String linkGraceNotice(int seconds) {
         return "Discord連携が必要です。" + seconds + "秒以内に /discord link を実行し、Discord側で完了してください";
