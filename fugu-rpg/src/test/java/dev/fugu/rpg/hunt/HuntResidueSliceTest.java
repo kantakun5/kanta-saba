@@ -251,4 +251,78 @@ class HuntResidueSliceTest {
         HuntResidueStore reloaded = new HuntResidueStore(dataFolder, LOGGER);
         assertEquals(List.of("file-ctor-token"), reloaded.pendingEncoded(player));
     }
+
+    // B-251 パトロール P2: 旧レイアウト（hunt-residue.yml ディレクトリ＋内部ファイル）が
+    // 正規パスへ移行され、pending/granted/awarded が保持されること。
+    @Test
+    void legacyNestedDirectoryLayoutIsMigratedToProperFile(@TempDir Path dir) throws Exception {
+        Path legacyDir = dir.resolve(HuntResidueStore.FILE_NAME);
+        Files.createDirectories(legacyDir);
+        UUID player = UUID.randomUUID();
+        String innerYaml =
+                "version: 1\n"
+                        + "players:\n"
+                        + "  \""
+                        + player
+                        + "\":\n"
+                        + "    day: \"2026-12-15\"\n"
+                        + "    granted:\n"
+                        + "      nikillum: 2\n"
+                        + "    awarded:\n"
+                        + "      \"2026-12-15\":\n"
+                        + "        - \"enc-legacy\"\n"
+                        + "    pending:\n"
+                        + "      - \"legacy-token\"\n";
+        Files.writeString(legacyDir.resolve(HuntResidueStore.FILE_NAME), innerYaml);
+
+        HuntResidueStore store = new HuntResidueStore(dir.toFile(), LOGGER);
+
+        assertTrue(Files.isRegularFile(legacyDir), "正規パスが通常ファイルになること");
+        assertEquals(List.of("legacy-token"), store.pendingEncoded(player));
+        assertEquals(2, store.grantedToday(player, "nikillum", "2026-12-15"));
+        assertTrue(store.hasAwarded(player, "enc-legacy"));
+        try (var stream = Files.list(dir)) {
+            assertTrue(
+                    stream.noneMatch(p -> p.getFileName().toString().contains(".legacy-dir-")),
+                    "移行後、退避ディレクトリが残らないこと");
+        }
+        // 移行後は保存も成功し、再ロードでも読める。
+        store.addPending(player, "after-migration");
+        assertTrue(store.save());
+        HuntResidueStore reloaded = new HuntResidueStore(legacyDir, LOGGER);
+        assertEquals(List.of("legacy-token", "after-migration"), reloaded.pendingEncoded(player));
+        assertEquals(2, reloaded.grantedToday(player, "nikillum", "2026-12-15"));
+    }
+
+    // B-251 パトロール P2: 移行できない旧レイアウトは原本を保持し、書込を拒否すること（例外なし）。
+    @Test
+    void unmigratableLegacyDirectoryIsPreservedAndWritesDisabled(@TempDir Path dir) throws Exception {
+        // ケース1: ディレクトリ内にファイルがない。
+        Path emptyCase = dir.resolve("empty-case");
+        Path emptyLegacyDir = emptyCase.resolve(HuntResidueStore.FILE_NAME);
+        Files.createDirectories(emptyLegacyDir);
+
+        HuntResidueStore emptyStore = new HuntResidueStore(emptyCase.toFile(), LOGGER);
+        assertTrue(Files.isDirectory(emptyLegacyDir), "元のディレクトリが維持されること");
+        emptyStore.addPending(UUID.randomUUID(), "must-not-save");
+        assertFalse(emptyStore.save(), "移行不可時は保存を拒否すること");
+        assertFalse(emptyStore.flush(), "移行不可時は flush も拒否すること");
+        assertTrue(Files.isDirectory(emptyLegacyDir), "保存拒否後もディレクトリが残ること");
+
+        // ケース2: 内部ファイルに加えて他ファイルが混在する。
+        Path mixedCase = dir.resolve("mixed-case");
+        Path mixedLegacyDir = mixedCase.resolve(HuntResidueStore.FILE_NAME);
+        Files.createDirectories(mixedLegacyDir);
+        Files.writeString(mixedLegacyDir.resolve(HuntResidueStore.FILE_NAME), "version: 1\n");
+        Files.writeString(mixedLegacyDir.resolve("other.txt"), "keep-me");
+
+        HuntResidueStore mixedStore = new HuntResidueStore(mixedCase.toFile(), LOGGER);
+        assertTrue(Files.isDirectory(mixedLegacyDir), "混在時は元のディレクトリが維持されること");
+        assertEquals("keep-me", Files.readString(mixedLegacyDir.resolve("other.txt")));
+        assertEquals(
+                "version: 1\n",
+                Files.readString(mixedLegacyDir.resolve(HuntResidueStore.FILE_NAME)));
+        mixedStore.addPending(UUID.randomUUID(), "must-not-save");
+        assertFalse(mixedStore.save(), "移行不可時は保存を拒否すること");
+    }
 }

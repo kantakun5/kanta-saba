@@ -7,12 +7,14 @@
 //   （ワールド fugu_hunt_arena・中心 0.5,64,0.5）とする。参加判定は inArena() のプレイヤーのみのため、
 //   fugubot1/fugubot2 は上書きワールド18000座標へのtpではなく /hunt join で入場させる
 //   （hunt-participation の18000前提は現行スロット状態と合わないため本シナリオで是正）。
-// 前提（P3-4・運用）: 同一スロットで同一シナリオを2回連続実行する場合は、run間で検証スロットの
-//   plugins/FuguRpg/hunt-residue.yml（正しいファイルパス。※二重ネスト修正後にファイルになる。
-//   ディレクトリだった場合は削除）を消してクリーンにしてから各runを実行する前提とする
-//   （残滓の日次上限・初回確定をリセットし、2回目も「初回確定1以上＋両ボットの報酬・残滓通知」が届く）。
+// 前提（P3-4・運用）: 同一スロットで同一シナリオを2回連続実行する場合は、run間（Paper停止中）に
+//   検証スロットの plugins/FuguRpg/hunt-residue.yml を削除し、pending が空であることを確認してから
+//   次runを実行する前提とする（残滓の日次上限・初回確定をリセットし、2回目も「初回確定1以上＋両ボットの
+//   報酬・残滓通知」が届く）。起動中削除はメモリ状態から書き戻され無効になるため必ず停止中に消す。
 //   クリーンにしないまま同一日に再実行すると日次上限/抽選で残滓メールが届かないことがある。
-// 未実行: 本シナリオは作成時点で構文チェックのみ。ライブ実行はスロット予約後に指揮官が行う。
+//   ※旧レイアウトの同名ディレクトリは新ビルドが検出して移行または書込拒否する
+//     （検証スロットでは停止中に削除してクリーン化）。
+// 実行結果は検証記録を参照。
 
 import { createHunt } from "../lib/hunt-obs.mjs";
 
@@ -180,7 +182,7 @@ export async function run(ctx) {
       last = await rcon(
         `execute at ${bot.username} if entity @e[tag=fugu_hunt_boss,limit=1,distance=..12]`
       );
-      if (/passed/i.test(last)) return last;
+      if (/passed|成功/i.test(last)) return last;
       await ctx.sleep(300);
     }
     throw new Error(`${bot.username} not confirmed near boss: ${last.slice(0, 200)}`);
@@ -210,7 +212,7 @@ export async function run(ctx) {
   }
 
   // hunt.tpBoss の18000固定検証を経由せず、ボス近傍へのtpと近接確認だけを直接行う。
-  // damageステップで fugubot2 を毎回ボス距離内へ戻してから与ダメージを与えるために使う。
+  // damageステップで両ボットを毎回ボス距離内へ戻してから与ダメージを与えるために使う。
   async function tpNearBossDirect(bot, dx, dz) {
     const reply = await rcon(
       `execute at @e[tag=fugu_hunt_boss,limit=1] run tp ${bot.username} ~${dx} ~ ~${dz}`
@@ -220,6 +222,16 @@ export async function run(ctx) {
     }
     await confirmNearBoss(bot, 6_000);
     return reply;
+  }
+
+  // damageコマンドの応答は必須条件にしない。`Applied ... damage` でなければ記録だけする
+  // （距離外で execute が空振りした等を後から追えるようにする）。
+  function noteDamageReply(label, reply) {
+    const text = strip(reply);
+    if (!/Applied .*damage/i.test(text)) {
+      ctx.note(`${label} damage reply not "Applied ... damage" (record only): ${text.slice(0, 200)}`);
+    }
+    return text;
   }
 
   try {
@@ -338,15 +350,26 @@ export async function run(ctx) {
         const mark1 = seen.bot1.length;
         const mark2 = seen.bot2.length;
         for (let i = 0; i < 3; i += 1) {
-          await hunt.rcon(
-            "execute at fugubot1 run damage @e[tag=fugu_hunt_boss,limit=1,distance=..12] 10 minecraft:player_attack by fugubot1"
+          // 両ボット対称に、毎回ボス近傍へ再配置してから与ダメージを与える
+          // （ボスの移動で distance=..12 から外れる場合に備える）。
+          await tpNearBossDirect(bot1, 4, 0);
+          noteDamageReply(
+            "fugubot1",
+            await hunt.rcon(
+              "execute at fugubot1 run damage @e[tag=fugu_hunt_boss,limit=1,distance=..12] 10 minecraft:player_attack by fugubot1"
+            )
           );
-          // fugubot2 も確実にeligibleにするため、毎回ボス近傍へ戻してから与ダメージを与える。
-          // /js1 のクールダウン有無（前回run使用後の180秒）に依存せず、両ボットが報酬・残滓の
-          // 資格を得る。ダメージMVPは fugubot1（3x10＋致死1000）になる想定だが、必須にはしない。
+          // モブ無敵時間（約0.5秒）で fugubot2 の damage 5 が無効化されないよう、
+          // fugubot1 のダメージ後に700〜900ms空けてから fugubot2 を近接再配置＋与ダメージする。
+          // fugubot2 も確実にeligibleにする（/js1 のクールダウン有無に依存せず、両ボットが
+          // 報酬・残滓の資格を得る）。ダメージMVPは fugubot1 になる想定だが、必須にはしない。
+          await ctx.sleep(800);
           await tpNearBossDirect(bot2, -4, 0);
-          await hunt.rcon(
-            "execute at fugubot2 run damage @e[tag=fugu_hunt_boss,limit=1,distance=..12] 5 minecraft:player_attack by fugubot2"
+          noteDamageReply(
+            "fugubot2",
+            await hunt.rcon(
+              "execute at fugubot2 run damage @e[tag=fugu_hunt_boss,limit=1,distance=..12] 5 minecraft:player_attack by fugubot2"
+            )
           );
           await ctx.sleep(1_200);
         }
@@ -372,8 +395,14 @@ export async function run(ctx) {
           );
         const residue1 = residueMail(bot1, "fugubot1");
         const residue2 = residueMail(bot2, "fugubot2");
-        await hunt.rcon(
-          "execute at fugubot1 run damage @e[tag=fugu_hunt_boss,limit=1,distance=..12] 1000 minecraft:player_attack by fugubot1"
+        // 致死ダメージも fugubot1 から（fugubot2 の最後のダメージを反映した後）。
+        // 発動前にボス近傍へ再配置し、距離外で空振りしないようにする。
+        await tpNearBossDirect(bot1, 4, 0);
+        noteDamageReply(
+          "fugubot1 lethal",
+          await hunt.rcon(
+            "execute at fugubot1 run damage @e[tag=fugu_hunt_boss,limit=1,distance=..12] 1000 minecraft:player_attack by fugubot1"
+          )
         );
         const [r1, r2, res1, res2] = await Promise.all([reward1, reward2, residue1, residue2]);
         ctx.note(`reward1: ${r1}`);

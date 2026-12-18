@@ -122,6 +122,16 @@ public final class HuntResidueStore {
 
     private void loadInitial() {
         yaml.set("version", SCHEMA_VERSION);
+        if (Files.isDirectory(file)) {
+            // 修正前ビルドが作った旧レイアウト（hunt-residue.yml ディレクトリ内に hunt-residue.yml）が
+            // 残っている場合は、安全に正規パスへ移行する（移行できない場合は原本保持で書込拒否）。
+            if (!migrateLegacyDirectoryLayout()) {
+                dirty = true;
+                yaml.set("players", null);
+                yaml.set("version", SCHEMA_VERSION);
+                return;
+            }
+        }
         if (!Files.isRegularFile(file)) {
             return;
         }
@@ -144,6 +154,108 @@ public final class HuntResidueStore {
             yaml.set("players", null);
             yaml.set("version", SCHEMA_VERSION);
         }
+    }
+
+    /**
+     * 旧レイアウト移行: {@code hunt-residue.yml} がディレクトリで直下に {@code hunt-residue.yml}
+     * ファイル1件だけがある場合、そのファイルを本来のパスへ移動して通常ファイルとして読み込める
+     * ようにする。移行できない場合は元ディレクトリを保持し、{@link #preserveOriginalOnWriteFailure}
+     * で以降の保存を拒否する（データを消して空初期化しない）。
+     */
+    private boolean migrateLegacyDirectoryLayout() {
+        List<Path> entries;
+        try (var stream = Files.list(file)) {
+            entries = stream.toList();
+        } catch (IOException | RuntimeException ex) {
+            preserveOriginalOnWriteFailure = true;
+            logger.log(
+                    Level.SEVERE,
+                    FILE_NAME
+                            + " is a directory but its contents could not be inspected; original preserved,"
+                            + " writes disabled. Inspect manually: "
+                            + file,
+                    ex);
+            return false;
+        }
+        boolean onlyLegacyFile =
+                entries.size() == 1
+                        && entries.get(0).getFileName().toString().equals(FILE_NAME)
+                        && Files.isRegularFile(entries.get(0));
+        if (!onlyLegacyFile) {
+            preserveOriginalOnWriteFailure = true;
+            logger.log(
+                    Level.SEVERE,
+                    FILE_NAME
+                            + " is a directory with unexpected contents "
+                            + entries
+                            + "; original directory preserved untouched, writes disabled. Inspect manually: "
+                            + file);
+            return false;
+        }
+        String baseName = file.getFileName() + ".legacy-dir-" + System.currentTimeMillis();
+        Path backupDir = file.resolveSibling(baseName);
+        int seq = 1;
+        while (Files.exists(backupDir)) {
+            backupDir = file.resolveSibling(baseName + "-" + seq++);
+        }
+        try {
+            Files.move(file, backupDir);
+        } catch (IOException | RuntimeException ex) {
+            preserveOriginalOnWriteFailure = true;
+            logger.log(
+                    Level.SEVERE,
+                    FILE_NAME
+                            + " legacy directory could not be moved to "
+                            + backupDir
+                            + "; original preserved, writes disabled",
+                    ex);
+            return false;
+        }
+        try {
+            Files.move(backupDir.resolve(FILE_NAME), file);
+        } catch (IOException | RuntimeException ex) {
+            preserveOriginalOnWriteFailure = true;
+            try {
+                Files.move(backupDir, file);
+                logger.log(
+                        Level.SEVERE,
+                        FILE_NAME
+                                + " legacy inner file could not be moved to its proper path; legacy directory"
+                                + " restored to original path, writes disabled: "
+                                + file,
+                        ex);
+            } catch (IOException | RuntimeException rollbackEx) {
+                ex.addSuppressed(rollbackEx);
+                logger.log(
+                        Level.SEVERE,
+                        FILE_NAME
+                                + " legacy inner file could not be moved AND rollback failed; original data"
+                                + " remains under backup directory "
+                                + backupDir
+                                + " — restore it manually to "
+                                + file
+                                + " (writes disabled)",
+                        ex);
+            }
+            return false;
+        }
+        try {
+            Files.delete(backupDir);
+        } catch (IOException | RuntimeException ex) {
+            logger.log(
+                    Level.WARNING,
+                    FILE_NAME + " legacy layout migrated but empty backup directory remains at " + backupDir,
+                    ex);
+        }
+        logger.log(
+                Level.WARNING,
+                FILE_NAME
+                        + " legacy nested layout migrated: inner file moved to proper path "
+                        + file
+                        + " (empty backup directory removed: "
+                        + backupDir
+                        + ")");
+        return true;
     }
 
     /** 旧形式の平坦リストを day バケットへ移行する（読み込み時・コンストラクタ内のみ）。 */
