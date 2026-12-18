@@ -124,24 +124,15 @@ public final class FirstActionToastOverlay {
 
         int tx = ix + 6;
         int maxW = Math.max(24, iw - 10);
-        // 0.8 scale (like MarketNewsToastOverlay) so 3 wrapped lines fit the 38px toast.
-        float scale = 0.8f;
-        List<String> lines = wrap(font, toast.text(), Math.round(maxW / scale));
-        int ty = iy + 3;
-        int linePitch = Math.max(6, Math.round((font.lineHeight + 1) * scale));
+        // Render at scale 1.0 for readability (scaled strokes clip Japanese glyphs).
+        List<String> lines = wrap(font, toast.text(), maxW);
+        int ty = iy + 2;
+        int linePitch = Math.max(6, font.lineHeight);
         for (String line : lines) {
-            if (ty + linePitch > iy + ih - 1) {
+            if (ty + font.lineHeight > iy + ih) {
                 break;
             }
-            var pose = g.pose();
-            pose.pushMatrix();
-            try {
-                pose.translate(tx, ty);
-                pose.scale(scale, scale);
-                g.text(font, line, 0, 0, applyAlpha(McUiPalette.PARCHMENT_TEXT, alpha), false);
-            } finally {
-                pose.popMatrix();
-            }
+            g.text(font, line, tx, ty, applyAlpha(McUiPalette.PARCHMENT_TEXT, alpha), false);
             ty += linePitch;
         }
     }

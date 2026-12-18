@@ -7,7 +7,6 @@ import java.util.List;
 import java.util.Locale;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
-import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -24,8 +23,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 /** 6-tab interactive 54-slot chest GUI for the in-game earning guide ({@code /kasegi}). */
 public final class EarningGuideGui {
     public static final Component TITLE =
-            Component.text("サーバー総合ガイド（歩き方＆稼ぎ方）", NamedTextColor.GOLD)
-                    .decoration(TextDecoration.BOLD, true);
+            Component.text("サーバー総合ガイド（歩き方＆稼ぎ方）", NamedTextColor.DARK_GRAY);
     static final String ACTION_TAB_PREFIX = "tab:";
     static final String ACTION_CMD_PREFIX = "cmd:";
     static final String ACTION_MENU = "menu";
