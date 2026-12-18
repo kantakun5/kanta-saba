@@ -48,12 +48,14 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * B-245b Slice 2A §2.2 real-client OpenGL evidence scenario ({@code b245b-slice1-ui},
+ * B-245b Slice 2B real-client OpenGL evidence scenario ({@code b245b-slice1-ui},
  * solo {@code fugubot1}): join in LIFE mode at the 50000 arena, mine 10+ floor stone
  * blocks with a diamond pickaxe via the client {@code gameMode} destroy packets, open
  * {@code /life}, switch to the guild-quest tab, click the claimable quest's 受取 button
- * with the mouse, and verify the ACTION_RESULT CONFIRMED/OK plus the claimed quest
- * state. Screenshots: quests completed (before claim) and quests claimed (after claim).
+ * with the mouse, and verify the ACTION_RESULT CONFIRMED/OK plus — without reopening
+ * {@code /life} — that the server's immediately pushed STATE_PAGE reflects the
+ * CLAIMED(3)/受取済み state and income. Screenshots: quests completed (before claim)
+ * and quests claimed (after claim).
  */
 public final class LifeSlice1UiBotScenario {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-client-bot");
@@ -78,6 +80,7 @@ public final class LifeSlice1UiBotScenario {
                     new BlockPos(50002, 149, 49999));
     private static final int MINE_TICKS_PER_ATTEMPT = 120;
     private static final int MINE_MAX_ATTEMPTS_PER_BLOCK = 3;
+    private static final int CLAIM_VERIFY_TIMEOUT_TICKS = 400;
 
     private enum Phase {
         JOIN_AND_PREPARE,
@@ -91,9 +94,6 @@ public final class LifeSlice1UiBotScenario {
         CLAIM_CLICK,
         CLAIM_WAIT_RESULT,
         CLAIM_VERIFY,
-        CLAIM_REOPEN_SEND,
-        CLAIM_REOPEN_WAIT,
-        CLAIM_REOPEN_TAB_WAIT,
         CLAIM_SHOT,
         CLEANUP,
         FINISH,
@@ -145,9 +145,8 @@ public final class LifeSlice1UiBotScenario {
     private int claimClickAttempts;
     private boolean claimBeforesSaved;
     private LifeWireCodec.ActionResult claimResult;
-    // CLAIM_VERIFY reopen path: the server does not push a state page after the payout
-    // transitions the quest CLAIMING(2) -> CLAIMED(3), so reopen /life to fetch it.
-    private int claimReopenCount;
+    // CLAIM_VERIFY: the server pushes a STATE_PAGE immediately when the LIFE_QUEST
+    // payout is CONFIRMED, so verify the CLAIMED(3) reflection without reopening /life.
     private int claimVerifyTicks;
 
     private static boolean mouseReflectionInit;
@@ -239,9 +238,6 @@ public final class LifeSlice1UiBotScenario {
             case CLAIM_CLICK -> tickClaimClick(client);
             case CLAIM_WAIT_RESULT -> tickClaimWaitResult(client, now);
             case CLAIM_VERIFY -> tickClaimVerify(client, now);
-            case CLAIM_REOPEN_SEND -> tickClaimReopenSend(client);
-            case CLAIM_REOPEN_WAIT -> tickClaimReopenWait(client, now);
-            case CLAIM_REOPEN_TAB_WAIT -> tickClaimReopenTabWait(client, now);
             case CLAIM_SHOT -> tickClaimShot(client, now);
             case CLEANUP -> tickCleanup(client);
             case FINISH -> tickFinish(client, now);
@@ -567,7 +563,6 @@ public final class LifeSlice1UiBotScenario {
         claimBeforesSaved = false;
         claimClickAttempts = 0;
         claimResult = null;
-        claimReopenCount = 0;
         claimVerifyTicks = 0;
         subTicks = 0;
         tickWait = 6;
@@ -714,10 +709,9 @@ public final class LifeSlice1UiBotScenario {
         boolean grossReflected =
                 model.economy().dailyGrossMinor() >= claimBeforeGrossMinor + claimBeforeRewardMinor;
         boolean netUp = model.economy().netMinor() > claimBeforeNetMinor;
-        // The server transitions CLAIMING(2) -> CLAIMED(3) only after the LIFE_QUEST payout
-        // is CONFIRMED (up to a 5s dispatch cycle), so require status==3 before shooting.
-        // No state page is pushed for that transition, so the held model can stay at
-        // CLAIMING(2) indefinitely: reopen /life (max 2x) to fetch the latest page.
+        // Slice 2B: on LIFE_QUEST payout CONFIRMED the server immediately pushes a
+        // STATE_PAGE transitioning CLAIMING(2) -> CLAIMED(3), so require status==3
+        // (and the income reflection) in the held model without reopening /life.
         boolean claimed =
                 quest.isPresent()
                         && quest.get().status() == LifeScreenModel.QuestStatus.CLAIMED.wire();
@@ -728,84 +722,18 @@ public final class LifeSlice1UiBotScenario {
             return;
         }
         claimVerifyTicks++;
-        subTicks++;
-        if (claimVerifyTicks > 650) {
+        if (claimVerifyTicks > CLAIM_VERIFY_TIMEOUT_TICKS) {
             throw new IllegalStateException(
-                    "Claim result/economy/CLAIMED status not reflected in model within 650 ticks"
-                            + " (incl. reopens): " + claimVerifyDetail(model, quest));
+                    "Claim result/economy/CLAIMED status not reflected via immediate STATE_PAGE push within "
+                            + CLAIM_VERIFY_TIMEOUT_TICKS + " ticks (no /life reopen): "
+                            + claimVerifyDetail(model, quest));
         }
-        if (subTicks >= 40 && claimReopenCount < 2) {
-            claimReopenCount++;
-            LOG.info(
-                    "b245b-slice1-ui claim still unreflected after {} ticks (status={}, reopen #{}/2),"
-                            + " reopening /life: {}",
-                    subTicks,
-                    quest.map(LifeScreenModel.QuestRowView::status).orElse(-1),
-                    claimReopenCount,
-                    claimVerifyDetail(model, quest));
-            subTicks = 0;
-            tickWait = 4;
-            phase = Phase.CLAIM_REOPEN_SEND;
-        }
-    }
-
-    private void tickClaimReopenSend(Minecraft client) {
-        closeCurrentScreen(client);
-        sendCommand(client, "life");
-        subTicks = 0;
-        tickWait = 8;
-        phase = Phase.CLAIM_REOPEN_WAIT;
-    }
-
-    private void tickClaimReopenWait(Minecraft client, long now) {
-        if (client.gui.screen() instanceof FuguLifeScreen
-                && LifeClientState.get().screenModel().roster().size() >= 1) {
-            subTicks = 0;
-            tickWait = 4;
-            phase = Phase.CLAIM_REOPEN_TAB_WAIT;
-            return;
-        }
-        claimVerifyTicks++;
-        subTicks++;
-        if (subTicks % 40 == 0) {
-            sendCommand(client, "life");
-        }
-        if (subTicks > 300 || claimVerifyTicks > 650) {
-            LifeScreenModel model = LifeClientState.get().screenModel();
-            throw new IllegalStateException(
-                    "FuguLifeScreen did not reopen via /life during claim verify (screen="
-                            + screenName(client) + "): "
-                            + claimVerifyDetail(model, model.questBySlot(claimSlot)));
-        }
-    }
-
-    private void tickClaimReopenTabWait(Minecraft client, long now) {
-        FuguLifeScreen screen = requireLifeScreen(client, "CLAIM_REOPEN_TAB_WAIT");
-        if (screen.activeTabIndex() != QUEST_TAB_INDEX) {
-            if (subTicks % 10 == 0) {
-                clickTabWidget(screen, QUEST_TAB_INDEX);
-            }
-            claimVerifyTicks++;
-            subTicks++;
-            if (subTicks > 200 || claimVerifyTicks > 650) {
-                LifeScreenModel model = LifeClientState.get().screenModel();
-                throw new IllegalStateException(
-                        "Guild quest tab did not activate during claim reopen (activeTab="
-                                + screen.activeTabIndex() + "): "
-                                + claimVerifyDetail(model, model.questBySlot(claimSlot)));
-            }
-            return;
-        }
-        parkCursorTopLeft(client);
-        subTicks = 0;
-        tickWait = 6;
-        phase = Phase.CLAIM_VERIFY;
     }
 
     private String claimVerifyDetail(
             LifeScreenModel model, Optional<LifeScreenModel.QuestRowView> quest) {
         return "slot=" + claimSlot
-                + " reopenCount=" + claimReopenCount
+                + " statePush=immediate"
                 + " verifyTicks=" + claimVerifyTicks
                 + " quest=" + quest.map(q -> q.statusLabel() + ":claimable=" + q.claimable()).orElse("absent")
                 + " status=" + quest.map(LifeScreenModel.QuestRowView::status).orElse(-1)
@@ -850,7 +778,7 @@ public final class LifeSlice1UiBotScenario {
                         + " netAfter=" + model.economy().netMinor()
                         + " lastAction='" + LifeClientState.get().lastActionMessage() + "'"
                         + " clickAttempts=" + claimClickAttempts + " mined=" + mineSuccessCount
-                        + " reopenCount=" + claimReopenCount,
+                        + " statePush=immediate",
                 now);
         subTicks = 0;
         tickWait = 8;
