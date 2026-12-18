@@ -811,6 +811,86 @@ function Get-B239LevelName {
   return "world"
 }
 
+function Invoke-B239CoreDbTraderReset {
+  param([string]$DbPath239, [string]$Uuid1, [string]$Uuid2)
+  # Deletes fugubot1/2 rows from trader_player_unlock in FuguCore DB (Paper stopped).
+  # Leftover unlock rows from previous runs made the server auto-complete step-trader in
+  # fresh mode. Python helper follows the b248-verify-session.ps1 pattern (temp .py file,
+  # sqlite3 stdlib, JSON last-line output). UUIDs are passed as argv and bound as SQL
+  # parameters (never interpolated). Any failure warns and returns an info string so the
+  # caller continues; the DB backup taken beforehand is the recovery path.
+  $info239 = "skipped"
+  if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
+    Write-Host "WARN B239 Core DB trader reset skipped: python not found (trader_player_unlock rows kept)"
+    return "python-unavailable"
+  }
+  $pyPath239 = Join-Path $env:TEMP ("fugu-b239-trader-reset-" + $PID + ".py")
+  $pyCode239 = @'
+import json
+import sqlite3
+import sys
+
+def emit(obj):
+    print(json.dumps(obj, ensure_ascii=True))
+
+def main():
+    db, u1, u2 = sys.argv[1], sys.argv[2], sys.argv[3]
+    con = sqlite3.connect(db, timeout=10)
+    try:
+        con.execute("PRAGMA busy_timeout=5000")
+        try:
+            con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        except Exception:
+            pass
+        tables = set(r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'"))
+        if "trader_player_unlock" not in tables:
+            emit({"ok": True, "deleted": 0, "remaining": 0, "note": "table-absent"})
+            return
+        con.execute("BEGIN IMMEDIATE")
+        cur = con.execute("DELETE FROM trader_player_unlock WHERE player_id IN (?, ?)", (u1, u2))
+        deleted = int(cur.rowcount)
+        con.execute("COMMIT")
+        try:
+            con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        except Exception:
+            pass
+        remaining = int(con.execute("SELECT COUNT(*) FROM trader_player_unlock WHERE player_id IN (?, ?)", (u1, u2)).fetchone()[0])
+        emit({"ok": True, "deleted": deleted, "remaining": remaining})
+    finally:
+        con.close()
+
+main()
+'@
+  try {
+    Write-Utf8 $pyPath239 $pyCode239
+    $prevEap239 = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    $raw239 = & python $pyPath239 $DbPath239 $Uuid1 $Uuid2 2>&1
+    $code239 = $LASTEXITCODE
+    $ErrorActionPreference = $prevEap239
+    $text239 = (@($raw239) | ForEach-Object { "$_" }) -join "`n"
+    if ($code239 -ne 0) {
+      Write-Host "WARN B239 Core DB trader reset python failed (exit=$code239): $text239"
+      $info239 = "python-failed-exit$code239"
+    } else {
+      $lines239 = @($text239 -split "`n" | Where-Object { $_.Trim().StartsWith("{") })
+      if ($lines239.Count -eq 0) {
+        Write-Host "WARN B239 Core DB trader reset: no JSON output: $text239"
+        $info239 = "python-no-json"
+      } else {
+        $obj239 = $lines239[$lines239.Count - 1] | ConvertFrom-Json
+        Write-Host "B239 FRESH Core DB trader_player_unlock deleted=$($obj239.deleted) remaining=$($obj239.remaining)"
+        $info239 = "deleted=$($obj239.deleted) remaining=$($obj239.remaining)"
+      }
+    }
+  } catch {
+    Write-Host "WARN B239 Core DB trader reset failed (continuing): $($_.Exception.Message)"
+    $info239 = "python-error"
+  }
+  if (Test-Path -LiteralPath $pyPath239) { Remove-Item -LiteralPath $pyPath239 -Force -ErrorAction SilentlyContinue }
+  return $info239
+}
+
 function Invoke-B239FreshReset {
   # B-239 fresh mode (scenario b239-onboarding-and-quick-action only): back up the
   # onboarding state + fugubot1/2 player data of the verify slot, then remove it so the
@@ -847,6 +927,10 @@ function Invoke-B239FreshReset {
     $targets239 += (Join-Path $script:TargetFull ("$levelName239\players\data\$bu239.dat_old"))
     $targets239 += (Join-Path $script:TargetFull ("$levelName239\stats\$bu239.json"))
     $targets239 += (Join-Path $script:TargetFull ("$levelName239\advancements\$bu239.json"))
+    # 26.2 new layout: leftover advancements/stats under players\ also trigger the
+    # AchievementRewardListener bulk sync (ticket flood on /fugu claim). Remove both.
+    $targets239 += (Join-Path $script:TargetFull ("$levelName239\players\stats\$bu239.json"))
+    $targets239 += (Join-Path $script:TargetFull ("$levelName239\players\advancements\$bu239.json"))
   }
   $items239 = @()
   $restoreLines239 = @(
@@ -887,6 +971,22 @@ function Invoke-B239FreshReset {
     $restoreLines239 += "Copy-Item -LiteralPath `"$ucBak239`" -Destination `"$usercachePath239`" -Force"
     $usercacheInfo239 = "backed-up"
   }
+  # Core DB backup: leftover trader_player_unlock rows would auto-complete step-trader in
+  # fresh mode. The DB file itself is kept (rows are deleted in place below via Python);
+  # this byte backup is the recovery path and is recorded in manifest/RESTORE.txt.
+  $coreDbPath239 = Join-Path $script:TargetFull "plugins\FuguCore\fugu-core.db"
+  $coreDbInfo239 = "absent"
+  if (Test-Path -LiteralPath $coreDbPath239) {
+    Assert-NotProduction $coreDbPath239
+    $coreBak239 = Join-Path $script:B239BackupDir "b239-fresh-fugu-core.db.bak"
+    Copy-Item -LiteralPath $coreDbPath239 -Destination $coreBak239 -Force
+    $coreSha239 = Get-Sha256 $coreDbPath239
+    if ((Get-Sha256 $coreBak239) -ne $coreSha239) { throw "B239 fresh Core DB backup hash mismatch" }
+    $items239 += [pscustomobject]@{ target = $coreDbPath239; backup = $coreBak239; sha256 = $coreSha239; existed = $true }
+    $restoreLines239 += "Copy-Item -LiteralPath `"$coreBak239`" -Destination `"$coreDbPath239`" -Force"
+    $coreDbInfo239 = "backed-up"
+    Write-Host "B239 FRESH backed up Core DB $coreDbPath239"
+  }
   # Early manifest/RESTORE.txt (immediately after backups complete, before removals):
   # a failure anywhere below still leaves a complete manual recovery path.
   $writeManifest239 = {
@@ -901,6 +1001,7 @@ function Invoke-B239FreshReset {
       createdAt = (Get-Date).ToUniversalTime().ToString("o")
       backupDir = $script:B239BackupDir
       usercache = $usercacheInfo239
+      coreDb = $coreDbInfo239
       files = @($items239)
       restoreHint = "See RESTORE.txt in backupDir; copy backups back over targets (Paper stopped), delete targets recorded existed=false."
     }
@@ -933,6 +1034,11 @@ function Invoke-B239FreshReset {
       Write-Host "WARN B239 usercache rewrite skipped: $($_.Exception.Message) (byte backup kept; restore with RESTORE.txt)"
       $usercacheInfo239 = "backed-up-rewrite-skipped"
     }
+  }
+  # Delete leftover trader unlock rows (Paper still stopped; DB backup above is the
+  # recovery path). Failures warn and continue.
+  if ($coreDbInfo239 -eq "backed-up") {
+    $coreDbInfo239 = "backed-up; " + (Invoke-B239CoreDbTraderReset -DbPath239 $coreDbPath239 -Uuid1 (Get-B239OfflineUuid "fugubot1") -Uuid2 (Get-B239OfflineUuid "fugubot2"))
   }
   $restoreLines239 += "# To return to the exact pre-fresh state, run the Copy-Item lines above, then delete files marked absent."
   & $writeManifest239 "fresh-applied"

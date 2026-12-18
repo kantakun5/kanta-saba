@@ -167,6 +167,7 @@ $script:B239FreshOk = $true
 $script:B239FreshInfo = ""
 $script:B239BackupDir = ""
 $script:B239UsercacheInfo = "absent"
+$script:B239CoreDbInfo = "absent"
 $script:B239LevelName = "world"
 $script:IsOpBefore = $null
 $script:IsOpAfter = $null
@@ -261,11 +262,92 @@ function Write-B239FreshManifest([string]$Phase239) {
     createdAt = (Get-Date).ToUniversalTime().ToString("o")
     backupDir = $script:B239BackupDir
     usercache = $script:B239UsercacheInfo
+    coreDb = $script:B239CoreDbInfo
     files = @($files239)
     restoreHint = "See RESTORE.txt in backupDir (Paper stopped); normal/marker automatic restore also covers these files."
   }
   Write-Utf8 (Join-Path $script:B239BackupDir "manifest.json") (($manifest239 | ConvertTo-Json -Depth 6) + "`n")
   Write-Utf8 (Join-Path $script:B239BackupDir "RESTORE.txt") (($restoreLines239 -join "`n") + "`n")
+}
+
+function Invoke-B239CoreDbTraderReset {
+  param([string]$DbPath239, [string]$Uuid1, [string]$Uuid2)
+  # Deletes fugubot1/2 rows from trader_player_unlock in FuguCore DB (Paper stopped).
+  # Leftover unlock rows from previous runs made the server auto-complete step-trader in
+  # fresh mode. Python helper follows the b248-verify-session.ps1 pattern (temp .py file,
+  # sqlite3 stdlib, JSON last-line output). UUIDs are passed as argv and bound as SQL
+  # parameters (never interpolated). Any failure warns and returns an info string so the
+  # caller continues; the DB backup taken beforehand is the recovery path.
+  $info239 = "skipped"
+  if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
+    Write-Host "WARN B239 Core DB trader reset skipped: python not found (trader_player_unlock rows kept)"
+    return "python-unavailable"
+  }
+  $pyPath239 = Join-Path $env:TEMP ("fugu-b239-trader-reset-" + $PID + ".py")
+  $pyCode239 = @'
+import json
+import sqlite3
+import sys
+
+def emit(obj):
+    print(json.dumps(obj, ensure_ascii=True))
+
+def main():
+    db, u1, u2 = sys.argv[1], sys.argv[2], sys.argv[3]
+    con = sqlite3.connect(db, timeout=10)
+    try:
+        con.execute("PRAGMA busy_timeout=5000")
+        try:
+            con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        except Exception:
+            pass
+        tables = set(r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'"))
+        if "trader_player_unlock" not in tables:
+            emit({"ok": True, "deleted": 0, "remaining": 0, "note": "table-absent"})
+            return
+        con.execute("BEGIN IMMEDIATE")
+        cur = con.execute("DELETE FROM trader_player_unlock WHERE player_id IN (?, ?)", (u1, u2))
+        deleted = int(cur.rowcount)
+        con.execute("COMMIT")
+        try:
+            con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        except Exception:
+            pass
+        remaining = int(con.execute("SELECT COUNT(*) FROM trader_player_unlock WHERE player_id IN (?, ?)", (u1, u2)).fetchone()[0])
+        emit({"ok": True, "deleted": deleted, "remaining": remaining})
+    finally:
+        con.close()
+
+main()
+'@
+  try {
+    Write-Utf8 $pyPath239 $pyCode239
+    $prevEap239 = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    $raw239 = & python $pyPath239 $DbPath239 $Uuid1 $Uuid2 2>&1
+    $code239 = $LASTEXITCODE
+    $ErrorActionPreference = $prevEap239
+    $text239 = (@($raw239) | ForEach-Object { "$_" }) -join "`n"
+    if ($code239 -ne 0) {
+      Write-Host "WARN B239 Core DB trader reset python failed (exit=$code239): $text239"
+      $info239 = "python-failed-exit$code239"
+    } else {
+      $lines239 = @($text239 -split "`n" | Where-Object { $_.Trim().StartsWith("{") })
+      if ($lines239.Count -eq 0) {
+        Write-Host "WARN B239 Core DB trader reset: no JSON output: $text239"
+        $info239 = "python-no-json"
+      } else {
+        $obj239 = $lines239[$lines239.Count - 1] | ConvertFrom-Json
+        Write-Host "B239 FRESH Core DB trader_player_unlock deleted=$($obj239.deleted) remaining=$($obj239.remaining)"
+        $info239 = "deleted=$($obj239.deleted) remaining=$($obj239.remaining)"
+      }
+    }
+  } catch {
+    Write-Host "WARN B239 Core DB trader reset failed (continuing): $($_.Exception.Message)"
+    $info239 = "python-error"
+  }
+  if (Test-Path -LiteralPath $pyPath239) { Remove-Item -LiteralPath $pyPath239 -Force -ErrorAction SilentlyContinue }
+  return $info239
 }
 
 function Read-Utf8Shared([string]$Path) {
@@ -1970,6 +2052,10 @@ try {
       $freshTargets += (Join-Path $script:TargetFull ("$levelName239\players\data\$bu.dat_old"))
       $freshTargets += (Join-Path $script:TargetFull ("$levelName239\stats\$bu.json"))
       $freshTargets += (Join-Path $script:TargetFull ("$levelName239\advancements\$bu.json"))
+      # 26.2 new layout: leftover advancements/stats under players\ also trigger the
+      # AchievementRewardListener bulk sync (ticket flood on /fugu claim). Remove both.
+      $freshTargets += (Join-Path $script:TargetFull ("$levelName239\players\stats\$bu.json"))
+      $freshTargets += (Join-Path $script:TargetFull ("$levelName239\players\advancements\$bu.json"))
     }
     # Phase 1: copy backups only (no removals yet).
     $freshIdx = 0
@@ -1998,6 +2084,22 @@ try {
       $script:B239RestoreItems += [pscustomobject]@{ Target = $usercachePath; Backup = $ucBak; Sha = $ucSha; Existed = $true }
       $script:B239UsercacheInfo = "backed-up"
     }
+    # Core DB backup: leftover trader_player_unlock rows would auto-complete step-trader
+    # in fresh mode. The DB file itself is kept during the run (rows deleted in place
+    # below via Python); this backup item is restored byte-for-byte by Invoke-Cleanup /
+    # Restore-FromMarker like the other fresh items.
+    $coreDbPath239 = Join-Path $script:TargetFull "plugins\FuguCore\fugu-core.db"
+    $script:B239CoreDbInfo = "absent"
+    if (Test-Path -LiteralPath $coreDbPath239) {
+      Assert-NotProduction $coreDbPath239
+      $coreBak239 = Join-Path $script:B239BackupDir "b239-fresh-fugu-core.db.bak"
+      Copy-Item -LiteralPath $coreDbPath239 -Destination $coreBak239 -Force
+      $coreSha239 = Get-Sha256 $coreDbPath239
+      if ((Get-Sha256 $coreBak239) -ne $coreSha239) { throw "B239 fresh Core DB backup hash mismatch" }
+      $script:B239RestoreItems += [pscustomobject]@{ Target = $coreDbPath239; Backup = $coreBak239; Sha = $coreSha239; Existed = $true }
+      $script:B239CoreDbInfo = "backed-up"
+      Write-Host "B239 FRESH backed up Core DB $coreDbPath239"
+    }
     # Early manifest/RESTORE.txt + marker registration: from here on, even a hard kill
     # leaves both a manual recovery path (RESTORE.txt) and an automatic one
     # (Restore-FromMarker reads b239Backups on the next run).
@@ -2005,6 +2107,9 @@ try {
     try { Write-LiveMarker } catch { Write-Host "WARN B239 early Write-LiveMarker failed: $($_.Exception.Message) (manifest/RESTORE.txt already written)" }
     # Phase 2: removals (fresh state), then usercache entry drop.
     foreach ($item239 in @($script:B239RestoreItems)) {
+      # Core DB is never deleted (only its trader rows are removed below); its backup
+      # item exists solely for byte-for-byte restore at cleanup/marker-restore time.
+      if ($item239.Target -eq $coreDbPath239) { continue }
       if ($item239.Existed -and (Test-Path -LiteralPath $item239.Target)) {
         Remove-Item -LiteralPath $item239.Target -Force
         Write-Host "B239 FRESH removed $($item239.Target)"
@@ -2029,6 +2134,11 @@ try {
         Write-Host "WARN B239 usercache rewrite skipped: $($_.Exception.Message) (byte backup kept for restore)"
         $script:B239UsercacheInfo = "backed-up-rewrite-skipped"
       }
+    }
+    # Delete leftover trader unlock rows (Paper still stopped; DB backup above is the
+    # recovery path and is restored at cleanup). Failures warn and continue.
+    if ($script:B239CoreDbInfo -eq "backed-up") {
+      $script:B239CoreDbInfo = "backed-up; " + (Invoke-B239CoreDbTraderReset -DbPath239 $coreDbPath239 -Uuid1 (Get-B239OfflineUuid "fugubot1") -Uuid2 (Get-B239OfflineUuid "fugubot2"))
     }
     Write-B239FreshManifest "fresh-applied"
     try { Write-LiveMarker } catch { Write-Host "WARN B239 Write-LiveMarker failed: $($_.Exception.Message)" }

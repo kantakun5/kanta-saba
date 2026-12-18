@@ -559,19 +559,17 @@ export async function run(ctx) {
     const before = countItem(bot1, "oak_planks");
     const table = bot1.blockAt(vec(bot1, BLOCK_X, BLOCK_Y, BLOCK_Z));
     if (!table) throw new Error("crafting table not visible to bot1");
-    const recipes = bot1.recipesFor("oak_planks", null, 1, table);
-    if (!recipes || recipes.length === 0) throw new Error("no oak_planks recipe for bot1");
-    await bot1.craft(recipes[0], 1, table);
-    await ctx.sleep(500);
-    const after = countItem(bot1, "oak_planks");
-    ctx.note(`craft trigger: planks ${before}->${after}`);
-    if (bot1.currentWindow) {
-      try {
-        await bot1.closeWindow(bot1.currentWindow);
-      } catch {}
-    }
-    if (after <= before) {
-      // Via bot.craft no-op fallback: manual workbench clicks (b248 pattern).
+    // Manual workbench fallback (b248 pattern): activateBlock -> windowOpen -> oak_log
+    // click -> crafting grid slot 1 -> result slot 0 shift-click. Used whenever the
+    // recipe book is unavailable (26.2/Via bots frequently get 0 recipes), bot.craft
+    // throws, or bot.craft completes without producing planks.
+    async function manualCraftFallback() {
+      if (bot1.currentWindow) {
+        try {
+          await bot1.closeWindow(bot1.currentWindow);
+        } catch {}
+        await ctx.sleep(300);
+      }
       await lookAtPoint(bot1, BLOCK_X + 0.5, BLOCK_Y + 0.5, BLOCK_Z + 0.5);
       const winP = new Promise((resolve) => {
         const timer = setTimeout(() => resolve(null), 4_000);
@@ -596,6 +594,41 @@ export async function run(ctx) {
           await bot1.closeWindow(bot1.currentWindow);
         } catch {}
       }
+      await ctx.sleep(300);
+      const afterFallback = countItem(bot1, "oak_planks");
+      ctx.note(`craft fallback: planks ${before}->${afterFallback}`);
+      if (afterFallback <= before) {
+        throw new Error(
+          `craft trigger failed: oak_planks did not increase via manual workbench fallback (before=${before}, after=${afterFallback})`
+        );
+      }
+    }
+
+    let recipes = null;
+    try {
+      recipes = bot1.recipesFor("oak_planks", null, 1, table);
+    } catch (err) {
+      ctx.note(`recipesFor failed (${String((err && err.message) || err)}); using manual workbench fallback`);
+      recipes = null;
+    }
+    if (!recipes || recipes.length === 0) {
+      ctx.note("no oak_planks recipe from recipe book (26.2/Via); using manual workbench fallback");
+      await manualCraftFallback();
+      return;
+    }
+    try {
+      await bot1.craft(recipes[0], 1, table);
+    } catch (err) {
+      ctx.note(`bot.craft failed (${String((err && err.message) || err)}); using manual workbench fallback`);
+      await manualCraftFallback();
+      return;
+    }
+    await ctx.sleep(500);
+    const after = countItem(bot1, "oak_planks");
+    ctx.note(`craft trigger: planks ${before}->${after}`);
+    if (after <= before) {
+      ctx.note("bot.craft produced no planks; using manual workbench fallback");
+      await manualCraftFallback();
     }
   }
 
