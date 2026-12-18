@@ -145,6 +145,9 @@ public final class NavigationWaveDBotScenario {
     private boolean partyCreateSent;
     private boolean partyCreateChatSeen;
     private int partyCreateWaitTicks;
+    private boolean partyDisbandSent;
+    private int partyDisbandWaitTicks;
+    private int quickAimTicks;
 
     private static boolean mouseReflectionInit;
     private static Method mouseOnMoveMethod;
@@ -772,23 +775,40 @@ public final class NavigationWaveDBotScenario {
             return;
         }
         // The host must lead a party or the server-side /party invite fails and the
-        // quick-action RESULT comes back BLOCKED(3). Send /party create exactly once,
-        // then wait up to 20 ticks for the creation chat (proceed either way after that).
+        // quick-action RESULT comes back BLOCKED(3). A party persisted in map.db from a
+        // previous run makes /party create fail ("already in a party"), so: disband once
+        // (response ignored), wait a few ticks, create once, then wait up to 40 ticks for
+        // the creation chat; not seeing it within 40 ticks is a hard FAIL.
+        if (!partyDisbandSent) {
+            sendCommand(client, "party disband");
+            partyDisbandSent = true;
+            partyDisbandWaitTicks = 0;
+            return;
+        }
+        if (partyDisbandWaitTicks < 5) {
+            partyDisbandWaitTicks++;
+            return;
+        }
         if (!partyCreateSent) {
             sendCommand(client, "party create");
             partyCreateSent = true;
             partyCreateWaitTicks = 0;
             recordPass(
                     "party_create_sent",
-                    "cmd=/party create (once, before QUICK_TRY so /party invite can succeed)",
+                    "cmd=/party disband -> /party create (once each, before QUICK_TRY so /party invite can succeed)",
                     now);
             return;
         }
-        if (hasChatLineContaining(client, "パーティを作成しました")) {
+        if (hasChatLineContaining(client, "探索パーティ(最大8人)を作成しました")) {
             partyCreateChatSeen = true;
         }
         partyCreateWaitTicks++;
-        if (!partyCreateChatSeen && partyCreateWaitTicks < 20) {
+        if (!partyCreateChatSeen) {
+            if (partyCreateWaitTicks >= 40) {
+                throw new IllegalStateException(
+                        "/party create completion chat not seen within 40 ticks after disband+create "
+                                + "(expected '探索パーティ(最大8人)を作成しました'); host may still be in a persisted party");
+            }
             return;
         }
         recordPass(
@@ -860,6 +880,7 @@ public final class NavigationWaveDBotScenario {
                     "screen=" + screen + " attempts=" + quickAttempts + " shift+right-click on peer",
                     now);
             subTicks = 0;
+            quickAimTicks = 0;
             tickWait = 10;
             phase = Phase.QUICK_CLICK_INVITE;
             return;
@@ -879,9 +900,29 @@ public final class NavigationWaveDBotScenario {
         if (active == null) {
             throw new IllegalStateException("Quick action menu closed before invite click (no RESULT observation possible)");
         }
+        // Re-send aim at the peer every tick and wait 5 ticks before clicking, so the
+        // server-side ACTION re-validation sees a current view direction (viewDot) —
+        // aim sync from OPEN time can go stale while the menu is open (BLOCKED(3)).
+        LocalPlayer player = client.player;
+        Player peer = player == null ? null : findPeerPlayer(client);
+        if (player == null || peer == null) {
+            quickAimTicks++;
+            if (quickAimTicks > 200) {
+                throw new IllegalStateException(
+                        "Peer/player not available to aim at before invite click after 200 ticks (player="
+                                + (player != null) + " peer=" + (peer != null) + ")");
+            }
+            return;
+        }
+        aimAtPlayer(player, peer);
+        quickAimTicks++;
+        if (quickAimTicks < 5) {
+            return;
+        }
         if (active instanceof PlayerQuickActionScreen qaScreen) {
             quickSessionId = qaScreen.sessionId();
         }
+        aimAtPlayer(player, peer);
         quickClickMethod = "";
         if (clickButtonContaining(client, active, "招待")) {
             quickClickMethod = "button:招待";
