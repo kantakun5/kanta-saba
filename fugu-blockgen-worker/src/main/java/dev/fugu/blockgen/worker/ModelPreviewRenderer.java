@@ -8,9 +8,12 @@ import java.util.Map;
 /**
  * Deterministic software 3D preview renderer for {@link CustomModelAst}:
  * 384x384 RGBA with 2x2 supersampling, perspective 3/4 view, auto-fit framing,
- * a Z-buffer, double-sided triangle rasterization, flat Lambert shading with a
- * metallic/roughness specular term, planar-projected material tiles, and a soft
- * ground shadow ellipse. No AWT, randomness, time or locale sources are used.
+ * a Z-buffer, double-sided triangle rasterization, key/fill/top flat shading
+ * (asymmetric key/fill weights plus a dedicated overhead light, diffuse clamped
+ * to 1.0 so shade never exceeds 0.94) with a capped broad metallic sheen
+ * specular term, planar-projected material tiles, and a soft ground shadow
+ * ellipse on an opaque neutral studio background.
+ * No AWT, randomness, time or locale sources are used.
  * Invalid ASTs fail closed as {@link CustomBlockErrorCode#MODEL_AST_INVALID};
  * oversized PNGs surface as {@link CustomBlockErrorCode#PNG_SIZE_LIMIT_EXCEEDED}.
  */
@@ -25,6 +28,9 @@ public final class ModelPreviewRenderer {
     // model +Y points gain smaller eye-z (nearer the camera at -Z).
     private static final double PITCH_RAD = Math.toRadians(-22.0);
     private static final double MARGIN_SSPX = 28.0;
+    // Opaque neutral studio background: top #D6DBDF -> bottom #AEB6BC.
+    static final int BG_TOP = 0xD6DBDF;
+    static final int BG_BOTTOM = 0xAEB6BC;
 
     /** Renders the model to 384x384 packed ARGB pixels (row-major). */
     public static int[] render(CustomModelAst ast) {
@@ -142,7 +148,8 @@ public final class ModelPreviewRenderer {
                 cx, cy, cz, cosYaw, sinYaw, cosPitch, sinPitch, camDist, scale, offsetX, offsetY);
 
         int ssW = SS_SIZE;
-        int[] buffer = new int[ssW * ssW]; // transparent by default
+        int[] buffer = new int[ssW * ssW];
+        fillStudioBackground(buffer, ssW);
         float[] zBuffer = new float[ssW * ssW];
         java.util.Arrays.fill(zBuffer, Float.POSITIVE_INFINITY);
 
@@ -170,6 +177,23 @@ public final class ModelPreviewRenderer {
         double z2 = py * sinPitch + z1 * cosPitch;
         double depth = z2 + camDist;
         return new double[] {x1 / depth, y2 / depth};
+    }
+
+    /** Vertical studio gradient (alpha 255), deterministic per row. */
+    private static void fillStudioBackground(int[] buffer, int size) {
+        int topR = (BG_TOP >>> 16) & 0xFF, topG = (BG_TOP >>> 8) & 0xFF, topB = BG_TOP & 0xFF;
+        int botR = (BG_BOTTOM >>> 16) & 0xFF, botG = (BG_BOTTOM >>> 8) & 0xFF, botB = BG_BOTTOM & 0xFF;
+        for (int y = 0; y < size; y++) {
+            double t = size <= 1 ? 0.0 : (double) y / (size - 1);
+            int r = (int) Math.round(topR + (botR - topR) * t);
+            int g = (int) Math.round(topG + (botG - topG) * t);
+            int b = (int) Math.round(topB + (botB - topB) * t);
+            int px = 0xFF000000 | (r << 16) | (g << 8) | b;
+            int row = y * size;
+            for (int x = 0; x < size; x++) {
+                buffer[row + x] = px;
+            }
+        }
     }
 
     private static void drawGroundShadow(
@@ -203,11 +227,19 @@ public final class ModelPreviewRenderer {
                 double dy = (y + 0.5 - centerY) / ry;
                 double distSq = dx * dx + dy * dy;
                 if (distSq <= 1.0) {
+                    // Alpha-blend a soft shadow onto the opaque background:
+                    // darken the existing pixel toward neutral grey (alpha stays 255).
                     double falloff = 1.0 - Math.sqrt(distSq);
-                    int alpha = (int) Math.round(96.0 * falloff);
-                    if (alpha > 0) {
-                        buffer[y * size + x] = (clampInt(alpha, 0, 255) << 24);
-                    }
+                    double strength = 0.42 * falloff;
+                    int idx = y * size + x;
+                    int bg = buffer[idx];
+                    int br = (bg >>> 16) & 0xFF;
+                    int bgG = (bg >>> 8) & 0xFF;
+                    int bb = bg & 0xFF;
+                    int r = clampInt((int) Math.round(br * (1.0 - strength)), 0, 255);
+                    int g = clampInt((int) Math.round(bgG * (1.0 - strength)), 0, 255);
+                    int b = clampInt((int) Math.round(bb * (1.0 - strength)), 0, 255);
+                    buffer[idx] = 0xFF000000 | (r << 16) | (g << 8) | b;
                 }
             }
         }
@@ -256,11 +288,6 @@ public final class ModelPreviewRenderer {
         // Camera-space normal, flipped to face the camera for lighting.
         double[] cn = projector.rotate(nx, ny, nz);
         double clen = Math.sqrt(cn[0] * cn[0] + cn[1] * cn[1] + cn[2] * cn[2]);
-        double lx = -0.45, ly = 0.75, lz = -0.62; // direction toward light (camera space)
-        double llen = Math.sqrt(lx * lx + ly * ly + lz * lz);
-        lx /= llen;
-        ly /= llen;
-        lz /= llen;
         double camNx = cn[0] / clen, camNy = cn[1] / clen, camNz = cn[2] / clen;
         // Camera sits at negative eye-z looking toward +z: facing normals have z < 0.
         if (camNz > 0) {
@@ -268,21 +295,56 @@ public final class ModelPreviewRenderer {
             camNy = -camNy;
             camNz = -camNz;
         }
-        double diffuse = Math.max(0.0, camNx * lx + camNy * ly + camNz * lz);
-        // Half-vector Blinn specular against a fixed view direction (0,0,-1).
-        double hx = lx, hy = ly, hz = lz - 1.0;
-        double hlen = Math.sqrt(hx * hx + hy * hy + hz * hz);
-        hx /= hlen;
-        hy /= hlen;
-        hz /= hlen;
-        double ndh = Math.max(0.0, camNx * hx + camNy * hy + camNz * hz);
+        // Three-point lighting (directions toward each light, camera space):
+        // key upper-left-front, fill right-front, top overhead slightly behind
+        // the model. The fill is deliberately much weaker than the key and the
+        // top light only catches upward faces, so the three visible box-face
+        // orientations (top / left-front / right-front) stay clearly separated
+        // in diffuse even before specular is added; the previous symmetric
+        // key/fill pair left the two side faces within ~0.1 luminance levels.
+        double[][] lights = {
+            {-0.50, 0.55, -0.65},
+            {0.90, 0.05, -0.40},
+            {0.05, 0.95, 0.20}};
+        double[] weights = {1.0, 0.32, 0.60};
         float rough = material.roughness() / 255.0f;
         float metal = material.metallic() / 255.0f;
-        double shininess = 6.0 + (1.0 - rough) * 42.0;
-        double spec = Math.pow(ndh, shininess) * (0.15 + 0.85 * (1.0 - rough)) * (0.30 + 0.70 * metal) * 1.4;
-        // Metals reflect diffusely far less than dielectrics.
-        double diffuseTerm = diffuse * (1.0 - 0.55 * metal);
-        double shade = 0.42 + 0.58 * diffuseTerm;
+        // Broad sheen lobe for metals (low exponent) whose half-vector alignment
+        // differs per face orientation, sharpening only for smooth dielectrics.
+        double shininess = 5.0 + (1.0 - rough) * 7.0 + (1.0 - metal) * (1.0 - rough) * 30.0;
+        // Specular strength grows as roughness falls and with metallic, but stays
+        // small for dielectrics so white/bright materials do not blow out.
+        double specFactor = (0.04 + 0.50 * (1.0 - rough)) * (0.18 + 0.82 * metal) * 1.35;
+        double diffuse = 0.0;
+        double specSum = 0.0;
+        for (int li = 0; li < lights.length; li++) {
+            double lx = lights[li][0], ly = lights[li][1], lz = lights[li][2];
+            double llen = Math.sqrt(lx * lx + ly * ly + lz * lz);
+            lx /= llen;
+            ly /= llen;
+            lz /= llen;
+            diffuse += weights[li] * Math.max(0.0, camNx * lx + camNy * ly + camNz * lz);
+            // Half-vector Blinn specular against a fixed view direction (0,0,-1).
+            double hx = lx, hy = ly, hz = lz - 1.0;
+            double hlen = Math.sqrt(hx * hx + hy * hy + hz * hz);
+            hx /= hlen;
+            hy /= hlen;
+            hz /= hlen;
+            double ndh = Math.max(0.0, camNx * hx + camNy * hy + camNz * hz);
+            specSum += weights[li] * Math.pow(ndh, shininess);
+        }
+        diffuse = Math.min(diffuse, 1.0);
+        // Cap total specular so a face aligned with a half-vector gets a readable
+        // sheen highlight, never a full white wash.
+        double spec = Math.min(specSum * specFactor, 0.16);
+        // Metals reflect diffusely less than dielectrics, but keep an ambient
+        // floor so dark-metal faces still separate from the light background.
+        // Shade is bounded by construction: diffuse <= 1.0 (clamped above) and
+        // the metal factor <= 1.0, so shade <= 0.40 + 0.54 = 0.94 — white faces
+        // stay below saturation and only the capped specular term can add a
+        // small highlight on bright materials.
+        double diffuseTerm = diffuse * (1.0 - 0.35 * metal);
+        double shade = 0.40 + 0.54 * diffuseTerm;
 
         long drawn = 0;
         int[][] tris = n == 3 ? new int[][] {{0, 1, 2}} : new int[][] {{0, 1, 2}, {0, 2, 3}};
@@ -353,9 +415,12 @@ public final class ModelPreviewRenderer {
                 int baseR = (texel >>> 16) & 0xFF;
                 int baseG = (texel >>> 8) & 0xFF;
                 int baseB = texel & 0xFF;
-                double specR = baseR + (255 - baseR) * (1.0 - metal);
-                double specG = baseG + (255 - baseG) * (1.0 - metal);
-                double specB = baseB + (255 - baseB) * (1.0 - metal);
+                // Specular tint mixes toward white (more for metals) so a dark
+                // metal still shows a readable highlight instead of staying black.
+                double whiteMix = 0.35 + 0.45 * metal;
+                double specR = baseR * (1.0 - whiteMix) + 255.0 * whiteMix;
+                double specG = baseG * (1.0 - whiteMix) + 255.0 * whiteMix;
+                double specB = baseB * (1.0 - whiteMix) + 255.0 * whiteMix;
                 int r = clampInt((int) Math.round(baseR * shade + specR * spec), 0, 255);
                 int g = clampInt((int) Math.round(baseG * shade + specG * spec), 0, 255);
                 int b = clampInt((int) Math.round(baseB * shade + specB * spec), 0, 255);

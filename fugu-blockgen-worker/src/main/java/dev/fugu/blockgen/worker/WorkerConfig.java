@@ -24,7 +24,7 @@ public record WorkerConfig(
     public static final String DEFAULT_BIND_HOST = "127.0.0.1";
     public static final int DEFAULT_PORT = 8789;
     public static final String DEFAULT_AI_BASE_URL = "http://127.0.0.1:28895/v1";
-    public static final String DEFAULT_AI_MODEL = "gemini-4-hydrogen-high";
+    public static final String DEFAULT_AI_MODEL = "gemini-helium-medium";
 
     public WorkerConfig {
         validateBindHost(bindHost);

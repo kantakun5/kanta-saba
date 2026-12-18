@@ -65,93 +65,68 @@ public final class AgLocalChatClient implements BlockAstGenerator {
 
     @Override
     public CustomModelAst generate(BlockGenDtos.GenerateRequest request) {
-        String user = """
-                Create a Minecraft custom block model as ONE CustomModelAst JSON object only (no prose, no markdown).
-                This is NOT a single cube: it is an arbitrary multi-cell mesh (indexed vertices + triangle/quad polygons) with named materials.
-                Resolution edge: %d
-                Schema example (field names are exact):
-                {"astVersion":1,"footprint":{"widthCells":4,"depthCells":2},"resolution":"%s","materials":[{"id":"steel","colorRgb":2823703,"metallic":220,"roughness":70,"texture":[{"kind":"FILL","colorRgb":2823703},{"kind":"NOISE","x0":0,"y0":0,"x1":%d,"y1":%d,"seed":42,"colorRgb":2823703}]}],"vertices":[[0,0,0],[64,0,0],[64,0,32],[0,0,32],[0,48,0],[64,48,0],[64,48,32],[0,48,32]],"polygons":[{"vertices":[0,1,2,3],"material":"steel"}]}
-                Top-level keys (all required, no others): astVersion, footprint, resolution, materials, vertices, polygons.
-                footprint keys (both required): widthCells, depthCells. Decide footprint from the player prompt, e.g. "4x2 blocks" -> widthCells=4, depthCells=2. Each is 1..16.
-                Coordinates: integers only. 1 cell = 16 units. Origin = footprint minimum corner. +X = width, +Z = depth, +Y = up.
-                Vertex ranges: x 0..widthCells*16, y 0..128, z 0..depthCells*16.
-                Limits: vertices 3..1024, polygons 1..2048, materials 1..16, texture ops per material 0..32, metallic 0..255, roughness 0..255.
-                Vertices are a JSON array of [x,y,z] integer triples. Reuse vertices by index (do not duplicate points per polygon).
-                Polygons: {"vertices":[i,j,k] or [i,j,k,l],"material":"<existing material id>"} with 3 or 4 distinct in-range indices and non-zero area.
-                Materials: keys id, colorRgb are required; metallic (default 0), roughness (default 128) and texture (default []) are optional.
-                Material id must match [a-z][a-z0-9_]{0,15} and be unique. colorRgb is a decimal integer 0..16777215 (0x000000..0xFFFFFF).
-                Texture ops (per material, applied in order onto an edge x edge tile; only the listed keys per kind are allowed, unknown keys are rejected):
-                FILL: kind,colorRgb
-                RECT: kind,x0,y0,x1,y1,colorRgb
-                LINE: kind,x0,y0,x1,y1,colorRgb,thickness(optional, default 1)
-                CHECKER: kind,x0,y0,x1,y1,cellSize,colorRgb,color2Rgb
-                NOISE: kind,x0,y0,x1,y1,seed,colorRgb
-                BORDER: kind,x0,y0,x1,y1,thickness,colorRgb
-                GRADIENT: kind,x0,y0,x1,y1,colorRgb,color2Rgb
-                PIXEL: kind,x0,y0,colorRgb
-                All op numbers are integers; coordinates are inclusive tile pixels 0..edge-1; colours are decimal integers 0..16777215.
-                resolution must be exactly "%s" (do not change it). astVersion must be 1.
-                Keep the mesh low-poly: reuse vertices and use roughly 40-200 polygons for furniture like a desk; stay well inside the limits.
-                Unknown keys are forbidden everywhere. Output JSON only.
-                Physical hints: renderLayer=%s lightLevel=%d redstoneConductive=%s toolKind=%s hardnessTier=%s blastTier=%s pistonPolicy=%s.
-                Player prompt: %s
-                """.formatted(
-                request.resolution().edge(),
-                request.resolution().name(),
-                request.resolution().edge() - 1, request.resolution().edge() - 1,
-                request.resolution().name(),
-                request.physics().renderLayer(), request.physics().lightLevel(),
-                request.physics().redstoneConductive(), request.physics().toolKind(),
-                request.physics().hardnessTier(), request.physics().blastTier(), request.physics().pistonPolicy(),
-                request.prompt());
-        CustomModelAst ast = callAi(user);
+        CustomModelAst ast = callAi(buildGeneratePrompt(request));
         if (ast.resolution() != request.resolution()) {
             throw new WorkerException(CustomBlockErrorCode.MODEL_AST_INVALID);
         }
         return ast;
     }
 
-    @Override
-    public CustomModelAst generateForEdit(BlockGenDtos.EditRequest request) {
-        String user = """
-                Revise a Minecraft custom block model. Return the COMPLETE revised CustomModelAst JSON object only (no prose, no markdown), using exactly the same schema as the base model below.
+    String buildGeneratePrompt(BlockGenDtos.GenerateRequest request) {
+        return """
+                ONE CustomModelAst JSON only (no prose/markdown); arbitrary mesh, not a cube.
                 Resolution edge: %d
-                Schema and rules:
-                {"astVersion":1,"footprint":{"widthCells":4,"depthCells":2},"resolution":"%s","materials":[{"id":"steel","colorRgb":2823703,"metallic":220,"roughness":70,"texture":[{"kind":"FILL","colorRgb":2823703}]}],"vertices":[[0,0,0],[64,0,0],[64,0,32],[0,0,32],[0,48,0],[64,48,0],[64,48,32],[0,48,32]],"polygons":[{"vertices":[0,1,2,3],"material":"steel"}]}
-                Top-level keys (all required, no others): astVersion, footprint, resolution, materials, vertices, polygons.
-                footprint keys (both required): widthCells, depthCells, each 1..16. Keep the base footprint unless the revision instruction clearly changes the size.
-                Coordinates: integers only. 1 cell = 16 units. Origin = footprint minimum corner. +X = width, +Z = depth, +Y = up.
-                Vertex ranges: x 0..widthCells*16, y 0..128, z 0..depthCells*16.
-                Limits: vertices 3..1024, polygons 1..2048, materials 1..16, texture ops per material 0..32, metallic 0..255, roughness 0..255.
-                Vertices are a JSON array of [x,y,z] integer triples; reuse vertices by index.
-                Polygons: {"vertices":[i,j,k] or [i,j,k,l],"material":"<existing material id>"} with 3 or 4 distinct in-range indices and non-zero area.
-                Materials: id,colorRgb required; metallic (default 0), roughness (default 128), texture (default []) optional. Material id must match [a-z][a-z0-9_]{0,15} and be unique. colorRgb is a decimal integer 0..16777215.
-                Texture ops (only the listed keys per kind are allowed; unknown keys are rejected):
-                FILL: kind,colorRgb
-                RECT: kind,x0,y0,x1,y1,colorRgb
-                LINE: kind,x0,y0,x1,y1,colorRgb,thickness(optional, default 1)
-                CHECKER: kind,x0,y0,x1,y1,cellSize,colorRgb,color2Rgb
-                NOISE: kind,x0,y0,x1,y1,seed,colorRgb
-                BORDER: kind,x0,y0,x1,y1,thickness,colorRgb
-                GRADIENT: kind,x0,y0,x1,y1,colorRgb,color2Rgb
-                PIXEL: kind,x0,y0,colorRgb
-                All op numbers are integers; coordinates are inclusive tile pixels 0..edge-1; colours are decimal integers 0..16777215.
-                resolution must stay exactly "%s". astVersion must be 1. Unknown keys are forbidden everywhere. Output JSON only.
-                Keep the mesh low-poly and well inside the limits.
-                Base model JSON:
-                %s
-                Revision instruction: %s
+                Keys: astVersion,footprint{widthCells,depthCells},resolution,materials,vertices,polygons. astVersion=1; resolution="%s" exactly.
+                Footprint from prompt (4x2->widthCells=4,depthCells=2), each 1..16.
+                Ints; 1cell=16units; origin=min corner; +X width,+Z depth,+Y up; x 0..widthCells*16,y 0..128,z 0..depthCells*16.
+                Limits: vertices 3..1024,polygons 1..2048,materials 1..16,texture ops/material 0..32,metallic/roughness 0..255. vertices=[[x,y,z]...] int triples, reuse indices.
+                polygons=[{"vertices":[i,j,k]or[i,j,k,l],"material":"<existing material id>"}]; 3/4 distinct in-range, non-degenerate.
+                materials: id,colorRgb required; metallic(default 0),roughness(default 128),texture(default []) optional; id [a-z][a-z0-9_]{0,15} unique; colorRgb 0..16777215.
+                Texture ops in order,listed keys only (unknown keys rejected),ints,coords 0..edge-1,colours 0..16777215:
+                FILL:kind,colorRgb RECT:kind,x0,y0,x1,y1,colorRgb LINE:kind,x0,y0,x1,y1,colorRgb,thickness(optional,default 1) CHECKER:kind,x0,y0,x1,y1,cellSize,colorRgb,color2Rgb NOISE:kind,x0,y0,x1,y1,seed,colorRgb BORDER:kind,x0,y0,x1,y1,thickness,colorRgb GRADIENT:kind,x0,y0,x1,y1,colorRgb,color2Rgb PIXEL:kind,x0,y0,colorRgb
+                Unknown keys forbidden everywhere; JSON only.
+                Furniture: parts,not one block; symmetric/stable,base y=0. Desk top 1-2 units thick at 12-16 units high,legs 2-3 units square or side panels,opt drawers/crossbeam/trim. 3-5 materials(top/leg/panel/accent),40-160 polygons,reuse vertices,low-poly.
+                Physical hints: renderLayer=%s lightLevel=%d redstoneConductive=%s toolKind=%s hardnessTier=%s blastTier=%s pistonPolicy=%s
+                Player prompt: %s
                 """.formatted(
                 request.resolution().edge(),
                 request.resolution().name(),
-                request.resolution().name(),
-                request.baseModelJson(),
+                request.physics().renderLayer(), request.physics().lightLevel(),
+                request.physics().redstoneConductive(), request.physics().toolKind(),
+                request.physics().hardnessTier(), request.physics().blastTier(), request.physics().pistonPolicy(),
                 request.prompt());
-        CustomModelAst ast = callAi(user);
+    }
+
+    @Override
+    public CustomModelAst generateForEdit(BlockGenDtos.EditRequest request) {
+        CustomModelAst ast = callAi(buildEditPrompt(request));
         if (ast.resolution() != request.resolution()) {
             throw new WorkerException(CustomBlockErrorCode.MODEL_AST_INVALID);
         }
         return ast;
+    }
+
+    String buildEditPrompt(BlockGenDtos.EditRequest request) {
+        return """
+                Revise model; return COMPLETE revised CustomModelAst JSON only (no prose/markdown), same schema.
+                Resolution edge: %d
+                Keys: astVersion,footprint{widthCells,depthCells},resolution,materials,vertices,polygons. astVersion=1; resolution="%s" exactly (fixed).
+                Keep base footprint unless instruction changes size; each 1..16.
+                Ints; 1cell=16units; origin=min corner; +X width,+Z depth,+Y up; x 0..widthCells*16,y 0..128,z 0..depthCells*16.
+                Limits: vertices 3..1024,polygons 1..2048,materials 1..16,texture ops/material 0..32,metallic/roughness 0..255. vertices=[[x,y,z]...] int triples, reuse indices.
+                polygons=[{"vertices":[i,j,k]or[i,j,k,l],"material":"<existing material id>"}]; 3/4 distinct in-range, non-degenerate.
+                materials: id,colorRgb required; metallic(default 0),roughness(default 128),texture(default []) optional; id [a-z][a-z0-9_]{0,15} unique; colorRgb 0..16777215.
+                Texture ops in order,listed keys only (unknown keys rejected),ints,coords 0..edge-1,colours 0..16777215:
+                FILL:kind,colorRgb RECT:kind,x0,y0,x1,y1,colorRgb LINE:kind,x0,y0,x1,y1,colorRgb,thickness(optional,default 1) CHECKER:kind,x0,y0,x1,y1,cellSize,colorRgb,color2Rgb NOISE:kind,x0,y0,x1,y1,seed,colorRgb BORDER:kind,x0,y0,x1,y1,thickness,colorRgb GRADIENT:kind,x0,y0,x1,y1,colorRgb,color2Rgb PIXEL:kind,x0,y0,colorRgb
+                Unknown keys forbidden everywhere; JSON only; return complete model.
+                Furniture (concise): parts not one block,symmetric/stable,base y=0; desk top 1-2 units at 12-16 units,legs 2-3 units or panels,3-5 materials,40-160 polygons.
+                Base model JSON: %s
+                Revision instruction: %s
+                """.formatted(
+                request.resolution().edge(),
+                request.resolution().name(),
+                request.baseModelJson(),
+                request.prompt());
     }
 
     CustomModelAst callAi(String userPrompt) {
