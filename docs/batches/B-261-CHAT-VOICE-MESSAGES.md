@@ -1,6 +1,6 @@
 # B-261: チャット ボイスメッセージ — MC↔Discord 双方向・録音/プレビュー/クリック再生
 
-- **状態**: `計画`（実装前 Dot 監査提出対象）
+- **状態**: `CLOSED PASS`（2026-12-19 検証完了。単体 1,542 PASS・ライブ 2 連続 PASS・実クライアント 2 連続 PASS＋Visual QA PASS・実 Discord 投稿/削除 PASS・独立パトロール 4 体＋再パトロール最終全員 PASS。詳細は [検証記録](../audits/2026-12-19-B-261-verification.md)。Dot 監査は計画書提出済み・結果未返却のまま完了）
 - **作成日**: 2026-12-19
 - **基準 main**: `12324875`
 - **ブランチ / worktree**: `feat/b261-chat-voice-messages` / `C:\Users\12100f\.local\share\opencode\worktree\779a04\b261-chat-voice-messages`
@@ -122,14 +122,14 @@
 6. 証跡・検証記録・パトロール記録を `docs/audits/` に保存し、計画書を `CLOSED` 化。`main` 統合は `fugu-coord.ps1` の merge リース・`check-main-clean` 経由で実施（STATUS/NEXT-CONTEXT は統合時に更新）。
 
 ### 完了条件
-- [ ] 録音（チャット画面ボタン・最大 30 秒自動停止）→プレビュー→送信→破棄／画面クローズ破棄が動作
-- [ ] MC→Discord へ Ogg/Opus 投稿（ボイスメッセージ優先・音声添付フォールバック）、MC チャットへ `[ボイス]` 行配信、DiscordSRV 二重投稿なし
-- [ ] Discord→MC 取り込み（7 日 TTL）と `[ボイス]` 行配信、自投稿エコーなし、10 秒制限
-- [ ] クリック再生は本人のみ・自動再生なし・停止可・切断/移動で停止、期限切れ表示
-- [ ] 所有外投稿不可・URL/秘密非表示・サイズ/長さ/形式検査・レート制限が単体＆実動作で確認済み
-- [ ] 変更 4 モジュール単体テスト全 PASS（ログ保存）、`compileClientBotJava` PASS、JAR 汚染検査（`BOT_HITS=0`）
-- [ ] 独立パトロール 4 体 `P0=0/P1=0`、ライブ 2 回連続 PASS、実クライアント 2 回連続 PASS＋スクリーンショット証跡＋Visual QA PASS
-- [ ] 検証記録・証跡・計画書 CLOSED 化（本番・`pins.json`・`secrets/` 未接触）
+- [x] 録音（チャット画面ボタン・最大 30 秒自動停止）→プレビュー→送信→破棄／画面クローズ破棄が動作（実クライアント 2 連続 PASS・スクショ 8 枚）
+- [x] MC→Discord へ Ogg/Opus 投稿（**本物のボイスメッセージ** `voiceMessage=true` を実 Discord で確認・音声添付フォールバック実装）、MC チャットへ `[ボイス]` 行配信
+- [x] Discord→MC 取り込み（7 日 TTL）と `[ボイス]` 行配信、自投稿エコーなし、10 秒制限（単体テスト。**実 Discord 受信 E2E は未検証**）
+- [x] クリック再生は本人のみ・自動再生なし・停止可・切断/移動で停止、期限切れ表示（実クライアント＋ライブ＋単体）
+- [x] 所有外投稿不可・URL/秘密非表示・サイズ/長さ/形式検査・レート制限（単体＋ライブ＋Gateway 実プロセス）
+- [x] 変更 4 モジュール単体テスト全 PASS（**1,542 件**・ログ保存）、`compileClientBotJava` PASS、`BOT_HITS=0`
+- [x] 独立パトロール 4 体＋再パトロール最終 `P0=0/P1=0/P2=0`、ライブ 2 回連続 PASS、実クライアント 2 回連続 PASS＋スクリーンショット証跡＋Visual QA PASS（P0=0/P1=0、P2=1/P3=2 残置）
+- [x] 検証記録・証跡・計画書 CLOSED 化（本番・`pins.json`・`secrets/` 未接触、検証スロット復元済み）
 
 ---
 
