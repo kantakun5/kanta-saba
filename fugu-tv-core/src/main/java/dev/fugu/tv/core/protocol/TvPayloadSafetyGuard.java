@@ -17,7 +17,13 @@ import java.util.Set;
  * {@code endpoint}, ...) must be whole, strictly parseable URLs, while free-text
  * fields (titles, shelf names) may legitimately mention an ordinary
  * {@code https://} URL and are only rejected when an embedded URL candidate
- * carries userinfo or a signed/credential parameter.</p>
+ * carries userinfo or a signed/credential parameter. Free-text scanning
+ * inspects <em>every</em> {@code "://"} occurrence, including multiple URLs
+ * packed against delimiter characters without whitespace (P2 regression).</p>
+ *
+ * <p>Fields whose contract forbids any URL scheme (structured ids,
+ * {@code detailOrEmpty}, hints, queries) use the strict helper
+ * {@link #rejectAnyUrlSchemeInFreeText(String)} instead.</p>
  */
 public final class TvPayloadSafetyGuard {
     private static final Set<String> FORBIDDEN_KEY_SUBSTRINGS = Set.of(
@@ -67,6 +73,25 @@ public final class TvPayloadSafetyGuard {
     /** Convenience used by tests/diagnostics to inspect a decoded payload graph. */
     public static void validate(Object payload) {
         validateValue(payload, "validate", 0, Collections.newSetFromMap(new IdentityHashMap<>()), null);
+    }
+
+    /**
+     * Strict free-text rule for fields that must never carry a URL scheme at
+     * all: any {@code "://"} occurrence (even a bare scheme mention) is
+     * rejected. Used for structured media ids, {@code detailOrEmpty},
+     * {@code titleHintOrEmpty}, shelf/query fields.
+     */
+    public static void rejectAnyUrlSchemeInFreeText(String value) {
+        rejectAnyUrlSchemeInFreeText(value, "value");
+    }
+
+    public static void rejectAnyUrlSchemeInFreeText(String value, String field) {
+        if (value == null) {
+            throw new IllegalArgumentException(field + " must not be null");
+        }
+        if (value.contains("://")) {
+            throw new IllegalArgumentException(field + " must not contain a URL scheme (\"://\")");
+        }
     }
 
     private static void validate(Object payload, String phase) {
@@ -160,19 +185,62 @@ public final class TvPayloadSafetyGuard {
             rejectForbiddenParams(uri.getRawFragment(), true, phase, value);
             return;
         }
-        // Free text: inspect every embedded URL candidate; ordinary mentions pass.
-        for (String token : value.split("\\s+")) {
-            String candidate = stripSurroundingPunctuation(token);
-            int schemeEnd = candidate.indexOf("://");
+        // Free text: inspect every embedded URL candidate. Every "://"
+        // occurrence is examined independently (including several URLs packed
+        // against delimiter characters with no whitespace between them);
+        // ordinary harmless mentions still pass.
+        int idx = 0;
+        while (true) {
+            int schemeEnd = value.indexOf("://", idx);
             if (schemeEnd < 0) {
-                continue;
+                return;
             }
-            String rest = candidate.substring(schemeEnd + 3);
-            if (rest.isEmpty()) {
-                continue; // a bare "http://" mention in prose carries nothing to authorize
+            int candidateStart = schemeStart(value, schemeEnd);
+            int candidateEnd = candidateEnd(value, schemeEnd + 3);
+            if (candidateEnd > schemeEnd + 3) {
+                // A bare "http://" mention (nothing after the scheme) carries
+                // nothing to authorize and is left alone, as before.
+                validateUrlCandidate(value.substring(candidateStart, candidateEnd), phase);
             }
-            validateUrlCandidate(candidate, phase);
+            idx = schemeEnd + 3;
         }
+    }
+
+    /** Start of the URL scheme immediately preceding the {@code "://"} at {@code schemeEnd}. */
+    private static int schemeStart(String value, int schemeEnd) {
+        int start = schemeEnd;
+        while (start > 0) {
+            char c = value.charAt(start - 1);
+            if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')
+                    || c == '+' || c == '-' || c == '.') {
+                start--;
+            } else {
+                break;
+            }
+        }
+        return start;
+    }
+
+    /** End of a URL candidate: the first prose delimiter at or after {@code from}. */
+    private static int candidateEnd(String value, int from) {
+        for (int i = from; i < value.length(); i++) {
+            if (isUrlTerminator(value.charAt(i))) {
+                return i;
+            }
+        }
+        return value.length();
+    }
+
+    private static boolean isUrlTerminator(char c) {
+        if (c <= 0x20 || c == 0x7F) {
+            return true;
+        }
+        return switch (c) {
+            case '"', '\'', '`', '<', '>', '\\', '|', '(', ')', '[', ']', '{', '}',
+                    '「', '『', '【', '」', '』', '】', '（', '）', '。', '、', '，', '．',
+                    '：', '；', '！', '？', '«', '»' -> true;
+            default -> false;
+        };
     }
 
     private static void validateUrlCandidate(String candidate, String phase) {
@@ -221,26 +289,6 @@ public final class TvPayloadSafetyGuard {
                         "Signed/credential URL parameter '" + decoded + "' in payload on " + phase);
             }
         }
-    }
-
-    private static String stripSurroundingPunctuation(String token) {
-        String result = token;
-        while (!result.isEmpty() && "\"'`<([{「『【".indexOf(result.charAt(0)) >= 0) {
-            result = result.substring(1);
-        }
-        while (!result.isEmpty()) {
-            char last = result.charAt(result.length() - 1);
-            if (". ,;:!?)]}>\"'`。、，．：；！？）」』】".indexOf(last) >= 0 && last != ' ') {
-                // Do not strip a trailing '?' that starts a query... a trailing bare '?'
-                // carries no parameters, and sentence punctuation after a URL must not
-                // become part of the authority/query inspection. Strip only the final
-                // punctuation character runs used as prose terminators.
-                result = result.substring(0, result.length() - 1);
-            } else {
-                break;
-            }
-        }
-        return result;
     }
 
     private static String percentDecodeOnce(String value) {

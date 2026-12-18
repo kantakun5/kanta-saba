@@ -35,6 +35,7 @@ import dev.fugu.paper.claim.ClaimProofAnchorStore;
 import dev.fugu.paper.claim.ClaimReceiptJournal;
 import dev.fugu.paper.claim.ClaimStorageFit;
 import dev.fugu.paper.claim.EntitlementItemPayload;
+import dev.fugu.paper.claim.EntitlementServiceRegistrar;
 import dev.fugu.paper.claim.ExternalRestoreLedgerStore;
 import dev.fugu.paper.claim.MailboxClaimRunner;
 import dev.fugu.paper.claim.MailboxCounts;
@@ -200,6 +201,7 @@ public final class FuguCorePlugin extends JavaPlugin {
     private DailyChallengeProgressService registeredDailyProgress;
     private ControlPlaneService registeredControlPlane;
     private OperationService registeredOperationService;
+    private EntitlementService registeredEntitlements;
     private MailboxPendingQuery registeredMailboxPendingQuery;
     private PlayerdataSaveBarrier saveBarrier;
     private ClaimEvidenceWriter claimEvidence;
@@ -493,6 +495,8 @@ public final class FuguCorePlugin extends JavaPlugin {
             TraderStateServiceRegistrar.register(this, registeredTraderState);
             // ControlPlaneService / OperationService were already registered before the
             // MAINTENANCE early return (B-238); do not register them twice.
+            registeredEntitlements = core.entitlements();
+            EntitlementServiceRegistrar.register(this, registeredEntitlements);
             mailboxCounts =
                     new MailboxCounts(
                             this,
@@ -1950,6 +1954,8 @@ public final class FuguCorePlugin extends JavaPlugin {
         registeredControlPlane = null;
         OperationServiceRegistrar.unregister(this, registeredOperationService);
         registeredOperationService = null;
+        EntitlementServiceRegistrar.unregister(this, registeredEntitlements);
+        registeredEntitlements = null;
         PriceOracleServiceRegistrar.unregister(this, registeredPriceOracle);
         registeredPriceOracle = null;
         JobsDailyIncomeServiceRegistrar.unregister(this, registeredJobsDailyIncome);
