@@ -62,7 +62,6 @@ import org.joml.Vector3f;
 public final class CauldronCookingManager {
     public static final String ENTITY_KIND_POT_ITEM = "pot_item";
     private static final long DROP_TRACK_TTL_MS = 8_000L;
-    private static final long AGED_CHEESE_SIMMER_MS = 1_600L;
 
     private record BlockPosKey(String world, int x, int y, int z) {}
 
@@ -73,7 +72,8 @@ public final class CauldronCookingManager {
         final CookingPotState state = new CookingPotState();
         CookingMinigameEngine.CauldronSession minigame;
         boolean instantMode;
-        boolean agedCheeseMode;
+        /** B-253: matched cauldron sub-recipe (includes legacy aged cheese), or {@code null}. */
+        RecipeMatcher.CauldronSubRecipe subRecipe;
         int rankLevel = 1;
         boolean waitingForAi;
         long cookTickCounter;
@@ -473,9 +473,12 @@ public final class CauldronCookingManager {
         }
 
         long elapsedMs = Math.max(0L, nowMs - pot.state.startedAtMs());
-        if (pot.agedCheeseMode) {
-            owner.sendActionBar(Component.text("熟成チーズを発酵中…", NamedTextColor.GOLD));
-            if (elapsedMs >= AGED_CHEESE_SIMMER_MS) {
+        if (pot.subRecipe != null) {
+            String label = "aged_cheese".equals(pot.subRecipe.id())
+                    ? "熟成チーズを発酵中…"
+                    : pot.subRecipe.output().displayName() + "を仕込み中…";
+            owner.sendActionBar(Component.text(label, NamedTextColor.GOLD));
+            if (elapsedMs >= pot.subRecipe.simmerMs()) {
                 completePotCooking(owner, block, pot);
                 it.remove();
             }
@@ -572,17 +575,17 @@ public final class CauldronCookingManager {
                 fishEval,
                 aiFuture);
         pot.rankLevel = rankLevel;
-        pot.agedCheeseMode = match.isAgedCheeseSubRecipe();
+        pot.subRecipe = match.cauldronSubRecipe().orElse(null);
         pot.instantMode = !minigameEnabled;
         pot.waitingForAi = false;
         pot.cookTickCounter = 0L;
-        pot.minigame = (!pot.instantMode && !pot.agedCheeseMode)
+        pot.minigame = (!pot.instantMode && pot.subRecipe == null)
                 ? new CookingMinigameEngine.CauldronSession(soul, serverTickCounter)
                 : null;
 
         Location fxLoc = cauldronBlock.getLocation().add(0.5, 0.9, 0.5);
         cauldronBlock.getWorld().playSound(fxLoc, Sound.ITEM_BUCKET_EMPTY, 0.7f, 1.1f);
-        if (pot.instantMode && !pot.agedCheeseMode && (aiFuture == null || aiFuture.isDone())) {
+        if (pot.instantMode && pot.subRecipe == null && (aiFuture == null || aiFuture.isDone())) {
             completePotCooking(player, cauldronBlock, pot);
             pots.remove(pot.key);
         }
@@ -597,7 +600,7 @@ public final class CauldronCookingManager {
         CompletableFuture<AiRecipeRecord> aiFuture = pot.state.aiFuture();
         boolean soul = pot.state.isSoulCampfire();
         int successes;
-        if (pot.agedCheeseMode) {
+        if (pot.subRecipe != null) {
             successes = 0;
         } else if (pot.instantMode) {
             successes = ThreadLocalRandom.current().nextInt(2);
@@ -605,25 +608,42 @@ public final class CauldronCookingManager {
             successes = pot.minigame == null ? 0 : pot.minigame.hits();
         }
         int rankLevel = pot.rankLevel;
+        RecipeMatcher.CauldronSubRecipe subRecipe = pot.subRecipe;
         pot.state.resetCookingState();
         pot.minigame = null;
+        pot.subRecipe = null;
 
         Location fxLoc = cauldronBlock.getLocation().add(0.5, 0.95, 0.5);
-        if (match != null && match.isAgedCheeseSubRecipe()) {
-            ItemStack cheese = CookingItems.createIngredient(IngredientId.AGED_CHEESE, 2);
-            ItemStack bucket = new ItemStack(Material.BUCKET, 1);
-            StationListener.giveOrDrop(player, cheese);
-            StationListener.giveOrDrop(player, bucket);
+        if (match != null && match.isCauldronSubRecipe()) {
+            // Fall back to the legacy aged-cheese entry if the stored entry is somehow absent.
+            RecipeMatcher.CauldronSubRecipe recipe = subRecipe != null
+                    ? subRecipe
+                    : match.cauldronSubRecipe().orElse(null);
+            IngredientId output = recipe != null ? recipe.output() : IngredientId.AGED_CHEESE;
+            int outputCount = recipe != null ? recipe.outputCount() : 2;
+            boolean agedCheese = recipe == null || "aged_cheese".equals(recipe.id());
+            ItemStack result = CookingItems.createIngredient(output, outputCount);
+            StationListener.giveOrDrop(player, result);
+            boolean bucketReturned = recipe == null || recipe.consumesMilkBucket();
+            if (bucketReturned) {
+                StationListener.giveOrDrop(player, new ItemStack(Material.BUCKET, 1));
+            }
             cauldronBlock.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, fxLoc, 10, 0.25, 0.2, 0.25, 0.0);
             cauldronBlock.getWorld().playSound(fxLoc, Sound.BLOCK_BREWING_STAND_BREW, 0.9f, 1.15f);
-            player.sendActionBar(Component.text("★ 熟成チーズ ×2 と空バケツが完成しました！", NamedTextColor.GOLD));
+            String doneLabel = agedCheese
+                    ? "★ 熟成チーズ ×2 と空バケツが完成しました！"
+                    : "★ " + output.displayName() + " ×" + outputCount + " が完成しました！"
+                            + (bucketReturned ? "（空バケツ返却）" : "");
+            player.sendActionBar(Component.text(doneLabel, NamedTextColor.GOLD));
             callback.onCookComplete(new CookCompletionCallback.CookOutcome(
-                    CookCompletionCallback.OutcomeKind.AGED_CHEESE,
+                    agedCheese
+                            ? CookCompletionCallback.OutcomeKind.AGED_CHEESE
+                            : CookCompletionCallback.OutcomeKind.CAULDRON_SUB_RECIPE,
                     player,
                     DishStation.CAULDRON,
                     1,
                     1,
-                    cheese,
+                    result,
                     null,
                     null,
                     fishEval,
@@ -962,6 +982,7 @@ public final class CauldronCookingManager {
         pot.state.clearPendingFishConfirm();
         pot.state.resetCookingState();
         pot.minigame = null;
+        pot.subRecipe = null;
     }
 
     private void removeDisplayEntities(CookingPotState state) {
