@@ -42,6 +42,9 @@ if (Test-Path -LiteralPath $EnvScript) {
   $JavaHome = "C:\fugu-work\tools\jdk-25"
 }
 $JavaExe = Join-Path $JavaHome "bin\java.exe"
+$PaperJvmScript = Join-Path $PSScriptRoot "fugu-paper-jvm.ps1"
+if (-not (Test-Path -LiteralPath $PaperJvmScript)) { throw "fugu-paper-jvm.ps1 not found: $PaperJvmScript" }
+. $PaperJvmScript
 $CoordScript = Join-Path $PSScriptRoot "fugu-coord.ps1"
 $StageScript = Join-Path $PSScriptRoot "stage-prod-26.2.ps1"
 $LiveTestScript = Join-Path $PSScriptRoot "live-test.ps1"
@@ -1603,7 +1606,8 @@ function Invoke-IsolationSequence {
     if (-not (Test-Path -LiteralPath $JavaExe)) { throw "missing java: $JavaExe" }
     $paperJar = Join-Path $script:TargetFull "paper.jar"
     if (-not (Test-Path -LiteralPath $paperJar)) { throw "missing paper.jar: $paperJar" }
-    $paperProc = Start-Process -FilePath $JavaExe -ArgumentList @("-Xms1G", "-Xmx2G", "-jar", ('"' + $paperJar + '"'), "--nogui") -WorkingDirectory $script:TargetFull -RedirectStandardOutput $paperOut -RedirectStandardError $paperErr -PassThru -WindowStyle Hidden
+    $jvmArgs = @(Get-FuguPaperJvmArgs)
+    $paperProc = Start-Process -FilePath $JavaExe -ArgumentList ($jvmArgs + @("-jar", ('"' + $paperJar + '"'), "--nogui")) -WorkingDirectory $script:TargetFull -RedirectStandardOutput $paperOut -RedirectStandardError $paperErr -PassThru -WindowStyle Hidden
     Cache-ProcessHandle $paperProc
     Write-Host "ISOLATION paper pid=$($paperProc.Id)"
     $deadline = (Get-Date).AddSeconds(240)
