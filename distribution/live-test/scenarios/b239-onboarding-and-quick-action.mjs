@@ -609,11 +609,20 @@ export async function run(ctx) {
       }
       async function closeWorkbench() {
         if (bot1.currentWindow) {
+          const closingWin = bot1.currentWindow;
           try {
-            await bot1.closeWindow(bot1.currentWindow);
+            await bot1.closeWindow(closingWin);
           } catch {}
-          await ctx.sleep(300);
+          // Wait until the window really disappears (max 2s): proceeding while the old
+          // window is still registered made the next strategy's windowOpen time out.
+          const deadline = Date.now() + 2_000;
+          while (bot1.currentWindow && Date.now() < deadline) await ctx.sleep(100);
+          if (bot1.currentWindow) {
+            ctx.note(`craft closeWorkbench: window still open after 2s (${winSummary(bot1.currentWindow)})`);
+          }
         }
+        await tickWait(3);
+        await ctx.sleep(150);
       }
       async function openWorkbench() {
         for (let attempt = 1; attempt <= 3; attempt++) {
@@ -624,7 +633,7 @@ export async function run(ctx) {
           await ctx.sleep(150);
           await lookAtPoint(bot1, BLOCK_X + 0.5, BLOCK_Y + 0.5, BLOCK_Z + 0.5);
           const winP = new Promise((resolve) => {
-            const timer = setTimeout(() => resolve(null), 4_000);
+            const timer = setTimeout(() => resolve(null), 5_000);
             bot1.once("windowOpen", (win) => {
               clearTimeout(timer);
               resolve(win);
@@ -704,16 +713,28 @@ export async function run(ctx) {
       async function runStrategy(label, gridSlot, taker) {
         const win = await openWorkbench();
         if (!win) return `${label}:no-window`;
+        let ok = false;
         try {
           await placeLog(win, gridSlot, label);
           const preview = await waitPreview(label);
           if (!preview) return `${label}:no-preview`;
-          const ok = await taker(win, label);
-          ctx.note(`craft strategy ${label}: ${ok ? "SUCCESS" : "no-increase"} planks=${planksNow()}`);
-          return ok ? `${label}:ok` : `${label}:no-increase`;
+          ok = await taker(win, label);
         } finally {
           await closeWorkbench();
         }
+        // Judge AFTER close: planks deposited into window slots (e.g. slot11) may only
+        // appear in the client inventory once the window closes and slots sync back.
+        // Poll up to 2s for the increase before declaring failure.
+        if (!ok) {
+          const deadline = Date.now() + 2_000;
+          while (Date.now() < deadline && planksNow() <= before) {
+            await tickWait(2);
+            await ctx.sleep(150);
+          }
+          ok = planksNow() > before;
+        }
+        ctx.note(`craft strategy ${label}: ${ok ? "SUCCESS" : "no-increase"} planks=${planksNow()} (judged after close)`);
+        return ok ? `${label}:ok` : `${label}:no-increase`;
       }
 
       const attempts = [];
