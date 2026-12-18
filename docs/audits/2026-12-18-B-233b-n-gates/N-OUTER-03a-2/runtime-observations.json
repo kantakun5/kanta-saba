@@ -1,0 +1,93 @@
+{
+    "schema":  "b233b-baseline-runtime-observations/v1",
+    "profile":  "N-OUTER",
+    "caseId":  "N-OUTER-03a-2",
+    "runId":  "run-20261218-n-outer03a2-final",
+    "runExecutionId":  "runexec-run-20261218-n-outer03a2-final",
+    "configProfileId":  "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+    "sealedRestoreSetId":  "sealed-8ef40dd34703eb74d42a2910f7834f03",
+    "sourceSealedManifestPath":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261216-b1-01\\BASELINE-EXISTING-ANCHOR\\seeded-baseline-b1-manifest.json",
+    "sourceSealedImageDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261216-b1-01\\BASELINE-EXISTING-ANCHOR\\seeded-baseline-b1",
+    "residualSourceManifestPath":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261216-b3-01\\SEEDED-RESIDUAL-BOUNDARY-SNAPSHOT\\seeded-baseline-b3-manifest.json",
+    "residualSourceImageDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261216-b3-01\\SEEDED-RESIDUAL-BOUNDARY-SNAPSHOT\\seeded-baseline-b3",
+    "workDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-outer03a2-final\\N-OUTER",
+    "serverDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-outer03a2-final\\N-OUTER",
+    "workerWorkDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-outer03a2-final\\aux\\worker-work",
+    "paperLaunched":  false,
+    "paperPid":  null,
+    "workerPid":  null,
+    "gatewayPid":  null,
+    "mockAiPid":  null,
+    "ports":  {
+                  "paperGame":  32924,
+                  "worker":  32925,
+                  "gateway":  32926,
+                  "mockAi":  32927,
+                  "harnessBridge":  32928
+              },
+    "paperListeningPorts":  [
+
+                            ],
+    "workerListeningPorts":  [
+
+                             ],
+    "gatewayListeningPorts":  [
+
+                              ],
+    "mockAiListeningPorts":  [
+
+                             ],
+    "nonLoopbackListeners":  [
+
+                             ],
+    "forbiddenPortListeners":  [
+
+                               ],
+    "unexpectedListeners":  [
+
+                            ],
+    "resourcePackListening":  false,
+    "unifiedResourcePackConfigEnabled":  false,
+    "externalEgressConnections":  0,
+    "externalEgressDetails":  [
+
+                              ],
+    "authlibLoopbackPinned":  true,
+    "authlibHostsPinned":  "http://127.0.0.1:1",
+    "sharedGateway8787Accesses":  0,
+    "realAi28895Accesses":  0,
+    "ownedProcessLogs":  [
+
+                         ],
+    "coreConfigPath":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-outer03a2-final\\N-OUTER\\plugins\\FuguCore\\config.yml",
+    "probeReportPath":  null,
+    "wireProbeReportPath":  null,
+    "wireProbeLogPath":  null,
+    "seedReportPath":  null,
+    "seededDraftId":  null,
+    "fuguBlocksConfigPath":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-outer03a2-final\\N-OUTER\\plugins\\FuguBlocks\\config.yml",
+    "fuguBlocksConfigSha256":  "721637083e640a93ddd0e4e71f31fbaeea08597106ee6216f39f3a9906948a28",
+    "serverPropertiesSha256":  "6a04a67ba86c94b5cfe537e62a4d55cb94eb74b6fa5742374ff38b67fb97c94a",
+    "blocksInspectionCopyPath":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-outer03a2-final\\N-OUTER\\inspection\\blocks-inspection-copy.db",
+    "blocksInspectionCopySha256":  "46c6a57bac993c470152633408378000b3d7d6d6cf53cedd66f3b543e1aa186c",
+    "supervisorExitCode":  1,
+    "expectedGateCode":  "GATE_OUTER_ANCHOR_STATE_3",
+    "paperLaunchMode":  "none",
+    "paperMainClass":  null,
+    "additionalLaunchClasspath":  null,
+    "paperStartedAtUtc":  null,
+    "paperEndedAtUtc":  null,
+    "workerStartedAtUtc":  null,
+    "workerEndedAtUtc":  null,
+    "gatewayStartedAtUtc":  null,
+    "gatewayEndedAtUtc":  null,
+    "mockAiStartedAtUtc":  null,
+    "mockAiEndedAtUtc":  null,
+    "processes":  [
+
+                  ],
+    "allOwnedProcessesStopped":  true,
+    "portsFreed":  true,
+    "paperCleanStop":  null,
+    "stoppedAtUtc":  "2026-12-17T16:12:58.243Z"
+}

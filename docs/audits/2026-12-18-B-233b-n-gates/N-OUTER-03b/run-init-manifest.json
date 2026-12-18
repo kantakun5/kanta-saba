@@ -1,0 +1,40 @@
+{
+    "schema":  "b233b-layer2-run-init-manifest/v1",
+    "profile":  "N-OUTER",
+    "runExecutionId":  "runexec-run-20261218-n-outer03b-final",
+    "sealedRestoreSetId":  "sealed-8ef40dd34703eb74d42a2910f7834f03",
+    "configProfileId":  "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+    "initMode":  "EXISTING_HISTORY",
+    "workDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-outer03b-final\\N-OUTER",
+    "ports":  {
+                  "paperGame":  35920,
+                  "worker":  35921,
+                  "gateway":  35922,
+                  "mockAi":  35923,
+                  "harnessBridge":  35924
+              },
+    "injectedFault":  {
+                          "caseId":  "N-OUTER-03b",
+                          "kind":  "SEALED_SOURCE_STATE",
+                          "faults":  [
+                                         {
+                                             "kind":  "SEALED_SOURCE_STATE",
+                                             "path":  "blocks-db/blocks.db",
+                                             "detail":  "no additional fault; B3 residual boundary sealed state"
+                                         }
+                                     ],
+                          "sourceProfile":  "SEEDED-RESIDUAL-BOUNDARY-SNAPSHOT",
+                          "expectedGateCode":  "GATE_OUTER_HALT_RESIDUAL",
+                          "expectedPriorPassedGates":  [
+                                                           "O1",
+                                                           "O2",
+                                                           "O3",
+                                                           "O4"
+                                                       ],
+                          "lowLevelCode":  "HALT-RESIDUAL-UNFINISHED",
+                          "step":  "Step3"
+                      },
+    "injectedFaultKind":  null,
+    "expectedGateCode":  "GATE_OUTER_HALT_RESIDUAL",
+    "outerGatesBypassed":  false
+}

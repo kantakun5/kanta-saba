@@ -72,4 +72,5 @@ include(
     "fugu-map-gateway",
     "fugu-life-core",
     "fugu-life",
+    "fugu-blocks",
 )

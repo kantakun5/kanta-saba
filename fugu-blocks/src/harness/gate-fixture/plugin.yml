@@ -1,0 +1,5 @@
+name: FuguEnchantBridge
+version: "0.1.0-gate-fixture"
+main: dev.fugu.blocks.harness.gatefixture.FuguEnchantBridgeGateFixture
+api-version: "26.2"
+description: "B-233b N-* gate fixture: normally-enabling coexist-deny probe (runtime-compiled only, layer-1 external)."

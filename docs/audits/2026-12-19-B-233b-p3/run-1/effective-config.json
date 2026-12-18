@@ -1,0 +1,28 @@
+{
+    "schema":  "b233b-p3-effective-config/v1",
+    "profile":  "P3",
+    "caseId":  "P3-E2E",
+    "runId":  "run-20261219-p3-01-final",
+    "runExecutionId":  "runexec-run-20261219-p3-01-final",
+    "configProfileId":  "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+    "sealedRestoreSetId":  "sealed-8ef40dd34703eb74d42a2910f7834f03",
+    "workDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261219-p3-01-final\\P3-E2E",
+    "advertiseChunkSplit":  true,
+    "whitelist":  [
+                      "fugubot1",
+                      "fugubot2"
+                  ],
+    "whitelistEntries":  [
+                             {
+                                 "name":  "fugubot1",
+                                 "uuid":  "cb6b4337-d129-3943-88eb-75710f561fa2"
+                             },
+                             {
+                                 "name":  "fugubot2",
+                                 "uuid":  "027d603b-0e5e-397e-8a16-c3ecc151901b"
+                             }
+                         ],
+    "fuguBlocksConfigSha256":  "e833f67e02f9938011c68d3d5deb52a2c8fa84eeb5b6af1c540fa3a93092e516",
+    "serverPropertiesSha256":  "8d2401f25f66964f5b51e5fd4ebdecb83f204d574ac67e310a3e53f6a4f1835c",
+    "note":  "P3-E2E layer-2 live settings only (advertise-chunk-split=true, fugubot1+fugubot2); templates and layer-1 artifacts unchanged"
+}

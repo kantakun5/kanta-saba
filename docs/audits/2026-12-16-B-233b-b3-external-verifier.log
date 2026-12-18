@@ -1,0 +1,41 @@
+VERIFY_PASS L1 configProfileId is 64-hex
+VERIFY_PASS L1 artifacts array present and non-empty
+VERIFY_PASS L1 artifact sha256 present: paper
+VERIFY_PASS L1 artifact sha256 present: fuguCore
+VERIFY_PASS L1 artifact sha256 present: fuguBlocks
+VERIFY_PASS L1 artifact sha256 present: vaultUnlocked
+VERIFY_PASS L1 artifact sha256 present: blockgenWorker
+VERIFY_PASS L1 artifact sha256 present: mediaGateway
+VERIFY_PASS L1 artifact sha256 present: mockAi
+VERIFY_PASS L1 configProfileId matches recomputed artifact pins
+VERIFY_PASS L1 unified-resource-pack.enabled=false pinned
+VERIFY_PASS L2 runExecutionId present
+VERIFY_PASS L2 sealedRestoreSetId present
+VERIFY_PASS L2 runExecutionId != sealedRestoreSetId (copy must not mutate seal)
+VERIFY_PASS L2 configProfileId matches L1 configProfileId
+VERIFY_PASS L2 sealed id matches sealed baseline manifest (unmutated on copy)
+VERIFY_PASS L2 INIT_EMPTY is the only mode that may mint a new sealed id
+VERIFY_PASS L2 profile present
+VERIFY_PASS L2 C-ALLOW is unconditionally refused in Wave 2 (APR-27)
+VERIFY_PASS L2 port is not a shared/server port: 36686
+VERIFY_PASS L2 port is not a shared/server port: 36687
+VERIFY_PASS L2 port is not a shared/server port: 36688
+VERIFY_PASS L2 port is not a shared/server port: 36689
+VERIFY_PASS L2 port is not a shared/server port: 36690
+VERIFY_PASS L2 dedicated loopback ports declared
+VERIFY_PASS L2 workDir isolated under b233b-live-<runId> (never a shared slot)
+VERIFY_PASS L3 evidence bound to runExecutionId
+VERIFY_PASS L3 original writes == 0 (originals/shared/prod untouched)
+VERIFY_PASS L3 disposable-copy Core control_contract updates counted separately
+VERIFY_PASS L3 all owned processes stopped
+VERIFY_PASS L3 resource pack not listening
+VERIFY_PASS L3 external egress connections == 0
+VERIFY_PASS L3 shared gateway 8787 accesses == 0
+VERIFY_PASS L3 real AI 28895 accesses == 0
+VERIFY_PASS L1-L3 no credential material (Bearer/Authorization/api-key shapes)
+VERIFY_PASS CORE excluded_by_policy = 10 fully separated
+VERIFY_PASS CORE run containing excluded methods is never labelled all-pass
+VERIFY_PASS CORE excluded method named: liveWorldFolderUsesModernLayoutWhenPresent
+VERIFY_PASS CORE excluded method named: writesClaimedAndNosaveEvidence
+VERIFY_PASS CORE excluded method named: UnifiedResourcePackHostTest
+VERIFY_RESULT verdict=PASS passes=40 failures=0

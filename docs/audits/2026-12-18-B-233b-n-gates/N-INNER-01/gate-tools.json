@@ -1,0 +1,71 @@
+{
+    "schema":  "b233b-gate-tools/v1",
+    "caseId":  "N-INNER-01",
+    "files":  [
+                  {
+                      "path":  "tools/gate-verifier-classes/dev/fugu/blocks/harness/gates/GateRejectionVerifier$1GateEvent.class",
+                      "size":  1783,
+                      "sha256":  "5115a9176ec65d574caefc22b32922405e8686f1a3f94a61400a9544d6fb5fa8"
+                  },
+                  {
+                      "path":  "tools/gate-verifier-classes/dev/fugu/blocks/harness/gates/GateRejectionVerifier$AreaInspection.class",
+                      "size":  2136,
+                      "sha256":  "5c8fee4f5949e62f7bb1c9d3668d8848455ed653d620f8d96c1bfb274ed0f805"
+                  },
+                  {
+                      "path":  "tools/gate-verifier-classes/dev/fugu/blocks/harness/gates/GateRejectionVerifier$CaseDef.class",
+                      "size":  3888,
+                      "sha256":  "617e269f79476328971f9464a728a6ecf27efbb5c4b501a701a0a30c413c65a7"
+                  },
+                  {
+                      "path":  "tools/gate-verifier-classes/dev/fugu/blocks/harness/gates/GateRejectionVerifier$Check.class",
+                      "size":  2043,
+                      "sha256":  "8984fd50a6f5e971376f52d6fcce4ba4eb39eaa7b518d6551a4d96ee56a7949c"
+                  },
+                  {
+                      "path":  "tools/gate-verifier-classes/dev/fugu/blocks/harness/gates/GateRejectionVerifier$Indep.class",
+                      "size":  1582,
+                      "sha256":  "cc425437beb13b9e2a34ed523f588d5b95b432df23c5b6dad46d180f6854e9cf"
+                  },
+                  {
+                      "path":  "tools/gate-verifier-classes/dev/fugu/blocks/harness/gates/GateRejectionVerifier$JsonParseException.class",
+                      "size":  426,
+                      "sha256":  "bde620dfac9edbddae89941f5080c56fce08541b42c7164223a24f36bc980f6d"
+                  },
+                  {
+                      "path":  "tools/gate-verifier-classes/dev/fugu/blocks/harness/gates/GateRejectionVerifier$JsonParser.class",
+                      "size":  6003,
+                      "sha256":  "ee0fb2958135845e3d55a8106c606c5e55ae092418634b97cfc0e4fc9458c1fe"
+                  },
+                  {
+                      "path":  "tools/gate-verifier-classes/dev/fugu/blocks/harness/gates/GateRejectionVerifier$Section.class",
+                      "size":  420,
+                      "sha256":  "fb21fde66098774242af2074433bbe6120ce7044bbf9c7d71da79d460fc86572"
+                  },
+                  {
+                      "path":  "tools/gate-verifier-classes/dev/fugu/blocks/harness/gates/GateRejectionVerifier$SourceFile.class",
+                      "size":  1640,
+                      "sha256":  "63debcd665a8f5e7c86e5e055e575bf23befcb001848f758c00097e19334f9d9"
+                  },
+                  {
+                      "path":  "tools/gate-verifier-classes/dev/fugu/blocks/harness/gates/GateRejectionVerifier$UsageException.class",
+                      "size":  418,
+                      "sha256":  "ec3e79a17439d58456d6c2a778a6b6668b640425b7fd27aed2ed7ba75180132f"
+                  },
+                  {
+                      "path":  "tools/gate-verifier-classes/dev/fugu/blocks/harness/gates/GateRejectionVerifier.class",
+                      "size":  163931,
+                      "sha256":  "da6184dbfd372edbe9d3a4fc92cd29be698447b79b076094a8dc7fae6ec986f2"
+                  },
+                  {
+                      "path":  "tools/gate-verifier-classes/dev/fugu/blocks/plugin/OuterGateInspector$AreaData.class",
+                      "size":  2053,
+                      "sha256":  "0c1af2a6e37776435c5d249a40273d89c1c053b107825dd45d3292d8ba6aaa4a"
+                  },
+                  {
+                      "path":  "tools/gate-verifier-classes/dev/fugu/blocks/plugin/OuterGateInspector.class",
+                      "size":  22698,
+                      "sha256":  "ae04529fecca9947432f42504a21b6c6a2e4e718a6ff2b5efda9f66ebbfbd189"
+                  }
+              ]
+}

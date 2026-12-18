@@ -1,0 +1,165 @@
+{
+    "schema":  "b233b-p2-maint-tools/v1",
+    "caseId":  "P2M-09-STALE-PREFLIGHT-REJECT",
+    "runId":  "run-20261219-p2m-09-final",
+    "runExecutionId":  "runexec-run-20261219-p2m-09-final",
+    "generatedAtUtc":  "2026-12-18T15:29:44.563Z",
+    "files":  [
+                  {
+                      "path":  "C:/Users/12100f/.local/share/opencode/worktree/779a04/wt-b233b-fugu-blocks-paper/fugu-blocks/src/harness/p2-maint/tool/dev/fugu/blocks/harness/p2maint/tool/P2MaintTool.java",
+                      "sha256":  "65976e9c9568d66c03b9e7a14dd78f7fe18b7831efc55a36914a64f6c18a8488",
+                      "size":  137817,
+                      "kind":  "java-source"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/.local/share/opencode/worktree/779a04/wt-b233b-fugu-blocks-paper/fugu-blocks/src/harness/p2-maint/verifier/dev/fugu/blocks/harness/p2maint/verifier/MiniJson.java",
+                      "sha256":  "cd7cc0104021a91898092b5e0b394f20363c8b13dc38f901550a82ee51c0af45",
+                      "size":  12004,
+                      "kind":  "java-source"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/.local/share/opencode/worktree/779a04/wt-b233b-fugu-blocks-paper/fugu-blocks/src/harness/p2-maint/verifier/dev/fugu/blocks/harness/p2maint/verifier/P2MaintVerifier.java",
+                      "sha256":  "8bac995dde739abac030c95ee0e75e7f01b6cae4fe145bdd701a486182d8242b",
+                      "size":  243369,
+                      "kind":  "java-source"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/.local/share/opencode/worktree/779a04/wt-b233b-fugu-blocks-paper/fugu-blocks/tools/isolation-supervisor/README.md",
+                      "sha256":  "45ca061f642cd30b3b04b7738d641943d1389ce5c8d457d8dcd5ff3413d3ace8",
+                      "size":  57700,
+                      "kind":  "readme"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/.local/share/opencode/worktree/779a04/wt-b233b-fugu-blocks-paper/fugu-blocks/tools/isolation-supervisor/run-p2-maint.ps1",
+                      "sha256":  "75e73cc533274bd95325b86c74e2b8975a2ef357918eb933efe2e0b055c00053",
+                      "size":  126107,
+                      "kind":  "runner-script"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p2m-09-final/P2M-09-STALE-PREFLIGHT-REJECT/tools/p2-maint-tool-classes/dev/fugu/blocks/harness/p2maint/tool/P2MaintTool$ApprovalCtor.class",
+                      "sha256":  "16aa169dd7345bea8809d3f30187ebdec137ac957501f586fedc4d92fe0e3305",
+                      "size":  498,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p2m-09-final/P2M-09-STALE-PREFLIGHT-REJECT/tools/p2-maint-tool-classes/dev/fugu/blocks/harness/p2maint/tool/P2MaintTool$Check.class",
+                      "sha256":  "07a8bc89f126d3abc1eb243e7c08215d5ebc3889811b12528f5144d67a6260a5",
+                      "size":  2014,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p2m-09-final/P2M-09-STALE-PREFLIGHT-REJECT/tools/p2-maint-tool-classes/dev/fugu/blocks/harness/p2maint/tool/P2MaintTool$Ctx$ClassifyOutcome.class",
+                      "sha256":  "2bbfae7dc78d9636bb555e516f0aec05b5f863e463dcddfa91c02dff8a3d5234",
+                      "size":  2247,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p2m-09-final/P2M-09-STALE-PREFLIGHT-REJECT/tools/p2-maint-tool-classes/dev/fugu/blocks/harness/p2maint/tool/P2MaintTool$Ctx$SealResult.class",
+                      "sha256":  "3b7e44aef8b3be479ca34b0255b45bf5c8914d1bd582da57f11299994d6c62d6",
+                      "size":  1933,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p2m-09-final/P2M-09-STALE-PREFLIGHT-REJECT/tools/p2-maint-tool-classes/dev/fugu/blocks/harness/p2maint/tool/P2MaintTool$Ctx.class",
+                      "sha256":  "e520582f920e26e15215f3ea2963ecaee3e7321a7020483e7b33070da7cea701",
+                      "size":  45534,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p2m-09-final/P2M-09-STALE-PREFLIGHT-REJECT/tools/p2-maint-tool-classes/dev/fugu/blocks/harness/p2maint/tool/P2MaintTool$NoopPulse.class",
+                      "sha256":  "f1a7c1553b3c1158dea17dfb78388573fb7e4ae4712ef6a5613224c9d4c4f7ab",
+                      "size":  1513,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p2m-09-final/P2M-09-STALE-PREFLIGHT-REJECT/tools/p2-maint-tool-classes/dev/fugu/blocks/harness/p2maint/tool/P2MaintTool$NoopWorld.class",
+                      "sha256":  "c86133f038241f602553d3e8f94d126b9f30b7485c7ea5cd43181030a628f9df",
+                      "size":  2211,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p2m-09-final/P2M-09-STALE-PREFLIGHT-REJECT/tools/p2-maint-tool-classes/dev/fugu/blocks/harness/p2maint/tool/P2MaintTool.class",
+                      "sha256":  "48e7e652998013e9296077d5b925a5e6401d2e82efc187292bc5d09035784aac",
+                      "size":  72833,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p2m-09-final/P2M-09-STALE-PREFLIGHT-REJECT/tools/p2-maint-verifier-classes/dev/fugu/blocks/harness/p2maint/verifier/MiniJson$JsonException.class",
+                      "sha256":  "8e930b90791e60189957f28fd379ade47fd6ce382478ae4e384d31664696206a",
+                      "size":  399,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p2m-09-final/P2M-09-STALE-PREFLIGHT-REJECT/tools/p2-maint-verifier-classes/dev/fugu/blocks/harness/p2maint/verifier/MiniJson$Parser.class",
+                      "sha256":  "288a51b6b2fcc6c2b1721eea9667abc9fbe8f1c516064fbf443ea3d1b127d1ac",
+                      "size":  5943,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p2m-09-final/P2M-09-STALE-PREFLIGHT-REJECT/tools/p2-maint-verifier-classes/dev/fugu/blocks/harness/p2maint/verifier/MiniJson.class",
+                      "sha256":  "6d98edb395f2e9244dad39fd093f4ab2d1745ec9eb4853838a0fbdf6ec1b5a1f",
+                      "size":  4077,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p2m-09-final/P2M-09-STALE-PREFLIGHT-REJECT/tools/p2-maint-verifier-classes/dev/fugu/blocks/harness/p2maint/verifier/P2MaintVerifier$AuditRow.class",
+                      "sha256":  "678b99c46ae366271861b1f6d11d164319e87e777924c2a4f5fd1586a746e453",
+                      "size":  2089,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p2m-09-final/P2M-09-STALE-PREFLIGHT-REJECT/tools/p2-maint-verifier-classes/dev/fugu/blocks/harness/p2maint/verifier/P2MaintVerifier$CheckRec.class",
+                      "sha256":  "1627bbd555afd9fcbf23e796942448e27905fac4e3a18e58395e85059a905739",
+                      "size":  968,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p2m-09-final/P2M-09-STALE-PREFLIGHT-REJECT/tools/p2-maint-verifier-classes/dev/fugu/blocks/harness/p2maint/verifier/P2MaintVerifier$FenceRow.class",
+                      "sha256":  "2545508bd93164aa6dfbf4cc18c08404d0944b7415654d4044f9015bd48ed25e",
+                      "size":  2429,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p2m-09-final/P2M-09-STALE-PREFLIGHT-REJECT/tools/p2-maint-verifier-classes/dev/fugu/blocks/harness/p2maint/verifier/P2MaintVerifier$LayerEnt.class",
+                      "sha256":  "18d415b2bb1f14054941502460479745ac6ddfd5d8ca697624dc1a2e87641848",
+                      "size":  1551,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p2m-09-final/P2M-09-STALE-PREFLIGHT-REJECT/tools/p2-maint-verifier-classes/dev/fugu/blocks/harness/p2maint/verifier/P2MaintVerifier$Section.class",
+                      "sha256":  "a11714794d06b19e6e8b6bd449c39eb56795cc6a939ccb0006e013448d006be8",
+                      "size":  424,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p2m-09-final/P2M-09-STALE-PREFLIGHT-REJECT/tools/p2-maint-verifier-classes/dev/fugu/blocks/harness/p2maint/verifier/P2MaintVerifier$UsageException.class",
+                      "sha256":  "0e60081306218e96d42d3628d6491f33161a023e7de13ffe53a8571e91453c89",
+                      "size":  418,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p2m-09-final/P2M-09-STALE-PREFLIGHT-REJECT/tools/p2-maint-verifier-classes/dev/fugu/blocks/harness/p2maint/verifier/P2MaintVerifier$VerifierNoopPulse.class",
+                      "sha256":  "98f135003ccbf84471cf31d55f122345cc875b0a02de19bf14050e9468ce523b",
+                      "size":  1558,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p2m-09-final/P2M-09-STALE-PREFLIGHT-REJECT/tools/p2-maint-verifier-classes/dev/fugu/blocks/harness/p2maint/verifier/P2MaintVerifier$VerifierNoopWorld.class",
+                      "sha256":  "3aff1014a1b99d20c96b9e68bd60a5596e2c6d4979625b5d634bc9c7b6cf60cd",
+                      "size":  2247,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p2m-09-final/P2M-09-STALE-PREFLIGHT-REJECT/tools/p2-maint-verifier-classes/dev/fugu/blocks/harness/p2maint/verifier/P2MaintVerifier$WalLineMutator.class",
+                      "sha256":  "70787e6ee64af061f609065f18e9d1551816f71949f106f7da0e01f9b65a793f",
+                      "size":  519,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p2m-09-final/P2M-09-STALE-PREFLIGHT-REJECT/tools/p2-maint-verifier-classes/dev/fugu/blocks/harness/p2maint/verifier/P2MaintVerifier.class",
+                      "sha256":  "e66af2b4424216010f531c8261591bb2479e2d1b1a938b3052f802fd5aa146d5",
+                      "size":  182009,
+                      "kind":  "compiled-class"
+                  }
+              ]
+}

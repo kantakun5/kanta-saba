@@ -1,0 +1,125 @@
+{
+    "schema":  "b233b-baseline-evidence-sha256/v1",
+    "runId":  "run-20261215-baselineinit-06",
+    "runExecutionId":  "runexec-run-20261215-baselineinit-06",
+    "configProfileId":  "ad44b610ac2a24592d7f110b015c548b56f564f88a74f644fdb371513b9de92f",
+    "sealedRestoreSetId":  "sealed-2d2bf44cd91512e1a993bb8d6433de7c",
+    "files":  [
+                  {
+                      "path":  "base-manifest.json",
+                      "sha256":  "b407bb3964c15c4f7fb007d043c5ffec360149098a3bfaf3168126f5d5a80bd7"
+                  },
+                  {
+                      "path":  "run-init-manifest.json",
+                      "sha256":  "77b6c69fbdc2213d29cc44fc5165fc85180406a03ac50deca77b49cf402b3f2c"
+                  },
+                  {
+                      "path":  "supervisor-report.json",
+                      "sha256":  "f73b7760462e50450a5f6af4811438c203c908dc5c39665456c28e38c54a7359"
+                  },
+                  {
+                      "path":  "supervisor.log",
+                      "sha256":  "8eeac7dbc5b6f5c2dea3cf9e524906fdd612ace51a349f802e130cee6952792a"
+                  },
+                  {
+                      "path":  "runtime-observations.json",
+                      "sha256":  "3bce0419e49c988eb7009f54ffea0c4621eedb93fa006cefe977d6b6662850d7"
+                  },
+                  {
+                      "path":  "run-evidence.json",
+                      "sha256":  "ce6cca7eeaa7a941a9dfd5bef3b5be4e8cba4ff02ec0bd0e062ac2aebf934aed"
+                  },
+                  {
+                      "path":  "probe\\baseline-probe-report.json",
+                      "sha256":  "c28ff746cd40fb4fac2066d3b30dedae752e8424412155ff1799008441a74123"
+                  },
+                  {
+                      "path":  "baseline-wire-observations.json",
+                      "sha256":  "dbabe1f46f619b9e2f613063c06e840904e1771b3a7ac4e98140ad0bfff86e98"
+                  },
+                  {
+                      "path":  "baseline-verification-report.json",
+                      "sha256":  "b36ed07b7621d6fbaa305eb071d323da58050f002db941293eab23318b3cbd76"
+                  },
+                  {
+                      "path":  "sealed-baseline-a-manifest.json",
+                      "sha256":  "39678d6202126e309c9b4ad3f9d46b7f7e7e67d72213173e3fb55960b2257289"
+                  },
+                  {
+                      "path":  "upstream-drain-attestation.json",
+                      "sha256":  "cf479aeb7cbaa52031353732f2e05fbe85989bea239d4d55821251bb7cf6b79b"
+                  },
+                  {
+                      "path":  "wire-probe.log",
+                      "sha256":  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                  },
+                  {
+                      "path":  "baseline-verifier.log",
+                      "sha256":  "0b576f9da8aff3b4a06070e8ba4d53096167685edd3608f436ee159ede9f10e9"
+                  },
+                  {
+                      "path":  "verifier-compile.log",
+                      "sha256":  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                  },
+                  {
+                      "path":  "external-verifier.log",
+                      "sha256":  "44169ab316aaaba01e4eee47cd4a7b796e9de306f208c79156bbadbd9f6b074e"
+                  },
+                  {
+                      "path":  "server.properties",
+                      "sha256":  "87fd2a9ec90e8453205981febbe2094e5cf1ec62dc0f3a594914849bf6cce9b3"
+                  },
+                  {
+                      "path":  "whitelist.json",
+                      "sha256":  "720fe9d83f45b9b96f6a46405f6723e440f9e337dbd6905553576cf532ab666e"
+                  },
+                  {
+                      "path":  "p1-preflight-proof.json",
+                      "sha256":  "a594c09e2e308cd2ef014f2d60a386e54375565b099cbaa48cf26e4141faf3e1"
+                  },
+                  {
+                      "path":  "plugins\\FuguCore\\config.yml",
+                      "sha256":  "2d9eda35923ea893f07fa32019819d22b30ab7b9199e5b4798ab671f66bbb661"
+                  },
+                  {
+                      "path":  "plugins\\FuguBlocks\\config.yml",
+                      "sha256":  "df34a0e622dc90282bad7a1df5bcc1367630244cd056e730e61724845e0a2379"
+                  },
+                  {
+                      "path":  "logs\\latest.log",
+                      "sha256":  "56b144a2485fcde5f4c2e8996a66a8c37fda82be3f820d1647283fe9c82f491d"
+                  },
+                  {
+                      "path":  "logs\\paper.out.log",
+                      "sha256":  "417237c90882225574943d77c1d240868f41bd277e5fd5153698a27fd3a97ee9"
+                  },
+                  {
+                      "path":  "logs\\paper.err.log",
+                      "sha256":  "8f8d38e3313be65bb10c72e9d56cac28eef2d6ffffd9ae104592e960be73032a"
+                  },
+                  {
+                      "path":  "logs\\worker.out.log",
+                      "sha256":  "2aab5df06cb75f2ddbc84c3a997c43d39861e588eced868395f40b6d45a04812"
+                  },
+                  {
+                      "path":  "logs\\worker.err.log",
+                      "sha256":  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                  },
+                  {
+                      "path":  "logs\\gateway.out.log",
+                      "sha256":  "9ee8c224d0d702959abd2b31353ca507fe52dbbf9b6d9e3c645852655782cb61"
+                  },
+                  {
+                      "path":  "logs\\gateway.err.log",
+                      "sha256":  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                  },
+                  {
+                      "path":  "logs\\mock-ai.out.log",
+                      "sha256":  "137b19a84c9fc8b73b73f0b19641931f83d583cff59e0a569ccb379c7d3608d2"
+                  },
+                  {
+                      "path":  "logs\\mock-ai.err.log",
+                      "sha256":  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                  }
+              ]
+}

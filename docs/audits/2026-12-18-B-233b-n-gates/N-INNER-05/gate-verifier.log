@@ -1,0 +1,27 @@
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.sqlite.SQLiteJDBCLoader in an unnamed module (file:/C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261218-n-inner05-final/N-INNER/artifacts/FuguCore-0.1.0-S3.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+System.Management.Automation.RemoteException
+PASS outputs-inside-workdir :: report and evidence paths resolve inside the work dir and outside the sealed source
+PASS env-layer1-config-profile :: configProfileId recomputes from ordinal artifact name:sha256 lines and matches base + pinned layer-1 profile
+PASS env-init-manifest :: run-init manifest binds supervisor profile/EXISTING_HISTORY/new run id; sealed id inherited unchanged; injectedFault expectation matches the case table
+PASS env-workdir-ports :: workDir (when declared) matches the run dir; dedicated ports valid and non-shared
+PASS p1-proof :: P1 proof schema/profile/PASS bind the recomputed layer-1 configProfileId
+PASS source-manifest :: sealed source manifest schema/profile/initMode/sealed/config bind this case; every source file existence/size/SHA-256 verified read-only
+PASS layer1-snapshots :: layer-1 before/after snapshots are exact except the declared fault diff for this case (if any)
+PASS fault-as-designed :: no additional fault; the B3 sealed residual boundary itself is the fault
+PASS workdir-clone-vs-source :: clone matches the sealed source on DB/WAL/mirror/gateway except declared fault paths (inner Paper world writes, generated live config, inspection copies, and inner Core live DB recorded separately); plugins/top-level files within allowlists
+PASS blocks-inspection-copy :: Blocks inspection copy exists, is bound in the live config, matches the live blocks DB, and opens read-only with a valid schema
+PASS supervisor-report :: supervisor inner-profile report carries no halt (outer bypass recorded) and launches no Paper itself
+PASS gate-inspection-reclassification :: independent production StartupClassifier rerun (temp read-only copy, allReadable Step4 inputs) matches the expected low-level frame for this inner case
+PASS residual-source :: no residual source required for this case
+PASS b2-draft-clock :: not a B2 draft case
+PASS runtime-observations :: observations prove Paper-only launch: mandatory fields present with exact values, paperListeningPorts non-empty on the dedicated loopback port only, paper process stopped and ports freed
+PASS paper-log :: Paper log shows the exact ordered gate sequence, HALTED with the expected code(s), and no enabled line
+PASS step1a-step2b-distinct :: not a Step1a/Step2b discrimination case
+PASS gate-tools-sha :: gate-tools.json (written before fault injection/launch) binds every listed tool/fixture file by inside-runDir path, size and SHA-256, including the required inspector/verifier classes and case runtime jar
+PASS vault-stub-jars :: not the N-INNER-02b Vault stub case
+PASS credentials-no-leak :: no credential-shaped material or live config secret values in scanned evidence/logs
+PASS source-image-unchanged :: sealed source manifest and every source file are byte-identical after verification (read-only)
+GATE_REJECTION_VERIFIER_VERDICT PASS

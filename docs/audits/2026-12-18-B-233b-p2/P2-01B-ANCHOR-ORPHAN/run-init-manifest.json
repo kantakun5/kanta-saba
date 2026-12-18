@@ -1,0 +1,43 @@
+{
+    "schema":  "b233b-layer2-run-init-manifest/v1",
+    "profile":  "P2",
+    "caseId":  "P2-01B-ANCHOR-ORPHAN",
+    "runId":  "run-20261218-p2-01b-final",
+    "runExecutionId":  "runexec-run-20261218-p2-01b-final",
+    "sealedRestoreSetId":  "sealed-8ef40dd34703eb74d42a2910f7834f03",
+    "sourceProfile":  "BASELINE-EXISTING-ANCHOR",
+    "configProfileId":  "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+    "initMode":  "EXISTING_HISTORY",
+    "workDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-p2-01b-final\\P2-01B-ANCHOR-ORPHAN",
+    "ports":  {
+                  "paperGame":  34380,
+                  "worker":  34381,
+                  "gateway":  34382,
+                  "mockAi":  34383,
+                  "harnessBridge":  34384
+              },
+    "effectiveConfig":  {
+                            "schema":  "b233b-p2-effective-config/v1",
+                            "caseId":  "P2-01B-ANCHOR-ORPHAN",
+                            "runId":  "run-20261218-p2-01b-final",
+                            "runExecutionId":  "runexec-run-20261218-p2-01b-final",
+                            "advertiseChunkSplit":  false,
+                            "maxPlayers":  1,
+                            "whitelist":  [
+                                              "fugubot1"
+                                          ],
+                            "whitelistEntries":  [
+                                                     {
+                                                         "name":  "fugubot1",
+                                                         "uuid":  "cb6b4337-d129-3943-88eb-75710f561fa2"
+                                                     }
+                                                 ],
+                            "fuguBlocksConfigSha256":  "69d1014595057ea46b6e431c7709404ed41edad15caf2f9523b949ecacded090",
+                            "serverPropertiesSha256":  "58000c90237ba1b407eaae8cbbdb39d93746290e3c905c74e0cb0ba54c13d515",
+                            "note":  "template defaults (advertise-chunk-split=false, max-players=1, fugubot1 only)"
+                        },
+    "effectiveConfigPath":  "effective-config.json",
+    "evidenceClass":  "LIVE_HELLO_RUNTIME_FAULT_INJECTION",
+    "injectedFault":  null,
+    "note":  "snapshot-before-WAL failure hook orphans durable snapshot; WAL/mirror unchanged and anchor sync halts"
+}

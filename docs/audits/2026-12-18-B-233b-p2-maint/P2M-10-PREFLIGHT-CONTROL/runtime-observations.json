@@ -1,0 +1,113 @@
+{
+    "schema":  "b233b-p2-maint-runtime-observations/v1",
+    "profile":  "P2-MAINT",
+    "caseId":  "P2M-10-PREFLIGHT-CONTROL",
+    "runId":  "run-20261219-p2m-10-final",
+    "runExecutionId":  "runexec-run-20261219-p2m-10-final",
+    "configProfileId":  "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+    "sealedRestoreSetId":  "sealed-8ef40dd34703eb74d42a2910f7834f03",
+    "workDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261219-p2m-10-final\\P2M-10-PREFLIGHT-CONTROL",
+    "sourceBaselineImageDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261216-b1-01\\BASELINE-EXISTING-ANCHOR",
+    "sourceManifestSha256":  "119b53bf6ef9eb5e46683dfeb31db9ccd0f736816b3c318a210e03a25b7edc00",
+    "p1ProofSha256":  "46b086fae3b7ca4fa45eefcbde73bd1c6e383f775cf0403f66896d7390b8d0b2",
+    "paperStarted":  true,
+    "paperLaunched":  true,
+    "paperPid":  33028,
+    "paperExitCode":  0,
+    "dedicatedLoopbackPort":  41196,
+    "dedicatedPort":  41196,
+    "ports":  {
+                  "paperGame":  41196,
+                  "worker":  45993,
+                  "gateway":  41242
+              },
+    "fuguBlocksConfigSha256":  "6509631339ae0efefea9b6b4d7aeb57265e8571c04310e515c95993f3162e236",
+    "upstreamAttestationSha256":  "4cf94e54533614a8a10d1c04fc3d6a6f446794324a1d3e7dc36ed42c356b7ba3",
+    "paperListeningPorts":  [
+                                {
+                                    "address":  "127.0.0.1",
+                                    "port":  41196,
+                                    "pid":  33028
+                                }
+                            ],
+    "unexpectedPaperListeners":  [
+
+                                 ],
+    "nonLoopbackListeners":  [
+
+                             ],
+    "forbiddenPortsAccessed":  [
+
+                               ],
+    "forbiddenPortListeners":  [
+
+                               ],
+    "sharedGateway8787Accesses":  0,
+    "sharedGateway8787AccessDetails":  [
+
+                                       ],
+    "realAi28895Accesses":  0,
+    "realAi28895AccessDetails":  [
+
+                                 ],
+    "externalEgressConnections":  0,
+    "externalEgressDetails":  [
+
+                              ],
+    "listenersAfterStop":  [
+
+                           ],
+    "listenersAfterStopDetails":  [
+
+                                  ],
+    "dedicatedPortFreedAfterStop":  true,
+    "portsFreed":  true,
+    "authlibLoopbackPinned":  true,
+    "authlibHostsPinned":  "http://127.0.0.1:1",
+    "unifiedResourcePackEnabled":  false,
+    "ownedProcessesStopped":  [
+                                  33028
+                              ],
+    "ownedProcessDetails":  [
+                                {
+                                    "name":  "paper",
+                                    "pid":  33028,
+                                    "stopped":  true,
+                                    "startedAtUtc":  "2026-12-18T15:30:03.006Z",
+                                    "endedAtUtc":  "2026-12-18T15:30:13.666Z",
+                                    "exitCode":  0
+                                }
+                            ],
+    "allOwnedProcessesStopped":  true,
+    "cleanPaperStop":  true,
+    "layer1Immutable":  true,
+    "processes":  [
+                      {
+                          "name":  "paper",
+                          "pid":  33028,
+                          "stopped":  true,
+                          "startedAtUtc":  "2026-12-18T15:30:03.006Z",
+                          "endedAtUtc":  "2026-12-18T15:30:13.666Z",
+                          "exitCode":  0
+                      }
+                  ],
+    "paperStartedAtUtc":  "2026-12-18T15:30:03.006Z",
+    "paperEndedAtUtc":  "2026-12-18T15:30:13.666Z",
+    "measuredAtUtc":  "2026-12-18T15:30:12.878Z",
+    "netstatEvidenceKind":  "owned-paper-running-sample",
+    "netstatSampledRowCount":  395,
+    "netstatSampledAtUtc":  "2026-12-18T15:30:12.878Z",
+    "createdAtUtc":  "2026-12-18T15:30:00.432Z",
+    "stoppedAtUtc":  "2026-12-18T15:30:13.714Z",
+    "note":  "owned Paper only on dedicated loopback port; authlib hosts pinned to http://127.0.0.1:1",
+    "paperLaunchArgs":  [
+                            "-Xms512M",
+                            "-Xmx1536M",
+                            "-Dminecraft.api.session.host=http://127.0.0.1:1",
+                            "-Dminecraft.api.services.host=http://127.0.0.1:1",
+                            "-Dminecraft.api.profiles.host=http://127.0.0.1:1",
+                            "-jar",
+                            "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261219-p2m-10-final\\P2M-10-PREFLIGHT-CONTROL\\paper.jar",
+                            "--nogui"
+                        ]
+}
