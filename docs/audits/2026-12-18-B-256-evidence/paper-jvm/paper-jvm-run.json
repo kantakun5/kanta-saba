@@ -1,0 +1,12 @@
+{
+    "pid":  19448,
+    "started":  true,
+    "waitedSec":  12.8,
+    "exited":  false,
+    "exitCode":  0,
+    "maxHeapBytes":  "4294967296",
+    "initialHeapBytes":  "2147483648",
+    "hasG1":  true,
+    "hasAlwaysPreTouch":  true,
+    "maxGCPause":  "200"
+}

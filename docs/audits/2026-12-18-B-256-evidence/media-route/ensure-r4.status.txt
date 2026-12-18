@@ -1,0 +1,12 @@
+=== media トンネル状態 (fugu-media / media.knt5.com) ===
+ConfigPath : C:\Users\12100f\.cloudflared\fugu-media.yml
+設定ファイル: あり
+tunnel ID  : 一致 (fugu-media)
+cloudflared : C:\Program Files (x86)\cloudflared\cloudflared.exe
+LogDir     : C:\Users\12100f\AppData\Local\fugu-media-tunnel
+標準出力ログ: C:\Users\12100f\AppData\Local\fugu-media-tunnel\cloudflared-media.out.log
+標準エラーログ: C:\Users\12100f\AppData\Local\fugu-media-tunnel\cloudflared-media.err.log
+PIDファイル : C:\Users\12100f\AppData\Local\fugu-media-tunnel\media-tunnel.pid
+PIDファイルの中身: 27368
+稼働中: はい (PID: 27368)
+接続登録ログ (Registered tunnel connection): 3 件

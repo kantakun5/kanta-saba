@@ -91,14 +91,22 @@ class LifeCommandExecutorTest {
     }
 
     @Test
-    void lifeNotifiesCatalogUnavailableWithoutPluginFramesWhenFixtureOff() throws Exception {
+    void lifeOpensUiWithProductionCatalogWhenFixtureOff() throws Exception {
+        // B-245b Slice 1: production catalog v1 seeds on first /life even with
+        // verification-fixture=false, so frames are delivered instead of the
+        // former catalog-unavailable chat notice.
         try (LifeCompanionUiService service = newService("nofixture.db", false)) {
             FakePlayers.Harness harness = new FakePlayers.Harness();
             FakePlayers.FakePlayer fake = harness.add("Steve", CASTER, WORLD);
             LifeCommandExecutor executor = executorFor(service, harness);
             assertTrue(executor.onPlayerCommand(fake.player, "life", new String[0]));
-            assertEquals(List.of("生活職カタログ未設定のため表示できません"), fake.chat);
-            assertTrue(fake.pluginMessages.isEmpty());
+            assertEquals(1, fake.sentOn(LifeChannels.S2C).size());
+            assertEquals(1, fake.sentOn(LifeChannels.HUD).size());
+            assertTrue(LifeWireCodec.decode(fake.sentOn(LifeChannels.S2C).get(0).bytes())
+                    instanceof LifeWireCodec.StatePage);
+            assertTrue(LifeWireCodec.decode(fake.sentOn(LifeChannels.HUD).get(0).bytes())
+                    instanceof LifeWireCodec.HudSnapshot);
+            assertTrue(fake.chat.isEmpty(), fake.chat.toString());
         }
     }
 

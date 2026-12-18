@@ -1,8 +1,12 @@
 package dev.fugu.enchant;
 
+import dev.fugu.api.skill.BulkMiningGuard;
+import java.math.BigInteger;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicLong;
 import org.bukkit.GameMode;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -51,6 +55,7 @@ public final class ToolEnchantListener implements Listener {
     private PlacedBlockTracker placedBlocks;
     private EnchantLoreService loreService;
     private BukkitTask efficiencyTask;
+    private final AtomicLong bulkGeneration = new AtomicLong(0L);
 
     public ToolEnchantListener(EnchantBridgeConfig config, JavaPlugin plugin) {
         this.config = config;
@@ -104,7 +109,10 @@ public final class ToolEnchantListener implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         clearEfficiency(event.getPlayer());
-        MiningReentryGuard.clear(event.getPlayer().getUniqueId());
+        BulkMiningGuard guard = BulkMiningGuard.shared();
+        guard.currentLease(event.getPlayer().getUniqueId())
+                .filter(lease -> lease.operationId().startsWith("enchant_"))
+                .ifPresent(guard::release);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -210,7 +218,7 @@ public final class ToolEnchantListener implements Listener {
             return;
         }
         Player player = event.getPlayer();
-        if (MiningReentryGuard.isActive(player.getUniqueId())) {
+        if (BulkMiningGuard.shared().currentLease(player.getUniqueId()).isPresent()) {
             return;
         }
         if (player.getGameMode() == GameMode.SPECTATOR) {
@@ -233,9 +241,18 @@ public final class ToolEnchantListener implements Listener {
         }
         int maxExtra = config.efficiencyAoeMaxExtraBreaks();
         BlockFace face = EfficiencyMining.digFace(player, origin);
-        if (!MiningReentryGuard.tryEnter(player.getUniqueId())) {
+        BulkMiningGuard guard = BulkMiningGuard.shared();
+        BulkMiningGuard.AcquireResult acquired =
+                guard.tryAcquire(
+                        player.getUniqueId(),
+                        "enchant_eff_aoe:" + UUID.randomUUID(),
+                        bulkGeneration.getAndIncrement(),
+                        efficiencyBulkMaxBlocks(maxExtra, half, depth),
+                        Duration.ofSeconds(5));
+        if (acquired.status() != BulkMiningGuard.AcquireStatus.ACQUIRED) {
             return;
         }
+        BulkMiningGuard.Lease lease = acquired.lease();
         try {
             int broken = 0;
             outer:
@@ -250,25 +267,46 @@ public final class ToolEnchantListener implements Listener {
                             break outer;
                         }
                         Block next = offsetOnFace(planeOrigin, face, a, b);
-                        if (breakEfficiencyExtra(player, next, soft)) {
-                            broken++;
+                        if (!EfficiencyMining.canAoeBreak(
+                                player, next, soft, config.efficiencyBedrockLevel())) {
+                            continue;
                         }
+                        if (!guard.tryConsume(lease, 1)) {
+                            break outer;
+                        }
+                        player.breakBlock(next);
+                        broken++;
                     }
                 }
             }
         } finally {
-            MiningReentryGuard.exit(player.getUniqueId());
+            guard.release(lease);
         }
     }
 
-    /** @return true if a block was broken */
-    private boolean breakEfficiencyExtra(Player player, Block next, int soft) {
-        if (!EfficiencyMining.canAoeBreak(
-                player, next, soft, config.efficiencyBedrockLevel())) {
-            return false;
+    /**
+     * Lease budget for Efficiency AoE: the configured extra-break cap when positive, otherwise
+     * the loop's theoretical candidate count {@code (2*half+1)^2 * (depth+1) - 1} (origin
+     * excluded), computed overflow-safely and floored at 1.
+     */
+    static int efficiencyBulkMaxBlocks(int maxExtra, int half, int depth) {
+        if (maxExtra > 0) {
+            return maxExtra;
         }
-        player.breakBlock(next);
-        return true;
+        long side = 2L * Math.max(0, half) + 1L;
+        long planes = (long) Math.max(0, depth) + 1L;
+        BigInteger theoretical =
+                BigInteger.valueOf(side)
+                        .multiply(BigInteger.valueOf(side))
+                        .multiply(BigInteger.valueOf(planes))
+                        .subtract(BigInteger.ONE);
+        if (theoretical.signum() <= 0) {
+            return 1;
+        }
+        if (theoretical.compareTo(BigInteger.valueOf(Integer.MAX_VALUE)) > 0) {
+            return Integer.MAX_VALUE;
+        }
+        return Math.max(1, theoretical.intValue());
     }
 
     private static Block offsetOnFace(Block origin, BlockFace dig, int u, int v) {
@@ -283,10 +321,22 @@ public final class ToolEnchantListener implements Listener {
         if (FortuneRules.isAir(block.getType())) {
             return;
         }
-        if (!MiningReentryGuard.tryEnter(player.getUniqueId())) {
+        BulkMiningGuard guard = BulkMiningGuard.shared();
+        BulkMiningGuard.AcquireResult acquired =
+                guard.tryAcquire(
+                        player.getUniqueId(),
+                        "enchant_force_break:" + UUID.randomUUID(),
+                        bulkGeneration.getAndIncrement(),
+                        1,
+                        Duration.ofSeconds(5));
+        if (acquired.status() != BulkMiningGuard.AcquireStatus.ACQUIRED) {
             return;
         }
+        BulkMiningGuard.Lease lease = acquired.lease();
         try {
+            if (!guard.tryConsume(lease, 1)) {
+                return;
+            }
             // Fire a break event so Silk/Fortune/other listeners can observe; then clear.
             BlockBreakEvent breakEvent = new BlockBreakEvent(block, player);
             plugin.getServer().getPluginManager().callEvent(breakEvent);
@@ -304,7 +354,7 @@ public final class ToolEnchantListener implements Listener {
             }
             block.breakNaturally(player.getInventory().getItemInMainHand(), true);
         } finally {
-            MiningReentryGuard.exit(player.getUniqueId());
+            guard.release(lease);
         }
     }
 
@@ -359,7 +409,8 @@ public final class ToolEnchantListener implements Listener {
             return;
         }
         Player player = event.getPlayer();
-        boolean reentryActive = MiningReentryGuard.isActive(player.getUniqueId());
+        boolean reentryActive =
+                BulkMiningGuard.shared().currentLease(player.getUniqueId()).isPresent();
         boolean creativeOrSpectator =
                 player.getGameMode() == GameMode.CREATIVE
                         || player.getGameMode() == GameMode.SPECTATOR;

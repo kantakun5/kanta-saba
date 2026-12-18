@@ -308,13 +308,28 @@ class LifeCompanionUiC2sTest {
             throws Exception {
         assertDisabled(new LifeWireCodec.CastSkill(
                 1L, 1L, "c-1", 1L, 0L, 0, 1, 0, 0L, false, null, false, null, 0L, 0L));
-        assertDisabled(new LifeWireCodec.QuestClaim(
-                1L, 1L, "q-1", 1L, 0L, DAY, 0, 1, 0L));
+        // QuestClaim is real since B-245b (see questClaimOnActiveSlotRejectsNotCompleted).
         assertDisabled(new LifeWireCodec.QuestReroll(
                 1L, 1L, "q-2", 1L, 0L, DAY, 0, 1, 0L, true));
         assertDisabled(new LifeWireCodec.QuestBonusQuery(1L, 1L, "q-3", 1L, 0L, DAY));
         assertDisabled(new LifeWireCodec.MilestoneClaim(1L, 1L, "m-1", 1L, 0L, 0, 10));
         assertEquals(1L, queryLong("SELECT state_version FROM life_profiles "
+                + "WHERE player_uuid='" + PLAYER + "'"));
+    }
+
+    @Test
+    void questClaimOnActiveSlotRejectsNotCompletedWithoutVersionChange() throws Exception {
+        List<OutboundFrame> frames = service.handleC2S(PLAYER, WORLD, LifeWireCodec.encode(
+                new LifeWireCodec.QuestClaim(1L, 1L, "q-1", 1L, 0L, DAY, 0, 1, 0L)));
+        assertEquals(1, frames.size());
+        assertEquals(3, actionOf(frames).outcome());
+        assertEquals("SLOT_NOT_COMPLETED", actionOf(frames).reasonCode());
+        assertEquals(1L, actionOf(frames).latestVersion());
+        assertEquals(1L, queryLong("SELECT state_version FROM life_profiles "
+                + "WHERE player_uuid='" + PLAYER + "'"));
+        assertEquals(0L, queryLong("SELECT COUNT(*) FROM life_quest_claim_acceptances "
+                + "WHERE player_uuid='" + PLAYER + "'"));
+        assertEquals(0L, queryLong("SELECT COUNT(*) FROM life_payout_outbox "
                 + "WHERE player_uuid='" + PLAYER + "'"));
     }
 
