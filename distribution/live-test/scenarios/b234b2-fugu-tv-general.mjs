@@ -1097,10 +1097,38 @@ export async function run(ctx) {
 
     const p0 = plotDef(0);
     await teleportFacing(p0.standPoint, { x: p0.clicked.x + 0.5, y: p0.clicked.y + 0.5, z: p0.clicked.z + 0.5 });
-    const playLine = await chatCmd(`/tv play ${FIXTURE_MEDIA_ID}`,
-      (t) => t.includes("tv: accepted") || /rejected|できません|失敗/.test(t), { timeoutMs: 20_000 });
-    assert(playLine.includes("tv: accepted"), `fixture play must accept: ${playLine}`);
+    // The playback snapshot cache lags a fresh placement by up to ~5s
+    // (refreshStatusCacheAsync), so /tv near a just-placed TV answers
+    // "tv: unavailable" until the cache refreshes. Retry briefly on
+    // unavailable/no-response; any other tv: response is terminal.
+    let playLine = null;
+    const playDeadline = Date.now() + 20_000;
+    let playAttempts = 0;
+    let lastPlayLine = "";
+    while (Date.now() < playDeadline) {
+      playAttempts += 1;
+      try {
+        lastPlayLine = await chatCmd(`/tv play ${FIXTURE_MEDIA_ID}`, (t) => t.includes("tv: "), { timeoutMs: 6_000 });
+      } catch (err) {
+        ctx.note(`tv play attempt ${playAttempts}: no tv: response (${err && err.message ? err.message : err}); retrying`);
+        await ctx.sleep(1_200);
+        continue;
+      }
+      ctx.note(`tv play attempt ${playAttempts}: ${lastPlayLine.slice(0, 200)}`);
+      if (lastPlayLine.includes("tv: accepted")) {
+        playLine = lastPlayLine;
+        break;
+      }
+      if (lastPlayLine.includes("tv: unavailable")) {
+        await ctx.sleep(1_200);
+        continue;
+      }
+      throw new Error(`fixture play rejected (attempt ${playAttempts}): ${lastPlayLine}`);
+    }
+    assert(playLine, `fixture play not accepted after ${playAttempts} attempt(s); last=${lastPlayLine}`);
     M.playLine = playLine.slice(0, 200);
+    M.playAttempts = playAttempts;
+    ctx.note(`tv play accepted after ${playAttempts} attempt(s): ${playLine.slice(0, 200)}`);
 
     const historyRow = await until("tv_public_history fixture row", () => {
       try {
