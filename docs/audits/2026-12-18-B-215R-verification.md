@@ -2,7 +2,7 @@
 
 - 計画書: [B-215R-TAB-REINTEGRATION.md](../batches/B-215R-TAB-REINTEGRATION.md) / 設計: [2026-12-18-B-215R-tab-design.md](2026-12-18-B-215R-tab-design.md)
 - パトロール: [2026-12-18-B-215R-patrol.md](2026-12-18-B-215R-patrol.md) / Visual QA: [2026-12-18-B-215R-visual-qa.md](2026-12-18-B-215R-visual-qa.md)
-- ブランチ: `feat/b215r-tab-reintegration`（基準 main `47fdde5a`、コミット `be108e06` → `81dd6f53` → 本記録コミット）
+- ブランチ: `feat/b215r-tab-reintegration`（基準 main `47fdde5a`、コミット `be108e06` → `81dd6f53` → `9d979bc2` → main `629e37f2` マージ `3a9ba25d`）
 - 検証日時: 2026-12-18 23:00〜2026-12-19 00:30 JST
 
 ## 1. 実装スコープと Phase 1 境界
@@ -22,12 +22,14 @@
 | fugu-core-paper | 173 | 0 | 0 | 0 | 28 |
 | fugu-trade | 37 | 0 | 0 | 0 | 4 |
 | fugu-core-plugin | 340 | 0 | 0 | 1 | 54 |
-| fugu-combat | 221 | 0 | 0 | 0 | 42 |
-| fugu-rpg | 285 | 0 | 0 | 0 | 53 |
+| fugu-combat | 231 | 0 | 0 | 0 | 43 |
+| fugu-rpg | 292 | 0 | 0 | 0 | 54 |
 | fugu-discord-hub | 252 | 0 | 0 | 0 | 34 |
 | fugu-companion-client | 816 | 0 | 0 | 0 | 124 |
-| fugu-companion-fabric | 401 | 0 | 0 | 0 | 63 |
-| **合計** | **2,706** | **0** | **0** | **1** | |
+| fugu-companion-fabric | 408 | 0 | 0 | 0 | 64 |
+| **合計** | **2,730** | **0** | **0** | **1** | |
+
+- 上記は最新 main（`629e37f2`、B-242k/B-255/B-256/B-245b 等を含む）をブランチへマージ後の最終実行値。マージ前は 2,706 tests 全 PASS。マージ後も全件 PASS（失敗0・エラー0・skip 1）。
 
 - skip 1 は既知環境依存 `PlayerdataPathsTest.liveWorldFolderUsesModernLayoutWhenPresent`。`PhaseAClaimOrchestrationEvidenceTest.writesClaimedAndNosaveEvidence` は PASS。
 - `:fugu-companion-fabric:compileClientBotJava` PASS。

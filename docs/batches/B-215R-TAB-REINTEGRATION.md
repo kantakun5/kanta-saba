@@ -104,7 +104,7 @@
 - [ ] 本番・`pins.json`・本番DB非接触、旧リソースパックZIP差分なし、作業ブランチで STATUS/NEXT-CONTEXT 非編集。
 
 ## 5.1 完了記録（2026-12-19）
-- 単体テスト: 9 モジュール **2,706 tests / failures 0 / errors 0 / skipped 1**（既知 `PlayerdataPathsTest.liveWorldFolderUsesModernLayoutWhenPresent`）、`compileClientBotJava` PASS、`BOT_HITS=0`、`test-tab-seed.ps1` PASS。
+- 単体テスト: 9 モジュール **2,730 tests / failures 0 / errors 0 / skipped 1**（最新 main `629e37f2` マージ後。既知 `PlayerdataPathsTest.liveWorldFolderUsesModernLayoutWhenPresent`）、`compileClientBotJava` PASS、`BOT_HITS=0`、`test-tab-seed.ps1` PASS。
 - 独立パトロール: 異種混成 4 体＋再パトロールで全領域 **P0=0 / P1=0**（残存 P2/P3 は [パトロール記録](../audits/2026-12-18-B-215R-patrol.md) §3 に明記）。
 - 実クライアント: `tab-overhaul-ui -RequireCompanion` **2 回連続 PASS**（`20261219-002055-slot-3-p33396-tab-overhaul-ui` / `20261219-002158-slot-3-p29524-tab-overhaul-ui`、各4枚・`fuguErrors=0`、[検証記録](../audits/2026-12-18-B-215R-verification.md)）。
 - Visual QA: 初回 FAIL（P1=2）→ バッジ修正・TAB シード適用後 **PASS（P0/P1/P2=0、P3=2）**（[Visual QA](../audits/2026-12-18-B-215R-visual-qa.md)）。
