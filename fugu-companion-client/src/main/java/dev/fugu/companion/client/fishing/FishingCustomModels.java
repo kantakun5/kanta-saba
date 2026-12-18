@@ -4,16 +4,17 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Friend-made custom fish textures (B-250): the 30 {@code fish_id}s that carry a custom
+ * Friend-made custom fish textures (B-250/B-255): the 42 {@code fish_id}s that carry a custom
  * {@code item_model} {@code fugu_fishing:fish_<fishId>} in the unified resource pack
- * (9 existing species reskinned + 21 new species, 56 species total).
+ * (10 existing species reskinned + 32 new species, 67 species total).
  */
 public final class FishingCustomModels {
     public static final String MODEL_NAMESPACE = "fugu_fishing";
 
     public static final Set<String> CUSTOM_TEXTURE_FISH_IDS =
             Set.of(
-                    // Existing 9 species (texture swap, fish_id unchanged)
+                    // Existing 10 species (texture swap, fish_id unchanged; black_bass added in B-255)
+                    "black_bass",
                     "funa",
                     "aji",
                     "namazu",
@@ -44,7 +45,19 @@ public final class FishingCustomModels {
                     "mirabo_ankou",
                     "gyaku_ningyo",
                     "kanta_fish",
-                    "gold_kanta_fish");
+                    "gold_kanta_fish",
+                    // New 11 species (B-255)
+                    "ika",
+                    "tanago",
+                    "kinsyake",
+                    "tako",
+                    "kame",
+                    "pinkkurage",
+                    "akaika",
+                    "tatunootoshigo",
+                    "ushigaeru",
+                    "manbo",
+                    "kurione");
 
     private FishingCustomModels() {}
 

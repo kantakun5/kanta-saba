@@ -1589,6 +1589,92 @@ class WebBundleIntegrityTest {
         assertFalse(indexHtml.contains("モード: 3D"), "index.html must not show モード: 3D");
     }
 
+    @Test
+    void b242jInfoCardWhisperWordingAndSectionsResetContractsArePresent() throws IOException {
+        String indexHtml = readResourceText("/web/index.html");
+        String appJs = readResourceText("/web/assets/app.js");
+
+        // W1: initial HTML carries the 3D wording on #map-guide-drag; the other
+        // info-card bullets are unchanged.
+        assertTrue(
+                indexHtml.contains(
+                        "<li id=\"map-guide-drag\">ドラッグで回転、ホイールで拡大・縮小します。</li>"),
+                "info card first line must start as the 3D wording with id=map-guide-drag (B-242j W1)");
+        assertFalse(
+                indexHtml.contains("<li>ドラッグで移動、ホイールで拡大・縮小します。</li>"),
+                "initial HTML must not carry the plain 2D first line (B-242j W1)");
+        assertTrue(
+                indexHtml.contains("金色は自分、緑色はパーティメンバー、白は他のプレイヤーです。"),
+                "info card remaining bullets must be unchanged (B-242j W1)");
+        assertTrue(
+                appJs.contains("mapGuideDrag: document.getElementById('map-guide-drag')"),
+                "app.js must cache #map-guide-drag as els.mapGuideDrag (B-242j W1)");
+        int setViewIdx = appJs.indexOf("function setViewMode(nextMode)");
+        assertTrue(setViewIdx >= 0, "setViewMode missing");
+        String setViewSection = appJs.substring(setViewIdx, appJs.indexOf("function startPov", setViewIdx));
+        String setViewNormalized = setViewSection.replaceAll("\\s+", " ");
+        assertTrue(
+                setViewNormalized.contains(
+                        "els.mapGuideDrag.textContent = is3d ? 'ドラッグで回転、ホイールで拡大・縮小します。'"
+                                + " : 'ドラッグで移動、ホイールで拡大・縮小します。';"),
+                "setViewMode must bind 回転 to 3D and 移動 to 2D in a single ternary (B-242j W1)");
+
+        // W2: whisper wording unified on 囁き; ids and the /w command stay.
+        assertTrue(
+                indexHtml.contains("<h2>チャット / 囁き</h2>"),
+                "chat heading must read チャット / 囁き (B-242j W2)");
+        assertTrue(
+                indexHtml.contains(
+                        "<button id=\"btn-whisper-mode\" type=\"button\" class=\"stone-btn btn-compact\">囁き /w</button>"),
+                "whisper mode button element must bind id=btn-whisper-mode to the 囁き /w label (B-242j W2)");
+        assertTrue(
+                appJs.contains("showBanner('囁きの宛先 MC 名を入力してください。');"),
+                "whisper banner must use 囁きの宛先 (B-242j W2)");
+        assertFalse(indexHtml.contains("ウィスパー"), "index.html must not contain ウィスパー (B-242j W2)");
+        assertFalse(appJs.contains("ウィスパー"), "app.js must not contain ウィスパー (B-242j W2)");
+        assertFalse(indexHtml.contains("個別"), "index.html must not contain 個別 (B-242j W2)");
+        assertFalse(appJs.contains("個別"), "app.js must not contain 個別 (B-242j W2)");
+        assertTrue(
+                appJs.contains("state.chatMode === 'whisper' ? '囁き送信' : '送信'"),
+                "existing 囁き送信 label must be preserved (B-242j W2)");
+
+        // W3: updateWorldControls resets data-sections first; r3d onReadout then
+        // refills the real count, so 2D keeps 0 and 3D restore proves fresh meshes.
+        int updateIdx = appJs.indexOf("function updateWorldControls()");
+        assertTrue(updateIdx >= 0, "updateWorldControls missing");
+        String updateSection =
+                appJs.substring(updateIdx, appJs.indexOf("function setViewMode", updateIdx));
+        assertTrue(
+                updateSection.contains("els.renderStats.setAttribute('data-sections', '0');"),
+                "updateWorldControls must reset data-sections to 0 (B-242j W3)");
+        assertTrue(
+                updateSection.indexOf("setAttribute('data-sections', '0')")
+                        < updateSection.indexOf("const isNether"),
+                "data-sections reset must be the first statement of updateWorldControls (B-242j W3)");
+        assertTrue(
+                appJs.contains("els.renderStats.setAttribute('data-sections', String(chunkCount));"),
+                "onReadout must still refill the real section count after the reset (B-242j W3)");
+
+        // W3 guard: an onReadout fired in the same frame as the auto-2D switch must
+        // not overwrite the 2D カーソル readout or the reset data-sections="0".
+        int readoutIdxJ = appJs.indexOf("onReadout: (x, y, z, chunkCount) => {");
+        assertTrue(readoutIdxJ >= 0, "onReadout callback missing (B-242j W3)");
+        String readoutSectionJ =
+                appJs.substring(readoutIdxJ, appJs.indexOf("onAutoSwitch2D:", readoutIdxJ));
+        assertTrue(
+                readoutSectionJ.contains("if (state.mode !== '3D') return;"),
+                "onReadout must return early outside 3D mode (B-242j W3)");
+        int guardIdx = readoutSectionJ.indexOf("if (state.mode !== '3D') return;");
+        assertTrue(
+                guardIdx < readoutSectionJ.indexOf("els.coordsReadout.textContent"),
+                "3D-mode guard must precede the coords-readout write in onReadout (B-242j W3)");
+        assertTrue(
+                guardIdx
+                        < readoutSectionJ.indexOf(
+                                "setAttribute('data-sections', String(chunkCount))"),
+                "3D-mode guard must precede the data-sections write in onReadout (B-242j W3)");
+    }
+
     private static String cssRule(String css, String selectorWithBrace) {
         int idx = css.indexOf(selectorWithBrace);
         assertTrue(idx >= 0, "CSS rule missing: " + selectorWithBrace);

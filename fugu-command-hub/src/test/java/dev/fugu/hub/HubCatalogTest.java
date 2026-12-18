@@ -252,6 +252,25 @@ class HubCatalogTest {
     }
 
     @Test
+    void fishingEntryMatchesB255SixtySevenSpeciesContract() {
+        HubCatalog.Entry fishing = HubCatalog.byId("fishing").orElseThrow();
+        assertEquals("adventure", fishing.categoryId());
+        assertEquals("FISHING_ROD", fishing.material());
+        assertEquals("ITEM", fishing.iconKind());
+        assertEquals("本格釣り", fishing.title());
+        assertEquals("図鑑・水槽・大会・魚市場", fishing.summary());
+        assertEquals(
+                "67種の魚図鑑・拠点水槽・10分大会・魚市場を専用UIで楽しめます",
+                fishing.detail());
+        assertEquals("fish", fishing.command());
+        assertEquals("FuguFishing", fishing.plugin());
+        assertEquals("fugu.fishing.use", fishing.permission());
+        assertTrue(fishing.keepOpen());
+        assertFalse(fishing.defaultPinned());
+        assertFalse(fishing.opOnly());
+    }
+
+    @Test
     void lifeEntryInEconomyMatchesB245cContractAndPluginGuard() {
         HubCatalog.Entry life = HubCatalog.byId("life").orElseThrow();
         assertEquals("economy", life.categoryId());

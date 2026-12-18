@@ -3,7 +3,7 @@ version: "${version}"
 main: dev.fugu.life.plugin.FuguLifePlugin
 api-version: "1.21"
 authors: [Fugu]
-description: Fugu Life Wave 3 Companion UI/HUD プラグイン（実登録版）。実経済・税・保護・鍛造・修理・外部プラグイン連携・実スキル効果は OFF（Wave 2 接続前）。
+description: Fugu Life Wave 2 Slice 1 プラグイン（実登録版）。採掘師の活動記録・依頼受取・コイン支給・生活ルーンXP還元のみ接続し、他職・実スキル効果等は OFF。
 depend: [FuguCore]
 
 commands:

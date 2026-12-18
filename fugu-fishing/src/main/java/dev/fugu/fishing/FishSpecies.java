@@ -10,7 +10,7 @@ import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 
 /**
- * Immutable definition of one custom fish species in the 56-species FuguFishing catalog.
+ * Immutable definition of one custom fish species in the 67-species FuguFishing catalog.
  */
 public final class FishSpecies {
     public record SpawnRule(Set<FishHabitat> habitats, TimeWindow timeWindow, WeatherReq weatherReq) {

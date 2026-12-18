@@ -1,0 +1,5 @@
+B-256 applicable tests (2026-12-18 22:59:06)
+test-fugu-paper-jvm exit=0 elapsed=1.5s log=test-fugu-paper-jvm.log
+test-media-tunnel exit=0 elapsed=5.2s log=test-media-tunnel.log
+test-parallel-coord exit=0 elapsed=36.4s log=test-parallel-coord.log
+NOTE: No JVM/Gradle module was modified in B-256 (distribution scripts + docs only).

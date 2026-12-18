@@ -13,14 +13,14 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Enforces that the shared {@code fugu-fishing-core} catalog stays fully in sync with
- * the authoritative {@link FishCatalog} (56 species): identical id set, Japanese
+ * the authoritative {@link FishCatalog} (67 species): identical id set, Japanese
  * names, rarity names and coarse habitat classifications derived from spawn rules.
  */
 class FishCoreCatalogSyncTest {
 
     @Test
-    void coreCatalogExactlyMatchesFishingCatalogForAll56Species() {
-        assertEquals(56, FishCatalog.TOTAL_SPECIES);
+    void coreCatalogExactlyMatchesFishingCatalogForAll67Species() {
+        assertEquals(67, FishCatalog.TOTAL_SPECIES);
         assertEquals(FishCatalog.TOTAL_SPECIES, FishCoreCatalog.totalSpecies());
         assertEquals(FishCatalog.all().size(), FishCoreCatalog.all().size());
 

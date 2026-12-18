@@ -16,7 +16,7 @@ import java.util.Set;
 
 /**
  * Pure logic for soft-coupling with B-184 ({@code fugu_fishing:*}) fish PDC metadata.
- * Supports all 56 fish species across 5 rarities, habitat bonuses (Nether Lava / End / Legendary),
+ * Supports all 67 fish species across 5 rarities, habitat bonuses (Nether Lava / End / Legendary),
  * 100cm+ big-catch bonus, exact preferred-fish bonus, and Epic/Legendary confirmation guard.
  */
 public final class FishBonusLogic {

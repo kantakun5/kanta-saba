@@ -77,7 +77,7 @@ class FishingHubPanelProviderTest {
                             0.0,
                             0);
             return new FishingHubPanelProvider.SummarySnapshot(
-                    discovered, 56, 88, dailySold, 25_000L, invFishCount, displayCount, 6, true, "", ts);
+                    discovered, 67, 88, dailySold, 25_000L, invFishCount, displayCount, 6, true, "", ts);
         }
 
         @Override
@@ -123,9 +123,9 @@ class FishingHubPanelProviderTest {
         UUID pid = UUID.randomUUID();
         HubPanelView view = provider.inspect(HubPanelRequest.inspect(pid, "Taro", "fishing")).join();
         assertEquals("fishing", view.entryId());
-        assertEquals("56種図鑑・水槽・魚拓・10分大会", view.subtitle());
+        assertEquals("67種図鑑・水槽・魚拓・10分大会", view.subtitle());
         assertEquals(4, view.metrics().size());
-        assertEquals("14/56", view.metrics().get(0).value());
+        assertEquals("14/67", view.metrics().get(0).value());
         assertEquals("7,500/25,000", view.metrics().get(1).value());
         assertEquals("待機中 (次 20:00)", view.metrics().get(2).value());
         assertEquals("2/6", view.metrics().get(3).value());

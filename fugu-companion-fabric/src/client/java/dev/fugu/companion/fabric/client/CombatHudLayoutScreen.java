@@ -41,6 +41,7 @@ public final class CombatHudLayoutScreen extends Screen {
     private static final int TOOLBAR_HEIGHT_COMPACT_2ROW = 84;
     private static final int TOOLBAR_HEIGHT_JUKEBOX_2ROW = 104;
     private static final int TOOLBAR_Y = 6;
+    private static final String HELPER_TEXT = "左ドラッグ:移動 / ホイール:拡縮 / 矢印:微調整 / Shift:解除";
     static final HudPart[] DRAW_ORDER = {
         HudPart.JUKEBOX_HUD,
         HudPart.SKILL_BAR,
@@ -135,7 +136,7 @@ public final class CombatHudLayoutScreen extends Screen {
         int maxToolbarW = twoPartRows ? 348 : (DRAW_ORDER.length >= 5 ? 440 : 350);
         int maxFitW = Math.max(8, width - 8);
         toolbarW = Math.min(maxFitW, Math.min(Math.max(300, width - 12), maxToolbarW));
-        toolbarX = Math.max(4, (width - toolbarW) / 2);
+        toolbarX = HudToolbarPlacement.toolbarX(width, toolbarW);
         int innerX = toolbarX + 4;
         int innerW = toolbarW - 8;
         int gap = 2;
@@ -517,15 +518,32 @@ public final class CombatHudLayoutScreen extends Screen {
                             part));
         }
 
-        int ty = toolbarY();
+        HudToolbarPlacement.Placement placement = toolbarPlacement();
+        int ty = placement.toolbarY();
         int toolbarH = toolbarHeight();
-        int toolbarBot = ty + toolbarH;
-        int hy = toolbarBot + 2;
-        int helperBot = hy + 11;
-        int exclX = toolbarX - 2;
-        int exclY = ty - 2;
-        int exclW = toolbarW + 4;
-        int exclH = (helperBot + 2) - exclY;
+        int hy = placement.helperY();
+        int helperW = measuredHelperWidth();
+        int helperX = helperW > 0 ? (width - helperW) / 2 : 0;
+        int exclX;
+        int exclW;
+        int exclY;
+        int exclH;
+        if (hy >= 0 && helperW > 0) {
+            int exclLeft = Math.min(toolbarX, helperX) - 2;
+            int exclRight = Math.max(toolbarX + toolbarW, helperX + helperW) + 2;
+            int exclTop = Math.min(ty, hy) - 2;
+            int exclBottom = Math.max(ty + toolbarH, hy + 11) + 2;
+            exclX = exclLeft;
+            exclW = exclRight - exclLeft;
+            exclY = exclTop;
+            exclH = exclBottom - exclTop;
+        } else {
+            exclX = toolbarX - 2;
+            exclW = toolbarW + 4;
+            exclY = ty - 2;
+            exclH = toolbarH + 4;
+        }
+        int belowExclY = exclY + exclH;
 
         HudPart hovered =
                 draggingPart != null
@@ -579,8 +597,8 @@ public final class CombatHudLayoutScreen extends Screen {
                 py = pyAbove;
             } else if (belowOk) {
                 py = pyBelow;
-            } else if (helperBot + 2 + pillH <= height - 2) {
-                py = helperBot + 2;
+            } else if (belowExclY + pillH <= height - 2) {
+                py = belowExclY;
             } else {
                 py = Math.max(2, Math.min(Math.max(2, height - pillH - 2), rect.y() + 2));
             }
@@ -594,14 +612,14 @@ public final class CombatHudLayoutScreen extends Screen {
         drawToolbarReadoutPill(graphics, scaleLabelX, row2Y, scaleLabelW, 18, scaleLabelText());
         drawToolbarReadoutPill(graphics, opacityLabelX, row2Y, opacityLabelW, 18, opacityLabelText());
 
-        // Compact 1-line helper hint directly beneath the top toolbar
-        String helper = "左ドラッグ:移動 / ホイール:拡縮 / 矢印:微調整 / Shift:解除";
-        String trimmedHelper = trim(helper, Math.max(40, width - 16));
-        int hw = font.width(trimmedHelper) + 10;
-        int hx = (width - hw) / 2;
-        graphics.fill(hx, hy, hx + hw, hy + 11, McUiPalette.COUNTER_BG);
-        graphics.outline(hx, hy, hw, 11, McUiPalette.PANEL_OUTLINE);
-        graphics.centeredText(font, trimmedHelper, width / 2, hy + 2, McUiPalette.DARK_TEXT_PRIMARY);
+        // Compact 1-line helper hint beside the toolbar (omitted when it would leave the screen
+        // or overlap the preview; width/position match the placement resolution above).
+        if (hy >= 0 && helperW > 0) {
+            String trimmedHelper = trimmedHelperText();
+            graphics.fill(helperX, hy, helperX + helperW, hy + 11, McUiPalette.COUNTER_BG);
+            graphics.outline(helperX, hy, helperW, 11, McUiPalette.PANEL_OUTLINE);
+            graphics.centeredText(font, trimmedHelper, width / 2, hy + 2, McUiPalette.DARK_TEXT_PRIMARY);
+        }
 
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
     }
@@ -845,19 +863,48 @@ public final class CombatHudLayoutScreen extends Screen {
         return selectedPart == HudPart.JUKEBOX_HUD || selectedPart == HudPart.MINIMAP_HUD;
     }
 
-    private int toolbarY() {
+    private HudToolbarPlacement.Placement toolbarPlacement() {
         // Top-center/top parts (MAP_NAV_HUD, TARGET_BAR, RAID_BANNER, RAID_HUD) would sit
-        // behind the top toolbar: move the toolbar to the bottom of the screen instead.
-        // MINIMAP_HUD (top-right preview) overlaps the centered top toolbar the same way
-        // (B-242i C1), so it docks at the bottom too while selected.
-        if (selectedPart == HudPart.MAP_NAV_HUD
-                || selectedPart == HudPart.TARGET_BAR
-                || selectedPart == HudPart.RAID_BANNER
-                || selectedPart == HudPart.RAID_HUD
-                || selectedPart == HudPart.MINIMAP_HUD) {
-            return Math.max(TOOLBAR_Y, height - toolbarHeight() - 16);
+        // behind the top toolbar, so they always force the toolbar to the bottom.
+        // MINIMAP_HUD instead resolves dynamically against its actual preview rect
+        // (B-242j C1): the top candidate is kept when it clears the framed preview.
+        boolean forceBottom =
+                selectedPart == HudPart.MAP_NAV_HUD
+                        || selectedPart == HudPart.TARGET_BAR
+                        || selectedPart == HudPart.RAID_BANNER
+                        || selectedPart == HudPart.RAID_HUD;
+        ScreenRect previewRect =
+                selectedPart == HudPart.MINIMAP_HUD ? minimapPreviewRect() : null;
+        return HudToolbarPlacement.resolve(
+                width, height, toolbarW, toolbarHeight(), TOOLBAR_Y, forceBottom, previewRect, 2, measuredHelperWidth());
+    }
+
+    private String trimmedHelperText() {
+        if (font == null) {
+            return "";
         }
-        return TOOLBAR_Y;
+        return trim(HELPER_TEXT, Math.max(40, width - 16));
+    }
+
+    /** Measured helper width, or {@code -1} when no font is available (helper omitted). */
+    private int measuredHelperWidth() {
+        if (font == null) {
+            return -1;
+        }
+        return font.width(trimmedHelperText()) + 10;
+    }
+
+    private int toolbarY() {
+        return toolbarPlacement().toolbarY();
+    }
+
+    private ScreenRect minimapPreviewRect() {
+        return CombatHudLayout.computeRect(
+                width,
+                height,
+                MinimapHudOverlay.BASE_WIDTH,
+                MinimapHudOverlay.BASE_HEIGHT,
+                CombatClientSettings.get().hudLayout(HudPart.MINIMAP_HUD));
     }
 
     private int toolbarHeight() {
@@ -1008,16 +1055,21 @@ public final class CombatHudLayoutScreen extends Screen {
             GuiGraphicsExtractor graphics, CombatClientSettings settings, HudPart part) {
         HudPartConfig cfg = settings.hudLayout(part);
         boolean minimap = part == HudPart.MINIMAP_HUD;
-        int[] base = minimap ? MinimapHudOverlay.measureBaseSize() : MapNavHudOverlay.measureBaseSize();
-        int baseW =
-                base != null && base.length > 0 && base[0] > 0
-                        ? base[0]
-                        : (minimap ? MinimapHudOverlay.BASE_WIDTH : MapNavHudOverlay.BASE_WIDTH);
-        int baseH =
-                base != null && base.length > 1 && base[1] > 0
-                        ? base[1]
-                        : (minimap ? MinimapHudOverlay.BASE_HEIGHT : MapNavHudOverlay.BASE_HEIGHT);
-        ScreenRect rect = CombatHudLayout.computeRect(width, height, baseW, baseH, cfg);
+        ScreenRect rect;
+        if (minimap) {
+            rect = minimapPreviewRect();
+        } else {
+            int[] base = MapNavHudOverlay.measureBaseSize();
+            int baseW =
+                    base != null && base.length > 0 && base[0] > 0
+                            ? base[0]
+                            : MapNavHudOverlay.BASE_WIDTH;
+            int baseH =
+                    base != null && base.length > 1 && base[1] > 0
+                            ? base[1]
+                            : MapNavHudOverlay.BASE_HEIGHT;
+            rect = CombatHudLayout.computeRect(width, height, baseW, baseH, cfg);
+        }
         if (minimap) {
             MinimapHudOverlay.renderAt(graphics, minecraft, rect.x(), rect.y(), cfg.scale(), cfg.opacity(), true);
         } else {
