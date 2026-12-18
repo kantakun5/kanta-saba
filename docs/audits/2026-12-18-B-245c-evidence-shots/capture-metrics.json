@@ -1,0 +1,109 @@
+{
+  "batch": "B-245c-visual-showcase",
+  "date": "2026-12-18",
+  "captureRun": "20261218-183408-slot-2-p15620-b245c-life-ui",
+  "captureScenario": "b245c-life-ui",
+  "captureScenarioPeer": "b245c-life-peer",
+  "client": "FuguCompanion Fabric clientBot (Minecraft 26.2 / OpenGL / -RequireCompanion)",
+  "summary": {
+    "pass": true,
+    "clientExitCode": 0,
+    "reportPass": true,
+    "peerReportPass": true,
+    "serverErrorCount": 0,
+    "serverFuguErrorCount": 0,
+    "excludedKnownVerifyErrorCount": 0,
+    "companionGateVerified": true,
+    "screenshotCount": 12,
+    "reportSteps": 19,
+    "peerApproved": true,
+    "peerConsentStateAfter": 1,
+    "peerLocallyResolvedBarHidden": true
+  },
+  "frames": {
+    "fpsRequested": 20,
+    "fugubot1": {
+      "frames": 345,
+      "errors": 0,
+      "elapsedSeconds": 25.7,
+      "summaryFile": "capture-frames-summary-fugubot1.txt"
+    },
+    "fugubot2": {
+      "frames": 605,
+      "errors": 0,
+      "elapsedSeconds": 47.3,
+      "summaryFile": "capture-frames-summary-fugubot2.txt"
+    }
+  },
+  "animations": [
+    {
+      "file": "anim/01-life-ui-tour.webp",
+      "source": "fugubot1 frames 140-210",
+      "frames": 71,
+      "fps": 20,
+      "durationSeconds": 3.55,
+      "width": 960,
+      "height": 638,
+      "bytes": 536672,
+      "vp8xAnim": true
+    },
+    {
+      "file": "anim/02-life-hud-vfx.webp",
+      "source": "fugubot1 frames 250-310",
+      "frames": 61,
+      "fps": 20,
+      "durationSeconds": 3.05,
+      "width": 960,
+      "height": 638,
+      "bytes": 486400,
+      "vp8xAnim": true
+    },
+    {
+      "file": "anim/03-life-consent-flow.webp",
+      "source": "fugubot2 frames 536-600",
+      "frames": 65,
+      "fps": 20,
+      "durationSeconds": 3.25,
+      "width": 960,
+      "height": 638,
+      "bytes": 619896,
+      "vp8xAnim": true
+    }
+  ],
+  "verificationEnvironment": {
+    "slot2BackupManifest": "b245c-showcase-slot2-manifest-20261218.tsv",
+    "slot2BackupFiles": 3295,
+    "slot2BackupBytes": 3322002613,
+    "slot2RestoreMatched": 3295,
+    "slot2RestoreMissing": 0,
+    "slot2RestoreDiff": 0,
+    "slot2RestoredAt": "2026-12-18 after capture run",
+    "slot3FreshBackupFiles": 2129,
+    "slot3FreshBackupBytes": 1975952653,
+    "slot3FreshRestoreMatched": 2129,
+    "slot3FreshRestoreMissing": 0,
+    "slot3FreshRestoreDiff": 0,
+    "note": "Final animation capture used slot-2 with clean sky/stone arena. Earlier slot-3 attempts were not adopted as final evidence."
+  },
+  "staticEvidence": {
+    "sourceRun": "20261217-234235-slot-3-p15920-b245c-life-ui",
+    "images": 12,
+    "beforeAfterComparisons": 3,
+    "staticVisualQa": "PASS P0=0/P1=0/P2=6 (2026-12-17-B-245c-visual-qa.md)"
+  },
+  "animationVisualQa": {
+    "date": "2026-12-18",
+    "model": "gemini-4-neon-high",
+    "mode": "read_only",
+    "verdict": "PASS",
+    "p0": 0,
+    "p1": 0,
+    "p2": 3,
+    "p2Items": [
+      "一部ラベルの三点リーダー省略",
+      "チャット表示時の生活HUDとの一時的な重なり",
+      "同意バー表示中の生活一覧最下行との一時的な重なり"
+    ],
+    "report": "../2026-12-18-B-245c-visual-showcase.md"
+  }
+}

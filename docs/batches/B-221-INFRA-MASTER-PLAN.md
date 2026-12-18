@@ -1,9 +1,9 @@
 # B-221: インフラ基盤マスター計画書策定
 
-> **監査指摘を反映した修正版**: `C:\Users\12100f\Desktop\監査\B-221-INFRA-MASTER-PLAN.md`
+> **最新単一正本への規範移管（2026-12-14 Rev5）**: 本ファイルおよび 12-10 先行監査版（旧 `e6e25c13` 基準）は策定記録アーカイブであり、実装着工・復元・配布ピン更新・外部公開・本番操作のいずれの許可にも継承しない。現行の単一正本は **`main` `8f756b6d` 基準・Dot 独立再監査全件反映版の [B-221-IMPL-INFRA-FOUNDATION.md](B-221-IMPL-INFRA-FOUNDATION.md)（Rev5）および [INFRASTRUCTURE-MASTER-PLAN.md](../ops/INFRASTRUCTURE-MASTER-PLAN.md)（Rev5）** とする。
 
-- **作成日**: 2026-12-10
-- **状態**: **計画策定完了（実装未着手）**
+- **作成日**: 2026-12-10（策定記録アーカイブ）
+- **状態**: `CLOSED`（計画策定完了 ／ 段階実装は [B-221-IMPL-INFRA-FOUNDATION.md](B-221-IMPL-INFRA-FOUNDATION.md) へ引き継ぎ）
 - **ブランチ / worktree**: `feat/b221-infra-master-plan` / `..\fugu-wt\wt-b221-infra-master-plan`
 - **レーン ID**: `ses-b221-infra-plan`
 - **対象モジュール**: `docs`（ドキュメント新規作成のみ）
@@ -58,7 +58,7 @@ Paper 26.2 + Fabric 26.2 Companion 基盤の本番稼働（[B-092-PROD-DEPLOY.md
 
 ## 関連ドキュメント
 
-- [INFRASTRUCTURE-MASTER-PLAN.md](../ops/INFRASTRUCTURE-MASTER-PLAN.md) — 本番インフラマスター設計・運用計画書（10 セクション本体）
+- [INFRASTRUCTURE-MASTER-PLAN.md](../ops/INFRASTRUCTURE-MASTER-PLAN.md) — 本番インフラマスター設計・運用計画書（Rev5・基準 `main` `8f756b6d`・全 11 セクション本体）
 - [B-092-PROD-DEPLOY.md](B-092-PROD-DEPLOY.md) — 本番配備計画書
 - [B-219-UNIFIED-RESOURCEPACK-HOST.md](B-219-UNIFIED-RESOURCEPACK-HOST.md) — 静的リソースパック自動統合＆単一配信ホスト化
 - [MEDIA-GATEWAY-PLAYIT.md](../ops/MEDIA-GATEWAY-PLAYIT.md) — MediaGateway playit TCP 公開手順

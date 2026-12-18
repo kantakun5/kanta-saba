@@ -48,7 +48,7 @@ class BlockTextureGatewayIntegrationTest {
                         DEPLOYMENT,
                         tmp.resolve("assets"),
                         tmp.resolve("packs"),
-                        tmp.resolve("jukebox"))
+                        null)
                 .withBlocksRoot(tmp.resolve("blocks"));
     }
 

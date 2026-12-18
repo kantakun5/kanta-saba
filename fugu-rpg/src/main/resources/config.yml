@@ -45,6 +45,13 @@ hunt:
   model-pack-port: 8166
   # Empty = http://<LAN>:8166/nikillum.zip
   model-pack-url: ""
+  # B-221 §3.6 mirror mode: non-empty path (relative to server root, or absolute inside it)
+  # mirrors BetterModel/build.zip for MediaGateway /packs/ instead of the built-in HTTP.
+  # Empty (default) keeps the traditional built-in HTTP mode above. Mirror mode requires
+  # model-pack-public-base-url below and never falls back to built-in HTTP on failure.
+  model-pack-gateway-path: ""
+  # Public base for mirror mode, e.g. http://<gateway>/packs (trailing slashes are stripped).
+  model-pack-public-base-url: ""
   initial-adds: 4
   max-adds: 12
   # Cylinder around /hunt arena here. Diameter 48, height above floor.

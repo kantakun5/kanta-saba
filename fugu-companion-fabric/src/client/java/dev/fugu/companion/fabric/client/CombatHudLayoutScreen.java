@@ -848,10 +848,13 @@ public final class CombatHudLayoutScreen extends Screen {
     private int toolbarY() {
         // Top-center/top parts (MAP_NAV_HUD, TARGET_BAR, RAID_BANNER, RAID_HUD) would sit
         // behind the top toolbar: move the toolbar to the bottom of the screen instead.
+        // MINIMAP_HUD (top-right preview) overlaps the centered top toolbar the same way
+        // (B-242i C1), so it docks at the bottom too while selected.
         if (selectedPart == HudPart.MAP_NAV_HUD
                 || selectedPart == HudPart.TARGET_BAR
                 || selectedPart == HudPart.RAID_BANNER
-                || selectedPart == HudPart.RAID_HUD) {
+                || selectedPart == HudPart.RAID_HUD
+                || selectedPart == HudPart.MINIMAP_HUD) {
             return Math.max(TOOLBAR_Y, height - toolbarHeight() - 16);
         }
         return TOOLBAR_Y;

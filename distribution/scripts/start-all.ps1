@@ -8,12 +8,13 @@
   本番 Minecraft サーバー (25565) は対象外。明示的な OK があるまで触らない。
 
 .EXAMPLE
-  .\start-all.bat
+  .\start-all.bat -Target <slot-2-or-slot-3-path>
 
 .EXAMPLE
-  .\start-all.bat -NoWait
+  .\start-all.bat -Target <slot-2-or-slot-3-path> -NoWait
 #>
 param(
+  [string]$Target = "",
   [switch]$SkipPaper,
   [switch]$SkipGateway,
   [switch]$SkipApp,
@@ -30,10 +31,74 @@ $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $siteRoot = Join-Path $repoRoot "distribution\patchnotes-site"
 $serveScript = Join-Path $siteRoot "scripts\serve.ps1"
 
-$desktop = Join-Path $env:USERPROFILE "Desktop"
-$paperRoot = Join-Path $desktop "26.2"
+# B-221c: -Target is mandatory and classified by Resolve-FuguTargetIdentity.
+# The former slot-1 hardcode and fallback are abolished: slot-1, production
+# and unknown targets are refused. The Paper port comes from the target
+# server.properties (missing file is an explicit refusal); the gateway port
+# is resolved by name from media-gateway/start-gateway.bat --port via the
+# infra-common bat helpers. No literal port fallback is allowed.
+# op.lock is held from the entry gate through the Paper launch until Paper is
+# confirmed running (session.lock held / listening port) or settled
+# (already-up / skipped / failed), then released in the Paper-section
+# finally BEFORE the gateway launch, so the generated gateway launcher gate
+# can open op.lock itself and stage cannot misread the launch window as
+# "stopped".
+if ([string]::IsNullOrWhiteSpace($Target)) {
+  throw "REFUSAL: -Target is required (slot-1 fallback removed). Pass a verify slot-2/slot-3 path or an isolated synthetic target."
+}
+$InfraCommon = Join-Path $PSScriptRoot "lib\infra-common.ps1"
+if (-not (Test-Path -LiteralPath $InfraCommon)) { throw "REFUSAL: infra-common.ps1 not found; .fugu-infra gate unavailable" }
+. $InfraCommon
+$targetIdentity = Resolve-FuguTargetIdentity -Target $Target
+Assert-FuguTargetAllowed -Identity $targetIdentity
+$paperRoot = $targetIdentity.canonicalPath
 $gatewayRoot = Join-Path $paperRoot "media-gateway"
+$desktop = Join-Path $env:USERPROFILE "Desktop"
 $appRoot = Join-Path $desktop "castle_project"
+
+$propsInfo = Parse-FuguServerProperties -Target $paperRoot
+if (-not $propsInfo.exists) {
+  throw "REFUSAL: server.properties not found under target (explicit target settings required, no default port fallback): $paperRoot"
+}
+$serverPort = [int]$propsInfo.serverPort
+# Named resolution: the gateway port is the --port value in
+# media-gateway/start-gateway.bat (bat variables expanded). Missing bat,
+# zero/multiple --port flags, or an invalid value are explicit failures.
+$gatewayBat = Join-Path $paperRoot "media-gateway\start-gateway.bat"
+if (-not (Test-Path -LiteralPath $gatewayBat -PathType Leaf)) {
+  throw "REFUSAL: media-gateway/start-gateway.bat not found under target; gateway port cannot be resolved by name (--port): $paperRoot"
+}
+$gatewayBatText = [System.IO.File]::ReadAllText($gatewayBat, [System.Text.Encoding]::UTF8)
+$gatewayBatClean = Remove-FuguBatCommentLines -Text $gatewayBatText
+$gatewayBatExpanded = Expand-FuguBatVariables -Text $gatewayBatClean -VarMap (Get-FuguBatVariableMap -Text $gatewayBatClean)
+$gatewayPortValues = @(Get-FuguBatFlagValues -Text $gatewayBatExpanded -Flag "--port")
+if ($gatewayPortValues.Count -ne 1) {
+  throw "REFUSAL: media-gateway/start-gateway.bat --port must appear exactly once (found $($gatewayPortValues.Count)): $gatewayBat"
+}
+$gatewayPort = 0
+if (-not [int]::TryParse([string]$gatewayPortValues[0], [ref]$gatewayPort) -or $gatewayPort -lt 1 -or $gatewayPort -gt 65535) {
+  throw "REFUSAL: media gateway --port value is invalid in start-gateway.bat: $($gatewayPortValues[0])"
+}
+
+# Entry gate: acquire op.lock and prove maintenance state. The lock stays
+# held through the Paper launch (released in the Paper-section finally once
+# Paper is confirmed/settled, always before the gateway launch). On any
+# early exception here the catch releases it (with warning) and rethrows.
+$script:StartAllLock = $null
+try {
+  $script:StartAllLock = Enter-FuguOpLock -Target $paperRoot -RunId (New-FuguRunId -Prefix "start-all")
+  Assert-FuguMaintenanceFlagAbsent -Target $paperRoot
+  $maintState = Get-FuguMaintenanceLockState -Target $paperRoot
+  if ($maintState.corrupt) { throw "REFUSAL: maintenance lock is corrupt" }
+  if ($maintState.exists -and ([string]$maintState.state -ne "CLEAR")) { throw "REFUSAL: maintenance lock is not CLEAR (state=$($maintState.state))" }
+  Write-Host "ENTRY GATE ok: target=$paperRoot serverPort=$serverPort gatewayPort=$gatewayPort (op.lock held through Paper launch, released before gateway launch)"
+} catch {
+  if ($null -ne $script:StartAllLock) {
+    try { Release-FuguOpLock -Lock $script:StartAllLock } catch { Write-Host "WARN: op.lock release failed (entry gate): $($_.Exception.Message)" -ForegroundColor Yellow }
+    $script:StartAllLock = $null
+  }
+  throw
+}
 
 $runDir = Join-Path $env:LOCALAPPDATA "Temp\fugu-start-all"
 if (-not (Test-Path -LiteralPath $runDir)) {
@@ -238,61 +303,99 @@ Write-Host "ログ:       $runDir"
 Write-Host ""
 
 # ---------------------------------------------------------------
-# 1. Paper 1123
+# 1. Paper (target server-port)
 # ---------------------------------------------------------------
-$paperIndex = -1
-$paperPid = 0
-if ($SkipPaper) {
-  Add-Result "Paper 1123" "skipped" "指定によりスキップ"
-} else {
-  $state = Get-ServiceState -Name "paper" -Port 1123
-  if ($state -eq "up") {
-    Add-Result "Paper 1123" "up" "起動済み"
-  } elseif ($state -eq "starting") {
-    $paperPid = Get-SavedPid "paper"
-    Add-Result "Paper 1123" "starting" "起動中 (PID $paperPid)"
-    $paperIndex = $script:results.Count - 1
-  } elseif (Test-ServerWorldLocked $paperRoot) {
-    Add-Result "Paper 1123" "starting" "既存の Paper がワールドを使用中（二重起動を防止）"
-    $paperIndex = $script:results.Count - 1
+try {
+  $paperIndex = -1
+  $paperPid = 0
+  if ($SkipPaper) {
+    Add-Result "Paper $serverPort" "skipped" "指定によりスキップ"
   } else {
-    try {
-      $p = Start-PaperServer -Root $paperRoot -Name "paper" -Label "Paper 検証サーバー"
-      $paperPid = $p.Id
-      Add-Result "Paper 1123" "starting" "起動を開始 (PID $($p.Id))"
+    $state = Get-ServiceState -Name "paper" -Port $serverPort
+    if ($state -eq "up") {
+      Add-Result "Paper $serverPort" "up" "起動済み"
+    } elseif ($state -eq "starting") {
+      $paperPid = Get-SavedPid "paper"
+      Add-Result "Paper $serverPort" "starting" "起動中 (PID $paperPid)"
       $paperIndex = $script:results.Count - 1
-    } catch {
-      Add-Result "Paper 1123" "failed" $_.Exception.Message
+    } elseif (Test-ServerWorldLocked $paperRoot) {
+      Add-Result "Paper $serverPort" "starting" "既存の Paper がワールドを使用中（二重起動を防止）"
+      $paperIndex = $script:results.Count - 1
+    } else {
+      try {
+        $p = Start-PaperServer -Root $paperRoot -Name "paper" -Label "Paper 検証サーバー"
+        $paperPid = $p.Id
+        Add-Result "Paper $serverPort" "starting" "起動を開始 (PID $($p.Id))"
+        $paperIndex = $script:results.Count - 1
+        # Hold op.lock until Paper provably owns its world lock (session.lock)
+        # or its listening port, so stage cannot misread this window as
+        # "stopped". Release happens in the section finally below.
+        $confirmSeconds = if ($NoWait) { 15 } else { 240 }
+        $confirmDeadline = (Get-Date).AddSeconds($confirmSeconds)
+        $confirmedByPort = $false
+        $confirmedByLock = $false
+        $exitedEarly = $false
+        while ((Get-Date) -lt $confirmDeadline) {
+          try { $p.Refresh() } catch { }
+          if ($p.HasExited) { $exitedEarly = $true; break }
+          if (Test-LocalPort $serverPort) { $confirmedByPort = $true; break }
+          if (Test-ServerWorldLocked $paperRoot) { $confirmedByLock = $true; break }
+          Start-Sleep -Milliseconds 500
+        }
+        if ($exitedEarly) {
+          Update-Result $paperIndex "failed" "プロセスが終了しました。ログ: $paperRoot\logs\latest.log"
+        } elseif ($confirmedByPort) {
+          Update-Result $paperIndex "up" "起動完了 (ポート待受確認済み)"
+        } elseif ($confirmedByLock) {
+          Update-Result $paperIndex "starting" "ワールドロック確認済み・ポート待機中 (PID $paperPid)"
+        } else {
+          Update-Result $paperIndex "starting" "起動確認タイムアウト (session.lock/ポート未確認・プロセス存続中)。ログ: $paperRoot\logs\latest.log"
+        }
+      } catch {
+        Add-Result "Paper $serverPort" "failed" $_.Exception.Message
+      }
     }
+  }
+} finally {
+  # Release after Paper launch settlement, always before gateway launch.
+  if ($null -ne $script:StartAllLock) {
+    try {
+      Release-FuguOpLock -Lock $script:StartAllLock
+      Write-Host "OPLOCK released after Paper launch settlement (gateway launch follows)"
+    } catch {
+      Write-Host "WARN: op.lock release failed (Paper-section finally): $($_.Exception.Message)" -ForegroundColor Yellow
+    }
+    $script:StartAllLock = $null
   }
 }
 
+
 # ---------------------------------------------------------------
-# 2. MediaGateway 8787
+# 2. MediaGateway (target startup port)
 # ---------------------------------------------------------------
-$gatewayUrl = "http://127.0.0.1:8787/health"
+$gatewayUrl = "http://127.0.0.1:$gatewayPort/health"
 $gatewayIndex = -1
 if ($SkipGateway) {
-  Add-Result "Gateway 8787" "skipped" "指定によりスキップ"
+  Add-Result "Gateway $gatewayPort" "skipped" "指定によりスキップ"
 } else {
-  $state = Get-ServiceState -Name "gateway" -Port 8787 -Url $gatewayUrl
+  $state = Get-ServiceState -Name "gateway" -Port $gatewayPort -Url $gatewayUrl
   if ($state -eq "up") {
-    Add-Result "Gateway 8787" "up" "起動済み"
+    Add-Result "Gateway $gatewayPort" "up" "起動済み"
   } elseif ($state -eq "starting") {
     $svcPid = Get-SavedPid "gateway"
-    Add-Result "Gateway 8787" "starting" "起動中 (PID $svcPid)"
+    Add-Result "Gateway $gatewayPort" "starting" "起動中 (PID $svcPid)"
     $gatewayIndex = $script:results.Count - 1
   } elseif ($state -eq "busy") {
-    Add-Result "Gateway 8787" "failed" "ポート8787は使用中ですが /health が応答しません"
+    Add-Result "Gateway $gatewayPort" "failed" "ポート$gatewayPortは使用中ですが /health が応答しません"
   } else {
     $bat = Join-Path $gatewayRoot "start-gateway.bat"
     $secret = Join-Path $gatewayRoot "media-gateway.secret"
     if (-not (Test-Path -LiteralPath $gatewayRoot)) {
-      Add-Result "Gateway 8787" "failed" "フォルダがありません: $gatewayRoot"
+      Add-Result "Gateway $gatewayPort" "failed" "フォルダがありません: $gatewayRoot"
     } elseif (-not (Test-Path -LiteralPath $bat)) {
-      Add-Result "Gateway 8787" "failed" "start-gateway.bat がありません: $bat"
+      Add-Result "Gateway $gatewayPort" "failed" "start-gateway.bat がありません: $bat"
     } elseif (-not (Test-Path -LiteralPath $secret)) {
-      Add-Result "Gateway 8787" "failed" "media-gateway.secret がありません（中身は表示しません）"
+      Add-Result "Gateway $gatewayPort" "failed" "media-gateway.secret がありません（中身は表示しません）"
     } else {
       try {
         $out = Join-Path $runDir "gateway.out.log"
@@ -300,10 +403,10 @@ if ($SkipGateway) {
         $p = Start-LoggedProcess -Name "gateway" -FilePath "cmd.exe" `
           -Arguments @("/c", "`"$bat`"") -WorkingDirectory $gatewayRoot `
           -OutLog $out -ErrLog $err
-        Add-Result "Gateway 8787" "starting" "起動を開始 (PID $($p.Id))"
+        Add-Result "Gateway $gatewayPort" "starting" "起動を開始 (PID $($p.Id))"
         $gatewayIndex = $script:results.Count - 1
       } catch {
-        Add-Result "Gateway 8787" "failed" $_.Exception.Message
+        Add-Result "Gateway $gatewayPort" "failed" $_.Exception.Message
       }
     }
   }
@@ -469,16 +572,16 @@ if ($SkipTunnel) {
 # ---------------------------------------------------------------
 # Paper の起動完了待ち
 # ---------------------------------------------------------------
-if (-not $NoWait -and $paperIndex -ge 0 -and $script:results[$paperIndex].State -ne "up") {
+if (-not $NoWait -and $paperIndex -ge 0 -and $script:results[$paperIndex].State -eq "starting") {
   Write-Host ""
   Write-Host "Paper の起動完了を待っています（最大 240 秒）..." -ForegroundColor Cyan
-  $r = Wait-Service -Port 1123 -Seconds 240 -ProcessId $paperPid
+  $r = Wait-Service -Port $serverPort -Seconds 240 -ProcessId $paperPid
   if ($r -eq "up") {
     Update-Result $paperIndex "up" "起動完了"
   } elseif ($r -eq "exited") {
     Update-Result $paperIndex "failed" "プロセスが終了しました。ログ: $paperRoot\logs\latest.log"
   } else {
-    Update-Result $paperIndex "failed" "240秒以内にポート1123が開きません。ログ: $paperRoot\logs\latest.log"
+    Update-Result $paperIndex "failed" "240秒以内にポート$serverPortが開きません。ログ: $paperRoot\logs\latest.log"
   }
 }
 
@@ -500,8 +603,8 @@ foreach ($r in $script:results) {
 
 Write-Host ""
 Write-Host "接続先:" -ForegroundColor Cyan
-Write-Host "  Paper     127.0.0.1:1123"
-Write-Host "  Gateway   http://127.0.0.1:8787/health"
+Write-Host "  Paper     127.0.0.1:$serverPort"
+Write-Host "  Gateway   http://127.0.0.1:$gatewayPort/health"
 Write-Host "  App       http://127.0.0.1:8000/"
 Write-Host "  Site      http://127.0.0.1:8780/"
 Write-Host "  Progress  http://127.0.0.1:8780/progress/"
@@ -522,6 +625,8 @@ if ($OpenBrowser -and $script:failures -eq 0) {
 }
 
 Write-Host ""
+# op.lock was released in the Paper-section finally (after Paper launch
+# settlement, before gateway launch); nothing lock-related remains held.
 if ($script:failures -gt 0) {
   Write-Host "失敗したサービスがあります。上の結果とログを確認してください。" -ForegroundColor Red
   exit 1

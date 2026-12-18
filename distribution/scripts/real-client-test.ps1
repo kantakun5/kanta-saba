@@ -66,6 +66,12 @@ if (Test-Path -LiteralPath $EnvScript) {
     $JavaHome = Join-Path $Root "tools\jdk-25"
   }
 }
+# B-221c: .fugu-infra/ exclusion gate. The infra-common contract is required;
+# without it the target gate cannot be joined and fail-closed refusal applies.
+$InfraCommon = Join-Path $PSScriptRoot "lib\infra-common.ps1"
+if (-not (Test-Path -LiteralPath $InfraCommon)) { throw "REFUSAL: infra-common.ps1 not found; .fugu-infra gate unavailable" }
+. $InfraCommon
+$script:InfraLock = $null
 $JavaExe = Join-Path $JavaHome "bin\java.exe"
 $Gradlew = Join-Path $Root "gradlew.bat"
 $BotRunDir = Join-Path $Root "fugu-companion-fabric\run-bot"
@@ -351,7 +357,6 @@ function Resolve-CoordSlotForPath([string]$TargetPath) {
     Join-Path $env:LOCALAPPDATA "fugu-verify"
   }
   $canonical = @{
-    "slot-1" = "C:\Users\12100f\Desktop\26.2"
     "slot-2" = (Join-Path $slotsRoot "slot-2")
     "slot-3" = (Join-Path $slotsRoot "slot-3")
   }
@@ -1639,10 +1644,9 @@ try {
     }
     Write-Host "COORD acquired slot=$($script:CoordSlot) leaseId=$($script:CoordLeaseId) target=$Target serverPort=$($script:CoordServerPort) rconPort=$($script:CoordRconPort)"
   } elseif ($isAutoTarget) {
-    if (-not $NoCoord -and -not $hasCoord) {
-      Write-Host "WARN: fugu-coord.ps1 not found; falling back to C:\Users\12100f\Desktop\26.2"
-    }
-    $Target = "C:\Users\12100f\Desktop\26.2"
+    # B-221c: the slot-1 fallback is abolished. Auto targets need a coord
+    # lease; without one the caller must pass -Target explicitly.
+    throw "REFUSAL: -Target auto requires fugu-coord.ps1 lease acquisition (slot-1 fallback removed); specify -Target explicitly"
   }
   if ([string]::IsNullOrWhiteSpace($script:CoordSlot) -and -not [string]::IsNullOrWhiteSpace($Target)) {
     $resolvedSlot = Resolve-CoordSlotForPath $Target
@@ -1655,6 +1659,16 @@ try {
   }
   $script:TargetFull = ConvertTo-LiveFullPath (Resolve-Path -LiteralPath $Target).ProviderPath
   Assert-NotProduction $script:TargetFull
+
+  # B-221c: join the .fugu-infra/ gate before marker restore, any target
+  # write or server start. slot-1/production/unknown are refused.
+  $gateIdentity = Resolve-FuguTargetIdentity -Target $script:TargetFull
+  Assert-FuguTargetAllowed -Identity $gateIdentity
+  Assert-FuguMaintenanceFlagAbsent -Target $script:TargetFull
+  $maintState = Get-FuguMaintenanceLockState -Target $script:TargetFull
+  if ($maintState.corrupt) { throw "REFUSAL: maintenance lock is corrupt" }
+  if ($maintState.exists -and ([string]$maintState.state -ne "CLEAR")) { throw "REFUSAL: maintenance lock is not CLEAR (state=$($maintState.state))" }
+  $script:InfraLock = Enter-FuguOpLock -Target $script:TargetFull -RunId (New-FuguRunId -Prefix "real-client")
 
   $script:MarkerPath = Join-Path $script:TargetFull ".fugu-live-test-active"
   $script:PropsFile = Join-Path $script:TargetFull "server.properties"
@@ -1894,14 +1908,28 @@ try {
   }
 
   Write-Host "ARENA prep via RCON"
-  $prepCmds = @(
-    "forceload add 9990 9990 10010 10010",
-    "fill 9990 149 9990 10010 149 10010 minecraft:stone",
-    "fill 9990 150 9990 10010 155 10010 minecraft:air",
-    "kill @e[tag=fugu_combat_training_dummy]",
-    "time set noon",
-    "weather clear"
-  )
+  $prepCmds = if ($Scenario -eq "b245c-life-ui") {
+    # B-245c supplement: the 10000 arena sits inside an existing huge building in the
+    # slot-1 synced world, so walls fill the FLV1/HUD evidence shots. Use a clean high
+    # arena centred at 50000.5,150,50000.5 (stone floor y=149, air y=150..158) here only.
+    @(
+      "forceload add 49985 49985 50015 50015",
+      "fill 49985 149 49985 50015 149 50015 minecraft:stone",
+      "fill 49985 150 49985 50015 158 50015 minecraft:air",
+      "kill @e[tag=fugu_combat_training_dummy]",
+      "time set noon",
+      "weather clear"
+    )
+  } else {
+    @(
+      "forceload add 9990 9990 10010 10010",
+      "fill 9990 149 9990 10010 149 10010 minecraft:stone",
+      "fill 9990 150 9990 10010 155 10010 minecraft:air",
+      "kill @e[tag=fugu_combat_training_dummy]",
+      "time set noon",
+      "weather clear"
+    )
+  }
   # B-238 -NoAutoOp: skip bot OP grants entirely; every prep/cleanup action stays on RCON.
   if (-not $NoAutoOp) {
     $prepCmds = @("op $BotUser") + $prepCmds
@@ -1951,6 +1979,28 @@ try {
     if (-not (Test-Path -LiteralPath $hostReadyFlag)) {
       throw "Timed out waiting for peer client fugubot2 ($PeerBotScenario) host-ready.flag"
     }
+    if ($Scenario -eq "b245c-life-ui") {
+      # B-245c peer (fugubot2) resumes at its old saved high position and can fall to
+      # death (DeathScreen) within ~4s of writing host-ready.flag, before the main
+      # client's BotPrepared prep runs. Make the peer safe via RCON immediately after
+      # it is ready and before starting the main client; best-effort only (non-fatal).
+      $peerPrepCmds = @(
+        "gamemode survival fugubot2",
+        "effect clear fugubot2",
+        "effect give fugubot2 resistance 600 4 true",
+        "effect give fugubot2 regeneration 600 2 true",
+        "tp fugubot2 50000.5 150 50000.5 0 0",
+        "execute at fugubot2 run kill @e[type=!player,distance=..30]"
+      )
+      foreach ($cmd in $peerPrepCmds) {
+        try {
+          $resp = Invoke-FuguRcon -HostName "127.0.0.1" -Port $script:RconPort -Password $script:RconPassword -Command $cmd
+          Write-Host "RCON $cmd => $resp"
+        } catch {
+          Write-Host "WARN peer prep: $($_.Exception.Message)"
+        }
+      }
+    }
     $clientArgFile = New-ClientBotArgFile -Spec $launchSpec -ArgFilePath (Join-Path $script:EvidenceDir "clientbot-client.argfile") -BotScenario $Scenario -BotOutDir $script:EvidenceDir -BotHost "127.0.0.1" -BotPort $script:ServerPort -BotUserName $BotUser
     Write-Host "START client java.exe @argfile scenario=$Scenario bot=$BotUser"
     $script:ClientProc = Start-Process -FilePath $JavaExe -ArgumentList @("""@$clientArgFile""") -WorkingDirectory $BotRunDir -RedirectStandardOutput $clientOut -RedirectStandardError $clientErr -PassThru -WindowStyle Hidden
@@ -1990,6 +2040,9 @@ try {
         if ($cleanList -match ("(?:^|[\s,:])" + [regex]::Escape($BotUser) + "(?:$|[\s,])")) {
           $script:BotJoinedAt = (Get-Date).ToUniversalTime().ToString("o")
           Write-Host "BOT joined: $BotUser -> preparing survival kit and position"
+          # B-245c supplement: b245c-life-ui shoots in the clean 50000 arena (see ARENA prep
+          # above); every other scenario keeps the existing 10000 arena teleport.
+          $joinTpCmd = if ($Scenario -eq "b245c-life-ui") { "tp $BotUser 50000.5 150 50000.5 0 0" } else { "tp $BotUser 10000.5 150 10000.5 0 0" }
           $joinCmds = if ($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu" -or $Scenario -eq "jukebox-hud-customizer" -or $Scenario -eq "jukebox-sub-import" -or $Scenario -eq "jukebox-discover") {
             @(
               "gamemode survival $BotUser",
@@ -1997,7 +2050,7 @@ try {
               "effect clear $BotUser",
               "effect give $BotUser resistance 600 4 true",
               "effect give $BotUser regeneration 600 2 true",
-              "tp $BotUser 10000.5 150 10000.5 0 0"
+              $joinTpCmd
             )
           } else {
             @(
@@ -2007,7 +2060,7 @@ try {
               "effect give $BotUser resistance 600 4 true",
               "effect give $BotUser regeneration 600 2 true",
               "item replace entity $BotUser hotbar.0 with minecraft:diamond_sword",
-              "tp $BotUser 10000.5 150 10000.5 0 0",
+              $joinTpCmd,
               "execute at $BotUser run kill @e[type=!player,distance=..30]"
             )
           }
@@ -2120,6 +2173,10 @@ try {
       if (-not $script:FatalError) { $script:FatalError = $cleanupMsg }
       Write-Host "ERROR: $cleanupMsg"
     }
+  }
+  if ($null -ne $script:InfraLock) {
+    try { Release-FuguOpLock -Lock $script:InfraLock } catch { Write-Host "WARN infra gate release: $($_.Exception.Message)" }
+    $script:InfraLock = $null
   }
   if ($script:CoordLeaseId -and (Test-Path -LiteralPath $CoordScript)) {
     try {

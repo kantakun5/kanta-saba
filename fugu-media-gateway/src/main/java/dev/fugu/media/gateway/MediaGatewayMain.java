@@ -14,7 +14,10 @@ import java.net.InetSocketAddress;
 import java.net.URLDecoder;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.List;
@@ -55,6 +58,11 @@ public final class MediaGatewayMain {
     public static final long PACK_RATE_WINDOW_MS = 10_000L;
     public static final int PACK_MAX_ACTIVE_PER_CLIENT = 2;
     public static final int PACK_MAX_ACTIVE_GLOBAL = 8;
+    // Missing-pack probes have their own per-client budget, separate from the stream
+    // budget above: a flood of bogus names is capped with 429 before any channel open,
+    // and only misses consume this budget, so valid packs keep their stream allowance.
+    public static final int PACK_PROBE_MAX_PER_WINDOW = 120;
+    public static final long PACK_PROBE_RATE_WINDOW_MS = 10_000L;
     // Global read cap (64) plus headroom: with only 64 pool threads the 65th read would sit in
     // the ArrayBlockingQueue instead of reaching BlockTextureHandler.tryAcquireReadSlot; the
     // +8 spare threads let it fail fast with 429 READ_CONCURRENCY_LIMIT while 64 reads run.
@@ -87,8 +95,34 @@ public final class MediaGatewayMain {
             int jukeboxStreamQueueCapacity,
             long jukeboxStreamDeadlineMs,
             Path emojiFixtureDir,
-            Path blocksRoot) {
+            Path blocksRoot,
+            int jukeboxPort,
+            boolean allowLegacySharedJukeboxForTestOnly) {
         public ServerConfig {
+            // Program-layer predicates only (B-221 §3.6 layer 2). This layer never reads
+            // environment variables; FUGU_REQUIRE_PRODUCTION is enforced by the CLI layer in main.
+            if (jukeboxPort < -1
+                    || jukeboxPort > 65535
+                    || (jukeboxPort > 0 && jukeboxPort == port)) {
+                throw new IllegalArgumentException("INVALID_JUKEBOX_PORT");
+            }
+            if (allowLegacySharedJukeboxForTestOnly && production) {
+                throw new IllegalArgumentException("LEGACY_JUKEBOX_FORBIDDEN_IN_PRODUCTION");
+            }
+            if (allowLegacySharedJukeboxForTestOnly && jukeboxPort >= 0) {
+                throw new IllegalArgumentException("LEGACY_AND_SPLIT_CONFLICT");
+            }
+            if (jukeboxPort >= 0 && jukeboxRoot == null) {
+                throw new IllegalArgumentException("JUKEBOX_ROOT_REQUIRED");
+            }
+            if (allowLegacySharedJukeboxForTestOnly && jukeboxRoot == null) {
+                throw new IllegalArgumentException("LEGACY_JUKEBOX_ROOT_REQUIRED");
+            }
+            if (jukeboxPort == -1
+                    && jukeboxRoot != null
+                    && !allowLegacySharedJukeboxForTestOnly) {
+                throw new IllegalArgumentException("JUKEBOX_SPLIT_PORT_REQUIRED");
+            }
             if (jukeboxStreamDeadlineMs <= 0L) {
                 throw new IllegalArgumentException("jukeboxStreamDeadlineMs must be positive");
             }
@@ -141,7 +175,62 @@ public final class MediaGatewayMain {
                     jukeboxStreamQueueCapacity,
                     jukeboxStreamDeadlineMs,
                     emojiFixtureDir,
-                    null);
+                    null,
+                    -1,
+                    false);
+        }
+
+        /** Previous canonical signature (23 args, with blocksRoot); kept for source compatibility. */
+        public ServerConfig(
+                int port,
+                String secret,
+                String deploymentId,
+                long ttlSeconds,
+                long assetTtlSeconds,
+                int maxBytes,
+                long maxTotalBytes,
+                long maxSubjectBytes,
+                boolean allowAnonymousToken,
+                Path packRoot,
+                Path assetRoot,
+                Path jukeboxRoot,
+                String webhookUrl,
+                boolean production,
+                int controlThreads,
+                int controlQueueCapacity,
+                int streamThreads,
+                int streamQueueCapacity,
+                int jukeboxStreamThreads,
+                int jukeboxStreamQueueCapacity,
+                long jukeboxStreamDeadlineMs,
+                Path emojiFixtureDir,
+                Path blocksRoot) {
+            this(
+                    port,
+                    secret,
+                    deploymentId,
+                    ttlSeconds,
+                    assetTtlSeconds,
+                    maxBytes,
+                    maxTotalBytes,
+                    maxSubjectBytes,
+                    allowAnonymousToken,
+                    packRoot,
+                    assetRoot,
+                    jukeboxRoot,
+                    webhookUrl,
+                    production,
+                    controlThreads,
+                    controlQueueCapacity,
+                    streamThreads,
+                    streamQueueCapacity,
+                    jukeboxStreamThreads,
+                    jukeboxStreamQueueCapacity,
+                    jukeboxStreamDeadlineMs,
+                    emojiFixtureDir,
+                    blocksRoot,
+                    -1,
+                    false);
         }
 
         public ServerConfig(
@@ -265,7 +354,9 @@ public final class MediaGatewayMain {
                     JUKEBOX_STREAM_QUEUE_CAPACITY,
                     DEFAULT_JUKEBOX_STREAM_DEADLINE_MS,
                     null,
-                    assetRoot == null ? null : assetRoot.resolve("blocks"));
+                    assetRoot == null ? null : assetRoot.resolve("blocks"),
+                    -1,
+                    false);
         }
 
         public ServerConfig withPoolSizes(
@@ -296,7 +387,9 @@ public final class MediaGatewayMain {
                     streamQueueCapacity,
                     jukeboxStreamDeadlineMs,
                     emojiFixtureDir,
-                    blocksRoot);
+                    blocksRoot,
+                    jukeboxPort,
+                    allowLegacySharedJukeboxForTestOnly);
         }
 
         public ServerConfig withJukeboxPoolSizes(
@@ -324,7 +417,9 @@ public final class MediaGatewayMain {
                     jukeboxStreamQueueCapacity,
                     jukeboxStreamDeadlineMs,
                     emojiFixtureDir,
-                    blocksRoot);
+                    blocksRoot,
+                    jukeboxPort,
+                    allowLegacySharedJukeboxForTestOnly);
         }
 
         public ServerConfig withJukeboxStreamDeadlineMs(long jukeboxStreamDeadlineMs) {
@@ -351,7 +446,9 @@ public final class MediaGatewayMain {
                     jukeboxStreamQueueCapacity,
                     jukeboxStreamDeadlineMs,
                     emojiFixtureDir,
-                    blocksRoot);
+                    blocksRoot,
+                    jukeboxPort,
+                    allowLegacySharedJukeboxForTestOnly);
         }
 
         public ServerConfig withEmojiFixtureDir(Path emojiFixtureDir) {
@@ -378,7 +475,9 @@ public final class MediaGatewayMain {
                     jukeboxStreamQueueCapacity,
                     jukeboxStreamDeadlineMs,
                     emojiFixtureDir,
-                    blocksRoot);
+                    blocksRoot,
+                    jukeboxPort,
+                    allowLegacySharedJukeboxForTestOnly);
         }
 
         public ServerConfig withBlocksRoot(Path blocksRoot) {
@@ -405,7 +504,43 @@ public final class MediaGatewayMain {
                     jukeboxStreamQueueCapacity,
                     jukeboxStreamDeadlineMs,
                     emojiFixtureDir,
-                    blocksRoot);
+                    blocksRoot,
+                    jukeboxPort,
+                    allowLegacySharedJukeboxForTestOnly);
+        }
+
+        /**
+         * Atomically enables the split dedicated Jukebox listener (product API, B-221 §3.6).
+         * The legacy test-only flag is cleared so root/port never pass through an invalid
+         * intermediate state. {@code jukeboxPort} may be {@code 0} for an ephemeral test port.
+         */
+        public ServerConfig withSplitJukebox(Path jukeboxRoot, int jukeboxPort) {
+            return new ServerConfig(
+                    port,
+                    secret,
+                    deploymentId,
+                    ttlSeconds,
+                    assetTtlSeconds,
+                    maxBytes,
+                    maxTotalBytes,
+                    maxSubjectBytes,
+                    allowAnonymousToken,
+                    packRoot,
+                    assetRoot,
+                    jukeboxRoot,
+                    webhookUrl,
+                    production,
+                    controlThreads,
+                    controlQueueCapacity,
+                    streamThreads,
+                    streamQueueCapacity,
+                    jukeboxStreamThreads,
+                    jukeboxStreamQueueCapacity,
+                    jukeboxStreamDeadlineMs,
+                    emojiFixtureDir,
+                    blocksRoot,
+                    jukeboxPort,
+                    false);
         }
     }
 
@@ -419,6 +554,7 @@ public final class MediaGatewayMain {
         }
 
         private final TokenRateGate clientRateGate;
+        private final TokenRateGate probeRateGate;
         private final int maxActivePerClient;
         private final int maxActiveGlobal;
         private final Semaphore globalGate;
@@ -442,11 +578,36 @@ public final class MediaGatewayMain {
                 int maxActivePerClient,
                 int maxActiveGlobal,
                 LongSupplier nowMillis) {
+            this(
+                    rateMaxPerWindow,
+                    rateWindowMs,
+                    maxActivePerClient,
+                    maxActiveGlobal,
+                    nowMillis,
+                    PACK_PROBE_MAX_PER_WINDOW,
+                    PACK_PROBE_RATE_WINDOW_MS);
+        }
+
+        PackAdmission(
+                int rateMaxPerWindow,
+                long rateWindowMs,
+                int maxActivePerClient,
+                int maxActiveGlobal,
+                LongSupplier nowMillis,
+                int probeMaxPerWindow,
+                long probeRateWindowMs) {
             this.clientRateGate = new TokenRateGate(rateMaxPerWindow, rateWindowMs);
+            this.probeRateGate = new TokenRateGate(probeMaxPerWindow, probeRateWindowMs);
             this.maxActivePerClient = Math.max(1, maxActivePerClient);
             this.maxActiveGlobal = Math.max(1, maxActiveGlobal);
             this.globalGate = new Semaphore(this.maxActiveGlobal, true);
             this.nowMillis = Objects.requireNonNull(nowMillis, "nowMillis");
+        }
+
+        /** Missing-pack probe budget (separate from the stream budget in {@link #tryAcquire}). */
+        boolean tryProbe(String clientKey) {
+            String key = (clientKey == null || clientKey.isBlank()) ? "unknown" : clientKey;
+            return probeRateGate.allow(key, nowMillis.getAsLong());
         }
 
         Decision tryAcquire(String clientKey) {
@@ -529,6 +690,8 @@ public final class MediaGatewayMain {
         private final ThreadPoolExecutor blockTextureExecutor;
         private final BlockTextureHandler blockTextureHandler;
         private final BlockTextureStore blockTextureStore;
+        private final HttpServer jukeboxServer;
+        private final String jukeboxMode;
 
         RunningServer(
                 HttpServer server,
@@ -542,7 +705,9 @@ public final class MediaGatewayMain {
                 PackAdmission packAdmission,
                 ThreadPoolExecutor blockTextureExecutor,
                 BlockTextureHandler blockTextureHandler,
-                BlockTextureStore blockTextureStore) {
+                BlockTextureStore blockTextureStore,
+                HttpServer jukeboxServer,
+                String jukeboxMode) {
             this.server = server;
             this.dispatchExecutor = dispatchExecutor;
             this.controlExecutor = controlExecutor;
@@ -555,6 +720,8 @@ public final class MediaGatewayMain {
             this.blockTextureExecutor = blockTextureExecutor;
             this.blockTextureHandler = blockTextureHandler;
             this.blockTextureStore = blockTextureStore;
+            this.jukeboxServer = jukeboxServer;
+            this.jukeboxMode = jukeboxMode;
         }
 
         public int port() {
@@ -565,12 +732,38 @@ public final class MediaGatewayMain {
             return "http://127.0.0.1:" + port();
         }
 
+        /** B-221 §3.6: disabled=false, split=true. There is no legacy mode in the product. */
         public boolean jukeboxEnabled() {
-            return jukeboxHandler != null;
+            return !"disabled".equals(jukeboxMode);
+        }
+
+        /** B-221 §3.6: disabled=-1, split=actual dedicated port. */
+        public int jukeboxPort() {
+            if ("split-loopback".equals(jukeboxMode)) {
+                return jukeboxServer == null ? -1 : jukeboxServer.getAddress().getPort();
+            }
+            return -1;
+        }
+
+        /** B-221 §3.6: disabled=null, split=http://127.0.0.1:&lt;jukeboxPort&gt;. */
+        public String jukeboxBaseUrl() {
+            if ("disabled".equals(jukeboxMode)) {
+                return null;
+            }
+            return "http://127.0.0.1:" + jukeboxPort();
+        }
+
+        public String jukeboxMode() {
+            return jukeboxMode;
         }
 
         JukeboxMediaHandler jukeboxHandler() {
             return jukeboxHandler;
+        }
+
+        /** Actual dedicated-listener bind address (split only), for loopback verification. */
+        InetSocketAddress jukeboxAddress() {
+            return jukeboxServer == null ? null : jukeboxServer.getAddress();
         }
 
         PackAdmission packAdmission() {
@@ -612,8 +805,68 @@ public final class MediaGatewayMain {
             deadlineScheduler.shutdownNow();
             sweeper.shutdownNow();
             server.stop(0);
+            if (jukeboxServer != null) {
+                jukeboxServer.stop(0);
+            }
             dispatchExecutor.shutdownNow();
         }
+    }
+
+    /** Only the exact value {@code "1"} activates the production requirement (B-221 §3.6). */
+    static boolean requireProductionRequested(String envValue) {
+        return "1".equals(envValue);
+    }
+
+    /**
+     * CLI-layer 10-row priority decision table (B-221 §3.6 layer 1). Returns the first matching
+     * refusal reason code, or empty when startup may proceed (row 8 disabled / row 9 split).
+     * Row 10 (legacy flag with root, no port, non-production) has no product mode: the product
+     * CLI rejects it without transitioning to any legacy mode.
+     */
+    static Optional<String> jukeboxCliRefusal(
+            boolean requireProduction,
+            boolean production,
+            boolean jukeboxPortProvided,
+            int jukeboxPort,
+            int port,
+            boolean jukeboxRootPresent,
+            boolean legacyFlagProvided) {
+        // Row 1
+        if (requireProduction && !production) {
+            return Optional.of("PRODUCTION_MODE_REQUIRED");
+        }
+        // Row 2
+        if (production && legacyFlagProvided) {
+            return Optional.of("LEGACY_JUKEBOX_FORBIDDEN_IN_PRODUCTION");
+        }
+        // Row 3 (explicit 0 / -1 is provided=true here, distinct from the -1 unset sentinel)
+        if (jukeboxPortProvided
+                && (jukeboxPort < 1 || jukeboxPort > 65535 || jukeboxPort == port)) {
+            return Optional.of("INVALID_JUKEBOX_PORT");
+        }
+        boolean validSplitPort = jukeboxPortProvided && jukeboxPort >= 1 && jukeboxPort <= 65535;
+        // Row 4
+        if (validSplitPort && legacyFlagProvided) {
+            return Optional.of("LEGACY_AND_SPLIT_CONFLICT");
+        }
+        // Row 5
+        if (validSplitPort && !jukeboxRootPresent && !legacyFlagProvided) {
+            return Optional.of("JUKEBOX_ROOT_REQUIRED");
+        }
+        // Row 6
+        if (!jukeboxPortProvided && !jukeboxRootPresent && legacyFlagProvided) {
+            return Optional.of("LEGACY_JUKEBOX_ROOT_REQUIRED");
+        }
+        // Row 7
+        if (!jukeboxPortProvided && jukeboxRootPresent && !legacyFlagProvided) {
+            return Optional.of("JUKEBOX_SPLIT_PORT_REQUIRED");
+        }
+        // Row 10: product CLI has no legacy mode; refuse instead of transitioning.
+        if (!jukeboxPortProvided && jukeboxRootPresent && legacyFlagProvided) {
+            return Optional.of("LEGACY_JUKEBOX_FORBIDDEN_IN_PRODUCT_CLI");
+        }
+        // Rows 8 (disabled) and 9 (split) proceed.
+        return Optional.empty();
     }
 
     public static void main(String[] args) throws Exception {
@@ -632,6 +885,9 @@ public final class MediaGatewayMain {
         Path packRoot = Path.of("packs");
         Path emojiFixtureDir = null;
         Path jukeboxRoot = null;
+        boolean jukeboxPortProvided = false;
+        int jukeboxPort = -1;
+        boolean legacyFlagProvided = false;
         Path blocksRoot = null;
         long jukeboxStreamDeadlineMs = DEFAULT_JUKEBOX_STREAM_DEADLINE_MS;
         String webhookUrl = System.getenv("FUGU_DISCORD_WEBHOOK");
@@ -653,6 +909,13 @@ public final class MediaGatewayMain {
                 case "--pack-root" -> packRoot = Path.of(args[++i]);
                 case "--emoji-fixture-dir" -> emojiFixtureDir = Path.of(args[++i]);
                 case "--jukebox-root" -> jukeboxRoot = Path.of(args[++i]);
+                case "--jukebox-port" -> {
+                    jukeboxPortProvided = true;
+                    jukeboxPort = Integer.parseInt(args[++i]);
+                }
+                // Detected only so the CLI decision table can refuse it (B-221 §3.6 row 10);
+                // the product CLI never accepts this as a real mode or transitions to legacy.
+                case "--unsafe-allow-legacy-shared-jukebox-for-test-only" -> legacyFlagProvided = true;
                 case "--blocks-root" -> blocksRoot = Path.of(args[++i]);
                 case "--jukebox-stream-deadline-ms" ->
                         jukeboxStreamDeadlineMs = Long.parseLong(args[++i]);
@@ -660,6 +923,22 @@ public final class MediaGatewayMain {
                 case "--discord-webhook-file" -> webhookFile = Path.of(args[++i]);
                 default -> throw new IllegalArgumentException("unknown arg");
             }
+        }
+        boolean requireProduction =
+                requireProductionRequested(System.getenv("FUGU_REQUIRE_PRODUCTION"));
+        Optional<String> jukeboxRefusal =
+                jukeboxCliRefusal(
+                        requireProduction,
+                        production,
+                        jukeboxPortProvided,
+                        jukeboxPort,
+                        port,
+                        jukeboxRoot != null,
+                        legacyFlagProvided);
+        if (jukeboxRefusal.isPresent()) {
+            System.err.println("MediaGateway refused to start: " + jukeboxRefusal.get());
+            System.exit(1);
+            return;
         }
         GatewaySecret.Decision secretDecision =
                 GatewaySecret.resolve(production, inlineSecret, secretFile, allowDevSecret);
@@ -710,7 +989,10 @@ public final class MediaGatewayMain {
                         JUKEBOX_STREAM_THREADS,
                         JUKEBOX_STREAM_QUEUE_CAPACITY,
                         jukeboxStreamDeadlineMs,
-                        emojiFixtureDir);
+                        emojiFixtureDir,
+                        blocksRoot,
+                        jukeboxPort,
+                        false);
         if (blocksRoot != null) {
             config = config.withBlocksRoot(blocksRoot);
         }
@@ -729,6 +1011,10 @@ public final class MediaGatewayMain {
                         + discord.enabled()
                         + " jukebox="
                         + running.jukeboxEnabled()
+                        + " jukeboxMode="
+                        + running.jukeboxMode()
+                        + " jukeboxPort="
+                        + running.jukeboxPort()
                         + " production="
                         + production);
     }
@@ -780,18 +1066,35 @@ public final class MediaGatewayMain {
         Semaphore emojiConcurrencyGate = new Semaphore(8);
         DiscordWebhookPoster discord =
                 new DiscordWebhookPoster(config.webhookUrl() == null ? "" : config.webhookUrl());
-        JukeboxMediaHandler jukeboxHandler =
-                customJukeboxHandler != null
-                        ? customJukeboxHandler
-                        : (config.jukeboxRoot() != null
-                                ? new JukeboxMediaHandler(
-                                        config.jukeboxRoot(),
-                                        controlSecret,
-                                        deploymentId,
-                                        config.jukeboxStreamDeadlineMs(),
-                                        deadlineScheduler)
-                                : null);
-        final boolean jukeboxEnabled = jukeboxHandler != null;
+        // B-221 §3.6 layer 2 modes. The product server has only disabled/split: the old
+        // co-located legacy handler is not shipped in the product JAR, so a legacy flag
+        // reaching this layer is refused fail-closed instead of ever serving audio on main.
+        // A custom handler is mounted only on the dedicated listener.
+        if (config.allowLegacySharedJukeboxForTestOnly()) {
+            throw new IllegalArgumentException("LEGACY_JUKEBOX_FORBIDDEN_IN_PRODUCT");
+        }
+        final boolean splitMode = config.jukeboxPort() >= 0;
+        final String jukeboxMode = splitMode ? "split-loopback" : "disabled";
+        if (customJukeboxHandler != null && !splitMode) {
+            throw new IllegalArgumentException("CUSTOM_JUKEBOX_HANDLER_REQUIRES_SPLIT_JUKEBOX");
+        }
+        JukeboxMediaHandler jukeboxHandler = null;
+        HttpServer jukeboxServer = null;
+        if (splitMode) {
+            jukeboxHandler =
+                    customJukeboxHandler != null
+                            ? customJukeboxHandler
+                            : new JukeboxMediaHandler(
+                                    config.jukeboxRoot(),
+                                    controlSecret,
+                                    deploymentId,
+                                    config.jukeboxStreamDeadlineMs(),
+                                    deadlineScheduler);
+            jukeboxServer =
+                    HttpServer.create(
+                            new InetSocketAddress("127.0.0.1", config.jukeboxPort()), 128);
+        }
+        final boolean jukeboxEnabled = !"disabled".equals(jukeboxMode);
         Path blocksRootResolved =
                 config.blocksRoot() != null
                         ? config.blocksRoot()
@@ -873,7 +1176,9 @@ public final class MediaGatewayMain {
                                                 + discord.enabled()
                                                 + ",\"jukebox\":"
                                                 + jukeboxEnabled
-                                                + ",\"assetTtlSec\":"
+                                                + ",\"jukeboxMode\":\""
+                                                + jukeboxMode
+                                                + "\",\"assetTtlSec\":"
                                                 + assets.assetTtlSeconds()
                                                 + ",\"assets\":"
                                                 + assets.liveCount()
@@ -1496,9 +1801,41 @@ public final class MediaGatewayMain {
                                         + "\"}");
                     }
                 }));
-        HttpHandler jukeboxEndpoint =
-                jukeboxHandler != null ? jukeboxHandler : MediaGatewayMain::jukeboxDisabled;
-        server.createContext("/v1/jukebox/", routed(jukeboxStreamExecutor, jukeboxEndpoint));
+        // Main-listener isolation (B-221 §3.6): the main listener always answers
+        // 404 JUKEBOX_PATH_ISOLATED for /v1/jukebox and /v1/jukebox/*, regardless of
+        // --production. The product has no co-located legacy handler on this listener.
+        server.createContext(
+                "/v1/jukebox/", routed(jukeboxStreamExecutor, MediaGatewayMain::jukeboxIsolated));
+        server.createContext(
+                "/v1/jukebox", routed(jukeboxStreamExecutor, MediaGatewayMain::jukeboxIsolated));
+        if (jukeboxServer != null) {
+            final JukeboxMediaHandler dedicatedJukeboxHandler = jukeboxHandler;
+            // Dedicated loopback listener: only GET|HEAD audio/cover media routes (the
+            // handler itself enforces method/token/hash and returns 405/401/400 there).
+            // Every other path is 404 and never reaches the main-listener handlers.
+            HttpHandler dedicatedEndpoint =
+                    ex -> {
+                        String raw = ex.getRequestURI().getRawPath();
+                        if (raw != null
+                                && (raw.startsWith("/v1/jukebox/audio/")
+                                        || raw.startsWith("/v1/jukebox/cover/"))) {
+                            dedicatedJukeboxHandler.handle(ex);
+                        } else if ("HEAD".equalsIgnoreCase(ex.getRequestMethod())) {
+                            byte[] bytes =
+                                    "{\"ok\":false,\"code\":\"NOT_FOUND\"}"
+                                            .getBytes(StandardCharsets.UTF_8);
+                            Headers rsp = ex.getResponseHeaders();
+                            rsp.set("Content-Type", "application/json; charset=utf-8");
+                            rsp.set("Content-Length", Integer.toString(bytes.length));
+                            ex.sendResponseHeaders(404, -1);
+                            ex.close();
+                        } else {
+                            writeJson(ex, 404, "{\"ok\":false,\"code\":\"NOT_FOUND\"}");
+                        }
+                    };
+            jukeboxServer.createContext("/", routed(jukeboxStreamExecutor, dedicatedEndpoint));
+            jukeboxServer.setExecutor(dispatchExecutor);
+        }
         server.createContext(
                 "/v1/blocks/textures/",
                 routed(
@@ -1508,6 +1845,9 @@ public final class MediaGatewayMain {
                         blockTextureHandler));
         server.setExecutor(dispatchExecutor);
         server.start();
+        if (jukeboxServer != null) {
+            jukeboxServer.start();
+        }
         return new RunningServer(
                 server,
                 dispatchExecutor,
@@ -1520,7 +1860,9 @@ public final class MediaGatewayMain {
                 packAdmission,
                 blockTextureExecutor,
                 blockTextureHandler,
-                blockTextureStore);
+                blockTextureStore,
+                jukeboxServer,
+                jukeboxMode);
     }
 
     private static ThreadPoolExecutor newBoundedPool(
@@ -1635,10 +1977,11 @@ public final class MediaGatewayMain {
         }
     }
 
-    private static void jukeboxDisabled(HttpExchange ex) throws IOException {
+    private static void jukeboxIsolated(HttpExchange ex) throws IOException {
         try {
             byte[] bytes =
-                    "{\"ok\":false,\"code\":\"JUKEBOX_DISABLED\"}".getBytes(StandardCharsets.UTF_8);
+                    "{\"ok\":false,\"code\":\"JUKEBOX_PATH_ISOLATED\"}"
+                            .getBytes(StandardCharsets.UTF_8);
             Headers rsp = ex.getResponseHeaders();
             JukeboxMediaHandler.applySecurityHeaders(rsp);
             rsp.set("Content-Type", "application/json; charset=utf-8");
@@ -1724,6 +2067,68 @@ public final class MediaGatewayMain {
         return JukeboxMediaHandler.openSafeRegularFile(root, List.of(name), "application/zip");
     }
 
+    /**
+     * Channel-free existence check for a pack name, with the same root-containment and
+     * symlink/junction rejection as {@link #openSafePackFile}: the root and leaf must be
+     * real (non-link) directory/regular-file respectively under NOFOLLOW attributes, and
+     * the leaf's real path must equal its expected path inside the resolved root. This
+     * only reads metadata; the authoritative open still happens after stream admission,
+     * which also closes the probe-to-open TOCTOU gap (a vanished file then yields 404).
+     */
+    static boolean packExistsWithoutOpening(Path root, String name) {
+        if (root == null
+                || name == null
+                || name.isBlank()
+                || name.contains("/")
+                || name.contains("\\")
+                || name.startsWith(".")
+                || !name.matches("[A-Za-z0-9._-]+\\.zip")
+                || !JukeboxMediaHandler.isSafeSingleSegment(name)) {
+            return false;
+        }
+        try {
+            Path rootNormalized = root.toAbsolutePath().normalize();
+            if (!Files.exists(rootNormalized, LinkOption.NOFOLLOW_LINKS)
+                    || Files.isSymbolicLink(rootNormalized)) {
+                return false;
+            }
+            BasicFileAttributes rootLinkAttrs =
+                    Files.readAttributes(
+                            rootNormalized, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            if (!rootLinkAttrs.isDirectory()
+                    || rootLinkAttrs.isSymbolicLink()
+                    || rootLinkAttrs.isOther()) {
+                return false;
+            }
+            Path rootReal = rootNormalized.toRealPath();
+            BasicFileAttributes rootRealAttrs =
+                    Files.readAttributes(
+                            rootReal, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            if (!rootRealAttrs.isDirectory()
+                    || rootRealAttrs.isSymbolicLink()
+                    || rootRealAttrs.isOther()
+                    || !JukeboxMediaHandler.fileKeysCompatible(
+                            rootLinkAttrs.fileKey(), rootRealAttrs.fileKey())) {
+                return false;
+            }
+            Path leaf = rootReal.resolve(name);
+            if (!Files.exists(leaf, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(leaf)) {
+                return false;
+            }
+            BasicFileAttributes leafAttrs =
+                    Files.readAttributes(leaf, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            if (!leafAttrs.isRegularFile()
+                    || leafAttrs.isSymbolicLink()
+                    || leafAttrs.isOther()) {
+                return false;
+            }
+            Path leafReal = leaf.toRealPath();
+            return leafReal.equals(leaf) && leafReal.startsWith(rootReal);
+        } catch (IOException | RuntimeException ignored) {
+            return false;
+        }
+    }
+
     /** Public read-only resource packs (currently the Discord soundboard pack). */
     private static void servePack(
             HttpExchange ex,
@@ -1753,26 +2158,32 @@ public final class MediaGatewayMain {
                 return;
             }
             String clientKey = packClientKey(ex);
-            PackAdmission.Decision decision = packAdmission.tryAcquire(clientKey);
-            switch (decision) {
-                case RATE_LIMIT -> {
+            // Channel-free existence check first: missing packs consume only the separate
+            // probe budget (429 past it) and never the stream budget, so bogus names cannot
+            // block a valid pack (security-smoke). Existing packs then go through stream
+            // admission before any channel is opened (429 leaves the file untouched), and
+            // only ALLOWED requests re-resolve/open via openSafePackFile (404 if vanished).
+            if (!packExistsWithoutOpening(root, name)) {
+                if (!packAdmission.tryProbe(clientKey)) {
                     ex.getResponseHeaders().set("Retry-After", "1");
                     writeJson(ex, 429, "{\"ok\":false,\"code\":\"RATE_LIMIT\"}");
                     return;
                 }
-                case CLIENT_BUSY -> {
-                    ex.getResponseHeaders().set("Retry-After", "1");
-                    writeJson(ex, 429, "{\"ok\":false,\"code\":\"CLIENT_BUSY\"}");
-                    return;
+                writeJson(ex, 404, "{\"ok\":false,\"code\":\"NOT_FOUND\"}");
+                return;
+            }
+            PackAdmission.Decision decision = packAdmission.tryAcquire(clientKey);
+            if (decision != PackAdmission.Decision.ALLOWED) {
+                ex.getResponseHeaders().set("Retry-After", "1");
+                switch (decision) {
+                    case RATE_LIMIT -> writeJson(ex, 429, "{\"ok\":false,\"code\":\"RATE_LIMIT\"}");
+                    case CLIENT_BUSY -> writeJson(ex, 429, "{\"ok\":false,\"code\":\"CLIENT_BUSY\"}");
+                    case GLOBAL_BUSY -> writeJson(ex, 429, "{\"ok\":false,\"code\":\"BUSY\"}");
+                    case ALLOWED -> {
+                        // Unreachable: handled by the outer check.
+                    }
                 }
-                case GLOBAL_BUSY -> {
-                    ex.getResponseHeaders().set("Retry-After", "1");
-                    writeJson(ex, 429, "{\"ok\":false,\"code\":\"BUSY\"}");
-                    return;
-                }
-                case ALLOWED -> {
-                    // Proceed below.
-                }
+                return;
             }
             try {
                 JukeboxMediaHandler.OpenOutcome opened = openSafePackFile(root, name);

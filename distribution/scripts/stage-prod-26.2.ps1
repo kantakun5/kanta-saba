@@ -2,7 +2,7 @@
 # Source of truth remains the monorepo; this folder is the runnable server home.
 
 param(
-  [string]$Target = "C:\Users\12100f\Desktop\26.2",
+  [string]$Target = "auto",
   [switch]$SkipBuild,
   # S0-S3 cleanup / re-verify: do not touch DiscordSRV or FuguDiscordHub (leave whatever is already on disk).
   [switch]$SkipDiscord,
@@ -29,7 +29,23 @@ param(
   [switch]$SkipCoord,
   [string]$CoordDir = "",
   # Skip pre-stage backup of Fugu jars, desired-state.json, and traders.yml.
-  [switch]$SkipBackup
+  [switch]$SkipBackup,
+  # B-221 W2-C infra Step 0-4: external infra state root (HWM/proof-history).
+  # Resolved from instance-bootstrap.json.backupRoot when omitted.
+  [string]$BackupRoot = "",
+  [string]$RunId = "",
+  # Planned BOM deploymentId. Computed from the placed target when omitted.
+  [string]$DeploymentId = "",
+  [switch]$InitializeInfraState,
+  [ValidateSet("local-only", "external-controller")][string]$ControllerMode = "local-only",
+  [string]$ControllerId = "",
+  [string]$ExternalProofPath = "",
+  # Production write permission is separate from production generation mode.
+  [switch]$AllowProduction,
+  [switch]$ProductionMode,
+  # Default-closed Jukebox: split listener only on explicit request.
+  [switch]$EnableJukeboxSplitListener,
+  [int]$JukeboxPort = 0
 )
 
 $ErrorActionPreference = "Stop"
@@ -46,8 +62,28 @@ if (Test-Path -LiteralPath $EnvScript) {
   $BuildRoot = Join-Path $env:LOCALAPPDATA "Temp\fugu-build"
 }
 $CoordScript = Join-Path $PSScriptRoot "fugu-coord.ps1"
+$InfraCommonScript = Join-Path $PSScriptRoot "lib\infra-common.ps1"
+if (-not (Test-Path -LiteralPath $InfraCommonScript)) {
+  throw "Missing $InfraCommonScript (B-221 infra-common contract)"
+}
+. $InfraCommonScript
 $script:StageCoordLeaseId = ""
 $script:PreflightEvidenceDir = ""
+$script:StageRunId = ""
+$script:StageReservedEpoch = $null
+$script:StageBackupCanonical = ""
+$script:StageInstanceId = ""
+$script:StagePaths = $null
+$script:StageOpLock = $null
+$script:StageHwmLock = $null
+$script:StageContinuation = $false
+$script:StageAlreadyCommitted = $false
+$script:StageStep1Done = $false
+$script:StageCommitted = $false
+$script:StageSnapshot = $null
+$script:StagePlannedDeploymentId = ""
+$script:StageGenerationId = ""
+$script:StagePackIsoRoot = ""
 
 function Invoke-Gradle {
   param([string[]]$Tasks)
@@ -277,6 +313,448 @@ function Backup-TargetRuntime([string]$TargetPath) {
   return $backupDir
 }
 
+# ---- B-221 W2-C helpers (Step 0-4 contract + generated launchers) ----
+
+function Assert-StageTargetIdentity([string]$TargetPath) {
+  $stageIdentity = Resolve-FuguTargetIdentity -Target $TargetPath
+  if ($stageIdentity.targetClass -eq "VERIFY_SLOT_1_PROTECTED") {
+    throw "SLOT1_REFUSED: VERIFY_SLOT_1_PROTECTED target is never staged by B-221 tooling"
+  }
+  if ($stageIdentity.targetClass -eq "UNKNOWN_REFUSED") {
+    throw "TARGET_REFUSED: target class UNKNOWN_REFUSED is not an infra target ($TargetPath)"
+  }
+  if ($stageIdentity.targetClass -eq "PRODUCTION_PROTECTED" -and -not $AllowProduction) {
+    throw "REFUSAL: production target requires -AllowProduction (separate from -ProductionMode)"
+  }
+  if ($stageIdentity.isAllowed) { return $stageIdentity }
+  if ($stageIdentity.targetClass -eq "PRODUCTION_PROTECTED" -and $AllowProduction) { return $stageIdentity }
+  throw "TARGET_REFUSED: target class $($stageIdentity.targetClass) is not allowed"
+}
+
+function Remove-StageDuplicatePluginJars {
+  param(
+    [Parameter(Mandatory=$true)][string]$PluginsPath,
+    [Parameter(Mandatory=$true)][string]$EntryName,
+    [Parameter(Mandatory=$true)][string]$EntryPattern
+  )
+  # Remove stale alternate-name jars for ONE plugin (pattern-strict, case-insensitive
+  # on Windows) so Paper never sees an ambiguous plugin name next to the staged jar.
+  # The staged name itself, *.jar.disabled, other plugins, and subdirectories stay.
+  if (-not (Test-Path -LiteralPath $PluginsPath -PathType Container)) { return }
+  foreach ($dupJar in (Get-ChildItem -LiteralPath $PluginsPath -Filter $EntryPattern -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -ieq ".jar" -and $_.Name -ine $EntryName -and $_.Name -ilike $EntryPattern })) {
+    Remove-Item -LiteralPath $dupJar.FullName -Force
+    Write-Host ("Removed duplicate versioned jar: " + $dupJar.Name)
+  }
+}
+
+function Get-StageInfraGateBatLines {
+  param([Parameter(Mandatory=$true)][string]$InfraDirExpr)
+  $template = @'
+rem B-221 W2-C .fugu-infra exclusion gate: refuse while maintenance is not CLEAR, maintenance.flag exists, or op.lock is held.
+set "FUGU_INFRA_DIR=__INFRA_EXPR__"
+if exist "%FUGU_INFRA_DIR%\maintenance.flag" (echo FUGU_INFRA_CLOSED: maintenance.flag present & exit /b 1)
+powershell -NoProfile -ExecutionPolicy Bypass -Command "try { $d = '%FUGU_INFRA_DIR%'; if (Test-Path -LiteralPath (Join-Path $d 'maintenance.flag')) { exit 1 }; $mp = Join-Path $d 'maintenance.lock.json'; if (-not (Test-Path -LiteralPath $mp)) { exit 1 }; $j = ([System.IO.File]::ReadAllText($mp, [System.Text.Encoding]::UTF8) | ConvertFrom-Json); if ([string]$j.state -cne 'CLEAR') { exit 1 }; $s = New-Object System.IO.FileStream((Join-Path $d 'op.lock'), [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None); $s.Dispose(); exit 0 } catch { exit 1 }"
+if errorlevel 1 (echo FUGU_INFRA_CLOSED: .fugu-infra exclusion gate blocked startup & exit /b 1)
+'@
+  return ($template.Replace('__INFRA_EXPR__', $InfraDirExpr))
+}
+
+function Get-StageInfraGatePs1Lines {
+  return (@'
+# B-221 W2-C .fugu-infra exclusion gate: refuse while not CLEAR / flag present / op.lock held.
+$FuguInfraDir = Join-Path $PSScriptRoot '.fugu-infra'
+if (Test-Path -LiteralPath (Join-Path $FuguInfraDir 'maintenance.flag')) { throw 'FUGU_INFRA_CLOSED: maintenance.flag present' }
+$FuguMaintPath = Join-Path $FuguInfraDir 'maintenance.lock.json'
+if (-not (Test-Path -LiteralPath $FuguMaintPath)) { throw 'FUGU_INFRA_CLOSED: maintenance.lock.json missing' }
+$FuguMaint = ([System.IO.File]::ReadAllText($FuguMaintPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json)
+if ([string]$FuguMaint.state -cne 'CLEAR') { throw 'FUGU_INFRA_CLOSED: maintenance is not CLEAR' }
+try { $FuguLockStream = New-Object System.IO.FileStream((Join-Path $FuguInfraDir 'op.lock'), [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None); $FuguLockStream.Dispose() } catch { throw 'FUGU_INFRA_CLOSED: op.lock is held' }
+'@)
+}
+
+function Get-StageGatewayBatText {
+  param(
+    [Parameter(Mandatory=$true)][string]$JavaHomePath,
+    [switch]$ProductionMode,
+    [switch]$EnableJukeboxSplitListener,
+    [int]$JukeboxPort = 0
+  )
+  if ($EnableJukeboxSplitListener) {
+    if ($JukeboxPort -lt 1 -or $JukeboxPort -gt 65535 -or $JukeboxPort -eq 8787) {
+      throw "INVALID_JUKEBOX_PORT: -JukeboxPort must be 1..65535 and differ from --port 8787 (got $JukeboxPort)"
+    }
+  } elseif ($JukeboxPort -ne 0) {
+    throw "JUKEBOX_PORT_WITHOUT_ENABLE: -JukeboxPort requires -EnableJukeboxSplitListener"
+  }
+  $gateLines = Get-StageInfraGateBatLines -InfraDirExpr '%~dp0..\.fugu-infra'
+  $prodEnvLine = 'rem Production mode off: FUGU_REQUIRE_PRODUCTION is not set by this launcher.'
+  $prodSelfCheck = ''
+  $javaParts = New-Object System.Collections.Generic.List[string]
+  $javaParts.Add('java')
+  $javaParts.Add('-Dsun.net.httpserver.maxReqTime=15')
+  $javaParts.Add('-Dsun.net.httpserver.maxRspTime=30')
+  $javaParts.Add('-jar')
+  $javaParts.Add('"%~dp0FuguMediaGateway.jar"')
+  $javaParts.Add('--port')
+  $javaParts.Add('8787')
+  if ($ProductionMode) {
+    $prodEnvLine = 'set "FUGU_REQUIRE_PRODUCTION=1"'
+    $prodSelfCheck = @'
+set "FUGU_PROD_FLAG=--prod"
+set "FUGU_PROD_FLAG=%FUGU_PROD_FLAG%uction"
+findstr /C:"%FUGU_PROD_FLAG%" "%~f0" >nul || (echo PRODUCTION_MODE_REQUIRED: production flag missing in start-gateway.bat & exit /b 1)
+set "FUGU_LEGACY_FLAG=--unsafe-allow-legacy-shared-jukebox"
+set "FUGU_LEGACY_FLAG=%FUGU_LEGACY_FLAG%-for-test-only"
+findstr /C:"%FUGU_LEGACY_FLAG%" "%~f0" >nul && (echo LEGACY_JUKEBOX_FORBIDDEN_IN_PRODUCTION: legacy shared jukebox flag must not be present & exit /b 1)
+'@
+    $javaParts.Add('--production')
+  }
+  $javaParts.Add('--secret-file')
+  $javaParts.Add('"%SECRET_FILE%"')
+  $javaParts.Add('--deployment-id')
+  $javaParts.Add('"deploy-s3-paper-26.2-87"')
+  $javaParts.Add('--asset-ttl-seconds')
+  $javaParts.Add('3600')
+  $javaParts.Add('--max-total-bytes')
+  $javaParts.Add('268435456')
+  $javaParts.Add('--max-subject-bytes')
+  $javaParts.Add('33554432')
+  $javaParts.Add('--pack-root')
+  $javaParts.Add('"%~dp0packs"')
+  if ($EnableJukeboxSplitListener) {
+    $javaParts.Add('--jukebox-port')
+    $javaParts.Add([string]$JukeboxPort)
+    $javaParts.Add('--jukebox-root')
+    $javaParts.Add('"%~dp0..\plugins\FuguJukebox\media"')
+  }
+  $javaParts.Add('--discord-webhook-file')
+  $javaParts.Add('"%~dp0discord-webhook.url"')
+  $javaLine = ($javaParts.ToArray() -join ' ')
+  $template = @'
+@echo off
+setlocal
+cd /d "%~dp0"
+__GATE_LINES__
+set "JAVA_HOME=__JAVA_HOME__"
+set PATH=%JAVA_HOME%\bin;%PATH%
+set "SECRET_FILE=%~dp0media-gateway.secret"
+if not exist "%SECRET_FILE%" (
+  echo media-gateway.secret is missing next to this script. Put one line in that file. Do not commit it.
+  exit /b 1
+)
+rem Webhook URL stays in discord-webhook.url. This bat does not print the secret.
+__PROD_ENV_LINE__
+__PROD_SELFCHECK__
+__JAVA_LINE__
+exit /b %ERRORLEVEL%
+'@
+  $text = $template.Replace('__GATE_LINES__', $gateLines)
+  $text = $text.Replace('__JAVA_HOME__', $JavaHomePath)
+  $text = $text.Replace('__PROD_ENV_LINE__', $prodEnvLine)
+  $text = $text.Replace('__PROD_SELFCHECK__', $prodSelfCheck)
+  $text = $text.Replace('__JAVA_LINE__', $javaLine)
+  return $text
+}
+
+function Invoke-StagePackBuild {
+  param([Parameter(Mandatory=$true)][string]$BuildScriptPath, [string[]]$ArgumentList = @())
+  if (-not (Test-Path -LiteralPath $BuildScriptPath -PathType Leaf)) {
+    throw "PACK_BUILD_SCRIPT_MISSING: $BuildScriptPath"
+  }
+  & powershell -NoProfile -ExecutionPolicy Bypass -File $BuildScriptPath @ArgumentList
+  if ($LASTEXITCODE -ne 0) {
+    throw "PACK_BUILD_FAILED: $BuildScriptPath exit=$LASTEXITCODE (stage aborted before commit)"
+  }
+}
+
+function Invoke-StageIsolatedSimplePackBuild {
+  param(
+    [Parameter(Mandatory=$true)][string]$ScriptName,
+    [Parameter(Mandatory=$true)][string]$SourcePackDirName
+  )
+  # Simple builders hard-code $Root = PSScriptRoot\..\.. and
+  # distribution\resourcepack\<packdir>. Run a copy of the builder inside the
+  # per-stage isolated root (script copy + source-pack copy) so every output
+  # lands outside the repository tree; the repo tree stays read-only here.
+  if ([string]::IsNullOrWhiteSpace($script:StagePackIsoRoot)) {
+    throw "PACK_ISO_ROOT_MISSING: isolated pack root was not initialized"
+  }
+  $repoScript = Join-Path $PSScriptRoot $ScriptName
+  if (-not (Test-Path -LiteralPath $repoScript -PathType Leaf)) {
+    throw "PACK_BUILD_SCRIPT_MISSING: $repoScript"
+  }
+  $isoScriptsDir = Join-Path $script:StagePackIsoRoot "distribution\scripts"
+  $isoPackParent = Join-Path $script:StagePackIsoRoot "distribution\resourcepack"
+  New-Item -ItemType Directory -Force -Path $isoScriptsDir | Out-Null
+  New-Item -ItemType Directory -Force -Path $isoPackParent | Out-Null
+  Copy-Item -LiteralPath $repoScript -Destination (Join-Path $isoScriptsDir $ScriptName) -Force
+  $repoSrc = Join-Path $Root ("distribution\resourcepack\" + $SourcePackDirName)
+  if (Test-Path -LiteralPath $repoSrc -PathType Container) {
+    Copy-Item -LiteralPath $repoSrc -Destination $isoPackParent -Recurse -Force
+  }
+  Invoke-StagePackBuild (Join-Path $isoScriptsDir $ScriptName)
+}
+
+function Get-StageManagedPatterns {
+  return @(
+    "paper.jar", "eula.txt", "server.properties", "start.bat", "start.ps1", "README.txt",
+    "plugins/*.jar", "plugins/*.jar.disabled",
+    "plugins/FuguCore/config.yml", "plugins/FuguMap/config.yml", "plugins/FuguAuction/config.yml",
+    "plugins/FuguVillagerBridge/traders.yml", "plugins/TAB/groups.yml",
+    "plugins/LevelledMobs/rules.yml", "plugins/LevelledMobs/rules-fugu-day.yml",
+    "plugins/AxMinions/config.yml", "plugins/AxMinions/minions/*.yml",
+    "plugins/QuickShop-Hikari/interaction.yml", "plugins/QuickShop-Hikari/config.yml",
+    "plugins/DiscordSRV/messages.yml",
+    "client-mods/FuguCompanion.jar",
+    "resourcepacks/*.zip", "resourcepacks/FuguUnifiedPack.manifest.json",
+    "media-gateway/FuguMediaGateway.jar", "media-gateway/start-gateway.bat", "media-gateway/packs/*.zip", "media-gateway/packs/FuguUnifiedPack.manifest.json", "media-gateway/*.example",
+    "ai-worker/FuguEconomyProposalWorker.jar", "ai-worker/start-worker.bat", "ai-worker/*.example",
+    "map-gateway/FuguMapGateway.jar", "map-gateway/start-map-gateway.bat", "map-gateway/*.example",
+    "fugu-preflight.json"
+  )
+}
+
+function Get-StageTargetSnapshot {
+  param([Parameter(Mandatory=$true)][string]$TargetPath)
+  $snap = [ordered]@{}
+  foreach ($pat in @(Get-StageManagedPatterns)) {
+    foreach ($rel in @(Expand-FuguRelPattern -Target $TargetPath -Pattern ([string]$pat))) {
+      if ($snap.Contains($rel)) { continue }
+      $abs = Join-Path $TargetPath ($rel.Replace('/', '\'))
+      if (Test-Path -LiteralPath $abs -PathType Leaf) {
+        $snap[$rel] = (Get-FuguSha256HexOfFile -Path $abs)
+      }
+    }
+  }
+  return $snap
+}
+
+function Copy-StageSnapshotToPreserved {
+  param([Parameter(Mandatory=$true)][string]$TargetPath, [Parameter(Mandatory=$true)][string]$PreservedRunDir, $Snapshot)
+  $filesRoot = Join-Path $PreservedRunDir "files"
+  foreach ($rel in @($Snapshot.Keys)) {
+    $srcAbs = Join-Path $TargetPath (([string]$rel).Replace('/', '\'))
+    if (-not (Test-Path -LiteralPath $srcAbs -PathType Leaf)) { continue }
+    Assert-FuguNoReparsePoint -Path $srcAbs -StopPath $TargetPath
+    $destAbs = Join-Path $filesRoot (([string]$rel).Replace('/', '\'))
+    $parent = Split-Path -Parent $destAbs
+    New-Item -ItemType Directory -Force -Path $parent | Out-Null
+    $null = Copy-FuguFileWithInlineMasking -Source $srcAbs -Dest $destAbs -RelPath ([string]$rel)
+    if (([string]$rel).Replace('\', '/') -eq "server.properties") {
+      Mask-StagePreservedServerProperties -PreservedPath $destAbs
+    }
+  }
+}
+
+function Get-StageChangeSetDiff {
+  param([Parameter(Mandatory=$true)][string]$TargetPath, $Snapshot)
+  $nowSnap = Get-StageTargetSnapshot -TargetPath $TargetPath
+  $modified = @(); $created = @(); $removed = @()
+  foreach ($rel in @($nowSnap.Keys)) {
+    if (-not $Snapshot.Contains($rel)) {
+      $created += [pscustomobject][ordered]@{ relPath = [string]$rel; existedBefore = $false }
+    } elseif ([string]$Snapshot[$rel] -cne [string]$nowSnap[$rel]) {
+      $modified += [string]$rel
+    }
+  }
+  foreach ($rel in @($Snapshot.Keys)) {
+    if (-not $nowSnap.Contains($rel)) { $removed += [string]$rel }
+  }
+  return [pscustomobject][ordered]@{ modified = @($modified); created = @($created); removed = @($removed); nowSnapshot = $nowSnap }
+}
+
+function Assert-StageDeploymentIdConsistency {
+  param([Parameter(Mandatory=$true)][string]$TargetPath, [Parameter(Mandatory=$true)][string]$PlannedDeploymentId, [string[]]$ScanRels = @())
+  foreach ($rel in @($ScanRels)) {
+    $relStr = ([string]$rel).Replace('\', '/')
+    if (-not ($relStr -like "*.yml" -or $relStr -like "*.yaml" -or $relStr -like "*.json" -or $relStr -eq "server.properties")) { continue }
+    $abs = Join-Path $TargetPath ($relStr.Replace('/', '\'))
+    if (-not (Test-Path -LiteralPath $abs -PathType Leaf)) { continue }
+    $ctext = [System.IO.File]::ReadAllText($abs, [System.Text.Encoding]::UTF8)
+    foreach ($mm in [regex]::Matches($ctext, '(?im)^\s*deployment[-_]?id\s*[:=]\s*"?([0-9a-fA-F]{64})"?')) {
+      if ($mm.Groups[1].Value.ToLowerInvariant() -cne $PlannedDeploymentId.ToLowerInvariant()) {
+        throw "DEPLOYMENT_ID_MISMATCH: $relStr carries a different 64-hex deployment-id than the planned BOM"
+      }
+    }
+    foreach ($mm2 in [regex]::Matches($ctext, '"deploymentId"\s*:\s*"([0-9a-fA-F]{64})"')) {
+      if ($mm2.Groups[1].Value.ToLowerInvariant() -cne $PlannedDeploymentId.ToLowerInvariant()) {
+        throw "DEPLOYMENT_ID_MISMATCH: $relStr carries a different deploymentId than the planned BOM"
+      }
+    }
+  }
+}
+
+function Get-StageUrlHostPort {
+  param([string]$Url)
+  if ([string]::IsNullOrWhiteSpace($Url)) { return $null }
+  try {
+    $u = [System.Uri]$Url.Trim()
+    if ([string]::IsNullOrEmpty($u.Host)) { return $null }
+    $port = $u.Port
+    if ($port -le 0) { if ($u.Scheme -eq "https") { $port = 443 } else { $port = 80 } }
+    return ($u.Host.ToLowerInvariant() + ":" + $port)
+  } catch { return $null }
+}
+
+function Get-StageYamlDottedSingle {
+  param([Parameter(Mandatory=$true)][AllowEmptyString()][string]$Text, [Parameter(Mandatory=$true)][string]$DottedKey)
+  # Exact hierarchical path match only (mirrors prod-preflight dotted keys):
+  # a same-leaf key under a different parent is a decoy and is ignored.
+  $vals = New-Object System.Collections.Generic.List[string]
+  $stack = @()
+  foreach ($rawLine in ($Text -split "`r?`n")) {
+    $line = $rawLine -replace '\s+$', ''
+    $trimmedLine = $line.Trim()
+    if ([string]::IsNullOrWhiteSpace($trimmedLine) -or $trimmedLine.StartsWith('#')) { continue }
+    if ($trimmedLine -eq '-' -or $trimmedLine.StartsWith('- ')) { continue }
+    $indent = ($line.Length - $line.TrimStart().Length)
+    $colonIdx = -1
+    for ($ci = 0; $ci -lt $trimmedLine.Length; $ci++) {
+      if ($trimmedLine[$ci] -ne ':') { continue }
+      $nx = $null
+      if ($ci + 1 -lt $trimmedLine.Length) { $nx = $trimmedLine[$ci + 1] }
+      if ($null -eq $nx -or $nx -eq ' ' -or $nx -eq "`t") { $colonIdx = $ci; break }
+    }
+    if ($colonIdx -lt 0) { continue }
+    $keyPart = $trimmedLine.Substring(0, $colonIdx).Trim().Trim('"', "'")
+    if ([string]::IsNullOrWhiteSpace($keyPart)) { continue }
+    $valuePart = ''
+    if ($colonIdx + 1 -lt $trimmedLine.Length) { $valuePart = $trimmedLine.Substring($colonIdx + 1) }
+    $value = ConvertFrom-FuguYamlScalarText -Raw $valuePart
+    while ($stack.Count -gt 0 -and $stack[$stack.Count - 1].indent -ge $indent) {
+      if ($stack.Count -eq 1) { $stack = @() } else { $stack = @($stack[0..($stack.Count - 2)]) }
+    }
+    $parentPath = ($stack | ForEach-Object { $_.key }) -join '.'
+    $fullPath = $(if ($parentPath) { $parentPath + '.' + $keyPart } else { $keyPart })
+    if ($fullPath -ieq $DottedKey) { $vals.Add([string]$value) }
+    $stack += [pscustomobject][ordered]@{ indent = $indent; key = $keyPart }
+  }
+  if ($vals.Count -gt 1) { throw "JUKEBOX_CONFIG_INVALID: duplicate key $DottedKey" }
+  if ($vals.Count -eq 1) { return [string]$vals[0] }
+  return $null
+}
+
+function Assert-StageJukeboxUrlConsistency {
+  param(
+    [Parameter(Mandatory=$true)][string]$TargetPath,
+    [int]$JukeboxPort = 0,
+    [switch]$EnableJukeboxSplitListener
+  )
+  $gatewayBatPath = Join-Path $TargetPath "media-gateway\start-gateway.bat"
+  if (-not $EnableJukeboxSplitListener) {
+    if (Test-Path -LiteralPath $gatewayBatPath -PathType Leaf) {
+      $batText = Remove-FuguBatCommentLines -Text ([System.IO.File]::ReadAllText($gatewayBatPath, [System.Text.Encoding]::UTF8))
+      if ($batText -match '--jukebox-port' -or $batText -match '--jukebox-root' -or $batText -match '--unsafe-allow-legacy-shared-jukebox-for-test-only') {
+        throw "UNEXPECTED_JUKEBOX_FLAGS: generated start-gateway.bat carries jukebox flags while the split listener is disabled"
+      }
+    }
+    return
+  }
+  $jukeCfgPath = Join-Path $TargetPath "plugins\FuguJukebox\config.yml"
+  $bridgeCfgPath = Join-Path $TargetPath "plugins\FuguMediaBridge\config.yml"
+  $jukeText = ""
+  if (Test-Path -LiteralPath $jukeCfgPath -PathType Leaf) {
+    $jukeText = [System.IO.File]::ReadAllText($jukeCfgPath, [System.Text.Encoding]::UTF8)
+  }
+  $bridgeText = ""
+  if (Test-Path -LiteralPath $bridgeCfgPath -PathType Leaf) {
+    $bridgeText = [System.IO.File]::ReadAllText($bridgeCfgPath, [System.Text.Encoding]::UTF8)
+  }
+  $jukeMode = Get-StageYamlDottedSingle -Text $jukeText -DottedKey "media.mode"
+  if ($jukeMode -and $jukeMode.Trim().ToLowerInvariant() -eq "standalone") { return }
+  $bridgePub = Get-StageYamlDottedSingle -Text $bridgeText -DottedKey "public-gateway-url"
+  $bridgeBase = Get-StageYamlDottedSingle -Text $bridgeText -DottedKey "gateway-base-url"
+  $bridgeExternal = $bridgeBase
+  if (-not [string]::IsNullOrWhiteSpace([string]$bridgePub)) { $bridgeExternal = $bridgePub }
+  $gwUrl = Get-StageYamlDottedSingle -Text $jukeText -DottedKey "media.gateway-base-url"
+  $resolvedExternal = $gwUrl
+  if ([string]::IsNullOrWhiteSpace([string]$resolvedExternal)) { $resolvedExternal = $bridgeExternal }
+  if ([string]::IsNullOrWhiteSpace([string]$resolvedExternal)) {
+    throw "JUKEBOX_EXTERNAL_URL_INVALID: no external gateway URL configured"
+  }
+  $extOk = $false
+  try {
+    $u = [System.Uri]([string]$resolvedExternal).Trim()
+    $extOk = ($u.Scheme -eq "https" -and -not [string]::IsNullOrEmpty($u.Host))
+  } catch { $extOk = $false }
+  if (-not $extOk) { throw "JUKEBOX_EXTERNAL_URL_INVALID: external gateway URL must be https with a host" }
+  $hp1 = Get-StageUrlHostPort -Url ([string]$resolvedExternal)
+  $hp2 = Get-StageUrlHostPort -Url ([string]$bridgeExternal)
+  if ($null -ne $hp1 -and $null -ne $hp2 -and $hp1 -eq $hp2) {
+    throw "JUKEBOX_EXTERNAL_URL_COLLIDES_BRIDGE: jukebox external URL resolves to the MediaBridge external host:port"
+  }
+  $localUrl = Get-StageYamlDottedSingle -Text $jukeText -DottedKey "media.gateway-local-url"
+  $expectedLocal = "http://127.0.0.1:" + $JukeboxPort
+  if ($null -eq $localUrl) { throw "JUKEBOX_LOCAL_URL_MISMATCH: media.gateway-local-url is missing" }
+  if (([string]$localUrl).Trim().TrimEnd('/') -cne $expectedLocal) {
+    throw "JUKEBOX_LOCAL_URL_MISMATCH: media.gateway-local-url must be $expectedLocal"
+  }
+}
+
+function Mask-StagePreservedServerProperties {
+  param([Parameter(Mandatory=$true)][string]$PreservedPath)
+  # Stage-local evidence masking only (the PRESERVED copy): Paper management
+  # credentials are replaced with the resupply placeholder before archival.
+  # The live target file is never touched by this helper. Values are never logged.
+  if (-not (Test-Path -LiteralPath $PreservedPath -PathType Leaf)) { return }
+  $text = [System.IO.File]::ReadAllText($PreservedPath, [System.Text.Encoding]::UTF8)
+  $masked = [regex]::Replace($text, '(?m)^([ \t]*(?:management-server-secret|management-server-tls-keystore-password)[ \t]*=)[^\r\n]*', '$1__RESUPPLY_REQUIRED__')
+  if ($masked -cne $text) {
+    [System.IO.File]::WriteAllText($PreservedPath, $masked, (New-Object System.Text.UTF8Encoding $false))
+  }
+}
+
+function Resolve-StagePlannedDeploymentId {
+  param([Parameter(Mandatory=$true)][string]$TargetPath, [string]$ExplicitDeploymentId = "")
+  if (-not [string]::IsNullOrWhiteSpace($ExplicitDeploymentId)) {
+    $dep = $ExplicitDeploymentId.Trim()
+    if ($dep -notmatch '^[0-9a-fA-F]{64}$') { throw "DEPLOYMENT_ID_INVALID: -DeploymentId must be canonical 64 hex" }
+    return $dep.ToLowerInvariant()
+  }
+  $compute = Join-Path $PSScriptRoot "compute-deployment-id.ps1"
+  if (-not (Test-Path -LiteralPath $compute)) { throw "Missing $compute" }
+  $computed = (& $compute -Target $TargetPath | Select-Object -Last 1).Trim()
+  if ($computed -notmatch '^[0-9a-fA-F]{64}$') { throw "DEPLOYMENT_ID_INVALID: compute-deployment-id returned '$computed'" }
+  return $computed.ToLowerInvariant()
+}
+
+function Invoke-StageControllerStep3 {
+  param(
+    [Parameter(Mandatory=$true)][string]$TargetPath,
+    [Parameter(Mandatory=$true)][string]$BackupCanonical,
+    [Parameter(Mandatory=$true)][string]$RunIdText,
+    [Parameter(Mandatory=$true)][long]$ReservedEpoch,
+    [Parameter(Mandatory=$true)][string]$PlannedDeploymentId,
+    [string]$GenId = ""
+  )
+  $setDesired = Join-Path $PSScriptRoot "controller-set-desired.ps1"
+  if (-not (Test-Path -LiteralPath $setDesired -PathType Leaf)) { throw "Missing $setDesired" }
+  # The child must take its own hwm.lock; op.lock stays held by this process
+  # and is inherited by the child through FUGU_OP_LOCK_TOKEN + ancestry.
+  if ($null -ne $script:StageHwmLock) {
+    Release-FuguHwmLock -Lock $script:StageHwmLock
+    $script:StageHwmLock = $null
+  }
+  try {
+    $step3Args = @(
+      "-Target", $TargetPath,
+      "-RunId", $RunIdText,
+      "-ControlEpoch", [string]$ReservedEpoch,
+      "-DeploymentId", $PlannedDeploymentId,
+      "-DesiredState", "MAINTENANCE",
+      "-BackupRoot", $BackupCanonical
+    )
+    if (-not [string]::IsNullOrWhiteSpace($GenId)) { $step3Args += @("-GenerationId", $GenId) }
+    if (-not [string]::IsNullOrWhiteSpace($ExternalProofPath)) { $step3Args += @("-ExternalProofPath", $ExternalProofPath) }
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $setDesired @step3Args
+    if ($LASTEXITCODE -ne 0) {
+      throw "controller-set-desired.ps1 Step 3 failed (exit=$LASTEXITCODE)"
+    }
+  } finally {
+    $script:StageHwmLock = Enter-FuguHwmLock -BackupRoot $BackupCanonical -InstanceId $script:StageInstanceId -RunId $RunIdText
+  }
+}
+
 function Invoke-StageCoordJson([string[]]$CoordArgs) {
   $prevEap = $ErrorActionPreference
   $ErrorActionPreference = "Continue"
@@ -367,9 +845,17 @@ if ([string]::IsNullOrWhiteSpace($Target)) { $Target = "auto" }
 $isAutoTarget = ($Target.Trim().ToLowerInvariant() -eq "auto")
 if (-not $isAutoTarget) {
   $Target = ConvertTo-StageFullPath $Target
+  $null = Assert-StageTargetIdentity $Target
   if ((Test-ProductionPath $Target) -and (Test-Path -LiteralPath $Target)) {
     Assert-TargetServerStopped $Target
   }
+}
+if ($EnableJukeboxSplitListener) {
+  if ($JukeboxPort -lt 1 -or $JukeboxPort -gt 65535 -or $JukeboxPort -eq 8787) {
+    throw "INVALID_JUKEBOX_PORT: -JukeboxPort must be 1..65535 and differ from --port 8787 (got $JukeboxPort)"
+  }
+} elseif ($JukeboxPort -ne 0) {
+  throw "JUKEBOX_PORT_WITHOUT_ENABLE: -JukeboxPort requires -EnableJukeboxSplitListener"
 }
 
 # Every pinned local artifact must exist and match artifacts.lock.json before any build or target write.
@@ -518,8 +1004,10 @@ if (-not $isAutoTarget -and (Test-ProductionPath $Target)) {
     Write-Host "COORD acquired slot=$([string]$acq.Data.slot) leaseId=$($script:StageCoordLeaseId) target=$Target"
   }
 } elseif ($isAutoTarget) {
-  $Target = "C:\Users\12100f\Desktop\26.2"
+  throw "TARGET_AUTO_UNRESOLVED: coord did not return a slot target; pass -Target explicitly (slot-1 fallback abolished)"
 }
+$stageIdentity = Assert-StageTargetIdentity $Target
+$Target = [string]$stageIdentity.canonicalPath
 
 if (Test-Path -LiteralPath $Target) {
   Assert-TargetServerStopped $Target
@@ -549,20 +1037,190 @@ try {
   Remove-Item -LiteralPath $PreflightDir -Recurse -Force -ErrorAction SilentlyContinue
 }
 
-if (-not $SkipBackup) {
+# ---- B-221 W2-C infra Step 0-1: op.lock+hwm.lock -> stopped -> init/reserve/preserve
+# -> maintenance close at current epoch/deployment -> snapshot evacuation. ----
+$script:StageRunId = if ([string]::IsNullOrWhiteSpace($RunId)) { New-FuguRunId -Prefix "stage" } else { $RunId }
+# Isolated pack-build root (outside the repository): every pack output of this
+# stage is produced here and removed in the finally block, so the repo
+# distribution/resourcepack tree is never written by stage.
+$script:StagePackIsoRoot = Join-Path $env:TEMP ("fugu-stage-packs-" + $script:StageRunId + "-" + $PID)
+if (Test-Path -LiteralPath $script:StagePackIsoRoot) {
+  Remove-Item -LiteralPath $script:StagePackIsoRoot -Recurse -Force -ErrorAction SilentlyContinue
+}
+New-Item -ItemType Directory -Force -Path $script:StagePackIsoRoot | Out-Null
+Assert-FuguRunIdValid -Value $script:StageRunId
+$script:StageInstanceId = [string]$stageIdentity.instanceId
+$stageBootPaths = Get-FuguInfraPaths -Target $Target -InstanceId $script:StageInstanceId
+$stageBootRead = Read-FuguJsonSafe -Path $stageBootPaths.bootstrap
+if (-not [string]::IsNullOrWhiteSpace($BackupRoot)) {
+  $script:StageBackupCanonical = ConvertTo-FuguCanonicalPathText -PathText $BackupRoot
+  if ($stageBootRead.parseOk -and -not [string]::IsNullOrWhiteSpace([string]$stageBootRead.object.backupRoot)) {
+    $bootCanonical = ConvertTo-FuguCanonicalPathText -PathText ([string]$stageBootRead.object.backupRoot)
+    if ($bootCanonical.Replace('\', '/').TrimEnd('/').ToLowerInvariant() -cne $script:StageBackupCanonical.Replace('\', '/').TrimEnd('/').ToLowerInvariant()) {
+      throw "BACKUP_ROOT_MISMATCH: -BackupRoot differs from instance-bootstrap.json.backupRoot"
+    }
+  }
+} elseif ($stageBootRead.parseOk -and -not [string]::IsNullOrWhiteSpace([string]$stageBootRead.object.backupRoot)) {
+  $script:StageBackupCanonical = ConvertTo-FuguCanonicalPathText -PathText ([string]$stageBootRead.object.backupRoot)
+}
+if ([string]::IsNullOrWhiteSpace($script:StageBackupCanonical)) {
+  throw "BACKUP_ROOT_REQUIRED: pass -BackupRoot <path> (external infra state root) or initialize infra state first"
+}
+$stageBackupIdentity = Resolve-FuguTargetIdentity -Target $script:StageBackupCanonical
+$stageTargetNorm = ([string]$stageIdentity.normalizedRealPath).TrimEnd('/').ToLowerInvariant()
+$stageBackupNorm = ([string]$stageBackupIdentity.normalizedRealPath).TrimEnd('/').ToLowerInvariant()
+if ($stageBackupNorm -eq $stageTargetNorm -or $stageBackupNorm.StartsWith($stageTargetNorm + "/") -or $stageTargetNorm.StartsWith($stageBackupNorm + "/")) {
+  throw "BACKUP_ROOT_OVERLAP: backup root must not overlap the target"
+}
+$script:StagePaths = Get-FuguInfraPaths -Target $Target -BackupRoot $script:StageBackupCanonical -InstanceId $script:StageInstanceId
+New-Item -ItemType Directory -Force -Path $Target | Out-Null
+$script:StageOpLock = Enter-FuguOpLock -Target $Target -RunId $script:StageRunId
+$script:StageHwmLock = Enter-FuguHwmLock -BackupRoot $script:StageBackupCanonical -InstanceId $script:StageInstanceId -RunId $script:StageRunId
+try { $null = Assert-FuguTargetServerStopped -Target $Target } catch { throw "COLD_STOP_REQUIRED: $($_.Exception.Message)" }
+$null = Assert-FuguOsExclusionEvidence -Target $Target -RunId $script:StageRunId
+Assert-FuguMaintenanceFlagAbsent -Target $Target
+$stageInspect = Inspect-FuguInfraState -Target $Target -BackupRoot $script:StageBackupCanonical
+$stageMaint = Get-FuguMaintenanceLockState -Target $Target
+if ($stageMaint.corrupt) { throw "DIRTY_ABORTED_REFUSED: maintenance lock is corrupt" }
+$stagePreservedRunDir = Join-Path $script:StagePaths.preservedRoot $script:StageRunId
+if (([string]$stageMaint.state).StartsWith("IN_PROGRESS")) {
+  if ([string]$stageMaint.state -eq "IN_PROGRESS_STAGE" -and [string]$stageMaint.runId -eq $script:StageRunId) {
+    $stagePreRead = Read-FuguJsonSafe -Path (Join-Path $stagePreservedRunDir "pre-state.json")
+    if (-not $stagePreRead.parseOk -or [string]$stagePreRead.object.instanceId -cne $script:StageInstanceId -or [string]$stagePreRead.object.runId -cne $script:StageRunId) {
+      throw "CONTINUATION_PRESTATE_MISMATCH: preserved pre-state for this run is missing or mismatched"
+    }
+    $hwmRead0 = Read-FuguJsonSafe -Path $script:StagePaths.hwm
+    if (-not $hwmRead0.parseOk) { throw "STEP2_CONTINUATION_STATE_INVALID: HWM unreadable" }
+    if ([string]$hwmRead0.object.state -eq "RESERVED" -and [string]$hwmRead0.object.reservedRunId -eq $script:StageRunId) {
+      $script:StageReservedEpoch = [long]$hwmRead0.object.reservedEpoch
+    } elseif ([string]$hwmRead0.object.state -eq "COMMITTED" -and [string]$hwmRead0.object.lastCommittedRunId -eq $script:StageRunId) {
+      $script:StageAlreadyCommitted = $true
+      $script:StageReservedEpoch = [long]$hwmRead0.object.committedEpoch
+    } else {
+      throw "STEP2_CONTINUATION_STATE_INVALID: HWM does not bind this run"
+    }
+    $script:StageContinuation = $true
+    Write-Host "INFRA continuation: runId=$($script:StageRunId) reserved=$($script:StageReservedEpoch)"
+  } else {
+    throw "STEP2_NEW_RUN_REFUSED (DIRTY_ABORTED): maintenance is $($stageMaint.state) by run $($stageMaint.runId); a new Step 0 must not start over an unfinished frame"
+  }
+}
+if (-not $script:StageContinuation) {
+  $stageCls = [string]$stageInspect.classification
+  if ($stageCls -eq "FRESH_INIT") {
+    $null = Initialize-FuguInfraState -Target $Target -BackupRoot $script:StageBackupCanonical -RunId $script:StageRunId -ControllerMode $ControllerMode -ControllerId $ControllerId
+  } elseif ($stageCls -eq "LEGACY_ADOPT_CANDIDATE") {
+    if (-not $InitializeInfraState) { throw "LEGACY_ADOPT_REQUIRED: -InitializeInfraState is required to adopt this target" }
+    $null = Initialize-FuguInfraState -Target $Target -BackupRoot $script:StageBackupCanonical -RunId $script:StageRunId -ControllerMode $ControllerMode -ControllerId $ControllerId -InitializeInfraState
+  } elseif ($stageCls -eq "MANAGED") {
+    # Established managed target.
+  } elseif ($stageCls -eq "HWM_RECOVERY") {
+    throw "HWM_RECOVERY_REQUIRED: external HWM is missing; reconstruct via the separate recovery subject before staging"
+  } else {
+    throw "DIRTY_ABORTED_REFUSED: classification is $stageCls"
+  }
+  # Step 0: independent reservation + HWM RESERVED, then preserved pre-state.
+  $stageReserve = Reserve-FuguControlEpoch -Target $Target -BackupRoot $script:StageBackupCanonical -RunId $script:StageRunId
+  $script:StageReservedEpoch = [long]$stageReserve.reservedControlEpoch
+  New-Item -ItemType Directory -Force -Path $stagePreservedRunDir | Out-Null
+  $stageConfigHashes = [ordered]@{}
+  foreach ($relCfg in @("server.properties", "plugins/FuguCore/config.yml", "plugins/DiscordSRV/config.yml")) {
+    $cfgAbs = Join-Path $Target ($relCfg.Replace('/', '\'))
+    if (Test-Path -LiteralPath $cfgAbs -PathType Leaf) {
+      $destCfg = Join-Path $stagePreservedRunDir (Join-Path "files" ($relCfg.Replace('/', '\')))
+      $null = Copy-FuguFileWithInlineMasking -Source $cfgAbs -Dest $destCfg -RelPath $relCfg
+      if ($relCfg -eq "server.properties") {
+        Mask-StagePreservedServerProperties -PreservedPath $destCfg
+      }
+      $stageConfigHashes[$relCfg] = (Get-FuguSha256HexOfFile -Path $destCfg)
+    }
+  }
+  foreach ($relState in @("controller/desired-state.json", ".fugu-infra/generation-state.json")) {
+    $srcState = Join-Path $Target ($relState.Replace('/', '\'))
+    if (Test-Path -LiteralPath $srcState -PathType Leaf) {
+      $destState = Join-Path $stagePreservedRunDir (Join-Path "files" ($relState.Replace('/', '\')))
+      $parentState = Split-Path -Parent $destState
+      New-Item -ItemType Directory -Force -Path $parentState | Out-Null
+      [System.IO.File]::WriteAllBytes($destState, [System.IO.File]::ReadAllBytes($srcState))
+    }
+  }
+  $stageDesiredBefore = Read-FuguJsonSafe -Path $script:StagePaths.desiredState
+  $stageGenBefore = Read-FuguJsonSafe -Path $script:StagePaths.generationState
+  $stagePriorChangeSetSha = $null
+  if (Test-Path -LiteralPath $script:StagePaths.changeSet -PathType Leaf) {
+    Assert-FuguNoReparsePoint -Path $script:StagePaths.changeSet -StopPath $Target
+    $priorBytes = [System.IO.File]::ReadAllBytes($script:StagePaths.changeSet)
+    $stagePriorChangeSetSha = Get-FuguSha256HexOfBytes -Bytes $priorBytes
+    Assert-FuguNoReparsePoint -Path $stagePreservedRunDir -StopPath $script:StageBackupCanonical
+    [System.IO.File]::WriteAllBytes((Join-Path $stagePreservedRunDir "prior-change-set.json"), $priorBytes)
+  }
+  $stageExplicitDep = $null
+  if (-not [string]::IsNullOrWhiteSpace($DeploymentId)) {
+    if ($DeploymentId.Trim() -notmatch '^[0-9a-fA-F]{64}$') { throw "DEPLOYMENT_ID_INVALID: -DeploymentId must be canonical 64 hex" }
+    $stageExplicitDep = $DeploymentId.Trim().ToLowerInvariant()
+  }
+  $stagePreState = [pscustomobject][ordered]@{
+    schemaVersion = 1; runId = $script:StageRunId; instanceId = $script:StageInstanceId; targetClass = [string]$stageIdentity.targetClass
+    preservedAtUtc = (Get-FuguUtcNowText); reservedControlEpoch = [long]$script:StageReservedEpoch; preMaxEpoch = [long]$stageReserve.sourceMaxEpoch
+    sources = [pscustomobject][ordered]@{ dbEpoch = $stageReserve.sources.dbEpoch; jsonEpoch = $stageReserve.sources.jsonEpoch; hwmCommittedEpoch = $stageReserve.sources.hwmCommittedEpoch; hwmReservedEpoch = $stageReserve.sources.hwmReservedEpoch; independentMaxEpoch = $stageReserve.sources.independentMaxEpoch; preservedMaxEpoch = $stageReserve.sources.preservedMaxEpoch; manifestMaxEpoch = $stageReserve.sources.manifestMaxEpoch; ledgerMaxEpoch = $stageReserve.sources.ledgerMaxEpoch }
+    deploymentIdBefore = $(if ($stageDesiredBefore.parseOk) { [string]$stageDesiredBefore.object.deploymentId } else { $null })
+    generationIdBefore = $(if ($stageGenBefore.parseOk -and $stageGenBefore.object.PSObject.Properties['generationId']) { [string]$stageGenBefore.object.generationId } else { $null })
+    maskedConfigSha256 = $stageConfigHashes
+    priorChangeSetSha256 = $stagePriorChangeSetSha
+    plannedDeploymentId = $stageExplicitDep
+  }
+  Write-FuguJsonCreateNew -Path (Join-Path $stagePreservedRunDir "pre-state.json") -Object $stagePreState
+}
+# Step 1: maintenance lock + desired MAINTENANCE at the CURRENT epoch/deployment.
+$null = Set-FuguMaintenanceLockState -Target $Target -State IN_PROGRESS_STAGE -RunId $script:StageRunId
+$script:StageStep1Done = $true
+$stageDesiredNow = Read-FuguJsonSafe -Path $script:StagePaths.desiredState
+if ($stageDesiredNow.exists) {
+  $null = Set-FuguMaintenanceDesiredState -Target $Target -DesiredState MAINTENANCE
+} else {
+  $stageInitDep = $DeploymentId.Trim().ToLowerInvariant()
+  if (-not $stageInitDep) { $stageInitDep = ("0" * 64) }
+  $hwmNow = Read-FuguJsonSafe -Path $script:StagePaths.hwm
+  $stageInitEpoch = [long]0
+  if ($hwmNow.parseOk -and $null -ne $hwmNow.object.committedEpoch) { $stageInitEpoch = [long]$hwmNow.object.committedEpoch }
+  $null = Set-FuguMaintenanceDesiredState -Target $Target -DesiredState MAINTENANCE -InitialDeploymentId $stageInitDep -InitialEpoch $stageInitEpoch
+}
+try { $null = Assert-FuguTargetServerStopped -Target $Target } catch { throw "COLD_STOP_REQUIRED: $($_.Exception.Message)" }
+$null = Assert-FuguOsExclusionEvidence -Target $Target -RunId $script:StageRunId
+# Pre-placement snapshot + evacuation (final change-set diff is taken after Step 2).
+$stageSnapshotPath = Join-Path $stagePreservedRunDir "pre-placement-snapshot.json"
+if ($script:StageContinuation -and (Test-Path -LiteralPath $stageSnapshotPath -PathType Leaf)) {
+  $stageSnapRead = Read-FuguJsonSafe -Path $stageSnapshotPath
+  if (-not $stageSnapRead.parseOk) { throw "SNAPSHOT_CORRUPT: preserved pre-placement snapshot cannot be read" }
+  $script:StageSnapshot = [ordered]@{}
+  foreach ($prop in @($stageSnapRead.object.PSObject.Properties)) {
+    $script:StageSnapshot[[string]$prop.Name] = [string]$prop.Value
+  }
+} else {
+  $script:StageSnapshot = Get-StageTargetSnapshot -TargetPath $Target
+  if (-not (Test-Path -LiteralPath $stageSnapshotPath -PathType Leaf)) {
+    $snapObj = [pscustomobject][ordered]@{}
+    foreach ($k in @($script:StageSnapshot.Keys)) { $snapObj | Add-Member -NotePropertyName ([string]$k) -NotePropertyValue ([string]$script:StageSnapshot[$k]) }
+    Write-FuguJsonCreateNew -Path $stageSnapshotPath -Object $snapObj
+  }
+}
+$stageEvacMarker = Join-Path $stagePreservedRunDir "evacuation-complete"
+if (-not (Test-Path -LiteralPath $stageEvacMarker -PathType Leaf)) {
+  Copy-StageSnapshotToPreserved -TargetPath $Target -PreservedRunDir $stagePreservedRunDir -Snapshot $script:StageSnapshot
+  $stageInitialChangeSet = [pscustomobject][ordered]@{ schemaVersion = 1; instanceId = $script:StageInstanceId; state = "IN_PROGRESS_STAGE"; runId = $script:StageRunId; reservedControlEpoch = [long]$script:StageReservedEpoch; modified = @(); created = @(); removed = @(); preserved = [pscustomobject][ordered]@{ preStateRel = ("state/" + $script:StageInstanceId + "/preserved/" + $script:StageRunId + "/pre-state.json"); snapshotRel = ("state/" + $script:StageInstanceId + "/preserved/" + $script:StageRunId + "/pre-placement-snapshot.json"); quarantineRel = ("state/" + $script:StageInstanceId + "/quarantine/" + $script:StageRunId) } }
+  Write-FuguJsonAtomicReplace -Path $script:StagePaths.changeSet -Object $stageInitialChangeSet
+  Write-FuguTextCreateNew -Path $stageEvacMarker -Text ("runId=" + $script:StageRunId + "`nreservedControlEpoch=" + [string]$script:StageReservedEpoch + "`ncompletedAtUtc=" + (Get-FuguUtcNowText) + "`n")
+}
+if (-not $SkipBackup -and -not $script:StageContinuation) {
   Backup-TargetRuntime $Target | Out-Null
 }
+Write-Host "INFRA Step1 closed: runId=$($script:StageRunId) reserved=$($script:StageReservedEpoch) continuation=$($script:StageContinuation)"
 
 New-Item -ItemType Directory -Force -Path $Plugins | Out-Null
 Copy-Item $PaperSrc (Join-Path $Target "paper.jar") -Force
 Copy-Item $CoreJar.FullName (Join-Path $Plugins "FuguCore.jar") -Force
 Copy-Item $VaultSrc (Join-Path $Plugins "VaultUnlocked-2.20.2.jar") -Force
 Write-Host "Staged VaultUnlocked-2.20.2.jar"
-
-# Controller snapshot required for ACTIVE boot (S1).
-& powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "controller-set-desired.ps1") `
-  -Target $Target -DesiredState ACTIVE
-if ($LASTEXITCODE -ne 0) { throw "controller-set-desired.ps1 failed (exit=$LASTEXITCODE)" }
 
 # Keep production tuning. Only seed a missing config, or overwrite on explicit -ResetCoreConfig.
 $FuguData = Join-Path $Plugins "FuguCore"
@@ -845,12 +1503,7 @@ if ($StageNext) {
     $jar = Get-ChildItem "$BuildRoot\$($entry.Module)\libs\$($entry.Pattern)" -ErrorAction SilentlyContinue |
       Sort-Object LastWriteTime -Descending | Select-Object -First 1
     if ($jar) {
-      if ($entry.Name -eq "FuguCombat.jar") {
-        foreach ($dupCombat in (Get-ChildItem -LiteralPath $Plugins -Filter "FuguCombat-*.jar" -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -ieq ".jar" -and $_.Name -imatch '^FuguCombat-.*\.jar$' })) {
-          Remove-Item -LiteralPath $dupCombat.FullName -Force
-          Write-Host ("Removed duplicate versioned jar: " + $dupCombat.Name)
-        }
-      }
+      Remove-StageDuplicatePluginJars -PluginsPath $Plugins -EntryName $entry.Name -EntryPattern $entry.Pattern
       Copy-Item $jar.FullName (Join-Path $Plugins $entry.Name) -Force
       Write-Host ("Staged " + $entry.Name)
     } else {
@@ -864,10 +1517,12 @@ if ($StageNext) {
     $MapGwDir = Join-Path $Target "map-gateway"
     New-Item -ItemType Directory -Force -Path $MapGwDir | Out-Null
     Copy-Item $MapGwJar.FullName (Join-Path $MapGwDir "FuguMapGateway.jar") -Force
+    $mapGateLines = Get-StageInfraGateBatLines -InfraDirExpr '%~dp0..\.fugu-infra'
     $startMapGw = @"
 @echo off
 setlocal
 cd /d "%~dp0"
+$mapGateLines
 set "JAVA_HOME=$JavaHome"
 set PATH=%JAVA_HOME%\bin;%PATH%
 rem FuguMapGateway (B-242). Secret contents are never printed by this file.
@@ -986,34 +1641,34 @@ java -jar "%~dp0FuguMapGateway.jar" --config "%~dp0map-gateway.properties" --pro
     Copy-Item (Join-Path $Root "fugu-auction\src\main\resources\config.yml") $AuctionCfg
     Write-Host "Seeded FuguAuction/config.yml"
   }
-  & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "build-gacha-resourcepack.ps1")
+  Invoke-StageIsolatedSimplePackBuild -ScriptName "build-gacha-resourcepack.ps1" -SourcePackDirName "fugu-gacha"
   $RpDir = Join-Path $Target "resourcepacks"
   New-Item -ItemType Directory -Force -Path $RpDir | Out-Null
-  $RpZip = Join-Path $Root "distribution\resourcepack\FuguGachaTickets.zip"
+  $RpZip = Join-Path $script:StagePackIsoRoot "distribution\resourcepack\FuguGachaTickets.zip"
   if (Test-Path $RpZip) {
     Copy-Item $RpZip (Join-Path $RpDir "FuguGachaTickets.zip") -Force
     Write-Host "Staged resourcepacks/FuguGachaTickets.zip (FuguGacha auto-hosts on ticket-resource-pack.http-port)"
   } else {
     Write-Host "WARN: FuguGachaTickets.zip missing — run build-gacha-resourcepack.ps1"
   }
-  & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "build-lounge-resourcepack.ps1")
-  $LoungeRpZip = Join-Path $Root "distribution\resourcepack\FuguLounge3D.zip"
+  Invoke-StageIsolatedSimplePackBuild -ScriptName "build-lounge-resourcepack.ps1" -SourcePackDirName "fugu-lounge"
+  $LoungeRpZip = Join-Path $script:StagePackIsoRoot "distribution\resourcepack\FuguLounge3D.zip"
   if (Test-Path $LoungeRpZip) {
     Copy-Item $LoungeRpZip (Join-Path $RpDir "FuguLounge3D.zip") -Force
     Write-Host "Staged resourcepacks/FuguLounge3D.zip (FuguLounge auto-hosts on resource-pack.http-port)"
   } else {
     Write-Host "WARN: FuguLounge3D.zip missing — run build-lounge-resourcepack.ps1"
   }
-  & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "build-cooking-resourcepack.ps1")
-  $CookingRpZip = Join-Path $Root "distribution\resourcepack\FuguCooking3D.zip"
+  Invoke-StageIsolatedSimplePackBuild -ScriptName "build-cooking-resourcepack.ps1" -SourcePackDirName "fugu-cooking"
+  $CookingRpZip = Join-Path $script:StagePackIsoRoot "distribution\resourcepack\FuguCooking3D.zip"
   if (Test-Path $CookingRpZip) {
     Copy-Item $CookingRpZip (Join-Path $RpDir "FuguCooking3D.zip") -Force
     Write-Host "Staged resourcepacks/FuguCooking3D.zip (FuguCooking auto-hosts on resource-pack.http-port)"
   } else {
     Write-Host "WARN: FuguCooking3D.zip missing — run build-cooking-resourcepack.ps1"
   }
-  & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "build-potions-resourcepack.ps1")
-  $PotionsRpZip = Join-Path $Root "distribution\resourcepack\FuguPotions3D.zip"
+  Invoke-StageIsolatedSimplePackBuild -ScriptName "build-potions-resourcepack.ps1" -SourcePackDirName "fugu-potions"
+  $PotionsRpZip = Join-Path $script:StagePackIsoRoot "distribution\resourcepack\FuguPotions3D.zip"
   if (Test-Path $PotionsRpZip) {
     Copy-Item $PotionsRpZip (Join-Path $RpDir "FuguPotions3D.zip") -Force
     Write-Host "Staged resourcepacks/FuguPotions3D.zip (FuguPotions auto-hosts on resource-pack.http-port)"
@@ -1021,14 +1676,27 @@ java -jar "%~dp0FuguMapGateway.jar" --config "%~dp0map-gateway.properties" --pro
     Write-Host "WARN: FuguPotions3D.zip missing — run build-potions-resourcepack.ps1"
   }
 
-  # B-219: unified resource pack staging
-  & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "build-unified-resourcepack.ps1")
-  $UnifiedRpZip = Join-Path $Root "distribution\resourcepack\FuguUnifiedPack.zip"
+  # B-219: unified resource pack staging (isolated -OutDir; repo tree read-only)
+  $stageUnifiedOutDir = Join-Path $script:StagePackIsoRoot "unified"
+  Invoke-StagePackBuild (Join-Path $PSScriptRoot "build-unified-resourcepack.ps1") -ArgumentList @("-OutDir", $stageUnifiedOutDir)
+  $UnifiedRpZip = Join-Path $stageUnifiedOutDir "FuguUnifiedPack.zip"
+  $UnifiedRpManifest = Join-Path $stageUnifiedOutDir "FuguUnifiedPack.manifest.json"
   if (Test-Path $UnifiedRpZip) {
     Copy-Item $UnifiedRpZip (Join-Path $RpDir "FuguUnifiedPack.zip") -Force
     Write-Host "Staged resourcepacks/FuguUnifiedPack.zip (FuguCore unified host)"
+    if (Test-Path -LiteralPath $UnifiedRpManifest -PathType Leaf) {
+      Copy-Item -LiteralPath $UnifiedRpManifest -Destination (Join-Path $RpDir "FuguUnifiedPack.manifest.json") -Force
+      try {
+        $unifiedManifestObj = ([System.IO.File]::ReadAllText($UnifiedRpManifest, [System.Text.Encoding]::UTF8) | ConvertFrom-Json)
+        $unifiedBuildId = $(if ($unifiedManifestObj.PSObject.Properties['buildId']) { [string]$unifiedManifestObj.buildId } else { '' })
+        $unifiedSha = $(if ($unifiedManifestObj.PSObject.Properties['sha256']) { [string]$unifiedManifestObj.sha256 } else { '' })
+        if ($unifiedBuildId -or $unifiedSha) {
+          Write-Host ("Unified pack buildId=" + $unifiedBuildId + " sha256=" + $unifiedSha)
+        }
+      } catch { }
+    }
   } else {
-    Write-Host "WARN: FuguUnifiedPack.zip missing - run build-unified-resourcepack.ps1"
+    throw "FuguUnifiedPack.zip missing after build-unified-resourcepack.ps1 -OutDir - pack build failure aborts stage before commit"
   }
 
   $ProdPackUrlFile = Join-Path $Root "distribution\configs\FuguGacha\prod-public-base-url.txt"
@@ -1119,37 +1787,29 @@ if ($StageS9) {
   $GwDir = Join-Path $Target "media-gateway"
   New-Item -ItemType Directory -Force -Path $GwDir | Out-Null
   New-Item -ItemType Directory -Force -Path (Join-Path $GwDir "packs") | Out-Null
-  $LoungeRpForGw = Join-Path $Root "distribution\resourcepack\FuguLounge3D.zip"
+  $LoungeRpForGw = Join-Path $script:StagePackIsoRoot "distribution\resourcepack\FuguLounge3D.zip"
   if (Test-Path $LoungeRpForGw) {
     Copy-Item $LoungeRpForGw (Join-Path (Join-Path $GwDir "packs") "FuguLounge3D.zip") -Force
     Write-Host "Staged media-gateway/packs/FuguLounge3D.zip"
   }
-  $PotionsRpForGw = Join-Path $Root "distribution\resourcepack\FuguPotions3D.zip"
+  $PotionsRpForGw = Join-Path $script:StagePackIsoRoot "distribution\resourcepack\FuguPotions3D.zip"
   if (Test-Path $PotionsRpForGw) {
     Copy-Item $PotionsRpForGw (Join-Path (Join-Path $GwDir "packs") "FuguPotions3D.zip") -Force
     Write-Host "Staged media-gateway/packs/FuguPotions3D.zip"
   }
-  $UnifiedRpForGw = Join-Path $Root "distribution\resourcepack\FuguUnifiedPack.zip"
+  $UnifiedRpForGw = Join-Path $script:StagePackIsoRoot "unified\FuguUnifiedPack.zip"
   if (Test-Path $UnifiedRpForGw) {
     Copy-Item $UnifiedRpForGw (Join-Path (Join-Path $GwDir "packs") "FuguUnifiedPack.zip") -Force
     Write-Host "Staged media-gateway/packs/FuguUnifiedPack.zip"
   }
+  $UnifiedManifestForGw = Join-Path $script:StagePackIsoRoot "unified\FuguUnifiedPack.manifest.json"
+  if (Test-Path -LiteralPath $UnifiedManifestForGw -PathType Leaf) {
+    Copy-Item -LiteralPath $UnifiedManifestForGw -Destination (Join-Path (Join-Path $GwDir "packs") "FuguUnifiedPack.manifest.json") -Force
+    Write-Host "Staged media-gateway/packs/FuguUnifiedPack.manifest.json"
+  }
   if ($MediaGw) {
     Copy-Item $MediaGw.FullName (Join-Path $GwDir "FuguMediaGateway.jar") -Force
-    $startGw = @"
-@echo off
-setlocal
-cd /d "%~dp0"
-set "JAVA_HOME=$JavaHome"
-set PATH=%JAVA_HOME%\bin;%PATH%
-set "SECRET_FILE=%~dp0media-gateway.secret"
-if not exist "%SECRET_FILE%" (
-  echo media-gateway.secret is missing next to this script. Put one line in that file. Do not commit it.
-  exit /b 1
-)
-rem Webhook URL stays in discord-webhook.url. This bat does not print the secret.
-java -Dsun.net.httpserver.maxReqTime=15 -Dsun.net.httpserver.maxRspTime=30 -jar "%~dp0FuguMediaGateway.jar" --port 8787 --production --secret-file "%SECRET_FILE%" --deployment-id "deploy-s3-paper-26.2-87" --asset-ttl-seconds 3600 --max-total-bytes 268435456 --max-subject-bytes 33554432 --pack-root "%~dp0packs" --jukebox-root "%~dp0..\plugins\FuguJukebox\media" --discord-webhook-file "%~dp0discord-webhook.url"
-"@
+    $startGw = Get-StageGatewayBatText -JavaHomePath $JavaHome -ProductionMode:$ProductionMode -EnableJukeboxSplitListener:$EnableJukeboxSplitListener -JukeboxPort $JukeboxPort
     Set-Content -Path (Join-Path $GwDir "start-gateway.bat") -Value $startGw -Encoding ascii
     $example = Join-Path $GwDir "discord-webhook.url.example"
     if (-not (Test-Path $example)) {
@@ -1189,10 +1849,12 @@ if ($StageS10) {
   New-Item -ItemType Directory -Force -Path $AiDir | Out-Null
   if ($WorkerJar) {
     Copy-Item $WorkerJar.FullName (Join-Path $AiDir "FuguEconomyProposalWorker.jar") -Force
+    $workerGateLines = Get-StageInfraGateBatLines -InfraDirExpr '%~dp0..\.fugu-infra'
     $startW = @"
 @echo off
 setlocal
 cd /d "%~dp0"
+$workerGateLines
 set "JAVA_HOME=$JavaHome"
 set PATH=%JAVA_HOME%\bin;%PATH%
 set "SECRET_FILE=%~dp0proposal-secret.txt"
@@ -1246,10 +1908,12 @@ simulation-distance=8
 
 # Start helper — prefer start.bat on Windows (ExecutionPolicy-safe).
 $startBat = Join-Path $Target "start.bat"
+$startBatGateLines = Get-StageInfraGateBatLines -InfraDirExpr '%~dp0.fugu-infra'
 @"
 @echo off
 setlocal
 cd /d "%~dp0"
+$startBatGateLines
 set "JAVA_HOME=$JavaHome"
 set "JAVA_EXE=%JAVA_HOME%\bin\java.exe"
 if not exist "%JAVA_EXE%" (
@@ -1269,6 +1933,7 @@ pause
 "@ | Set-Content -Path $startBat -Encoding ascii
 
 $startPs1 = Join-Path $Target "start.ps1"
+$startPs1GateLines = Get-StageInfraGatePs1Lines
 @"
 `$ErrorActionPreference = 'Stop'
 `$JavaHome = '$JavaHome'
@@ -1276,6 +1941,7 @@ if (-not (Test-Path (Join-Path `$JavaHome 'bin\java.exe'))) {
   throw "JDK 25 not found at `$JavaHome — keep tools/jdk-25 in the monorepo or set JAVA_HOME"
 }
 Set-Location `$PSScriptRoot
+$startPs1GateLines
 `$patchnotes = '$Root\distribution\patchnotes-site\scripts\start-detached.ps1'
 if (Test-Path -LiteralPath `$patchnotes) {
   Write-Host 'Starting knt5.com (site + tunnel). Stop those windows yourself later.'
@@ -1290,8 +1956,9 @@ Fugu production runtime home (Paper 26.2-87)
 ============================================
 Source monorepo: $Root
 Refresh from monorepo:
-  powershell -File $Root\distribution\scripts\stage-prod-26.2.ps1
-  powershell -File $Root\distribution\scripts\stage-prod-26.2.ps1 -SkipDiscord
+  powershell -File $Root\distribution\scripts\stage-prod-26.2.ps1 -Target <slot-2|slot-3|prod> -BackupRoot <infra-state-root>
+  Add -InitializeInfraState on the first stage of an unbootstrapped target.
+  Production targets also require -AllowProduction; gateway production mode is -ProductionMode.
 
 Contents:
   paper.jar                 Paper 26.2-87 (SHA pinned in monorepo artifacts.lock.json)
@@ -1318,6 +1985,44 @@ if (Test-Path -LiteralPath $PreflightEvidence) {
   Copy-Item -LiteralPath $PreflightEvidence -Destination (Join-Path $Target "fugu-preflight.json") -Force
   Write-Host "Copied preflight evidence -> fugu-preflight.json"
 }
+
+# ---- B-221 W2-C Step 2 verify -> Step 3 controller commit -> Step 4 open ----
+$script:StagePlannedDeploymentId = Resolve-StagePlannedDeploymentId -TargetPath $Target -ExplicitDeploymentId $DeploymentId
+$stageFinalDiff = Get-StageChangeSetDiff -TargetPath $Target -Snapshot $script:StageSnapshot
+$stageFinalChangeSet = [pscustomobject][ordered]@{ schemaVersion = 1; instanceId = $script:StageInstanceId; state = "IN_PROGRESS_STAGE"; runId = $script:StageRunId; reservedControlEpoch = [long]$script:StageReservedEpoch; modified = @($stageFinalDiff.modified); created = @($stageFinalDiff.created); removed = @($stageFinalDiff.removed); preserved = [pscustomobject][ordered]@{ preStateRel = ("state/" + $script:StageInstanceId + "/preserved/" + $script:StageRunId + "/pre-state.json"); snapshotRel = ("state/" + $script:StageInstanceId + "/preserved/" + $script:StageRunId + "/pre-placement-snapshot.json"); quarantineRel = ("state/" + $script:StageInstanceId + "/quarantine/" + $script:StageRunId) } }
+Write-FuguJsonAtomicReplace -Path $script:StagePaths.changeSet -Object $stageFinalChangeSet
+$stageScanRels = New-Object System.Collections.Generic.List[string]
+foreach ($k in @($script:StageSnapshot.Keys)) { $stageScanRels.Add([string]$k) }
+foreach ($k in @($stageFinalDiff.nowSnapshot.Keys)) {
+  if (-not $script:StageSnapshot.Contains($k)) { $stageScanRels.Add([string]$k) }
+}
+Assert-StageDeploymentIdConsistency -TargetPath $Target -PlannedDeploymentId $script:StagePlannedDeploymentId -ScanRels @($stageScanRels.ToArray())
+Assert-StageJukeboxUrlConsistency -TargetPath $Target -JukeboxPort $JukeboxPort -EnableJukeboxSplitListener:$EnableJukeboxSplitListener
+# generationId follows the single frozen definition (all managed jars/packs/
+# launchers + planned deploymentId + FULL effective-config hash + DB descriptors
+# + startup inputs). No change-set narrowing; failures fail closed.
+$stageGenComputed = Get-FuguGenerationId -Target $Target -DeploymentId $script:StagePlannedDeploymentId
+$script:StageGenerationId = ([string]$stageGenComputed.generationId).ToLowerInvariant()
+$stageGenStateObj = [pscustomobject][ordered]@{ schemaVersion = 1; instanceId = $script:StageInstanceId; state = "IN_PROGRESS_STAGE"; runId = $script:StageRunId; deploymentId = $script:StagePlannedDeploymentId; generationId = $script:StageGenerationId; controlEpoch = [long]$script:StageReservedEpoch; updatedAtUtc = (Get-FuguUtcNowText) }
+Write-FuguJsonAtomicReplace -Path $script:StagePaths.generationState -Object $stageGenStateObj
+try { $null = Assert-FuguTargetServerStopped -Target $Target } catch { throw "COLD_STOP_REQUIRED: $($_.Exception.Message)" }
+$null = Assert-FuguOsExclusionEvidence -Target $Target -RunId $script:StageRunId
+if (-not $script:StageAlreadyCommitted) {
+  Invoke-StageControllerStep3 -TargetPath $Target -BackupCanonical $script:StageBackupCanonical -RunIdText $script:StageRunId -ReservedEpoch ([long]$script:StageReservedEpoch) -PlannedDeploymentId $script:StagePlannedDeploymentId -GenId $script:StageGenerationId
+} else {
+  $stageDesiredDone = Read-FuguJsonSafe -Path $script:StagePaths.desiredState
+  if (-not $stageDesiredDone.parseOk -or ([string]$stageDesiredDone.object.deploymentId).ToLowerInvariant() -cne $script:StagePlannedDeploymentId -or [long]$stageDesiredDone.object.controlEpoch -ne [long]$script:StageReservedEpoch) {
+    throw "STEP3_ALREADY_COMMITTED_MISMATCH: desired-state does not bind the committed epoch"
+  }
+}
+try { $null = Assert-FuguTargetServerStopped -Target $Target } catch { throw "COLD_STOP_REQUIRED: $($_.Exception.Message)" }
+$null = Assert-FuguOsExclusionEvidence -Target $Target -RunId $script:StageRunId
+# Step 4 opens through the same predicate (Test-FuguGenerationReadyToOpen inside
+# Complete-FuguGenerationCommit), with an independent recompute of the frozen
+# generationId definition cross-checked against the Step 2 value.
+$null = Complete-FuguGenerationCommit -Target $Target -BackupRoot $script:StageBackupCanonical -RunId $script:StageRunId -ReservedEpoch ([long]$script:StageReservedEpoch) -DeploymentId $script:StagePlannedDeploymentId -GenerationId $script:StageGenerationId -RecomputeGenerationId
+$script:StageCommitted = $true
+Write-Host "INFRA Step4 opened: runId=$($script:StageRunId) controlEpoch=$($script:StageReservedEpoch) deploymentId=$($script:StagePlannedDeploymentId) generationId=$($script:StageGenerationId)"
 
 # Manifest for this stage
 $manifest = Join-Path $Target "fugu-stage.json"
@@ -1355,6 +2060,11 @@ foreach ($extra in @("client-mods\FuguCompanion.jar", "media-gateway\FuguMediaGa
 
 @{
   stagedAt = (Get-Date).ToString("o")
+  runId = $script:StageRunId
+  deploymentId = $(if ($script:StagePlannedDeploymentId) { $script:StagePlannedDeploymentId } else { $null })
+  generationId = $(if ($script:StageGenerationId) { $script:StageGenerationId } else { $null })
+  controlEpoch = $(if ($null -ne $script:StageReservedEpoch) { [long]$script:StageReservedEpoch } else { $null })
+  infraBackupRoot = $(if ($script:StageBackupCanonical) { $script:StageBackupCanonical } else { $null })
   monorepo = $Root
   target = $Target
   paper = @{ version = "26.2-87"; sha256 = $paperHash }
@@ -1367,6 +2077,20 @@ Write-Host "Staged production runtime -> $Target"
 Get-ChildItem $Target | Format-Table Name,Length
 Get-ChildItem $Plugins | Format-Table Name,Length
 } finally {
+  if ($script:StagePackIsoRoot -and (Test-Path -LiteralPath $script:StagePackIsoRoot)) {
+    Remove-Item -LiteralPath $script:StagePackIsoRoot -Recurse -Force -ErrorAction SilentlyContinue
+  }
+  if ($script:StageHwmLock) {
+    try { Release-FuguHwmLock -Lock $script:StageHwmLock } catch { }
+    $script:StageHwmLock = $null
+  }
+  if ($script:StageOpLock) {
+    try { Release-FuguOpLock -Lock $script:StageOpLock } catch { }
+    $script:StageOpLock = $null
+  }
+  if ($script:StageStep1Done -and -not $script:StageCommitted) {
+    Write-Host "STAGE_ABORTED: maintenance remains closed (IN_PROGRESS_STAGE runId=$($script:StageRunId)); resume with the same -RunId -BackupRoot or the separate recovery subject"
+  }
   if ($script:PreflightEvidenceDir -and (Test-Path -LiteralPath $script:PreflightEvidenceDir)) {
     Remove-Item -LiteralPath $script:PreflightEvidenceDir -Recurse -Force -ErrorAction SilentlyContinue
   }
