@@ -184,16 +184,11 @@ class LifeCompanionUiServiceTest {
     }
 
     @Test
-    void fixtureDisabledNeverFabricatesPages() throws Exception {
+    void fixtureDisabledSeedsProductionCatalogOnOpenUi() throws Exception {
         try (LifeCompanionUiService noFixture = new LifeCompanionUiService(
                 tempDir.resolve("nofixture.db"), new LifeClock(T0), false)) {
             noFixture.onPlayerSession(PLAYER, WORLD);
-            // openUi with fixture off and no quest set: unavailable, zero writes.
-            LifeCompanionUiService.OpenUiResult opened = noFixture.openUi(PLAYER);
-            assertFalse(opened.success());
-            assertEquals("UI_STATE_NOT_AVAILABLE", opened.reasonCode());
-            assertEquals(0L, opened.stateVersion());
-            assertTrue(opened.frames().isEmpty());
+            // Read-only paths before bootstrap still fabricate nothing.
             UiStateUnavailableException thrown = assertThrows(UiStateUnavailableException.class,
                     () -> noFixture.encodeStatePages(PLAYER));
             assertEquals("UI_STATE_NOT_AVAILABLE", thrown.reasonCode());
@@ -207,12 +202,39 @@ class LifeCompanionUiServiceTest {
             assertEquals(0L, queryLongIn(noFixture,
                     "SELECT COUNT(*) FROM life_profiles WHERE player_uuid='" + PLAYER + "'"));
             assertEquals(0L, queryLongIn(noFixture,
-                    "SELECT COUNT(*) FROM life_job_progress WHERE player_uuid='" + PLAYER + "'"));
-            assertEquals(0L, queryLongIn(noFixture,
                     "SELECT COUNT(*) FROM life_request_journal WHERE player_uuid='"
                             + PLAYER + "'"));
             assertEquals(0L, queryLongIn(noFixture,
                     "SELECT COUNT(*) FROM life_clock_state"));
+
+            // B-245b: fixture off still seeds production catalog v1 on openUi.
+            LifeCompanionUiService.OpenUiResult opened = noFixture.openUi(PLAYER);
+            assertTrue(opened.success(), opened.reasonCode());
+            assertEquals(1L, opened.stateVersion());
+            assertEquals(1, opened.frames().size());
+            assertEquals(1, noFixture.encodeStatePages(PLAYER).size());
+            assertEquals(1L, queryLongIn(noFixture,
+                    "SELECT COUNT(*) FROM life_daily_quest_sets WHERE player_uuid='"
+                            + PLAYER + "' AND quest_def_version=1 AND tax_policy_version='v1'"));
+            assertEquals(3L, queryLongIn(noFixture,
+                    "SELECT COUNT(*) FROM life_daily_quests WHERE player_uuid='" + PLAYER + "'"));
+            assertEquals(1L, queryLongIn(noFixture,
+                    "SELECT COUNT(*) FROM life_profiles WHERE player_uuid='" + PLAYER + "'"));
+            assertEquals(7L, queryLongIn(noFixture,
+                    "SELECT COUNT(*) FROM life_job_progress WHERE player_uuid='" + PLAYER + "'"));
+            assertEquals(1L, queryLongIn(noFixture,
+                    "SELECT COUNT(*) FROM life_request_journal WHERE player_uuid='"
+                            + PLAYER + "' AND request_id='qgen:" + DAY + "'"));
+            assertEquals(1L, queryLongIn(noFixture,
+                    "SELECT COUNT(*) FROM life_clock_state WHERE singleton_id=1"));
+
+            // Second openUi is a no-op seed-wise (no extra qgen / version bump).
+            LifeCompanionUiService.OpenUiResult again = noFixture.openUi(PLAYER);
+            assertTrue(again.success());
+            assertEquals(1L, again.stateVersion());
+            assertEquals(1L, queryLongIn(noFixture,
+                    "SELECT COUNT(*) FROM life_request_journal WHERE player_uuid='"
+                            + PLAYER + "' AND request_id='qgen:" + DAY + "'"));
         }
     }
 

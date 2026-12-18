@@ -1,9 +1,12 @@
 package dev.fugu.enchant;
 
+import dev.fugu.api.skill.BulkMiningGuard;
+import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicLong;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -61,6 +64,7 @@ public final class MovementEnchantListener implements Listener {
     private final NamespacedKey keyBurn;
     private final NamespacedKey keyBlastKb;
     private final Map<UUID, Boolean> lastInWater = new ConcurrentHashMap<>();
+    private final AtomicLong bulkGeneration = new AtomicLong(0L);
     private BukkitTask tickTask;
 
     public MovementEnchantListener(EnchantBridgeConfig config, JavaPlugin plugin) {
@@ -112,7 +116,10 @@ public final class MovementEnchantListener implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         clearAll(event.getPlayer());
-        MiningReentryGuard.clear(event.getPlayer().getUniqueId());
+        BulkMiningGuard guard = BulkMiningGuard.shared();
+        guard.currentLease(event.getPlayer().getUniqueId())
+                .filter(lease -> lease.operationId().startsWith("enchant_"))
+                .ifPresent(guard::release);
     }
 
     @EventHandler
@@ -212,7 +219,7 @@ public final class MovementEnchantListener implements Listener {
             return;
         }
         Player player = event.getPlayer();
-        if (MiningReentryGuard.isActive(player.getUniqueId())) {
+        if (BulkMiningGuard.shared().currentLease(player.getUniqueId()).isPresent()) {
             return;
         }
         if (player.getGameMode() == GameMode.SPECTATOR) {
@@ -242,19 +249,31 @@ public final class MovementEnchantListener implements Listener {
         if (dig == BlockFace.SELF) {
             return;
         }
-        if (!MiningReentryGuard.tryEnter(player.getUniqueId())) {
+        BulkMiningGuard guard = BulkMiningGuard.shared();
+        BulkMiningGuard.AcquireResult acquired =
+                guard.tryAcquire(
+                        player.getUniqueId(),
+                        "enchant_aqua_tunnel:" + UUID.randomUUID(),
+                        bulkGeneration.getAndIncrement(),
+                        depth,
+                        Duration.ofSeconds(5));
+        if (acquired.status() != BulkMiningGuard.AcquireStatus.ACQUIRED) {
             return;
         }
+        BulkMiningGuard.Lease lease = acquired.lease();
         try {
             for (int i = 1; i <= depth; i++) {
                 Block next = origin.getRelative(dig, i);
                 if (!canAquaTunnelBreak(player, next)) {
                     break;
                 }
+                if (!guard.tryConsume(lease, 1)) {
+                    break;
+                }
                 player.breakBlock(next);
             }
         } finally {
-            MiningReentryGuard.exit(player.getUniqueId());
+            guard.release(lease);
         }
     }
 
