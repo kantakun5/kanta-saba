@@ -85,58 +85,43 @@ public final class BlockGenDtos {
     }
 
     /**
-     * POST /v1/blockgen/edit-region. basePngBase64 is Worker-internal only (never on MC wire).
+     * POST /v1/blockgen/edit. baseModelJson is Worker-internal only (never on MC wire);
+     * its SHA-256 (UTF-8) must match {@code baseModelSha256} (checked by the Worker).
      *
      * @param playerKey opaque slot key ({@code [a-z0-9_-]{8,64}}) used only for the Worker's
      *                  in-flight-per-player limit; never forwarded to the AI downstream
      */
-    public record EditRegionRequest(
+    public record EditRequest(
             String requestId,
             String draftId,
             String playerKey,
             long draftRev,
-            String baseSha256,
-            String basePngBase64,
-            BlockFace6 face,
-            int x0,
-            int y0,
-            int x1,
-            int y1,
-            BlockResolution resolution,
+            String baseModelSha256,
+            String baseModelJson,
             String prompt,
+            BlockResolution resolution,
             long deadlineEpochMs) {
-        public EditRegionRequest {
+        public EditRequest {
             requireId(requestId, "requestId");
             requireId(draftId, "draftId");
             requirePlayerKey(playerKey);
             if (draftRev < 0) {
                 throw new IllegalArgumentException("draftRev must be >= 0");
             }
-            if (!CustomBlockContract.isValidSha256(baseSha256)) {
-                throw new IllegalArgumentException("baseSha256 must be 64 lowercase hex chars");
+            if (!CustomBlockContract.isValidSha256(baseModelSha256)) {
+                throw new IllegalArgumentException("baseModelSha256 must be 64 lowercase hex chars");
             }
-            if (basePngBase64 == null || basePngBase64.isBlank() || basePngBase64.length() > MAX_BASE_PNG_BASE64_CHARS) {
-                throw new IllegalArgumentException("basePngBase64 length out of bounds");
+            if (baseModelJson == null || baseModelJson.isBlank()) {
+                throw new IllegalArgumentException("baseModelJson must be non-blank");
             }
-            for (int i = 0; i < basePngBase64.length(); i++) {
-                char c = basePngBase64.charAt(i);
-                boolean ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')
-                        || c == '+' || c == '/' || c == '=';
-                if (!ok) {
-                    throw new IllegalArgumentException("basePngBase64 contains a non-Base64 character");
-                }
+            if (baseModelJson.length() > CustomBlockContract.MAX_MODEL_JSON_CHARS) {
+                throw new IllegalArgumentException("baseModelJson length out of bounds");
             }
-            Objects.requireNonNull(face, "face");
-            Objects.requireNonNull(resolution, "resolution");
-            new FaceRect(face, x0, y0, x1, y1).validateFor(resolution);
             requirePrompt(prompt);
+            Objects.requireNonNull(resolution, "resolution");
             if (deadlineEpochMs <= 0) {
                 throw new IllegalArgumentException("deadlineEpochMs must be > 0");
             }
-        }
-
-        public FaceRect rect() {
-            return new FaceRect(face, x0, y0, x1, y1);
         }
     }
 
@@ -197,9 +182,9 @@ public final class BlockGenDtos {
     public record BlockGenResult(
             String requestId,
             BlockGenStatus status,
-            String textureSha256,
+            String previewSha256,
             BlockResolution resolution,
-            BlockTextureAst textureAst,
+            CustomModelAst modelAst,
             String pngBase64,
             CustomBlockErrorCode errorCode,
             String errorMessage) {
@@ -207,18 +192,21 @@ public final class BlockGenDtos {
             requireId(requestId, "requestId");
             Objects.requireNonNull(status, "status");
             if (status == BlockGenStatus.SUCCEEDED) {
-                if (!CustomBlockContract.isValidSha256(textureSha256)) {
-                    throw new IllegalArgumentException("SUCCEEDED requires a valid textureSha256");
+                if (!CustomBlockContract.isValidSha256(previewSha256)) {
+                    throw new IllegalArgumentException("SUCCEEDED requires a valid previewSha256");
                 }
                 if (resolution == null) {
                     throw new IllegalArgumentException("SUCCEEDED requires a resolution");
+                }
+                if (modelAst == null) {
+                    throw new IllegalArgumentException("SUCCEEDED requires a modelAst");
                 }
                 if (errorCode != null) {
                     throw new IllegalArgumentException("SUCCEEDED must not carry an errorCode");
                 }
             }
-            if (textureSha256 != null && !CustomBlockContract.isValidSha256(textureSha256)) {
-                throw new IllegalArgumentException("textureSha256 must be 64 lowercase hex chars");
+            if (previewSha256 != null && !CustomBlockContract.isValidSha256(previewSha256)) {
+                throw new IllegalArgumentException("previewSha256 must be 64 lowercase hex chars");
             }
             if (pngBase64 != null && pngBase64.length() > MAX_BASE_PNG_BASE64_CHARS) {
                 throw new IllegalArgumentException("pngBase64 exceeds the PNG size budget");
@@ -229,10 +217,10 @@ public final class BlockGenDtos {
         }
 
         public static BlockGenResult succeeded(
-                String requestId, String textureSha256, BlockResolution resolution,
-                BlockTextureAst textureAst, String pngBase64) {
-            return new BlockGenResult(requestId, BlockGenStatus.SUCCEEDED, textureSha256, resolution,
-                    textureAst, pngBase64, null, null);
+                String requestId, String previewSha256, BlockResolution resolution,
+                CustomModelAst modelAst, String pngBase64) {
+            return new BlockGenResult(requestId, BlockGenStatus.SUCCEEDED, previewSha256, resolution,
+                    modelAst, pngBase64, null, null);
         }
 
         public static BlockGenResult failed(

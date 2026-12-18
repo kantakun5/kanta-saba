@@ -74,8 +74,19 @@ public final class CustomBlockContract {
     // Companion client
     public static final long CLIENT_GPU_CACHE_MAX_BYTES = 64L * 1024 * 1024;
 
-    // ----- Texture / prompt bounds shared by AST and wire validation -----
-    public static final int MAX_TEXTURE_OPS_PER_FACE = 64;
+    // ----- Model / texture / prompt bounds shared by AST and wire validation -----
+    public static final int MODEL_UNITS_PER_CELL = 16;
+    public static final int MIN_MODEL_FOOTPRINT_CELLS = 1;
+    public static final int MAX_MODEL_FOOTPRINT_CELLS = 16;
+    public static final int MAX_MODEL_HEIGHT_CELLS = 8;
+    public static final int MIN_MODEL_VERTICES = 3;
+    public static final int MAX_MODEL_VERTICES = 1024;
+    public static final int MIN_MODEL_POLYGONS = 1;
+    public static final int MAX_MODEL_POLYGONS = 2048;
+    public static final int MIN_MODEL_MATERIALS = 1;
+    public static final int MAX_MODEL_MATERIALS = 16;
+    public static final int MAX_MODEL_TEXTURE_OPS_PER_MATERIAL = 32;
+    public static final int MAX_MODEL_JSON_CHARS = 200_000;
     public static final int MAX_PROMPT_CHARS = 240;
     public static final int MAX_DISPLAY_NAME_CHARS = 64;
 

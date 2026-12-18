@@ -213,10 +213,10 @@ class Fix3PluginPortsTest {
         AtomicReference<String> preAtPut = new AtomicReference<>("NOT-CAPTURED");
         RecordingTransport workerTransport = new RecordingTransport();
         workerTransport.responder = req -> new HttpTransportPort.Response(200,
-                "{\"requestId\":\"" + requestId + "\",\"status\":\"SUCCEEDED\",\"textureSha256\":\"" + sha
+                "{\"requestId\":\"" + requestId + "\",\"status\":\"SUCCEEDED\",\"previewSha256\":\"" + sha
                         + "\",\"resolution\":\"R16\",\"pngBase64\":\""
                         + Base64.getEncoder().encodeToString(png)
-                        + "\",\"textureAst\":{\"faces\":[]}}");
+                        + "\",\"modelAst\":{\"footprint\":{\"widthCells\":1,\"depthCells\":1}}}");
         RecordingTransport gatewayTransport = new RecordingTransport();
         gatewayTransport.responder = req -> {
             try {
@@ -372,10 +372,10 @@ class Fix3PluginPortsTest {
             AtomicReference<String> preAtPut = new AtomicReference<>(null);
             RecordingTransport workerTransport = new RecordingTransport();
             workerTransport.responder = req -> new HttpTransportPort.Response(200,
-                    "{\"requestId\":\"req-1\",\"status\":\"SUCCEEDED\",\"textureSha256\":\"" + sha
+                    "{\"requestId\":\"req-1\",\"status\":\"SUCCEEDED\",\"previewSha256\":\"" + sha
                             + "\",\"resolution\":\"R16\",\"pngBase64\":\""
                             + Base64.getEncoder().encodeToString(png)
-                            + "\",\"textureAst\":{\"faces\":[]}}");
+                            + "\",\"modelAst\":{\"footprint\":{\"widthCells\":1,\"depthCells\":1}}}");
             RecordingTransport gatewayTransport = new RecordingTransport();
             gatewayTransport.responder = req -> {
                 putThread.set(Thread.currentThread().getName());
@@ -467,14 +467,15 @@ class Fix3PluginPortsTest {
     }
 
     @Test
-    void emptyTextureAstIsTreatedAsMissing() {
-        // A "{}" textureAst must never be canonical-encoded and persisted as
+    void emptyModelAstIsTreatedAsMissing() {
+        // A "{}" modelAst must never be canonical-encoded and persisted as
         // current_texture_ast_json: null routes the caller to failSubmitted.
-        assertNull(WorkerGenerationDispatchPort.extractTextureAstJson(
-                "{\"textureAst\":{}}"));
-        assertNull(WorkerGenerationDispatchPort.extractTextureAstJson("{\"other\":1}"));
-        assertEquals("{\"faces\":[]}", WorkerGenerationDispatchPort.extractTextureAstJson(
-                "{\"textureAst\":{\"faces\":[]}}"),
+        assertNull(WorkerGenerationDispatchPort.extractModelAstJson(
+                "{\"modelAst\":{}}"));
+        assertNull(WorkerGenerationDispatchPort.extractModelAstJson("{\"other\":1}"));
+        assertEquals("{\"footprint\":{\"depthCells\":1,\"widthCells\":1}}",
+                WorkerGenerationDispatchPort.extractModelAstJson(
+                "{\"modelAst\":{\"footprint\":{\"widthCells\":1,\"depthCells\":1}}}"),
                 "a non-empty AST still encodes normally");
     }
 }

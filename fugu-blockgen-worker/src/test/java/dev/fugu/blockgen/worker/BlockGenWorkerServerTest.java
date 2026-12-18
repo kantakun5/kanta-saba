@@ -7,12 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.sun.net.httpserver.HttpServer;
-import dev.fugu.contracts.blocks.BlockFace6;
-import dev.fugu.contracts.blocks.BlockGenDtos;
 import dev.fugu.contracts.blocks.BlockResolution;
 import dev.fugu.contracts.blocks.BlockScriptAst;
-import dev.fugu.contracts.blocks.BlockTextureAst;
-import dev.fugu.contracts.blocks.FaceRect;
+import dev.fugu.contracts.blocks.CustomModelAst;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;
@@ -75,13 +72,8 @@ class BlockGenWorkerServerTest {
 
         int port() { return server.getAddress().getPort(); }
 
-        static BlockTextureAst mockAst(BlockResolution res) {
-            List<BlockTextureAst.FaceOps> faces = new ArrayList<>();
-            for (BlockFace6 face : BlockFace6.stripOrder()) {
-                int c = 0x202020 + face.index() * 0x101010;
-                faces.add(new BlockTextureAst.FaceOps(face, List.of(BlockTextureAst.TextureOp.fill(c))));
-            }
-            return BlockTextureAst.of(res, faces);
+        static CustomModelAst mockAst(BlockResolution res) {
+            return AstTestFixtures.simpleAst(res, 0x202020);
         }
 
         private void handle(com.sun.net.httpserver.HttpExchange ex) {
@@ -103,7 +95,7 @@ class BlockGenWorkerServerTest {
                         Thread.currentThread().interrupt();
                     }
                 }
-                String content = StrictJson.stringify(BlockGenWorkerServer.astJson(mockAst(resolution)));
+                String content = ModelAstParser.toJson(mockAst(resolution));
                 Map<String, Object> message = new LinkedHashMap<>(Map.of("role", "assistant", "content", content));
                 Map<String, Object> choice = new LinkedHashMap<>(Map.of("message", message));
                 Map<String, Object> outer = new LinkedHashMap<>(Map.of("choices", List.of(choice)));
@@ -211,10 +203,13 @@ class BlockGenWorkerServerTest {
         Map<String, Object> parsed = StrictJson.parseObject(resp.body());
         String pngB64 = StrictJson.asString(parsed.get("pngBase64"), "pngBase64");
         byte[] png = Base64.getDecoder().decode(pngB64);
-        assertEquals(parsed.get("textureSha256"), hex(png));
+        assertEquals(parsed.get("previewSha256"), hex(png));
+        assertFalse(resp.body().contains("\"textureSha256\""), "old key must be gone");
+        assertFalse(resp.body().contains("\"textureAst\""), "old key must be gone");
+        assertTrue(resp.body().contains("\"modelAst\""), resp.body());
         var decoded = DeterministicPngCodec.decode(png);
-        assertEquals(96, decoded.width());
-        assertEquals(16, decoded.height());
+        assertEquals(384, decoded.width());
+        assertEquals(384, decoded.height());
 
         String aiBody = mockAi.bodies.peek();
         assertTrue(aiBody != null && aiBody.contains(promptMarker), "prompt is the only forwarded user content");
@@ -231,7 +226,7 @@ class BlockGenWorkerServerTest {
         var resp = send("/v1/blockgen/generate",
                 generateJson("srv-res-mismatch", "playerkey123456", "stone", BlockResolution.R16), SECRET);
         assertEquals(422, resp.statusCode(), resp.body());
-        assertTrue(resp.body().contains("TEXTURE_AST_INVALID"), resp.body());
+        assertTrue(resp.body().contains("MODEL_AST_INVALID"), resp.body());
     }
 
     private String rawHttp(String request) throws Exception {
@@ -300,64 +295,58 @@ class BlockGenWorkerServerTest {
         assertFalse(wrong.body().contains(SECRET));
     }
 
-    @Test
-    void editRegionSuccessZeroBitOutsideMask() throws Exception {
-        BlockResolution res = BlockResolution.R16;
-        int[] basePixels = AstTestFixtures.patternedStrip(res);
-        byte[] basePng = DeterministicPngCodec.encode(basePixels, res.stripWidth(), res.stripHeight());
-        String sha = hex(basePng);
+    private static String editJson(String id, String sha, String baseModelJson, BlockResolution res) {
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("requestId", "srv-edit-1");
+        m.put("requestId", id);
         m.put("draftId", "draft-1");
         m.put("playerKey", "playerkey123456");
         m.put("draftRev", 0L);
-        m.put("baseSha256", sha);
-        m.put("basePngBase64", Base64.getEncoder().encodeToString(basePng));
-        m.put("face", "NORTH");
-        m.put("x0", 2L); m.put("y0", 3L); m.put("x1", 4L); m.put("y1", 5L);
-        m.put("resolution", "R16");
-        m.put("prompt", "make region blue");
+        m.put("baseModelSha256", sha);
+        m.put("baseModelJson", baseModelJson);
+        m.put("resolution", res.name());
+        m.put("prompt", "make it blueish");
         m.put("deadlineEpochMs", System.currentTimeMillis() + 60_000);
-        var resp = send("/v1/blockgen/edit-region", StrictJson.stringify(m), SECRET);
-        assertEquals(200, resp.statusCode(), resp.body());
-        Map<String, Object> parsed = StrictJson.parseObject(resp.body());
-        byte[] png = Base64.getDecoder().decode(StrictJson.asString(parsed.get("pngBase64"), "pngBase64"));
-        int[] out = DeterministicPngCodec.decode(png).argb();
-        int[] mockFace = BlockTextureRasterizer.extractFace(
-                BlockTextureRasterizer.rasterize(MockAiServer.mockAst(res)), res, BlockFace6.NORTH);
-        int w = res.stripWidth();
-        for (int y = 0; y < 16; y++) {
-            for (int x = 0; x < w; x++) {
-                int local = x - BlockFace6.NORTH.index() * 16;
-                boolean inside = local >= 2 && local <= 4 && y >= 3 && y <= 5;
-                assertEquals(inside ? mockFace[y * 16 + local] : basePixels[y * w + x], out[y * w + x],
-                        "at " + x + "," + y);
-            }
-        }
-        // Transparent-RGB pixel of the base pattern (index 0, UP face) survives bit-exactly.
-        assertEquals(0x00123456, out[0]);
+        return StrictJson.stringify(m);
     }
 
     @Test
-    void editRegionShaMismatchRejected() throws Exception {
+    void editSuccessReturnsModelAstAndPreview() throws Exception {
         BlockResolution res = BlockResolution.R16;
-        byte[] basePng = DeterministicPngCodec.encode(
-                AstTestFixtures.patternedStrip(res), res.stripWidth(), res.stripHeight());
-        Map<String, Object> m = new LinkedHashMap<>();
-        m.put("requestId", "srv-edit-bad");
-        m.put("draftId", "draft-1");
-        m.put("playerKey", "playerkey123456");
-        m.put("draftRev", 0L);
-        m.put("baseSha256", "0".repeat(64));
-        m.put("basePngBase64", Base64.getEncoder().encodeToString(basePng));
-        m.put("face", "UP");
-        m.put("x0", 0L); m.put("y0", 0L); m.put("x1", 1L); m.put("y1", 1L);
-        m.put("resolution", "R16");
-        m.put("prompt", "edit");
-        m.put("deadlineEpochMs", System.currentTimeMillis() + 60_000);
-        var resp = send("/v1/blockgen/edit-region", StrictJson.stringify(m), SECRET);
+        String baseJson = ModelAstParser.toJson(AstTestFixtures.deskAst(res));
+        String sha = Sha256.hex(baseJson);
+        var resp = send("/v1/blockgen/edit", editJson("srv-edit-1", sha, baseJson, res), SECRET);
+        assertEquals(200, resp.statusCode(), resp.body());
+        assertTrue(resp.body().contains("\"status\":\"SUCCEEDED\""));
+        assertTrue(resp.body().contains("\"modelAst\""), resp.body());
+        Map<String, Object> parsed = StrictJson.parseObject(resp.body());
+        byte[] png = Base64.getDecoder().decode(StrictJson.asString(parsed.get("pngBase64"), "pngBase64"));
+        assertEquals(parsed.get("previewSha256"), hex(png));
+        var decoded = DeterministicPngCodec.decode(png);
+        assertEquals(384, decoded.width());
+        assertEquals(384, decoded.height());
+        // The edit prompt was forwarded with the base model; no secret/playerKey leaks.
+        String aiBody = mockAi.bodies.peek();
+        assertTrue(aiBody != null && aiBody.contains("make it blueish"), "edit prompt forwarded");
+        assertFalse(aiBody.contains(SECRET), "secret must never reach AI downstream");
+        assertFalse(aiBody.contains("playerkey123456"), "playerKey must never reach AI downstream");
+    }
+
+    @Test
+    void legacyEditPathReturns404() throws Exception {
+        String baseJson = ModelAstParser.toJson(AstTestFixtures.deskAst(BlockResolution.R16));
+        var resp = send("/v1/blockgen/edit-region",
+                editJson("srv-edit-region-1", Sha256.hex(baseJson), baseJson, BlockResolution.R16), SECRET);
+        assertEquals(404, resp.statusCode(), resp.body());
+    }
+
+    @Test
+    void editShaMismatchRejected422BeforeAiCall() throws Exception {
+        String baseJson = ModelAstParser.toJson(AstTestFixtures.deskAst(BlockResolution.R16));
+        var resp = send("/v1/blockgen/edit",
+                editJson("srv-edit-bad", "0".repeat(64), baseJson, BlockResolution.R16), SECRET);
         assertEquals(422, resp.statusCode(), resp.body());
-        assertTrue(resp.body().contains("PNG_HASH_MISMATCH"), resp.body());
+        assertTrue(resp.body().contains("MODEL_HASH_MISMATCH"), resp.body());
+        assertTrue(mockAi.bodies.isEmpty(), "AI must not be called when the base hash mismatches");
     }
 
     @Test

@@ -1,10 +1,8 @@
 package dev.fugu.blockgen.worker;
 
-import dev.fugu.contracts.blocks.BlockFace6;
 import dev.fugu.contracts.blocks.BlockGenDtos;
-import dev.fugu.contracts.blocks.BlockResolution;
-import dev.fugu.contracts.blocks.BlockTextureAst;
 import dev.fugu.contracts.blocks.CustomBlockErrorCode;
+import dev.fugu.contracts.blocks.CustomModelAst;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
@@ -17,26 +15,18 @@ import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * Loopback-only AI bridge client ({@code <fixedBase>/chat/completions}).
  * Redirects are never followed (3xx fails closed), the destination URI is fixed at
  * construction, and neither the shared secret, player key, auth headers nor any
- * file path is ever sent downstream. Only the block-shaping prompt is forwarded.
+ * file path is ever sent downstream. Only the model-shaping prompt is forwarded.
  */
 public final class AgLocalChatClient implements BlockAstGenerator {
     public static final int MAX_AI_RESPONSE_BYTES = 256 * 1024;
-
-    private static final Set<String> AST_KEYS = Set.of("astVersion", "resolution", "faces");
-    private static final Set<String> FACE_KEYS = Set.of("face", "ops");
-    private static final Set<String> OP_KEYS = Set.of(
-            "kind", "x0", "y0", "x1", "y1", "colorRgb", "color2Rgb", "seed", "cellSize",
-            "thickness", "sourceFace", "flipX", "flipY", "rotate90");
 
     private final URI chatCompletionsUrl;
     private final String model;
@@ -74,47 +64,97 @@ public final class AgLocalChatClient implements BlockAstGenerator {
     public String model() { return model; }
 
     @Override
-    public BlockTextureAst generate(BlockGenDtos.GenerateRequest request) {
+    public CustomModelAst generate(BlockGenDtos.GenerateRequest request) {
         String user = """
-                Create a Minecraft block texture as BlockTextureAst JSON only.
-                Schema: {"astVersion":1,"resolution":"%s","faces":[{"face":"UP","ops":[{...}]},...]}
-                Faces in order UP,DOWN,NORTH,SOUTH,EAST,WEST. Ops kinds: FILL,RECT,LINE,CHECKER,NOISE,BORDER,GRADIENT,PIXEL,COPY_FACE.
-                Colours are integers 0x000000..0xFFFFFF (decimal). NOISE requires seed. COPY_FACE requires sourceFace and must not cycle.
-                Resolution edge: %d. Physical hints: renderLayer=%s lightLevel=%d redstoneConductive=%s toolKind=%s hardnessTier=%s blastTier=%s pistonPolicy=%s.
+                Create a Minecraft custom block model as ONE CustomModelAst JSON object only (no prose, no markdown).
+                This is NOT a single cube: it is an arbitrary multi-cell mesh (indexed vertices + triangle/quad polygons) with named materials.
+                Resolution edge: %d
+                Schema example (field names are exact):
+                {"astVersion":1,"footprint":{"widthCells":4,"depthCells":2},"resolution":"%s","materials":[{"id":"steel","colorRgb":2823703,"metallic":220,"roughness":70,"texture":[{"kind":"FILL","colorRgb":2823703},{"kind":"NOISE","x0":0,"y0":0,"x1":%d,"y1":%d,"seed":42,"colorRgb":2823703}]}],"vertices":[[0,0,0],[64,0,0],[64,0,32],[0,0,32],[0,48,0],[64,48,0],[64,48,32],[0,48,32]],"polygons":[{"vertices":[0,1,2,3],"material":"steel"}]}
+                Top-level keys (all required, no others): astVersion, footprint, resolution, materials, vertices, polygons.
+                footprint keys (both required): widthCells, depthCells. Decide footprint from the player prompt, e.g. "4x2 blocks" -> widthCells=4, depthCells=2. Each is 1..16.
+                Coordinates: integers only. 1 cell = 16 units. Origin = footprint minimum corner. +X = width, +Z = depth, +Y = up.
+                Vertex ranges: x 0..widthCells*16, y 0..128, z 0..depthCells*16.
+                Limits: vertices 3..1024, polygons 1..2048, materials 1..16, texture ops per material 0..32, metallic 0..255, roughness 0..255.
+                Vertices are a JSON array of [x,y,z] integer triples. Reuse vertices by index (do not duplicate points per polygon).
+                Polygons: {"vertices":[i,j,k] or [i,j,k,l],"material":"<existing material id>"} with 3 or 4 distinct in-range indices and non-zero area.
+                Materials: keys id, colorRgb are required; metallic (default 0), roughness (default 128) and texture (default []) are optional.
+                Material id must match [a-z][a-z0-9_]{0,15} and be unique. colorRgb is a decimal integer 0..16777215 (0x000000..0xFFFFFF).
+                Texture ops (per material, applied in order onto an edge x edge tile; only the listed keys per kind are allowed, unknown keys are rejected):
+                FILL: kind,colorRgb
+                RECT: kind,x0,y0,x1,y1,colorRgb
+                LINE: kind,x0,y0,x1,y1,colorRgb,thickness(optional, default 1)
+                CHECKER: kind,x0,y0,x1,y1,cellSize,colorRgb,color2Rgb
+                NOISE: kind,x0,y0,x1,y1,seed,colorRgb
+                BORDER: kind,x0,y0,x1,y1,thickness,colorRgb
+                GRADIENT: kind,x0,y0,x1,y1,colorRgb,color2Rgb
+                PIXEL: kind,x0,y0,colorRgb
+                All op numbers are integers; coordinates are inclusive tile pixels 0..edge-1; colours are decimal integers 0..16777215.
+                resolution must be exactly "%s" (do not change it). astVersion must be 1.
+                Keep the mesh low-poly: reuse vertices and use roughly 40-200 polygons for furniture like a desk; stay well inside the limits.
+                Unknown keys are forbidden everywhere. Output JSON only.
+                Physical hints: renderLayer=%s lightLevel=%d redstoneConductive=%s toolKind=%s hardnessTier=%s blastTier=%s pistonPolicy=%s.
                 Player prompt: %s
                 """.formatted(
-                request.resolution().name(), request.resolution().edge(),
+                request.resolution().edge(),
+                request.resolution().name(),
+                request.resolution().edge() - 1, request.resolution().edge() - 1,
+                request.resolution().name(),
                 request.physics().renderLayer(), request.physics().lightLevel(),
                 request.physics().redstoneConductive(), request.physics().toolKind(),
                 request.physics().hardnessTier(), request.physics().blastTier(), request.physics().pistonPolicy(),
                 request.prompt());
-        BlockTextureAst ast = callAi(user);
+        CustomModelAst ast = callAi(user);
         if (ast.resolution() != request.resolution()) {
-            throw new WorkerException(CustomBlockErrorCode.TEXTURE_AST_INVALID);
+            throw new WorkerException(CustomBlockErrorCode.MODEL_AST_INVALID);
         }
         return ast;
     }
 
     @Override
-    public BlockTextureAst generateForEdit(BlockGenDtos.EditRegionRequest request) {
+    public CustomModelAst generateForEdit(BlockGenDtos.EditRequest request) {
         String user = """
-                Create a full Minecraft block texture as BlockTextureAst JSON only; only one face region will be used to replace a rectangle.
-                Schema: {"astVersion":1,"resolution":"%s","faces":[{"face":"UP","ops":[{...}]},...]}
-                Faces in order UP,DOWN,NORTH,SOUTH,EAST,WEST. Ops kinds: FILL,RECT,LINE,CHECKER,NOISE,BORDER,GRADIENT,PIXEL,COPY_FACE.
-                Target face: %s rectangle x0=%d y0=%d x1=%d y1=%d (inclusive), edge=%d.
-                Player prompt: %s
+                Revise a Minecraft custom block model. Return the COMPLETE revised CustomModelAst JSON object only (no prose, no markdown), using exactly the same schema as the base model below.
+                Resolution edge: %d
+                Schema and rules:
+                {"astVersion":1,"footprint":{"widthCells":4,"depthCells":2},"resolution":"%s","materials":[{"id":"steel","colorRgb":2823703,"metallic":220,"roughness":70,"texture":[{"kind":"FILL","colorRgb":2823703}]}],"vertices":[[0,0,0],[64,0,0],[64,0,32],[0,0,32],[0,48,0],[64,48,0],[64,48,32],[0,48,32]],"polygons":[{"vertices":[0,1,2,3],"material":"steel"}]}
+                Top-level keys (all required, no others): astVersion, footprint, resolution, materials, vertices, polygons.
+                footprint keys (both required): widthCells, depthCells, each 1..16. Keep the base footprint unless the revision instruction clearly changes the size.
+                Coordinates: integers only. 1 cell = 16 units. Origin = footprint minimum corner. +X = width, +Z = depth, +Y = up.
+                Vertex ranges: x 0..widthCells*16, y 0..128, z 0..depthCells*16.
+                Limits: vertices 3..1024, polygons 1..2048, materials 1..16, texture ops per material 0..32, metallic 0..255, roughness 0..255.
+                Vertices are a JSON array of [x,y,z] integer triples; reuse vertices by index.
+                Polygons: {"vertices":[i,j,k] or [i,j,k,l],"material":"<existing material id>"} with 3 or 4 distinct in-range indices and non-zero area.
+                Materials: id,colorRgb required; metallic (default 0), roughness (default 128), texture (default []) optional. Material id must match [a-z][a-z0-9_]{0,15} and be unique. colorRgb is a decimal integer 0..16777215.
+                Texture ops (only the listed keys per kind are allowed; unknown keys are rejected):
+                FILL: kind,colorRgb
+                RECT: kind,x0,y0,x1,y1,colorRgb
+                LINE: kind,x0,y0,x1,y1,colorRgb,thickness(optional, default 1)
+                CHECKER: kind,x0,y0,x1,y1,cellSize,colorRgb,color2Rgb
+                NOISE: kind,x0,y0,x1,y1,seed,colorRgb
+                BORDER: kind,x0,y0,x1,y1,thickness,colorRgb
+                GRADIENT: kind,x0,y0,x1,y1,colorRgb,color2Rgb
+                PIXEL: kind,x0,y0,colorRgb
+                All op numbers are integers; coordinates are inclusive tile pixels 0..edge-1; colours are decimal integers 0..16777215.
+                resolution must stay exactly "%s". astVersion must be 1. Unknown keys are forbidden everywhere. Output JSON only.
+                Keep the mesh low-poly and well inside the limits.
+                Base model JSON:
+                %s
+                Revision instruction: %s
                 """.formatted(
-                request.resolution().name(), request.face().name(),
-                request.x0(), request.y0(), request.x1(), request.y1(), request.resolution().edge(),
+                request.resolution().edge(),
+                request.resolution().name(),
+                request.resolution().name(),
+                request.baseModelJson(),
                 request.prompt());
-        BlockTextureAst ast = callAi(user);
+        CustomModelAst ast = callAi(user);
         if (ast.resolution() != request.resolution()) {
-            throw new WorkerException(CustomBlockErrorCode.TEXTURE_AST_INVALID);
+            throw new WorkerException(CustomBlockErrorCode.MODEL_AST_INVALID);
         }
         return ast;
     }
 
-    BlockTextureAst callAi(String userPrompt) {
+    CustomModelAst callAi(String userPrompt) {
         Map<String, Object> systemMsg = new LinkedHashMap<>();
         systemMsg.put("role", "system");
         systemMsg.put("content", "You output only strict JSON matching the requested schema. "
@@ -193,7 +233,7 @@ public final class AgLocalChatClient implements BlockAstGenerator {
         return out.toByteArray();
     }
 
-    BlockTextureAst parseAiResponse(String text) {
+    CustomModelAst parseAiResponse(String text) {
         try {
             Map<String, Object> outer = StrictJson.parseObject(text);
             Object choicesObj = outer.get("choices");
@@ -203,11 +243,11 @@ public final class AgLocalChatClient implements BlockAstGenerator {
             Map<String, Object> message = StrictJson.asObject(first.get("message"), "message");
             String content = StrictJson.asString(message.get("content"), "content");
             String json = stripCodeFence(content.trim());
-            return parseAstJson(json);
+            return ModelAstParser.parse(json);
         } catch (WorkerException e) {
             throw e;
         } catch (IllegalArgumentException e) {
-            throw new WorkerException(CustomBlockErrorCode.TEXTURE_AST_INVALID, e);
+            throw new WorkerException(CustomBlockErrorCode.MODEL_AST_INVALID, e);
         }
     }
 
@@ -221,64 +261,5 @@ public final class AgLocalChatClient implements BlockAstGenerator {
             }
         }
         return content;
-    }
-
-    /** Strict AST parsing: unknown/duplicate keys and type mismatches are rejected before validate(). */
-    static BlockTextureAst parseAstJson(String json) {
-        Map<String, Object> top = StrictJson.parseObject(json);
-        StrictJson.rejectUnknownKeys(top, AST_KEYS);
-        int version = StrictJson.asInt(StrictJson.required(top, "astVersion"), "astVersion");
-        String resName = StrictJson.asString(StrictJson.required(top, "resolution"), "resolution");
-        BlockResolution resolution;
-        try {
-            resolution = BlockResolution.valueOf(resName);
-        } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("unknown resolution");
-        }
-        List<Object> faceObjs = StrictJson.asArray(StrictJson.required(top, "faces"), "faces");
-        List<BlockTextureAst.FaceOps> faces = new ArrayList<>();
-        for (Object fo : faceObjs) {
-            Map<String, Object> fm = StrictJson.asObject(fo, "face");
-            StrictJson.rejectUnknownKeys(fm, FACE_KEYS);
-            BlockFace6 face = BlockFace6.fromWireName(StrictJson.asString(StrictJson.required(fm, "face"), "face"));
-            List<Object> opObjs = StrictJson.asArray(StrictJson.required(fm, "ops"), "ops");
-            List<BlockTextureAst.TextureOp> ops = new ArrayList<>();
-            for (Object oo : opObjs) {
-                ops.add(parseOp(StrictJson.asObject(oo, "op")));
-            }
-            faces.add(new BlockTextureAst.FaceOps(face, ops));
-        }
-        BlockTextureAst ast = new BlockTextureAst(version, resolution, faces);
-        ast.validate();
-        return ast;
-    }
-
-    private static BlockTextureAst.TextureOp parseOp(Map<String, Object> m) {
-        StrictJson.rejectUnknownKeys(m, OP_KEYS);
-        String kindName = StrictJson.asString(StrictJson.required(m, "kind"), "kind");
-        BlockTextureAst.TextureOpKind kind;
-        try {
-            kind = BlockTextureAst.TextureOpKind.fromWireName(kindName);
-        } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("unknown op kind");
-        }
-        Integer x0 = optInt(m, "x0"), y0 = optInt(m, "y0"), x1 = optInt(m, "x1"), y1 = optInt(m, "y1");
-        Integer color = optInt(m, "colorRgb"), color2 = optInt(m, "color2Rgb");
-        Long seed = m.get("seed") == null ? null : StrictJson.asLong(m.get("seed"), "seed");
-        Integer cell = optInt(m, "cellSize"), thick = optInt(m, "thickness");
-        BlockFace6 source = null;
-        if (m.get("sourceFace") != null) {
-            source = BlockFace6.fromWireName(StrictJson.asString(m.get("sourceFace"), "sourceFace"));
-        }
-        boolean flipX = m.get("flipX") == null ? false : StrictJson.asBool(m.get("flipX"), "flipX");
-        boolean flipY = m.get("flipY") == null ? false : StrictJson.asBool(m.get("flipY"), "flipY");
-        boolean rotate = m.get("rotate90") == null ? false : StrictJson.asBool(m.get("rotate90"), "rotate90");
-        return new BlockTextureAst.TextureOp(
-                kind, x0, y0, x1, y1, color, color2, seed, cell, thick, source, flipX, flipY, rotate);
-    }
-
-    private static Integer optInt(Map<String, Object> m, String f) {
-        Object v = m.get(f);
-        return v == null ? null : StrictJson.asInt(v, f);
     }
 }

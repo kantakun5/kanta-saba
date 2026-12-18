@@ -113,7 +113,7 @@ class ClientAndTokenServiceTest {
     void workerGenerateAndCancelContract() throws Exception {
         RecordingTransport transport = new RecordingTransport();
         transport.responder = req -> new HttpTransportPort.Response(200,
-                "{\"requestId\":\"req-1\",\"status\":\"SUCCEEDED\",\"textureSha256\":\"" + SHA
+                "{\"requestId\":\"req-1\",\"status\":\"SUCCEEDED\",\"previewSha256\":\"" + SHA
                         + "\",\"resolution\":\"R16\",\"pngBase64\":\"AAAA\"}");
         WorkerLoopbackClient client = new WorkerLoopbackClient(
                 URI.create("http://127.0.0.1:8791"), "worker-secret", transport, Duration.ofSeconds(5));
@@ -124,7 +124,7 @@ class ClientAndTokenServiceTest {
                 "req-1", "draft-1", "playerkey-12345678", 0L, "a stone cube",
                 BlockResolution.R16, physics, 9_999_999L)).join();
         assertEquals("SUCCEEDED", result.status());
-        assertEquals(SHA, result.textureSha256());
+        assertEquals(SHA, result.previewSha256());
         HttpTransportPort.Request sent = transport.requests.get(0);
         assertEquals("POST", sent.method());
         assertEquals("/v1/blockgen/generate", sent.uri().getPath());
