@@ -45,10 +45,10 @@
 
 | ファイル | bytes | SHA-256 |
 |---|---:|---|
-| `plugins/FuguCore/FuguCore.jar`（`FuguCore-0.1.0-S3.jar`） | 18,367,562 | `d249c22a73e4c3677c66fe0903e424e78e3190ea00e3975f05e4475e4660bf77` |
-| `plugins/FuguTv/FuguTv.jar`（`FuguTv-0.1.0-TV.jar`、一般 JAR） | 594,915 | `4b4dc5e29cdb5217a43e8aad7f5ac519a0f0a6920cf7a2673320db8fdfa69841` |
-| `plugins/FuguVillagerBridge/FuguVillagerBridge.jar` | 526,233 | `d97e20dafc1569e27e9da636e6229b3acc1766d27bd372e41fb9e3ce0aa6f933` |
-| `plugins/FuguCommandHub/FuguCommandHub.jar` | 175,820 | `c2e492ea2b27e0af2cca8e1b7520fe476854bcd8af587318c97329aef2b1a360` |
+| `plugins/FuguCore.jar`（`FuguCore-0.1.0-S3.jar`） | 18,367,562 | `d249c22a73e4c3677c66fe0903e424e78e3190ea00e3975f05e4475e4660bf77` |
+| `plugins/FuguTv.jar`（`FuguTv-0.1.0-TV.jar`、一般 JAR） | 594,915 | `4b4dc5e29cdb5217a43e8aad7f5ac519a0f0a6920cf7a2673320db8fdfa69841` |
+| `plugins/FuguVillagerBridge.jar` | 526,233 | `d97e20dafc1569e27e9da636e6229b3acc1766d27bd372e41fb9e3ce0aa6f933` |
+| `plugins/FuguCommandHub.jar` | 175,820 | `c2e492ea2b27e0af2cca8e1b7520fe476854bcd8af587318c97329aef2b1a360` |
 
 - **overlay**: `distribution/live-test/overlays/b234b2-tv-general-sale.yml`
   - `purchase.enabled: true` / `public-history.enabled: true`
@@ -64,9 +64,9 @@
 | 1 | 06:08:56〜06:13:20 | **PASS** | 251.7s | `live-test-run1.json` | `bb1c2d1c58a52a2489401bd9c3f741cd74fa5e1d7e97dac83ae21dcb8cc0950c` |
 | 2 | 06:13:32〜06:17:56 | **PASS** | 252.1s | `live-test-run2.json` | `fe11946bdcff137869c81ce6d533d000ed7e057e47f6e34e1e17cae794cf192e` |
 
+- 時刻はハーネスの実行区間（`runId` と元証跡ファイル名のタイムスタンプ）、時間はシナリオ JSON の `durationMs`。
 - 両 Run とも **8/8 ステップ PASS**・`nodeExit=0`・`fuguOrViaErrorCount=0`・`configByteMatch` / `propertiesByteMatch` / `opsJsonMatch` / `viaJarsRemoved=true`。
-- `newErrorCount=1` は両 Run とも本バッチ無関係の既存 `FuguProposalBridge` 開発用シークレット警告（`fuguOrVia=false`）。
-- 全文ログ: `live-test-run1.paper.log` / `live-test-run2.paper.log`（同上ディレクトリ）。
+- `newErrorCount=1` は両 Run とも本バッチ無関係の既存 `FuguProposalBridge` 開発用シークレット警告（`fuguOrVia=false`）。エラー行は JSON の `newErrorLines` に記録済み（生 Paper ログは `distribution/spikes/evidence/live-test/` にローカル保持・非追跡）。
 
 ### 3.3 実測項目（両 Run 共通・Run1 代表値）
 
@@ -79,7 +79,7 @@
 | 設置・回収・再設置 | P1 設置 → `origin_channel='GENERAL_ORDER'`、`placement_token=itemToken`。`/tv pickup` accepted → 返却 claim で新規トークン発行（ゼロロスト）→ 再設置で再度 `GENERAL_ORDER` ACTIVE |
 | 公開履歴・`FTH1` | `fixture.b234a.sync-test-10s` 再生開始で `tv_public_history` 行（`DIRECT_MEDIA` / `VERIFIED_PUBLIC` / `live_hint=0` / `recorded_at_ms` が本 Run 時刻）→ `FTH1` QueryHomePage（subGen=1）で `totalCount=1`・`ids=["fixture.b234a.sync-test-10s"]` |
 | 個人上限 3 台 | 小型 3 台設置（すべて `GENERAL_ORDER`）→ 4 台目設置拒否、`tv_installations` 3 台維持・4 台目アイテム未消費（4 台目購入自体は許可＝設置時判定） |
-| 売却保護 | `/shop sell` で TV アイテムクリック → 「この品は売却できません」拒否、所持数 1→1・残高 1,695,232→1,695,232 minor（不変）。`sellProtection.status=PROTECTED` |
+| 売却保護 | `/shop sell` で TV アイテムクリック → 「この品は買い取れません」拒否、所持数 1→1・残高 1,695,232→1,695,232 minor（不変）。`sellProtection.status=PROTECTED` |
 | 再実行クリーンアップ | 前回 Run 残置 ACTIVE TV を `/tv admin remove` で 1 台ずつ直列削除（Run1 は 1 台、Run2 は 3 台、全 attempt 1 で成功）。`/fugu claim`＋`clear` 後、新規の一意 requestId/stableOrderId で再実行 |
 
 ### 3.4 `/tv play` の既知挙動（P2・非ブロッキング）

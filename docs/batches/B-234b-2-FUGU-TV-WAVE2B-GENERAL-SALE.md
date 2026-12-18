@@ -1,7 +1,7 @@
 # B-234b-2: Fugu TV Wave 2B — 一般販売・建築士トビ棚統合・`/menu` 公開・FTC1 購入配線・公開履歴最小形
 
 - **作成日**: 2026-12-19
-- **状態**: 計画確定（ユーザー確認済み・実装前）
+- **状態**: ゲート 1〜2 PASS・ゲート 3 一般販売ライブ 2 回連続 PASS（ゲート 4 統合承認待ち。検証ハーネス回帰 `-Run` は UAC 承認待ち）
 - **親計画**: [B-234-FUGU-TV-FIRETV-SYNC-WATCH.md](B-234-FUGU-TV-FIRETV-SYNC-WATCH.md)（Wave 2B）
 - **前提**: B-234b Wave 2A 完了済み（`CLOSED`・`main` 統合 `3f2161c8`）
 - **分析メモ**: [2026-12-19-B-234b-2-analysis.md](../audits/2026-12-19-B-234b-2-analysis.md)
