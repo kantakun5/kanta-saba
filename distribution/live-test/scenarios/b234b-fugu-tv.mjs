@@ -3656,7 +3656,7 @@ async function runVerifyMainScenario(ctx) {
   });
 
   await runStep(ctx, "verify-unlock-blocks", async () => {
-    const reply = await ctx.rcon.command(`fuguvillager unlock ${config.bot1} blocks`, 15_000);
+    const reply = await ctx.rcon.command(`fuguvillager unlock ${config.bot1} blocks b234b-gate3`, 15_000);
     const snap = await coreBusinessSnapshot(ctx);
     assert(snap.players[config.bot1].trader?.blocksUnlocked === true,
       `blocks must be unlocked after fuguvillager unlock: ${JSON.stringify(snap.players[config.bot1].trader)}`);
