@@ -1,0 +1,18 @@
+{
+    "primaryHaltCode":  "GATE_OUTER_COEXIST_DENY",
+    "observedReasons":  [
+                            "coexist plugin jar present: FuguEnchantBridge-0.1.0-gate-fixture.jar"
+                        ],
+    "unobservableChecks":  [
+                               "O5",
+                               "O6a",
+                               "O6b",
+                               "O6c"
+                           ],
+    "priorPassedGates":  [
+                             "O1",
+                             "O2",
+                             "O3"
+                         ],
+    "paperLaunched":  false
+}

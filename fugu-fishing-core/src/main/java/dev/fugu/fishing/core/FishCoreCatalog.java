@@ -12,7 +12,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Immutable shared catalog of all 56 fish species.
+ * Immutable shared catalog of all 67 fish species.
  *
  * <p>Content (id / Japanese name / rarity / habitat tags) mirrors the authoritative
  * {@code dev.fugu.fishing.FishCatalog} in {@code fugu-fishing}; the sync is enforced
@@ -21,7 +21,7 @@ import java.util.Set;
  * {@code starlight_whale} = {@code {OVERWORLD, END}}).
  */
 public final class FishCoreCatalog {
-    public static final int TOTAL_SPECIES = 56;
+    public static final int TOTAL_SPECIES = 67;
 
     private static final List<FishCoreSpecies> ALL;
     private static final Map<String, FishCoreSpecies> BY_ID;
@@ -30,7 +30,7 @@ public final class FishCoreCatalog {
     static {
         List<FishCoreSpecies> list = new ArrayList<>(TOTAL_SPECIES);
 
-        // Common (18)
+        // Common (20)
         list.add(sp("funa", "フナ", FishCoreRarity.COMMON, FishCoreHabitat.OVERWORLD));
         list.add(sp("aji", "アジ", FishCoreRarity.COMMON, FishCoreHabitat.OVERWORLD));
         list.add(sp("iwashi", "イワシ", FishCoreRarity.COMMON, FishCoreHabitat.OVERWORLD));
@@ -49,8 +49,10 @@ public final class FishCoreCatalog {
         list.add(sp("guppy", "グッピー", FishCoreRarity.COMMON, FishCoreHabitat.OVERWORLD));
         list.add(sp("mizukurage", "ミズクラゲ", FishCoreRarity.COMMON, FishCoreHabitat.OVERWORLD));
         list.add(sp("demekin", "デメキン", FishCoreRarity.COMMON, FishCoreHabitat.OVERWORLD));
+        list.add(sp("ika", "イカ", FishCoreRarity.COMMON, FishCoreHabitat.OVERWORLD));
+        list.add(sp("tanago", "タナゴ", FishCoreRarity.COMMON, FishCoreHabitat.OVERWORLD));
 
-        // Uncommon (15)
+        // Uncommon (19)
         list.add(sp("king_salmon", "大サーモン", FishCoreRarity.UNCOMMON, FishCoreHabitat.OVERWORLD));
         list.add(sp("madai", "マダイ", FishCoreRarity.UNCOMMON, FishCoreHabitat.OVERWORLD));
         list.add(sp("unagi", "ウナギ", FishCoreRarity.UNCOMMON, FishCoreHabitat.OVERWORLD));
@@ -66,8 +68,12 @@ public final class FishCoreCatalog {
         list.add(sp("nyuudou_kajika", "ニュウドウカジカ", FishCoreRarity.UNCOMMON, FishCoreHabitat.OVERWORLD));
         list.add(sp("ise_ebi", "イセエビ", FishCoreRarity.UNCOMMON, FishCoreHabitat.OVERWORLD));
         list.add(sp("nishikigoi", "ニシキゴイ", FishCoreRarity.UNCOMMON, FishCoreHabitat.OVERWORLD));
+        list.add(sp("kinsyake", "キンサケ", FishCoreRarity.UNCOMMON, FishCoreHabitat.OVERWORLD));
+        list.add(sp("tako", "タコ", FishCoreRarity.UNCOMMON, FishCoreHabitat.OVERWORLD));
+        list.add(sp("kame", "カメ", FishCoreRarity.UNCOMMON, FishCoreHabitat.OVERWORLD));
+        list.add(sp("pinkkurage", "ピンククラゲ", FishCoreRarity.UNCOMMON, FishCoreHabitat.OVERWORLD));
 
-        // Rare (11)
+        // Rare (14)
         list.add(sp("kuromaguro", "クロマグロ", FishCoreRarity.RARE, FishCoreHabitat.OVERWORLD));
         list.add(sp("itou", "幻のイトウ", FishCoreRarity.RARE, FishCoreHabitat.OVERWORLD));
         list.add(sp("chochin_anko", "チョウチンアンコウ", FishCoreRarity.RARE, FishCoreHabitat.OVERWORLD));
@@ -79,8 +85,11 @@ public final class FishCoreCatalog {
         list.add(sp("kajiki", "カジキ", FishCoreRarity.RARE, FishCoreHabitat.OVERWORLD));
         list.add(sp("robofish", "ロボフィッシュ", FishCoreRarity.RARE, FishCoreHabitat.OVERWORLD));
         list.add(sp("omaewo_kesu_houhou", "Q:お前を消す方法", FishCoreRarity.RARE, FishCoreHabitat.OVERWORLD));
+        list.add(sp("akaika", "アカイカ", FishCoreRarity.RARE, FishCoreHabitat.OVERWORLD));
+        list.add(sp("tatunootoshigo", "タツノオトシゴ", FishCoreRarity.RARE, FishCoreHabitat.OVERWORLD));
+        list.add(sp("ushigaeru", "ウシガエル", FishCoreRarity.RARE, FishCoreHabitat.OVERWORLD));
 
-        // Epic (9)
+        // Epic (11)
         list.add(sp("ryugu_no_tsukai", "リュウグウノツカイ", FishCoreRarity.EPIC, FishCoreHabitat.OVERWORLD));
         list.add(sp("megalodon_pup", "メガロドン幼体", FishCoreRarity.EPIC, FishCoreHabitat.OVERWORLD));
         list.add(sp("lava_utsubo_king", "溶岩ウツボ王", FishCoreRarity.EPIC, FishCoreHabitat.NETHER_LAVA));
@@ -90,6 +99,8 @@ public final class FishCoreCatalog {
         list.add(sp("mirabo_ankou", "ミラボーアンコウ", FishCoreRarity.EPIC, FishCoreHabitat.OVERWORLD));
         list.add(sp("gyaku_ningyo", "逆人魚", FishCoreRarity.EPIC, FishCoreHabitat.OVERWORLD));
         list.add(sp("kanta_fish", "カンタフィッシュ", FishCoreRarity.EPIC, FishCoreHabitat.OVERWORLD));
+        list.add(sp("manbo", "マンボウ", FishCoreRarity.EPIC, FishCoreHabitat.OVERWORLD));
+        list.add(sp("kurione", "クリオネ", FishCoreRarity.EPIC, FishCoreHabitat.OVERWORLD));
 
         // Legendary (3)
         list.add(sp("golden_fugu_king", "伝説の黄金フグ王", FishCoreRarity.LEGENDARY, FishCoreHabitat.OVERWORLD));

@@ -12,9 +12,10 @@ import org.junit.jupiter.api.Test;
 
 class FishingCustomModelsTest {
 
-    // B-250 spec section 2: existing 9 reskinned + new 21 = exactly 30.
+    // B-250/B-255: existing 10 reskinned (incl. black_bass) + new 32 (21 + 11) = exactly 42.
     private static final List<String> EXPECTED_CUSTOM_FISH_IDS =
             List.of(
+                    "black_bass",
                     "funa",
                     "aji",
                     "namazu",
@@ -44,13 +45,24 @@ class FishingCustomModelsTest {
                     "mirabo_ankou",
                     "gyaku_ningyo",
                     "kanta_fish",
-                    "gold_kanta_fish");
+                    "gold_kanta_fish",
+                    "ika",
+                    "tanago",
+                    "kinsyake",
+                    "tako",
+                    "kame",
+                    "pinkkurage",
+                    "akaika",
+                    "tatunootoshigo",
+                    "ushigaeru",
+                    "manbo",
+                    "kurione");
 
     @Test
-    void exactlyThirtyCustomTextureFishIdsInFuguFishingNamespace() {
+    void exactlyFortyTwoCustomTextureFishIdsInFuguFishingNamespace() {
         assertEquals("fugu_fishing", FishingCustomModels.MODEL_NAMESPACE);
-        assertEquals(30, EXPECTED_CUSTOM_FISH_IDS.size());
-        assertEquals(30, FishingCustomModels.CUSTOM_TEXTURE_FISH_IDS.size());
+        assertEquals(42, EXPECTED_CUSTOM_FISH_IDS.size());
+        assertEquals(42, FishingCustomModels.CUSTOM_TEXTURE_FISH_IDS.size());
         assertEquals(
                 Set.copyOf(EXPECTED_CUSTOM_FISH_IDS), FishingCustomModels.CUSTOM_TEXTURE_FISH_IDS);
     }
@@ -99,7 +111,7 @@ class FishingCustomModelsTest {
     }
 
     @Test
-    void emptySnapshotReportsFiftySixTotalSpecies() {
-        assertEquals(56, FishingSnapshot.empty().totalSpecies());
+    void emptySnapshotReportsSixtySevenTotalSpecies() {
+        assertEquals(67, FishingSnapshot.empty().totalSpecies());
     }
 }

@@ -1,0 +1,42 @@
+{
+    "schema":  "b233b-layer2-run-init-manifest/v1",
+    "profile":  "N-OUTER",
+    "runExecutionId":  "runexec-run-20261218-n-outer04b-final",
+    "sealedRestoreSetId":  "sealed-8ef40dd34703eb74d42a2910f7834f03",
+    "configProfileId":  "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+    "initMode":  "EXISTING_HISTORY",
+    "workDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-outer04b-final\\N-OUTER",
+    "ports":  {
+                  "paperGame":  34995,
+                  "worker":  34996,
+                  "gateway":  34997,
+                  "mockAi":  34998,
+                  "harnessBridge":  34999
+              },
+    "injectedFault":  {
+                          "caseId":  "N-OUTER-04b",
+                          "kind":  "SINGLE_FAULT",
+                          "faults":  [
+                                         {
+                                             "kind":  "GATEWAY_PNG_CORRUPTED",
+                                             "path":  "blocks-root/draft/draft-b2-seed-create-1/5cbd3fb42d5f128af94f3e486e0f80954e944f8fef7b9a5b8c26078eb2721f45.png",
+                                             "detail":  "one draft PNG content byte flipped keeping filename"
+                                         }
+                                     ],
+                          "sourceProfile":  "SEEDED-STORED-DRAFT-SNAPSHOT",
+                          "expectedGateCode":  "GATE_OUTER_EXTERNAL_MISMATCH",
+                          "expectedPriorPassedGates":  [
+                                                           "O1",
+                                                           "O2",
+                                                           "O3",
+                                                           "O4",
+                                                           "O5",
+                                                           "O6a"
+                                                       ],
+                          "lowLevelCode":  "HALT-PREMATURE-EXTERNAL-ADVANCE",
+                          "step":  "Step4b"
+                      },
+    "injectedFaultKind":  null,
+    "expectedGateCode":  "GATE_OUTER_EXTERNAL_MISMATCH",
+    "outerGatesBypassed":  false
+}

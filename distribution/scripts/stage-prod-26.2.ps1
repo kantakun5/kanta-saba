@@ -67,6 +67,11 @@ if (-not (Test-Path -LiteralPath $InfraCommonScript)) {
   throw "Missing $InfraCommonScript (B-221 infra-common contract)"
 }
 . $InfraCommonScript
+$PaperJvmScript = Join-Path $PSScriptRoot "fugu-paper-jvm.ps1"
+if (-not (Test-Path -LiteralPath $PaperJvmScript)) { throw "Missing $PaperJvmScript (B-256 Paper JVM helper)" }
+. $PaperJvmScript
+$fuguJvmArgs = Get-FuguPaperJvmArgs
+$fuguJvmArgsLine = Get-FuguPaperJvmArgsLine
 $script:StageCoordLeaseId = ""
 $script:PreflightEvidenceDir = ""
 $script:StageRunId = ""
@@ -1282,7 +1287,7 @@ if ($SkipDiscord) {
     if ((Test-Path $GroupsSeed) -and -not (Test-Path $GroupsOut)) {
       New-Item -ItemType Directory -Force -Path $TabData | Out-Null
       Copy-Item $GroupsSeed $GroupsOut -Force
-      Write-Host "Seeded TAB groups.yml with %fugudiscord_presence%"
+      Write-Host "Seeded TAB groups.yml with B-215 seed (%fugutab_row_status% + name/class/jobs/coords)"
     }
   } else {
     throw "TAB not pinned — run distribution/scripts/pin-tab.ps1"
@@ -1927,13 +1932,14 @@ if exist "%PATCHNOTES%" (
   powershell -NoProfile -ExecutionPolicy Bypass -File "%PATCHNOTES%"
 )
 echo Starting Fugu Paper 26.2 ...
-"%JAVA_EXE%" -Xms1G -Xmx2G -jar paper.jar --nogui
+"%JAVA_EXE%" $fuguJvmArgsLine -jar paper.jar --nogui
 echo Server stopped.
 pause
 "@ | Set-Content -Path $startBat -Encoding ascii
 
 $startPs1 = Join-Path $Target "start.ps1"
 $startPs1GateLines = Get-StageInfraGatePs1Lines
+$fuguJvmArgsPs1Literal = (@($fuguJvmArgs) | ForEach-Object { "'" + ([string]$_ -replace "'", "''") + "'" }) -join ", "
 @"
 `$ErrorActionPreference = 'Stop'
 `$JavaHome = '$JavaHome'
@@ -1947,7 +1953,7 @@ if (Test-Path -LiteralPath `$patchnotes) {
   Write-Host 'Starting knt5.com (site + tunnel). Stop those windows yourself later.'
   & powershell.exe -NoProfile -ExecutionPolicy Bypass -File `$patchnotes
 }
-& (Join-Path `$JavaHome 'bin\java.exe') -Xms1G -Xmx2G -jar paper.jar --nogui
+& (Join-Path `$JavaHome 'bin\java.exe') @($fuguJvmArgsPs1Literal) -jar paper.jar --nogui
 "@ | Set-Content -Path $startPs1 -Encoding utf8
 
 $readme = Join-Path $Target "README.txt"

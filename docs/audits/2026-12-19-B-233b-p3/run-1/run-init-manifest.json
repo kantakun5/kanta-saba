@@ -1,0 +1,20 @@
+{
+    "schema":  "b233b-layer2-run-init-manifest/v1",
+    "profile":  "P3",
+    "runExecutionId":  "runexec-run-20261219-p3-01-final",
+    "sealedRestoreSetId":  "sealed-8ef40dd34703eb74d42a2910f7834f03",
+    "configProfileId":  "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+    "initMode":  "EXISTING_HISTORY",
+    "workDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261219-p3-01-final\\P3-E2E",
+    "ports":  {
+                  "paperGame":  38490,
+                  "worker":  38491,
+                  "gateway":  38492,
+                  "mockAi":  38493,
+                  "harnessBridge":  38494
+              },
+    "injectedFault":  null,
+    "injectedFaultKind":  null,
+    "expectedGateCode":  null,
+    "outerGatesBypassed":  false
+}

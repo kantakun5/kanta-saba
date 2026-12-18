@@ -1,0 +1,1 @@
+SUPERVISOR_INNER_PROFILE profile=C-DENY-INNER outerGatesBypassed=true (inner gates are observed from outside; Paper launch is a separately approved step)

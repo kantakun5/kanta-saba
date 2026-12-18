@@ -1,6 +1,7 @@
 package dev.fugu.life.plugin;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
@@ -184,5 +185,46 @@ class LifeCompanionBridgeTest {
                 service.encodeHudSnapshot(PLAYER)));
         assertEquals(0, bridge.deliverOutbound(hudFrames));
         assertEquals(1, caster.pluginMessages.size());
+    }
+
+    // Slice 2B: pushStateToPlayer rebuilds STATE_PAGE(s) + HUD on the DB
+    // thread and delivers them to the online session player on the
+    // S2C/HUD channels with the session's current generations.
+    @Test
+    void pushStateToPlayerDeliversStatePagesAndHudToOnlineSession() {
+        FakePlayers.FakePlayer fake = harness.add("Steve", PLAYER, WORLD);
+        assertTrue(bridge.pushStateToPlayer(PLAYER));
+        assertTrue(!fake.sentOn(LifeChannels.S2C).isEmpty(), fake.pluginMessages.toString());
+        assertEquals(1, fake.sentOn(LifeChannels.HUD).size());
+        assertTrue(fake.pluginMessages.stream().allMatch(m ->
+                m.channel().equals(LifeChannels.S2C) || m.channel().equals(LifeChannels.HUD)));
+        var session = service.findSession(PLAYER).orElseThrow();
+        LifeWireCodec.WireMessage state = LifeWireCodec.decode(
+                fake.sentOn(LifeChannels.S2C).get(0).bytes());
+        assertTrue(state instanceof LifeWireCodec.StatePage);
+        assertEquals(session.sessionGen(), state.sessionGen());
+        assertEquals(session.worldTransitionGen(), state.worldTransitionGen());
+        LifeWireCodec.WireMessage hud = LifeWireCodec.decode(
+                fake.sentOn(LifeChannels.HUD).get(0).bytes());
+        assertTrue(hud instanceof LifeWireCodec.HudSnapshot);
+        assertEquals(session.sessionGen(), hud.sessionGen());
+        assertEquals(session.worldTransitionGen(), hud.worldTransitionGen());
+    }
+
+    // Slice 2B: no session -> false and nothing sent; offline -> accepted
+    // but dropped at delivery; a session world change while the fake player
+    // still reports the old world -> dropped by the delivery world guard.
+    @Test
+    void pushStateToPlayerSkipsMissingSessionOfflineAndStaleWorld() {
+        assertFalse(bridge.pushStateToPlayer(null));
+        assertFalse(bridge.pushStateToPlayer(UUID.randomUUID()));
+        FakePlayers.FakePlayer fake = harness.add("Steve", PLAYER, WORLD);
+        fake.online = false;
+        assertTrue(bridge.pushStateToPlayer(PLAYER));
+        assertTrue(fake.pluginMessages.isEmpty());
+        fake.online = true;
+        service.onWorldChanged(PLAYER, WORLD2);
+        assertTrue(bridge.pushStateToPlayer(PLAYER));
+        assertTrue(fake.pluginMessages.isEmpty());
     }
 }

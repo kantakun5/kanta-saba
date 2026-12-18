@@ -35,6 +35,7 @@ import dev.fugu.paper.claim.ClaimProofAnchorStore;
 import dev.fugu.paper.claim.ClaimReceiptJournal;
 import dev.fugu.paper.claim.ClaimStorageFit;
 import dev.fugu.paper.claim.EntitlementItemPayload;
+import dev.fugu.paper.claim.EntitlementServiceRegistrar;
 import dev.fugu.paper.claim.ExternalRestoreLedgerStore;
 import dev.fugu.paper.claim.MailboxClaimRunner;
 import dev.fugu.paper.claim.MailboxCounts;
@@ -109,6 +110,10 @@ import dev.fugu.paper.reward.OnlineBonusGui;
 import dev.fugu.paper.reward.OnlineBonusGuiListener;
 import dev.fugu.paper.reward.OnlineBonusListener;
 import dev.fugu.paper.reward.OnlineBonusService;
+import dev.fugu.paper.tab.TabCommand;
+import dev.fugu.paper.tab.TabCompanionChannelHandler;
+import dev.fugu.paper.tab.TabCoreServices;
+import dev.fugu.paper.tab.TabDirectoryListener;
 import dev.fugu.paper.ticket.GachaTicketRarity;
 import java.time.Clock;
 import java.time.ZoneId;
@@ -196,6 +201,7 @@ public final class FuguCorePlugin extends JavaPlugin {
     private DailyChallengeProgressService registeredDailyProgress;
     private ControlPlaneService registeredControlPlane;
     private OperationService registeredOperationService;
+    private EntitlementService registeredEntitlements;
     private MailboxPendingQuery registeredMailboxPendingQuery;
     private PlayerdataSaveBarrier saveBarrier;
     private ClaimEvidenceWriter claimEvidence;
@@ -208,6 +214,9 @@ public final class FuguCorePlugin extends JavaPlugin {
     private MobDayCap mobDayCap;
     private UnifiedResourcePackHost unifiedResourcePackHost;
     private UnifiedResourcePackListener unifiedResourcePackListener;
+    private TabCoreServices tabServices;
+    private TabCommand tabCommand;
+    private TabCompanionChannelHandler tabCompanionChannelHandler;
     private CoreHubPanelProvider hubPanelProvider;
     private boolean economyActive;
     // B-238 claim-proof wiring (single shared control registry + journal/anchor/ledger trio).
@@ -429,6 +438,15 @@ public final class FuguCorePlugin extends JavaPlugin {
                             ServicePriority.Normal);
             registerClaimControlListeners();
 
+            // B-215R: player_directory lifecycle is not gated by tab-enabled or economyActive:
+            // the directory only records login/quit facts through the Core writer, so it stays
+            // registered in MAINTENANCE too (like the claim control listeners above).
+            getServer()
+                    .getPluginManager()
+                    .registerEvents(
+                            new TabDirectoryListener(core.playerDirectory(), getLogger()),
+                            this);
+
             if (!economyActive) {
                 getLogger()
                         .warning(
@@ -477,6 +495,8 @@ public final class FuguCorePlugin extends JavaPlugin {
             TraderStateServiceRegistrar.register(this, registeredTraderState);
             // ControlPlaneService / OperationService were already registered before the
             // MAINTENANCE early return (B-238); do not register them twice.
+            registeredEntitlements = core.entitlements();
+            EntitlementServiceRegistrar.register(this, registeredEntitlements);
             mailboxCounts =
                     new MailboxCounts(
                             this,
@@ -851,6 +871,51 @@ public final class FuguCorePlugin extends JavaPlugin {
 
             coordinateShareBridge = new CoordinateShareBridge(this);
             coordinateShareBridge.start();
+            // TabDirectoryListener was registered before the MAINTENANCE early return above.
+            if (getConfig().getBoolean("tab-enabled", true)) {
+                try {
+                    tabServices =
+                            TabCoreServices.install(
+                                    this,
+                                    core,
+                                    coordinateShareBridge,
+                                    registeredCurrencyService,
+                                    controlContext,
+                                    currencyId,
+                                    currencyScale);
+                    tabCommand = new TabCommand(tabServices);
+                    tabCompanionChannelHandler =
+                            new TabCompanionChannelHandler(this, tabServices);
+                    tabCompanionChannelHandler.start();
+                } catch (RuntimeException | LinkageError ex) {
+                    getLogger().log(Level.SEVERE, "TAB Core services failed to install", ex);
+                    tabCommand = null;
+                    if (tabCompanionChannelHandler != null) {
+                        try {
+                            tabCompanionChannelHandler.stop();
+                        } catch (RuntimeException | LinkageError stopEx) {
+                            getLogger()
+                                    .log(
+                                            Level.WARNING,
+                                            "TAB companion channel stop after failed install failed",
+                                            stopEx);
+                        }
+                        tabCompanionChannelHandler = null;
+                    }
+                    if (tabServices != null) {
+                        try {
+                            tabServices.stop();
+                        } catch (RuntimeException | LinkageError stopEx) {
+                            getLogger()
+                                    .log(
+                                            Level.WARNING,
+                                            "TAB Core services stop after failed install failed",
+                                            stopEx);
+                        }
+                        tabServices = null;
+                    }
+                }
+            }
             coordsGui = new CoordsGui(this);
             CoordsCommand coordsCmd = new CoordsCommand(coordinateShareBridge, coordsGui);
             var coordsCommand = getCommand("coords");
@@ -916,6 +981,18 @@ public final class FuguCorePlugin extends JavaPlugin {
                 if (serverDayService != null) {
                     boolean dayOk = new FuguDifficultyExpansion(serverDayService).register();
                     getLogger().info("PlaceholderAPI expansion fugu (server_day) registered=" + dayOk);
+                }
+                if (tabServices != null && getConfig().getBoolean("tab-expansion-enabled", true)) {
+                    try {
+                        boolean tabOk = tabServices.registerExpansion();
+                        getLogger().info("PlaceholderAPI expansion fugutab registered=" + tabOk);
+                    } catch (RuntimeException | LinkageError ex) {
+                        getLogger()
+                                .log(
+                                        Level.WARNING,
+                                        "PlaceholderAPI expansion fugutab registration failed",
+                                        ex);
+                    }
                 }
             }
 
@@ -1809,6 +1886,27 @@ public final class FuguCorePlugin extends JavaPlugin {
             companionHandshakeListener = null;
         }
         CompanionFovServices.uninstall(this);
+        // TAB teardown is isolated per step so a failure cannot skip the coords bridge stop
+        // or the Core close further below.
+        if (tabCompanionChannelHandler != null) {
+            try {
+                tabCompanionChannelHandler.stop();
+            } catch (RuntimeException | LinkageError ex) {
+                getLogger().log(Level.WARNING, "TAB companion channel stop failed", ex);
+            } finally {
+                tabCompanionChannelHandler = null;
+            }
+        }
+        if (tabServices != null) {
+            try {
+                tabServices.stop();
+            } catch (RuntimeException | LinkageError ex) {
+                getLogger().log(Level.WARNING, "TAB Core services stop failed", ex);
+            } finally {
+                tabServices = null;
+            }
+        }
+        tabCommand = null;
         if (companionHudPublisher != null) {
             companionHudPublisher.stop();
             companionHudPublisher = null;
@@ -1856,6 +1954,8 @@ public final class FuguCorePlugin extends JavaPlugin {
         registeredControlPlane = null;
         OperationServiceRegistrar.unregister(this, registeredOperationService);
         registeredOperationService = null;
+        EntitlementServiceRegistrar.unregister(this, registeredEntitlements);
+        registeredEntitlements = null;
         PriceOracleServiceRegistrar.unregister(this, registeredPriceOracle);
         registeredPriceOracle = null;
         JobsDailyIncomeServiceRegistrar.unregister(this, registeredJobsDailyIncome);
@@ -1947,25 +2047,33 @@ public final class FuguCorePlugin extends JavaPlugin {
                 return true;
             }
             sender.sendMessage(
-                    "/fugu <balance|hold|capture|release|transfer|holds|reward|asyncreward|mailbox|claim|status|vault>");
+                    "/fugu <balance|hold|capture|release|transfer|holds|reward|asyncreward|mailbox|claim|status|vault|tab>");
             return true;
         }
         String sub = args[0].toLowerCase(Locale.ROOT);
         if (sub.equals("help")) {
             sender.sendMessage(
-                    "/fugu <balance|hold|capture|release|transfer|holds|reward|asyncreward|mailbox|claim|status|vault>");
+                    "/fugu <balance|hold|capture|release|transfer|holds|reward|asyncreward|mailbox|claim|status|vault|tab>");
             return true;
         }
         if (!economyActive
                 && !sub.equals("status")
                 && !sub.equals("selftest")
                 && !sub.equals("core")
-                && !sub.equals("reload")) {
+                && !sub.equals("reload")
+                && !sub.equals("tab")) {
             sender.sendMessage("FuguCore is MAINTENANCE (controller not ACTIVE). Only /fugu status works.");
             return true;
         }
         boolean admin = sender.hasPermission("fugu.admin") || sender.isOp();
         return switch (sub) {
+            case "tab" -> {
+                if (tabCommand == null || tabServices == null) {
+                    sender.sendMessage("TAB は無効です（FuguCore の経済が停止中か、tab-enabled=false）");
+                    yield true;
+                }
+                yield tabCommand.handle(sender, args);
+            }
             case "status" -> {
                 ControlPlaneService.StatusResult status = core.controlPlane().status();
                 RegisteredServiceProvider<CurrencyService> currencyRsp =
@@ -2137,7 +2245,7 @@ public final class FuguCorePlugin extends JavaPlugin {
             }
             default -> {
                 sender.sendMessage(
-                        "不明なサブコマンド。 /fugu <balance|hold|capture|release|transfer|holds|reward|asyncreward|mailbox|claim|status|vault|pack|reload>");
+                        "不明なサブコマンド。 /fugu <balance|hold|capture|release|transfer|holds|reward|asyncreward|mailbox|claim|status|vault|pack|reload|tab>");
                 yield true;
             }
         };

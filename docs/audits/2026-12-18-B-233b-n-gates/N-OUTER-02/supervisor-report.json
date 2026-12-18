@@ -1,0 +1,18 @@
+{
+    "primaryHaltCode":  "GATE_OUTER_VAULT_MISSING",
+    "observedReasons":  [
+                            "plugins/VaultUnlocked-2.20.2.jar missing in isolated copy"
+                        ],
+    "unobservableChecks":  [
+                               "O4",
+                               "O5",
+                               "O6a",
+                               "O6b",
+                               "O6c"
+                           ],
+    "priorPassedGates":  [
+                             "O1",
+                             "O2"
+                         ],
+    "paperLaunched":  false
+}

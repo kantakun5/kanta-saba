@@ -1,0 +1,105 @@
+{
+    "schema":  "b233b-baseline-runtime-observations/v1",
+    "profile":  "N-INNER",
+    "caseId":  "N-INNER-04a",
+    "runId":  "run-20261218-n-inner04a-final",
+    "runExecutionId":  "runexec-run-20261218-n-inner04a-final",
+    "configProfileId":  "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+    "sealedRestoreSetId":  "sealed-8ef40dd34703eb74d42a2910f7834f03",
+    "sourceSealedManifestPath":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261216-b1-01\\BASELINE-EXISTING-ANCHOR\\seeded-baseline-b1-manifest.json",
+    "sourceSealedImageDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261216-b1-01\\BASELINE-EXISTING-ANCHOR\\seeded-baseline-b1",
+    "residualSourceManifestPath":  null,
+    "residualSourceImageDir":  null,
+    "workDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-inner04a-final\\N-INNER",
+    "serverDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-inner04a-final\\N-INNER",
+    "workerWorkDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-inner04a-final\\aux\\worker-work",
+    "paperLaunched":  true,
+    "paperPid":  2580,
+    "workerPid":  null,
+    "gatewayPid":  null,
+    "mockAiPid":  null,
+    "ports":  {
+                  "paperGame":  32568,
+                  "worker":  32569,
+                  "gateway":  32570,
+                  "mockAi":  32571,
+                  "harnessBridge":  32572
+              },
+    "paperListeningPorts":  [
+                                {
+                                    "address":  "127.0.0.1",
+                                    "port":  32568,
+                                    "pid":  2580
+                                }
+                            ],
+    "workerListeningPorts":  [
+
+                             ],
+    "gatewayListeningPorts":  [
+
+                              ],
+    "mockAiListeningPorts":  [
+
+                             ],
+    "nonLoopbackListeners":  [
+
+                             ],
+    "forbiddenPortListeners":  [
+
+                               ],
+    "unexpectedListeners":  [
+
+                            ],
+    "resourcePackListening":  false,
+    "unifiedResourcePackConfigEnabled":  false,
+    "externalEgressConnections":  0,
+    "externalEgressDetails":  [
+
+                              ],
+    "authlibLoopbackPinned":  true,
+    "authlibHostsPinned":  "http://127.0.0.1:1",
+    "sharedGateway8787Accesses":  0,
+    "realAi28895Accesses":  0,
+    "ownedProcessLogs":  [
+                             "logs\\paper.out.log",
+                             "logs\\paper.err.log",
+                             "logs\\latest.log"
+                         ],
+    "coreConfigPath":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-inner04a-final\\N-INNER\\plugins\\FuguCore\\config.yml",
+    "probeReportPath":  null,
+    "wireProbeReportPath":  null,
+    "wireProbeLogPath":  null,
+    "seedReportPath":  null,
+    "seededDraftId":  null,
+    "fuguBlocksConfigPath":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-inner04a-final\\N-INNER\\plugins\\FuguBlocks\\config.yml",
+    "fuguBlocksConfigSha256":  "4e4aaad2657d0c3dd75b76bb06259060261968d1477aa07f9ac5b3cbfc5324a8",
+    "serverPropertiesSha256":  "533f51baed9e585cd3eb4c7e3378fb0fb604776c21c404b24e8c4ee7d9a39429",
+    "blocksInspectionCopyPath":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-inner04a-final\\N-INNER\\inspection\\blocks-inspection-copy.db",
+    "blocksInspectionCopySha256":  "46c6a57bac993c470152633408378000b3d7d6d6cf53cedd66f3b543e1aa186c",
+    "supervisorExitCode":  0,
+    "expectedGateCode":  "GATE_INNER_ANCHOR_STATE_3",
+    "paperLaunchMode":  "jar",
+    "paperMainClass":  null,
+    "additionalLaunchClasspath":  null,
+    "paperStartedAtUtc":  "2026-12-17T16:14:39.858Z",
+    "paperEndedAtUtc":  "2026-12-17T16:14:47.760Z",
+    "workerStartedAtUtc":  null,
+    "workerEndedAtUtc":  null,
+    "gatewayStartedAtUtc":  null,
+    "gatewayEndedAtUtc":  null,
+    "mockAiStartedAtUtc":  null,
+    "mockAiEndedAtUtc":  null,
+    "processes":  [
+                      {
+                          "name":  "paper",
+                          "pid":  2580,
+                          "startedAtUtc":  "2026-12-17T16:14:39.858Z",
+                          "endedAtUtc":  "2026-12-17T16:14:47.760Z",
+                          "exitCode":  0
+                      }
+                  ],
+    "allOwnedProcessesStopped":  true,
+    "portsFreed":  true,
+    "paperCleanStop":  true,
+    "stoppedAtUtc":  "2026-12-17T16:14:47.780Z"
+}

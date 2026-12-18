@@ -1,0 +1,19 @@
+{
+    "primaryHaltCode":  "GATE_OUTER_ANCHOR_STATE_3",
+    "observedReasons":  [
+                            "HALT-EXTERNAL-AHEAD",
+                            "Step2b:maxExternalSeq=2\u003emaxLocalSeq=1"
+                        ],
+    "unobservableChecks":  [
+                               "UNOBSERVABLE_DUE_TO_PREREQUISITE_FAILURE(Step 3)",
+                               "UNOBSERVABLE_DUE_TO_PREREQUISITE_FAILURE(Step 4a)",
+                               "UNOBSERVABLE_DUE_TO_PREREQUISITE_FAILURE(Step 4b/4c)"
+                           ],
+    "priorPassedGates":  [
+                             "O1",
+                             "O2",
+                             "O3",
+                             "O4"
+                         ],
+    "paperLaunched":  false
+}

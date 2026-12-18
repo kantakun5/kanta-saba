@@ -1,11 +1,14 @@
 package dev.fugu.combat;
 
 import dev.fugu.api.combat.CombatOnboardingQuerySpi;
+import dev.fugu.api.combat.LifeRuneXpSpi;
 import dev.fugu.api.trader.TraderEquipmentProvider;
 import dev.fugu.api.trader.TrainingDummyLedgerService;
 import dev.fugu.combat.core.CombatMode;
 import dev.fugu.combat.core.CombatPlayer;
 import dev.fugu.combat.onboarding.CombatOnboardingQueryProvider;
+import dev.fugu.combat.tab.CombatTabServiceRegistrar;
+import dev.fugu.combat.tab.CombatTabSource;
 import java.util.List;
 import java.util.UUID;
 import org.bukkit.Bukkit;
@@ -45,6 +48,7 @@ public final class FuguCombatPlugin extends JavaPlugin {
     private RuneTreeBridge runeTreeBridge;
     private LifeRuneListener lifeRuneListener;
     private CombatTargetTracker targetTracker;
+    private CombatTabSource tabSource;
 
     @Override
     public void onEnable() {
@@ -115,6 +119,8 @@ public final class FuguCombatPlugin extends JavaPlugin {
         participation.setItemFactory(itemFactory);
         ClassService classService = new ClassService(store, itemFactory, passives);
         classService.setSoulService(souls);
+        tabSource = new CombatTabSource(store::jobOf, config.tabClassVisible());
+        CombatTabServiceRegistrar.register(this, tabSource);
         CombatGui gui =
                 new CombatGui(
                         store,
@@ -219,6 +225,12 @@ public final class FuguCombatPlugin extends JavaPlugin {
         participation.setTreeService(treeService);
         companionBridge.setTreeService(treeService);
         command.setTreeService(treeService);
+        Bukkit.getServicesManager()
+                .register(
+                        LifeRuneXpSpi.class,
+                        new LifeRuneXpProvider(treeService),
+                        this,
+                        ServicePriority.Normal);
         studioService = new CombatStudioService(this, modeService, souls, dummyService);
         command.setStudioService(studioService);
         gui.setTreeService(treeService);
@@ -383,6 +395,8 @@ public final class FuguCombatPlugin extends JavaPlugin {
         if (hud != null) {
             hud.stop();
         }
+        CombatTabServiceRegistrar.unregister(this, tabSource);
+        tabSource = null;
         if (store != null) {
             store.saveAll();
         }

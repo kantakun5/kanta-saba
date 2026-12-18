@@ -1,0 +1,95 @@
+{
+    "schema":  "b233b-p3-layer1-snapshot/v1",
+    "files":  [
+                  {
+                      "path":  "artifacts/FuguBlockGenWorker-0.1.0-S9.jar",
+                      "size":  358508,
+                      "sha256":  "dd3317d30247aa53245159e07e73d78b81f6420f84afb9dc63a1ab69a8f5ca3f"
+                  },
+                  {
+                      "path":  "artifacts/FuguBlocks-0.1.0-BLOCKS.jar",
+                      "size":  1096357,
+                      "sha256":  "622a9d572701f155ed537f4a74f512c42c29bc8d71464e8f4483665ea4c1d9b6"
+                  },
+                  {
+                      "path":  "artifacts/FuguBlocks-test-harness.jar",
+                      "size":  77938,
+                      "sha256":  "7b2d8ee3e3d829db9b292026f352fe4dab71326523ba0ede99ae1607a580ac0d"
+                  },
+                  {
+                      "path":  "artifacts/FuguCore-0.1.0-S3.jar",
+                      "size":  17858701,
+                      "sha256":  "5a991609f41e83ad94d40c88fd27f04dbfada3ececd779fdcbc7f2a131ee702c"
+                  },
+                  {
+                      "path":  "artifacts/FuguMediaGateway-0.1.0-S9.jar",
+                      "size":  628205,
+                      "sha256":  "d7d986063cfed0cd28972c3a74c6ab4668fcd846cd92063c3ba792943e5c2053"
+                  },
+                  {
+                      "path":  "artifacts/paper-runtime-manifest.json",
+                      "size":  32674,
+                      "sha256":  "7c16ee313a56544b8eb524bb5a962ff470ffeafc25a1fe7cdfdee42b5bedceac"
+                  },
+                  {
+                      "path":  "controller/desired-state.json",
+                      "size":  100,
+                      "sha256":  "0d177ada9d16f979395ae1e1a8aebd8585799d3a52b543acb4acedc948e0f490"
+                  },
+                  {
+                      "path":  "p1-preflight-proof.json",
+                      "size":  15784,
+                      "sha256":  "46b086fae3b7ca4fa45eefcbde73bd1c6e383f775cf0403f66896d7390b8d0b2"
+                  },
+                  {
+                      "path":  "plugins/FuguBlocks/config.yml",
+                      "size":  2420,
+                      "sha256":  "e833f67e02f9938011c68d3d5deb52a2c8fa84eeb5b6af1c540fa3a93092e516"
+                  },
+                  {
+                      "path":  "plugins/FuguCore/config.yml",
+                      "size":  4678,
+                      "sha256":  "2d9eda35923ea893f07fa32019819d22b30ab7b9199e5b4798ab671f66bbb661"
+                  },
+                  {
+                      "path":  "templates/FuguBlocks-config.yml",
+                      "size":  1660,
+                      "sha256":  "21b80540edb0b7210bf673327e67a62cfc2b12e95020d24751bf9426d1df5f75"
+                  },
+                  {
+                      "path":  "templates/FuguCore-config.yml",
+                      "size":  4678,
+                      "sha256":  "2d9eda35923ea893f07fa32019819d22b30ab7b9199e5b4798ab671f66bbb661"
+                  },
+                  {
+                      "path":  "templates/Vault-config.yml",
+                      "size":  20,
+                      "sha256":  "426a4bc680a8cf4a1cc868c12543035545c8628e336e2f363b53fac50c6416fe"
+                  },
+                  {
+                      "path":  "templates/bStats-config.yml",
+                      "size":  236,
+                      "sha256":  "67b6bd0eba14ef1b9444040925bbf9a22a68d382eb66825ab4c7632531930f0d"
+                  },
+                  {
+                      "path":  "templates/faststats-config.properties",
+                      "size":  121,
+                      "sha256":  "5c14655ef9ca574f277fa46ec5c9e22e759c5fa023592564eaaa17e9cc0d56f3"
+                  },
+                  {
+                      "path":  "templates/paper-global.yml",
+                      "size":  4499,
+                      "sha256":  "62589bf0b9f6ece81056cda190c1d3fdad411c47d73284670675d94dd4fe674a"
+                  },
+                  {
+                      "path":  "templates/server.properties",
+                      "size":  219,
+                      "sha256":  "8be1eda0677e911510c68729e6493912e8f839318ec3bc0f89a48f0d30c46d57"
+                  },
+                  {
+                      "path":  "upstream-drain-attestation.json",
+                      "size":  740,
+                      "sha256":  "149b342ea9f6d644899a9e040623a405fd84fe124c4e70e5d1737ef9bf1b62ce"
+                  }
+              ]
+}

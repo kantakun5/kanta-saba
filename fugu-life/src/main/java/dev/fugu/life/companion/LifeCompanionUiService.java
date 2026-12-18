@@ -18,6 +18,14 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import dev.fugu.api.combat.LifeRuneXpSpi;
+import dev.fugu.api.skill.LifeSkillService;
+import dev.fugu.life.activity.ActionPricingTable;
+import dev.fugu.life.activity.LifeActivityService;
+import dev.fugu.life.activity.LifeContainerPricing;
+import dev.fugu.life.activity.LifeMiningPricing;
+import dev.fugu.life.activity.LifeMiningRules;
+import dev.fugu.life.activity.RegisteredSourceRegistry;
 import dev.fugu.life.consent.BindingKey;
 import dev.fugu.life.consent.ConsentDecision;
 import dev.fugu.life.consent.ConsentIssueRequest;
@@ -37,7 +45,10 @@ import dev.fugu.life.db.LifeSingleWriterSqliteEngine;
 import dev.fugu.life.ledger.LedgerSqlSupport;
 import dev.fugu.life.ledger.LifeClock;
 import dev.fugu.life.ledger.RequestJournalService;
+import dev.fugu.life.placed.LifeContainerLotModel;
+import dev.fugu.life.quest.QuestClaimService;
 import dev.fugu.life.quest.QuestPayloadJson;
+import dev.fugu.life.quest.QuestSetIntegrityEvaluator;
 import dev.fugu.life.skill.LifeSkillCatalog;
 
 /**
@@ -56,9 +67,10 @@ import dev.fugu.life.skill.LifeSkillCatalog;
  *       {@code featureFlagsMask} is {@code 0x00000000} (paid switch OFF).</li>
  *   <li>QuestBonusStatus (section 4) is omitted; MilestoneList derives only
  *       LOCKED/CLAIMABLE from job levels (no milestone-claim table exists).</li>
- *   <li>Real skill effects, quest claim/reroll/bonus and milestone claim stay
+ *   <li>Real skill effects, quest reroll/bonus query and milestone claim stay
  *       OFF ({@code FEATURE_DISABLED}); paid main switch is
- *       {@code FEATURE_DISABLED_PAID_SWITCH}.</li>
+ *       {@code FEATURE_DISABLED_PAID_SWITCH}. Quest claim is real since B-245b
+ *       Slice 1 (production catalog v1, no fixture required).</li>
  *   <li>Consent verification adaptation uses an in-memory safety store and a
  *       synthetic two-member party; it assumes no session reset between
  *       issue and response (Wave 3 verification scope).</li>
@@ -100,9 +112,21 @@ public final class LifeCompanionUiService implements AutoCloseable {
     public static final String REASON_INVALID_JOB_IDS = "INVALID_JOB_IDS";
     public static final String REASON_SKILL_NOT_UNLOCKED = "SKILL_NOT_UNLOCKED";
     public static final String REASON_CONSENT_NOT_FOUND = "CONSENT_NOT_FOUND";
+    public static final String REASON_STALE_QUEST_DEF_VERSION = "STALE_QUEST_DEF_VERSION";
+    public static final String REASON_STALE_QUEST_SLOT_VERSION = "STALE_QUEST_SLOT_VERSION";
+    public static final String REASON_EXPIRED_DAY_ROLLOVER = "EXPIRED_DAY_ROLLOVER";
+    public static final String REASON_SLOT_NOT_COMPLETED = "SLOT_NOT_COMPLETED";
+    public static final String REASON_QUEST_SET_NOT_FOUND = "QUEST_SET_NOT_FOUND";
+    public static final String REASON_QUEST_SET_QUARANTINED = "QUEST_SET_QUARANTINED";
+    public static final String REASON_QUEST_CATALOG_UNAVAILABLE = "QUEST_CATALOG_VERSION_UNAVAILABLE";
+    public static final String REASON_CORE_MAINTENANCE_BLOCKED = "CORE_MAINTENANCE_BLOCKED";
+    public static final String REASON_INVALID_SLOT = "INVALID_SLOT";
+    public static final String REASON_PENDING_OUTCOME_UNKNOWN = "PENDING_OUTCOME_UNKNOWN";
 
     public static final int VERIFICATION_QUEST_DEF_VERSION = 1;
     public static final String VERIFICATION_TAX_POLICY_VERSION = "v1";
+    public static final int PRODUCTION_QUEST_DEF_VERSION = 1;
+    public static final String PRODUCTION_TAX_POLICY_VERSION = "v1";
 
     private static final int[] MILESTONE_LEVELS = {10, 25, 40, 60, 80, 100};
 
@@ -249,6 +273,11 @@ public final class LifeCompanionUiService implements AutoCloseable {
     private final LifeSingleWriterSqliteEngine engine;
     private final LifeClock clock;
     private final boolean verificationFixture;
+    private final LifeRuneXpSpi runeXpSpi;
+    private final Runnable onOutboxChanged;
+    private final ActionPricingTable productionPricing;
+    private final LifeActivityService activityService;
+    private final QuestClaimService questClaimService;
     private final ConsentService consentService;
     private final AtomicBoolean closed = new AtomicBoolean(false);
     private final AtomicLong consentSerial = new AtomicLong(0L);
@@ -261,10 +290,39 @@ public final class LifeCompanionUiService implements AutoCloseable {
      */
     public LifeCompanionUiService(java.nio.file.Path dbFile, LifeClock clock,
                                   boolean verificationFixture) throws SQLException {
+        this(dbFile, clock, verificationFixture, LifeRuneXpSpi.NOOP, () -> { });
+    }
+
+    /**
+     * B-245b Slice 1 constructor: {@code null} rune SPI / outbox callback are
+     * normalised to {@link LifeRuneXpSpi#NOOP} / a no-op. Builds the shared-engine
+     * {@link LifeActivityService} (source {@code fugu_life}) and the versioned
+     * {@link QuestClaimService} used by mining recording and quest claims.
+     */
+    public LifeCompanionUiService(java.nio.file.Path dbFile, LifeClock clock,
+                                  boolean verificationFixture, LifeRuneXpSpi runeXpSpi,
+                                  Runnable onOutboxChanged) throws SQLException {
         Objects.requireNonNull(dbFile, "dbFile");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.verificationFixture = verificationFixture;
+        this.runeXpSpi = runeXpSpi == null ? LifeRuneXpSpi.NOOP : runeXpSpi;
+        this.onOutboxChanged = onOutboxChanged == null ? () -> { } : onOutboxChanged;
         this.engine = LifeSingleWriterSqliteEngine.open(dbFile);
+        this.productionPricing = LifeMiningPricing.productionTable();
+        LifeContainerPricing.registerInto(this.productionPricing);
+        RegisteredSourceRegistry registry = new RegisteredSourceRegistry();
+        registry.register("fugu_life",
+                new RegisteredSourceRegistry.AllowedParentSpec("fugu_life", "mined_block", 3));
+        registry.register("fugu_life",
+                new RegisteredSourceRegistry.AllowedParentSpec("fugu_life", "smelt_batch", 3));
+        registry.register("fugu_life",
+                new RegisteredSourceRegistry.AllowedParentSpec("fugu_life", "brew_batch", 3));
+        QuestSetIntegrityEvaluator.CatalogResolver catalogResolver =
+                version -> version == 1 ? Optional.of(productionCatalog()) : Optional.empty();
+        this.activityService = new LifeActivityService(this.engine, registry, this.productionPricing,
+                this.clock, catalogResolver, () -> false);
+        this.questClaimService = new QuestClaimService(this.engine, this.clock, catalogResolver,
+                () -> false);
         final LifeSingleWriterSqliteEngine engineRef = this.engine;
         final LifeClock clockRef = this.clock;
         // Bridge the ledger clock (Instant based) to the consent skill clock.
@@ -449,12 +507,12 @@ public final class LifeCompanionUiService implements AutoCloseable {
     /**
      * The single write entry point for UI initialisation (called from
      * {@code /life} and join handling only). In one clock-gated transaction it
-     * bootstraps profile + 7 jobs and, when {@code verificationFixture} is on,
-     * the verification quest set (qgen bumps {@code state_version} by 1 and
-     * upserts the clock watermark in the same transaction). When the fixture
-     * is off and no quest set exists for today it writes nothing and returns
-     * an unavailable result; during clock regression it also writes nothing
-     * and returns {@code CLOCK_REGRESSION_BLOCKED}.
+     * bootstraps profile + 7 jobs and seeds today's quest set from the
+     * production catalog v1 when absent (qgen bumps {@code state_version} by 1
+     * and upserts the clock watermark in the same transaction), regardless of
+     * {@code verificationFixture} (B-245b Slice 1: the former verification
+     * catalog became production catalog v1). During clock regression it writes
+     * nothing and returns {@code CLOCK_REGRESSION_BLOCKED}.
      */
     public OpenUiResult openUi(UUID playerId) {
         requireOpen();
@@ -472,17 +530,9 @@ public final class LifeCompanionUiService implements AutoCloseable {
                     return new OpenSnapshot(null, REASON_CLOCK_REGRESSION_BLOCKED,
                             before.stateVersion());
                 }
-                boolean questExists = existsQuestSet(conn, player, dayKey);
-                if (!verificationFixture && !questExists) {
-                    return new OpenSnapshot(null, UiStateUnavailableException.REASON_CODE,
-                            before.stateVersion());
-                }
                 ensureBootstrap(conn, player, acceptedMs);
-                boolean seeded = false;
-                if (verificationFixture) {
-                    seeded = seedVerificationSetIfAbsent(conn, playerId, player, dayKey,
-                            acceptedMs);
-                }
+                boolean seeded = seedProductionSetIfAbsent(conn, playerId, player, dayKey,
+                        acceptedMs);
                 if (!seeded) {
                     LifeDatabase.upsertClock(conn, acceptedMs, dayKey);
                 }
@@ -784,10 +834,7 @@ public final class LifeCompanionUiService implements AutoCloseable {
                         "cast_skill", castFingerprint(playerId, m));
             }
             if (decoded instanceof LifeWireCodec.QuestClaim m) {
-                return handleDisabled(playerId, gens, m.requestId(), m.expectedVersion(),
-                        "quest_claim", LedgerSqlSupport.sha256Hex("quest_claim:v1:"
-                                + playerId + ":" + m.dayKey() + ":" + m.slot() + ":"
-                                + m.questDefVersion() + ":" + m.targetVersion()));
+                return handleQuestClaim(playerId, gens, m);
             }
             if (decoded instanceof LifeWireCodec.QuestReroll m) {
                 return handleDisabled(playerId, gens, m.requestId(), m.expectedVersion(),
@@ -1137,6 +1184,267 @@ public final class LifeCompanionUiService implements AutoCloseable {
         return framesWithState(playerId, gens, m.requestId(), outcome, true);
     }
 
+    /**
+     * Real {@code QUEST_CLAIM} handling (B-245b Slice 1): delegates to
+     * {@link QuestClaimService#claimSlotInTx} inside this service's single
+     * transaction (journal idempotency -&gt; integrity -&gt; clock -&gt; state /
+     * quest-def / slot version checks -&gt; deadline + COMPLETED -&gt; atomic
+     * acceptance). Only fresh {@code ACCEPTED} claims trigger the 30% life-rune
+     * XP grant (from the slot's frozen {@code reward_xp}) and the outbox-change
+     * callback; duplicate replays never re-fire either.
+     */
+    private List<OutboundFrame> handleQuestClaim(UUID playerId, SessionGens gens,
+                                                 LifeWireCodec.QuestClaim m) {
+        String player = playerId.toString();
+        QuestClaimService.ClaimResult result = executeMutation(conn ->
+                questClaimService.claimSlotInTx(conn, player, m.dayKey(), m.slot(),
+                        m.requestId(), m.expectedVersion(), m.questDefVersion(),
+                        m.targetVersion()));
+        long latest = result.postStateVersion() >= 0L
+                ? result.postStateVersion() : readStateVersionOrZero(player);
+        MutationOutcome outcome;
+        switch (result.outcome()) {
+            case ACCEPTED -> {
+                outcome = MutationOutcome.confirmed(result.postStateVersion(), true);
+                if (result.rewardXp() > 0L) {
+                    long runeAmount = result.rewardXp() * 30L / 100L;
+                    try {
+                        runeXpSpi.grantLifeRuneXp(playerId, runeAmount, "life_quest",
+                                "life_quest:" + m.dayKey() + ":" + m.slot());
+                    } catch (RuntimeException failure) {
+                        // Post-commit notification: never fail the accepted claim on it.
+                    }
+                }
+                try {
+                    onOutboxChanged.run();
+                } catch (RuntimeException failure) {
+                    // Post-commit notification: never fail the accepted claim on it.
+                }
+            }
+            case DUPLICATE_REPLAY -> outcome = MutationOutcome.confirmed(latest, false);
+            default -> outcome = MutationOutcome.rejected(
+                    questClaimReasonCode(result.outcome()), latest);
+        }
+        return framesWithState(playerId, gens, m.requestId(), outcome, true);
+    }
+
+    private static String questClaimReasonCode(QuestClaimService.Outcome outcome) {
+        return switch (outcome) {
+            case REQUEST_ID_CONFLICT -> REASON_REQUEST_ID_CONFLICT;
+            case CLOCK_REGRESSION_BLOCKED -> REASON_CLOCK_REGRESSION_BLOCKED;
+            case STALE_STATE_VERSION -> REASON_STALE_STATE_VERSION;
+            case STALE_QUEST_DEF_VERSION -> REASON_STALE_QUEST_DEF_VERSION;
+            case STALE_QUEST_SLOT_VERSION -> REASON_STALE_QUEST_SLOT_VERSION;
+            case EXPIRED_DAY_ROLLOVER -> REASON_EXPIRED_DAY_ROLLOVER;
+            case SLOT_NOT_COMPLETED -> REASON_SLOT_NOT_COMPLETED;
+            case SET_NOT_FOUND -> REASON_QUEST_SET_NOT_FOUND;
+            case QUEST_SET_QUARANTINED -> REASON_QUEST_SET_QUARANTINED;
+            case CATALOG_UNAVAILABLE -> REASON_QUEST_CATALOG_UNAVAILABLE;
+            case MAINTENANCE_BLOCKED -> REASON_CORE_MAINTENANCE_BLOCKED;
+            case INVALID_SLOT -> REASON_INVALID_SLOT;
+            case PENDING_UNKNOWN -> REASON_PENDING_OUTCOME_UNKNOWN;
+            default -> outcome.name();
+        };
+    }
+
+    /**
+     * Records one mined block through the shared-engine
+     * {@link LifeActivityService} (B-245b Slice 1). {@code materialName} is a
+     * Bukkit Material name classified by {@link LifeMiningRules}; unrewardable
+     * materials raise {@link IllegalArgumentException}. Each call uses a fresh
+     * nonce/canonical parent, so repeated breaks of distinct blocks never
+     * collide. On {@code ACCEPTED} the outbox-change callback fires (a
+     * {@code COIN_PAYOUT} outbox row may now exist). Players without a quest
+     * set still gain job XP / payout: quest progress simply applies to nothing.
+     */
+    public LifeSkillService.ActivityRecordResult recordMiningActivity(
+            UUID playerId, String materialName, String worldId, int x, int y, int z,
+            Instant completedAt) {
+        requireOpen();
+        Objects.requireNonNull(playerId, "playerId");
+        Objects.requireNonNull(worldId, "worldId");
+        Objects.requireNonNull(completedAt, "completedAt");
+        String actionKey = LifeMiningRules.actionKeyFor(materialName);
+        if (actionKey == null) {
+            throw new IllegalArgumentException("material is not rewardable: " + materialName);
+        }
+        Set<LifeSkillService.RewardBranch> branches = productionPricing.find(actionKey)
+                .map(ActionPricingTable.Pricing::eligibleBranches)
+                .orElseGet(() -> LifeMiningPricing.MINING_BRANCHES);
+        String nonce = UUID.randomUUID().toString();
+        LifeSkillService.CanonicalParentId parent =
+                new LifeSkillService.CanonicalParentId("fugu_life", "mined_block",
+                        List.of(worldId, x + "_" + y + "_" + z, nonce));
+        String operationId = "mine:" + playerId + ":" + nonce;
+        String evidenceDigest = LedgerSqlSupport.sha256Hex("mined_block:v1:" + playerId + ":"
+                + actionKey + ":" + worldId + ":" + x + ":" + y + ":" + z + ":" + nonce + ":"
+                + completedAt);
+        LifeSkillService.LifeActivityEvent event = new LifeSkillService.LifeActivityEvent(
+                "fugu_life", operationId, parent, branches, playerId,
+                LifeSkillService.LifeJobKey.MINER, actionKey, 1, completedAt, 1, evidenceDigest);
+        LifeSkillService.ActivityRecordResult result = activityService.recordActivity(event);
+        if (result.status() == LifeSkillService.ActivityRecordStatus.ACCEPTED) {
+            try {
+                onOutboxChanged.run();
+            } catch (RuntimeException failure) {
+                // Post-commit notification: the activity grant already landed.
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Records one hand-claimed smelting batch through the shared-engine
+     * {@link LifeActivityService} (B-245b Slice 2B, frozen design section
+     * 3.2.2). {@code inputMaterialName} must be one of
+     * {@link LifeContainerLotModel#DEFAULT_FURNACE_INPUTS} (trimmed /
+     * upper-cased before lookup; anything else, including {@code null},
+     * raises {@link IllegalArgumentException}) and {@code count} must be
+     * 1..64. Each call uses a fresh nonce/canonical parent. On
+     * {@code ACCEPTED} the outbox-change callback fires and, when the
+     * {@code RUNE_XP} branch completed, the frozen reserved rune XP (30% of
+     * gained job XP) is granted via {@code LifeRuneXpSpi} under source key
+     * {@code life_smelt}; non-ACCEPTED results fire neither.
+     */
+    public LifeSkillService.ActivityRecordResult recordSmeltingActivity(
+            UUID playerId, String inputMaterialName, String worldId, int x, int y, int z,
+            int count, Instant completedAt) {
+        requireOpen();
+        Objects.requireNonNull(playerId, "playerId");
+        Objects.requireNonNull(worldId, "worldId");
+        Objects.requireNonNull(completedAt, "completedAt");
+        String normalizedInput = inputMaterialName == null ? null
+                : inputMaterialName.trim().toUpperCase(Locale.ROOT);
+        if (normalizedInput == null
+                || !LifeContainerLotModel.DEFAULT_FURNACE_INPUTS.contains(normalizedInput)) {
+            throw new IllegalArgumentException(
+                    "input material is not smeltable: " + inputMaterialName);
+        }
+        if (count < 1 || count > LifeContainerPricing.SMELT_MAX_COUNT) {
+            throw new IllegalArgumentException("smelt count must be 1.."
+                    + LifeContainerPricing.SMELT_MAX_COUNT + ": " + count);
+        }
+        String actionKey = LifeContainerPricing.SMELT_ACTION_KEY;
+        Set<LifeSkillService.RewardBranch> branches = productionPricing.find(actionKey)
+                .orElseThrow().eligibleBranches();
+        String nonce = UUID.randomUUID().toString();
+        LifeSkillService.CanonicalParentId parent =
+                new LifeSkillService.CanonicalParentId("fugu_life", "smelt_batch",
+                        List.of(worldId, x + "_" + y + "_" + z, nonce));
+        String operationId = "smelt:" + playerId + ":" + nonce;
+        String evidenceDigest = LedgerSqlSupport.sha256Hex("smelt_batch:v1:" + playerId + ":"
+                + actionKey + ":" + normalizedInput + ":" + worldId + ":" + x + ":" + y + ":"
+                + z + ":" + count + ":" + nonce + ":" + completedAt);
+        LifeSkillService.LifeActivityEvent event = new LifeSkillService.LifeActivityEvent(
+                "fugu_life", operationId, parent, branches, playerId,
+                LifeSkillService.LifeJobKey.MINER, actionKey, count, completedAt, 1, evidenceDigest);
+        LifeSkillService.ActivityRecordResult result = activityService.recordActivity(event);
+        if (result.status() == LifeSkillService.ActivityRecordStatus.ACCEPTED) {
+            try {
+                onOutboxChanged.run();
+            } catch (RuntimeException failure) {
+                // Post-commit notification: the activity grant already landed.
+            }
+            grantReservedRuneXp(playerId, parent.canonicalString(), "life_smelt",
+                    operationId, result);
+        }
+        return result;
+    }
+
+    /**
+     * Records one hand-claimed brewing batch through the shared-engine
+     * {@link LifeActivityService} (B-245b Slice 2B, frozen design section
+     * 3.2.2). {@code count} must be 1..3. Each call uses a fresh
+     * nonce/canonical parent. On {@code ACCEPTED} the outbox-change callback
+     * fires and, when the {@code RUNE_XP} branch completed, the frozen
+     * reserved rune XP (30% of gained job XP) is granted via
+     * {@code LifeRuneXpSpi} under source key {@code life_brew};
+     * non-ACCEPTED results fire neither.
+     */
+    public LifeSkillService.ActivityRecordResult recordBrewingActivity(
+            UUID playerId, String worldId, int x, int y, int z, int count,
+            Instant completedAt) {
+        requireOpen();
+        Objects.requireNonNull(playerId, "playerId");
+        Objects.requireNonNull(worldId, "worldId");
+        Objects.requireNonNull(completedAt, "completedAt");
+        if (count < 1 || count > LifeContainerPricing.BREW_MAX_COUNT) {
+            throw new IllegalArgumentException("brew count must be 1.."
+                    + LifeContainerPricing.BREW_MAX_COUNT + ": " + count);
+        }
+        String actionKey = LifeContainerPricing.BREW_ACTION_KEY;
+        Set<LifeSkillService.RewardBranch> branches = productionPricing.find(actionKey)
+                .orElseThrow().eligibleBranches();
+        String nonce = UUID.randomUUID().toString();
+        LifeSkillService.CanonicalParentId parent =
+                new LifeSkillService.CanonicalParentId("fugu_life", "brew_batch",
+                        List.of(worldId, x + "_" + y + "_" + z, nonce));
+        String operationId = "brew:" + playerId + ":" + nonce;
+        String evidenceDigest = LedgerSqlSupport.sha256Hex("brew_batch:v1:" + playerId + ":"
+                + actionKey + ":" + worldId + ":" + x + ":" + y + ":" + z + ":" + count + ":"
+                + nonce + ":" + completedAt);
+        LifeSkillService.LifeActivityEvent event = new LifeSkillService.LifeActivityEvent(
+                "fugu_life", operationId, parent, branches, playerId,
+                LifeSkillService.LifeJobKey.ALCHEMIST, actionKey, count, completedAt, 1,
+                evidenceDigest);
+        LifeSkillService.ActivityRecordResult result = activityService.recordActivity(event);
+        if (result.status() == LifeSkillService.ActivityRecordStatus.ACCEPTED) {
+            try {
+                onOutboxChanged.run();
+            } catch (RuntimeException failure) {
+                // Post-commit notification: the activity grant already landed.
+            }
+            grantReservedRuneXp(playerId, parent.canonicalString(), "life_brew",
+                    operationId, result);
+        }
+        return result;
+    }
+
+    /**
+     * Grants the frozen 30% life-rune XP for an ACCEPTED container activity
+     * whose {@code RUNE_XP} branch completed (Slice 2B): reads
+     * {@code reserved_rune_xp} from the same DB and forwards it via
+     * {@link LifeRuneXpSpi}. A failed/zero read skips the grant and an SPI
+     * failure never fails the already-recorded activity.
+     */
+    private void grantReservedRuneXp(UUID playerId, String canonicalParentId,
+                                     String sourceKey, String operationId,
+                                     LifeSkillService.ActivityRecordResult result) {
+        LifeSkillService.BranchOutcome runeOutcome =
+                result.branchOutcomes().get(LifeSkillService.RewardBranch.RUNE_XP);
+        if (runeOutcome == null
+                || runeOutcome.state() != LifeSkillService.BranchState.COMPLETED) {
+            return;
+        }
+        long amount;
+        try {
+            Long reserved = engine.read(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "SELECT reserved_rune_xp FROM life_activity_branch_reservations "
+                                + "WHERE canonical_parent_id=? AND reward_branch='RUNE_XP'")) {
+                    ps.setString(1, canonicalParentId);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        return rs.next() ? rs.getLong(1) : 0L;
+                    }
+                }
+            }).get();
+            amount = reserved == null ? 0L : reserved;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return;
+        } catch (Exception failure) {
+            return;
+        }
+        if (amount <= 0L) {
+            return;
+        }
+        try {
+            runeXpSpi.grantLifeRuneXp(playerId, amount, sourceKey, operationId);
+        } catch (RuntimeException failure) {
+            // Post-commit notification: the activity grant already landed.
+        }
+    }
+
     private List<OutboundFrame> handleDisabled(UUID playerId, SessionGens gens, String requestId,
                                                long expectedVersion, String kind, String fingerprint) {
         String player = playerId.toString();
@@ -1330,16 +1638,18 @@ public final class LifeCompanionUiService implements AutoCloseable {
         return List.copyOf(out);
     }
 
-    // ---------- verification fixture catalog ----------
+    // ---------- production catalog v1 (former verification catalog) ----------
 
     /**
-     * Fixed verification-only quest catalog (Wave 3): tier goals/rewards are
-     * the frozen fixture amounts (tier0 10 / 100000 minor / 250 XP, tier1
-     * 5 / 250000 / 600, tier2 3 / 400000 / 1200). Template ids follow the
-     * existing {@code b_}/{@code i_}/{@code e_} fixture pattern and cover
-     * every job per tier so deterministic drawing never starves.
+     * Production quest catalog v1 (B-245b Slice 1: the Wave 3 verification
+     * catalog promoted unchanged): tier goals/rewards are the frozen amounts
+     * (tier0 10 / 100000 minor / 250 XP, tier1 5 / 250000 / 600, tier2
+     * 3 / 400000 / 1200) under {@code questDefVersion=1} /
+     * {@code taxPolicyVersion="v1"}. Template ids follow the existing
+     * {@code b_}/{@code i_}/{@code e_} pattern and cover every job per tier so
+     * deterministic drawing never starves.
      */
-    public static List<LifeQuestDrawer.QuestCandidate> verificationCatalog() {
+    public static List<LifeQuestDrawer.QuestCandidate> productionCatalog() {
         return List.of(
                 candidate(0, 0, "b_miner_coal", 10, 100_000L, 250L),
                 candidate(0, 0, "b_miner_stone", 10, 100_000L, 250L),
@@ -1367,9 +1677,18 @@ public final class LifeCompanionUiService implements AutoCloseable {
                 candidate(2, 6, "e_explore_abyss", 3, 400_000L, 1_200L));
     }
 
-    public static String verificationCatalogFingerprint() {
+    /** The verification catalog is the production catalog (same 24 candidates). */
+    public static List<LifeQuestDrawer.QuestCandidate> verificationCatalog() {
+        return productionCatalog();
+    }
+
+    public static String productionCatalogFingerprint() {
         return LifeQuestDrawer.catalogFingerprintSha256(
-                VERIFICATION_QUEST_DEF_VERSION, verificationCatalog());
+                PRODUCTION_QUEST_DEF_VERSION, productionCatalog());
+    }
+
+    public static String verificationCatalogFingerprint() {
+        return productionCatalogFingerprint();
     }
 
     private static LifeQuestDrawer.QuestCandidate candidate(int tier, int job, String template,
@@ -1429,12 +1748,12 @@ public final class LifeCompanionUiService implements AutoCloseable {
     }
 
     /**
-     * Seeds the verification quest set if absent. On seeding, the same
+     * Seeds today's production quest set if absent. On seeding, the same
      * transaction bumps {@code life_profiles.state_version} by 1, journals
      * {@code qgen:<dayKey>} with the real prev/post versions, and upserts
      * {@code life_clock_state}. Returns {@code true} when seeded.
      */
-    private static boolean seedVerificationSetIfAbsent(Connection conn, UUID playerUuid,
+    private static boolean seedProductionSetIfAbsent(Connection conn, UUID playerUuid,
                                                        String player, String dayKey,
                                                        long acceptedMs) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement(
@@ -1454,20 +1773,20 @@ public final class LifeCompanionUiService implements AutoCloseable {
         LifeJobId initialMain1 = profile.mainJob1() == null ? null
                 : LifeJobId.fromOrdinal(profile.mainJob1());
         List<LifeQuestDrawer.QuestCandidate> drawn = LifeQuestDrawer.drawInitial(
-                dayKey, playerUuid, VERIFICATION_QUEST_DEF_VERSION,
-                initialMain0, initialMain1, verificationCatalog());
+                dayKey, playerUuid, PRODUCTION_QUEST_DEF_VERSION,
+                initialMain0, initialMain1, productionCatalog());
         int bonusTarget = LifeQuestDrawer.bonusTargetJob(
                 initialMain0, drawn.get(0).jobId()).ordinal();
-        String fingerprint = verificationCatalogFingerprint();
+        String fingerprint = productionCatalogFingerprint();
         try (PreparedStatement ps = conn.prepareStatement(
                 "INSERT INTO life_daily_quest_sets(player_uuid, day_key, quest_def_version, "
                         + "catalog_fingerprint_sha256, tax_policy_version, initial_main_job_0, "
                         + "initial_main_job_1, bonus_target_job) VALUES(?,?,?,?,?,?,?,?)")) {
             ps.setString(1, player);
             ps.setString(2, dayKey);
-            ps.setInt(3, VERIFICATION_QUEST_DEF_VERSION);
+            ps.setInt(3, PRODUCTION_QUEST_DEF_VERSION);
             ps.setString(4, fingerprint);
-            ps.setString(5, VERIFICATION_TAX_POLICY_VERSION);
+            ps.setString(5, PRODUCTION_TAX_POLICY_VERSION);
             setNullableInt(ps, 6, profile.mainJob0());
             setNullableInt(ps, 7, profile.mainJob1());
             ps.setInt(8, bonusTarget);
@@ -1499,9 +1818,9 @@ public final class LifeCompanionUiService implements AutoCloseable {
             templates.append('"').append(QuestPayloadJson.escape(c.templateId())).append('"');
         }
         String payload = "{\"dayKey\":\"" + QuestPayloadJson.escape(dayKey)
-                + "\",\"questDefVersion\":" + VERIFICATION_QUEST_DEF_VERSION
+                + "\",\"questDefVersion\":" + PRODUCTION_QUEST_DEF_VERSION
                 + ",\"catalogFingerprintSha256\":\"" + fingerprint + "\""
-                + ",\"taxPolicyVersion\":\"" + VERIFICATION_TAX_POLICY_VERSION + "\""
+                + ",\"taxPolicyVersion\":\"" + PRODUCTION_TAX_POLICY_VERSION + "\""
                 + ",\"initialTemplateIds\":[" + templates + "]"
                 + ",\"bonusTargetJob\":" + bonusTarget + "}";
         long prevVersion = profile.stateVersion();

@@ -39,11 +39,11 @@ public final class MinimapHudOverlay {
     private static final Identifier HUD_ID = Identifier.fromNamespaceAndPath("fugu", "minimap_hud");
 
     public static final int BASE_WIDTH = 112;
-    public static final int BASE_HEIGHT = 114;
+    public static final int BASE_HEIGHT = 120;
     private static final int MAP_X = 6;
     private static final int MAP_Y = 4;
     private static final int MAP_SIZE = 100;
-    private static final int COORD_Y = 105;
+    private static final int COORD_Y = 106;
     private static final int MINIMAP_CANVAS_PX = 128;
 
     private static volatile boolean externalEditorSuppressed;

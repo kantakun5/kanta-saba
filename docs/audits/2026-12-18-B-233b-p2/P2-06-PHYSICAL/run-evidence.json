@@ -1,0 +1,499 @@
+{
+  "schema": "b233b-p2-run-evidence/v1",
+  "caseId": "P2-06-PHYSICAL",
+  "runId": "run-20261218-p2-06-final",
+  "runExecutionId": "runexec-run-20261218-p2-06-final",
+  "configProfileId": "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+  "sealedRestoreSetId": "sealed-8ef40dd34703eb74d42a2910f7834f03",
+  "sourceRunExecutionId": "runexec-run-20261216-b1-01",
+  "passed": true,
+  "allPassed": true,
+  "verifiedAtUtc": "2026-12-18T11:19:39.955943Z",
+  "checkCount": 20,
+  "failedCount": 0,
+  "failedCheckIds": [],
+  "layerManifests": {
+    "baseManifestSha256": "5b0135c50192df8bcf8514bb1d8dcd8d2beed089ea582b025188d685a00bbfe7",
+    "initManifestSha256": "7495a2c2544dbfcb3e48512b027ea74a5c54770084c95d3c394215c14af0ed4c",
+    "sourceManifestSha256": "119b53bf6ef9eb5e46683dfeb31db9ccd0f736816b3c318a210e03a25b7edc00",
+    "p1ProofSha256": "46b086fae3b7ca4fa45eefcbde73bd1c6e383f775cf0403f66896d7390b8d0b2",
+    "layer1BeforeSha256": "233fb5169f728c1678e20c458b726972aa86f65a407f90cd33b9e0a21c64abf3",
+    "layer1AfterSha256": "233fb5169f728c1678e20c458b726972aa86f65a407f90cd33b9e0a21c64abf3",
+    "baseManifest": "base-manifest.json",
+    "initManifest": "run-init-manifest.json",
+    "sourceManifest": "seeded-baseline-b1-manifest.json"
+  },
+  "source": {
+    "sourceImageDir": "BASELINE-EXISTING-ANCHOR",
+    "manifestFileCount": 81,
+    "verifiedAtStartCount": 81,
+    "manifestShaUnchangedFinal": true
+  },
+  "tools": {
+    "entryCount": 53,
+    "checkedFileCount": 53,
+    "matchedCount": 53,
+    "subFailures": "",
+    "tools": [
+      {
+        "name": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient$Assembly.class",
+        "path": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient$Assembly.class",
+        "sha256": "9937f6af8a951b6f6201bfb34c2d649f4b905f941eeeab64e6db5741f3af944e",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient$Conn.class",
+        "path": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient$Conn.class",
+        "sha256": "e9bef7d761374c9163f5fd11a1a20c005ff5effe642b5e53b8848b8d6b26b1ef",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient$DeltaRecord.class",
+        "path": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient$DeltaRecord.class",
+        "sha256": "cdf92c953e67841182dfda71eea274c13cfc88f379016ca62b2cefc3bf183c67",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient$Json.class",
+        "path": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient$Json.class",
+        "sha256": "1427f383ccc144ea5a177d177903489b5f5499ccebf72f6d31092bcacbec9c23",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient$Packet.class",
+        "path": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient$Packet.class",
+        "sha256": "9a30d46d6fa26ec22cb0badce0d6e1fa9746c9bc9b42878a893232df0dcf3734",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient$PacketBuilder.class",
+        "path": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient$PacketBuilder.class",
+        "sha256": "3cc627938b53ca55c1a75a71cd385c5738727509b6ae503424d525adf0f2f5fd",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient$ParsedArgs.class",
+        "path": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient$ParsedArgs.class",
+        "sha256": "327a12ab070c974b57f4d4396f9009c93721efe376627759d978cb7e3f9a6016",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient$PendingBuffer.class",
+        "path": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient$PendingBuffer.class",
+        "sha256": "0227c0f557559162459479a27a42a29513c9b4888fbd6fdc42ac69ba195dd936",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient$Reader.class",
+        "path": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient$Reader.class",
+        "sha256": "c32ea5455a18fb4a54b9d4e301dcdd422f0c5988fb52c80dd7d6b65aef302a6e",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient$SnapshotTuple.class",
+        "path": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient$SnapshotTuple.class",
+        "sha256": "0eb76a93789ac12b87253d7115505a079a29531ed2ff6629820b13797fbc3225",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient.class",
+        "path": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient.class",
+        "sha256": "685235d56e77b67f3c203749ed107b0c6205179ab27c595a6003d7d2fb578bc5",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/AnchorSupport$ClassifierFixture.class",
+        "path": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/AnchorSupport$ClassifierFixture.class",
+        "sha256": "b874d6ba299d8506d4d28d38e93c8a2cb439e5617beadb9e0585fa6b7047dd92",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/AnchorSupport.class",
+        "path": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/AnchorSupport.class",
+        "sha256": "c95533789ba5d98553059c5563858d49d843cf023dfddfd110273c12bdb2a9ae",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/DbFixtures.class",
+        "path": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/DbFixtures.class",
+        "sha256": "ad5922bbf48737f0f1fa80597c170eb34ca934e567f5ddf80cadf998339a57f7",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/NbtFixtures$NbtBytes.class",
+        "path": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/NbtFixtures$NbtBytes.class",
+        "sha256": "04de26bf314a908577c93c047bdc46e454e81c7f221e71907e500620a0385af5",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/NbtFixtures$ParsedBlock.class",
+        "path": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/NbtFixtures$ParsedBlock.class",
+        "sha256": "715f11b1b1fce1f629ef69c4030908c9985320871fc782a7b1a4c49601bfb627",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/NbtFixtures.class",
+        "path": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/NbtFixtures.class",
+        "sha256": "72ed7a932a9bab1f473380431053dc776d6b78463b97fde093b33eb78f317473",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/P2ContractVerifier$CheckBody.class",
+        "path": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/P2ContractVerifier$CheckBody.class",
+        "sha256": "24c095dd3742f1a0e57264f740ce24069a486cb3c5967bb2df7ff604bc416039",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/P2ContractVerifier$Obs.class",
+        "path": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/P2ContractVerifier$Obs.class",
+        "sha256": "74eaa36ed4589dc3dcec5f74276fe153a2e325f77b1816828f5da7448c5a86e5",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/P2ContractVerifier$SqlAttempt.class",
+        "path": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/P2ContractVerifier$SqlAttempt.class",
+        "sha256": "2f350e920ed3c011f6531a7ed664395e3bc83900d34b1808ea042068cc2af734",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/P2ContractVerifier.class",
+        "path": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/P2ContractVerifier.class",
+        "sha256": "9c043d2706850493220fa378255f5eceb16552ab098ec2e9461e2ce454f42d40",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/Place16AndSave$ReceiptEntry.class",
+        "path": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/Place16AndSave$ReceiptEntry.class",
+        "sha256": "f523ba5c5c9564b7463c0259825243e66bee0d29b0be909c253336c2d71ec981",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/Place16AndSave$SaveHolder.class",
+        "path": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/Place16AndSave$SaveHolder.class",
+        "sha256": "3bcc093a7a2b73da538da022b1d0c89de8efede04a1bc48a7aa7485df86e0f1a",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/Place16AndSave.class",
+        "path": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/Place16AndSave.class",
+        "sha256": "1d877eef080d7d3bd9641b93b101a5c0d69754c7771725ab6053f9a70dd29061",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/CasesAnchor.class",
+        "path": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/CasesAnchor.class",
+        "sha256": "78f6094cf637ed92edda3d797b2cc341d14a27176f613a003af7738aca258138",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/CasesChunk.class",
+        "path": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/CasesChunk.class",
+        "sha256": "8fa33762416ef91d31eb4a7fa8031cf62024500fd78aa735d28558cfbf76c3fa",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/CasesGate.class",
+        "path": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/CasesGate.class",
+        "sha256": "e592316140e4d9da1cabb3053170b6108d86991301d63e2a3e380cc61b293a68",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/CasesPhysical$1.class",
+        "path": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/CasesPhysical$1.class",
+        "sha256": "eaf2ce22848ac47ca2cabbe1abdf3ed53c00c3ea7cad6cb82857dcbe09c40f9f",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/CasesPhysical$1ClassifyCase.class",
+        "path": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/CasesPhysical$1ClassifyCase.class",
+        "sha256": "864521d16ba585e7601d28408b8f771432320fae6228b02021c115bb3d9e4173",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/CasesPhysical.class",
+        "path": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/CasesPhysical.class",
+        "sha256": "d28dca771318fcd3991fb23dd016965f1be178edb6391ea9a172e2d2243fb023",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/CasesPlayer$1Online.class",
+        "path": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/CasesPlayer$1Online.class",
+        "sha256": "4b124652d2cc02e747701d51f7400cc0dfd769b3da455fde9e7506522a9b9e86",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/CasesPlayer.class",
+        "path": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/CasesPlayer.class",
+        "sha256": "00fa44a1567499151a3882b8a76ae325452d61761815a92b288984a590bc34d8",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/P2ProbePlugin.class",
+        "path": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/P2ProbePlugin.class",
+        "sha256": "aebc0a13892a19a3c62c9751e9cd7b90549f1d033c5a26cc5d72c20b808cfb26",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/ProbeSupport$Checks$Check.class",
+        "path": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/ProbeSupport$Checks$Check.class",
+        "sha256": "b0e3e4124eec5d5aeb9b3c2480c65777c6e6e36656b9d94b8be372726b2c34a7",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/ProbeSupport$Checks.class",
+        "path": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/ProbeSupport$Checks.class",
+        "sha256": "bc4221f32c0df259496416562469f5e338b4439f9e2b3244fecef348c07a577b",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/ProbeSupport$Json.class",
+        "path": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/ProbeSupport$Json.class",
+        "sha256": "e6aa35c03cba7b7dc0a5f150df49c9623d9002b81de8602c62a550e81c91e4ba",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/ProbeSupport$Live.class",
+        "path": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/ProbeSupport$Live.class",
+        "sha256": "1d8b97fec60478a66d0a8069686ab9e2971bab1abcd3ec2d2f135fe2343796e1",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/ProbeSupport$NbtWriter.class",
+        "path": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/ProbeSupport$NbtWriter.class",
+        "sha256": "5017f9ada3e8dc3caed8f9423757f40913fbea9994d9dace90ae07d839f5bf8b",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/ProbeSupport$PlacedRef.class",
+        "path": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/ProbeSupport$PlacedRef.class",
+        "sha256": "6a34b2f6136546474ab5a4b25141bb1f29a0aede1845f52f5929b3b6c6329cc4",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/ProbeSupport$WorldInfo.class",
+        "path": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/ProbeSupport$WorldInfo.class",
+        "sha256": "a6da824f85dff9ce7ae24ad76b58f5a316c56e216d926d1519956b8cafdf1219",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/ProbeSupport.class",
+        "path": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/ProbeSupport.class",
+        "sha256": "e64f4d53b7bcd5796d1b5572604be4ae80dff7ee547dcbad1f062e6886b89a47",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-probe-classes/plugin.yml",
+        "path": "tools/p2-probe-classes/plugin.yml",
+        "sha256": "d8000ddb6436b98026d5cfec36dcea7a5b4ba3b2d040b9a5ff76415c78de370d",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-verifier-classes/dev/fugu/blocks/harness/p2/MiniJson$JsonException.class",
+        "path": "tools/p2-verifier-classes/dev/fugu/blocks/harness/p2/MiniJson$JsonException.class",
+        "sha256": "793a6d677670916862726461a77788725f2c3d93ac25b65b5ba021fac6ffcd9f",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-verifier-classes/dev/fugu/blocks/harness/p2/MiniJson$Parser.class",
+        "path": "tools/p2-verifier-classes/dev/fugu/blocks/harness/p2/MiniJson$Parser.class",
+        "sha256": "4d38fb07ef8e16eedcf5afe191a7ab3ccde326d1a5fa73bc5bb147941c4e57ce",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-verifier-classes/dev/fugu/blocks/harness/p2/MiniJson.class",
+        "path": "tools/p2-verifier-classes/dev/fugu/blocks/harness/p2/MiniJson.class",
+        "sha256": "e02180324df6d53e7e386bc081e3cef528179b78f8d7145ac2b56f179ddb4ed1",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-verifier-classes/dev/fugu/blocks/harness/p2/P2EvidenceVerifier$CheckRec.class",
+        "path": "tools/p2-verifier-classes/dev/fugu/blocks/harness/p2/P2EvidenceVerifier$CheckRec.class",
+        "sha256": "c26ec64442f19b66dd7d71bf3d84f182bc58aa97dcc58bfac7b1bc5f43f427a6",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-verifier-classes/dev/fugu/blocks/harness/p2/P2EvidenceVerifier$DbWork.class",
+        "path": "tools/p2-verifier-classes/dev/fugu/blocks/harness/p2/P2EvidenceVerifier$DbWork.class",
+        "sha256": "73b305510ee8e21db1f7605524c680b0362abeb6321c0b9fcac04c62a27c4c64",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-verifier-classes/dev/fugu/blocks/harness/p2/P2EvidenceVerifier$RowMapper.class",
+        "path": "tools/p2-verifier-classes/dev/fugu/blocks/harness/p2/P2EvidenceVerifier$RowMapper.class",
+        "sha256": "9911f738c03a20730e082dc8e2f14792f566facf28743e77eaafa7a2b0bcb604",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-verifier-classes/dev/fugu/blocks/harness/p2/P2EvidenceVerifier$Section.class",
+        "path": "tools/p2-verifier-classes/dev/fugu/blocks/harness/p2/P2EvidenceVerifier$Section.class",
+        "sha256": "109e742aaaec480997375a19927bdaeb803aede664eeb2b56008eb54cc863877",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-verifier-classes/dev/fugu/blocks/harness/p2/P2EvidenceVerifier$SourceFileEnt.class",
+        "path": "tools/p2-verifier-classes/dev/fugu/blocks/harness/p2/P2EvidenceVerifier$SourceFileEnt.class",
+        "sha256": "401d0b1ee9483e60f11f2c5f67568bee82752b91b5c09a8ff35b8226c0a793a0",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-verifier-classes/dev/fugu/blocks/harness/p2/P2EvidenceVerifier$UsageException.class",
+        "path": "tools/p2-verifier-classes/dev/fugu/blocks/harness/p2/P2EvidenceVerifier$UsageException.class",
+        "sha256": "e4acc5169632697c6760b6fc40f09a8aef52a8ca09fa64cc77cd112336c8c70d",
+        "matched": true
+      },
+      {
+        "name": "tools/p2-verifier-classes/dev/fugu/blocks/harness/p2/P2EvidenceVerifier.class",
+        "path": "tools/p2-verifier-classes/dev/fugu/blocks/harness/p2/P2EvidenceVerifier.class",
+        "sha256": "c10efc36450a49e09da0a58dd140811b516ea6c8136f36a3d896296fa88ec91e",
+        "matched": true
+      },
+      {
+        "name": "runtime/FuguBlocksP2Probe-0.1.0-p2.jar",
+        "path": "runtime/FuguBlocksP2Probe-0.1.0-p2.jar",
+        "sha256": "72775f086a7dea090907d9a9c56af23e1230be973e58e9a7171e6505a9aa0cdf",
+        "matched": true
+      }
+    ]
+  },
+  "wireReports": [
+    {
+      "parseable": true,
+      "mode": "hold",
+      "username": "fugubot1",
+      "completed": true,
+      "errorsEmpty": true,
+      "negotiatedCaps": [
+        "v1_base",
+        "v1_studio_v2",
+        "v1_token_grant"
+      ]
+    }
+  ],
+  "probe": {
+    "parseable": true,
+    "ok": true,
+    "checkCount": 19,
+    "failedCheckCount": 0
+  },
+  "contract": {
+    "supplied": false
+  },
+  "paperLogs": {
+    "paperOutLog": "logs/paper.out.log",
+    "paperLatestLog": "logs/latest.log",
+    "paperOutSha256": "150f66218dc62bed09400b2e34f804a62bc24392bfe367e373dad7aebbb2e9b0",
+    "paperLatestSha256": "a54cca4e021cbd48a8963f80b3cd808f17b2d7b2d7ebec66924d6b1d06091790",
+    "gatesPassedLine": true,
+    "probeReadyLine": true,
+    "paperDone": true,
+    "startupHaltedPresent": false
+  },
+  "database": {
+    "liveDbPath": "blocks-db/blocks.db",
+    "liveDbSha256": "73f8ee24fd3cd37fdd5b2c25809456025ade373d5b8890bf5fb08e5b7e5bc0a0",
+    "liveDbSize": 462848,
+    "liveDbWalSidecarPresent": false,
+    "liveDbShmSidecarPresent": false,
+    "loadedViaThrowawayCopy": true,
+    "tableCount": 24,
+    "indexCount": 32,
+    "triggerCount": 2,
+    "checkpointCount": 1,
+    "walLineCount": 1,
+    "walSha256": "31674a300ea0636bdb89cb7eb41612903ddbb8496b3f5bd80413bb82c848dd5f",
+    "mirrorSha256": "31674a300ea0636bdb89cb7eb41612903ddbb8496b3f5bd80413bb82c848dd5f",
+    "tableCounts": {
+      "schema_meta": 1,
+      "player_asset_generations": 1,
+      "player_asset_gen_reservations": 5,
+      "world_texture_assets": 1,
+      "block_defs": 1,
+      "block_scripts": 0,
+      "block_drafts": 0,
+      "generation_requests": 0,
+      "draft_assets": 0,
+      "placed_blocks": 2,
+      "chunk_sync_meta": 1,
+      "placed_block_intents": 8,
+      "intent_cells": 8,
+      "cell_reservations": 0,
+      "drop_ledger": 0,
+      "break_script_audit": 0,
+      "active_redstone_pulses": 0,
+      "block_quotes": 0,
+      "block_orders": 0,
+      "block_order_events": 0,
+      "operation_fences": 9,
+      "asset_attempts": 0,
+      "world_asset_uses": 0,
+      "integrity_checkpoints": 1
+    },
+    "snapshots": [
+      {
+        "seq": 1,
+        "path": "external-anchor/inventory-snapshots/anchor-1.json",
+        "sha256": "69006b98425c4d063c857606f0fba194d88a1ddc86132c50a06a2da3b4e0d1ed",
+        "referencedByWal": true,
+        "walReferencedSha256": "69006b98425c4d063c857606f0fba194d88a1ddc86132c50a06a2da3b4e0d1ed"
+      }
+    ],
+    "missingReferencedSnapshotSeqs": [],
+    "orphanSnapshotSeqs": [],
+    "sourceWalLineCount": 1,
+    "sourceWalSha256": "31674a300ea0636bdb89cb7eb41612903ddbb8496b3f5bd80413bb82c848dd5f",
+    "sourceMirrorSha256": "31674a300ea0636bdb89cb7eb41612903ddbb8496b3f5bd80413bb82c848dd5f",
+    "sourceDbCheckpointCount": 1
+  },
+  "effectiveConfig": {
+    "sha256": "ac93ba06a370bb9569098a25693ce9ac2ef6b2015d2c3b812006d47709da0200",
+    "advertiseChunkSplit": "false",
+    "maxPlayers": "1"
+  },
+  "secrets": {
+    "secretFree": true,
+    "liveConfigSecretValuesCheckedInternally": 5,
+    "excludedByDesign": "plugins/FuguCore/config.yml, plugins/FuguBlocks/config.yml, runtime/*.secret"
+  },
+  "caseDiskFacts": {
+    "placedRowCount": 2,
+    "deletedDefsCount": 1,
+    "placeCommitted": true,
+    "placeAborted": true,
+    "committedPlaceCellFree": true,
+    "fenceAwaitingAnchor": true,
+    "pulseRestoreCommitted": true,
+    "pulseClosedByRestore": true,
+    "activePulseRows": 0,
+    "liveTableCounts": {
+      "schema_meta": 1,
+      "player_asset_generations": 1,
+      "player_asset_gen_reservations": 5,
+      "world_texture_assets": 1,
+      "block_defs": 1,
+      "block_scripts": 0,
+      "block_drafts": 0,
+      "generation_requests": 0,
+      "draft_assets": 0,
+      "placed_blocks": 2,
+      "chunk_sync_meta": 1,
+      "placed_block_intents": 8,
+      "intent_cells": 8,
+      "cell_reservations": 0,
+      "drop_ledger": 0,
+      "break_script_audit": 0,
+      "active_redstone_pulses": 0,
+      "block_quotes": 0,
+      "block_orders": 0,
+      "block_order_events": 0,
+      "operation_fences": 9,
+      "asset_attempts": 0,
+      "world_asset_uses": 0,
+      "integrity_checkpoints": 1
+    }
+  },
+  "outputs": {
+    "evidence": "run-evidence.json",
+    "outputEscapedWorkDir": false,
+    "report": "p2-verification-report.json"
+  }
+}

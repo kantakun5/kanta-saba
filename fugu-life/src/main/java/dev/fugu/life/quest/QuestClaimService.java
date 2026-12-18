@@ -39,12 +39,27 @@ public final class QuestClaimService {
         PENDING_UNKNOWN,
         SET_NOT_FOUND,
         MAINTENANCE_BLOCKED,
-        INVALID_SLOT
+        INVALID_SLOT,
+        STALE_STATE_VERSION,
+        STALE_QUEST_DEF_VERSION,
+        STALE_QUEST_SLOT_VERSION
     }
 
-    public record ClaimResult(Outcome outcome, String payoutBusinessId, String bonusReservationId) {
+    /**
+     * Claim verdict. {@code rewardXp} is the claimed slot's frozen
+     * {@code reward_xp} (0 unless accepted/replayed); {@code postStateVersion}
+     * is the profile {@code state_version} after this claim (-1 when unknown),
+     * letting the UI layer answer version checks without a second read.
+     */
+    public record ClaimResult(Outcome outcome, String payoutBusinessId, String bonusReservationId,
+                              long rewardXp, long postStateVersion) {
         public ClaimResult {
             Objects.requireNonNull(outcome, "outcome");
+        }
+
+        /** Legacy three-field shape kept for existing callers/tests. */
+        public ClaimResult(Outcome outcome, String payoutBusinessId, String bonusReservationId) {
+            this(outcome, payoutBusinessId, bonusReservationId, 0L, -1L);
         }
     }
 
@@ -70,7 +85,8 @@ public final class QuestClaimService {
             return new ClaimResult(Outcome.INVALID_SLOT, null, null);
         }
         try {
-            return engine.execute(conn -> claimInTx(conn, playerUuid, dayKey, slot, flk1RequestId));
+            return engine.execute(conn -> claimInTx(conn, playerUuid, dayKey, slot, flk1RequestId,
+                    false, 0L, 1, 0L));
         } catch (OutcomeUnknownException e) {
             // Local commit outcome unknown: never a blind retry permission; the caller must
             // reconcile durable facts (acceptance/outbox may or may not have landed).
@@ -80,15 +96,68 @@ public final class QuestClaimService {
         }
     }
 
+    /**
+     * Version-checked overload (B-245b, FLK1 {@code QUEST_CLAIM}): after the
+     * journal/integrity/clock gates it verifies, in fixed order,
+     * {@code expectedVersion == profile.state_version}, then
+     * {@code questDefVersion == set.quest_def_version}, then
+     * {@code targetVersion == slot.quest_slot_version}, then the deadline day
+     * and {@code COMPLETED} status, before the same atomic acceptance as
+     * {@link #claimSlot}. The journal fingerprint binds day/slot/questDefVersion/
+     * targetVersion, so a replay with changed content is a request-id conflict.
+     */
+    public ClaimResult claimSlotVersioned(String playerUuid, String dayKey, int slot,
+                                          String flk1RequestId, long expectedVersion,
+                                          int questDefVersion, long targetVersion) {
+        Objects.requireNonNull(playerUuid, "playerUuid");
+        Objects.requireNonNull(dayKey, "dayKey");
+        Objects.requireNonNull(flk1RequestId, "flk1RequestId");
+        if (slot < 0 || slot > 2) {
+            return new ClaimResult(Outcome.INVALID_SLOT, null, null);
+        }
+        try {
+            return engine.execute(conn -> claimInTx(conn, playerUuid, dayKey, slot, flk1RequestId,
+                    true, expectedVersion, questDefVersion, targetVersion));
+        } catch (OutcomeUnknownException e) {
+            return new ClaimResult(Outcome.PENDING_UNKNOWN, null, null);
+        } catch (Exception e) {
+            throw new IllegalStateException("quest claim failed: " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * In-transaction form of {@link #claimSlotVersioned} for callers that already
+     * own the single-writer transaction (the Companion UI service). Must be
+     * called on the writer thread inside that caller's transaction; it never
+     * submits a nested engine transaction.
+     */
+    public ClaimResult claimSlotInTx(Connection conn, String playerUuid, String dayKey, int slot,
+                                     String flk1RequestId, long expectedVersion,
+                                     int questDefVersion, long targetVersion) throws Exception {
+        Objects.requireNonNull(conn, "conn");
+        Objects.requireNonNull(playerUuid, "playerUuid");
+        Objects.requireNonNull(dayKey, "dayKey");
+        Objects.requireNonNull(flk1RequestId, "flk1RequestId");
+        if (slot < 0 || slot > 2) {
+            return new ClaimResult(Outcome.INVALID_SLOT, null, null);
+        }
+        return claimInTx(conn, playerUuid, dayKey, slot, flk1RequestId,
+                true, expectedVersion, questDefVersion, targetVersion);
+    }
+
     private ClaimResult claimInTx(Connection conn, String playerUuid, String dayKey, int slot,
-                                  String flk1RequestId) throws Exception {
+                                  String flk1RequestId, boolean versioned, long expectedVersion,
+                                  int questDefVersion, long targetVersion) throws Exception {
         Instant acceptedAt = clock.now();
         long acceptedMs = acceptedAt.toEpochMilli();
         String acceptedDay = LifeClock.dayKey(acceptedAt);
         long diagMs = clock.diagnosticNowMs();
         String prefixed = RequestJournalService.c2sRequestId(flk1RequestId);
-        String fingerprint = LedgerSqlSupport.sha256Hex(
-                "quest_claim:" + playerUuid + ":" + dayKey + ":" + slot);
+        String fingerprint = versioned
+                ? LedgerSqlSupport.sha256Hex("quest_claim:v1:" + playerUuid + ":" + dayKey + ":"
+                        + slot + ":" + questDefVersion + ":" + targetVersion)
+                : LedgerSqlSupport.sha256Hex(
+                        "quest_claim:" + playerUuid + ":" + dayKey + ":" + slot);
 
         // 0) idempotency first.
         RequestJournalService.JournalRow existing =
@@ -98,35 +167,46 @@ public final class QuestClaimService {
         if (match == RequestJournalService.JournalMatch.MATCH) {
             String payout = QuestPayloadJson.extractString(existing.resultPayloadJson(), "payoutBusinessId");
             String bonus = QuestPayloadJson.extractString(existing.resultPayloadJson(), "bonusReservationId");
-            return new ClaimResult(Outcome.DUPLICATE_REPLAY, payout, bonus);
+            Long replayReward = QuestPayloadJson.extractLong(existing.resultPayloadJson(), "rewardXp");
+            long replayPost = existing.postStateVersion() != null
+                    ? existing.postStateVersion().longValue()
+                    : profileStateVersion(conn, playerUuid);
+            return new ClaimResult(Outcome.DUPLICATE_REPLAY, payout, bonus,
+                    replayReward == null ? 0L : replayReward.longValue(), replayPost);
         }
         if (match == RequestJournalService.JournalMatch.CONFLICT) {
             LedgerSqlSupport.insertAudit(conn, "S3_REQUEST_ID_CONFLICT", prefixed, playerUuid,
                     "REQUEST_ID_CONFLICT", "{}", diagMs);
-            return new ClaimResult(Outcome.REQUEST_ID_CONFLICT, null, null);
+            return new ClaimResult(Outcome.REQUEST_ID_CONFLICT, null, null, 0L,
+                    profileStateVersion(conn, playerUuid));
         }
 
         QuestSetRepository.Snapshot snapshot = QuestSetRepository.loadSnapshotInTx(conn, playerUuid, dayKey);
         if (snapshot == null) {
-            return new ClaimResult(Outcome.SET_NOT_FOUND, null, null);
+            return new ClaimResult(Outcome.SET_NOT_FOUND, null, null, 0L,
+                    profileStateVersion(conn, playerUuid));
         }
+        long snapshotStateVersion = snapshot.set().stateVersion();
         // 0.5) pure integrity evaluation; quarantine is a separate command.
         QuestSetIntegrityEvaluator.Evaluation evaluation = QuestSetIntegrityEvaluator.evaluate(
                 snapshot.set(), snapshot.slots(), snapshot.qgenJournal(), snapshot.rerollJournals(),
                 catalogResolver);
         switch (evaluation.status()) {
             case ALREADY_QUARANTINED -> {
-                return new ClaimResult(Outcome.QUEST_SET_QUARANTINED, null, null);
+                return new ClaimResult(Outcome.QUEST_SET_QUARANTINED, null, null, 0L,
+                        snapshotStateVersion);
             }
             case CATALOG_UNAVAILABLE_INDETERMINATE -> {
-                return new ClaimResult(Outcome.CATALOG_UNAVAILABLE, null, null);
+                return new ClaimResult(Outcome.CATALOG_UNAVAILABLE, null, null, 0L,
+                        snapshotStateVersion);
             }
             case CORRUPT_CONFIRMED -> {
                 QuestSetRepository.quarantineInTx(conn, playerUuid, dayKey,
                         snapshot.set().questDefVersion(), snapshot.set().catalogFingerprintSha256(),
                         snapshot.set().stateVersion(),
                         String.join(",", evaluation.corruptionReasons()), diagMs);
-                return new ClaimResult(Outcome.QUEST_SET_QUARANTINED, null, null);
+                return new ClaimResult(Outcome.QUEST_SET_QUARANTINED, null, null, 0L,
+                        snapshotStateVersion);
             }
             case VALID -> {
                 // proceed
@@ -134,13 +214,12 @@ public final class QuestClaimService {
         }
         // 0.8) clock regression gate.
         if (LifeDatabase.isClockRegressed(conn, acceptedMs, acceptedDay)) {
-            return new ClaimResult(Outcome.CLOCK_REGRESSION_BLOCKED, null, null);
+            return new ClaimResult(Outcome.CLOCK_REGRESSION_BLOCKED, null, null, 0L,
+                    snapshotStateVersion);
         }
         if (maintenance.getAsBoolean()) {
-            return new ClaimResult(Outcome.MAINTENANCE_BLOCKED, null, null);
-        }
-        if (!acceptedDay.equals(dayKey)) {
-            return new ClaimResult(Outcome.EXPIRED_DAY_ROLLOVER, null, null);
+            return new ClaimResult(Outcome.MAINTENANCE_BLOCKED, null, null, 0L,
+                    snapshotStateVersion);
         }
         QuestSetIntegrityEvaluator.SlotRow slotRow = null;
         for (QuestSetIntegrityEvaluator.SlotRow candidate : snapshot.slots()) {
@@ -148,8 +227,42 @@ public final class QuestClaimService {
                 slotRow = candidate;
             }
         }
-        if (slotRow == null || slotRow.status() != QuestSlotStatus.COMPLETED.code()) {
-            return new ClaimResult(Outcome.SLOT_NOT_COMPLETED, null, null);
+        if (versioned) {
+            // Fixed version order (B-245b): state -> quest-def -> slot target,
+            // then deadline day, then COMPLETED status.
+            if (slotRow == null) {
+                return new ClaimResult(Outcome.SLOT_NOT_COMPLETED, null, null, 0L,
+                        snapshotStateVersion);
+            }
+            if (expectedVersion != snapshotStateVersion) {
+                return new ClaimResult(Outcome.STALE_STATE_VERSION, null, null, 0L,
+                        snapshotStateVersion);
+            }
+            if (questDefVersion != snapshot.set().questDefVersion()) {
+                return new ClaimResult(Outcome.STALE_QUEST_DEF_VERSION, null, null, 0L,
+                        snapshotStateVersion);
+            }
+            if (targetVersion != slotRow.questSlotVersion()) {
+                return new ClaimResult(Outcome.STALE_QUEST_SLOT_VERSION, null, null, 0L,
+                        snapshotStateVersion);
+            }
+            if (!acceptedDay.equals(dayKey)) {
+                return new ClaimResult(Outcome.EXPIRED_DAY_ROLLOVER, null, null, 0L,
+                        snapshotStateVersion);
+            }
+            if (slotRow.status() != QuestSlotStatus.COMPLETED.code()) {
+                return new ClaimResult(Outcome.SLOT_NOT_COMPLETED, null, null, 0L,
+                        snapshotStateVersion);
+            }
+        } else {
+            if (!acceptedDay.equals(dayKey)) {
+                return new ClaimResult(Outcome.EXPIRED_DAY_ROLLOVER, null, null, 0L,
+                        snapshotStateVersion);
+            }
+            if (slotRow == null || slotRow.status() != QuestSlotStatus.COMPLETED.code()) {
+                return new ClaimResult(Outcome.SLOT_NOT_COMPLETED, null, null, 0L,
+                        snapshotStateVersion);
+            }
         }
         ensureProfile(conn, playerUuid, acceptedMs);
         long stateBefore = profileStateVersion(conn, playerUuid);
@@ -169,7 +282,7 @@ public final class QuestClaimService {
         if (updated != 1) {
             // Snapshot showed COMPLETED but the version-bound CAS lost: the slot changed under
             // the snapshot, so the outcome is unknown/stale rather than a proven not-completed.
-            return new ClaimResult(Outcome.PENDING_UNKNOWN, null, null);
+            return new ClaimResult(Outcome.PENDING_UNKNOWN, null, null, 0L, stateBefore);
         }
         String payoutBusinessId = "life_quest:" + dayKey + ":" + playerUuid + ":" + slot;
         long grossBefore = grossBeforeDay(conn, playerUuid, dayKey);
@@ -251,12 +364,17 @@ public final class QuestClaimService {
                 + ",\"payoutBusinessId\":\"" + QuestPayloadJson.escape(payoutBusinessId)
                 + "\",\"bonusReservationId\":"
                 + (bonusReservationId == null ? "null" : "\"" + QuestPayloadJson.escape(bonusReservationId) + "\"")
+                + (versioned
+                        ? ",\"outcome\":1,\"reasonCode\":\"OK\",\"postVersion\":" + (stateBefore + 1)
+                                + ",\"rewardXp\":" + slotRow.rewardXp()
+                        : "")
                 + "}";
         RequestJournalService.insertInTx(conn, new RequestJournalService.JournalRow(
                 playerUuid, prefixed, "quest_claim", LedgerSqlSupport.newTxAttemptToken(),
                 fingerprint, stateBefore, stateBefore + 1, acceptedMs, dayKey, "ACCEPTED", payload));
         LifeDatabase.upsertClock(conn, acceptedMs, acceptedDay);
-        return new ClaimResult(Outcome.ACCEPTED, payoutBusinessId, bonusReservationId);
+        return new ClaimResult(Outcome.ACCEPTED, payoutBusinessId, bonusReservationId,
+                slotRow.rewardXp(), stateBefore + 1);
     }
 
     private static void ensureProfile(Connection conn, String playerUuid, long acceptedMs)

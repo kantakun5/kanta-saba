@@ -1,0 +1,247 @@
+{
+    "schema":  "b233b-p3-runtime-observations/v1",
+    "profile":  "P3-E2E",
+    "runId":  "run-20261219-p3-01-final",
+    "runExecutionId":  "runexec-run-20261219-p3-01-final",
+    "configProfileId":  "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+    "sealedRestoreSetId":  "sealed-8ef40dd34703eb74d42a2910f7834f03",
+    "sourceSealedManifestPath":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261216-baselineinit-02\\BASELINE-INIT-EMPTY\\sealed-baseline-a-manifest.json",
+    "sourceSealedImageDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261216-baselineinit-02\\BASELINE-INIT-EMPTY\\sealed-baseline-a",
+    "workDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261219-p3-01-final\\P3-E2E",
+    "serverDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261219-p3-01-final\\P3-E2E",
+    "workerWorkDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261219-p3-01-final\\aux\\worker-work",
+    "paperLaunched":  true,
+    "paperPid":  26328,
+    "workerPid":  20172,
+    "gatewayPid":  26304,
+    "mockAiPid":  32316,
+    "holdWirePid":  18000,
+    "holdOnlinePid":  21476,
+    "ports":  {
+                  "paperGame":  38490,
+                  "worker":  38491,
+                  "gateway":  38492,
+                  "mockAi":  38493,
+                  "harnessBridge":  38494
+              },
+    "paperListeningPorts":  [
+                                {
+                                    "address":  "127.0.0.1",
+                                    "port":  38490,
+                                    "pid":  26328
+                                }
+                            ],
+    "workerListeningPorts":  [
+                                 {
+                                     "address":  "127.0.0.1",
+                                     "port":  38491,
+                                     "pid":  20172
+                                 }
+                             ],
+    "gatewayListeningPorts":  [
+                                  {
+                                      "address":  "127.0.0.1",
+                                      "port":  38492,
+                                      "pid":  26304
+                                  }
+                              ],
+    "mockAiListeningPorts":  [
+                                 {
+                                     "address":  "127.0.0.1",
+                                     "port":  38493,
+                                     "pid":  32316
+                                 }
+                             ],
+    "nonLoopbackListeners":  [
+
+                             ],
+    "forbiddenPortListeners":  [
+
+                               ],
+    "unexpectedListeners":  [
+
+                            ],
+    "resourcePackListening":  false,
+    "unifiedResourcePackConfigEnabled":  false,
+    "externalEgressConnections":  0,
+    "externalEgressDetails":  [
+
+                              ],
+    "authlibLoopbackPinned":  true,
+    "authlibHostsPinned":  "http://127.0.0.1:1",
+    "sharedGateway8787Accesses":  0,
+    "sharedGateway8787AccessDetails":  [
+
+                                       ],
+    "realAi28895Accesses":  0,
+    "realAi28895AccessDetails":  [
+
+                                 ],
+    "netstatEvidenceKind":  "owned-procs-running-sample",
+    "netstatSampledRowCount":  529,
+    "netstatSampledAtUtc":  "2026-12-18T17:26:52.869Z",
+    "ownedProcessLogs":  [
+                             "logs\\paper.out.log",
+                             "logs\\paper.err.log",
+                             "logs\\worker.out.log",
+                             "logs\\worker.err.log",
+                             "logs\\gateway.out.log",
+                             "logs\\gateway.err.log",
+                             "logs\\mock-ai.out.log",
+                             "logs\\mock-ai.err.log"
+                         ],
+    "fuguBlocksConfigPath":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261219-p3-01-final\\P3-E2E\\plugins\\FuguBlocks\\config.yml",
+    "fuguBlocksConfigSha256":  "e833f67e02f9938011c68d3d5deb52a2c8fa84eeb5b6af1c540fa3a93092e516",
+    "serverPropertiesSha256":  "8d2401f25f66964f5b51e5fd4ebdecb83f204d574ac67e310a3e53f6a4f1835c",
+    "blocksInspectionCopyPath":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261219-p3-01-final\\P3-E2E\\inspection\\blocks-inspection-copy.db",
+    "blocksInspectionCopySha256":  "46c6a57bac993c470152633408378000b3d7d6d6cf53cedd66f3b543e1aa186c",
+    "paperStartedAtUtc":  "2026-12-18T17:25:38.346Z",
+    "paperEndedAtUtc":  "2026-12-18T17:26:53.669Z",
+    "workerStartedAtUtc":  "2026-12-18T17:25:37.310Z",
+    "workerEndedAtUtc":  "2026-12-18T17:26:53.679Z",
+    "gatewayStartedAtUtc":  "2026-12-18T17:25:37.833Z",
+    "gatewayEndedAtUtc":  "2026-12-18T17:26:53.686Z",
+    "mockAiStartedAtUtc":  "2026-12-18T17:25:36.777Z",
+    "mockAiEndedAtUtc":  "2026-12-18T17:26:53.690Z",
+    "holdWireStartedAtUtc":  "2026-12-18T17:26:35.721Z",
+    "holdWireEndedAtUtc":  "2026-12-18T17:26:45.299Z",
+    "holdOnlineStartedAtUtc":  "2026-12-18T17:26:47.895Z",
+    "holdOnlineEndedAtUtc":  "2026-12-18T17:26:52.792Z",
+    "processes":  [
+                      {
+                          "name":  "paper",
+                          "pid":  26328,
+                          "startedAtUtc":  "2026-12-18T17:25:38.346Z",
+                          "endedAtUtc":  "2026-12-18T17:26:53.669Z",
+                          "exitCode":  0
+                      },
+                      {
+                          "name":  "worker",
+                          "pid":  20172,
+                          "startedAtUtc":  "2026-12-18T17:25:37.310Z",
+                          "endedAtUtc":  "2026-12-18T17:26:53.679Z",
+                          "exitCode":  -1
+                      },
+                      {
+                          "name":  "gateway",
+                          "pid":  26304,
+                          "startedAtUtc":  "2026-12-18T17:25:37.833Z",
+                          "endedAtUtc":  "2026-12-18T17:26:53.686Z",
+                          "exitCode":  -1
+                      },
+                      {
+                          "name":  "mockAi",
+                          "pid":  32316,
+                          "startedAtUtc":  "2026-12-18T17:25:36.777Z",
+                          "endedAtUtc":  "2026-12-18T17:26:53.690Z",
+                          "exitCode":  -1
+                      },
+                      {
+                          "name":  "hold-sync",
+                          "pid":  18000,
+                          "startedAtUtc":  "2026-12-18T17:26:35.721Z",
+                          "endedAtUtc":  "2026-12-18T17:26:45.299Z",
+                          "exitCode":  0
+                      },
+                      {
+                          "name":  "hold-online",
+                          "pid":  21476,
+                          "startedAtUtc":  "2026-12-18T17:26:47.895Z",
+                          "endedAtUtc":  "2026-12-18T17:26:52.792Z",
+                          "exitCode":  0
+                      }
+                  ],
+    "wireProcesses":  [
+                          {
+                              "name":  "wire-creator-setup",
+                              "mode":  "creator-setup",
+                              "username":  "fugubot1",
+                              "pid":  17736,
+                              "startedAtUtc":  "2026-12-18T17:25:50.082Z",
+                              "endedAtUtc":  "2026-12-18T17:26:24.449Z",
+                              "exitCode":  0,
+                              "readyFile":  "",
+                              "reportFile":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261219-p3-01-final\\P3-E2E\\wire\\creator-setup-report.json",
+                              "releaseFile":  ""
+                          },
+                          {
+                              "name":  "wire-buyer-free",
+                              "mode":  "buyer-free",
+                              "username":  "fugubot2",
+                              "pid":  6652,
+                              "startedAtUtc":  "2026-12-18T17:26:25.010Z",
+                              "endedAtUtc":  "2026-12-18T17:26:27.115Z",
+                              "exitCode":  0,
+                              "readyFile":  "",
+                              "reportFile":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261219-p3-01-final\\P3-E2E\\wire\\buyer-free-report.json",
+                              "releaseFile":  ""
+                          },
+                          {
+                              "name":  "wire-creator-material-order",
+                              "mode":  "creator-material-order",
+                              "username":  "fugubot1",
+                              "pid":  16580,
+                              "startedAtUtc":  "2026-12-18T17:26:27.659Z",
+                              "endedAtUtc":  "2026-12-18T17:26:28.436Z",
+                              "exitCode":  0,
+                              "readyFile":  "",
+                              "reportFile":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261219-p3-01-final\\P3-E2E\\wire\\creator-material-order-report.json",
+                              "releaseFile":  ""
+                          },
+                          {
+                              "name":  "wire-creator-unpublish-claim",
+                              "mode":  "creator-unpublish-claim",
+                              "username":  "fugubot1",
+                              "pid":  21380,
+                              "startedAtUtc":  "2026-12-18T17:26:29.483Z",
+                              "endedAtUtc":  "2026-12-18T17:26:35.167Z",
+                              "exitCode":  0,
+                              "readyFile":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261219-p3-01-final\\P3-E2E\\wire\\claim-ready.json",
+                              "reportFile":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261219-p3-01-final\\P3-E2E\\wire\\creator-unpublish-claim-report.json",
+                              "releaseFile":  ""
+                          },
+                          {
+                              "name":  "wire-hold-sync",
+                              "mode":  "hold-sync",
+                              "username":  "fugubot1",
+                              "pid":  18000,
+                              "startedAtUtc":  "2026-12-18T17:26:35.721Z",
+                              "endedAtUtc":  "2026-12-18T17:26:45.299Z",
+                              "exitCode":  0,
+                              "readyFile":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261219-p3-01-final\\P3-E2E\\wire\\hold-ready.json",
+                              "reportFile":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261219-p3-01-final\\P3-E2E\\wire\\hold-sync-report.json",
+                              "releaseFile":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261219-p3-01-final\\P3-E2E\\wire\\hold-release.flag"
+                          },
+                          {
+                              "name":  "wire-creator-delete-general",
+                              "mode":  "creator-delete-general",
+                              "username":  "fugubot1",
+                              "pid":  22292,
+                              "startedAtUtc":  "2026-12-18T17:26:45.309Z",
+                              "endedAtUtc":  "2026-12-18T17:26:47.877Z",
+                              "exitCode":  0,
+                              "readyFile":  "",
+                              "reportFile":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261219-p3-01-final\\P3-E2E\\wire\\creator-delete-general-report.json",
+                              "releaseFile":  ""
+                          },
+                          {
+                              "name":  "wire-hold-online",
+                              "mode":  "hold-online",
+                              "username":  "fugubot1",
+                              "pid":  21476,
+                              "startedAtUtc":  "2026-12-18T17:26:47.895Z",
+                              "endedAtUtc":  "2026-12-18T17:26:52.792Z",
+                              "exitCode":  0,
+                              "readyFile":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261219-p3-01-final\\P3-E2E\\wire\\hold-online-ready.json",
+                              "reportFile":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261219-p3-01-final\\P3-E2E\\wire\\hold-online-report.json",
+                              "releaseFile":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261219-p3-01-final\\P3-E2E\\wire\\hold-online-release.flag"
+                          }
+                      ],
+    "allOwnedProcessesStopped":  true,
+    "portsFreed":  true,
+    "paperCleanStop":  true,
+    "cleanPaperStop":  true,
+    "createdAtUtc":  "2026-12-18T17:25:49.517Z",
+    "measuredAtUtc":  "2026-12-18T17:26:52.871Z",
+    "stoppedAtUtc":  "2026-12-18T17:26:53.748Z"
+}

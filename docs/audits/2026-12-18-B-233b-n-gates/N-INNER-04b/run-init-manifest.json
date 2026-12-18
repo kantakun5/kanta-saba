@@ -1,0 +1,40 @@
+{
+    "schema":  "b233b-layer2-run-init-manifest/v1",
+    "profile":  "N-INNER",
+    "runExecutionId":  "runexec-run-20261218-n-inner04b-final",
+    "sealedRestoreSetId":  "sealed-8ef40dd34703eb74d42a2910f7834f03",
+    "configProfileId":  "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+    "initMode":  "EXISTING_HISTORY",
+    "workDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-inner04b-final\\N-INNER",
+    "ports":  {
+                  "paperGame":  31799,
+                  "worker":  31800,
+                  "gateway":  31801,
+                  "mockAi":  31802,
+                  "harnessBridge":  31803
+              },
+    "injectedFault":  {
+                          "caseId":  "N-INNER-04b",
+                          "kind":  "SINGLE_FAULT",
+                          "faults":  [
+                                         {
+                                             "kind":  "EXTERNAL_ANCHOR_REPLACED_FROM_RESIDUAL",
+                                             "path":  "external-anchor",
+                                             "detail":  "external-anchor replaced with residual B3 sealed external-anchor (seq2)"
+                                         }
+                                     ],
+                          "sourceProfile":  "BASELINE-EXISTING-ANCHOR",
+                          "expectedGateCode":  "GATE_INNER_ANCHOR_STATE_3",
+                          "expectedPriorPassedGates":  [
+                                                           1,
+                                                           2,
+                                                           3,
+                                                           4
+                                                       ],
+                          "lowLevelCode":  "HALT-EXTERNAL-AHEAD",
+                          "step":  "Step2b"
+                      },
+    "injectedFaultKind":  null,
+    "expectedGateCode":  "GATE_INNER_ANCHOR_STATE_3",
+    "outerGatesBypassed":  true
+}

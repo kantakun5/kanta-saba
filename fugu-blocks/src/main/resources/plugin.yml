@@ -1,0 +1,33 @@
+name: FuguBlocks
+version: "${version}"
+main: dev.fugu.blocks.plugin.FuguBlocksPlugin
+api-version: '26.2'
+authors: [Fugu]
+description: Fugu Platform custom blocks (Block Studio Wave 2) — authoritative placement, orders, scripts and chunk sync.
+depend: [FuguCore]
+softdepend: [FuguSignShop, FuguEnchantBridge, FuguCombat]
+
+commands:
+  blockgen:
+    description: ブロック生成（ドラフト作成・編集・スクリプト保存）
+    usage: /blockgen <create|edit|undo|redo|discard|script> [引数]
+    permission: fugu.blocks.use
+    permission-message: 権限がありません
+  blockstudio:
+    description: ブロックスタジオ（注文見積・確定・受取・公開/非公開/価格変更・削除）
+    usage: /blockstudio <orders|claim <orderId>|quote|publish|unpublish|price|delete> [引数]
+    permission: fugu.blocks.use
+    permission-message: 権限がありません
+  blockadmin:
+    description: ブロック管理（status/drain/inspect/quarantine/orders/tombstone）
+    usage: /blockadmin <status|drain|inspect <world> <x> <y> <z>|quarantine|orders|tombstone <blockDefId> [--expected-rev <rev>]>
+    permission: fugu.blocks.admin
+    permission-message: 権限がありません
+
+permissions:
+  fugu.blocks.use:
+    description: ブロック生成・スタジオ（注文・受取・公開操作）を使用
+    default: true
+  fugu.blocks.admin:
+    description: ブロック管理操作（status/drain/inspect/quarantine/tombstone）を使用
+    default: op

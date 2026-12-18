@@ -1,9 +1,21 @@
 package dev.fugu.tv.core.protocol;
 
-/** Playback control for an already-placed TV; {@code tvId} is required. */
+/**
+ * Playback control for an already-placed TV ({@code kind = "playback"}).
+ * Protocol version 2 requires the full expected-version tuple
+ * ({@code expectedSubscriptionGeneration >= 1},
+ * {@code expectedTimelineGeneration >= 0}, {@code expectedStateRevision >= 0},
+ * {@code expectedQueueRevision >= 0}); missing or out-of-range fields are
+ * rejected at decode (no server-side completion). Carries no media selection:
+ * explicit media playback is command-only.
+ */
 public record TvPlaybackAction(
         String tvId,
         String requestId,
+        long expectedSubscriptionGeneration,
+        long expectedTimelineGeneration,
+        long expectedStateRevision,
+        long expectedQueueRevision,
         PlaybackCommand command,
         long explicitSeekSeq,
         long targetVideoPosMs,
@@ -20,10 +32,16 @@ public record TvPlaybackAction(
     }
 
     public TvPlaybackAction {
-        TvStateAnchorFrame.requireNonBlank(tvId, "tvId");
-        TvStateAnchorFrame.requireNonBlank(requestId, "requestId");
+        TvStateAnchorFrame.requireNonBlankWithin(tvId, "tvId", 64);
+        TvStateAnchorFrame.requireNonBlankWithin(requestId, "requestId", 64);
         if (command == null) {
             throw new IllegalArgumentException("command must not be null");
+        }
+        if (expectedSubscriptionGeneration < 1) {
+            throw new IllegalArgumentException("expectedSubscriptionGeneration must be >= 1");
+        }
+        if (expectedTimelineGeneration < 0 || expectedStateRevision < 0 || expectedQueueRevision < 0) {
+            throw new IllegalArgumentException("expected generations/revisions must not be negative");
         }
         if (explicitSeekSeq < 0 || targetVideoPosMs < 0) {
             throw new IllegalArgumentException("explicitSeekSeq/targetVideoPosMs must not be negative");
@@ -33,7 +51,11 @@ public record TvPlaybackAction(
         }
     }
 
-    public static TvPlaybackAction seek(String tvId, String requestId, long explicitSeekSeq, long targetVideoPosMs) {
-        return new TvPlaybackAction(tvId, requestId, PlaybackCommand.SEEK, explicitSeekSeq, targetVideoPosMs, 1.0d);
+    public static TvPlaybackAction seek(String tvId, String requestId, long expectedSubscriptionGeneration,
+            long expectedTimelineGeneration, long expectedStateRevision, long expectedQueueRevision,
+            long explicitSeekSeq, long targetVideoPosMs) {
+        return new TvPlaybackAction(tvId, requestId, expectedSubscriptionGeneration,
+                expectedTimelineGeneration, expectedStateRevision, expectedQueueRevision,
+                PlaybackCommand.SEEK, explicitSeekSeq, targetVideoPosMs, 1.0d);
     }
 }

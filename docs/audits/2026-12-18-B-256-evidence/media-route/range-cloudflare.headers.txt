@@ -1,0 +1,15 @@
+HTTP/1.1 206 Partial Content
+Date: Fri, 18 Dec 2026 13:33:20 GMT
+Content-Type: application/zip
+Content-Length: 1024
+Connection: keep-alive
+Cache-Control: no-store
+x-content-type-options: nosniff
+content-range: bytes 0-1023/15321212
+cf-cache-status: BYPASS
+Report-To: {"group":"cf-nel","max_age":604800,"endpoints":[{"url":"https://a.nel.cloudflare.com/report/v4?s=n4y5UWtoDiCzDaC%2FLNZJ9KUAAiyeI82mrFAZh1hqWfJwJv4ZLSGt4ILZZO75k%2F79yS4jMBsZmhNi1wyN%2B%2BJ3aGZak%2BnQoGNdzRCOJ7eyoRo8R4lSwdnKlDAWC0O%2BUfjUdg%3D%3D"}]}
+Nel: {"report_to":"cf-nel","success_fraction":0.0,"max_age":604800}
+Server: cloudflare
+CF-RAY: a6be89ed89b55eb7-KIX
+alt-svc: h3=":443"; ma=86400
+

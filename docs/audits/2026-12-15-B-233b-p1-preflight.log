@@ -1,0 +1,17 @@
+B-233b P1-PREFLIGHT reissue (final; configProfileId=ad44b610ac2a24592d7f110b015c548b56f564f88a74f644fdb371513b9de92f)
+=== run-09 ===
+P1_PREFLIGHT_RESULT verdict=PASS runId=run-20261215-p1preflight-09 runExecutionId=runexec-run-20261215-p1preflight-09 configProfileId=ad44b610ac2a24592d7f110b015c548b56f564f88a74f644fdb371513b9de92f workDir=C:\Users\12100f\AppData\Local\Temp\opencode\b233b-live-run-20261215-p1preflight-09\P1-PREFLIGHT
+
+=== run-10 ===
+P1_PREFLIGHT_RESULT verdict=PASS runId=run-20261215-p1preflight-10 runExecutionId=runexec-run-20261215-p1preflight-10 configProfileId=ad44b610ac2a24592d7f110b015c548b56f564f88a74f644fdb371513b9de92f workDir=C:\Users\12100f\AppData\Local\Temp\opencode\b233b-live-run-20261215-p1preflight-10\P1-PREFLIGHT
+
+=== P1 audit JSON SHA-256 (normalized UTF-8 no BOM copies) ===
+80ea0a83f791b1395e95250c7dff38bbda5262e412dfa5fcb40dfa61be98f8c8  2026-12-15-B-233b-p1-preflight-base-manifest.json
+6939b85b5e5206860bb3ec93b28e2b8bdc82a171ba33acee380092464959ecab  2026-12-15-B-233b-p1-preflight-evidence-sha256-manifest.json
+9b9edb2e661a2233a6f939ddb0d709d468621d5cf4064285e5074b453b5cd2c3  2026-12-15-B-233b-p1-preflight-probe-report.json
+a594c09e2e308cd2ef014f2d60a386e54375565b099cbaa48cf26e4141faf3e1  2026-12-15-B-233b-p1-preflight-proof.json
+b28bf090855f7adad486890bbdcf828e0551ab2d50c8691842da294baeede691  2026-12-15-B-233b-p1-preflight-run-evidence.json
+b4e174ab5657ab5b6aab432be73e7d4da119685b4ecd801fee001b0dd24ef730  2026-12-15-B-233b-p1-preflight-run-init-manifest.json
+cdb3dd3f5c4b8bf6475d55b35e6d4fb0413ca2f3e4a3e18caa9bc112b015d483  2026-12-15-B-233b-p1-preflight-runtime-observations.json
+a1409e1b4f614953776b843d8567ebd062788c028db45359d8dfe80b83deff60  2026-12-15-B-233b-p1-preflight-supervisor-report.json
+20eb4497c534a60e1f83bc3b472e5b266d15e9a35cc1dcc8bf168c7bdae8ce02  2026-12-15-B-233b-p1-preflight-verification-report.json

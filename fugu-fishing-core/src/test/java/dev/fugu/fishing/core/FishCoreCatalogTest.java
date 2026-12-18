@@ -12,14 +12,14 @@ import org.junit.jupiter.api.Test;
 class FishCoreCatalogTest {
 
     @Test
-    void catalogHasExactly56UniqueSpeciesWithExpectedRarityBreakdown() {
-        assertEquals(56, FishCoreCatalog.TOTAL_SPECIES);
-        assertEquals(56, FishCoreCatalog.totalSpecies());
-        assertEquals(56, FishCoreCatalog.all().size());
-        assertEquals(18, FishCoreCatalog.byRarity(FishCoreRarity.COMMON).size());
-        assertEquals(15, FishCoreCatalog.byRarity(FishCoreRarity.UNCOMMON).size());
-        assertEquals(11, FishCoreCatalog.byRarity(FishCoreRarity.RARE).size());
-        assertEquals(9, FishCoreCatalog.byRarity(FishCoreRarity.EPIC).size());
+    void catalogHasExactly67UniqueSpeciesWithExpectedRarityBreakdown() {
+        assertEquals(67, FishCoreCatalog.TOTAL_SPECIES);
+        assertEquals(67, FishCoreCatalog.totalSpecies());
+        assertEquals(67, FishCoreCatalog.all().size());
+        assertEquals(20, FishCoreCatalog.byRarity(FishCoreRarity.COMMON).size());
+        assertEquals(19, FishCoreCatalog.byRarity(FishCoreRarity.UNCOMMON).size());
+        assertEquals(14, FishCoreCatalog.byRarity(FishCoreRarity.RARE).size());
+        assertEquals(11, FishCoreCatalog.byRarity(FishCoreRarity.EPIC).size());
         assertEquals(3, FishCoreCatalog.byRarity(FishCoreRarity.LEGENDARY).size());
 
         Set<String> ids = new HashSet<>();
@@ -69,6 +69,17 @@ class FishCoreCatalogTest {
         assertEquals(
                 Set.of(FishCoreHabitat.OVERWORLD),
                 FishCoreCatalog.find("funa").orElseThrow().habitats());
+        // B-255 new species are all overworld-tagged (no END/NETHER).
+        for (String id : new String[] {
+            "ika", "tanago", "kinsyake", "tako", "kame", "pinkkurage",
+            "akaika", "tatunootoshigo", "ushigaeru", "manbo", "kurione"
+        }) {
+            FishCoreSpecies species = FishCoreCatalog.find(id).orElseThrow();
+            assertEquals(Set.of(FishCoreHabitat.OVERWORLD), species.habitats(), id);
+        }
+        assertEquals(
+                Set.of(FishCoreHabitat.OVERWORLD),
+                FishCoreCatalog.find("black_bass").orElseThrow().habitats());
     }
 
     @Test

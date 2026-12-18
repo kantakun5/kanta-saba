@@ -1,0 +1,27 @@
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.sqlite.SQLiteJDBCLoader in an unnamed module (file:/C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261215-p1preflight-10/P1-PREFLIGHT/artifacts/FuguCore-0.1.0-S3.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+System.Management.Automation.RemoteException
+PASS env-manifests :: layer1 configProfileId consistent across base/init manifests
+PASS env-probe-report :: probe report header matches fixed contract (26.2-87, offline, completed)
+PASS env-observations-stop :: runExecutionId bound; all owned processes stopped and ports freed
+PASS env-observations-isolation :: no resource-pack listener, zero egress/shared-port access, unified pack disabled
+PASS env-resource-pack-config :: plugins/FuguCore/config.yml pins unified-resource-pack.enabled=false
+PASS core-desired-state :: controller/desired-state.json loaded with deployment/epoch
+PASS core-immutable-init-empty :: immutable verified read; CoreSchemaVerifier INIT_EMPTY passed (31 tables, 7 seeds, 23 zero business tables, balance_projections 2 system zero rows, fugu-blocks 0)
+PASS core-copy-adopt :: disposable copy: ControlPlane.adoptContract regular upsert executed once (fresh INIT_EMPTY sequence: loadOrInit inserts nothing before the first adoption, so the production adoption count is 1; the constructor MAINTENANCE reset on an already-adopted copy is counted separately=1)
+PASS mca-empty :: production RegionMcaFileReader three-point observation matches probe report
+PASS mca-split511 :: 511/512 split payload formula, cellCount/totalBytes/partCount=3 and sha256 all match
+PASS mca-split512 :: 511/512 split payload formula, cellCount/totalBytes/partCount=3 and sha256 all match
+PASS mca-negative-y :: negative-Y three-point verification proved for -64,-17,-16,-1,0,319 (section tags -4,-2,-1,-1,0,19)
+PASS mca-region-resave :: r.0.0.mca present on disk and changed between probe saves; verification-time sha recorded (postProbeShutdownSaveChanged=true means the clean-shutdown final save updated the file after the probe)
+PASS dat-clean-genesis :: synthetic clean .dat probes READABLE_CLEAN_NO_CUSTOM_MARKERS with owner match (single modern-layout candidate)
+PASS dat-absent-reject :: FILE_ABSENT is never a genesis candidate and classifyPhase1 rejects it
+PASS dat-markers :: dummy-inventory/mock-receipt .dat probes READABLE_WITH_CUSTOM_MARKERS with genesis marker, nonce and receipt
+PASS dat-normal-save :: ordinary .dat re-save changed the file sha while marker state/marker/nonce/receipt were preserved
+PASS areas-independent-digests :: four independent area records built from primary sources; per-area digests computed
+PASS anchor-genesis :: genesis INIT_EMPTY published; mirror/snapshot/self-consistency checked
+PASS anchor-local-commit :: seq2 LOCAL_COMMIT published; strict WAL=2, mirror matches, DB rows=2, canonical digest matches
+PASS anchor-inventory-snapshot :: seq3 four-area inventory snapshot published; strict read-back, snapshot sha, digest recomputation and mirror all match
+P1_PREFLIGHT_VERDICT PASS

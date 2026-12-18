@@ -1,0 +1,22 @@
+{
+    "primaryHaltCode":  "GATE_OUTER_HALT_RESIDUAL",
+    "observedReasons":  [
+                            "HALT-RESIDUAL-UNFINISHED",
+                            "Step3:unfinished-boundary:phys-place:b3-residual-1",
+                            "Step3:placed_block_intents.intent_state:count=1",
+                            "Step3:cell_reservations:count=1",
+                            "Step3:player_asset_gen_reservations.reservation_state:count=1",
+                            "Step3:operation_fences.OP_SHORT_TERM:ACTIVE:fence-b3-residual-1"
+                        ],
+    "unobservableChecks":  [
+                               "UNOBSERVABLE_DUE_TO_PREREQUISITE_FAILURE(Step 4a)",
+                               "UNOBSERVABLE_DUE_TO_PREREQUISITE_FAILURE(Step 4b/4c)"
+                           ],
+    "priorPassedGates":  [
+                             "O1",
+                             "O2",
+                             "O3",
+                             "O4"
+                         ],
+    "paperLaunched":  false
+}

@@ -3,9 +3,17 @@ package dev.fugu.tv.core.protocol;
 import dev.fugu.tv.core.furniture.TvFacing;
 import dev.fugu.tv.core.furniture.TvMountType;
 import dev.fugu.tv.core.furniture.TvSizeType;
+import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 
-/** {@code FTV1} server-to-client playback anchor frame. */
+/**
+ * {@code FTV1} server-to-client playback anchor frame (26 fields in protocol
+ * version 2). The last two fields correlate an initial-subscribe response:
+ * {@code subscribeRequestIdOrEmpty} is the {@code requestId} of the
+ * {@code Subscribe} being answered ({@code ""} for ordinary updates) and
+ * {@code previousSubscriptionGeneration} is the generation the client
+ * declared immediately before this subscription generation.
+ */
 public record TvStateAnchorFrame(
         String connectionId,
         String tvId,
@@ -30,12 +38,14 @@ public record TvStateAnchorFrame(
         long anchorServerEpochMs,
         double playbackRate,
         int queueLength,
-        int viewerCount) {
+        int viewerCount,
+        String subscribeRequestIdOrEmpty,
+        long previousSubscriptionGeneration) {
 
     public enum PermissionMode {
         OWNER_ONLY,
-        APPROVED_VIEWERS,
-        PUBLIC
+        QUEUE_ONLY,
+        EVERYONE
     }
 
     public enum PlayState {
@@ -47,8 +57,8 @@ public record TvStateAnchorFrame(
     }
 
     public TvStateAnchorFrame {
-        requireNonBlank(connectionId, "connectionId");
-        requireNonBlank(tvId, "tvId");
+        requireNonBlankWithin(connectionId, "connectionId", 64);
+        requireNonBlankWithin(tvId, "tvId", 64);
         if (subscriptionGeneration < 0 || stateRevision < 0 || timelineGeneration < 0
                 || queueRevision < 0 || explicitSeekSeq < 0) {
             throw new IllegalArgumentException("generations/revisions must not be negative");
@@ -73,11 +83,28 @@ public record TvStateAnchorFrame(
         if (queueLength < 0 || viewerCount < 0) {
             throw new IllegalArgumentException("queueLength/viewerCount must not be negative");
         }
+        subscribeRequestIdOrEmpty = subscribeRequestIdOrEmpty == null ? "" : subscribeRequestIdOrEmpty;
+        requireUtf8Within(subscribeRequestIdOrEmpty, "subscribeRequestIdOrEmpty", 64);
+        if (previousSubscriptionGeneration < 0) {
+            throw new IllegalArgumentException("previousSubscriptionGeneration must not be negative");
+        }
     }
 
     static void requireNonBlank(String value, String field) {
         if (value == null || value.isBlank()) {
             throw new IllegalArgumentException(field + " must not be blank");
+        }
+    }
+
+    public static void requireNonBlankWithin(String value, String field, int maxUtf8Bytes) {
+        requireNonBlank(value, field);
+        requireUtf8Within(value, field, maxUtf8Bytes);
+    }
+
+    public static void requireUtf8Within(String value, String field, int maxUtf8Bytes) {
+        if (value.getBytes(StandardCharsets.UTF_8).length > maxUtf8Bytes) {
+            throw new IllegalArgumentException(
+                    field + " must not exceed " + maxUtf8Bytes + " UTF-8 bytes");
         }
     }
 }

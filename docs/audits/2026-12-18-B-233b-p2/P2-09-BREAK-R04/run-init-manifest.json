@@ -1,0 +1,43 @@
+{
+    "schema":  "b233b-layer2-run-init-manifest/v1",
+    "profile":  "P2",
+    "caseId":  "P2-09-BREAK-R04",
+    "runId":  "run-20261218-p2-09-final",
+    "runExecutionId":  "runexec-run-20261218-p2-09-final",
+    "sealedRestoreSetId":  "sealed-8ef40dd34703eb74d42a2910f7834f03",
+    "sourceProfile":  "BASELINE-EXISTING-ANCHOR",
+    "configProfileId":  "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+    "initMode":  "EXISTING_HISTORY",
+    "workDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-p2-09-final\\P2-09-BREAK-R04",
+    "ports":  {
+                  "paperGame":  32489,
+                  "worker":  32490,
+                  "gateway":  32491,
+                  "mockAi":  32492,
+                  "harnessBridge":  32493
+              },
+    "effectiveConfig":  {
+                            "schema":  "b233b-p2-effective-config/v1",
+                            "caseId":  "P2-09-BREAK-R04",
+                            "runId":  "run-20261218-p2-09-final",
+                            "runExecutionId":  "runexec-run-20261218-p2-09-final",
+                            "advertiseChunkSplit":  false,
+                            "maxPlayers":  1,
+                            "whitelist":  [
+                                              "fugubot1"
+                                          ],
+                            "whitelistEntries":  [
+                                                     {
+                                                         "name":  "fugubot1",
+                                                         "uuid":  "cb6b4337-d129-3943-88eb-75710f561fa2"
+                                                     }
+                                                 ],
+                            "fuguBlocksConfigSha256":  "92279885d6e9f1584a4ef0f9f2f0f27e1dd1b9f5109a3e5332a6f4545fdcc6e6",
+                            "serverPropertiesSha256":  "1ef56232af8a332038fec403ef46f60a07a6e9322755d6fe7a3f7c5a08d49eec",
+                            "note":  "template defaults (advertise-chunk-split=false, max-players=1, fugubot1 only)"
+                        },
+    "effectiveConfigPath":  "effective-config.json",
+    "evidenceClass":  "LIVE_HELLO_RUNTIME_FAULT_INJECTION",
+    "injectedFault":  null,
+    "note":  "BREAK R04 boundaries, drop-unknown fence retention and logical delete guards"
+}

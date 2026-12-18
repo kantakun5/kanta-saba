@@ -19,14 +19,20 @@ public record TvHomePageFrame(
         List<TvSharedMediaView> items) {
 
     public TvHomePageFrame {
-        TvStateAnchorFrame.requireNonBlank(connectionId, "connectionId");
-        TvStateAnchorFrame.requireNonBlank(tvId, "tvId");
+        TvStateAnchorFrame.requireNonBlankWithin(connectionId, "connectionId", 64);
+        TvStateAnchorFrame.requireNonBlankWithin(tvId, "tvId", 64);
         if (subscriptionGeneration < 0 || pageIndex < 0 || totalCount < 0) {
             throw new IllegalArgumentException("generation/page values must not be negative");
         }
         shelfId = shelfId == null ? "" : shelfId;
+        TvStateAnchorFrame.requireUtf8Within(shelfId, "shelfId", 64);
+        TvPayloadSafetyGuard.rejectAnyUrlSchemeInFreeText(shelfId, "shelfId");
         shelfTitle = shelfTitle == null ? "" : shelfTitle;
         queryOrEmpty = queryOrEmpty == null ? "" : queryOrEmpty;
+        if (queryOrEmpty.length() > 128) {
+            throw new IllegalArgumentException("queryOrEmpty must not exceed 128 characters");
+        }
+        TvPayloadSafetyGuard.rejectAnyUrlSchemeInFreeText(queryOrEmpty, "queryOrEmpty");
         items = items == null ? List.of() : List.copyOf(items);
         if (items.size() > TvProtocolConstants.MAX_HOME_ITEMS_PER_PAGE) {
             throw new IllegalArgumentException("home page exceeds 20 items");

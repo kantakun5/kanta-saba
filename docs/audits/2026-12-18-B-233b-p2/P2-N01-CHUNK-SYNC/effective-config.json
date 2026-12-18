@@ -1,0 +1,25 @@
+{
+    "schema":  "b233b-p2-effective-config/v1",
+    "caseId":  "P2-N01-CHUNK-SYNC",
+    "runId":  "run-20261218-p2-n01-final",
+    "runExecutionId":  "runexec-run-20261218-p2-n01-final",
+    "advertiseChunkSplit":  true,
+    "maxPlayers":  2,
+    "whitelist":  [
+                      "fugubot1",
+                      "fugubot2"
+                  ],
+    "whitelistEntries":  [
+                             {
+                                 "name":  "fugubot1",
+                                 "uuid":  "cb6b4337-d129-3943-88eb-75710f561fa2"
+                             },
+                             {
+                                 "name":  "fugubot2",
+                                 "uuid":  "027d603b-0e5e-397e-8a16-c3ecc151901b"
+                             }
+                         ],
+    "fuguBlocksConfigSha256":  "9abe2573366ada164a2bfadb8fd4d529926a5d0dc9967c9a4fa75825968f71b3",
+    "serverPropertiesSha256":  "2e62d50a3409b06b15bf5d4a03348da52db3652b2d3c8e4efaf8ea45669d689c",
+    "note":  "P2-N01 layer-2 live settings only (advertise-chunk-split=true, max-players=2, fugubot1+fugubot2); templates and layer-1 artifacts unchanged"
+}
