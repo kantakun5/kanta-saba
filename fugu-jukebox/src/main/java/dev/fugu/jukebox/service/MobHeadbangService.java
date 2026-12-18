@@ -23,33 +23,72 @@ import org.bukkit.util.Vector;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
+import java.util.EnumSet;
 import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.LongSupplier;
 
 /**
- * Main-thread beat-synced Mob Headbang service (Req 5 & JB-11 [P1]).
+ * Main-thread beat-synced Mob Headbang service (Req 5 & JB-11 [P1], B-260 service integration).
  * Strictly runs on the Bukkit main thread, applies MobHeadbangFilter deny-by-default rules,
- * enforces per-session (32) and global (64) per-tick caps, applies head pitch nod and
- * safe grounded micro-hop (velY=0.18 only when onGround & headroom passable & |velY|<0.05),
- * and NEVER modifies fallDistance or AI/persistence flags.
+ * enforces per-session (32) and global (64) per-tick caps, applies the per-group choreography
+ * pose around the mob body yaw, and applies the safe grounded micro-hop (velY=0.18 only when
+ * onGround & headroom passable & |velY|<0.05). NEVER modifies fallDistance or AI/persistence flags.
+ *
+ * <p>.viz files are loaded on a single background thread into an in-service mirror cache;
+ * the main thread only reads the mirror and falls back immediately on a miss, so it never
+ * performs file I/O or CRC/parsing. Retry deadlines and hop elapsed times share one injected
+ * monotonic clock (ms); the wall-clock {@code nowMs} tick argument is used only for session
+ * playback positions.</p>
  */
 public final class MobHeadbangService {
     public static final int DEFAULT_MAX_SCANNED_ENTITIES_PER_TICK = MobHeadbangFilter.DEFAULT_MAX_SCANNED_ENTITIES_PER_TICK;
-    private static final int BEAT_WINDOW_MS = 110;
-    private static final long HOP_COOLDOWN_MS = 350L;
+
+    static final int VIZ_MIRROR_MAX = 32;
+    static final long VIZ_RETRY_INTERVAL_MS = 30_000L;
+    static final int VIZ_RETRY_MAX = 512;
+    static final int HOP_TRACKER_MAX = 4096;
+    static final long HOP_EXPIRY_MS = 10_000L;
     private static final long SCAN_INTERVAL_TICKS = 4L;
 
-    private final JukeboxConfig config;
+    /** Mirror entry built once on the background thread; the beat array is shared by reference (never mutated). */
+    record VizEntry(VizFile viz, int[] sortedBeatTimes) {
+    }
+
+    /** Per-session status cache entry (main-thread confined reads/writes). */
+    record SessionBeat(String sessionId, String audioHash, long startedAtServerMs,
+                       MobHeadbangBeatAnalysis.BeatView beat) {
+    }
+
+    private volatile JukeboxConfig config;
     private final LibraryStore libraryStore;
     private final int maxScannedEntitiesPerTick;
-    private final Map<UUID, Long> lastHopMsByMob = new HashMap<>();
-    private Map<String, List<Mob>> cachedSelectedBySession = new HashMap<>();
+    private final LongSupplier monotonicMs;
+    private final ExecutorService injectedExecutor; // null => lazy internal single-thread daemon executor
+    private volatile ExecutorService internalExecutor;
+    private final AtomicBoolean closed = new AtomicBoolean(false);
+
+    // Package-private for same-package tests; production writes happen only on the viz executor thread.
+    final ConcurrentHashMap<String, VizEntry> vizMirror = new ConcurrentHashMap<>();
+    final ConcurrentHashMap<String, Boolean> vizInFlight = new ConcurrentHashMap<>();
+    final ConcurrentHashMap<String, Long> vizRetryAfterMs = new ConcurrentHashMap<>();
+    private final ConcurrentLinkedQueue<String> vizMirrorOrder = new ConcurrentLinkedQueue<>();
+
+    private final LinkedHashMap<UUID, Long> lastHopMsByMob = new LinkedHashMap<>();
+    private final Map<String, SessionBeat> lastBeatBySession = new LinkedHashMap<>();
+    private Map<String, List<Mob>> cachedSelectedBySession = new LinkedHashMap<>();
     private long lastScanTick = -SCAN_INTERVAL_TICKS;
     private long tickCounter;
 
@@ -58,41 +97,244 @@ public final class MobHeadbangService {
     }
 
     public MobHeadbangService(JukeboxConfig config, LibraryStore libraryStore, int maxScannedEntitiesPerTick) {
+        this(config, libraryStore, maxScannedEntitiesPerTick, null, null);
+    }
+
+    /** Test-injectable constructor: the injected executor is owned by this service and shut down by {@link #close()}. */
+    public MobHeadbangService(JukeboxConfig config, LibraryStore libraryStore,
+                              ExecutorService executor, LongSupplier monotonicMs) {
+        this(config, libraryStore, DEFAULT_MAX_SCANNED_ENTITIES_PER_TICK, executor, monotonicMs);
+    }
+
+    public MobHeadbangService(JukeboxConfig config, LibraryStore libraryStore, int maxScannedEntitiesPerTick,
+                              ExecutorService executor, LongSupplier monotonicMs) {
         this.config = Objects.requireNonNull(config, "config");
         this.libraryStore = Objects.requireNonNull(libraryStore, "libraryStore");
         this.maxScannedEntitiesPerTick = Math.max(1, maxScannedEntitiesPerTick);
+        this.injectedExecutor = executor;
+        this.monotonicMs = monotonicMs != null ? monotonicMs : () -> System.nanoTime() / 1_000_000L;
+    }
+
+    /** Swaps the live config reference; derived values (options/groups/thresholds) are re-derived every tick. */
+    public void reloadConfig(JukeboxConfig newConfig) {
+        this.config = Objects.requireNonNull(newConfig, "newConfig");
+    }
+
+    JukeboxConfig currentConfig() {
+        return config;
+    }
+
+    /**
+     * Stops future viz submissions (fallback behavior is preserved) and shuts the owned executor down.
+     * Idempotent; safe to call before the lazy internal executor was ever created.
+     */
+    public void close() {
+        if (!closed.compareAndSet(false, true)) {
+            return;
+        }
+        ExecutorService toShutdown = injectedExecutor != null ? injectedExecutor : internalExecutor;
+        if (toShutdown != null) {
+            toShutdown.shutdownNow();
+        }
+    }
+
+    private ExecutorService vizExecutor() {
+        ExecutorService injected = injectedExecutor;
+        if (injected != null) {
+            return injected;
+        }
+        ExecutorService existing = internalExecutor;
+        if (existing != null) {
+            return existing;
+        }
+        synchronized (this) {
+            ExecutorService created = internalExecutor;
+            if (created == null) {
+                created = Executors.newSingleThreadExecutor(runnable -> {
+                    Thread thread = new Thread(runnable, "fugu-headbang-viz");
+                    thread.setDaemon(true);
+                    return thread;
+                });
+                internalExecutor = created;
+            }
+            return created;
+        }
+    }
+
+    /**
+     * Queues an asynchronous {@code loadVizFile} for {@code audioHash} unless a mirror entry,
+     * an in-flight request, or an unexpired retry deadline already covers it.
+     * Empty hashes (vanilla discs) and post-close calls are no-ops.
+     */
+    void requestVizAsync(String audioHash) {
+        if (audioHash == null || audioHash.isEmpty() || closed.get()) {
+            return;
+        }
+        if (vizMirror.containsKey(audioHash)) {
+            return;
+        }
+        if (vizInFlight.putIfAbsent(audioHash, Boolean.TRUE) != null) {
+            return;
+        }
+        long now = monotonicMs.getAsLong();
+        Long retryAfter = vizRetryAfterMs.get(audioHash);
+        if (retryAfter != null) {
+            if (now < retryAfter) {
+                vizInFlight.remove(audioHash);
+                return;
+            }
+            vizRetryAfterMs.remove(audioHash, retryAfter); // deadline passed: lazy cleanup, retry allowed
+        }
+        try {
+            vizExecutor().execute(() -> loadAndCacheViz(audioHash));
+        } catch (RuntimeException ex) { // includes RejectedExecutionException from a shut-down executor
+            vizInFlight.remove(audioHash);
+            if (!closed.get()) {
+                recordVizFailure(audioHash, monotonicMs.getAsLong());
+            }
+        }
+    }
+
+    private void loadAndCacheViz(String audioHash) {
+        try {
+            Optional<VizFile> loaded = libraryStore.loadVizFile(audioHash);
+            if (loaded != null && loaded.isPresent()) {
+                VizFile viz = loaded.get();
+                int[] sortedBeatTimes = MobHeadbangBeatAnalysis.prepareBeatTimes(viz);
+                putVizEntry(audioHash, new VizEntry(viz, sortedBeatTimes));
+                vizRetryAfterMs.remove(audioHash);
+            } else {
+                recordVizFailure(audioHash, monotonicMs.getAsLong());
+            }
+        } catch (RuntimeException ex) {
+            recordVizFailure(audioHash, monotonicMs.getAsLong());
+        } finally {
+            vizInFlight.remove(audioHash);
+        }
+    }
+
+    void putVizEntry(String audioHash, VizEntry entry) {
+        VizEntry previous = vizMirror.put(audioHash, entry);
+        if (previous == null) {
+            vizMirrorOrder.offer(audioHash);
+            while (vizMirror.size() > VIZ_MIRROR_MAX) {
+                String oldest = vizMirrorOrder.poll();
+                if (oldest == null) {
+                    break;
+                }
+                vizMirror.remove(oldest);
+            }
+        }
+    }
+
+    void recordVizFailure(String audioHash, long nowMonoMs) {
+        vizRetryAfterMs.put(audioHash, nowMonoMs + VIZ_RETRY_INTERVAL_MS);
+        trimVizRetry();
+    }
+
+    void trimVizRetry() {
+        if (vizRetryAfterMs.size() <= VIZ_RETRY_MAX) {
+            return;
+        }
+        long now = monotonicMs.getAsLong();
+        vizRetryAfterMs.entrySet().removeIf(entry -> entry.getValue() <= now);
+        while (vizRetryAfterMs.size() > VIZ_RETRY_MAX) {
+            String evictKey = null;
+            long earliest = Long.MAX_VALUE;
+            for (Map.Entry<String, Long> entry : vizRetryAfterMs.entrySet()) {
+                if (entry.getValue() < earliest) {
+                    earliest = entry.getValue();
+                    evictKey = entry.getKey();
+                }
+            }
+            if (evictKey == null) {
+                break;
+            }
+            vizRetryAfterMs.remove(evictKey, earliest);
+        }
+    }
+
+    /**
+     * Latest cached beat view for status display (main-thread reads only).
+     * Returns null when nothing is cached for the session (just started, paused, disabled, or evicted).
+     */
+    public MobHeadbangBeatAnalysis.BeatView latestBeatForSession(String sessionId) {
+        if (sessionId == null) {
+            return null;
+        }
+        SessionBeat cached = lastBeatBySession.get(sessionId);
+        return cached == null ? null : cached.beat();
+    }
+
+    /**
+     * Pure beat resolution: mirror hit delegates to {@code fromViz} with the pre-sorted shared array,
+     * miss yields the stateless fallback. No cloning or sorting happens here or per tick.
+     */
+    static MobHeadbangBeatAnalysis.BeatView resolveBeatView(VizEntry entry, long posMs, double hypeThreshold) {
+        if (entry == null) {
+            return MobHeadbangBeatAnalysis.fallback(posMs);
+        }
+        return MobHeadbangBeatAnalysis.fromViz(
+                entry.viz(), entry.sortedBeatTimes(), posMs,
+                MobHeadbangBeatAnalysis.BEAT_WINDOW_MS, hypeThreshold);
+    }
+
+    /**
+     * Recomputes every eligible session's beat view statelessly from its current position,
+     * refreshes the status cache, evicts entries for sessions that are no longer eligible,
+     * and triggers asynchronous viz loads on mirror misses. Main-thread only; performs no file I/O.
+     */
+    void refreshBeatCache(Map<String, PlaybackSession> eligibleSessions, long nowMs) {
+        Map<String, PlaybackSession> eligible = eligibleSessions == null ? Map.of() : eligibleSessions;
+        lastBeatBySession.keySet().removeIf(sessionId -> !eligible.containsKey(sessionId));
+        double hypeThreshold = config.mobHeadbangHypeThreshold();
+        for (PlaybackSession session : eligible.values()) {
+            if (session == null) {
+                continue;
+            }
+            long posMs = session.currentPositionMs(nowMs);
+            String audioHash = session.audioHash() == null ? "" : session.audioHash();
+            VizEntry entry = audioHash.isEmpty() ? null : vizMirror.get(audioHash);
+            if (!audioHash.isEmpty() && entry == null) {
+                requestVizAsync(audioHash);
+            }
+            MobHeadbangBeatAnalysis.BeatView beat = resolveBeatView(entry, posMs, hypeThreshold);
+            lastBeatBySession.put(session.sessionId(),
+                    new SessionBeat(session.sessionId(), audioHash, session.startedAtServerMs(), beat));
+        }
     }
 
     /**
      * Must be invoked on the Bukkit main server thread at 20Hz (every tick) so vanilla
      * LookControl never snaps head rotation back to 0 on odd ticks.
-     * Entity scanning is cached every 4 ticks (5Hz) while smooth beat-synced nod applies at 20Hz.
+     * Entity scanning is cached every 4 ticks (5Hz) as a hint while beat-synced motion revalidates at 20Hz.
      */
     public void tickMainThread(Collection<PlaybackSession> activeSessions, long nowMs) {
+        tickCounter++;
+        long monoNow = monotonicMs.getAsLong();
+        if ((tickCounter % 200L) == 0L && !lastHopMsByMob.isEmpty()) {
+            lastHopMsByMob.entrySet().removeIf(entry -> monoNow - entry.getValue() > HOP_EXPIRY_MS);
+        }
         if (activeSessions == null || activeSessions.isEmpty()) {
             cachedSelectedBySession.clear();
-            if (!lastHopMsByMob.isEmpty() && (tickCounter % 100L == 0L)) {
+            lastBeatBySession.clear();
+            if (!lastHopMsByMob.isEmpty() && (tickCounter % 100L) == 0L) {
                 lastHopMsByMob.clear();
             }
-            tickCounter++;
             return;
         }
-        tickCounter++;
-        if ((tickCounter % 200L) == 0L) {
-            lastHopMsByMob.entrySet().removeIf(e -> nowMs - e.getValue() > 10_000L);
-        }
 
-        double radius = config.mobHeadbangRadius();
+        JukeboxConfig currentConfig = this.config;
+        double radius = currentConfig.mobHeadbangRadius();
         double radiusSq = radius * radius;
-        Map<String, BeatSnapshot> beatBySession = new HashMap<>();
-        Map<String, PlaybackSession> eligibleSessions = new HashMap<>();
+        Map<String, PlaybackSession> eligibleSessions = new LinkedHashMap<>();
 
         for (PlaybackSession session : activeSessions) {
-            if (session.paused()) {
+            if (session == null || session.paused()) {
                 continue;
             }
             PlayerJukeboxSettings ownerSettings = libraryStore.getSettings(session.ownerUuid());
-            if (!ownerSettings.mobHeadbangEnabled()) {
+            if (ownerSettings == null || !ownerSettings.mobHeadbangEnabled()) {
                 continue;
             }
             World world = Bukkit.getWorld(session.worldUuid());
@@ -105,20 +347,25 @@ public final class MobHeadbangService {
                 continue;
             }
             eligibleSessions.put(session.sessionId(), session);
-            beatBySession.put(session.sessionId(), computeBeatSnapshot(session, nowMs));
         }
+
+        refreshBeatCache(eligibleSessions, nowMs);
 
         if (eligibleSessions.isEmpty()) {
             cachedSelectedBySession.clear();
             return;
         }
 
+        MobHeadbangFilter.EligibilityOptions options = optionsFromConfig(currentConfig);
+        Set<MobHeadbangChoreography.MobGroup> enabledGroups =
+                enabledGroupsFromConfig(currentConfig.mobHeadbangGroups());
+
         boolean rescan = (tickCounter - lastScanTick) >= SCAN_INTERVAL_TICKS
                 || !cachedSelectedBySession.keySet().equals(eligibleSessions.keySet());
         if (rescan) {
             lastScanTick = tickCounter;
             List<MobHeadbangFilter.SessionCandidates> sessionCandidateLists = new ArrayList<>();
-            Map<UUID, Mob> mobsById = new HashMap<>();
+            Map<UUID, Mob> mobsById = new LinkedHashMap<>();
             Set<UUID> seenEntities = new HashSet<>();
             int scannedEntities = 0;
 
@@ -156,13 +403,15 @@ public final class MobHeadbangService {
                 }
             }
 
-            Map<String, List<Mob>> nextCache = new HashMap<>();
+            Map<String, List<Mob>> nextCache = new LinkedHashMap<>();
             if (!sessionCandidateLists.isEmpty()) {
                 Map<String, List<UUID>> selected = MobHeadbangFilter.selectForTick(
                         sessionCandidateLists,
-                        config.mobHeadbangMaxPerSession(),
-                        config.mobHeadbangGlobalTickCap(),
-                        maxScannedEntitiesPerTick
+                        currentConfig.mobHeadbangMaxPerSession(),
+                        currentConfig.mobHeadbangGlobalTickCap(),
+                        maxScannedEntitiesPerTick,
+                        options,
+                        enabledGroups
                 );
                 for (Map.Entry<String, List<UUID>> entry : selected.entrySet()) {
                     List<Mob> mobs = new ArrayList<>(entry.getValue().size());
@@ -181,83 +430,199 @@ public final class MobHeadbangService {
         }
 
         for (Map.Entry<String, List<Mob>> entry : cachedSelectedBySession.entrySet()) {
-            BeatSnapshot beat = beatBySession.get(entry.getKey());
-            if (beat == null) {
+            String sessionId = entry.getKey();
+            PlaybackSession session = eligibleSessions.get(sessionId);
+            if (session == null) {
+                continue; // (ii) session no longer eligible this tick: filter only, no reassignment
+            }
+            SessionBeat sessionBeat = lastBeatBySession.get(sessionId);
+            if (sessionBeat == null) {
                 continue;
             }
+            World sessionWorld = Bukkit.getWorld(session.worldUuid());
+            boolean sessionEligibleNow = sessionWorld != null;
+            if (!sessionEligibleNow) {
+                continue;
+            }
+            MobHeadbangBeatAnalysis.BeatView beat = sessionBeat.beat();
             for (Mob mob : entry.getValue()) {
-                if (mob == null || !mob.isValid() || mob.isDead()) {
+                if (mob == null) {
                     continue;
                 }
-                applyHeadbang(mob, beat, nowMs);
-            }
-        }
-    }
-
-    private record BeatSnapshot(boolean onBeat, float bassEnergy01, long posMs, float bpm) {
-    }
-
-    private BeatSnapshot computeBeatSnapshot(PlaybackSession session, long nowMs) {
-        long posMs = session.currentPositionMs(nowMs);
-        String hash = session.audioHash();
-        if (!hash.isEmpty()) {
-            Optional<VizFile> vizOpt = libraryStore.loadVizFile(hash);
-            if (vizOpt.isPresent()) {
-                VizFile viz = vizOpt.get();
-                boolean onBeat = viz.isBeatNear((int) Math.min(Integer.MAX_VALUE, posMs), BEAT_WINDOW_MS);
-                float bass = 0.0f;
-                if (viz.frameCount() > 0) {
-                    int idx = (int) Math.min(viz.frameCount() - 1, Math.max(0, posMs / viz.frameStepMs()));
-                    int sum = 0;
-                    for (int b = 0; b < 4; b++) {
-                        sum += viz.bandEnergyUnsigned(idx, b);
-                    }
-                    bass = sum / (4.0f * 255.0f);
+                boolean mobValidAndAlive = mob.isValid() && !mob.isDead(); // (i)
+                if (!mobValidAndAlive) {
+                    continue;
                 }
-                float bpm = viz.bpm() > 40.0f && viz.bpm() < 240.0f ? viz.bpm() : 120.0f;
-                return new BeatSnapshot(onBeat, bass, posMs, bpm);
+                Location mobLocation = mob.getLocation();
+                boolean sameWorld = mob.getWorld() == sessionWorld; // (iii) same world
+                double dx = mobLocation.getX() - session.x();
+                double dy = mobLocation.getY() - session.y();
+                double dz = mobLocation.getZ() - session.z();
+                double distanceSq = dx * dx + dy * dy + dz * dz;
+                boolean withinRadius = sameWorld && isWithinRadiusSq(distanceSq, radiusSq);
+                MobHeadbangFilter.MobCandidate fresh = toCandidate(mob, distanceSq); // (iv) fresh snapshot
+                if (!passesRevalidation(fresh, mobValidAndAlive, sessionEligibleNow, withinRadius, options, enabledGroups)) {
+                    continue;
+                }
+                applyHeadbang(mob, beat, currentConfig.mobHeadbangPhaseSpreadMs(), monoNow);
             }
         }
-        // Fallback rhythm when playing vanilla disc or track without .viz (120 BPM = 500ms beat)
-        boolean fallbackBeat = (posMs % 500L) < 110L;
-        return new BeatSnapshot(fallbackBeat, fallbackBeat ? 0.65f : 0.35f, posMs, 120.0f);
     }
 
-    private void applyHeadbang(Mob mob, BeatSnapshot beat, long nowMs) {
+    /** Pure distance gate for 20Hz revalidation: finite values only, {@code distanceSq <= radiusSq}. */
+    static boolean isWithinRadiusSq(double distanceSq, double radiusSq) {
+        return Double.isFinite(distanceSq) && Double.isFinite(radiusSq) && distanceSq <= radiusSq;
+    }
+
+    /**
+     * Pure 20Hz revalidation gate: (i) mob valid & alive, (ii) session currently eligible,
+     * (iii) same world within radius, (iv) filter eligibility and group gate on a fresh candidate.
+     * A rejected candidate is simply not applied this tick (no promotion, no cross-session reassignment).
+     */
+    static boolean passesRevalidation(
+            MobHeadbangFilter.MobCandidate freshCandidate,
+            boolean mobValidAndAlive,
+            boolean sessionCurrentlyEligible,
+            boolean sameWorldWithinRadius,
+            MobHeadbangFilter.EligibilityOptions options,
+            Set<MobHeadbangChoreography.MobGroup> enabledGroups) {
+        if (!mobValidAndAlive || !sessionCurrentlyEligible || !sameWorldWithinRadius) {
+            return false;
+        }
+        if (freshCandidate == null) {
+            return false;
+        }
+        return MobHeadbangFilter.isEligible(freshCandidate, options)
+                && MobHeadbangFilter.isGroupEnabled(freshCandidate, enabledGroups);
+    }
+
+    static MobHeadbangFilter.EligibilityOptions optionsFromConfig(JukeboxConfig cfg) {
+        if (cfg == null) {
+            return MobHeadbangFilter.EligibilityOptions.DEFAULT;
+        }
+        return new MobHeadbangFilter.EligibilityOptions(
+                cfg.mobHeadbangAllowTamedPets(), cfg.mobHeadbangAllowNamedVillagers());
+    }
+
+    /**
+     * Builds the enabled group set from the config's lowercase 8-key map.
+     * A null map enables all 8 groups; a missing or null value counts as enabled (config-side default).
+     * An all-false map yields an empty set (fail-closed).
+     */
+    static Set<MobHeadbangChoreography.MobGroup> enabledGroupsFromConfig(Map<String, Boolean> groups) {
+        EnumSet<MobHeadbangChoreography.MobGroup> enabled =
+                EnumSet.noneOf(MobHeadbangChoreography.MobGroup.class);
+        if (groups == null) {
+            enabled.addAll(EnumSet.allOf(MobHeadbangChoreography.MobGroup.class));
+            return enabled;
+        }
+        if (groupFlag(groups, "quad")) enabled.add(MobHeadbangChoreography.MobGroup.QUAD);
+        if (groupFlag(groups, "humanoid")) enabled.add(MobHeadbangChoreography.MobGroup.HUMANOID);
+        if (groupFlag(groups, "arthropod")) enabled.add(MobHeadbangChoreography.MobGroup.ARTHROPOD);
+        if (groupFlag(groups, "small")) enabled.add(MobHeadbangChoreography.MobGroup.SMALL);
+        if (groupFlag(groups, "slime")) enabled.add(MobHeadbangChoreography.MobGroup.SLIME);
+        if (groupFlag(groups, "floating")) enabled.add(MobHeadbangChoreography.MobGroup.FLOATING);
+        if (groupFlag(groups, "heavy")) enabled.add(MobHeadbangChoreography.MobGroup.HEAVY);
+        if (groupFlag(groups, "default")) enabled.add(MobHeadbangChoreography.MobGroup.DEFAULT);
+        return enabled;
+    }
+
+    private static boolean groupFlag(Map<String, Boolean> groups, String key) {
+        Boolean value = groups.get(key);
+        return value == null || value;
+    }
+
+    /** Wraps a finite yaw into (-180, 180]; non-finite input is returned unchanged. */
+    static float normalizeYaw(float yawDeg) {
+        if (!Float.isFinite(yawDeg)) {
+            return yawDeg;
+        }
+        float yaw = yawDeg % 360.0f;
+        if (yaw <= -180.0f) {
+            yaw += 360.0f;
+        } else if (yaw > 180.0f) {
+            yaw -= 360.0f;
+        }
+        return yaw;
+    }
+
+    /**
+     * Target head yaw relative to the mob body yaw at this tick.
+     * Returns NaN when either input is non-finite (caller then applies pitch only along the eye yaw).
+     * Never accumulates previous commands or previous head yaw.
+     */
+    static float computeTargetYaw(float bodyYawDeg, float yawOffsetDeg) {
+        if (!Float.isFinite(bodyYawDeg) || !Float.isFinite(yawOffsetDeg)) {
+            return Float.NaN;
+        }
+        return normalizeYaw(bodyYawDeg + yawOffsetDeg);
+    }
+
+    /** lookAt target point: from the eye, horizontal 3.0 along {@code yawDeg} and pitch {@code pitchDeg} over 3.0. */
+    static double[] lookTarget(double eyeX, double eyeY, double eyeZ, float yawDeg, float pitchDeg) {
+        double yawRad = Math.toRadians(yawDeg);
+        double pitchRad = Math.toRadians(pitchDeg);
+        double horiz = Math.cos(pitchRad) * 3.0;
+        double tx = eyeX - Math.sin(yawRad) * horiz;
+        double ty = eyeY - Math.sin(pitchRad) * 3.0;
+        double tz = eyeZ + Math.cos(yawRad) * horiz;
+        return new double[]{tx, ty, tz};
+    }
+
+    /** Missing entry means "never hopped" (elapsed infinity, hop allowed); negative elapsed suppresses. */
+    static long elapsedSinceHopMs(Map<UUID, Long> lastHopByMob, UUID mobId, long nowMonoMs) {
+        if (lastHopByMob == null || mobId == null) {
+            return Long.MAX_VALUE;
+        }
+        Long lastHop = lastHopByMob.get(mobId);
+        return lastHop == null ? Long.MAX_VALUE : nowMonoMs - lastHop;
+    }
+
+    /** Records a hop timestamp, refreshing insertion order and evicting eldest entries beyond the cap. */
+    static void putHopTimestamp(LinkedHashMap<UUID, Long> lastHopByMob, UUID mobId, long nowMonoMs) {
+        if (lastHopByMob == null || mobId == null) {
+            return;
+        }
+        lastHopByMob.remove(mobId);
+        lastHopByMob.put(mobId, nowMonoMs);
+        while (lastHopByMob.size() > HOP_TRACKER_MAX) {
+            Iterator<UUID> iterator = lastHopByMob.keySet().iterator();
+            if (!iterator.hasNext()) {
+                break;
+            }
+            iterator.next();
+            iterator.remove();
+        }
+    }
+
+    private void applyHeadbang(Mob mob, MobHeadbangBeatAnalysis.BeatView beat, double phaseSpreadMs, long monoNowMs) {
+        MobHeadbangChoreography.MobGroup group =
+                MobHeadbangChoreography.classify(mob.getType().name());
+        // beat.posMs() is the authoritative position for this tick (service and beat view generated together).
+        MobHeadbangChoreography.Pose pose = MobHeadbangChoreography.pose(
+                group, beat, beat.posMs(), mob.getUniqueId(), phaseSpreadMs);
         Location loc = mob.getLocation();
         Location eye = mob.getEyeLocation();
-        double beatPeriodMs = 60_000.0 / Math.max(60.0, beat.bpm());
-        double phase = (2.0 * Math.PI * (beat.posMs() % (long) beatPeriodMs)) / beatPeriodMs;
-        float energy = Math.max(0.55f, beat.bassEnergy01());
-        float targetPitch;
-        if (beat.onBeat()) {
-            targetPitch = 26.0f + energy * 14.0f;
-        } else {
-            targetPitch = (float) (-24.0 * Math.sin(phase) * energy);
+        float clampedPitch = Math.max(-40.0f, Math.min(40.0f, pose.pitchDeg()));
+        float lookYawDeg = computeTargetYaw(loc.getYaw(), pose.yawOffsetDeg());
+        if (!Float.isFinite(lookYawDeg)) {
+            lookYawDeg = eye.getYaw(); // body yaw unusable: pitch only along the current eye direction
         }
-        float clampedPitch = Math.max(-40.0f, Math.min(40.0f, targetPitch));
-        // Use Paper Mob#lookAt so LookControl actively drives the head pitch during level.tick()
-        // instead of resetting xRot back to 0.0f after Bukkit scheduler heartbeat.
-        double yawRad = Math.toRadians(eye.getYaw());
-        double pitchRad = Math.toRadians(clampedPitch);
-        double horiz = Math.cos(pitchRad) * 3.0;
-        double tx = eye.getX() - Math.sin(yawRad) * horiz;
-        double ty = eye.getY() - Math.sin(pitchRad) * 3.0;
-        double tz = eye.getZ() + Math.cos(yawRad) * horiz;
-        mob.lookAt(tx, ty, tz, 60.0f, 45.0f);
+        // Use Paper Mob#lookAt so LookControl actively drives the head during level.tick()
+        // instead of resetting rotation back to 0 after the Bukkit scheduler heartbeat.
+        double[] target = lookTarget(eye.getX(), eye.getY(), eye.getZ(), lookYawDeg, clampedPitch);
+        mob.lookAt(target[0], target[1], target[2], 60.0f, 45.0f);
 
-        if (beat.onBeat() && beat.bassEnergy01() >= 0.35f) {
-            long lastHop = lastHopMsByMob.getOrDefault(mob.getUniqueId(), 0L);
-            if (nowMs - lastHop >= HOP_COOLDOWN_MS) {
-                Vector vel = mob.getVelocity();
-                boolean onGround = mob.isOnGround();
-                Block headAbove = loc.clone().add(0.0, mob.getHeight() + 0.35, 0.0).getBlock();
-                boolean headroomPassable = headAbove.isPassable();
-                if (MobHeadbangFilter.canSafeMicroHop(onGround, headroomPassable, vel.getY())) {
-                    // Safe micro-hop: 0.18 Y velocity causes zero fall damage and does not alter fallDistance
-                    mob.setVelocity(new Vector(vel.getX(), MobHeadbangFilter.SAFE_HOP_VELOCITY_Y, vel.getZ()));
-                    lastHopMsByMob.put(mob.getUniqueId(), nowMs);
-                }
+        long elapsedSinceLastHop = elapsedSinceHopMs(lastHopMsByMob, mob.getUniqueId(), monoNowMs);
+        if (MobHeadbangChoreography.shouldHop(group, beat, elapsedSinceLastHop)) {
+            Vector vel = mob.getVelocity();
+            boolean onGround = mob.isOnGround();
+            Block headAbove = loc.clone().add(0.0, mob.getHeight() + 0.35, 0.0).getBlock();
+            boolean headroomPassable = headAbove.isPassable();
+            if (MobHeadbangFilter.canSafeMicroHop(onGround, headroomPassable, vel.getY())) {
+                // Safe micro-hop: 0.18 Y velocity causes zero fall damage and does not alter fallDistance
+                mob.setVelocity(new Vector(vel.getX(), MobHeadbangFilter.SAFE_HOP_VELOCITY_Y, vel.getZ()));
+                putHopTimestamp(lastHopMsByMob, mob.getUniqueId(), monoNowMs);
             }
         }
     }

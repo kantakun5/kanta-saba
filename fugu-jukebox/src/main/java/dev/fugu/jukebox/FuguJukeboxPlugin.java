@@ -301,6 +301,7 @@ public final class FuguJukeboxPlugin extends JavaPlugin {
         if (placeholderHook != null) { placeholderHook.unregister(); placeholderHook = null; }
         if (backpackService != null) { backpackService.shutdown(); }
         if (playbackManager != null) { playbackManager.shutdown(); }
+        if (headbangService != null) { headbangService.close(); }
         if (hologramService != null) { hologramService.forceCleanupAllTaggedDisplays(); }
         if (channelHandler != null) { channelHandler.unregister(); }
         if (catalogSearchService != null) { catalogSearchService.close(); catalogSearchService = null; }
@@ -313,6 +314,7 @@ public final class FuguJukeboxPlugin extends JavaPlugin {
         reloadConfig();
         Path dataRoot = getDataFolder().toPath().toAbsolutePath().normalize();
         this.jukeboxConfig = JukeboxConfig.fromBukkit(getConfig(), dataRoot);
+        if (headbangService != null) { headbangService.reloadConfig(this.jukeboxConfig); }
         if (hologramService != null) {
             hologramService.setEnabled(jukeboxConfig.hologramEnabled());
         }

@@ -32,6 +32,36 @@ const TRACK2 = {
   bpm: 132.0,
 };
 
+// B-260 CUT04 dedicated probe track (separate trackId; TRACK1/TRACK2 .viz are unchanged).
+// Pre-analysis (2026-12-19, replicating generateVizBinary(TRACK1) frames and the B-260
+// hype/calm definitions): TRACK1 overallEnergy01 ranges 0.361..0.771, so hype (2s-window
+// average >= 0.62) never holds and calm (overall < 0.35) never holds. A dedicated probe
+// .viz is therefore seeded instead of changing the shared TRACK1 .viz (which would force
+// regression runs of jukebox-menu / jukebox-hud-customizer / jukebox-sub-import /
+// jukebox-discover). Probe .viz layout (frameStepMs=50, bpm=120):
+//   [0, 20000)     calm section  (overall ~= 0.162, bass ~= 0.118)
+//   [20000, 44000) hype section  (overall ~= 0.863, bass ~= 0.922)
+//   [44000, 180000) normal pattern (same generator as generateVizBinary)
+// Stable hype (>=2s of past-window average >=0.62) starts at ~22000ms (window fully inside
+// the hype section) and ends ~45500ms; its centre is ~33750ms. The calm centre is 10000ms.
+// JukeboxV2BotScenario mirrors these constants and also accepts env overrides
+// (FUGU_CUT04_TRACK_ID / FUGU_CUT04_CALM_START_MS / FUGU_CUT04_HYPE_START_MS).
+const CUT04_TRACK = {
+  trackId: "trk_v2cut04",
+  title: "Headbang CUT04 Probe",
+  artist: "FuguSynth",
+  sourceKey: "v2cut04:fixture:headbang_probe",
+  freqL: 392,
+  freqR: 523.25,
+  bpm: 120.0,
+};
+const CUT04_CALM_SECTION_END_MS = 20_000;
+const CUT04_HYPE_SECTION_START_MS = 20_000;
+const CUT04_HYPE_SECTION_END_MS = 44_000;
+const CUT04_CALM_CENTER_MS = 10_000;
+const CUT04_HYPE_CENTER_MS = 33_750;
+const CUT04_OBSERVE_MS = 3_000;
+
 const ALBUM = {
   albumId: "alb_v2shot01",
   name: "Visual QA Mix",
@@ -279,6 +309,57 @@ function generateVizBinary(durationMs, bpm, energyOffset) {
   return buf;
 }
 
+/** B-260 CUT04 probe .viz: calm first section, hype second section, then the normal pattern. */
+function generateCut04ProbeVizBinary(durationMs, bpm = 120.0) {
+  const frameStepMs = 50;
+  const bandCount = 16;
+  const frameCount = Math.max(1, Math.ceil(durationMs / frameStepMs));
+  const stepBeatMs = Math.max(200, Math.round(60_000 / bpm));
+  const beats = [];
+  for (let ms = 0; ms < durationMs; ms += stepBeatMs) {
+    beats.push(ms);
+  }
+  const headerBytes = 28;
+  const bodyLen = headerBytes + beats.length * 4 + frameCount * bandCount;
+  const buf = Buffer.alloc(bodyLen + 4);
+  buf.write("FGVZ", 0, "ascii");
+  buf.writeInt32BE(1, 4);
+  buf.writeFloatBE(bpm, 8);
+  buf.writeInt32BE(frameStepMs, 12);
+  buf.writeInt32BE(bandCount, 16);
+  buf.writeInt32BE(frameCount, 20);
+  buf.writeInt32BE(beats.length, 24);
+  let cursor = headerBytes;
+  for (const ms of beats) {
+    buf.writeInt32BE(ms, cursor);
+    cursor += 4;
+  }
+  for (let f = 0; f < frameCount; f += 1) {
+    const tMs = f * frameStepMs;
+    const beatPhase = f % 10;
+    const onBeat = beatPhase === 0 || beatPhase === 1;
+    for (let b = 0; b < bandCount; b += 1) {
+      let value;
+      if (tMs < CUT04_CALM_SECTION_END_MS) {
+        // calm: overall ~= (4*30 + 12*45) / 16 / 255 ~= 0.162 (< 0.35)
+        value = b < 4 ? 30 : 45;
+      } else if (tMs >= CUT04_HYPE_SECTION_START_MS && tMs < CUT04_HYPE_SECTION_END_MS) {
+        // hype: overall ~= (4*235 + 12*215) / 16 / 255 ~= 0.863 (>= 0.62), bass ~= 0.922
+        value = b < 4 ? 235 : 215;
+      } else {
+        // normal tail: identical pattern to generateVizBinary (TRACK1, offset 0)
+        const wave = Math.round(45 * Math.sin(f * 0.28 + b * 0.55));
+        const base = onBeat ? (b < 4 ? 228 : 176) : (b < 4 ? 120 : 96);
+        value = Math.max(24, Math.min(255, base + wave));
+      }
+      buf[cursor] = Math.max(0, Math.min(255, value));
+      cursor += 1;
+    }
+  }
+  buf.writeUInt32BE(crc32(buf, 0, bodyLen), bodyLen);
+  return buf;
+}
+
 function generateStereoOggOpus(ffmpegPath, freqL, freqR, tagSuffix) {
   if (!ffmpegPath || !fs.existsSync(ffmpegPath)) {
     throw new Error(`ffmpeg not found at ${ffmpegPath}`);
@@ -362,6 +443,19 @@ playback:
   mob-headbang-radius: 24.0
   mob-headbang-max-per-session: 32
   mob-headbang-global-tick-cap: 64
+  mob-headbang-allow-tamed-pets: true
+  mob-headbang-allow-named-villagers: true
+  mob-headbang-hype-threshold: 0.62
+  mob-headbang-phase-spread-ms: 90
+  mob-headbang-groups:
+    quad: true
+    humanoid: true
+    arthropod: true
+    small: true
+    slime: true
+    floating: true
+    heavy: true
+    default: true
   hologram-enabled: true
 `;
 }
@@ -500,17 +594,20 @@ function seed(serverHome, statePath, slot, serverPort, emptyLibrary = false) {
 
   const audio1 = generateStereoOggOpus(DEFAULT_FFMPEG, TRACK1.freqL, TRACK1.freqR, "t1");
   const audio2 = generateStereoOggOpus(DEFAULT_FFMPEG, TRACK2.freqL, TRACK2.freqR, "t2");
+  const audio3 = generateStereoOggOpus(DEFAULT_FFMPEG, CUT04_TRACK.freqL, CUT04_TRACK.freqR, "t3");
   const audioHash1 = sha256Hex(audio1);
   const audioHash2 = sha256Hex(audio2);
+  const audioHash3 = sha256Hex(audio3);
   const cover1 = generateAsymmetricCoverPng512(0);
   const cover2 = generateAsymmetricCoverPng512(1);
   const coverHash1 = sha256Hex(cover1);
   const coverHash2 = sha256Hex(cover2);
-  if (audioHash1 === audioHash2 || coverHash1 === coverHash2) {
+  if (audioHash1 === audioHash2 || audioHash1 === audioHash3 || audioHash2 === audioHash3 || coverHash1 === coverHash2) {
     throw new Error("Seeded fixtures produced identical hashes");
   }
   const viz1 = generateVizBinary(TRACK_DURATION_MS, TRACK1.bpm, 0);
   const viz2 = generateVizBinary(TRACK_DURATION_MS, TRACK2.bpm, 6);
+  const viz3 = generateCut04ProbeVizBinary(TRACK_DURATION_MS, CUT04_TRACK.bpm);
 
   writeTracked(path.join(mediaDir, "audio", `${audioHash1}.ogg`), audio1);
   writeTracked(path.join(mediaDir, "covers", `${coverHash1}.png`), cover1);
@@ -519,6 +616,10 @@ function seed(serverHome, statePath, slot, serverPort, emptyLibrary = false) {
   writeTracked(path.join(mediaDir, "audio", `${audioHash2}.ogg`), audio2);
   writeTracked(path.join(mediaDir, "covers", `${coverHash2}.png`), cover2);
   writeTracked(path.join(mediaDir, "viz", `${audioHash2}.viz`), viz2);
+
+  // B-260 CUT04 probe track: audio + probe .viz only (cover reuses coverHash1; not added to the album).
+  writeTracked(path.join(mediaDir, "audio", `${audioHash3}.ogg`), audio3);
+  writeTracked(path.join(mediaDir, "viz", `${audioHash3}.viz`), viz3);
 
   // Backup and write temporary STANDALONE config.yml
   const configPath = path.join(pluginDir, "config.yml");
@@ -542,7 +643,7 @@ function seed(serverHome, statePath, slot, serverPort, emptyLibrary = false) {
   const keptMedia = existingMediaRows.filter((line) => {
     try {
       const parsed = JSON.parse(line);
-      return parsed.audioHash !== audioHash1 && parsed.audioHash !== audioHash2;
+      return parsed.audioHash !== audioHash1 && parsed.audioHash !== audioHash2 && parsed.audioHash !== audioHash3;
     } catch {
       return true;
     }
@@ -563,6 +664,14 @@ function seed(serverHome, statePath, slot, serverPort, emptyLibrary = false) {
     defaultCoverHash: coverHash2,
     firstAddedEpochSec: nowSec,
   }));
+  keptMedia.push(JSON.stringify({
+    audioHash: audioHash3,
+    format: "opus",
+    sizeBytes: audio3.length,
+    durationMs: TRACK_DURATION_MS,
+    defaultCoverHash: coverHash1,
+    firstAddedEpochSec: nowSec,
+  }));
   fs.writeFileSync(mediaIndexPath, `${keptMedia.join("\n")}\n`, "utf8");
 
   const tracksNdjson = emptyLibrary
@@ -570,6 +679,8 @@ function seed(serverHome, statePath, slot, serverPort, emptyLibrary = false) {
     : [
         JSON.stringify(buildTrackObject(TRACK1, audioHash1, coverHash1, nowSec)),
         JSON.stringify(buildTrackObject(TRACK2, audioHash2, coverHash2, nowSec)),
+        // B-260 CUT04 probe track (library only; the shared album still contains TRACK1+TRACK2).
+        JSON.stringify(buildTrackObject(CUT04_TRACK, audioHash3, coverHash1, nowSec)),
       ].join("\n") + "\n";
 
   const albumsNdjson = emptyLibrary ? "" : JSON.stringify(buildAlbumObject(coverHash1, nowSec)) + "\n";
@@ -597,8 +708,13 @@ function seed(serverHome, statePath, slot, serverPort, emptyLibrary = false) {
     emptyLibrary,
     audioHash1,
     audioHash2,
+    audioHash3,
     coverHash1,
     coverHash2,
+    cut04TrackId: CUT04_TRACK.trackId,
+    cut04CalmCenterMs: CUT04_CALM_CENTER_MS,
+    cut04HypeCenterMs: CUT04_HYPE_CENTER_MS,
+    cut04ObserveMs: CUT04_OBSERVE_MS,
     existingMediaFiles,
     backups,
     createdFiles,
@@ -606,7 +722,7 @@ function seed(serverHome, statePath, slot, serverPort, emptyLibrary = false) {
   fs.mkdirSync(path.dirname(path.resolve(statePath)), { recursive: true });
   fs.writeFileSync(path.resolve(statePath), JSON.stringify(stateDoc, null, 2), "utf8");
   console.log(
-    `JUKEBOX_SEED ok port=${standalonePort} t1=${TRACK1.trackId}(${audio1.length}B) t2=${TRACK2.trackId}(${audio2.length}B)`
+    `JUKEBOX_SEED ok port=${standalonePort} t1=${TRACK1.trackId}(${audio1.length}B) t2=${TRACK2.trackId}(${audio2.length}B) t3=${CUT04_TRACK.trackId}(${audio3.length}B)`
   );
 }
 
@@ -665,6 +781,9 @@ function cleanup(serverHome, statePath) {
 
 const { mode, opts } = parseArgs(process.argv);
 if (mode === "print-json") {
+  // Intentionally still TRACK1+TRACK2 only: JukeboxSyncListenClientTest asserts this
+  // strict-protocol fixture has exactly 2 tracks. The B-260 CUT04 probe track is seeded
+  // only by the "seed" mode above (tracks.ndjson / media-index), never here.
   const nowSec = Math.floor(Date.now() / 1000);
   const coverHash1 = "a".repeat(64);
   const coverHash2 = "b".repeat(64);

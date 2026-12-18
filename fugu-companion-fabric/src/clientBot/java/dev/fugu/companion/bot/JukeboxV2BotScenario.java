@@ -9,6 +9,7 @@ import dev.fugu.companion.fabric.client.jukebox.JukeboxClientMod;
 import dev.fugu.companion.fabric.client.jukebox.JukeboxNetworking;
 import dev.fugu.companion.fabric.client.jukebox.JukeboxNowPlayingHud;
 import dev.fugu.companion.fabric.client.jukebox.JukeboxSettingsScreen;
+import dev.fugu.companion.fabric.client.mixin.ChatMessagesAccessor;
 import dev.fugu.companion.fabric.jukebox.JukeboxClientState;
 import dev.fugu.companion.fabric.jukebox.JukeboxClientState.ClientJukeboxSession;
 import dev.fugu.companion.fabric.jukebox.JukeboxClientState.SessionMode;
@@ -22,6 +23,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -29,6 +33,8 @@ import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
@@ -37,19 +43,21 @@ import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.components.AbstractSelectionList;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.options.SoundOptionsScreen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
+import net.minecraft.client.multiplayer.chat.GuiMessage;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Display;
-import net.minecraft.world.entity.animal.pig.Pig;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -63,12 +71,53 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Automated 14-cut real-client multiplayer verification scenario for B-165 FuguJukebox v2.
+ * CUT04 is enhanced by B-260 (multi-mob headbang ON/OFF contrast with per-tick
+ * rotation/position/health recording; see the CUT04_* constants below). The CUT04
+ * screenshot (04-mob-headbang-world.png) remains a single cut, so EXPECTED_SHOTS
+ * stays 14 while HARD_TIMEOUT_MS grows because CUT04 now observes several 60-tick
+ * segments. NOTE: HARD_TIMEOUT_MS (360s) exceeds 300s, so a real run of
+ * real-client-test.ps1 must pass -TimeoutSec explicitly (that script is not
+ * modified by B-260).
  */
 public final class JukeboxV2BotScenario {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-client-bot");
-    private static final long HARD_TIMEOUT_MS = 210_000L;
+    // B-260: CUT04 observes 5x60-tick segments + baseline, so the previous 210s cap is too
+    // tight. 360s > 300s: verification runs must pass "-TimeoutSec 420" (or similar) to
+    // real-client-test.ps1 explicitly; real-client-test.ps1 itself is out of B-260 scope.
+    private static final long HARD_TIMEOUT_MS = 360_000L;
     private static final long MIN_SCREENSHOT_BYTES = 10_240L;
+    // Unchanged by B-260: CUT04 still captures exactly one screenshot (04-mob-headbang-world.png).
     private static final int EXPECTED_SHOTS = 14;
+
+    // ---- B-260 CUT04 constants (verification gates are plan "agu" values, re-checkable) ----
+    // Dedicated CUT04 probe track seeded by distribution/scripts/jukebox-v2-seed.mjs
+    // (TRACK1 has no >=2s-stable hype/calm interval; see seed comments for the pre-analysis).
+    private static final String CUT04_TRACK_ID_DEFAULT = "trk_v2cut04";
+    // Probe positions (ms) = centres of >=2s-stable calm/hype runs in the probe .viz.
+    // The seed side defines the same values (CUT04_CALM_CENTER_MS / CUT04_HYPE_CENTER_MS).
+    // Environment overrides (read per run): FUGU_CUT04_TRACK_ID, FUGU_CUT04_CALM_START_MS,
+    // FUGU_CUT04_HYPE_START_MS, FUGU_CUT04_PHASE_SPREAD_MS.
+    private static final long CUT04_CALM_CENTER_MS = 10_000L;
+    private static final long CUT04_HYPE_CENTER_MS = 33_750L;
+    private static final int CUT04_OBSERVE_TICKS = 60;
+    private static final int CUT04_BASELINE_TICKS = 20;
+    private static final int CUT04_SETTLE_TICKS = 40;
+    private static final int CUT04_CAMERA_X = 10002;
+    // Verification gates (plan B-260 section 3.8 draft values; NOT the 12/19 choreography numbers)
+    private static final double CUT04_ON_PITCH_AMP_MIN = 4.0;
+    private static final double CUT04_OFF_PITCH_AMP_MAX = 1.0;
+    private static final double CUT04_EXCLUDED_PITCH_AMP_MAX = 4.0; // must stay strictly below
+    private static final double CUT04_BODY_DRIFT_MAX = 5.0;
+    private static final double CUT04_SETTLE_BAND_DEG = 10.0;
+    private static final double CUT04_HEALTH_TOLERANCE = 0.1;
+    private static final double CUT04_POS_TOLERANCE = 0.5;
+    private static final double CUT04_PIG_SEED_DIFF_MIN = 0.5;
+    // B-260 default phase spread (config playback.mob-headbang-phase-spread-ms); the effective
+    // value is re-read from "/jb headbang status" during CUT04 when that output is available.
+    private static final int CUT04_PHASE_SPREAD_DEFAULT_MS = 90;
+    private static final Pattern CUT04_INT_PATTERN = Pattern.compile("\\d+");
+    private static final Pattern CUT04_DAYTIME_PATTERN =
+            Pattern.compile("(?i)(?:time is|daytime|時刻は?)\\D*(\\d{1,6})");
 
     private static final String HOST_BOT = "fugubot2";
     private static final String TRACK1_ID = "trk_v2shot01";
@@ -89,9 +138,14 @@ public final class JukeboxV2BotScenario {
         CUT03_FILL_HOTBAR,
         CUT03_TOAST_WAIT,
         CUT03_SHOT,
-        CUT04_SETUP_PIG,
-        CUT04_WAIT_HEADBANG,
+        CUT04_QUERY_TIME,
+        CUT04_BUILD_CELLS,
+        CUT04_WAIT_MOBS,
+        CUT04_OBSERVE,
         CUT04_SHOT,
+        CUT04_STATUS,
+        CUT04_EVALUATE,
+        CUT04_RESTORE,
         CUT05_SYNC_NEAR_WAIT,
         CUT05_SHOT,
         CUT06_SYNC_FAR_WAIT,
@@ -123,6 +177,69 @@ public final class JukeboxV2BotScenario {
 
     private record ScreenshotRecord(String name, String path, long bytes) {}
 
+    // ---- B-260 CUT04 observation model ----
+
+    private enum Cut04Segment {
+        BASELINE_OFF,
+        ON_CALM,
+        OFF_CALM,
+        ON_CALM2,
+        ON_HYPE,
+        OFF_HYPE
+    }
+
+    /** One summoned CUT04 mob in its own roofed isolation cell. */
+    private record Cut04MobSpec(
+            String mobId, String tag, String summonType, boolean eligible, boolean stationary,
+            int cellX, int cellZ) {}
+
+    private record Cut04Sample(
+            long epochMs, float xRot, float yHeadRot, float yBodyRot,
+            float posX, float posY, float posZ, float health) {}
+
+    private static final class Cut04SegmentData {
+        final Cut04Segment segment;
+        final long seekTargetMs;
+        long startEpochMs;
+        long endEpochMs;
+        final Map<String, List<Cut04Sample>> samplesByMob = new LinkedHashMap<>();
+        final Map<String, Integer> missingByMob = new HashMap<>();
+
+        Cut04SegmentData(Cut04Segment segment, long seekTargetMs, long startEpochMs) {
+            this.segment = segment;
+            this.seekTargetMs = seekTargetMs;
+            this.startEpochMs = startEpochMs;
+        }
+    }
+
+    private static final List<Cut04MobSpec> CUT04_SPECS = List.of(
+            new Cut04MobSpec("pig_a", "jb260_pig_a", "minecraft:pig", true, true, 10001, 9994),
+            new Cut04MobSpec("pig_b", "jb260_pig_b", "minecraft:pig", true, true, 10003, 9994),
+            new Cut04MobSpec("zombie", "jb260_zombie", "minecraft:zombie", true, true, 10003, 9996),
+            new Cut04MobSpec("spider", "jb260_spider", "minecraft:spider", true, true, 10005, 9994),
+            new Cut04MobSpec("wolf", "jb260_wolf", "minecraft:wolf", true, false, 10005, 9996),
+            new Cut04MobSpec("villager", "jb260_villager", "minecraft:villager", true, false, 10003, 9998),
+            new Cut04MobSpec("cat_excluded", "jb260_cat", "minecraft:cat", false, true, 10005, 9998),
+            new Cut04MobSpec("tagged_excluded", "jb260_tagpig", "minecraft:pig", false, true, 10001, 9999));
+
+    /**
+     * B-260 replication of MobHeadbangChoreography.hash01 (SplitMix64, 53-bit).
+     * clientBot cannot reference fugu-jukebox classes (BOT_HITS=0), so the exact
+     * formula from the B-260 plan section 3.1 is duplicated here and self-checked
+     * against fixed-UUID vectors in cut04Hash01SelfTest().
+     */
+    static double cut04Hash01(UUID mobUuid) {
+        if (mobUuid == null) {
+            return 0.0;
+        }
+        long z = mobUuid.getMostSignificantBits() * 0x9E3779B97F4A7C15L
+                + mobUuid.getLeastSignificantBits();
+        z = (z ^ (z >>> 30)) * 0xBF58476D1CE4E5B9L;
+        z = (z ^ (z >>> 27)) * 0x94D049BB133111EBL;
+        z = z ^ (z >>> 31);
+        return (z >>> 11) * 0x1.0p-53;
+    }
+
     private final String scenario;
     private final String outDirRaw;
     private final String host;
@@ -153,6 +270,26 @@ public final class JukeboxV2BotScenario {
     private int tabRosterCountObserved;
     private boolean vanillaDiscObserved;
     private boolean fallbackGuiObserved;
+
+    // B-260 CUT04 state
+    private int cut04QueryTicks;
+    private int cut04OriginalDaytime = -1;
+    private boolean cut04OriginalDaylightCycle = true;
+    private boolean cut04WorldMutated;
+    private boolean cut04CellsBuilt;
+    private String cut04HashSelfTest = "not-run";
+    private int cut04PigAttempt;
+    private int cut04WaitTotalTicks;
+    private double cut04PigSeedA = -1.0;
+    private double cut04PigSeedB = -1.0;
+    private final List<Cut04SegmentData> cut04Segments = new ArrayList<>();
+    private Cut04SegmentData cut04CurrentSegment;
+    private int cut04TickInSegment;
+    private boolean cut04ShotRequested;
+    private boolean cut04EvidenceWritten;
+    private final List<String> cut04StatusLines = new ArrayList<>();
+    private int cut04PhaseSpreadMs = CUT04_PHASE_SPREAD_DEFAULT_MS;
+    private String cut04PhaseSpreadSource = "default";
 
     public JukeboxV2BotScenario(
             String scenario, String outDirRaw, String host, String port, String user) {
@@ -227,9 +364,14 @@ public final class JukeboxV2BotScenario {
             case CUT03_FILL_HOTBAR -> tickCut03FillHotbar(client);
             case CUT03_TOAST_WAIT -> tickCut03ToastWait(client);
             case CUT03_SHOT -> tickCut03Shot(client, now);
-            case CUT04_SETUP_PIG -> tickCut04SetupPig(client);
-            case CUT04_WAIT_HEADBANG -> tickCut04WaitHeadbang(client);
+            case CUT04_QUERY_TIME -> tickCut04QueryTime(client);
+            case CUT04_BUILD_CELLS -> tickCut04BuildCells(client);
+            case CUT04_WAIT_MOBS -> tickCut04WaitMobs(client);
+            case CUT04_OBSERVE -> tickCut04Observe(client, now);
             case CUT04_SHOT -> tickCut04Shot(client, now);
+            case CUT04_STATUS -> tickCut04Status(client);
+            case CUT04_EVALUATE -> tickCut04Evaluate(client, now);
+            case CUT04_RESTORE -> tickCut04Restore(client);
             case CUT05_SYNC_NEAR_WAIT -> tickCut05SyncNearWait(client);
             case CUT05_SHOT -> tickCut05Shot(client, now);
             case CUT06_SYNC_FAR_WAIT -> tickCut06SyncFarWait(client);
@@ -594,82 +736,1187 @@ public final class JukeboxV2BotScenario {
         cut03ShotAtMs = now;
         clearInventoryIfNonEmpty(client, user);
         subTicks = 0;
+        cut04QueryTicks = 0;
         tickWait = 4;
-        phase = Phase.CUT04_SETUP_PIG;
+        phase = Phase.CUT04_QUERY_TIME;
     }
 
-    private void tickCut04SetupPig(Minecraft client) {
-        sendCommand(client, "kill @e[tag=jb_v2_pig]");
-        sendCommand(client, "fill 10001 150 9996 10002 150 9998 minecraft:glass_pane");
-        sendCommand(client, "setblock 10001 150 9997 minecraft:air");
-        sendCommand(client, "fill 10001 151 9996 10002 153 9998 minecraft:air");
-        sendCommand(
-                client,
-                "summon minecraft:pig 10001.5 150 9997.5 {PersistenceRequired:1b,Rotation:[180.0f,0.0f],Tags:[\"jb_v2_pig\"]}");
-        sendCommand(client, "tp " + user + " 9998.8 150 10001.4 facing 10000.0 150.75 9997.5");
-        if (client.player != null) {
-            client.player.getInventory().setSelectedSlot(8);
-        }
-        if (findOwnSession(JukeboxClientMod.state()) == null) {
-            sendCommand(client, "jb play " + TRACK1_ID);
-        }
-        subTicks = 0;
-        tickWait = 12;
-        phase = Phase.CUT04_WAIT_HEADBANG;
-    }
+    // ---- B-260 CUT04: world-time capture, roofed isolation cells, multi-mob ON/OFF contrast ----
 
-    private void tickCut04WaitHeadbang(Minecraft client) {
-        if (client.level == null) {
+    private void tickCut04QueryTime(Minecraft client) {
+        if (subTicks == 0) {
+            clearClientChat(client);
+            sendCommand(client, "time query daytime");
+            sendCommand(client, "gamerule doDaylightCycle");
+            subTicks = 1;
+            cut04QueryTicks = 0;
+            tickWait = 2;
             return;
         }
-        JukeboxClientState.ToastMessage toast = JukeboxClientMod.state().lastToast();
-        long nowMs = System.currentTimeMillis();
-        if ((toast != null && (nowMs - toast.receivedAtMs()) < 5_000L)
-                || (cut03ShotAtMs > 0L && (nowMs - cut03ShotAtMs) < 5_000L)) {
+        cut04QueryTicks++;
+        List<String> lines = readChatLines(client);
+        Integer daytime = parseDaytimeQuery(lines);
+        Boolean daylight = parseDaylightCycleQuery(lines);
+        boolean done = (daytime != null && daylight != null) || cut04QueryTicks > 40;
+        if (!done) {
             return;
         }
-        AABB box = new AABB(10000.0, 149.0, 9995.0, 10005.0, 154.0, 10000.0);
-        List<Pig> pigs = client.level.getEntitiesOfClass(Pig.class, box, p -> !p.isRemoved());
-        if (pigs.isEmpty()) {
-            subTicks++;
-            if (subTicks > 60) {
-                throw new IllegalStateException("Summoned pig did not appear near jukebox");
-            }
-            return;
+        if (daytime != null) {
+            cut04OriginalDaytime = daytime;
         }
-        Pig pig = pigs.get(0);
-        if (Math.abs(pig.getXRot()) < 4.0f && subTicks < 45) {
-            subTicks++;
-            return;
+        if (daylight != null) {
+            cut04OriginalDaylightCycle = daylight;
         }
-        if (client.player != null) {
-            client.player.getInventory().setSelectedSlot(8);
-            aimAt(client.player, new Vec3(10000.0, 150.75, 9997.5));
-        }
+        sendCommand(client, "time set midnight");
+        sendCommand(client, "gamerule doDaylightCycle false");
+        cut04WorldMutated = true;
         clearClientChat(client);
-        clearVanillaToasts(client);
         subTicks = 0;
-        tickWait = 2;
-        phase = Phase.CUT04_SHOT;
+        tickWait = 10;
+        phase = Phase.CUT04_BUILD_CELLS;
+    }
+
+    private void tickCut04BuildCells(Minecraft client) {
+        String selfTest = cut04Hash01SelfTest();
+        cut04HashSelfTest = selfTest;
+        if (selfTest.startsWith("FAIL")) {
+            throw new IllegalStateException("CUT04 hash01 replication self-test failed: " + selfTest);
+        }
+        for (Cut04MobSpec spec : CUT04_SPECS) {
+            sendCommand(client, "kill @e[tag=" + spec.tag() + "]");
+        }
+        sendCommand(client, "kill @e[tag=jb_v2_pig]");
+        // Remove the pre-B-260 glass-pane enclosure remnant (does not touch the jukebox block).
+        sendCommand(client, "fill 10001 150 9996 10002 152 9998 minecraft:air");
+        sendCommand(client, "fill 9996 149 9993 10006 149 10002 minecraft:stone");
+        for (Cut04MobSpec spec : CUT04_SPECS) {
+            buildCut04Cell(client, spec);
+        }
+        cut04CellsBuilt = true;
+        for (Cut04MobSpec spec : CUT04_SPECS) {
+            summonCut04Mob(client, spec);
+        }
+        sendCommand(client, "tp " + user + " 9999.5 150 9996.5 facing 10002.0 150.8 9995.0");
+        if (client.player != null) {
+            client.player.getInventory().setSelectedSlot(8);
+        }
+        sendCommand(client, "jb play " + cut04TrackId());
+        Integer envSpread = cut04EnvInt("FUGU_CUT04_PHASE_SPREAD_MS");
+        if (envSpread != null) {
+            cut04PhaseSpreadMs = envSpread;
+            cut04PhaseSpreadSource = "env";
+        }
+        // Baseline segment runs with headbang OFF; ON segments re-enable it per segment.
+        sendCommand(client, "jb headbang off");
+        subTicks = 0;
+        cut04WaitTotalTicks = 0;
+        tickWait = 16;
+        phase = Phase.CUT04_WAIT_MOBS;
+    }
+
+    private void tickCut04WaitMobs(Minecraft client) {
+        cut04WaitTotalTicks++;
+        subTicks++;
+        boolean allPresent = true;
+        List<String> missing = new ArrayList<>();
+        Map<String, LivingEntity> found = new HashMap<>();
+        for (Cut04MobSpec spec : CUT04_SPECS) {
+            LivingEntity mob = findCut04Mob(client, spec);
+            if (mob == null) {
+                allPresent = false;
+                missing.add(spec.mobId());
+            } else {
+                found.put(spec.mobId(), mob);
+            }
+        }
+        LivingEntity pigA = found.get("pig_a");
+        LivingEntity pigB = found.get("pig_b");
+        boolean pigUuidOk = pigA != null
+                && pigB != null
+                && expectedCut04PigUuid("pig_a", cut04PigAttempt).equals(pigA.getUUID())
+                && expectedCut04PigUuid("pig_b", cut04PigAttempt).equals(pigB.getUUID());
+        double seedA = pigA != null ? cut04Hash01(pigA.getUUID()) : -1.0;
+        double seedB = pigB != null ? cut04Hash01(pigB.getUUID()) : -1.0;
+        ClientJukeboxSession ownNow = findOwnSession(JukeboxClientMod.state());
+        boolean cut04TrackPlaying = ownNow != null
+                && ownNow.track() != null
+                && cut04TrackId().equals(ownNow.track().trackId())
+                && !ownNow.paused();
+        if (allPresent && pigUuidOk && cut04TrackPlaying && seedA >= 0.0 && seedB >= 0.0
+                && Math.abs(seedA - seedB) >= CUT04_PIG_SEED_DIFF_MIN) {
+            cut04PigSeedA = seedA;
+            cut04PigSeedB = seedB;
+            clearClientChat(client);
+            clearVanillaToasts(client);
+            beginCut04Segment(client, Cut04Segment.BASELINE_OFF, -1L);
+            subTicks = 0;
+            tickWait = 2;
+            phase = Phase.CUT04_OBSERVE;
+            return;
+        }
+        if (cut04WaitTotalTicks % 60 == 0) {
+            ClientJukeboxSession own = findOwnSession(JukeboxClientMod.state());
+            if (own == null || own.track() == null || !cut04TrackId().equals(own.track().trackId())) {
+                sendCommand(client, "jb play " + cut04TrackId());
+            }
+        }
+        if ((pigA == null || pigB == null || !pigUuidOk) && cut04WaitTotalTicks % 50 == 0
+                && cut04WaitTotalTicks > 0 && cut04PigAttempt < 3) {
+            cut04PigAttempt++;
+            sendCommand(client, "kill @e[tag=jb260_pig_a]");
+            sendCommand(client, "kill @e[tag=jb260_pig_b]");
+            for (Cut04MobSpec spec : CUT04_SPECS) {
+                if ("pig_a".equals(spec.mobId()) || "pig_b".equals(spec.mobId())) {
+                    summonCut04Mob(client, spec);
+                }
+            }
+        }
+        if (cut04WaitTotalTicks > 240) {
+            throw new IllegalStateException(
+                    "CUT04 setup did not become ready (missing=" + missing + ", pigUuidOk=" + pigUuidOk
+                            + ", pigAttempt=" + cut04PigAttempt + ", seedA=" + seedA + ", seedB=" + seedB
+                            + ", cut04TrackPlaying=" + cut04TrackPlaying + ")");
+        }
+    }
+
+    private void beginCut04Segment(Minecraft client, Cut04Segment segment, long seekMs) {
+        long nowMs = System.currentTimeMillis();
+        if (seekMs >= 0L) {
+            ClientJukeboxSession own = findOwnSession(JukeboxClientMod.state());
+            if (own == null || own.instanceId() == null || own.instanceId().isBlank()) {
+                throw new IllegalStateException(
+                        "CUT04 SEEK requires an own-session instanceId (own=" + own + ")");
+            }
+            JukeboxNetworking.sendControl(own.instanceId(), "SEEK", seekMs);
+        }
+        switch (segment) {
+            case BASELINE_OFF, OFF_CALM, OFF_HYPE -> sendCommand(client, "jb headbang off");
+            case ON_CALM, ON_CALM2, ON_HYPE -> sendCommand(client, "jb headbang on");
+        }
+        Cut04SegmentData data = new Cut04SegmentData(segment, seekMs, nowMs);
+        cut04Segments.add(data);
+        cut04CurrentSegment = data;
+        cut04TickInSegment = 0;
+    }
+
+    private void tickCut04Observe(Minecraft client, long now) {
+        Cut04SegmentData data = cut04CurrentSegment;
+        if (data == null) {
+            throw new IllegalStateException("CUT04 observe without an active segment");
+        }
+        long epochMs = System.currentTimeMillis();
+        for (Cut04MobSpec spec : CUT04_SPECS) {
+            LivingEntity mob = findCut04Mob(client, spec);
+            if (mob == null) {
+                data.missingByMob.merge(spec.mobId(), 1, Integer::sum);
+                continue;
+            }
+            Vec3 pos = mob.position();
+            data.samplesByMob.computeIfAbsent(spec.mobId(), k -> new ArrayList<>())
+                    .add(new Cut04Sample(
+                            epochMs, mob.getXRot(), mob.getYHeadRot(), mob.yBodyRot,
+                            (float) pos.x, (float) pos.y, (float) pos.z, mob.getHealth()));
+        }
+        if (client.player != null) {
+            client.player.getInventory().setSelectedSlot(8);
+            aimAt(client.player, new Vec3(10002.0, 150.8, 9995.0));
+        }
+        cut04TickInSegment++;
+        int need = data.segment == Cut04Segment.BASELINE_OFF
+                ? CUT04_BASELINE_TICKS
+                : CUT04_OBSERVE_TICKS;
+        if (cut04TickInSegment >= need) {
+            data.endEpochMs = now;
+            advanceCut04Segment(client, data.segment);
+        }
+    }
+
+    private void advanceCut04Segment(Minecraft client, Cut04Segment finished) {
+        switch (finished) {
+            case BASELINE_OFF -> {
+                beginCut04Segment(client, Cut04Segment.ON_CALM, cut04CalmSeekMs());
+                tickWait = 2;
+            }
+            case ON_CALM -> {
+                beginCut04Segment(client, Cut04Segment.OFF_CALM, -1L);
+                tickWait = 2;
+            }
+            case OFF_CALM -> {
+                beginCut04Segment(client, Cut04Segment.ON_CALM2, -1L);
+                tickWait = 2;
+            }
+            case ON_CALM2 -> {
+                beginCut04Segment(client, Cut04Segment.ON_HYPE, cut04HypeSeekMs());
+                tickWait = 2;
+            }
+            case ON_HYPE -> {
+                // Screenshot while hype+ON is still active, then continue with OFF_HYPE.
+                subTicks = 0;
+                tickWait = 2;
+                phase = Phase.CUT04_SHOT;
+            }
+            case OFF_HYPE -> {
+                clearClientChat(client);
+                sendCommand(client, "jb headbang status");
+                subTicks = 0;
+                tickWait = 25;
+                phase = Phase.CUT04_STATUS;
+            }
+        }
     }
 
     private void tickCut04Shot(Minecraft client, long now) {
-        if (client.player != null) {
-            client.player.getInventory().setSelectedSlot(8);
-            aimAt(client.player, new Vec3(10000.0, 150.75, 9997.5));
+        if (!cut04ShotRequested) {
+            if (client.player != null) {
+                client.player.getInventory().setSelectedSlot(8);
+                aimAt(client.player, new Vec3(10002.0, 150.8, 9995.0));
+            }
+            clearClientChat(client);
+            clearVanillaToasts(client);
+            captureScreenshot(client, "04-mob-headbang-world.png");
+            cut04ShotRequested = true;
+            subTicks = 0;
+            tickWait = 3;
+            return;
         }
+        beginCut04Segment(client, Cut04Segment.OFF_HYPE, -1L);
+        subTicks = 0;
+        tickWait = 2;
+        phase = Phase.CUT04_OBSERVE;
+    }
+
+    private void tickCut04Status(Minecraft client) {
+        subTicks++;
+        if (subTicks < 20) {
+            return;
+        }
+        List<String> lines = readChatLines(client);
+        cut04StatusLines.clear();
+        for (String line : lines) {
+            if (cut04StatusLines.size() < 60) {
+                cut04StatusLines.add(line);
+            }
+        }
+        int parsed = -1;
+        for (String line : lines) {
+            int idx = line.indexOf("位相");
+            if (idx < 0) {
+                continue;
+            }
+            Matcher m = CUT04_INT_PATTERN.matcher(line.substring(idx));
+            if (m.find()) {
+                int v = Integer.parseInt(m.group());
+                if (v >= 0 && v <= 250) {
+                    parsed = v;
+                }
+                break;
+            }
+        }
+        if (parsed >= 0) {
+            cut04PhaseSpreadMs = parsed;
+            cut04PhaseSpreadSource = "status";
+        } else {
+            Integer envSpread = cut04EnvInt("FUGU_CUT04_PHASE_SPREAD_MS");
+            if (envSpread != null) {
+                cut04PhaseSpreadMs = envSpread;
+                cut04PhaseSpreadSource = "env";
+            }
+        }
+        subTicks = 0;
+        tickWait = 2;
+        phase = Phase.CUT04_EVALUATE;
+    }
+
+    private void tickCut04Evaluate(Minecraft client, long now) throws IOException {
+        Cut04Evaluation eval = computeCut04Evaluation();
+        writeCut04Evidence(client);
+        if (!eval.failures.isEmpty()) {
+            int shown = Math.min(12, eval.failures.size());
+            String extra = eval.failures.size() > shown
+                    ? " (+" + (eval.failures.size() - shown) + " more)"
+                    : "";
+            throw new IllegalStateException(
+                    "CUT04 gates failed (" + eval.failures.size() + "): "
+                            + String.join("; ", eval.failures.subList(0, shown)) + extra);
+        }
+        recordPass(
+                "04_mob_headbang_world",
+                "multi-mob headbang ON/OFF contrast in hype/calm probe intervals "
+                        + "(eligible: pigs/zombie/spider/wolf/villager; excluded: sitting cat, trader-tagged pig)",
+                now);
         clearClientChat(client);
         clearVanillaToasts(client);
-        captureScreenshot(client, "04-mob-headbang-world.png");
-        recordPass("04_mob_headbang_world", "pig headbanging in glass enclosure beside playing jukebox", now);
+        subTicks = 0;
+        tickWait = 4;
+        phase = Phase.CUT04_RESTORE;
+    }
+
+    private void tickCut04Restore(Minecraft client) {
+        for (Cut04MobSpec spec : CUT04_SPECS) {
+            sendCommand(client, "kill @e[tag=" + spec.tag() + "]");
+        }
         sendCommand(client, "kill @e[tag=jb_v2_pig]");
-        sendCommand(client, "fill 10001 150 9996 10003 150 9998 minecraft:air");
+        if (cut04CellsBuilt) {
+            clearCut04Cells(client);
+        }
+        restoreCut04World(client);
         sendCommand(client, "tp " + user + " 10005.0 150 10007.2 facing 10005.5 150.85 10002.2");
         sendCommand(client, "execute if entity @e[type=item,distance=..30] run kill @e[type=item,distance=..30]");
         sendCommand(client, "jb listen " + HOST_BOT);
         subTicks = 0;
         tickWait = 8;
         phase = Phase.CUT05_SYNC_NEAR_WAIT;
+    }
+
+    private void restoreCut04World(Minecraft client) {
+        if (!cut04WorldMutated) {
+            return;
+        }
+        sendCommand(client, "gamerule doDaylightCycle " + (cut04OriginalDaylightCycle ? "true" : "false"));
+        if (cut04OriginalDaytime >= 0) {
+            sendCommand(client, "time set " + cut04OriginalDaytime);
+        } else {
+            sendCommand(client, "time set day");
+        }
+        cut04WorldMutated = false;
+    }
+
+    private static void buildCut04Cell(Minecraft client, Cut04MobSpec spec) {
+        int bx = spec.cellX();
+        int bz = spec.cellZ();
+        sendCommand(client, "fill " + bx + " 150 " + bz + " " + bx + " 152 " + bz + " minecraft:air");
+        sendCommand(client, "fill " + (bx - 1) + " 150 " + (bz - 1) + " " + (bx + 1) + " 152 " + (bz - 1) + " minecraft:glass");
+        sendCommand(client, "fill " + (bx - 1) + " 150 " + (bz + 1) + " " + (bx + 1) + " 152 " + (bz + 1) + " minecraft:glass");
+        sendCommand(client, "fill " + (bx - 1) + " 150 " + bz + " " + (bx - 1) + " 152 " + bz + " minecraft:glass");
+        sendCommand(client, "fill " + (bx + 1) + " 150 " + bz + " " + (bx + 1) + " 152 " + bz + " minecraft:glass");
+        // Roofed cell: keeps hostile mobs from burning and blocks sunlight; attack reach
+        // is prevented by the glass walls plus the player observation distance.
+        sendCommand(client, "fill " + (bx - 1) + " 153 " + (bz - 1) + " " + (bx + 1) + " 153 " + (bz + 1) + " minecraft:stone");
+    }
+
+    private static void clearCut04Cells(Minecraft client) {
+        for (Cut04MobSpec spec : CUT04_SPECS) {
+            int bx = spec.cellX();
+            int bz = spec.cellZ();
+            sendCommand(
+                    client,
+                    "fill " + (bx - 1) + " 150 " + (bz - 1) + " " + (bx + 1) + " 153 " + (bz + 1)
+                            + " minecraft:air");
+        }
+    }
+
+    private void summonCut04Mob(Minecraft client, Cut04MobSpec spec) {
+        String nbt;
+        switch (spec.mobId()) {
+            case "pig_a", "pig_b" -> nbt = "{UUID:" + uuidNbtInts(expectedCut04PigUuid(spec.mobId(), cut04PigAttempt))
+                    + ",PersistenceRequired:1b,Rotation:[180.0f,0.0f],Tags:[\"" + spec.tag() + "\"]}";
+            case "wolf" -> nbt = "{Owner:" + offlineOwnerUuidNbtInts()
+                    + ",Sitting:0b,PersistenceRequired:1b,Rotation:[180.0f,0.0f],Tags:[\"" + spec.tag() + "\"]}";
+            case "cat_excluded" -> nbt = "{Owner:" + offlineOwnerUuidNbtInts()
+                    + ",Sitting:1b,PersistenceRequired:1b,Rotation:[180.0f,0.0f],Tags:[\"" + spec.tag() + "\"]}";
+            case "villager" -> nbt = "{CustomName:'{\"text\":\"B260Villager\"}',CustomNameVisible:1b,"
+                    + "PersistenceRequired:1b,Rotation:[180.0f,0.0f],Tags:[\"" + spec.tag() + "\"]}";
+            case "tagged_excluded" ->
+                // Only the denied "trader" tag (plus our tracking tag): no Invulnerable/NoAI/sitting,
+                // so the tag alone is the exclusion reason. PDC exclusion is covered by unit tests.
+                nbt = "{PersistenceRequired:1b,Rotation:[180.0f,0.0f],Tags:[\"trader\",\"" + spec.tag() + "\"]}";
+            default -> nbt = "{PersistenceRequired:1b,Rotation:[180.0f,0.0f],Tags:[\"" + spec.tag() + "\"]}";
+        }
+        sendCommand(
+                client,
+                "summon " + spec.summonType() + " " + (spec.cellX() + 0.5) + " 150 " + (spec.cellZ() + 0.5)
+                        + " " + nbt);
+    }
+
+    private static UUID expectedCut04PigUuid(String mobId, int attempt) {
+        if ("pig_a".equals(mobId)) {
+            return new UUID(0L, 1187L + attempt * 7919L);
+        }
+        return new UUID(0L, 18L + attempt * 104729L);
+    }
+
+    private static String uuidNbtInts(UUID uuid) {
+        return "[I;" + (int) (uuid.getMostSignificantBits() >> 32)
+                + "," + (int) uuid.getMostSignificantBits()
+                + "," + (int) (uuid.getLeastSignificantBits() >> 32)
+                + "," + (int) uuid.getLeastSignificantBits() + "]";
+    }
+
+    private String offlineOwnerUuidNbtInts() {
+        UUID owner = UUID.nameUUIDFromBytes(("OfflinePlayer:" + user).getBytes(StandardCharsets.UTF_8));
+        return uuidNbtInts(owner);
+    }
+
+    private static String cut04Hash01SelfTest() {
+        StringBuilder sb = new StringBuilder("PASS");
+        boolean ok = true;
+        ok &= cut04CheckHashVector(sb, "pigA", new UUID(0L, 1187L), 0.0002778366755777917);
+        ok &= cut04CheckHashVector(sb, "pigB", new UUID(0L, 18L), 0.9991968036544369);
+        ok &= cut04CheckHashVector(
+                sb, "rfc4122", UUID.fromString("123e4567-e89b-12d3-a456-426614174000"), 0.6349204129498641);
+        ok &= cut04CheckHashVector(sb, "zero", new UUID(0L, 0L), 0.0);
+        ok &= cut04CheckHashVector(sb, "null", null, 0.0);
+        double diff = Math.abs(cut04Hash01(new UUID(0L, 1187L)) - cut04Hash01(new UUID(0L, 18L)));
+        sb.append(String.format(Locale.ROOT, " pigPairDiff=%.6f", diff));
+        if (diff < CUT04_PIG_SEED_DIFF_MIN) {
+            ok = false;
+            sb.append(" pigPairDiff<0.5");
+        }
+        return (ok ? "PASS" : "FAIL") + sb.substring(4);
+    }
+
+    private static boolean cut04CheckHashVector(StringBuilder sb, String label, UUID uuid, double expected) {
+        double actual = cut04Hash01(uuid);
+        boolean ok = Math.abs(actual - expected) <= 1e-12;
+        sb.append(String.format(Locale.ROOT, " %s=%s(expected=%s)%s", label, actual, expected, ok ? "" : "!MISMATCH"));
+        return ok;
+    }
+
+    /**
+     * Client-side identification of a CUT04 mob: the nearest living entity to its
+     * isolation-cell centre. (Entity.getTags() is not exposed in the 26.2 client
+     * mappings used here; the server-side summon tags are still used for cleanup
+     * kills, and each cell contains exactly one summoned mob.)
+     */
+    private LivingEntity findCut04Mob(Minecraft client, Cut04MobSpec spec) {
+        if (client == null || client.level == null) {
+            return null;
+        }
+        int bx = spec.cellX();
+        int bz = spec.cellZ();
+        AABB box = new AABB(bx - 0.5, 149.0, bz - 0.5, bx + 1.5, 154.0, bz + 1.5);
+        double cx = bx + 0.5;
+        double cz = bz + 0.5;
+        LivingEntity best = null;
+        double bestDistSq = 4.0;
+        for (LivingEntity e : client.level.getEntitiesOfClass(LivingEntity.class, box, x -> !x.isRemoved())) {
+            double dx = e.position().x - cx;
+            double dz = e.position().z - cz;
+            double distSq = dx * dx + dz * dz;
+            if (distSq < bestDistSq) {
+                bestDistSq = distSq;
+                best = e;
+            }
+        }
+        return best;
+    }
+
+    private static String cut04TrackId() {
+        String env = System.getenv("FUGU_CUT04_TRACK_ID");
+        return env != null && !env.isBlank() ? env.trim() : CUT04_TRACK_ID_DEFAULT;
+    }
+
+    private static long cut04CalmSeekMs() {
+        // Observation trio is centred on CUT04_CALM_CENTER_MS (5500..14500 inside the calm section).
+        return cut04EnvLong("FUGU_CUT04_CALM_START_MS", CUT04_CALM_CENTER_MS - 4500L);
+    }
+
+    private static long cut04HypeSeekMs() {
+        return cut04EnvLong("FUGU_CUT04_HYPE_START_MS", CUT04_HYPE_CENTER_MS - 1500L);
+    }
+
+    private static long cut04EnvLong(String name, long fallback) {
+        String raw = System.getenv(name);
+        if (raw == null || raw.isBlank()) {
+            return fallback;
+        }
+        try {
+            return Math.max(0L, Long.parseLong(raw.trim()));
+        } catch (NumberFormatException ex) {
+            return fallback;
+        }
+    }
+
+    private static Integer cut04EnvInt(String name) {
+        String raw = System.getenv(name);
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return Integer.parseInt(raw.trim());
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
+    private static List<String> readChatLines(Minecraft client) {
+        List<String> lines = new ArrayList<>();
+        if (client == null || client.gui == null || client.gui.hud == null) {
+            return lines;
+        }
+        ChatComponent chat = client.gui.hud.getChat();
+        if (!(chat instanceof ChatMessagesAccessor accessor)) {
+            return lines;
+        }
+        for (GuiMessage msg : accessor.fugu$allMessages()) {
+            if (msg != null && msg.content() != null) {
+                String text = msg.content().getString().replaceAll("§.", "").trim();
+                if (!text.isEmpty()) {
+                    lines.add(text);
+                }
+            }
+        }
+        return lines;
+    }
+
+    private static Integer parseDaytimeQuery(List<String> lines) {
+        for (int i = lines.size() - 1; i >= 0; i--) {
+            String line = lines.get(i);
+            Matcher m = CUT04_DAYTIME_PATTERN.matcher(line);
+            if (m.find()) {
+                return Integer.parseInt(m.group(1));
+            }
+            String trimmed = line.trim();
+            if (trimmed.matches("\\d{1,6}")) {
+                return Integer.parseInt(trimmed);
+            }
+        }
+        return null;
+    }
+
+    private static Boolean parseDaylightCycleQuery(List<String> lines) {
+        for (int i = lines.size() - 1; i >= 0; i--) {
+            String lower = lines.get(i).toLowerCase(Locale.ROOT);
+            if (lower.contains("dodaylightcycle") || lower.contains("currently set to")) {
+                if (lower.contains("false")) {
+                    return Boolean.FALSE;
+                }
+                if (lower.contains("true")) {
+                    return Boolean.TRUE;
+                }
+            }
+        }
+        return null;
+    }
+
+    // ---- B-260 CUT04 evaluation (pure over recorded samples; safe on partial data) ----
+
+    private static final class Cut04MobMetrics {
+        Double onCalmPitchAmp;
+        Double offCalmPitchAmp;
+        Double onCalm2PitchAmp;
+        Double onHypePitchAmp;
+        Double offHypePitchAmp;
+        Double onCalmYawAmp;
+        Double offCalmYawAmp;
+        Double onCalmYawVar;
+        Double offCalmYawVar;
+        Double bodyDriftOnCalm;
+        Double bodyDriftOffCalm;
+        Double bodyDriftOnHype;
+        Double maxDispOnCalm;
+        Double maxDispOffCalm;
+        Double maxDispOnHype;
+        Double baselinePitchMedian;
+        Double baselineYawMedian;
+        Double healthDeltaMax;
+    }
+
+    private static final class Cut04Evaluation {
+        final List<String> failures = new ArrayList<>();
+        final Map<String, Cut04MobMetrics> mobs = new LinkedHashMap<>();
+        boolean settleCalm;
+        boolean settleHype;
+        boolean hasSettleCalm;
+        boolean hasSettleHype;
+        int bestLagCalmTicks;
+        double bestLagCalmCorr;
+        int bestLagHypeTicks;
+        double bestLagHypeCorr;
+        boolean waveGateSkipped;
+        double pigSeedA;
+        double pigSeedB;
+    }
+
+    private Cut04SegmentData cut04SegmentData(Cut04Segment segment) {
+        for (Cut04SegmentData data : cut04Segments) {
+            if (data.segment == segment) {
+                return data;
+            }
+        }
+        return null;
+    }
+
+    private static List<Cut04Sample> cut04Samples(Cut04SegmentData data, String mobId) {
+        if (data == null) {
+            return List.of();
+        }
+        return data.samplesByMob.getOrDefault(mobId, List.of());
+    }
+
+    private static List<Double> pitchSeries(List<Cut04Sample> samples) {
+        List<Double> out = new ArrayList<>(samples.size());
+        for (Cut04Sample s : samples) {
+            out.add((double) s.xRot());
+        }
+        return out;
+    }
+
+    private static List<Double> yawSeries(List<Cut04Sample> samples, boolean head) {
+        List<Double> out = new ArrayList<>(samples.size());
+        for (Cut04Sample s : samples) {
+            out.add((double) (head ? s.yHeadRot() : s.yBodyRot()));
+        }
+        return out;
+    }
+
+    private static double wrap180(double deg) {
+        double r = deg % 360.0;
+        if (r > 180.0) {
+            r -= 360.0;
+        } else if (r < -180.0) {
+            r += 360.0;
+        }
+        return r;
+    }
+
+    private static List<Double> unwrapYaw(List<Double> raw) {
+        List<Double> out = new ArrayList<>(raw.size());
+        double acc = 0.0;
+        double prev = 0.0;
+        for (int i = 0; i < raw.size(); i++) {
+            double v = raw.get(i);
+            if (i == 0) {
+                acc = v;
+            } else {
+                acc += wrap180(v - prev);
+            }
+            prev = v;
+            out.add(acc);
+        }
+        return out;
+    }
+
+    private static Double medianOf(List<Double> values) {
+        if (values.isEmpty()) {
+            return null;
+        }
+        List<Double> sorted = new ArrayList<>(values);
+        Collections.sort(sorted);
+        int mid = sorted.size() / 2;
+        if (sorted.size() % 2 == 1) {
+            return sorted.get(mid);
+        }
+        return (sorted.get(mid - 1) + sorted.get(mid)) / 2.0;
+    }
+
+    /** Median of (local peak - preceding valley) over raw 20Hz samples, no interpolation. */
+    private static Double amplitudeOf(List<Double> series) {
+        if (series.size() < 3) {
+            return null;
+        }
+        List<Double> diffs = new ArrayList<>();
+        double runningMin = series.get(0);
+        for (int i = 1; i < series.size() - 1; i++) {
+            double x = series.get(i);
+            runningMin = Math.min(runningMin, x);
+            if (x > series.get(i - 1) && x >= series.get(i + 1)) {
+                diffs.add(x - runningMin);
+                runningMin = x;
+            }
+        }
+        if (diffs.isEmpty()) {
+            return 0.0;
+        }
+        return medianOf(diffs);
+    }
+
+    private static Double varianceOf(List<Double> series) {
+        if (series.isEmpty()) {
+            return null;
+        }
+        double mean = 0.0;
+        for (double v : series) {
+            mean += v;
+        }
+        mean /= series.size();
+        double acc = 0.0;
+        for (double v : series) {
+            double d = v - mean;
+            acc += d * d;
+        }
+        return acc / series.size();
+    }
+
+    private static Double driftOf(List<Double> rawYaw) {
+        if (rawYaw.size() < 2) {
+            return null;
+        }
+        List<Double> unwrapped = unwrapYaw(rawYaw);
+        return Math.abs(unwrapped.get(unwrapped.size() - 1) - unwrapped.get(0));
+    }
+
+    private static Double maxHorizontalDisplacement(List<Cut04Sample> samples) {
+        if (samples.isEmpty()) {
+            return null;
+        }
+        Cut04Sample first = samples.get(0);
+        double max = 0.0;
+        for (Cut04Sample s : samples) {
+            double dx = s.posX() - first.posX();
+            double dz = s.posZ() - first.posZ();
+            max = Math.max(max, Math.hypot(dx, dz));
+        }
+        return max;
+    }
+
+    /** Returns {bestLagTicks, bestPearsonCorr}; positive lag means series B is delayed vs A. */
+    private static double[] bestCorrelationLag(List<Double> aOrig, List<Double> bOrig, int maxLagTicks) {
+        int n = Math.min(aOrig.size(), bOrig.size());
+        if (n < 10) {
+            return new double[] {0.0, 0.0};
+        }
+        double bestCorr = -2.0;
+        int bestLag = 0;
+        for (int lag = -maxLagTicks; lag <= maxLagTicks; lag++) {
+            double sumA = 0.0;
+            double sumB = 0.0;
+            int cnt = 0;
+            for (int i = 0; i < n; i++) {
+                int j = i + lag;
+                if (j < 0 || j >= n) {
+                    continue;
+                }
+                sumA += aOrig.get(i);
+                sumB += bOrig.get(j);
+                cnt++;
+            }
+            if (cnt < 10) {
+                continue;
+            }
+            double meanA = sumA / cnt;
+            double meanB = sumB / cnt;
+            double num = 0.0;
+            double denA = 0.0;
+            double denB = 0.0;
+            for (int i = 0; i < n; i++) {
+                int j = i + lag;
+                if (j < 0 || j >= n) {
+                    continue;
+                }
+                double da = aOrig.get(i) - meanA;
+                double db = bOrig.get(j) - meanB;
+                num += da * db;
+                denA += da * da;
+                denB += db * db;
+            }
+            double corr = denA <= 0.0 || denB <= 0.0 ? 0.0 : num / Math.sqrt(denA * denB);
+            if (corr > bestCorr) {
+                bestCorr = corr;
+                bestLag = lag;
+            }
+        }
+        return new double[] {(double) bestLag, bestCorr};
+    }
+
+    private boolean cut04SettledWithin40(Cut04Segment segment, Map<String, Cut04MobMetrics> metrics) {
+        Cut04SegmentData data = cut04SegmentData(segment);
+        if (data == null) {
+            return false;
+        }
+        int maxIdx = CUT04_SETTLE_TICKS;
+        for (Cut04MobSpec spec : CUT04_SPECS) {
+            if (!spec.eligible()) {
+                continue;
+            }
+            int count = cut04Samples(data, spec.mobId()).size();
+            if (count < 10) {
+                return false;
+            }
+            maxIdx = Math.min(maxIdx, count);
+        }
+        for (int i = 0; i < maxIdx; i++) {
+            boolean allWithin = true;
+            for (Cut04MobSpec spec : CUT04_SPECS) {
+                if (!spec.eligible()) {
+                    continue;
+                }
+                Cut04MobMetrics m = metrics.get(spec.mobId());
+                if (m == null || m.baselinePitchMedian == null || m.baselineYawMedian == null) {
+                    allWithin = false;
+                    break;
+                }
+                Cut04Sample s = cut04Samples(data, spec.mobId()).get(i);
+                if (Math.abs(wrap180(s.xRot() - m.baselinePitchMedian)) > CUT04_SETTLE_BAND_DEG
+                        || Math.abs(wrap180(s.yHeadRot() - m.baselineYawMedian)) > CUT04_SETTLE_BAND_DEG) {
+                    allWithin = false;
+                    break;
+                }
+            }
+            if (allWithin) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private Cut04Evaluation computeCut04Evaluation() {
+        Cut04Evaluation eval = new Cut04Evaluation();
+        if (cut04HashSelfTest.startsWith("FAIL")) {
+            eval.failures.add("hash01 self-test failed: " + cut04HashSelfTest);
+        }
+        eval.pigSeedA = cut04PigSeedA >= 0.0
+                ? cut04PigSeedA
+                : cut04Hash01(expectedCut04PigUuid("pig_a", cut04PigAttempt));
+        eval.pigSeedB = cut04PigSeedB >= 0.0
+                ? cut04PigSeedB
+                : cut04Hash01(expectedCut04PigUuid("pig_b", cut04PigAttempt));
+
+        for (Cut04MobSpec spec : CUT04_SPECS) {
+            Cut04MobMetrics m = new Cut04MobMetrics();
+            eval.mobs.put(spec.mobId(), m);
+            m.onCalmPitchAmp = amplitudeOf(pitchSeries(cut04Samples(cut04SegmentData(Cut04Segment.ON_CALM), spec.mobId())));
+            m.offCalmPitchAmp = amplitudeOf(pitchSeries(cut04Samples(cut04SegmentData(Cut04Segment.OFF_CALM), spec.mobId())));
+            m.onCalm2PitchAmp = amplitudeOf(pitchSeries(cut04Samples(cut04SegmentData(Cut04Segment.ON_CALM2), spec.mobId())));
+            m.onHypePitchAmp = amplitudeOf(pitchSeries(cut04Samples(cut04SegmentData(Cut04Segment.ON_HYPE), spec.mobId())));
+            m.offHypePitchAmp = amplitudeOf(pitchSeries(cut04Samples(cut04SegmentData(Cut04Segment.OFF_HYPE), spec.mobId())));
+            m.onCalmYawAmp = amplitudeOf(unwrapYaw(yawSeries(cut04Samples(cut04SegmentData(Cut04Segment.ON_CALM), spec.mobId()), true)));
+            m.offCalmYawAmp = amplitudeOf(unwrapYaw(yawSeries(cut04Samples(cut04SegmentData(Cut04Segment.OFF_CALM), spec.mobId()), true)));
+            m.onCalmYawVar = varianceOf(unwrapYaw(yawSeries(cut04Samples(cut04SegmentData(Cut04Segment.ON_CALM), spec.mobId()), true)));
+            m.offCalmYawVar = varianceOf(unwrapYaw(yawSeries(cut04Samples(cut04SegmentData(Cut04Segment.OFF_CALM), spec.mobId()), true)));
+            m.bodyDriftOnCalm = driftOf(yawSeries(cut04Samples(cut04SegmentData(Cut04Segment.ON_CALM), spec.mobId()), false));
+            m.bodyDriftOffCalm = driftOf(yawSeries(cut04Samples(cut04SegmentData(Cut04Segment.OFF_CALM), spec.mobId()), false));
+            m.bodyDriftOnHype = driftOf(yawSeries(cut04Samples(cut04SegmentData(Cut04Segment.ON_HYPE), spec.mobId()), false));
+            m.maxDispOnCalm = maxHorizontalDisplacement(cut04Samples(cut04SegmentData(Cut04Segment.ON_CALM), spec.mobId()));
+            m.maxDispOffCalm = maxHorizontalDisplacement(cut04Samples(cut04SegmentData(Cut04Segment.OFF_CALM), spec.mobId()));
+            m.maxDispOnHype = maxHorizontalDisplacement(cut04Samples(cut04SegmentData(Cut04Segment.ON_HYPE), spec.mobId()));
+            List<Cut04Sample> baseline = cut04Samples(cut04SegmentData(Cut04Segment.BASELINE_OFF), spec.mobId());
+            m.baselinePitchMedian = medianOf(pitchSeries(baseline));
+            Double baselineYawMedian = medianOf(unwrapYaw(yawSeries(baseline, true)));
+            m.baselineYawMedian = baselineYawMedian == null ? null : wrap180(baselineYawMedian);
+            Double healthMax = null;
+            for (Cut04Segment seg : Cut04Segment.values()) {
+                List<Cut04Sample> list = cut04Samples(cut04SegmentData(seg), spec.mobId());
+                if (list.size() >= 2) {
+                    double delta = Math.abs(list.get(list.size() - 1).health() - list.get(0).health());
+                    healthMax = healthMax == null ? delta : Math.max(healthMax, delta);
+                }
+            }
+            m.healthDeltaMax = healthMax;
+        }
+
+        for (Cut04Segment seg : Cut04Segment.values()) {
+            Cut04SegmentData data = cut04SegmentData(seg);
+            if (data == null) {
+                eval.failures.add("missing segment " + seg.name());
+                continue;
+            }
+            int need = seg == Cut04Segment.BASELINE_OFF ? 10 : 50;
+            for (Cut04MobSpec spec : CUT04_SPECS) {
+                int count = cut04Samples(data, spec.mobId()).size();
+                if (count < need) {
+                    eval.failures.add(
+                            "insufficient samples " + seg.name() + "/" + spec.mobId() + "=" + count + " (<" + need + ")");
+                }
+            }
+        }
+
+        eval.hasSettleCalm = cut04SegmentData(Cut04Segment.OFF_CALM) != null
+                && cut04SegmentData(Cut04Segment.BASELINE_OFF) != null;
+        eval.hasSettleHype = cut04SegmentData(Cut04Segment.OFF_HYPE) != null
+                && cut04SegmentData(Cut04Segment.BASELINE_OFF) != null;
+        if (eval.hasSettleCalm) {
+            eval.settleCalm = cut04SettledWithin40(Cut04Segment.OFF_CALM, eval.mobs);
+            if (!eval.settleCalm) {
+                eval.failures.add("settle after OFF_CALM: not within baseline +/-10deg by tick 40");
+            }
+        }
+        if (eval.hasSettleHype) {
+            eval.settleHype = cut04SettledWithin40(Cut04Segment.OFF_HYPE, eval.mobs);
+            if (!eval.settleHype) {
+                eval.failures.add("settle after OFF_HYPE: not within baseline +/-10deg by tick 40");
+            }
+        }
+
+        for (Cut04MobSpec spec : CUT04_SPECS) {
+            Cut04MobMetrics m = eval.mobs.get(spec.mobId());
+            String id = spec.mobId();
+            if (spec.eligible()) {
+                if (m.onCalmPitchAmp != null && m.onCalmPitchAmp < CUT04_ON_PITCH_AMP_MIN) {
+                    eval.failures.add(id + " ON_CALM pitchAmp=" + fmt4(m.onCalmPitchAmp) + " (<4)");
+                }
+                if (m.onHypePitchAmp != null && m.onHypePitchAmp < CUT04_ON_PITCH_AMP_MIN) {
+                    eval.failures.add(id + " ON_HYPE pitchAmp=" + fmt4(m.onHypePitchAmp) + " (<4)");
+                }
+                if (m.offCalmPitchAmp != null && m.offCalmPitchAmp > CUT04_OFF_PITCH_AMP_MAX) {
+                    eval.failures.add(id + " OFF_CALM pitchAmp=" + fmt4(m.offCalmPitchAmp) + " (>1)");
+                }
+                if (m.offHypePitchAmp != null && m.offHypePitchAmp > CUT04_OFF_PITCH_AMP_MAX) {
+                    eval.failures.add(id + " OFF_HYPE pitchAmp=" + fmt4(m.offHypePitchAmp) + " (>1)");
+                }
+                if (m.onCalmYawAmp != null && m.offCalmYawAmp != null && !(m.onCalmYawAmp > m.offCalmYawAmp)) {
+                    eval.failures.add(id + " ON_CALM yawAmp<=OFF_CALM yawAmp");
+                }
+                if (m.onCalmYawVar != null && m.offCalmYawVar != null && !(m.onCalmYawVar > m.offCalmYawVar)) {
+                    eval.failures.add(id + " ON_CALM yawVar<=OFF_CALM yawVar");
+                }
+                if (spec.stationary()) {
+                    if (m.bodyDriftOnCalm != null && m.bodyDriftOnCalm > CUT04_BODY_DRIFT_MAX) {
+                        eval.failures.add(id + " bodyYaw drift ON_CALM=" + fmt4(m.bodyDriftOnCalm) + " (>5)");
+                    }
+                } else {
+                    // Walking mobs (wolf/villager): body yaw also moves with AI walking inside
+                    // the cell, so the Pos relative-comparison exception is applied here too:
+                    // ON drift may exceed the OFF drift by at most the 5deg gate. Raw drift
+                    // values are recorded in the report either way for commander review.
+                    if (m.bodyDriftOnCalm != null && m.bodyDriftOffCalm != null
+                            && m.bodyDriftOnCalm > m.bodyDriftOffCalm + CUT04_BODY_DRIFT_MAX) {
+                        eval.failures.add(
+                                id + " bodyYaw drift ON_CALM=" + fmt4(m.bodyDriftOnCalm)
+                                        + " exceeds OFF_CALM drift=" + fmt4(m.bodyDriftOffCalm) + " by >5 (relative)");
+                    }
+                }
+                if (spec.stationary()) {
+                    if (m.maxDispOnCalm != null && m.maxDispOnCalm > CUT04_POS_TOLERANCE) {
+                        eval.failures.add(id + " horizontal disp ON_CALM=" + fmt4(m.maxDispOnCalm) + " (>0.5)");
+                    }
+                    if (m.maxDispOnHype != null && m.maxDispOnHype > CUT04_POS_TOLERANCE) {
+                        eval.failures.add(id + " horizontal disp ON_HYPE=" + fmt4(m.maxDispOnHype) + " (>0.5)");
+                    }
+                } else if (m.maxDispOnCalm != null && m.maxDispOffCalm != null
+                        && m.maxDispOnCalm > m.maxDispOffCalm + CUT04_POS_TOLERANCE) {
+                    eval.failures.add(id + " horizontal disp ON_CALM exceeds OFF_CALM by >0.5 (relative)");
+                }
+            } else {
+                if (m.onCalmPitchAmp != null && m.onCalmPitchAmp >= CUT04_EXCLUDED_PITCH_AMP_MAX) {
+                    eval.failures.add(id + " excluded but ON_CALM pitchAmp=" + fmt4(m.onCalmPitchAmp) + " (>=4)");
+                }
+                if (m.onHypePitchAmp != null && m.onHypePitchAmp >= CUT04_EXCLUDED_PITCH_AMP_MAX) {
+                    eval.failures.add(id + " excluded but ON_HYPE pitchAmp=" + fmt4(m.onHypePitchAmp) + " (>=4)");
+                }
+            }
+            if (m.healthDeltaMax != null && m.healthDeltaMax > CUT04_HEALTH_TOLERANCE) {
+                eval.failures.add(id + " health changed by " + fmt4(m.healthDeltaMax) + " (>0.1)");
+            }
+        }
+
+        double[] calmLag = bestCorrelationLag(
+                pitchSeries(cut04Samples(cut04SegmentData(Cut04Segment.ON_CALM), "pig_a")),
+                pitchSeries(cut04Samples(cut04SegmentData(Cut04Segment.ON_CALM), "pig_b")),
+                6);
+        eval.bestLagCalmTicks = (int) calmLag[0];
+        eval.bestLagCalmCorr = calmLag[1];
+        double[] hypeLag = bestCorrelationLag(
+                pitchSeries(cut04Samples(cut04SegmentData(Cut04Segment.ON_HYPE), "pig_a")),
+                pitchSeries(cut04Samples(cut04SegmentData(Cut04Segment.ON_HYPE), "pig_b")),
+                6);
+        eval.bestLagHypeTicks = (int) hypeLag[0];
+        eval.bestLagHypeCorr = hypeLag[1];
+        double spread = cut04PhaseSpreadMs;
+        double signedCalmMs = (eval.pigSeedA - eval.pigSeedB) * spread;
+        double signedHypeMs = signedCalmMs * 0.35;
+        if (spread <= 0.0) {
+            eval.waveGateSkipped = true;
+        } else {
+            if (signedCalmMs != 0.0) {
+                boolean signOk = eval.bestLagCalmTicks != 0
+                        && Math.signum((double) eval.bestLagCalmTicks) == Math.signum(signedCalmMs);
+                if (!signOk || eval.bestLagCalmCorr <= 0.2) {
+                    eval.failures.add(
+                            "pig wave calm: bestLagTicks=" + eval.bestLagCalmTicks
+                                    + " corr=" + fmt4(eval.bestLagCalmCorr)
+                                    + " expectedSignedMs=" + fmt4(signedCalmMs));
+                }
+            }
+            // Hype expected delay is sub-tick (<=31.5ms at the 90ms default), so the hype
+            // correlation is only gated on sign (lag 0 is acceptable); values are recorded.
+            if (signedHypeMs != 0.0 && eval.bestLagHypeTicks != 0
+                    && Math.signum((double) eval.bestLagHypeTicks) != Math.signum(signedHypeMs)) {
+                eval.failures.add(
+                        "pig wave hype: bestLagTicks=" + eval.bestLagHypeTicks
+                                + " sign mismatch vs expectedSignedMs=" + fmt4(signedHypeMs));
+            }
+        }
+        return eval;
+    }
+
+    private static String fmt4(double v) {
+        return String.format(Locale.ROOT, "%.4f", v);
+    }
+
+    private static String jsonNum(Double v) {
+        return v == null ? "null" : fmt4(v);
+    }
+
+    private String buildCut04ReportJson() {
+        try {
+            Cut04Evaluation eval = computeCut04Evaluation();
+            double spread = cut04PhaseSpreadMs;
+            double signedCalmMs = (eval.pigSeedA - eval.pigSeedB) * spread;
+            StringBuilder sb = new StringBuilder(4096);
+            sb.append("{\n");
+            sb.append("      \"trackId\": \"").append(escapeJson(cut04TrackId())).append("\",\n");
+            sb.append("      \"calmCenterMs\": ").append(CUT04_CALM_CENTER_MS).append(",\n");
+            sb.append("      \"hypeCenterMs\": ").append(CUT04_HYPE_CENTER_MS).append(",\n");
+            sb.append("      \"calmSeekMs\": ").append(cut04CalmSeekMs()).append(",\n");
+            sb.append("      \"hypeSeekMs\": ").append(cut04HypeSeekMs()).append(",\n");
+            sb.append("      \"observeTicks\": ").append(CUT04_OBSERVE_TICKS).append(",\n");
+            sb.append("      \"phaseSpreadAssumedMs\": ").append(cut04PhaseSpreadMs).append(",\n");
+            sb.append("      \"phaseSpreadSource\": \"").append(escapeJson(cut04PhaseSpreadSource)).append("\",\n");
+            sb.append("      \"hash01SelfTest\": \"").append(escapeJson(cut04HashSelfTest)).append("\",\n");
+            sb.append("      \"pigSeedA\": ").append(fmt4(eval.pigSeedA)).append(",\n");
+            sb.append("      \"pigSeedB\": ").append(fmt4(eval.pigSeedB)).append(",\n");
+            sb.append("      \"pigSeedAbsDiff\": ").append(fmt4(Math.abs(eval.pigSeedA - eval.pigSeedB))).append(",\n");
+            sb.append("      \"pigExpectedDelayCalmMs\": ").append(fmt4(signedCalmMs)).append(",\n");
+            sb.append("      \"pigExpectedDelayHypeMs\": ").append(fmt4(signedCalmMs * 0.35)).append(",\n");
+            sb.append("      \"pigBestLagCalmTicks\": ").append(eval.bestLagCalmTicks).append(",\n");
+            sb.append("      \"pigBestLagCalmCorr\": ").append(fmt4(eval.bestLagCalmCorr)).append(",\n");
+            sb.append("      \"pigBestLagHypeTicks\": ").append(eval.bestLagHypeTicks).append(",\n");
+            sb.append("      \"pigBestLagHypeCorr\": ").append(fmt4(eval.bestLagHypeCorr)).append(",\n");
+            sb.append("      \"waveGateSkipped\": ").append(eval.waveGateSkipped).append(",\n");
+            sb.append("      \"settleCalmWithin40Ticks\": ")
+                    .append(eval.hasSettleCalm ? String.valueOf(eval.settleCalm) : "null").append(",\n");
+            sb.append("      \"settleHypeWithin40Ticks\": ")
+                    .append(eval.hasSettleHype ? String.valueOf(eval.settleHype) : "null").append(",\n");
+            sb.append("      \"originalDaytime\": ").append(cut04OriginalDaytime).append(",\n");
+            sb.append("      \"originalDaylightCycle\": ").append(cut04OriginalDaylightCycle).append(",\n");
+            sb.append("      \"headbangStatusLines\": [");
+            for (int i = 0; i < cut04StatusLines.size(); i++) {
+                if (i > 0) {
+                    sb.append(", ");
+                }
+                sb.append("\"").append(escapeJson(cut04StatusLines.get(i))).append("\"");
+            }
+            sb.append("],\n");
+            sb.append("      \"segments\": [");
+            for (int i = 0; i < cut04Segments.size(); i++) {
+                Cut04SegmentData d = cut04Segments.get(i);
+                if (i > 0) {
+                    sb.append(", ");
+                }
+                sb.append("{\"segment\":\"").append(d.segment.name())
+                        .append("\",\"startEpochMs\":").append(d.startEpochMs)
+                        .append(",\"endEpochMs\":").append(d.endEpochMs)
+                        .append(",\"seekTargetMs\":").append(d.seekTargetMs)
+                        .append(",\"sampleCounts\":{");
+                boolean first = true;
+                for (Cut04MobSpec spec : CUT04_SPECS) {
+                    if (!first) {
+                        sb.append(",");
+                    }
+                    first = false;
+                    sb.append("\"").append(spec.mobId()).append("\":")
+                            .append(cut04Samples(d, spec.mobId()).size());
+                }
+                sb.append("}}");
+            }
+            sb.append("],\n");
+            sb.append("      \"mobs\": {");
+            boolean firstMob = true;
+            for (Cut04MobSpec spec : CUT04_SPECS) {
+                if (!firstMob) {
+                    sb.append(",");
+                }
+                firstMob = false;
+                Cut04MobMetrics m = eval.mobs.get(spec.mobId());
+                sb.append("\"").append(spec.mobId()).append("\":{\"eligible\":").append(spec.eligible())
+                        .append(",\"onCalmPitchAmp\":").append(jsonNum(m.onCalmPitchAmp))
+                        .append(",\"offCalmPitchAmp\":").append(jsonNum(m.offCalmPitchAmp))
+                        .append(",\"onCalm2PitchAmp\":").append(jsonNum(m.onCalm2PitchAmp))
+                        .append(",\"onHypePitchAmp\":").append(jsonNum(m.onHypePitchAmp))
+                        .append(",\"offHypePitchAmp\":").append(jsonNum(m.offHypePitchAmp))
+                        .append(",\"onCalmYawAmp\":").append(jsonNum(m.onCalmYawAmp))
+                        .append(",\"offCalmYawAmp\":").append(jsonNum(m.offCalmYawAmp))
+                        .append(",\"onCalmYawVar\":").append(jsonNum(m.onCalmYawVar))
+                        .append(",\"offCalmYawVar\":").append(jsonNum(m.offCalmYawVar))
+                        .append(",\"bodyDriftOnCalm\":").append(jsonNum(m.bodyDriftOnCalm))
+                        .append(",\"bodyDriftOffCalm\":").append(jsonNum(m.bodyDriftOffCalm))
+                        .append(",\"bodyDriftOnHype\":").append(jsonNum(m.bodyDriftOnHype))
+                        .append(",\"maxDispOnCalm\":").append(jsonNum(m.maxDispOnCalm))
+                        .append(",\"maxDispOffCalm\":").append(jsonNum(m.maxDispOffCalm))
+                        .append(",\"maxDispOnHype\":").append(jsonNum(m.maxDispOnHype))
+                        .append(",\"baselinePitchMedian\":").append(jsonNum(m.baselinePitchMedian))
+                        .append(",\"baselineYawMedian\":").append(jsonNum(m.baselineYawMedian))
+                        .append(",\"healthDeltaMax\":").append(jsonNum(m.healthDeltaMax))
+                        .append("}");
+            }
+            sb.append("},\n");
+            sb.append("      \"gatesPassed\": ").append(eval.failures.isEmpty() && !cut04Segments.isEmpty()).append(",\n");
+            sb.append("      \"gateFailures\": [");
+            for (int i = 0; i < eval.failures.size(); i++) {
+                if (i > 0) {
+                    sb.append(", ");
+                }
+                sb.append("\"").append(escapeJson(eval.failures.get(i))).append("\"");
+            }
+            sb.append("],\n");
+            sb.append("      \"framesNote\": \"FrameCaptureRecorder (only when FUGU_BOT_FRAMES_DIR is set) saves PNG frames + timing.tsv unchanged; slice frames by segment start/end epoch ms.\"\n");
+            sb.append("    }");
+            return sb.toString();
+        } catch (Throwable t) {
+            return "{\"error\":\"" + escapeJson(String.valueOf(t)) + "\"}";
+        }
+    }
+
+    private void writeCut04Evidence(Minecraft client) throws IOException {
+        if (cut04EvidenceWritten || cut04Segments.isEmpty()) {
+            return;
+        }
+        Path dir = resolveOutDir(client);
+        Files.createDirectories(dir);
+        StringBuilder csv = new StringBuilder(65536);
+        csv.append("segment,mobId,tag,tickIndex,epochMs,xRot,yHeadRot,yBodyRot,posX,posY,posZ,health\n");
+        StringBuilder json = new StringBuilder(262144);
+        json.append("{\"trackId\":\"").append(escapeJson(cut04TrackId())).append("\",\"segments\":[");
+        boolean firstSegment = true;
+        for (Cut04SegmentData data : cut04Segments) {
+            if (!firstSegment) {
+                json.append(",");
+            }
+            firstSegment = false;
+            json.append("{\"segment\":\"").append(data.segment.name())
+                    .append("\",\"startEpochMs\":").append(data.startEpochMs)
+                    .append(",\"endEpochMs\":").append(data.endEpochMs)
+                    .append(",\"seekTargetMs\":").append(data.seekTargetMs)
+                    .append(",\"mobs\":{");
+            boolean firstMob = true;
+            for (Cut04MobSpec spec : CUT04_SPECS) {
+                List<Cut04Sample> samples = cut04Samples(data, spec.mobId());
+                for (int i = 0; i < samples.size(); i++) {
+                    Cut04Sample s = samples.get(i);
+                    csv.append(data.segment.name()).append(",")
+                            .append(spec.mobId()).append(",")
+                            .append(spec.tag()).append(",")
+                            .append(i).append(",")
+                            .append(s.epochMs()).append(",")
+                            .append(fmt4(s.xRot())).append(",")
+                            .append(fmt4(s.yHeadRot())).append(",")
+                            .append(fmt4(s.yBodyRot())).append(",")
+                            .append(fmt4(s.posX())).append(",")
+                            .append(fmt4(s.posY())).append(",")
+                            .append(fmt4(s.posZ())).append(",")
+                            .append(fmt4(s.health())).append("\n");
+                }
+                if (!firstMob) {
+                    json.append(",");
+                }
+                firstMob = false;
+                json.append("\"").append(spec.mobId()).append("\":[");
+                for (int i = 0; i < samples.size(); i++) {
+                    Cut04Sample s = samples.get(i);
+                    if (i > 0) {
+                        json.append(",");
+                    }
+                    json.append("{\"tick\":").append(i)
+                            .append(",\"epochMs\":").append(s.epochMs())
+                            .append(",\"xRot\":").append(fmt4(s.xRot()))
+                            .append(",\"yHeadRot\":").append(fmt4(s.yHeadRot()))
+                            .append(",\"yBodyRot\":").append(fmt4(s.yBodyRot()))
+                            .append(",\"posX\":").append(fmt4(s.posX()))
+                            .append(",\"posY\":").append(fmt4(s.posY()))
+                            .append(",\"posZ\":").append(fmt4(s.posZ()))
+                            .append(",\"health\":").append(fmt4(s.health()))
+                            .append("}");
+                }
+                json.append("]");
+            }
+            json.append("}");
+        }
+        json.append("]}\n");
+        Files.writeString(dir.resolve("cut04-pertick.csv"), csv.toString(), StandardCharsets.UTF_8);
+        Files.writeString(dir.resolve("cut04-pertick.json"), json.toString(), StandardCharsets.UTF_8);
+        cut04EvidenceWritten = true;
+        LOG.info("Wrote CUT04 per-tick evidence to {}", dir);
     }
 
     private void tickCut05SyncNearWait(Minecraft client) {
@@ -1239,6 +2486,11 @@ public final class JukeboxV2BotScenario {
         long now = System.currentTimeMillis();
         String msg = t.getClass().getSimpleName() + ": " + (t.getMessage() == null ? "" : t.getMessage());
         LOG.error("clientBot jukebox-v2 failed at phase={}: {}", phase, msg, t);
+        try {
+            writeCut04Evidence(client);
+        } catch (Throwable ignored) {
+            // best effort: partial CUT04 evidence must not mask the original failure
+        }
         bestEffortCleanup(client);
         stepResults.add(
                 new StepResult(
@@ -1271,6 +2523,13 @@ public final class JukeboxV2BotScenario {
                 client.getConnection().sendCommand("jb unlisten");
                 client.getConnection().sendCommand("jb stop");
                 client.getConnection().sendCommand("kill @e[tag=jb_v2_pig]");
+                for (Cut04MobSpec spec : CUT04_SPECS) {
+                    client.getConnection().sendCommand("kill @e[tag=" + spec.tag() + "]");
+                }
+                if (cut04CellsBuilt) {
+                    clearCut04Cells(client);
+                }
+                restoreCut04World(client);
                 client.getConnection().sendCommand("fill 10001 150 9996 10003 150 9998 minecraft:air");
                 client.getConnection().sendCommand("setblock 10000 150 9997 minecraft:air");
                 client.getConnection().sendCommand("setblock 10004 150 10002 minecraft:air");
@@ -1405,7 +2664,8 @@ public final class JukeboxV2BotScenario {
         sb.append("    \"tabRosterCountObserved\": ").append(tabRosterCountObserved).append(",\n");
         sb.append("    \"vanillaDiscObserved\": ").append(vanillaDiscObserved).append(",\n");
         sb.append("    \"fallbackGuiObserved\": ").append(fallbackGuiObserved).append(",\n");
-        sb.append("    \"screenshotCount\": ").append(screenshots.size()).append("\n");
+        sb.append("    \"screenshotCount\": ").append(screenshots.size()).append(",\n");
+        sb.append("    \"cut04\": ").append(cut04Segments.isEmpty() ? "null" : buildCut04ReportJson()).append("\n");
         sb.append("  },\n");
         sb.append("  \"steps\": [\n");
         for (int i = 0; i < stepResults.size(); i++) {

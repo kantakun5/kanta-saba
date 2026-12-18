@@ -1,0 +1,577 @@
+package dev.fugu.jukebox.service;
+
+import dev.fugu.jukebox.config.JukeboxConfig;
+import dev.fugu.jukebox.core.model.DefaultEqProfiles;
+import dev.fugu.jukebox.core.model.TrackMeta;
+import dev.fugu.jukebox.core.viz.VizFile;
+import dev.fugu.jukebox.store.LibraryStore;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.AbstractExecutorService;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * B-260 L2 service-integration tests: injected (direct/queueing) executor + fixed monotonic
+ * clock, Bukkit-free beat-cache refresh, yaw math, 20Hz revalidation gate, viz mirror/retry,
+ * and hop-clock helpers. The Bukkit-dependent tick path is exercised only on its
+ * session-less branch; eligibility-dependent logic is verified through the extracted helpers.
+ */
+class MobHeadbangServiceTest {
+
+    private static final long SESSION_EPOCH = 1_000_000L;
+    private static final long MONO_T0 = 5_000_000L;
+
+    private static final class DirectExecutorService extends AbstractExecutorService {
+        private final AtomicInteger executions = new AtomicInteger();
+        private volatile boolean shutdown;
+
+        @Override
+        public void execute(Runnable command) {
+            if (shutdown) {
+                throw new RejectedExecutionException("executor shutdown");
+            }
+            executions.incrementAndGet();
+            command.run();
+        }
+
+        @Override public void shutdown() { shutdown = true; }
+
+        @Override public List<Runnable> shutdownNow() {
+            shutdown = true;
+            return List.of();
+        }
+
+        @Override public boolean isShutdown() { return shutdown; }
+        @Override public boolean isTerminated() { return shutdown; }
+        @Override public boolean awaitTermination(long timeout, TimeUnit unit) { return shutdown; }
+
+        int executions() { return executions.get(); }
+    }
+
+    private static final class QueueingExecutorService extends AbstractExecutorService {
+        private final List<Runnable> pending = new ArrayList<>();
+        private final AtomicInteger submissions = new AtomicInteger();
+        private volatile boolean shutdown;
+
+        @Override
+        public void execute(Runnable command) {
+            if (shutdown) {
+                throw new RejectedExecutionException("executor shutdown");
+            }
+            submissions.incrementAndGet();
+            pending.add(command);
+        }
+
+        @Override public void shutdown() { shutdown = true; }
+
+        @Override public List<Runnable> shutdownNow() {
+            shutdown = true;
+            List<Runnable> drained = new ArrayList<>(pending);
+            pending.clear();
+            return drained;
+        }
+
+        @Override public boolean isShutdown() { return shutdown; }
+        @Override public boolean isTerminated() { return shutdown; }
+        @Override public boolean awaitTermination(long timeout, TimeUnit unit) { return shutdown; }
+
+        int pendingCount() { return pending.size(); }
+
+        int submissionCount() { return submissions.get(); }
+
+        void runAll() {
+            List<Runnable> tasks = new ArrayList<>(pending);
+            pending.clear();
+            tasks.forEach(Runnable::run);
+        }
+    }
+
+    private static JukeboxConfig masterConfig(
+            Path dir, boolean allowTamed, boolean allowNamed, double threshold, int spread,
+            Map<String, Boolean> groups) {
+        return new JukeboxConfig(
+                "yt-dlp", "ffmpeg", "ffprobe",
+                "opus", 192, false,
+                1800, 50, 2, 16, 3,
+                180, 600, 300,
+                10_000_000L, 50_000_000L, 100_000_000L, Set.of("youtube.com"),
+                JukeboxConfig.MediaMode.GATEWAY, "https://media.example.com", "http://127.0.0.1:8787",
+                "test-secret-0123456789", false, true, false,
+                "deploy-test", dir.resolve("media"), "127.0.0.1", 28765, "",
+                900L, 600L,
+                48.0, true, 24.0, 32, 64, true,
+                allowTamed, allowNamed, threshold, spread, groups
+        );
+    }
+
+    private static LibraryStore newStore(Path dir) throws Exception {
+        LibraryStore store = new LibraryStore(dir.resolve("data"), dir.resolve("media"), true);
+        store.load();
+        return store;
+    }
+
+    private static String validHash(int value) {
+        return String.format("%064x", value);
+    }
+
+    private static VizFile testViz() {
+        byte[] energies = new byte[100 * VizFile.BAND_COUNT];
+        Arrays.fill(energies, (byte) 200); // unsigned 200 -> bass/overall ~0.784
+        return new VizFile(128.0f, 50, VizFile.BAND_COUNT, 100, new int[]{500, 1000}, energies);
+    }
+
+    private static PlaybackSession placedSession(String sessionId, UUID owner, String audioHash) {
+        TrackMeta track = new TrackMeta(
+                "trk_1", audioHash, "", "Song", "Artist", 180_000L, "yt:1", "opus", "", 1000L);
+        return new PlaybackSession(
+                sessionId, UUID.randomUUID(), owner, "Tester", PlaybackSession.Mode.PLACED,
+                UUID.randomUUID(), "minecraft:overworld", 0.5, 64.5, 0.5, 48.0,
+                track, "", List.of(track), 0, "", "", 1L, SESSION_EPOCH, 0L, false,
+                DefaultEqProfiles.FLAT, 1L);
+    }
+
+    private static PlaybackSession vanillaSession(String sessionId, UUID owner) {
+        return new PlaybackSession(
+                sessionId, UUID.randomUUID(), owner, "Tester", PlaybackSession.Mode.VANILLA_DISC,
+                UUID.randomUUID(), "minecraft:overworld", 0.5, 64.5, 0.5, 48.0,
+                null, "", List.of(), 0, "minecraft:music_disc.pigstep", "Pigstep", 1L,
+                SESSION_EPOCH, 0L, false, DefaultEqProfiles.FLAT, 1L);
+    }
+
+    private static Map<String, PlaybackSession> eligible(PlaybackSession... sessions) {
+        Map<String, PlaybackSession> map = new LinkedHashMap<>();
+        for (PlaybackSession session : sessions) {
+            map.put(session.sessionId(), session);
+        }
+        return map;
+    }
+
+    @Test
+    void vanillaDiscBeatIsCachedAsFallbackWithoutAsyncLoad(@TempDir Path dir) throws Exception {
+        LibraryStore store = newStore(dir);
+        DirectExecutorService executor = new DirectExecutorService();
+        AtomicLong mono = new AtomicLong(MONO_T0);
+        MobHeadbangService service = new MobHeadbangService(
+                masterConfig(dir, true, true, 0.62, 90, null), store, executor, mono::get);
+        PlaybackSession session = vanillaSession("ses_vanilla", UUID.randomUUID());
+
+        service.refreshBeatCache(eligible(session), SESSION_EPOCH + 1000L);
+
+        MobHeadbangBeatAnalysis.BeatView beat = service.latestBeatForSession("ses_vanilla");
+        assertNotNull(beat);
+        assertFalse(beat.vizPresent());
+        assertEquals(120.0f, beat.bpm(), 0.0f);
+        assertEquals(0, executor.executions(), "VANILLA_DISC must not trigger async viz loads");
+        service.close();
+    }
+
+    @Test
+    void mirrorHitProducesVizBeatOnNextTick(@TempDir Path dir) throws Exception {
+        LibraryStore store = newStore(dir);
+        String hash = validHash(7);
+        store.cacheVizFile(hash, testViz());
+        DirectExecutorService executor = new DirectExecutorService();
+        AtomicLong mono = new AtomicLong(MONO_T0);
+        MobHeadbangService service = new MobHeadbangService(
+                masterConfig(dir, true, true, 0.62, 90, null), store, executor, mono::get);
+        PlaybackSession session = placedSession("ses_placed", UUID.randomUUID(), hash);
+
+        service.refreshBeatCache(eligible(session), SESSION_EPOCH + 1000L);
+        assertTrue(service.vizMirror.containsKey(hash), "direct executor completes the load synchronously");
+        assertFalse(service.latestBeatForSession("ses_placed").vizPresent(),
+                "the miss tick itself still falls back");
+        int[] sharedBeats = service.vizMirror.get(hash).sortedBeatTimes();
+
+        service.refreshBeatCache(eligible(session), SESSION_EPOCH + 1000L);
+        MobHeadbangBeatAnalysis.BeatView beat = service.latestBeatForSession("ses_placed");
+        assertNotNull(beat);
+        assertTrue(beat.vizPresent());
+        assertEquals(128.0f, beat.bpm(), 0.0f);
+        assertTrue(beat.onBeat(), "beat at 1000ms is within the 110ms window");
+        assertTrue(beat.hype(), "avg overall 200/255 over >=1000ms coverage clears 0.62");
+        assertSame(sharedBeats, beat.beatTimesMs(), "sorted beats are shared by reference, never cloned per tick");
+        service.close();
+    }
+
+    @Test
+    void ineligibleSessionsAreEvictedFromBeatCacheEveryTick(@TempDir Path dir) throws Exception {
+        LibraryStore store = newStore(dir);
+        MobHeadbangService service = new MobHeadbangService(
+                masterConfig(dir, true, true, 0.62, 90, null), store,
+                new DirectExecutorService(), new AtomicLong(MONO_T0)::get);
+        PlaybackSession first = vanillaSession("ses_a", UUID.randomUUID());
+        PlaybackSession second = vanillaSession("ses_b", UUID.randomUUID());
+
+        service.refreshBeatCache(eligible(first), SESSION_EPOCH);
+        assertNotNull(service.latestBeatForSession("ses_a"));
+
+        service.refreshBeatCache(Map.of(), SESSION_EPOCH);
+        assertNull(service.latestBeatForSession("ses_a"), "no eligible sessions -> cache emptied");
+
+        service.refreshBeatCache(eligible(first), SESSION_EPOCH);
+        service.refreshBeatCache(eligible(second), SESSION_EPOCH);
+        assertNull(service.latestBeatForSession("ses_a"), "replaced session is evicted");
+        assertNotNull(service.latestBeatForSession("ses_b"));
+        assertNull(service.latestBeatForSession(null));
+        assertNull(service.latestBeatForSession("ses_missing"));
+        service.close();
+    }
+
+    @Test
+    void tickWithNoSessionsClearsBeatCacheWithoutBukkit(@TempDir Path dir) throws Exception {
+        LibraryStore store = newStore(dir);
+        MobHeadbangService service = new MobHeadbangService(
+                masterConfig(dir, true, true, 0.62, 90, null), store,
+                new DirectExecutorService(), new AtomicLong(MONO_T0)::get);
+        service.refreshBeatCache(eligible(vanillaSession("ses_tick", UUID.randomUUID())), SESSION_EPOCH);
+        assertNotNull(service.latestBeatForSession("ses_tick"));
+
+        service.tickMainThread(null, SESSION_EPOCH);
+        assertNull(service.latestBeatForSession("ses_tick"));
+
+        service.refreshBeatCache(eligible(vanillaSession("ses_tick", UUID.randomUUID())), SESSION_EPOCH);
+        assertNotNull(service.latestBeatForSession("ses_tick"));
+        service.tickMainThread(List.of(), SESSION_EPOCH);
+        assertNull(service.latestBeatForSession("ses_tick"));
+        service.close();
+    }
+
+    @Test
+    void reloadConfigSwapsConfigAndDerivedValuesFollow(@TempDir Path dir) throws Exception {
+        LibraryStore store = newStore(dir);
+        JukeboxConfig before = masterConfig(dir, false, false, 0.62, 90, Map.of("quad", false));
+        JukeboxConfig after = masterConfig(dir, true, false, 0.10, 200, Map.of("slime", false));
+        MobHeadbangService service = new MobHeadbangService(before, store);
+        assertSame(before, service.currentConfig());
+
+        service.reloadConfig(after);
+
+        assertSame(after, service.currentConfig());
+        MobHeadbangFilter.EligibilityOptions options = MobHeadbangService.optionsFromConfig(after);
+        assertTrue(options.allowTamedPets());
+        assertFalse(options.allowNamedVillagers());
+        assertEquals(MobHeadbangFilter.EligibilityOptions.DEFAULT,
+                MobHeadbangService.optionsFromConfig(null));
+        Set<MobHeadbangChoreography.MobGroup> groups =
+                MobHeadbangService.enabledGroupsFromConfig(after.mobHeadbangGroups());
+        assertEquals(7, groups.size());
+        assertTrue(groups.contains(MobHeadbangChoreography.MobGroup.QUAD));
+        assertFalse(groups.contains(MobHeadbangChoreography.MobGroup.SLIME));
+        service.close();
+    }
+
+    @Test
+    void closeSuppressesSubmissionsAndShutsDownInjectedExecutor(@TempDir Path dir) throws Exception {
+        LibraryStore store = newStore(dir);
+        QueueingExecutorService executor = new QueueingExecutorService();
+        AtomicLong mono = new AtomicLong(MONO_T0);
+        MobHeadbangService service = new MobHeadbangService(
+                masterConfig(dir, true, true, 0.62, 90, null), store, executor, mono::get);
+
+        service.requestVizAsync(validHash(11));
+        assertEquals(1, executor.pendingCount());
+
+        service.close();
+        assertTrue(executor.isShutdown(), "injected executor is owned and shut down by close()");
+
+        service.requestVizAsync(validHash(12));
+        // shutdownNow() drains the fake's pending queue, so verify the intent (no new
+        // submissions after close) via the submission counter instead of pendingCount.
+        assertEquals(1, executor.submissionCount(), "no new submissions after close");
+        assertFalse(service.vizInFlight.containsKey(validHash(12)));
+
+        // Fallback behavior survives close: refresh still caches a fallback beat.
+        PlaybackSession session = placedSession("ses_closed", UUID.randomUUID(), validHash(13));
+        service.refreshBeatCache(eligible(session), SESSION_EPOCH);
+        MobHeadbangBeatAnalysis.BeatView beat = service.latestBeatForSession("ses_closed");
+        assertNotNull(beat);
+        assertFalse(beat.vizPresent());
+
+        service.close(); // idempotent
+    }
+
+    @Test
+    void inFlightDeduplicatesAndFailureClearsInFlightWithRetry(@TempDir Path dir) throws Exception {
+        LibraryStore store = newStore(dir); // empty store: every load misses
+        QueueingExecutorService executor = new QueueingExecutorService();
+        AtomicLong mono = new AtomicLong(MONO_T0);
+        MobHeadbangService service = new MobHeadbangService(
+                masterConfig(dir, true, true, 0.62, 90, null), store, executor, mono::get);
+        String hash = validHash(21);
+
+        service.requestVizAsync(hash);
+        service.requestVizAsync(hash);
+        assertEquals(1, executor.pendingCount(), "duplicate in-flight request is suppressed");
+        assertTrue(service.vizInFlight.containsKey(hash));
+
+        executor.runAll();
+        assertFalse(service.vizInFlight.containsKey(hash), "in-flight is always cleared on completion");
+        assertEquals(MONO_T0 + MobHeadbangService.VIZ_RETRY_INTERVAL_MS,
+                service.vizRetryAfterMs.get(hash));
+        service.close();
+    }
+
+    @Test
+    void retryDeadlineBlocksUntilItPasses(@TempDir Path dir) throws Exception {
+        LibraryStore store = newStore(dir);
+        DirectExecutorService executor = new DirectExecutorService();
+        AtomicLong mono = new AtomicLong(MONO_T0);
+        MobHeadbangService service = new MobHeadbangService(
+                masterConfig(dir, true, true, 0.62, 90, null), store, executor, mono::get);
+        String hash = validHash(22);
+
+        service.requestVizAsync(hash);
+        assertEquals(1, executor.executions());
+        service.requestVizAsync(hash);
+        assertEquals(1, executor.executions(), "retry not yet due");
+
+        mono.set(MONO_T0 + MobHeadbangService.VIZ_RETRY_INTERVAL_MS - 1L);
+        service.requestVizAsync(hash);
+        assertEquals(1, executor.executions(), "1ms before the deadline still blocks");
+
+        mono.set(MONO_T0 + MobHeadbangService.VIZ_RETRY_INTERVAL_MS);
+        service.requestVizAsync(hash);
+        assertEquals(2, executor.executions(), "deadline reached -> retry allowed");
+        assertEquals(MONO_T0 + 2L * MobHeadbangService.VIZ_RETRY_INTERVAL_MS,
+                service.vizRetryAfterMs.get(hash));
+        service.close();
+    }
+
+    @Test
+    void successfulLoadClearsRetryAndPopulatesMirror(@TempDir Path dir) throws Exception {
+        LibraryStore store = newStore(dir);
+        DirectExecutorService executor = new DirectExecutorService();
+        AtomicLong mono = new AtomicLong(MONO_T0);
+        MobHeadbangService service = new MobHeadbangService(
+                masterConfig(dir, true, true, 0.62, 90, null), store, executor, mono::get);
+        String hash = validHash(23);
+
+        service.requestVizAsync(hash); // miss -> retry recorded
+        assertTrue(service.vizRetryAfterMs.containsKey(hash));
+
+        store.cacheVizFile(hash, testViz());
+        mono.set(MONO_T0 + MobHeadbangService.VIZ_RETRY_INTERVAL_MS);
+        service.requestVizAsync(hash);
+
+        assertTrue(service.vizMirror.containsKey(hash));
+        assertFalse(service.vizRetryAfterMs.containsKey(hash), "success clears the retry deadline");
+        assertTrue(service.vizInFlight.isEmpty());
+        service.close();
+    }
+
+    @Test
+    void vizMirrorEvictsOldestBeyondCap32(@TempDir Path dir) throws Exception {
+        LibraryStore store = newStore(dir);
+        DirectExecutorService executor = new DirectExecutorService();
+        MobHeadbangService service = new MobHeadbangService(
+                masterConfig(dir, true, true, 0.62, 90, null), store, executor,
+                new AtomicLong(MONO_T0)::get);
+        for (int i = 1; i <= 33; i++) {
+            String hash = validHash(i);
+            store.cacheVizFile(hash, testViz());
+            service.requestVizAsync(hash);
+        }
+        assertEquals(MobHeadbangService.VIZ_MIRROR_MAX, service.vizMirror.size());
+        assertFalse(service.vizMirror.containsKey(validHash(1)), "oldest entry evicted first");
+        assertTrue(service.vizMirror.containsKey(validHash(2)));
+        assertTrue(service.vizMirror.containsKey(validHash(33)), "newest entry retained");
+        service.close();
+    }
+
+    @Test
+    void normalizeYawWrapsAndComputeTargetYawSuppressesNonFinite() {
+        assertEquals(0.0f, MobHeadbangService.normalizeYaw(0.0f), 0.0f);
+        assertEquals(180.0f, MobHeadbangService.normalizeYaw(180.0f), 0.0f);
+        assertEquals(180.0f, MobHeadbangService.normalizeYaw(-180.0f), 0.0f);
+        assertEquals(-179.0f, MobHeadbangService.normalizeYaw(181.0f), 0.0f);
+        assertEquals(179.0f, MobHeadbangService.normalizeYaw(-181.0f), 0.0f);
+        assertEquals(180.0f, MobHeadbangService.normalizeYaw(540.0f), 0.0f);
+        assertEquals(90.0f, MobHeadbangService.normalizeYaw(-270.0f), 0.0f);
+        assertEquals(45.0f, MobHeadbangService.normalizeYaw(765.0f), 0.0f);
+
+        assertEquals(-170.0f, MobHeadbangService.computeTargetYaw(170.0f, 20.0f), 0.0f);
+        assertEquals(170.0f, MobHeadbangService.computeTargetYaw(-170.0f, -20.0f), 0.0f);
+        assertEquals(15.0f, MobHeadbangService.computeTargetYaw(10.0f, 5.0f), 0.0f);
+        assertTrue(Float.isNaN(MobHeadbangService.computeTargetYaw(Float.NaN, 5.0f)),
+                "non-finite body yaw suppresses yaw application");
+        assertTrue(Float.isNaN(MobHeadbangService.computeTargetYaw(5.0f, Float.NaN)));
+        assertTrue(Float.isNaN(MobHeadbangService.computeTargetYaw(Float.POSITIVE_INFINITY, 5.0f)));
+    }
+
+    @Test
+    void lookTargetPointsThreeBlocksAlongYawAndPitch() {
+        double[] south = MobHeadbangService.lookTarget(1.0, 2.0, 3.0, 0.0f, 0.0f);
+        assertEquals(1.0, south[0], 1e-9);
+        assertEquals(2.0, south[1], 1e-9);
+        assertEquals(6.0, south[2], 1e-9);
+
+        double[] west = MobHeadbangService.lookTarget(1.0, 2.0, 3.0, 90.0f, 0.0f);
+        assertEquals(-2.0, west[0], 1e-9);
+        assertEquals(2.0, west[1], 1e-9);
+        assertEquals(3.0, west[2], 1e-6);
+
+        double[] down = MobHeadbangService.lookTarget(1.0, 2.0, 3.0, 0.0f, 90.0f);
+        assertEquals(1.0, down[0], 1e-6);
+        assertEquals(-1.0, down[1], 1e-9);
+        assertEquals(3.0, down[2], 1e-6);
+    }
+
+    private static MobHeadbangFilter.MobCandidate candidate(String type, boolean tamed, boolean leashed) {
+        return new MobHeadbangFilter.MobCandidate(
+                UUID.randomUUID(), type, false, true, true, false, true, false,
+                leashed, false, false, false, tamed, false, false, Set.of(), Set.of(), 4.0);
+    }
+
+    @Test
+    void passesRevalidationRequiresAllFourGates() {
+        MobHeadbangFilter.EligibilityOptions strict = MobHeadbangFilter.EligibilityOptions.DEFAULT;
+        MobHeadbangFilter.EligibilityOptions relaxed = new MobHeadbangFilter.EligibilityOptions(true, true);
+        Set<MobHeadbangChoreography.MobGroup> allGroups =
+                EnumSet.allOf(MobHeadbangChoreography.MobGroup.class);
+        Set<MobHeadbangChoreography.MobGroup> noQuad = EnumSet.allOf(MobHeadbangChoreography.MobGroup.class);
+        noQuad.remove(MobHeadbangChoreography.MobGroup.QUAD);
+
+        MobHeadbangFilter.MobCandidate pig = candidate("PIG", false, false);
+        assertTrue(MobHeadbangService.passesRevalidation(pig, true, true, true, strict, allGroups));
+        assertFalse(MobHeadbangService.passesRevalidation(pig, false, true, true, strict, allGroups),
+                "(i) dead/invalid mob");
+        assertFalse(MobHeadbangService.passesRevalidation(pig, true, false, true, strict, allGroups),
+                "(ii) session no longer eligible");
+        assertFalse(MobHeadbangService.passesRevalidation(pig, true, true, false, strict, allGroups),
+                "(iii) wrong world or out of radius");
+        assertFalse(MobHeadbangService.passesRevalidation(null, true, true, true, strict, allGroups));
+        assertFalse(MobHeadbangService.passesRevalidation(
+                        candidate("PIG", false, true), true, true, true, relaxed, allGroups),
+                "(iv) leashed mob stays excluded even with relaxed options");
+        assertFalse(MobHeadbangService.passesRevalidation(
+                        candidate("WOLF", true, false), true, true, true, strict, allGroups),
+                "(iv) tamed pet excluded under strict options");
+        assertTrue(MobHeadbangService.passesRevalidation(
+                        candidate("WOLF", true, false), true, true, true, relaxed, allGroups),
+                "(iv) standing tamed pet allowed under relaxed options");
+        assertFalse(MobHeadbangService.passesRevalidation(pig, true, true, true, strict, noQuad),
+                "(iv) group disabled");
+        assertTrue(MobHeadbangService.passesRevalidation(pig, true, true, true, strict, null),
+                "null groups keep legacy all-enabled behavior");
+        assertFalse(MobHeadbangService.passesRevalidation(pig, true, true, true, strict, Set.of()),
+                "empty group set fails closed");
+
+        assertTrue(MobHeadbangService.isWithinRadiusSq(4.0, 4.0));
+        assertFalse(MobHeadbangService.isWithinRadiusSq(4.01, 4.0));
+        assertFalse(MobHeadbangService.isWithinRadiusSq(Double.NaN, 4.0));
+    }
+
+    @Test
+    void hopElapsedMissingEntryIsInfiniteAndTrackerCapsAt4096() {
+        LinkedHashMap<UUID, Long> hops = new LinkedHashMap<>();
+        UUID mob = UUID.randomUUID();
+        assertEquals(Long.MAX_VALUE, MobHeadbangService.elapsedSinceHopMs(hops, mob, 12_345L),
+                "first hop: no entry means elapsed infinity");
+        MobHeadbangService.putHopTimestamp(hops, mob, 1000L);
+        assertEquals(500L, MobHeadbangService.elapsedSinceHopMs(hops, mob, 1500L));
+        assertTrue(MobHeadbangService.elapsedSinceHopMs(hops, mob, 500L) < 0L,
+                "backwards clock yields negative elapsed (suppressed)");
+
+        MobHeadbangBeatAnalysis.BeatView onBeat = new MobHeadbangBeatAnalysis.BeatView(
+                true, true, 0.65f, 0.5f, false, 1000L, 120.0f, new int[0]);
+        assertTrue(MobHeadbangChoreography.shouldHop(
+                        MobHeadbangChoreography.MobGroup.QUAD, onBeat, Long.MAX_VALUE),
+                "first hop is allowed when the shared beat is hot");
+
+        LinkedHashMap<UUID, Long> capped = new LinkedHashMap<>();
+        UUID first = new UUID(0L, 0L);
+        MobHeadbangService.putHopTimestamp(capped, first, 0L);
+        for (int i = 1; i <= MobHeadbangService.HOP_TRACKER_MAX; i++) {
+            MobHeadbangService.putHopTimestamp(capped, new UUID(0L, i), i);
+        }
+        assertEquals(MobHeadbangService.HOP_TRACKER_MAX, capped.size());
+        assertFalse(capped.containsKey(first), "eldest entry evicted beyond the cap");
+        assertTrue(capped.containsKey(new UUID(0L, MobHeadbangService.HOP_TRACKER_MAX)));
+
+        LinkedHashMap<UUID, Long> order = new LinkedHashMap<>();
+        UUID x = UUID.randomUUID();
+        UUID y = UUID.randomUUID();
+        MobHeadbangService.putHopTimestamp(order, x, 0L);
+        MobHeadbangService.putHopTimestamp(order, y, 1L);
+        MobHeadbangService.putHopTimestamp(order, x, 2L); // re-hop refreshes recency
+        assertEquals(y, order.keySet().iterator().next());
+    }
+
+    @Test
+    void enabledGroupsFromConfigMapping() {
+        Map<String, Boolean> partial = new HashMap<>();
+        partial.put("quad", false);
+        partial.put("slime", null); // null value counts as missing -> enabled
+        Set<MobHeadbangChoreography.MobGroup> partialSet =
+                MobHeadbangService.enabledGroupsFromConfig(partial);
+        assertEquals(7, partialSet.size());
+        assertFalse(partialSet.contains(MobHeadbangChoreography.MobGroup.QUAD));
+        assertTrue(partialSet.contains(MobHeadbangChoreography.MobGroup.SLIME));
+        assertTrue(partialSet.contains(MobHeadbangChoreography.MobGroup.DEFAULT));
+
+        assertEquals(8, MobHeadbangService.enabledGroupsFromConfig(null).size());
+        assertEquals(8, MobHeadbangService.enabledGroupsFromConfig(Map.of()).size(),
+                "missing keys default to enabled");
+
+        Map<String, Boolean> allOff = new HashMap<>();
+        for (String key : List.of(
+                "quad", "humanoid", "arthropod", "small", "slime", "floating", "heavy", "default")) {
+            allOff.put(key, false);
+        }
+        assertTrue(MobHeadbangService.enabledGroupsFromConfig(allOff).isEmpty(),
+                "all-false config fails closed");
+    }
+
+    @Test
+    void legacyConstructorsAreCompatibleAndCloseIsIdempotent(@TempDir Path dir) throws Exception {
+        LibraryStore store = newStore(dir);
+        JukeboxConfig cfg = masterConfig(dir, true, true, 0.62, 90, null);
+        MobHeadbangService twoArg = new MobHeadbangService(cfg, store);
+        MobHeadbangService threeArg = new MobHeadbangService(cfg, store, 7);
+        assertTrue(twoArg.vizMirror.isEmpty() && twoArg.vizInFlight.isEmpty());
+        assertTrue(threeArg.vizMirror.isEmpty() && threeArg.vizInFlight.isEmpty());
+
+        twoArg.close();
+        twoArg.close(); // idempotent, also safe before lazy executor creation
+        twoArg.requestVizAsync(validHash(99));
+        assertTrue(twoArg.vizInFlight.isEmpty(), "closed service never submits");
+        threeArg.close();
+    }
+
+    @Test
+    void resolveBeatViewHelperFallsBackOnNullEntry() {
+        MobHeadbangBeatAnalysis.BeatView fallback = MobHeadbangService.resolveBeatView(null, 500L, 0.62);
+        assertFalse(fallback.vizPresent());
+        assertEquals(120.0f, fallback.bpm(), 0.0f);
+        assertTrue(fallback.onBeat(), "500 % 500 < 110");
+
+        VizFile viz = testViz();
+        MobHeadbangService.VizEntry entry = new MobHeadbangService.VizEntry(
+                viz, MobHeadbangBeatAnalysis.prepareBeatTimes(viz));
+        MobHeadbangBeatAnalysis.BeatView resolved = MobHeadbangService.resolveBeatView(entry, 1000L, 0.62);
+        assertTrue(resolved.vizPresent());
+        assertEquals(128.0f, resolved.bpm(), 0.0f);
+        assertTrue(resolved.onBeat());
+    }
+}
