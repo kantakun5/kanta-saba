@@ -1,0 +1,23 @@
+{
+    "schema":  "b233b-layer2-run-init-manifest/v1",
+    "profile":  "P2-MAINT",
+    "caseId":  "P2M-02-B1B",
+    "runId":  "run-20261219-p2m-02-final",
+    "runExecutionId":  "runexec-run-20261219-p2m-02-final",
+    "sealedRestoreSetId":  "sealed-8ef40dd34703eb74d42a2910f7834f03",
+    "configProfileId":  "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+    "initMode":  "EXISTING_HISTORY",
+    "workDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261219-p2m-02-final\\P2M-02-B1B",
+    "sourceBaselineImageDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261216-b1-01\\BASELINE-EXISTING-ANCHOR",
+    "sourceManifestSha256":  "119b53bf6ef9eb5e46683dfeb31db9ccd0f736816b3c318a210e03a25b7edc00",
+    "p1ProofSha256":  "46b086fae3b7ca4fa45eefcbde73bd1c6e383f775cf0403f66896d7390b8d0b2",
+    "evidenceClass":  "QUIESCENT_MAINTENANCE_SEPARATE_APPROVAL",
+    "injectedFault":  null,
+    "paperStartedExpected":  false,
+    "ports":  {
+                  "paperGame":  null,
+                  "worker":  null,
+                  "gateway":  null
+              },
+    "note":  "B1b quiescent close inheriting approved previous boundary id"
+}

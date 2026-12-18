@@ -1,0 +1,21 @@
+{
+    "primaryHaltCode":  "GATE_OUTER_MANIFEST_TAMPER",
+    "observedReasons":  [
+                            "live plugins/FuguCore/config.yml size mismatch: live=4677 sealed=4678",
+                            "live plugins/FuguCore/config.yml sha256 mismatch vs sealed manifest",
+                            "live plugins/FuguCore/config.yml unified-resource-pack.enabled must be false"
+                        ],
+    "unobservableChecks":  [
+                               "O2",
+                               "O3",
+                               "O4",
+                               "O5",
+                               "O6a",
+                               "O6b",
+                               "O6c"
+                           ],
+    "priorPassedGates":  [
+
+                         ],
+    "paperLaunched":  false
+}

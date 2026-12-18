@@ -1,0 +1,88 @@
+{
+    "schema":  "b233b-baseline-runtime-observations/v1",
+    "profile":  "SEEDED-RESIDUAL-BOUNDARY-SNAPSHOT",
+    "runId":  "run-20261216-b3-01",
+    "runExecutionId":  "runexec-run-20261216-b3-01",
+    "configProfileId":  "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+    "sealedRestoreSetId":  "sealed-8ef40dd34703eb74d42a2910f7834f03",
+    "sourceSealedManifestPath":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261216-b1-01\\BASELINE-EXISTING-ANCHOR\\seeded-baseline-b1-manifest.json",
+    "sourceSealedImageDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261216-b1-01\\BASELINE-EXISTING-ANCHOR\\seeded-baseline-b1",
+    "workDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261216-b3-01\\SEEDED-RESIDUAL-BOUNDARY-SNAPSHOT",
+    "serverDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261216-b3-01\\SEEDED-RESIDUAL-BOUNDARY-SNAPSHOT",
+    "workerWorkDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261216-b3-01\\aux\\worker-work",
+    "paperLaunched":  false,
+    "paperPid":  null,
+    "workerPid":  null,
+    "gatewayPid":  null,
+    "mockAiPid":  null,
+    "ports":  {
+                  "paperGame":  36686,
+                  "worker":  36687,
+                  "gateway":  36688,
+                  "mockAi":  36689,
+                  "harnessBridge":  36690
+              },
+    "paperListeningPorts":  [
+
+                            ],
+    "workerListeningPorts":  [
+
+                             ],
+    "gatewayListeningPorts":  [
+
+                              ],
+    "mockAiListeningPorts":  [
+
+                             ],
+    "nonLoopbackListeners":  [
+
+                             ],
+    "forbiddenPortListeners":  [
+
+                               ],
+    "unexpectedListeners":  [
+
+                            ],
+    "resourcePackListening":  false,
+    "unifiedResourcePackConfigEnabled":  false,
+    "externalEgressConnections":  0,
+    "externalEgressDetails":  [
+
+                              ],
+    "authlibLoopbackPinned":  true,
+    "authlibHostsPinned":  "http://127.0.0.1:1",
+    "sharedGateway8787Accesses":  0,
+    "realAi28895Accesses":  0,
+    "ownedProcessLogs":  [
+
+                         ],
+    "coreConfigPath":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261216-b3-01\\SEEDED-RESIDUAL-BOUNDARY-SNAPSHOT\\plugins\\FuguCore\\config.yml",
+    "probeReportPath":  null,
+    "wireProbeReportPath":  null,
+    "wireProbeLogPath":  null,
+    "seedReportPath":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261216-b3-01\\SEEDED-RESIDUAL-BOUNDARY-SNAPSHOT\\b3-residual-seed-observations.json",
+    "seedReportLogPath":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261216-b3-01\\SEEDED-RESIDUAL-BOUNDARY-SNAPSHOT\\b3-residual-seeder.log",
+    "worldUuid":  "91c92e7c-3902-49ef-b410-4cf6877e8879",
+    "worldKey":  "minecraft:overworld",
+    "seededDraftId":  null,
+    "fuguBlocksConfigPath":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261216-b3-01\\SEEDED-RESIDUAL-BOUNDARY-SNAPSHOT\\plugins\\FuguBlocks\\config.yml",
+    "fuguBlocksConfigSha256":  "7ecfc00db86db7a8fdf2356c787957d996943e39765c0a41f89122e84bd6fcd6",
+    "serverPropertiesSha256":  "40cd322968238a9a08facd44f805a4d114fdbf7ffe4996d4f355627ac086fbf2",
+    "blocksInspectionCopyPath":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261216-b3-01\\SEEDED-RESIDUAL-BOUNDARY-SNAPSHOT\\inspection\\blocks-inspection-copy.db",
+    "blocksInspectionCopySha256":  "cc2e27fb337ddb09c026b13f85c17fb0cee98793b274f8ec2fc4eb6e10cd5ae9",
+    "paperStartedAtUtc":  null,
+    "paperEndedAtUtc":  null,
+    "workerStartedAtUtc":  null,
+    "workerEndedAtUtc":  null,
+    "gatewayStartedAtUtc":  null,
+    "gatewayEndedAtUtc":  null,
+    "mockAiStartedAtUtc":  null,
+    "mockAiEndedAtUtc":  null,
+    "processes":  [
+
+                  ],
+    "allOwnedProcessesStopped":  true,
+    "portsFreed":  true,
+    "paperCleanStop":  null,
+    "stoppedAtUtc":  "2026-12-16T06:07:09.624Z"
+}

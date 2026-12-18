@@ -1,0 +1,43 @@
+{
+    "schema":  "b233b-layer2-run-init-manifest/v1",
+    "profile":  "P2",
+    "caseId":  "P2-06-PHYSICAL",
+    "runId":  "run-20261218-p2-06-final",
+    "runExecutionId":  "runexec-run-20261218-p2-06-final",
+    "sealedRestoreSetId":  "sealed-8ef40dd34703eb74d42a2910f7834f03",
+    "sourceProfile":  "BASELINE-EXISTING-ANCHOR",
+    "configProfileId":  "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+    "initMode":  "EXISTING_HISTORY",
+    "workDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-p2-06-final\\P2-06-PHYSICAL",
+    "ports":  {
+                  "paperGame":  36829,
+                  "worker":  36830,
+                  "gateway":  36831,
+                  "mockAi":  36832,
+                  "harnessBridge":  36833
+              },
+    "effectiveConfig":  {
+                            "schema":  "b233b-p2-effective-config/v1",
+                            "caseId":  "P2-06-PHYSICAL",
+                            "runId":  "run-20261218-p2-06-final",
+                            "runExecutionId":  "runexec-run-20261218-p2-06-final",
+                            "advertiseChunkSplit":  false,
+                            "maxPlayers":  1,
+                            "whitelist":  [
+                                              "fugubot1"
+                                          ],
+                            "whitelistEntries":  [
+                                                     {
+                                                         "name":  "fugubot1",
+                                                         "uuid":  "cb6b4337-d129-3943-88eb-75710f561fa2"
+                                                     }
+                                                 ],
+                            "fuguBlocksConfigSha256":  "ffd2d096fdbafa76770d376eb313ae055bbb5ee512d991f5a1430f486c4e9bdf",
+                            "serverPropertiesSha256":  "7e8d13f946757ed452b88750bad52ead7ec73951b503ddac54d086738f6a553d",
+                            "note":  "template defaults (advertise-chunk-split=false, max-players=1, fugubot1 only)"
+                        },
+    "effectiveConfigPath":  "effective-config.json",
+    "evidenceClass":  "LIVE_HELLO_RUNTIME_FAULT_INJECTION",
+    "injectedFault":  null,
+    "note":  "physical PLACE commit/abort contracts, logical delete and pulse lifecycle"
+}

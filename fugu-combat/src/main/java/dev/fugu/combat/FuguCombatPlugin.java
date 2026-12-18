@@ -1,10 +1,16 @@
 package dev.fugu.combat;
 
+import dev.fugu.api.combat.BossPrepService;
+import dev.fugu.api.combat.CombatOnboardingQuerySpi;
 import dev.fugu.api.combat.LifeRuneXpSpi;
 import dev.fugu.api.trader.TraderEquipmentProvider;
 import dev.fugu.api.trader.TrainingDummyLedgerService;
 import dev.fugu.combat.core.CombatMode;
 import dev.fugu.combat.core.CombatPlayer;
+import dev.fugu.combat.onboarding.CombatOnboardingQueryProvider;
+import dev.fugu.combat.prep.BossPrepListener;
+import dev.fugu.combat.prep.BossPrepServiceImpl;
+import dev.fugu.combat.prep.HuntBossPrepBridgeListener;
 import dev.fugu.combat.tab.CombatTabServiceRegistrar;
 import dev.fugu.combat.tab.CombatTabSource;
 import java.util.List;
@@ -31,6 +37,7 @@ public final class FuguCombatPlugin extends JavaPlugin {
     private TrainingDummyService dummyService;
     private TrainingDummyPlacementStore placementStore;
     private CombatEquipmentProvider equipmentProvider;
+    private CombatOnboardingQueryProvider onboardingQueryProvider;
     private CombatHud hud;
     private CrazyEliteService crazy;
     private CombatParticipationService participation;
@@ -45,6 +52,8 @@ public final class FuguCombatPlugin extends JavaPlugin {
     private RuneTreeBridge runeTreeBridge;
     private LifeRuneListener lifeRuneListener;
     private CombatTargetTracker targetTracker;
+    private BossPrepServiceImpl bossPrepService;
+    private BossPrepListener bossPrepListener;
     private CombatTabSource tabSource;
 
     @Override
@@ -85,6 +94,9 @@ public final class FuguCombatPlugin extends JavaPlugin {
         damage.setElementalReactions(elementalReactions);
         damage.setMotionBroadcaster(motionBroadcaster);
         damage.setTargetTracker(targetTracker);
+        bossPrepService = new BossPrepServiceImpl();
+        bossPrepListener = new BossPrepListener(bossPrepService, skills);
+        damage.setBossPrepService(bossPrepService);
         modeService.setMotionBroadcaster(motionBroadcaster);
 
         dummyService = new TrainingDummyService(this);
@@ -97,6 +109,13 @@ public final class FuguCombatPlugin extends JavaPlugin {
                 .register(TraderEquipmentProvider.class, equipmentProvider, this, ServicePriority.Normal);
         Bukkit.getServicesManager()
                 .register(TrainingDummyLedgerService.class, placementStore, this, ServicePriority.Normal);
+        onboardingQueryProvider = new CombatOnboardingQueryProvider(store, modeService);
+        Bukkit.getServicesManager()
+                .register(
+                        CombatOnboardingQuerySpi.class,
+                        onboardingQueryProvider,
+                        this,
+                        ServicePriority.Normal);
         skills.setDummyService(dummyService);
         hud = new CombatHud(this, store, souls, cooldowns);
         crazy = new CrazyEliteService(this, config);
@@ -261,6 +280,9 @@ public final class FuguCombatPlugin extends JavaPlugin {
         if (rpgConnected) {
             try {
                 getServer().getPluginManager().registerEvents(new HuntBossBridgeListener(participation), this);
+                getServer()
+                        .getPluginManager()
+                        .registerEvents(new HuntBossPrepBridgeListener(bossPrepService), this);
             } catch (LinkageError | RuntimeException ignored) {
                 // FuguRpg hunt event absent or incompatible; remain gracefully isolated.
             }
@@ -273,6 +295,7 @@ public final class FuguCombatPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(runeTreeBridge, this);
         getServer().getPluginManager().registerEvents(lifeRuneListener, this);
         getServer().getPluginManager().registerEvents(studioService, this);
+        getServer().getPluginManager().registerEvents(bossPrepListener, this);
 
         RaidCombatRewardService raidRewardService =
                 new RaidCombatRewardServiceImpl(config, store, treeService, mailbox, itemFactory);
@@ -280,6 +303,12 @@ public final class FuguCombatPlugin extends JavaPlugin {
                 .register(
                         RaidCombatRewardService.class,
                         raidRewardService,
+                        this,
+                        ServicePriority.Normal);
+        Bukkit.getServicesManager()
+                .register(
+                        BossPrepService.class,
+                        bossPrepService,
                         this,
                         ServicePriority.Normal);
 
@@ -312,6 +341,9 @@ public final class FuguCombatPlugin extends JavaPlugin {
         motionBroadcaster.start();
         getServer().getScheduler().runTaskTimer(this, store::flush, 400L, 400L);
         getServer().getScheduler().runTaskTimer(this, elementalReactions::cleanup, 1200L, 1200L);
+        getServer()
+                .getScheduler()
+                .runTaskTimer(this, bossPrepService::pruneStaleBossContributors, 6000L, 6000L);
         getLogger()
                 .info(
                         "FuguCombat enabled (Combat Reborn P4, souls="
@@ -327,6 +359,10 @@ public final class FuguCombatPlugin extends JavaPlugin {
     public void onDisable() {
         if (!enabled) {
             return;
+        }
+        if (onboardingQueryProvider != null) {
+            onboardingQueryProvider.invalidate();
+            onboardingQueryProvider = null;
         }
         Bukkit.getServicesManager().unregisterAll(this);
         if (passives != null) {
@@ -377,6 +413,9 @@ public final class FuguCombatPlugin extends JavaPlugin {
         }
         if (elementalReactions != null) {
             elementalReactions.clear();
+        }
+        if (bossPrepService != null) {
+            bossPrepService.clearAll();
         }
         if (hud != null) {
             hud.stop();

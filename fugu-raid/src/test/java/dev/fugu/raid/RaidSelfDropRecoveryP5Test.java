@@ -614,16 +614,28 @@ final class RaidSelfDropRecoveryP5Test {
             assertNull(
                     fixture.runService().pendingRecovery(ownerId),
                     "failed disk persistence must roll back in-memory pending recovery");
-            assertTrue(raidLootRemoved.get(), "owned raid_loot must still be purged");
-            assertEquals(RaidRunState.IDLE, fixture.runService().state());
-
-            // Remove the already-purged raid_loot from the mock world list, leaving only the surviving self-drop.
-            fixture.raidEntities().remove(raidLootItem);
-            // Even an explicit purgeOwnedEntities(world, true) MUST NOT delete the surviving self-drop!
-            assertEquals(0, fixture.mobService().purgeOwnedEntities(fixture.raidWorld(), true));
+            // B-230 patrol R2 P1-1: with preservation failing, the timeout settlement stays
+            // incomplete (FINISHING) instead of purging/finalizing as if settled.
             assertFalse(
+                    raidLootRemoved.get(),
+                    "purge is deferred while the settlement is unsettled (fail-closed)");
+            assertEquals(RaidRunState.FINISHING, fixture.runService().state());
+
+            // Heal the disk failure and retry: the same settlement now completes, recovers
+            // the ground self-drop into the recovery store, and only then purges/finalizes.
+            fixture.fileOps().failWrite = false;
+            assertTrue(fixture.runService().retryUnsettledTimeoutSettlements());
+            assertEquals(RaidRunState.IDLE, fixture.runService().state());
+            assertTrue(raidLootRemoved.get(), "owned raid_loot purged once settlement completes");
+            assertTrue(
                     selfDrop.removed().get(),
-                    "purgeOwnedEntities(world, true) must NEVER delete an unrecovered self-drop (P0-05)");
+                    "healed retry recovers the ground self-drop into pending recovery");
+            assertNotNull(fixture.runService().pendingRecovery(ownerId));
+
+            // Remove the already-purged raid_loot from the mock world list, leaving only the self-drop.
+            fixture.raidEntities().remove(raidLootItem);
+            // Even an explicit purgeOwnedEntities(world, true) MUST NOT delete the surviving self-drop (already recovered)!
+            assertEquals(0, fixture.mobService().purgeOwnedEntities(fixture.raidWorld(), true));
         } finally {
             fixture.close();
         }

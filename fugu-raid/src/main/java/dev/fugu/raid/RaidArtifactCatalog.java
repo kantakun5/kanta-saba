@@ -10,8 +10,11 @@ import java.util.SplittableRandom;
 import org.bukkit.Material;
 
 /**
- * Pure-Java catalog of 20 appraised Raid Artifacts across 4 tiers and deterministic run loot
+ * Pure-Java catalog of 25 appraised Raid Artifacts across 5 tiers and deterministic run loot
  * allocation targeting Wave 4A high-stakes extraction value ranges.
+ *
+ * <p>Artifact values are stored in minor units at the canonical rate {@link #MINOR_PER_COIN}
+ * (100 minor per coin, scale 2); new raid transactions must use that canonical unit (B-230).
  */
 public final class RaidArtifactCatalog {
     public static final long MINOR_PER_COIN = 100L;

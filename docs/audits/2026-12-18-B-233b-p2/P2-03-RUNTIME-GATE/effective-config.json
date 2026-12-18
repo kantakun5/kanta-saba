@@ -1,0 +1,20 @@
+{
+    "schema":  "b233b-p2-effective-config/v1",
+    "caseId":  "P2-03-RUNTIME-GATE",
+    "runId":  "run-20261218-p2-03-final",
+    "runExecutionId":  "runexec-run-20261218-p2-03-final",
+    "advertiseChunkSplit":  false,
+    "maxPlayers":  1,
+    "whitelist":  [
+                      "fugubot1"
+                  ],
+    "whitelistEntries":  [
+                             {
+                                 "name":  "fugubot1",
+                                 "uuid":  "cb6b4337-d129-3943-88eb-75710f561fa2"
+                             }
+                         ],
+    "fuguBlocksConfigSha256":  "234ea0d72f6d11f36a57a9d66b9d7754931a443cf7107a6b3397a9fe02506876",
+    "serverPropertiesSha256":  "042f08837a7b03d985126f6ae48a8bffd76c99150bb6f0c2ee68be95489886ac",
+    "note":  "template defaults (advertise-chunk-split=false, max-players=1, fugubot1 only)"
+}

@@ -287,11 +287,22 @@ final class RaidP5SynthesizerAndCapTest {
         assertEquals(2L, eliteCount12, "both elites must be reserved");
         assertCanonicalOrder(capped12);
 
-        // Verify the 10 non-elite slots are the exact earliest 10 in (cellZ, cellX, slotIndex) order.
+        // B-230 fair allocation: the 10 remaining slots come from the seeded round-robin,
+        // so no normal cell can contribute a second spec while other cells have none yet,
+        // and at least 10 distinct cells are represented (no south-east starvation).
         List<RaidMobSpec> normals12 =
                 capped12.stream().filter(m -> !m.archetype().elite()).toList();
         assertEquals(10, normals12.size());
-        assertEquals(plannedFloor2.subList(0, 10), normals12);
+        Map<String, Integer> perCell12 = new HashMap<>();
+        for (RaidMobSpec mob : capped12) {
+            perCell12.merge(mob.cellX() + "," + mob.cellZ(), 1, Integer::sum);
+        }
+        assertTrue(
+                perCell12.size() >= 10,
+                "cap=12 must spread over at least 10 cells, got " + perCell12);
+        for (Map.Entry<String, Integer> e : perCell12.entrySet()) {
+            assertTrue(e.getValue() <= 2, "round-robin first cycle must not pile into " + e);
+        }
 
         // Determinism under arbitrary input permutations (simulating parallel worker completion).
         List<RaidMobSpec> reversed = new ArrayList<>(plannedFloor2);
@@ -331,9 +342,16 @@ final class RaidP5SynthesizerAndCapTest {
         assertEquals(capped32, capped99);
         assertTrue(containsMob(capped99, 2, 1, 3, 0, RaidMobArchetype.ELITE_VAULT_KNIGHT));
         assertTrue(containsMob(capped99, 2, 2, 3, 0, RaidMobArchetype.ELITE_FORGE_CHAMPION));
+        // B-230: with budget 32 over 14 mob cells the round-robin covers every mob cell
+        // (first cycle) before dealing seconds/thirds, instead of the canonical first 30.
         assertEquals(
-                plannedFloor2.subList(0, 30),
-                capped99.stream().filter(m -> !m.archetype().elite()).toList());
+                30,
+                capped99.stream().filter(m -> !m.archetype().elite()).count());
+        Set<String> cells99 = new HashSet<>();
+        for (RaidMobSpec mob : capped99) {
+            cells99.add(mob.cellX() + "," + mob.cellZ());
+        }
+        assertEquals(14, cells99.size(), "cap=32 round-robin must reach every mob cell: " + cells99);
         assertCanonicalOrder(capped99);
     }
 
@@ -440,8 +458,9 @@ final class RaidP5SynthesizerAndCapTest {
                         roomSizes,
                         List.of());
 
-        // Case A: cap = 12 -> all 4 elites (including 3rd and 4th!) are included because they fit
-        // within the first 12 canonical specs.
+        // Case A: cap = 12 -> all 4 elites (including 3rd and 4th!) are included because the
+        // B-230 round-robin first cycle serves every mob cell (8 cells) before seconds, so
+        // each elite room's slot-0 elite is picked in cycle one.
         List<RaidMobSpec> capped12 = RaidModuleSynthesizer.applyPerFloorMobCap(layout, plannedFloor2, 12);
         assertEquals(12, capped12.size(), "must fill all the way to cap=12 without skipping 3rd/4th elite");
         assertEquals(4L, capped12.stream().filter(m -> m.archetype().elite()).count());
@@ -468,6 +487,258 @@ final class RaidP5SynthesizerAndCapTest {
         List<RaidMobSpec> shuffled = new ArrayList<>(plannedFloor2);
         Collections.shuffle(shuffled, new Random(2026113099L));
         assertEquals(capped12, RaidModuleSynthesizer.applyPerFloorMobCap(layout, shuffled, 12));
+    }
+
+    @Test
+    void fairMobCapIsSeedDeterministicCoversAllCellsWhenBudgetAllowsAndHasNoFixedRegionBias() {
+        // B-230: 12 cells on one floor, 3 planned mobs each.
+        RaidLayout layout = RaidLayoutGenerator.generate(3, 4, 3, 8, 25, 256, 999L);
+        List<RaidMobSpec> planned = new ArrayList<>();
+        for (int z = 0; z < 4; z++) {
+            for (int x = 0; x < 3; x++) {
+                for (int slot = 0; slot < 3; slot++) {
+                    planned.add(
+                            new RaidMobSpec(
+                                    256 + x * 25 + 4 + slot,
+                                    FLOOR_Y + 1,
+                                    z * 25 + 4,
+                                    1,
+                                    x,
+                                    z,
+                                    slot,
+                                    RaidMobArchetype.FACILITY_GUARD_ZOMBIE));
+                }
+            }
+        }
+        assertEquals(36, planned.size());
+
+        // Same seed -> identical result, independent of input order; cap respected.
+        List<RaidMobSpec> first =
+                RaidModuleSynthesizer.applyPerFloorMobCap(layout, planned, 12, 12345L);
+        assertEquals(12, first.size(), "floor cap 12 must be respected exactly when candidates remain");
+        assertEquals(
+                first,
+                RaidModuleSynthesizer.applyPerFloorMobCap(layout, planned, 12, 12345L),
+                "same distribution seed must be deterministic");
+        List<RaidMobSpec> reversed = new ArrayList<>(planned);
+        Collections.reverse(reversed);
+        assertEquals(
+                first,
+                RaidModuleSynthesizer.applyPerFloorMobCap(layout, reversed, 12, 12345L),
+                "worker/input order must not change the fair allocation");
+        assertCanonicalOrder(first);
+
+        // Budget covers every candidate cell (12 cells, cap 12): exactly one per cell.
+        Map<String, Integer> perCell = new HashMap<>();
+        for (RaidMobSpec mob : first) {
+            perCell.merge(mob.cellX() + "," + mob.cellZ(), 1, Integer::sum);
+        }
+        assertEquals(12, perCell.size(), "every candidate cell must be served when budget allows");
+        assertTrue(perCell.values().stream().allMatch(v -> v == 1), "one per cell in cycle one: " + perCell);
+
+        // Scarce budget (cap 4 of 12 cells): over representative seeds every cell is served
+        // sometimes and no fixed region (north-west or south-east) is always/never picked.
+        Set<String> everSelected = new HashSet<>();
+        boolean southEastEverSelected = false;
+        boolean southEastEverSkipped = false;
+        boolean northWestEverSelected = false;
+        boolean northWestEverSkipped = false;
+        for (long seed = 1; seed <= 40; seed++) {
+            List<RaidMobSpec> capped =
+                    RaidModuleSynthesizer.applyPerFloorMobCap(layout, planned, 4, seed);
+            assertEquals(4, capped.size(), "seed=" + seed);
+            assertCanonicalOrder(capped);
+            Set<String> cells = new HashSet<>();
+            for (RaidMobSpec mob : capped) {
+                String key = mob.cellX() + "," + mob.cellZ();
+                cells.add(key);
+                everSelected.add(key);
+                assertEquals(0, mob.slotIndex(), "cycle-one picks are slot 0: seed=" + seed);
+            }
+            assertEquals(4, cells.size(), "scarce budget must spread one per cell: seed=" + seed);
+            if (cells.contains("2,3")) {
+                southEastEverSelected = true;
+            } else {
+                southEastEverSkipped = true;
+            }
+            if (cells.contains("0,0")) {
+                northWestEverSelected = true;
+            } else {
+                northWestEverSkipped = true;
+            }
+        }
+        assertEquals(12, everSelected.size(), "every cell must be selected for some seed: " + everSelected);
+        assertTrue(southEastEverSelected && southEastEverSkipped, "south-east cell must vary by seed");
+        assertTrue(northWestEverSelected && northWestEverSkipped, "north-west cell must vary by seed");
+    }
+
+    @Test
+    void fairMobCapWithCapEqualToCellCountCoversEliteReservedCellsAndEveryPlainCell() {
+        // B-230 patrol P2 regression: Stage-1 elite reserves cover their cells, so the
+        // Stage-2 first cycle must defer those cells. With cap == mob-cell count every
+        // candidate cell (elite rooms included) receives exactly its slot-0 spec; an
+        // elite escort in cycle one would starve a plain cell instead.
+        int width = 4;
+        int depth = 4;
+        int floors = 3;
+        List<RaidCell> cells = new ArrayList<>();
+        Map<RaidCell, Set<RaidDirection>> connections = new LinkedHashMap<>();
+        Map<RaidCell, RaidModuleType> types = new LinkedHashMap<>();
+        Map<RaidCell, RaidRoomSize> roomSizes = new LinkedHashMap<>();
+        List<RaidMobSpec> planned = new ArrayList<>();
+
+        RaidRoomTemplate normalRoom = RaidRoomCatalog.requireById("VAULT_FORGE_JUNCTION_CRUCIBLE");
+        RaidRoomTemplate royalGuard = RaidRoomCatalog.requireById("VAULT_FORGE_LOOT_ROYAL_GUARD");
+        RaidRoomTemplate deepcoreGuard =
+                RaidRoomCatalog.requireById("VAULT_FORGE_LOOT_DEEPCORE_GUARD");
+
+        for (int floor = 0; floor < floors; floor++) {
+            RaidFloorTheme theme = RaidFloorTheme.forFloor(floor, floors);
+            for (int z = 0; z < depth; z++) {
+                for (int x = 0; x < width; x++) {
+                    String templateId;
+                    RaidModuleType moduleType;
+                    if (floor == 0 && x == 0 && z == 0) {
+                        templateId = "FACILITY_ENTRANCE_DOCK";
+                        moduleType = RaidModuleType.ENTRANCE;
+                    } else if (floor == 2 && x == 3 && z == 3) {
+                        templateId = "VAULT_FORGE_EXIT";
+                        moduleType = RaidModuleType.EXIT;
+                    } else if (floor == 2 && x == 0 && z == 3) {
+                        templateId = "VAULT_FORGE_ELEVATOR_AIRLOCK";
+                        moduleType = RaidModuleType.ELEVATOR;
+                    } else if (floor == 2 && x == 1 && z == 3) {
+                        templateId = royalGuard.id();
+                        moduleType = RaidModuleType.LOOT;
+                    } else if (floor == 2 && x == 2 && z == 3) {
+                        templateId = deepcoreGuard.id();
+                        moduleType = RaidModuleType.LOOT;
+                    } else if (floor == 2) {
+                        templateId = normalRoom.id();
+                        moduleType = RaidModuleType.JUNCTION;
+                    } else {
+                        templateId =
+                                RaidRoomCatalog.templatesFor(theme, RaidModuleType.CORRIDOR)
+                                        .get(0)
+                                        .id();
+                        moduleType = RaidModuleType.CORRIDOR;
+                    }
+                    RaidCell cell = new RaidCell(floor, x, z, theme, templateId);
+                    cells.add(cell);
+                    connections.put(cell, Set.of());
+                    types.put(cell, moduleType);
+                    roomSizes.put(cell, new RaidRoomSize(16, 16));
+
+                    if (floor == 2) {
+                        RaidRoomTemplate template = RaidRoomCatalog.requireById(templateId);
+                        List<RaidMobArchetype> archetypes = template.mobArchetypes();
+                        for (int slot = 0; slot < archetypes.size(); slot++) {
+                            planned.add(
+                                    new RaidMobSpec(
+                                            512 + x * 16 + 4 + slot,
+                                            FLOOR_Y + 1,
+                                            z * 16 + 4,
+                                            2,
+                                            x,
+                                            z,
+                                            slot,
+                                            archetypes.get(slot)));
+                        }
+                    }
+                }
+            }
+        }
+        // 12 plain junction cells x3 + 2 elite rooms x3 = 42 specs over 14 mob cells.
+        assertEquals(42, planned.size(), "fixture: 14 mob cells x 3 specs");
+        Set<String> mobCells = new HashSet<>();
+        for (RaidMobSpec mob : planned) {
+            mobCells.add(mob.cellX() + "," + mob.cellZ());
+        }
+        assertEquals(14, mobCells.size());
+
+        RaidLayout layout =
+                new RaidLayout(
+                        width, depth, floors, 16, 16, 256, 31337L,
+                        cells.get(0), cells.get(cells.size() - 1), cells, connections, types,
+                        roomSizes, List.of());
+
+        // cap == mob-cell count: every cell covered exactly once (slot 0), elites reserved,
+        // no escort displaces a plain cell. Holds for the layout seed and other seeds.
+        for (long distributionSeed : new long[] {31337L, 1L, 2L, 3L, 42L, 99L, 12345L}) {
+            List<RaidMobSpec> capped =
+                    RaidModuleSynthesizer.applyPerFloorMobCap(
+                            layout, planned, 14, distributionSeed);
+            String label = "distributionSeed=" + distributionSeed;
+            assertEquals(14, capped.size(), label);
+            assertTrue(
+                    containsMob(capped, 2, 1, 3, 0, RaidMobArchetype.ELITE_VAULT_KNIGHT), label);
+            assertTrue(
+                    containsMob(capped, 2, 2, 3, 0, RaidMobArchetype.ELITE_FORGE_CHAMPION), label);
+            assertEquals(
+                    2L,
+                    capped.stream().filter(m -> m.archetype().elite()).count(),
+                    label + ": only the two reserved elites");
+            Set<String> covered = new HashSet<>();
+            for (RaidMobSpec mob : capped) {
+                assertEquals(0, mob.slotIndex(), label + ": cycle-one/reserve picks are slot 0");
+                covered.add(mob.cellX() + "," + mob.cellZ());
+            }
+            assertEquals(mobCells, covered, label + ": every mob cell must be covered at cap=cellCount");
+            assertCanonicalOrder(capped);
+        }
+
+        // Layout-seed path (3-arg) and input-order invariance at the same cap.
+        List<RaidMobSpec> capped =
+                RaidModuleSynthesizer.applyPerFloorMobCap(layout, planned, 14);
+        assertEquals(14, capped.size());
+        List<RaidMobSpec> reversed = new ArrayList<>(planned);
+        Collections.reverse(reversed);
+        assertEquals(capped, RaidModuleSynthesizer.applyPerFloorMobCap(layout, reversed, 14));
+    }
+
+    @Test
+    void tierAwareSynthesisExcludesEliteVaultForT1T2AndKeepsT3T4Mobs() {
+        // B-230 end-to-end (synthesizer): T1/T2 plans contain no T4 elite template mobs,
+        // T3/T4 plans still may (legacy tier-unspecified synthesis is unchanged).
+        for (RaidTier tier : new RaidTier[] {RaidTier.TIER_1, RaidTier.TIER_2}) {
+            for (long seed = 0; seed < 16; seed++) {
+                RaidBuildPlan plan =
+                        RaidModuleSynthesizer.synthesize(
+                                3, 4, tier.floors(), 8, 25, 256, FLOOR_Y, INTERIOR_HEIGHT, seed,
+                                null, -64, 319, true, 12, 1, tier);
+                for (String templateId : plan.uniqueTemplateIds()) {
+                    assertTrue(
+                            RaidRoomCatalog.isEligibleForTier(
+                                    RaidRoomCatalog.requireById(templateId), tier),
+                            tier + " seed=" + seed + " ineligible template " + templateId);
+                }
+                for (RaidMobSpec mob : plan.mobSpawns()) {
+                    assertFalse(
+                            mob.archetype().elite(),
+                            tier + " seed=" + seed + " elite mob leaked: " + mob);
+                    assertEquals(
+                            RaidCoordinates.playerFeetY(FLOOR_Y),
+                            mob.y(),
+                            1e-9,
+                            "planned mob feet Y must match floor contract");
+                }
+            }
+        }
+        // T4 legacy pool still reachable through synthesis (mob + template level).
+        boolean sawEliteMob = false;
+        for (long seed = 0; seed < 32 && !sawEliteMob; seed++) {
+            RaidBuildPlan plan =
+                    RaidModuleSynthesizer.synthesize(
+                            3, 4, 4, 8, 25, 256, FLOOR_Y, INTERIOR_HEIGHT, seed, null, -64, 319,
+                            true, 32, 1, RaidTier.TIER_4);
+            for (RaidMobSpec mob : plan.mobSpawns()) {
+                if (mob.archetype().elite()) {
+                    sawEliteMob = true;
+                    break;
+                }
+            }
+        }
+        assertTrue(sawEliteMob, "T4 synthesis must still be able to draw elite vault rooms");
     }
 
     @Test

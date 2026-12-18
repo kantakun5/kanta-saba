@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.fugu.api.currency.CurrencyService;
+import dev.fugu.api.item.BossResidueCatalog;
 import dev.fugu.contracts.control.ControlContext;
 import dev.fugu.contracts.error.FuguErrorCode;
 import dev.fugu.contracts.ids.CurrencyId;
@@ -58,6 +59,7 @@ import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -297,6 +299,187 @@ class AuctionHouseTest {
         assertTrue(inspected.enchantSummary().contains("耐久力 Lv3"));
         assertEquals("[エピック] 攻撃+15% / 会心+8%", inspected.affixSummary());
         assertFalse(inspected.cursed());
+    }
+
+    @Test
+    void bossLifePdcNamespaceIsBlockedFromListing() {
+        assertEquals("fugu_bosslife", BossResidueCatalog.PDC_NAMESPACE);
+        String ns = BossResidueCatalog.PDC_NAMESPACE + ":";
+        assertNull(AuctionHouseItemInspector.blockedPdcReason(null));
+        assertNull(AuctionHouseItemInspector.blockedPdcReason(fakePdc(Map.of())));
+
+        Map<String, Object> bossCases = new LinkedHashMap<>();
+        bossCases.put(ns + BossResidueCatalog.PDC_RESIDUE_ID, "nikillum_blade_residue");
+        bossCases.put(ns + BossResidueCatalog.PDC_REFINED_ID, "nikillum_refined");
+        bossCases.put(ns + BossResidueCatalog.PDC_BOSS_ONLY, (byte) 1);
+        bossCases.put(ns + BossResidueCatalog.PDC_BOSS_ID, "nikillum");
+        bossCases.put(ns + BossResidueCatalog.PDC_TIER, 2);
+        // Namespace-unit rule: future processed items in the same namespace are covered.
+        bossCases.put("fugu_bosslife:future_processed_id", "boss_dish");
+        // Value type changes must NOT bypass protection.
+        bossCases.put("fugu_bosslife:residue_id", 42);
+        for (Map.Entry<String, Object> e : bossCases.entrySet()) {
+            PersistentDataContainerView pdc =
+                    fakePdc(Map.of(NamespacedKey.fromString(e.getKey()), e.getValue()));
+            assertEquals(
+                    "ボス残滓は出品できません",
+                    AuctionHouseItemInspector.blockedPdcReason(pdc),
+                    "expected boss-life block for " + e.getKey());
+            assertEquals(
+                    "ボス残滓は出品できません",
+                    AuctionHouseItemInspector.rejectListingParts(
+                            "PAPER", 1, false, false, false, Map.of(), pdc),
+                    "expected boss-life listing reject for " + e.getKey());
+        }
+    }
+
+    @Test
+    void bossLifeProtectionLeavesPlainAndOtherNamespaceItemsListable() {
+        assertNull(AuctionHouseItemInspector.blockedPdcReason(fakePdc(Map.of())));
+        assertNull(AuctionHouseItemInspector.blockedPdcReason(
+                fakePdc(Map.of(NamespacedKey.fromString("fugu:gacha_prize"), (byte) 1))));
+        assertNull(AuctionHouseItemInspector.blockedPdcReason(
+                fakePdc(Map.of(NamespacedKey.fromString("fugu_bosslife_other:residue_id"), "x"))));
+        assertNull(AuctionHouseItemInspector.blockedPdcReason(
+                fakePdc(Map.of(NamespacedKey.fromString("fugu:residue_id"), "x"))));
+        assertNull(AuctionHouseItemInspector.rejectListingParts(
+                "PAPER",
+                1,
+                false,
+                false,
+                false,
+                Map.of(),
+                fakePdc(Map.of(NamespacedKey.fromString("fugu_bosslife_other:residue_id"), "x"))));
+        assertNull(AuctionHouseItemInspector.rejectListingParts(
+                "PAPER",
+                1,
+                false,
+                false,
+                false,
+                Map.of(),
+                fakePdc(Map.of(NamespacedKey.fromString("fugu:residue_id"), "x"))));
+
+        PersistentDataContainerView nullKeysPdc =
+                (PersistentDataContainerView)
+                        Proxy.newProxyInstance(
+                                PersistentDataContainerView.class.getClassLoader(),
+                                new Class<?>[] {PersistentDataContainerView.class},
+                                (proxy, method, args) ->
+                                        switch (method.getName()) {
+                                            case "has" -> false;
+                                            case "get" -> null;
+                                            case "getKeys" -> null;
+                                            case "isEmpty" -> true;
+                                            default -> false;
+                                        });
+        assertNull(AuctionHouseItemInspector.blockedPdcReason(nullKeysPdc));
+
+        // Existing blocked reasons are unchanged.
+        assertEquals(
+                "レイド未脱出アイテムは出品できません",
+                AuctionHouseItemInspector.blockedPdcReason(
+                        fakePdc(Map.of(NamespacedKey.fromString("fugu_raid:raid_loot"), (byte) 1))));
+        assertEquals(
+                "スキル封印書は出品できません",
+                AuctionHouseItemInspector.blockedPdcReason(
+                        fakePdc(Map.of(
+                                NamespacedKey.fromString("fugu_raid:sealed_skill_tier"), 1))));
+        assertEquals(
+                "ガチャチケットは出品できません",
+                AuctionHouseItemInspector.blockedPdcReason(
+                        fakePdc(Map.of(
+                                NamespacedKey.fromString("fugu:gacha_ticket_rarity"), (byte) 1))));
+        assertEquals(
+                "トレーニングダミーは出品できません",
+                AuctionHouseItemInspector.blockedPdcReason(
+                        fakePdc(Map.of(
+                                NamespacedKey.fromString("fugucombat:training_dummy_item"), (byte) 1))));
+    }
+
+    @Test
+    void liveSellRejectsBossResidueAndBlockedPdcButAcceptsPlainItem() {
+        Logger logger = Logger.getLogger("AuctionLiveSellGuardTest");
+        FakeCurrency currency = new FakeCurrency();
+        AuctionEconomy economy =
+                new AuctionEconomy(
+                        logger, "fugu_coin", 50, TREASURY, () -> Optional.of(currency), () -> Optional.of(CTX));
+        AuctionPendingStore pending = new AuctionPendingStore(temp.toFile(), logger);
+        AuctionService live =
+                new AuctionService(
+                        null,
+                        economy,
+                        new AuctionStore(temp.toFile(), logger),
+                        pending,
+                        2,
+                        2,
+                        120_000L,
+                        120_000L,
+                        10_000L,
+                        15_000L,
+                        500L,
+                        1_000_000_000L,
+                        logger,
+                        () -> true,
+                        Runnable::run,
+                        Runnable::run);
+        live.setRecoveredForTest(true);
+        UUID seller = UUID.randomUUID();
+
+        // Boss residue must be rejected on the live sell() path and stay in hand.
+        List<String> bossMsgs = new ArrayList<>();
+        AtomicReference<ItemStack> bossHand =
+                new AtomicReference<>(
+                        fakeStackWithPdc(
+                                Material.PAPER,
+                                1,
+                                Map.of(
+                                        NamespacedKey.fromString("fugu_bosslife:residue_id"),
+                                        "nikillum_blade_residue")));
+        live.sell(fakePlayerWithHand(seller, "Seller", bossHand, bossMsgs), "100");
+        assertTrue(
+                bossMsgs.stream().anyMatch(m -> m.contains("ボス残滓は出品できません")), bossMsgs.toString());
+        assertNull(live.lotForTest());
+        assertNotNull(bossHand.get(), "rejected boss residue must stay in hand");
+
+        // Existing blocked PDC items are rejected by the same common guard on sell().
+        List<String> raidMsgs = new ArrayList<>();
+        AtomicReference<ItemStack> raidHand =
+                new AtomicReference<>(
+                        fakeStackWithPdc(
+                                Material.PAPER,
+                                1,
+                                Map.of(NamespacedKey.fromString("fugu_raid:raid_loot"), (byte) 1)));
+        live.sell(fakePlayerWithHand(seller, "Seller", raidHand, raidMsgs), "100");
+        assertTrue(
+                raidMsgs.stream().anyMatch(m -> m.contains("レイド未脱出アイテムは出品できません")),
+                raidMsgs.toString());
+        assertNull(live.lotForTest());
+        assertNotNull(raidHand.get(), "rejected raid loot must stay in hand");
+
+        List<String> sealedMsgs = new ArrayList<>();
+        AtomicReference<ItemStack> sealedHand =
+                new AtomicReference<>(
+                        fakeStackWithPdc(
+                                Material.PAPER,
+                                1,
+                                Map.of(NamespacedKey.fromString("fugu_raid:sealed_skill_tier"), 2)));
+        live.sell(fakePlayerWithHand(seller, "Seller", sealedHand, sealedMsgs), "100");
+        assertTrue(
+                sealedMsgs.stream().anyMatch(m -> m.contains("スキル封印書は出品できません")),
+                sealedMsgs.toString());
+        assertNull(live.lotForTest());
+        assertNotNull(sealedHand.get(), "rejected sealed skill scroll must stay in hand");
+
+        // Plain item without PDC is listed exactly as before.
+        List<String> plainMsgs = new ArrayList<>();
+        AtomicReference<ItemStack> plainHand =
+                new AtomicReference<>(fakeSerializableStack(Material.DIAMOND, 1));
+        live.sell(fakePlayerWithHand(seller, "Seller", plainHand, plainMsgs), "100");
+        assertNotNull(live.lotForTest(), "plain item must be listed on the live path: " + plainMsgs);
+        assertEquals(AuctionLot.Phase.ANNOUNCE, live.lotForTest().phase);
+        assertEquals(seller, live.lotForTest().sellerId);
+        assertEquals(10_000L, live.lotForTest().minMinor);
+        assertNull(plainHand.get(), "listed plain item must leave the hand");
     }
 
     @Test
@@ -1640,6 +1823,97 @@ class AuctionHouseTest {
                 return fakeSerializableStack(type, qty);
             }
         };
+    }
+
+    private static ItemStack fakeStackWithPdc(
+            Material type, int amount, Map<NamespacedKey, Object> pdcStore) {
+        PersistentDataContainer pdc = fakePdcContainer(pdcStore);
+        ItemMeta meta =
+                (ItemMeta)
+                        Proxy.newProxyInstance(
+                                ItemMeta.class.getClassLoader(),
+                                new Class<?>[] {ItemMeta.class},
+                                (proxy, method, args) ->
+                                        switch (method.getName()) {
+                                            case "getPersistentDataContainer" -> pdc;
+                                            case "getEnchants" -> Map.of();
+                                            case "hasDisplayName" -> false;
+                                            case "displayName" -> null;
+                                            case "equals" -> proxy == args[0];
+                                            case "hashCode" -> System.identityHashCode(proxy);
+                                            default -> {
+                                                Class<?> ret = method.getReturnType();
+                                                if (ret == boolean.class) yield false;
+                                                if (ret == int.class) yield 0;
+                                                if (ret == long.class) yield 0L;
+                                                yield null;
+                                            }
+                                        });
+        return new ItemStack() {
+            @Override
+            public Material getType() {
+                return type;
+            }
+
+            @Override
+            public int getAmount() {
+                return amount;
+            }
+
+            @Override
+            public boolean hasItemMeta() {
+                return true;
+            }
+
+            @Override
+            public ItemMeta getItemMeta() {
+                return meta;
+            }
+
+            @Override
+            public byte[] serializeAsBytes() {
+                return ("FAKEPDC:" + type.name() + ":" + amount).getBytes(StandardCharsets.UTF_8);
+            }
+
+            @Override
+            public ItemStack clone() {
+                return fakeStackWithPdc(type, amount, pdcStore);
+            }
+        };
+    }
+
+    private static PersistentDataContainer fakePdcContainer(Map<NamespacedKey, Object> store) {
+        return (PersistentDataContainer)
+                Proxy.newProxyInstance(
+                        PersistentDataContainer.class.getClassLoader(),
+                        new Class<?>[] {PersistentDataContainer.class},
+                        (proxy, method, args) -> {
+                            String name = method.getName();
+                            if ("has".equals(name) && args != null && args.length >= 1) {
+                                Object val = store.get((NamespacedKey) args[0]);
+                                if (val == null) return false;
+                                if (args.length >= 2 && args[1] instanceof PersistentDataType<?, ?> t) {
+                                    return t.getComplexType().isInstance(val);
+                                }
+                                return true;
+                            }
+                            if ("get".equals(name) && args != null && args.length >= 2) {
+                                Object val = store.get((NamespacedKey) args[0]);
+                                if (val == null) return null;
+                                if (args[1] instanceof PersistentDataType<?, ?> t
+                                        && !t.getComplexType().isInstance(val)) {
+                                    throw new IllegalArgumentException("type mismatch");
+                                }
+                                return val;
+                            }
+                            if ("getKeys".equals(name)) {
+                                return Set.copyOf(store.keySet());
+                            }
+                            if ("isEmpty".equals(name)) {
+                                return store.isEmpty();
+                            }
+                            return false;
+                        });
     }
 
     private static Player fakePlayerWithHand(

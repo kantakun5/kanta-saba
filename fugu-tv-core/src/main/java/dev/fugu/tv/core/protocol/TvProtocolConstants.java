@@ -5,14 +5,17 @@ import java.util.Arrays;
 
 /**
  * Wire constants for Fugu TV plugin messages. Every frame starts with an 8-byte
- * header: {@code [0..3]=Magic, [4]=Version(1), [5]=Direction, [6]=Flags(0), [7]=Reserved(0)}.
+ * header: {@code [0..3]=Magic, [4]=Version(2), [5]=Direction, [6]=Flags(0), [7]=Reserved(0)}.
  * Direction {@code 0x01} is server-to-client and {@code 0x02} is client-to-server.
- * The Treasury magics {@code FTA1}/{@code FTR1} and the retired {@code FTS1} are not TV magics.
+ * Wave 2A raises {@link #VERSION} to {@code 2}: any other header version
+ * ({@code 1}/{@code 0}/{@code 3} included) is rejected with {@code IOException}
+ * at the decode entry points. The Treasury magics {@code FTA1}/{@code FTR1} and
+ * the retired {@code FTS1} are not TV magics.
  * Magic byte arrays are never exposed mutably: the backing arrays are private and
  * every accessor returns a defensive copy.
  */
 public final class TvProtocolConstants {
-    public static final int VERSION = 1;
+    public static final int VERSION = 2;
     public static final int HEADER_BYTES = 8;
     public static final byte DIRECTION_S2C = 0x01;
     public static final byte DIRECTION_C2S = 0x02;
@@ -37,12 +40,14 @@ public final class TvProtocolConstants {
     public static final String CLOCK_S2C_CHANNEL = "fugu:tv_clock_s2c";
     public static final String CLOCK_C2S_CHANNEL = "fugu:tv_clock_c2s";
     public static final String ACTION_CHANNEL = "fugu:tv_action_c2s";
+    public static final String ACTION_S2C_CHANNEL = "fugu:tv_action_s2c";
 
     public static final int MAX_STATE_BYTES = 28_672;
     public static final int MAX_QUEUE_BYTES = 28_672;
     public static final int MAX_HOME_BYTES = 28_672;
     public static final int MAX_CLOCK_BYTES = 4_096;
     public static final int MAX_ACTION_BYTES = 16_384;
+    public static final int MAX_ACTION_RESULT_BYTES = 4_096;
 
     public static final int MAX_QUEUE_ITEMS_PER_PAGE = 50;
     public static final int MAX_HOME_ITEMS_PER_PAGE = 20;
@@ -104,7 +109,7 @@ public final class TvProtocolConstants {
             case QUEUE_CHANNEL -> QUEUE_MAGIC_BYTES.clone();
             case HOME_CHANNEL -> HOME_MAGIC_BYTES.clone();
             case CLOCK_S2C_CHANNEL, CLOCK_C2S_CHANNEL -> CLOCK_MAGIC_BYTES.clone();
-            case ACTION_CHANNEL -> ACTION_MAGIC_BYTES.clone();
+            case ACTION_CHANNEL, ACTION_S2C_CHANNEL -> ACTION_MAGIC_BYTES.clone();
             default -> throw new IllegalArgumentException("Unknown TV channel: " + channel);
         };
     }

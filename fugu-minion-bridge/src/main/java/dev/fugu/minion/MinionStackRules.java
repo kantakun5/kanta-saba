@@ -1,8 +1,12 @@
 package dev.fugu.minion;
 
 import com.artillexstudios.axminions.api.utils.Keys;
+import dev.fugu.api.item.BossResidueCatalog;
 import dev.fugu.api.trader.EquipmentProtectionPolicy;
 import dev.fugu.contracts.enchant.EnchantBridgeContract;
+import io.papermc.paper.datacomponent.DataComponentTypes;
+import io.papermc.paper.datacomponent.item.BundleContents;
+import io.papermc.paper.datacomponent.item.ItemContainerContents;
 import io.papermc.paper.persistence.PersistentDataContainerView;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -23,6 +27,7 @@ import org.bukkit.persistence.PersistentDataType;
 final class MinionStackRules {
     private static final String RAID_NAMESPACE = "fugu_raid";
     private static final String COOKING_NAMESPACE = "fugu_cooking";
+    private static final String BOSS_LIFE_NAMESPACE = BossResidueCatalog.PDC_NAMESPACE;
     private static final NamespacedKey BAG = NamespacedKey.fromString("fugu:bag_instance");
     static final NamespacedKey GACHA_PRIZE =
             NamespacedKey.fromString(
@@ -50,11 +55,11 @@ final class MinionStackRules {
             return true;
         }
         if (!stack.hasItemMeta()) {
-            return false;
+            return filledContainer(stack);
         }
         ItemMeta meta = stack.getItemMeta();
         if (meta == null) {
-            return false;
+            return filledContainer(stack);
         }
         var pdc = meta.getPersistentDataContainer();
         if (hasProtectedCustomPdc(pdc)) {
@@ -66,7 +71,7 @@ final class MinionStackRules {
         if (hasAnyType(pdc, Keys.MINION_TYPE)) {
             return true;
         }
-        return filledContainer(meta);
+        return filledContainer(stack);
     }
 
     static boolean hasProtectedCustomPdc(PersistentDataContainerView pdc) {
@@ -87,7 +92,10 @@ final class MinionStackRules {
         if (hasAnyType(pdc, BAG) || hasAnyType(pdc, AFFIX_BODY) || hasAnyType(pdc, AFFIX_RARITY)) {
             return true;
         }
-        return hasRaidPdc(pdc) || hasCookingPdc(pdc) || hasCurse(Map.of(), pdc);
+        return hasRaidPdc(pdc)
+                || hasCookingPdc(pdc)
+                || hasBossLifePdc(pdc)
+                || hasCurse(Map.of(), pdc);
     }
 
     /**
@@ -151,25 +159,25 @@ final class MinionStackRules {
     }
 
     private static boolean hasRaidPdc(PersistentDataContainerView pdc) {
-        var keys = pdc.getKeys();
-        if (keys == null) {
-            return false;
-        }
-        for (NamespacedKey key : keys) {
-            if (key != null && RAID_NAMESPACE.equalsIgnoreCase(key.getNamespace())) {
-                return true;
-            }
-        }
-        return false;
+        return hasNamespacePdc(pdc, RAID_NAMESPACE);
     }
 
     private static boolean hasCookingPdc(PersistentDataContainerView pdc) {
+        return hasNamespacePdc(pdc, COOKING_NAMESPACE);
+    }
+
+    // B-251: protect by namespace so residue, refined and future processed items are all covered.
+    private static boolean hasBossLifePdc(PersistentDataContainerView pdc) {
+        return hasNamespacePdc(pdc, BOSS_LIFE_NAMESPACE);
+    }
+
+    private static boolean hasNamespacePdc(PersistentDataContainerView pdc, String namespace) {
         var keys = pdc.getKeys();
         if (keys == null) {
             return false;
         }
         for (NamespacedKey key : keys) {
-            if (key != null && COOKING_NAMESPACE.equalsIgnoreCase(key.getNamespace())) {
+            if (key != null && namespace.equalsIgnoreCase(key.getNamespace())) {
                 return true;
             }
         }
@@ -276,17 +284,53 @@ final class MinionStackRules {
         return key != null && pdc.has(key);
     }
 
-    private static boolean filledContainer(ItemMeta meta) {
-        if (meta instanceof BundleMeta bundle) {
-            return bundle.hasItems();
+    static boolean filledContainer(ItemStack stack) {
+        if (stack == null || isAir(stack.getType())) {
+            return false;
         }
-        if (meta instanceof BlockStateMeta blockMeta && blockMeta.hasBlockState()) {
-            if (blockMeta.getBlockState() instanceof Container container) {
-                return hasAnyItem(container);
+        if (stack.hasItemMeta()) {
+            ItemMeta meta = stack.getItemMeta();
+            if (meta instanceof BundleMeta bundle && bundle.hasItems()) {
+                return true;
             }
-            if (blockMeta.getBlockState() instanceof InventoryHolder holder) {
-                return hasAnyItem(holder);
+            if (meta instanceof BlockStateMeta blockMeta && blockMeta.hasBlockState()) {
+                if (blockMeta.getBlockState() instanceof Container container && hasAnyItem(container)) {
+                    return true;
+                }
+                if (blockMeta.getBlockState() instanceof InventoryHolder holder && hasAnyItem(holder)) {
+                    return true;
+                }
             }
+        }
+        try {
+            if (stack.hasData(DataComponentTypes.CONTAINER)) {
+                ItemContainerContents contents = stack.getData(DataComponentTypes.CONTAINER);
+                if (contents != null) {
+                    for (ItemStack inner : contents.contents()) {
+                        if (inner != null && !isAir(inner.getType()) && inner.getAmount() > 0) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            // Ignore stacks or test doubles without Paper data components
+            // (DataComponentTypes also fails to initialise without a server registry).
+        }
+        try {
+            if (stack.hasData(DataComponentTypes.BUNDLE_CONTENTS)) {
+                BundleContents bundle = stack.getData(DataComponentTypes.BUNDLE_CONTENTS);
+                if (bundle != null) {
+                    for (ItemStack inner : bundle.contents()) {
+                        if (inner != null && !isAir(inner.getType()) && inner.getAmount() > 0) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            // Ignore stacks or test doubles without Paper data components
+            // (DataComponentTypes also fails to initialise without a server registry).
         }
         return false;
     }

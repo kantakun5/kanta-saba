@@ -1,0 +1,224 @@
+{
+    "scenario":  "alchemy-ui",
+    "slot":  "slot-3",
+    "target":  "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-3",
+    "serverPort":  1125,
+    "rconPort":  25577,
+    "botUser":  "fugubot1",
+    "timeoutSec":  300,
+    "pass":  true,
+    "timedOut":  false,
+    "botPrepared":  true,
+    "botJoinedAt":  "2026-12-18T18:59:25.2547455Z",
+    "clientExitCode":  0,
+    "reportFound":  true,
+    "reportPass":  true,
+    "reportError":  null,
+    "report":  {
+                   "scenario":  "alchemy-ui",
+                   "pass":  true,
+                   "status":  "PASS",
+                   "user":  "fugubot1",
+                   "target":  "127.0.0.1:1125",
+                   "error":  null,
+                   "startedAtMs":  1797620359013,
+                   "finishedAtMs":  1797620392387,
+                   "elapsedMs":  33374,
+                   "metrics":  {
+                                   "packAccepted":  false,
+                                   "packLoaded":  true,
+                                   "fuguEntriesObserved":  23,
+                                   "discoveredObserved":  4,
+                                   "vanillaEntriesObserved":  19,
+                                   "activeEffectsObserved":  1,
+                                   "cauldronIngredientsObserved":  2,
+                                   "worldDisplaysObserved":  6,
+                                   "stirItemDisplaysObserved":  6
+                               },
+                   "steps":  [
+                                 {
+                                     "name":  "place_3d_furnace",
+                                     "status":  "PASS",
+                                     "detail":  "packAccepted=false itemDisplays=3 interactions=1",
+                                     "durationMs":  13969
+                                 },
+                                 {
+                                     "name":  "seed_3d_furnace_ingredients",
+                                     "status":  "PASS",
+                                     "detail":  "itemDisplays=5 textDisplays=1",
+                                     "durationMs":  1456
+                                 },
+                                 {
+                                     "name":  "alchemy_dex",
+                                     "status":  "PASS",
+                                     "detail":  "fuguEntries=23 discovered=4",
+                                     "durationMs":  5689
+                                 },
+                                 {
+                                     "name":  "alchemy_vanilla",
+                                     "status":  "PASS",
+                                     "detail":  "vanillaEntries=19",
+                                     "durationMs":  506
+                                 },
+                                 {
+                                     "name":  "alchemy_active",
+                                     "status":  "PASS",
+                                     "detail":  "activeEffects=1",
+                                     "durationMs":  490
+                                 },
+                                 {
+                                     "name":  "alchemy_cauldron",
+                                     "status":  "PASS",
+                                     "detail":  "hasNearby=true ing=2",
+                                     "durationMs":  506
+                                 },
+                                 {
+                                     "name":  "world_furnace",
+                                     "status":  "PASS",
+                                     "detail":  "displays=6",
+                                     "durationMs":  1844
+                                 },
+                                 {
+                                     "name":  "world_furnace_stir",
+                                     "status":  "PASS",
+                                     "detail":  "itemDisplays=6",
+                                     "durationMs":  1103
+                                 },
+                                 {
+                                     "name":  "world_effects",
+                                     "status":  "PASS",
+                                     "detail":  "rainbow aura trail + decoy clone separated",
+                                     "durationMs":  5612
+                                 },
+                                 {
+                                     "name":  "cleanup",
+                                     "status":  "PASS",
+                                     "detail":  "fugu=23 discovered=4 vanilla=19 cauldronIng=2 displays=6 stirItems=6",
+                                     "durationMs":  2199
+                                 }
+                             ],
+                   "screenshots":  [
+                                       {
+                                           "name":  "01-dex.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-boss-life-circulation\\distribution\\spikes\\evidence\\real-client\\20261219-035845-slot-3-p28592-alchemy-ui\\01-dex.png",
+                                           "bytes":  151787
+                                       },
+                                       {
+                                           "name":  "02-vanilla.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-boss-life-circulation\\distribution\\spikes\\evidence\\real-client\\20261219-035845-slot-3-p28592-alchemy-ui\\02-vanilla.png",
+                                           "bytes":  159463
+                                       },
+                                       {
+                                           "name":  "03-active.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-boss-life-circulation\\distribution\\spikes\\evidence\\real-client\\20261219-035845-slot-3-p28592-alchemy-ui\\03-active.png",
+                                           "bytes":  149650
+                                       },
+                                       {
+                                           "name":  "04-cauldron.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-boss-life-circulation\\distribution\\spikes\\evidence\\real-client\\20261219-035845-slot-3-p28592-alchemy-ui\\04-cauldron.png",
+                                           "bytes":  159321
+                                       },
+                                       {
+                                           "name":  "05-world-furnace.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-boss-life-circulation\\distribution\\spikes\\evidence\\real-client\\20261219-035845-slot-3-p28592-alchemy-ui\\05-world-furnace.png",
+                                           "bytes":  510976
+                                       },
+                                       {
+                                           "name":  "05b-world-furnace-stir.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-boss-life-circulation\\distribution\\spikes\\evidence\\real-client\\20261219-035845-slot-3-p28592-alchemy-ui\\05b-world-furnace-stir.png",
+                                           "bytes":  510739
+                                       },
+                                       {
+                                           "name":  "06-world-effects.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-boss-life-circulation\\distribution\\spikes\\evidence\\real-client\\20261219-035845-slot-3-p28592-alchemy-ui\\06-world-effects.png",
+                                           "bytes":  390483
+                                       }
+                                   ]
+               },
+    "peerReportFound":  false,
+    "peerReportPass":  null,
+    "peerReportError":  null,
+    "peerReport":  null,
+    "screenshotCount":  7,
+    "screenshots":  [
+                        {
+                            "name":  "01-dex.png",
+                            "bytes":  151787,
+                            "relativePath":  "01-dex.png"
+                        },
+                        {
+                            "name":  "02-vanilla.png",
+                            "bytes":  159463,
+                            "relativePath":  "02-vanilla.png"
+                        },
+                        {
+                            "name":  "03-active.png",
+                            "bytes":  149650,
+                            "relativePath":  "03-active.png"
+                        },
+                        {
+                            "name":  "04-cauldron.png",
+                            "bytes":  159321,
+                            "relativePath":  "04-cauldron.png"
+                        },
+                        {
+                            "name":  "05b-world-furnace-stir.png",
+                            "bytes":  510739,
+                            "relativePath":  "05b-world-furnace-stir.png"
+                        },
+                        {
+                            "name":  "05-world-furnace.png",
+                            "bytes":  510976,
+                            "relativePath":  "05-world-furnace.png"
+                        },
+                        {
+                            "name":  "06-world-effects.png",
+                            "bytes":  390483,
+                            "relativePath":  "06-world-effects.png"
+                        }
+                    ],
+    "logOffset":  36444,
+    "serverErrorCount":  0,
+    "serverFuguErrorCount":  0,
+    "excludedKnownVerifyErrorCount":  0,
+    "serverErrorLines":  [
+
+                         ],
+    "restoredFromPrevious":  false,
+    "previousRestoreOk":  false,
+    "exposureNote":  "no tunnel config pointed at port 1125",
+    "mapGatewayPublicPort":  8789,
+    "mapGatewayInternalPort":  8790,
+    "mapGatewayStarted":  false,
+    "requireCompanion":  true,
+    "companionGateVerified":  true,
+    "companionGateNote":  "gateEnabled=True configureAccepted=True legacyFailOpen=False",
+    "b248AuctionGachaPitySeed":  {
+                                     "uuid":  "",
+                                     "ok":  false,
+                                     "attempted":  false,
+                                     "seedError":  "",
+                                     "responses":  [
+
+                                                   ]
+                                 },
+    "noAutoOp":  false,
+    "isOpBefore":  null,
+    "isOpAfter":  null,
+    "botOpsEntryBefore":  null,
+    "botOpsEntryAfter":  null,
+    "restore":  {
+                    "configByteMatch":  true,
+                    "opsSha256After":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "restoreOk":  true,
+                    "opsSha256Before":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "opsJsonMatch":  true,
+                    "propertiesSha256Before":  "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
+                    "error":  null,
+                    "propertiesSha256After":  "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
+                    "propertiesByteMatch":  true,
+                    "attempted":  true
+                },
+    "fatalError":  null,
+    "finishedAt":  "2026-12-18T18:59:57.9388380Z"
+}

@@ -134,7 +134,7 @@ public final class RaidLobbyGuiListener implements Listener {
         }
         if ("raid:start".equals(action)) {
             if (runService.isBusy()) {
-                player.sendMessage("§c現在別のレイドランが稼働中です。/raid join または終了をお待ちください。");
+                player.sendMessage("§c現在別のレイドランが稼働中です。参加は同一パーティメンバーのみ /raid join 可（ソロ開始ランは不可）、または終了をお待ちください。");
                 lobbyGui.refreshIfViewing(uuid);
                 return;
             }

@@ -1,0 +1,14 @@
+B-233b unified test evidence summary (excluded_by_policy = 10 separated)
+5-module full runs (fugu-contracts, fugu-core-api, fugu-blockgen-worker, fugu-media-gateway, fugu-blocks):
+executed=866 passed=864 failed=0 errors=0 skipped=2
+fugu-contracts=158/158
+fugu-core-api=61/61
+fugu-blockgen-worker=48/48
+fugu-media-gateway=105/105
+fugu-blocks=492/494 (skipped=2: manifest/gateway symlink creation not available without symlink privilege in this Windows environment)
+fugu-core-plugin allowlist execution: executed=123 passed=123 failed=0 errors=0 skipped=0
+excluded_by_policy = 10
+1. dev.fugu.paper.claim.PlayerdataPathsTest.liveWorldFolderUsesModernLayoutWhenPresent
+2. dev.fugu.paper.claim.PhaseAClaimOrchestrationEvidenceTest.writesClaimedAndNosaveEvidence
+3-10. dev.fugu.paper.pack.UnifiedResourcePackHostTest (8 methods)
+This summary does not claim an unfiltered run; excluded_by_policy = 10 remains separate.

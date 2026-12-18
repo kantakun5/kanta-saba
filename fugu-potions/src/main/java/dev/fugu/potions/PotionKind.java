@@ -25,7 +25,11 @@ public enum PotionKind {
     TITAN_REACH("titan_reach"),
     FEATHER_STEP("feather_step"),
     DOUBLE_XP("double_xp"),
-    MYSTERY_BREW("mystery_brew");
+    MYSTERY_BREW("mystery_brew"),
+    BOSS_SLAYER_GUARD("boss_slayer_guard"),
+    BOSS_SLAYER_FOCUS("boss_slayer_focus"),
+    BOSS_SLAYER_PURGE("boss_slayer_purge"),
+    ABYSS_ELIXIR("abyss_elixir");
 
     private final String id;
 
@@ -35,6 +39,25 @@ public enum PotionKind {
 
     public String id() {
         return id;
+    }
+
+    /** B-251 王殺しの霊薬 4 種（解禁ゲート {@code boss-potions.enabled} 配下）。 */
+    public boolean isBossPrep() {
+        return switch (this) {
+            case BOSS_SLAYER_GUARD, BOSS_SLAYER_FOCUS, BOSS_SLAYER_PURGE, ABYSS_ELIXIR -> true;
+            default -> false;
+        };
+    }
+
+    /** 従来 23 種（図鑑コンプリート判定はこの範囲のまま不変）。 */
+    public static int legacyCount() {
+        int count = 0;
+        for (PotionKind kind : values()) {
+            if (!kind.isBossPrep()) {
+                count++;
+            }
+        }
+        return count;
     }
 
     public static PotionKind byId(String raw) {

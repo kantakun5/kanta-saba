@@ -21,6 +21,20 @@ final class CraftingHubPanelBridge {
             CraftEconomy economy,
             RerollService rerollService,
             CraftGui craftGui) {
+        return register(
+                plugin, tables, rerollConfig, items, progress, economy, rerollService, craftGui, false);
+    }
+
+    static Runnable register(
+            FuguCraftingPlugin plugin,
+            CraftTables tables,
+            RerollConfig rerollConfig,
+            AffixItems items,
+            PlayerCraftProgress progress,
+            CraftEconomy economy,
+            RerollService rerollService,
+            CraftGui craftGui,
+            boolean bossToolsEnabled) {
         CraftingHubPanelProvider provider =
                 new CraftingHubPanelProvider(
                         plugin,
@@ -30,7 +44,8 @@ final class CraftingHubPanelBridge {
                         progress,
                         economy,
                         rerollService,
-                        craftGui);
+                        craftGui,
+                        bossToolsEnabled);
         plugin.getServer().getPluginManager().registerEvents(provider, plugin);
         Bukkit.getServicesManager()
                 .register(HubPanelProvider.class, provider, plugin, ServicePriority.Normal);

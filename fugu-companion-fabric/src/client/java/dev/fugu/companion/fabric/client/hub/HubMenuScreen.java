@@ -2,6 +2,7 @@ package dev.fugu.companion.fabric.client.hub;
 
 import dev.fugu.companion.client.combat.CombatHudLayout;
 import dev.fugu.companion.fabric.client.CombatHudLayoutScreen;
+import dev.fugu.companion.fabric.client.onboarding.OnboardingNetworking;
 import dev.fugu.companion.fabric.hub.HubLayoutMath;
 import dev.fugu.companion.fabric.hub.HubMenuModel;
 import dev.fugu.companion.fabric.hub.HubMenuState;
@@ -104,6 +105,8 @@ public final class HubMenuScreen extends Screen {
     private HubLayoutMath.Rect inspRefreshRect = EMPTY_RECT;
     private HubLayoutMath.Rect inspExecRect = EMPTY_RECT;
     private boolean openNarrowInspectorPending;
+    /** B-239: HUB_SHOWN ack latch for this screen instance (set only on successful send). */
+    private boolean hubShownAckSent;
 
     public HubMenuScreen() {
         this(false);
@@ -167,6 +170,39 @@ public final class HubMenuScreen extends Screen {
         }
         maybeAutoInspectSelected();
         syncPanelInputBoxState(true);
+        // B-239 onboarding step 1: init() is the actual display-success point for every
+        // construction path (OpenMenu / back buttons / Map・Life fallbacks). Ack here;
+        // a failed send stays unlatched and tick() retries while the screen is shown.
+        trySendHubShownAck();
+    }
+
+    private void trySendHubShownAck() {
+        if (!hubShownAckSent) {
+            hubShownAckSent = OnboardingNetworking.sendHubShown();
+        }
+    }
+
+    /** True once this instance's HUB_SHOWN ack was successfully sent. */
+    public boolean hasSentHubShownAck() {
+        return hubShownAckSent;
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        trySendHubShownAck();
+    }
+
+    @Override
+    public void onClose() {
+        hubShownAckSent = false;
+        super.onClose();
+    }
+
+    @Override
+    public void removed() {
+        hubShownAckSent = false;
+        super.removed();
     }
 
     public void focusCurrentSelectionOnNarrow() {

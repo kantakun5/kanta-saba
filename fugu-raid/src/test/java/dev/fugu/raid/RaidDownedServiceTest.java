@@ -145,7 +145,13 @@ final class RaidDownedServiceTest {
         World raidWorld =
                 BukkitServerTestSupport.proxy(
                         World.class,
-                        (m, a) -> "getName".equals(m.getName()) ? "fugu_raid" : null);
+                        (m, a) ->
+                                switch (m.getName()) {
+                                    case "getName" -> "fugu_raid";
+                                    case "getEntities", "getLivingEntities", "getEntitiesByClass", "getPlayers" ->
+                                            List.of();
+                                    default -> null;
+                                });
         World[] hubRef = new World[1];
         World hubWorld =
                 BukkitServerTestSupport.proxy(
@@ -224,6 +230,29 @@ final class RaidDownedServiceTest {
             assertEquals(15_000, downedService.downedRemainingMs(p1Id));
             assertTrue(p1.activePotions.contains(PotionEffectType.SLOWNESS));
             assertTrue(p1.activePotions.contains(PotionEffectType.GLOWING));
+            // B-230 G7-M40-04: no unsafe JUMP_BOOST 128 while downed.
+            assertFalse(
+                    p1.activePotions.contains(PotionEffectType.JUMP_BOOST),
+                    "downed effects must not apply JUMP_BOOST");
+
+            // B-230 G7-M40-04: Q drop and off-hand swap are suppressed while downed.
+            org.bukkit.entity.Item dropEntity =
+                    BukkitServerTestSupport.proxy(org.bukkit.entity.Item.class, (m, a) -> null);
+            org.bukkit.event.player.PlayerDropItemEvent dropEvent =
+                    new org.bukkit.event.player.PlayerDropItemEvent(p1.player, dropEntity);
+            downedService.onPlayerDropItem(dropEvent);
+            assertTrue(dropEvent.isCancelled(), "downed Q drop must be cancelled");
+            org.bukkit.event.player.PlayerSwapHandItemsEvent swapEvent =
+                    new org.bukkit.event.player.PlayerSwapHandItemsEvent(
+                            p1.player, new ItemStack(org.bukkit.Material.DIRT), null);
+            downedService.onPlayerSwapHandItems(swapEvent);
+            assertTrue(swapEvent.isCancelled(), "downed off-hand swap must be cancelled");
+            assertTrue(
+                    RaidDownedService.shouldSuppressJumpVelocity(true, 0.42, false),
+                    "downed upward velocity must be suppressed");
+            assertFalse(
+                    RaidDownedService.shouldSuppressJumpVelocity(false, 0.42, true),
+                    "standing players keep normal jump velocity");
 
             // Damage while downed is cancelled.
             @SuppressWarnings("deprecation")
@@ -245,6 +274,10 @@ final class RaidDownedServiceTest {
             assertFalse(p1.activePotions.contains(PotionEffectType.SLOWNESS));
             assertFalse(p1.activePotions.contains(PotionEffectType.GLOWING));
             assertTrue(p1.activePotions.contains(PotionEffectType.RESISTANCE));
+            // B-230 G7-M40-04: normal revive grants 2s damage immunity, then it expires.
+            assertTrue(downedService.isDamageImmune(p1Id), "normal revive must grant 2s immunity");
+            clock.addAndGet(RaidDownedService.NORMAL_REVIVE_IMMUNITY_NANOS + 100_000_000L);
+            assertFalse(downedService.isDamageImmune(p1Id), "normal-revive immunity expires after 2s");
 
             // 3. p1 downed again & p2 also downed -> immediate party wipe clears downed debuffs.
             p2.sneaking.set(false);
@@ -270,6 +303,30 @@ final class RaidDownedServiceTest {
             assertFalse(downedService.isDowned(p1Id), "15s timeout settles death and clears downed state");
             assertFalse(p1.activePotions.contains(PotionEffectType.SLOWNESS));
             assertFalse(p1.activePotions.contains(PotionEffectType.GLOWING));
+
+            // 5. B-230 G7-M40-04 wipe order: re-entering an already-downed victim while a
+            // rescuer still stands must NOT wipe; the wipe fires once when the last ally falls.
+            RaidRunSession s3 = extractSession(runService);
+            s3.finishToIdle();
+            assertTrue(s3.beginStarting("R-wipe-order", 3L, 3L, RaidTier.TIER_1));
+            assertTrue(s3.activate(clock.get(), 600));
+            assertTrue(s3.addParticipant(p1Id));
+            assertTrue(s3.addParticipant(p2Id));
+            assertTrue(downedService.tryEnterDownedOrHandleWipe(p1.player));
+            assertTrue(downedService.tryEnterDownedOrHandleWipe(p1.player), "already-downed re-entry continues");
+            assertTrue(downedService.isDowned(p1Id));
+            assertEquals(
+                    RaidParticipantState.ACTIVE,
+                    s3.participantState(p2Id),
+                    "standing rescuer must remain ACTIVE (no premature wipe)");
+            assertFalse(
+                    downedService.tryEnterDownedOrHandleWipe(p2.player),
+                    "last standing ally falling triggers the wipe exactly once");
+            assertFalse(downedService.isDowned(p1Id));
+            assertFalse(downedService.isDowned(p2Id));
+            // RaidDeathListener settles the final victim after tryEnter returns false.
+            runService.settleDeath(p2.player);
+            assertEquals(RaidRunState.IDLE, s3.state(), "wipe settles everyone and returns to IDLE");
         } finally {
             downedService.shutdown();
             worldService.shutdown();

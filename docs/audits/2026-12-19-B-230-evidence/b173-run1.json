@@ -1,0 +1,79 @@
+{
+  "scenario": "b173-raid-abyss-events",
+  "startedAt": "2026-12-18T19:29:36.153Z",
+  "finishedAt": "2026-12-18T19:31:17.724Z",
+  "durationMs": 101571,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "setup-and-verify-4tier-lobby-gui",
+      "pass": true,
+      "durationMs": 4468,
+      "detail": "4-Tier Lobby GUI slots(10,12,14,16) verified"
+    },
+    {
+      "name": "start-tier4-abyss-and-verify-4f-map",
+      "pass": true,
+      "durationMs": 13605,
+      "detail": "floors=4 f4Cells=12 golden=2"
+    },
+    {
+      "name": "verify-peddler-barter-tactical-and-golden-chest",
+      "pass": true,
+      "durationMs": 40061,
+      "detail": "peddlerBarter=OK smokeBomb=OK goldenChests=[JACKPOT,MIMIC_SLAIN]"
+    },
+    {
+      "name": "tour-4f-abyss-sanctum-and-slay-void-sovereign",
+      "pass": true,
+      "durationMs": 40926,
+      "detail": "boss=VOID_SOVEREIGN_SLAIN tomes=2"
+    },
+    {
+      "name": "end-run-verify-mvp-and-zero-residue",
+      "pass": true,
+      "durationMs": 1462,
+      "detail": "mvp=OK residualEntities=0"
+    }
+  ],
+  "notes": [
+    "Tier4 4F map OK: cells=48 f4=12 peddler=F4 golden=2"
+  ],
+  "shots": [
+    "01-00-tier4-1f-entrance-warmup.png",
+    "02-01-peddler-npc.png",
+    "03-02-treasure-mimic-encounter.png",
+    "04-03-4f-abyss-sanctum-room.png",
+    "05-04-4f-abyss-exit.png",
+    "06-05-4f-void-sovereign-arena.png"
+  ],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[04:29:34] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1125",
+    "opsSha256After": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
+    "coordLeaseId": "",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "b173-raid-abyss-events",
+    "opsSha256Before": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1"
+  }
+}

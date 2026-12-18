@@ -3,11 +3,13 @@ package dev.fugu.potions;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import io.papermc.paper.datacomponent.item.FoodProperties;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import dev.fugu.api.combat.BossPrepService;
 import dev.fugu.companion.bridge.CompanionFovService;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
@@ -43,6 +45,7 @@ public final class PotionService {
     private final PotionItems items;
     private final PotionSpecialEffects specialEffects = new PotionSpecialEffects();
     private final Map<UUID, Integer> saturationGeneration = new HashMap<>();
+    private boolean bossPotionsEnabled;
     private int phase;
 
     public PotionService(FuguPotionsPlugin plugin, PotionItems items, PotionTuning tuning) {
@@ -73,6 +76,15 @@ public final class PotionService {
         return specialEffects;
     }
 
+    /** B-251 王殺し霊薬の解禁ゲート（{@code boss-potions.enabled}、既定 OFF）。 */
+    public boolean isBossPotionsEnabled() {
+        return bossPotionsEnabled;
+    }
+
+    public void setBossPotionsEnabled(boolean bossPotionsEnabled) {
+        this.bossPotionsEnabled = bossPotionsEnabled;
+    }
+
     public PotionKind kindOf(ItemStack stack) {
         return items.kindOf(stack);
     }
@@ -100,6 +112,9 @@ public final class PotionService {
         if (player == null || kind == null) {
             return;
         }
+        if (kind.isBossPrep() && !bossPotionsEnabled) {
+            return;
+        }
         applyDrink(player, kind, concentrated, true);
         if (kind == PotionKind.MYSTERY_BREW) {
             triggerMysteryBrew(player, concentrated);
@@ -122,6 +137,9 @@ public final class PotionService {
         List<PotionLogic.AmplifyMark> marks = logic.clearKind(player.getUniqueId(), kind);
         attributes.clearKind(player, kind);
         specialEffects.clearKind(player.getUniqueId(), kind);
+        if (kind.isBossPrep()) {
+            clearBossPrep(player.getUniqueId(), List.of(kind));
+        }
         if (kind == PotionKind.AMPLIFY) {
             revertAmplify(player, marks);
         }
@@ -303,6 +321,9 @@ public final class PotionService {
             applyAmplify(player);
         }
         specialEffects.onDrink(player, kind);
+        if (kind.isBossPrep()) {
+            applyBossPrep(player, kind, durationMillis);
+        }
         if (PotionLogic.fov(kind)) {
             sendFov(player, kind, seconds);
         }
@@ -320,11 +341,30 @@ public final class PotionService {
         }
     }
 
+    /** P2-1: 王殺し系を解除する経路（milk/discard/期限切れ/個別解除）で対ボス効果も解除する。 */
+    private void clearBossPrep(UUID playerId, Collection<PotionKind> removedKinds) {
+        try {
+            BossPrepService service = Bukkit.getServicesManager().load(BossPrepService.class);
+            BossPotionSpecs.clearBossPrepIfRemoved(service, playerId, removedKinds);
+        } catch (LinkageError | RuntimeException ex) {
+            // サービス未登録時は霊薬側の解除のみで継続する。
+        }
+    }
+
+    private void applyBossPrep(Player player, PotionKind kind, long durationMillis) {
+        try {
+            BossPrepService service = Bukkit.getServicesManager().load(BossPrepService.class);
+            BossPotionSpecs.applyBossPrep(service, player.getUniqueId(), kind, durationMillis);
+        } catch (LinkageError | RuntimeException ex) {
+            // 対ボス効果サービス未登録時は、霊薬自体の効果のみで継続する。
+        }
+    }
+
     private void triggerMysteryBrew(Player player, boolean concentrated) {
         ArrayList<PotionKind> candidates = new ArrayList<>();
         boolean raidWorld = PotionSpecialEffects.isRaidWorld(player.getWorld());
         for (PotionKind candidate : PotionKind.values()) {
-            if (candidate == PotionKind.MYSTERY_BREW) {
+            if (candidate == PotionKind.MYSTERY_BREW || candidate.isBossPrep()) {
                 continue;
             }
             if (candidate == PotionKind.GROW && !canGrow(player)) {
@@ -362,6 +402,7 @@ public final class PotionService {
 
     private List<PotionKind> discard(Player player, boolean milk) {
         PotionLogic.ClearResult result = logic.clear(player.getUniqueId());
+        clearBossPrep(player.getUniqueId(), result.kinds());
         attributes.clearAll(player);
         specialEffects.clearPlayer(player.getUniqueId());
         revertAmplify(player, result.amplifyMarks());
@@ -375,6 +416,15 @@ public final class PotionService {
 
     private void finish(PotionLogic.Expired expired, boolean tell) {
         specialEffects.clearKind(expired.playerId(), expired.kind());
+        // 期限切れ解除は「現在有効な別の王殺し種が無い場合のみ」行う
+        // （古い王殺しの期限切れで新しい王殺しの対ボス効果まで消さないため）。
+        if (expired.kind().isBossPrep()) {
+            Map<PotionKind, Long> active =
+                    logic.activeRemainingMillis(expired.playerId(), System.currentTimeMillis());
+            if (BossPotionSpecs.shouldClearBossPrepOnExpiry(expired.kind(), active.keySet())) {
+                clearBossPrep(expired.playerId(), List.of(expired.kind()));
+            }
+        }
         Player player = plugin.getServer().getPlayer(expired.playerId());
         if (player == null || !player.isOnline()) {
             return;

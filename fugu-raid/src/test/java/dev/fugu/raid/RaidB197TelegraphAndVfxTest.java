@@ -462,6 +462,140 @@ final class RaidB197TelegraphAndVfxTest {
         }
     }
 
+    // ------------------------------------------------------------------ 4b. B-230 Boss Skill Fixes
+
+    @Test
+    void titanOverheatGrantsOnlyAfterImpactAndPhase2MultiplierAppliesOnceToSkillDamage() {
+        try (RichHarness h = new RichHarness()) {
+            RaidBossSpawn sp = h.plan.bossSpawn();
+            Location center = new Location(h.world, sp.centerX(), sp.centerY(), sp.centerZ());
+            MockPlayer stayIn = new MockPlayer(h.world, center.clone().add(2.5, 0.0, 0.0));
+            h.players.add(stayIn.player);
+            long t0 = System.nanoTime() + 200_000_000_000L;
+            double baseAtk = RaidDifficultyMath.bossAttackDamage(RaidTier.TIER_3, 1);
+
+            assertTrue(h.service.spawnBossForRun(h.world, h.plan, "R-b230-titan", RaidTier.TIER_3, 1));
+            MockBossState titan = h.bosses.get(0);
+
+            // Phase 1 slam: no phase multiplier.
+            h.service.tickBossStep(titan.entity, t0);
+            assertTrue(h.service.hasActiveTelegraph());
+            h.service.tickBossStep(titan.entity, t0 + RaidBossTelegraphMath.ticksToNanos(22));
+            assertEquals(1, stayIn.damageHits.get());
+            assertEquals(Math.max(6.0, baseAtk * 0.85), stayIn.lastDamageAmount, 1e-6, "phase 1 slam uses base attack");
+
+            // Phase 2 transition (instant overheat window from the transition itself).
+            titan.health = h.service.activeBossPhysicalMaxHp() * 0.45;
+            long tPhase2 = t0 + 5_000_000_000L;
+            h.service.tickBossStep(titan.entity, tPhase2);
+            assertEquals(2, h.service.bossPhase());
+            assertEquals(1.40, h.service.currentDamageMultiplier(tPhase2 + 1_000_000_000L), 1e-9);
+
+            // Overheat Burst cast after cooldown: NO overheat during the windup.
+            stayIn.damageHits.set(0);
+            long tBurst = tPhase2 + 11_000_000_000L;
+            h.service.tickBossStep(titan.entity, tBurst);
+            assertTrue(h.service.hasActiveTelegraph());
+            assertEquals(RaidBossArchetype.CLIP_OVERHEAT, h.service.activeTelegraph().clip);
+            assertEquals(1.0, h.service.currentDamageMultiplier(tBurst + 500_000_000L), 1e-9, "no overheat during windup");
+            assertEquals(
+                    1.0,
+                    h.service.currentDamageMultiplier(tBurst + RaidBossTelegraphMath.ticksToNanos(21)),
+                    1e-9,
+                    "no overheat before impact");
+
+            // Impact: damage carries the Phase 2 x1.15 exactly once; overheat starts now.
+            long tImpact = tBurst + RaidBossTelegraphMath.ticksToNanos(22);
+            h.service.tickBossStep(titan.entity, tImpact);
+            assertFalse(h.service.hasActiveTelegraph());
+            assertEquals(1, stayIn.damageHits.get());
+            assertEquals(
+                    Math.max(5.5, baseAtk * 1.15 * 0.75),
+                    stayIn.lastDamageAmount,
+                    1e-6,
+                    "Titan Phase 2 multiplier must apply once to skill damage");
+            assertEquals(1.40, h.service.currentDamageMultiplier(tImpact + 1_000_000_000L), 1e-9, "overheat starts at impact");
+            assertEquals(1.40, h.service.currentDamageMultiplier(tImpact + 3_900_000_000L), 1e-9);
+            assertEquals(1.0, h.service.currentDamageMultiplier(tImpact + 4_100_000_000L), 1e-9, "overheat lasts 4s from impact");
+
+            // Cancelled burst: no overheat at all.
+            h.resetForNextBoss();
+            stayIn = new MockPlayer(h.world, center.clone().add(2.5, 0.0, 0.0));
+            h.players.add(stayIn.player);
+            assertTrue(h.service.spawnBossForRun(h.world, h.plan, "R-b230-titan-cancel", RaidTier.TIER_3, 1));
+            MockBossState titan2 = h.bosses.get(0);
+            titan2.health = h.service.activeBossPhysicalMaxHp() * 0.45;
+            long tP2 = t0 + 5_000_000_000L;
+            h.service.tickBossStep(titan2.entity, tP2);
+            assertEquals(2, h.service.bossPhase());
+            long tBurst2 = tP2 + 11_000_000_000L;
+            h.service.tickBossStep(titan2.entity, tBurst2);
+            assertTrue(h.service.hasActiveTelegraph());
+            assertEquals(RaidBossArchetype.CLIP_OVERHEAT, h.service.activeTelegraph().clip);
+            h.service.cancelActiveTelegraph();
+            assertFalse(h.service.hasActiveTelegraph());
+            assertEquals(0, stayIn.damageHits.get());
+            assertEquals(1.0, h.service.currentDamageMultiplier(tBurst2 + 500_000_000L), 1e-9, "cancelled burst must not grant overheat");
+            assertEquals(1.0, h.service.currentDamageMultiplier(tBurst2 + 6_000_000_000L), 1e-9);
+        }
+    }
+
+    @Test
+    void voidBlinkTargetsNearestPlayerWithDeterministicUuidTieBreak() {
+        try (RichHarness h = new RichHarness()) {
+            RaidBossSpawn sp = h.plan.bossSpawn();
+            Location center = new Location(h.world, sp.centerX(), sp.centerY(), sp.centerZ());
+            MockPlayer far = new MockPlayer(h.world, center.clone().add(8.0, 0.0, 0.0));
+            MockPlayer near = new MockPlayer(h.world, center.clone().add(3.0, 0.0, 0.0));
+            // Far player first in iteration order: the old targets.get(0) would pick them.
+            h.players.add(far.player);
+            h.players.add(near.player);
+            assertTrue(h.service.spawnBossForRun(h.world, h.plan, "R-b230-void", RaidTier.TIER_4, 1));
+            MockBossState voidBoss = h.bosses.get(0);
+            long t0 = System.nanoTime() + 200_000_000_000L;
+            h.service.tickBossStep(voidBoss.entity, t0);
+            assertTrue(h.service.hasActiveTelegraph());
+            assertEquals(RaidBossArchetype.CLIP_BLINK_SLASH, h.service.activeTelegraph().clip);
+            Location dest = h.service.activeTelegraph().aoe.dest();
+            assertNotNull(dest);
+            assertTrue(
+                    dest.distanceSquared(near.location) < dest.distanceSquared(far.location),
+                    "blink must target the nearest player, not list element 0");
+            assertEquals(near.location.getX(), dest.getX(), 1e-6, "blink lands behind the nearest player");
+            int teleportsBefore = voidBoss.teleportCount;
+            h.service.tickBossStep(voidBoss.entity, t0 + RaidBossTelegraphMath.ticksToNanos(16));
+            assertEquals(teleportsBefore + 1, voidBoss.teleportCount, "boss blinks to the locked destination at impact");
+
+            // Deterministic tie-break: equidistant players resolve by UUID order.
+            UUID loUuid = UUID.fromString("00000000-0000-0000-0000-000000000001");
+            UUID hiUuid = UUID.fromString("00000000-0000-0000-0000-000000000002");
+            Player loPlayer =
+                    BukkitServerTestSupport.proxy(
+                            Player.class,
+                            (m, a) ->
+                                    switch (m.getName()) {
+                                        case "getUniqueId" -> loUuid;
+                                        case "getLocation" -> center.clone().add(-3.0, 0.0, 0.0);
+                                        default -> null;
+                                    });
+            Player hiPlayer =
+                    BukkitServerTestSupport.proxy(
+                            Player.class,
+                            (m, a) ->
+                                    switch (m.getName()) {
+                                        case "getUniqueId" -> hiUuid;
+                                        case "getLocation" -> center.clone().add(3.0, 0.0, 0.0);
+                                        default -> null;
+                                    });
+            Player picked =
+                    RaidBossService.nearestPlayerDeterministic(List.of(hiPlayer, loPlayer), center);
+            assertTrue(picked == loPlayer, "equal distances must resolve by UUID order");
+            Player pickedReversed =
+                    RaidBossService.nearestPlayerDeterministic(List.of(loPlayer, hiPlayer), center);
+            assertTrue(pickedReversed == loPlayer, "tie-break must not depend on list order");
+        }
+    }
+
     // ------------------------------------------------------------------ 5. Death, Purge & Orphan Sweep
 
     @Test
@@ -853,6 +987,7 @@ final class RaidB197TelegraphAndVfxTest {
     private static final class MockPlayer {
         final UUID uuid = UUID.randomUUID();
         final AtomicInteger damageHits = new AtomicInteger();
+        double lastDamageAmount;
         Location location;
         int fireTicks;
         Vector velocity = new Vector();
@@ -873,6 +1008,9 @@ final class RaidB197TelegraphAndVfxTest {
                                         case "getLocation" -> location.clone();
                                         case "damage" -> {
                                             damageHits.incrementAndGet();
+                                            if (a != null && a.length > 0 && a[0] instanceof Number n) {
+                                                lastDamageAmount = n.doubleValue();
+                                            }
                                             yield null;
                                         }
                                         case "setVelocity" -> {

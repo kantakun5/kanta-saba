@@ -1,0 +1,646 @@
+{
+  "schema": "b233b-p2-maint-verification-report/v1",
+  "caseId": "P2M-07-OWNERSHIP-SCOPE-REJECT",
+  "runId": "run-20261219-p2m-07-final",
+  "runExecutionId": "runexec-run-20261219-p2m-07-final",
+  "configProfileId": "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+  "sealedRestoreSetId": "sealed-8ef40dd34703eb74d42a2910f7834f03",
+  "toolResultOk": true,
+  "toolRequiredIdsPresent": true,
+  "checks": [
+    {
+      "id": "OUTPUTS_INSIDE_WORKDIR",
+      "passed": true,
+      "observed": {
+        "outputEscapedWorkDir": false,
+        "outputIsSymlink": false
+      },
+      "detail": "report/evidence outputs resolve inside the work dir and are not symlinks"
+    },
+    {
+      "id": "INPUTS_PRESENT_AND_CASE_KNOWN",
+      "passed": true,
+      "observed": {
+        "toolResultPresent": true,
+        "runInitManifestPresent": true,
+        "layer1BeforePresent": true,
+        "layer1AfterPresent": true,
+        "toolsInventoryPresent": true,
+        "runtimeObservationsPresent": true,
+        "blocksDbPresent": true,
+        "externalAnchorDirPresent": true,
+        "workdirP1ProofPresent": true,
+        "sourceManifestArgPresent": true,
+        "p1ProofArgPresent": true,
+        "caseId": "P2M-07-OWNERSHIP-SCOPE-REJECT",
+        "caseNorm": "P2M-07",
+        "caseKnown": true,
+        "jsonParseFailures": ""
+      },
+      "detail": "all runner/tool inputs exist as non-symlink files and strict-parse; case id is one of P2M-01..10"
+    },
+    {
+      "id": "SOURCE_MANIFEST_SHA",
+      "passed": true,
+      "observed": {
+        "sourceManifestSha256": "119b53bf6ef9eb5e46683dfeb31db9ccd0f736816b3c318a210e03a25b7edc00",
+        "expectedSourceManifestSha256": "119b53bf6ef9eb5e46683dfeb31db9ccd0f736816b3c318a210e03a25b7edc00",
+        "schema": "b233b-seeded-baseline-b1-manifest/v1",
+        "profile": "BASELINE-EXISTING-ANCHOR",
+        "configProfileId": "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+        "sealedRestoreSetId": "sealed-8ef40dd34703eb74d42a2910f7834f03",
+        "sourceFileCount": 81,
+        "sourceFilesVerified": 81,
+        "sourceProblemCount": 0,
+        "sourceProblems": []
+      },
+      "detail": "passed --source-manifest hashes to 119b53bf..., strict-parses as the sealed B1 manifest (schema/profile/configProfileId/sealedRestoreSetId pinned), and every files[] entry plus the key-hash fields (blocks/core DBs, inspection copies, anchor WAL/mirror, snapshots) verify in the source baseline dir"
+    },
+    {
+      "id": "BASE_MANIFEST_CONFIG_PROFILE",
+      "passed": true,
+      "observed": {
+        "recomputedConfigProfileId": "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+        "manifestConfigProfileId": "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+        "sourceBaseManifestPresent": true,
+        "sourceBaseManifestOk": true,
+        "sourcePinsExact16MatchWorkdir": true,
+        "sourceArtifactCount": 16,
+        "pluginJarPinOk:plugins/FuguCore-0.1.0-S3.jar": true,
+        "pluginJarPinOk:plugins/FuguBlocks-0.1.0-BLOCKS.jar": true,
+        "pluginJarPinOk:plugins/VaultUnlocked-2.20.2.jar": true,
+        "pluginJarsPinOk": true,
+        "schemaOk": true,
+        "artifactCount": 16,
+        "namesExact16": true,
+        "configProfileOk": true,
+        "problemCount": 0,
+        "problems": [],
+        "pluginsJars": [
+          "FuguBlocks-0.1.0-BLOCKS.jar",
+          "FuguCore-0.1.0-S3.jar",
+          "VaultUnlocked-2.20.2.jar"
+        ],
+        "pluginsJarsOk": true
+      },
+      "detail": "WorkDir base-manifest.json (b233b-layer1-base-manifest/v1) pins exactly the 16 expected artifacts; ordinal name:sha256 recomputes to configProfileId 2117a089... matching manifest and source manifest; every resolved WorkDir artifact hashes to its pin (source pins agree); plugins/ contains only the three allowed jars"
+    },
+    {
+      "id": "P1_PROOF_SHA_UNCHANGED",
+      "passed": true,
+      "observed": {
+        "p1ProofArgSha256": "46b086fae3b7ca4fa45eefcbde73bd1c6e383f775cf0403f66896d7390b8d0b2",
+        "workdirP1ProofSha256": "46b086fae3b7ca4fa45eefcbde73bd1c6e383f775cf0403f66896d7390b8d0b2",
+        "expectedP1ProofSha256": "46b086fae3b7ca4fa45eefcbde73bd1c6e383f775cf0403f66896d7390b8d0b2",
+        "issuedRestoreGen": 0,
+        "minValidRestoreAnchorSeq": 0,
+        "issuedRestoreSetId": "rset-deploy-s3-paper-26-2-87",
+        "configProfileId": "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+        "schema": "b233b-p1-preflight-proof/v1",
+        "profile": "P1-PREFLIGHT",
+        "result": "PASS",
+        "passed": true,
+        "allPassed": true,
+        "strictFieldsOk": true
+      },
+      "detail": "both the passed --p1-proof and workdir p1-preflight-proof.json hash to 46b086fa... (proof file byte-unchanged even in P2M-09/10)"
+    },
+    {
+      "id": "RUN_INIT_MANIFEST",
+      "passed": true,
+      "observed": {
+        "profile": "P2-MAINT",
+        "caseId": "P2M-07-OWNERSHIP-SCOPE-REJECT",
+        "runId": "run-20261219-p2m-07-final",
+        "runExecutionId": "runexec-run-20261219-p2m-07-final",
+        "expectedRunExecutionId": "runexec-run-20261219-p2m-07-final",
+        "initMode": "EXISTING_HISTORY",
+        "sealedRestoreSetId": "sealed-8ef40dd34703eb74d42a2910f7834f03",
+        "configProfileId": "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+        "sourceManifestSha256": "119b53bf6ef9eb5e46683dfeb31db9ccd0f736816b3c318a210e03a25b7edc00"
+      },
+      "detail": "profile P2-MAINT, case/run match CLI, runExecutionId=runexec-<RunId> (not a P2 id), EXISTING_HISTORY, sealed/config/source SHA pinned"
+    },
+    {
+      "id": "RUN_ID_CASE_UNIQUE",
+      "passed": true,
+      "observed": {
+        "parentDirName": "b233b-live-run-20261219-p2m-07-final",
+        "listingOk": true,
+        "ownCaseDirName": "P2M-07-OWNERSHIP-SCOPE-REJECT",
+        "parentEntryCount": 1,
+        "parentEntries": [
+          "P2M-07-OWNERSHIP-SCOPE-REJECT"
+        ],
+        "unexpectedParentEntries": [],
+        "ownCaseDirPresent": true
+      },
+      "detail": "the run parent directory contains exactly this case directory and nothing else (any other file or directory entry, or a failed parent listing, fails here; sibling manifests are never consulted)"
+    },
+    {
+      "id": "TOOL_RESULT_REQUIRED_CHECKS",
+      "passed": true,
+      "observed": {
+        "schema": "b233b-p2-maint-result/v1",
+        "ok": true,
+        "identityMatchesCli": true,
+        "errorAbsent": true,
+        "requiredCheckIdCount": 16,
+        "missingRequiredIds": [],
+        "failedRequiredIds": [],
+        "duplicateCheckIds": []
+      },
+      "detail": "tool result ok=true, identity bound to CLI case/run/runExecutionId, no error, no duplicate check ids, and every required check id for this case is present and passed exactly once"
+    },
+    {
+      "id": "LAYER1_BEFORE_AFTER_AND_RECOMPUTE",
+      "passed": true,
+      "observed": {
+        "schemaOk": true,
+        "identityOk": true,
+        "structureProblems": [],
+        "missingRequiredLayer1Entries": [],
+        "beforeEntryCount": 24,
+        "afterEntryCount": 24,
+        "beforeAfterIdentical": true,
+        "recomputedVerifiedCount": 24,
+        "problemCount": 0,
+        "problems": []
+      },
+      "detail": "layer1-before/after strictly parse (schema b233b-p2-maint-layer1/v1, identity fields bound to the CLI when present, no duplicate or malformed entries, numeric sizes) and enumerate identical entries including all 9 artifacts, 7 templates, 5 singles and 3 plugin jars (plus root paper.jar for Paper cases); every listed file recomputes to the recorded SHA-256/size in the work dir (no symlinks)"
+    },
+    {
+      "id": "TOOLS_INVENTORY_SHA",
+      "passed": true,
+      "observed": {
+        "parsed": true,
+        "schema": "b233b-p2-maint-tools/v1",
+        "schemaOk": true,
+        "identityOk": true,
+        "chosenListKey": "files",
+        "rawEntryCount": 26,
+        "duplicateSameShaCount": 0,
+        "duplicateConflictingPathCount": 0,
+        "duplicateConflictingPaths": [],
+        "malformedEntryCount": 0,
+        "shaEntryCount": 26,
+        "resolvedAndCheckedCount": 26,
+        "mismatchedCount": 0,
+        "unresolvedPathCount": 0,
+        "mismatchedPaths": [],
+        "missingMandatoryEntries": []
+      },
+      "detail": "p2-maint-tools.json has schema b233b-p2-maint-tools/v1 with caseId/runId/runExecutionId bound to the CLI; its single files list dedupes cleanly by path (no conflicting duplicate sha), every entry resolves and recomputes to the recorded SHA-256, and the mandatory P2MaintTool/P2MaintVerifier/MiniJson sources, runner, README and both compiled main classes are present and verified"
+    },
+    {
+      "id": "RUNTIME_OBSERVATIONS_ISOLATION",
+      "passed": true,
+      "observed": {
+        "caseId": "P2M-07-OWNERSHIP-SCOPE-REJECT",
+        "runId": "run-20261219-p2m-07-final",
+        "paperStarted": false,
+        "paperExitCode": "null-or-absent",
+        "dedicatedLoopbackPort": "null-or-absent",
+        "forbiddenPortsAccessedCount": 0,
+        "sharedGateway8787Accesses": 0,
+        "realAi28895Accesses": 0,
+        "externalEgressConnections": 0,
+        "listenersAfterStopCount": 0,
+        "authlibLoopbackPinned": "null-or-absent",
+        "unifiedResourcePackEnabled": false,
+        "ownedProcessesStoppedCount": 0,
+        "allOwnedProcessesStopped": true,
+        "cleanPaperStop": "null-or-absent",
+        "layer1Immutable": true,
+        "note": "offline-no-paper: no Paper/Worker/Gateway/mock-AI process launched; no listening ports; no external egress",
+        "portsFreed": true,
+        "dedicatedPortFreedAfterStop": "null-or-absent",
+        "nonLoopbackListenersCount": 0,
+        "paperListeningPortsCount": 0,
+        "netstatEvidenceKind": "system-sample-no-owned-process",
+        "netstatSampledRowCount": 397,
+        "missingRequiredKeys": [],
+        "paperStartedExpectationOk": true,
+        "forbiddenPortsEmptyOk": true,
+        "zeroAccessCountsOk": true,
+        "listenersAfterStopEmptyOk": true,
+        "authlibPinnedOk": true,
+        "unifiedPackDisabledOk": true,
+        "ownedProcessesStoppedOk": true,
+        "cleanStopOk": true,
+        "layer1ImmutableOk": true,
+        "dedicatedPortOk": true,
+        "identityOk": true,
+        "portsFreedOk": true,
+        "dedicatedPortFreedOk": true,
+        "nonLoopbackListenersEmptyOk": true,
+        "forbiddenPortListenersEmptyOk": true,
+        "unexpectedPaperListenersEmptyOk": true,
+        "unexpectedPaperListenersPresent": true,
+        "paperListeningPortsOk": true,
+        "netstatEvidenceOk": true
+      },
+      "detail": "runner runtime observations carry every required key: paperStarted only for P2M-09/10, forbidden/shared/AI accesses and egress all zero, no listeners after stop, authlib pinned, unified pack disabled, owned processes stopped"
+    },
+    {
+      "id": "UNIFIED_RESOURCE_PACK_DISABLED_CONFIG",
+      "passed": true,
+      "observed": {
+        "coreConfigPresent": true,
+        "blocksConfigPresent": true,
+        "unifiedEnabledFalseInConfig": true,
+        "unifiedEnabledTrueInConfig": false,
+        "runtimeObsUnifiedResourcePackEnabled": false
+      },
+      "detail": "no live config enables the unified resource pack (enabled:false found in a plugin config or runner observations pin it false)"
+    },
+    {
+      "id": "DB_COPY_LOADED",
+      "passed": true,
+      "observed": {
+        "originalSha256": "886efcf1de1abe6758a7b563f547e5e398651b29251292ce92b3c9c9052ea3cc",
+        "originalSize": 458752,
+        "loaded": true,
+        "auditRowCount": 9,
+        "fenceRowCount": 7,
+        "localCheckpointCount": 8,
+        "copySha256AfterOpen": "886efcf1de1abe6758a7b563f547e5e398651b29251292ce92b3c9c9052ea3cc"
+      },
+      "detail": "final blocks.db copied to verifier-tmp/main and opened read-only via the production inspection-copy route; audit/fence/drop/checkpoint rows read"
+    },
+    {
+      "id": "LOCAL_MAXLIVE_CANONICAL_MATCH",
+      "passed": true,
+      "observed": {
+        "canonicalTableCount": 22,
+        "dbCopyLoaded": true,
+        "maxLocalSeq": 8,
+        "maxLocalBoundaryId": "brk:p7:1:x",
+        "maxLocalBoundaryPhase": "PRE_BOUNDARY",
+        "storedCanonicalStateDigest": "a41c38eb645eae4ecb2b2841e11bf7f80b7fa515a8b4eb586a4c3e95012a68aa",
+        "recomputedCanonicalStateDigest": "a41c38eb645eae4ecb2b2841e11bf7f80b7fa515a8b4eb586a4c3e95012a68aa",
+        "match": true
+      },
+      "detail": "final local max checkpoint canonical_state_digest equals production CanonicalStateDigest.computeCanonicalStateDigest recomputed over the 22 canonical tables of the final DB (verifier-tmp read-only inspection copy; final WorkDir DB never opened writable or mutated)"
+    },
+    {
+      "id": "EXTERNAL_WAL_SELF_CONSISTENT",
+      "passed": true,
+      "observed": {
+        "walLineCount": 8,
+        "rawParsedCount": 8,
+        "rawParseErrors": 0,
+        "productionVerifyOk": true,
+        "productionProblems": [],
+        "restoreSealCount": 0,
+        "unreferencedSnapshotSeqs": []
+      },
+      "detail": "production ExternalWalStore.verifyExternalSelfConsistency() re-run on the workdir external-anchor passes (chain, snapshots, mirror, seal chain)"
+    },
+    {
+      "id": "WAL_CHAIN_AND_MIRROR",
+      "passed": true,
+      "observed": {
+        "prevChainLinksOk": true,
+        "chainProblem": "",
+        "mirrorStoredEqualsLastWal": true,
+        "mirrorRawEqualsLastWalLine": true
+      },
+      "detail": "raw WAL prevChainDigest links verify (genesis + each prev = previous eventChainDigest) and the production mirror entry storedEquals the last WAL entry"
+    },
+    {
+      "id": "LOCAL_EXTERNAL_24COL_MATCH",
+      "passed": true,
+      "observed": {
+        "expectedSurvivingSeqs": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8"
+        ],
+        "localSeqs": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8"
+        ],
+        "matched24Count": 8,
+        "mismatched24Count": 0
+      },
+      "detail": "every local integrity_checkpoints row storedEquals the external WAL entry of the same seq, and the local seq set equals the seal-derived surviving interval set"
+    },
+    {
+      "id": "REFERENCED_SNAPSHOTS_OK",
+      "passed": true,
+      "observed": {
+        "referencedBaseCount": 1,
+        "problems": []
+      },
+      "detail": "every snapshot referenced by the WAL exists, its file SHA-256 equals the referencing entries' inventorySnapshotManifestSha256, and its parsed records recompute to the issuing entry's four independent digests"
+    },
+    {
+      "id": "SEQ1_SEALED_RESTORE_SET",
+      "passed": true,
+      "observed": {
+        "localSeq1RestoreSetId": "sealed-8ef40dd34703eb74d42a2910f7834f03",
+        "walSeq1RestoreSetId": "sealed-8ef40dd34703eb74d42a2910f7834f03",
+        "expectedSealedRestoreSetId": "sealed-8ef40dd34703eb74d42a2910f7834f03"
+      },
+      "detail": "seq1 restore_set_id equals the sealed baseline id in both the local checkpoint and the external WAL entry"
+    },
+    {
+      "id": "STARTUP_CLASSIFIER_RERUN",
+      "passed": true,
+      "observed": {
+        "ran": true,
+        "primaryHaltCode": "RESIDUAL_UNFINISHED",
+        "haltCode": "HALT-RESIDUAL-UNFINISHED",
+        "normalStart": false,
+        "observedReasons": [
+          "HALT-RESIDUAL-UNFINISHED",
+          "Step3:unfinished-boundary:brk-close:p2:1:a1",
+          "Step3:unfinished-boundary:brk-maint-close:p3:1:m0",
+          "Step3:unfinished-boundary:brk-vm:p4:1:a1",
+          "Step3:unfinished-boundary:brk-vm:p5:1:a1",
+          "Step3:unfinished-boundary:brk-maint-close:p6:1:m0",
+          "Step3:unfinished-boundary:brk-close:p6:1:a1",
+          "Step3:unfinished-boundary:brk:p7:1:x",
+          "Step3:drop_ledger.status:count=1",
+          "Step3:break_script_audit.fire_status:count=9",
+          "Step3:operation_fences.OP_SHORT_TERM:ACTIVE:fence:brk-close:p2:1:a1",
+          "Step3:operation_fences.OP_SHORT_TERM:ACTIVE:fence:brk-reconcile:p9:1:x",
+          "Step3:operation_fences.OP_SHORT_TERM:ACTIVE:fence:brk-maint-close:p3:1:m0",
+          "Step3:operation_fences.OP_SHORT_TERM:ACTIVE:fence:brk-vm:p4:1:a1",
+          "Step3:operation_fences.OP_SHORT_TERM:ACTIVE:fence:brk-vm:p5:1:a1",
+          "Step3:operation_fences.OP_SHORT_TERM:ACTIVE:fence:brk:p8:1:x",
+          "Step3:operation_fences.OP_SHORT_TERM:ACTIVE:fence:drp:p2:1:a1"
+        ],
+        "unresolvedReconciliation": [
+          "UNFINISHED_BOUNDARY:brk-close:p2:1:a1",
+          "UNFINISHED_BOUNDARY:brk-maint-close:p3:1:m0",
+          "UNFINISHED_BOUNDARY:brk-vm:p4:1:a1",
+          "UNFINISHED_BOUNDARY:brk-vm:p5:1:a1",
+          "UNFINISHED_BOUNDARY:brk-maint-close:p6:1:m0",
+          "UNFINISHED_BOUNDARY:brk-close:p6:1:a1",
+          "UNFINISHED_BOUNDARY:brk:p7:1:x",
+          "RESIDUAL:drop_ledger.status:p2:1",
+          "RESIDUAL:break_script_audit.fire_status:p1:1",
+          "RESIDUAL:break_script_audit.fire_status:p2:1",
+          "RESIDUAL:break_script_audit.fire_status:p3:1",
+          "RESIDUAL_FENCE:fence:brk-close:p2:1:a1:brk-close:p2:1:a1",
+          "RESIDUAL_FENCE:fence:brk-reconcile:p9:1:x:brk-reconcile:p9:1:x",
+          "RESIDUAL_FENCE:fence:brk-maint-close:p3:1:m0:brk-maint-close:p3:1:m0",
+          "RESIDUAL_FENCE:fence:brk-vm:p4:1:a1:brk-vm:p4:1:a1",
+          "RESIDUAL_FENCE:fence:brk-vm:p5:1:a1:brk-vm:p5:1:a1",
+          "RESIDUAL_FENCE:fence:brk:p8:1:x:brk:p8:1:x",
+          "RESIDUAL_FENCE:fence:drp:p2:1:a1:drp:p2:1:a1"
+        ],
+        "unobservableChecks": [
+          "UNOBSERVABLE_DUE_TO_PREREQUISITE_FAILURE(Step 4a)",
+          "UNOBSERVABLE_DUE_TO_PREREQUISITE_FAILURE(Step 4b/4c)"
+        ]
+      },
+      "detail": "production StartupClassifier re-run on the read-only DB copy + workdir external anchor completed (verdict asserted by the case-specific check)"
+    },
+    {
+      "id": "CASE_P2M07_LOCAL_CHECKPOINT_SET",
+      "passed": true,
+      "observed": {
+        "expectedSeqs": [
+          "6",
+          "5",
+          "4",
+          "3",
+          "2",
+          "1",
+          "8",
+          "7"
+        ],
+        "actualSeqs": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8"
+        ]
+      },
+      "detail": "local integrity_checkpoints seq set is exactly [6, 5, 4, 3, 2, 1, 8, 7]"
+    },
+    {
+      "id": "CASE_P2M07_SEED_STATUSES_UNCHANGED",
+      "passed": true,
+      "observed": {
+        "p1": "PENDING",
+        "p2": "PENDING",
+        "p3": "PENDING",
+        "p4": "BOUNDARY_RESERVED",
+        "p5": "EXECUTING",
+        "p6": "PENDING",
+        "p7": "PENDING",
+        "p8": "PENDING",
+        "p9": "PENDING"
+      },
+      "detail": "p1..p9 audits remain at their seeded fire statuses (p4 BOUNDARY_RESERVED, p5 EXECUTING, rest PENDING): every rejected close wrote zero rows"
+    },
+    {
+      "id": "CASE_P2M07_BOUNDARY_IDS_UNCHANGED",
+      "passed": true,
+      "observed": {
+        "p1": "(null)",
+        "p2": "(null)",
+        "p3": "(null)",
+        "p4": "brk-vm:p4:1:a1",
+        "p5": "brk-vm:p5:1:a1",
+        "p6": "(null)",
+        "p7": "(null)",
+        "p8": "(null)",
+        "p9": "(null)"
+      },
+      "detail": "script_boundary_id values remain the seeded ones (only p4/p5 carry their brk-vm ids) and no reason_code carries maintenance stamps: all rejections were zero-write"
+    },
+    {
+      "id": "CASE_P2M07_SEEDED_FENCES_STILL_ACTIVE",
+      "passed": true,
+      "observed": {
+        "brk-reconcile:p2:1": "ACTIVE",
+        "brk:p3:1": "ACTIVE",
+        "brk:p4:1": "ACTIVE",
+        "brk:p5:1": "ACTIVE",
+        "brk:p8:1": "ACTIVE",
+        "brk-reconcile:p9:1": "ACTIVE"
+      },
+      "detail": "every seeded blocking fence (p2 reconcile, p3/p4/p5/p8 brk, p9 reconcile) is still ACTIVE and untouched"
+    },
+    {
+      "id": "CASE_P2M07_FENCE_SET_EXACT",
+      "passed": true,
+      "observed": {
+        "expectedFenceCount": 7,
+        "actualFenceCount": 7,
+        "expectedFences": [
+          "fence:brk-close:p2:1:a1|brk-reconcile:p2:1|BREAK_SCRIPT|p2|<null>|OP_SHORT_TERM|brk-close:p2:1:a1|ACTIVE|0",
+          "fence:brk-maint-close:p3:1:m0|brk:p3:1|BREAK_SCRIPT|p3|<null>|OP_SHORT_TERM|brk-maint-close:p3:1:m0|ACTIVE|0",
+          "fence:brk-reconcile:p9:1:x|brk-reconcile:p9:1|BREAK_SCRIPT|p9|<null>|OP_SHORT_TERM|brk-reconcile:p9:1:x|ACTIVE|0",
+          "fence:brk-vm:p4:1:a1|brk:p4:1|BREAK_SCRIPT|p4|<null>|OP_SHORT_TERM|brk-vm:p4:1:a1|ACTIVE|0",
+          "fence:brk-vm:p5:1:a1|brk:p5:1|BREAK_SCRIPT|p5|<null>|OP_SHORT_TERM|brk-vm:p5:1:a1|ACTIVE|0",
+          "fence:brk:p8:1:x|brk:p8:1|BREAK_SCRIPT|p8|<null>|OP_SHORT_TERM|brk:p8:1:x|ACTIVE|0",
+          "fence:drp:p2:1:a1|drop:p2:1|DROP|p2|<null>|OP_SHORT_TERM|drp:p2:1:a1|ACTIVE|0"
+        ],
+        "actualFences": [
+          "fence:brk-close:p2:1:a1|brk-reconcile:p2:1|BREAK_SCRIPT|p2|<null>|OP_SHORT_TERM|brk-close:p2:1:a1|ACTIVE|0",
+          "fence:brk-maint-close:p3:1:m0|brk:p3:1|BREAK_SCRIPT|p3|<null>|OP_SHORT_TERM|brk-maint-close:p3:1:m0|ACTIVE|0",
+          "fence:brk-reconcile:p9:1:x|brk-reconcile:p9:1|BREAK_SCRIPT|p9|<null>|OP_SHORT_TERM|brk-reconcile:p9:1:x|ACTIVE|0",
+          "fence:brk-vm:p4:1:a1|brk:p4:1|BREAK_SCRIPT|p4|<null>|OP_SHORT_TERM|brk-vm:p4:1:a1|ACTIVE|0",
+          "fence:brk-vm:p5:1:a1|brk:p5:1|BREAK_SCRIPT|p5|<null>|OP_SHORT_TERM|brk-vm:p5:1:a1|ACTIVE|0",
+          "fence:brk:p8:1:x|brk:p8:1|BREAK_SCRIPT|p8|<null>|OP_SHORT_TERM|brk:p8:1:x|ACTIVE|0",
+          "fence:drp:p2:1:a1|drop:p2:1|DROP|p2|<null>|OP_SHORT_TERM|drp:p2:1:a1|ACTIVE|0"
+        ]
+      },
+      "detail": "operation_fences contains EXACTLY the 7 seeded rows (fence_id/resource_key/owner_kind/owner_id/order_id/fence_kind/bound_boundary_id/fence_state/step_gen), no extras, all ACTIVE OP_SHORT_TERM step_gen=0 with null order_id"
+    },
+    {
+      "id": "CASE_P2M07_PRE_SET_EXACT",
+      "passed": true,
+      "observed": {
+        "expectedPreIds": [
+          "brk-close:p2:1:a1",
+          "brk-close:p6:1:a1",
+          "brk-maint-close:p3:1:m0",
+          "brk-maint-close:p6:1:m0",
+          "brk-vm:p4:1:a1",
+          "brk-vm:p5:1:a1",
+          "brk:p7:1:x"
+        ],
+        "actualPreIds": [
+          "brk-close:p2:1:a1",
+          "brk-close:p6:1:a1",
+          "brk-maint-close:p3:1:m0",
+          "brk-maint-close:p6:1:m0",
+          "brk-vm:p4:1:a1",
+          "brk-vm:p5:1:a1",
+          "brk:p7:1:x"
+        ],
+        "anyCommitted": false,
+        "preShapeOk": true
+      },
+      "detail": "post-seq1 checkpoints are exactly the 7 seeded PRE_BOUNDARY rows {brk-close:p2:1:a1, brk-maint-close:p3:1:m0, brk-vm:p4:1:a1, brk-vm:p5:1:a1, brk-maint-close:p6:1:m0, brk-close:p6:1:a1, brk:p7:1:x} (step1, null outcome, BREAK_SCRIPT) with no COMMITTED rows anywhere"
+    },
+    {
+      "id": "CASE_P2M07_CLASSIFIER_STEP3_ONLY",
+      "passed": true,
+      "observed": {
+        "primaryHaltCode": "RESIDUAL_UNFINISHED",
+        "seededPresPresent": true
+      },
+      "detail": "seeded PRE checkpoints for p2..p5 remain present with no COMMITTED additions, and StartupClassifier stops at Step3 residual only (no Step1a/1b/2)"
+    },
+    {
+      "id": "CASE_P2M07_REEXECUTION_CLASSIFY_AND_APPROVAL",
+      "passed": true,
+      "observed": {
+        "classifyKinds": {
+          "p6": "BLOCKED",
+          "p7": "BLOCKED",
+          "p8": "BLOCKED",
+          "p9": "BLOCKED"
+        },
+        "blankMaintBatchRejected": true,
+        "colonMaintBatchRejected": true,
+        "genZeroRejected": true,
+        "error": ""
+      },
+      "detail": "independent re-execution on a fresh DB copy: production classifyResidual returns BLOCKED for p6..p9, and QuiescentApproval rejects blank/colon maintBatchId and gen<1 with IllegalArgumentException"
+    },
+    {
+      "id": "PAPER_LOGS_OFFLINE_ABSENT",
+      "passed": true,
+      "observed": {
+        "paperOutPresent": false,
+        "paperErrPresent": false,
+        "paperLatestPresent": false,
+        "logsLatestPresent": false
+      },
+      "detail": "offline case: no Paper was started and logs/latest.log, paper.out.log, paper.err.log and paper-latest.log are all absent"
+    },
+    {
+      "id": "SOURCE_FILES_UNCHANGED_FINAL",
+      "passed": true,
+      "observed": {
+        "manifestShaUnchanged": true,
+        "reverifiedCount": 81,
+        "sourceFileCount": 81,
+        "problemCount": 0,
+        "problems": []
+      },
+      "detail": "the sealed source manifest and every files[] entry in the source baseline dir are byte-identical after the run (source image untouched)"
+    },
+    {
+      "id": "HYGIENE_NO_SYMLINK_BOM_SECRET",
+      "passed": true,
+      "observed": {
+        "scannedPathCount": 15,
+        "symlinkCount": 0,
+        "bomFileCount": 0,
+        "secretShapeHitCount": 0,
+        "notes": []
+      },
+      "detail": "no symlinks in the evidence areas, no UTF-8 BOM in JSON/log/config text files, and no credential-shaped strings (Bearer/Authorization/api-key/webhook/password/secret-token shapes)"
+    },
+    {
+      "id": "OUTPUT_JSON_SECRET_SCAN",
+      "passed": true,
+      "observed": {
+        "secretShapeHitCount": 0,
+        "bomPresent": false,
+        "scannedReportAndEvidence": true
+      },
+      "detail": "serialized report/evidence JSON scanned before writing: no secret-shaped substrings and no UTF-8 BOM"
+    }
+  ],
+  "checksPassed": 32,
+  "failedCount": 0,
+  "allPassed": true,
+  "verdict": "PASS",
+  "skippedChecks": [
+    {
+      "id": "RENDERED_CONFIGS_PAPER_ONLY",
+      "reason": "paper-only-not-applicable"
+    },
+    {
+      "id": "SERVER_PROPERTIES_HARDENED",
+      "reason": "paper-only-not-applicable"
+    }
+  ],
+  "skippedCheckCount": 2,
+  "requiredCheckIds": [
+    "BASELINE_B1_IDENTITY",
+    "EXTERNAL_WAL_SELF_CONSISTENT",
+    "LOCAL_EXTERNAL_ROWS_MATCH",
+    "STARTUP_CLASSIFIER_EXPECTED",
+    "REJECT_PLACEMENT_GEN_MISMATCH",
+    "REJECT_B1A_NONNULL_PREV",
+    "REJECT_B1B_NULL_WRONG_PREV",
+    "REJECT_B1C_WRONG_PREV",
+    "REJECT_B2_WRONG_PREV",
+    "REJECT_C_WRONG_PREV",
+    "REJECT_MULTIPLE_PRES_BLOCKED",
+    "REJECT_FOREIGN_PRE_BLOCKED",
+    "REJECT_BLOCKING_BRK_FENCE_BLOCKED",
+    "REJECT_BLOCKING_RECONCILE_FENCE_BLOCKED",
+    "REJECT_APPROVAL_INVALID_INPUT",
+    "REJECT_ALL_ZERO_WRITE"
+  ],
+  "negativeControls": [],
+  "localSeq1RestoreSetId": "sealed-8ef40dd34703eb74d42a2910f7834f03"
+}

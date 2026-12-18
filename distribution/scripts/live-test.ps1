@@ -12,9 +12,19 @@ param(
   [switch]$NoShots,
   [string]$Owner = "",
   [string]$ReservationId = "",
+  # Reservation TTL note (B-239): the b239 scenario budget is 20m plus Paper startup
+  # (~4m) and the lease TTL is max(20, EstimateMinutes+10)m, so pass
+  # -EstimateMinutes 25 (or more) for b239 fresh/same runs or the lease can expire mid-run.
   [int]$EstimateMinutes = 8,
   [switch]$NoCoord,
-  [string]$CoordDir = ""
+  [string]$CoordDir = "",
+  # B-239 only: onboarding data mode for scenario b239-onboarding-and-quick-action.
+  # fresh = back up (SHA-256) + remove onboarding/playerdata state for fugubot1/2 under
+  #         %LOCALAPPDATA%\fugu-verify\b239-backups\<slot>-<stamp>\ (NOT restored at exit;
+  #         restore manually with the RESTORE.txt commands in that folder), then test as new.
+  # same  = keep whatever data the previous fresh run left (Paper-restart persistence check).
+  # auto  = do nothing (legacy state-based behaviour; default, all other scenarios).
+  [ValidateSet("auto", "fresh", "same")][string]$B239OnboardingMode = "auto"
 )
 
 $ErrorActionPreference = "Stop"
@@ -76,6 +86,10 @@ $script:EvidencePath = $null
 $script:NodeCode = $null
 $script:PluginsDir = $null
 $script:ConfigItems = @()
+$script:B239BackupDir = ""
+if ($B239OnboardingMode -ne "auto" -and $Scenario -ne "b239-onboarding-and-quick-action") {
+  throw "REFUSAL: -B239OnboardingMode $B239OnboardingMode is only valid with -Scenario b239-onboarding-and-quick-action (got $Scenario)"
+}
 $script:CoordLeaseId = ""
 $script:CoordSlot = ""
 $script:CoordServerPort = 0
@@ -768,7 +782,273 @@ function Get-ScenarioConfigSwaps {
   if ($LASTEXITCODE -ne 0) { throw "config swap read failed exit=$LASTEXITCODE" }
   $text = (@($raw) -join "`n").Trim()
   if (-not $text -or $text -eq "[]") { return @() }
-  return @($text | ConvertFrom-Json)
+  $parsed = $text | ConvertFrom-Json
+  if ($null -eq $parsed) { return @() }
+  if ($parsed -is [System.Array]) { return $parsed }
+  return @($parsed)
+}
+
+function Get-B239OfflineUuid([string]$Name) {
+  # Offline-mode UUID derivation used by Paper for playerdata filenames (mirrors the
+  # same helper in real-client-test.ps1; verified identical to Node's OfflinePlayer MD5).
+  $md5 = [System.Security.Cryptography.MD5]::Create()
+  $bytes = $md5.ComputeHash([System.Text.Encoding]::UTF8.GetBytes("OfflinePlayer:" + $Name))
+  $bytes[6] = ($bytes[6] -band 0x0f) -bor 0x30
+  $bytes[8] = ($bytes[8] -band 0x3f) -bor 0x80
+  $hex = -join ($bytes | ForEach-Object { $_.ToString("x2") })
+  return "$($hex.Substring(0, 8))-$($hex.Substring(8, 4))-$($hex.Substring(12, 4))-$($hex.Substring(16, 4))-$($hex.Substring(20, 12))"
+}
+
+function Get-B239LevelName {
+  # Level folder from server.properties (level-name, default "world"). Sanitized:
+  # path separators / traversal fall back to "world".
+  try {
+    $propsPath239 = Join-Path $script:TargetFull "server.properties"
+    if (Test-Path -LiteralPath $propsPath239) {
+      $text239 = Read-Utf8 $propsPath239
+      $m239 = [regex]::Match($text239, "(?m)^level-name\s*=\s*(.+?)\s*$")
+      if ($m239.Success) {
+        $lvl239 = $m239.Groups[1].Value.Trim().Trim('"', "'")
+        if ($lvl239 -match "^[A-Za-z0-9_.\-]+$" -and $lvl239 -notmatch "\.\.") { return $lvl239 }
+        Write-Host "WARN B239 level-name '$lvl239' rejected (unsafe chars); falling back to world"
+      }
+    }
+  } catch { Write-Host "WARN B239 level-name read failed: $($_.Exception.Message); using world" }
+  return "world"
+}
+
+function Invoke-B239CoreDbTraderReset {
+  param([string]$DbPath239, [string]$Uuid1, [string]$Uuid2)
+  # Deletes fugubot1/2 rows from trader_player_unlock in FuguCore DB (Paper stopped).
+  # Leftover unlock rows from previous runs made the server auto-complete step-trader in
+  # fresh mode. Python helper follows the b248-verify-session.ps1 pattern (temp .py file,
+  # sqlite3 stdlib, JSON last-line output). UUIDs are passed as argv and bound as SQL
+  # parameters (never interpolated). Any failure warns and returns an info string so the
+  # caller continues; the DB backup taken beforehand is the recovery path.
+  $info239 = "skipped"
+  if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
+    Write-Host "WARN B239 Core DB trader reset skipped: python not found (trader_player_unlock rows kept)"
+    return "python-unavailable"
+  }
+  $pyPath239 = Join-Path $env:TEMP ("fugu-b239-trader-reset-" + $PID + ".py")
+  $pyCode239 = @'
+import json
+import sqlite3
+import sys
+
+def emit(obj):
+    print(json.dumps(obj, ensure_ascii=True))
+
+def main():
+    db, u1, u2 = sys.argv[1], sys.argv[2], sys.argv[3]
+    con = sqlite3.connect(db, timeout=10)
+    try:
+        con.execute("PRAGMA busy_timeout=5000")
+        try:
+            con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        except Exception:
+            pass
+        tables = set(r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'"))
+        if "trader_player_unlock" not in tables:
+            emit({"ok": True, "deleted": 0, "remaining": 0, "note": "table-absent"})
+            return
+        con.execute("BEGIN IMMEDIATE")
+        cur = con.execute("DELETE FROM trader_player_unlock WHERE player_id IN (?, ?)", (u1, u2))
+        deleted = int(cur.rowcount)
+        con.execute("COMMIT")
+        try:
+            con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        except Exception:
+            pass
+        remaining = int(con.execute("SELECT COUNT(*) FROM trader_player_unlock WHERE player_id IN (?, ?)", (u1, u2)).fetchone()[0])
+        emit({"ok": True, "deleted": deleted, "remaining": remaining})
+    finally:
+        con.close()
+
+main()
+'@
+  try {
+    Write-Utf8 $pyPath239 $pyCode239
+    $prevEap239 = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    $raw239 = & python $pyPath239 $DbPath239 $Uuid1 $Uuid2 2>&1
+    $code239 = $LASTEXITCODE
+    $ErrorActionPreference = $prevEap239
+    $text239 = (@($raw239) | ForEach-Object { "$_" }) -join "`n"
+    if ($code239 -ne 0) {
+      Write-Host "WARN B239 Core DB trader reset python failed (exit=$code239): $text239"
+      $info239 = "python-failed-exit$code239"
+    } else {
+      $lines239 = @($text239 -split "`n" | Where-Object { $_.Trim().StartsWith("{") })
+      if ($lines239.Count -eq 0) {
+        Write-Host "WARN B239 Core DB trader reset: no JSON output: $text239"
+        $info239 = "python-no-json"
+      } else {
+        $obj239 = $lines239[$lines239.Count - 1] | ConvertFrom-Json
+        Write-Host "B239 FRESH Core DB trader_player_unlock deleted=$($obj239.deleted) remaining=$($obj239.remaining)"
+        $info239 = "deleted=$($obj239.deleted) remaining=$($obj239.remaining)"
+      }
+    }
+  } catch {
+    Write-Host "WARN B239 Core DB trader reset failed (continuing): $($_.Exception.Message)"
+    $info239 = "python-error"
+  }
+  if (Test-Path -LiteralPath $pyPath239) { Remove-Item -LiteralPath $pyPath239 -Force -ErrorAction SilentlyContinue }
+  return $info239
+}
+
+function Invoke-B239FreshReset {
+  # B-239 fresh mode (scenario b239-onboarding-and-quick-action only): back up the
+  # onboarding state + fugubot1/2 player data of the verify slot, then remove it so the
+  # bots join as brand-new players. Backups are deliberately NOT restored on exit
+  # (mode "same" must reuse the data this run creates). The backup folder keeps a
+  # manifest.json (SHA-256 per file) and RESTORE.txt with copy-back commands.
+  # Paper is not running yet when this runs (called right after Backup-ScenarioConfigs).
+  if ($Scenario -ne "b239-onboarding-and-quick-action" -or $B239OnboardingMode -ne "fresh") { return }
+  $slotFolder = Split-Path -Leaf $script:TargetFull.TrimEnd('\', '/')
+  if ($slotFolder -ne "26.2" -and $slotFolder -notmatch "^slot-\d+$") {
+    throw "REFUSAL: B239 fresh mode requires a verify slot folder (slot-* or Desktop 26.2), got $script:TargetFull"
+  }
+  Assert-NotProduction $script:TargetFull
+  $slotTag = if ($script:CoordSlot) { $script:CoordSlot } else { $slotFolder }
+  $stamp239 = Get-Date -Format "yyyyMMdd-HHmmss"
+  $backupRoot239 = Join-Path $env:LOCALAPPDATA "fugu-verify\b239-backups"
+  $script:B239BackupDir = Join-Path $backupRoot239 ("$slotTag-$stamp239")
+  New-Item -ItemType Directory -Force -Path $script:B239BackupDir | Out-Null
+  $verifyRoot239 = [System.IO.Path]::GetFullPath($backupRoot239)
+  if (-not $script:B239BackupDir.StartsWith($verifyRoot239, [System.StringComparison]::OrdinalIgnoreCase)) {
+    throw "REFUSAL: B239 backup dir escapes $verifyRoot239"
+  }
+  $levelName239 = Get-B239LevelName
+  $targets239 = @()
+  $onboardingPath239 = Join-Path $script:TargetFull "plugins\FuguPlayerUx\onboarding.yml"
+  Assert-NotProduction $onboardingPath239
+  $targets239 += $onboardingPath239
+  foreach ($botName239 in @("fugubot1", "fugubot2")) {
+    $bu239 = Get-B239OfflineUuid $botName239
+    $targets239 += (Join-Path $script:TargetFull ("$levelName239\playerdata\$bu239.dat"))
+    $targets239 += (Join-Path $script:TargetFull ("$levelName239\players\data\$bu239.dat"))
+    # .dat_old backups can also make Paper treat the player as existing; remove both layouts.
+    $targets239 += (Join-Path $script:TargetFull ("$levelName239\playerdata\$bu239.dat_old"))
+    $targets239 += (Join-Path $script:TargetFull ("$levelName239\players\data\$bu239.dat_old"))
+    $targets239 += (Join-Path $script:TargetFull ("$levelName239\stats\$bu239.json"))
+    $targets239 += (Join-Path $script:TargetFull ("$levelName239\advancements\$bu239.json"))
+    # 26.2 new layout: leftover advancements/stats under players\ also trigger the
+    # AchievementRewardListener bulk sync (ticket flood on /fugu claim). Remove both.
+    $targets239 += (Join-Path $script:TargetFull ("$levelName239\players\stats\$bu239.json"))
+    $targets239 += (Join-Path $script:TargetFull ("$levelName239\players\advancements\$bu239.json"))
+  }
+  $items239 = @()
+  $restoreLines239 = @(
+    "# B-239 fresh backup restore (run from PowerShell; Paper must be stopped)",
+    "# BackupDir: $($script:B239BackupDir)",
+    "# Target:    $($script:TargetFull)"
+  )
+  # Phase 1: copy backups only (no removals yet). manifest/RESTORE.txt are written right
+  # after all copies complete (see $writeManifest239 below), before any removal/rewrite,
+  # so a mid-reset failure still leaves a complete manual recovery path.
+  $idx239 = 0
+  foreach ($fp239 in $targets239) {
+    Assert-NotProduction $fp239
+    if (Test-Path -LiteralPath $fp239) {
+      $bak239 = Join-Path $script:B239BackupDir ("b239-fresh-" + $idx239 + "-" + (Split-Path -Leaf $fp239) + ".bak")
+      Copy-Item -LiteralPath $fp239 -Destination $bak239 -Force
+      $sha239 = Get-Sha256 $fp239
+      if ((Get-Sha256 $bak239) -ne $sha239) { throw "B239 fresh backup hash mismatch: $fp239" }
+      $items239 += [pscustomobject]@{ target = $fp239; backup = $bak239; sha256 = $sha239; existed = $true }
+      $restoreLines239 += "Copy-Item -LiteralPath `"$bak239`" -Destination `"$fp239`" -Force"
+      Write-Host "B239 FRESH backed up $fp239"
+    } else {
+      $items239 += [pscustomobject]@{ target = $fp239; backup = ""; sha256 = ""; existed = $false }
+      $restoreLines239 += "# absent at backup time (nothing to restore): $fp239"
+    }
+    $idx239++
+  }
+  # usercache backup (entry rewrite deferred until after the early manifest write below).
+  $usercachePath239 = Join-Path $script:TargetFull "usercache.json"
+  $usercacheInfo239 = "absent"
+  if (Test-Path -LiteralPath $usercachePath239) {
+    Assert-NotProduction $usercachePath239
+    $ucBak239 = Join-Path $script:B239BackupDir "b239-fresh-usercache.json.bak"
+    Copy-Item -LiteralPath $usercachePath239 -Destination $ucBak239 -Force
+    $ucSha239 = Get-Sha256 $usercachePath239
+    if ((Get-Sha256 $ucBak239) -ne $ucSha239) { throw "B239 fresh usercache backup hash mismatch" }
+    $items239 += [pscustomobject]@{ target = $usercachePath239; backup = $ucBak239; sha256 = $ucSha239; existed = $true }
+    $restoreLines239 += "Copy-Item -LiteralPath `"$ucBak239`" -Destination `"$usercachePath239`" -Force"
+    $usercacheInfo239 = "backed-up"
+  }
+  # Core DB backup: leftover trader_player_unlock rows would auto-complete step-trader in
+  # fresh mode. The DB file itself is kept (rows are deleted in place below via Python);
+  # this byte backup is the recovery path and is recorded in manifest/RESTORE.txt.
+  $coreDbPath239 = Join-Path $script:TargetFull "plugins\FuguCore\fugu-core.db"
+  $coreDbInfo239 = "absent"
+  if (Test-Path -LiteralPath $coreDbPath239) {
+    Assert-NotProduction $coreDbPath239
+    $coreBak239 = Join-Path $script:B239BackupDir "b239-fresh-fugu-core.db.bak"
+    Copy-Item -LiteralPath $coreDbPath239 -Destination $coreBak239 -Force
+    $coreSha239 = Get-Sha256 $coreDbPath239
+    if ((Get-Sha256 $coreBak239) -ne $coreSha239) { throw "B239 fresh Core DB backup hash mismatch" }
+    $items239 += [pscustomobject]@{ target = $coreDbPath239; backup = $coreBak239; sha256 = $coreSha239; existed = $true }
+    $restoreLines239 += "Copy-Item -LiteralPath `"$coreBak239`" -Destination `"$coreDbPath239`" -Force"
+    $coreDbInfo239 = "backed-up"
+    Write-Host "B239 FRESH backed up Core DB $coreDbPath239"
+  }
+  # Early manifest/RESTORE.txt (immediately after backups complete, before removals):
+  # a failure anywhere below still leaves a complete manual recovery path.
+  $writeManifest239 = {
+    param([string]$phase239)
+    $manifest239 = [ordered]@{
+      scenario = $Scenario
+      mode = $B239OnboardingMode
+      phase = $phase239
+      slot = $slotTag
+      target = $script:TargetFull
+      levelName = $levelName239
+      createdAt = (Get-Date).ToUniversalTime().ToString("o")
+      backupDir = $script:B239BackupDir
+      usercache = $usercacheInfo239
+      coreDb = $coreDbInfo239
+      files = @($items239)
+      restoreHint = "See RESTORE.txt in backupDir; copy backups back over targets (Paper stopped), delete targets recorded existed=false."
+    }
+    Write-Utf8 (Join-Path $script:B239BackupDir "manifest.json") (($manifest239 | ConvertTo-Json -Depth 6) + "`n")
+    Write-Utf8 (Join-Path $script:B239BackupDir "RESTORE.txt") ((@($restoreLines239) -join "`n") + "`n")
+  }
+  & $writeManifest239 "backed-up"
+  # Phase 2: removals (usercache.json itself is rewritten in place below, not deleted).
+  foreach ($fp239 in $targets239) {
+    if (Test-Path -LiteralPath $fp239) {
+      Remove-Item -LiteralPath $fp239 -Force
+      Write-Host "B239 FRESH removed $fp239"
+    }
+  }
+  if (Test-Path -LiteralPath $usercachePath239) {
+    try {
+      $ucText239 = Read-Utf8 $usercachePath239
+      # PS 5.1: @($text | ConvertFrom-Json) collapses a JSON array to one element; assign
+      # first, then wrap, so entry counts/filtering (and the manifest) are correct.
+      $parsed239 = $ucText239 | ConvertFrom-Json
+      $ucEntries239 = @($parsed239)
+      $kept239 = @($ucEntries239 | Where-Object { @("fugubot1", "fugubot2") -notcontains ([string]$_.name) })
+      if ($kept239.Count -ne $ucEntries239.Count) {
+        $newText239 = if ($kept239.Count -eq 0) { "[]" } else { ConvertTo-Json -InputObject @($kept239) -Compress }
+        Write-Utf8 $usercachePath239 $newText239
+        $usercacheInfo239 = "entries-removed $($ucEntries239.Count)->$($kept239.Count)"
+        Write-Host "B239 FRESH usercache entries removed for fugubot1/fugubot2 ($($ucEntries239.Count) -> $($kept239.Count))"
+      }
+    } catch {
+      Write-Host "WARN B239 usercache rewrite skipped: $($_.Exception.Message) (byte backup kept; restore with RESTORE.txt)"
+      $usercacheInfo239 = "backed-up-rewrite-skipped"
+    }
+  }
+  # Delete leftover trader unlock rows (Paper still stopped; DB backup above is the
+  # recovery path). Failures warn and continue.
+  if ($coreDbInfo239 -eq "backed-up") {
+    $coreDbInfo239 = "backed-up; " + (Invoke-B239CoreDbTraderReset -DbPath239 $coreDbPath239 -Uuid1 (Get-B239OfflineUuid "fugubot1") -Uuid2 (Get-B239OfflineUuid "fugubot2"))
+  }
+  $restoreLines239 += "# To return to the exact pre-fresh state, run the Copy-Item lines above, then delete files marked absent."
+  & $writeManifest239 "fresh-applied"
+  Write-Host "B239 FRESH backup ready: $($script:B239BackupDir) (manifest.json + RESTORE.txt; NOT auto-restored)"
 }
 
 function Backup-ScenarioConfigs {
@@ -1373,6 +1653,12 @@ try {
   }
   $script:SessionActive = $true
   Backup-ScenarioConfigs
+  # B-239 fresh mode: remove onboarding/bot state BEFORE Enable-ScenarioConfigs/Paper start
+  # (no-op for every other scenario and for modes auto/same).
+  Invoke-B239FreshReset
+  if ($Scenario -eq "b239-onboarding-and-quick-action") {
+    Write-Host "B239 onboarding mode=$B239OnboardingMode backupDir=$script:B239BackupDir (fresh=reset above, same=keep previous fresh data, auto=state-based)"
+  }
 
   $script:PaperPid = 0
   $script:ViaJars = @()
@@ -1464,6 +1750,8 @@ try {
   $env:FUGU_EVIDENCE = $script:EvidencePath
   $env:FUGU_PROFILES = $profiles
   $env:FUGU_SERVER = $script:TargetFull
+  $env:FUGU_B239_MODE = $B239OnboardingMode
+  $env:FUGU_B239_BACKUP_DIR = $script:B239BackupDir
   $prevBuildRoot = $env:FUGU_BUILD_ROOT
   $env:FUGU_BUILD_ROOT = if (Get-Command Get-FuguBuildRoot -ErrorAction SilentlyContinue) {
     Get-FuguBuildRoot $Root
@@ -1495,6 +1783,8 @@ try {
     Pop-Location
     Remove-Item Env:\FUGU_RCON_PASSWORD -ErrorAction SilentlyContinue
     Remove-Item Env:\FUGU_SERVER -ErrorAction SilentlyContinue
+    Remove-Item Env:\FUGU_B239_MODE -ErrorAction SilentlyContinue
+    Remove-Item Env:\FUGU_B239_BACKUP_DIR -ErrorAction SilentlyContinue
     Remove-Item Env:\FUGU_NO_SHOTS -ErrorAction SilentlyContinue
     Remove-Item Env:\FUGU_MAP_GW_URL -ErrorAction SilentlyContinue
     Remove-Item Env:\FUGU_MAP_GW_PORT -ErrorAction SilentlyContinue

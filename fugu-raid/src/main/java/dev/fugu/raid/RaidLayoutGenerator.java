@@ -50,6 +50,21 @@ public final class RaidLayoutGenerator {
                 true);
     }
 
+    /** Tier-aware convenience overload (B-230); secondary extract defaults to {@code true}. */
+    public static RaidLayout generate(
+            int width,
+            int depth,
+            int floorCount,
+            int minRoomSize,
+            int maxRoomSize,
+            int floorSeparationX,
+            long seed,
+            RaidTier tier) {
+        return generate(
+                width, depth, floorCount, minRoomSize, maxRoomSize, floorSeparationX, seed,
+                true, tier);
+    }
+
     public static RaidLayout generate(
             int width,
             int depth,
@@ -59,6 +74,26 @@ public final class RaidLayoutGenerator {
             int floorSeparationX,
             long seed,
             boolean secondaryExtract) {
+        return generate(
+                width, depth, floorCount, minRoomSize, maxRoomSize, floorSeparationX, seed,
+                secondaryExtract, null);
+    }
+
+    /**
+     * Tier-aware generation (B-230). A {@code null} tier keeps the legacy behaviour; for
+     * {@code TIER_1}/{@code TIER_2} the T4-only {@code TIER_4_ELITE_VAULT} templates are
+     * excluded from every cell's candidate pool, while T3/T4 generation is unchanged.
+     */
+    public static RaidLayout generate(
+            int width,
+            int depth,
+            int floorCount,
+            int minRoomSize,
+            int maxRoomSize,
+            int floorSeparationX,
+            long seed,
+            boolean secondaryExtract,
+            RaidTier tier) {
         if (width < 2 || depth < 2) {
             throw new IllegalArgumentException("width/depth must be >= 2");
         }
@@ -228,7 +263,8 @@ public final class RaidLayoutGenerator {
                 RaidFloorTheme theme = RaidFloorTheme.forFloor(cell.floor(), floorCount);
                 RaidModuleType type = types.get(cell);
                 long roomSeed = RaidRoomCatalog.roomSeed(seed, cell.floor(), cell.x(), cell.z());
-                RaidRoomTemplate template = RaidRoomCatalog.selectTemplate(theme, type, roomSeed);
+                RaidRoomTemplate template =
+                        RaidRoomCatalog.selectTemplate(theme, type, roomSeed, tier);
                 RaidCell enriched = cell.withTemplate(theme, template.id());
                 enrichedByCoord.put(cell, enriched);
                 assignedCells.add(enriched);

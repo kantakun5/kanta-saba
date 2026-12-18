@@ -1,0 +1,1 @@
+GATE_REJECTION_RESULT verdict=PASS case=C-DENY-INNER-01 runId=run-20261218-n-cdenyinner01-final runExecutionId=runexec-run-20261218-n-cdenyinner01-final configProfileId=2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98 expectedGate=GATE_INNER_COEXIST_DENY workDir=C:\Users\12100f\AppData\Local\Temp\opencode\b233b-live-run-20261218-n-cdenyinner01-final\C-DENY-INNER

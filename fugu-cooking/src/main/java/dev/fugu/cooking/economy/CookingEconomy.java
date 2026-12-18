@@ -2,6 +2,7 @@ package dev.fugu.cooking.economy;
 
 import dev.fugu.api.control.ControlPlaneService;
 import dev.fugu.api.currency.CurrencyService;
+import dev.fugu.cooking.catalog.CropType;
 import dev.fugu.cooking.catalog.SeasoningType;
 import dev.fugu.cooking.catalog.UtensilType;
 import dev.fugu.cooking.core.CookingConfig;
@@ -43,6 +44,8 @@ public final class CookingEconomy {
     public static final String REWARD_REASON = "cooking_dex_milestone";
     public static final String AI_OVERFLOW_ITEM_KEY = "ai_overflow";
     public static final String AI_OVERFLOW_REFUND_REASON = "cooking_ai_overflow_refund";
+    public static final String DAILY_REQUEST_REWARD_REASON = "cooking_daily_request";
+    public static final String DAILY_REQUEST_REFUND_REASON = "cooking_daily_request_refund";
 
     public enum MilestoneTier {
         DEX_10("dex_10", 10, false),
@@ -82,14 +85,23 @@ public final class CookingEconomy {
         }
     }
 
-    public record TxResult(boolean ok, boolean nsf, FuguErrorCode errorCode, String operationId) {
+    public record TxResult(
+            boolean ok, boolean nsf, FuguErrorCode errorCode, String operationId, boolean replay) {
+        public TxResult(boolean ok, boolean nsf, FuguErrorCode errorCode, String operationId) {
+            this(ok, nsf, errorCode, operationId, false);
+        }
+
         public static TxResult ok(String operationId) {
-            return new TxResult(true, false, FuguErrorCode.OK, operationId == null ? "" : operationId);
+            return new TxResult(true, false, FuguErrorCode.OK, operationId == null ? "" : operationId, false);
+        }
+
+        public static TxResult ok(String operationId, boolean replay) {
+            return new TxResult(true, false, FuguErrorCode.OK, operationId == null ? "" : operationId, replay);
         }
 
         public static TxResult error(FuguErrorCode code) {
             FuguErrorCode c = code == null ? FuguErrorCode.INTERNAL : code;
-            return new TxResult(false, c == FuguErrorCode.VALIDATION_FAILED, c, "");
+            return new TxResult(false, c == FuguErrorCode.VALIDATION_FAILED, c, "", false);
         }
 
         /** The ledger result is unknown: the posting may already have committed (P1-6). */
@@ -183,6 +195,44 @@ public final class CookingEconomy {
             case GOLD_LEAF -> config.goldLeafCoins();
         };
         return chargeSinkAsync(playerUuid, "seasoning_" + seasoning.id(), coins, operationNonce);
+    }
+
+    /** B-262: SINK charge for one crop seed ({@code cook-sink-seed_<cropId>-<nonce>}, {@code config.seedCoins()}). */
+    public CompletableFuture<TxResult> chargeSeedAsync(
+            UUID playerUuid, CropType crop, UUID operationNonce) {
+        Objects.requireNonNull(crop, "crop");
+        return chargeSinkAsync(playerUuid, "seed_" + crop.id(), config.seedCoins(), operationNonce);
+    }
+
+    /**
+     * B-262: SOURCE reward for today's daily request under the per-day idempotency key
+     * {@code cook-daily-request-<dayKey>-<uuid>} (replays never double-credit).
+     */
+    public CompletableFuture<TxResult> rewardDailyRequestAsync(
+            UUID playerUuid, String dayKey, long coins) {
+        if (dayKey == null || dayKey.isBlank() || playerUuid == null) {
+            return CompletableFuture.completedFuture(TxResult.error(FuguErrorCode.MAINTENANCE_REQUIRED));
+        }
+        return refundWithKeyAsync(
+                playerUuid, coins,
+                "cook-daily-request-" + dayKey.strip() + "-" + playerUuid,
+                DAILY_REQUEST_REWARD_REASON);
+    }
+
+    /**
+     * B-262: idempotent clawback of a daily-request reward that could not be completed.
+     * The reward was a SOURCE credit, so the refund is a SINK charge under
+     * {@code cook-daily-request-refund-<dayKey>-<uuid>} (never a second SOURCE credit).
+     */
+    public CompletableFuture<TxResult> refundDailyRequestAsync(
+            UUID playerUuid, String dayKey, long coins) {
+        if (dayKey == null || dayKey.isBlank() || playerUuid == null) {
+            return CompletableFuture.completedFuture(TxResult.error(FuguErrorCode.MAINTENANCE_REQUIRED));
+        }
+        return chargeSinkWithKeyAsync(
+                playerUuid, coins,
+                "cook-daily-request-refund-" + dayKey.strip() + "-" + playerUuid,
+                DAILY_REQUEST_REFUND_REASON);
     }
 
     public CompletableFuture<TxResult> chargeSkilletAsync(UUID playerUuid, UUID operationNonce) {
@@ -530,7 +580,7 @@ public final class CookingEconomy {
             return TxResult.error(FuguErrorCode.COMMIT_UNKNOWN);
         }
         if (res.errorCode() == FuguErrorCode.OK) {
-            return TxResult.ok(res.operationId().map(id -> id.value()).orElse(""));
+            return TxResult.ok(res.operationId().map(id -> id.value()).orElse(""), res.replay());
         }
         return TxResult.error(res.errorCode());
     }

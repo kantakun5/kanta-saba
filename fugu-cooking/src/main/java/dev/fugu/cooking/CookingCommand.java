@@ -9,6 +9,7 @@ import dev.fugu.cooking.catalog.DishCatalog;
 import dev.fugu.cooking.catalog.DishDefinition;
 import dev.fugu.cooking.catalog.DishStation;
 import dev.fugu.cooking.catalog.FishBonusLogic;
+import dev.fugu.cooking.catalog.IngredientGuideCatalog;
 import dev.fugu.cooking.catalog.IngredientId;
 import dev.fugu.cooking.catalog.IngredientToken;
 import dev.fugu.cooking.catalog.QualityLogic;
@@ -17,6 +18,8 @@ import dev.fugu.cooking.catalog.UtensilType;
 import dev.fugu.cooking.core.CookingBuffCaps;
 import dev.fugu.cooking.core.CookingConfig;
 import dev.fugu.cooking.core.CookingRank;
+import dev.fugu.cooking.core.DailyCookingRequest;
+import dev.fugu.cooking.daily.DailyCookingRequestService;
 import dev.fugu.cooking.db.CookingDatabase;
 import dev.fugu.cooking.db.CookingDatabase.PlacedFeastRow;
 import dev.fugu.cooking.db.CookingDatabase.ProfileRow;
@@ -61,7 +64,7 @@ import org.bukkit.plugin.Plugin;
  */
 public final class CookingCommand implements CommandExecutor, TabCompleter {
     private static final List<String> USER_SUBS =
-            List.of("classic", "studio", "art", "dex", "ai", "recipes", "shop", "rank", "chef", "feast", "toggle", "help");
+            List.of("classic", "studio", "art", "dex", "ai", "recipes", "shop", "guide", "daily", "rank", "chef", "feast", "toggle", "help");
     private static final List<String> ADMIN_SUBS = List.of(
             "give",
             "giveing",
@@ -186,6 +189,8 @@ public final class CookingCommand implements CommandExecutor, TabCompleter {
             case "dex", "recipes" -> requirePlayer(sender, cookingGui::openDex);
             case "ai" -> requirePlayer(sender, p -> cookingGui.openAiDex(p, 0));
             case "shop" -> requirePlayer(sender, cookingGui::openShop);
+            case "guide" -> requirePlayer(sender, player -> handleGuide(player, args));
+            case "daily" -> requirePlayer(sender, this::showDailyRequest);
             case "rank" -> requirePlayer(sender, cookingGui::openRank);
             case "chef" -> requirePlayer(sender, p -> {
                 if (args.length >= 2 && "consult".equalsIgnoreCase(args[1])) {
@@ -243,6 +248,54 @@ public final class CookingCommand implements CommandExecutor, TabCompleter {
         }
     }
 
+    /** Parses the optional 1-based {@code /cook guide [page]} argument (clamped to 1..pageCount). */
+    static int guideUserPage(String raw, int pageCount) {
+        int pages = Math.max(1, pageCount);
+        int page = 1;
+        if (raw != null && !raw.isBlank()) {
+            try {
+                page = Integer.parseInt(raw.strip());
+            } catch (NumberFormatException ex) {
+                page = 1;
+            }
+        }
+        return Math.max(1, Math.min(pages, page));
+    }
+
+    /** One-line admin-status fragment for today's daily request (parsed by live tests). */
+    static String dailyRequestStatusLine(CookingConfig config) {
+        DailyCookingRequest request = DailyCookingRequest.forToday(config);
+        return String.format(Locale.ROOT, "daily_request=%s required=%d rewardCoins=%d",
+                request.ingredientId(), request.requiredCount(), request.rewardCoins());
+    }
+
+    private void handleGuide(Player player, String[] args) {
+        int page = guideUserPage(args.length >= 2 ? args[1] : null, CookingGui.guidePageCount());
+        cookingGui.openGuide(player, page);
+    }
+
+    private void showDailyRequest(Player player) {
+        DailyCookingRequest request = DailyCookingRequest.forToday(config);
+        IngredientId ingredient = request.ingredient();
+        int held = DailyCookingRequestService.countHeld(player, ingredient);
+        boolean completed = false;
+        try {
+            completed = database.findDailyRequestClaim(request.dayKey(), player.getUniqueId())
+                    .map(CookingDatabase.DailyRequestClaimRow::completed)
+                    .orElse(false);
+        } catch (SQLException ex) {
+            plugin.getLogger().log(Level.WARNING, "Failed to load daily-request state", ex);
+        }
+        String status = DailyCookingRequestService.statusText(held, request.requiredCount(), completed);
+        CookingTexts.sendHighlight(player, "【本日のマロン依頼】" + ingredient.displayName());
+        CookingTexts.sendInfo(player, "必要数: " + request.requiredCount() + " 個 / 現在の所持数: " + held + " 個");
+        CookingTexts.sendInfo(player, "報酬: " + request.rewardCoins() + "C ＋ おまかせ種 1 個");
+        CookingTexts.sendInfo(player, "入手先: " + IngredientGuideCatalog.ingredientSourceText(ingredient));
+        CookingTexts.sendInfo(player, completed
+                ? "状態: 本日完了（納品は完了済みです）"
+                : "状態: " + status + "（納品は /cook shop の本日の依頼カードをクリック）");
+    }
+
     private void handleStudio(Player player, String[] args) {
         String comboHash = args.length >= 2 ? args[1] : "";
         if (companionBridge != null && companionBridge.isCompanionCapable(player)) {
@@ -295,7 +348,9 @@ public final class CookingCommand implements CommandExecutor, TabCompleter {
         CookingTexts.sendHighlight(sender, "=== FuguCooking コマンド一覧 ===");
         CookingTexts.sendInfo(sender, "/cook [dex|recipes] - 定番料理図鑑（40種のお手本レシピ帳）を開く");
         CookingTexts.sendInfo(sender, "/cook ai - サーバー共有 AI創作図鑑を開く");
-        CookingTexts.sendInfo(sender, "/cook shop - 調味料＆全5器具（鉄フライパン/まな板/石窯/喫茶台/燻製器）ショップを開く");
+        CookingTexts.sendInfo(sender, "/cook shop - 調味料＆全5器具（鉄フライパン/まな板/石窯/喫茶台/燻製器）ショップを開く（種ショップ・マロン解放後1個" + config.seedCoins() + "C）");
+        CookingTexts.sendInfo(sender, "/cook guide [page] - 自給自足ガイド（作物12種＋採取36種）へ直行（ページ 1〜3）");
+        CookingTexts.sendInfo(sender, "/cook daily - 本日のマロン食材依頼（必要数・所持数・報酬・入手先）を案内");
         CookingTexts.sendInfo(sender, "/cook rank - 料理人ランク＆シェフ手帳（称号・調味料特典、コイン報酬なし）");
         CookingTexts.sendInfo(sender, "/cook chef [consult] - AIシェフに手持ち食材で相談する");
         CookingTexts.sendInfo(sender, "/cook feast - 設置中のごちそう大皿一覧を見る");
@@ -495,6 +550,10 @@ public final class CookingCommand implements CommandExecutor, TabCompleter {
             return;
         }
         DishDefinition dish = dishOpt.get();
+        if (dish.isBossDish() && !config.bossDishesEnabled()) {
+            CookingTexts.sendError(sender, "ボス料理は現在無効です（boss-dishes.enabled: false）: " + dish.displayName());
+            return;
+        }
         int stars = args.length >= 5 ? clamp(parseIntOr(args[4], 1), 1, 3) : 1;
         int defaultServings = QualityLogic.computeFeastServings(
                 config.feastBaseServings(), config.feastMaxServings(), 1, FishBonusLogic.FishEvaluation.NONE);
@@ -718,7 +777,7 @@ public final class CookingCommand implements CommandExecutor, TabCompleter {
         }
         String statusLine = String.format(
                 Locale.ROOT,
-                "crops=%d skillets=%d pots=%d feasts=%d kitchens=%d total=%d pack=%s:%d ai=%s:%s db=%s unified=%s stations=%d smokers=%d dishes=%d",
+                "crops=%d skillets=%d pots=%d feasts=%d kitchens=%d total=%d pack=%s:%d ai=%s:%s db=%s unified=%s stations=%d smokers=%d dishes=%d %s",
                 crops,
                 skillets,
                 pots,
@@ -733,7 +792,8 @@ public final class CookingCommand implements CommandExecutor, TabCompleter {
                 resourcePackService.isDelegatedToUnified(),
                 stations,
                 smokers,
-                DishCatalog.allDishes().size());
+                DishCatalog.allDishes().size(),
+                dailyRequestStatusLine(config));
         sender.sendMessage(Component.text(statusLine));
         CookingTexts.sendInfo(
                 sender,
@@ -837,6 +897,13 @@ public final class CookingCommand implements CommandExecutor, TabCompleter {
             }
             return prefixFilter(candidates, args[0]);
         }
+        if ("guide".equalsIgnoreCase(args[0]) && args.length == 2) {
+            List<String> pages = new ArrayList<>();
+            for (int p = 1; p <= CookingGui.guidePageCount(); p++) {
+                pages.add(String.valueOf(p));
+            }
+            return prefixFilter(pages, args[1]);
+        }
         if ("chef".equalsIgnoreCase(args[0]) && args.length == 2) {
             return prefixFilter(List.of("consult"), args[1]);
         }
@@ -862,7 +929,7 @@ public final class CookingCommand implements CommandExecutor, TabCompleter {
         }
         if (args.length == 4) {
             return switch (adminSub) {
-                case "give" -> prefixFilter(DishCatalog.allIds(), args[3]);
+                case "give" -> prefixFilter(dishIdsForGiveCompletion(config.bossDishesEnabled()), args[3]);
                 case "giveing" -> prefixFilter(java.util.Arrays.stream(IngredientId.values()).map(IngredientId::id).toList(), args[3]);
                 case "giveseed" -> prefixFilter(java.util.Arrays.stream(CropType.values()).map(CropType::id).toList(), args[3]);
                 case "giveseasoning" -> prefixFilter(java.util.Arrays.stream(SeasoningType.values()).map(SeasoningType::id).toList(), args[3]);
@@ -888,6 +955,13 @@ public final class CookingCommand implements CommandExecutor, TabCompleter {
             return prefixFilter(suggestions, args[args.length - 1]);
         }
         return List.of();
+    }
+
+    /** admin give の料理ID補完候補。ゲートOFF時はボス料理IDを含めない（P2-1）。 */
+    static List<String> dishIdsForGiveCompletion(boolean bossDishesEnabled) {
+        return DishCatalog.visibleDishes(bossDishesEnabled).stream()
+                .map(DishDefinition::id)
+                .toList();
     }
 
     private static boolean expectsPlayerArg(String adminSub) {

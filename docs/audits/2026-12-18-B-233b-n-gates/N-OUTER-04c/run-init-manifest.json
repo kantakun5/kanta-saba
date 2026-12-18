@@ -1,0 +1,43 @@
+{
+    "schema":  "b233b-layer2-run-init-manifest/v1",
+    "profile":  "N-OUTER",
+    "runExecutionId":  "runexec-run-20261218-n-outer04c-final",
+    "sealedRestoreSetId":  "sealed-8ef40dd34703eb74d42a2910f7834f03",
+    "configProfileId":  "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+    "initMode":  "EXISTING_HISTORY",
+    "workDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-outer04c-final\\N-OUTER",
+    "ports":  {
+                  "paperGame":  33156,
+                  "worker":  33157,
+                  "gateway":  33158,
+                  "mockAi":  33159,
+                  "harnessBridge":  33160
+              },
+    "injectedFault":  {
+                          "caseId":  "N-OUTER-04c",
+                          "kind":  "SINGLE_FAULT",
+                          "faults":  [
+                                         {
+                                             "kind":  "DRAFT_DIR_DELETED",
+                                             "path":  "blocks-root/draft/draft-b2-seed-create-1",
+                                             "detail":  "draft directory deleted (expired draft sweep required)"
+                                         }
+                                     ],
+                          "sourceProfile":  "SEEDED-STORED-DRAFT-SNAPSHOT",
+                          "expectedGateCode":  "GATE_OUTER_OFFLINE_EXPIRED_DRAFT_SWEEP_REQUIRED",
+                          "expectedPriorPassedGates":  [
+                                                           "O1",
+                                                           "O2",
+                                                           "O3",
+                                                           "O4",
+                                                           "O5",
+                                                           "O6a",
+                                                           "O6b"
+                                                       ],
+                          "lowLevelCode":  "HALT-OFFLINE-EXPIRED-DRAFT-SWEEP-REQUIRED",
+                          "step":  "Step4c"
+                      },
+    "injectedFaultKind":  null,
+    "expectedGateCode":  "GATE_OUTER_OFFLINE_EXPIRED_DRAFT_SWEEP_REQUIRED",
+    "outerGatesBypassed":  false
+}

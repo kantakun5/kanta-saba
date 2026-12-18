@@ -206,6 +206,87 @@ class TraderSellServiceTest {
     }
 
     @Test
+    void bossResidueAppraisalsRejectWithDedicatedMessageWhileOtherSpecialsKeepGenericMessage() {
+        PersistentDataContainerView bossPdc =
+                pdcFromMap(
+                        Map.of(
+                                NamespacedKey.fromString("fugu_bosslife:residue_id"),
+                                "nikillum_blade_residue"));
+
+        TraderSellService.SlotAppraisal bm =
+                TraderSellService.appraiseBlackmarketNonBag(
+                        bossPdc, false, true, false, false, 50_000L, 8_000, new int[0], 45, 2000, 2);
+        assertFalse(bm.sellable());
+        assertEquals(0L, bm.unitSellMinor());
+        assertEquals("ボス残滓は買い取れません", bm.rejectReason());
+        assertEquals(TraderSellService.BOSS_RESIDUE_REJECT_MESSAGE, bm.rejectReason());
+
+        TraderSellService.SlotAppraisal bag =
+                TraderSellService.appraiseBagSlot(
+                        bossPdc, true, true, 2_500_000L, 8_000, false, null, 45, 2000, 2);
+        assertFalse(bag.sellable());
+        assertEquals(0L, bag.unitSellMinor());
+        assertTrue(bag.isBag());
+        assertEquals("ボス残滓は買い取れません", bag.rejectReason());
+
+        Map<NamespacedKey, Object> mixedArtifact = new LinkedHashMap<>();
+        mixedArtifact.put(TraderEnchantments.RAID_ARTIFACT_ID, "mixed_boss_relic");
+        mixedArtifact.put(TraderEnchantments.RAID_ARTIFACT_TIER, 2);
+        mixedArtifact.put(TraderEnchantments.RAID_ARTIFACT_VALUE_MINOR, 100_000L);
+        mixedArtifact.put(
+                NamespacedKey.fromString("fugu_bosslife:refined_id"), "nikillum_refined");
+        TraderSellService.SlotAppraisal artifact =
+                TraderSellService.appraiseBlackmarketNonBag(
+                        pdcFromMap(mixedArtifact),
+                        false,
+                        true,
+                        false,
+                        false,
+                        50_000L,
+                        8_000,
+                        new int[0],
+                        45,
+                        2000,
+                        2);
+        assertFalse(artifact.sellable());
+        assertEquals(0L, artifact.unitSellMinor());
+        assertEquals("ボス残滓は買い取れません", artifact.rejectReason());
+
+        // Existing special items keep the generic rejection messages.
+        TraderSellService.SlotAppraisal raidLoot =
+                TraderSellService.appraiseBlackmarketNonBag(
+                        pdcFromMap(Map.of(TraderEnchantments.RAID_LOOT, (byte) 1)),
+                        false,
+                        true,
+                        false,
+                        false,
+                        50_000L,
+                        8_000,
+                        new int[0],
+                        45,
+                        2000,
+                        2);
+        assertFalse(raidLoot.sellable());
+        assertEquals("特殊品のため買取不可", raidLoot.rejectReason());
+
+        TraderSellService.SlotAppraisal sealed =
+                TraderSellService.appraiseBlackmarketNonBag(
+                        pdcFromMap(Map.of(TraderEnchantments.RAID_SEALED_SKILL_TIER, 2)),
+                        false,
+                        true,
+                        false,
+                        false,
+                        50_000L,
+                        8_000,
+                        new int[0],
+                        45,
+                        2000,
+                        2);
+        assertFalse(sealed.sellable());
+        assertEquals("特殊品のため買取不可", sealed.rejectReason());
+    }
+
+    @Test
     void blackmarketPreservesEnchantAppraisalGachaZeroBonusAndEmptyBagEightyPercent() {
         // Normal enchanted item: 80% of 10_000 Oracle = 8_000 + level 1 enchant bonus 4_500
         int[] levels = TraderEnchantments.extractLevels(Map.of("sharpness", 1), pdcFromMap(Map.of()));

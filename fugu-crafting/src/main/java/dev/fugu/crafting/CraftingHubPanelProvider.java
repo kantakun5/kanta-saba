@@ -103,6 +103,7 @@ public final class CraftingHubPanelProvider implements HubPanelProvider, Listene
     private final Runtime runtime;
     private final CraftTables tables;
     private final RerollConfig rerollConfig;
+    private final boolean bossToolsEnabled;
     private final Map<UUID, Tab> tabByPlayer = new ConcurrentHashMap<>();
     private final Map<UUID, Integer> selectedSlotByPlayer = new ConcurrentHashMap<>();
 
@@ -115,6 +116,19 @@ public final class CraftingHubPanelProvider implements HubPanelProvider, Listene
             CraftEconomy economy,
             RerollService rerollService,
             CraftGui craftGui) {
+        this(plugin, tables, rerollConfig, items, progress, economy, rerollService, craftGui, false);
+    }
+
+    public CraftingHubPanelProvider(
+            FuguCraftingPlugin plugin,
+            CraftTables tables,
+            RerollConfig rerollConfig,
+            AffixItems items,
+            PlayerCraftProgress progress,
+            CraftEconomy economy,
+            RerollService rerollService,
+            CraftGui craftGui,
+            boolean bossToolsEnabled) {
         this(
                 new PluginRuntime(
                         Objects.requireNonNull(plugin, "plugin"),
@@ -124,13 +138,20 @@ public final class CraftingHubPanelProvider implements HubPanelProvider, Listene
                         rerollService,
                         craftGui),
                 Objects.requireNonNull(tables, "tables"),
-                rerollConfig == null ? RerollConfig.defaults() : rerollConfig);
+                rerollConfig == null ? RerollConfig.defaults() : rerollConfig,
+                bossToolsEnabled);
     }
 
     CraftingHubPanelProvider(Runtime runtime, CraftTables tables, RerollConfig rerollConfig) {
+        this(runtime, tables, rerollConfig, false);
+    }
+
+    CraftingHubPanelProvider(
+            Runtime runtime, CraftTables tables, RerollConfig rerollConfig, boolean bossToolsEnabled) {
         this.runtime = Objects.requireNonNull(runtime, "runtime");
         this.tables = Objects.requireNonNull(tables, "tables");
         this.rerollConfig = rerollConfig == null ? RerollConfig.defaults() : rerollConfig;
+        this.bossToolsEnabled = bossToolsEnabled;
     }
 
     CraftingHubPanelProvider(Runtime runtime, CraftTables tables) {
@@ -367,7 +388,7 @@ public final class CraftingHubPanelProvider implements HubPanelProvider, Listene
                     noticeTone,
                     refreshDashboard);
         }
-        return buildView(count, tables, tab, notice, noticeTone);
+        return buildView(count, tables, tab, notice, noticeTone, bossToolsEnabled);
     }
 
     private GearItem resolveSelectedGear(UUID playerId, List<GearItem> eligible) {
@@ -674,6 +695,16 @@ public final class CraftingHubPanelProvider implements HubPanelProvider, Listene
 
     static HubPanelView buildView(
             int craftCount, CraftTables tables, Tab tab, String notice, String noticeTone) {
+        return buildView(craftCount, tables, tab, notice, noticeTone, false);
+    }
+
+    static HubPanelView buildView(
+            int craftCount,
+            CraftTables tables,
+            Tab tab,
+            String notice,
+            String noticeTone,
+            boolean bossToolsEnabled) {
         if (tab == Tab.REROLL) {
             return buildRerollView(
                     craftCount,
@@ -772,6 +803,20 @@ public final class CraftingHubPanelProvider implements HubPanelProvider, Listene
                                 rarityTone(rarity)));
             }
             sections.add(new HubPanelView.Section("レアリティ確率・枠数", rarityRows));
+            if (bossToolsEnabled) {
+                List<HubPanelView.Row> bossRows = new ArrayList<>();
+                for (BossToolCatalog.Definition definition : BossToolCatalog.all()) {
+                    bossRows.add(
+                            new HubPanelView.Row(
+                                    definition.displayName(),
+                                    definition.effectDescription(),
+                                    BossToolCatalog.recipeDescription(definition)
+                                            + " / "
+                                            + definition.targetDescription(),
+                                    HubPanelView.TONE_OK));
+                }
+                sections.add(new HubPanelView.Section("王殺しの道具（対ボス準備品）", bossRows));
+            }
         } else {
             List<HubPanelView.Row> statusRows = new ArrayList<>();
             statusRows.add(

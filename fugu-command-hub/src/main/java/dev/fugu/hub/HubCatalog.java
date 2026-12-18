@@ -1087,6 +1087,20 @@ public final class HubCatalog {
                             "fugu.chatsound.toggle",
                             true,
                             false),
+                    new Entry(
+                            "onboarding_guide",
+                            "settings",
+                            "WRITABLE_BOOK",
+                            "ITEM",
+                            "ようこそ画面・最初の一歩を見る",
+                            "ようこそ画面を再表示",
+                            "ようこそ画面と最初の一歩の進み具合をもう一度見られます",
+                            "ようこそ がめん はじめ いっぽ onboarding guide ようこそ画面 最初の一歩",
+                            "onboarding guide",
+                            "FuguPlayerUx",
+                            "fugu.onboarding.use",
+                            false,
+                            false),
                     // ---------------------------------------------------------------- admin (OP専用)
                     new Entry(
                             "op_core",

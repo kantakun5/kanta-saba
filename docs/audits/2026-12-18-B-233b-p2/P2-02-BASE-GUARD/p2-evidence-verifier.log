@@ -1,0 +1,26 @@
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.sqlite.SQLiteJDBCLoader in an unnamed module (file:/C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261218-p2-02-final/P2-02-BASE-GUARD/artifacts/FuguCore-0.1.0-S3.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+System.Management.Automation.RemoteException
+PASS outputs-inside-workdir :: report/evidence outputs resolve inside the work dir and are not symlinks
+PASS inputs-exist-and-json-valid :: every required input exists as a regular non-symlink file (source image dir as directory) and every JSON input strict-parses; case id is one of the 11 P2 cases
+PASS source-manifest-identity-and-files :: sealed source manifest schema/profile/configProfileId/sealedRestoreSetId/runExecutionId bind this run; every manifest file exists non-symlink with exact size and SHA-256 (read-only)
+PASS layer1-config-profile :: 16 artifacts recompute (ordinal name:sha256) to the pinned configProfileId 2117a089...; unified-resource-pack pinned false
+PASS p1-proof :: WorkDir p1-preflight-proof.json has the pinned SHA-256 46b086fa..., matching configProfileId, and passed/allPassed true
+PASS layer2-init-manifest :: profile P2, EXISTING_HISTORY, fresh runExecutionId=runexec-<runId> distinct from the sealed source, sealed id inherited unchanged, configProfileId pinned, evidenceClass LIVE_HELLO_RUNTIME_FAULT_INJECTION
+PASS layer1-snapshots :: layer1 before/after snapshots are schema-valid, file lists (path/size/sha256) are completely identical, and every entry still matches the live file on disk (templates unchanged; N01 live FuguBlocks config before==after)
+PASS layer1-base-consistency :: all 16 base-manifest artifact SHA pins are present in the layer1 snapshot (path-matched when inside the work dir)
+PASS runtime-observations :: Paper launched and cleanly stopped (exit 0), all owned processes stopped, ports freed, no non-loopback/forbidden/unexpected listeners, Paper listened only on its loopback game port, resource pack not listening, unified pack disabled, egress 0, worker/gateway/mock-AI never started
+PASS effective-config :: effective-config records the standard layer-2 settings: advertiseChunkSplit=false, maxPlayers=1, whitelist of 1
+PASS live-server-config :: live plugins/FuguBlocks/config.yml advertise-chunk-split, live server.properties max-players/online-mode/white-list, and whitelist.json membership all match the case layer-2 expectation (template file itself unchanged per layer1 snapshots)
+PASS paper-log-startup :: Paper logs show FuguCore/FuguBlocks enabling, [FuguBlocks] enabled: gates 1..7 passed=[1..7] mapSpiRegistered=false, [FuguBlocksP2Probe] FUGU_P2_PROBE_READY case=<case>, and Paper Done; no startup HALTED or fatal plugin-enable error (injected runtime HALTED lines, if any, are not startup-gate failures)
+PASS wire-hold :: hold wire report: completed with Core CONFIGURATION hello (challenge received/sent, mode configuration-challenge-response), play entered, FBA1 client_hello sent, server_hello received, caps include v1_base+v1_studio_v2, errors empty, secret-free
+PASS probe-result :: probe result schema/caseId/runExecutionId bind this run, ok=true, error empty, every plan-required case check id is present and passed (case-specific disk facts are independently re-derived in the case check, never taken from probe PASS words)
+PASS p2-tools-sha :: every p2-tools.json tool entry resolves inside the work dir as a non-symlink file whose SHA-256 exactly matches the recorded value
+PASS db-schema-and-checkpoints :: live blocks.db (opened via throwaway copy, originals untouched) is schema-valid (24 tables/32 indexes/2 triggers, schema_meta pinned, integrity_check ok); WAL is contiguous with the strict 28-key entry set and every WAL checkpoint equals its DB row on all 24 stored columns; DB is at most one local-commit checkpoint ahead of WAL in anchor-fault cases
+PASS anchor-common :: external-anchor WAL has >=1 contiguous line, mirror external-anchor.json equals the final WAL line on all main fields, and every referenced snapshot present on disk hash/identity-matches its WAL reference (orphans, if any, are accounted in the case check)
+PASS case-disk-P2-02-BASE-GUARD :: case-specific independent disk facts re-derived from the live blocks.db copy, external anchor files and Paper logs all hold (probe/wire PASS words were not trusted)
+PASS secrets-no-leak :: no Bearer/Authorization/api-key/webhook/sk-token shapes and no live config secret value appears in any scanned JSON or paper log; secret-bearing config/secret files were excluded from scanning and are represented by SHA-256 only
+PASS source-image-unchanged-final :: sealed source manifest and every manifest-listed file are byte-identical after all verification (read-only; extra non-manifest sidecars are not judged here)
+P2_VERIFIER_VERDICT PASS case=P2-02-BASE-GUARD
