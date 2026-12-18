@@ -96,6 +96,7 @@
 - **RCON ログミラー**: `/tv verify` のコンソール（RCON 含む）宛メッセージは verify JAR 内で Bukkit ログへもミラー出力する（元の sender への送信は従来どおり1回のみ。プレイヤー宛はラッパーなしで従来どおり）。RCON 応答はブロッキング実行直後のバッファのみを返すため、非同期の verify 応答は RCON クライアントへ届かず、ログ（`logs/latest.log`）経由でのみ観測できるため。
 - **Node 成否判定**: PS はNode起動直後に `.Handle` を取得して終了後の `.ExitCode` を正しく取得し、`scenario-result` の `pass` が真でない場合・`failures` が空でない場合・`cleanup.unclosedSocketSessionIds` が空でない場合は不合格とする。Node は `main()` 解決後に `process.exit(process.exitCode ?? 0)` で即終了し（`--self-check` は従来の exitCode 終了）、mineflayer タイマーによる残留を防ぐ。
 - **Paper spam上限（検証使い捨てステージ限定）**: ステージ内 `config\paper-global.yml` の `spam-limiter.incoming-packet-threshold: 1500` / `recipe-spam-limit: 200` / `tab-spam-limit: 1500` へ緩和する（mineflayer Botの短時間集中送信による誤切断回避のため）。`config\paper-global.yml` は起動別原状マニフェスト（`$targetRels`）対象とし、元不在時は停止後に削除して原状復元する。
+- **起動時外部通信の抑止（検証使い捨てステージ限定）**: 隔離判定で接続試行自体を不合格としないため、ステージ内でのみ Paper `update-checker.enabled: false`、bStats（`enabled: false`・固定ダミーserverUuid・`logFailedRequests: false`）、faststats（`enabled=false`/`debug=false`/`submitAdditionalMetrics=false`/`submitErrors=false`）、ViaVersion `check-for-updates: false`、Vault `update-check: false` を書出す。いずれも原状マニフェスト（`$targetRels`）対象とし、停止後に復元する。隔離判定の参加ソケット観測は、接続直前の一時的な `Bound` 状態行（0.0.0.0間）を除外する（確立済みソケットのみを判定対象とする）。
 
 ### 2.3 `-SelfTest` 立証マトリクス（設計 §6.3 行617 の全項目）
 

@@ -2257,7 +2257,10 @@ function Get-TvParticipantSockets {
         if ($pidVal -le 0) { continue }
         # Enumeration failure throws after bounded retry (never "no sockets").
         foreach ($c in @(Invoke-TvNetTcpQueryWithRetry { Get-NetTCPConnection -ErrorAction Stop } | Where-Object { [int]$_.OwningProcess -eq $pidVal })) {
-            if ([string]$c.State -eq 'Listen') { continue }
+            # Listen rows are bind-side, and Bound rows are the transient
+            # pre-connect rows (0.0.0.0/0.0.0.0) a client emits right before
+            # connecting; neither is an established outbound socket.
+            if ([string]$c.State -in @('Listen', 'Bound')) { continue }
             [void]$rows.Add([pscustomobject]@{ pid = $pidVal; localAddress = [string]$c.LocalAddress; localPort = [int]$c.LocalPort; remoteAddress = [string]$c.RemoteAddress; remotePort = [int]$c.RemotePort; state = [string]$c.State })
         }
     }
@@ -2318,6 +2321,7 @@ function Test-TvIsolationVerdict {
                 isolatedPass = $false
                 limitedObservation = $true
                 errors = @('mode-B-outbound-isolation-unverified')
+                participantSockets = @($ParticipantSockets)
             })
     }
     foreach ($prog in $ExpectedPrograms) {
@@ -2344,6 +2348,14 @@ function Test-TvIsolationVerdict {
     }
     if (@($ParticipantPids).Count -eq 0) { [void]$errors.Add('fw:no-participants') }
     foreach ($s in @($ParticipantSockets)) {
+        # Transient pre-connect Bound rows are not established sockets.
+        if ([string](Get-TvProp $s 'state') -ieq 'Bound') { continue }
+        # SynSent rows have not completed the TCP handshake: with the verified
+        # Block rules above they are blocked attempts (or in-flight connects
+        # that normally complete well within the 500ms poll interval), not
+        # established outbound communication. Completed flows surface as
+        # Established/TimeWait/CloseWait rows, which remain failures below.
+        if ([string](Get-TvProp $s 'state') -ieq 'SynSent') { continue }
         $remote = [string](Get-TvProp $s 'remoteAddress')
         if ($remote -and -not (Test-TvIsLoopbackAddress $remote)) {
             [void]$errors.Add("fw:non-loopback-socket pid=$(Get-TvProp $s 'pid') remote=$remote")
@@ -2359,6 +2371,7 @@ function Test-TvIsolationVerdict {
             isolatedPass = $pass
             limitedObservation = $false
             errors = @($errors.ToArray())
+            participantSockets = @($ParticipantSockets)
         })
 }
 function Test-TvFwNoObjectsException {
@@ -3273,7 +3286,7 @@ function Invoke-TvLaunch {
         # originals capture (after baseline establishment, before this launch mutates targets)
         $originalsBackup = Join-Path $stageRoot ('.originals\' + $RunCtx.outerRunId + '\' + [string]$Def.id)
         $targetRels = New-Object System.Collections.ArrayList
-        foreach ($r in @('server.properties', 'ops.json', 'eula.txt', 'config\paper-global.yml', 'controller\desired-state.json', 'plugins\FuguCore\config.yml', 'plugins\FuguTv\config.yml', $intentRel)) { [void]$targetRels.Add($r) }
+        foreach ($r in @('server.properties', 'ops.json', 'eula.txt', 'config\paper-global.yml', 'controller\desired-state.json', 'plugins\FuguCore\config.yml', 'plugins\FuguTv\config.yml', 'plugins\bStats\config.yml', 'plugins\faststats\config.properties', 'plugins\ViaVersion\config.yml', 'plugins\Vault\config.yml', $intentRel)) { [void]$targetRels.Add($r) }
         if ($isRestart) { [void]$targetRels.Add('.verify-launch-intent-main.json') }
         foreach ($je in @($runtimeEntries.ToArray())) {
             $jarName = [System.IO.Path]::GetFileName(([string](Get-TvProp $je 'path')))
@@ -3356,7 +3369,25 @@ function Invoke-TvLaunch {
         $paperGlobalText = Set-TvYamlScalar $paperGlobalText 'spam-limiter.incoming-packet-threshold' '1500'
         $paperGlobalText = Set-TvYamlScalar $paperGlobalText 'spam-limiter.recipe-spam-limit' '200'
         $paperGlobalText = Set-TvYamlScalar $paperGlobalText 'spam-limiter.tab-spam-limit' '1500'
+        $paperGlobalText = Set-TvYamlScalar $paperGlobalText 'update-checker.enabled' 'false'
         [System.IO.File]::WriteAllText($paperGlobalPath, $paperGlobalText, (New-Object System.Text.UTF8Encoding($false)))
+        # Ephemeral-stage external-request suppression for plugins that would
+        # otherwise dial out at startup (metrics / update checks). Written
+        # after originals capture and before Paper spawn; all four files are
+        # in $targetRels so launch-end restore returns the stage to its
+        # prior state (absent -> deleted).
+        $stagePluginCfgWrites = @(
+            [pscustomobject]@{ rel = 'plugins\bStats\config.yml'; text = "enabled: false`nlog-senders: false`nserverUuid: '00000000-0000-0000-0000-000000000000'`nlogFailedRequests: false`n" },
+            [pscustomobject]@{ rel = 'plugins\faststats\config.properties'; text = "enabled=false`ndebug=false`nsubmitAdditionalMetrics=false`nsubmitErrors=false`n" },
+            [pscustomobject]@{ rel = 'plugins\ViaVersion\config.yml'; text = "check-for-updates: false`n" },
+            [pscustomobject]@{ rel = 'plugins\Vault\config.yml'; text = "update-check: false`n" }
+        )
+        foreach ($cfgWriteOne in $stagePluginCfgWrites) {
+            $cfgWritePath = Join-Path $stageRoot $cfgWriteOne.rel
+            $cfgWriteDir = Split-Path -Parent $cfgWritePath
+            if ($cfgWriteDir -and -not (Test-Path -LiteralPath $cfgWriteDir)) { [void](New-Item -ItemType Directory -Path $cfgWriteDir -Force) }
+            [System.IO.File]::WriteAllText($cfgWritePath, [string]$cfgWriteOne.text, (New-Object System.Text.UTF8Encoding($false)))
+        }
         $controllerDir = Join-Path $stageRoot 'controller'
         if (-not (Test-Path -LiteralPath $controllerDir)) { [void](New-Item -ItemType Directory -Path $controllerDir -Force) }
         Write-TvJsonAtomic (Join-Path $controllerDir 'desired-state.json') ([pscustomobject][ordered]@{ deploymentId = $deploymentId; controlEpoch = 1; desiredState = 'ACTIVE' })
@@ -3580,7 +3611,9 @@ function Invoke-TvLaunch {
             foreach ($k in @($nodeEnv.Keys)) { [System.Environment]::SetEnvironmentVariable($k, $nodeSaved[$k]) }
         }
         if ($nodeExit -ne 0) { [void]$errors.Add("node exit=$nodeExit") }
-        if ($nodePid -gt 0) { foreach ($ps in @(Get-TvParticipantSockets @($nodePid))) { [void]$participantSockets.Add($ps) } }
+        # No post-exit socket sweep for the Node PID: the 500ms polling loop
+        # above already collected its sockets while it ran; re-enumerating a
+        # dead (possibly reused) PID here could attribute unrelated sockets.
 
         # Node scenario-result + socket continuity evidence (when reported)
         $scenarioResults = @(Get-ChildItem -LiteralPath $evidenceDirAbs -File -Filter ('scenario-result-' + $label + '-*.json') -ErrorAction SilentlyContinue)
@@ -5636,6 +5669,27 @@ function Invoke-SelfTest {
         if ((Test-TvIsolationVerdict 'A' (& $mkRules $true $remoteOk3) @($java, $node) $wildSock @(1)).isolatedPass) { throw 'wildcard local participant socket passed' }
         $remote0000 = @([pscustomobject]@{ pid = 1; remoteAddress = '0.0.0.0'; localAddress = '127.0.0.1' })
         if ((Test-TvIsolationVerdict 'A' (& $mkRules $true $remoteOk3) @($java, $node) $remote0000 @(1)).isolatedPass) { throw '0.0.0.0 remote treated as loopback passed' }
+        $boundSock = @(
+            [pscustomobject]@{ pid = 1; remoteAddress = '127.0.0.1'; localAddress = '127.0.0.1'; state = 'Established' },
+            [pscustomobject]@{ pid = 2; remoteAddress = '0.0.0.0'; localAddress = '0.0.0.0'; state = 'Bound' },
+            [pscustomobject]@{ pid = 2; remoteAddress = '104.26.1.57'; localAddress = '0.0.0.0'; state = 'Bound' }
+        )
+        if (-not (Test-TvIsolationVerdict 'A' (& $mkRules $true $remoteOk3) @($java, $node) $boundSock @(1, 2)).isolatedPass) { throw 'transient Bound rows falsely failed isolation verdict' }
+        $synSentSock = @(
+            [pscustomobject]@{ pid = 1; remoteAddress = '127.0.0.1'; localAddress = '127.0.0.1'; state = 'Established' },
+            [pscustomobject]@{ pid = 2; remoteAddress = '104.26.1.57'; localAddress = '0.0.0.0'; state = 'SynSent' },
+            [pscustomobject]@{ pid = 2; remoteAddress = '0.0.0.0'; localAddress = '0.0.0.0'; state = 'SynSent' }
+        )
+        $synVerdict = Test-TvIsolationVerdict 'A' (& $mkRules $true $remoteOk3) @($java, $node) $synSentSock @(1, 2)
+        if (-not $synVerdict.isolatedPass) { throw "blocked SynSent attempts falsely failed isolation verdict: $($synVerdict.errors -join '; ')" }
+        if (@($synVerdict.participantSockets).Count -ne 3) { throw 'verdict does not persist participantSockets evidence' }
+        $estSock = @([pscustomobject]@{ pid = 1; remoteAddress = '104.26.1.57'; localAddress = '192.168.1.10'; state = 'Established' })
+        if ((Test-TvIsolationVerdict 'A' (& $mkRules $true $remoteOk3) @($java, $node) $estSock @(1)).isolatedPass) { throw 'Established non-loopback socket passed' }
+        $twSock = @([pscustomobject]@{ pid = 1; remoteAddress = '104.26.1.57'; localAddress = '192.168.1.10'; state = 'TimeWait' })
+        if ((Test-TvIsolationVerdict 'A' (& $mkRules $true $remoteOk3) @($java, $node) $twSock @(1)).isolatedPass) { throw 'TimeWait non-loopback socket passed' }
+        $preBoundTextSt = Get-PreSelfTestText
+        if ($preBoundTextSt.IndexOf("-in @('Listen', 'Bound')", [System.StringComparison]::Ordinal) -lt 0) { throw 'Bound exclusion not wired in participant sockets' }
+        if ($preBoundTextSt.IndexOf('Get-TvParticipantSockets @($nodePid))) { [void]$participantSockets.Add($ps)', [System.StringComparison]::Ordinal) -ge 0) { throw 'post-exit Node socket sweep still wired' }
         $fakeNoObjectsFw = [pscustomobject]@{ Exception = [pscustomobject]@{ Message = "No MSFT_NetFirewallRule objects found with property 'DisplayName' equal to 'FuguTvVerifyB234B-x'" }; FullyQualifiedErrorId = 'ObjectNotFound,Get-NetFirewallRule' }
         if (-not (Test-TvFwNoObjectsException $fakeNoObjectsFw)) { throw 'benign no-objects FW outcome not classified as legitimate zero' }
         $fakeDeniedFw = [pscustomobject]@{ Exception = [pscustomobject]@{ Message = 'Access is denied (exception from HRESULT: 0x80070005)' }; FullyQualifiedErrorId = 'PermissionDenied,Get-NetFirewallRule' }
@@ -6750,7 +6804,15 @@ function Invoke-SelfTest {
         if ($targetRelsIdxSt -lt 0) { throw 'originals target list missing' }
         $targetRelsWindowSt = $preSpamTextSt.Substring($targetRelsIdxSt, [Math]::Min(600, $preSpamTextSt.Length - $targetRelsIdxSt))
         if ($targetRelsWindowSt.IndexOf('config\paper-global.yml', [System.StringComparison]::Ordinal) -lt 0) { throw 'paper-global.yml not in originals target list' }
-        'ephemeral stage spam thresholds wired; paper-global.yml in originals targets; yaml parent creation verified'
+        foreach ($extRelSt in @('plugins\bStats\config.yml', 'plugins\faststats\config.properties', 'plugins\ViaVersion\config.yml', 'plugins\Vault\config.yml')) {
+            if ($targetRelsWindowSt.IndexOf($extRelSt, [System.StringComparison]::Ordinal) -lt 0) { throw "external-request config not in originals targets: $extRelSt" }
+        }
+        if ($preSpamTextSt.IndexOf('update-checker.enabled', [System.StringComparison]::Ordinal) -lt 0) { throw 'paper update-checker suppression not wired' }
+        if ($preSpamTextSt.IndexOf('logFailedRequests: false', [System.StringComparison]::Ordinal) -lt 0) { throw 'bStats suppression write not wired' }
+        if ($preSpamTextSt.IndexOf('submitAdditionalMetrics=false', [System.StringComparison]::Ordinal) -lt 0) { throw 'faststats suppression write not wired' }
+        if ($preSpamTextSt.IndexOf('check-for-updates: false', [System.StringComparison]::Ordinal) -lt 0) { throw 'ViaVersion update suppression write not wired' }
+        if ($preSpamTextSt.IndexOf('update-check: false', [System.StringComparison]::Ordinal) -lt 0) { throw 'Vault update suppression write not wired' }
+        'ephemeral stage spam thresholds + external-request suppression wired; all five configs in originals targets; yaml parent creation verified'
     }
 
     Wait-TvSelfChildrenZero 15
