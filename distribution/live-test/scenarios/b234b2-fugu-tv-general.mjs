@@ -488,7 +488,7 @@ export async function run(ctx) {
       try {
         const rows = sqlJson(
           ordersDb,
-          "SELECT order_id, quote_id, core_operation_id, entitlement_id, state, total_price_minor, unit_price_minor, sku_key FROM equipment_orders WHERE player_uuid = ? AND sku_key = ? ORDER BY created_at_ms DESC LIMIT 1",
+          "SELECT order_id, quote_id, core_operation_id, entitlement_id, state, total_price_minor, sku_key FROM equipment_orders WHERE player_uuid = ? AND sku_key = ? ORDER BY created_at_ms DESC LIMIT 1",
           [uuid, stableKey]
         );
         if (rows.length > 0) return rows[0];
