@@ -1,6 +1,6 @@
 # Fugu 実装ステータス（正本）
 
-更新: 2026-12-18
+更新: 2026-12-19
 対象ランタイム: 本番 `C:\Users\12100f\Desktop\26.2 - コピー` / 検証 3 スロット `slot-1`（`C:\Users\12100f\Desktop\26.2`）・`slot-2`・`slot-3`（Paper `26.2-87`）
 
 このファイルが **「いま何が終わっていて、次は何か」** の唯一の正本。  
@@ -40,7 +40,9 @@
 
 ---
 
-## いまここ（2026-12-18）
+## いまここ（2026-12-19）
+
+- **B-215 TAB 再統合 Phase 1（`B-215R` CLOSED PASS・`main` 統合 `975b67f5`）**: B-215（`ae0e7243`）の TAB 機能（通常 TAB 6 列、左 Alt 統合 TAB UI・検索/詳細、専用チャネル、サーバー集計・privacy・vanish・座標/現金制御、Combat/RPG/Discord データ源、Trade ブリッジ、TAB シード）を最新 main へ再統合。Core DB は **V16 `player_directory`** を追加し、B-238 の V15 契約（定義・履歴厳密検証・3表構造検証）を維持したまま `MAX_SCHEMA_VERSION=16`・V16 のテーブル/PK/index 対象検証を追加。**`/pay` は Phase 2 へ分離**し、`api.pay`/`core.pay`/`paper.pay`/V17/`/pay`コマンド・権限は未導入、TAB の送金 UI は非表示・PAY は金銭操作なしで拒否。検証: 9 モジュール **2,730 tests PASS**（failures=0/errors=0/skipped=1 既知）、`compileClientBotJava` PASS、`BOT_HITS=0`、`test-tab-seed.ps1` PASS、独立パトロール（Ember Max×3＋SubQ Savant Max×1＋再パトロール）全領域 **P0=0/P1=0**（既知 P2/P3 は監査記録に明記）、`slot-3` 実クライアント OpenGL `tab-overhaul-ui -RequireCompanion` **2 回連続 PASS**（`20261219-002055` / `002158`、各4枚・`fuguErrors=0`）、独立 Visual QA **PASS（P0/P1/P2=0・P3=2）**、2-Bot 回帰 `b200-companion-required` **2 回連続 PASS**（`fuguVia=0`）。`platform-s0-s3.json` の `fugu-core-plugin` SHA/deploymentId を更新、検証 slot-3 の既存 TAB シードはバックアップ付き適用。本番/`pins.json` 未接触。残課題: Phase 2 `/pay`（V17）、既知 P2（`lastSeen` 時系列相関・手書き複数行フロー YAML）、P3（`VC: VC未定`・現金初回未定 等）、物理 Alt 長押し/狭幅/複数人 E2E/実取引/Jukebox チップ再生中は未検証（[計画](batches/B-215R-TAB-REINTEGRATION.md) / [設計](audits/2026-12-18-B-215R-tab-design.md) / [パトロール](audits/2026-12-18-B-215R-patrol.md) / [検証](audits/2026-12-18-B-215R-verification.md) / [Visual QA](audits/2026-12-18-B-215R-visual-qa.md)）。
 
 - **友達作さかなテクスチャ12枚統合・新魚11種と67種化・67種報酬100,000C（`B-255` CLOSED PASS・`main` 統合 `0774d71b`）**: 友達から追加された 16×16 魚テクスチャ 12 枚を統合（`brakkubasu.png` は既存 `black_bass` のテクスチャ差替のみ・ステータス不変、残り 11 枚を新魚種として追加）。全魚種 56→**67 種**（Common20/Uncommon19/Rare14/Epic11/Legendary3）、既存 56 種の ID・ステータス・売価・サイズ・生息地は不変。マイルストーンは既存 `10/20/30/35/45/56`（2k/5k/12k/30k/40k/60k）を維持し、**`67` に `100,000C` を追加**（称号「海神の釣り師」は 67 種達成で付与）。`FishingChestGui` は既存 6 チップ（10→38…56→43）を動かさず新 67 種チップを空きスロット 44 へ追加（`{38..44}`）、`fugu-fishing-core` 共有カタログと料理 `FishBonusLogic` を 67 種同期、Companion は `FishingCustomModels` 42 ID・フォールバック totalSpecies 67・フィルタ件数 20/19/14/11/3・7 チップ対応、`HubCatalog` は「67種の魚図鑑」へ更新。RP は 42 種×3＝126 ファイル（追加 36 のみ・元 PNG12 枚と SHA-256 一致）、`FuguUnifiedPack.zip` は entries=1259/fish=126。検証: 6 モジュール単体 **1,444 tests 全 PASS**（core 4 / fishing 63 / cooking 237 / client 689 / fabric 379 / hub 72）、独立パトロール 4 体（`ember`×3＋`subq-savant`×1）で P1（GUI スロットずれ）・P2（clientBot 56 種ゲート残存）を検出後に `0878e73c` で修正・再パトロール `P0=0/P1=0/P2=0`、`slot-2` ライブ `b184-fishing`（`species=67`＋新規 `(b2)` manbo PDC/item_model 確認）**2 回連続 PASS**（クリーン DB から 10 種クレーム確認・`fuguOrViaErrorCount=0`）。`stage-prod-26.2.ps1` は B-221 外部 infra state 未初期化（`BACKUP_ROOT_REQUIRED`）のため、`build-unified-resourcepack.ps1` 生成物とビルド済み JAR を検証スロットへ直接配備して検証（本番・`pins.json` 未接触）。残課題: 未カスタムテクスチャ魚 25 種、新魚を使った料理レシピ追加、P3 テスト堅牢化（[計画](batches/B-255-FISH-67-SPECIES-AND-FRIEND-TEXTURES.md) / [検証](audits/2026-12-18-B-255-verification.md) / [パトロール4](audits/2026-12-18-B-255-patrol-4-subq.md)）。
 

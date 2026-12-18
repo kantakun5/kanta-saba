@@ -1,6 +1,6 @@
 # NEXT-CONTEXT — いまの状態・やらないこと（2026-12-13）
 
-更新: 2026-12-18
+更新: 2026-12-19
 役割: **このファイルだけ 1 回読めば、いまの状態と「触らないこと」が全部わかる** 引き継ぎサマリー。詳細設計・履歴は各計画書と [STATUS.md](STATUS.md) へ。
 
 ---
@@ -15,7 +15,13 @@
 
 ---
 
-## 1. いまの到達点（2026-12-18 結論）
+## 1. いまの到達点（2026-12-19 結論）
+
+- **B-215 TAB 再統合 Phase 1（`B-215R` CLOSED PASS・`main` 統合 `975b67f5`）**:
+  - B-215（`ae0e7243`）の TAB 機能（通常 TAB 6 列＋ミニマップ HUD 非交差、左 Alt 統合 TAB UI・検索/詳細、`fugu:tab_s2c/c2s`、サーバー集計・privacy/vanish・座標/現金制御、Combat/RPG/Discord データ源、Trade ブリッジ、`groups.yml` 新シード＋適用スクリプト）を最新 main へ再統合。
+  - Core DB は **V16 `player_directory`** を追加（B-238 の V15 契約維持・V16 PK/index 検証・fail-closed テスト）。**`/pay` は Phase 2 へ分離**（V17・PayService・`/pay` コマンド・権限なし、TAB 送金 UI 非表示・PAY は金銭操作なし拒否）。
+  - 検証: 9 モジュール **2,730 tests PASS**（failures=0/errors=0/skipped=1 既知）、`compileClientBotJava` PASS、`BOT_HITS=0`、`test-tab-seed.ps1` PASS、独立パトロール（Ember Max×3＋SubQ Savant Max×1＋再パトロール）全領域 **P0=0/P1=0**、`slot-3` 実クライアント OpenGL `tab-overhaul-ui -RequireCompanion` **2 回連続 PASS**（各4枚・`fuguErrors=0`）、独立 Visual QA **PASS（P0/P1/P2=0・P3=2）**、2-Bot 回帰 `b200-companion-required` **2 回連続 PASS**（`fuguVia=0`）。
+  - 既知残存: Phase 2 `/pay`（V17）、`lastSeen` 時系列相関（P2）、手書き複数行フロー YAML（P2）、`VC: VC未定`・現金初回未定（P3）、物理 Alt 長押し/狭幅/複数人 E2E/実取引/Jukebox チップ再生中は未検証。本番/`pins.json` 未接触（[計画](batches/B-215R-TAB-REINTEGRATION.md) / [検証](audits/2026-12-18-B-215R-verification.md) / [パトロール](audits/2026-12-18-B-215R-patrol.md) / [Visual QA](audits/2026-12-18-B-215R-visual-qa.md)）。
 
 - **友達作さかなテクスチャ12枚統合・新魚11種と67種化・67種報酬100,000C（`B-255` CLOSED PASS・`main` 統合 `0774d71b`）**:
   - 友達作 16×16 テクスチャ12枚を統合（`brakkubasu.png`→既存 `black_bass` 差替のみ、残り11枚を新魚 `ika`/`tanago`/`kinsyake`/`tako`/`kame`/`pinkkurage`/`akaika`/`tatunootoshigo`/`ushigaeru`/`manbo`/`kurione` として追加）。全67種（Common20/Uncommon19/Rare14/Epic11/Legendary3）、既存56種のステータス・売価・ID不変。
