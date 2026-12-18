@@ -1,5 +1,6 @@
 package dev.fugu.potions.alchemy;
 
+import dev.fugu.potions.BossPotionSpecs;
 import dev.fugu.potions.PotionKind;
 import dev.fugu.potions.PotionLogic;
 import dev.fugu.potions.PotionTexts;
@@ -327,24 +328,48 @@ public final class AlchemyCompanionBridge implements PluginMessageListener, List
         }
         session.selectedId = kind.id();
 
-        Map<Material, Integer> required = toMaterialCounts(recipe.ingredients());
-        if (required == null) {
-            return "レシピ素材の定義が不正です";
-        }
         boolean survivalCost = player.getGameMode() != GameMode.CREATIVE;
-        if (survivalCost) {
-            required.merge(Material.GLASS_BOTTLE, 1, Integer::sum);
-        }
-        if (!hasAllMaterials(player, required)) {
-            if (survivalCost && countPlainGlassBottles(player) < 1) {
-                return "ガラス瓶が1本不足しています";
+        BossPotionSpecs.Spec bossSpec = BossPotionSpecs.specFor(kind);
+        Map<Material, Integer> required;
+        List<String> refinedToConsume = List.of();
+        if (bossSpec != null) {
+            // B-251 王殺し霊薬: ベース素材 + 精錬残滓（PDC）を原子的消費する。
+            required = new LinkedHashMap<>();
+            if (bossSpec.requiresBaseMaterial()) {
+                required.merge(Material.NETHER_WART, 1, Integer::sum);
             }
-            return "必要素材が不足しています";
+            if (survivalCost) {
+                required.merge(Material.GLASS_BOTTLE, 1, Integer::sum);
+            }
+            if (!hasAllMaterials(player, required)) {
+                if (survivalCost && countPlainGlassBottles(player) < 1) {
+                    return "ガラス瓶が1本不足しています";
+                }
+                return "必要素材が不足しています";
+            }
+            refinedToConsume = chooseRefinedToConsume(player, bossSpec);
+            if (refinedToConsume == null) {
+                return "精錬残滓が不足しています";
+            }
+        } else {
+            required = toMaterialCounts(recipe.ingredients());
+            if (required == null) {
+                return "レシピ素材の定義が不正です";
+            }
+            if (survivalCost) {
+                required.merge(Material.GLASS_BOTTLE, 1, Integer::sum);
+            }
+            if (!hasAllMaterials(player, required)) {
+                if (survivalCost && countPlainGlassBottles(player) < 1) {
+                    return "ガラス瓶が1本不足しています";
+                }
+                return "必要素材が不足しています";
+            }
         }
         if (!hasEmptyStorageSlot(player)) {
             return "インベントリに空き枠がありません";
         }
-        if (!consumeMaterialsAtomically(player, required)) {
+        if (!consumeMaterialsAtomically(player, required, refinedToConsume)) {
             return "素材の消費に失敗しました";
         }
 
@@ -422,7 +447,7 @@ public final class AlchemyCompanionBridge implements PluginMessageListener, List
         if (!hasEmptyStorageSlot(player)) {
             return "インベントリに空き枠がありません";
         }
-        if (!consumeMaterialsAtomically(player, required)) {
+        if (!consumeMaterialsAtomically(player, required, List.of())) {
             return "素材の消費に失敗しました";
         }
 
@@ -496,15 +521,32 @@ public final class AlchemyCompanionBridge implements PluginMessageListener, List
         int bottleCount = countPlainGlassBottles(player);
         boolean hasBottleOrCreative = player.getGameMode() == GameMode.CREATIVE || bottleCount >= 1;
 
+        Map<String, Integer> refinedCounts = refinedCounts(player);
         List<AlchemyWireCodec.FuguEntry> fuguEntries = new ArrayList<>();
+        Set<PotionKind> seenKinds = new HashSet<>();
         for (AlchemyRecipeCatalog.FuguRecipe recipe : AlchemyRecipeCatalog.fuguRecipes()) {
             PotionKind kind = recipe.kind();
+            if (kind.isBossPrep()) {
+                // 王殺し霊薬: 解禁時のみ「王殺しの霊薬」区分として一度だけ出す（代替精錬残滓エントリを統合）。
+                if (!seenKinds.add(kind) || !host.isKindEnabled(kind)) {
+                    continue;
+                }
+            }
             int durationSec = tuning.durationSeconds(kind);
             int concentratedSec = PotionLogic.concentratedDurationSeconds(durationSec);
             int brewCount = prog.discoveredCounts().getOrDefault(kind.id(), 0);
             boolean discovered = brewCount > 0;
             boolean isNew = session.sessionNewKinds.contains(kind.id());
-            boolean hasAll = hasBottleOrCreative && hasMaterialsFromMap(invCounts, recipe.ingredients());
+            BossPotionSpecs.Spec bossSpec = BossPotionSpecs.specFor(kind);
+            List<String> entryIngredients;
+            boolean hasAll;
+            if (bossSpec != null) {
+                entryIngredients = bossSpec.displayIngredientKeys();
+                hasAll = hasBottleOrCreative && hasBossMaterials(invCounts, refinedCounts, bossSpec);
+            } else {
+                entryIngredients = recipe.ingredients();
+                hasAll = hasBottleOrCreative && hasMaterialsFromMap(invCounts, recipe.ingredients());
+            }
             fuguEntries.add(new AlchemyWireCodec.FuguEntry(
                     kind.id(),
                     PotionTexts.name(kind),
@@ -518,8 +560,8 @@ public final class AlchemyCompanionBridge implements PluginMessageListener, List
                     discovered,
                     brewCount,
                     isNew,
-                    recipe.ingredients(),
-                    AlchemyRecipeCatalog.materialNamesJa(recipe.ingredients()),
+                    entryIngredients,
+                    AlchemyRecipeCatalog.materialNamesJa(entryIngredients),
                     hasAll));
         }
 
@@ -567,8 +609,11 @@ public final class AlchemyCompanionBridge implements PluginMessageListener, List
                 prog.xp(),
                 prog.nextRankXp(),
                 prog.concentrateChancePct(),
-                prog.discoveredCount(),
-                PotionKind.values().length,
+                // 分母（表示エントリ数）と分子を整合させる: 解禁時は発見済みの王殺し系も数え、
+                // ゲートOFF時は従来23種のみで数える（23/23を維持）。
+                BossPotionSpecs.snapshotDiscoveredCount(
+                        prog.discoveredCounts(), kind -> !kind.isBossPrep() || host.isKindEnabled(kind)),
+                fuguEntries.size(),
                 prog.masterTitleUnlocked(),
                 prog.completionRewardClaimed(),
                 prog.minigameEnabled(),
@@ -666,7 +711,47 @@ public final class AlchemyCompanionBridge implements PluginMessageListener, List
         return false;
     }
 
-    private static boolean consumeMaterialsAtomically(Player player, Map<Material, Integer> required) {
+    private static Map<String, Integer> refinedCounts(Player player) {
+        HashMap<String, Integer> counts = new HashMap<>();
+        for (ItemStack item : player.getInventory().getStorageContents()) {
+            String refinedId = BossPotionSpecs.refinedIdOf(item);
+            if (refinedId != null) {
+                counts.merge(refinedId, item.getAmount(), Integer::sum);
+            }
+        }
+        return counts;
+    }
+
+    private static boolean hasBossMaterials(
+            Map<Material, Integer> invCounts, Map<String, Integer> refinedCounts, BossPotionSpecs.Spec spec) {
+        // Material.NETHER_WART が BossPotionSpecs.BASE_MATERIAL_KEY（nether_wart）に対応する。
+        if (spec.requiresBaseMaterial() && invCounts.getOrDefault(Material.NETHER_WART, 0) < 1) {
+            return false;
+        }
+        if (spec.requiresBothRefined()) {
+            return spec.refinedIds().stream().allMatch(id -> refinedCounts.getOrDefault(id, 0) >= 1);
+        }
+        return spec.refinedIds().stream().anyMatch(id -> refinedCounts.getOrDefault(id, 0) >= 1);
+    }
+
+    /** 消費する精錬残滓 ID 群を選ぶ（代替は所持している最初の 1 種、深淵は両方）。不足時は null。 */
+    private static List<String> chooseRefinedToConsume(Player player, BossPotionSpecs.Spec spec) {
+        Map<String, Integer> counts = refinedCounts(player);
+        if (spec.requiresBothRefined()) {
+            return spec.refinedIds().stream().allMatch(id -> counts.getOrDefault(id, 0) >= 1)
+                    ? spec.refinedIds()
+                    : null;
+        }
+        for (String refinedId : spec.refinedIds()) {
+            if (counts.getOrDefault(refinedId, 0) >= 1) {
+                return List.of(refinedId);
+            }
+        }
+        return null;
+    }
+
+    private static boolean consumeMaterialsAtomically(
+            Player player, Map<Material, Integer> required, List<String> refinedToConsume) {
         ItemStack[] contents = player.getInventory().getStorageContents();
         ItemStack[] copy = new ItemStack[contents.length];
         for (int i = 0; i < contents.length; i++) {
@@ -695,6 +780,23 @@ public final class AlchemyCompanionBridge implements PluginMessageListener, List
                 }
             }
             if (rem > 0) {
+                return false;
+            }
+        }
+        for (String refinedId : refinedToConsume) {
+            boolean consumed = false;
+            for (int i = 0; i < copy.length && !consumed; i++) {
+                ItemStack item = copy[i];
+                if (item != null && refinedId.equals(BossPotionSpecs.refinedIdOf(item))) {
+                    if (item.getAmount() <= 1) {
+                        copy[i] = null;
+                    } else {
+                        item.setAmount(item.getAmount() - 1);
+                    }
+                    consumed = true;
+                }
+            }
+            if (!consumed) {
                 return false;
             }
         }

@@ -3,6 +3,7 @@ package dev.fugu.cooking.station;
 import dev.fugu.cooking.ai.AiRecipeRecord;
 import dev.fugu.cooking.ai.AiRecipeRequest;
 import dev.fugu.cooking.ai.AiRecipeService;
+import dev.fugu.cooking.catalog.BossResidueTokens;
 import dev.fugu.cooking.catalog.DishStation;
 import dev.fugu.cooking.catalog.FishBonusLogic;
 import dev.fugu.cooking.catalog.IngredientToken;
@@ -706,6 +707,11 @@ public final class KitchenStationManager {
         Optional<ItemTokenResolver.ResolvedItem> resolvedOpt = ItemTokenResolver.resolve(held);
         if (resolvedOpt.isPresent()) {
             ItemTokenResolver.ResolvedItem resolved = resolvedOpt.get();
+            // B-251: ゲートOFF時は精錬残滓を投入・消費しない（AI創作への横滑りを防ぐ）。
+            if (BossResidueTokens.isBlockedWhenBossDishesDisabled(resolved.token(), config.bossDishesEnabled())) {
+                StationListener.sendBossDishGateOffWarning(player, resolved.token().japaneseName());
+                return true;
+            }
             if (CookingPotState.requiresFishGuard(resolved)) {
                 if (!runtime.state.consumeValidPendingFishConfirm(player.getUniqueId(), resolved.token(), nowMs)) {
                     ItemStack snap = held == null ? null : held.clone();
@@ -1076,6 +1082,13 @@ public final class KitchenStationManager {
             World world,
             CookingMinigameEngine.SmokerAgingLogic.SmokerStage stage,
             long nowMs) {
+        // B-251: ゲートOFF時は精錬残滓を含む燻製ジョブを回収・消費しない（ジョブは保持する）。
+        if (BossResidueTokens.containsBlockedWhenBossDishesDisabled(runtime.state.tokens(), config.bossDishesEnabled())) {
+            StationListener.sendBossDishGateOffWarning(player,
+                    BossResidueTokens.firstRefinedResidueToken(runtime.state.tokens())
+                            .map(t -> t.japaneseName()).orElse(""));
+            return;
+        }
         if (runtime.pendingSmokerAiFuture != null) {
             if (!runtime.pendingSmokerAiFuture.isDone()) {
                 player.sendActionBar(Component.text("仕上げ中… AIが料理名と風味を考案中！", NamedTextColor.AQUA));
@@ -1085,7 +1098,7 @@ public final class KitchenStationManager {
                     runtime.pendingSmokerFish, runtime.pendingSmokerAiFuture, runtime.pendingSmokerRank, nowMs);
             return;
         }
-        RecipeMatcher.MatchResult match = RecipeMatcher.match(runtime.station(), runtime.state.tokens());
+        RecipeMatcher.MatchResult match = RecipeMatcher.match(runtime.station(), runtime.state.tokens(), config.bossDishesEnabled());
         FishBonusLogic.FishEvaluation fishEval = FishBonusLogic.evaluate(
                 runtime.state.fishInputs(), match.dish().orElse(null));
         // P2-4 + R2-P2-1: completion rank and AI generation/discovery/quota
@@ -1116,6 +1129,16 @@ public final class KitchenStationManager {
             CompletableFuture<AiRecipeRecord> aiFuture,
             int rankLevel,
             long nowMs) {
+        // B-251: ゲートOFF時は精錬残滓を含む燻製の完成品を作らない（ジョブは保持し、再試行表示を止める）。
+        if (match != null
+                && BossResidueTokens.containsBlockedWhenBossDishesDisabled(match.mainIngredients(), config.bossDishesEnabled())) {
+            StationListener.sendBossDishGateOffWarning(player,
+                    BossResidueTokens.firstRefinedResidueToken(match.mainIngredients())
+                            .map(t -> t.japaneseName()).orElse(""));
+            runtime.pendingSmokerAiFuture = null;
+            runtime.pendingSmokerMatch = null;
+            return;
+        }
         SmokerJobRow job = runtime.smokerJob;
         long elapsedSec = job == null ? 0L : Math.max(0L, (nowMs - job.startedAtMs()) / 1000L);
         CookingMinigameEngine.SmokerAgingLogic.SmokerStage stage = CookingMinigameEngine.SmokerAgingLogic.evaluate(
@@ -1221,12 +1244,19 @@ public final class KitchenStationManager {
     // ---- ordinary cooking ----
 
     private void startCooking(Player player, World world, StationRuntime runtime, long nowMs) {
+        // B-251: ゲートOFF時は精錬残滓を含む状態で調理・燻製を開始しない（食材は器具に残す）。
+        if (BossResidueTokens.containsBlockedWhenBossDishesDisabled(runtime.state.tokens(), config.bossDishesEnabled())) {
+            StationListener.sendBossDishGateOffWarning(player,
+                    BossResidueTokens.firstRefinedResidueToken(runtime.state.tokens())
+                            .map(t -> t.japaneseName()).orElse(""));
+            return;
+        }
         if (runtime.utensil == UtensilType.SMOKER_HEARTH) {
             startSmokerJob(player, runtime, world, nowMs);
             return;
         }
         DishStation station = runtime.station();
-        RecipeMatcher.MatchResult match = RecipeMatcher.match(station, runtime.state.tokens());
+        RecipeMatcher.MatchResult match = RecipeMatcher.match(station, runtime.state.tokens(), config.bossDishesEnabled());
         FishBonusLogic.FishEvaluation fishEval = FishBonusLogic.evaluate(
                 runtime.state.fishInputs(), match.dish().orElse(null));
         CompletableFuture<AiRecipeRecord> aiFuture = null;

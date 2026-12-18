@@ -200,7 +200,8 @@ public final class CookingAiClient implements AutoCloseable {
                                 + " latencyMs=" + elapsedMs(started));
                         return Optional.empty();
                     }
-                    return parseChefSuggestion(extractMessageContent(result.body()));
+                    return parseChefSuggestion(
+                            extractMessageContent(result.body()), config.bossDishesEnabled());
                 } catch (InterruptedException ex) {
                     Thread.currentThread().interrupt();
                     return Optional.empty();
@@ -456,7 +457,17 @@ public final class CookingAiClient implements AutoCloseable {
         }
     }
 
+    /** ゲートOFF互換の旧シグネチャ（ボス料理の target は受理しない）。 */
     public static Optional<AiChefSuggestion> parseChefSuggestion(String rawContent) {
+        return parseChefSuggestion(rawContent, false);
+    }
+
+    /**
+     * @param bossDishesEnabled ゲートOFF時はボス料理の {@code target_dish_id} を受理しない
+     *        （提案自体は title/advice のみで成立させる）。
+     */
+    public static Optional<AiChefSuggestion> parseChefSuggestion(
+            String rawContent, boolean bossDishesEnabled) {
         if (rawContent == null || rawContent.isBlank()) {
             return Optional.empty();
         }
@@ -478,7 +489,10 @@ public final class CookingAiClient implements AutoCloseable {
                 return Optional.empty();
             }
             String targetDishId = map.get("target_dish_id") instanceof String d
-                    ? DishCatalog.byId(d).map(DishDefinition::id).orElse("")
+                    ? DishCatalog.byId(d)
+                            .filter(def -> DishCatalog.isVisibleOnGate(def, bossDishesEnabled))
+                            .map(DishDefinition::id)
+                            .orElse("")
                     : "";
             return Optional.of(new AiChefSuggestion(title, advice, List.of(), targetDishId, true));
         } catch (RuntimeException ex) {

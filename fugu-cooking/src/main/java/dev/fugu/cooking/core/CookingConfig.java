@@ -70,6 +70,7 @@ public record CookingConfig(
         String visualFallbackApiKeyEnv,
         boolean visualAllowExternalUserImageGrid,
         boolean requireFoodTraderUnlock,
+        boolean bossDishesEnabled,
         long seedCoins,
         int dailyRequestRequiredCount,
         long dailyRequestRewardCoins) {
@@ -245,6 +246,7 @@ public record CookingConfig(
                 "",
                 false,
                 true,
+                false,
                 100L,
                 3,
                 250L);
@@ -315,7 +317,7 @@ public record CookingConfig(
                 maxStationsPerTypePerPlayer, smokerStage1Seconds, smokerStage2Seconds,
                 smokerStage3Seconds, cuttingBoardCoins, stoneOvenCoins, cafeCounterCoins,
                 smokerHearthCoins, true, "http://127.0.0.1:28895/v1", "gemini-4-hydrogen-high",
-                "", "FUGU_VISUAL_AI_API_KEY", "high", 12288, 90, 2, 10, 30, "", "", "", "", false, true,
+                "", "FUGU_VISUAL_AI_API_KEY", "high", 12288, 90, 2, 10, 30, "", "", "", "", false, true, false,
                 100L, 3, 250L);
     }
 
@@ -384,6 +386,7 @@ public record CookingConfig(
                 "",
                 false,
                 true,
+                false,
                 100L,
                 3,
                 250L);
@@ -399,6 +402,7 @@ public record CookingConfig(
         ConfigurationSection lim = cfg.getConfigurationSection("limits");
         ConfigurationSection shop = cfg.getConfigurationSection("shop");
         ConfigurationSection rew = cfg.getConfigurationSection("rewards");
+        ConfigurationSection bossDishes = cfg.getConfigurationSection("boss-dishes");
         ConfigurationSection daily = cfg.getConfigurationSection("daily-request");
         ConfigurationSection vis = ai != null ? ai.getConfigurationSection("visual") : null;
         return new CookingConfig(
@@ -465,6 +469,7 @@ public record CookingConfig(
                 vis != null ? vis.getString("fallback-api-key-env", d.visualFallbackApiKeyEnv()) : d.visualFallbackApiKeyEnv(),
                 vis != null ? vis.getBoolean("allow-external-user-image-grid", d.visualAllowExternalUserImageGrid()) : d.visualAllowExternalUserImageGrid(),
                 shop != null ? shop.getBoolean("require-food-trader-unlock", d.requireFoodTraderUnlock()) : d.requireFoodTraderUnlock(),
+                bossDishes != null ? bossDishes.getBoolean("enabled", d.bossDishesEnabled()) : d.bossDishesEnabled(),
                 shop != null ? shop.getLong("seed-coins", d.seedCoins()) : d.seedCoins(),
                 daily != null ? daily.getInt("required-count", d.dailyRequestRequiredCount()) : d.dailyRequestRequiredCount(),
                 daily != null ? daily.getLong("reward-coins", d.dailyRequestRewardCoins()) : d.dailyRequestRewardCoins());

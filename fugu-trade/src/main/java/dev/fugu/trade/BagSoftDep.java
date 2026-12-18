@@ -5,6 +5,7 @@ import io.papermc.paper.datacomponent.item.BundleContents;
 import io.papermc.paper.datacomponent.item.ItemContainerContents;
 import io.papermc.paper.persistence.PersistentDataContainerView;
 import org.bukkit.Bukkit;
+import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
@@ -114,14 +115,29 @@ final class BagSoftDep {
     }
 
     static String rejectReason(ItemStack stack) {
-        if (stack == null || stack.getType().isAir()) {
+        if (stack == null || isAir(stack.getType())) {
             return null;
+        }
+        // Boss residue (B-251) fails closed before any bag-service lookup.
+        if (hasBossResidue(stack)) {
+            return TradeItemRules.rejectReason(false, false, false, false, true);
         }
         boolean bag = isBag(stack);
         boolean filledBag = bag && isFilledBag(stack);
         boolean nestedContents = containerHasContents(stack);
         boolean nestedName = TradeItemRules.isShulkerOrBundleName(stack.getType().name()) || nestedContents;
         return TradeItemRules.rejectReason(bag, filledBag, nestedName, nestedContents);
+    }
+
+    private static boolean isAir(Material material) {
+        return material == null
+                || material == Material.AIR
+                || material == Material.CAVE_AIR
+                || material == Material.VOID_AIR;
+    }
+
+    static boolean hasBossResidue(ItemStack stack) {
+        return TradeItemRules.hasBossResidue(stack);
     }
 
     private static dev.fugu.bags.BagQueryService service() {

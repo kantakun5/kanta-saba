@@ -566,6 +566,19 @@ public final class StationListener implements Listener {
         }
     }
 
+    /**
+     * B-251: {@code boss-dishes.enabled=false} のとき精錬残滓の投入・調理開始を拒否する
+     * フィードバック。文言は {@code CookingCommand} のゲートOFF時メッセージを再利用する。
+     */
+    static void sendBossDishGateOffWarning(Player player, String ingredientName) {
+        if (player == null) {
+            return;
+        }
+        player.sendActionBar(Component.text(
+                "ボス料理は現在無効です（boss-dishes.enabled: false）: " + ingredientName,
+                NamedTextColor.RED));
+    }
+
     static void sendFishConfirmWarning(Player player, String fishName) {
         if (player == null) {
             return;

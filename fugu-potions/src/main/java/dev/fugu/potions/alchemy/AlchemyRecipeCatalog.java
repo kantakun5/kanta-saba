@@ -1,5 +1,7 @@
 package dev.fugu.potions.alchemy;
 
+import dev.fugu.api.item.BossResidueCatalog;
+import dev.fugu.potions.BossPotionSpecs;
 import dev.fugu.potions.PotionKind;
 import dev.fugu.potions.PotionTexts;
 import java.util.ArrayDeque;
@@ -15,7 +17,8 @@ import java.util.Set;
 import org.bukkit.potion.PotionType;
 
 /**
- * Pure-Java recipe catalog & cauldron matcher for all 23 Fugu potions and MC 26.2 vanilla potions.
+ * Pure-Java recipe catalog & cauldron matcher for all Fugu potions and MC 26.2 vanilla potions.
+ * 王殺し霊薬 4 種は精錬残滓を疑似キー {@code refined:<refined_id>} で表す（素材は PDC 識別）。
  */
 public final class AlchemyRecipeCatalog {
     public static final int MAX_CAULDRON_INGREDIENTS = 6;
@@ -242,6 +245,17 @@ public final class AlchemyRecipeCatalog {
         return normalizedKey.endsWith("_helmet") && !"turtle_helmet".equals(normalizedKey);
     }
 
+    /** B-251 王殺し霊薬の解禁ゲート。プラグイン起動時に config から設定され、既定 OFF。 */
+    private static volatile boolean bossPotionsEnabled;
+
+    public static void setBossPotionsEnabled(boolean enabled) {
+        bossPotionsEnabled = enabled;
+    }
+
+    public static boolean isBossPotionsEnabled() {
+        return bossPotionsEnabled;
+    }
+
     private static final Map<String, String> MATERIAL_NAMES_JA = buildMaterialNamesJa();
     private static final List<FuguRecipe> FUGU_RECIPES = buildFuguRecipes();
     private static final Map<PotionKind, FuguRecipe> FUGU_BY_KIND = indexFuguByKind();
@@ -275,6 +289,11 @@ public final class AlchemyRecipeCatalog {
             return null;
         }
         String key = raw.trim().toLowerCase(Locale.ROOT);
+        if (key.startsWith(BossPotionSpecs.REFINED_KEY_PREFIX)) {
+            return BossPotionSpecs.parseRefinedIngredientKey(key)
+                    .map(BossPotionSpecs::refinedIngredientKey)
+                    .orElse(null);
+        }
         if (key.startsWith("minecraft:")) {
             key = key.substring("minecraft:".length());
         }
@@ -288,6 +307,12 @@ public final class AlchemyRecipeCatalog {
         String key = normalizeMaterial(materialKey);
         if (key == null) {
             return "不明な素材";
+        }
+        if (BossPotionSpecs.isRefinedIngredientKey(key)) {
+            return BossPotionSpecs.parseRefinedIngredientKey(key)
+                    .flatMap(BossResidueCatalog::byRefinedId)
+                    .map(BossResidueCatalog.Residue::refinedName)
+                    .orElse("精錬残滓");
         }
         String mapped = MATERIAL_NAMES_JA.get(key);
         if (mapped != null) {
@@ -316,6 +341,9 @@ public final class AlchemyRecipeCatalog {
         String key = normalizeMaterial(materialKey);
         if (key == null) {
             return false;
+        }
+        if (BossPotionSpecs.isRefinedIngredientKey(key)) {
+            return true;
         }
         if (KNOWN_VANILLA_INGREDIENTS.contains(key)) {
             return true;
@@ -491,6 +519,9 @@ public final class AlchemyRecipeCatalog {
         }
         for (FuguRecipe recipe : FUGU_RECIPES) {
             if (recipe.kind() == PotionKind.MYSTERY_BREW) {
+                continue;
+            }
+            if (recipe.kind().isBossPrep() && !bossPotionsEnabled) {
                 continue;
             }
             if (waterBase && sameMultiset(recipe.ingredients(), ingredients)) {
@@ -742,7 +773,22 @@ public final class AlchemyRecipeCatalog {
                 new FuguRecipe(PotionKind.TITAN_REACH, List.of("copper_block", "spyglass"), false),
                 new FuguRecipe(PotionKind.FEATHER_STEP, List.of("blue_ice", "feather"), false),
                 new FuguRecipe(PotionKind.DOUBLE_XP, List.of("lapis_block", "experience_bottle"), false),
-                new FuguRecipe(PotionKind.MYSTERY_BREW, List.of("dragon_breath"), true));
+                new FuguRecipe(PotionKind.MYSTERY_BREW, List.of("dragon_breath"), true),
+                // B-251 王殺し霊薬: ベース素材 nether_wart + 精錬残滓（代替 2 種を別エントリで表現）。
+                new FuguRecipe(PotionKind.BOSS_SLAYER_GUARD,
+                        List.of("nether_wart", "refined:chogath_refined"), true),
+                new FuguRecipe(PotionKind.BOSS_SLAYER_GUARD,
+                        List.of("nether_wart", "refined:iron_warden_refined"), true),
+                new FuguRecipe(PotionKind.BOSS_SLAYER_FOCUS,
+                        List.of("nether_wart", "refined:ignis_rex_refined"), true),
+                new FuguRecipe(PotionKind.BOSS_SLAYER_FOCUS,
+                        List.of("nether_wart", "refined:arch_lich_refined"), true),
+                new FuguRecipe(PotionKind.BOSS_SLAYER_PURGE,
+                        List.of("nether_wart", "refined:glacies_mech_refined"), true),
+                new FuguRecipe(PotionKind.BOSS_SLAYER_PURGE,
+                        List.of("nether_wart", "refined:forge_titan_refined"), true),
+                new FuguRecipe(PotionKind.ABYSS_ELIXIR,
+                        List.of("refined:void_sovereign_refined", "refined:ashvald_refined"), false));
     }
 
     private static Map<PotionKind, FuguRecipe> indexFuguByKind() {

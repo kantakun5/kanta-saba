@@ -119,6 +119,30 @@ kinds:
     shop-price: 600
     brew-ingredient: ""
     duration-seconds: 45
+  boss_slayer_guard:
+    enabled: true
+    shop-price: 0
+    brew-ingredient: ""
+    duration-seconds: 300
+  boss_slayer_focus:
+    enabled: true
+    shop-price: 0
+    brew-ingredient: ""
+    duration-seconds: 300
+  boss_slayer_purge:
+    enabled: true
+    shop-price: 0
+    brew-ingredient: ""
+    duration-seconds: 300
+  abyss_elixir:
+    enabled: true
+    shop-price: 0
+    brew-ingredient: ""
+    duration-seconds: 300
+
+# B-251 王殺しの霊薬の解禁ゲート。false のとき 4 種はカタログ/醸造/店売り/一覧に出ない。
+boss-potions:
+  enabled: false
 
 tuning:
   # 与ダメは 1.4 で +40%。ボスだけ 1.2 で +20%。0 以下、または 100 を超えると既定。

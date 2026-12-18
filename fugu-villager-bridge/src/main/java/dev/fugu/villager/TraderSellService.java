@@ -72,6 +72,7 @@ public final class TraderSellService {
     private static final AccountId UNUSED_SINK = new AccountId("unused:source");
     static final String NON_BLACKMARKET_AFFIX_MESSAGE =
             "付加効果付き装備は闇市ザンで査定売却できます";
+    static final String BOSS_RESIDUE_REJECT_MESSAGE = "ボス残滓は買い取れません";
 
     private final FuguVillagerBridgePlugin plugin;
     private final TraderCatalog catalog;
@@ -379,6 +380,10 @@ public final class TraderSellService {
                 player.sendMessage("束縛の呪い付きアイテムは売却できません");
                 return;
             }
+            if (TraderEnchantments.hasBossLifePdc(current)) {
+                player.sendMessage(BOSS_RESIDUE_REJECT_MESSAGE);
+                return;
+            }
             if (TraderPotionRules.refusesSell(PotionSoftDep.isFuguPotion(current))
                     || TraderCookingRules.refusesSell(CookingSoftDep.isCookingEquipment(current))
                     || TraderEnchantments.hasBlockedCustomPdc(current, BagSoftDep.available())) {
@@ -579,6 +584,10 @@ public final class TraderSellService {
             TraderDefinition def,
             int slot,
             ItemStack current) {
+        if (TraderEnchantments.hasBossLifePdc(current)) {
+            player.sendMessage(BOSS_RESIDUE_REJECT_MESSAGE);
+            return false;
+        }
         if (TraderEnchantments.hasBlockedCustomPdc(current, BagSoftDep.available())) {
             player.sendMessage("この品は買い取れません");
             return false;
@@ -785,6 +794,9 @@ public final class TraderSellService {
         boolean gacha = TraderEnchantments.isGachaPrize(stack);
         ItemMeta meta = stack.hasItemMeta() ? stack.getItemMeta() : null;
         PersistentDataContainerView pdc = meta == null ? null : meta.getPersistentDataContainer();
+        if (TraderEnchantments.hasBossLifePdc(pdc)) {
+            return new SlotAppraisal(false, 0L, 0L, 0L, 0, gacha, false, BOSS_RESIDUE_REJECT_MESSAGE);
+        }
         if (TraderPotionRules.refusesSell(PotionSoftDep.isFuguPotion(stack))
                 || TraderCookingRules.refusesSell(CookingSoftDep.isCookingEquipment(stack))
                 || TraderEnchantments.hasBlockedCustomPdc(pdc, BagSoftDep.available())) {
@@ -890,6 +902,9 @@ public final class TraderSellService {
             int enchantCapMajor,
             int scale) {
         boolean gacha = TraderEnchantments.isGachaPrize(pdc);
+        if (TraderEnchantments.hasBossLifePdc(pdc)) {
+            return new SlotAppraisal(false, 0L, 0L, 0L, 0, gacha, true, BOSS_RESIDUE_REJECT_MESSAGE);
+        }
         if (TraderEnchantments.hasBlockedCustomPdc(pdc, bagServiceAvailable)) {
             return new SlotAppraisal(false, 0L, 0L, 0L, 0, gacha, true, "特殊品のため買取不可");
         }
@@ -920,6 +935,10 @@ public final class TraderSellService {
     static Optional<SlotAppraisal> appraiseRaidArtifact(PersistentDataContainerView pdc) {
         if (pdc == null || !TraderEnchantments.hasAnyRaidArtifactPdc(pdc)) {
             return Optional.empty();
+        }
+        if (TraderEnchantments.hasBossLifePdc(pdc)) {
+            return Optional.of(
+                    new SlotAppraisal(false, 0L, 0L, 0L, 0, false, false, BOSS_RESIDUE_REJECT_MESSAGE));
         }
         if (TraderEnchantments.hasBlockedCustomPdc(pdc, false)) {
             return Optional.of(
@@ -1058,6 +1077,9 @@ public final class TraderSellService {
         if (TraderEnchantments.hasBindingCurse(Map.of(), pdc)) {
             return new SlotAppraisal(
                     false, 0L, 0L, 0L, 0, gacha, false, "束縛の呪い付きアイテムは売却できません");
+        }
+        if (TraderEnchantments.hasBossLifePdc(pdc)) {
+            return new SlotAppraisal(false, 0L, 0L, 0L, 0, gacha, false, BOSS_RESIDUE_REJECT_MESSAGE);
         }
         if (TraderPotionRules.refusesSell(isFuguPotion)
                 || TraderCookingRules.refusesSell(isCookingEquipment)

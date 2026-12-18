@@ -1,5 +1,6 @@
 package dev.fugu.auction;
 
+import dev.fugu.api.item.BossResidueCatalog;
 import dev.fugu.contracts.enchant.EnchantBridgeContract;
 import io.papermc.paper.persistence.PersistentDataContainerView;
 import java.util.ArrayList;
@@ -344,7 +345,27 @@ public final class AuctionHouseItemInspector {
         if (TRAINING_DUMMY_KEY != null && pdc.has(TRAINING_DUMMY_KEY)) {
             return "トレーニングダミーは出品できません";
         }
+        if (hasBossLifePdc(pdc)) {
+            return "ボス残滓は出品できません";
+        }
         return null;
+    }
+
+    // B-251: boss residue is unlistable; protect by namespace so refined/future items are covered.
+    private static boolean hasBossLifePdc(PersistentDataContainerView pdc) {
+        if (pdc == null) {
+            return false;
+        }
+        Set<NamespacedKey> keys = pdc.getKeys();
+        if (keys == null) {
+            return false;
+        }
+        for (NamespacedKey key : keys) {
+            if (key != null && BossResidueCatalog.PDC_NAMESPACE.equals(key.getNamespace())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static Map<String, Integer> effectiveEnchants(

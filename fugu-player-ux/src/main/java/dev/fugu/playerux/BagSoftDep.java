@@ -71,6 +71,34 @@ final class BagSoftDep {
         return String.format(java.util.Locale.US, "%,d", count);
     }
 
+    /**
+     * True when any stored bag prototype carries the {@code fugu_bosslife} namespace (B-251 P11).
+     * Bag contents live outside the bag ItemStack, so the only contents enumeration exposed by
+     * {@code BagQueryService} is {@code contentsValueMinor}, which invokes the callback once per
+     * non-empty slot prototype; the callback records detection and prices everything at 0.
+     */
+    static boolean bagContainsBossResidue(ItemStack bag) {
+        var svc = service();
+        if (svc == null || bag == null || !svc.isBag(bag)) {
+            return false;
+        }
+        java.util.concurrent.atomic.AtomicBoolean found =
+                new java.util.concurrent.atomic.AtomicBoolean(false);
+        try {
+            svc.contentsValueMinor(
+                    bag,
+                    prototype -> {
+                        if (!found.get() && DeathKeepListener.isBossResidue(prototype)) {
+                            found.set(true);
+                        }
+                        return 0L;
+                    });
+        } catch (RuntimeException | LinkageError ignored) {
+            return found.get();
+        }
+        return found.get();
+    }
+
     static long contentsValueMinor(ItemStack bag, ToLongFunction<ItemStack> quoteUnit) {
         var svc = service();
         return svc == null ? 0L : svc.contentsValueMinor(bag, quoteUnit);

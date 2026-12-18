@@ -349,7 +349,11 @@ public final class PotionTuning {
                     DECOY_CLONE,
                     FEATHER_STEP,
                     DOUBLE_XP,
-                    MYSTERY_BREW ->
+                    MYSTERY_BREW,
+                    BOSS_SLAYER_GUARD,
+                    BOSS_SLAYER_FOCUS,
+                    BOSS_SLAYER_PURGE,
+                    ABYSS_ELIXIR ->
                     List.of();
         };
     }

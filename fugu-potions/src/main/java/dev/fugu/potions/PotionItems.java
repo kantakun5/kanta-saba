@@ -49,6 +49,7 @@ public final class PotionItems {
         if (concentrated) {
             meta.getPersistentDataContainer().set(CONCENTRATED_KEY, PersistentDataType.BYTE, (byte) 1);
         }
+        BossPotionSpecs.stampBossPrepMarker(kind, meta.getPersistentDataContainer());
         stack.setItemMeta(meta);
         return stack;
     }

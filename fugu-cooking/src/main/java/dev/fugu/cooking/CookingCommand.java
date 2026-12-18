@@ -550,6 +550,10 @@ public final class CookingCommand implements CommandExecutor, TabCompleter {
             return;
         }
         DishDefinition dish = dishOpt.get();
+        if (dish.isBossDish() && !config.bossDishesEnabled()) {
+            CookingTexts.sendError(sender, "ボス料理は現在無効です（boss-dishes.enabled: false）: " + dish.displayName());
+            return;
+        }
         int stars = args.length >= 5 ? clamp(parseIntOr(args[4], 1), 1, 3) : 1;
         int defaultServings = QualityLogic.computeFeastServings(
                 config.feastBaseServings(), config.feastMaxServings(), 1, FishBonusLogic.FishEvaluation.NONE);
@@ -925,7 +929,7 @@ public final class CookingCommand implements CommandExecutor, TabCompleter {
         }
         if (args.length == 4) {
             return switch (adminSub) {
-                case "give" -> prefixFilter(DishCatalog.allIds(), args[3]);
+                case "give" -> prefixFilter(dishIdsForGiveCompletion(config.bossDishesEnabled()), args[3]);
                 case "giveing" -> prefixFilter(java.util.Arrays.stream(IngredientId.values()).map(IngredientId::id).toList(), args[3]);
                 case "giveseed" -> prefixFilter(java.util.Arrays.stream(CropType.values()).map(CropType::id).toList(), args[3]);
                 case "giveseasoning" -> prefixFilter(java.util.Arrays.stream(SeasoningType.values()).map(SeasoningType::id).toList(), args[3]);
@@ -951,6 +955,13 @@ public final class CookingCommand implements CommandExecutor, TabCompleter {
             return prefixFilter(suggestions, args[args.length - 1]);
         }
         return List.of();
+    }
+
+    /** admin give の料理ID補完候補。ゲートOFF時はボス料理IDを含めない（P2-1）。 */
+    static List<String> dishIdsForGiveCompletion(boolean bossDishesEnabled) {
+        return DishCatalog.visibleDishes(bossDishesEnabled).stream()
+                .map(DishDefinition::id)
+                .toList();
     }
 
     private static boolean expectsPlayerArg(String adminSub) {

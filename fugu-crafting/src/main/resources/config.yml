@@ -51,3 +51,7 @@ reroll:
     epic: 3000
     legendary: 6000
   confirm-high-rarity-seconds: 10
+
+# B-251 boss tools (whetstone / reinforce kit). Default OFF until life-job gates connect.
+boss-tools:
+  enabled: false

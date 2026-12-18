@@ -3,6 +3,7 @@ package dev.fugu.raid;
 import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -166,6 +167,33 @@ public final class RaidMvpTracker {
         MvpEntry lootMvp = pickTop(rows, r -> r.extractedCoins());
         MvpEntry rescueMvp = pickTop(rows, r -> (long) r.revives());
         return new MvpSummary(damageMvp, lootMvp, rescueMvp, totalKills, totalDamage, totalCoins);
+    }
+
+    /**
+     * リザルト表示（{@link #formatSummaryLines}）が実際に見せる MVP 全員のプレイヤー ID 一覧。
+     * 表示と同一の {@link #summarize()} 結果から導出し、複数カテゴリで同一人物の場合は 1 回にまとめる
+     * （順序は表示順: ダメージ→お宝→救助）。表示側と付与側で同じ単一情報源を共有するための共通入口。
+     */
+    public List<UUID> displayedMvpPlayerIds() {
+        return displayedMvpPlayerIds(summarize());
+    }
+
+    /** {@link MvpSummary} から表示 MVP のプレイヤー ID 一覧を重複除去して返す。 */
+    public static List<UUID> displayedMvpPlayerIds(MvpSummary summary) {
+        if (summary == null) {
+            return List.of();
+        }
+        LinkedHashSet<UUID> ids = new LinkedHashSet<>();
+        addMvpId(ids, summary.damageMvp());
+        addMvpId(ids, summary.lootMvp());
+        addMvpId(ids, summary.rescueMvp());
+        return List.copyOf(ids);
+    }
+
+    private static void addMvpId(LinkedHashSet<UUID> ids, MvpEntry entry) {
+        if (entry != null && entry.playerId() != null) {
+            ids.add(entry.playerId());
+        }
     }
 
     public List<String> formatSummaryLines(RaidTier tier, String runId) {
