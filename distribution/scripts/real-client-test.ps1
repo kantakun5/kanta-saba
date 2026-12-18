@@ -2555,6 +2555,27 @@ try {
         Write-Host "WARN rcon poll: $($_.Exception.Message)"
       }
     }
+    if ($Scenario -eq "navigation-wave-d" -and $script:BotPrepared) {
+      # Peer watchdog: re-assert the peer position if it fell out of the arena band
+      # (chunk-not-loaded fall after tp). Runs about once per loop second; any failure
+      # is swallowed so the host wait loop continues. Initial Pos verification loop
+      # (before host launch) is unchanged.
+      try {
+        $peerPosRaw = [string](Invoke-FuguRcon -HostName "127.0.0.1" -Port $script:RconPort -Password $script:RconPassword -Command "data get entity fugubot2 Pos")
+        $mPeerPos = [regex]::Match($peerPosRaw, "\[\s*(-?[\d.]+)d?\s*,\s*(-?[\d.]+)d?\s*,\s*(-?[\d.]+)d?\s*\]")
+        if ($mPeerPos.Success) {
+          $peerY = [double]::Parse($mPeerPos.Groups[2].Value, [System.Globalization.CultureInfo]::InvariantCulture)
+          if ($peerY -lt 149.5 -or $peerY -gt 151.5) {
+            $wdAttempt = if ($null -eq $script:PeerWatchdogAttempts) { 1 } else { [int]$script:PeerWatchdogAttempts + 1 }
+            $script:PeerWatchdogAttempts = $wdAttempt
+            $respWd = Invoke-FuguRcon -HostName "127.0.0.1" -Port $script:RconPort -Password $script:RconPassword -Command "tp fugubot2 10002.5 150 10000.5 90 0"
+            Write-Host "PEER watchdog retp y_before=$peerY attempt=$wdAttempt => $respWd"
+          }
+        }
+      } catch {
+        Write-Host "WARN peer watchdog: $($_.Exception.Message)"
+      }
+    }
     Start-Sleep -Seconds 1
   }
 

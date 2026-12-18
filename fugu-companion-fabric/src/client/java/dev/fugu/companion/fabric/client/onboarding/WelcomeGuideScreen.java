@@ -118,6 +118,7 @@ public final class WelcomeGuideScreen extends Screen {
         ty = renderKeyLine(g, x, ty, maxW, HubClientMod.hubMenuKey(), "ふぐメニュー");
         ty += lineH;
         ty = renderKeyLine(g, x, ty, maxW, CombatKeyBindings.combatModeKey(), "戦闘モード");
+        ty += lineH;
         if (leftAltAvailable) {
             String leftAlt = "左Alt長押し：遠隔メニュー";
             g.text(font, trim(leftAlt, maxW), x, ty, McUiPalette.PARCHMENT_TEXT, false);
@@ -132,6 +133,7 @@ public final class WelcomeGuideScreen extends Screen {
                     ty,
                     McUiPalette.PARCHMENT_TEXT,
                     false);
+            ty += lineH;
         }
     }
 

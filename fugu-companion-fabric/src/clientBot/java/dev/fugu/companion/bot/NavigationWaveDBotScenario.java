@@ -136,6 +136,8 @@ public final class NavigationWaveDBotScenario {
     private boolean miniHudShown;
     private boolean hubShown;
     private boolean toastShown;
+    private boolean toastActiveSeen;
+    private int toastSettleTicks;
     private boolean toastBlockSeen;
     private boolean traderUnlockChatSeen;
     private boolean kasegiShown;
@@ -597,28 +599,42 @@ public final class NavigationWaveDBotScenario {
     }
 
     private void tickToastShot(Minecraft client, long now) {
-        // Observation-based (C2): the client controller must have actually started the
-        // display (hasShownToast(0) latch, or a still-active toast). The 6s display window
-        // is ~120 ticks; the shown-latch persists after expiry, so poll briefly then fail.
+        // Observation-based (C2+): wait until the toast is actually ACTIVE, then settle
+        // 8 ticks (slide-in is 240ms) before capturing — capturing on the hasShownToast
+        // latch alone caught mid-slide (right edge cut) or post-expiry frames.
         long nowMs = System.currentTimeMillis();
         OnboardingClientController controller = OnboardingClientController.get();
-        boolean observedShown = controller.hasShownToast(0);
         var active = controller.activeToast(nowMs);
-        if (!observedShown && active.isEmpty()) {
-            subTicks++;
-            if (subTicks > 200) {
-                throw new IllegalStateException(
-                        "First-action toast (mining id=0) never started displaying within 200 ticks after break "
-                                + "(hasShownToast(0)=false, activeToast=empty; offer may have been suppressed)");
+        if (!toastActiveSeen) {
+            if (active.isEmpty()) {
+                subTicks++;
+                if (subTicks > 200) {
+                    throw new IllegalStateException(
+                            "First-action toast (mining id=0) never became active within 200 ticks after break "
+                                    + "(activeToast=empty; offer may have been suppressed)");
+                }
+                return;
             }
+            toastActiveSeen = true;
+            toastSettleTicks = 0;
+        }
+        if (active.isEmpty()) {
+            throw new IllegalStateException(
+                    "First-action toast (mining id=0) disappeared during settle wait after "
+                            + toastSettleTicks + " ticks (activeToast=empty)");
+        }
+        toastSettleTicks++;
+        if (toastSettleTicks < 8) {
             return;
         }
         toastShown = true;
         captureScreenshot(client, "04-first-toast-mining.png");
         recordPass(
                 "first_action_toast_mining",
-                "observed hasShownToast(0)=true activeToast="
-                        + active.map(t -> "id=" + t.toastId() + " text=" + t.text()).orElse("expired-after-display"),
+                "observed activeToast="
+                        + active.map(t -> "id=" + t.toastId() + " text=" + t.text()).orElse("none")
+                        + " hasShownToast(0)=" + controller.hasShownToast(0)
+                        + " settleTicks=" + toastSettleTicks,
                 now);
         subTicks = 0;
         tickWait = 60;
