@@ -4,6 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.fugu.companion.client.combat.CombatHudLayout;
+import dev.fugu.companion.client.combat.CombatHudLayout.HudPart;
+import dev.fugu.companion.client.combat.CombatHudLayout.ScreenRect;
 import dev.fugu.companion.client.map.MapClientState;
 import dev.fugu.companion.client.ui.McUiPalette;
 import dev.fugu.map.core.protocol.MapDyeColor;
@@ -558,5 +561,94 @@ class MapUiDesignPolishContractTest {
         assertEquals(
                 intConstant(code, "TOOLBAR_HEIGHT_COMPACT_2ROW") + 20,
                 intConstant(code, "TOOLBAR_HEIGHT_JUKEBOX_2ROW"));
+    }
+
+    // ------------------------------------------------------------------ B-242i C1
+
+    private static boolean rectsOverlapInts(
+            int ax, int ay, int aw, int ah, int bx, int by, int bw, int bh) {
+        return ax < bx + bw && bx < ax + aw && ay < by + bh && by < ay + ah;
+    }
+
+    @Test
+    void minimapSelectionDocksToolbarAtBottom() throws IOException {
+        String code = readSource(CLIENT_DIR + "CombatHudLayoutScreen.java");
+        String toolbarY = section(code, "private int toolbarY()", "private int toolbarHeight()");
+        for (String part :
+                new String[] {
+                    "selectedPart == HudPart.MINIMAP_HUD",
+                    "selectedPart == HudPart.MAP_NAV_HUD",
+                    "selectedPart == HudPart.TARGET_BAR",
+                    "selectedPart == HudPart.RAID_BANNER",
+                    "selectedPart == HudPart.RAID_HUD"
+                }) {
+            assertTrue(
+                    toolbarY.contains(part),
+                    "toolbarY() must dock at the bottom for " + part + " (B-242i C1)");
+        }
+        assertTrue(
+                toolbarY.contains("height - toolbarHeight() - 16"),
+                "docked toolbar must sit at height - toolbarHeight() - 16");
+        assertTrue(
+                code.contains("twoPartRows ? 348"),
+                "two-part-rows toolbar width cap must stay 348px");
+    }
+
+    @Test
+    void bottomToolbarClearsMinimapPreviewAtRepresentativeSizes() throws IOException {
+        String code = readSource(CLIENT_DIR + "CombatHudLayoutScreen.java");
+        int toolbarTopY = intConstant(code, "TOOLBAR_Y");
+        // MINIMAP_HUD has a context row, so the docked toolbar uses the 104px height.
+        int toolbarH = intConstant(code, "TOOLBAR_HEIGHT_JUKEBOX_2ROW");
+        assertEquals(104, toolbarH);
+        for (int[] size : new int[][] {{542, 360}, {640, 360}}) {
+            int screenW = size[0];
+            int screenH = size[1];
+            ScreenRect preview =
+                    CombatHudLayout.computeRect(
+                            screenW,
+                            screenH,
+                            MinimapHudOverlay.BASE_WIDTH,
+                            MinimapHudOverlay.BASE_HEIGHT,
+                            HudPart.MINIMAP_HUD.defaultConfig());
+            // Selected gold frame + corner handles extend 2px beyond the preview rect.
+            int frameX = preview.x() - 2;
+            int frameY = preview.y() - 2;
+            int frameW = preview.width() + 4;
+            int frameH = preview.height() + 4;
+            // init() width math for the two-part-rows toolbar (cap 348, centered).
+            int toolbarW =
+                    Math.min(Math.max(8, screenW - 8), Math.min(Math.max(300, screenW - 12), 348));
+            int toolbarX = Math.max(4, (screenW - toolbarW) / 2);
+            int dockedY = Math.max(toolbarTopY, screenH - toolbarH - 16);
+            assertFalse(
+                    rectsOverlapInts(frameX, frameY, frameW, frameH, toolbarX, dockedY, toolbarW, toolbarH),
+                    "docked bottom toolbar must clear the framed minimap preview at "
+                            + screenW
+                            + "x"
+                            + screenH
+                            + " (preview="
+                            + preview
+                            + ", toolbar="
+                            + toolbarX
+                            + ","
+                            + dockedY
+                            + ","
+                            + toolbarW
+                            + "x"
+                            + toolbarH
+                            + ")");
+            // The helper strip under the docked toolbar must still fit on screen.
+            assertTrue(
+                    dockedY + toolbarH + 2 + 11 <= screenH,
+                    "helper strip must fit below the docked toolbar at " + screenW + "x" + screenH);
+            if (screenW == 542) {
+                // Regression context: the old top placement really overlapped the preview.
+                assertTrue(
+                        rectsOverlapInts(
+                                frameX, frameY, frameW, frameH, toolbarX, toolbarTopY, toolbarW, toolbarH),
+                        "top toolbar must overlap the minimap preview at 542x360 (pre-C1 bug)");
+            }
+        }
     }
 }

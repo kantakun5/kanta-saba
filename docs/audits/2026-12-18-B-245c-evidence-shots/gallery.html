@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111417">
+<title>B-245c Fugu Life 実機ビジュアル確認ギャラリー</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg:#111417; --panel:#1b2025; --line:#3b444d; --text:#ece7dc; --muted:#a9b0b7;
+  --gold:#d7b56d; --link:#b9d7ff; --ok:#9fd39a; --warn:#e0b36d;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+body { margin:0; background:var(--bg); color:var(--text); font-family:"Segoe UI","Yu Gothic UI","Hiragino Sans","Noto Sans JP",sans-serif; line-height:1.7; }
+main { max-width:1240px; margin:0 auto; padding:20px 14px calc(48px + env(safe-area-inset-bottom)); }
+header { border-bottom:1px solid var(--line); padding-bottom:16px; margin-bottom:16px; }
+h1 { margin:0 0 6px; font-size:clamp(21px,5.5vw,28px); letter-spacing:.03em; color:var(--gold); line-height:1.35; }
+h2 { margin:28px 0 10px; font-size:clamp(17px,4.4vw,20px); color:var(--gold); border-left:4px solid var(--gold); padding-left:9px; }
+h3 { margin:18px 0 8px; font-size:15px; color:var(--gold); }
+p { margin:6px 0; color:var(--muted); font-size:14px; }
+code { color:var(--text); background:#252b31; padding:1px 5px; border-radius:4px; font-size:.92em; }
+a { color:var(--link); }
+.badges { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0 4px; }
+.badge { font-size:12px; border:1px solid var(--line); background:#191e22; border-radius:999px; padding:2px 10px; color:var(--gold); }
+.badge.ok { color:var(--ok); border-color:#3d5a3e; }
+nav.toc { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+nav.toc a { font-size:13px; text-decoration:none; border:1px solid var(--line); background:#191e22; padding:4px 10px; border-radius:8px; }
+.grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr)); gap:16px; }
+.grid.anim { grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr)); }
+figure { margin:0; background:var(--panel); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+figure a.shot { display:block; position:relative; background:#000; }
+figure img { display:block; width:100%; height:auto; }
+figcaption { padding:12px 14px 14px; }
+figcaption strong { display:block; color:var(--gold); font-size:15px; margin-bottom:2px; }
+figcaption p { margin:2px 0; font-size:13px; }
+.tap { display:inline-block; margin-top:6px; font-size:12px; color:var(--link); }
+.meta { font-size:12px; color:var(--muted); margin-top:4px; }
+.compare-grid { display:grid; grid-template-columns:1fr; gap:16px; }
+.note { margin-top:22px; border-left:3px solid var(--gold); padding:10px 12px; background:#191d21; color:var(--muted); font-size:13px; border-radius:0 8px 8px 0; }
+.links { margin-top:14px; display:flex; flex-wrap:wrap; gap:8px 14px; font-size:14px; }
+ul { margin:6px 0 6px 1.2em; padding:0; color:var(--muted); font-size:13px; }
+li { margin:3px 0; }
+table { width:100%; border-collapse:collapse; font-size:13px; margin-top:8px; }
+th, td { border:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align:top; }
+th { background:#191e22; color:var(--gold); font-weight:600; }
+@media (max-width:480px) {
+  main { padding:16px 10px calc(40px + env(safe-area-inset-bottom)); }
+  .grid { gap:12px; }
+  figcaption { padding:10px 11px 12px; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>B-245c Fugu Life 実機ビジュアル確認ギャラリー</h1>
+    <p>Fugu Life Wave 3（専用 Companion UI・生活 HUD・FLV1 3D 補助描画・同意フロー）の実機 OpenGL スクリーンショット＆アニメーション（Animated WebP）</p>
+    <div class="badges">
+      <span class="badge ok">静止画 Visual QA PASS: P0=0 / P1=0 / P2=6</span>
+      <span class="badge ok">アニメーション QA PASS: P0=0 / P1=0 / P2=3</span>
+      <span class="badge">実クライアント OpenGL / <code>-RequireCompanion</code></span>
+      <span class="badge">Animated WebP 3 本（20fps・ループ）</span>
+      <span class="badge">静止画 12 枚＋修正前後 3 枚</span>
+    </div>
+    <nav class="toc" aria-label="目次">
+      <a href="#animations">アニメーション</a>
+      <a href="#screenshots">スクリーンショット 12 枚</a>
+      <a href="#before-after">修正前後の比較</a>
+      <a href="#notes">注記・既知の P2</a>
+      <a href="#links">関連文書</a>
+    </nav>
+  </header>
+
+  <h2 id="animations">1. 実機アニメーション（Animated WebP・自動ループ再生）</h2>
+  <p>実クライアントの連続フレーム（20fps 収録）から生成したループ再生 WebP です。画像クリックで原寸の WebP を別タブ表示できます。すべて Minecraft 26.2 実クライアント（OpenGL）で収録しました。</p>
+  <div class="grid anim">
+    <figure>
+      <a class="shot" href="anim/01-life-ui-tour.webp" target="_blank" rel="noopener"><img src="anim/01-life-ui-tour.webp" alt="FuguLifeScreen を開いて5タブを巡回し、王冠メイン職を切り替えるアニメーション" loading="eager"></a>
+      <figcaption>
+        <strong>01. 生活職ハブ表示 → 5 タブ巡回 → 王冠メイン職切替</strong>
+        <p><code>/life</code> で <code>FuguLifeScreen</code>（442×256・2 ペイン）を開き、生活職一覧 → スキル＆熟練 → ギルド依頼 → 収支・税・国庫 → 実績＆マイルストーンを巡回。採掘師カードの王冠バッジをクリックしてメイン職 1 枠目を設定し、左ドックへ反映されるまでを収録。</p>
+        <div class="meta">71 frames / 20fps = 3.55 秒 / 960×638 / 536,672 B / <a href="anim/contact-01-life-ui-tour.jpg" target="_blank" rel="noopener">フレーム一覧</a></div>
+      </figcaption>
+    </figure>
+    <figure>
+      <a class="shot" href="anim/02-life-hud-vfx.webp" target="_blank" rel="noopener"><img src="anim/02-life-hud-vfx.webp" alt="FLV1 3D 補助描画と生活 HUD、HUD レイアウト編集画面での生活HUD選択のアニメーション" loading="eager"></a>
+      <figcaption>
+        <strong>02. FLV1 3D 補助描画＋生活 HUD＋HUD レイアウト編集（生活HUD）</strong>
+        <p>ワールドで <code>/life vfx</code> を実行し、ソナー（紫の半透明ボックス）とワンドゴースト（緑の半透明ボックス）、左下の生活 HUD（<code>Lv1 採掘師</code>・2 スキル枠・<code>鉱脈ソナー反応あり</code>）を表示。<code>/hud editor</code> で 11 パーツ中の <code>生活HUD</code> を選択し、再びワールドで HUD と VFX が維持される様子を収録。</p>
+        <div class="meta">61 frames / 20fps = 3.05 秒 / 960×638 / 486,400 B / <a href="anim/contact-02-life-hud-vfx.jpg" target="_blank" rel="noopener">フレーム一覧</a></div>
+      </figcaption>
+    </figure>
+    <figure>
+      <a class="shot" href="anim/03-life-consent-flow.webp" target="_blank" rel="noopener"><img src="anim/03-life-consent-flow.webp" alt="相手側クライアントで同意プロンプトが表示され、承認後に同意バーが消えるアニメーション" loading="eager"></a>
+      <figcaption>
+        <strong>03. 同意プロンプト表示 → 承認 → 同意バー消去（相手側実クライアント）</strong>
+        <p><code>fugubot2</code> 側の <code>FuguLifeScreen</code> に同意バー（<code>同意 確認待ち：採掘師 鉱脈ソナー</code>・期限・<code>承認</code>/<code>拒否</code>）が表示され、承認操作後にバーとボタンが消えてフッターに「同意応答を送信しました」が表示されるまでを収録。</p>
+        <div class="meta">65 frames / 20fps = 3.25 秒 / 960×638 / 619,896 B / <a href="anim/contact-03-life-consent-flow.jpg" target="_blank" rel="noopener">フレーム一覧</a></div>
+      </figcaption>
+    </figure>
+  </div>
+
+  <h2 id="screenshots">2. 最終スクリーンショット 12 枚（実クライアント OpenGL・1084×720）</h2>
+  <p>公式 Run 2（<code>20261217-234235-slot-3-p15920-b245c-life-ui</code>・<code>pass=true</code> / <code>fuguErrors=0</code> / <code>companionGateVerified=true</code>）の最終静止画です。各画像クリックで原寸表示できます。</p>
+  <div class="grid">
+    <figure>
+      <a class="shot" href="01-life-tab-jobs.png" target="_blank" rel="noopener"><img src="01-life-tab-jobs.png" alt="生活職一覧タブ" loading="lazy"></a>
+      <figcaption><strong>01. 生活職一覧タブ</strong><p>442×256・2 ペイン石造り UI、<code>← メニュー</code>、7 職カード（Lv1 見習い / 0/120 XP / 直通コマンド）、左ドックのメイン枠・無料切替表示。</p><span class="tap">クリックで原寸表示</span></figcaption>
+    </figure>
+    <figure>
+      <a class="shot" href="02-life-tab-skills.png" target="_blank" rel="noopener"><img src="02-life-tab-skills.png" alt="スキル＆熟練タブ" loading="lazy"></a>
+      <figcaption><strong>02. スキル＆熟練タブ</strong><p>パッシブ 3 種とアクティブ 2 枠。スロット 1 は <code>[;]</code> 通常形、スロット 2 は Lv25 で解放（JIS キー動的ラベル）。</p><span class="tap">クリックで原寸表示</span></figcaption>
+    </figure>
+    <figure>
+      <a class="shot" href="03-life-tab-quests.png" target="_blank" rel="noopener"><img src="03-life-tab-quests.png" alt="ギルド依頼タブ" loading="lazy"></a>
+      <figcaption><strong>03. ギルド依頼タブ</strong><p>デイリー依頼 3 件（進捗 0/10・0/5・0/3、報酬、受取 / リロール）、進捗バー、日次リセット 02:00（東京）と 1 日 1 回リロール。</p><span class="tap">クリックで原寸表示</span></figcaption>
+    </figure>
+    <figure>
+      <a class="shot" href="04-life-tab-economy.png" target="_blank" rel="noopener"><img src="04-life-tab-economy.png" alt="収支・税・国庫タブ" loading="lazy"></a>
+      <figcaption><strong>04. 収支・税・国庫タブ</strong><p>本日の収入（税引前）/ 税金 / 手取り、15,000 C・50,000 C の税ゲージ、<code>国庫 /treasury</code> ボタン、設定トグル 4 種。</p><span class="tap">クリックで原寸表示</span></figcaption>
+    </figure>
+    <figure>
+      <a class="shot" href="05-life-tab-milestones.png" target="_blank" rel="noopener"><img src="05-life-tab-milestones.png" alt="実績＆マイルストーンタブ" loading="lazy"></a>
+      <figcaption><strong>05. 実績＆マイルストーンタブ</strong><p>採掘師 Lv10〜Lv100 の 6 段階報酬（1,500 C〜35,000 C、ロック中・受取）、フッターに <code>マイルストーン 1-6 / 42（ホイールで移動）</code>。</p><span class="tap">クリックで原寸表示</span></figcaption>
+    </figure>
+    <figure>
+      <a class="shot" href="06-life-reopen.png" target="_blank" rel="noopener"><img src="06-life-reopen.png" alt="ESC 後の再オープン" loading="lazy"></a>
+      <figcaption><strong>06. ESC 後 <code>/life</code> 再オープン</strong><p>再オープン後も状態を維持し、メイン職に設定した採掘師カードへ金枠王冠（★）を表示。</p><span class="tap">クリックで原寸表示</span></figcaption>
+    </figure>
+    <figure>
+      <a class="shot" href="07-life-hud-vfx.png" target="_blank" rel="noopener"><img src="07-life-hud-vfx.png" alt="FLV1 3D 補助描画と生活 HUD" loading="lazy"></a>
+      <figcaption><strong>07. FLV1 3D 補助描画＋生活 HUD</strong><p>ワールドの地面にソナー（紫）とワンドゴースト（緑）の半透明補助描画。左下に生活 HUD（<code>Lv1 採掘師</code>・<code>[;]</code>/<code>[:]</code> スキル枠・<code>鉱脈ソナー反応あり</code>）がホットバー・ハート列・チャットと非干渉で表示。</p><span class="tap">クリックで原寸表示</span></figcaption>
+    </figure>
+    <figure>
+      <a class="shot" href="08-life-hud-layout.png" target="_blank" rel="noopener"><img src="08-life-hud-layout.png" alt="HUD レイアウト編集画面" loading="lazy"></a>
+      <figcaption><strong>08. HUD レイアウト編集画面（生活HUD 選択）</strong><p>11 パーツボタン、<code>▶ 生活HUD</code> 選択、サイズ 85% / 透明 92%、左下に選択枠と <code>生活HUD 85% 92%</code> ラベル。既存 10 パーツも非退行。</p><span class="tap">クリックで原寸表示</span></figcaption>
+    </figure>
+    <figure>
+      <a class="shot" href="09-life-consent-caster.png" target="_blank" rel="noopener"><img src="09-life-consent-caster.png" alt="術者側の承認済み同意バー" loading="lazy"></a>
+      <figcaption><strong>09. 術者側の同意バー（承認済み）</strong><p><code>同意 承認済み：採掘師 鉱脈ソナー（スロット1）</code> と <code>期限まで残り0分26秒</code>。相手側の承認後に術者へ <code>CONSENT_STATUS</code> が反映された状態。</p><span class="tap">クリックで原寸表示</span></figcaption>
+    </figure>
+    <figure>
+      <a class="shot" href="10-life-back-to-menu.png" target="_blank" rel="noopener"><img src="10-life-back-to-menu.png" alt="戻るボタン後のメニュー" loading="lazy"></a>
+      <figcaption><strong>10. <code>← メニュー</code> 後の <code>/menu</code></strong><p>ふぐメニュー（経済・相場）へ遷移。右詳細ペインに <code>生活職ハブ</code>（コマンド <code>/life</code>・画面を開く）が表示され、既存 economy UI も非退行。</p><span class="tap">クリックで原寸表示</span></figcaption>
+    </figure>
+    <figure>
+      <a class="shot" href="peer-01-consent-prompt.png" target="_blank" rel="noopener"><img src="peer-01-consent-prompt.png" alt="相手側の同意プロンプト" loading="lazy"></a>
+      <figcaption><strong>11. 相手側（<code>fugubot2</code>）同意プロンプト</strong><p>通常解像度設定（起動設定 1280×720 / guiScale2・キャプチャ実寸 1084×720）で、<code>同意 確認待ち：採掘師 鉱脈ソナー</code>、期限、<code>承認</code>/<code>拒否</code> ボタンを明瞭表示。</p><span class="tap">クリックで原寸表示</span></figcaption>
+    </figure>
+    <figure>
+      <a class="shot" href="peer-02-consent-approved.png" target="_blank" rel="noopener"><img src="peer-02-consent-approved.png" alt="相手側の同意承認後" loading="lazy"></a>
+      <figcaption><strong>12. 相手側 同意承認後</strong><p>承認操作後、同意バーと承認/拒否ボタンが消去され、フッターに「同意応答を送信しました」を表示。7 職カードすべてが遮蔽なく表示。</p><span class="tap">クリックで原寸表示</span></figcaption>
+    </figure>
+  </div>
+
+  <h2 id="before-after">3. 修正前後の比較（独立 Visual QA 指摘 3 件）</h2>
+  <p>初回 Visual QA で検出された P1 3 件（生活 HUD の重なり・peer 低解像度・同意バー残留）の是正前後です。左が修正前、右が修正後です。</p>
+  <div class="compare-grid">
+    <figure>
+      <a class="shot" href="00-compare-hud-before-after.png" target="_blank" rel="noopener"><img src="00-compare-hud-before-after.png" alt="生活 HUD 修正前後の比較" loading="lazy"></a>
+      <figcaption><strong>生活 HUD のホットバー／チャット重なりを解消</strong><p>ユーザー確定済みの <code>scale=0.85</code> / <code>opacity=0.92</code> / <code>xRatio=0.01</code> / <code>yRatio=0.99</code> は変えず、内部ベース幅を 224→200 に適正化（542×360 論理画面で右端 178 &lt; ホットバー開始 180）。<code>/life vfx</code> 撮影前にチャット通知を消去。</p></figcaption>
+    </figure>
+    <figure>
+      <a class="shot" href="00-compare-peer-prompt-before-after.png" target="_blank" rel="noopener"><img src="00-compare-peer-prompt-before-after.png" alt="peer 同意プロンプト解像度の修正前後比較" loading="lazy"></a>
+      <figcaption><strong>peer 実クライアントを通常解像度へ</strong><p><code>b245c-life-ui</code> の peer のみ起動設定を 1280×720 / guiScale2（キャプチャ実寸 1084×720）とするよう変更し、同意対象・残り時間・承認/拒否ボタンを判読可能にしました（他シナリオは従来どおり低スペック設定を維持）。</p></figcaption>
+    </figure>
+    <figure>
+      <a class="shot" href="00-compare-peer-approved-before-after.png" target="_blank" rel="noopener"><img src="00-compare-peer-approved-before-after.png" alt="peer 同意承認後の同意バー修正前後比較" loading="lazy"></a>
+      <figcaption><strong>承認後の同意バー残留を解消</strong><p>受益者側は <code>ACTION_RESULT(CONFIRMED / CONSENT_APPROVED)</code> をローカル解決として扱い、同意バー表示から除外。承認後はバー・ボタンが消えてフッターに応答送信を表示します。</p></figcaption>
+    </figure>
+  </div>
+
+  <h2 id="notes">4. 注記・既知の P2（非ブロッカー）</h2>
+  <div class="note">
+    <p><strong>検証条件</strong>: 実クライアント <code>FuguCompanion</code>（OpenGL・<code>-RequireCompanion</code>・<code>companion-required: true</code> ゲート検証）＋Paper <code>26.2-87</code>、検証用 <code>verification-fixture: true</code>。実経済・実支給・有料切替・スキル実効果・Wave 2 SPI/Jobs/RPG/保護は OFF 固定（<code>featureFlagsMask=0x00000000</code>）。本番サーバー・<code>pins.json</code>・本番プレイヤーデータには未接触です。</p>
+    <p><strong>アニメーション収録</strong>: 検証スロットで <code>real-client-test.ps1 -Scenario b245c-life-ui -RequireCompanion</code> を実行し、検証専用 <code>FrameCaptureRecorder</code>（opt-in 環境変数・製品 JAR 外）で 20fps の連続 PNG を取得。代表区間を <code>ffmpeg libwebp_anim</code>（<code>scale=960:-2:flags=lanczos</code>・<code>-loop 0</code>・<code>-q:v 78</code>）で VP8X <code>ANIM</code> WebP に変換しました。録画後、検証スロットはバックアップから SHA-256 完全復元しています。</p>
+    <p><strong>独立 Visual QA 最終判定</strong>: 静止画 12 枚は <code>P0=0 / P1=0 / P2=6</code> PASS（詳細は <a href="../2026-12-17-B-245c-visual-qa.md">Visual QA 票</a>）。アニメーション 3 本も <code>P0=0 / P1=0 / P2=3</code> PASS（詳細は <a href="../2026-12-18-B-245c-visual-showcase.md">補遺 検証記録</a> §4）。残存 P2 は以下の軽微項目のみです。</p>
+    <ul>
+      <li>左ドック見出し <code>生...</code>、タブ 4/5 の <code>収支・税・…</code> / <code>実績＆マル…</code> の省略</li>
+      <li>一部ボタン・フッター・同意バー末尾の省略（<code>/alche...</code> 等）</li>
+      <li>一部補助テキストの低コントラスト（スキルタブヘッダー・依頼タブ下部・経済タブ注記）</li>
+      <li>設定トグル表記の混在（<code>ON</code>/<code>OFF</code> と <code>オフ</code>）</li>
+      <li>生活 HUD 内のキー表記 <code>[;]</code>/<code>[:]</code> 上端がアクセント線に近接</li>
+      <li>同意バー表示中に 7 職目カード下半分へ一時的に重なる（承認後は解消）</li>
+    </ul>
+    <p>スクリーンショットから確認できない動的挙動（同意タイマーの実時間減算・拒否/撤回、HUD エディタのドラッグ保存、他 GUI スケール等）は未確認です。</p>
+  </div>
+
+  <h2 id="links">5. 関連文書・証跡</h2>
+  <div class="links">
+    <a href="../../batches/B-245c-LIFE-UI-HUD-WAVE3.md">B-245c 計画書</a>
+    <a href="../2026-12-17-B-245c-p1-11-verification-evidence.md">P1-11 実機検証 証跡</a>
+    <a href="../2026-12-17-B-245c-visual-qa.md">独立 Visual QA 票（静止画）</a>
+    <a href="../2026-12-18-B-245c-visual-showcase.md">補遺 検証記録（アニメーション QA・録画条件）</a>
+    <a href="capture-metrics.json">録画メトリクス</a>
+    <a href="capture-summary.json">録画実行 summary.json</a>
+    <a href="capture-report.json">clientBot report.json</a>
+    <a href="capture-peer-report.json">peer-report.json</a>
+    <a href="capture-frames-summary-fugubot1.txt">fugubot1 frames summary</a>
+    <a href="capture-frames-summary-fugubot2.txt">fugubot2 frames summary</a>
+  </div>
+  <div class="note">
+    <strong>静的画像の出典</strong>: <code>distribution/spikes/evidence/real-client/20261217-234235-slot-3-p15920-b245c-life-ui/</code>（公式 Run 2）。<strong>アニメーションの出典</strong>: <code>20261218-183408-slot-2-p15620-b245c-life-ui</code> の連続フレーム（同一クライアントシナリオ・<code>pass=true</code> / <code>fuguErrors=0</code>・<code>fugubot1</code> 345 フレーム / <code>fugubot2</code> 605 フレーム収録）。録画環境の <code>FuguCore</code> 設定（外部レジャーパス）は検証用一時値のみ変更し、終了時にバックアップと SHA-256 完全一致を確認しています。
+  </div>
+</main>
+</body>
+</html>

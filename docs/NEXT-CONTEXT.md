@@ -1,6 +1,6 @@
 # NEXT-CONTEXT — いまの状態・やらないこと（2026-12-13）
 
-更新: 2026-12-17
+更新: 2026-12-18
 役割: **このファイルだけ 1 回読めば、いまの状態と「触らないこと」が全部わかる** 引き継ぎサマリー。詳細設計・履歴は各計画書と [STATUS.md](STATUS.md) へ。
 
 ---
@@ -22,6 +22,7 @@
   - 独立 Visual QA 初回指摘（受益者側同意バーの承認後残留・peer 低解像度・生活 HUD のホットバー重なり）を是正。同意バーは `ACTION_RESULT` 照合でローカル解決、`LIFE_HUD` は確定既定値を維持して内部ベース幅 200 へ適正化、peer は通常解像度化、`/life vfx` 撮影前にチャット消去。
   - 検証: 5 モジュール単体 **1,457 テスト全 PASS**（client 689 / fabric 352 / hub 71 / life 221 / life-core 124）・`:fugu-life:verifyLifeArtifacts` PASS・独立パトロール 8 班（実装後 4＋QA 修正後 4、異種混成）全 `P0=0/P1=0`・`slot-3` 実クライアント OpenGL `-RequireCompanion` **2 回連続 PASS**（各 12 枚・`fuguErrors=0`・`companionGateVerified=true`）・2-Bot ライブテスト **2 回連続 PASS**（5 ステップ・`fuguOrViaErrorCount=0`）・独立 Visual QA 初回 FAIL（P1=3）是正後 **PASS（`P0=0/P1=0/P2=6`）**・`slot-3` 完全復元（2,256 ファイル差分 0）・利用権解放済み。
   - 本番 `26.2 - コピー` 未配備、ユーザー実クライアント手触り確認待ち（[計画](batches/B-245c-LIFE-UI-HUD-WAVE3.md) / [検証](audits/2026-12-17-B-245c-p1-11-verification-evidence.md) / [Visual QA](audits/2026-12-17-B-245c-visual-qa.md) / [P2-02](audits/2026-12-16-B-245c-p2-02-ownership-contract.md) / [P1-11](audits/2026-12-16-B-245c-p1-11-verification-env-approval-request.md)）。
+  - **実機ビジュアル確認ギャラリー（補遺 `B-245c-VISUAL-SHOWCASE` CLOSED PASS・`main` 統合 `4b45b5f1`）**: 実クライアント OpenGL 連続フレーム（`slot-2`・`pass=true` / `fuguErrors=0`・製品コード非変更）から生成した Animated WebP 3 本（生活職ハブ 5 タブ巡回＋王冠メイン職切替・FLV1 3D 補助描画＋生活 HUD＋HUD レイアウト・相手側同意プロンプト→承認）と最終静止画 12 枚・Before/After 比較 3 枚を収録。アニメーション独立 Visual QA **PASS（`P0=0/P1=0/P2=3`）**・独立パトロール 4 班 PASS（[計画](batches/B-245c-VISUAL-SHOWCASE.md) / [検証](audits/2026-12-18-B-245c-visual-showcase.md) / [ギャラリー](audits/2026-12-18-B-245c-evidence-shots/gallery.html)）。
 
 - **Fugu Fishing 56 種化＆料理×釣り魚カタログ単一ソース同期（`B-250` `ea03ef50` ＋ `B-252` `d56dd032` 全 CLOSED PASS）**:
   - `B-250`: 友達作 16×16 テクスチャ 30 種を既存 9 種差替＋新魚種 21 種追加＝全 56 種（Common 18 / Uncommon 15 / Rare 11 / Epic 9 / Legendary 3）、4 改名（しょう油差し / うお(笑) / カジキ / Q:お前を消す方法）、図鑑マイルストーン 10/20/30/35/45/56（45:40,000C / 56:60,000C＋称号「海神の釣り師」）、カスタム `item_model` を釣果・水槽・魚拓・Chest GUI・Companion `/fish` UI へ反映。`FuguUnifiedPack.zip` に `fugu_fishing` 90 ファイル統合。

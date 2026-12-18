@@ -1514,6 +1514,81 @@ class WebBundleIntegrityTest {
                 "map.css must apply var(--font-mono) to HUD/badge/coordinate elements");
     }
 
+    @Test
+    void b242iCoordsReadoutLabelsAndRenderStatsHintsContractsArePresent() throws IOException {
+        String indexHtml = readResourceText("/web/index.html");
+        String appJs = readResourceText("/web/assets/app.js");
+
+        // W1: initial 3D readout carries the 視点 label; id/class unchanged.
+        assertTrue(
+                indexHtml.contains(
+                        "<span id=\"coords-readout\" class=\"mono-pill\">視点 X: 0 Y: 64 Z: 0</span>"),
+                "coords-readout must start as 視点 X: 0 Y: 64 Z: 0 (B-242i W1)");
+
+        // W2: initial render-stats shows the 3D player hint with diagnostics in data attributes.
+        assertTrue(
+                indexHtml.contains(
+                        "<span id=\"render-stats\" class=\"mono-caption\" data-mode=\"3D\" data-sections=\"0\">ドラッグ: 回転 / ホイール: 拡大縮小</span>"),
+                "render-stats must start with the 3D hint plus data-mode/data-sections (B-242i W2)");
+        int statsIdx = indexHtml.indexOf("id=\"render-stats\"");
+        assertTrue(statsIdx >= 0, "render-stats element missing");
+        String statsElement = indexHtml.substring(statsIdx, indexHtml.indexOf("</span>", statsIdx));
+        assertFalse(statsElement.contains("セクション"), "visible render-stats text must drop セクション");
+        assertFalse(statsElement.contains("モード:"), "visible render-stats text must drop モード:");
+        assertFalse(statsElement.contains("チャンク:"), "visible render-stats text must drop チャンク:");
+
+        // W1: 3D readout uses the 視点 label; 2D cursor readout uses カーソル with no Y.
+        assertTrue(
+                appJs.contains("els.coordsReadout.textContent = `視点 X: ${x} Y: ${y} Z: ${z}`;"),
+                "r3d onReadout must render 視点 X/Y/Z (B-242i W1)");
+        int cursorIdx = appJs.indexOf("onCursorMove:");
+        assertTrue(cursorIdx >= 0, "onCursorMove callback missing");
+        String cursorSection = appJs.substring(cursorIdx, appJs.indexOf("onSelectActor:", cursorIdx));
+        assertTrue(
+                cursorSection.contains("els.coordsReadout.textContent = `カーソル X: ${x} Z: ${z}`;"),
+                "r2d onCursorMove must render カーソル X/Z only (B-242i W1)");
+        assertFalse(cursorSection.contains("Y:"), "2D cursor readout must not show a dummy Y");
+
+        // W1: switching to 2D refreshes the readout immediately from the 2D center.
+        int setViewIdx = appJs.indexOf("function setViewMode(nextMode)");
+        assertTrue(setViewIdx >= 0, "setViewMode missing");
+        String setViewSection = appJs.substring(setViewIdx, appJs.indexOf("function startPov", setViewIdx));
+        assertTrue(
+                setViewSection.contains("const cursorCenter = r2d?.getCenter();"),
+                "2D switch must read the 2D center for the immediate readout (B-242i W1)");
+        assertTrue(
+                setViewSection.contains(
+                        "els.coordsReadout.textContent = `カーソル X: ${Math.round(cursorCenter.x)} Z: ${Math.round(cursorCenter.z)}`;"),
+                "2D switch must show カーソル X/Z immediately (B-242i W1)");
+
+        // W2: setViewMode syncs data-mode + the mode-specific hint; onReadout only
+        // updates data-sections and never overwrites the visible hint.
+        assertTrue(
+                setViewSection.contains("els.renderStats.setAttribute('data-mode', state.mode);"),
+                "setViewMode must sync data-mode (B-242i W2)");
+        assertTrue(
+                setViewSection.contains("'ドラッグ: 回転 / ホイール: 拡大縮小'"),
+                "3D hint text missing (B-242i W2)");
+        assertTrue(
+                setViewSection.contains("'ドラッグ: 移動 / ホイール: 拡大縮小'"),
+                "2D hint text missing (B-242i W2)");
+        int readoutIdx = appJs.indexOf("onReadout:");
+        assertTrue(readoutIdx >= 0, "onReadout callback missing");
+        String readoutSection = appJs.substring(readoutIdx, appJs.indexOf("onAutoSwitch2D:", readoutIdx));
+        assertTrue(
+                readoutSection.contains("els.renderStats.setAttribute('data-sections', String(chunkCount));"),
+                "onReadout must store the section count in data-sections (B-242i W2)");
+        assertFalse(
+                readoutSection.contains("renderStats.textContent"),
+                "onReadout must not overwrite the visible hint text (B-242i W2)");
+
+        // Developer-facing wording must be gone from every visible template.
+        assertFalse(appJs.contains("`セクション:"), "old セクション template must be gone (B-242i W2)");
+        assertFalse(appJs.contains("`モード: ${state.mode}`"), "old モード template must be gone (B-242i W2)");
+        assertFalse(indexHtml.contains("セクション:"), "index.html must not show セクション:");
+        assertFalse(indexHtml.contains("モード: 3D"), "index.html must not show モード: 3D");
+    }
+
     private static String cssRule(String css, String selectorWithBrace) {
         int idx = css.indexOf(selectorWithBrace);
         assertTrue(idx >= 0, "CSS rule missing: " + selectorWithBrace);
