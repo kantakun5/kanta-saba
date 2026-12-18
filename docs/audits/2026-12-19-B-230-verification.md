@@ -1,10 +1,10 @@
 # 2026-12-19 B-230 レイド土台修復・コア欠陥修正 検証レポート
 
 - 対象ブランチ: `feat/b230-raid-hardening`
-- 対象コミット（レビュー済み）: `442789f1`（R3 修正 `da324a93`＋最新 main 統合 `29f407fe` を含む）
+- 対象コミット（レビュー済み）: `442789f1`（R3 修正 `da324a93`＋main 統合 `29f407fe` を含む）。最終統合: `f2fa0af1`（最新 main `892b0ba8` の B-251 残滓等を統合し `RaidRunService.java` 競合を解消）
 - 検証枠: `slot-3`（`%LOCALAPPDATA%\fugu-verify\slot-3`、Paper 26.2 / port 1125 / RCON 25577）
 - 証跡: [単体テストサマリー](2026-12-19-B-230-unit-test-summary.md) / [完全ログ](2026-12-19-B-230-unit-test.log)
-- 状態: **ライブ・実クライアント・独立パトロール全ゲート PASS**
+- 状態: **ライブ・実クライアント・独立パトロール全ゲート PASS**（main 統合競合解消後の統合テスト・統合パトロールも PASS）
 
 ---
 
@@ -14,10 +14,11 @@
 |---|---|---|
 | R3 修正後（コミット前） | `gradlew.bat :fugu-raid:test --rerun-tasks --no-daemon` | **BUILD SUCCESSFUL** / 62 suites / 571 tests / failures=0 / errors=0 / skipped=0 |
 | main 統合後（`442789f1`） | 同上 | **BUILD SUCCESSFUL** / 62 suites / 571 tests / failures=0 / errors=0 / skipped=0 |
+| 最新 main（B-251 残滓等）統合後（`f2fa0af1`） | 同上 | **BUILD SUCCESSFUL** / 63 suites / 590 tests / failures=0 / errors=0 / skipped=0（B-230 571＋`RaidResidueGrantTest` 19） |
 
 - ベースライン（B-230 着手前）は 58 suites / 444 tests PASS。新規・拡充テスト 127 件を追加。
 - `JAVA_HOME=C:\fugu-work\tools\jdk-25`、`GRADLE_USER_HOME=C:\gradle-home-fugu`。
-- ログ: [2026-12-19-B-230-unit-test.log](2026-12-19-B-230-unit-test.log)。テストファイル 62 件・`@Test` 実数 571 件と集計が一致（独立パトロール確認済み）。
+- ログ: [2026-12-19-B-230-unit-test.log](2026-12-19-B-230-unit-test.log) / 最新 main 統合後 [2026-12-19-B-230-unit-test-postmain-merge.log](2026-12-19-B-230-unit-test-postmain-merge.log)。テストファイル 62 件・`@Test` 実数 571 件と集計が一致（独立パトロール確認済み）。統合後は 63 suites / 590 tests（`RaidResidueGrantTest` 19 件追加）。
 
 ---
 
@@ -88,6 +89,7 @@
 | R2 | 同上 | P1/P2 指摘を全件修正 | `docs/audits/2026-12-19-B-230-patrol-r2-*.md` |
 | R3 | 同上 | 1/4 PASS、3/4 FAIL（P1 計 4 件）→ 全件修正（`da324a93`） | `2026-12-19-B-230-patrol-r3-{protection,core,boss,savant}.md` |
 | R4 最終 | 同上 | **全 4 体 PASS（P0=0 / P1=0）**、P2 計 21 件（非阻害） | `2026-12-19-B-230-patrol-r4-{protection,core,boss,savant}.md` |
+| R5 main 統合競合解消 | 同上 | **全 4 体 PASS（P0=0 / P1=0）**、P2 計 4 件（非阻害） | [2026-12-19-B-230-main-merge-patrol.md](2026-12-19-B-230-main-merge-patrol.md) |
 
 - R4 判定: 保護 `P0=0/P1=0/P2=9`、中核 `P0=0/P1=0/P2=6`、ボス・生成・b149 `P0=0/P1=0/P2=1`、Savant `P0=0/P1=0/P2=5`。
 - R4-4 Savant は R3 P1 全件（L2 degraded 返金取消順序、L3 保留返却ガード・armor/cursor 走査、L6 shutdown 同期再試行・再試行中 quit/死亡捕捉）の解消をコード根拠で確認。
@@ -151,9 +153,11 @@
   - 他レーン B-261 が保持する待機中 `media-gateway`（port 8787、接続 0・親プロセス無し）が全スロット共通の起動ポート検査を阻害していたため、プロセスを停止して 8787 を解放（同レーンの `media-gw` リース自体は未変更）。また他レーン b242l の `real-client-test.ps1` 待機プロセスが `slot-3` フルパスを参照して OS 排他検査 `NON_PARTICIPATING_WRITER_DETECTED` を起こしていたため待機のみ停止した。
   - 作業ツリーの `fugu-core-paper/src/main/resources/db/migration/V16__player_directory.sql` が CRLF でチェックアウトされ `FuguCore.jar` の SHA-256 が manifest 期待値と 1 ファイル分ずれた。作業ツリーのみ LF に揃えて再ビルドし期待値 `62b896b5…6ff6013` に一致（B-230 差分外・コミットせず、検証後に復元）。
 - 検証後、slot-3 の test fixture 変更（claim-proof 再初期化・live test が生成したワールド/DB）は検証スロット内の一時データとして保持し、バックアップは Temp に残置。本番環境・本番プレイヤーデータは未接触。
+- **main 統合競合解消（`f2fa0af1`）**: 検証完了後に最新 main が B-251（レイド残滓・MVP ボーナス・store/flush・`RaidMvpTracker`）を含む 108 コミット分進んでいたため、`RaidRunService.java`（B-230 の全変更を維持し B-251 を統合、親1比削除 0 行）と計画書（CLOSED 版採用）の 2 ファイルを競合解消。ライブ・実クライアント検証は B-230 レビュー済みコミット（`442789f1`＋証跡ドキュメント）で実施済みで、統合後は全単体テスト 63 suites / 590 tests PASS と独立パトロール R5 4 体（全 PASS・P0/P1=0）で B-230/B-251 両立を検証した（[main 統合パトロール](2026-12-19-B-230-main-merge-patrol.md)）。
 
 ---
 
 ## 8. 残課題（非阻害 P2・次バッチ候補）
 
 - R4 各パトロールの P2 計 21 件（`RaidArtifactExchangeService` の一部マーカー掃除経路・`readReturnMarker`／ガード例外時 fail-open、`RaidRunService` 再試行時帰還地点消費・戦績過小記録・手動再試行導線なし・保持ストア全件書換、`FileMailWal` 無制限蓄積・全件書換、`RaidEmptyCatchGuardTest` のマルチキャッチ検出漏れ、`RaidRunService` 入場料無効時の通貨ゲート迂回 等）。いずれも資産欠落・二重付与の P0/P1 ではなく、B-230 受入阻害なし。
+- R5 main 統合パトロールの P2 計 4 件（統合固有の `!shutdownContext`／再試行中無付与の直接回帰テスト不足、main の `!player.isOnline()` レースガード差、統合テストログ mtime と commit 順、`FuguRaidPlugin.onDisable` flush の try/catch なし）。非阻害。
