@@ -522,11 +522,23 @@ function setViewMode(nextMode) {
     if (is3d) r3d?.setCenter(center.x, center.z);
     else r2d?.setCenter(center.x, center.z);
   }
+  if (!is3d && els.coordsReadout) {
+    // B-242i W1: show the 2D cursor label immediately on switching to 2D so a
+    // stale 3D 視点 readout never lingers before the first cursor move.
+    const cursorCenter = r2d?.getCenter();
+    if (cursorCenter) {
+      els.coordsReadout.textContent = `カーソル X: ${Math.round(cursorCenter.x)} Z: ${Math.round(cursorCenter.z)}`;
+    }
+  }
   // updateWorldControls re-renders the player list, so the 1P/3P disabled
   // state (B-242h W2) always follows the current 2D/3D mode.
   updateWorldControls();
   if (els.renderStats) {
-    els.renderStats.textContent = `モード: ${state.mode}`;
+    // B-242i W2: player-facing hint text; diagnostics live in data attributes.
+    els.renderStats.setAttribute('data-mode', state.mode);
+    els.renderStats.textContent = is3d
+      ? 'ドラッグ: 回転 / ホイール: 拡大縮小'
+      : 'ドラッグ: 移動 / ホイール: 拡大縮小';
   }
 }
 
@@ -1396,7 +1408,8 @@ async function init() {
       scheduleChunkSubscription(cx, cz);
     },
     onCursorMove: (x, y, z) => {
-      if (els.coordsReadout) els.coordsReadout.textContent = `X: ${x} Y: ${y} Z: ${z}`;
+      // B-242i W1: 2D shows only X/Z (no dummy Y) under the カーソル label.
+      if (els.coordsReadout) els.coordsReadout.textContent = `カーソル X: ${x} Z: ${z}`;
     },
     onSelectActor: (uuid) => startPov(uuid, '3P'),
   });
@@ -1404,8 +1417,9 @@ async function init() {
   r3d = createRenderer3D(els.viewport3d, {
     onCameraChunkMove: (cx, cz) => scheduleChunkSubscription(cx, cz),
     onReadout: (x, y, z, chunkCount) => {
-      if (els.coordsReadout) els.coordsReadout.textContent = `X: ${x} Y: ${y} Z: ${z}`;
-      if (els.renderStats) els.renderStats.textContent = `セクション: ${chunkCount} / モード: ${state.mode}`;
+      if (els.coordsReadout) els.coordsReadout.textContent = `視点 X: ${x} Y: ${y} Z: ${z}`;
+      // B-242i W2: diagnostics go to data-sections; the visible hint text is untouched.
+      if (els.renderStats) els.renderStats.setAttribute('data-sections', String(chunkCount));
     },
     onAutoSwitch2D: () => {
       if (state.mode === '3D') {
