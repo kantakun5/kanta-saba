@@ -269,7 +269,7 @@
 | **L6 TV-PublicHistory** | 新規 `fugu-tv/src/main/java/dev/fugu/tv/catalog/TvPublicHistoryStore.java`、`fugu-tv/src/main/java/dev/fugu/tv/catalog/TvCatalogService.java`、`fugu-tv/src/main/java/dev/fugu/tv/playback/TvPlaybackManager.java`、変更 `fugu-tv/src/test/java/dev/fugu/tv/catalog/TvCatalogServiceTest.java`、変更 `fugu-tv/src/test/java/dev/fugu/tv/playback/TvPlaybackManagerTest.java` | §2.7 記録・剪定・キャッシュ露出＋テスト | L2 の config getter を利用（並列可・コンパイルは L2 完了後） |
 | **L7 TV-PluginWiring** | `fugu-tv/src/main/java/dev/fugu/tv/FuguTvPlugin.java`、`fugu-tv/build.gradle.kts`（検査B対象クラス一覧への新規クラス追随）、`fugu-tv/src/main/resources/config.yml`・`plugin.yml`（コメントのみ）、変更 `fugu-tv/src/test/java/dev/fugu/tv/config/FuguTvPluginWiringTest.java`・`fugu-tv/src/test/java/dev/fugu/tv/FuguTvPluginShutdownTest.java`・`fugu-tv/src/test/java/dev/fugu/tv/purchase/RuntimeClassLoadingInspectionTest.java` | プロバイダ `ServicesManager` 登録解除（`finishStartup` の `READY_NORMAL` 到達後のみ公開）、稼働ゲート、Bridge/Hub/公開履歴の配線、検査追随 | **L1/L2/L3/L6 の公開面確定後**（逐次） |
 | **L8 Registry / Verifier** | `fugu-core-api/src/main/java/dev/fugu/api/trader/EquipmentProtectionPolicy.java`、`fugu-core-plugin/src/main/java/dev/fugu/paper/claim/PaperMailboxItemPayloadVerifier.java`、`fugu-villager-bridge/src/main/java/dev/fugu/villager/TraderEquipmentRegistry.java`、`fugu-villager-bridge/src/main/java/dev/fugu/villager/EquipmentOrderCoordinator.java`、各モジュールの対応テスト | §2.3 三点セット（`fugu_tv:*` PDC 3 キーの Table A 追加含む）＋origin 拡張＋テスト | **B-251 の `main` 統合後に着手**（共有モジュール競合回避） |
-| **L9 Distribution** | 新規 `distribution/live-test/scenarios/b234b2-fugu-tv-general.mjs`、新規 `distribution/live-test/overlays/b234b2-tv-general-sale.yml`、必要なら `distribution/scripts/` の既存確認のみ（変更は最小） | 一般販売ライブシナリオ＋overlay | L7/L8 完了後 |
+| **L9 Distribution** | 新規 `distribution/live-test/scenarios/b234b2-fugu-tv-general.mjs`、新規 `distribution/live-test/overlays/b234b2-tv-general-sale.yml`、`distribution/live-test/scenarios/b234-fugu-tv.mjs`（general-on 期待値の Wave2B 整合のみ）、`distribution/scripts/stage-prod-26.2.ps1`（StageNext へ FuguTv JAR ステージ＋初回 config 配置） | 一般販売ライブシナリオ＋overlay＋配置導線 | L7/L8 完了後 |
 
 - 実装は `opencode-go/muse-ember-1.1#max`（並列サブエージェント・ファイル非重複）へ委譲する。検証は独立パトロール（Read-Only・自己検証禁止）へ委譲する。
 - **スキーマ・`settings.gradle.kts`・`fugu-tv-core` は変更しない**。
@@ -299,6 +299,14 @@
 - **独立パトロール**: 初回4体（Ember 3＋異種1）→ 指摘修正 → 再パトロール4体 → P0/P1 修正 → 最終パトロール4体（Ember 3＋異種1）すべて **PASS**（P0/P1 なし）。
 - **残存 P2（非ブロッキング・申し送り）**: Hub の `clearPlayer` 直後 pending の世代管理・`japaneseReason` の `tv:quote_required` 文言、`hubUnregister` の volatile 化、`TvPublicHistoryStore.recent()` の SQL LIMIT 境界、`TvTraderUnlockBridge` の検査B一覧への追加、`TvEquipmentProvider.buildUnitItemBytes` の多層防御、検証ハーネス `general-on` の期待値更新（L9）。
 - **Gate 2 申し送り**: §2.3 の `EquipmentProtectionPolicy` Table A `fugu_tv:*` 3 キー追加を L8 で必ず実施（回収返却品・検証品の売却保護）。
+
+### ゲート 2 完了記録（2026-12-19）
+
+- **状態**: ゲート 2 合格（ゲート 3 実機検証へ進行可）。
+- **コミット**: `c019413b`（L8 実装）→ `57e204f5`（L9 シナリオ・overlay・Wave2A ハーネス整合）。
+- **テスト**: `:fugu-core-api:test` 199件 / `:fugu-core-plugin:test` 357件（既知 skip 1）/ `:fugu-villager-bridge:test` 190件 / `:fugu-tv:test` 295件 / `:fugu-command-hub:test` 77件 — 合計 **1,118件 / 失敗0・エラー0**。`:fugu-tv:check` PASS。
+- **独立パトロール**: 4体（Ember 3＋異種1）すべて **PASS**（P0/P1 なし）。残存 P2: `FuguTvPlugin` の `furnitureManager.setVerifyCompiledSupplier` だけ fail-closed 非対称、`TraderEquipmentRegistry` の `applyRegistration` 単体未到達、`ShopCompanionBridge` の「21 SKUs」コメント残存等（いずれも非ブロッキング）。
+- **L9 追加**: `stage-prod-26.2.ps1` の StageNext に FuguTv JAR ステージ＋初回 `config.yml` 配置を追加（設定保持・上書きなし）。ライブ実行はゲート 3 で実施。
 
 ---
 
