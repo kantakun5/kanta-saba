@@ -1,7 +1,6 @@
 package dev.fugu.rpg.hunt;
 
 import dev.fugu.api.item.BossResidueCatalog;
-import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -59,7 +58,9 @@ public final class HuntResidueService {
     public HuntResidueService(JavaPlugin plugin) {
         this.plugin = plugin;
         this.logger = plugin.getLogger();
-        this.store = new HuntResidueStore(new File(plugin.getDataFolder(), HuntResidueStore.FILE_NAME), logger);
+        // File コンストラクタは dataFolder ディレクトリを受け取り、その下の hunt-residue.yml を使う。
+        // ファイル名を付けた File を渡すと hunt-residue.yml/hunt-residue.yml と二重ネストになるため渡さない。
+        this.store = new HuntResidueStore(plugin.getDataFolder(), logger);
         this.mailbox = new HuntResidueMailbox(plugin);
         this.dataFolder = plugin.getDataFolder().toPath();
         this.playerLookup =

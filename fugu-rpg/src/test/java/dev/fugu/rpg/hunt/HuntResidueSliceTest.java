@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.fugu.api.item.BossResidueCatalog;
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -227,5 +228,27 @@ class HuntResidueSliceTest {
         assertTrue(store.save());
         assertEquals(
                 List.of("after-corrupt"), new HuntResidueStore(file, LOGGER).pendingEncoded(player));
+    }
+
+    // B-251 追修正: File コンストラクタは dataFolder ディレクトリを受け取り
+    // <dir>/hunt-residue.yml へ保存する（hunt-residue.yml/hunt-residue.yml の二重ネスト禁止）。
+    @Test
+    void fileConstructorSavesUnderDataFolderWithoutNesting(@TempDir Path dir) {
+        File dataFolder = dir.toFile();
+        HuntResidueStore store = new HuntResidueStore(dataFolder, LOGGER);
+        UUID player = UUID.randomUUID();
+        store.addPending(player, "file-ctor-token");
+        assertTrue(store.save());
+
+        Path expected = dir.resolve(HuntResidueStore.FILE_NAME);
+        assertEquals(expected, store.file());
+        assertTrue(Files.isRegularFile(expected), "保存先は通常ファイルであること");
+        assertFalse(Files.isDirectory(expected), "hunt-residue.yml がディレクトリ化しないこと");
+        assertFalse(
+                Files.exists(expected.resolve(HuntResidueStore.FILE_NAME)),
+                "hunt-residue.yml/hunt-residue.yml の二重ネストが作られないこと");
+
+        HuntResidueStore reloaded = new HuntResidueStore(dataFolder, LOGGER);
+        assertEquals(List.of("file-ctor-token"), reloaded.pendingEncoded(player));
     }
 }

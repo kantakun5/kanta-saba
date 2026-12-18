@@ -100,6 +100,10 @@ public final class HuntResidueStore {
     /** 不変スナップショット（YAML文字列＋世代番号）。 */
     record Snapshot(String yamlText, long generation) {}
 
+    /**
+     * dataFolder ディレクトリを受け取り、その下の {@code hunt-residue.yml}（{@link #FILE_NAME}）を
+     * 保存先ファイルとする。ファイル名付きの File を渡すと二重ネストになるため、ディレクトリを渡すこと。
+     */
     public HuntResidueStore(File dataFolder, Logger logger) {
         this(Objects.requireNonNull(dataFolder, "dataFolder").toPath().resolve(FILE_NAME), logger);
     }

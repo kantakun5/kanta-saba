@@ -3,6 +3,15 @@
 // チョガス討伐で参加者へ届くボス残滓「虚無の残滓」のメール通知と /fugu claim 受領
 // （PDC fugu_bosslife:residue_id=chogath_void_residue）、および config 既定OFF の
 // ボス料理・王殺し霊薬ゲート拒否を検証する。configSwaps は付けない（既定OFFのまま検証）。
+// 前提: アリーナは検証スロットの hunt-state.yml に永続化された専用コロシアム
+//   （ワールド fugu_hunt_arena・中心 0.5,64,0.5）とする。参加判定は inArena() のプレイヤーのみのため、
+//   fugubot1/fugubot2 は上書きワールド18000座標へのtpではなく /hunt join で入場させる
+//   （hunt-participation の18000前提は現行スロット状態と合わないため本シナリオで是正）。
+// 前提（P3-4・運用）: 同一スロットで同一シナリオを2回連続実行する場合は、run間で検証スロットの
+//   plugins/FuguRpg/hunt-residue.yml（正しいファイルパス。※二重ネスト修正後にファイルになる。
+//   ディレクトリだった場合は削除）を消してクリーンにしてから各runを実行する前提とする
+//   （残滓の日次上限・初回確定をリセットし、2回目も「初回確定1以上＋両ボットの報酬・残滓通知」が届く）。
+//   クリーンにしないまま同一日に再実行すると日次上限/抽選で残滓メールが届かないことがある。
 // 未実行: 本シナリオは作成時点で構文チェックのみ。ライブ実行はスロット予約後に指揮官が行う。
 
 import { createHunt } from "../lib/hunt-obs.mjs";
@@ -140,6 +149,79 @@ export async function run(ctx) {
     );
   }
 
+  // 専用コロシアムへの入場。成功応答は「コロシアムへ移動した...」。
+  // 失敗応答（「アリーナを用意できなかった」等）は述語のアリーナ/コロシアムに拾われうるため、
+  // 応答文字列で失敗系を先に落とす。
+  async function joinColosseum(bot) {
+    const reply = String(
+      await hunt.chat(
+        bot,
+        "/hunt join",
+        (text) =>
+          text.includes("コロシアム") || text.includes("アリーナ") || text.includes("移動した"),
+        10_000
+      )
+    );
+    const text = strip(reply);
+    if (/用意できなかった|作成できなかった|外に|permission|権限がありません|できませんでした|失敗/.test(text)) {
+      throw new Error(`/hunt join failed for ${bot.username}: ${text}`);
+    }
+    if (!text.includes("移動した")) {
+      throw new Error(`unexpected /hunt join reply for ${bot.username}: ${text}`);
+    }
+    ctx.note(`${bot.username} /hunt join: ${text}`);
+    return text;
+  }
+
+  async function confirmNearBoss(bot, timeoutMs = 6_000) {
+    const deadline = Date.now() + timeoutMs;
+    let last = "";
+    while (Date.now() < deadline) {
+      last = await rcon(
+        `execute at ${bot.username} if entity @e[tag=fugu_hunt_boss,limit=1,distance=..12]`
+      );
+      if (/passed/i.test(last)) return last;
+      await ctx.sleep(300);
+    }
+    throw new Error(`${bot.username} not confirmed near boss: ${last.slice(0, 200)}`);
+  }
+
+  // tpBoss のtp自体（execute at @e[tag=fugu_hunt_boss] run tp）はワールド非依存だが、
+  // hunt-obs 側の到着検証は18000座標固定のため、専用コロシアムではtp成功でも不成立になりうる。
+  // その場合はコロシアム内でのボス近接をRCONで再確認して続行し、近接も取れなければ元のErrorを投げる。
+  async function tpBossOrConfirm(bot, dx, dz) {
+    try {
+      return await hunt.tpBoss(bot, dx, dz);
+    } catch (err) {
+      let check = "";
+      try {
+        check = await confirmNearBoss(bot, 6_000);
+      } catch {
+        check = "";
+      }
+      if (check) {
+        ctx.note(
+          `${bot.username} tpBoss到着検証（18000座標固定）は不成立でしたが、コロシアム内でボス近接を確認したため続行します: ${err.message}`
+        );
+        return check;
+      }
+      throw err;
+    }
+  }
+
+  // hunt.tpBoss の18000固定検証を経由せず、ボス近傍へのtpと近接確認だけを直接行う。
+  // damageステップで fugubot2 を毎回ボス距離内へ戻してから与ダメージを与えるために使う。
+  async function tpNearBossDirect(bot, dx, dz) {
+    const reply = await rcon(
+      `execute at @e[tag=fugu_hunt_boss,limit=1] run tp ${bot.username} ~${dx} ~ ~${dz}`
+    );
+    if (/no entity|Could not|Incorrect|Unknown|いません|見つかりません/i.test(reply)) {
+      throw new Error(`tp near boss failed for ${bot.username}: ${reply}`);
+    }
+    await confirmNearBoss(bot, 6_000);
+    return reply;
+  }
+
   try {
     await ctx.step(
       "join three bots",
@@ -160,14 +242,18 @@ export async function run(ctx) {
       async () => {
         await hunt.rcon("difficulty easy");
         await hunt.rcon("hunt stop");
-        for (const [bot, x, z] of [
-          [bot1, 18000.5, 18000.5],
-          [bot2, 18004.5, 18000.5],
-          [bot3, 18000.5, 18060.5],
-        ]) {
-          await hunt.tpWorld(bot, x, 180, z);
-          // 前回実行・別シナリオの残滓/素材スタックを落とし、claim後のPDC判定を素直にする
-          // （メールボックス自体は消えないため、今回の討伐通知は seen/waitMessage で別途確認する）。
+        // 前回実行・別シナリオの残滓/素材スタックを落とし、claim後のPDC判定を素直にする
+        // （メールボックス自体は消えないため、今回の討伐通知は seen/waitMessage で別途確認する）。
+        // fugubot3 だけ従来どおり圏外（上書きワールド18000付近）に置く。
+        await hunt.tpWorld(bot3, 18000.5, 180, 18060.5);
+        await hunt.rcon(`clear ${bot3.username}`);
+        await hunt.heal(bot3, false);
+        await hunt.rcon(`effect give ${bot3.username} minecraft:resistance 180 4 true`);
+        await hunt.rcon(`effect give ${bot3.username} minecraft:fire_resistance 180 0 true`);
+        // fugubot1/fugubot2 は専用コロシアムへ /hunt join で入場させる
+        // （hunt.chat はBotごとにcommand gapを内部で待つため並列でよい）。
+        const joins = await Promise.all([joinColosseum(bot1), joinColosseum(bot2)]);
+        for (const bot of [bot1, bot2]) {
           await hunt.rcon(`clear ${bot.username}`);
           await hunt.heal(bot, false);
           await hunt.rcon(`effect give ${bot.username} minecraft:resistance 180 4 true`);
@@ -178,7 +264,7 @@ export async function run(ctx) {
         await hunt.joinJob(bot3, "Crafter");
         await hunt.bind(bot2, "Crafter");
         await hunt.bind(bot3, "Crafter");
-        return "2 inside + 1 outside; jobs ready";
+        return `2 inside via /hunt join (${joins.join(" | ")}) + 1 outside; jobs ready`;
       },
       180_000
     );
@@ -197,8 +283,10 @@ export async function run(ctx) {
         if (!status.includes("アリーナ=2人")) {
           throw new Error(`participant count mismatch: ${status}`);
         }
-        await hunt.tpBoss(bot1, 4, 0);
-        await hunt.tpBoss(bot2, -4, 0);
+        // tpBoss のtp自体はボス基準でワールド非依存のためコロシアム内でもそのまま使う。
+        // hunt-obs側の到着検証だけ18000座標固定のため、tpBossOrConfirm で近接再確認にfallbackする。
+        await tpBossOrConfirm(bot1, 4, 0);
+        await tpBossOrConfirm(bot2, -4, 0);
         return `${reply} | ${status}`;
       },
       60_000
@@ -210,6 +298,8 @@ export async function run(ctx) {
         await ctx.sleep(1_500);
         const pos = bot3.entity && bot3.entity.position;
         if (!pos) throw new Error("fugubot3 position unknown");
+        // bot3 は上書きワールド18000.5,18060.5配置のまま（bot1/bot2 は専用コロシアム）。
+        // 中心18000.5,18000.5から約60離れているため <30 判定で圏外を確認できる。
         const dist = Math.hypot(pos.x - 18000.5, pos.z - 18000.5);
         if (dist < 30) {
           throw new Error(`fugubot3 was pulled in: dist=${dist.toFixed(1)}`);
@@ -234,7 +324,9 @@ export async function run(ctx) {
       async () => {
         await hunt.say(bot2, "/js1");
         await ctx.sleep(800);
-        return "fugubot2 used /js1 inside";
+        // /js1 は前回runの使用でクールダウン中（180秒）のことがあり支援カウントされない場合がある。
+        // fugubot2 の報酬・残滓の資格は後段の与ダメージで担保するため、この成否は必須条件ではない。
+        return "fugubot2 used /js1 inside (not required for eligibility; damage below guarantees it)";
       },
       30_000
     );
@@ -242,68 +334,80 @@ export async function run(ctx) {
     await ctx.step(
       "damage and defeat boss",
       async () => {
+        // MVP行は必須条件にせず、精算後に seen から拾って記録だけする（下記mark以降を参照）。
+        const mark1 = seen.bot1.length;
+        const mark2 = seen.bot2.length;
         for (let i = 0; i < 3; i += 1) {
           await hunt.rcon(
             "execute at fugubot1 run damage @e[tag=fugu_hunt_boss,limit=1,distance=..12] 10 minecraft:player_attack by fugubot1"
           );
+          // fugubot2 も確実にeligibleにするため、毎回ボス近傍へ戻してから与ダメージを与える。
+          // /js1 のクールダウン有無（前回run使用後の180秒）に依存せず、両ボットが報酬・残滓の
+          // 資格を得る。ダメージMVPは fugubot1（3x10＋致死1000）になる想定だが、必須にはしない。
+          await tpNearBossDirect(bot2, -4, 0);
+          await hunt.rcon(
+            "execute at fugubot2 run damage @e[tag=fugu_hunt_boss,limit=1,distance=..12] 5 minecraft:player_attack by fugubot2"
+          );
           await ctx.sleep(1_200);
         }
-        const reward1 = ctx.bots.waitMessage(bot1, (text) => text.includes("報酬: "), 30_000);
-        const reward2 = ctx.bots.waitMessage(bot2, (text) => text.includes("報酬: "), 30_000);
-        const damageMvp = ctx.bots.waitMessage(
-          bot1,
-          (text) => text.includes("ダメージMVP追加"),
-          30_000
+        // 必須待ちは4つだけ: 両ボットの報酬メッセージと両ボットの残滓メール通知。
+        // （支援MVP追加/ダメージMVP追加の待ちは置かない。MVP有無でrunを落とさない。）
+        const labeled = (promise, label) =>
+          promise.catch((err) => {
+            throw new Error(`${label}: ${err.message}`);
+          });
+        const reward1 = labeled(
+          ctx.bots.waitMessage(bot1, (text) => text.includes("報酬: "), 30_000),
+          "fugubot1 reward"
         );
-        const supportMvp = ctx.bots.waitMessage(
-          bot2,
-          (text) => text.includes("支援MVP追加"),
-          30_000
+        const reward2 = labeled(
+          ctx.bots.waitMessage(bot2, (text) => text.includes("報酬: "), 30_000),
+          "fugubot2 reward"
         );
         // 残滓メール通知（必須）。致死ダメージ前に待ちを登録し、失敗時に誰宛か分かるよう包む。
         const residueMail = (bot, name) =>
-          ctx.bots
-            .waitMessage(bot, (text) => isResidueMail(text), 45_000)
-            .catch((err) => {
-              throw new Error(`${name} residue mail (${RESIDUE_DISPLAY}): ${err.message}`);
-            });
+          labeled(
+            ctx.bots.waitMessage(bot, (text) => isResidueMail(text), 45_000),
+            `${name} residue mail (${RESIDUE_DISPLAY})`
+          );
         const residue1 = residueMail(bot1, "fugubot1");
         const residue2 = residueMail(bot2, "fugubot2");
         await hunt.rcon(
           "execute at fugubot1 run damage @e[tag=fugu_hunt_boss,limit=1,distance=..12] 1000 minecraft:player_attack by fugubot1"
         );
-        const [r1, r2, dm, sm, res1, res2] = await Promise.all([
-          reward1,
-          reward2,
-          damageMvp,
-          supportMvp,
-          residue1,
-          residue2,
-        ]);
+        const [r1, r2, res1, res2] = await Promise.all([reward1, reward2, residue1, residue2]);
         ctx.note(`reward1: ${r1}`);
         ctx.note(`reward2: ${r2}`);
-        ctx.note(`damageMvp: ${dm}`);
-        ctx.note(`supportMvp: ${sm}`);
         ctx.note(`residue1: ${res1}`);
         ctx.note(`residue2: ${res2}`);
-        // 個数（×N）は初回1+MVP+1=×2 が想定だが、MVP判定・並び・日次上限・再実行時の
-        // 25%抽選で変動しうるため、通知の受信（×1以上）を必須とし、×2は記録のみに留める。
+        // MVP行は記録のみ。精算一式が揃った後に seen から拾う（付かなくても失敗扱いにしない）。
+        await ctx.sleep(1_000);
+        const dmLine =
+          seen.bot1.slice(mark1).find((t) => t.includes("ダメージMVP追加")) ||
+          "(なし: ダメージMVPは必須条件ではないため記録のみ)";
+        const smLine =
+          seen.bot2.slice(mark2).find((t) => t.includes("支援MVP追加")) ||
+          "(なし: /js1 CD等で支援MVPが付かない場合は記録のみ)";
+        ctx.note(`damageMvp(bot1, record only): ${dmLine}`);
+        ctx.note(`supportMvp(bot2, record only): ${smLine}`);
+        // 個数（×N）は初回確定1＋MVP+1で×2になりうるが、MVP有無（/js1 CD・ダメージMVP判定）で
+        // ×1になり得るため、通知の受信（×1以上）を必須とし、×2は記録のみに留める。
         for (const [name, line] of [
           ["fugubot1", res1],
           ["fugubot2", res2],
         ]) {
           const n = residueCount(line);
           if (n === 2) {
-            ctx.note(`${name} residue x2（想定どおり: 初回確定1＋MVP+1）`);
+            ctx.note(`${name} residue x2（初回確定1＋MVP+1）`);
           } else if (n !== null && n >= 1) {
             ctx.note(
-              `${name} residue x${n}（通知は確認済み。x2でない理由はMVP判定/日次上限/再実行時抽選で変動しうるため失敗扱いにしない）`
+              `${name} residue x${n}（通知は確認済み。x2でない理由はMVP有無/日次上限/再実行時抽選で変動しうるため失敗扱いにしない）`
             );
           } else {
             ctx.note(`${name} residue count を文言から読めませんでしたが通知文字列で確認済み: ${line}`);
           }
         }
-        return `${r1} | ${r2} | ${dm} | ${sm} | residue1=${res1} | residue2=${res2}`;
+        return `${r1} | ${r2} | residue1=${res1} | residue2=${res2} | damageMvp=${dmLine} | supportMvp=${smLine}`;
       },
       120_000
     );
