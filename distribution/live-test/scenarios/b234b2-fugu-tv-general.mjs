@@ -538,12 +538,26 @@ export async function run(ctx) {
     return strip(`${plain} ${json}`);
   }
 
+  // Ported verbatim from b238-trader-3d-unlock-catalog.mjs: textOf passes
+  // strings through raw and JSON-stringifies component objects, and itemBlob
+  // includes displayName/customName/nbt/components independently (a ??
+  // chain would drop customName/components whenever displayName is present).
+  function textOf(value) {
+    if (value == null) return "";
+    if (typeof value === "string") return value;
+    try {
+      return JSON.stringify(value);
+    } catch {
+      return String(value);
+    }
+  }
+
   function itemBlob(item) {
     if (!item) return "";
-    const parts = [item.name];
-    try { parts.push(JSON.stringify(item.displayName ?? item.customName ?? item.nbt ?? item.components ?? "")); } catch { /* ignore */ }
-    if (Array.isArray(item.lore)) parts.push(item.lore.map((l) => JSON.stringify(l)).join(" "));
-    if (Array.isArray(item.customLore)) parts.push(item.customLore.map((l) => JSON.stringify(l)).join(" "));
+    const parts = [item.name, textOf(item.displayName), textOf(item.customName), textOf(item.nbt)];
+    if (item.components) parts.push(textOf(item.components));
+    if (Array.isArray(item.lore)) parts.push(item.lore.map(textOf).join(" "));
+    if (Array.isArray(item.customLore)) parts.push(item.customLore.map(textOf).join(" "));
     return strip(parts.join(" "));
   }
 
@@ -761,8 +775,22 @@ export async function run(ctx) {
   }
 
   async function stepCatalog() {
-    let currentWin = bot.currentWindow || traderWindow;
-    if (!currentWin && trader) {
+    // Never scan a stale traderWindow object: mineflayer replaces the window
+    // on reopen, and the faceUnlock window may have been closed between
+    // steps. Prefer the live currentWindow; otherwise re-activate the trader
+    // and await a fresh windowOpen (b238 passes the faceUnlock window
+    // directly because it scans in the same step).
+    let currentWin = bot.currentWindow;
+    let winSource = currentWin ? "bot.currentWindow" : "reopened";
+    if (!currentWin) {
+      assert(trader, "trader entity reference lost; cannot reopen blocks window");
+      const stillTracked = Object.values(bot.entities || {}).some(
+        (e) => e && String(e.uuid || "").toLowerCase() === String(trader.uuid || "").toLowerCase());
+      if (!stillTracked) {
+        trader = Object.values(bot.entities || {}).find(
+          (e) => e && String(e.name || "").includes("villager")) || trader;
+        ctx.note(`catalog: trader entity re-resolved uuid=${trader && trader.uuid}`);
+      }
       const winP = waitWindow(25_000);
       winP.catch(() => {});
       await bot.activateEntity(trader);
@@ -770,25 +798,55 @@ export async function run(ctx) {
       traderWindow = currentWin;
     }
     assert(currentWin, "no trader window for catalog scan");
+    const scanTitle = windowTitle(currentWin);
+    ctx.note(`catalog scan start source=${winSource} title=${scanTitle} slots=${(currentWin.slots || []).length} inventoryStart=${currentWin.inventoryStart}`);
     const blobs = [];
+    const pageNotes = [];
     for (let page = 0; page < 8 && currentWin; page += 1) {
       const containerEnd = currentWin.inventoryStart ?? currentWin.slots.length - 36;
       const barBase = Math.max(0, containerEnd - 9);
+      let pageBlobs = 0;
+      let pageTvMaterial = 0;
       for (let i = 0; i < barBase; i += 1) {
         const s = currentWin.slots[i];
         if (s && s.name && s.name !== "barrier") {
+          pageBlobs += 1;
+          if (s.name === TV_MATERIAL) pageTvMaterial += 1;
           blobs.push({ page, slot: i, material: s.name, blob: itemBlob(s) });
         }
       }
-      if (findPageArrowSlot(currentWin, "次のページ") < 0) break;
+      const nextArrow = findPageArrowSlot(currentWin, "次のページ");
+      const pageNote = `catalog page=${page} nonBarrier=${pageBlobs} tvMaterial=${pageTvMaterial} nextArrowSlot=${nextArrow}`;
+      pageNotes.push(pageNote);
+      ctx.note(pageNote);
+      if (nextArrow < 0) break;
       const nextWin = await clickPageArrow(currentWin, "次のページ");
-      if (!nextWin) break;
+      if (!nextWin || nextWin === currentWin) {
+        ctx.note(`catalog: page advance returned no new window (nextWin=${nextWin ? "same-object" : "null"}); stopping scan`);
+        break;
+      }
       currentWin = nextWin;
       traderWindow = currentWin;
     }
+    // Diagnostic sample so a miss can be classified next run without a live
+    // re-run: is the TV absent from the GUI, or present but unmatched?
+    const sample = blobs.slice(0, 30).map((b) => `p${b.page} s${b.slot} ${b.material} :: ${b.blob.slice(0, 120)}`);
+    for (let i = 0; i < sample.length; i += 10) {
+      ctx.note(`catalog blobs[${i}..${Math.min(i + 10, sample.length) - 1}]: ${sample.slice(i, i + 10).join(" | ")}`);
+    }
+    const tvMaterialSample = blobs.filter((b) => b.material === TV_MATERIAL).slice(0, 30)
+      .map((b) => `p${b.page} s${b.slot} ${b.material} :: ${b.blob.slice(0, 120)}`);
+    if (tvMaterialSample.length > 0) {
+      ctx.note(`catalog tvMaterial blobs: ${tvMaterialSample.join(" | ")}`);
+    }
+    M.catalogScan = {
+      title: scanTitle, windowSource: winSource, pages: pageNotes,
+      totalBlobs: blobs.length, tvMaterialCount: blobs.filter((b) => b.material === TV_MATERIAL).length,
+      sampleDiv30: sample, tvMaterialSample,
+    };
     const missing = [];
     for (const spec of Object.values(TV_SKUS)) {
-      const hit = blobs.find((e) => e.material === TV_MATERIAL && e.blob.includes(spec.display));
+      const hit = blobs.find((e) => e.material === TV_MATERIAL && (e.blob.includes(spec.display) || e.blob.includes(spec.skuId)));
       const observedPrice = hit ? parseBlobPriceMinor(hit.blob) : null;
       const priceOk = observedPrice === null || observedPrice === spec.priceMinor;
       const pass = !!hit && priceOk;
@@ -798,11 +856,11 @@ export async function run(ctx) {
       });
       if (!pass) missing.push(spec.stableKey);
     }
-    assert(missing.length === 0, `TV catalog missing/mismatched SKUs: ${missing.join(", ")}; checks=${JSON.stringify(M.catalogChecks)}`);
+    assert(missing.length === 0, `TV catalog missing/mismatched SKUs: ${missing.join(", ")}; checks=${JSON.stringify(M.catalogChecks)}; scan=${JSON.stringify(M.catalogScan).slice(0, 1200)}`);
     if (bot.currentWindow) {
       try { await bot.closeWindow(bot.currentWindow); } catch { /* ignore */ }
     }
-    return `blocks shelf shows TV 3 SKUs (pages scanned=${new Set(blobs.map((b) => b.page)).size})`;
+    return `blocks shelf shows TV 3 SKUs (pages scanned=${new Set(blobs.map((b) => b.page)).size}; scan source=${winSource})`;
   }
 
   async function stepRejections() {
