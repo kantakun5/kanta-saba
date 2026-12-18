@@ -1,0 +1,1 @@
+frames=605 errors=0 fps=20 dir=C:\Users\12100f\AppData\Local\Temp\opencode\b245c-showcase-frames-run4\fugubot2

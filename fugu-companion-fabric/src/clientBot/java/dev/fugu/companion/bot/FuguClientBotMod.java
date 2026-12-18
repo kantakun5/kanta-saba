@@ -16,6 +16,7 @@ public final class FuguClientBotMod implements ClientModInitializer {
         if (scenario.isEmpty()) {
             return;
         }
+        FrameCaptureRecorder.registerIfRequested();
         String envOut = System.getenv("FUGU_BOT_OUT");
         String outDir = (envOut != null && !envOut.trim().isEmpty())
                 ? envOut.trim()
