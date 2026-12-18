@@ -127,5 +127,6 @@
 
 ## 6. コミット・統合・残作業
 
-- ブランチコミット → `merge` リース取得 → `main` 取り込み → `main` 統合 → `main` 側で `docs/STATUS.md` / `docs/NEXT-CONTEXT.md` 更新 → リース解放 → `lane-done` → worktree 削除（実施後に確定ハッシュを追記）。
+- ブランチコミット `7a136a0c` → `main` 取り込み `de2e5659` → `main` 統合 `b6a4782b`。`docs/STATUS.md` / `docs/NEXT-CONTEXT.md` は `main` 側で本バッチ記録を追記して別コミット。
+- 統合時点の `main` に別作業の未追跡ドキュメント 7 件（`docs/audits/2026-12-18-B-215-*`・`2026-12-18-raid-*`、`docs/batches/B-230-*`・`B-257-*`・`B-258-*`）が存在したが、本バッチとパス非重複のため未接触のまま統合した（`check-main-clean` は当該未追跡物のみで dirty 表示）。
 - 次スライス候補: 上記 §4 残置 P2（特にルーン付与のメインスレッド移送、Dispatcher の起動時復旧・IN_FLIGHT タイムアウト、完走ボーナス再評価）、他 6 職の活動接続、残りの反ファーム完全版、国庫脚配送・`TreasuryBoostSpi`、`B-245b` 本体（Jobs/RPG 切替）。

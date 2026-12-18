@@ -17,6 +17,15 @@
 
 ## 1. いまの到達点（2026-12-18 結論）
 
+- **Fugu Life Wave 2 Slice 1 — 採掘実 XP・依頼進捗・報酬受取・ルーン XP 還元・BulkMiningGuard（`B-245b-SLICE1` CLOSED PASS・`main` 統合 `b6a4782b`）**:
+  - 本番依頼カタログ v1（検証カタログ 24 候補を昇格・`questDefVersion=1`）を実装し、`verification-fixture: false` でも `/life` が当日 3 枠を実生成。
+  - 採掘師のサバイバル自然ブロック破壊を `LifeMiningListener` → `ActivityRecordService`（`LifeActivityService`・凍結単価 7 区分・`COIN_PAYOUT/JOB_XP/QUEST_PROGRESS`・`RUNE_XP` は二重計上防止で除外）で記録。チャンク PDC の設置マーカーで設置→破壊の無限報酬を抑止。
+  - `QUEST_CLAIM`（FLK1 0x05）を実接続し、版検証・`QuestClaimService` 原子的受理・受理証跡・完走ボーナス予約・`LIFE_QUEST` outbox を実行。`LifePayoutDispatcher` が Core `CurrencyService.postSourceRewardAsync` へ `net_minor` を冪等キー付きで実支給（`PENDING_SEND→IN_FLIGHT→CONFIRMED`、不明時 `UNKNOWN_PENDING` 再照会）。国庫 50% は outbox 記録のみ。
+  - `fugu-combat` に `LifeRuneXpSpi` 実提供者を追加し、依頼受取確定時に報酬 XP の 30% を生活ルーン XP として還元（`(playerId, operationId)` 重複排除・SP 上昇時のみ通知）。
+  - `BulkMiningGuard.shared()` を `fugu-enchant-bridge`（Efficiency AoE / Aqua Tunnel / forceBreak）と `fugu-rpg`（`JobSkillVeinListener`）へ統合（TTL 5 秒・`tryConsume` 上限停止・ネスト抑止・`finally release`）。
+  - 検証: 4 モジュール **881 テスト全 PASS**（life 261 / combat 224 / enchant 193 / rpg 203）・`:fugu-life:verifyLifeArtifacts` PASS・独立パトロール 4 班全 `P0=0/P1=0`・`slot-3` 2-Bot ライブ `b245b-life-slice1`（fixture=false）**2 回連続 PASS**（5/5・`fuguOrViaErrorCount=0`・変更モジュールエラー 0）・`slot-3` 2,137 ファイル完全復元・利用権解放済み。
+  - 残置 P2（次スライス候補）: ルーン XP 還元のメインスレッド移送、`LifePayoutDispatcher` の `IN_FLIGHT` 滞留復旧・完走ボーナス再評価トリガ、UI ambiguous commit 時のルーン XP 取りこぼし、反ファーム完全版（ピストン/高価値 PDC/炉・醸造ロット）、他 6 職の活動接続、国庫脚配送・`TreasuryBoostSpi`、Jobs/RPG 切替（[計画](batches/B-245b-LIFE-WAVE2-SLICE1.md) / [検証](audits/2026-12-18-B-245b-slice1-verification.md) / [証跡](audits/2026-12-18-B-245b-slice1-evidence/live-test-run1.json)）。
+
 - **Paper JVM 4GB/G1GC 単一ソース化＆Cloudflare メディア経路（`media.knt5.com`）運用整備（`B-256` CLOSED・`main` 統合 `0e512613`）**:
   - `distribution/scripts/fugu-paper-jvm.ps1` に Paper JVM 引数（既定 `-Xms2G -Xmx4G`＋G1GC 18 フラグ、`FUGU_PAPER_XMS/XMX` 上書き・不正値拒否）を集約し 5 起動箇所（`start-all.ps1` / `live-test.ps1` / `real-client-test.ps1` / `b248-verify-session.ps1` / `stage-prod-26.2.ps1`）を置換。将来の本番ヒープ拡大は env で stage 生成時に反映可能（目標値は別途）。
   - `start-media-tunnel.ps1`（`fugu-media` トンネルを Ensure/Status/Restart/Stop、tunnel ID 検証・接続登録確認・秘密非出力）＋`cloudflared-media.yml.example`（最小 allowlist 7 パス・Jukebox 非公開＝エッジ 404・catch-all 404）＋`docs/ops/MEDIA-ROUTE-CLOUDFLARE.md`＋設定キー監査を追加。
