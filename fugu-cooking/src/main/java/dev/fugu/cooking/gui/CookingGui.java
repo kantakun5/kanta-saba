@@ -9,16 +9,18 @@ import dev.fugu.cooking.catalog.DishCatalog;
 import dev.fugu.cooking.catalog.DishCategory;
 import dev.fugu.cooking.catalog.DishDefinition;
 import dev.fugu.cooking.catalog.FishBonusLogic;
+import dev.fugu.cooking.catalog.IngredientGuideCatalog;
 import dev.fugu.cooking.catalog.IngredientId;
 import dev.fugu.cooking.catalog.IngredientToken;
 import dev.fugu.cooking.catalog.DishStation;
-import dev.fugu.cooking.catalog.RecipeMatcher;
 import dev.fugu.cooking.catalog.SeasoningType;
 import dev.fugu.cooking.catalog.UtensilType;
 import dev.fugu.cooking.core.ChefJournalMilestone;
 import dev.fugu.cooking.core.CookingConfig;
 import dev.fugu.cooking.core.CookingRank;
+import dev.fugu.cooking.core.DailyCookingRequest;
 import dev.fugu.cooking.core.DailySpecial;
+import dev.fugu.cooking.daily.DailyCookingRequestService;
 import dev.fugu.cooking.db.CookingDatabase;
 import dev.fugu.cooking.db.CookingDatabase.DexEntry;
 import dev.fugu.cooking.db.CookingDatabase.ProfileRow;
@@ -76,27 +78,23 @@ public final class CookingGui implements Listener {
 
     public record GuideEntry(boolean crop, String id, String displayName) {}
 
-    /** All guide entries in display order: crop seeds first, then non-crop ingredients. */
+    /** All guide entries in display order: crop seeds first, then non-crop ingredients (B-262 catalog). */
     public static List<GuideEntry> guideEntries() {
         List<GuideEntry> out = new ArrayList<>();
-        for (CropType crop : CropType.values()) {
-            out.add(new GuideEntry(true, crop.id(), crop.seedDisplayName()));
-        }
-        for (IngredientId ing : guideGatheredIngredients()) {
-            out.add(new GuideEntry(false, ing.id(), ing.displayName()));
+        for (IngredientGuideCatalog.GuideEntry entry : IngredientGuideCatalog.guideEntries()) {
+            out.add(new GuideEntry(entry.crop(), entry.id(), entry.displayName()));
         }
         return List.copyOf(out);
     }
 
     /** Non-crop (gathered/crafted) ingredients shown after the crop seeds in the guide. */
     public static List<IngredientId> guideGatheredIngredients() {
-        List<IngredientId> out = new ArrayList<>();
-        for (IngredientId ing : IngredientId.values()) {
-            if (!ing.isFromCrop()) {
-                out.add(ing);
-            }
-        }
-        return List.copyOf(out);
+        return IngredientGuideCatalog.nonCropIngredients();
+    }
+
+    /** Clamps a user-facing 1-based guide page (1..3) into range; helper for {@code /cook guide}. */
+    public static int clampGuideUserPage(int userPage) {
+        return Math.max(1, Math.min(guidePageCount(), userPage));
     }
 
     public static int guideEntryCount() {
@@ -120,6 +118,7 @@ public final class CookingGui implements Listener {
         DEX,
         AI_DEX,
         SHOP,
+        SEEDS,
         RANK,
         CHEF
     }
@@ -187,6 +186,7 @@ public final class CookingGui implements Listener {
     private final Set<UUID> inFlightMilestones = ConcurrentHashMap.newKeySet();
     private final Set<UUID> inFlightConsults = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Long> lastConsultMsByPlayer = new ConcurrentHashMap<>();
+    private DailyCookingRequestService dailyRequestService;
 
     public CookingGui(
             Plugin plugin,
@@ -220,6 +220,17 @@ public final class CookingGui implements Listener {
 
     public void openShop(Player player) {
         openTab(player, Tab.SHOP, null, 0);
+    }
+
+    /** B-262: opens the self-sufficiency guide directly at a 1-based page (clamped to 1..3). */
+    public void openGuide(Player player, int userPage) {
+        int index = clampGuideUserPage(userPage) - 1;
+        openTab(player, Tab.SHOP, null, index);
+    }
+
+    /** Wired by the plugin after construction (daily-request claim flow). */
+    public void setDailyRequestService(DailyCookingRequestService dailyRequestService) {
+        this.dailyRequestService = dailyRequestService;
     }
 
     public void openRank(Player player) {
@@ -399,6 +410,21 @@ public final class CookingGui implements Listener {
             UtensilType.byId(id).ifPresent(type -> purchaseUtensil(player, type));
             return;
         }
+        if ("open:seeds".equals(action)) {
+            holder.activeTab(Tab.SEEDS);
+            holder.page(0);
+            fill(player, holder.getInventory(), holder);
+            return;
+        }
+        if (action.startsWith("buy:seed:")) {
+            String id = action.substring("buy:seed:".length());
+            CropType.byId(id).ifPresent(crop -> purchaseSeed(player, crop));
+            return;
+        }
+        if ("daily:claim".equals(action)) {
+            claimDailyRequest(player);
+            return;
+        }
         if (action.startsWith("journal:claim:")) {
             String id = action.substring("journal:claim:".length());
             ChefJournalMilestone.byId(id).ifPresent(m -> claimJournalMilestone(player, holder, m));
@@ -424,7 +450,11 @@ public final class CookingGui implements Listener {
         int totalPages = switch (holder.activeTab()) {
             case DEX -> drawDexTab(inv, player, holder, profile);
             case AI_DEX -> drawAiDexTab(inv, holder);
-            case SHOP -> drawShopTab(inv, holder);
+            case SHOP -> drawShopTab(inv, player, holder);
+            case SEEDS -> {
+                drawSeedShopTab(inv, player, holder);
+                yield 1;
+            }
             case RANK -> {
                 drawRankTab(inv, player, profile);
                 yield 1;
@@ -656,7 +686,7 @@ public final class CookingGui implements Listener {
         return icon;
     }
 
-    private int drawShopTab(Inventory inv, Holder holder) {
+    private int drawShopTab(Inventory inv, Player player, Holder holder) {
         inv.setItem(4, button(
                 Material.GOLD_INGOT,
                 "noop",
@@ -664,7 +694,22 @@ public final class CookingGui implements Listener {
                 NamedTextColor.GOLD,
                 List.of(
                         "コインで隠し味調味料3種と設置型調理器具5種すべてを購入できます",
-                        "作物・食材は下のガイドを参考に自給自足できます"),
+                        "作物・食材は下のガイドを参考に自給自足できます",
+                        "種は左上の種ショップで購入できます（マロン解放後 " + config.seedCoins() + "C）"),
+                false));
+
+        inv.setItem(0, dailyRequestCard(player));
+        inv.setItem(8, button(
+                Material.WHEAT_SEEDS,
+                "open:seeds",
+                "種ショップ（" + CropType.values().length + "種）",
+                NamedTextColor.GREEN,
+                List.of(
+                        "12種の作物の種を 1 個 " + CookingTexts.formatCoins(config.seedCoins()) + " で購入できます",
+                        config.requireFoodTraderUnlock()
+                                ? "購入には食料品商『マロン』の解放が必要です"
+                                : "いつでも購入できます",
+                        "▶ クリックして種ショップを開く"),
                 false));
 
         inv.setItem(10, shopSeasoningButton(SeasoningType.SECRET_DASHI, config.secretDashiCoins()));
@@ -702,7 +747,7 @@ public final class CookingGui implements Listener {
                             .decoration(TextDecoration.ITALIC, false));
                     meta.lore(List.of(
                             loreLine("収穫素材: " + crop.harvestIngredient().displayName(), NamedTextColor.WHITE),
-                            loreLine("入手: 雑草 (8%) / 成熟バニラ作物 (15%) でドロップ", NamedTextColor.GRAY),
+                            loreLine(IngredientGuideCatalog.seedSourceText(crop), NamedTextColor.GRAY),
                             loreLine("栽培: 耕地へ右クリック植え・骨粉で成長促進", NamedTextColor.AQUA)));
                     meta.getPersistentDataContainer().set(actionKey, PersistentDataType.STRING, "noop");
                     icon.setItemMeta(meta);
@@ -726,49 +771,182 @@ public final class CookingGui implements Listener {
         return totalPages;
     }
 
-    private static String guideSourceText(IngredientId ing) {
-        if (ing == IngredientId.AGED_CHEESE) {
-            return "入手: 大釜へ「牛乳バケツ + 岩塩」を投入（空バケツ返却）";
+    private ItemStack dailyRequestCard(Player player) {
+        DailyCookingRequest request = dailyRequestService != null
+                ? dailyRequestService.todayRequest()
+                : DailyCookingRequest.forToday(config);
+        IngredientId ingredient = request.ingredient();
+        int held = DailyCookingRequestService.countHeld(player, ingredient);
+        boolean completed = isDailyCompleted(player.getUniqueId(), request.dayKey());
+        String status = DailyCookingRequestService.statusText(held, request.requiredCount(), completed);
+        List<String> lore = new ArrayList<>();
+        lore.add("食材: " + ingredient.displayName() + "（必要 " + request.requiredCount() + " 個）");
+        lore.add("所持: " + held + " 個 / 状態: " + status);
+        lore.add("報酬: " + request.rewardCoins() + "C ＋ おまかせ種 1 個");
+        lore.add(IngredientGuideCatalog.ingredientSourceText(ingredient));
+        lore.add(completed ? "本日は完了済みです（02:00 JST に更新）" : "▶ クリックして納品する");
+        return button(
+                Material.WRITABLE_BOOK,
+                completed ? "noop" : "daily:claim",
+                "本日のマロン依頼: " + ingredient.displayName(),
+                completed ? NamedTextColor.GRAY : NamedTextColor.YELLOW,
+                lore,
+                completed);
+    }
+
+    private boolean isDailyCompleted(UUID uuid, String dayKey) {
+        if (dailyRequestService != null) {
+            return dailyRequestService.isCompleted(uuid, dayKey);
         }
-        for (RecipeMatcher.CauldronSubRecipe recipe : RecipeMatcher.cauldronSubRecipes()) {
-            if (recipe.output() == ing) {
-                List<String> names = new ArrayList<>();
-                for (IngredientToken token : recipe.ingredients()) {
-                    names.add(token.japaneseName());
-                }
-                return "入手: 大釜「" + String.join(" + ", names) + "」→ "
-                        + ing.displayName() + " ×" + recipe.outputCount();
+        try {
+            return database.findDailyRequestClaim(dayKey, uuid)
+                    .map(CookingDatabase.DailyRequestClaimRow::completed)
+                    .orElse(false);
+        } catch (SQLException ex) {
+            return false;
+        }
+    }
+
+    private void drawSeedShopTab(Inventory inv, Player player, Holder holder) {
+        inv.setItem(4, button(
+                Material.WHEAT_SEEDS,
+                "noop",
+                "種ショップ",
+                NamedTextColor.GREEN,
+                List.of(
+                        "12種すべての作物の種を 1 個 " + CookingTexts.formatCoins(config.seedCoins()) + " で購入できます",
+                        config.requireFoodTraderUnlock()
+                                ? "購入には食料品商『マロン』の解放が必要です"
+                                : "いつでも購入できます",
+                        "購入上限はありません（1 回で 1 個）"),
+                false));
+        CropType[] crops = CropType.values();
+        for (int i = 0; i < crops.length; i++) {
+            inv.setItem(9 + i, seedShopButton(player, crops[i]));
+        }
+        inv.setItem(22, button(
+                Material.ARROW,
+                "tab:SHOP",
+                "ショップへ戻る",
+                NamedTextColor.AQUA,
+                List.of("調味料・器具ショップへ戻ります"),
+                false));
+    }
+
+    private ItemStack seedShopButton(Player player, CropType crop) {
+        ItemStack icon = CookingItems.createSeed(crop, 1);
+        ItemMeta meta = icon.getItemMeta();
+        if (meta != null) {
+            meta.displayName(Component.text(crop.seedDisplayName() + " を購入", NamedTextColor.GREEN)
+                    .decoration(TextDecoration.ITALIC, false));
+            meta.lore(List.of(
+                    loreLine("作物: " + crop.displayName() + "（収穫素材: " + crop.harvestIngredient().displayName() + "）", NamedTextColor.WHITE),
+                    loreLine("価格: " + CookingTexts.formatCoins(config.seedCoins()), NamedTextColor.GOLD),
+                    loreLine("所持: " + countHeldSeeds(player, crop) + " 個", NamedTextColor.AQUA),
+                    loreLine(config.requireFoodTraderUnlock()
+                            ? "条件: 食料品商『マロン』解放後に購入できます"
+                            : "条件: いつでも購入できます", NamedTextColor.YELLOW),
+                    loreLine("▶ クリックして 1 個購入", NamedTextColor.GREEN)));
+            meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES);
+            meta.getPersistentDataContainer().set(actionKey, PersistentDataType.STRING, "buy:seed:" + crop.id());
+            icon.setItemMeta(meta);
+        }
+        return icon;
+    }
+
+    private static int countHeldSeeds(Player player, CropType crop) {
+        if (player == null || crop == null) {
+            return 0;
+        }
+        int total = 0;
+        for (ItemStack stack : player.getInventory().getStorageContents()) {
+            if (stack != null && !stack.getType().isAir()
+                    && CookingItems.readSeedCrop(stack).filter(c -> c == crop).isPresent()) {
+                total += Math.max(0, stack.getAmount());
             }
         }
-        return switch (ing) {
-            case WAGYU_SIRLOIN -> "入手: ウシ / ムーシュルーム討伐ドロップ";
-            case TONKOTSU_BACON -> "入手: ブタ / ホグリン討伐ドロップ";
-            case ROCK_SALT -> "入手: 石・深層岩・銅鉱石の採掘（シルクタッチ除く）";
-            case DASHI_KOMBU -> "入手: コンブ / 海草の採取ドロップ";
-            case TRUFFLE -> "入手: キノコ / ポドゾルの採取（シルクタッチ除く）";
-            case CHICKEN_THIGH -> "入手: 鶏討伐 12%（+Looting 2%/Lv）";
-            case PORK_BELLY -> "入手: 豚/ホグリン討伐 8%（+Looting 2%/Lv）";
-            case BEEF_TENDERLOIN -> "入手: 牛/ムーシュルーム討伐 6%（+Looting 1.5%/Lv）";
-            case LAMB_CHOP -> "入手: 羊討伐 12%（+Looting 2%/Lv）";
-            case SQUID_MEAT -> "入手: イカ討伐 20%（+Looting 2%/Lv）";
-            case OCTOPUS -> "入手: ヒカリイカ討伐 15% / ドラウンド 6%";
-            case SHRIMP -> "入手: ドラウンド 10% / ガーディアン 8%";
-            case SCALLOP -> "入手: ガーディアン 15% / エルダー 50%";
-            case CLAM -> "入手: 砂/砂利 採取 5%（+Fortune・上限9%）";
-            case CRAB -> "入手: ドラウンド討伐 8%（+Looting 1.5%/Lv）";
-            case SPINACH -> "入手: 草・シダ採取 5%";
-            case BURDOCK -> "入手: 土/草ブロック 採取 4%";
-            case LOTUS_ROOT -> "入手: 泥/粘土 採取 8%（+Fortune・上限12%）";
-            case BAMBOO_SHOOT -> "入手: 竹 採取 4%（+Fortune・上限8%）";
-            case SHIITAKE -> "入手: 茶色キノコ 採取 8%（トリュフとは別枠）";
-            case ENOKI -> "入手: ポドゾル 採取 6%（トリュフとは別枠）";
-            case MATSUTAKE -> "入手: 赤キノコ 採取 4%（トリュフとは別枠）";
-            case STRAWBERRY -> "入手: スイートベリーの茂み 10%";
-            case MIKAN -> "入手: 広葉樹の葉 採取 4%";
-            case PEACH -> "入手: ジャングル/アカシア/サクラの葉 4%";
-            case SESAME -> "入手: 草・シダ採取 4%";
-            default -> "入手: ワールド探索で採取";
-        };
+        ItemStack offhand = player.getInventory().getItemInOffHand();
+        if (offhand != null && !offhand.getType().isAir()
+                && CookingItems.readSeedCrop(offhand).filter(c -> c == crop).isPresent()) {
+            total += Math.max(0, offhand.getAmount());
+        }
+        return total;
+    }
+
+    /** B-262 seed purchase: trader-unlock fail-closed (when gated), then the shared SINK path. */
+    private void purchaseSeed(Player player, CropType crop) {
+        UUID uuid = player.getUniqueId();
+        if (!inFlightPurchases.add(uuid)) {
+            CookingTexts.sendWarn(player, "購入処理中です。完了までお待ちください。");
+            return;
+        }
+        if (!config.requireFoodTraderUnlock()) {
+            chargeSeed(player, uuid, crop);
+            return;
+        }
+        dev.fugu.cooking.CookingEquipmentProvider.isFoodTraderUnlockedAsync(uuid).whenComplete((unlocked, err) -> {
+            if (!plugin.isEnabled()) {
+                inFlightPurchases.remove(uuid);
+                return;
+            }
+            try {
+                plugin.getServer().getScheduler().runTask(plugin, () -> {
+                    if (err == null && DailyCookingRequestService.canPurchaseSeed(config, unlocked)) {
+                        chargeSeed(player, uuid, crop);
+                    } else {
+                        inFlightPurchases.remove(uuid);
+                        if (player.isOnline()) {
+                            CookingTexts.sendError(player,
+                                    "種の購入には食料品商『マロン』の解放が必要です。街のマロンに話しかけて解放してください");
+                        }
+                    }
+                });
+            } catch (RuntimeException ex) {
+                inFlightPurchases.remove(uuid);
+            }
+        });
+    }
+
+    private void chargeSeed(Player player, UUID uuid, CropType crop) {
+        UUID nonce = UUID.randomUUID();
+        long coins = config.seedCoins();
+        try {
+            economy.chargeSeedAsync(uuid, crop, nonce).whenComplete((res, err) ->
+                    handlePurchaseComplete(
+                            player, uuid, nonce, "seed", crop.id(), crop.seedDisplayName(), coins,
+                            () -> CookingItems.createSeed(crop, 1), res, err));
+        } catch (RuntimeException | LinkageError ex) {
+            inFlightPurchases.remove(uuid);
+            if (player.isOnline()) {
+                CookingTexts.sendError(player, "購入処理に失敗しました (ERROR)");
+            }
+        }
+    }
+
+    private void claimDailyRequest(Player player) {
+        if (dailyRequestService == null) {
+            CookingTexts.sendError(player, "デイリー依頼サービスが利用できません。時間をおいて再度お試しください。");
+            return;
+        }
+        dailyRequestService.claim(player, outcome -> {
+            if (!player.isOnline()) {
+                return;
+            }
+            switch (outcome.status()) {
+                case SUCCESS -> {
+                    player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.8f, 1.25f);
+                    CookingTexts.sendSuccess(player, outcome.message());
+                }
+                case ALREADY_COMPLETED, INSUFFICIENT_ITEMS, BUSY ->
+                        CookingTexts.sendWarn(player, outcome.message());
+                default -> CookingTexts.sendError(player, outcome.message());
+            }
+            refresh(player);
+        });
+    }
+
+    private static String guideSourceText(IngredientId ing) {
+        return IngredientGuideCatalog.ingredientSourceText(ing);
     }
 
     private ItemStack shopSeasoningButton(SeasoningType type, long priceCoins) {
@@ -1047,7 +1225,8 @@ public final class CookingGui implements Listener {
         Tab active = holder.activeTab();
         inv.setItem(45, tabButton(Tab.DEX, "お手本レシピ帳", Material.BOOK, active == Tab.DEX));
         inv.setItem(46, tabButton(Tab.AI_DEX, "AI創作図鑑", Material.NETHER_STAR, active == Tab.AI_DEX));
-        inv.setItem(47, tabButton(Tab.SHOP, "ショップ＆素材", Material.GOLD_INGOT, active == Tab.SHOP));
+        inv.setItem(47, tabButton(Tab.SHOP, "ショップ＆素材", Material.GOLD_INGOT,
+                active == Tab.SHOP || active == Tab.SEEDS));
         inv.setItem(48, tabButton(Tab.RANK, "シェフ手帳", Material.EXPERIENCE_BOTTLE, active == Tab.RANK));
         inv.setItem(49, tabButton(Tab.CHEF, "AIシェフ相談", Material.WRITABLE_BOOK, active == Tab.CHEF));
 
@@ -1212,6 +1391,7 @@ public final class CookingGui implements Listener {
                         CookingTexts.sendError(player, "購入処理に失敗しました (" + code + ")");
                     }
                 }
+                refresh(player);
             } finally {
                 inFlightPurchases.remove(uuid);
             }

@@ -69,7 +69,10 @@ public record CookingConfig(
         String visualFallbackApiKeyFile,
         String visualFallbackApiKeyEnv,
         boolean visualAllowExternalUserImageGrid,
-        boolean requireFoodTraderUnlock) {
+        boolean requireFoodTraderUnlock,
+        long seedCoins,
+        int dailyRequestRequiredCount,
+        long dailyRequestRewardCoins) {
 
     public CookingConfig {
         currencyId = blankOr(currencyId, "fugu_coin");
@@ -129,6 +132,10 @@ public record CookingConfig(
         visualFallbackModel = visualFallbackModel == null ? "" : visualFallbackModel.strip();
         visualFallbackApiKeyFile = visualFallbackApiKeyFile == null ? "" : visualFallbackApiKeyFile.strip();
         visualFallbackApiKeyEnv = visualFallbackApiKeyEnv == null ? "" : visualFallbackApiKeyEnv.strip();
+        // B-262 gathering flow defaults (100C seeds / 3 items / 250C reward).
+        seedCoins = Math.max(0L, seedCoins);
+        dailyRequestRequiredCount = Math.max(1, Math.min(64, dailyRequestRequiredCount));
+        dailyRequestRewardCoins = Math.max(0L, dailyRequestRewardCoins);
     }
 
     /**
@@ -237,7 +244,10 @@ public record CookingConfig(
                 "",
                 "",
                 false,
-                true);
+                true,
+                100L,
+                3,
+                250L);
     }
 
     /**
@@ -305,7 +315,8 @@ public record CookingConfig(
                 maxStationsPerTypePerPlayer, smokerStage1Seconds, smokerStage2Seconds,
                 smokerStage3Seconds, cuttingBoardCoins, stoneOvenCoins, cafeCounterCoins,
                 smokerHearthCoins, true, "http://127.0.0.1:28895/v1", "gemini-4-hydrogen-high",
-                "", "FUGU_VISUAL_AI_API_KEY", "high", 12288, 90, 2, 10, 30, "", "", "", "", false, true);
+                "", "FUGU_VISUAL_AI_API_KEY", "high", 12288, 90, 2, 10, 30, "", "", "", "", false, true,
+                100L, 3, 250L);
     }
 
     public static CookingConfig defaults() {
@@ -372,7 +383,10 @@ public record CookingConfig(
                 "",
                 "",
                 false,
-                true);
+                true,
+                100L,
+                3,
+                250L);
     }
 
     public static CookingConfig fromConfig(FileConfiguration cfg) {
@@ -385,6 +399,7 @@ public record CookingConfig(
         ConfigurationSection lim = cfg.getConfigurationSection("limits");
         ConfigurationSection shop = cfg.getConfigurationSection("shop");
         ConfigurationSection rew = cfg.getConfigurationSection("rewards");
+        ConfigurationSection daily = cfg.getConfigurationSection("daily-request");
         ConfigurationSection vis = ai != null ? ai.getConfigurationSection("visual") : null;
         return new CookingConfig(
                 cfg.getString("currency-id", d.currencyId()),
@@ -449,7 +464,10 @@ public record CookingConfig(
                 vis != null ? vis.getString("fallback-api-key-file", d.visualFallbackApiKeyFile()) : d.visualFallbackApiKeyFile(),
                 vis != null ? vis.getString("fallback-api-key-env", d.visualFallbackApiKeyEnv()) : d.visualFallbackApiKeyEnv(),
                 vis != null ? vis.getBoolean("allow-external-user-image-grid", d.visualAllowExternalUserImageGrid()) : d.visualAllowExternalUserImageGrid(),
-                shop != null ? shop.getBoolean("require-food-trader-unlock", d.requireFoodTraderUnlock()) : d.requireFoodTraderUnlock());
+                shop != null ? shop.getBoolean("require-food-trader-unlock", d.requireFoodTraderUnlock()) : d.requireFoodTraderUnlock(),
+                shop != null ? shop.getLong("seed-coins", d.seedCoins()) : d.seedCoins(),
+                daily != null ? daily.getInt("required-count", d.dailyRequestRequiredCount()) : d.dailyRequestRequiredCount(),
+                daily != null ? daily.getLong("reward-coins", d.dailyRequestRewardCoins()) : d.dailyRequestRewardCoins());
     }
 
     /** Shop price (coins) for a placeable utensil; 0 for null. */

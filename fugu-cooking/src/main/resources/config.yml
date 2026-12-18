@@ -60,6 +60,8 @@ limits:
 
 shop:
   require-food-trader-unlock: true
+  # B-262: 作物の種（12種共通）の価格。購入は require-food-trader-unlock=true のときマロン解放後のみ。
+  seed-coins: 100
   secret-dashi-coins: 100
   special-spice-coins: 200
   gold-leaf-coins: 500
@@ -68,6 +70,12 @@ shop:
   stone-oven-coins: 800
   cafe-counter-coins: 400
   smoker-hearth-coins: 600
+
+# B-262: マロンのデイリー食材依頼（02:00 JST更新・非作物36種から日替わり1種・1日1回まで）。
+# 納品で必要数（既定3個）を消費し、報酬コイン＋おまかせ種1個を付与する。
+daily-request:
+  required-count: 3
+  reward-coins: 250
 
 rewards:
   # B-185 v2 案B: 定番図鑑コイン報酬は廃止（既定0、シェフ手帳は調味料支給のみ）
