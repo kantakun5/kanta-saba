@@ -2052,25 +2052,9 @@ try {
       Copy-Item -LiteralPath $mobCfgPath239 -Destination $mobBackup239 -Force
       if ((Get-Sha256 $mobBackup239) -ne $mobSha239) { throw "B239 MobBridge config backup hash mismatch: $mobCfgPath239" }
       $script:ConfigItems += [pscustomobject]@{ Target = $mobCfgPath239; Backup = $mobBackup239; Sha = $mobSha239 }
-      $mobText239 = Read-Utf8 $mobCfgPath239
-      $mobBom239 = ""
-      if ($mobText239.Length -gt 0 -and $mobText239[0] -eq [char]0xFEFF) { $mobBom239 = [string][char]0xFEFF; $mobText239 = $mobText239.Substring(1) }
-      $secMatch239 = [regex]::Match($mobText239, "(?ms)^pack-spawn:[^\r\n]*\r?\n(.*?)(?=^\S|\z)")
-      $mobChanged239 = $false
-      if ($secMatch239.Success) {
-        $secBody239 = $secMatch239.Groups[1].Value
-        if ($secBody239 -match "(?m)^\s*enabled:\s*true\b") {
-          $secNew239 = [regex]::Replace($secBody239, "(?m)^(\s*enabled:\s*)true(\s*(?:#.*)?)$", '${1}false${2}', 1)
-          $mobTextNew239 = $mobText239.Substring(0, $secMatch239.Groups[1].Index) + $secNew239 + $mobText239.Substring($secMatch239.Groups[1].Index + $secMatch239.Groups[1].Length)
-          Write-Utf8 $mobCfgPath239 ($mobBom239 + $mobTextNew239)
-          $mobChanged239 = $true
-        }
-      }
-      if ($mobChanged239) {
-        Write-Host "TEMP FuguMobBridge pack-spawn.enabled=false (backup registered in ConfigItems, restored byte-for-byte on exit): $mobCfgPath239 sha256Before=$mobSha239"
-      } else {
-        Write-Host "WARN B239: pack-spawn enabled:true not found in $mobCfgPath239; config left unchanged (backup still registered)"
-      }
+      # NOTE: the pack-spawn rewrite itself is deferred until AFTER the early
+      # Write-LiveMarker below, so the backup is already recorded in
+      # marker.configBackups before the file is modified (closes the hard-kill window).
     }
     $freshTargets = @()
     $onboardingPath = Join-Path $script:TargetFull "plugins\FuguPlayerUx\onboarding.yml"
@@ -2138,6 +2122,29 @@ try {
     # (Restore-FromMarker reads b239Backups on the next run).
     Write-B239FreshManifest "backed-up"
     try { Write-LiveMarker } catch { Write-Host "WARN B239 early Write-LiveMarker failed: $($_.Exception.Message) (manifest/RESTORE.txt already written)" }
+    # MobBridge pack-spawn temp-disable rewrite (after marker registration above, so
+    # marker.configBackups already contains this backup before the file is modified).
+    if ($mobCfgPath239 -and (Test-Path -LiteralPath $mobCfgPath239)) {
+      $mobText239 = Read-Utf8 $mobCfgPath239
+      $mobBom239 = ""
+      if ($mobText239.Length -gt 0 -and $mobText239[0] -eq [char]0xFEFF) { $mobBom239 = [string][char]0xFEFF; $mobText239 = $mobText239.Substring(1) }
+      $secMatch239 = [regex]::Match($mobText239, "(?ms)^pack-spawn:[^\r\n]*\r?\n(.*?)(?=^\S|\z)")
+      $mobChanged239 = $false
+      if ($secMatch239.Success) {
+        $secBody239 = $secMatch239.Groups[1].Value
+        $secNew239 = [regex]::Replace($secBody239, "(?im)^(\s*enabled:\s*)true(\s*(?:#.*)?)$", '${1}false${2}', 1)
+        if ($secNew239 -ne $secBody239 -and $secNew239 -match "(?im)^\s*enabled:\s*false\b") {
+          $mobTextNew239 = $mobText239.Substring(0, $secMatch239.Groups[1].Index) + $secNew239 + $mobText239.Substring($secMatch239.Groups[1].Index + $secMatch239.Groups[1].Length)
+          Write-Utf8 $mobCfgPath239 ($mobBom239 + $mobTextNew239)
+          $mobChanged239 = $true
+        }
+      }
+      if ($mobChanged239) {
+        Write-Host "TEMP FuguMobBridge pack-spawn.enabled=false (backup in marker.configBackups, restored byte-for-byte on exit): $mobCfgPath239 sha256Before=$mobSha239"
+      } else {
+        Write-Host "WARN B239: pack-spawn enabled:true not found/not changed in $mobCfgPath239; config left unchanged (backup still registered)"
+      }
+    }
     # Phase 2: removals (fresh state), then usercache entry drop.
     foreach ($item239 in @($script:B239RestoreItems)) {
       # Core DB is never deleted (only its trader rows are removed below); its backup
@@ -2564,12 +2571,14 @@ try {
         $peerPosRaw = [string](Invoke-FuguRcon -HostName "127.0.0.1" -Port $script:RconPort -Password $script:RconPassword -Command "data get entity fugubot2 Pos")
         $mPeerPos = [regex]::Match($peerPosRaw, "\[\s*(-?[\d.]+)d?\s*,\s*(-?[\d.]+)d?\s*,\s*(-?[\d.]+)d?\s*\]")
         if ($mPeerPos.Success) {
+          $peerX = [double]::Parse($mPeerPos.Groups[1].Value, [System.Globalization.CultureInfo]::InvariantCulture)
           $peerY = [double]::Parse($mPeerPos.Groups[2].Value, [System.Globalization.CultureInfo]::InvariantCulture)
-          if ($peerY -lt 149.5 -or $peerY -gt 151.5) {
+          $peerZ = [double]::Parse($mPeerPos.Groups[3].Value, [System.Globalization.CultureInfo]::InvariantCulture)
+          if ($peerY -lt 149.5 -or $peerY -gt 151.5 -or [Math]::Abs($peerX - 10002.5) -gt 0.5 -or [Math]::Abs($peerZ - 10000.5) -gt 0.5) {
             $wdAttempt = if ($null -eq $script:PeerWatchdogAttempts) { 1 } else { [int]$script:PeerWatchdogAttempts + 1 }
             $script:PeerWatchdogAttempts = $wdAttempt
             $respWd = Invoke-FuguRcon -HostName "127.0.0.1" -Port $script:RconPort -Password $script:RconPassword -Command "tp fugubot2 10002.5 150 10000.5 90 0"
-            Write-Host "PEER watchdog retp y_before=$peerY attempt=$wdAttempt => $respWd"
+            Write-Host "PEER watchdog retp x_before=$peerX y_before=$peerY z_before=$peerZ attempt=$wdAttempt => $respWd"
           }
         }
       } catch {

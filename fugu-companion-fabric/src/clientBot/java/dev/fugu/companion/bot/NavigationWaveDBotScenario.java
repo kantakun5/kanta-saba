@@ -136,8 +136,7 @@ public final class NavigationWaveDBotScenario {
     private boolean miniHudShown;
     private boolean hubShown;
     private boolean toastShown;
-    private boolean toastActiveSeen;
-    private int toastSettleTicks;
+    private long toastFirstActiveMs;
     private boolean toastBlockSeen;
     private boolean traderUnlockChatSeen;
     private boolean kasegiShown;
@@ -599,42 +598,51 @@ public final class NavigationWaveDBotScenario {
     }
 
     private void tickToastShot(Minecraft client, long now) {
-        // Observation-based (C2+): wait until the toast is actually ACTIVE, then settle
-        // 8 ticks (slide-in is 240ms) before capturing — capturing on the hasShownToast
-        // latch alone caught mid-slide (right edge cut) or post-expiry frames.
+        // Observation-based (final patrol): capture only a genuinely ACTIVE id=0 toast,
+        // judged by wall clock — >=300ms after first id=0 activation (slide-in 240ms done)
+        // and >700ms remaining (before fade-out). Other-id actives never pass; an active
+        // toast that vanishes before capture is an immediate FAIL.
         long nowMs = System.currentTimeMillis();
         OnboardingClientController controller = OnboardingClientController.get();
         var active = controller.activeToast(nowMs);
-        if (!toastActiveSeen) {
-            if (active.isEmpty()) {
-                subTicks++;
-                if (subTicks > 200) {
-                    throw new IllegalStateException(
-                            "First-action toast (mining id=0) never became active within 200 ticks after break "
-                                    + "(activeToast=empty; offer may have been suppressed)");
-                }
-                return;
-            }
-            toastActiveSeen = true;
-            toastSettleTicks = 0;
-        }
         if (active.isEmpty()) {
-            throw new IllegalStateException(
-                    "First-action toast (mining id=0) disappeared during settle wait after "
-                            + toastSettleTicks + " ticks (activeToast=empty)");
+            if (toastFirstActiveMs != 0) {
+                throw new IllegalStateException(
+                        "First-action toast (mining id=0) disappeared before capture "
+                                + "(activeToast=empty after first active at " + toastFirstActiveMs + ")");
+            }
+            subTicks++;
+            if (subTicks > 200) {
+                throw new IllegalStateException(
+                        "First-action toast (mining id=0) never became active within 200 ticks after break "
+                                + "(activeToast=empty; offer may have been suppressed)");
+            }
+            return;
         }
-        toastSettleTicks++;
-        if (toastSettleTicks < 8) {
+        var toast = active.get();
+        if (toast.toastId() != 0) {
+            subTicks++;
+            if (subTicks > 200) {
+                throw new IllegalStateException(
+                        "Active toast is id=" + toast.toastId() + " (expected id=0 mining) for >200 ticks after break");
+            }
+            return;
+        }
+        if (toastFirstActiveMs == 0) {
+            toastFirstActiveMs = nowMs;
+        }
+        long settleMs = nowMs - toastFirstActiveMs;
+        long remainingMs = toast.remainingMsAt(nowMs);
+        if (settleMs < 300 || remainingMs <= 700) {
             return;
         }
         toastShown = true;
         captureScreenshot(client, "04-first-toast-mining.png");
         recordPass(
                 "first_action_toast_mining",
-                "observed activeToast="
-                        + active.map(t -> "id=" + t.toastId() + " text=" + t.text()).orElse("none")
+                "observed activeToast id=" + toast.toastId() + " text=" + toast.text()
                         + " hasShownToast(0)=" + controller.hasShownToast(0)
-                        + " settleTicks=" + toastSettleTicks,
+                        + " settleMs=" + settleMs + " remainingMs=" + remainingMs,
                 now);
         subTicks = 0;
         tickWait = 60;
