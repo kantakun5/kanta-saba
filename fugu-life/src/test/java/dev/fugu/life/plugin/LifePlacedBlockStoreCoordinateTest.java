@@ -70,15 +70,39 @@ class LifePlacedBlockStoreCoordinateTest {
     }
 
     @Test
-    void withAddedStopsAtPerChunkCap() {
+    void perChunkCapIs2048() {
+        assertEquals(2048, LifePlacedBlockStore.MAX_PER_CHUNK);
+    }
+
+    @Test
+    void withAddedStopsAtPerChunkCapWithoutFifoPushOut() {
         long[] full = new long[LifePlacedBlockStore.MAX_PER_CHUNK];
         for (int i = 0; i < full.length; i++) {
             full[i] = i;
         }
         long extra = LifePlacedBlockStore.pack(15, 319, 15);
         long[] result = LifePlacedBlockStore.withAdded(full, extra);
+        // Full bucket: the existing array is returned unchanged (same reference,
+        // oldest entries retained) — overflow is handled by the store marking
+        // the chunk+bucket ORIGIN_UNKNOWN, never by evicting FIFO entries.
         assertSame(full, result);
         assertEquals(LifePlacedBlockStore.MAX_PER_CHUNK, result.length);
+        assertEquals(0L, result[0]);
+        assertFalse(LifePlacedBlockStore.containsPacked(result, extra));
+    }
+
+    @Test
+    void withAddedAppendsBelowPerChunkCap() {
+        long[] almostFull = new long[LifePlacedBlockStore.MAX_PER_CHUNK - 1];
+        for (int i = 0; i < almostFull.length; i++) {
+            almostFull[i] = i;
+        }
+        long extra = LifePlacedBlockStore.pack(15, 319, 15);
+        long[] result = LifePlacedBlockStore.withAdded(almostFull, extra);
+        assertEquals(LifePlacedBlockStore.MAX_PER_CHUNK, result.length);
+        assertEquals(extra, result[result.length - 1]);
+        assertTrue(LifePlacedBlockStore.containsPacked(result, extra));
+        assertEquals(0L, result[0]);
     }
 
     @Test
