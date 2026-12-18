@@ -1,0 +1,79 @@
+{
+  "scenario": "b149-raid-reborn",
+  "startedAt": "2026-12-18T19:26:19.386Z",
+  "finishedAt": "2026-12-18T19:27:34.046Z",
+  "durationMs": 74660,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "準備・残高確保・非OP拒否確認",
+      "pass": true,
+      "durationMs": 6326,
+      "detail": "bot1=cb6b4337-d129-3943-88eb-75710f561fa2 bal1=350024 bot2=027d603b-0e5e-397e-8a16-c3ecc151901b bal2=350000"
+    },
+    {
+      "name": "ロビー＆パーティ＆2人同時突入(1000コインSINK)",
+      "pass": true,
+      "durationMs": 11686,
+      "detail": "entered 2 bots; sink=+200000 minor"
+    },
+    {
+      "name": "空間(2F/BOSS_ARENA)・コマンド遮断・1Fリフト2秒チャージ",
+      "pass": true,
+      "durationMs": 14729,
+      "detail": "lift=12,64,37 -> 2F x=268.5"
+    },
+    {
+      "name": "ボス討伐・両名1%封印書獲得・レイド内開封拒否",
+      "pass": true,
+      "durationMs": 18466,
+      "detail": "tomes: bot1=1, bot2=1; artifacts1=1"
+    },
+    {
+      "name": "本抽出防衛・封印書開封・ロビー換金・戦績CD・死亡保護",
+      "pass": true,
+      "durationMs": 21913,
+      "detail": "opened=[スキル封印書 開封] 突撃突破 (レア / Lv.2) [VIRTUAL_STORAGE]; sold=[レイド鑑定換金] 1 点 → +¥2,100 ふぐコイン; balDelta=+210000; deathProtect=OK"
+    }
+  ],
+  "notes": [
+    "/menu home raid_start found at slot 32 (expected 32 under current HOME_SLOTS)",
+    "tome opened -> [スキル封印書 開封] 突撃突破 (レア / Lv.2) [VIRTUAL_STORAGE]",
+    "artifacts sold -> [レイド鑑定換金] 1 点 → +¥2,100 ふぐコイン"
+  ],
+  "shots": [
+    "01-entrance.png",
+    "02-floor2-lift.png",
+    "03-boss-arena.png",
+    "04-extract.png"
+  ],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[04:26:17] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1125",
+    "opsSha256After": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
+    "coordLeaseId": "",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "b149-raid-reborn",
+    "opsSha256Before": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1"
+  }
+}
