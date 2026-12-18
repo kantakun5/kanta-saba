@@ -2039,6 +2039,39 @@ try {
     $levelName239 = $script:B239LevelName
     $script:B239RestoreItems = @()
     $script:B239UsercacheInfo = "absent"
+    # B-239 only: temporarily disable FuguMobBridge crazy pack-spawn. With 2 clients
+    # online the pack spawns near the peer and can knock the host off the arena platform
+    # (dist ~86 fall). Byte backup is registered in $script:ConfigItems so the existing
+    # Invoke-Cleanup / Restore-FromMarker configBackups loops restore it byte-for-byte;
+    # only the pack-spawn enabled value flips true->false (other lines/comments/newlines kept).
+    $mobCfgPath239 = Join-Path $script:TargetFull "plugins\FuguMobBridge\config.yml"
+    if (Test-Path -LiteralPath $mobCfgPath239) {
+      Assert-NotProduction $mobCfgPath239
+      $mobSha239 = Get-Sha256 $mobCfgPath239
+      $mobBackup239 = Join-Path $script:BackupDir ("config-" + @($script:ConfigItems).Count + "-FuguMobBridge-config.yml")
+      Copy-Item -LiteralPath $mobCfgPath239 -Destination $mobBackup239 -Force
+      if ((Get-Sha256 $mobBackup239) -ne $mobSha239) { throw "B239 MobBridge config backup hash mismatch: $mobCfgPath239" }
+      $script:ConfigItems += [pscustomobject]@{ Target = $mobCfgPath239; Backup = $mobBackup239; Sha = $mobSha239 }
+      $mobText239 = Read-Utf8 $mobCfgPath239
+      $mobBom239 = ""
+      if ($mobText239.Length -gt 0 -and $mobText239[0] -eq [char]0xFEFF) { $mobBom239 = [string][char]0xFEFF; $mobText239 = $mobText239.Substring(1) }
+      $secMatch239 = [regex]::Match($mobText239, "(?ms)^pack-spawn:[^\r\n]*\r?\n(.*?)(?=^\S|\z)")
+      $mobChanged239 = $false
+      if ($secMatch239.Success) {
+        $secBody239 = $secMatch239.Groups[1].Value
+        if ($secBody239 -match "(?m)^\s*enabled:\s*true\b") {
+          $secNew239 = [regex]::Replace($secBody239, "(?m)^(\s*enabled:\s*)true(\s*(?:#.*)?)$", '${1}false${2}', 1)
+          $mobTextNew239 = $mobText239.Substring(0, $secMatch239.Groups[1].Index) + $secNew239 + $mobText239.Substring($secMatch239.Groups[1].Index + $secMatch239.Groups[1].Length)
+          Write-Utf8 $mobCfgPath239 ($mobBom239 + $mobTextNew239)
+          $mobChanged239 = $true
+        }
+      }
+      if ($mobChanged239) {
+        Write-Host "TEMP FuguMobBridge pack-spawn.enabled=false (backup registered in ConfigItems, restored byte-for-byte on exit): $mobCfgPath239 sha256Before=$mobSha239"
+      } else {
+        Write-Host "WARN B239: pack-spawn enabled:true not found in $mobCfgPath239; config left unchanged (backup still registered)"
+      }
+    }
     $freshTargets = @()
     $onboardingPath = Join-Path $script:TargetFull "plugins\FuguPlayerUx\onboarding.yml"
     Assert-NotProduction $onboardingPath
