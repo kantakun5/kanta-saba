@@ -18,7 +18,8 @@ class TvHubPackBridgeTest {
         var config = dev.fugu.tv.config.TvPluginConfig.builder()
                 .feature(dev.fugu.tv.config.TvPluginConfig.Feature.PURCHASE, true)
                 .build();
-        var provider = new TvHubPanelProvider(() -> config, () -> false, null, id -> true, id -> 1);
+        var provider = new TvHubPanelProvider(() -> config, () -> false, () -> true, null,
+                id -> java.util.concurrent.CompletableFuture.completedFuture(true), id -> 1);
         assertEquals(Set.of("fugu_tv"), provider.supportedEntryIds());
         var view = provider.inspect(HubPanelRequest.inspect(UUID.randomUUID(), "Tester", "fugu_tv")).join();
         assertEquals("OPEN", view.statusBadge());

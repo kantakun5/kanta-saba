@@ -5,7 +5,15 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.fugu.tv.catalog.TvPublicHistoryStore;
+import dev.fugu.tv.config.DbOpenMode;
+import dev.fugu.tv.config.DispatchGate;
+import dev.fugu.tv.config.LaunchIntentResolver;
+import dev.fugu.tv.config.StartupRecoveryPhase;
+import dev.fugu.tv.config.TvBuildMetadata;
 import dev.fugu.tv.config.TvExecutorFactory;
+import dev.fugu.tv.core.media.TvMediaReference;
+import dev.fugu.tv.core.protocol.TvSharedMediaView;
 import dev.fugu.tv.db.TvDatabase;
 import dev.fugu.tv.db.TvDbWriter;
 import dev.fugu.tv.purchase.TvEquipmentProvider;
@@ -31,8 +39,10 @@ import java.nio.file.Path;
  * <p>Wave 2B additions cover the other package-private static cores added for
  * the same reason: the null-safe {@code TraderEquipmentProvider} unregister
  * (registration itself needs a live ServicesManager, so the live
- * register/unregister round-trip is a gate-3 live-test item) and the
- * writer-thread ACTIVE-TV count query behind the {@code /menu} panel.
+ * register/unregister round-trip is a gate-3 live-test item), the writer-thread
+ * ACTIVE-TV count query behind the {@code /menu} panel, the purchase
+ * operational gate, the verify-compiled fail-closed flag and the
+ * public-history cache warm-up used at startup.
  */
 class FuguTvPluginShutdownTest {
 
@@ -104,7 +114,7 @@ class FuguTvPluginShutdownTest {
         // No Paper server in unit tests: Bukkit.getServicesManager() fails,
         // and the static core must swallow that instead of breaking shutdown.
         FuguTvPlugin.unregisterEquipmentProvider(null);
-        var provider = new TvEquipmentProvider(() -> null, () -> false);
+        var provider = new TvEquipmentProvider(() -> null, () -> false, () -> false);
         FuguTvPlugin.unregisterEquipmentProvider(provider);
         // Second call (double-unregister path via prepareShutdown + onDisable) stays a no-op.
         FuguTvPlugin.unregisterEquipmentProvider(provider);
@@ -125,5 +135,93 @@ class FuguTvPluginShutdownTest {
         }
         // Closed DB: the query failure is swallowed to 0, never thrown to callers.
         assertEquals(0, FuguTvPlugin.queryActiveTvCount(db, player));
+    }
+
+    private static LaunchIntentResolver.Resolution resolution(DbOpenMode mode) {
+        return new LaunchIntentResolver.Resolution(mode, null, "test", "nonce", "", "", null, false);
+    }
+
+    @Test
+    void purchaseOperationalGateRequiresEveryCondition() throws Exception {
+        TvDatabase db = TvDatabase.openRw(temp.resolve("operational-gate.db"), false);
+        try {
+            var ready = StartupRecoveryPhase.READY_NORMAL;
+            var rw = resolution(DbOpenMode.OPEN_RW_NORMAL);
+            // All conditions hold.
+            assertTrue(FuguTvPlugin.isPurchaseOperational(ready, new DispatchGate("gate-ok"), rw, db));
+            assertTrue(FuguTvPlugin.isPurchaseOperational(ready, new DispatchGate("gate-ok2"),
+                    resolution(DbOpenMode.OPEN_RW_VERIFY_MAIN), db));
+            // Startup phase not READY_NORMAL (incl. read-only restart-check terminal).
+            assertFalse(FuguTvPlugin.isPurchaseOperational(StartupRecoveryPhase.BOOTING_LOCKED,
+                    new DispatchGate("g"), rw, db));
+            assertFalse(FuguTvPlugin.isPurchaseOperational(StartupRecoveryPhase.RECOVERY_RECLASSIFYING,
+                    new DispatchGate("g"), rw, db));
+            assertFalse(FuguTvPlugin.isPurchaseOperational(StartupRecoveryPhase.READY_READONLY,
+                    new DispatchGate("g"), rw, db));
+            assertFalse(FuguTvPlugin.isPurchaseOperational(StartupRecoveryPhase.FAILED_CLOSED,
+                    new DispatchGate("g"), rw, db));
+            assertFalse(FuguTvPlugin.isPurchaseOperational(null, new DispatchGate("g"), rw, db));
+            // Dispatch gate states.
+            assertFalse(FuguTvPlugin.isPurchaseOperational(ready, null, rw, db));
+            var paused = new DispatchGate("gate-paused");
+            paused.setMutationsPaused(true);
+            assertFalse(FuguTvPlugin.isPurchaseOperational(ready, paused, rw, db));
+            var draining = new DispatchGate("gate-draining");
+            assertTrue(draining.beginDrain());
+            assertFalse(FuguTvPlugin.isPurchaseOperational(ready, draining, rw, db));
+            var emergency = new DispatchGate("gate-emergency");
+            emergency.triggerEmergencyDisable();
+            assertFalse(FuguTvPlugin.isPurchaseOperational(ready, emergency, rw, db));
+            // Launch resolution modes.
+            assertFalse(FuguTvPlugin.isPurchaseOperational(ready, new DispatchGate("g"), null, db));
+            assertFalse(FuguTvPlugin.isPurchaseOperational(ready, new DispatchGate("g"),
+                    resolution(null), db));
+            assertFalse(FuguTvPlugin.isPurchaseOperational(ready, new DispatchGate("g"),
+                    resolution(DbOpenMode.OPEN_RO_IMMUTABLE_RESTART_CHECK), db));
+            assertFalse(FuguTvPlugin.isPurchaseOperational(ready, new DispatchGate("g"),
+                    resolution(DbOpenMode.FAIL_CLOSED_DO_NOT_OPEN), db));
+            // Database not opened yet.
+            assertFalse(FuguTvPlugin.isPurchaseOperational(ready, new DispatchGate("g"), rw, null));
+        } finally {
+            db.close();
+        }
+    }
+
+    @Test
+    void verifyCompiledOrFailClosedTreatsUnknownMetadataAsVerifyCompiled() {
+        assertTrue(FuguTvPlugin.verifyCompiledOrFailClosed(null),
+                "unknown verify state must fail closed (treated as verify-compiled), never as general JAR");
+        assertFalse(FuguTvPlugin.verifyCompiledOrFailClosed(
+                new TvBuildMetadata(false, TvBuildMetadata.CHANNEL_GENERAL, "test")));
+        assertTrue(FuguTvPlugin.verifyCompiledOrFailClosed(
+                new TvBuildMetadata(true, TvBuildMetadata.CHANNEL_VERIFY, "test")));
+    }
+
+    @Test
+    void warmPublicHistoryCacheIsNullSafeAndLoadsExistingRows() throws Exception {
+        TvDatabase db = TvDatabase.openRw(temp.resolve("warm-history.db"), false);
+        try {
+            var seed = new TvPublicHistoryStore();
+            var view = new TvSharedMediaView("warm-media", TvMediaReference.ServiceCandidate.YOUTUBE,
+                    "Warm Media", 120L, "", TvMediaReference.AccessStatus.VERIFIED_PUBLIC,
+                    TvMediaReference.Seekability.SEEKABLE, false);
+            seed.record(db, view, 1_000L, 50, 30);
+            // A fresh store starts cold: the shelf must not see the row yet.
+            var fresh = new TvPublicHistoryStore();
+            assertTrue(fresh.cachedRecent("", 50, 30, 10_000L).isEmpty());
+            FuguTvPlugin.warmPublicHistoryCache(fresh, db, 50);
+            var cached = fresh.cachedRecent("", 50, 30, 10_000L);
+            assertEquals(1, cached.size());
+            assertEquals("warm-media", cached.get(0).normalizedId());
+            // Null-safety: never throws.
+            FuguTvPlugin.warmPublicHistoryCache(null, db, 50);
+            FuguTvPlugin.warmPublicHistoryCache(fresh, null, 50);
+        } finally {
+            db.close();
+        }
+        // Closed DB: failure is swallowed, previous snapshot stays intact.
+        var store = new TvPublicHistoryStore();
+        FuguTvPlugin.warmPublicHistoryCache(store, db, 50);
+        assertTrue(store.cachedRecent("", 50, 30, 10_000L).isEmpty());
     }
 }

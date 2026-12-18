@@ -170,6 +170,8 @@ public final class TvSubscriptionManager implements Listener {
     private volatile Consumer<UUID> commandWatchClearedListener = uuid -> {};
     /** Optional B-238 purchase delegation (Wave 2B S3); null keeps the Wave 2A sealed reply. */
     private volatile TvTraderPurchaseBridge traderPurchaseBridge;
+    /** Optional quit cleanup hook wired by the plugin (hub pending/cache removal); exception-safe. */
+    private volatile Consumer<UUID> quitCleanup = uuid -> {};
 
     public TvSubscriptionManager(TvPlaybackManager playback, TvActorSessionRegistry registry,
             TvCatalogService catalog, OutgoingSender sender, PlayerViewProvider views, ChatSink chat,
@@ -214,6 +216,11 @@ public final class TvSubscriptionManager implements Listener {
     /** Wires the optional B-238 purchase bridge for S3 (null keeps the sealed Wave 2A reply). */
     public void setTraderPurchaseBridge(TvTraderPurchaseBridge bridge) {
         this.traderPurchaseBridge = bridge;
+    }
+
+    /** Wires the quit cleanup hook (hub pending/cache removal); null resets to a no-op. */
+    public void setQuitCleanup(Consumer<UUID> cleanup) {
+        this.quitCleanup = cleanup == null ? uuid -> {} : cleanup;
     }
 
     /** Every wire send re-proves both S2C registrations plus the v2 verification flag. */
@@ -303,6 +310,20 @@ public final class TvSubscriptionManager implements Listener {
         Session s = sessions.get(player);
         if (s != null) {
             clearCommandWatchState(s);
+        }
+        // Purchase state and plugin-wired quit cleanup must never block session removal.
+        try {
+            TvTraderPurchaseBridge bridge = traderPurchaseBridge;
+            if (bridge != null) {
+                bridge.clearPlayer(player);
+            }
+        } catch (Throwable ignored) {
+            // fail-safe: quit processing continues below
+        }
+        try {
+            quitCleanup.accept(player);
+        } catch (Throwable ignored) {
+            // fail-safe: quit processing continues below
         }
         sessions.remove(player);
         lastViews.remove(player);
@@ -924,6 +945,27 @@ public final class TvSubscriptionManager implements Listener {
                     TvRejectionCode.PERMISSION_DENIED, "tv:buyer_mismatch");
             return;
         }
+        // Entry prechecks (fail-closed, pending count untouched): draining lifecycle,
+        // live online/alive/permission state, and the playback read-only shutdown gate.
+        if (drainingRejected(view, session, purchase.requestId(), "")) {
+            return;
+        }
+        if (!view.online() || view.dead() || !view.hasPermission("fugu.tv.use")) {
+            sendResult(view, session, purchase.requestId(), "", null,
+                    TvRejectionCode.PERMISSION_DENIED, "tv:precheck_failed");
+            return;
+        }
+        boolean readOnly;
+        try {
+            readOnly = playback != null && playback.isReadOnly();
+        } catch (Throwable e) {
+            readOnly = true;
+        }
+        if (readOnly) {
+            sendResult(view, session, purchase.requestId(), "", null,
+                    TvRejectionCode.UNSUPPORTED_COMMAND, "tv:purchase_disabled");
+            return;
+        }
         session.pendingCount++;
         CompletableFuture<TvTraderPurchaseBridge.PurchaseReply> future;
         try {
@@ -949,6 +991,10 @@ public final class TvSubscriptionManager implements Listener {
             session.pendingCount = Math.max(0, session.pendingCount - 1);
             if (sessions.get(playerId) != session) {
                 return; // session replaced/quit while in flight: stale reply suppressed
+            }
+            PlayerView current = currentView(playerId, session);
+            if (current == null || !current.online() || current.dead() || !current.hasPermission("fugu.tv.use")) {
+                return; // revocation since entry: no individual reply at all (fail-closed)
             }
             if (err != null || reply == null) {
                 sendResult(view, session, purchase.requestId(), "", null,

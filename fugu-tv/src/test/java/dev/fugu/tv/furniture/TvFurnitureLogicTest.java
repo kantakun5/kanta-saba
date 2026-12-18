@@ -2,13 +2,16 @@ package dev.fugu.tv.furniture;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.fugu.tv.config.TvPluginConfig;
+import dev.fugu.tv.db.TvDatabase;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -488,6 +491,211 @@ class TvFurnitureLogicTest {
                 "EQ:fugu-tv:tv_small_1x1", "fugu_tv:tv_small_1x1", (byte) 1, token, null));
         assertFalse(TvFurnitureManager.matchesB238TvGeneralSignature(
                 "EQ:fugu-tv:tv_small_1x1", "fugu_tv:tv_small_1x1", (byte) 1, "not-a-uuid", "not-a-uuid"));
+    }
+
+    // --- resolveOriginChannel decision (pure) ---
+
+    @Test
+    void resolveOriginChannelDecisionFallbackGating() {
+        // No existing source rows + signature match + general JAR => GENERAL_ORDER.
+        assertEquals("GENERAL_ORDER", TvFurnitureManager.resolveOriginChannelDecision(
+                false, List.of(), false, List.of(), true, false));
+        // Verify JAR disables the GENERAL_ORDER fallback.
+        assertNull(TvFurnitureManager.resolveOriginChannelDecision(
+                false, List.of(), false, List.of(), true, true));
+        // Existing but unresolved order row blocks the fallback (P2-8).
+        assertNull(TvFurnitureManager.resolveOriginChannelDecision(
+                true, List.of(), false, List.of(), true, false));
+        // Existing but unresolved pickup-return row blocks the fallback (P2-8).
+        assertNull(TvFurnitureManager.resolveOriginChannelDecision(
+                false, List.of(), true, List.of(), true, false));
+        // Signature mismatch blocks the fallback.
+        assertNull(TvFurnitureManager.resolveOriginChannelDecision(
+                false, List.of(), false, List.of(), false, false));
+        // Exactly one eligible source wins regardless of the fallback gate.
+        assertEquals("VERIFY_ORDER", TvFurnitureManager.resolveOriginChannelDecision(
+                true, List.of("VERIFY_ORDER"), false, List.of(), false, false));
+        assertEquals("GENERAL_ORDER", TvFurnitureManager.resolveOriginChannelDecision(
+                false, List.of(), true, List.of("GENERAL_ORDER"), false, true));
+        // Ambiguous eligible sources are refused.
+        assertNull(TvFurnitureManager.resolveOriginChannelDecision(
+                true, List.of("VERIFY_ORDER"), true, List.of("GENERAL_ORDER"), true, false));
+        assertNull(TvFurnitureManager.resolveOriginChannelDecision(
+                true, List.of("VERIFY_ORDER", "VERIFY_ORDER"), false, List.of(), true, false));
+    }
+
+    // --- resolveOriginChannel against a real TvDatabase ---
+
+    private TvFurnitureManager newResolveManager(boolean verifyCompiled) {
+        TvFurnitureManager manager = new TvFurnitureManager(null, new TvItems(), new TvSpatialLockIndex(),
+                new PendingCellBarrier(), () -> null, null, null, null,
+                new dev.fugu.tv.config.DispatchGate("boot-resolve-test"),
+                () -> dev.fugu.tv.config.StartupRecoveryPhase.READY_NORMAL, () -> null,
+                "boot-resolve-test", null);
+        manager.setVerifyCompiledSupplier(() -> verifyCompiled);
+        return manager;
+    }
+
+    private void insertPlaceCompleted(TvDatabase db, String opId, String tvId, String placementToken)
+            throws Exception {
+        db.execute("INSERT INTO tv_furniture_ops(op_id,tv_id,op_type,origin_channel,process_boot_id,"
+                + "fence_seq,actor_type,actor_id,actor_uuid,owner_uuid,placement_token,item_fingerprint,"
+                + "protection_auth_digest,before_marker_state,before_marker_value,consume_seq,save_nonce,"
+                + "consume_evidence_json,cas_delivery_reservations,delivery_attempt_state,size_type,mount_type,"
+                + "world,world_uuid,installation_generation,x,y,z,facing,state,confirmed_terminal_state,"
+                + "row_version,created_at_ms,updated_at_ms) VALUES('" + opId + "','" + tvId
+                + "','PLACE','GENERAL_ORDER','boot-test',1,'PLAYER','Owner','owner-1','owner-1','" + placementToken
+                + "','fp','dg','KNOWN_MATCH','m',77,'n1','{}',0,'NONE','SMALL_1X1','STAND',"
+                + "'world','00000000-0000-0000-0000-000000000001',1,0,64,0,'SOUTH','COMPLETED','COMPLETED',1,1000,1000)");
+    }
+
+    private void insertInstallation(TvDatabase db, String tvId, String opId, String placementToken)
+            throws Exception {
+        db.execute("INSERT INTO tv_installations(tv_id,source_place_op_id,placement_token,origin_channel,"
+                + "size_type,mount_type,owner_uuid,owner_name,world,world_uuid,installation_generation,state,"
+                + "row_version,x,y,z,facing,permission_mode,play_state,created_at_ms,updated_at_ms) VALUES"
+                + "('" + tvId + "','" + opId + "','" + placementToken + "','GENERAL_ORDER','SMALL_1X1','STAND',"
+                + "'owner-1','Owner','world','00000000-0000-0000-0000-000000000001',1,'ACTIVE',1,0,64,0,'SOUTH',"
+                + "'OWNER_ONLY','IDLE',1000,1000)");
+    }
+
+    private void insertOrder(TvDatabase db, String id, String state, String issuedToken, String originChannel)
+            throws Exception {
+        Map<String, Object> v = new LinkedHashMap<>();
+        v.put("stable_order_id", id);
+        v.put("process_boot_id", "boot-test");
+        v.put("buyer_uuid", "buyer-1");
+        v.put("recipient_uuid", "buyer-1");
+        v.put("quote_request_id", "q-" + id);
+        v.put("submit_request_id", "s-" + id);
+        v.put("provider_id", "fugu_tv");
+        v.put("trader_id", "blocks");
+        v.put("sku_id", "fugu_tv:tv_small_1x1");
+        v.put("quantity", 1);
+        v.put("currency_id", "fugu_coin");
+        v.put("currency_scale", 2);
+        v.put("unit_price_minor", 500000L);
+        v.put("delivery_currency_id", "fugu_coin");
+        v.put("delivery_amount_minor", 0L);
+        v.put("catalog_generation", "b234b-v1");
+        v.put("terms_fingerprint", "fp1");
+        v.put("quote_id", "quote-" + id);
+        v.put("quote_expires_at_ms", 9999999999L);
+        v.put("charge_idem_key", "charge-" + id);
+        v.put("delivery_idem_key", "delivery-" + id);
+        v.put("refund_idem_key", "refund-" + id);
+        v.put("reserved_deployment_id", "dep-1");
+        v.put("reserved_control_epoch", 1);
+        v.put("charge_submitted_deployment_id", null);
+        v.put("charge_submitted_control_epoch", null);
+        v.put("delivery_submitted_deployment_id", null);
+        v.put("delivery_submitted_control_epoch", null);
+        v.put("charge_reason", "tv_purchase");
+        v.put("refund_reason", "tv_refund");
+        v.put("delivery_payload_json", "{\"id\":\"fugu_tv:tv_small_1x1\",\"count\":1}");
+        v.put("issued_token", issuedToken);
+        v.put("delivery_type", "item");
+        v.put("origin_channel", originChannel);
+        v.put("row_version", 1L);
+        v.put("attempt_epoch", 0L);
+        v.put("cas_charge_reservations", 0);
+        v.put("cas_delivery_reservations", 0);
+        v.put("charge_attempt_state", "NONE");
+        v.put("delivery_attempt_state", "NONE");
+        v.put("refund_attempt_state", "NONE");
+        v.put("state", state);
+        v.put("confirmed_terminal_state", null);
+        v.put("conflict_detail_json", null);
+        v.put("delivery_mode", "mailbox");
+        v.put("ledger_op_id", null);
+        v.put("delivery_op_id", null);
+        v.put("entitlement_id", null);
+        v.put("refund_op_id", null);
+        v.put("reject_reason", null);
+        v.put("created_at_ms", 1000L);
+        v.put("updated_at_ms", 1000L);
+        if ("DELIVERED".equals(state)) {
+            v.put("charge_attempt_state", "SUBMITTED");
+            v.put("cas_charge_reservations", 1);
+            v.put("charge_submitted_deployment_id", "dep-1");
+            v.put("charge_submitted_control_epoch", 1);
+            v.put("ledger_op_id", "ledger-" + id);
+            v.put("delivery_attempt_state", "SUBMITTED");
+            v.put("cas_delivery_reservations", 1);
+            v.put("delivery_submitted_deployment_id", "dep-1");
+            v.put("delivery_submitted_control_epoch", 1);
+            v.put("delivery_op_id", "delivery-" + id);
+            v.put("entitlement_id", "ent-" + id);
+            v.put("confirmed_terminal_state", "DELIVERED");
+        }
+        String cols = String.join(",", TvDatabase.ORDER_COLUMNS);
+        String marks = TvDatabase.placeholders(TvDatabase.ORDER_COLUMNS.size());
+        Object[] params = TvDatabase.ORDER_COLUMNS.stream().map(v::get).toArray();
+        db.execute("INSERT INTO tv_orders(" + cols + ") VALUES(" + marks + ")", params);
+    }
+
+    @Test
+    void resolveOriginChannelEmptyDbGeneralOrderAndSignatureMismatch() throws Exception {
+        String token = "123e4567-e89b-12d3-a456-426614174000";
+        try (TvDatabase db = TvDatabase.openRw(temp.resolve("resolve-empty.db"), false)) {
+            TvFurnitureManager manager = newResolveManager(false);
+            assertEquals("GENERAL_ORDER", manager.resolveOriginChannel(db, token,
+                    "EQ:fugu-tv:tv_small_1x1", "fugu_tv:tv_small_1x1", (byte) 1, token));
+            assertNull(manager.resolveOriginChannel(db, token,
+                    "EQ:fugu-tv:tv_small_1x1", "fugu_tv:tv_small_1x1", (byte) 0, token));
+            assertNull(manager.resolveOriginChannel(db, token, null, null, null, null));
+        }
+    }
+
+    @Test
+    void resolveOriginChannelVerifyJarBlocksGeneralFallback() throws Exception {
+        String token = "123e4567-e89b-12d3-a456-426614174001";
+        try (TvDatabase db = TvDatabase.openRw(temp.resolve("resolve-verifyjar.db"), false)) {
+            TvFurnitureManager manager = newResolveManager(true);
+            assertNull(manager.resolveOriginChannel(db, token,
+                    "EQ:fugu-tv:tv_small_1x1", "fugu_tv:tv_small_1x1", (byte) 1, token));
+        }
+    }
+
+    @Test
+    void resolveOriginChannelNonDeliveredOrderBlocksFallback() throws Exception {
+        String token = "123e4567-e89b-12d3-a456-426614174002";
+        try (TvDatabase db = TvDatabase.openRw(temp.resolve("resolve-nondelivered.db"), false)) {
+            insertOrder(db, "order-nondelivered-1", "CHARGE_NOT_SUBMITTED", token, "GENERAL_ORDER");
+            TvFurnitureManager manager = newResolveManager(false);
+            assertNull(manager.resolveOriginChannel(db, token,
+                    "EQ:fugu-tv:tv_small_1x1", "fugu_tv:tv_small_1x1", (byte) 1, token));
+        }
+    }
+
+    @Test
+    void resolveOriginChannelDeliveredOrderStillResolves() throws Exception {
+        String token = "123e4567-e89b-12d3-a456-426614174003";
+        try (TvDatabase db = TvDatabase.openRw(temp.resolve("resolve-delivered.db"), false)) {
+            insertOrder(db, "order-delivered-1", "DELIVERED", token, "VERIFY_ORDER");
+            TvFurnitureManager manager = newResolveManager(false);
+            assertEquals("VERIFY_ORDER", manager.resolveOriginChannel(db, token, null, null, null, null));
+        }
+    }
+
+    @Test
+    void resolveOriginChannelUsedTokenRejected() throws Exception {
+        String token = "123e4567-e89b-12d3-a456-426614174004";
+        // Non-rolled-back PLACE row carrying the token: already consumed.
+        try (TvDatabase db = TvDatabase.openRw(temp.resolve("resolve-used-place.db"), false)) {
+            insertPlaceCompleted(db, "place-used-1", "tv-used-1", token);
+            TvFurnitureManager manager = newResolveManager(false);
+            assertNull(manager.resolveOriginChannel(db, token,
+                    "EQ:fugu-tv:tv_small_1x1", "fugu_tv:tv_small_1x1", (byte) 1, token));
+        }
+        // Live installation carrying the token (its PLACE row uses another token): already consumed.
+        try (TvDatabase db = TvDatabase.openRw(temp.resolve("resolve-used-install.db"), false)) {
+            insertPlaceCompleted(db, "place-used-2", "tv-used-2", "ptok-other-2");
+            insertInstallation(db, "tv-used-2", "place-used-2", token);
+            TvFurnitureManager manager = newResolveManager(false);
+            assertNull(manager.resolveOriginChannel(db, token,
+                    "EQ:fugu-tv:tv_small_1x1", "fugu_tv:tv_small_1x1", (byte) 1, token));
+        }
     }
 
     @Test

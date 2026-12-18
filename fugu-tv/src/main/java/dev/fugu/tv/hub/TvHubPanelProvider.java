@@ -17,9 +17,10 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
-import java.util.function.Predicate;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.ToIntFunction;
 
@@ -27,9 +28,15 @@ import java.util.function.ToIntFunction;
  * Companion {@code /menu} panel provider for Fugu TV (Wave 2B general sale).
  * Shows the player's TV count, blocks-trader unlock state and the 3 furniture
  * prices, and drives the two-step purchase (quote, then confirm) through
- * {@link TvTraderPurchaseBridge} with surface id {@code tv-menu}. Every
- * missing collaborator fails closed: no quote is offered and no purchase can
- * be submitted.
+ * {@link TvTraderPurchaseBridge} with surface id {@code tv-menu}.
+ *
+ * <p>Every collaborator fails closed: the sale is exposed only when the
+ * operational gate positively reports {@code true}, the verify-compiled
+ * supplier positively reports {@code false} (general JAR), the config enables
+ * {@code PURCHASE}, and the (asynchronous) blocks-unlock check returns
+ * {@code true}. Action ids use the hub wire token form
+ * {@code [a-z0-9_]{1,32}} ({@code quote_<token>} / {@code confirm_<token>} /
+ * {@code tv_cancel}).
  */
 public final class TvHubPanelProvider implements HubPanelProvider {
 
@@ -37,20 +44,39 @@ public final class TvHubPanelProvider implements HubPanelProvider {
 
     private static final String STABLE_KEY_PREFIX = TvEquipmentProvider.STABLE_KEY_PREFIX;
     private static final String SURFACE_ID = "tv-menu";
-    private static final String ACTION_QUOTE_PREFIX = "tv:quote:";
-    private static final String ACTION_CONFIRM_PREFIX = "tv:confirm:";
-    private static final String ACTION_CANCEL = "tv:cancel";
+    private static final String ACTION_QUOTE_PREFIX = "quote_";
+    private static final String ACTION_CONFIRM_PREFIX = "confirm_";
+    private static final String ACTION_CANCEL = "tv_cancel";
 
     private final Supplier<TvPluginConfig> configSupplier;
     private final BooleanSupplier verifyCompiledSupplier;
+    private final BooleanSupplier operationalGateSupplier;
     private final TvTraderPurchaseBridge purchaseBridge;
-    private final Predicate<UUID> blocksUnlocked;
+    private final Function<UUID, CompletableFuture<Boolean>> blocksUnlockedAsync;
     private final ToIntFunction<UUID> activeTvCount;
     private final ConcurrentHashMap<UUID, AtomicLong> quoteSequences = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, Pending> pendingByPlayer = new ConcurrentHashMap<>();
 
-    private record Pending(String quoteToken, String skuId, String stableKey,
-                           TvFurnitureSpec spec, String stableOrderId) {}
+    /** One live quote per player; identity equality is used for value-matched removes. */
+    private static final class Pending {
+        final String quoteToken;
+        final String skuId;
+        final String stableKey;
+        final TvFurnitureSpec spec;
+        final String stableOrderId;
+        final long seq;
+        final AtomicBoolean confirmInFlight = new AtomicBoolean(false);
+
+        Pending(String quoteToken, String skuId, String stableKey, TvFurnitureSpec spec,
+                String stableOrderId, long seq) {
+            this.quoteToken = quoteToken;
+            this.skuId = skuId;
+            this.stableKey = stableKey;
+            this.spec = spec;
+            this.stableOrderId = stableOrderId;
+            this.seq = seq;
+        }
+    }
 
     private record State(String entryId, UUID playerId, TvPluginConfig config, boolean purchaseEnabled,
                          boolean unlocked, int count) {}
@@ -58,13 +84,15 @@ public final class TvHubPanelProvider implements HubPanelProvider {
     public TvHubPanelProvider(
             Supplier<TvPluginConfig> configSupplier,
             BooleanSupplier verifyCompiledSupplier,
+            BooleanSupplier operationalGateSupplier,
             TvTraderPurchaseBridge purchaseBridge,
-            Predicate<UUID> blocksUnlocked,
+            Function<UUID, CompletableFuture<Boolean>> blocksUnlockedAsync,
             ToIntFunction<UUID> activeTvCount) {
         this.configSupplier = configSupplier;
         this.verifyCompiledSupplier = verifyCompiledSupplier;
+        this.operationalGateSupplier = operationalGateSupplier;
         this.purchaseBridge = purchaseBridge;
-        this.blocksUnlocked = blocksUnlocked;
+        this.blocksUnlockedAsync = blocksUnlockedAsync;
         this.activeTvCount = activeTvCount;
     }
 
@@ -73,46 +101,57 @@ public final class TvHubPanelProvider implements HubPanelProvider {
         return Set.of(ENTRY_ID);
     }
 
+    /** Drops the player's pending quote and quote sequence (called on quit/disconnect). */
+    public void clearPlayer(UUID playerId) {
+        if (playerId == null) {
+            return;
+        }
+        pendingByPlayer.remove(playerId);
+        quoteSequences.remove(playerId);
+    }
+
     @Override
     public CompletableFuture<HubPanelView> inspect(HubPanelRequest request) {
-        State state = stateOf(request);
-        String notice;
-        String noticeTone;
-        if (!state.purchaseEnabled()) {
-            notice = "一般販売は現在無効です";
-            noticeTone = HubPanelView.TONE_WARN;
-        } else if (!state.unlocked()) {
-            notice = "建築士トビを解放すると購入できます";
-            noticeTone = HubPanelView.TONE_WARN;
-        } else {
-            notice = "";
-            noticeTone = HubPanelView.TONE_INFO;
-        }
-        return CompletableFuture.completedFuture(baseView(state, true, notice, noticeTone, List.of(), false));
+        return stateOfAsync(request).thenApply(state -> {
+            String notice;
+            String noticeTone;
+            if (!state.purchaseEnabled()) {
+                notice = "一般販売は現在無効です";
+                noticeTone = HubPanelView.TONE_WARN;
+            } else if (!state.unlocked()) {
+                notice = "建築士トビを解放すると購入できます";
+                noticeTone = HubPanelView.TONE_WARN;
+            } else {
+                notice = "";
+                noticeTone = HubPanelView.TONE_INFO;
+            }
+            return baseView(state, true, notice, noticeTone, List.of(), false);
+        });
     }
 
     @Override
     public CompletableFuture<HubPanelView> act(HubPanelRequest request) {
         String actionId = request == null ? "" : request.actionId();
         if (actionId.startsWith(ACTION_QUOTE_PREFIX)) {
-            return quote(request, actionId.substring(ACTION_QUOTE_PREFIX.length()));
+            String token = actionId.substring(ACTION_QUOTE_PREFIX.length());
+            return stateOfAsync(request).thenCompose(state -> quote(state, token));
         }
         if (actionId.startsWith(ACTION_CONFIRM_PREFIX)) {
-            return confirm(request, actionId.substring(ACTION_CONFIRM_PREFIX.length()));
+            String token = actionId.substring(ACTION_CONFIRM_PREFIX.length());
+            return stateOfAsync(request).thenCompose(state -> confirm(state, token));
         }
         if (ACTION_CANCEL.equals(actionId)) {
-            State state = stateOf(request);
-            if (state.playerId() != null) {
-                pendingByPlayer.remove(state.playerId());
-            }
-            return CompletableFuture.completedFuture(baseView(state, true, "キャンセルしました",
-                    HubPanelView.TONE_INFO, List.of(), false));
+            return stateOfAsync(request).thenApply(state -> {
+                if (state.playerId() != null) {
+                    pendingByPlayer.remove(state.playerId());
+                }
+                return baseView(state, true, "キャンセルしました", HubPanelView.TONE_INFO, List.of(), false);
+            });
         }
         return inspect(request);
     }
 
-    private CompletableFuture<HubPanelView> quote(HubPanelRequest request, String token) {
-        State state = stateOf(request);
+    private CompletableFuture<HubPanelView> quote(State state, String token) {
         if (!state.purchaseEnabled() || !state.unlocked() || purchaseBridge == null
                 || state.playerId() == null) {
             return CompletableFuture.completedFuture(
@@ -124,11 +163,14 @@ public final class TvHubPanelProvider implements HubPanelProvider {
                     baseView(state, true, "購入できません", HubPanelView.TONE_WARN, List.of(), false));
         }
         TvFurnitureSpec spec = resolved.get();
-        long seq = quoteSequences.computeIfAbsent(state.playerId(), id -> new AtomicLong())
-                .incrementAndGet();
+        long seq = quoteSequences.computeIfAbsent(state.playerId(), id -> new AtomicLong()).incrementAndGet();
         String safeToken = stableKeyToken(spec);
         String quoteToken = "hub:" + safeToken + ":" + seq;
-        String stableOrderId = "hub-" + safeToken + "-" + seq;
+        // Fixed once per pending quote: retries/resends reuse the same stable order id,
+        // and the random UUID keeps it unique across restarts.
+        String stableOrderId = "hub-" + UUID.randomUUID();
+        Pending pending = new Pending(quoteToken, spec.skuId(), STABLE_KEY_PREFIX + safeToken, spec,
+                stableOrderId, seq);
         long priceMinor = spec.priceMinorForScale(TvFurnitureSpec.DEFAULT_CURRENCY_SCALE);
         CompletableFuture<PurchaseReply> future;
         try {
@@ -136,72 +178,85 @@ public final class TvHubPanelProvider implements HubPanelProvider {
                     TvFurnitureSpec.CURRENCY_ID, TvFurnitureSpec.DEFAULT_CURRENCY_SCALE, priceMinor,
                     SURFACE_ID);
         } catch (RuntimeException e) {
-            pendingByPlayer.remove(state.playerId());
+            pendingByPlayer.remove(state.playerId(), pending);
             return CompletableFuture.completedFuture(rejectedView(state, null));
         }
         if (future == null) {
-            pendingByPlayer.remove(state.playerId());
+            pendingByPlayer.remove(state.playerId(), pending);
             return CompletableFuture.completedFuture(rejectedView(state, null));
         }
         return future.thenApply(reply -> {
             if (reply == null || !reply.accepted()) {
-                pendingByPlayer.remove(state.playerId());
+                pendingByPlayer.remove(state.playerId(), pending);
                 return rejectedView(state, reply);
             }
-            pendingByPlayer.put(state.playerId(), new Pending(quoteToken, spec.skuId(),
-                    STABLE_KEY_PREFIX + safeToken, spec, stableOrderId));
-            return baseView(state, false, "見積を取得しました（60 秒以内に確定してください）",
-                    HubPanelView.TONE_OK,
-                    List.of(new HubPanelView.Action(ACTION_CONFIRM_PREFIX + safeToken, "購入を確定",
-                                    HubPanelView.STYLE_PRIMARY),
-                            new HubPanelView.Action(ACTION_CANCEL, "キャンセル",
-                                    HubPanelView.STYLE_SECONDARY)),
-                    false);
+            // Install only when no newer quote has already won the slot for this player.
+            Pending installed = pendingByPlayer.compute(state.playerId(), (id, existing) ->
+                    existing == null || existing.seq <= seq ? pending : existing);
+            if (installed != pending) {
+                return rejectedView(state, null);
+            }
+            return quotePromptView(state, safeToken,
+                    "見積を取得しました（60 秒以内に確定してください）", HubPanelView.TONE_OK);
         }).exceptionally(error -> {
-            pendingByPlayer.remove(state.playerId());
+            pendingByPlayer.remove(state.playerId(), pending);
             return rejectedView(state, null);
         });
     }
 
-    private CompletableFuture<HubPanelView> confirm(HubPanelRequest request, String token) {
-        State state = stateOf(request);
+    private CompletableFuture<HubPanelView> confirm(State state, String token) {
         Pending pending = state.playerId() == null ? null : pendingByPlayer.get(state.playerId());
         if (pending == null || purchaseBridge == null || token == null
-                || !stableKeyToken(pending.spec()).equals(token)) {
+                || !stableKeyToken(pending.spec).equals(token)) {
             return CompletableFuture.completedFuture(baseView(state, true,
                     "見積が見つかりません。もう一度見積を取得してください", HubPanelView.TONE_WARN,
                     List.of(), false));
         }
-        TvFurnitureSpec spec = pending.spec();
+        if (!pending.confirmInFlight.compareAndSet(false, true)) {
+            return CompletableFuture.completedFuture(quotePromptView(state, token,
+                    "処理中です。しばらくお待ちください", HubPanelView.TONE_INFO));
+        }
+        TvFurnitureSpec spec = pending.spec;
         long priceMinor = spec.priceMinorForScale(TvFurnitureSpec.DEFAULT_CURRENCY_SCALE);
         CompletableFuture<PurchaseReply> future;
         try {
-            future = purchaseBridge.submitOrder(state.playerId(), pending.quoteToken(),
-                    pending.stableOrderId(), spec.skuId(), 1, TvFurnitureSpec.CURRENCY_ID,
+            future = purchaseBridge.submitOrder(state.playerId(), pending.quoteToken,
+                    pending.stableOrderId, spec.skuId(), 1, TvFurnitureSpec.CURRENCY_ID,
                     TvFurnitureSpec.DEFAULT_CURRENCY_SCALE, priceMinor, SURFACE_ID);
         } catch (RuntimeException e) {
-            pendingByPlayer.remove(state.playerId(), pending);
+            pending.confirmInFlight.set(false);
             return CompletableFuture.completedFuture(rejectedView(state, null));
         }
         if (future == null) {
-            pendingByPlayer.remove(state.playerId(), pending);
+            pending.confirmInFlight.set(false);
             return CompletableFuture.completedFuture(rejectedView(state, null));
         }
         return future.thenApply(reply -> {
-            pendingByPlayer.remove(state.playerId(), pending);
-            if (reply == null || !reply.accepted()) {
-                return rejectedView(state, reply);
+            if (reply != null && reply.accepted()) {
+                pendingByPlayer.remove(state.playerId(), pending);
+                return baseView(state, true, "購入が完了しました。郵便受けから受け取ってください",
+                        HubPanelView.TONE_OK, List.of(), true);
             }
-            return baseView(state, true, "購入が完了しました。郵便受けから受け取ってください",
-                    HubPanelView.TONE_OK, List.of(), true);
+            // Keep the pending quote so the player can retry with the same stable order id.
+            pending.confirmInFlight.set(false);
+            return rejectedView(state, reply);
         }).exceptionally(error -> {
-            pendingByPlayer.remove(state.playerId(), pending);
+            pending.confirmInFlight.set(false);
             return rejectedView(state, null);
         });
     }
 
     private HubPanelView rejectedView(State state, PurchaseReply reply) {
         return baseView(state, true, japaneseReason(reply), HubPanelView.TONE_WARN, List.of(), false);
+    }
+
+    private HubPanelView quotePromptView(State state, String token, String notice, String noticeTone) {
+        return baseView(state, false, notice, noticeTone,
+                List.of(new HubPanelView.Action(ACTION_CONFIRM_PREFIX + token, "購入を確定",
+                                HubPanelView.STYLE_PRIMARY),
+                        new HubPanelView.Action(ACTION_CANCEL, "キャンセル",
+                                HubPanelView.STYLE_SECONDARY)),
+                false);
     }
 
     private static String japaneseReason(PurchaseReply reply) {
@@ -261,38 +316,77 @@ public final class TvHubPanelProvider implements HubPanelProvider {
                 ? stableKey.substring(separator + 1) : stableKey;
     }
 
-    private State stateOf(HubPanelRequest request) {
+    /**
+     * Builds the panel state without blocking the caller thread on the unlock
+     * check: config/gate/verify/count are read synchronously (all fail-closed on
+     * any anomaly), while the unlock result arrives asynchronously and is
+     * normalized to {@code false} on null/exceptional completion.
+     */
+    private CompletableFuture<State> stateOfAsync(HubPanelRequest request) {
         String entryId = request == null || request.entryId() == null || request.entryId().isBlank()
                 ? ENTRY_ID : request.entryId();
         UUID playerId = request == null ? null : request.playerId();
-        TvPluginConfig config = null;
-        try {
-            config = configSupplier == null ? null : configSupplier.get();
-        } catch (RuntimeException e) {
-            config = null;
+        TvPluginConfig config = safeConfig();
+        boolean purchaseEnabled = operationalGateConfirmed() && verifyCompiledConfirmedFalse()
+                && config != null
+                && config.effectiveEnabled(TvPluginConfig.Feature.PURCHASE, false);
+        int count = safeCount(playerId);
+        return unlockedFutureOf(playerId).handle((unlocked, error) -> new State(
+                entryId, playerId, config, purchaseEnabled,
+                error == null && Boolean.TRUE.equals(unlocked), count));
+    }
+
+    private CompletableFuture<Boolean> unlockedFutureOf(UUID playerId) {
+        if (playerId == null || blocksUnlockedAsync == null) {
+            return CompletableFuture.completedFuture(false);
         }
-        boolean verifyCompiled = false;
+        CompletableFuture<Boolean> future;
         try {
-            verifyCompiled = verifyCompiledSupplier != null && verifyCompiledSupplier.getAsBoolean();
+            future = blocksUnlockedAsync.apply(playerId);
         } catch (RuntimeException e) {
-            verifyCompiled = false;
+            return CompletableFuture.completedFuture(false);
         }
-        boolean purchaseEnabled = config != null
-                && config.effectiveEnabled(TvPluginConfig.Feature.PURCHASE, verifyCompiled);
-        boolean unlocked = false;
+        return future == null ? CompletableFuture.completedFuture(false) : future;
+    }
+
+    private TvPluginConfig safeConfig() {
         try {
-            unlocked = playerId != null && blocksUnlocked != null && blocksUnlocked.test(playerId);
+            return configSupplier == null ? null : configSupplier.get();
         } catch (RuntimeException e) {
-            unlocked = false;
+            return null;
         }
-        int count = 0;
+    }
+
+    private boolean operationalGateConfirmed() {
+        if (operationalGateSupplier == null) {
+            return false;
+        }
         try {
-            count = playerId != null && activeTvCount != null
+            return operationalGateSupplier.getAsBoolean();
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** True only when the supplier exists, does not throw, and reports {@code false} (general JAR). */
+    private boolean verifyCompiledConfirmedFalse() {
+        if (verifyCompiledSupplier == null) {
+            return false;
+        }
+        try {
+            return !verifyCompiledSupplier.getAsBoolean();
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    private int safeCount(UUID playerId) {
+        try {
+            return playerId != null && activeTvCount != null
                     ? Math.max(0, activeTvCount.applyAsInt(playerId)) : 0;
         } catch (RuntimeException e) {
-            count = 0;
+            return 0;
         }
-        return new State(entryId, playerId, config, purchaseEnabled, unlocked, count);
     }
 
     private HubPanelView baseView(State state, boolean rowsClickable, String notice, String noticeTone,

@@ -1,5 +1,6 @@
 package dev.fugu.tv.hub;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -17,11 +18,16 @@ import dev.fugu.tv.config.TvPluginConfig;
 import dev.fugu.tv.core.furniture.TvFurnitureSpec;
 import dev.fugu.tv.purchase.TvEquipmentProvider;
 import dev.fugu.tv.purchase.TvTraderPurchaseBridge;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 class TvHubPanelProviderTest {
@@ -29,6 +35,7 @@ class TvHubPanelProviderTest {
     private static final UUID PLAYER = UUID.randomUUID();
     private static final ControlContext CTX = new ControlContext(new DeploymentId("test-deploy"), 1L);
     private static final long CONNECTION_EPOCH = 42L;
+    private static final Pattern ACTION_ID_TOKEN = Pattern.compile("^[a-z0-9_]{1,32}$");
 
     private static TvPluginConfig config(boolean purchaseEnabled) {
         return TvPluginConfig.builder()
@@ -40,9 +47,12 @@ class TvHubPanelProviderTest {
     private static final class FakeEquipmentService implements TraderEquipmentService {
         EquipmentQuoteRequest lastQuoteRequest;
         EquipmentPurchaseRequest lastPurchaseRequest;
+        final List<EquipmentPurchaseRequest> purchaseRequests = new ArrayList<>();
         EquipmentQuoteResult quoteResult;
         EquipmentPurchaseResult purchaseResult = EquipmentPurchaseResult.ok(
                 "order-1", "core-op-1", "ent-1", "COMPLETED");
+        /** When set, returned as-is (used to hold a purchase in flight). */
+        CompletableFuture<EquipmentPurchaseResult> purchaseFuture;
 
         @Override
         public CompletableFuture<EquipmentQuoteResult> createEquipmentQuoteAsync(EquipmentQuoteRequest req) {
@@ -61,7 +71,8 @@ class TvHubPanelProviderTest {
         public CompletableFuture<EquipmentPurchaseResult> commitEquipmentPurchaseAsync(
                 EquipmentPurchaseRequest req) {
             lastPurchaseRequest = req;
-            return CompletableFuture.completedFuture(purchaseResult);
+            purchaseRequests.add(req);
+            return purchaseFuture != null ? purchaseFuture : CompletableFuture.completedFuture(purchaseResult);
         }
     }
 
@@ -77,15 +88,29 @@ class TvHubPanelProviderTest {
         return new TvTraderPurchaseBridge(
                 () -> cfg,
                 () -> false,
+                () -> true,
                 () -> Optional.of(CTX),
                 () -> equipment,
                 FakeAuthorizationService::new,
                 () -> System.currentTimeMillis());
     }
 
-    private static TvHubPanelProvider provider(TvTraderPurchaseBridge bridge, boolean unlocked, int count) {
+    private static TvHubPanelProvider provider(TvTraderPurchaseBridge bridge,
+            BooleanSupplier operationalGate, BooleanSupplier verifyCompiled,
+            Function<UUID, CompletableFuture<Boolean>> blocksUnlockedAsync, int count) {
         TvPluginConfig cfg = config(true);
-        return new TvHubPanelProvider(() -> cfg, () -> false, bridge, id -> unlocked, id -> count);
+        return new TvHubPanelProvider(() -> cfg, verifyCompiled, operationalGate, bridge,
+                blocksUnlockedAsync, id -> count);
+    }
+
+    private static TvHubPanelProvider provider(TvTraderPurchaseBridge bridge, boolean unlocked, int count) {
+        return provider(bridge, () -> true, () -> false,
+                id -> CompletableFuture.completedFuture(unlocked), count);
+    }
+
+    private static TvHubPanelProvider providerWithConfig(TvPluginConfig cfg, TvTraderPurchaseBridge bridge) {
+        return new TvHubPanelProvider(() -> cfg, () -> false, () -> true, bridge,
+                id -> CompletableFuture.completedFuture(true), id -> 1);
     }
 
     private static HubPanelView inspect(TvHubPanelProvider provider) {
@@ -106,6 +131,21 @@ class TvHubPanelProviderTest {
         }
     }
 
+    /** Every non-empty action id must match the hub wire token form {@code [a-z0-9_]{1,32}}. */
+    private static void assertValidActionIds(HubPanelView view) {
+        for (HubPanelView.Section section : view.sections()) {
+            for (HubPanelView.Row row : section.rows()) {
+                if (!row.actionId().isEmpty()) {
+                    assertTrue(ACTION_ID_TOKEN.matcher(row.actionId()).matches(),
+                            "row actionId=" + row.actionId());
+                }
+            }
+        }
+        for (HubPanelView.Action action : view.actions()) {
+            assertTrue(ACTION_ID_TOKEN.matcher(action.id()).matches(), "action id=" + action.id());
+        }
+    }
+
     @Test
     void inspectOpenShowsMetricsPricesAndQuoteActions() {
         var provider = provider(null, true, 2);
@@ -113,6 +153,7 @@ class TvHubPanelProviderTest {
 
         HubPanelView view = inspect(provider);
         assertWithinLimits(view);
+        assertValidActionIds(view);
         assertEquals("fugu_tv", view.entryId());
         assertEquals("Fugu TV", view.title());
         assertEquals("3 サイズのテレビ家具", view.subtitle());
@@ -140,21 +181,22 @@ class TvHubPanelProviderTest {
         assertEquals("5,000 C", rows.get(0).value());
         assertEquals("1×1 卓上", rows.get(0).subtext());
         assertEquals(HubPanelView.TONE_INFO, rows.get(0).tone());
-        assertEquals("tv:quote:tv_small_1x1", rows.get(0).actionId());
+        assertEquals("quote_tv_small_1x1", rows.get(0).actionId());
         assertEquals("Fugu TV 3x2", rows.get(1).label());
         assertEquals("15,000 C", rows.get(1).value());
         assertEquals("3×2 スタンド・壁掛け", rows.get(1).subtext());
-        assertEquals("tv:quote:tv_wide_3x2", rows.get(1).actionId());
+        assertEquals("quote_tv_wide_3x2", rows.get(1).actionId());
         assertEquals("Fugu TV 4x3", rows.get(2).label());
         assertEquals("30,000 C", rows.get(2).value());
         assertEquals("4×3 壁掛け", rows.get(2).subtext());
-        assertEquals("tv:quote:tv_theater_4x3", rows.get(2).actionId());
+        assertEquals("quote_tv_theater_4x3", rows.get(2).actionId());
     }
 
     @Test
     void inspectLockedDisablesRowActionsAndExplains() {
         HubPanelView view = inspect(provider(null, false, 0));
         assertWithinLimits(view);
+        assertValidActionIds(view);
         assertEquals("CLOSED", view.statusBadge());
         assertEquals(HubPanelView.TONE_WARN, view.statusTone());
         assertEquals("建築士トビを解放すると購入できます", view.notice());
@@ -167,9 +209,7 @@ class TvHubPanelProviderTest {
 
     @Test
     void inspectDisabledSaleDisablesRowActionsAndExplains() {
-        TvPluginConfig cfg = config(false);
-        var provider = new TvHubPanelProvider(() -> cfg, () -> false, null, id -> true, id -> 1);
-        HubPanelView view = inspect(provider);
+        HubPanelView view = inspect(providerWithConfig(config(false), null));
         assertWithinLimits(view);
         assertEquals("CLOSED", view.statusBadge());
         assertEquals("一般販売は現在無効です", view.notice());
@@ -181,8 +221,60 @@ class TvHubPanelProviderTest {
     }
 
     @Test
+    void operationalGateOffNullOrThrowingFailsClosed() {
+        BooleanSupplier[] gates = {
+            () -> false,
+            null,
+            () -> { throw new IllegalStateException("boom"); }
+        };
+        for (BooleanSupplier gate : gates) {
+            HubPanelView view = inspect(provider(null, gate, () -> false,
+                    id -> CompletableFuture.completedFuture(true), 0));
+            assertEquals("CLOSED", view.statusBadge());
+            assertEquals("一般販売は現在無効です", view.notice());
+            assertEquals("無効", view.metrics().get(2).value());
+            for (HubPanelView.Row row : view.sections().get(0).rows()) {
+                assertEquals("", row.actionId(), row.label());
+            }
+        }
+    }
+
+    @Test
+    void verifySupplierNullThrowingOrTrueFailsClosed() {
+        BooleanSupplier[] verifies = {
+            null,
+            () -> true,
+            () -> { throw new IllegalStateException("boom"); }
+        };
+        for (BooleanSupplier verify : verifies) {
+            HubPanelView view = inspect(provider(null, () -> true, verify,
+                    id -> CompletableFuture.completedFuture(true), 0));
+            assertEquals("CLOSED", view.statusBadge());
+            assertEquals("一般販売は現在無効です", view.notice());
+            assertEquals("無効", view.metrics().get(2).value());
+        }
+    }
+
+    @Test
+    void unlockedAsyncAnomaliesAreTreatedAsLocked() {
+        List<Function<UUID, CompletableFuture<Boolean>>> suppliers = List.of(
+                id -> null,
+                id -> { throw new IllegalStateException("boom"); },
+                id -> CompletableFuture.completedFuture(null),
+                id -> CompletableFuture.failedFuture(new IllegalStateException("boom")));
+        for (Function<UUID, CompletableFuture<Boolean>> supplier : suppliers) {
+            HubPanelView view = inspect(provider(null, () -> true, () -> false, supplier, 0));
+            assertEquals("CLOSED", view.statusBadge());
+            assertEquals("未解放", view.metrics().get(1).value());
+            assertEquals("建築士トビを解放すると購入できます", view.notice());
+        }
+        HubPanelView nullSupplier = inspect(provider(null, () -> true, () -> false, null, 0));
+        assertEquals("未解放", nullSupplier.metrics().get(1).value());
+    }
+
+    @Test
     void nullCollaboratorsFailClosed() {
-        var provider = new TvHubPanelProvider(null, null, null, null, null);
+        var provider = new TvHubPanelProvider(null, null, null, null, null, null);
         HubPanelView view = inspect(provider);
         assertWithinLimits(view);
         assertEquals("CLOSED", view.statusBadge());
@@ -191,7 +283,7 @@ class TvHubPanelProviderTest {
         assertEquals("無効", view.metrics().get(2).value());
         assertEquals("一般販売は現在無効です", view.notice());
 
-        HubPanelView acted = act(provider, "tv:quote:tv_small_1x1");
+        HubPanelView acted = act(provider, "quote_tv_small_1x1");
         assertEquals("購入できません", acted.notice());
         assertEquals(HubPanelView.TONE_WARN, acted.noticeTone());
     }
@@ -201,16 +293,17 @@ class TvHubPanelProviderTest {
         var equipment = new FakeEquipmentService();
         var provider = provider(bridge(equipment), true, 0);
 
-        HubPanelView quoted = act(provider, "tv:quote:tv_small_1x1");
+        HubPanelView quoted = act(provider, "quote_tv_small_1x1");
         assertWithinLimits(quoted);
+        assertValidActionIds(quoted);
         assertEquals("見積を取得しました（60 秒以内に確定してください）", quoted.notice());
         assertEquals(HubPanelView.TONE_OK, quoted.noticeTone());
         assertFalse(quoted.refreshDashboard());
         assertEquals(2, quoted.actions().size());
-        assertEquals("tv:confirm:tv_small_1x1", quoted.actions().get(0).id());
+        assertEquals("confirm_tv_small_1x1", quoted.actions().get(0).id());
         assertEquals("購入を確定", quoted.actions().get(0).label());
         assertEquals(HubPanelView.STYLE_PRIMARY, quoted.actions().get(0).style());
-        assertEquals("tv:cancel", quoted.actions().get(1).id());
+        assertEquals("tv_cancel", quoted.actions().get(1).id());
         assertEquals("キャンセル", quoted.actions().get(1).label());
         assertEquals(HubPanelView.STYLE_SECONDARY, quoted.actions().get(1).style());
         for (HubPanelView.Row row : quoted.sections().get(0).rows()) {
@@ -225,8 +318,9 @@ class TvHubPanelProviderTest {
         assertEquals("tv-menu", equipment.lastQuoteRequest.surfaceId());
         assertEquals(CONNECTION_EPOCH, equipment.lastQuoteRequest.connectionEpoch());
 
-        HubPanelView confirmed = act(provider, "tv:confirm:tv_small_1x1");
+        HubPanelView confirmed = act(provider, "confirm_tv_small_1x1");
         assertWithinLimits(confirmed);
+        assertValidActionIds(confirmed);
         assertEquals("購入が完了しました。郵便受けから受け取ってください", confirmed.notice());
         assertEquals(HubPanelView.TONE_OK, confirmed.noticeTone());
         assertTrue(confirmed.refreshDashboard());
@@ -235,7 +329,10 @@ class TvHubPanelProviderTest {
         assertNotNull(equipment.lastPurchaseRequest);
         assertEquals(PLAYER, equipment.lastPurchaseRequest.playerId());
         assertEquals("quote-real-1", equipment.lastPurchaseRequest.quoteId());
-        assertEquals("tv:hub-tv_small_1x1-1", equipment.lastPurchaseRequest.orderOpId());
+        // stableOrderId is a fresh random UUID per pending quote (with "tv:" bridge prefix).
+        String orderOpId = equipment.lastPurchaseRequest.orderOpId();
+        assertTrue(orderOpId.startsWith("tv:hub-"), orderOpId);
+        assertDoesNotThrow(() -> UUID.fromString(orderOpId.substring("tv:hub-".length())));
         assertEquals("", equipment.lastPurchaseRequest.optionArg());
         assertEquals("tv-menu", equipment.lastPurchaseRequest.surfaceId());
         assertEquals(500_000L, equipment.lastPurchaseRequest.expectedPriceMinor());
@@ -243,16 +340,28 @@ class TvHubPanelProviderTest {
     }
 
     @Test
+    void stableOrderIdIsUniquePerQuote() {
+        var equipment = new FakeEquipmentService();
+        var provider = provider(bridge(equipment), true, 0);
+        act(provider, "quote_tv_small_1x1");
+        act(provider, "confirm_tv_small_1x1");
+        String first = equipment.lastPurchaseRequest.orderOpId();
+        act(provider, "quote_tv_small_1x1");
+        act(provider, "confirm_tv_small_1x1");
+        String second = equipment.lastPurchaseRequest.orderOpId();
+        assertFalse(first.equals(second), first + " vs " + second);
+    }
+
+    @Test
     void quoteWhileLockedOrDisabledNeverReachesBridge() {
         var equipment = new FakeEquipmentService();
         var locked = provider(bridge(equipment), false, 0);
-        HubPanelView lockedView = act(locked, "tv:quote:tv_small_1x1");
+        HubPanelView lockedView = act(locked, "quote_tv_small_1x1");
         assertEquals("購入できません", lockedView.notice());
         assertNull(equipment.lastQuoteRequest);
 
-        TvPluginConfig cfg = config(false);
-        var disabled = new TvHubPanelProvider(() -> cfg, () -> false, bridge(equipment), id -> true, id -> 0);
-        HubPanelView disabledView = act(disabled, "tv:quote:tv_small_1x1");
+        var disabled = providerWithConfig(config(false), bridge(equipment));
+        HubPanelView disabledView = act(disabled, "quote_tv_small_1x1");
         assertEquals("購入できません", disabledView.notice());
         assertNull(equipment.lastQuoteRequest);
     }
@@ -261,7 +370,7 @@ class TvHubPanelProviderTest {
     void unknownQuoteTokenIsRejectedWithoutBridgeCall() {
         var equipment = new FakeEquipmentService();
         var provider = provider(bridge(equipment), true, 0);
-        HubPanelView view = act(provider, "tv:quote:bogus_token");
+        HubPanelView view = act(provider, "quote_bogus_token");
         assertEquals("購入できません", view.notice());
         assertNull(equipment.lastQuoteRequest);
     }
@@ -272,7 +381,7 @@ class TvHubPanelProviderTest {
         equipment.quoteResult = TraderEquipmentService.EquipmentQuoteResult.rejected(
                 EquipmentRejectReason.TRADER_LOCKED, 500_000L, 7L, 1L, 1L);
         var provider = provider(bridge(equipment), true, 0);
-        HubPanelView view = act(provider, "tv:quote:tv_small_1x1");
+        HubPanelView view = act(provider, "quote_tv_small_1x1");
         assertWithinLimits(view);
         assertEquals("建築士トビが未解放です", view.notice());
         assertEquals(HubPanelView.TONE_WARN, view.noticeTone());
@@ -280,37 +389,65 @@ class TvHubPanelProviderTest {
     }
 
     @Test
-    void confirmRejectionIsTranslatedAndClearsPending() {
+    void confirmRejectionKeepsPendingForRetryWithSameOrderId() {
         var equipment = new FakeEquipmentService();
         equipment.purchaseResult = TraderEquipmentService.EquipmentPurchaseResult.rejected(
                 EquipmentRejectReason.INSUFFICIENT_FUNDS, "REJECTED");
         var provider = provider(bridge(equipment), true, 0);
         assertEquals("見積を取得しました（60 秒以内に確定してください）",
-                act(provider, "tv:quote:tv_wide_3x2").notice());
+                act(provider, "quote_tv_wide_3x2").notice());
 
-        HubPanelView rejected = act(provider, "tv:confirm:tv_wide_3x2");
+        HubPanelView rejected = act(provider, "confirm_tv_wide_3x2");
         assertEquals("残高が不足しています", rejected.notice());
         assertEquals(HubPanelView.TONE_WARN, rejected.noticeTone());
         assertFalse(rejected.refreshDashboard());
         assertEquals(1_500_000L, equipment.lastPurchaseRequest.expectedPriceMinor());
 
-        HubPanelView again = act(provider, "tv:confirm:tv_wide_3x2");
-        assertEquals("見積が見つかりません。もう一度見積を取得してください", again.notice());
+        // Retry is possible and resends the same stable order id.
+        equipment.purchaseResult = TraderEquipmentService.EquipmentPurchaseResult.ok(
+                "order-1", "core-op-1", "ent-1", "COMPLETED");
+        HubPanelView retried = act(provider, "confirm_tv_wide_3x2");
+        assertEquals("購入が完了しました。郵便受けから受け取ってください", retried.notice());
+        assertEquals(2, equipment.purchaseRequests.size());
+        assertEquals(equipment.purchaseRequests.get(0).orderOpId(),
+                equipment.purchaseRequests.get(1).orderOpId());
+    }
+
+    @Test
+    void doubleConfirmWhileInFlightDoesNotResubmit() {
+        var equipment = new FakeEquipmentService();
+        var provider = provider(bridge(equipment), true, 0);
+        act(provider, "quote_tv_small_1x1");
+
+        equipment.purchaseFuture = new CompletableFuture<>();
+        var first = provider.act(HubPanelRequest.action(PLAYER, "Tester", "fugu_tv", "confirm_tv_small_1x1"));
+
+        HubPanelView second = act(provider, "confirm_tv_small_1x1");
+        assertWithinLimits(second);
+        assertValidActionIds(second);
+        assertEquals("処理中です。しばらくお待ちください", second.notice());
+        assertEquals(1, equipment.purchaseRequests.size());
+
+        equipment.purchaseFuture.complete(TraderEquipmentService.EquipmentPurchaseResult.ok(
+                "order-1", "core-op-1", "ent-1", "COMPLETED"));
+        HubPanelView firstView = first.join();
+        assertEquals("購入が完了しました。郵便受けから受け取ってください", firstView.notice());
+        assertEquals(1, equipment.purchaseRequests.size());
     }
 
     @Test
     void cancelClearsPendingQuote() {
         var equipment = new FakeEquipmentService();
         var provider = provider(bridge(equipment), true, 0);
-        act(provider, "tv:quote:tv_theater_4x3");
+        act(provider, "quote_tv_theater_4x3");
 
-        HubPanelView cancelled = act(provider, "tv:cancel");
+        HubPanelView cancelled = act(provider, "tv_cancel");
         assertWithinLimits(cancelled);
         assertEquals("キャンセルしました", cancelled.notice());
         assertEquals(HubPanelView.TONE_INFO, cancelled.noticeTone());
         assertTrue(cancelled.actions().isEmpty());
 
-        HubPanelView confirmAfterCancel = act(provider, "tv:confirm:tv_theater_4x3");
+        HubPanelView confirmAfterCancel = act(provider, "confirm_tv_theater_4x3");
         assertEquals("見積が見つかりません。もう一度見積を取得してください", confirmAfterCancel.notice());
         assertNull(equipment.lastPurchaseRequest);
     }
@@ -319,21 +456,36 @@ class TvHubPanelProviderTest {
     void confirmWithoutPendingQuoteIsRejected() {
         var equipment = new FakeEquipmentService();
         var provider = provider(bridge(equipment), true, 0);
-        HubPanelView view = act(provider, "tv:confirm:tv_small_1x1");
+        HubPanelView view = act(provider, "confirm_tv_small_1x1");
         assertEquals("見積が見つかりません。もう一度見積を取得してください", view.notice());
         assertEquals(HubPanelView.TONE_WARN, view.noticeTone());
         assertNull(equipment.lastPurchaseRequest);
     }
 
     @Test
+    void clearPlayerDropsPendingAndIsNullSafe() {
+        var equipment = new FakeEquipmentService();
+        var provider = provider(bridge(equipment), true, 0);
+        act(provider, "quote_tv_small_1x1");
+
+        assertDoesNotThrow(() -> provider.clearPlayer(null));
+        provider.clearPlayer(PLAYER);
+
+        HubPanelView view = act(provider, "confirm_tv_small_1x1");
+        assertEquals("見積が見つかりません。もう一度見積を取得してください", view.notice());
+        assertNull(equipment.lastPurchaseRequest);
+    }
+
+    @Test
     void unknownActionFallsBackToInspectView() {
         var provider = provider(null, true, 1);
-        HubPanelView view = act(provider, "something:else");
+        HubPanelView view = act(provider, "unknown_action");
         assertWithinLimits(view);
+        assertValidActionIds(view);
         assertEquals("OPEN", view.statusBadge());
         assertEquals("", view.notice());
         assertEquals("1/3", view.metrics().get(0).value());
-        assertEquals("tv:quote:tv_small_1x1", view.sections().get(0).rows().get(0).actionId());
+        assertEquals("quote_tv_small_1x1", view.sections().get(0).rows().get(0).actionId());
     }
 
     @Test

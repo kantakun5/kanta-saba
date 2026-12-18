@@ -7,7 +7,6 @@ import dev.fugu.contracts.control.ControlContext;
 import dev.fugu.tv.config.TvPluginConfig;
 import dev.fugu.tv.core.furniture.TvFurnitureSpec;
 import dev.fugu.tv.core.protocol.TvRejectionCode;
-import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -43,6 +42,7 @@ public final class TvTraderPurchaseBridge {
 
     private final Supplier<TvPluginConfig> configSupplier;
     private final BooleanSupplier verifyCompiledSupplier;
+    private final BooleanSupplier operationalGateSupplier;
     private final Supplier<Optional<ControlContext>> controlContextSupplier;
     private final Supplier<TraderEquipmentService> equipmentServiceSupplier;
     private final Supplier<OperationAuthorizationService> authorizationServiceSupplier;
@@ -53,6 +53,8 @@ public final class TvTraderPurchaseBridge {
     /** Per-player memory: the view-epoch counter survives {@link #clearPlayer} by design. */
     private static final class PlayerState {
         final AtomicLong viewEpochCounter = new AtomicLong(0L);
+        /** Bumped by clearPlayer so in-flight quote/submit completions cannot resurrect cleared state. */
+        final AtomicLong clearGeneration = new AtomicLong(0L);
         final ConcurrentHashMap<String, PurchaseReply> orderStatuses = new ConcurrentHashMap<>();
         final Object lock = new Object();
         volatile HeldQuote held;
@@ -88,12 +90,14 @@ public final class TvTraderPurchaseBridge {
     public TvTraderPurchaseBridge(
             Supplier<TvPluginConfig> configSupplier,
             BooleanSupplier verifyCompiledSupplier,
+            BooleanSupplier operationalGateSupplier,
             Supplier<Optional<ControlContext>> controlContextSupplier,
             Supplier<TraderEquipmentService> equipmentServiceSupplier,
             Supplier<OperationAuthorizationService> authorizationServiceSupplier,
             LongSupplier clockMs) {
         this.configSupplier = configSupplier;
         this.verifyCompiledSupplier = verifyCompiledSupplier;
+        this.operationalGateSupplier = operationalGateSupplier;
         this.controlContextSupplier = controlContextSupplier;
         this.equipmentServiceSupplier = equipmentServiceSupplier;
         this.authorizationServiceSupplier = authorizationServiceSupplier;
@@ -112,6 +116,10 @@ public final class TvTraderPurchaseBridge {
             return CompletableFuture.completedFuture(
                     rejected(TvRejectionCode.PERMISSION_DENIED, "tv:control_context_unavailable"));
         }
+        if (quoteRequestId == null || quoteRequestId.isBlank()) {
+            return CompletableFuture.completedFuture(
+                    rejected(TvRejectionCode.INVALID_FRAME, "tv:invalid_request"));
+        }
         Optional<TvFurnitureSpec> specOpt = TvFurnitureSpec.fromSkuId(skuId);
         if (specOpt.isEmpty()) {
             return CompletableFuture.completedFuture(
@@ -122,7 +130,8 @@ public final class TvTraderPurchaseBridge {
             return CompletableFuture.completedFuture(
                     rejected(TvRejectionCode.INVALID_FRAME, "tv:quantity_must_be_1"));
         }
-        if (!TvFurnitureSpec.verifyCurrencyAndPrice(spec, currencyId, currencyScale, quantity, unitPriceMinor)) {
+        if (!isCanonicalClientCurrency(currencyId, currencyScale)
+                || !TvFurnitureSpec.verifyCurrencyAndPrice(spec, currencyId, currencyScale, quantity, unitPriceMinor)) {
             return CompletableFuture.completedFuture(rejectedForReason(EquipmentRejectReason.PRICE_OR_GENERATION_MISMATCH));
         }
         Optional<ControlContext> controlContext = controlContextOrEmpty();
@@ -140,7 +149,9 @@ public final class TvTraderPurchaseBridge {
             return CompletableFuture.completedFuture(
                     rejected(TvRejectionCode.PERMISSION_DENIED, "tv:trader_service_unavailable"));
         }
-        long viewEpoch = stateFor(playerId).viewEpochCounter.incrementAndGet();
+        PlayerState stateAtStart = stateFor(playerId);
+        long clearGeneration = stateAtStart.clearGeneration.get();
+        long viewEpoch = stateAtStart.viewEpochCounter.incrementAndGet();
         String stableKey = stableKeyFor(spec);
         long ttlMs = Math.min(Math.max(config.quoteTtlMs(), 1L), MAX_QUOTE_TTL_MS);
         CompletableFuture<TraderEquipmentService.EquipmentQuoteResult> future;
@@ -164,13 +175,22 @@ public final class TvTraderPurchaseBridge {
                     if (quoteId == null || quoteId.isBlank()) {
                         return internalError();
                     }
-                    long priceMinor = result.priceMinor() > 0L ? result.priceMinor() : unitPriceMinor;
+                    long canonicalPrice = spec.priceMinorForScale(TvFurnitureSpec.DEFAULT_CURRENCY_SCALE);
+                    if (result.priceMinor() <= 0L || result.priceMinor() != canonicalPrice) {
+                        return rejectedForReason(EquipmentRejectReason.PRICE_OR_GENERATION_MISMATCH);
+                    }
                     HeldQuote held = new HeldQuote(quoteRequestId, quoteId, spec.skuId(), stableKey,
-                            priceMinor, result.catalogGeneration(), viewEpoch,
+                            canonicalPrice, result.catalogGeneration(), viewEpoch,
                             connectionEpoch.getAsLong(), nowMs() + ttlMs);
                     PlayerState state = stateFor(playerId);
                     synchronized (state.lock) {
-                        state.held = held;
+                        if (state.clearGeneration.get() != clearGeneration) {
+                            return rejected(TvRejectionCode.RESYNC_RESUBSCRIBE_REQUIRED, "tv:quote_required");
+                        }
+                        // A late completion must never overwrite a newer held quote.
+                        if (state.held == null || held.viewEpoch > state.held.viewEpoch) {
+                            state.held = held;
+                        }
                     }
                     return new PurchaseReply(true, null, detail("equipment:QUOTE_ISSUED"), "QUOTE_ISSUED");
                 }
@@ -199,6 +219,7 @@ public final class TvTraderPurchaseBridge {
         }
         PlayerState state = players.get(playerId);
         HeldQuote held = state == null ? null : state.held;
+        long clearGeneration = state == null ? 0L : state.clearGeneration.get();
         if (held == null || !Objects.equals(held.quoteRequestId, quoteToken)) {
             return CompletableFuture.completedFuture(
                     rejected(TvRejectionCode.RESYNC_RESUBSCRIBE_REQUIRED, "tv:quote_required"));
@@ -221,7 +242,8 @@ public final class TvTraderPurchaseBridge {
             return CompletableFuture.completedFuture(
                     rejected(TvRejectionCode.INVALID_FRAME, "tv:quantity_must_be_1"));
         }
-        if (!TvFurnitureSpec.verifyCurrencyAndPrice(spec, currencyId, currencyScale, quantity, unitPriceMinor)
+        if (!isCanonicalClientCurrency(currencyId, currencyScale)
+                || !TvFurnitureSpec.verifyCurrencyAndPrice(spec, currencyId, currencyScale, quantity, unitPriceMinor)
                 || !spec.skuId().equals(held.skuId) || unitPriceMinor != held.priceMinor) {
             return CompletableFuture.completedFuture(rejectedForReason(EquipmentRejectReason.PRICE_OR_GENERATION_MISMATCH));
         }
@@ -288,18 +310,23 @@ public final class TvTraderPurchaseBridge {
                 return internalError();
             }
             try {
+                PurchaseReply reply;
                 if (result.ok()) {
                     String outcome = sanitizeOutcome(result.outcomeCode());
-                    PurchaseReply reply = new PurchaseReply(true, null, detail("equipment:" + outcome), outcome);
-                    stateFor(playerId).orderStatuses.put(stableOrderId, reply);
-                    return reply;
+                    reply = new PurchaseReply(true, null, detail("equipment:" + outcome), outcome);
+                } else {
+                    EquipmentRejectReason reason = result.rejectReasonOrNull();
+                    if (reason == null) {
+                        return internalError();
+                    }
+                    reply = rejectedForReason(reason);
                 }
-                EquipmentRejectReason reason = result.rejectReasonOrNull();
-                if (reason == null) {
-                    return internalError();
+                PlayerState current = stateFor(playerId);
+                synchronized (current.lock) {
+                    if (current.clearGeneration.get() == clearGeneration) {
+                        current.orderStatuses.put(stableOrderId, reply);
+                    }
                 }
-                PurchaseReply reply = rejectedForReason(reason);
-                stateFor(playerId).orderStatuses.put(stableOrderId, reply);
                 return reply;
             } catch (Throwable e) {
                 return internalError();
@@ -308,6 +335,10 @@ public final class TvTraderPurchaseBridge {
     }
 
     public CompletableFuture<PurchaseReply> queryOrderStatus(UUID playerId, String stableOrderId) {
+        if (!operationalGateOk()) {
+            return CompletableFuture.completedFuture(
+                    rejected(TvRejectionCode.UNSUPPORTED_COMMAND, "tv:purchase_disabled"));
+        }
         if (playerId != null && stableOrderId != null) {
             PlayerState state = players.get(playerId);
             if (state != null) {
@@ -332,6 +363,7 @@ public final class TvTraderPurchaseBridge {
         }
         synchronized (state.lock) {
             state.held = null;
+            state.clearGeneration.incrementAndGet();
         }
         state.orderStatuses.clear();
     }
@@ -380,17 +412,24 @@ public final class TvTraderPurchaseBridge {
         return sb.isEmpty() ? "UNKNOWN" : sb.toString();
     }
 
-    /** Guarantees at most 256 UTF-8 bytes and no {@code "://"} in wire-bound detail text. */
+    /**
+     * Last-line guarantee for wire-bound detail text: printable ASCII only (so one
+     * character is exactly one byte and truncation can never split a code point),
+     * at most 256 bytes, and no {@code "://"}.
+     */
     static String detail(String raw) {
         if (raw == null) {
             return "";
         }
         String s = raw.contains("://") ? raw.replace("://", ":") : raw;
-        byte[] bytes = s.getBytes(StandardCharsets.UTF_8);
-        if (bytes.length <= MAX_DETAIL_BYTES) {
-            return s;
+        StringBuilder sb = new StringBuilder(Math.min(s.length(), MAX_DETAIL_BYTES));
+        for (int i = 0; i < s.length() && sb.length() < MAX_DETAIL_BYTES; i++) {
+            char c = s.charAt(i);
+            if (c >= 0x20 && c < 0x7f) {
+                sb.append(c);
+            }
         }
-        return new String(bytes, 0, MAX_DETAIL_BYTES, StandardCharsets.UTF_8);
+        return sb.toString();
     }
 
     // ---------------- fail-closed supplier access ----------------
@@ -403,21 +442,61 @@ public final class TvTraderPurchaseBridge {
         }
     }
 
-    private boolean purchaseEnabled(TvPluginConfig config) {
-        if (config == null) {
+    /**
+     * Fail-closed operating gate: the operational supplier must resolve to true and
+     * the verify-compiled supplier must resolve at all. An unresolvable verify flag
+     * never falls back to general-JAR treatment.
+     */
+    private boolean operationalGateOk() {
+        if (!operationalOrFalse()) {
             return false;
         }
-        boolean verifyCompiled;
+        return verifyCompiledOrNull() != null;
+    }
+
+    private boolean operationalOrFalse() {
         try {
-            verifyCompiled = verifyCompiledSupplier != null && verifyCompiledSupplier.getAsBoolean();
+            return operationalGateSupplier != null && operationalGateSupplier.getAsBoolean();
         } catch (Throwable e) {
-            verifyCompiled = false;
+            return false;
+        }
+    }
+
+    private Boolean verifyCompiledOrNull() {
+        if (verifyCompiledSupplier == null) {
+            return null;
         }
         try {
+            return verifyCompiledSupplier.getAsBoolean();
+        } catch (Throwable e) {
+            return null;
+        }
+    }
+
+    private boolean purchaseEnabled(TvPluginConfig config) {
+        if (config == null || !operationalOrFalse()) {
+            return false;
+        }
+        Boolean verifyCompiled = verifyCompiledOrNull();
+        if (verifyCompiled == null) {
+            return false;
+        }
+        try {
+            // Config currency must be the canonical fugu_coin / scale 2, fail-closed.
+            if (!TvFurnitureSpec.CURRENCY_ID.equals(config.currencyId())
+                    || config.currencyScale() != TvFurnitureSpec.DEFAULT_CURRENCY_SCALE) {
+                return false;
+            }
             return config.effectiveEnabled(TvPluginConfig.Feature.PURCHASE, verifyCompiled);
         } catch (Throwable e) {
             return false;
         }
+    }
+
+    /** Client-declared currency must be the canonical id/scale; other scales are never accepted. */
+    private static boolean isCanonicalClientCurrency(String currencyId, int currencyScale) {
+        return currencyScale == TvFurnitureSpec.DEFAULT_CURRENCY_SCALE
+                && TvFurnitureSpec.CURRENCY_ID.equals(currencyId);
     }
 
     private Optional<ControlContext> controlContextOrEmpty() {

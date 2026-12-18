@@ -1324,6 +1324,36 @@ class TvPlaybackManagerTest {
     }
 
     @Test
+    void publicHistoryCacheRefreshFailureDoesNotFailPlayback() throws Exception {
+        var f = newFixture("hist-cache-fail");
+        try {
+            insertTv(f, "tv-1", OWNER, TvStateAnchorFrame.PermissionMode.EVERYONE,
+                    TvStateAnchorFrame.PlayState.IDLE, null, 1, 0, 0);
+            insertQueueDirect(f, "tv-1", 1, knownView("fixture.b234a.sync-test-10s"), OWNER);
+            // record() commits to the DB, then its post-commit cache refresh fails:
+            // playback must still succeed and the cache snapshot stays untouched
+            // (here: still uninitialized, so the shelf read is empty).
+            TvPublicHistoryStore cacheFailing = new TvPublicHistoryStore() {
+                @Override
+                public void refreshCache(TvDatabase db, int maxEntries) throws SQLException {
+                    throw new SQLException("history cache refresh boom");
+                }
+            };
+            f.manager().setPublicHistory(cacheFailing,
+                    () -> publicHistoryConfig(true), () -> false);
+            var play = await(f.manager().playbackCommand(lease(f, OWNER, "tv-1"), "tv-1", OWNER, false,
+                    TvPlaybackManager.Operation.PLAY_OR_RESUME, 0L, 1.0d, 0L, 2_000L));
+            assertTrue(play.committed(), play.toString());
+            assertEquals(TvStateAnchorFrame.PlayState.PLAYING,
+                    f.manager().loadSnapshot("tv-1").orElseThrow().playState());
+            assertEquals(1L, historyCount(f));
+            assertTrue(cacheFailing.cachedRecent("", 50, 30, 10_000L).isEmpty());
+        } finally {
+            close(f);
+        }
+    }
+
+    @Test
     void publicHistoryPlayPrunesByRetentionAndMaxEntriesFromConfig() throws Exception {
         long base = 1_700_000_000_000L;
         var f = newFixture("hist-prune");

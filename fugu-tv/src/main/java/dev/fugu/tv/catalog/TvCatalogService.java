@@ -4,7 +4,6 @@ import dev.fugu.tv.core.media.TvMediaReference;
 import dev.fugu.tv.core.protocol.TvQueueAction;
 import dev.fugu.tv.core.protocol.TvRejectionCode;
 import dev.fugu.tv.core.protocol.TvSharedMediaView;
-import dev.fugu.tv.db.TvDatabase;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -13,7 +12,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntSupplier;
-import java.util.function.Supplier;
+import java.util.function.LongSupplier;
 
 /**
  * Approved-local preset ledger plus unverified-external classification
@@ -73,34 +72,43 @@ public final class TvCatalogService {
                     "B-234a sync test fixture", 10L, false));
 
     private final Map<String, Preset> presets;
-    private final Supplier<TvDatabase> dbSupplier;
     private final TvPublicHistoryStore publicHistoryStore;
     private final BooleanSupplier publicHistoryEnabled;
     private final IntSupplier publicHistoryMaxEntries;
+    private final IntSupplier publicHistoryRetentionDays;
+    private final LongSupplier clockMs;
 
     public TvCatalogService() {
-        this(APPROVED_LOCAL_PRESETS, null, null, null, () -> TvPublicHistoryStore.DEFAULT_MAX_ENTRIES);
+        this(APPROVED_LOCAL_PRESETS, null, null,
+                () -> TvPublicHistoryStore.DEFAULT_MAX_ENTRIES,
+                () -> TvPublicHistoryStore.DEFAULT_RETENTION_DAYS, System::currentTimeMillis);
     }
 
     public TvCatalogService(Map<String, Preset> presets) {
-        this(presets, null, null, null, () -> TvPublicHistoryStore.DEFAULT_MAX_ENTRIES);
+        this(presets, null, null,
+                () -> TvPublicHistoryStore.DEFAULT_MAX_ENTRIES,
+                () -> TvPublicHistoryStore.DEFAULT_RETENTION_DAYS, System::currentTimeMillis);
     }
 
     /**
-     * Full constructor with shared public-history exposure (B-234b-2). Any null
-     * history component (or an enabled supplier returning false) reproduces the
-     * preset-only home shelf exactly.
+     * Full constructor with shared public-history exposure (B-234b-2). The home
+     * shelf reads only the store's writer-warmed in-memory snapshot
+     * ({@link TvPublicHistoryStore#cachedRecent}) and never touches the DB from
+     * the calling (main) thread. Any null history component (or an enabled
+     * supplier returning false) reproduces the preset-only home shelf exactly.
      */
     public TvCatalogService(Map<String, Preset> presets,
-                            Supplier<TvDatabase> dbSupplier,
                             TvPublicHistoryStore publicHistoryStore,
                             BooleanSupplier publicHistoryEnabled,
-                            IntSupplier publicHistoryMaxEntries) {
+                            IntSupplier publicHistoryMaxEntries,
+                            IntSupplier publicHistoryRetentionDays,
+                            LongSupplier clockMs) {
         this.presets = presets == null ? Map.of() : Map.copyOf(presets);
-        this.dbSupplier = dbSupplier;
         this.publicHistoryStore = publicHistoryStore;
         this.publicHistoryEnabled = publicHistoryEnabled;
         this.publicHistoryMaxEntries = publicHistoryMaxEntries;
+        this.publicHistoryRetentionDays = publicHistoryRetentionDays;
+        this.clockMs = clockMs;
     }
 
     public Optional<Preset> findApprovedLocal(String normalizedId) {
@@ -118,8 +126,10 @@ public final class TvCatalogService {
      * Shared views for the home shelf: approved presets first (same order and
      * query filter as Wave 2A), then — only when public history is effectively
      * enabled and fully wired — newest-first shared-history rows matching the
-     * query, excluding ids already returned as presets. History failures never
-     * break the shelf: the preset-only result is returned instead.
+     * query, excluding ids already returned as presets. The history part is
+     * served from the store's in-memory snapshot only (no DB access on this
+     * thread); history failures never break the shelf: the preset-only result
+     * is returned instead.
      */
     public List<TvSharedMediaView> homeViews(String queryOrEmpty) {
         String q = queryOrEmpty == null ? "" : queryOrEmpty.trim().toLowerCase(java.util.Locale.ROOT);
@@ -139,21 +149,22 @@ public final class TvCatalogService {
     }
 
     private void appendPublicHistory(List<TvSharedMediaView> out, Set<String> presetIds, String queryOrEmpty) {
-        if (publicHistoryEnabled == null || publicHistoryStore == null || dbSupplier == null) {
+        if (publicHistoryEnabled == null || publicHistoryStore == null) {
             return;
         }
         try {
             if (!publicHistoryEnabled.getAsBoolean()) {
                 return;
             }
-            TvDatabase db = dbSupplier.get();
-            if (db == null) {
-                return;
-            }
             int maxEntries = publicHistoryMaxEntries == null
                     ? TvPublicHistoryStore.DEFAULT_MAX_ENTRIES
                     : publicHistoryMaxEntries.getAsInt();
-            for (TvSharedMediaView view : publicHistoryStore.recent(db, queryOrEmpty, maxEntries)) {
+            int retentionDays = publicHistoryRetentionDays == null
+                    ? TvPublicHistoryStore.DEFAULT_RETENTION_DAYS
+                    : publicHistoryRetentionDays.getAsInt();
+            long nowMs = clockMs == null ? System.currentTimeMillis() : clockMs.getAsLong();
+            for (TvSharedMediaView view : publicHistoryStore.cachedRecent(
+                    queryOrEmpty, maxEntries, retentionDays, nowMs)) {
                 if (view != null && !presetIds.contains(view.normalizedId())) {
                     out.add(view);
                 }

@@ -33,7 +33,7 @@ class TvEquipmentProviderTest {
     }
 
     private static TvEquipmentProvider provider(TvPluginConfig config) {
-        return new TvEquipmentProvider(() -> config, () -> false);
+        return new TvEquipmentProvider(() -> config, () -> false, () -> true);
     }
 
     private static TraderEquipmentProvider.EligibilityRequest eligibility(
@@ -100,7 +100,7 @@ class TvEquipmentProviderTest {
                 provider(TvPluginConfig.builder().build()).catalogOffers().isEmpty());
         // Verify JAR: PURCHASE stays OFF even when configured on (B-234b-2 §2.1: L2 contract).
         TvEquipmentProvider verifyJar =
-                new TvEquipmentProvider(() -> enabledConfig(), () -> true);
+                new TvEquipmentProvider(() -> enabledConfig(), () -> true, () -> true);
         assertTrue(verifyJar.catalogOffers().isEmpty());
         // Currency id / scale diverging from the canonical contract fail closed.
         assertTrue(
@@ -118,7 +118,7 @@ class TvEquipmentProviderTest {
                         .catalogOffers()
                         .isEmpty());
         // Config unavailable.
-        assertTrue(new TvEquipmentProvider(() -> null, () -> false).catalogOffers().isEmpty());
+        assertTrue(new TvEquipmentProvider(() -> null, () -> false, () -> true).catalogOffers().isEmpty());
     }
 
     @Test
@@ -223,7 +223,7 @@ class TvEquipmentProviderTest {
                 .checkEligibility(eligibility(player, "fugu-tv", stableKey, ""));
         assertEquals(EquipmentRejectReason.PURCHASES_DISABLED, disabled.rejectReasonOrNull());
 
-        var verifyJar = new TvEquipmentProvider(() -> enabledConfig(), () -> true)
+        var verifyJar = new TvEquipmentProvider(() -> enabledConfig(), () -> true, () -> true)
                 .checkEligibility(eligibility(player, "fugu-tv", stableKey, ""));
         assertEquals(EquipmentRejectReason.PURCHASES_DISABLED, verifyJar.rejectReasonOrNull());
 
@@ -241,7 +241,7 @@ class TvEquipmentProviderTest {
                 .checkEligibility(eligibility(player, "fugu-tv", stableKey, ""));
         assertEquals(EquipmentRejectReason.PURCHASES_DISABLED, currencyScale.rejectReasonOrNull());
 
-        var configNull = new TvEquipmentProvider(() -> null, () -> false)
+        var configNull = new TvEquipmentProvider(() -> null, () -> false, () -> true)
                 .checkEligibility(eligibility(player, "fugu-tv", stableKey, ""));
         assertEquals(EquipmentRejectReason.PURCHASES_DISABLED, configNull.rejectReasonOrNull());
     }
@@ -287,5 +287,54 @@ class TvEquipmentProviderTest {
                 () -> provider.buildUnitItemBytes(
                         new TraderEquipmentProvider.BuildUnitItemRequest(
                                 "EQ:fugu-tv:tv_small_1x1", "", "order-1")));
+    }
+
+    @Test
+    void operationalGateOffFailsClosedOnEveryEntryPoint() {
+        // Operational gate false / null supplier / throwing supplier are all non-operational.
+        List<TvEquipmentProvider> gated = List.of(
+                new TvEquipmentProvider(() -> enabledConfig(), () -> false, () -> false),
+                new TvEquipmentProvider(() -> enabledConfig(), () -> false, null),
+                new TvEquipmentProvider(
+                        () -> enabledConfig(),
+                        () -> false,
+                        () -> {
+                            throw new IllegalStateException("gate down");
+                        }));
+        UUID player = UUID.randomUUID();
+        for (TvEquipmentProvider gatedProvider : gated) {
+            assertTrue(gatedProvider.catalogOffers().isEmpty());
+            var verdict = gatedProvider.checkEligibility(
+                    eligibility(player, "fugu-tv", "EQ:fugu-tv:tv_small_1x1", ""));
+            assertFalse(verdict.eligible());
+            assertEquals(EquipmentRejectReason.PURCHASES_DISABLED, verdict.rejectReasonOrNull());
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> gatedProvider.buildUnitItemBytes(
+                            new TraderEquipmentProvider.BuildUnitItemRequest(
+                                    "EQ:fugu-tv:tv_small_1x1", "", "order:order-1")));
+        }
+    }
+
+    @Test
+    void nullOrThrowingVerifyCompiledSupplierIsPurchaseInvalid() {
+        // Unknown verify-built state must fail closed as purchase-invalid, never as the
+        // general JAR (which would follow the enabled PURCHASE config).
+        List<TvEquipmentProvider> unknownVerify = List.of(
+                new TvEquipmentProvider(() -> enabledConfig(), null, () -> true),
+                new TvEquipmentProvider(
+                        () -> enabledConfig(),
+                        () -> {
+                            throw new IllegalStateException("probe down");
+                        },
+                        () -> true));
+        UUID player = UUID.randomUUID();
+        for (TvEquipmentProvider unknown : unknownVerify) {
+            assertTrue(unknown.catalogOffers().isEmpty());
+            var verdict = unknown.checkEligibility(
+                    eligibility(player, "fugu-tv", "EQ:fugu-tv:tv_small_1x1", ""));
+            assertFalse(verdict.eligible());
+            assertEquals(EquipmentRejectReason.PURCHASES_DISABLED, verdict.rejectReasonOrNull());
+        }
     }
 }

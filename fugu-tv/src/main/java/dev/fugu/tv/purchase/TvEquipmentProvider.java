@@ -37,6 +37,12 @@ import org.bukkit.persistence.PersistentDataType;
  * <p>No purchase-time ownership limit is applied here (never returns {@code
  * INELIGIBLE_OWNERSHIP_LIMIT}); the per-player cap of 3 TVs is an installation-time rule.
  * Trader unlock is likewise the coordinator's authority, not this provider's.
+ *
+ * <p>Every entry point is additionally fail-closed on the operational gate: a null gate, a
+ * throwing gate, or a {@code false} gate means catalog empty / {@code PURCHASES_DISABLED} /
+ * {@code IllegalStateException}. Likewise a null or throwing {@code verifyCompiledSupplier}
+ * is treated as purchase-invalid (never as the general JAR), and a created item whose {@code
+ * ItemMeta} cannot be stamped fails closed instead of silently returning unstamped bytes.
  */
 public final class TvEquipmentProvider implements TraderEquipmentProvider {
 
@@ -50,13 +56,20 @@ public final class TvEquipmentProvider implements TraderEquipmentProvider {
     private static final String ORDER_ORIGIN_PREFIX = "order:";
 
     private final Supplier<TvPluginConfig> configSupplier;
+    // Nullable by design: null means "verify-compiled unknown" and is treated fail-closed
+    // (purchase-invalid), never as the general JAR.
     private final BooleanSupplier verifyCompiledSupplier;
+    // Nullable by design: null means non-operational and fails closed on every entry point.
+    private final BooleanSupplier operationalGateSupplier;
     private final TvItems tvItems = new TvItems();
 
     public TvEquipmentProvider(
-            Supplier<TvPluginConfig> configSupplier, BooleanSupplier verifyCompiledSupplier) {
+            Supplier<TvPluginConfig> configSupplier,
+            BooleanSupplier verifyCompiledSupplier,
+            BooleanSupplier operationalGateSupplier) {
         this.configSupplier = Objects.requireNonNull(configSupplier, "configSupplier");
-        this.verifyCompiledSupplier = Objects.requireNonNull(verifyCompiledSupplier, "verifyCompiledSupplier");
+        this.verifyCompiledSupplier = verifyCompiledSupplier;
+        this.operationalGateSupplier = operationalGateSupplier;
     }
 
     @Override
@@ -106,8 +119,21 @@ public final class TvEquipmentProvider implements TraderEquipmentProvider {
         }
     }
 
+    /** Operational gate: null supplier, supplier exception, and {@code false} are all non-operational. */
+    private boolean isOperational() {
+        if (operationalGateSupplier == null) {
+            return false;
+        }
+        try {
+            return operationalGateSupplier.getAsBoolean();
+        } catch (RuntimeException ex) {
+            return false;
+        }
+    }
+
     private boolean purchaseEffectivelyEnabled(TvPluginConfig config) {
-        if (config == null) {
+        if (config == null || verifyCompiledSupplier == null) {
+            // Unknown verify-built state must never fail open as the general JAR.
             return false;
         }
         try {
@@ -148,7 +174,9 @@ public final class TvEquipmentProvider implements TraderEquipmentProvider {
         // config is unavailable, or the currency setting diverges from the canonical contract,
         // the catalog itself is empty (never display what cannot be bought).
         TvPluginConfig config = currentConfigOrNull();
-        if (!purchaseEffectivelyEnabled(config) || !currencyMatchesCanonical(config)) {
+        if (!isOperational()
+                || !purchaseEffectivelyEnabled(config)
+                || !currencyMatchesCanonical(config)) {
             return List.of();
         }
         List<EquipmentOffer> offers = new ArrayList<>(TvFurnitureSpec.values().length);
@@ -165,6 +193,10 @@ public final class TvEquipmentProvider implements TraderEquipmentProvider {
     @Override
     public EligibilityResult checkEligibility(EligibilityRequest request) {
         Objects.requireNonNull(request, "request");
+        if (!isOperational()) {
+            return EligibilityResult.rejected(
+                    EquipmentRejectReason.PURCHASES_DISABLED, "TV provider is not operational");
+        }
         if (!PROVIDER_ID.equals(request.providerId())) {
             return EligibilityResult.rejected(
                     EquipmentRejectReason.CONTRACT_VERSION_MISMATCH, "unknown TV equipment provider");
@@ -201,6 +233,9 @@ public final class TvEquipmentProvider implements TraderEquipmentProvider {
     @Override
     public byte[] buildUnitItemBytes(BuildUnitItemRequest request) {
         Objects.requireNonNull(request, "request");
+        if (!isOperational()) {
+            throw new IllegalStateException("TV provider is not operational");
+        }
         if (!request.optionArg().isEmpty()) {
             throw new IllegalArgumentException("optionArg must be empty for " + request.stableKey());
         }
@@ -220,12 +255,18 @@ public final class TvEquipmentProvider implements TraderEquipmentProvider {
         String placementToken = placementTokenForOrder(orderId);
         ItemStack stack = tvItems.create(spec, placementToken);
         stack.setAmount(1);
-        ItemMeta meta = stack.getItemMeta();
-        if (meta != null) {
-            meta.getPersistentDataContainer().set(
-                    TRADER_EQUIPMENT_KEY, PersistentDataType.STRING, stableKeyFor(spec));
-            stack.setItemMeta(meta);
+        // Fail closed when the created stack carries no meta to stamp (including the case
+        // where TvItems.create itself could not set its meta): never return unstamped bytes.
+        if (!stack.hasItemMeta()) {
+            throw new IllegalStateException("TV equipment item has no ItemMeta to stamp");
         }
+        ItemMeta meta = stack.getItemMeta();
+        if (meta == null) {
+            throw new IllegalStateException("TV equipment item has no ItemMeta to stamp");
+        }
+        meta.getPersistentDataContainer().set(
+                TRADER_EQUIPMENT_KEY, PersistentDataType.STRING, stableKeyFor(spec));
+        stack.setItemMeta(meta);
         return stack.serializeAsBytes();
     }
 }

@@ -9,13 +9,16 @@ import dev.fugu.api.operation.OperationAuthorizationService;
 import dev.fugu.api.trader.TraderEquipmentService;
 import dev.fugu.contracts.control.ControlContext;
 import dev.fugu.contracts.ids.DeploymentId;
+import dev.fugu.tv.config.DispatchGate;
 import dev.fugu.tv.config.TvPluginConfig;
 import dev.fugu.tv.core.protocol.TvActionResultFrame;
 import dev.fugu.tv.core.protocol.TvProtocolCodec;
 import dev.fugu.tv.core.protocol.TvProtocolConstants;
 import dev.fugu.tv.core.protocol.TvPurchaseAction;
 import dev.fugu.tv.core.protocol.TvRejectionCode;
+import dev.fugu.tv.db.TvDatabase;
 import dev.fugu.tv.playback.TvActorSessionRegistry;
+import dev.fugu.tv.playback.TvPlaybackManager;
 import dev.fugu.tv.purchase.TvTraderPurchaseBridge;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -46,13 +49,15 @@ class TvTraderPurchaseWireTest {
         final Set<String> perms = new HashSet<>(Set.of("fugu.tv.use"));
         final Set<String> listening = new HashSet<>(Set.of(
                 TvProtocolConstants.STATE_CHANNEL, TvProtocolConstants.ACTION_S2C_CHANNEL));
+        volatile boolean online = true;
+        volatile boolean dead = false;
 
         FakeView(UUID uuid) { this.uuid = uuid; }
 
         @Override public UUID uuid() { return uuid; }
         @Override public String name() { return "Wire"; }
-        @Override public boolean online() { return true; }
-        @Override public boolean dead() { return false; }
+        @Override public boolean online() { return online; }
+        @Override public boolean dead() { return dead; }
         @Override public boolean hasPermission(String node) { return perms.contains(node); }
         @Override public Set<String> listeningChannels() { return listening; }
         @Override public String worldName() { return "world"; }
@@ -85,11 +90,19 @@ class TvTraderPurchaseWireTest {
     static final class FakeEquipment implements TraderEquipmentService {
         final List<TraderEquipmentService.EquipmentQuoteRequest> quoteRequests = new CopyOnWriteArrayList<>();
         final List<TraderEquipmentService.EquipmentPurchaseRequest> purchaseRequests = new CopyOnWriteArrayList<>();
+        volatile boolean manualQuotes;
+        final List<CompletableFuture<TraderEquipmentService.EquipmentQuoteResult>> pendingQuotes =
+                new CopyOnWriteArrayList<>();
 
         @Override
         public CompletableFuture<TraderEquipmentService.EquipmentQuoteResult> createEquipmentQuoteAsync(
                 TraderEquipmentService.EquipmentQuoteRequest req) {
             quoteRequests.add(req);
+            if (manualQuotes) {
+                var pending = new CompletableFuture<TraderEquipmentService.EquipmentQuoteResult>();
+                pendingQuotes.add(pending);
+                return pending;
+            }
             long price = switch (req.stableKey()) {
                 case "EQ:fugu-tv:tv_wide_3x2" -> 1_500_000L;
                 case "EQ:fugu-tv:tv_theater_4x3" -> 3_000_000L;
@@ -116,29 +129,40 @@ class TvTraderPurchaseWireTest {
     }
 
     record Fixture(TvSubscriptionManager subs, FakeSender sender, FakeView view,
-                   FakeEquipment equip, boolean bridgeWired) {}
+                   FakeEquipment equip, boolean bridgeWired, TvTraderPurchaseBridge bridge,
+                   java.util.concurrent.ConcurrentHashMap<UUID, FakeView> views) {}
 
     static Fixture newFixture(boolean wireBridge, boolean purchaseEnabled) {
+        return newFixtureInternal(wireBridge, purchaseEnabled, null);
+    }
+
+    static Fixture newFixtureWithPlayback(TvPlaybackManager playback) {
+        return newFixtureInternal(true, true, playback);
+    }
+
+    static Fixture newFixtureInternal(boolean wireBridge, boolean purchaseEnabled,
+            TvPlaybackManager playback) {
         var sender = new FakeSender();
         var registry = new TvActorSessionRegistry();
         var views = new java.util.concurrent.ConcurrentHashMap<UUID, FakeView>();
         var clock = new AtomicLong(1_000_000L);
-        var subs = new TvSubscriptionManager(null, registry, null, sender,
+        var subs = new TvSubscriptionManager(playback, registry, null, sender,
                 views::get, (uuid, msg) -> {}, clock::get, Runnable::run);
         var equip = new FakeEquipment();
+        TvTraderPurchaseBridge bridge = null;
         if (wireBridge) {
             var config = TvPluginConfig.builder()
                     .feature(TvPluginConfig.Feature.PURCHASE, purchaseEnabled)
                     .quoteTtlMs(60_000L)
                     .build();
-            var bridge = new TvTraderPurchaseBridge(() -> config, () -> false,
+            bridge = new TvTraderPurchaseBridge(() -> config, () -> false, () -> true,
                     () -> Optional.of(CTX), () -> equip, () -> new FakeAuth(), clock::get);
             subs.setTraderPurchaseBridge(bridge);
         }
         var view = new FakeView(PLAYER);
         views.put(PLAYER, view);
         subs.onJoin(view);
-        return new Fixture(subs, sender, view, equip, wireBridge);
+        return new Fixture(subs, sender, view, equip, wireBridge, bridge, views);
     }
 
     static void send(Fixture f, TvPurchaseAction action) throws Exception {
@@ -246,5 +270,128 @@ class TvTraderPurchaseWireTest {
         assertEquals(TvRejectionCode.RESYNC_RESUBSCRIBE_REQUIRED, frame.rejectionCode());
         assertEquals("equipment:ORDER_STATUS_UNAVAILABLE", frame.detailOrEmpty());
         assertWireSafe(frame);
+    }
+
+    static TvPurchaseAction.RequestQuote quoteAction(String requestId) {
+        return new TvPurchaseAction.RequestQuote(requestId, PLAYER.toString(),
+                "fugu_tv:tv_small_1x1", 1, "fugu_coin", 2, 500_000L);
+    }
+
+    @Test
+    void entryPrecheckOfflineDeadWithoutPermissionRejected() throws Exception {
+        var offline = newFixture(true, true);
+        offline.view().online = false;
+        send(offline, quoteAction("pre-offline"));
+        var offlineFrame = lastResult(offline);
+        assertFalse(offlineFrame.accepted());
+        assertEquals(TvRejectionCode.PERMISSION_DENIED, offlineFrame.rejectionCode());
+        assertEquals("tv:precheck_failed", offlineFrame.detailOrEmpty());
+        assertEquals(0, offline.equip().quoteRequests.size());
+        assertEquals(0, offline.subs().session(PLAYER).orElseThrow().pendingCount());
+
+        var dead = newFixture(true, true);
+        dead.view().dead = true;
+        send(dead, quoteAction("pre-dead"));
+        assertEquals(TvRejectionCode.PERMISSION_DENIED, lastResult(dead).rejectionCode());
+        assertEquals("tv:precheck_failed", lastResult(dead).detailOrEmpty());
+        assertEquals(0, dead.equip().quoteRequests.size());
+
+        var noPerm = newFixture(true, true);
+        noPerm.view().perms.remove("fugu.tv.use");
+        send(noPerm, quoteAction("pre-noperm"));
+        assertEquals(TvRejectionCode.PERMISSION_DENIED, lastResult(noPerm).rejectionCode());
+        assertEquals("tv:precheck_failed", lastResult(noPerm).detailOrEmpty());
+        assertEquals(0, noPerm.equip().quoteRequests.size());
+    }
+
+    @Test
+    void entryPrecheckReadOnlyPlaybackRejected() throws Exception {
+        java.util.function.Supplier<TvDatabase> noDb = () -> null;
+        var playback = new TvPlaybackManager(noDb, null, 50, 10, () -> true);
+        assertTrue(playback.isReadOnly());
+        var f = newFixtureWithPlayback(playback);
+        send(f, quoteAction("pre-readonly"));
+        var frame = lastResult(f);
+        assertFalse(frame.accepted());
+        assertEquals(TvRejectionCode.UNSUPPORTED_COMMAND, frame.rejectionCode());
+        assertEquals("tv:purchase_disabled", frame.detailOrEmpty());
+        assertEquals(0, f.equip().quoteRequests.size());
+        assertEquals(0, f.subs().session(PLAYER).orElseThrow().pendingCount());
+    }
+
+    @Test
+    void entryPrecheckDrainingRejected() throws Exception {
+        var f = newFixture(true, true);
+        var gate = new DispatchGate("boot-wire");
+        assertTrue(gate.beginDrain());
+        f.subs().setDispatchGate(gate);
+        send(f, quoteAction("pre-draining"));
+        var frame = lastResult(f);
+        assertFalse(frame.accepted());
+        assertEquals(TvRejectionCode.INVALID_PLAYBACK_STATE, frame.rejectionCode());
+        assertEquals("draining", frame.detailOrEmpty());
+        assertEquals(0, f.equip().quoteRequests.size());
+        assertEquals(0, f.subs().session(PLAYER).orElseThrow().pendingCount());
+    }
+
+    @Test
+    void quitClearsBridgeStateAndInvokesQuitCleanup() throws Exception {
+        var f = newFixture(true, true);
+        send(f, quoteAction("quit-q1"));
+        assertTrue(lastResult(f).accepted());
+        send(f, new TvPurchaseAction.SubmitOrder("quit-s1", PLAYER.toString(), "quit-order-1", "quit-q1",
+                "fugu_tv:tv_small_1x1", 1, "fugu_coin", 2, 500_000L, "ignored-gen", "ignored-fp", 1L));
+        assertTrue(lastResult(f).accepted());
+
+        var cleaned = new ArrayList<UUID>();
+        f.subs().setQuitCleanup(cleaned::add);
+        assertTrue(f.subs().onQuit(PLAYER));
+        assertEquals(List.of(PLAYER), cleaned);
+        assertTrue(f.subs().session(PLAYER).isEmpty());
+        // Bridge state was cleared on quit: the recorded order is no longer queryable.
+        var afterQuit = f.bridge().queryOrderStatus(PLAYER, "quit-order-1").get(5, java.util.concurrent.TimeUnit.SECONDS);
+        assertFalse(afterQuit.accepted());
+        assertEquals(TvRejectionCode.RESYNC_RESUBSCRIBE_REQUIRED, afterQuit.rejectionCodeOrNull());
+        assertEquals("equipment:ORDER_STATUS_UNAVAILABLE", afterQuit.detailOrEmpty());
+    }
+
+    @Test
+    void quitCleanupThrowingDoesNotBlockQuit() throws Exception {
+        var f = newFixture(true, true);
+        f.subs().setQuitCleanup(uuid -> { throw new IllegalStateException("cleanup-secret"); });
+        assertTrue(f.subs().onQuit(PLAYER));
+        assertTrue(f.subs().session(PLAYER).isEmpty());
+    }
+
+    @Test
+    void staleReplyAfterQuitSuppressedAndPendingReleased() throws Exception {
+        var f = newFixture(true, true);
+        f.equip().manualQuotes = true;
+        var sessionBefore = f.subs().session(PLAYER).orElseThrow();
+        send(f, quoteAction("stale-q1"));
+        assertEquals(1, sessionBefore.pendingCount());
+        assertTrue(f.sender().toActionResult(PLAYER).isEmpty());
+        assertEquals(1, f.equip().pendingQuotes.size());
+
+        assertTrue(f.subs().onQuit(PLAYER));
+        f.equip().pendingQuotes.get(0).complete(TraderEquipmentService.EquipmentQuoteResult.ok(
+                "quote-secret-wire", 500_000L, 42L, 7L, 1L, "2099-01-01T00:00:00Z"));
+        // No result frame may reach the quit player; the pending count is still released.
+        assertTrue(f.sender().toActionResult(PLAYER).isEmpty());
+        assertEquals(0, sessionBefore.pendingCount());
+    }
+
+    @Test
+    void completionRecheckOfflineSuppressesReply() throws Exception {
+        var f = newFixture(true, true);
+        f.equip().manualQuotes = true;
+        send(f, quoteAction("recheck-q1"));
+        assertEquals(1, f.subs().session(PLAYER).orElseThrow().pendingCount());
+
+        f.view().online = false;
+        f.equip().pendingQuotes.get(0).complete(TraderEquipmentService.EquipmentQuoteResult.ok(
+                "quote-secret-wire", 500_000L, 42L, 7L, 1L, "2099-01-01T00:00:00Z"));
+        assertTrue(f.sender().toActionResult(PLAYER).isEmpty());
+        assertEquals(0, f.subs().session(PLAYER).orElseThrow().pendingCount());
     }
 }

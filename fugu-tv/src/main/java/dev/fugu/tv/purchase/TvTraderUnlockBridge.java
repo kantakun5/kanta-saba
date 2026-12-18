@@ -5,6 +5,7 @@ import dev.fugu.contracts.ids.PlayerId;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 
 /**
@@ -83,5 +84,39 @@ public final class TvTraderUnlockBridge {
         } catch (Throwable e) {
             return false;
         }
+    }
+
+    /**
+     * Async unlock check via {@link TraderStateService#isUnlockedAsync} so callers never
+     * block the main thread on the Core reader. Every unavailable/null/exceptional path
+     * normalizes to {@code false}. Services that only implement the synchronous API
+     * (their async default throws {@link UnsupportedOperationException}) fall back to
+     * the synchronous check on a common-pool thread via {@link CompletableFuture#supplyAsync}.
+     */
+    public CompletableFuture<Boolean> isBlocksUnlockedAsync(UUID playerUuid) {
+        if (playerUuid == null || !villagerBridgeBlocksPresent()) {
+            return CompletableFuture.completedFuture(false);
+        }
+        TraderStateService service;
+        try {
+            service = traderService == null ? null : traderService.get();
+        } catch (Throwable e) {
+            return CompletableFuture.completedFuture(false);
+        }
+        if (service == null) {
+            return CompletableFuture.completedFuture(false);
+        }
+        CompletableFuture<Boolean> future;
+        try {
+            future = service.isUnlockedAsync(new PlayerId(playerUuid.toString()), BLOCKS_TRADER_ID);
+        } catch (UnsupportedOperationException e) {
+            return CompletableFuture.supplyAsync(() -> isBlocksUnlocked(playerUuid));
+        } catch (Throwable e) {
+            return CompletableFuture.completedFuture(false);
+        }
+        if (future == null) {
+            return CompletableFuture.completedFuture(false);
+        }
+        return future.handle((unlocked, err) -> err == null && Boolean.TRUE.equals(unlocked));
     }
 }

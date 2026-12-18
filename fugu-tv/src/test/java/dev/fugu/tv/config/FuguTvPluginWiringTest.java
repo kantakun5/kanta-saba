@@ -22,8 +22,11 @@ import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -37,9 +40,10 @@ import org.junit.jupiter.api.Test;
  * without a Paper classloader (a real {@code FuguTvPlugin} instance cannot be
  * constructed in unit tests): equipment provider registration/unregistration,
  * the FTC1 purchase bridge hand-off to the subscription manager, the real
- * hub panel constructor, and the public-history store wiring. Live
- * ServicesManager registration on enable/disable is covered by the static
- * unregister core in {@code FuguTvPluginShutdownTest} plus gate-3 live tests.
+ * hub panel constructor, the public-history store wiring and the purchase
+ * operational gate fed to provider/bridge/hub. Live ServicesManager
+ * registration on enable/disable is covered by the static unregister core in
+ * {@code FuguTvPluginShutdownTest} plus gate-3 live tests.
  */
 class FuguTvPluginWiringTest {
 
@@ -118,7 +122,7 @@ class FuguTvPluginWiringTest {
         assertTrue(text.contains("new TvHubPanelProvider("));
         assertFalse(text.contains("new TvHubPanelProvider()"),
                 "sealed no-arg hub provider must be replaced by the real-view constructor");
-        assertTrue(text.contains("traderBridge::isBlocksUnlocked"));
+        assertTrue(text.contains("traderBridge::isBlocksUnlockedAsync"));
         assertTrue(text.contains("this::activeTvCount"));
         assertTrue(text.contains(
                 "SELECT COUNT(DISTINCT tv_id) FROM tv_installations WHERE owner_uuid=? AND state='ACTIVE'"));
@@ -126,8 +130,42 @@ class FuguTvPluginWiringTest {
         assertTrue(text.contains("TvCatalogService.APPROVED_LOCAL_PRESETS"));
         assertFalse(text.contains("new TvCatalogService()"),
                 "plugin must use the public-history-aware catalog constructor");
+        assertTrue(text.contains("config.publicHistoryRetentionDays()"));
         assertTrue(text.contains("setPublicHistory(publicHistoryStore"));
         assertTrue(text.contains("setPublicHistory(null, null, null)"));
+        // Patrol follow-up: operational gate fed to provider, bridge and hub,
+        // with every fail-closed condition spelled out in the static core.
+        long gateRefs = text.split("this::purchaseOperationalGate", -1).length - 1L;
+        assertEquals(3L, gateRefs, "operational gate supplier must feed provider, bridge and hub");
+        assertTrue(text.contains("StartupRecoveryPhase.READY_NORMAL"));
+        assertTrue(text.contains("LifecycleState.RUNNING"));
+        assertTrue(text.contains("!gate.mutationsPaused()"));
+        assertTrue(text.contains("!gate.isEmergencyDisableTriggered()"));
+        assertTrue(text.contains("DbOpenMode.FAIL_CLOSED_DO_NOT_OPEN"));
+        assertTrue(text.contains("mode.isReadOnly()"));
+        assertTrue(text.contains("this::verifyHarnessCompiledFailClosed"));
+        // Quit cleanup: hub pending state plus ACTIVE-count caches.
+        assertTrue(text.contains("setQuitCleanup(this::clearPlayerCachesOnQuit)"));
+        assertTrue(text.contains("hubPanelProvider.clearPlayer(playerId)"));
+        assertTrue(text.contains("activeTvCountCache.remove(playerId)"));
+        assertTrue(text.contains("activeTvCountRefreshInFlight.remove(playerId)"));
+        assertTrue(text.contains("subscriptionManager.setQuitCleanup(null)"));
+        // Public-history snapshot warm-up on the writer after DB open.
+        assertTrue(text.contains("refreshPublicHistoryCacheAsync()"));
+        assertTrue(text.contains("store.refreshCache(db, maxEntries)"));
+        // P1-5: provider registration, hub registration and the purchase
+        // bridge attachment must all sit after the successful DB open, so
+        // the FAIL_CLOSED / DB-open-failure early returns never publish them.
+        int dbOpenIdx = text.indexOf("TvDatabase.openRw(dbFile");
+        assertTrue(dbOpenIdx > 0, "DB open site must be present");
+        assertTrue(text.indexOf("\n        registerEquipmentProvider();") > dbOpenIdx,
+                "equipment provider must register only after DB open");
+        assertTrue(text.indexOf("subscriptionManager.setTraderPurchaseBridge(traderPurchaseBridge)") > dbOpenIdx,
+                "purchase bridge must attach only after DB open");
+        assertTrue(text.indexOf("TvHubPanelBridge.register(this, hubPanelProvider)") > dbOpenIdx,
+                "hub panel must register only after DB open");
+        assertTrue(text.indexOf("\n        refreshPublicHistoryCacheAsync();") > dbOpenIdx,
+                "public-history warm-up must run only after DB open");
     }
 
     @Test
@@ -135,15 +173,20 @@ class FuguTvPluginWiringTest {
         var config = TvPluginConfig.builder()
                 .feature(TvPluginConfig.Feature.PURCHASE, true)
                 .build();
-        // Same constructor shape FuguTvPlugin uses; null bridge fails closed
-        // only for quote actions, the inspect view itself stays real.
-        var provider = new TvHubPanelProvider(() -> config, () -> false, null, id -> true, id -> 2);
+        // Same constructor shape FuguTvPlugin uses (operational gate third,
+        // async unlock check fifth); null bridge fails closed only for quote
+        // actions, the inspect view itself stays real.
+        var provider = new TvHubPanelProvider(() -> config, () -> false, () -> true, null,
+                id -> CompletableFuture.completedFuture(true), id -> 2);
         var view = provider.inspect(
                 HubPanelRequest.inspect(UUID.randomUUID(), "Tester", TvHubPanelProvider.ENTRY_ID)).join();
         assertEquals("OPEN", view.statusBadge());
         assertEquals("2/3", view.metrics().get(0).value());
         assertEquals(3, view.sections().get(0).rows().size());
         assertFalse(view.notice().contains("封止"), "Wave 2B hub view must not show the sealed notice");
+        // Quit cleanup entry point: drops pending state, null-safe.
+        provider.clearPlayer(null);
+        provider.clearPlayer(UUID.randomUUID());
     }
 
     @Test
@@ -152,7 +195,7 @@ class FuguTvPluginWiringTest {
                 (player, channel, payload) -> {}, uuid -> null, (uuid, message) -> {},
                 System::currentTimeMillis, Runnable::run);
         var ctx = new ControlContext(new DeploymentId("dep-wiring"), 1L);
-        var bridge = new TvTraderPurchaseBridge(() -> null, () -> false,
+        var bridge = new TvTraderPurchaseBridge(() -> null, () -> false, () -> true,
                 () -> Optional.of(ctx), () -> null, () -> null, System::currentTimeMillis);
         Field field = TvSubscriptionManager.class.getDeclaredField("traderPurchaseBridge");
         field.setAccessible(true);
@@ -164,12 +207,35 @@ class FuguTvPluginWiringTest {
     }
 
     @Test
-    void catalogServiceWiresPublicHistoryStoreWithLazyDatabase() {
+    void subscriptionManagerQuitCleanupRunsOnQuit() {
+        var subs = new TvSubscriptionManager(null, new TvActorSessionRegistry(), null,
+                (player, channel, payload) -> {}, uuid -> null, (uuid, message) -> {},
+                System::currentTimeMillis, Runnable::run);
+        List<UUID> cleaned = new ArrayList<>();
+        subs.setQuitCleanup(cleaned::add);
+        UUID player = UUID.randomUUID();
+        assertTrue(subs.onQuit(player));
+        assertEquals(List.of(player), cleaned);
+        assertFalse(subs.onQuit(null));
+        assertEquals(List.of(player), cleaned, "null quit must not invoke the cleanup hook");
+        // Null resets to a no-op (the plugin's shutdown detach path).
+        subs.setQuitCleanup(null);
+        assertTrue(subs.onQuit(player));
+        assertEquals(List.of(player), cleaned);
+    }
+
+    @Test
+    void catalogServiceWiresPublicHistoryStoreCacheOnly() {
         var catalog = new TvCatalogService(TvCatalogService.APPROVED_LOCAL_PRESETS,
-                () -> null, new TvPublicHistoryStore(), () -> false, () -> 50);
-        // History disabled (and no DB yet): preset-only shelf, exactly as pre-2B.
+                new TvPublicHistoryStore(), () -> false, () -> 50, () -> 30, System::currentTimeMillis);
+        // History disabled: preset-only shelf, exactly as pre-2B.
         assertEquals(1, catalog.homeViews("").size());
         assertEquals(TvCatalogService.APPROVED_LOCAL_PRESETS.size(), catalog.approvedPresets().size());
+        // Enabled but the writer-side snapshot was never warmed: still
+        // preset-only (the catalog never reads the DB on the calling thread).
+        var warm = new TvCatalogService(TvCatalogService.APPROVED_LOCAL_PRESETS,
+                new TvPublicHistoryStore(), () -> true, () -> 50, () -> 30, System::currentTimeMillis);
+        assertEquals(1, warm.homeViews("").size());
     }
 
     @Test

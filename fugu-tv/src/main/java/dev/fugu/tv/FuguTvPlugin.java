@@ -199,15 +199,19 @@ public final class FuguTvPlugin extends JavaPlugin {
         // instead of breaking startup.
         traderPurchaseBridge = new TvTraderPurchaseBridge(
                 () -> config,
-                () -> metadata != null && metadata.verifyHarnessCompiled(),
+                this::verifyHarnessCompiledFailClosed,
+                this::purchaseOperationalGate,
                 economyBridge::adoptedContextIfActive,
                 () -> service(TraderEquipmentService.class),
                 () -> service(OperationAuthorizationService.class),
                 System::currentTimeMillis);
         equipmentProvider = new TvEquipmentProvider(
                 () -> config,
-                () -> metadata != null && metadata.verifyHarnessCompiled());
-        registerEquipmentProvider();
+                this::verifyHarnessCompiledFailClosed,
+                this::purchaseOperationalGate);
+        // Not registered yet: the equipment provider is only published after
+        // tv.db opened successfully (see the exposure point below), so the
+        // FAIL_CLOSED_DO_NOT_OPEN / DB-open-failure returns stay unregistered.
         computeApprovedPluginDigestsAsync();
 
         furnitureManager = new TvFurnitureManager(this, items, spatialIndex, pendingBarrier,
@@ -216,19 +220,21 @@ public final class FuguTvPlugin extends JavaPlugin {
         furnitureManager.setVerifyCompiledSupplier(() -> metadata.verifyHarnessCompiled());
 
         // ---- Lane B3-Code final wiring (playback/net/catalog/cmd/hub/pack) ----
-        // Wave 2B (§2.7): shared public-history store. The database field is
-        // still null at this point (opened below), so the catalog receives it
-        // through a lazy supplier that reads the field at call time.
+        // Wave 2B (§2.7): shared public-history store. The catalog reads only
+        // the store's writer-warmed in-memory snapshot (no database supplier);
+        // the snapshot is warmed on tv-db-writer after the DB opens below.
         publicHistoryStore = new TvPublicHistoryStore();
         catalogService = new TvCatalogService(
                 TvCatalogService.APPROVED_LOCAL_PRESETS,
-                () -> database,
                 publicHistoryStore,
                 () -> config != null && metadata != null
                         && config.effectiveEnabled(TvPluginConfig.Feature.PUBLIC_HISTORY,
                                 metadata.verifyHarnessCompiled()),
                 () -> config == null ? TvPublicHistoryStore.DEFAULT_MAX_ENTRIES
-                        : config.publicHistoryMaxEntries());
+                        : config.publicHistoryMaxEntries(),
+                () -> config == null ? TvPublicHistoryStore.DEFAULT_RETENTION_DAYS
+                        : config.publicHistoryRetentionDays(),
+                System::currentTimeMillis);
         actorRegistry = new TvActorSessionRegistry();
         playbackManager = new TvPlaybackManager(() -> database, dbWriter,
                 config.queueMaxTotal(), config.queueMaxPerNonOwner(),
@@ -236,7 +242,7 @@ public final class FuguTvPlugin extends JavaPlugin {
         actorRegistry.setInvalidationSink(playbackManager);
         playbackManager.setDispatchGate(gate);
         playbackManager.setPublicHistory(publicHistoryStore, () -> config,
-                () -> metadata != null && metadata.verifyHarnessCompiled());
+                this::verifyHarnessCompiledFailClosed);
         actorRegistry.setControlRadiusBlocks(config.interactionMaxControlRadiusBlocks());
         furnitureManager.setLeaseInvalidator(uuid -> actorRegistry.invalidateLease(uuid));
         subscriptionManager = new TvSubscriptionManager(playbackManager, actorRegistry, catalogService,
@@ -254,7 +260,8 @@ public final class FuguTvPlugin extends JavaPlugin {
                 System::currentTimeMillis,
                 this::runOnMainTask);
         subscriptionManager.setDispatchGate(gate);
-        subscriptionManager.setTraderPurchaseBridge(traderPurchaseBridge);
+        subscriptionManager.setQuitCleanup(this::clearPlayerCachesOnQuit);
+        // The purchase bridge is attached only after the DB opened (below).
         subscriptionManager.setRadii(config.nearbyRadiusBlocks(),
                 config.interactionMaxControlRadiusBlocks());
         subscriptionManager.setCommandWatchClearedListener(uuid -> {
@@ -268,11 +275,12 @@ public final class FuguTvPlugin extends JavaPlugin {
         resourcePackBridge = TvResourcePackBridge.fromBukkit();
         hubPanelProvider = new TvHubPanelProvider(
                 () -> config,
-                () -> metadata != null && metadata.verifyHarnessCompiled(),
+                this::verifyHarnessCompiledFailClosed,
+                this::purchaseOperationalGate,
                 traderPurchaseBridge,
-                traderBridge::isBlocksUnlocked,
+                traderBridge::isBlocksUnlockedAsync,
                 this::activeTvCount);
-        hubUnregister = TvHubPanelBridge.register(this, hubPanelProvider);
+        // Registered only after the DB opened successfully (below).
         Bukkit.getPluginManager().registerEvents(subscriptionManager, this);
         channelHandler.registerChannels();
         PluginCommand tv = getCommand("tv");
@@ -322,6 +330,22 @@ public final class FuguTvPlugin extends JavaPlugin {
             return;
         }
 
+        // Wave 2B exposure point (patrol P1-5): only after tv.db opened
+        // successfully are the B-238 equipment provider, the FTC1 purchase
+        // bridge and the /menu panel published. The FAIL_CLOSED_DO_NOT_OPEN
+        // and DB-open-failure returns above never reach this point and stay
+        // unregistered. Read-only restart-check mode does register here, but
+        // purchaseOperationalGate() stays false there, so the provider
+        // catalog, eligibility checks and hub purchase actions fail closed.
+        registerEquipmentProvider();
+        if (subscriptionManager != null) {
+            subscriptionManager.setTraderPurchaseBridge(traderPurchaseBridge);
+        }
+        if (hubPanelProvider != null) {
+            hubUnregister = TvHubPanelBridge.register(this, hubPanelProvider);
+        }
+        refreshPublicHistoryCacheAsync();
+
         if (!mode.isReadOnly()) {
             purchaseService = new TvPurchaseService(database, dbWriter, gate, economyBridge,
                     this::verifyGateValidMainBounded);
@@ -348,6 +372,116 @@ public final class FuguTvPlugin extends JavaPlugin {
             return reg == null ? null : reg.getProvider();
         } catch (Throwable e) {
             return null;
+        }
+    }
+
+    /**
+     * Wave 2B operational (purchase) gate: true only in READY_NORMAL with a
+     * RUNNING, unpaused, non-emergency dispatch gate, a writable (non
+     * read-only, non fail-closed) launch mode, and an opened database.
+     * Every other state — including any thrown exception — is fail-closed.
+     * Supplied to the equipment provider, purchase bridge and hub panel.
+     */
+    private boolean purchaseOperationalGate() {
+        try {
+            return isPurchaseOperational(startupPhase.get(), gate, resolution, database);
+        } catch (Throwable e) {
+            return false;
+        }
+    }
+
+    /**
+     * Static core of {@link #purchaseOperationalGate()}, package-private for
+     * the shutdown test. All conditions must hold; nulls fail closed.
+     */
+    static boolean isPurchaseOperational(StartupRecoveryPhase phase, DispatchGate gate,
+            LaunchIntentResolver.Resolution resolution, TvDatabase database) {
+        if (phase != StartupRecoveryPhase.READY_NORMAL) {
+            return false;
+        }
+        if (gate == null || database == null || resolution == null) {
+            return false;
+        }
+        DbOpenMode mode = resolution.mode();
+        if (mode == null || mode.isReadOnly() || mode == DbOpenMode.FAIL_CLOSED_DO_NOT_OPEN) {
+            return false;
+        }
+        return gate.lifecycleState() == LifecycleState.RUNNING
+                && !gate.mutationsPaused()
+                && !gate.isEmergencyDisableTriggered();
+    }
+
+    /**
+     * Verify-compiled flag for the Wave 2B components with fail-closed
+     * unknown handling: a null metadata is reported as verify-compiled
+     * ({@code true}), so purchase/public-history {@code effectiveEnabled}
+     * checks stay OFF instead of falling back to general-JAR treatment.
+     */
+    private boolean verifyHarnessCompiledFailClosed() {
+        return verifyCompiledOrFailClosed(metadata);
+    }
+
+    /** Static core of {@link #verifyHarnessCompiledFailClosed()}, package-private for tests. */
+    static boolean verifyCompiledOrFailClosed(TvBuildMetadata meta) {
+        return meta == null || meta.verifyHarnessCompiled();
+    }
+
+    /**
+     * Quit cleanup wired into {@code TvSubscriptionManager.setQuitCleanup}:
+     * drops the hub panel's pending quote state and this player's cached
+     * ACTIVE-TV count. Null-safe and exception-safe (quit processing in the
+     * manager also guards throwables, but the caches must not leak on throw).
+     */
+    private void clearPlayerCachesOnQuit(UUID playerId) {
+        if (playerId == null) {
+            return;
+        }
+        try {
+            if (hubPanelProvider != null) {
+                hubPanelProvider.clearPlayer(playerId);
+            }
+        } catch (Throwable ignored) {
+            // best-effort quit cleanup
+        }
+        activeTvCountCache.remove(playerId);
+        activeTvCountRefreshInFlight.remove(playerId);
+    }
+
+    /**
+     * Warms the public-history in-memory snapshot on tv-db-writer after the
+     * DB opened, so pre-existing history rows appear in {@code homeViews}
+     * from the first read instead of only after the next playback record.
+     * Submitted ahead of startup recovery; a rejection or DB failure leaves
+     * the previous (empty) snapshot intact.
+     */
+    private void refreshPublicHistoryCacheAsync() {
+        TvPublicHistoryStore store = publicHistoryStore;
+        TvDatabase db = database;
+        TvDbWriter writer = dbWriter;
+        if (store == null || db == null || writer == null || !writer.isAccepting()) {
+            return;
+        }
+        int maxEntries = config == null ? TvPublicHistoryStore.DEFAULT_MAX_ENTRIES
+                : config.publicHistoryMaxEntries();
+        try {
+            writer.submit(() -> {
+                warmPublicHistoryCache(store, db, maxEntries);
+                return null;
+            });
+        } catch (RejectedExecutionException ignored) {
+            // writer already stopping: snapshot stays cold, shelf shows presets only
+        }
+    }
+
+    /** Static core of the cache warm-up, package-private for the shutdown test. Null-safe, never throws. */
+    static void warmPublicHistoryCache(TvPublicHistoryStore store, TvDatabase db, int maxEntries) {
+        if (store == null || db == null) {
+            return;
+        }
+        try {
+            store.refreshCache(db, maxEntries);
+        } catch (Throwable ignored) {
+            // previous snapshot stays intact (refreshCache swaps only on success)
         }
     }
 
@@ -760,8 +894,8 @@ public final class FuguTvPlugin extends JavaPlugin {
 
     /**
      * Stops the auto-advance timer, unregisters channels/hub/equipment
-     * provider, detaches the Wave 2B purchase bridge and public-history
-     * recording, and invalidates the verify gate. Idempotent; called first
+     * provider, detaches the Wave 2B purchase bridge, quit cleanup and
+     * public-history recording, and invalidates the verify gate. Idempotent; called first
      * from {@code onDisable} and from the clean-drain preparation.
      */
     private void shutdownLaneB3Components() {
@@ -783,6 +917,7 @@ public final class FuguTvPlugin extends JavaPlugin {
         try {
             if (subscriptionManager != null) {
                 subscriptionManager.setTraderPurchaseBridge(null);
+                subscriptionManager.setQuitCleanup(null);
             }
         } catch (Throwable ignored) {
             // best-effort during shutdown

@@ -8,12 +8,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.fugu.api.operation.OperationAuthorizationService;
 import dev.fugu.api.trader.EquipmentRejectReason;
 import dev.fugu.api.trader.TraderEquipmentService;
+import dev.fugu.api.trader.TraderStateService;
 import dev.fugu.contracts.control.ControlContext;
 import dev.fugu.contracts.ids.DeploymentId;
+import dev.fugu.contracts.ids.PlayerId;
 import dev.fugu.tv.config.TvPluginConfig;
 import dev.fugu.tv.core.protocol.TvRejectionCode;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.UUID;
@@ -23,6 +27,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.Test;
 
 class TvTraderPurchaseBridgeTest {
@@ -46,11 +51,19 @@ class TvTraderPurchaseBridgeTest {
         boolean purchaseExceptional;
         String purchaseOutcome = "COMPLETED";
         long catalogGeneration = 42L;
+        boolean manualQuotes;
+        final List<CompletableFuture<TraderEquipmentService.EquipmentQuoteResult>> pendingQuotes =
+                new CopyOnWriteArrayList<>();
 
         @Override
         public CompletableFuture<TraderEquipmentService.EquipmentQuoteResult> createEquipmentQuoteAsync(
                 TraderEquipmentService.EquipmentQuoteRequest req) {
             quoteRequests.add(req);
+            if (manualQuotes) {
+                var pending = new CompletableFuture<TraderEquipmentService.EquipmentQuoteResult>();
+                pendingQuotes.add(pending);
+                return pending;
+            }
             if (quoteThrow != null) {
                 throw quoteThrow;
             }
@@ -104,7 +117,8 @@ class TvTraderPurchaseBridgeTest {
                    AtomicReference<TvPluginConfig> config, AtomicReference<Optional<ControlContext>> ctx,
                    AtomicReference<TraderEquipmentService> equipService,
                    AtomicReference<OperationAuthorizationService> authService,
-                   AtomicBoolean verifyCompiled) {}
+                   AtomicBoolean verifyCompiled, AtomicReference<BooleanSupplier> verifySupplier,
+                   AtomicReference<BooleanSupplier> operationalSupplier) {}
 
     static Harness newHarness() {
         var equip = new FakeEquipment();
@@ -118,9 +132,13 @@ class TvTraderPurchaseBridgeTest {
         var equipService = new AtomicReference<TraderEquipmentService>(equip);
         var authService = new AtomicReference<OperationAuthorizationService>(auth);
         var verifyCompiled = new AtomicBoolean(false);
-        var bridge = new TvTraderPurchaseBridge(config::get, verifyCompiled::get, ctx::get,
+        var verifySupplier = new AtomicReference<BooleanSupplier>(verifyCompiled::get);
+        var operationalSupplier = new AtomicReference<BooleanSupplier>(() -> true);
+        var bridge = new TvTraderPurchaseBridge(config::get, () -> verifySupplier.get().getAsBoolean(),
+                () -> operationalSupplier.get().getAsBoolean(), ctx::get,
                 equipService::get, authService::get, clock::get);
-        return new Harness(bridge, equip, auth, clock, config, ctx, equipService, authService, verifyCompiled);
+        return new Harness(bridge, equip, auth, clock, config, ctx, equipService, authService,
+                verifyCompiled, verifySupplier, operationalSupplier);
     }
 
     static TvTraderPurchaseBridge.PurchaseReply reply(CompletableFuture<TvTraderPurchaseBridge.PurchaseReply> f)
@@ -135,6 +153,7 @@ class TvTraderPurchaseBridgeTest {
     }
 
     static void assertWireSafe(TvTraderPurchaseBridge.PurchaseReply r) {
+        assertTrue(r.detailOrEmpty().chars().allMatch(c -> c < 128), r.detailOrEmpty());
         assertTrue(r.detailOrEmpty().getBytes(StandardCharsets.UTF_8).length <= 256, r.detailOrEmpty());
         assertFalse(r.detailOrEmpty().contains("://"), r.detailOrEmpty());
         assertFalse(r.detailOrEmpty().contains(QUOTE_SECRET), r.detailOrEmpty());
@@ -457,5 +476,211 @@ class TvTraderPurchaseBridgeTest {
         h.bridge().clearPlayer(PLAYER);
         assertRejected(reply(h.bridge().queryOrderStatus(PLAYER, "o-ok")),
                 TvRejectionCode.RESYNC_RESUBSCRIBE_REQUIRED, "equipment:ORDER_STATUS_UNAVAILABLE");
+    }
+
+    @Test
+    void operationalGateOffDisablesAllPurchaseMethods() throws Exception {
+        var h = newHarness();
+        h.operationalSupplier().set(() -> false);
+        assertRejected(reply(h.bridge().requestQuote(PLAYER, "q1", SMALL, 1, "fugu_coin", 2, 500_000L, "tv")),
+                TvRejectionCode.UNSUPPORTED_COMMAND, "tv:purchase_disabled");
+        assertRejected(reply(h.bridge().submitOrder(PLAYER, "q1", "o1", SMALL, 1, "fugu_coin", 2, 500_000L, "tv")),
+                TvRejectionCode.UNSUPPORTED_COMMAND, "tv:purchase_disabled");
+        assertRejected(reply(h.bridge().queryOrderStatus(PLAYER, "o1")),
+                TvRejectionCode.UNSUPPORTED_COMMAND, "tv:purchase_disabled");
+        assertEquals(0, h.equip().quoteRequests.size());
+
+        var throwing = newHarness();
+        throwing.operationalSupplier().set(() -> { throw new IllegalStateException("gate-secret"); });
+        assertRejected(reply(throwing.bridge().requestQuote(PLAYER, "q1", SMALL, 1, "fugu_coin", 2, 500_000L, "tv")),
+                TvRejectionCode.UNSUPPORTED_COMMAND, "tv:purchase_disabled");
+
+        // A null operational supplier is a disabled gate, never an open one.
+        var nullGate = new TvTraderPurchaseBridge(() -> TvPluginConfig.builder()
+                        .feature(TvPluginConfig.Feature.PURCHASE, true).build(),
+                () -> false, null, () -> Optional.of(CTX), () -> new FakeEquipment(),
+                () -> new FakeAuth(), () -> 1_000_000L);
+        assertRejected(reply(nullGate.requestQuote(PLAYER, "q1", SMALL, 1, "fugu_coin", 2, 500_000L, "tv")),
+                TvRejectionCode.UNSUPPORTED_COMMAND, "tv:purchase_disabled");
+        assertRejected(reply(nullGate.queryOrderStatus(PLAYER, "o1")),
+                TvRejectionCode.UNSUPPORTED_COMMAND, "tv:purchase_disabled");
+    }
+
+    @Test
+    void verifySupplierNullOrThrowingNeverOpensAsGeneralJar() throws Exception {
+        var throwing = newHarness();
+        throwing.verifySupplier().set(() -> { throw new IllegalStateException("verify-secret"); });
+        assertRejected(reply(throwing.bridge().requestQuote(PLAYER, "q1", SMALL, 1, "fugu_coin", 2, 500_000L, "tv")),
+                TvRejectionCode.UNSUPPORTED_COMMAND, "tv:purchase_disabled");
+        assertRejected(reply(throwing.bridge().queryOrderStatus(PLAYER, "o1")),
+                TvRejectionCode.UNSUPPORTED_COMMAND, "tv:purchase_disabled");
+        assertEquals(0, throwing.equip().quoteRequests.size());
+
+        var nullVerify = new TvTraderPurchaseBridge(() -> TvPluginConfig.builder()
+                        .feature(TvPluginConfig.Feature.PURCHASE, true).build(),
+                null, () -> true, () -> Optional.of(CTX), () -> new FakeEquipment(),
+                () -> new FakeAuth(), () -> 1_000_000L);
+        assertRejected(reply(nullVerify.requestQuote(PLAYER, "q1", SMALL, 1, "fugu_coin", 2, 500_000L, "tv")),
+                TvRejectionCode.UNSUPPORTED_COMMAND, "tv:purchase_disabled");
+        assertRejected(reply(nullVerify.submitOrder(PLAYER, "q1", "o1", SMALL, 1, "fugu_coin", 2, 500_000L, "tv")),
+                TvRejectionCode.UNSUPPORTED_COMMAND, "tv:purchase_disabled");
+        assertRejected(reply(nullVerify.queryOrderStatus(PLAYER, "o1")),
+                TvRejectionCode.UNSUPPORTED_COMMAND, "tv:purchase_disabled");
+    }
+
+    @Test
+    void nonCanonicalClientScalesRejectedEvenWhenPriceMatchesThatScale() throws Exception {
+        var h = newHarness();
+        assertRejected(reply(h.bridge().requestQuote(PLAYER, "q1", SMALL, 1, "fugu_coin", 0, 5_000L, "tv")),
+                TvRejectionCode.RESYNC_RESUBSCRIBE_REQUIRED, "equipment:PRICE_OR_GENERATION_MISMATCH");
+        assertRejected(reply(h.bridge().requestQuote(PLAYER, "q1", SMALL, 1, "fugu_coin", 3, 5_000_000L, "tv")),
+                TvRejectionCode.RESYNC_RESUBSCRIBE_REQUIRED, "equipment:PRICE_OR_GENERATION_MISMATCH");
+        assertEquals(0, h.equip().quoteRequests.size());
+
+        reply(h.bridge().requestQuote(PLAYER, "q1", SMALL, 1, "fugu_coin", 2, 500_000L, "tv"));
+        assertRejected(reply(h.bridge().submitOrder(PLAYER, "q1", "o1", SMALL, 1, "fugu_coin", 3, 5_000_000L, "tv")),
+                TvRejectionCode.RESYNC_RESUBSCRIBE_REQUIRED, "equipment:PRICE_OR_GENERATION_MISMATCH");
+        assertRejected(reply(h.bridge().submitOrder(PLAYER, "q1", "o1", SMALL, 1, "fugu_coin", 0, 5_000L, "tv")),
+                TvRejectionCode.RESYNC_RESUBSCRIBE_REQUIRED, "equipment:PRICE_OR_GENERATION_MISMATCH");
+        assertEquals(0, h.equip().purchaseRequests.size());
+    }
+
+    @Test
+    void nonCanonicalConfigCurrencyDisablesPurchase() throws Exception {
+        var badId = newHarness();
+        badId.config().set(TvPluginConfig.builder().currencyId("euro")
+                .feature(TvPluginConfig.Feature.PURCHASE, true).build());
+        assertRejected(reply(badId.bridge().requestQuote(PLAYER, "q1", SMALL, 1, "fugu_coin", 2, 500_000L, "tv")),
+                TvRejectionCode.UNSUPPORTED_COMMAND, "tv:purchase_disabled");
+
+        var badScale = newHarness();
+        badScale.config().set(TvPluginConfig.builder().currencyScale(3)
+                .feature(TvPluginConfig.Feature.PURCHASE, true).build());
+        assertRejected(reply(badScale.bridge().requestQuote(PLAYER, "q1", SMALL, 1, "fugu_coin", 2, 500_000L, "tv")),
+                TvRejectionCode.UNSUPPORTED_COMMAND, "tv:purchase_disabled");
+        assertEquals(0, badScale.equip().quoteRequests.size());
+    }
+
+    @Test
+    void quoteResultPriceMustMatchCanonicalAndIsNeverHeldOtherwise() throws Exception {
+        for (long badPrice : new long[]{0L, 499_999L, 500_001L, 5_000L}) {
+            var h = newHarness();
+            h.equip().quoteOverride = TraderEquipmentService.EquipmentQuoteResult.ok(
+                    QUOTE_SECRET, badPrice, 42L, 7L, 1L, "2099-01-01T00:00:00Z");
+            assertRejected(reply(h.bridge().requestQuote(PLAYER, "q1", SMALL, 1, "fugu_coin", 2, 500_000L, "tv")),
+                    TvRejectionCode.RESYNC_RESUBSCRIBE_REQUIRED, "equipment:PRICE_OR_GENERATION_MISMATCH");
+            assertRejected(reply(h.bridge().submitOrder(PLAYER, "q1", "o1", SMALL, 1, "fugu_coin", 2, 500_000L, "tv")),
+                    TvRejectionCode.RESYNC_RESUBSCRIBE_REQUIRED, "tv:quote_required");
+            assertEquals(0, h.equip().purchaseRequests.size());
+        }
+    }
+
+    @Test
+    void invalidQuoteRequestIdRejected() throws Exception {
+        var h = newHarness();
+        for (String bad : new String[]{null, "", "   "}) {
+            assertRejected(reply(h.bridge().requestQuote(PLAYER, bad, SMALL, 1, "fugu_coin", 2, 500_000L, "tv")),
+                    TvRejectionCode.INVALID_FRAME, "tv:invalid_request");
+        }
+        assertEquals(0, h.equip().quoteRequests.size());
+    }
+
+    @Test
+    void detailIsPrintableAsciiOnly() {
+        String out = TvTraderPurchaseBridge.detail(
+                "equipment:OK-" + "あ".repeat(80) + "://secret-\n\t" + "B".repeat(400));
+        assertTrue(out.chars().allMatch(c -> c >= 0x20 && c < 0x7f), out);
+        assertTrue(out.getBytes(StandardCharsets.UTF_8).length <= 256);
+        assertFalse(out.contains("://"));
+        assertTrue(out.startsWith("equipment:OK-"));
+        assertEquals("", TvTraderPurchaseBridge.detail(null));
+    }
+
+    @Test
+    void lateQuoteCompletionDoesNotOverwriteNewerHeldQuote() throws Exception {
+        var h = newHarness();
+        h.equip().manualQuotes = true;
+        var f1 = h.bridge().requestQuote(PLAYER, "q-old", SMALL, 1, "fugu_coin", 2, 500_000L, "tv");
+        var f2 = h.bridge().requestQuote(PLAYER, "q-new", SMALL, 1, "fugu_coin", 2, 500_000L, "tv");
+        assertEquals(2, h.equip().pendingQuotes.size());
+        // Newer quote (viewEpoch 2) completes first and is held.
+        h.equip().pendingQuotes.get(1).complete(TraderEquipmentService.EquipmentQuoteResult.ok(
+                "quote-new-secret", 500_000L, 42L, 7L, 2L, "2099-01-01T00:00:00Z"));
+        assertTrue(reply(f2).accepted());
+        // Older quote (viewEpoch 1) completes late: accepted as a quote call, but must not replace held.
+        h.equip().pendingQuotes.get(0).complete(TraderEquipmentService.EquipmentQuoteResult.ok(
+                "quote-old-secret", 500_000L, 42L, 7L, 1L, "2099-01-01T00:00:00Z"));
+        assertTrue(reply(f1).accepted());
+        assertRejected(reply(h.bridge().submitOrder(PLAYER, "q-old", "o1", SMALL, 1, "fugu_coin", 2, 500_000L, "tv")),
+                TvRejectionCode.RESYNC_RESUBSCRIBE_REQUIRED, "tv:quote_required");
+        assertTrue(reply(h.bridge().submitOrder(PLAYER, "q-new", "o1", SMALL, 1, "fugu_coin", 2, 500_000L, "tv")).accepted());
+        assertEquals("quote-new-secret", h.equip().purchaseRequests.get(0).quoteId());
+    }
+
+    // ---------------- TvTraderUnlockBridge async (same-file coverage) ----------------
+
+    static class FakeTraderState implements TraderStateService {
+        volatile boolean syncUnlocked;
+        volatile CompletableFuture<Boolean> asyncResult;
+        volatile RuntimeException asyncThrow;
+
+        @Override public TraderStateService.State get(PlayerId playerId, String traderId) {
+            return new TraderStateService.State(0, null, null, null);
+        }
+        @Override public int addReputation(PlayerId playerId, String traderId, int delta, Instant nowUtc) { return 0; }
+        @Override public boolean completeDelivery(PlayerId playerId, String traderId, String periodId,
+                String orderKey, Instant nowUtc) { return false; }
+        @Override public int purchased(PlayerId playerId, String traderId, String itemKey, String periodId) { return 0; }
+        @Override public boolean tryRecordPurchase(PlayerId playerId, String traderId, String itemKey,
+                String periodId, int limit, Instant nowUtc) { return false; }
+        @Override public void reset(PlayerId playerId, String traderId) {}
+        @Override public boolean isUnlocked(PlayerId playerId, String traderId) { return syncUnlocked; }
+        @Override public CompletableFuture<Boolean> isUnlockedAsync(PlayerId playerId, String traderId) {
+            if (asyncThrow != null) {
+                throw asyncThrow;
+            }
+            return asyncResult;
+        }
+    }
+
+    public static final class FakeVillagerPlugin {
+        public Map<String, Object> traders() { return Map.of("blocks", new Object()); }
+    }
+
+    @Test
+    void unlockBridgeAsyncNormalizesAndFallsBack() throws Exception {
+        // Async happy path + null/exceptional completion normalization.
+        var state = new FakeTraderState();
+        var bridge = new TvTraderUnlockBridge(() -> state, FakeVillagerPlugin::new);
+        state.asyncResult = CompletableFuture.completedFuture(true);
+        assertTrue(bridge.isBlocksUnlockedAsync(PLAYER).get(5, TimeUnit.SECONDS));
+        state.asyncResult = CompletableFuture.completedFuture(false);
+        assertFalse(bridge.isBlocksUnlockedAsync(PLAYER).get(5, TimeUnit.SECONDS));
+        state.asyncResult = null;
+        assertFalse(bridge.isBlocksUnlockedAsync(PLAYER).get(5, TimeUnit.SECONDS));
+        state.asyncResult = CompletableFuture.failedFuture(new IllegalStateException("db-secret"));
+        assertFalse(bridge.isBlocksUnlockedAsync(PLAYER).get(5, TimeUnit.SECONDS));
+
+        // Default async implementations throw UnsupportedOperationException synchronously:
+        // fall back to the synchronous check off the calling thread.
+        var syncOnly = new FakeTraderState() {
+            @Override public CompletableFuture<Boolean> isUnlockedAsync(PlayerId playerId, String traderId) {
+                throw new UnsupportedOperationException("isUnlockedAsync");
+            }
+        };
+        syncOnly.syncUnlocked = true;
+        var fallbackBridge = new TvTraderUnlockBridge(() -> syncOnly, FakeVillagerPlugin::new);
+        assertTrue(fallbackBridge.isBlocksUnlockedAsync(PLAYER).get(5, TimeUnit.SECONDS));
+        syncOnly.syncUnlocked = false;
+        assertFalse(fallbackBridge.isBlocksUnlockedAsync(PLAYER).get(5, TimeUnit.SECONDS));
+
+        // Fail-closed guards.
+        assertFalse(bridge.isBlocksUnlockedAsync(null).get(5, TimeUnit.SECONDS));
+        var absentPlugin = new TvTraderUnlockBridge(() -> state, () -> null);
+        assertFalse(absentPlugin.isBlocksUnlockedAsync(PLAYER).get(5, TimeUnit.SECONDS));
+        var nullService = new TvTraderUnlockBridge(() -> null, FakeVillagerPlugin::new);
+        assertFalse(nullService.isBlocksUnlockedAsync(PLAYER).get(5, TimeUnit.SECONDS));
+        state.asyncThrow = new IllegalStateException("async-secret");
+        assertFalse(bridge.isBlocksUnlockedAsync(PLAYER).get(5, TimeUnit.SECONDS));
     }
 }
