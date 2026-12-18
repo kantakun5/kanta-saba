@@ -90,8 +90,9 @@ public final class TvTraderUnlockBridge {
      * Async unlock check via {@link TraderStateService#isUnlockedAsync} so callers never
      * block the main thread on the Core reader. Every unavailable/null/exceptional path
      * normalizes to {@code false}. Services that only implement the synchronous API
-     * (their async default throws {@link UnsupportedOperationException}) fall back to
-     * the synchronous check on a common-pool thread via {@link CompletableFuture#supplyAsync}.
+     * (their async default throws {@link UnsupportedOperationException}) fall back to the
+     * synchronous check on the already-resolved service off the calling thread; all
+     * villager-presence/Bukkit prechecks stay on the calling thread.
      */
     public CompletableFuture<Boolean> isBlocksUnlockedAsync(UUID playerUuid) {
         if (playerUuid == null || !villagerBridgeBlocksPresent()) {
@@ -106,11 +107,21 @@ public final class TvTraderUnlockBridge {
         if (service == null) {
             return CompletableFuture.completedFuture(false);
         }
+        PlayerId playerId = new PlayerId(playerUuid.toString());
         CompletableFuture<Boolean> future;
         try {
-            future = service.isUnlockedAsync(new PlayerId(playerUuid.toString()), BLOCKS_TRADER_ID);
+            future = service.isUnlockedAsync(playerId, BLOCKS_TRADER_ID);
         } catch (UnsupportedOperationException e) {
-            return CompletableFuture.supplyAsync(() -> isBlocksUnlocked(playerUuid));
+            // Prechecks already ran on the calling thread; only the Core sync read moves
+            // off-thread (no Bukkit API is touched from the worker).
+            TraderStateService resolved = service;
+            return CompletableFuture.supplyAsync(() -> {
+                try {
+                    return resolved.isUnlocked(playerId, BLOCKS_TRADER_ID);
+                } catch (Throwable fallbackError) {
+                    return false;
+                }
+            });
         } catch (Throwable e) {
             return CompletableFuture.completedFuture(false);
         }

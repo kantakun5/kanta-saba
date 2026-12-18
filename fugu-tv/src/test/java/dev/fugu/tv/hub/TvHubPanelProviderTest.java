@@ -221,6 +221,48 @@ class TvHubPanelProviderTest {
     }
 
     @Test
+    void currencyMismatchFailsClosedAsDisabledSale() {
+        var wrongCurrency = TvPluginConfig.builder()
+                .feature(TvPluginConfig.Feature.PURCHASE, true)
+                .currencyId("other_coin")
+                .playerMaxTvs(3)
+                .build();
+        HubPanelView byId = inspect(providerWithConfig(wrongCurrency, null));
+        assertEquals("CLOSED", byId.statusBadge());
+        assertEquals("一般販売は現在無効です", byId.notice());
+        assertEquals("無効", byId.metrics().get(2).value());
+
+        var wrongScale = TvPluginConfig.builder()
+                .feature(TvPluginConfig.Feature.PURCHASE, true)
+                .currencyScale(3)
+                .playerMaxTvs(3)
+                .build();
+        HubPanelView byScale = inspect(providerWithConfig(wrongScale, null));
+        assertEquals("CLOSED", byScale.statusBadge());
+        assertEquals("一般販売は現在無効です", byScale.notice());
+        assertEquals("無効", byScale.metrics().get(2).value());
+    }
+
+    @Test
+    void bridgePurchaseDisabledDetailIsTranslatedToDisabledSale() {
+        var equipment = new FakeEquipmentService();
+        TvPluginConfig bridgeCfg = config(false);
+        var disabledBridge = new TvTraderPurchaseBridge(
+                () -> bridgeCfg,
+                () -> false,
+                () -> true,
+                () -> Optional.of(CTX),
+                () -> equipment,
+                FakeAuthorizationService::new,
+                () -> System.currentTimeMillis());
+        var provider = provider(disabledBridge, true, 0);
+        HubPanelView view = act(provider, "quote_tv_small_1x1");
+        assertEquals("一般販売は現在無効です", view.notice());
+        assertEquals(HubPanelView.TONE_WARN, view.noticeTone());
+        assertNull(equipment.lastQuoteRequest);
+    }
+
+    @Test
     void operationalGateOffNullOrThrowingFailsClosed() {
         BooleanSupplier[] gates = {
             () -> false,
@@ -474,6 +516,13 @@ class TvHubPanelProviderTest {
         HubPanelView view = act(provider, "confirm_tv_small_1x1");
         assertEquals("見積が見つかりません。もう一度見積を取得してください", view.notice());
         assertNull(equipment.lastPurchaseRequest);
+
+        // The quote sequence survives clearPlayer, so a fresh quote after
+        // "relogin" works end to end with a new stable order id.
+        act(provider, "quote_tv_small_1x1");
+        HubPanelView confirmed = act(provider, "confirm_tv_small_1x1");
+        assertEquals("購入が完了しました。郵便受けから受け取ってください", confirmed.notice());
+        assertNotNull(equipment.lastPurchaseRequest);
     }
 
     @Test

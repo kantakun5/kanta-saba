@@ -997,21 +997,21 @@ public final class TvSubscriptionManager implements Listener {
                 return; // revocation since entry: no individual reply at all (fail-closed)
             }
             if (err != null || reply == null) {
-                sendResult(view, session, purchase.requestId(), "", null,
+                sendResult(current, session, purchase.requestId(), "", null,
                         TvRejectionCode.PERMISSION_DENIED, "tv:internal_error");
                 return;
             }
-            if (!stillV2Capable(view, session)) {
+            if (!stillV2Capable(current, session)) {
                 return; // unregistered after entry: no result frame either
             }
             TvRejectionCode code = reply.accepted() ? null
                     : (reply.rejectionCodeOrNull() == null ? TvRejectionCode.PERMISSION_DENIED : reply.rejectionCodeOrNull());
             String detail = reply.detailOrEmpty() == null ? "" : reply.detailOrEmpty();
             try {
-                sendFrame(view, new TvActionResultFrame(session.connectionId(), purchase.requestId(), "",
+                sendFrame(current, new TvActionResultFrame(session.connectionId(), purchase.requestId(), "",
                         session.activeSubGen, 0L, 0L, 0L, reply.accepted(), code, detail));
             } catch (RuntimeException e) {
-                sendResult(view, session, purchase.requestId(), "", null,
+                sendResult(current, session, purchase.requestId(), "", null,
                         TvRejectionCode.PERMISSION_DENIED, "tv:internal_error");
             }
         }));

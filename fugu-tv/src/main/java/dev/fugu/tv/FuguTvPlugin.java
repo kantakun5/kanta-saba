@@ -136,7 +136,7 @@ public final class FuguTvPlugin extends JavaPlugin {
     private TvHubPanelProvider hubPanelProvider;
     private Runnable hubUnregister;
     private TvEquipmentProvider equipmentProvider;
-    private boolean equipmentProviderRegistered;
+    private volatile boolean equipmentProviderRegistered;
     private TvTraderPurchaseBridge traderPurchaseBridge;
     private TvPublicHistoryStore publicHistoryStore;
     private final ConcurrentHashMap<UUID, Integer> activeTvCountCache = new ConcurrentHashMap<>();
@@ -209,9 +209,9 @@ public final class FuguTvPlugin extends JavaPlugin {
                 () -> config,
                 this::verifyHarnessCompiledFailClosed,
                 this::purchaseOperationalGate);
-        // Not registered yet: the equipment provider is only published after
-        // tv.db opened successfully (see the exposure point below), so the
-        // FAIL_CLOSED_DO_NOT_OPEN / DB-open-failure returns stay unregistered.
+        // Not published yet: purchase surfaces are only exposed once startup
+        // recovery reaches READY_NORMAL (see finishStartup), so the registry
+        // never caches an empty pre-ready catalog snapshot.
         computeApprovedPluginDigestsAsync();
 
         furnitureManager = new TvFurnitureManager(this, items, spatialIndex, pendingBarrier,
@@ -261,7 +261,7 @@ public final class FuguTvPlugin extends JavaPlugin {
                 this::runOnMainTask);
         subscriptionManager.setDispatchGate(gate);
         subscriptionManager.setQuitCleanup(this::clearPlayerCachesOnQuit);
-        // The purchase bridge is attached only after the DB opened (below).
+        // The purchase bridge is attached only at READY_NORMAL (in finishStartup).
         subscriptionManager.setRadii(config.nearbyRadiusBlocks(),
                 config.interactionMaxControlRadiusBlocks());
         subscriptionManager.setCommandWatchClearedListener(uuid -> {
@@ -280,7 +280,7 @@ public final class FuguTvPlugin extends JavaPlugin {
                 traderPurchaseBridge,
                 traderBridge::isBlocksUnlockedAsync,
                 this::activeTvCount);
-        // Registered only after the DB opened successfully (below).
+        // Registered only at READY_NORMAL (in finishStartup, below).
         Bukkit.getPluginManager().registerEvents(subscriptionManager, this);
         channelHandler.registerChannels();
         PluginCommand tv = getCommand("tv");
@@ -330,20 +330,14 @@ public final class FuguTvPlugin extends JavaPlugin {
             return;
         }
 
-        // Wave 2B exposure point (patrol P1-5): only after tv.db opened
-        // successfully are the B-238 equipment provider, the FTC1 purchase
-        // bridge and the /menu panel published. The FAIL_CLOSED_DO_NOT_OPEN
-        // and DB-open-failure returns above never reach this point and stay
-        // unregistered. Read-only restart-check mode does register here, but
-        // purchaseOperationalGate() stays false there, so the provider
-        // catalog, eligibility checks and hub purchase actions fail closed.
-        registerEquipmentProvider();
-        if (subscriptionManager != null) {
-            subscriptionManager.setTraderPurchaseBridge(traderPurchaseBridge);
-        }
-        if (hubPanelProvider != null) {
-            hubUnregister = TvHubPanelBridge.register(this, hubPanelProvider);
-        }
+        // No external purchase surface is published here: the B-238 equipment
+        // provider, the FTC1 purchase bridge and the /menu panel are only
+        // exposed from finishStartup once recovery reaches READY_NORMAL
+        // (patrol P0/P1). Publishing at BOOTING_LOCKED would let the trader
+        // registry cache an empty catalog snapshot forever, and publishing
+        // before recovery would leak surfaces on READY_READONLY /
+        // FAILED_CLOSED exits. Only the internal public-history snapshot is
+        // warmed here (writer thread, not an external publication).
         refreshPublicHistoryCacheAsync();
 
         if (!mode.isReadOnly()) {
@@ -1309,6 +1303,23 @@ public final class FuguTvPlugin extends JavaPlugin {
         }
         runOnMain(() -> {
             startupPhase.set(terminal);
+            // Wave 2B publication point (patrol P0/P1): purchase surfaces are
+            // exposed only here, on the main thread, after the phase update
+            // above, and only on the READY_NORMAL path whose operational gate
+            // now passes. READY_READONLY / FAILED_CLOSED never publish, so
+            // nothing is registered on those exits. If shutdown already ran,
+            // the gate (RUNNING / unpaused / not emergency-disabled) is false
+            // and this stays a no-op. Registering any earlier (BOOTING_LOCKED)
+            // would freeze an empty catalog snapshot in the trader registry.
+            if (terminal == StartupRecoveryPhase.READY_NORMAL && purchaseOperationalGate()) {
+                registerEquipmentProvider();
+                if (subscriptionManager != null) {
+                    subscriptionManager.setTraderPurchaseBridge(traderPurchaseBridge);
+                }
+                if (hubPanelProvider != null && hubUnregister == null) {
+                    hubUnregister = TvHubPanelBridge.register(this, hubPanelProvider);
+                }
+            }
             if (terminal == StartupRecoveryPhase.READY_NORMAL || terminal == StartupRecoveryPhase.READY_READONLY) {
                 furnitureManager.respawnMissing();
             }

@@ -33,7 +33,8 @@ import java.util.function.ToIntFunction;
  * <p>Every collaborator fails closed: the sale is exposed only when the
  * operational gate positively reports {@code true}, the verify-compiled
  * supplier positively reports {@code false} (general JAR), the config enables
- * {@code PURCHASE}, and the (asynchronous) blocks-unlock check returns
+ * {@code PURCHASE} with the canonical currency, and the (asynchronous)
+ * blocks-unlock check returns
  * {@code true}. Action ids use the hub wire token form
  * {@code [a-z0-9_]{1,32}} ({@code quote_<token>} / {@code confirm_<token>} /
  * {@code tv_cancel}).
@@ -101,13 +102,16 @@ public final class TvHubPanelProvider implements HubPanelProvider {
         return Set.of(ENTRY_ID);
     }
 
-    /** Drops the player's pending quote and quote sequence (called on quit/disconnect). */
+    /**
+     * Drops the player's pending quote (called on quit/disconnect). The quote
+     * sequence is intentionally kept (monotonic per player, like the bridge's
+     * view epoch) so a post-relogin quote can never reuse a pre-quit token.
+     */
     public void clearPlayer(UUID playerId) {
         if (playerId == null) {
             return;
         }
         pendingByPlayer.remove(playerId);
-        quoteSequences.remove(playerId);
     }
 
     @Override
@@ -273,7 +277,7 @@ public final class TvHubPanelProvider implements HubPanelProvider {
         if (haystack.contains("TRADER_LOCKED")) {
             return "建築士トビが未解放です";
         }
-        if (haystack.contains("PURCHASES_DISABLED")) {
+        if (haystack.contains("PURCHASES_DISABLED") || haystack.contains("PURCHASE_DISABLED")) {
             return "一般販売は現在無効です";
         }
         if (haystack.contains("QUOTE_REQUIRED_OR_EXPIRED")) {
@@ -329,6 +333,8 @@ public final class TvHubPanelProvider implements HubPanelProvider {
         TvPluginConfig config = safeConfig();
         boolean purchaseEnabled = operationalGateConfirmed() && verifyCompiledConfirmedFalse()
                 && config != null
+                && TvFurnitureSpec.CURRENCY_ID.equals(config.currencyId())
+                && config.currencyScale() == TvFurnitureSpec.DEFAULT_CURRENCY_SCALE
                 && config.effectiveEnabled(TvPluginConfig.Feature.PURCHASE, false);
         int count = safeCount(playerId);
         return unlockedFutureOf(playerId).handle((unlocked, error) -> new State(

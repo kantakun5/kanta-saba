@@ -25,6 +25,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
@@ -621,6 +622,7 @@ class TvTraderPurchaseBridgeTest {
 
     static class FakeTraderState implements TraderStateService {
         volatile boolean syncUnlocked;
+        volatile boolean syncThrowing;
         volatile CompletableFuture<Boolean> asyncResult;
         volatile RuntimeException asyncThrow;
 
@@ -634,7 +636,12 @@ class TvTraderPurchaseBridgeTest {
         @Override public boolean tryRecordPurchase(PlayerId playerId, String traderId, String itemKey,
                 String periodId, int limit, Instant nowUtc) { return false; }
         @Override public void reset(PlayerId playerId, String traderId) {}
-        @Override public boolean isUnlocked(PlayerId playerId, String traderId) { return syncUnlocked; }
+        @Override public boolean isUnlocked(PlayerId playerId, String traderId) {
+            if (syncThrowing) {
+                throw new IllegalStateException("sync-secret");
+            }
+            return syncUnlocked;
+        }
         @Override public CompletableFuture<Boolean> isUnlockedAsync(PlayerId playerId, String traderId) {
             if (asyncThrow != null) {
                 throw asyncThrow;
@@ -673,6 +680,20 @@ class TvTraderPurchaseBridgeTest {
         assertTrue(fallbackBridge.isBlocksUnlockedAsync(PLAYER).get(5, TimeUnit.SECONDS));
         syncOnly.syncUnlocked = false;
         assertFalse(fallbackBridge.isBlocksUnlockedAsync(PLAYER).get(5, TimeUnit.SECONDS));
+        // A throwing synchronous fallback read normalizes to false instead of completing exceptionally.
+        syncOnly.syncThrowing = true;
+        assertFalse(fallbackBridge.isBlocksUnlockedAsync(PLAYER).get(5, TimeUnit.SECONDS));
+        syncOnly.syncThrowing = false;
+        // Villager-presence precheck runs once on the calling thread; the off-thread
+        // fallback must not re-fetch the Bukkit plugin (supplier consulted exactly once).
+        var pluginCalls = new AtomicInteger(0);
+        var countingBridge = new TvTraderUnlockBridge(() -> syncOnly, () -> {
+            pluginCalls.incrementAndGet();
+            return new FakeVillagerPlugin();
+        });
+        syncOnly.syncUnlocked = true;
+        assertTrue(countingBridge.isBlocksUnlockedAsync(PLAYER).get(5, TimeUnit.SECONDS));
+        assertEquals(1, pluginCalls.get());
 
         // Fail-closed guards.
         assertFalse(bridge.isBlocksUnlockedAsync(null).get(5, TimeUnit.SECONDS));

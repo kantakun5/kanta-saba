@@ -89,9 +89,12 @@
   - `PROVIDER_ID = "fugu-tv"`, `TRADER_ID = "blocks"`, `STABLE_KEY_PREFIX = "EQ:fugu-tv:"`
   - `stableKeyFor(TvFurnitureSpec)`, `specForStableKey(String)`（`Optional<TvFurnitureSpec>`）
   - `placementTokenForOrder(String orderId)` = `UUID.nameUUIDFromBytes(("fugu-tv:order:" + orderId).getBytes(UTF_8)).toString()`
+- コンストラクタ: `TvEquipmentProvider(Supplier<TvPluginConfig> configSupplier, BooleanSupplier verifyCompiledSupplier, BooleanSupplier operationalGateSupplier)`。
+  - `verifyCompiledSupplier` が null/例外 → 購入無効（一般 JAR 扱いで fail-open しない）。
+  - `operationalGateSupplier` が null/例外/`false` → 非稼働（§2.5 の稼働ゲート。カタログ空・適格性 `PURCHASES_DISABLED`・アイテム生成は `IllegalStateException`）。
 - `providerId()` → `"fugu-tv"`、`traderId()` → `"blocks"`。
 - `catalogOffers()`:
-  - `PURCHASE` 実効 OFF、または通貨設定が正本（`fugu_coin` / scale `2`）と不一致なら **空リスト**（表示と適格性を一致させ fail-closed）。
+  - 非稼働、`PURCHASE` 実効 OFF、または通貨設定が正本（`fugu_coin` / scale `2`）と不一致なら **空リスト**（表示と適格性を一致させ fail-closed）。
   - それ以外は上表 3 件の `EquipmentOffer`（`bundleAmount=1`, `maxOrderQty=1`, `instrumentOptionRequired=false`）を不変リストで返す。
 - `checkEligibility(EligibilityRequest)`（同期・DB/ブロッキングなし。コーディネータの単一 worker を止めない）:
 
@@ -109,6 +112,7 @@
   - `originIdOrEmpty` は案A必須: 接頭辞 `"order:"`＋非空の注文 ID でなければ `IllegalArgumentException`（空 origin での代替生成はしない）。
   - 注文 ID から `placementTokenForOrder(orderId)` を生成。
   - アイテム生成: `TvItems.create(spec, token)`（`maxStackSize=1`・ItemModel=`skuId`・表示名 `Fugu TV 1x1` / `3x2` / `4x3` 既存文言・PDC `fugu_tv:place_item`=BYTE 1・`fugu_tv:placement_token`=token・`fugu_tv:equipment_tag`=skuId）に加え、PDC **`fugu:trader_equipment` (STRING) = `stableKey`** を刻印し、`ItemStack.serializeAsBytes()` を返す。
+  - `ItemMeta == null`（PDC を刻印できない状態）は素の bytes を返さず `IllegalStateException`（fail-closed）。
   - `fugu:trader_equipment` のキーは `NamespacedKey("fugu", "trader_equipment")`（既存プロバイダ慣例と同一）。
 
 ### 2.3 B-238 側の接続（ゲート2・B-251 main 統合後）
@@ -122,6 +126,11 @@
      - `EQ:fugu-tv:tv_theater_4x3` → `"Fugu TV 4x3"`
 2. **`EquipmentProtectionPolicy`**（`fugu-core-api`）
    - `EQUIPMENT_STABLE_KEYS` へ TV 3 安定キーを追加（正規品判定・保護の両方に必須）。
+   - **Table A へ TV の PDC 3 キーも追加**（検証購入品・回収返却品は `TvItems.create` 由来で `fugu:trader_equipment` を持たないため、これが無いと通常スラブとして誤売却されうる）:
+     - `fugu_tv:place_item`: `Byte == 1`
+     - `fugu_tv:equipment_tag`: `String` かつ 3 `skuId`（`fugu_tv:tv_small_1x1`/`tv_wide_3x2`/`tv_theater_4x3`）のいずれか
+     - `fugu_tv:placement_token`: `String` 非空
+   - 既存の保護ポリシー/検証器テストの固定件数（21 → 24）を追随。
 3. **`PaperMailboxItemPayloadVerifier`**（`fugu-core-plugin`）
    - `IDENTITIES` 固定表へ 3 件追加。`EquipmentIdentity` は次を固定:
      - `stableKey` = 上表、`materialKey = "minecraft:polished_blackstone_slab"`, `itemModelOrNull = skuId`
@@ -139,11 +148,12 @@
 - 対象: `fugu-tv/src/main/java/dev/fugu/tv/furniture/TvFurnitureManager.java` の `resolveOriginChannel`。
 - 解決順:
   1. 既存どおり `tv_orders`（`DELIVERED`/`confirmed_terminal_state='DELIVERED'`）と完了済み回収返却行（`PICKUP`/`ADMIN_REMOVE_RETURN` + `COMPLETED`）から一意解決。複数一致は `null`（拒否）。
-  2. 既存解決が `null` の場合のみ、設置対象 `ItemStack` の PDC が B-238 TV 正規品条件をすべて満たすとき `GENERAL_ORDER` として解決する:
+  2. 既存解決が `null` の場合、**`tv_orders` に当該トークンの行が 1 件も無く、返却行（`PICKUP`/`ADMIN_REMOVE_RETURN`、全状態）も 1 件も無い**ときに限り、設置対象 `ItemStack` の PDC が B-238 TV 正規品条件をすべて満たせば `GENERAL_ORDER` として解決する（非 DELIVERED 注文行・未完了返却行がある場合はフォールバックしない）:
      - `fugu:trader_equipment`（STRING）が TV 3 安定キーのいずれか
      - `fugu_tv:equipment_tag`（STRING）がその安定キーに対応する `skuId` と一致
      - `fugu_tv:place_item`（BYTE）= `1`
      - `TvItems.placementTokenOf(stack)` が非空かつ `placement_token` と一致し、UUID 形式（`UUID.fromString` 可能）であること
+     - 検証 JAR（`setVerifyCompiledSupplier` が true）では `GENERAL_ORDER` フォールバックを行わない。
   3. 解決後は既存の未使用検査をそのまま適用（非 `ROLLED_BACK` の `PLACE` 行なし・`tv_installations` に同トークンなし）。同一トークンの 2 回目設置は拒否（初回設置消費）。
 - 上限は既存の設置時判定のまま（一般 3 台 / `fugu.tv.admin` 20 台）。`VERIFY_ORDER` の設置・破壊保護ゲートは不変。
 - **スキーマ変更なし**（`origin_channel IN ('VERIFY_ORDER','GENERAL_ORDER')` は既存 DDL 対応済み、`tv_furniture_ops` の `PLACE` CHECK も変更不要）。
@@ -151,8 +161,10 @@
 ### 2.5 FTC1 購入配線（サーバ側・B-238 委譲）
 
 - 新規クラス: `fugu-tv/src/main/java/dev/fugu/tv/purchase/TvTraderPurchaseBridge.java`
+  - コンストラクタ: `TvTraderPurchaseBridge(Supplier<TvPluginConfig>, BooleanSupplier verifyCompiledSupplier, BooleanSupplier operationalGateSupplier, Supplier<Optional<ControlContext>>, Supplier<TraderEquipmentService>, Supplier<OperationAuthorizationService>, LongSupplier clockMs)`。
+  - `verifyCompiledSupplier` が null/例外 → 購入無効（一般 JAR 扱いで fail-open しない）。`operationalGateSupplier` は「稼働ゲート」: `startupPhase == READY_NORMAL` かつ `DispatchGate` が `RUNNING`・未一時停止・緊急無効化なし、書込み可能モード（read-only/FAIL_CLOSED でない）、`database != null` をすべて満たす場合のみ true（null/例外/false は fail-closed）。
   - `TraderEquipmentService`・`OperationAuthorizationService` は `Bukkit.getServicesManager()` から遅延解決（`@Nullable`、未導入時は fail-closed 拒否）。`ControlContext` は既存 `TvEconomyBridge.adoptedContextIfActive()` を利用。
-  - 戻り値の共通内部型: `record PurchaseReply(boolean accepted, TvRejectionCode rejectionCodeOrNull, String detailOrEmpty, String outcomeCodeOrNull)`（`accepted==true` なら `rejectionCodeOrNull==null`、`detailOrEmpty` は ASCII のみ・256B 以内・`://` 禁止）。
+  - 戻り値の共通内部型: `record PurchaseReply(boolean accepted, TvRejectionCode rejectionCodeOrNull, String detailOrEmpty, String outcomeCodeOrNull)`（`accepted==true` なら `rejectionCodeOrNull==null`、`detailOrEmpty` は表示可能 ASCII のみ・256B 以内・`://` 禁止）。
   - 公開メソッド（FTC1 と Hub で共用、`surfaceId` で区別）:
     - `CompletableFuture<PurchaseReply> requestQuote(UUID playerId, String quoteRequestId, String skuId, int quantity, String currencyId, int currencyScale, long unitPriceMinor, String surfaceId)`
     - `CompletableFuture<PurchaseReply> submitOrder(UUID playerId, String quoteToken, String stableOrderId, String skuId, int quantity, String currencyId, int currencyScale, long unitPriceMinor, String surfaceId)`
@@ -160,30 +172,32 @@
     - `void clearPlayer(UUID playerId)`（quit/切断時）
 - **セッション保持（案ii）**:
   - サーバ側メモリでプレイヤー UUID ごとに保持（同時に有効な見積は 1 件、新しい見積で置換）。保持項目: `quoteRequestId`（クライアント `RequestQuote.requestId`）, `quoteId`（B-238 発行の実 quoteId・**ワイヤへ出さない**）, `skuId`, `stableKey`, `priceMinor`, `catalogGeneration`, `viewEpoch`, `connectionEpoch`, `expiresAtMs`（B-238 quote TTL 60 秒に対応）, `lastOrderOpId`。
-  - `viewEpoch`: プレイヤー/セッション単位の単調増加カウンタ（1 から開始、見積成功ごとに `+1`）。quote と commit で同じ保持値を使用。
+  - `viewEpoch`: プレイヤー/セッション単位の単調増加カウンタ（1 から開始、見積発行ごとに予約採番して `+1`）。quote と commit で同じ保持値を使用。同時 quote の逆順完了で古い viewEpoch が新しい保持を上書きしないこと（保持登録は `viewEpoch` 単調比較）。`clearPlayer` 後もカウンタは単調維持し、世代番号で切断前の遅延完了による復活を防ぐ。
   - `connectionEpoch`: `OperationAuthorizationService.currentConnectionEpoch(playerId)` の値を quote 時に取得・保持し、commit でも同じ値を送る（取得不能・空は早期拒否）。
   - `controlContext`: 呼出直前に `TvEconomyBridge.adoptedContextIfActive()` を取得（空は早期拒否）。
 - **`RequestQuote` 処理**:
-  1. `PURCHASE` 実効 ON 確認（OFF → `UNSUPPORTED_COMMAND` / `tv:purchase_disabled`）。
+  1. 稼働ゲート OFF / `PURCHASE` 実効 OFF / config 通貨正本不一致 / config null → `UNSUPPORTED_COMMAND` / `tv:purchase_disabled`。`quoteRequestId` の null/空白 → `INVALID_FRAME` / `tv:invalid_request`。
   2. `buyerUuid` がセッション正本プレイヤー UUID と厳密一致（不一致 → `PERMISSION_DENIED` / `tv:buyer_mismatch`）。
   3. `TvFurnitureSpec.fromSkuId(skuId)` 解決（未知 → `UNSUPPORTED_COMMAND` / `tv:unknown_sku`）。
-  4. `quantity == 1`（不一致 → `INVALID_FRAME` / `tv:quantity_must_be_1`）、`TvFurnitureSpec.verifyCurrencyAndPrice(currencyId, scale, 1, unitPriceMinor)` 一致（不一致 → `RESYNC_RESUBSCRIBE_REQUIRED` / `equipment:PRICE_OR_GENERATION_MISMATCH`）。
+  4. `quantity == 1`（不一致 → `INVALID_FRAME` / `tv:quantity_must_be_1`）、通貨は `currencyId == "fugu_coin"` かつ **`currencyScale == 2`** を必須とし（`verifyCurrencyAndPrice` は任意スケールを通すため単独では不十分）、単価が正本価格と一致すること（不一致 → `RESYNC_RESUBSCRIBE_REQUIRED` / `equipment:PRICE_OR_GENERATION_MISMATCH`）。
   5. `connectionEpoch`・`controlContext` 取得（不能 → `PERMISSION_DENIED` / `tv:connection_epoch_unavailable` または `tv:control_context_unavailable`）。
   6. `createEquipmentQuoteAsync(new EquipmentQuoteRequest(playerId, "fugu-tv", stableKeyFor(spec), "", surfaceId, connectionEpoch, nextViewEpoch, controlContext))` を呼ぶ。
-  7. 成功: 上記保持を登録し `accepted=true`, `detail="equipment:QUOTE_ISSUED"`。拒否: §2.5 写像表で `accepted=false`＋`rejectionCode`＋`detail="equipment:<EquipmentRejectReason名>"`。
+  7. 成功: `result.priceMinor()` が正本 `spec.priceMinorForScale(2)` と一致しなければ保持せず拒否（不一致/0以下 → `RESYNC_RESUBSCRIBE_REQUIRED` / `equipment:PRICE_OR_GENERATION_MISMATCH`、申告価格へのフォールバック禁止）。一致時のみ上記保持を登録し `accepted=true`, `detail="equipment:QUOTE_ISSUED"`。拒否: §2.5 写像表で `accepted=false`＋`rejectionCode`＋`detail="equipment:<EquipmentRejectReason名>"`。
 - **`SubmitOrder` 処理**:
-  1. `buyerUuid` 一致・保持見積の存在・有効期限（`now < expiresAtMs`）を確認。期限切れ/不在は保持を破棄し `RESYNC_RESUBSCRIBE_REQUIRED` / `equipment:QUOTE_REQUIRED_OR_EXPIRED`。
+  1. 稼働ゲート/購入有効確認（OFF → `UNSUPPORTED_COMMAND` / `tv:purchase_disabled`）。`buyerUuid` 一致・保持見積の存在・有効期限（`now < expiresAtMs`）を確認。期限切れ/不在は保持を破棄し `RESYNC_RESUBSCRIBE_REQUIRED`（不在時は `tv:quote_required`、期限切れは `equipment:QUOTE_REQUIRED_OR_EXPIRED`）。
   2. クライアントの `quoteId` フィールドは **`RequestQuote` で使った `requestId` をそのまま入れる契約**とする（Wave 3 クライアント向け契約。サーバは `quoteId` フィールドを「quote トークン」として扱い、保持中の `quoteRequestId` と一致した場合のみ対応付け、実 quoteId は保持値を使う。一致しなければ `RESYNC_RESUBSCRIBE_REQUIRED` / `tv:quote_required`）。
-  3. `skuId`・`quantity==1`・通貨/スケール/価格を保持値および正本と照合（不一致は `RequestQuote` と同じ写像）。`catalogGeneration`・`termsFingerprint`・`quoteExpiresAtEpochMs` のクライアント申告値は**信用しない**（保持値・サーバ時刻を正とする）。
+  3. `skuId`・`quantity==1`・通貨/スケール/価格（`currencyScale == 2` 必須・正本一致・保持 `priceMinor` 一致）を照合（不一致は `RequestQuote` と同じ写像）。`catalogGeneration`・`termsFingerprint`・`quoteExpiresAtEpochMs` のクライアント申告値は**信用しない**（保持値・サーバ時刻を正とする）。connectionEpoch は保持値と再取得値の一致を確認（変化時は `RESYNC_RESUBSCRIBE_REQUIRED` / `tv:connection_epoch_changed`）。
   4. `stableOrderId` を安定注文キーとし、`orderOpId = "tv:" + stableOrderId`。既に同じ保持見積で別の `stableOrderId` がコミット試行済みなら `RESYNC_RESUBSCRIBE_REQUIRED` / `equipment:EXISTING_ORDER_CONFLICT`。同じ `stableOrderId` の再送は同じ `orderOpId` で再委譲（B-238 の既存注文照会で冪等化）。
   5. `commitEquipmentPurchaseAsync(new EquipmentPurchaseRequest(playerId, heldQuoteId, orderOpId, "", surfaceId, heldPriceMinor, heldCatalogGeneration, heldViewEpoch, heldConnectionEpoch, currentControlContext))` を呼ぶ。
   6. 成功（`ok=true`）: `accepted=true`, `detail="equipment:" + outcomeCode`（例 `COMPLETED`）、`stableOrderId` の結果概要をメモリ保持。拒否: §2.5 写像表。見積保持は有効期限内は残し、期限切れ・置換で破棄。
 - **`QueryOrderStatus` 処理**:
   - `buyerUuid` 一致とメモリ保持の `stableOrderId` 結果概要（同一サーバー起動中のみ）を返す。見つかれば `accepted=true`, `detail="equipment:" + outcomeCode`。不在（未注文・再起動後）は `accepted=false`, `RESYNC_RESUBSCRIBE_REQUIRED`, `detail="equipment:ORDER_STATUS_UNAVAILABLE"`（成功に化けさせない。再起動後の照会は Wave 3 で郵便受けフォールバック）。
 - **`TvSubscriptionManager` S3 置換**:
-  - `handleActionMessage` の `TvPurchaseAction` 分岐（現行 `:490-495`）を、`TvTraderPurchaseBridge` への非同期委譲に置換（`bridge` はオプショナル注入・既存コンストラクタ群の互換維持）。
-  - S1b 登録ゲート・S2 レート/保留は購入でも従来どおり通過。応答は既存 `TvActionResultFrame`（`tvId=""`、`requestId`＝action の requestId、`accepted`/`rejectionCode`/`detailOrEmpty` のみ使用、購読/再生版は既存 sealed 応答と同形の 0/現在値）。**新規 Magic・新規フレーム・新規キーは追加しない**。
+  - `handleActionMessage` の `TvPurchaseAction` 分岐（現行 `:490-495`）を、`TvTraderPurchaseBridge` への非同期委譲に置換（`bridge` はオプショナル注入・既存コンストラクタ群の互換維持。bridge null 時は従来の `PURCHASE_WIRE_DISABLED_IN_WAVE2A` 応答を維持）。
+  - S1b 登録ゲート・S2 レート/保留は購入でも従来どおり通過。入口プリチェック: `drainingRejected`（既存）・`view.online() && !view.dead()`・`view.hasPermission("fugu.tv.use")`・`!playback.isReadOnly()`。不合格は pendingCount を増やさず拒否（`PERMISSION_DENIED` / `tv:precheck_failed`、read-only/draining は `UNSUPPORTED_COMMAND` / `tv:purchase_disabled` 等）。応答完了時（main executor）にも session 同一性と最新 `PlayerView` の online/dead/`fugu.tv.use` を再確認し、不合格なら無応答。
+  - 応答は既存 `TvActionResultFrame`（`tvId=""`、`requestId`＝action の requestId、`accepted`/`rejectionCode`/`detailOrEmpty` のみ使用、購読/再生版は既存 sealed 応答と同形の 0/現在値）。**新規 Magic・新規フレーム・新規キーは追加しない**。
   - `PURCHASE_WIRE_DISABLED_IN_WAVE2A` は厳密 20 定数維持のため列挙に残す（2B 以降は送出しない・コード互換のみ）。
+- **quit／切断時クリーンアップ**: `TvSubscriptionManager.onQuit` が `bridge.clearPlayer(player)` と `quitCleanup` コールバック（`setQuitCleanup`）を例外安全に実行する。`FuguTvPlugin` は cleanup で `TvHubPanelProvider.clearPlayer(uuid)` と設置台数キャッシュ除去を行う。`TvHubPanelProvider`・`TvTraderPurchaseBridge` は `clearPlayer(UUID)` を持ち、切断前の遅延完了応答が復活しないよう世代管理する。
 - **拒否理由写像表**（`EquipmentRejectReason` → `TvRejectionCode`、`detailOrEmpty = "equipment:" + 理由名`）:
 
 | `EquipmentRejectReason` | `TvRejectionCode` |
@@ -211,31 +225,35 @@
    - `keywords="てれび tv ふぃぎゅあ かぐ 5,000 15,000 30,000 そうち かいしゅう"`, `command="tv"`, `plugin="FuguTv"`, `permission="fugu.tv.use"`, `keepOpen=true`, `defaultPinned=false`。
    - `HOME_RECOMMENDED` へは入れない。既存件数固定テストがあれば追随。
 2. **`TvHubPanelProvider`**（`fugu-tv`）: `sealedView` を廃止し実ビュー化（`ENTRY_ID="fugu_tv"` 維持）。
-   - `inspect(HubPanelRequest)`:
+   - コンストラクタ: `TvHubPanelProvider(Supplier<TvPluginConfig>, BooleanSupplier verifyCompiledSupplier, BooleanSupplier operationalGateSupplier, TvTraderPurchaseBridge, Function<UUID, CompletableFuture<Boolean>> blocksUnlockedAsync, ToIntFunction<UUID> activeTvCount)`。verify は null/例外で fail-closed、稼働ゲートも null/例外/false で `CLOSED`。解放確認は非同期（`TvTraderUnlockBridge.isBlocksUnlockedAsync`）で Paper メインスレッドの DB ブロックを避ける。
+   - `inspect(HubPanelRequest)`（非同期完了可）:
      - `metrics`（≤4）: 設置数 `x/3`（本人 `ACTIVE` 台数）、トビ解放 `解放済み`/`未解放`、一般販売 `有効`/`無効`。
-     - `sections`: 「テレビ家具」に 3 行（名称・価格 `5,000 C` 等・`subtext` にサイズ/設置条件、`actionId` に `tv:quote:tv_small_1x1` 等）。未解放または販売無効時は `actions` を無効化し `notice` で理由を表示。
-     - `statusBadge` は既存 `/menu` 準拠の非ネオン文言（例 `OPEN` / `LOCKED`）、`statusTone` は `ok`/`warn`。
+     - `sections`: 「テレビ家具」に 3 行（名称・価格 `5,000 C` 等・`subtext` にサイズ/設置条件、`actionId` は有効時のみ `quote_tv_small_1x1` 等）。未解放または販売無効時は行 actionId 空＋`notice`（「一般販売は現在無効です」/「建築士トビを解放すると購入できます」）。
+     - `statusBadge` は `OPEN` / `CLOSED`（非ネオン）、`statusTone` は `ok`/`warn`。
    - `act(HubPanelRequest)`:
-     - `tv:quote:<sku>`: `TvTraderPurchaseBridge.requestQuote(playerId, "hub:" + actionId + ":" + 単調連番, skuId, 1, "fugu_coin", 2, 正本価格, "tv-menu")` を呼び、成功時は確定用 `actions`（`tv:confirm:<sku>` primary「購入を確定」/ `tv:cancel` secondary「キャンセル」）と `notice`「見積を取得しました（60 秒以内に確定してください）」を返す。
-     - `tv:confirm:<sku>`: 対応する保持 quote トークン（`hub:` で始まる足場 requestId）で `submitOrder` を呼び、成功時 `notice`「購入が完了しました。郵便受けから受け取ってください」、拒否時は理由名から変換した非秘密メッセージを `notice` に表示。
-     - `tv:cancel`: 保持見積を破棄して `inspect` 相当へ戻る。
+     - `HubWireCodec` の有効トークン形式 **`[a-z0-9_]{1,32}`** に適合する actionId を使う（`:` は使用禁止）: `quote_<token>`（例 `quote_tv_small_1x1`）/ `confirm_<token>` / `tv_cancel`。
+     - `quote_<token>`: `TvTraderPurchaseBridge.requestQuote(playerId, quoteToken, skuId, 1, "fugu_coin", 2, 正本価格, "tv-menu")` を呼ぶ（`quoteToken` は `"hub:" + token + ":" + 単調連番`）。プレイヤー単位 Pending に `stableOrderId = "hub-" + UUID.randomUUID()` を一度だけ生成して保持（再起動横断で一意・再送で同一）。成功時は確定用 `actions`（`confirm_<token>` primary「購入を確定」/ `tv_cancel` secondary「キャンセル」）と `notice`「見積を取得しました（60 秒以内に確定してください）」。
+     - `confirm_<token>`: Pending の quoteToken・固定 stableOrderId で `submitOrder` を呼ぶ。二重クリックは `AtomicBoolean confirmInFlight` で抑止（CAS）。成功時は Pending 除去＋`notice`「購入が完了しました。郵便受けから受け取ってください」、拒否時は理由名から変換した非秘密メッセージ（`tv:purchase_disabled`/`PURCHASES_DISABLED` も「一般販売は現在無効です」へ）。
+     - `tv_cancel`: Pending を破棄して inspect 相当へ戻る。
      - 応答ビューは `HubPanelView` の上限（metrics≤4 / sections≤6 / rows≤24 / actions≤8）内。設定・文言は上記の最小限のみ追加し、新規の数値仕様は追加しない。
-   - 設置台数は既存の読取（`tv_installations` の `COUNT`）を非書込みで参照し、`tv-db-writer` へ書込み依頼を出さない（ブロッキング回避）。テストでは差し替え可能なサプライヤ経由にする。
+   - 設置台数は既存の読取（`tv_installations` の `COUNT`）を非書込みで参照し、`tv-db-writer` スレッドで非同期更新してメインスレッドをブロックしない（表示用キャッシュ。上限判定は設置時の writer 側が権威）。テストでは差し替え可能なサプライヤ経由にする。`clearPlayer(UUID)` は Pending のみ除去し連番は単調維持。
 
 ### 2.7 公開履歴（最小形）
 
 - **設定**: §2.1 の `publicHistoryMaxEntries()` / `publicHistoryRetentionDays()`（既定 50 / 30 日）。
 - **記録**:
-  - 新規 `fugu-tv/src/main/java/dev/fugu/tv/catalog/TvPublicHistoryStore.java`（`TvDatabase` 経由の INSERT/DELETE/SELECT、SQL は `tv_public_history` 10 列のみ）。
+  - 新規 `fugu-tv/src/main/java/dev/fugu/tv/catalog/TvPublicHistoryStore.java`（`TvDatabase` 経由の INSERT/DELETE/SELECT、SQL は `tv_public_history` 10 列のみ）。スレッド安全な不変スナップショットキャッシュ（`volatile` 参照差し替え）を持ち、`refreshCache(TvDatabase, int maxEntries)` は writer スレッドで DB から適格行を読み込んでキャッシュを更新、`cachedRecent(query, maxEntries, retentionDays, nowMs)` は DB 非接触で保持期限・適格・query・上限を適用する。
   - `TvPlaybackManager` の再生開始確定時（`play` / `resume` / 自動次再生で `PLAYING` へ遷移し、`currentMedia` が `TvPublicHistoryPolicy.isEligibleForPublicHistory(view)`＝`VERIFIED_PUBLIC && !liveHint` を満たす共有メディアのみ）に記録する。一時停止・シーク・停止では記録しない。
   - 書込みは `tv-db-writer` の単一スレッド上で再生確定後に best-effort 実行（try/catch、履歴書込み失敗で再生確定を巻き戻さない）。
   - 重複排除: 同一 `normalized_id` の既存行を削除してから最新 `recorded_at_ms` で 1 行 INSERT（最新位置へ移動）。
-  - 剪定: 同一処理で `recorded_at_ms < now - retentionDays*86_400_000` の行と、新しい順で `maxEntries` 件を超える行を削除。
+  - 剪定: 同一処理で `recorded_at_ms < now - retentionDays*86_400_000` の行と、新しい順で `maxEntries` 件を超える行を削除。`record` 後にキャッシュを更新。失敗時は旧キャッシュ維持。
 - **露出**:
-  - `TvCatalogService.homeViews(queryOrEmpty)` を変更: `PUBLIC_HISTORY` 実効 ON のとき、既存の承認済みプリセット結果（従来どおり先頭・query 一致）に続けて、履歴行から構築した `TvSharedMediaView` を新しい順で query（title / normalized_id の部分一致・大文字小文字無視）に一致する分だけ追加（プリセットと `normalized_id` が重複する履歴は除外）。`PUBLIC_HISTORY` 実効 OFF なら従来と完全同一の結果。
+  - `TvCatalogService` の新コンストラクタ: `TvCatalogService(Map<String, Preset>, TvPublicHistoryStore, BooleanSupplier enabled, IntSupplier maxEntries, IntSupplier retentionDays, LongSupplier clockMs)`（既存 2 コンストラクタは履歴なしで互換維持）。
+  - `TvCatalogService.homeViews(queryOrEmpty)`: `PUBLIC_HISTORY` 実効 ON のとき、既存の承認済みプリセット結果（従来どおり先頭・query 一致）に続けて、**`store.cachedRecent(...)` のキャッシュのみ**（DB 非接触）から新しい順で query（title / normalized_id の部分一致・大文字小文字無視）に一致する分を追加（プリセットと `normalized_id` が重複する履歴は除外、保持期限切れ・非適格は除外）。`PUBLIC_HISTORY` 実効 OFF なら従来と完全同一の結果。
+  - 起動時の既存履歴表示のため、`FuguTvPlugin` が DB オープン成功後に `tv-db-writer` 上で `refreshCache(database, config.publicHistoryMaxEntries())` を例外安全に実行する（外部公開は行わない）。
   - `QueryHomePage` は既存どおり `catalog.homeViews(h.queryOrEmpty())` を呼ぶためワイヤ変更なし（`FTH1` のまま）。
   - 公開履歴は共有ホーム棚のみ（個人視聴履歴のクライアント合成は Wave 3 のまま）。
-- **テスト**: `TvCatalogServiceTest`（露出・重複除外・OFF 時不変）、`TvPlaybackManagerTest`（再生開始で 1 件・重複更新・非適格/ライブ除外・失敗時再生継続・剪定）、`TvConfigAndLaunchTest`（設定読取・フォールバック）。
+- **テスト**: `TvCatalogServiceTest`（キャッシュ露出・重複除外・保持期限切れ・OFF 時不変・未温め時プリセットのみ）、`TvPlaybackManagerTest`（再生開始で 1 件・重複更新・非適格/ライブ除外・失敗時再生継続・キャッシュ更新失敗時再生継続・剪定）、`TvConfigAndLaunchTest`（設定読取・フォールバック）。
 
 ---
 
@@ -244,13 +262,13 @@
 | レーン | 対象ファイル（完全列挙・非重複） | 成果物 | 依存・順序 |
 |---|---|---|---|
 | **L1 TV-Provider** | 新規 `fugu-tv/src/main/java/dev/fugu/tv/purchase/TvEquipmentProvider.java`、新規 `fugu-tv/src/test/java/dev/fugu/tv/purchase/TvEquipmentProviderTest.java` | §2.2 プロバイダ＋単体 | なし（並列可） |
-| **L2 TV-PurchaseBridge** | 新規 `fugu-tv/src/main/java/dev/fugu/tv/purchase/TvTraderPurchaseBridge.java`、新規テスト `fugu-tv/src/test/java/dev/fugu/tv/purchase/TvTraderPurchaseBridgeTest.java`、`fugu-tv/src/main/java/dev/fugu/tv/config/TvPluginConfig.java`、`fugu-tv/src/main/java/dev/fugu/tv/net/TvSubscriptionManager.java`、変更 `fugu-tv/src/test/java/dev/fugu/tv/net/TvSubscriptionManagerTest.java`、新規 `fugu-tv/src/test/java/dev/fugu/tv/net/TvTraderPurchaseWireTest.java`、変更 `fugu-tv/src/test/java/dev/fugu/tv/config/TvConfigAndLaunchTest.java` | §2.1 マトリクス・公開履歴設定読取・§2.5 ブリッジ＋S3 置換＋写像＋テスト | なし（並列可・L6 は新 getter を参照） |
-| **L3 TV-Hub** | `fugu-tv/src/main/java/dev/fugu/tv/hub/TvHubPanelProvider.java`、変更 `fugu-tv/src/test/java/dev/fugu/tv/hub/TvHubPackBridgeTest.java` | §2.6 実ビュー＋単体 | ブリッジ公開面は本計画で固定（並列可） |
-| **L4 HubCatalog** | `fugu-command-hub/src/main/java/dev/fugu/hub/HubCatalog.java`、対応テスト（`fugu-command-hub/src/test` の既存カタログテスト） | §2.6-1 エントリ＋テスト | なし（並列可） |
-| **L5 TV-Install** | `fugu-tv/src/main/java/dev/fugu/tv/furniture/TvFurnitureManager.java`、変更 `fugu-tv/src/test/java/dev/fugu/tv/furniture/TvFurnitureLogicTest.java` | §2.4 `GENERAL_ORDER` 解決＋テスト | なし（並列可） |
-| **L6 TV-PublicHistory** | 新規 `fugu-tv/src/main/java/dev/fugu/tv/catalog/TvPublicHistoryStore.java`、`fugu-tv/src/main/java/dev/fugu/tv/catalog/TvCatalogService.java`、`fugu-tv/src/main/java/dev/fugu/tv/playback/TvPlaybackManager.java`、変更 `fugu-tv/src/test/java/dev/fugu/tv/catalog/TvCatalogServiceTest.java`、変更 `fugu-tv/src/test/java/dev/fugu/tv/playback/TvPlaybackManagerTest.java` | §2.7 記録・剪定・露出＋テスト | L2 の config getter を利用（並列可・コンパイルは L2 完了後） |
-| **L7 TV-PluginWiring** | `fugu-tv/src/main/java/dev/fugu/tv/FuguTvPlugin.java`、`fugu-tv/build.gradle.kts`（検査B対象クラス一覧への新規クラス追随）、`fugu-tv/src/main/resources/config.yml`・`plugin.yml`（コメントのみ）、変更 `fugu-tv/src/test/java/dev/fugu/tv/config/FuguTvPluginWiringTest.java`・`config/FuguTvPluginShutdownTest.java` | プロバイダ `ServicesManager` 登録解除、Bridge/Hub/公開履歴の配線、検査追随 | **L1/L2/L3/L6 の公開面確定後**（逐次） |
-| **L8 Registry / Verifier** | `fugu-core-api/src/main/java/dev/fugu/api/trader/EquipmentProtectionPolicy.java`、`fugu-core-plugin/src/main/java/dev/fugu/paper/claim/PaperMailboxItemPayloadVerifier.java`、`fugu-villager-bridge/src/main/java/dev/fugu/villager/TraderEquipmentRegistry.java`、`fugu-villager-bridge/src/main/java/dev/fugu/villager/EquipmentOrderCoordinator.java`、各モジュールの対応テスト | §2.3 三点セット＋origin 拡張＋テスト | **B-251 の `main` 統合後に着手**（共有モジュール競合回避） |
+| **L2 TV-PurchaseBridge** | 新規 `fugu-tv/src/main/java/dev/fugu/tv/purchase/TvTraderPurchaseBridge.java`、新規テスト `fugu-tv/src/test/java/dev/fugu/tv/purchase/TvTraderPurchaseBridgeTest.java`、`fugu-tv/src/main/java/dev/fugu/tv/config/TvPluginConfig.java`、`fugu-tv/src/main/java/dev/fugu/tv/net/TvSubscriptionManager.java`、`fugu-tv/src/main/java/dev/fugu/tv/purchase/TvTraderUnlockBridge.java`（非同期解放確認）、新規 `fugu-tv/src/test/java/dev/fugu/tv/net/TvTraderPurchaseWireTest.java`、変更 `fugu-tv/src/test/java/dev/fugu/tv/config/TvConfigAndLaunchTest.java` | §2.1 マトリクス・公開履歴設定読取・§2.5 ブリッジ＋S3 置換＋写像＋テスト | なし（並列可・L6 は新 getter を参照） |
+| **L3 TV-Hub** | `fugu-tv/src/main/java/dev/fugu/tv/hub/TvHubPanelProvider.java`、変更 `fugu-tv/src/test/java/dev/fugu/tv/hub/TvHubPackBridgeTest.java`、新規 `fugu-tv/src/test/java/dev/fugu/tv/hub/TvHubPanelProviderTest.java` | §2.6 実ビュー＋単体 | ブリッジ公開面は本計画で固定（並列可） |
+| **L4 HubCatalog** | `fugu-command-hub/src/main/java/dev/fugu/hub/HubCatalog.java`、`fugu-command-hub/src/main/resources/plugin.yml`（`softdepend: FuguTv`）、対応テスト（`fugu-command-hub/src/test` の既存カタログテスト） | §2.6-1 エントリ＋テスト | なし（並列可） |
+| **L5 TV-Install** | `fugu-tv/src/main/java/dev/fugu/tv/furniture/TvFurnitureManager.java`、変更 `fugu-tv/src/test/java/dev/fugu/tv/furniture/TvFurnitureLogicTest.java`（SQLite 統合テスト含む） | §2.4 `GENERAL_ORDER` 解決＋テスト | なし（並列可） |
+| **L6 TV-PublicHistory** | 新規 `fugu-tv/src/main/java/dev/fugu/tv/catalog/TvPublicHistoryStore.java`、`fugu-tv/src/main/java/dev/fugu/tv/catalog/TvCatalogService.java`、`fugu-tv/src/main/java/dev/fugu/tv/playback/TvPlaybackManager.java`、変更 `fugu-tv/src/test/java/dev/fugu/tv/catalog/TvCatalogServiceTest.java`、変更 `fugu-tv/src/test/java/dev/fugu/tv/playback/TvPlaybackManagerTest.java` | §2.7 記録・剪定・キャッシュ露出＋テスト | L2 の config getter を利用（並列可・コンパイルは L2 完了後） |
+| **L7 TV-PluginWiring** | `fugu-tv/src/main/java/dev/fugu/tv/FuguTvPlugin.java`、`fugu-tv/build.gradle.kts`（検査B対象クラス一覧への新規クラス追随）、`fugu-tv/src/main/resources/config.yml`・`plugin.yml`（コメントのみ）、変更 `fugu-tv/src/test/java/dev/fugu/tv/config/FuguTvPluginWiringTest.java`・`fugu-tv/src/test/java/dev/fugu/tv/FuguTvPluginShutdownTest.java`・`fugu-tv/src/test/java/dev/fugu/tv/purchase/RuntimeClassLoadingInspectionTest.java` | プロバイダ `ServicesManager` 登録解除（`finishStartup` の `READY_NORMAL` 到達後のみ公開）、稼働ゲート、Bridge/Hub/公開履歴の配線、検査追随 | **L1/L2/L3/L6 の公開面確定後**（逐次） |
+| **L8 Registry / Verifier** | `fugu-core-api/src/main/java/dev/fugu/api/trader/EquipmentProtectionPolicy.java`、`fugu-core-plugin/src/main/java/dev/fugu/paper/claim/PaperMailboxItemPayloadVerifier.java`、`fugu-villager-bridge/src/main/java/dev/fugu/villager/TraderEquipmentRegistry.java`、`fugu-villager-bridge/src/main/java/dev/fugu/villager/EquipmentOrderCoordinator.java`、各モジュールの対応テスト | §2.3 三点セット（`fugu_tv:*` PDC 3 キーの Table A 追加含む）＋origin 拡張＋テスト | **B-251 の `main` 統合後に着手**（共有モジュール競合回避） |
 | **L9 Distribution** | 新規 `distribution/live-test/scenarios/b234b2-fugu-tv-general.mjs`、新規 `distribution/live-test/overlays/b234b2-tv-general-sale.yml`、必要なら `distribution/scripts/` の既存確認のみ（変更は最小） | 一般販売ライブシナリオ＋overlay | L7/L8 完了後 |
 
 - 実装は `opencode-go/muse-ember-1.1#max`（並列サブエージェント・ファイル非重複）へ委譲する。検証は独立パトロール（Read-Only・自己検証禁止）へ委譲する。
@@ -277,24 +295,24 @@
 
 ### 5.1 単体テスト（追加観点）
 
-- **L1**: `catalogOffers` 3 品の価格/素材/モデル/bundle/maxOrderQty/option 制約、機能 OFF・通貨不一致で空、`checkEligibility` の各拒否理由、`buildUnitItemBytes` の PDC（`fugu:trader_equipment`・`fugu_tv:*`）と決定的トークン・`originId` 必須・非空 optionArg 例外・serialize 往復。
-- **L2**: `effectiveEnabled` マトリクス（一般 JAR で `PURCHASE`/`PUBLIC_HISTORY` 設定追随、`VERIFY_HARNESS` は検証 JAR のみ、他 4 機能は両 JAR 常時 OFF）、公開履歴設定読取フォールバック、`RequestQuote`→`SubmitOrder`→`QueryOrderStatus` 正常、`buyerUuid` 不一致・`quantity!=1`・価格/通貨改ざん・期限切れ・quote トークン不一致・機能 OFF・`TraderEquipmentService` 未提供・拒否理由写像全 10 件・`detailOrEmpty` 256B 以内・`://` なし・ID 非漏洩、同一 `stableOrderId` 再送で同一 `orderOpId`。
-- **L3**: `inspect` 実ビュー（台数・解放・価格・上限遵守）、`act` の quote→confirm→cancel、未解放/無効時拒否、sealed 表示が残らないこと。
-- **L4**: `HubCatalog` に `fugu_tv` が `social` に存在・プラグイン名 `FuguTv`・権限 `fugu.tv.use`・既存件数テスト追随。
-- **L5**: B-238 TV PDC 品の初回設置で `GENERAL_ORDER` 解決、2 回目拒否、PDC 欠落/不一致/非 UUID トークン拒否、`VERIFY_ORDER` 経路の回帰不変、4 台目設置拒否。
-- **L6**: 再生開始記録・非適格/ライブ除外・重複排除・保持日数/件数剪定・失敗時再生継続、`homeViews` の露出/プリセット重複除外/OFF 時不変、`QueryHomePage` 回帰。
-- **L7**: 起動/停止で `TraderEquipmentProvider` の ServicesManager 登録解除、`TvHubPanelProvider` 登録、検査 A/B（`JarIsolationInspectionTest`・`:fugu-tv:check`）。
-- **L8**: `PaperMailboxItemPayloadVerifier` の TV 3 品正例・不正例（素材/モデル/PDC 欠落/別 SKU）、`EquipmentProtectionPolicy` 正規品判定・保護、`TraderEquipmentRegistry` allowlist で snapshot 有効・棚 3 品・表示名、`EquipmentOrderCoordinator` が TV 安定キーへ `order:<id>` を渡すこと（ダミー回帰維持）。
+- **L1**: `catalogOffers` 3 品の価格/素材/モデル/bundle/maxOrderQty/option 制約、稼働ゲート/機能 OFF/verify 判定不能/通貨不一致で空・`PURCHASES_DISABLED`、`checkEligibility` の各拒否理由、`buildUnitItemBytes` の PDC（`fugu:trader_equipment`・`fugu_tv:*`）と決定的トークン・`originId` 必須・非空 optionArg 例外・serialize 往復（ItemStack ブートストラップ制約で単体不能な分はゲート3実機で担保）。
+- **L2**: `effectiveEnabled` マトリクス（一般 JAR で `PURCHASE`/`PUBLIC_HISTORY` 設定追随、`VERIFY_HARNESS` は検証 JAR のみ、他 4 機能は両 JAR 常時 OFF）、公開履歴設定読取フォールバック、`RequestQuote`→`SubmitOrder`→`QueryOrderStatus` 正常、`buyerUuid` 不一致・`quantity!=1`・価格/通貨/スケール改ざん（scale 0/3 含む）・期限切れ・quote トークン不一致・機能 OFF/稼働ゲート/verify 判定不能・`TraderEquipmentService` 未提供・拒否理由写像全 10 件・`detailOrEmpty` ASCII/256B 以内・`://` なし・ID 非漏洩、同一 `stableOrderId` 再送で同一 `orderOpId`、逆順 quote 完了、quit 時 `clearPlayer`/cleanup、購入入口プリチェック（offline/dead/権限/readOnly/draining）と完了時 stale 抑制、`isBlocksUnlockedAsync`（同期フォールバックのオフスレッド実行含む）。
+- **L3**: `inspect` 実ビュー（台数・解放・価格・上限遵守）、`act` の `quote_*`→`confirm_*`→`tv_cancel`、actionId の `[a-z0-9_]{1,32}` 適合、未解放/無効/通貨不一致時拒否、sealed 表示が残らないこと、stableOrderId の UUID 一意性・再送安定、二重 confirm 抑止、`clearPlayer`。
+- **L4**: `HubCatalog` に `fugu_tv` が `social` に存在・プラグイン名 `FuguTv`・権限 `fugu.tv.use`・既存件数テスト追随・`plugin.yml` `softdepend` 追随。
+- **L5**: B-238 TV PDC 品の初回設置で `GENERAL_ORDER` 解決、2 回目拒否、PDC 欠落/不一致/非 UUID トークン拒否、既存注文/返却行がある場合のフォールバック禁止、検証 JAR でのフォールバック無効、`VERIFY_ORDER` 経路の回帰不変、4 台目設置拒否（SQLite 統合テスト）。
+- **L6**: 再生開始記録・非適格/ライブ除外・重複排除・保持日数/件数剪定・失敗時再生継続、キャッシュ（`refreshCache`/`cachedRecent`）露出・保持期限・上限・未温め時プリセットのみ・プリセット重複除外・OFF 時不変、`QueryHomePage` 回帰。
+- **L7**: `READY_NORMAL` 到達後のみ `TraderEquipmentProvider` ServicesManager 登録・ブリッジ付着・`TvHubPanelProvider` 登録、`READY_READONLY`/`FAILED_CLOSED`/FAIL_CLOSED 起動・DB 失敗では未登録、停止時解除（冪等）、稼働ゲート全条件、公開履歴キャッシュ温め、quit cleanup、検査 A/B（`JarIsolationInspectionTest`・`:fugu-tv:check`）。
+- **L8**: `PaperMailboxItemPayloadVerifier` の TV 3 品正例・不正例（素材/モデル/PDC 欠落/別 SKU）、`EquipmentProtectionPolicy` 正規品判定・保護（`EQUIPMENT_STABLE_KEYS` 3 キー＋`fugu_tv:*` PDC 3 キー Table A、回収返却品/検証品の保護）、固定件数テスト追随、`TraderEquipmentRegistry` allowlist で snapshot 有効・棚 3 品・表示名、`EquipmentOrderCoordinator` が TV 安定キーへ `order:<id>` を渡すこと（ダミー回帰維持）。
 
 ### 5.2 実機検証（ゲート 3）
 
 - **新シナリオ**: `b234b2-fugu-tv-general.mjs`（一般 JAR・overlay `b234b2-tv-general-sale.yml` で `purchase.enabled: true`, `public-history.enabled: true`）。
   1. B-251/B-238 の既存手順で `blocks` 商人を解放（`b238-trader-3d-unlock-catalog.mjs` の方式を流用）。
-  2. `/shop` トビ棚で TV 3 品（`EQ:fugu-tv:*` / 表示名 `Fugu TV 1x1` 等）と価格 `5,000C/15,000C/30,000C` を実測確認（`equipment-orders.db` / スナップショット参照・スクリーンショット証拠）。
-  3. **FTC1 raw-wire**（既存 `b234b-fugu-tv.mjs` のフレーム encode/decode ヘルパを流用）: `RequestQuote` → `SubmitOrder` → `QueryOrderStatus` の 3 往復と、拒否系（`buyerUuid` 不一致・価格改ざん・期限切れ quote）を確認。
+  2. 起動完了（`READY_NORMAL`）後に `TraderEquipmentProvider` サービスが登録され、`/shop` トビ棚で TV 3 品（`EQ:fugu-tv:*` / 表示名 `Fugu TV 1x1` 等）と価格 `5,000C/15,000C/30,000C` を実測確認（`equipment-orders.db` / スナップショット参照・スクリーンショット証拠）。`/menu` Fugu TV パネルの `inspect` が実ビュー（`OPEN`・3 行）を返すことも確認。
+  3. **FTC1 raw-wire**（既存 `b234b-fugu-tv.mjs` のフレーム encode/decode ヘルパを流用）: `RequestQuote` → `SubmitOrder` → `QueryOrderStatus` の 3 往復と、拒否系（`buyerUuid` 不一致・価格/スケール改ざん・期限切れ quote）を確認。
   4. 5,000C 品を購入し、残高がちょうど 5,000C 減ること（100% SINK）・`equipment-orders.db` の `COMPLETED` 行・Core 郵便権生成を実測。`/fugu claim` で受取後、設置 → `Shift+左クリック` ゼロロスト回収 → 再設置を確認。
   5. 15,000C / 30,000C 品（または追加 2 台）で設置 3 台到達後、4 台目の設置拒否を確認（個人上限 3 台）。
-  6. 公開履歴: 適格共有メディアの再生開始で `tv_public_history` に 1 行記録され、`FTH1` `QueryHomePage` 応答に反映されることを実測（DB 読取＋raw-wire 応答）。
+  6. 公開履歴: 適格共有メディアの再生開始で `tv_public_history` に 1 行記録され、`FTH1` `QueryHomePage` 応答に反映されることを実測（DB 読取＋raw-wire 応答）。クレーム返却品が `TraderSellService` 等で売却保護されることも確認（L8 の `fugu_tv:*` PDC Table A）。
   7. 検証ハーネス回帰: 既存 `b234b-fugu-tv.mjs` を検証 JAR 用の別手順（`stage-tv-verify.ps1`）で 1 回以上 PASS（一般 JAR シナリオと混在させない）。
 - **実行環境注意**:
   - `FUGU_ARTIFACTS_DIR` を ASCII パス（例 `C:\fugu-work\artifacts-verify-b234b2`）へ複製した `distribution/artifacts` に指定して実行（`じさく` 非 ASCII パス問題の既知回避）。`FUGU_BUILD_ROOT` でビルド出力隔離。
@@ -317,6 +335,11 @@
 10. **`QueryOrderStatus` はサーバー起動中メモリのみ**: 再起動後は `ORDER_STATUS_UNAVAILABLE` を返し成功に化けさせない（現行 B-238 に注文照会 API・TV 鏡台帳が無いため。Wave 3 で郵便受けフォールバック）。
 11. **B-251 との競合**: `fugu-villager-bridge` は他セッションが変更中。ゲート 2 は B-251 の `main` 統合後に main を取り込んでから着手する。それまで L1〜L7 を進める。
 12. **テンプレート値**: `config.yml` は既定 `false` のまま（明示有効化なしに本番で販売されない）。本番有効化は配備時差分＋明示承認。
+13. **起動直後の登録タイミング**: `TraderEquipmentRegistry` は `ServiceRegisterEvent` で `catalogOffers()` を即時取得してキャッシュする。稼働ゲート false のまま（`READY_NORMAL` 前）に provider を登録すると空カタログが永続キャッシュされ販売不能になるため、登録は必ず `finishStartup` の `READY_NORMAL` 到達後（稼働ゲート true）に行い、`READY_READONLY`/`FAILED_CLOSED` では未登録とする。
+14. **HubWireCodec トークン制約**: `/menu` の entry/action ID は `[a-z0-9_]{1,32}` のみ（`:` 禁止）。Hub の actionId は `quote_<token>`/`confirm_<token>`/`tv_cancel` を使い、旧 `tv:quote:` 形式へ戻さない。
+15. **メインスレッド DB ブロック**: Hub の解放確認は `isBlocksUnlockedAsync`、設置台数は非同期キャッシュ、公開履歴は `cachedRecent` の volatile スナップショットのみ（`homeViews` から DB を触らない）。`finishStartup` の公開処理は `runOnMain` 内で行う。
+16. **回収返却品の売却保護**: `TvItems.create` には `fugu:trader_equipment` が付かないため、Gate2 の `EquipmentProtectionPolicy` Table A へ `fugu_tv:place_item`/`equipment_tag`/`placement_token` を追加しないと回収済み TV が通常アイテム扱いになる。
+17. **タスク完了条件への注意**: `TvTraderUnlockBridge` は検査B一覧への追加が望ましい（現状 `FuguTvPlugin` 経由で間接ロードされるのみ。P2）。
 
 ---
 

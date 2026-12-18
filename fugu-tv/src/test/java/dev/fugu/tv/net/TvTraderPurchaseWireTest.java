@@ -382,6 +382,24 @@ class TvTraderPurchaseWireTest {
     }
 
     @Test
+    void completionUsesCurrentViewNotEntryView() throws Exception {
+        var f = newFixture(true, true);
+        f.equip().manualQuotes = true;
+        send(f, quoteAction("current-q1"));
+        assertEquals(1, f.subs().session(PLAYER).orElseThrow().pendingCount());
+
+        // Replace the live view with one that no longer listens on the S2C action channel.
+        // The completion must re-check capability against this current view, not the entry view.
+        var replacement = new FakeView(PLAYER);
+        replacement.listening.remove(TvProtocolConstants.ACTION_S2C_CHANNEL);
+        f.views().put(PLAYER, replacement);
+        f.equip().pendingQuotes.get(0).complete(TraderEquipmentService.EquipmentQuoteResult.ok(
+                "quote-secret-wire", 500_000L, 42L, 7L, 1L, "2099-01-01T00:00:00Z"));
+        assertTrue(f.sender().toActionResult(PLAYER).isEmpty());
+        assertEquals(0, f.subs().session(PLAYER).orElseThrow().pendingCount());
+    }
+
+    @Test
     void completionRecheckOfflineSuppressesReply() throws Exception {
         var f = newFixture(true, true);
         f.equip().manualQuotes = true;

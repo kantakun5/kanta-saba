@@ -153,17 +153,53 @@ class FuguTvPluginWiringTest {
         // Public-history snapshot warm-up on the writer after DB open.
         assertTrue(text.contains("refreshPublicHistoryCacheAsync()"));
         assertTrue(text.contains("store.refreshCache(db, maxEntries)"));
-        // P1-5: provider registration, hub registration and the purchase
-        // bridge attachment must all sit after the successful DB open, so
-        // the FAIL_CLOSED / DB-open-failure early returns never publish them.
+        // Patrol D P0/P1: purchase surfaces must publish only from
+        // finishStartup's main-thread READY_NORMAL branch, after the phase
+        // update (so the operational gate passes). Publishing during
+        // onEnable (BOOTING_LOCKED) would freeze an empty catalog snapshot
+        // in the trader registry, and publishing on the READY_READONLY /
+        // FAILED_CLOSED exits would leak registered surfaces.
+        int finishIdx = text.indexOf("private void finishStartup(");
+        assertTrue(finishIdx > 0, "finishStartup must be present");
+        int phaseSetIdx = text.indexOf("startupPhase.set(terminal);", finishIdx);
+        assertTrue(phaseSetIdx > finishIdx,
+                "finishStartup main task must update the startup phase first");
+        int readyGateIdx = text.indexOf(
+                "terminal == StartupRecoveryPhase.READY_NORMAL && purchaseOperationalGate()", finishIdx);
+        assertTrue(readyGateIdx > phaseSetIdx,
+                "operational gate must be evaluated after the phase update");
+        int registerIdx = text.indexOf("registerEquipmentProvider();", finishIdx);
+        int bridgeIdx = text.indexOf(
+                "subscriptionManager.setTraderPurchaseBridge(traderPurchaseBridge)", finishIdx);
+        int hubIdx = text.indexOf("TvHubPanelBridge.register(this, hubPanelProvider)", finishIdx);
+        assertTrue(registerIdx > readyGateIdx,
+                "equipment provider must register only in the READY_NORMAL branch");
+        assertTrue(bridgeIdx > readyGateIdx,
+                "purchase bridge must attach only in the READY_NORMAL branch");
+        assertTrue(hubIdx > readyGateIdx,
+                "hub panel must register only in the READY_NORMAL branch");
+        assertTrue(text.contains("hubPanelProvider != null && hubUnregister == null"),
+                "hub registration must stay idempotent");
+        int respawnIdx = text.indexOf("furnitureManager.respawnMissing();", finishIdx);
+        assertTrue(respawnIdx > hubIdx,
+                "publication calls must sit inside the READY_NORMAL branch before the respawn step");
+        long registerCalls = text.split("registerEquipmentProvider\\(\\);", -1).length - 1L;
+        assertEquals(1L, registerCalls,
+                "exactly one equipment-provider registration call site (in finishStartup) must remain");
+        // No early publication remains anywhere in onEnable.
+        int onEnableStart = text.indexOf("public void onEnable()");
+        int onEnableEnd = text.indexOf("private TvEconomyBridge.Services coreServices()");
+        assertTrue(onEnableStart > 0 && onEnableEnd > onEnableStart);
+        String onEnableText = text.substring(onEnableStart, onEnableEnd);
+        assertFalse(onEnableText.contains("registerEquipmentProvider();"),
+                "onEnable must not register the equipment provider early");
+        assertFalse(onEnableText.contains("subscriptionManager.setTraderPurchaseBridge(traderPurchaseBridge)"),
+                "onEnable must not attach the purchase bridge early");
+        assertFalse(onEnableText.contains("TvHubPanelBridge.register(this, hubPanelProvider)"),
+                "onEnable must not register the hub panel early");
+        // The internal public-history warm-up stays after the DB opens.
         int dbOpenIdx = text.indexOf("TvDatabase.openRw(dbFile");
         assertTrue(dbOpenIdx > 0, "DB open site must be present");
-        assertTrue(text.indexOf("\n        registerEquipmentProvider();") > dbOpenIdx,
-                "equipment provider must register only after DB open");
-        assertTrue(text.indexOf("subscriptionManager.setTraderPurchaseBridge(traderPurchaseBridge)") > dbOpenIdx,
-                "purchase bridge must attach only after DB open");
-        assertTrue(text.indexOf("TvHubPanelBridge.register(this, hubPanelProvider)") > dbOpenIdx,
-                "hub panel must register only after DB open");
         assertTrue(text.indexOf("\n        refreshPublicHistoryCacheAsync();") > dbOpenIdx,
                 "public-history warm-up must run only after DB open");
     }
