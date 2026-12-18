@@ -23,6 +23,9 @@ import dev.fugu.companion.client.cooking.CookingSnapshot.JournalMilestone;
 import dev.fugu.companion.client.cooking.CookingSnapshot.PlayerState;
 import dev.fugu.companion.client.cooking.CookingSnapshot.Settings;
 import dev.fugu.companion.client.cooking.CookingSnapshot.Shop;
+import dev.fugu.companion.client.cooking.CookingSnapshot.DailyRequest;
+import dev.fugu.companion.client.cooking.CookingSnapshot.Guide;
+import dev.fugu.companion.client.cooking.CookingSnapshot.GuideEntry;
 import dev.fugu.companion.client.cooking.CookingSnapshot.ShopItem;
 import dev.fugu.companion.client.cooking.CookingSnapshot.StationEntry;
 import dev.fugu.companion.client.cooking.CookingSnapshot.Studio;
@@ -462,6 +465,253 @@ class CookingProtocolCodecTest {
         CookingSnapshot empty = CookingSnapshot.empty();
         assertEquals(empty, CookingProtocolCodec.decodeSnapshotS2C(CookingProtocolCodec.encodeSnapshotS2C(empty)));
         assertEquals(CookingSnapshot.TAB_CLASSIC, empty.tab());
+    }
+
+    @Test
+    void b262GuideDailySeedAndIngredientSourcesRoundTrip() {
+        ClassicItem classic =
+                new ClassicItem(
+                        "sushi_moriawase",
+                        "寿司盛り合わせ",
+                        "japanese_seafood",
+                        "cutting_board",
+                        "檜まな板",
+                        "COOKED_SALMON",
+                        "dish_sushi_moriawase",
+                        true,
+                        3,
+                        9,
+                        List.of("COOKED_SALMON", "SEAWEED"),
+                        "HP回復★★★",
+                        "COOKED_COD",
+                        List.of("釣りで入手", "海で採取"));
+        ShopItem seed =
+                new ShopItem(
+                        "seed:rice", "seed", "稲の種", "マロン解放後に100Cで購入可", 100L, 10_000L,
+                        "WHEAT_SEEDS", "seed_rice", false, 0, 0, false, "", true, "", 10_000L, 0L, 0L, 0L,
+                        "マロン商店で購入可", "");
+        DailyRequest daily =
+                new DailyRequest(
+                        "2026-12-19", "truffle", "トリュフ", 3, 3, false, 250L, 1,
+                        "森の奥で採取", "ing_truffle", "あと3個で完了");
+        Guide guide =
+                new Guide(
+                        List.of(
+                                new GuideEntry("crop", "rice", "稲の種", "草 8% / マロン 100C", "seed_rice", "WHEAT_SEEDS"),
+                                new GuideEntry("ingredient", "truffle", "トリュフ", "森の奥で採取", "ing_truffle", "PAPER")),
+                        2);
+        CookingSnapshot original =
+                new CookingSnapshot(
+                        true, 77L, CookingSnapshot.TAB_SHOP, "", CookingSnapshot.TONE_INFO,
+                        PlayerState.EMPTY, DailySpecial.EMPTY,
+                        new ClassicDex(40, 1, 0, "", 0, 1, List.of(classic)),
+                        ChefJournal.EMPTY, AiDex.EMPTY, ChefConsult.EMPTY, Studio.EMPTY,
+                        new Shop(true, "マロン解放済み", List.of(seed), daily),
+                        Settings.EMPTY, 2, guide);
+
+        byte[] wire = CookingProtocolCodec.encodeSnapshotS2C(original);
+        String json = new String(wire, CookingProtocolCodec.HEADER_BYTES, wire.length - CookingProtocolCodec.HEADER_BYTES, StandardCharsets.UTF_8);
+        assertTrue(json.contains("\"guide\":"));
+        assertTrue(json.contains("\"dailyRequest\":"));
+        assertTrue(json.contains("\"ingredientSources\":[\"釣りで入手\",\"海で採取\"]"));
+        assertTrue(json.contains("\"sku\":\"seed:rice\""));
+        assertTrue(json.contains("\"kind\":\"seed\""));
+
+        CookingSnapshot decoded = CookingProtocolCodec.decodeSnapshotS2C(wire);
+        assertEquals(original, decoded);
+        assertEquals(2, decoded.guide().count());
+        assertEquals("crop", decoded.guide().entries().get(0).kind());
+        assertEquals("WHEAT_SEEDS", decoded.guide().entries().get(0).materialId());
+        assertEquals("ing_truffle", decoded.guide().entries().get(1).modelId());
+        assertEquals(1, decoded.shop().seedItems().size());
+        assertEquals("seed:rice", decoded.shop().seedItems().get(0).sku());
+        assertEquals(100L, decoded.shop().seedItems().get(0).priceCoins());
+        assertTrue(decoded.shop().dailyRequest().canDeliver());
+        assertEquals("トリュフ", decoded.shop().dailyRequest().ingredientName());
+        assertEquals(List.of("釣りで入手", "海で採取"), decoded.classicDex().items().get(0).ingredientSources());
+        assertEquals("釣りで入手", decoded.classicDex().items().get(0).ingredientSourceAt(0));
+        assertEquals("", decoded.classicDex().items().get(0).ingredientSourceAt(9));
+
+        // Seed purchase and daily delivery reuse the existing shop_buy action/sku channel.
+        CookingAction seedBuy = CookingAction.shopBuy("seed:rice", 77L);
+        assertTrue(seedBuy.isValid());
+        assertEquals(seedBuy, CookingProtocolCodec.decodeActionC2S(CookingProtocolCodec.encodeActionC2S(seedBuy)));
+        CookingAction delivery = CookingAction.shopBuy("daily_request", 77L);
+        assertEquals(delivery, CookingProtocolCodec.decodeActionC2S(CookingProtocolCodec.encodeActionC2S(delivery)));
+    }
+
+    @Test
+    void b262MissingNewFieldsDecodeToSafeDefaults() {
+        // Old snapshot: no guide, no shop.dailyRequest, no classic ingredientSources.
+        String json =
+                "{\"kind\":\"SNAPSHOT\",\"open\":true,\"generation\":9,\"tab\":\"shop\","
+                        + "\"classicDex\":{\"totalCount\":40,\"items\":[{\"dishId\":\"d1\",\"name\":\"料理\",\"ingredients\":[\"RICE\"]}]},"
+                        + "\"shop\":{\"foodTraderUnlocked\":true,\"foodTraderHint\":\"\",\"items\":[]}}";
+        CookingSnapshot decoded =
+                CookingProtocolCodec.decodeSnapshotS2C(
+                        frameRaw(CookingProtocolCodec.MAGIC_S2C, json.getBytes(StandardCharsets.UTF_8)));
+        assertEquals(Guide.EMPTY, decoded.guide());
+        assertTrue(decoded.guide().entries().isEmpty());
+        assertEquals(0, decoded.guide().count());
+        assertEquals(DailyRequest.EMPTY, decoded.shop().dailyRequest());
+        assertFalse(decoded.shop().dailyRequest().isPresent());
+        assertFalse(decoded.shop().dailyRequest().canDeliver());
+        assertTrue(decoded.classicDex().items().get(0).ingredientSources().isEmpty());
+        assertEquals("", decoded.classicDex().items().get(0).ingredientSourceAt(0));
+        assertTrue(decoded.shop().seedItems().isEmpty());
+
+        // Legacy constructors keep working and default the new fields.
+        ClassicItem legacy =
+                new ClassicItem("d1", "料理", "", "", "", "", "", true, 0, 0, List.of("RICE"), "", "");
+        assertTrue(legacy.ingredientSources().isEmpty());
+        Shop legacyShop = new Shop(true, "", List.of());
+        assertEquals(DailyRequest.EMPTY, legacyShop.dailyRequest());
+
+        // Null-tolerant canonical construction.
+        CookingSnapshot nulled =
+                new CookingSnapshot(
+                        false, 0L, "classic", "", "info", PlayerState.EMPTY, DailySpecial.EMPTY,
+                        ClassicDex.EMPTY, ChefJournal.EMPTY, AiDex.EMPTY, ChefConsult.EMPTY,
+                        Studio.EMPTY, new Shop(false, "", List.of(), null), Settings.EMPTY, 0, null);
+        assertEquals(DailyRequest.EMPTY, nulled.shop().dailyRequest());
+        assertEquals(Guide.EMPTY, nulled.guide());
+    }
+
+    @Test
+    void b262ShopNestedGuideEntriesFallbackStillParses() {
+        String json =
+                "{\"kind\":\"SNAPSHOT\",\"open\":true,\"generation\":3,\"tab\":\"shop\","
+                        + "\"shop\":{\"foodTraderUnlocked\":false,\"items\":[],"
+                        + "\"guideEntries\":[{\"kind\":\"crop\",\"id\":\"rice\",\"name\":\"稲の種\","
+                        + "\"sourceText\":\"草8%\",\"modelId\":\"seed_rice\",\"materialId\":\"WHEAT_SEEDS\"}]}}";
+        CookingSnapshot decoded =
+                CookingProtocolCodec.decodeSnapshotS2C(
+                        frameRaw(CookingProtocolCodec.MAGIC_S2C, json.getBytes(StandardCharsets.UTF_8)));
+        assertEquals(1, decoded.guide().entries().size());
+        assertEquals("稲の種", decoded.guide().entries().get(0).name());
+        assertEquals(1, decoded.guide().count());
+    }
+
+    @Test
+    void b262LockedSeedRawJsonDecodesAsLockedNonEquipment() {
+        String json =
+                "{\"kind\":\"SNAPSHOT\",\"open\":true,\"generation\":5,\"tab\":\"shop\","
+                        + "\"shop\":{\"foodTraderUnlocked\":false,\"foodTraderHint\":\"マロンと話してください\","
+                        + "\"items\":[{\"sku\":\"seed:rice\",\"kind\":\"seed\",\"name\":\"稲の種\","
+                        + "\"description\":\"雑草 (8%) / 成熟バニラ作物 (15%)\","
+                        + "\"priceCoins\":100,\"priceMinor\":10000,\"materialId\":\"WHEAT_SEEDS\","
+                        + "\"modelId\":\"seed_rice\",\"lockedByTrader\":true,\"ownedPlacedCount\":0,"
+                        + "\"maxPlacedCount\":0,\"equipment\":false,\"itemKey\":\"\",\"unlocked\":false,"
+                        + "\"quoteId\":\"\",\"expectedPriceMinor\":10000,\"catalogGeneration\":0,"
+                        + "\"providerRegEpoch\":0,\"viewEpoch\":0,"
+                        + "\"traderLocationHint\":\"初期スポーンのマロンに話しかけると解放\",\"lockedReason\":\"\"},"
+                        + "{\"sku\":\"seed:tomato\",\"kind\":\"seed\",\"name\":\"トマトの種\",\"description\":\"\","
+                        + "\"priceCoins\":100,\"priceMinor\":10000,\"materialId\":\"WHEAT_SEEDS\","
+                        + "\"modelId\":\"seed_tomato\",\"lockedByTrader\":false,\"ownedPlacedCount\":0,"
+                        + "\"maxPlacedCount\":0,\"equipment\":false,\"itemKey\":\"\",\"unlocked\":true,"
+                        + "\"quoteId\":\"\",\"expectedPriceMinor\":10000,\"catalogGeneration\":0,"
+                        + "\"providerRegEpoch\":0,\"viewEpoch\":0,\"traderLocationHint\":\"\",\"lockedReason\":\"\"}]}}";
+        CookingSnapshot decoded =
+                CookingProtocolCodec.decodeSnapshotS2C(
+                        frameRaw(CookingProtocolCodec.MAGIC_S2C, json.getBytes(StandardCharsets.UTF_8)));
+        assertEquals(2, decoded.shop().seedItems().size());
+        ShopItem locked = decoded.shop().seedItems().get(0);
+        assertTrue(locked.lockedByTrader());
+        assertFalse(locked.unlocked());
+        assertFalse(locked.equipment());
+        assertEquals(100L, locked.priceCoins());
+        assertEquals(10_000L, locked.priceMinor());
+        ShopItem open = decoded.shop().seedItems().get(1);
+        assertFalse(open.lockedByTrader(), "gate-open seed rows arrive unlocked (server contract)");
+        assertTrue(open.unlocked());
+        assertFalse(open.equipment());
+    }
+
+    @Test
+    void b262FullSizeSnapshotEncodesUnderWireLimit() {
+        // Full-size kit: guide 48 (12 long seed texts + 36 ingredient texts), classic dex 40
+        // items each with 3 ingredients + 3 paired sources, 12 seed shop rows + dailyRequest.
+        String seedText = "入手: 雑草 (8%) / 成熟バニラ作物 (15%)、マロンの種ショップ 100C（解放後）";
+        String[] cropNames = {
+            "稲の種", "トマトの種", "たまねぎの種", "唐辛子の種", "茶葉の種", "香りハーブの種",
+            "ねぎの種", "だいこんの種", "キャベツの種", "さつまいもの種", "大豆の種", "にんにくの種"
+        };
+        String[] cropIds = {
+            "rice", "tomato", "onion", "pepper", "tea", "herb", "negi", "daikon", "cabbage",
+            "sweet_potato", "soybean", "garlic"
+        };
+        String[] ingredientTexts = {
+            "入手: 石・深層岩・銅鉱石の採掘（シルクタッチ除く）",
+            "入手: 大釜へ「牛乳バケツ + 岩塩」を投入（空バケツ返却）",
+            "入手: キノコ / ポドゾルの採取（シルクタッチ除く）",
+            "入手: ウシ / ムーシュルーム討伐ドロップ"
+        };
+        List<GuideEntry> guideEntries = new ArrayList<>();
+        for (int i = 0; i < 12; i++) {
+            guideEntries.add(
+                    new GuideEntry("crop", cropIds[i], cropNames[i], seedText, "seed_" + cropIds[i], "WHEAT_SEEDS"));
+        }
+        for (int i = 0; i < 36; i++) {
+            guideEntries.add(
+                    new GuideEntry(
+                            "ingredient",
+                            "ing_" + i,
+                            "食材" + i,
+                            ingredientTexts[i % ingredientTexts.length],
+                            "ing_" + i,
+                            "PAPER"));
+        }
+        List<ClassicItem> classics = new ArrayList<>();
+        String[] sources = {
+            "入手: 釣りで入手", "入手: 海のコンブ採取", "入手: ウシ / ムーシュルーム討伐ドロップ"
+        };
+        for (int i = 0; i < 40; i++) {
+            classics.add(
+                    new ClassicItem(
+                            "dish_" + i,
+                            "料理" + i,
+                            "japanese_seafood",
+                            "cauldron",
+                            "大釜",
+                            "COOKED_BEEF",
+                            "dish_" + i,
+                            true,
+                            3,
+                            i,
+                            List.of("ご飯", "焼きタラ", "牛肉"),
+                            "満腹感UP / 幸運 II",
+                            "焼きタラ",
+                            List.of(sources[0], sources[1], sources[2])));
+        }
+        List<ShopItem> items = new ArrayList<>();
+        items.add(new ShopItem("seasoning:secret_dashi", "seasoning", "秘伝のダシ", "旨味アップ", 100L, 1000L, "DRIED_KELP", "seasoning_secret_dashi", false, 0, 0));
+        items.add(new ShopItem("utensil:iron_skillet", "utensil", "鉄フライパン", "設置型調理器具", 500L, 5000L, "IRON_BLOCK", "utensil_iron_skillet", false, 1, 4));
+        for (int i = 0; i < 12; i++) {
+            items.add(
+                    new ShopItem(
+                            "seed:" + cropIds[i], "seed", cropNames[i], seedText, 100L, 10_000L,
+                            "WHEAT_SEEDS", "seed_" + cropIds[i], false, 0, 0, false, "", true, "",
+                            10_000L, 0L, 0L, 0L, "初期スポーンのマロンで購入可", ""));
+        }
+        DailyRequest daily =
+                new DailyRequest(
+                        "2026-12-19", "rock_salt", "岩塩", 3, 1, false, 250L, 1,
+                        "入手: 石・深層岩・銅鉱石の採掘（シルクタッチ除く）", "ing_rock_salt", "あと2個で完了");
+        CookingSnapshot base = sampleSnapshot();
+        CookingSnapshot full =
+                new CookingSnapshot(
+                        true, base.generation() + 100L, CookingSnapshot.TAB_SHOP, "", CookingSnapshot.TONE_INFO,
+                        base.player(), base.dailySpecial(),
+                        new ClassicDex(40, 40, 3, "", 0, 2, classics),
+                        base.chefJournal(), base.aiDex(), base.chefConsult(), base.studio(),
+                        new Shop(true, "マロン解放済み", items, daily),
+                        base.settings(), 2, new Guide(guideEntries, 48));
+
+        byte[] wire = CookingProtocolCodec.encodeSnapshotS2C(full);
+        assertTrue(
+                wire.length < CookingProtocolCodec.MAX_S2C_BYTES,
+                "full-size snapshot must stay under the S2C wire limit: " + wire.length);
+        assertEquals(full, CookingProtocolCodec.decodeSnapshotS2C(wire));
     }
 
     private static byte[] frameRaw(int magic, byte[] utf8) {

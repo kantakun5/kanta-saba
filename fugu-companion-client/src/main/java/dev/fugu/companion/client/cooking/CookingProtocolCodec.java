@@ -9,7 +9,10 @@ import dev.fugu.companion.client.cooking.CookingSnapshot.ClassicDex;
 import dev.fugu.companion.client.cooking.CookingSnapshot.ClassicItem;
 import dev.fugu.companion.client.cooking.CookingSnapshot.ConsultIngredient;
 import dev.fugu.companion.client.cooking.CookingSnapshot.CustomArt;
+import dev.fugu.companion.client.cooking.CookingSnapshot.DailyRequest;
 import dev.fugu.companion.client.cooking.CookingSnapshot.DailySpecial;
+import dev.fugu.companion.client.cooking.CookingSnapshot.Guide;
+import dev.fugu.companion.client.cooking.CookingSnapshot.GuideEntry;
 import dev.fugu.companion.client.cooking.CookingSnapshot.FeastEntry;
 import dev.fugu.companion.client.cooking.CookingSnapshot.JournalMilestone;
 import dev.fugu.companion.client.cooking.CookingSnapshot.PlayerState;
@@ -323,6 +326,8 @@ public final class CookingProtocolCodec {
         appendShop(sb, s.shop());
         sb.append(",\"settings\":");
         appendSettings(sb, s.settings());
+        sb.append(",\"guide\":");
+        appendGuide(sb, s.guide());
         // Only "settings" is emitted (the stationsAndSettings alias used to duplicate the
         // whole object); decoders still accept the alias for backward compatibility.
         sb.append('}');
@@ -386,6 +391,7 @@ public final class CookingProtocolCodec {
         appendStringArray(sb, "ingredients", e.ingredients(), false);
         appendField(sb, "buffsSummary", e.buffsSummary(), false);
         appendField(sb, "preferredFishHint", e.preferredFishHint(), false);
+        appendStringArray(sb, "ingredientSources", e.ingredientSources(), false);
         sb.append('}');
     }
 
@@ -537,6 +543,45 @@ public final class CookingProtocolCodec {
             appendField(sb, "viewEpoch", e.viewEpoch(), false);
             appendField(sb, "traderLocationHint", e.traderLocationHint(), false);
             appendField(sb, "lockedReason", e.lockedReason(), false);
+            sb.append('}');
+        }
+        sb.append("],\"dailyRequest\":");
+        appendDailyRequest(sb, sh.dailyRequest());
+        sb.append('}');
+    }
+
+    private static void appendDailyRequest(StringBuilder sb, DailyRequest d) {
+        DailyRequest safe = d == null ? DailyRequest.EMPTY : d;
+        sb.append('{');
+        appendField(sb, "dayKey", safe.dayKey(), true);
+        appendField(sb, "ingredientId", safe.ingredientId(), false);
+        appendField(sb, "ingredientName", safe.ingredientName(), false);
+        appendField(sb, "requiredCount", safe.requiredCount(), false);
+        appendField(sb, "heldCount", safe.heldCount(), false);
+        appendField(sb, "completed", safe.completed(), false);
+        appendField(sb, "rewardCoins", safe.rewardCoins(), false);
+        appendField(sb, "rewardSeedCount", safe.rewardSeedCount(), false);
+        appendField(sb, "sourceText", safe.sourceText(), false);
+        appendField(sb, "modelId", safe.modelId(), false);
+        appendField(sb, "statusText", safe.statusText(), false);
+        sb.append('}');
+    }
+
+    private static void appendGuide(StringBuilder sb, Guide guide) {
+        Guide safe = guide == null ? Guide.EMPTY : guide;
+        sb.append('{');
+        appendField(sb, "count", safe.count(), true);
+        sb.append(",\"entries\":[");
+        for (int i = 0; i < safe.entries().size(); i++) {
+            if (i > 0) sb.append(',');
+            GuideEntry e = safe.entries().get(i);
+            sb.append('{');
+            appendField(sb, "kind", e.kind(), true);
+            appendField(sb, "id", e.id(), false);
+            appendField(sb, "name", e.name(), false);
+            appendField(sb, "sourceText", e.sourceText(), false);
+            appendField(sb, "modelId", e.modelId(), false);
+            appendField(sb, "materialId", e.materialId(), false);
             sb.append('}');
         }
         sb.append("]}");
@@ -735,6 +780,7 @@ public final class CookingProtocolCodec {
         Shop shop = root.get("shop") instanceof Map<?, ?> m ? toShop(m) : Shop.EMPTY;
         Object settingsRaw = root.get("settings") != null ? root.get("settings") : root.get("stationsAndSettings");
         Settings settings = settingsRaw instanceof Map<?, ?> m ? toSettings(m) : Settings.EMPTY;
+        Guide guide = toGuide(root);
         return new CookingSnapshot(
                 asBoolean(root.get("open"), false),
                 asLong(root.get("generation"), 0L),
@@ -750,7 +796,8 @@ public final class CookingProtocolCodec {
                 studio,
                 shop,
                 settings,
-                asInt(root.get("equipmentContractVersion"), 0));
+                asInt(root.get("equipmentContractVersion"), 0),
+                guide);
     }
 
     private static PlayerState toPlayer(Map<?, ?> m) {
@@ -802,7 +849,10 @@ public final class CookingProtocolCodec {
                 asInt(m.get("cookCount"), 0),
                 asStringList(m.get("ingredients")),
                 asString(m.get("buffsSummary")),
-                asString(m.get("preferredFishHint")));
+                asString(m.get("preferredFishHint")),
+                // Preserving positions keeps index alignment with ingredients even
+                // when an entry is blank/non-string; a missing field yields empty.
+                asAlignedStringList(m.get("ingredientSources")));
     }
 
     private static ChefJournal toJournal(Map<?, ?> m) {
@@ -904,10 +954,58 @@ public final class CookingProtocolCodec {
     }
 
     private static Shop toShop(Map<?, ?> m) {
+        DailyRequest daily =
+                m.get("dailyRequest") instanceof Map<?, ?> dm ? toDailyRequest(dm) : DailyRequest.EMPTY;
         return new Shop(
                 asBoolean(m.get("foodTraderUnlocked"), false),
                 asString(m.get("foodTraderHint")),
-                decodeList(m.get("items"), CookingProtocolCodec::toShopItem));
+                decodeList(m.get("items"), CookingProtocolCodec::toShopItem),
+                daily);
+    }
+
+    private static DailyRequest toDailyRequest(Map<?, ?> m) {
+        return new DailyRequest(
+                asString(m.get("dayKey")),
+                asString(m.get("ingredientId")),
+                asString(m.get("ingredientName")),
+                asInt(m.get("requiredCount"), 0),
+                asInt(m.get("heldCount"), 0),
+                asBoolean(m.get("completed"), false),
+                asLong(m.get("rewardCoins"), 0L),
+                asInt(m.get("rewardSeedCount"), 0),
+                asString(m.get("sourceText")),
+                asString(m.get("modelId")),
+                asString(m.get("statusText")));
+    }
+
+    private static Guide toGuide(Map<?, ?> root) {
+        if (root.get("guide") instanceof Map<?, ?> m) {
+            List<GuideEntry> entries = decodeList(m.get("entries"), CookingProtocolCodec::toGuideEntry);
+            int count = asInt(m.get("count"), entries.size());
+            return new Guide(entries, count);
+        }
+        // Fallback: some server builds nest the guide under shop.guideEntries.
+        if (root.get("shop") instanceof Map<?, ?> shopMap
+                && shopMap.get("guideEntries") instanceof List<?> raw) {
+            List<GuideEntry> entries = decodeList(raw, CookingProtocolCodec::toGuideEntry);
+            return new Guide(entries, entries.size());
+        }
+        if (root.get("shop") instanceof Map<?, ?> shopMap
+                && shopMap.get("guide") instanceof Map<?, ?> gm) {
+            List<GuideEntry> entries = decodeList(gm.get("entries"), CookingProtocolCodec::toGuideEntry);
+            return new Guide(entries, asInt(gm.get("count"), entries.size()));
+        }
+        return Guide.EMPTY;
+    }
+
+    private static GuideEntry toGuideEntry(Map<?, ?> m) {
+        return new GuideEntry(
+                asString(m.get("kind")),
+                asString(m.get("id")),
+                asString(m.get("name")),
+                asString(m.get("sourceText")),
+                asString(m.get("modelId")),
+                asString(m.get("materialId")));
     }
 
     private static ShopItem toShopItem(Map<?, ?> m) {
@@ -1020,6 +1118,18 @@ public final class CookingProtocolCodec {
             if (item instanceof String s) {
                 out.add(s);
             }
+        }
+        return out;
+    }
+
+    /** Like {@link #asStringList} but keeps positions (non-strings become "") for paired lists. */
+    private static List<String> asAlignedStringList(Object raw) {
+        if (!(raw instanceof List<?> list) || list.isEmpty()) {
+            return List.of();
+        }
+        List<String> out = new ArrayList<>(list.size());
+        for (Object item : list) {
+            out.add(item instanceof String s ? s : "");
         }
         return out;
     }

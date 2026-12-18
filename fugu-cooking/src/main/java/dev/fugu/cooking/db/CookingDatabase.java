@@ -425,6 +425,50 @@ public final class CookingDatabase implements AutoCloseable {
     /** Atomic paid-overflow cooldown reservation result (P1-5). */
     public record PaidOverflowReservation(boolean reserved, long previousLastUsedMs, long cooldownRemainingMs) {}
 
+    /** B-262 daily-request claim row ({@code daily_request_claims}); {@code status} is PENDING/COMPLETED/REFUNDED/REFUND_PENDING. */
+    public record DailyRequestClaimRow(
+            String dayKey,
+            String playerUuid,
+            String ingredientId,
+            int requiredCount,
+            long rewardCoins,
+            String rewardSeedId,
+            String status,
+            long createdAtMs,
+            long completedAtMs) {
+
+        public DailyRequestClaimRow {
+            dayKey = Objects.requireNonNullElse(dayKey, "");
+            playerUuid = Objects.requireNonNullElse(playerUuid, "");
+            ingredientId = Objects.requireNonNullElse(ingredientId, "");
+            requiredCount = Math.max(1, requiredCount);
+            rewardCoins = Math.max(0L, rewardCoins);
+            rewardSeedId = Objects.requireNonNullElse(rewardSeedId, "");
+            status = Objects.requireNonNullElse(status, STATUS_PENDING);
+        }
+
+        public static final String STATUS_PENDING = "PENDING";
+        public static final String STATUS_COMPLETED = "COMPLETED";
+        public static final String STATUS_REFUNDED = "REFUNDED";
+        public static final String STATUS_REFUND_PENDING = "REFUND_PENDING";
+
+        public boolean completed() {
+            return STATUS_COMPLETED.equals(status);
+        }
+
+        public boolean refunded() {
+            return STATUS_REFUNDED.equals(status);
+        }
+
+        public boolean pending() {
+            return STATUS_PENDING.equals(status);
+        }
+
+        public boolean refundPending() {
+            return STATUS_REFUND_PENDING.equals(status);
+        }
+    }
+
     /** One durable unresolved AI-overflow charge awaiting same-key reconciliation (P1-6). */
     public record PendingAiChargeRow(
             String chargeKey, String refundKey, String playerUuid, long coins, String reason, long createdAtMs) {
@@ -644,6 +688,19 @@ public final class CookingDatabase implements AutoCloseable {
           count INTEGER NOT NULL,
           last_used_ms INTEGER NOT NULL,
           PRIMARY KEY(player_uuid, day_key))
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS daily_request_claims(
+          day_key TEXT NOT NULL,
+          player_uuid TEXT NOT NULL,
+          ingredient_id TEXT NOT NULL,
+          required_count INTEGER NOT NULL,
+          reward_coins INTEGER NOT NULL,
+          reward_seed_id TEXT NOT NULL,
+          status TEXT NOT NULL,
+          created_at_ms INTEGER NOT NULL,
+          completed_at_ms INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY(day_key, player_uuid))
         """
     };
 
@@ -2398,6 +2455,219 @@ public final class CookingDatabase implements AutoCloseable {
                 rs.getInt("deleted") != 0,
                 rs.getLong("created_at"),
                 rs.getLong("updated_at"));
+    }
+
+    // =========================================================================
+    // 7b. daily_request_claims (B-262 daily ingredient request)
+    // =========================================================================
+
+    public synchronized Optional<DailyRequestClaimRow> findDailyRequestClaim(
+            String dayKey, UUID playerUuid) throws SQLException {
+        ensureOpen();
+        Objects.requireNonNull(dayKey, "dayKey");
+        Objects.requireNonNull(playerUuid, "playerUuid");
+        String sql = "SELECT day_key, player_uuid, ingredient_id, required_count, reward_coins, "
+                + "reward_seed_id, status, created_at_ms, completed_at_ms "
+                + "FROM daily_request_claims WHERE day_key = ? AND player_uuid = ?";
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setString(1, dayKey);
+            ps.setString(2, playerUuid.toString());
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return Optional.of(readDailyRequestClaim(rs));
+                }
+                return Optional.empty();
+            }
+        }
+    }
+
+    /** Atomically reserves today's request for {@code row.playerUuid()}; {@code false} when a row already exists. */
+    public synchronized boolean insertDailyRequestClaim(DailyRequestClaimRow row) throws SQLException {
+        ensureOpen();
+        Objects.requireNonNull(row, "row");
+        String sql = """
+                INSERT OR IGNORE INTO daily_request_claims(
+                  day_key, player_uuid, ingredient_id, required_count, reward_coins,
+                  reward_seed_id, status, created_at_ms, completed_at_ms)
+                VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """;
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setString(1, row.dayKey());
+            ps.setString(2, row.playerUuid());
+            ps.setString(3, row.ingredientId());
+            ps.setInt(4, Math.max(1, row.requiredCount()));
+            ps.setLong(5, Math.max(0L, row.rewardCoins()));
+            ps.setString(6, row.rewardSeedId());
+            ps.setString(7, row.status() == null || row.status().isBlank()
+                    ? DailyRequestClaimRow.STATUS_PENDING : row.status());
+            ps.setLong(8, row.createdAtMs());
+            ps.setLong(9, Math.max(0L, row.completedAtMs()));
+            return ps.executeUpdate() == 1;
+        }
+    }
+
+    /** Marks a PENDING claim COMPLETED; {@code false} when no PENDING row matches. */
+    public synchronized boolean markDailyRequestCompleted(
+            String dayKey, UUID playerUuid, long completedAtMs) throws SQLException {
+        ensureOpen();
+        Objects.requireNonNull(dayKey, "dayKey");
+        Objects.requireNonNull(playerUuid, "playerUuid");
+        String sql = "UPDATE daily_request_claims SET status = ?, completed_at_ms = ? "
+                + "WHERE day_key = ? AND player_uuid = ? AND status = ?";
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setString(1, DailyRequestClaimRow.STATUS_COMPLETED);
+            ps.setLong(2, Math.max(0L, completedAtMs));
+            ps.setString(3, dayKey);
+            ps.setString(4, playerUuid.toString());
+            ps.setString(5, DailyRequestClaimRow.STATUS_PENDING);
+            return ps.executeUpdate() == 1;
+        }
+    }
+
+    /**
+     * Marks a PENDING/REFUND_PENDING claim REFUNDED (reward clawed back, confirmed);
+     * {@code false} when no matching in-flight row exists.
+     */
+    public synchronized boolean markDailyRequestRefunded(
+            String dayKey, UUID playerUuid) throws SQLException {
+        ensureOpen();
+        Objects.requireNonNull(dayKey, "dayKey");
+        Objects.requireNonNull(playerUuid, "playerUuid");
+        String sql = "UPDATE daily_request_claims SET status = ? "
+                + "WHERE day_key = ? AND player_uuid = ? AND status IN (?, ?)";
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setString(1, DailyRequestClaimRow.STATUS_REFUNDED);
+            ps.setString(2, dayKey);
+            ps.setString(3, playerUuid.toString());
+            ps.setString(4, DailyRequestClaimRow.STATUS_PENDING);
+            ps.setString(5, DailyRequestClaimRow.STATUS_REFUND_PENDING);
+            return ps.executeUpdate() == 1;
+        }
+    }
+
+    /** Marks a PENDING claim REFUND_PENDING (clawback outcome unknown, re-query on next claim). */
+    public synchronized boolean markDailyRequestRefundPending(
+            String dayKey, UUID playerUuid) throws SQLException {
+        ensureOpen();
+        Objects.requireNonNull(dayKey, "dayKey");
+        Objects.requireNonNull(playerUuid, "playerUuid");
+        String sql = "UPDATE daily_request_claims SET status = ? "
+                + "WHERE day_key = ? AND player_uuid = ? AND status = ?";
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setString(1, DailyRequestClaimRow.STATUS_REFUND_PENDING);
+            ps.setString(2, dayKey);
+            ps.setString(3, playerUuid.toString());
+            ps.setString(4, DailyRequestClaimRow.STATUS_PENDING);
+            return ps.executeUpdate() == 1;
+        }
+    }
+
+    /** Reverts a REFUND_PENDING claim back to PENDING (re-query proved the clawback never charged). */
+    public synchronized boolean markDailyRequestPending(
+            String dayKey, UUID playerUuid) throws SQLException {
+        ensureOpen();
+        Objects.requireNonNull(dayKey, "dayKey");
+        Objects.requireNonNull(playerUuid, "playerUuid");
+        String sql = "UPDATE daily_request_claims SET status = ? "
+                + "WHERE day_key = ? AND player_uuid = ? AND status = ?";
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setString(1, DailyRequestClaimRow.STATUS_PENDING);
+            ps.setString(2, dayKey);
+            ps.setString(3, playerUuid.toString());
+            ps.setString(4, DailyRequestClaimRow.STATUS_REFUND_PENDING);
+            return ps.executeUpdate() == 1;
+        }
+    }
+
+    /**
+     * B-262 P1-1: atomically (single TX) marks the PENDING claim COMPLETED and inserts the
+     * reward-seed pending-delivery row ({@code item_kind="seed"}). Either both commit or
+     * neither does; {@code false} means the claim was not PENDING (nothing written).
+     */
+    public synchronized boolean completeDailyRequestWithSeedDelivery(
+            String dayKey, UUID playerUuid, long completedAtMs, String deliveryId, String seedCropId)
+            throws SQLException {
+        ensureOpen();
+        Objects.requireNonNull(dayKey, "dayKey");
+        Objects.requireNonNull(playerUuid, "playerUuid");
+        Objects.requireNonNull(deliveryId, "deliveryId");
+        Objects.requireNonNull(seedCropId, "seedCropId");
+        boolean prevAutoCommit = connection.getAutoCommit();
+        connection.setAutoCommit(false);
+        try {
+            int updated;
+            String updateSql = "UPDATE daily_request_claims SET status = ?, completed_at_ms = ? "
+                    + "WHERE day_key = ? AND player_uuid = ? AND status = ?";
+            try (PreparedStatement ps = connection.prepareStatement(updateSql)) {
+                ps.setString(1, DailyRequestClaimRow.STATUS_COMPLETED);
+                ps.setLong(2, Math.max(0L, completedAtMs));
+                ps.setString(3, dayKey);
+                ps.setString(4, playerUuid.toString());
+                ps.setString(5, DailyRequestClaimRow.STATUS_PENDING);
+                updated = ps.executeUpdate();
+            }
+            if (updated != 1) {
+                connection.rollback();
+                return false;
+            }
+            String insertSql = """
+                    INSERT INTO pending_deliveries(id, player_uuid, item_kind, item_id, amount, coins_paid, created_at, delivered_count)
+                    VALUES(?, ?, ?, ?, ?, ?, ?, 0)
+                    """;
+            try (PreparedStatement ps = connection.prepareStatement(insertSql)) {
+                ps.setString(1, deliveryId);
+                ps.setString(2, playerUuid.toString());
+                ps.setString(3, "seed");
+                ps.setString(4, seedCropId);
+                ps.setInt(5, 1);
+                ps.setLong(6, 0L);
+                ps.setLong(7, Math.max(0L, completedAtMs));
+                ps.executeUpdate();
+            }
+            connection.commit();
+            return true;
+        } catch (SQLException | RuntimeException ex) {
+            try {
+                connection.rollback();
+            } catch (SQLException rollbackEx) {
+                ex.addSuppressed(rollbackEx);
+            }
+            throw ex;
+        } finally {
+            try {
+                connection.setAutoCommit(prevAutoCommit);
+            } catch (SQLException ignored) {
+            }
+        }
+    }
+
+    /** Deletes a claim row only while PENDING/REFUND_PENDING (COMPLETED/REFUNDED are terminal records). */
+    public synchronized boolean deleteDailyRequestClaim(String dayKey, UUID playerUuid) throws SQLException {
+        ensureOpen();
+        Objects.requireNonNull(dayKey, "dayKey");
+        Objects.requireNonNull(playerUuid, "playerUuid");
+        String sql = "DELETE FROM daily_request_claims WHERE day_key = ? AND player_uuid = ? "
+                + "AND status IN (?, ?)";
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setString(1, dayKey);
+            ps.setString(2, playerUuid.toString());
+            ps.setString(3, DailyRequestClaimRow.STATUS_PENDING);
+            ps.setString(4, DailyRequestClaimRow.STATUS_REFUND_PENDING);
+            return ps.executeUpdate() == 1;
+        }
+    }
+
+    private static DailyRequestClaimRow readDailyRequestClaim(ResultSet rs) throws SQLException {
+        return new DailyRequestClaimRow(
+                rs.getString("day_key"),
+                rs.getString("player_uuid"),
+                rs.getString("ingredient_id"),
+                rs.getInt("required_count"),
+                rs.getLong("reward_coins"),
+                rs.getString("reward_seed_id"),
+                rs.getString("status"),
+                rs.getLong("created_at_ms"),
+                rs.getLong("completed_at_ms"));
     }
 
     // =========================================================================
