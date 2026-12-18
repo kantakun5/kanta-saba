@@ -287,6 +287,11 @@ public final class RaidEntryBillingService implements AutoCloseable {
         void append(Path path, String content) throws IOException;
 
         void writeAtomically(Path path, String content) throws IOException;
+
+        void copy(Path source, Path target) throws IOException;
+
+        /** Last byte of the file, or {@code -1} when missing/empty. */
+        int lastByte(Path path) throws IOException;
     }
 
     static final class NioJournalFileOps implements JournalFileOps {
@@ -312,6 +317,22 @@ public final class RaidEntryBillingService implements AutoCloseable {
             Files.writeString(
                     path, content, StandardCharsets.UTF_8,
                     StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        }
+
+        @Override
+        public void copy(Path source, Path target) throws IOException {
+            Files.copy(source, target);
+        }
+
+        @Override
+        public int lastByte(Path path) throws IOException {
+            if (!Files.exists(path)) return -1;
+            try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(path.toFile(), "r")) {
+                long length = raf.length();
+                if (length == 0L) return -1;
+                raf.seek(length - 1L);
+                return raf.read();
+            }
         }
 
         @Override
@@ -834,6 +855,7 @@ public final class RaidEntryBillingService implements AutoCloseable {
 
     /** Posts one bounded retry round for refund obligations whose backoff has elapsed. */
     public void retryPendingRefunds() {
+        sweepDeferredRefunds();
         pumpAllPendingRefunds(false);
     }
 
@@ -842,7 +864,40 @@ public final class RaidEntryBillingService implements AutoCloseable {
      * Obligations are still never dropped: exhausting the round only starts a long pause.
      */
     public void retryPendingRefundsNow() {
+        sweepDeferredRefunds();
         pumpAllPendingRefunds(true);
+    }
+
+    /**
+     * Re-drives refund obligations that were deferred (rolled back to {@code COMMITTED} with
+     * {@code cancelRequested=true}) while the journal was degraded. A {@code COMMITTED} attempt with
+     * a cancel intent always represents a refund owed (every {@code enqueueRefundLocked} caller
+     * intends a refund), so on journal recovery — probe, successful write, periodic retry, or
+     * startup load — these are re-enqueued under their durable attempt refund id and pumped exactly
+     * once. No-op while still degraded/read-failed.
+     */
+    private void sweepDeferredRefunds() {
+        List<AttemptRecord> deferred = new ArrayList<>();
+        synchronized (lock) {
+            if (journalDegraded) {
+                tryRecoverJournalLocked();
+            }
+            if (journalDegraded || journalReadFailed) {
+                return;
+            }
+            for (AttemptRecord attempt : attemptsByKey.values()) {
+                if (attempt.state == AttemptState.COMMITTED && attempt.cancelRequested) {
+                    deferred.add(attempt);
+                }
+            }
+            for (AttemptRecord attempt : deferred) {
+                enqueueRefundLocked(attempt, "raid_entry_deferred_refund_sweep");
+            }
+        }
+        if (!deferred.isEmpty()) {
+            logger.info("Re-driving " + deferred.size() + " deferred refund obligation(s) after journal recovery");
+            pumpRefunds(deferred, true);
+        }
     }
 
     private void pumpAllPendingRefunds(boolean force) {
@@ -995,10 +1050,15 @@ public final class RaidEntryBillingService implements AutoCloseable {
             return ChargeResult.reject("§c入場料計算が上限を超えました。");
         }
         if (minorCost > 0L) {
+            boolean wasDegraded;
             synchronized (lock) {
+                wasDegraded = journalDegraded;
                 if (journalDegraded) {
                     tryRecoverJournalLocked();
                 }
+            }
+            if (wasDegraded && !isJournalDegraded()) {
+                sweepDeferredRefunds();
             }
             if (isJournalDegraded()) {
                 return ChargeResult.reject(
@@ -1719,6 +1779,10 @@ public final class RaidEntryBillingService implements AutoCloseable {
             return attempt;
         }
         String previousRefundReason = attempt.refundReason;
+        // Every enqueue caller intends "refund instead of entry": mark the cancel intent up front
+        // so a deferred (rolled-back) attempt is recognizable as a refund owed by the recovery
+        // sweep (COMMITTED + cancelRequested) instead of a normal awaiting-entry charge.
+        attempt.cancelRequested = true;
         attempt.state = AttemptState.REFUND_PENDING;
         attempt.refundReason = reason != null && !reason.isBlank() ? reason : "raid_entry_refund";
         attempt.refundAttempts = 0;
@@ -1896,7 +1960,10 @@ public final class RaidEntryBillingService implements AutoCloseable {
         }
         try {
             boolean headerNeeded = !journalFileOps.exists(journalPath) || journalFileOps.size(journalPath) == 0L;
-            String content = (headerNeeded ? "FUBJ1\n" : "") + journalLine(attempt) + "\n";
+            // A torn final line (crash mid-append) must be terminated first, otherwise this
+            // snapshot would be concatenated onto the partial line and both would be lost.
+            String separator = !headerNeeded && journalFileOps.lastByte(journalPath) != '\n' ? "\n" : "";
+            String content = (headerNeeded ? "FUBJ1\n" : separator) + journalLine(attempt) + "\n";
             journalFileOps.append(journalPath, content);
             if (journalDegraded) {
                 journalDegraded = false;
@@ -1931,7 +1998,10 @@ public final class RaidEntryBillingService implements AutoCloseable {
             return true;
         }
         try {
-            journalFileOps.append(journalPath, "#probe\n");
+            String separator = journalFileOps.exists(journalPath)
+                    && journalFileOps.size(journalPath) > 0L
+                    && journalFileOps.lastByte(journalPath) != '\n' ? "\n" : "";
+            journalFileOps.append(journalPath, separator + "#probe\n");
             journalDegraded = false;
             logger.info("Raid entry billing journal recovered (probe succeeded); degraded mode cleared");
             return true;
@@ -1961,14 +2031,49 @@ public final class RaidEntryBillingService implements AutoCloseable {
             return;
         }
         int loaded = 0;
+        int malformed = 0;
         for (String line : lines) {
-            if (line.isBlank() || line.startsWith("FUBJ1")) continue;
+            if (line.isBlank() || line.startsWith("FUBJ1") || line.startsWith("#probe")) continue;
             AttemptRecord attempt = parseJournalLine(line);
-            if (attempt == null) continue;
+            if (attempt == null) {
+                malformed++;
+                continue;
+            }
             synchronized (lock) {
                 registerAttemptLocked(attempt);
             }
             loaded++;
+        }
+        if (malformed > 0) {
+            // Corruption is fail-closed: preserve the original before any save is allowed.
+            // Only after a successful .corrupt-* backup copy may compaction/saving proceed, and
+            // only when at least one valid record was recovered. An all-corrupt journal must never
+            // resume charges from an empty in-memory state (attempt sequences/obligations unknown).
+            synchronized (lock) {
+                journalDegraded = true;
+            }
+            Path backup = backupCorruptJournal();
+            if (backup != null && loaded > 0) {
+                synchronized (lock) {
+                    journalDegraded = false;
+                }
+                logger.log(
+                        Level.SEVERE,
+                        "Raid entry billing journal contained " + malformed + " malformed line(s); original"
+                                + " preserved at " + backup + "; recovered " + loaded
+                                + " valid record(s) and resumed fail-closed journaling");
+            } else {
+                synchronized (lock) {
+                    journalDegraded = true;
+                    journalReadFailed = true;
+                }
+                logger.log(
+                        Level.SEVERE,
+                        "CRITICAL: Raid entry billing journal contained " + malformed
+                                + " malformed line(s) (valid=" + loaded + ", backup="
+                                + (backup != null ? backup : "FAILED")
+                                + "); staying degraded fail-closed with original preserved");
+            }
         }
         synchronized (lock) {
             long now = epochMsClock.getAsLong();
@@ -1987,7 +2092,30 @@ public final class RaidEntryBillingService implements AutoCloseable {
         }
         if (loaded > 0) {
             logger.info("Loaded " + loaded + " raid entry billing journal record(s) from " + journalPath);
+            // Startup sweep: refund obligations deferred in a previous degraded period were
+            // journaled as COMMITTED + cancelRequested; re-drive them exactly once now.
+            sweepDeferredRefunds();
         }
+    }
+
+    /** Copies the current journal to a sibling {@code .corrupt-*} backup; null on any failure. */
+    private Path backupCorruptJournal() {
+        if (journalPath == null) return null;
+        String base = journalPath.getFileName() + ".corrupt-" + epochMsClock.getAsLong();
+        for (int suffix = 0; suffix < 100; suffix++) {
+            Path target = journalPath.resolveSibling(suffix == 0 ? base : base + "-" + suffix);
+            try {
+                journalFileOps.copy(journalPath, target);
+                return target;
+            } catch (IOException | RuntimeException | LinkageError ex) {
+                if (Files.exists(target)) {
+                    continue;
+                }
+                logger.log(Level.SEVERE, "Failed to back up corrupt raid entry billing journal to " + target, ex);
+                return null;
+            }
+        }
+        return null;
     }
 
     private AttemptRecord parseJournalLine(String line) {
@@ -2253,16 +2381,15 @@ public final class RaidEntryBillingService implements AutoCloseable {
                 return PostingOutcome.COMMITTED;
             }
             if (code == dev.fugu.contracts.error.FuguErrorCode.COMMIT_UNKNOWN
-                    || code == dev.fugu.contracts.error.FuguErrorCode.INTERNAL
-                    || code == dev.fugu.contracts.error.FuguErrorCode.STALE_CONTROL_EPOCH) {
-                // Unified safe-side classification (patrol P2): the contracts enum documents no
-                // pre-commit zero-debit guarantee for STALE_CONTROL_EPOCH, and a stale-epoch reject
-                // only proves this submission did not run under the current epoch. The original
-                // submission may still have committed, so hold as OUTCOME_UNKNOWN exactly like the
-                // reconciliation classifier below; resolution happens via same-key reconciliation.
+                    || code == dev.fugu.contracts.error.FuguErrorCode.INTERNAL) {
                 return PostingOutcome.OUTCOME_UNKNOWN;
             }
-            // All other rejections are pre-commit explicit rejects (0 minor debited).
+            // STALE_CONTROL_EPOCH is a definitive pre-commit reject for a first submission:
+            // CurrencyCore.postSinkChargeTx/postSourceRewardTx call
+            // ControlPlane.fenceStaleOrThrow as the very first TX statement (CurrencyCore.java:654
+            // and :689), before replay lookup and before any operation insert, so a stale epoch
+            // means this submission wrote nothing (0 minor moved). This matches the exchange/mail
+            // classifiers, which already treat STALE_CONTROL_EPOCH as EXPLICIT_REJECTED.
             return PostingOutcome.EXPLICIT_REJECTED;
         }
 
@@ -2281,8 +2408,12 @@ public final class RaidEntryBillingService implements AutoCloseable {
             if (code == dev.fugu.contracts.error.FuguErrorCode.COMMIT_UNKNOWN
                     || code == dev.fugu.contracts.error.FuguErrorCode.INTERNAL
                     || code == dev.fugu.contracts.error.FuguErrorCode.STALE_CONTROL_EPOCH) {
-                // A stale-epoch reject only proves *this* re-post did not run; the original
-                // submission may still have committed under the earlier epoch. Keep holding.
+                // Reconciliation re-posts the identical charge, but Core fences on epoch BEFORE
+                // the idempotent replay lookup (CurrencyCore.java:689 fenceStaleOrThrow precedes
+                // replayIfPresent at :708-712). A STALE response therefore only proves this
+                // re-post did not run; it cannot confirm the original submission (made under a
+                // still-valid epoch) is uncommitted. Keep holding as OUTCOME_UNKNOWN until a
+                // fenced re-post definitively replays (COMMITTED) or rejects pre-commit.
                 return PostingOutcome.OUTCOME_UNKNOWN;
             }
             return PostingOutcome.EXPLICIT_REJECTED;

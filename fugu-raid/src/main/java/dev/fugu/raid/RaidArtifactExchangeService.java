@@ -60,6 +60,11 @@ public final class RaidArtifactExchangeService {
 
     private record PendingRecoveryUpdate(int index, RaidExchangeJournal.ReturnState state) {}
 
+    private static final org.bukkit.NamespacedKey RETURN_MARKER_KEY =
+            Objects.requireNonNull(
+                    org.bukkit.NamespacedKey.fromString("fugu_raid:exchange_return_marker"),
+                    "return marker key");
+
     private record PlannedSlot(int storageIndex, boolean offHand, ItemStack snapshot) {}
 
     interface ExchangeGateway {
@@ -238,7 +243,8 @@ public final class RaidArtifactExchangeService {
             return;
         }
         UUID uuid = player.getUniqueId();
-        if (worldService.isInRaid(player) || runService.isActiveParticipant(uuid)) {
+        if (worldService.isInRaid(player)
+                || (runService != null && runService.isActiveParticipant(uuid))) {
             player.sendMessage("§cレイド内では鑑定換金できません（脱出後にロビーからご利用ください）。");
             runOnMainSafe(onComplete);
             return;
@@ -270,8 +276,11 @@ public final class RaidArtifactExchangeService {
         // operations are unaffected (replay/reconcile keeps their stored amount/unit/id).
         boolean canStartNewTransaction;
         try {
+            // B-230 patrol R2 P2: a null runService is fail-closed for NEW exchanges (production
+            // always passes one; unit tests pass a real/gate-true run service). Already-journaled
+            // operations are unaffected.
             canStartNewTransaction =
-                    runService == null || runService.canStartNewRaidCurrencyTransaction();
+                    runService != null && runService.canStartNewRaidCurrencyTransaction();
         } catch (RuntimeException | LinkageError ex) {
             logger.log(
                     Level.WARNING,
@@ -333,13 +342,20 @@ public final class RaidArtifactExchangeService {
             // Phase 1.5 (write-ahead): persist snapshots/amount/currency/unit/idem BEFORE removal.
             List<RaidExchangeJournal.StoredItem> storedItems = new ArrayList<>();
             boolean serializeFailed = false;
-            for (PlannedSlot slot : planned) {
+            for (int slotIdx = 0; slotIdx < planned.size(); slotIdx++) {
+                PlannedSlot slot = planned.get(slotIdx);
                 String b64 = serializeSafe(slot.snapshot());
                 if (b64 == null) {
                     serializeFailed = true;
                     break;
                 }
-                storedItems.add(fingerprint(slot.snapshot(), b64, slot.storageIndex(), slot.offHand()));
+                storedItems.add(
+                        fingerprint(
+                                slot.snapshot(),
+                                b64,
+                                slot.storageIndex(),
+                                slot.offHand(),
+                                mailKey(idem, slotIdx)));
             }
             if (serializeFailed) {
                 logger.severe(
@@ -1104,14 +1120,16 @@ public final class RaidArtifactExchangeService {
                     // Already discharged in a previous attempt; never re-deliver.
                 }
                 case INVENTORY_ATTEMPTED -> {
-                    // B-230 patrol P1: ATTEMPTED means addItem may have run but DONE was never
-                    // persisted (crash, DONE save failure or playerdata save failure). Never mail
-                    // it (the inventory copy may already exist) and never blindly re-add it.
-                    // Resolve authoritatively against the live inventory at login/reconcile:
-                    // a similar stack already present means the placement is durable -> DONE;
-                    // absent means it never reached durable inventory -> re-place via PENDING.
-                    // While the player cannot be touched, retain the entry in the journal only
-                    // (no recovery-store handoff) so nothing is mailed or lost.
+                    // B-230 patrol R2 P1: ATTEMPTED means addItem may have run but no durable
+                    // outcome was persisted (crash around addItem/saveData/PLACED/DONE). Resolve
+                    // authoritatively by the unique return marker stamped at placement time:
+                    // marker total >= count -> durably placed -> PLACED -> DONE; partial marker
+                    // total -> top up only the missing amount (stamped, saveData, then
+                    // PLACED/DONE or PARTIAL for any overflow); marker absent -> place the full
+                    // amount through the same stamped placement path (its saveData success is
+                    // required before any retry is recorded). A scan exception is fail-closed:
+                    // hold everything, place nothing. While the player cannot be touched, retain
+                    // the entry in the journal only (no recovery-store handoff).
                     if (!canTouchInventory) {
                         logger.warning(
                                 "Raid exchange return item retained INVENTORY_ATTEMPTED for login"
@@ -1120,41 +1138,100 @@ public final class RaidArtifactExchangeService {
                                         + " index="
                                         + i);
                     } else {
-                        Boolean alreadyPlaced = resolveAlreadyPlaced(touchInventory, item);
-                        if (alreadyPlaced == null) {
-                            recoveryItems.add(
-                                    new RaidRecoveryStore.StoredPendingItem(
-                                            mailKey(idem, i),
-                                            item.itemB64(),
-                                            item.count(),
-                                            true,
-                                            true,
-                                            0));
-                            recoveryUpdates.add(
-                                    new PendingRecoveryUpdate(
-                                            i, RaidExchangeJournal.ReturnState.UNKNOWN_HELD));
-                        } else if (alreadyPlaced) {
+                        int[] totals;
+                        try {
+                            totals =
+                                    scanInventoryTotals(
+                                            touchInventory, knownPlayer, item, markerFor(item, idem, i));
+                        } catch (Throwable scanEx) {
+                            logger.log(
+                                    Level.SEVERE,
+                                    "CRITICAL: Exchange return marker scan failed; holding item"
+                                            + " INVENTORY_ATTEMPTED fail-closed idem="
+                                            + idem,
+                                    scanEx);
+                            return ReturnResult.HELD;
+                        }
+                        int authoritativePlaced =
+                                item.returnMarker().isBlank()
+                                        ? Math.max(totals[0], totals[1])
+                                        : totals[0];
+                        if (authoritativePlaced >= item.count()) {
                             if (!savePlayerData(knownPlayer, idem)) {
                                 return ReturnResult.HELD;
                             }
                             if (!updateItemState(
+                                    entry, i, RaidExchangeJournal.ReturnState.INVENTORY_PLACED)) {
+                                logger.severe(
+                                        "CRITICAL: Failed persisting INVENTORY_PLACED for marked item;"
+                                                + " left ATTEMPTED idem="
+                                                + idem);
+                                return ReturnResult.HELD;
+                            }
+                            entry = currentEntry(idem, entry);
+                            if (!updateItemState(
                                     entry, i, RaidExchangeJournal.ReturnState.INVENTORY_DONE)) {
                                 logger.severe(
-                                        "CRITICAL: Failed persisting INVENTORY_DONE for already-placed"
-                                                + " item; left ATTEMPTED for next reconciliation idem="
-                                                + idem);
+                                        "CRITICAL: Failed persisting INVENTORY_DONE for placed item;"
+                                                + " left PLACED idem="
+                                        + idem);
                                 return ReturnResult.HELD;
                             }
                         } else {
-                            if (!updateItemState(
-                                    entry, i, RaidExchangeJournal.ReturnState.PENDING)) {
-                                logger.severe(
-                                        "CRITICAL: Failed resetting ATTEMPTED item to PENDING for"
-                                                + " re-placement idem="
-                                                + idem);
-                                return ReturnResult.HELD;
+                            int missing = item.count() - authoritativePlaced;
+                            ItemStack toPlace = resolveLiveItem(item, i, null);
+                            if (toPlace == null) {
+                                recoveryItems.add(
+                                        new RaidRecoveryStore.StoredPendingItem(
+                                                mailKey(idem, i),
+                                                item.itemB64(),
+                                                item.count(),
+                                                true,
+                                                true,
+                                                0));
+                                recoveryUpdates.add(
+                                        new PendingRecoveryUpdate(
+                                                i, RaidExchangeJournal.ReturnState.UNKNOWN_HELD));
+                            } else {
+                                toPlace.setAmount(missing);
+                                if (placeMarkedItem(
+                                                entry,
+                                                i,
+                                                toPlace,
+                                                knownPlayer,
+                                                touchInventory,
+                                                canMail,
+                                                recoveryItems,
+                                                recoveryUpdates)
+                                        == ReturnResult.HELD) {
+                                    return ReturnResult.HELD;
+                                }
                             }
-                            i--; // reprocess this index through the PENDING placement path
+                        }
+                    }
+                }
+                case INVENTORY_PLACED -> {
+                    // Placement was flushed to playerdata before PLACED was persisted, so this is
+                    // authoritative even if the stack was since moved out of the inventory (e.g.
+                    // into a chest): only the DONE recording remains.
+                    if (!canTouchInventory) {
+                        logger.warning(
+                                "Raid exchange return item retained INVENTORY_PLACED for login"
+                                        + " reconciliation idem="
+                                        + idem
+                                        + " index="
+                                        + i);
+                    } else {
+                        if (!savePlayerData(knownPlayer, idem)) {
+                            return ReturnResult.HELD;
+                        }
+                        if (!updateItemState(
+                                entry, i, RaidExchangeJournal.ReturnState.INVENTORY_DONE)) {
+                            logger.severe(
+                                    "CRITICAL: Failed persisting INVENTORY_DONE for placed item;"
+                                            + " left PLACED idem="
+                                            + idem);
+                            return ReturnResult.HELD;
                         }
                     }
                 }
@@ -1195,66 +1272,16 @@ public final class RaidArtifactExchangeService {
                                             i, RaidExchangeJournal.ReturnState.UNKNOWN_HELD));
                             continue;
                         }
-                        Map<Integer, ItemStack> leftovers;
-                        try {
-                            leftovers = touchInventory.addItem(live.clone());
-                        } catch (Throwable ex) {
-                            logger.log(
-                                    Level.SEVERE,
-                                    "CRITICAL: Exchange return addItem threw; item left in"
-                                            + " INVENTORY_ATTEMPTED for login reconciliation idem="
-                                            + idem,
-                                    ex);
-                            return ReturnResult.HELD;
-                        }
-                        // B-230 patrol P1: flush playerdata BEFORE persisting DONE/PARTIAL, so a
-                        // recorded placement is always durable inventory. On save failure the
-                        // entry stays ATTEMPTED (never DONE) and is resolved at login by
-                        // inventory inspection instead of being mailed or re-added blindly.
-                        if (!savePlayerData(knownPlayer, idem)) {
-                            return ReturnResult.HELD;
-                        }
-                        if (leftovers == null || leftovers.isEmpty()) {
-                            if (!updateItemState(
-                                    entry, i, RaidExchangeJournal.ReturnState.INVENTORY_DONE)) {
-                                logger.severe(
-                                        "CRITICAL: Failed persisting INVENTORY_DONE; item left as"
-                                                + " ATTEMPTED (resolved at login by inventory inspection) idem="
-                                                + idem);
-                                return ReturnResult.HELD;
-                            }
-                            continue;
-                        }
-                        ItemStack remainder = combineLeftovers(leftovers);
-                        if (remainder == null) {
-                            logger.severe(
-                                    "CRITICAL: Exchange return overflow has no usable remainder stack"
-                                            + " idem="
-                                            + idem);
-                            return ReturnResult.HELD;
-                        }
-                        String remainderB64 = serializeSafe(remainder);
-                        if (remainderB64 == null) {
-                            logger.severe(
-                                    "CRITICAL: Exchange return remainder serialization failed idem="
-                                            + idem);
-                            return ReturnResult.HELD;
-                        }
-                        if (!updateItemPartial(entry, i, remainderB64, remainder.getAmount())) {
-                            logger.severe(
-                                    "CRITICAL: Failed persisting INVENTORY_PARTIAL remainder idem="
-                                            + idem);
-                            return ReturnResult.HELD;
-                        }
-                        entry = currentEntry(idem, entry);
-                        if (!routeRemainder(
-                                entry,
-                                i,
-                                remainderB64,
-                                remainder.getAmount(),
-                                canMail,
-                                recoveryItems,
-                                recoveryUpdates)) {
+                        if (placeMarkedItem(
+                                        entry,
+                                        i,
+                                        live,
+                                        knownPlayer,
+                                        touchInventory,
+                                        canMail,
+                                        recoveryItems,
+                                        recoveryUpdates)
+                                == ReturnResult.HELD) {
                             return ReturnResult.HELD;
                         }
                     } else if (canMail) {
@@ -1418,9 +1445,9 @@ public final class RaidArtifactExchangeService {
         }
     }
 
-    /** Captures material + artifact PDC fingerprint for later ATTEMPTED inventory inspection. */
+    /** Captures material + artifact PDC fingerprint and the unique return marker at intent time. */
     private static RaidExchangeJournal.StoredItem fingerprint(
-            ItemStack snapshot, String b64, int slotIndex, boolean offHand) {
+            ItemStack snapshot, String b64, int slotIndex, boolean offHand, String returnMarker) {
         String material = "";
         String artifactId = "";
         int artifactTier = -1;
@@ -1456,49 +1483,181 @@ public final class RaidArtifactExchangeService {
                 material,
                 artifactId,
                 artifactTier,
-                artifactValueMinor);
+                artifactValueMinor,
+                returnMarker);
+    }
+
+    /** Stored marker for this item, or the deterministic legacy fallback derived from idem+index. */
+    private static String markerFor(RaidExchangeJournal.StoredItem item, String idem, int index) {
+        return item.returnMarker().isBlank() ? mailKey(idem, index) : item.returnMarker();
+    }
+
+    private boolean stampReturnMarker(ItemStack stack, String marker) {
+        try {
+            var meta = stack.getItemMeta();
+            if (meta == null) {
+                return false;
+            }
+            meta.getPersistentDataContainer()
+                    .set(RETURN_MARKER_KEY, org.bukkit.persistence.PersistentDataType.STRING, marker);
+            stack.setItemMeta(meta);
+            return true;
+        } catch (Throwable ex) {
+            logger.log(Level.SEVERE, "Failed stamping exchange return marker", ex);
+            return false;
+        }
+    }
+
+    private static String readReturnMarker(ItemStack stack) {
+        if (stack == null || stack.getType().isAir()) {
+            return null;
+        }
+        try {
+            var meta = stack.getItemMeta();
+            if (meta == null) {
+                return null;
+            }
+            return meta.getPersistentDataContainer()
+                    .get(RETURN_MARKER_KEY, org.bukkit.persistence.PersistentDataType.STRING);
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     /**
-     * Resolves whether an {@code INVENTORY_ATTEMPTED} item is already durably placed: fingerprint
-     * match first (no deserialization needed), then snapshot similarity for legacy entries.
-     * Returns {@code null} when the snapshot cannot be decoded at all.
+     * Counts {@code [markerTotal, fingerprintTotal]} across storage, offhand and ender chest.
+     * Inventory access exceptions propagate so the caller can fail closed.
      */
-    private Boolean resolveAlreadyPlaced(
-            PlayerInventory inventory, RaidExchangeJournal.StoredItem item) {
-        if (!item.material().isBlank()) {
-            return inventoryContainsFingerprint(inventory, item);
+    private static int[] scanInventoryTotals(
+            PlayerInventory inventory,
+            Player player,
+            RaidExchangeJournal.StoredItem item,
+            String marker) {
+        List<ItemStack> stacks = new ArrayList<>();
+        ItemStack[] storage = inventory.getStorageContents();
+        if (storage != null) {
+            for (ItemStack stack : storage) {
+                if (stack != null) {
+                    stacks.add(stack);
+                }
+            }
         }
-        ItemStack snapshot = deserializeSafe(item.itemB64());
-        if (snapshot == null) {
-            return null;
+        ItemStack offHand = inventory.getItemInOffHand();
+        if (offHand != null) {
+            stacks.add(offHand);
         }
-        return inventoryContainsSimilar(inventory, snapshot, item.count());
-    }
-
-    private static boolean inventoryContainsFingerprint(
-            PlayerInventory inventory, RaidExchangeJournal.StoredItem item) {
-        int total = 0;
-        try {
-            ItemStack[] storage = inventory.getStorageContents();
-            if (storage != null) {
-                for (ItemStack stack : storage) {
-                    if (matchesFingerprint(stack, item)) {
-                        total += Math.max(1, stack.getAmount());
-                        if (total >= item.count()) {
-                            return true;
-                        }
+        var enderChest = player.getEnderChest();
+        if (enderChest != null) {
+            ItemStack[] enderContents = enderChest.getContents();
+            if (enderContents != null) {
+                for (ItemStack stack : enderContents) {
+                    if (stack != null) {
+                        stacks.add(stack);
                     }
                 }
             }
-            ItemStack offHand = inventory.getItemInOffHand();
-            if (matchesFingerprint(offHand, item)) {
-                total += Math.max(1, offHand.getAmount());
-            }
-        } catch (Throwable ignored) {
-            return false;
         }
-        return total >= item.count();
+        int markerTotal = 0;
+        int fingerprintTotal = 0;
+        for (ItemStack stack : stacks) {
+            int amount = Math.max(1, stack.getAmount());
+            if (marker.equals(readReturnMarker(stack))) {
+                markerTotal += amount;
+            }
+            if (matchesFingerprint(stack, item)) {
+                fingerprintTotal += amount;
+            }
+        }
+        return new int[] {markerTotal, fingerprintTotal};
+    }
+
+    /**
+     * Places a stamped stack into the inventory (the caller has persisted {@code ATTEMPTED}):
+     * addItem, then playerdata flush, then {@code PLACED} and {@code DONE} (full placement) or
+     * {@code PARTIAL} + remainder routing (overflow). Any failure halts as {@code HELD} with the
+     * last persisted state intact for marker-based resolution at the next login.
+     */
+    private ReturnResult placeMarkedItem(
+            RaidExchangeJournal.Entry entrySnapshot,
+            int index,
+            ItemStack stackToPlace,
+            Player knownPlayer,
+            PlayerInventory touchInventory,
+            boolean canMail,
+            List<RaidRecoveryStore.StoredPendingItem> recoveryItems,
+            List<PendingRecoveryUpdate> recoveryUpdates) {
+        String idem = entrySnapshot.idem();
+        RaidExchangeJournal.Entry entry = currentEntry(idem, entrySnapshot);
+        RaidExchangeJournal.StoredItem item = entry.items().get(index);
+        ItemStack stamped = stackToPlace.clone();
+        if (!stampReturnMarker(stamped, markerFor(item, idem, index))) {
+            logger.severe(
+                    "CRITICAL: Failed stamping exchange return marker; holding item ATTEMPTED idem="
+                            + idem);
+            return ReturnResult.HELD;
+        }
+        Map<Integer, ItemStack> leftovers;
+        try {
+            leftovers = touchInventory.addItem(stamped);
+        } catch (Throwable ex) {
+            logger.log(
+                    Level.SEVERE,
+                    "CRITICAL: Exchange return addItem threw; item left in INVENTORY_ATTEMPTED for"
+                            + " login reconciliation idem="
+                            + idem,
+                    ex);
+            return ReturnResult.HELD;
+        }
+        if (!savePlayerData(knownPlayer, idem)) {
+            return ReturnResult.HELD;
+        }
+        entry = currentEntry(idem, entry);
+        if (leftovers == null || leftovers.isEmpty()) {
+            if (!updateItemState(entry, index, RaidExchangeJournal.ReturnState.INVENTORY_PLACED)) {
+                logger.severe(
+                        "CRITICAL: Failed persisting INVENTORY_PLACED after playerdata flush; item"
+                                + " left ATTEMPTED (marker scan resolves it) idem="
+                                + idem);
+                return ReturnResult.HELD;
+            }
+            entry = currentEntry(idem, entry);
+            if (!updateItemState(entry, index, RaidExchangeJournal.ReturnState.INVENTORY_DONE)) {
+                logger.severe(
+                        "CRITICAL: Failed persisting INVENTORY_DONE for placed item; left PLACED"
+                                + " idem="
+                                + idem);
+                return ReturnResult.HELD;
+            }
+            return ReturnResult.RETURNED;
+        }
+        ItemStack remainder = combineLeftovers(leftovers);
+        if (remainder == null) {
+            logger.severe(
+                    "CRITICAL: Exchange return overflow has no usable remainder stack idem=" + idem);
+            return ReturnResult.HELD;
+        }
+        String remainderB64 = serializeSafe(remainder);
+        if (remainderB64 == null) {
+            logger.severe(
+                    "CRITICAL: Exchange return remainder serialization failed idem=" + idem);
+            return ReturnResult.HELD;
+        }
+        if (!updateItemPartial(entry, index, remainderB64, remainder.getAmount())) {
+            logger.severe(
+                    "CRITICAL: Failed persisting INVENTORY_PARTIAL remainder idem=" + idem);
+            return ReturnResult.HELD;
+        }
+        entry = currentEntry(idem, entry);
+        return routeRemainder(
+                        entry,
+                        index,
+                        remainderB64,
+                        remainder.getAmount(),
+                        canMail,
+                        recoveryItems,
+                        recoveryUpdates)
+                ? ReturnResult.RETURNED
+                : ReturnResult.HELD;
     }
 
     private static boolean matchesFingerprint(
@@ -1535,32 +1694,6 @@ public final class RaidArtifactExchangeService {
         } catch (Throwable ignored) {
             return false;
         }
-    }
-
-    /** Whether storage+offhand already hold at least {@code needed} items similar to {@code snapshot}. */
-    private static boolean inventoryContainsSimilar(
-            PlayerInventory inventory, ItemStack snapshot, int needed) {
-        int total = 0;
-        try {
-            ItemStack[] storage = inventory.getStorageContents();
-            if (storage != null) {
-                for (ItemStack stack : storage) {
-                    if (stack != null && !stack.getType().isAir() && stack.isSimilar(snapshot)) {
-                        total += Math.max(1, stack.getAmount());
-                        if (total >= needed) {
-                            return true;
-                        }
-                    }
-                }
-            }
-            ItemStack offHand = inventory.getItemInOffHand();
-            if (offHand != null && !offHand.getType().isAir() && offHand.isSimilar(snapshot)) {
-                total += Math.max(1, offHand.getAmount());
-            }
-        } catch (Throwable ignored) {
-            return false;
-        }
-        return total >= needed;
     }
 
     private static PlayerInventory safeInventory(Player player) {

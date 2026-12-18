@@ -58,6 +58,8 @@ public final class RaidExchangeJournal {
     public enum ReturnState {
         PENDING,
         INVENTORY_ATTEMPTED,
+        /** Placement was flushed to playerdata (saveData succeeded); only DONE recording remains. */
+        INVENTORY_PLACED,
         INVENTORY_PARTIAL,
         INVENTORY_DONE,
         MAILED,
@@ -86,7 +88,8 @@ public final class RaidExchangeJournal {
             String material,
             String artifactId,
             int artifactTier,
-            long artifactValueMinor) {
+            long artifactValueMinor,
+            String returnMarker) {
         public StoredItem {
             if (itemB64 == null || itemB64.isBlank()) {
                 throw new IllegalArgumentException("itemB64 must not be blank");
@@ -116,10 +119,14 @@ public final class RaidExchangeJournal {
             if (artifactValueMinor < 0L) {
                 artifactValueMinor = 0L;
             }
+            // Unique per-item return marker generated at intent time and stamped onto the
+            // stack when it is placed back into the inventory (B-230 patrol R2 P1). Blank on
+            // legacy entries; callers derive the deterministic fallback from idem+index.
+            returnMarker = returnMarker == null ? "" : returnMarker;
         }
 
         public StoredItem(String itemB64, int count, int slotIndex, boolean offHand) {
-            this(itemB64, count, slotIndex, offHand, ReturnState.PENDING, "", 0, "", "", -1, 0L);
+            this(itemB64, count, slotIndex, offHand, ReturnState.PENDING, "", 0, "", "", -1, 0L, "");
         }
 
         public StoredItem(
@@ -141,7 +148,8 @@ public final class RaidExchangeJournal {
                     "",
                     "",
                     -1,
-                    0L);
+                    0L,
+                    "");
         }
 
         public StoredItem withReturnState(ReturnState newState) {
@@ -156,7 +164,8 @@ public final class RaidExchangeJournal {
                     material,
                     artifactId,
                     artifactTier,
-                    artifactValueMinor);
+                    artifactValueMinor,
+                    returnMarker);
         }
 
         public StoredItem withPartialRemainder(String remainderB64, int remainderAmount) {
@@ -171,7 +180,24 @@ public final class RaidExchangeJournal {
                     material,
                     artifactId,
                     artifactTier,
-                    artifactValueMinor);
+                    artifactValueMinor,
+                    returnMarker);
+        }
+
+        public StoredItem withMarker(String marker) {
+            return new StoredItem(
+                    itemB64,
+                    count,
+                    slotIndex,
+                    offHand,
+                    returnState,
+                    remainderItemB64,
+                    remainderCount,
+                    material,
+                    artifactId,
+                    artifactTier,
+                    artifactValueMinor,
+                    marker);
         }
     }
 
@@ -657,6 +683,10 @@ public final class RaidExchangeJournal {
                     itemSec.contains("artifactValueMinor")
                             ? requireLong(itemSec, "artifactValueMinor")
                             : 0L;
+            String returnMarker =
+                    itemSec.contains("returnMarker")
+                            ? requireStringAllowEmpty(itemSec, "returnMarker")
+                            : "";
             items.add(
                     new StoredItem(
                             itemB64,
@@ -669,7 +699,8 @@ public final class RaidExchangeJournal {
                             material,
                             artifactId,
                             artifactTier,
-                            artifactValueMinor));
+                            artifactValueMinor,
+                            returnMarker));
         }
         return new Entry(
                 idem,
@@ -806,6 +837,7 @@ public final class RaidExchangeJournal {
                     yaml.set(itemBase + ".artifactId", item.artifactId());
                     yaml.set(itemBase + ".artifactTier", item.artifactTier());
                     yaml.set(itemBase + ".artifactValueMinor", item.artifactValueMinor());
+                    yaml.set(itemBase + ".returnMarker", item.returnMarker());
                 }
             }
             fileOps.write(tmpFile, yaml.saveToString());

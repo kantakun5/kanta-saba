@@ -911,8 +911,8 @@ final class RaidArtifactExchangeWalTest {
             long expectedMinor = RaidArtifactItems.appraiseExtractedUnitMinor(art);
             h.storage[0] = art;
             FailOps ops = new FailOps();
-            // Writes: 1 INTENT, 2 REMOVED, 3 RETURN_PENDING, 4 ATTEMPTED, 5 DONE (fails).
-            ops.failOnWriteNumber = 5;
+            // Writes: 1 INTENT, 2 REMOVED, 3 RETURN_PENDING, 4 ATTEMPTED, 5 PLACED, 6 DONE (fails).
+            ops.failOnWriteNumber = 6;
             RaidExchangeJournal failingJournal = new RaidExchangeJournal(journalPath, silent(), ops);
             CompletableFuture<RaidArtifactExchangeService.RewardOutcome> pending =
                     new CompletableFuture<>();
@@ -926,9 +926,9 @@ final class RaidArtifactExchangeWalTest {
             RaidExchangeJournal.Entry retained = freshJournal(journalPath).listEntries().get(0);
             assertEquals(RaidExchangeJournal.Phase.RETURN_PENDING, retained.phase());
             assertEquals(
-                    RaidExchangeJournal.ReturnState.INVENTORY_ATTEMPTED,
+                    RaidExchangeJournal.ReturnState.INVENTORY_PLACED,
                     retained.items().get(0).returnState(),
-                    "failed DONE persist must leave the item ATTEMPTED, never DONE");
+                    "saveData succeeded before DONE, so PLACED (not DONE) must be retained");
 
             // Restart + login reconcile: inventory already (durably) holds the item, so the
             // inspection path completes DONE without re-adding or mailing a second copy.
@@ -1045,6 +1045,171 @@ final class RaidArtifactExchangeWalTest {
             assertEquals(expectedMinor, RaidArtifactItems.appraiseExtractedUnitMinor(h.storage[0]));
             var recovered = new RaidRecoveryStore(recoveryPath, silent()).load();
             assertTrue(!recovered.containsKey(P1) || recovered.get(P1).items().isEmpty());
+        }
+    }
+
+    @Test
+    void placedPersistFailureAfterSaveData_loginMarkerInspectionCompletesWithoutDoubleAdd(
+            @TempDir Path tempDir) {
+        Path journalPath = tempDir.resolve("exchange-journal.yml");
+        Path recoveryPath = tempDir.resolve("pending-recoveries.yml");
+        try (Harness h = new Harness(journalPath, recoveryPath, mailboxUnavailable())) {
+            ItemStack art = extractedArtifact(3, 42L, "run-wal-placedfail");
+            h.storage[0] = art;
+            FailOps ops = new FailOps();
+            // Writes: 1 INTENT, 2 REMOVED, 3 RETURN_PENDING, 4 ATTEMPTED, 5 PLACED (fails).
+            ops.failOnWriteNumber = 5;
+            RaidExchangeJournal failingJournal = new RaidExchangeJournal(journalPath, silent(), ops);
+            CompletableFuture<RaidArtifactExchangeService.RewardOutcome> pending =
+                    new CompletableFuture<>();
+            RaidArtifactExchangeService exchange = h.newService((u, c, m, i) -> pending, failingJournal);
+            exchange.exchangeAllExtracted(h.player());
+            pending.complete(RaidArtifactExchangeService.RewardOutcome.EXPLICIT_REJECTED);
+
+            assertEquals(1, h.saveDataCalls.get(), "saveData must succeed before the PLACED attempt");
+            RaidExchangeJournal.Entry retained = freshJournal(journalPath).listEntries().get(0);
+            assertEquals(
+                    RaidExchangeJournal.ReturnState.INVENTORY_ATTEMPTED,
+                    retained.items().get(0).returnState());
+            String marker = retained.items().get(0).returnMarker();
+            assertFalse(marker.isBlank(), "intent time must persist a unique return marker");
+            assertEquals(1, markerTotalInStorage(h, marker), "placed stack must carry the marker");
+
+            RaidArtifactExchangeService restarted =
+                    h.newService(
+                            (u, c, m, i) ->
+                                    CompletableFuture.completedFuture(
+                                            RaidArtifactExchangeService.RewardOutcome.OK),
+                            freshJournal(journalPath));
+            assertEquals(1, restarted.reconcilePendingForPlayer(h.player()));
+            assertEquals(1, markerTotalInStorage(h, marker), "marker inspection must not add a copy");
+            assertEquals(2, h.saveDataCalls.get());
+            assertTrue(freshJournal(journalPath).listEntries().isEmpty());
+            var recovered = new RaidRecoveryStore(recoveryPath, silent()).load();
+            assertTrue(!recovered.containsKey(P1) || recovered.get(P1).items().isEmpty());
+        }
+    }
+
+    @Test
+    void attemptedPartialPlacementTopsUpOnlyMissingAmountAtLogin(@TempDir Path tempDir) {
+        Path journalPath = tempDir.resolve("exchange-journal.yml");
+        Path recoveryPath = tempDir.resolve("pending-recoveries.yml");
+        try (Harness h = new Harness(journalPath, recoveryPath, mailboxUnavailable())) {
+            ItemStack art = extractedArtifact(3, 43L, "run-wal-attempted-partial");
+            art.setAmount(3);
+            String idem = "raid:exchange:" + P1 + ":attempted-partial";
+            assertTrue(h.journal().upsert(craftAttemptedEntry(idem, art)));
+            // Simulate a crash after only 1 of 3 marked units reached durable inventory.
+            ItemStack placedPart = art.clone();
+            placedPart.setAmount(1);
+            stampForTest(h, placedPart, idem + "-ret-0");
+            h.storage[0] = placedPart;
+
+            RaidArtifactExchangeService loginService =
+                    h.newService(
+                            (u, c, m, i) ->
+                                    CompletableFuture.completedFuture(
+                                            RaidArtifactExchangeService.RewardOutcome.OK),
+                            freshJournal(journalPath));
+            assertEquals(1, loginService.reconcilePendingForPlayer(h.player()));
+            assertEquals(
+                    3,
+                    markerTotalInStorage(h, idem + "-ret-0"),
+                    "only the missing 2 units must be topped up, totalling exactly 3");
+            assertEquals(1, h.saveDataCalls.get());
+            assertTrue(freshJournal(journalPath).listEntries().isEmpty());
+            var recovered = new RaidRecoveryStore(recoveryPath, silent()).load();
+            assertTrue(!recovered.containsKey(P1) || recovered.get(P1).items().isEmpty());
+        }
+    }
+
+    @Test
+    void attemptedWithSameTypeDifferentItemPresentPlacesOnlyMarkedCopy(@TempDir Path tempDir) {
+        Path journalPath = tempDir.resolve("exchange-journal.yml");
+        Path recoveryPath = tempDir.resolve("pending-recoveries.yml");
+        try (Harness h = new Harness(journalPath, recoveryPath, mailboxUnavailable())) {
+            // Same spec/value fingerprint, different run: fingerprint alone would confuse them.
+            ItemStack returnedArt = extractedArtifact(3, 44L, "run-wal-marker-a");
+            ItemStack otherArt = extractedArtifact(3, 44L, "run-wal-marker-b");
+            String idem = "raid:exchange:" + P1 + ":attempted-other";
+            assertTrue(h.journal().upsert(craftAttemptedEntry(idem, returnedArt)));
+            h.storage[0] = otherArt;
+
+            RaidArtifactExchangeService loginService =
+                    h.newService(
+                            (u, c, m, i) ->
+                                    CompletableFuture.completedFuture(
+                                            RaidArtifactExchangeService.RewardOutcome.OK),
+                            freshJournal(journalPath));
+            assertEquals(1, loginService.reconcilePendingForPlayer(h.player()));
+            assertTrue(h.storage[0] == otherArt, "the unmarked same-type item must stay untouched");
+            assertEquals(1, markerTotalInStorage(h, idem + "-ret-0"), "only the marked copy is placed");
+            assertEquals(1, h.saveDataCalls.get());
+            assertTrue(freshJournal(journalPath).listEntries().isEmpty());
+        }
+    }
+
+    @Test
+    void attemptedMarkerScanExceptionFailsClosedThenRecovers(@TempDir Path tempDir) {
+        Path journalPath = tempDir.resolve("exchange-journal.yml");
+        Path recoveryPath = tempDir.resolve("pending-recoveries.yml");
+        try (Harness h = new Harness(journalPath, recoveryPath, mailboxUnavailable())) {
+            ItemStack art = extractedArtifact(2, 45L, "run-wal-scanfail");
+            String idem = "raid:exchange:" + P1 + ":attempted-scanfail";
+            assertTrue(h.journal().upsert(craftAttemptedEntry(idem, art)));
+            h.failStorageScan = true;
+
+            RaidArtifactExchangeService loginService =
+                    h.newService(
+                            (u, c, m, i) ->
+                                    CompletableFuture.completedFuture(
+                                            RaidArtifactExchangeService.RewardOutcome.OK),
+                            freshJournal(journalPath));
+            assertEquals(0, loginService.reconcilePendingForPlayer(h.player()));
+            assertEquals(0, h.saveDataCalls.get(), "scan failure must not place or flush anything");
+            assertNull(h.storage[0]);
+            RaidExchangeJournal.Entry retained = freshJournal(journalPath).find(idem).orElseThrow();
+            assertEquals(
+                    RaidExchangeJournal.ReturnState.INVENTORY_ATTEMPTED,
+                    retained.items().get(0).returnState(),
+                    "scan failure must retain the entry fail-closed");
+            var recovered = new RaidRecoveryStore(recoveryPath, silent()).load();
+            assertTrue(!recovered.containsKey(P1) || recovered.get(P1).items().isEmpty());
+
+            h.failStorageScan = false;
+            assertEquals(1, loginService.reconcilePendingForPlayer(h.player()));
+            assertEquals(1, markerTotalInStorage(h, idem + "-ret-0"));
+            assertTrue(freshJournal(journalPath).listEntries().isEmpty());
+        }
+    }
+
+    @Test
+    void movedMarkedStackAfterCompletedReturnIsNotReplaced(@TempDir Path tempDir) {
+        Path journalPath = tempDir.resolve("exchange-journal.yml");
+        Path recoveryPath = tempDir.resolve("pending-recoveries.yml");
+        try (Harness h = new Harness(journalPath, recoveryPath, mailboxUnavailable())) {
+            ItemStack art = extractedArtifact(3, 46L, "run-wal-chestmove");
+            h.storage[0] = art;
+            CompletableFuture<RaidArtifactExchangeService.RewardOutcome> pending =
+                    new CompletableFuture<>();
+            RaidArtifactExchangeService exchange = h.newService((u, c, m, i) -> pending, h.journal());
+            exchange.exchangeAllExtracted(h.player());
+            pending.complete(RaidArtifactExchangeService.RewardOutcome.EXPLICIT_REJECTED);
+            assertEquals(1, h.saveDataCalls.get());
+            assertTrue(h.journal().listEntries().isEmpty(), "completed return leaves no journal entry");
+
+            // Player moves the returned (marked) stack out of the player inventory (e.g. chest).
+            h.storage[0] = null;
+            RaidArtifactExchangeService restarted =
+                    h.newService(
+                            (u, c, m, i) ->
+                                    CompletableFuture.completedFuture(
+                                            RaidArtifactExchangeService.RewardOutcome.OK),
+                            freshJournal(journalPath));
+            assertEquals(0, restarted.reconcilePendingForPlayer(h.player()));
+            assertEquals(0, restarted.recoverPendingOnEnable());
+            assertNull(h.storage[0], "a discharged return must never be re-placed");
+            assertEquals(1, h.saveDataCalls.get(), "no further flush may happen after completion");
         }
     }
 
@@ -1198,7 +1363,8 @@ final class RaidArtifactExchangeWalTest {
                                 art.getType().name(),
                                 artifactId,
                                 artifactTier,
-                                RaidArtifactItems.readAnyArtifactValueMinor(art))));
+                                RaidArtifactItems.readAnyArtifactValueMinor(art),
+                                idem + "-ret-0")));
     }
 
     /** Binds a billing service whose Core-unit probe returns {@code probe} to the harness run service. */
@@ -1243,6 +1409,59 @@ final class RaidArtifactExchangeWalTest {
         public long probeMinorPerCoin() {
             return probe.get();
         }
+    }
+
+    private static final org.bukkit.NamespacedKey TEST_MARKER_KEY =
+            org.bukkit.NamespacedKey.fromString("fugu_raid:exchange_return_marker");
+
+    private static void stampForTest(Harness h, ItemStack stack, String marker) {
+        var meta = stack.getItemMeta();
+        assertNotNull(meta);
+        meta.getPersistentDataContainer()
+                .set(TEST_MARKER_KEY, org.bukkit.persistence.PersistentDataType.STRING, marker);
+        stack.setItemMeta(meta);
+        assertNotNull(h);
+    }
+
+    private static int markerTotalInStorage(Harness h, String marker) {
+        int total = 0;
+        for (ItemStack stack : h.storage) {
+            if (stack == null || stack.getType().isAir()) {
+                continue;
+            }
+            try {
+                var meta = stack.getItemMeta();
+                if (meta == null) {
+                    continue;
+                }
+                String found =
+                        meta.getPersistentDataContainer()
+                                .get(
+                                        TEST_MARKER_KEY,
+                                        org.bukkit.persistence.PersistentDataType.STRING);
+                if (marker.equals(found)) {
+                    total += Math.max(1, stack.getAmount());
+                }
+            } catch (Throwable ignored) {
+                // bare stacks without meta simply do not count
+            }
+        }
+        if (h.offHand.get() != null) {
+            try {
+                var meta = h.offHand.get().getItemMeta();
+                if (meta != null
+                        && marker.equals(
+                                meta.getPersistentDataContainer()
+                                        .get(
+                                                TEST_MARKER_KEY,
+                                                org.bukkit.persistence.PersistentDataType.STRING))) {
+                    total += Math.max(1, h.offHand.get().getAmount());
+                }
+            } catch (Throwable ignored) {
+                // see above
+            }
+        }
+        return total;
     }
 
     /** Entry as left by a crash after INVENTORY_ATTEMPTED was persisted (before any DONE). */
@@ -1333,6 +1552,7 @@ final class RaidArtifactExchangeWalTest {
         final AtomicInteger saveDataCalls = new AtomicInteger();
         final AtomicBoolean saveDataResult = new AtomicBoolean(true);
         volatile boolean saveDataThrows;
+        volatile boolean failStorageScan;
         final AtomicReference<Player> playerRef = new AtomicReference<>();
         final List<String> messages = new ArrayList<>();
         final ItemStack[] storage = new ItemStack[36];
@@ -1365,7 +1585,12 @@ final class RaidArtifactExchangeWalTest {
                             PlayerInventory.class,
                             (m, a) ->
                                     switch (m.getName()) {
-                                        case "getStorageContents" -> storage.clone();
+                                        case "getStorageContents" -> {
+                                            if (failStorageScan) {
+                                                throw new RuntimeException("injected storage scan failure");
+                                            }
+                                            yield storage.clone();
+                                        }
                                         case "getItemInOffHand" -> offHand.get();
                                         case "setItemInOffHand" -> {
                                             offHand.set((ItemStack) a[0]);

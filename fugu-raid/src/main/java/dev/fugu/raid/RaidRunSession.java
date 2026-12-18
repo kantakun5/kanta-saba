@@ -248,6 +248,23 @@ public final class RaidRunSession {
         return List.copyOf(out);
     }
 
+    /**
+     * Participants currently in SETTLING (B-230 patrol R2: timeout/shutdown retries re-drive
+     * exactly these instead of treating them as already settled).
+     */
+    public synchronized List<UUID> settlingParticipants() {
+        if (state != RaidRunState.ACTIVE && state != RaidRunState.FINISHING) {
+            return List.of();
+        }
+        List<UUID> out = new ArrayList<>();
+        for (Map.Entry<UUID, RaidParticipantState> entry : participantStates.entrySet()) {
+            if (entry.getValue() == RaidParticipantState.SETTLING) {
+                out.add(entry.getKey());
+            }
+        }
+        return List.copyOf(out);
+    }
+
     public synchronized int participantCount() {
         if (state != RaidRunState.ACTIVE) {
             return 0;

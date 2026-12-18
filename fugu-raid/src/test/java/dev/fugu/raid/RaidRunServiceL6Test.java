@@ -320,7 +320,10 @@ final class RaidRunServiceL6Test {
                                             s != null
                                                     && s.getType() == Material.ENCHANTED_BOOK
                                                     && RaidSealedTomeItems.isSealedTome(s))
-                            .count();
+                            .count()
+                            + deliveredMailKeys.stream()
+                                    .filter(k -> k.contains(p1Id.toString()) && k.contains("timeout_tome"))
+                                    .count();
             assertEquals(3, keptDiamonds + keptTomesP1, "online timeout keeps floor(6*0.5)=3 units");
             assertEquals(1, stats.snapshot(p1Id).timeouts());
 
@@ -647,7 +650,8 @@ final class RaidRunServiceL6Test {
             UUID p1Id,
             UUID p2Id,
             String runId,
-            RaidRunSession session) {
+            RaidRunSession session,
+            RecoveryFileOps recoveryOps) {
         void close() {
             worldService.shutdown();
             BukkitServerTestSupport.restore(prev);
@@ -656,7 +660,7 @@ final class RaidRunServiceL6Test {
 
     private TimeoutFixture createTimeoutFixture(
             Path tempDir, String suffix, boolean p2OnlineObject, boolean corruptRetention,
-            int p1LootUnits, int tomesEach)
+            int p1LootUnits, int tomesEach, boolean recoveryWriteFails)
             throws Exception {
         UUID p1Id = UUID.fromString("00000000-0000-0000-0000-000000000601");
         UUID p2Id = UUID.fromString("00000000-0000-0000-0000-000000000602");
@@ -731,10 +735,13 @@ final class RaidRunServiceL6Test {
                             deliveredMailKeys.add(pid + ":" + key);
                             return RaidMailboxFallback.DeliveryOutcome.DELIVERED;
                         });
+        RecoveryFileOps recoveryOps = new RecoveryFileOps();
+        recoveryOps.failWrite = recoveryWriteFails;
         RaidRecoveryStore recoveryStore =
                 new RaidRecoveryStore(
                         tempDir.resolve("pending-patrol-" + suffix + ".yml"),
-                        RaidLootTagVanillaTest.PaperRuntime.silentLogger());
+                        RaidLootTagVanillaTest.PaperRuntime.silentLogger(),
+                        recoveryOps);
         RaidRunService runService =
                 new RaidRunService(plugin, config, worldService, mailbox, recoveryStore);
         RaidStatsStore stats =
@@ -751,7 +758,8 @@ final class RaidRunServiceL6Test {
         injectHeldTomes(runService, p1Id, runId, tomesEach);
         injectHeldTomes(runService, p2Id, runId, tomesEach);
         return new TimeoutFixture(
-                runService, stats, worldService, p1, p2, deliveredMailKeys, prev, p1Id, p2Id, runId, session);
+                runService, stats, worldService, p1, p2, deliveredMailKeys, prev, p1Id, p2Id, runId, session,
+                recoveryOps);
     }
 
     private static long countDiamonds(MockPlayer p) {
@@ -772,13 +780,17 @@ final class RaidRunServiceL6Test {
 
     @Test
     void shutdownSettlesLikeTimeoutWithTomesAndOfflineParity(@TempDir Path tempDir) throws Exception {
-        TimeoutFixture fx = createTimeoutFixture(tempDir, "shutdown", false, false, 4, 2);
+        TimeoutFixture fx = createTimeoutFixture(tempDir, "shutdown", false, false, 4, 2, false);
         try {
             fx.runService().shutdown();
             assertEquals(RaidRunState.IDLE, fx.session().state());
+            long p1TomeMail =
+                    fx.deliveredMailKeys().stream()
+                            .filter(k -> k.contains(fx.p1Id().toString()) && k.contains("timeout_tome"))
+                            .count();
             assertEquals(
                     3,
-                    countDiamonds(fx.p1()) + countSealedTomes(fx.p1()),
+                    countDiamonds(fx.p1()) + countSealedTomes(fx.p1()) + p1TomeMail,
                     "shutdown keeps floor(6*0.5)=3 across loot+tomes, online");
             assertEquals(1, fx.stats().snapshot(fx.p1Id()).timeouts());
             long p2Mail =
@@ -799,7 +811,7 @@ final class RaidRunServiceL6Test {
 
     @Test
     void quitCaptureFeedsTimeoutDrawExactlyOnce(@TempDir Path tempDir) throws Exception {
-        TimeoutFixture fx = createTimeoutFixture(tempDir, "quit", true, false, 4, 2);
+        TimeoutFixture fx = createTimeoutFixture(tempDir, "quit", true, false, 4, 2, false);
         try {
             fx.runService().onPlayerQuit(fx.p1().player);
             assertEquals(0, countDiamonds(fx.p1()), "quit strip removes loot from live inventory");
@@ -835,7 +847,7 @@ final class RaidRunServiceL6Test {
 
     @Test
     void retentionPersistFailurePreservesAllOnlineAndOffline(@TempDir Path tempDir) throws Exception {
-        TimeoutFixture fx = createTimeoutFixture(tempDir, "degraded", false, true, 4, 2);
+        TimeoutFixture fx = createTimeoutFixture(tempDir, "degraded", false, true, 4, 2, false);
         try {
             Method endTimeout = RaidRunService.class.getDeclaredMethod("endRunTimeout");
             endTimeout.setAccessible(true);
@@ -1044,6 +1056,148 @@ final class RaidRunServiceL6Test {
         } finally {
             worldService.shutdown();
             BukkitServerTestSupport.restore(prev);
+        }
+    }
+
+    // ------------------------------------------------------------------ Patrol R2 fixes
+
+    private static boolean holdsTomes(RaidRunService runService, UUID uuid) throws Exception {
+        Field field = RaidRunService.class.getDeclaredField("pendingBossTomesByPlayer");
+        field.setAccessible(true);
+        return ((Map<?, ?>) field.get(runService)).containsKey(uuid);
+    }
+
+    private static boolean holdsQuitCapture(RaidRunService runService, UUID uuid) throws Exception {
+        Field field = RaidRunService.class.getDeclaredField("pendingQuitCaptures");
+        field.setAccessible(true);
+        return ((Map<?, ?>) field.get(runService)).containsKey(uuid);
+    }
+
+    private static RaidRunService.FileRetentionDecisionStore retentionStoreOf(RaidRunService runService) {
+        return (RaidRunService.FileRetentionDecisionStore) runService.timeoutRetentionStoreForTest();
+    }
+
+    private static void invokeEndRunTimeout(RaidRunService runService) throws Exception {
+        Method endTimeout = RaidRunService.class.getDeclaredMethod("endRunTimeout");
+        endTimeout.setAccessible(true);
+        endTimeout.invoke(runService);
+    }
+
+    @Test
+    void doubleFailureKeepsEverythingUnsettledThenRetryPreserves(@TempDir Path tempDir) throws Exception {
+        // Retention store degraded (corrupt file) AND recovery store writes failing.
+        TimeoutFixture fx = createTimeoutFixture(tempDir, "doublefail", false, true, 4, 2, true);
+        try {
+            invokeEndRunTimeout(fx.runService());
+            assertEquals(
+                    RaidRunState.FINISHING,
+                    fx.session().state(),
+                    "double failure must not finalize to IDLE");
+            assertEquals(4, countDiamonds(fx.p1()), "online inventory untouched on double failure");
+            assertTrue(holdsTomes(fx.runService(), fx.p1Id()), "online tomes retained unsettled");
+            assertTrue(holdsTomes(fx.runService(), fx.p2Id()), "offline tomes retained unsettled");
+            assertEquals(0, fx.stats().snapshot(fx.p1Id()).timeouts());
+            assertEquals(0, fx.stats().snapshot(fx.p2Id()).timeouts());
+            String p1Settlement =
+                    RaidRecoveryReconciler.buildTimeoutSettlementId(fx.runId(), fx.p1Id(), "timeout");
+            assertFalse(retentionStoreOf(fx.runService()).isApplied(p1Settlement));
+            assertEquals(null, fx.runService().pendingRecovery(fx.p1Id()), "nothing preserved yet");
+
+            // Heal the recovery store only: retry now preserves everything (retention still degraded).
+            fx.recoveryOps().failWrite = false;
+            assertTrue(fx.runService().retryUnsettledTimeoutSettlements());
+            assertEquals(RaidRunState.IDLE, fx.session().state());
+            assertEquals(0, countDiamonds(fx.p1()), "preserved loot stripped after successful save");
+            var p1Entry = fx.runService().pendingRecovery(fx.p1Id());
+            assertTrue(p1Entry != null && p1Entry.items().size() >= 6, "all loot+tomes preserved on retry");
+            var p2Entry = fx.runService().pendingRecovery(fx.p2Id());
+            assertTrue(p2Entry != null && p2Entry.items().size() == 2, "offline tomes preserved on retry");
+            assertEquals(0, fx.stats().snapshot(fx.p1Id()).timeouts(), "preservation path records no timeout stats");
+            assertFalse(holdsTomes(fx.runService(), fx.p1Id()));
+        } finally {
+            fx.close();
+        }
+    }
+
+    @Test
+    void recoveryPersistFailureKeepsSettlementRetryableWithoutLoss(@TempDir Path tempDir) throws Exception {
+        // Retention plan persists fine; recovery-store writes fail -> ordering must abort before mutation.
+        TimeoutFixture fx = createTimeoutFixture(tempDir, "recfail", false, false, 4, 2, true);
+        try {
+            invokeEndRunTimeout(fx.runService());
+            assertEquals(RaidRunState.FINISHING, fx.session().state());
+            assertEquals(4, countDiamonds(fx.p1()), "no inventory mutation before durable capture persist");
+            assertTrue(holdsTomes(fx.runService(), fx.p1Id()));
+            assertTrue(holdsTomes(fx.runService(), fx.p2Id()), "offline tomes retained on persist failure");
+            assertEquals(0, fx.stats().snapshot(fx.p1Id()).timeouts());
+            assertEquals(0, fx.stats().snapshot(fx.p2Id()).timeouts());
+            String p1Settlement =
+                    RaidRecoveryReconciler.buildTimeoutSettlementId(fx.runId(), fx.p1Id(), "timeout");
+            assertTrue(
+                    retentionStoreOf(fx.runService()).find(p1Settlement).isPresent(),
+                    "retention plan itself is durable before apply");
+            assertFalse(retentionStoreOf(fx.runService()).isApplied(p1Settlement));
+
+            fx.recoveryOps().failWrite = false;
+            assertTrue(fx.runService().retryUnsettledTimeoutSettlements());
+            assertEquals(RaidRunState.IDLE, fx.session().state());
+            // Kept units: diamonds retained in inventory + tomes delivered via mailbox (distinct keys).
+            java.util.Set<String> p1TomeKeys =
+                    fx.deliveredMailKeys().stream()
+                            .filter(k -> k.contains(fx.p1Id().toString()) && k.contains("timeout_tome"))
+                            .collect(java.util.stream.Collectors.toSet());
+            assertEquals(3, countDiamonds(fx.p1()) + p1TomeKeys.size());
+            assertEquals(1, fx.stats().snapshot(fx.p1Id()).timeouts());
+            assertEquals(1, fx.stats().snapshot(fx.p2Id()).timeouts());
+            assertTrue(retentionStoreOf(fx.runService()).isApplied(p1Settlement));
+            assertFalse(holdsTomes(fx.runService(), fx.p1Id()));
+        } finally {
+            fx.close();
+        }
+    }
+
+    @Test
+    void markAppliedFailureRollsBackUntilPersistSucceeds(@TempDir Path tempDir) throws Exception {
+        Path file = tempDir.resolve("raid-timeout-retention-mark.tsv");
+        RaidRunService.FileRetentionDecisionStore store =
+                new RaidRunService.FileRetentionDecisionStore(
+                        file, RaidLootTagVanillaTest.PaperRuntime.silentLogger());
+        String id = "raid:timeout:run:markfail:timeout";
+        assertTrue(
+                store.saveIfAbsent(
+                        new RaidRecoveryReconciler.TimeoutRetentionPlan(id, Map.of("k", 1), 2, 1, 1)));
+        // Block the temp file the store rewrites through: every persist now fails.
+        Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
+        Files.createDirectories(tmp);
+        assertFalse(store.markApplied(id), "unpersistable marker must report failure");
+        assertFalse(store.isApplied(id), "failed marker is rolled back for retry");
+        Files.delete(tmp);
+        assertTrue(store.markApplied(id), "marker persists once the path is writable again");
+        assertTrue(store.isApplied(id));
+    }
+
+    @Test
+    void allDisconnectEndsRunWithoutTimeoutDraw(@TempDir Path tempDir) throws Exception {
+        // R2 P2-3 intent: if every participant disconnects, finishRunIfEmpty ends the run as
+        // QUIT (total loss, consistent with voluntary leave) — captures are discarded and no
+        // timeout draw/stats occur. Only a timeout/shutdown of a still-running session draws.
+        TimeoutFixture fx = createTimeoutFixture(tempDir, "allquit", true, false, 4, 2, false);
+        try {
+            fx.runService().onPlayerQuit(fx.p1().player);
+            assertTrue(holdsQuitCapture(fx.runService(), fx.p1Id()));
+            fx.runService().onPlayerQuit(fx.p2().player);
+            assertEquals(RaidRunState.IDLE, fx.session().state());
+            assertFalse(holdsQuitCapture(fx.runService(), fx.p1Id()), "captures discarded at normal run end");
+            assertFalse(holdsQuitCapture(fx.runService(), fx.p2Id()));
+            long timeoutDeliveries =
+                    fx.deliveredMailKeys().stream()
+                            .filter(k -> k.contains("timeout_loot") || k.contains("timeout_tome"))
+                            .count();
+            assertEquals(0, timeoutDeliveries);
+            assertEquals(0, fx.stats().snapshot(fx.p1Id()).timeouts());
+            assertEquals(0, fx.stats().snapshot(fx.p2Id()).timeouts());
+        } finally {
+            fx.close();
         }
     }
 }

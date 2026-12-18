@@ -197,6 +197,7 @@ final class RaidEntryBillingTest {
         volatile boolean failAppend;
         volatile boolean failRead;
         volatile boolean failWriteAtomically;
+        volatile boolean failCopy;
 
         @Override
         public boolean exists(Path path) {
@@ -224,6 +225,17 @@ final class RaidEntryBillingTest {
         public void writeAtomically(Path path, String content) throws IOException {
             if (failWriteAtomically) throw new IOException("injected journal compact failure");
             delegate.writeAtomically(path, content);
+        }
+
+        @Override
+        public void copy(Path source, Path target) throws IOException {
+            if (failCopy) throw new IOException("injected journal backup failure");
+            delegate.copy(source, target);
+        }
+
+        @Override
+        public int lastByte(Path path) throws IOException {
+            return delegate.lastByte(path);
         }
     }
 
@@ -515,13 +527,16 @@ final class RaidEntryBillingTest {
     }
 
     @Test
-    void r2p01StaleControlEpochIsUnknownAndDoesNotMintCurrency(@TempDir Path tempDir) {
+    void r2p01StaleControlEpochIsExplicitRejectAndUnknownDoesNotMintCurrency(@TempDir Path tempDir) {
         var logger = RaidLootTagVanillaTest.PaperRuntime.silentLogger();
+        // Core evidence: CurrencyCore fences on epoch as the first TX statement
+        // (fenceStaleOrThrow, CurrencyCore.java:654/:689) before any insert, so a first
+        // submission rejected as STALE_CONTROL_EPOCH definitively debited 0 minor.
         assertEquals(
-                RaidEntryBillingService.PostingOutcome.OUTCOME_UNKNOWN,
+                RaidEntryBillingService.PostingOutcome.EXPLICIT_REJECTED,
                 RaidEntryBillingService.classifyOutcome(
                         dev.fugu.contracts.error.FuguErrorCode.STALE_CONTROL_EPOCH, null, P1, logger),
-                "STALE_CONTROL_EPOCH must classify as OUTCOME_UNKNOWN (safe side, unified with reconciliation)");
+                "STALE_CONTROL_EPOCH must classify as EXPLICIT_REJECTED (fence runs before any DB write)");
         assertEquals(
                 RaidEntryBillingService.PostingOutcome.OUTCOME_UNKNOWN,
                 RaidEntryBillingService.classifyOutcome(
@@ -1443,7 +1458,9 @@ final class RaidEntryBillingTest {
         assertTrue(billing.isChargedForRun("run-jfail-refund", P1));
 
         ops.failAppend = false;
-        billing.refundRun("run-jfail-refund", "test_abort");
+        // Recovery alone (periodic retry hook) must re-drive the deferred obligation;
+        // deliberately no second refundRun call here.
+        billing.retryPendingRefunds();
         assertFalse(billing.isJournalDegraded());
         assertEquals(0, billing.pendingRefundCount());
         assertEquals(500_000L, gateway.balancesMinor.get(P1), "deferred obligation completes exactly once after recovery");
@@ -1562,5 +1579,135 @@ final class RaidEntryBillingTest {
         assertTrue(gateway.refundKeys.get(0).contains("run-unk-absent") && gateway.refundKeys.get(0).contains("#a1"));
         assertEquals(0, billing.pendingRefundCount());
         assertFalse(billing.hasUnresolvedAttempt("run-unk-absent", P1));
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Round-2 patrol: deferred-obligation auto re-drive (recovery + startup), corrupt-journal
+    // fail-closed handling with .corrupt-* preservation, and torn-tail append guard.
+    // ---------------------------------------------------------------------------------------------
+
+    private static String journalAttemptLine(
+            String runId, UUID playerId, int seq, String state, boolean cancelRequested, long minor) {
+        java.util.Base64.Encoder enc = java.util.Base64.getUrlEncoder().withoutPadding();
+        java.util.function.Function<String, String> b64 = s -> s.isEmpty()
+                ? ""
+                : enc.encodeToString(s.getBytes(StandardCharsets.UTF_8));
+        return String.join("\t",
+                "A", runId, playerId.toString(), Integer.toString(seq), state, cancelRequested ? "1" : "0",
+                b64.apply("TIER_1"), b64.apply("coins"), Long.toString(minor),
+                b64.apply("raid_entry_tier_1"), "", "0", "0", "0");
+    }
+
+    @Test
+    void startupSweepReDrivesDeferredCommittedCancelObligation(@TempDir Path tempDir) throws Exception {
+        RaidConfig cfg = configWithBilling(true, true);
+        RaidStatsStore stats = new RaidStatsStore(
+                tempDir.resolve("raid-stats.yml"), RaidLootTagVanillaTest.PaperRuntime.silentLogger());
+        Path journal = tempDir.resolve("journal.tsv");
+        // Previous process: charge committed, refund owed (cancel=1) but deferred by a degraded
+        // journal; only COMMITTED+cancelRequested was durable.
+        Files.writeString(journal,
+                "FUBJ1\n" + journalAttemptLine("run-sweep", P1, 1, "COMMITTED", true, 100_000L) + "\n",
+                StandardCharsets.UTF_8);
+        StubBillingGateway gateway = new StubBillingGateway();
+        gateway.balancesMinor.put(P1, 400_000L); // charge already debited pre-restart
+        AtomicLong clock = new AtomicLong(1_000_000L);
+
+        RaidEntryBillingService billing = billingWithJournal(cfg, stats, gateway, clock, journal);
+        assertEquals(500_000L, gateway.balancesMinor.get(P1),
+                "startup sweep must complete the deferred refund exactly once without manual refundRun");
+        assertEquals(1, gateway.refundKeys.size());
+        assertTrue(gateway.refundKeys.get(0).contains("run-sweep") && gateway.refundKeys.get(0).contains("#a1"));
+        assertEquals(0, billing.pendingRefundCount());
+        assertFalse(billing.hasUnresolvedAttempt("run-sweep", P1));
+        billing.shutdown();
+    }
+
+    @Test
+    void corruptMixedLinesAreBackedUpAndValidRecordsRecovered(@TempDir Path tempDir) throws Exception {
+        RaidConfig cfg = configWithBilling(true, true);
+        RaidStatsStore stats = new RaidStatsStore(
+                tempDir.resolve("raid-stats.yml"), RaidLootTagVanillaTest.PaperRuntime.silentLogger());
+        Path journal = tempDir.resolve("journal.tsv");
+        String validLine = journalAttemptLine("run-mix", P1, 1, "COMMITTED", false, 100_000L);
+        Files.writeString(journal, "FUBJ1\n" + validLine + "\nGARBAGE NOT A RECORD\n", StandardCharsets.UTF_8);
+        StubBillingGateway gateway = new StubBillingGateway();
+        gateway.balancesMinor.put(P1, 400_000L);
+        AtomicLong clock = new AtomicLong(1_000_000L);
+
+        RaidEntryBillingService billing = billingWithJournal(cfg, stats, gateway, clock, journal);
+        assertTrue(billing.isChargedForRun("run-mix", P1), "valid record must be recovered");
+        assertFalse(billing.isJournalDegraded(), "partial corruption with successful backup may resume");
+        assertTrue(billing.canStartNewCharge());
+        try (var stream = Files.list(tempDir)) {
+            List<Path> backups = stream.filter(p -> p.getFileName().toString().contains(".corrupt-")).toList();
+            assertEquals(1, backups.size(), "exactly one .corrupt-* backup expected");
+            assertTrue(Files.readString(backups.get(0), StandardCharsets.UTF_8).contains("GARBAGE NOT A RECORD"),
+                    "backup must preserve the original corrupt content");
+        }
+        billing.shutdown();
+    }
+
+    @Test
+    void allCorruptJournalStaysDegradedAndNeverResumesCharges(@TempDir Path tempDir) throws Exception {
+        RaidConfig cfg = configWithBilling(true, true);
+        RaidStatsStore stats = new RaidStatsStore(
+                tempDir.resolve("raid-stats.yml"), RaidLootTagVanillaTest.PaperRuntime.silentLogger());
+        Path journal = tempDir.resolve("journal.tsv");
+        String original = "FUBJ1\nGARBAGE ONE\nBROKEN\tLINE\tHERE\n";
+        Files.writeString(journal, original, StandardCharsets.UTF_8);
+        StubBillingGateway gateway = new StubBillingGateway();
+        gateway.balancesMinor.put(P1, 500_000L);
+        AtomicLong clock = new AtomicLong(1_000_000L);
+
+        RaidEntryBillingService billing = billingWithJournal(cfg, stats, gateway, clock, journal);
+        assertTrue(billing.isJournalDegraded(), "all-corrupt journal must stay degraded");
+        assertFalse(billing.canStartNewCharge());
+        RaidEntryBillingService.ChargeResult blocked =
+                billing.preflightAndChargeAsync("run-allcorrupt", RaidTier.TIER_1, List.of(P1)).join();
+        assertFalse(blocked.ok(), "empty recovered state must never resume charges");
+        assertEquals(0, gateway.chargePostCount);
+        assertEquals(500_000L, gateway.balancesMinor.get(P1));
+        assertEquals(original, Files.readString(journal, StandardCharsets.UTF_8),
+                "original all-corrupt journal must be preserved untouched (no compaction/append)");
+        try (var stream = Files.list(tempDir)) {
+            assertTrue(stream.anyMatch(p -> p.getFileName().toString().contains(".corrupt-")),
+                    "a .corrupt-* backup copy must exist");
+        }
+        billing.shutdown();
+        assertEquals(original, Files.readString(journal, StandardCharsets.UTF_8),
+                "shutdown compaction must also preserve the unreadable original");
+    }
+
+    @Test
+    void tornFinalLineIsTerminatedBeforeNextAppend(@TempDir Path tempDir) throws Exception {
+        RaidConfig cfg = configWithBilling(true, true);
+        RaidStatsStore stats = new RaidStatsStore(
+                tempDir.resolve("raid-stats.yml"), RaidLootTagVanillaTest.PaperRuntime.silentLogger());
+        Path journal = tempDir.resolve("journal.tsv");
+        // Valid final record without trailing newline (crash-torn append boundary).
+        Files.writeString(journal,
+                "FUBJ1\n" + journalAttemptLine("run-nl", P1, 1, "COMMITTED", false, 100_000L),
+                StandardCharsets.UTF_8);
+        StubBillingGateway gateway = new StubBillingGateway();
+        gateway.balancesMinor.put(P1, 500_000L);
+        AtomicLong clock = new AtomicLong(1_000_000L);
+        FailingJournalFileOps ops = new FailingJournalFileOps();
+        ops.failWriteAtomically = true; // startup compaction fails: original tail stays unterminated
+        ops.failAppend = true; // recovery probe also fails at startup: degraded must latch
+        RaidEntryBillingService billing = billingWithJournalOps(cfg, stats, gateway, clock, journal, ops);
+        assertTrue(billing.isJournalDegraded());
+
+        ops.failWriteAtomically = false;
+        ops.failAppend = false;
+        billing.retryPendingRefunds(); // recovery probe append must terminate the torn line first
+
+        List<String> lines = Files.readAllLines(journal, StandardCharsets.UTF_8);
+        assertTrue(billing.isChargedForRun("run-nl", P1));
+        assertTrue(lines.stream().anyMatch(line -> line.startsWith("A\t") && line.split("\t", -1).length >= 14),
+                "torn record must remain its own parseable line: " + lines);
+        assertTrue(lines.stream().noneMatch(line -> line.contains("#probe") && !line.equals("#probe")),
+                "probe must never be concatenated onto the torn record line: " + lines);
+        billing.shutdown();
     }
 }
