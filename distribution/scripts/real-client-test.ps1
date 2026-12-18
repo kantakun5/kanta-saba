@@ -1965,6 +1965,9 @@ try {
       $bu = Get-B239OfflineUuid $botName
       $freshTargets += (Join-Path $script:TargetFull ("$levelName239\playerdata\$bu.dat"))
       $freshTargets += (Join-Path $script:TargetFull ("$levelName239\players\data\$bu.dat"))
+      # .dat_old backups can also make Paper treat the player as existing; remove both layouts.
+      $freshTargets += (Join-Path $script:TargetFull ("$levelName239\playerdata\$bu.dat_old"))
+      $freshTargets += (Join-Path $script:TargetFull ("$levelName239\players\data\$bu.dat_old"))
       $freshTargets += (Join-Path $script:TargetFull ("$levelName239\stats\$bu.json"))
       $freshTargets += (Join-Path $script:TargetFull ("$levelName239\advancements\$bu.json"))
     }
@@ -2011,7 +2014,10 @@ try {
       # usercache was just deleted above if it existed at backup time; recreate filtered.
       $ucEntries = @()
       try {
-        $ucEntries = @((Read-Utf8 (Join-Path $script:B239BackupDir "b239-fresh-usercache.json.bak")) | ConvertFrom-Json)
+        # PS 5.1: @($text | ConvertFrom-Json) collapses a JSON array to one element; assign
+        # first, then wrap, so entry counts/filtering (and the manifest) are correct.
+        $ucParsed = (Read-Utf8 (Join-Path $script:B239BackupDir "b239-fresh-usercache.json.bak")) | ConvertFrom-Json
+        $ucEntries = @($ucParsed)
       } catch { $ucEntries = @() }
       $kept = @($ucEntries | Where-Object { @("fugubot1", "fugubot2") -notcontains ([string]$_.name) })
       try {

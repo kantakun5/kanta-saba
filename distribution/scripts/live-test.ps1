@@ -842,6 +842,9 @@ function Invoke-B239FreshReset {
     $bu239 = Get-B239OfflineUuid $botName239
     $targets239 += (Join-Path $script:TargetFull ("$levelName239\playerdata\$bu239.dat"))
     $targets239 += (Join-Path $script:TargetFull ("$levelName239\players\data\$bu239.dat"))
+    # .dat_old backups can also make Paper treat the player as existing; remove both layouts.
+    $targets239 += (Join-Path $script:TargetFull ("$levelName239\playerdata\$bu239.dat_old"))
+    $targets239 += (Join-Path $script:TargetFull ("$levelName239\players\data\$bu239.dat_old"))
     $targets239 += (Join-Path $script:TargetFull ("$levelName239\stats\$bu239.json"))
     $targets239 += (Join-Path $script:TargetFull ("$levelName239\advancements\$bu239.json"))
   }
@@ -915,7 +918,10 @@ function Invoke-B239FreshReset {
   if (Test-Path -LiteralPath $usercachePath239) {
     try {
       $ucText239 = Read-Utf8 $usercachePath239
-      $ucEntries239 = @($ucText239 | ConvertFrom-Json)
+      # PS 5.1: @($text | ConvertFrom-Json) collapses a JSON array to one element; assign
+      # first, then wrap, so entry counts/filtering (and the manifest) are correct.
+      $parsed239 = $ucText239 | ConvertFrom-Json
+      $ucEntries239 = @($parsed239)
       $kept239 = @($ucEntries239 | Where-Object { @("fugubot1", "fugubot2") -notcontains ([string]$_.name) })
       if ($kept239.Count -ne $ucEntries239.Count) {
         $newText239 = if ($kept239.Count -eq 0) { "[]" } else { ConvertTo-Json -InputObject @($kept239) -Compress }
