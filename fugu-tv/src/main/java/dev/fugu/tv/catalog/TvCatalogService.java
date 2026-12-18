@@ -4,10 +4,16 @@ import dev.fugu.tv.core.media.TvMediaReference;
 import dev.fugu.tv.core.protocol.TvQueueAction;
 import dev.fugu.tv.core.protocol.TvRejectionCode;
 import dev.fugu.tv.core.protocol.TvSharedMediaView;
+import dev.fugu.tv.db.TvDatabase;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.BooleanSupplier;
+import java.util.function.IntSupplier;
+import java.util.function.Supplier;
 
 /**
  * Approved-local preset ledger plus unverified-external classification
@@ -22,6 +28,8 @@ import java.util.Optional;
  *       known duration, never seekable, never auto-advance eligible).</li>
  *   <li>Malformed ids (including any {@code "://"} raw URL) are
  *       {@link TvRejectionCode#INVALID_FRAME}.</li>
+ *   <li>When public history is wired and effectively enabled, {@link #homeViews}
+ *       appends shared-history rows after the presets (B-234b-2).</li>
  * </ul>
  */
 public final class TvCatalogService {
@@ -65,13 +73,34 @@ public final class TvCatalogService {
                     "B-234a sync test fixture", 10L, false));
 
     private final Map<String, Preset> presets;
+    private final Supplier<TvDatabase> dbSupplier;
+    private final TvPublicHistoryStore publicHistoryStore;
+    private final BooleanSupplier publicHistoryEnabled;
+    private final IntSupplier publicHistoryMaxEntries;
 
     public TvCatalogService() {
-        this(APPROVED_LOCAL_PRESETS);
+        this(APPROVED_LOCAL_PRESETS, null, null, null, () -> TvPublicHistoryStore.DEFAULT_MAX_ENTRIES);
     }
 
     public TvCatalogService(Map<String, Preset> presets) {
+        this(presets, null, null, null, () -> TvPublicHistoryStore.DEFAULT_MAX_ENTRIES);
+    }
+
+    /**
+     * Full constructor with shared public-history exposure (B-234b-2). Any null
+     * history component (or an enabled supplier returning false) reproduces the
+     * preset-only home shelf exactly.
+     */
+    public TvCatalogService(Map<String, Preset> presets,
+                            Supplier<TvDatabase> dbSupplier,
+                            TvPublicHistoryStore publicHistoryStore,
+                            BooleanSupplier publicHistoryEnabled,
+                            IntSupplier publicHistoryMaxEntries) {
         this.presets = presets == null ? Map.of() : Map.copyOf(presets);
+        this.dbSupplier = dbSupplier;
+        this.publicHistoryStore = publicHistoryStore;
+        this.publicHistoryEnabled = publicHistoryEnabled;
+        this.publicHistoryMaxEntries = publicHistoryMaxEntries;
     }
 
     public Optional<Preset> findApprovedLocal(String normalizedId) {
@@ -85,10 +114,17 @@ public final class TvCatalogService {
         return presets.values().stream().sorted((a, b) -> a.normalizedId().compareTo(b.normalizedId())).toList();
     }
 
-    /** Shared views for the home shelf: approved presets only (Wave 2A has no external catalog). */
+    /**
+     * Shared views for the home shelf: approved presets first (same order and
+     * query filter as Wave 2A), then — only when public history is effectively
+     * enabled and fully wired — newest-first shared-history rows matching the
+     * query, excluding ids already returned as presets. History failures never
+     * break the shelf: the preset-only result is returned instead.
+     */
     public List<TvSharedMediaView> homeViews(String queryOrEmpty) {
         String q = queryOrEmpty == null ? "" : queryOrEmpty.trim().toLowerCase(java.util.Locale.ROOT);
         List<TvSharedMediaView> out = new ArrayList<>();
+        Set<String> presetIds = new HashSet<>();
         for (Preset p : approvedPresets()) {
             if (!q.isBlank()
                     && !p.normalizedId().toLowerCase(java.util.Locale.ROOT).contains(q)
@@ -96,8 +132,35 @@ public final class TvCatalogService {
                 continue;
             }
             out.add(viewOf(p, p.title()));
+            presetIds.add(p.normalizedId());
         }
+        appendPublicHistory(out, presetIds, queryOrEmpty);
         return List.copyOf(out);
+    }
+
+    private void appendPublicHistory(List<TvSharedMediaView> out, Set<String> presetIds, String queryOrEmpty) {
+        if (publicHistoryEnabled == null || publicHistoryStore == null || dbSupplier == null) {
+            return;
+        }
+        try {
+            if (!publicHistoryEnabled.getAsBoolean()) {
+                return;
+            }
+            TvDatabase db = dbSupplier.get();
+            if (db == null) {
+                return;
+            }
+            int maxEntries = publicHistoryMaxEntries == null
+                    ? TvPublicHistoryStore.DEFAULT_MAX_ENTRIES
+                    : publicHistoryMaxEntries.getAsInt();
+            for (TvSharedMediaView view : publicHistoryStore.recent(db, queryOrEmpty, maxEntries)) {
+                if (view != null && !presetIds.contains(view.normalizedId())) {
+                    out.add(view);
+                }
+            }
+        } catch (Exception ignored) {
+            // Best-effort exposure: a history failure must not break the home shelf.
+        }
     }
 
     public TvSharedMediaView viewOf(Preset preset, String titleHintOrEmpty) {

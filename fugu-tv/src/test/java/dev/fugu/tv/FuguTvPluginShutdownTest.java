@@ -8,7 +8,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.fugu.tv.config.TvExecutorFactory;
 import dev.fugu.tv.db.TvDatabase;
 import dev.fugu.tv.db.TvDbWriter;
+import dev.fugu.tv.purchase.TvEquipmentProvider;
 import java.sql.SQLException;
+import java.util.UUID;
 import java.util.concurrent.ThreadPoolExecutor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -25,6 +27,12 @@ import java.nio.file.Path;
  * paper-api bytecode). The instance methods therefore delegate to the
  * package-private static cores exercised here, which are the exact code
  * paths {@code onDisable} branch 2 runs.
+ *
+ * <p>Wave 2B additions cover the other package-private static cores added for
+ * the same reason: the null-safe {@code TraderEquipmentProvider} unregister
+ * (registration itself needs a live ServicesManager, so the live
+ * register/unregister round-trip is a gate-3 live-test item) and the
+ * writer-thread ACTIVE-TV count query behind the {@code /menu} panel.
  */
 class FuguTvPluginShutdownTest {
 
@@ -89,5 +97,33 @@ class FuguTvPluginShutdownTest {
             }
             writer.close();
         }
+    }
+
+    @Test
+    void equipmentProviderUnregisterIsNullSafeAndIdempotentWithoutServer() {
+        // No Paper server in unit tests: Bukkit.getServicesManager() fails,
+        // and the static core must swallow that instead of breaking shutdown.
+        FuguTvPlugin.unregisterEquipmentProvider(null);
+        var provider = new TvEquipmentProvider(() -> null, () -> false);
+        FuguTvPlugin.unregisterEquipmentProvider(provider);
+        // Second call (double-unregister path via prepareShutdown + onDisable) stays a no-op.
+        FuguTvPlugin.unregisterEquipmentProvider(provider);
+        FuguTvPlugin.unregisterEquipmentProvider(null);
+    }
+
+    @Test
+    void queryActiveTvCountFailsClosedToZero() throws Exception {
+        UUID player = UUID.randomUUID();
+        assertEquals(0, FuguTvPlugin.queryActiveTvCount(null, player));
+        TvDatabase db = TvDatabase.openRw(temp.resolve("active-count.db"), false);
+        try {
+            assertEquals(0, FuguTvPlugin.queryActiveTvCount(db, null));
+            assertEquals(0, FuguTvPlugin.queryActiveTvCount(db, player),
+                    "no installations yet: ACTIVE count must be 0");
+        } finally {
+            db.close();
+        }
+        // Closed DB: the query failure is swallowed to 0, never thrown to callers.
+        assertEquals(0, FuguTvPlugin.queryActiveTvCount(db, player));
     }
 }

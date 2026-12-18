@@ -235,22 +235,29 @@ val gate1CandidateManifest = tasks.register("gate1CandidateManifest") {
         val inspectionA = inspectionAGeneral && inspectionAVerify
 
         // ---- Inspection B (runtime deps, platform parent, target jar + deps) ----
-        val generalSix = listOf(
+        // Wave 2B adds the B-238 provider/bridge, the public-history store and
+        // the real hub panel provider; their declared signatures stay within
+        // fugu-core-api / fugu-contracts / Paper API (ServicesManager only).
+        val generalInspectionB = listOf(
             "dev.fugu.tv.FuguTvPlugin",
             "dev.fugu.tv.db.TvDatabase",
             "dev.fugu.tv.furniture.TvFurnitureManager",
             "dev.fugu.tv.purchase.TvPurchaseService",
             "dev.fugu.tv.playback.TvPlaybackManager",
             "dev.fugu.tv.cmd.TvCommand",
+            "dev.fugu.tv.purchase.TvEquipmentProvider",
+            "dev.fugu.tv.purchase.TvTraderPurchaseBridge",
+            "dev.fugu.tv.catalog.TvPublicHistoryStore",
+            "dev.fugu.tv.hub.TvHubPanelProvider",
         )
-        val inspectionB = loadAndCheck(general, depUrls, generalSix) &&
+        val inspectionB = loadAndCheck(general, depUrls, generalInspectionB) &&
             isAbsent(general, depUrls, "dev.fugu.tv.verify.gate.VerifyEphemeralPurchaseGate") &&
             isAbsent(general, depUrls, "dev.fugu.tv.verify.cmd.TvVerifyExtensionImpl") &&
             isAbsent(general, depUrls, "dev.fugu.tv.verify.cmd.TvVerifyCommandHandler") &&
             generalSpiProviders.isEmpty() &&
             loadAndCheck(
                 verify, depUrls,
-                generalSix + listOf(
+                generalInspectionB + listOf(
                     "dev.fugu.tv.verify.gate.VerifyEphemeralPurchaseGate",
                     "dev.fugu.tv.verify.cmd.TvVerifyExtensionImpl",
                     "dev.fugu.tv.verify.cmd.TvVerifyCommandHandler",

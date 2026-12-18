@@ -3,15 +3,27 @@ package dev.fugu.tv.config;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.fugu.api.hub.HubPanelRequest;
+import dev.fugu.contracts.control.ControlContext;
+import dev.fugu.contracts.ids.DeploymentId;
 import dev.fugu.tv.catalog.TvCatalogService;
+import dev.fugu.tv.catalog.TvPublicHistoryStore;
+import dev.fugu.tv.hub.TvHubPanelProvider;
 import dev.fugu.tv.net.TvSubscriptionManager;
 import dev.fugu.tv.playback.TvActorSessionRegistry;
 import dev.fugu.tv.playback.TvPlaybackManager;
+import dev.fugu.tv.purchase.TvEquipmentProvider;
+import dev.fugu.tv.purchase.TvTraderPurchaseBridge;
+import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -20,6 +32,14 @@ import org.junit.jupiter.api.Test;
  * no direct (slashed internal-name) reference to any verify-package class,
  * and the source uses the reflective verify binding plus the playback
  * manager's normal-restart reset instead of ad-hoc IDLE SQL.
+ *
+ * <p>Wave 2B additions verify the static wiring surface that can be checked
+ * without a Paper classloader (a real {@code FuguTvPlugin} instance cannot be
+ * constructed in unit tests): equipment provider registration/unregistration,
+ * the FTC1 purchase bridge hand-off to the subscription manager, the real
+ * hub panel constructor, and the public-history store wiring. Live
+ * ServicesManager registration on enable/disable is covered by the static
+ * unregister core in {@code FuguTvPluginShutdownTest} plus gate-3 live tests.
  */
 class FuguTvPluginWiringTest {
 
@@ -35,6 +55,19 @@ class FuguTvPluginWiringTest {
         assertNotNull(plugin.getMethod("channelHandler"));
         assertNotNull(plugin.getMethod("tvCommand"));
         assertNotNull(plugin.getMethod("resourcePackBridge"));
+    }
+
+    @Test
+    void exposesWave2BEquipmentPurchaseAndHistoryGetters() throws Exception {
+        Class<?> plugin = Class.forName("dev.fugu.tv.FuguTvPlugin", false,
+                FuguTvPluginWiringTest.class.getClassLoader());
+        assertEquals(TvEquipmentProvider.class, plugin.getMethod("equipmentProvider").getReturnType());
+        assertEquals(boolean.class, plugin.getMethod("equipmentProviderRegistered").getReturnType());
+        assertEquals(TvTraderPurchaseBridge.class, plugin.getMethod("traderPurchaseBridge").getReturnType());
+        assertEquals(TvPublicHistoryStore.class, plugin.getMethod("publicHistoryStore").getReturnType());
+        assertEquals(TvHubPanelProvider.class, plugin.getMethod("hubPanelProvider").getReturnType());
+        assertEquals("fugu-tv", TvEquipmentProvider.PROVIDER_ID);
+        assertEquals("blocks", TvEquipmentProvider.TRADER_ID);
     }
 
     @Test
@@ -70,5 +103,81 @@ class FuguTvPluginWiringTest {
         assertTrue(text.contains("setVerifyDelegate"));
         assertTrue(text.contains("Class.forName("), "verify components must be reached reflectively");
         assertTrue(text.contains("bindGate"), "verify extension gate must be bound reflectively");
+        // Wave 2B (B-234b-2 §2.2/§2.5/§2.6/§2.7): B-238 provider registration,
+        // purchase-bridge hand-off, real hub panel and public-history wiring.
+        assertTrue(text.contains("new TvEquipmentProvider("));
+        assertTrue(text.contains("register(TraderEquipmentProvider.class, provider, this, ServicePriority.Normal)"));
+        assertTrue(text.contains("unregister(TraderEquipmentProvider.class, provider)"));
+        assertTrue(text.contains("shutdownEquipmentProviderRegistration()"));
+        assertTrue(text.contains("new TvTraderPurchaseBridge("));
+        assertTrue(text.contains("economyBridge::adoptedContextIfActive"));
+        assertTrue(text.contains("service(TraderEquipmentService.class)"));
+        assertTrue(text.contains("service(OperationAuthorizationService.class)"));
+        assertTrue(text.contains("subscriptionManager.setTraderPurchaseBridge(traderPurchaseBridge)"));
+        assertTrue(text.contains("subscriptionManager.setTraderPurchaseBridge(null)"));
+        assertTrue(text.contains("new TvHubPanelProvider("));
+        assertFalse(text.contains("new TvHubPanelProvider()"),
+                "sealed no-arg hub provider must be replaced by the real-view constructor");
+        assertTrue(text.contains("traderBridge::isBlocksUnlocked"));
+        assertTrue(text.contains("this::activeTvCount"));
+        assertTrue(text.contains(
+                "SELECT COUNT(DISTINCT tv_id) FROM tv_installations WHERE owner_uuid=? AND state='ACTIVE'"));
+        assertTrue(text.contains("new TvPublicHistoryStore()"));
+        assertTrue(text.contains("TvCatalogService.APPROVED_LOCAL_PRESETS"));
+        assertFalse(text.contains("new TvCatalogService()"),
+                "plugin must use the public-history-aware catalog constructor");
+        assertTrue(text.contains("setPublicHistory(publicHistoryStore"));
+        assertTrue(text.contains("setPublicHistory(null, null, null)"));
+    }
+
+    @Test
+    void hubProviderUsesRealViewConstructorAndIsNotSealed() {
+        var config = TvPluginConfig.builder()
+                .feature(TvPluginConfig.Feature.PURCHASE, true)
+                .build();
+        // Same constructor shape FuguTvPlugin uses; null bridge fails closed
+        // only for quote actions, the inspect view itself stays real.
+        var provider = new TvHubPanelProvider(() -> config, () -> false, null, id -> true, id -> 2);
+        var view = provider.inspect(
+                HubPanelRequest.inspect(UUID.randomUUID(), "Tester", TvHubPanelProvider.ENTRY_ID)).join();
+        assertEquals("OPEN", view.statusBadge());
+        assertEquals("2/3", view.metrics().get(0).value());
+        assertEquals(3, view.sections().get(0).rows().size());
+        assertFalse(view.notice().contains("封止"), "Wave 2B hub view must not show the sealed notice");
+    }
+
+    @Test
+    void subscriptionManagerAcceptsAndClearsTraderPurchaseBridge() throws Exception {
+        var subs = new TvSubscriptionManager(null, new TvActorSessionRegistry(), null,
+                (player, channel, payload) -> {}, uuid -> null, (uuid, message) -> {},
+                System::currentTimeMillis, Runnable::run);
+        var ctx = new ControlContext(new DeploymentId("dep-wiring"), 1L);
+        var bridge = new TvTraderPurchaseBridge(() -> null, () -> false,
+                () -> Optional.of(ctx), () -> null, () -> null, System::currentTimeMillis);
+        Field field = TvSubscriptionManager.class.getDeclaredField("traderPurchaseBridge");
+        field.setAccessible(true);
+        assertNull(field.get(subs));
+        subs.setTraderPurchaseBridge(bridge);
+        assertSame(bridge, field.get(subs));
+        subs.setTraderPurchaseBridge(null);
+        assertNull(field.get(subs), "shutdown detaches the bridge so S3 falls back to the sealed reply");
+    }
+
+    @Test
+    void catalogServiceWiresPublicHistoryStoreWithLazyDatabase() {
+        var catalog = new TvCatalogService(TvCatalogService.APPROVED_LOCAL_PRESETS,
+                () -> null, new TvPublicHistoryStore(), () -> false, () -> 50);
+        // History disabled (and no DB yet): preset-only shelf, exactly as pre-2B.
+        assertEquals(1, catalog.homeViews("").size());
+        assertEquals(TvCatalogService.APPROVED_LOCAL_PRESETS.size(), catalog.approvedPresets().size());
+    }
+
+    @Test
+    void playbackManagerExposesPublicHistoryWiringPoint() throws Exception {
+        var method = TvPlaybackManager.class.getMethod("setPublicHistory",
+                TvPublicHistoryStore.class, java.util.function.Supplier.class,
+                java.util.function.BooleanSupplier.class);
+        assertNotNull(method);
+        assertEquals(void.class, method.getReturnType());
     }
 }

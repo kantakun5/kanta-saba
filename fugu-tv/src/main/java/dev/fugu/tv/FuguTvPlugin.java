@@ -4,7 +4,10 @@ import dev.fugu.api.control.ControlPlaneService;
 import dev.fugu.api.currency.CurrencyService;
 import dev.fugu.api.economy.ItemTradeLogService;
 import dev.fugu.api.entitlement.EntitlementService;
+import dev.fugu.api.operation.OperationAuthorizationService;
 import dev.fugu.api.operation.OperationService;
+import dev.fugu.api.trader.TraderEquipmentProvider;
+import dev.fugu.api.trader.TraderEquipmentService;
 import dev.fugu.api.trader.TraderStateService;
 import dev.fugu.contracts.control.ControlContext;
 import dev.fugu.tv.config.DbOpenMode;
@@ -19,6 +22,7 @@ import dev.fugu.tv.config.TvBuildMetadata;
 import dev.fugu.tv.config.TvExecutorFactory;
 import dev.fugu.tv.config.TvPluginConfig;
 import dev.fugu.tv.catalog.TvCatalogService;
+import dev.fugu.tv.catalog.TvPublicHistoryStore;
 import dev.fugu.tv.cmd.TvCommand;
 import dev.fugu.tv.cmd.TvVerifyDelegate;
 import dev.fugu.tv.core.furniture.TvFacing;
@@ -42,7 +46,9 @@ import dev.fugu.tv.pack.TvResourcePackBridge;
 import dev.fugu.tv.playback.TvActorSessionRegistry;
 import dev.fugu.tv.playback.TvPlaybackManager;
 import dev.fugu.tv.purchase.TvEconomyBridge;
+import dev.fugu.tv.purchase.TvEquipmentProvider;
 import dev.fugu.tv.purchase.TvPurchaseService;
+import dev.fugu.tv.purchase.TvTraderPurchaseBridge;
 import dev.fugu.tv.purchase.TvTraderUnlockBridge;
 import dev.fugu.tv.purchase.TvVerifyExtension;
 import java.io.IOException;
@@ -82,6 +88,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.RegisteredServiceProvider;
+import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
@@ -128,6 +135,12 @@ public final class FuguTvPlugin extends JavaPlugin {
     private TvCommand tvCommand;
     private TvHubPanelProvider hubPanelProvider;
     private Runnable hubUnregister;
+    private TvEquipmentProvider equipmentProvider;
+    private boolean equipmentProviderRegistered;
+    private TvTraderPurchaseBridge traderPurchaseBridge;
+    private TvPublicHistoryStore publicHistoryStore;
+    private final ConcurrentHashMap<UUID, Integer> activeTvCountCache = new ConcurrentHashMap<>();
+    private final Set<UUID> activeTvCountRefreshInFlight = ConcurrentHashMap.newKeySet();
     private TvResourcePackBridge resourcePackBridge;
     /** Reflection-only handle to the verify gate; deliberately typed as Object (no direct verify type reference). */
     private Object verifyGate;
@@ -179,6 +192,22 @@ public final class FuguTvPlugin extends JavaPlugin {
             TvEconomyBridge.Services s = coreServices();
             return s == null ? null : s.trader();
         });
+        // Wave 2B (B-234b-2 §2.5/§2.2): B-238 purchase delegation and the
+        // equipment catalog provider. Both resolve their collaborators lazily
+        // through suppliers, so a missing TraderEquipmentService /
+        // OperationAuthorizationService stays fail-closed inside the bridge
+        // instead of breaking startup.
+        traderPurchaseBridge = new TvTraderPurchaseBridge(
+                () -> config,
+                () -> metadata != null && metadata.verifyHarnessCompiled(),
+                economyBridge::adoptedContextIfActive,
+                () -> service(TraderEquipmentService.class),
+                () -> service(OperationAuthorizationService.class),
+                System::currentTimeMillis);
+        equipmentProvider = new TvEquipmentProvider(
+                () -> config,
+                () -> metadata != null && metadata.verifyHarnessCompiled());
+        registerEquipmentProvider();
         computeApprovedPluginDigestsAsync();
 
         furnitureManager = new TvFurnitureManager(this, items, spatialIndex, pendingBarrier,
@@ -187,13 +216,27 @@ public final class FuguTvPlugin extends JavaPlugin {
         furnitureManager.setVerifyCompiledSupplier(() -> metadata.verifyHarnessCompiled());
 
         // ---- Lane B3-Code final wiring (playback/net/catalog/cmd/hub/pack) ----
-        catalogService = new TvCatalogService();
+        // Wave 2B (§2.7): shared public-history store. The database field is
+        // still null at this point (opened below), so the catalog receives it
+        // through a lazy supplier that reads the field at call time.
+        publicHistoryStore = new TvPublicHistoryStore();
+        catalogService = new TvCatalogService(
+                TvCatalogService.APPROVED_LOCAL_PRESETS,
+                () -> database,
+                publicHistoryStore,
+                () -> config != null && metadata != null
+                        && config.effectiveEnabled(TvPluginConfig.Feature.PUBLIC_HISTORY,
+                                metadata.verifyHarnessCompiled()),
+                () -> config == null ? TvPublicHistoryStore.DEFAULT_MAX_ENTRIES
+                        : config.publicHistoryMaxEntries());
         actorRegistry = new TvActorSessionRegistry();
         playbackManager = new TvPlaybackManager(() -> database, dbWriter,
                 config.queueMaxTotal(), config.queueMaxPerNonOwner(),
                 () -> resolution != null && resolution.mode().isReadOnly());
         actorRegistry.setInvalidationSink(playbackManager);
         playbackManager.setDispatchGate(gate);
+        playbackManager.setPublicHistory(publicHistoryStore, () -> config,
+                () -> metadata != null && metadata.verifyHarnessCompiled());
         actorRegistry.setControlRadiusBlocks(config.interactionMaxControlRadiusBlocks());
         furnitureManager.setLeaseInvalidator(uuid -> actorRegistry.invalidateLease(uuid));
         subscriptionManager = new TvSubscriptionManager(playbackManager, actorRegistry, catalogService,
@@ -211,6 +254,7 @@ public final class FuguTvPlugin extends JavaPlugin {
                 System::currentTimeMillis,
                 this::runOnMainTask);
         subscriptionManager.setDispatchGate(gate);
+        subscriptionManager.setTraderPurchaseBridge(traderPurchaseBridge);
         subscriptionManager.setRadii(config.nearbyRadiusBlocks(),
                 config.interactionMaxControlRadiusBlocks());
         subscriptionManager.setCommandWatchClearedListener(uuid -> {
@@ -222,7 +266,12 @@ public final class FuguTvPlugin extends JavaPlugin {
         tvCommand = TvCommand.fromPlugin(this, playbackManager, subscriptionManager, actorRegistry, catalogService);
         bindVerifyComponentsReflectively();
         resourcePackBridge = TvResourcePackBridge.fromBukkit();
-        hubPanelProvider = new TvHubPanelProvider();
+        hubPanelProvider = new TvHubPanelProvider(
+                () -> config,
+                () -> metadata != null && metadata.verifyHarnessCompiled(),
+                traderPurchaseBridge,
+                traderBridge::isBlocksUnlocked,
+                this::activeTvCount);
         hubUnregister = TvHubPanelBridge.register(this, hubPanelProvider);
         Bukkit.getPluginManager().registerEvents(subscriptionManager, this);
         channelHandler.registerChannels();
@@ -299,6 +348,130 @@ public final class FuguTvPlugin extends JavaPlugin {
             return reg == null ? null : reg.getProvider();
         } catch (Throwable e) {
             return null;
+        }
+    }
+
+    /**
+     * Registers the B-238 equipment provider with the same normal-priority
+     * ServicesManager pattern as the hub panel bridge. A registration failure
+     * is logged and leaves the provider unregistered (fail-closed: no catalog
+     * snapshot can appear) without breaking the rest of startup.
+     */
+    private void registerEquipmentProvider() {
+        TvEquipmentProvider provider = equipmentProvider;
+        if (provider == null || equipmentProviderRegistered) {
+            return;
+        }
+        try {
+            Bukkit.getServicesManager().register(TraderEquipmentProvider.class, provider, this, ServicePriority.Normal);
+            equipmentProviderRegistered = true;
+        } catch (Throwable e) {
+            equipmentProviderRegistered = false;
+            getLogger().warning("FuguTv TraderEquipmentProvider registration unavailable (fail-closed): "
+                    + e.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * Unregisters the equipment provider exactly once and only when it was
+     * actually registered, so enable-failure and partial-startup paths stay
+     * double-unregister safe. Called from {@link #shutdownLaneB3Components()},
+     * which {@code onDisable} invokes first.
+     */
+    private void shutdownEquipmentProviderRegistration() {
+        TvEquipmentProvider provider = equipmentProvider;
+        if (provider == null || !equipmentProviderRegistered) {
+            equipmentProviderRegistered = false;
+            return;
+        }
+        equipmentProviderRegistered = false;
+        unregisterEquipmentProvider(provider);
+    }
+
+    /**
+     * Static core of the equipment-provider unregister, package-private for
+     * the shutdown test ({@code FuguTvPlugin} itself cannot be constructed
+     * outside a Paper classloader). Null-safe and exception-safe: any
+     * ServicesManager failure during shutdown is swallowed best-effort.
+     */
+    static void unregisterEquipmentProvider(TraderEquipmentProvider provider) {
+        if (provider == null) {
+            return;
+        }
+        try {
+            Bukkit.getServicesManager().unregister(TraderEquipmentProvider.class, provider);
+        } catch (Throwable ignored) {
+            // best-effort unregister during disable
+        }
+    }
+
+    /**
+     * ACTIVE TV count for the {@code /menu} panel (Wave 2B §2.6). The hub
+     * handler invokes providers from a main-thread task and {@link TvDatabase}
+     * reads are synchronized against the single tv-db-writer, so this never
+     * queries synchronously on the calling thread: it serves the last
+     * writer-refreshed value (0 until the first refresh lands) and schedules
+     * a stale-while-revalidate refresh on tv-db-writer, mirroring
+     * {@link #refreshStatusCacheAsync()}. The count is display-only; the
+     * authoritative 3-TV limit is still enforced at placement time on the
+     * writer thread inside {@code TvFurnitureManager}.
+     */
+    private int activeTvCount(UUID playerId) {
+        if (playerId == null) {
+            return 0;
+        }
+        Integer cached = activeTvCountCache.get(playerId);
+        refreshActiveTvCountAsync(playerId);
+        return cached == null ? 0 : cached;
+    }
+
+    /** Writer-thread refresh behind {@link #activeTvCount(UUID)}; deduped per player while in flight. */
+    private void refreshActiveTvCountAsync(UUID playerId) {
+        TvDatabase db = database;
+        TvDbWriter writer = dbWriter;
+        if (db == null || writer == null || playerId == null || !writer.isAccepting()) {
+            return;
+        }
+        if (gate != null && gate.dbClosingOrClosed()) {
+            return;
+        }
+        if (!activeTvCountRefreshInFlight.add(playerId)) {
+            return;
+        }
+        try {
+            writer.submit(() -> {
+                try {
+                    activeTvCountCache.put(playerId, queryActiveTvCount(db, playerId));
+                } finally {
+                    activeTvCountRefreshInFlight.remove(playerId);
+                }
+                return null;
+            });
+        } catch (RejectedExecutionException ignored) {
+            activeTvCountRefreshInFlight.remove(playerId);
+        }
+    }
+
+    /**
+     * Direct ACTIVE-count query for one owner. Runs only on the tv-db-writer
+     * (via {@link #refreshActiveTvCountAsync(UUID)}); package-private static
+     * for the shutdown test. Null database/player and any DB failure fail
+     * closed to 0 instead of throwing onto the hub read path.
+     */
+    static int queryActiveTvCount(TvDatabase db, UUID playerId) {
+        if (db == null || playerId == null) {
+            return 0;
+        }
+        try {
+            long count = db.queryLong(
+                    "SELECT COUNT(DISTINCT tv_id) FROM tv_installations WHERE owner_uuid=? AND state='ACTIVE'",
+                    playerId.toString());
+            if (count <= 0L) {
+                return 0;
+            }
+            return count > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) count;
+        } catch (Exception e) {
+            return 0;
         }
     }
 
@@ -585,7 +758,12 @@ public final class FuguTvPlugin extends JavaPlugin {
         }
     }
 
-    /** Stops the auto-advance timer, unregisters channels/hub and invalidates the verify gate. Idempotent. */
+    /**
+     * Stops the auto-advance timer, unregisters channels/hub/equipment
+     * provider, detaches the Wave 2B purchase bridge and public-history
+     * recording, and invalidates the verify gate. Idempotent; called first
+     * from {@code onDisable} and from the clean-drain preparation.
+     */
     private void shutdownLaneB3Components() {
         try {
             if (autoAdvanceTask != null) {
@@ -602,6 +780,21 @@ public final class FuguTvPlugin extends JavaPlugin {
         } catch (Throwable ignored) {
             // best-effort during shutdown
         }
+        try {
+            if (subscriptionManager != null) {
+                subscriptionManager.setTraderPurchaseBridge(null);
+            }
+        } catch (Throwable ignored) {
+            // best-effort during shutdown
+        }
+        try {
+            if (playbackManager != null) {
+                playbackManager.setPublicHistory(null, null, null);
+            }
+        } catch (Throwable ignored) {
+            // best-effort during shutdown
+        }
+        shutdownEquipmentProviderRegistration();
         invalidateVerifyGateReflectively();
         try {
             if (gate != null) {
@@ -1936,6 +2129,13 @@ public final class FuguTvPlugin extends JavaPlugin {
     public TvChannelHandler channelHandler() { return channelHandler; }
     public TvCommand tvCommand() { return tvCommand; }
     public TvHubPanelProvider hubPanelProvider() { return hubPanelProvider; }
+    /** Wave 2B B-238 equipment provider (registered only when {@link #equipmentProviderRegistered()}). */
+    public TvEquipmentProvider equipmentProvider() { return equipmentProvider; }
+    public boolean equipmentProviderRegistered() { return equipmentProviderRegistered; }
+    /** Wave 2B FTC1/hub purchase delegation bridge (null-detached on shutdown). */
+    public TvTraderPurchaseBridge traderPurchaseBridge() { return traderPurchaseBridge; }
+    /** Wave 2B shared public-history store shared by catalog and playback recording. */
+    public TvPublicHistoryStore publicHistoryStore() { return publicHistoryStore; }
     public TvResourcePackBridge resourcePackBridge() { return resourcePackBridge; }
     /** Reflection-only verify-gate handle (null in the general JAR); deliberately untyped. */
     public Object verifyGate() { return verifyGate; }

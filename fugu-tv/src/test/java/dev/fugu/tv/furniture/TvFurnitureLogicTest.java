@@ -452,6 +452,45 @@ class TvFurnitureLogicTest {
     }
 
     @Test
+    void b238TvGeneralSignature() {
+        String token = "123e4567-e89b-12d3-a456-426614174000";
+        // All three B-238 TV stable keys with their matching SKUs pass.
+        assertTrue(TvFurnitureManager.matchesB238TvGeneralSignature(
+                "EQ:fugu-tv:tv_small_1x1", "fugu_tv:tv_small_1x1", (byte) 1, token, token));
+        assertTrue(TvFurnitureManager.matchesB238TvGeneralSignature(
+                "EQ:fugu-tv:tv_wide_3x2", "fugu_tv:tv_wide_3x2", (byte) 1, token, token));
+        assertTrue(TvFurnitureManager.matchesB238TvGeneralSignature(
+                "EQ:fugu-tv:tv_theater_4x3", "fugu_tv:tv_theater_4x3", (byte) 1, token, token));
+        // Unknown stable key.
+        assertFalse(TvFurnitureManager.matchesB238TvGeneralSignature(
+                "EQ:fugu-tv:tv_unknown", "fugu_tv:tv_small_1x1", (byte) 1, token, token));
+        assertFalse(TvFurnitureManager.matchesB238TvGeneralSignature(
+                null, "fugu_tv:tv_small_1x1", (byte) 1, token, token));
+        // SKU inconsistent with the stable key.
+        assertFalse(TvFurnitureManager.matchesB238TvGeneralSignature(
+                "EQ:fugu-tv:tv_small_1x1", "fugu_tv:tv_wide_3x2", (byte) 1, token, token));
+        assertFalse(TvFurnitureManager.matchesB238TvGeneralSignature(
+                "EQ:fugu-tv:tv_small_1x1", null, (byte) 1, token, token));
+        // place_item must be BYTE 1.
+        assertFalse(TvFurnitureManager.matchesB238TvGeneralSignature(
+                "EQ:fugu-tv:tv_small_1x1", "fugu_tv:tv_small_1x1", (byte) 0, token, token));
+        assertFalse(TvFurnitureManager.matchesB238TvGeneralSignature(
+                "EQ:fugu-tv:tv_small_1x1", "fugu_tv:tv_small_1x1", null, token, token));
+        // Token must equal the expected token, be non-empty and parse as UUID.
+        assertFalse(TvFurnitureManager.matchesB238TvGeneralSignature(
+                "EQ:fugu-tv:tv_small_1x1", "fugu_tv:tv_small_1x1", (byte) 1,
+                UUID.randomUUID().toString(), token));
+        assertFalse(TvFurnitureManager.matchesB238TvGeneralSignature(
+                "EQ:fugu-tv:tv_small_1x1", "fugu_tv:tv_small_1x1", (byte) 1, "", ""));
+        assertFalse(TvFurnitureManager.matchesB238TvGeneralSignature(
+                "EQ:fugu-tv:tv_small_1x1", "fugu_tv:tv_small_1x1", (byte) 1, null, token));
+        assertFalse(TvFurnitureManager.matchesB238TvGeneralSignature(
+                "EQ:fugu-tv:tv_small_1x1", "fugu_tv:tv_small_1x1", (byte) 1, token, null));
+        assertFalse(TvFurnitureManager.matchesB238TvGeneralSignature(
+                "EQ:fugu-tv:tv_small_1x1", "fugu_tv:tv_small_1x1", (byte) 1, "not-a-uuid", "not-a-uuid"));
+    }
+
+    @Test
     void sourcePdcFourTuple() {
         assertTrue(TvFurnitureManager.matchesSourcePdcValues("tv1", 2, "tok", "boot1", "tv1", 2L, "tok", "boot1"));
         assertFalse(TvFurnitureManager.matchesSourcePdcValues("tv1", 2, "tok", "boot1", "tv1", 2L, "tok", "boot-old"));

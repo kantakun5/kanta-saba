@@ -114,6 +114,8 @@ public final class TvFurnitureManager implements Listener {
 
     public static final NamespacedKey KEY_LAST_CONSUME_EVIDENCE =
             new NamespacedKey("fugu_tv", "last_consume_evidence");
+    public static final NamespacedKey KEY_TRADER_EQUIPMENT =
+            new NamespacedKey("fugu", "trader_equipment");
     private static final Set<UUID> EMPTY = Set.of();
 
     public record ActiveTv(String tvId, String ownerUuid, UUID worldUuid,
@@ -427,6 +429,9 @@ public final class TvFurnitureManager implements Listener {
         List<TvSpatialLockIndex.CellKey> support;
         int slot;
         String placementToken;
+        String traderEquipment;
+        String equipmentTag;
+        Byte placeItemByte;
         String itemFingerprint;
         String authDigest;
         TvProtectionAuthSnapshot authSnapshot;
@@ -506,8 +511,11 @@ public final class TvFurnitureManager implements Listener {
             return;
         }
         TvMountType mount = face == BlockFace.UP ? TvMountType.STAND : TvMountType.WALL;
-        TvFurnitureSpec spec = TvFurnitureSpec.fromSkuId(TvItems.equipmentTagOf(hand)).orElse(null);
+        String equipmentTag = TvItems.equipmentTagOf(hand);
+        TvFurnitureSpec spec = TvFurnitureSpec.fromSkuId(equipmentTag).orElse(null);
         String token = TvItems.placementTokenOf(hand);
+        String traderEquipment = traderEquipmentOf(hand);
+        Byte placeItemByte = placeItemByteOf(hand);
         if (spec == null || token == null || !spec.supportsMount(mount)) {
             return;
         }
@@ -560,6 +568,9 @@ public final class TvFurnitureManager implements Listener {
         ctx.support = sup;
         ctx.slot = slot;
         ctx.placementToken = token;
+        ctx.traderEquipment = traderEquipment;
+        ctx.equipmentTag = equipmentTag;
+        ctx.placeItemByte = placeItemByte;
         ctx.itemFingerprint = TvItems.fingerprint(hand);
         ctx.connectionId = connectionByPlayer.get(player.getUniqueId());
         ctx.authDigest = auth.snapshot().authDigest();
@@ -594,7 +605,8 @@ public final class TvFurnitureManager implements Listener {
                     long activeCount = db.queryLong(
                             "SELECT COUNT(DISTINCT tv_id) FROM tv_installations WHERE owner_uuid=? AND state='ACTIVE'", owner);
                     int limit = player.hasPermission("fugu.tv.admin") ? cfg.adminMaxTvs() : cfg.playerMaxTvs();
-                    String originChannel = resolveOriginChannel(db, token);
+                    String originChannel = resolveOriginChannel(db, token, ctx.traderEquipment,
+                            ctx.equipmentTag, ctx.placeItemByte, ctx.placementToken);
                     if (originChannel != null && activeCount < limit) {
                         ctx.originChannel = originChannel;
                         // Single writer transaction: fence_seq + RESERVED op + all cell locks atomically.
@@ -656,8 +668,13 @@ public final class TvFurnitureManager implements Listener {
      * (DELIVERED order or COMPLETED pickup-return) whose token is still unused
      * (no non-rolled-back PLACE op and no live installation carries it). Any
      * ambiguity, wrong state or prior use yields null (placement refused).
+     * Only when no such source row exists, a B-238 TV general-order item
+     * (see {@link #matchesB238TvGeneralSignature}) resolves as
+     * {@code GENERAL_ORDER} and is consumed by this first placement under the
+     * same unused-token check. Ambiguous existing rows never fall back.
      */
-    private String resolveOriginChannel(TvDatabase db, String token) throws Exception {
+    private String resolveOriginChannel(TvDatabase db, String token, String traderEquipment,
+            String equipmentTag, Byte placeItemByte, String placementToken) throws Exception {
         String resolved = null;
         List<Map<String, Object>> orders = db.query(
                 "SELECT origin_channel, state, confirmed_terminal_state FROM tv_orders WHERE issued_token=?", token);
@@ -680,6 +697,11 @@ public final class TvFurnitureManager implements Listener {
             }
             resolved = String.valueOf(ret.get("origin_channel"));
         }
+        if (resolved == null
+                && matchesB238TvGeneralSignature(traderEquipment, equipmentTag, placeItemByte,
+                        placementToken, token)) {
+            resolved = "GENERAL_ORDER";
+        }
         if (resolved == null) {
             return null;
         }
@@ -695,6 +717,71 @@ public final class TvFurnitureManager implements Listener {
             return null;
         }
         return resolved;
+    }
+
+    /**
+     * Pure B-238 TV general-order signature check: the {@code fugu:trader_equipment}
+     * stable key must be one of the three TV keys, {@code fugu_tv:equipment_tag} must
+     * be that key's SKU, {@code fugu_tv:place_item} BYTE must be 1, and the
+     * placement token must equal the expected token, be non-empty and parse as a
+     * UUID. Any missing/mismatched field yields false (placement refused).
+     */
+    static boolean matchesB238TvGeneralSignature(String traderEquipment, String equipmentTag,
+            Byte placeItem, String placementToken, String expectedToken) {
+        if (traderEquipment == null || equipmentTag == null || placeItem == null
+                || placementToken == null || placementToken.isEmpty()
+                || expectedToken == null || expectedToken.isEmpty()
+                || !placementToken.equals(expectedToken)
+                || placeItem.byteValue() != (byte) 1) {
+            return false;
+        }
+        String expectedSku = switch (traderEquipment) {
+            case "EQ:fugu-tv:tv_small_1x1" -> TvFurnitureSpec.SMALL_1X1.skuId();
+            case "EQ:fugu-tv:tv_wide_3x2" -> TvFurnitureSpec.WIDE_3X2.skuId();
+            case "EQ:fugu-tv:tv_theater_4x3" -> TvFurnitureSpec.THEATER_4X3.skuId();
+            default -> null;
+        };
+        if (expectedSku == null || !expectedSku.equals(equipmentTag)) {
+            return false;
+        }
+        try {
+            UUID.fromString(placementToken);
+            return true;
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    /** Safe {@code fugu:trader_equipment} STRING read; type mismatch/absent yields null. */
+    private static String traderEquipmentOf(org.bukkit.inventory.ItemStack stack) {
+        if (stack == null || !stack.hasItemMeta()) {
+            return null;
+        }
+        ItemMeta meta = stack.getItemMeta();
+        if (meta == null) {
+            return null;
+        }
+        try {
+            return meta.getPersistentDataContainer().get(KEY_TRADER_EQUIPMENT, PersistentDataType.STRING);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** Safe {@code fugu_tv:place_item} BYTE read; type mismatch/absent yields null. */
+    private static Byte placeItemByteOf(org.bukkit.inventory.ItemStack stack) {
+        if (stack == null || !stack.hasItemMeta()) {
+            return null;
+        }
+        ItemMeta meta = stack.getItemMeta();
+        if (meta == null) {
+            return null;
+        }
+        try {
+            return meta.getPersistentDataContainer().get(TvItems.KEY_PLACE_ITEM, PersistentDataType.BYTE);
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     private void continueConsume(Player player, PlaceContext ctx) {

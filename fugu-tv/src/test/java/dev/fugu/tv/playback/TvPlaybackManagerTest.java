@@ -7,7 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.fugu.tv.catalog.TvCatalogService;
+import dev.fugu.tv.catalog.TvPublicHistoryStore;
 import dev.fugu.tv.config.DispatchGate;
+import dev.fugu.tv.config.TvPluginConfig;
 import dev.fugu.tv.core.furniture.TvFacing;
 import dev.fugu.tv.core.furniture.TvMountType;
 import dev.fugu.tv.core.furniture.TvSizeType;
@@ -18,12 +20,14 @@ import dev.fugu.tv.core.protocol.TvStateAnchorFrame;
 import dev.fugu.tv.db.TvDatabase;
 import dev.fugu.tv.db.TvDbWriter;
 import java.nio.file.Path;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -1121,6 +1125,233 @@ class TvPlaybackManagerTest {
             f.writer().submit((Runnable) () -> {}).get(10, TimeUnit.SECONDS);
             assertEquals(0L, f.db().queryLong(
                     "SELECT COUNT(*) FROM tv_actor_sessions WHERE actor_uuid=?", OWNER.toString()));
+        } finally {
+            close(f);
+        }
+    }
+
+    // ---------- B-234b-2 public history recording (section 2.7) ----------
+
+    private TvPluginConfig publicHistoryConfig(boolean enabled) {
+        return TvPluginConfig.builder().feature(TvPluginConfig.Feature.PUBLIC_HISTORY, enabled).build();
+    }
+
+    private void enablePublicHistory(Fixture f, boolean enabled) {
+        f.manager().setPublicHistory(new TvPublicHistoryStore(),
+                () -> publicHistoryConfig(enabled), () -> false);
+    }
+
+    private long historyCount(Fixture f) throws Exception {
+        return f.db().queryLong("SELECT COUNT(*) FROM tv_public_history");
+    }
+
+    private long historyRecordedAt(Fixture f, String normalizedId) throws Exception {
+        return f.db().queryLong(
+                "SELECT recorded_at_ms FROM tv_public_history WHERE normalized_id=?", normalizedId);
+    }
+
+    @Test
+    void publicHistoryRecordsOnPlayStartDedupsOnResumeAndIgnoresSeekRatePause() throws Exception {
+        var f = newFixture("hist-play-resume");
+        try {
+            insertTv(f, "tv-1", OWNER, TvStateAnchorFrame.PermissionMode.EVERYONE,
+                    TvStateAnchorFrame.PlayState.IDLE, null, 1, 0, 0);
+            insertQueueDirect(f, "tv-1", 1, knownView("fixture.b234a.sync-test-10s"), OWNER);
+            enablePublicHistory(f, true);
+
+            // A rejected operation records nothing.
+            var prev = await(f.manager().playbackCommand(lease(f, OWNER, "tv-1"), "tv-1", OWNER, false,
+                    TvPlaybackManager.Operation.PREVIOUS, 0L, 1.0d, 0L, 1_500L));
+            assertFalse(prev.committed());
+            assertEquals(0L, historyCount(f));
+
+            var play = await(f.manager().playbackCommand(lease(f, OWNER, "tv-1"), "tv-1", OWNER, false,
+                    TvPlaybackManager.Operation.PLAY_OR_RESUME, 0L, 1.0d, 0L, 2_000L));
+            assertTrue(play.committed(), play.toString());
+            assertEquals(1L, historyCount(f));
+            assertEquals(2_000L, historyRecordedAt(f, "fixture.b234a.sync-test-10s"));
+
+            var pause = await(f.manager().playbackCommand(lease(f, OWNER, "tv-1"), "tv-1", OWNER, false,
+                    TvPlaybackManager.Operation.PAUSE, 0L, 1.0d, 0L, 3_000L));
+            assertTrue(pause.committed(), pause.toString());
+            assertEquals(1L, historyCount(f));
+            assertEquals(2_000L, historyRecordedAt(f, "fixture.b234a.sync-test-10s"));
+
+            // Pause -> resume re-records the same media: still one row, fresher timestamp.
+            var resume = await(f.manager().playbackCommand(lease(f, OWNER, "tv-1"), "tv-1", OWNER, false,
+                    TvPlaybackManager.Operation.PLAY_OR_RESUME, 0L, 1.0d, 0L, 4_000L));
+            assertTrue(resume.committed(), resume.toString());
+            assertEquals(1L, historyCount(f));
+            assertEquals(4_000L, historyRecordedAt(f, "fixture.b234a.sync-test-10s"));
+
+            var seek = await(f.manager().playbackCommand(lease(f, OWNER, "tv-1"), "tv-1", OWNER, false,
+                    TvPlaybackManager.Operation.SEEK, 5_000L, 1.0d, 1L, 5_000L));
+            assertTrue(seek.committed(), seek.toString());
+            assertEquals(4_000L, historyRecordedAt(f, "fixture.b234a.sync-test-10s"));
+
+            var rate = await(f.manager().playbackCommand(lease(f, OWNER, "tv-1"), "tv-1", OWNER, false,
+                    TvPlaybackManager.Operation.SET_RATE, 0L, 1.5d, 1L, 5_100L));
+            assertTrue(rate.committed(), rate.toString());
+            assertEquals(1L, historyCount(f));
+            assertEquals(4_000L, historyRecordedAt(f, "fixture.b234a.sync-test-10s"));
+        } finally {
+            close(f);
+        }
+    }
+
+    @Test
+    void publicHistoryNotRecordedWhenUnwiredDisabledOrVerifyCompiled() throws Exception {
+        // Unwired (default): playback works, nothing recorded.
+        var f1 = newFixture("hist-unwired");
+        try {
+            insertTv(f1, "tv-1", OWNER, TvStateAnchorFrame.PermissionMode.EVERYONE,
+                    TvStateAnchorFrame.PlayState.IDLE, null, 1, 0, 0);
+            insertQueueDirect(f1, "tv-1", 1, knownView("fixture.b234a.sync-test-10s"), OWNER);
+            var play = await(f1.manager().playbackCommand(lease(f1, OWNER, "tv-1"), "tv-1", OWNER, false,
+                    TvPlaybackManager.Operation.PLAY_OR_RESUME, 0L, 1.0d, 0L, 2_000L));
+            assertTrue(play.committed(), play.toString());
+            assertEquals(0L, historyCount(f1));
+        } finally {
+            close(f1);
+        }
+
+        // Wired but PUBLIC_HISTORY effectively OFF (config false, and verify JAR).
+        for (boolean[] variant : new boolean[][]{{false, false}, {true, true}}) {
+            var f = newFixture("hist-off-" + variant[0] + "-" + variant[1]);
+            try {
+                insertTv(f, "tv-1", OWNER, TvStateAnchorFrame.PermissionMode.EVERYONE,
+                        TvStateAnchorFrame.PlayState.IDLE, null, 1, 0, 0);
+                insertQueueDirect(f, "tv-1", 1, knownView("fixture.b234a.sync-test-10s"), OWNER);
+                boolean enabled = variant[0];
+                boolean verify = variant[1];
+                f.manager().setPublicHistory(new TvPublicHistoryStore(),
+                        () -> publicHistoryConfig(enabled), () -> verify);
+                var play = await(f.manager().playbackCommand(lease(f, OWNER, "tv-1"), "tv-1", OWNER, false,
+                        TvPlaybackManager.Operation.PLAY_OR_RESUME, 0L, 1.0d, 0L, 2_000L));
+                assertTrue(play.committed(), play.toString());
+                assertEquals(0L, historyCount(f));
+            } finally {
+                close(f);
+            }
+        }
+    }
+
+    @Test
+    void publicHistorySkipsLiveAndUnverifiedMedia() throws Exception {
+        var f = newFixture("hist-ineligible");
+        try {
+            var live = new TvSharedMediaView("live-media", TvMediaReference.ServiceCandidate.DIRECT_MEDIA,
+                    "Live", 0L, "", TvMediaReference.AccessStatus.VERIFIED_PUBLIC,
+                    TvMediaReference.Seekability.NON_SEEKABLE_LIVE, true);
+            insertTv(f, "tv-1", OWNER, TvStateAnchorFrame.PermissionMode.EVERYONE,
+                    TvStateAnchorFrame.PlayState.IDLE, null, 1, 0, 0);
+            insertQueueDirect(f, "tv-1", 1, live, OWNER);
+            insertTv(f, "tv-2", OWNER, TvStateAnchorFrame.PermissionMode.EVERYONE,
+                    TvStateAnchorFrame.PlayState.IDLE, null, 1, 0, 0);
+            insertQueueDirect(f, "tv-2", 1, unknownView("dQw4w9WgXcQ"), OWNER);
+            enablePublicHistory(f, true);
+
+            var livePlay = await(f.manager().playbackCommand(lease(f, OWNER, "tv-1"), "tv-1", OWNER, false,
+                    TvPlaybackManager.Operation.PLAY_OR_RESUME, 0L, 1.0d, 0L, 2_000L));
+            assertTrue(livePlay.committed(), livePlay.toString());
+            var unverifiedPlay = await(f.manager().playbackCommand(lease(f, OWNER, "tv-2"), "tv-2", OWNER, false,
+                    TvPlaybackManager.Operation.PLAY_OR_RESUME, 0L, 1.0d, 0L, 2_100L));
+            assertTrue(unverifiedPlay.committed(), unverifiedPlay.toString());
+            assertEquals(0L, historyCount(f));
+        } finally {
+            close(f);
+        }
+    }
+
+    @Test
+    void publicHistoryRecordsOnNextAndAutoAdvanceMediaSwitch() throws Exception {
+        var f = newFixture("hist-switch");
+        try {
+            insertTv(f, "tv-1", OWNER, TvStateAnchorFrame.PermissionMode.EVERYONE,
+                    TvStateAnchorFrame.PlayState.IDLE, null, 1, 0, 0);
+            insertQueueDirect(f, "tv-1", 1, knownView("media-a"), OWNER);
+            insertQueueDirect(f, "tv-1", 2, knownView("media-b"), OWNER);
+            insertQueueDirect(f, "tv-1", 3, knownView("media-c"), OWNER);
+            enablePublicHistory(f, true);
+
+            var play = await(f.manager().playbackCommand(lease(f, OWNER, "tv-1"), "tv-1", OWNER, false,
+                    TvPlaybackManager.Operation.PLAY_OR_RESUME, 0L, 1.0d, 0L, 2_000L));
+            assertTrue(play.committed(), play.toString());
+            assertEquals(1L, historyCount(f));
+
+            var next = await(f.manager().playbackCommand(lease(f, OWNER, "tv-1"), "tv-1", OWNER, false,
+                    TvPlaybackManager.Operation.NEXT, 0L, 1.0d, 0L, 3_000L));
+            assertTrue(next.committed(), next.toString());
+            assertEquals(2L, historyCount(f));
+            assertEquals(3_000L, historyRecordedAt(f, "media-b"));
+
+            // media-b anchored at 3000 with 10s known duration: ended by 13_000.
+            var auto = await(f.manager().autoAdvance("tv-1", 13_500L));
+            assertTrue(auto.committed(), auto.toString());
+            assertEquals("media-c", f.manager().loadSnapshot("tv-1").orElseThrow().currentMedia().normalizedId());
+            assertEquals(3L, historyCount(f));
+            assertEquals(13_500L, historyRecordedAt(f, "media-c"));
+        } finally {
+            close(f);
+        }
+    }
+
+    @Test
+    void publicHistoryRecordFailureDoesNotFailPlayback() throws Exception {
+        var f = newFixture("hist-record-fail");
+        try {
+            insertTv(f, "tv-1", OWNER, TvStateAnchorFrame.PermissionMode.EVERYONE,
+                    TvStateAnchorFrame.PlayState.IDLE, null, 1, 0, 0);
+            insertQueueDirect(f, "tv-1", 1, knownView("fixture.b234a.sync-test-10s"), OWNER);
+            TvPublicHistoryStore failing = new TvPublicHistoryStore() {
+                @Override
+                public void record(TvDatabase db, TvSharedMediaView view, long nowMs, int maxEntries,
+                        int retentionDays) throws SQLException {
+                    throw new SQLException("history write boom");
+                }
+            };
+            var configRef = new AtomicReference<>(publicHistoryConfig(true));
+            f.manager().setPublicHistory(failing, configRef::get, () -> false);
+            var play = await(f.manager().playbackCommand(lease(f, OWNER, "tv-1"), "tv-1", OWNER, false,
+                    TvPlaybackManager.Operation.PLAY_OR_RESUME, 0L, 1.0d, 0L, 2_000L));
+            assertTrue(play.committed(), play.toString());
+            assertEquals(TvStateAnchorFrame.PlayState.PLAYING,
+                    f.manager().loadSnapshot("tv-1").orElseThrow().playState());
+            assertEquals(0L, historyCount(f));
+        } finally {
+            close(f);
+        }
+    }
+
+    @Test
+    void publicHistoryPlayPrunesByRetentionAndMaxEntriesFromConfig() throws Exception {
+        long base = 1_700_000_000_000L;
+        var f = newFixture("hist-prune");
+        try {
+            insertTv(f, "tv-1", OWNER, TvStateAnchorFrame.PermissionMode.EVERYONE,
+                    TvStateAnchorFrame.PlayState.IDLE, null, 1, 0, 0);
+            insertQueueDirect(f, "tv-1", 1, knownView("played-media"), OWNER);
+            var store = new TvPublicHistoryStore();
+            // 55 recent rows first (seeded above the default 50-entry cap).
+            for (int i = 0; i < 55; i++) {
+                store.record(f.db(), knownView("seed-" + i), base - 55_000L + i * 1_000L, 1_000, 30);
+            }
+            // One row older than the 30-day retention window, recorded last with
+            // wide limits so seeding does not prune it (or the recent rows) early:
+            // the playback-triggered record below must be what prunes it.
+            store.record(f.db(), knownView("old-media"), base - 31L * TvPublicHistoryStore.MILLIS_PER_DAY,
+                    1_000, 1_000);
+            assertEquals(56L, historyCount(f));
+            enablePublicHistory(f, true); // config defaults: max 50 entries, 30 days
+
+            var play = await(f.manager().playbackCommand(lease(f, OWNER, "tv-1"), "tv-1", OWNER, false,
+                    TvPlaybackManager.Operation.PLAY_OR_RESUME, 0L, 1.0d, 0L, base));
+            assertTrue(play.committed(), play.toString());
+            assertEquals(50L, historyCount(f));
+            assertEquals(base, historyRecordedAt(f, "played-media"));
+            assertEquals(0L, historyRecordedAt(f, "old-media"));
+            assertEquals(0L, historyRecordedAt(f, "seed-0"));
+            assertTrue(historyRecordedAt(f, "seed-54") > 0L);
         } finally {
             close(f);
         }
