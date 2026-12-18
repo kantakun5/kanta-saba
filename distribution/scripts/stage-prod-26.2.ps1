@@ -1287,7 +1287,7 @@ if ($SkipDiscord) {
     if ((Test-Path $GroupsSeed) -and -not (Test-Path $GroupsOut)) {
       New-Item -ItemType Directory -Force -Path $TabData | Out-Null
       Copy-Item $GroupsSeed $GroupsOut -Force
-      Write-Host "Seeded TAB groups.yml with %fugudiscord_presence%"
+      Write-Host "Seeded TAB groups.yml with B-215 seed (%fugutab_row_status% + name/class/jobs/coords)"
     }
   } else {
     throw "TAB not pinned — run distribution/scripts/pin-tab.ps1"

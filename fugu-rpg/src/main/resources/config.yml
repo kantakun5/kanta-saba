@@ -86,3 +86,18 @@ catch-up:
   # 追いつきが効いているあいだ、モブからのダメージを経験値補正の半分だけ減らす（最大 12.5%）。false でこの軽減だけ切る
   mob-damage-reduction: true
 
+# B-134 / B-215 RPG 分の TAB データ（Jobs代表 / 生涯XP / Minecraft AFK）。
+# 値の正本は Jobs / lifetime-xp.yml / tab-rpg.yml。ここは周期と閾値だけ。
+tab:
+  enabled: true
+  # Jobs の反射読み取りを main thread で行う周期。TAB の read では反射しない。
+  jobs-refresh-ticks: 20
+  # この秒数を超えたスナップショットは「未定」に落とす（古い職表示を出さない）。
+  jobs-stale-seconds: 5
+  # jobsr PAPI との件数照合。単位は秒。0/負/不正は 10 秒。不一致は「未定」で表示する。
+  jobs-papi-check-seconds: 10
+  # 無操作で AFK になる秒数（5分）。0 で判定だけ無効。
+  afk-seconds: 300
+  # これより短い移動は視線だけとみなす（AFKを解除しない）。
+  afk-move-blocks: 0.25
+

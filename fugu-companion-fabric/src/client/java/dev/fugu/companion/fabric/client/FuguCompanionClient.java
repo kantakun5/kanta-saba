@@ -62,6 +62,8 @@ import dev.fugu.companion.fabric.client.raid.FuguRaidScreen;
 import dev.fugu.companion.fabric.client.raid.RaidHudNetworking;
 import dev.fugu.companion.fabric.client.raid.RaidHudOverlay;
 import dev.fugu.companion.fabric.client.raid.RaidUiNetworking;
+import dev.fugu.companion.fabric.client.tab.TabNetworking;
+import dev.fugu.companion.fabric.client.tab.TabOverlayController;
 import dev.fugu.companion.client.media.ClipboardImageReader;
 import dev.fugu.companion.client.media.MediaGatewaySetting;
 import dev.fugu.companion.client.media.MediaGatewayState;
@@ -148,6 +150,8 @@ public final class FuguCompanionClient implements ClientModInitializer {
         HuntLobbyNetworking.register();
         RaidUiNetworking.register();
         WorkbenchNetworking.register();
+        TabNetworking.register();
+        TabOverlayController.register();
         MediaPreviewNetworking.register();
         MediaConfigNetworking.register();
         DiscordEmojiNetworking.register();
@@ -284,6 +288,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                     ChatEmojiRenderer.reset();
                                     HubClientMod.onDisconnect(client);
                                     JukeboxClientMod.onDisconnect(client);
+                                    TabOverlayController.onDisconnect();
                                 }));
         ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register(
                 (client, level) -> {
@@ -403,6 +408,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                     LifeClientState.get().tick();
                     CookingNetworking.tick();
                     JukeboxClientMod.onClientTick(client);
+                    TabOverlayController.tick(client);
                     while (uploadKey.consumeClick()) {
                         try {
                             ensureConfig(client);

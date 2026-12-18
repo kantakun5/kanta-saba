@@ -33,6 +33,7 @@ import dev.fugu.core.migration.MigrationRunner;
 import dev.fugu.core.operation.CoreOperationControlRegistry;
 import dev.fugu.core.operation.OperationAuthorizationCore;
 import dev.fugu.core.operation.OperationCoordinator;
+import dev.fugu.core.player.PlayerDirectoryCore;
 import dev.fugu.core.difficulty.ServerDayCore;
 import dev.fugu.core.reward.DailyChallengeCore;
 import dev.fugu.core.reward.LoginRewardClaimCore;
@@ -69,6 +70,7 @@ public final class FuguCore implements AutoCloseable {
     private final DailyChallengeCore dailyChallenge;
     private final ServerDayCore serverDay;
     private final TraderStateCore traderState;
+    private final PlayerDirectoryCore playerDirectory;
     private final ControlPlaneService controlPlaneView;
     private volatile ClaimProofJournalReader claimProofJournalReader;
 
@@ -109,6 +111,7 @@ public final class FuguCore implements AutoCloseable {
         this.dailyChallenge = new DailyChallengeCore(engine);
         this.serverDay = new ServerDayCore(engine);
         this.traderState = new TraderStateCore(engine, this.controlRegistry);
+        this.playerDirectory = new PlayerDirectoryCore(engine);
         this.currencyCore.ensureFixtureCurrencyAndAccounts();
         this.priceOracleCore.ensureSeedCatalog();
         this.itemHoldingsCore.warmTrackedIds();
@@ -320,6 +323,11 @@ public final class FuguCore implements AutoCloseable {
 
     public TraderStateCore traderState() {
         return traderState;
+    }
+
+    /** Core-owned offline index (V16). Login/quit writers live in the Paper runtime. */
+    public PlayerDirectoryCore playerDirectory() {
+        return playerDirectory;
     }
 
     @Override

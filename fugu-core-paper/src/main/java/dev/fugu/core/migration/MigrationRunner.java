@@ -14,10 +14,12 @@ import java.util.List;
 import java.util.Set;
 
 public final class MigrationRunner {
-    /** Highest schema version this JAR knows; a newer DB (e.g. V15 DB opened by an old V14 JAR) is rejected. */
-    public static final int MAX_SCHEMA_VERSION = 15;
+    /** Highest schema version this JAR knows; a newer DB (e.g. V16 DB opened by an old V15 JAR) is rejected. */
+    public static final int MAX_SCHEMA_VERSION = 16;
 
     public static final String V15_DESCRIPTION = "V15__b238_claim_intent_and_npc_encounter";
+
+    public static final String V16_DESCRIPTION = "V16__player_directory";
 
     private static final List<Migration> MIGRATIONS =
             List.of(
@@ -38,7 +40,8 @@ public final class MigrationRunner {
                             14,
                             "V14__trader_unlock_and_stock",
                             "/db/migration/V14__trader_unlock_and_stock.sql"),
-                    new Migration(15, V15_DESCRIPTION, "/db/migration/V15__b238_claim_intent_and_npc_encounter.sql"));
+                    new Migration(15, V15_DESCRIPTION, "/db/migration/V15__b238_claim_intent_and_npc_encounter.sql"),
+                    new Migration(16, V16_DESCRIPTION, "/db/migration/V16__player_directory.sql"));
 
     private MigrationRunner() {}
 
@@ -47,9 +50,11 @@ public final class MigrationRunner {
      * {@code BEGIN IMMEDIATE} transaction ({@code FuguCore} via {@code SingleWriterSqliteEngine}), so
      * the V15 DDL (three tables) and its {@code schema_history} row commit atomically — a partial
      * application rolls back whole and is never treated as success. A DB whose schema version is
-     * newer than this JAR understands (e.g. a V15 DB opened by an old V14 JAR) is structurally
+     * newer than this JAR understands (e.g. a V16 DB opened by an old V15 JAR) is structurally
      * rejected before anything is applied, and a V15 history row that does not exactly match the
      * expected description, or a DB missing any of the three V15 tables/columns, fails closed.
+     * The same fail-closed rules apply to V16 ({@code player_directory} table/columns/index and its
+     * exact history description) without weakening any V15 check.
      */
     public static void migrate(Connection connection) {
         try {
@@ -69,6 +74,7 @@ public final class MigrationRunner {
                 throw new IllegalStateException("unknown schema version: " + current);
             }
             verifyV15Structure(connection);
+            verifyV16Structure(connection);
         } catch (SQLException | IOException ex) {
             throw new IllegalStateException("migration failed", ex);
         }
@@ -150,8 +156,96 @@ public final class MigrationRunner {
                 List.of("op_id", "entry_index", "entry_fingerprint_sha256", "recorded_at_utc"));
     }
 
+    /**
+     * V16 must be fully present: history (16, exact description) plus table, columns, the
+     * {@code player_uuid} primary key, and the {@code idx_player_directory_name} index targeting
+     * {@code name_lower}.
+     */
+    private static void verifyV16Structure(Connection connection) throws SQLException {
+        int current = currentVersion(connection);
+        if (current < 16) {
+            return;
+        }
+        try (PreparedStatement ps =
+                connection.prepareStatement("SELECT description FROM schema_history WHERE version = 16")) {
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next() || !V16_DESCRIPTION.equals(rs.getString(1))) {
+                    throw new IllegalStateException("schema history mismatch for version 16");
+                }
+            }
+        }
+        requireTableColumns(
+                connection,
+                "player_directory",
+                List.of(
+                        "player_uuid", "current_name", "name_lower", "first_seen_utc", "last_seen_utc",
+                        "updated_utc"),
+                "V16");
+        requireV16PlayerDirectoryPrimaryKey(connection);
+        requireV16PlayerDirectoryNameIndex(connection);
+    }
+
+    /** The V16 table must be keyed by {@code player_uuid} alone (its PRIMARY KEY). */
+    private static void requireV16PlayerDirectoryPrimaryKey(Connection connection) throws SQLException {
+        List<String> pkColumns = new java.util.ArrayList<>();
+        try (Statement st = connection.createStatement();
+                ResultSet rs = st.executeQuery("PRAGMA table_info(player_directory)")) {
+            while (rs.next()) {
+                if (rs.getInt("pk") > 0) {
+                    pkColumns.add(rs.getString("name"));
+                }
+            }
+        }
+        if (!pkColumns.equals(List.of("player_uuid"))) {
+            throw new IllegalStateException(
+                    "V16 player_directory primary key mismatch: expected [player_uuid] but found "
+                            + pkColumns
+                            + " (partial migration?)");
+        }
+    }
+
+    /**
+     * {@code idx_player_directory_name} must exist on {@code player_directory} and target exactly
+     * the {@code name_lower} column. Existence alone is not enough: an index of the same name over
+     * the wrong column would silently break prefix search ordering guarantees.
+     */
+    private static void requireV16PlayerDirectoryNameIndex(Connection connection) throws SQLException {
+        boolean present = false;
+        try (Statement st = connection.createStatement();
+                ResultSet rs = st.executeQuery("PRAGMA index_list(player_directory)")) {
+            while (rs.next()) {
+                if ("idx_player_directory_name".equals(rs.getString("name"))) {
+                    present = true;
+                    break;
+                }
+            }
+        }
+        if (!present) {
+            throw new IllegalStateException(
+                    "V16 index idx_player_directory_name missing (partial migration?)");
+        }
+        List<String> indexColumns = new java.util.ArrayList<>();
+        try (Statement st = connection.createStatement();
+                ResultSet rs = st.executeQuery("PRAGMA index_info(idx_player_directory_name)")) {
+            while (rs.next()) {
+                indexColumns.add(rs.getString("name"));
+            }
+        }
+        if (!indexColumns.equals(List.of("name_lower"))) {
+            throw new IllegalStateException(
+                    "V16 index idx_player_directory_name does not target player_directory.name_lower: columns="
+                            + indexColumns
+                            + " (partial migration?)");
+        }
+    }
+
     private static void requireTableColumns(Connection connection, String table, List<String> required)
             throws SQLException {
+        requireTableColumns(connection, table, required, "V15");
+    }
+
+    private static void requireTableColumns(
+            Connection connection, String table, List<String> required, String label) throws SQLException {
         java.util.Set<String> present = new java.util.LinkedHashSet<>();
         try (Statement st = connection.createStatement();
                 ResultSet rs = st.executeQuery("PRAGMA table_info(" + table + ")")) {
@@ -161,7 +255,7 @@ public final class MigrationRunner {
         }
         if (!present.containsAll(required)) {
             throw new IllegalStateException(
-                    "V15 table " + table + " missing or incomplete (partial migration?): present=" + present);
+                    label + " table " + table + " missing or incomplete (partial migration?): present=" + present);
         }
     }
 
