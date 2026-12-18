@@ -1894,14 +1894,28 @@ try {
   }
 
   Write-Host "ARENA prep via RCON"
-  $prepCmds = @(
-    "forceload add 9990 9990 10010 10010",
-    "fill 9990 149 9990 10010 149 10010 minecraft:stone",
-    "fill 9990 150 9990 10010 155 10010 minecraft:air",
-    "kill @e[tag=fugu_combat_training_dummy]",
-    "time set noon",
-    "weather clear"
-  )
+  $prepCmds = if ($Scenario -eq "b245c-life-ui") {
+    # B-245c supplement: the 10000 arena sits inside an existing huge building in the
+    # slot-1 synced world, so walls fill the FLV1/HUD evidence shots. Use a clean high
+    # arena centred at 50000.5,150,50000.5 (stone floor y=149, air y=150..158) here only.
+    @(
+      "forceload add 49985 49985 50015 50015",
+      "fill 49985 149 49985 50015 149 50015 minecraft:stone",
+      "fill 49985 150 49985 50015 158 50015 minecraft:air",
+      "kill @e[tag=fugu_combat_training_dummy]",
+      "time set noon",
+      "weather clear"
+    )
+  } else {
+    @(
+      "forceload add 9990 9990 10010 10010",
+      "fill 9990 149 9990 10010 149 10010 minecraft:stone",
+      "fill 9990 150 9990 10010 155 10010 minecraft:air",
+      "kill @e[tag=fugu_combat_training_dummy]",
+      "time set noon",
+      "weather clear"
+    )
+  }
   # B-238 -NoAutoOp: skip bot OP grants entirely; every prep/cleanup action stays on RCON.
   if (-not $NoAutoOp) {
     $prepCmds = @("op $BotUser") + $prepCmds
@@ -1951,6 +1965,28 @@ try {
     if (-not (Test-Path -LiteralPath $hostReadyFlag)) {
       throw "Timed out waiting for peer client fugubot2 ($PeerBotScenario) host-ready.flag"
     }
+    if ($Scenario -eq "b245c-life-ui") {
+      # B-245c peer (fugubot2) resumes at its old saved high position and can fall to
+      # death (DeathScreen) within ~4s of writing host-ready.flag, before the main
+      # client's BotPrepared prep runs. Make the peer safe via RCON immediately after
+      # it is ready and before starting the main client; best-effort only (non-fatal).
+      $peerPrepCmds = @(
+        "gamemode survival fugubot2",
+        "effect clear fugubot2",
+        "effect give fugubot2 resistance 600 4 true",
+        "effect give fugubot2 regeneration 600 2 true",
+        "tp fugubot2 50000.5 150 50000.5 0 0",
+        "execute at fugubot2 run kill @e[type=!player,distance=..30]"
+      )
+      foreach ($cmd in $peerPrepCmds) {
+        try {
+          $resp = Invoke-FuguRcon -HostName "127.0.0.1" -Port $script:RconPort -Password $script:RconPassword -Command $cmd
+          Write-Host "RCON $cmd => $resp"
+        } catch {
+          Write-Host "WARN peer prep: $($_.Exception.Message)"
+        }
+      }
+    }
     $clientArgFile = New-ClientBotArgFile -Spec $launchSpec -ArgFilePath (Join-Path $script:EvidenceDir "clientbot-client.argfile") -BotScenario $Scenario -BotOutDir $script:EvidenceDir -BotHost "127.0.0.1" -BotPort $script:ServerPort -BotUserName $BotUser
     Write-Host "START client java.exe @argfile scenario=$Scenario bot=$BotUser"
     $script:ClientProc = Start-Process -FilePath $JavaExe -ArgumentList @("""@$clientArgFile""") -WorkingDirectory $BotRunDir -RedirectStandardOutput $clientOut -RedirectStandardError $clientErr -PassThru -WindowStyle Hidden
@@ -1990,6 +2026,9 @@ try {
         if ($cleanList -match ("(?:^|[\s,:])" + [regex]::Escape($BotUser) + "(?:$|[\s,])")) {
           $script:BotJoinedAt = (Get-Date).ToUniversalTime().ToString("o")
           Write-Host "BOT joined: $BotUser -> preparing survival kit and position"
+          # B-245c supplement: b245c-life-ui shoots in the clean 50000 arena (see ARENA prep
+          # above); every other scenario keeps the existing 10000 arena teleport.
+          $joinTpCmd = if ($Scenario -eq "b245c-life-ui") { "tp $BotUser 50000.5 150 50000.5 0 0" } else { "tp $BotUser 10000.5 150 10000.5 0 0" }
           $joinCmds = if ($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu" -or $Scenario -eq "jukebox-hud-customizer" -or $Scenario -eq "jukebox-sub-import" -or $Scenario -eq "jukebox-discover") {
             @(
               "gamemode survival $BotUser",
@@ -1997,7 +2036,7 @@ try {
               "effect clear $BotUser",
               "effect give $BotUser resistance 600 4 true",
               "effect give $BotUser regeneration 600 2 true",
-              "tp $BotUser 10000.5 150 10000.5 0 0"
+              $joinTpCmd
             )
           } else {
             @(
@@ -2007,7 +2046,7 @@ try {
               "effect give $BotUser resistance 600 4 true",
               "effect give $BotUser regeneration 600 2 true",
               "item replace entity $BotUser hotbar.0 with minecraft:diamond_sword",
-              "tp $BotUser 10000.5 150 10000.5 0 0",
+              $joinTpCmd,
               "execute at $BotUser run kill @e[type=!player,distance=..30]"
             )
           }
