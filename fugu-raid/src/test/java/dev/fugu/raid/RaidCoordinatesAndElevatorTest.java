@@ -84,17 +84,70 @@ final class RaidCoordinatesAndElevatorTest {
         assertEquals(549, RaidCoordinates.detectorX(2, 1, 25, SEP));
         assertEquals(318, RaidCoordinates.detectorX(new RaidCell(1, 2, 3), 25, SEP));
         assertEquals(87, RaidCoordinates.detectorZ(new RaidCell(1, 2, 3), 25));
-        assertEquals(65.0, RaidCoordinates.playerFeetY(63), 1e-9);
-        assertEquals(65.0, RaidCoordinates.feetYFromDetectorY(64), 1e-9);
-        assertEquals(1.0, RaidCoordinates.feetYFromDetectorY(0), 1e-9);
-        // Detector sits one block above the floor; the feet conversion must match playerFeetY.
+        // B-230 floor contract: floor block at floorY (63), chest/detector blocks at
+        // floorY+1 (64). Standing on the floor surface therefore means feet at floorY+1=64,
+        // the same Y as planned mob spawns (RaidRoomTemplate emits floorY+1) and one block
+        // below the top of the detector block.
+        assertEquals(64.0, RaidCoordinates.playerFeetY(63), 1e-9);
         assertEquals(
                 RaidCoordinates.playerFeetY(63),
+                RaidCoordinates.detectorY(63),
+                1e-9,
+                "feet on the floor surface share the Y row above the floor block");
+        assertEquals(65.0, RaidCoordinates.feetYFromDetectorY(64), 1e-9);
+        assertEquals(1.0, RaidCoordinates.feetYFromDetectorY(0), 1e-9);
+        // Standing ON TOP of the detector block is one block above standing on the floor;
+        // extraction/elevator destinations use that conversion, ordinary floor spawns do not.
+        assertEquals(
+                RaidCoordinates.playerFeetY(63) + 1.0,
                 RaidCoordinates.feetYFromDetectorY(RaidCoordinates.detectorY(63)),
                 1e-9);
         assertThrows(
                 NullPointerException.class, () -> RaidCoordinates.detectorX(null, 25, SEP));
         assertThrows(NullPointerException.class, () -> RaidCoordinates.detectorZ(null, 25));
+    }
+
+    @Test
+    void floorSpawnsSharePlayerFeetYAndChestDetectorContract() {
+        // B-230: planned mobs spawn at feet level on the floor surface (floorY+1), chests and
+        // extract detector blocks sit on the floor at floorY+1, and entrance/center spawns
+        // derived from playerFeetY therefore land on the walking surface without falling.
+        RaidBuildPlan plan =
+                RaidModuleSynthesizer.synthesize(
+                        3, 4, 2, 8, 25, 256, 63, 4, 4242L, null, 12, 1);
+        double feetY = RaidCoordinates.playerFeetY(63);
+        assertEquals(64.0, feetY, 1e-9);
+        assertFalse(plan.mobSpawns().isEmpty(), "fixture must contain planned mobs");
+        for (RaidMobSpec mob : plan.mobSpawns()) {
+            assertEquals(feetY, mob.y(), 1e-9, "planned mob must spawn at floor feet Y: " + mob);
+        }
+        assertFalse(plan.chests().isEmpty(), "fixture must contain chests");
+        for (RaidChestSpec chest : plan.chests()) {
+            assertEquals(
+                    RaidCoordinates.detectorY(63),
+                    chest.y(),
+                    "chest block sits on the floor at floorY+1: " + chest);
+        }
+        assertFalse(plan.extractPoints().isEmpty(), "fixture must contain extract points");
+        for (RaidExtractPoint point : plan.extractPoints()) {
+            assertEquals(RaidCoordinates.detectorY(63), point.detectorY());
+            assertEquals(
+                    RaidCoordinates.feetYFromDetectorY(point.detectorY()),
+                    point.centerY(),
+                    1e-9,
+                    "standing on the lodestone detector is one block above the floor");
+        }
+    }
+
+    @Test
+    void testBuildTierDefaultsToTier1Equivalent() {
+        // B-230: /raid test with no tier is T1-equivalent (2F / 900s), explicit tiers unchanged.
+        assertEquals(RaidTier.TIER_1, RaidWorldService.effectiveTierForBuild(null));
+        assertEquals(2, RaidWorldService.floorCountForBuild(null));
+        assertEquals(900, RaidWorldService.effectiveTierForBuild(null).durationSeconds());
+        assertEquals(RaidTier.TIER_3, RaidWorldService.effectiveTierForBuild(RaidTier.TIER_3));
+        assertEquals(3, RaidWorldService.floorCountForBuild(RaidTier.TIER_3));
+        assertEquals(4, RaidWorldService.floorCountForBuild(RaidTier.TIER_4));
     }
 
     // ------------------------------------------------------------ effective separation (P1-03)

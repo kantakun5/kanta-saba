@@ -192,7 +192,7 @@ public final class RaidLobbyGui {
                 party == null
                         ? "編成: ソロ（最大4人パーティ対応）"
                         : "編成: パーティ (" + party.memberCount() + "/" + RaidParty.MAX_MEMBERS + "人)");
-        lore.add(runBusy ? "状態: レイド稼働中（/raid join で途中参加可）" : "状態: 待機中（出撃可能）");
+        lore.add(runBusy ? "状態: レイド稼働中（同一パーティのみ /raid join で途中参加可／ソロ開始ランは不可）" : "状態: 待機中（出撃可能）");
         lore.add("自前装備は100%保護 / 死亡時は戦利品全ロスト");
         return button(
                 Material.COMPASS,

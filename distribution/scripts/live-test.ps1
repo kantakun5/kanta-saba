@@ -782,7 +782,10 @@ function Get-ScenarioConfigSwaps {
   if ($LASTEXITCODE -ne 0) { throw "config swap read failed exit=$LASTEXITCODE" }
   $text = (@($raw) -join "`n").Trim()
   if (-not $text -or $text -eq "[]") { return @() }
-  return @($text | ConvertFrom-Json)
+  $parsed = $text | ConvertFrom-Json
+  if ($null -eq $parsed) { return @() }
+  if ($parsed -is [System.Array]) { return $parsed }
+  return @($parsed)
 }
 
 function Get-B239OfflineUuid([string]$Name) {

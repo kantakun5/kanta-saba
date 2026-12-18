@@ -1,5 +1,8 @@
 package dev.fugu.auction;
 
+import io.papermc.paper.datacomponent.DataComponentTypes;
+import io.papermc.paper.datacomponent.item.BundleContents;
+import io.papermc.paper.datacomponent.item.ItemContainerContents;
 import io.papermc.paper.persistence.PersistentDataContainerView;
 import org.bukkit.Bukkit;
 import org.bukkit.NamespacedKey;
@@ -53,27 +56,59 @@ final class BagSoftDep {
     }
 
     static boolean containerHasContents(ItemStack stack) {
-        if (stack == null || AuctionTexts.isAir(stack.getType()) || !stack.hasItemMeta()) {
+        if (stack == null || AuctionTexts.isAir(stack.getType())) {
             return false;
         }
-        ItemMeta meta = stack.getItemMeta();
-        if (meta instanceof BundleMeta bundle) {
-            return bundle.hasItems();
-        }
-        if (meta instanceof BlockStateMeta blockMeta && blockMeta.hasBlockState()) {
-            if (blockMeta.getBlockState() instanceof org.bukkit.block.Container container) {
-                for (ItemStack inner : container.getInventory().getContents()) {
-                    if (inner != null && !AuctionTexts.isAir(inner.getType()) && inner.getAmount() > 0) {
-                        return true;
+        if (stack.hasItemMeta()) {
+            ItemMeta meta = stack.getItemMeta();
+            if (meta instanceof BundleMeta bundle && bundle.hasItems()) {
+                return true;
+            }
+            if (meta instanceof BlockStateMeta blockMeta && blockMeta.hasBlockState()) {
+                if (blockMeta.getBlockState() instanceof org.bukkit.block.Container container) {
+                    for (ItemStack inner : container.getInventory().getContents()) {
+                        if (inner != null && !AuctionTexts.isAir(inner.getType()) && inner.getAmount() > 0) {
+                            return true;
+                        }
                     }
-                }
-            } else if (blockMeta.getBlockState() instanceof InventoryHolder holder) {
-                for (ItemStack inner : holder.getInventory().getContents()) {
-                    if (inner != null && !AuctionTexts.isAir(inner.getType()) && inner.getAmount() > 0) {
-                        return true;
+                } else if (blockMeta.getBlockState() instanceof InventoryHolder holder) {
+                    for (ItemStack inner : holder.getInventory().getContents()) {
+                        if (inner != null && !AuctionTexts.isAir(inner.getType()) && inner.getAmount() > 0) {
+                            return true;
+                        }
                     }
                 }
             }
+        }
+        try {
+            if (stack.hasData(DataComponentTypes.CONTAINER)) {
+                ItemContainerContents contents = stack.getData(DataComponentTypes.CONTAINER);
+                if (contents != null) {
+                    for (ItemStack inner : contents.contents()) {
+                        if (inner != null && !AuctionTexts.isAir(inner.getType()) && inner.getAmount() > 0) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            // Ignore stacks or test doubles without Paper data components
+            // (DataComponentTypes also fails to initialise without a server registry).
+        }
+        try {
+            if (stack.hasData(DataComponentTypes.BUNDLE_CONTENTS)) {
+                BundleContents bundle = stack.getData(DataComponentTypes.BUNDLE_CONTENTS);
+                if (bundle != null) {
+                    for (ItemStack inner : bundle.contents()) {
+                        if (inner != null && !AuctionTexts.isAir(inner.getType()) && inner.getAmount() > 0) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            // Ignore stacks or test doubles without Paper data components
+            // (DataComponentTypes also fails to initialise without a server registry).
         }
         return false;
     }

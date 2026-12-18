@@ -13,8 +13,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import dev.fugu.contracts.error.FuguErrorCode;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * R3-P0-01/R3-P0-02 mailbox contract: exact idempotency-key format, all four
@@ -141,8 +144,14 @@ final class RaidMailboxFallbackTest {
         assertEquals(
                 RaidMailboxFallback.DeliveryOutcome.OUTCOME_UNKNOWN,
                 RaidMailboxFallback.mapErrorCode(null));
+        // B-230 §3.3: INTERNAL is OUTCOME_UNKNOWN, matching EntryBilling/ArtifactExchange.
+        assertEquals(
+                RaidMailboxFallback.DeliveryOutcome.OUTCOME_UNKNOWN,
+                RaidMailboxFallback.mapErrorCode(FuguErrorCode.INTERNAL));
         for (FuguErrorCode code : FuguErrorCode.values()) {
-            if (code == FuguErrorCode.OK || code == FuguErrorCode.COMMIT_UNKNOWN) {
+            if (code == FuguErrorCode.OK
+                    || code == FuguErrorCode.COMMIT_UNKNOWN
+                    || code == FuguErrorCode.INTERNAL) {
                 continue;
             }
             assertEquals(
@@ -203,5 +212,195 @@ final class RaidMailboxFallbackTest {
     void blankRunIdAndSettlementTypeStillFailClosedOnInvalidInput() {
         assertFalse(fallback().deliverToMailbox(null, "", "", 41, null));
         assertTrue(RaidMailboxFallback.buildIdempotencyKey("", null, "", "").contains(":unknown:"));
+    }
+
+    /** Minimal in-memory {@link RaidMailboxFallback.MailWal} stub with scriptable failures. */
+    private static final class StubWal implements RaidMailboxFallback.MailWal {
+        final Map<String, RaidMailboxFallback.RecordedDelivery> records = new HashMap<>();
+        RaidMailboxFallback.IntentResult intentResult = RaidMailboxFallback.IntentResult.RECORDED;
+        boolean resultRecordable = true;
+
+        @Override
+        public RaidMailboxFallback.IntentResult recordIntent(
+                UUID playerId, String key, String itemB64, int count) {
+            if (intentResult == RaidMailboxFallback.IntentResult.RECORDED
+                    || intentResult == RaidMailboxFallback.IntentResult.ALREADY_RECORDED) {
+                records.putIfAbsent(
+                        key, new RaidMailboxFallback.RecordedDelivery(playerId, key, itemB64, count, null));
+            }
+            return intentResult;
+        }
+
+        @Override
+        public boolean recordResult(String key, RaidMailboxFallback.DeliveryOutcome outcome) {
+            if (!resultRecordable) {
+                return false;
+            }
+            RaidMailboxFallback.RecordedDelivery prior = records.get(key);
+            if (prior == null) {
+                return false;
+            }
+            records.put(key, prior.withOutcome(outcome));
+            return true;
+        }
+
+        @Override
+        public java.util.Optional<RaidMailboxFallback.RecordedDelivery> lookup(String key) {
+            return java.util.Optional.ofNullable(records.get(key));
+        }
+    }
+
+    @Test
+    void walIntentIsPersistedBeforeSendAndResultAfter() {
+        StubWal wal = new StubWal();
+        AtomicInteger intentVisibleAtSend = new AtomicInteger();
+        RaidMailboxFallback fallback =
+                new RaidMailboxFallback(
+                        LOGGER,
+                        (player, key, itemB64, count) -> {
+                            if (wal.lookup(key).map(RaidMailboxFallback.RecordedDelivery::intentOnly)
+                                    .orElse(false)) {
+                                intentVisibleAtSend.incrementAndGet();
+                            }
+                            return RaidMailboxFallback.DeliveryOutcome.DELIVERED;
+                        },
+                        wal);
+
+        assertEquals(
+                RaidMailboxFallback.DeliveryOutcome.DELIVERED,
+                fallback.deliverByKey(PLAYER, KEY, B64, 3));
+        assertEquals(1, intentVisibleAtSend.get(), "WAL intent must exist before the gateway call");
+        assertTrue(wal.lookup(KEY).orElseThrow().mailConfirmed());
+    }
+
+    @Test
+    void walUnavailableOrConflictNeverSends() {
+        AtomicInteger calls = new AtomicInteger();
+        RaidMailboxFallback.MailGateway gateway =
+                (player, key, itemB64, count) -> {
+                    calls.incrementAndGet();
+                    return RaidMailboxFallback.DeliveryOutcome.DELIVERED;
+                };
+
+        StubWal unavailable = new StubWal();
+        unavailable.intentResult = RaidMailboxFallback.IntentResult.UNAVAILABLE;
+        assertEquals(
+                RaidMailboxFallback.DeliveryOutcome.CORE_UNAVAILABLE,
+                new RaidMailboxFallback(LOGGER, gateway, unavailable)
+                        .deliverByKey(PLAYER, KEY, B64, 3));
+
+        StubWal conflict = new StubWal();
+        conflict.intentResult = RaidMailboxFallback.IntentResult.CONFLICT;
+        assertEquals(
+                RaidMailboxFallback.DeliveryOutcome.OUTCOME_UNKNOWN,
+                new RaidMailboxFallback(LOGGER, gateway, conflict)
+                        .deliverByKey(PLAYER, KEY, B64, 3));
+        assertEquals(0, calls.get(), "nothing may be sent without a durable, clean intent");
+    }
+
+    @Test
+    void deliveredButOwnResultNotRecordedIsReportedUnknown() {
+        StubWal wal = new StubWal();
+        wal.resultRecordable = false;
+        RaidMailboxFallback fallback =
+                new RaidMailboxFallback(
+                        LOGGER,
+                        (player, key, itemB64, count) -> RaidMailboxFallback.DeliveryOutcome.DELIVERED,
+                        wal);
+        assertEquals(
+                RaidMailboxFallback.DeliveryOutcome.OUTCOME_UNKNOWN,
+                fallback.deliverByKey(PLAYER, KEY, B64, 3),
+                "mail receipt without own record must stay unknown for same-key reconciliation");
+        assertTrue(wal.lookup(KEY).orElseThrow().intentOnly());
+    }
+
+    @Test
+    void ownConfirmedDeliveryIsNeverResent() {
+        StubWal wal = new StubWal();
+        wal.records.put(
+                KEY,
+                new RaidMailboxFallback.RecordedDelivery(
+                        PLAYER, KEY, B64, 3, RaidMailboxFallback.DeliveryOutcome.DELIVERED));
+        AtomicInteger calls = new AtomicInteger();
+        RaidMailboxFallback fallback =
+                new RaidMailboxFallback(
+                        LOGGER,
+                        (player, key, itemB64, count) -> {
+                            calls.incrementAndGet();
+                            return RaidMailboxFallback.DeliveryOutcome.DELIVERED;
+                        },
+                        wal);
+        assertEquals(
+                RaidMailboxFallback.DeliveryOutcome.DELIVERED,
+                fallback.deliverByKey(PLAYER, KEY, B64, 3));
+        assertEquals(0, calls.get());
+    }
+
+    @Test
+    void lostResponseReplaysSameKeyAndCommitsOnce(@TempDir Path tempDir) {
+        Path walFile = tempDir.resolve("raid-mail-wal.yml");
+        Map<String, Integer> committedByKey = new HashMap<>();
+        AtomicInteger attempts = new AtomicInteger();
+        RaidMailboxFallback.MailGateway flakyGateway =
+                (player, key, itemB64, count) -> {
+                    committedByKey.putIfAbsent(key, count);
+                    if (attempts.incrementAndGet() == 1) {
+                        throw new IllegalStateException("response lost after commit");
+                    }
+                    return RaidMailboxFallback.DeliveryOutcome.DELIVERED;
+                };
+
+        RaidMailboxFallback first =
+                new RaidMailboxFallback(
+                        LOGGER, flakyGateway, new RaidMailboxFallback.FileMailWal(walFile, LOGGER));
+        assertEquals(
+                RaidMailboxFallback.DeliveryOutcome.OUTCOME_UNKNOWN,
+                first.deliverByKey(PLAYER, KEY, B64, 3));
+
+        // Restart: a fresh WAL instance over the same file must see the recorded unknown outcome
+        // (attempted, response lost - not delivered, not intent-only) and reconcile by replaying
+        // the SAME key (gateway commit stays exactly once).
+        RaidMailboxFallback restarted =
+                new RaidMailboxFallback(
+                        LOGGER, flakyGateway, new RaidMailboxFallback.FileMailWal(walFile, LOGGER));
+        assertEquals(
+                RaidMailboxFallback.DeliveryOutcome.OUTCOME_UNKNOWN,
+                restarted.lookupRecordedDelivery(KEY).orElseThrow().outcomeOrNull(),
+                "unknown outcome must survive restart");
+        assertFalse(restarted.lookupRecordedDelivery(KEY).orElseThrow().mailConfirmed());
+        assertEquals(
+                RaidMailboxFallback.DeliveryOutcome.DELIVERED,
+                restarted.deliverByKey(PLAYER, KEY, B64, 3));
+        assertEquals(2, attempts.get());
+        assertEquals(1, committedByKey.size());
+        assertEquals(3, committedByKey.get(KEY));
+        assertTrue(restarted.lookupRecordedDelivery(KEY).orElseThrow().mailConfirmed());
+        assertTrue(Files.exists(walFile));
+    }
+
+    @Test
+    void fileWalRestartAfterConfirmedDeliveryDoesNotResend(@TempDir Path tempDir) {
+        Path walFile = tempDir.resolve("raid-mail-wal.yml");
+        AtomicInteger calls = new AtomicInteger();
+        RaidMailboxFallback.MailGateway gateway =
+                (player, key, itemB64, count) -> {
+                    calls.incrementAndGet();
+                    return RaidMailboxFallback.DeliveryOutcome.DELIVERED;
+                };
+        RaidMailboxFallback first =
+                new RaidMailboxFallback(
+                        LOGGER, gateway, new RaidMailboxFallback.FileMailWal(walFile, LOGGER));
+        assertEquals(
+                RaidMailboxFallback.DeliveryOutcome.DELIVERED,
+                first.deliverByKey(PLAYER, KEY, B64, 3));
+        assertEquals(1, calls.get());
+
+        RaidMailboxFallback restarted =
+                new RaidMailboxFallback(
+                        LOGGER, gateway, new RaidMailboxFallback.FileMailWal(walFile, LOGGER));
+        assertEquals(
+                RaidMailboxFallback.DeliveryOutcome.DELIVERED,
+                restarted.deliverByKey(PLAYER, KEY, B64, 3));
+        assertEquals(1, calls.get(), "confirmed delivery must not be resent after restart");
     }
 }

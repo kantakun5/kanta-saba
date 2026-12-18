@@ -154,6 +154,11 @@ public final class RaidRunSession {
         return uuid != null && pendingStarters.remove(uuid);
     }
 
+    /** Snapshot of pending starters without draining (B-230 L6 STARTING-leave checks). */
+    public synchronized List<UUID> pendingStartersSnapshot() {
+        return List.copyOf(pendingStarters);
+    }
+
     public synchronized List<UUID> drainPendingStarters() {
         if (pendingStarters.isEmpty()) {
             return List.of();
@@ -237,6 +242,23 @@ public final class RaidRunSession {
         List<UUID> out = new ArrayList<>();
         for (Map.Entry<UUID, RaidParticipantState> entry : participantStates.entrySet()) {
             if (entry.getValue() == RaidParticipantState.ACTIVE) {
+                out.add(entry.getKey());
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    /**
+     * Participants currently in SETTLING (B-230 patrol R2: timeout/shutdown retries re-drive
+     * exactly these instead of treating them as already settled).
+     */
+    public synchronized List<UUID> settlingParticipants() {
+        if (state != RaidRunState.ACTIVE && state != RaidRunState.FINISHING) {
+            return List.of();
+        }
+        List<UUID> out = new ArrayList<>();
+        for (Map.Entry<UUID, RaidParticipantState> entry : participantStates.entrySet()) {
+            if (entry.getValue() == RaidParticipantState.SETTLING) {
                 out.add(entry.getKey());
             }
         }

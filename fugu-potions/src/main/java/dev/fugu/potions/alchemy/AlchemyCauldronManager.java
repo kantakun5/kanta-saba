@@ -1,5 +1,6 @@
 package dev.fugu.potions.alchemy;
 
+import dev.fugu.potions.BossPotionSpecs;
 import dev.fugu.potions.PotionKind;
 import dev.fugu.potions.PotionTexts;
 import dev.fugu.potions.alchemy.AlchemyCauldronStore.FurnaceRecord;
@@ -1221,7 +1222,7 @@ public final class AlchemyCauldronManager {
         StringBuilder msg = new StringBuilder();
         if (prog.newDiscovery()) {
             msg.append("図鑑新発見！「").append(PotionTexts.name(kind)).append("」 (")
-                    .append(prog.discoveredCount()).append("/").append(PotionKind.values().length).append(") ");
+                    .append(prog.discoveredCount()).append("/").append(PotionKind.legacyCount()).append(") ");
         }
         if (concentrated) {
             msg.append("★濃縮成功（効果時間+30%） ");
@@ -1237,10 +1238,10 @@ public final class AlchemyCauldronManager {
         }
         if (prog.justCompletedAll()) {
             player.sendMessage(host.chatComponent(
-                    "全 " + PotionKind.values().length + " 種の図鑑コンプリート！称号「"
+                    "全 " + PotionKind.legacyCount() + " 種の図鑑コンプリート！称号「"
                             + AlchemyRank.MASTER_TITLE_JA + "」を獲得しました！"));
             Bukkit.broadcast(host.chatComponent(
-                    player.getName() + " が禁断の錬金図鑑全 " + PotionKind.values().length
+                    player.getName() + " が禁断の錬金図鑑全 " + PotionKind.legacyCount()
                             + " 種をコンプリートし「" + AlchemyRank.MASTER_TITLE_JA + "」になりました！"));
             tryRetryCompletionReward(player, false);
         }
@@ -1261,7 +1262,8 @@ public final class AlchemyCauldronManager {
             cleanupPotIfIdle(rec.id(), pot);
             return true;
         }
-        if (isVanillaPotionBottle(held)) {
+        String refinedId = AlchemyRecipeCatalog.isBossPotionsEnabled() ? BossPotionSpecs.refinedIdOf(held) : null;
+        if (refinedId == null && isVanillaPotionBottle(held)) {
             if (!isPlainVanillaPotionBottle(held)) {
                 player.sendActionBar(Component.text("カスタム・特殊ポーションは投入できません", NamedTextColor.RED));
                 cleanupPotIfIdle(rec.id(), pot);
@@ -1290,15 +1292,20 @@ public final class AlchemyCauldronManager {
             return true;
         }
 
-        if (!isPlainAlchemyIngredient(held)) {
-            player.sendActionBar(Component.text("エンチャント品・カスタム品・装備・容器は投入できません", NamedTextColor.RED));
-            cleanupPotIfIdle(rec.id(), pot);
-            return true;
-        }
-        String matKey = AlchemyRecipeCatalog.normalizeMaterial(held.getType().name());
-        if (matKey == null) {
-            cleanupPotIfIdle(rec.id(), pot);
-            return false;
+        String matKey;
+        if (refinedId != null) {
+            matKey = BossPotionSpecs.refinedIngredientKey(refinedId);
+        } else {
+            if (!isPlainAlchemyIngredient(held)) {
+                player.sendActionBar(Component.text("エンチャント品・カスタム品・装備・容器は投入できません", NamedTextColor.RED));
+                cleanupPotIfIdle(rec.id(), pot);
+                return true;
+            }
+            matKey = AlchemyRecipeCatalog.normalizeMaterial(held.getType().name());
+            if (matKey == null) {
+                cleanupPotIfIdle(rec.id(), pot);
+                return false;
+            }
         }
         if (!canInsertIngredient(pot, matKey, player)) {
             cleanupPotIfIdle(rec.id(), pot);
@@ -1410,7 +1417,10 @@ public final class AlchemyCauldronManager {
             return false;
         }
 
-        if (isVanillaPotionBottle(stack)) {
+        String droppedRefinedId = AlchemyRecipeCatalog.isBossPotionsEnabled()
+                ? BossPotionSpecs.refinedIdOf(stack)
+                : null;
+        if (droppedRefinedId == null && isVanillaPotionBottle(stack)) {
             if (!isPlainVanillaPotionBottle(stack) || !pot.canAddBaseBottle(
                     stack.getItemMeta() instanceof PotionMeta pm && pm.hasBasePotionType()
                             ? pm.getBasePotionType() : PotionType.WATER,
@@ -1431,12 +1441,21 @@ public final class AlchemyCauldronManager {
             return true;
         }
 
-        if (!isPlainAlchemyIngredient(stack)) {
-            cleanupPotIfIdle(rec.id(), pot);
-            return false;
+        String matKey;
+        if (droppedRefinedId != null) {
+            matKey = BossPotionSpecs.refinedIngredientKey(droppedRefinedId);
+        } else {
+            if (!isPlainAlchemyIngredient(stack)) {
+                cleanupPotIfIdle(rec.id(), pot);
+                return false;
+            }
+            matKey = AlchemyRecipeCatalog.normalizeMaterial(stack.getType().name());
+            if (matKey == null) {
+                cleanupPotIfIdle(rec.id(), pot);
+                return false;
+            }
         }
-        String matKey = AlchemyRecipeCatalog.normalizeMaterial(stack.getType().name());
-        if (matKey == null || !canInsertIngredient(pot, matKey, thrower)) {
+        if (!canInsertIngredient(pot, matKey, thrower)) {
             cleanupPotIfIdle(rec.id(), pot);
             return false;
         }
@@ -1545,6 +1564,9 @@ public final class AlchemyCauldronManager {
         }
         if (host.kindOf(stack) != null || host.isAlchemyCauldronItem(stack)) {
             return false;
+        }
+        if (AlchemyRecipeCatalog.isBossPotionsEnabled() && BossPotionSpecs.refinedIdOf(stack) != null) {
+            return true;
         }
         if (isVanillaPotionBottle(stack)) {
             return isPlainVanillaPotionBottle(stack);

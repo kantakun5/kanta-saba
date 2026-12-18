@@ -1,0 +1,226 @@
+{
+    "scenario":  "fugu-map-ui",
+    "slot":  "slot-3",
+    "target":  "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-3",
+    "serverPort":  1125,
+    "rconPort":  25577,
+    "botUser":  "fugubot1",
+    "timeoutSec":  240,
+    "pass":  true,
+    "timedOut":  false,
+    "botPrepared":  true,
+    "botJoinedAt":  "2026-12-18T19:55:46.3754592Z",
+    "clientExitCode":  0,
+    "reportFound":  true,
+    "reportPass":  true,
+    "reportError":  null,
+    "report":  {
+                   "scenario":  "fugu-map-ui",
+                   "pass":  true,
+                   "status":  "PASS",
+                   "user":  "fugubot1",
+                   "target":  "127.0.0.1:1125",
+                   "error":  null,
+                   "startedAtMs":  1797623740862,
+                   "finishedAtMs":  1797623756724,
+                   "elapsedMs":  15862,
+                   "metrics":  {
+                                   "screenshotCount":  8,
+                                   "pinCount":  3,
+                                   "deathCount":  3,
+                                   "eventCount":  2,
+                                   "actorCount":  3,
+                                   "partyMemberCount":  3,
+                                   "navKind":  "PIN"
+                               },
+                   "steps":  [
+                                 {
+                                     "name":  "01_minimap_and_nav_hud",
+                                     "status":  "PASS",
+                                     "detail":  "Circle minimap (PLAYER_FOLLOW/MEDIUM) + MAP_NAV compass bar, nav kind=PIN distance=21m pins=3 deaths=3",
+                                     "durationMs":  9416
+                                 },
+                                 {
+                                     "name":  "02_minimap_square_north",
+                                     "status":  "PASS",
+                                     "detail":  "Live setting reflection: SQUARE + NORTH_LOCKED + FAR (zoom radius=128 blocks)",
+                                     "durationMs":  594
+                                 },
+                                 {
+                                     "name":  "03_full_map_pins_tab",
+                                     "status":  "PASS",
+                                     "detail":  "FuguMapScreen PINS tab with sample personal pins (pins=3, actors=3)",
+                                     "durationMs":  1100
+                                 },
+                                 {
+                                     "name":  "04_full_map_deaths",
+                                     "status":  "PASS",
+                                     "detail":  "FuguMapScreen DEATHS tab: active item deaths first, EMPTY_DEATH muted at bottom (deaths=3)",
+                                     "durationMs":  753
+                                 },
+                                 {
+                                     "name":  "05_full_map_party",
+                                     "status":  "PASS",
+                                     "detail":  "FuguMapScreen PARTY tab with sample party (members=3)",
+                                     "durationMs":  747
+                                 },
+                                 {
+                                     "name":  "06_hud_editor_minimap_10parts",
+                                     "status":  "PASS",
+                                     "detail":  "CombatHudLayoutScreen MINIMAP_HUD selected: all 11 part buttons present/unclipped, Row 3 four-setting toolbar (shape/rotation/cave/zoom) visible, and the toolbar placement resolved clear of the minimap preview for the current width (B-242j C1)",
+                                     "durationMs":  648
+                                 },
+                                 {
+                                     "name":  "07_hud_editor_map_nav_bottom_toolbar",
+                                     "status":  "PASS",
+                                     "detail":  "CombatHudLayoutScreen MAP_NAV_HUD selected: toolbar auto-moved to bottom (toolbarTopY=262, screenHeight=360) so the top compass bar preview is unobstructed",
+                                     "durationMs":  645
+                                 },
+                                 {
+                                     "name":  "08_minimap_coords_overflow_twoline",
+                                     "status":  "PASS",
+                                     "detail":  "Far coords B-1 two-line minimap coords at tp (-12345678,150,-12345678), actual x=-12345678 y=143 z=-12345678",
+                                     "durationMs":  864
+                                 },
+                                 {
+                                     "name":  "cleanup_and_verify",
+                                     "status":  "PASS",
+                                     "detail":  "All 8 screenshots verified (\u003e=10KB), MapClientSettings reset to defaults, sample state cleared",
+                                     "durationMs":  1095
+                                 }
+                             ],
+                   "screenshots":  [
+                                       {
+                                           "name":  "01-minimap-and-nav-hud.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b242l-minimap-coords-twoline\\distribution\\spikes\\evidence\\real-client\\20261219-045513-slot-3-p22352-fugu-map-ui\\01-minimap-and-nav-hud.png",
+                                           "bytes":  395568
+                                       },
+                                       {
+                                           "name":  "02-minimap-square-north.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b242l-minimap-coords-twoline\\distribution\\spikes\\evidence\\real-client\\20261219-045513-slot-3-p22352-fugu-map-ui\\02-minimap-square-north.png",
+                                           "bytes":  394104
+                                       },
+                                       {
+                                           "name":  "03-full-map-pins-tab.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b242l-minimap-coords-twoline\\distribution\\spikes\\evidence\\real-client\\20261219-045513-slot-3-p22352-fugu-map-ui\\03-full-map-pins-tab.png",
+                                           "bytes":  136519
+                                       },
+                                       {
+                                           "name":  "04-full-map-deaths.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b242l-minimap-coords-twoline\\distribution\\spikes\\evidence\\real-client\\20261219-045513-slot-3-p22352-fugu-map-ui\\04-full-map-deaths.png",
+                                           "bytes":  135613
+                                       },
+                                       {
+                                           "name":  "05-full-map-party.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b242l-minimap-coords-twoline\\distribution\\spikes\\evidence\\real-client\\20261219-045513-slot-3-p22352-fugu-map-ui\\05-full-map-party.png",
+                                           "bytes":  136028
+                                       },
+                                       {
+                                           "name":  "06-hud-editor-minimap-10parts.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b242l-minimap-coords-twoline\\distribution\\spikes\\evidence\\real-client\\20261219-045513-slot-3-p22352-fugu-map-ui\\06-hud-editor-minimap-10parts.png",
+                                           "bytes":  226196
+                                       },
+                                       {
+                                           "name":  "07-hud-editor-map-nav-bottom-toolbar.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b242l-minimap-coords-twoline\\distribution\\spikes\\evidence\\real-client\\20261219-045513-slot-3-p22352-fugu-map-ui\\07-hud-editor-map-nav-bottom-toolbar.png",
+                                           "bytes":  230069
+                                       },
+                                       {
+                                           "name":  "08-minimap-coords-overflow-twoline.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b242l-minimap-coords-twoline\\distribution\\spikes\\evidence\\real-client\\20261219-045513-slot-3-p22352-fugu-map-ui\\08-minimap-coords-overflow-twoline.png",
+                                           "bytes":  187169
+                                       }
+                                   ]
+               },
+    "peerReportFound":  false,
+    "peerReportPass":  null,
+    "peerReportError":  null,
+    "peerReport":  null,
+    "screenshotCount":  8,
+    "screenshots":  [
+                        {
+                            "name":  "01-minimap-and-nav-hud.png",
+                            "bytes":  395568,
+                            "relativePath":  "01-minimap-and-nav-hud.png"
+                        },
+                        {
+                            "name":  "02-minimap-square-north.png",
+                            "bytes":  394104,
+                            "relativePath":  "02-minimap-square-north.png"
+                        },
+                        {
+                            "name":  "03-full-map-pins-tab.png",
+                            "bytes":  136519,
+                            "relativePath":  "03-full-map-pins-tab.png"
+                        },
+                        {
+                            "name":  "04-full-map-deaths.png",
+                            "bytes":  135613,
+                            "relativePath":  "04-full-map-deaths.png"
+                        },
+                        {
+                            "name":  "05-full-map-party.png",
+                            "bytes":  136028,
+                            "relativePath":  "05-full-map-party.png"
+                        },
+                        {
+                            "name":  "06-hud-editor-minimap-10parts.png",
+                            "bytes":  226196,
+                            "relativePath":  "06-hud-editor-minimap-10parts.png"
+                        },
+                        {
+                            "name":  "07-hud-editor-map-nav-bottom-toolbar.png",
+                            "bytes":  230069,
+                            "relativePath":  "07-hud-editor-map-nav-bottom-toolbar.png"
+                        },
+                        {
+                            "name":  "08-minimap-coords-overflow-twoline.png",
+                            "bytes":  187169,
+                            "relativePath":  "08-minimap-coords-overflow-twoline.png"
+                        }
+                    ],
+    "logOffset":  37717,
+    "serverErrorCount":  0,
+    "serverFuguErrorCount":  0,
+    "excludedKnownVerifyErrorCount":  0,
+    "serverErrorLines":  [
+
+                         ],
+    "restoredFromPrevious":  false,
+    "previousRestoreOk":  false,
+    "exposureNote":  "no tunnel config pointed at port 1125",
+    "mapGatewayPublicPort":  8989,
+    "mapGatewayInternalPort":  8990,
+    "mapGatewayStarted":  true,
+    "requireCompanion":  true,
+    "companionGateVerified":  true,
+    "companionGateNote":  "gateEnabled=True configureAccepted=True legacyFailOpen=False",
+    "b248AuctionGachaPitySeed":  {
+                                     "uuid":  "",
+                                     "ok":  false,
+                                     "attempted":  false,
+                                     "seedError":  "",
+                                     "responses":  [
+
+                                                   ]
+                                 },
+    "noAutoOp":  false,
+    "isOpBefore":  null,
+    "isOpAfter":  null,
+    "botOpsEntryBefore":  null,
+    "botOpsEntryAfter":  null,
+    "restore":  {
+                    "configByteMatch":  true,
+                    "opsSha256After":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "restoreOk":  true,
+                    "opsSha256Before":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "opsJsonMatch":  true,
+                    "propertiesSha256Before":  "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
+                    "error":  null,
+                    "propertiesSha256After":  "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
+                    "propertiesByteMatch":  true,
+                    "attempted":  true
+                },
+    "fatalError":  null,
+    "finishedAt":  "2026-12-18T19:56:02.5614608Z"
+}

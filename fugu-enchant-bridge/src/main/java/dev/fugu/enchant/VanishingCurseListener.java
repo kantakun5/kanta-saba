@@ -1,9 +1,11 @@
 package dev.fugu.enchant;
 
+import dev.fugu.api.item.BossResidueCatalog;
 import dev.fugu.contracts.enchant.EnchantBridgeContract;
 import dev.fugu.core.api.BagCurseSpi;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import io.papermc.paper.datacomponent.item.ItemContainerContents;
+import io.papermc.paper.persistence.PersistentDataContainerView;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -13,8 +15,11 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
 import org.bukkit.Bukkit;
+import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.block.BlockState;
 import org.bukkit.block.Container;
@@ -36,6 +41,9 @@ import org.bukkit.persistence.PersistentDataType;
  * Curse of Vanishing for any item that carries the enchant (including gacha blocks, stored books,
  * and nested containers). Removes from drops, keep-list, and inventory on death. Wins over Binding
  * keep. Soft-cap → wipe chance for the rest of the inventory ({@code soft/softCap}, 2048 → 100%).
+ * Boss residue ({@code fugu_bosslife} PDC namespace, B-251) is exempt from wipe/strip removal:
+ * residue never vanishes on death, even when the residue stack itself carries the curse. The
+ * curse scan, wipe chance, and all non-residue removal behaviour are unchanged.
  */
 public final class VanishingCurseListener implements Listener {
     static final int MAX_CONTAINER_DEPTH = 4;
@@ -57,6 +65,110 @@ public final class VanishingCurseListener implements Listener {
 
     static boolean hasVanishing(ItemStack stack) {
         return vanishingLevel(stack) > 0;
+    }
+
+    /** True when the stack carries any PDC key in the {@code fugu_bosslife} namespace. */
+    static boolean isBossResidue(ItemStack stack) {
+        if (stack == null || isAirMaterial(stack.getType()) || !stack.hasItemMeta()) {
+            return false;
+        }
+        ItemMeta meta = stack.getItemMeta();
+        if (meta == null) {
+            return false;
+        }
+        return hasBossResidueNamespace(meta.getPersistentDataContainer());
+    }
+
+    /** Namespace-wide residue check over {@code getKeys()} (no per-key enumeration, B-251). */
+    static boolean hasBossResidueNamespace(PersistentDataContainerView pdc) {
+        if (pdc == null) {
+            return false;
+        }
+        try {
+            for (NamespacedKey key : pdc.getKeys()) {
+                if (key != null && BossResidueCatalog.PDC_NAMESPACE.equals(key.getNamespace())) {
+                    return true;
+                }
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            return false;
+        }
+        return false;
+    }
+
+    /**
+     * Air check by enum compare (equivalent to {@link Material#isAir()} for the three air
+     * materials, plus null). Avoids {@code Material#isAir()}, whose registry-backed
+     * initialisation is unavailable in offline unit tests.
+     */
+    private static boolean isAirMaterial(Material material) {
+        return material == null
+                || material == Material.AIR
+                || material == Material.CAVE_AIR
+                || material == Material.VOID_AIR;
+    }
+
+    /**
+     * Strip/wipe target: cursed stacks vanish, except boss residue — residue never vanishes on
+     * death (B-251), even when the residue stack itself carries the curse. The cursed judgement
+     * ({@link #hasVanishing}) itself is unchanged.
+     */
+    static boolean shouldVanish(ItemStack stack) {
+        return shouldVanish(
+                stack,
+                VanishingCurseListener::hasVanishing,
+                VanishingCurseListener::isBossResidue);
+    }
+
+    static <T> boolean shouldVanish(
+            T stack, Predicate<T> hasVanishingFn, Predicate<T> isBossResidueFn) {
+        return stack != null
+                && hasVanishingFn != null
+                && isBossResidueFn != null
+                && hasVanishingFn.test(stack)
+                && !isBossResidueFn.test(stack);
+    }
+
+    /**
+     * Wipe-all list handling: every entry is removed by the surrounding clear, but boss residue
+     * entries are evacuated first and restored (same list, original order) afterwards — so
+     * residue in drops stays in drops for downstream death handling (B-251).
+     */
+    static <T> void wipePreservingResidue(List<T> items, Predicate<T> isBossResidueFn) {
+        if (items == null) {
+            return;
+        }
+        List<T> kept = new ArrayList<>();
+        for (T item : items) {
+            if (item != null && isBossResidueFn != null && isBossResidueFn.test(item)) {
+                kept.add(item);
+            }
+        }
+        items.clear();
+        items.addAll(kept);
+    }
+
+    /** Generic strip-from-list core: stripped entries are removed, survivors are reported. */
+    static <T> void stripVanishingFromList(
+            List<T> items,
+            Predicate<T> shouldStripFn,
+            Consumer<T> onStripped,
+            Consumer<T> onSurvivor) {
+        if (items == null) {
+            return;
+        }
+        Iterator<T> it = items.iterator();
+        while (it.hasNext()) {
+            T item = it.next();
+            if (shouldStripFn != null && shouldStripFn.test(item)) {
+                if (onStripped != null) {
+                    onStripped.accept(item);
+                }
+                it.remove();
+            } else if (onSurvivor != null) {
+                onSurvivor.accept(item);
+            }
+        }
     }
 
     static BagCurseSpi loadBagCurseSpi() {
@@ -166,12 +278,11 @@ public final class VanishingCurseListener implements Listener {
                 deleteWipedBags(bagIds, spi);
             }
             wipeInventory(inv);
-            if (drops != null) {
-                drops.clear();
-            }
-            if (itemsToKeep != null) {
-                itemsToKeep.clear();
-            }
+            // Boss residue survives wipe-all (B-251): evacuate it from each death list and
+            // restore it into the same list, so drops residue remains available downstream.
+            // Non-residue entries are cleared exactly as before.
+            wipePreservingResidue(drops, VanishingCurseListener::isBossResidue);
+            wipePreservingResidue(itemsToKeep, VanishingCurseListener::isBossResidue);
             return;
         }
 
@@ -413,7 +524,7 @@ public final class VanishingCurseListener implements Listener {
             if (item == null || item.getType().isAir()) {
                 continue;
             }
-            if (hasVanishing(item)) {
+            if (shouldVanish(item)) {
                 collectBagIdsFromStack(item, 0, vanishedBagIds);
                 contents[i] = null;
                 changed = true;
@@ -437,7 +548,7 @@ public final class VanishingCurseListener implements Listener {
         if (stack == null || stack.getType().isAir()) {
             return;
         }
-        if (hasVanishing(stack)) {
+        if (shouldVanish(stack)) {
             collectBagIdsFromStack(stack, 0, vanishedBagIds);
             setter.accept(null);
         } else {
@@ -448,22 +559,20 @@ public final class VanishingCurseListener implements Listener {
         }
     }
 
-    private static void stripItemList(
+    static void stripItemList(
             List<ItemStack> items, Set<UUID> vanishedBagIds, Set<UUID> survivingBagIds) {
-        if (items == null) {
-            return;
-        }
-        Iterator<ItemStack> it = items.iterator();
-        while (it.hasNext()) {
-            ItemStack item = it.next();
-            if (hasVanishing(item)) {
-                collectBagIdsFromStack(item, 0, vanishedBagIds);
-                it.remove();
-            } else if (item != null && !item.getType().isAir()) {
-                recordSurvivingBag(item, survivingBagIds);
-                stripNestedContainers(item, 0, vanishedBagIds, survivingBagIds);
-            }
-        }
+        // Cursed boss residue is kept (B-251); every other cursed stack is removed exactly
+        // as before, and null/air entries are left untouched.
+        stripVanishingFromList(
+                items,
+                item -> shouldVanish(item),
+                item -> collectBagIdsFromStack(item, 0, vanishedBagIds),
+                item -> {
+                    if (item != null && !item.getType().isAir()) {
+                        recordSurvivingBag(item, survivingBagIds);
+                        stripNestedContainers(item, 0, vanishedBagIds, survivingBagIds);
+                    }
+                });
     }
 
     static boolean stripNestedContainers(ItemStack stack, int depth) {
@@ -484,7 +593,7 @@ public final class VanishingCurseListener implements Listener {
             List<ItemStack> updated = new ArrayList<>(containerData.contents().size());
             boolean dataChanged = false;
             for (ItemStack child : containerData.contents()) {
-                if (hasVanishing(child)) {
+                if (shouldVanish(child)) {
                     collectBagIdsFromStack(child, 0, vanishedBagIds);
                     updated.add(ItemStack.empty());
                     dataChanged = true;
@@ -515,7 +624,7 @@ public final class VanishingCurseListener implements Listener {
                 boolean cChanged = false;
                 for (int i = 0; i < cContents.length; i++) {
                     ItemStack child = cContents[i];
-                    if (hasVanishing(child)) {
+                    if (shouldVanish(child)) {
                         collectBagIdsFromStack(child, 0, vanishedBagIds);
                         cContents[i] = null;
                         cChanged = true;
@@ -537,7 +646,7 @@ public final class VanishingCurseListener implements Listener {
                 List<ItemStack> kept = new ArrayList<>();
                 boolean bChanged = false;
                 for (ItemStack child : bundle.getItems()) {
-                    if (hasVanishing(child)) {
+                    if (shouldVanish(child)) {
                         collectBagIdsFromStack(child, 0, vanishedBagIds);
                         bChanged = true;
                     } else {

@@ -449,6 +449,15 @@ public final class CookingCompanionBridge implements Listener, PluginMessageList
         return true;
     }
 
+    /**
+     * B-251: Companion図鑑（classic dex）へ出す料理一覧。
+     * {@code boss-dishes.enabled} OFF時は定番40種のみ、ON時はボス料理を含む44種。
+     * {@link #classicDexSection} のゲート判定はこの純ロジックに集約する。
+     */
+    static List<DishDefinition> classicDexDishes(boolean bossDishesEnabled) {
+        return DishCatalog.visibleDishes(bossDishesEnabled);
+    }
+
     static String normalizeClassicFilter(String raw) {
         if (raw == null) {
             return "";
@@ -1703,7 +1712,8 @@ public final class CookingCompanionBridge implements Listener, PluginMessageList
 
     private Map<String, Object> classicDexSection(Player player, SessionState st) {
         UUID uuid = player.getUniqueId();
-        List<DishDefinition> all = DishCatalog.allDishes();
+        // B-251: boss-dishes.enabled（既定OFF）のときはボス料理をCompanion図鑑にも出さない。
+        List<DishDefinition> all = classicDexDishes(config.bossDishesEnabled());
         String filter = st.categoryFilter == null ? "" : st.categoryFilter.strip();
         List<DishDefinition> filtered = new ArrayList<>();
         for (DishDefinition d : all) {
@@ -1759,6 +1769,8 @@ public final class CookingCompanionBridge implements Listener, PluginMessageList
             }
             item.put("ingredientSources", ingredientSources);
             item.put("buffsSummary", CookingTexts.formatBuffsSummary(d.buffs(), d.satiety()));
+            item.put("bossDish", d.isBossDish());
+            item.put("bossPrepSummary", dev.fugu.cooking.buff.BossDishPrepApplier.formatBossPrep(d.bossPrep()));
             item.put("preferredFishHint", String.join(", ", d.preferredFishIds()));
             items.add(item);
         }
@@ -2364,7 +2376,7 @@ public final class CookingCompanionBridge implements Listener, PluginMessageList
             case JAPANESE_SEAFOOD -> Material.COOKED_SALMON;
             case EXPLORATION_WORK -> Material.BREAD;
             case SWEETS_DRINKS -> Material.PUMPKIN_PIE;
-            case HEARTY_MEAT, FEAST_PLATTER -> Material.COOKED_BEEF;
+            case HEARTY_MEAT, FEAST_PLATTER, BOSS_FEAST -> Material.COOKED_BEEF;
         };
     }
 

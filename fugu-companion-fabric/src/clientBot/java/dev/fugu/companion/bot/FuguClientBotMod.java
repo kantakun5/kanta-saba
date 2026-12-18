@@ -71,6 +71,17 @@ public final class FuguClientBotMod implements ClientModInitializer {
                     (handler, client) -> runner.onDisconnect(client));
             return;
         }
+        if ("chat-voice-ui".equals(scenario)) {
+            // Respect a launch -Dfugu.voice.testSource value if one was passed.
+            if (System.getProperty("fugu.voice.testSource") == null) {
+                System.setProperty("fugu.voice.testSource", "tone");
+            }
+            ChatVoiceUiBotScenario runner = new ChatVoiceUiBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
         if ("discord-emoji".equals(scenario)) {
             DiscordEmojiBotScenario runner =
                     new DiscordEmojiBotScenario(scenario, outDir, host, port, user);

@@ -16,6 +16,7 @@ final class RecoveryFileOps implements RaidRecoveryStore.FileOps {
     boolean failMove;
     boolean failDelete;
     boolean failRead;
+    boolean failCopy;
 
     static RecoveryFileOps normal() {
         return new RecoveryFileOps();
@@ -61,5 +62,13 @@ final class RecoveryFileOps implements RaidRecoveryStore.FileOps {
     @Override
     public void createDirectories(Path dir) throws IOException {
         Files.createDirectories(dir);
+    }
+
+    @Override
+    public void copy(Path source, Path target) throws IOException {
+        if (failCopy) {
+            throw new IOException("injected copy failure");
+        }
+        Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING);
     }
 }

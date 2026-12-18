@@ -22,9 +22,13 @@ import dev.fugu.api.combat.LifeRuneXpSpi;
 import dev.fugu.api.skill.LifeSkillService;
 import dev.fugu.life.activity.ActionPricingTable;
 import dev.fugu.life.activity.LifeActivityService;
+import dev.fugu.life.activity.LifeArchitectRules;
+import dev.fugu.life.activity.LifeBlacksmithRules;
 import dev.fugu.life.activity.LifeContainerPricing;
+import dev.fugu.life.activity.LifeHarvestRules;
 import dev.fugu.life.activity.LifeMiningPricing;
 import dev.fugu.life.activity.LifeMiningRules;
+import dev.fugu.life.activity.LifeOtherJobsPricing;
 import dev.fugu.life.activity.RegisteredSourceRegistry;
 import dev.fugu.life.consent.BindingKey;
 import dev.fugu.life.consent.ConsentDecision;
@@ -310,6 +314,7 @@ public final class LifeCompanionUiService implements AutoCloseable {
         this.engine = LifeSingleWriterSqliteEngine.open(dbFile);
         this.productionPricing = LifeMiningPricing.productionTable();
         LifeContainerPricing.registerInto(this.productionPricing);
+        LifeOtherJobsPricing.registerInto(this.productionPricing);
         RegisteredSourceRegistry registry = new RegisteredSourceRegistry();
         registry.register("fugu_life",
                 new RegisteredSourceRegistry.AllowedParentSpec("fugu_life", "mined_block", 3));
@@ -317,6 +322,26 @@ public final class LifeCompanionUiService implements AutoCloseable {
                 new RegisteredSourceRegistry.AllowedParentSpec("fugu_life", "smelt_batch", 3));
         registry.register("fugu_life",
                 new RegisteredSourceRegistry.AllowedParentSpec("fugu_life", "brew_batch", 3));
+        registry.register("fugu_life",
+                new RegisteredSourceRegistry.AllowedParentSpec("fugu_life", "harvest_crop", 3));
+        registry.register("fugu_life",
+                new RegisteredSourceRegistry.AllowedParentSpec("fugu_life", "harvest_log", 3));
+        registry.register("fugu_life",
+                new RegisteredSourceRegistry.AllowedParentSpec("fugu_life", "harvest_bamboo", 3));
+        registry.register("fugu_life",
+                new RegisteredSourceRegistry.AllowedParentSpec("fugu_life", "livestock", 3));
+        registry.register("fugu_life",
+                new RegisteredSourceRegistry.AllowedParentSpec("fugu_life", "fish_catch", 2));
+        registry.register("fugu_life",
+                new RegisteredSourceRegistry.AllowedParentSpec("fugu_life", "craft_batch", 3));
+        registry.register("fugu_life",
+                new RegisteredSourceRegistry.AllowedParentSpec("fugu_life", "arch_place", 3));
+        registry.register("fugu_life",
+                new RegisteredSourceRegistry.AllowedParentSpec("fugu_life", "loot_chest", 3));
+        registry.register("fugu_life",
+                new RegisteredSourceRegistry.AllowedParentSpec("fugu_life", "brush_relic", 3));
+        registry.register("fugu_life",
+                new RegisteredSourceRegistry.AllowedParentSpec("explorer", "chunk", 3));
         QuestSetIntegrityEvaluator.CatalogResolver catalogResolver =
                 version -> version == 1 ? Optional.of(productionCatalog()) : Optional.empty();
         this.activityService = new LifeActivityService(this.engine, registry, this.productionPricing,
@@ -1398,6 +1423,370 @@ public final class LifeCompanionUiService implements AutoCloseable {
                     operationId, result);
         }
         return result;
+    }
+
+    /**
+     * Records one mature crop harvest (B-245b Slice 3). {@code materialName}
+     * must pass {@link LifeHarvestRules#isCropMaterial}; each call uses a
+     * fresh nonce/canonical parent and there is no {@code RUNE_XP} branch
+     * (covered by LifeRuneListener).
+     */
+    public LifeSkillService.ActivityRecordResult recordCropHarvestActivity(
+            UUID playerId, String materialName, String worldId, int x, int y, int z,
+            Instant completedAt) {
+        requireOpen();
+        Objects.requireNonNull(playerId, "playerId");
+        Objects.requireNonNull(worldId, "worldId");
+        Objects.requireNonNull(completedAt, "completedAt");
+        if (!LifeHarvestRules.isCropMaterial(materialName)) {
+            throw new IllegalArgumentException("material is not a rewardable crop: " + materialName);
+        }
+        String normalizedMaterial = materialName.trim().toUpperCase(Locale.ROOT);
+        Set<LifeSkillService.RewardBranch> branches = eligibleBranchesFor("farm_crop_harvest");
+        String nonce = UUID.randomUUID().toString();
+        LifeSkillService.CanonicalParentId parent =
+                new LifeSkillService.CanonicalParentId("fugu_life", "harvest_crop",
+                        List.of(worldId, x + "_" + y + "_" + z, nonce));
+        String operationId = "harvest_crop:" + playerId + ":" + nonce;
+        String evidenceDigest = LedgerSqlSupport.sha256Hex("harvest_crop:v1:" + playerId
+                + ":farm_crop_harvest:" + normalizedMaterial + ":" + worldId + ":" + x + ":"
+                + y + ":" + z + ":" + nonce + ":" + completedAt);
+        LifeSkillService.LifeActivityEvent event = new LifeSkillService.LifeActivityEvent(
+                "fugu_life", operationId, parent, branches, playerId,
+                LifeSkillService.LifeJobKey.HARVESTER_CHEF, "farm_crop_harvest", 1, completedAt,
+                1, evidenceDigest);
+        LifeSkillService.ActivityRecordResult result = activityService.recordActivity(event);
+        notifyAccepted(playerId, result, parent.canonicalString(), null, operationId);
+        return result;
+    }
+
+    /**
+     * Records one natural log/wood/stem break (B-245b Slice 3).
+     * {@code materialName} must pass {@link LifeHarvestRules#isRewardableLog};
+     * no {@code RUNE_XP} branch (covered by LifeRuneListener).
+     */
+    public LifeSkillService.ActivityRecordResult recordLogBreakActivity(
+            UUID playerId, String materialName, String worldId, int x, int y, int z,
+            Instant completedAt) {
+        requireOpen();
+        Objects.requireNonNull(playerId, "playerId");
+        Objects.requireNonNull(worldId, "worldId");
+        Objects.requireNonNull(completedAt, "completedAt");
+        if (!LifeHarvestRules.isRewardableLog(materialName)) {
+            throw new IllegalArgumentException("material is not a rewardable log: " + materialName);
+        }
+        String normalizedMaterial = materialName.trim().toUpperCase(Locale.ROOT);
+        Set<LifeSkillService.RewardBranch> branches = eligibleBranchesFor("farm_log_break");
+        String nonce = UUID.randomUUID().toString();
+        LifeSkillService.CanonicalParentId parent =
+                new LifeSkillService.CanonicalParentId("fugu_life", "harvest_log",
+                        List.of(worldId, x + "_" + y + "_" + z, nonce));
+        String operationId = "harvest_log:" + playerId + ":" + nonce;
+        String evidenceDigest = LedgerSqlSupport.sha256Hex("harvest_log:v1:" + playerId
+                + ":farm_log_break:" + normalizedMaterial + ":" + worldId + ":" + x + ":" + y
+                + ":" + z + ":" + nonce + ":" + completedAt);
+        LifeSkillService.LifeActivityEvent event = new LifeSkillService.LifeActivityEvent(
+                "fugu_life", operationId, parent, branches, playerId,
+                LifeSkillService.LifeJobKey.HARVESTER_CHEF, "farm_log_break", 1, completedAt,
+                1, evidenceDigest);
+        LifeSkillService.ActivityRecordResult result = activityService.recordActivity(event);
+        notifyAccepted(playerId, result, parent.canonicalString(), null, operationId);
+        return result;
+    }
+
+    /**
+     * Records one bamboo break (B-245b Slice 3, listener-side 40/min guard
+     * applied). On {@code ACCEPTED} with a completed {@code RUNE_XP} branch
+     * the frozen reserved rune XP is granted under source key
+     * {@code life_bamboo}.
+     */
+    public LifeSkillService.ActivityRecordResult recordBambooBreakActivity(
+            UUID playerId, String worldId, int x, int y, int z, Instant completedAt) {
+        requireOpen();
+        Objects.requireNonNull(playerId, "playerId");
+        Objects.requireNonNull(worldId, "worldId");
+        Objects.requireNonNull(completedAt, "completedAt");
+        Set<LifeSkillService.RewardBranch> branches = eligibleBranchesFor("farm_bamboo_break");
+        String nonce = UUID.randomUUID().toString();
+        LifeSkillService.CanonicalParentId parent =
+                new LifeSkillService.CanonicalParentId("fugu_life", "harvest_bamboo",
+                        List.of(worldId, x + "_" + y + "_" + z, nonce));
+        String operationId = "harvest_bamboo:" + playerId + ":" + nonce;
+        String evidenceDigest = LedgerSqlSupport.sha256Hex("harvest_bamboo:v1:" + playerId
+                + ":farm_bamboo_break:" + worldId + ":" + x + ":" + y + ":" + z + ":" + nonce
+                + ":" + completedAt);
+        LifeSkillService.LifeActivityEvent event = new LifeSkillService.LifeActivityEvent(
+                "fugu_life", operationId, parent, branches, playerId,
+                LifeSkillService.LifeJobKey.HARVESTER_CHEF, "farm_bamboo_break", 1, completedAt,
+                1, evidenceDigest);
+        LifeSkillService.ActivityRecordResult result = activityService.recordActivity(event);
+        notifyAccepted(playerId, result, parent.canonicalString(), "life_bamboo", operationId);
+        return result;
+    }
+
+    /**
+     * Records one livestock action (breed/shear/milk, B-245b Slice 3).
+     * {@code kind} must pass {@link LifeHarvestRules#isLivestockKind} and
+     * {@code entityUuid} must be non-blank; the kind is part of the
+     * evidence. Rune source key {@code life_livestock}.
+     */
+    public LifeSkillService.ActivityRecordResult recordLivestockActivity(
+            UUID playerId, String kind, String worldId, String entityUuid, Instant completedAt) {
+        requireOpen();
+        Objects.requireNonNull(playerId, "playerId");
+        Objects.requireNonNull(worldId, "worldId");
+        Objects.requireNonNull(entityUuid, "entityUuid");
+        Objects.requireNonNull(completedAt, "completedAt");
+        if (!LifeHarvestRules.isLivestockKind(kind)) {
+            throw new IllegalArgumentException("livestock kind is not rewardable: " + kind);
+        }
+        if (entityUuid.isBlank()) {
+            throw new IllegalArgumentException("entityUuid must be non-blank");
+        }
+        String normalizedKind = kind.trim().toLowerCase(Locale.ROOT);
+        Set<LifeSkillService.RewardBranch> branches = eligibleBranchesFor("farm_livestock");
+        String nonce = UUID.randomUUID().toString();
+        LifeSkillService.CanonicalParentId parent =
+                new LifeSkillService.CanonicalParentId("fugu_life", "livestock",
+                        List.of(worldId, entityUuid, nonce));
+        String operationId = "livestock:" + playerId + ":" + nonce;
+        String evidenceDigest = LedgerSqlSupport.sha256Hex("livestock:v1:" + playerId
+                + ":farm_livestock:" + normalizedKind + ":" + worldId + ":" + entityUuid + ":"
+                + nonce + ":" + completedAt);
+        LifeSkillService.LifeActivityEvent event = new LifeSkillService.LifeActivityEvent(
+                "fugu_life", operationId, parent, branches, playerId,
+                LifeSkillService.LifeJobKey.HARVESTER_CHEF, "farm_livestock", 1, completedAt,
+                1, evidenceDigest);
+        LifeSkillService.ActivityRecordResult result = activityService.recordActivity(event);
+        notifyAccepted(playerId, result, parent.canonicalString(), "life_livestock", operationId);
+        return result;
+    }
+
+    /**
+     * Records one vanilla water catch (B-245b Slice 3). The parent and
+     * evidence are deterministic in {@code castId} (the hook entity UUID),
+     * so re-sending the same cast is a {@code DUPLICATE} with no second
+     * grant. No {@code RUNE_XP} branch (covered by LifeRuneListener).
+     */
+    public LifeSkillService.ActivityRecordResult recordVanillaFishingActivity(
+            UUID playerId, String worldId, String castId, Instant completedAt) {
+        requireOpen();
+        Objects.requireNonNull(playerId, "playerId");
+        Objects.requireNonNull(worldId, "worldId");
+        Objects.requireNonNull(castId, "castId");
+        Objects.requireNonNull(completedAt, "completedAt");
+        if (castId.isBlank()) {
+            throw new IllegalArgumentException("castId must be non-blank");
+        }
+        Set<LifeSkillService.RewardBranch> branches = eligibleBranchesFor("fish_vanilla_catch");
+        LifeSkillService.CanonicalParentId parent =
+                new LifeSkillService.CanonicalParentId("fugu_life", "fish_catch",
+                        List.of(worldId, castId));
+        String operationId = "fish:" + playerId + ":" + castId;
+        String evidenceDigest = LedgerSqlSupport.sha256Hex("fish_catch:v1:" + playerId
+                + ":fish_vanilla_catch:" + worldId + ":" + castId);
+        LifeSkillService.LifeActivityEvent event = new LifeSkillService.LifeActivityEvent(
+                "fugu_life", operationId, parent, branches, playerId,
+                LifeSkillService.LifeJobKey.ANGLER, "fish_vanilla_catch", 1, completedAt,
+                1, evidenceDigest);
+        LifeSkillService.ActivityRecordResult result = activityService.recordActivity(event);
+        notifyAccepted(playerId, result, parent.canonicalString(), null, operationId);
+        return result;
+    }
+
+    /**
+     * Records one equipment crafting batch (B-245b Slice 3). The tier is
+     * derived from the result material by {@link LifeBlacksmithRules};
+     * {@code count} must be 1..16. Rune source key {@code life_craft}.
+     */
+    public LifeSkillService.ActivityRecordResult recordCraftingActivity(
+            UUID playerId, String resultMaterialName, String worldId, int count,
+            Instant completedAt) {
+        requireOpen();
+        Objects.requireNonNull(playerId, "playerId");
+        Objects.requireNonNull(worldId, "worldId");
+        Objects.requireNonNull(completedAt, "completedAt");
+        String actionKey = LifeBlacksmithRules.actionKeyFor(resultMaterialName);
+        if (actionKey == null) {
+            throw new IllegalArgumentException(
+                    "craft result is not rewardable equipment: " + resultMaterialName);
+        }
+        if (count < 1 || count > LifeBlacksmithRules.MAX_CRAFT_COUNT) {
+            throw new IllegalArgumentException("craft count must be 1.."
+                    + LifeBlacksmithRules.MAX_CRAFT_COUNT + ": " + count);
+        }
+        String normalizedResult = resultMaterialName.trim().toUpperCase(Locale.ROOT);
+        Set<LifeSkillService.RewardBranch> branches = eligibleBranchesFor(actionKey);
+        String nonce = UUID.randomUUID().toString();
+        LifeSkillService.CanonicalParentId parent =
+                new LifeSkillService.CanonicalParentId("fugu_life", "craft_batch",
+                        List.of(worldId, normalizedResult, nonce));
+        String operationId = "craft:" + playerId + ":" + nonce;
+        String evidenceDigest = LedgerSqlSupport.sha256Hex("craft_batch:v1:" + playerId + ":"
+                + actionKey + ":" + normalizedResult + ":" + worldId + ":" + count + ":"
+                + nonce + ":" + completedAt);
+        LifeSkillService.LifeActivityEvent event = new LifeSkillService.LifeActivityEvent(
+                "fugu_life", operationId, parent, branches, playerId,
+                LifeSkillService.LifeJobKey.BLACKSMITH, actionKey, count, completedAt, 1,
+                evidenceDigest);
+        LifeSkillService.ActivityRecordResult result = activityService.recordActivity(event);
+        notifyAccepted(playerId, result, parent.canonicalString(), "life_craft", operationId);
+        return result;
+    }
+
+    /**
+     * Records one rewarded building-block placement (B-245b Slice 3,
+     * listener-side anti-farm guard applied). {@code materialName} must
+     * pass {@link LifeArchitectRules#isBuildingBlock}; no {@code RUNE_XP}
+     * branch (covered by LifeRuneListener).
+     */
+    public LifeSkillService.ActivityRecordResult recordArchitectPlacementActivity(
+            UUID playerId, String materialName, String worldId, int x, int y, int z,
+            Instant completedAt) {
+        requireOpen();
+        Objects.requireNonNull(playerId, "playerId");
+        Objects.requireNonNull(worldId, "worldId");
+        Objects.requireNonNull(completedAt, "completedAt");
+        if (!LifeArchitectRules.isBuildingBlock(materialName)) {
+            throw new IllegalArgumentException(
+                    "material is not a rewardable building block: " + materialName);
+        }
+        String normalizedMaterial = materialName.trim().toUpperCase(Locale.ROOT);
+        Set<LifeSkillService.RewardBranch> branches = eligibleBranchesFor("arch_modern_place");
+        String nonce = UUID.randomUUID().toString();
+        LifeSkillService.CanonicalParentId parent =
+                new LifeSkillService.CanonicalParentId("fugu_life", "arch_place",
+                        List.of(worldId, x + "_" + y + "_" + z, nonce));
+        String operationId = "arch_place:" + playerId + ":" + nonce;
+        String evidenceDigest = LedgerSqlSupport.sha256Hex("arch_place:v1:" + playerId
+                + ":arch_modern_place:" + normalizedMaterial + ":" + worldId + ":" + x + ":"
+                + y + ":" + z + ":" + nonce + ":" + completedAt);
+        LifeSkillService.LifeActivityEvent event = new LifeSkillService.LifeActivityEvent(
+                "fugu_life", operationId, parent, branches, playerId,
+                LifeSkillService.LifeJobKey.ARCHITECT, "arch_modern_place", 1, completedAt,
+                1, evidenceDigest);
+        LifeSkillService.ActivityRecordResult result = activityService.recordActivity(event);
+        notifyAccepted(playerId, result, parent.canonicalString(), null, operationId);
+        return result;
+    }
+
+    /**
+     * Records a first chunk discovery (B-245b Slice 3) through
+     * {@link LifeActivityService#recordFirstDiscovery}: the same player in
+     * the same chunk is a {@code DUPLICATE} with no second grant. Parent,
+     * operation and evidence are deterministic. Rune source key
+     * {@code life_explore_chunk}.
+     */
+    public LifeSkillService.ActivityRecordResult recordFirstDiscoveryActivity(
+            UUID playerId, UUID worldUuid, int chunkX, int chunkZ, Instant completedAt) {
+        requireOpen();
+        Objects.requireNonNull(playerId, "playerId");
+        Objects.requireNonNull(worldUuid, "worldUuid");
+        Objects.requireNonNull(completedAt, "completedAt");
+        Set<LifeSkillService.RewardBranch> branches = eligibleBranchesFor("explore_chunk");
+        LifeSkillService.CanonicalParentId parent =
+                new LifeSkillService.CanonicalParentId("explorer", "chunk",
+                        List.of(playerId.toString(), worldUuid.toString(),
+                                chunkX + "_" + chunkZ));
+        String operationId = "explore_chunk:" + playerId + ":" + worldUuid + ":"
+                + chunkX + "_" + chunkZ;
+        String evidenceDigest = LedgerSqlSupport.sha256Hex("explore_chunk:v1:" + playerId
+                + ":explore_chunk:" + worldUuid + ":" + chunkX + "_" + chunkZ);
+        LifeSkillService.LifeActivityEvent event = new LifeSkillService.LifeActivityEvent(
+                "fugu_life", operationId, parent, branches, playerId,
+                LifeSkillService.LifeJobKey.EXPLORER, "explore_chunk", 1, completedAt, 1,
+                evidenceDigest);
+        LifeSkillService.ActivityRecordResult result =
+                activityService.recordFirstDiscovery(event, worldUuid, chunkX, chunkZ);
+        notifyAccepted(playerId, result, parent.canonicalString(), "life_explore_chunk",
+                operationId);
+        return result;
+    }
+
+    /**
+     * Records a first natural loot-chest opening at a coordinate
+     * (B-245b Slice 3). Parent, operation and evidence are deterministic,
+     * so re-sending the same player/world/coordinate is a
+     * {@code DUPLICATE}. Rune source key {@code life_explore_chest}.
+     */
+    public LifeSkillService.ActivityRecordResult recordLootChestActivity(
+            UUID playerId, String worldId, int x, int y, int z, Instant completedAt) {
+        requireOpen();
+        Objects.requireNonNull(playerId, "playerId");
+        Objects.requireNonNull(worldId, "worldId");
+        Objects.requireNonNull(completedAt, "completedAt");
+        Set<LifeSkillService.RewardBranch> branches = eligibleBranchesFor("explore_loot_chest");
+        String coord = x + "_" + y + "_" + z;
+        LifeSkillService.CanonicalParentId parent =
+                new LifeSkillService.CanonicalParentId("fugu_life", "loot_chest",
+                        List.of(playerId.toString(), worldId, coord));
+        String operationId = "explore_chest:" + playerId + ":" + worldId + ":" + coord;
+        String evidenceDigest = LedgerSqlSupport.sha256Hex("loot_chest:v1:" + playerId
+                + ":explore_loot_chest:" + worldId + ":" + x + ":" + y + ":" + z);
+        LifeSkillService.LifeActivityEvent event = new LifeSkillService.LifeActivityEvent(
+                "fugu_life", operationId, parent, branches, playerId,
+                LifeSkillService.LifeJobKey.EXPLORER, "explore_loot_chest", 1, completedAt,
+                1, evidenceDigest);
+        LifeSkillService.ActivityRecordResult result = activityService.recordActivity(event);
+        notifyAccepted(playerId, result, parent.canonicalString(), "life_explore_chest",
+                operationId);
+        return result;
+    }
+
+    /**
+     * Records one completed suspicious-block brush at a coordinate
+     * (B-245b Slice 3). Parent, operation and evidence are deterministic,
+     * so re-sending the same player/world/coordinate is a
+     * {@code DUPLICATE}. Rune source key {@code life_explore_brush}.
+     */
+    public LifeSkillService.ActivityRecordResult recordBrushActivity(
+            UUID playerId, String worldId, int x, int y, int z, Instant completedAt) {
+        requireOpen();
+        Objects.requireNonNull(playerId, "playerId");
+        Objects.requireNonNull(worldId, "worldId");
+        Objects.requireNonNull(completedAt, "completedAt");
+        Set<LifeSkillService.RewardBranch> branches = eligibleBranchesFor("explore_brush");
+        String coord = x + "_" + y + "_" + z;
+        LifeSkillService.CanonicalParentId parent =
+                new LifeSkillService.CanonicalParentId("fugu_life", "brush_relic",
+                        List.of(playerId.toString(), worldId, coord));
+        String operationId = "explore_brush:" + playerId + ":" + worldId + ":" + coord;
+        String evidenceDigest = LedgerSqlSupport.sha256Hex("brush_relic:v1:" + playerId
+                + ":explore_brush:" + worldId + ":" + x + ":" + y + ":" + z);
+        LifeSkillService.LifeActivityEvent event = new LifeSkillService.LifeActivityEvent(
+                "fugu_life", operationId, parent, branches, playerId,
+                LifeSkillService.LifeJobKey.EXPLORER, "explore_brush", 1, completedAt, 1,
+                evidenceDigest);
+        LifeSkillService.ActivityRecordResult result = activityService.recordActivity(event);
+        notifyAccepted(playerId, result, parent.canonicalString(), "life_explore_brush",
+                operationId);
+        return result;
+    }
+
+    private Set<LifeSkillService.RewardBranch> eligibleBranchesFor(String actionKey) {
+        return productionPricing.find(actionKey).orElseThrow().eligibleBranches();
+    }
+
+    /**
+     * Shared post-commit handling for Slice 3 recordings: only an
+     * {@code ACCEPTED} result fires the outbox callback and (when a rune
+     * source key is given) the frozen 30% rune XP grant; duplicates and
+     * rejections fire neither, preventing double grants.
+     */
+    private void notifyAccepted(UUID playerId, LifeSkillService.ActivityRecordResult result,
+                                String canonicalParentId, String runeSourceKey,
+                                String operationId) {
+        if (result.status() != LifeSkillService.ActivityRecordStatus.ACCEPTED) {
+            return;
+        }
+        try {
+            onOutboxChanged.run();
+        } catch (RuntimeException failure) {
+            // Post-commit notification: the activity grant already landed.
+        }
+        if (runeSourceKey != null) {
+            grantReservedRuneXp(playerId, canonicalParentId, runeSourceKey, operationId, result);
+        }
     }
 
     /**

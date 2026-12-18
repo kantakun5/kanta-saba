@@ -97,8 +97,16 @@ public final class MediaGatewayMain {
             Path emojiFixtureDir,
             Path blocksRoot,
             int jukeboxPort,
-            boolean allowLegacySharedJukeboxForTestOnly) {
+            boolean allowLegacySharedJukeboxForTestOnly,
+            long voiceAssetTtlSeconds) {
         public ServerConfig {
+            // B-261: an unset/invalid voice TTL falls back to the 7-day default instead of
+            // failing construction (the CLI layer additionally warns on bad input). Values
+            // above the 366-day cap likewise fall back so now+ttl can never overflow.
+            if (voiceAssetTtlSeconds < 1L
+                    || voiceAssetTtlSeconds > AssetStore.MAX_VOICE_ASSET_TTL_SECONDS) {
+                voiceAssetTtlSeconds = AssetStore.DEFAULT_VOICE_ASSET_TTL_SECONDS;
+            }
             // Program-layer predicates only (B-221 §3.6 layer 2). This layer never reads
             // environment variables; FUGU_REQUIRE_PRODUCTION is enforced by the CLI layer in main.
             if (jukeboxPort < -1
@@ -126,6 +134,62 @@ public final class MediaGatewayMain {
             if (jukeboxStreamDeadlineMs <= 0L) {
                 throw new IllegalArgumentException("jukeboxStreamDeadlineMs must be positive");
             }
+        }
+
+        /** Previous canonical signature (26 args, no voice TTL); kept for source compatibility. */
+        public ServerConfig(
+                int port,
+                String secret,
+                String deploymentId,
+                long ttlSeconds,
+                long assetTtlSeconds,
+                int maxBytes,
+                long maxTotalBytes,
+                long maxSubjectBytes,
+                boolean allowAnonymousToken,
+                Path packRoot,
+                Path assetRoot,
+                Path jukeboxRoot,
+                String webhookUrl,
+                boolean production,
+                int controlThreads,
+                int controlQueueCapacity,
+                int streamThreads,
+                int streamQueueCapacity,
+                int jukeboxStreamThreads,
+                int jukeboxStreamQueueCapacity,
+                long jukeboxStreamDeadlineMs,
+                Path emojiFixtureDir,
+                Path blocksRoot,
+                int jukeboxPort,
+                boolean allowLegacySharedJukeboxForTestOnly) {
+            this(
+                    port,
+                    secret,
+                    deploymentId,
+                    ttlSeconds,
+                    assetTtlSeconds,
+                    maxBytes,
+                    maxTotalBytes,
+                    maxSubjectBytes,
+                    allowAnonymousToken,
+                    packRoot,
+                    assetRoot,
+                    jukeboxRoot,
+                    webhookUrl,
+                    production,
+                    controlThreads,
+                    controlQueueCapacity,
+                    streamThreads,
+                    streamQueueCapacity,
+                    jukeboxStreamThreads,
+                    jukeboxStreamQueueCapacity,
+                    jukeboxStreamDeadlineMs,
+                    emojiFixtureDir,
+                    blocksRoot,
+                    jukeboxPort,
+                    allowLegacySharedJukeboxForTestOnly,
+                    AssetStore.DEFAULT_VOICE_ASSET_TTL_SECONDS);
         }
 
         /** Previous canonical signature (22 args, no blocksRoot); kept for source compatibility. */
@@ -389,7 +453,8 @@ public final class MediaGatewayMain {
                     emojiFixtureDir,
                     blocksRoot,
                     jukeboxPort,
-                    allowLegacySharedJukeboxForTestOnly);
+                    allowLegacySharedJukeboxForTestOnly,
+                    voiceAssetTtlSeconds);
         }
 
         public ServerConfig withJukeboxPoolSizes(
@@ -419,7 +484,8 @@ public final class MediaGatewayMain {
                     emojiFixtureDir,
                     blocksRoot,
                     jukeboxPort,
-                    allowLegacySharedJukeboxForTestOnly);
+                    allowLegacySharedJukeboxForTestOnly,
+                    voiceAssetTtlSeconds);
         }
 
         public ServerConfig withJukeboxStreamDeadlineMs(long jukeboxStreamDeadlineMs) {
@@ -448,7 +514,8 @@ public final class MediaGatewayMain {
                     emojiFixtureDir,
                     blocksRoot,
                     jukeboxPort,
-                    allowLegacySharedJukeboxForTestOnly);
+                    allowLegacySharedJukeboxForTestOnly,
+                    voiceAssetTtlSeconds);
         }
 
         public ServerConfig withEmojiFixtureDir(Path emojiFixtureDir) {
@@ -477,7 +544,8 @@ public final class MediaGatewayMain {
                     emojiFixtureDir,
                     blocksRoot,
                     jukeboxPort,
-                    allowLegacySharedJukeboxForTestOnly);
+                    allowLegacySharedJukeboxForTestOnly,
+                    voiceAssetTtlSeconds);
         }
 
         public ServerConfig withBlocksRoot(Path blocksRoot) {
@@ -506,7 +574,8 @@ public final class MediaGatewayMain {
                     emojiFixtureDir,
                     blocksRoot,
                     jukeboxPort,
-                    allowLegacySharedJukeboxForTestOnly);
+                    allowLegacySharedJukeboxForTestOnly,
+                    voiceAssetTtlSeconds);
         }
 
         /**
@@ -540,7 +609,70 @@ public final class MediaGatewayMain {
                     emojiFixtureDir,
                     blocksRoot,
                     jukeboxPort,
-                    false);
+                    false,
+                    voiceAssetTtlSeconds);
+        }
+
+        /** Returns a copy with the voice asset TTL changed (B-261); values &lt; 1 fall back to 7 days. */
+        public ServerConfig withVoiceAssetTtlSeconds(long voiceAssetTtlSeconds) {
+            return new ServerConfig(
+                    port,
+                    secret,
+                    deploymentId,
+                    ttlSeconds,
+                    assetTtlSeconds,
+                    maxBytes,
+                    maxTotalBytes,
+                    maxSubjectBytes,
+                    allowAnonymousToken,
+                    packRoot,
+                    assetRoot,
+                    jukeboxRoot,
+                    webhookUrl,
+                    production,
+                    controlThreads,
+                    controlQueueCapacity,
+                    streamThreads,
+                    streamQueueCapacity,
+                    jukeboxStreamThreads,
+                    jukeboxStreamQueueCapacity,
+                    jukeboxStreamDeadlineMs,
+                    emojiFixtureDir,
+                    blocksRoot,
+                    jukeboxPort,
+                    allowLegacySharedJukeboxForTestOnly,
+                    voiceAssetTtlSeconds);
+        }
+
+        /** Returns a copy with a different Discord webhook URL (B-261 tests / local fixtures). */
+        public ServerConfig withWebhookUrl(String webhookUrl) {
+            return new ServerConfig(
+                    port,
+                    secret,
+                    deploymentId,
+                    ttlSeconds,
+                    assetTtlSeconds,
+                    maxBytes,
+                    maxTotalBytes,
+                    maxSubjectBytes,
+                    allowAnonymousToken,
+                    packRoot,
+                    assetRoot,
+                    jukeboxRoot,
+                    webhookUrl,
+                    production,
+                    controlThreads,
+                    controlQueueCapacity,
+                    streamThreads,
+                    streamQueueCapacity,
+                    jukeboxStreamThreads,
+                    jukeboxStreamQueueCapacity,
+                    jukeboxStreamDeadlineMs,
+                    emojiFixtureDir,
+                    blocksRoot,
+                    jukeboxPort,
+                    allowLegacySharedJukeboxForTestOnly,
+                    voiceAssetTtlSeconds);
         }
     }
 
@@ -812,6 +944,25 @@ public final class MediaGatewayMain {
         }
     }
 
+    /** Parses {@code --voice-asset-ttl-seconds}; returns {@code null} for missing/invalid/&lt;1 input. */
+    static Long tryParseVoiceAssetTtlSeconds(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        try {
+            long value = Long.parseLong(raw.trim());
+            return value < 1L || value > AssetStore.MAX_VOICE_ASSET_TTL_SECONDS ? null : value;
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
+    /** Voice TTL for a raw CLI value, falling back to the 7-day default when invalid. */
+    static long parseVoiceAssetTtlSeconds(String raw) {
+        Long parsed = tryParseVoiceAssetTtlSeconds(raw);
+        return parsed == null ? AssetStore.DEFAULT_VOICE_ASSET_TTL_SECONDS : parsed;
+    }
+
     /** Only the exact value {@code "1"} activates the production requirement (B-221 §3.6). */
     static boolean requireProductionRequested(String envValue) {
         return "1".equals(envValue);
@@ -877,6 +1028,7 @@ public final class MediaGatewayMain {
         String deploymentId = "deploy-s3-paper-26.2-87";
         long ttl = 120;
         long assetTtl = 3600;
+        long voiceAssetTtl = AssetStore.DEFAULT_VOICE_ASSET_TTL_SECONDS;
         int maxBytes = InspectService.DEFAULT_MAX_BYTES;
         long maxTotalBytes = 256L * 1024L * 1024L;
         long maxSubjectBytes = 32L * 1024L * 1024L;
@@ -901,6 +1053,21 @@ public final class MediaGatewayMain {
                 case "--deployment-id" -> deploymentId = args[++i];
                 case "--ttl-seconds" -> ttl = Long.parseLong(args[++i]);
                 case "--asset-ttl-seconds" -> assetTtl = Long.parseLong(args[++i]);
+                case "--voice-asset-ttl-seconds" -> {
+                    // B-261 rule: a missing/non-numeric/<1 or over-cap (366 days) value falls
+                    // back to the 604800 s default with a warning, instead of refusing to
+                    // start or keeping garbage.
+                    String raw = i + 1 < args.length ? args[++i] : null;
+                    Long parsed = tryParseVoiceAssetTtlSeconds(raw);
+                    if (parsed == null) {
+                        System.err.println(
+                                "MediaGateway: invalid --voice-asset-ttl-seconds, using default "
+                                        + AssetStore.DEFAULT_VOICE_ASSET_TTL_SECONDS);
+                        voiceAssetTtl = AssetStore.DEFAULT_VOICE_ASSET_TTL_SECONDS;
+                    } else {
+                        voiceAssetTtl = parsed;
+                    }
+                }
                 case "--max-bytes" -> maxBytes = Integer.parseInt(args[++i]);
                 case "--max-total-bytes" -> maxTotalBytes = Long.parseLong(args[++i]);
                 case "--max-subject-bytes" -> maxSubjectBytes = Long.parseLong(args[++i]);
@@ -992,7 +1159,8 @@ public final class MediaGatewayMain {
                         emojiFixtureDir,
                         blocksRoot,
                         jukeboxPort,
-                        false);
+                        false,
+                        voiceAssetTtl);
         if (blocksRoot != null) {
             config = config.withBlocksRoot(blocksRoot);
         }
@@ -1007,6 +1175,8 @@ public final class MediaGatewayMain {
                         + assetRoot.toAbsolutePath()
                         + " assetTtlSec="
                         + assetTtl
+                        + " voiceAssetTtlSec="
+                        + voiceAssetTtl
                         + " discord="
                         + discord.enabled()
                         + " jukebox="
@@ -1049,6 +1219,7 @@ public final class MediaGatewayMain {
                 new AssetStore(
                         assetRoot,
                         config.assetTtlSeconds(),
+                        config.voiceAssetTtlSeconds(),
                         () -> System.currentTimeMillis() / 1000L,
                         config.maxTotalBytes(),
                         config.maxSubjectBytes());
@@ -1180,6 +1351,12 @@ public final class MediaGatewayMain {
                                                 + jukeboxMode
                                                 + "\",\"assetTtlSec\":"
                                                 + assets.assetTtlSeconds()
+                                                + ",\"voiceAssetTtlSec\":"
+                                                + assets.voiceAssetTtlSeconds()
+                                                + ",\"voiceMaxBytes\":"
+                                                + InspectService.MAX_VOICE_BYTES
+                                                + ",\"voiceMaxDurationMs\":"
+                                                + InspectService.MAX_VOICE_DURATION_MS
                                                 + ",\"assets\":"
                                                 + assets.liveCount()
                                                 + ",\"liveBytes\":"
@@ -1330,17 +1507,23 @@ public final class MediaGatewayMain {
                     String ctype = headers.getFirst("Content-Type");
                     byte[] raw = readLimited(ex.getRequestBody(), maxBody + 1);
                     InspectService.Result result = inspect.inspect(raw, ctype);
+                    // Legacy contract: /v1/inspect rejects with 400 even for OVERSIZED;
+                    // only /v1/upload maps OVERSIZED/VOICE_OVERSIZED to 413.
                     int status = result.ok() ? 200 : 400;
-                    writeJson(
-                            ex,
-                            status,
-                            "{\"ok\":"
-                                    + result.ok()
-                                    + ",\"code\":\""
-                                    + result.code()
-                                    + "\",\"detail\":\""
-                                    + escape(result.detail())
-                                    + "\"}");
+                    StringBuilder json =
+                            new StringBuilder(
+                                    "{\"ok\":"
+                                            + result.ok()
+                                            + ",\"code\":\""
+                                            + result.code()
+                                            + "\",\"detail\":\""
+                                            + escape(result.detail())
+                                            + "\"");
+                    if (result.ok() && InspectService.VOICE_MIME.equals(result.effectiveMime())) {
+                        json.append(",\"durationMs\":").append(result.durationMs());
+                    }
+                    json.append('}');
+                    writeJson(ex, status, json.toString());
                 }));
         server.createContext(
                 "/v1/upload",
@@ -1356,8 +1539,21 @@ public final class MediaGatewayMain {
                     String length = ex.getRequestHeaders().getFirst("Content-Length");
                     if (length != null) {
                         try {
-                            if (Long.parseLong(length) > maxBody) {
-                                writeJson(ex, 413, "{\"ok\":false,\"code\":\"OVERSIZED\"}");
+                            long declaredLength = Long.parseLong(length);
+                            if (declaredLength > maxBody) {
+                                String declaredType = ex.getRequestHeaders().getFirst("Content-Type");
+                                boolean voiceDeclared =
+                                        declaredType != null
+                                                && declaredType
+                                                        .split(";", 2)[0]
+                                                        .trim()
+                                                        .equalsIgnoreCase(InspectService.VOICE_MIME);
+                                if (voiceDeclared && declaredLength > InspectService.MAX_VOICE_BYTES) {
+                                    writeJson(
+                                            ex, 413, "{\"ok\":false,\"code\":\"VOICE_OVERSIZED\"}");
+                                } else {
+                                    writeJson(ex, 413, "{\"ok\":false,\"code\":\"OVERSIZED\"}");
+                                }
                                 return;
                             }
                         } catch (NumberFormatException ignored) {
@@ -1388,7 +1584,11 @@ public final class MediaGatewayMain {
                     byte[] raw = readLimited(ex.getRequestBody(), maxBody + 1);
                     InspectService.Result result = inspect.inspect(raw, ctype);
                     if (!result.ok()) {
-                        int status = "OVERSIZED".equals(result.code()) ? 413 : 400;
+                        int status =
+                                ("OVERSIZED".equals(result.code())
+                                                || "VOICE_OVERSIZED".equals(result.code()))
+                                        ? 413
+                                        : 400;
                         writeJson(
                                 ex,
                                 status,
@@ -1399,21 +1599,29 @@ public final class MediaGatewayMain {
                                         + "\"}");
                         return;
                     }
-                    String mime = result.detail().split(" ", 2)[0];
+                    String mime = result.effectiveMime();
                     try {
-                        AssetStore.AssetMeta meta = assets.put(raw, mime, claims.subject());
-                        writeJson(
-                                ex,
-                                200,
-                                "{\"ok\":true,\"assetId\":\""
-                                        + meta.assetId()
-                                        + "\",\"mime\":\""
-                                        + meta.mime()
-                                        + "\",\"bytes\":"
-                                        + meta.bytes()
-                                        + ",\"expires\":"
-                                        + meta.expiresEpochSec()
-                                        + "}");
+                        AssetStore.AssetMeta meta =
+                                InspectService.VOICE_MIME.equals(mime)
+                                        ? assets.putVoice(
+                                                raw,
+                                                claims.subject(),
+                                                result.durationMs(),
+                                                result.waveformBase64())
+                                        : assets.put(raw, mime, claims.subject());
+                        StringBuilder json =
+                                new StringBuilder(
+                                        "{\"ok\":true,\"assetId\":\""
+                                                + meta.assetId()
+                                                + "\",\"mime\":\""
+                                                + meta.mime()
+                                                + "\",\"bytes\":"
+                                                + meta.bytes());
+                        if (meta.isVoice()) {
+                            json.append(",\"durationMs\":").append(meta.durationMs());
+                        }
+                        json.append(",\"expires\":").append(meta.expiresEpochSec()).append('}');
+                        writeJson(ex, 200, json.toString());
                     } catch (AssetStore.QuotaExceededException quota) {
                         writeJson(ex, 507, "{\"ok\":false,\"code\":\"QUOTA\"}");
                     } catch (IOException ioe) {
@@ -1505,6 +1713,9 @@ public final class MediaGatewayMain {
                                                 + m.mime()
                                                 + "\",\"bytes\":"
                                                 + m.bytes());
+                        if (m.isVoice()) {
+                            json.append(",\"durationMs\":").append(m.durationMs());
+                        }
                         if (trusted) {
                             json.append(",\"sub\":\"")
                                     .append(escape(m.subject()))
@@ -1759,15 +1970,19 @@ public final class MediaGatewayMain {
                         return;
                     }
                     String filename = assets.filename(assetId).orElse(assetId + ".bin");
+                    String captionOrDefault =
+                            caption == null ? ("Fugu upload assetId=" + assetId) : caption;
+                    boolean voice = meta.get().isVoice();
                     try {
                         DiscordWebhookPoster.Result posted =
-                                discord.post(
-                                        bytes.get(),
-                                        filename,
-                                        meta.get().mime(),
-                                        caption == null
-                                                ? ("Fugu upload assetId=" + assetId)
-                                                : caption);
+                                voice
+                                        ? discord.postVoice(
+                                                bytes.get(),
+                                                captionOrDefault,
+                                                meta.get().durationMs(),
+                                                meta.get().waveformBase64())
+                                        : discord.post(
+                                                bytes.get(), filename, meta.get().mime(), captionOrDefault);
                         if (!posted.ok()) {
                             writeJson(
                                     ex,
@@ -1782,16 +1997,23 @@ public final class MediaGatewayMain {
                         String att =
                                 posted.attachmentUrl() == null ? "" : posted.attachmentUrl();
                         String msg = posted.messageUrl() == null ? "" : posted.messageUrl();
-                        writeJson(
-                                ex,
-                                200,
-                                "{\"ok\":true,\"assetId\":\""
-                                        + assetId
-                                        + "\",\"messageUrl\":\""
-                                        + escape(msg)
-                                        + "\",\"attachmentUrl\":\""
-                                        + escape(att)
-                                        + "\"}");
+                        String mid = posted.messageId() == null ? "" : posted.messageId();
+                        StringBuilder json =
+                                new StringBuilder(
+                                        "{\"ok\":true,\"assetId\":\""
+                                                + assetId
+                                                + "\",\"messageUrl\":\""
+                                                + escape(msg)
+                                                + "\",\"attachmentUrl\":\""
+                                                + escape(att)
+                                                + "\",\"messageId\":\""
+                                                + escape(mid)
+                                                + "\"");
+                        if (voice) {
+                            json.append(",\"voiceMessage\":").append(posted.voiceMessage());
+                        }
+                        json.append('}');
+                        writeJson(ex, 200, json.toString());
                     } catch (IOException ioe) {
                         writeJson(
                                 ex,

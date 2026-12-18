@@ -1,5 +1,6 @@
 package dev.fugu.cooking.catalog;
 
+import dev.fugu.api.item.BossResidueCatalog;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -18,8 +19,20 @@ public final class IngredientToken implements Comparable<IngredientToken> {
         MATERIAL,
         TAG,
         CUSTOM_FISH,
-        SEASONING
+        SEASONING,
+        /**
+         * B-251 精錬残滓（生残滓ではない。精錬工程を経たものだけがボス料理の材料になる）。
+         * {@code id()} は {@link BossResidueCatalog} の精錬残滓 ID（{@code *_refined}）。
+         */
+        BOSS_REFINED_RESIDUE
     }
+
+    /** 精錬残滓 ID -> 短縮キー（canonical {@code ing:refined_<short>} 用）。ボス料理 4 種のみ定義。 */
+    private static final Map<String, String> REFINED_SHORT_KEYS = Map.of(
+            "ignis_rex_refined", "ignis",
+            "glacies_mech_refined", "glacies",
+            "ashvald_refined", "ashvald",
+            "void_sovereign_refined", "void");
 
     public static final String TAG_ANY_FISH = "ANY_FISH";
     public static final String TAG_ANY_BEEF = "ANY_BEEF";
@@ -152,10 +165,61 @@ public final class IngredientToken implements Comparable<IngredientToken> {
         return new IngredientToken(Kind.SEASONING, seasoning.id(), "seasoning:" + seasoning.id());
     }
 
+    /**
+     * 精錬残滓トークンを生成する（B-251 §3.2.3・計画書確定仕様）。
+     * 引数は {@link BossResidueCatalog} の精錬残滓 ID（例: {@code ignis_rex_refined}）。
+     * 生残滓 ID・未知 ID は受け付けない（精錬工程の迂回を防ぐ）。
+     */
+    public static IngredientToken ofRefinedResidue(String refinedId) {
+        BossResidueCatalog.Residue residue = BossResidueCatalog.byRefinedId(refinedId)
+                .orElseThrow(() -> new IllegalArgumentException("unknown refined residue id: " + refinedId));
+        String shortKey = REFINED_SHORT_KEYS.getOrDefault(residue.refinedId(), residue.refinedId());
+        return new IngredientToken(Kind.BOSS_REFINED_RESIDUE, residue.refinedId(), "ing:refined_" + shortKey);
+    }
+
+    /**
+     * PDC の {@code refined_id} 値（精錬残滓のみ）からトークンを作る。生残滓 ID・未知・blank は空。
+     * Material 名だけでは一致しない（PDC なしアイテムはここを通らない）。
+     */
+    public static Optional<IngredientToken> refinedResidueTokenForPdcRefinedId(String pdcRefinedId) {
+        if (pdcRefinedId == null || pdcRefinedId.isBlank()) {
+            return Optional.empty();
+        }
+        return BossResidueCatalog.byRefinedId(pdcRefinedId)
+                .map(r -> ofRefinedResidue(r.refinedId()));
+    }
+
+    /**
+     * レシピ表記（{@code ing:refined_*} 等）から精錬残滓トークンを解決する。
+     * 受け付けるのは短縮キーと精錬IDのみ（生残滓ID・ボスIDの別名は受け付けない）。
+     */
+    private static Optional<IngredientToken> parseRefinedResidue(String suffix) {
+        if (suffix == null || suffix.isBlank()) {
+            return Optional.empty();
+        }
+        String s = suffix.strip().toLowerCase(Locale.ROOT);
+        // 短縮キー（ignis / glacies / ashvald / void）
+        for (Map.Entry<String, String> e : REFINED_SHORT_KEYS.entrySet()) {
+            if (e.getValue().equals(s)) {
+                return Optional.of(ofRefinedResidue(e.getKey()));
+            }
+        }
+        // 精錬IDそのもの（ignis_rex_refined 等）
+        return refinedResidueTokenForPdcRefinedId(s);
+    }
+
     public static IngredientToken parse(String raw) {
         Objects.requireNonNull(raw, "raw");
         String s = raw.strip();
         String lower = s.toLowerCase(Locale.ROOT);
+        // B-251 精錬残滓トークン。通常食材 ing: より先に処理する（ing:refined_* は IngredientId に無い）。
+        String[] refinedPrefixes = {"ing:refined_", "ing:refined:", "refined:", "boss_refined:"};
+        for (String prefix : refinedPrefixes) {
+            if (lower.startsWith(prefix)) {
+                return parseRefinedResidue(lower.substring(prefix.length()))
+                        .orElseThrow(() -> new IllegalArgumentException("unknown refined residue token: " + raw));
+            }
+        }
         if (lower.startsWith("ing:")) {
             String id = lower.substring(4);
             IngredientId ing = IngredientId.byId(id)
@@ -198,6 +262,11 @@ public final class IngredientToken implements Comparable<IngredientToken> {
 
     public Optional<SeasoningType> asSeasoning() {
         return kind == Kind.SEASONING ? SeasoningType.byId(id) : Optional.empty();
+    }
+
+    /** 精錬残滓トークンの場合のみ、その {@link BossResidueCatalog.Residue} を返す。 */
+    public Optional<BossResidueCatalog.Residue> asRefinedResidue() {
+        return kind == Kind.BOSS_REFINED_RESIDUE ? BossResidueCatalog.byRefinedId(id) : Optional.empty();
     }
 
     public boolean isFishLike() {
@@ -249,6 +318,8 @@ public final class IngredientToken implements Comparable<IngredientToken> {
     /** Whitelisted Japanese display name (safe for GUI & AI prompts; never echoes player input). */
     public String japaneseName() {
         return switch (kind) {
+            case BOSS_REFINED_RESIDUE -> BossResidueCatalog.byRefinedId(id)
+                    .map(BossResidueCatalog.Residue::refinedName).orElse(id);
             case INGREDIENT -> IngredientId.byId(id).map(IngredientId::displayName).orElse(id);
             case SEASONING -> SeasoningType.byId(id).map(SeasoningType::displayName).orElse(id);
             case CUSTOM_FISH -> FishBonusLogic.displayNameFor(id);

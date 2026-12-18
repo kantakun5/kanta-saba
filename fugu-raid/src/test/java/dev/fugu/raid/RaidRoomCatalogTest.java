@@ -26,7 +26,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Pure-Java contract tests for {@link RaidRoomCatalog} and {@link RaidRoomTemplate}, including the
- * Patrol P1-04 exhaustive 186,624-room geometry verification (36 templates x W=8..25 x D=8..25 x
+ * Patrol P1-04 exhaustive 274,752-room geometry verification (53 templates x W=8..25 x D=8..25 x
  * all 16 doorway connection bitmasks).
  */
 final class RaidRoomCatalogTest {
@@ -77,7 +77,7 @@ final class RaidRoomCatalogTest {
     }
 
     @Test
-    void catalogRegistersAllThirtyNineUniqueThemedTemplates() {
+    void catalogRegistersAllFiftyThreeUniqueThemedTemplates() {
         List<RaidRoomTemplate> all = RaidRoomCatalog.allTemplates();
         assertEquals(53, RaidRoomCatalog.CATALOG_SIZE);
         assertEquals(53, all.size(), "catalog must contain exactly 53 templates");
@@ -173,6 +173,104 @@ final class RaidRoomCatalogTest {
         }
         assertEquals(2, tier3Count, "VAULT_FORGE must register 2 TIER_3_VAULT rooms");
         assertEquals(2, tier4EliteCount, "VAULT_FORGE must register 2 TIER_4_ELITE_VAULT rooms");
+    }
+
+    @Test
+    void tierAwareSelectionExcludesTier4EliteVaultForT1T2AndKeepsT3T4LegacyPools() {
+        // Candidate pools: T1/T2 drop exactly the TIER_4_ELITE_VAULT templates; T3/T4/null keep all.
+        for (RaidFloorTheme theme : RaidFloorTheme.values()) {
+            for (RaidModuleType type : RaidModuleType.values()) {
+                List<RaidRoomTemplate> legacy = RaidRoomCatalog.templatesFor(theme, type);
+                for (RaidTier tier :
+                        new RaidTier[] {RaidTier.TIER_3, RaidTier.TIER_4, null}) {
+                    assertEquals(
+                            legacy,
+                            RaidRoomCatalog.templatesFor(theme, type, tier),
+                            "T3/T4/null pool must equal legacy pool for " + theme + "/" + type);
+                }
+                for (RaidTier tier : new RaidTier[] {RaidTier.TIER_1, RaidTier.TIER_2}) {
+                    List<RaidRoomTemplate> eligible =
+                            RaidRoomCatalog.templatesFor(theme, type, tier);
+                    for (RaidRoomTemplate template : eligible) {
+                        assertTrue(
+                                RaidRoomCatalog.isEligibleForTier(template, tier),
+                                tier + " pool contains ineligible template " + template.id());
+                        assertTrue(legacy.contains(template));
+                    }
+                    long excluded =
+                            legacy.stream()
+                                    .filter(
+                                            t ->
+                                                    t.lootTier()
+                                                            == RaidLootTier.TIER_4_ELITE_VAULT)
+                                    .count();
+                    assertEquals(
+                            legacy.size() - excluded,
+                            eligible.size(),
+                            tier + " must exclude only TIER_4_ELITE_VAULT for "
+                                    + theme
+                                    + "/"
+                                    + type);
+                }
+            }
+        }
+
+        // Direct selection: many room seeds, T1/T2 never land on an elite template and never
+        // spawn an elite archetype, while T3/T4 selection is byte-identical to legacy.
+        for (RaidFloorTheme theme : RaidFloorTheme.values()) {
+            for (RaidModuleType type : RaidModuleType.values()) {
+                if (RaidRoomCatalog.templatesFor(theme, type).isEmpty()) {
+                    continue;
+                }
+                for (int i = 0; i < 256; i++) {
+                    long roomSeed = RaidRoomCatalog.roomSeed(777L + i, theme.ordinal(), i % 5, i / 5);
+                    for (RaidTier tier : new RaidTier[] {RaidTier.TIER_1, RaidTier.TIER_2}) {
+                        RaidRoomTemplate picked =
+                                RaidRoomCatalog.selectTemplate(theme, type, roomSeed, tier);
+                        assertTrue(
+                                picked.lootTier() != RaidLootTier.TIER_4_ELITE_VAULT,
+                                tier
+                                        + " selected T4 elite template "
+                                        + picked.id()
+                                        + " for "
+                                        + theme
+                                        + "/"
+                                        + type);
+                        assertTrue(
+                                RaidRoomCatalog.isEligibleForTier(picked, tier),
+                                tier + " selected ineligible template " + picked.id());
+                    }
+                    RaidRoomTemplate legacy = RaidRoomCatalog.selectTemplate(theme, type, roomSeed);
+                    assertSame(
+                            legacy,
+                            RaidRoomCatalog.selectTemplate(theme, type, roomSeed, RaidTier.TIER_3),
+                            "T3 selection must match legacy");
+                    assertSame(
+                            legacy,
+                            RaidRoomCatalog.selectTemplate(theme, type, roomSeed, RaidTier.TIER_4),
+                            "T4 selection must match legacy");
+                    assertSame(
+                            legacy,
+                            RaidRoomCatalog.selectTemplate(theme, type, roomSeed, null),
+                            "null tier selection must match legacy");
+                }
+            }
+        }
+
+        // VAULT_FORGE LOOT is the concrete leak site: 2 of 4 templates are T4 elite.
+        List<RaidRoomTemplate> vaultLootT1 =
+                RaidRoomCatalog.templatesFor(
+                        RaidFloorTheme.VAULT_FORGE, RaidModuleType.LOOT, RaidTier.TIER_1);
+        assertEquals(2, vaultLootT1.size(), "T1 VAULT_FORGE LOOT pool keeps only the 2 T3 vault rooms");
+        for (RaidRoomTemplate t : vaultLootT1) {
+            assertEquals(RaidLootTier.TIER_3_VAULT, t.lootTier(), t.id());
+        }
+        assertEquals(
+                4,
+                RaidRoomCatalog.templatesFor(
+                                RaidFloorTheme.VAULT_FORGE, RaidModuleType.LOOT, RaidTier.TIER_4)
+                        .size(),
+                "T4 VAULT_FORGE LOOT pool unchanged");
     }
 
     @Test

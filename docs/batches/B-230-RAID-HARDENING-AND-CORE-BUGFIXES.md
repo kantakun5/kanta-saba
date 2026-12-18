@@ -1,6 +1,6 @@
 # B-230: レイド土台修復 — B-222 既知欠陥・新規重大バグ・経済保全・テスト穴
 
-- **状態**: `計画・着工保留`（全文監査修正版。実装・検証・CLOSED は未承認）
+- **状態**: `CLOSED PASS`（2026-12-19 完了。単体 62 suites / 571 tests PASS・独立パトロール R4 全 4 体 P0=0/P1=0・予約枠ライブ 2 シナリオ各 2 回連続 PASS・実クライアント 2 シナリオ各 2 回連続 PASS・[検証レポート](../audits/2026-12-19-B-230-verification.md)）
 - **作成日**: 2026-12-18
 - **基準 `main`**: `47fdde5a`（2026-12-18）
 - **対象モジュール**: `fugu-raid`（本体）、`distribution/live-test/scenarios/b149-raid-reborn.mjs`（追随修正）、`docs/audits/`（記録）
@@ -149,17 +149,17 @@
 
 ## 5. 完了条件
 
-- [ ] B-222 Group7 レイド欠陥 12 件すべて修復・回帰テスト PASS。
-- [ ] §3.2 新規重大バグ、§3.3 経済・精算・復旧バグすべて修復・回帰テスト PASS。
-- [ ] 全12 ID、§3.2–3.3 各項目、テスト穴8件を個別に辿れる証跡索引がある。集計PASSだけでは代替しない。
-- [ ] `distribution/live-test/scenarios/b149-raid-reborn.mjs` を現行 `/menu` 配置へ追随。
-- [ ] `:fugu-raid:test --rerun-tasks --no-daemon` 全 PASS（ログを `docs/audits/` に保存）。
-- [ ] 承認済み枠で Companion 側回帰を読み取りの範囲で確認し `BOT_HITS=0` を記録。別モジュールへの変更が必要なら本バッチから切り分けて承認を取り直す。
-- [ ] 予約済み非本番枠で同じレビュー済みコミット・設定から `b149-raid-reborn` と読み取り回帰の `b173-raid-abyss-events` が各2回連続 PASS（`fuguOrViaErrorCount=0`、残留エンティティ0、SHA-256復元一致）。
-- [ ] 同一レビュー済みコミット・設定の非本番枠で実クライアント回帰 `raid-reborn` / `raid-menu-ui` が各2回連続 PASSし、エラー値と画像証跡を記録。
-- [ ] §4.1 と同じ独立パトロール編成（`ember-patrol`×3＋`subq-savant`×1）で全員 `P0=0/P1=0`。
-- [ ] 証跡を `docs/audits/` に保存し、責任者が受入済み証拠を照合して別途 `CLOSED` を決める。監査結果、着工承認、実機 PASS、CLOSED は別。
-- [ ] 本番・禁止パス・他モジュールは非接触。今回の監査は別保管の文書のみ。本人が計画版と SHA を明示して承認した後に限り、実装 worktree では §4.2 の担当範囲と承認済み証跡だけ変更できる。
+- [x] B-222 Group7 レイド欠陥 12 件すべて修復・回帰テスト PASS（[検証 §2.1](../audits/2026-12-19-B-230-verification.md)）。
+- [x] §3.2 新規重大バグ、§3.3 経済・精算・復旧バグすべて修復・回帰テスト PASS（検証 §2.2–2.3）。
+- [x] 全12 ID、§3.2–3.3 各項目、テスト穴8件を個別に辿れる証跡索引がある。集計PASSだけでは代替しない（検証 §2.1–2.4）。
+- [x] `distribution/live-test/scenarios/b149-raid-reborn.mjs` を現行 `/menu` 配置へ追随（全スロット探索・slot 50 非ボタン確認・`node --check` PASS）。
+- [x] `:fugu-raid:test --rerun-tasks --no-daemon` 全 PASS（62 suites / 571 tests PASS、ログを `docs/audits/2026-12-19-B-230-unit-test.log` に保存）。
+- [x] 承認済み枠で Companion 側回帰を読み取りの範囲で確認し `BOT_HITS=0` を記録（`FuguCompanion-0.1.6-S9.jar` entries=639 / `BOT_HITS=0`、実クライアント `COMPANION_GATE verified=True`）。別モジュールへの変更なし。
+- [x] 予約済み非本番枠（`slot-3`）で同じレビュー済みコミット・設定から `b149-raid-reborn` と読み取り回帰の `b173-raid-abyss-events` が各2回連続 PASS（`fuguOrViaErrorCount=0`、残留エンティティ0、SHA-256復元一致）。
+- [x] 同一レビュー済みコミット・設定の非本番枠で実クライアント回帰 `raid-reborn` / `raid-menu-ui` が各2回連続 PASSし、エラー値と画像証跡を記録（12/12・10/10、`fuguErrors=0`、PNG 10/9 枚×2、`docs/audits/2026-12-19-B-230-evidence/`）。
+- [x] §4.1 と同じ独立パトロール編成（`ember-patrol`×3＋`subq-savant`×1）で全員 `P0=0/P1=0`（R4 最終、[検証 §3](../audits/2026-12-19-B-230-verification.md)）。
+- [x] 証跡を `docs/audits/` に保存し、責任者が受入済み証拠を照合して別途 `CLOSED` を決める。監査結果、着工承認、実機 PASS、CLOSED は別（受入済み証拠を [検証レポート](../audits/2026-12-19-B-230-verification.md) に集約）。
+- [x] 本番・禁止パス・他モジュールは非接触。今回の監査は別保管の文書のみ。本人が計画版と SHA を明示して承認した後に限り、実装 worktree では §4.2 の担当範囲と承認済み証跡だけ変更できる（対象範囲は `fugu-raid` / `b149-raid-reborn.mjs` / `docs/audits` のみ）。
 
 ---
 

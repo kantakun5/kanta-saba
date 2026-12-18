@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
-/** Unit tests for the 3-tier difficulty model and session storage. */
+/** Unit tests for the 4-tier difficulty model and session storage. */
 final class RaidTierTest {
     @Test
     void tierDefinitionsMatchLockedSpecification() {

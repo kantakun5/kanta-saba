@@ -137,6 +137,71 @@ final class RaidLayoutGeneratorTest {
     }
 
     @Test
+    void tierAwareGenerationExcludesTier4EliteVaultForT1T2AcrossSeeds() {
+        // B-230 invariant: T1 (2F) and T2 (3F) layouts never contain a TIER_4_ELITE_VAULT
+        // template (nor its elite guard) on any cell, for any seed.
+        for (RaidTier tier : new RaidTier[] {RaidTier.TIER_1, RaidTier.TIER_2}) {
+            int floors = tier.floors();
+            for (long seed = 0; seed < 64; seed++) {
+                RaidLayout layout =
+                        RaidLayoutGenerator.generate(WIDTH, DEPTH, floors, 8, 25, 256, seed, tier);
+                String label = tier + " seed=" + seed;
+                assertEquals(floors, layout.floorCount(), label);
+                for (RaidCell cell : layout.cells()) {
+                    RaidRoomTemplate template = RaidRoomCatalog.requireById(cell.templateId());
+                    assertTrue(
+                            RaidRoomCatalog.isEligibleForTier(template, tier),
+                            label + ": ineligible template " + template.id() + " at " + cell);
+                    assertTrue(
+                            template.lootTier() != RaidLootTier.TIER_4_ELITE_VAULT,
+                            label + ": T4 elite template leaked at " + cell);
+                    assertFalse(template.elite(), label + ": elite template leaked " + template.id());
+                    for (RaidMobArchetype mob : template.mobArchetypes()) {
+                        assertFalse(
+                                mob.elite(),
+                                label + ": elite mob " + mob + " leaked via " + template.id());
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    void tierAwareGenerationKeepsT3T4LayoutsIdenticalToLegacy() {
+        // B-230 compat: T3 (3F) and T4 (4F) tier-aware generation equals the legacy
+        // tier-unspecified generation for the same seed/floor count.
+        for (RaidTier tier : new RaidTier[] {RaidTier.TIER_3, RaidTier.TIER_4}) {
+            int floors = tier.floors();
+            for (long seed : SEEDS) {
+                RaidLayout legacy =
+                        RaidLayoutGenerator.generate(WIDTH, DEPTH, floors, 8, 25, 256, seed);
+                RaidLayout aware =
+                        RaidLayoutGenerator.generate(WIDTH, DEPTH, floors, 8, 25, 256, seed, tier);
+                String label = tier + " seed=" + seed;
+                assertEquals(legacy.cells(), aware.cells(), label + ": cells");
+                assertEquals(legacy.types(), aware.types(), label + ": types");
+                assertEquals(legacy.connections(), aware.connections(), label + ": connections");
+                assertEquals(legacy.roomSizes(), aware.roomSizes(), label + ": roomSizes");
+            }
+        }
+        // And the T4 elite pool remains reachable in generated T4 layouts over many seeds.
+        boolean sawEliteVault = false;
+        for (long seed = 0; seed < 64 && !sawEliteVault; seed++) {
+            RaidLayout layout =
+                    RaidLayoutGenerator.generate(
+                            WIDTH, DEPTH, 4, 8, 25, 256, seed, RaidTier.TIER_4);
+            for (RaidCell cell : layout.cells()) {
+                if (RaidRoomCatalog.requireById(cell.templateId()).lootTier()
+                        == RaidLootTier.TIER_4_ELITE_VAULT) {
+                    sawEliteVault = true;
+                    break;
+                }
+            }
+        }
+        assertTrue(sawEliteVault, "T4 layouts must still be able to draw TIER_4_ELITE_VAULT rooms");
+    }
+
+    @Test
     void minimumTwoByTwoByTwoLayoutIsFullyReachable() {
         RaidLayout layout = RaidLayoutGenerator.generate(2, 2, 2, 8, 8, 128, 1L);
         assertEquals(2, layout.floorCount());

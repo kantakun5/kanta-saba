@@ -4,37 +4,47 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.SQLException;
+import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 import org.bukkit.Bukkit;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
+import dev.fugu.life.activity.LifeAnglerGuard;
+import dev.fugu.life.activity.LifeArchitectGuard;
+import dev.fugu.life.activity.LifeExplorerRules;
+import dev.fugu.life.activity.LifeHarvestGuard;
 import dev.fugu.life.companion.LifeCompanionUiService;
 import dev.fugu.life.ledger.LifeClock;
 import dev.fugu.life.payout.LifePayoutDispatcher;
 
 /**
- * FuguLife plugin entry point (Wave 3 UI/HUD base + B-245b Slice 2B
+ * FuguLife plugin entry point (Wave 3 UI/HUD base + B-245b Slice 3
  * wiring): registers the {@code /life} / {@code /life1} / {@code /life2}
  * commands, the {@code fugu:life_c2s} incoming channel with the three
  * outgoing channels ({@code fugu:life_s2c} / {@code fugu:life_hud_s2c} /
  * {@code fugu:life_vfx_s2c}), join/world/quit events, the mining listener
  * with placed-block origin tracking, the furnace/brewing lot listeners,
+ * and the five Slice 3 vanilla-reward listeners (harvest, angler,
+ * blacksmith, architect, explorer),
  * startup payout recovery and the periodic payout retry. Business time
  * comes from the live {@link LifeClock} system clock, and all DB work runs
  * on the bounded {@link BukkitLifePluginRuntime} executor shared by the
  * bridge, the command executor and the mining listener — the main thread
  * only captures sessions/blocks and delivers results; life-rune XP grants
- * hop back to the main thread inside {@link DynamicLifeRuneXpSpi}. Slice 2B
+ * hop back to the main thread inside {@link DynamicLifeRuneXpSpi}. Slice 3
  * additionally connects the smelting/brewing reward routes (furnace and
  * brewing lot listeners record real manual-claim activity through
- * {@link LifeCompanionUiService}) and pushes the refreshed state page/HUD
- * to the settled player as soon as a {@code LIFE_QUEST} payout commits
- * ({@code CLAIMED} immediate reflection, no {@code /life} reopen), on top
- * of the Slice 2A miner recording, quest claim, coin/treasury payout,
- * life-rune XP return and placed/furnace/brewing lot tracking; every other
- * feature stays OFF ({@code featureFlagsMask=0x00000000}).
+ * {@link LifeCompanionUiService}), the five other jobs' vanilla reward
+ * routes (harvester/chef, angler, blacksmith, architect, explorer) and
+ * pushes the refreshed state page/HUD to the settled player as soon as a
+ * {@code LIFE_QUEST} payout commits ({@code CLAIMED} immediate reflection,
+ * no {@code /life} reopen), on top of the Slice 2A miner recording, quest
+ * claim, coin/treasury payout, life-rune XP return and
+ * placed/furnace/brewing lot tracking; every other feature stays OFF
+ * ({@code featureFlagsMask=0x00000000}).
  * {@code onEnable} is guarded against double invocation and
  * {@code onDisable} is idempotent (retry task cancelled, dispatcher
  * reference dropped, placed-block memory stopped, channels unregistered,
@@ -50,25 +60,45 @@ public final class FuguLifePlugin extends JavaPlugin {
     private LifePluginRuntime runtime;
     private volatile LifePayoutDispatcher payoutDispatcher;
     private LifePlacedBlockStore placedBlockStore;
+    private LifeExplorerListener explorerListener;
     private BukkitTask payoutRetryTask;
     private final AtomicBoolean inFlightRecoveryDone = new AtomicBoolean(false);
 
     @Override
     public void onEnable() {
         if (service != null || bridge != null || runtime != null || payoutDispatcher != null
-                || placedBlockStore != null) {
+                || placedBlockStore != null || explorerListener != null) {
             getLogger().warning("FuguLife は既に有効化されています（二重 onEnable を無視します）");
             return;
         }
         inFlightRecoveryDone.set(false);
         saveDefaultConfig();
+        List<String> rawExplorerWorlds = getConfig().getStringList("explorer-allowed-worlds");
+        int invalidExplorerWorldCount = 0;
+        if (rawExplorerWorlds != null) {
+            for (String rawWorld : rawExplorerWorlds) {
+                if (rawWorld == null || rawWorld.isBlank()) {
+                    invalidExplorerWorldCount++;
+                    continue;
+                }
+                try {
+                    UUID.fromString(rawWorld.trim());
+                } catch (IllegalArgumentException ex) {
+                    invalidExplorerWorldCount++;
+                }
+            }
+        }
+        if (invalidExplorerWorldCount > 0) {
+            getLogger().warning("explorer-allowed-worlds に不正な UUID が " + invalidExplorerWorldCount + " 件あり無視します");
+        }
         LifePluginSettings settings = LifePluginSettings.of(
                 getConfig().getString("database-file", LifePluginSettings.DEFAULT_DATABASE_FILE),
                 getConfig().getBoolean("verification-fixture",
                         LifePluginSettings.DEFAULT_VERIFICATION_FIXTURE),
                 getConfig().getString("currency-id", LifePluginSettings.DEFAULT_CURRENCY_ID),
                 getConfig().getLong("payout-retry-ticks",
-                        LifePluginSettings.DEFAULT_PAYOUT_RETRY_TICKS));
+                        LifePluginSettings.DEFAULT_PAYOUT_RETRY_TICKS),
+                LifeExplorerRules.parseAllowedWorlds(rawExplorerWorlds));
         try {
             Files.createDirectories(getDataFolder().toPath());
         } catch (IOException ex) {
@@ -119,13 +149,27 @@ public final class FuguLifePlugin extends JavaPlugin {
                 new LifeFurnaceLotListener(this, service, runtime, getLogger()), this);
         getServer().getPluginManager().registerEvents(
                 new LifeBrewingLotListener(this, service, runtime, getLogger()), this);
+        LifeHarvestGuard harvestGuard = new LifeHarvestGuard(System::currentTimeMillis);
+        LifeAnglerGuard anglerGuard = new LifeAnglerGuard();
+        LifeArchitectGuard architectGuard = new LifeArchitectGuard(System::currentTimeMillis);
+        getServer().getPluginManager().registerEvents(
+                new LifeHarvestListener(service, runtime, placedBlocks, harvestGuard, getLogger()), this);
+        getServer().getPluginManager().registerEvents(
+                new LifeAnglerListener(service, runtime, anglerGuard, getLogger()), this);
+        getServer().getPluginManager().registerEvents(
+                new LifeBlacksmithListener(this, service, runtime, getLogger()), this);
+        getServer().getPluginManager().registerEvents(
+                new LifeArchitectListener(service, runtime, architectGuard, getLogger()), this);
+        explorerListener = new LifeExplorerListener(this, service, runtime, placedBlocks, settings.explorerAllowedWorlds(), getLogger());
+        getServer().getPluginManager().registerEvents(explorerListener, this);
         payoutRetryTask = Bukkit.getScheduler().runTaskTimer(this, this::triggerPayoutDispatch,
                 20L, settings.payoutRetryTicks());
         // Single initial dispatch: the DB task piggybacks the one-time startup
         // recovery (see triggerPayoutDispatch), so no separate recovery-only
         // submission exists and nothing is submitted twice here.
         triggerPayoutDispatch();
-        getLogger().info("FuguLife Wave 2 Slice 2B を有効化しました（採掘師の採掘・精錬、錬金術師のバニラ醸造の報酬導線・依頼受取・コイン/国庫支給・生活ルーンXP還元・設置/炉/醸造ロット追跡・CLAIMED 即時反映、他は OFF）");
+        getLogger().info("FuguLife 探検家報酬の許可ワールド数=" + settings.explorerAllowedWorlds().size());
+        getLogger().info("FuguLife Wave 2 Slice 3 を有効化しました（採掘師・精錬、錬金術師のバニラ醸造、他 5 職のバニラ報酬導線、依頼受取、コイン/国庫支給、生活ルーンXP還元、CLAIMED 即時反映。外部 SPI・実スキル等は OFF）");
     }
 
     /**
@@ -172,6 +216,14 @@ public final class FuguLifePlugin extends JavaPlugin {
                 getLogger().log(Level.FINE, "life payout retry cancel skipped", ex);
             }
             payoutRetryTask = null;
+        }
+        if (explorerListener != null) {
+            try {
+                explorerListener.shutdown();
+            } catch (RuntimeException ex) {
+                getLogger().log(Level.FINE, "life explorer listener shutdown skipped", ex);
+            }
+            explorerListener = null;
         }
         payoutDispatcher = null;
         if (placedBlockStore != null) {

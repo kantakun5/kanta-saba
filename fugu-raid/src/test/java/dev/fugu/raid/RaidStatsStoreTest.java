@@ -3,6 +3,7 @@ package dev.fugu.raid;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -11,7 +12,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
-import java.util.stream.Stream;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -98,20 +98,191 @@ final class RaidStatsStoreTest {
     }
 
     @Test
-    void corruptStoreIsQuarantinedCleanly(@TempDir Path tempDir) throws IOException {
+    void syntaxCorruptStoreIsDegradedAndRefusesSaveUntilRepaired(@TempDir Path tempDir)
+            throws IOException {
+        // B-230 §3.3: parse failure is "original unreadable" - degraded, original left in
+        // place, and auto-save (including record* saves) is refused.
         Path file = tempDir.resolve("raid-stats.yml");
-        Files.writeString(file, ":::not_valid_yaml:::\n\t[unclosed_bracket", StandardCharsets.UTF_8);
+        String corrupt = ":::not_valid_yaml:::\n\t[unclosed_bracket";
+        Files.writeString(file, corrupt, StandardCharsets.UTF_8);
 
-        RaidStatsStore store = new RaidStatsStore(file, RaidLootTagVanillaTest.PaperRuntime.silentLogger());
+        RaidStatsStore store =
+                new RaidStatsStore(file, RaidLootTagVanillaTest.PaperRuntime.silentLogger());
         store.load();
-        assertNotNull(store.lastQuarantinedPath());
-        assertTrue(Files.exists(store.lastQuarantinedPath()));
-        try (Stream<Path> files = Files.list(tempDir)) {
-            assertTrue(files.anyMatch(p -> p.getFileName().toString().contains(".corrupt-")));
-        }
+        assertTrue(store.isDegraded());
+        assertEquals(RaidStatsStore.LoadStatus.UNREADABLE_DEGRADED, store.lastLoadReport().status());
+        assertNull(store.lastQuarantinedPath());
+        assertEquals(corrupt, Files.readString(file, StandardCharsets.UTF_8));
 
         store.recordExtraction(P1, "Survivor", RaidTier.TIER_1, 300, 11_000L);
-        assertTrue(Files.exists(file), "new clean store must save cleanly after quarantine");
+        assertEquals(
+                corrupt,
+                Files.readString(file, StandardCharsets.UTF_8),
+                "degraded store must never overwrite the original");
+
+        RaidStatsStore restarted =
+                new RaidStatsStore(file, RaidLootTagVanillaTest.PaperRuntime.silentLogger());
+        restarted.load();
+        assertTrue(restarted.isDegraded(), "restart must stay degraded until repaired");
+        assertEquals(corrupt, Files.readString(file, StandardCharsets.UTF_8));
+    }
+
+    private static String mixedStatsYaml() {
+        return """
+                version: 1
+                players:
+                  %s:
+                    name: Alpha
+                    runsStarted: 3
+                    extractions: 2
+                    totalLootCoins: 29000
+                  not-a-uuid:
+                    name: Bad
+                    runsStarted: 1
+                  %s:
+                    name: Beta
+                    runsStarted: "not-a-number"
+                    extractions: 7
+                """.formatted(P1, P2);
+    }
+
+    @Test
+    void mixedRowsKeepValidStatsAndPreserveOriginalCopy(@TempDir Path tempDir) throws IOException {
+        Path file = tempDir.resolve("raid-stats.yml");
+        String original = mixedStatsYaml();
+        Files.writeString(file, original, StandardCharsets.UTF_8);
+
+        RaidStatsStore store =
+                new RaidStatsStore(file, RaidLootTagVanillaTest.PaperRuntime.silentLogger());
+        store.load();
+
+        assertFalse(store.isDegraded());
+        assertEquals(RaidStatsStore.LoadStatus.PARTIAL_REJECTED, store.lastLoadReport().status());
+        assertEquals(1, store.lastLoadReport().acceptedCount());
+        assertEquals(2, store.lastLoadReport().rejectedCount());
+        RaidStatsStore.PlayerStats alpha = store.snapshot(P1);
+        assertEquals("Alpha", alpha.lastName());
+        assertEquals(3, alpha.runsStarted());
+        assertEquals(2, alpha.extractions());
+        assertEquals(29_000L, alpha.totalLootCoins());
+        assertEquals(0, store.snapshot(P2).runsStarted(), "malformed row must be isolated");
+
+        assertNotNull(store.lastQuarantinedPath());
+        assertEquals(
+                original,
+                Files.readString(store.lastQuarantinedPath(), StandardCharsets.UTF_8),
+                "original bytes are preserved before any save replaces the file");
+
+        assertTrue(store.save());
+        RaidStatsStore restarted =
+                new RaidStatsStore(file, RaidLootTagVanillaTest.PaperRuntime.silentLogger());
+        restarted.load();
+        assertEquals(RaidStatsStore.LoadStatus.OK, restarted.lastLoadReport().status());
+        assertEquals("Alpha", restarted.snapshot(P1).lastName());
+    }
+
+    @Test
+    void allRowsRejectedIsDegradedAndUntouched(@TempDir Path tempDir) throws IOException {
+        Path file = tempDir.resolve("raid-stats.yml");
+        String original = "version: 1\nplayers:\n  not-a-uuid:\n    name: Bad\n    runsStarted: 1\n";
+        Files.writeString(file, original, StandardCharsets.UTF_8);
+
+        RaidStatsStore store =
+                new RaidStatsStore(file, RaidLootTagVanillaTest.PaperRuntime.silentLogger());
+        store.load();
+        assertTrue(store.isDegraded());
+        assertEquals(
+                RaidStatsStore.LoadStatus.ALL_REJECTED_DEGRADED, store.lastLoadReport().status());
+        assertNull(store.lastQuarantinedPath());
+        assertEquals(original, Files.readString(file, StandardCharsets.UTF_8));
+
+        assertFalse(store.save());
+        store.recordRunStarted(P1, "Alpha");
+        assertEquals(original, Files.readString(file, StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void blankAndEmptyPlayersAreNormalEmpty(@TempDir Path tempDir) throws IOException {
+        Path blank = tempDir.resolve("raid-stats.yml");
+        Files.writeString(blank, "  \n", StandardCharsets.UTF_8);
+        RaidStatsStore blankStore =
+                new RaidStatsStore(blank, RaidLootTagVanillaTest.PaperRuntime.silentLogger());
+        blankStore.load();
+        assertFalse(blankStore.isDegraded());
+        assertEquals(RaidStatsStore.LoadStatus.EMPTY_NORMAL, blankStore.lastLoadReport().status());
+        blankStore.recordRunStarted(P1, "Alpha");
+        assertEquals(1, blankStore.snapshot(P1).runsStarted());
+
+        Path emptyPlayers = tempDir.resolve("empty.yml");
+        Files.writeString(emptyPlayers, "version: 1\nplayers: {}\n", StandardCharsets.UTF_8);
+        RaidStatsStore emptyStore =
+                new RaidStatsStore(emptyPlayers, RaidLootTagVanillaTest.PaperRuntime.silentLogger());
+        emptyStore.load();
+        assertFalse(emptyStore.isDegraded());
+        assertEquals(RaidStatsStore.LoadStatus.EMPTY_NORMAL, emptyStore.lastLoadReport().status());
+    }
+
+    /** Fault-injectable file ops for {@link RaidStatsStore} partial-load copy failures. */
+    private static final class StatsFileOps implements RaidStatsStore.FileOps {
+        boolean failCopy;
+
+        @Override
+        public boolean exists(Path path) {
+            return Files.exists(path);
+        }
+
+        @Override
+        public String readString(Path path) throws IOException {
+            return Files.readString(path, StandardCharsets.UTF_8);
+        }
+
+        @Override
+        public void writeString(Path path, String content) throws IOException {
+            Files.writeString(path, content, StandardCharsets.UTF_8);
+        }
+
+        @Override
+        public void moveAtomicOrReplace(Path source, Path target) throws IOException {
+            Files.move(
+                    source,
+                    target,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+        }
+
+        @Override
+        public void createDirectories(Path dir) throws IOException {
+            Files.createDirectories(dir);
+        }
+
+        @Override
+        public void copy(Path source, Path target) throws IOException {
+            if (failCopy) {
+                throw new IOException("injected copy failure");
+            }
+            Files.copy(source, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    @Test
+    void partialLoadCopyFailureKeepsRowsInMemoryButRefusesSaves(@TempDir Path tempDir)
+            throws IOException {
+        Path file = tempDir.resolve("raid-stats.yml");
+        String original = mixedStatsYaml();
+        Files.writeString(file, original, StandardCharsets.UTF_8);
+        StatsFileOps ops = new StatsFileOps();
+        ops.failCopy = true;
+
+        RaidStatsStore store =
+                new RaidStatsStore(
+                        file, RaidLootTagVanillaTest.PaperRuntime.silentLogger(), ops);
+        store.load();
+        assertEquals("Alpha", store.snapshot(P1).lastName(), "valid rows remain in memory");
+        assertTrue(store.isDegraded());
+        assertEquals(RaidStatsStore.LoadStatus.PARTIAL_REJECTED, store.lastLoadReport().status());
+        assertNull(store.lastLoadReport().quarantinedPathOrNull());
+        assertFalse(store.save());
+        assertEquals(original, Files.readString(file, StandardCharsets.UTF_8));
     }
 
     @Test

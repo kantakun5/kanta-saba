@@ -899,12 +899,12 @@ public final class CombatHudLayoutScreen extends Screen {
     }
 
     private ScreenRect minimapPreviewRect() {
+        int[] base =
+                minecraft != null
+                        ? MinimapHudOverlay.measureBaseSize(minecraft)
+                        : MinimapHudOverlay.measureBaseSize();
         return CombatHudLayout.computeRect(
-                width,
-                height,
-                MinimapHudOverlay.BASE_WIDTH,
-                MinimapHudOverlay.BASE_HEIGHT,
-                CombatClientSettings.get().hudLayout(HudPart.MINIMAP_HUD));
+                width, height, base[0], base[1], CombatClientSettings.get().hudLayout(HudPart.MINIMAP_HUD));
     }
 
     private int toolbarHeight() {

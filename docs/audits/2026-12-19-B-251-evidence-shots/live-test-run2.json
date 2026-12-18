@@ -1,0 +1,124 @@
+{
+  "scenario": "b251-boss-life",
+  "startedAt": "2026-12-18T18:51:34.740Z",
+  "finishedAt": "2026-12-18T18:52:33.327Z",
+  "durationMs": 58587,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "join three bots",
+      "pass": true,
+      "durationMs": 1111,
+      "detail": "fugubot1 fugubot2 fugubot3"
+    },
+    {
+      "name": "prepare arena and jobs",
+      "pass": true,
+      "durationMs": 23718,
+      "detail": "2 inside via /hunt join ([Hunt] コロシアムへ移動した（/hunt leave で元の場所へ戻れます） | [Hunt] コロシアムへ移動した（/hunt leave で元の場所へ戻れます）) + 1 outside; jobs ready"
+    },
+    {
+      "name": "hunt start chogath",
+      "pass": true,
+      "durationMs": 12981,
+      "detail": "[Hunt] チョガス が現れた（Rcon / HP 638）\n[Hunt] 地割れ・棘。横に歩く。職スキルが正解\n[Hunt] 70%で雄叫び、40%で捕食。採取はレイド技\n[Hunt] 開始 encounter=794db8aada68404bba2abcf6 kit=chogath hp=638 participants=2 model=chogath | [Hunt] 戦闘中 encounter=794db8aada68404bba2abcf6  必要人数=1（アリーナ参加者）  アリーナ=2人  オンライン=3人  アリーナ=専用コロシアム (fugu_hunt_arena)"
+    },
+    {
+      "name": "outside bot is not pulled into the arena",
+      "pass": true,
+      "durationMs": 1504,
+      "detail": "fugubot3 stays outside dist=60.0"
+    },
+    {
+      "name": "outside skill does not count",
+      "pass": true,
+      "durationMs": 810,
+      "detail": "fugubot3 used /js1 outside"
+    },
+    {
+      "name": "inside support counts",
+      "pass": true,
+      "durationMs": 812,
+      "detail": "fugubot2 used /js1 inside (not required for eligibility; damage below guarantees it)"
+    },
+    {
+      "name": "damage and defeat boss",
+      "pass": true,
+      "durationMs": 12751,
+      "detail": "[Combat] 参加報酬: 戦闘XP +600 / 狩人の証 +3 / スキル(仮想倉庫): レジェンド 覇者の咆哮 | [Combat] 参加報酬: 戦闘XP +600 / 狩人の証 +3 / スキル(仮想倉庫): コモン ボルトの雨 | residue1=[Hunt] ボス残滓「虚無の残滓」×2 を郵便へ送りました: /fugu claim | residue2=[Hunt] ボス残滓「虚無の残滓」×1 を郵便へ送りました: /fugu claim | damageMvp=[Hunt] ダメージMVP追加: 狩人の証 +2 | supportMvp=(なし: /js1 CD等で支援MVPが付かない場合は記録のみ)"
+    },
+    {
+      "name": "outside bot gets no reward or residue",
+      "pass": true,
+      "durationMs": 2006,
+      "detail": "fugubot3 has no reward line and no residue mail"
+    },
+    {
+      "name": "claim residue via /fugu claim",
+      "pass": true,
+      "durationMs": 1347,
+      "detail": "fugubot1 claimed [郵便を 2 件受け取りました claimStatus=CLAIMED saveObserved=true] residue PDC ok amethyst_shard x2 (direct:This argument accepts a single NBT value | slot36/amethyst_shard:fugubot1 has the following entity data: \"chogath_void_residue\"); fugubot2 claimed [郵便を 1 件受け取りました claimStatus=CLAIMED saveObserved=true] residue PDC ok amethyst_shard x1 (direct:fugubot2 has the following entity data: \"chogath_void_residue\")"
+    },
+    {
+      "name": "boss gates default OFF",
+      "pass": true,
+      "durationMs": 950,
+      "detail": "dishes=40 ok; cookGive=[[料理] ボス料理は現在無効です（boss-dishes.enabled: false）: 紅蓮の炭火焼き]; potionRejected ok; inventoryMarkers=absent"
+    }
+  ],
+  "notes": [
+    "fugubot1 /hunt join: [Hunt] コロシアムへ移動した（/hunt leave で元の場所へ戻れます）",
+    "fugubot2 /hunt join: [Hunt] コロシアムへ移動した（/hunt leave で元の場所へ戻れます）",
+    "fugubot1 /jobs join Hunter chat=[\"Hunter はすでに就いている職業です\"]",
+    "fugubot2 /jobs join Crafter chat=[\"Crafter はすでに就いている職業です\"]",
+    "fugubot3 /jobs join Crafter chat=[\"Crafter はすでに就いている職業です\"]",
+    "status before: [Hunt] 待機中  必要人数=1（アリーナ参加者）  アリーナ=2人  オンライン=3人  アリーナ=専用コロシアム (fugu_hunt_arena)",
+    "status after: [Hunt] 戦闘中 encounter=794db8aada68404bba2abcf6  必要人数=1（アリーナ参加者）  アリーナ=2人  オンライン=3人  アリーナ=専用コロシアム (fugu_hunt_arena)",
+    "fugubot1 tpBoss到着検証（18000座標固定）は不成立でしたが、コロシアム内でボス近接を確認したため続行します: tp at boss did not reach the arena (4.5,64,0.5): Teleported fugubot1 to 4.500000, 64.000000, 0.500000",
+    "fugubot2 tpBoss到着検証（18000座標固定）は不成立でしたが、コロシアム内でボス近接を確認したため続行します: tp at boss did not reach the arena (0.2440828139098068,64,0.971616802334573): Teleported fugubot2 to 0.244083, 64.000000, 0.971617",
+    "reward1: [Combat] 参加報酬: 戦闘XP +600 / 狩人の証 +3 / スキル(仮想倉庫): レジェンド 覇者の咆哮",
+    "reward2: [Combat] 参加報酬: 戦闘XP +600 / 狩人の証 +3 / スキル(仮想倉庫): コモン ボルトの雨",
+    "residue1: [Hunt] ボス残滓「虚無の残滓」×2 を郵便へ送りました: /fugu claim",
+    "residue2: [Hunt] ボス残滓「虚無の残滓」×1 を郵便へ送りました: /fugu claim",
+    "damageMvp(bot1, record only): [Hunt] ダメージMVP追加: 狩人の証 +2",
+    "supportMvp(bot2, record only): (なし: /js1 CD等で支援MVPが付かない場合は記録のみ)",
+    "fugubot1 residue x2（初回確定1＋MVP+1）",
+    "fugubot2 residue x1（通知は確認済み。x2でない理由はMVP有無/日次上限/再実行時抽選で変動しうるため失敗扱いにしない）",
+    "fugubot1 claim: 郵便を 2 件受け取りました claimStatus=CLAIMED saveObserved=true",
+    "fugubot2 claim: 郵便を 1 件受け取りました claimStatus=CLAIMED saveObserved=true",
+    "cook admin status: crops=0 skillets=0 pots=0 feasts=0 kitchens=0 total=0 pack=true:8365 ai=true:sarashina3-nano db=ok unified=true stations=0 smokers=0 dishes=40\n[料理] 定番料理=40 AIレシピ登録数=2 packUrl=http://10.69.161.88:8365/FuguUnifiedPack.zip",
+    "cook admin give boss_ignis_grill: [料理] ボス料理は現在無効です（boss-dishes.enabled: false）: 紅蓮の炭火焼き",
+    "fugupotion give boss_slayer_guard: 種類が不正です。使えるのは amplify, low_gravity, high_gravity, shrink, grow, dealt_up, taken_up, food_double, food_half, poop_smell, poop_slip, fov_wide, fov_narrow, magnet, ore_sonar, moon_leap, dash_wind, decoy_clone, rainbow_aura, titan_reach, feather_step, double_xp, mystery_brew",
+    "fugubot1 Inventory にボス準備品マーカーなし (len=127)"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[03:51:32] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1125",
+    "opsSha256After": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
+    "coordLeaseId": "",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "b251-boss-life",
+    "opsSha256Before": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1"
+  }
+}

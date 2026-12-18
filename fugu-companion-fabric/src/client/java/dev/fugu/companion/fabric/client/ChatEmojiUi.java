@@ -9,6 +9,7 @@ import dev.fugu.companion.client.emoji.EmojiPickerLayout.PickerGeometry;
 import dev.fugu.companion.client.emoji.EmojiPickerLayout.Rect;
 import dev.fugu.companion.client.ui.McUiPalette;
 import dev.fugu.companion.fabric.client.DiscordEmojiTextureCache.TextureSample;
+import dev.fugu.companion.fabric.media.VoiceUiLayout;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -52,7 +53,7 @@ public final class ChatEmojiUi {
         }
         activeScreen = screen;
         activeChatInput = chatInput;
-        chatInput.setWidth(EmojiPickerLayout.chatInputWidth(screen.width));
+        chatInput.setWidth(VoiceUiLayout.chatInputWidth(screen.width, screen.height));
         Font font = Minecraft.getInstance().font;
         PickerGeometry geom = EmojiPickerLayout.pickerLayout(screen.width, screen.height);
         Rect sb = geom.searchBox();

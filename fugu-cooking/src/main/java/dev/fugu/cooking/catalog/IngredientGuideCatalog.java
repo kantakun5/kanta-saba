@@ -114,6 +114,10 @@ public final class IngredientGuideCatalog {
             case TAG -> tagSourceText(token);
             case MATERIAL -> materialSourceText(token);
             case SEASONING -> "入手: /cook shop のショップで購入";
+            // B-251 精錬残滓: 対応ボスの生残滓を精錬したものだけがボス料理の材料になる。
+            case BOSS_REFINED_RESIDUE -> token.asRefinedResidue()
+                    .map(r -> "入手: 対応ボスの残滓「" + r.displayName() + "」を精錬した「" + r.refinedName() + "」")
+                    .orElseGet(() -> "入手: ボス残滓の精錬品");
         };
     }
 

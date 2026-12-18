@@ -403,6 +403,43 @@ public final class RaidSettlementPlanner {
         }
         RaidLootSettlement.TimeoutSplit split =
                 RaidLootSettlement.splitForTimeout(lootSlots, keepRatio, random);
+        return planTimeoutWithKeptSplits(inputs, split.keptBySlot(), mailbox);
+    }
+
+    /**
+     * B-230 L6: timeout plan driven by an already-decided (durably persisted) kept split
+     * instead of drawing a new random split. Kept amounts are clamped to each slot's current
+     * loot amount; slots absent from the map keep 0. Totals are recomputed from the clamped
+     * amounts so {@link TimeoutPlan} unit conservation holds for the supplied inputs.
+     */
+    public static TimeoutPlan planTimeoutWithKeptSplits(
+            List<SlotInput> inputs,
+            java.util.Map<Integer, Integer> keptBySlotIndex,
+            MailboxPort mailbox) {
+        Objects.requireNonNull(inputs, "inputs");
+        java.util.Map<Integer, Integer> keptInput =
+                keptBySlotIndex == null ? java.util.Map.of() : keptBySlotIndex;
+        int totalUnits = 0;
+        int keptUnits = 0;
+        java.util.Map<Integer, Integer> clampedKept = new java.util.HashMap<>();
+        for (SlotInput input : inputs) {
+            if (input != null
+                    && input.kind() == ItemKind.CURRENT_RAID_LOOT
+                    && input.amount() > 0) {
+                int kept =
+                        Math.max(
+                                0,
+                                Math.min(
+                                        input.amount(),
+                                        keptInput.getOrDefault(input.slotIndex(), 0)));
+                clampedKept.put(input.slotIndex(), kept);
+                totalUnits += input.amount();
+                keptUnits += kept;
+            }
+        }
+        RaidLootSettlement.TimeoutSplit split =
+                new RaidLootSettlement.TimeoutSplit(
+                        totalUnits, keptUnits, totalUnits - keptUnits, java.util.Map.copyOf(clampedKept));
 
         StorageSim sim = new StorageSim();
         List<SlotMutation> nonTransientMutations = new ArrayList<>();

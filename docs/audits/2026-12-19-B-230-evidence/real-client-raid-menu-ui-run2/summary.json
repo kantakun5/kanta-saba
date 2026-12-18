@@ -1,0 +1,236 @@
+{
+    "scenario":  "raid-menu-ui",
+    "slot":  "slot-3",
+    "target":  "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-3",
+    "serverPort":  1125,
+    "rconPort":  25577,
+    "botUser":  "fugubot1",
+    "timeoutSec":  240,
+    "pass":  true,
+    "timedOut":  false,
+    "botPrepared":  true,
+    "botJoinedAt":  "2026-12-18T19:39:33.6678570Z",
+    "clientExitCode":  0,
+    "reportFound":  true,
+    "reportPass":  true,
+    "reportError":  null,
+    "report":  {
+                   "scenario":  "raid-menu-ui",
+                   "pass":  true,
+                   "status":  "PASS",
+                   "user":  "fugubot1",
+                   "target":  "127.0.0.1:1125",
+                   "error":  null,
+                   "startedAtMs":  1797622768649,
+                   "finishedAtMs":  1797622788424,
+                   "elapsedMs":  19775,
+                   "metrics":  {
+                                   "screenshotCount":  9
+                               },
+                   "steps":  [
+                                 {
+                                     "name":  "01_menu_raid_status",
+                                     "status":  "PASS",
+                                     "detail":  "HubMenuScreen adventure tab with raid_status inline panel",
+                                     "durationMs":  13181
+                                 },
+                                 {
+                                     "name":  "02_menu_op_raid",
+                                     "status":  "PASS",
+                                     "detail":  "HubMenuScreen admin tab with op_raid inline panel",
+                                     "durationMs":  1845
+                                 },
+                                 {
+                                     "name":  "03_raid_ui_tab0_sortie",
+                                     "status":  "PASS",
+                                     "detail":  "FuguRaidScreen Tab 0 Sortie (tiers=4, admin=true)",
+                                     "durationMs":  604
+                                 },
+                                 {
+                                     "name":  "04_raid_ui_tab1_party",
+                                     "status":  "PASS",
+                                     "detail":  "FuguRaidScreen Tab 1 Party created and ready",
+                                     "durationMs":  805
+                                 },
+                                 {
+                                     "name":  "05_raid_ui_tab2_stats",
+                                     "status":  "PASS",
+                                     "detail":  "FuguRaidScreen Tab 2 Stats \u0026 Top5",
+                                     "durationMs":  606
+                                 },
+                                 {
+                                     "name":  "06_raid_ui_tab3_codex",
+                                     "status":  "PASS",
+                                     "detail":  "FuguRaidScreen Tab 3 Codex showing t5_singularity_core",
+                                     "durationMs":  440
+                                 },
+                                 {
+                                     "name":  "07_raid_ui_tab4_op",
+                                     "status":  "PASS",
+                                     "detail":  "FuguRaidScreen Tab 4 OP Admin panel",
+                                     "durationMs":  406
+                                 },
+                                 {
+                                     "name":  "08_back_to_menu",
+                                     "status":  "PASS",
+                                     "detail":  "Returned from FuguRaidScreen to HubMenuScreen via ← メニュー",
+                                     "durationMs":  836
+                                 },
+                                 {
+                                     "name":  "09_classic_raid_chest",
+                                     "status":  "PASS",
+                                     "detail":  "Classic /raid chest GUI (ふぐレイド ロビー)",
+                                     "durationMs":  665
+                                 },
+                                 {
+                                     "name":  "cleanup_and_verify",
+                                     "status":  "PASS",
+                                     "detail":  "All 9 screenshots verified (\u003e=10KB) and cleanup sent",
+                                     "durationMs":  387
+                                 }
+                             ],
+                   "screenshots":  [
+                                       {
+                                           "name":  "01-menu-raid-status.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b230-raid-hardening\\distribution\\spikes\\evidence\\real-client\\20261219-043859-slot-3-p22792-raid-menu-ui\\01-menu-raid-status.png",
+                                           "bytes":  176425
+                                       },
+                                       {
+                                           "name":  "02-menu-op-raid.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b230-raid-hardening\\distribution\\spikes\\evidence\\real-client\\20261219-043859-slot-3-p22792-raid-menu-ui\\02-menu-op-raid.png",
+                                           "bytes":  197283
+                                       },
+                                       {
+                                           "name":  "03-raid-ui-tab0-sortie.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b230-raid-hardening\\distribution\\spikes\\evidence\\real-client\\20261219-043859-slot-3-p22792-raid-menu-ui\\03-raid-ui-tab0-sortie.png",
+                                           "bytes":  136473
+                                       },
+                                       {
+                                           "name":  "04-raid-ui-tab1-party.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b230-raid-hardening\\distribution\\spikes\\evidence\\real-client\\20261219-043859-slot-3-p22792-raid-menu-ui\\04-raid-ui-tab1-party.png",
+                                           "bytes":  128899
+                                       },
+                                       {
+                                           "name":  "05-raid-ui-tab2-stats.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b230-raid-hardening\\distribution\\spikes\\evidence\\real-client\\20261219-043859-slot-3-p22792-raid-menu-ui\\05-raid-ui-tab2-stats.png",
+                                           "bytes":  126744
+                                       },
+                                       {
+                                           "name":  "06-raid-ui-tab3-codex.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b230-raid-hardening\\distribution\\spikes\\evidence\\real-client\\20261219-043859-slot-3-p22792-raid-menu-ui\\06-raid-ui-tab3-codex.png",
+                                           "bytes":  133992
+                                       },
+                                       {
+                                           "name":  "07-raid-ui-tab4-op.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b230-raid-hardening\\distribution\\spikes\\evidence\\real-client\\20261219-043859-slot-3-p22792-raid-menu-ui\\07-raid-ui-tab4-op.png",
+                                           "bytes":  137623
+                                       },
+                                       {
+                                           "name":  "08-back-to-menu.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b230-raid-hardening\\distribution\\spikes\\evidence\\real-client\\20261219-043859-slot-3-p22792-raid-menu-ui\\08-back-to-menu.png",
+                                           "bytes":  168965
+                                       },
+                                       {
+                                           "name":  "09-classic-raid-chest.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b230-raid-hardening\\distribution\\spikes\\evidence\\real-client\\20261219-043859-slot-3-p22792-raid-menu-ui\\09-classic-raid-chest.png",
+                                           "bytes":  156035
+                                       }
+                                   ]
+               },
+    "peerReportFound":  false,
+    "peerReportPass":  null,
+    "peerReportError":  null,
+    "peerReport":  null,
+    "screenshotCount":  9,
+    "screenshots":  [
+                        {
+                            "name":  "01-menu-raid-status.png",
+                            "bytes":  176425,
+                            "relativePath":  "01-menu-raid-status.png"
+                        },
+                        {
+                            "name":  "02-menu-op-raid.png",
+                            "bytes":  197283,
+                            "relativePath":  "02-menu-op-raid.png"
+                        },
+                        {
+                            "name":  "03-raid-ui-tab0-sortie.png",
+                            "bytes":  136473,
+                            "relativePath":  "03-raid-ui-tab0-sortie.png"
+                        },
+                        {
+                            "name":  "04-raid-ui-tab1-party.png",
+                            "bytes":  128899,
+                            "relativePath":  "04-raid-ui-tab1-party.png"
+                        },
+                        {
+                            "name":  "05-raid-ui-tab2-stats.png",
+                            "bytes":  126744,
+                            "relativePath":  "05-raid-ui-tab2-stats.png"
+                        },
+                        {
+                            "name":  "06-raid-ui-tab3-codex.png",
+                            "bytes":  133992,
+                            "relativePath":  "06-raid-ui-tab3-codex.png"
+                        },
+                        {
+                            "name":  "07-raid-ui-tab4-op.png",
+                            "bytes":  137623,
+                            "relativePath":  "07-raid-ui-tab4-op.png"
+                        },
+                        {
+                            "name":  "08-back-to-menu.png",
+                            "bytes":  168965,
+                            "relativePath":  "08-back-to-menu.png"
+                        },
+                        {
+                            "name":  "09-classic-raid-chest.png",
+                            "bytes":  156035,
+                            "relativePath":  "09-classic-raid-chest.png"
+                        }
+                    ],
+    "logOffset":  37290,
+    "serverErrorCount":  0,
+    "serverFuguErrorCount":  0,
+    "excludedKnownVerifyErrorCount":  0,
+    "serverErrorLines":  [
+
+                         ],
+    "restoredFromPrevious":  false,
+    "previousRestoreOk":  false,
+    "exposureNote":  "no tunnel config pointed at port 1125",
+    "mapGatewayPublicPort":  8789,
+    "mapGatewayInternalPort":  8790,
+    "mapGatewayStarted":  false,
+    "requireCompanion":  true,
+    "companionGateVerified":  true,
+    "companionGateNote":  "gateEnabled=True configureAccepted=True legacyFailOpen=False",
+    "b248AuctionGachaPitySeed":  {
+                                     "uuid":  "",
+                                     "ok":  false,
+                                     "attempted":  false,
+                                     "seedError":  "",
+                                     "responses":  [
+
+                                                   ]
+                                 },
+    "noAutoOp":  false,
+    "isOpBefore":  null,
+    "isOpAfter":  null,
+    "botOpsEntryBefore":  null,
+    "botOpsEntryAfter":  null,
+    "restore":  {
+                    "configByteMatch":  true,
+                    "opsSha256After":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "restoreOk":  true,
+                    "opsSha256Before":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "opsJsonMatch":  true,
+                    "propertiesSha256Before":  "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
+                    "error":  null,
+                    "propertiesSha256After":  "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
+                    "propertiesByteMatch":  true,
+                    "attempted":  true
+                },
+    "fatalError":  null,
+    "finishedAt":  "2026-12-18T19:39:54.0932864Z"
+}
