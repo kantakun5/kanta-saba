@@ -1,10 +1,24 @@
 package dev.fugu.playerux;
 
+import dev.fugu.playerux.onboarding.BukkitOnboardingTasks;
+import dev.fugu.playerux.onboarding.FirstActionToastListener;
+import dev.fugu.playerux.onboarding.OnboardingBukkitBridge;
+import dev.fugu.playerux.onboarding.OnboardingCommand;
+import dev.fugu.playerux.onboarding.OnboardingPorts;
+import dev.fugu.playerux.onboarding.OnboardingService;
+import dev.fugu.playerux.onboarding.OnboardingSpiBindings;
+import dev.fugu.playerux.onboarding.OnboardingStore;
+import dev.fugu.playerux.onboarding.QuickActionBridge;
+import dev.fugu.playerux.onboarding.QuickActionSessions;
+import dev.fugu.playerux.onboarding.ReturnDigestService;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
 import org.bukkit.Bukkit;
+import org.bukkit.event.HandlerList;
+import org.bukkit.event.Listener;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class FuguPlayerUxPlugin extends JavaPlugin {
@@ -24,6 +38,12 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
     private PetHubGui petHubGui;
     private PetCompanionBridge petCompanionBridge;
     private Runnable hubPanelCleanup;
+    private OnboardingStore onboardingStore;
+    private OnboardingService onboardingService;
+    private OnboardingBukkitBridge onboardingBridge;
+    private QuickActionBridge quickActionBridge;
+    private FirstActionToastListener onboardingToastListener;
+    private OnboardingSpiBindings onboardingBindings;
 
     @Override
     public void onEnable() {
@@ -139,6 +159,7 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
                     .setExecutor(new MoneyTopCommand(this, moneyTopCache, moneyTopExcludes.ids()));
         }
         hubPanelCleanup = registerHubPanels(moneyTopCache, moneyTopExcludes.ids());
+        startOnboarding();
 
         long sweepTicks = Math.max(200L, getConfig().getLong("deathkeep-expiry-sweep-ticks", 6000L));
         expiryTaskId =
@@ -175,11 +196,149 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
         if (petRegistryStore != null) {
             petRegistryStore.saveSync();
         }
+        if (quickActionBridge != null) {
+            quickActionBridge.stop();
+            quickActionBridge = null;
+        }
+        if (onboardingBridge != null) {
+            onboardingBridge.stop();
+            onboardingBridge = null;
+        }
+        if (onboardingService != null) {
+            long now = System.currentTimeMillis();
+            for (org.bukkit.entity.Player online : Bukkit.getOnlinePlayers()) {
+                onboardingService.markLastQuit(online.getUniqueId(), now);
+            }
+        }
+        if (onboardingStore != null) {
+            onboardingStore.close();
+            onboardingStore = null;
+        }
         Bukkit.getScheduler().cancelTasks(this);
         expiryTaskId = -1;
         if (deathEscrowStore != null) {
             deathEscrowStore.saveSync();
         }
+    }
+
+    private void startOnboarding() {
+        boolean enabled = getConfig().getBoolean("onboarding.enabled", true);
+        if (!enabled) {
+            getLogger().info("B-239 onboarding disabled by config (onboarding.enabled=false)");
+            return;
+        }
+        try {
+            startOnboardingInternal();
+        } catch (RuntimeException | LinkageError ex) {
+            // Isolated: a broken onboarding init must never abort onEnable (the expiry sweep
+            // and pet resync below still have to run). Best-effort partial cleanup follows.
+            getLogger().log(java.util.logging.Level.WARNING,
+                    "B-239 onboarding failed to start; continuing without it", ex);
+            quietStopOnboardingPartial();
+        }
+    }
+
+    private void quietStopOnboardingPartial() {
+        // Stop periodic tasks + messenger channels first, then detach every listener that
+        // may already be registered (the plugin itself stays enabled, so Bukkit will not
+        // unregister them for us), drop the JoinDigestGate, and finally close the store.
+        try {
+            if (quickActionBridge != null) {
+                quickActionBridge.stop();
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+        }
+        try {
+            if (onboardingBridge != null) {
+                onboardingBridge.stop();
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+        }
+        unregisterQuietly(onboardingBridge);
+        unregisterQuietly(onboardingToastListener);
+        unregisterQuietly(quickActionBridge);
+        try {
+            if (onboardingBindings != null) {
+                onboardingBindings.unregisterJoinDigestGate();
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+        }
+        try {
+            if (onboardingStore != null) {
+                onboardingStore.close();
+            }
+        } catch (RuntimeException ignored) {
+        }
+        quickActionBridge = null;
+        onboardingBridge = null;
+        onboardingToastListener = null;
+        onboardingBindings = null;
+        onboardingService = null;
+        onboardingStore = null;
+    }
+
+    private static void unregisterQuietly(Listener listener) {
+        if (listener == null) {
+            return;
+        }
+        try {
+            HandlerList.unregisterAll(listener);
+        } catch (RuntimeException | LinkageError ignored) {
+        }
+    }
+
+    private void startOnboardingInternal() {
+        long digestHours = getConfig().getLong("onboarding.return-digest-offline-hours", 6L);
+        long digestDelayTicks = getConfig().getLong("onboarding.return-digest-delay-ticks", 40L);
+        onboardingStore = new OnboardingStore(this);
+        OnboardingPorts.TaskPort tasks = new BukkitOnboardingTasks(this);
+        OnboardingSpiBindings bindings = new OnboardingSpiBindings(this, economy);
+        onboardingBindings = bindings;
+        ReturnDigestService digestService =
+                new ReturnDigestService(
+                        onboardingStore,
+                        bindings.mailboxProbe(),
+                        bindings.summaryProbe(),
+                        bindings.signShopProbe(),
+                        System::currentTimeMillis,
+                        true,
+                        digestHours);
+        onboardingBridge =
+                new OnboardingBukkitBridge(this, null, digestService, tasks, digestDelayTicks);
+        onboardingService =
+                new OnboardingService(
+                        onboardingStore,
+                        bindings.traderProbe(),
+                        bindings.combatProbe(),
+                        bindings.rewardGateway(),
+                        onboardingBridge,
+                        tasks,
+                        System::currentTimeMillis,
+                        getLogger(),
+                        true,
+                        digestHours);
+        onboardingBridge.bind(onboardingService);
+        OnboardingPorts.CombatProbe combatProbe = bindings.combatProbe();
+        quickActionBridge =
+                new QuickActionBridge(
+                        this,
+                        new QuickActionSessions(
+                                System::currentTimeMillis,
+                                ignored -> ThreadLocalRandom.current().nextLong()),
+                        combatProbe);
+        getServer().getPluginManager().registerEvents(onboardingBridge, this);
+        onboardingToastListener = new FirstActionToastListener(onboardingService);
+        getServer().getPluginManager().registerEvents(onboardingToastListener, this);
+        getServer().getPluginManager().registerEvents(quickActionBridge, this);
+        onboardingBridge.start();
+        quickActionBridge.start();
+        bindings.registerJoinDigestGate(onboardingService);
+        if (getCommand("onboarding") != null) {
+            OnboardingCommand onboardingCommand = new OnboardingCommand(onboardingService, onboardingBridge);
+            getCommand("onboarding").setExecutor(onboardingCommand);
+            getCommand("onboarding").setTabCompleter(onboardingCommand);
+        }
+        getLogger().info("B-239 onboarding/quick-action enabled (digest >= " + digestHours + "h)");
     }
 
     private Runnable registerHubPanels(MoneyTopCache moneyTopCache, Set<String> excludeIds) {

@@ -17,6 +17,15 @@
 
 ## 1. いまの到達点（2026-12-19 結論）
 
+- **導線再編 Wave D（`B-239` CLOSED・`main` 統合 `df92ef9a`）**:
+  - 対面クイックメニュー（空手 Shift+右クリック <=5m・5ボタン・PAY 無効・サーバー両時点 Fail-Closed 再検証）、1章完結オンボーディング（ようこそ→独立ミニ HUD 3ステップ→完了演出＋Common ガチャチケット×3 生涯1回・既存過去進捗自動反映）、初回アクション toast 6種（等倍3行描画）、6h+ 復帰1行ダイジェスト（`/matome` 権限なし自動要約維持）、`/kasegi` 6タブ総合ガイド刷新（先頭 WALK・タイトル濃灰化）、`/menu` 設定再表示を実装。
+  - 検証: 単体8モジュール 2,001 tests（統合後 2,277 tests）全 PASS・`compileClientBotJava` PASS・独立パトロール Savant PASS＋最終差分 P0=0/P1=0/P2=0・2-Bot `b239-onboarding-and-quick-action` fresh→same 計4回 PASS・実クライアント `navigation-wave-d -RequireCompanion` 同一製品コードで2回 PASS（`fuguErrors=0`）＋Visual QA 指摘修正。`FuguCore.jar` sha256 `95dcb76…` / deploymentId `09aad6f…`。
+  - 残課題: `3113fa3e`（toast 等倍化・`/kasegi` タイトル濃灰化）の実クライアント再撮影＋再 Visual QA は `gui-client` 競合で未完了、復帰ダイジェスト実クライアント目視、GSit PlayerSit 共存（高遅延で右クリック保持時）、ユーザー実機手触り・最終目視。詳細 [計画](batches/B-239-NAVIGATION-WAVE-D-INTERACTION-AND-ONBOARDING.md) / [検証](audits/2026-12-18-B-239-verification.md)。
+
+- **Fugu TV Wave 2A — Paper プラグイン中核基盤（`B-234b` CLOSED PASS・`main` 統合 `3f2161c8`）**:
+  - 新設 `fugu-tv`（一般 JAR `FuguTv-0.1.0-TV.jar`・7 機能は物理封止 OFF）＋`fugu-tv-core` v2 契約。ゲート 2 専用自己完結ハーネス 3 ファイル、ゲート 3 実機 5 起動（`b234b-g3-20261218i`) 方式A `VERIFIED_PASS`・1,175.67 秒（予算 2,400 秒内）・原状復元一致・FW ルール残 0。承認⑤で `main` 統合、統合後単体 3 モジュール（`fugu-core-plugin` 340 / `fugu-tv-core` 138 / `fugu-tv` 184）＋`:fugu-tv:check` PASS。
+  - 未検証: Wave 2B（一般販売・建築士トビ棚統合・`/menu` 公開・`FTC1` 購入配線）・Wave 3〜4（Companion 実クライアント 3D 描画・実動画デコード・`V` ビュー・Fire TV UI・個人認可）・本番。詳細 [計画](batches/B-234b-FUGU-TV-PAPER-PLUGIN.md) / [検証](audits/2026-12-13-B-234b-verification.md)。
+
 - **料理材料集め導線強化 — 種ショップ・マロンのデイリー食材依頼・食材ガイド（`B-262` CLOSED PASS・`main` 統合 `0c587620`）**:
   - 全 12 作物種を **100C/個**で販売（`shop.seed-coins` 既定100、`shop.require-food-trader-unlock: true` はマロン解放後のみ・未解放/取得失敗は fail-closed、`false` は常時可、購入上限なし）。収穫時の種返却・既存ドロップ率は不変、食材・魚は販売しない。チェスト GUI `/cook shop` の種ショップ導線と Companion ショップタブ「種・デイリー」から購入可。
   - **マロンのデイリー食材依頼**: 1日1件・02:00 JST更新（`DailySpecial` と同境界）・非作物36種から日付決定的に日替わり1種（全プレイヤー共通・前日非重複）・必要3個納品 → **250C＋おまかせ種1個**。報酬は SOURCE 冪等投稿、返金は SINK clawback。報酬OK→再検証→消費→DB単一TX（COMPLETED＋種保留配信）→即時/保留配信、TX/消費失敗時は食材返却＋clawback。返金成功後は `REFUNDED` で同日再実行不可（翌日再挑戦可）、`COMMIT_UNKNOWN`/メンテナンスは `REFUND_PENDING` として次回同じ返金キーで照合。再開行は保存値を権威とし、例外時も inFlight を必ず解放。

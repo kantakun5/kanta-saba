@@ -1,5 +1,6 @@
 package dev.fugu.signshop;
 
+import dev.fugu.api.onboarding.SignShopSalesProbe;
 import dev.fugu.contracts.ids.CurrencyId;
 import java.io.File;
 import java.time.Instant;
@@ -17,6 +18,7 @@ import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNull;
 
@@ -69,6 +71,10 @@ public final class SignShopPlugin extends JavaPlugin {
         store.load();
         salesLedger =
                 new ShopSalesLedger(new File(getDataFolder(), "sales-ledger.yml"), getLogger());
+        getServer()
+                .getServicesManager()
+                .register(
+                        SignShopSalesProbe.class, salesProbe(salesLedger), this, ServicePriority.Normal);
         notifier = new ShopNotifier(this, store, salesLedger, pricing);
         if (store.readOnly()) {
             getLogger()
@@ -149,6 +155,24 @@ public final class SignShopPlugin extends JavaPlugin {
 
     public ShopSalesLedger salesLedger() {
         return salesLedger;
+    }
+
+    /** B-239 return-digest probe over the sales ledger: peek now, consume only on digest send. */
+    static SignShopSalesProbe salesProbe(ShopSalesLedger ledger) {
+        return new SignShopSalesProbe() {
+            @Override
+            public boolean hasUnreadOfflineSales(UUID playerId) {
+                return ledger != null && ledger.hasUnreadOffline(playerId);
+            }
+
+            @Override
+            public int consumeUnreadForDigest(UUID playerId) {
+                if (ledger == null || playerId == null) {
+                    return 0;
+                }
+                return ledger.consumeOfflineSummary(playerId).totalTrades();
+            }
+        };
     }
 
     public ShopNotifier notifier() {
