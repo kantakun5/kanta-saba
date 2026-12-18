@@ -1,6 +1,6 @@
 # Batch B-255: 友達作さかなテクスチャ追加 12 枚（既存差替 1＋新魚種 11＝全 67 種化・マイルストーン 67 追加）
 
-- **状態**: `進行中`
+- **状態**: `CLOSED`
 - **作業日**: 2026-12-18
 - **対象モジュール**: `fugu-fishing`, `fugu-fishing-core`, `fugu-cooking`, `fugu-companion-client`, `fugu-companion-fabric`, `fugu-command-hub`, `distribution`, `docs`
 - **ブランチ / worktree**: `feat/b255-fish-67-species` / `wt-b255-fish-67-species`
@@ -86,9 +86,20 @@
 - 本番 `26.2 - コピー`・`pins.json`・本番 DB 未接触。
 
 ## 4. 完了条件（Acceptance Criteria）
-- [ ] 12 テクスチャ（既存 `black_bass` 差替＋新 11 種）をリソースパックへ統合、モデル/items JSON 追加
-- [ ] 釣りカタログ 56→67 種、`fugu-fishing-core` 67 種、料理側共有カタログ 67 種同期
-- [ ] マイルストーン 67 種報酬 100,000C 追加（既存 56 まで維持）、称号は 67 種達成で付与
-- [ ] Companion カスタムモデル 42 ID・件数表示 20/19/14/11/3・マイルストーン 7 チップ対応
-- [ ] 関連モジュール単体テスト全 PASS、`b184-fishing` 2 回連続 PASS、独立パトロール 4 体 `P0=0/P1=0`
-- [ ] 監査ログ記録・計画書 CLOSED 化・`main` 統合＋STATUS/NEXT-CONTEXT 反映
+- [x] 12 テクスチャ（既存 `black_bass` 差替＋新 11 種）をリソースパックへ統合、モデル/items JSON 追加
+- [x] 釣りカタログ 56→67 種、`fugu-fishing-core` 67 種、料理側共有カタログ 67 種同期
+- [x] マイルストーン 67 種報酬 100,000C 追加（既存 56 まで維持）、称号は 67 種達成で付与
+- [x] Companion カスタムモデル 42 ID・件数表示 20/19/14/11/3・マイルストーン 7 チップ対応（既存 6 枠 38..43 維持・67 は 44 へ追加）
+- [x] 関連モジュール単体テスト全 PASS、`b184-fishing` 2 回連続 PASS、独立パトロール 4 体 `P0=0/P1=0`
+- [x] 監査ログ記録・計画書 CLOSED 化・`main` 統合＋STATUS/NEXT-CONTEXT 反映
+
+---
+
+## 5. 実装・検証結果（2026-12-18）
+
+- **実装コミット**: `04336195`（実装）＋ `0878e73c`（パトロール P1/P2 修正: 既存マイルストーンスロット互換維持・clientBot 67種ゲート・テスト追加）
+- **単体テスト**: `:fugu-fishing-core:test` 4 / `:fugu-fishing:test` 63 / `:fugu-cooking:test` 237 / `:fugu-companion-client:test` 689 / `:fugu-companion-fabric:test` 379 / `:fugu-command-hub:test` 72 = **1,444 tests PASS**（fail/error/skip 0、`--rerun-tasks`）。
+- **リソースパック**: 42 種 × (PNG/models/items) = 126 ファイル（追加36のみ・既存30不変）。元PNG12枚と SHA-256 一致、全16×16。`FuguUnifiedPack.zip` は entries=1259 / fish=126 / 15,549,167 bytes / SHA-256 `89ea2d492a8dbbd753aceeb6043f37708a65396413e53e306111ed7d2967290e`。
+- **ライブテスト**: `slot-2` で `b184-fishing` が **2 回連続 PASS**（fix 後、`20261218-232145-...` steps=6、`20261218-232600-...` steps=6、fuguOrViaError=0）。`(b2)` の manbo PDC/item_model を含む全ステップ PASS、10種マイルストーンをクリーン DB から再取得して確認。
+- **独立パトロール**: 4 体（Ember×3＋SubQ×1）で P1/P2 を検出後修正、再パトロールで **P0=0 / P1=0 / P2=0**。詳細は [検証レポート](../audits/2026-12-18-B-255-verification.md) と各パトロールログを参照。
+- **注記**: `stage-prod-26.2.ps1` は B-221 の外部 infra state 未初期化（`BACKUP_ROOT_REQUIRED`）で停止したため、`build-unified-resourcepack.ps1` で生成した統一パックとビルド済み JAR を検証スロット `slot-2` へ直接配備してライブ検証した（manifest の一時パッチは検証後 `git checkout` で復元、コミットなし）。
