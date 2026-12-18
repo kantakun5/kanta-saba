@@ -1,0 +1,1 @@
+MediaGateway listening on http://127.0.0.1:8787 deployment=deploy-s3-paper-26.2-87 assets=C:\Users\12100f\Desktop\26.2\media-gateway\media-assets assetTtlSec=3600 discord=true jukebox=true production=true

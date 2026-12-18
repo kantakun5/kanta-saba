@@ -20,7 +20,7 @@ placement-limits:
   life-game-table: 2
 
 lifegame:
-  public-purchase-enabled: false
+  public-purchase-enabled: true
 
 roulette:
   max-spin-wager-coins: 50000

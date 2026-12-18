@@ -20,6 +20,13 @@ $envScript = Join-Path $PSScriptRoot "fugu-env.ps1"
 if (Test-Path -LiteralPath $envScript) {
   . $envScript
 }
+# B-221c: destination .fugu-infra/ gate (op.lock) when the destination slot is
+# already managed. infra-common.ps1 is only required when such a gate applies.
+$infraCommon = Join-Path $PSScriptRoot "lib\infra-common.ps1"
+$hasInfraCommon = Test-Path -LiteralPath $infraCommon
+if ($hasInfraCommon) {
+  . $infraCommon
+}
 if (-not (Get-Command ConvertTo-FuguFullPath -ErrorAction SilentlyContinue)) {
   function ConvertTo-FuguFullPath {
     param([string]$PathText)
@@ -364,6 +371,12 @@ foreach ($slotName in $targetSlots) {
   }
 
   $leaseId = ""
+  $bootstrapBefore = $false
+  $script:DestInfraLock = $null
+  # B-221c: a fugu-coord.ps1 lease is mandatory for real initialization.
+  if (-not $hasCoordScript) {
+    throw "REFUSAL: fugu-coord.ps1 lease is mandatory for slot initialization (coord script not found)"
+  }
   if ($hasCoordScript) {
     $acqParams = @{
       Action = "acquire"
@@ -415,12 +428,30 @@ foreach ($slotName in $targetSlots) {
       [void](New-Item -ItemType Directory -Force -Path $destDir)
     }
 
+    # B-221c: when the destination is already managed (.fugu-infra/ exists),
+    # join its .fugu-infra/ exclusion gate for the whole copy window. A fresh
+    # destination has no gate to join yet (and must not gain partial infra
+    # state from this script); /XD .fugu-infra below keeps both the source
+    # .fugu-infra out and the destination MANAGED state unpurged.
+    $destInfraDir = Join-Path $destDir ".fugu-infra"
+    if (Test-Path -LiteralPath $destInfraDir -PathType Container) {
+      if (-not $hasInfraCommon) {
+        throw "REFUSAL: infra-common.ps1 not found; destination .fugu-infra gate unavailable: $destDir"
+      }
+      $bootstrapBefore = (Test-Path -LiteralPath (Join-Path $destInfraDir "instance-bootstrap.json"))
+      Assert-FuguMaintenanceFlagAbsent -Target $destDir
+      $maintState = Get-FuguMaintenanceLockState -Target $destDir
+      if ($maintState.corrupt) { throw "REFUSAL: destination maintenance lock is corrupt: $destDir" }
+      if ($maintState.exists -and ([string]$maintState.state -ne "CLEAR")) { throw "REFUSAL: destination maintenance lock is not CLEAR: $destDir" }
+      $script:DestInfraLock = Enter-FuguOpLock -Target $destDir -RunId (New-FuguRunId -Prefix "verify-slots-init")
+    }
+
     $modeFlag = if ($Refresh) { "/MIR" } else { "/E" }
     $roboArgs = @(
       $resolvedSource,
       $destDir,
       $modeFlag,
-      "/XD", "plugin-backups", "logs", "crash-reports", ".fugu-live-test-*",
+      "/XD", "plugin-backups", "logs", "crash-reports", ".fugu-live-test-*", ".fugu-infra",
       "/XF", "console-*.log", "hs_err_*.log", "session.lock", ".fugu-live-test-*",
       "/R:2", "/W:1", "/NFL", "/NDL", "/NJH", "/NJS", "/NP"
     )
@@ -432,6 +463,11 @@ foreach ($slotName in $targetSlots) {
     $ErrorActionPreference = $prevPref
     if ($rc -ge 8) {
       throw "robocopy 失敗 ($slotName, exit=$rc): $resolvedSource -> $destDir"
+    }
+    # B-221c: a -Refresh (/MIR) must never purge the destination .fugu-infra/;
+    # losing instance-bootstrap.json would degrade MANAGED to E1B0H1.
+    if ($bootstrapBefore -and -not (Test-Path -LiteralPath (Join-Path $destInfraDir "instance-bootstrap.json"))) {
+      throw "REFUSAL: destination .fugu-infra was purged by refresh (instance-bootstrap.json missing): $destDir"
     }
 
     $destProps = Join-Path $destDir "server.properties"
@@ -448,6 +484,10 @@ foreach ($slotName in $targetSlots) {
     Update-SlotMapGatewayProperties $destMapGwProps $cfg.MapGatewayPublicPort $cfg.MapGatewayInternalPort
     Write-Host "[verify-slots-init] 初期化完了: $slotName -> $destDir (port=$($cfg.ServerPort), rcon=$($cfg.RconPort), gachaHttp=$($cfg.GachaHttpPort), rpgHuntHttp=$($cfg.RpgHuntHttpPort), soundboardHttp=$($cfg.SoundboardHttpPort), mapGatewayPublic=$($cfg.MapGatewayPublicPort), mapGatewayInternal=$($cfg.MapGatewayInternalPort), robocopy=$rc)"
   } finally {
+    if ($null -ne $script:DestInfraLock) {
+      try { Release-FuguOpLock -Lock $script:DestInfraLock } catch { }
+      $script:DestInfraLock = $null
+    }
     if ($hasCoordScript -and (-not [string]::IsNullOrWhiteSpace($leaseId))) {
       try {
         $relParams = @{

@@ -7,18 +7,18 @@ import org.junit.jupiter.api.Test;
 
 class FishBonusLogicTest {
     @Test
-    void catalogContainsAll35SpeciesAcross5Rarities() {
-        assertEquals(35, FishBonusLogic.allSpecies().size());
+    void catalogContainsAll56SpeciesAcross5Rarities() {
+        assertEquals(56, FishBonusLogic.allSpecies().size());
         long common = countRarity(FishBonusLogic.FishRarity.COMMON);
         long uncommon = countRarity(FishBonusLogic.FishRarity.UNCOMMON);
         long rare = countRarity(FishBonusLogic.FishRarity.RARE);
         long epic = countRarity(FishBonusLogic.FishRarity.EPIC);
         long legendary = countRarity(FishBonusLogic.FishRarity.LEGENDARY);
-        assertEquals(12, common);
-        assertEquals(10, uncommon);
-        assertEquals(7, rare);
-        assertEquals(4, epic);
-        assertEquals(2, legendary);
+        assertEquals(18, common);
+        assertEquals(15, uncommon);
+        assertEquals(11, rare);
+        assertEquals(9, epic);
+        assertEquals(3, legendary);
     }
 
     @Test
@@ -38,12 +38,12 @@ class FishBonusLogicTest {
     @Test
     void netherLavaAndEndHabitatsGrantSpecialBuffs() {
         FishBonusLogic.FishEvaluation lava = FishBonusLogic.evaluate(
-                List.of(FishBonusLogic.FishInput.of("nether_lava_eel", "RARE", 85.0)), null);
+                List.of(FishBonusLogic.FishInput.of("lava_utsubo_king", "EPIC", 85.0)), null);
         assertEquals("NETHER_LAVA", lava.habitatTag());
         assertTrue(lava.bonusBuffs().stream().anyMatch(b -> "FIRE_RESISTANCE".equals(b.effectType())));
 
         FishBonusLogic.FishEvaluation end = FishBonusLogic.evaluate(
-                List.of(FishBonusLogic.FishInput.of("chorus_koi", "RARE", 70.0)), null);
+                List.of(FishBonusLogic.FishInput.of("chorus_coelacanth", "EPIC", 70.0)), null);
         assertEquals("END", end.habitatTag());
         assertTrue(end.bonusBuffs().stream().anyMatch(b -> "NIGHT_VISION".equals(b.effectType())));
         assertTrue(end.bonusBuffs().stream().anyMatch(b -> "SLOW_FALLING".equals(b.effectType())));
@@ -51,7 +51,7 @@ class FishBonusLogicTest {
 
     @Test
     void epicAndLegendaryTriggerGuardAndLegendaryForcesThreeStars() {
-        FishBonusLogic.FishInput epic = FishBonusLogic.FishInput.of("ryugu_oarfish", "EPIC", 210.0);
+        FishBonusLogic.FishInput epic = FishBonusLogic.FishInput.of("ryugu_no_tsukai", "EPIC", 210.0);
         assertTrue(FishBonusLogic.requiresConfirmationGuard(epic));
         assertFalse(FishBonusLogic.requiresConfirmationGuard(
                 FishBonusLogic.FishInput.of("kuromaguro", "RARE", 130.0)));
@@ -85,6 +85,54 @@ class FishBonusLogicTest {
         FishBonusLogic.FishInput torafugu = FishBonusLogic.FishInput.of("torafugu", "UNCOMMON", 65.5, "fugubot2");
         FishBonusLogic.FishEvaluation sashEval = FishBonusLogic.evaluate(List.of(madai, torafugu), sashimi);
         assertEquals("fugubot2釣獲 65.5cm トラフグ", sashEval.fishCredit());
+    }
+
+    @Test
+    void newSpeciesDisplayNamesComeFromSharedCatalog() {
+        assertEquals("うお(笑)", FishBonusLogic.displayNameFor("uo_wara"));
+        assertEquals("Q:お前を消す方法", FishBonusLogic.displayNameFor("omaewo_kesu_houhou"));
+        assertEquals("カジキ", FishBonusLogic.displayNameFor("kajiki"));
+        assertEquals("しょう油差し", FishBonusLogic.displayNameFor("shouyu_sashi"));
+    }
+
+    @Test
+    void goldKantaFishAndStarlightWhaleGrantEndBuffs() {
+        assertEquals(FishBonusLogic.FishHabitat.END, FishBonusLogic.resolveHabitat("gold_kanta_fish"));
+        assertEquals(FishBonusLogic.FishHabitat.END, FishBonusLogic.resolveHabitat("starlight_whale"));
+        for (String fishId : List.of("gold_kanta_fish", "starlight_whale")) {
+            FishBonusLogic.FishEvaluation eval = FishBonusLogic.evaluate(
+                    List.of(FishBonusLogic.FishInput.of(fishId, "LEGENDARY", 300.0)), null);
+            assertTrue(
+                    eval.bonusBuffs().stream().anyMatch(b -> "NIGHT_VISION".equals(b.effectType())), fishId);
+            assertTrue(
+                    eval.bonusBuffs().stream().anyMatch(b -> "SLOW_FALLING".equals(b.effectType())), fishId);
+            assertFalse(
+                    eval.bonusBuffs().stream().anyMatch(b -> "FIRE_RESISTANCE".equals(b.effectType())), fishId);
+        }
+    }
+
+    @Test
+    void magmaMaguroGrantsNetherLavaBuff() {
+        assertEquals(FishBonusLogic.FishHabitat.NETHER_LAVA, FishBonusLogic.resolveHabitat("magma_maguro"));
+        FishBonusLogic.FishEvaluation eval = FishBonusLogic.evaluate(
+                List.of(FishBonusLogic.FishInput.of("magma_maguro", "RARE", 120.0)), null);
+        assertEquals("NETHER_LAVA", eval.habitatTag());
+        assertTrue(eval.bonusBuffs().stream().anyMatch(b -> "FIRE_RESISTANCE".equals(b.effectType())));
+    }
+
+    @Test
+    void everyDishPreferredFishIdExistsInCatalog() {
+        for (DishDefinition dish : DishCatalog.allDishes()) {
+            for (String fishId : dish.preferredFishIds()) {
+                assertTrue(
+                        FishBonusLogic.findSpecies(fishId).isPresent(),
+                        dish.id() + " preferred fish missing: " + fishId);
+            }
+        }
+        // shrimp_doria's dead "katsuo" was replaced with the real species "suzuki"
+        DishDefinition shrimpDoria = DishCatalog.byId("shrimp_doria").orElseThrow();
+        assertTrue(shrimpDoria.preferredFishIds().contains("suzuki"));
+        assertFalse(shrimpDoria.preferredFishIds().contains("katsuo"));
     }
 
     private static long countRarity(FishBonusLogic.FishRarity rarity) {

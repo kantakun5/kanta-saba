@@ -34,6 +34,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.Deflater;
 import org.junit.jupiter.api.Test;
@@ -223,31 +224,50 @@ class WebBundleIntegrityTest {
         assertTrue(appJs.contains("state.subscribeRateLimitRetries = 0;"),
                 "retry counter must reset on FM3D receipt / world switch / WS open (not inside emit())");
 
-        // P1-3/P2-1: picker image failures render a single '?' tile instead of duplicating the label text.
+        // P1-3/P2-1 + B-242h W3: picker image failures render a muted
+        // "未対応" tile (the alias label below keeps the name readable)
+        // instead of a bare '?' or duplicated text.
         int pickerIdx = appJs.indexOf("function renderEmojiGrid");
-        int chatImgIdx = appJs.indexOf("img.replaceWith(document.createTextNode(`:${emojiName}:`))");
+        int chatImgIdx = appJs.indexOf("chat-emoji-fallback");
         assertTrue(pickerIdx >= 0 && chatImgIdx > pickerIdx, "renderEmojiGrid / chat fallback not found");
         String pickerSection = appJs.substring(pickerIdx, appJs.indexOf("async function loadEmojis()", pickerIdx));
         assertTrue(pickerSection.contains("emoji-picker-fallback"), "picker fallback element missing");
         assertTrue(pickerSection.contains("fallback.setAttribute('aria-hidden', 'true')"),
                 "picker fallback must be aria-hidden");
-        assertTrue(pickerSection.contains("fallback.textContent = '?';"), "picker fallback must render '?'");
+        assertTrue(pickerSection.contains("fallback.textContent = '未対応';"),
+                "picker fallback must render the muted 未対応 placeholder");
+        assertFalse(pickerSection.contains("fallback.textContent = '?';"),
+                "picker fallback must not render a bare '?' (B-242h W3)");
         assertFalse(pickerSection.contains("createTextNode(`:${entry.name}:`)"),
                 "picker fallback must not duplicate the :alias: label text");
-        // Chat-body emoji failures keep the :name: text fallback (outside the picker function).
-        assertTrue(appJs.contains("img.replaceWith(document.createTextNode(`:${emojiName}:`))"),
-                "chat body emoji text fallback must be preserved");
+        // Chat-body emoji failures render a styled span that keeps the
+        // :name: text visible (outside the picker function).
+        assertTrue(appJs.contains("fallback.className = 'chat-emoji-fallback';"),
+                "chat body emoji fallback span must be preserved");
+        assertTrue(appJs.contains("fallback.textContent = `:${emojiName}:`;"),
+                "chat body emoji fallback must keep the :name: text");
 
         assertTrue(mapCss.contains(".emoji-picker-fallback {"), "fallback tile CSS missing");
-        assertTrue(mapCss.contains("width: 24px;") && mapCss.contains("height: 24px;"),
-                "fallback tile must be 24x24px");
+        int fallbackIdx = mapCss.indexOf(".emoji-picker-fallback {");
+        String fallbackRule = mapCss.substring(fallbackIdx, mapCss.indexOf("}", fallbackIdx));
+        assertTrue(fallbackRule.contains("height: 24px;"), "fallback tile must stay 24px tall");
+        assertTrue(fallbackRule.contains("font-size: 9px;"), "fallback tile must fit 未対応 at 9px");
+        assertTrue(fallbackRule.contains("white-space: nowrap;"), "fallback text must not wrap");
         int labelIdx = mapCss.indexOf(".emoji-picker-label {");
         assertTrue(labelIdx >= 0, "emoji-picker-label rule missing");
         String labelRule = mapCss.substring(labelIdx, mapCss.indexOf("}", labelIdx));
         assertTrue(labelRule.contains("max-width: 100%;"), "label must cap its width");
         assertTrue(labelRule.contains("overflow: hidden;"), "label must hide overflow");
-        assertTrue(labelRule.contains("text-overflow: ellipsis;"), "label must ellipsize");
-        assertTrue(labelRule.contains("white-space: nowrap;"), "label must stay on one line");
+        // B-242h W3: two-line clamp replaces the one-line ellipsis so long
+        // aliases (e.g. :valorant...:) stay readable; the full name remains
+        // available via the title attribute (asserted in the B-242h test).
+        assertTrue(labelRule.contains("display: -webkit-box;"), "label must use -webkit-box clamp");
+        assertTrue(labelRule.contains("-webkit-box-orient: vertical;"), "label clamp must be vertical");
+        assertTrue(labelRule.contains("-webkit-line-clamp: 2;"), "label must clamp to two lines");
+        assertTrue(labelRule.contains("line-clamp: 2;"), "label must declare standard line-clamp: 2");
+        assertTrue(labelRule.contains("min-height: 25px;"), "label must reserve two lines so card height is stable");
+        assertFalse(labelRule.contains("white-space: nowrap;"), "label must not force one-line truncation (B-242h W3)");
+        assertFalse(labelRule.contains("text-overflow: ellipsis;"), "label must not ellipsize to one line (B-242h W3)");
     }
 
     @Test
@@ -469,6 +489,289 @@ class WebBundleIntegrityTest {
         }
         assertTrue(syncCalls >= 4,
                 "visibility helper must be declared and called for chat/whisper toggle and target shortcuts, calls=" + syncCalls);
+    }
+
+    @Test
+    void b242hMapDesignPolishW1W2W3ContractsArePresent() throws IOException {
+        String renderer2d = readResourceText("/web/assets/renderer2d.js");
+        String renderer3d = readResourceText("/web/assets/renderer3d.js");
+        String appJs = readResourceText("/web/assets/app.js");
+        String indexHtml = readResourceText("/web/index.html");
+        String mapCss = readResourceText("/web/assets/map.css");
+
+        // W1 (P1): exported pure label-layout helper with vertical/horizontal
+        // collision candidates, canvas clamping, and a ほかN名 cluster label.
+        assertTrue(renderer2d.contains("export function resolveActorLabelLayout("),
+                "renderer2d must export resolveActorLabelLayout");
+        assertTrue(renderer2d.contains("ほか${memberKeys.length - 1}名"), "cluster label ほかN名 missing");
+        assertTrue(renderer2d.contains("memberKeys"), "layout must report cluster memberKeys");
+        // Patrol-3 P1-1: the cluster must evict conflicting labels into its
+        // memberKeys instead of unconditionally accepting an overlapping
+        // fallback rect, so returned rects never overlap in any case.
+        assertTrue(renderer2d.contains("chosenConflicts"), "cluster eviction search missing");
+        assertTrue(renderer2d.contains("evictedKeys"), "cluster must merge evicted labels into memberKeys");
+        assertFalse(renderer2d.contains("clampedRect(clusterWidth, first.sx, first.sy + 18 * scale)"),
+                "cluster must not fall back to an unconditional overlapping rect");
+        // Patrol-3 P2: off-canvas culling + wider-than-canvas width cap.
+        assertTrue(renderer2d.contains("offCanvasMargin"), "off-canvas actor culling missing");
+        assertTrue(renderer2d.contains("maxRectWidth"), "label width must be capped to the canvas");
+        int drawActorsIdx = renderer2d.indexOf("function drawActors(width, height, dpr)");
+        assertTrue(drawActorsIdx >= 0, "drawActors missing");
+        String drawActorsSection = renderer2d.substring(
+                drawActorsIdx, renderer2d.indexOf("function renderFrame()", drawActorsIdx));
+        assertTrue(drawActorsSection.contains("resolveActorLabelLayout("),
+                "drawActors must use the collision-avoiding layout");
+        assertTrue(drawActorsSection.contains("hitActors.push("), "actor hit areas must be preserved");
+        assertTrue(drawActorsSection.contains("reservedRects"), "approximate labels must reserve their rects");
+
+        // W2-1: calm dark-stone (#1F1E1C) empty background + distance fog, no pure-black clear.
+        assertTrue(renderer3d.contains("const MAP_EMPTY_BACKGROUND = 0x1f1e1c;"),
+                "3D empty background must be the dark-stone 0x1f1e1c");
+        assertTrue(renderer3d.contains("renderer.setClearColor(MAP_EMPTY_BACKGROUND, 1);"),
+                "3D clear color must use MAP_EMPTY_BACKGROUND");
+        assertFalse(renderer3d.contains("0x161412"), "old near-black clear color must be gone");
+        assertTrue(renderer3d.contains("scene.background = new THREE.Color(MAP_EMPTY_BACKGROUND);"),
+                "3D scene background must be set");
+        assertTrue(renderer3d.contains("scene.fog = new THREE.Fog(MAP_EMPTY_BACKGROUND, 200, 700);"),
+                "3D fog must fade into the dark-stone background");
+        assertTrue(renderer2d.contains("'#1F1E1C'"), "2D empty ground must use #1F1E1C");
+        assertFalse(renderer2d.contains("'#141715'"), "old near-black 2D empty ground must be gone");
+
+        // W2-2: 1P/3P buttons are disabled with a reason tooltip in 2D, and
+        // their click handlers also guard on the mode. setViewMode re-renders
+        // the player list via updateWorldControls, re-enabling them in 3D.
+        assertTrue(appJs.contains("const povDisabled = state.mode !== '3D';"), "POV disabled flag missing");
+        assertTrue(appJs.contains("b1p.disabled = povDisabled;"), "1P button must be disabled in 2D");
+        assertTrue(appJs.contains("b3p.disabled = povDisabled;"), "3P button must be disabled in 2D");
+        assertTrue(appJs.contains("'3D 表示で利用可能'"), "disabled POV reason tooltip missing");
+        int renderPlayersIdx = appJs.indexOf("function renderPlayers()");
+        String renderPlayersSection = appJs.substring(
+                renderPlayersIdx, appJs.indexOf("function renderParties()", renderPlayersIdx));
+        assertEquals(2, countOccurrences(renderPlayersSection, "if (state.mode !== '3D') return;"),
+                "both POV click handlers must no-op outside 3D");
+        assertTrue(renderPlayersSection.contains("startPov(actor.uuid, '1P')"), "1P start must be preserved");
+        assertTrue(renderPlayersSection.contains("startPov(actor.uuid, '3P')"), "3P start must be preserved");
+        int setViewIdx = appJs.indexOf("function setViewMode(nextMode)");
+        String setViewSection = appJs.substring(setViewIdx, appJs.indexOf("function startPov", setViewIdx));
+        assertTrue(setViewSection.contains("updateWorldControls();"),
+                "mode switch must re-render players via updateWorldControls");
+        assertTrue(mapCss.contains(".stone-btn:disabled"), "disabled stone-button style must exist");
+
+        // W2-3: static info card under the player list; tabs/paneIds unchanged.
+        assertTrue(indexHtml.contains("class=\"panel-info-card\""), "info card missing in pane-players");
+        assertTrue(indexHtml.contains("マップの見方"), "info card title missing");
+        assertTrue(indexHtml.contains("class=\"panel-info-list\""), "info card list missing");
+        assertTrue(indexHtml.contains("1P / 3P 視点は 3D 表示で利用できます"), "info card must explain POV availability");
+        int playerListIdx = indexHtml.indexOf("id=\"player-list\"");
+        int infoCardIdx = indexHtml.indexOf("class=\"panel-info-card\"");
+        assertTrue(playerListIdx >= 0 && infoCardIdx > playerListIdx,
+                "info card must sit below the player list inside pane-players");
+        String infoCardRule = cssRule(mapCss, ".panel-info-card {");
+        assertTrue(infoCardRule.contains("flex-shrink: 0;"), "info card must not be squeezed by the list");
+        assertTrue(infoCardRule.contains("#ece4d0"), "info card must use the parchment tone");
+        assertTrue(indexHtml.contains("id=\"pane-players\"") && indexHtml.contains("role=\"tabpanel\""),
+                "existing tabpanel contract must be preserved");
+
+        // W3-1: emoji picker keeps the full alias in title (button + label)
+        // and the label uses the two-line clamp (asserted in detail above).
+        int pickerIdx = appJs.indexOf("function renderEmojiGrid");
+        String pickerSection = appJs.substring(pickerIdx, appJs.indexOf("async function loadEmojis()", pickerIdx));
+        assertTrue(pickerSection.contains("btn.title = `:${entry.alias}:`;"),
+                "emoji button title must carry the full alias");
+        assertTrue(pickerSection.contains("label.title = `:${entry.alias}:`;"),
+                "emoji label title must carry the full alias");
+        assertTrue(pickerSection.contains("btn.setAttribute('aria-label', `絵文字 :${entry.alias}: を挿入`);"),
+                "emoji button must expose the full alias via aria-label for keyboard focus");
+        assertTrue(pickerSection.contains("img.loading = 'lazy';"), "lazy loading contract must be preserved");
+
+        // W3-2: 未対応 placeholder in the picker and a named styled fallback in chat.
+        assertTrue(pickerSection.contains("fallback.textContent = '未対応';"), "picker 未対応 placeholder missing");
+        assertTrue(pickerSection.contains("未対応の絵文字"), "picker fallback must explain 未対応");
+        assertTrue(appJs.contains("fallback.className = 'chat-emoji-fallback';"),
+                "chat emoji fallback span missing");
+        assertTrue(appJs.contains("fallback.title = '未対応の絵文字';"), "chat emoji fallback title missing");
+        assertTrue(mapCss.contains(".chat-emoji-fallback {"), "chat emoji fallback CSS missing");
+
+        // W3-3: whisper body + [囁き]/[Discord]/[MC]/[Web] badge text (and
+        // badge borders) must meet WCAG AA 4.5:1 against their *actual*
+        // dark backgrounds: the .chat-log background for the whisper body
+        // and the .chat-source-badge background for badge text/borders.
+        // cssValue matches at a property boundary, so "color" reads the
+        // text color and never the "border-color" value (Patrol-3 P1-2).
+        String chatLogBackground = cssValue(cssRule(mapCss, ".chat-log {"), "background-color");
+        assertEquals("#1a1a1c", chatLogBackground, ".chat-log background must stay #1a1a1c");
+        String badgeBackground = cssValue(cssRule(mapCss, ".chat-source-badge {"), "background-color");
+        assertEquals("#26262a", badgeBackground, "badge background must stay #26262a");
+        assertContrastAtLeast(mapCss, ".chat-line.is-whisper {", "color", chatLogBackground);
+        assertContrastAtLeast(mapCss, ".chat-line.is-whisper {", "color", "#222222");
+        for (String selector : List.of(
+                ".chat-source-badge.is-source-whisper {",
+                ".chat-source-badge.is-source-discord {",
+                ".chat-source-badge.is-source-mc {",
+                ".chat-source-badge.is-source-web {")) {
+            assertContrastAtLeast(mapCss, selector, "color", badgeBackground);
+            assertContrastAtLeast(mapCss, selector, "border-color", badgeBackground);
+        }
+        // Old colors must be gone regardless of LF/CRLF line endings
+        // (a literal "{\n  color:" check is always false on CRLF files).
+        assertFalse(Pattern.compile("\\.chat-line\\.is-whisper\\s*\\{\\s*color:\\s*#e9c9ff\\b")
+                        .matcher(mapCss).find(),
+                "old low-contrast whisper purple #e9c9ff must be raised");
+        assertFalse(mapCss.contains("#e9c9ff"), "old whisper purple must not appear anywhere");
+        assertFalse(mapCss.contains("border-color: #6d7fc4;"), "old Discord badge border must be raised");
+        assertFalse(mapCss.contains("border-color: #8c6bb0;"), "old whisper badge border must be raised");
+
+        // W3-4: send button label follows the chat mode; API tokens unchanged.
+        assertTrue(appJs.contains("function syncChatSendLabel()"), "send-label sync helper missing");
+        assertTrue(appJs.contains("state.chatMode === 'whisper' ? '囁き送信' : '送信'"),
+                "whisper mode must relabel the send button to 囁き送信");
+        assertTrue(countOccurrences(appJs, "syncChatSendLabel();") >= 3,
+                "send label must sync on init, whisper entry, and both mode toggles");
+        assertTrue(indexHtml.contains("id=\"btn-chat-send\""), "send button id must be preserved");
+        assertTrue(appJs.contains("/map/api/whisper") && appJs.contains("/map/api/chat"),
+                "chat/whisper endpoints must be unchanged");
+
+        // CSP/CDN invariants still hold for every touched bundle file, and
+        // the global [hidden] guard still precedes component rules.
+        for (String path : List.of(
+                "/web/index.html", "/web/assets/map.css", "/web/assets/app.js",
+                "/web/assets/renderer2d.js", "/web/assets/renderer3d.js")) {
+            String content = readResourceText(path);
+            for (Pattern bad : FORBIDDEN_XSS_CSP_PATTERNS) {
+                assertFalse(bad.matcher(content).find(), "Forbidden CSP/XSS pattern " + bad.pattern() + " in " + path);
+            }
+            for (Pattern cdn : FORBIDDEN_CDN_PATTERNS) {
+                assertFalse(cdn.matcher(content).find(), "Forbidden CDN pattern in " + path);
+            }
+        }
+        int hiddenIdx = mapCss.indexOf("[hidden] {");
+        assertTrue(hiddenIdx >= 0 && hiddenIdx < mapCss.indexOf(".panel-info-card"),
+                "global [hidden] rule must precede the info card rule");
+        assertTrue(mapCss.contains("display: none !important;"), "[hidden] !important guard must be preserved");
+    }
+
+    @Test
+    void b242hRenderer2dLabelLayoutAvoidsOverlapAndClippingViaNode(@TempDir Path tempDir) throws Exception {
+        Path rendererPath = tempDir.resolve("renderer2d.mjs");
+        Files.writeString(rendererPath, readResourceText("/web/assets/renderer2d.js"), StandardCharsets.UTF_8);
+        Path runnerPath = tempDir.resolve("verify-labels.mjs");
+        String script = """
+                const rendererUri = process.argv[2];
+                const { resolveActorLabelLayout } = await import(rendererUri);
+                const measure = (t) => t.length * 7;
+                const sameSpot = resolveActorLabelLayout([
+                  { key: 'u1', label: 'fugubot1', sx: 200, sy: 150 },
+                  { key: 'u2', label: 'fugubot2', sx: 200, sy: 150 },
+                ], 400, 300, 1, measure);
+                const edge = resolveActorLabelLayout([
+                  { key: 'e1', label: 'edgeplayer', sx: 4, sy: 4 },
+                  { key: 'e2', label: 'cornerbot', sx: 396, sy: 296 },
+                ], 400, 300, 1, measure);
+                const crowdedEntries = [];
+                for (let i = 1; i <= 8; i++) {
+                  crowdedEntries.push({ key: 'c' + i, label: 'bot' + i, sx: 200, sy: 150 });
+                }
+                const crowded = resolveActorLabelLayout(crowdedEntries, 400, 300, 1, measure);
+                const reservedRect = { x: 150, y: 160, width: 100, height: 13 };
+                const reserved = resolveActorLabelLayout([
+                  { key: 'r1', label: 'fugubot1', sx: 200, sy: 150 },
+                ], 400, 300, 1, measure, [reservedRect]);
+                const tinyEntries = [];
+                for (let i = 1; i <= 20; i++) {
+                  tinyEntries.push({ key: 't' + i, label: 'bot' + i, sx: 60, sy: 30 });
+                }
+                const tiny = resolveActorLabelLayout(tinyEntries, 120, 60, 1, measure);
+                const crowded40Entries = [];
+                for (let i = 1; i <= 40; i++) {
+                  crowded40Entries.push({ key: 'k' + i, label: 'bot' + i, sx: 200, sy: 150 });
+                }
+                const crowded40 = resolveActorLabelLayout(crowded40Entries, 400, 300, 1, measure);
+                const invalid = resolveActorLabelLayout([
+                  null,
+                  'not-an-object',
+                  { key: 'bad-offcanvas', label: 'ghost', sx: -999, sy: -999 },
+                  { key: 'bad-nan', label: 'nanbot', sx: NaN, sy: 100 },
+                  { key: 'bad-label', label: null, sx: 100, sy: 100 },
+                  { key: 'ok1', label: 'fugubot1', sx: 200, sy: 150 },
+                ], 400, 300, 1, measure, [null, { x: NaN, y: 0, width: 10, height: 10 }]);
+                const wide = resolveActorLabelLayout([
+                  { key: 'w1', label: 'w'.repeat(100), sx: 200, sy: 150 },
+                ], 400, 300, 1, measure);
+                const slim = (labels) => labels.map((l) => ({
+                  key: l.key, label: l.label, x: l.x, y: l.y, width: l.width, height: l.height,
+                  cluster: l.cluster, memberKeys: l.memberKeys,
+                }));
+                console.log(JSON.stringify({
+                  sameSpot: slim(sameSpot),
+                  edge: slim(edge),
+                  crowded: slim(crowded),
+                  reserved: slim(reserved),
+                  reservedRect,
+                  tiny: slim(tiny),
+                  crowded40: slim(crowded40),
+                  invalid: slim(invalid),
+                  wide: slim(wide),
+                }));
+                """;
+        Files.writeString(runnerPath, script, StandardCharsets.UTF_8);
+
+        Process proc = new ProcessBuilder("node", runnerPath.toString(), rendererPath.toUri().toString())
+                .redirectErrorStream(false)
+                .start();
+        String stdout = new String(proc.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        String stderr = new String(proc.getErrorStream().readAllBytes(), StandardCharsets.UTF_8);
+        assertTrue(proc.waitFor(15, TimeUnit.SECONDS), "node label-layout test timed out");
+        assertEquals(0, proc.exitValue(), "node label-layout test failed: " + stderr);
+
+        JsonNode root = MAPPER.readTree(stdout);
+        // Identical positions: both names survive, stacked without overlap.
+        JsonNode sameSpot = root.get("sameSpot");
+        assertEquals(2, sameSpot.size(), "same-spot labels must both be placed");
+        assertEquals("fugubot1", sameSpot.get(0).get("label").asText());
+        assertEquals("fugubot2", sameSpot.get(1).get("label").asText());
+        assertNoLabelOverlap(sameSpot, 400, 300);
+        // Canvas edges: labels clamp inside the canvas.
+        assertNoLabelOverlap(root.get("edge"), 400, 300);
+        // Eight players on one spot: still no overlap, every key accounted for.
+        JsonNode crowded = root.get("crowded");
+        assertNoLabelOverlap(crowded, 400, 300);
+        assertEquals(8, coveredKeys(crowded).size(), "crowded layout must cover every actor key");
+        // Reserved (approximate) rects are respected.
+        JsonNode reservedLabel = root.get("reserved").get(0);
+        JsonNode reservedRect = root.get("reservedRect");
+        assertFalse(rectsOverlap(reservedLabel, reservedRect, 2.0),
+                "precise label must not paint over a reserved approximate label");
+        // Tiny overcrowded canvas: cluster evicts conflicts, so even the
+        // returned rects (cluster included) have zero overlap (Patrol-3 P1-1).
+        JsonNode tiny = root.get("tiny");
+        assertNoLabelOverlap(tiny, 120, 60);
+        assertEquals(20, coveredKeys(tiny).size(), "tiny cluster layout must cover every actor key");
+        // Forty actors on one spot: zero overlap, every key covered.
+        JsonNode crowded40 = root.get("crowded40");
+        assertNoLabelOverlap(crowded40, 400, 300);
+        assertEquals(40, coveredKeys(crowded40).size(), "40-actor layout must cover every actor key");
+        // Null / non-finite / off-canvas entries are culled, not clamped to
+        // an edge pile-up (Patrol-3 P2).
+        JsonNode invalid = root.get("invalid");
+        assertEquals(1, invalid.size(), "only the valid on-canvas entry must get a label");
+        assertEquals("fugubot1", invalid.get(0).get("label").asText());
+        assertNoLabelOverlap(invalid, 400, 300);
+        // A label wider than the canvas keeps its rect inside the canvas.
+        JsonNode wide = root.get("wide");
+        assertEquals(1, wide.size(), "wide label must still be placed once");
+        assertNoLabelOverlap(wide, 400, 300);
+        boolean sawCluster = false;
+        for (JsonNode label : tiny) {
+            assertTrue(label.get("x").asDouble() >= 0 && label.get("y").asDouble() >= 0
+                            && label.get("x").asDouble() + label.get("width").asDouble() <= 120
+                            && label.get("y").asDouble() + label.get("height").asDouble() <= 60,
+                    "tiny-canvas labels must stay inside the canvas: " + label);
+            if (label.get("cluster").asBoolean()) {
+                sawCluster = true;
+                assertTrue(label.get("label").asText().contains("ほか"), "cluster label must use ほかN名表記");
+            }
+        }
+        assertTrue(sawCluster, "20 actors on a 120x60 canvas must collapse into a cluster label");
     }
 
     @Test
@@ -1209,6 +1512,173 @@ class WebBundleIntegrityTest {
                 "map.css --font-mono must lead with IBM Plex Mono");
         assertTrue(mapCss.contains("font-family: var(--font-mono);"),
                 "map.css must apply var(--font-mono) to HUD/badge/coordinate elements");
+    }
+
+    @Test
+    void b242iCoordsReadoutLabelsAndRenderStatsHintsContractsArePresent() throws IOException {
+        String indexHtml = readResourceText("/web/index.html");
+        String appJs = readResourceText("/web/assets/app.js");
+
+        // W1: initial 3D readout carries the 視点 label; id/class unchanged.
+        assertTrue(
+                indexHtml.contains(
+                        "<span id=\"coords-readout\" class=\"mono-pill\">視点 X: 0 Y: 64 Z: 0</span>"),
+                "coords-readout must start as 視点 X: 0 Y: 64 Z: 0 (B-242i W1)");
+
+        // W2: initial render-stats shows the 3D player hint with diagnostics in data attributes.
+        assertTrue(
+                indexHtml.contains(
+                        "<span id=\"render-stats\" class=\"mono-caption\" data-mode=\"3D\" data-sections=\"0\">ドラッグ: 回転 / ホイール: 拡大縮小</span>"),
+                "render-stats must start with the 3D hint plus data-mode/data-sections (B-242i W2)");
+        int statsIdx = indexHtml.indexOf("id=\"render-stats\"");
+        assertTrue(statsIdx >= 0, "render-stats element missing");
+        String statsElement = indexHtml.substring(statsIdx, indexHtml.indexOf("</span>", statsIdx));
+        assertFalse(statsElement.contains("セクション"), "visible render-stats text must drop セクション");
+        assertFalse(statsElement.contains("モード:"), "visible render-stats text must drop モード:");
+        assertFalse(statsElement.contains("チャンク:"), "visible render-stats text must drop チャンク:");
+
+        // W1: 3D readout uses the 視点 label; 2D cursor readout uses カーソル with no Y.
+        assertTrue(
+                appJs.contains("els.coordsReadout.textContent = `視点 X: ${x} Y: ${y} Z: ${z}`;"),
+                "r3d onReadout must render 視点 X/Y/Z (B-242i W1)");
+        int cursorIdx = appJs.indexOf("onCursorMove:");
+        assertTrue(cursorIdx >= 0, "onCursorMove callback missing");
+        String cursorSection = appJs.substring(cursorIdx, appJs.indexOf("onSelectActor:", cursorIdx));
+        assertTrue(
+                cursorSection.contains("els.coordsReadout.textContent = `カーソル X: ${x} Z: ${z}`;"),
+                "r2d onCursorMove must render カーソル X/Z only (B-242i W1)");
+        assertFalse(cursorSection.contains("Y:"), "2D cursor readout must not show a dummy Y");
+
+        // W1: switching to 2D refreshes the readout immediately from the 2D center.
+        int setViewIdx = appJs.indexOf("function setViewMode(nextMode)");
+        assertTrue(setViewIdx >= 0, "setViewMode missing");
+        String setViewSection = appJs.substring(setViewIdx, appJs.indexOf("function startPov", setViewIdx));
+        assertTrue(
+                setViewSection.contains("const cursorCenter = r2d?.getCenter();"),
+                "2D switch must read the 2D center for the immediate readout (B-242i W1)");
+        assertTrue(
+                setViewSection.contains(
+                        "els.coordsReadout.textContent = `カーソル X: ${Math.round(cursorCenter.x)} Z: ${Math.round(cursorCenter.z)}`;"),
+                "2D switch must show カーソル X/Z immediately (B-242i W1)");
+
+        // W2: setViewMode syncs data-mode + the mode-specific hint; onReadout only
+        // updates data-sections and never overwrites the visible hint.
+        assertTrue(
+                setViewSection.contains("els.renderStats.setAttribute('data-mode', state.mode);"),
+                "setViewMode must sync data-mode (B-242i W2)");
+        assertTrue(
+                setViewSection.contains("'ドラッグ: 回転 / ホイール: 拡大縮小'"),
+                "3D hint text missing (B-242i W2)");
+        assertTrue(
+                setViewSection.contains("'ドラッグ: 移動 / ホイール: 拡大縮小'"),
+                "2D hint text missing (B-242i W2)");
+        int readoutIdx = appJs.indexOf("onReadout:");
+        assertTrue(readoutIdx >= 0, "onReadout callback missing");
+        String readoutSection = appJs.substring(readoutIdx, appJs.indexOf("onAutoSwitch2D:", readoutIdx));
+        assertTrue(
+                readoutSection.contains("els.renderStats.setAttribute('data-sections', String(chunkCount));"),
+                "onReadout must store the section count in data-sections (B-242i W2)");
+        assertFalse(
+                readoutSection.contains("renderStats.textContent"),
+                "onReadout must not overwrite the visible hint text (B-242i W2)");
+
+        // Developer-facing wording must be gone from every visible template.
+        assertFalse(appJs.contains("`セクション:"), "old セクション template must be gone (B-242i W2)");
+        assertFalse(appJs.contains("`モード: ${state.mode}`"), "old モード template must be gone (B-242i W2)");
+        assertFalse(indexHtml.contains("セクション:"), "index.html must not show セクション:");
+        assertFalse(indexHtml.contains("モード: 3D"), "index.html must not show モード: 3D");
+    }
+
+    private static String cssRule(String css, String selectorWithBrace) {
+        int idx = css.indexOf(selectorWithBrace);
+        assertTrue(idx >= 0, "CSS rule missing: " + selectorWithBrace);
+        return css.substring(idx, css.indexOf("}", idx));
+    }
+
+    private static String cssValue(String rule, String property) {
+        // Property-boundary match: "color:" must not match inside
+        // "border-color:" / "background-color:" (Patrol-3 P1-2). The
+        // preceding char must be start-of-rule, ';', '{', or whitespace.
+        Pattern pattern = Pattern.compile("(?:^|[;{\\s])" + Pattern.quote(property) + "\\s*:\\s*([^;]+)");
+        Matcher matcher = pattern.matcher(rule);
+        assertTrue(matcher.find(), "CSS property missing: " + property + " in rule: " + rule);
+        return matcher.group(1).trim();
+    }
+
+    private static void assertContrastAtLeast(String css, String selectorWithBrace, String property, String backgroundHex) {
+        String rule = cssRule(css, selectorWithBrace);
+        String value = cssValue(rule, property);
+        double ratio = contrastRatio(value, backgroundHex);
+        assertTrue(ratio >= 4.5,
+                selectorWithBrace + " " + property + " " + value + " vs " + backgroundHex
+                        + " must meet WCAG AA 4.5:1, actual=" + ratio);
+    }
+
+    private static double contrastRatio(String hexA, String hexB) {
+        double lumA = relativeLuminance(hexA);
+        double lumB = relativeLuminance(hexB);
+        double lighter = Math.max(lumA, lumB);
+        double darker = Math.min(lumA, lumB);
+        return (lighter + 0.05) / (darker + 0.05);
+    }
+
+    private static double relativeLuminance(String hex) {
+        String digits = hex.startsWith("#") ? hex.substring(1) : hex;
+        double[] linear = new double[3];
+        for (int i = 0; i < 3; i++) {
+            double channel = Integer.parseInt(digits.substring(i * 2, i * 2 + 2), 16) / 255.0;
+            linear[i] = channel <= 0.03928 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4);
+        }
+        return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+    }
+
+    private static int countOccurrences(String haystack, String needle) {
+        int count = 0;
+        int cursor = 0;
+        while (true) {
+            int idx = haystack.indexOf(needle, cursor);
+            if (idx < 0) {
+                return count;
+            }
+            count++;
+            cursor = idx + needle.length();
+        }
+    }
+
+    private static boolean rectsOverlap(JsonNode a, JsonNode b, double pad) {
+        double ax = a.get("x").asDouble();
+        double ay = a.get("y").asDouble();
+        double aw = a.get("width").asDouble();
+        double ah = a.get("height").asDouble();
+        double bx = b.get("x").asDouble();
+        double by = b.get("y").asDouble();
+        double bw = b.get("width").asDouble();
+        double bh = b.get("height").asDouble();
+        return ax < bx + bw + pad && ax + aw + pad > bx && ay < by + bh + pad && ay + ah + pad > by;
+    }
+
+    private static void assertNoLabelOverlap(JsonNode labels, double canvasWidth, double canvasHeight) {
+        for (int i = 0; i < labels.size(); i++) {
+            JsonNode a = labels.get(i);
+            assertTrue(a.get("x").asDouble() >= 0 && a.get("y").asDouble() >= 0
+                            && a.get("x").asDouble() + a.get("width").asDouble() <= canvasWidth
+                            && a.get("y").asDouble() + a.get("height").asDouble() <= canvasHeight,
+                    "label must stay inside the canvas: " + a);
+            for (int j = i + 1; j < labels.size(); j++) {
+                assertFalse(rectsOverlap(a, labels.get(j), 2.0),
+                        "labels overlap: " + a + " vs " + labels.get(j));
+            }
+        }
+    }
+
+    private static java.util.Set<String> coveredKeys(JsonNode labels) {
+        java.util.Set<String> keys = new java.util.HashSet<>();
+        for (JsonNode label : labels) {
+            for (JsonNode member : label.get("memberKeys")) {
+                keys.add(member.asText());
+            }
+        }
+        return keys;
     }
 
     private static void assertQuadEquals(GreedySectionMesher.Quad expected, JsonNode actual) {

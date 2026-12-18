@@ -1,5 +1,6 @@
 package dev.fugu.companion.client.market;
 
+import dev.fugu.companion.client.common.EquipmentRejectReason;
 import java.util.List;
 import java.util.Locale;
 
@@ -25,12 +26,16 @@ public record MarketSnapshot(
         List<PendingRow> pendings,
         List<TradeRow> trades,
         List<NewsRow> news,
-        DividendSummary dividend) {
+        DividendSummary dividend,
+        int equipmentContractVersion,
+        List<BoardCatalogRow> boardCatalog) {
 
     public static final String TAB_CHART = "CHART";
     public static final String TAB_PORTFOLIO = "PORTFOLIO";
     public static final String TAB_ORDERS = "ORDERS";
     public static final String TAB_NEWS = "NEWS";
+    /** B-238 fifth tab「ボード」(board equipment catalog). Existing four tab labels are unchanged. */
+    public static final String TAB_BOARD = "BOARD";
 
     public static final String TF_10M = "10m";
     public static final String TF_1H = "1h";
@@ -77,6 +82,74 @@ public record MarketSnapshot(
         trades = trades == null ? List.of() : List.copyOf(trades);
         news = news == null ? List.of() : List.copyOf(news);
         dividend = dividend == null ? DividendSummary.EMPTY : dividend;
+        boardCatalog = boardCatalog == null ? List.of() : List.copyOf(boardCatalog);
+    }
+
+    /** Legacy construction without the B-238 equipment fields (version 0, no board rows). */
+    public MarketSnapshot(
+            boolean open,
+            String tab,
+            String selectedId,
+            String timeframe,
+            String regime,
+            String regimeLabel,
+            long balanceMinor,
+            int currencyScale,
+            long profitCapMinor,
+            long baseUnitMinor,
+            int feeBps,
+            boolean newsNotifyEnabled,
+            String notice,
+            long serverTimeMs,
+            List<InstrumentRow> instruments,
+            List<CandleBar> candles,
+            List<HoldingRow> holdings,
+            List<PendingRow> pendings,
+            List<TradeRow> trades,
+            List<NewsRow> news,
+            DividendSummary dividend) {
+        this(
+                open,
+                tab,
+                selectedId,
+                timeframe,
+                regime,
+                regimeLabel,
+                balanceMinor,
+                currencyScale,
+                profitCapMinor,
+                baseUnitMinor,
+                feeBps,
+                newsNotifyEnabled,
+                notice,
+                serverTimeMs,
+                instruments,
+                candles,
+                holdings,
+                pendings,
+                trades,
+                news,
+                dividend,
+                0,
+                List.of());
+    }
+
+    /** Strict B-238 guard: only {@code equipmentContractVersion == 2} enables board buys. */
+    public boolean hasStrictEquipmentContract() {
+        return EquipmentRejectReason.isStrictEquipmentContractVersion(equipmentContractVersion);
+    }
+
+    /** Finds the board catalog row for a size token (e.g. {@code "2x2"}), or {@code null}. */
+    public BoardCatalogRow boardRowForSize(String size) {
+        if (size == null || boardCatalog.isEmpty()) {
+            return null;
+        }
+        for (BoardCatalogRow row : boardCatalog) {
+            if (size.equalsIgnoreCase(row.size())) {
+                return row;
+            }
+        }
+        return null;
     }
 
     public InstrumentRow selectedInstrument() {
@@ -101,6 +174,7 @@ public record MarketSnapshot(
             case TAB_PORTFOLIO -> TAB_PORTFOLIO;
             case TAB_ORDERS -> TAB_ORDERS;
             case TAB_NEWS -> TAB_NEWS;
+            case TAB_BOARD -> TAB_BOARD;
             default -> TAB_CHART;
         };
     }
@@ -251,6 +325,110 @@ public record MarketSnapshot(
             headline = safe(headline);
             detail = safe(detail);
             timeText = safe(timeText);
+        }
+    }
+
+    /**
+     * One row of the fifth「ボード」tab catalog (B-238 design §6.1), mirroring the server {@code
+     * MarketWireCodec.BoardCatalogRow} field-for-field. {@code itemKey} encodes the size; {@code
+     * selectedInstrumentId}/{@code optionArg} is the normalized instrument ({@code ""} =
+     * auto-cycle). A non-empty {@code quoteId} plus the strict root version is required before
+     * the client may enable the purchase button.
+     */
+    public record BoardCatalogRow(
+            String size,
+            String selectedInstrumentId,
+            String itemKey,
+            String optionArg,
+            long priceMinor,
+            long expectedPriceMinor,
+            String quoteId,
+            long catalogGeneration,
+            long providerRegEpoch,
+            long viewEpoch,
+            boolean unlocked,
+            boolean eligible,
+            String reason,
+            String traderLocationHint) {
+        public BoardCatalogRow {
+            size = safe(size);
+            selectedInstrumentId = safe(selectedInstrumentId);
+            itemKey = safe(itemKey);
+            optionArg = safe(optionArg);
+            quoteId = safe(quoteId);
+            reason = safe(reason);
+            traderLocationHint = safe(traderLocationHint);
+        }
+
+        /** Minimal design §6.1 row construction (size/option derived by the caller). */
+        public BoardCatalogRow(
+                String selectedInstrumentId,
+                String itemKey,
+                String quoteId,
+                long expectedPriceMinor,
+                long catalogGeneration,
+                long providerRegEpoch,
+                long viewEpoch) {
+            this(
+                    "",
+                    selectedInstrumentId,
+                    itemKey,
+                    selectedInstrumentId,
+                    expectedPriceMinor,
+                    expectedPriceMinor,
+                    quoteId,
+                    catalogGeneration,
+                    providerRegEpoch,
+                    viewEpoch,
+                    false,
+                    false,
+                    "",
+                    "");
+        }
+
+        public BoardCatalogRow withQuote(
+                String newQuoteId,
+                long newCatalogGeneration,
+                long newProviderRegEpoch,
+                long newViewEpoch) {
+            return new BoardCatalogRow(
+                    size,
+                    selectedInstrumentId,
+                    itemKey,
+                    optionArg,
+                    priceMinor,
+                    expectedPriceMinor,
+                    newQuoteId,
+                    newCatalogGeneration,
+                    newProviderRegEpoch,
+                    newViewEpoch,
+                    unlocked,
+                    eligible,
+                    reason,
+                    traderLocationHint);
+        }
+
+        /** True only when the strict root version and this row's quote id both allow buying. */
+        public boolean hasUsableEquipmentQuote(int contractVersion) {
+            return EquipmentRejectReason.isUsableEquipmentQuote(contractVersion, quoteId);
+        }
+
+        /** Player-facing reject reason for this row, or {@code null} when purchasable. */
+        public EquipmentRejectReason resolveRejectReason(int contractVersion) {
+            if (!EquipmentRejectReason.isStrictEquipmentContractVersion(contractVersion)) {
+                return EquipmentRejectReason.SERVER_CONTRACT_UNSUPPORTED;
+            }
+            EquipmentRejectReason parsed = EquipmentRejectReason.parseOrNull(reason);
+            if (parsed != null) {
+                return parsed;
+            }
+            if (!unlocked) {
+                return EquipmentRejectReason.TRADER_LOCKED;
+            }
+            if (!EquipmentRejectReason.hasUsableQuoteId(quoteId)) {
+                return EquipmentRejectReason.QUOTE_REQUIRED_OR_EXPIRED;
+            }
+            return null;
         }
     }
 

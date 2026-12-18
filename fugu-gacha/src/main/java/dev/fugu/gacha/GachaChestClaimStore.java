@@ -55,6 +55,10 @@ public final class GachaChestClaimStore {
     }
 
     public boolean save() {
+        if (file.getParentFile() != null
+                && new File(file.getParentFile(), "gacha-ledger.db").isFile()) {
+            return true; // migrated to ledger chest_claims; do not recreate legacy YAML
+        }
         try {
             yaml.save(file);
             return true;

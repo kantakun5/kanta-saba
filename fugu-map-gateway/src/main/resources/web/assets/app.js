@@ -90,6 +90,7 @@ const els = {
   whisperTargetWrap: document.getElementById('whisper-target-wrap'),
   whisperTargetList: document.getElementById('whisper-target-list'),
   chatInput: document.getElementById('chat-input'),
+  btnChatSend: document.getElementById('btn-chat-send'),
   btnEmojiPicker: document.getElementById('btn-emoji-picker'),
   emojiPickerPopover: document.getElementById('emoji-picker-popover'),
   emojiSearch: document.getElementById('emoji-search'),
@@ -202,6 +203,12 @@ function syncWhisperTargetVisibility(visible) {
   if (els.whisperTarget) els.whisperTarget.hidden = !visible;
 }
 
+// B-242h W3: the submit button names the active mode (API/payload unchanged).
+function syncChatSendLabel() {
+  if (!els.btnChatSend) return;
+  els.btnChatSend.textContent = state.chatMode === 'whisper' ? '囁き送信' : '送信';
+}
+
 function setSidePanelCollapsed(collapsed) {
   if (els.sidePanel) {
     els.sidePanel.classList.toggle('is-collapsed', collapsed);
@@ -249,6 +256,7 @@ function setWhisperModeTarget(name) {
     els.whisperTarget.value = name || '';
   }
   syncWhisperTargetVisibility(true);
+  syncChatSendLabel();
   switchDockTab('chat', { expandDock: true });
   els.chatInput?.focus();
 }
@@ -360,6 +368,9 @@ function renderEmojiGrid(query) {
       btn.type = 'button';
       btn.className = 'emoji-picker-item';
       btn.title = `:${entry.alias}:`;
+      // Full alias is also exposed to keyboard/screen-reader focus (title
+      // alone is hover-only); the DOM contract (class/title) is unchanged.
+      btn.setAttribute('aria-label', `絵文字 :${entry.alias}: を挿入`);
       const img = document.createElement('img');
       img.className = 'emoji-picker-img';
       img.alt = `:${entry.name}:`;
@@ -370,11 +381,13 @@ function renderEmojiGrid(query) {
         const fallback = document.createElement('span');
         fallback.className = 'emoji-picker-fallback';
         fallback.setAttribute('aria-hidden', 'true');
-        fallback.textContent = '?';
+        fallback.title = `未対応の絵文字 :${entry.alias}:`;
+        fallback.textContent = '未対応';
         img.replaceWith(fallback);
       });
       const label = document.createElement('span');
       label.className = 'emoji-picker-label';
+      label.title = `:${entry.alias}:`;
       label.textContent = `:${entry.alias}:`;
       btn.appendChild(img);
       btn.appendChild(label);
@@ -509,9 +522,23 @@ function setViewMode(nextMode) {
     if (is3d) r3d?.setCenter(center.x, center.z);
     else r2d?.setCenter(center.x, center.z);
   }
+  if (!is3d && els.coordsReadout) {
+    // B-242i W1: show the 2D cursor label immediately on switching to 2D so a
+    // stale 3D 視点 readout never lingers before the first cursor move.
+    const cursorCenter = r2d?.getCenter();
+    if (cursorCenter) {
+      els.coordsReadout.textContent = `カーソル X: ${Math.round(cursorCenter.x)} Z: ${Math.round(cursorCenter.z)}`;
+    }
+  }
+  // updateWorldControls re-renders the player list, so the 1P/3P disabled
+  // state (B-242h W2) always follows the current 2D/3D mode.
   updateWorldControls();
   if (els.renderStats) {
-    els.renderStats.textContent = `モード: ${state.mode}`;
+    // B-242i W2: player-facing hint text; diagnostics live in data attributes.
+    els.renderStats.setAttribute('data-mode', state.mode);
+    els.renderStats.textContent = is3d
+      ? 'ドラッグ: 回転 / ホイール: 拡大縮小'
+      : 'ドラッグ: 移動 / ホイール: 拡大縮小';
   }
 }
 
@@ -638,17 +665,40 @@ function renderPlayers() {
       actions.appendChild(focusBtn);
 
       if (state.webgl2Supported && actor.allowPov !== false) {
+        // B-242h W2: POV buttons only work in 3D. setViewMode re-renders this
+        // list (via updateWorldControls), so returning to 3D re-enables them.
+        const povDisabled = state.mode !== '3D';
         const b1p = document.createElement('button');
         b1p.type = 'button';
         b1p.className = 'stone-btn btn-compact';
         b1p.textContent = '1P';
-        b1p.addEventListener('click', () => startPov(actor.uuid, '1P'));
+        b1p.disabled = povDisabled;
+        b1p.title = povDisabled ? '3D 表示で利用可能' : '1人称視点で表示';
+        if (povDisabled) {
+          b1p.setAttribute('aria-disabled', 'true');
+        } else {
+          b1p.removeAttribute('aria-disabled');
+        }
+        b1p.addEventListener('click', () => {
+          if (state.mode !== '3D') return;
+          startPov(actor.uuid, '1P');
+        });
 
         const b3p = document.createElement('button');
         b3p.type = 'button';
         b3p.className = 'stone-btn btn-compact';
         b3p.textContent = '3P';
-        b3p.addEventListener('click', () => startPov(actor.uuid, '3P'));
+        b3p.disabled = povDisabled;
+        b3p.title = povDisabled ? '3D 表示で利用可能' : '3人称視点で表示';
+        if (povDisabled) {
+          b3p.setAttribute('aria-disabled', 'true');
+        } else {
+          b3p.removeAttribute('aria-disabled');
+        }
+        b3p.addEventListener('click', () => {
+          if (state.mode !== '3D') return;
+          startPov(actor.uuid, '3P');
+        });
         actions.appendChild(b1p);
         actions.appendChild(b3p);
       }
@@ -836,7 +886,11 @@ function appendChatMessage({
     img.alt = `:${emojiName}:`;
     img.src = `/map/api/emojis/${encodeURIComponent(emojiId)}`;
     img.addEventListener('error', () => {
-      img.replaceWith(document.createTextNode(`:${emojiName}:`));
+      const fallback = document.createElement('span');
+      fallback.className = 'chat-emoji-fallback';
+      fallback.title = '未対応の絵文字';
+      fallback.textContent = `:${emojiName}:`;
+      img.replaceWith(fallback);
     });
     line.appendChild(img);
     lastIdx = m.index + m[0].length;
@@ -1191,6 +1245,7 @@ function connectWebSocket() {
 }
 
 function bindUiEvents() {
+  syncChatSendLabel();
   els.worldSelect?.addEventListener('change', () => {
     if (state.pov) stopPov(true);
     state.world = els.worldSelect.value;
@@ -1236,12 +1291,14 @@ function bindUiEvents() {
     els.btnChatMode.classList.add('is-active');
     els.btnWhisperMode?.classList.remove('is-active');
     syncWhisperTargetVisibility(false);
+    syncChatSendLabel();
   });
   els.btnWhisperMode?.addEventListener('click', () => {
     state.chatMode = 'whisper';
     els.btnWhisperMode.classList.add('is-active');
     els.btnChatMode?.classList.remove('is-active');
     syncWhisperTargetVisibility(true);
+    syncChatSendLabel();
   });
 
   els.btnEmojiPicker?.addEventListener('click', () => {
@@ -1351,7 +1408,8 @@ async function init() {
       scheduleChunkSubscription(cx, cz);
     },
     onCursorMove: (x, y, z) => {
-      if (els.coordsReadout) els.coordsReadout.textContent = `X: ${x} Y: ${y} Z: ${z}`;
+      // B-242i W1: 2D shows only X/Z (no dummy Y) under the カーソル label.
+      if (els.coordsReadout) els.coordsReadout.textContent = `カーソル X: ${x} Z: ${z}`;
     },
     onSelectActor: (uuid) => startPov(uuid, '3P'),
   });
@@ -1359,8 +1417,9 @@ async function init() {
   r3d = createRenderer3D(els.viewport3d, {
     onCameraChunkMove: (cx, cz) => scheduleChunkSubscription(cx, cz),
     onReadout: (x, y, z, chunkCount) => {
-      if (els.coordsReadout) els.coordsReadout.textContent = `X: ${x} Y: ${y} Z: ${z}`;
-      if (els.renderStats) els.renderStats.textContent = `セクション: ${chunkCount} / モード: ${state.mode}`;
+      if (els.coordsReadout) els.coordsReadout.textContent = `視点 X: ${x} Y: ${y} Z: ${z}`;
+      // B-242i W2: diagnostics go to data-sections; the visible hint text is untouched.
+      if (els.renderStats) els.renderStats.setAttribute('data-sections', String(chunkCount));
     },
     onAutoSwitch2D: () => {
       if (state.mode === '3D') {

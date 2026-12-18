@@ -12,6 +12,8 @@ import dev.fugu.companion.client.casino.CasinoClientState;
 import dev.fugu.companion.client.gacha.GachaClientState;
 import dev.fugu.companion.client.koma.KomaClientState;
 import dev.fugu.companion.client.lounge.LoungeClientState;
+import dev.fugu.companion.client.map.MapClientSettings;
+import dev.fugu.companion.client.map.MapClientState;
 import dev.fugu.companion.client.market.MarketClientState;
 import dev.fugu.companion.client.cooking.CookingClientState;
 import dev.fugu.companion.client.fishing.FishingClientState;
@@ -40,11 +42,20 @@ import dev.fugu.companion.fabric.client.gacha.GachaNetworking;
 import dev.fugu.companion.fabric.client.signshop.SignShopNetworking;
 import dev.fugu.companion.fabric.client.treasury.TreasuryNetworking;
 import dev.fugu.companion.fabric.client.koma.KomaNetworking;
+import dev.fugu.companion.fabric.client.life.FuguLifeScreen;
+import dev.fugu.companion.fabric.client.life.LifeClientNetworking;
+import dev.fugu.companion.fabric.client.life.LifeClientState;
+import dev.fugu.companion.fabric.client.life.LifeHudOverlay;
+import dev.fugu.companion.fabric.client.life.LifeVfxWorldRenderer;
 import dev.fugu.companion.fabric.client.lounge.LoungeNetworking;
 import dev.fugu.companion.fabric.client.hub.HubClientMod;
 import dev.fugu.companion.fabric.client.jukebox.JukeboxClientMod;
+import dev.fugu.companion.fabric.client.map.MapClientMod;
+import dev.fugu.companion.fabric.client.map.MapTileAtlas;
+import dev.fugu.companion.fabric.client.boss.AshvaldAtmosphereClient;
 import dev.fugu.companion.fabric.client.boss.AshvaldBossHudOverlay;
 import dev.fugu.companion.fabric.client.boss.AshvaldBossRenderer;
+import dev.fugu.companion.fabric.client.boss.AshvaldCinderSky;
 import dev.fugu.companion.fabric.client.boss.BossRenderNetworking;
 import dev.fugu.companion.fabric.client.boss.HuntLobbyNetworking;
 import dev.fugu.companion.fabric.client.raid.FuguRaidScreen;
@@ -83,19 +94,24 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * I-005 upload (clipboard U, file J) and click-to-load preview, plus job skill slots
- * ({@code /js1}, {@code /js2}; defaults R / G).
+ * I-005 upload (clipboard U, file J) and click-to-load preview, plus life skill slots
+ * ({@code /life1}, {@code /life2}; defaults ; / ').
  * Keys are rebindable in Controls.
  */
 public final class FuguCompanionClient implements ClientModInitializer {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-companion");
+
+    public static final int DEFAULT_UPLOAD_KEY = GLFW.GLFW_KEY_U;
+    public static final int DEFAULT_PICK_FILE_KEY = GLFW.GLFW_KEY_J;
+    public static final int DEFAULT_JOB_SKILL_1_KEY = GLFW.GLFW_KEY_SEMICOLON;
+    public static final int DEFAULT_JOB_SKILL_2_KEY = GLFW.GLFW_KEY_APOSTROPHE;
     private static final AtomicReference<MediaSessionParse.Session> SESSION = new AtomicReference<>();
     private static final AtomicBoolean BUSY = new AtomicBoolean(false);
 
     private KeyMapping uploadKey;
     private KeyMapping pickFileKey;
-    private KeyMapping jobSkill1Key;
-    private KeyMapping jobSkill2Key;
+    private static KeyMapping jobSkill1Key;
+    private static KeyMapping jobSkill2Key;
     private KeyMapping fovEffectKey;
     private KeyMapping reduceMotionKey;
     private String fileGatewayUrl = MediaGatewaySetting.DEFAULT_GATEWAY;
@@ -117,6 +133,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
         MarketNetworking.register();
         PetNetworking.register();
         FishingNetworking.register();
+        LifeClientNetworking.register();
         CookingNetworking.register();
         CookingVisualGpuCache.get().registerReloadListener();
         ForgeNetworking.register();
@@ -146,6 +163,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
         WorkbenchOverlay.register();
         SlotOddsHudOverlay.register();
         CombatHudOverlay.register();
+        LifeHudOverlay.register();
         RaidHudOverlay.register();
         AshvaldBossHudOverlay.register();
         MarketNewsToastOverlay.register();
@@ -154,7 +172,10 @@ public final class FuguCompanionClient implements ClientModInitializer {
         PetBackAccessoryAmbientParticles.register();
         CombatStudioOverlay.register();
         CombatWorldVfxRenderer.register();
+        LifeVfxWorldRenderer.register();
         AshvaldBossRenderer.register();
+        AshvaldAtmosphereClient.register();
+        AshvaldCinderSky.register();
         JukeboxClientMod.init();
         ClientPlayConnectionEvents.JOIN.register(
                 (handler, sender, client) ->
@@ -166,6 +187,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                                     ? null
                                                     : client.gameDirectory.toPath();
                                     CombatClientSettings.get().ensureLoaded(joinDir);
+                                    MapClientSettings.get().ensureLoaded(joinDir);
                                     DiscordEmojiClientState.get().ensureLoaded(joinDir);
                                     DiscordEmojiTextureCache.get().configureForGameDir(joinDir);
                                     PetClientState.get().ensureLoaded(joinDir);
@@ -205,6 +227,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                     MarketClientState.get().clear();
                                     PetClientState.get().clear();
                                     FishingClientState.get().clear();
+                                    LifeClientState.get().reset();
                                     CookingClientState.get().clear();
                                     CookingVisualGpuCache.get().clear(client);
                                     CookingNetworking.clearRequestCooldowns();
@@ -223,6 +246,10 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                         forgeScreen.markClosedByServer();
                                         client.gui.setScreen(null);
                                     } else if (client.gui != null
+                                            && client.gui.screen() instanceof FuguLifeScreen lifeScreen) {
+                                        lifeScreen.markClosedByServer();
+                                        client.gui.setScreen(null);
+                                    } else if (client.gui != null
                                             && client.gui.screen() instanceof FuguRaidScreen raidScreen) {
                                         raidScreen.markServerClosed();
                                         client.gui.setScreen(null);
@@ -237,6 +264,8 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                     KomaClientState.get().reset();
                                     LoungeClientState.get().clear();
                                     RaidHudState.get().reset();
+                                    MapClientState.get().reset();
+                                    MapTileAtlas.get().release();
                                     BossRenderNetworking.clearState();
                                     HuntLobbyNetworking.clearState(client);
                                     RaidUiClientState.get().reset();
@@ -265,11 +294,14 @@ public final class FuguCompanionClient implements ClientModInitializer {
                     AlchemyClientState.get().reset();
                     KomaClientState.get().reset();
                     RaidHudState.get().reset();
+                    MapClientState.get().reset();
+                    MapTileAtlas.get().release();
                     BossRenderNetworking.clearState();
                     HuntLobbyNetworking.clearState(client);
                     RaidUiClientState.get().reset();
                     PetClientState.get().clear();
                     FishingClientState.get().clear();
+                    LifeClientState.get().clearForLevelChange();
                     CookingClientState.get().clear();
                     CookingVisualGpuCache.get().clear(client);
                     CookingNetworking.clearRequestCooldowns();
@@ -285,6 +317,10 @@ public final class FuguCompanionClient implements ClientModInitializer {
                     } else if (client.gui != null
                             && client.gui.screen() instanceof EnchantForgeScreen forgeScreen) {
                         forgeScreen.markClosedByServer();
+                        client.gui.setScreen(null);
+                    } else if (client.gui != null
+                            && client.gui.screen() instanceof FuguLifeScreen lifeScreen) {
+                        lifeScreen.markClosedByServer();
                         client.gui.setScreen(null);
                     } else if (client.gui != null
                             && client.gui.screen() instanceof FuguRaidScreen raidScreen) {
@@ -304,28 +340,28 @@ public final class FuguCompanionClient implements ClientModInitializer {
                         new KeyMapping(
                                 "key.fugu-companion.upload",
                                 InputConstants.Type.KEYSYM,
-                                GLFW.GLFW_KEY_U,
+                                DEFAULT_UPLOAD_KEY,
                                 KeyMapping.Category.MISC));
         pickFileKey =
                 KeyMappingHelper.registerKeyMapping(
                         new KeyMapping(
                                 "key.fugu-companion.pick_file",
                                 InputConstants.Type.KEYSYM,
-                                GLFW.GLFW_KEY_J,
+                                DEFAULT_PICK_FILE_KEY,
                                 KeyMapping.Category.MISC));
         jobSkill1Key =
                 KeyMappingHelper.registerKeyMapping(
                         new KeyMapping(
                                 "key.fugu-companion.jobskill1",
                                 InputConstants.Type.KEYSYM,
-                                GLFW.GLFW_KEY_R,
+                                DEFAULT_JOB_SKILL_1_KEY,
                                 KeyMapping.Category.MISC));
         jobSkill2Key =
                 KeyMappingHelper.registerKeyMapping(
                         new KeyMapping(
                                 "key.fugu-companion.jobskill2",
                                 InputConstants.Type.KEYSYM,
-                                GLFW.GLFW_KEY_H,
+                                DEFAULT_JOB_SKILL_2_KEY,
                                 KeyMapping.Category.MISC));
         fovEffectKey =
                 KeyMappingHelper.registerKeyMapping(
@@ -343,6 +379,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                 KeyMapping.Category.MISC));
         CombatKeyBindings.register();
         HubClientMod.init();
+        MapClientMod.init();
 
         ClientTickEvents.END_CLIENT_TICK.register(
                 client -> {
@@ -363,6 +400,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                     DiscordEmojiTextureCache.get().tick(client);
                     ChatEmojiRenderer.tick(client);
                     CompanionNetworking.clientTick();
+                    LifeClientState.get().tick();
                     CookingNetworking.tick();
                     JukeboxClientMod.onClientTick(client);
                     while (uploadKey.consumeClick()) {
@@ -396,12 +434,12 @@ public final class FuguCompanionClient implements ClientModInitializer {
                     }
                     while (jobSkill1Key.consumeClick()) {
                         if (!CombatHudState.get().isCombatMode()) {
-                            runCommand(client, "js1");
+                            runCommand(client, "life1");
                         }
                     }
                     while (jobSkill2Key.consumeClick()) {
                         if (!CombatHudState.get().isCombatMode()) {
-                            runCommand(client, "js2");
+                            runCommand(client, "life2");
                         }
                     }
                     while (fovEffectKey.consumeClick()) {
@@ -419,7 +457,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                     HubClientMod.onClientTick(client);
                 });
         LOG.info(
-                "Fugu Companion keys: upload=U, file=J, jobskill1=R (/js1), jobskill2=H (/js2), combat=G/Q/E/R/Z/X/F/V/C/I/K/L; FOV effect on; money HUD enabled");
+                "Fugu Companion keys: upload=U, file=J, jobskill1=; (/life1), jobskill2=' (/life2), combat=G/Q/E/R/Z/X/F/V/C/I/K/L; FOV effect on; money HUD enabled");
     }
 
     private void ensureConfig(Minecraft client) {
@@ -745,6 +783,23 @@ public final class FuguCompanionClient implements ClientModInitializer {
 
     private static String stripTrailingSlash(String value) {
         return value.endsWith("/") ? value.substring(0, value.length() - 1) : value;
+    }
+
+    /**
+     * Dynamic key label for a life-skill slot ({@code 1} = {@code ;} / {@code 2} = {@code '}
+     * by default, following the player's rebind). Falls back to the default glyph before
+     * key registration and {@code "?"} for any other slot.
+     */
+    public static String jobSkillKeyLabel(int slot) {
+        KeyMapping mapping = slot == 1 ? jobSkill1Key : slot == 2 ? jobSkill2Key : null;
+        if (slot != 1 && slot != 2) {
+            return "?";
+        }
+        if (mapping == null || mapping.isUnbound()) {
+            return slot == 2 ? "'" : ";";
+        }
+        String label = mapping.getTranslatedKeyMessage().getString();
+        return label == null || label.isBlank() ? (slot == 2 ? "'" : ";") : label;
     }
 
     private static void runCommand(Minecraft client, String commandWithoutSlash) {

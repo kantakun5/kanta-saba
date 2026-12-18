@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>B-248 実機スクリーンショット</title>
+<style>
+:root { color-scheme: dark; --bg:#111417; --panel:#1b2025; --line:#3b444d; --text:#ece7dc; --muted:#a9b0b7; --gold:#d7b56d; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: "Segoe UI", "Yu Gothic UI", sans-serif; line-height: 1.7; }
+main { max-width: 1240px; margin: 0 auto; padding: 32px 24px 56px; }
+header { border-bottom: 1px solid var(--line); padding-bottom: 18px; margin-bottom: 24px; }
+h1 { margin: 0 0 8px; font-size: 24px; letter-spacing: .04em; color: var(--gold); }
+p { margin: 6px 0; color: var(--muted); }
+code { color: var(--text); background:#252b31; padding: 1px 5px; border-radius: 4px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); gap: 22px; }
+figure { margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+figure img { display: block; width: 100%; height: auto; background: #000; }
+figcaption { padding: 14px 16px 16px; }
+figcaption strong { display: block; color: var(--gold); font-size: 16px; margin-bottom: 4px; }
+.links { margin-top: 18px; display: flex; flex-wrap: wrap; gap: 10px; }
+a { color: #b9d7ff; }
+.note { margin-top: 28px; border-left: 3px solid var(--gold); padding: 10px 14px; background:#191d21; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>B-248 実機スクリーンショット</h1>
+    <p>実クライアント OpenGL / <code>auction-gacha-ui -RequireCompanion</code> / 2 連続 PASS の証跡</p>
+    <p>Gate 3 <code>runId=20261215T165231-slot-2-04e017d3</code> / Visual QA <code>P0=0 P1=0 P2=0</code></p>
+  </header>
+
+  <div class="grid">
+    <figure>
+      <img src="09-gacha-drop-pity-live.png" alt="入手天井タブの実機スクリーンショット">
+      <figcaption>
+        <strong>09 入手天井（実 S2C 連動）</strong>
+        <p>宝箱 <code>7/OFF</code>（Fail-Closed OFF）、シルク <code>6/10</code>、釣り <code>11/50</code>、イカれ <code>4/10</code>、スロット <code>20/35</code>。パーティクル残留なし。</p>
+      </figcaption>
+    </figure>
+    <figure>
+      <img src="10-gacha-narrow-layout.png" alt="狭幅レイアウトの実機スクリーンショット">
+      <figcaption>
+        <strong>10 狭幅レイアウト（720×452 / guiScale 2 → 論理 360×226）</strong>
+        <p>11 枠デモ（DEMO_VISUAL_ONLY）が正常描画。左ボタンは <code>コイン ¥100</code> に短縮され、ツールチップ遮蔽なし。</p>
+      </figcaption>
+    </figure>
+  </div>
+
+  <div class="links">
+    <a href="09-gacha-drop-pity-s2c.json">09 S2C JSON</a>
+    <a href="09-gacha-drop-pity-ledger.json">09 ledger JSON</a>
+    <a href="../../batches/B-248-GACHA-TICKET-PITY-AND-HARDENING.md">B-248 計画書</a>
+    <a href="../2026-12-13-B-248-visual-qa.md">独立 Visual QA</a>
+    <a href="../2026-12-15-B-248-main-integration.md">main 統合記録</a>
+  </div>
+
+  <div class="note">
+    本画像は B-248 Gate 3 の実機証跡です。10 は金額・課金・保存実証には転用しない DEMO_VISUAL_ONLY 造形証拠です。
+  </div>
+</main>
+</body>
+</html>

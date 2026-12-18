@@ -1,0 +1,6 @@
+B-254 applicable test summary (2026-12-18 19:16:09)
+test-network-soak exit=0 elapsed=23.7s log=test-network-soak.log
+test-fugu-nic-tune exit=0 elapsed=37.9s log=test-fugu-nic-tune.log
+test-parallel-coord exit=0 elapsed=25.1s log=test-parallel-coord.log
+progress-report-node exit=0 log=progress-report-node-test.log
+NOTE: No JVM/Gradle module was modified in B-254 (distribution scripts + docs only).

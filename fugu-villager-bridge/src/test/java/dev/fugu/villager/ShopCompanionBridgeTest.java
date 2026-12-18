@@ -154,11 +154,12 @@ class ShopCompanionBridgeTest {
         assertThrows(IllegalArgumentException.class, () -> ShopWireCodec.decodeActionC2S(overflow));
 
         assertTrue(ShopCompanionBridge.hasBuyPermission(true, false));
-        assertTrue(ShopCompanionBridge.hasBuyPermission(false, true));
+        // Gate-3 P1-3 (design §2.2): OP alone never grants general purchase permission.
+        assertFalse(ShopCompanionBridge.hasBuyPermission(false, true));
         assertFalse(ShopCompanionBridge.hasBuyPermission(false, false));
 
         assertTrue(ShopCompanionBridge.hasSellPermission(true, false));
-        assertTrue(ShopCompanionBridge.hasSellPermission(false, true));
+        assertFalse(ShopCompanionBridge.hasSellPermission(false, true));
         assertFalse(ShopCompanionBridge.hasSellPermission(false, false));
     }
 
@@ -346,5 +347,145 @@ class ShopCompanionBridgeTest {
                 List.of("2×2専用3Dアトリエ錬金炉・買うだけ"),
                 ShopCompanionBridge.potionBuyNotes("alchemy_cauldron"));
         assertEquals(List.of("極端ポーション・買うだけ"), ShopCompanionBridge.potionBuyNotes("magnet"));
+    }
+
+    @Test
+    void normalV2BuyResolvesByItemKeyOnVariableShelvesWhereLegacyPositionIsForbidden() {
+        // Gate-3 P1: blocks/potion/food/weapons reject contractVersion=0 position buys, but a
+        // strict v2 keyed buy (contractVersion=2 + itemKey + viewEpoch) resolves and is allowed.
+        for (String traderId : List.of("blocks", "potion", "food", "weapons")) {
+            BuyEntry normal =
+                    new BuyEntry(
+                                    4,
+                                    "STONE:1",
+                                    "STONE",
+                                    "STONE",
+                                    1,
+                                    100L,
+                                    90L,
+                                    "",
+                                    10,
+                                    10,
+                                    0,
+                                    5,
+                                    true,
+                                    0,
+                                    false,
+                                    false,
+                                    List.of(),
+                                    traderId,
+                                    traderId,
+                                    true)
+                            .asNormalV2(5L);
+            BuyEntry equipment =
+                    new BuyEntry(
+                                    5,
+                                    "EQ:example:dummy",
+                                    "dummy",
+                                    "PAPER",
+                                    1,
+                                    100L,
+                                    100L,
+                                    "",
+                                    1,
+                                    1,
+                                    0,
+                                    1,
+                                    false,
+                                    0,
+                                    false,
+                                    true,
+                                    List.of(),
+                                    traderId,
+                                    traderId,
+                                    true)
+                            .asEquipment("EQ:example:dummy", "", "quote-1", 100L, 1L, 1L, 5L, "", "");
+            List<BuyEntry> shelf = List.of(normal, equipment);
+
+            var action =
+                    new ShopAction("BUY", traderId, "", 99, 1, 2, "STONE:1", "", "", "", 0L, 0L, 5L);
+            // The client's claimed index (99) is ignored: resolution is by itemKey.
+            BuyEntry resolved =
+                    ShopCompanionBridge.resolveNormalV2BuyEntry(shelf, traderId, "STONE:1", 5L);
+            assertEquals(normal, resolved, traderId);
+            assertEquals(4, resolved.index(), traderId);
+            assertTrue(
+                    ShopCompanionBridge.isNormalV2BuyAllowed(action, resolved, 5L), traderId);
+
+            // Stale epoch, wrong trader, equipment key, and legacy framing all fail closed.
+            assertEquals(
+                    null,
+                    ShopCompanionBridge.resolveNormalV2BuyEntry(shelf, traderId, "STONE:1", 4L),
+                    traderId);
+            assertFalse(
+                    ShopCompanionBridge.isNormalV2BuyAllowed(
+                            new ShopAction(
+                                    "BUY", traderId, "", 4, 1, 2, "STONE:1", "", "", "", 0L, 0L, 4L),
+                            resolved,
+                            5L),
+                    traderId);
+            assertEquals(
+                    null,
+                    ShopCompanionBridge.resolveNormalV2BuyEntry(
+                            shelf, traderId, "EQ:example:dummy", 5L),
+                    traderId);
+            assertFalse(
+                    ShopCompanionBridge.isNormalV2BuyAllowed(
+                            new ShopAction("BUY", traderId, "", 4, 1), resolved, 5L),
+                    traderId);
+            assertFalse(
+                    ShopCompanionBridge.isLegacyPositionBuyAllowed(traderId, false, true, 4, 6),
+                    traderId);
+        }
+    }
+
+    @Test
+    void staticCatalogBaselineIsRecordedBeforeBuyAndNeverSelfCertifiesAtBuy() {
+        // Gate-3 P2 (design §6.2 condition ①): no baseline -> unchanged check fails closed;
+        // the baseline is pinned explicitly (startup / first snapshot), then compared.
+        ShopCompanionBridge bridge = new ShopCompanionBridge(null, null);
+        TraderDefinition def =
+                new TraderDefinition(
+                        "general",
+                        "ポッケ",
+                        "旅商人",
+                        "LEATHERWORKER",
+                        "PLAINS",
+                        "general",
+                        1.2,
+                        false,
+                        false,
+                        List.of(
+                                new TraderItem(
+                                        org.bukkit.Material.STONE, 1, 5, 100L, null, null, 0, 0)),
+                        List.of(),
+                        List.of());
+        TraderDefinition changedStock =
+                new TraderDefinition(
+                        "general",
+                        "ポッケ",
+                        "旅商人",
+                        "LEATHERWORKER",
+                        "PLAINS",
+                        "general",
+                        1.2,
+                        false,
+                        false,
+                        List.of(
+                                new TraderItem(
+                                        org.bukkit.Material.STONE, 1, 6, 100L, null, null, 0, 0)),
+                        List.of(),
+                        List.of());
+
+        assertFalse(bridge.staticCatalogUnchanged(def));
+        assertFalse(ShopCompanionBridge.staticCatalogHashMatches(null, "x"));
+
+        bridge.recordStaticCatalogBaseline(def);
+        assertTrue(bridge.staticCatalogUnchanged(def));
+        assertFalse(bridge.staticCatalogUnchanged(changedStock));
+        assertTrue(
+                ShopCompanionBridge.staticCatalogHashMatches(
+                        ShopCompanionBridge.staticCatalogHash(def),
+                        ShopCompanionBridge.staticCatalogHash(def)));
     }
 }

@@ -146,7 +146,7 @@ class PotionOfferTest {
     }
 
     @Test
-    void catalogExposes23PotionKindsAnd5000CoinAlchemyFurnaceInShopKinds() {
+    void catalogExposes23PotionKindsAnd5000CoinAlchemyFurnaceAsEquipmentOnly() {
         YamlConfiguration cfg = new YamlConfiguration();
         PotionItems items = new PotionItems(null, PotionTuning.defaults());
         PotionCatalog catalog = PotionCatalog.load(cfg, items);
@@ -154,20 +154,25 @@ class PotionOfferTest {
         assertEquals(23, catalog.kinds().size());
         assertFalse(catalog.kinds().contains(PotionCatalog.ALCHEMY_FURNACE_ID));
 
+        // B-238: the furnace was separated from the legacy shop shelf — shopKinds() is
+        // potion-only and create() never mints it; price() remains the provider's canonical
+        // price source and the equipment path sells it instead (duplication 0).
         List<String> shopKinds = catalog.shopKinds();
-        assertEquals(24, shopKinds.size());
-        assertEquals(PotionCatalog.ALCHEMY_FURNACE_ID, shopKinds.get(23));
+        assertEquals(23, shopKinds.size());
+        assertFalse(shopKinds.contains(PotionCatalog.ALCHEMY_FURNACE_ID));
         assertEquals(5000L, catalog.price(PotionCatalog.ALCHEMY_FURNACE_ID));
         assertEquals("禁断の錬金炉", catalog.displayName(PotionCatalog.ALCHEMY_FURNACE_ID));
         assertEquals("低重力ポーション", catalog.displayName(PotionKind.LOW_GRAVITY.id()));
         assertNull(catalog.create(PotionCatalog.ALCHEMY_FURNACE_ID, 0));
+        assertNull(catalog.create(PotionCatalog.ALCHEMY_FURNACE_ID, 1));
         assertNull(catalog.create(PotionCatalog.ALCHEMY_FURNACE_ID, 100));
 
         // Custom price and disabled (<=0) behavior
         cfg.set("alchemy.furnace-shop-price", 7777L);
         PotionCatalog customPrice = PotionCatalog.load(cfg, items);
         assertEquals(7777L, customPrice.price(PotionCatalog.ALCHEMY_FURNACE_ID));
-        assertEquals(24, customPrice.shopKinds().size());
+        assertEquals(23, customPrice.shopKinds().size());
+        assertFalse(customPrice.shopKinds().contains(PotionCatalog.ALCHEMY_FURNACE_ID));
 
         cfg.set("alchemy.furnace-shop-price", 0L);
         PotionCatalog disabled = PotionCatalog.load(cfg, items);

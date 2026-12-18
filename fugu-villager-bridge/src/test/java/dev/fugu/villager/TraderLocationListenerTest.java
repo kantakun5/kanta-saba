@@ -105,6 +105,34 @@ class TraderLocationListenerTest {
         assertFalse(store.get("armor").isPresent());
     }
 
+    @Test
+    void locationCacheGateFailsClosedWhenAuthorityStoreAbsent() {
+        // Gate-3 P2 (design §5.1): authorityStore == null must never update the coordinate
+        // cache through either recording path; only an active registry match qualifies.
+        UUID npcUuid = UUID.randomUUID();
+        assertFalse(TraderLocationListener.isAuthorityMatch(null, "weapons", npcUuid));
+        assertFalse(TraderSpawnService.shouldRecordLocation(null, "weapons", npcUuid));
+
+        try (EquipmentOrderStore store =
+                new EquipmentOrderStore(temp.resolve("authority-gate.db"))) {
+            long now = System.currentTimeMillis();
+            store.upsertNpcRegistry(
+                    new EquipmentOrderStore.NpcRegistryRow(
+                            "weapons", npcUuid.toString(), "world", 1.0, 64.0, 2.0, 1L, true, "spawn", now));
+            TraderAuthorityStore authority =
+                    new TraderAuthorityStore(
+                            store, () -> null, () -> null, java.util.logging.Logger.getLogger("test"));
+            assertTrue(TraderLocationListener.isAuthorityMatch(authority, "weapons", npcUuid));
+            assertTrue(TraderSpawnService.shouldRecordLocation(authority, "weapons", npcUuid));
+            assertFalse(
+                    TraderLocationListener.isAuthorityMatch(
+                            authority, "weapons", UUID.randomUUID()));
+            assertFalse(
+                    TraderSpawnService.shouldRecordLocation(
+                            authority, "armor", npcUuid));
+        }
+    }
+
     @SuppressWarnings("unchecked")
     private static <T extends Entity> T fakeEntity(
             Class<T> type, UUID uuid, String traderId) {

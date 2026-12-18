@@ -373,6 +373,33 @@ public final class CookingNetworking {
         return sendAction(CookingAction.shopBuy(sku, generation));
     }
 
+    /**
+     * B-238 strict v2 utensil equipment purchase ({@code SHOP_BUY} + equipment binding). Sends
+     * nothing (returns {@code false}) unless the latest snapshot passes the strict guard (root
+     * {@code equipmentContractVersion == 2} plus a usable row {@code quoteId}) and the row is
+     * unlocked with no reject reason. Seasonings must use {@link #shopBuy(String, long)} instead.
+     */
+    public static boolean shopBuyEquipment(CookingSnapshot.ShopItem item, long generation) {
+        if (item == null || !item.equipment()) {
+            return false;
+        }
+        CookingClientState state = CookingClientState.get();
+        if (!state.isEquipmentPurchasable(item)) {
+            LOG.debug("cooking utensil buy blocked: {}", state.equipmentRejectReason(item));
+            return false;
+        }
+        return sendAction(
+                CookingAction.buyUtensilEquipment(
+                        item.sku(),
+                        generation,
+                        item.itemKey(),
+                        item.quoteId(),
+                        UUID.randomUUID().toString(),
+                        item.expectedPriceMinor(),
+                        item.catalogGeneration(),
+                        item.viewEpoch()));
+    }
+
     public static boolean openTraderShop(String traderId, long generation) {
         return sendAction(CookingAction.openTraderShop(traderId, generation));
     }

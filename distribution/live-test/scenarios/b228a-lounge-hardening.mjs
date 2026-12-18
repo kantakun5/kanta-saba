@@ -36,7 +36,7 @@ function assertVerify(serverHome) {
   if (
     serverHome.includes("コピー") ||
     serverHome.includes("26.2 - ") ||
-    !(folder === "26.2" || /^slot-[1-9]\d*$/.test(folder))
+    !(folder === "26.2" || /^slot-[1-9]\d*$/.test(folder) || /^b238-ephemeral(?:-[a-z0-9]+)+$/i.test(folder))
   ) {
     throw new Error(`refusing non-verify server path: ${serverHome}`);
   }
@@ -178,6 +178,65 @@ export async function run(ctx) {
     const wait = matcher ? ctx.bots.waitMessage(bot, (line) => matcher(strip(line)), timeoutMs) : null;
     bot.chat(text);
     return wait ? strip(await wait) : "";
+  }
+
+  // B-238: /lounge buy is two-step (Step 1 quote, Step 2 "/lounge buy confirm <quoteId>");
+  // settlement is delivered by Core mail and claimed via /fugu claim before placement.
+  function extractQuoteId(text) {
+    const s = strip(text);
+    const patterns = [
+      /confirm\s+([A-Za-z0-9_-]{8,64})/,
+      /見積ID[:：]\s*([A-Za-z0-9_-]{8,64})/,
+      /quoteId\s*[:=]\s*([A-Za-z0-9_-]{8,64})/i,
+      /\b([0-9a-fA-F]{8}-[0-9a-fA-F-]{27,})\b/,
+    ];
+    for (const pattern of patterns) {
+      const match = s.match(pattern);
+      if (match) return match[1];
+    }
+    return null;
+  }
+
+  async function claimMailbox(bot) {
+    const heard = ctx.bots
+      .waitMessage(bot, (line) => /claimStatus=CLAIMED|郵便を .*受け取りました|mailbox empty/.test(strip(line)), 6_000)
+      .catch(() => null);
+    await pauseMap(lastLoungeCmd, bot.username, LOUNGE_CMD_GAP_MS);
+    bot.chat("/fugu claim");
+    const line = await heard;
+    if (line) ctx.note(`claim: ${strip(line)}`);
+    await ctx.sleep(400);
+  }
+
+  async function loungeBuy2Step(bot, type, finalMsg) {
+    const step1 = await loungeCmd(
+      bot,
+      `/lounge buy ${type}`,
+      (t) => t.includes(finalMsg) || extractQuoteId(t) !== null || /購入できませんでした|見積発行に失敗/.test(t),
+      20_000
+    );
+    ctx.note(`lounge step1 ${type}: ${step1}`);
+    if (step1.includes(finalMsg)) {
+      await claimMailbox(bot);
+      return step1;
+    }
+    if (/購入できませんでした|見積発行に失敗/.test(step1)) {
+      throw new Error(`lounge quote rejected (${type}): ${step1}`);
+    }
+    const quoteId = extractQuoteId(step1);
+    if (!quoteId) throw new Error(`no quoteId in lounge step1 reply (${type}): ${step1}`);
+    const step2 = await loungeCmd(
+      bot,
+      `/lounge buy confirm ${quoteId}`,
+      (t) => /決済完了|購入完了|郵便|claim/.test(t) || /購入できませんでした|失敗/.test(t),
+      25_000
+    );
+    ctx.note(`lounge step2 ${type}: ${step2}`);
+    if (/購入できませんでした|失敗/.test(step2) && !/決済完了|郵便/.test(step2)) {
+      throw new Error(`lounge confirm rejected (${type}): ${step2}`);
+    }
+    await claimMailbox(bot);
+    return step2;
   }
 
   async function waitUntil(label, fn, timeoutMs = 20_000, pollMs = 250) {
@@ -353,6 +412,8 @@ export async function run(ctx) {
     await ctx.step("2. 家具購入(4台・厳密減算)・実設置・非所有者保護", async () => {
       await ensureMinBalance(bot1, 65_000);
       await ensureMinBalance(bot2, 10_000);
+      // B-238 fixture: lounge equipment needs the blocks (Tobii) trader unlocked.
+      ctx.note("unlock blocks -> " + (await rcon(`fuguvillager unlock ${BOT1} blocks b238-live-test-fixture`)));
 
       const purchases = [
         { cmd: "billiards", msg: "ビリヤード台 を購入しました", item: "dark_oak_slab", debitMinor: 1_500_000 },
@@ -362,7 +423,7 @@ export async function run(ctx) {
       ];
       for (const p of purchases) {
         const before = await balance(bot1);
-        const buyMsg = await loungeCmd(bot1, `/lounge buy ${p.cmd}`, (t) => t.includes(p.msg));
+        const buyMsg = await loungeBuy2Step(bot1, p.cmd, p.msg);
         ctx.note(buyMsg);
         await waitUntil(`${p.cmd} item received`, () => countItem(bot1, p.item) >= 1, 10_000);
         const after = await balance(bot1);

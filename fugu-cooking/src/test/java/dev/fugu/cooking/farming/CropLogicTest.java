@@ -63,13 +63,13 @@ class CropLogicTest {
     }
 
     @Test
-    void wildSeedDropsCoverAllSixCropsAndRespectSilkTouch() {
+    void wildSeedDropsCoverAllTwelveCropsAndRespectSilkTouch() {
         Random rng = new Random(123L);
         Set<CropType> seen = EnumSet.noneOf(CropType.class);
-        for (int i = 0; i < 600; i++) {
+        for (int i = 0; i < 4000; i++) {
             CropLogic.rollWildSeedDrop("SHORT_GRASS", false, false, rng).ifPresent(seen::add);
         }
-        assertEquals(6, seen.size());
+        assertEquals(12, seen.size());
 
         for (int i = 0; i < 200; i++) {
             assertTrue(CropLogic.rollWildSeedDrop("SHORT_GRASS", false, true, rng).isEmpty());

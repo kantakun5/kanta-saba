@@ -1018,13 +1018,19 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
                         .append(MarketMath.formatMinor(settings.boardPriceMinor(allSizes[i])));
             }
             player.sendMessage(prices.toString());
+            player.sendMessage(
+                    "購入は2段階です: /kabu board buy <サイズ> [銘柄|auto] で見積IDを取得し、/kabu board buy <サイズ> [銘柄] confirm <見積ID> で確定してください（決済後は /fugu claim で受け取り）");
             player.sendMessage("設置上限: " + settings.boardMaxPerPlayer() + "枚（現在 " + boardManager.countBoardsOwnedBy(player.getUniqueId()) + "枚）");
             return true;
         }
         String sub = args[1].toLowerCase(Locale.ROOT);
         if ("buy".equals(sub)) {
-            if (args.length < 3 || args.length > 4) {
-                player.sendMessage("使い方: /kabu board buy <1x1|2x2|4x4|6x2|2x6> [銘柄|auto]");
+            // B-238 two-step purchase:
+            //   /kabu board buy <size> [symbol|auto]                    -> durable quote (Step 1)
+            //   /kabu board buy <size> [symbol|auto] confirm <quoteId>  -> commit (Step 2)
+            if (args.length < 3 || args.length > 6) {
+                player.sendMessage(
+                        "使い方: /kabu board buy <1x1|2x2|4x4|6x2|2x6> [銘柄|auto]（見積発行）/ confirm <見積ID>（購入確定）");
                 return true;
             }
             MarketBoardSize size = MarketBoardSize.parse(args[2]);
@@ -1032,7 +1038,30 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
                 player.sendMessage("指定できるサイズ: 1x1 / 2x2 / 4x4 / 6x2 / 2x6");
                 return true;
             }
-            boardManager.buyBoard(player, size, args.length == 4 ? args[3] : null);
+            int confirmIndex = -1;
+            for (int i = 3; i < args.length; i++) {
+                if ("confirm".equalsIgnoreCase(args[i])) {
+                    confirmIndex = i;
+                    break;
+                }
+            }
+            if (confirmIndex >= 0) {
+                if (confirmIndex != args.length - 2 || confirmIndex < 3 || confirmIndex > 4) {
+                    player.sendMessage(
+                            "使い方: /kabu board buy <サイズ> [銘柄] confirm <見積ID>");
+                    return true;
+                }
+                String symbol = confirmIndex == 4 ? args[3] : null;
+                boardManager.confirmBoardQuoteFromCommand(player, size, args[confirmIndex + 1], symbol);
+                return true;
+            }
+            if (args.length > 4) {
+                player.sendMessage(
+                        "使い方: /kabu board buy <1x1|2x2|4x4|6x2|2x6> [銘柄|auto]");
+                return true;
+            }
+            boardManager.requestBoardQuoteFromCommand(
+                    player, size, args.length == 4 ? args[3] : null);
             return true;
         }
         if ("list".equals(sub)) {
@@ -1494,10 +1523,14 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
                 return out;
             }
             if (args.length == 4 && "buy".equalsIgnoreCase(args[1])) {
-                add(out, args[3], "auto");
+                add(out, args[3], "auto", "confirm");
                 for (MarketCatalog.Def def : MarketCatalog.ALL) {
                     add(out, args[3], def.id());
                 }
+                return out;
+            }
+            if (args.length == 5 && "buy".equalsIgnoreCase(args[1])) {
+                add(out, args[4], "confirm");
                 return out;
             }
             if (args.length == 3 && ("set".equalsIgnoreCase(args[1]) || "remove".equalsIgnoreCase(args[1]))) {

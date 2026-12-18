@@ -58,7 +58,7 @@ public record LoungeConfig(
     public static final int DEFAULT_MAX_ROULETTE_TABLES_PER_PLAYER = 2;
     public static final int DEFAULT_MAX_BLACKJACK_TABLES_PER_PLAYER = 2;
     public static final int DEFAULT_MAX_LIFE_GAME_TABLES_PER_PLAYER = 2;
-    public static final boolean DEFAULT_LIFE_GAME_PUBLIC_PURCHASE_ENABLED = false;
+    public static final boolean DEFAULT_LIFE_GAME_PUBLIC_PURCHASE_ENABLED = true;
     public static final long DEFAULT_ROULETTE_MAX_SPIN_WAGER_MINOR = 50_000L * MINOR_PER_COIN;
     public static final long DEFAULT_ROULETTE_DAILY_WAGER_LIMIT_MINOR = 500_000L * MINOR_PER_COIN;
     public static final long DEFAULT_ROULETTE_PRACTICE_STARTING_CHIPS = 50_000L;

@@ -303,7 +303,8 @@ public final class LoungeRouletteUiBotScenario {
     }
 
     private void tickBuyRouletteSend(Minecraft client) {
-        sendCommand(client, "lounge buy roulette");
+        // B-238: /lounge buy is a paid 2-step purchase; bots use the admin give path.
+        sendCommand(client, "lounge admin give roulette");
         subTicks = 0;
         phase = Phase.BUY_ROULETTE_WAIT;
     }
@@ -315,7 +316,7 @@ public final class LoungeRouletteUiBotScenario {
             subTicks++;
             if (subTicks > 300) {
                 throw new IllegalStateException(
-                        "Roulette Table item (mangrove_slab) not received after /lounge buy roulette");
+                        "Roulette Table item (mangrove_slab) not received after /lounge admin give roulette");
             }
             return;
         }

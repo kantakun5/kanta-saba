@@ -43,6 +43,11 @@ public final class CombatGui {
     private CombatTreeService treeService;
     private ComboMacroService macroService;
     private RuneTreeBridge runeTreeBridge;
+    private CombatEquipmentProvider equipmentProvider;
+
+    public void setEquipmentProvider(CombatEquipmentProvider equipmentProvider) {
+        this.equipmentProvider = equipmentProvider;
+    }
 
     public CombatGui(
             PlayerCombatStore store,
@@ -243,12 +248,18 @@ public final class CombatGui {
                         "最適スキルを自動装備",
                         List.of("進化・高レア優先で6枠を自動編成"),
                         "hub:autoequip"));
+        long dummyPriceMinor = config == null ? 0L : config.dummyPriceMinor();
         inventory.setItem(
                 30,
                 GuiUtil.item(
                         Material.ARMOR_STAND,
-                        "訓練かかしを入手",
-                        List.of("地面に置いてDPS・累計・最大単発を計測", "1人2体まで設置可能"),
+                        "訓練かかしを購入（見積発行）"
+                                + (dummyPriceMinor > 0 ? " " + (dummyPriceMinor / 100L) + " C" : ""),
+                        List.of(
+                                "地面に置いてDPS・累計・最大単発を計測",
+                                "1人2体まで設置可能（武器屋ガルド解放が必要）",
+                                "クリックで見積を発行し、チャットで確定してください",
+                                "決済後は /fugu claim で受け取り"),
                         "hub:dummy"));
         inventory.setItem(
                 31,
@@ -630,8 +641,14 @@ public final class CombatGui {
                 openLoadout(player);
             }
             case "hub:dummy" -> {
-                dummyService.giveDummyItem(player);
+                // B-238 two-step purchase: the GUI click issues the durable quote (Step 1);
+                // confirmation happens via /combat dummy confirm <quoteId> (Step 2).
                 player.closeInventory();
+                if (equipmentProvider == null) {
+                    player.sendMessage("§c共通購入サービスが利用できません");
+                    return;
+                }
+                equipmentProvider.requestDummyQuoteFromCommand(player);
             }
             case "forge:open" -> {
                 player.closeInventory();

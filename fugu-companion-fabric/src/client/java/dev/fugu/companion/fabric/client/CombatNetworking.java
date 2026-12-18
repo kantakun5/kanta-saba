@@ -3,6 +3,10 @@ package dev.fugu.companion.fabric.client;
 import dev.fugu.companion.client.combat.CombatHudState;
 import dev.fugu.companion.client.combat.CombatInputBuffer;
 import dev.fugu.companion.client.combat.CombatProtocolCodec;
+import dev.fugu.companion.client.combat.CombatStateSnapshot;
+import dev.fugu.companion.client.combat.CombatStateSnapshot.DummyShop;
+import java.util.Optional;
+import java.util.UUID;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.Minecraft;
@@ -126,6 +130,39 @@ public final class CombatNetworking {
             return;
         }
         INPUT_BUFFER.consume(now).ifPresent(CombatNetworking::sendAction);
+    }
+
+    /**
+     * B-238 strict v2 training-dummy purchase ({@code BUY_DUMMY:v2:...}). Sends nothing (returns
+     * {@code false}) unless the latest state passes the strict guard (root {@code
+     * equipmentContractVersion == 2} plus a usable {@code dummyShop.quoteId}) and the dummy shop
+     * row is unlocked with no reject reason.
+     */
+    public static boolean buyDummy() {
+        Optional<CombatStateSnapshot> snap = CombatHudState.get().snapshot();
+        if (snap.isEmpty() || snap.get().dummyShop() == null) {
+            return false;
+        }
+        if (!CombatHudState.get().isDummyPurchasable()) {
+            LOG.debug("combat dummy buy blocked: {}", CombatHudState.get().dummyRejectReason());
+            return false;
+        }
+        DummyShop shop = snap.get().dummyShop();
+        String action;
+        try {
+            action =
+                    CombatProtocolCodec.encodeBuyDummyAction(
+                            shop.quoteId(),
+                            UUID.randomUUID().toString(),
+                            shop.priceMinor(),
+                            shop.catalogGeneration(),
+                            shop.viewEpoch());
+        } catch (IllegalArgumentException ex) {
+            // Never propagate encode failures to the screen; warn and drop the purchase.
+            LOG.warn("combat dummy buy encode failed; purchase dropped: {}", ex.getMessage());
+            return false;
+        }
+        return sendAction(action);
     }
 
     public static boolean sendAction(String action) {

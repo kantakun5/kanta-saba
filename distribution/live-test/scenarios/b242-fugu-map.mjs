@@ -1487,18 +1487,37 @@ export async function run(ctx) {
         await page1.waitForFunction(
           () => {
             const el = document.querySelector("#render-stats");
-            return Boolean(el && /セクション:\s*[1-9]\d*/.test(el.textContent || ""));
+            const sections = el ? Number(el.getAttribute("data-sections")) : 0;
+            return Boolean(el && sections >= 1);
           },
           null,
           { timeout: 20_000 }
         );
         const renderStatsText = (await page1.locator("#render-stats").textContent()) || "";
-        const sectionMatch = String(renderStatsText).match(/セクション:\s*(\d+)/);
-        const sectionCount = sectionMatch ? Number(sectionMatch[1]) : 0;
+        const renderStatsMode05 = await page1.locator("#render-stats").getAttribute("data-mode");
+        const sectionCount = Number(await page1.locator("#render-stats").getAttribute("data-sections"));
         if (!(sectionCount >= 1)) {
-          throw new Error(`3D sections not rendered before 05 shot: render-stats=${renderStatsText}`);
+          throw new Error(
+            `3D sections not rendered before 05 shot: render-stats="${String(renderStatsText).trim()}" data-sections=${sectionCount} data-mode=${renderStatsMode05}`
+          );
         }
-        ctx.note(`05 render-stats="${String(renderStatsText).trim()}" sections=${sectionCount}`);
+        // B-242i W1/W2: 3D hint + data-mode + 視点 coords label, no developer wording.
+        const coordsText05 = (await page1.locator("#coords-readout").textContent()) || "";
+        if (renderStatsMode05 !== "3D") {
+          throw new Error(`05 render-stats data-mode must be "3D", got ${renderStatsMode05}`);
+        }
+        if (!String(renderStatsText).includes("回転")) {
+          throw new Error(`05 render-stats must show the 3D hint (回転): "${String(renderStatsText).trim()}"`);
+        }
+        if (String(renderStatsText).includes("セクション:")) {
+          throw new Error(`05 render-stats visible text must not contain セクション:: "${String(renderStatsText).trim()}"`);
+        }
+        if (!String(coordsText05).trim().startsWith("視点 ")) {
+          throw new Error(`05 coords-readout must start with "視点 " in 3D: "${String(coordsText05).trim()}"`);
+        }
+        ctx.note(
+          `05 render-stats="${String(renderStatsText).trim()}" sections=${sectionCount} data-mode=${renderStatsMode05} coords="${String(coordsText05).trim()}"`
+        );
         await assertComputedDisplay(page1, "#pov-hud", "none", "05 before shot");
         await assertComputedDisplay(page1, "#viewport-2d", "none", "05 before shot");
         await assertComputedDisplay(page1, "#nether-slice-wrap", "none", "05 before shot");
@@ -1750,6 +1769,39 @@ export async function run(ctx) {
         await assertComputedDisplay(page1, "#viewport-3d", "none", "05c before shot");
         await assertComputedDisplay(page1, "#viewport-2d", "not-none", "05c before shot");
         await assertComputedDisplay(page1, "#pov-hud", "none", "05c before shot");
+        // B-242h W2: 1P/3P は 2D モードでは無効化される（3D へ戻すと再有効化）。
+        await page1.waitForFunction(
+          () => {
+            const btns = Array.from(document.querySelectorAll("#player-list button")).filter(
+              (b) => b.textContent.trim() === "1P" || b.textContent.trim() === "3P"
+            );
+            return btns.length > 0 && btns.every((b) => b.disabled);
+          },
+          null,
+          { timeout: 15_000 }
+        );
+        ctx.note("05c 2D mode: all 1P/3P buttons in #player-list are disabled (B-242h W2)");
+        // B-242i W1/W2: 2D hint + data-mode=2D + カーソル coords label without Y.
+        const renderStatsText05c = (await page1.locator("#render-stats").textContent()) || "";
+        const renderStatsMode05c = await page1.locator("#render-stats").getAttribute("data-mode");
+        const coordsText05c = (await page1.locator("#coords-readout").textContent()) || "";
+        if (renderStatsMode05c !== "2D") {
+          throw new Error(`05c render-stats data-mode must be "2D", got ${renderStatsMode05c}`);
+        }
+        if (!String(renderStatsText05c).includes("移動")) {
+          throw new Error(`05c render-stats must show the 2D hint (移動): "${String(renderStatsText05c).trim()}"`);
+        }
+        if (String(renderStatsText05c).includes("セクション:")) {
+          throw new Error(`05c render-stats visible text must not contain セクション:: "${String(renderStatsText05c).trim()}"`);
+        }
+        if (!String(coordsText05c).trim().startsWith("カーソル ") || String(coordsText05c).includes("Y:")) {
+          throw new Error(
+            `05c coords-readout must start with "カーソル " and contain no Y: in 2D: "${String(coordsText05c).trim()}"`
+          );
+        }
+        ctx.note(
+          `05c render-stats="${String(renderStatsText05c).trim()}" data-mode=${renderStatsMode05c} coords="${String(coordsText05c).trim()}"`
+        );
         await delay(600);
         const cut5c = await shot(page1, "05c-web-map-2d-overworld.png");
 
@@ -1802,10 +1854,10 @@ export async function run(ctx) {
         await assertComputedDisplay(page1, "#viewport-3d", "not-none", "05b before shot");
         await assertComputedDisplay(page1, "#viewport-2d", "none", "05b before shot");
         const netherRenderStatsText = (await page1.locator("#render-stats").textContent()) || "";
-        const netherSectionMatch = String(netherRenderStatsText).match(/セクション:\s*(\d+)/);
-        const netherSectionCount = netherSectionMatch ? Number(netherSectionMatch[1]) : 0;
+        const netherSectionCount = Number(await page1.locator("#render-stats").getAttribute("data-sections"));
+        const netherRenderStatsMode = await page1.locator("#render-stats").getAttribute("data-mode");
         ctx.note(
-          `05b render-stats="${String(netherRenderStatsText).trim()}" sections=${netherSectionCount} (nether may have 0 chunks when bots never visited; section count is informational only)`
+          `05b render-stats="${String(netherRenderStatsText).trim()}" sections=${netherSectionCount} data-mode=${netherRenderStatsMode} (nether may have 0 chunks when bots never visited; section count is informational only)`
         );
         await delay(300);
         const cut5b = await shot(page1, "05b-web-map-2d-nether.png");
@@ -1873,8 +1925,8 @@ export async function run(ctx) {
               const wsEl = document.querySelector("#ws-status");
               const hudEl = document.querySelector("#pov-hud");
               const bannerEl = document.querySelector("#hud-banner");
-              const statsText = (document.querySelector("#render-stats") || {}).textContent || "";
-              const modeMatch = String(statsText).match(/モード:\s*(3D|2D)/);
+              const statsEl = document.querySelector("#render-stats");
+              const statsMode = statsEl ? statsEl.getAttribute("data-mode") : null;
               const btn3dActive = Boolean(
                 document.querySelector("#btn-mode-3d")?.classList.contains("is-active")
               );
@@ -1886,7 +1938,7 @@ export async function run(ctx) {
                 hudHidden: hudEl ? Boolean(hudEl.hidden) : null,
                 bannerHidden: bannerEl ? Boolean(bannerEl.hidden) : null,
                 bannerText: bannerEl ? String(bannerEl.textContent || "").trim().slice(0, 200) : null,
-                mode: modeMatch ? modeMatch[1] : btn3dActive ? "3D" : btn2dActive ? "2D" : null,
+                mode: statsMode || (btn3dActive ? "3D" : btn2dActive ? "2D" : null),
                 povLabel: (document.querySelector("#pov-label") || {}).textContent?.trim().slice(0, 120) || null,
                 playerListLen: document.querySelectorAll("#player-list li").length,
               };
@@ -1900,6 +1952,7 @@ export async function run(ctx) {
           const monitorConsoleCount = monitors.reduce((n, m) => n + (m.consoleErrors?.length || 0), 0);
           const monitorPageErrorCount = monitors.reduce((n, m) => n + (m.pageErrors?.length || 0), 0);
           const monitor5xxCount = monitors.reduce((n, m) => n + (m.http5xx?.length || 0), 0);
+          if (povDiag && typeof povDiag === "object") povDiag.wsTrace = pageB2.wsTrace;
           throw new Error(
             `pov_revoked timeout on page2 (hud hidden + banner visible): ${
               povRevokedErr instanceof Error ? povRevokedErr.message : String(povRevokedErr)
@@ -1956,6 +2009,19 @@ export async function run(ctx) {
         }
         await assertElementClass(page1, "#btn-mode-3d", "is-active", true, "07 overworld restore before shot");
         await assertComputedDisplay(page1, "#nether-slice-wrap", "none", "07 overworld restore before shot");
+        // B-242h W2 (Patrol follow-up): back in 3D, the 1P/3P buttons that
+        // were disabled in 2D (checked at 05c) must be re-enabled.
+        await page1.waitForFunction(
+          () => {
+            const btns = Array.from(document.querySelectorAll("#player-list button")).filter(
+              (b) => b.textContent.trim() === "1P" || b.textContent.trim() === "3P"
+            );
+            return btns.length > 0 && btns.every((b) => b.disabled === false);
+          },
+          null,
+          { timeout: 15_000 }
+        );
+        ctx.note("07 back in 3D: all 1P/3P buttons in #player-list are re-enabled (B-242h W2)");
         const focusBtnFor07 = page1
           .locator("#player-list li", { hasText: BOT1 })
           .locator("button", { hasText: "注目" })
@@ -1967,7 +2033,8 @@ export async function run(ctx) {
           await page1.waitForFunction(
             () => {
               const el = document.querySelector("#render-stats");
-              return Boolean(el && /セクション:\s*[1-9]\d*/.test(el.textContent || ""));
+              const sections = el ? Number(el.getAttribute("data-sections")) : 0;
+              return Boolean(el && sections >= 1);
             },
             null,
             { timeout: 20_000 }
@@ -1986,6 +2053,8 @@ export async function run(ctx) {
               return {
                 wsStatus: wsEl ? String(wsEl.textContent || "").trim() : null,
                 renderStats: statsEl ? String(statsEl.textContent || "").trim().slice(0, 200) : null,
+                renderStatsMode: statsEl ? statsEl.getAttribute("data-mode") : null,
+                renderStatsSections: statsEl ? statsEl.getAttribute("data-sections") : null,
                 coordsReadout: coordsEl ? String(coordsEl.textContent || "").trim().slice(0, 120) : null,
                 worldValue: worldEl ? worldEl.value ?? null : null,
                 mode3dActive: Boolean(document.querySelector("#btn-mode-3d")?.classList.contains("is-active")),
@@ -2004,22 +2073,35 @@ export async function run(ctx) {
           overworldDiag.wsTrace = pageB1.wsTrace;
           overworldDiag.consoleErrors = monitors.flatMap((m) => m.consoleErrors || []).slice(0, 6);
           throw new Error(
-            `07 overworld 3D restore timeout (render-stats sections >=1): ${
+            `07 overworld 3D restore timeout (render-stats data-sections >=1): ${
               overworldRestoreErr instanceof Error ? overworldRestoreErr.message : String(overworldRestoreErr)
             } diag=${JSON.stringify(overworldDiag)}${overworldDiagError ? ` diagError=${overworldDiagError}` : ""}` +
               ` monitorErrors=console:${monitorConsoleCount} page:${monitorPageErrorCount} http5xx:${monitor5xxCount}`
           );
         }
         const restoredStatsText = (await page1.locator("#render-stats").textContent()) || "";
-        const restoredSectionMatch = String(restoredStatsText).match(/セクション:\s*(\d+)/);
-        const restoredSectionCount = restoredSectionMatch ? Number(restoredSectionMatch[1]) : 0;
+        const restoredSectionCount = Number(await page1.locator("#render-stats").getAttribute("data-sections"));
+        const restoredStatsMode = await page1.locator("#render-stats").getAttribute("data-mode");
+        const restoredCoordsText = (await page1.locator("#coords-readout").textContent()) || "";
         ctx.note(
-          `07 overworld 3D restored render-stats="${String(restoredStatsText).trim()}" sections=${restoredSectionCount}`
+          `07 overworld 3D restored render-stats="${String(restoredStatsText).trim()}" sections=${restoredSectionCount} data-mode=${restoredStatsMode} coords="${String(restoredCoordsText).trim()}"`
         );
         if (restoredSectionCount < 1) {
           throw new Error(
-            `07 overworld 3D not restored before shot: render-stats=${restoredStatsText} sections=${restoredSectionCount}`
+            `07 overworld 3D not restored before shot: render-stats="${String(restoredStatsText).trim()}" data-sections=${restoredSectionCount} data-mode=${restoredStatsMode}`
           );
+        }
+        if (restoredStatsMode !== "3D") {
+          throw new Error(`07 render-stats data-mode must be "3D" after restore, got ${restoredStatsMode}`);
+        }
+        if (!String(restoredStatsText).includes("回転")) {
+          throw new Error(`07 render-stats must show the 3D hint (回転): "${String(restoredStatsText).trim()}"`);
+        }
+        if (String(restoredStatsText).includes("セクション:")) {
+          throw new Error(`07 render-stats visible text must not contain セクション:: "${String(restoredStatsText).trim()}"`);
+        }
+        if (!String(restoredCoordsText).trim().startsWith("視点 ")) {
+          throw new Error(`07 coords-readout must start with "視点 " in 3D: "${String(restoredCoordsText).trim()}"`);
         }
         await page1.locator("#tab-chat").click();
         await page1.waitForFunction(
@@ -2160,6 +2242,9 @@ export async function run(ctx) {
             } catch (diagErr) {
               realEmojiDiagError = diagErr instanceof Error ? diagErr.message : String(diagErr);
             }
+            if (realEmojiDiag && typeof realEmojiDiag === "object") {
+              realEmojiDiag.wsTrace = pageB1.wsTrace;
+            }
             const monitorConsoleCount = monitors.reduce((n, m) => n + (m.consoleErrors?.length || 0), 0);
             const monitor5xxCount = monitors.reduce((n, m) => n + (m.http5xx?.length || 0), 0);
             const realEmojiDiagText =
@@ -2215,6 +2300,16 @@ export async function run(ctx) {
         const mcMark2Whisper = col2.mark();
         await page1.locator("#btn-whisper-mode").click();
         await page1.locator("#whisper-target").waitFor({ state: "visible", timeout: 10_000 });
+        // B-242h W3: 個別（囁き）モードでは送信ボタンが「囁き送信」になる。
+        await page1.waitForFunction(
+          () => {
+            const btn = document.querySelector("#btn-chat-send");
+            return Boolean(btn && (btn.textContent || "").trim() === "囁き送信");
+          },
+          null,
+          { timeout: 15_000 }
+        );
+        ctx.note("07 whisper mode: #btn-chat-send label is 囁き送信 (B-242h W3)");
         await page1.locator("#whisper-target").fill(BOT2);
         await page1.locator("#chat-input").fill("画面ウィスパーテスト");
         await page1.locator("#btn-chat-send").click();
@@ -2233,6 +2328,18 @@ export async function run(ctx) {
           "画面ウィスパーテスト",
           { timeout: 15_000 }
         );
+        // B-242h W3 (Patrol follow-up): returning to normal chat mode must
+        // restore the send button label from 囁き送信 back to 送信.
+        await page1.locator("#btn-chat-mode").click();
+        await page1.waitForFunction(
+          () => {
+            const btn = document.querySelector("#btn-chat-send");
+            return Boolean(btn && (btn.textContent || "").trim() === "送信");
+          },
+          null,
+          { timeout: 15_000 }
+        );
+        ctx.note("07 back in chat mode: #btn-chat-send label restored to 送信 (B-242h W3)");
         const popoverDisplayBefore = await page1.evaluate(() => {
           const el = document.querySelector("#emoji-picker-popover");
           return el ? window.getComputedStyle(el).display : null;

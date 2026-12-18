@@ -24,6 +24,7 @@ import dev.fugu.paper.difficulty.MobDayCap;
 import dev.fugu.rewards.MailboxClaimOrchestrator;
 import dev.fugu.rewards.RewardDefinition;
 import dev.fugu.rewards.RewardGrantService;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -39,9 +40,12 @@ import java.util.function.Consumer;
 import java.util.logging.Logger;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class CoreHubPanelProviderTest {
     private static final UUID PLAYER_UUID = UUID.fromString("11111111-2222-3333-4444-555555555555");
+
+    @TempDir Path temp;
     private static final Pattern ACTION_TOKEN = Pattern.compile("^[a-z0-9_]{1,32}$");
 
     private static class StubRuntime implements CoreHubPanelProvider.Runtime {
@@ -461,181 +465,23 @@ class CoreHubPanelProviderTest {
     }
 
     @Test
-    void claimBatchDetailedPreservesB158MultiStackDeliveryAndInventoryFullDetection() {
-        record FakeStack(String key, int amount, int maxStack) {}
-        try (FuguCore core = FuguCore.openInMemory()) {
-            ControlContext ctx =
-                    core.controlPlane()
-                            .adoptContract(
-                                    new ControlPlaneService.AdoptRequest(
-                                            new DeploymentId("dep-b158-panel"), 1L, true))
-                            .adoptedContext();
-            RewardGrantService grants = new RewardGrantService(core.operations());
-            PlayerId pid = new PlayerId(PLAYER_UUID.toString());
-            grants.grant(
-                    new IdempotencyKey("b158-panel-70"),
-                    pid,
-                    new RewardDefinition(
-                            "gift",
-                            1,
-                            "fugu_coin",
-                            0L,
-                            "item",
-                            "{\"id\":\"minecraft:diamond\",\"count\":70}"),
-                    ctx);
-
-            MailboxClaimOrchestrator orchestrator =
-                    new MailboxClaimOrchestrator(core.entitlements(), core.delivery());
-            MailboxClaimRunner<FakeStack> runner =
-                    new MailboxClaimRunner<>(
-                            orchestrator, core.delivery(), ctx, null, Logger.getLogger("test"));
-
+    void claimBatchDetailedPreservesB158MultiStackDeliveryAndInventoryFullDetection() throws Exception {
+        var playerId = new PlayerId(PLAYER_UUID.toString());
+        try (var fixture = dev.fugu.paper.claim.FakeClaimTestSupport.Fixture.open(temp, playerId)) {
             // Only 1 slot: 70 diamonds need 2 stacks (64 + 6) -> inventoryFull=true, claimed=0
-            FakeStack[] smallStorage = new FakeStack[] {null};
-            MailboxClaimRunner.BatchOutcome fullOutcome =
-                    runner.claimBatchDetailed(
-                            pid,
-                            msg -> {},
-                            new MailboxClaimRunner.ItemAdapter<>() {
-                                @Override
-                                public Optional<FakeStack> resolveGift(
-                                        String payloadJson, Consumer<String> errorSink) {
-                                    return Optional.empty();
-                                }
-
-                                @Override
-                                public Optional<List<FakeStack>> resolveGifts(
-                                        String payloadJson, Consumer<String> errorSink) {
-                                    var parsed = EntitlementItemPayload.parse(payloadJson);
-                                    if (parsed.isEmpty()) {
-                                        return Optional.empty();
-                                    }
-                                    List<FakeStack> stacks = new ArrayList<>();
-                                    int remaining = parsed.get().count();
-                                    while (remaining > 0) {
-                                        int part = Math.min(remaining, 64);
-                                        stacks.add(new FakeStack("diamond", part, 64));
-                                        remaining -= part;
-                                    }
-                                    return Optional.of(stacks);
-                                }
-
-                                @Override
-                                public boolean canFit(FakeStack gift) {
-                                    return false;
-                                }
-
-                                @Override
-                                public boolean canFitAll(List<FakeStack> gifts) {
-                                    return ClaimStorageFit.canFitAll(
-                                            smallStorage,
-                                            gifts,
-                                            s -> s.amount() <= 0,
-                                            (a, b) -> a.key().equals(b.key()),
-                                            FakeStack::amount,
-                                            FakeStack::maxStack);
-                                }
-
-                                @Override
-                                public FakeStack[] snapshotStorage() {
-                                    return smallStorage.clone();
-                                }
-
-                                @Override
-                                public boolean addItem(FakeStack gift) {
-                                    return false;
-                                }
-
-                                @Override
-                                public boolean addItems(List<FakeStack> gifts) {
-                                    return false;
-                                }
-
-                                @Override
-                                public boolean observeSave() {
-                                    return true;
-                                }
-
-                                @Override
-                                public void restoreAndSave(FakeStack[] beforeStorage) {}
-                            });
+            var smallStorage = new dev.fugu.paper.claim.FakeClaimTestSupport.FakeItem[] {null};
+            var smallSession = fixture.session(smallStorage);
+            fixture.grant(smallSession, "b158-panel-70", "{\"id\":\"minecraft:diamond\",\"count\":70}");
+            var fullOutcome = fixture.claimBatch(smallSession);
             assertEquals(0, fullOutcome.claimed());
             assertTrue(fullOutcome.inventoryFull());
             assertFalse(fullOutcome.empty());
 
             // With 2 slots: 64 + 6 delivered cleanly
-            FakeStack[] twoSlots = new FakeStack[] {null, null};
-            MailboxClaimRunner.BatchOutcome okOutcome =
-                    runner.claimBatchDetailed(
-                            pid,
-                            msg -> {},
-                            new MailboxClaimRunner.ItemAdapter<>() {
-                                @Override
-                                public Optional<FakeStack> resolveGift(
-                                        String payloadJson, Consumer<String> errorSink) {
-                                    return Optional.empty();
-                                }
-
-                                @Override
-                                public Optional<List<FakeStack>> resolveGifts(
-                                        String payloadJson, Consumer<String> errorSink) {
-                                    var parsed = EntitlementItemPayload.parse(payloadJson);
-                                    if (parsed.isEmpty()) {
-                                        return Optional.empty();
-                                    }
-                                    List<FakeStack> stacks = new ArrayList<>();
-                                    int remaining = parsed.get().count();
-                                    while (remaining > 0) {
-                                        int part = Math.min(remaining, 64);
-                                        stacks.add(new FakeStack("diamond", part, 64));
-                                        remaining -= part;
-                                    }
-                                    return Optional.of(stacks);
-                                }
-
-                                @Override
-                                public boolean canFit(FakeStack gift) {
-                                    return false;
-                                }
-
-                                @Override
-                                public boolean canFitAll(List<FakeStack> gifts) {
-                                    return ClaimStorageFit.canFitAll(
-                                            twoSlots,
-                                            gifts,
-                                            s -> s.amount() <= 0,
-                                            (a, b) -> a.key().equals(b.key()),
-                                            FakeStack::amount,
-                                            FakeStack::maxStack);
-                                }
-
-                                @Override
-                                public FakeStack[] snapshotStorage() {
-                                    return twoSlots.clone();
-                                }
-
-                                @Override
-                                public boolean addItem(FakeStack gift) {
-                                    return false;
-                                }
-
-                                @Override
-                                public boolean addItems(List<FakeStack> gifts) {
-                                    int idx = 0;
-                                    for (FakeStack g : gifts) {
-                                        twoSlots[idx++] = g;
-                                    }
-                                    return true;
-                                }
-
-                                @Override
-                                public boolean observeSave() {
-                                    return true;
-                                }
-
-                                @Override
-                                public void restoreAndSave(FakeStack[] beforeStorage) {}
-                            });
+            var twoSlots = new dev.fugu.paper.claim.FakeClaimTestSupport.FakeItem[] {null, null};
+            var okSession = fixture.session(twoSlots);
+            okSession.operationByEntitlement.putAll(smallSession.operationByEntitlement);
+            var okOutcome = fixture.claimBatch(okSession);
             assertEquals(1, okOutcome.claimed());
             assertTrue(okOutcome.empty());
             assertFalse(okOutcome.inventoryFull());

@@ -1,5 +1,9 @@
 package dev.fugu.market;
 
+import dev.fugu.api.trader.TraderEquipmentService;
+import dev.fugu.api.trader.TraderStateService;
+import dev.fugu.contracts.ids.PlayerId;
+import dev.fugu.market.MarketWireCodec.BoardCatalogRow;
 import dev.fugu.market.MarketWireCodec.CandleBar;
 import dev.fugu.market.MarketWireCodec.DividendSummary;
 import dev.fugu.market.MarketWireCodec.HoldingRow;
@@ -29,6 +33,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.plugin.messaging.PluginMessageListener;
 
@@ -63,6 +68,12 @@ public final class MarketCompanionBridge implements Listener, PluginMessageListe
         String notice = "";
         boolean open = true;
         boolean pushQueued = false;
+        // B-238 equipment (fifth BOARD tab) state.
+        long viewEpoch = 0L;
+        String boardInstrument = "";
+        final Set<String> boardQuoteRequested = ConcurrentHashMap.newKeySet();
+        volatile Boolean traderUnlocked;
+        volatile boolean unlockFetchInFlight = false;
     }
 
     private final JavaPlugin plugin;
@@ -73,6 +84,17 @@ public final class MarketCompanionBridge implements Listener, PluginMessageListe
     private final Map<UUID, SessionState> sessions = new ConcurrentHashMap<>();
     private final Map<UUID, RateBucket> rateBuckets = new ConcurrentHashMap<>();
     private boolean broadcastRefreshQueued;
+    private MarketBoardManager boardManager;
+    private MarketSettings boardSettings;
+
+    /** Wired by {@code FuguMarketPlugin} after the board manager is created (B-238). */
+    public void setBoardManager(MarketBoardManager boardManager) {
+        this.boardManager = boardManager;
+    }
+
+    public void setBoardSettings(MarketSettings boardSettings) {
+        this.boardSettings = boardSettings;
+    }
 
     public MarketCompanionBridge(
             JavaPlugin plugin, MarketBroker broker, MarketGui gui, MarketEconomy economy) {
@@ -220,6 +242,7 @@ public final class MarketCompanionBridge implements Listener, PluginMessageListe
         }
         boolean tradeAction =
                 "BUY".equals(type)
+                        || "BUY_BOARD".equals(type)
                         || "SELL".equals(type)
                         || "LIMIT_BUY".equals(type)
                         || "LIMIT_SELL".equals(type)
@@ -388,6 +411,10 @@ public final class MarketCompanionBridge implements Listener, PluginMessageListe
         switch (action.type()) {
             case "OPEN", "REFRESH" -> {
                 st.open = true;
+                if ("OPEN".equals(action.type())) {
+                    st.viewEpoch++;
+                    st.boardQuoteRequested.clear();
+                }
                 schedulePush(playerId, st);
             }
             case "CLASSIC" -> {
@@ -405,11 +432,15 @@ public final class MarketCompanionBridge implements Listener, PluginMessageListe
                     st.selectedId = def.id();
                     st.notice = "";
                 }
+                st.viewEpoch++;
+                st.boardQuoteRequested.clear();
                 st.open = true;
                 schedulePush(playerId, st);
             }
             case "TAB" -> {
                 st.tab = normalizeTab(action.arg());
+                st.viewEpoch++;
+                st.boardQuoteRequested.clear();
                 st.notice = "";
                 st.open = true;
                 schedulePush(playerId, st);
@@ -447,6 +478,9 @@ public final class MarketCompanionBridge implements Listener, PluginMessageListe
                         Long.valueOf(action.generation()));
                 schedulePush(playerId, st);
             }
+            case MarketWireCodec.ACTION_SELECT_BOARD_INSTRUMENT ->
+                    submitSelectBoardInstrument(player, st, action);
+            case "BUY_BOARD" -> submitBuyBoard(player, st, action);
             case "LIMIT_BUY" -> submitLimit(player, st, MarketBook.LimitType.LIMIT_BUY, action);
             case "LIMIT_SELL" -> submitLimit(player, st, MarketBook.LimitType.LIMIT_SELL, action);
             case "STOP_SELL" -> submitLimit(player, st, MarketBook.LimitType.STOP_SELL, action);
@@ -478,6 +512,105 @@ public final class MarketCompanionBridge implements Listener, PluginMessageListe
         schedulePush(player.getUniqueId(), st);
     }
 
+    /**
+     * Fifth-tab board instrument selection (B-238 design §6.1): the symbol arrives as {@code
+     * instrumentId} (or the {@code arg}/{@code optionArg} aliases), {@code "auto"} normalizes to
+     * {@code ""}. On change, the session's board-quote cache is discarded and the view epoch
+     * advances so {@link #buildBoardCatalog} re-quotes asynchronously for the new instrument;
+     * quote completion re-pushes the snapshot via {@code schedulePush}.
+     */
+    private void submitSelectBoardInstrument(Player player, SessionState st, MarketAction action) {
+        st.open = true;
+        UUID playerId = player.getUniqueId();
+        String raw = "";
+        if (action.instrumentId() != null && !action.instrumentId().isBlank()) {
+            raw = action.instrumentId();
+        } else if (action.arg() != null && !action.arg().isBlank()) {
+            raw = action.arg();
+        } else if (action.optionArg() != null && !action.optionArg().isBlank()) {
+            raw = action.optionArg();
+        }
+        var normalized = MarketEquipmentProvider.normalizeOptionArg(raw);
+        if (normalized.isEmpty()) {
+            st.notice = "OPTION_ARG_MISMATCH: 銘柄が不正です";
+            schedulePush(playerId, st);
+            return;
+        }
+        String next = normalized.get();
+        if (!next.equals(st.boardInstrument == null ? "" : st.boardInstrument)) {
+            st.boardInstrument = next;
+            st.boardQuoteRequested.clear();
+            st.viewEpoch++;
+            if (boardManager != null) {
+                boardManager.evictCachedQuotesFor(playerId);
+            }
+        }
+        st.notice = "";
+        schedulePush(playerId, st);
+    }
+
+    /**
+     * B-238 {@code BUY_BOARD} (design §6.1): only a strict {@code contractVersion == 2} action
+     * carrying a durable {@code quoteId} may reach the common purchase service; every legacy or
+     * malformed form is rejected here with zero charge and no service call.
+     */
+    private void submitBuyBoard(Player player, SessionState st, MarketAction action) {
+        st.open = true;
+        UUID playerId = player.getUniqueId();
+        if (action.contractVersion() != TraderEquipmentService.EQUIPMENT_CONTRACT_VERSION) {
+            st.notice = "CONTRACT_VERSION_MISMATCH: 旧クライアント形式では購入できません";
+            schedulePush(playerId, st);
+            return;
+        }
+        MarketBoardSize size = MarketBoardSize.parse(action.arg());
+        if (size == null) {
+            st.notice = "PRICE_OR_GENERATION_MISMATCH: ボードサイズが不正です";
+            schedulePush(playerId, st);
+            return;
+        }
+        String stableKey = MarketEquipmentProvider.stableKeyFor(size);
+        if (action.itemKey().isEmpty() || !stableKey.equals(action.itemKey())) {
+            st.notice = "PRICE_OR_GENERATION_MISMATCH: itemKeyがボードサイズと一致しません";
+            schedulePush(playerId, st);
+            return;
+        }
+        if (action.quoteId().isEmpty()) {
+            st.notice = "QUOTE_REQUIRED_OR_EXPIRED: 見積がありません";
+            schedulePush(playerId, st);
+            return;
+        }
+        if (action.orderOpId().isEmpty()) {
+            st.notice = "CONTRACT_VERSION_MISMATCH: orderOpIdがありません";
+            schedulePush(playerId, st);
+            return;
+        }
+        var normalized = MarketEquipmentProvider.normalizeOptionArg(action.optionArg());
+        if (normalized.isEmpty()) {
+            st.notice = "OPTION_ARG_MISMATCH: 銘柄が不正です";
+            schedulePush(playerId, st);
+            return;
+        }
+        st.boardInstrument = normalized.get();
+        if (boardManager == null) {
+            st.notice = "SERVER_CONTRACT_UNSUPPORTED: 共通購入サービスが利用できません";
+            schedulePush(playerId, st);
+            return;
+        }
+        boardManager.confirmBoardQuote(
+                player,
+                action.quoteId(),
+                action.orderOpId(),
+                normalized.get(),
+                "market",
+                action.expectedPriceMinor(),
+                action.catalogGeneration(),
+                action.viewEpoch(),
+                result -> {
+                    st.notice = MarketBoardManager.purchaseResultMessage(result);
+                    schedulePush(playerId, st);
+                });
+    }
+
     private void sendClosedSnapshot(Player player, SessionState st) {
         if (!player.isOnline()
                 || !player.getListeningPluginChannels().contains(MarketWireCodec.S2C_CHANNEL)) {
@@ -505,7 +638,9 @@ public final class MarketCompanionBridge implements Listener, PluginMessageListe
                         List.of(),
                         List.of(),
                         List.of(),
-                        new DividendSummary(true, 10, 12, 50_000L, 0L, 0, 0));
+                        new DividendSummary(true, 10, 12, 50_000L, 0L, 0, 0),
+                        TraderEquipmentService.EQUIPMENT_CONTRACT_VERSION,
+                        List.of());
         try {
             player.sendPluginMessage(
                     plugin, MarketWireCodec.S2C_CHANNEL, MarketWireCodec.encodeSnapshotS2C(closed));
@@ -571,7 +706,9 @@ public final class MarketCompanionBridge implements Listener, PluginMessageListe
                 s.pendings(),
                 s.trades(),
                 news,
-                s.dividend());
+                s.dividend(),
+                s.equipmentContractVersion(),
+                s.boardCatalog());
     }
 
     MarketSnapshot buildSnapshot(UUID playerId, SessionState st, long nowMs) {
@@ -634,7 +771,9 @@ public final class MarketCompanionBridge implements Listener, PluginMessageListe
                 pendings,
                 trades,
                 news,
-                dividend);
+                dividend,
+                TraderEquipmentService.EQUIPMENT_CONTRACT_VERSION,
+                buildBoardCatalog(playerId, st));
     }
 
     private InstrumentRow buildInstrumentRow(
@@ -972,6 +1111,141 @@ public final class MarketCompanionBridge implements Listener, PluginMessageListe
         }
     }
 
+    /**
+     * Fifth-tab board catalog rows (B-238 design §6.1). While the BOARD tab is open, missing
+     * durable quotes are requested asynchronously once per {@code viewEpoch} and pushed back when
+     * they arrive; rows without a quote carry an empty {@code quoteId} so the client keeps the
+     * purchase button disabled.
+     */
+    private List<BoardCatalogRow> buildBoardCatalog(UUID playerId, SessionState st) {
+        if (boardSettings == null || st == null) {
+            return List.of();
+        }
+        refreshTraderUnlockAsync(playerId, st);
+        boolean boardsEnabled;
+        try {
+            boardsEnabled = boardSettings.boardEnabled();
+        } catch (RuntimeException ex) {
+            boardsEnabled = false;
+        }
+        boolean unlocked = Boolean.TRUE.equals(st.traderUnlocked);
+        String option = st.boardInstrument == null ? "" : st.boardInstrument;
+        Player online = null;
+        try {
+            online = Bukkit.getPlayer(playerId);
+        } catch (RuntimeException ignored) {
+            online = null;
+        }
+        List<BoardCatalogRow> rows = new ArrayList<>(MarketBoardSize.values().length);
+        for (MarketBoardSize size : MarketBoardSize.values()) {
+            long price;
+            try {
+                price = boardSettings.boardPriceMinor(size);
+            } catch (RuntimeException ex) {
+                price = 0L;
+            }
+            MarketBoardManager.EquipmentQuoteInfo quote =
+                    boardManager == null ? null : boardManager.cachedQuoteFor(playerId, size, option);
+            if (quote == null
+                    && boardManager != null
+                    && online != null
+                    && online.isOnline()
+                    && "BOARD".equals(st.tab)
+                    && boardsEnabled
+                    && unlocked) {
+                String requestKey =
+                        MarketEquipmentProvider.stableKeyFor(size) + "|" + option + "|" + st.viewEpoch;
+                if (st.boardQuoteRequested.add(requestKey)) {
+                    final Player quotePlayer = online;
+                    boardManager.requestBoardQuote(
+                            quotePlayer,
+                            size,
+                            option,
+                            "market",
+                            st.viewEpoch,
+                            info -> schedulePush(playerId, st),
+                            error -> {
+                                // Keep the row quoteless this view-epoch (no push spam); the
+                                // reason below is derived from unlock/board state.
+                            });
+                }
+            }
+            boolean eligible =
+                    unlocked
+                            && boardsEnabled
+                            && quote != null
+                            && price >= 1L
+                            && price <= TraderEquipmentService.MAX_EQUIPMENT_PRICE_MINOR;
+            String reason;
+            if (eligible) {
+                reason = "";
+            } else if (!boardsEnabled) {
+                reason = "PURCHASES_DISABLED";
+            } else if (!unlocked) {
+                reason = "TRADER_LOCKED";
+            } else {
+                reason = "QUOTE_REQUIRED_OR_EXPIRED";
+            }
+            rows.add(
+                    new BoardCatalogRow(
+                            size.token(),
+                            option,
+                            MarketEquipmentProvider.stableKeyFor(size),
+                            option,
+                            price,
+                            quote == null ? price : quote.priceMinor(),
+                            quote == null ? "" : quote.quoteId(),
+                            quote == null ? 0L : quote.catalogGeneration(),
+                            quote == null ? 0L : quote.providerRegEpoch(),
+                            quote == null ? st.viewEpoch : quote.viewEpoch(),
+                            unlocked,
+                            eligible,
+                            reason,
+                            ""));
+        }
+        return rows;
+    }
+
+    private void refreshTraderUnlockAsync(UUID playerId, SessionState st) {
+        if (playerId == null || st == null || st.traderUnlocked != null || st.unlockFetchInFlight) {
+            return;
+        }
+        TraderStateService service = null;
+        try {
+            RegisteredServiceProvider<TraderStateService> rsp =
+                    Bukkit.getServicesManager().getRegistration(TraderStateService.class);
+            service = rsp == null ? null : rsp.getProvider();
+        } catch (RuntimeException | LinkageError ex) {
+            service = null;
+        }
+        if (service == null) {
+            st.traderUnlocked = Boolean.FALSE;
+            return;
+        }
+        st.unlockFetchInFlight = true;
+        java.util.concurrent.CompletableFuture<Boolean> future;
+        try {
+            future = service.isUnlockedAsync(new PlayerId(playerId.toString()), "blocks");
+        } catch (RuntimeException ex) {
+            st.unlockFetchInFlight = false;
+            st.traderUnlocked = Boolean.FALSE;
+            return;
+        }
+        if (future == null) {
+            st.unlockFetchInFlight = false;
+            st.traderUnlocked = Boolean.FALSE;
+            return;
+        }
+        future.whenComplete(
+                (unlocked, err) -> {
+                    st.unlockFetchInFlight = false;
+                    st.traderUnlocked = err == null && Boolean.TRUE.equals(unlocked);
+                    if (err == null && Boolean.TRUE.equals(unlocked)) {
+                        schedulePush(playerId, st);
+                    }
+                });
+    }
+
     private static String formatBucketLabel(long epochMs, String timeframe) {
         ZonedDateTime zdt = Instant.ofEpochMilli(epochMs).atZone(MarketDay.ZONE);
         if ("1d".equals(timeframe)) {
@@ -995,6 +1269,7 @@ public final class MarketCompanionBridge implements Listener, PluginMessageListe
             case "PORTFOLIO" -> "PORTFOLIO";
             case "ORDERS" -> "ORDERS";
             case "NEWS" -> "NEWS";
+            case "BOARD" -> "BOARD";
             default -> "CHART";
         };
     }

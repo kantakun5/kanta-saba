@@ -1,11 +1,14 @@
 package dev.fugu.rpg.jobskill;
 
+import dev.fugu.api.skill.BulkMiningGuard;
+import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
@@ -14,7 +17,6 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
-import org.bukkit.event.player.PlayerQuitEvent;
 
 /**
  * Vein / timber extras go through {@link Player#breakBlock(Block)} so Silk ticket rolls, Jobs XP,
@@ -30,23 +32,30 @@ public final class JobSkillVeinListener implements Listener {
 
     private final JobSkillModes modes;
     private final EncounterGate encounter;
-    private final Set<UUID> breaking = new HashSet<>();
+    private final BulkMiningGuard guard;
+    private final AtomicLong generationSequence = new AtomicLong(0L);
 
     public JobSkillVeinListener(JobSkillModes modes, EncounterGate encounter) {
+        this(modes, encounter, BulkMiningGuard.shared());
+    }
+
+    JobSkillVeinListener(JobSkillModes modes, EncounterGate encounter, BulkMiningGuard guard) {
         this.modes = modes;
         this.encounter = encounter;
+        this.guard = guard;
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBreak(BlockBreakEvent event) {
         Player player = event.getPlayer();
-        if (breaking.contains(player.getUniqueId())) {
+        UUID playerId = player.getUniqueId();
+        if (guard.currentLease(playerId).isPresent()) {
             return;
         }
-        if (encounter.isInEncounter(player.getUniqueId())) {
+        if (encounter.isInEncounter(playerId)) {
             return;
         }
-        JobSkillType mode = modes.active(player.getUniqueId()).orElse(null);
+        JobSkillType mode = modes.active(playerId).orElse(null);
         if (mode == null) {
             return;
         }
@@ -61,22 +70,38 @@ public final class JobSkillVeinListener implements Listener {
         if (extras.isEmpty()) {
             return;
         }
-        breaking.add(player.getUniqueId());
+        BulkMiningGuard.AcquireResult acquired =
+                guard.tryAcquire(
+                        playerId,
+                        "rpg_vein:" + mode + ":" + UUID.randomUUID(),
+                        generationSequence.incrementAndGet(),
+                        extras.size(),
+                        Duration.ofSeconds(5));
+        if (acquired.status() != BulkMiningGuard.AcquireStatus.ACQUIRED) {
+            return;
+        }
+        BulkMiningGuard.Lease lease = acquired.lease();
         try {
             for (Block extra : extras) {
-                if (extra.equals(origin) || extra.getType().isAir()) {
+                if (extra.equals(origin) || isAir(extra.getType())) {
                     continue;
+                }
+                if (!guard.tryConsume(lease, 1)) {
+                    break;
                 }
                 player.breakBlock(extra);
             }
         } finally {
-            breaking.remove(player.getUniqueId());
+            guard.release(lease);
         }
     }
 
-    @EventHandler
-    public void onQuit(PlayerQuitEvent event) {
-        breaking.remove(event.getPlayer().getUniqueId());
+    /** Checks air materials without triggering Paper's RegistryAccess in unit tests. */
+    private static boolean isAir(Material material) {
+        return material == null
+                || material == Material.AIR
+                || material == Material.CAVE_AIR
+                || material == Material.VOID_AIR;
     }
 
     static List<Block> collectTree(Block origin) {

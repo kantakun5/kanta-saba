@@ -1,0 +1,11 @@
+# FuguLife Wave 2 Slice 1 設定（B-245b）
+# Slice 1 で接続するのは採掘師の活動記録・依頼受取・コイン支給・生活ルーンXP還元のみで、他は OFF です。
+# SQLite ファイル名（プラグインのデータフォルダ内に配置されます）。
+database-file: life.db
+# 検証専用フィクスチャ（同意検証プロンプト・/life vfx 描画検証）。
+# 本番既定は false（OFF）。検証スロットでのみ true にしてください。
+verification-fixture: false
+# 報酬支給に使う Core 通貨 ID。
+currency-id: fugu_coin
+# 未配送の報酬 outbox を再試行する周期（tick。20 tick = 1 秒）。
+payout-retry-ticks: 100

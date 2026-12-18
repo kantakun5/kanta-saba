@@ -1,5 +1,6 @@
 package dev.fugu.villager;
 
+import dev.fugu.api.trader.EquipmentProtectionPolicy;
 import dev.fugu.contracts.enchant.EnchantBridgeContract;
 import io.papermc.paper.persistence.PersistentDataContainerView;
 import java.util.ArrayList;
@@ -142,6 +143,11 @@ final class TraderEnchantments {
         if (pdc == null) {
             return false;
         }
+        // B-238 §7.1: shared EquipmentProtectionPolicy (Table A equipment identity incl.
+        // malformed fail-closed, Table B legacy protected keys) ORs with the incumbent checks.
+        if (isEquipmentProtectedPdc(pdc)) {
+            return true;
+        }
         if (FUGU_POTION_KIND != null && pdc.has(FUGU_POTION_KIND)) {
             return true;
         }
@@ -173,6 +179,96 @@ final class TraderEnchantments {
             return true;
         }
         return !bagServiceAvailable && FUGU_BAG_INSTANCE != null && pdc.has(FUGU_BAG_INSTANCE);
+    }
+
+    /** EquipmentProtectionPolicy check over a typed PDC snapshot (fail-closed conversion). */
+    static boolean isEquipmentProtectedPdc(PersistentDataContainerView pdc) {
+        if (pdc == null) {
+            return false;
+        }
+        Map<String, Object> snapshot = pdcSnapshot(pdc);
+        return EquipmentProtectionPolicy.isProtected(snapshot);
+    }
+
+    static boolean isEquipmentProtected(ItemStack stack) {
+        if (stack == null || !stack.hasItemMeta()) {
+            return false;
+        }
+        ItemMeta meta = stack.getItemMeta();
+        return meta != null && isEquipmentProtectedPdc(meta.getPersistentDataContainer());
+    }
+
+    /**
+     * Converts a PDC view to the policy's {@code "<namespace>:<key>" -> typed value} snapshot.
+     * Type-mismatched reads are tolerated (a wrong-typed equipment key still counts as present,
+     * which the policy then treats as malformed/protected).
+     */
+    static Map<String, Object> pdcSnapshot(PersistentDataContainerView pdc) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        if (pdc == null) {
+            return out;
+        }
+        Set<NamespacedKey> keys;
+        try {
+            keys = pdc.getKeys();
+        } catch (RuntimeException ex) {
+            return out;
+        }
+        if (keys == null) {
+            return out;
+        }
+        for (NamespacedKey key : keys) {
+            if (key == null) {
+                continue;
+            }
+            Object value = readTyped(pdc, key);
+            out.put(key.toString(), value);
+        }
+        return out;
+    }
+
+    private static Object readTyped(PersistentDataContainerView pdc, NamespacedKey key) {
+        Object value = tryGet(pdc, key, PersistentDataType.STRING);
+        if (value != null) {
+            return value;
+        }
+        value = tryGet(pdc, key, PersistentDataType.BYTE);
+        if (value != null) {
+            return value;
+        }
+        value = tryGet(pdc, key, PersistentDataType.INTEGER);
+        if (value != null) {
+            return value;
+        }
+        value = tryGet(pdc, key, PersistentDataType.LONG);
+        if (value != null) {
+            return value;
+        }
+        value = tryGet(pdc, key, PersistentDataType.DOUBLE);
+        if (value != null) {
+            return value;
+        }
+        value = tryGet(pdc, key, PersistentDataType.FLOAT);
+        if (value != null) {
+            return value;
+        }
+        value = tryGet(pdc, key, PersistentDataType.SHORT);
+        if (value != null) {
+            return value;
+        }
+        value = tryGet(pdc, key, PersistentDataType.BOOLEAN);
+        return value;
+    }
+
+    private static Object tryGet(
+            PersistentDataContainerView pdc,
+            NamespacedKey key,
+            PersistentDataType<?, ?> type) {
+        try {
+            return pdc.get(key, type);
+        } catch (RuntimeException ex) {
+            return null;
+        }
     }
 
     private static boolean hasCookingPdc(PersistentDataContainerView pdc) {

@@ -1,7 +1,9 @@
 package dev.fugu.lounge;
 
 import dev.fugu.api.control.ControlPlaneService;
-import dev.fugu.api.currency.CurrencyService;
+import dev.fugu.api.operation.OperationAuthorizationService;
+import dev.fugu.api.trader.TraderEquipmentService;
+import dev.fugu.contracts.control.ControlContext;
 import dev.fugu.contracts.error.FuguErrorCode;
 import dev.fugu.contracts.state.CoreLocalState;
 import dev.fugu.lounge.billiards.BilliardManager;
@@ -83,6 +85,28 @@ public final class LoungeInstallationManager {
         }
     }
 
+    /**
+     * One issued Step-1 quote remembered by the lounge surface (B-238 §6.2). The durable quote
+     * itself lives in {@code equipment-orders.db}; this in-memory copy carries the exact
+     * price/generation/viewEpoch the confirm step must echo back unchanged.
+     */
+    public record PendingQuote(
+            String quoteId,
+            UUID playerId,
+            LoungeType type,
+            String stableKey,
+            long priceMinor,
+            long catalogGeneration,
+            long viewEpoch,
+            long expiresAtMs) {
+        public PendingQuote {
+            quoteId = Objects.requireNonNull(quoteId, "quoteId");
+            playerId = Objects.requireNonNull(playerId, "playerId");
+            type = Objects.requireNonNull(type, "type");
+            stableKey = Objects.requireNonNull(stableKey, "stableKey");
+        }
+    }
+
     private final JavaPlugin plugin;
     private volatile LoungeConfig config;
     private final LoungeDatabase db;
@@ -104,11 +128,22 @@ public final class LoungeInstallationManager {
     private volatile LoungeClaimService claimService;
     private volatile LoungeParticipationRegistry participationRegistry;
     private volatile Predicate<UUID> purchaseBlockedCheck = id -> false;
+    private volatile java.util.function.BooleanSupplier legacyPurchaseGateOpenCheck = () -> false;
+    private final Map<String, PendingQuote> pendingQuotes = new ConcurrentHashMap<>();
+    private final Map<UUID, java.util.concurrent.atomic.AtomicLong> viewEpochs = new ConcurrentHashMap<>();
     private volatile boolean dbLoadedSuccessfully;
     private volatile boolean shuttingDown;
 
     public void setPurchaseBlockedCheck(Predicate<UUID> check) {
         this.purchaseBlockedCheck = check == null ? id -> false : check;
+    }
+
+    /**
+     * Wires the legacy-migration gate flag (owned by {@code FuguLoungePlugin}). Until it reports
+     * open, every common-purchase quote attempt fails closed here and in the provider.
+     */
+    public void setLegacyPurchaseGateOpenCheck(java.util.function.BooleanSupplier check) {
+        this.legacyPurchaseGateOpenCheck = check == null ? () -> false : check;
     }
 
     public void setClaimService(LoungeClaimService claimService) {
@@ -431,6 +466,7 @@ public final class LoungeInstallationManager {
         inFlightPurchases.clear();
         inFlightPickups.clear();
         inFlightPlacements.clear();
+        pendingQuotes.clear();
     }
 
     // ---- Pure-Java Spatial Indexing Helpers (Testable Without Bukkit) ----
@@ -1131,7 +1167,7 @@ public final class LoungeInstallationManager {
         }
     }
 
-    // ---- 100% SINK Purchase Flow ----
+    // ---- B-238 common purchase (2-step quote/commit via TraderEquipmentService, 100% SINK) ----
 
     /** Pure public-purchase gate (B-235 §3.1: LIFE_GAME_TABLE stays locked until B-238 opens it). */
     public static boolean isPublicPurchaseAllowed(LoungeConfig cfg, LoungeType type) {
@@ -1141,7 +1177,14 @@ public final class LoungeInstallationManager {
         return type != LoungeType.LIFE_GAME_TABLE || cfg.lifeGamePublicPurchaseEnabled();
     }
 
-    public void purchase(Player player, LoungeType type) {
+    /**
+     * Step 1 of the B-238 two-step common purchase (design §6.2): validates every lounge gate,
+     * then asks {@code TraderEquipmentService} (via {@code fugu-core-api} only, no villager-bridge
+     * dependency) for a durable single-use quote and tells the player to confirm with {@code
+     * /lounge buy confirm <quoteId>} within the quote TTL. The pre-purchase inventory-full check
+     * is kept. Nothing is charged in this step.
+     */
+    public void requestEquipmentQuote(Player player, LoungeType type) {
         if (player == null || type == null) {
             return;
         }
@@ -1153,6 +1196,10 @@ public final class LoungeInstallationManager {
         UUID playerId = player.getUniqueId();
         if (!db.isAcceptingFinancialOps()) {
             LoungeTexts.sendError(player, "経済システムの起動復旧が完了していないため購入できません。しばらくしてから再度お試しください。");
+            return;
+        }
+        if (!legacyPurchaseGateOpenCheck.getAsBoolean()) {
+            LoungeTexts.sendError(player, "旧購入データの移行ゲートが閉じています。移行完了後に購入できます。");
             return;
         }
         if (purchaseBlockedCheck.test(playerId)) {
@@ -1167,75 +1214,250 @@ public final class LoungeInstallationManager {
             LoungeTexts.sendError(player, "インベントリに1枠以上の空きが必要です。");
             return;
         }
-        if (!isEconomyAvailable()) {
-            LoungeTexts.sendError(player, "経済システムが現在利用できません。しばらくしてからお試しください。");
+        TraderEquipmentService equipment = equipmentService();
+        Optional<ControlContext> ctx = controlContext();
+        java.util.OptionalLong connectionEpoch = connectionEpoch(playerId);
+        if (equipment == null || ctx.isEmpty() || connectionEpoch.isEmpty()) {
+            LoungeTexts.sendError(player, "共通購入サービスが現在利用できません。しばらくしてからお試しください。");
             return;
         }
-        long priceMinor = config.priceMinor(type);
-        UUID opId = UUID.randomUUID();
-        LoungeClaimService svc = resolveClaimService();
+        pruneExpiredPendingQuotes(playerId, System.currentTimeMillis());
+        long viewEpoch = viewEpochs
+                .computeIfAbsent(playerId, id -> new java.util.concurrent.atomic.AtomicLong(0L))
+                .incrementAndGet();
+        String stableKey = LoungeEquipmentProvider.stableKeyFor(type);
         inFlightPurchases.add(playerId);
-        svc.purchase(opId, playerId, type, priceMinor, System.currentTimeMillis())
-                .whenComplete((outcome, err) -> {
-                    inFlightPurchases.remove(playerId);
-                    if (shuttingDown || !isPluginEnabled()) {
-                        // The durable INTENT/ENTITLED claim row survives in the DB and is resumed
-                        // by retryDueClaims after restart; nothing is dropped or re-charged here.
-                        if (err != null || outcome == null || outcome.outcome() == PayOutcome.UNKNOWN_RETRYABLE) {
-                            logSevere("UNRESOLVED lounge purchase during shutdown: opId="
-                                    + opId + " player=" + playerId);
-                        }
-                        return;
-                    }
-                    runOnMainThread(() -> handlePurchaseOutcome(svc, opId, playerId, type, priceMinor, outcome, err));
-                });
+        CompletableFuture<TraderEquipmentService.EquipmentQuoteResult> future;
+        try {
+            future = equipment.createEquipmentQuoteAsync(
+                    new TraderEquipmentService.EquipmentQuoteRequest(
+                            playerId, LoungeEquipmentProvider.PROVIDER_ID, stableKey, "",
+                            "lounge", connectionEpoch.getAsLong(), viewEpoch, ctx.get()));
+        } catch (RuntimeException ex) {
+            inFlightPurchases.remove(playerId);
+            LoungeTexts.sendError(player, "見積発行に失敗しました。しばらくしてからお試しください。");
+            return;
+        }
+        if (future == null) {
+            inFlightPurchases.remove(playerId);
+            LoungeTexts.sendError(player, "見積発行に失敗しました。しばらくしてからお試しください。");
+            return;
+        }
+        future.whenComplete((result, err) -> {
+            inFlightPurchases.remove(playerId);
+            if (shuttingDown || !isPluginEnabled()) {
+                return;
+            }
+            runOnMainThread(() -> {
+                Player online = onlinePlayerOrNull(playerId);
+                if (online == null) {
+                    return;
+                }
+                if (err != null || result == null || !result.ok()) {
+                    String reason = result == null || result.rejectReasonOrNull() == null
+                            ? "UNKNOWN"
+                            : result.rejectReasonOrNull().name();
+                    LoungeTexts.sendError(online, "購入できませんでした (" + reason + ")。");
+                    return;
+                }
+                long expiresAtMs = parseExpiresAtMs(result.expiresAtUtcOrNull());
+                pendingQuotes.put(result.quoteIdOrNull(), new PendingQuote(
+                        result.quoteIdOrNull(), playerId, type, stableKey,
+                        result.priceMinor(), result.catalogGeneration(), result.viewEpoch(), expiresAtMs));
+                LoungeTexts.sendSuccess(online, type.displayName() + " の見積を発行しました ("
+                        + LoungeTexts.formatCoins(result.priceMinor()) + " / 100% SINK)。");
+                LoungeTexts.sendInfo(online,
+                        "確定する場合は60秒以内に /lounge buy confirm " + result.quoteIdOrNull()
+                                + " を実行してください。");
+            });
+        });
     }
 
-    private void handlePurchaseOutcome(
-            LoungeClaimService svc, UUID opId, UUID playerId, LoungeType type, long priceMinor,
-            LoungeClaimService.ClaimOutcome outcome, Throwable err) {
-        if (!isPluginEnabled() || shuttingDown) {
+    /**
+     * Step 2 of the B-238 two-step common purchase: consumes the remembered quote into a durable
+     * Core order via {@code commitEquipmentPurchaseAsync}. The quote id doubles as the stable
+     * client request id, so a replayed confirm is idempotent at the coordinator. On success the
+     * item arrives as Core mail — payment confirmation and mail receipt stay strictly separate.
+     */
+    public void confirmEquipmentPurchase(Player player, String quoteId) {
+        if (player == null || quoteId == null || quoteId.isBlank()) {
             return;
         }
-        Player online = onlinePlayerOrNull(playerId);
-        String shortOp = opId.toString().substring(0, 8);
-        if (err == null && outcome != null && outcome.isEntitled()) {
-            svc.deliverPending(opId, itemDeliverer, System.currentTimeMillis())
-                    .whenComplete((delivered, deliverErr) -> runOnMainThread(() -> {
-                        if (!isPluginEnabled() || shuttingDown) {
-                            return;
-                        }
-                        Player current = onlinePlayerOrNull(playerId);
-                        if (current == null) {
-                            return;
-                        }
-                        if (deliverErr == null && delivered != null && delivered.isDelivered()) {
-                            LoungeTexts.sendSuccess(current, type.displayName() + " を購入しました ("
-                                    + LoungeTexts.formatCoins(priceMinor) + ")");
-                        } else {
-                            LoungeTexts.sendInfo(current,
-                                    "決済完了・インベントリ満杯のため受取権を保持しました。空きを作ると自動で受け取れます。");
-                        }
-                    }));
+        String trimmedQuoteId = quoteId.trim();
+        UUID playerId = player.getUniqueId();
+        PendingQuote pending = pendingQuotes.get(trimmedQuoteId);
+        if (pending == null) {
+            LoungeTexts.sendError(player,
+                    "見積が見つかりません (期限切れの可能性があります)。再度 /lounge buy から見積を発行してください。");
             return;
         }
-        if (online == null) {
+        if (!pending.playerId().equals(playerId)) {
+            LoungeTexts.sendError(player, "その見積は他のプレイヤーのものです。");
             return;
         }
-        if (err != null || outcome == null
-                || outcome.outcome() == PayOutcome.UNKNOWN_RETRYABLE
-                || outcome.outcome() == PayOutcome.SERVICE_UNAVAILABLE) {
-            LoungeTexts.sendWarn(online,
-                    "決済結果を確認中です (ID:" + shortOp + ")。二重課金を防ぐため自動で再照会します。");
+        if (!legacyPurchaseGateOpenCheck.getAsBoolean()) {
+            LoungeTexts.sendError(player, "旧購入データの移行ゲートが閉じています。移行完了後に購入できます。");
             return;
         }
-        if (outcome.outcome() == PayOutcome.REJECTED_DEFINITE) {
-            LoungeTexts.sendError(online, "コインが不足しているか、購入が拒否されました (必要: "
-                    + LoungeTexts.formatCoins(priceMinor) + ")。");
+        if (purchaseBlockedCheck.test(playerId)) {
+            LoungeTexts.sendWarn(player, "現在、対戦のコイン精算処理中です。完了後に再度お試しください。");
+            return;
+        }
+        if (player.getInventory().firstEmpty() == -1) {
+            LoungeTexts.sendError(player, "インベントリに1枠以上の空きが必要です。空きを作ってから再度確定してください。");
+            return;
+        }
+        TraderEquipmentService equipment = equipmentService();
+        Optional<ControlContext> ctx = controlContext();
+        java.util.OptionalLong connectionEpoch = connectionEpoch(playerId);
+        if (equipment == null || ctx.isEmpty() || connectionEpoch.isEmpty()) {
+            LoungeTexts.sendError(player, "共通購入サービスが現在利用できません。しばらくしてからお試しください。");
+            return;
+        }
+        if (!pendingQuotes.remove(trimmedQuoteId, pending)) {
+            LoungeTexts.sendWarn(player, "この見積はすでに確定処理中です。しばらくお待ちください。");
+            return;
+        }
+        TraderEquipmentService.EquipmentPurchaseRequest request = buildCommitRequest(
+                pending, connectionEpoch.getAsLong(), ctx.get());
+        CompletableFuture<TraderEquipmentService.EquipmentPurchaseResult> future;
+        try {
+            future = equipment.commitEquipmentPurchaseAsync(request);
+        } catch (RuntimeException ex) {
+            LoungeTexts.sendError(player, "購入確定に失敗しました。見積は失効済みです。再度 /lounge buy からお試しください。");
+            return;
+        }
+        if (future == null) {
+            LoungeTexts.sendError(player, "購入確定に失敗しました。見積は失効済みです。再度 /lounge buy からお試しください。");
+            return;
+        }
+        future.whenComplete((result, err) -> {
+            if (err != null) {
+                // Outcome unknown here: keep the pending quote so the player can retry the
+                // confirm within its TTL (the coordinator is idempotent by quote id).
+                if (!shuttingDown && isPluginEnabled()) {
+                    pendingQuotes.putIfAbsent(pending.quoteId(), pending);
+                }
+            }
+            if (shuttingDown || !isPluginEnabled()) {
+                return;
+            }
+            runOnMainThread(() -> {
+                Player online = onlinePlayerOrNull(playerId);
+                if (online == null) {
+                    return;
+                }
+                if (err != null) {
+                    LoungeTexts.sendWarn(online,
+                            "購入結果を確認中です。注文が確定済みの場合は二重課金されません — "
+                                    + "/lounge buy confirm " + pending.quoteId()
+                                    + " で再確認するか、/fugu claim を確認してください。");
+                    return;
+                }
+                if (result != null && result.ok()) {
+                    LoungeTexts.sendSuccess(online, pending.type().displayName()
+                            + " の購入が確定しました (" + LoungeTexts.formatCoins(pending.priceMinor()) + " / 100% SINK)。");
+                    LoungeTexts.sendInfo(online,
+                            "決済完了。アイテムは郵便で届きます — /fugu claim で受け取ってください。");
+                    return;
+                }
+                String reason = result == null || result.rejectReasonOrNull() == null
+                        ? "UNKNOWN"
+                        : result.rejectReasonOrNull().name();
+                String outcome = result == null ? "" : " [" + result.outcomeCode() + "]";
+                LoungeTexts.sendError(online, "購入が成立しませんでした (" + reason + outcome
+                        + ")。確定済みの注文がある場合は /fugu claim を確認してください。");
+            });
+        });
+    }
+
+    /** Builds the Phase B purchase request: the quote id is the stable client request id. */
+    public static TraderEquipmentService.EquipmentPurchaseRequest buildCommitRequest(
+            PendingQuote pending, long connectionEpoch, ControlContext controlContext) {
+        Objects.requireNonNull(pending, "pending");
+        Objects.requireNonNull(controlContext, "controlContext");
+        return new TraderEquipmentService.EquipmentPurchaseRequest(
+                pending.playerId(),
+                pending.quoteId(),
+                pending.quoteId(),
+                "",
+                "lounge",
+                pending.priceMinor(),
+                pending.catalogGeneration(),
+                pending.viewEpoch(),
+                connectionEpoch,
+                controlContext);
+    }
+
+    private void pruneExpiredPendingQuotes(UUID playerId, long nowMs) {
+        pendingQuotes.values().removeIf(p ->
+                p.playerId().equals(playerId) && p.expiresAtMs() > 0L && p.expiresAtMs() < nowMs);
+    }
+
+    static long parseExpiresAtMs(String expiresAtUtcOrNull) {
+        if (expiresAtUtcOrNull == null || expiresAtUtcOrNull.isBlank()) {
+            return 0L;
+        }
+        try {
+            return java.time.Instant.parse(expiresAtUtcOrNull.trim()).toEpochMilli();
+        } catch (RuntimeException ex) {
+            return 0L;
         }
     }
 
-    /** Periodic driver (40L task): resumes due charges/refunds and delivers entitled claims. */
+    private TraderEquipmentService equipmentService() {
+        try {
+            if (Bukkit.getServer() == null) {
+                return null;
+            }
+            RegisteredServiceProvider<TraderEquipmentService> rsp =
+                    Bukkit.getServicesManager().getRegistration(TraderEquipmentService.class);
+            return rsp == null ? null : rsp.getProvider();
+        } catch (RuntimeException | LinkageError ex) {
+            return null;
+        }
+    }
+
+    private Optional<ControlContext> controlContext() {
+        try {
+            if (Bukkit.getServer() == null) {
+                return Optional.empty();
+            }
+            RegisteredServiceProvider<ControlPlaneService> rsp =
+                    Bukkit.getServicesManager().getRegistration(ControlPlaneService.class);
+            if (rsp == null) {
+                return Optional.empty();
+            }
+            ControlPlaneService.StatusResult status = rsp.getProvider().status();
+            if (status == null
+                    || status.errorCode() != FuguErrorCode.OK
+                    || status.localState() != CoreLocalState.ACTIVE
+                    || status.adoptedContext().isEmpty()) {
+                return Optional.empty();
+            }
+            return status.adoptedContext();
+        } catch (RuntimeException | LinkageError ex) {
+            return Optional.empty();
+        }
+    }
+
+    private java.util.OptionalLong connectionEpoch(UUID playerId) {
+        try {
+            if (Bukkit.getServer() == null || playerId == null) {
+                return java.util.OptionalLong.empty();
+            }
+            RegisteredServiceProvider<OperationAuthorizationService> rsp =
+                    Bukkit.getServicesManager().getRegistration(OperationAuthorizationService.class);
+            if (rsp == null || rsp.getProvider() == null) {
+                return java.util.OptionalLong.empty();
+            }
+            return rsp.getProvider().currentConnectionEpoch(playerId);
+        } catch (RuntimeException | LinkageError ex) {
+            return java.util.OptionalLong.empty();
+        }
+    }
+
+    /** Periodic driver (40L task): resumes due PICKUP deliveries only (PURCHASE rows never auto-retry). */
     public void processPendingPurchases(long nowMs) {
         if (shuttingDown || !db.isAcceptingFinancialOps()) {
             return;
@@ -1252,7 +1474,7 @@ public final class LoungeInstallationManager {
                 });
     }
 
-    /** Login hook: delivers every ENTITLED pickup/purchase claim of the joining player. */
+    /** Login hook: delivers every ENTITLED PICKUP claim of the joining player (PURCHASE excluded). */
     public void handlePlayerJoin(Player player) {
         if (player == null || shuttingDown || !db.isAcceptingFinancialOps()) {
             return;
@@ -1275,10 +1497,12 @@ public final class LoungeInstallationManager {
     }
 
     public void handlePlayerQuit(UUID playerId) {
-        // Entitlement/claim rows are durable in the DB; quitting never drops or refunds them.
-        // They are resumed by processPendingPurchases and delivered on the next join.
+        // PICKUP entitlement rows are durable in the DB; quitting never drops or refunds them.
+        // They are resumed by processPendingPurchases and delivered on the next join. In-memory
+        // Step-1 quotes are bound to this connection, so they are discarded on quit.
         if (playerId != null) {
             inFlightPurchases.remove(playerId);
+            pendingQuotes.values().removeIf(p -> p.playerId().equals(playerId));
         }
     }
 
@@ -1544,24 +1768,6 @@ public final class LoungeInstallationManager {
             return false;
         }
         return !block.isLiquid() && (block.isEmpty() || block.isPassable());
-    }
-
-    private static boolean isEconomyAvailable() {
-        if (Bukkit.getServer() == null) {
-            return false;
-        }
-        RegisteredServiceProvider<CurrencyService> cur =
-                Bukkit.getServicesManager().getRegistration(CurrencyService.class);
-        RegisteredServiceProvider<ControlPlaneService> ctrl =
-                Bukkit.getServicesManager().getRegistration(ControlPlaneService.class);
-        if (cur == null || ctrl == null) {
-            return false;
-        }
-        ControlPlaneService.StatusResult status = ctrl.getProvider().status();
-        return status != null
-                && status.errorCode() == FuguErrorCode.OK
-                && status.localState() == CoreLocalState.ACTIVE
-                && status.adoptedContext().isPresent();
     }
 
     private static void consumeOneFromHand(Player player, EquipmentSlot hand) {

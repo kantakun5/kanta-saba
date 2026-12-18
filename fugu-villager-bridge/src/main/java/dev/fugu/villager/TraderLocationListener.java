@@ -12,14 +12,37 @@ import org.bukkit.event.entity.EntityRemoveEvent;
 import org.bukkit.event.entity.EntityTeleportEvent;
 import org.bukkit.event.world.EntitiesLoadEvent;
 
-/** Keeps {@link TraderLocationStore} synchronized when fixed traders load or teleport. */
+/**
+ * Keeps {@link TraderLocationStore} synchronized when fixed traders load or teleport. The
+ * location store is a guidance-coordinate cache only (B-238 design §5.1): when an authority
+ * store is wired, coordinates are recorded solely for NPCs matching the authoritative registry
+ * row — observed villagers are never auto-promoted into authority.
+ */
 public final class TraderLocationListener implements Listener {
     private final TraderKeys keys;
     private final TraderLocationStore store;
+    private volatile TraderAuthorityStore authorityStore;
 
     public TraderLocationListener(TraderKeys keys, TraderLocationStore store) {
         this.keys = Objects.requireNonNull(keys, "keys");
         this.store = Objects.requireNonNull(store, "store");
+    }
+
+    public void setAuthorityStore(TraderAuthorityStore authorityStore) {
+        this.authorityStore = authorityStore;
+    }
+
+    private boolean isAuthorityMatch(String traderId, Entity entity) {
+        TraderAuthorityStore authority = authorityStore;
+        return authority != null && authority.isActiveMatch(traderId, entity.getUniqueId());
+    }
+
+    /**
+     * Fail-closed authority gate (design §5.1): without a wired authority store no coordinate is
+     * ever cached, and with one only an active registry match qualifies. Pure for unit tests.
+     */
+    static boolean isAuthorityMatch(TraderAuthorityStore authority, String traderId, java.util.UUID entityUuid) {
+        return authority != null && authority.isActiveMatch(traderId, entityUuid);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -30,7 +53,7 @@ public final class TraderLocationListener implements Listener {
                 continue;
             }
             String traderId = keys.traderId(villager);
-            if (traderId == null || traderId.isBlank()) {
+            if (traderId == null || traderId.isBlank() || !isAuthorityMatch(traderId, villager)) {
                 continue;
             }
             Location loc = villager.getLocation();
@@ -55,7 +78,7 @@ public final class TraderLocationListener implements Listener {
             return;
         }
         String traderId = keys.traderId(villager);
-        if (traderId == null || traderId.isBlank()) {
+        if (traderId == null || traderId.isBlank() || !isAuthorityMatch(traderId, villager)) {
             return;
         }
         Location to = event.getTo();

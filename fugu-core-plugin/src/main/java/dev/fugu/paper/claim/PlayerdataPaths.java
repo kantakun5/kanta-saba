@@ -36,6 +36,18 @@ public final class PlayerdataPaths {
         return levelRoot.resolve("playerdata").resolve(uuid + ".dat");
     }
 
+    /**
+     * Authoritative 26.2 path (B-238 design §3.4.1): {@code <levelRoot>/players/data/<uuid>.dat}
+     * only. Claim/snapshot read-back must use this path and classify any other outcome as
+     * {@code NOT_FOUND} or {@code AMBIGUOUS_OR_UNREADABLE} — never fall back to a legacy layout
+     * and never treat an ambiguous candidate as a readable absence.
+     */
+    public static Path resolveAuthoritative(Path worldFolder, UUID uuid) {
+        Objects.requireNonNull(uuid, "uuid");
+        Path levelRoot = resolveLevelRoot(worldFolder);
+        return levelRoot.resolve("players").resolve("data").resolve(uuid + ".dat");
+    }
+
     public static boolean isModernLayout(Path worldFolder) {
         Path levelRoot = resolveLevelRoot(worldFolder);
         return Files.isDirectory(levelRoot.resolve("players"));

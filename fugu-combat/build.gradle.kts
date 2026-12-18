@@ -10,11 +10,13 @@ dependencies {
     compileOnly(project(":fugu-rewards-bridge"))
     compileOnly(project(":fugu-rpg"))
     compileOnly(libs.paper.api)
+    compileOnly(libs.sqlite.jdbc)
 
     testImplementation(project(":fugu-contracts"))
     testImplementation(project(":fugu-core-api"))
     testImplementation(project(":fugu-rpg"))
     testImplementation(libs.paper.api)
+    testImplementation(libs.sqlite.jdbc)
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
 }

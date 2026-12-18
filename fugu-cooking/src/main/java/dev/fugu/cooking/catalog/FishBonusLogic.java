@@ -1,6 +1,9 @@
 package dev.fugu.cooking.catalog;
 
 import dev.fugu.cooking.core.CookingBuffCaps;
+import dev.fugu.fishing.core.FishCoreCatalog;
+import dev.fugu.fishing.core.FishCoreHabitat;
+import dev.fugu.fishing.core.FishCoreSpecies;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -13,7 +16,7 @@ import java.util.Set;
 
 /**
  * Pure logic for soft-coupling with B-184 ({@code fugu_fishing:*}) fish PDC metadata.
- * Supports all 35 fish species across 5 rarities, habitat bonuses (Nether Lava / End / Legendary),
+ * Supports all 56 fish species across 5 rarities, habitat bonuses (Nether Lava / End / Legendary),
  * 100cm+ big-catch bonus, exact preferred-fish bonus, and Epic/Legendary confirmation guard.
  */
 public final class FishBonusLogic {
@@ -137,52 +140,22 @@ public final class FishBonusLogic {
 
     static {
         Map<String, FishSpecies> m = new LinkedHashMap<>();
-        // Common (12)
-        reg(m, "funa", "フナ", FishRarity.COMMON, FishHabitat.OVERWORLD);
-        reg(m, "aji", "アジ", FishRarity.COMMON, FishHabitat.OVERWORLD);
-        reg(m, "iwashi", "イワシ", FishRarity.COMMON, FishHabitat.OVERWORLD);
-        reg(m, "kawa_fugu", "カワフグ", FishRarity.COMMON, FishHabitat.OVERWORLD);
-        reg(m, "kasago", "カサゴ", FishRarity.COMMON, FishHabitat.OVERWORLD);
-        reg(m, "saba", "サバ", FishRarity.COMMON, FishHabitat.OVERWORLD);
-        reg(m, "ayu", "アユ", FishRarity.COMMON, FishHabitat.OVERWORLD);
-        reg(m, "yamame", "ヤマメ", FishRarity.COMMON, FishHabitat.OVERWORLD);
-        reg(m, "kisu", "キス", FishRarity.COMMON, FishHabitat.OVERWORLD);
-        reg(m, "haze", "ハゼ", FishRarity.COMMON, FishHabitat.OVERWORLD);
-        reg(m, "dojou", "ドジョウ", FishRarity.COMMON, FishHabitat.OVERWORLD);
-        reg(m, "wakasagi", "ワカサギ", FishRarity.COMMON, FishHabitat.OVERWORLD);
-        // Uncommon (10)
-        reg(m, "king_salmon", "キングサーモン", FishRarity.UNCOMMON, FishHabitat.OVERWORLD);
-        reg(m, "madai", "マダイ", FishRarity.UNCOMMON, FishHabitat.OVERWORLD);
-        reg(m, "unagi", "ウナギ", FishRarity.UNCOMMON, FishHabitat.OVERWORLD);
-        reg(m, "hirame", "ヒラメ", FishRarity.UNCOMMON, FishHabitat.OVERWORLD);
-        reg(m, "torafugu", "トラフグ", FishRarity.UNCOMMON, FishHabitat.OVERWORLD);
-        reg(m, "katsuo", "カツオ", FishRarity.UNCOMMON, FishHabitat.OVERWORLD);
-        reg(m, "sawara", "サワラ", FishRarity.UNCOMMON, FishHabitat.OVERWORLD);
-        reg(m, "namazu", "ナマズ", FishRarity.UNCOMMON, FishHabitat.OVERWORLD);
-        reg(m, "magma_loach", "マグマドジョウ", FishRarity.UNCOMMON, FishHabitat.NETHER_LAVA);
-        reg(m, "void_guppy", "ヴォイドグッピー", FishRarity.UNCOMMON, FishHabitat.END);
-        // Rare (7)
-        reg(m, "kuromaguro", "クロマグロ", FishRarity.RARE, FishHabitat.OVERWORLD);
-        reg(m, "itou", "イトウ", FishRarity.RARE, FishHabitat.OVERWORLD);
-        reg(m, "chouchin_ankou", "チョウチンアンコウ", FishRarity.RARE, FishHabitat.OVERWORLD);
-        reg(m, "golden_carp", "黄金鯉", FishRarity.RARE, FishHabitat.OVERWORLD);
-        reg(m, "nether_lava_eel", "溶岩ウナギ", FishRarity.RARE, FishHabitat.NETHER_LAVA);
-        reg(m, "blaze_snapper", "ブレイズダイ", FishRarity.RARE, FishHabitat.NETHER_LAVA);
-        reg(m, "chorus_koi", "コーラスコイ", FishRarity.RARE, FishHabitat.END);
-        // Epic (4)
-        reg(m, "ryugu_oarfish", "リュウグウノツカイ", FishRarity.EPIC, FishHabitat.OVERWORLD);
-        reg(m, "megalodon_pup", "メガロドン幼体", FishRarity.EPIC, FishHabitat.OVERWORLD);
-        reg(m, "abyss_kraken", "深海クラーケン", FishRarity.EPIC, FishHabitat.OVERWORLD);
-        reg(m, "ender_leviathan", "エンダーリヴァイアサン", FishRarity.EPIC, FishHabitat.END);
-        // Legendary (2)
-        reg(m, "golden_fugu_king", "伝説の黄金フグ王", FishRarity.LEGENDARY, FishHabitat.OVERWORLD);
-        reg(m, "star_sea_whale", "星海のクジラ", FishRarity.LEGENDARY, FishHabitat.END);
+        for (FishCoreSpecies core : FishCoreCatalog.all()) {
+            FishRarity rarity = FishRarity.valueOf(core.rarity().name());
+            m.put(core.id(), new FishSpecies(core.id(), core.jaName(), rarity, toCookingHabitat(core)));
+        }
         CATALOG = Collections.unmodifiableMap(m);
     }
 
-    private static void reg(
-            Map<String, FishSpecies> map, String id, String jpName, FishRarity rarity, FishHabitat habitat) {
-        map.put(id, new FishSpecies(id, jpName, rarity, habitat));
+    /** Resolves the shared habitat tags to a single cooking habitat (NETHER_LAVA &gt; END &gt; OVERWORLD). */
+    private static FishHabitat toCookingHabitat(FishCoreSpecies core) {
+        if (core.habitats().contains(FishCoreHabitat.NETHER_LAVA)) {
+            return FishHabitat.NETHER_LAVA;
+        }
+        if (core.habitats().contains(FishCoreHabitat.END)) {
+            return FishHabitat.END;
+        }
+        return FishHabitat.OVERWORLD;
     }
 
     private FishBonusLogic() {}

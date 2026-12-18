@@ -293,7 +293,7 @@ public final class FishingHubPanelProvider implements HubPanelProvider, Listener
         return new HubPanelView(
                 ENTRY_ID,
                 PANEL_TITLE,
-                "35種図鑑・水槽・魚拓・10分大会",
+                "56種図鑑・水槽・魚拓・10分大会",
                 statusBadge,
                 statusTone,
                 metrics,

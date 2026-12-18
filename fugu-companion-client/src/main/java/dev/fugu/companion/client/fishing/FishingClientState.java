@@ -1,5 +1,8 @@
 package dev.fugu.companion.client.fishing;
 
+import dev.fugu.companion.client.common.EquipmentRejectReason;
+import dev.fugu.companion.client.fishing.FishingSnapshot.ShopItemEntry;
+
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -44,6 +47,27 @@ public final class FishingClientState {
         lastUpdatedMs.set(Math.max(0L, nowMs));
         revision.incrementAndGet();
         return decoded;
+    }
+
+    /** Strict B-238 guard on the latest snapshot root ({@code equipmentContractVersion == 2}). */
+    public boolean hasStrictEquipmentContract() {
+        return snapshot.get().hasStrictEquipmentContract();
+    }
+
+    /** True when the given shop row may be bought against the latest snapshot root. */
+    public boolean isEquipmentPurchasable(ShopItemEntry entry) {
+        return entry != null
+                && entry.equipment()
+                && entry.hasUsableEquipmentQuote(snapshot.get().equipmentContractVersion())
+                && entry.resolveEquipmentRejectReason(snapshot.get().equipmentContractVersion()) == null;
+    }
+
+    /** Player-facing reject reason for a shop row, or {@code null} when purchasable. */
+    public EquipmentRejectReason equipmentRejectReason(ShopItemEntry entry) {
+        if (entry == null) {
+            return EquipmentRejectReason.SERVER_CONTRACT_UNSUPPORTED;
+        }
+        return entry.resolveEquipmentRejectReason(snapshot.get().equipmentContractVersion());
     }
 
     public synchronized void clear() {

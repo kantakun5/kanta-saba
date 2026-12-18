@@ -152,27 +152,58 @@ class LoungeClaimServiceTest {
         return new LoungeClaimService(db, ledger);
     }
 
+    /** Seeds an ENTITLED PICKUP claim through the production pickup path (B-238 delivery path). */
+    private static void seedEntitledPickup(
+            LoungeDatabase db, LoungeClaimService claims, UUID opId, UUID player, LoungeType type, long now)
+            throws Exception {
+        var intent = claims.registerPickupIntent(opId, player, type, "install=seed", now).join();
+        assertEquals(ClaimState.INTENT, intent.state());
+        var entitled = claims.confirmPickupEntitled(opId, now).join();
+        assertEquals(ClaimState.ENTITLED, entitled.state());
+        assertTrue(db.findClaimByOpId(opId).isPresent());
+    }
+
+    /** Inserts a legacy PURCHASE row directly in the given state (gate-scan fixture). */
+    private static void seedPurchaseRow(
+            LoungeDatabase db, UUID opId, UUID player, LoungeType type, ClaimState state, long amountMinor,
+            long now) throws Exception {
+        var rec = new dev.fugu.lounge.db.LoungeDatabase.ClaimRecord(
+                LoungeClaimService.claimIdFor(opId), opId, player, type,
+                dev.fugu.lounge.db.LoungeDatabase.ClaimSourceKind.PURCHASE, state, amountMinor,
+                type == null ? "" : type.name(), 0, now, now, now);
+        assertTrue(db.insertClaimIfAbsent(rec));
+    }
+
     @Test
-    void purchaseBecomesEntitledIdempotentlyAndDeliversOnce(@TempDir Path tempDir) throws Exception {
+    void legacyPurchaseIsDisabledAndNeverChargesOrInserts(@TempDir Path tempDir) throws Exception {
         UUID player = UUID.randomUUID();
         UUID opId = UUID.randomUUID();
         FakeClaimLedger ledger = new FakeClaimLedger();
         ledger.balances.put(player, 1_000_000L);
-        FakeDeliverer deliverer = new FakeDeliverer();
 
         try (LoungeDatabase db = openDb(tempDir.resolve("claim1.db"), 0)) {
             LoungeClaimService claims = service(db, ledger);
             var bought = claims.purchase(opId, player, LoungeType.BILLIARDS, 500_000L, 1000L).join();
-            assertEquals(ClaimState.ENTITLED, bought.state());
-            assertEquals(500_000L, ledger.balances.get(player));
-            assertEquals(1, ledger.sinkCalls.get());
+            assertEquals(PayOutcome.REJECTED_DEFINITE, bought.outcome());
+            assertEquals("legacy-purchase-disabled", bought.detail());
+            assertEquals(1_000_000L, ledger.balances.get(player));
+            assertEquals(0, ledger.sinkCalls.get());
+            assertTrue(db.findClaimByOpId(opId).isEmpty());
+        }
+    }
+
+    @Test
+    void pickupEntitledDeliversOnce(@TempDir Path tempDir) throws Exception {
+        UUID player = UUID.randomUUID();
+        UUID opId = UUID.randomUUID();
+        FakeClaimLedger ledger = new FakeClaimLedger();
+        FakeDeliverer deliverer = new FakeDeliverer();
+
+        try (LoungeDatabase db = openDb(tempDir.resolve("claim1b.db"), 0)) {
+            LoungeClaimService claims = service(db, ledger);
+            seedEntitledPickup(db, claims, opId, player, LoungeType.BILLIARDS, 1000L);
             assertTrue(claims.claimBelongsTo(opId, player));
             assertFalse(claims.claimBelongsTo(opId, UUID.randomUUID()));
-
-            var again = claims.purchase(opId, player, LoungeType.BILLIARDS, 500_000L, 2000L).join();
-            assertEquals(ClaimState.ENTITLED, again.state());
-            assertEquals(500_000L, ledger.balances.get(player));
-            assertEquals(1, ledger.sinkCalls.get());
 
             var delivered = claims.deliverPending(opId, deliverer, 3000L).join();
             assertEquals(ClaimState.DELIVERED, delivered.state());
@@ -195,8 +226,8 @@ class LoungeClaimServiceTest {
 
         try (LoungeDatabase db = openDb(tempDir.resolve("claim2.db"), 0)) {
             LoungeClaimService claims = service(db, ledger);
-            assertEquals(ClaimState.ENTITLED,
-                    claims.purchase(opId, player, LoungeType.DARTS, 500_000L, 1000L).join().state());
+            seedEntitledPickup(db, claims, opId, player, LoungeType.DARTS, 1000L);
+            assertEquals(ClaimState.ENTITLED, db.findClaimByOpId(opId).orElseThrow().state());
             var blocked = claims.deliverPending(opId, deliverer, 2000L).join();
             assertEquals(ClaimState.ENTITLED, blocked.state());
             assertEquals(0, deliverer.deliverCalls.get());
@@ -218,8 +249,8 @@ class LoungeClaimServiceTest {
 
         try (LoungeDatabase db = openDb(tempDir.resolve("claim3.db"), 0)) {
             LoungeClaimService claims = service(db, ledger);
-            assertEquals(ClaimState.ENTITLED,
-                    claims.purchase(opId, player, LoungeType.CARD_TABLE, 800_000L, 1000L).join().state());
+            seedEntitledPickup(db, claims, opId, player, LoungeType.CARD_TABLE, 1000L);
+            assertEquals(ClaimState.ENTITLED, db.findClaimByOpId(opId).orElseThrow().state());
             // Simulate: crash after DELIVERING was persisted and the item was actually granted,
             // but before DELIVERED could be recorded. The deliverer remembers the grant by opId.
             deliverer.givenOps.add(opId);
@@ -237,40 +268,33 @@ class LoungeClaimServiceTest {
     }
 
     @Test
-    void unknownChargeIsRetriedWithBackoffAndNeverDiscardedByCount(@TempDir Path tempDir) throws Exception {
+    void legacyPurchaseIntentIsNeverAutoRetriedChargedOrDelivered(@TempDir Path tempDir) throws Exception {
         UUID player = UUID.randomUUID();
         UUID opId = UUID.randomUUID();
         FakeClaimLedger ledger = new FakeClaimLedger();
         ledger.balances.put(player, 1_000_000L);
-        ledger.unknownRemainingByStep.put("claim-charge", 12);
+        FakeDeliverer deliverer = new FakeDeliverer();
 
         try (LoungeDatabase db = openDb(tempDir.resolve("claim4.db"), 0)) {
             LoungeClaimService claims = service(db, ledger);
-            var first = claims.purchase(opId, player, LoungeType.POKER_TABLE, 500_000L, 1000L).join();
-            assertEquals(PayOutcome.UNKNOWN_RETRYABLE, first.outcome());
-            assertEquals(ClaimState.INTENT, first.state());
-            assertEquals(1_000_000L, ledger.balances.get(player));
+            seedPurchaseRow(db, opId, player, LoungeType.POKER_TABLE, ClaimState.INTENT, 500_000L, 1000L);
 
-            long now = 1000L;
-            for (int round = 0; round < 12; round++) {
-                var rec = db.findClaimByOpId(opId).orElseThrow();
-                assertEquals(ClaimState.INTENT, rec.state());
-                now = Math.max(now + 1_000L, rec.nextRetryMs());
-                List<LoungeClaimService.ClaimOutcome> outcomes = claims.retryDueClaims(now, null).join();
-                assertFalse(outcomes.isEmpty());
-                // The claim row survives every unknown outcome; balance moves only on confirmation.
-                assertTrue(db.findClaimByOpId(opId).isPresent());
+            // Repeated retries must leave the legacy row completely untouched (gate owns it).
+            for (int round = 0; round < 3; round++) {
+                claims.retryDueClaims(1000L + round * 1000L, deliverer).join();
+                assertEquals(ClaimState.INTENT, db.findClaimByOpId(opId).orElseThrow().state());
             }
-            var finalClaim = db.findClaimByOpId(opId).orElseThrow();
-            assertEquals(ClaimState.ENTITLED, finalClaim.state());
-            assertTrue(finalClaim.attempts() >= 12);
-            assertEquals(500_000L, ledger.balances.get(player));
+            var refused = claims.deliverPending(opId, deliverer, 9000L).join();
+            assertEquals(PayOutcome.REJECTED_DEFINITE, refused.outcome());
+            assertEquals(1_000_000L, ledger.balances.get(player));
+            assertEquals(0, ledger.sinkCalls.get());
+            assertEquals(0, deliverer.giveCount.get());
             assertTrue(LoungeClaimService.backoffMs(100) <= 60_000L);
         }
     }
 
     @Test
-    void definiteChargeRejectionRemovesIntentWithoutDebit(@TempDir Path tempDir) throws Exception {
+    void insufficientBalancePurchaseAttemptDebitsNothingAndInsertsNothing(@TempDir Path tempDir) throws Exception {
         UUID player = UUID.randomUUID();
         UUID opId = UUID.randomUUID();
         FakeClaimLedger ledger = new FakeClaimLedger();
@@ -281,12 +305,13 @@ class LoungeClaimServiceTest {
             var rejected = claims.purchase(opId, player, LoungeType.BILLIARDS, 1_500_000L, 1000L).join();
             assertEquals(PayOutcome.REJECTED_DEFINITE, rejected.outcome());
             assertEquals(10_000L, ledger.balances.get(player));
+            assertEquals(0, ledger.sinkCalls.get());
             assertTrue(db.findClaimByOpId(opId).isEmpty());
         }
     }
 
     @Test
-    void refundPendingSurvivesUnknownAndCompletesOnce(@TempDir Path tempDir) throws Exception {
+    void legacyRefundIssuanceIsDisabledAndRefundPendingRowsAreNeverAutoRetried(@TempDir Path tempDir) throws Exception {
         UUID player = UUID.randomUUID();
         UUID opId = UUID.randomUUID();
         FakeClaimLedger ledger = new FakeClaimLedger();
@@ -294,28 +319,18 @@ class LoungeClaimServiceTest {
 
         try (LoungeDatabase db = openDb(tempDir.resolve("claim6.db"), 0)) {
             LoungeClaimService claims = service(db, ledger);
-            assertEquals(ClaimState.ENTITLED,
-                    claims.purchase(opId, player, LoungeType.ROULETTE_TABLE, 400_000L, 1000L).join().state());
-            ledger.unknownRemainingByStep.put("claim-refund", 2);
+            seedPurchaseRow(db, opId, player, LoungeType.ROULETTE_TABLE, ClaimState.ENTITLED, 400_000L, 1000L);
             var pending = claims.beginRefund(opId, 2000L).join();
-            assertEquals(ClaimState.REFUND_PENDING, pending.state());
-            assertEquals(600_000L, ledger.balances.get(player));
-            assertEquals(ClaimState.REFUND_PENDING, db.findClaimByOpId(opId).orElseThrow().state());
-
-            long now = 2000L;
-            LoungeClaimService.ClaimOutcome last = null;
-            for (int round = 0; round < 4 && (last == null || last.state() != ClaimState.REFUNDED); round++) {
-                var rec = db.findClaimByOpId(opId).orElseThrow();
-                now = Math.max(now + 1_000L, rec.nextRetryMs());
-                List<LoungeClaimService.ClaimOutcome> outcomes = claims.retryDueClaims(now, null).join();
-                assertFalse(outcomes.isEmpty());
-                last = outcomes.get(0);
-            }
-            assertEquals(ClaimState.REFUNDED, last.state());
+            assertEquals(PayOutcome.REJECTED_DEFINITE, pending.outcome());
+            assertEquals("legacy-refund-disabled", pending.detail());
             assertEquals(1_000_000L, ledger.balances.get(player));
+            assertEquals(0, ledger.refundCalls.get());
+            assertEquals(ClaimState.ENTITLED, db.findClaimByOpId(opId).orElseThrow().state());
 
-            // Repeating the refund decision must not credit twice (idempotency key replay).
-            claims.beginRefund(opId, now + 100_000L).join();
+            // A pre-existing REFUND_PENDING row is gate-owned: retry must not issue its refund.
+            seedPurchaseRow(db, UUID.randomUUID(), player, LoungeType.DARTS, ClaimState.REFUND_PENDING, 100_000L, 1000L);
+            claims.retryDueClaims(5000L, null).join();
+            assertEquals(0, ledger.refundCalls.get());
             assertEquals(1_000_000L, ledger.balances.get(player));
         }
     }
@@ -341,7 +356,7 @@ class LoungeClaimServiceTest {
     }
 
     @Test
-    void financialGateClosedRejectsPurchaseAndRefundUntilRecovery(@TempDir Path tempDir) throws Exception {
+    void financialGateClosedRejectsPickupUntilRecoveryAndPurchaseAlwaysDisabled(@TempDir Path tempDir) throws Exception {
         UUID player = UUID.randomUUID();
         UUID opId = UUID.randomUUID();
         FakeClaimLedger ledger = new FakeClaimLedger();
@@ -349,18 +364,21 @@ class LoungeClaimServiceTest {
 
         try (LoungeDatabase db = new LoungeDatabase(tempDir.resolve("claim-gate.db"), 0)) {
             LoungeClaimService claims = service(db, ledger);
-            var refused = claims.purchase(opId, player, LoungeType.BILLIARDS, 500_000L, 1000L).join();
-            assertEquals(PayOutcome.SERVICE_UNAVAILABLE, refused.outcome());
-            assertEquals(0, ledger.sinkCalls.get());
+            var refusedPickup = claims.registerPickupIntent(opId, player, LoungeType.BILLIARDS, "install=t", 1000L).join();
+            assertEquals(PayOutcome.SERVICE_UNAVAILABLE, refusedPickup.outcome());
             assertTrue(db.findClaimByOpId(opId).isEmpty());
 
             db.completeStartupRecovery();
-            assertEquals(ClaimState.ENTITLED,
-                    claims.purchase(opId, player, LoungeType.BILLIARDS, 500_000L, 2000L).join().state());
+            // Legacy purchase stays disabled even with the financial gate open.
+            var refusedPurchase = claims.purchase(opId, player, LoungeType.BILLIARDS, 500_000L, 2000L).join();
+            assertEquals(PayOutcome.REJECTED_DEFINITE, refusedPurchase.outcome());
+            assertEquals(0, ledger.sinkCalls.get());
+            assertTrue(db.findClaimByOpId(opId).isEmpty());
 
+            seedEntitledPickup(db, claims, opId, player, LoungeType.BILLIARDS, 2000L);
             db.markDbFailure("disk-full");
             var refundRefused = claims.beginRefund(opId, 3000L).join();
-            assertEquals(PayOutcome.SERVICE_UNAVAILABLE, refundRefused.outcome());
+            assertEquals(PayOutcome.REJECTED_DEFINITE, refundRefused.outcome());
             assertEquals(0, ledger.refundCalls.get());
             assertEquals(ClaimState.ENTITLED, db.findClaimByOpId(opId).orElseThrow().state());
             assertEquals(java.util.List.of(), claims.retryDueClaims(4000L, null).join());
@@ -379,7 +397,7 @@ class LoungeClaimServiceTest {
 
             // DELIVERED: furniture already in hand, must not also refund.
             UUID deliveredOp = UUID.randomUUID();
-            claims.purchase(deliveredOp, player, LoungeType.DARTS, 100_000L, 1000L).join();
+            seedEntitledPickup(db, claims, deliveredOp, player, LoungeType.DARTS, 1000L);
             claims.deliverPending(deliveredOp, deliverer, 1100L).join();
             long balanceAfterDeliver = ledger.balances.get(player);
             var deliveredRefund = claims.beginRefund(deliveredOp, 1200L).join();
@@ -444,8 +462,8 @@ class LoungeClaimServiceTest {
 
         try (LoungeDatabase db = openDb(tempDir.resolve("claim-concurrent.db"), 0)) {
             LoungeClaimService claims = new LoungeClaimService(db, ledger, deliveryExecutor);
-            assertEquals(ClaimState.ENTITLED,
-                    claims.purchase(opId, player, LoungeType.BILLIARDS, 100_000L, 1000L).join().state());
+            seedEntitledPickup(db, claims, opId, player, LoungeType.BILLIARDS, 1000L);
+            assertEquals(ClaimState.ENTITLED, db.findClaimByOpId(opId).orElseThrow().state());
 
             var first = claims.deliverPending(opId, blocking, 2000L);
             assertTrue(deliverEntered.await(10, java.util.concurrent.TimeUnit.SECONDS));
@@ -471,7 +489,7 @@ class LoungeClaimServiceTest {
 
         try (LoungeDatabase db = openDb(tempDir.resolve("claim-delivering-retry.db"), 0)) {
             LoungeClaimService claims = service(db, ledger);
-            claims.purchase(opId, player, LoungeType.CARD_TABLE, 100_000L, 1000L).join();
+            seedEntitledPickup(db, claims, opId, player, LoungeType.CARD_TABLE, 1000L);
             // Crash after grant + DELIVERING persisted, before DELIVERED was recorded.
             deliverer.givenOps.add(opId);
             delibererMarkGiven(deliverer);
@@ -514,7 +532,7 @@ class LoungeClaimServiceTest {
 
         try (LoungeDatabase db = openDb(tempDir.resolve("claim-thread.db"), 0)) {
             LoungeClaimService claims = new LoungeClaimService(db, ledger, deliveryExecutor);
-            claims.purchase(opId, player, LoungeType.DARTS, 100_000L, 1000L).join();
+            seedEntitledPickup(db, claims, opId, player, LoungeType.DARTS, 1000L);
             assertEquals(ClaimState.DELIVERED, claims.deliverPending(opId, recording, 2000L).join().state());
             assertEquals(java.util.Set.of("space:claim-delivery-test", "deliver:claim-delivery-test"),
                     new java.util.HashSet<>(threadNames));
@@ -562,12 +580,16 @@ class LoungeClaimServiceTest {
         try (LoungeDatabase db = openDb(tempDir.resolve("claim-order.db"), 0)) {
             LoungeClaimService claims = service(db, ledger);
             UUID op1 = UUID.randomUUID();
+            UUID legacyOp = UUID.randomUUID();
             UUID op2 = UUID.randomUUID();
-            claims.purchase(op1, player, LoungeType.DARTS, 100_000L, 1000L).join();
-            claims.purchase(op2, player, LoungeType.BILLIARDS, 100_000L, 2000L).join();
+            seedEntitledPickup(db, claims, op1, player, LoungeType.DARTS, 1000L);
+            // Legacy PURCHASE rows are skipped by deliverAllEntitled even when ENTITLED.
+            seedPurchaseRow(db, legacyOp, player, LoungeType.BILLIARDS, ClaimState.ENTITLED, 100_000L, 1500L);
+            seedEntitledPickup(db, claims, op2, player, LoungeType.BILLIARDS, 2000L);
             var outcomes = claims.deliverAllEntitled(player, recording, 3000L).join();
             assertEquals(2, outcomes.size());
             assertEquals(java.util.List.of(op1, op2), order);
+            assertEquals(ClaimState.ENTITLED, db.findClaimByOpId(legacyOp).orElseThrow().state());
         }
     }
 
@@ -581,7 +603,7 @@ class LoungeClaimServiceTest {
 
         try (LoungeDatabase db = openDb(tempDir.resolve("claim-delivering-full.db"), 0)) {
             LoungeClaimService claims = service(db, ledger);
-            claims.purchase(opId, player, LoungeType.BILLIARDS, 100_000L, 1000L).join();
+            seedEntitledPickup(db, claims, opId, player, LoungeType.BILLIARDS, 1000L);
             // Granted into the final slot, then crashed before DELIVERED persisted; inventory
             // is now full, so hasSpace would say false and must not block convergence.
             deliverer.givenOps.add(opId);

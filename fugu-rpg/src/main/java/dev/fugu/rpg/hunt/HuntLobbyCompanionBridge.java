@@ -112,7 +112,8 @@ public final class HuntLobbyCompanionBridge implements PluginMessageListener {
 
         List<String> statusLines = new ArrayList<>(hunt.menuLore());
         statusLines.add("選択中のボス: " + selected.displayName());
-        statusLines.add("目安HP(" + partyPreview + "人): " + previewHp + "（人数補正 +45%/人）");
+        statusLines.add(
+                "目安HP(" + partyPreview + "人): " + String.format(Locale.US, "%,d", previewHp) + "（人数補正 +45%/人）");
 
         return new SnapshotPayload(
                 open,

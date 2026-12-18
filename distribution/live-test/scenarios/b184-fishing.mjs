@@ -1,5 +1,5 @@
 // B-184 FuguFishing live verification:
-// (a) Plugin load, 35 species / status, SQLite WAL schema v1 & integrity_check
+// (a) Plugin load, 56 species / status, SQLite WAL schema v1 & integrity_check
 // (b) Simulated catches (incl. Nether lava fish), world record, dex & 10-species milestone claim
 // (c) Fish market sell & 25,000 daily cap enforcement
 // (d) Bait & display kit shop purchase (100% SINK)
@@ -34,7 +34,7 @@ function assertVerify(serverHome) {
   if (
     serverHome.includes("コピー") ||
     serverHome.includes("26.2 - ") ||
-    !(folder === "26.2" || /^slot-[1-9]\d*$/.test(folder))
+    !(folder === "26.2" || /^slot-[1-9]\d*$/.test(folder) || /^b238-ephemeral(?:-[a-z0-9]+)+$/i.test(folder))
   ) {
     throw new Error(`refusing server path ${serverHome}`);
   }
@@ -142,6 +142,19 @@ export async function run(ctx) {
     return strip(await wait);
   }
 
+  // B-238: display-kit equipment (aquarium/gyotaku) settles into Core mail;
+  // claim it via /fugu claim (bait remains a direct purchase).
+  async function claimMailbox(bot) {
+    const heard = ctx.bots
+      .waitMessage(bot, (line) => /claimStatus=CLAIMED|郵便を .*受け取りました|mailbox empty/.test(strip(line)), 6_000)
+      .catch(() => null);
+    await pause(bot);
+    bot.chat("/fugu claim");
+    const line = await heard;
+    if (line) ctx.note(`claim: ${strip(line)}`);
+    await ctx.sleep(400);
+  }
+
   async function openWindowByChat(bot, chatCmd, titleMatcher, timeoutMs = 20_000) {
     await pause(bot);
     const winPromise = new Promise((resolve, reject) => {
@@ -219,7 +232,7 @@ export async function run(ctx) {
 
       const statusOut = await rcon("fish admin status");
       ctx.note(statusOut);
-      if (!statusOut.includes("species=35") || !statusOut.includes("db=ok")) {
+      if (!statusOut.includes("species=56") || !statusOut.includes("db=ok")) {
         throw new Error(`unexpected fish admin status: ${statusOut}`);
       }
 
@@ -345,16 +358,24 @@ export async function run(ctx) {
       await rcon(`fish admin resetdaily ${BOT1}`);
 
       // Buy magma_bait (400C) and aquarium (5000C) via SHOP tab in /fish classic
+      // B-238 fixture: aquarium is blocks-trader (Tobii) equipment delivered by Core mail.
+      ctx.note("unlock blocks -> " + (await rcon(`fuguvillager unlock ${BOT1} blocks b238-live-test-fixture`)));
       const shopWin = await openWindowByChat(bot1, "/fish classic", (t) => t.includes("本格釣り"));
       await bot1.clickWindow(2, 0, 0); // SLOT_TAB_SHOP
       await ctx.sleep(500);
-      await bot1.clickWindow(14, 0, 0); // magma_bait (400C)
+      await bot1.clickWindow(14, 0, 0); // magma_bait (400C, non-equipment direct purchase)
       await ctx.sleep(500);
-      await bot1.clickWindow(33, 0, 0); // aquarium (5000C)
+      const aquariumDoneP = ctx.bots
+        .waitMessage(bot1, (line) => strip(line).includes("購入が確定しました"), 20_000)
+        .catch(() => null);
+      await bot1.clickWindow(33, 0, 0); // aquarium (5000C, B-238 equipment -> Core mail)
+      const aquariumDone = await aquariumDoneP;
+      ctx.note(`aquarium purchase settled: ${aquariumDone || "(completion chat not observed; verifying via claim/inventory)"}`);
       await ctx.sleep(600);
       if (bot1.currentWindow) {
         bot1.closeWindow(bot1.currentWindow);
       }
+      await claimMailbox(bot1);
 
       await waitUntil("bought magma_bait + aquarium in inventory", () => {
         const items = bot1.inventory.items();

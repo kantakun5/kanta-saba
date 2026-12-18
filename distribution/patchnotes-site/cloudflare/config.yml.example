@@ -38,6 +38,14 @@ ingress:
   - hostname: www.knt5.com
     service: http://127.0.0.1:8780
 
+  # Optional: Jukebox dedicated listener (B-221b). Uncomment only with separate approval
+  # (G2C/G4). The dedicated MediaGateway listener must run on 127.0.0.1:8786
+  # (--jukebox-port 8786 --jukebox-root <root>); the main :8787 listener never serves
+  # /v1/jukebox (404 JUKEBOX_PATH_ISOLATED).
+  # - hostname: jukebox.knt5.com
+  #   path: '^/v1/jukebox/(audio|cover)/[0-9a-f]{64}$'
+  #   service: http://127.0.0.1:8786
+
   # Optional: MC server subdomain (if you add another tunnel route later)
   # - hostname: mc.knt5.com
   #   service: tcp://127.0.0.1:25565

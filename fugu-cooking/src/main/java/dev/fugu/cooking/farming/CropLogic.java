@@ -2,6 +2,8 @@ package dev.fugu.cooking.farming;
 
 import dev.fugu.cooking.catalog.CropType;
 import dev.fugu.cooking.catalog.IngredientId;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
@@ -21,6 +23,11 @@ public final class CropLogic {
             "SHORT_GRASS", "TALL_GRASS", "FERN", "LARGE_FERN");
     private static final Set<String> VANILLA_CROPS = Set.of(
             "WHEAT", "CARROTS", "POTATOES", "BEETROOTS");
+    private static final Set<String> MIKAN_LEAVES = Set.of(
+            "OAK_LEAVES", "BIRCH_LEAVES", "SPRUCE_LEAVES", "DARK_OAK_LEAVES",
+            "MANGROVE_LEAVES", "AZALEA_LEAVES", "FLOWERING_AZALEA_LEAVES");
+    private static final Set<String> PEACH_LEAVES = Set.of(
+            "JUNGLE_LEAVES", "ACACIA_LEAVES", "CHERRY_LEAVES");
 
     private CropLogic() {}
 
@@ -113,6 +120,50 @@ public final class CropLogic {
         };
     }
 
+    /**
+     * B-253 multi-drop entity roll: the existing drop (if any, via {@link #rollEntityDrop}
+     * with unchanged probability/condition) is rolled first, then each new B-253 drop is
+     * rolled independently, so one kill can yield both an existing and a new ingredient.
+     */
+    public static List<DropRoll> rollEntityDrops(
+            String entityTypeName, int lootingLevel, RandomGenerator rng) {
+        if (entityTypeName == null || rng == null) {
+            return List.of();
+        }
+        String norm = entityTypeName.strip().toUpperCase(Locale.ROOT);
+        int looting = Math.max(0, Math.min(5, lootingLevel));
+        List<DropRoll> out = new ArrayList<>();
+        rollEntityDrop(norm, looting, rng).ifPresent(out::add);
+        switch (norm) {
+            case "CHICKEN" -> addRoll(out, 0.12 + looting * 0.02, IngredientId.CHICKEN_THIGH, rng);
+            case "PIG", "HOGLIN" -> addRoll(out, 0.08 + looting * 0.02, IngredientId.PORK_BELLY, rng);
+            case "COW", "MOOSHROOM" -> addRoll(out, 0.06 + looting * 0.015, IngredientId.BEEF_TENDERLOIN, rng);
+            case "SHEEP" -> addRoll(out, 0.12 + looting * 0.02, IngredientId.LAMB_CHOP, rng);
+            case "SQUID" -> addRoll(out, 0.20 + looting * 0.02, IngredientId.SQUID_MEAT, rng);
+            case "GLOW_SQUID" -> addRoll(out, 0.15 + looting * 0.02, IngredientId.OCTOPUS, rng);
+            case "DROWNED" -> {
+                addRoll(out, 0.06 + looting * 0.01, IngredientId.OCTOPUS, rng);
+                addRoll(out, 0.10 + looting * 0.015, IngredientId.SHRIMP, rng);
+                addRoll(out, 0.08 + looting * 0.015, IngredientId.CRAB, rng);
+            }
+            case "GUARDIAN" -> {
+                addRoll(out, 0.08 + looting * 0.01, IngredientId.SHRIMP, rng);
+                addRoll(out, 0.15 + looting * 0.01, IngredientId.SCALLOP, rng);
+            }
+            case "ELDER_GUARDIAN" -> addRoll(out, 0.50, IngredientId.SCALLOP, rng);
+            default -> {
+                // No B-253 entity drop.
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    private static void addRoll(List<DropRoll> out, double chance, IngredientId ingredient, RandomGenerator rng) {
+        if (rng.nextDouble() < chance) {
+            out.add(new DropRoll(ingredient, 1));
+        }
+    }
+
     public static Optional<DropRoll> rollBlockIngredientDrop(
             String blockMaterialName, boolean hasSilkTouch, int fortuneLevel, RandomGenerator rng) {
         if (blockMaterialName == null || rng == null) {
@@ -154,5 +205,56 @@ public final class CropLogic {
             }
             default -> Optional.empty();
         };
+    }
+
+    /**
+     * B-253 multi-drop block roll: the existing drop (if any, via {@link #rollBlockIngredientDrop}
+     * with unchanged probability/condition, including the kelp silk-touch exception) is rolled
+     * first, then each new B-253 block drop is rolled independently. All new block drops are
+     * excluded under Silk Touch (grass-derived spinach/sesame follow the existing grass rule).
+     */
+    public static List<DropRoll> rollBlockIngredientDrops(
+            String blockMaterialName, boolean hasSilkTouch, int fortuneLevel, RandomGenerator rng) {
+        if (blockMaterialName == null || rng == null) {
+            return List.of();
+        }
+        String norm = blockMaterialName.strip().toUpperCase(Locale.ROOT);
+        int fortune = Math.max(0, Math.min(5, fortuneLevel));
+        List<DropRoll> out = new ArrayList<>();
+        rollBlockIngredientDrop(norm, hasSilkTouch, fortuneLevel, rng).ifPresent(out::add);
+        if (hasSilkTouch) {
+            return List.copyOf(out);
+        }
+        if (GRASS_MATERIALS.contains(norm)) {
+            addRoll(out, 0.05, IngredientId.SPINACH, rng);
+            addRoll(out, 0.04, IngredientId.SESAME, rng);
+        } else if (MIKAN_LEAVES.contains(norm)) {
+            addRoll(out, 0.04, IngredientId.MIKAN, rng);
+        } else if (PEACH_LEAVES.contains(norm)) {
+            addRoll(out, 0.04, IngredientId.PEACH, rng);
+        } else {
+            switch (norm) {
+                case "SAND", "GRAVEL" ->
+                        addRoll(out, Math.min(0.09, 0.05 + fortune * 0.01), IngredientId.CLAM, rng);
+                case "DIRT", "GRASS_BLOCK" ->
+                        addRoll(out, 0.04, IngredientId.BURDOCK, rng);
+                case "MUD", "CLAY" ->
+                        addRoll(out, Math.min(0.12, 0.08 + fortune * 0.01), IngredientId.LOTUS_ROOT, rng);
+                case "BAMBOO", "BAMBOO_SAPLING" ->
+                        addRoll(out, Math.min(0.08, 0.04 + fortune * 0.01), IngredientId.BAMBOO_SHOOT, rng);
+                case "BROWN_MUSHROOM" ->
+                        addRoll(out, 0.08, IngredientId.SHIITAKE, rng);
+                case "RED_MUSHROOM" ->
+                        addRoll(out, 0.04, IngredientId.MATSUTAKE, rng);
+                case "PODZOL" ->
+                        addRoll(out, 0.06, IngredientId.ENOKI, rng);
+                case "SWEET_BERRY_BUSH" ->
+                        addRoll(out, 0.10, IngredientId.STRAWBERRY, rng);
+                default -> {
+                    // No B-253 block drop.
+                }
+            }
+        }
+        return List.copyOf(out);
     }
 }

@@ -26,6 +26,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -45,12 +46,12 @@ public final class SlotService {
     private final int scale;
     private final Map<UUID, PendingSpin> pendingByPlayer = new ConcurrentHashMap<>();
     private final Map<UUID, String> playerLocks = new ConcurrentHashMap<>();
-    private final List<TrackedSettlement> inFlightSettlements =
-            Collections.synchronizedList(new ArrayList<>());
     private final java.util.Set<CompletableFuture<Void>> inFlightJackpots = ConcurrentHashMap.newKeySet();
     private final Map<UUID, CasinoWireCodec.SlotView> companionViews = new ConcurrentHashMap<>();
     private volatile CasinoStatsStore statsStore;
     private volatile CasinoEventSink eventSink = CasinoEventSink.NOOP;
+    private volatile GachaLedgerDb ledger;
+    private volatile GachaDropPityService dropPityService;
 
     public SlotService(
             JavaPlugin plugin, SlotReelGui reelGui, GachaPullService pullService, CasinoWagerGate dailyWagers) {
@@ -68,8 +69,43 @@ public final class SlotService {
         this.scale = plugin.getConfig().getInt("currency-scale", 2);
     }
 
+    /**
+     * Test-only: lock/pending lifecycle ({@code tryAcquireLock} / {@code releaseLock} /
+     * {@code registerPending} / {@code finishPending} / {@code isSpinInFlight}) without a live
+     * Bukkit plugin. Other methods dereference the plugin and are not safe on such an instance.
+     */
+    SlotService() {
+        this.plugin = null;
+        this.reelGui = null;
+        this.pullService = null;
+        this.dailyWagers = null;
+        this.currencyId = new CurrencyId("fugu_coin");
+        this.treasury = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        this.scale = 2;
+    }
+
     public void setStatsStore(CasinoStatsStore statsStore) {
         this.statsStore = statsStore;
+    }
+
+    /** B-248: bind the authoritative ledger + pity service (inverted legs 2–5 path). */
+    public void setLedger(GachaLedgerDb ledgerDb, GachaDropPityService pityService) {
+        this.ledger = ledgerDb;
+        this.dropPityService = pityService;
+    }
+
+    public boolean ledgerBacked() {
+        return ledger != null && ledger.isOpen() && !ledger.isFailClosed();
+    }
+
+    private boolean generationValid(long rowBootGeneration) {
+        if (!ledgerBacked()) {
+            return false;
+        }
+        if (plugin instanceof FuguGachaPlugin p && p.isShuttingDown()) {
+            return false;
+        }
+        return !plugin.isEnabled() ? false : ledger.currentBootGeneration() == rowBootGeneration;
     }
 
     public void setEventSink(CasinoEventSink sink) {
@@ -179,7 +215,14 @@ public final class SlotService {
     }
 
     public boolean isSpinning(java.util.UUID playerId) {
-        return pendingByPlayer.containsKey(playerId) || "SPIN".equals(playerLocks.get(playerId));
+        return isSpinInFlight(playerId);
+    }
+
+    /** True while a spin is in flight for this player (registered pending or SPIN lock held). */
+    public boolean isSpinInFlight(java.util.UUID playerId) {
+        return playerId != null
+                && (pendingByPlayer.containsKey(playerId)
+                        || "SPIN".equals(playerLocks.get(playerId)));
     }
 
     boolean tryAcquireLock(UUID playerId, String kind) {
@@ -190,6 +233,33 @@ public final class SlotService {
         if (playerId != null && kind != null) {
             playerLocks.remove(playerId, kind);
         }
+    }
+
+    /**
+     * Single terminal path for a registered spin: removes the pending entry and releases the
+     * SPIN lock together, so no completion/failure path can leak the lock (Gate 3 P0: every
+     * {@code pendingByPlayer.remove(...)} site forgot {@code releaseLock}). The lock is only
+     * released when this exact pending was still registered, so a stale duplicate completion
+     * cannot free a later spin's lock. Returns true when the pending was removed. This never
+     * settles ledger rows; callers freeze/update durable rows before finishing.
+     */
+    boolean finishPending(PendingSpin pending) {
+        if (pending == null || pending.playerId == null) {
+            return false;
+        }
+        boolean removed = pendingByPlayer.remove(pending.playerId, pending);
+        if (removed) {
+            releaseLock(pending.playerId, "SPIN");
+        }
+        return removed;
+    }
+
+    /**
+     * Registers a pending spin without overwriting an existing one. Returns the conflicting
+     * pending already registered for the player, or null when {@code pending} was registered.
+     */
+    PendingSpin registerPending(PendingSpin pending) {
+        return pendingByPlayer.putIfAbsent(pending.playerId, pending);
     }
 
     public void start() {
@@ -206,32 +276,27 @@ public final class SlotService {
     }
 
     public void shutdown() {
+        // B-248: ledger spins are never settled here. Pending spins stay durable for startup
+        // recovery (3a); shutdown only confirms/records their ledger state.
         for (UUID playerId : List.copyOf(pendingByPlayer.keySet())) {
-            settleInternal(playerId);
-        }
-        List<TrackedSettlement> snapshot;
-        synchronized (inFlightSettlements) {
-            snapshot = List.copyOf(inFlightSettlements);
-        }
-        for (TrackedSettlement handle : snapshot) {
-            if (handle.completed.get()) {
-                inFlightSettlements.remove(handle);
-                continue;
+            PendingSpin pending = pendingByPlayer.get(playerId);
+            String state = pending == null ? "?" : pending.spinId;
+            if (ledgerBacked() && pending != null) {
+                try {
+                    state =
+                            ledger.getSlotSpin(pending.spinId)
+                                    .map(GachaLedgerDb.SlotSpinRow::state)
+                                    .orElse("MISSING");
+                } catch (RuntimeException ignored) {
+                    state = "UNREADABLE";
+                }
             }
-            try {
-                handle.dbChain.get(3L, TimeUnit.SECONDS);
-            } catch (Exception ex) {
-                handle.dbError.compareAndSet(null, ex);
-                plugin.getLogger()
-                        .log(
-                                Level.WARNING,
-                                "slot shutdown await settle failed player=" + handle.playerId,
-                                ex);
-            }
-            if (handle.completed.compareAndSet(false, true)) {
-                inFlightSettlements.remove(handle);
-                finishShutdownSettlement(handle);
-            }
+            plugin.getLogger()
+                    .info(
+                            "slot shutdown state-check (no settle) player="
+                                    + playerId
+                                    + " spin="
+                                    + state);
         }
         for (CompletableFuture<Void> jpF : List.copyOf(inFlightJackpots)) {
             try {
@@ -240,11 +305,23 @@ public final class SlotService {
                 plugin.getLogger().log(Level.WARNING, "slot shutdown await jackpot failed", ex);
             }
         }
+        // In-memory cleanup only: ledger rows are NOT settled here and stay durable for startup
+        // recovery (3a). Clearing both maps also drops lock-only entries (hold still in flight,
+        // no pending registered yet) so no stale SPIN lock can survive on a reused instance.
+        pendingByPlayer.clear();
+        playerLocks.clear();
     }
 
     @FunctionalInterface
     public interface SpinShow {
+        /** Placeholder animation only (B-248 inversion): must not settle or celebrate finale FX. */
         void show(Player player, SlotMath.SpinResult result, Runnable onComplete);
+
+        /**
+         * Settled-only presentation (legs 4a+4b confirmed, current generation, live same screen).
+         * Default: no-op for legacy shows.
+         */
+        default void onSettled(Player player, SlotMath.SpinResult result) {}
     }
 
     public void spin(Player player, String amountText) {
@@ -303,54 +380,14 @@ public final class SlotService {
                 onFail.run();
                 return;
             }
-            wager = dailyWagers.begin(playerId, stakeMinor);
-            if (!wager.accepted()) {
-                player.sendMessage(wager.message());
+            if (!ledgerBacked()) {
+                player.sendMessage("§c台帳が利用できません（運営確認中）");
                 onFail.run();
                 return;
             }
-            final CasinoWagerGate.Attempt reservedWager = wager;
-            String idem = "slot-" + playerId + "-" + UUID.randomUUID();
-            player.sendMessage(
-                    "スロット 仮押さえ中… 賭け金=" + BlackjackMath.formatMinor(stakeMinor, scale));
-            eco.currency
-                    .holdFundsAsync(
-                            new CurrencyService.HoldRequest(
-                                    new IdempotencyKey(idem),
-                                    new PlayerId(playerId.toString()),
-                                    new PlayerId(treasury.toString()),
-                                    Money.ofMinor(currencyId, stakeMinor),
-                                    eco.ctx,
-                                    HOLD_REASON,
-                                    Optional.empty()))
-                    .whenComplete(
-                            (hold, err) -> {
-                                boolean scheduled =
-                                        runOnMain(
-                                                () ->
-                                                        afterHold(
-                                                                player,
-                                                                eco,
-                                                                stakeMinor,
-                                                                hold,
-                                                                err,
-                                                                show,
-                                                                onFail,
-                                                                skipSettleFx,
-                                                                reservedWager));
-                                if (!scheduled) {
-                                    releaseLock(playerId, "SPIN");
-                                    dailyWagers.refund(reservedWager);
-                                    if (err == null
-                                            && hold != null
-                                            && hold.errorCode() == FuguErrorCode.OK
-                                            && hold.operationId().isPresent()) {
-                                        OperationId op = hold.operationId().get();
-                                        releaseQuiet(eco, op, "slot-rel-dup-" + op.value());
-                                    }
-                                }
-                            });
-            handedOff = true;
+            handedOff =
+                    spinLedgerBacked(player, eco, stakeMinor, min, show, onFail, skipSettleFx);
+            return;
         } catch (RuntimeException ex) {
             if (wager != null) {
                 dailyWagers.refund(wager);
@@ -365,7 +402,173 @@ public final class SlotService {
         }
     }
 
-    private void afterHold(
+    // ---- B-248 inverted settlement: PRE_HOLD -> SPINNING_HELD freeze -> legs 2-5 fire at once ----
+
+    private boolean spinLedgerBacked(
+            Player player,
+            ActiveEconomy eco,
+            long stakeMinor,
+            long minStake,
+            SpinShow show,
+            Runnable onFail,
+            boolean skipSettleFx) {
+        UUID playerId = player.getUniqueId();
+        String spinId = UUID.randomUUID().toString();
+        String reservationId = "slot-wager:" + spinId;
+        String holdIdemKey = "slot-hold:" + spinId;
+        long now = System.currentTimeMillis();
+        long bootGen = ledger.currentBootGeneration();
+        GachaLedgerDb.SlotSpinRow spin =
+                new GachaLedgerDb.SlotSpinRow(
+                        spinId, holdIdemKey, null, bootGen, playerId.toString(),
+                        currencyId.value(), stakeMinor, eco.ctx.controlEpoch(),
+                        CasinoDay.dayKey(java.time.Instant.now()), 0L, reservationId,
+                        SlotLuck.current().active(), minStake,
+                        ledger.getMissStreak(playerId, GachaDropPitySource.SLOT), "NOT_STARTED", false, 0L,
+                        null, null, null, "NOT_STARTED", false, 0L, null, null, "NOT_STARTED",
+                        false, null, false, 0, SlotSettlementPolicy.JACKPOT_MIN_CLAIM_MINOR,
+                        null, null, null, "NOT_STARTED", false, "[]", null, 0, "PRE_HOLD", now, now);
+        CasinoWagerGate.Attempt wager;
+        try {
+            wager = dailyWagers.beginSlotPreHold(playerId, stakeMinor, spin);
+        } catch (RuntimeException ex) {
+            plugin.getLogger().log(Level.WARNING, "slot PRE_HOLD insert failed player=" + playerId, ex);
+            player.sendMessage("スロット開始失敗（台帳エラー）");
+            onFail.run();
+            return false;
+        }
+        if (!wager.accepted()) {
+            player.sendMessage(wager.message());
+            onFail.run();
+            return false;
+        }
+        final CasinoWagerGate.Attempt reservedWager = wager;
+        if (!generationValid(bootGen)) {
+            plugin.getLogger().warning("slot leg1 aborted (generation) spin=" + spinId);
+            return false;
+        }
+        // Leg 1 external call marker: hold_state STARTED before holdFundsAsync (CAS-checked).
+        if (!ledger.casSlotColumn(spinId, "hold_state", "NOT_STARTED", "STARTED")) {
+            plugin.getLogger().severe("slot leg1 STARTED CAS failed spin=" + spinId);
+            return false;
+        }
+        player.sendMessage(
+                "スロット 仮押さえ中… 賭け金=" + BlackjackMath.formatMinor(stakeMinor, scale));
+        eco.currency
+                .holdFundsAsync(
+                        new CurrencyService.HoldRequest(
+                                new IdempotencyKey(holdIdemKey),
+                                new PlayerId(playerId.toString()),
+                                new PlayerId(treasury.toString()),
+                                Money.ofMinor(currencyId, stakeMinor),
+                                eco.ctx,
+                                HOLD_REASON,
+                                Optional.empty()))
+                .whenComplete(
+                        (holdRes, holdErr) -> {
+                            boolean scheduled =
+                                    runOnMain(
+                                            () ->
+                                                    afterHoldLedger(
+                                                            player, eco, stakeMinor, holdRes, holdErr,
+                                                            show, onFail, skipSettleFx, spinId,
+                                                            reservedWager));
+                            if (!scheduled) {
+                                // No quiet hold release (abolished): row stays PRE_HOLD/STARTED for
+                                // startup recovery to freeze as PRE_HOLD_UNKNOWN_FROZEN. The
+                                // in-memory SPIN lock, however, must be freed here or the player
+                                // is rejected forever (Gate 3 P0).
+                                plugin.getLogger()
+                                        .severe(
+                                                "slot hold result could not be delivered to main thread spin="
+                                                        + spinId);
+                                releaseLock(playerId, "SPIN");
+                            }
+                        });
+        return true;
+    }
+
+    private GachaLedgerDb.SlotSpinRow freezeRow(
+            GachaLedgerDb.SlotSpinRow base, java.util.function.Consumer<SlotRowBuilder> mut) {
+        SlotRowBuilder b = new SlotRowBuilder(base);
+        mut.accept(b);
+        return b.build();
+    }
+
+    private static final class SlotRowBuilder {
+        private String holdOpId;
+        private String holdState;
+        private boolean coinWin;
+        private long profitMinor;
+        private String holdSettlementKind;
+        private String holdSettleIdemKey;
+        private String holdSettleOpId;
+        private String holdSettleState;
+        private boolean winRequired;
+        private long winMinor;
+        private String winIdem;
+        private String winOp;
+        private String winState;
+        private boolean statsRecorded;
+        private String snapshot;
+        private boolean jpRequired;
+        private int jpBps;
+        private Long jpMinor;
+        private String jpIdem;
+        private String jpOp;
+        private String jpState;
+        private boolean ticketEligible;
+        private String naturalJson;
+        private String pityRarity;
+        private int ticketCount;
+        private String state;
+        private final GachaLedgerDb.SlotSpinRow base;
+
+        SlotRowBuilder(GachaLedgerDb.SlotSpinRow base) {
+            this.base = base;
+            this.holdOpId = base.holdOpId();
+            this.holdState = base.holdState();
+            this.coinWin = base.coinWin();
+            this.profitMinor = base.profitMinor();
+            this.holdSettlementKind = base.holdSettlementKind();
+            this.holdSettleIdemKey = base.holdSettleIdemKey();
+            this.holdSettleOpId = base.holdSettleOpId();
+            this.holdSettleState = base.holdSettleState();
+            this.winRequired = base.winTransferRequired();
+            this.winMinor = base.winTransferMinor();
+            this.winIdem = base.winTransferIdemKey();
+            this.winOp = base.winTransferOpId();
+            this.winState = base.winTransferState();
+            this.statsRecorded = base.statsRecorded();
+            this.snapshot = base.roundStatsSnapshot();
+            this.jpRequired = base.jackpotRequired();
+            this.jpBps = base.jackpotSliceBps();
+            this.jpMinor = base.jackpotMinor();
+            this.jpIdem = base.jackpotIdemKey();
+            this.jpOp = base.jackpotOpId();
+            this.jpState = base.jackpotState();
+            this.ticketEligible = base.ticketEligible();
+            this.naturalJson = base.naturalTicketsJson();
+            this.pityRarity = base.pityEvaluatedTicketRarity();
+            this.ticketCount = base.ticketCountToGrant();
+            this.state = base.state();
+        }
+
+        GachaLedgerDb.SlotSpinRow build() {
+            return new GachaLedgerDb.SlotSpinRow(
+                    base.spinId(), base.holdIdemKey(), holdOpId, base.bootGeneration(),
+                    base.playerUuid(), base.currencyId(), base.stakeMinor(), base.controlEpoch(),
+                    base.businessDayKey(), base.configGeneration(), base.wagerReservationId(),
+                    base.slotLuckActive(), base.minStakeMinor(), base.streakAtStart(), holdState,
+                    coinWin, profitMinor, holdSettlementKind, holdSettleIdemKey, holdSettleOpId,
+                    holdSettleState, winRequired, winMinor, winIdem, winOp, winState,
+                    statsRecorded, snapshot, jpRequired, jpBps, base.jackpotMinClaimMinor(),
+                    jpMinor, jpIdem, jpOp, jpState, ticketEligible, naturalJson, pityRarity,
+                    ticketCount, state, base.createdMs(), System.currentTimeMillis());
+        }
+    }
+
+    private void afterHoldLedger(
             Player player,
             ActiveEconomy eco,
             long stakeMinor,
@@ -374,144 +577,851 @@ public final class SlotService {
             SpinShow show,
             Runnable onFail,
             boolean skipSettleFx,
+            String spinId,
+            CasinoWagerGate.Attempt wager) {
+        try {
+            afterHoldLedgerInternal(
+                    player, eco, stakeMinor, hold, err, show, onFail, skipSettleFx, spinId, wager);
+        } catch (RuntimeException ex) {
+            // Safety net for any exception path (ledger TX, CAS, roll, leg dispatch): the lock
+            // was acquired in spinWithShow and handed off, so it must be freed on every outcome.
+            // Ledger rows stay durable in whatever frozen/STARTED state they reached; startup
+            // recovery (3a) remains the only settler of such residues.
+            plugin.getLogger().log(Level.SEVERE, "slot afterHold failed spin=" + spinId, ex);
+            PendingSpin stuck = player == null ? null : pendingByPlayer.get(player.getUniqueId());
+            if (stuck != null && spinId != null && spinId.equals(stuck.spinId)) {
+                finishPending(stuck);
+            } else if (stuck == null && player != null) {
+                // No pending registered for this spin yet: this spin still owns the lock.
+                // (A pending for a different spin would own it instead; leave it alone.)
+                releaseLock(player.getUniqueId(), "SPIN");
+            }
+            try {
+                if (onFail != null) {
+                    onFail.run();
+                }
+            } catch (RuntimeException ignored) {
+                // Fail callback must never resurrect the lock leak.
+            }
+        }
+    }
+
+    private void afterHoldLedgerInternal(
+            Player player,
+            ActiveEconomy eco,
+            long stakeMinor,
+            CurrencyService.PostingResult hold,
+            Throwable err,
+            SpinShow show,
+            Runnable onFail,
+            boolean skipSettleFx,
+            String spinId,
             CasinoWagerGate.Attempt wager) {
         UUID playerId = player.getUniqueId();
-        try {
-            if (err != null
-                    || hold == null
-                    || hold.errorCode() != FuguErrorCode.OK
-                    || hold.operationId().isEmpty()) {
-                dailyWagers.refund(wager);
-                if (player.isOnline()) {
-                    player.sendMessage("スロット開始失敗: 残高不足または仮押さえ失敗");
-                }
-                onFail.run();
-                return;
+        GachaLedgerDb.SlotSpinRow row =
+                ledger.getSlotSpin(spinId).orElse(null);
+        if (row == null) {
+            plugin.getLogger().severe("slot spin row missing spin=" + spinId);
+            releaseLock(playerId, "SPIN");
+            onFail.run();
+            return;
+        }
+        boolean definitiveReject =
+                err == null
+                        && hold != null
+                        && !hold.replay()
+                        && hold.errorCode() != null
+                        && SlotSettlementPolicy.DEFINITIVE_NOT_SENT.contains(hold.errorCode().name());
+        boolean holdOk =
+                err == null
+                        && hold != null
+                        && hold.errorCode() == FuguErrorCode.OK
+                        && hold.operationId().isPresent()
+                        && !hold.replay();
+        if (!holdOk) {
+            if (definitiveReject) {
+                // Confirmed not held: cancel PRE_HOLD and release the RESERVED wager only.
+                GachaLedgerDb.SlotSpinRow cancelled =
+                        freezeRow(row, b -> {
+                            b.state = "PRE_HOLD_CONFIRMED_CANCELLED";
+                            b.holdState = "NOT_STARTED";
+                        });
+                ledger.updateSlotSpinRow(cancelled);
+                ledger.deleteWagerHold(wager.reservationId(), "RESERVED");
+            } else {
+                GachaLedgerDb.SlotSpinRow frozen =
+                        freezeRow(row, b -> b.state = "PRE_HOLD_UNKNOWN_FROZEN");
+                ledger.updateSlotSpinRow(frozen);
+                plugin.getLogger()
+                        .severe("slot PRE_HOLD outcome unknown spin=" + spinId + " err=" + err);
             }
-            OperationId holdOp = hold.operationId().get();
-            if (!plugin.isEnabled() || !player.isOnline() || pendingByPlayer.containsKey(playerId)) {
-                releaseQuiet(eco, holdOp, "slot-rel-dup-" + holdOp.value());
-                dailyWagers.refund(wager);
-                if (player.isOnline()) {
-                    player.sendMessage("スロット開始失敗: セッション競合");
-                }
-                onFail.run();
-                return;
+            if (player.isOnline()) {
+                player.sendMessage("スロット開始失敗: 残高不足または仮押さえ失敗");
             }
-            dailyWagers.attach(wager, holdOp.value());
-
+            releaseLock(playerId, "SPIN");
+            onFail.run();
+            return;
+        }
+        OperationId holdOp = hold.operationId().get();
+        if (!plugin.isEnabled() || !player.isOnline() || pendingByPlayer.containsKey(playerId)) {
+            GachaLedgerDb.SlotSpinRow frozen =
+                    freezeRow(row, b -> b.state = "PRE_HOLD_UNKNOWN_FROZEN");
+            ledger.updateSlotSpinRow(frozen);
+            plugin.getLogger()
+                    .severe("slot hold confirmed but session cannot freeze spin=" + spinId);
+            if (player.isOnline()) {
+                player.sendMessage("スロット開始失敗: セッション競合");
+            }
+            releaseLock(playerId, "SPIN");
+            onFail.run();
+            return;
+        }
         SlotMath.SpinResult result = SlotMath.roll(stakeMinor);
         if (SlotLuck.current().active()) {
             player.sendMessage("§c[テスト運] " + SlotLuck.current().shortLabel());
         }
+        long profitMinor = SlotMath.cashPayoutMinor(result.profitMultiplier(), stakeMinor);
+        long extraMinor = SlotMath.winProfitTransferMinor(result.profitMultiplier(), stakeMinor);
+        boolean coinWin = result.coinWin();
+        boolean eligible =
+                SlotSettlementPolicy.ticketEligible(stakeMinor, row.minStakeMinor(), row.slotLuckActive());
+        int jpBps = SlotSettlementPolicy.jackpotSliceBps(result.profitMultiplier());
+        List<String> naturalNames = new ArrayList<>();
+        for (GachaTicketItems.Rarity rarity : result.ticketBonuses()) {
+            naturalNames.add(rarity.name());
+        }
+        String naturalJson = naturalNames.toString().replace(" ", "");
+        GachaLedgerDb.SlotSpinRow frozen =
+                freezeRow(
+                        row,
+                        b -> {
+                            b.holdOpId = holdOp.value();
+                            b.holdState = "HELD";
+                            b.coinWin = coinWin;
+                            b.profitMinor = profitMinor;
+                            b.holdSettlementKind = coinWin ? "RELEASE_AND_WIN_TRANSFER" : "CAPTURE";
+                            b.holdSettleIdemKey = holdSettleKey(holdOp, coinWin);
+                            b.holdSettleState = "NOT_STARTED";
+                            b.winRequired = extraMinor > 0L;
+                            b.winMinor = extraMinor;
+                            b.winIdem = "slot-win-" + playerId + "-" + holdOp.value();
+                            b.winState = "NOT_STARTED";
+                            b.jpRequired = jpBps > 0;
+                            b.jpBps = jpBps;
+                            b.jpIdem = "slot-jackpot:" + spinId;
+                            b.jpState = "NOT_STARTED";
+                            b.ticketEligible = eligible;
+                            b.naturalJson = naturalJson;
+                            b.state = "SPINNING_HELD";
+                        });
+        boolean frozenAndAttached =
+                ledger.inTransaction(
+                        conn -> {
+                            boolean rowOk = ledger.updateSlotSpinRowTx(conn, frozen);
+                            boolean attachOk =
+                                    ledger.casWagerHoldStateTx(
+                                            conn, wager.reservationId(), "RESERVED", "ATTACHED",
+                                            holdOp.value());
+                            if (!rowOk || !attachOk) {
+                                throw new java.sql.SQLException("leg1 freeze/attach CAS failed");
+                            }
+                            return true;
+                        });
+        if (!frozenAndAttached) {
+            GachaLedgerDb.SlotSpinRow bad =
+                    freezeRow(frozen, b -> b.state = "HOLD_SETTLE_UNKNOWN_FROZEN");
+            ledger.updateSlotSpinRow(bad);
+            plugin.getLogger().severe("slot wager attach CAS failed spin=" + spinId);
+            releaseLock(playerId, "SPIN");
+            onFail.run();
+            return;
+        }
         PendingSpin pending =
                 new PendingSpin(
-                        player.getUniqueId(),
-                        stakeMinor,
-                        hold.operationId().get(),
-                        result,
-                        eco,
-                        skipSettleFx);
-        pendingByPlayer.put(player.getUniqueId(), pending);
+                        playerId, stakeMinor, holdOp, result, eco, skipSettleFx, spinId,
+                        wager.reservationId(), show);
+        PendingSpin conflicting = registerPending(pending);
+        if (conflicting != null) {
+            // Another spin is already registered for this player and owns the SPIN lock: freeze
+            // this row as unknown, but neither remove that pending nor release its lock.
+            GachaLedgerDb.SlotSpinRow bad =
+                    freezeRow(frozen, b -> b.state = "HOLD_SETTLE_UNKNOWN_FROZEN");
+            ledger.updateSlotSpinRow(bad);
+            plugin.getLogger()
+                    .severe("slot pending registration conflict spin=" + spinId);
+            onFail.run();
+            return;
+        }
+        // 400-tick watchdog is state-confirmation only in the ledger path (never settles).
         plugin.getServer()
                 .getScheduler()
                 .runTaskLater(
                         plugin,
                         () -> {
-                            PendingSpin stuck = pendingByPlayer.get(player.getUniqueId());
-                            if (stuck == pending && !stuck.settled) {
+                            PendingSpin stuck = pendingByPlayer.get(playerId);
+                            if (stuck == pending) {
                                 plugin.getLogger()
-                                        .warning("slot settle watchdog player=" + player.getUniqueId());
-                                settle(player.getUniqueId());
+                                        .warning(
+                                                "slot watchdog state-check (no auto-settle) spin=" + spinId);
                             }
                         },
                         400L);
-
-            Runnable settle = () -> settle(player.getUniqueId());
-            try {
-                if (show != null) {
-                    show.show(player, result, settle);
-                } else if (guiEnabled()) {
-                    reelGui.open(player, result, settle);
-                } else {
-                    settle.run();
-                }
-            } catch (RuntimeException ex) {
-                plugin.getLogger().warning("slot show failed: " + ex.getMessage());
-                settle.run();
+        // Placeholder show only; finale presentation waits for onSettled after legs 4a+4b.
+        try {
+            if (show != null) {
+                show.show(player, result, () -> {});
+            } else if (guiEnabled()) {
+                reelGui.open(player, result, () -> {});
             }
-        } finally {
-            releaseLock(playerId, "SPIN");
+        } catch (RuntimeException ex) {
+            plugin.getLogger().warning("slot placeholder show failed: " + ex.getMessage());
         }
+        // Legs 2+3 fire immediately after SPINNING_HELD freeze (inverted path).
+        startLedgerLegs(player, eco, pending, frozen);
     }
 
-    /** Called when reel animation completes or GUI closes. Idempotent. */
-    public void settle(UUID playerId) {
-        settleInternal(playerId);
-    }
-
-    private CompletableFuture<Void> settleInternal(UUID playerId) {
-        PendingSpin pending = pendingByPlayer.get(playerId);
-        if (pending == null || pending.settled) {
-            return CompletableFuture.completedFuture(null);
+    private void startLedgerLegs(
+            Player player, ActiveEconomy eco, PendingSpin pending, GachaLedgerDb.SlotSpinRow frozen) {
+        String spinId = frozen.spinId();
+        if (!generationValid(frozen.bootGeneration())) {
+            plugin.getLogger().warning("slot legs aborted (generation) spin=" + spinId);
+            finishPending(pending);
+            return;
         }
-        pending.settled = true;
-        pendingByPlayer.remove(playerId);
-        dailyWagers.commit(pending.hold.value());
-
-        ActiveEconomy eco = pending.eco;
-        long payoutMinor =
-                SlotMath.cashPayoutMinor(pending.result.profitMultiplier(), pending.stakeMinor);
-        long extraMinor =
-                SlotMath.winProfitTransferMinor(pending.result.profitMultiplier(), pending.stakeMinor);
-        boolean coinWin = pending.result.coinWin();
-        AtomicBoolean holdSettled = new AtomicBoolean(false);
-        Player snapshotPlayer = Bukkit.isPrimaryThread() ? Bukkit.getPlayer(playerId) : null;
-        String playerName = snapshotPlayer != null ? snapshotPlayer.getName() : "";
-
-        CompletableFuture<Void> dbChain =
-                buildSettleDbChain(eco, playerId, pending.hold, coinWin, extraMinor, holdSettled);
-        TrackedSettlement handle =
-                new TrackedSettlement(
-                        playerId,
-                        playerName,
-                        eco,
-                        pending.hold,
-                        pending.hold.value(),
-                        coinWin,
-                        holdSettled,
-                        payoutMinor,
-                        extraMinor,
-                        pending.stakeMinor,
-                        pending.result,
-                        pending.skipSettleFx,
-                        dbChain);
-        inFlightSettlements.add(handle);
-        dbChain.whenComplete(
-                (ok, settleErr) -> {
-                    handle.dbError.set(settleErr);
-                    runOnMain(() -> finishLiveSettlement(handle));
-                });
-        return dbChain;
+        if (!ledger.casSlotColumn(spinId, "hold_settle_state", "NOT_STARTED", "STARTED")) {
+            plugin.getLogger().severe("slot leg2 marker CAS failed spin=" + spinId);
+            finishPending(pending);
+            return;
+        }
+        String holdKey = holdSettleKey(pending.hold, pending.result.coinWin());
+        CompletableFuture<CurrencyService.PostingResult> leg2 =
+                pending.result.coinWin()
+                        ? eco.currency.releaseHoldAsync(
+                                new CurrencyService.ReleaseRequest(
+                                        new IdempotencyKey(holdKey), pending.hold, eco.ctx))
+                        : eco.currency.captureHoldAsync(
+                                new CurrencyService.CaptureRequest(
+                                        new IdempotencyKey(holdKey), pending.hold, eco.ctx));
+        leg2.whenComplete(
+                (res, legErr) ->
+                        runOnMainFinishing(
+                                pending, () -> afterLedgerLeg2(player, eco, pending, res, legErr)));
     }
 
-    private CompletableFuture<Void> buildSettleDbChain(
+    private static boolean strictLegOk(
+            CurrencyService.PostingResult res, Throwable err, boolean allowReleased) {
+        if (err != null || res == null || res.errorCode() != FuguErrorCode.OK || res.replay()) {
+            return false;
+        }
+        if (res.operationId().isEmpty()) {
+            return false;
+        }
+        String status = res.status().map(Enum::name).orElse(null);
+        if (status == null) {
+            return true;
+        }
+        return "COMMITTED".equals(status) || (allowReleased && "RELEASED".equals(status));
+    }
+
+    private void afterLedgerLeg2(
+            Player player, ActiveEconomy eco, PendingSpin pending,
+            CurrencyService.PostingResult res, Throwable legErr) {
+        String spinId = pending.spinId;
+        GachaLedgerDb.SlotSpinRow row = ledger.getSlotSpin(spinId).orElse(null);
+        if (row == null) {
+            finishPending(pending);
+            return;
+        }
+        if (!strictLegOk(res, legErr, pending.result.coinWin())) {
+            GachaLedgerDb.SlotSpinRow bad =
+                    freezeRow(row, b -> b.state = "HOLD_SETTLE_UNKNOWN_FROZEN");
+            ledger.updateSlotSpinRow(bad);
+            finishPending(pending);
+            plugin.getLogger().severe("slot leg2 failed spin=" + spinId + " err=" + legErr);
+            if (player != null && player.isOnline()) {
+                player.sendMessage("§cスロット精算エラー。運営確認中です（自動返金は行いません）");
+            }
+            return;
+        }
+        if (!generationValid(row.bootGeneration())) {
+            plugin.getLogger().warning("slot leg3 aborted (generation) spin=" + spinId);
+            finishPending(pending);
+            return;
+        }
+        String settleOp =
+                res.operationId().map(dev.fugu.contracts.ids.OperationId::value).orElse(null);
+        if (row.winTransferRequired()) {
+            GachaLedgerDb.SlotSpinRow mid =
+                    freezeRow(
+                            row,
+                            b -> {
+                                b.state = "HOLD_SETTLED_PENDING_WIN";
+                                b.holdSettleState = "COMMITTED";
+                                b.holdSettleOpId = settleOp;
+                            });
+            ledger.updateSlotSpinRow(mid);
+            if (!generationValid(mid.bootGeneration())) {
+                plugin.getLogger().warning("slot leg3 aborted (generation) spin=" + spinId);
+                finishPending(pending);
+                return;
+            }
+            if (!ledger.casSlotColumn(spinId, "win_transfer_state", "NOT_STARTED", "STARTED")) {
+                GachaLedgerDb.SlotSpinRow cur = ledger.getSlotSpin(spinId).orElse(mid);
+                GachaLedgerDb.SlotSpinRow bad =
+                        freezeRow(cur, b -> b.state = "WIN_TRANSFER_FAILED_FROZEN");
+                ledger.updateSlotSpinRow(bad);
+                finishPending(pending);
+                plugin.getLogger().severe("slot leg3 marker CAS failed spin=" + spinId);
+                return;
+            }
+            String winIdem =
+                    mid.winTransferIdemKey() == null
+                            ? "slot-win-" + pending.playerId + "-" + pending.hold.value()
+                            : mid.winTransferIdemKey();
+            long extraMinor = mid.winTransferMinor();
+            CompletableFuture<CurrencyService.PostingResult> leg3;
+            try {
+                leg3 =
+                        eco.currency.transferAsync(
+                                new CurrencyService.TransferRequest(
+                                        new IdempotencyKey(winIdem),
+                                        new PlayerId(treasury.toString()),
+                                        new PlayerId(pending.playerId.toString()),
+                                        Money.ofMinor(currencyId, extraMinor),
+                                        eco.ctx,
+                                        "slot_win"));
+            } catch (RuntimeException ex) {
+                GachaLedgerDb.SlotSpinRow cur = ledger.getSlotSpin(spinId).orElse(mid);
+                GachaLedgerDb.SlotSpinRow bad =
+                        freezeRow(cur, b -> b.state = "WIN_TRANSFER_FAILED_FROZEN");
+                ledger.updateSlotSpinRow(bad);
+                finishPending(pending);
+                plugin.getLogger().log(Level.SEVERE, "slot leg3 dispatch failed spin=" + spinId, ex);
+                return;
+            }
+            leg3.whenComplete(
+                    (res3, err3) ->
+                            runOnMainFinishing(
+                                    pending,
+                                    () -> afterLedgerLeg3(player, eco, pending, res3, err3)));
+            return;
+        }
+        GachaLedgerDb.SlotSpinRow settled =
+                freezeRow(
+                        row,
+                        b -> {
+                            b.state = "CORE_SETTLED_PENDING_LEDGER";
+                            b.holdSettleState = "COMMITTED";
+                            b.holdSettleOpId = settleOp;
+                        });
+        ledger.updateSlotSpinRow(settled);
+        proceedLedgerLeg4(player, eco, pending, settled);
+    }
+
+    private void afterLedgerLeg3(
+            Player player, ActiveEconomy eco, PendingSpin pending,
+            CurrencyService.PostingResult res, Throwable legErr) {
+        String spinId = pending.spinId;
+        GachaLedgerDb.SlotSpinRow row = ledger.getSlotSpin(spinId).orElse(null);
+        if (row == null) {
+            finishPending(pending);
+            return;
+        }
+        if (!strictLegOk(res, legErr, false)) {
+            GachaLedgerDb.SlotSpinRow bad =
+                    freezeRow(row, b -> b.state = "WIN_TRANSFER_FAILED_FROZEN");
+            ledger.updateSlotSpinRow(bad);
+            finishPending(pending);
+            plugin.getLogger().severe("slot leg3 failed spin=" + spinId + " err=" + legErr);
+            if (player != null && player.isOnline()) {
+                player.sendMessage("§cスロット精算エラー。運営確認中です（自動返金は行いません）");
+            }
+            return;
+        }
+        if (!generationValid(row.bootGeneration())) {
+            plugin.getLogger().warning("slot leg4 aborted (generation) spin=" + spinId);
+            finishPending(pending);
+            return;
+        }
+        String winOp = res.operationId().map(dev.fugu.contracts.ids.OperationId::value).orElse(null);
+        GachaLedgerDb.SlotSpinRow settled =
+                freezeRow(
+                        row,
+                        b -> {
+                            b.state = "CORE_SETTLED_PENDING_LEDGER";
+                            b.winState = "COMMITTED";
+                            b.winOp = winOp;
+                        });
+        ledger.updateSlotSpinRow(settled);
+        proceedLedgerLeg4(player, eco, pending, settled);
+    }
+
+    private void proceedLedgerLeg4(
+            Player player, ActiveEconomy eco, PendingSpin pending,
+            GachaLedgerDb.SlotSpinRow afterLeg3) {
+        String spinId = pending.spinId;
+        List<String> natural = new ArrayList<>();
+        for (GachaTicketItems.Rarity rarity : pending.result.ticketBonuses()) {
+            natural.add(rarity.name());
+        }
+        boolean minEligible = pending.stakeMinor >= afterLeg3.minStakeMinor();
+        long payout = pending.result.coinWin() ? afterLeg3.profitMinor() : 0L;
+        long poolContrib =
+                statsStore == null
+                        ? 0L
+                        : statsStore.expectedPoolContribMinor(pending.stakeMinor, payout, false);
+        RoundStatsSnapshot snapshot =
+                new RoundStatsSnapshot(
+                        pending.playerId.toString(), pending.stakeMinor, payout, false, poolContrib);
+        GachaLedgerDb.DropPityEvaluation[] evalBox = new GachaLedgerDb.DropPityEvaluation[1];
+        List<String> deliveryIds = new ArrayList<>();
+        GachaLedgerDb.SlotSpinRow[] leg4aBox = new GachaLedgerDb.SlotSpinRow[1];
+        boolean committed;
+        try {
+            committed =
+                    ledger.inTransaction(
+                            conn -> {
+                                if (!ledger.commitWagerHoldTx(conn, pending.hold.value())) {
+                                    throw new java.sql.SQLException("leg4a wager commit failed");
+                                }
+                                GachaLedgerDb.DropPityEvaluation eval =
+                                        dropPityService == null
+                                                ? new GachaLedgerDb.DropPityEvaluation(
+                                                        false, false, 0, 0, List.of(), "UNAVAILABLE_OFF")
+                                                : dropPityService.evaluateSlotTx(
+                                                        conn, pending.playerId, spinId, minEligible,
+                                                        afterLeg3.slotLuckActive(), natural,
+                                                        pending.stakeMinor, afterLeg3.streakAtStart());
+                                evalBox[0] = eval;
+                                List<String> granted =
+                                        eval.grantedRarities() == null
+                                                ? List.of()
+                                                : eval.grantedRarities();
+                                int ticketCount = granted.size() * SlotMath.TICKET_PAYOUT
+                                        ;
+                                String pityRarity =
+                                        eval.pityTriggered() && !granted.isEmpty()
+                                                ? granted.get(0)
+                                                : null;
+                                long now = System.currentTimeMillis();
+                                int index = 0;
+                                for (String raw : granted) {
+                                    index++;
+                                    GachaTicketItems.Rarity rarity =
+                                            GachaTicketItems.Rarity.parse(raw).orElse(null);
+                                    if (rarity == null) {
+                                        continue;
+                                    }
+                                    ItemStack ticketStack =
+                                            GachaTicketItems.create(rarity, SlotMath.TICKET_PAYOUT);
+                                    byte[] bytes;
+                                    try {
+                                        bytes = ticketStack.serializeAsBytes();
+                                    } catch (RuntimeException ex) {
+                                        throw new java.sql.SQLException("slot ticket bytes failed", ex);
+                                    }
+                                    String deliveryId = java.util.UUID.randomUUID().toString();
+                                    deliveryIds.add(deliveryId);
+                                    GachaLedgerDb.insertDeliveryLocked(
+                                            conn,
+                                            new GachaLedgerDb.DeliveryEntitlementRow(
+                                                    deliveryId, spinId + ":" + index, spinId, null,
+                                                    pending.playerId.toString(),
+                                                    "SLOT", spinId, false,
+                                                    SlotMath.TICKET_PAYOUT, 0, SlotMath.TICKET_PAYOUT,
+                                                    0, 0, null, 0L, null, null, null, null, null,
+                                                    null, null, bytes, "PENDING_DELIVERY", "",
+                                                    now, now));
+                                }
+                                GachaLedgerDb.SlotSpinRow leg4a =
+                                        freezeRow(
+                                                afterLeg3,
+                                                b -> {
+                                                    b.snapshot = snapshot.toCanonicalJson();
+                                                    b.ticketCount = ticketCount;
+                                                    b.pityRarity = pityRarity;
+                                                    b.state = "SETTLED_TICKET_EVALUATED";
+                                                });
+                                leg4aBox[0] = leg4a;
+                                if (!ledger.updateSlotSpinRowTx(conn, leg4a)) {
+                                    throw new java.sql.SQLException("leg4a row CAS failed");
+                                }
+                                return true;
+                            });
+        } catch (RuntimeException ex) {
+            plugin.getLogger().log(Level.WARNING, "slot leg4a TX failed spin=" + spinId, ex);
+            committed = false;
+        }
+        if (!committed) {
+            GachaLedgerDb.SlotSpinRow cur =
+                    ledger.getSlotSpin(spinId).orElse(afterLeg3);
+            GachaLedgerDb.SlotSpinRow bad =
+                    freezeRow(cur, b -> b.state = "SETTLE_UNKNOWN_FROZEN");
+            ledger.updateSlotSpinRow(bad);
+            finishPending(pending);
+            plugin.getLogger().severe("slot leg4a TX failed spin=" + spinId);
+            return;
+        }
+        GachaLedgerDb.SlotSpinRow leg4a = leg4aBox[0];
+        // Leg 4b: idempotent casino.db round record; settled-confirmation only on full match.
+        CasinoStatsStore.RoundRecordResult rr =
+                statsStore == null
+                        ? CasinoStatsStore.RoundRecordResult.CONFLICT_FROZEN
+                        : statsStore.recordRoundBySpinId(spinId, snapshot);
+        if (rr == CasinoStatsStore.RoundRecordResult.CONFLICT_FROZEN) {
+            GachaLedgerDb.SlotSpinRow cur = ledger.getSlotSpin(spinId).orElse(leg4a);
+            GachaLedgerDb.SlotSpinRow bad =
+                    freezeRow(cur, b -> b.state = "SLOT_STATE_CONFLICT_FROZEN");
+            ledger.updateSlotSpinRow(bad);
+            finishPending(pending);
+            plugin.getLogger().severe("slot leg4b stats conflict spin=" + spinId);
+            return;
+        }
+        GachaLedgerDb.SlotSpinRow recorded =
+                freezeRow(leg4a, b -> b.statsRecorded = true);
+        ledger.updateSlotSpinRow(recorded);
+        // Inventory delivery happens only after 4a (ticket freeze) AND 4b (stats) are durable.
+        if (pullService != null && player != null && player.isOnline()) {
+            for (String deliveryId : deliveryIds) {
+                pullService.dispatchPendingDelivery(player, deliveryId);
+            }
+        }
+        // Leg 5 (after stats_recorded=1).
+        startLedgerJackpotLeg(player, eco, pending, recorded, snapshot);
+    }
+
+    private void startLedgerJackpotLeg(
+            Player player,
             ActiveEconomy eco,
+            PendingSpin pending,
+            GachaLedgerDb.SlotSpinRow row,
+            RoundStatsSnapshot snapshot) {
+        if (!row.jackpotRequired()) {
+            presentLedgerSettled(player, pending, row, 0L);
+            return;
+        }
+        // STARTED is persisted (CAS-checked) BEFORE the pool claim and the transfer.
+        if (!ledger.casSlotColumn(pending.spinId, "jackpot_state", "NOT_STARTED", "STARTED")) {
+            plugin.getLogger().severe("slot jackpot STARTED CAS failed spin=" + pending.spinId);
+            presentLedgerSettled(player, pending, row, 0L);
+            return;
+        }
+        if (!generationValid(row.bootGeneration())) {
+            GachaLedgerDb.SlotSpinRow cur = ledger.getSlotSpin(pending.spinId).orElse(row);
+            GachaLedgerDb.SlotSpinRow frozen =
+                    freezeRow(cur, b -> b.jpState = "JACKPOT_UNKNOWN_FROZEN");
+            ledger.updateSlotSpinRow(frozen);
+            presentLedgerSettled(player, pending, frozen, 0L);
+            return;
+        }
+        CasinoStatsStore.JackpotClaimResult claim =
+                statsStore == null
+                        ? new CasinoStatsStore.JackpotClaimResult(
+                                CasinoStatsStore.JackpotClaimResult.CONFLICT, 0L)
+                        : statsStore.claimJackpotBySpinId(
+                                pending.spinId, pending.playerId, row.jackpotSliceBps(),
+                                row.jackpotMinClaimMinor());
+        if (CasinoStatsStore.JackpotClaimResult.SKIPPED_BELOW_MIN.equals(claim.state())) {
+            GachaLedgerDb.SlotSpinRow cur = ledger.getSlotSpin(pending.spinId).orElse(row);
+            GachaLedgerDb.SlotSpinRow done =
+                    freezeRow(
+                            cur,
+                            b -> {
+                                b.jpState = "SKIPPED_BELOW_MIN";
+                                b.jpMinor = 0L;
+                            });
+            ledger.updateSlotSpinRow(done);
+            presentLedgerSettled(player, pending, done, 0L);
+            return;
+        }
+        if (!CasinoStatsStore.JackpotClaimResult.CLAIMED.equals(claim.state())) {
+            GachaLedgerDb.SlotSpinRow cur = ledger.getSlotSpin(pending.spinId).orElse(row);
+            GachaLedgerDb.SlotSpinRow frozen =
+                    freezeRow(cur, b -> b.jpState = "JACKPOT_UNKNOWN_FROZEN");
+            ledger.updateSlotSpinRow(frozen);
+            plugin.getLogger().severe("slot jackpot claim conflict spin=" + pending.spinId);
+            presentLedgerSettled(player, pending, frozen, 0L);
+            return;
+        }
+        long jpMinor = claim.claimMinor();
+        String jpIdem = row.jackpotIdemKey() == null
+                ? "slot-jackpot:" + pending.spinId
+                : row.jackpotIdemKey();
+        GachaLedgerDb.SlotSpinRow claimed =
+                freezeRow(
+                        ledger.getSlotSpin(pending.spinId).orElse(row),
+                        b -> {
+                            b.jpMinor = jpMinor;
+                            b.jpIdem = jpIdem;
+                        });
+        ledger.updateSlotSpinRow(claimed);
+        if (!generationValid(claimed.bootGeneration())) {
+            GachaLedgerDb.SlotSpinRow cur = ledger.getSlotSpin(pending.spinId).orElse(claimed);
+            GachaLedgerDb.SlotSpinRow frozen =
+                    freezeRow(cur, b -> b.jpState = "JACKPOT_UNKNOWN_FROZEN");
+            ledger.updateSlotSpinRow(frozen);
+            presentLedgerSettled(player, pending, frozen, 0L);
+            return;
+        }
+        CompletableFuture<CurrencyService.PostingResult> transfer;
+        try {
+            transfer =
+                    eco.currency.transferAsync(
+                            new CurrencyService.TransferRequest(
+                                    new IdempotencyKey(jpIdem),
+                                    new PlayerId(treasury.toString()),
+                                    new PlayerId(pending.playerId.toString()),
+                                    Money.ofMinor(currencyId, jpMinor),
+                                    eco.ctx,
+                                    "slot_jackpot"));
+        } catch (RuntimeException ex) {
+            freezeJackpotUnknown(pending, jpMinor);
+            presentLedgerSettled(player, pending, claimed, 0L);
+            return;
+        }
+        transfer.whenComplete(
+                (res, jpErr) -> {
+                    SlotSettlementPolicy.JackpotTransferClass cls;
+                    try {
+                        cls =
+                                SlotSettlementPolicy.classifyJackpotTransfer(
+                                        jpErr != null,
+                                        res == null || res.errorCode() == null
+                                                ? ""
+                                                : res.errorCode().name(),
+                                        res != null && res.replay(),
+                                        res == null
+                                                ? null
+                                                : res.status().map(Enum::name).orElse(null),
+                                        res != null && res.operationId().isPresent());
+                    } catch (RuntimeException ex) {
+                        plugin.getLogger()
+                                .log(Level.SEVERE, "slot jackpot classification failed spin=" + pending.spinId, ex);
+                        finishPending(pending);
+                        return;
+                    }
+                    runOnMainFinishing(
+                            pending,
+                            () -> {
+                                GachaLedgerDb.SlotSpinRow cur =
+                                        ledger.getSlotSpin(pending.spinId).orElse(claimed);
+                                if (cls == SlotSettlementPolicy.JackpotTransferClass.COMMITTED) {
+                                    String opId =
+                                            res.operationId()
+                                                    .map(OperationId::value)
+                                                    .orElse(null);
+                                    // Design 5.4 persistence order: casino.db jackpot_claims ->
+                                    // TRANSFERRED (+ recordBestPayout) is durable FIRST; only then
+                                    // slot_spins.jackpot_state = COMMITTED. A casino.db failure must
+                                    // never advance the ledger row to COMMITTED.
+                                    GachaLedgerDb.SlotSpinRow[] doneBox = {cur};
+                                    boolean casinoCommitted =
+                                            commitJackpotToCasinoFirst(
+                                                    statsStore,
+                                                    pending.spinId,
+                                                    opId,
+                                                    pending.playerId,
+                                                    pending.result.coinWin()
+                                                            ? SlotMath.cashPayoutMinor(
+                                                                            pending.result
+                                                                                    .profitMultiplier(),
+                                                                            pending.stakeMinor)
+                                                                    + jpMinor
+                                                            : jpMinor,
+                                                    () -> {
+                                                        GachaLedgerDb.SlotSpinRow done =
+                                                                freezeRow(
+                                                                        cur,
+                                                                        b -> {
+                                                                            b.jpState = "COMMITTED";
+                                                                            b.jpOp = opId;
+                                                                        });
+                                                        ledger.updateSlotSpinRow(done);
+                                                        doneBox[0] = done;
+                                                    });
+                                    if (!casinoCommitted) {
+                                        GachaLedgerDb.SlotSpinRow frozen =
+                                                freezeRow(
+                                                        cur,
+                                                        b -> {
+                                                            b.jpState = "JACKPOT_UNKNOWN_FROZEN";
+                                                            b.jpOp = opId;
+                                                        });
+                                        ledger.updateSlotSpinRow(frozen);
+                                        plugin.getLogger()
+                                                .severe(
+                                                        "slot jackpot casino.db TRANSFERRED failed (ledger not COMMITTED) spin="
+                                                                + pending.spinId);
+                                        presentLedgerSettled(player, pending, frozen, 0L);
+                                    } else {
+                                        presentLedgerSettled(player, pending, doneBox[0], jpMinor);
+                                    }
+                                } else if (cls
+                                                == SlotSettlementPolicy
+                                                        .JackpotTransferClass
+                                                        .DEFINITELY_NOT_SENT_REFUNDABLE
+                                        && generationValid(cur.bootGeneration())) {
+                                    boolean refunded =
+                                            statsStore != null
+                                                    && statsStore.refundJackpotClaimBySpinId(pending.spinId);
+                                    if (refunded) {
+                                        GachaLedgerDb.SlotSpinRow done =
+                                                freezeRow(cur, b -> b.jpState = "REFUNDED");
+                                        ledger.updateSlotSpinRow(done);
+                                        presentLedgerSettled(player, pending, done, 0L);
+                                    } else {
+                                        freezeJackpotUnknown(pending, jpMinor);
+                                        presentLedgerSettled(player, pending, cur, 0L);
+                                    }
+                                } else {
+                                    // Unknown/replay/exception/stale generation: refund forbidden.
+                                    GachaLedgerDb.SlotSpinRow frozen =
+                                            freezeRow(cur, b -> b.jpState = "JACKPOT_UNKNOWN_FROZEN");
+                                    ledger.updateSlotSpinRow(frozen);
+                                    plugin.getLogger()
+                                            .severe(
+                                                    "slot jackpot transfer unknown (no refund) spin="
+                                                            + pending.spinId);
+                                    presentLedgerSettled(player, pending, frozen, 0L);
+                                }
+                            });
+                });
+    }
+
+    /**
+     * Leg-5 casino-first commit (design 5.4): {@code jackpot_claims -&gt; TRANSFERRED} plus
+     * {@code recordBestPayout} in casino.db are durable before {@code afterCasino} runs (the
+     * ledger {@code COMMITTED} update). Returns {@code false} without running {@code afterCasino}
+     * when casino.db is unavailable or the claim is not in a transferable state.
+     */
+    static boolean commitJackpotToCasinoFirst(
+            CasinoStatsStore statsStore,
+            String spinId,
+            String opId,
             UUID playerId,
-            OperationId holdOp,
-            boolean coinWin,
-            long extraMinor,
-            AtomicBoolean holdSettled) {
-        return buildSettleChain(
-                eco.currency,
-                eco.ctx,
-                currencyId,
-                treasury,
-                playerId,
-                holdOp,
-                coinWin,
-                extraMinor,
-                holdSettled);
+            long bestPayoutMinor,
+            Runnable afterCasino) {
+        if (statsStore == null) {
+            return false;
+        }
+        if (!statsStore.markJackpotClaimTransferred(spinId, opId == null ? "" : opId)) {
+            return false;
+        }
+        statsStore.recordBestPayout(playerId, bestPayoutMinor);
+        if (afterCasino != null) {
+            afterCasino.run();
+        }
+        return true;
+    }
+
+    private void freezeJackpotUnknown(PendingSpin pending, long jpMinor) {
+        GachaLedgerDb.SlotSpinRow cur = ledger.getSlotSpin(pending.spinId).orElse(null);
+        if (cur != null) {
+            GachaLedgerDb.SlotSpinRow frozen =
+                    freezeRow(
+                            cur,
+                            b -> {
+                                b.jpState = "JACKPOT_UNKNOWN_FROZEN";
+                                b.jpMinor = jpMinor;
+                            });
+            ledger.updateSlotSpinRow(frozen);
+        }
+    }
+
+    /** Legs 4a+4b (and leg 5) done: present only on current generation to the live same screen. */
+    private void presentLedgerSettled(
+            Player player, PendingSpin pending, GachaLedgerDb.SlotSpinRow row, long confirmedJp) {
+        finishPending(pending);
+        Player online = player != null && player.isOnline() ? player : Bukkit.getPlayer(pending.playerId);
+        if (online == null || !online.isOnline() || !generationValid(row.bootGeneration())) {
+            return; // restart recovery / offline: no settled presentation
+        }
+        SlotMath.SpinResult result = pending.result;
+        long payout = result.coinWin()
+                ? SlotMath.cashPayoutMinor(result.profitMultiplier(), pending.stakeMinor)
+                : 0L;
+        SlotAnnounce.afterSettle(
+                plugin, online.getName(), result, pending.stakeMinor, payout, scale);
+        SlotMath.Symbol[] r = result.reels();
+        companionViews.put(
+                pending.playerId,
+                new CasinoWireCodec.SlotView(
+                        "RESULT", pending.stakeMinor, r[0].ordinal(), r[1].ordinal(), r[2].ordinal(),
+                        result.peka(), (int) result.profitMultiplier(),
+                        formatTicketBonusLabel(result)));
+        if (pending.show != null) {
+            try {
+                pending.show.onSettled(online, result);
+            } catch (RuntimeException ex) {
+                plugin.getLogger().warning("slot onSettled show failed: " + ex.getMessage());
+            }
+        }
+        if (result.coinWin()) {
+            online.sendMessage(
+                    "§a当たり! " + result.displayLine() + "  ×" + result.profitMultiplier()
+                            + "  受け取り " + BlackjackMath.formatMinor(payout, scale) + "（賭け金込み）");
+        } else {
+            online.sendMessage(
+                    "§7はずれ  " + result.displayLine() + "  賭け金 "
+                            + BlackjackMath.formatMinor(pending.stakeMinor, scale) + " 没収");
+        }
+        if (result.hasTicketBonus() || row.ticketCountToGrant() > 0) {
+            StringBuilder extras = new StringBuilder("§eおまけ");
+            for (GachaTicketItems.Rarity rarity : result.ticketBonuses()) {
+                extras.append(' ').append(GachaJaNames.ticketRarity(rarity)).append('×')
+                        .append(SlotMath.TICKET_PAYOUT);
+            }
+            if (extras.length() > 4) {
+                online.sendMessage(extras.toString());
+            }
+        }
+        if (!pending.skipSettleFx) {
+            if (result.coinWin()) {
+                SlotFx.win(plugin, online, online.getLocation(), result);
+            }
+            if (result.hasTicketBonus()) {
+                SlotFx.ticketBonus(plugin, online, online.getLocation(), result);
+            }
+        }
+        int multBps = result.coinWin() ? (int) (result.profitMultiplier() * 100L) : 0;
+        long baseReturn = result.coinWin() ? payout : 0L;
+        long totalReturn = baseReturn + confirmedJp;
+        CasinoJuice.Tier tier =
+                result.coinWin()
+                        ? CasinoJuice.classifyWin(multBps, confirmedJp)
+                        : CasinoJuice.Tier.LOSS;
+        String title =
+                confirmedJp > 0L
+                        ? "★ SLOT JACKPOT!! " + result.displayLine()
+                        : (result.coinWin()
+                                ? "🎰 " + result.displayLine() + " ×" + result.profitMultiplier()
+                                : "🎰 " + result.displayLine() + " (ハズレ)");
+        String sub =
+                result.coinWin()
+                        ? "+" + BlackjackMath.formatMinor(totalReturn, scale) + " コイン"
+                        : "-" + BlackjackMath.formatMinor(pending.stakeMinor, scale) + " コイン";
+        if (confirmedJp > 0L) {
+            CasinoJuice.playWinFx(
+                    plugin, online, CasinoJuice.Tier.JACKPOT, "SLOT", totalReturn, confirmedJp, 0, scale);
+        }
+        eventSink.onJuiceEvent(
+                pending.playerId, tier, title, sub, totalReturn,
+                result.coinWin() ? (totalReturn - pending.stakeMinor) : -pending.stakeMinor,
+                confirmedJp, multBps);
+        eventSink.onStateChanged(pending.playerId, title + " " + sub);
+    }
+
+    /**
+     * Called when reel animation completes or GUI closes. Idempotent. In the ledger path legs
+     * already fired at SPINNING_HELD freeze, so this is a state-confirmation no-op.
+     */
+    public void settle(UUID playerId) {
+        // Ledger legs are authoritative and already fired at SPINNING_HELD freeze; settle() is a
+        // state-confirmation no-op in every mode (no legacy settle path remains reachable).
+        if (pendingByPlayer.containsKey(playerId)) {
+            plugin.getLogger()
+                    .fine("slot settle() state-check only (ledger legs authoritative) player=" + playerId);
+        }
     }
 
     static CompletableFuture<Void> buildSettleChain(
@@ -571,246 +1481,6 @@ public final class SlotService {
         return (coinWin ? "slot-rel-" : "slot-cap-") + holdOp.value();
     }
 
-    private void finishLiveSettlement(TrackedSettlement handle) {
-        if (!handle.completed.compareAndSet(false, true)) {
-            return;
-        }
-        inFlightSettlements.remove(handle);
-        Throwable settleErr = handle.dbError.get();
-        Player player = Bukkit.getPlayer(handle.playerId);
-        SettlementView outcome =
-                classifySettlement(handle.coinWin, handle.holdSettled.get(), settleErr);
-        if (outcome == SettlementView.HOLD_FAILED) {
-            plugin.getLogger()
-                    .warning(
-                            "slot settle hold failed player="
-                                    + handle.playerId
-                                    + " hold="
-                                    + handle.holdId
-                                    + " err="
-                                    + (settleErr == null ? "null" : settleErr.getMessage()));
-            retryHold(handle.eco, handle.holdOp, handle.coinWin);
-            if (player != null && player.isOnline()) {
-                player.sendMessage("スロット精算エラー。賭け金の仮押さえを再処理します");
-            }
-            return;
-        }
-        grantTicketBonuses(handle.playerId, player, handle.result, handle.holdId);
-        if (outcome == SettlementView.WIN_TRANSFER_FAILED) {
-            plugin.getLogger()
-                    .severe(
-                            "slot win transfer failed player="
-                                    + handle.playerId
-                                    + " hold="
-                                    + handle.holdId
-                                    + " profitMinor="
-                                    + handle.extraMsg
-                                    + " err="
-                                    + (settleErr == null ? "null" : settleErr.getMessage()));
-            if (player != null && player.isOnline()) {
-                player.sendMessage(
-                        "§cスロット配当（+"
-                                + BlackjackMath.formatMinor(handle.extraMsg, scale)
-                                + "）の送金に失敗しました（賭け金は返却済み・運営確認）");
-            }
-            return;
-        }
-        String name =
-                player != null ? player.getName() : Bukkit.getOfflinePlayer(handle.playerId).getName();
-        SlotAnnounce.afterSettle(
-                plugin,
-                name == null ? handle.playerId.toString() : name,
-                handle.result,
-                handle.stakeMsg,
-                handle.profitMsg,
-                scale);
-
-        // Record to CasinoStatsStore + progressive Jackpot pool on TOTEM (100%) / GOLD (25%).
-        CasinoStatsStore.OutcomeUpdate statsUpdate =
-                statsStore != null
-                        ? statsStore.recordRound(
-                                handle.playerId,
-                                handle.stakeMsg,
-                                handle.coinWin ? handle.profitMsg : 0L,
-                                false)
-                        : new CasinoStatsStore.OutcomeUpdate(CasinoStatsStore.PlayerStats.EMPTY, 0L, false);
-        long jackpotClaimed = 0L;
-        if (handle.coinWin && statsStore != null) {
-            if (handle.result.profitMultiplier() >= 50L) {
-                jackpotClaimed = statsStore.claimJackpotSlice(handle.playerId, 10_000, 10_000L);
-            } else if (handle.result.profitMultiplier() >= 20L) {
-                jackpotClaimed = statsStore.claimJackpotSlice(handle.playerId, 2500, 10_000L);
-            }
-        }
-        final long jpBonus = jackpotClaimed;
-        SlotMath.Symbol[] r = handle.result.reels();
-        companionViews.put(
-                handle.playerId,
-                new CasinoWireCodec.SlotView(
-                        "RESULT",
-                        handle.stakeMsg,
-                        r[0].ordinal(),
-                        r[1].ordinal(),
-                        r[2].ordinal(),
-                        handle.result.peka(),
-                        (int) handle.result.profitMultiplier(),
-                        formatTicketBonusLabel(handle.result)));
-        int multBps = handle.coinWin ? (int) (handle.result.profitMultiplier() * 100L) : 0;
-        int streakNow = statsUpdate.stats().currentStreak();
-        if (jpBonus > 0L) {
-            CompletableFuture<Void> jpFuture =
-                    handle.eco.currency
-                            .transferAsync(
-                                    new CurrencyService.TransferRequest(
-                                            new IdempotencyKey("slot-jp-" + handle.holdId),
-                                            new PlayerId(treasury.toString()),
-                                            new PlayerId(handle.playerId.toString()),
-                                            Money.ofMinor(currencyId, jpBonus),
-                                            handle.eco.ctx,
-                                            "slot_jackpot"))
-                            .thenAccept(
-                                    res -> {
-                                        if (res == null || res.errorCode() != FuguErrorCode.OK) {
-                                            throw new IllegalStateException("slot jackpot transfer non-ok");
-                                        }
-                                    });
-            inFlightJackpots.add(jpFuture);
-            jpFuture.whenComplete(
-                    (ok, jpErr) -> {
-                        inFlightJackpots.remove(jpFuture);
-                        long confirmedJp = 0L;
-                        if (jpErr != null) {
-                            statsStore.refundJackpotClaim(handle.playerId, jpBonus);
-                            plugin.getLogger().severe("slot jackpot transfer failed hold=" + handle.holdId);
-                        } else {
-                            confirmedJp = jpBonus;
-                            statsStore.recordBestPayout(handle.playerId, handle.profitMsg + confirmedJp);
-                        }
-                        final long effJp = confirmedJp;
-                        runOnMain(
-                                () -> emitSlotSettlementJuice(handle, multBps, effJp, streakNow));
-                    });
-        } else {
-            emitSlotSettlementJuice(handle, multBps, 0L, streakNow);
-        }
-        if (player == null || !player.isOnline()) {
-            return;
-        }
-        if (handle.coinWin) {
-            player.sendMessage(
-                    "§a当たり! "
-                            + handle.result.displayLine()
-                            + "  ×"
-                            + handle.result.profitMultiplier()
-                            + "  受け取り "
-                            + BlackjackMath.formatMinor(handle.profitMsg, scale)
-                            + "（賭け金込み）");
-        } else {
-            player.sendMessage(
-                    "§7はずれ  "
-                            + handle.result.displayLine()
-                            + "  賭け金 "
-                            + BlackjackMath.formatMinor(handle.stakeMsg, scale)
-                            + " 没収");
-        }
-        if (handle.result.hasTicketBonus()) {
-            StringBuilder extras = new StringBuilder("§eおまけ");
-            for (GachaTicketItems.Rarity rarity : handle.result.ticketBonuses()) {
-                extras.append(' ')
-                        .append(GachaJaNames.ticketRarity(rarity))
-                        .append('×')
-                        .append(SlotMath.TICKET_PAYOUT);
-            }
-            player.sendMessage(extras.toString());
-        }
-        if (!handle.skipFx) {
-            if (handle.coinWin) {
-                SlotFx.win(plugin, player, player.getLocation(), handle.result);
-            }
-            if (handle.result.hasTicketBonus()) {
-                SlotFx.ticketBonus(plugin, player, player.getLocation(), handle.result);
-            }
-        }
-    }
-
-    private void emitSlotSettlementJuice(
-            TrackedSettlement handle, int multBps, long confirmedJp, int streakNow) {
-        long baseReturn = handle.coinWin ? handle.profitMsg : 0L;
-        long totalReturn = baseReturn + confirmedJp;
-        CasinoJuice.Tier tier =
-                handle.coinWin
-                        ? CasinoJuice.classifyWin(multBps, confirmedJp)
-                        : CasinoJuice.Tier.LOSS;
-        String title =
-                confirmedJp > 0L
-                        ? "★ SLOT JACKPOT!! " + handle.result.displayLine()
-                        : (handle.coinWin
-                                ? "🎰 " + handle.result.displayLine() + " ×" + handle.result.profitMultiplier()
-                                : "🎰 " + handle.result.displayLine() + " (ハズレ)");
-        String sub =
-                handle.coinWin
-                        ? "+" + BlackjackMath.formatMinor(totalReturn, scale) + " コイン"
-                        : "-" + BlackjackMath.formatMinor(handle.stakeMsg, scale) + " コイン";
-        Player online = Bukkit.getPlayer(handle.playerId);
-        if (online != null && online.isOnline() && confirmedJp > 0L) {
-            CasinoJuice.playWinFx(
-                    plugin, online, CasinoJuice.Tier.JACKPOT, "SLOT", totalReturn, confirmedJp, streakNow, scale);
-        }
-        eventSink.onJuiceEvent(
-                handle.playerId,
-                tier,
-                title,
-                sub,
-                totalReturn,
-                handle.coinWin ? (totalReturn - handle.stakeMsg) : -handle.stakeMsg,
-                confirmedJp,
-                multBps);
-        eventSink.onStateChanged(handle.playerId, title + " " + sub);
-    }
-
-    /** Main-thread shutdown handler: waits for DB only and persists tickets to mailbox/pending safely. */
-    private void finishShutdownSettlement(TrackedSettlement handle) {
-        Throwable settleErr = handle.dbError.get();
-        SettlementView outcome =
-                classifySettlement(handle.coinWin, handle.holdSettled.get(), settleErr);
-        if (outcome == SettlementView.HOLD_FAILED) {
-            plugin.getLogger()
-                    .warning(
-                            "slot shutdown settle hold failed player="
-                                    + handle.playerId
-                                    + " hold="
-                                    + handle.holdId
-                                    + " err="
-                                    + (settleErr == null ? "null" : settleErr.getMessage()));
-            retryHold(handle.eco, handle.holdOp, handle.coinWin);
-            return;
-        }
-        if (pullService != null && handle.result.hasTicketBonus()) {
-            int index = 0;
-            for (GachaTicketItems.Rarity rarity : handle.result.ticketBonuses()) {
-                index++;
-                pullService.deliverTicketToMail(
-                        handle.playerId,
-                        handle.playerName,
-                        rarity,
-                        SlotMath.TICKET_PAYOUT,
-                        "slot-ticket-" + handle.holdId + "-" + index + "-" + rarity.name());
-            }
-        }
-        if (outcome == SettlementView.WIN_TRANSFER_FAILED) {
-            plugin.getLogger()
-                    .severe(
-                            "slot shutdown win transfer failed player="
-                                    + handle.playerId
-                                    + " hold="
-                                    + handle.holdId
-                                    + " profitMinor="
-                                    + handle.extraMsg
-                                    + " err="
-                                    + (settleErr == null ? "null" : settleErr.getMessage()));
-        }
-    }
-
     enum SettlementView {
         OK,
         HOLD_FAILED,
@@ -827,30 +1497,6 @@ public final class SlotService {
         return SettlementView.HOLD_FAILED;
     }
 
-    private void grantTicketBonuses(
-            UUID playerId, Player player, SlotMath.SpinResult result, String holdId) {
-        if (pullService == null || !result.hasTicketBonus()) {
-            return;
-        }
-        boolean liveDeliver = plugin.isEnabled() && player != null && player.isOnline();
-        String playerName = player != null ? player.getName() : "";
-        int index = 0;
-        for (GachaTicketItems.Rarity rarity : result.ticketBonuses()) {
-            index++;
-            if (liveDeliver) {
-                pullService.deliverTicket(
-                        player, rarity, SlotMath.TICKET_PAYOUT, !SlotMath.ultimateOrAbove(rarity));
-            } else {
-                pullService.deliverTicketToMail(
-                        playerId,
-                        playerName,
-                        rarity,
-                        SlotMath.TICKET_PAYOUT,
-                        "slot-ticket-" + holdId + "-" + index + "-" + rarity.name());
-            }
-        }
-    }
-
     public void onGuiClosed(UUID playerId) {
         settle(playerId);
     }
@@ -859,105 +1505,12 @@ public final class SlotService {
         if (player == null) {
             return;
         }
-        UUID playerId = player.getUniqueId();
-        if (pendingByPlayer.containsKey(playerId) || !tryAcquireLock(playerId, "ORPHAN")) {
-            return;
-        }
-        boolean handedOff = false;
-        try {
-            ActiveEconomy eco = economy();
-            if (eco == null) {
-                return;
-            }
-            plugin.getServer()
-                    .getScheduler()
-                    .runTaskAsynchronously(
-                            plugin,
-                            () -> {
-                                boolean scheduledMain = false;
-                                try {
-                                    List<CurrencyService.OpenHold> orphans = new ArrayList<>();
-                                    for (CurrencyService.OpenHold hold :
-                                            eco.currency.listOpenHolds(
-                                                    new PlayerId(playerId.toString()), eco.ctx)) {
-                                        if (HOLD_REASON.equals(hold.reason())) {
-                                            orphans.add(hold);
-                                        }
-                                    }
-                                    if (orphans.isEmpty()) {
-                                        return;
-                                    }
-                                    scheduledMain =
-                                            runOnMain(() -> releaseOrphans(player, eco, orphans));
-                                } catch (RuntimeException ex) {
-                                    plugin.getLogger()
-                                            .warning("slot orphan scan failed: " + ex.getMessage());
-                                } finally {
-                                    if (!scheduledMain) {
-                                        releaseLock(playerId, "ORPHAN");
-                                    }
-                                }
-                            });
-            handedOff = true;
-        } finally {
-            if (!handedOff) {
-                releaseLock(playerId, "ORPHAN");
-            }
-        }
-    }
-
-    private void releaseOrphans(Player player, ActiveEconomy eco, List<CurrencyService.OpenHold> orphans) {
-        UUID playerId = player.getUniqueId();
-        if (pendingByPlayer.containsKey(playerId) || orphans.isEmpty()) {
-            releaseLock(playerId, "ORPHAN");
-            return;
-        }
-        AtomicInteger remaining = new AtomicInteger(orphans.size());
-        for (CurrencyService.OpenHold hold : orphans) {
-            requireOk(
-                            eco.currency.releaseHoldAsync(
-                                    new CurrencyService.ReleaseRequest(
-                                            new IdempotencyKey("slot-orphan-rel-" + hold.operationId().value()),
-                                            hold.operationId(),
-                                            eco.ctx)),
-                            "slot-orphan-release")
-                    .whenComplete(
-                            (ok, err) -> {
-                                try {
-                                    if (err != null) {
-                                        plugin.getLogger()
-                                                .warning(
-                                                        "slot orphan release failed "
-                                                                + hold.operationId().value()
-                                                                + " "
-                                                                + err.getMessage());
-                                        return;
-                                    }
-                                    plugin.getLogger()
-                                            .info(
-                                                    "slot orphan hold released player="
-                                                            + playerId
-                                                            + " amount="
-                                                            + hold.amount().amountMinor());
-                                    dailyWagers.voidHold(hold.operationId().value());
-                                    runOnMain(
-                                            () -> {
-                                                if (player.isOnline()) {
-                                                    player.sendMessage(
-                                                            "§eスロットの未精算の賭け金 "
-                                                                    + BlackjackMath.formatMinor(
-                                                                            hold.amount().amountMinor(),
-                                                                            scale)
-                                                                    + " を返した");
-                                                }
-                                            });
-                                } finally {
-                                    if (remaining.decrementAndGet() == 0) {
-                                        releaseLock(playerId, "ORPHAN");
-                                    }
-                                }
-                            });
-        }
+        // B-248: automatic orphan release/refund is abolished in every mode. Ledger residues are
+        // frozen by startup recovery (3a); Core-side orphans are left for manual reconciliation.
+        plugin.getLogger()
+                .fine(
+                        "slot orphan scan skipped (no automatic release) player="
+                                + player.getUniqueId());
     }
 
     static boolean shouldRunUiOnMain(boolean primaryThread, boolean pluginEnabled) {
@@ -978,6 +1531,38 @@ public final class SlotService {
         } catch (RuntimeException ex) {
             return false;
         }
+    }
+
+    /**
+     * Delivers a leg completion to the main thread and guarantees the spin terminates: if the
+     * task cannot be scheduled, or throws while running, the pending spin is finished (pending
+     * removed + SPIN lock released). Ledger rows are left durable for startup recovery; this
+     * never settles them. Returns false only when the task could not be scheduled.
+     */
+    private boolean runOnMainFinishing(PendingSpin pending, Runnable task) {
+        boolean scheduled =
+                runOnMain(
+                        () -> {
+                            try {
+                                task.run();
+                            } catch (RuntimeException ex) {
+                                plugin.getLogger()
+                                        .log(
+                                                Level.SEVERE,
+                                                "slot main-thread completion failed spin="
+                                                        + (pending == null ? "?" : pending.spinId),
+                                                ex);
+                                finishPending(pending);
+                            }
+                        });
+        if (!scheduled) {
+            plugin.getLogger()
+                    .severe(
+                            "slot completion could not be delivered to main thread spin="
+                                    + (pending == null ? "?" : pending.spinId));
+            finishPending(pending);
+        }
+        return scheduled;
     }
 
     private void retryHold(ActiveEconomy eco, OperationId holdOp, boolean release) {
@@ -1008,11 +1593,6 @@ public final class SlotService {
                                                 + err.getMessage());
                             }
                         });
-    }
-
-    private void releaseQuiet(ActiveEconomy eco, OperationId holdOp, String key) {
-        eco.currency.releaseHoldAsync(
-                new CurrencyService.ReleaseRequest(new IdempotencyKey(key), holdOp, eco.ctx));
     }
 
     private static CompletableFuture<Void> requireOk(
@@ -1047,62 +1627,18 @@ public final class SlotService {
         return new ActiveEconomy(currencyRsp.getProvider(), status.adoptedContext().get());
     }
 
-    private record ActiveEconomy(CurrencyService currency, ControlContext ctx) {}
+    record ActiveEconomy(CurrencyService currency, ControlContext ctx) {}
 
-    private static final class TrackedSettlement {
-        final UUID playerId;
-        final String playerName;
-        final ActiveEconomy eco;
-        final OperationId holdOp;
-        final String holdId;
-        final boolean coinWin;
-        final AtomicBoolean holdSettled;
-        final long profitMsg;
-        final long extraMsg;
-        final long stakeMsg;
-        final SlotMath.SpinResult result;
-        final boolean skipFx;
-        final CompletableFuture<Void> dbChain;
-        final AtomicBoolean completed = new AtomicBoolean(false);
-        final AtomicReference<Throwable> dbError = new AtomicReference<>();
-
-        TrackedSettlement(
-                UUID playerId,
-                String playerName,
-                ActiveEconomy eco,
-                OperationId holdOp,
-                String holdId,
-                boolean coinWin,
-                AtomicBoolean holdSettled,
-                long profitMsg,
-                long extraMsg,
-                long stakeMsg,
-                SlotMath.SpinResult result,
-                boolean skipFx,
-                CompletableFuture<Void> dbChain) {
-            this.playerId = playerId;
-            this.playerName = playerName;
-            this.eco = eco;
-            this.holdOp = holdOp;
-            this.holdId = holdId;
-            this.coinWin = coinWin;
-            this.holdSettled = holdSettled;
-            this.profitMsg = profitMsg;
-            this.extraMsg = extraMsg;
-            this.stakeMsg = stakeMsg;
-            this.result = result;
-            this.skipFx = skipFx;
-            this.dbChain = dbChain;
-        }
-    }
-
-    private static final class PendingSpin {
+    static final class PendingSpin {
         final UUID playerId;
         final long stakeMinor;
         final OperationId hold;
         final SlotMath.SpinResult result;
         final ActiveEconomy eco;
         final boolean skipSettleFx;
+        final String spinId;
+        final String wagerReservationId;
+        final SpinShow show;
         boolean settled;
 
         PendingSpin(
@@ -1111,13 +1647,20 @@ public final class SlotService {
                 OperationId hold,
                 SlotMath.SpinResult result,
                 ActiveEconomy eco,
-                boolean skipSettleFx) {
+                boolean skipSettleFx,
+                String spinId,
+                String wagerReservationId,
+                SpinShow show) {
             this.playerId = playerId;
             this.stakeMinor = stakeMinor;
             this.hold = hold;
             this.result = result;
             this.eco = eco;
             this.skipSettleFx = skipSettleFx;
+            this.spinId = spinId;
+            this.wagerReservationId = wagerReservationId;
+            this.show = show;
         }
     }
+
 }

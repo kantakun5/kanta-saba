@@ -89,6 +89,8 @@ public final class TraderRestockService implements Listener {
         return true;
     }
 
+    // B-238 §5.1: applyLoaded updates the guidance location cache only for registry-matched
+    // NPCs (see TraderSpawnService.recordLocation); restock itself is ordinary trade upkeep.
     @EventHandler
     public void onChunkLoad(ChunkLoadEvent event) {
         for (var entity : event.getChunk().getEntities()) {

@@ -187,6 +187,21 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
                 this,
                 org.bukkit.plugin.ServicePriority.Normal);
 
+        // B-238 Wave C2b: common equipment provider (food / マロン, 5 utensils).
+        try {
+            if (Class.forName("dev.fugu.api.trader.TraderEquipmentProvider", false,
+                    FuguCookingPlugin.class.getClassLoader()) != null) {
+                Bukkit.getServicesManager().register(
+                        dev.fugu.api.trader.TraderEquipmentProvider.class,
+                        new CookingEquipmentProvider(config),
+                        this,
+                        org.bukkit.plugin.ServicePriority.Normal);
+            }
+        } catch (LinkageError | ClassNotFoundException ex) {
+            getLogger().log(Level.WARNING,
+                    "TraderEquipmentProvider linkage unavailable; skipping cooking equipment provider", ex);
+        }
+
         // B-240: /menu hub panel (isolated so a missing FuguCore cannot break enable).
         try {
             hubPanelUnregister = CookingHubPanelBridge.register(
@@ -1925,6 +1940,7 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
                 case AI_CUSTOM -> handleAiComplete(
                         player, playerUuid, attributionName, outcome, beforeProfile, nowMs);
                 case AGED_CHEESE -> handleAgedCheeseComplete(player, playerUuid, beforeProfile, nowMs);
+                case CAULDRON_SUB_RECIPE -> handleCauldronSubRecipeComplete(player, playerUuid, outcome, beforeProfile, nowMs);
             }
             recordThreeStarCookForJournal(player, playerUuid, outcome, beforeProfile, nowMs);
         }
@@ -2084,6 +2100,25 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
             notifyRankUpIfNeeded(player, beforeProfile, afterProfile);
         } catch (SQLException ex) {
             getLogger().log(Level.WARNING, "Failed to record aged cheese cook completion", ex);
+        }
+    }
+
+    /**
+     * B-253: cauldron ingredient crafting completes like aged cheese (same XP, no dish dex
+     * registration) but is reported as an ingredient obtained.
+     */
+    private void handleCauldronSubRecipeComplete(
+            Player player, UUID playerUuid, CookCompletionCallback.CookOutcome outcome,
+            ProfileRow beforeProfile, long nowMs) {
+        long xp = 10L;
+        try {
+            ProfileRow afterProfile = database.addXpAndUpdateRank(playerUuid, xp, nowMs);
+            int count = outcome != null && outcome.resultItem() != null ? outcome.resultItem().getAmount() : 1;
+            String label = outcome != null ? outcome.displayName() : "食材";
+            CookingTexts.sendSuccess(player, label + " ×" + count + " を獲得しました！（+" + xp + " XP）");
+            notifyRankUpIfNeeded(player, beforeProfile, afterProfile);
+        } catch (SQLException ex) {
+            getLogger().log(Level.WARNING, "Failed to record cauldron sub-recipe completion", ex);
         }
     }
 

@@ -4,6 +4,8 @@ import dev.fugu.companion.client.shop.ShopAction;
 import dev.fugu.companion.client.shop.ShopClientState;
 import dev.fugu.companion.client.shop.ShopProtocolCodec;
 import dev.fugu.companion.client.shop.ShopSnapshot;
+import dev.fugu.companion.client.shop.ShopSnapshot.BuyEntry;
+import java.util.UUID;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.Minecraft;
@@ -102,6 +104,62 @@ public final class ShopNetworking {
 
     public static boolean buy(String traderId, int index, int qty) {
         return sendAction(ShopAction.buy(traderId, index, qty));
+    }
+
+    /**
+     * B-238 non-equipment (normal shelf) purchase for a BUY-view row. When the latest snapshot
+     * root is strict v2 ({@code equipmentContractVersion == 2}) this sends {@code
+     * contractVersion=2} plus the row's {@code itemKey} ({@code itemKey} field, falling back to
+     * the stable shelf {@code key}) and {@code viewEpoch} — field-for-field with the server {@code
+     * ShopWireCodec.ShopAction} / {@code ShopCompanionBridge} v2 normal-shelf gate — instead of
+     * the legacy position-only {@link #buy} framing (which that gate rejects). Pre-B-238 roots
+     * keep the legacy framing. Equipment rows are refused here; use {@link #buyEquipment}.
+     */
+    public static boolean buyNormal(BuyEntry entry, int qty) {
+        if (entry == null || entry.equipment()) {
+            return false;
+        }
+        ShopClientState state = ShopClientState.get();
+        String traderId =
+                entry.traderId() != null && !entry.traderId().isBlank()
+                        ? entry.traderId()
+                        : state.snapshot().traderId();
+        if (state.hasStrictEquipmentContract()) {
+            String itemKey =
+                    entry.itemKey() != null && !entry.itemKey().isBlank()
+                            ? entry.itemKey()
+                            : entry.key();
+            return sendAction(
+                    ShopAction.buyV2(traderId, entry.index(), qty, itemKey, entry.viewEpoch()));
+        }
+        return buy(traderId, entry.index(), qty);
+    }
+
+    /**
+     * B-238 strict v2 equipment purchase for a BUY-view row. Sends nothing (returns {@code false})
+     * unless the latest snapshot passes the strict guard (root {@code equipmentContractVersion ==
+     * 2} plus a usable row {@code quoteId}) and the row carries no reject reason.
+     */
+    public static boolean buyEquipment(BuyEntry entry) {
+        if (entry == null || !entry.equipment()) {
+            return false;
+        }
+        ShopClientState state = ShopClientState.get();
+        if (!state.isEquipmentPurchasable(entry)) {
+            LOG.debug("shop equipment buy blocked: {}", state.equipmentRejectReason(entry));
+            return false;
+        }
+        return sendAction(
+                ShopAction.buyEquipment(
+                        entry.traderId(),
+                        entry.index(),
+                        entry.itemKey(),
+                        entry.optionArg(),
+                        entry.quoteId(),
+                        UUID.randomUUID().toString(),
+                        entry.expectedPriceMinor(),
+                        entry.catalogGeneration(),
+                        entry.viewEpoch()));
     }
 
     public static boolean sell(String traderId, int slot, int qty) {

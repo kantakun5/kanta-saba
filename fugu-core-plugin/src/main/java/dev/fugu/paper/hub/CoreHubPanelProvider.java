@@ -58,6 +58,9 @@ public final class CoreHubPanelProvider implements HubPanelProvider {
     public static final String MAINTENANCE_MESSAGE =
             "現在サーバーはメンテナンス中です。しばらく待ってから再度お試しください。";
 
+    public static final String LEDGER_STOP_MESSAGE =
+            "受け取りは停止しています。復元台帳の確認後に再度お試しください。";
+
     // fugu_mailbox / fugu_claim actions
     public static final String ACTION_CLAIM_ALL = "claim_all";
 
@@ -120,10 +123,20 @@ public final class CoreHubPanelProvider implements HubPanelProvider {
             List<String> summaries,
             boolean empty,
             boolean inventoryFull,
-            String stopReason) {
+            String stopReason,
+            boolean asyncStarted) {
         public ClaimBatchOutcome {
             summaries = summaries == null ? List.of() : List.copyOf(summaries);
             stopReason = stopReason == null ? "" : stopReason;
+        }
+
+        public ClaimBatchOutcome(
+                int claimed,
+                List<String> summaries,
+                boolean empty,
+                boolean inventoryFull,
+                String stopReason) {
+            this(claimed, summaries, empty, inventoryFull, stopReason, false);
         }
     }
 
@@ -166,6 +179,15 @@ public final class CoreHubPanelProvider implements HubPanelProvider {
         PlayerState inspectPlayer(UUID playerId);
 
         boolean isEconomyActive();
+
+        /**
+         * B-238: external restore-ledger verification state. When {@code false}, mailbox/claim
+         * panels stop entirely (no receive link, no claim action) until an administrator
+         * repairs the ledger. Defaults to {@code true} for test doubles.
+         */
+        default boolean isClaimProofLedgerEnabled() {
+            return true;
+        }
 
         EntitlementService entitlementService();
 
@@ -616,6 +638,11 @@ public final class CoreHubPanelProvider implements HubPanelProvider {
                     maintenanceMailboxView(entryId)
                             .withNotice(MAINTENANCE_MESSAGE, HubPanelView.TONE_WARN, false));
         }
+        if (!runtime.isClaimProofLedgerEnabled()) {
+            return CompletableFuture.completedFuture(
+                    ledgerStoppedMailboxView(entryId)
+                            .withNotice(LEDGER_STOP_MESSAGE, HubPanelView.TONE_WARN, false));
+        }
         if (!ACTION_CLAIM_ALL.equals(actionId)) {
             return inspectMailboxAsync(
                     playerId,
@@ -640,6 +667,16 @@ public final class CoreHubPanelProvider implements HubPanelProvider {
             return CompletableFuture.completedFuture(
                     applyMailboxOutcomeNotice(
                             maintenanceMailboxView(entryId),
+                            outcome,
+                            0,
+                            fixedNotice,
+                            fixedNoticeTone,
+                            refreshDashboard));
+        }
+        if (!runtime.isClaimProofLedgerEnabled()) {
+            return CompletableFuture.completedFuture(
+                    applyMailboxOutcomeNotice(
+                            ledgerStoppedMailboxView(entryId),
                             outcome,
                             0,
                             fixedNotice,
@@ -1490,6 +1527,9 @@ public final class CoreHubPanelProvider implements HubPanelProvider {
     }
 
     private Notice claimNotice(ClaimBatchOutcome outcome, int remaining) {
+        if (outcome.asyncStarted() && outcome.claimed() == 0) {
+            return new Notice("受取を開始しました。順次処理中です。", HubPanelView.TONE_INFO);
+        }
         if (outcome.claimed() > 0 && outcome.inventoryFull()) {
             return new Notice(
                     outcome.claimed()
@@ -1621,6 +1661,34 @@ public final class CoreHubPanelProvider implements HubPanelProvider {
                 mailboxTitle(entryId),
                 mailboxSubtitle(entryId),
                 "メンテナンス中",
+                HubPanelView.TONE_WARN,
+                metrics,
+                List.of(new HubPanelView.Section("状態", rows)),
+                actions,
+                "",
+                HubPanelView.TONE_INFO,
+                false);
+    }
+
+    private HubPanelView ledgerStoppedMailboxView(String entryId) {
+        List<HubPanelView.Metric> metrics =
+                List.of(new HubPanelView.Metric("受取状態", "受取停止中", HubPanelView.TONE_WARN));
+        List<HubPanelView.Row> rows =
+                List.of(
+                        new HubPanelView.Row(
+                                "案内",
+                                LEDGER_STOP_MESSAGE,
+                                "復元台帳の修復後に受け取れるようになります。",
+                                HubPanelView.TONE_WARN));
+        List<HubPanelView.Action> actions =
+                List.of(
+                        new HubPanelView.Action(
+                                ACTION_CLAIM_ALL, "すべて受け取る", HubPanelView.STYLE_PRIMARY, false));
+        return new HubPanelView(
+                entryId,
+                mailboxTitle(entryId),
+                mailboxSubtitle(entryId),
+                "受取停止中",
                 HubPanelView.TONE_WARN,
                 metrics,
                 List.of(new HubPanelView.Section("状態", rows)),
@@ -1922,6 +1990,11 @@ public final class CoreHubPanelProvider implements HubPanelProvider {
         }
 
         @Override
+        public boolean isClaimProofLedgerEnabled() {
+            return plugin.claimsEnabled();
+        }
+
+        @Override
         public EntitlementService entitlementService() {
             return plugin.entitlementService();
         }
@@ -1942,6 +2015,9 @@ public final class CoreHubPanelProvider implements HubPanelProvider {
             }
             if (!plugin.isEconomyActive()) {
                 return new ClaimBatchOutcome(0, List.of(), false, false, MAINTENANCE_MESSAGE);
+            }
+            if (!plugin.claimsEnabled()) {
+                return new ClaimBatchOutcome(0, List.of(), false, false, LEDGER_STOP_MESSAGE);
             }
             return plugin.claimAllFromPanel(player);
         }

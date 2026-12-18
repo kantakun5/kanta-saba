@@ -4,6 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.fugu.companion.client.combat.CombatHudLayout.HudPart;
+import dev.fugu.companion.client.combat.CombatHudLayout.HudPartConfig;
+
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -151,5 +154,121 @@ class CombatClientSettingsTest {
         assertTrue(settings.showReticleHud());
         assertTrue(settings.cdReadyAudio());
         assertTrue(settings.peerVfxDimming());
+    }
+
+    @Test
+    void legacyTenPartFileKeepsExistingValuesAndDefaultsLifeHudThenSavesElevenParts() throws Exception {
+        Path legacy = tempDir.resolve("legacy-ten-parts.properties");
+        // A pre-B-245c file: only the original 10 parts, each with distinctive values.
+        Files.writeString(
+                legacy,
+                String.join(
+                        "\n",
+                        "lifeFov=70",
+                        "combatFov=95",
+                        "hudSkillBarScale=1.10",
+                        "hudSkillBarOpacity=0.80",
+                        "hudSkillBarX=0.40",
+                        "hudSkillBarY=0.70",
+                        "hudHintScale=0.90",
+                        "hudHintOpacity=0.70",
+                        "hudHintX=0.05",
+                        "hudHintY=0.90",
+                        "hudDummyScale=0.95",
+                        "hudDummyOpacity=0.85",
+                        "hudDummyX=0.90",
+                        "hudDummyY=0.25",
+                        "hudJukeboxScale=1.05",
+                        "hudJukeboxOpacity=0.90",
+                        "hudJukeboxX=0.02",
+                        "hudJukeboxY=0.40",
+                        "hudRaidHudScale=0.85",
+                        "hudRaidHudOpacity=0.75",
+                        "hudRaidHudX=0.95",
+                        "hudRaidHudY=0.05",
+                        "hudRaidBannerScale=1.15",
+                        "hudRaidBannerOpacity=0.85",
+                        "hudRaidBannerX=0.45",
+                        "hudRaidBannerY=0.12",
+                        "hudPetScale=0.80",
+                        "hudPetOpacity=0.65",
+                        "hudPetX=0.10",
+                        "hudPetY=0.20",
+                        "hudTargetBarScale=1.05",
+                        "hudTargetBarOpacity=0.88",
+                        "hudTargetBarX=0.55",
+                        "hudTargetBarY=0.08",
+                        "hudMinimapScale=0.90",
+                        "hudMinimapOpacity=0.80",
+                        "hudMinimapX=0.90",
+                        "hudMinimapY=0.05",
+                        "hudMapNavScale=1.00",
+                        "hudMapNavOpacity=0.90",
+                        "hudMapNavX=0.50",
+                        "hudMapNavY=0.02",
+                        ""),
+                StandardCharsets.UTF_8);
+
+        CombatClientSettings migrated = new CombatClientSettings();
+        migrated.loadFromFile(legacy);
+
+        // Existing 10 parts keep their stored values verbatim.
+        assertEquals(new HudPartConfig(1.10f, 0.80f, 0.40f, 0.70f), migrated.hudLayout(HudPart.SKILL_BAR));
+        assertEquals(new HudPartConfig(0.90f, 0.70f, 0.05f, 0.90f), migrated.hudLayout(HudPart.HINT_PANEL));
+        assertEquals(new HudPartConfig(0.95f, 0.85f, 0.90f, 0.25f), migrated.hudLayout(HudPart.DUMMY_PANEL));
+        assertEquals(new HudPartConfig(1.05f, 0.90f, 0.02f, 0.40f), migrated.hudLayout(HudPart.JUKEBOX_HUD));
+        assertEquals(new HudPartConfig(0.85f, 0.75f, 0.95f, 0.05f), migrated.hudLayout(HudPart.RAID_HUD));
+        assertEquals(new HudPartConfig(1.15f, 0.85f, 0.45f, 0.12f), migrated.hudLayout(HudPart.RAID_BANNER));
+        assertEquals(new HudPartConfig(0.80f, 0.65f, 0.10f, 0.20f), migrated.hudLayout(HudPart.PET_HUD));
+        assertEquals(new HudPartConfig(1.05f, 0.88f, 0.55f, 0.08f), migrated.hudLayout(HudPart.TARGET_BAR));
+        assertEquals(new HudPartConfig(0.90f, 0.80f, 0.90f, 0.05f), migrated.hudLayout(HudPart.MINIMAP_HUD));
+        assertEquals(new HudPartConfig(1.00f, 0.90f, 0.50f, 0.02f), migrated.hudLayout(HudPart.MAP_NAV_HUD));
+        // Only the missing 11th part falls back to its default.
+        assertEquals(HudPart.LIFE_HUD.defaultConfig(), migrated.hudLayout(HudPart.LIFE_HUD));
+
+        // Saving after migration writes all 11 parts (hudLifeHud* keys appear).
+        migrated.flush();
+        String saved = Files.readString(legacy, StandardCharsets.UTF_8);
+        assertTrue(saved.contains("hudLifeHudScale=0.85"), saved);
+        assertTrue(saved.contains("hudLifeHudOpacity=0.92"), saved);
+        assertTrue(saved.contains("hudLifeHudX=0.01"), saved);
+        assertTrue(saved.contains("hudLifeHudY=0.99"), saved);
+        assertTrue(saved.contains("hudSkillBarScale=1.1"), saved);
+        assertTrue(saved.contains("hudMapNavScale=1.0"), saved);
+
+        CombatClientSettings reloaded = new CombatClientSettings();
+        reloaded.loadFromFile(legacy);
+        assertEquals(new HudPartConfig(1.10f, 0.80f, 0.40f, 0.70f), reloaded.hudLayout(HudPart.SKILL_BAR));
+        assertEquals(HudPart.LIFE_HUD.defaultConfig(), reloaded.hudLayout(HudPart.LIFE_HUD));
+    }
+
+    @Test
+    void lifeHudRoundTripsAndResetsIndividuallyAndWithAllParts() throws Exception {
+        Path cfg = tempDir.resolve("life-hud-roundtrip.properties");
+        CombatClientSettings settings = new CombatClientSettings();
+        settings.loadFromFile(cfg);
+        assertEquals(HudPart.LIFE_HUD.defaultConfig(), settings.hudLayout(HudPart.LIFE_HUD));
+
+        settings.setHudLayout(HudPart.LIFE_HUD, new HudPartConfig(0.70f, 0.60f, 0.20f, 0.85f));
+        settings.setHudLayout(HudPart.SKILL_BAR, new HudPartConfig(1.20f, 0.95f, 0.50f, 0.80f));
+
+        CombatClientSettings reloaded = new CombatClientSettings();
+        reloaded.loadFromFile(cfg);
+        assertEquals(new HudPartConfig(0.70f, 0.60f, 0.20f, 0.85f), reloaded.hudLayout(HudPart.LIFE_HUD));
+
+        reloaded.resetHudPart(HudPart.LIFE_HUD);
+        assertEquals(HudPart.LIFE_HUD.defaultConfig(), reloaded.hudLayout(HudPart.LIFE_HUD));
+        assertEquals(new HudPartConfig(1.20f, 0.95f, 0.50f, 0.80f), reloaded.hudLayout(HudPart.SKILL_BAR));
+
+        reloaded.setHudLayout(HudPart.LIFE_HUD, new HudPartConfig(0.70f, 0.60f, 0.20f, 0.85f));
+        reloaded.resetAllHudLayouts();
+        for (HudPart part : HudPart.values()) {
+            assertEquals(part.defaultConfig(), reloaded.hudLayout(part), part.key());
+        }
+
+        CombatClientSettings afterReset = new CombatClientSettings();
+        afterReset.loadFromFile(cfg);
+        assertEquals(HudPart.LIFE_HUD.defaultConfig(), afterReset.hudLayout(HudPart.LIFE_HUD));
+        assertEquals(HudPart.SKILL_BAR.defaultConfig(), afterReset.hudLayout(HudPart.SKILL_BAR));
     }
 }

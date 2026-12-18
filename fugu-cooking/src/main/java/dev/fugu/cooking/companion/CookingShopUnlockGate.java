@@ -6,9 +6,14 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 /**
- * B-240 food-trader ({@code food} / マロン) unlock gate for the 5 placeable utensils.
- * Seasonings are never locked. A missing service (villager bridge absent/disabled)
- * falls back to allowed; a service (or lookup) exception fails closed with no charge.
+ * B-238 food-trader ({@code food} / マロン) unlock gate for the 5 placeable utensils.
+ *
+ * <p>Fail-closed without exception for equipment: a missing {@link TraderStateService}, a missing
+ * player id, a lookup exception, or a locked player all deny the purchase (the legacy
+ * allow-when-service-absent fallback is abolished). Seasonings are never locked. The {@code
+ * gateEnabled} argument is retained for call-site compatibility and no longer grants an unlock
+ * bypass for utensils — the common purchase coordinator re-verifies the same unlock at quote and
+ * commit time regardless.
  */
 public final class CookingShopUnlockGate {
     public static final String FOOD_TRADER_ID = "food";
@@ -25,11 +30,11 @@ public final class CookingShopUnlockGate {
 
     public static GateResult check(
             boolean gateEnabled, boolean isUtensil, TraderStateService service, UUID playerUuid) {
-        if (!gateEnabled || !isUtensil) {
+        if (!isUtensil) {
             return GateResult.ALLOWED;
         }
         if (service == null || playerUuid == null) {
-            return service == null ? GateResult.ALLOWED : GateResult.DENIED_ERROR;
+            return GateResult.DENIED_ERROR;
         }
         try {
             boolean unlocked = service.isUnlocked(new PlayerId(playerUuid.toString()), FOOD_TRADER_ID);
@@ -41,7 +46,7 @@ public final class CookingShopUnlockGate {
 
     public static GateResult checkWithLookup(
             boolean gateEnabled, boolean isUtensil, Supplier<TraderStateService> lookup, UUID playerUuid) {
-        if (!gateEnabled || !isUtensil) {
+        if (!isUtensil) {
             return GateResult.ALLOWED;
         }
         TraderStateService service;

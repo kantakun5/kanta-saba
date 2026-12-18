@@ -119,6 +119,18 @@ daily-challenge-personal-coin-minor: 3000
 # D-033: deterministic assignment seed (change in prod)
 daily-challenge-secret: "fugu-daily-dev-secret"
 vault-exclusive: true
+# B-238: equipment purchase emergency switch (Core control registry mirrors this value).
+equipment-shop:
+  purchases-enabled: true
+# B-238: claim-proof external restore ledger. Must point OUTSIDE the deployment directory
+# (e.g. "%LOCALAPPDATA%/fugu-core-ledger/deploy-s3-paper-26.2-87/restore-ledger.jsonl");
+# empty/unset keeps claim/confirm/prune/link display OFF (fail-closed).
+# Overridable with -Dfugu.core.restore.ledger.path=<external path>.
+claim-proofs:
+  external-ledger-path: ""
+  # Optional anchor override (default: claim-proofs-anchor.json in the data folder).
+  # Overridable with -Dfugu.core.anchor.path=<path>.
+  anchor-path: ""
 # One-shot join auto reward/claim/nosave for Phase A evidence (disable after PASS).
 phase-a-auto-verify: false
 

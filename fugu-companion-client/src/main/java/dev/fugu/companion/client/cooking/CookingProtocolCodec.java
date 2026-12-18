@@ -1,5 +1,6 @@
 package dev.fugu.companion.client.cooking;
 
+import dev.fugu.companion.client.common.EquipmentRejectReason;
 import dev.fugu.companion.client.cooking.CookingSnapshot.AiDex;
 import dev.fugu.companion.client.cooking.CookingSnapshot.AiDexItem;
 import dev.fugu.companion.client.cooking.CookingSnapshot.ChefConsult;
@@ -50,6 +51,36 @@ public final class CookingProtocolCodec {
     public static final int MAX_PNG_CHUNK_RAW_BYTES = 16_384;
     public static final int MAX_PNG_TOTAL_BYTES = 65_536;
     public static final int MAX_REQUEST_VISUAL_KEYS = 16;
+
+    /**
+     * B-238 equipment wire contract version (design §6.1): emitted at the S2C snapshot root as
+     * {@code equipmentContractVersion} and required verbatim ({@code == 2}) on utensil C2S
+     * actions. Mirrors the server {@code CookingWireCodec}.
+     */
+    public static final int EQUIPMENT_CONTRACT_VERSION =
+            EquipmentRejectReason.EQUIPMENT_CONTRACT_VERSION;
+
+    public static final String EQUIPMENT_STABLE_KEY_PREFIX = "EQ:fugu-cooking:";
+
+    /** Strict root-version guard: only exactly {@code 2} enables utensil purchase paths. */
+    public static boolean isStrictEquipmentContractVersion(long version) {
+        return EquipmentRejectReason.isStrictEquipmentContractVersion(version);
+    }
+
+    /** An equipment element is purchasable only with a non-blank durable quote id. */
+    public static boolean hasUsableQuoteId(String quoteId) {
+        return EquipmentRejectReason.hasUsableQuoteId(quoteId);
+    }
+
+    /** Both halves of the strict equipment guard (root version == 2 and element quote id). */
+    public static boolean isUsableEquipmentQuote(int contractVersion, String quoteId) {
+        return EquipmentRejectReason.isUsableEquipmentQuote(contractVersion, quoteId);
+    }
+
+    /** True when {@code stableKey} denotes one of the five cooking utensils. */
+    public static boolean isEquipmentStableKey(String stableKey) {
+        return CookingAction.isEquipmentStableKey(stableKey);
+    }
 
     public static final String KIND_SNAPSHOT = "SNAPSHOT";
     public static final String KIND_VISUAL_DATA = "VISUAL_DATA";
@@ -200,7 +231,14 @@ public final class CookingProtocolCodec {
                         asString(root.get("dataBase64")),
                         asString(root.get("sku")),
                         asString(root.get("traderId")),
-                        asStringList(root.get("visualKeys")));
+                        asStringList(root.get("visualKeys")),
+                        asInt(root.get("contractVersion"), 0),
+                        asString(root.get("itemKey")),
+                        asString(root.get("quoteId")),
+                        asString(root.get("orderOpId")),
+                        asLong(root.get("expectedPriceMinor"), 0L),
+                        asLong(root.get("catalogGeneration"), 0L),
+                        asLong(root.get("viewEpoch"), 0L));
         if (!action.isValid()) {
             throw new IllegalArgumentException("invalid cooking_c2s action: " + action);
         }
@@ -261,6 +299,7 @@ public final class CookingProtocolCodec {
         StringBuilder sb = new StringBuilder(4096);
         sb.append('{');
         appendField(sb, "kind", KIND_SNAPSHOT, true);
+        appendField(sb, "equipmentContractVersion", s.equipmentContractVersion(), false);
         appendField(sb, "open", s.open(), false);
         appendField(sb, "generation", s.generation(), false);
         appendField(sb, "tab", s.tab(), false);
@@ -488,6 +527,16 @@ public final class CookingProtocolCodec {
             appendField(sb, "lockedByTrader", e.lockedByTrader(), false);
             appendField(sb, "ownedPlacedCount", e.ownedPlacedCount(), false);
             appendField(sb, "maxPlacedCount", e.maxPlacedCount(), false);
+            appendField(sb, "equipment", e.equipment(), false);
+            appendField(sb, "itemKey", e.itemKey(), false);
+            appendField(sb, "unlocked", e.unlocked(), false);
+            appendField(sb, "quoteId", e.quoteId(), false);
+            appendField(sb, "expectedPriceMinor", e.expectedPriceMinor(), false);
+            appendField(sb, "catalogGeneration", e.catalogGeneration(), false);
+            appendField(sb, "providerRegEpoch", e.providerRegEpoch(), false);
+            appendField(sb, "viewEpoch", e.viewEpoch(), false);
+            appendField(sb, "traderLocationHint", e.traderLocationHint(), false);
+            appendField(sb, "lockedReason", e.lockedReason(), false);
             sb.append('}');
         }
         sb.append("]}");
@@ -651,6 +700,16 @@ public final class CookingProtocolCodec {
             case CookingAction.SHOP_BUY -> {
                 appendField(sb, "sku", a.sku(), first);
                 appendField(sb, "generation", a.generation(), false);
+                // B-238 utensil equipment binding (server reads these keys on SHOP_BUY).
+                if (a.contractVersion() != 0 || !a.quoteId().isEmpty()) {
+                    appendField(sb, "contractVersion", a.contractVersion(), false);
+                    appendField(sb, "itemKey", a.itemKey(), false);
+                    appendField(sb, "quoteId", a.quoteId(), false);
+                    appendField(sb, "orderOpId", a.orderOpId(), false);
+                    appendField(sb, "expectedPriceMinor", a.expectedPriceMinor(), false);
+                    appendField(sb, "catalogGeneration", a.catalogGeneration(), false);
+                    appendField(sb, "viewEpoch", a.viewEpoch(), false);
+                }
             }
             case CookingAction.OPEN_TRADER_SHOP -> {
                 appendField(sb, "traderId", a.traderId().isEmpty() ? "food" : a.traderId(), first);
@@ -690,7 +749,8 @@ public final class CookingProtocolCodec {
                 consult,
                 studio,
                 shop,
-                settings);
+                settings,
+                asInt(root.get("equipmentContractVersion"), 0));
     }
 
     private static PlayerState toPlayer(Map<?, ?> m) {
@@ -862,7 +922,17 @@ public final class CookingProtocolCodec {
                 asString(m.get("modelId")),
                 asBoolean(m.get("lockedByTrader"), false),
                 asInt(m.get("ownedPlacedCount"), 0),
-                asInt(m.get("maxPlacedCount"), 0));
+                asInt(m.get("maxPlacedCount"), 0),
+                asBoolean(m.get("equipment"), false),
+                asString(m.get("itemKey")),
+                asBoolean(m.get("unlocked"), true),
+                asString(m.get("quoteId")),
+                asLong(m.get("expectedPriceMinor"), 0L),
+                asLong(m.get("catalogGeneration"), 0L),
+                asLong(m.get("providerRegEpoch"), 0L),
+                asLong(m.get("viewEpoch"), 0L),
+                asString(m.get("traderLocationHint")),
+                asString(m.get("lockedReason")));
     }
 
     private static Settings toSettings(Map<?, ?> m) {

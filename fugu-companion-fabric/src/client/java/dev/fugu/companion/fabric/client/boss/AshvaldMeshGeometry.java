@@ -14,7 +14,7 @@ import java.util.Map;
  *
  * <p>All meshes are pre-baked per {@link BoneId} in bone-local meters using multi-ring lofted
  * gothic armor tubes (10–16 sides), curved lamellar armor shells, faceted cathedral spires,
- * Bezier-curved horn blades, gothic rib arches, articulated chain links, a 6.40m hollow-ground
+ * Bezier-curved horn blades, gothic rib arches, articulated chain links, a 6.20m hollow-ground
  * ultra-greatsword, and multi-strip undulating tattered cape panels with baked per-quad AO.
  *
  * <p>Every quad is strictly oriented with finite coordinates, unit normals, and outward
@@ -23,10 +23,10 @@ import java.util.Map;
  */
 public final class AshvaldMeshGeometry {
     private static final int WHITE = 0xFFFFFFFF;
-    private static final int IRON_LIGHT = 0xFFF2EFF6;
-    private static final int IRON_MID = 0xFFDCD6E2;
-    private static final int IRON_DARK = 0xFFB8B0C0;
-    private static final int IRON_DEEP = 0xFF948C9C;
+    private static final int IRON_LIGHT = 0xFFDCDADE;
+    private static final int IRON_MID = 0xFFC2C0C8;
+    private static final int IRON_DARK = 0xFFA09EA8;
+    private static final int IRON_DEEP = 0xFF807E88;
     private static final int BRASS_BRIGHT = 0xFFFCE2B0;
     private static final int BRASS_MID = 0xFFE5C48B;
     private static final int BRASS_DARK = 0xFFB5925B;
@@ -126,10 +126,10 @@ public final class AshvaldMeshGeometry {
                 case L_FOOT -> buildSabatonFoot(armor, 1.0f);
                 case R_FOOT -> buildSabatonFoot(armor, -1.0f);
                 case GREATSWORD -> buildGreatsword(armor, emissive);
-                case CAPE_0 -> buildCapeSegment(armor, emissive, 0, 0.56f, 0.65f, 0.64f, false);
-                case CAPE_1 -> buildCapeSegment(armor, emissive, 1, 0.65f, 0.74f, 0.64f, false);
-                case CAPE_2 -> buildCapeSegment(armor, emissive, 2, 0.74f, 0.82f, 0.62f, false);
-                case CAPE_3 -> buildCapeSegment(armor, emissive, 3, 0.82f, 0.90f, 0.64f, true);
+                case CAPE_0 -> buildCapeSegment(armor, emissive, 0, 0.56f, 0.72f, 0.68f, false);
+                case CAPE_1 -> buildCapeSegment(armor, emissive, 1, 0.72f, 0.84f, 0.68f, false);
+                case CAPE_2 -> buildCapeSegment(armor, emissive, 2, 0.84f, 0.98f, 0.66f, false);
+                case CAPE_3 -> buildCapeSegment(armor, emissive, 3, 0.98f, 1.12f, 0.66f, true);
             }
             map.put(
                     id,
@@ -148,19 +148,32 @@ public final class AshvaldMeshGeometry {
     private static void buildPelvis(List<Quad> armor, List<Quad> emissive) {
         // 12-sided forged gothic waist girdle with subtle fluting
         RingProfile[] girdle = {
-            new RingProfile(0.0f, -0.18f, 0.0f, 0.35f, 0.24f, 0.03f, 6, 0.74f),
-            new RingProfile(0.0f, -0.06f, 0.0f, 0.40f, 0.27f, 0.04f, 6, 0.86f),
-            new RingProfile(0.0f, 0.05f, 0.0f, 0.43f, 0.29f, 0.03f, 6, 0.95f),
-            new RingProfile(0.0f, 0.14f, 0.0f, 0.39f, 0.26f, 0.02f, 6, 0.90f)
+            new RingProfile(0.0f, -0.24f, 0.0f, 0.39f, 0.27f, 0.03f, 6, 0.72f),
+            new RingProfile(0.0f, -0.10f, 0.0f, 0.42f, 0.29f, 0.04f, 6, 0.84f),
+            new RingProfile(0.0f, 0.08f, 0.0f, 0.44f, 0.31f, 0.03f, 6, 0.95f),
+            new RingProfile(0.0f, 0.24f, 0.0f, 0.43f, 0.30f, 0.02f, 6, 0.94f),
+            new RingProfile(0.0f, 0.38f, 0.0f, 0.40f, 0.28f, 0.02f, 6, 0.90f)
+        };
+        // Chainmail inner skirt under the girdle (fills hip/thigh socket gaps)
+        RingProfile[] pelvisInner = {
+            new RingProfile(0.0f, -0.26f, 0.0f, 0.34f, 0.23f, 0.68f),
+            new RingProfile(0.0f, -0.08f, 0.0f, 0.37f, 0.25f, 0.80f),
+            new RingProfile(0.0f, 0.16f, 0.0f, 0.36f, 0.24f, 0.88f)
         };
         addLoftedRingStrip(
-                armor, 12, girdle, true, true, AshvaldTextures.UV_BLACK_IRON, IRON_MID, false, -1.0f);
+                armor, 12, pelvisInner, true, false, AshvaldTextures.UV_DARK_UNDERLAYER, IRON_DEEP, false, -1.0f);
+        // Hip joint socket spheres sealing PELVIS<->THIGH gaps
+        addJointSphere(armor, 0.31f, -0.04f, 0.0f, 0.27f, AshvaldTextures.UV_DARK_UNDERLAYER, IRON_DEEP);
+        addJointSphere(armor, -0.31f, -0.04f, 0.0f, 0.27f, AshvaldTextures.UV_DARK_UNDERLAYER, IRON_DEEP);
+        // Girdle darkened IRON_MID -> IRON_DARK: no bright horizontal seam below the gold belt.
+        addLoftedRingStrip(
+                armor, 12, girdle, true, true, AshvaldTextures.UV_BLACK_IRON, IRON_DARK, false, -1.0f);
 
         // Heavy riveted war-belt band around waist
         RingProfile[] belt = {
-            new RingProfile(0.0f, 0.01f, 0.0f, 0.445f, 0.305f, 0.85f),
-            new RingProfile(0.0f, 0.07f, 0.0f, 0.455f, 0.312f, 1.00f),
-            new RingProfile(0.0f, 0.12f, 0.0f, 0.442f, 0.302f, 0.88f)
+            new RingProfile(0.0f, 0.14f, 0.0f, 0.455f, 0.313f, 0.85f),
+            new RingProfile(0.0f, 0.22f, 0.0f, 0.465f, 0.320f, 1.00f),
+            new RingProfile(0.0f, 0.29f, 0.0f, 0.452f, 0.310f, 0.88f)
         };
         addLoftedRingStrip(
                 armor, 12, belt, false, false, AshvaldTextures.UV_GOLD_TRIM, BRASS_MID, false, -1.0f);
@@ -173,8 +186,8 @@ public final class AshvaldMeshGeometry {
                 -26.0f,
                 26.0f,
                 4,
-                new float[] {-0.03f, 0.06f, 0.15f},
-                new float[] {0.17f, 0.21f, 0.17f},
+                new float[] {0.14f, 0.19f, 0.28f}, // bottom skirt raised 0.10 -> 0.14: flush with belt bottom, no bright rim below belt
+                new float[] {0.22f, 0.26f, 0.22f},
                 new float[] {0.0f, 0.025f, 0.0f},
                 0.032f,
                 new float[] {0.82f, 1.02f, 0.92f},
@@ -184,8 +197,8 @@ public final class AshvaldMeshGeometry {
         // Central buckle diamond finial
         addFacetedSpire(
                 armor,
-                0.0f, 0.06f, 0.35f, 0.045f, 0.045f,
-                0.0f, 0.06f, 0.42f,
+                0.0f, 0.19f, 0.40f, 0.05f, 0.05f,
+                0.0f, 0.19f, 0.47f,
                 6, 1, 1.0f, AshvaldTextures.UV_BLACK_IRON, IRON_LIGHT);
 
         // Left & right 3-tiered curved lamellar tassets (草摺) flaring over thighs
@@ -216,25 +229,29 @@ public final class AshvaldMeshGeometry {
             }
         }
 
-        // Front (3 strips) & Back (3 strips) tattered waist banners (double-sided with nz > 0.5 and nz < -0.5)
+        // Front (3 strips) & Back (3 strips) tattered waist banners (double-sided with nz > 0.5 and nz < -0.5).
+        // Top raised -0.02 -> +0.15 so the banners tuck underneath the gold war-belt
+        // (y=0.14..0.29, front rz~=0.313 at y=0.14) instead of exposing the girdle seam
+        // below it; length extended by the same 0.17 so the hem Y is unchanged. The
+        // cloth flares from z=+/-0.312 at the top to +/-0.37 at the hem.
         float[] bannerCentersX = {-0.18f, 0.0f, 0.18f};
         float[] bannerLengths = {0.58f, 0.72f, 0.58f};
         float[] bannerWidths = {0.082f, 0.098f, 0.082f};
         for (int sideZ = -1; sideZ <= 1; sideZ += 2) {
-            float baseZ = sideZ > 0 ? 0.305f : -0.305f;
+            float baseZ = sideZ > 0 ? 0.312f : -0.312f;
             float flareDir = sideZ > 0 ? 1.0f : -1.0f;
             for (int i = 0; i < 3; i++) {
                 float cx = bannerCentersX[i];
                 float wTop = bannerWidths[i];
-                float len = bannerLengths[i];
+                float len = bannerLengths[i] + 0.17f; // extended top (+0.15), hem Y unchanged
                 int segs = 3;
                 for (int s = 0; s < segs; s++) {
                     float f0 = s / (float) segs;
                     float f1 = (s + 1) / (float) segs;
-                    float y0 = -0.02f - len * f0;
-                    float y1 = -0.02f - len * f1;
-                    float z0 = baseZ + flareDir * (0.045f * f0 + 0.015f * (float) Math.sin(f0 * Math.PI));
-                    float z1 = baseZ + flareDir * (0.045f * f1 + 0.015f * (float) Math.sin(f1 * Math.PI));
+                    float y0 = 0.15f - len * f0;
+                    float y1 = 0.15f - len * f1;
+                    float z0 = baseZ + flareDir * (0.058f * f0 + 0.015f * (float) Math.sin(f0 * Math.PI));
+                    float z1 = baseZ + flareDir * (0.058f * f1 + 0.015f * (float) Math.sin(f1 * Math.PI));
                     float hw0 = wTop * (1.0f + 0.18f * f0);
                     float hw1 = wTop * (s == segs - 1 ? 0.82f : (1.0f + 0.18f * f1));
                     float u0 = AshvaldTextures.UV_CAPE_CLOTH.lerpU(0.15f + i * 0.25f);
@@ -250,34 +267,61 @@ public final class AshvaldMeshGeometry {
                             cx + hw1, y1, z1, u1, v1,
                             cx - hw1, y1, z1, u0, v1,
                             0.008f, tint, false);
-                    if (s >= 1) {
+                    if (s == segs - 1) {
+                        // Hem-only ember glow, 0.010m outside the armor cloth (hem via alpha-0 emissive tex)
                         addDoubleSidedStripQuad(
                                 emissive,
-                                cx - hw0, y0, z0 + flareDir * 0.004f, u0, v0,
-                                cx + hw0, y0, z0 + flareDir * 0.004f, u1, v0,
-                                cx + hw1, y1, z1 + flareDir * 0.004f, u1, v1,
-                                cx - hw1, y1, z1 + flareDir * 0.004f, u0, v1,
+                                cx - hw0, y0, z0 + flareDir * 0.010f, u0, v0,
+                                cx + hw0, y0, z0 + flareDir * 0.010f, u1, v0,
+                                cx + hw1, y1, z1 + flareDir * 0.010f, u1, v1,
+                                cx - hw1, y1, z1 + flareDir * 0.010f, u0, v1,
                                 0.008f, WHITE, true);
                     }
                 }
             }
+        }
+        // Side waist-cloths (+/-X) so no angle shows a bare hip gap
+        for (int sideX = -1; sideX <= 1; sideX += 2) {
+            float sx = sideX * 0.44f;
+            addOrientedQuad(armor,
+                    sx, -0.04f, -0.11f, AshvaldTextures.UV_CAPE_CLOTH.lerpU(0.2f), AshvaldTextures.UV_CAPE_CLOTH.lerpV(0.1f),
+                    sx, -0.04f, 0.11f, AshvaldTextures.UV_CAPE_CLOTH.lerpU(0.3f), AshvaldTextures.UV_CAPE_CLOTH.lerpV(0.1f),
+                    sx + sideX * 0.03f, -0.52f, 0.09f, AshvaldTextures.UV_CAPE_CLOTH.lerpU(0.3f), AshvaldTextures.UV_CAPE_CLOTH.lerpV(0.6f),
+                    sx + sideX * 0.03f, -0.52f, -0.09f, AshvaldTextures.UV_CAPE_CLOTH.lerpU(0.2f), AshvaldTextures.UV_CAPE_CLOTH.lerpV(0.6f),
+                    (float) sideX, 0.0f, 0.0f, CAPE_TINT, false, -1.0f);
+            addOrientedQuad(armor,
+                    sx, -0.04f, 0.11f, AshvaldTextures.UV_CAPE_CLOTH.lerpU(0.3f), AshvaldTextures.UV_CAPE_CLOTH.lerpV(0.1f),
+                    sx, -0.04f, -0.11f, AshvaldTextures.UV_CAPE_CLOTH.lerpU(0.2f), AshvaldTextures.UV_CAPE_CLOTH.lerpV(0.1f),
+                    sx + sideX * 0.038f, -0.52f, -0.09f, AshvaldTextures.UV_CAPE_CLOTH.lerpU(0.2f), AshvaldTextures.UV_CAPE_CLOTH.lerpV(0.6f),
+                    sx + sideX * 0.038f, -0.52f, 0.09f, AshvaldTextures.UV_CAPE_CLOTH.lerpU(0.3f), AshvaldTextures.UV_CAPE_CLOTH.lerpV(0.6f),
+                    -(float) sideX, 0.0f, 0.0f, shadeArgb(CAPE_TINT, 0.85f), false, -1.0f);
         }
     }
 
     private static void buildSpineLower(List<Quad> armor) {
         // 12-sided wasp-waist sculpted lower cuirass flaring upward into the ribcage
         RingProfile[] waist = {
-            new RingProfile(0.0f, -0.06f, 0.0f, 0.34f, 0.23f, 0.04f, 6, 0.76f),
-            new RingProfile(0.0f, 0.10f, 0.01f, 0.36f, 0.25f, 0.05f, 6, 0.85f),
-            new RingProfile(0.0f, 0.30f, 0.02f, 0.42f, 0.28f, 0.05f, 6, 0.93f),
-            new RingProfile(0.0f, 0.50f, 0.01f, 0.47f, 0.31f, 0.04f, 6, 0.98f)
+            new RingProfile(0.0f, -0.14f, 0.0f, 0.36f, 0.24f, 0.04f, 6, 0.72f),
+            new RingProfile(0.0f, 0.02f, 0.0f, 0.38f, 0.26f, 0.05f, 6, 0.82f),
+            new RingProfile(0.0f, 0.22f, 0.01f, 0.41f, 0.28f, 0.05f, 6, 0.90f),
+            new RingProfile(0.0f, 0.40f, 0.02f, 0.45f, 0.30f, 0.04f, 6, 0.96f),
+            new RingProfile(0.0f, 0.54f, 0.01f, 0.48f, 0.32f, 0.04f, 6, 0.98f)
         };
+        // Chainmail abdomen inner column (overlaps PELVIS top by 22cm at rest)
+        RingProfile[] abdomenInner = {
+            new RingProfile(0.0f, -0.16f, 0.0f, 0.32f, 0.21f, 0.66f),
+            new RingProfile(0.0f, 0.10f, 0.0f, 0.34f, 0.23f, 0.78f),
+            new RingProfile(0.0f, 0.36f, 0.01f, 0.38f, 0.25f, 0.88f),
+            new RingProfile(0.0f, 0.56f, 0.01f, 0.40f, 0.27f, 0.92f)
+        };
+        addLoftedRingStrip(
+                armor, 12, abdomenInner, true, false, AshvaldTextures.UV_DARK_UNDERLAYER, IRON_DEEP, false, -1.0f);
         addLoftedRingStrip(
                 armor, 12, waist, true, true, AshvaldTextures.UV_BLACK_IRON, IRON_DARK, false, -1.0f);
 
-        // Front segmented abdominal lamellar plates (2 overlapping curved lames)
-        for (int i = 0; i < 2; i++) {
-            float yBase = 0.04f + i * 0.20f;
+        // Front segmented abdominal lamellar plates (3 overlapping curved lames)
+        for (int i = 0; i < 3; i++) {
+            float yBase = -0.06f + i * 0.18f;
             addCurvedArmorShell(
                     armor,
                     0.0f,
@@ -295,77 +339,140 @@ public final class AshvaldMeshGeometry {
                     false);
         }
 
-        // Lower 2 dorsal curved spine blades (part of 5-blade dorsal spine ridge)
+        // Lower 2 dorsal spine ridges (tucked cleanly under the cape so nothing clips through CAPE_0/1)
         addCurvedHorn(
                 armor,
-                0.0f, 0.12f, -0.25f,
-                0.0f, 0.10f, -0.44f,
-                0.0f, 0.24f, -0.52f,
-                0.046f, 0.072f, 6, 3, AshvaldTextures.UV_BLACK_IRON, IRON_MID);
+                0.0f, 0.12f, -0.22f,
+                0.0f, 0.12f, -0.34f,
+                0.0f, 0.24f, -0.39f,
+                0.044f, 0.066f, 6, 3, AshvaldTextures.UV_BLACK_IRON, IRON_MID);
         addCurvedHorn(
                 armor,
-                0.0f, 0.34f, -0.28f,
-                0.0f, 0.34f, -0.48f,
-                0.0f, 0.50f, -0.58f,
-                0.050f, 0.078f, 6, 3, AshvaldTextures.UV_BLACK_IRON, IRON_MID);
+                0.0f, 0.34f, -0.24f,
+                0.0f, 0.36f, -0.36f,
+                0.0f, 0.48f, -0.41f,
+                0.046f, 0.068f, 6, 3, AshvaldTextures.UV_BLACK_IRON, IRON_MID);
     }
 
     private static void buildSpineUpper(List<Quad> armor, List<Quad> emissive) {
         // 12-sided broad forged cathedral cuirass (tapered lower chest -> massive shoulders)
         RingProfile[] chest = {
-            new RingProfile(0.0f, -0.08f, 0.0f, 0.45f, 0.30f, 0.04f, 6, 0.78f),
-            new RingProfile(0.0f, 0.10f, 0.02f, 0.54f, 0.34f, 0.05f, 6, 0.92f),
-            new RingProfile(0.0f, 0.28f, 0.01f, 0.59f, 0.36f, 0.05f, 6, 1.00f),
-            new RingProfile(0.0f, 0.44f, -0.01f, 0.50f, 0.31f, 0.03f, 6, 0.92f)
+            new RingProfile(0.0f, -0.08f, 0.0f, 0.45f, 0.33f, 0.04f, 6, 0.78f),
+            new RingProfile(0.0f, 0.12f, 0.02f, 0.54f, 0.38f, 0.05f, 6, 0.92f),
+            new RingProfile(0.0f, 0.32f, 0.01f, 0.60f, 0.42f, 0.05f, 6, 1.00f),
+            new RingProfile(0.0f, 0.48f, 0.0f, 0.62f, 0.43f, 0.04f, 6, 0.98f),
+            new RingProfile(0.0f, 0.64f, -0.01f, 0.55f, 0.38f, 0.03f, 6, 0.92f)
         };
+        // Chainmail shoulder sockets sealing both armpits (overlap shoulder domes at any pose)
+        addJointSphere(armor, 0.52f, 0.44f, 0.0f, 0.25f, AshvaldTextures.UV_DARK_UNDERLAYER, IRON_DEEP);
+        addJointSphere(armor, -0.52f, 0.44f, 0.0f, 0.25f, AshvaldTextures.UV_DARK_UNDERLAYER, IRON_DEEP);
         addLoftedRingStrip(
                 armor, 12, chest, true, true, AshvaldTextures.UV_BLACK_IRON, IRON_MID, false, -1.0f);
 
-        // Recessed multi-layered Ash Furnace Core (灰の炉心) in center chest (+Z)
-        RingProfile[] coreHousing = {
-            new RingProfile(0.0f, 0.03f, 0.28f, 0.21f, 0.12f, 0.08f, 8, 0.72f),
-            new RingProfile(0.0f, 0.16f, 0.31f, 0.26f, 0.14f, 0.09f, 8, 0.90f),
-            new RingProfile(0.0f, 0.29f, 0.30f, 0.25f, 0.13f, 0.08f, 8, 0.95f),
-            new RingProfile(0.0f, 0.39f, 0.26f, 0.18f, 0.10f, 0.06f, 8, 0.80f)
-        };
-        addLoftedRingStrip(
-                armor, 10, coreHousing, true, true, AshvaldTextures.UV_CHEST_CORE, IRON_LIGHT, false, -1.0f);
+        // B-209 Lane B: sculpted elliptical chest plates hugging the cuirass loft (proud +0.020m,
+        // skirted down to the loft surface) so the chest no longer reads as one flat gray board.
+        // Left (+X) and right (-X) pectoral shells flank the furnace core, a layered lower-chest
+        // chevron plate sits below the furnace mouth, and shoulder-socket collar plates cover the
+        // raw armpit cylinder/sphere seam on both sides.
+        addEllipticalChestPlate(armor, 36.0f, 78.0f, new float[] {0.10f, 0.28f, 0.46f}, 2, 0.020f,
+                AshvaldTextures.UV_BLACK_IRON, IRON_MID, 0.98f);
+        addEllipticalChestPlate(armor, -78.0f, -36.0f, new float[] {0.10f, 0.28f, 0.46f}, 2, 0.020f,
+                AshvaldTextures.UV_BLACK_IRON, IRON_MID, 0.98f);
+        addEllipticalChestPlate(armor, -52.0f, 52.0f, new float[] {-0.04f, 0.10f}, 5, 0.016f,
+                AshvaldTextures.UV_BLACK_IRON, IRON_DARK, 0.90f);
+        addEllipticalChestPlate(armor, 45.0f, 105.0f, new float[] {0.34f, 0.48f, 0.60f}, 2, 0.014f,
+                AshvaldTextures.UV_BLACK_IRON, IRON_LIGHT, 0.94f);
+        addEllipticalChestPlate(armor, -105.0f, -45.0f, new float[] {0.34f, 0.48f, 0.60f}, 2, 0.014f,
+                AshvaldTextures.UV_BLACK_IRON, IRON_LIGHT, 0.94f);
+        // Subtle brass rib edging along the top edge of each pectoral shell
+        addCurvedRib(armor,
+                0.372f, 0.468f, 0.370f, 0.53f, 0.52f, 0.250f, 0.62f, 0.468f, 0.100f,
+                0.014f, 0.012f, 2, AshvaldTextures.UV_GOLD_TRIM, BRASS_MID);
+        addCurvedRib(armor,
+                -0.372f, 0.468f, 0.370f, -0.53f, 0.52f, 0.250f, -0.62f, 0.468f, 0.100f,
+                0.014f, 0.012f, 2, AshvaldTextures.UV_GOLD_TRIM, BRASS_MID);
 
-        // Glowing multi-layered inner furnace ember core
-        RingProfile[] coreGlow = {
-            new RingProfile(0.0f, 0.05f, 0.30f, 0.19f, 0.115f, 0.06f, 8, 1.0f),
-            new RingProfile(0.0f, 0.17f, 0.335f, 0.24f, 0.135f, 0.08f, 8, 1.0f),
-            new RingProfile(0.0f, 0.29f, 0.325f, 0.23f, 0.125f, 0.07f, 8, 1.0f),
-            new RingProfile(0.0f, 0.38f, 0.285f, 0.16f, 0.095f, 0.05f, 8, 1.0f)
-        };
-        addLoftedRingStrip(
-                emissive, 10, coreGlow, false, false, AshvaldTextures.UV_CHEST_CORE, WHITE, true, -1.0f);
-
-        // 6 radially arching gothic rib bars framing the Ash Furnace Core (3 left, 3 right)
-        float[] ribYStart = {0.06f, 0.19f, 0.32f};
-        float[] ribYEnd = {0.02f, 0.17f, 0.35f};
-        float[] ribOutX = {0.42f, 0.50f, 0.48f};
-        for (int side = -1; side <= 1; side += 2) {
-            for (int r = 0; r < 3; r++) {
-                float sx = side * 0.11f;
-                float sy = ribYStart[r];
-                float sz = 0.42f;
-                float mx = side * (ribOutX[r] * 0.68f);
-                float my = (sy + ribYEnd[r]) * 0.5f + 0.03f;
-                float mz = 0.44f - r * 0.02f;
-                float ex = side * ribOutX[r];
-                float ey = ribYEnd[r];
-                float ez = 0.14f;
-                addCurvedRib(
-                        armor,
-                        sx, sy, sz,
-                        mx, my, mz,
-                        ex, ey, ez,
-                        0.032f, 0.036f, 4,
-                        r == 2 ? AshvaldTextures.UV_GOLD_TRIM : AshvaldTextures.UV_BLACK_IRON,
-                        r == 2 ? BRASS_MID : IRON_LIGHT);
-            }
+        // Ash Furnace Core (5.4): a proud elliptical furnace pot on the FRONT (+Z) chest.
+        // The chest loft front reaches z~=0.43..0.45, so the old flush plates (z<=0.442) were
+        // buried and their centre was covered by a horizontal cage arch. The housing side wall
+        // now stands from z=0.375 (embedded) to a front rim at z~=0.50, the emissive amber dome
+        // bulges to z=0.585, and a thin-bar grate cage (octagonal brass frame + 3 verticals +
+        // 2 horizontals) sits in front of it, leaving wide amber panes visible between the bars.
+        addFurnaceHousing(armor);
+        addFurnaceDome(emissive);
+        float furnaceCy = 0.33f;
+        // B-209 Lane B: stepped octagonal iron collar band centered at (0, furnaceCy) standing
+        // proud of the housing side wall (front ring z=0.512 just behind the brass frame plane,
+        // twisted 22.5deg to align edge-for-edge with the octagonal brass cage). Open tube (no
+        // caps) so the molten dome stays visible.
+        float octTwist = (float) Math.toRadians(22.5f);
+        addLoftedTubeZAt(
+                armor,
+                0.0f,
+                furnaceCy,
+                8,
+                new float[] {0.462f, 0.512f},
+                new float[] {0.328f, 0.316f},
+                new float[] {0.268f, 0.256f},
+                new float[] {octTwist, octTwist},
+                new float[] {0.85f, 1.0f},
+                false, false,
+                AshvaldTextures.UV_BLACK_IRON, IRON_DARK, false, -1.0f);
+        float frameRx = 0.285f;
+        float frameRy = 0.225f;
+        float frameZ = 0.525f;
+        // Octagonal brass cage frame around the furnace mouth (8 sides, corners at 22.5deg steps)
+        for (int i = 0; i < 8; i++) {
+            float a0 = (float) Math.toRadians(22.5f + i * 45.0f);
+            float am = (float) Math.toRadians(45.0f + i * 45.0f);
+            float a1 = (float) Math.toRadians(67.5f + i * 45.0f);
+            addCurvedRib(armor,
+                    (float) Math.cos(a0) * frameRx, furnaceCy + (float) Math.sin(a0) * frameRy, frameZ,
+                    (float) Math.cos(am) * frameRx * 1.05f, furnaceCy + (float) Math.sin(am) * frameRy * 1.05f, frameZ + 0.014f,
+                    (float) Math.cos(a1) * frameRx, furnaceCy + (float) Math.sin(a1) * frameRy, frameZ,
+                    0.028f, 0.028f, 3, AshvaldTextures.UV_GOLD_TRIM, BRASS_MID);
         }
+        // Rivet bosses on the four diagonal frame corners
+        float[] bossDeg = {45.0f, 135.0f, 225.0f, 315.0f};
+        for (float deg : bossDeg) {
+            float rad = (float) Math.toRadians(deg);
+            float bx = (float) Math.cos(rad) * frameRx;
+            float by = furnaceCy + (float) Math.sin(rad) * frameRy;
+            addFacetedSpire(armor,
+                    bx, by, 0.535f, 0.030f, 0.030f,
+                    bx, by, 0.590f,
+                    6, 1, 0.7f, AshvaldTextures.UV_GOLD_TRIM, BRASS_BRIGHT);
+        }
+        // Thin vertical grate bars (x=-0.14/0/+0.14) following the dome bulge, ends sunk into the frame
+        float[] grateX = {-0.14f, 0.0f, 0.14f};
+        for (float gx : grateX) {
+            float halfSpan = frameRy * (float) Math.sqrt(Math.max(0.2f, 1.0f - (gx / frameRx) * (gx / frameRx))) * 1.02f;
+            float fr = Math.abs(gx) / 0.235f;
+            float domeZ = 0.50f + 0.085f * (float) Math.pow(Math.max(0.0f, 1.0f - fr * fr), 1.15);
+            addCurvedRib(armor,
+                    gx, furnaceCy - halfSpan, 0.515f,
+                    gx, furnaceCy, domeZ + 0.028f,
+                    gx, furnaceCy + halfSpan, 0.515f,
+                    0.025f, 0.021f, 4, AshvaldTextures.UV_BLACK_IRON, IRON_LIGHT);
+        }
+        // Thin horizontal grate bars above/below the heart (never across the brightest centre)
+        float[] grateY = {0.20f, 0.46f};
+        for (float gy : grateY) {
+            float dy = gy - furnaceCy;
+            float halfSpan = frameRx * (float) Math.sqrt(Math.max(0.2f, 1.0f - (dy / frameRy) * (dy / frameRy))) * 1.02f;
+            float fr = Math.abs(dy) / 0.185f;
+            float domeZ = 0.50f + 0.085f * (float) Math.pow(Math.max(0.0f, 1.0f - fr * fr), 1.15);
+            addCurvedRib(armor,
+                    -halfSpan, gy, 0.515f,
+                    0.0f, gy, domeZ + 0.028f,
+                    halfSpan, gy, 0.515f,
+                    0.025f, 0.021f, 4, AshvaldTextures.UV_BLACK_IRON, IRON_LIGHT);
+        }
+        // Back cape clasp: large brass disc + boss protecting the back (-Z)
+        addFacetedSpire(armor,
+                0.0f, 0.42f, -0.40f, 0.11f, 0.045f,
+                0.0f, 0.42f, -0.50f,
+                8, 1, 1.0f, AshvaldTextures.UV_GOLD_TRIM, BRASS_BRIGHT);
 
         // Upper gorget base ring with brass trim
         RingProfile[] gorgetBase = {
@@ -376,34 +483,156 @@ public final class AshvaldMeshGeometry {
         addLoftedRingStrip(
                 armor, 12, gorgetBase, false, false, AshvaldTextures.UV_GOLD_TRIM, BRASS_MID, false, -1.0f);
 
-        // Upper 3 dorsal curved spine blades (completing the 5-blade dorsal spine column)
+        // Upper 3 dorsal spine ridges (recessed cleanly under CAPE_0 so no dark sliver pokes through the cloth)
         addCurvedHorn(
                 armor,
-                0.0f, 0.04f, -0.32f,
-                0.0f, 0.08f, -0.54f,
-                0.0f, 0.24f, -0.62f,
-                0.054f, 0.082f, 6, 3, AshvaldTextures.UV_BLACK_IRON, IRON_MID);
+                0.0f, 0.04f, -0.26f,
+                0.0f, 0.08f, -0.38f,
+                0.0f, 0.22f, -0.42f,
+                0.048f, 0.070f, 6, 3, AshvaldTextures.UV_BLACK_IRON, IRON_MID);
         addCurvedHorn(
                 armor,
-                0.0f, 0.22f, -0.34f,
-                0.0f, 0.28f, -0.58f,
-                0.0f, 0.46f, -0.64f,
-                0.052f, 0.080f, 6, 3, AshvaldTextures.UV_BLACK_IRON, IRON_LIGHT);
+                0.0f, 0.22f, -0.28f,
+                0.0f, 0.28f, -0.40f,
+                0.0f, 0.44f, -0.43f,
+                0.046f, 0.068f, 6, 3, AshvaldTextures.UV_BLACK_IRON, IRON_LIGHT);
         addCurvedHorn(
                 armor,
-                0.0f, 0.38f, -0.31f,
-                0.0f, 0.46f, -0.52f,
-                0.0f, 0.62f, -0.54f,
-                0.044f, 0.068f, 6, 3, AshvaldTextures.UV_GOLD_TRIM, BRASS_MID);
+                0.0f, 0.38f, -0.26f,
+                0.0f, 0.45f, -0.37f,
+                0.0f, 0.58f, -0.40f,
+                0.040f, 0.060f, 6, 3, AshvaldTextures.UV_GOLD_TRIM, BRASS_MID);
+    }
+
+    /** Interpolated SPINE_UPPER chest loft radii at height {@code y}: returns {rx, rz, cz}. */
+    private static float[] chestProfileAt(float y) {
+        float[] ys = {-0.08f, 0.12f, 0.32f, 0.48f, 0.64f};
+        float[] rxs = {0.45f, 0.54f, 0.60f, 0.62f, 0.55f};
+        float[] rzs = {0.33f, 0.38f, 0.42f, 0.43f, 0.38f};
+        float[] czs = {0.0f, 0.02f, 0.01f, 0.0f, -0.01f};
+        int i = 0;
+        while (i < ys.length - 2 && y > ys[i + 1]) {
+            i++;
+        }
+        float f = (y - ys[i]) / (ys[i + 1] - ys[i]);
+        f = Math.max(0.0f, Math.min(1.0f, f));
+        return new float[] {
+            rxs[i] + (rxs[i + 1] - rxs[i]) * f,
+            rzs[i] + (rzs[i + 1] - rzs[i]) * f,
+            czs[i] + (czs[i + 1] - czs[i]) * f
+        };
+    }
+
+    /**
+     * Elliptical chest plate following the SPINE_UPPER cuirass loft: outer grid proud of the loft
+     * by {@code proud}, with a skirt rim on all four borders dropping back to the loft surface
+     * (+0.002m) so the plate edge never floats. Theta is in the loft convention (0 deg = +Z front,
+     * +90 deg = +X). Outward CCW winding is guaranteed by {@link #addOrientedQuad} hint flipping.
+     */
+    private static void addEllipticalChestPlate(
+            List<Quad> out,
+            float thetaStartDeg,
+            float thetaEndDeg,
+            float[] ys,
+            int cols,
+            float proud,
+            UvRect uv,
+            int baseArgb,
+            float ao) {
+        int rows = ys.length;
+        if (rows < 2 || cols < 1) {
+            return;
+        }
+        float[][] ox = new float[rows][cols + 1];
+        float[][] oz = new float[rows][cols + 1];
+        float[][] sx = new float[rows][cols + 1];
+        float[][] sz = new float[rows][cols + 1];
+        float[][] scz = new float[rows][cols + 1];
+        for (int r = 0; r < rows; r++) {
+            float[] prof = chestProfileAt(ys[r]);
+            float rx = prof[0];
+            float rz = prof[1];
+            float cz = prof[2];
+            for (int c = 0; c <= cols; c++) {
+                float rad = (float) Math.toRadians(thetaStartDeg + (thetaEndDeg - thetaStartDeg) * (c / (float) cols));
+                float sin = (float) Math.sin(rad);
+                float cos = (float) Math.cos(rad);
+                ox[r][c] = sin * (rx + proud);
+                oz[r][c] = cz + cos * (rz + proud);
+                sx[r][c] = sin * (rx + 0.002f);
+                sz[r][c] = cz + cos * (rz + 0.002f);
+                scz[r][c] = cz;
+            }
+        }
+        int outerArgb = shadeArgb(baseArgb, ao);
+        int skirtArgb = shadeArgb(baseArgb, ao * 0.72f);
+        for (int r = 0; r < rows - 1; r++) {
+            float v0 = uv.lerpV(r / (float) (rows - 1));
+            float v1 = uv.lerpV((r + 1) / (float) (rows - 1));
+            for (int c = 0; c < cols; c++) {
+                float u0 = uv.lerpU(c / (float) cols);
+                float u1 = uv.lerpU((c + 1) / (float) cols);
+                float midRad = (float) Math.toRadians(
+                        thetaStartDeg + (thetaEndDeg - thetaStartDeg) * ((c + 0.5f) / cols));
+                addOrientedQuad(out,
+                        ox[r][c], ys[r], oz[r][c], u0, v0,
+                        ox[r][c + 1], ys[r], oz[r][c + 1], u1, v0,
+                        ox[r + 1][c + 1], ys[r + 1], oz[r + 1][c + 1], u1, v1,
+                        ox[r + 1][c], ys[r + 1], oz[r + 1][c], u0, v1,
+                        (float) Math.sin(midRad), 0.0f, (float) Math.cos(midRad),
+                        outerArgb, false, -1.0f);
+            }
+        }
+        // Top & bottom skirt rims (outer grid down to the loft surface)
+        int top = rows - 1;
+        for (int c = 0; c < cols; c++) {
+            float u0 = uv.lerpU(c / (float) cols);
+            float u1 = uv.lerpU((c + 1) / (float) cols);
+            addOrientedQuad(out,
+                    ox[top][c], ys[top], oz[top][c], u0, uv.v1(),
+                    ox[top][c + 1], ys[top], oz[top][c + 1], u1, uv.v1(),
+                    sx[top][c + 1], ys[top], sz[top][c + 1], u1, uv.v0(),
+                    sx[top][c], ys[top], sz[top][c], u0, uv.v0(),
+                    0.0f, 1.0f, 0.0f, skirtArgb, false, -1.0f);
+            addOrientedQuad(out,
+                    ox[0][c], ys[0], oz[0][c], u0, uv.v0(),
+                    ox[0][c + 1], ys[0], oz[0][c + 1], u1, uv.v0(),
+                    sx[0][c + 1], ys[0], sz[0][c + 1], u1, uv.v1(),
+                    sx[0][c], ys[0], sz[0][c], u0, uv.v1(),
+                    0.0f, -1.0f, 0.0f, skirtArgb, false, -1.0f);
+        }
+        // Side skirt rims at thetaStart (outward = -tangent) and thetaEnd (outward = +tangent)
+        float rad0 = (float) Math.toRadians(thetaStartDeg);
+        float rad1 = (float) Math.toRadians(thetaEndDeg);
+        for (int r = 0; r < rows - 1; r++) {
+            float v0 = uv.lerpV(r / (float) (rows - 1));
+            float v1 = uv.lerpV((r + 1) / (float) (rows - 1));
+            addOrientedQuad(out,
+                    ox[r][0], ys[r], oz[r][0], uv.u0(), v0,
+                    ox[r + 1][0], ys[r + 1], oz[r + 1][0], uv.u0(), v1,
+                    sx[r + 1][0], ys[r + 1], sz[r + 1][0], uv.u1(), v1,
+                    sx[r][0], ys[r], sz[r][0], uv.u1(), v0,
+                    -(float) Math.cos(rad0), 0.0f, (float) Math.sin(rad0),
+                    skirtArgb, false, -1.0f);
+            addOrientedQuad(out,
+                    ox[r][cols], ys[r], oz[r][cols], uv.u1(), v0,
+                    ox[r + 1][cols], ys[r + 1], oz[r + 1][cols], uv.u1(), v1,
+                    sx[r + 1][cols], ys[r + 1], sz[r + 1][cols], uv.u0(), v1,
+                    sx[r][cols], ys[r], sz[r][cols], uv.u0(), v0,
+                    (float) Math.cos(rad1), 0.0f, -(float) Math.sin(rad1),
+                    skirtArgb, false, -1.0f);
+        }
     }
 
     private static void buildNeck(List<Quad> armor) {
         // 10-sided armored mail/underlayer neck column
         RingProfile[] neckCol = {
-            new RingProfile(0.0f, -0.05f, 0.0f, 0.17f, 0.17f, 0.72f),
-            new RingProfile(0.0f, 0.08f, 0.0f, 0.15f, 0.155f, 0.80f),
-            new RingProfile(0.0f, 0.23f, 0.0f, 0.145f, 0.15f, 0.88f)
+            new RingProfile(0.0f, -0.10f, 0.0f, 0.19f, 0.19f, 0.70f),
+            new RingProfile(0.0f, 0.04f, 0.01f, 0.17f, 0.175f, 0.78f),
+            new RingProfile(0.0f, 0.18f, 0.01f, 0.165f, 0.17f, 0.86f),
+            new RingProfile(0.0f, 0.30f, 0.02f, 0.17f, 0.175f, 0.88f)
         };
+        addJointSphere(armor, 0.0f, 0.02f, 0.01f, 0.19f, AshvaldTextures.UV_DARK_UNDERLAYER, IRON_DEEP);
         addLoftedRingStrip(
                 armor, 10, neckCol, true, true, AshvaldTextures.UV_DARK_UNDERLAYER, IRON_DEEP, false, -1.0f);
 
@@ -415,8 +644,8 @@ public final class AshvaldMeshGeometry {
                 -70.0f,
                 70.0f,
                 5,
-                new float[] {-0.02f, 0.08f, 0.17f},
-                new float[] {0.22f, 0.24f, 0.25f},
+                new float[] {-0.04f, 0.10f, 0.24f},
+                new float[] {0.24f, 0.26f, 0.28f},
                 new float[] {0.0f, 0.015f, 0.025f},
                 0.022f,
                 new float[] {0.82f, 0.96f, 0.90f},
@@ -430,27 +659,44 @@ public final class AshvaldMeshGeometry {
                 110.0f,
                 250.0f,
                 5,
-                new float[] {-0.02f, 0.10f, 0.22f},
-                new float[] {0.23f, 0.25f, 0.27f},
+                new float[] {-0.04f, 0.12f, 0.28f},
+                new float[] {0.25f, 0.27f, 0.30f},
                 new float[] {0.0f, -0.015f, -0.03f},
                 0.022f,
                 new float[] {0.78f, 0.92f, 0.98f},
                 AshvaldTextures.UV_GOLD_TRIM,
                 BRASS_MID,
                 false);
+        // B-209 Lane B: proud flared lower tier wrapping the full neck circumference, bridging
+        // the upper chest gorget smoothly into the helm jawline (no bucket-on-box join).
+        addCurvedArmorShell(
+                armor,
+                0.0f,
+                0.0f,
+                -180.0f,
+                180.0f,
+                6,
+                new float[] {-0.16f, 0.02f},
+                new float[] {0.305f, 0.260f},
+                new float[] {0.0f, 0.0f},
+                0.022f,
+                new float[] {0.80f, 0.95f},
+                AshvaldTextures.UV_BLACK_IRON,
+                IRON_MID,
+                false);
     }
 
     private static void buildHeadAndCrown(List<Quad> armor, List<Quad> emissive) {
-        // HEAD pivot is at world Y = 3.50m; crown spires peak around local Y = +0.41m (total ~3.91m).
+        // HEAD pivot rest Y=3.56m; helm y=-0.06..+0.40, crown tips reach local Y=+0.64 (world ~4.20m).
 
-        // 12-sided multi-ring gothic sallet / close-helm dome
+        // 12-sided massive gothic funeral-helm dome (sits behind the sculpted front mask)
         RingProfile[] helmDome = {
-            new RingProfile(0.0f, -0.06f, -0.01f, 0.165f, 0.185f, 0.74f),
-            new RingProfile(0.0f, 0.02f, 0.0f, 0.215f, 0.235f, 0.02f, 6, 0.86f),
-            new RingProfile(0.0f, 0.11f, -0.01f, 0.225f, 0.248f, 0.02f, 6, 0.96f),
-            new RingProfile(0.0f, 0.18f, -0.015f, 0.185f, 0.205f, 1.00f),
-            new RingProfile(0.0f, 0.23f, -0.02f, 0.105f, 0.125f, 0.96f),
-            new RingProfile(0.0f, 0.255f, -0.02f, 0.025f, 0.030f, 0.92f)
+            new RingProfile(0.0f, -0.06f, -0.025f, 0.23f, 0.235f, 0.74f),
+            new RingProfile(0.0f, 0.04f, -0.025f, 0.27f, 0.265f, 0.008f, 6, 0.86f),
+            new RingProfile(0.0f, 0.15f, -0.025f, 0.28f, 0.275f, 0.008f, 6, 0.96f),
+            new RingProfile(0.0f, 0.25f, -0.025f, 0.25f, 0.255f, 1.00f),
+            new RingProfile(0.0f, 0.34f, -0.025f, 0.17f, 0.185f, 0.96f),
+            new RingProfile(0.0f, 0.40f, -0.025f, 0.06f, 0.070f, 0.92f)
         };
         addLoftedRingStrip(
                 armor, 12, helmDome, true, true, AshvaldTextures.UV_BLACK_IRON, IRON_MID, false, -1.0f);
@@ -458,25 +704,25 @@ public final class AshvaldMeshGeometry {
         // Central sagittal helm comb / crest ridge sweeping front-to-back over the dome
         addCurvedRib(
                 armor,
-                0.0f, 0.17f, 0.21f,
-                0.0f, 0.30f, -0.02f,
-                0.0f, 0.06f, -0.27f,
-                0.026f, 0.044f, 5, AshvaldTextures.UV_GOLD_TRIM, BRASS_MID);
+                0.0f, 0.24f, 0.26f,
+                0.0f, 0.40f, -0.02f,
+                0.0f, 0.08f, -0.34f,
+                0.030f, 0.050f, 5, AshvaldTextures.UV_GOLD_TRIM, BRASS_MID);
 
-        // Cheek guards (頬当て) & sculpted chin bevor (顎ガード)
+        // Cheek guards (頬当て) & sculpted chin bevor (顎ガード) sitting cleanly behind mask plane
         for (int side = -1; side <= 1; side += 2) {
-            float startDeg = side > 0 ? 30.0f : -105.0f;
-            float endDeg = side > 0 ? 105.0f : -30.0f;
+            float startDeg = side > 0 ? 34.0f : -105.0f;
+            float endDeg = side > 0 ? 105.0f : -34.0f;
             addCurvedArmorShell(
                     armor,
                     0.0f,
-                    0.01f,
+                    -0.01f,
                     startDeg,
                     endDeg,
                     3,
-                    new float[] {-0.08f, 0.01f, 0.09f},
-                    new float[] {0.19f, 0.225f, 0.22f},
-                    new float[] {0.01f, 0.01f, 0.0f},
+                    new float[] {-0.08f, 0.03f, 0.13f},
+                    new float[] {0.24f, 0.27f, 0.265f},
+                    new float[] {0.008f, 0.008f, 0.0f},
                     0.020f,
                     new float[] {0.78f, 0.92f, 0.96f},
                     AshvaldTextures.UV_BLACK_IRON,
@@ -486,124 +732,140 @@ public final class AshvaldMeshGeometry {
         addCurvedArmorShell(
                 armor,
                 0.0f,
-                0.04f,
-                -42.0f,
-                42.0f,
+                0.01f,
+                -40.0f,
+                40.0f,
                 4,
-                new float[] {-0.10f, -0.04f, 0.02f},
-                new float[] {0.15f, 0.21f, 0.20f},
-                new float[] {0.02f, 0.045f, 0.03f},
+                new float[] {-0.10f, -0.03f, 0.03f},
+                new float[] {0.19f, 0.24f, 0.23f},
+                new float[] {0.015f, 0.028f, 0.018f},
                 0.022f,
                 new float[] {0.76f, 0.94f, 0.88f},
                 AshvaldTextures.UV_BLACK_IRON,
                 IRON_MID,
                 false);
 
-        // Sculpted "Iron Funeral Mask" (葬送の鉄仮面) with recessed eye sockets & brow ridge
+        // Sculpted "Iron Funeral Mask" (葬送の鉄仮面) projecting proudly ahead of dome (Z ~ 0.29..0.30)
         addCurvedArmorShell(
                 armor,
                 0.0f,
-                0.05f,
+                0.04f,
                 -36.0f,
                 36.0f,
                 4,
                 new float[] {-0.05f, 0.05f, 0.14f, 0.20f},
-                new float[] {0.165f, 0.205f, 0.215f, 0.195f},
-                new float[] {0.02f, 0.045f, 0.040f, 0.020f},
-                0.024f,
+                new float[] {0.21f, 0.235f, 0.240f, 0.220f},
+                new float[] {0.015f, 0.025f, 0.020f, 0.010f},
+                0.022f,
                 new float[] {0.84f, 1.00f, 0.96f, 0.88f},
                 AshvaldTextures.UV_MASK_FACE,
                 IRON_LIGHT,
                 false);
-        // Sculpted nasal bridge keel
+        // Sculpted nasal bridge keel (central x=0 ridge on the funeral mask)
         addCurvedRib(
                 armor,
-                0.0f, -0.04f, 0.24f,
-                0.0f, 0.08f, 0.295f,
-                0.0f, 0.18f, 0.265f,
-                0.022f, 0.024f, 3, AshvaldTextures.UV_GOLD_TRIM, BRASS_MID);
+                0.0f, -0.04f, 0.285f,
+                0.0f, 0.08f, 0.312f,
+                0.0f, 0.18f, 0.292f,
+                0.018f, 0.020f, 3, AshvaldTextures.UV_GOLD_TRIM, BRASS_MID);
 
-        // Glowing Funeral Mask slits: central vertical slit + twin recessed eye slits
+        // B-209 Lane B: sharpened brow ridge rib above the eye band (kept behind the emissive
+        // eye slits so headEmissiveEyesSitInFrontOfEyeArmor still holds with margin).
+        addCurvedRib(
+                armor,
+                -0.17f, 0.12f, 0.255f,
+                0.0f, 0.155f, 0.300f,
+                0.17f, 0.12f, 0.255f,
+                0.020f, 0.016f, 3, AshvaldTextures.UV_GOLD_TRIM, BRASS_MID);
+
+        // Glowing Funeral Mask slits: positioned strictly IN FRONT (+2.2..2.8cm) of mask armor so depth test never clips them
+        // B-209 Lane B: slits pushed +0.006m further forward and widened so they blaze clearly
+        // even when the helm is viewed from below at close range.
         UvRect maskUv = AshvaldTextures.UV_MASK_FACE;
-        // Central vertical incandescent slit (3 segments following mask curve)
+        // Central vertical incandescent slit (samples UV_MASK_FACE central slit |u-0.5| < 0.032, v = 0.24..0.72)
         float[] slitY = {-0.02f, 0.04f, 0.10f, 0.16f};
-        float[] slitZ = {0.252f, 0.275f, 0.278f, 0.260f};
+        float[] slitZ = {0.324f, 0.338f, 0.336f, 0.326f};
         for (int s = 0; s < 3; s++) {
-            float v0 = maskUv.lerpV(0.20f + s * 0.20f);
-            float v1 = maskUv.lerpV(0.40f + s * 0.20f);
+            float v0 = maskUv.lerpV(0.24f + s * 0.16f);
+            float v1 = maskUv.lerpV(0.40f + s * 0.16f);
             addOrientedQuad(
                     emissive,
-                    -0.018f, slitY[s], slitZ[s], maskUv.lerpU(0.44f), v0,
-                    0.018f, slitY[s], slitZ[s], maskUv.lerpU(0.56f), v0,
-                    0.016f, slitY[s + 1], slitZ[s + 1], maskUv.lerpU(0.56f), v1,
-                    -0.016f, slitY[s + 1], slitZ[s + 1], maskUv.lerpU(0.44f), v1,
+                    -0.025f, slitY[s], slitZ[s], maskUv.lerpU(0.45f), v0,
+                    0.025f, slitY[s], slitZ[s], maskUv.lerpU(0.55f), v0,
+                    0.023f, slitY[s + 1], slitZ[s + 1], maskUv.lerpU(0.55f), v1,
+                    -0.023f, slitY[s + 1], slitZ[s + 1], maskUv.lerpU(0.45f), v1,
                     0.0f, 0.0f, 1.0f, WHITE, true, -1.0f);
         }
-        // Twin glowing eye slits (left +X, right -X) angled fiercely outward
+        // Twin glowing eye slits (left +X, right -X) angled fiercely outward, sampling each eye core in UV_MASK_FACE
         for (int side = -1; side <= 1; side += 2) {
             float ix = side * 0.032f;
-            float ox = side * 0.105f;
-            float iz = 0.270f;
-            float oz = 0.242f;
-            float iy = 0.085f;
-            float oy = 0.108f;
-            float h = 0.016f;
+            float ox = side * 0.118f;
+            float iz = 0.336f;
+            float oz = 0.320f;
+            float iy = 0.088f;
+            float oy = 0.114f;
+            float h = 0.028f;
+            float uInner = side > 0 ? maskUv.lerpU(0.39f) : maskUv.lerpU(0.61f);
+            float uOuter = side > 0 ? maskUv.lerpU(0.21f) : maskUv.lerpU(0.79f);
             addOrientedQuad(
                     emissive,
-                    ix, iy - h, iz, maskUv.lerpU(0.30f), maskUv.lerpV(0.35f),
-                    ox, oy - h, oz, maskUv.lerpU(0.70f), maskUv.lerpV(0.35f),
-                    ox, oy + h, oz, maskUv.lerpU(0.70f), maskUv.lerpV(0.55f),
-                    ix, iy + h, iz, maskUv.lerpU(0.30f), maskUv.lerpV(0.55f),
-                    side * 0.35f, 0.0f, 0.94f, WHITE, true, -1.0f);
-            // Outer ember halo strip on mask brow
+                    ix, iy - h, iz, uInner, maskUv.lerpV(0.45f),
+                    ox, oy - h, oz, uOuter, maskUv.lerpV(0.45f),
+                    ox, oy + h, oz, uOuter, maskUv.lerpV(0.33f),
+                    ix, iy + h, iz, uInner, maskUv.lerpV(0.33f),
+                    side * 0.30f, 0.0f, 0.95f, WHITE, true, -1.0f);
+            // Soft incandescent ember bloom hugging eye brow
             addOrientedQuad(
                     emissive,
-                    ix, iy + h, iz + 0.002f, maskUv.lerpU(0.35f), maskUv.lerpV(0.45f),
-                    ox, oy + h, oz + 0.002f, maskUv.lerpU(0.65f), maskUv.lerpV(0.45f),
-                    ox * 0.95f, oy + h * 2.2f, oz - 0.004f, maskUv.lerpU(0.65f), maskUv.lerpV(0.60f),
-                    ix, iy + h * 2.0f, iz - 0.002f, maskUv.lerpU(0.35f), maskUv.lerpV(0.60f),
-                    side * 0.35f, 0.15f, 0.92f, WHITE, true, -1.0f);
+                    ix, iy + h * 0.6f, iz + 0.002f, uInner, maskUv.lerpV(0.42f),
+                    ox, oy + h * 0.6f, oz + 0.002f, uOuter, maskUv.lerpV(0.42f),
+                    ox * 0.96f, oy + h * 1.9f, oz - 0.002f, uOuter, maskUv.lerpV(0.32f),
+                    ix, iy + h * 1.8f, iz - 0.002f, uInner, maskUv.lerpV(0.32f),
+                    side * 0.30f, 0.15f, 0.94f, WHITE, true, -1.0f);
         }
 
-        // Cathedral Spire Crown: brass circlet + 9 six-sided tapered spires + 9 curved gothic arches
-        float crownBaseY = 0.19f;
+        // Cathedral Crown: wide engraved brass band (y=0.30..0.40, B-209 班2a:
+        // lowered 0.025f so the circlet sits tight on the helm dome) + 7 thick
+        // faceted spires. Spire/rib radii are thickened against close-range
+        // thin-line aliasing; winding/normals are unchanged.
+        float crownBaseY = 0.345f;
         RingProfile[] circlet = {
-            new RingProfile(0.0f, crownBaseY - 0.025f, -0.01f, 0.218f, 0.238f, 0.85f),
-            new RingProfile(0.0f, crownBaseY, -0.01f, 0.228f, 0.248f, 1.02f),
-            new RingProfile(0.0f, crownBaseY + 0.03f, -0.01f, 0.220f, 0.240f, 0.92f)
+            new RingProfile(0.0f, 0.30f, -0.01f, 0.265f, 0.285f, 0.85f),
+            new RingProfile(0.0f, crownBaseY, -0.01f, 0.275f, 0.295f, 1.02f),
+            new RingProfile(0.0f, 0.40f, -0.01f, 0.265f, 0.285f, 0.92f)
         };
         addLoftedRingStrip(
                 armor, 12, circlet, false, false, AshvaldTextures.UV_GOLD_TRIM, BRASS_BRIGHT, false, -1.0f);
 
-        int spireCount = 9;
-        float[] spireAnglesDeg = {0f, 38f, -38f, 76f, -76f, 118f, -118f, 158f, -158f};
-        float[] spireHeights = {0.225f, 0.185f, 0.185f, 0.165f, 0.165f, 0.150f, 0.150f, 0.140f, 0.140f};
+        int spireCount = 7;
+        float[] spireAnglesDeg = {0f, 52f, -52f, 104f, -104f, 156f, -156f};
+        float[] spireHeights = {0.27f, 0.20f, 0.20f, 0.17f, 0.17f, 0.15f, 0.15f};
         float[] spireBaseX = new float[spireCount];
         float[] spireBaseZ = new float[spireCount];
         for (int i = 0; i < spireCount; i++) {
             float rad = (float) Math.toRadians(spireAnglesDeg[i]);
             float sin = (float) Math.sin(rad);
             float cos = (float) Math.cos(rad);
-            float bx = sin * 0.205f;
-            float bz = -0.01f + cos * 0.225f;
-            float tx = sin * 0.255f;
-            float tz = -0.01f + cos * 0.275f;
+            float bx = sin * 0.24f;
+            float bz = -0.01f + cos * 0.26f;
+            float tx = sin * 0.28f;
+            float tz = -0.01f + cos * 0.30f;
             spireBaseX[i] = bx;
             spireBaseZ[i] = bz;
             boolean mainSpire = (i == 0 || i == 1 || i == 2);
             addFacetedSpire(
                     armor,
                     bx, crownBaseY + 0.015f, bz,
-                    mainSpire ? 0.032f : 0.026f,
-                    mainSpire ? 0.032f : 0.026f,
+                    mainSpire ? 0.064f : 0.050f,
+                    mainSpire ? 0.064f : 0.050f,
                     tx, crownBaseY + spireHeights[i], tz,
                     6, 2, 0.62f,
                     i == 0 ? AshvaldTextures.UV_GOLD_TRIM : AshvaldTextures.UV_BLACK_IRON,
                     i == 0 ? BRASS_BRIGHT : IRON_LIGHT);
         }
 
-        // 9 curved gothic lancet arches connecting adjacent spires around the circlet
-        int[] ringOrder = {0, 1, 3, 5, 7, 8, 6, 4, 2};
+        // 7 curved gothic lancet arches connecting adjacent spires around the circlet
+        int[] ringOrder = {0, 1, 3, 5, 6, 4, 2};
         for (int i = 0; i < spireCount; i++) {
             int a = ringOrder[i];
             int b = ringOrder[(i + 1) % spireCount];
@@ -614,7 +876,7 @@ public final class AshvaldMeshGeometry {
                     spireBaseX[a], crownBaseY + 0.035f, spireBaseZ[a],
                     mx, crownBaseY + 0.115f, mz,
                     spireBaseX[b], crownBaseY + 0.035f, spireBaseZ[b],
-                    0.014f, 0.016f, 2, AshvaldTextures.UV_GOLD_TRIM, BRASS_MID);
+                    0.026f, 0.028f, 2, AshvaldTextures.UV_GOLD_TRIM, BRASS_MID);
         }
     }
 
@@ -623,12 +885,14 @@ public final class AshvaldMeshGeometry {
     // =========================================================================
 
     private static void buildLeftPauldron(List<Quad> armor, List<Quad> emissive) {
-        // Colossal 4-tier lobster-tail gothic mantle on left shoulder (+X)
-        for (int tier = 0; tier < 4; tier++) {
+        // Chainmail shoulder dome (overlaps SPINE_UPPER socket spheres, seals armpit)
+        addJointSphere(armor, 0.0f, 0.02f, 0.0f, 0.26f, AshvaldTextures.UV_DARK_UNDERLAYER, IRON_DEEP);
+        // Colossal 3-tier lobster-tail gothic mantle on left shoulder (+X)
+        for (int tier = 0; tier < 3; tier++) {
             float yTop = 0.24f - tier * 0.12f;
             float yMid = yTop - 0.07f;
-            float yBot = yTop - 0.15f;
-            float rBase = 0.28f + tier * 0.055f;
+            float yBot = yTop - 0.22f;
+            float rBase = 0.31f + tier * 0.078f;
             float ao = 1.00f - tier * 0.07f;
             addCurvedArmorShell(
                     armor,
@@ -662,7 +926,7 @@ public final class AshvaldMeshGeometry {
                         156.0f,
                         4,
                         new float[] {yTop - 0.01f, yBot + 0.02f},
-                        new float[] {rBase * 0.91f + 0.006f, rBase * 1.08f + 0.006f},
+                        new float[] {rBase * 0.91f + 0.012f, rBase * 1.08f + 0.012f},
                         new float[] {0.0f, 0.0f},
                         0.0f,
                         new float[] {1.0f, 1.0f},
@@ -681,14 +945,16 @@ public final class AshvaldMeshGeometry {
         addLoftedRingStrip(
                 armor, 10, cap, false, true, AshvaldTextures.UV_GOLD_TRIM, BRASS_MID, false, -1.0f);
 
-        // 5 colossal curved sweeping horn-blades arching upward and backward (-Z)
+        // 5 colossal curved sweeping horn-blades arching upward and outward.
+        // B-209 Lane B: the three rear horns are re-aimed outward-upward (+X/+Y) so every control
+        // point and tip stays at z >= -0.30 and no spike pierces the left cape edge (CAPE_0/1).
         float[][] hornSpecs = {
             // x0, y0, z0,    cx, cy, cz,      x1, y1, z1,      rx, ry
-            {0.18f, 0.24f, 0.10f, 0.44f, 0.56f, 0.02f, 0.56f, 0.80f, -0.22f, 0.068f, 0.052f},
-            {0.24f, 0.20f, -0.02f, 0.54f, 0.50f, -0.18f, 0.64f, 0.72f, -0.44f, 0.062f, 0.048f},
-            {0.28f, 0.10f, 0.18f, 0.56f, 0.34f, 0.22f, 0.68f, 0.50f, 0.04f, 0.056f, 0.044f},
-            {0.30f, 0.08f, -0.16f, 0.58f, 0.30f, -0.34f, 0.66f, 0.46f, -0.56f, 0.056f, 0.044f},
-            {0.34f, -0.06f, -0.04f, 0.62f, 0.10f, -0.16f, 0.72f, 0.26f, -0.38f, 0.050f, 0.040f}
+            {0.18f, 0.24f, 0.10f, 0.46f, 0.58f, 0.04f, 0.60f, 0.82f, -0.14f, 0.080f, 0.060f},
+            {0.24f, 0.20f, -0.02f, 0.56f, 0.52f, -0.10f, 0.70f, 0.74f, -0.24f, 0.062f, 0.048f},
+            {0.28f, 0.10f, 0.18f, 0.58f, 0.36f, 0.24f, 0.70f, 0.52f, 0.06f, 0.056f, 0.044f},
+            {0.30f, 0.08f, -0.16f, 0.60f, 0.32f, -0.20f, 0.72f, 0.48f, -0.30f, 0.056f, 0.044f},
+            {0.34f, -0.06f, -0.04f, 0.64f, 0.12f, -0.10f, 0.76f, 0.28f, -0.22f, 0.050f, 0.040f}
         };
         for (int i = 0; i < hornSpecs.length; i++) {
             float[] h = hornSpecs[i];
@@ -709,24 +975,30 @@ public final class AshvaldMeshGeometry {
                 0.24f, -0.22f, 0.28f,
                 0.42f, -0.44f, 0.10f,
                 0.30f, -0.24f, -0.26f,
-                5, 0.042f, 0.012f,
+                5, 0.068f, 0.024f,
                 AshvaldTextures.UV_BLACK_IRON, IRON_DARK);
         addChainLinks(
                 armor,
                 0.34f, -0.26f, 0.18f,
                 0.46f, -0.52f, -0.04f,
                 0.36f, -0.28f, -0.20f,
-                4, 0.036f, 0.011f,
+                4, 0.068f, 0.024f,
                 AshvaldTextures.UV_GOLD_TRIM, BRASS_DARK);
     }
 
     private static void buildRightPauldron(List<Quad> armor, List<Quad> emissive) {
+        addJointSphere(armor, 0.0f, 0.02f, 0.0f, 0.26f, AshvaldTextures.UV_DARK_UNDERLAYER, IRON_DEEP);
+        // Thick sword-rest guard on the dome top (greatsword shoulders here at rest pose)
+        addFacetedSpire(armor,
+                -0.05f, 0.24f, 0.0f, 0.13f, 0.10f,
+                -0.05f, 0.34f, 0.0f,
+                8, 1, 1.0f, AshvaldTextures.UV_GOLD_TRIM, BRASS_MID);
         // 3-tier asymmetric swept winged pauldron (-X) engineered for greatsword swing clearance
         for (int tier = 0; tier < 3; tier++) {
             float yTop = 0.18f - tier * 0.11f;
             float yMid = yTop - 0.06f;
-            float yBot = yTop - 0.13f;
-            float rBase = 0.25f + tier * 0.048f;
+            float yBot = yTop - 0.19f;
+            float rBase = 0.27f + tier * 0.067f;
             float ao = 0.98f - tier * 0.07f;
             addCurvedArmorShell(
                     armor,
@@ -752,7 +1024,7 @@ public final class AshvaldMeshGeometry {
                         -34.0f,
                         4,
                         new float[] {yTop - 0.01f, yBot + 0.02f},
-                        new float[] {rBase * 0.89f + 0.006f, rBase * 1.06f + 0.006f},
+                        new float[] {rBase * 0.89f + 0.012f, rBase * 1.06f + 0.012f},
                         new float[] {0.0f, -0.025f},
                         0.0f,
                         new float[] {1.0f, 1.0f},
@@ -788,6 +1060,7 @@ public final class AshvaldMeshGeometry {
     // =========================================================================
 
     private static void buildUpperArm(List<Quad> armor, float sideSign) {
+        addJointSphere(armor, 0.0f, -0.02f, 0.0f, 0.21f, AshvaldTextures.UV_DARK_UNDERLAYER, IRON_DEEP);
         // 10-sided fluted rerebrace armor tube
         RingProfile[] arm = {
             new RingProfile(0.0f, -0.74f, 0.0f, 0.155f, 0.155f, 0.04f, 5, 0.76f),
@@ -816,14 +1089,28 @@ public final class AshvaldMeshGeometry {
                 AshvaldTextures.UV_GOLD_TRIM,
                 BRASS_MID,
                 false);
+
+        // B-209 Lane B: beveled forged-iron elbow dome cap closing the rerebrace bottom
+        // (bright brass rim band + iron cone cap) so no angle reveals a hollow pipe mouth.
+        RingProfile[] elbowBottomRim = {
+            new RingProfile(0.0f, -0.758f, 0.0f, 0.148f, 0.148f, 0.90f),
+            new RingProfile(0.0f, -0.732f, 0.0f, 0.162f, 0.162f, 1.00f)
+        };
+        addLoftedRingStrip(
+                armor, 8, elbowBottomRim, false, false, AshvaldTextures.UV_GOLD_TRIM, BRASS_MID, false, -1.0f);
+        addFacetedSpire(armor,
+                0.0f, -0.756f, 0.0f, 0.150f, 0.150f,
+                0.0f, -0.790f, 0.0f,
+                8, 1, 0.9f, AshvaldTextures.UV_BLACK_IRON, IRON_MID);
     }
 
     private static void buildForearm(List<Quad> armor, float sideSign) {
+        addJointSphere(armor, 0.0f, -0.02f, 0.0f, 0.22f, AshvaldTextures.UV_BLACK_IRON, IRON_MID);
         // 10-sided flared gothic fluted vambrace
         RingProfile[] vambrace = {
             new RingProfile(0.0f, -0.68f, 0.0f, 0.135f, 0.135f, 0.05f, 5, 0.78f),
-            new RingProfile(0.0f, -0.46f, 0.0f, 0.155f, 0.155f, 0.06f, 5, 0.90f),
-            new RingProfile(0.0f, -0.20f, 0.0f, 0.185f, 0.185f, 0.06f, 5, 0.98f),
+            new RingProfile(0.0f, -0.46f, 0.0f, 0.183f, 0.173f, 0.06f, 5, 0.90f),
+            new RingProfile(0.0f, -0.20f, 0.0f, 0.215f, 0.212f, 0.06f, 5, 0.98f),
             new RingProfile(0.0f, 0.02f, 0.0f, 0.198f, 0.195f, 0.04f, 5, 0.92f)
         };
         addLoftedRingStrip(
@@ -853,9 +1140,23 @@ public final class AshvaldMeshGeometry {
                 sideSign * 0.16f, 0.04f, -0.30f,
                 sideSign * 0.18f, 0.14f, -0.40f,
                 0.042f, 0.055f, 6, 3, AshvaldTextures.UV_BLACK_IRON, IRON_LIGHT);
+
+        // B-209 Lane B: beveled forged-iron elbow dome cap closing the vambrace top
+        // (bright brass rim band + iron cone cap over the enlarged elbow sphere).
+        RingProfile[] elbowTopRim = {
+            new RingProfile(0.0f, 0.015f, 0.0f, 0.205f, 0.202f, 0.92f),
+            new RingProfile(0.0f, 0.042f, 0.0f, 0.190f, 0.187f, 1.00f)
+        };
+        addLoftedRingStrip(
+                armor, 8, elbowTopRim, false, false, AshvaldTextures.UV_GOLD_TRIM, BRASS_MID, false, -1.0f);
+        addFacetedSpire(armor,
+                0.0f, 0.040f, 0.0f, 0.192f, 0.189f,
+                0.0f, 0.082f, 0.0f,
+                8, 1, 0.9f, AshvaldTextures.UV_BLACK_IRON, IRON_MID);
     }
 
     private static void buildGauntletHand(List<Quad> armor, float sideSign) {
+        addJointSphere(armor, 0.0f, 0.0f, 0.0f, 0.15f, AshvaldTextures.UV_DARK_UNDERLAYER, IRON_DEEP);
         // Armored gauntlet cuff & metacarpal backplate
         RingProfile[] palm = {
             new RingProfile(0.0f, -0.16f, 0.02f, 0.115f, 0.095f, 0.84f),
@@ -882,31 +1183,54 @@ public final class AshvaldMeshGeometry {
                 BRASS_BRIGHT,
                 false);
 
-        // Articulated clawed finger blocks (4 curled fingers + opposable thumb)
-        float[] fingerX = {-0.075f, -0.025f, 0.025f, 0.075f};
-        for (int f = 0; f < 4; f++) {
-            float fx = fingerX[f];
-            float fLen = (f == 1 || f == 2) ? 0.13f : 0.11f;
+        if (sideSign < 0) {
+            // R_HAND grips the greatsword: GREATSWORD pivot (0,-0.12,+0.06), grip along local Z.
+            // Four armored fingers wrap the XY cross-section around the Z grip axis at successive z.
+            for (int f = 0; f < 4; f++) {
+                float fz = -0.04f + f * 0.06f;
+                addCurvedHorn(
+                        armor,
+                        0.085f, -0.10f, fz,
+                        0.10f, -0.21f, fz,
+                        -0.03f, -0.225f, fz,
+                        0.030f, 0.030f, 6, 3,
+                        AshvaldTextures.UV_BLACK_IRON, IRON_LIGHT);
+            }
+            // Opposing thumb crossing the grip from the inner side
             addCurvedHorn(
                     armor,
-                    fx, -0.14f, 0.07f,
-                    fx, -0.14f - fLen * 0.65f, 0.095f,
-                    fx, -0.14f - fLen, 0.035f,
-                    0.022f, 0.022f, 6, 2,
-                    AshvaldTextures.UV_BLACK_IRON, IRON_LIGHT);
+                    -0.085f, -0.08f, 0.03f,
+                    -0.08f, -0.19f, 0.07f,
+                    0.03f, -0.21f, 0.05f,
+                    0.032f, 0.032f, 6, 3,
+                    AshvaldTextures.UV_GOLD_TRIM, BRASS_MID);
+        } else {
+            // B-209 Lane B: L_HAND also grips the greatsword two-handed — four armored fingers
+            // wrap the XY cross-section around the local Z grip axis (mirror of the R_HAND fist,
+            // thumb on the opposite side) so the left gauntlet reads as a closed gripping fist.
+            for (int f = 0; f < 4; f++) {
+                float fz = -0.04f + f * 0.06f;
+                addCurvedHorn(
+                        armor,
+                        -0.085f, -0.10f, fz,
+                        -0.10f, -0.21f, fz,
+                        0.03f, -0.225f, fz,
+                        0.030f, 0.030f, 6, 2,
+                        AshvaldTextures.UV_BLACK_IRON, IRON_LIGHT);
+            }
+            // Opposing thumb crossing the grip from the inner side (mirrored vs R_HAND)
+            addCurvedHorn(
+                    armor,
+                    0.085f, -0.08f, 0.03f,
+                    0.08f, -0.19f, 0.07f,
+                    -0.03f, -0.21f, 0.05f,
+                    0.032f, 0.032f, 6, 2,
+                    AshvaldTextures.UV_GOLD_TRIM, BRASS_MID);
         }
-        // Articulated thumb on inner side (-sideSign)
-        float thumbX = -sideSign * 0.105f;
-        addCurvedHorn(
-                armor,
-                thumbX, -0.09f, 0.05f,
-                thumbX * 1.15f, -0.15f, 0.11f,
-                thumbX * 0.85f, -0.21f, 0.08f,
-                0.025f, 0.025f, 6, 2,
-                AshvaldTextures.UV_GOLD_TRIM, BRASS_MID);
     }
 
     private static void buildThigh(List<Quad> armor, float sideSign) {
+        addJointSphere(armor, 0.0f, -0.02f, 0.0f, 0.27f, AshvaldTextures.UV_DARK_UNDERLAYER, IRON_DEEP);
         // 10-sided fluted gothic cuisse (太腿装甲)
         RingProfile[] cuisse = {
             new RingProfile(0.0f, -0.92f, 0.0f, 0.185f, 0.195f, 0.05f, 5, 0.76f),
@@ -935,14 +1259,29 @@ public final class AshvaldMeshGeometry {
                 AshvaldTextures.UV_BLACK_IRON,
                 IRON_MID,
                 false);
+
+        // B-209 Lane B: rear thigh horizontal brass strap bands (full rings proud of the cuisse)
+        RingProfile[] thighBandUpper = {
+            new RingProfile(0.0f, -0.415f, 0.01f, 0.250f, 0.260f, 0.92f),
+            new RingProfile(0.0f, -0.345f, 0.01f, 0.257f, 0.267f, 1.00f)
+        };
+        addLoftedRingStrip(
+                armor, 8, thighBandUpper, false, false, AshvaldTextures.UV_GOLD_TRIM, BRASS_MID, false, -1.0f);
+        RingProfile[] thighBandLower = {
+            new RingProfile(0.0f, -0.715f, 0.01f, 0.221f, 0.231f, 0.90f),
+            new RingProfile(0.0f, -0.645f, 0.01f, 0.228f, 0.238f, 0.98f)
+        };
+        addLoftedRingStrip(
+                armor, 8, thighBandLower, false, false, AshvaldTextures.UV_GOLD_TRIM, BRASS_MID, false, -1.0f);
     }
 
     private static void buildShinAndKnee(List<Quad> armor, float sideSign) {
+        addJointSphere(armor, 0.0f, 0.0f, 0.0f, 0.22f, AshvaldTextures.UV_DARK_UNDERLAYER, IRON_DEEP);
         // 10-sided sculpted fluted greave (脛当て)
         RingProfile[] greave = {
             new RingProfile(0.0f, -0.88f, 0.0f, 0.150f, 0.165f, 0.05f, 5, 0.74f),
-            new RingProfile(0.0f, -0.60f, 0.01f, 0.185f, 0.200f, 0.06f, 5, 0.88f),
-            new RingProfile(0.0f, -0.28f, 0.015f, 0.215f, 0.225f, 0.06f, 5, 0.98f),
+            new RingProfile(0.0f, -0.60f, 0.01f, 0.205f, 0.218f, 0.06f, 5, 0.88f),
+            new RingProfile(0.0f, -0.28f, 0.015f, 0.252f, 0.258f, 0.06f, 5, 0.98f),
             new RingProfile(0.0f, 0.02f, 0.0f, 0.220f, 0.230f, 0.04f, 5, 0.92f)
         };
         addLoftedRingStrip(
@@ -987,13 +1326,44 @@ public final class AshvaldMeshGeometry {
                 0.0f, -0.04f, 0.26f, 0.062f, 0.062f,
                 0.0f, 0.04f, 0.44f,
                 6, 2, 0.65f, AshvaldTextures.UV_GOLD_TRIM, BRASS_BRIGHT);
+
+        // B-209 Lane B: articulated rear knee laminated plate sealing the knee-back joint,
+        // a rear calf spine ridge, and a brass ankle clasp band — detailed gothic plate
+        // armor on the back of the leg instead of plain cylinders.
+        addCurvedArmorShell(
+                armor,
+                0.0f,
+                0.01f,
+                145.0f,
+                215.0f,
+                3,
+                new float[] {-0.32f, -0.14f, 0.06f},
+                new float[] {0.272f, 0.262f, 0.250f},
+                new float[] {0.0f, 0.0f, 0.0f},
+                0.020f,
+                new float[] {0.82f, 0.96f, 0.92f},
+                AshvaldTextures.UV_BLACK_IRON,
+                IRON_DARK,
+                false);
+        addCurvedRib(
+                armor,
+                0.0f, -0.82f, -0.165f,
+                0.0f, -0.55f, -0.225f,
+                0.0f, -0.26f, -0.265f,
+                0.026f, 0.020f, 3, AshvaldTextures.UV_BLACK_IRON, IRON_LIGHT);
+        RingProfile[] ankleClasp = {
+            new RingProfile(0.0f, -0.84f, 0.0f, 0.168f, 0.184f, 0.92f),
+            new RingProfile(0.0f, -0.77f, 0.0f, 0.180f, 0.196f, 1.00f)
+        };
+        addLoftedRingStrip(
+                armor, 8, ankleClasp, false, false, AshvaldTextures.UV_GOLD_TRIM, BRASS_MID, false, -1.0f);
     }
 
     private static void buildSabatonFoot(List<Quad> armor, float sideSign) {
         // Armored ankle & sole base
         RingProfile[] ankle = {
-            new RingProfile(0.0f, -0.15f, 0.04f, 0.165f, 0.225f, 0.72f),
-            new RingProfile(0.0f, -0.06f, 0.03f, 0.160f, 0.205f, 0.88f),
+            new RingProfile(0.0f, -0.14f, 0.08f, 0.207f, 0.310f, 0.72f),
+            new RingProfile(0.0f, -0.06f, 0.04f, 0.187f, 0.239f, 0.88f),
             new RingProfile(0.0f, 0.02f, 0.0f, 0.150f, 0.165f, 0.92f)
         };
         addLoftedRingStrip(
@@ -1003,7 +1373,7 @@ public final class AshvaldMeshGeometry {
         for (int lame = 0; lame < 3; lame++) {
             float zOff = 0.06f + lame * 0.085f;
             float yTop = -0.02f - lame * 0.032f;
-            float r = 0.16f - lame * 0.016f;
+            float r = 0.195f - lame * 0.016f;
             addCurvedArmorShell(
                     armor,
                     0.0f,
@@ -1037,15 +1407,18 @@ public final class AshvaldMeshGeometry {
     }
 
     // =========================================================================
-    // 4. 6.40m HOLLOW-GROUND ULTRA-GREATSWORD (GREATSWORD)
+    // 4. 6.20m HOLLOW-GROUND ULTRA-GREATSWORD (GREATSWORD)
     // =========================================================================
 
     private static void buildGreatsword(List<Quad> armor, List<Quad> emissive) {
-        float pommelZ = AshvaldSkeletonMath.SWORD_POMMEL_LOCAL_Z; // -0.90
-        float guardZ = AshvaldSkeletonMath.SWORD_GUARD_LOCAL_Z;   // +0.30
-        float tipZ = AshvaldSkeletonMath.SWORD_TIP_LOCAL_Z;       // +5.50
+        // V2 contract: total length 6.20m (pommel -1.05 .. tip +5.15, guard zone 0.30..0.62)
+        // Final polish: the whole guard assembly sits +0.08m forward of the
+        // gauntlet at z=0 so the gold crossguard no longer bites into the hand.
+        float pommelZ = -1.05f;
+        float guardZ = 0.43f;
+        float tipZ = 5.15f;
 
-        // 1. Octagonal caged ornamental pommel (-0.90 .. -0.62) with glowing inner ember core
+        // 1. Octagonal caged ornamental pommel (-1.05 .. -0.77) with glowing inner ember core
         addLoftedTubeZ(
                 armor,
                 8,
@@ -1090,11 +1463,13 @@ public final class AshvaldMeshGeometry {
         // Rear pommel finial spike
         addFacetedSpire(
                 armor,
-                0.0f, 0.0f, pommelZ + 0.02f, 0.042f, 0.042f,
-                0.0f, 0.0f, pommelZ - 0.04f,
+                0.0f, 0.0f, pommelZ + 0.06f, 0.042f, 0.042f,
+                0.0f, 0.0f, pommelZ,
                 6, 1, 0.8f, AshvaldTextures.UV_BLACK_IRON, IRON_LIGHT);
 
-        // 2. 10-sided spirally ribbed leather & wire two-handed grip (-0.62 .. +0.20)
+        // 2. 8-sided spirally ribbed leather & wire two-handed grip (-0.77 .. +0.36;
+        //    the last 0.06m tucks inside the shifted guard tube starting at +0.30,
+        //    so the wrap meets the guard with no gap)
         int gripRings = 7;
         float[] gripZ = new float[gripRings];
         float[] gripRx = new float[gripRings];
@@ -1102,67 +1477,83 @@ public final class AshvaldMeshGeometry {
         float[] gripTwist = new float[gripRings];
         float[] gripAo = new float[gripRings];
         float gripStart = pommelZ + 0.28f;
-        float gripEnd = guardZ - 0.10f;
+        float gripEnd = guardZ - 0.07f; // +0.36 (past the guard start at +0.30)
         for (int i = 0; i < gripRings; i++) {
             float t = i / (float) (gripRings - 1);
             gripZ[i] = gripStart + (gripEnd - gripStart) * t;
             float swell = 1.0f + 0.12f * (float) Math.sin(t * Math.PI);
-            gripRx[i] = (0.052f + 0.012f * t) * swell;
-            gripRy[i] = (0.062f + 0.014f * t) * swell;
+            gripRx[i] = (0.066f + 0.008f * t) * swell;
+            gripRy[i] = (0.072f + 0.008f * t) * swell;
             gripTwist[i] = t * 1.65f; // spiral wire wrap twist
             gripAo[i] = 0.84f + 0.14f * (float) Math.sin(t * Math.PI);
         }
         addLoftedTubeZ(
                 armor,
-                10,
+                8,
                 gripZ, gripRx, gripRy, gripTwist, gripAo,
                 false, false,
                 AshvaldTextures.UV_SWORD_HILT, IRON_MID, false, -1.0f);
 
-        // 3. Sweeping twin-wing gothic crossguard (+0.20 .. +0.46) + ricasso armor collar
+        // 3. Sweeping twin-wing gothic crossguard (+0.30 .. +0.62) + twin fuller langets on the blade root
         addLoftedTubeZ(
                 armor,
                 8,
-                new float[] {guardZ - 0.10f, guardZ - 0.02f, guardZ + 0.08f, guardZ + 0.16f},
-                new float[] {0.14f, 0.26f, 0.24f, 0.18f},
-                new float[] {0.09f, 0.135f, 0.125f, 0.095f},
-                new float[] {0.0f, 0.0f, 0.0f, 0.0f},
-                new float[] {0.86f, 1.02f, 0.98f, 0.88f},
+                new float[] {0.30f, 0.38f, 0.46f, 0.54f, 0.62f},
+                new float[] {0.20f, 0.28f, 0.30f, 0.28f, 0.20f},
+                new float[] {0.10f, 0.125f, 0.135f, 0.125f, 0.10f},
+                new float[] {0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
+                new float[] {0.86f, 0.96f, 1.02f, 0.98f, 0.88f},
                 true, true,
                 AshvaldTextures.UV_GOLD_TRIM, BRASS_MID, false, -1.0f);
 
-        // Twin sweeping arched gothic quillon wings (reaching +/- 0.88m) + underside counter-barbs
+        // Molten emblem core glowing through the crossguard centre (+/-Y faces)
+        addLoftedTubeZ(
+                emissive,
+                8,
+                new float[] {0.38f, 0.46f, 0.54f},
+                new float[] {0.10f, 0.13f, 0.10f},
+                new float[] {0.148f, 0.152f, 0.148f},
+                new float[] {0.0f, 0.0f, 0.0f},
+                new float[] {1.0f, 1.0f, 1.0f},
+                false, false,
+                AshvaldTextures.UV_CHEST_CORE, WHITE, true, -1.0f);
+
+        // Broad flat-forged gothic crossguard wings (reaching +/- 0.84m, heavy architectural
+        // silhouette with zero spindly curved prongs; keeps |y| <= 0.105 across the ricasso).
         for (int side = -1; side <= 1; side += 2) {
+            // Massive forged dark-iron main crossguard arm (z~0.34..0.58, |y| <= 0.095)
             addCurvedHorn(
                     armor,
-                    side * 0.18f, 0.0f, guardZ + 0.02f,
-                    side * 0.56f, 0.04f, guardZ + 0.06f,
-                    side * 0.88f, 0.08f, guardZ + 0.42f,
-                    0.072f, 0.082f, 6, 4,
+                    side * 0.06f, 0.0f, 0.46f,
+                    side * 0.38f, 0.0f, 0.47f,
+                    side * 0.72f, 0.0f, 0.50f,
+                    0.095f, 0.135f, 8, 4,
                     AshvaldTextures.UV_BLACK_IRON, IRON_LIGHT);
-            // Underside gothic quillions / parry hooks
+            // Broad beveled antique-gold shoulder flange welded flush onto the crossguard arm
             addCurvedHorn(
                     armor,
-                    side * 0.24f, 0.0f, guardZ - 0.02f,
-                    side * 0.38f, 0.0f, guardZ - 0.18f,
-                    side * 0.30f, 0.0f, guardZ - 0.34f,
-                    0.036f, 0.042f, 6, 2,
-                    AshvaldTextures.UV_GOLD_TRIM, BRASS_BRIGHT);
-            // Ricasso rain-guard fangs hugging the lower blade
-            addCurvedHorn(
-                    armor,
-                    side * 0.21f, 0.0f, guardZ + 0.14f,
-                    side * 0.34f, 0.0f, guardZ + 0.44f,
-                    side * 0.28f, 0.0f, guardZ + 0.78f,
-                    0.042f, 0.046f, 6, 3,
+                    side * 0.14f, 0.0f, 0.46f,
+                    side * 0.34f, 0.0f, 0.49f,
+                    side * 0.52f, 0.0f, 0.52f,
+                    0.098f, 0.115f, 6, 3,
                     AshvaldTextures.UV_GOLD_TRIM, BRASS_MID);
+            // Sturdy forged gold gothic finial wing flaring outward at each quillon end
+            addCurvedHorn(
+                    armor,
+                    side * 0.58f, 0.0f, 0.49f,
+                    side * 0.72f, 0.0f, 0.52f,
+                    side * 0.84f, 0.0f, 0.58f,
+                    0.082f, 0.092f, 6, 3,
+                    AshvaldTextures.UV_GOLD_TRIM, BRASS_BRIGHT);
         }
 
-        // 4. 16-segment Hollow-Ground (8-facet concave fuller cross-section) Ultra-Greatsword Blade
-        //    (+0.46 .. +5.50) with battle-worn notches, gothic ricasso cladding, & progressive emissive veins
-        float bladeStart = guardZ + 0.16f;
+        // 4. 28-segment Hollow-Ground (8-facet concave fuller cross-section) Ultra-Greatsword Blade
+        //    (+0.52 .. +5.15). B-209 Lane B: blade root sits inside the guard zone (0.30..0.60) so
+        //    no blade edge pokes above the crossguard, and battle wear lives in the texture only
+        //    (all edge notch factors stay 1.0 — no more 60cm zigzag polygon dents).
+        float bladeStart = 0.52f;
         float bladeLen = tipZ - bladeStart;
-        int segs = 16;
+        int segs = 28;
 
         // Precompute longitudinal half-width, ridge thickness, and battle-worn edge notch factors
         float[] hw = new float[segs + 1];
@@ -1171,37 +1562,98 @@ public final class AshvaldMeshGeometry {
         float[] rightNotch = new float[segs + 1];
         for (int i = 0; i <= segs; i++) {
             float t = i / (float) segs;
-            float taper;
-            if (t < 0.72f) {
-                taper = 1.0f - 0.28f * (t / 0.72f);
+            // Half-width: root 0.34 -> bulge 0.38 (z~1.9) -> 0.30 at z=4.15 -> diamond tip at 5.15.
+            // t_tipStart = (4.15-0.45)/4.70 = 0.787
+            float halfW;
+            if (t < 0.30f) {
+                halfW = 0.34f + 0.04f * (t / 0.30f);
+            } else if (t < 0.787f) {
+                halfW = 0.38f - 0.08f * ((t - 0.30f) / 0.487f);
             } else {
-                float u = (t - 0.72f) / 0.28f;
-                taper = 0.72f * (1.0f - u * u);
+                float u = (t - 0.787f) / 0.213f;
+                halfW = 0.30f * (1.0f - u) + 0.004f * u;
             }
-            hw[i] = Math.max(0.004f, 0.265f * taper);
-            ht[i] = Math.max(0.002f, 0.074f * (0.25f + 0.75f * taper));
+            hw[i] = Math.max(0.004f, halfW);
+            float thickTaper = t < 0.787f ? 1.0f : Math.max(0.05f, 1.0f - (t - 0.787f) / 0.213f * 0.92f);
+            ht[i] = Math.max(0.003f, 0.095f * thickTaper);
             leftNotch[i] = 1.0f;
             rightNotch[i] = 1.0f;
         }
-        // Battle-worn serrated edge notches / nicks along the blade
-        leftNotch[3] = 0.86f;
-        leftNotch[8] = 0.84f;
-        leftNotch[11] = 0.88f;
-        rightNotch[5] = 0.85f;
-        rightNotch[10] = 0.83f;
-        rightNotch[13] = 0.87f;
+        // B-209 Lane B: edge notch factors remain 1.0 everywhere (see blade header above).
 
-        // Gothic armor cladding collar over the ricasso / lower blade (segments 0..2)
-        addLoftedTubeZ(
-                armor,
-                8,
-                new float[] {bladeStart, bladeStart + 0.36f, bladeStart + 0.72f, bladeStart + 0.96f},
-                new float[] {0.26f, 0.23f, 0.18f, 0.11f},
-                new float[] {0.095f, 0.088f, 0.075f, 0.058f},
-                new float[] {0.0f, 0.0f, 0.0f, 0.0f},
-                new float[] {0.92f, 0.98f, 0.94f, 0.84f},
-                false, true,
-                AshvaldTextures.UV_BLACK_IRON, IRON_DARK, false, -1.0f);
+        // Twin gothic langets on the ricasso (replaces the former chunky collar box, z=0.50..1.18):
+        // sleek forged-iron rails with an antique-gold top tongue on the +Y and -Y faces,
+        // hugging ONLY the centre fuller (|x| <= 0.105), running from inside the crossguard
+        // (z=0.36) out of the guard front (z=0.62) to a pointed spear tip at z=0.78. The top
+        // tongue follows the hollow-ground facet and sits proud of the fuller facet by
+        // proud(z): +0.018 at the guard front, tapering to +0.0015 (flush) at the tip; the
+        // side skirts bury 0.012 into the facet so no blocky lump breaks the blade silhouette
+        // or chops the rune channel beyond z=0.78. Root facet: fuller y=0.095*0.46=0.0437 at
+        // x=0 rising to ridge y=0.095 at |x|~=0.145. Cross-section per station (x from -hw..+hw):
+        // 0:baseL 1:topEdgeL 2:topFlatL 3:topFlatR 4:topEdgeR 5:baseR (gold only on 2-3).
+        {
+            float[] langetZ = {0.36f, 0.62f, 0.715f, 0.78f};
+            float[] langetHalfW = {0.105f, 0.105f, 0.068f, 0.004f};
+            float[] langetProud = {0.018f, 0.018f, 0.010f, 0.0015f};
+            int langetStations = langetZ.length;
+            for (int sideY = -1; sideY <= 1; sideY += 2) {
+                float[][] lx = new float[langetStations][6];
+                float[][] ly = new float[langetStations][6];
+                for (int st = 0; st < langetStations; st++) {
+                    float hwL = langetHalfW[st];
+                    float flatHalf = hwL * 0.45f;
+                    float proud = langetProud[st];
+                    float facetEdge = 0.0437f + (hwL / 0.145f) * (0.095f - 0.0437f);
+                    float facetFlat = 0.0437f + (flatHalf / 0.145f) * (0.095f - 0.0437f);
+                    float topEdge = sideY * (facetEdge + proud);
+                    float topFlat = sideY * (facetFlat + proud);
+                    float baseEdge = sideY * (facetEdge - 0.012f);
+                    lx[st][0] = -hwL; ly[st][0] = baseEdge;
+                    lx[st][1] = -hwL; ly[st][1] = topEdge;
+                    lx[st][2] = -flatHalf; ly[st][2] = topFlat;
+                    lx[st][3] = flatHalf; ly[st][3] = topFlat;
+                    lx[st][4] = hwL; ly[st][4] = topEdge;
+                    lx[st][5] = hwL; ly[st][5] = baseEdge;
+                }
+                for (int st = 0; st < langetStations - 1; st++) {
+                    float vLong0 = st / (float) (langetStations - 1);
+                    float vLong1 = (st + 1) / (float) (langetStations - 1);
+                    for (int c = 0; c < 5; c++) {
+                        boolean goldTop = c == 2;
+                        UvRect uv = goldTop ? AshvaldTextures.UV_GOLD_TRIM : AshvaldTextures.UV_BLACK_IRON;
+                        int tint = goldTop ? BRASS_MID : IRON_DARK;
+                        float hintX = c == 0 ? -1.0f : (c == 4 ? 1.0f : (c == 1 ? -0.35f : (c == 3 ? 0.35f : 0.0f)));
+                        float u0 = uv.lerpU(c / 5.0f);
+                        float u1 = uv.lerpU((c + 1) / 5.0f);
+                        addOrientedQuad(
+                                armor,
+                                lx[st][c], ly[st][c], langetZ[st], u0, uv.lerpV(vLong0),
+                                lx[st][c + 1], ly[st][c + 1], langetZ[st], u1, uv.lerpV(vLong0),
+                                lx[st + 1][c + 1], ly[st + 1][c + 1], langetZ[st + 1], u1, uv.lerpV(vLong1),
+                                lx[st + 1][c], ly[st + 1][c], langetZ[st + 1], u0, uv.lerpV(vLong1),
+                                hintX, (float) sideY, 0.0f,
+                                tint, false, -1.0f);
+                    }
+                }
+                // Pointed tip cap at the final station: top strip (1-2-3-4) + skirt (4-5-0-1), facing +Z.
+                int tip = langetStations - 1;
+                UvRect tipUv = AshvaldTextures.UV_BLACK_IRON;
+                addOrientedQuad(
+                        armor,
+                        lx[tip][1], ly[tip][1], langetZ[tip], tipUv.lerpU(0.2f), tipUv.lerpV(1.0f),
+                        lx[tip][2], ly[tip][2], langetZ[tip], tipUv.lerpU(0.4f), tipUv.lerpV(1.0f),
+                        lx[tip][3], ly[tip][3], langetZ[tip], tipUv.lerpU(0.6f), tipUv.lerpV(1.0f),
+                        lx[tip][4], ly[tip][4], langetZ[tip], tipUv.lerpU(0.8f), tipUv.lerpV(1.0f),
+                        0.0f, 0.0f, 1.0f, IRON_DARK, false, -1.0f);
+                addOrientedQuad(
+                        armor,
+                        lx[tip][4], ly[tip][4], langetZ[tip], tipUv.lerpU(0.8f), tipUv.lerpV(1.0f),
+                        lx[tip][5], ly[tip][5], langetZ[tip], tipUv.lerpU(1.0f), tipUv.lerpV(1.0f),
+                        lx[tip][0], ly[tip][0], langetZ[tip], tipUv.lerpU(0.0f), tipUv.lerpV(1.0f),
+                        lx[tip][1], ly[tip][1], langetZ[tip], tipUv.lerpU(0.2f), tipUv.lerpV(1.0f),
+                        0.0f, 0.0f, 1.0f, IRON_DARK, false, -1.0f);
+            }
+        }
 
         UvRect bladeUv = AshvaldTextures.UV_SWORD_BLADE;
         // 8-point hollow-ground cross section (CCW looking from +Z toward -Z):
@@ -1216,14 +1668,42 @@ public final class AshvaldMeshGeometry {
         float[] uProfile = {0.02f, 0.28f, 0.50f, 0.72f, 0.98f, 0.72f, 0.50f, 0.28f};
         float[] facetAo = {0.96f, 0.78f, 0.78f, 0.96f, 0.90f, 0.72f, 0.72f, 0.90f};
 
+        // B-209 Lane B: ONE shared smooth outward offset per cross-section vertex (0.005m
+        // radial/thickness expansion), precomputed per ring so the emissive overlay forms a
+        // watertight continuous glowing sleeve. The old per-facet 0.012m shifts split the
+        // 8 facets into z-clipped sawtooth gaps.
+        float[][] emOffX = new float[segs + 1][8];
+        float[][] emOffY = new float[segs + 1][8];
+        for (int i = 0; i <= segs; i++) {
+            float[] ringX = bladeRingX(hw[i], leftNotch[i], rightNotch[i]);
+            float[] ringY = bladeRingY(ht[i]);
+            for (int v = 0; v < 8; v++) {
+                if (ringY[v] == 0.0f) {
+                    // Cutting-edge vertices: pure X expansion
+                    emOffX[i][v] = Math.signum(ringX[v]) * 0.005f;
+                    emOffY[i][v] = 0.0f;
+                } else if (ringX[v] == 0.0f) {
+                    // Fuller-centre vertices: pure thickness (Y) expansion
+                    emOffX[i][v] = 0.0f;
+                    emOffY[i][v] = Math.signum(ringY[v]) * 0.005f;
+                } else {
+                    // Ridge vertices: mostly thickness, slight radial component
+                    emOffX[i][v] = Math.signum(ringX[v]) * 0.0022f;
+                    emOffY[i][v] = Math.signum(ringY[v]) * 0.005f;
+                }
+            }
+        }
+
         for (int i = 0; i < segs; i++) {
             float t0 = i / (float) segs;
             float t1 = (i + 1) / (float) segs;
             float z0 = bladeStart + bladeLen * t0;
             float z1 = bladeStart + bladeLen * t1;
             float midT = (t0 + t1) * 0.5f;
-            float v0 = bladeUv.lerpV(t0);
-            float v1 = bladeUv.lerpV(t1);
+            // UV axes swapped (Lane V3 coordinated): blade length t0/t1 -> U
+            // (512px along length = 2x longitudinal rune resolution), cross-section -> V.
+            float u0 = bladeUv.lerpU(t0);
+            float u1 = bladeUv.lerpU(t1);
 
             float[] xA = bladeRingX(hw[i], leftNotch[i], rightNotch[i]);
             float[] yA = bladeRingY(ht[i]);
@@ -1232,8 +1712,8 @@ public final class AshvaldMeshGeometry {
 
             for (int f = 0; f < 8; f++) {
                 int fn = (f + 1) & 7;
-                float u0 = bladeUv.lerpU(uProfile[f]);
-                float u1 = bladeUv.lerpU(uProfile[fn]);
+                float v0 = bladeUv.lerpV(uProfile[f]);
+                float v1 = bladeUv.lerpV(uProfile[fn]);
 
                 // Outward normal hint for each of the 8 hollow-ground facets
                 float mx = (xA[f] + xA[fn] + xB[f] + xB[fn]) * 0.25f;
@@ -1246,26 +1726,23 @@ public final class AshvaldMeshGeometry {
                 addOrientedQuad(
                         armor,
                         xA[f], yA[f], z0, u0, v0,
-                        xB[f], yB[f], z1, u0, v1,
+                        xB[f], yB[f], z1, u1, v0,
                         xB[fn], yB[fn], z1, u1, v1,
-                        xA[fn], yA[fn], z0, u1, v0,
+                        xA[fn], yA[fn], z0, u0, v1,
                         outX, outY, 0.0f,
-                        quadColor, false, midT);
+                        quadColor, false, -1.0f); // bladeSpanT is emissive-only per V2 contract
 
-                // Progressive glowing blood-groove fuller & crack veins (4 fuller facets + 2 bevel veins = 6/seg -> 96 quads!)
-                if (f == 1 || f == 2 || f == 5 || f == 6 || (i % 2 == 0 && (f == 0 || f == 4))) {
-                    float len = (float) Math.sqrt(outX * outX + outY * outY);
-                    float ox = (len > 1e-5f ? outX / len : 0.0f) * 0.0045f;
-                    float oy = (len > 1e-5f ? outY / len : (f < 4 ? 1.0f : -1.0f)) * 0.0045f;
-                    addOrientedQuad(
-                            emissive,
-                            xA[f] + ox, yA[f] + oy, z0, u0, v0,
-                            xB[f] + ox, yB[f] + oy, z1, u0, v1,
-                            xB[fn] + ox, yB[fn] + oy, z1, u1, v1,
-                            xA[fn] + ox, yA[fn] + oy, z0, u1, v0,
-                            outX, outY, 0.0f,
-                            WHITE, true, midT);
-                }
+                // Progressive glowing runic fuller + continuous incandescent cutting edges on all 8 facets
+                // (blade flats are 100% transparent alpha=0 in UV_SWORD_BLADE emissive so forged steel shows through)
+                // B-209 Lane B: per-vertex shared offsets (emOffX/Y) keep the sleeve watertight.
+                addOrientedQuad(
+                        emissive,
+                        xA[f] + emOffX[i][f], yA[f] + emOffY[i][f], z0, u0, v0,
+                        xB[f] + emOffX[i + 1][f], yB[f] + emOffY[i + 1][f], z1, u1, v0,
+                        xB[fn] + emOffX[i + 1][fn], yB[fn] + emOffY[i + 1][fn], z1, u1, v1,
+                        xA[fn] + emOffX[i][fn], yA[fn] + emOffY[i][fn], z0, u0, v1,
+                        outX, outY, 0.0f,
+                        WHITE, true, midT);
             }
         }
     }
@@ -1297,12 +1774,15 @@ public final class AshvaldMeshGeometry {
             float length,
             boolean tatteredHem) {
         UvRect uv = AshvaldTextures.UV_CAPE_CLOTH;
-        int cols = 6;
-        int rows = 2;
+        // 12x3 grid (was 6x2): resolves the deep pleats in capeWaveZ so fold normals tilt
+        // and catch the key light instead of shading as one flat board.
+        int cols = 12;
+        int rows = 3;
         float segVStart = segIndex * 0.25f;
-        float segVEnd = (segIndex + 1) * 0.25f;
+        float segVEnd = tatteredHem ? 0.94f : (segIndex + 1) * 0.25f;
 
-        // 6-column undulating double-sided cloth surface
+        // Cut the tatters from the same continuous cloth. Separate strips starting
+        // below the alpha-cut hem used to float like detached shards.
         for (int r = 0; r < rows; r++) {
             float ry0 = r / (float) rows;
             float ry1 = (r + 1) / (float) rows;
@@ -1324,105 +1804,142 @@ public final class AshvaldMeshGeometry {
                 float x01 = -hw1 + 2.0f * hw1 * f0;
                 float x11 = -hw1 + 2.0f * hw1 * f1;
 
-                // Concave drape + organic vertical pleat wave
+                // Concave drape + deep organic pleat wave (see capeWaveZ)
                 float z00 = capeWaveZ(f0, segIndex + ry0);
                 float z10 = capeWaveZ(f1, segIndex + ry0);
                 float z01 = capeWaveZ(f0, segIndex + ry1);
                 float z11 = capeWaveZ(f1, segIndex + ry1);
 
-                float pleatShade = 0.88f + 0.12f * (float) Math.cos((f0 + f1) * Math.PI * 3.0f);
+                // Scalloped hem undulation on the last segment only (grows toward the bottom row)
+                float drop00 = 0.0f, drop10 = 0.0f, drop01 = 0.0f, drop11 = 0.0f;
+                if (tatteredHem) {
+                    drop00 = hemDrop(f0, ry0);
+                    drop10 = hemDrop(f1, ry0);
+                    drop01 = hemDrop(f0, ry1);
+                    drop11 = hemDrop(f1, ry1);
+                }
+
+                // Baked fold AO matched to capeWaveZ: pleat crests (sin=-1, protruding -Z) stay
+                // bright, recesses between folds darken; the contrast grows toward the hem.
+                float midF = (f0 + f1) * 0.5f;
+                float midCum = segIndex + (ry0 + ry1) * 0.5f;
+                float foldDepth = Math.min(1.0f, midCum * 0.25f);
+                float crest = 0.5f - 0.5f * (float) Math.sin(midF * Math.PI * 6.0f + midCum * 0.85f);
+                float fineCrest = 0.5f - 0.5f * (float) Math.sin(midF * Math.PI * 11.0f - midCum * 1.3f);
+                float pleatShade = (0.64f + 0.50f * crest * (0.45f + 0.55f * foldDepth)) * (0.90f + 0.18f * fineCrest);
                 int outerTint = shadeArgb(CAPE_TINT, pleatShade);
-                int innerTint = shadeArgb(CAPE_LINING, pleatShade * 0.92f);
+                int innerTint = shadeArgb(CAPE_LINING, pleatShade * 0.88f);
 
                 // Outer back face (-Z)
                 addOrientedQuad(
                         armor,
-                        x00, y0, z00, u0, v0,
-                        x10, y0, z10, u1, v0,
-                        x11, y1, z11, u1, v1,
-                        x01, y1, z01, u0, v1,
+                        x00, y0 + drop00, z00, u0, v0,
+                        x10, y0 + drop10, z10, u1, v0,
+                        x11, y1 + drop11, z11, u1, v1,
+                        x01, y1 + drop01, z01, u0, v1,
                         0.0f, 0.0f, -1.0f, outerTint, false, -1.0f);
                 // Inner lining face (+Z)
                 addOrientedQuad(
                         armor,
-                        x00, y0, z00 + 0.014f, u0, v0,
-                        x01, y1, z01 + 0.014f, u0, v1,
-                        x11, y1, z11 + 0.014f, u1, v1,
-                        x10, y0, z10 + 0.014f, u1, v0,
+                        x00, y0 + drop00, z00 + 0.014f, u0, v0,
+                        x01, y1 + drop01, z01 + 0.014f, u0, v1,
+                        x11, y1 + drop11, z11 + 0.014f, u1, v1,
+                        x10, y0 + drop10, z10 + 0.014f, u1, v0,
                         0.0f, 0.0f, 1.0f, innerTint, false, -1.0f);
 
-                // Singed glowing hem on lower row of CAPE_3
-                if (tatteredHem && r == rows - 1) {
+                // Singed glowing hem on lower row of CAPE_3 (follows the scalloped hem)
+                if (tatteredHem) {
                     addOrientedQuad(
                             emissive,
-                            x00, y0, z00 - 0.005f, u0, v0,
-                            x10, y0, z10 - 0.005f, u1, v0,
-                            x11, y1, z11 - 0.005f, u1, v1,
-                            x01, y1, z01 - 0.005f, u0, v1,
+                            x00, y0 + drop00, z00 - 0.010f, u0, v0,
+                            x10, y0 + drop10, z10 - 0.010f, u1, v0,
+                            x11, y1 + drop11, z11 - 0.010f, u1, v1,
+                            x01, y1 + drop01, z01 - 0.010f, u0, v1,
                             0.0f, 0.0f, -1.0f, WHITE, true, -1.0f);
                 }
             }
         }
 
-        // 5 jagged, unequal-length tattered ribbon tails + singed glowing edges on CAPE_3
-        if (tatteredHem) {
-            float[] tailCentersF = {0.10f, 0.30f, 0.50f, 0.70f, 0.90f};
-            float[] tailLengths = {0.24f, 0.38f, 0.46f, 0.34f, 0.22f};
-            float[] tailHalfW = {0.10f, 0.115f, 0.13f, 0.115f, 0.10f};
-            for (int t = 0; t < 5; t++) {
-                float cf = tailCentersF[t];
-                float cx = -botHalfW + 2.0f * botHalfW * cf;
-                float cz = capeWaveZ(cf, 4.0f);
-                float tLen = tailLengths[t];
-                float hw = tailHalfW[t];
-                float uL = uv.lerpU(Math.max(0.02f, cf - 0.08f));
-                float uR = uv.lerpU(Math.min(0.98f, cf + 0.08f));
-                float uC = uv.lerpU(cf);
-                float vTop = uv.lerpV(0.82f);
-                float vMid = uv.lerpV(0.92f);
-                float vTip = uv.lerpV(0.99f);
-
-                // Upper jagged half of tail
-                float yTop = -length;
-                float yMid = -length - tLen * 0.52f;
-                float yTip = -length - tLen;
-                float zMid = cz - 0.025f;
-                float zTip = cz - 0.045f;
-                float shiftX = (t - 2) * 0.025f;
-
-                addDoubleSidedStripQuad(
-                        armor,
-                        cx - hw, yTop, cz, uL, vTop,
-                        cx + hw, yTop, cz, uR, vTop,
-                        cx + hw * 0.52f + shiftX * 0.5f, yMid, zMid, uR, vMid,
-                        cx - hw * 0.52f + shiftX * 0.5f, yMid, zMid, uL, vMid,
-                        0.012f, CAPE_TINT, false);
-                // Lower tapered jagged point
-                addDoubleSidedStripQuad(
-                        armor,
-                        cx - hw * 0.52f + shiftX * 0.5f, yMid, zMid, uL, vMid,
-                        cx + hw * 0.52f + shiftX * 0.5f, yMid, zMid, uR, vMid,
-                        cx + 0.014f + shiftX, yTip, zTip, uC, vTip,
-                        cx - 0.014f + shiftX, yTip, zTip, uC, vTip,
-                        0.012f, shadeArgb(CAPE_TINT, 0.85f), false);
-
-                // Singed ember glow on both sides of tattered tails
-                addDoubleSidedStripQuad(
-                        emissive,
-                        cx - hw * 0.52f + shiftX * 0.5f, yMid, zMid - 0.005f, uL, vMid,
-                        cx + hw * 0.52f + shiftX * 0.5f, yMid, zMid - 0.005f, uR, vMid,
-                        cx + 0.014f + shiftX, yTip, zTip - 0.005f, uC, vTip,
-                        cx - 0.014f + shiftX, yTip, zTip - 0.005f, uC, vTip,
-                        0.010f, WHITE, true);
+        // B-209 Lane B: sculpted draped shoulder-mantle cowl over the top of CAPE_0
+        // (y = +0.05..-0.14), hugging the cape wave 0.030m behind its outer surface and
+        // wrapping the back clasp so the cape top edge no longer ends like a cut board.
+        if (segIndex == 0) {
+            int cowlCols = 7;
+            float[] cowlYs = {0.05f, -0.04f, -0.14f};
+            float[][] cowlX = new float[cowlYs.length][cowlCols + 1];
+            float[][] cowlZ = new float[cowlYs.length][cowlCols + 1];
+            for (int r = 0; r < cowlYs.length; r++) {
+                float cy = cowlYs[r];
+                float hwRow = cy > 0.0f ? 0.60f : topHalfW + (botHalfW - topHalfW) * (-cy / length);
+                float phase = cy > 0.0f ? -0.07f : (-cy / length);
+                for (int c = 0; c <= cowlCols; c++) {
+                    float f = c / (float) cowlCols;
+                    cowlX[r][c] = -hwRow + 2.0f * hwRow * f;
+                    cowlZ[r][c] = capeWaveZ(f, phase) - 0.030f;
+                }
             }
+            for (int r = 0; r < cowlYs.length - 1; r++) {
+                for (int c = 0; c < cowlCols; c++) {
+                    float f0 = c / (float) cowlCols;
+                    float f1 = (c + 1) / (float) cowlCols;
+                    float u0 = uv.lerpU(f0);
+                    float u1 = uv.lerpU(f1);
+                    float v0 = uv.lerpV(0.02f + r * 0.08f);
+                    float v1 = uv.lerpV(0.10f + r * 0.08f);
+                    int tint = shadeArgb(CAPE_TINT, 0.82f);
+                    int liningTint = shadeArgb(CAPE_LINING, 0.74f);
+                    // Outer back face (-Z)
+                    addOrientedQuad(armor,
+                            cowlX[r][c], cowlYs[r], cowlZ[r][c], u0, v0,
+                            cowlX[r][c + 1], cowlYs[r], cowlZ[r][c + 1], u1, v0,
+                            cowlX[r + 1][c + 1], cowlYs[r + 1], cowlZ[r + 1][c + 1], u1, v1,
+                            cowlX[r + 1][c], cowlYs[r + 1], cowlZ[r + 1][c], u0, v1,
+                            0.0f, 0.0f, -1.0f, tint, false, -1.0f);
+                    // Inner lining face (+Z)
+                    addOrientedQuad(armor,
+                            cowlX[r][c], cowlYs[r], cowlZ[r][c] + 0.014f, u0, v0,
+                            cowlX[r + 1][c], cowlYs[r + 1], cowlZ[r + 1][c] + 0.014f, u0, v1,
+                            cowlX[r + 1][c + 1], cowlYs[r + 1], cowlZ[r + 1][c + 1] + 0.014f, u1, v1,
+                            cowlX[r][c + 1], cowlYs[r], cowlZ[r][c + 1] + 0.014f, u1, v0,
+                            0.0f, 0.0f, 1.0f, liningTint, false, -1.0f);
+                }
+            }
+            // Brass trim rib along the cowl top edge
+            addCurvedRib(armor,
+                    -0.60f, 0.052f, capeWaveZ(0.0f, -0.07f) - 0.032f,
+                    0.0f, 0.062f, capeWaveZ(0.5f, -0.07f) - 0.040f,
+                    0.60f, 0.052f, capeWaveZ(1.0f, -0.07f) - 0.032f,
+                    0.016f, 0.014f, 2, AshvaldTextures.UV_GOLD_TRIM, BRASS_MID);
         }
     }
 
+    private static float hemDrop(float across, float depth) {
+        float center = (float) Math.sin(across * Math.PI);
+        float scallop = 0.5f - 0.5f * (float) Math.cos(across * Math.PI * 10.0 + 0.6);
+        return -depth * depth * (0.08f + center * 0.11f + scallop * 0.22f);
+    }
+
+    /**
+     * Deep heavy-cloth drape for the cape (5.4). {@code segPhase} is the cumulative segment
+     * depth 0..4 across CAPE_0..CAPE_3, so pleats stay continuous over segment joints while
+     * their amplitude grows downward: shallow at the shoulders, ~0.10m folds at the hem.
+     * Three full pleat waves span the width (matching the 12-column grid and the fold
+     * shading baked into {@code sampleCapeCloth}), the centre bows backward, both edges
+     * curl forward around the body, and the whole hem trails backward.
+     */
     private static float capeWaveZ(float f, float segPhase) {
-        float arch = -0.065f * (float) Math.sin(f * Math.PI);
-        float pleat = 0.028f * (float) Math.sin(f * Math.PI * 5.0f + segPhase * 0.65f);
-        float drift = -0.028f * segPhase;
-        return arch + pleat + drift;
+        float depth = Math.min(1.0f, Math.max(0.0f, segPhase * 0.25f));
+        float arch = -(0.045f + 0.085f * depth) * (float) Math.pow(Math.sin(f * Math.PI), 0.9);
+        float amp = 0.020f + 0.075f * depth * depth;
+        float pleat = amp * (float) Math.sin(f * Math.PI * 6.0f + segPhase * 0.85f);
+        float fine = 0.35f * amp * (float) Math.sin(f * Math.PI * 11.0f - segPhase * 1.3f);
+        // B-209 Lane B: richer organic ripple harmonic so folds modulate smoothly
+        // along the drape instead of repeating one sine.
+        float ripple = 0.16f * amp * (float) Math.sin(f * Math.PI * 17.0f - segPhase * 2.1f + 0.8f);
+        float edge = Math.abs(f - 0.5f) * 2.0f;
+        float curl = 0.13f * edge * edge * edge * (0.04f + 0.96f * depth * depth);
+        float drift = -0.022f * segPhase;
+        return arch + pleat + fine + ripple + curl + drift;
     }
 
     // =========================================================================
@@ -1446,6 +1963,169 @@ public final class AshvaldMeshGeometry {
     // =========================================================================
     // HIGH-DETAIL PARAMETRIC PRIMITIVES (STRICTLY CCW OUTWARD WINDING + AO)
     // =========================================================================
+
+    /** Faceted 10-sided joint sphere (chainmail ball) sealing elbow/knee/hip/shoulder/wrist gaps. */
+    private static void addJointSphere(
+            List<Quad> out, float cx, float cy, float cz, float r, UvRect uv, int baseArgb) {
+        float[] fr = {0.02f, 0.62f, 1.0f, 0.62f, 0.02f};
+        float[] fy = {-1.0f, -0.62f, 0.0f, 0.62f, 1.0f};
+        RingProfile[] rings = new RingProfile[5];
+        for (int i = 0; i < 5; i++) {
+            float rr = Math.max(MIN_CAP_RADIUS, r * fr[i]);
+            rings[i] = new RingProfile(cx, cy + r * fy[i], cz, rr, rr, 0.72f + 0.10f * fr[i]);
+        }
+        addLoftedRingStrip(out, 8, rings, true, true, uv, baseArgb, false, -1.0f);
+    }
+
+    /**
+     * Convex emissive amber furnace dome (5.4): elliptical polar grid centred at (0, 0.33),
+     * rim z=0.50 bulging to z=0.585 at the heart. Polar UV maps the UV_CHEST_CORE furnace
+     * circle (centre 0.50/0.48, glow radius ~=0.42 UV) onto the dome, so the rim samples the
+     * transparent fringe and the amber panes stay inside the cage frame. Front and back faces
+     * are both emitted so the dome reads solid from oblique angles.
+     */
+    private static void addFurnaceDome(List<Quad> out) {
+        UvRect uv = AshvaldTextures.UV_CHEST_CORE;
+        int segs = 12;
+        int rings = 5;
+        float cx = 0.0f;
+        float cy = 0.33f;
+        float rx = 0.235f;
+        float ry = 0.185f;
+        float rimZ = 0.50f;
+        float bulge = 0.085f;
+        float centerZ = rimZ + bulge;
+        float[][] px = new float[rings][segs];
+        float[][] py = new float[rings][segs];
+        float[][] pz = new float[rings][segs];
+        float[][] pu = new float[rings][segs];
+        float[][] pv = new float[rings][segs];
+        for (int k = 0; k < rings; k++) {
+            float fr = (k + 1) / (float) rings;
+            float z = rimZ + bulge * (float) Math.pow(Math.max(0.0f, 1.0f - fr * fr), 1.15);
+            for (int s = 0; s < segs; s++) {
+                float ang = (s / (float) segs) * TWO_PI;
+                float nx = (float) Math.cos(ang) * fr;
+                float ny = (float) Math.sin(ang) * fr;
+                px[k][s] = cx + nx * rx;
+                py[k][s] = cy + ny * ry;
+                pz[k][s] = z;
+                pu[k][s] = uv.lerpU(0.5f + nx * 0.44f);
+                pv[k][s] = uv.lerpV(0.48f + ny * 0.44f);
+            }
+        }
+        float uC = uv.lerpU(0.5f);
+        float vC = uv.lerpV(0.48f);
+        for (int s = 0; s < segs; s++) {
+            int sn = (s + 1) % segs;
+            float hintX = (px[0][s] - cx) * 0.5f;
+            float hintY = (py[0][s] - cy) * 0.5f;
+            // Centre fan (front, CCW seen from +Z)
+            addOrientedQuad(out,
+                    cx, cy, centerZ, uC, vC,
+                    px[0][s], py[0][s], pz[0][s], pu[0][s], pv[0][s],
+                    px[0][sn], py[0][sn], pz[0][sn], pu[0][sn], pv[0][sn],
+                    cx, cy, centerZ, uC, vC,
+                    hintX, hintY, 1.0f, WHITE, true, -1.0f);
+            // Centre fan (back)
+            addOrientedQuad(out,
+                    cx, cy, centerZ - 0.016f, uC, vC,
+                    px[0][sn], py[0][sn], pz[0][s] - 0.016f, pu[0][sn], pv[0][sn],
+                    px[0][s], py[0][s], pz[0][s] - 0.016f, pu[0][s], pv[0][s],
+                    cx, cy, centerZ - 0.016f, uC, vC,
+                    -hintX, -hintY, -1.0f, WHITE, true, -1.0f);
+            for (int k = 0; k < rings - 1; k++) {
+                int ko = k + 1;
+                float midX = (px[k][s] + px[ko][s]) * 0.5f;
+                float midY = (py[k][s] + py[ko][s]) * 0.5f;
+                float hx = (midX - cx) / rx * 0.7f;
+                float hy = (midY - cy) / ry * 0.7f;
+                // Ring band (front)
+                addOrientedQuad(out,
+                        px[k][s], py[k][s], pz[k][s], pu[k][s], pv[k][s],
+                        px[ko][s], py[ko][s], pz[ko][s], pu[ko][s], pv[ko][s],
+                        px[ko][sn], py[ko][sn], pz[ko][sn], pu[ko][sn], pv[ko][sn],
+                        px[k][sn], py[k][sn], pz[k][sn], pu[k][sn], pv[k][sn],
+                        hx, hy, 1.0f, WHITE, true, -1.0f);
+                // Ring band (back, offset -0.016 in z so front/back never z-fight)
+                addOrientedQuad(out,
+                        px[k][s], py[k][s], pz[k][s] - 0.016f, pu[k][s], pv[k][s],
+                        px[k][sn], py[k][sn], pz[k][sn] - 0.016f, pu[k][sn], pv[k][sn],
+                        px[ko][sn], py[ko][sn], pz[ko][sn] - 0.016f, pu[ko][sn], pv[ko][sn],
+                        px[ko][s], py[ko][s], pz[ko][s] - 0.016f, pu[ko][s], pv[ko][s],
+                        -hx, -hy, -1.0f, WHITE, true, -1.0f);
+            }
+        }
+    }
+
+    /**
+     * Elliptical furnace housing (5.4): a 12-sided black-iron side wall sunk into the chest
+     * front (back ring z=0.375, inside the loft) flaring to the front rim (z=0.505), plus a
+     * flat annulus face plate from the rim in to the dome edge. Angular UV keeps the forged
+     * plate texture readable on both bands.
+     */
+    private static void addFurnaceHousing(List<Quad> out) {
+        UvRect uv = AshvaldTextures.UV_BLACK_IRON;
+        int segs = 12;
+        float cx = 0.0f;
+        float cy = 0.33f;
+        float[][] ringRx = {{0.292f, 0.301f, 0.289f}, {0.232f, 0.239f, 0.230f}};
+        float[] ringZ = {0.375f, 0.455f, 0.505f};
+        float[] ringAo = {0.60f, 0.88f, 1.0f};
+        float[][] px = new float[3][segs];
+        float[][] py = new float[3][segs];
+        for (int r = 0; r < 3; r++) {
+            for (int s = 0; s < segs; s++) {
+                float ang = (s / (float) segs) * TWO_PI;
+                px[r][s] = cx + (float) Math.cos(ang) * ringRx[0][r];
+                py[r][s] = cy + (float) Math.sin(ang) * ringRx[1][r];
+            }
+        }
+        for (int r = 0; r < 2; r++) {
+            float ao = (ringAo[r] + ringAo[r + 1]) * 0.5f;
+            int argb = shadeArgb(IRON_MID, ao);
+            float v0 = uv.lerpV(0.92f - r * 0.35f);
+            float v1 = uv.lerpV(0.92f - (r + 1) * 0.35f);
+            for (int s = 0; s < segs; s++) {
+                int sn = (s + 1) % segs;
+                float angM = ((s + 0.5f) / segs) * TWO_PI;
+                float u0 = uv.lerpU(s / (float) segs);
+                float u1 = uv.lerpU((s + 1) / (float) segs);
+                addOrientedQuad(out,
+                        px[r][s], py[r][s], ringZ[r], u0, v0,
+                        px[r][sn], py[r][sn], ringZ[r], u1, v0,
+                        px[r + 1][sn], py[r + 1][sn], ringZ[r + 1], u1, v1,
+                        px[r + 1][s], py[r + 1][s], ringZ[r + 1], u0, v1,
+                        (float) Math.cos(angM), (float) Math.sin(angM), 0.15f,
+                        argb, false, -1.0f);
+            }
+        }
+        // Annulus face plate: outer rim (front ring) in to the dome rim, slight backward slope
+        float innerRx = 0.242f;
+        float innerRy = 0.192f;
+        int annArg = shadeArgb(IRON_MID, 0.96f);
+        for (int s = 0; s < segs; s++) {
+            int sn = (s + 1) % segs;
+            float a0 = (s / (float) segs) * TWO_PI;
+            float a1 = ((s + 1) / (float) segs) * TWO_PI;
+            float ox0 = cx + (float) Math.cos(a0) * ringRx[0][2];
+            float oy0 = cy + (float) Math.sin(a0) * ringRx[1][2];
+            float ox1 = cx + (float) Math.cos(a1) * ringRx[0][2];
+            float oy1 = cy + (float) Math.sin(a1) * ringRx[1][2];
+            float ix0 = cx + (float) Math.cos(a0) * innerRx;
+            float iy0 = cy + (float) Math.sin(a0) * innerRy;
+            float ix1 = cx + (float) Math.cos(a1) * innerRx;
+            float iy1 = cy + (float) Math.sin(a1) * innerRy;
+            float u0 = uv.lerpU(s / (float) segs);
+            float u1 = uv.lerpU((s + 1) / (float) segs);
+            addOrientedQuad(out,
+                    ox0, oy0, ringZ[2], u0, uv.lerpV(0.55f),
+                    ox1, oy1, ringZ[2], u1, uv.lerpV(0.55f),
+                    ix1, iy1, 0.498f, u1, uv.lerpV(0.25f),
+                    ix0, iy0, 0.498f, u0, uv.lerpV(0.25f),
+                    0.0f, 0.0f, 1.0f, annArg, false, -1.0f);
+        }
+    }
 
     /**
      * Multi-ring lofted vertical tube (10–16 sides) with optional gothic fluting and baked per-quad AO.
@@ -1573,6 +2253,27 @@ public final class AshvaldMeshGeometry {
             int baseArgb,
             boolean emissive,
             float bladeSpanT) {
+        addLoftedTubeZAt(
+                out, 0.0f, 0.0f, sides, zs, rxs, rys, twistRads, aos,
+                capBack, capFront, uv, baseArgb, emissive, bladeSpanT);
+    }
+
+    private static void addLoftedTubeZAt(
+            List<Quad> out,
+            float cx,
+            float cy,
+            int sides,
+            float[] zs,
+            float[] rxs,
+            float[] rys,
+            float[] twistRads,
+            float[] aos,
+            boolean capBack,
+            boolean capFront,
+            UvRect uv,
+            int baseArgb,
+            boolean emissive,
+            float bladeSpanT) {
         int numRings = zs.length;
         if (numRings < 2 || sides < 3) {
             return;
@@ -1582,8 +2283,8 @@ public final class AshvaldMeshGeometry {
         for (int r = 0; r < numRings; r++) {
             for (int s = 0; s < sides; s++) {
                 float ang = (s / (float) sides) * TWO_PI + twistRads[r];
-                px[r][s] = (float) Math.cos(ang) * rxs[r];
-                py[r][s] = (float) Math.sin(ang) * rys[r];
+                px[r][s] = cx + (float) Math.cos(ang) * rxs[r];
+                py[r][s] = cy + (float) Math.sin(ang) * rys[r];
             }
         }
         for (int r = 0; r < numRings - 1; r++) {
@@ -1594,8 +2295,8 @@ public final class AshvaldMeshGeometry {
                 int sn = (s + 1) % sides;
                 float u0 = uv.lerpU(s / (float) sides);
                 float u1 = uv.lerpU((s + 1) / (float) sides);
-                float outX = (px[r][s] + px[r][sn] + px[r + 1][s] + px[r + 1][sn]) * 0.25f;
-                float outY = (py[r][s] + py[r][sn] + py[r + 1][s] + py[r + 1][sn]) * 0.25f;
+                float outX = (px[r][s] + px[r][sn] + px[r + 1][s] + px[r + 1][sn]) * 0.25f - cx;
+                float outY = (py[r][s] + py[r][sn] + py[r + 1][s] + py[r + 1][sn]) * 0.25f - cy;
                 float shade = ao * (0.90f + 0.10f * (outY > 0.0f ? 1.0f : -0.6f));
                 int argb = emissive ? baseArgb : shadeArgb(baseArgb, shade);
 
@@ -1619,8 +2320,8 @@ public final class AshvaldMeshGeometry {
                         out,
                         px[0][s], py[0][s], zs[0], uv.lerpU(0.2f), uv.lerpV(0.2f),
                         px[0][sn], py[0][sn], zs[0], uv.lerpU(0.8f), uv.lerpV(0.2f),
-                        (float) Math.cos(ang1) * MIN_CAP_RADIUS, (float) Math.sin(ang1) * MIN_CAP_RADIUS, zs[0], uv.lerpU(0.5f), uv.lerpV(0.5f),
-                        (float) Math.cos(ang0) * MIN_CAP_RADIUS, (float) Math.sin(ang0) * MIN_CAP_RADIUS, zs[0], uv.lerpU(0.5f), uv.lerpV(0.5f),
+                        cx + (float) Math.cos(ang1) * MIN_CAP_RADIUS, cy + (float) Math.sin(ang1) * MIN_CAP_RADIUS, zs[0], uv.lerpU(0.5f), uv.lerpV(0.5f),
+                        cx + (float) Math.cos(ang0) * MIN_CAP_RADIUS, cy + (float) Math.sin(ang0) * MIN_CAP_RADIUS, zs[0], uv.lerpU(0.5f), uv.lerpV(0.5f),
                         0.0f, 0.0f, -1.0f, argb, emissive, bladeSpanT);
             }
         }
@@ -1635,8 +2336,8 @@ public final class AshvaldMeshGeometry {
                         out,
                         px[last][sn], py[last][sn], zs[last], uv.lerpU(0.8f), uv.lerpV(0.8f),
                         px[last][s], py[last][s], zs[last], uv.lerpU(0.2f), uv.lerpV(0.8f),
-                        (float) Math.cos(ang0) * MIN_CAP_RADIUS, (float) Math.sin(ang0) * MIN_CAP_RADIUS, zs[last], uv.lerpU(0.5f), uv.lerpV(0.5f),
-                        (float) Math.cos(ang1) * MIN_CAP_RADIUS, (float) Math.sin(ang1) * MIN_CAP_RADIUS, zs[last], uv.lerpU(0.5f), uv.lerpV(0.5f),
+                        cx + (float) Math.cos(ang0) * MIN_CAP_RADIUS, cy + (float) Math.sin(ang0) * MIN_CAP_RADIUS, zs[last], uv.lerpU(0.5f), uv.lerpV(0.5f),
+                        cx + (float) Math.cos(ang1) * MIN_CAP_RADIUS, cy + (float) Math.sin(ang1) * MIN_CAP_RADIUS, zs[last], uv.lerpU(0.5f), uv.lerpV(0.5f),
                         0.0f, 0.0f, 1.0f, argb, emissive, bladeSpanT);
             }
         }

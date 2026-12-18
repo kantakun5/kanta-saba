@@ -36,7 +36,18 @@ public record GachaSnapshot(
         long rerollItemCostMinor,
         long rerollEnchantCostMinor,
         long rerollLevelCostMinor,
-        String notice) {
+        String notice,
+        boolean upsidePityInclusive,
+        boolean dropPitiesPresent,
+        boolean dropPityEnabled,
+        List<DropPity> dropPities,
+        long connectionEpoch,
+        long screenGen,
+        String lastAckRequestId,
+        String lastAckStatus,
+        String activeSessionId,
+        long activeSessionVersion,
+        long rerollFullCostMinor) {
 
     public static final int MAX_TICKETS = 16;
     public static final int MAX_REEL_STRIP = 16;
@@ -44,8 +55,24 @@ public record GachaSnapshot(
     public static final int MAX_BATCH_COUNT = 10;
     public static final int MAX_RARITY_CHARS = 32;
     public static final int MAX_TEXT_CHARS = 256;
+    public static final int MAX_DROP_PITIES = 5;
+    public static final int MAX_REQUEST_ID_CHARS = 64;
     public static final int DEFAULT_PITY_THRESHOLD = 90;
     public static final int DEFAULT_DAILY_CAP = 5;
+
+    /** One drop-pity path row in the B-248 S2C tail (source ids mirror the server enum). */
+    public record DropPity(String source, int missStreak, int threshold) {
+        public DropPity {
+            source = source == null ? "" : source.trim().toUpperCase(Locale.ROOT);
+            missStreak = Math.max(0, missStreak);
+            threshold = Math.max(0, threshold);
+        }
+
+        /** Progress label: {@code miss/threshold} when active, {@code miss/OFF} when disabled. */
+        public String progressLabel() {
+            return threshold > 0 ? missStreak + "/" + threshold : missStreak + "/OFF";
+        }
+    }
 
     public record TicketStock(String rarity, String labelJa, int count, int colorRgb) {
         public TicketStock {
@@ -89,6 +116,142 @@ public record GachaSnapshot(
         reelStripMaterials = copyCappedStrings(reelStripMaterials, MAX_REEL_STRIP, 64);
         outcomes = copyCapped(outcomes, MAX_OUTCOMES);
         notice = safeStr(notice, MAX_TEXT_CHARS);
+        dropPities = copyCapped(dropPities, MAX_DROP_PITIES);
+        lastAckRequestId = safeStr(lastAckRequestId, MAX_REQUEST_ID_CHARS);
+        lastAckStatus = safeStr(lastAckStatus, 64);
+        activeSessionId = safeStr(activeSessionId, 128);
+    }
+
+    /** Legacy 28-component constructor: tail fields take old-server defaults. */
+    public GachaSnapshot(
+            boolean open,
+            long seq,
+            long eventId,
+            long balanceMinor,
+            int scale,
+            long pullCostMinor,
+            long ticketCostMinor,
+            int pityCount,
+            int pityThreshold,
+            int dailyBought,
+            int dailyCap,
+            int pendingCount,
+            boolean hasResumeSession,
+            boolean inFlight,
+            List<TicketStock> tickets,
+            String selectedRarity,
+            String animPhase,
+            String showcaseTier,
+            boolean fakeoutUpgrade,
+            boolean pityTriggered,
+            boolean freeSpinTriggered,
+            List<String> reelStripMaterials,
+            List<PullOutcome> outcomes,
+            boolean canReroll,
+            long rerollItemCostMinor,
+            long rerollEnchantCostMinor,
+            long rerollLevelCostMinor,
+            String notice) {
+        this(
+                open, seq, eventId, balanceMinor, scale, pullCostMinor, ticketCostMinor,
+                pityCount, pityThreshold, dailyBought, dailyCap, pendingCount,
+                hasResumeSession, inFlight, tickets, selectedRarity, animPhase, showcaseTier,
+                fakeoutUpgrade, pityTriggered, freeSpinTriggered, reelStripMaterials, outcomes,
+                canReroll, rerollItemCostMinor, rerollEnchantCostMinor, rerollLevelCostMinor,
+                notice, false, false, false, List.of(), 0L, 0L, "", "", "", -1L, -1L);
+    }
+
+    public GachaSnapshot withUpsidePityInclusive(boolean value) {
+        return copyWith(value, dropPitiesPresent, dropPityEnabled, dropPities, connectionEpoch,
+                screenGen, lastAckRequestId, lastAckStatus, activeSessionId, activeSessionVersion,
+                rerollFullCostMinor);
+    }
+
+    public GachaSnapshot withDropPities(boolean present, boolean enabled, List<DropPity> values) {
+        return copyWith(upsidePityInclusive, present, enabled, values, connectionEpoch, screenGen,
+                lastAckRequestId, lastAckStatus, activeSessionId, activeSessionVersion,
+                rerollFullCostMinor);
+    }
+
+    public GachaSnapshot withConnectionEpochScreenGen(long epoch, long gen) {
+        return copyWith(upsidePityInclusive, dropPitiesPresent, dropPityEnabled, dropPities, epoch,
+                gen, lastAckRequestId, lastAckStatus, activeSessionId, activeSessionVersion,
+                rerollFullCostMinor);
+    }
+
+    public GachaSnapshot withLastAck(String requestId, String status) {
+        return copyWith(upsidePityInclusive, dropPitiesPresent, dropPityEnabled, dropPities,
+                connectionEpoch, screenGen, requestId, status, activeSessionId,
+                activeSessionVersion, rerollFullCostMinor);
+    }
+
+    public GachaSnapshot withActiveSession(String sessionId, long version) {
+        return copyWith(upsidePityInclusive, dropPitiesPresent, dropPityEnabled, dropPities,
+                connectionEpoch, screenGen, lastAckRequestId, lastAckStatus, sessionId, version,
+                rerollFullCostMinor);
+    }
+
+    public GachaSnapshot withRerollFullCostMinor(long value) {
+        return copyWith(upsidePityInclusive, dropPitiesPresent, dropPityEnabled, dropPities,
+                connectionEpoch, screenGen, lastAckRequestId, lastAckStatus, activeSessionId,
+                activeSessionVersion, value);
+    }
+
+    private GachaSnapshot copyWith(
+            boolean upside, boolean present, boolean enabled, List<DropPity> pits, long epoch,
+            long gen, String ackId, String ackStatus, String sessionId, long sessionVersion,
+            long fullCost) {
+        return new GachaSnapshot(
+                open, seq, eventId, balanceMinor, scale, pullCostMinor, ticketCostMinor, pityCount,
+                pityThreshold, dailyBought, dailyCap, pendingCount, hasResumeSession, inFlight,
+                tickets, selectedRarity, animPhase, showcaseTier, fakeoutUpgrade, pityTriggered,
+                freeSpinTriggered, reelStripMaterials, outcomes, canReroll, rerollItemCostMinor,
+                rerollEnchantCostMinor, rerollLevelCostMinor, notice, upside, present, enabled,
+                pits, epoch, gen, ackId, ackStatus, sessionId, sessionVersion, fullCost);
+    }
+
+    /** Sentinel consistency required by contract 6: empty id iff version -1. */
+    public boolean hasConsistentActiveSessionSentinel() {
+        return activeSessionId == null
+                ? activeSessionVersion == -1L
+                : activeSessionId.isEmpty() == (activeSessionVersion == -1L);
+    }
+
+    /** True when the server exposes an unconfirmed Companion session (confirm button visible). */
+    public boolean hasActiveSession() {
+        return activeSessionVersion >= 0L && activeSessionId != null && !activeSessionId.isEmpty();
+    }
+
+    /** True when this snapshot carries only pre-B-248 tail defaults (old server wire). */
+    public boolean hasLegacyTailDefaults() {
+        return connectionEpoch == 0L
+                && screenGen == 0L
+                && !dropPitiesPresent
+                && !upsidePityInclusive
+                && rerollFullCostMinor == -1L
+                && !hasActiveSession();
+    }
+
+    /**
+     * Left-dock pity remaining display. Inclusive (B-248) semantics clamp to {@code >= 1} where
+     * {@code 1} means the next pull is guaranteed; legacy semantics keep {@code 0} at threshold.
+     */
+    public int displayPityRemaining() {
+        int rem = Math.max(1, pityThreshold) - Math.max(0, pityCount);
+        return upsidePityInclusive ? Math.max(1, rem) : Math.max(0, rem);
+    }
+
+    /** Drop-pity row for {@code source}, or {@code null} when the server did not send it. */
+    public DropPity dropPityFor(String source) {
+        if (source == null) {
+            return null;
+        }
+        for (DropPity p : dropPities) {
+            if (p.source().equalsIgnoreCase(source)) {
+                return p;
+            }
+        }
+        return null;
     }
 
     public static final GachaSnapshot EMPTY =
