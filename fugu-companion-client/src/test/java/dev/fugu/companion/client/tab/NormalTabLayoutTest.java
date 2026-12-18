@@ -88,6 +88,61 @@ class NormalTabLayoutTest {
     }
 
     @Test
+    void reservedRightKeepsPanelClearOfMinimapAndCentersWithinUsableWidth() {
+        // 540 - 124 (minimap reservation) = 416 usable; right edge (header/footer right side,
+        // incl. ping) must not reach into the reserved area.
+        NormalTabLayout.Layout layout =
+                NormalTabLayout.compute(540, 360, 6, 44, 28, false, 80, 48, 64, 96, 124);
+
+        assertTrue(layout.panelWidth() <= 416, "panelWidth=" + layout.panelWidth());
+        assertTrue(layout.panelRight() <= 416, "panelRight=" + layout.panelRight());
+        assertTrue(layout.panelRight() <= 540 - 124);
+        assertTrue(layout.pingX() + layout.pingWidth() <= 540 - 124);
+        assertEquals((416 - layout.panelWidth()) / 2, layout.panelX());
+        assertColumnsNonOverlapping(layout);
+    }
+
+    @Test
+    void reservedRightShrinksOverwidePanelWithinUsableWidth() {
+        NormalTabLayout.Layout legacy =
+                NormalTabLayout.compute(540, 360, 6, 44, 28, false, 200, 200, 200, 200);
+        NormalTabLayout.Layout layout =
+                NormalTabLayout.compute(540, 360, 6, 44, 28, false, 200, 200, 200, 200, 124);
+
+        assertTrue(
+                layout.panelRight() <= 416,
+                "panelRight=" + layout.panelRight() + " legacyRight=" + legacy.panelRight());
+        assertTrue(layout.panelWidth() < legacy.panelWidth());
+        assertEquals((416 - layout.panelWidth()) / 2, layout.panelX());
+        assertColumnsNonOverlapping(layout);
+    }
+
+    @Test
+    void reservedRightOnNarrowScreenStillClampsAndKeepsColumnsNonOverlapping() {
+        NormalTabLayout.Layout layout =
+                NormalTabLayout.compute(320, 180, 5, 42, 26, true, 90, 56, 70, 110, 80);
+
+        // usable = max(200, 320 - 80) = 240
+        assertTrue(layout.panelWidth() <= 240, "panelWidth=" + layout.panelWidth());
+        assertTrue(layout.panelRight() <= 240, "panelRight=" + layout.panelRight());
+        assertEquals((240 - layout.panelWidth()) / 2, layout.panelX());
+        assertColumnsNonOverlapping(layout);
+    }
+
+    @Test
+    void reservedRightZeroOrNegativeMatchesLegacyTenArgCompute() {
+        NormalTabLayout.Layout legacy =
+                NormalTabLayout.compute(640, 360, 6, 44, 28, true, 80, 48, 64, 96);
+        NormalTabLayout.Layout zero =
+                NormalTabLayout.compute(640, 360, 6, 44, 28, true, 80, 48, 64, 96, 0);
+        NormalTabLayout.Layout negative =
+                NormalTabLayout.compute(640, 360, 6, 44, 28, true, 80, 48, 64, 96, -50);
+
+        assertEquals(legacy, zero);
+        assertEquals(legacy, negative);
+    }
+
+    @Test
     void pingTextAndColorsCoverAllThresholds() {
         assertEquals(TabFieldText.NONE, NormalTabLayout.pingText(-1));
         assertEquals("0ms", NormalTabLayout.pingText(0));

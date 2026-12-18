@@ -96,6 +96,37 @@ public final class NormalTabLayout {
             int classWant,
             int jobsWant,
             int coordsWant) {
+        return compute(
+                screenWidth,
+                screenHeight,
+                totalPlayers,
+                bracketWidth,
+                pingWidth,
+                hasJukeboxChip,
+                nameWant,
+                classWant,
+                jobsWant,
+                coordsWant,
+                0);
+    }
+
+    /**
+     * @param reservedRight width reserved at the right edge (e.g. minimap); {@code <= 0} keeps the
+     *     legacy full-width behaviour, {@code > 0} confines the panel to the remaining usable width
+     *     {@code max(200, screenWidth - reservedRight)}
+     */
+    public static Layout compute(
+            int screenWidth,
+            int screenHeight,
+            int totalPlayers,
+            int bracketWidth,
+            int pingWidth,
+            boolean hasJukeboxChip,
+            int nameWant,
+            int classWant,
+            int jobsWant,
+            int coordsWant,
+            int reservedRight) {
         int safeScreenW = Math.max(200, screenWidth);
         int safeScreenH = Math.max(100, screenHeight);
         int safePlayers = Math.max(0, totalPlayers);
@@ -124,13 +155,17 @@ public final class NormalTabLayout {
                         + PING_GAP
                         + safePingW;
 
-        int maxAllowedW = Math.max(180, safeScreenW - SIDE_MARGIN * 2);
+        int effectiveScreenW =
+                reservedRight > 0
+                        ? Math.max(200, safeScreenW - reservedRight)
+                        : safeScreenW;
+        int maxAllowedW = Math.max(180, effectiveScreenW - SIDE_MARGIN * 2);
         int preferredMinW = Math.min(MIN_PREFERRED_WIDTH, maxAllowedW);
         int panelWidth =
                 Math.min(
                         maxAllowedW,
                         Math.max(preferredMinW, Math.min(MAX_PANEL_WIDTH, desiredInner + PAD_X * 2)));
-        int panelX = Math.max(0, (safeScreenW - panelWidth) / 2);
+        int panelX = Math.max(0, (effectiveScreenW - panelWidth) / 2);
 
         int fixedChromeH = HEADER_HEIGHT + COLUMN_HEADER_HEIGHT + FOOTER_HEIGHT;
         int maxPanelH = Math.max(fixedChromeH + ROW_HEIGHT, safeScreenH - TOP_MARGIN - BOTTOM_MARGIN);

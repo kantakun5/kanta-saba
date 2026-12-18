@@ -478,12 +478,14 @@ public final class TabOverlayScreen extends Screen {
         // Row 1: fixed-width non-neon status badge + player name
         int contentX = faceX + faceSize + 4;
         int badgeW = Math.min(statusInnerW, Math.max(24, card.width() / 3));
-        int badgeH = 9;
-        int badgeY = card.y() + 2;
+        // 11px counter: 1px frame + 1px gap + 8px text + 1px frame. The badge occupies
+        // card.y()+1..+11, so it ends just above Row 2 text starting at card.y()+12.
+        int badgeH = 11;
+        int badgeY = card.y() + 1;
         McGuiChrome.drawDarkCounter(graphics, contentX, badgeY, badgeW, badgeH);
         String statusText = trim(entry.status().label(), Math.max(4, badgeW - 4));
         int statusX = contentX + Math.max(2, (badgeW - font.width(statusText)) / 2);
-        graphics.text(font, statusText, statusX, badgeY + 1, entry.status().color(), true);
+        graphics.text(font, statusText, statusX, badgeY + 2, entry.status().color(), true);
 
         int nameX = contentX + badgeW + 4;
         int nameMaxW = Math.max(8, card.right() - 4 - nameX);

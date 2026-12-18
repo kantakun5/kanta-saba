@@ -72,8 +72,19 @@ class TabStatusStyleTest {
         assertEquals(McUiPalette.BAR_MID, idle.color());
         assertEquals(McUiPalette.BAR_LOW, dnd.color());
         assertEquals(McUiPalette.DARK_TEXT_MUTED, offline.color());
-        assertEquals(McUiPalette.SLOT_TILE_OUTLINE, hidden.color());
-        assertEquals(McUiPalette.SLOT_TILE_OUTLINE, unknown.color());
+        assertEquals(McUiPalette.DARK_TEXT_MUTED, hidden.color());
+        assertEquals(McUiPalette.DARK_TEXT_MUTED, unknown.color());
+        // HIDDEN/UNKNOWN sit on the dark counter background, so the mid-grey tile
+        // outline (too low contrast there) must not be used as the text color.
+        assertNotEquals(McUiPalette.SLOT_TILE_OUTLINE, hidden.color(), "hidden must stay readable on dark");
+        assertNotEquals(
+                McUiPalette.SLOT_TILE_OUTLINE, unknown.color(), "unknown must stay readable on dark");
+        assertTrue(
+                McUiPalette.contrastRatio(hidden.color(), McUiPalette.COUNTER_BG) >= 4.5,
+                "hidden text needs WCAG AA contrast on the dark counter");
+        assertTrue(
+                McUiPalette.contrastRatio(unknown.color(), McUiPalette.COUNTER_BG) >= 4.5,
+                "unknown text needs WCAG AA contrast on the dark counter");
         assertEquals(McUiPalette.PANEL_BEVEL_DARK, online.bracketColor());
         assertEquals(McUiPalette.DISABLED_BTN_TEXT, hidden.bracketColor());
         assertTrue(

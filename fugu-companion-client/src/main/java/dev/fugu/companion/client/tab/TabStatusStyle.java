@@ -58,13 +58,13 @@ public final class TabStatusStyle {
                     new Style(
                             Status.HIDDEN,
                             label,
-                            McUiPalette.SLOT_TILE_OUTLINE,
+                            McUiPalette.DARK_TEXT_MUTED,
                             McUiPalette.DISABLED_BTN_TEXT);
             default ->
                     new Style(
                             Status.UNKNOWN,
                             TabFieldText.STATUS_UNKNOWN,
-                            McUiPalette.SLOT_TILE_OUTLINE,
+                            McUiPalette.DARK_TEXT_MUTED,
                             McUiPalette.DISABLED_BTN_TEXT);
         };
     }

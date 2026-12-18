@@ -252,8 +252,23 @@ class TabOverlayRenderSafetyTest {
                 "TabOverlayScreen must guard keyReleased after Esc cancels payMode/searchMode");
         assertTrue(
                 screen.contains(
-                        "graphics.text(font, statusText, statusX, badgeY + 1, entry.status().color(), true);"),
+                        "graphics.text(font, statusText, statusX, badgeY + 2, entry.status().color(), true);"),
                 "dark status badge on player card must use shadow=true");
+
+        // Status badge must fit the 8px label inside its 1px frame without crossing the
+        // bottom border, and must end above Row 2 (card.y()+12) in the 22px card.
+        String playerCard = methodBody(screen, "private void drawPlayerCard(");
+        assertTrue(playerCard.contains("int badgeH = 11;"), "status badge height fits 8px text + frame");
+        assertTrue(playerCard.contains("int badgeY = card.y() + 1;"), "status badge sits inside the card");
+        assertTrue(
+                playerCard.contains("badgeY + 2, entry.status().color()"),
+                "status text must clear the badge top frame");
+        assertFalse(playerCard.contains("int badgeH = 9;"), "9px badge let the label cross the bottom frame");
+        assertFalse(
+                playerCard.contains("badgeY + 1, entry.status().color()"),
+                "status text must not start on the badge top frame");
+        assertTrue(
+                playerCard.contains("card.y() + 12"), "Row 2 stays below the 11px badge (card.y()+1..+11)");
     }
 
     private static int count(String text, String needle) {

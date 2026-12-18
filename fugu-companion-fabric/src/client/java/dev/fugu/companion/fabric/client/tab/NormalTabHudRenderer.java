@@ -1,5 +1,8 @@
 package dev.fugu.companion.fabric.client.tab;
 
+import dev.fugu.companion.client.combat.CombatClientSettings;
+import dev.fugu.companion.client.combat.CombatHudLayout;
+import dev.fugu.companion.client.map.MapClientSettings;
 import dev.fugu.companion.client.tab.NormalTabLayout;
 import dev.fugu.companion.client.tab.TabFieldText;
 import dev.fugu.companion.client.tab.TabRowLayout;
@@ -7,6 +10,7 @@ import dev.fugu.companion.client.tab.TabRowRect;
 import dev.fugu.companion.client.tab.TabStatusStyle;
 import dev.fugu.companion.client.ui.McUiPalette;
 import dev.fugu.companion.fabric.client.jukebox.JukeboxClientMod;
+import dev.fugu.companion.fabric.client.map.MinimapHudOverlay;
 import dev.fugu.jukebox.core.model.ListeningEntry;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
@@ -69,6 +73,10 @@ public final class NormalTabHudRenderer {
 
     private static final int CHIP_BG = 0xCC26262A;
     private static final int CHIP_BORDER = McUiPalette.PANEL_BEVEL_DARK;
+
+    // Minimap tops above this logical Y can overlap the top-anchored normal TAB panel (B-215R).
+    static final int MINIMAP_TOP_RESERVE_THRESHOLD_PX = 200;
+    private static final int MINIMAP_RIGHT_GAP_PX = 8;
 
     private static boolean renderFailureLogged;
     private static boolean faceFailureLogged;
@@ -142,6 +150,8 @@ public final class NormalTabHudRenderer {
                 }
             }
 
+            int reservedRight = resolveMinimapReservedRight(safeScreenWidth, screenHeight);
+
             NormalTabLayout.Layout layout =
                     NormalTabLayout.compute(
                             safeScreenWidth,
@@ -153,7 +163,8 @@ public final class NormalTabHudRenderer {
                             nameWant,
                             classWant,
                             jobsWant,
-                            coordsWant);
+                            coordsWant,
+                            reservedRight);
 
             paintPanel(
                     graphics,
@@ -176,6 +187,53 @@ public final class NormalTabHudRenderer {
                         t.getClass().getSimpleName());
             }
             return false;
+        }
+    }
+
+    /**
+     * Pure right-edge reservation for a top minimap overlapping the normal TAB panel (B-215R).
+     * Returns {@code max(0, screenWidth - minimapRect.x() + 8)} only when the minimap is visible,
+     * sits at the top ({@code y < 200} logical px) and occupies the right side of the screen;
+     * hidden, bottom-placed, or left-side minimaps return {@code 0} (legacy centred layout).
+     */
+    static int reservedRightForMinimap(
+            int screenWidth, CombatHudLayout.ScreenRect minimapRect, boolean minimapVisible) {
+        if (!minimapVisible
+                || minimapRect == null
+                || screenWidth <= 0
+                || minimapRect.width() <= 0
+                || minimapRect.height() <= 0) {
+            return 0;
+        }
+        if (minimapRect.y() >= MINIMAP_TOP_RESERVE_THRESHOLD_PX) {
+            return 0;
+        }
+        // Right-edge reservation only helps a minimap on the right side; a left-side minimap
+        // would merely squash the panel (it still overlaps the centred panel's left edge).
+        if (minimapRect.x() + minimapRect.width() <= screenWidth / 2) {
+            return 0;
+        }
+        return Math.max(0, screenWidth - minimapRect.x() + MINIMAP_RIGHT_GAP_PX);
+    }
+
+    /**
+     * Reads the live minimap rect (in-memory settings only, no file I/O) exactly as
+     * {@link MinimapHudOverlay} computes it, and converts it to a reserved right width. Any
+     * failure degrades to {@code 0} so the enhanced TAB keeps its legacy centred layout.
+     */
+    private static int resolveMinimapReservedRight(int screenWidth, int screenHeight) {
+        try {
+            if (!MapClientSettings.get().minimapVisible()) {
+                return 0;
+            }
+            CombatHudLayout.HudPartConfig cfg =
+                    CombatClientSettings.get().hudLayout(CombatHudLayout.HudPart.MINIMAP_HUD);
+            int[] base = MinimapHudOverlay.measureBaseSize();
+            CombatHudLayout.ScreenRect minimapRect =
+                    CombatHudLayout.computeRect(screenWidth, screenHeight, base[0], base[1], cfg);
+            return reservedRightForMinimap(screenWidth, minimapRect, true);
+        } catch (Throwable ignored) {
+            return 0;
         }
     }
 
