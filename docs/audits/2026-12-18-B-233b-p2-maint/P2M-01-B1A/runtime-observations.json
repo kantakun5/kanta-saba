@@ -1,0 +1,85 @@
+{
+    "schema":  "b233b-p2-maint-runtime-observations/v1",
+    "profile":  "P2-MAINT",
+    "caseId":  "P2M-01-B1A",
+    "runId":  "run-20261219-p2m-01-final",
+    "runExecutionId":  "runexec-run-20261219-p2m-01-final",
+    "configProfileId":  "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+    "sealedRestoreSetId":  "sealed-8ef40dd34703eb74d42a2910f7834f03",
+    "workDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261219-p2m-01-final\\P2M-01-B1A",
+    "sourceBaselineImageDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261216-b1-01\\BASELINE-EXISTING-ANCHOR",
+    "sourceManifestSha256":  "119b53bf6ef9eb5e46683dfeb31db9ccd0f736816b3c318a210e03a25b7edc00",
+    "p1ProofSha256":  "46b086fae3b7ca4fa45eefcbde73bd1c6e383f775cf0403f66896d7390b8d0b2",
+    "paperStarted":  false,
+    "paperLaunched":  false,
+    "paperPid":  null,
+    "paperExitCode":  null,
+    "dedicatedLoopbackPort":  null,
+    "dedicatedPort":  null,
+    "ports":  {
+                  "paperGame":  null,
+                  "worker":  null,
+                  "gateway":  null
+              },
+    "fuguBlocksConfigSha256":  null,
+    "upstreamAttestationSha256":  null,
+    "paperListeningPorts":  [
+
+                            ],
+    "unexpectedPaperListeners":  [
+
+                                 ],
+    "nonLoopbackListeners":  [
+
+                             ],
+    "forbiddenPortsAccessed":  [
+
+                               ],
+    "forbiddenPortListeners":  [
+
+                               ],
+    "sharedGateway8787Accesses":  0,
+    "sharedGateway8787AccessDetails":  [
+
+                                       ],
+    "realAi28895Accesses":  0,
+    "realAi28895AccessDetails":  [
+
+                                 ],
+    "externalEgressConnections":  0,
+    "externalEgressDetails":  [
+
+                              ],
+    "listenersAfterStop":  [
+
+                           ],
+    "listenersAfterStopDetails":  [
+
+                                  ],
+    "dedicatedPortFreedAfterStop":  null,
+    "portsFreed":  true,
+    "authlibLoopbackPinned":  null,
+    "authlibHostsPinned":  null,
+    "unifiedResourcePackEnabled":  false,
+    "ownedProcessesStopped":  [
+
+                              ],
+    "ownedProcessDetails":  [
+
+                            ],
+    "allOwnedProcessesStopped":  true,
+    "cleanPaperStop":  null,
+    "layer1Immutable":  true,
+    "processes":  [
+
+                  ],
+    "paperStartedAtUtc":  null,
+    "paperEndedAtUtc":  null,
+    "measuredAtUtc":  "2026-12-18T15:28:51.107Z",
+    "netstatEvidenceKind":  "system-sample-no-owned-process",
+    "netstatSampledRowCount":  414,
+    "netstatSampledAtUtc":  "2026-12-18T15:28:51.106Z",
+    "createdAtUtc":  "2026-12-18T15:28:48.144Z",
+    "stoppedAtUtc":  "2026-12-18T15:28:51.107Z",
+    "note":  "offline-no-paper: no Paper/Worker/Gateway/mock-AI process launched; no listening ports; no external egress"
+}
