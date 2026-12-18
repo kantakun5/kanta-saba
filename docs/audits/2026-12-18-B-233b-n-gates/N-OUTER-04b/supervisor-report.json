@@ -1,0 +1,19 @@
+{
+    "primaryHaltCode":  "GATE_OUTER_EXTERNAL_MISMATCH",
+    "observedReasons":  [
+                            "HALT-PREMATURE-EXTERNAL-ADVANCE",
+                            "Step4b:gateway-sha-mismatch:draft/draft-b2-seed-create-1/5cbd3fb42d5f128af94f3e486e0f80954e944f8fef7b9a5b8c26078eb2721f45.png"
+                        ],
+    "unobservableChecks":  [
+
+                           ],
+    "priorPassedGates":  [
+                             "O1",
+                             "O2",
+                             "O3",
+                             "O4",
+                             "O5",
+                             "O6a"
+                         ],
+    "paperLaunched":  false
+}

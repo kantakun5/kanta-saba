@@ -61,9 +61,9 @@ class HubCatalogTest {
     }
 
     @Test
-    void eightySixEntriesAreCompleteAndCorrectlyCategorised() {
+    void eightySevenEntriesAreCompleteAndCorrectlyCategorised() {
         List<HubCatalog.Entry> entries = HubCatalog.entries();
-        assertEquals(86, entries.size());
+        assertEquals(87, entries.size());
 
         Set<String> ids = new HashSet<>();
         for (HubCatalog.Entry entry : entries) {
@@ -101,7 +101,7 @@ class HubCatalogTest {
         assertEquals(7, HubCatalog.entriesIn("gear").size());
         assertEquals(6, HubCatalog.entriesIn("casino").size());
         assertEquals(9, HubCatalog.entriesIn("social").size());
-        assertEquals(3, HubCatalog.entriesIn("settings").size());
+        assertEquals(4, HubCatalog.entriesIn("settings").size());
         assertEquals(20, HubCatalog.entriesIn("admin").size());
 
         Set<String> validBackgrounds =
@@ -198,7 +198,8 @@ class HubCatalogTest {
                     "party",
                     "hud",
                     "hud layout",
-                    "chatsound"
+                    "chatsound",
+                    "onboarding guide"
                 }) {
             assertTrue(commands.contains(need), "missing " + need);
         }
@@ -226,6 +227,42 @@ class HubCatalogTest {
         HubCatalog.Entry slotPlay = HubCatalog.byId("slot_play").orElseThrow();
         assertEquals("casino slot", slotPlay.command());
         assertFalse(slotPlay.keepOpen());
+    }
+
+    @Test
+    void onboardingGuideEntryInSettingsMatchesB239Contract() {
+        HubCatalog.Entry guide = HubCatalog.byId("onboarding_guide").orElseThrow();
+        assertEquals("settings", guide.categoryId());
+        assertEquals("WRITABLE_BOOK", guide.material());
+        assertEquals("ITEM", guide.iconKind());
+        assertEquals("minecraft:writable_book", guide.icon());
+        assertEquals("ようこそ画面・最初の一歩を見る", guide.title());
+        assertEquals("ようこそ画面を再表示", guide.summary());
+        assertEquals("ようこそ画面と最初の一歩の進み具合をもう一度見られます", guide.detail());
+        assertEquals(
+                "ようこそ がめん はじめ いっぽ onboarding guide ようこそ画面 最初の一歩",
+                guide.keywords());
+        assertEquals("onboarding guide", guide.command());
+        assertEquals("/onboarding guide", guide.commandHint());
+        assertEquals("FuguPlayerUx", guide.plugin());
+        assertEquals("fugu.onboarding.use", guide.permission());
+        assertFalse(guide.keepOpen());
+        assertFalse(guide.defaultPinned());
+        assertFalse(guide.opOnly());
+        assertTrue(
+                HubCatalog.entriesIn("settings").stream()
+                        .anyMatch(entry -> "onboarding_guide".equals(entry.id())),
+                "onboarding_guide must be listed in settings");
+        assertFalse(
+                HubCatalog.HOME_RECOMMENDED.contains("onboarding_guide"),
+                "HOME_RECOMMENDED must stay unchanged (B-236 unimplemented)");
+        // Plugin-backed visibility: hidden when FuguPlayerUx is absent (same guard as other entries).
+        assertFalse(
+                HubGui.matchesAnyPlugin(name -> false, guide.plugin()),
+                "onboarding_guide must be hidden when FuguPlayerUx is absent");
+        assertTrue(
+                HubGui.matchesAnyPlugin(name -> "FuguPlayerUx".equals(name), guide.plugin()),
+                "onboarding_guide must be visible when FuguPlayerUx is enabled");
     }
 
     @Test

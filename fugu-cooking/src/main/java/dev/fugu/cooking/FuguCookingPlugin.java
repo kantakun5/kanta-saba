@@ -5,6 +5,7 @@ import dev.fugu.cooking.ai.AiRecipeService;
 import dev.fugu.cooking.ai.CookingAiClient;
 import dev.fugu.cooking.buff.CookingBuffManager;
 import dev.fugu.cooking.buff.DishConsumeListener;
+import dev.fugu.cooking.catalog.CropType;
 import dev.fugu.cooking.catalog.DishCatalog;
 import dev.fugu.cooking.catalog.DishDefinition;
 import dev.fugu.cooking.catalog.DishStation;
@@ -26,6 +27,7 @@ import dev.fugu.cooking.feast.FeastProtectionListener;
 import dev.fugu.cooking.api.CookingShopCatalogService;
 import dev.fugu.cooking.api.CookingShopCatalogServiceImpl;
 import dev.fugu.cooking.companion.CookingCompanionBridge;
+import dev.fugu.cooking.daily.DailyCookingRequestService;
 import dev.fugu.cooking.gui.CookingGui;
 import dev.fugu.cooking.gui.CookingTexts;
 import dev.fugu.cooking.hub.CookingHubPanelBridge;
@@ -102,6 +104,7 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
     private CookingVisualAiClient visualAiClient;
     private CookingVisualService visualService;
     private CookingCompanionBridge companionBridge;
+    private DailyCookingRequestService dailyRequestService;
     private Runnable hubPanelUnregister;
     private final Map<UtensilType, NamespacedKey> utensilRecipeKeys = new EnumMap<>(UtensilType.class);
     private final Set<UUID> inFlightDeliveries = ConcurrentHashMap.newKeySet();
@@ -134,7 +137,7 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
         aiClient = new CookingAiClient(config, getDataFolder().toPath(), getLogger());
         aiRecipeService = new AiRecipeService(config, database, aiClient, economy);
 
-        buffManager = new CookingBuffManager(this);
+        buffManager = new CookingBuffManager(this, () -> config.bossDishesEnabled());
         buffManager.start();
 
         cropManager = new CropManager(this, config, database);
@@ -144,6 +147,9 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
         feastManager.start();
 
         cookingGui = new CookingGui(this, config, database, economy, aiRecipeService);
+        // B-262: daily ingredient request service (wired into GUI + companion below).
+        dailyRequestService = new DailyCookingRequestService(this, config, database, economy);
+        cookingGui.setDailyRequestService(dailyRequestService);
         CookCompletionCallback callback = new PluginCookCallback();
 
         cauldronManager = new CauldronCookingManager(this, config, database, aiRecipeService, callback);
@@ -163,6 +169,18 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
         companionBridge = new CookingCompanionBridge(
                 this, config, database, economy, aiRecipeService, cookingGui,
                 visualService, feastManager, kitchenStationManager);
+        companionBridge.setDailyRequestService(dailyRequestService);
+        // B-262 P1-1: after the completion TX commits, hand the queued seed over immediately
+        // through the existing idempotent pending-delivery engine (row deleted on delivery).
+        dailyRequestService.setImmediateDeliverer(this::deliverPendingForPlayer);
+        dailyRequestService.setAfterChange(player -> {
+            if (cookingGui != null) {
+                cookingGui.refresh(player);
+            }
+            if (companionBridge != null) {
+                companionBridge.refreshPlayer(player);
+            }
+        });
         visualService.setVisualUpdatedListener(companionBridge::notifyVisualUpdated);
         visualService.setVisualDeletedListener(companionBridge::notifyVisualDeleted);
         visualService.setVisualKeyClearedListener((visualKey, reason) -> {
@@ -267,6 +285,11 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
     /** B-240 companion bridge accessor (used by {@code /cook} routing). */
     public CookingCompanionBridge companionBridge() {
         return companionBridge;
+    }
+
+    /** B-262 daily-request service accessor. */
+    public DailyCookingRequestService dailyRequestService() {
+        return dailyRequestService;
     }
 
     /** B-240 visual service accessor (used by {@code /cook} art/admin commands). */
@@ -394,6 +417,10 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
         }
         if (cookingGui != null) {
             cookingGui.awaitPendingPurchases(1_000L);
+        }
+        if (dailyRequestService != null) {
+            dailyRequestService.awaitPendingClaims(1_000L);
+            dailyRequestService = null;
         }
         closeDatabaseQuietly();
     }
@@ -1755,6 +1782,14 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
             return Optional.of(List.of(
                     CookingItems.createSeasoning(typeOpt.get(), Math.max(1, row.amount()))));
         }
+        if ("seed".equals(kind)) {
+            Optional<CropType> cropOpt = CropType.byId(rawItemId);
+            if (cropOpt.isEmpty()) {
+                return Optional.empty();
+            }
+            return Optional.of(List.of(
+                    CookingItems.createSeed(cropOpt.get(), Math.max(1, row.amount()))));
+        }
         if ("skillet".equals(kind)) {
             List<ItemStack> stacks = new ArrayList<>();
             int count = Math.max(1, row.amount());
@@ -1778,6 +1813,10 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
             var seasoning = CookingItems.readSeasoningType(stack);
             if (seasoning.isPresent()) {
                 return seasoning.get().displayName();
+            }
+            var seed = CookingItems.readSeedCrop(stack);
+            if (seed.isPresent()) {
+                return seed.get().seedDisplayName();
             }
             var ingredient = CookingItems.readIngredientId(stack);
             if (ingredient.isPresent()) {

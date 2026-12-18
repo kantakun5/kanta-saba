@@ -1,6 +1,8 @@
 package dev.fugu.cooking.items;
 
+import dev.fugu.api.item.BossResidueCatalog;
 import dev.fugu.cooking.ai.AiRecipeRequest;
+import dev.fugu.cooking.catalog.BossResidueTokens;
 import dev.fugu.cooking.catalog.FishBonusLogic;
 import dev.fugu.cooking.catalog.IngredientId;
 import dev.fugu.cooking.catalog.IngredientToken;
@@ -11,6 +13,7 @@ import java.util.EnumSet;
 import java.util.Optional;
 import java.util.Set;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataContainer;
@@ -59,6 +62,12 @@ public final class ItemTokenResolver {
             Material.GHAST_TEAR,
             Material.RABBIT_FOOT);
 
+    /** B-251: ボス残滓系の PDC キー（名前空間 {@code fugu_bosslife}）。材料として受けるのは精錬側のみ。 */
+    private static final NamespacedKey KEY_BOSS_RESIDUE_ID =
+            new NamespacedKey(BossResidueCatalog.PDC_NAMESPACE, BossResidueCatalog.PDC_RESIDUE_ID);
+    private static final NamespacedKey KEY_BOSS_REFINED_ID =
+            new NamespacedKey(BossResidueCatalog.PDC_NAMESPACE, BossResidueCatalog.PDC_REFINED_ID);
+
     private ItemTokenResolver() {}
 
     public static boolean isCauldronFluidTool(ItemStack stack) {
@@ -83,6 +92,43 @@ public final class ItemTokenResolver {
         return resolve(stack).map(ResolvedItem::token);
     }
 
+    /** アイテムの PDC {@code fugu_bosslife:residue_id}（生残滓 ID）を読む。無ければ空。 */
+    public static Optional<String> readBossResidueId(ItemStack stack) {
+        if (stack == null || stack.getType().isAir() || !stack.hasItemMeta()) {
+            return Optional.empty();
+        }
+        try {
+            String v = stack.getItemMeta().getPersistentDataContainer()
+                    .get(KEY_BOSS_RESIDUE_ID, PersistentDataType.STRING);
+            return v == null || v.isBlank() ? Optional.empty() : Optional.of(v.strip());
+        } catch (RuntimeException ex) {
+            return Optional.empty();
+        }
+    }
+
+    /** アイテムの PDC {@code fugu_bosslife:refined_id}（精錬残滓 ID）を読む。無ければ空。 */
+    public static Optional<String> readBossRefinedId(ItemStack stack) {
+        if (stack == null || stack.getType().isAir() || !stack.hasItemMeta()) {
+            return Optional.empty();
+        }
+        try {
+            String v = stack.getItemMeta().getPersistentDataContainer()
+                    .get(KEY_BOSS_REFINED_ID, PersistentDataType.STRING);
+            return v == null || v.isBlank() ? Optional.empty() : Optional.of(v.strip());
+        } catch (RuntimeException ex) {
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * 精錬残滓アイテムのみを {@link IngredientToken.Kind#BOSS_REFINED_RESIDUE} トークンへ解決する
+     * （計画書 §3.2.3）。生残滓（{@code residue_id} のみ）・PDC なしの同名 Material は
+     * 対応しない（要求との一致は {@link BossResidueTokens#matches} で判定する）。
+     */
+    public static Optional<IngredientToken> resolveRefinedResidueToken(ItemStack stack) {
+        return readBossRefinedId(stack).flatMap(BossResidueTokens::tokenForPdcRefinedId);
+    }
+
     public static Optional<ResolvedItem> resolve(ItemStack stack) {
         if (stack == null || stack.getType().isAir() || !stack.getType().isItem()) {
             return Optional.empty();
@@ -94,6 +140,16 @@ public final class ItemTokenResolver {
                     || hasKey(pdc, CookingKeys.AI_COMBO_HASH)
                     || hasKey(pdc, CookingKeys.UTENSIL_ID)
                     || hasKey(pdc, CookingKeys.SEED_ID)) {
+                return Optional.empty();
+            }
+            // B-251 §3.2.3: 材料は精錬残滓のみ。PDC refined_id で判定し、生残滓（residue_idのみ）は拒否する。
+            // 残滓PDCを持つが精錬でない/未知の場合は、Materialフォールバックへ倒さず空を返す。
+            if (pdc.has(KEY_BOSS_REFINED_ID, PersistentDataType.STRING)) {
+                String refinedId = pdc.get(KEY_BOSS_REFINED_ID, PersistentDataType.STRING);
+                return BossResidueTokens.tokenForPdcRefinedId(refinedId)
+                        .map(token -> new ResolvedItem(token, Optional.empty(), "", false));
+            }
+            if (pdc.has(KEY_BOSS_RESIDUE_ID, PersistentDataType.STRING)) {
                 return Optional.empty();
             }
             if (pdc.has(CookingKeys.INGREDIENT_ID, PersistentDataType.STRING)) {

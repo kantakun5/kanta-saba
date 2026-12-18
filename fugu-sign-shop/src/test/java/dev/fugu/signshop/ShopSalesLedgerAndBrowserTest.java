@@ -687,6 +687,122 @@ class ShopSalesLedgerAndBrowserTest {
         assertEquals(2, closeCount.get());
     }
 
+    @Test
+    void hasUnreadOfflinePeeksWithoutConsuming() {
+        Logger logger = Logger.getLogger("SalesLedgerPeekTest");
+        Path file = temp.resolve("sales-ledger-peek.yml");
+        ShopSalesLedger ledger = new ShopSalesLedger(file.toFile(), logger);
+        UUID ownerA = UUID.randomUUID();
+        UUID ownerB = UUID.randomUUID();
+        UUID actor = UUID.randomUUID();
+        UUID shopId = UUID.randomUUID();
+
+        assertFalse(ledger.hasUnreadOffline(ownerA));
+        assertFalse(ledger.hasUnreadOffline(null));
+
+        ledger.record(sale("p1", shopId, ownerA, actor, ShopMode.SELL, "DIAMOND", "ダイヤモンド", 100L, 2L, 98L, 1_000L, true));
+        ledger.record(sale("p2", shopId, ownerA, actor, ShopMode.SELL, "WHEAT", "小麦", 200L, 4L, 196L, 2_000L, false));
+        ledger.record(sale("p3", shopId, ownerB, actor, ShopMode.SELL, "GOLD_INGOT", "金インゴット", 300L, 6L, 294L, 3_000L, true));
+
+        assertTrue(ledger.hasUnreadOffline(ownerA));
+        assertTrue(ledger.hasUnreadOffline(ownerA), "peek must be repeatable");
+        assertTrue(ledger.hasUnreadOffline(ownerB));
+        assertFalse(ledger.hasUnreadOffline(UUID.randomUUID()));
+        assertFalse(ledger.hasUnreadOffline(null));
+
+        // Peek left the persisted unread flag untouched.
+        ShopSalesLedger reloaded = new ShopSalesLedger(file.toFile(), logger);
+        assertTrue(reloaded.hasUnreadOffline(ownerA));
+
+        // Existing consume behaviour is unchanged: only the unread record counts, exactly once.
+        assertEquals(1, reloaded.consumeOfflineSummary(ownerA).totalTrades());
+        assertFalse(reloaded.hasUnreadOffline(ownerA));
+        assertTrue(reloaded.hasUnreadOffline(ownerB), "other owners stay untouched");
+        assertEquals(0, reloaded.consumeOfflineSummary(ownerA).totalTrades());
+    }
+
+    @Test
+    void salesProbePeeksThenConsumesOnceForDigest() {
+        Logger logger = Logger.getLogger("SalesProbeTest");
+        ShopSalesLedger ledger =
+                new ShopSalesLedger(temp.resolve("sales-probe.yml").toFile(), logger);
+        UUID owner = UUID.randomUUID();
+        UUID actor = UUID.randomUUID();
+        UUID shopId = UUID.randomUUID();
+        ledger.record(sale("d1", shopId, owner, actor, ShopMode.SELL, "DIAMOND", "ダイヤモンド", 100L, 2L, 98L, 1_000L, true));
+        ledger.record(sale("d2", shopId, owner, actor, ShopMode.BUY, "IRON_INGOT", "鉄インゴット", 200L, 4L, 196L, 2_000L, true));
+        ledger.record(sale("d3", shopId, owner, actor, ShopMode.SELL, "WHEAT", "小麦", 300L, 6L, 294L, 3_000L, false));
+
+        var probe = SignShopPlugin.salesProbe(ledger);
+        assertTrue(probe.hasUnreadOfflineSales(owner));
+        assertTrue(probe.hasUnreadOfflineSales(owner), "peek must not consume");
+        assertFalse(probe.hasUnreadOfflineSales(UUID.randomUUID()));
+        assertFalse(probe.hasUnreadOfflineSales(null));
+        assertEquals(0, probe.consumeUnreadForDigest(null));
+
+        assertEquals(2, probe.consumeUnreadForDigest(owner));
+        assertFalse(probe.hasUnreadOfflineSales(owner));
+        assertEquals(0, probe.consumeUnreadForDigest(owner), "second consume is a no-op");
+
+        var emptyProbe = SignShopPlugin.salesProbe(null);
+        assertFalse(emptyProbe.hasUnreadOfflineSales(owner));
+        assertEquals(0, emptyProbe.consumeUnreadForDigest(owner));
+    }
+
+    @Test
+    void joinDigestGateSkipsOfflineSendAndConsumeButKeepsSoldOut() {
+        Logger logger = Logger.getLogger("ShopNotifierDigestGateTest");
+        ShopSalesLedger ledger =
+                new ShopSalesLedger(temp.resolve("sales-notifier-gate.yml").toFile(), logger);
+        UUID owner = UUID.randomUUID();
+        UUID actor = UUID.randomUUID();
+        UUID shopId = UUID.randomUUID();
+        ledger.record(sale("n1", shopId, owner, actor, ShopMode.SELL, "DIAMOND", "ダイヤモンド", 1_000L, 20L, 980L, 1_000L, true));
+
+        ShopStore store = new ShopStore(temp.resolve("shops-notifier-gate.yml").toFile(), logger);
+        ShopRecord soldOut =
+                new ShopRecord(
+                        shopId,
+                        owner,
+                        "Owner",
+                        "world",
+                        10,
+                        64,
+                        10,
+                        10,
+                        64,
+                        9,
+                        null,
+                        1_000L,
+                        ShopMode.SELL,
+                        PricingMode.MANUAL,
+                        null,
+                        null,
+                        true);
+        store.indexForTest(soldOut);
+
+        ShopPricing pricing = new ShopPricing(2, 100L, false);
+        ShopNotifier notifier = new ShopNotifier(null, store, ledger, pricing);
+        List<String> msgs = new ArrayList<>();
+        Player player = fakePlayer(owner, "Owner", msgs);
+
+        // Suppressed (6h+ digest owns the join): sold-out still notified, offline summary
+        // neither sent nor consumed.
+        notifier.setJoinDigestGateForTest(id -> owner.equals(id));
+        notifier.onJoin(new PlayerJoinEvent(player, Component.empty()));
+        assertEquals(1, msgs.size(), "only the sold-out notice expected: " + msgs);
+        assertTrue(msgs.get(0).contains("売り切れ"), msgs.get(0));
+        assertTrue(ledger.hasUnreadOffline(owner), "suppressed join must not consume unread sales");
+
+        // Gate clears (or is absent): the legacy offline summary flows and consumes once.
+        msgs.clear();
+        notifier.setJoinDigestGateForTest(null);
+        notifier.onJoin(new PlayerJoinEvent(player, Component.empty()));
+        assertEquals(1, msgs.size(), "only the offline summary expected: " + msgs);
+        assertTrue(msgs.get(0).contains("不在中の看板店取引:"), msgs.get(0));
+        assertFalse(ledger.hasUnreadOffline(owner));
+    }
+
     private static ShopSalesLedger.SaleRecord sale(
             String id,
             UUID shopId,

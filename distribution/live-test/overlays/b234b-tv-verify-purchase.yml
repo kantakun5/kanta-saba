@@ -1,0 +1,19 @@
+# B-234b ゲート2 検証用 overlay（物理封止7キー明示 true 反転）
+# 検証 JAR＋専用使い捨て環境＋`VerifyEphemeralPurchaseGate` 全条件同時成立時のみ有効。
+# 一般 JAR はビルド時物理封止で全 OFF。
+# 適用・復元・SHA-256 照合は `stage-tv-verify.ps1` が行う。
+# 非封止キーは baseline を継承する（本ファイルに含めない）。
+purchase:
+  enabled: true
+  verify-harness-enabled: true
+  auto-refund-on-delivery-failure: true
+
+external-catalog:
+  enabled: true
+
+public-history:
+  enabled: true
+
+admin:
+  issue-commands-enabled: true
+  no-return-remove-enabled: true

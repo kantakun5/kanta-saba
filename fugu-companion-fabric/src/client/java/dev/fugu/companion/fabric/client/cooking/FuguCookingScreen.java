@@ -9,6 +9,8 @@ import dev.fugu.companion.client.cooking.CookingSnapshot;
 import dev.fugu.companion.client.cooking.CookingSnapshot.AiDexItem;
 import dev.fugu.companion.client.cooking.CookingSnapshot.ClassicItem;
 import dev.fugu.companion.client.cooking.CookingSnapshot.CustomArt;
+import dev.fugu.companion.client.cooking.CookingSnapshot.DailyRequest;
+import dev.fugu.companion.client.cooking.CookingSnapshot.GuideEntry;
 import dev.fugu.companion.client.cooking.CookingSnapshot.JournalMilestone;
 import dev.fugu.companion.client.cooking.CookingSnapshot.ShopItem;
 import dev.fugu.companion.client.cooking.CookingSnapshot.Studio;
@@ -65,6 +67,24 @@ public final class FuguCookingScreen extends Screen {
     private static final float AUTO_ROTATE_DEG_PER_MS = 0.02f;
     private static final int MAX_PNG_BYTES = 65_536;
 
+    // B-262 shop sub-views (local state only; the 6 bottom tabs stay unchanged).
+    static final String SHOP_SUBVIEW_SEASONING_UTENSILS = "seasoning_utensils";
+    static final String SHOP_SUBVIEW_SEED_DAILY = "seed_daily";
+    static final String SHOP_SUBVIEW_GUIDE = "guide";
+    static final String[] SHOP_SUBVIEW_IDS = {
+        SHOP_SUBVIEW_SEASONING_UTENSILS, SHOP_SUBVIEW_SEED_DAILY, SHOP_SUBVIEW_GUIDE
+    };
+    static final String[] SHOP_SUBVIEW_LABELS = {"調味料・器具", "種・デイリー", "食材ガイド"};
+    static final int SHOP_SUBTAB_HEIGHT = 12;
+    static final int SHOP_SUBTAB_GAP = 3;
+    /** Default guide rows per page; narrower wells drop to 3 (or 2) via {@link #guidePageSize}. */
+    static final int GUIDE_PAGE_SIZE = 4;
+    static final int GUIDE_ROW_GAP = 3;
+    static final int GUIDE_PAGER_HEIGHT = 14;
+    /** Guide text starts at rowY+2 and uses 9px line spacing (the MC font line height). */
+    static final int GUIDE_TEXT_TOP = 2;
+    static final int GUIDE_LINE_HEIGHT = 9;
+
     private static final String[] VESSEL_IDS = {
         "board", "plate", "ramen", "skillet", "donabe", "cauldron", "parfait", "none"
     };
@@ -85,6 +105,8 @@ public final class FuguCookingScreen extends Screen {
     private int classicPage;
     private int aiPage;
     private int studioPage;
+    private String shopSubView = SHOP_SUBVIEW_SEASONING_UTENSILS;
+    private int guidePage;
     private int studioVisibleRows = 4;
     private String selectedClassicDishId = "";
     private float previewYaw = PREVIEW_DEFAULT_YAW;
@@ -838,16 +860,19 @@ public final class FuguCookingScreen extends Screen {
                     "",
                     "plate");
         }
+        List<String> classicLines = new ArrayList<>();
+        classicLines.add("器具: " + nonEmpty(item.stationName(), item.station()));
+        classicLines.add("食材: " + joinTrim(item.ingredients()));
+        classicLines.addAll(ingredientSourceLines(item));
+        classicLines.add(nonEmpty(shortenBuffSummary(item.buffsSummary()), item.preferredFishHint()));
+        classicLines.add(
+                dailyLine.isBlank()
+                        ? "所持 " + formatMoney(snapshot.player().balanceMinor(), snapshot.player().currencyScale())
+                        : dailyLine);
         return new InspectorInfo(
                 nonEmpty(item.name(), item.dishId()),
                 starsText(item.bestStars()) + " / 調理" + item.cookCount() + "回",
-                List.of(
-                        "器具: " + nonEmpty(item.stationName(), item.station()),
-                        "食材: " + joinTrim(item.ingredients()),
-                        nonEmpty(shortenBuffSummary(item.buffsSummary()), item.preferredFishHint()),
-                        dailyLine.isBlank()
-                                ? "所持 " + formatMoney(snapshot.player().balanceMinor(), snapshot.player().currencyScale())
-                                : dailyLine),
+                classicLines,
                 resolveItemStack(item.materialId(), Items.COOKED_BEEF),
                 "",
                 inferVesselFromStation(item.station()));
@@ -2155,7 +2180,47 @@ public final class FuguCookingScreen extends Screen {
         int x = cw.x() + 5;
         int w = cw.width() - 10;
         int y = cw.y() + 4;
+        y = renderShopSubViewTabs(g, mouseX, mouseY, x, y, w);
+        switch (shopSubView) {
+            case SHOP_SUBVIEW_SEED_DAILY -> renderShopSeedDailyView(g, mouseX, mouseY, cw, x, w, y);
+            case SHOP_SUBVIEW_GUIDE -> renderShopGuideView(g, mouseX, mouseY, cw, x, w, y);
+            default -> renderShopSeasoningUtensilsView(g, mouseX, mouseY, cw, x, w, y);
+        }
+    }
 
+    private int renderShopSubViewTabs(
+            GuiGraphicsExtractor g, int mouseX, int mouseY, int x, int y, int w) {
+        int tabH = SHOP_SUBTAB_HEIGHT;
+        List<Rect> tabs = splitRow(new Rect(x, y, w, tabH), SHOP_SUBVIEW_IDS.length, 3);
+        for (int i = 0; i < tabs.size(); i++) {
+            Rect r = tabs.get(i);
+            String id = SHOP_SUBVIEW_IDS[i];
+            boolean active = id.equals(shopSubView);
+            drawPill(g, r, SHOP_SUBVIEW_LABELS[i], active, r.contains(mouseX, mouseY));
+            clickBoxes.add(
+                    new ClickBox(
+                            r,
+                            () -> {
+                                shopSubView = id;
+                                guidePage =
+                                        clampGuidePage(
+                                                guidePage,
+                                                snapshot.guide().entries().size(),
+                                                currentGuidePageSize());
+                                clearLocalFeedback();
+                            }));
+            hoverTooltips.add(
+                    new TooltipBox(
+                            r,
+                            List.of(
+                                    Component.literal(SHOP_SUBVIEW_LABELS[i])
+                                            .withStyle(ChatFormatting.GOLD))));
+        }
+        return y + tabH + SHOP_SUBTAB_GAP;
+    }
+
+    private void renderShopSeasoningUtensilsView(
+            GuiGraphicsExtractor g, int mouseX, int mouseY, Rect cw, int x, int w, int y) {
         boolean unlocked = snapshot.shop().foodTraderUnlocked() || snapshot.player().foodTraderUnlocked();
         String hint =
                 snapshot.shop().foodTraderHint().isBlank()
@@ -2163,8 +2228,11 @@ public final class FuguCookingScreen extends Screen {
                         : snapshot.shop().foodTraderHint();
         if (!unlocked) {
             List<String> hintLines = wrapLines(hint, w);
-            if (hintLines.size() > 2) {
-                hintLines = new ArrayList<>(hintLines.subList(0, 2));
+            // B-262: on short wells show one hint line so the utensil section keeps two
+            // 30px rows (64px incl. gap) instead of losing the utensil names entirely.
+            int maxHintLines = cw.height() < 160 ? 1 : 2;
+            if (hintLines.size() > maxHintLines) {
+                hintLines = new ArrayList<>(hintLines.subList(0, maxHintLines));
             }
             if (hintLines.isEmpty()) {
                 hintLines = List.of(trim(hint, w));
@@ -2180,21 +2248,19 @@ public final class FuguCookingScreen extends Screen {
         for (ShopItem item : snapshot.shop().items()) {
             if ("utensil".equalsIgnoreCase(item.kind())) {
                 utensils.add(item);
+            } else if ("seed".equalsIgnoreCase(item.kind())) {
+                // Seeds live only in the 種・デイリー sub-view; never pollute seasonings here.
             } else {
                 seasonings.add(item);
             }
         }
 
-        // Split the remaining well height proportionally between the utensil and seasoning
-        // sections; their sum (plus the two headers/gap) never exceeds cw.bottom() - 4.
+        // Split the remaining well height between the utensil and seasoning sections;
+        // their sum (plus the two headers/gap) never exceeds cw.bottom() - 4.
         int sectionBudget = Math.max(20, cw.bottom() - 4 - y - 27);
-        // Utensils now occupy two rows (3 + 2 cards), so they take the larger share;
-        // on tiny wells the share shrinks to keep a seasoning row inside the well.
-        int utensilH = Math.min(76, Math.max(20, sectionBudget * 62 / 100));
-        if (sectionBudget - utensilH < 18) {
-            utensilH = Math.max(16, sectionBudget - 18);
-        }
-        int seasoningH = Math.max(8, sectionBudget - utensilH);
+        int[] sectionHeights = shopSectionHeights(sectionBudget);
+        int utensilH = sectionHeights[0];
+        int seasoningH = sectionHeights[1];
 
         g.text(font, trim("調理器具（設置型5種）", w), x, y, McUiPalette.INK_PRIMARY, false);
         y += 11;
@@ -2220,6 +2286,26 @@ public final class FuguCookingScreen extends Screen {
                 renderShopSeasoningCard(g, cards.get(i), seasonings.get(i), mouseX, mouseY);
             }
         }
+    }
+
+    /**
+     * Utensil/seasoning section heights for a total {@code sectionBudget} (headers excluded):
+     * {@code {utensilH, seasoningH}}. Utensils take the larger share, but when the budget can
+     * afford it they always get at least 64px (two 30px rows + 4px gap, the minimum for the
+     * utensil-name branch) while seasonings keep at least 18px; on tiny wells the shares
+     * shrink proportionally so both sections stay inside the well.
+     */
+    static int[] shopSectionHeights(int sectionBudget) {
+        int budget = Math.max(20, sectionBudget);
+        int utensilH = Math.min(76, Math.max(20, budget * 62 / 100));
+        if (budget >= 64 + 18) {
+            utensilH = Math.max(utensilH, 64);
+        }
+        if (budget - utensilH < 18) {
+            utensilH = Math.max(16, budget - 18);
+        }
+        int seasoningH = Math.max(8, budget - utensilH);
+        return new int[] {utensilH, seasoningH};
     }
 
     /**
@@ -2477,6 +2563,9 @@ public final class FuguCookingScreen extends Screen {
             }
         } else if (locked) {
             String hint = snapshot.shop().foodTraderHint();
+            if (!item.traderLocationHint().isBlank()) {
+                hint = item.traderLocationHint();
+            }
             setLocalFeedback(
                     hint.isBlank()
                             ? "『食料品 マロン』と話すと器具の購入が解放されます"
@@ -2497,6 +2586,550 @@ public final class FuguCookingScreen extends Screen {
         } else {
             CookingNetworking.shopBuy(item.sku(), generation());
         }
+    }
+
+    // ======================== B-262 shop sub-views ========================
+
+    private void renderShopSeedDailyView(
+            GuiGraphicsExtractor g, int mouseX, int mouseY, Rect cw, int x, int w, int y) {
+        int bottom = cw.bottom() - 4;
+        int avail = Math.max(24, bottom - y);
+        int dailyH = Math.max(26, Math.min(46, avail * 28 / 100));
+        if (avail < 70) {
+            dailyH = Math.max(22, avail / 3);
+        }
+        Rect dailyRect = new Rect(x, y, w, Math.min(dailyH, Math.max(10, bottom - y)));
+        renderShopDailyRequestCard(g, dailyRect, mouseX, mouseY);
+
+        int seedY = dailyRect.bottom() + 4;
+        int seedAvail = Math.max(10, bottom - seedY);
+        List<ShopItem> seeds = snapshot.shop().seedItems();
+        if (seeds.isEmpty()) {
+            if (seedY + 11 <= bottom) {
+                g.text(font, trim("種データを読み込み中…", w), x, seedY + 3, McUiPalette.INK_PRIMARY, false);
+            }
+            return;
+        }
+        if (seedAvail > 84) {
+            g.text(font, trim("種ショップ（クリックで1個購入）", w), x, seedY, McUiPalette.INK_PRIMARY, false);
+            seedY += 11;
+            seedAvail = Math.max(10, bottom - seedY);
+        }
+        List<Rect> cards = shopSeedCardRects(new Rect(x, seedY, w, seedAvail), seeds.size(), 3);
+        for (int i = 0; i < seeds.size() && i < cards.size(); i++) {
+            renderShopSeedCard(g, cards.get(i), seeds.get(i), mouseX, mouseY);
+        }
+    }
+
+    private void renderShopDailyRequestCard(
+            GuiGraphicsExtractor g, Rect c, int mouseX, int mouseY) {
+        DailyRequest daily = snapshot.shop().dailyRequest();
+        boolean present = daily.isPresent();
+        boolean deliverable = daily.canDeliver();
+        boolean hovered = c.contains(mouseX, mouseY);
+        McGuiChrome.drawStoneCard(
+                g, c.x(), c.y(), c.width(), c.height(), hovered, !deliverable, McUiPalette.ACCENT_NONE);
+        int textX = c.x() + 3;
+        if (c.height() >= 20 && c.width() >= 60) {
+            drawScaledItem(g, resolveItemStack("PAPER", Items.PAPER), c.x() + 3, c.y() + 3, 12f / 16f);
+            textX = c.x() + 18;
+        }
+        int availW = Math.max(12, c.right() - 2 - textX);
+        String title =
+                present
+                        ? "本日の依頼: " + nonEmpty(daily.ingredientName(), daily.ingredientId())
+                        : "本日の依頼はまだありません";
+        String suffix = "";
+        if (present && daily.completed()) {
+            suffix = "（完了済み）";
+        } else if (deliverable) {
+            suffix = "（納品可）";
+        } else if (present && daily.requiredCount() > 0) {
+            suffix = "（所持 " + daily.heldCount() + "/" + daily.requiredCount() + "）";
+        }
+        int lineY = c.y() + 3;
+        if (lineY + 8 <= c.bottom()) {
+            g.text(font, trim(title + suffix, availW), textX, lineY, McUiPalette.INK_PRIMARY, false);
+        }
+        String reward = dailyRewardText(daily);
+        lineY += 10;
+        if (!reward.isBlank() && lineY + 8 <= c.bottom()) {
+            g.text(font, trim(reward, availW), textX, lineY, McUiPalette.INK_PRIMARY, false);
+        }
+        String sourceLine =
+                daily.sourceText().isBlank()
+                        ? ""
+                        : "入手先: " + stripSourcePrefix(daily.sourceText());
+        String detail =
+                sourceLine.isBlank()
+                        ? daily.statusText()
+                        : daily.statusText().isBlank()
+                                ? sourceLine
+                                : sourceLine + " / " + daily.statusText();
+        int detailY = c.y() + 23;
+        int detailH = c.bottom() - 2 - detailY;
+        if (!detail.isBlank() && detailH >= 9) {
+            drawWrappedLightText(g, detail, textX, detailY, availW, detailH, McUiPalette.INK_SECONDARY);
+        }
+        clickBoxes.add(new ClickBox(c, this::onClickDailyRequest));
+        hoverTooltips.add(new TooltipBox(c, buildDailyRequestTooltip(daily)));
+    }
+
+    private void renderShopSeedCard(
+            GuiGraphicsExtractor g, Rect c, ShopItem item, int mouseX, int mouseY) {
+        boolean locked = seedItemLocked(item);
+        boolean afford = snapshot.player().balanceMinor() >= item.priceMinor();
+        boolean hovered = c.contains(mouseX, mouseY);
+        McGuiChrome.drawStoneCard(
+                g, c.x(), c.y(), c.width(), c.height(), hovered, locked || !afford, McUiPalette.ACCENT_NONE);
+        ItemStack stack = resolveItemStack(item.materialId(), Items.PAPER);
+        String priceText = "¥" + formatComma(item.priceCoins());
+        int textCol = locked ? McUiPalette.TEXT_ON_DISABLED : McUiPalette.INK_PRIMARY;
+        int priceX = c.x() + 2;
+        int priceY = Math.max(c.y() + 1, c.bottom() - 13);
+        int priceW = Math.max(1, c.width() - 4);
+        int priceH = Math.max(1, Math.min(11, c.bottom() - 1 - priceY));
+        if (c.height() >= 28 && c.width() >= 40 && priceY >= c.y() + 16) {
+            drawScaledItem(g, stack, c.x() + 3, c.y() + 3, 12f / 16f);
+            int nameX = c.x() + 17;
+            int nameAvailW = Math.max(8, c.right() - 2 - nameX);
+            int maxLines = Math.max(1, Math.min(2, (priceY - (c.y() + 3) + 2) / 10));
+            List<String> nameLines = wrapLines(item.name(), nameAvailW);
+            int shown = Math.min(maxLines, nameLines.size());
+            for (int li = 0; li < shown; li++) {
+                g.text(font, nameLines.get(li), nameX, c.y() + 3 + li * 10, textCol, false);
+            }
+        } else if (c.height() >= 22 && c.width() >= 44) {
+            // Compact two-row card: icon+name on top, slim price pill at the bottom.
+            priceY = Math.max(c.y() + 12, c.bottom() - 11);
+            priceH = Math.max(1, Math.min(9, c.bottom() - 1 - priceY));
+            drawScaledItem(g, stack, c.x() + 3, c.y() + 1, 10f / 16f);
+            int nameAvailW = Math.max(8, c.right() - 2 - (c.x() + 16));
+            g.text(font, trim(item.name(), nameAvailW), c.x() + 16, c.y() + 2, textCol, false);
+        } else if (c.height() >= 14 && c.width() >= 56) {
+            // Single-row card: icon+name left, price pill right (full name stays in tooltip).
+            int pillW = Math.max(28, font.width(priceText) + 8);
+            priceX = c.right() - 2 - pillW;
+            priceY = c.y() + 2;
+            priceW = pillW;
+            priceH = Math.max(1, Math.min(11, c.height() - 4));
+            int nameX = c.x() + 2;
+            if (priceX - 2 - (c.x() + 15) >= 12) {
+                drawScaledItem(g, stack, c.x() + 2, c.y() + Math.max(1, (c.height() - 10) / 2), 10f / 16f);
+                nameX = c.x() + 15;
+            }
+            int nameAvailW = Math.max(8, priceX - 2 - nameX);
+            g.text(
+                    font,
+                    trim(item.name(), nameAvailW),
+                    nameX,
+                    c.y() + Math.max(1, (c.height() - 8) / 2),
+                    textCol,
+                    false);
+        } else {
+            int iconTop = c.y() + 2;
+            int iconSize = Math.min(16, priceY - 2 - iconTop);
+            if (iconSize >= 8) {
+                int iconX = c.x() + Math.max(1, (c.width() - iconSize) / 2);
+                McGuiChrome.drawInsetWell(g, iconX, iconTop, iconSize, iconSize, McUiPalette.WELL_BG);
+                drawScaledItem(g, stack, iconX + 1, iconTop + 1, (iconSize - 2) / 16f);
+            }
+        }
+        McGuiChrome.drawMicroPriceTag(
+                g,
+                font,
+                priceX,
+                priceY,
+                priceW,
+                priceH,
+                priceText,
+                afford && !locked ? McUiPalette.DARK_GOLD : McUiPalette.DARK_CORAL_RED);
+        clickBoxes.add(new ClickBox(c, () -> onBuyShopItem(item, locked, afford)));
+        hoverTooltips.add(new TooltipBox(c, buildShopTooltip(item, locked, afford)));
+    }
+
+    /** Seed cards in a {@code cols} x rows grid filling {@code area}; all rects stay inside it. */
+    static List<Rect> shopSeedCardRects(Rect area, int count, int cols) {
+        List<Rect> out = new ArrayList<>();
+        if (count <= 0 || area == null || area.isEmpty()) {
+            return out;
+        }
+        int safeCols = Math.max(1, cols);
+        int rows = (count + safeCols - 1) / safeCols;
+        int gapX = 3;
+        int gapY = 3;
+        int cellW = Math.max(8, (area.width() - gapX * (safeCols - 1)) / safeCols);
+        int cellH = Math.max(8, (area.height() - gapY * (rows - 1)) / rows);
+        for (int i = 0; i < count; i++) {
+            int r = i / safeCols;
+            int col = i % safeCols;
+            int cx = area.x() + col * (cellW + gapX);
+            int cy = area.y() + r * (cellH + gapY);
+            int cwcell = col == safeCols - 1 ? Math.max(8, area.right() - cx) : cellW;
+            int chcell = r == rows - 1 ? Math.max(8, area.bottom() - cy) : cellH;
+            out.add(new Rect(cx, cy, cwcell, chcell));
+        }
+        return out;
+    }
+
+    /** Seed lock state from the server fields ({@code lockedByTrader} / {@code unlocked}). */
+    static boolean seedItemLocked(ShopItem item) {
+        return item != null && (item.lockedByTrader() || !item.unlocked());
+    }
+
+    private void onClickDailyRequest() {
+        DailyRequest daily = snapshot.shop().dailyRequest();
+        String message = dailyRequestFeedback(daily);
+        if (message != null) {
+            String tone =
+                    daily != null && daily.completed()
+                            ? CookingSnapshot.TONE_OK
+                            : daily == null || !daily.isPresent()
+                                    ? CookingSnapshot.TONE_WARN
+                                    : CookingSnapshot.TONE_DANGER;
+            setLocalFeedback(message, tone);
+            return;
+        }
+        if (!allowDebouncedAction()) {
+            return;
+        }
+        clearLocalFeedback();
+        CookingNetworking.shopBuy("daily_request", generation());
+    }
+
+    /** Local feedback for a daily delivery click, or {@code null} when it may be sent. */
+    static String dailyRequestFeedback(DailyRequest daily) {
+        if (daily == null || !daily.isPresent()) {
+            return "本日の依頼はまだありません";
+        }
+        if (daily.completed()) {
+            return daily.statusText().isBlank() ? "本日の依頼は完了済みです" : daily.statusText();
+        }
+        if (daily.requiredCount() <= 0) {
+            return "本日の依頼はまだありません";
+        }
+        if (daily.heldCount() < daily.requiredCount()) {
+            return "「"
+                    + nonEmpty(daily.ingredientName(), daily.ingredientId())
+                    + "」があと"
+                    + (daily.requiredCount() - daily.heldCount())
+                    + "個必要です（所持 "
+                    + daily.heldCount()
+                    + "/"
+                    + daily.requiredCount()
+                    + "）";
+        }
+        return null;
+    }
+
+    static String dailyRewardText(DailyRequest daily) {
+        if (daily == null || (daily.rewardCoins() <= 0 && daily.rewardSeedCount() <= 0)) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder("報酬");
+        if (daily.rewardCoins() > 0) {
+            sb.append(" ¥").append(formatComma(daily.rewardCoins()));
+        }
+        if (daily.rewardSeedCount() > 0) {
+            sb.append("＋おまかせ種").append(daily.rewardSeedCount()).append("個");
+        }
+        return sb.toString();
+    }
+
+    private List<Component> buildDailyRequestTooltip(DailyRequest daily) {
+        List<Component> tip = new ArrayList<>();
+        tip.add(Component.literal("本日の依頼").withStyle(ChatFormatting.GOLD));
+        if (daily == null || !daily.isPresent()) {
+            tip.add(Component.literal("本日の依頼はまだありません").withStyle(ChatFormatting.GRAY));
+            return tip;
+        }
+        tip.add(
+                Component.literal(nonEmpty(daily.ingredientName(), daily.ingredientId()))
+                        .withStyle(ChatFormatting.WHITE));
+        tip.add(
+                Component.literal("所持 " + daily.heldCount() + "/" + daily.requiredCount() + "個")
+                        .withStyle(ChatFormatting.AQUA));
+        String reward = dailyRewardText(daily);
+        if (!reward.isBlank()) {
+            tip.add(Component.literal(reward).withStyle(ChatFormatting.GREEN));
+        }
+        if (!daily.sourceText().isBlank()) {
+            tip.add(
+                    Component.literal("入手先: " + stripSourcePrefix(daily.sourceText()))
+                            .withStyle(ChatFormatting.GRAY));
+        }
+        if (!daily.statusText().isBlank()) {
+            tip.add(Component.literal(daily.statusText()).withStyle(ChatFormatting.GRAY));
+        }
+        if (daily.completed()) {
+            tip.add(Component.literal("本日の依頼は完了済みです").withStyle(ChatFormatting.YELLOW));
+        } else if (daily.canDeliver()) {
+            tip.add(Component.literal("クリックで納品").withStyle(ChatFormatting.YELLOW));
+        } else if (daily.requiredCount() > 0) {
+            tip.add(
+                    Component.literal(
+                                    "あと"
+                                            + Math.max(0, daily.requiredCount() - daily.heldCount())
+                                            + "個必要です")
+                            .withStyle(ChatFormatting.DARK_RED));
+        }
+        return tip;
+    }
+
+    private void renderShopGuideView(
+            GuiGraphicsExtractor g, int mouseX, int mouseY, Rect cw, int x, int w, int y) {
+        List<GuideEntry> entries =
+                snapshot.guide() == null ? List.of() : snapshot.guide().entries();
+        int rowsAreaH = guideRowsAreaHeight(cw, y);
+        int rowsBottom = y + rowsAreaH;
+        int pagerH = GUIDE_PAGER_HEIGHT;
+        int pagerY = Math.max(y, Math.min(rowsBottom + GUIDE_ROW_GAP, cw.bottom() - 4 - pagerH));
+        int textAvailW = Math.max(12, w - 19);
+        int pageSize = guidePageSize(rowsAreaH, textAvailW);
+        int totalPages = guideTotalPages(entries.size(), pageSize);
+        guidePage = clampGuidePage(guidePage, entries.size(), pageSize);
+        if (entries.isEmpty()) {
+            if (y + 11 <= rowsBottom) {
+                g.text(font, trim("食材ガイドを読み込み中…", w), x, y + 3, McUiPalette.INK_PRIMARY, false);
+            }
+        } else {
+            List<GuideEntry> slice = guidePageEntries(entries, guidePage, pageSize);
+            int gap = GUIDE_ROW_GAP;
+            int areaH = Math.max(10, rowsAreaH);
+            int rowH =
+                    slice.isEmpty()
+                            ? 0
+                            : Math.min(38, Math.max(10, (areaH - gap * (slice.size() - 1)) / slice.size()));
+            for (int i = 0; i < slice.size(); i++) {
+                GuideEntry entry = slice.get(i);
+                Rect r = new Rect(x, y + i * (rowH + gap), w, rowH);
+                if (r.bottom() > rowsBottom) {
+                    break;
+                }
+                boolean hovered = r.contains(mouseX, mouseY);
+                McGuiChrome.drawStoneCard(
+                        g, r.x(), r.y(), r.width(), r.height(), hovered, false, McUiPalette.ACCENT_NONE);
+                int textX = r.x() + 3;
+                if (r.height() >= 13) {
+                    drawScaledItem(
+                            g,
+                            resolveItemStack(entry.materialId(), Items.PAPER),
+                            r.x() + 3,
+                            r.y() + 2,
+                            11f / 16f);
+                    textX = r.x() + 17;
+                }
+                int availW = Math.max(12, r.right() - 2 - textX);
+                String name = nonEmpty(entry.name(), entry.id());
+                String combined = guideDisplayText(entry);
+                List<String> wrapped = wrapLines(combined, availW);
+                int shownLines = Math.min(guideTextMaxLines(r.height()), wrapped.size());
+                for (int li = 0; li < shownLines; li++) {
+                    g.text(
+                            font,
+                            wrapped.get(li),
+                            textX,
+                            r.y() + GUIDE_TEXT_TOP + li * GUIDE_LINE_HEIGHT,
+                            McUiPalette.INK_PRIMARY,
+                            false);
+                }
+                List<Component> tip = new ArrayList<>();
+                tip.add(Component.literal(name).withStyle(ChatFormatting.GOLD));
+                if (!entry.sourceText().isBlank()) {
+                    tip.add(
+                            Component.literal("入手先: " + stripSourcePrefix(entry.sourceText()))
+                                    .withStyle(ChatFormatting.WHITE));
+                }
+                hoverTooltips.add(new TooltipBox(r, tip));
+            }
+        }
+        // Guide pager inside the well (independent of the footer pager, which stays hidden here).
+        Rect prevRect = new Rect(x, pagerY, Math.min(52, Math.max(30, w / 5)), pagerH);
+        Rect nextRect =
+                new Rect(
+                        x + w - prevRect.width(),
+                        pagerY,
+                        prevRect.width(),
+                        pagerH);
+        drawPill(g, prevRect, "< 前", false, prevRect.contains(mouseX, mouseY));
+        drawPill(g, nextRect, "次 >", false, nextRect.contains(mouseX, mouseY));
+        clickBoxes.add(
+                new ClickBox(
+                        prevRect,
+                        () -> {
+                            guidePage = clampGuidePage(guidePage - 1, entries.size(), pageSize);
+                            clearLocalFeedback();
+                        }));
+        clickBoxes.add(
+                new ClickBox(
+                        nextRect,
+                        () -> {
+                            guidePage = clampGuidePage(guidePage + 1, entries.size(), pageSize);
+                            clearLocalFeedback();
+                        }));
+        String pageText = (guidePage + 1) + "/" + totalPages;
+        int pageW = font.width(pageText);
+        int midX = prevRect.right() + 2;
+        int midW = Math.max(10, nextRect.x() - 2 - midX);
+        g.text(
+                font,
+                pageText,
+                midX + Math.max(0, (midW - pageW) / 2),
+                pagerY + Math.max(1, (pagerH - 8) / 2),
+                McUiPalette.INK_PRIMARY,
+                false);
+    }
+
+    /** Rows area height inside the well above the guide pager (0 on degenerate wells). */
+    static int guideRowsAreaHeight(Rect cw, int contentTopY) {
+        if (cw == null) {
+            return 0;
+        }
+        int rowsBottom = cw.bottom() - 4 - GUIDE_PAGER_HEIGHT - GUIDE_ROW_GAP;
+        return Math.max(0, rowsBottom - contentTopY);
+    }
+
+    /**
+     * Rows per guide page for the given well geometry. Width budget: the longest seed display
+     * text ("さつまいもの種 — …100C（解放後）") measures ~414px at the JP 9px / ASCII 6px estimate,
+     * so 4 rows need {@code >=215px} of text width to show it in two lines; narrower wells use
+     * 3 taller rows (three wrapped lines). Height budget: the largest row count whose row
+     * height still reaches 25px (at least two 9px text lines plus padding).
+     */
+    static int guidePageSize(int rowsAreaHeightPx, int textAvailWidthPx) {
+        int byWidth = textAvailWidthPx >= 215 ? 4 : 3;
+        int byHeight = 1;
+        for (int n = GUIDE_PAGE_SIZE; n >= 1; n--) {
+            int rowH = (rowsAreaHeightPx - GUIDE_ROW_GAP * (n - 1)) / n;
+            if (rowH >= 25) {
+                byHeight = n;
+                break;
+            }
+        }
+        return Math.max(1, Math.min(byWidth, byHeight));
+    }
+
+    /** Wrapped guide lines that fit a row: text at +2px, 9px steps, 9px glyphs, 1px spare. */
+    static int guideTextMaxLines(int rowHeightPx) {
+        return Math.max(1, (rowHeightPx - 3) / GUIDE_LINE_HEIGHT);
+    }
+
+    static int guideTotalPages(int entryCount, int pageSize) {
+        int size = Math.max(1, pageSize);
+        if (entryCount <= 0) {
+            return 1;
+        }
+        return (entryCount + size - 1) / size;
+    }
+
+    static int guideTotalPages(int entryCount) {
+        return guideTotalPages(entryCount, GUIDE_PAGE_SIZE);
+    }
+
+    static int clampGuidePage(int page, int entryCount, int pageSize) {
+        return Math.max(0, Math.min(Math.max(0, guideTotalPages(entryCount, pageSize) - 1), page));
+    }
+
+    static int clampGuidePage(int page, int entryCount) {
+        return clampGuidePage(page, entryCount, GUIDE_PAGE_SIZE);
+    }
+
+    static List<GuideEntry> guidePageEntries(List<GuideEntry> entries, int page, int pageSize) {
+        if (entries == null || entries.isEmpty()) {
+            return List.of();
+        }
+        int size = Math.max(1, pageSize);
+        int p = clampGuidePage(page, entries.size(), size);
+        int from = Math.min(entries.size(), p * size);
+        int to = Math.min(entries.size(), from + size);
+        return List.copyOf(entries.subList(from, to));
+    }
+
+    static List<GuideEntry> guidePageEntries(List<GuideEntry> entries, int page) {
+        return guidePageEntries(entries, page, GUIDE_PAGE_SIZE);
+    }
+
+    /** Page size for the current layout, or the default before the first layout.compute. */
+    private int currentGuidePageSize() {
+        if (layout == null) {
+            return GUIDE_PAGE_SIZE;
+        }
+        Rect cw = layout.rightContentWell();
+        int contentTop = cw.y() + 4 + SHOP_SUBTAB_HEIGHT + SHOP_SUBTAB_GAP;
+        int textAvailW = Math.max(12, (cw.width() - 10) - 19);
+        return guidePageSize(guideRowsAreaHeight(cw, contentTop), textAvailW);
+    }
+
+    /** Strips one leading {@code 入手: } / {@code 入手先: } style prefix from a source text. */
+    static String stripSourcePrefix(String source) {
+        if (source == null) {
+            return "";
+        }
+        String s = source.trim();
+        for (String prefix : new String[] {"入手先: ", "入手先：", "入手: ", "入手："}) {
+            if (s.startsWith(prefix)) {
+                return s.substring(prefix.length()).trim();
+            }
+        }
+        return s;
+    }
+
+    /** Guide row text without the redundant source prefix: {@code 名前 — 雑草 (8%) / …}. */
+    static String guideDisplayText(GuideEntry entry) {
+        if (entry == null) {
+            return "";
+        }
+        String name = nonEmpty(entry.name(), entry.id());
+        String source = stripSourcePrefix(entry.sourceText());
+        return source.isBlank() ? name : name + " — " + source;
+    }
+
+    /** {@code 食材=入手方法} pairs with the source prefix stripped, in ingredient order. */
+    static List<String> ingredientSourcePairs(ClassicItem item) {
+        if (item == null || item.ingredientSources().isEmpty()) {
+            return List.of();
+        }
+        List<String> parts = new ArrayList<>();
+        for (int i = 0; i < item.ingredientSources().size(); i++) {
+            String source = stripSourcePrefix(item.ingredientSourceAt(i));
+            if (source.isBlank()) {
+                continue;
+            }
+            String ingredient =
+                    i < item.ingredients().size() && !item.ingredients().get(i).isBlank()
+                            ? item.ingredients().get(i)
+                            : "食材" + (i + 1);
+            parts.add(ingredient + "=" + source);
+        }
+        return parts;
+    }
+
+    /**
+     * Inspector source lines (at most two entries, each meant to fit one parchment line):
+     * the first pair carries the {@code 入手先: } label, remaining pairs join on line two.
+     */
+    static List<String> ingredientSourceLines(ClassicItem item) {
+        List<String> pairs = ingredientSourcePairs(item);
+        if (pairs.isEmpty()) {
+            return List.of();
+        }
+        if (pairs.size() == 1) {
+            return List.of("入手先: " + pairs.get(0));
+        }
+        return List.of(
+                "入手先: " + pairs.get(0),
+                String.join("、", pairs.subList(1, pairs.size())));
+    }
+
+    /** Shortened one-line {@code 入手先: 食材=入手方法 他N件} summary for the classic inspector. */
+    static String ingredientSourcesSummary(ClassicItem item) {
+        List<String> pairs = ingredientSourcePairs(item);
+        if (pairs.isEmpty()) {
+            return "";
+        }
+        return pairs.size() == 1
+                ? "入手先: " + pairs.get(0)
+                : "入手先: " + pairs.get(0) + " 他" + (pairs.size() - 1) + "件";
     }
 
     // ======================== Tab 6: settings ========================
@@ -3224,6 +3857,20 @@ public final class FuguCookingScreen extends Screen {
         if (!item.ingredients().isEmpty()) {
             tip.add(Component.literal("食材: " + joinTrim(item.ingredients())).withStyle(ChatFormatting.AQUA));
         }
+        for (int i = 0; i < item.ingredientSources().size(); i++) {
+            String source = item.ingredientSourceAt(i);
+            if (source == null || source.isBlank()) {
+                continue;
+            }
+            String ingredient =
+                    i < item.ingredients().size() && !item.ingredients().get(i).isBlank()
+                            ? item.ingredients().get(i)
+                            : "食材" + (i + 1);
+            tip.add(
+                    Component.literal(
+                                    "入手先: " + ingredient + " - " + stripSourcePrefix(source))
+                            .withStyle(ChatFormatting.GRAY));
+        }
         if (!item.buffsSummary().isBlank()) {
             tip.add(Component.literal(item.buffsSummary()).withStyle(ChatFormatting.GREEN));
         }
@@ -3444,6 +4091,8 @@ public final class FuguCookingScreen extends Screen {
         classicPage = Math.max(0, Math.min(classicTotalPages() - 1, classicPage));
         aiPage = Math.max(0, Math.min(aiTotalPages() - 1, aiPage));
         studioPage = Math.max(0, Math.min(studioTotalPages() - 1, studioPage));
+        int guideCount = snapshot == null || snapshot.guide() == null ? 0 : snapshot.guide().entries().size();
+        guidePage = clampGuidePage(guidePage, guideCount, currentGuidePageSize());
     }
 
     private JournalMilestone firstClaimableMilestone() {

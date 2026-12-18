@@ -1,0 +1,40 @@
+{
+    "schema":  "b233b-layer2-run-init-manifest/v1",
+    "profile":  "N-OUTER",
+    "runExecutionId":  "runexec-run-20261218-n-outer03a1-final",
+    "sealedRestoreSetId":  "sealed-8ef40dd34703eb74d42a2910f7834f03",
+    "configProfileId":  "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+    "initMode":  "EXISTING_HISTORY",
+    "workDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-outer03a1-final\\N-OUTER",
+    "ports":  {
+                  "paperGame":  33738,
+                  "worker":  33739,
+                  "gateway":  33740,
+                  "mockAi":  33741,
+                  "harnessBridge":  33742
+              },
+    "injectedFault":  {
+                          "caseId":  "N-OUTER-03a-1",
+                          "kind":  "SINGLE_FAULT",
+                          "faults":  [
+                                         {
+                                             "kind":  "EXTERNAL_ANCHOR_CORRUPTED",
+                                             "path":  "external-anchor/external-anchor.json",
+                                             "detail":  "external-anchor mirror overwritten with invalid JSON"
+                                         }
+                                     ],
+                          "sourceProfile":  "BASELINE-EXISTING-ANCHOR",
+                          "expectedGateCode":  "GATE_OUTER_ANCHOR_STATE_3",
+                          "expectedPriorPassedGates":  [
+                                                           "O1",
+                                                           "O2",
+                                                           "O3",
+                                                           "O4"
+                                                       ],
+                          "lowLevelCode":  "HALT-WAL-CORRUPT-OR-MIRROR-MISMATCH",
+                          "step":  "Step1a"
+                      },
+    "injectedFaultKind":  null,
+    "expectedGateCode":  "GATE_OUTER_ANCHOR_STATE_3",
+    "outerGatesBypassed":  false
+}

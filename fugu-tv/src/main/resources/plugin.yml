@@ -1,0 +1,22 @@
+name: FuguTv
+version: "${version}"
+main: dev.fugu.tv.FuguTvPlugin
+api-version: "1.21"
+authors: [Fugu]
+description: Fugu TV Wave 2A core (playback sync foundation, furniture protection, verify purchase gate)
+depend: [FuguCore]
+softdepend: [FuguVillagerBridge, FuguCommandHub]
+
+commands:
+  tv:
+    description: Fugu TV
+    usage: /tv <watch|unwatch|play|pause|resume|stop|seek|skip|rate|mode|queue|verify|admin>
+    permission: fugu.tv.use
+
+permissions:
+  fugu.tv.use:
+    description: Fugu TV の基本機能を使用
+    default: true
+  fugu.tv.admin:
+    description: Fugu TV の通常管理権限
+    default: op

@@ -1,0 +1,5 @@
+name: VaultApiOnlyStub
+version: "0.1.0-b233b-fixture"
+main: dev.fugu.blocks.harness.vaultstub.VaultApiOnlyStubPlugin
+api-version: "26.2"
+description: "B-233b N-INNER-02b fixture: Vault API classes only, no Economy provider, not Vault/VaultUnlocked."

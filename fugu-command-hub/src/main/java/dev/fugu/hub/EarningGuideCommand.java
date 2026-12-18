@@ -28,21 +28,24 @@ public final class EarningGuideCommand implements CommandExecutor, TabCompleter 
             return true;
         }
         if (!(sender instanceof Player player)) {
-            sendTextSummary(sender, args.length > 0 ? Tab.parse(args[0]) : Tab.BEGINNER);
+            sendTextSummary(sender, args.length > 0 ? Tab.parse(args[0]) : Tab.WALK);
             return true;
         }
         if (args.length > 0 && "text".equalsIgnoreCase(args[0])) {
-            Tab tab = args.length > 1 ? Tab.parse(args[1]) : Tab.BEGINNER;
+            Tab tab = args.length > 1 ? Tab.parse(args[1]) : Tab.WALK;
             sendTextSummary(player, tab);
             return true;
         }
-        Tab tab = args.length > 0 ? Tab.parse(args[0]) : Tab.BEGINNER;
+        Tab tab = args.length > 0 ? Tab.parse(args[0]) : Tab.WALK;
         gui.open(player, tab);
         return true;
     }
 
     private static void sendTextSummary(CommandSender sender, Tab tab) {
-        sender.sendMessage(Component.text("=== 稼ぎ方ガイド：" + tab.label() + " ===", NamedTextColor.GOLD));
+        sender.sendMessage(
+                Component.text(
+                        "=== サーバー総合ガイド（歩き方＆稼ぎ方）：" + tab.label() + " ===",
+                        NamedTextColor.GOLD));
         sender.sendMessage(Component.text(tab.subtitle(), NamedTextColor.GRAY));
         for (Card card : EarningGuideCatalog.cardsFor(tab)) {
             String firstLine = card.lines().isEmpty() ? "" : card.lines().get(0);

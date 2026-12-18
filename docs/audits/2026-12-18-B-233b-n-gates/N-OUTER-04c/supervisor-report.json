@@ -1,0 +1,20 @@
+{
+    "primaryHaltCode":  "GATE_OUTER_OFFLINE_EXPIRED_DRAFT_SWEEP_REQUIRED",
+    "observedReasons":  [
+                            "HALT-OFFLINE-EXPIRED-DRAFT-SWEEP-REQUIRED",
+                            "Step4c:eligibleOfflineExpiredDraft:draftId=draft-b2-seed-create-1"
+                        ],
+    "unobservableChecks":  [
+
+                           ],
+    "priorPassedGates":  [
+                             "O1",
+                             "O2",
+                             "O3",
+                             "O4",
+                             "O5",
+                             "O6a",
+                             "O6b"
+                         ],
+    "paperLaunched":  false
+}

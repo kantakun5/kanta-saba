@@ -128,6 +128,10 @@ public final class PotionFeedback {
             case FEATHER_STEP -> new DrinkCue(Sound.BLOCK_SNOW_PLACE, 0.5f, 1.4f, Particle.SNOWFLAKE, 8);
             case DOUBLE_XP -> new DrinkCue(Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.6f, 1.3f, Particle.HAPPY_VILLAGER, 8);
             case MYSTERY_BREW -> new DrinkCue(Sound.BLOCK_BEACON_ACTIVATE, 0.5f, 1.1f, Particle.WITCH, 10);
+            case BOSS_SLAYER_GUARD -> new DrinkCue(Sound.BLOCK_ANVIL_PLACE, 0.5f, 0.9f, Particle.CRIT, 6);
+            case BOSS_SLAYER_FOCUS -> new DrinkCue(Sound.ENTITY_PLAYER_ATTACK_STRONG, 0.4f, 1.2f, Particle.CRIT, 6);
+            case BOSS_SLAYER_PURGE -> new DrinkCue(Sound.ENTITY_BREEZE_WIND_BURST, 0.45f, 1.1f, Particle.SNOWFLAKE, 8);
+            case ABYSS_ELIXIR -> new DrinkCue(Sound.BLOCK_BEACON_ACTIVATE, 0.5f, 0.9f, Particle.WITCH, 10);
         };
     }
 
@@ -208,6 +212,10 @@ public final class PotionFeedback {
             case FEATHER_STEP -> TextColor.color(0x74B9FF);
             case DOUBLE_XP -> TextColor.color(0x55A6FF);
             case MYSTERY_BREW -> NamedTextColor.DARK_PURPLE;
+            case BOSS_SLAYER_GUARD -> NamedTextColor.GOLD;
+            case BOSS_SLAYER_FOCUS -> NamedTextColor.RED;
+            case BOSS_SLAYER_PURGE -> NamedTextColor.AQUA;
+            case ABYSS_ELIXIR -> NamedTextColor.DARK_PURPLE;
         };
     }
 

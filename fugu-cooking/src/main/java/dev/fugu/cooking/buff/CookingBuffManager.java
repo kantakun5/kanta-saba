@@ -83,11 +83,30 @@ public final class CookingBuffManager {
     private static final Map<PotionEffectType, String> TYPE_TO_NAME = invertEffectMap(NAME_TO_TYPE);
 
     private final Plugin plugin;
+    private final java.util.function.BooleanSupplier bossDishesEnabled;
     private final Map<UUID, ActiveCookingBuff> activeByPlayer = new HashMap<>();
     private BukkitTask expiryTask;
 
     public CookingBuffManager(Plugin plugin) {
+        this(plugin, () -> false);
+    }
+
+    /**
+     * @param bossDishesEnabled {@code boss-dishes.enabled} の供給元（null の場合は常時OFF）。
+     *        ゲートOFF時はボス料理のアイテムがあっても対ボス効果を適用しない（P2-2）。
+     */
+    public CookingBuffManager(Plugin plugin, java.util.function.BooleanSupplier bossDishesEnabled) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
+        this.bossDishesEnabled = bossDishesEnabled != null ? bossDishesEnabled : () -> false;
+    }
+
+    /** 現在のボス料理ゲート状態（例外時は安全側でOFF）。 */
+    public boolean bossDishesEnabled() {
+        try {
+            return bossDishesEnabled.getAsBoolean();
+        } catch (RuntimeException ex) {
+            return false;
+        }
     }
 
     public void start() {
@@ -200,6 +219,9 @@ public final class CookingBuffManager {
         if (newlyTracked.isEmpty() && !satiety) {
             activeByPlayer.remove(uuid);
             clearPlayerPdc(player);
+            // B-251: 喫食時の対ボス効果分岐（ボス料理ON=適用／非ボス・ゲートOFF=旧DISH解除）。
+            // バニラ効果が上位保護で入らなくても、料理を食べた事実で1枠の置換えを行う。
+            BossDishPrepApplier.applyOnConsume(uuid, dish.dishId(), bossDishesEnabled());
             return new ApplyResult(List.of(), plan.protectedEffects(), replacedPrevious, false);
         }
 
@@ -214,6 +236,9 @@ public final class CookingBuffManager {
                 newlyTracked);
         activeByPlayer.put(uuid, state);
         writePlayerPdc(player, state);
+        // B-251: 既存料理バフを適用したうえで喫食時分岐を行う（直接喫食・食卓取り分け共通経路）。
+        // ボス料理ON=applyFamily／非ボス料理・ゲートOFF=旧DISH解除。サービス未登録時はバニラバフのみ。
+        BossDishPrepApplier.applyOnConsume(uuid, dish.dishId(), bossDishesEnabled());
         return new ApplyResult(plan.effectsToApply(), plan.protectedEffects(), replacedPrevious, satiety);
     }
 

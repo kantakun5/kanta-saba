@@ -3,6 +3,7 @@ package dev.fugu.cooking.station;
 import dev.fugu.cooking.ai.AiRecipeRecord;
 import dev.fugu.cooking.ai.AiRecipeRequest;
 import dev.fugu.cooking.ai.AiRecipeService;
+import dev.fugu.cooking.catalog.BossResidueTokens;
 import dev.fugu.cooking.catalog.DishStation;
 import dev.fugu.cooking.catalog.FishBonusLogic;
 import dev.fugu.cooking.catalog.IngredientId;
@@ -216,6 +217,12 @@ public final class CauldronCookingManager {
         Optional<ItemTokenResolver.ResolvedItem> resolvedOpt = ItemTokenResolver.resolve(held);
         if (resolvedOpt.isPresent()) {
             ItemTokenResolver.ResolvedItem resolved = resolvedOpt.get();
+            // B-251: ゲートOFF時は精錬残滓を投入・消費しない（AI創作への横滑りを防ぐ）。
+            if (BossResidueTokens.isBlockedWhenBossDishesDisabled(resolved.token(), config.bossDishesEnabled())) {
+                StationListener.sendBossDishGateOffWarning(player, resolved.token().japaneseName());
+                cleanupPotIfIdle(posKey, pot);
+                return true;
+            }
             if (CookingPotState.requiresFishGuard(resolved)) {
                 if (!state.consumeValidPendingFishConfirm(player.getUniqueId(), resolved.token(), nowMs)) {
                     state.setPendingFishConfirm(
@@ -545,8 +552,15 @@ public final class CauldronCookingManager {
     }
 
     private void startCooking(Player player, Block cauldronBlock, ActivePot pot) {
+        // B-251: ゲートOFF時は精錬残滓を含む状態で調理を開始しない（食材は大釜に残す）。
+        if (BossResidueTokens.containsBlockedWhenBossDishesDisabled(pot.state.tokens(), config.bossDishesEnabled())) {
+            StationListener.sendBossDishGateOffWarning(player,
+                    BossResidueTokens.firstRefinedResidueToken(pot.state.tokens())
+                            .map(t -> t.japaneseName()).orElse(""));
+            return;
+        }
         boolean soul = StationListener.isSoulCampfire(cauldronBlock.getRelative(BlockFace.DOWN));
-        RecipeMatcher.MatchResult match = RecipeMatcher.match(DishStation.CAULDRON, pot.state.tokens());
+        RecipeMatcher.MatchResult match = RecipeMatcher.match(DishStation.CAULDRON, pot.state.tokens(), config.bossDishesEnabled());
         FishBonusLogic.FishEvaluation fishEval = FishBonusLogic.evaluate(
                 pot.state.fishInputs(), match.dish().orElse(null));
         CompletableFuture<AiRecipeRecord> aiFuture = null;
@@ -772,6 +786,15 @@ public final class CauldronCookingManager {
             return false;
         }
         ItemTokenResolver.ResolvedItem resolved = resolvedOpt.get();
+        // B-251: ゲートOFF時は精錬残滓ドロップを吸収・消費しない（地面に残す）。
+        if (BossResidueTokens.isBlockedWhenBossDishesDisabled(resolved.token(), config.bossDishesEnabled())) {
+            absorbCooldowns.put(itemUuid, nowMs + DropAbsorptionLogic.FULL_STATION_COOLDOWN_MS);
+            Player gateThrower = throwerUuid == null ? null : plugin.getServer().getPlayer(throwerUuid);
+            if (gateThrower != null && gateThrower.isOnline()) {
+                StationListener.sendBossDishGateOffWarning(gateThrower, resolved.token().japaneseName());
+            }
+            return false;
+        }
         BlockPosKey key = keyOf(cauldron);
         ActivePot pot = pots.computeIfAbsent(key, ActivePot::new);
         if (pot.state.isCooking()) {

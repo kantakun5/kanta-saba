@@ -1,0 +1,17 @@
+{
+    "primaryHaltCode":  null,
+    "observedReasons":  [
+
+                        ],
+    "unobservableChecks":  [
+
+                           ],
+    "priorPassedGates":  [
+                             "O1",
+                             "O2",
+                             "O3",
+                             "O4",
+                             "INIT_EMPTY_FRESH"
+                         ],
+    "paperLaunched":  false
+}

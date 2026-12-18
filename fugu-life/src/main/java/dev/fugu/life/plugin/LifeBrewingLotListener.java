@@ -1,5 +1,6 @@
 package dev.fugu.life.plugin;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -34,6 +35,7 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
+import dev.fugu.life.companion.LifeCompanionUiService;
 import dev.fugu.life.placed.LifeContainerLotModel;
 import dev.fugu.life.placed.LifeContainerLotModel.BrewLot;
 
@@ -51,21 +53,30 @@ import dev.fugu.life.placed.LifeContainerLotModel.BrewLot;
  * a conflict and the whole tick diff is skipped (fail-closed), as is any diff
  * at a position touched by automation ({@link InventoryMoveItemEvent}).
  * Paper 26.2 names the brewing stand inventory {@code BrewerInventory}.
- * No reward, XP or quest linkage. Every handler is guarded so failures log
- * at FINE only.
+ * A hand claim that actually consumes bottles ({@code claimed > 0}) stamps
+ * the taken bottles {@code fugu_life:brew_rewarded} (best-effort) and, after
+ * the ledger is saved, forwards the total to the companion UI service on the
+ * DB executor (see {@link LifeCompanionUiService#recordBrewingActivity});
+ * already-rewarded bottles are never claimed or re-stamped again. The legacy
+ * single-argument constructor has no reward sink and records nothing.
+ * Every handler is guarded so failures log at FINE only.
  */
 public final class LifeBrewingLotListener implements Listener {
 
     static final String ITEM_KEY_NAME = "brew_lot";
     static final String LEDGER_KEY_NAME = "brew_lots";
     static final String ITEM_KEY_NAMESPACE = "fugu_life";
+    static final String REWARDED_KEY_NAME = "brew_rewarded";
 
     private static final int BOTTLE_SLOTS = 3;
     private static final int SLOT_INGREDIENT = 3;
 
     private final JavaPlugin plugin;
+    private final LifeCompanionUiService service;
+    private final LifePluginRuntime runtime;
     private final Logger logger;
     private final NamespacedKey brewLotKey;
+    private final NamespacedKey brewRewardedKey;
     private final NamespacedKey brewLotsKey;
     private final Map<String, Integer> recentAutomationTouches = new ConcurrentHashMap<>();
     private final Map<String, PendingBrewClick> pendingClicks = new ConcurrentHashMap<>();
@@ -81,11 +92,13 @@ public final class LifeBrewingLotListener implements Listener {
         final ItemStack preIngredient;
         final ItemStack[] preBottles;
         final UUID[] preBottleLotIds;
+        final boolean[] preBottleRewarded;
         final boolean[] bottleSlotClicked = new boolean[BOTTLE_SLOTS];
         boolean conflict;
 
         PendingBrewClick(UUID playerId, String standId, World world, int x, int y, int z,
-                         ItemStack preIngredient, ItemStack[] preBottles, UUID[] preBottleLotIds) {
+                         ItemStack preIngredient, ItemStack[] preBottles, UUID[] preBottleLotIds,
+                         boolean[] preBottleRewarded) {
             this.playerId = playerId;
             this.standId = standId;
             this.world = world;
@@ -95,15 +108,25 @@ public final class LifeBrewingLotListener implements Listener {
             this.preIngredient = preIngredient;
             this.preBottles = preBottles;
             this.preBottleLotIds = preBottleLotIds;
+            this.preBottleRewarded = preBottleRewarded;
         }
     }
 
+    /** Reward-sink-free constructor (legacy/test use): no brewing activity is recorded. */
     public LifeBrewingLotListener(JavaPlugin plugin) {
+        this(plugin, null, null, null);
+    }
+
+    public LifeBrewingLotListener(JavaPlugin plugin, LifeCompanionUiService service,
+                                  LifePluginRuntime runtime, Logger logger) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
+        this.service = service;
+        this.runtime = runtime;
         Logger pluginLogger = plugin.getLogger();
-        this.logger = pluginLogger != null ? pluginLogger
+        this.logger = logger != null ? logger : pluginLogger != null ? pluginLogger
                 : Logger.getLogger(LifeBrewingLotListener.class.getName());
         this.brewLotKey = new NamespacedKey("fugu_life", "brew_lot");
+        this.brewRewardedKey = new NamespacedKey("fugu_life", "brew_rewarded");
         this.brewLotsKey = new NamespacedKey(plugin, LEDGER_KEY_NAME);
     }
 
@@ -142,13 +165,15 @@ public final class LifeBrewingLotListener implements Listener {
             ItemStack preIngredient = cloneOrNull(brewerInv.getItem(SLOT_INGREDIENT));
             ItemStack[] preBottles = new ItemStack[BOTTLE_SLOTS];
             UUID[] preBottleLotIds = new UUID[BOTTLE_SLOTS];
+            boolean[] preBottleRewarded = new boolean[BOTTLE_SLOTS];
             for (int slot = 0; slot < BOTTLE_SLOTS; slot++) {
                 preBottles[slot] = cloneOrNull(brewerInv.getItem(slot));
                 preBottleLotIds[slot] = readLotId(preBottles[slot]);
+                preBottleRewarded[slot] = isRewarded(preBottles[slot]);
             }
             PendingBrewClick pending = new PendingBrewClick(playerId, standId,
                     block.getWorld(), block.getX(), block.getY(), block.getZ(),
-                    preIngredient, preBottles, preBottleLotIds);
+                    preIngredient, preBottles, preBottleLotIds, preBottleRewarded);
             if (rawSlot >= 0 && rawSlot < BOTTLE_SLOTS) {
                 pending.bottleSlotClicked[rawSlot] = true;
             }
@@ -224,21 +249,79 @@ public final class LifeBrewingLotListener implements Listener {
         }
 
         // Hand claim of stamped bottles, per clicked slot, actual decrease only.
+        // Already-rewarded bottles are excluded from claiming entirely.
+        List<UUID> claimedLotIds = new ArrayList<>();
+        List<Integer> claimedCounts = new ArrayList<>();
+        int totalClaimed = 0;
         for (int slot = 0; slot < BOTTLE_SLOTS; slot++) {
             if (!pending.bottleSlotClicked[slot] || pending.preBottleLotIds[slot] == null
-                    || pending.preBottles[slot] == null) {
+                    || pending.preBottles[slot] == null || pending.preBottleRewarded[slot]) {
                 continue;
             }
             int moved = pending.preBottles[slot].getAmount()
                     - sameTypeAmount(pending.preBottles[slot], postBottles[slot]);
-            if (moved > 0 && model.claimBrew(
-                    pending.preBottleLotIds[slot], pending.standId, pending.playerId, moved) > 0) {
-                dirty = true;
+            if (moved > 0) {
+                int claimed = model.claimBrew(
+                        pending.preBottleLotIds[slot], pending.standId, pending.playerId, moved);
+                if (claimed > 0) {
+                    dirty = true;
+                    claimedLotIds.add(pending.preBottleLotIds[slot]);
+                    claimedCounts.add(claimed);
+                    totalClaimed += claimed;
+                }
             }
         }
 
         if (dirty) {
             saveLedger(chunk, model);
+        }
+
+        if (totalClaimed > 0) {
+            // Best-effort: mark the actually taken bottles as rewarded so
+            // they can never be claimed again. Runs even without a reward
+            // sink, and a stamping failure never blocks the recording below
+            // (the model's claimed cap already prevents double-claims).
+            Player player = null;
+            try {
+                player = plugin.getServer() != null
+                        ? plugin.getServer().getPlayer(pending.playerId) : null;
+            } catch (RuntimeException ex) {
+                logger.log(Level.FINE, "brew rewarded player lookup skipped", ex);
+            }
+            if (player != null) {
+                for (int i = 0; i < claimedLotIds.size(); i++) {
+                    stampRewarded(player, claimedLotIds.get(i), claimedCounts.get(i));
+                }
+            }
+            // Reward forwarding only after the ledger (with claimed) is
+            // saved; a dropped task is fail-closed. The service runs on
+            // the DB executor, never on the main thread.
+            if (service != null && runtime != null) {
+                UUID playerId = pending.playerId;
+                String worldId = world.getUID().toString();
+                int x = pending.x;
+                int y = pending.y;
+                int z = pending.z;
+                int total = totalClaimed;
+                Instant completedAt = Instant.now();
+                try {
+                    boolean accepted = runtime.submitDbTask(() -> {
+                        try {
+                            for (int off = 0; off < total; off += 3) {
+                                int c = Math.min(3, total - off);
+                                service.recordBrewingActivity(playerId, worldId, x, y, z, c, completedAt);
+                            }
+                        } catch (RuntimeException ex) {
+                            logger.log(Level.FINE, "brew activity recording skipped", ex);
+                        }
+                    });
+                    if (!accepted) {
+                        logger.log(Level.FINE, "brew activity dropped (db queue saturated)");
+                    }
+                } catch (RuntimeException ex) {
+                    logger.log(Level.FINE, "brew activity submit failed", ex);
+                }
+            }
         }
     }
 
@@ -331,6 +414,9 @@ public final class LifeBrewingLotListener implements Listener {
             }
             if (readLotId(post) != null) {
                 continue; // already stamped: never re-counted or overwritten
+            }
+            if (isRewarded(post)) {
+                continue; // already rewarded: never re-produced or re-stamped (fail-closed)
             }
             ItemMeta meta = post.getItemMeta();
             if (meta == null) {
@@ -515,6 +601,75 @@ public final class LifeBrewingLotListener implements Listener {
         } catch (IllegalArgumentException ex) {
             return null;
         }
+    }
+
+    private boolean isRewarded(ItemStack stack) {
+        if (stack == null || stack.getType() == Material.AIR) {
+            return false;
+        }
+        ItemMeta meta = stack.getItemMeta();
+        if (meta == null) {
+            return false;
+        }
+        Byte value = meta.getPersistentDataContainer().get(brewRewardedKey, PersistentDataType.BYTE);
+        return value != null && value.byteValue() == 1;
+    }
+
+    /**
+     * Best-effort: stamps up to {@code claimed} actually taken bottles of
+     * {@code lotId} in the player's inventory/cursor with
+     * {@code fugu_life:brew_rewarded=1} so they can never be claimed again.
+     * Whole stacks only (a stack larger than the remaining claimed count is
+     * skipped); failures are logged at FINE and never propagated.
+     */
+    private void stampRewarded(Player player, UUID lotId, int claimed) {
+        try {
+            if (player == null || lotId == null || claimed <= 0) {
+                return;
+            }
+            int remaining = claimed;
+            ItemStack[] contents = player.getInventory().getContents();
+            if (contents != null) {
+                for (int i = 0; i < contents.length && remaining > 0; i++) {
+                    ItemStack stack = contents[i];
+                    if (stack == null || stack.getType().isAir() || stack.getAmount() > remaining) {
+                        continue;
+                    }
+                    ItemStack stamped = stampedRewardedClone(stack, lotId);
+                    if (stamped == null) {
+                        continue;
+                    }
+                    player.getInventory().setItem(i, stamped);
+                    remaining -= stack.getAmount();
+                }
+            }
+            if (remaining > 0) {
+                ItemStack cursor = player.getItemOnCursor();
+                if (cursor != null && !cursor.getType().isAir() && cursor.getAmount() <= remaining) {
+                    ItemStack stamped = stampedRewardedClone(cursor, lotId);
+                    if (stamped != null) {
+                        player.setItemOnCursor(stamped);
+                    }
+                }
+            }
+        } catch (RuntimeException ex) {
+            logger.log(Level.FINE, "brew rewarded stamping skipped", ex);
+        }
+    }
+
+    /** Stamped clone of {@code stack}, or {@code null} when it must not be stamped. */
+    private ItemStack stampedRewardedClone(ItemStack stack, UUID lotId) {
+        if (stack == null || stack.getType() == Material.AIR
+                || !lotId.equals(readLotId(stack)) || isRewarded(stack)) {
+            return null;
+        }
+        ItemStack stamped = stack.clone();
+        ItemMeta meta = stamped.getItemMeta();
+        if (meta == null) {
+            return null;
+        }
+        meta.getPersistentDataContainer().set(brewRewardedKey, PersistentDataType.BYTE, (byte) 1);
+        return stamped.setItemMeta(meta) ? stamped : null;
     }
 
     private static Block resolveBlock(BrewerInventory inv) {

@@ -1,0 +1,40 @@
+{
+    "schema":  "b233b-layer2-run-init-manifest/v1",
+    "profile":  "N-INNER-MULTI-01",
+    "runExecutionId":  "runexec-run-20261218-n-innermulti01-final",
+    "sealedRestoreSetId":  "sealed-8ef40dd34703eb74d42a2910f7834f03",
+    "configProfileId":  "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+    "initMode":  "EXISTING_HISTORY",
+    "workDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-innermulti01-final\\N-INNER-MULTI-01",
+    "ports":  {
+                  "paperGame":  38519,
+                  "worker":  38520,
+                  "gateway":  38521,
+                  "mockAi":  38522,
+                  "harnessBridge":  38523
+              },
+    "injectedFault":  {
+                          "caseId":  "N-INNER-MULTI-01",
+                          "kind":  "MULTI_FAULT_REPORT_TEST",
+                          "faults":  [
+                                         {
+                                             "kind":  "EXTERNAL_ANCHOR_CORRUPTED",
+                                             "path":  "external-anchor/external-anchor.json",
+                                             "detail":  "external-anchor mirror overwritten with invalid JSON (coexists with B3 residual)"
+                                         }
+                                     ],
+                          "sourceProfile":  "SEEDED-RESIDUAL-BOUNDARY-SNAPSHOT",
+                          "expectedGateCode":  "GATE_INNER_ANCHOR_STATE_3",
+                          "expectedPriorPassedGates":  [
+                                                           1,
+                                                           2,
+                                                           3,
+                                                           4
+                                                       ],
+                          "lowLevelCode":  "HALT-WAL-CORRUPT-OR-MIRROR-MISMATCH",
+                          "step":  "Step1a"
+                      },
+    "injectedFaultKind":  "MULTI_FAULT_REPORT_TEST",
+    "expectedGateCode":  "GATE_INNER_ANCHOR_STATE_3",
+    "outerGatesBypassed":  true
+}

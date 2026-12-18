@@ -77,6 +77,9 @@ final class PotionBrews {
                 plugin.getLogger().warning("brew mix failed kind=" + kind.id() + " " + ex.getMessage());
             }
         }
+        // B-251 王殺し霊薬は醸造台では作らない（禁断の錬金炉専用）。
+        // 精錬残滓を含む BrewEvent は中央ソウルバインドガードにキャンセルされ競合するため、
+        // PredicateChoice の混合登録は行わない。
     }
 
     void clear() {

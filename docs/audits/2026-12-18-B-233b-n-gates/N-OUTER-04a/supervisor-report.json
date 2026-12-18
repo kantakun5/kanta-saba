@@ -1,0 +1,18 @@
+{
+    "primaryHaltCode":  "GATE_OUTER_INDEPENDENT_SOURCE_UNAVAILABLE",
+    "observedReasons":  [
+                            "HALT-INDEPENDENT-SOURCE-UNAVAILABLE",
+                            "Step4a:GATEWAY=FILE_ABSENT"
+                        ],
+    "unobservableChecks":  [
+                               "UNOBSERVABLE_DUE_TO_PREREQUISITE_FAILURE(Step 4b/4c)"
+                           ],
+    "priorPassedGates":  [
+                             "O1",
+                             "O2",
+                             "O3",
+                             "O4",
+                             "O5"
+                         ],
+    "paperLaunched":  false
+}

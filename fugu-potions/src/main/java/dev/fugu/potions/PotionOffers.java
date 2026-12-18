@@ -31,7 +31,12 @@ public final class PotionOffers {
                     offer(PotionKind.TITAN_REACH, 350, ""),
                     offer(PotionKind.FEATHER_STEP, 350, ""),
                     offer(PotionKind.DOUBLE_XP, 500, ""),
-                    offer(PotionKind.MYSTERY_BREW, 600, ""));
+                    offer(PotionKind.MYSTERY_BREW, 600, ""),
+                    // 王殺し霊薬: 店売りなし（shop-price 0）。解禁は boss-potions.enabled が担う。
+                    offer(PotionKind.BOSS_SLAYER_GUARD, 0, ""),
+                    offer(PotionKind.BOSS_SLAYER_FOCUS, 0, ""),
+                    offer(PotionKind.BOSS_SLAYER_PURGE, 0, ""),
+                    offer(PotionKind.ABYSS_ELIXIR, 0, ""));
 
     private PotionOffers() {}
 

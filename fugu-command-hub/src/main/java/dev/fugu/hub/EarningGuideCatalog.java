@@ -9,23 +9,29 @@ import java.util.Locale;
  */
 public final class EarningGuideCatalog {
     public enum Tab {
+        WALK(
+                "walk",
+                "歩き方・基本操作",
+                "Hメニュー・初期スポーン街・3D家具の買い方・困った時のデスキープ/鏡",
+                1,
+                "COMPASS"),
         BEGINNER(
                 "beginner",
                 "序盤・最初の一歩",
                 "まずは毎日もらえる報酬と職業からスタート！",
-                1,
+                2,
                 "WOODEN_PICKAXE"),
         MID(
                 "mid",
                 "中盤・安定収入",
                 "9商人の買取・納品・ミニオン・看板店でコツコツ資産を増やす",
-                2,
+                3,
                 "EMERALD"),
         ENDGAME(
                 "endgame",
                 "上級・一攫千金",
                 "レイド戦利品・株式配当・ハント・カジノで大きく稼ぐ",
-                3,
+                4,
                 "NETHERITE_INGOT"),
         DAILY(
                 "daily",
@@ -62,15 +68,17 @@ public final class EarningGuideCatalog {
 
         public static Tab parse(String raw) {
             if (raw == null || raw.isBlank()) {
-                return BEGINNER;
+                return WALK;
             }
             String norm = raw.trim().toLowerCase(Locale.ROOT);
             return switch (norm) {
+                case "walk", "guide", "basic", "歩き方", "基本操作", "はじめに", "入門" -> WALK;
+                case "beginner" -> BEGINNER;
                 case "mid", "middle", "中盤" -> MID;
                 case "endgame", "end", "high", "上級" -> ENDGAME;
                 case "daily", "routine", "毎日", "ルーティン" -> DAILY;
                 case "spend", "use", "使い道", "投資" -> SPEND;
-                default -> BEGINNER;
+                default -> WALK;
             };
         }
     }
@@ -91,7 +99,8 @@ public final class EarningGuideCatalog {
     private EarningGuideCatalog() {}
 
     public static List<Card> cardsFor(Tab tab) {
-        return switch (tab == null ? Tab.BEGINNER : tab) {
+        return switch (tab == null ? Tab.WALK : tab) {
+            case WALK -> WALK_CARDS;
             case BEGINNER -> BEGINNER_CARDS;
             case MID -> MID_CARDS;
             case ENDGAME -> ENDGAME_CARDS;
@@ -99,6 +108,84 @@ public final class EarningGuideCatalog {
             case SPEND -> SPEND_CARDS;
         };
     }
+
+    private static final List<Card> WALK_CARDS =
+            List.of(
+                    new Card(
+                            19,
+                            "BOOK",
+                            "基本キー：Hメニュー・G戦闘モード",
+                            "最初に覚える",
+                            List.of(
+                                    "Hキーはふぐメニュー（/menu）を開きます",
+                                    "Gキーは戦闘モードの切替です（クラス選択後に試せます）",
+                                    "キーは設定 → 操作設定で変更できます"),
+                            "menu",
+                            ""),
+                    new Card(
+                            21,
+                            "EMERALD",
+                            "初期スポーン街の歩き方と商人解放",
+                            "街を歩いてみよう",
+                            List.of(
+                                    "スポーンしたら初期スポーン街を歩き、商人に話しかけて解放しよう",
+                                    "解放した商人は /shop から売買・納品できます",
+                                    "迷ったら Hキーのふぐメニューからお店を開くのが確実です"),
+                            "shop",
+                            "FuguVillagerBridge"),
+                    new Card(
+                            23,
+                            "ARMOR_STAND",
+                            "3D家具・設備の買い方",
+                            "購入は郵便で届く",
+                            List.of(
+                                    "商人を解放して /shop で3D家具・設備を選んで購入します",
+                                    "購入した品は郵便に届くので /fugu claim で受け取ります",
+                                    "受け取った家具は拠点に置いて使えます"),
+                            "fugu claim",
+                            "FuguCore"),
+                    new Card(
+                            25,
+                            "CHEST_MINECART",
+                            "困った時のデスキープ",
+                            "死亡ロスト保護",
+                            List.of(
+                                    "倒れても /deathkeep から預かり装備をコインで回収できます",
+                                    "大事な装備を持って出かける前に確認しておくと安心です"),
+                            "deathkeep",
+                            "FuguPlayerUx"),
+                    new Card(
+                            29,
+                            "RECOVERY_COMPASS",
+                            "魔法の鏡で拠点へ戻る",
+                            "帰還",
+                            List.of(
+                                    "迷子になったら /mirror で拠点へ帰還できます",
+                                    "魔法の鏡は商人から購入できます"),
+                            "mirror",
+                            "FuguPlayerUx"),
+                    new Card(
+                            31,
+                            "WRITABLE_BOOK",
+                            "/kasegi の使い方・総合ガイド",
+                            "このガイドの開き方",
+                            List.of(
+                                    "/kasegi walk で歩き方・基本操作を開きます（無引数でもこのタブです）",
+                                    "/kasegi beginner|mid|endgame|daily|spend で段階を切替できます",
+                                    "/kasegi text walk で文字情報だけでも読めます"),
+                            "kasegi",
+                            ""),
+                    new Card(
+                            33,
+                            "PAPER",
+                            "復帰時の不在まとめ・郵便・看板店売上",
+                            "戻ったらまず確認",
+                            List.of(
+                                    "不在中の会話は /matome でまとめて確認できます",
+                                    "未受取の郵便は /fugu claim で一括受取できます",
+                                    "看板店の売上は /fugushop sales で履歴確認できます"),
+                            "matome",
+                            "FuguDiscordHub"));
 
     private static final List<Card> BEGINNER_CARDS =
             List.of(

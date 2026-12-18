@@ -730,6 +730,414 @@ class CookingUiFabricContractTest {
     }
 
     @Test
+    void b262ShopSubViewsGuidePagingAndSeedGeometry() {
+        // Existing 6 bottom tabs stay; shop sub-views are local labels only.
+        assertEquals(6, CookingLayoutMath.TAB_COUNT);
+        assertEquals(3, FuguCookingScreen.SHOP_SUBVIEW_LABELS.length);
+        assertEquals(3, FuguCookingScreen.SHOP_SUBVIEW_IDS.length);
+        assertEquals("調味料・器具", FuguCookingScreen.SHOP_SUBVIEW_LABELS[0]);
+        assertEquals("種・デイリー", FuguCookingScreen.SHOP_SUBVIEW_LABELS[1]);
+        assertEquals("食材ガイド", FuguCookingScreen.SHOP_SUBVIEW_LABELS[2]);
+        assertEquals("seasoning_utensils", FuguCookingScreen.SHOP_SUBVIEW_IDS[0]);
+        assertEquals("seed_daily", FuguCookingScreen.SHOP_SUBVIEW_IDS[1]);
+        assertEquals("guide", FuguCookingScreen.SHOP_SUBVIEW_IDS[2]);
+
+        assertEquals(4, FuguCookingScreen.GUIDE_PAGE_SIZE);
+        assertEquals(1, FuguCookingScreen.guideTotalPages(0));
+        assertEquals(1, FuguCookingScreen.guideTotalPages(4));
+        assertEquals(2, FuguCookingScreen.guideTotalPages(5));
+        assertEquals(12, FuguCookingScreen.guideTotalPages(48));
+        // Dynamic sizing by well geometry: 442x256 -> 4/page, 360x226 -> 3/page, 240x180 -> 2/page.
+        assertEquals(4, FuguCookingScreen.guidePageSize(129, 244));
+        assertEquals(3, FuguCookingScreen.guidePageSize(108, 190));
+        assertEquals(2, FuguCookingScreen.guidePageSize(62, 91));
+        assertEquals(16, FuguCookingScreen.guideTotalPages(48, 3));
+        assertEquals(24, FuguCookingScreen.guideTotalPages(48, 2));
+        List<CookingSnapshot.GuideEntry> entries = new ArrayList<>();
+        for (int i = 0; i < 48; i++) {
+            entries.add(
+                    new CookingSnapshot.GuideEntry(
+                            i < 12 ? "crop" : "ingredient",
+                            "id" + i,
+                            "食材" + i,
+                            "入手先" + i,
+                            "model" + i,
+                            i < 12 ? "WHEAT_SEEDS" : "PAPER"));
+        }
+        assertEquals(4, FuguCookingScreen.guidePageEntries(entries, 0).size());
+        assertEquals("id0", FuguCookingScreen.guidePageEntries(entries, 0).get(0).id());
+        assertEquals("id3", FuguCookingScreen.guidePageEntries(entries, 0).get(3).id());
+        assertEquals("id44", FuguCookingScreen.guidePageEntries(entries, 11).get(0).id());
+        assertEquals(4, FuguCookingScreen.guidePageEntries(entries, 11).size());
+        assertEquals("id44", FuguCookingScreen.guidePageEntries(entries, 99).get(0).id());
+        assertEquals("id0", FuguCookingScreen.guidePageEntries(entries, -3).get(0).id());
+        assertEquals("id45", FuguCookingScreen.guidePageEntries(entries, 15, 3).get(0).id());
+        assertEquals(3, FuguCookingScreen.guidePageEntries(entries, 15, 3).size());
+        assertTrue(FuguCookingScreen.guidePageEntries(List.of(), 0).isEmpty());
+        assertTrue(FuguCookingScreen.guidePageEntries(null, 0).isEmpty());
+        assertEquals(11, FuguCookingScreen.clampGuidePage(99, 48));
+        assertEquals(15, FuguCookingScreen.clampGuidePage(99, 48, 3));
+        assertEquals(0, FuguCookingScreen.clampGuidePage(-1, 48));
+
+        // 12 seed cards in a 3-column grid stay inside their area without overlap.
+        Rect seedArea = new Rect(0, 0, 260, 120);
+        List<Rect> cards = FuguCookingScreen.shopSeedCardRects(seedArea, 12, 3);
+        assertEquals(12, cards.size());
+        for (Rect card : cards) {
+            assertTrue(seedArea.containsRect(card), "seed card escaped its area: " + card);
+        }
+        for (int i = 0; i < cards.size(); i++) {
+            for (int j = i + 1; j < cards.size(); j++) {
+                assertFalse(cards.get(i).intersects(cards.get(j)), "seed cards overlap");
+            }
+        }
+        assertTrue(cards.get(3).y() > cards.get(0).y(), "second seed row must be below the first");
+        assertTrue(FuguCookingScreen.shopSeedCardRects(seedArea, 0, 3).isEmpty());
+    }
+
+    /** JP 9px / ASCII 6px estimate (same convention as CookingLayoutMath tab weights). */
+    private static int estimatedTextWidth(String s) {
+        int w = 0;
+        for (int i = 0; i < s.length(); ) {
+            int cp = s.codePointAt(i);
+            w += cp < 0x80 ? 6 : 9;
+            i += Character.charCount(cp);
+        }
+        return w;
+    }
+
+    @Test
+    void b262GuideUtensilAndInspectorFitRealWellSizes() {
+        CookingSnapshot.GuideEntry longestSeed =
+                new CookingSnapshot.GuideEntry(
+                        "crop",
+                        "sweet_potato",
+                        "さつまいもの種",
+                        "入手: 雑草 (8%) / 成熟バニラ作物 (15%)、マロンの種ショップ 100C（解放後）",
+                        "seed_sweet_potato",
+                        "WHEAT_SEEDS");
+        String display = FuguCookingScreen.guideDisplayText(longestSeed);
+        assertEquals(
+                "さつまいもの種 — 雑草 (8%) / 成熟バニラ作物 (15%)、マロンの種ショップ 100C（解放後）",
+                display);
+        assertTrue(display.contains("解放後）"), "guide display must keep the source tail");
+        assertFalse(display.contains("入手: "), "guide display must strip the source prefix");
+        int displayWidth = estimatedTextWidth(display);
+        assertEquals(414, displayWidth);
+
+        // Inspector fixtures: two ingredients with server-style prefixed sources.
+        CookingSnapshot.ClassicItem classic =
+                new CookingSnapshot.ClassicItem(
+                        "d1", "料理", "", "", "", "", "", true, 0, 0,
+                        List.of("ご飯", "焼きタラ"), "", "",
+                        List.of("入手: 釣りで入手", "入手: 海で採取"));
+        List<String> sourceLines = FuguCookingScreen.ingredientSourceLines(classic);
+        assertEquals(List.of("入手先: ご飯=釣りで入手", "焼きタラ=海で採取"), sourceLines);
+
+        for (int[] res : new int[][] {{442, 256}, {360, 226}, {240, 180}}) {
+            int sw = res[0];
+            int sh = res[1];
+            String tag = sw + "x" + sh;
+            Layout layout = CookingLayoutMath.compute(sw, sh);
+            Rect cw = layout.rightContentWell();
+            int contentTop = cw.y() + 4 + FuguCookingScreen.SHOP_SUBTAB_HEIGHT + FuguCookingScreen.SHOP_SUBTAB_GAP;
+
+            // --- Guide: rows + pager stay inside the well; at least two text lines per row.
+            int rowsArea = FuguCookingScreen.guideRowsAreaHeight(cw, contentTop);
+            int textAvailW = Math.max(12, (cw.width() - 10) - 19);
+            int pageSize = FuguCookingScreen.guidePageSize(rowsArea, textAvailW);
+            int rowH =
+                    Math.min(
+                            38,
+                            Math.max(
+                                    10,
+                                    (rowsArea - FuguCookingScreen.GUIDE_ROW_GAP * (pageSize - 1))
+                                            / pageSize));
+            int rowsBottom = contentTop + rowsArea;
+            int lastRowBottom =
+                    contentTop + pageSize * rowH + FuguCookingScreen.GUIDE_ROW_GAP * (pageSize - 1);
+            assertTrue(lastRowBottom <= rowsBottom, "guide rows overflow at " + tag);
+            int pagerY = rowsBottom + FuguCookingScreen.GUIDE_ROW_GAP;
+            assertTrue(
+                    pagerY + FuguCookingScreen.GUIDE_PAGER_HEIGHT <= cw.bottom() - 4,
+                    "guide pager overflows the well at " + tag);
+            assertTrue(
+                    FuguCookingScreen.guideTextMaxLines(rowH) >= 2,
+                    "guide row must fit two text lines at " + tag + " rowH=" + rowH);
+            if (sw == 442) {
+                assertEquals(129, rowsArea, tag);
+                assertEquals(4, pageSize, tag);
+                assertEquals(30, rowH, tag);
+                assertTrue(
+                        displayWidth <= 2 * textAvailW,
+                        "longest seed text must fit two lines at 442 (est "
+                                + displayWidth
+                                + "px vs "
+                                + (2 * textAvailW)
+                                + "px)");
+            } else if (sw == 360) {
+                assertEquals(108, rowsArea, tag);
+                assertEquals(3, pageSize, tag);
+                assertEquals(34, rowH, tag);
+                assertTrue(
+                        displayWidth
+                                <= FuguCookingScreen.guideTextMaxLines(rowH) * textAvailW,
+                        "longest seed text must fit the shown lines at 360 (est "
+                                + displayWidth
+                                + "px vs "
+                                + (FuguCookingScreen.guideTextMaxLines(rowH) * textAvailW)
+                                + "px)");
+            } else {
+                assertEquals(2, pageSize, tag);
+                assertTrue(
+                        FuguCookingScreen.guideTextMaxLines(rowH) >= 2,
+                        "guide rows keep two lines even at 240x180");
+            }
+
+            // --- Utensils: two >=30px rows at 442/360 (locked hint capped to 1 line on short wells).
+            for (boolean locked : new boolean[] {false, true}) {
+                int hintLines = locked ? (cw.height() < 160 ? 1 : 2) : 0;
+                int yAfterHint = contentTop + hintLines * 12;
+                int budget = Math.max(20, cw.bottom() - 4 - yAfterHint - 27);
+                int[] heights = FuguCookingScreen.shopSectionHeights(budget);
+                int utensilH = heights[0];
+                int seasoningH = heights[1];
+                int sectionTop = yAfterHint + 11;
+                assertTrue(sectionTop + utensilH + 5 <= cw.bottom() - 4, "utensils overflow at " + tag);
+                assertTrue(
+                        sectionTop + utensilH + 5 + 11 + seasoningH <= cw.bottom() - 4,
+                        "shop sections overflow the well at " + tag);
+                List<Rect> cards =
+                        FuguCookingScreen.shopUtensilCardRects(
+                                new Rect(cw.x() + 5, sectionTop, cw.width() - 10, utensilH), 5);
+                assertEquals(5, cards.size(), tag);
+                for (Rect card : cards) {
+                    assertTrue(cw.containsRect(card), "utensil card escaped the well at " + tag);
+                }
+                for (int i = 0; i < cards.size(); i++) {
+                    for (int j = i + 1; j < cards.size(); j++) {
+                        assertFalse(cards.get(i).intersects(cards.get(j)), "utensil cards overlap at " + tag);
+                    }
+                }
+                if (sw >= 360) {
+                    assertTrue(utensilH >= 64, "utensil section needs 64px at " + tag + " locked=" + locked);
+                    for (Rect card : cards) {
+                        assertTrue(card.height() >= 30, "utensil card too short at " + tag + ": " + card);
+                    }
+                }
+                // At 240x180 the budget cannot afford two 30px utensil rows plus seasonings;
+                // containment above is the contract there (names remain in tooltips).
+            }
+
+            // --- Inspector: source lines land within the visible 10px rows at 442 and 360.
+            Rect ir = layout.inspectorRect();
+            int inspectorW = Math.max(24, ir.width() - 10);
+            int visibleRows = 0;
+            for (int i = 0; ; i++) {
+                int rowY = ir.y() + 4 + i * 10;
+                if (rowY + 8 > ir.bottom() - 3) {
+                    break;
+                }
+                visibleRows++;
+            }
+            // Rows: name, sub, station, ingredients, source A, source B, buff[, balance].
+            if (sw == 442) {
+                assertEquals(8, visibleRows, tag);
+                assertEquals(86, ir.height(), tag);
+                assertTrue(estimatedTextWidth(sourceLines.get(0)) <= inspectorW, tag);
+                assertTrue(estimatedTextWidth(sourceLines.get(1)) <= inspectorW, tag);
+            } else if (sw == 360) {
+                assertEquals(7, visibleRows, tag);
+                assertEquals(82, ir.height(), tag);
+                // First source line wraps at this width, but its head (ingredient + source
+                // start) reads within one line; the second source line fits whole.
+                assertTrue(
+                        estimatedTextWidth("入手先: ご飯=釣り") <= inspectorW,
+                        "first source line head must read at " + tag);
+                assertTrue(estimatedTextWidth(sourceLines.get(1)) <= inspectorW, tag);
+            }
+            if (sw >= 360) {
+                // name, sub, station, ingredients, source A, source B all visible.
+                assertTrue(visibleRows >= 6, "source lines must be visible at " + tag);
+            } else {
+                // 240x180: name, sub, station, ingredients, source A visible (B in tooltip).
+                assertEquals(5, visibleRows, tag);
+            }
+        }
+        assertEquals(
+                "入手先: ご飯=釣りで入手 他1件", FuguCookingScreen.ingredientSourcesSummary(classic));
+        assertEquals("釣りで入手", FuguCookingScreen.stripSourcePrefix("  入手: 釣りで入手  "));
+        assertEquals("釣りで入手", FuguCookingScreen.stripSourcePrefix("入手: 釣りで入手"));
+        assertEquals("釣りで入手", FuguCookingScreen.stripSourcePrefix("入手：釣りで入手"));
+        assertEquals("そのまま", FuguCookingScreen.stripSourcePrefix("そのまま"));
+    }
+
+    @Test
+    void b262LockedSeedRawJsonDecodesAsLockedNonEquipment() {
+        // Server contract for a trader-locked seed row (require-food-trader-unlock enabled).
+        String json =
+                "{\"kind\":\"SNAPSHOT\",\"open\":true,\"generation\":5,\"tab\":\"shop\","
+                        + "\"shop\":{\"foodTraderUnlocked\":false,\"foodTraderHint\":\"マロンと話してください\","
+                        + "\"items\":[{\"sku\":\"seed:rice\",\"kind\":\"seed\",\"name\":\"稲の種\","
+                        + "\"description\":\"雑草 (8%) / 成熟バニラ作物 (15%)\","
+                        + "\"priceCoins\":100,\"priceMinor\":10000,\"materialId\":\"WHEAT_SEEDS\","
+                        + "\"modelId\":\"seed_rice\",\"lockedByTrader\":true,\"ownedPlacedCount\":0,"
+                        + "\"maxPlacedCount\":0,\"equipment\":false,\"itemKey\":\"\",\"unlocked\":false,"
+                        + "\"quoteId\":\"\",\"expectedPriceMinor\":10000,\"catalogGeneration\":0,"
+                        + "\"providerRegEpoch\":0,\"viewEpoch\":0,"
+                        + "\"traderLocationHint\":\"初期スポーンのマロンに話しかけると解放\",\"lockedReason\":\"\"}]}}";
+        byte[] utf8 = json.getBytes(StandardCharsets.UTF_8);
+        java.nio.ByteBuffer buf = java.nio.ByteBuffer.allocate(CookingProtocolCodec.HEADER_BYTES + utf8.length);
+        buf.putInt(CookingProtocolCodec.MAGIC_S2C);
+        buf.putInt(CookingProtocolCodec.VERSION);
+        buf.putInt(utf8.length);
+        buf.put(utf8);
+        CookingSnapshot decoded = CookingProtocolCodec.decodeSnapshotS2C(buf.array());
+        assertEquals(1, decoded.shop().seedItems().size());
+        CookingSnapshot.ShopItem seed = decoded.shop().seedItems().get(0);
+        assertEquals("seed:rice", seed.sku());
+        assertEquals("seed", seed.kind());
+        assertTrue(seed.lockedByTrader());
+        assertFalse(seed.unlocked());
+        assertFalse(seed.equipment());
+        assertEquals(100L, seed.priceCoins());
+        assertTrue(FuguCookingScreen.seedItemLocked(seed), "locked seed must render as locked");
+        // And the gate-open counterpart stays purchasable-looking.
+        CookingSnapshot.ShopItem open =
+                new CookingSnapshot.ShopItem(
+                        seed.sku(), seed.kind(), seed.name(), seed.description(), seed.priceCoins(),
+                        seed.priceMinor(), seed.materialId(), seed.modelId(), false, 0, 0, false, "",
+                        true, "", seed.priceMinor(), 0L, 0L, 0L, "", "");
+        assertFalse(FuguCookingScreen.seedItemLocked(open));
+    }
+
+    @Test
+    void b262DailyFeedbackRewardAndSeedLockHelpers() {
+        CookingSnapshot.DailyRequest deliverable =
+                new CookingSnapshot.DailyRequest(
+                        "2026-12-19", "truffle", "トリュフ", 3, 3, false, 250L, 1,
+                        "森の奥で採取", "ing_truffle", "");
+        assertEquals(null, FuguCookingScreen.dailyRequestFeedback(deliverable));
+        assertEquals("報酬 ¥250＋おまかせ種1個", FuguCookingScreen.dailyRewardText(deliverable));
+
+        CookingSnapshot.DailyRequest shortByTwo =
+                new CookingSnapshot.DailyRequest(
+                        "2026-12-19", "truffle", "トリュフ", 3, 1, false, 250L, 1, "", "ing_truffle", "");
+        assertTrue(
+                FuguCookingScreen.dailyRequestFeedback(shortByTwo).contains("あと2個必要です"),
+                FuguCookingScreen.dailyRequestFeedback(shortByTwo));
+
+        CookingSnapshot.DailyRequest completed =
+                new CookingSnapshot.DailyRequest(
+                        "2026-12-19", "truffle", "トリュフ", 3, 3, true, 250L, 1, "", "ing_truffle", "完了");
+        assertEquals("完了", FuguCookingScreen.dailyRequestFeedback(completed));
+        CookingSnapshot.DailyRequest completedNoStatus =
+                new CookingSnapshot.DailyRequest(
+                        "2026-12-19", "truffle", "トリュフ", 3, 3, true, 250L, 1, "", "ing_truffle", "");
+        assertEquals("本日の依頼は完了済みです", FuguCookingScreen.dailyRequestFeedback(completedNoStatus));
+        assertEquals(
+                "本日の依頼はまだありません",
+                FuguCookingScreen.dailyRequestFeedback(CookingSnapshot.DailyRequest.EMPTY));
+        assertEquals("", FuguCookingScreen.dailyRewardText(CookingSnapshot.DailyRequest.EMPTY));
+
+        CookingSnapshot.ShopItem lockedSeed =
+                new CookingSnapshot.ShopItem(
+                        "seed:rice", "seed", "稲の種", "", 100L, 10_000L, "WHEAT_SEEDS", "seed_rice",
+                        true, 0, 0, false, "", false, "", 10_000L, 0L, 0L, 0L, "マロンで解放", "");
+        CookingSnapshot.ShopItem openSeed =
+                new CookingSnapshot.ShopItem(
+                        "seed:rice", "seed", "稲の種", "", 100L, 10_000L, "WHEAT_SEEDS", "seed_rice",
+                        false, 0, 0, false, "", true, "", 10_000L, 0L, 0L, 0L, "", "");
+        assertTrue(FuguCookingScreen.seedItemLocked(lockedSeed));
+        assertFalse(FuguCookingScreen.seedItemLocked(openSeed));
+        assertFalse(FuguCookingScreen.seedItemLocked(null));
+
+        CookingSnapshot.Shop shop =
+                new CookingSnapshot.Shop(
+                        true,
+                        "",
+                        List.of(
+                                new CookingSnapshot.ShopItem(
+                                        "seasoning:x", "seasoning", "調味料", "", 10L, 100L, "PAPER", "",
+                                        false, 0, 0),
+                                openSeed,
+                                new CookingSnapshot.ShopItem(
+                                        "utensil:y", "utensil", "器具", "", 10L, 100L, "PAPER", "", false, 0, 1)),
+                deliverable);
+        assertEquals(1, shop.seedItems().size());
+        assertEquals("seed:rice", shop.seedItems().get(0).sku());
+        assertEquals(deliverable, shop.dailyRequest());
+        assertEquals(
+                CookingSnapshot.DailyRequest.EMPTY,
+                new CookingSnapshot.Shop(true, "", List.of()).dailyRequest());
+    }
+
+    @Test
+    void b262ClassicIngredientSourcesSummaryAndScreenWiring() throws Exception {
+        CookingSnapshot.ClassicItem withSources =
+                new CookingSnapshot.ClassicItem(
+                        "d1", "料理", "", "", "", "", "", true, 0, 0,
+                        List.of("COOKED_SALMON", "SEAWEED"), "", "",
+                        List.of("入手: 釣りで入手", "入手: 海で採取"));
+        // Shortened summary: first pair only, no doubled "入手先: …=入手: …" prefix.
+        assertEquals(
+                "入手先: COOKED_SALMON=釣りで入手 他1件",
+                FuguCookingScreen.ingredientSourcesSummary(withSources));
+        assertEquals(
+                List.of("入手先: COOKED_SALMON=釣りで入手", "SEAWEED=海で採取"),
+                FuguCookingScreen.ingredientSourceLines(withSources));
+
+        CookingSnapshot.ClassicItem blankSource =
+                new CookingSnapshot.ClassicItem(
+                        "d1", "料理", "", "", "", "", "", true, 0, 0,
+                        List.of("COOKED_SALMON", "SEAWEED"), "", "",
+                        List.of("", "入手: 海で採取"));
+        assertEquals("入手先: SEAWEED=海で採取", FuguCookingScreen.ingredientSourcesSummary(blankSource));
+        assertEquals(
+                List.of("入手先: SEAWEED=海で採取"),
+                FuguCookingScreen.ingredientSourceLines(blankSource));
+
+        CookingSnapshot.ClassicItem legacy =
+                new CookingSnapshot.ClassicItem(
+                        "d1", "料理", "", "", "", "", "", true, 0, 0,
+                        List.of("COOKED_SALMON"), "", "");
+        assertEquals("", FuguCookingScreen.ingredientSourcesSummary(legacy));
+        assertEquals("", FuguCookingScreen.ingredientSourcesSummary(null));
+        assertTrue(FuguCookingScreen.ingredientSourceLines(legacy).isEmpty());
+        assertTrue(FuguCookingScreen.ingredientSourceLines(null).isEmpty());
+
+        String code =
+                Files.readString(
+                        cookingClientSource("FuguCookingScreen.java"), StandardCharsets.UTF_8);
+        // Inspector + tooltip show sources while keeping the existing ingredient lines.
+        assertTrue(code.contains("ingredientSourceLines(item)"), "inspector must show sources");
+        assertTrue(code.contains("ingredientSourceAt(i)"), "tooltip must show sources");
+        assertTrue(code.contains("stripSourcePrefix(source)"), "tooltip must strip the source prefix");
+        assertTrue(code.contains("guideDisplayText(entry)"), "guide rows must use the display text");
+        assertTrue(code.contains("guidePageSize(rowsAreaH, textAvailW)"), "guide must size pages dynamically");
+        assertTrue(code.contains("\"食材: \" + joinTrim(item.ingredients())"));
+        // Shop sub-views: seeds via the existing buy path, daily via the daily_request sku.
+        assertTrue(code.contains("snapshot.shop().seedItems()"), "seed view must use seedItems()");
+        assertTrue(code.contains("onBuyShopItem(item, locked, afford)"), "seed buy must reuse onBuyShopItem");
+        assertTrue(code.contains("CookingNetworking.shopBuy(\"daily_request\", generation())"));
+        assertTrue(
+                code.contains("guidePageEntries(entries, guidePage, pageSize)"),
+                "guide view must page entries");
+        assertTrue(
+                code.contains("resolveItemStack(entry.materialId(), Items.PAPER)"),
+                "guide rows must resolve entry icons");
+        assertTrue(code.contains("\"調味料・器具\""));
+        assertTrue(code.contains("\"種・デイリー\""));
+        assertTrue(code.contains("\"食材ガイド\""));
+        // The classic-ingredient tooltip is in buildClassicTooltip, after the ingredients line.
+        int tooltipStart = code.indexOf("buildClassicTooltip");
+        int fishHint = code.indexOf("preferredFishHint", tooltipStart);
+        int sourceAt = code.indexOf("ingredientSourceAt(i)", tooltipStart);
+        assertTrue(tooltipStart >= 0 && sourceAt > tooltipStart && sourceAt < fishHint,
+                "classic tooltip sources must appear before the fish hint");
+    }
+
+    @Test
     void journalClaimLabelsStayIdentifiable() {
         assertEquals("受取:10種", FuguCookingScreen.journalClaimLabel("10種の料理を作る"));
         assertEquals("受取:丁寧な", FuguCookingScreen.journalClaimLabel("丁寧な仕事人"));

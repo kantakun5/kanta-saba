@@ -27,6 +27,7 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
     private RaidCombatSoftDep combatSoftDep;
     private RaidArtifactExchangeService exchangeService;
     private RaidRunService runService;
+    private RaidResidueService residueService;
     private RaidLobbyService lobbyService;
     private RaidLobbyGui lobbyGui;
     private RaidStatsGui statsGui;
@@ -97,6 +98,12 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
         runService.bindStatsStore(statsStore);
         runService.bindEntryBillingService(entryBillingService);
         runService.bindCombatSoftDep(combatSoftDep);
+        RaidResidueStore residueStore =
+                new RaidResidueStore(
+                        getDataFolder().toPath().resolve("raid-residue.yml"), getLogger());
+        residueStore.load();
+        residueService = new RaidResidueService(this, residueStore, mailboxFallback);
+        runService.bindResidueService(residueService);
         bossService.bindBossDefeatRewardHook(runService::onBossDefeated);
         exchangeService = new RaidArtifactExchangeService(this, config, world, runService, mailboxFallback);
         // B-230 G7-M40-02: replay/reconcile retained exchange journal entries on enable.
@@ -426,6 +433,9 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
         }
         if (statsStore != null) {
             statsStore.save();
+        }
+        if (residueService != null) {
+            residueService.flush();
         }
     }
 }

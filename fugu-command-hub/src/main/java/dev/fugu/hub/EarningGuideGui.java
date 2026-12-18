@@ -7,7 +7,6 @@ import java.util.List;
 import java.util.Locale;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
-import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -21,10 +20,10 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
 
-/** 5-tab interactive 54-slot chest GUI for the in-game earning guide ({@code /kasegi}). */
+/** 6-tab interactive 54-slot chest GUI for the in-game earning guide ({@code /kasegi}). */
 public final class EarningGuideGui {
     public static final Component TITLE =
-            Component.text("稼ぎ方ガイド", NamedTextColor.GOLD).decoration(TextDecoration.BOLD, true);
+            Component.text("サーバー総合ガイド（歩き方＆稼ぎ方）", NamedTextColor.DARK_GRAY);
     static final String ACTION_TAB_PREFIX = "tab:";
     static final String ACTION_CMD_PREFIX = "cmd:";
     static final String ACTION_MENU = "menu";
@@ -39,7 +38,7 @@ public final class EarningGuideGui {
     }
 
     public void open(Player player, Tab initialTab) {
-        Tab tab = initialTab == null ? Tab.BEGINNER : initialTab;
+        Tab tab = initialTab == null ? Tab.WALK : initialTab;
         Holder holder = new Holder(tab);
         Inventory inv = Bukkit.createInventory(holder, 54, TITLE);
         holder.inventory = inv;
@@ -61,14 +60,14 @@ public final class EarningGuideGui {
         for (int i = 0; i < inv.getSize(); i++) {
             inv.setItem(i, filler);
         }
-        // Top navigation row (5 tabs + overview emblem)
+        // Top navigation row (6 tabs + overview emblem)
         inv.setItem(
                 0,
                 GuiUtil.button(
                         actionKey,
                         Material.BOOK,
                         "noop",
-                        "稼ぎ方ガイド",
+                        "サーバー総合ガイド（歩き方＆稼ぎ方）",
                         NamedTextColor.GOLD,
                         List.of("上のタブで段階を切替", "各カードをクリックで即起動！")));
         for (Tab tab : Tab.values()) {
@@ -134,7 +133,9 @@ public final class EarningGuideGui {
                         "noop",
                         activeTab.label(),
                         NamedTextColor.GOLD,
-                        List.of(activeTab.subtitle(), "コマンド: /kasegi [beginner|mid|endgame|daily|spend]")));
+                        List.of(
+                                activeTab.subtitle(),
+                                "コマンド: /kasegi [walk|beginner|mid|endgame|daily|spend]")));
         inv.setItem(
                 53,
                 GuiUtil.button(

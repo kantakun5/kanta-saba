@@ -1,0 +1,6 @@
+name: FuguBlocksP3Probe
+version: 0.1.0-p3
+main: dev.fugu.blocks.harness.p3probe.P3ProbePlugin
+api-version: '26.2'
+description: "B-233b P3 E2E live probe (Lane V, isolated verification only; never for production)."
+depend: [FuguCore, FuguBlocks]

@@ -9,6 +9,12 @@ import java.util.Objects;
  * Shared (broadcast-safe) view of the currently playing media. By construction it
  * carries no URL credentials, cookies, OAuth material, signed URLs or per-user
  * shelf data; {@link TvPayloadSafetyGuard} is the second layer on top of that.
+ *
+ * <p>Protocol version 2 adds the independent {@code liveHint} field (8 fields
+ * total, round-tripped by {@code FTV1}/{@code FTQ1}/{@code FTH1}): it is
+ * carried separately from {@code seekability} so a seekable-but-live-flagged
+ * or unknown-seekability-live media can be told apart from a known-length
+ * seekable VOD.</p>
  */
 public record TvSharedMediaView(
         String normalizedId,
@@ -17,7 +23,8 @@ public record TvSharedMediaView(
         long durationSec,
         String thumbnailUrlOrEmpty,
         TvMediaReference.AccessStatus accessStatus,
-        TvMediaReference.Seekability seekability) {
+        TvMediaReference.Seekability seekability,
+        boolean liveHint) {
 
     public TvSharedMediaView {
         Objects.requireNonNull(normalizedId, "normalizedId");
@@ -35,11 +42,22 @@ public record TvSharedMediaView(
             long durationSec, String thumbnailUrlOrEmpty) {
         Objects.requireNonNull(reference, "reference");
         return new TvSharedMediaView(reference.normalizedId(), reference.serviceCandidate(), title,
-                durationSec, thumbnailUrlOrEmpty, reference.accessStatus(), reference.seekability());
+                durationSec, thumbnailUrlOrEmpty, reference.accessStatus(), reference.seekability(),
+                reference.liveHint());
     }
 
+    /** Variant with an explicitly classified {@code liveHint} (server-side classification). */
+    public static TvSharedMediaView fromReference(TvMediaReference reference, String title,
+            long durationSec, String thumbnailUrlOrEmpty, boolean liveHint) {
+        Objects.requireNonNull(reference, "reference");
+        return new TvSharedMediaView(reference.normalizedId(), reference.serviceCandidate(), title,
+                durationSec, thumbnailUrlOrEmpty, reference.accessStatus(), reference.seekability(),
+                liveHint);
+    }
+
+    /** Bean-style alias for {@link #liveHint()}. */
     public boolean isLiveHint() {
-        return seekability == TvMediaReference.Seekability.NON_SEEKABLE_LIVE;
+        return liveHint;
     }
 
     Map<String, Object> toJsonMap() {
@@ -51,13 +69,14 @@ public record TvSharedMediaView(
         map.put("thumbnailUrlOrEmpty", thumbnailUrlOrEmpty);
         map.put("accessStatus", accessStatus.name());
         map.put("seekability", seekability.name());
+        map.put("liveHint", liveHint);
         return map;
     }
 
     @SuppressWarnings("unchecked")
     static TvSharedMediaView fromJsonMap(Map<String, Object> map) {
         TvStrictJson.requireExactKeys(map, "normalizedId", "serviceCandidate", "title", "durationSec",
-                "thumbnailUrlOrEmpty", "accessStatus", "seekability");
+                "thumbnailUrlOrEmpty", "accessStatus", "seekability", "liveHint");
         return new TvSharedMediaView(
                 TvStrictJson.requireString(map, "normalizedId"),
                 parseEnum(TvMediaReference.ServiceCandidate.class,
@@ -68,7 +87,8 @@ public record TvSharedMediaView(
                 parseEnum(TvMediaReference.AccessStatus.class,
                         TvStrictJson.requireString(map, "accessStatus"), "accessStatus"),
                 parseEnum(TvMediaReference.Seekability.class,
-                        TvStrictJson.requireString(map, "seekability"), "seekability"));
+                        TvStrictJson.requireString(map, "seekability"), "seekability"),
+                TvStrictJson.requireBoolean(map, "liveHint"));
     }
 
     static <E extends Enum<E>> E parseEnum(Class<E> type, String raw, String field) {

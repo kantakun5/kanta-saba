@@ -35,7 +35,9 @@ import dev.fugu.life.core.LifeWireCodec;
  * in the frame still match the service's current generations, so stale
  * results after a quit/world change are dropped. Join/world-change handling
  * follows the same pattern (join initialises through
- * {@link LifeCompanionUiService#openUi}). Every failure is logged and
+ * {@link LifeCompanionUiService#openUi}), and the Slice 2B
+ * {@link #pushStateToPlayer(UUID)} reuses the same DB-then-main delivery for
+ * server-initiated CLAIMED reflection. Every failure is logged and
  * swallowed: this bridge never crashes the server. The plugin reference may
  * be {@code null} only in unit tests (production always passes the owner).
  */
@@ -189,8 +191,10 @@ public final class LifeCompanionBridge implements PluginMessageListener, Listene
      * Delivers recipient-addressed frames on the calling (main) thread.
      * Per frame: resolve the recipient online player, require online, and
      * require the generations encoded in the frame to still equal the
-     * service's current generations for that recipient; stale or offline
-     * frames are dropped silently. Returns the number of frames sent.
+     * service's current generations for that recipient and the recipient's
+     * Bukkit world (when resolvable) to still equal the session world;
+     * stale or offline frames are dropped silently. Returns the number of
+     * frames sent.
      */
     public int deliverOutbound(List<OutboundFrame> frames) {
         if (frames == null || frames.isEmpty()) {
@@ -205,7 +209,7 @@ public final class LifeCompanionBridge implements PluginMessageListener, Listene
             if (recipient == null || !isOnline(recipient)) {
                 continue;
             }
-            if (!frameGenerationsCurrent(outbound)) {
+            if (!frameDeliverable(recipient, outbound)) {
                 continue;
             }
             if (sendFrame(recipient, outbound.frame())) {
@@ -231,9 +235,15 @@ public final class LifeCompanionBridge implements PluginMessageListener, Listene
         }
     }
 
-    private boolean frameGenerationsCurrent(OutboundFrame outbound) {
+    private boolean frameDeliverable(Player recipient, OutboundFrame outbound) {
         Optional<SessionGens> current = service.findSession(outbound.recipientId());
         if (current.isEmpty()) {
+            return false;
+        }
+        // Same world guard as canDeliverTo: a recipient still reporting the
+        // old world after a session world change is stale and dropped.
+        UUID recipientWorld = worldId(recipient);
+        if (recipientWorld != null && !recipientWorld.equals(current.get().worldId())) {
             return false;
         }
         LifeWireCodec.WireMessage decoded;
@@ -268,6 +278,56 @@ public final class LifeCompanionBridge implements PluginMessageListener, Listene
         });
         if (!accepted) {
             logger().log(Level.FINE, "life db queue saturated; dropped life_c2s frame");
+        }
+        return accepted;
+    }
+
+    /**
+     * Slice 2B server-initiated state push (CLAIMED immediate reflection):
+     * rebuilds the player's current STATE_PAGE set plus a HUD snapshot on
+     * the DB executor and delivers them on the main thread through
+     * {@link #deliverOutbound}, so an online recipient sees the settled
+     * quest slot ({@code CLAIMED}) without reopening {@code /life}. Safe to
+     * call from any thread (including the payout DB thread after commit):
+     * the DB work runs via {@link #submitDbTask} and delivery re-validates
+     * online state plus session/world generations (and the recipient's
+     * Bukkit world), dropping stale frames. A {@code null} id or a player
+     * without a session returns {@code false} without fabricating a frame;
+     * queue saturation, unavailable UI state and other failures are logged
+     * at FINE and swallowed.
+     *
+     * @return {@code true} when the DB task was accepted (delivery may still
+     *         be dropped as stale/offline), {@code false} otherwise
+     */
+    public boolean pushStateToPlayer(UUID playerId) {
+        if (playerId == null) {
+            return false;
+        }
+        if (service.findSession(playerId).isEmpty()) {
+            return false;
+        }
+        boolean accepted = submitDbTask(() -> {
+            try {
+                List<OutboundFrame> frames = new ArrayList<>();
+                for (byte[] page : service.encodeStatePages(playerId)) {
+                    frames.add(new OutboundFrame(playerId, page));
+                }
+                try {
+                    frames.add(new OutboundFrame(playerId, service.encodeHudSnapshot(playerId)));
+                } catch (UiStateUnavailableException ignored) {
+                    // State pages still push; the HUD is optional here.
+                }
+                runtime.runOnMain(() -> deliverOutbound(frames));
+            } catch (UiStateUnavailableException unavailable) {
+                logger().log(Level.FINE, "life state push unavailable player=" + playerId
+                        + ": " + unavailable.getMessage());
+            } catch (RuntimeException ex) {
+                logger().log(Level.FINE, "life state push failed player=" + playerId, ex);
+            }
+        });
+        if (!accepted) {
+            logger().log(Level.FINE, "life db queue saturated; dropped state push player="
+                    + playerId);
         }
         return accepted;
     }
