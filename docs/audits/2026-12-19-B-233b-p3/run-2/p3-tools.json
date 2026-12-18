@@ -1,0 +1,387 @@
+{
+    "schema":  "b233b-p3-tools/v1",
+    "runId":  "run-20261219-p3-02-final",
+    "runExecutionId":  "runexec-run-20261219-p3-02-final",
+    "configProfileId":  "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+    "generatedAtUtc":  "2026-12-18T17:27:11.592Z",
+    "files":  [
+                  {
+                      "path":  "C:/Users/12100f/.local/share/opencode/worktree/779a04/wt-b233b-fugu-blocks-paper/fugu-blocks/src/harness/p3-client/java/dev/fugu/blocks/harness/p3client/P3E2EWireClient.java",
+                      "sha256":  "9738f95059395e743d4553c25223831f2df2d5d23df19bd7cb5f12eee51e5e85",
+                      "size":  170298,
+                      "kind":  "java-source"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/.local/share/opencode/worktree/779a04/wt-b233b-fugu-blocks-paper/fugu-blocks/src/harness/p3-probe/dev/fugu/blocks/harness/p3probe/P3Cases.java",
+                      "sha256":  "520d78d9afde117418d349ff34a7926e0e25537ebd1f438c5b3ae5f54bf07573",
+                      "size":  67903,
+                      "kind":  "java-source"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/.local/share/opencode/worktree/779a04/wt-b233b-fugu-blocks-paper/fugu-blocks/src/harness/p3-probe/dev/fugu/blocks/harness/p3probe/P3CasesAdmin.java",
+                      "sha256":  "a8df400049dfb6f82fcea20edd868524e2772336953fe4910897523105952913",
+                      "size":  35836,
+                      "kind":  "java-source"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/.local/share/opencode/worktree/779a04/wt-b233b-fugu-blocks-paper/fugu-blocks/src/harness/p3-probe/dev/fugu/blocks/harness/p3probe/P3CoreCopyRefresher.java",
+                      "sha256":  "39cf753c3f3af4840db6c522a67c8374463cd7d9df93d1ff0b62cde9b77ec666",
+                      "size":  10328,
+                      "kind":  "java-source"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/.local/share/opencode/worktree/779a04/wt-b233b-fugu-blocks-paper/fugu-blocks/src/harness/p3-probe/dev/fugu/blocks/harness/p3probe/P3ProbePlugin.java",
+                      "sha256":  "530207ab743e977ffcec916f64a9c666bb03e418587c30cbacdaf96e21594326",
+                      "size":  24966,
+                      "kind":  "java-source"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/.local/share/opencode/worktree/779a04/wt-b233b-fugu-blocks-paper/fugu-blocks/src/harness/p3-probe/dev/fugu/blocks/harness/p3probe/P3Support.java",
+                      "sha256":  "2a16829f173c3febca8f4d04cecc3557d861da9438a5f1ef428e1b9f17726410",
+                      "size":  77120,
+                      "kind":  "java-source"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/.local/share/opencode/worktree/779a04/wt-b233b-fugu-blocks-paper/fugu-blocks/src/harness/p3-probe/plugin.yml",
+                      "sha256":  "06db2f51b68cd0b9ebddb49e93e472cd6fd4d8270ec5d3625d3270656d8551c0",
+                      "size":  245,
+                      "kind":  "plugin-yml"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/.local/share/opencode/worktree/779a04/wt-b233b-fugu-blocks-paper/fugu-blocks/src/harness/p3-verifier/dev/fugu/blocks/harness/p3/verifier/MiniJson.java",
+                      "sha256":  "3635a49ae7c61c2555b1276d65b9153dadfb59563422df56d7422eb9ab7ba397",
+                      "size":  13854,
+                      "kind":  "java-source"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/.local/share/opencode/worktree/779a04/wt-b233b-fugu-blocks-paper/fugu-blocks/src/harness/p3-verifier/dev/fugu/blocks/harness/p3/verifier/P3E2EVerifier.java",
+                      "sha256":  "ea8f5684ba3224b3be538c0a55e191a39d4ca317a44cbba069aec401cc026aa9",
+                      "size":  356091,
+                      "kind":  "java-source"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/.local/share/opencode/worktree/779a04/wt-b233b-fugu-blocks-paper/fugu-blocks/tools/isolation-supervisor/README.md",
+                      "sha256":  "b68508dfe4e78b5108eda39a12ed91b6b2badadf01294133e073403fee2aba21",
+                      "size":  69270,
+                      "kind":  "readme"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/.local/share/opencode/worktree/779a04/wt-b233b-fugu-blocks-paper/fugu-blocks/tools/isolation-supervisor/run-p3-e2e.ps1",
+                      "sha256":  "6fef82804431e1ed42a45ea545bf9445dc8144d9d2f8b071901659b7b098c80f",
+                      "size":  167232,
+                      "kind":  "runner-script"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/plugins/FuguBlocksP3Probe-0.1.0-p3.jar",
+                      "sha256":  "7c1dcf6aa5ceb94aceb8bb7b9f60b8f778419c8650d738d99bbcb0ab4a4cf16f",
+                      "size":  94329,
+                      "kind":  "jar"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/runtime/FuguBlocksP3Probe-0.1.0-p3.jar",
+                      "sha256":  "7c1dcf6aa5ceb94aceb8bb7b9f60b8f778419c8650d738d99bbcb0ab4a4cf16f",
+                      "size":  94329,
+                      "kind":  "jar"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-client-classes/dev/fugu/blocks/harness/p3client/P3E2EWireClient$AppliedBlockEntry.class",
+                      "sha256":  "a17ae09a7887b346b77d628f6fd0daa7da50d58e003beb2c1999a4a7cb50582b",
+                      "size":  2057,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-client-classes/dev/fugu/blocks/harness/p3client/P3E2EWireClient$Assembly.class",
+                      "sha256":  "a80250b6afe7a4cf2781f59e3002ce4cc1a8b14a3e359edb407400a34a944f6b",
+                      "size":  2041,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-client-classes/dev/fugu/blocks/harness/p3client/P3E2EWireClient$AssetInfo.class",
+                      "sha256":  "693e392552ca9e94be9796cc718b2a3215e47628fced0bd60445d5f11d691f0c",
+                      "size":  1524,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-client-classes/dev/fugu/blocks/harness/p3client/P3E2EWireClient$BlockCoord.class",
+                      "sha256":  "f56a732e3cd5332caae12c7f6f5a6ee8c46e6b991ecf58d7e29e530bd5097e6d",
+                      "size":  1998,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-client-classes/dev/fugu/blocks/harness/p3client/P3E2EWireClient$ConfigSecrets.class",
+                      "sha256":  "643f4a09b1978b022a4f6d507ab8bc635d2f730846080943702b7ce173c7c8ee",
+                      "size":  1571,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-client-classes/dev/fugu/blocks/harness/p3client/P3E2EWireClient$DraftOutcome.class",
+                      "sha256":  "090e61a26398a63b2a0a3094f77b8ce17bfef6de282c813542496943ff0d6ddb",
+                      "size":  745,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-client-classes/dev/fugu/blocks/harness/p3client/P3E2EWireClient$InvalidInputException.class",
+                      "sha256":  "ff0f006eb3fa82812f5b041d20633cc77e728cddf4e5ed221c27e564b9bd1076",
+                      "size":  420,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-client-classes/dev/fugu/blocks/harness/p3client/P3E2EWireClient$Json.class",
+                      "sha256":  "bd207f8ef9754ec14c6a625c402ef518d35a2e5691866e7a969d98e1c893b877",
+                      "size":  3601,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-client-classes/dev/fugu/blocks/harness/p3client/P3E2EWireClient$JsonParser.class",
+                      "sha256":  "4c631e8d61b29271646036fd2200edb18c4a3d97175ffbe5d047ad4e68f17a76",
+                      "size":  4751,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-client-classes/dev/fugu/blocks/harness/p3client/P3E2EWireClient$Packet.class",
+                      "sha256":  "46610c518fec7dbccf2d23b7ab05261c287ec03948034bbb668e4cfce1f8777d",
+                      "size":  1462,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-client-classes/dev/fugu/blocks/harness/p3client/P3E2EWireClient$PacketBuilder.class",
+                      "sha256":  "a04e4f0a42bf80395c4eea32b32037f33742f39032da48f5f24b9be7f408fa02",
+                      "size":  1804,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-client-classes/dev/fugu/blocks/harness/p3client/P3E2EWireClient$ParsedArgs.class",
+                      "sha256":  "30863431e0abbf67c12a479f954482dfe58c054ae798c80edacadd3c82a76e2d",
+                      "size":  3583,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-client-classes/dev/fugu/blocks/harness/p3client/P3E2EWireClient$PendingBuffer.class",
+                      "sha256":  "0b38115c6d81ea56d6221eeb396888b1c38c567bdc0964cb03165b832b7263e2",
+                      "size":  2510,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-client-classes/dev/fugu/blocks/harness/p3client/P3E2EWireClient$Reader.class",
+                      "sha256":  "189f83d22857001f3cba21d42ae529051b83309f4d6d216cd5abb4d4d0862565",
+                      "size":  1983,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-client-classes/dev/fugu/blocks/harness/p3client/P3E2EWireClient$ShaDetermination.class",
+                      "sha256":  "89b9b3565dc331853e87ec3176e563c31d770c31b2ccaf8c5be92722ca649ae2",
+                      "size":  1920,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-client-classes/dev/fugu/blocks/harness/p3client/P3E2EWireClient$SnapshotTuple.class",
+                      "sha256":  "74d7375e4d56ff1039420d275911f7f9b50642ae9660ed7910a68fce54958e86",
+                      "size":  1715,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-client-classes/dev/fugu/blocks/harness/p3client/P3E2EWireClient$TokenGrantRecord.class",
+                      "sha256":  "8cbc486a6a6128de882022c57a80363cc92be773b7406a49cb6407c82e3beffc",
+                      "size":  1869,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-client-classes/dev/fugu/blocks/harness/p3client/P3E2EWireClient.class",
+                      "sha256":  "8b6054eb11b62b6786df410b9f93ca869f784bf877f27bffebeada48c952fb1d",
+                      "size":  101139,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-probe-classes/dev/fugu/blocks/harness/p3probe/P3Cases$BooleanResult.class",
+                      "sha256":  "0dc54d077a7dbe64d623fb2ad848ea10dab51dec0654345f691d997c6f4effee",
+                      "size":  464,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-probe-classes/dev/fugu/blocks/harness/p3probe/P3Cases$ExplosionOutcome.class",
+                      "sha256":  "153c99a9ea0967126eb9097abfbb271457c74ce5cacae550aed3325361a3b3bd",
+                      "size":  604,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-probe-classes/dev/fugu/blocks/harness/p3probe/P3Cases$GiveResult.class",
+                      "sha256":  "ea6f0edde2b091d880a9b3ea2b597b4feb9662c2fe4ed78be35893b52e5479d0",
+                      "size":  534,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-probe-classes/dev/fugu/blocks/harness/p3probe/P3Cases$MainPlaceResult.class",
+                      "sha256":  "0cddc5a9448a423cc02a7b6a0940983d881f7a3737672d237fbb2cca5cc78b48",
+                      "size":  624,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-probe-classes/dev/fugu/blocks/harness/p3probe/P3Cases$PistonResult.class",
+                      "sha256":  "e12fec4297b8147a7613cd6a607e54728f966b30f15ff8da845db1d2dd4a48d4",
+                      "size":  502,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-probe-classes/dev/fugu/blocks/harness/p3probe/P3Cases$PlaceSpec.class",
+                      "sha256":  "dfa1cc50773f760027e04b8631d0ff644f7c1bb8effc5dc3e37f06b48f06fdf6",
+                      "size":  1536,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-probe-classes/dev/fugu/blocks/harness/p3probe/P3Cases.class",
+                      "sha256":  "0713de14eded39cafbff019c9afb96741a32850e67c77b3e544b3be1f0b76f57",
+                      "size":  56794,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-probe-classes/dev/fugu/blocks/harness/p3probe/P3CasesAdmin$BreakResult.class",
+                      "sha256":  "8a6671b4fcc2e520ea54c7bb18c23bfc1481309e632caea330ba41256eb8115b",
+                      "size":  467,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-probe-classes/dev/fugu/blocks/harness/p3probe/P3CasesAdmin.class",
+                      "sha256":  "72d84c4dd124a0e245ea703417a90f2e79169402c4705df6dfd061f00bb5f65f",
+                      "size":  32293,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-probe-classes/dev/fugu/blocks/harness/p3probe/P3CoreCopyRefresher.class",
+                      "sha256":  "537df4a4301d5cb61c48cd7ec2d4314806ee1daa9407b2c6018d7119a2859862",
+                      "size":  12947,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-probe-classes/dev/fugu/blocks/harness/p3probe/P3ProbePlugin$PlayerJoinDataInitializer.class",
+                      "sha256":  "0a0208bdd9db5993b1491e317ee969551e6400560f691a293a69cd52026eae30",
+                      "size":  3168,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-probe-classes/dev/fugu/blocks/harness/p3probe/P3ProbePlugin.class",
+                      "sha256":  "76bcc661d216553c9837c5509de9dc89774c145eabb4a6476e98d7ea1c0f4ab0",
+                      "size":  21156,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-probe-classes/dev/fugu/blocks/harness/p3probe/P3Support$Checks$Check.class",
+                      "sha256":  "e7e428bfd819b8395530d69c6d877a21ffd538e590e8e78347eca84c19864d8f",
+                      "size":  1287,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-probe-classes/dev/fugu/blocks/harness/p3probe/P3Support$Checks.class",
+                      "sha256":  "c92907552dec12ddebe460d9e32af4dbbb119fc8b354d94b946fe80dffb3262c",
+                      "size":  1511,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-probe-classes/dev/fugu/blocks/harness/p3probe/P3Support$DefFacts.class",
+                      "sha256":  "3344c61bfcf745e8037495c7e87fe685c5465e0efd6c0ea1d79d18865247dbc8",
+                      "size":  2000,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-probe-classes/dev/fugu/blocks/harness/p3probe/P3Support$Json.class",
+                      "sha256":  "8f3d13df73300346d0a8dfe9ae0189f3777f92513d3303d3224c16f71c1b0d23",
+                      "size":  3873,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-probe-classes/dev/fugu/blocks/harness/p3probe/P3Support$JsonParser.class",
+                      "sha256":  "d0eefd2cc8dec879cf28aff9a9b0c2480852809d2b96392737d1e50da3241d6f",
+                      "size":  4928,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-probe-classes/dev/fugu/blocks/harness/p3probe/P3Support$Live.class",
+                      "sha256":  "7113abf82f7d2c5eefa41f81ccf8d6e7d30978231bbc06a5200a9729c4943ad9",
+                      "size":  4543,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-probe-classes/dev/fugu/blocks/harness/p3probe/P3Support$SectionSupplier.class",
+                      "sha256":  "a0aec709c2d32467503e808c45ec24d9fd4dfb1466596bec5e54e704e8874037",
+                      "size":  347,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-probe-classes/dev/fugu/blocks/harness/p3probe/P3Support$WorldInfo.class",
+                      "sha256":  "d5d2b499c6235126cf46e5b6eeeeb52d3fe779695c99dcfd40122c7eb3a866f4",
+                      "size":  1642,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-probe-classes/dev/fugu/blocks/harness/p3probe/P3Support.class",
+                      "sha256":  "d1de7f7ac8c622334d88a91b174e8330c3f1229128654a8d89a9edfaee82e627",
+                      "size":  57601,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-verifier-classes/dev/fugu/blocks/harness/p3/verifier/MiniJson$JsonException.class",
+                      "sha256":  "e1993cd5e100cbbe672b78bbde8271db30f4117795ac283daeb2a80d4f3ccd87",
+                      "size":  389,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-verifier-classes/dev/fugu/blocks/harness/p3/verifier/MiniJson$Parser.class",
+                      "sha256":  "d3fb80fab43e2906fa3aa933f70506d7a06ac5b537e2b40e56f8a272f0ec9950",
+                      "size":  5923,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-verifier-classes/dev/fugu/blocks/harness/p3/verifier/MiniJson.class",
+                      "sha256":  "0fae03aab2cc212fc5e2a347136e3b6683b14b6e41d29e299d9af8f34f986d8a",
+                      "size":  5051,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-verifier-classes/dev/fugu/blocks/harness/p3/verifier/P3E2EVerifier$CheckRec.class",
+                      "sha256":  "c3b1444811575b6e5a7b2a48f6da7c361cbeea53675e81a759ad08d801e8e767",
+                      "size":  952,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-verifier-classes/dev/fugu/blocks/harness/p3/verifier/P3E2EVerifier$Flat.class",
+                      "sha256":  "2c50cf09b4317da1bd10285d5b11ac227c320197f0ba97e503f77a963df18d82",
+                      "size":  1661,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-verifier-classes/dev/fugu/blocks/harness/p3/verifier/P3E2EVerifier$LayerEnt.class",
+                      "sha256":  "81b17c34b03deedcfe161b37b8989798f7fb26c946c791e0ba0967a95737670c",
+                      "size":  1514,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-verifier-classes/dev/fugu/blocks/harness/p3/verifier/P3E2EVerifier$ProbeRec.class",
+                      "sha256":  "6be68ac87358e73cd330dbcb8a77f2db6bc4899d8253950947235cacb7bfbe6c",
+                      "size":  986,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-verifier-classes/dev/fugu/blocks/harness/p3/verifier/P3E2EVerifier$Section.class",
+                      "sha256":  "434e5489061ef11acb46e60901a67e97fd0d0871cc7c55c3f8bcd30e0e81a55a",
+                      "size":  408,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-verifier-classes/dev/fugu/blocks/harness/p3/verifier/P3E2EVerifier$UsageException.class",
+                      "sha256":  "783ee89e78919541d0887d01d287b60a7f3f7cc3e3fe5ce991586a35d31efb86",
+                      "size":  402,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-verifier-classes/dev/fugu/blocks/harness/p3/verifier/P3E2EVerifier$WireRec.class",
+                      "sha256":  "a5934b0808c6e06a72c5c12066a08829c9e6249a2cfc3977881244ded3164646",
+                      "size":  713,
+                      "kind":  "compiled-class"
+                  },
+                  {
+                      "path":  "C:/Users/12100f/AppData/Local/Temp/opencode/b233b-live-run-20261219-p3-02-final/P3-E2E/tools/p3-verifier-classes/dev/fugu/blocks/harness/p3/verifier/P3E2EVerifier.class",
+                      "sha256":  "3768325f4704d256b374f9f90d63a2c6fe20c84471baeb3cf44dd7609cf5bc15",
+                      "size":  237492,
+                      "kind":  "compiled-class"
+                  }
+              ]
+}

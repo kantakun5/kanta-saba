@@ -45,10 +45,16 @@ class EarningGuideCatalogTest {
     }
 
     @Test
-    void tabParserHandlesAliasesAndDefaultsToBeginner() {
-        assertEquals(Tab.BEGINNER, Tab.parse(null));
-        assertEquals(Tab.BEGINNER, Tab.parse(""));
-        assertEquals(Tab.BEGINNER, Tab.parse("unknown"));
+    void tabParserHandlesAliasesAndDefaultsToWalk() {
+        assertEquals(Tab.WALK, Tab.parse(null));
+        assertEquals(Tab.WALK, Tab.parse(""));
+        assertEquals(Tab.WALK, Tab.parse("unknown"));
+        assertEquals(Tab.WALK, Tab.parse("walk"));
+        assertEquals(Tab.WALK, Tab.parse("guide"));
+        assertEquals(Tab.WALK, Tab.parse("basic"));
+        assertEquals(Tab.WALK, Tab.parse("歩き方"));
+        assertEquals(Tab.WALK, Tab.parse("基本操作"));
+        assertEquals(Tab.BEGINNER, Tab.parse("beginner"));
         assertEquals(Tab.MID, Tab.parse("mid"));
         assertEquals(Tab.MID, Tab.parse("中盤"));
         assertEquals(Tab.ENDGAME, Tab.parse("endgame"));
@@ -57,6 +63,110 @@ class EarningGuideCatalogTest {
         assertEquals(Tab.DAILY, Tab.parse("ルーティン"));
         assertEquals(Tab.SPEND, Tab.parse("spend"));
         assertEquals(Tab.SPEND, Tab.parse("使い道"));
+        assertEquals(EarningGuideCatalog.cardsFor(Tab.WALK), EarningGuideCatalog.cardsFor(null));
+    }
+
+    @Test
+    void walkIsFirstTabWithConsecutiveNavSlotsOneThroughSix() {
+        assertEquals(6, Tab.values().length);
+        assertEquals(Tab.WALK, Tab.values()[0]);
+        assertEquals("walk", Tab.WALK.key());
+        assertEquals("歩き方・基本操作", Tab.WALK.label());
+        assertTrue(Tab.WALK.subtitle().contains("初期スポーン街"));
+        assertTrue(Tab.WALK.subtitle().contains("3D家具"));
+        assertTrue(Tab.WALK.subtitle().contains("デスキープ"));
+        assertTrue(Tab.WALK.subtitle().contains("鏡"));
+        assertEquals(1, Tab.WALK.navSlot());
+        assertEquals(2, Tab.BEGINNER.navSlot());
+        assertEquals(3, Tab.MID.navSlot());
+        assertEquals(4, Tab.ENDGAME.navSlot());
+        assertEquals(5, Tab.DAILY.navSlot());
+        assertEquals(6, Tab.SPEND.navSlot());
+        assertNotNull(Material.valueOf(Tab.WALK.iconMaterial()));
+    }
+
+    @Test
+    void walkTabCardsCoverWalkBasicsFurnitureRecoveryAndReturnFlow() {
+        List<Card> walk = EarningGuideCatalog.cardsFor(Tab.WALK);
+        assertTrue(walk.size() >= 6, "WALK needs at least 6 cards");
+        String joined =
+                walk.stream()
+                        .map(
+                                c ->
+                                        c.title()
+                                                + " "
+                                                + c.tag()
+                                                + " "
+                                                + String.join(" ", c.lines()))
+                        .reduce("", (a, b) -> a + " " + b);
+        String commands =
+                walk.stream().flatMap(c -> java.util.stream.Stream.of(c.command(), c.plugin())).reduce("", (a, b) -> a + " " + b);
+
+        // Basic keys and how to change them.
+        assertTrue(joined.contains("Hキー"), joined);
+        assertTrue(joined.contains("ふぐメニュー"), joined);
+        assertTrue(joined.contains("Gキー"), joined);
+        assertTrue(joined.contains("戦闘モード"), joined);
+        assertTrue(joined.contains("操作設定で変更"), joined);
+        assertTrue(walk.stream().anyMatch(c -> "menu".equals(c.command())));
+        // Spawn town walk and trader unlock.
+        assertTrue(joined.contains("初期スポーン街"), joined);
+        assertTrue(joined.contains("商人"), joined);
+        assertTrue(joined.contains("解放"), joined);
+        assertTrue(walk.stream().anyMatch(c -> "shop".equals(c.command())));
+        // 3D furniture: unlock -> /shop -> purchase -> /fugu claim.
+        assertTrue(joined.contains("3D家具"), joined);
+        assertTrue(joined.contains("/shop"), joined);
+        assertTrue(joined.contains("/fugu claim"), joined);
+        assertTrue(walk.stream().anyMatch(c -> "fugu claim".equals(c.command())));
+        // Trouble helpers.
+        assertTrue(joined.contains("/deathkeep"), joined);
+        assertTrue(
+                walk.stream()
+                        .anyMatch(
+                                c ->
+                                        "deathkeep".equals(c.command())
+                                                && "FuguPlayerUx".equals(c.plugin())));
+        assertTrue(joined.contains("/mirror"), joined);
+        assertTrue(
+                walk.stream()
+                        .anyMatch(
+                                c -> "mirror".equals(c.command()) && "FuguPlayerUx".equals(c.plugin())));
+        // /kasegi itself and the return flow.
+        assertTrue(joined.contains("/kasegi"), joined);
+        assertTrue(walk.stream().anyMatch(c -> "kasegi".equals(c.command())));
+        assertTrue(joined.contains("/matome"), joined);
+        assertTrue(joined.contains("/fugu claim"), joined);
+        assertTrue(joined.contains("/fugushop sales"), joined);
+        // Every WALK card must point at a real command (no invented ones).
+        assertTrue(
+                walk.stream()
+                        .allMatch(
+                                c ->
+                                        Set.of(
+                                                        "menu",
+                                                        "shop",
+                                                        "fugu claim",
+                                                        "deathkeep",
+                                                        "mirror",
+                                                        "kasegi",
+                                                        "matome")
+                                                .contains(c.command())),
+                commands);
+        // Forbidden spoiler words stay out (also covered generically by the all-tabs test).
+        assertFalse(joined.contains("-10%"), joined);
+        assertFalse(joined.contains("3D回転"), joined);
+        assertFalse(joined.contains("ドラッグ"), joined);
+        assertFalse(joined.toLowerCase().contains("sarashina"), joined);
+    }
+
+    @Test
+    void guiTitleIsServerGeneralGuideWithWalkAndEarning() {
+        Object title = EarningGuideGui.TITLE;
+        assertTrue(title instanceof net.kyori.adventure.text.TextComponent);
+        assertEquals(
+                "サーバー総合ガイド（歩き方＆稼ぎ方）",
+                ((net.kyori.adventure.text.TextComponent) title).content());
     }
 
     @Test
@@ -231,6 +341,8 @@ class EarningGuideCatalogTest {
         assertTrue(yml.contains("kasegi:"));
         assertTrue(yml.contains("[guide, earn, moneyguide]"));
         assertTrue(yml.contains("fugu.guide.use"));
+        assertTrue(yml.contains("usage: /kasegi [walk|beginner|mid|endgame|daily|spend|text]"));
+        assertTrue(yml.contains("サーバー総合ガイド（歩き方＆稼ぎ方）"));
         assertFalse(yml.contains("時給"));
     }
 }

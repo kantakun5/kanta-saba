@@ -1,7 +1,9 @@
 package dev.fugu.signshop;
 
+import dev.fugu.api.onboarding.JoinDigestGate;
 import java.util.List;
 import java.util.OptionalInt;
+import java.util.UUID;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -14,6 +16,7 @@ public final class ShopNotifier implements Listener {
     private final ShopStore store;
     private final ShopSalesLedger salesLedger;
     private final ShopPricing pricing;
+    private volatile JoinDigestGate joinDigestGateOverrideForTest;
 
     public ShopNotifier(SignShopPlugin plugin, ShopStore store) {
         this(plugin, store, null, null);
@@ -88,7 +91,10 @@ public final class ShopNotifier implements Listener {
             }
             persist(shop.withSoldOutNotified(false));
         }
-        if (salesLedger != null) {
+        // B-239: when the 6h+ return digest owns this join, skip send AND consume here;
+        // the digest consumes via SignShopSalesProbe after presenting its link. Sold-out
+        // notifications above are unaffected.
+        if (salesLedger != null && !isSuppressedByDigest(player.getUniqueId())) {
             ShopSalesLedger.OfflineSummary summary =
                     salesLedger.consumeOfflineSummary(player.getUniqueId());
             if (summary.totalTrades() > 0) {
@@ -128,6 +134,35 @@ public final class ShopNotifier implements Listener {
         for (ShopRecord shop : List.copyOf(store.all())) {
             refresh(shop);
         }
+    }
+
+    /** Test seam: substitutes the ServicesManager {@link JoinDigestGate} lookup on join. */
+    void setJoinDigestGateForTest(JoinDigestGate gate) {
+        this.joinDigestGateOverrideForTest = gate;
+    }
+
+    /** Gate verdict for a player: missing/failing gate means legacy delivery proceeds. */
+    static boolean shouldSuppress(JoinDigestGate gate, UUID playerId) {
+        if (gate == null || playerId == null) {
+            return false;
+        }
+        try {
+            return gate.suppressesLegacyJoinDelivery(playerId);
+        } catch (RuntimeException | LinkageError ignored) {
+            return false;
+        }
+    }
+
+    private boolean isSuppressedByDigest(UUID playerId) {
+        JoinDigestGate gate = joinDigestGateOverrideForTest;
+        if (gate == null) {
+            try {
+                gate = Bukkit.getServicesManager().load(JoinDigestGate.class);
+            } catch (RuntimeException | LinkageError ignored) {
+                return false;
+            }
+        }
+        return shouldSuppress(gate, playerId);
     }
 
     private void persist(ShopRecord record) {

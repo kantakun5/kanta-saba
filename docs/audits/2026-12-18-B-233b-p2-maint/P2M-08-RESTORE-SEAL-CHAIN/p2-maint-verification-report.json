@@ -1,0 +1,645 @@
+{
+  "schema": "b233b-p2-maint-verification-report/v1",
+  "caseId": "P2M-08-RESTORE-SEAL-CHAIN",
+  "runId": "run-20261219-p2m-08-final",
+  "runExecutionId": "runexec-run-20261219-p2m-08-final",
+  "configProfileId": "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+  "sealedRestoreSetId": "sealed-8ef40dd34703eb74d42a2910f7834f03",
+  "toolResultOk": true,
+  "toolRequiredIdsPresent": true,
+  "checks": [
+    {
+      "id": "OUTPUTS_INSIDE_WORKDIR",
+      "passed": true,
+      "observed": {
+        "outputEscapedWorkDir": false,
+        "outputIsSymlink": false
+      },
+      "detail": "report/evidence outputs resolve inside the work dir and are not symlinks"
+    },
+    {
+      "id": "INPUTS_PRESENT_AND_CASE_KNOWN",
+      "passed": true,
+      "observed": {
+        "toolResultPresent": true,
+        "runInitManifestPresent": true,
+        "layer1BeforePresent": true,
+        "layer1AfterPresent": true,
+        "toolsInventoryPresent": true,
+        "runtimeObservationsPresent": true,
+        "blocksDbPresent": true,
+        "externalAnchorDirPresent": true,
+        "workdirP1ProofPresent": true,
+        "sourceManifestArgPresent": true,
+        "p1ProofArgPresent": true,
+        "caseId": "P2M-08-RESTORE-SEAL-CHAIN",
+        "caseNorm": "P2M-08",
+        "caseKnown": true,
+        "jsonParseFailures": ""
+      },
+      "detail": "all runner/tool inputs exist as non-symlink files and strict-parse; case id is one of P2M-01..10"
+    },
+    {
+      "id": "SOURCE_MANIFEST_SHA",
+      "passed": true,
+      "observed": {
+        "sourceManifestSha256": "119b53bf6ef9eb5e46683dfeb31db9ccd0f736816b3c318a210e03a25b7edc00",
+        "expectedSourceManifestSha256": "119b53bf6ef9eb5e46683dfeb31db9ccd0f736816b3c318a210e03a25b7edc00",
+        "schema": "b233b-seeded-baseline-b1-manifest/v1",
+        "profile": "BASELINE-EXISTING-ANCHOR",
+        "configProfileId": "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+        "sealedRestoreSetId": "sealed-8ef40dd34703eb74d42a2910f7834f03",
+        "sourceFileCount": 81,
+        "sourceFilesVerified": 81,
+        "sourceProblemCount": 0,
+        "sourceProblems": []
+      },
+      "detail": "passed --source-manifest hashes to 119b53bf..., strict-parses as the sealed B1 manifest (schema/profile/configProfileId/sealedRestoreSetId pinned), and every files[] entry plus the key-hash fields (blocks/core DBs, inspection copies, anchor WAL/mirror, snapshots) verify in the source baseline dir"
+    },
+    {
+      "id": "BASE_MANIFEST_CONFIG_PROFILE",
+      "passed": true,
+      "observed": {
+        "recomputedConfigProfileId": "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+        "manifestConfigProfileId": "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+        "sourceBaseManifestPresent": true,
+        "sourceBaseManifestOk": true,
+        "sourcePinsExact16MatchWorkdir": true,
+        "sourceArtifactCount": 16,
+        "pluginJarPinOk:plugins/FuguCore-0.1.0-S3.jar": true,
+        "pluginJarPinOk:plugins/FuguBlocks-0.1.0-BLOCKS.jar": true,
+        "pluginJarPinOk:plugins/VaultUnlocked-2.20.2.jar": true,
+        "pluginJarsPinOk": true,
+        "schemaOk": true,
+        "artifactCount": 16,
+        "namesExact16": true,
+        "configProfileOk": true,
+        "problemCount": 0,
+        "problems": [],
+        "pluginsJars": [
+          "FuguBlocks-0.1.0-BLOCKS.jar",
+          "FuguCore-0.1.0-S3.jar",
+          "VaultUnlocked-2.20.2.jar"
+        ],
+        "pluginsJarsOk": true
+      },
+      "detail": "WorkDir base-manifest.json (b233b-layer1-base-manifest/v1) pins exactly the 16 expected artifacts; ordinal name:sha256 recomputes to configProfileId 2117a089... matching manifest and source manifest; every resolved WorkDir artifact hashes to its pin (source pins agree); plugins/ contains only the three allowed jars"
+    },
+    {
+      "id": "P1_PROOF_SHA_UNCHANGED",
+      "passed": true,
+      "observed": {
+        "p1ProofArgSha256": "46b086fae3b7ca4fa45eefcbde73bd1c6e383f775cf0403f66896d7390b8d0b2",
+        "workdirP1ProofSha256": "46b086fae3b7ca4fa45eefcbde73bd1c6e383f775cf0403f66896d7390b8d0b2",
+        "expectedP1ProofSha256": "46b086fae3b7ca4fa45eefcbde73bd1c6e383f775cf0403f66896d7390b8d0b2",
+        "issuedRestoreGen": 0,
+        "minValidRestoreAnchorSeq": 0,
+        "issuedRestoreSetId": "rset-deploy-s3-paper-26-2-87",
+        "configProfileId": "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+        "schema": "b233b-p1-preflight-proof/v1",
+        "profile": "P1-PREFLIGHT",
+        "result": "PASS",
+        "passed": true,
+        "allPassed": true,
+        "strictFieldsOk": true
+      },
+      "detail": "both the passed --p1-proof and workdir p1-preflight-proof.json hash to 46b086fa... (proof file byte-unchanged even in P2M-09/10)"
+    },
+    {
+      "id": "RUN_INIT_MANIFEST",
+      "passed": true,
+      "observed": {
+        "profile": "P2-MAINT",
+        "caseId": "P2M-08-RESTORE-SEAL-CHAIN",
+        "runId": "run-20261219-p2m-08-final",
+        "runExecutionId": "runexec-run-20261219-p2m-08-final",
+        "expectedRunExecutionId": "runexec-run-20261219-p2m-08-final",
+        "initMode": "EXISTING_HISTORY",
+        "sealedRestoreSetId": "sealed-8ef40dd34703eb74d42a2910f7834f03",
+        "configProfileId": "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+        "sourceManifestSha256": "119b53bf6ef9eb5e46683dfeb31db9ccd0f736816b3c318a210e03a25b7edc00"
+      },
+      "detail": "profile P2-MAINT, case/run match CLI, runExecutionId=runexec-<RunId> (not a P2 id), EXISTING_HISTORY, sealed/config/source SHA pinned"
+    },
+    {
+      "id": "RUN_ID_CASE_UNIQUE",
+      "passed": true,
+      "observed": {
+        "parentDirName": "b233b-live-run-20261219-p2m-08-final",
+        "listingOk": true,
+        "ownCaseDirName": "P2M-08-RESTORE-SEAL-CHAIN",
+        "parentEntryCount": 1,
+        "parentEntries": [
+          "P2M-08-RESTORE-SEAL-CHAIN"
+        ],
+        "unexpectedParentEntries": [],
+        "ownCaseDirPresent": true
+      },
+      "detail": "the run parent directory contains exactly this case directory and nothing else (any other file or directory entry, or a failed parent listing, fails here; sibling manifests are never consulted)"
+    },
+    {
+      "id": "TOOL_RESULT_REQUIRED_CHECKS",
+      "passed": true,
+      "observed": {
+        "schema": "b233b-p2-maint-result/v1",
+        "ok": true,
+        "identityMatchesCli": true,
+        "errorAbsent": true,
+        "requiredCheckIdCount": 14,
+        "missingRequiredIds": [],
+        "failedRequiredIds": [],
+        "duplicateCheckIds": []
+      },
+      "detail": "tool result ok=true, identity bound to CLI case/run/runExecutionId, no error, no duplicate check ids, and every required check id for this case is present and passed exactly once"
+    },
+    {
+      "id": "LAYER1_BEFORE_AFTER_AND_RECOMPUTE",
+      "passed": true,
+      "observed": {
+        "schemaOk": true,
+        "identityOk": true,
+        "structureProblems": [],
+        "missingRequiredLayer1Entries": [],
+        "beforeEntryCount": 24,
+        "afterEntryCount": 24,
+        "beforeAfterIdentical": true,
+        "recomputedVerifiedCount": 24,
+        "problemCount": 0,
+        "problems": []
+      },
+      "detail": "layer1-before/after strictly parse (schema b233b-p2-maint-layer1/v1, identity fields bound to the CLI when present, no duplicate or malformed entries, numeric sizes) and enumerate identical entries including all 9 artifacts, 7 templates, 5 singles and 3 plugin jars (plus root paper.jar for Paper cases); every listed file recomputes to the recorded SHA-256/size in the work dir (no symlinks)"
+    },
+    {
+      "id": "TOOLS_INVENTORY_SHA",
+      "passed": true,
+      "observed": {
+        "parsed": true,
+        "schema": "b233b-p2-maint-tools/v1",
+        "schemaOk": true,
+        "identityOk": true,
+        "chosenListKey": "files",
+        "rawEntryCount": 26,
+        "duplicateSameShaCount": 0,
+        "duplicateConflictingPathCount": 0,
+        "duplicateConflictingPaths": [],
+        "malformedEntryCount": 0,
+        "shaEntryCount": 26,
+        "resolvedAndCheckedCount": 26,
+        "mismatchedCount": 0,
+        "unresolvedPathCount": 0,
+        "mismatchedPaths": [],
+        "missingMandatoryEntries": []
+      },
+      "detail": "p2-maint-tools.json has schema b233b-p2-maint-tools/v1 with caseId/runId/runExecutionId bound to the CLI; its single files list dedupes cleanly by path (no conflicting duplicate sha), every entry resolves and recomputes to the recorded SHA-256, and the mandatory P2MaintTool/P2MaintVerifier/MiniJson sources, runner, README and both compiled main classes are present and verified"
+    },
+    {
+      "id": "RUNTIME_OBSERVATIONS_ISOLATION",
+      "passed": true,
+      "observed": {
+        "caseId": "P2M-08-RESTORE-SEAL-CHAIN",
+        "runId": "run-20261219-p2m-08-final",
+        "paperStarted": false,
+        "paperExitCode": "null-or-absent",
+        "dedicatedLoopbackPort": "null-or-absent",
+        "forbiddenPortsAccessedCount": 0,
+        "sharedGateway8787Accesses": 0,
+        "realAi28895Accesses": 0,
+        "externalEgressConnections": 0,
+        "listenersAfterStopCount": 0,
+        "authlibLoopbackPinned": "null-or-absent",
+        "unifiedResourcePackEnabled": false,
+        "ownedProcessesStoppedCount": 0,
+        "allOwnedProcessesStopped": true,
+        "cleanPaperStop": "null-or-absent",
+        "layer1Immutable": true,
+        "note": "offline-no-paper: no Paper/Worker/Gateway/mock-AI process launched; no listening ports; no external egress",
+        "portsFreed": true,
+        "dedicatedPortFreedAfterStop": "null-or-absent",
+        "nonLoopbackListenersCount": 0,
+        "paperListeningPortsCount": 0,
+        "netstatEvidenceKind": "system-sample-no-owned-process",
+        "netstatSampledRowCount": 398,
+        "missingRequiredKeys": [],
+        "paperStartedExpectationOk": true,
+        "forbiddenPortsEmptyOk": true,
+        "zeroAccessCountsOk": true,
+        "listenersAfterStopEmptyOk": true,
+        "authlibPinnedOk": true,
+        "unifiedPackDisabledOk": true,
+        "ownedProcessesStoppedOk": true,
+        "cleanStopOk": true,
+        "layer1ImmutableOk": true,
+        "dedicatedPortOk": true,
+        "identityOk": true,
+        "portsFreedOk": true,
+        "dedicatedPortFreedOk": true,
+        "nonLoopbackListenersEmptyOk": true,
+        "forbiddenPortListenersEmptyOk": true,
+        "unexpectedPaperListenersEmptyOk": true,
+        "unexpectedPaperListenersPresent": true,
+        "paperListeningPortsOk": true,
+        "netstatEvidenceOk": true
+      },
+      "detail": "runner runtime observations carry every required key: paperStarted only for P2M-09/10, forbidden/shared/AI accesses and egress all zero, no listeners after stop, authlib pinned, unified pack disabled, owned processes stopped"
+    },
+    {
+      "id": "UNIFIED_RESOURCE_PACK_DISABLED_CONFIG",
+      "passed": true,
+      "observed": {
+        "coreConfigPresent": true,
+        "blocksConfigPresent": true,
+        "unifiedEnabledFalseInConfig": true,
+        "unifiedEnabledTrueInConfig": false,
+        "runtimeObsUnifiedResourcePackEnabled": false
+      },
+      "detail": "no live config enables the unified resource pack (enabled:false found in a plugin config or runner observations pin it false)"
+    },
+    {
+      "id": "DB_COPY_LOADED",
+      "passed": true,
+      "observed": {
+        "originalSha256": "a1148e409490f8903c6802e01fc2cc47cad91d2ee94e98aef6da31688847ae17",
+        "originalSize": 450560,
+        "loaded": true,
+        "auditRowCount": 0,
+        "fenceRowCount": 0,
+        "localCheckpointCount": 5,
+        "copySha256AfterOpen": "a1148e409490f8903c6802e01fc2cc47cad91d2ee94e98aef6da31688847ae17"
+      },
+      "detail": "final blocks.db copied to verifier-tmp/main and opened read-only via the production inspection-copy route; audit/fence/drop/checkpoint rows read"
+    },
+    {
+      "id": "LOCAL_MAXLIVE_CANONICAL_MATCH",
+      "passed": true,
+      "observed": {
+        "canonicalTableCount": 22,
+        "dbCopyLoaded": true,
+        "maxLocalSeq": 7,
+        "maxLocalBoundaryId": "p2m08-normal-7",
+        "maxLocalBoundaryPhase": "LOCAL_COMMIT",
+        "storedCanonicalStateDigest": "cddd7c85148edacbdd5a310fb2112829639331d2ee311fa904c885ccef2ff16d",
+        "recomputedCanonicalStateDigest": "cddd7c85148edacbdd5a310fb2112829639331d2ee311fa904c885ccef2ff16d",
+        "match": true
+      },
+      "detail": "final local max checkpoint canonical_state_digest equals production CanonicalStateDigest.computeCanonicalStateDigest recomputed over the 22 canonical tables of the final DB (verifier-tmp read-only inspection copy; final WorkDir DB never opened writable or mutated)"
+    },
+    {
+      "id": "EXTERNAL_WAL_SELF_CONSISTENT",
+      "passed": true,
+      "observed": {
+        "walLineCount": 7,
+        "rawParsedCount": 7,
+        "rawParseErrors": 0,
+        "productionVerifyOk": true,
+        "productionProblems": [],
+        "restoreSealCount": 2,
+        "unreferencedSnapshotSeqs": []
+      },
+      "detail": "production ExternalWalStore.verifyExternalSelfConsistency() re-run on the workdir external-anchor passes (chain, snapshots, mirror, seal chain)"
+    },
+    {
+      "id": "WAL_CHAIN_AND_MIRROR",
+      "passed": true,
+      "observed": {
+        "prevChainLinksOk": true,
+        "chainProblem": "",
+        "mirrorStoredEqualsLastWal": true,
+        "mirrorRawEqualsLastWalLine": true
+      },
+      "detail": "raw WAL prevChainDigest links verify (genesis + each prev = previous eventChainDigest) and the production mirror entry storedEquals the last WAL entry"
+    },
+    {
+      "id": "LOCAL_EXTERNAL_24COL_MATCH",
+      "passed": true,
+      "observed": {
+        "expectedSurvivingSeqs": [
+          "1",
+          "2",
+          "4",
+          "6",
+          "7"
+        ],
+        "localSeqs": [
+          "1",
+          "2",
+          "4",
+          "6",
+          "7"
+        ],
+        "matched24Count": 5,
+        "mismatched24Count": 0
+      },
+      "detail": "every local integrity_checkpoints row storedEquals the external WAL entry of the same seq, and the local seq set equals the seal-derived surviving interval set"
+    },
+    {
+      "id": "REFERENCED_SNAPSHOTS_OK",
+      "passed": true,
+      "observed": {
+        "referencedBaseCount": 3,
+        "problems": []
+      },
+      "detail": "every snapshot referenced by the WAL exists, its file SHA-256 equals the referencing entries' inventorySnapshotManifestSha256, and its parsed records recompute to the issuing entry's four independent digests"
+    },
+    {
+      "id": "SEQ1_SEALED_RESTORE_SET",
+      "passed": true,
+      "observed": {
+        "localSeq1RestoreSetId": "sealed-8ef40dd34703eb74d42a2910f7834f03",
+        "walSeq1RestoreSetId": "sealed-8ef40dd34703eb74d42a2910f7834f03",
+        "expectedSealedRestoreSetId": "sealed-8ef40dd34703eb74d42a2910f7834f03"
+      },
+      "detail": "seq1 restore_set_id equals the sealed baseline id in both the local checkpoint and the external WAL entry"
+    },
+    {
+      "id": "STARTUP_CLASSIFIER_RERUN",
+      "passed": true,
+      "observed": {
+        "ran": true,
+        "primaryHaltCode": "NORMAL_START",
+        "haltCode": "NORMAL_START",
+        "normalStart": true,
+        "observedReasons": [],
+        "unresolvedReconciliation": [],
+        "unobservableChecks": []
+      },
+      "detail": "production StartupClassifier re-run on the read-only DB copy + workdir external anchor completed (verdict asserted by the case-specific check)"
+    },
+    {
+      "id": "CASE_P2M08_WAL_SEVEN_LINES",
+      "passed": true,
+      "observed": {
+        "walLineCount": 7,
+        "anchorSeqs": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7"
+        ]
+      },
+      "detail": "final WAL has exactly 7 lines with anchorSeq 1..7"
+    },
+    {
+      "id": "CASE_P2M08_SEAL1_FIELDS",
+      "passed": true,
+      "observed": {
+        "boundaryPhase": "RESTORE_SEAL",
+        "restoreGen": 1,
+        "restoreSetId": "maint-restored-1",
+        "supersedesRestoreSetId": "sealed-8ef40dd34703eb74d42a2910f7834f03",
+        "supersedesAnchorSeq": 3,
+        "restoredFromLocalSeq": 2
+      },
+      "detail": "seq4 RESTORE_SEAL: restoreGen=1, set maint-restored-1, supersedes the seq3 row's restoreSetId at anchorSeq 3, restoredFromLocalSeq=2"
+    },
+    {
+      "id": "CASE_P2M08_SEAL2_FIELDS",
+      "passed": true,
+      "observed": {
+        "boundaryPhase": "RESTORE_SEAL",
+        "restoreGen": 2,
+        "restoreSetId": "maint-restored-2",
+        "supersedesRestoreSetId": "maint-restored-1",
+        "supersedesAnchorSeq": 5,
+        "restoredFromLocalSeq": 4
+      },
+      "detail": "seq6 RESTORE_SEAL: restoreGen=2, set maint-restored-2, supersedes the seq5 row's restoreSetId at anchorSeq 5, restoredFromLocalSeq=4 (s1<=r2<=s2-1)"
+    },
+    {
+      "id": "CASE_P2M08_LOCAL_SURVIVING_SEQS",
+      "passed": true,
+      "observed": {
+        "localSeqs": [
+          "1",
+          "2",
+          "4",
+          "6",
+          "7"
+        ]
+      },
+      "detail": "local integrity_checkpoints seqs are exactly {1,2,4,6,7} (discarded intervals [3..3] and [5..5] removed)"
+    },
+    {
+      "id": "CASE_P2M08_MANIFEST_SNAPSHOT_BINDINGS",
+      "passed": true,
+      "observed": {
+        "problems": []
+      },
+      "detail": "restore-manifest-maint-restored-1/2.json exist and hash to the seals' restoreManifestSha256; anchor-4/anchor-6 snapshots exist and hash to the issuing rows' inventorySnapshotManifestSha256"
+    },
+    {
+      "id": "CASE_P2M08_POST_SEAL_BASE_REFERENCES",
+      "passed": true,
+      "observed": {
+        "seq5Base": 4,
+        "seq5SnapshotShaMatches": true,
+        "seq7Base": 6,
+        "seq7SnapshotShaMatches": true
+      },
+      "detail": "post-seal rows reference the issuing seal snapshots: seq5 inventoryBaseAnchorSeq=4 with SHA of anchor-4.json; seq7 inventoryBaseAnchorSeq=6 with SHA of anchor-6.json"
+    },
+    {
+      "id": "CASE_P2M08_CLASSIFIER_NORMAL_START",
+      "passed": true,
+      "observed": {
+        "primaryHaltCode": "NORMAL_START",
+        "observedReasons": []
+      },
+      "detail": "StartupClassifier NORMAL_START on the multi-seal final state (maxLocal 7 > last seal 6)"
+    },
+    {
+      "id": "PAPER_LOGS_OFFLINE_ABSENT",
+      "passed": true,
+      "observed": {
+        "paperOutPresent": false,
+        "paperErrPresent": false,
+        "paperLatestPresent": false,
+        "logsLatestPresent": false
+      },
+      "detail": "offline case: no Paper was started and logs/latest.log, paper.out.log, paper.err.log and paper-latest.log are all absent"
+    },
+    {
+      "id": "NEGATIVE_CONTROLS_REEXECUTED",
+      "passed": true,
+      "observed": {
+        "negativeControlCount": 8,
+        "failedNegativeControls": []
+      },
+      "detail": "all verifier-side negative controls on copies under verifier-negative/ are rejected as expected (non-monotonic seals, manifest/snapshot tamper, WAL rollback, live digest drift Step1b)"
+    },
+    {
+      "id": "SOURCE_FILES_UNCHANGED_FINAL",
+      "passed": true,
+      "observed": {
+        "manifestShaUnchanged": true,
+        "reverifiedCount": 81,
+        "sourceFileCount": 81,
+        "problemCount": 0,
+        "problems": []
+      },
+      "detail": "the sealed source manifest and every files[] entry in the source baseline dir are byte-identical after the run (source image untouched)"
+    },
+    {
+      "id": "HYGIENE_NO_SYMLINK_BOM_SECRET",
+      "passed": true,
+      "observed": {
+        "scannedPathCount": 19,
+        "symlinkCount": 0,
+        "bomFileCount": 0,
+        "secretShapeHitCount": 0,
+        "notes": []
+      },
+      "detail": "no symlinks in the evidence areas, no UTF-8 BOM in JSON/log/config text files, and no credential-shaped strings (Bearer/Authorization/api-key/webhook/password/secret-token shapes)"
+    },
+    {
+      "id": "OUTPUT_JSON_SECRET_SCAN",
+      "passed": true,
+      "observed": {
+        "secretShapeHitCount": 0,
+        "bomPresent": false,
+        "scannedReportAndEvidence": true
+      },
+      "detail": "serialized report/evidence JSON scanned before writing: no secret-shaped substrings and no UTF-8 BOM"
+    }
+  ],
+  "checksPassed": 32,
+  "failedCount": 0,
+  "allPassed": true,
+  "verdict": "PASS",
+  "skippedChecks": [
+    {
+      "id": "RENDERED_CONFIGS_PAPER_ONLY",
+      "reason": "paper-only-not-applicable"
+    },
+    {
+      "id": "SERVER_PROPERTIES_HARDENED",
+      "reason": "paper-only-not-applicable"
+    }
+  ],
+  "skippedCheckCount": 2,
+  "requiredCheckIds": [
+    "BASELINE_B1_IDENTITY",
+    "EXTERNAL_WAL_SELF_CONSISTENT",
+    "LOCAL_EXTERNAL_ROWS_MATCH",
+    "STARTUP_CLASSIFIER_EXPECTED",
+    "RESTORE_MULTI_SEAL_TWO_ROWS",
+    "RESTORE_SURVIVING_INTERVALS_MATCH",
+    "RESTORE_LOCAL_EXTERNAL_24COL",
+    "RESTORE_MANIFEST_AND_SNAPSHOT_BINDINGS",
+    "RESTORE_CLASSIFIER_NORMAL_START",
+    "NEG_NON_MONOTONIC_SECOND_SEAL",
+    "NEG_RESTORED_FROM_OUT_OF_RANGE",
+    "NEG_PAST_SEAL_MANIFEST_SNAPSHOT_TAMPER",
+    "NEG_WAL_HISTORY_ROLLBACK",
+    "NEG_LIVE_22TABLE_DRIFT_STEP1B"
+  ],
+  "negativeControls": [
+    {
+      "id": "NEG_NON_MONOTONIC_SECOND_SEAL",
+      "passed": true,
+      "detail": "mutated WAL copy (a-nonmonotonic) is rejected by verifyExternalSelfConsistency with the expected problem code",
+      "observed": {
+        "problems": [
+          "EVENT_CHAIN_DIGEST_MISMATCH:seq=6",
+          "RESTORE_SEAL_NON_MONOTONIC:seal=6 restoredFrom=3 lowerBound=4",
+          "RESTORE_MANIFEST_FIELDS_MISMATCH:seal=6"
+        ]
+      }
+    },
+    {
+      "id": "NEG_RESTORED_FROM_OUT_OF_RANGE",
+      "passed": true,
+      "detail": "mutated WAL copy (b-outofrange) is rejected by verifyExternalSelfConsistency with the expected problem code",
+      "observed": {
+        "problems": [
+          "EVENT_CHAIN_DIGEST_MISMATCH:seq=6",
+          "RESTORE_SEAL_NON_MONOTONIC:seal=6 restoredFrom=6 lowerBound=4",
+          "RESTORE_MANIFEST_FIELDS_MISMATCH:seal=6"
+        ]
+      }
+    },
+    {
+      "id": "NEG_PAST_SEAL_MANIFEST_TAMPER",
+      "passed": true,
+      "detail": "tampering the past seal's restore manifest (anchor seq4) is rejected by verifyExternalSelfConsistency with RESTORE_MANIFEST_SHA_MISMATCH",
+      "observed": {
+        "problems": [
+          "RESTORE_MANIFEST_SHA_MISMATCH:seal=4"
+        ],
+        "tamperedManifestSha256": "9a30ee4b38763d26ee3cf51a1c8f7bf4f24f2815e691707617706a6ee44e1e8d"
+      }
+    },
+    {
+      "id": "NEG_PAST_SEAL_SNAPSHOT_TAMPER",
+      "passed": true,
+      "detail": "tampering the past seal's snapshot bytes (anchor-4) is rejected with SNAPSHOT_MANIFEST_SHA_MISMATCH",
+      "observed": {
+        "problems": [
+          "SNAPSHOT_MANIFEST_SHA_MISMATCH:base=4",
+          "RECONSTRUCTION_NO_SNAPSHOT:seq=4"
+        ]
+      }
+    },
+    {
+      "id": "NEG_WAL_HISTORY_ROLLBACK",
+      "passed": true,
+      "detail": "truncating the last WAL line (history rollback, stale mirror) is rejected by verifyExternalSelfConsistency",
+      "observed": {
+        "problems": [
+          "MIRROR_MISMATCH_WITH_LAST_WAL_LINE"
+        ]
+      }
+    },
+    {
+      "id": "NEG_LIVE_22TABLE_DRIFT_STEP1B",
+      "passed": true,
+      "detail": "mutating a live canonical (22-table) row without a checkpoint makes StartupClassifier halt Step1b LOCAL_DB_DIGEST_MISMATCH instead of falling back to a past seal",
+      "observed": {
+        "mutation": "insert-released-operation_fences-row",
+        "primaryHaltCode": "LOCAL_DB_DIGEST_MISMATCH",
+        "observedReasons": [
+          "HALT-LOCAL-DB-DIGEST-MISMATCH",
+          "Step1b:live-canonical-digest-mismatch:maxLocalSeq=7"
+        ]
+      }
+    },
+    {
+      "id": "NEG_SUPERSEDES_MISMATCH",
+      "passed": true,
+      "detail": "tampering seq6 supersedesAnchorSeq is rejected with RESTORE_SEAL_SUPERSEDES_MISMATCH and tampering supersedesRestoreSetId with RESTORE_SEAL_SUPERSEDED_SET_MISMATCH",
+      "observed": {
+        "supersedesAnchorProblems": [
+          "EVENT_CHAIN_DIGEST_MISMATCH:seq=6",
+          "RESTORE_SEAL_SUPERSEDES_MISMATCH:seal=6",
+          "RESTORE_MANIFEST_FIELDS_MISMATCH:seal=6"
+        ],
+        "supersedesSetProblems": [
+          "EVENT_CHAIN_DIGEST_MISMATCH:seq=6",
+          "RESTORE_SEAL_SUPERSEDED_SET_MISMATCH:seal=6",
+          "RESTORE_MANIFEST_FIELDS_MISMATCH:seal=6"
+        ]
+      }
+    },
+    {
+      "id": "NEG_TAMPERED_SEAL_STEP1A_CLASSIFIER",
+      "passed": true,
+      "detail": "with the WAL untouched, a tampered past-seal restore manifest or snapshot makes StartupClassifier halt WAL_CORRUPT_OR_MIRROR_MISMATCH at Step1a (never Step2/3 fallback)",
+      "observed": {
+        "manifestPrimaryHaltCode": "WAL_CORRUPT_OR_MIRROR_MISMATCH",
+        "manifestReasons": [
+          "HALT-WAL-CORRUPT-OR-MIRROR-MISMATCH",
+          "Step1a:RESTORE_MANIFEST_SHA_MISMATCH:seal=4"
+        ],
+        "snapshotPrimaryHaltCode": "WAL_CORRUPT_OR_MIRROR_MISMATCH",
+        "snapshotReasons": [
+          "HALT-WAL-CORRUPT-OR-MIRROR-MISMATCH",
+          "Step1a:SNAPSHOT_MANIFEST_SHA_MISMATCH:base=4",
+          "Step1a:RECONSTRUCTION_NO_SNAPSHOT:seq=4"
+        ]
+      }
+    }
+  ],
+  "localSeq1RestoreSetId": "sealed-8ef40dd34703eb74d42a2910f7834f03"
+}

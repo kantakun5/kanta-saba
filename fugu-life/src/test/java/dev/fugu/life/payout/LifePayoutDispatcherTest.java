@@ -548,4 +548,102 @@ class LifePayoutDispatcherTest {
         assertEquals(0L, queryLong("SELECT COUNT(*) FROM life_payout_outbox "
                 + "WHERE payout_kind='LIFE_QUEST_BONUS'"));
     }
+
+    // Slice 2B: a CONFIRMED LIFE_QUEST settle notifies the quest-settled
+    // listener exactly once, after the slot moved CLAIMING -> CLAIMED; a
+    // re-dispatch never re-notifies.
+    @Test
+    void confirmedLifeQuestNotifiesQuestSettledOnce() throws Exception {
+        seedClaimingSlot();
+        List<UUID> notified = new ArrayList<>();
+        LifePayoutDispatcher notifying = new LifePayoutDispatcher(engine, clock, gateway,
+                logs::add, playerId -> {
+                    notified.add(playerId);
+                });
+        String businessId = "life_quest:" + DAY + ":" + PLAYER + ":0";
+        notifying.dispatchPending();
+        assertEquals("CONFIRMED", statusOf(businessId));
+        assertEquals(List.of(UUID.fromString(PLAYER)), notified);
+        notifying.dispatchPending();
+        assertEquals(List.of(UUID.fromString(PLAYER)), notified);
+        assertEquals(1, gateway.calls.size());
+    }
+
+    // Slice 2B: a notifier failure is logged and swallowed; the committed
+    // CONFIRMED settle (outbox + slot + profile bumps) stands.
+    @Test
+    void questSettledNotifierFailureIsLoggedAndDoesNotBlockConfirmation() throws Exception {
+        seedClaimingSlot();
+        LifePayoutDispatcher failingNotifier = new LifePayoutDispatcher(engine, clock, gateway,
+                logs::add, playerId -> {
+                    throw new IllegalStateException("notify boom");
+                });
+        String businessId = "life_quest:" + DAY + ":" + PLAYER + ":0";
+        String questWhere = " WHERE player_uuid='" + PLAYER + "' AND day_key='" + DAY
+                + "' AND slot=0";
+        failingNotifier.dispatchPending();
+        assertEquals("CONFIRMED", statusOf(businessId));
+        assertEquals(3L, queryLong("SELECT status FROM life_daily_quests" + questWhere));
+        assertTrue(logs.stream().anyMatch(
+                line -> line.contains("life payout quest settled notify failed")),
+                logs.toString());
+    }
+
+    // Slice 2B: a quarantined LIFE_QUEST settle (CLAIMING -> QUARANTINED)
+    // notifies exactly like a confirmation.
+    @Test
+    void quarantinedLifeQuestNotifiesQuestSettled() throws Exception {
+        seedClaimingSlot();
+        List<UUID> notified = new ArrayList<>();
+        LifePayoutDispatcher notifying = new LifePayoutDispatcher(engine, clock, gateway,
+                logs::add, playerId -> {
+                    notified.add(playerId);
+                });
+        gateway.script.add(new GatewayReply(GatewayOutcome.PERMANENT_REJECTED, "op-bad"));
+        String businessId = "life_quest:" + DAY + ":" + PLAYER + ":0";
+        notifying.dispatchPending();
+        assertEquals("UNPROVABLE_QUARANTINED", statusOf(businessId));
+        assertEquals(List.of(UUID.fromString(PLAYER)), notified);
+    }
+
+    // Slice 2B: RETRYABLE_UNKNOWN (UNKNOWN_PENDING) never notifies; only the
+    // later successful confirmation of the same slot does, exactly once.
+    @Test
+    void retryableUnknownDoesNotNotifyUntilFinalConfirmation() throws Exception {
+        seedClaimingSlot();
+        List<UUID> notified = new ArrayList<>();
+        LifePayoutDispatcher notifying = new LifePayoutDispatcher(engine, clock, gateway,
+                logs::add, playerId -> {
+                    notified.add(playerId);
+                });
+        gateway.script.add(new GatewayReply(GatewayOutcome.RETRYABLE_UNKNOWN, null));
+        gateway.script.add(new GatewayReply(GatewayOutcome.COMMITTED, "op-ok"));
+        String businessId = "life_quest:" + DAY + ":" + PLAYER + ":0";
+        String questWhere = " WHERE player_uuid='" + PLAYER + "' AND day_key='" + DAY
+                + "' AND slot=0";
+        notifying.dispatchPending();
+        assertEquals("UNKNOWN_PENDING", statusOf(businessId));
+        assertEquals(2L, queryLong("SELECT status FROM life_daily_quests" + questWhere));
+        assertTrue(notified.isEmpty(), notified.toString());
+        notifying.dispatchPending();
+        assertEquals("CONFIRMED", statusOf(businessId));
+        assertEquals(3L, queryLong("SELECT status FROM life_daily_quests" + questWhere));
+        assertEquals(List.of(UUID.fromString(PLAYER)), notified);
+    }
+
+    // Slice 2B: a settled outbox row without a claim acceptance (no slot to
+    // transition) never notifies.
+    @Test
+    void settledRowWithoutAcceptanceDoesNotNotify() throws Exception {
+        List<UUID> notified = new ArrayList<>();
+        LifePayoutDispatcher notifying = new LifePayoutDispatcher(engine, clock, gateway,
+                logs::add, playerId -> {
+                    notified.add(playerId);
+                });
+        String businessId = "life_pay:" + DAY + ":" + PLAYER + ":7";
+        seedOutbox(businessId, 250L, T0.toEpochMilli());
+        notifying.dispatchPending();
+        assertEquals("CONFIRMED", statusOf(businessId));
+        assertTrue(notified.isEmpty(), notified.toString());
+    }
 }

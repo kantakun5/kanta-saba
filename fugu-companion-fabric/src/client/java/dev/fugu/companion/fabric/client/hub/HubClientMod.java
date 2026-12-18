@@ -62,6 +62,32 @@ public final class HubClientMod {
         return STATE;
     }
 
+    /** The registered hub-menu key mapping, or {@code null} before {@link #init()}. */
+    public static KeyMapping hubMenuKey() {
+        return hubMenuKey;
+    }
+
+    /** True when a hub-menu key is currently bound to something. */
+    public static boolean isHubMenuKeyBound() {
+        return hubMenuKey != null && !hubMenuKey.isUnbound();
+    }
+
+    /**
+     * Display label of the hub-menu key for guide/mini-HUD text: the player's actual
+     * binding via {@link KeyMapping#getTranslatedKeyMessage()}, {@code "未割当"} when
+     * unbound, and the {@code H} default before registration.
+     */
+    public static String hubMenuKeyLabel() {
+        if (hubMenuKey == null) {
+            return "H";
+        }
+        if (hubMenuKey.isUnbound()) {
+            return "未割当";
+        }
+        String label = hubMenuKey.getTranslatedKeyMessage().getString();
+        return label == null || label.isBlank() ? "H" : label.trim();
+    }
+
     public static void onPlayJoin(Minecraft client) {
         if (!initialized) {
             return;

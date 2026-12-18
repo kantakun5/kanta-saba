@@ -297,6 +297,78 @@ class ChatSummaryServiceTest {
         assertTrue(prompts.get(1).contains("late-marker"));
     }
 
+    @Test
+    void hasPendingAutoMirrorsAutoWithoutCallingModelOrMarkingSent() {
+        AtomicLong now = new AtomicLong(10 * 3_600_000L);
+        AtomicInteger calls = new AtomicInteger();
+        ChatLog log = log();
+        SummarySent sent = new SummarySent(dir.resolve("sent-pending-" + UUID.randomUUID() + ".tsv"));
+        SummaryLimits limits = new SummaryLimits(true, 60, 10, 5, 10, 30, 8000);
+        ChatSummaryService service =
+                new ChatSummaryService(
+                        log,
+                        null,
+                        sent,
+                        new SummaryCache(),
+                        new SummaryRateLimit(),
+                        limits,
+                        () ->
+                                (system, user) -> {
+                                    calls.incrementAndGet();
+                                    return "森で会う";
+                                },
+                        now::get,
+                        Runnable::run);
+        long quit = now.get() - 2 * 3_600_000L;
+        for (int i = 0; i < 10; i++) {
+            log.append("mc", "ann", "line " + i, quit + 1_000L + i);
+        }
+        UUID player = UUID.randomUUID();
+        assertTrue(service.hasPendingAuto(player, quit));
+        assertTrue(service.hasPendingAuto(player, quit), "peek must be repeatable");
+        assertEquals(0, calls.get(), "peek must not call the model");
+        assertFalse(sent.already(player, quit), "peek must not record a sent summary");
+
+        assertFalse(service.hasPendingAuto(player, null), "no quit on file means no pending auto");
+        assertFalse(
+                service.hasPendingAuto(player, now.get() - 60_000L), "too recent means no pending");
+        assertFalse(service.hasPendingAuto(null, quit));
+
+        // The peek consumed nothing: auto still generates for a second player and only then marks.
+        UUID second = UUID.randomUUID();
+        assertTrue(service.hasPendingAuto(second, quit));
+        assertEquals(0, calls.get());
+        assertInstanceOf(ChatSummaryService.Lines.class, service.auto(second, quit).join());
+        assertEquals(1, calls.get());
+        assertTrue(sent.already(second, quit));
+        assertFalse(service.hasPendingAuto(second, quit), "already-sent quit is no longer pending");
+
+        sent.mark(player, quit);
+        assertFalse(service.hasPendingAuto(player, quit));
+        assertEquals(1, calls.get());
+    }
+
+    @Test
+    void hasPendingAutoFalseWhenTooFewOrUnavailable() {
+        AtomicLong now = new AtomicLong(10 * 3_600_000L);
+        AtomicInteger calls = new AtomicInteger();
+        ChatLog log = log();
+        ChatSummaryService service = service(now, calls, true, null, log);
+        long quit = now.get() - 4 * 3_600_000L;
+        for (int i = 0; i < 3; i++) {
+            log.append("mc", "ann", "few " + i, now.get() + i);
+        }
+        UUID player = UUID.randomUUID();
+        assertFalse(service.hasPendingAuto(player, quit), "below min-messages means no pending");
+        assertEquals(0, calls.get());
+
+        ChatSummaryService unavailable = service(now, new AtomicInteger(), false, null, log);
+        for (int i = 0; i < 30; i++) {
+            log.append("mc", "ann", "many " + i, now.get() + 100L + i);
+        }
+        assertFalse(unavailable.hasPendingAuto(player, quit), "summary off means no pending");
+    }
+
     private ChatLog log() {
         return new ChatLog(dir.resolve("chat-" + UUID.randomUUID() + ".tsv"), 24, 50_000);
     }

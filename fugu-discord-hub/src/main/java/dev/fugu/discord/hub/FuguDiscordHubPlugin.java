@@ -2,6 +2,7 @@ package dev.fugu.discord.hub;
 
 import dev.fugu.api.map.FuguIdentityLookupService;
 import dev.fugu.api.map.MapChatBridgeSpi;
+import dev.fugu.api.onboarding.ChatSummaryProbe;
 import dev.fugu.api.summary.LifeKind;
 import dev.fugu.api.summary.PlayerLifeLog;
 import dev.fugu.api.tab.TabDataSource;
@@ -1528,6 +1529,19 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
                         this::runAsync);
         summaryCoordinator = new SummaryCoordinator(this, absenceTracker, service, summaryLimits);
         getServer().getPluginManager().registerEvents(summaryCoordinator, this);
+        // B-239 probe: peek at the automatic-summary conditions only; never generate or record.
+        ChatSummaryProbe summaryProbe =
+                playerId -> {
+                    try {
+                        return playerId != null
+                                && service.hasPendingAuto(playerId, absenceTracker.lastQuit(playerId));
+                    } catch (RuntimeException ignored) {
+                        return false;
+                    }
+                };
+        getServer()
+                .getServicesManager()
+                .register(ChatSummaryProbe.class, summaryProbe, this, ServicePriority.Normal);
         summaryModel();
     }
 

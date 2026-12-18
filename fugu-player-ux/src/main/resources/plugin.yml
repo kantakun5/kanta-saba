@@ -37,6 +37,10 @@ commands:
     usage: /baltop
     permission: fugu.baltop.use
     aliases: [okanemochi]
+  onboarding:
+    description: 最初の一歩（オンボーディング）の進捗・再表示・ミニHUD切替
+    usage: /onboarding [status|guide|hide|show]
+    permission: fugu.onboarding.use
 permissions:
   fugu.rtp.use:
     default: true
@@ -53,4 +57,7 @@ permissions:
     default: true
   fugu.baltop.use:
     description: 所持金トップ10を見る
+    default: true
+  fugu.onboarding.use:
+    description: オンボーディング進捗・再表示・ミニHUD切替
     default: true

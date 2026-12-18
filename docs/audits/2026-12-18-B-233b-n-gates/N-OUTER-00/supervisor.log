@@ -1,0 +1,1 @@
+SUPERVISOR_DENY gate=O1 code=GATE_OUTER_MANIFEST_TAMPER priorPassed=[]

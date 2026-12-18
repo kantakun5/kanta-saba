@@ -1,0 +1,20 @@
+{
+    "schema":  "b233b-layer2-run-init-manifest/v1",
+    "profile":  "P1-PREFLIGHT",
+    "runExecutionId":  "runexec-run-20261215-p1preflight-10",
+    "sealedRestoreSetId":  "sealed-8e2e7031319543dda30bb37bb482208e",
+    "configProfileId":  "ad44b610ac2a24592d7f110b015c548b56f564f88a74f644fdb371513b9de92f",
+    "initMode":  "INIT_EMPTY",
+    "workDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261215-p1preflight-10\\P1-PREFLIGHT",
+    "ports":  {
+                  "paperGame":  31429,
+                  "worker":  31430,
+                  "gateway":  31431,
+                  "mockAi":  31432,
+                  "harnessBridge":  31433
+              },
+    "injectedFault":  null,
+    "injectedFaultKind":  null,
+    "expectedGateCode":  "",
+    "outerGatesBypassed":  false
+}

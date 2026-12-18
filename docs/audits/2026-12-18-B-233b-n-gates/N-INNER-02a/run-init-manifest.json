@@ -1,0 +1,37 @@
+{
+    "schema":  "b233b-layer2-run-init-manifest/v1",
+    "profile":  "N-INNER",
+    "runExecutionId":  "runexec-run-20261218-n-inner02a-final",
+    "sealedRestoreSetId":  "sealed-8ef40dd34703eb74d42a2910f7834f03",
+    "configProfileId":  "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+    "initMode":  "EXISTING_HISTORY",
+    "workDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-inner02a-final\\N-INNER",
+    "ports":  {
+                  "paperGame":  32271,
+                  "worker":  32272,
+                  "gateway":  32273,
+                  "mockAi":  32274,
+                  "harnessBridge":  32275
+              },
+    "injectedFault":  {
+                          "caseId":  "N-INNER-02a",
+                          "kind":  "SINGLE_FAULT",
+                          "faults":  [
+                                         {
+                                             "kind":  "PLUGIN_JAR_DELETED",
+                                             "path":  "plugins/VaultUnlocked-2.20.2.jar",
+                                             "detail":  "plugins Vault jar deleted (artifacts layer1 copy retained)"
+                                         }
+                                     ],
+                          "sourceProfile":  "BASELINE-EXISTING-ANCHOR",
+                          "expectedGateCode":  "OBSERVED_DEPENDENCY_LOAD_HALT",
+                          "expectedPriorPassedGates":  [
+
+                                                       ],
+                          "lowLevelCode":  null,
+                          "step":  null
+                      },
+    "injectedFaultKind":  null,
+    "expectedGateCode":  "OBSERVED_DEPENDENCY_LOAD_HALT",
+    "outerGatesBypassed":  true
+}

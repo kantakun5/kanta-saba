@@ -1,0 +1,56 @@
+{
+  "schema": "b233b-p2-maint-evidence/v1",
+  "caseId": "P2M-06-SAME-BOUNDARY-CONTINUATION",
+  "runId": "run-20261219-p2m-06-final",
+  "runExecutionId": "runexec-run-20261219-p2m-06-final",
+  "profile": "P2-MAINT",
+  "configProfileId": "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+  "sealedRestoreSetId": "sealed-8ef40dd34703eb74d42a2910f7834f03",
+  "sourceManifestSha256": "119b53bf6ef9eb5e46683dfeb31db9ccd0f736816b3c318a210e03a25b7edc00",
+  "p1ProofSha256": "46b086fae3b7ca4fa45eefcbde73bd1c6e383f775cf0403f66896d7390b8d0b2",
+  "layer1Immutable": true,
+  "toolResultOk": true,
+  "verifierVerdict": "PASS",
+  "checksPassed": 29,
+  "failedCount": 0,
+  "skippedChecks": [
+    {
+      "id": "RENDERED_CONFIGS_PAPER_ONLY",
+      "reason": "paper-only-not-applicable"
+    },
+    {
+      "id": "SERVER_PROPERTIES_HARDENED",
+      "reason": "paper-only-not-applicable"
+    }
+  ],
+  "skippedCheckCount": 2,
+  "failedCheckIds": [],
+  "negativeControls": {},
+  "runtimeObservationsSummary": {
+    "caseId": "P2M-06-SAME-BOUNDARY-CONTINUATION",
+    "runId": "run-20261219-p2m-06-final",
+    "paperStarted": false,
+    "paperExitCode": "null-or-absent",
+    "dedicatedLoopbackPort": "null-or-absent",
+    "forbiddenPortsAccessedCount": 0,
+    "sharedGateway8787Accesses": 0,
+    "realAi28895Accesses": 0,
+    "externalEgressConnections": 0,
+    "listenersAfterStopCount": 0,
+    "authlibLoopbackPinned": "null-or-absent",
+    "unifiedResourcePackEnabled": false,
+    "ownedProcessesStoppedCount": 0,
+    "allOwnedProcessesStopped": true,
+    "cleanPaperStop": "null-or-absent",
+    "layer1Immutable": true,
+    "note": "offline-no-paper: no Paper/Worker/Gateway/mock-AI process launched; no listening ports; no external egress",
+    "portsFreed": true,
+    "dedicatedPortFreedAfterStop": "null-or-absent",
+    "nonLoopbackListenersCount": 0,
+    "paperListeningPortsCount": 0,
+    "netstatEvidenceKind": "system-sample-no-owned-process",
+    "netstatSampledRowCount": 405
+  },
+  "generatedAtUtc": "2026-12-18T15:29:25.335873600Z",
+  "note": "Independent P2-MAINT verifier (Lane PM-B): tool checks re-derived from disk DB/WAL/logs; negative controls re-executed on copies under verifier-negative/ (P2M-08 only)."
+}

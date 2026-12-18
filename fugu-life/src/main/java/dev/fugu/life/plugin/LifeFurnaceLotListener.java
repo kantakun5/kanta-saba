@@ -1,5 +1,6 @@
 package dev.fugu.life.plugin;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -33,6 +34,7 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
+import dev.fugu.life.companion.LifeCompanionUiService;
 import dev.fugu.life.placed.LifeContainerLotModel;
 import dev.fugu.life.placed.LifeContainerLotModel.FurnaceLot;
 
@@ -46,8 +48,12 @@ import dev.fugu.life.placed.LifeContainerLotModel.FurnaceLot;
  * single first-click baseline (pending map); a second player in the same tick
  * marks a conflict and the whole tick diff is skipped (fail-closed), as is
  * any diff at a position touched by automation
- * ({@link InventoryMoveItemEvent}). No reward, XP or quest linkage. Every
- * handler is guarded so failures log at FINE and never break a tick.
+ * ({@link InventoryMoveItemEvent}). A hand claim that actually consumes a
+ * lot ({@code claimed > 0}) is forwarded, after the ledger is saved, to the
+ * companion UI service on the DB executor (see
+ * {@link LifeCompanionUiService#recordSmeltingActivity}); the legacy
+ * single-argument constructor has no reward sink and records nothing.
+ * Every handler is guarded so failures log at FINE and never break a tick.
  */
 public final class LifeFurnaceLotListener implements Listener {
 
@@ -59,6 +65,8 @@ public final class LifeFurnaceLotListener implements Listener {
     private static final int SLOT_RESULT = 2;
 
     private final JavaPlugin plugin;
+    private final LifeCompanionUiService service;
+    private final LifePluginRuntime runtime;
     private final Logger logger;
     private final NamespacedKey furnaceLotKey;
     private final NamespacedKey furnaceLotsKey;
@@ -95,10 +103,18 @@ public final class LifeFurnaceLotListener implements Listener {
         }
     }
 
+    /** Reward-sink-free constructor (legacy/test use): no smelting activity is recorded. */
     public LifeFurnaceLotListener(JavaPlugin plugin) {
+        this(plugin, null, null, null);
+    }
+
+    public LifeFurnaceLotListener(JavaPlugin plugin, LifeCompanionUiService service,
+                                  LifePluginRuntime runtime, Logger logger) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
+        this.service = service;
+        this.runtime = runtime;
         Logger pluginLogger = plugin.getLogger();
-        this.logger = pluginLogger != null ? pluginLogger
+        this.logger = logger != null ? logger : pluginLogger != null ? pluginLogger
                 : Logger.getLogger(LifeFurnaceLotListener.class.getName());
         this.furnaceLotKey = new NamespacedKey("fugu_life", "furnace_lot");
         this.furnaceLotsKey = new NamespacedKey(plugin, LEDGER_KEY_NAME);
@@ -227,17 +243,53 @@ public final class LifeFurnaceLotListener implements Listener {
         }
 
         // Hand claim: only stamped pre output actually decreased this tick.
+        int claimed = 0;
+        String claimedInputKey = null;
         if (pending.resultSlotClicked && pending.preResultLotId != null && pending.preResult != null) {
             int moved = pending.preResult.getAmount()
                     - sameTypeAmount(pending.preResult, inv.getItem(SLOT_RESULT));
-            if (moved > 0 && model.claimFurnace(
-                    pending.preResultLotId, pending.furnaceId, pending.playerId, moved) > 0) {
-                dirty = true;
+            if (moved > 0) {
+                claimed = model.claimFurnace(
+                        pending.preResultLotId, pending.furnaceId, pending.playerId, moved);
+                if (claimed > 0) {
+                    dirty = true;
+                    FurnaceLot claimedLot = model.findFurnaceLot(pending.preResultLotId);
+                    claimedInputKey = claimedLot != null ? claimedLot.inputKey() : null;
+                }
             }
         }
 
         if (dirty) {
             saveLedger(chunk, model);
+        }
+
+        // Reward forwarding only after the ledger (with claimed) is saved:
+        // a dropped/rejected task is fail-closed and can never be re-claimed.
+        // The service call itself runs on the DB executor, never on main.
+        if (claimed > 0 && claimedInputKey != null && service != null && runtime != null) {
+            UUID playerId = pending.playerId;
+            String inputMaterialName = claimedInputKey;
+            String worldId = world.getUID().toString();
+            int x = pending.x;
+            int y = pending.y;
+            int z = pending.z;
+            int claimedCount = claimed;
+            Instant completedAt = Instant.now();
+            try {
+                boolean accepted = runtime.submitDbTask(() -> {
+                    try {
+                        service.recordSmeltingActivity(playerId, inputMaterialName, worldId,
+                                x, y, z, claimedCount, completedAt);
+                    } catch (RuntimeException ex) {
+                        logger.log(Level.FINE, "furnace smelting activity recording skipped", ex);
+                    }
+                });
+                if (!accepted) {
+                    logger.log(Level.FINE, "furnace smelting activity dropped (db queue saturated)");
+                }
+            } catch (RuntimeException ex) {
+                logger.log(Level.FINE, "furnace smelting activity submit failed", ex);
+            }
         }
     }
 

@@ -1,0 +1,187 @@
+Starting org.bukkit.craftbukkit.Main
+[01:13:51 INFO]: [bootstrap] Running Java 25 (OpenJDK 64-Bit Server VM 25.0.4+7-LTS; Eclipse Adoptium Temurin-25.0.4+7) on Windows 11 10.0 (amd64)
+[01:13:51 INFO]: [bootstrap] Loading Paper 26.2-87-main@a95ae8d (2026-07-28T22:11:27Z) for Minecraft 26.2
+[01:13:51 INFO]: [PluginInitializerManager] Initializing plugins...
+[01:13:51 INFO]: [PluginInitializerManager] Initialized 2 plugins
+[01:13:51 INFO]: [PluginInitializerManager] Bukkit plugins (2):
+ - FuguBlocks (0.1.0-BLOCKS), FuguCore (0.1.0-S3)
+[01:13:51 WARN]: [oshi.driver.windows.perfmon.PerfmonDisabled] Invalid registry value type detected for PerfOS counters. Should be REG_DWORD. Ignoring: HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\PerfOS\Performance\Disable Performance Counters.
+[01:13:53 INFO]: [ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry] Initialising converters for DataConverter...
+[01:13:53 INFO]: Environment: Environment[sessionHost=http://127.0.0.1:1, servicesHost=http://127.0.0.1:1, profilesHost=http://127.0.0.1:1, name=properties]
+[01:13:53 ERROR]: Failed to request yggdrasil public key
+com.mojang.authlib.exceptions.MinecraftClientException: Failed to read from http://127.0.0.1:1/publickeys due to Connection refused: getsockopt
+	at com.mojang.authlib.minecraft.client.MinecraftClient.readServiceResponse(MinecraftClient.java:151) ~[authlib-9.0.75.jar:?]
+	at com.mojang.authlib.minecraft.client.MinecraftClient.getWithEtag(MinecraftClient.java:81) ~[authlib-9.0.75.jar:?]
+	at com.mojang.authlib.minecraft.client.MinecraftClient.get(MinecraftClient.java:65) ~[authlib-9.0.75.jar:?]
+	at com.mojang.authlib.yggdrasil.YggdrasilServicesKeyInfo.fetch(YggdrasilServicesKeyInfo.java:114) ~[authlib-9.0.75.jar:?]
+	at com.mojang.authlib.yggdrasil.YggdrasilServicesKeyInfo$1.run(YggdrasilServicesKeyInfo.java:89) ~[authlib-9.0.75.jar:?]
+	at java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:545) ~[?:?]
+	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:328) ~[?:?]
+	at java.base/java.util.concurrent.ScheduledThreadPoolExecutor$ScheduledFutureTask.run(ScheduledThreadPoolExecutor.java:309) ~[?:?]
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1090) ~[?:?]
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:614) ~[?:?]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]
+Caused by: java.net.ConnectException: Connection refused: getsockopt
+	at java.base/sun.nio.ch.Net.pollConnect(Native Method) ~[?:?]
+	at java.base/sun.nio.ch.Net.pollConnectNow(Net.java:639) ~[?:?]
+	at java.base/sun.nio.ch.NioSocketImpl.timedFinishConnect(NioSocketImpl.java:543) ~[?:?]
+	at java.base/sun.nio.ch.NioSocketImpl.connect(NioSocketImpl.java:594) ~[?:?]
+	at java.base/java.net.Socket.connect(Socket.java:659) ~[?:?]
+	at java.base/sun.net.NetworkClient.doConnect(NetworkClient.java:161) ~[?:?]
+	at java.base/sun.net.www.http.HttpClient.openServer(HttpClient.java:516) ~[?:?]
+	at java.base/sun.net.www.http.HttpClient.openServer(HttpClient.java:604) ~[?:?]
+	at java.base/sun.net.www.http.HttpClient.<init>(HttpClient.java:276) ~[?:?]
+	at java.base/sun.net.www.http.HttpClient.New(HttpClient.java:380) ~[?:?]
+	at java.base/sun.net.www.http.HttpClient.New(HttpClient.java:393) ~[?:?]
+	at java.base/sun.net.www.protocol.http.HttpURLConnection.getNewHttpClient(HttpURLConnection.java:1030) ~[?:?]
+	at java.base/sun.net.www.protocol.http.HttpURLConnection.plainConnect0(HttpURLConnection.java:1008) ~[?:?]
+	at java.base/sun.net.www.protocol.http.HttpURLConnection.plainConnect(HttpURLConnection.java:899) ~[?:?]
+	at java.base/sun.net.www.protocol.http.HttpURLConnection.connect(HttpURLConnection.java:872) ~[?:?]
+	at java.base/sun.net.www.protocol.http.HttpURLConnection.getInputStream0(HttpURLConnection.java:1377) ~[?:?]
+	at java.base/sun.net.www.protocol.http.HttpURLConnection.getInputStream(HttpURLConnection.java:1302) ~[?:?]
+	at java.base/java.net.HttpURLConnection.getResponseCode(HttpURLConnection.java:493) ~[?:?]
+	at com.mojang.authlib.minecraft.client.MinecraftClient.readServiceResponse(MinecraftClient.java:130) ~[authlib-9.0.75.jar:?]
+	... 10 more
+[01:13:53 INFO]: [ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry] Finished initialising converters for DataConverter in 191.2ms
+[01:13:54 INFO]: Loaded 1585 recipes
+[01:13:54 INFO]: Loaded 1688 advancements
+[01:13:54 INFO]: Starting minecraft server version 26.2
+[01:13:54 INFO]: Loading properties
+[01:13:54 INFO]: This server is running Paper version 26.2-87-main@a95ae8d (2026-07-28T22:11:27Z) (Implementing API version 26.2.build.87-stable)
+[01:13:54 INFO]: [spark] This server bundles the spark profiler. For more information please visit https://docs.papermc.io/paper/profiling
+[01:13:54 INFO]: Using 4 threads for Netty based IO
+[01:13:54 INFO]: Server Ping Player Sample Count: 12
+[01:13:54 INFO]: [MoonriseCommon] Paper is using 4 worker threads, 1 I/O threads
+[01:13:54 INFO]: Default game type: SURVIVAL
+[01:13:54 INFO]: Generating keypair
+[01:13:54 INFO]: Starting Minecraft server on 127.0.0.1:32271
+[01:13:54 INFO]: Paper: Using Java compression from Velocity.
+[01:13:54 INFO]: Paper: Using Java cipher from Velocity.
+[01:13:54 INFO]: [FuguCore] Loading server plugin FuguCore v0.1.0-S3
+[01:13:54 INFO]: [FuguBlocks] Loading server plugin FuguBlocks v0.1.0-BLOCKS
+[01:13:54 WARN]: **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+[01:13:54 WARN]: The server will make no attempt to authenticate usernames. Beware.
+[01:13:54 WARN]: While this makes the game possible to play without internet access, it also opens up the ability for hackers to connect with any username they choose.
+[01:13:54 WARN]: To change this, set "online-mode" to "true" in the server.properties file.
+[01:13:54 INFO]: Preparing level "world"
+[01:13:54 INFO]: Loading 0 persistent chunks for level 'minecraft:overworld'...
+[01:13:54 INFO]: Prepared spawn area in 1 ms
+[01:13:54 INFO]: Loading 0 persistent chunks for level 'minecraft:the_nether'...
+[01:13:54 INFO]: Prepared spawn area in 2 ms
+[01:13:54 INFO]: Loading 0 persistent chunks for level 'minecraft:the_end'...
+[01:13:54 INFO]: Prepared spawn area in 1 ms
+[01:13:54 INFO]: Done preparing level "world" (0.264s)
+[01:13:54 INFO]: [FuguCore] Enabling FuguCore v0.1.0-S3
+[01:13:54 INFO]: [FuguCore] unified resource pack hosting disabled
+[01:13:55 INFO]: [FuguCore] Controller boot: controller snapshot ACTIVE
+[01:13:55 INFO]: [FuguCore] Companion configuration gate: required=true timeoutMs=8000 modVersion=0.1.0 contract=cc-s0-s3-v1 features=[hud]
+[01:13:55 INFO]: [FuguCore] Companion FOV service registered channel=fugu:fov_s2c
+[01:13:55 WARN]: [FuguCore] Vault not present ? skipped Economy registration
+[01:13:55 ERROR]: Error occurred while enabling FuguCore v0.1.0-S3 (Is it up to date?)
+java.lang.NoClassDefFoundError: net/milkbowl/vault/economy/Economy
+	at FuguCore-0.1.0-S3.jar//dev.fugu.paper.FuguCorePlugin.enforceVaultExclusive(FuguCorePlugin.java:836) ~[?:?]
+	at FuguCore-0.1.0-S3.jar//dev.fugu.paper.FuguCorePlugin.onEnable(FuguCorePlugin.java:325) ~[?:?]
+	at org.bukkit.plugin.java.JavaPlugin.setEnabled(JavaPlugin.java:279) ~[paper-api-26.2.build.87-stable.jar:?]
+	at io.papermc.paper.plugin.manager.PaperPluginInstanceManager.enablePlugin(PaperPluginInstanceManager.java:201) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at io.papermc.paper.plugin.manager.PaperPluginManagerImpl.enablePlugin(PaperPluginManagerImpl.java:109) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at org.bukkit.plugin.SimplePluginManager.enablePlugin(SimplePluginManager.java:519) ~[paper-api-26.2.build.87-stable.jar:?]
+	at org.bukkit.craftbukkit.CraftServer.enablePlugin(CraftServer.java:633) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at org.bukkit.craftbukkit.CraftServer.enablePlugins(CraftServer.java:590) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.initPostWorld(MinecraftServer.java:648) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.dedicated.DedicatedServer.initServer(DedicatedServer.java:343) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:1267) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.lambda$spin$0(MinecraftServer.java:303) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]
+Caused by: java.lang.ClassNotFoundException: net.milkbowl.vault.economy.Economy
+	at org.bukkit.plugin.java.PluginClassLoader.loadClass0(PluginClassLoader.java:208) ~[paper-api-26.2.build.87-stable.jar:?]
+	at org.bukkit.plugin.java.PluginClassLoader.loadClass(PluginClassLoader.java:175) ~[paper-api-26.2.build.87-stable.jar:?]
+	at java.base/java.lang.ClassLoader.loadClass(ClassLoader.java:490) ~[?:?]
+	... 13 more
+[01:13:55 INFO]: [FuguCore] Disabling FuguCore v0.1.0-S3
+[01:13:55 INFO]: [FuguBlocks] Enabling FuguBlocks v0.1.0-BLOCKS
+[01:13:55 ERROR]: Error occurred while enabling FuguBlocks v0.1.0-BLOCKS (Is it up to date?)
+java.lang.NoClassDefFoundError: dev/fugu/contracts/blocks/BlockScriptAst$ActionKind
+	at FuguBlocks-0.1.0-BLOCKS.jar//dev.fugu.blocks.plugin.FuguBlocksPlugin.onEnable(FuguBlocksPlugin.java:793) ~[?:?]
+	at org.bukkit.plugin.java.JavaPlugin.setEnabled(JavaPlugin.java:279) ~[paper-api-26.2.build.87-stable.jar:?]
+	at io.papermc.paper.plugin.manager.PaperPluginInstanceManager.enablePlugin(PaperPluginInstanceManager.java:201) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at io.papermc.paper.plugin.manager.PaperPluginManagerImpl.enablePlugin(PaperPluginManagerImpl.java:109) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at org.bukkit.plugin.SimplePluginManager.enablePlugin(SimplePluginManager.java:519) ~[paper-api-26.2.build.87-stable.jar:?]
+	at org.bukkit.craftbukkit.CraftServer.enablePlugin(CraftServer.java:633) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at org.bukkit.craftbukkit.CraftServer.enablePlugins(CraftServer.java:590) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.initPostWorld(MinecraftServer.java:648) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.dedicated.DedicatedServer.initServer(DedicatedServer.java:343) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:1267) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.lambda$spin$0(MinecraftServer.java:303) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]
+Caused by: java.lang.ClassNotFoundException: dev.fugu.contracts.blocks.BlockScriptAst$ActionKind
+	at org.bukkit.plugin.java.PluginClassLoader.loadClass0(PluginClassLoader.java:208) ~[paper-api-26.2.build.87-stable.jar:?]
+	at org.bukkit.plugin.java.PluginClassLoader.loadClass(PluginClassLoader.java:175) ~[paper-api-26.2.build.87-stable.jar:?]
+	at java.base/java.lang.ClassLoader.loadClass(ClassLoader.java:490) ~[?:?]
+	... 12 more
+[01:13:55 INFO]: [FuguBlocks] Disabling FuguBlocks v0.1.0-BLOCKS
+[01:13:55 ERROR]: Error occurred while disabling FuguBlocks v0.1.0-BLOCKS
+java.lang.NoClassDefFoundError: dev/fugu/contracts/blocks/BlockWireChannel
+	at FuguBlocks-0.1.0-BLOCKS.jar//dev.fugu.blocks.plugin.FuguBlocksPlugin.unregisterChannelsQuietly(FuguBlocksPlugin.java:2287) ~[?:?]
+	at FuguBlocks-0.1.0-BLOCKS.jar//dev.fugu.blocks.plugin.FuguBlocksPlugin.onDisable(FuguBlocksPlugin.java:948) ~[?:?]
+	at org.bukkit.plugin.java.JavaPlugin.setEnabled(JavaPlugin.java:285) ~[paper-api-26.2.build.87-stable.jar:?]
+	at io.papermc.paper.plugin.manager.PaperPluginInstanceManager.disablePlugin(PaperPluginInstanceManager.java:236) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at io.papermc.paper.plugin.manager.PaperPluginManagerImpl.disablePlugin(PaperPluginManagerImpl.java:114) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at org.bukkit.plugin.SimplePluginManager.disablePlugin(SimplePluginManager.java:549) ~[paper-api-26.2.build.87-stable.jar:?]
+	at io.papermc.paper.plugin.manager.PaperPluginInstanceManager.enablePlugin(PaperPluginInstanceManager.java:205) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at io.papermc.paper.plugin.manager.PaperPluginManagerImpl.enablePlugin(PaperPluginManagerImpl.java:109) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at org.bukkit.plugin.SimplePluginManager.enablePlugin(SimplePluginManager.java:519) ~[paper-api-26.2.build.87-stable.jar:?]
+	at org.bukkit.craftbukkit.CraftServer.enablePlugin(CraftServer.java:633) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at org.bukkit.craftbukkit.CraftServer.enablePlugins(CraftServer.java:590) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.initPostWorld(MinecraftServer.java:648) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.dedicated.DedicatedServer.initServer(DedicatedServer.java:343) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:1267) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.lambda$spin$0(MinecraftServer.java:303) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]
+Caused by: java.lang.ClassNotFoundException: dev.fugu.contracts.blocks.BlockWireChannel
+	at org.bukkit.plugin.java.PluginClassLoader.loadClass0(PluginClassLoader.java:208) ~[paper-api-26.2.build.87-stable.jar:?]
+	at org.bukkit.plugin.java.PluginClassLoader.loadClass(PluginClassLoader.java:175) ~[paper-api-26.2.build.87-stable.jar:?]
+	at java.base/java.lang.ClassLoader.loadClass(ClassLoader.java:490) ~[?:?]
+	... 16 more
+[01:13:55 INFO]: [spark] The spark profiler will not be enabled because it is currently disabled in the configuration.
+[01:13:55 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:overworld
+[01:13:55 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_nether
+[01:13:55 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_end
+[01:13:55 INFO]: ThreadedAnvilChunkStorage (world): All chunks are saved
+[01:13:55 INFO]: ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+[01:13:55 INFO]: ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+[01:13:55 INFO]: ThreadedAnvilChunkStorage: All dimensions are saved
+[01:13:55 INFO]: Running delayed init tasks
+[01:13:55 INFO]: Done (4.663s)! For help, type "help"
+[01:13:56 INFO]: Stopping the server
+[01:13:56 INFO]: Stopping server
+[01:13:56 INFO]: Saving players
+[01:13:56 INFO]: Saving worlds
+[01:13:56 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:overworld
+[01:13:56 INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:overworld'
+[01:13:56 INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:overworld'
+[01:13:56 INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:overworld'
+[01:13:56 INFO]: [ChunkHolderManager] Saved 0 block chunks, 0 entity chunks, 0 poi chunks in world 'minecraft:overworld' in 0.00s
+[01:13:56 INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:overworld'
+[01:13:56 INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:overworld'
+[01:13:56 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_nether
+[01:13:56 INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:the_nether'
+[01:13:56 INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:the_nether'
+[01:13:56 INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:the_nether'
+[01:13:56 INFO]: [ChunkHolderManager] Saved 0 block chunks, 0 entity chunks, 0 poi chunks in world 'minecraft:the_nether' in 0.00s
+[01:13:56 INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:the_nether'
+[01:13:56 INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:the_nether'
+[01:13:56 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_end
+[01:13:56 INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:the_end'
+[01:13:56 INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:the_end'
+[01:13:56 INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:the_end'
+[01:13:56 INFO]: [ChunkHolderManager] Saved 0 block chunks, 0 entity chunks, 0 poi chunks in world 'minecraft:the_end' in 0.00s
+[01:13:56 INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:the_end'
+[01:13:56 INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:the_end'
+[01:13:56 INFO]: ThreadedAnvilChunkStorage (world): All chunks are saved
+[01:13:56 INFO]: ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+[01:13:56 INFO]: ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+[01:13:56 INFO]: ThreadedAnvilChunkStorage: All dimensions are saved
+[01:13:56 INFO]: Waiting for all RegionFile I/O tasks to complete...
+[01:13:56 INFO]: All RegionFile I/O tasks to complete
+[01:13:56 INFO]: [MoonriseCommon] Awaiting termination of worker pool for up to 60s...
+[01:13:56 INFO]: [MoonriseCommon] Awaiting termination of I/O pool for up to 60s...

@@ -219,7 +219,7 @@ class HubWireCodecTest {
         JsonObject full = parse(fullPayload);
         assertEquals("admin", full.get("initialTab").getAsString());
         assertEquals(10, full.getAsJsonArray("categories").size());
-        assertEquals(86, full.getAsJsonArray("entries").size());
+        assertEquals(87, full.getAsJsonArray("entries").size());
         assertTrue(full.getAsJsonArray("categories").get(9).getAsJsonObject().get("opOnly").getAsBoolean());
 
         List<HubCatalog.Entry> playerVisible =
@@ -237,7 +237,7 @@ class HubWireCodecTest {
         assertTrue(playerPayload.length <= HubWireCodec.MAX_S2C_BYTES);
         JsonObject playerObj = parse(playerPayload);
         assertEquals(9, playerObj.getAsJsonArray("categories").size());
-        assertEquals(66, playerObj.getAsJsonArray("entries").size());
+        assertEquals(67, playerObj.getAsJsonArray("entries").size());
     }
 
     private static JsonObject entryRow(JsonObject menu, String id) {

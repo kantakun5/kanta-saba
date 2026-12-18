@@ -22,6 +22,7 @@ import dev.fugu.api.combat.LifeRuneXpSpi;
 import dev.fugu.api.skill.LifeSkillService;
 import dev.fugu.life.activity.ActionPricingTable;
 import dev.fugu.life.activity.LifeActivityService;
+import dev.fugu.life.activity.LifeContainerPricing;
 import dev.fugu.life.activity.LifeMiningPricing;
 import dev.fugu.life.activity.LifeMiningRules;
 import dev.fugu.life.activity.RegisteredSourceRegistry;
@@ -44,6 +45,7 @@ import dev.fugu.life.db.LifeSingleWriterSqliteEngine;
 import dev.fugu.life.ledger.LedgerSqlSupport;
 import dev.fugu.life.ledger.LifeClock;
 import dev.fugu.life.ledger.RequestJournalService;
+import dev.fugu.life.placed.LifeContainerLotModel;
 import dev.fugu.life.quest.QuestClaimService;
 import dev.fugu.life.quest.QuestPayloadJson;
 import dev.fugu.life.quest.QuestSetIntegrityEvaluator;
@@ -273,7 +275,7 @@ public final class LifeCompanionUiService implements AutoCloseable {
     private final boolean verificationFixture;
     private final LifeRuneXpSpi runeXpSpi;
     private final Runnable onOutboxChanged;
-    private final ActionPricingTable miningPricing;
+    private final ActionPricingTable productionPricing;
     private final LifeActivityService activityService;
     private final QuestClaimService questClaimService;
     private final ConsentService consentService;
@@ -306,13 +308,18 @@ public final class LifeCompanionUiService implements AutoCloseable {
         this.runeXpSpi = runeXpSpi == null ? LifeRuneXpSpi.NOOP : runeXpSpi;
         this.onOutboxChanged = onOutboxChanged == null ? () -> { } : onOutboxChanged;
         this.engine = LifeSingleWriterSqliteEngine.open(dbFile);
-        this.miningPricing = LifeMiningPricing.productionTable();
+        this.productionPricing = LifeMiningPricing.productionTable();
+        LifeContainerPricing.registerInto(this.productionPricing);
         RegisteredSourceRegistry registry = new RegisteredSourceRegistry();
         registry.register("fugu_life",
                 new RegisteredSourceRegistry.AllowedParentSpec("fugu_life", "mined_block", 3));
+        registry.register("fugu_life",
+                new RegisteredSourceRegistry.AllowedParentSpec("fugu_life", "smelt_batch", 3));
+        registry.register("fugu_life",
+                new RegisteredSourceRegistry.AllowedParentSpec("fugu_life", "brew_batch", 3));
         QuestSetIntegrityEvaluator.CatalogResolver catalogResolver =
                 version -> version == 1 ? Optional.of(productionCatalog()) : Optional.empty();
-        this.activityService = new LifeActivityService(this.engine, registry, this.miningPricing,
+        this.activityService = new LifeActivityService(this.engine, registry, this.productionPricing,
                 this.clock, catalogResolver, () -> false);
         this.questClaimService = new QuestClaimService(this.engine, this.clock, catalogResolver,
                 () -> false);
@@ -1261,7 +1268,7 @@ public final class LifeCompanionUiService implements AutoCloseable {
         if (actionKey == null) {
             throw new IllegalArgumentException("material is not rewardable: " + materialName);
         }
-        Set<LifeSkillService.RewardBranch> branches = miningPricing.find(actionKey)
+        Set<LifeSkillService.RewardBranch> branches = productionPricing.find(actionKey)
                 .map(ActionPricingTable.Pricing::eligibleBranches)
                 .orElseGet(() -> LifeMiningPricing.MINING_BRANCHES);
         String nonce = UUID.randomUUID().toString();
@@ -1284,6 +1291,158 @@ public final class LifeCompanionUiService implements AutoCloseable {
             }
         }
         return result;
+    }
+
+    /**
+     * Records one hand-claimed smelting batch through the shared-engine
+     * {@link LifeActivityService} (B-245b Slice 2B, frozen design section
+     * 3.2.2). {@code inputMaterialName} must be one of
+     * {@link LifeContainerLotModel#DEFAULT_FURNACE_INPUTS} (trimmed /
+     * upper-cased before lookup; anything else, including {@code null},
+     * raises {@link IllegalArgumentException}) and {@code count} must be
+     * 1..64. Each call uses a fresh nonce/canonical parent. On
+     * {@code ACCEPTED} the outbox-change callback fires and, when the
+     * {@code RUNE_XP} branch completed, the frozen reserved rune XP (30% of
+     * gained job XP) is granted via {@code LifeRuneXpSpi} under source key
+     * {@code life_smelt}; non-ACCEPTED results fire neither.
+     */
+    public LifeSkillService.ActivityRecordResult recordSmeltingActivity(
+            UUID playerId, String inputMaterialName, String worldId, int x, int y, int z,
+            int count, Instant completedAt) {
+        requireOpen();
+        Objects.requireNonNull(playerId, "playerId");
+        Objects.requireNonNull(worldId, "worldId");
+        Objects.requireNonNull(completedAt, "completedAt");
+        String normalizedInput = inputMaterialName == null ? null
+                : inputMaterialName.trim().toUpperCase(Locale.ROOT);
+        if (normalizedInput == null
+                || !LifeContainerLotModel.DEFAULT_FURNACE_INPUTS.contains(normalizedInput)) {
+            throw new IllegalArgumentException(
+                    "input material is not smeltable: " + inputMaterialName);
+        }
+        if (count < 1 || count > LifeContainerPricing.SMELT_MAX_COUNT) {
+            throw new IllegalArgumentException("smelt count must be 1.."
+                    + LifeContainerPricing.SMELT_MAX_COUNT + ": " + count);
+        }
+        String actionKey = LifeContainerPricing.SMELT_ACTION_KEY;
+        Set<LifeSkillService.RewardBranch> branches = productionPricing.find(actionKey)
+                .orElseThrow().eligibleBranches();
+        String nonce = UUID.randomUUID().toString();
+        LifeSkillService.CanonicalParentId parent =
+                new LifeSkillService.CanonicalParentId("fugu_life", "smelt_batch",
+                        List.of(worldId, x + "_" + y + "_" + z, nonce));
+        String operationId = "smelt:" + playerId + ":" + nonce;
+        String evidenceDigest = LedgerSqlSupport.sha256Hex("smelt_batch:v1:" + playerId + ":"
+                + actionKey + ":" + normalizedInput + ":" + worldId + ":" + x + ":" + y + ":"
+                + z + ":" + count + ":" + nonce + ":" + completedAt);
+        LifeSkillService.LifeActivityEvent event = new LifeSkillService.LifeActivityEvent(
+                "fugu_life", operationId, parent, branches, playerId,
+                LifeSkillService.LifeJobKey.MINER, actionKey, count, completedAt, 1, evidenceDigest);
+        LifeSkillService.ActivityRecordResult result = activityService.recordActivity(event);
+        if (result.status() == LifeSkillService.ActivityRecordStatus.ACCEPTED) {
+            try {
+                onOutboxChanged.run();
+            } catch (RuntimeException failure) {
+                // Post-commit notification: the activity grant already landed.
+            }
+            grantReservedRuneXp(playerId, parent.canonicalString(), "life_smelt",
+                    operationId, result);
+        }
+        return result;
+    }
+
+    /**
+     * Records one hand-claimed brewing batch through the shared-engine
+     * {@link LifeActivityService} (B-245b Slice 2B, frozen design section
+     * 3.2.2). {@code count} must be 1..3. Each call uses a fresh
+     * nonce/canonical parent. On {@code ACCEPTED} the outbox-change callback
+     * fires and, when the {@code RUNE_XP} branch completed, the frozen
+     * reserved rune XP (30% of gained job XP) is granted via
+     * {@code LifeRuneXpSpi} under source key {@code life_brew};
+     * non-ACCEPTED results fire neither.
+     */
+    public LifeSkillService.ActivityRecordResult recordBrewingActivity(
+            UUID playerId, String worldId, int x, int y, int z, int count,
+            Instant completedAt) {
+        requireOpen();
+        Objects.requireNonNull(playerId, "playerId");
+        Objects.requireNonNull(worldId, "worldId");
+        Objects.requireNonNull(completedAt, "completedAt");
+        if (count < 1 || count > LifeContainerPricing.BREW_MAX_COUNT) {
+            throw new IllegalArgumentException("brew count must be 1.."
+                    + LifeContainerPricing.BREW_MAX_COUNT + ": " + count);
+        }
+        String actionKey = LifeContainerPricing.BREW_ACTION_KEY;
+        Set<LifeSkillService.RewardBranch> branches = productionPricing.find(actionKey)
+                .orElseThrow().eligibleBranches();
+        String nonce = UUID.randomUUID().toString();
+        LifeSkillService.CanonicalParentId parent =
+                new LifeSkillService.CanonicalParentId("fugu_life", "brew_batch",
+                        List.of(worldId, x + "_" + y + "_" + z, nonce));
+        String operationId = "brew:" + playerId + ":" + nonce;
+        String evidenceDigest = LedgerSqlSupport.sha256Hex("brew_batch:v1:" + playerId + ":"
+                + actionKey + ":" + worldId + ":" + x + ":" + y + ":" + z + ":" + count + ":"
+                + nonce + ":" + completedAt);
+        LifeSkillService.LifeActivityEvent event = new LifeSkillService.LifeActivityEvent(
+                "fugu_life", operationId, parent, branches, playerId,
+                LifeSkillService.LifeJobKey.ALCHEMIST, actionKey, count, completedAt, 1,
+                evidenceDigest);
+        LifeSkillService.ActivityRecordResult result = activityService.recordActivity(event);
+        if (result.status() == LifeSkillService.ActivityRecordStatus.ACCEPTED) {
+            try {
+                onOutboxChanged.run();
+            } catch (RuntimeException failure) {
+                // Post-commit notification: the activity grant already landed.
+            }
+            grantReservedRuneXp(playerId, parent.canonicalString(), "life_brew",
+                    operationId, result);
+        }
+        return result;
+    }
+
+    /**
+     * Grants the frozen 30% life-rune XP for an ACCEPTED container activity
+     * whose {@code RUNE_XP} branch completed (Slice 2B): reads
+     * {@code reserved_rune_xp} from the same DB and forwards it via
+     * {@link LifeRuneXpSpi}. A failed/zero read skips the grant and an SPI
+     * failure never fails the already-recorded activity.
+     */
+    private void grantReservedRuneXp(UUID playerId, String canonicalParentId,
+                                     String sourceKey, String operationId,
+                                     LifeSkillService.ActivityRecordResult result) {
+        LifeSkillService.BranchOutcome runeOutcome =
+                result.branchOutcomes().get(LifeSkillService.RewardBranch.RUNE_XP);
+        if (runeOutcome == null
+                || runeOutcome.state() != LifeSkillService.BranchState.COMPLETED) {
+            return;
+        }
+        long amount;
+        try {
+            Long reserved = engine.read(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "SELECT reserved_rune_xp FROM life_activity_branch_reservations "
+                                + "WHERE canonical_parent_id=? AND reward_branch='RUNE_XP'")) {
+                    ps.setString(1, canonicalParentId);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        return rs.next() ? rs.getLong(1) : 0L;
+                    }
+                }
+            }).get();
+            amount = reserved == null ? 0L : reserved;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return;
+        } catch (Exception failure) {
+            return;
+        }
+        if (amount <= 0L) {
+            return;
+        }
+        try {
+            runeXpSpi.grantLifeRuneXp(playerId, amount, sourceKey, operationId);
+        } catch (RuntimeException failure) {
+            // Post-commit notification: the activity grant already landed.
+        }
     }
 
     private List<OutboundFrame> handleDisabled(UUID playerId, SessionGens gens, String requestId,
