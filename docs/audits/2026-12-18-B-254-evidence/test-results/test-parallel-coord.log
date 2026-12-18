@@ -1,0 +1,64 @@
+[RUN ] 1. BuildKeyConsistency (Gradle<->PS)
+[PASS] 1. BuildKeyConsistency (Gradle<->PS)
+[RUN ] 2. SlotPriorityOrder
+[PASS] 2. SlotPriorityOrder
+[RUN ] 3. ReservationNoIntrusion
+[PASS] 3. ReservationNoIntrusion
+[RUN ] 4. GapUseClamping
+[PASS] 4. GapUseClamping
+[RUN ] 5. NoShowReap
+[PASS] 5. NoShowReap
+[RUN ] 6. DeadPidReap
+[PASS] 6. DeadPidReap
+[RUN ] 7. UserPriorityBlock
+[PASS] 7. UserPriorityBlock
+[RUN ] 8. Concurrent6ProcessesAndMultiResource
+[PASS] 8. Concurrent6ProcessesAndMultiResource
+[RUN ] 9. ProductionRefusalAndSlotsInit
+[verify-slots-init] 蛻晄悄蛹門ｮ御ｺ・ slot-2 -> C:\Users\12100f\AppData\Local\Temp\fugu-coord-test-75149855\prod-refusal\init-out\slot-2 (port=1124, rcon=25576, gachaHttp=8265, rpgHuntHttp=8266, soundboardHttp=8267, mapGatewayPublic=8889, mapGatewayInternal=8890, robocopy=1)
+[verify-slots-init] 蛻晄悄蛹門ｮ御ｺ・ slot-3 -> C:\Users\12100f\AppData\Local\Temp\fugu-coord-test-75149855\prod-refusal\init-out\slot-3 (port=1125, rcon=25577, gachaHttp=8365, rpgHuntHttp=8366, soundboardHttp=8367, mapGatewayPublic=8989, mapGatewayInternal=8990, robocopy=1)
+[PASS] 9. ProductionRefusalAndSlotsInit
+[RUN ] 10. LaneConflictAndMainClean
+[PASS] 10. LaneConflictAndMainClean
+[RUN ] 11. BackToBackReservationCheckin
+[PASS] 11. BackToBackReservationCheckin
+[RUN ] 12. FutureReservationWaitNonBlocking
+[PASS] 12. FutureReservationWaitNonBlocking
+[RUN ] 13. SlotSpecificWaiterDoesNotBlockOtherSlots
+[PASS] 13. SlotSpecificWaiterDoesNotBlockOtherSlots
+[RUN ] 14. ResourceMismatchPastRejectJsonFailDeadWaiter
+[PASS] 14. ResourceMismatchPastRejectJsonFailDeadWaiter
+[RUN ] 15. LaneConflictsArrayAndTextCount
+[PASS] 15. LaneConflictsArrayAndTextCount
+[RUN ] 16. CheckMainCleanFromWorktree
+[PASS] 16. CheckMainCleanFromWorktree
+[RUN ] 17. JunctionSubpathHeartbeatPidAndGachaPort
+[verify-slots-init] 蛻晄悄蛹門ｮ御ｺ・ slot-2 -> C:\Users\12100f\AppData\Local\Temp\fugu-coord-test-75149855\junc-hb-gacha\gacha-slots\slot-2 (port=1124, rcon=25576, gachaHttp=8265, rpgHuntHttp=8266, soundboardHttp=8267, mapGatewayPublic=8889, mapGatewayInternal=8890, robocopy=1)
+[verify-slots-init] 蛻晄悄蛹門ｮ御ｺ・ slot-3 -> C:\Users\12100f\AppData\Local\Temp\fugu-coord-test-75149855\junc-hb-gacha\gacha-slots\slot-3 (port=1125, rcon=25577, gachaHttp=8365, rpgHuntHttp=8366, soundboardHttp=8367, mapGatewayPublic=8989, mapGatewayInternal=8990, robocopy=1)
+[PASS] 17. JunctionSubpathHeartbeatPidAndGachaPort
+[RUN ] 18. R2RegressionsMainRootReserveMinutesRelativeInitAndWorktreePrep
+[verify-slots-init] 蛻晄悄蛹門ｮ御ｺ・ slot-2 -> C:\Users\12100f\AppData\Local\Temp\fugu-coord-test-75149855\r2-regressions\rel-cwd\rel-slots\slot-2 (port=1124, rcon=25576, gachaHttp=8265, rpgHuntHttp=8266, soundboardHttp=8267, mapGatewayPublic=8889, mapGatewayInternal=8890, robocopy=1)
+[verify-slots-init] 蛻晄悄蛹門ｮ御ｺ・ slot-3 -> C:\Users\12100f\AppData\Local\Temp\fugu-coord-test-75149855\r2-regressions\rel-cwd\rel-slots\slot-3 (port=1125, rcon=25577, gachaHttp=8365, rpgHuntHttp=8366, soundboardHttp=8367, mapGatewayPublic=8989, mapGatewayInternal=8990, robocopy=1)
+[PASS] 18. R2RegressionsMainRootReserveMinutesRelativeInitAndWorktreePrep
+
+=== 繝・せ繝育ｵ先棡繧ｵ繝槭Μ繝ｼ ===
+  [PASS] 1. BuildKeyConsistency (Gradle<->PS)
+  [PASS] 2. SlotPriorityOrder
+  [PASS] 3. ReservationNoIntrusion
+  [PASS] 4. GapUseClamping
+  [PASS] 5. NoShowReap
+  [PASS] 6. DeadPidReap
+  [PASS] 7. UserPriorityBlock
+  [PASS] 8. Concurrent6ProcessesAndMultiResource
+  [PASS] 9. ProductionRefusalAndSlotsInit
+  [PASS] 10. LaneConflictAndMainClean
+  [PASS] 11. BackToBackReservationCheckin
+  [PASS] 12. FutureReservationWaitNonBlocking
+  [PASS] 13. SlotSpecificWaiterDoesNotBlockOtherSlots
+  [PASS] 14. ResourceMismatchPastRejectJsonFailDeadWaiter
+  [PASS] 15. LaneConflictsArrayAndTextCount
+  [PASS] 16. CheckMainCleanFromWorktree
+  [PASS] 17. JunctionSubpathHeartbeatPidAndGachaPort
+  [PASS] 18. R2RegressionsMainRootReserveMinutesRelativeInitAndWorktreePrep
+PASS=18 / SKIP=0 / FAIL=0
+EXIT=0
