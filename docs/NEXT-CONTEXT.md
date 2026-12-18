@@ -17,6 +17,13 @@
 
 ## 1. いまの到達点（2026-12-19 結論）
 
+- **料理材料集め導線強化 — 種ショップ・マロンのデイリー食材依頼・食材ガイド（`B-262` CLOSED PASS・`main` 統合 `0c587620`）**:
+  - 全 12 作物種を **100C/個**で販売（`shop.seed-coins` 既定100、`shop.require-food-trader-unlock: true` はマロン解放後のみ・未解放/取得失敗は fail-closed、`false` は常時可、購入上限なし）。収穫時の種返却・既存ドロップ率は不変、食材・魚は販売しない。チェスト GUI `/cook shop` の種ショップ導線と Companion ショップタブ「種・デイリー」から購入可。
+  - **マロンのデイリー食材依頼**: 1日1件・02:00 JST更新（`DailySpecial` と同境界）・非作物36種から日付決定的に日替わり1種（全プレイヤー共通・前日非重複）・必要3個納品 → **250C＋おまかせ種1個**。報酬は SOURCE 冪等投稿、返金は SINK clawback。報酬OK→再検証→消費→DB単一TX（COMPLETED＋種保留配信）→即時/保留配信、TX/消費失敗時は食材返却＋clawback。返金成功後は `REFUNDED` で同日再実行不可（翌日再挑戦可）、`COMMIT_UNKNOWN`/メンテナンスは `REFUND_PENDING` として次回同じ返金キーで照合。再開行は保存値を権威とし、例外時も inFlight を必ず解放。
+  - **ガイド強化**: `/cook guide [1-3]`（既存3ページ自給自足ガイドへ直行・クランプ）、`/cook daily`、ヘルプ/タブ補完、`/cook admin status` に `daily_request=<id> required=3 rewardCoins=250`。共有 `IngredientGuideCatalog` 48件（作物12＋非作物36）＋全40レシピ素材の入手先文言（魚は釣り）。チェスト GUI は既存54枠・ガイド3ページ・スロット27..44維持で空き slot0=本日の依頼カード／slot8=種ショップ導線、種画面は12種＋戻る。Companion は既存6タブ維持でレシピ詳細/ツールチップに入手先表示、ショップタブ内に `調味料・器具`（既定）／`種・デイリー`／`食材ガイド` サブビュー（ガイドは画面高に応じ4/3/2件ページ・全文折り返し、インスペクター要約・小画面器具名も表示）。
+  - 検証: 単体 **1,361 tests PASS**（cooking 279 / client 694 / fabric 388、`compileClientBotJava` PASS）、独立パトロール4体＋再パトロール4体すべて **P0=0/P1=0**（残置 P2 2件・P3群は監査ログ）、`slot-2` ライブ `b262-cooking-gathering`（実行時名 `b260`）**2回連続 PASS**＋回帰 `b185-cooking`・`b253-cooking-ingredients` 各 **2回連続 PASS**（`fuguVia=0`）。検証中のみ検証スロットの設定を一時調整し復元、`slot-2` の JAR も復元済み。本番・`pins.json` 未接触。
+  - 残課題: 再パトロール P2 2件（食材返却CAS・返金前 `REFUND_PENDING` 遷移）、P3群（240×180ガイドはツールチップ依存、即時配信通知文言、REFUNDED表示、`seedSourceText` 価格固定、日次行保持期間、等）、ユーザー実機クライアント目視（[計画](batches/B-262-COOKING-GATHERING-FLOW.md) / [検証](audits/2026-12-19-B-262-verification.md) / [パトロール4](audits/2026-12-19-B-262-patrol-4-subq.md)）。
+
 - **Fugu Life Wave 2 Slice 2B（`B-245b-SLICE2B` CLOSED PASS・`main` 統合 `daa3526a`・作業ブランチ `8478e81c`）**:
   - 精錬（`miner_smelt` 6 C/8 XP・maxCount 64）・醸造（`alch_brew` 18 C/24 XP・maxCount 3）の報酬導線を実接続（`LifeContainerPricing`＋`LifeCompanionUiService.recordSmeltingActivity`/`recordBrewingActivity`、`COIN_PAYOUT/JOB_XP/QUEST_PROGRESS/RUNE_XP` 4 枝、`RUNE_XP` は職 XP の 30% を生活ルーン XP へ還元、入力 22 種・手動回収 `claimed>0` のみ記録）。醸造瓶は `fugu_life:brew_rewarded` 印で再醸造・再付与を防止。
   - `LifePayoutDispatcher` が `LIFE_QUEST` スロット `CLAIMING→CLAIMED`（隔離時 `QUARANTINED`）を COMMIT した後に `LifeCompanionBridge.pushStateToPlayer` で STATE_PAGE 群＋HUD を main thread 配送し、`/life` 再オープンなしで「受取済み」と所持金増加を即時反映（`LifeSlice1UiBotScenario` の再オープン経路を撤去）。
