@@ -1097,10 +1097,12 @@ export async function run(ctx) {
 
     const p0 = plotDef(0);
     await teleportFacing(p0.standPoint, { x: p0.clicked.x + 0.5, y: p0.clicked.y + 0.5, z: p0.clicked.z + 0.5 });
-    // The playback snapshot cache lags a fresh placement by up to ~5s
-    // (refreshStatusCacheAsync), so /tv near a just-placed TV answers
-    // "tv: unavailable" until the cache refreshes. Retry briefly on
-    // unavailable/no-response; any other tv: response is terminal.
+    // The playback snapshot cache lags a fresh placement (nearestTv reads
+    // the cache only, refreshed on a ~100s cycle), so bare "/tv play <src>"
+    // can answer "tv: unavailable" indefinitely after placement. Passing
+    // the explicit tvId makes handlePlay use loadSnapshot(tvId), which
+    // triggers an async refresh on cache miss; retry briefly until the
+    // warmed snapshot accepts. Any other tv: response is terminal.
     let playLine = null;
     const playDeadline = Date.now() + 20_000;
     let playAttempts = 0;
@@ -1108,7 +1110,7 @@ export async function run(ctx) {
     while (Date.now() < playDeadline) {
       playAttempts += 1;
       try {
-        lastPlayLine = await chatCmd(`/tv play ${FIXTURE_MEDIA_ID}`, (t) => t.includes("tv: "), { timeoutMs: 6_000 });
+        lastPlayLine = await chatCmd(`/tv play ${FIXTURE_MEDIA_ID} ${placed.tvId}`, (t) => t.includes("tv: "), { timeoutMs: 6_000 });
       } catch (err) {
         ctx.note(`tv play attempt ${playAttempts}: no tv: response (${err && err.message ? err.message : err}); retrying`);
         await ctx.sleep(1_200);
