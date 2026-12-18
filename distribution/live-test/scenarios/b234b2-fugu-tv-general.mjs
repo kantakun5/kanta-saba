@@ -149,6 +149,12 @@ export async function run(ctx) {
   const coreDb = path.join(serverHome, "plugins", "FuguCore", "fugu-core.db");
   const ordersDb = path.join(serverHome, "plugins", "FuguVillagerBridge", "equipment-orders.db");
   const tvDb = path.join(serverHome, "plugins", "FuguTv", "tv.db");
+  // Re-run safety: requestIds/stableOrderIds must be unique per execution so
+  // a previous run's equipment_orders row cannot collide (EXISTING_ORDER_
+  // CONFLICT / stale order lookup). RUN_START_MS also guards the public
+  // history evidence against a leftover row from a previous run.
+  const RUN_TAG = Date.now().toString(36);
+  const RUN_START_MS = Date.now();
 
   const M = {
     scenario: "b234b2-fugu-tv-general",
@@ -658,7 +664,10 @@ export async function run(ctx) {
       const p = plotDef(i);
       await rcon(`forceload add ${p.cx - 16} ${p.cz - 16} ${p.cx + 16} ${p.cz + 16}`);
       const fillReply = await rcon(`fill ${p.cx - 3} ${p.floorY} ${p.cz - 3} ${p.cx + 3} ${p.floorY} ${p.cz + 3} minecraft:stone`);
-      assert(fillReply.includes("Successfully filled"), `${p.id} platform fill failed: ${fillReply}`);
+      // Idempotent across consecutive runs: on a re-run the platform is
+      // already stone from the previous run and fill reports no changes.
+      assert(fillReply.includes("Successfully filled") || fillReply.includes("No blocks were filled"),
+        `${p.id} platform fill failed: ${fillReply}`);
       await rcon(`fill ${p.cx - 2} ${p.floorY + 1} ${p.cz - 2} ${p.cx + 2} ${p.floorY + 3} ${p.cz + 2} minecraft:air`);
     }
   }
@@ -741,6 +750,26 @@ export async function run(ctx) {
     return line;
   }
 
+  // Re-run cleanup: remove this bot's ACTIVE installations left behind by a
+  // previous (possibly failed) run so absolute-count assertions (3-TV cap)
+  // start from zero. tv.db may not exist on the very first run —
+  // activeInstallations() already maps SQL errors to [].
+  async function cleanupPreviousInstallations() {
+    const rows = activeInstallations();
+    if (rows.length === 0) {
+      ctx.note("cleanup: no ACTIVE tv_installations for fugubot1 (first run or already clean)");
+      return 0;
+    }
+    ctx.note(`cleanup: removing ${rows.length} leftover ACTIVE installation(s): ${rows.map((r) => r.tv_id).join(",")}`);
+    for (const row of rows) {
+      const reply = await rcon(`/tv admin remove ${row.tv_id}`);
+      ctx.note(`cleanup: /tv admin remove ${row.tv_id} -> ${reply.slice(0, 200)}`);
+    }
+    await until("leftover ACTIVE installations removed", () => (activeInstallations().length === 0 ? true : null), 30_000, 500);
+    M.cleanupRemovedTvIds = rows.map((r) => r.tv_id);
+    return rows.length;
+  }
+
   // ---- Steps ------------------------------------------------------------------
 
   async function stepJoinArenaFunding() {
@@ -757,10 +786,17 @@ export async function run(ctx) {
     await rcon(`effect give ${BOT1} minecraft:resistance 1000000 4 true`);
     await rcon(`clear ${BOT1}`);
     await rcon(`deop ${BOT1}`);
+    await cleanupPreviousInstallations();
     await buildPlots();
     const p0 = plotDef(0);
     await rcon(`tp ${BOT1} ${p0.standPoint.x + 0.5} ${p0.standPoint.y} ${p0.standPoint.z + 0.5}`);
     await ctx.sleep(800);
+    // Admin-remove (and any earlier pickup) issues return mail; drain the
+    // mailbox and re-clear so inventory-delta assertions in purchase flows
+    // only ever see items claimed by this run.
+    await claimMailbox();
+    await rcon(`clear ${BOT1}`);
+    await ctx.sleep(300);
     const bal = await ensureMinBalance(30_000);
     M.initialBalanceCoins = bal;
     M.wireErrorsAtJoin = [...wire.errors];
@@ -867,7 +903,7 @@ export async function run(ctx) {
     const spec = TV_SKUS.small;
     // (a) buyerUuid mismatch -> PERMISSION_DENIED / tv:buyer_mismatch
     const mismatch = await requestQuote({
-      requestId: "b234b2-rej-buyer-1", skuId: spec.skuId, unitPriceMinor: spec.priceMinor,
+      requestId: `b234b2-${RUN_TAG}-rej-buyer-1`, skuId: spec.skuId, unitPriceMinor: spec.priceMinor,
       buyer: "00000000-0000-4000-8000-000000000001",
     });
     M.rejections.buyerMismatch = mismatch;
@@ -879,7 +915,7 @@ export async function run(ctx) {
 
     // (b) price tamper at quote time (500001 minor at scale 2)
     const tampered = await requestQuote({
-      requestId: "b234b2-rej-price-1", skuId: spec.skuId, unitPriceMinor: spec.priceMinor + 1,
+      requestId: `b234b2-${RUN_TAG}-rej-price-1`, skuId: spec.skuId, unitPriceMinor: spec.priceMinor + 1,
     });
     M.rejections.priceTamperQuote = tampered;
     assert(tampered.accepted === false && tampered.rejectionCode === "RESYNC_RESUBSCRIBE_REQUIRED",
@@ -890,14 +926,14 @@ export async function run(ctx) {
 
     // (c) price tamper at submit time against a fresh valid quote
     const goodQuote = await requestQuote({
-      requestId: "b234b2-rej-quote-2", skuId: spec.skuId, unitPriceMinor: spec.priceMinor,
+      requestId: `b234b2-${RUN_TAG}-rej-quote-2`, skuId: spec.skuId, unitPriceMinor: spec.priceMinor,
     });
     assertAccepted(goodQuote, "rejection-probe quote");
     assert(goodQuote.detailOrEmpty === "equipment:QUOTE_ISSUED", `quote detail: ${goodQuote.detailOrEmpty}`);
     await ctx.sleep(500);
     const tamperedSubmit = await submitOrder({
-      requestId: "b234b2-rej-submit-1", quoteRequestId: "b234b2-rej-quote-2",
-      stableOrderId: "b234b2-rej-order-1", skuId: spec.skuId, unitPriceMinor: spec.priceMinor + 1,
+      requestId: `b234b2-${RUN_TAG}-rej-submit-1`, quoteRequestId: `b234b2-${RUN_TAG}-rej-quote-2`,
+      stableOrderId: `b234b2-${RUN_TAG}-rej-order-1`, skuId: spec.skuId, unitPriceMinor: spec.priceMinor + 1,
     });
     M.rejections.priceTamperSubmit = tamperedSubmit;
     assert(tamperedSubmit.accepted === false && tamperedSubmit.rejectionCode === "RESYNC_RESUBSCRIBE_REQUIRED",
@@ -908,14 +944,14 @@ export async function run(ctx) {
 
     // (d) expired quote: fresh quote, wait past the 60s TTL, submit once
     const expQuote = await requestQuote({
-      requestId: "b234b2-exp-quote-1", skuId: spec.skuId, unitPriceMinor: spec.priceMinor,
+      requestId: `b234b2-${RUN_TAG}-exp-quote-1`, skuId: spec.skuId, unitPriceMinor: spec.priceMinor,
     });
     assertAccepted(expQuote, "expiry-probe quote");
     ctx.note("expiry probe: waiting 65s for the 60s quote TTL to lapse");
     await ctx.sleep(65_000);
     const expired = await submitOrder({
-      requestId: "b234b2-exp-submit-1", quoteRequestId: "b234b2-exp-quote-1",
-      stableOrderId: "b234b2-expired-order-1", skuId: spec.skuId, unitPriceMinor: spec.priceMinor,
+      requestId: `b234b2-${RUN_TAG}-exp-submit-1`, quoteRequestId: `b234b2-${RUN_TAG}-exp-quote-1`,
+      stableOrderId: `b234b2-${RUN_TAG}-expired-order-1`, skuId: spec.skuId, unitPriceMinor: spec.priceMinor,
     });
     M.rejections.expiredQuote = expired;
     assert(expired.accepted === false && expired.rejectionCode === "RESYNC_RESUBSCRIBE_REQUIRED",
@@ -987,7 +1023,7 @@ export async function run(ctx) {
 
   async function stepPurchasePlacePickup() {
     const spec = TV_SKUS.small;
-    const record = await purchaseViaWire(spec, "b234b2-quote-1", "b234b2-order-1");
+    const record = await purchaseViaWire(spec, `b234b2-${RUN_TAG}-quote-1`, `b234b2-${RUN_TAG}-order-1`);
 
     // PDC identity on the claimed item.
     const info = tvItemInfos().find((i) => i.skuKey === "small" && i.token) || tvItemInfos().find((i) => i.skuKey === "small");
@@ -1054,6 +1090,10 @@ export async function run(ctx) {
       }
     }, 30_000, 1000);
     M.publicHistoryDb = historyRow;
+    // Re-run guard: a fixture row left by a previous run must not satisfy
+    // this run's evidence; the row must have been recorded during this run.
+    assert(Number(historyRow.recorded_at_ms) >= RUN_START_MS - 10_000,
+      `public history row predates this run (recorded_at_ms=${historyRow.recorded_at_ms}, runStart=${RUN_START_MS})`);
     assert(Number(historyRow.live_hint) === 0, `history live_hint must be 0: ${JSON.stringify(historyRow)}`);
     assert(historyRow.access_status === "VERIFIED_PUBLIC", `history access_status=${historyRow.access_status}`);
 
@@ -1073,9 +1113,9 @@ export async function run(ctx) {
     // place #2 and #3 (the return item already occupies plot P1 as ACTIVE #1).
     const activeBefore = activeInstallations().length;
     assert(activeBefore === 1, `expected exactly 1 ACTIVE before cap fill, got ${activeBefore}`);
-    await purchaseViaWire(spec, "b234b2-quote-2", "b234b2-order-2");
+    await purchaseViaWire(spec, `b234b2-${RUN_TAG}-quote-2`, `b234b2-${RUN_TAG}-order-2`);
     await placeTv(plotDef(1), "small");
-    await purchaseViaWire(spec, "b234b2-quote-3", "b234b2-order-3");
+    await purchaseViaWire(spec, `b234b2-${RUN_TAG}-quote-3`, `b234b2-${RUN_TAG}-order-3`);
     await placeTv(plotDef(2), "small");
     const atCap = activeInstallations();
     assert(atCap.length === 3, `expected 3 ACTIVE installations at cap, got ${atCap.length}`);
@@ -1083,7 +1123,7 @@ export async function run(ctx) {
       `all installations must be GENERAL_ORDER: ${JSON.stringify(atCap)}`);
 
     // 4th purchase is allowed (cap is placement-time); its placement must refuse.
-    await purchaseViaWire(spec, "b234b2-quote-4", "b234b2-order-4");
+    await purchaseViaWire(spec, `b234b2-${RUN_TAG}-quote-4`, `b234b2-${RUN_TAG}-order-4`);
     await placeTv(plotDef(3), "small", { expectRefusal: true });
     const afterRefusal = activeInstallations();
     assert(afterRefusal.length === 3, `installations must stay 3 after 4th refusal, got ${afterRefusal.length}`);
