@@ -17,6 +17,12 @@
 
 ## 1. いまの到達点（2026-12-19 結論）
 
+- **Fugu Life Wave 2 Slice 2B（`B-245b-SLICE2B` CLOSED PASS・`main` 統合 `daa3526a`・作業ブランチ `8478e81c`）**:
+  - 精錬（`miner_smelt` 6 C/8 XP・maxCount 64）・醸造（`alch_brew` 18 C/24 XP・maxCount 3）の報酬導線を実接続（`LifeContainerPricing`＋`LifeCompanionUiService.recordSmeltingActivity`/`recordBrewingActivity`、`COIN_PAYOUT/JOB_XP/QUEST_PROGRESS/RUNE_XP` 4 枝、`RUNE_XP` は職 XP の 30% を生活ルーン XP へ還元、入力 22 種・手動回収 `claimed>0` のみ記録）。醸造瓶は `fugu_life:brew_rewarded` 印で再醸造・再付与を防止。
+  - `LifePayoutDispatcher` が `LIFE_QUEST` スロット `CLAIMING→CLAIMED`（隔離時 `QUARANTINED`）を COMMIT した後に `LifeCompanionBridge.pushStateToPlayer` で STATE_PAGE 群＋HUD を main thread 配送し、`/life` 再オープンなしで「受取済み」と所持金増加を即時反映（`LifeSlice1UiBotScenario` の再オープン経路を撤去）。
+  - 検証: `fugu-life` **353 テスト全 PASS**・`verifyLifeArtifacts` PASS・`compileClientBotJava`/`:test` PASS・独立パトロール（ember×3＋subq-savant×1＋再パトロール）全 **P0=0/P1=0**・`slot-3` 2-Bot ライブ `b245b-life-slice2b` **2 回連続 PASS**（9/9 ステップ・`fuguOrViaErrorCount=0`・精錬 LIFE_PAY 600/MINER +8/life-xp +2、醸造 LIFE_PAY 1800/ALCHEMIST +24/依頼進捗 +1/life-xp +7）・実クライアント `b245b-slice1-ui -RequireCompanion` PASS（`statePush=immediate`・`CLAIMED(3)`・再オープンなし）＋独立 Visual QA PASS・`slot-3` 2,280 ファイル完全復元・lease 解放。本番/`pins.json` 未接触。
+  - 残置 P2（次スライス候補）: ルーン還元配送失敗の無ログ、`brew_rewarded` 細部（スタック > remaining の丸ごと skip・分割ループ途中例外）、境界/負系テスト追加余地、HUD 取得 RuntimeException の巻き添え、`ORIGIN_UNKNOWN` 解除コマンド・drag 等操作網羅・他職/Wave 2 SPI 接続は未着手。詳細は [計画](batches/B-245b-SLICE2B-CONTAINER-REWARDS.md) / [検証](audits/2026-12-19-B-245b-slice2b-verification.md)（[証跡](audits/2026-12-19-B-245b-slice2b-evidence/)）。
+
 - **Fugu Life Wave 2 Slice 2A（`B-245b-SLICE2A` CLOSED PASS・`main` 統合 `f60201e4`・作業ブランチ `8f624439`）**:
   - `fugu-life` へ ルーン XP 還元のメインスレッド移送、`LifePayoutDispatcher` の起動時 `IN_FLIGHT→UNKNOWN_PENDING` 復旧・10 秒タイムアウト・完走ボーナス同一 Tx 再評価・`LIFE_QUEST` 確定時 `CLAIMING→CLAIMED`（隔離時 `QUARANTINED`）遷移、`BukkitLifeCurrencyGateway` の国庫 2 脚目（`fugu-life:<idem>:treasury`・`fugu_life_tax_treasury`・国庫口座 `00000000-0000-0000-0000-000000000001`、`treasury_minor=0` は非発火）、反ファーム完全化（高価値/一般 2 バケット 2,048 上限・`ORIGIN_UNKNOWN` フェイルクローズ・12 イベント・ピストン元バケット・Falling unknown 伝播）、炉/醸造ロット追跡先行実装（PDC 台帳＋アイテム印 `fugu_life:furnace_lot`/`brew_lot`、手動投入/実移動数のみ消込/自動化除外/在庫管理、報酬未接続）を実装。
   - `fugu-companion-fabric/src/clientBot` へ実クライアント UI シナリオ `b245b-slice1-ui`（実採掘 10 石→依頼 COMPLETED→受取クリック→`ACTION_RESULT OK`→`/life` 再オープンで `CLAIMED(3)` 受取済み表示・所持金 +1,000 を確認）＋`real-client-test.ps1` 限定分岐、`distribution` へ 2-Bot ライブ検証 `b245b-life-slice2a`（Slice 1 回帰＋反ファーム 0 成長＋`treasury_minor=0` 全行 CONFIRMED）を追加。

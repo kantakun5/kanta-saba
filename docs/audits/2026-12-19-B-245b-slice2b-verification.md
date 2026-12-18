@@ -130,5 +130,8 @@
 
 ## 6. コミット・統合
 
-- 最終再パトロール（ライブシナリオ修正後）PASS（上記 §3.3）。
-- 作業ブランチコミット・`main` 統合・`STATUS.md`/`NEXT-CONTEXT.md` 更新の結果は `main` 側で確定（コミット後に記録）。
+- 最終再パトロール（ライブシナリオ修正後）**PASS**（P0=0 / P1=0 / P2=6、上記 §3.3）。前回 P1/P2 の全件反映、`acceptConsumedFuel` の誤成功防止、window close 後の inventory 実数確認、Step9 potion ベースライン、実機証跡との全項目一致を確認。
+- 作業ブランチ `feat/b245b-life-slice2b`: `8478e81c feat(B-245b): Fugu Life Wave 2 Slice 2B — 精錬・醸造の報酬導線接続＋CLAIMED 即時反映`。
+- `main` 統合: `daa3526a merge(B-245b): Fugu Life Wave 2 Slice 2B — 精錬・醸造の報酬導線接続＋CLAIMED 即時反映`（統合時の `main` 先端は `12324875`。並行レーンの docs 1 コミット後へ競合なくマージ）。
+- `main` 側 docs 更新: `docs/STATUS.md`「いまここ」・`docs/NEXT-CONTEXT.md` §1 先頭へ Slice 2B 完了・検証結果を追記（本コミット）。`docs/STATUS.md` / `docs/NEXT-CONTEXT.md` は作業ブランチでは未編集。
+- 検証スロット `slot-3` は復元済み（2,280 ファイル SHA-256 一致）、lease `lease-cf1a24f1a683` 解放済み、一時バックアップ・台帳削除済み。本番・`pins.json` 等の保護対象は未接触。
