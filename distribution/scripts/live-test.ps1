@@ -39,6 +39,9 @@ if (Test-Path -LiteralPath $EnvScript) {
 $InfraCommon = Join-Path $PSScriptRoot "lib\infra-common.ps1"
 if (-not (Test-Path -LiteralPath $InfraCommon)) { throw "REFUSAL: infra-common.ps1 not found; .fugu-infra gate unavailable" }
 . $InfraCommon
+$PaperJvmScript = Join-Path $PSScriptRoot "fugu-paper-jvm.ps1"
+if (-not (Test-Path -LiteralPath $PaperJvmScript)) { throw "fugu-paper-jvm.ps1 not found: $PaperJvmScript" }
+. $PaperJvmScript
 $script:InfraLock = $null
 $LiveRoot = Join-Path $Root "distribution\live-test"
 $JavaExe = Join-Path $JavaHome "bin\java.exe"
@@ -1403,7 +1406,8 @@ try {
   $env:JAVA_HOME = $JavaHome
   $env:PATH = "$JavaHome\bin;$env:PATH"
   Write-Host "START paper pid pending"
-  $script:PaperProc = Start-Process -FilePath $JavaExe -ArgumentList '-Xms1G -Xmx2G -jar paper.jar --nogui' -WorkingDirectory $script:TargetFull -RedirectStandardOutput $paperOut -RedirectStandardError $paperErr -PassThru -WindowStyle Hidden
+  $jvmArgs = @(Get-FuguPaperJvmArgs)
+  $script:PaperProc = Start-Process -FilePath $JavaExe -ArgumentList ($jvmArgs + @('-jar', 'paper.jar', '--nogui')) -WorkingDirectory $script:TargetFull -RedirectStandardOutput $paperOut -RedirectStandardError $paperErr -PassThru -WindowStyle Hidden
   $script:PaperPid = [int]$script:PaperProc.Id
   $script:PaperCreated = Get-ProcessCreated $script:PaperPid
   Write-LiveMarker

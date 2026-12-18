@@ -1,0 +1,12 @@
+=== media 繝医Φ繝阪Ν迥ｶ諷・(fugu-media / media.knt5.com) ===
+ConfigPath : C:\Users\12100f\.cloudflared\fugu-media.yml
+險ｭ螳壹ヵ繧｡繧､繝ｫ: 縺ゅｊ
+tunnel ID  : 荳閾ｴ (fugu-media)
+cloudflared : C:\Program Files (x86)\cloudflared\cloudflared.exe
+LogDir     : C:\Users\12100f\AppData\Local\fugu-media-tunnel
+讓呎ｺ門・蜉帙Ο繧ｰ: C:\Users\12100f\AppData\Local\fugu-media-tunnel\cloudflared-media.out.log
+讓呎ｺ悶お繝ｩ繝ｼ繝ｭ繧ｰ: C:\Users\12100f\AppData\Local\fugu-media-tunnel\cloudflared-media.err.log
+PID繝輔ぃ繧､繝ｫ : C:\Users\12100f\AppData\Local\fugu-media-tunnel\media-tunnel.pid
+PID繝輔ぃ繧､繝ｫ縺ｮ荳ｭ霄ｫ: 5148
+遞ｼ蜒堺ｸｭ: 縺ｯ縺・(PID: 5148)
+謗･邯夂匳骭ｲ繝ｭ繧ｰ (Registered tunnel connection): 2 莉ｶ
