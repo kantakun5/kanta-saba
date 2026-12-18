@@ -7,21 +7,21 @@
   "detailTarget": "fugubot1",
   "detailLines": 8,
   "error": null,
-  "startedAtMs": 1797605843883,
-  "finishedAtMs": 1797605854835,
-  "elapsedMs": 10952,
+  "startedAtMs": 1797607300688,
+  "finishedAtMs": 1797607309940,
+  "elapsedMs": 9252,
   "steps": [
-    { "name": "join_world", "status": "PASS", "detail": "Joined as fugubot1", "durationMs": 7814 },
-    { "name": "01_vanilla_tab", "status": "PASS", "detail": "Captured normal TAB list with Jukebox chip hook active", "durationMs": 1144 },
-    { "name": "02_tab_overlay_open", "status": "PASS", "detail": "Opened unified MC UI v2 TabOverlayScreen (wide=true, rows=1)", "durationMs": 649 },
-    { "name": "03_tab_overlay_detail", "status": "PASS", "detail": "Loaded detail via fugu:tab_s2c for fugubot1 (lines=8)", "durationMs": 492 },
-    { "name": "04_tab_overlay_pay_hidden", "status": "PASS", "detail": "Pay entry hidden/disabled in Phase 1 (no pay input mode)", "durationMs": 453 },
-    { "name": "cleanup_and_verify", "status": "PASS", "detail": "All 4 screenshots verified (>10KB)", "durationMs": 400 }
+    { "name": "join_world", "status": "PASS", "detail": "Joined as fugubot1", "durationMs": 6177 },
+    { "name": "01_vanilla_tab", "status": "PASS", "detail": "Captured normal TAB list with Jukebox chip hook active", "durationMs": 1070 },
+    { "name": "02_tab_overlay_open", "status": "PASS", "detail": "Opened unified MC UI v2 TabOverlayScreen (wide=true, rows=1)", "durationMs": 660 },
+    { "name": "03_tab_overlay_detail", "status": "PASS", "detail": "Loaded detail via fugu:tab_s2c for fugubot1 (lines=8)", "durationMs": 489 },
+    { "name": "04_tab_overlay_pay_hidden", "status": "PASS", "detail": "Pay entry hidden/disabled in Phase 1 (no pay input mode)", "durationMs": 462 },
+    { "name": "cleanup_and_verify", "status": "PASS", "detail": "All 4 screenshots verified (>10KB)", "durationMs": 394 }
   ],
   "screenshots": [
-    { "name": "01-vanilla-tab.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b215r-tab-reintegration\\distribution\\spikes\\evidence\\real-client\\20261218-235645-slot-3-p24496-tab-overhaul-ui\\01-vanilla-tab.png", "bytes": 430996 },
-    { "name": "02-tab-overlay-open.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b215r-tab-reintegration\\distribution\\spikes\\evidence\\real-client\\20261218-235645-slot-3-p24496-tab-overhaul-ui\\02-tab-overlay-open.png", "bytes": 154958 },
-    { "name": "03-tab-overlay-detail.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b215r-tab-reintegration\\distribution\\spikes\\evidence\\real-client\\20261218-235645-slot-3-p24496-tab-overhaul-ui\\03-tab-overlay-detail.png", "bytes": 152514 },
-    { "name": "04-tab-overlay-pay-hidden.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b215r-tab-reintegration\\distribution\\spikes\\evidence\\real-client\\20261218-235645-slot-3-p24496-tab-overhaul-ui\\04-tab-overlay-pay-hidden.png", "bytes": 150533 }
+    { "name": "01-vanilla-tab.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b215r-tab-reintegration\\distribution\\spikes\\evidence\\real-client\\20261219-002055-slot-3-p33396-tab-overhaul-ui\\01-vanilla-tab.png", "bytes": 435053 },
+    { "name": "02-tab-overlay-open.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b215r-tab-reintegration\\distribution\\spikes\\evidence\\real-client\\20261219-002055-slot-3-p33396-tab-overhaul-ui\\02-tab-overlay-open.png", "bytes": 156489 },
+    { "name": "03-tab-overlay-detail.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b215r-tab-reintegration\\distribution\\spikes\\evidence\\real-client\\20261219-002055-slot-3-p33396-tab-overhaul-ui\\03-tab-overlay-detail.png", "bytes": 153770 },
+    { "name": "04-tab-overlay-pay-hidden.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b215r-tab-reintegration\\distribution\\spikes\\evidence\\real-client\\20261219-002055-slot-3-p33396-tab-overhaul-ui\\04-tab-overlay-pay-hidden.png", "bytes": 151501 }
   ]
 }

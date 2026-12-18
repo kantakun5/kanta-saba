@@ -1,6 +1,6 @@
 # B-215R: B-215 TAB 再統合（最新 main 載せ替え・Phase 1: TAB＋player_directory V16）
 
-- **状態**: `計画`（最終監査官レビュー待ち・未実装）
+- **状態**: `CLOSED`（2026-12-19・単体2,706 PASS・独立パトロール P0/P1=0・実クライアント2回連続 PASS・Visual QA PASS・2-Bot回帰2回連続 PASS・main統合）
 - **作成日**: 2026-12-18
 - **ブランチ / Worktree**: `feat/b215r-tab-reintegration` / `C:\Users\12100f\.local\share\opencode\worktree\779a04\b215r-tab-reintegration`
 - **レーン**: `ses_d76b1186effe0wZKjSHOzXnzy5`
@@ -102,6 +102,15 @@
 - [ ] `live-test.ps1` 既存安定シナリオ 2回連続 PASS（`fuguVia=0`）。
 - [ ] `docs/audits/2026-12-18-B-215R-verification.md` とパトロール記録作成、未検証範囲明記、計画 CLOSED、main 統合完了。
 - [ ] 本番・`pins.json`・本番DB非接触、旧リソースパックZIP差分なし、作業ブランチで STATUS/NEXT-CONTEXT 非編集。
+
+## 5.1 完了記録（2026-12-19）
+- 単体テスト: 9 モジュール **2,706 tests / failures 0 / errors 0 / skipped 1**（既知 `PlayerdataPathsTest.liveWorldFolderUsesModernLayoutWhenPresent`）、`compileClientBotJava` PASS、`BOT_HITS=0`、`test-tab-seed.ps1` PASS。
+- 独立パトロール: 異種混成 4 体＋再パトロールで全領域 **P0=0 / P1=0**（残存 P2/P3 は [パトロール記録](../audits/2026-12-18-B-215R-patrol.md) §3 に明記）。
+- 実クライアント: `tab-overhaul-ui -RequireCompanion` **2 回連続 PASS**（`20261219-002055-slot-3-p33396-tab-overhaul-ui` / `20261219-002158-slot-3-p29524-tab-overhaul-ui`、各4枚・`fuguErrors=0`、[検証記録](../audits/2026-12-18-B-215R-verification.md)）。
+- Visual QA: 初回 FAIL（P1=2）→ バッジ修正・TAB シード適用後 **PASS（P0/P1/P2=0、P3=2）**（[Visual QA](../audits/2026-12-18-B-215R-visual-qa.md)）。
+- 2-Bot 回帰: `b200-companion-required` **2 回連続 PASS**（`fuguVia=0`）。
+- 計画書の最終監査官提出: Dot 監査キュー受付ID `ada0156404b2649df2c03fbde3a949cd431ecd6c13dbb324139b63700dd2c2ca`（本記録時点で判定票未返却）。
+- Phase 2（`/pay`・V17）は本計画の対象外として継続。
 
 ## 6. 実装チャットへの依頼文（要約）
 「最新 main 基準の `feat/b215r-tab-reintegration` で、参照ブランチ `feat/b215-tab-overhaul-pay` 先端 `ae0e7243` の TAB 実装を Phase 1 として再統合してください。`/pay` 関連（api/pay, core/pay, V17, paper/pay, `/pay`コマンド・権限, CurrencyCore差分, PayRuntime等）は一切持ち込まず、TAB から Pay 参照を除去して送金 UI と PAY アクションを無効化してください。`player_directory` は V16 として追加し、B-238 の V15 検証を維持してください。設計メモ `docs/audits/2026-12-18-B-215R-tab-design.md` と本計画書に従い、ファイル非重複のレーン（Core/Plugin/DataSources/CompanionClient/CompanionFabric/Distribution）で並列実装し、自己検証で完了宣言せず指揮官へ報告してください。」
