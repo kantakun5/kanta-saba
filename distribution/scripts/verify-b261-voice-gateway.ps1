@@ -73,19 +73,26 @@ $baseUrl = "http://127.0.0.1:$Port"
 
 function Get-ErrorBodyText {
   param($Exception)
+  # PS 5.1 Invoke-WebRequest puts the error body in ErrorDetails; the response
+  # stream may already be consumed by then, so try ErrorDetails first and
+  # only trust a non-empty stream read.
+  try {
+    if ($Exception.ErrorDetails -and $Exception.ErrorDetails.Message) {
+      return [string]$Exception.ErrorDetails.Message
+    }
+  } catch {
+    # fall through to the response stream below
+  }
   try {
     if ($Exception.Response -and $Exception.Response.GetResponseStream()) {
       $stream = $Exception.Response.GetResponseStream()
       $reader = New-Object System.IO.StreamReader($stream)
       $text = $reader.ReadToEnd()
       $reader.Dispose()
-      return [string]$text
+      if (-not [string]::IsNullOrWhiteSpace($text)) { return [string]$text }
     }
   } catch {
-    # fall through to ErrorDetails below
-  }
-  if ($Exception.ErrorDetails -and $Exception.ErrorDetails.Message) {
-    return [string]$Exception.ErrorDetails.Message
+    # fall through to empty
   }
   return ""
 }
@@ -99,12 +106,17 @@ function Invoke-GwJson {
   )
   $params = @{
     UseBasicParsing = $true
-    Method = $Method
     Uri = "$baseUrl$Path"
     TimeoutSec = 30
   }
+  # PS 5.1: explicit -Method Get throws "Cannot send a content-body with this
+  # verb-type" when combined with Headers, so omit Method for GET (default).
+  if ($Method -ne "Get") { $params.Method = $Method }
   if ($Headers) { $params.Headers = $Headers }
-  if ($null -ne $Body) {
+  # Note: a [string] parameter is "" (not $null) when omitted, so this must
+  # test emptiness; otherwise GET calls would send Body/ContentType and PS 5.1
+  # throws "Cannot send a content-body with this verb-type".
+  if (-not [string]::IsNullOrEmpty($Body)) {
     $params.Body = $Body
     $params.ContentType = "application/json; charset=utf-8"
   }
@@ -113,12 +125,12 @@ function Invoke-GwJson {
     return @{ Status = [int]$resp.StatusCode; Body = [string]$resp.Content }
   } catch {
     $status = 0
-    $bodyText = ""
     if ($_.Exception.Response) {
       try { $status = [int]$_.Exception.Response.StatusCode } catch { $status = 0 }
-      $bodyText = Get-ErrorBodyText $_.Exception
-    } elseif ($_.Exception.ErrorDetails -and $_.Exception.ErrorDetails.Message) {
-      $bodyText = [string]$_.Exception.ErrorDetails.Message
+    }
+    $bodyText = Get-ErrorBodyText $_.Exception
+    if ([string]::IsNullOrWhiteSpace($bodyText) -and $_.ErrorDetails -and $_.ErrorDetails.Message) {
+      $bodyText = [string]$_.ErrorDetails.Message
     }
     return @{ Status = $status; Body = $bodyText }
   }
@@ -144,13 +156,12 @@ function Assert-GwOk {
 }
 
 function Get-DiscordMessageId {
-  param([string]$MessageUrl, [string]$AttachmentUrl)
-  foreach ($u in @($AttachmentUrl, $MessageUrl)) {
-    if ($u -and $u -match '/attachments/\d+/(\d+)/') { return $Matches[1] }
-  }
-  foreach ($u in @($MessageUrl, $AttachmentUrl)) {
-    if ($u -and $u -match '/messages/(\d+)') { return $Matches[1] }
-  }
+  param([string]$MessageId, [string]$MessageUrl)
+  # Prefer the gateway response messageId (top-level Discord id). The attachment
+  # URL numbers are channel/attachment ids, never the message id, so they must
+  # not be used here. Only fall back to the messageUrl /channels/.../{id} tail.
+  if ($MessageId -and ([string]$MessageId -match '^\d+$')) { return [string]$MessageId }
+  if ($MessageUrl -and $MessageUrl -match '/channels/[^/]+/[^/]+/(\d+)') { return $Matches[1] }
   return $null
 }
 
@@ -187,7 +198,8 @@ try {
       throw "gateway exited during startup (exit=$($proc.ExitCode)). Check -GatewayJar / -SecretFile; startup logs are held in the temp dir and deleted on exit."
     }
     try {
-      $healthResp = Invoke-WebRequest -UseBasicParsing -Method Get -Uri "$baseUrl/health" -TimeoutSec 2
+      # No explicit -Method Get (PS 5.1 verb-type bug); plain URI means GET.
+      $healthResp = Invoke-WebRequest -UseBasicParsing -Uri "$baseUrl/health" -TimeoutSec 2
       $healthJson = Convert-JsonSafe ([string]$healthResp.Content)
       if ($healthJson -and [bool]$healthJson.ok) {
         if ($healthJson.PSObject.Properties.Name -contains "voiceAssetTtlSec" -and [long]$healthJson.voiceAssetTtlSec -ne $VoiceTtlSeconds) {
@@ -225,9 +237,10 @@ try {
   } catch {
     if ($_.Exception.Response) {
       try { $uploadStatus = [int]$_.Exception.Response.StatusCode } catch { $uploadStatus = 0 }
-      $uploadBody = Get-ErrorBodyText $_.Exception
-    } elseif ($_.Exception.ErrorDetails -and $_.Exception.ErrorDetails.Message) {
-      $uploadBody = [string]$_.Exception.ErrorDetails.Message
+    }
+    $uploadBody = Get-ErrorBodyText $_.Exception
+    if ([string]::IsNullOrWhiteSpace($uploadBody) -and $_.ErrorDetails -and $_.ErrorDetails.Message) {
+      $uploadBody = [string]$_.ErrorDetails.Message
     }
   }
   $uploadToken = $null
@@ -308,25 +321,44 @@ try {
     if ($postJson.PSObject.Properties.Name -contains "voiceMessage") {
       $voiceMessage = [bool]$postJson.voiceMessage
     }
+    $respMessageId = $null
+    if ($postJson.PSObject.Properties.Name -contains "messageId") {
+      $respMessageId = [string]$postJson.messageId
+    }
     $messageUrl = [string]$postJson.messageUrl
     $attachmentUrl = [string]$postJson.attachmentUrl
     $postJson = $null
-    $messageId = Get-DiscordMessageId -MessageUrl $messageUrl -AttachmentUrl $attachmentUrl
+    $messageId = Get-DiscordMessageId -MessageId $respMessageId -MessageUrl $messageUrl
+    $respMessageId = $null
     $messageUrl = $null
     $attachmentUrl = $null
     if ($messageId) {
+      $deleteBase = $null
+      $deleteUri = $null
       try {
         $deleteBase = $webhookUrl.Trim()
+        $threadId = $null
         $queryAt = $deleteBase.IndexOf("?")
-        if ($queryAt -ge 0) { $deleteBase = $deleteBase.Substring(0, $queryAt) }
+        if ($queryAt -ge 0) {
+          $query = $deleteBase.Substring($queryAt + 1)
+          $deleteBase = $deleteBase.Substring(0, $queryAt)
+          if ($query -match '(?:^|&)thread_id=([^&]+)') { $threadId = $Matches[1] }
+        }
         $deleteBase = $deleteBase.TrimEnd("/")
-        $delResp = Invoke-WebRequest -UseBasicParsing -Method Delete -Uri "$deleteBase/messages/$messageId" -TimeoutSec 30
-        $messageDeleted = ([int]$delResp.StatusCode -ge 200 -and [int]$delResp.StatusCode -lt 300)
+        $deleteUri = "$deleteBase/messages/$messageId"
+        if ($threadId) { $deleteUri += "?thread_id=$threadId" }
+        $threadId = $null
+        $delResp = Invoke-WebRequest -UseBasicParsing -Method Delete -Uri $deleteUri -TimeoutSec 30
+        $deleteBase = $null
+        $deleteUri = $null
+        $messageDeleted = ([int]$delResp.StatusCode -eq 200 -or [int]$delResp.StatusCode -eq 204)
         if (-not $messageDeleted) {
           Write-Warning "Discord test message delete returned http=$($delResp.StatusCode); please remove it manually."
         }
       } catch {
         $messageDeleted = $false
+        $deleteBase = $null
+        $deleteUri = $null
         Write-Warning "Discord test message delete failed; please remove the test message manually."
       }
     } else {

@@ -1997,6 +1997,7 @@ public final class MediaGatewayMain {
                         String att =
                                 posted.attachmentUrl() == null ? "" : posted.attachmentUrl();
                         String msg = posted.messageUrl() == null ? "" : posted.messageUrl();
+                        String mid = posted.messageId() == null ? "" : posted.messageId();
                         StringBuilder json =
                                 new StringBuilder(
                                         "{\"ok\":true,\"assetId\":\""
@@ -2005,6 +2006,8 @@ public final class MediaGatewayMain {
                                                 + escape(msg)
                                                 + "\",\"attachmentUrl\":\""
                                                 + escape(att)
+                                                + "\",\"messageId\":\""
+                                                + escape(mid)
                                                 + "\"");
                         if (voice) {
                             json.append(",\"voiceMessage\":").append(posted.voiceMessage());

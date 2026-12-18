@@ -18,22 +18,48 @@ public final class DiscordWebhookPoster {
     public static final int VOICE_MESSAGE_FLAG = 8192;
 
     public record Result(
-            boolean ok, String code, String messageUrl, String attachmentUrl, String detail, boolean voiceMessage) {
-        /** Previous 5-component shape (never a voice message). */
+            boolean ok,
+            String code,
+            String messageUrl,
+            String attachmentUrl,
+            String detail,
+            boolean voiceMessage,
+            String messageId) {
+        /** Previous 5-component shape (never a voice message, no message id). */
         public Result(boolean ok, String code, String messageUrl, String attachmentUrl, String detail) {
-            this(ok, code, messageUrl, attachmentUrl, detail, false);
+            this(ok, code, messageUrl, attachmentUrl, detail, false, null);
+        }
+
+        /** Previous 6-component shape (no message id). */
+        public Result(
+                boolean ok,
+                String code,
+                String messageUrl,
+                String attachmentUrl,
+                String detail,
+                boolean voiceMessage) {
+            this(ok, code, messageUrl, attachmentUrl, detail, voiceMessage, null);
         }
 
         static Result fail(String code, String detail) {
-            return new Result(false, code, null, null, detail, false);
+            return new Result(false, code, null, null, detail, false, null);
         }
 
         static Result ok(String messageUrl, String attachmentUrl, String detail) {
-            return new Result(true, "OK", messageUrl, attachmentUrl, detail, false);
+            return new Result(true, "OK", messageUrl, attachmentUrl, detail, false, null);
         }
 
         static Result ok(String messageUrl, String attachmentUrl, String detail, boolean voiceMessage) {
-            return new Result(true, "OK", messageUrl, attachmentUrl, detail, voiceMessage);
+            return new Result(true, "OK", messageUrl, attachmentUrl, detail, voiceMessage, null);
+        }
+
+        static Result ok(
+                String messageUrl,
+                String attachmentUrl,
+                String messageId,
+                String detail,
+                boolean voiceMessage) {
+            return new Result(true, "OK", messageUrl, attachmentUrl, detail, voiceMessage, messageId);
         }
     }
 
@@ -85,14 +111,24 @@ public final class DiscordWebhookPoster {
         byte[] multipart = buildVoiceMultipart(boundary, body, caption, durationMs, waveformBase64);
         Result attempted = sendMultipart(boundary, multipart);
         if (attempted.ok()) {
-            return Result.ok(attempted.messageUrl(), attempted.attachmentUrl(), attempted.detail(), true);
+            return Result.ok(
+                    attempted.messageUrl(),
+                    attempted.attachmentUrl(),
+                    attempted.messageId(),
+                    attempted.detail(),
+                    true);
         }
         if (!attempted.code().startsWith("DISCORD_HTTP_")) {
             return attempted;
         }
         Result fallback = post(body, VOICE_FILENAME, InspectService.VOICE_MIME, caption);
         if (fallback.ok()) {
-            return Result.ok(fallback.messageUrl(), fallback.attachmentUrl(), fallback.detail(), false);
+            return Result.ok(
+                    fallback.messageUrl(),
+                    fallback.attachmentUrl(),
+                    fallback.messageId(),
+                    fallback.detail(),
+                    false);
         }
         return fallback;
     }
@@ -122,7 +158,8 @@ public final class DiscordWebhookPoster {
         if (attachmentUrl != null) {
             attachmentUrl = extractUrlish(attachmentUrl, "\"url\":\"");
         }
-        return Result.ok(messageUrl, attachmentUrl, "posted");
+        String messageId = parseMessageId(json).orElse(null);
+        return Result.ok(messageUrl, attachmentUrl, messageId, "posted", false);
     }
 
     static byte[] buildMultipart(
@@ -273,5 +310,192 @@ public final class DiscordWebhookPoster {
             return Optional.empty();
         }
         return Optional.ofNullable(extractUrlish(section, "\"url\":\""));
+    }
+
+    /**
+     * Extracts the top-level {@code "id"} snowflake from a Discord webhook {@code ?wait=true}
+     * response. Only a key at object depth 1 counts, so an {@code "id"} nested inside {@code
+     * attachments} (or any other nested object/array) is never mistaken for the message id.
+     * Returns empty when the top-level id is absent or is not all digits.
+     */
+    static Optional<String> parseMessageId(String json) {
+        if (json == null) {
+            return Optional.empty();
+        }
+        int[] pos = {skipJsonWs(json, 0)};
+        if (pos[0] >= json.length() || json.charAt(pos[0]) != '{') {
+            return Optional.empty();
+        }
+        pos[0]++;
+        while (true) {
+            pos[0] = skipJsonWs(json, pos[0]);
+            if (pos[0] >= json.length()) {
+                return Optional.empty();
+            }
+            char c = json.charAt(pos[0]);
+            if (c == '}') {
+                return Optional.empty();
+            }
+            if (c == ',') {
+                pos[0]++;
+                continue;
+            }
+            if (c != '"') {
+                return Optional.empty();
+            }
+            String key = readJsonString(json, pos);
+            if (key == null) {
+                return Optional.empty();
+            }
+            pos[0] = skipJsonWs(json, pos[0]);
+            if (pos[0] >= json.length() || json.charAt(pos[0]) != ':') {
+                return Optional.empty();
+            }
+            pos[0]++;
+            pos[0] = skipJsonWs(json, pos[0]);
+            if ("id".equals(key)) {
+                if (pos[0] < json.length() && json.charAt(pos[0]) == '"') {
+                    String value = readJsonString(json, pos);
+                    return value != null && isDigits(value) ? Optional.of(value) : Optional.empty();
+                }
+                int start = pos[0];
+                while (pos[0] < json.length()
+                        && json.charAt(pos[0]) >= '0'
+                        && json.charAt(pos[0]) <= '9') {
+                    pos[0]++;
+                }
+                return pos[0] > start
+                        ? Optional.of(json.substring(start, pos[0]))
+                        : Optional.empty();
+            }
+            if (!skipJsonValue(json, pos)) {
+                return Optional.empty();
+            }
+        }
+    }
+
+    private static boolean isDigits(String s) {
+        if (s == null || s.isEmpty()) {
+            return false;
+        }
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c < '0' || c > '9') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static int skipJsonWs(String s, int i) {
+        while (i < s.length()) {
+            char c = s.charAt(i);
+            if (c != ' ' && c != '\t' && c != '\n' && c != '\r') {
+                break;
+            }
+            i++;
+        }
+        return i;
+    }
+
+    /** Reads a JSON string starting at the opening quote in {@code pos}; advances past it. */
+    private static String readJsonString(String s, int[] pos) {
+        int i = pos[0];
+        if (i >= s.length() || s.charAt(i) != '"') {
+            return null;
+        }
+        i++;
+        StringBuilder out = new StringBuilder();
+        while (i < s.length()) {
+            char c = s.charAt(i++);
+            if (c == '"') {
+                pos[0] = i;
+                return out.toString();
+            }
+            if (c != '\\') {
+                out.append(c);
+                continue;
+            }
+            if (i >= s.length()) {
+                return null;
+            }
+            char esc = s.charAt(i++);
+            switch (esc) {
+                case '"' -> out.append('"');
+                case '\\' -> out.append('\\');
+                case '/' -> out.append('/');
+                case 'b' -> out.append('\b');
+                case 'f' -> out.append('\f');
+                case 'n' -> out.append('\n');
+                case 'r' -> out.append('\r');
+                case 't' -> out.append('\t');
+                case 'u' -> {
+                    if (i + 4 > s.length()) {
+                        return null;
+                    }
+                    int code = 0;
+                    for (int k = 0; k < 4; k++) {
+                        int digit = Character.digit(s.charAt(i + k), 16);
+                        if (digit < 0) {
+                            return null;
+                        }
+                        code = (code << 4) + digit;
+                    }
+                    i += 4;
+                    out.append((char) code);
+                }
+                default -> out.append(esc);
+            }
+        }
+        return null;
+    }
+
+    /** Skips one JSON value starting at {@code pos} (whitespace already skipped). */
+    private static boolean skipJsonValue(String s, int[] pos) {
+        int i = pos[0];
+        if (i >= s.length()) {
+            return false;
+        }
+        char c = s.charAt(i);
+        if (c == '"') {
+            return readJsonString(s, pos) != null;
+        }
+        if (c == '{' || c == '[') {
+            int depth = 0;
+            while (i < s.length()) {
+                char ch = s.charAt(i);
+                if (ch == '"') {
+                    pos[0] = i;
+                    if (readJsonString(s, pos) == null) {
+                        return false;
+                    }
+                    i = pos[0];
+                    continue;
+                }
+                if (ch == '{' || ch == '[') {
+                    depth++;
+                } else if (ch == '}' || ch == ']') {
+                    depth--;
+                    i++;
+                    if (depth == 0) {
+                        pos[0] = i;
+                        return true;
+                    }
+                    continue;
+                }
+                i++;
+            }
+            return false;
+        }
+        // Number / true / false / null: runs until the next top-level delimiter.
+        while (i < s.length()) {
+            char ch = s.charAt(i);
+            if (ch == ',' || ch == '}' || ch == ']') {
+                break;
+            }
+            i++;
+        }
+        pos[0] = i;
+        return true;
     }
 }

@@ -722,6 +722,7 @@ class VoiceDiscordPosterTest {
             assertEquals("https://discord.com/channels/1/2/3", result.messageUrl());
             assertEquals(
                     "https://cdn.discordapp.com/attachments/1/2/voice-message.ogg", result.attachmentUrl());
+            assertEquals("1", result.messageId());
             assertEquals(1, mock.requests.size());
             assertTrue(mock.requestText(0).contains("\"flags\":8192"));
         }
@@ -735,6 +736,7 @@ class VoiceDiscordPosterTest {
             DiscordWebhookPoster.Result result = poster.postVoice(ogg, "MC:bob", 12_000L, null);
             assertTrue(result.ok(), result.code());
             assertFalse(result.voiceMessage());
+            assertEquals("1", result.messageId());
             assertEquals(2, mock.requests.size());
             assertTrue(mock.requestText(0).contains("\"flags\":8192"));
             String fallback = mock.requestText(1);
@@ -880,6 +882,8 @@ class VoiceHttpIntegrationTest {
                 assertEquals(200, posted.statusCode(), posted.body());
                 assertTrue(posted.body().contains("\"voiceMessage\":true"), posted.body());
                 assertTrue(posted.body().contains("\"messageUrl\":"), posted.body());
+                assertTrue(posted.body().contains("\"attachmentUrl\":"), posted.body());
+                assertTrue(posted.body().contains("\"messageId\":\"1\""), posted.body());
                 assertEquals(1, mock.requests.size());
                 String voiceRequest = mock.requestText(0);
                 assertTrue(voiceRequest.contains("\"flags\":8192"), voiceRequest);
@@ -898,6 +902,7 @@ class VoiceHttpIntegrationTest {
                 HttpResponse<String> posted2 = discordPost(http, base, assetId2, "MC:bob");
                 assertEquals(200, posted2.statusCode(), posted2.body());
                 assertTrue(posted2.body().contains("\"voiceMessage\":false"), posted2.body());
+                assertTrue(posted2.body().contains("\"messageId\":\"1\""), posted2.body());
                 assertEquals(3, mock.requests.size());
                 assertFalse(mock.requestText(2).contains("\"flags\""), mock.requestText(2));
 
