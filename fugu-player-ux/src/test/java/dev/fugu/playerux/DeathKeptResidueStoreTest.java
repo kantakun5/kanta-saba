@@ -391,6 +391,60 @@ class DeathKeptResidueStoreTest {
         assertEquals(List.of(), store(dir).takeForDelivery(player), "still exactly-once overall");
     }
 
+    /**
+     * B-251 patrol regression (re-stash path): when the delivery-retry {@code restash} save
+     * fails (full inventory leftover), the entries must stay pending in memory instead of
+     * being rolled back and lost — {@code takeForDelivery} already persisted the removal, so
+     * rollback would discard the residue immediately. After the path recovers, {@code
+     * saveSync()} persists them and a restarted store hands them out exactly once.
+     */
+    @Test
+    void restashRetainsOnSaveFailureThenRecoverySavePersistsExactlyOnce(@TempDir Path dir)
+            throws Exception {
+        UUID player = UUID.randomUUID();
+        FakeResidue residue =
+                new FakeResidue("minecraft:bone", 1, List.of("fugu_bosslife:residue_id"));
+
+        Path storeDir = dir.resolve("store");
+        Path file = storeDir.resolve(DeathKeptResidueStore.FILE_NAME);
+        DeathKeptResidueStore<FakeResidue> store =
+                new DeathKeptResidueStore<>(file, LOGGER, FAKE_CODEC);
+        assertEquals(List.of(), store.stash(player, List.of(residue)));
+
+        // Delivery attempt: removal is persisted before distribution (save-then-distribute).
+        List<FakeResidue> taken = store.takeForDelivery(player);
+        assertEquals(List.of(residue), taken);
+        assertEquals(0, store.pendingEncodedCount(player));
+
+        // Sabotage the store path so the re-stash save fails (inventory was full, caller
+        // re-stashes the leftover). Unlike stash(), restash must retain in memory and must
+        // not report the save-failed stacks as failures.
+        Files.delete(file);
+        Files.delete(storeDir);
+        Files.writeString(storeDir, "blocker", StandardCharsets.UTF_8);
+        List<FakeResidue> failures = store.restash(player, taken);
+        assertEquals(List.of(), failures, "save-failed re-stash entries are retained, not returned");
+        assertEquals(1, store.pendingEncodedCount(player), "leftover retained in memory");
+        assertTrue(store.hasPending(player));
+
+        // Recovery: restore the directory and flush (onDisable-equivalent saveSync). The
+        // retained entry must now be persisted.
+        Files.delete(storeDir);
+        Files.createDirectories(storeDir);
+        assertTrue(store.saveSync(), "recovery save succeeds");
+        String persisted = Files.readString(file, StandardCharsets.UTF_8);
+        assertTrue(persisted.contains("minecraft:bone"), persisted);
+
+        // After restart the retained residue is delivered exactly once.
+        DeathKeptResidueStore<FakeResidue> restarted =
+                new DeathKeptResidueStore<>(file, LOGGER, FAKE_CODEC);
+        assertEquals(List.of(residue), restarted.takeForDelivery(player));
+        assertEquals(List.of(), restarted.takeForDelivery(player), "still exactly-once overall");
+        DeathKeptResidueStore<FakeResidue> restartedAgain =
+                new DeathKeptResidueStore<>(file, LOGGER, FAKE_CODEC);
+        assertEquals(List.of(), restartedAgain.takeForDelivery(player));
+    }
+
     @Test
     void saveSyncFlushIsIdempotentAndPreservesPendingAcrossReload(@TempDir Path dir) {
         UUID player = UUID.randomUUID();

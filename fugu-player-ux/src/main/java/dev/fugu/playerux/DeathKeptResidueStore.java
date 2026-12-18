@@ -29,7 +29,13 @@ import org.bukkit.plugin.java.JavaPlugin;
  * only when the synchronous save succeeds (so a restart between death and respawn cannot lose
  * it); when that save fails this call's additions are rolled back and the original stacks are
  * returned to the caller, whose ground-drop fallback keeps them recoverable across a crash.
- * Stashed residue is returned on respawn/join. Delivery is <b>save-then-distribute</b>:
+ * The delivery-retry path is the exception: {@link #restash(UUID, List)} re-holds leftover
+ * stacks that did not fit the inventory and keeps them in memory even when its save fails
+ * (the stacks were already removed from the store once by {@link #takeForDelivery(UUID)}, so
+ * rolling them back would lose them outright; the next {@link #saveSync()} — including the
+ * onDisable flush — or the next delivery attempt persists/distributes them instead, and
+ * in-memory holding cannot double-deliver within the same process). Stashed residue is
+ * returned on respawn/join. Delivery is <b>save-then-distribute</b>:
  * {@link #takeForDelivery(UUID)} removes
  * the player's entries and persists that removal <em>before</em> returning the stacks, so the
  * same residue can never be handed out twice across a crash. If the removal cannot be persisted
@@ -106,9 +112,35 @@ public final class DeathKeptResidueStore<T> {
      * @return stacks that could NOT be encoded/stored (encode threw or produced blank output,
      *         or the synchronous save failed). Callers must not discard these: on death they go
      *         back into the vanilla drops so the player can pick them up (B-251 P11
-     *         encode/save-failure fallback).
+     *         encode/save-failure fallback). Delivery-retry re-stashing uses {@link
+     *         #restash(UUID, List)} instead, which retains entries in memory on save failure.
      */
     public synchronized List<T> stash(UUID playerId, List<T> stacks) {
+        return stashInternal(playerId, stacks, false);
+    }
+
+    /**
+     * Re-holds stacks that {@link #takeForDelivery(UUID)} already handed out once but that
+     * could not be given to the player (inventory full during delivery retry).
+     *
+     * <p>Unlike {@link #stash(UUID, List)} — whose caller ground-drops rolled-back stacks —
+     * a failed synchronous save here must NOT roll back: the removal was already persisted
+     * by {@code takeForDelivery}, so dropping the in-memory entries would lose the residue
+     * immediately. Instead the encoded entries stay pending in memory (logged at SEVERE)
+     * and the next {@link #saveSync()} (onDisable flush included) or the next
+     * join/respawn {@code takeForDelivery} persists and re-delivers them. Holding them in
+     * memory cannot double-deliver within the same process, and {@code takeForDelivery}'s
+     * save-then-distribute rule is unchanged.
+     *
+     * @return only the stacks that could not be encoded at all (encode threw or produced
+     *         blank output) and therefore cannot be retained; save-failed stacks are
+     *         retained in memory and are not reported here.
+     */
+    public synchronized List<T> restash(UUID playerId, List<T> stacks) {
+        return stashInternal(playerId, stacks, true);
+    }
+
+    private List<T> stashInternal(UUID playerId, List<T> stacks, boolean retainOnSaveFailure) {
         if (playerId == null || stacks == null || stacks.isEmpty()) {
             return List.of();
         }
@@ -138,20 +170,35 @@ public final class DeathKeptResidueStore<T> {
             int appendedAt = pending.size();
             pending.addAll(encoded);
             if (!saveSyncInternal()) {
-                // Roll back exactly this call's additions (fail-safe): the caller returns the
-                // original stacks to the ground drops, so a crash before the next flush cannot
-                // lose residue already removed from the drops. Prior pending entries stay intact.
-                pending.subList(appendedAt, pending.size()).clear();
-                if (pending.isEmpty()) {
-                    pendingEncoded.remove(playerId);
+                if (retainOnSaveFailure) {
+                    // Delivery-retry re-stash: takeForDelivery already persisted the removal,
+                    // so rolling back would lose these stacks outright. Keep them pending in
+                    // memory instead; the next saveSync() (onDisable flush included) or the
+                    // next delivery attempt persists/re-delivers them. No double delivery is
+                    // possible while they are only held here.
+                    logger.log(
+                            Level.SEVERE,
+                            "death-kept residue re-stash could not be persisted (save failed);"
+                                    + " retaining in memory for next flush/delivery retry player="
+                                    + playerId
+                                    + " count="
+                                    + encodedStacks.size());
+                } else {
+                    // Roll back exactly this call's additions (fail-safe): the caller returns the
+                    // original stacks to the ground drops, so a crash before the next flush cannot
+                    // lose residue already removed from the drops. Prior pending entries stay intact.
+                    pending.subList(appendedAt, pending.size()).clear();
+                    if (pending.isEmpty()) {
+                        pendingEncoded.remove(playerId);
+                    }
+                    failures.addAll(encodedStacks);
+                    logger.warning(
+                            "death-kept residue stash rolled back (save failed); stacks returned"
+                                    + " to caller player="
+                                    + playerId
+                                    + " count="
+                                    + encodedStacks.size());
                 }
-                failures.addAll(encodedStacks);
-                logger.warning(
-                        "death-kept residue stash rolled back (save failed); stacks returned"
-                                + " to caller player="
-                                + playerId
-                                + " count="
-                                + encodedStacks.size());
             }
         }
         return List.copyOf(failures);

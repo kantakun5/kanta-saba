@@ -240,8 +240,11 @@ public final class DeathKeepListener implements Listener {
      * Returns stashed boss residue to the player's inventory exactly once. The store persists
      * the removal before returning the stacks (save-then-distribute), so a crash mid-delivery
      * can never cause a double hand-out after restart. Anything that does not fit (full
-     * inventory) is re-stashed for the next join/respawn instead of being dropped on the ground
-     * (P11: ground drops would be unrecoverable behind the soulbind pickup guard).
+     * inventory) is re-stashed ({@link DeathKeptResidueStore#restash}) for the next
+     * join/respawn instead of being dropped on the ground (P11: ground drops would be
+     * unrecoverable behind the soulbind pickup guard). {@code restash} keeps such leftovers
+     * in memory even if its save fails (the removal is already persisted, so rolling back
+     * would lose them); the next flush (onDisable included) or delivery attempt retries.
      */
     private void deliverPendingBossResidue(Player player) {
         if (player == null) {
@@ -257,13 +260,15 @@ public final class DeathKeepListener implements Listener {
                         DeathKeepPricing::isEmpty,
                         stack -> player.getInventory().addItem(stack.clone()));
         if (!result.leftover().isEmpty()) {
+            // restash (not stash): leftovers were already removed from the store exactly once
+            // by takeForDelivery, so a save failure here must retain them in memory for the
+            // next flush/delivery retry instead of rolling back and losing them. Only stacks
+            // that cannot be encoded at all come back as failures (they cannot be retained).
             List<ItemStack> failures =
-                    keptResidueStore.stash(player.getUniqueId(), result.leftover());
+                    keptResidueStore.restash(player.getUniqueId(), result.leftover());
             if (!failures.isEmpty()) {
-                // Encode/save failure on re-stash (these stacks were decoded from the same
-                // codec, so this is save-side only): never ground-drop here; log loudly.
                 plugin.getLogger().warning(
-                        "death-kept residue re-stash failed player="
+                        "death-kept residue re-stash encode failed; stacks not retained player="
                                 + player.getUniqueId()
                                 + " count="
                                 + failures.size());

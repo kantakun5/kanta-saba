@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.fugu.api.item.BossResidueCatalog;
+import dev.fugu.contracts.error.FuguErrorCode;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -15,6 +16,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Logger;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
@@ -533,6 +535,112 @@ class HuntResidueWalMailboxTest {
         } catch (Exception ex) {
             throw new AssertionError(ex);
         }
+    }
+
+    // B-251 P2: mapErrorCode の明示分類を全列挙で固定する。
+    // 一時系は OUTCOME_UNKNOWN（拒否回数を増やさず再試行）、恒久系のみ EXPLICIT_REJECTED。
+    // 将来 enum が追加されたらこのテストが失敗し、分類の見直しを強制する（default は安全側）。
+    @Test
+    void mapErrorCodeClassifiesTransientPermanentAndUnknown() {
+        Map<FuguErrorCode, HuntResidueMailbox.DeliveryOutcome> expected =
+                new java.util.EnumMap<>(FuguErrorCode.class);
+        expected.put(FuguErrorCode.OK, HuntResidueMailbox.DeliveryOutcome.DELIVERED);
+        // 結果不明 / 一時系: 同一キーで再試行し、拒否回数を数えない
+        expected.put(FuguErrorCode.COMMIT_UNKNOWN, HuntResidueMailbox.DeliveryOutcome.OUTCOME_UNKNOWN);
+        expected.put(FuguErrorCode.QUEUE_FULL, HuntResidueMailbox.DeliveryOutcome.OUTCOME_UNKNOWN);
+        expected.put(FuguErrorCode.CORE_BACKPRESSURE, HuntResidueMailbox.DeliveryOutcome.OUTCOME_UNKNOWN);
+        expected.put(FuguErrorCode.STALE_CONTROL_EPOCH, HuntResidueMailbox.DeliveryOutcome.OUTCOME_UNKNOWN);
+        expected.put(FuguErrorCode.MAINTENANCE_REQUIRED, HuntResidueMailbox.DeliveryOutcome.OUTCOME_UNKNOWN);
+        expected.put(FuguErrorCode.INTERNAL, HuntResidueMailbox.DeliveryOutcome.OUTCOME_UNKNOWN);
+        expected.put(FuguErrorCode.ADMISSION_REJECTED, HuntResidueMailbox.DeliveryOutcome.OUTCOME_UNKNOWN);
+        // 恒久系: 拒否回数を数え、5回で退避する
+        expected.put(FuguErrorCode.INVALID_ARGUMENT, HuntResidueMailbox.DeliveryOutcome.EXPLICIT_REJECTED);
+        expected.put(FuguErrorCode.VALIDATION_FAILED, HuntResidueMailbox.DeliveryOutcome.EXPLICIT_REJECTED);
+        expected.put(FuguErrorCode.UNAUTHENTICATED, HuntResidueMailbox.DeliveryOutcome.EXPLICIT_REJECTED);
+        expected.put(FuguErrorCode.PERMISSION_DENIED, HuntResidueMailbox.DeliveryOutcome.EXPLICIT_REJECTED);
+        expected.put(FuguErrorCode.NOT_FOUND, HuntResidueMailbox.DeliveryOutcome.EXPLICIT_REJECTED);
+        expected.put(FuguErrorCode.ALREADY_EXISTS, HuntResidueMailbox.DeliveryOutcome.EXPLICIT_REJECTED);
+        expected.put(FuguErrorCode.IDEMPOTENCY_CONFLICT, HuntResidueMailbox.DeliveryOutcome.EXPLICIT_REJECTED);
+        expected.put(FuguErrorCode.INVARIANT_VIOLATION, HuntResidueMailbox.DeliveryOutcome.EXPLICIT_REJECTED);
+        expected.put(FuguErrorCode.SCHEMA_REJECTED, HuntResidueMailbox.DeliveryOutcome.EXPLICIT_REJECTED);
+        expected.put(FuguErrorCode.UNKNOWN_SCHEMA, HuntResidueMailbox.DeliveryOutcome.EXPLICIT_REJECTED);
+        expected.put(FuguErrorCode.POLICY_MISSING, HuntResidueMailbox.DeliveryOutcome.EXPLICIT_REJECTED);
+        expected.put(FuguErrorCode.PREFLIGHT_FAILED, HuntResidueMailbox.DeliveryOutcome.EXPLICIT_REJECTED);
+
+        assertEquals(
+                HuntResidueMailbox.DeliveryOutcome.OUTCOME_UNKNOWN,
+                HuntResidueMailbox.mapErrorCode(null));
+        for (FuguErrorCode code : FuguErrorCode.values()) {
+            HuntResidueMailbox.DeliveryOutcome want = expected.get(code);
+            assertTrue(want != null, "分類表に未登録の FuguErrorCode: " + code);
+            assertEquals(want, HuntResidueMailbox.mapErrorCode(code), code.name());
+        }
+    }
+
+    // B-251 P2: 一時系エラーコード（QUEUE_FULL 等）は5回を超えても拒否回数が増えず退避されず、
+    // 同一メールキーで再試行でき、復旧後の配送で1回だけ届くこと。
+    @Test
+    void transientErrorCodesAreNeverRetiredAndRetrySameKey(@TempDir Path dir) {
+        Path file = dir.resolve("hunt-residue.yml");
+        HuntResidueStore store = new HuntResidueStore(file, LOGGER);
+        UUID playerId = UUID.randomUUID();
+        String mailKey = HuntResidueMailbox.mailKey(ENC, playerId, residueId("nikillum"), "base");
+        store.addPending(
+                playerId, HuntResidueService.PendingToken.encode(residueId("nikillum"), mailKey, "Zm9v"));
+        assertTrue(store.save());
+
+        FuguErrorCode[] transientCodes = {
+            FuguErrorCode.QUEUE_FULL,
+            FuguErrorCode.CORE_BACKPRESSURE,
+            FuguErrorCode.STALE_CONTROL_EPOCH,
+            FuguErrorCode.MAINTENANCE_REQUIRED,
+            FuguErrorCode.INTERNAL,
+            FuguErrorCode.ADMISSION_REJECTED,
+            FuguErrorCode.COMMIT_UNKNOWN,
+        };
+        AtomicInteger idx = new AtomicInteger();
+        List<String> keys = new ArrayList<>();
+        HuntResidueMailbox.MailGateway transientGateway =
+                (pid, key, b64, count) -> {
+                    keys.add(key);
+                    return HuntResidueMailbox.mapErrorCode(
+                            transientCodes[idx.getAndIncrement() % transientCodes.length]);
+                };
+        List<String> messages = new ArrayList<>();
+        Player player = fakePlayer(playerId, messages, null);
+        HuntResidueService service =
+                service(dir, store, new HuntResidueMailbox(LOGGER, transientGateway), player);
+
+        // 退避ライン（5回）を超えても拒否回数は増えず、同一キーのまま保留が残る。
+        for (int i = 0; i < 7; i++) {
+            assertEquals(0, service.deliverPending(player));
+            assertEquals(1, store.pendingEncoded(playerId).size());
+            assertEquals(
+                    0,
+                    HuntResidueService.rejectedAttempts(store.pendingEncoded(playerId).get(0)),
+                    "一時エラーで拒否回数が増えないこと");
+            assertFalse(store.pendingEncoded(playerId).get(0).startsWith("rejected:"));
+            assertTrue(store.pendingEncoded(playerId).get(0).contains(mailKey));
+        }
+        assertEquals(7, keys.size());
+        assertTrue(keys.stream().allMatch(mailKey::equals), keys.toString());
+        assertFalse(messages.stream().anyMatch(m -> m.contains("サポートに連絡")));
+        try (var stream = Files.list(dir)) {
+            assertTrue(
+                    stream.noneMatch(
+                            p -> p.getFileName().toString().contains(".rejected-")
+                                    || p.getFileName().toString().contains("corrupt-pending")));
+        } catch (Exception ex) {
+            throw new AssertionError(ex);
+        }
+
+        // 復旧後は同一キーで1回だけ届く。
+        FakeGateway recovered = new FakeGateway(HuntResidueMailbox.DeliveryOutcome.DELIVERED);
+        HuntResidueService retryService =
+                service(dir, store, new HuntResidueMailbox(LOGGER, recovered), player);
+        assertEquals(1, retryService.deliverPending(player));
+        assertEquals(List.of(mailKey), recovered.keys);
+        assertTrue(store.pendingEncoded(playerId).isEmpty());
     }
 
     // P2-4: 第2保存の失敗時はダーティが保持され、復旧後のflushで確定マーク/枠が永続化される

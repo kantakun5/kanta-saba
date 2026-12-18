@@ -15,7 +15,10 @@ import org.bukkit.plugin.java.JavaPlugin;
  * <p>FuguCore の {@code RewardGrantService}（item_b64 メールボックス）へ冪等キー付きで配送し、
  * 結果を {@link DeliveryOutcome} で厳密に区別する。{@code COMMIT_UNKNOWN} と例外は
  * {@link DeliveryOutcome#OUTCOME_UNKNOWN} として安全側（成功扱いにしない）に倒し、
- * 呼び出し側は同一キーで再送しても二重配送にならない。</p>
+ * 呼び出し側は同一キーで再送しても二重配送にならない。一時系エラーコード
+ * （{@code QUEUE_FULL} 等）も {@code OUTCOME_UNKNOWN} へ倒し拒否回数に数えない。
+ * 恒久系のみ {@link DeliveryOutcome#EXPLICIT_REJECTED} とする（分類は
+ * {@link #mapErrorCode} の明示 switch を参照）。</p>
  */
 public final class HuntResidueMailbox {
     public enum DeliveryOutcome {
@@ -116,14 +119,55 @@ public final class HuntResidueMailbox {
         }
     }
 
+    /**
+     * エラーコードを配送結果へ明示分類する。
+     *
+     * <ul>
+     *   <li>{@code OK} → {@code DELIVERED}</li>
+     *   <li>{@code COMMIT_UNKNOWN} / null / 一時系（{@code QUEUE_FULL}・{@code
+     *       CORE_BACKPRESSURE}・{@code STALE_CONTROL_EPOCH}・{@code MAINTENANCE_REQUIRED}・
+     *       {@code INTERNAL}・{@code ADMISSION_REJECTED}）→ {@code OUTCOME_UNKNOWN}
+     *       （拒否回数を増やさず同一キーで再試行し、退避しない）</li>
+     *   <li>恒久系（{@code INVALID_ARGUMENT}・{@code VALIDATION_FAILED}・{@code
+     *       UNAUTHENTICATED}・{@code PERMISSION_DENIED}・{@code NOT_FOUND}・{@code
+     *       ALREADY_EXISTS}・{@code IDEMPOTENCY_CONFLICT}・{@code INVARIANT_VIOLATION}・
+     *       {@code SCHEMA_REJECTED}・{@code UNKNOWN_SCHEMA}・{@code POLICY_MISSING}・
+     *       {@code PREFLIGHT_FAILED}）→ {@code EXPLICIT_REJECTED}</li>
+     *   <li>将来追加される未知のコード → {@code OUTCOME_UNKNOWN}（安全側）</li>
+     * </ul>
+     */
     static DeliveryOutcome mapErrorCode(dev.fugu.contracts.error.FuguErrorCode code) {
-        if (code == null || code == dev.fugu.contracts.error.FuguErrorCode.COMMIT_UNKNOWN) {
+        if (code == null) {
             return DeliveryOutcome.OUTCOME_UNKNOWN;
         }
-        if (code == dev.fugu.contracts.error.FuguErrorCode.OK) {
-            return DeliveryOutcome.DELIVERED;
+        switch (code) {
+            case OK:
+                return DeliveryOutcome.DELIVERED;
+            case COMMIT_UNKNOWN:
+            case QUEUE_FULL:
+            case CORE_BACKPRESSURE:
+            case STALE_CONTROL_EPOCH:
+            case MAINTENANCE_REQUIRED:
+            case INTERNAL:
+            case ADMISSION_REJECTED:
+                return DeliveryOutcome.OUTCOME_UNKNOWN;
+            case INVALID_ARGUMENT:
+            case VALIDATION_FAILED:
+            case UNAUTHENTICATED:
+            case PERMISSION_DENIED:
+            case NOT_FOUND:
+            case ALREADY_EXISTS:
+            case IDEMPOTENCY_CONFLICT:
+            case INVARIANT_VIOLATION:
+            case SCHEMA_REJECTED:
+            case UNKNOWN_SCHEMA:
+            case POLICY_MISSING:
+            case PREFLIGHT_FAILED:
+                return DeliveryOutcome.EXPLICIT_REJECTED;
+            default:
+                // 将来 enum が増えたら安全側（再試行可能）へ倒す。
+                return DeliveryOutcome.OUTCOME_UNKNOWN;
         }
-        return DeliveryOutcome.EXPLICIT_REJECTED;
     }
 
     private static boolean isCorePluginEnabled() {
@@ -184,10 +228,12 @@ public final class HuntResidueMailbox {
             DeliveryOutcome mapped = mapErrorCode(result.errorCode());
             if (mapped == DeliveryOutcome.OUTCOME_UNKNOWN) {
                 logger.warning(
-                        "Hunt residue mailbox grant returned COMMIT_UNKNOWN; outcome unknown player="
+                        "Hunt residue mailbox grant outcome unknown/transient; will retry same key player="
                                 + playerId
                                 + " key="
-                                + idempotencyKey);
+                                + idempotencyKey
+                                + " code="
+                                + result.errorCode());
             } else if (mapped == DeliveryOutcome.EXPLICIT_REJECTED) {
                 logger.warning(
                         "Hunt residue mailbox grant rejected; retaining item player="
