@@ -61,6 +61,13 @@ const CUT04_HYPE_SECTION_END_MS = 44_000;
 const CUT04_CALM_CENTER_MS = 10_000;
 const CUT04_HYPE_CENTER_MS = 33_750;
 const CUT04_OBSERVE_MS = 3_000;
+// real-client-test.ps1 invokes this seed with identical arguments for the 5 jukebox
+// scenarios (jukebox-v2 / -menu / -hud-customizer / -sub-import / -discover) and that
+// script is out of B-260 scope, so a scenario CLI flag cannot be added from here.
+// As an exclusion lever instead: set FUGU_SEED_EXCLUDE_CUT04=1 in the environment to
+// skip the CUT04 probe track (other scenarios then seed exactly TRACK1+TRACK2 as
+// before). Default (unset) keeps the probe track so jukebox-v2 CUT04 works unchanged.
+const CUT04_SEED_INCLUDED = process.env.FUGU_SEED_EXCLUDE_CUT04 !== "1";
 
 const ALBUM = {
   albumId: "alb_v2shot01",
@@ -594,7 +601,9 @@ function seed(serverHome, statePath, slot, serverPort, emptyLibrary = false) {
 
   const audio1 = generateStereoOggOpus(DEFAULT_FFMPEG, TRACK1.freqL, TRACK1.freqR, "t1");
   const audio2 = generateStereoOggOpus(DEFAULT_FFMPEG, TRACK2.freqL, TRACK2.freqR, "t2");
-  const audio3 = generateStereoOggOpus(DEFAULT_FFMPEG, CUT04_TRACK.freqL, CUT04_TRACK.freqR, "t3");
+  const audio3 = CUT04_SEED_INCLUDED
+    ? generateStereoOggOpus(DEFAULT_FFMPEG, CUT04_TRACK.freqL, CUT04_TRACK.freqR, "t3")
+    : Buffer.alloc(0);
   const audioHash1 = sha256Hex(audio1);
   const audioHash2 = sha256Hex(audio2);
   const audioHash3 = sha256Hex(audio3);
@@ -607,7 +616,7 @@ function seed(serverHome, statePath, slot, serverPort, emptyLibrary = false) {
   }
   const viz1 = generateVizBinary(TRACK_DURATION_MS, TRACK1.bpm, 0);
   const viz2 = generateVizBinary(TRACK_DURATION_MS, TRACK2.bpm, 6);
-  const viz3 = generateCut04ProbeVizBinary(TRACK_DURATION_MS, CUT04_TRACK.bpm);
+  const viz3 = CUT04_SEED_INCLUDED ? generateCut04ProbeVizBinary(TRACK_DURATION_MS, CUT04_TRACK.bpm) : null;
 
   writeTracked(path.join(mediaDir, "audio", `${audioHash1}.ogg`), audio1);
   writeTracked(path.join(mediaDir, "covers", `${coverHash1}.png`), cover1);
@@ -618,8 +627,10 @@ function seed(serverHome, statePath, slot, serverPort, emptyLibrary = false) {
   writeTracked(path.join(mediaDir, "viz", `${audioHash2}.viz`), viz2);
 
   // B-260 CUT04 probe track: audio + probe .viz only (cover reuses coverHash1; not added to the album).
-  writeTracked(path.join(mediaDir, "audio", `${audioHash3}.ogg`), audio3);
-  writeTracked(path.join(mediaDir, "viz", `${audioHash3}.viz`), viz3);
+  if (CUT04_SEED_INCLUDED) {
+    writeTracked(path.join(mediaDir, "audio", `${audioHash3}.ogg`), audio3);
+    writeTracked(path.join(mediaDir, "viz", `${audioHash3}.viz`), viz3);
+  }
 
   // Backup and write temporary STANDALONE config.yml
   const configPath = path.join(pluginDir, "config.yml");
@@ -664,14 +675,16 @@ function seed(serverHome, statePath, slot, serverPort, emptyLibrary = false) {
     defaultCoverHash: coverHash2,
     firstAddedEpochSec: nowSec,
   }));
-  keptMedia.push(JSON.stringify({
-    audioHash: audioHash3,
-    format: "opus",
-    sizeBytes: audio3.length,
-    durationMs: TRACK_DURATION_MS,
-    defaultCoverHash: coverHash1,
-    firstAddedEpochSec: nowSec,
-  }));
+  if (CUT04_SEED_INCLUDED) {
+    keptMedia.push(JSON.stringify({
+      audioHash: audioHash3,
+      format: "opus",
+      sizeBytes: audio3.length,
+      durationMs: TRACK_DURATION_MS,
+      defaultCoverHash: coverHash1,
+      firstAddedEpochSec: nowSec,
+    }));
+  }
   fs.writeFileSync(mediaIndexPath, `${keptMedia.join("\n")}\n`, "utf8");
 
   const tracksNdjson = emptyLibrary
@@ -680,7 +693,10 @@ function seed(serverHome, statePath, slot, serverPort, emptyLibrary = false) {
         JSON.stringify(buildTrackObject(TRACK1, audioHash1, coverHash1, nowSec)),
         JSON.stringify(buildTrackObject(TRACK2, audioHash2, coverHash2, nowSec)),
         // B-260 CUT04 probe track (library only; the shared album still contains TRACK1+TRACK2).
-        JSON.stringify(buildTrackObject(CUT04_TRACK, audioHash3, coverHash1, nowSec)),
+        // Skipped entirely when FUGU_SEED_EXCLUDE_CUT04=1 (see CUT04_SEED_INCLUDED above).
+        ...(CUT04_SEED_INCLUDED
+          ? [JSON.stringify(buildTrackObject(CUT04_TRACK, audioHash3, coverHash1, nowSec))]
+          : []),
       ].join("\n") + "\n";
 
   const albumsNdjson = emptyLibrary ? "" : JSON.stringify(buildAlbumObject(coverHash1, nowSec)) + "\n";
@@ -708,9 +724,10 @@ function seed(serverHome, statePath, slot, serverPort, emptyLibrary = false) {
     emptyLibrary,
     audioHash1,
     audioHash2,
-    audioHash3,
+    audioHash3: CUT04_SEED_INCLUDED ? audioHash3 : null,
     coverHash1,
     coverHash2,
+    cut04Included: CUT04_SEED_INCLUDED,
     cut04TrackId: CUT04_TRACK.trackId,
     cut04CalmCenterMs: CUT04_CALM_CENTER_MS,
     cut04HypeCenterMs: CUT04_HYPE_CENTER_MS,
@@ -722,7 +739,10 @@ function seed(serverHome, statePath, slot, serverPort, emptyLibrary = false) {
   fs.mkdirSync(path.dirname(path.resolve(statePath)), { recursive: true });
   fs.writeFileSync(path.resolve(statePath), JSON.stringify(stateDoc, null, 2), "utf8");
   console.log(
-    `JUKEBOX_SEED ok port=${standalonePort} t1=${TRACK1.trackId}(${audio1.length}B) t2=${TRACK2.trackId}(${audio2.length}B) t3=${CUT04_TRACK.trackId}(${audio3.length}B)`
+    `JUKEBOX_SEED ok port=${standalonePort} t1=${TRACK1.trackId}(${audio1.length}B) t2=${TRACK2.trackId}(${audio2.length}B) ` +
+      (CUT04_SEED_INCLUDED
+        ? `t3=${CUT04_TRACK.trackId}(${audio3.length}B)`
+        : "t3=excluded(FUGU_SEED_EXCLUDE_CUT04=1)")
   );
 }
 

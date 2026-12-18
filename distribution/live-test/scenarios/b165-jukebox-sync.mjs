@@ -1946,6 +1946,10 @@ export async function run(ctx) {
     // harness can summon+observe them; unobservable items are deferred to unit
     // tests and real-client CUT04 and noted below (trade GUI operation is not
     // required in this harness).
+    // Explicitly NOT covered by this harness (deferred to unit tests / CUT04, per
+    // B-260 section 3.8): duplicate-session handling, cold-cache/missing-.viz
+    // behaviour, and normal trade / pet-behaviour contrast. Trade GUI operation is
+    // not required here.
     // -----------------------------------------------------------------------
     await ctx.step(
       "mob headbang default on, exclusion, status & toggle (B-260)",
@@ -1973,6 +1977,9 @@ export async function run(ctx) {
           defaultSettingNote = `settings-file-unreadable (${err.message})`;
         }
         ctx.note(`headbang default setting at step start: ${defaultSettingNote}`);
+        ctx.note(
+          "deferred to unit tests/CUT04 (not covered by this harness): duplicate-session, cold-cache/missing-.viz, normal trade/pet-behaviour contrast"
+        );
 
         const ownerNbt = uuidToNbtInts(uuids[BOT1]);
         await rcon(
@@ -2035,6 +2042,16 @@ export async function run(ctx) {
         }
         function fmtPitches(list) {
           return list.map((n) => n.toFixed(1)).join(",");
+        }
+        function readBot1HeadbangSetting() {
+          try {
+            const settingsPath = path.join(dataDir, "players", uuids[BOT1], "settings.json");
+            if (!fs.existsSync(settingsPath)) return null;
+            const parsed = JSON.parse(fs.readFileSync(settingsPath, "utf8"));
+            return typeof parsed.mobHeadbangEnabled === "boolean" ? parsed.mobHeadbangEnabled : null;
+          } catch {
+            return null;
+          }
         }
 
         async function readPitch(tag) {
@@ -2126,12 +2143,16 @@ export async function run(ctx) {
             );
           }
 
+          // Wolf/named-villager pitch gates deliberately use the pitch axis only: AI walking
+          // mainly varies yaw, while pitch is the headbang signal. The relative ON/OFF
+          // pitch contrast for walking mobs is provided by real-client CUT04.
+          ctx.note("wolf/named-villager gates use pitch axis (walking mainly varies yaw); relative contrast covered by CUT04");
           let wolfNote = "deferred to CUT04/unit tests (wolf not observable in harness)";
           if (pitches.wolf.length >= 4) {
             if (!pitchMoving(pitches.wolf)) {
               throw new Error(`standing tamed wolf did not headbang (pitches=${fmtPitches(pitches.wolf)})`);
             }
-            wolfNote = `standing tamed wolf headbanged (range=${pitchRange(pitches.wolf).toFixed(1)})`;
+            wolfNote = `standing tamed wolf headbanged (pitch range=${pitchRange(pitches.wolf).toFixed(1)})`;
           } else {
             ctx.note(`wolf samples=${pitches.wolf.length}; ${wolfNote}`);
           }
@@ -2140,7 +2161,7 @@ export async function run(ctx) {
             if (!pitchMoving(pitches.namedVil)) {
               throw new Error(`named villager did not headbang (pitches=${fmtPitches(pitches.namedVil)})`);
             }
-            namedVilNote = `named villager headbanged (range=${pitchRange(pitches.namedVil).toFixed(1)})`;
+            namedVilNote = `named villager headbanged (pitch range=${pitchRange(pitches.namedVil).toFixed(1)})`;
           } else {
             ctx.note(`named villager samples=${pitches.namedVil.length}; ${namedVilNote}`);
           }
@@ -2167,6 +2188,11 @@ export async function run(ctx) {
             throw new Error(`headbang off failed: ${hbOff}`);
           }
           headbangCurrentlyOff = true;
+          const offSetting = readBot1HeadbangSetting();
+          if (offSetting !== null && offSetting !== false) {
+            throw new Error(`/jb headbang off not persisted (mobHeadbangEnabled=${offSetting})`);
+          }
+          ctx.note(`headbang setting after off: mobHeadbangEnabled=${offSetting} (null=file unreadable)`);
           await pollPhase(8, "pigB");
           if (pitches.pigB.length < 4) {
             throw new Error(`failed to read pig Rotation samples after headbang off: ${pitches.pigB.length}`);
@@ -2188,6 +2214,11 @@ export async function run(ctx) {
             throw new Error(`headbang on failed: ${hbOn}`);
           }
           headbangCurrentlyOff = false;
+          const onSetting = readBot1HeadbangSetting();
+          if (onSetting !== null && onSetting !== true) {
+            throw new Error(`/jb headbang on not persisted (mobHeadbangEnabled=${onSetting})`);
+          }
+          ctx.note(`headbang setting after on: mobHeadbangEnabled=${onSetting} (null=file unreadable)`);
           await pollPhase(8, "pigC", { extras: true });
           if (!pitchMoving(pitches.pigC)) {
             throw new Error(`pig did not resume headbang after /jb headbang on (pitches=${fmtPitches(pitches.pigC)})`);

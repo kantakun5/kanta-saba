@@ -54,6 +54,7 @@ import net.minecraft.client.multiplayer.chat.GuiMessage;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Display;
@@ -102,7 +103,6 @@ public final class JukeboxV2BotScenario {
     private static final int CUT04_OBSERVE_TICKS = 60;
     private static final int CUT04_BASELINE_TICKS = 20;
     private static final int CUT04_SETTLE_TICKS = 40;
-    private static final int CUT04_CAMERA_X = 10002;
     // Verification gates (plan B-260 section 3.8 draft values; NOT the 12/19 choreography numbers)
     private static final double CUT04_ON_PITCH_AMP_MIN = 4.0;
     private static final double CUT04_OFF_PITCH_AMP_MAX = 1.0;
@@ -188,10 +188,14 @@ public final class JukeboxV2BotScenario {
         OFF_HYPE
     }
 
-    /** One summoned CUT04 mob in its own roofed isolation cell. */
+    /**
+     * One summoned CUT04 mob in its own roofed isolation cell. cellX/cellZ is the cell
+     * centre block; halfSize is the interior half extent (0 = 1x1 interior, 1 = 3x3,
+     * used for the spider whose width is 1.4 blocks).
+     */
     private record Cut04MobSpec(
             String mobId, String tag, String summonType, boolean eligible, boolean stationary,
-            int cellX, int cellZ) {}
+            int cellX, int cellZ, int halfSize) {}
 
     private record Cut04Sample(
             long epochMs, float xRot, float yHeadRot, float yBodyRot,
@@ -213,14 +217,23 @@ public final class JukeboxV2BotScenario {
     }
 
     private static final List<Cut04MobSpec> CUT04_SPECS = List.of(
-            new Cut04MobSpec("pig_a", "jb260_pig_a", "minecraft:pig", true, true, 10001, 9994),
-            new Cut04MobSpec("pig_b", "jb260_pig_b", "minecraft:pig", true, true, 10003, 9994),
-            new Cut04MobSpec("zombie", "jb260_zombie", "minecraft:zombie", true, true, 10003, 9996),
-            new Cut04MobSpec("spider", "jb260_spider", "minecraft:spider", true, true, 10005, 9994),
-            new Cut04MobSpec("wolf", "jb260_wolf", "minecraft:wolf", true, false, 10005, 9996),
-            new Cut04MobSpec("villager", "jb260_villager", "minecraft:villager", true, false, 10003, 9998),
-            new Cut04MobSpec("cat_excluded", "jb260_cat", "minecraft:cat", false, true, 10005, 9998),
-            new Cut04MobSpec("tagged_excluded", "jb260_tagpig", "minecraft:pig", false, true, 10001, 9999));
+            new Cut04MobSpec("pig_a", "jb260_pig_a", "minecraft:pig", true, true, 10001, 9994, 0),
+            new Cut04MobSpec("pig_b", "jb260_pig_b", "minecraft:pig", true, true, 10003, 9994, 0),
+            new Cut04MobSpec("zombie", "jb260_zombie", "minecraft:zombie", true, true, 10003, 9996, 0),
+            // Spider (width 1.4) gets a 3x3 interior so it is not squeezed into a 1x1 cell.
+            new Cut04MobSpec("spider", "jb260_spider", "minecraft:spider", true, true, 10006, 9994, 1),
+            new Cut04MobSpec("wolf", "jb260_wolf", "minecraft:wolf", true, false, 10007, 9998, 0),
+            new Cut04MobSpec("villager", "jb260_villager", "minecraft:villager", true, false, 10003, 9998, 0),
+            new Cut04MobSpec("cat_excluded", "jb260_cat", "minecraft:cat", false, true, 10005, 9998, 0),
+            new Cut04MobSpec("tagged_excluded", "jb260_tagpig", "minecraft:pig", false, true, 10001, 9999, 0));
+
+    // Pig UUID candidates (last int32 of UUID(0,last)); every A candidate seeds <=0.05 and
+    // every B candidate seeds >=0.95 under hash01, so ANY A/B pair has |delta seed|>=0.9.
+    // The self-test verifies all candidates/cross pairs. If UUID NBT is ignored by the
+    // server, readiness is judged from the measured UUIDs and pigs are re-summoned (see
+    // tickCut04WaitMobs), so no attempt can strand the scenario.
+    private static final long[] CUT04_PIG_A_UUID_LAST = {1187L, 10L, 15L, 30L, 80L, 135L, 152L};
+    private static final long[] CUT04_PIG_B_UUID_LAST = {18L, 22L, 36L, 44L, 54L, 93L};
 
     /**
      * B-260 replication of MobHeadbangChoreography.hash01 (SplitMix64, 53-bit).
@@ -278,10 +291,12 @@ public final class JukeboxV2BotScenario {
     private boolean cut04WorldMutated;
     private boolean cut04CellsBuilt;
     private String cut04HashSelfTest = "not-run";
-    private int cut04PigAttempt;
+    private int cut04PigAttemptA;
+    private int cut04PigAttemptB;
     private int cut04WaitTotalTicks;
     private double cut04PigSeedA = -1.0;
     private double cut04PigSeedB = -1.0;
+    private boolean cut04PigUuidNbtApplied;
     private final List<Cut04SegmentData> cut04Segments = new ArrayList<>();
     private Cut04SegmentData cut04CurrentSegment;
     private int cut04TickInSegment;
@@ -788,7 +803,7 @@ public final class JukeboxV2BotScenario {
         sendCommand(client, "kill @e[tag=jb_v2_pig]");
         // Remove the pre-B-260 glass-pane enclosure remnant (does not touch the jukebox block).
         sendCommand(client, "fill 10001 150 9996 10002 152 9998 minecraft:air");
-        sendCommand(client, "fill 9996 149 9993 10006 149 10002 minecraft:stone");
+        sendCommand(client, "fill 9996 149 9992 10008 149 10003 minecraft:stone");
         for (Cut04MobSpec spec : CUT04_SPECS) {
             buildCut04Cell(client, spec);
         }
@@ -831,21 +846,26 @@ public final class JukeboxV2BotScenario {
         }
         LivingEntity pigA = found.get("pig_a");
         LivingEntity pigB = found.get("pig_b");
-        boolean pigUuidOk = pigA != null
+        // Measured-seed readiness (B-260 patrol P1 fix): success is judged from the UUIDs
+        // actually observed on the client, never from whether the summon UUID NBT was
+        // honoured. pigUuidNbtApplied is recorded as evidence only.
+        boolean pigUuidNbtApplied = pigA != null
                 && pigB != null
-                && expectedCut04PigUuid("pig_a", cut04PigAttempt).equals(pigA.getUUID())
-                && expectedCut04PigUuid("pig_b", cut04PigAttempt).equals(pigB.getUUID());
+                && cut04PigAUuid(cut04PigAttemptA).equals(pigA.getUUID())
+                && cut04PigBUuid(cut04PigAttemptB).equals(pigB.getUUID());
         double seedA = pigA != null ? cut04Hash01(pigA.getUUID()) : -1.0;
         double seedB = pigB != null ? cut04Hash01(pigB.getUUID()) : -1.0;
+        boolean pigSeedsOk = seedA >= 0.0 && seedB >= 0.0
+                && Math.abs(seedA - seedB) >= CUT04_PIG_SEED_DIFF_MIN;
         ClientJukeboxSession ownNow = findOwnSession(JukeboxClientMod.state());
         boolean cut04TrackPlaying = ownNow != null
                 && ownNow.track() != null
                 && cut04TrackId().equals(ownNow.track().trackId())
                 && !ownNow.paused();
-        if (allPresent && pigUuidOk && cut04TrackPlaying && seedA >= 0.0 && seedB >= 0.0
-                && Math.abs(seedA - seedB) >= CUT04_PIG_SEED_DIFF_MIN) {
+        if (allPresent && pigSeedsOk && cut04TrackPlaying) {
             cut04PigSeedA = seedA;
             cut04PigSeedB = seedB;
+            cut04PigUuidNbtApplied = pigUuidNbtApplied;
             clearClientChat(client);
             clearVanillaToasts(client);
             beginCut04Segment(client, Cut04Segment.BASELINE_OFF, -1L);
@@ -860,21 +880,40 @@ public final class JukeboxV2BotScenario {
                 sendCommand(client, "jb play " + cut04TrackId());
             }
         }
-        if ((pigA == null || pigB == null || !pigUuidOk) && cut04WaitTotalTicks % 50 == 0
-                && cut04WaitTotalTicks > 0 && cut04PigAttempt < 3) {
-            cut04PigAttempt++;
-            sendCommand(client, "kill @e[tag=jb260_pig_a]");
-            sendCommand(client, "kill @e[tag=jb260_pig_b]");
-            for (Cut04MobSpec spec : CUT04_SPECS) {
-                if ("pig_a".equals(spec.mobId()) || "pig_b".equals(spec.mobId())) {
-                    summonCut04Mob(client, spec);
+        // Re-summon cycle (every 15 ticks): a missing pig is re-summoned; a present pair
+        // with |delta seed| < 0.5 re-summons the pig that blocks convergence (pig_a when
+        // its measured seed is mid-range, otherwise pig_b). Candidates are clamped to the
+        // last list entry, and the 360-tick timeout below bounds the total wait, so this
+        // loop can never strand the scenario the way the previous fixed-attempt logic did.
+        if (cut04WaitTotalTicks >= 15 && cut04WaitTotalTicks % 15 == 0) {
+            Cut04MobSpec pigSpecA = CUT04_SPECS.get(0);
+            Cut04MobSpec pigSpecB = CUT04_SPECS.get(1);
+            if (pigA == null) {
+                cut04PigAttemptA++;
+                sendCommand(client, "kill @e[tag=jb260_pig_a]");
+                summonCut04Mob(client, pigSpecA);
+            } else if (pigB == null) {
+                cut04PigAttemptB++;
+                sendCommand(client, "kill @e[tag=jb260_pig_b]");
+                summonCut04Mob(client, pigSpecB);
+            } else if (!pigSeedsOk) {
+                if (seedA >= 0.25 && seedA <= 0.75) {
+                    cut04PigAttemptA++;
+                    sendCommand(client, "kill @e[tag=jb260_pig_a]");
+                    summonCut04Mob(client, pigSpecA);
+                } else {
+                    cut04PigAttemptB++;
+                    sendCommand(client, "kill @e[tag=jb260_pig_b]");
+                    summonCut04Mob(client, pigSpecB);
                 }
             }
         }
-        if (cut04WaitTotalTicks > 240) {
+        if (cut04WaitTotalTicks > 360) {
             throw new IllegalStateException(
-                    "CUT04 setup did not become ready (missing=" + missing + ", pigUuidOk=" + pigUuidOk
-                            + ", pigAttempt=" + cut04PigAttempt + ", seedA=" + seedA + ", seedB=" + seedB
+                    "CUT04 setup did not become ready (missing=" + missing
+                            + ", pigUuidNbtApplied=" + pigUuidNbtApplied
+                            + ", pigAttemptA=" + cut04PigAttemptA + ", pigAttemptB=" + cut04PigAttemptB
+                            + ", seedA=" + seedA + ", seedB=" + seedB
                             + ", cut04TrackPlaying=" + cut04TrackPlaying + ")");
         }
     }
@@ -1084,23 +1123,29 @@ public final class JukeboxV2BotScenario {
     private static void buildCut04Cell(Minecraft client, Cut04MobSpec spec) {
         int bx = spec.cellX();
         int bz = spec.cellZ();
-        sendCommand(client, "fill " + bx + " 150 " + bz + " " + bx + " 152 " + bz + " minecraft:air");
-        sendCommand(client, "fill " + (bx - 1) + " 150 " + (bz - 1) + " " + (bx + 1) + " 152 " + (bz - 1) + " minecraft:glass");
-        sendCommand(client, "fill " + (bx - 1) + " 150 " + (bz + 1) + " " + (bx + 1) + " 152 " + (bz + 1) + " minecraft:glass");
-        sendCommand(client, "fill " + (bx - 1) + " 150 " + bz + " " + (bx - 1) + " 152 " + bz + " minecraft:glass");
-        sendCommand(client, "fill " + (bx + 1) + " 150 " + bz + " " + (bx + 1) + " 152 " + bz + " minecraft:glass");
+        int h = spec.halfSize();
+        int x1 = bx - h;
+        int x2 = bx + h;
+        int z1 = bz - h;
+        int z2 = bz + h;
+        sendCommand(client, "fill " + x1 + " 150 " + z1 + " " + x2 + " 152 " + z2 + " minecraft:air");
+        sendCommand(client, "fill " + (x1 - 1) + " 150 " + (z1 - 1) + " " + (x2 + 1) + " 152 " + (z1 - 1) + " minecraft:glass");
+        sendCommand(client, "fill " + (x1 - 1) + " 150 " + (z2 + 1) + " " + (x2 + 1) + " 152 " + (z2 + 1) + " minecraft:glass");
+        sendCommand(client, "fill " + (x1 - 1) + " 150 " + z1 + " " + (x1 - 1) + " 152 " + z2 + " minecraft:glass");
+        sendCommand(client, "fill " + (x2 + 1) + " 150 " + z1 + " " + (x2 + 1) + " 152 " + z2 + " minecraft:glass");
         // Roofed cell: keeps hostile mobs from burning and blocks sunlight; attack reach
         // is prevented by the glass walls plus the player observation distance.
-        sendCommand(client, "fill " + (bx - 1) + " 153 " + (bz - 1) + " " + (bx + 1) + " 153 " + (bz + 1) + " minecraft:stone");
+        sendCommand(client, "fill " + (x1 - 1) + " 153 " + (z1 - 1) + " " + (x2 + 1) + " 153 " + (z2 + 1) + " minecraft:stone");
     }
 
     private static void clearCut04Cells(Minecraft client) {
         for (Cut04MobSpec spec : CUT04_SPECS) {
             int bx = spec.cellX();
             int bz = spec.cellZ();
+            int h = spec.halfSize();
             sendCommand(
                     client,
-                    "fill " + (bx - 1) + " 150 " + (bz - 1) + " " + (bx + 1) + " 153 " + (bz + 1)
+                    "fill " + (bx - h - 1) + " 150 " + (bz - h - 1) + " " + (bx + h + 1) + " 153 " + (bz + h + 1)
                             + " minecraft:air");
         }
     }
@@ -1108,7 +1153,9 @@ public final class JukeboxV2BotScenario {
     private void summonCut04Mob(Minecraft client, Cut04MobSpec spec) {
         String nbt;
         switch (spec.mobId()) {
-            case "pig_a", "pig_b" -> nbt = "{UUID:" + uuidNbtInts(expectedCut04PigUuid(spec.mobId(), cut04PigAttempt))
+            case "pig_a" -> nbt = "{UUID:" + uuidNbtInts(cut04PigAUuid(cut04PigAttemptA))
+                    + ",PersistenceRequired:1b,Rotation:[180.0f,0.0f],Tags:[\"" + spec.tag() + "\"]}";
+            case "pig_b" -> nbt = "{UUID:" + uuidNbtInts(cut04PigBUuid(cut04PigAttemptB))
                     + ",PersistenceRequired:1b,Rotation:[180.0f,0.0f],Tags:[\"" + spec.tag() + "\"]}";
             case "wolf" -> nbt = "{Owner:" + offlineOwnerUuidNbtInts()
                     + ",Sitting:0b,PersistenceRequired:1b,Rotation:[180.0f,0.0f],Tags:[\"" + spec.tag() + "\"]}";
@@ -1128,11 +1175,14 @@ public final class JukeboxV2BotScenario {
                         + " " + nbt);
     }
 
-    private static UUID expectedCut04PigUuid(String mobId, int attempt) {
-        if ("pig_a".equals(mobId)) {
-            return new UUID(0L, 1187L + attempt * 7919L);
-        }
-        return new UUID(0L, 18L + attempt * 104729L);
+    private static UUID cut04PigAUuid(int attempt) {
+        int idx = Math.min(Math.max(0, attempt), CUT04_PIG_A_UUID_LAST.length - 1);
+        return new UUID(0L, CUT04_PIG_A_UUID_LAST[idx]);
+    }
+
+    private static UUID cut04PigBUuid(int attempt) {
+        int idx = Math.min(Math.max(0, attempt), CUT04_PIG_B_UUID_LAST.length - 1);
+        return new UUID(0L, CUT04_PIG_B_UUID_LAST[idx]);
     }
 
     private static String uuidNbtInts(UUID uuid) {
@@ -1162,6 +1212,33 @@ public final class JukeboxV2BotScenario {
             ok = false;
             sb.append(" pigPairDiff<0.5");
         }
+        // Every re-summon candidate pair must also satisfy the seed-difference gate
+        // (patrol P1: the previous arithmetic attempt sequence did not). A candidates
+        // must seed <=0.05 and B candidates >=0.95, so every cross pair diff >=0.9.
+        double minCrossDiff = Double.MAX_VALUE;
+        for (long aLast : CUT04_PIG_A_UUID_LAST) {
+            double seedA = cut04Hash01(new UUID(0L, aLast));
+            if (seedA > 0.05) {
+                ok = false;
+                sb.append(String.format(Locale.ROOT, " pigACand(%d)=%.4f>0.05", aLast, seedA));
+            }
+            for (long bLast : CUT04_PIG_B_UUID_LAST) {
+                double seedB = cut04Hash01(new UUID(0L, bLast));
+                minCrossDiff = Math.min(minCrossDiff, Math.abs(seedA - seedB));
+            }
+        }
+        for (long bLast : CUT04_PIG_B_UUID_LAST) {
+            double seedB = cut04Hash01(new UUID(0L, bLast));
+            if (seedB < 0.95) {
+                ok = false;
+                sb.append(String.format(Locale.ROOT, " pigBCand(%d)=%.4f<0.95", bLast, seedB));
+            }
+        }
+        sb.append(String.format(Locale.ROOT, " pigCandMinCrossDiff=%.6f", minCrossDiff));
+        if (minCrossDiff < CUT04_PIG_SEED_DIFF_MIN) {
+            ok = false;
+            sb.append(" pigCandMinCrossDiff<0.5");
+        }
         return (ok ? "PASS" : "FAIL") + sb.substring(4);
     }
 
@@ -1173,10 +1250,11 @@ public final class JukeboxV2BotScenario {
     }
 
     /**
-     * Client-side identification of a CUT04 mob: the nearest living entity to its
-     * isolation-cell centre. (Entity.getTags() is not exposed in the 26.2 client
-     * mappings used here; the server-side summon tags are still used for cleanup
-     * kills, and each cell contains exactly one summoned mob.)
+     * Client-side identification of a CUT04 mob: the nearest living entity of the
+     * expected type to its isolation-cell centre. (Entity.getTags() is not exposed
+     * in the 26.2 client mappings used here; the server-side summon tags are still
+     * used for cleanup kills, and each cell contains exactly one summoned mob. The
+     * type filter plus the per-spec search radius prevent neighbour-cell mix-ups.)
      */
     private LivingEntity findCut04Mob(Minecraft client, Cut04MobSpec spec) {
         if (client == null || client.level == null) {
@@ -1184,12 +1262,17 @@ public final class JukeboxV2BotScenario {
         }
         int bx = spec.cellX();
         int bz = spec.cellZ();
-        AABB box = new AABB(bx - 0.5, 149.0, bz - 0.5, bx + 1.5, 154.0, bz + 1.5);
+        int h = spec.halfSize();
+        AABB box = new AABB(bx - h - 0.5, 149.0, bz - h - 0.5, bx + h + 1.5, 154.0, bz + h + 1.5);
         double cx = bx + 0.5;
         double cz = bz + 0.5;
+        double maxDist = h + 1.0;
+        double bestDistSq = maxDist * maxDist;
         LivingEntity best = null;
-        double bestDistSq = 4.0;
         for (LivingEntity e : client.level.getEntitiesOfClass(LivingEntity.class, box, x -> !x.isRemoved())) {
+            if (!cut04TypeMatches(e, spec)) {
+                continue;
+            }
             double dx = e.position().x - cx;
             double dz = e.position().z - cz;
             double distSq = dx * dx + dz * dz;
@@ -1199,6 +1282,11 @@ public final class JukeboxV2BotScenario {
             }
         }
         return best;
+    }
+
+    private static boolean cut04TypeMatches(LivingEntity entity, Cut04MobSpec spec) {
+        var key = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType());
+        return key != null && spec.summonType().equals(key.toString());
     }
 
     private static String cut04TrackId() {
@@ -1537,8 +1625,13 @@ public final class JukeboxV2BotScenario {
                     break;
                 }
                 Cut04Sample s = cut04Samples(data, spec.mobId()).get(i);
-                if (Math.abs(wrap180(s.xRot() - m.baselinePitchMedian)) > CUT04_SETTLE_BAND_DEG
-                        || Math.abs(wrap180(s.yHeadRot() - m.baselineYawMedian)) > CUT04_SETTLE_BAND_DEG) {
+                // Walking mobs (wolf/villager) legitimately swing head yaw with AI walking,
+                // so their settle check uses pitch only (raw yaw is still recorded); mobs
+                // confined in cells must settle on both pitch and yaw.
+                boolean pitchOk = Math.abs(wrap180(s.xRot() - m.baselinePitchMedian)) <= CUT04_SETTLE_BAND_DEG;
+                boolean yawOk = !spec.stationary()
+                        || Math.abs(wrap180(s.yHeadRot() - m.baselineYawMedian)) <= CUT04_SETTLE_BAND_DEG;
+                if (!pitchOk || !yawOk) {
                     allWithin = false;
                     break;
                 }
@@ -1557,10 +1650,10 @@ public final class JukeboxV2BotScenario {
         }
         eval.pigSeedA = cut04PigSeedA >= 0.0
                 ? cut04PigSeedA
-                : cut04Hash01(expectedCut04PigUuid("pig_a", cut04PigAttempt));
+                : cut04Hash01(cut04PigAUuid(cut04PigAttemptA));
         eval.pigSeedB = cut04PigSeedB >= 0.0
                 ? cut04PigSeedB
-                : cut04Hash01(expectedCut04PigUuid("pig_b", cut04PigAttempt));
+                : cut04Hash01(cut04PigBUuid(cut04PigAttemptB));
 
         for (Cut04MobSpec spec : CUT04_SPECS) {
             Cut04MobMetrics m = new Cut04MobMetrics();
@@ -1632,17 +1725,38 @@ public final class JukeboxV2BotScenario {
             Cut04MobMetrics m = eval.mobs.get(spec.mobId());
             String id = spec.mobId();
             if (spec.eligible()) {
-                if (m.onCalmPitchAmp != null && m.onCalmPitchAmp < CUT04_ON_PITCH_AMP_MIN) {
-                    eval.failures.add(id + " ON_CALM pitchAmp=" + fmt4(m.onCalmPitchAmp) + " (<4)");
-                }
-                if (m.onHypePitchAmp != null && m.onHypePitchAmp < CUT04_ON_PITCH_AMP_MIN) {
-                    eval.failures.add(id + " ON_HYPE pitchAmp=" + fmt4(m.onHypePitchAmp) + " (<4)");
-                }
-                if (m.offCalmPitchAmp != null && m.offCalmPitchAmp > CUT04_OFF_PITCH_AMP_MAX) {
-                    eval.failures.add(id + " OFF_CALM pitchAmp=" + fmt4(m.offCalmPitchAmp) + " (>1)");
-                }
-                if (m.offHypePitchAmp != null && m.offHypePitchAmp > CUT04_OFF_PITCH_AMP_MAX) {
-                    eval.failures.add(id + " OFF_HYPE pitchAmp=" + fmt4(m.offHypePitchAmp) + " (>1)");
+                if (spec.stationary()) {
+                    if (m.onCalmPitchAmp != null && m.onCalmPitchAmp < CUT04_ON_PITCH_AMP_MIN) {
+                        eval.failures.add(id + " ON_CALM pitchAmp=" + fmt4(m.onCalmPitchAmp) + " (<4)");
+                    }
+                    if (m.onCalm2PitchAmp != null && m.onCalm2PitchAmp < CUT04_ON_PITCH_AMP_MIN) {
+                        eval.failures.add(id + " ON_CALM2 pitchAmp=" + fmt4(m.onCalm2PitchAmp) + " (<4)");
+                    }
+                    if (m.onHypePitchAmp != null && m.onHypePitchAmp < CUT04_ON_PITCH_AMP_MIN) {
+                        eval.failures.add(id + " ON_HYPE pitchAmp=" + fmt4(m.onHypePitchAmp) + " (<4)");
+                    }
+                    if (m.offCalmPitchAmp != null && m.offCalmPitchAmp > CUT04_OFF_PITCH_AMP_MAX) {
+                        eval.failures.add(id + " OFF_CALM pitchAmp=" + fmt4(m.offCalmPitchAmp) + " (>1)");
+                    }
+                    if (m.offHypePitchAmp != null && m.offHypePitchAmp > CUT04_OFF_PITCH_AMP_MAX) {
+                        eval.failures.add(id + " OFF_HYPE pitchAmp=" + fmt4(m.offHypePitchAmp) + " (>1)");
+                    }
+                } else {
+                    // Walking mobs (wolf/villager): AI head movement can add pitch/yaw noise,
+                    // so amplitude gates are relative to the OFF segments (raw amplitudes
+                    // are recorded in the report either way; values are draft gates).
+                    if (m.onCalmPitchAmp != null && m.offCalmPitchAmp != null
+                            && !(m.onCalmPitchAmp > m.offCalmPitchAmp)) {
+                        eval.failures.add(id + " walking ON_CALM pitchAmp<=OFF_CALM pitchAmp (relative)");
+                    }
+                    if (m.onCalm2PitchAmp != null && m.offCalmPitchAmp != null
+                            && !(m.onCalm2PitchAmp > m.offCalmPitchAmp)) {
+                        eval.failures.add(id + " walking ON_CALM2 pitchAmp<=OFF_CALM pitchAmp (relative)");
+                    }
+                    if (m.onHypePitchAmp != null && m.offHypePitchAmp != null
+                            && !(m.onHypePitchAmp > m.offHypePitchAmp)) {
+                        eval.failures.add(id + " walking ON_HYPE pitchAmp<=OFF_HYPE pitchAmp (relative)");
+                    }
                 }
                 if (m.onCalmYawAmp != null && m.offCalmYawAmp != null && !(m.onCalmYawAmp > m.offCalmYawAmp)) {
                     eval.failures.add(id + " ON_CALM yawAmp<=OFF_CALM yawAmp");
@@ -1757,6 +1871,9 @@ public final class JukeboxV2BotScenario {
             sb.append("      \"pigSeedA\": ").append(fmt4(eval.pigSeedA)).append(",\n");
             sb.append("      \"pigSeedB\": ").append(fmt4(eval.pigSeedB)).append(",\n");
             sb.append("      \"pigSeedAbsDiff\": ").append(fmt4(Math.abs(eval.pigSeedA - eval.pigSeedB))).append(",\n");
+            sb.append("      \"pigUuidNbtApplied\": ").append(cut04PigUuidNbtApplied).append(",\n");
+            sb.append("      \"pigAttemptA\": ").append(cut04PigAttemptA).append(",\n");
+            sb.append("      \"pigAttemptB\": ").append(cut04PigAttemptB).append(",\n");
             sb.append("      \"pigExpectedDelayCalmMs\": ").append(fmt4(signedCalmMs)).append(",\n");
             sb.append("      \"pigExpectedDelayHypeMs\": ").append(fmt4(signedCalmMs * 0.35)).append(",\n");
             sb.append("      \"pigBestLagCalmTicks\": ").append(eval.bestLagCalmTicks).append(",\n");
